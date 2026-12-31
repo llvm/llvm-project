@@ -52,7 +52,7 @@ using namespace llvm;
 
 #define DEBUG_TYPE "aarch64-stack-tagging"
 
-static const Align kTagGranuleSize = Align(16);
+static constexpr Align kTagGranuleSize = Align::fromLog2(4);
 
 namespace {
 

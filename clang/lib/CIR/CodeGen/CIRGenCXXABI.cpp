@@ -87,6 +87,10 @@ CharUnits CIRGenCXXABI::getArrayCookieSize(const CXXNewExpr *e) {
   return getArrayCookieSizeImpl(e->getAllocatedType());
 }
 
+CharUnits CIRGenCXXABI::getArrayCookieElementAlign(QualType elementType) const {
+  return cgm.getASTContext().getPreferredTypeAlignInChars(elementType);
+}
+
 bool CIRGenCXXABI::requiresArrayCookie(const CXXNewExpr *e) {
   // If the class's usual deallocation function takes two arguments,
   // it needs a cookie.

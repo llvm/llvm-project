@@ -83,7 +83,7 @@ public:
 
   /// \returns the sub reg enum value for the given \p Channel
   /// (e.g. getSubRegFromChannel(0) -> AMDGPU::sub0)
-  static unsigned getSubRegFromChannel(unsigned Channel, unsigned NumRegs = 1);
+  static unsigned getSubRegFromChannel(uint64_t Channel, uint64_t NumRegs = 1);
 
   bool spillSGPRToVGPR() const {
     return SpillSGPRToVGPR;
@@ -309,15 +309,6 @@ public:
   const TargetRegisterClass *
   getEquivalentSGPRClass(const TargetRegisterClass *VRC) const;
 
-  /// Returns a register class which is compatible with \p SuperRC, such that a
-  /// subregister exists with class \p SubRC with subregister index \p
-  /// SubIdx. If this is impossible (e.g., an unaligned subregister index within
-  /// a register tuple), return null.
-  const TargetRegisterClass *
-  getCompatibleSubRegClass(const TargetRegisterClass *SuperRC,
-                           const TargetRegisterClass *SubRC,
-                           unsigned SubIdx) const;
-
   /// \returns True if operands defined with this operand type can accept
   /// a literal constant (i.e. any 32-bit immediate).
   bool opCanUseLiteralConstant(unsigned OpType) const;
@@ -384,7 +375,7 @@ public:
   MCRegister getReturnAddressReg(const MachineFunction &MF) const;
 
   const TargetRegisterClass *
-  getRegClassForSizeOnBank(unsigned Size, const RegisterBank &Bank) const;
+  getRegClassForSizeOnBank(uint64_t Size, const RegisterBank &Bank) const;
 
   const TargetRegisterClass *
   getRegClassForTypeOnBank(LLT Ty, const RegisterBank &Bank) const {
@@ -440,7 +431,7 @@ public:
   }
 
   // For a given 16 bit \p Reg \returns a 32 bit register holding it.
-  // \returns \p Reg otherwise.
+  // \returns NoRegister otherwise.
   MCRegister get32BitRegister(MCRegister Reg) const;
 
   // Returns true if a given register class is properly aligned for
@@ -498,8 +489,11 @@ public:
                               bool IncludeCalls = true) const;
 
   std::optional<uint8_t> getVRegFlagValue(StringRef Name) const override {
-    return Name == "WWM_REG" ? AMDGPU::VirtRegFlag::WWM_REG
-                             : std::optional<uint8_t>{};
+    if (Name == "WWM_REG")
+      return AMDGPU::VirtRegFlag::WWM_REG;
+    if (Name == "LDS_FLUSH_SCRATCH")
+      return AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH;
+    return std::nullopt;
   }
 
   SmallVector<StringLiteral>
@@ -507,13 +501,15 @@ public:
 
   float
   getSpillWeightScaleFactor(const TargetRegisterClass *RC) const override {
-    // Prioritize VGPR_32_Lo256 over other classes which may occupy registers
-    // beyond v256.
+    // A range confined to v0-v255 cannot use the upper half of the file, so
+    // weigh it enough to evict unconfined ranges there instead of spilling.
     return AMDGPUGenRegisterInfo::getSpillWeightScaleFactor(RC) *
-           ((RC == &AMDGPU::VGPR_32_Lo256RegClass ||
-             RC == &AMDGPU::VReg_64_Lo256_Align2RegClass)
-                ? 2.0
-                : 1.0);
+           (isLo256VGPRClass(RC) ? 8.0 : 1.0);
+  }
+
+  bool isLo256VGPRClass(const TargetRegisterClass *RC) const {
+    return RC && isVGPRClass(RC) &&
+           RC == getAlignedLo256VGPRClassForBitWidth(getRegSizeInBits(*RC));
   }
 };
 

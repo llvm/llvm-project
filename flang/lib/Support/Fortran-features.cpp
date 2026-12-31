@@ -145,10 +145,6 @@ LanguageFeatureControl::LanguageFeatureControl() {
   disable_.set(LanguageFeature::DefaultSave);
   disable_.set(LanguageFeature::SaveMainProgram);
   disable_.set(LanguageFeature::RelaxedCLocChecks);
-  // F2023 ENUMERATION TYPE: experimental.  Semantics are implemented, but
-  // FIR lowering is not, so the feature is off by default and must be
-  // explicitly enabled (for testing) with -fenumeration-type.
-  disable_.set(LanguageFeature::EnumerationType);
   // These features, if enabled, conflict with valid standard usage,
   // so there are disabled here by default.
   disable_.set(LanguageFeature::BackslashEscapes);
@@ -201,6 +197,7 @@ LanguageFeatureControl::LanguageFeatureControl() {
   warnUsage_.set(UsageWarning::OpenMPDeprecated);
   warnUsage_.set(UsageWarning::OpenMPFuture);
   warnUsage_.set(UsageWarning::OpenMPUsage);
+  warnUsage_.set(UsageWarning::OpenMPMapSaveWithoutAlways);
   warnUsage_.set(UsageWarning::DataLength);
   warnUsage_.set(UsageWarning::IgnoredDirective);
   warnUsage_.set(UsageWarning::HomonymousSpecific);
@@ -229,6 +226,7 @@ LanguageFeatureControl::LanguageFeatureControl() {
   warnUsage_.set(UsageWarning::IgnoredNoReallocateLHS);
   warnUsage_.set(UsageWarning::IoImpliedDoIndexConflict);
   warnUsage_.set(UsageWarning::BOZLiteralTruncation);
+  warnUsage_.set(UsageWarning::UndelimitedNamelistCharacter);
   warnLanguage_.set(LanguageFeature::PreferIntrinsicModuleUseAssociation);
   warnLanguage_.set(LanguageFeature::OpenMPThreadprivateEquivalence);
   warnLanguage_.set(LanguageFeature::OpenAccDefaultNoneScalarsStrict);
@@ -343,10 +341,8 @@ std::vector<const char *> LanguageFeatureControl::GetNames(
 }
 
 void LanguageFeatureControl::WarnOnAllNonstandard(bool yes) {
-  warnAllLanguage_ = yes;
   warnLanguage_.reset();
   if (yes) {
-    disableAllWarnings_ = false;
     warnLanguage_.flip();
     // These three features do not need to be warned about,
     // but we do want their feature flags.
@@ -357,10 +353,8 @@ void LanguageFeatureControl::WarnOnAllNonstandard(bool yes) {
 }
 
 void LanguageFeatureControl::WarnOnAllUsage(bool yes) {
-  warnAllUsage_ = yes;
   warnUsage_.reset();
   if (yes) {
-    disableAllWarnings_ = false;
     warnUsage_.flip();
   }
 }

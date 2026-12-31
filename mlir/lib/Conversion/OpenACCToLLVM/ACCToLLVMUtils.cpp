@@ -9,7 +9,12 @@
 #include "mlir/Conversion/OpenACCToLLVM/ACCToLLVMUtils.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMAggregateOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTerminatorOps.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/STLExtras.h"
@@ -21,33 +26,6 @@
 
 using namespace mlir;
 using namespace mlir::acc;
-
-Location acc::unfuseLoc(Location loc) {
-  while (auto fusedLoc = dyn_cast<FusedLoc>(loc))
-    loc = fusedLoc.getLocations().back();
-  return loc;
-}
-
-std::optional<FileLineColLoc>
-acc::getFileLineColLoc(Location loc, bool errorOnInvalidLocation) {
-  Location unfusedLoc = unfuseLoc(loc);
-
-  if (auto fileLoc = dyn_cast<FileLineColLoc>(unfusedLoc))
-    return fileLoc;
-
-  if (auto callSiteLoc = dyn_cast<CallSiteLoc>(unfusedLoc)) {
-    if (auto calleeFileLoc = getFileLineColLoc(callSiteLoc.getCallee(), false))
-      return calleeFileLoc;
-    if (auto callerFileLoc =
-            getFileLineColLoc(callSiteLoc.getCaller(), errorOnInvalidLocation))
-      return callerFileLoc;
-  }
-
-  if (errorOnInvalidLocation)
-    llvm_unreachable(
-        "cannot get file:line information: invalid Location information");
-  return std::nullopt;
-}
 
 StringRef acc::getParentFunctionName(Operation *op) {
   if (!op)
@@ -290,7 +268,7 @@ LogicalResult acc::emitWaitCall(Location loc, ValueRange waitOperands,
   Value deviceType = LLVM::ConstantOp::create(
       builder, loc, i64Ty, config.getDeviceTypeRuntimeValue(DeviceType::None));
   if (!deviceNum)
-    deviceNum = LLVM::ConstantOp::create(builder, loc, i32Ty, 0);
+    deviceNum = LLVM::ConstantOp::create(builder, loc, i32Ty, -1);
 
   return createRuntimeCall(
       loc, builder, globalSymbolRegion, symbolTable,

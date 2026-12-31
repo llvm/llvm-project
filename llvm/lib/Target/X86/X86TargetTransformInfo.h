@@ -41,12 +41,6 @@ public:
       : BaseT(TM, F.getDataLayout()), ST(TM->getSubtargetImpl(F)),
         TLI(ST->getTargetLowering()) {}
 
-  /// \name Scalar TTI Implementations
-  /// @{
-  TTI::PopcntSupportKind getPopcntSupport(unsigned TyWidth) const override;
-
-  /// @}
-
   /// \name Cache TTI Implementation
   /// @{
   std::optional<unsigned> getCacheSize(
@@ -70,8 +64,9 @@ public:
       unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
       TTI::OperandValueInfo Op1Info = {TTI::OK_AnyValue, TTI::OP_None},
       TTI::OperandValueInfo Op2Info = {TTI::OK_AnyValue, TTI::OP_None},
-      ArrayRef<const Value *> Args = {},
-      const Instruction *CtxI = nullptr) const override;
+      ArrayRef<const Value *> Args = {}, const Instruction *CtxI = nullptr,
+      const TargetLibraryInfo *TLibInfo = nullptr,
+      ArrayRef<const Value *> Scalars = {}) const override;
   InstructionCost
   getAltInstrCost(VectorType *VecTy, unsigned Opcode0, unsigned Opcode1,
                   const SmallBitVector &OpcodeMask,
@@ -141,7 +136,7 @@ public:
   std::optional<Value *> simplifyDemandedVectorEltsIntrinsic(
       InstCombiner &IC, IntrinsicInst &II, APInt DemandedElts, APInt &UndefElts,
       APInt &UndefElts2, APInt &UndefElts3,
-      std::function<void(Instruction *, unsigned, APInt, APInt &)>
+      std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
           SimplifyAndSetOp) const override;
 
   unsigned getAtomicMemIntrinsicMaxElementSize() const override;
@@ -245,6 +240,10 @@ public:
 
   uint64_t getMaxMemIntrinsicInlineSizeThreshold() const override {
     return ST->getMaxInlineSizeThreshold();
+  }
+
+  uint64_t getMaxBoundedMemSetInlineSize() const override {
+    return ST->is64Bit() ? 16 : 0;
   }
 
   TTI::MemCmpExpansionOptions

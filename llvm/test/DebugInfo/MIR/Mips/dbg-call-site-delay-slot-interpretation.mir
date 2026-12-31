@@ -1,7 +1,7 @@
 ## Test mips32:
-# RUN: llc -emit-call-site-info -start-after=machineverifier -filetype=obj -mtriple=mips-linux-gnu %s -o -| llvm-dwarfdump -| FileCheck %s
+# RUN: llc -emit-call-site-info -start-before=mips-asm-printer -filetype=obj -mtriple=mips-linux-gnu %s -o -| llvm-dwarfdump -| FileCheck %s
 ## Test mipsel:
-# RUN: llc -emit-call-site-info -start-after=machineverifier -filetype=obj -mtriple=mipsel-linux-gnu %s -o -| llvm-dwarfdump -| FileCheck %s
+# RUN: llc -emit-call-site-info -start-before=mips-asm-printer -filetype=obj -mtriple=mipsel-linux-gnu %s -o -| llvm-dwarfdump -| FileCheck %s
 
 ## Built from source:
 ## extern int __attribute__((noinline)) sum(int a, int b);
@@ -10,7 +10,7 @@
 ##   *adr = val + sum(val, val);
 ## }
 ## Using command:
-## clang -g -O2 -target mips-linux-gnu m.c -c -mllvm -stop-before=machineverifier
+## clang -g -O2 -target mips-linux-gnu m.c -c -mllvm -stop-before=mips-asm-printer
 ## Check that call site interpretation analysis can interpret calls with delay slot and
 ## parameters set outside and inside of the call delay slot.
 
@@ -78,6 +78,7 @@
 ---
 name:            set
 alignment:       4
+tracksRegLiveness: false
 stack:
   - { id: 0, name: '', type: spill-slot, offset: -4, size: 4, alignment: 4, 
       stack-id: default, callee-saved-register: '$r31', callee-saved-restored: true, 
@@ -89,7 +90,7 @@ stack:
       stack-id: default, callee-saved-register: '$r16', callee-saved-restored: true, 
       debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
 callSites:
-  - { bb: 0, offset: 16, fwdArgRegs: 
+  - { bb: '%bb.0', offset: 16, fwdArgRegs:
       - { arg: 0, reg: '$r4' }
       - { arg: 1, reg: '$r5' } }
 body:             |

@@ -2838,6 +2838,21 @@ struct FormatStyle {
   /// \version 19
   BreakTemplateDeclarationsStyle BreakTemplateDeclarations;
 
+  /// Keep the break keyword and the following case label on the same line.
+  ///
+  /// \code
+  ///    false:                       true:
+  ///    switch (n) {      vs.        switch (n) {
+  ///      case 1:                      case 1:
+  ///        foo();                       foo();
+  ///        break;                     break; case 2:
+  ///      case 2:                        bar();
+  ///        bar();                   }
+  ///    }
+  /// \endcode
+  /// \version 24
+  bool CompactCaseLabels;
+
   /// If `true`, consecutive namespace declarations will be on the same
   /// line. If `false`, each namespace is declared on a new line.
   /// \code
@@ -3477,7 +3492,9 @@ struct FormatStyle {
 
   /// Insert braces after control statements (`if`, `else`, `for`, `do`,
   /// and `while`) in C++ unless the control statements are inside macro
-  /// definitions or the braces would enclose preprocessor directives.
+  /// definitions or a preprocessor directive separates a control statement
+  /// from its body. Braces may enclose preprocessor directives within a body
+  /// when the same closing-brace position is safe in every branch.
   /// \warning
   ///  Setting this option to `true` could lead to incorrect code formatting
   ///  due to clang-format's lack of complete semantic information. As such,
@@ -4046,7 +4063,17 @@ struct FormatStyle {
     ///      }
     ///    }
     /// \endcode
-    NI_All
+    NI_All,
+    /// Indent in Non-anonymous namespaces.
+    /// \code
+    ///    namespace out {
+    ///      int i;
+    ///      namespace {
+    ///      int i;
+    ///      }
+    ///    }
+    /// \endcode
+    NI_NonAnonymous,
   };
 
   /// The indentation used for namespaces.
@@ -6246,6 +6273,7 @@ struct FormatStyle {
            BreakStringLiterals == R.BreakStringLiterals &&
            BreakTemplateDeclarations == R.BreakTemplateDeclarations &&
            ColumnLimit == R.ColumnLimit && CommentPragmas == R.CommentPragmas &&
+           CompactCaseLabels == R.CompactCaseLabels &&
            CompactNamespaces == R.CompactNamespaces &&
            ConstructorInitializerIndentWidth ==
                R.ConstructorInitializerIndentWidth &&
@@ -6409,18 +6437,13 @@ struct FormatStyle {
     std::shared_ptr<MapType> Styles;
   };
 
-  static FormatStyleSet BuildStyleSetFromConfiguration(
-      const FormatStyle &MainStyle,
-      const std::vector<FormatStyle> &ConfigurationStyles);
-
 private:
   FormatStyleSet StyleSet;
 
-  friend std::error_code
-  parseConfiguration(llvm::MemoryBufferRef Config, FormatStyle *Style,
-                     bool AllowUnknownOptions,
-                     llvm::SourceMgr::DiagHandlerTy DiagHandler,
-                     void *DiagHandlerCtxt, bool IsDotHFile);
+  friend std::error_code parseConfiguration(
+      llvm::MemoryBufferRef Config, FormatStyle *Style,
+      bool AllowUnknownOptions, llvm::SourceMgr::DiagHandlerTy DiagHandler,
+      void *DiagHandlerCtxt, bool IsDotHFile, LanguageKind FileLanguage);
 };
 
 /// Returns a format style complying with the LLVM coding standards:
@@ -6482,11 +6505,12 @@ bool getPredefinedStyle(StringRef Name, FormatStyle::LanguageKind Language,
 /// format options are occurred.
 ///
 /// If set all diagnostics are emitted through the DiagHandler.
-std::error_code
-parseConfiguration(llvm::MemoryBufferRef Config, FormatStyle *Style,
-                   bool AllowUnknownOptions = false,
-                   llvm::SourceMgr::DiagHandlerTy DiagHandler = nullptr,
-                   void *DiagHandlerCtx = nullptr, bool IsDotHFile = false);
+std::error_code parseConfiguration(
+    llvm::MemoryBufferRef Config, FormatStyle *Style,
+    bool AllowUnknownOptions = false,
+    llvm::SourceMgr::DiagHandlerTy DiagHandler = nullptr,
+    void *DiagHandlerCtx = nullptr, bool IsDotHFile = false,
+    FormatStyle::LanguageKind FileLanguage = FormatStyle::LK_None);
 
 /// Like above but accepts an unnamed buffer.
 inline std::error_code parseConfiguration(StringRef Config, FormatStyle *Style,
@@ -6582,17 +6606,6 @@ tooling::Replacements fixNamespaceEndComments(const FormatStyle &Style,
                                               StringRef Code,
                                               ArrayRef<tooling::Range> Ranges,
                                               StringRef FileName = "<stdin>");
-
-/// Inserts or removes empty lines separating definition blocks including
-/// classes, structs, functions, namespaces, and enums in the given \p Ranges in
-/// \p Code.
-///
-/// Returns the `Replacements` that inserts or removes empty lines separating
-/// definition blocks in all \p Ranges in \p Code.
-tooling::Replacements separateDefinitionBlocks(const FormatStyle &Style,
-                                               StringRef Code,
-                                               ArrayRef<tooling::Range> Ranges,
-                                               StringRef FileName = "<stdin>");
 
 /// Sort consecutive using declarations in the given \p Ranges in
 /// \p Code.

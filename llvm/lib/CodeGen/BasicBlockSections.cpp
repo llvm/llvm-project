@@ -86,21 +86,28 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "CodeGenOptions.h"
+#include "MachineBlockAlignment.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Analysis/EHUtils.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
+#include "llvm/CodeGen/BBSections.h"
 #include "llvm/CodeGen/BasicBlockMatchingAndInference.h"
 #include "llvm/CodeGen/BasicBlockSectionUtils.h"
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
+#include "llvm/CodeGen/MBFIWrapper.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
+#include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachinePostDominators.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/UniqueBBID.h"
@@ -110,6 +117,8 @@
 
 using namespace llvm;
 
+#define DEBUG_TYPE "bb-sections"
+
 // Placing the cold clusters in a separate section mitigates against poor
 // profiles and allows optimizations such as hugepage mapping to be applied at a
 // section granularity. Defaults to ".text.split." which is recognized by lld
@@ -118,6 +127,17 @@ cl::opt<std::string> llvm::BBSectionsColdTextPrefix(
     "bbsections-cold-text-prefix",
     cl::desc("The text prefix to use for cold basic block clusters"),
     cl::init(".text.split."), cl::Hidden);
+
+bool llvm::shouldAlignBlocksInBBSections(const TargetMachine &TM) {
+  // If requested to defer block alignment to basic-block-sections pass, we only
+  // do so if basic-block-sections is actually enabled and can change the
+  // layout.
+  return cl::LibraryOptionsContext::get<CodeGenOptions>(
+             TM.Options.MCOptions.LibraryOptions)
+             .align_blocks_in_bbsections &&
+         (TM.getBBSectionsType() != BasicBlockSection::None ||
+          TM.Options.FunctionSplitting == FunctionSplittingMode::All);
+}
 
 static cl::opt<bool> BBSectionsDetectSourceDrift(
     "bbsections-detect-source-drift",
@@ -151,19 +171,55 @@ static cl::opt<bool> SplitAllEHCode(
 
 namespace {
 
-class BasicBlockSections : public MachineFunctionPass {
+class BBSectionsImpl {
+public:
+  BBSectionsImpl(bool SplitWithPGO, bool SkipFunction,
+                 const BasicBlockSectionsProfileReader *BBSPR,
+                 const BasicBlockMatchingAndInferenceResult *BMI,
+                 function_ref<MachineBlockFrequencyInfo &()> GetMBFI,
+                 function_ref<const MachineBranchProbabilityInfo &()> GetMBPI,
+                 function_ref<const MachineLoopInfo &()> GetMLI,
+                 ProfileSummaryInfo *PSI)
+      : SplitWithPGO(SplitWithPGO), SkipFunction(SkipFunction), BBSPR(BBSPR),
+        BMI(BMI), GetMBFI(GetMBFI), GetMBPI(GetMBPI), GetMLI(GetMLI), PSI(PSI) {
+  }
+
+  /// Identify basic blocks that need separate sections and prepare to emit them
+  /// accordingly.
+  bool run(MachineFunction &MF);
+
+private:
+  bool handleBBSections(MachineFunction &MF);
+  bool shouldSplitWithPGO(MachineFunction &MF);
+  void assignColdSectionWithPGO(MachineFunction &MF);
+  void assignBlockAlignments(MachineFunction &MF);
+
+  // Whether functions without a basic block sections profile are split using
+  // PGO/AutoFDO profiles (-function-splitting=all).
+  const bool SplitWithPGO;
+  const bool SkipFunction;
+  const BasicBlockSectionsProfileReader *BBSPR;
+  const BasicBlockMatchingAndInferenceResult *BMI;
+  function_ref<MachineBlockFrequencyInfo &()> GetMBFI;
+  function_ref<const MachineBranchProbabilityInfo &()> GetMBPI;
+  function_ref<const MachineLoopInfo &()> GetMLI;
+  ProfileSummaryInfo *PSI;
+};
+
+class BBSectionsLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  explicit BasicBlockSections(bool SplitWithPGO = false)
+  explicit BBSectionsLegacy(bool SplitWithPGO = false)
       : MachineFunctionPass(ID), SplitWithPGO(SplitWithPGO) {
-    initializeBasicBlockSectionsPass(*PassRegistry::getPassRegistry());
+    initializeBBSectionsLegacyPass(*PassRegistry::getPassRegistry());
   }
 
   StringRef getPassName() const override {
     return "Basic Block Sections Transformation";
   }
 
+protected:
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
   /// Identify basic blocks that need separate sections and prepare to emit them
@@ -171,11 +227,6 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
 private:
-  bool handleBBSections(MachineFunction &MF);
-  bool handleBBAddrMap(MachineFunction &MF);
-  bool shouldSplitWithPGO(MachineFunction &MF);
-  void assignColdSectionWithPGO(MachineFunction &MF);
-
   // Whether functions without a basic block sections profile are split using
   // PGO/AutoFDO profiles (-function-splitting=all).
   const bool SplitWithPGO;
@@ -183,16 +234,18 @@ private:
 
 } // end anonymous namespace
 
-char BasicBlockSections::ID = 0;
+char BBSectionsLegacy::ID = 0;
 INITIALIZE_PASS_BEGIN(
-    BasicBlockSections, "bbsections-prepare",
+    BBSectionsLegacy, DEBUG_TYPE,
     "Prepares for basic block sections, by splitting functions "
     "into clusters of basic blocks.",
     false, false)
 INITIALIZE_PASS_DEPENDENCY(BasicBlockSectionsProfileReaderWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachineBlockFrequencyInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineBranchProbabilityInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(ProfileSummaryInfoWrapperPass)
-INITIALIZE_PASS_END(BasicBlockSections, "bbsections-prepare",
+INITIALIZE_PASS_END(BBSectionsLegacy, DEBUG_TYPE,
                     "Prepares for basic block sections, by splitting functions "
                     "into clusters of basic blocks.",
                     false, false)
@@ -233,12 +286,11 @@ updateBranches(MachineFunction &MF,
 
 // This function generates the machine basic block clusters of "hot" blocks.
 // Currently, only support one cluster creation.
-// TODO: Support multi-cluster creation and path cloning.
-static SmallVector<BBClusterInfo>
-createBBClusterInfoForFunction(MachineFunction &MF,
-                               const BasicBlockMatchingAndInference &BMI) {
+// TODO: Support multi-cluster creation.
+static SmallVector<BBClusterInfo> createBBClusterInfoForFunction(
+    MachineFunction &MF, const BasicBlockMatchingAndInferenceResult &BMI) {
   SmallVector<BBClusterInfo> BBClusterInfos;
-  auto OptWeightInfo = BMI.getWeightInfo(MF.getName());
+  const auto &OptWeightInfo = BMI.getWeightInfo();
   if (!OptWeightInfo)
     return BBClusterInfos;
   auto BlockWeights = OptWeightInfo->BlockWeights;
@@ -293,11 +345,8 @@ createBBClusterInfoForFunction(MachineFunction &MF,
   // Generate the "hot" basic block cluster.
   if (!HotMBBs.empty()) {
     unsigned CurrentPosition = 0;
-    for (auto &MBB : HotMBBs) {
-      if (MBB->getBBID()) {
-        BBClusterInfos.push_back({*(MBB->getBBID()), 0, CurrentPosition++});
-      }
-    }
+    for (auto &MBB : HotMBBs)
+      BBClusterInfos.push_back({*MBB->getBBID(), 0, CurrentPosition++});
   }
   return BBClusterInfos;
 }
@@ -399,7 +448,8 @@ void llvm::sortBasicBlocksAndUpdateBranches(
 void llvm::avoidZeroOffsetLandingPad(MachineFunction &MF) {
   std::optional<MBBSectionID> CurrentSection;
   auto IsFirstNonEmptyBBInSection = [&](const MachineBasicBlock &MBB) {
-    if (MBB.empty() || MBB.getSectionID() == CurrentSection)
+    if (MBB.getFirstNonDebugInstr() == MBB.end() ||
+        MBB.getSectionID() == CurrentSection)
       return false;
     CurrentSection = MBB.getSectionID();
     return true;
@@ -467,8 +517,8 @@ static bool isColdBlock(const MachineBasicBlock &MBB,
 
 // Returns whether a function which does not have a basic block sections profile
 // should be split using its PGO/AutoFDO profile.
-bool BasicBlockSections::shouldSplitWithPGO(MachineFunction &MF) {
-  if (!SplitWithPGO || skipFunction(MF.getFunction()))
+bool BBSectionsImpl::shouldSplitWithPGO(MachineFunction &MF) {
+  if (!SplitWithPGO || SkipFunction)
     return false;
 
   // We target functions with profile data. Static information in the form
@@ -483,10 +533,8 @@ bool BasicBlockSections::shouldSplitWithPGO(MachineFunction &MF) {
 
   // Do not split functions which are in the basic block sections profile, even
   // if their profile is not used due to source drift.
-  if (MF.getTarget().getBBSectionsType() == BasicBlockSection::List &&
-      getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>()
-          .getBBSPR()
-          .isFunctionHot(MF.getName()))
+  if (MF.getTarget().getBBSectionsType() == BasicBlockSection::List && BBSPR &&
+      BBSPR->isFunctionHot(MF.getName()))
     return false;
 
   return true;
@@ -494,16 +542,14 @@ bool BasicBlockSections::shouldSplitWithPGO(MachineFunction &MF) {
 
 // Splits a function using its PGO/AutoFDO profile: assigns the cold section to
 // cold blocks, and the default section to all the other blocks.
-void BasicBlockSections::assignColdSectionWithPGO(MachineFunction &MF) {
+void BBSectionsImpl::assignColdSectionWithPGO(MachineFunction &MF) {
   MF.setBBSectionsType(BasicBlockSection::Preset);
 
   const TargetInstrInfo &TII = *MF.getSubtarget().getInstrInfo();
   bool UseProfileData = MF.getFunction().hasProfileData();
   MachineBlockFrequencyInfo *MBFI = nullptr;
-  ProfileSummaryInfo *PSI = nullptr;
   if (UseProfileData) {
-    MBFI = &getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI();
-    PSI = &getAnalysis<ProfileSummaryInfoWrapperPass>().getPSI();
+    MBFI = &GetMBFI();
     // If we don't have a good profile (sample profile is not deemed
     // as a "good profile") and the function is not hot, then early
     // return. (Because we can only trust hot functions when profile
@@ -546,10 +592,59 @@ void BasicBlockSections::assignColdSectionWithPGO(MachineFunction &MF) {
   }
 }
 
+// Assigns basic block alignments for the final layout when alignment is
+// deferred from MachineBlockPlacement (-align-blocks-in-bbsections), using the
+// alignment logic shared with MachineBlockPlacement. Functions laid out using a
+// basic block sections profile use that profile's block and edge counts (or
+// the inferred weights from BasicBlockMatchingAndInference); all other
+// functions (including those split with PGO or left untouched) use
+// MachineBlockFrequencyInfo.
+void BBSectionsImpl::assignBlockAlignments(MachineFunction &MF) {
+  const MachineLoopInfo &MLI = GetMLI();
+
+  if (MF.getBBSectionsType() != BasicBlockSection::List) {
+    MBFIWrapper MBFIWrap(GetMBFI());
+    const MachineBranchProbabilityInfo &MBPI = GetMBPI();
+    alignMachineBlocks(MF, MLI, MBFIBlockAlignmentProfile(MBFIWrap, MBPI, PSI));
+    return;
+  }
+
+  if (BMI) {
+    // With matching and inference, the profile's BBIDs may not correspond to
+    // the function's blocks anymore; use the inferred weights instead.
+    const auto &WeightInfo = BMI->getWeightInfo();
+    assert(WeightInfo &&
+           "WeightInfo must exist when BBSectionsType is List with BMI");
+    auto BlockCount = [&](const MachineBasicBlock &BB) {
+      return WeightInfo->BlockWeights.lookup(&BB);
+    };
+    auto EdgeCount = [&](const MachineBasicBlock &Src,
+                         const MachineBasicBlock &Dst) {
+      return WeightInfo->EdgeWeights.lookup(std::make_pair(&Src, &Dst));
+    };
+    alignMachineBlocks(MF, MLI,
+                       BBSectionsBlockAlignmentProfile(BlockCount, EdgeCount));
+    return;
+  }
+
+  assert(BBSPR && "BBSPR must exist when BBSectionsType is List");
+  const CFGProfile *CFG = BBSPR->getFunctionCFGProfile(MF.getName());
+  assert(CFG && "CFGProfile must exist when BBSectionsType is List");
+  auto BlockCount = [CFG](const MachineBasicBlock &BB) {
+    return CFG->getBlockCount(*BB.getBBID());
+  };
+  auto EdgeCount = [CFG](const MachineBasicBlock &Src,
+                         const MachineBasicBlock &Dst) {
+    return CFG->getEdgeCount(*Src.getBBID(), *Dst.getBBID());
+  };
+  alignMachineBlocks(MF, MLI,
+                     BBSectionsBlockAlignmentProfile(BlockCount, EdgeCount));
+}
+
 // Identify, arrange, and modify basic blocks which need separate sections
 // according to the specification provided by the -fbasic-block-sections flag,
 // or according to the PGO/AutoFDO profile with -function-splitting=all.
-bool BasicBlockSections::handleBBSections(MachineFunction &MF) {
+bool BBSectionsImpl::handleBBSections(MachineFunction &MF) {
   auto BBSectionsType = MF.getTarget().getBBSectionsType();
 
   DenseMap<UniqueBBID, BBClusterInfo> FuncClusterInfo;
@@ -562,11 +657,10 @@ bool BasicBlockSections::handleBBSections(MachineFunction &MF) {
   if (BBSectionsType == BasicBlockSection::List &&
       !hasInstrProfHashMismatch(MF)) {
     SmallVector<BBClusterInfo> ClusterInfo;
-    if (auto *BMI = getAnalysisIfAvailable<BasicBlockMatchingAndInference>()) {
+    if (BMI) {
       ClusterInfo = createBBClusterInfoForFunction(MF, *BMI);
-    } else {
-      ClusterInfo = getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>()
-                        .getClusterInfoForFunction(MF.getName());
+    } else if (BBSPR) {
+      ClusterInfo = BBSPR->getClusterInfoForFunction(MF.getName());
     }
     for (auto &BBClusterInfo : ClusterInfo) {
       FuncClusterInfo.try_emplace(BBClusterInfo.BBID, BBClusterInfo);
@@ -654,38 +748,88 @@ bool BasicBlockSections::handleBBSections(MachineFunction &MF) {
   return true;
 }
 
-// When the BB address map needs to be generated, this renumbers basic blocks to
-// make them appear in increasing order of their IDs in the function. This
-// avoids the need to store basic block IDs in the BB address map section, since
-// they can be determined implicitly.
-bool BasicBlockSections::handleBBAddrMap(MachineFunction &MF) {
-  if (!MF.getTarget().Options.BBAddrMap)
-    return false;
-  MF.RenumberBlocks();
-  return true;
+bool BBSectionsImpl::run(MachineFunction &MF) {
+  bool Changed = handleBBSections(MF);
+  // Alignments are assigned to all functions, including those whose layout is
+  // not changed by this pass.
+  if (shouldAlignBlocksInBBSections(MF.getTarget()))
+    assignBlockAlignments(MF);
+  return Changed;
 }
 
-bool BasicBlockSections::runOnMachineFunction(MachineFunction &MF) {
-  // First handle the basic block sections.
-  auto R1 = handleBBSections(MF);
-  // Handle basic block address map after basic block sections are finalized.
-  auto R2 = handleBBAddrMap(MF);
-  return R1 || R2;
+bool BBSectionsLegacy::runOnMachineFunction(MachineFunction &MF) {
+  const BasicBlockSectionsProfileReader &BBSPR =
+      getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>().getBBSPR();
+  const BasicBlockMatchingAndInferenceLegacy *BMIPass =
+      getAnalysisIfAvailable<BasicBlockMatchingAndInferenceLegacy>();
+  const BasicBlockMatchingAndInferenceResult *BMI =
+      BMIPass ? &BMIPass->getResult(MF.getName()) : nullptr;
+  ProfileSummaryInfo &PSI =
+      getAnalysis<ProfileSummaryInfoWrapperPass>().getPSI();
+  auto GetMBFI = [this]() -> MachineBlockFrequencyInfo & {
+    return getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI();
+  };
+  auto GetMBPI = [this]() -> const MachineBranchProbabilityInfo & {
+    return getAnalysis<MachineBranchProbabilityInfoWrapperPass>().getMBPI();
+  };
+  auto GetMLI = [this]() -> const MachineLoopInfo & {
+    return getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+  };
+
+  BBSectionsImpl Impl(SplitWithPGO, skipFunction(MF.getFunction()), &BBSPR, BMI,
+                      GetMBFI, GetMBPI, GetMLI, &PSI);
+  return Impl.run(MF);
 }
 
-void BasicBlockSections::getAnalysisUsage(AnalysisUsage &AU) const {
+void BBSectionsLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesAll();
   AU.addRequired<BasicBlockSectionsProfileReaderWrapperPass>();
-  if (SplitWithPGO) {
-    AU.addRequired<MachineBlockFrequencyInfoWrapperPass>();
-    AU.addRequired<ProfileSummaryInfoWrapperPass>();
-  }
-  AU.addUsedIfAvailable<BasicBlockMatchingAndInference>();
+  AU.addRequired<MachineBlockFrequencyInfoWrapperPass>();
+  AU.addRequired<MachineBranchProbabilityInfoWrapperPass>();
+  AU.addRequired<MachineLoopInfoWrapperPass>();
+  AU.addRequired<ProfileSummaryInfoWrapperPass>();
+  AU.addUsedIfAvailable<BasicBlockMatchingAndInferenceLegacy>();
   AU.addUsedIfAvailable<MachineDominatorTreeWrapperPass>();
   AU.addUsedIfAvailable<MachinePostDominatorTreeWrapperPass>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-MachineFunctionPass *llvm::createBasicBlockSectionsPass(bool SplitWithPGO) {
-  return new BasicBlockSections(SplitWithPGO);
+MachineFunctionPass *llvm::createBBSectionsLegacyPass(bool SplitWithPGO) {
+  return new BBSectionsLegacy(SplitWithPGO);
+}
+
+PreservedAnalyses BBSectionsPass::run(MachineFunction &MF,
+                                      MachineFunctionAnalysisManager &MFAM) {
+  ModuleAnalysisManagerMachineFunctionProxy::Result &MAMProxy =
+      MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF);
+  Module &M = *MF.getFunction().getParent();
+  const BasicBlockSectionsProfileReader *BBSPR =
+      MAMProxy.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(M);
+  const BasicBlockMatchingAndInferenceResult *BMI = nullptr;
+  if (MF.getTarget().getBBSectionsType() == BasicBlockSection::List &&
+      getCodeGenOptions(MF).basic_block_section_match_infer)
+    BMI = &MFAM.getResult<BasicBlockMatchingAndInferenceAnalysis>(MF);
+  ProfileSummaryInfo *PSI = MAMProxy.getCachedResult<ProfileSummaryAnalysis>(M);
+  auto GetMBFI = [&MFAM, &MF]() -> MachineBlockFrequencyInfo & {
+    return MFAM.getResult<MachineBlockFrequencyAnalysis>(MF);
+  };
+  auto GetMBPI = [&MFAM, &MF]() -> const MachineBranchProbabilityInfo & {
+    return MFAM.getResult<MachineBranchProbabilityAnalysis>(MF);
+  };
+  auto GetMLI = [&MFAM, &MF]() -> const MachineLoopInfo & {
+    return MFAM.getResult<MachineLoopAnalysis>(MF);
+  };
+
+  BBSectionsImpl Impl(SplitWithPGO, MF.getFunction().hasOptNone(), BBSPR, BMI,
+                      GetMBFI, GetMBPI, GetMLI, PSI);
+  Impl.run(MF);
+  return PreservedAnalyses::all();
+}
+
+void BBSectionsPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<BBSectionsPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (SplitWithPGO)
+    OS << "<split-with-pgo>";
 }

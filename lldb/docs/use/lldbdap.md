@@ -117,6 +117,10 @@ for more information.
 For more information, see
 [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/).
 
+`lldb-dap` also extends the protocol with a few LLDB-specific requests and
+properties. They are specified in
+[LLDB-DAP Extensions](../resources/lldbdap-extensions.md).
+
 ### Debug Console
 
 The Debug Console allows printing variables / expressions and executing lldb
@@ -202,7 +206,7 @@ contain the following `lldb-dap` specific key/value pairs:
 | Parameter           | Type     | Req |                                                                                                                                                                                                                                                                                                                                              |
 | ------------------- | -------- | :-: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **program**         | string   |     | Path to the executable to attach to. This value is optional but can help to resolve breakpoints prior the attaching to the program.                                                                                                                                                                                                          |
-| **pid**             | number   |     | The process id of the process you wish to attach to. If **pid** is omitted, the debugger will attempt to attach to the program by finding a process whose file name matches the file name from **program**. Setting this value to `${command:pickMyProcess}` will allow interactive process selection in the Visual Studio Code.             |
+| **pid**             | number   |     | The process id of the process you wish to attach to. If **pid** is omitted, the debugger will attempt to attach to the program by finding a process whose file name matches the file name from **program**. Setting this value to `${command:pickProcess}` will allow interactive process selection in the Visual Studio Code.             |
 | **waitFor**         | boolean  |     | Wait for the process to launch.                                                                                                                                                                                                                                                                                                              |
 | **attachCommands**  | [string] |     | LLDB commands that will be executed after **preRunCommands** which take place of the code that normally does the attach. The commands can create a new target and attach or launch it however desired. This allows custom launch and attach configurations. Core files can use `target create --core /path/to/core` to attach to core files. |
 | **gdb-remote-port** | int      |     | TCP/IP port to attach to a remote system. Specifying both pid and port is an error.                                                                                                                                                                                                                                                          |

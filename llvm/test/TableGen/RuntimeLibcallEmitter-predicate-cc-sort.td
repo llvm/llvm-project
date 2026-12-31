@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 // Two groups share the same availability predicate but differ in calling
 // convention. The emitter must order them deterministically (by calling
@@ -20,7 +20,7 @@ def WinLibc : LibcallLibrary<"libc",
        LibcallImpls<(add impl_default), isWin>)
 >;
 
-def WinLibrary : SystemRuntimeLibrary<isWin, (add WinLibc)>;
+def WinLibrary : SystemRuntimeLibrary<isWin, ["libc"]>;
 
 // The ARM_AAPCS group sorts after the default-CC group (empty calling
 // convention name orders before "ARM_AAPCS").

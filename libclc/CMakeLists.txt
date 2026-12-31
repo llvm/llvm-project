@@ -1,11 +1,4 @@
-cmake_minimum_required(VERSION 3.20.0)
-if("${CMAKE_VERSION}" VERSION_LESS "3.31.0")
-  message(WARNING
-    "Your CMake version is ${CMAKE_VERSION}. Starting with LLVM 24, the "
-    "minimum version of CMake required to build LLVM will become 3.31.0, and "
-    "using an older CMake will become an error. Please upgrade your CMake to "
-    "at least 3.31.0 now to avoid issues in the future.")
-endif()
+cmake_minimum_required(VERSION 3.31.0)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   project(libclc VERSION 0.2.0 LANGUAGES CXX C)
@@ -94,6 +87,45 @@ else()
     OUTPUT_VARIABLE LIBCLC_OUTPUT_LIBRARY_DIR
   )
 endif()
+
+# Install a pkg-config file so that consumers that load the libclc libraries
+# themselves, rather than through the clang driver, can find them. Mesa, for
+# example, loads <libexecdir>/<target-triple>/libclc.spv at runtime. Where the
+# libraries are installed depends on whether libclc is built standalone or as
+# part of LLVM, so libexecdir is derived from LIBCLC_INSTALL_DIR, which the
+# install rules use as well. Paths are expressed relative to the location of
+# the installed file, so that `cmake --install --prefix` works.
+set( LIBCLC_PKGCONFIG_DIR "${CMAKE_INSTALL_DATADIR}/pkgconfig" )
+if( IS_ABSOLUTE "${LIBCLC_PKGCONFIG_DIR}" )
+  set( LIBCLC_PKGCONFIG_PREFIX "${CMAKE_INSTALL_PREFIX}" )
+else()
+  # Normalize both paths, as RELATIVE_PATH works lexically and would compute
+  # a wrong result for e.g. a CMAKE_INSTALL_DATADIR containing "..".
+  cmake_path( NORMAL_PATH CMAKE_INSTALL_PREFIX
+    OUTPUT_VARIABLE LIBCLC_PKGCONFIG_PREFIX
+  )
+  cmake_path( APPEND LIBCLC_PKGCONFIG_PREFIX "${LIBCLC_PKGCONFIG_DIR}"
+    OUTPUT_VARIABLE LIBCLC_PKGCONFIG_INSTALL_DIR
+  )
+  cmake_path( NORMAL_PATH LIBCLC_PKGCONFIG_INSTALL_DIR )
+  cmake_path( RELATIVE_PATH LIBCLC_PKGCONFIG_PREFIX
+    BASE_DIRECTORY "${LIBCLC_PKGCONFIG_INSTALL_DIR}"
+  )
+  set( LIBCLC_PKGCONFIG_PREFIX "\${pcfiledir}/${LIBCLC_PKGCONFIG_PREFIX}" )
+endif()
+# A relative CLANG_RESOURCE_DIR makes LIBCLC_INSTALL_DIR look like
+# bin/../lib/clang/<version>/lib. pkg-config doesn't collapse "..", and the
+# kernel only resolves it if <prefix>/bin exists, so normalize the path.
+cmake_path( NORMAL_PATH LIBCLC_INSTALL_DIR
+  OUTPUT_VARIABLE LIBCLC_PKGCONFIG_LIBEXECDIR
+)
+if( NOT IS_ABSOLUTE "${LIBCLC_PKGCONFIG_LIBEXECDIR}" )
+  set( LIBCLC_PKGCONFIG_LIBEXECDIR "\${prefix}/${LIBCLC_PKGCONFIG_LIBEXECDIR}" )
+endif()
+configure_file( libclc.pc.in libclc.pc @ONLY )
+install( FILES ${CMAKE_CURRENT_BINARY_DIR}/libclc.pc
+  DESTINATION "${LIBCLC_PKGCONFIG_DIR}"
+  COMPONENT libclc-opencl-builtins )
 
 if( NOT LIBCLC_USE_SPIRV_BACKEND )
   # llvm-spirv is an optional dependency, used to build spirv-* targets when

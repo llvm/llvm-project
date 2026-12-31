@@ -248,8 +248,10 @@ bool GCNRegPressure::less(const MachineFunction &MF, const GCNRegPressure &O,
 Printable llvm::print(const GCNRegPressure &RP, const GCNSubtarget *ST,
                       unsigned DynamicVGPRBlockSize) {
   return Printable([&RP, ST, DynamicVGPRBlockSize](raw_ostream &OS) {
-    OS << "VGPRs: " << RP.getArchVGPRNum() << ' '
-       << "AGPRs: " << RP.getAGPRNum();
+    OS << "VGPRs: " << RP.getArchVGPRNum();
+    if (unsigned NumAVGPRs = RP.getAVGPRNum())
+      OS << " (AV: " << NumAVGPRs << ')';
+    OS << " AGPRs: " << RP.getAGPRNum();
     if (ST)
       OS << "(O"
          << ST->getOccupancyWithNumVGPRs(RP.getVGPRNum(ST->hasGFX90AInsts()),
@@ -375,9 +377,8 @@ static LaneBitmask findUseBetween(unsigned Reg, LaneBitmask LastUseMask,
 
 GCNRPTarget::GCNRPTarget(const MachineFunction &MF, const GCNRegPressure &RP)
     : GCNRPTarget(RP, MF) {
-  const Function &F = MF.getFunction();
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  setTarget(ST.getMaxNumSGPRs(F), ST.getMaxNumVGPRs(F));
+  setTarget(ST.getMaxNumSGPRs(MF), ST.getMaxNumVGPRs(MF));
 }
 
 GCNRPTarget::GCNRPTarget(unsigned NumSGPRs, unsigned NumVGPRs,
@@ -627,7 +628,7 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
   DefPressure += CurPressure;
   if (HasECDefs)
     DefPressure += ECDefPressure;
-  MaxPressure = max(DefPressure, MaxPressure);
+  updateMaxPressure(DefPressure);
 
   // Make uses alive.
   SmallVector<VRegMaskOrUnit, 8> RegUses;
@@ -640,10 +641,49 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
   }
 
   // Update MaxPressure with uses plus early-clobber defs pressure.
-  MaxPressure = HasECDefs ? max(CurPressure + ECDefPressure, MaxPressure)
-                          : max(CurPressure, MaxPressure);
+  updateMaxPressure(HasECDefs ? CurPressure + ECDefPressure : CurPressure);
 
   assert(CurPressure == getRegPressure(*MRI, LiveRegs));
+}
+
+GCNRegPressure
+GCNUpwardRPTracker::bumpUpwardPressure(const MachineInstr &MI) const {
+  assert(MRI && "call reset first");
+
+  if (MI.isDebugInstr())
+    return CurPressure;
+
+  // Live masks of the registers MI defines, as recede() would leave them in
+  // LiveRegs before adding the uses. Registers not in the map keep their mask
+  // from LiveRegs.
+  SmallDenseMap<Register, LaneBitmask, 8> NewMasks;
+  auto GetLiveMask = [&](Register Reg) {
+    auto NI = NewMasks.find(Reg);
+    if (NI != NewMasks.end())
+      return NI->second;
+    auto LI = LiveRegs.find(Reg);
+    return LI != LiveRegs.end() ? LI->second : LaneBitmask::getNone();
+  };
+
+  GCNRegPressure RP = CurPressure;
+  for (const MachineOperand &MO : MI.all_defs()) {
+    if (!MO.getReg().isVirtual())
+      continue;
+    Register Reg = MO.getReg();
+    LaneBitmask PrevMask = GetLiveMask(Reg);
+    LaneBitmask LiveMask = PrevMask & ~getDefRegMask(MO, *MRI);
+    RP.inc(Reg, PrevMask, LiveMask, *MRI);
+    NewMasks[Reg] = LiveMask;
+  }
+
+  SmallVector<VRegMaskOrUnit, 8> RegUses;
+  collectVirtualRegUses(RegUses, MI, LIS, *MRI);
+  for (const VRegMaskOrUnit &U : RegUses) {
+    Register Reg = U.VRegOrUnit.asVirtualReg();
+    LaneBitmask PrevMask = GetLiveMask(Reg);
+    RP.inc(Reg, PrevMask, PrevMask | U.LaneMask, *MRI);
+  }
+  return RP;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -698,25 +738,45 @@ void GCNDownwardRPTrackerBase::retireVirtReg(Register Reg, SlotIndex SI) {
   }
 }
 
-void GCNDownwardRPTrackerBase::retireDeadOperands(const MachineInstr &MI,
-                                                  SlotIndex SI) {
+void GCNDownwardRPTrackerBase::retireDeadUses(const MachineInstr &MI) {
   assert(MRI && "call reset first");
 
-  // Retire lanes of register operands that are dead at SI.
-  SmallSet<Register, 8> SeenRegs;
-  for (const MachineOperand &MO : MI.operands()) {
-    if (!MO.isReg() || !MO.getReg().isVirtual())
-      continue;
-    if (MO.isUse() && MI.getOpcode() == AMDGPU::PHI)
-      break;
-    if (MO.isUse() && !MO.readsReg())
-      continue;
-    if (!SeenRegs.insert(MO.getReg()).second)
-      continue;
-    retireVirtReg(MO.getReg(), SI);
+  if (MI.isPHI())
+    return;
+
+  // Mirror ECDefPressure handling from GCNUpwardRPTracker::recede().
+  GCNRegPressure ECDefPressure;
+  for (const MachineOperand &MO : MI.all_defs()) {
+    Register Reg = MO.getReg();
+    if (Reg.isVirtual() && MO.isEarlyClobber())
+      ECDefPressure.inc(Reg, LaneBitmask::getNone(), getDefRegMask(MO, *MRI),
+                        *MRI);
   }
 
-  MaxPressure = max(MaxPressure, CurPressure);
+  updateMaxPressure(CurPressure + ECDefPressure);
+
+  SlotIndex SI = LIS.getInstructionIndex(MI).getDeadSlot();
+  assert(SI.isValid());
+  SmallSet<Register, 8> SeenRegs;
+  for (const MachineOperand &MO : MI.all_uses()) {
+    Register Reg = MO.getReg();
+    if (MO.readsReg() && Reg.isVirtual() && SeenRegs.insert(Reg).second)
+      retireVirtReg(Reg, SI);
+  }
+}
+
+void GCNDownwardRPTrackerBase::retireDeadDefs(const MachineInstr &MI,
+                                              SlotIndex SI) {
+  assert(MRI && "call reset first");
+
+  SmallSet<Register, 8> SeenRegs;
+  for (const MachineOperand &MO : MI.all_defs()) {
+    Register Reg = MO.getReg();
+    if (Reg.isVirtual() && SeenRegs.insert(Reg).second)
+      retireVirtReg(Reg, SI);
+  }
+
+  updateMaxPressure(CurPressure);
 }
 
 void GCNDownwardRPTrackerBase::addDefs(const MachineInstr &MI) {
@@ -732,7 +792,7 @@ void GCNDownwardRPTrackerBase::addDefs(const MachineInstr &MI) {
     LiveMask |= getDefRegMask(MO, *MRI);
     CurPressure.inc(Reg, PrevMask, LiveMask, *MRI);
   }
-  MaxPressure = max(MaxPressure, CurPressure);
+  updateMaxPressure(CurPressure);
 }
 
 bool GCNDownwardRPTracker::advanceBeforeNext() {
@@ -744,7 +804,7 @@ bool GCNDownwardRPTracker::advanceBeforeNext() {
                      ? LIS.getInstructionIndex(*LastTrackedMI).getDeadSlot()
                      : LIS.getInstructionIndex(*NextMI).getBaseIndex();
   assert(SI.isValid());
-  GCNDownwardRPTrackerBase::retireDeadOperands(*LastTrackedMI, SI);
+  GCNDownwardRPTrackerBase::retireDeadDefs(*LastTrackedMI, SI);
   LastTrackedMI = nullptr;
   return NextMI == MBBEnd;
 }
@@ -752,6 +812,7 @@ bool GCNDownwardRPTracker::advanceBeforeNext() {
 void GCNDownwardRPTracker::advanceToNext() {
   LastTrackedMI = NextMI++;
   NextMI = skipDebugInstructionsForward(NextMI, MBBEnd);
+  GCNDownwardRPTrackerBase::retireDeadUses(*LastTrackedMI);
   GCNDownwardRPTrackerBase::addDefs(*LastTrackedMI);
 }
 
@@ -780,8 +841,9 @@ bool GCNDownwardRPTracker::advance(MachineBasicBlock::const_iterator Begin,
 }
 
 void GCNManualDownwardRPTracker::advance(const MachineInstr &MI) {
+  GCNDownwardRPTrackerBase::retireDeadUses(MI);
   GCNDownwardRPTrackerBase::addDefs(MI);
-  GCNDownwardRPTrackerBase::retireDeadOperands(
+  GCNDownwardRPTrackerBase::retireDeadDefs(
       MI, LIS.getInstructionIndex(MI).getDeadSlot());
 
   // Speculative queries (bumpDownwardPressure) must know the last scheduled
@@ -887,7 +949,14 @@ GCNRegPressure GCNDownwardRPTrackerBase::bumpDownwardPressure(
 }
 
 bool GCNUpwardRPTracker::isValid() const {
-  const auto &SI = LIS.getInstructionIndex(*LastTrackedMI).getBaseIndex();
+  // Skip debug instructions that were receded over and do not impact the
+  // tracked live set. Query LIS at the same index reset() uses for them.
+  const MachineBasicBlock *MBB = LastTrackedMI->getParent();
+  MachineBasicBlock::const_iterator NonDbgMI =
+      skipDebugInstructionsForward(LastTrackedMI, MBB->end());
+  SlotIndex SI = NonDbgMI == MBB->end()
+                     ? LIS.getSlotIndexes()->getMBBLastIdx(MBB)
+                     : LIS.getInstructionIndex(*NonDbgMI).getBaseIndex();
   const auto LISLR = llvm::getLiveRegs(SI, LIS, *MRI);
   const auto &TrackedLR = LiveRegs;
 
@@ -923,11 +992,6 @@ Printable llvm::print(const GCNRPTracker::LiveRegSet &LiveRegs,
 }
 
 void GCNRegPressure::dump() const { dbgs() << print(*this); }
-
-static cl::opt<bool> UseDownwardTracker(
-    "amdgpu-print-rp-downward",
-    cl::desc("Use GCNDownwardRPTracker for GCNRegPressurePrinter pass"),
-    cl::init(false), cl::Hidden);
 
 char llvm::GCNRegPressurePrinter::ID = 0;
 char &llvm::GCNRegPressurePrinterID = GCNRegPressurePrinter::ID;
@@ -966,6 +1030,8 @@ bool GCNRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
   const MachineRegisterInfo &MRI = MF.getRegInfo();
   const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
   LiveIntervals &LIS = getAnalysis<LiveIntervalsWrapperPass>().getLIS();
+  const bool UseDownwardTracker =
+      MF.getSubtarget<GCNSubtarget>().getCLOpts().print_rp_downward;
 
   auto &OS = dbgs();
 
@@ -1098,11 +1164,17 @@ LLVM_DUMP_METHOD void llvm::dumpMaxRegPressure(MachineFunction &MF,
   unsigned MaxNumRegs = 0;
   const MachineInstr *MaxPressureMI = nullptr;
   GCNUpwardRPTracker RPT(LIS);
+  // The maximum pressure of the tracker pairs the VGPR and AVGPR components,
+  // so take the maximum of Kind alone from each point.
+  unsigned NumRegs = 0;
+  RPT.setPressureCallback([&](const GCNRegPressure &RP) {
+    NumRegs = std::max(NumRegs, RP.getNumRegs(Kind));
+  });
   for (const MachineBasicBlock &MBB : MF) {
     RPT.reset(MRI, LIS.getSlotIndexes()->getMBBEndIdx(&MBB).getPrevSlot());
+    NumRegs = RPT.getPressure().getNumRegs(Kind);
     for (const MachineInstr &MI : reverse(MBB)) {
       RPT.recede(MI);
-      unsigned NumRegs = RPT.getMaxPressure().getNumRegs(Kind);
       if (NumRegs > MaxNumRegs) {
         MaxNumRegs = NumRegs;
         MaxPressureMI = &MI;

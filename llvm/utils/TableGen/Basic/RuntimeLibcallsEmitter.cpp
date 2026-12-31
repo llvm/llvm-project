@@ -8,6 +8,7 @@
 
 #define DEBUG_TYPE "runtime-libcall-emitter"
 
+#include "AttributeTableEmitter.h"
 #include "RuntimeLibcalls.h"
 
 #include "SequenceToOffsetTable.h"
@@ -15,11 +16,11 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/Debug.h"
-#include "llvm/Support/Format.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/ModRef.h"
 #include "llvm/Support/raw_ostream.h"
-#include "llvm/Support/xxhash.h"
 #include "llvm/TableGen/CodeGenHelpers.h"
 #include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
@@ -84,11 +85,16 @@ private:
 
   void emitGetRuntimeLibcallEnum(raw_ostream &OS) const;
 
+  // Emit the RTLIB::RuntimeSymbol constants for the symbols which are not
+  // emittable, and so have no RTLIB::LibcallImpl.
+  void emitRuntimeSymbols(raw_ostream &OS) const;
+
   void emitNameMatchHashTable(raw_ostream &OS,
                               StringToOffsetTable &OffsetTable) const;
 
   void emitGetInitRuntimeLibcallNames(raw_ostream &OS) const;
   void emitGetInitRuntimeLibcallSignatures(raw_ostream &OS) const;
+  void emitRuntimeLibcallAttributes(raw_ostream &OS) const;
   void emitMaskedVectorLibcallMapping(raw_ostream &OS) const;
 
   // Emit the sorted per-predicate `setAvailable` tables/loops. The
@@ -101,26 +107,26 @@ private:
                       SetVector<PredicateWithCC> &PredicateSorter,
                       unsigned BaseIndent) const;
 
-  // A LibraryRef opt-out: the impls a consumer drops from a shared library,
-  // plus the consumer's triple predicate.
+  // A LibraryExclusion: the impls dropped from a shared library on triples
+  // matching TriplePred.
   struct LibraryExclusion {
     const Record *TriplePred;
     std::vector<const RuntimeLibcallImpl *> Impls;
   };
 
-  // A SystemRuntimeLibrary's default calling convention and the libraries it
-  // dispatches, as (LibraryName, FuncSuffix) pairs.
+  // A SystemRuntimeLibrary's default calling convention and default library
+  // names.
   struct SystemLibraryDispatch {
     const Record *System;
     StringRef DefaultCC;
-    SetVector<std::pair<StringRef, StringRef>> Libs;
+    SmallVector<StringRef> Libs;
   };
 
   // A single LibcallLibrary variant, expanded into its per-predicate impl
   // groups. Unconditional impls are tracked separately for cross-variant
   // deduplication. A variant is Deferred when it re-adds an impl its own
-  // consumer excludes; deferred variants are emitted after the LibraryRef
-  // exclusions so the re-add wins over the opt-out.
+  // consumer excludes; deferred variants are emitted after the
+  // LibraryExclusions so the re-add wins over the opt-out.
   struct ExpandedLibrary {
     const Record *Lib;
     DenseMap<PredicateWithCC, LibcallsWithCC> Pred2Funcs;
@@ -153,10 +159,10 @@ private:
 
   std::vector<SystemLibraryDispatch> collectSystemLibraryDispatch() const;
 
-  void emitSystemRuntimeLibrarySetCalls(
-      raw_ostream &OS, ArrayRef<SystemLibraryDispatch> Systems) const;
+  void emitLibraryFunctions(raw_ostream &OS) const;
 
-  // Emit setAvailableLibraryLibcalls, which enables a library by name.
+  // Emit getDefaultLibcallCallingConv, getDefaultRuntimeLibraries, and
+  // setAvailableLibraryLibcalls, which enables a library by name.
   void emitLibraryByNameSetCalls(raw_ostream &OS,
                                  ArrayRef<SystemLibraryDispatch> Systems) const;
 
@@ -183,7 +189,7 @@ public:
   void run(raw_ostream &OS);
 };
 
-} // End anonymous namespace.
+} // namespace llvm
 
 // Emit the linker name \p Name as a C++ identifier suffix, replacing characters
 // invalid in an identifier (e.g. the '-' in "compiler-rt") with '_'.
@@ -202,26 +208,34 @@ void RuntimeLibcallEmitter::emitGetRuntimeLibcallEnum(raw_ostream &OS) const {
 
   OS << "namespace llvm {\n"
         "namespace RTLIB {\n"
-        "enum Libcall : unsigned short {\n";
+        "enum Libcall : unsigned short {\n"
+        "  UNKNOWN_LIBCALL = 0,\n";
 
   for (const RuntimeLibcall &LibCall : Libcalls.getRuntimeLibcallDefList()) {
     StringRef Name = LibCall.getName();
     OS << "  " << Name << " = " << LibCall.getEnumVal() << ",\n";
   }
 
-  OS << "  UNKNOWN_LIBCALL = " << Libcalls.getRuntimeLibcallDefList().size()
-     << "\n};\n\n"
+  OS << "};\n"
+        "constexpr size_t NumLibcalls = "
+     << Libcalls.getRuntimeLibcallDefList().size() + 1
+     << ";\n"
+        "constexpr size_t NumEmittableLibcalls = "
+     << Libcalls.getNumEmittableLibcalls() + 1
+     << ";\n\n"
         "enum LibcallImpl : unsigned short {\n"
         "  Unsupported = 0,\n";
 
-  for (const RuntimeLibcallImpl &LibCall :
-       Libcalls.getRuntimeLibcallImplDefList()) {
+  for (const RuntimeLibcallImpl &LibCall : Libcalls.getEmittableImpls()) {
     OS << "  impl_" << LibCall.getName() << " = " << LibCall.getEnumVal()
        << ", // " << LibCall.getLibcallFuncName() << '\n';
   }
 
   OS << "};\n"
      << "constexpr size_t NumLibcallImpls = "
+     << Libcalls.getEmittableImpls().size() + 1
+     << ";\n"
+        "constexpr size_t NumRuntimeSymbols = "
      << Libcalls.getRuntimeLibcallImplDefList().size() + 1
      << ";\n\n"
         "enum FuncArgTypeID : char {\n"
@@ -318,6 +332,18 @@ constructPerfectHashTable(ArrayRef<RuntimeLibcallImpl> Keywords,
   return Lookup;
 }
 
+void RuntimeLibcallEmitter::emitRuntimeSymbols(raw_ostream &OS) const {
+  IfDefEmitter IfDef(OS, "GET_RUNTIME_SYMBOLS");
+
+  for (const RuntimeLibcallImpl &Impl :
+       Libcalls.getRuntimeLibcallImplDefList().drop_front(
+           Libcalls.getEmittableImpls().size())) {
+    OS << "inline constexpr RuntimeSymbol sym_" << Impl.getName()
+       << " = RuntimeSymbol::fromIndex(" << Impl.getEnumVal() << "); // "
+       << Impl.getLibcallFuncName() << '\n';
+  }
+}
+
 /// Generate hash table based lookup by name.
 void RuntimeLibcallEmitter::emitNameMatchHashTable(
     raw_ostream &OS, StringToOffsetTable &OffsetTable) const {
@@ -373,6 +399,17 @@ void RuntimeLibcallEmitter::emitNameMatchHashTable(
           " return lookupLibcallImplNameImpl(Name);\n";
   }
 
+  {
+    IfDefEmitter IfDef(OS, "GET_LOOKUP_SYMBOL_NAME_BODY");
+
+    OS << "  size_t Size = Name.size();\n"
+          "  if (Size == 0 || Size > "
+       << MaxFuncNameSize
+       << ")\n"
+          "    return RTLIB::runtime_symbols(0, 0);\n"
+          " return lookupSymbolNameImpl(Name);\n";
+  }
+
   auto [Size, Collisions] = computePerfectHashParameters(Hashes);
   std::vector<unsigned> Lookup =
       constructPerfectHashTable(RuntimeLibcallImplDefList, Hashes, TableValues,
@@ -384,10 +421,11 @@ void RuntimeLibcallEmitter::emitNameMatchHashTable(
   IfDefEmitter IfDef(OS, "DEFINE_GET_LOOKUP_LIBCALL_IMPL_NAME");
   emitHashFunction(OS);
 
-  OS << "iota_range<RTLIB::LibcallImpl> RTLIB::RuntimeLibcallsInfo::"
-        "lookupLibcallImplNameImpl(StringRef Name) {\n";
+  OS << "LLVM_ATTRIBUTE_ALWAYS_INLINE\n"
+        "RTLIB::RuntimeSymbolRange RTLIB::RuntimeLibcallsInfo::"
+        "lookupSymbolRange(StringRef Name) {\n";
 
-  // Emit RTLIB::LibcallImpl values
+  // Emit the symbol indexes
   OS << "  static constexpr uint16_t HashTableNameToEnum[" << Lookup.size()
      << "] = {\n";
 
@@ -410,7 +448,7 @@ void RuntimeLibcallEmitter::emitNameMatchHashTable(
       return libcallImplNameHit(Entry, StrOffset);
   }
 
-  return enum_seq(RTLIB::Unsupported, RTLIB::Unsupported);
+  return RTLIB::runtime_symbols(0, 0);
 }
 )";
 }
@@ -454,20 +492,46 @@ const uint8_t RTLIB::RuntimeLibcallsInfo::RuntimeLibcallNameSizeTable[] = {
 
     // Emit the reverse mapping from implementation libraries to RTLIB::Libcall
     OS << "const RTLIB::Libcall llvm::RTLIB::RuntimeLibcallsInfo::"
-          "ImplToLibcall[RTLIB::NumLibcallImpls] = {\n"
+          "ImplToLibcall[RTLIB::NumRuntimeSymbols] = {\n"
           "  RTLIB::UNKNOWN_LIBCALL, // RTLIB::Unsupported\n";
 
     for (const RuntimeLibcallImpl &LibCallImpl :
          Libcalls.getRuntimeLibcallImplDefList()) {
-      const RuntimeLibcall *Provides = LibCallImpl.getProvides();
       OS << "  ";
-      Provides->emitEnumEntry(OS);
+      if (const RuntimeLibcall *Provides = LibCallImpl.getProvides())
+        Provides->emitEnumEntry(OS);
+      else
+        OS << "RTLIB::UNKNOWN_LIBCALL";
       OS << ", // ";
       LibCallImpl.emitEnumEntry(OS);
       OS << '\n';
     }
 
     OS << "};\n\n";
+
+    OS << "RTLIB::Libcall llvm::RTLIB::RuntimeLibcallsInfo::"
+          "getLibcallFromImpl(RTLIB::RuntimeSymbol Impl) const {\n"
+          "  switch (Impl) {\n";
+    for (const RuntimeLibcallImpl &LibCallImpl :
+         Libcalls.getRuntimeLibcallImplDefList()) {
+      if (!LibCallImpl.isLongDouble())
+        continue;
+
+      OS << "  case ";
+      LibCallImpl.emitEnumEntry(OS);
+      OS << ":\n    return selectLongDoubleLibcall(";
+      LibCallImpl.getProvidesF80()->emitEnumEntry(OS);
+      OS << ", ";
+      LibCallImpl.getProvidesF128()->emitEnumEntry(OS);
+      OS << ", ";
+      LibCallImpl.getProvidesPPCF128()->emitEnumEntry(OS);
+      OS << ");\n";
+    }
+
+    OS << "  default:\n"
+          "    return ImplToLibcall[Impl];\n"
+          "  }\n"
+          "}\n\n";
   }
 
   emitNameMatchHashTable(OS, Table);
@@ -491,8 +555,11 @@ void RuntimeLibcallEmitter::emitGetInitRuntimeLibcallSignatures(
     raw_ostream &OS) const {
   SequenceToOffsetTable<Signature> SignatureTable("NoFuncArgType");
 
-  for (const RuntimeLibcall &LC : Libcalls.getRuntimeLibcallDefList())
-    SignatureTable.add(getSignature(LC.getDef()));
+  const Signature NoSignature;
+  SignatureTable.add(NoSignature);
+  for (const RuntimeLibcallImpl &LibCallImpl :
+       Libcalls.getRuntimeLibcallImplDefList())
+    SignatureTable.add(getSignature(LibCallImpl.getDef()));
   SignatureTable.layout();
 
   IfDefEmitter IfDef(OS, "GET_INIT_RUNTIME_LIBCALL_SIGNATURES");
@@ -506,12 +573,315 @@ const FuncArgTypeID RTLIB::RuntimeLibcallsInfo::SignatureTable[] = {
   OS << R"(
 const uint16_t RTLIB::RuntimeLibcallsInfo::SignatureOffset[] = {
 )";
-  for (const RuntimeLibcall &LC : Libcalls.getRuntimeLibcallDefList()) {
-    const Record *LibcallDef = LC.getDef();
-    OS << formatv("  {}, // {}\n", SignatureTable.get(getSignature(LibcallDef)),
-                  LibcallDef->getName());
+  OS << formatv("  {}, // RTLIB::Unsupported\n",
+                SignatureTable.get(NoSignature));
+  for (const RuntimeLibcallImpl &LibCallImpl :
+       Libcalls.getRuntimeLibcallImplDefList()) {
+    OS << formatv("  {}, // ",
+                  SignatureTable.get(getSignature(LibCallImpl.getDef())));
+    LibCallImpl.emitEnumEntry(OS);
+    OS << '\n';
   }
+
   OS << "};\n";
+
+  OS << "\nstatic ArrayRef<RTLIB::FuncArgTypeID>\n"
+        "getStructElementTypes(RTLIB::FuncArgTypeID ID) {\n"
+        "  switch (ID) {\n";
+
+  for (const Record *R : Libcalls.getFuncArgTypeList()) {
+    if (!R->isSubClassOf("StructFuncArgType"))
+      continue;
+
+    OS << "  case RTLIB::" << R->getName() << ": {\n"
+       << "    static constexpr RTLIB::FuncArgTypeID Elts[] = {";
+
+    ListSeparator LS;
+    for (const Record *Elt : R->getValueAsListOfDefs("ElementTypes"))
+      OS << LS << "RTLIB::" << Elt->getName();
+
+    OS << "};\n"
+          "    return Elts;\n"
+          "  }\n";
+  }
+
+  OS << "  default:\n"
+        "    return {};\n"
+        "  }\n"
+        "}\n";
+
+  OS << "\nstatic bool isInRegStruct(RTLIB::FuncArgTypeID ID) {\n"
+        "  switch (ID) {\n";
+
+  bool HasInRegStruct = false;
+  for (const Record *R : Libcalls.getFuncArgTypeList()) {
+    if (R->isSubClassOf("StructFuncArgType") && R->getValueAsBit("InReg")) {
+      OS << "  case RTLIB::" << R->getName() << ":\n";
+      HasInRegStruct = true;
+    }
+  }
+
+  if (HasInRegStruct)
+    OS << "    return true;\n";
+
+  OS << "  default:\n"
+        "    return false;\n"
+        "  }\n"
+        "}\n";
+}
+
+using AttrExprs = std::vector<std::string>;
+using ArgAttrEntry = std::tuple<unsigned, unsigned, StringRef, bool>;
+
+static AttrExprs getAttrExprs(const Record *R, const ListInit *L,
+                              StringRef Kind) {
+  const Record *KindDef = R->getRecords().getDef(Kind);
+  AttrExprs Exprs;
+  for (const Init *I : L->getElements()) {
+    const Record *A = cast<DefInit>(I)->getDef();
+    if (!is_contained(A->getValueAsListOfDefs("Properties"), KindDef))
+      PrintFatalError(R, "'" + A->getName() + "' is not a valid " + Kind);
+
+    if (A->isSubClassOf("ValueAttr")) {
+      Exprs.push_back(A->getValueAsString("Expr").str());
+    } else if (A->isSubClassOf("EnumAttr")) {
+      Exprs.push_back(
+          formatv("Attribute::get(C, Attribute::{})", A->getName()).str());
+    } else {
+      PrintFatalError(R, "'" + A->getName() +
+                             "' requires a value; use a ValueAttr");
+    }
+  }
+
+  sort(Exprs);
+  return Exprs;
+}
+
+static ModRefInfo getModRefInfo(const Record *R, StringRef Field) {
+  StringRef Name = R->getValueAsDef(Field)->getName();
+  return StringSwitch<ModRefInfo>(Name)
+      .Case("NoModRef", ModRefInfo::NoModRef)
+      .Case("Ref", ModRefInfo::Ref)
+      .Case("Mod", ModRefInfo::Mod)
+      .Case("ModRef", ModRefInfo::ModRef);
+}
+
+static std::optional<uint32_t> getMemoryEffects(const Record *R,
+                                                bool MathErrno) {
+  const Record *Memory = R->getValueAsDef("Memory");
+  static constexpr std::pair<IRMemLocation, StringRef> Locations[] = {
+      {IRMemLocation::ArgMem, "ArgMem"},
+      {IRMemLocation::InaccessibleMem, "InaccessibleMem"},
+      {IRMemLocation::ErrnoMem, "ErrnoMem"},
+      {IRMemLocation::Other, "Other"},
+      {IRMemLocation::TargetMem0, "TargetMem0"},
+      {IRMemLocation::TargetMem1, "TargetMem1"},
+  };
+
+  MemoryEffects ME = MemoryEffects::none();
+  for (auto [Loc, Field] : Locations)
+    ME = ME.getWithModRef(Loc, getModRefInfo(Memory, Field));
+  if (MathErrno && R->getValueAsBit("MathErrno"))
+    ME |= MemoryEffects::errnoMemOnly(ModRefInfo::Mod);
+  if (ME == MemoryEffects::unknown())
+    return std::nullopt;
+  return ME.toIntValue();
+}
+
+static StringRef getMinimalUIntType(size_t MaxValue) {
+  if (MaxValue <= std::numeric_limits<uint8_t>::max())
+    return "uint8_t";
+  if (MaxValue <= std::numeric_limits<uint16_t>::max())
+    return "uint16_t";
+  return "uint32_t";
+}
+
+namespace {
+struct FnAttrSet {
+  AttrExprs Attrs;
+  std::optional<uint32_t> Memory;
+
+  bool operator<(const FnAttrSet &RHS) const {
+    return std::tie(Attrs, Memory) < std::tie(RHS.Attrs, RHS.Memory);
+  }
+
+  bool empty() const { return Attrs.empty() && !Memory; }
+};
+} // namespace
+
+static void printAttributes(raw_ostream &OS, const AttrExprs &Exprs) {
+  for (StringRef Expr : Exprs)
+    OS.indent(6) << Expr << ",\n";
+}
+
+static void printFnAttributes(raw_ostream &OS, const FnAttrSet &FnAttrs) {
+  printAttributes(OS, FnAttrs.Attrs);
+  if (FnAttrs.Memory) {
+    OS.indent(6) << formatv("Attribute::getWithMemoryEffects(C, "
+                            "MemoryEffects::createFromIntValue({})),\n",
+                            *FnAttrs.Memory);
+  }
+}
+
+void RuntimeLibcallEmitter::emitRuntimeLibcallAttributes(
+    raw_ostream &OS) const {
+  AttributeSetTable<FnAttrSet> FnAttrSets;
+  AttributeSetTable<AttrExprs> ArgAttrSets;
+  AttributeSequenceTable<ArgAttrEntry> ArgAttrSeqs;
+  std::vector<std::tuple<unsigned, unsigned, unsigned, unsigned>> ImplAttrIDs;
+
+  FnAttrSets.add({});
+  ArgAttrSets.add({});
+  ArgAttrSeqs.add({});
+
+  for (const RuntimeLibcallImpl &LibCallImpl :
+       Libcalls.getRuntimeLibcallImplDefList()) {
+    const Record *R = LibCallImpl.getDef();
+    std::vector<const Record *> ArgTypes =
+        R->getValueAsListOfDefs("ArgumentTypes");
+    const ListInit *ParamAttrs = R->getValueAsListInit("ParamAttrs");
+    std::vector<const Record *> ParamPointeeTypes =
+        R->getValueAsListOfDefs("ParamPointeeTypes");
+    bool AlignToElement = R->getValueAsBit("AlignPointeesToElementType");
+
+    if (ParamAttrs->size() > ArgTypes.size()) {
+      PrintFatalError(R, "ParamAttrs has " + Twine(ParamAttrs->size()) +
+                             " entries but the function has " +
+                             Twine(ArgTypes.size()) + " arguments");
+    }
+
+    if (ParamPointeeTypes.size() > ArgTypes.size()) {
+      PrintFatalError(R, "ParamPointeeTypes has " +
+                             Twine(ParamPointeeTypes.size()) +
+                             " entries but the function has " +
+                             Twine(ArgTypes.size()) + " arguments");
+    }
+
+    AttrExprs FnAttrExprs =
+        getAttrExprs(R, R->getValueAsListInit("FnAttrs"), "FnAttr");
+    unsigned FnAttrSetID =
+        FnAttrSets.add({FnAttrExprs, getMemoryEffects(R, /*MathErrno=*/true)});
+    unsigned NoMathErrnoFnAttrSetID =
+        FnAttrSets.add({FnAttrExprs, getMemoryEffects(R, /*MathErrno=*/false)});
+    unsigned RetAttrSetID = ArgAttrSets.add(
+        getAttrExprs(R, R->getValueAsListInit("RetAttrs"), "RetAttr"));
+
+    AttributeSequenceTable<ArgAttrEntry>::Sequence ArgAttrSeq;
+    for (unsigned ArgNo = 0, E = ArgTypes.size(); ArgNo != E; ++ArgNo) {
+      AttrExprs Attrs;
+      if (ArgNo < ParamAttrs->size()) {
+        Attrs = getAttrExprs(R, cast<ListInit>(ParamAttrs->getElement(ArgNo)),
+                             "ParamAttr");
+      }
+
+      StringRef PointeeType;
+      if (ArgNo < ParamPointeeTypes.size() &&
+          ParamPointeeTypes[ArgNo]->getName() != "NoneType") {
+        if (ArgTypes[ArgNo]->getName() != "Ptr") {
+          PrintFatalError(R,
+                          "ParamPointeeTypes entry for non-pointer argument " +
+                              Twine(ArgNo));
+        }
+
+        PointeeType = ParamPointeeTypes[ArgNo]->getName();
+      }
+
+      if (Attrs.empty() && PointeeType.empty())
+        continue;
+
+      ArgAttrSeq.emplace_back(ArgNo, ArgAttrSets.add(std::move(Attrs)),
+                              PointeeType,
+                              !PointeeType.empty() && AlignToElement);
+    }
+
+    ImplAttrIDs.emplace_back(FnAttrSetID, NoMathErrnoFnAttrSetID, RetAttrSetID,
+                             ArgAttrSeqs.add(std::move(ArgAttrSeq)));
+  }
+
+  ArgAttrSeqs.layout();
+
+  IfDefEmitter IfDef(OS, "GET_RUNTIME_LIBCALL_ATTRIBUTES");
+
+  OS << "static AttributeSet getLibcallFnAttributeSet(LLVMContext &C, "
+        "unsigned ID) {\n"
+        "  switch (ID) {\n"
+        "  default:\n"
+        "    llvm_unreachable(\"invalid libcall attribute set\");";
+  FnAttrSets.emitCases(OS, printFnAttributes);
+  OS << "\n  }\n"
+        "}\n\n";
+
+  OS << "static AttributeSet getLibcallArgAttributeSet(LLVMContext &C, "
+        "unsigned ID) {\n"
+        "  switch (ID) {\n"
+        "  default:\n"
+        "    llvm_unreachable(\"invalid libcall attribute set\");";
+  ArgAttrSets.emitCases(OS, printAttributes);
+  OS << "\n  }\n"
+        "}\n\n";
+
+  OS << "namespace {\n"
+        "struct LibcallArgAttrs {\n"
+        "  uint8_t ArgNo;\n"
+     << "  " << getMinimalUIntType(ArgAttrSets.size()) << " AttrSetID;\n"
+     << "  RTLIB::FuncArgTypeID PointeeType;\n"
+        "  bool AlignToElement;\n"
+        "};\n"
+        "} // namespace\n\n"
+        "static constexpr LibcallArgAttrs LibcallArgAttrTable[] = {\n";
+  ArgAttrSeqs.emitEntries(OS, [](raw_ostream &OS, ArgAttrEntry Entry) {
+    auto [ArgNo, SetID, PointeeType, AlignToElement] = Entry;
+    OS << formatv("{{{}, {}, RTLIB::{}, {}}", ArgNo, SetID,
+                  PointeeType.empty() ? "NoFuncArgType" : PointeeType,
+                  AlignToElement);
+  });
+  OS << "};\n\n";
+
+  OS << "static constexpr struct {\n"
+     << "  " << getMinimalUIntType(ArgAttrSeqs.size()) << " Start;\n"
+     << "  uint8_t Size;\n"
+        "} LibcallArgAttrSeqs[] = {\n";
+  ArgAttrSeqs.emitInfo(OS);
+  OS << "};\n\n";
+
+  OS << "static constexpr struct {\n"
+     << "  " << getMinimalUIntType(FnAttrSets.size()) << " FnAttrSetID;\n"
+     << "  " << getMinimalUIntType(FnAttrSets.size())
+     << " NoMathErrnoFnAttrSetID;\n"
+     << "  " << getMinimalUIntType(ArgAttrSets.size()) << " RetAttrSetID;\n"
+     << "  " << getMinimalUIntType(ArgAttrSeqs.numSequences())
+     << " ArgAttrSeqID;\n"
+     << "} LibcallImplAttrIDs[] = {\n"
+        "  {0, 0, 0, 0}, // RTLIB::Unsupported\n";
+  for (auto [LibCallImpl, IDs] :
+       zip_equal(Libcalls.getRuntimeLibcallImplDefList(), ImplAttrIDs)) {
+    auto [FnAttrSetID, NoMathErrnoFnAttrSetID, RetAttrSetID, ArgAttrSeqID] =
+        IDs;
+    OS << formatv("  {{{}, {}, {}, {}}, // ", FnAttrSetID,
+                  NoMathErrnoFnAttrSetID, RetAttrSetID, ArgAttrSeqID);
+    LibCallImpl.emitEnumEntry(OS);
+    OS << '\n';
+  }
+
+  OS << "};\n\n";
+
+  OS << "static AttributeSet getLibcallImplFnAttributes(LLVMContext &C,\n"
+        "    RTLIB::RuntimeSymbol Impl, bool MathErrno) {\n"
+        "  return getLibcallFnAttributeSet(C, MathErrno\n"
+        "      ? LibcallImplAttrIDs[Impl].FnAttrSetID\n"
+        "      : LibcallImplAttrIDs[Impl].NoMathErrnoFnAttrSetID);\n"
+        "}\n\n"
+        "static AttributeSet getLibcallImplRetAttributes(LLVMContext &C,\n"
+        "    RTLIB::RuntimeSymbol Impl) {\n"
+        "  return getLibcallArgAttributeSet(C, "
+        "LibcallImplAttrIDs[Impl].RetAttrSetID);\n"
+        "}\n\n"
+        "static ArrayRef<LibcallArgAttrs>\n"
+        "getLibcallImplArgAttributes(RTLIB::RuntimeSymbol Impl) {\n"
+        "  auto [Start, Size] =\n"
+        "      LibcallArgAttrSeqs[LibcallImplAttrIDs[Impl].ArgAttrSeqID];\n"
+        "  return ArrayRef(LibcallArgAttrTable).slice(Start, Size);\n"
+        "}\n";
 }
 
 static void emitMaskedVectorLibcallSwitch(
@@ -563,6 +933,46 @@ void RuntimeLibcallEmitter::emitMaskedVectorLibcallMapping(
                                 /*ToUnmasked=*/false, MaskedToUnmasked);
 }
 
+/// Emit a table of \p Funcs with elements of type RTLIB::\p TypeName, and the
+/// loop which makes each of them available.
+static void emitAvailableTable(raw_ostream &OS,
+                               ArrayRef<const RuntimeLibcallImpl *> Funcs,
+                               StringRef TypeName, StringRef TableNamePrefix,
+                               const AvailabilityPredicate &SubsetPredicate,
+                               const Record *CallingConv,
+                               unsigned IndentDepth) {
+  if (Funcs.empty())
+    return;
+
+  std::string TableName = TableNamePrefix.str();
+  raw_string_ostream TableNameOS(TableName);
+  SubsetPredicate.emitTableVariableNameSuffix(TableNameOS);
+  if (CallingConv)
+    TableNameOS << '_' << CallingConv->getName();
+
+  OS << indent(IndentDepth + 2) << "static const RTLIB::" << TypeName << ' '
+     << TableName << "[] = {\n";
+  for (const RuntimeLibcallImpl *LibCallImpl : Funcs) {
+    OS << indent(IndentDepth + 6);
+    LibCallImpl->emitEnumEntry(OS);
+    OS << ", // " << LibCallImpl->getLibcallFuncName() << '\n';
+  }
+
+  OS << indent(IndentDepth + 2) << "};\n\n"
+     << indent(IndentDepth + 2) << "for (const RTLIB::" << TypeName
+     << " Impl : " << TableName << ") {\n"
+     << indent(IndentDepth + 4) << "setAvailable(Impl);\n";
+
+  if (CallingConv) {
+    StringRef CCEnum = CallingConv->getValueAsString("CallingConv");
+    OS << indent(IndentDepth + 4) << "setLibcallImplCallingConv(Impl, "
+       << CCEnum << ");\n";
+  }
+
+  OS << indent(IndentDepth + 2) << "}\n";
+  OS << '\n';
+}
+
 void RuntimeLibcallEmitter::emitPredicateGroups(
     raw_ostream &OS, const Record *R,
     DenseMap<PredicateWithCC, LibcallsWithCC> &Pred2Funcs,
@@ -606,45 +1016,27 @@ void RuntimeLibcallEmitter::emitPredicateGroups(
 
     // Records which impls are available, not which is selected, so a libcall
     // may have more than one. Order is irrelevant (each entry is a setAvailable
-    // call); sort by the provided libcall, breaking ties on the impl enum for a
-    // deterministic total order.
-    llvm::sort(Funcs, [](const RuntimeLibcallImpl *A,
-                         const RuntimeLibcallImpl *B) {
-      return std::make_pair(A->getProvides()->getEnumVal(), A->getEnumVal()) <
-             std::make_pair(B->getProvides()->getEnumVal(), B->getEnumVal());
-    });
+    // call); sort by the impl enum for a deterministic order.
+    llvm::sort(Funcs,
+               [](const RuntimeLibcallImpl *A, const RuntimeLibcallImpl *B) {
+                 return A->getEnumVal() < B->getEnumVal();
+               });
 
-    OS << indent(IndentDepth + 2)
-       << "static const RTLIB::LibcallImpl LibraryCalls";
-    SubsetPredicate.emitTableVariableNameSuffix(OS);
-    if (FuncsWithCC.CallingConv)
-      OS << '_' << FuncsWithCC.CallingConv->getName();
+    // Only the emittable implementations are RTLIB::LibcallImpls; the rest
+    // are listed as RTLIB::RuntimeSymbols.
+    ArrayRef<const RuntimeLibcallImpl *> AllFuncs = Funcs;
+    const RuntimeLibcallImpl *const *FirstOther =
+        llvm::partition_point(AllFuncs, [](const RuntimeLibcallImpl *Impl) {
+          return Impl->isEmittable();
+        });
+    size_t NumEmittable = FirstOther - AllFuncs.begin();
 
-    OS << "[] = {\n";
-    for (const RuntimeLibcallImpl *LibCallImpl : Funcs) {
-      OS << indent(IndentDepth + 6);
-      LibCallImpl->emitEnumEntry(OS);
-      OS << ", // " << LibCallImpl->getLibcallFuncName() << '\n';
-    }
-
-    OS << indent(IndentDepth + 2) << "};\n\n"
-       << indent(IndentDepth + 2)
-       << "for (const RTLIB::LibcallImpl Impl : LibraryCalls";
-    SubsetPredicate.emitTableVariableNameSuffix(OS);
-    if (FuncsWithCC.CallingConv)
-      OS << '_' << FuncsWithCC.CallingConv->getName();
-
-    OS << ") {\n" << indent(IndentDepth + 4) << "setAvailable(Impl);\n";
-
-    if (FuncsWithCC.CallingConv) {
-      StringRef CCEnum =
-          FuncsWithCC.CallingConv->getValueAsString("CallingConv");
-      OS << indent(IndentDepth + 4) << "setLibcallImplCallingConv(Impl, "
-         << CCEnum << ");\n";
-    }
-
-    OS << indent(IndentDepth + 2) << "}\n";
-    OS << '\n';
+    emitAvailableTable(OS, AllFuncs.take_front(NumEmittable), "LibcallImpl",
+                       "LibraryCalls", SubsetPredicate, FuncsWithCC.CallingConv,
+                       IndentDepth);
+    emitAvailableTable(OS, AllFuncs.drop_front(NumEmittable), "RuntimeSymbol",
+                       "LibrarySymbols", SubsetPredicate,
+                       FuncsWithCC.CallingConv, IndentDepth);
 
     if (!SubsetPredicate.isAlwaysAvailable()) {
       OS << indent(IndentDepth);
@@ -766,9 +1158,9 @@ void RuntimeLibcallEmitter::emitLibraryFunction(
   }
 
   // Mark a variant deferred when it re-adds an impl its own consumer excludes
-  // (same triple, via LibraryRef). Such a variant must be emitted after the
-  // exclusion so the re-add wins while the exclusion still suppresses every
-  // other variant's contribution.
+  // (same predicate, via a LibraryExclusion). Such a variant must be emitted
+  // after the exclusion so the re-add wins while the exclusion still suppresses
+  // every other variant's contribution.
   for (ExpandedLibrary &EL : Expanded) {
     const Record *ELPred = EL.Lib->getValueAsDef("Pred");
     SetVector<const RuntimeLibcallImpl *> Impls;
@@ -793,7 +1185,7 @@ void RuntimeLibcallEmitter::emitLibraryFunction(
       emitLibraryVariant(OS, EL);
   }
 
-  // Emit each consumer's LibraryRef opt-outs.
+  // Emit each LibraryExclusion.
   for (const LibraryExclusion &Excl : Exclusions) {
     OS << '\n' << indent(2);
     AvailabilityPredicate ExcludePred(Excl.TriplePred);
@@ -809,8 +1201,8 @@ void RuntimeLibcallEmitter::emitLibraryFunction(
   }
 
   // Deferred variants: emitted after exclusions so a target's own re-adds
-  // override its own LibraryRef opt-outs (the exclusion still applied above
-  // to every other variant's contributions).
+  // override its own LibraryExclusion opt-outs (the exclusion still applied
+  // above to every other variant's contributions).
   for (ExpandedLibrary &EL : Expanded) {
     if (EL.Deferred)
       emitLibraryVariant(OS, EL);
@@ -857,11 +1249,17 @@ void RuntimeLibcallEmitter::emitRuntimeLibcallsInfoMemberDecls(
   OS << "bool setAvailableLibraryLibcalls(RTLIB::RuntimeLibrary Library, "
         "const llvm::Triple &TT, ExceptionHandling ExceptionModel, "
         "FloatABI::ABIType FloatABI, StringRef ABIName, "
+        "LongDoubleFormat LongDoubleFormat);\n"
+        "static CallingConv::ID getDefaultLibcallCallingConv("
+        "const llvm::Triple &TT, ExceptionHandling ExceptionModel, "
+        "FloatABI::ABIType FloatABI, StringRef ABIName, "
         "LongDoubleFormat LongDoubleFormat);\n";
 }
 
 std::vector<RuntimeLibcallEmitter::SystemLibraryDispatch>
 RuntimeLibcallEmitter::collectSystemLibraryDispatch() const {
+  std::vector<StringRef> LibraryNames = collectLibraryNames();
+
   std::vector<SystemLibraryDispatch> Systems;
   for (const Record *R :
        Records.getAllDerivedDefinitions("SystemRuntimeLibrary")) {
@@ -871,138 +1269,153 @@ RuntimeLibcallEmitter::collectSystemLibraryDispatch() const {
             R->getValueAsDef("DefaultLibcallCallingConv"))
       S.DefaultCC = DefaultCCClass->getValueAsString("CallingConv").trim();
 
-    // A library referenced more than once is dispatched once.
-    const DagInit *MemberDag =
-        R->getValueAsDef("MemberList")->getValueAsDag("MemberList");
-    for (const Init *Arg : MemberDag->getArgs()) {
-      const auto *DI = dyn_cast<DefInit>(Arg);
-      const Record *Lib = DI ? DI->getDef() : nullptr;
-      if (Lib && Lib->isSubClassOf("LibraryRef"))
-        Lib = Lib->getValueAsDef("Library");
-
-      if (!Lib || !Lib->isSubClassOf("LibcallLibrary")) {
-        PrintError(R, "SystemRuntimeLibrary member `" + Arg->getAsString() +
-                          "` is not a LibcallLibrary or LibraryRef");
+    for (StringRef Name : R->getValueAsListOfStrings("DefaultLibraries")) {
+      if (!llvm::binary_search(LibraryNames, Name)) {
+        PrintError(R, "SystemRuntimeLibrary default library `" + Name +
+                          "` is not the name of a LibcallLibrary");
         continue;
       }
 
-      S.Libs.insert({Lib->getValueAsString("LibraryName"), libFuncKey(Lib)});
+      S.Libs.push_back(Name);
     }
+
+    llvm::sort(S.Libs);
+    S.Libs.erase(llvm::unique(S.Libs), S.Libs.end());
   }
 
   return Systems;
 }
 
-void RuntimeLibcallEmitter::emitSystemRuntimeLibrarySetCalls(
-    raw_ostream &OS, ArrayRef<SystemLibraryDispatch> Systems) const {
-  // Collect each shared library's LibraryRef opt-outs, keyed by library name,
-  // so its library function can emit them.
-  MapVector<StringRef, std::vector<LibraryExclusion>> ExclusionsByLibName;
-  for (const SystemLibraryDispatch &S : Systems) {
-    const Record *R = S.System;
-    const DagInit *MemberDag =
-        R->getValueAsDef("MemberList")->getValueAsDag("MemberList");
-    for (const Init *Arg : MemberDag->getArgs()) {
-      const auto *DI = dyn_cast<DefInit>(Arg);
-      if (!DI || !DI->getDef()->isSubClassOf("LibraryRef"))
-        continue;
-      const Record *Def = DI->getDef();
-      LibraryExclusion Excl{R->getValueAsDef("TriplePred"), {}};
-      for (const Record *ExcludeRec : Def->getValueAsListOfDefs("Exclude")) {
-        if (const RuntimeLibcallImpl *Impl =
-                Libcalls.getRuntimeLibcallImpl(ExcludeRec))
-          Excl.Impls.push_back(Impl);
-      }
+void RuntimeLibcallEmitter::emitLibraryFunctions(raw_ostream &OS) const {
+  std::vector<StringRef> LibraryNames = collectLibraryNames();
 
-      if (!Excl.Impls.empty()) {
-        StringRef LibName =
-            Def->getValueAsDef("Library")->getValueAsString("LibraryName");
-        ExclusionsByLibName[LibName].push_back(std::move(Excl));
-      }
+  // Collect each shared library's LibraryExclusions, keyed by library name, so
+  // its library function can emit them.
+  MapVector<StringRef, std::vector<LibraryExclusion>> ExclusionsByLibName;
+  for (const Record *R : Records.getAllDerivedDefinitions("LibraryExclusion")) {
+    StringRef LibName = R->getValueAsString("LibraryName");
+    if (!llvm::binary_search(LibraryNames, LibName)) {
+      PrintError(R, "LibraryExclusion library `" + LibName +
+                        "` is not the name of a LibcallLibrary");
+      continue;
     }
+
+    LibraryExclusion Excl{R->getValueAsDef("Pred"), {}};
+    for (const Record *ExcludeRec : R->getValueAsListOfDefs("Exclude")) {
+      if (const RuntimeLibcallImpl *Impl =
+              Libcalls.getRuntimeLibcallImpl(ExcludeRec))
+        Excl.Impls.push_back(Impl);
+    }
+
+    if (!Excl.Impls.empty())
+      ExclusionsByLibName[LibName].push_back(std::move(Excl));
   }
 
   for (const auto &[Name, Libs] : collectLibrariesByName())
     emitLibraryFunction(OS, Name, Libs, ExclusionsByLibName.lookup(Name));
-
-  OS << "void llvm::RTLIB::RuntimeLibcallsInfo::setTargetRuntimeLibcallSets("
-        "const llvm::Triple &TT, ExceptionHandling ExceptionModel, "
-        "FloatABI::ABIType FloatABI, "
-        "StringRef ABIName, LongDoubleFormat LongDoubleFormat) {\n";
-
-  for (const SystemLibraryDispatch &S : Systems) {
-    OS << '\n';
-
-    AvailabilityPredicate TopLevelPredicate(
-        S.System->getValueAsDef("TriplePred"));
-
-    OS << indent(2);
-    TopLevelPredicate.emitIf(OS);
-
-    // The default is a property of the target, and is passed to the libraries
-    // as an argument.
-    StringRef DefaultCCArg = "CallingConv::C";
-    if (!S.DefaultCC.empty()) {
-      OS << "    const CallingConv::ID DefaultCC = " << S.DefaultCC << ";\n"
-         << "    for (CallingConv::ID &Entry : LibcallImplCallingConvs) {\n"
-            "      Entry = DefaultCC;\n"
-            "    }\n\n";
-      DefaultCCArg = "DefaultCC";
-    }
-
-    // Dispatch each library to setAvailableLibFuncs_<FuncSuffix> under an
-    // isLibraryAvailable(Name) guard. LibraryRef exclusions are applied inside
-    // the library function.
-    for (auto [Name, FuncSuffix] : S.Libs) {
-      OS << indent(4) << "if (isLibraryAvailable(";
-      emitRuntimeLibraryEnumerator(OS, Name);
-      OS << "))\n" << indent(6) << "setAvailableLibFuncs_";
-      emitLibFuncSuffix(OS, FuncSuffix);
-      OS << "(TT, ExceptionModel, FloatABI, ABIName, LongDoubleFormat, "
-         << DefaultCCArg << ");\n";
-    }
-    if (!S.Libs.empty())
-      OS << '\n';
-
-    OS << indent(4) << "return;\n" << indent(2);
-    TopLevelPredicate.emitEndIf(OS);
-  }
-
-  // FIXME: This should be a fatal error. A few contexts are improperly relying
-  // on RuntimeLibcalls constructed with fully unknown triples.
-  OS << "  LLVM_DEBUG(dbgs() << \"no system runtime library applied to target "
-        "\\'\" << TT.str() << \"\\'\\n\");\n"
-        "}\n\n";
 }
 
 void RuntimeLibcallEmitter::emitLibraryByNameSetCalls(
     raw_ostream &OS, ArrayRef<SystemLibraryDispatch> Systems) const {
-  // Libraries a SystemRuntimeLibrary uses are enabled by
-  // setTargetRuntimeLibcallSets instead.
-  DenseSet<StringRef> SystemLibNames;
+  constexpr StringLiteral Params =
+      "const llvm::Triple &TT, ExceptionHandling ExceptionModel, "
+      "FloatABI::ABIType FloatABI, StringRef ABIName, "
+      "LongDoubleFormat LongDoubleFormat";
+
+  OS << "CallingConv::ID "
+        "llvm::RTLIB::RuntimeLibcallsInfo::getDefaultLibcallCallingConv("
+     << Params << ") {\n";
   for (const SystemLibraryDispatch &S : Systems) {
-    for (auto [LibName, FuncSuffix] : S.Libs)
-      SystemLibNames.insert(LibName);
+    if (S.DefaultCC.empty())
+      continue;
+
+    AvailabilityPredicate TriplePred(S.System->getValueAsDef("TriplePred"));
+    OS << indent(2);
+    TriplePred.emitIf(OS);
+    OS << indent(4) << "return " << S.DefaultCC << ";\n" << indent(2);
+    TriplePred.emitEndIf(OS);
+  }
+  OS << "  return CallingConv::C;\n"
+        "}\n\n";
+
+  OS << "ArrayRef<RTLIB::RuntimeLibrary> "
+        "llvm::RTLIB::RuntimeLibcallsInfo::getDefaultRuntimeLibraries("
+        "const llvm::Triple &TT) {\n";
+  for (const SystemLibraryDispatch &S : Systems) {
+    if (S.Libs.empty())
+      continue;
+
+    AvailabilityPredicate TriplePred(S.System->getValueAsDef("TriplePred"));
+    OS << indent(2);
+    TriplePred.emitIf(OS);
+    OS << indent(4) << "static constexpr RTLIB::RuntimeLibrary Libs[] = {\n";
+    for (StringRef Name : S.Libs) {
+      OS << indent(6);
+      emitRuntimeLibraryEnumerator(OS, Name);
+      OS << ",\n";
+    }
+    OS << indent(4) << "};\n" << indent(4) << "return Libs;\n" << indent(2);
+    TriplePred.emitEndIf(OS);
+  }
+  OS << "  return {};\n"
+        "}\n\n";
+
+  MapVector<StringRef, std::vector<const Record *>> IsolatedByName;
+  DenseSet<StringRef> MergedNames;
+  for (const Record *Lib : Records.getAllDerivedDefinitions("LibcallLibrary")) {
+    StringRef Name = Lib->getValueAsString("LibraryName");
+    if (!Lib->getValueAsBit("Isolated")) {
+      MergedNames.insert(Name);
+      continue;
+    }
+
+    if (AvailabilityPredicate(Lib->getValueAsDef("Pred")).isAlwaysAvailable())
+      PrintError(Lib, "isolated LibcallLibrary must have a predicate");
+    IsolatedByName[Name].push_back(Lib);
+  }
+
+  for (const auto &[Name, Libs] : IsolatedByName) {
+    if (!MergedNames.contains(Name)) {
+      PrintError(Libs.front(), "isolated LibcallLibrary has no non-isolated "
+                               "library named `" +
+                                   Name + "`");
+    }
   }
 
   OS << "bool llvm::RTLIB::RuntimeLibcallsInfo::setAvailableLibraryLibcalls("
-        "RTLIB::RuntimeLibrary Library, const llvm::Triple &TT, "
-        "ExceptionHandling ExceptionModel, FloatABI::ABIType FloatABI, "
-        "StringRef ABIName, LongDoubleFormat LongDoubleFormat) {\n"
+        "RTLIB::RuntimeLibrary Library, "
+     << Params
+     << ") {\n"
+        "  const CallingConv::ID DefaultCC = getDefaultLibcallCallingConv(TT, "
+        "ExceptionModel, FloatABI, ABIName, LongDoubleFormat);\n"
         "  switch (Library) {\n";
 
+  auto EmitCall = [&OS](unsigned Ind, StringRef FuncSuffix) {
+    OS << indent(Ind) << "setAvailableLibFuncs_";
+    emitLibFuncSuffix(OS, FuncSuffix);
+    OS << "(TT, ExceptionModel, FloatABI, ABIName, LongDoubleFormat, "
+          "DefaultCC);\n"
+       << indent(Ind) << "return true;\n";
+  };
+
   for (const auto &[Name, Libs] : collectLibrariesByName()) {
-    if (Libs.front()->getValueAsBit("Isolated") ||
-        SystemLibNames.contains(Name))
+    if (Libs.front()->getValueAsBit("Isolated"))
       continue;
 
     OS << "  case ";
     emitRuntimeLibraryEnumerator(OS, Name);
-    OS << ":\n" << indent(4) << "setAvailableLibFuncs_";
-    emitLibFuncSuffix(OS, Name);
-    OS << "(TT, ExceptionModel, FloatABI, ABIName, LongDoubleFormat, "
-          "CallingConv::C);\n"
-       << indent(4) << "return true;\n";
+    OS << ":\n";
+
+    for (const Record *Isolated : IsolatedByName.lookup(Name)) {
+      AvailabilityPredicate LibPred(Isolated->getValueAsDef("Pred"));
+      OS << indent(4);
+      LibPred.emitIf(OS);
+      EmitCall(6, Isolated->getName());
+      OS << indent(4);
+      LibPred.emitEndIf(OS);
+    }
+
+    EmitCall(4, Name);
   }
 
   OS << "  default:\n"
@@ -1172,9 +1585,11 @@ void RuntimeLibcallEmitter::emitGetLibcallForIntrinsic(
 void RuntimeLibcallEmitter::run(raw_ostream &OS) {
   emitSourceFileHeader("Runtime LibCalls Source Fragment", OS, Records);
   emitGetRuntimeLibcallEnum(OS);
+  emitRuntimeSymbols(OS);
 
   emitGetInitRuntimeLibcallNames(OS);
   emitGetInitRuntimeLibcallSignatures(OS);
+  emitRuntimeLibcallAttributes(OS);
   emitMaskedVectorLibcallMapping(OS);
 
   emitRuntimeLibcallsInfoMemberDecls(OS);
@@ -1182,7 +1597,7 @@ void RuntimeLibcallEmitter::run(raw_ostream &OS) {
   {
     IfDefEmitter IfDef(OS, "GET_RUNTIME_LIBCALLS_INFO");
     std::vector<SystemLibraryDispatch> Systems = collectSystemLibraryDispatch();
-    emitSystemRuntimeLibrarySetCalls(OS, Systems);
+    emitLibraryFunctions(OS);
     emitLibraryByNameSetCalls(OS, Systems);
   }
 

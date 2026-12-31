@@ -11,6 +11,7 @@
 #include "AArch64MachineFunctionInfo.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -35,7 +36,6 @@ class AArch64StackTaggingPreRAImpl {
   AArch64FunctionInfo *AFI;
   MachineFrameInfo *MFI;
   MachineRegisterInfo *MRI;
-  const AArch64RegisterInfo *TRI;
   const AArch64InstrInfo *TII;
 
   SmallVector<MachineInstr*, 16> ReTags;
@@ -69,6 +69,10 @@ public:
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 } // end anonymous namespace
 
@@ -88,6 +92,7 @@ FunctionPass *llvm::createAArch64StackTaggingPreRALegacyPass() {
 PreservedAnalyses
 AArch64StackTaggingPreRAPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (AArch64StackTaggingPreRAImpl().run(MF)) {
     PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
     PA.preserveSet<CFGAnalyses>();
@@ -339,13 +344,10 @@ bool AArch64StackTaggingPreRAImpl::run(MachineFunction &Func) {
   MF = &Func;
   MRI = &MF->getRegInfo();
   AFI = MF->getInfo<AArch64FunctionInfo>();
-  TII = static_cast<const AArch64InstrInfo *>(MF->getSubtarget().getInstrInfo());
-  TRI = static_cast<const AArch64RegisterInfo *>(
-      MF->getSubtarget().getRegisterInfo());
+  TII =
+      static_cast<const AArch64InstrInfo *>(MF->getSubtarget().getInstrInfo());
   MFI = &MF->getFrameInfo();
   ReTags.clear();
-
-  assert(MRI->isSSA());
 
   LLVM_DEBUG(dbgs() << "********** AArch64 Stack Tagging PreRA **********\n"
                     << "********** Function: " << MF->getName() << '\n');

@@ -66,6 +66,9 @@ struct CGPassBuilderOption {
   bool EnableLoopTermFold = false;
   bool MISchedPostRA = false;
   bool EnableGCEmptyBlocks = false;
+  bool SplitStaticData = false;
+  bool BasicBlockSectionMatchInfer = false;
+  bool PropellerMatchBBID = false;
 
   bool DisableLSR = false;
   bool DisableCGP = false;
@@ -84,6 +87,7 @@ struct CGPassBuilderOption {
   RunOutliner EnableMachineOutliner = RunOutliner::TargetDefault;
   RegAllocType RegAlloc = RegAllocType::Unset;
   std::optional<GlobalISelAbortMode> EnableGlobalISelAbort;
+  std::optional<FunctionSplittingMode> FunctionSplitting;
   std::string FSProfileFile;
   std::string FSRemappingFile;
 
@@ -91,6 +95,7 @@ struct CGPassBuilderOption {
 
   cl::boolOrDefault EnableFastISelOption = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault EnableRegAllocFastTied = cl::boolOrDefault::BOU_UNSET;
+  cl::boolOrDefault EnableMachinePipeliner = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault EnableGlobalISelOption = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault DebugifyAndStripAll = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault DebugifyCheckAndStripAll = cl::boolOrDefault::BOU_UNSET;

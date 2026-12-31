@@ -56,12 +56,12 @@ static void CompareReturnTypes(const ObjCMethodDecl *MethDerived,
        << "', defines the instance method '";
     MethDerived->getSelector().print(os);
     os << "' whose return type is '" << ResDerived
-       << "'.  A method with the same name (same selector) is also defined in "
+       << "'; a method with the same name (same selector) is also defined in "
           "class '"
        << *MethAncestor->getClassInterface() << "' and has a return type of '"
        << ResAncestor
-       << "'.  These two types are incompatible, and may result in undefined "
-          "behavior for clients of these classes.";
+       << "'; these two types are incompatible, and may result in undefined "
+          "behavior for clients of these classes";
 
     PathDiagnosticLocation MethDLoc =
       PathDiagnosticLocation::createBegin(MethDerived,
@@ -86,7 +86,7 @@ static void CheckObjCInstMethSignature(const ObjCImplementationDecl *ID,
   ASTContext &Ctx = BR.getContext();
 
   // Build a DenseMap of the methods for quick querying.
-  typedef llvm::DenseMap<Selector,ObjCMethodDecl*> MapTy;
+  using MapTy = llvm::DenseMap<Selector, ObjCMethodDecl *>;
   MapTy IMeths;
   unsigned NumMethods = 0;
 

@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def AsyncParallelForPass : Pass<"async-parallel-for", "ModuleOp"> {
+class AsyncPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+def AsyncParallelForPass : AsyncPass<"async-parallel-for", "ModuleOp"> {
   let summary = "Convert scf.parallel operations to multiple async compute ops "
                 "executed concurrently for non-overlapping iteration ranges";
 
@@ -40,20 +45,20 @@ def AsyncParallelForPass : Pass<"async-parallel-for", "ModuleOp"> {
   ];
 }
 
-def AsyncToAsyncRuntimePass : Pass<"async-to-async-runtime", "ModuleOp"> {
+def AsyncToAsyncRuntimePass : AsyncPass<"async-to-async-runtime", "ModuleOp"> {
   let summary = "Lower all high level async operations (e.g. async.execute) to"
                 "the explicit async.runtime and async.coro operations";
   let dependentDialects = ["func::FuncDialect", "cf::ControlFlowDialect"];
 }
 
 def AsyncFuncToAsyncRuntimePass
-    : Pass<"async-func-to-async-runtime", "ModuleOp"> {
+    : AsyncPass<"async-func-to-async-runtime", "ModuleOp"> {
   let summary = "Lower async.func operations to the explicit async.runtime and"
                 "async.coro operations";
   let dependentDialects = ["func::FuncDialect"];
 }
 
-def AsyncRuntimeRefCountingPass : Pass<"async-runtime-ref-counting"> {
+def AsyncRuntimeRefCountingPass : AsyncPass<"async-runtime-ref-counting"> {
   let summary = "Automatic reference counting for Async runtime operations";
   let description = [{
     This pass works at the async runtime abtraction level, after all
@@ -67,13 +72,13 @@ def AsyncRuntimeRefCountingPass : Pass<"async-runtime-ref-counting"> {
   }];
 }
 
-def AsyncRuntimeRefCountingOptPass : Pass<"async-runtime-ref-counting-opt"> {
+def AsyncRuntimeRefCountingOptPass : AsyncPass<"async-runtime-ref-counting-opt"> {
   let summary = "Optimize automatic reference counting operations for the"
                 "Async runtime by removing redundant operations";
 }
 
 def AsyncRuntimePolicyBasedRefCountingPass
-    : Pass<"async-runtime-policy-based-ref-counting"> {
+    : AsyncPass<"async-runtime-policy-based-ref-counting"> {
   let summary = "Policy based reference counting for Async runtime operations";
   let description = [{
     This pass works at the async runtime abtraction level, after all

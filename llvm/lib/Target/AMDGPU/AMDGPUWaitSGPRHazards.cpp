@@ -22,20 +22,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "amdgpu-wait-sgpr-hazards"
 
-static cl::opt<bool> GlobalCullSGPRHazardsOnFunctionBoundary(
-    "amdgpu-sgpr-hazard-boundary-cull", cl::init(false), cl::Hidden,
-    cl::desc("Cull hazards on function boundaries"));
-
-static cl::opt<bool>
-    GlobalCullSGPRHazardsAtMemWait("amdgpu-sgpr-hazard-mem-wait-cull",
-                                   cl::init(false), cl::Hidden,
-                                   cl::desc("Cull hazards on memory waits"));
-
-static cl::opt<unsigned> GlobalCullSGPRHazardsMemWaitThreshold(
-    "amdgpu-sgpr-hazard-mem-wait-cull-threshold", cl::init(8), cl::Hidden,
-    cl::desc("Number of tracked SGPRs before initiating hazard cull on memory "
-             "wait"));
-
 namespace {
 
 class AMDGPUWaitSGPRHazards {
@@ -77,7 +63,7 @@ public:
     return Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::VCC_HI;
   }
 
-  // Adjust global offsets for instructions bundled with S_GETPC_B64 after
+  // Adjust offsets for instructions bundled with S_GETPC_B64 after
   // insertion of a new instruction.
   static void updateGetPCBundle(MachineInstr *NewMI) {
     if (!NewMI->isBundled())
@@ -102,7 +88,7 @@ public:
     auto End = NewMI->getParent()->end();
     while (NextMI != End && NextMI->isBundledWithPred()) {
       for (auto &Operand : NextMI->operands()) {
-        if (Operand.isGlobal())
+        if (Operand.isGlobal() || Operand.isBlockAddress())
           Operand.setOffset(Operand.getOffset() + NewBytes);
       }
       NextMI++;
@@ -558,21 +544,17 @@ public:
       return false;
 
     // Parse settings
-    CullSGPRHazardsOnFunctionBoundary = GlobalCullSGPRHazardsOnFunctionBoundary;
-    CullSGPRHazardsAtMemWait = GlobalCullSGPRHazardsAtMemWait;
-    CullSGPRHazardsMemWaitThreshold = GlobalCullSGPRHazardsMemWaitThreshold;
-
-    if (!GlobalCullSGPRHazardsOnFunctionBoundary.getNumOccurrences())
-      CullSGPRHazardsOnFunctionBoundary =
-          MF.getFunction().hasFnAttribute("amdgpu-sgpr-hazard-boundary-cull");
-    if (!GlobalCullSGPRHazardsAtMemWait.getNumOccurrences())
-      CullSGPRHazardsAtMemWait =
-          MF.getFunction().hasFnAttribute("amdgpu-sgpr-hazard-mem-wait-cull");
-    if (!GlobalCullSGPRHazardsMemWaitThreshold.getNumOccurrences())
-      CullSGPRHazardsMemWaitThreshold =
-          static_cast<unsigned>(MF.getFunction().getFnAttributeAsParsedInteger(
-              "amdgpu-sgpr-hazard-mem-wait-cull-threshold",
-              CullSGPRHazardsMemWaitThreshold));
+    const AMDGPUOptions &CLOpts = ST->getCLOpts();
+    CullSGPRHazardsOnFunctionBoundary = valueOr(
+        CLOpts.sgpr_hazard_boundary_cull,
+        MF.getFunction().hasFnAttribute("amdgpu-sgpr-hazard-boundary-cull"));
+    CullSGPRHazardsAtMemWait = valueOr(
+        CLOpts.sgpr_hazard_mem_wait_cull,
+        MF.getFunction().hasFnAttribute("amdgpu-sgpr-hazard-mem-wait-cull"));
+    CullSGPRHazardsMemWaitThreshold =
+        CLOpts.sgpr_hazard_mem_wait_cull_threshold.value_or(
+            MF.getFunction().getFnAttributeAsParsedInteger(
+                "amdgpu-sgpr-hazard-mem-wait-cull-threshold", 8));
 
     TII = ST->getInstrInfo();
     TRI = ST->getRegisterInfo();

@@ -43,7 +43,6 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -54,27 +53,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "packets"
-
-cl::opt<bool> DisablePacketizer("disable-packetizer", cl::Hidden,
-                                cl::desc("Disable Hexagon packetizer pass"));
-
-static cl::opt<bool> Slot1Store("slot1-store-slot0-load", cl::Hidden,
-                                cl::init(true),
-                                cl::desc("Allow slot1 store and slot0 load"));
-
-static cl::opt<bool> PacketizeVolatiles(
-    "hexagon-packetize-volatiles", cl::Hidden, cl::init(true),
-    cl::desc("Allow non-solo packetization of volatile memory references"));
-
-static cl::opt<bool>
-    EnableGenAllInsnClass("enable-gen-insn", cl::Hidden,
-                          cl::desc("Generate all instruction with TC"));
-
-static cl::opt<bool>
-    DisableVecDblNVStores("disable-vecdbl-nv-stores", cl::Hidden,
-                          cl::desc("Disable vector double new-value-stores"));
-
-extern cl::opt<bool> ScheduleInlineAsm;
 
 namespace {
 
@@ -102,7 +80,6 @@ namespace {
 
   private:
     const HexagonInstrInfo *HII = nullptr;
-    const HexagonRegisterInfo *HRI = nullptr;
     const bool Minimal = false;
   };
 
@@ -129,7 +106,9 @@ HexagonPacketizerList::HexagonPacketizerList(MachineFunction &MF,
 
   addMutation(std::make_unique<HexagonSubtarget::UsrOverflowMutation>());
   addMutation(std::make_unique<HexagonSubtarget::HVXMemLatencyMutation>());
+  addMutation(std::make_unique<HexagonSubtarget::HMXActivateWeightMutation>());
   addMutation(std::make_unique<HexagonSubtarget::BankConflictMutation>());
+  addMutation(std::make_unique<HexagonSubtarget::HLXPseudoMutation>());
 }
 
 // Check if FirstI modifies a register that SecondI reads.
@@ -197,17 +176,17 @@ bool HexagonPacketizer::runOnMachineFunction(MachineFunction &MF) {
 
   auto &HST = MF.getSubtarget<HexagonSubtarget>();
   HII = HST.getInstrInfo();
-  HRI = HST.getRegisterInfo();
+  const auto &CLOpts = HST.getCLOpts();
   auto &MLI = getAnalysis<MachineLoopInfoWrapperPass>().getLI();
   auto *AA = &getAnalysis<AAResultsWrapperPass>().getAAResults();
   auto *MBPI =
       &getAnalysis<MachineBranchProbabilityInfoWrapperPass>().getMBPI();
 
-  if (EnableGenAllInsnClass)
+  if (CLOpts.enable_gen_insn)
     HII->genAllInsnTimingClasses(MF);
 
   // Instantiate the packetizer.
-  bool MinOnly = Minimal || DisablePacketizer || !HST.usePackets() ||
+  bool MinOnly = Minimal || !CLOpts.enable_packetizer || !HST.usePackets() ||
                  skipFunction(MF.getFunction());
   HexagonPacketizerList Packetizer(MF, MLI, AA, MBPI, MinOnly);
 
@@ -850,9 +829,9 @@ bool HexagonPacketizerList::canPromoteToDotNew(const MachineInstr &MI,
   if (PI.isInlineAsm())
     return false;
 
-  // IMPLICIT_DEFs won't materialize as real instructions, so .new makes no
-  // sense.
-  if (PI.isImplicitDef())
+  // IMPLICIT_DEFs and FREEZEs won't materialize as real instructions, so .new
+  // makes no sense.
+  if (PI.isImplicitDef() || PI.getOpcode() == TargetOpcode::FREEZE)
     return false;
 
   // If dependency is through an implicitly defined register, we should not
@@ -863,7 +842,8 @@ bool HexagonPacketizerList::canPromoteToDotNew(const MachineInstr &MI,
 
   const MCInstrDesc& MCID = PI.getDesc();
   const TargetRegisterClass *VecRC = HII->getRegClass(MCID, 0);
-  if (DisableVecDblNVStores && VecRC == &Hexagon::HvxWRRegClass)
+  if (!MF.getSubtarget<HexagonSubtarget>().getCLOpts().vecdbl_nv_stores &&
+      VecRC == &Hexagon::HvxWRRegClass)
     return false;
 
   // predicate .new
@@ -1040,7 +1020,7 @@ bool HexagonPacketizerList::ignorePseudoInstruction(const MachineInstr &MI,
   if (MI.isInlineAsm())
     return false;
 
-  if (MI.isImplicitDef())
+  if (MI.isImplicitDef() || MI.getOpcode() == TargetOpcode::FREEZE)
     return false;
 
   // We check if MI has any functional units mapped to it. If it doesn't,
@@ -1063,7 +1043,8 @@ bool HexagonPacketizerList::isSoloInstruction(const MachineInstr &MI) {
   // removed, and placed outside of the packet (before or after, depending
   // on dependencies).  This is to reduce the impact of inline asm as a
   // "packet splitting" instruction.
-  if (MI.isInlineAsm() && !ScheduleInlineAsm)
+  if (MI.isInlineAsm() &&
+      !MF.getSubtarget<HexagonSubtarget>().getCLOpts().sched_inline_asm)
     return true;
 
   if (isSchedBarrier(MI))
@@ -1093,10 +1074,15 @@ bool HexagonPacketizerList::isSoloInstruction(const MachineInstr &MI) {
 // Doing the test only one way saves the amount of code in this function,
 // since every test would need to be repeated with the MI and MJ reversed.
 static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
-      const HexagonInstrInfo &HII) {
-  const MachineFunction *MF = MI.getParent()->getParent();
-  if (MF->getSubtarget<HexagonSubtarget>().hasV60OpsOnly() &&
-      HII.isHVXMemWithAIndirect(MI, MJ))
+                               const HexagonInstrInfo &HII,
+                               const HexagonSubtarget &HST) {
+  if (HST.getCLOpts().single_float_packet && HII.isFloat(MI) && HII.isFloat(MJ))
+    return true;
+  if (HST.getCLOpts().single_complex_packet && HII.isComplex(MI) &&
+      HII.isComplex(MJ))
+    return true;
+
+  if (HST.hasV60OpsOnly() && HII.isHVXMemWithAIndirect(MI, MJ))
     return true;
 
   // Don't allow a store and an instruction that must be in slot0 and
@@ -1115,6 +1101,45 @@ static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
   // New-value stores cannot coexist with any other stores.
   if (HII.isNewValueStore(MI) && MJ.mayStore())
     return true;
+
+  const auto &MID = MI.getDesc();
+  const auto &MJD = MJ.getDesc();
+  bool isHVXVS3SRC = HexagonII::getTSFlag(MID, HexagonII::isHVXVS3SRCPos);
+  if (isHVXVS3SRC) {
+    bool HVXALU2SRC = HexagonII::getTSFlag(MJD, HexagonII::isHVXALU2SRCPos);
+    if (HVXALU2SRC) // Checking for a Non Unary HVX ALU Operation.
+      return true;
+    const uint64_t V = HII.getType(MJ);
+    // HVX permute instruction cannot be paired with 3 source shift.
+    if (V == HexagonII::TypeCVI_VP)
+      return true;
+    // v79 onwards, a packet can have two HVX shift instructions.
+    // But an HVX shift instruction cannot be paired with 3 source shift.
+    if (V == HexagonII::TypeCVI_VS)
+      return true;
+  }
+
+  // An HLX instruction with a 64-bit scalar source cannot be paired with
+  // another HLX instruction using a scalar or immediate source. Loads and
+  // stores are exempt because they do not use the shared scalar resource.
+  if (HII.isHLXVec(MI) && HII.isHLXVec(MJ) && !MJ.mayLoad() && !MJ.mayStore()) {
+    auto getScalarUses = [](const MachineInstr &MI) {
+      unsigned Uses = 0;
+      for (const MachineOperand &MO : MI.explicit_uses()) {
+        if (MO.isImm())
+          Uses |= 1;
+        else if (MO.isReg() && Hexagon::IntRegsRegClass.contains(MO.getReg()))
+          Uses |= 2;
+        else if (MO.isReg() &&
+                 Hexagon::DoubleRegsRegClass.contains(MO.getReg()))
+          Uses |= 4;
+      }
+      return Uses;
+    };
+
+    if ((getScalarUses(MI) & 4) && getScalarUses(MJ))
+      return true;
+  }
 
   switch (MI.getOpcode()) {
   case Hexagon::S2_storew_locked:
@@ -1137,6 +1162,18 @@ static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
       return true;
     break;
   }
+  case Hexagon::LX_S16b_pseudo: {
+    // The store pseudo expands to a copy of the stored register followed by a
+    // new-value store. Do not packetize it with an instruction defining that
+    // register, otherwise the packet would have two definitions of it.
+    Register StReg = MI.getOperand(1).getReg();
+    const HexagonRegisterInfo &HRI = HII.getRegisterInfo();
+    if (any_of(MJ.all_defs(), [&](const MachineOperand &Def) {
+          return HRI.isSuperRegisterEq(StReg, Def.getReg());
+        }))
+      return true;
+    break;
+  }
   default:
     break;
   }
@@ -1149,7 +1186,9 @@ static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
 // Full, symmetric check.
 bool HexagonPacketizerList::cannotCoexist(const MachineInstr &MI,
       const MachineInstr &MJ) {
-  return cannotCoexistAsymm(MI, MJ, *HII) || cannotCoexistAsymm(MJ, MI, *HII);
+  const auto &HST = MF.getSubtarget<HexagonSubtarget>();
+  return cannotCoexistAsymm(MI, MJ, *HII, HST) ||
+         cannotCoexistAsymm(MJ, MI, *HII, HST);
 }
 
 void HexagonPacketizerList::unpacketizeSoloInstrs(MachineFunction &MF) {
@@ -1194,13 +1233,28 @@ static bool isSystemInstr(const MachineInstr &MI) {
 }
 
 bool HexagonPacketizerList::hasDeadDependence(const MachineInstr &I,
-                                              const MachineInstr &J) {
+                                              const MachineInstr &J,
+                                              bool UseDAGComplementCheck) {
   // The dependence graph may not include edges between dead definitions,
   // so without extra checks, we could end up packetizing two instruction
   // defining the same (dead) register.
   if (I.isCall() || J.isCall())
     return false;
-  if (HII->isPredicated(I) || HII->isPredicated(J))
+  // Two instructions that both (dead-)define the same register may legally
+  // share a packet only if they are complementary-predicated; otherwise the
+  // packet would define the register more than once, which is illegal. A
+  // blanket bail-out on any predication would miss the case where only one of
+  // the instructions is predicated (e.g. a conditional def packetized with an
+  // unconditional def of the same register).
+  //
+  // Deciding complementarity reliably requires the scheduling DAG, because a
+  // predicate-setter between the two definitions can promote one of them to
+  // .new form and break the complement (see arePredicatesComplements). That
+  // state is only available in the VLIW packetizer; the global scheduler must
+  // stay conservative and treat any overlapping dead definition as a conflict.
+  if (UseDAGComplementCheck && HII->isPredicated(I) && HII->isPredicated(J) &&
+      arePredicatesComplements(const_cast<MachineInstr &>(I),
+                               const_cast<MachineInstr &>(J)))
     return false;
 
   BitVector DeadDefs(Hexagon::NUM_TARGET_REGS);
@@ -1328,7 +1382,8 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
   if (cannotCoexist(I, J))
     return false;
 
-  Dependence = hasDeadDependence(I, J) || hasControlDependence(I, J);
+  Dependence = hasDeadDependence(I, J, /*UseDAGComplementCheck=*/true) ||
+               hasControlDependence(I, J);
   if (Dependence)
     return false;
 
@@ -1505,10 +1560,11 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
     // 1. Volatile loads/stores can be packetized together, unless other
     //    rules prevent is.
     // 2. Store followed by a load is not allowed.
-    // 3. Store followed by a store is valid.
+    // 3. Store followed by a store is valid, unless the first is slot-0 only.
     // 4. Load followed by any memory operation is allowed.
     if (DepType == SDep::Order) {
-      if (!PacketizeVolatiles) {
+      auto &HST = MF.getSubtarget<HexagonSubtarget>();
+      if (!HST.getCLOpts().packetize_volatiles) {
         bool OrdRefs = I.hasOrderedMemoryRef() || J.hasOrderedMemoryRef();
         if (OrdRefs) {
           FoundSequentialDependence = true;
@@ -1518,10 +1574,19 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
       // J is first, I is second.
       bool LoadJ = J.mayLoad(), StoreJ = J.mayStore();
       bool LoadI = I.mayLoad(), StoreI = I.mayStore();
+
+      // BankConflictMutation adds an artificial edge between loads that
+      // likely map to the same bank. Other passes add artificial edges too,
+      // so re-check the condition before keeping the loads apart.
+      if (SUJ->Succs[i].isArtificial() && HST.mayHaveBankConflict(J, I, *HII)) {
+        FoundSequentialDependence = true;
+        break;
+      }
+
       bool NVStoreJ = HII->isNewValueStore(J);
       bool NVStoreI = HII->isNewValueStore(I);
-      bool IsVecJ = HII->isHVXVec(J);
-      bool IsVecI = HII->isHVXVec(I);
+      bool IsVecJ = HII->isHVXVec(J) || HII->isHLXVec(J);
+      bool IsVecI = HII->isHVXVec(I) || HII->isHLXVec(I);
 
       // Don't reorder the loads if there is an order dependence. This would
       // occur if the first instruction must go in slot0.
@@ -1530,9 +1595,17 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
         break;
       }
 
-      if (Slot1Store && MF.getSubtarget<HexagonSubtarget>().hasV65Ops() &&
-          ((LoadJ && StoreI && !NVStoreI) ||
-           (StoreJ && LoadI && !NVStoreJ)) &&
+      // A slot-0 store commits after the other store in its packet, so a
+      // slot-0-only store (e.g. HVX vmem) can't share one with a later
+      // aliasing store. ALLOCFRAME is glued with its store on purpose.
+      if (StoreJ && StoreI && HII->isPureSlot0(J) &&
+          J.getOpcode() != Hexagon::S2_allocframe) {
+        FoundSequentialDependence = true;
+        break;
+      }
+
+      if (HST.getCLOpts().slot1_store_slot0_load && HST.hasV65Ops() &&
+          ((LoadJ && StoreI && !NVStoreI) || (StoreJ && LoadI && !NVStoreJ)) &&
           (J.getOpcode() != Hexagon::S2_allocframe &&
            I.getOpcode() != Hexagon::S2_allocframe) &&
           (J.getOpcode() != Hexagon::L2_deallocframe &&
@@ -1615,7 +1688,10 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
     // The exceptions are branch and call instructions, since they are
     // executed after all other instructions have completed (at least
     // conceptually).
-    if (DepType != SDep::Anti) {
+    // Another exception is the HLX load pseudo, which expands to a temporary
+    // load and a copy of the loaded value. An instruction it is anti-dependent
+    // on would read the new value if both were in the same packet.
+    if (DepType != SDep::Anti || I.getOpcode() == Hexagon::LX_L16b_pseudo) {
       FoundSequentialDependence = true;
       break;
     }
@@ -1707,7 +1783,7 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
   PacketStalls |= producesStall(MI);
   PacketStallCycles = std::max(PacketStallCycles, calcStall(MI));
 
-  if (MI.isImplicitDef()) {
+  if (MI.isImplicitDef() || MI.getOpcode() == TargetOpcode::FREEZE) {
     // Add to the packet to allow subsequent instructions to be checked
     // properly.
     CurrentPacketMIs.push_back(&MI);
@@ -1715,8 +1791,45 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
   }
   assert(ResourceTracker->canReserveResources(MI));
 
+  MachineBasicBlock::iterator nextMII = MII;
+  if (std::next(MII) != MI.getParent()->end()) {
+    MachineInstr &nextMI = *++nextMII;
+    if (HII->isActivateWeightPair(MI, nextMI)) {
+      for (auto J : CurrentPacketMIs) {
+        MachineInstr &JMI = *J;
+        if (HII->isDependent(JMI, MI) || HII->isDependent(JMI, nextMI)) {
+          endPacket(MBB, MI);
+          break;
+        }
+      }
+      ResourceTracker->reserveResources(MI);
+      if (ResourceTracker->canReserveResources(nextMI))
+        ResourceTracker->reserveResources(nextMI);
+      else {
+        endPacket(MBB, MI);
+        assert(ResourceTracker->canReserveResources(MI));
+        ResourceTracker->reserveResources(MI);
+        assert(ResourceTracker->canReserveResources(nextMI));
+        ResourceTracker->reserveResources(nextMI);
+      }
+      CurrentPacketMIs.push_back(&MI);
+      CurrentPacketMIs.push_back(&nextMI);
+      return nextMII;
+    }
+  }
+
   bool ExtMI = HII->isExtended(MI) || HII->isConstExtended(MI);
   bool Good = true;
+
+  // If MI's offset was changed to packetize it with a post-increment, restore
+  // it when MI starts a new packet. The original offset may not need an
+  // extender.
+  auto UndoChangedOffset = [&]() {
+    if (ChangedOffset == INT64_MAX)
+      return;
+    undoChangedOffset(MI);
+    ExtMI = HII->isExtended(MI) || HII->isConstExtended(MI);
+  };
 
   if (GlueToNewValueJump) {
     MachineInstr &NvjMI = *++MII;
@@ -1740,6 +1853,7 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
 
     if (!Good) {
       endPacket(MBB, MI);
+      UndoChangedOffset();
       assert(ResourceTracker->canReserveResources(MI));
       ResourceTracker->reserveResources(MI);
       if (ExtMI) {
@@ -1767,8 +1881,10 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
       useCalleesSP(MI);
       GlueAllocframeStore = false;
     }
+    UndoChangedOffset();
     ResourceTracker->reserveResources(MI);
-    reserveResourcesForConstExt();
+    if (ExtMI)
+      reserveResourcesForConstExt();
   }
 
   CurrentPacketMIs.push_back(&MI);
@@ -1859,6 +1975,24 @@ bool HexagonPacketizerList::shouldAddToPacket(const MachineInstr &MI) {
       MIRef.setDesc(HII->get(Opcode));
       return ResourceTracker->canReserveResources(MIRef);
     }
+  }
+
+  // An HLX load/store pseudo expands to two instructions in its packet. With
+  // one more instruction in the packet, there is no room left for a
+  // constant-extended instruction and its extender within the four-word
+  // packet limit.
+  if (HST.useHLXOps() && CurrentPacketMIs.size() > 1) {
+    auto IsHLXLdStPseudo = [this](const MachineInstr &I) {
+      return HII->isTmpLoadPseudo(I) || HII->isNewStorePseudo(I);
+    };
+    bool HasConstExt = HII->isConstExtended(MI);
+    bool HasPseudo = IsHLXLdStPseudo(MI);
+    for (const MachineInstr *MJ : CurrentPacketMIs) {
+      HasConstExt |= HII->isConstExtended(*MJ);
+      HasPseudo |= IsHLXLdStPseudo(*MJ);
+    }
+    if (HasConstExt && HasPseudo)
+      return false;
   }
 
   return true;

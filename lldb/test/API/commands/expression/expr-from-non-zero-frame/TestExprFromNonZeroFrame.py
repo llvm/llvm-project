@@ -7,7 +7,6 @@ from lldbsuite.test import lldbutil
 class ExprFromNonZeroFrame(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @expectedFailureAll(oslist=["windows"], archs=["aarch64"])
     def test(self):
         """
         Tests that we can use SBFrame::EvaluateExpression on a frame
@@ -16,7 +15,7 @@ class ExprFromNonZeroFrame(TestBase):
         """
         self.build()
 
-        (_, _, thread, _) = lldbutil.run_to_source_breakpoint(
+        _, _, thread, _ = lldbutil.run_to_source_breakpoint(
             self, "return 5", lldb.SBFileSpec("main.c")
         )
         frame = thread.GetFrameAtIndex(1)

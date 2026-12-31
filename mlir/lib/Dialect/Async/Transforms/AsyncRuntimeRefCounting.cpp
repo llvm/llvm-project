@@ -19,11 +19,9 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "llvm/ADT/SmallSet.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_ASYNCRUNTIMEREFCOUNTINGPASS
 #define GEN_PASS_DEF_ASYNCRUNTIMEPOLICYBASEDREFCOUNTINGPASS
 #include "mlir/Dialect/Async/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "async-runtime-ref-counting"
 

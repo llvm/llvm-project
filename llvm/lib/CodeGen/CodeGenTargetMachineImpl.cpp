@@ -80,13 +80,6 @@ void CodeGenTargetMachineImpl::initAsmInfo() {
 
   TmpAsmInfo->setFullRegisterNames(Options.MCOptions.PPCUseFullRegisterNames);
 
-  assert(TmpAsmInfo->getExceptionHandlingType() ==
-             getTargetTriple().getDefaultExceptionHandling() &&
-         "MCAsmInfo and Triple disagree on default exception handling type");
-
-  if (Options.ExceptionModel != ExceptionHandling::Default)
-    TmpAsmInfo->setExceptionsType(Options.ExceptionModel);
-
   AsmInfo.reset(TmpAsmInfo);
 }
 
@@ -249,6 +242,7 @@ bool CodeGenTargetMachineImpl::addPassesToEmitFile(
       PM.add(createPrintMIRPass(Out));
   }
 
+  PassConfig->addMIR2VecPrinters();
   PM.add(createFreeMachineFunctionPass());
   return false;
 }

@@ -59,8 +59,8 @@ struct CachedFileContents {
 /// - filesystem error.
 ///
 /// Single instance of this class can be shared across different filenames (e.g.
-/// a regular file and a symlink). For this reason the status filename is empty
-/// and is only materialized by \c EntryRef that knows the requested filename.
+/// a regular file and a symlink). For this reason the cached status filename is
+/// empty, and \c getStatus() takes the filename the caller looked it up with.
 class CachedFileSystemEntry {
 public:
   /// Creates an entry without contents: either a filesystem error or
@@ -71,9 +71,11 @@ public:
   }
 
   /// Creates an entry representing a file with contents.
-  CachedFileSystemEntry(llvm::ErrorOr<llvm::vfs::Status> Stat,
-                        CachedFileContents *Contents)
-      : MaybeStat(std::move(Stat)), Contents(std::move(Contents)) {
+  CachedFileSystemEntry(llvm::vfs::Status Stat, CachedFileContents *Contents)
+      : MaybeStat(std::move(Stat)), Contents(Contents) {
+    assert(Contents && "file entry without contents");
+    assert(MaybeStat->getSize() == Contents->Original->getBufferSize() &&
+           "status size must match contents size");
     clearStatName();
   }
 
@@ -108,8 +110,14 @@ public:
   /// \returns The error.
   std::error_code getError() const { return MaybeStat.getError(); }
 
-  /// \returns The entry status with empty filename.
-  llvm::vfs::Status getStatus() const {
+  /// \returns The entry status, named \p Filename.
+  llvm::vfs::Status getStatus(StringRef Filename) const {
+    return llvm::vfs::Status::copyWithNewName(getNamelessStatus(), Filename);
+  }
+
+  /// \returns The entry status as it was cached: with an empty filename. Prefer
+  /// \c getStatus().
+  const llvm::vfs::Status &getNamelessStatus() const {
     assert(!isError() && "error");
     assert(MaybeStat->getName().empty() && "stat name must be empty");
     return *MaybeStat;
@@ -135,7 +143,7 @@ private:
   }
 
   /// Either the filesystem error or status of the entry.
-  /// The filename is empty and only materialized by \c EntryRef.
+  /// The filename is empty and only materialized by \c getStatus().
   llvm::ErrorOr<llvm::vfs::Status> MaybeStat;
 
   /// Non-owning pointer to the file contents.
@@ -265,47 +273,6 @@ private:
   unsigned NumShards;
 };
 
-/// Reference to a CachedFileSystemEntry.
-/// If the underlying entry is an opened file, this wrapper returns the file
-/// contents and the scanned preprocessor directives.
-class EntryRef {
-  /// The filename used to access this entry.
-  std::string Filename;
-
-  /// The underlying cached entry.
-  const CachedFileSystemEntry &Entry;
-
-  friend class DependencyScanningWorkerFilesystem;
-
-public:
-  EntryRef(StringRef Name, const CachedFileSystemEntry &Entry)
-      : Filename(Name), Entry(Entry) {}
-
-  llvm::vfs::Status getStatus() const {
-    llvm::vfs::Status Stat = Entry.getStatus();
-    if (!Stat.isDirectory())
-      Stat = llvm::vfs::Status::copyWithNewSize(Stat, getContents().size());
-    return llvm::vfs::Status::copyWithNewName(Stat, Filename);
-  }
-
-  bool isError() const { return Entry.isError(); }
-  bool isDirectory() const { return Entry.isDirectory(); }
-
-  /// If the cached entry represents an error, promotes it into `ErrorOr`.
-  llvm::ErrorOr<EntryRef> unwrapError() const {
-    if (isError())
-      return Entry.getError();
-    return *this;
-  }
-
-  StringRef getContents() const { return Entry.getOriginalContents(); }
-
-  std::optional<ArrayRef<dependency_directives_scan::Directive>>
-  getDirectiveTokens() const {
-    return Entry.getDirectiveTokens();
-  }
-};
-
 /// A virtual file system optimized for the dependency discovery.
 ///
 /// It is primarily designed to work with source files whose contents was
@@ -323,7 +290,8 @@ public:
 
   DependencyScanningWorkerFilesystem(
       DependencyScanningService &Service,
-      IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS);
+      IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS,
+      IntrusiveRefCntPtr<llvm::vfs::FileSystem> LocalFS = nullptr);
 
   llvm::ErrorOr<llvm::vfs::Status> status(const Twine &Path) override;
   llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>>
@@ -338,19 +306,23 @@ public:
   ///
   /// Attempts to use the local and shared caches first, then falls back to
   /// using the underlying filesystem.
-  llvm::ErrorOr<EntryRef> getOrCreateFileSystemEntry(StringRef Filename);
+  llvm::ErrorOr<const CachedFileSystemEntry &>
+  getOrCreateFileSystemEntry(StringRef Filename);
 
   /// Ensure the directive tokens are populated for this file entry.
   ///
   /// Returns true if the directive tokens are populated for this file entry,
   /// false if not (i.e. this entry is not a file or its scan fails).
-  bool ensureDirectiveTokensArePopulated(EntryRef Entry);
+  bool ensureDirectiveTokensArePopulated(const CachedFileSystemEntry &Entry);
 
   /// \returns The scanned preprocessor directive tokens of the file that are
   /// used to speed up preprocessing, if available.
   std::optional<ArrayRef<dependency_directives_scan::Directive>>
   getDirectiveTokens(const Twine &Path) {
-    if (llvm::ErrorOr<EntryRef> Entry = getOrCreateFileSystemEntry(Path.str()))
+    SmallString<256> OwnedFilename;
+    StringRef Filename = Path.toStringRef(OwnedFilename);
+    if (llvm::ErrorOr<const CachedFileSystemEntry &> Entry =
+            getOrCreateFileSystemEntry(Filename))
       if (ensureDirectiveTokensArePopulated(*Entry))
         return Entry->getDirectiveTokens();
     return std::nullopt;
@@ -379,6 +351,13 @@ private:
   resolveUIDThroughSharedCache(StringRef OriginalFilename,
                                const llvm::vfs::Status &Stat);
 
+  /// Resolves the cache entry through the local VFS and without going through
+  /// the global shared cache. Only relevant if \c LocalFS is non-null and
+  /// \p OriginalFilename exists in \c LocalFS.
+  const CachedFileSystemEntry *
+  createCachedFSEntryForLocal(StringRef OriginalFilename,
+                              const llvm::vfs::Status &Stat);
+
   /// Represents a filesystem entry that has been stat-ed (and potentially read)
   /// and that's about to be inserted into the cache as `CachedFileSystemEntry`.
   struct TentativeEntry {
@@ -392,7 +371,8 @@ private:
 
   /// Reads file at the given path. Enforces consistency between the file size
   /// in status and size of read contents.
-  llvm::ErrorOr<TentativeEntry> readFile(StringRef Filename);
+  static llvm::ErrorOr<TentativeEntry> readFile(StringRef Filename,
+                                                llvm::vfs::FileSystem &FS);
 
   void printImpl(raw_ostream &OS, PrintType Type,
                  unsigned IndentLevel) const override {
@@ -406,8 +386,9 @@ private:
 
   /// Per-filename state cached locally by this worker thread, so repeated
   /// queries can be served without touching the shared cache. The entry and
-  /// real path are arena-owned by the shared cache and outlive this worker, so
-  /// borrowing raw pointers here is safe.
+  /// real path are arena-owned by the shared cache (or by this worker for
+  /// results from \c LocalFS) and outlive the local cache, so borrowing raw
+  /// pointers here is safe.
   struct LocalEntry {
     const CachedFileSystemEntry *File = nullptr;
     const CachedRealPath *RealPath = nullptr;
@@ -420,6 +401,28 @@ private:
   /// The working directory to use for making relative paths absolute before
   /// using them for cache lookups.
   llvm::ErrorOr<std::string> WorkingDirForCacheLookup;
+
+  /// If non-null it is used to resolve files without going through the global
+  /// shared cache. This is useful if the caller wants to use a specific VFS
+  /// for a compiler invocation
+  IntrusiveRefCntPtr<llvm::vfs::FileSystem> LocalFS;
+
+  /// The FS that is used for queries going through the global shared cache.
+  IntrusiveRefCntPtr<llvm::vfs::FileSystem> BaseFS;
+
+  /// The backing storage for cached entries resolved from local FS only.
+  llvm::SpecificBumpPtrAllocator<CachedFileSystemEntry> LocalEntryStorage;
+
+  /// The backing storage for cached contents resolved from local FS only.
+  llvm::SpecificBumpPtrAllocator<CachedFileContents> LocalContentsStorage;
+
+  /// The backing storage for cached real paths resolved from local FS only.
+  llvm::SpecificBumpPtrAllocator<CachedRealPath> LocalRealPathStorage;
+
+  static const CachedFileSystemEntry *createEntry(
+      llvm::ErrorOr<TentativeEntry> &Entry,
+      llvm::SpecificBumpPtrAllocator<CachedFileContents> &ContentsStorage,
+      llvm::SpecificBumpPtrAllocator<CachedFileSystemEntry> &EntryStorage);
 
   void updateWorkingDirForCacheLookup();
 

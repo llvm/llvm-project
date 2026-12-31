@@ -30,11 +30,16 @@
 #define GET_SUBTARGETINFO_HEADER
 #include "BPFGenSubtargetInfo.inc"
 
+#define OPTIONS_STRUCT_DECL
+#include "BPFOptions.inc"
+
 namespace llvm {
 class StringRef;
+class BPFTargetMachine;
 
 class BPFSubtarget : public BPFGenSubtargetInfo {
   virtual void anchor();
+  const BPFOptions &CLOpts;
   BPFInstrInfo InstrInfo;
   BPFFrameLowering FrameLowering;
   BPFTargetLowering TLInfo;
@@ -66,9 +71,15 @@ protected:
   // whether we allows misaligned memory access
   bool AllowsMisalignedMemAccess;
 
+  // whether a pointer to a function is an index into a table
+  bool HasFuncTable;
+
   // whether cpu v4 insns are enabled.
   bool HasLdsx, HasMovsx, HasBswap, HasSdivSmod, HasGotol, HasStoreImm,
       HasLoadAcqStoreRel, HasGotox;
+
+  // whether cpu v5 insns are enabled.
+  bool HasHmul;
 
   std::unique_ptr<CallLowering> CallLoweringInfo;
   std::unique_ptr<InstructionSelector> InstSelector;
@@ -79,7 +90,9 @@ public:
   // This constructor initializes the data members to match that
   // of the specified triple.
   BPFSubtarget(const Triple &TT, const std::string &CPU, const std::string &FS,
-               const TargetMachine &TM);
+               const BPFTargetMachine &TM);
+
+  const BPFOptions &getCLOpts() const { return CLOpts; }
 
   BPFSubtarget &initializeSubtargetDependencies(StringRef CPU, StringRef FS);
 
@@ -93,6 +106,7 @@ public:
   bool getAllowsMisalignedMemAccess() const {
     return AllowsMisalignedMemAccess;
   }
+  bool hasFuncTable() const { return HasFuncTable; }
   bool hasLdsx() const { return HasLdsx; }
   bool hasMovsx() const { return HasMovsx; }
   bool hasBswap() const { return HasBswap; }
@@ -101,6 +115,7 @@ public:
   bool hasStoreImm() const { return HasStoreImm; }
   bool hasLoadAcqStoreRel() const { return HasLoadAcqStoreRel; }
   bool hasGotox() const { return HasGotox; }
+  bool hasHmul() const { return HasHmul; }
 
   bool isLittleEndian() const { return IsLittleEndian; }
 
