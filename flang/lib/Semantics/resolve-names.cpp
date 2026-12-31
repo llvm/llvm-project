@@ -5275,6 +5275,16 @@ void InterfaceVisitor::CheckGenericProcedures(Symbol &generic) {
 
 // SubprogramVisitor implementation
 
+// Recognize an assignment initially parsed as a statement function. Keep
+// the specification-part pre-scan and statement resolution consistent.
+static bool IsStmtFunctionAssignment(const Symbol &symbol, const Scope &scope) {
+  const Symbol &ultimate{symbol.GetUltimate()};
+  return ultimate.has<ObjectEntityDetails>() ||
+      ultimate.has<AssocEntityDetails>() ||
+      CouldBeDataPointerValuedFunction(&ultimate) ||
+      (&symbol.owner() == &scope && IsFunctionResult(symbol));
+}
+
 // Return false if it is actually an assignment statement.
 bool SubprogramVisitor::HandleStmtFunction(const parser::StmtFunctionStmt &x) {
   const auto &name{std::get<parser::Name>(x.t)};
@@ -5282,10 +5292,7 @@ bool SubprogramVisitor::HandleStmtFunction(const parser::StmtFunctionStmt &x) {
   // Look up name: provides return type or tells us if it's an array
   if (auto *symbol{FindSymbol(name)}) {
     Symbol &ultimate{symbol->GetUltimate()};
-    if (ultimate.has<ObjectEntityDetails>() ||
-        ultimate.has<AssocEntityDetails>() ||
-        CouldBeDataPointerValuedFunction(&ultimate) ||
-        (&symbol->owner() == &currScope() && IsFunctionResult(*symbol))) {
+    if (IsStmtFunctionAssignment(*symbol, currScope())) {
       misparsedStmtFuncFound_ = true;
       return false;
     }
@@ -10943,6 +10950,7 @@ bool ResolveNamesVisitor::Pre(const parser::SpecificationPart &x) {
   // The parser can initially mistake an array element assignment for a
   // statement function. Do not hide host names for those assignments.
   std::set<SourceName> arrayNames;
+  std::set<SourceName> localTypeNames;
   auto collectObjectArrays{[&](const std::list<parser::ObjectDecl> &entities) {
     for (const auto &entity : entities) {
       if (std::get<std::optional<parser::ArraySpec>>(entity.t)) {
@@ -10958,8 +10966,10 @@ bool ResolveNamesVisitor::Pre(const parser::SpecificationPart &x) {
             return std::holds_alternative<parser::ArraySpec>(attr.u);
           })};
       for (const auto &entity : entities) {
+        const SourceName name{std::get<parser::ObjectName>(entity.t).source};
+        localTypeNames.insert(name);
         if (arrayAttr || std::get<std::optional<parser::ArraySpec>>(entity.t)) {
-          arrayNames.insert(std::get<parser::ObjectName>(entity.t).source);
+          arrayNames.insert(name);
         }
       }
     } else if (const auto *dimension{
@@ -10984,10 +10994,14 @@ bool ResolveNamesVisitor::Pre(const parser::SpecificationPart &x) {
     if (const auto *stmt{parser::Unwrap<parser::StmtFunctionStmt>(decl)}) {
       const auto &name{std::get<parser::Name>(stmt->t)};
       const Symbol *symbol{FindInScope(name.source)};
+      // A local type declaration can shadow a host array with a scalar
+      // statement function. Otherwise include host-associated entities,
+      // which need not have entries in the current scope yet.
+      if (!symbol && localTypeNames.count(name.source) == 0) {
+        symbol = FindSymbol(name);
+      }
       if (arrayNames.count(name.source) == 0 &&
-          (!symbol ||
-              (symbol->Rank() == 0 &&
-                  !CouldBeDataPointerValuedFunction(symbol)))) {
+          (!symbol || !IsStmtFunctionAssignment(*symbol, currScope()))) {
         for (const auto &dummy : std::get<std::list<parser::Name>>(stmt->t)) {
           specPartState_.stmtFunctionDummyNames.insert(dummy.source);
         }
@@ -11461,6 +11475,7 @@ void ResolveNamesVisitor::AnalyzeStmtFunctionStmt(
         continue;
       }
     }
+    bool hasAssumedType{false};
     if (const Symbol *local{FindInScope(currScope(), dummyName.source)}) {
       const Symbol &ultimate{local->GetUltimate()};
       const bool isScalarVariable{(ultimate.has<ObjectEntityDetails>() ||
@@ -11469,12 +11484,17 @@ void ResolveNamesVisitor::AnalyzeStmtFunctionStmt(
       if (!isScalarVariable) {
         Say(dummyName.source,
             "The name '%s' of a statement function dummy argument may not be the same as an accessible name unless that name is a scalar variable"_err_en_US);
-      } else if (const auto *type{ultimate.GetType()};
-          type && type->IsAssumedType()) {
-        Say(dummyName.source,
-            "Statement function dummy argument '%s' cannot have assumed type"_err_en_US,
-            dummyName.source);
+        continue;
       }
+      hasAssumedType = IsAssumedType(ultimate);
+    }
+    // The dummy can acquire assumed type from an IMPLICIT mapping even
+    // when there is no same-named entity in the containing scope.
+    if (const Symbol *dummy{FindInScope(*symbol->scope(), dummyName.source)};
+        hasAssumedType || (dummy && IsAssumedType(*dummy))) {
+      Say(dummyName.source,
+          "Statement function dummy argument '%s' cannot have assumed type"_err_en_US,
+          dummyName.source);
     }
   }
 
