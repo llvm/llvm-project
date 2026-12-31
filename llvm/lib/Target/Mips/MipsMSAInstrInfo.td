@@ -77,10 +77,6 @@ def timmZExt2Ptr : TImmLeaf<iPTR, [{return isUInt<2>(Imm);}]>;
 def timmZExt3Ptr : TImmLeaf<iPTR, [{return isUInt<3>(Imm);}]>;
 def timmZExt4Ptr : TImmLeaf<iPTR, [{return isUInt<4>(Imm);}]>;
 
-// Operands
-
-def immZExt2Lsa : ImmLeaf<i32, [{return isUInt<2>(Imm - 1);}]>;
-
 // Pattern fragments
 def vextract_sext_i8  : PatFrag<(ops node:$vec, node:$idx),
                                 (MipsVExtractSExt node:$vec, node:$idx, i8)>;
@@ -2205,15 +2201,6 @@ class MSA_LOAD_PSEUDO_BASE<SDPatternOperator intrinsic, RegisterOperand RO> :
 
 def LDR_D : MSA_LOAD_PSEUDO_BASE<int_mips_ldr_d, MSA128DOpnd>;
 def LDR_W : MSA_LOAD_PSEUDO_BASE<int_mips_ldr_w, MSA128WOpnd>;
-
-class LSA_DESC_BASE<string instr_asm, RegisterOperand RORD> {
-  dag OutOperandList = (outs RORD:$rd);
-  dag InOperandList = (ins RORD:$rs, RORD:$rt, uimm2_plus1:$sa);
-  string AsmString = !strconcat(instr_asm, "\t$rd, $rs, $rt, $sa");
-  list<dag> Pattern = [(set RORD:$rd, (add RORD:$rt,
-                                                (shl RORD:$rs,
-                                                     immZExt2Lsa:$sa)))];
-}
 
 class LSA_DESC : LSA_DESC_BASE<"lsa", GPR32Opnd>;
 class DLSA_DESC : LSA_DESC_BASE<"dlsa", GPR64Opnd>;

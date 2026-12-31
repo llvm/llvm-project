@@ -256,6 +256,7 @@ def HasEVA       :    Predicate<"Subtarget->hasEVA()">,
                       AssemblerPredicate<(all_of FeatureEVA)>;
 def HasMSA : Predicate<"Subtarget->hasMSA()">,
              AssemblerPredicate<(all_of FeatureMSA)>;
+def NotMSA : Predicate<"!Subtarget->hasMSA()">;
 def HasMadd4 : Predicate<"!Subtarget->disableMadd4()">,
                AssemblerPredicate<(none_of FeatureNoMadd4)>;
 def HasMT  : Predicate<"Subtarget->hasMT()">,
@@ -517,6 +518,10 @@ class ASE_MIPS64_CNMIPS {
 
 class ASE_MSA {
   list<Predicate> ASEPredicate = [HasMSA];
+}
+
+class ASE_NOT_MSA {
+  list<Predicate> ASEPredicate = [NotMSA];
 }
 
 class ASE_MSA_NOT_MSA64 {
@@ -1340,6 +1345,8 @@ def immSExt32  : PatLeaf<(imm), [{ return isInt<32>(N->getSExtValue()); }]>;
 
 // Note immediate fits as a 32 bit zero extended on target immediate.
 def immZExt32  : PatLeaf<(imm), [{ return isUInt<32>(N->getZExtValue()); }]>;
+
+def immZExt2Lsa : ImmLeaf<i32, [{ return Imm >= 1 && Imm <= 4; }]>;
 
 // shamt field must fit in 5 bits.
 def immZExt5 : ImmLeaf<i32, [{return Imm == (Imm & 0x1f);}]>;
@@ -2578,6 +2585,31 @@ let AdditionalPredicates = [NotInMicroMips] in {
   let isCTI = 1 in
   def PAUSE : MMRel, StdMMR6Rel, Barrier<"pause">, BARRIER_FM<5>,
               ISA_MIPS32R2;
+}
+
+// Match an add unless the second operand is a constant that fits in the
+// immediate field of ADDiu or DADDiu.
+def add_non_imm16 : PatFrag<(ops node:$x, node:$y), (add node:$x, node:$y), [{
+  auto *C = dyn_cast<ConstantSDNode>(Operands[1]);
+  return !C || !isInt<16>(C->getSExtValue());
+}]> {
+  let PredicateCodeUsesOperands = 1;
+  let GISelPredicateCode = [{
+    const MachineOperand &ImmOp = *Operands[1];
+    if (ImmOp.isReg() && ImmOp.getReg())
+      if (auto Val = getIConstantVRegValWithLookThrough(ImmOp.getReg(), MRI))
+        return !isInt<16>(Val->Value.getSExtValue());
+    return true;
+  }];
+}
+
+class LSA_DESC_BASE<string instr_asm, RegisterOperand RO> {
+  dag OutOperandList = (outs RO:$rd);
+  dag InOperandList = (ins RO:$rs, RO:$rt, uimm2_plus1:$sa);
+  string AsmString = !strconcat(instr_asm, "\t$rd, $rs, $rt, $sa");
+  list<dag> Pattern = [(set RO:$rd,
+                            (add_non_imm16 (shl RO:$rs, immZExt2Lsa:$sa),
+                                           RO:$rt))];
 }
 
 // JR_HB and JALR_HB are defined here using the new style naming
