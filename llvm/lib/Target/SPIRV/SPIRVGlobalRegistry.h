@@ -464,6 +464,10 @@ public:
   // OpBitcast instruction
   bool isBitcastCompatible(SPIRVTypeInst Type1, SPIRVTypeInst Type2) const;
 
+  // Returns true if the types logically match, as defined in
+  // https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#OpCopyLogical.
+  bool typesLogicallyMatch(SPIRVTypeInst Ty1, SPIRVTypeInst Ty2) const;
+
   // Informs about removal of the machine instruction and invalidates data
   // structures referring this instruction.
   void invalidateMachineInstr(MachineInstr *MI);

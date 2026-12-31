@@ -37,45 +37,6 @@ SPIRVTargetLowering::SPIRVTargetLowering(const TargetMachine &TM,
   setMinCmpXchgSizeInBits(8);
 }
 
-// Returns true of the types logically match, as defined in
-// https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#OpCopyLogical.
-static bool typesLogicallyMatch(const SPIRVTypeInst Ty1,
-                                const SPIRVTypeInst Ty2,
-                                SPIRVGlobalRegistry &GR) {
-  if (Ty1->getOpcode() != Ty2->getOpcode())
-    return false;
-
-  if (Ty1->getNumOperands() != Ty2->getNumOperands())
-    return false;
-
-  if (Ty1->getOpcode() == SPIRV::OpTypeArray) {
-    // Array must have the same size.
-    if (Ty1->getOperand(2).getReg() != Ty2->getOperand(2).getReg())
-      return false;
-
-    SPIRVTypeInst ElemType1 =
-        GR.getSPIRVTypeForVReg(Ty1->getOperand(1).getReg());
-    SPIRVTypeInst ElemType2 =
-        GR.getSPIRVTypeForVReg(Ty2->getOperand(1).getReg());
-    return ElemType1 == ElemType2 ||
-           typesLogicallyMatch(ElemType1, ElemType2, GR);
-  }
-
-  if (Ty1->getOpcode() == SPIRV::OpTypeStruct) {
-    for (unsigned I = 1; I < Ty1->getNumOperands(); I++) {
-      SPIRVTypeInst ElemType1 =
-          GR.getSPIRVTypeForVReg(Ty1->getOperand(I).getReg());
-      SPIRVTypeInst ElemType2 =
-          GR.getSPIRVTypeForVReg(Ty2->getOperand(I).getReg());
-      if (ElemType1 != ElemType2 &&
-          !typesLogicallyMatch(ElemType1, ElemType2, GR))
-        return false;
-    }
-    return true;
-  }
-  return false;
-}
-
 unsigned SPIRVTargetLowering::getNumRegistersForCallingConv(
     LLVMContext &Context, CallingConv::ID CC, EVT VT) const {
   // This code avoids CallLowering fail inside getVectorTypeBreakdown
@@ -561,6 +522,8 @@ void SPIRVTargetLowering::finalizeLowering(MachineFunction &MF) const {
         break;
       case SPIRV::OpStore:
         // OpStore ptr %Op, <Obj> implies that %Op points to the <Obj>'s type
+        if (enforcePtrTypeCompatibility(MI, 0, 1))
+          break;
         validatePtrTypes(STI, MRI, GR, MI, 0,
                          GR.getSPIRVTypeForVReg(MI.getOperand(1).getReg()));
         break;
@@ -722,15 +685,20 @@ bool SPIRVTargetLowering::enforcePtrTypeCompatibility(
   // type, such as a vector of pointers built for a scalarized vector GEP.
   // typesLogicallyMatch dereferences both of its arguments, so bail out before
   // calling it.
-  if (PointeeType && OpType && typesLogicallyMatch(PointeeType, OpType, GR)) {
-    // Apply OpCopyLogical to OpIdx.
-    if (I.getOperand(OpIdx).isDef() &&
-        insertLogicalCopyOnResult(I, PointeeType)) {
+  // Only logical SPIR-V has separate explicit-layout types; physical SPIR-V
+  // bitcasts the pointer instead (see validatePtrTypes). Logical SPIR-V is
+  // always version 1.4 or later, so OpCopyLogical is available.
+  if (STI.isLogicalSPIRV() && PointeeType && OpType &&
+      GR.typesLogicallyMatch(PointeeType, OpType)) {
+    // An empty struct has no member offsets, so its explicit-layout and plain
+    // instances become one type, and OpCopyLogical would be an invalid
+    // identity copy.
+    if (PointeeType->getOpcode() == SPIRV::OpTypeStruct &&
+        PointeeType->getNumOperands() == 1)
       return true;
-    }
-
-    llvm_unreachable("Unable to add OpCopyLogical yet.");
-    return false;
+    if (I.getOperand(OpIdx).isDef())
+      return insertLogicalCopyOnResult(I, PointeeType);
+    return insertLogicalCopyOnOperand(I, OpIdx, PointeeType);
   }
 
   return false;
@@ -761,6 +729,26 @@ bool SPIRVTargetLowering::insertLogicalCopyOnResult(
       .addUse(NewResultReg)
       .constrainAllUses(*STI.getInstrInfo(), *STI.getRegisterInfo(),
                         *STI.getRegBankInfo());
+  return true;
+}
+
+bool SPIRVTargetLowering::insertLogicalCopyOnOperand(
+    MachineInstr &I, unsigned OpIdx, SPIRVTypeInst NewOperandType) const {
+  MachineRegisterInfo *MRI = &I.getMF()->getRegInfo();
+  SPIRVGlobalRegistry &GR = *STI.getSPIRVGlobalRegistry();
+
+  Register NewOperandReg =
+      createVirtualRegister(NewOperandType, &GR, MRI, *I.getMF());
+  MachineOperand &Op = I.getOperand(OpIdx);
+
+  MachineIRBuilder MIB(I);
+  MIB.buildInstr(SPIRV::OpCopyLogical)
+      .addDef(NewOperandReg)
+      .addUse(GR.getSPIRVTypeID(NewOperandType))
+      .addUse(Op.getReg())
+      .constrainAllUses(*STI.getInstrInfo(), *STI.getRegisterInfo(),
+                        *STI.getRegBankInfo());
+  Op.setReg(NewOperandReg);
   return true;
 }
 

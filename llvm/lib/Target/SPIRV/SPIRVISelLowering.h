@@ -73,6 +73,9 @@ public:
                                    unsigned OpIdx) const;
   bool insertLogicalCopyOnResult(MachineInstr &I,
                                  SPIRVTypeInst NewResultType) const;
+  // Replaces operand OpIdx of I with an OpCopyLogical of it to NewOperandType.
+  bool insertLogicalCopyOnOperand(MachineInstr &I, unsigned OpIdx,
+                                  SPIRVTypeInst NewOperandType) const;
 
   AtomicExpansionKind
   shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const override;

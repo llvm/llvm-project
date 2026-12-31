@@ -2628,15 +2628,31 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
   Register DstReg = I.getOperand(0).getReg();
   Register SrcReg = I.getOperand(1).getReg();
   const bool IsLogical = STI.isLogicalSPIRV();
+  SPIRVTypeInst DstPointeeTy = nullptr;
+  SPIRVTypeInst SrcPointeeTy = nullptr;
+  bool LayoutsDiffer = false;
   if (IsLogical) {
-    SPIRVTypeInst DstTy = GR.getSPIRVTypeForVReg(DstReg);
-    SPIRVTypeInst SrcTy = GR.getSPIRVTypeForVReg(SrcReg);
-    if (GR.getPointeeType(DstTy) != GR.getPointeeType(SrcTy))
+    DstPointeeTy = GR.getPointeeType(GR.getSPIRVTypeForVReg(DstReg));
+    SrcPointeeTy = GR.getPointeeType(GR.getSPIRVTypeForVReg(SrcReg));
+    if (DstPointeeTy != SrcPointeeTy &&
+        (!DstPointeeTy || !SrcPointeeTy ||
+         !GR.typesLogicallyMatch(DstPointeeTy, SrcPointeeTy)))
       return diagnoseUnsupported(
-          I, "OpCopyMemory requires operands to have the same type");
-    uint64_t CopySize = getIConstVal(I.getOperand(2).getReg(), MRI);
-    SPIRVTypeInst PointeeTy = GR.getPointeeType(DstTy);
-    const Type *LLVMPointeeTy = GR.getTypeForSPIRVType(PointeeTy);
+          I, "OpCopyMemory requires operands to have logically matching types");
+    // Each storage class gets its own instance of a type. Instances with the
+    // same layout are merged when the module is emitted, so only a copy
+    // between explicit and plain layouts needs OpCopyLogical.
+    LayoutsDiffer =
+        DstPointeeTy != SrcPointeeTy &&
+        storageClassRequiresExplicitLayout(GR.getPointerStorageClass(DstReg)) !=
+            storageClassRequiresExplicitLayout(
+                GR.getPointerStorageClass(SrcReg));
+    Register SizeReg = I.getOperand(2).getReg();
+    const MachineInstr *SizeDef = getDefInstrMaybeConstant(SizeReg, MRI);
+    if (!SizeDef || SizeDef->getOpcode() != TargetOpcode::G_CONSTANT)
+      return diagnoseUnsupported(I, "OpCopyMemory requires a constant size");
+    uint64_t CopySize = getIConstVal(SizeReg, MRI);
+    const Type *LLVMPointeeTy = GR.getTypeForSPIRVType(DstPointeeTy);
     if (!LLVMPointeeTy)
       return diagnoseUnsupported(
           I, "Unable to determine pointee type size for OpCopyMemory");
@@ -2644,6 +2660,33 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
     if (CopySize != DL.getTypeStoreSize(const_cast<Type *>(LLVMPointeeTy)))
       return diagnoseUnsupported(
           I, "OpCopyMemory requires the size to match the pointee type size");
+  }
+
+  // OpCopyMemory requires identical types, so convert the layout through a
+  // value.
+  if (LayoutsDiffer) {
+    MachineIRBuilder MIRBuilder(I);
+    Register Val = createTempVReg(SrcPointeeTy);
+    Register Copy = createTempVReg(DstPointeeTy);
+    auto Load = MIRBuilder.buildInstr(SPIRV::OpLoad)
+                    .addDef(Val)
+                    .addUse(GR.getSPIRVTypeID(SrcPointeeTy))
+                    .addUse(SrcReg);
+    auto CopyLogical = MIRBuilder.buildInstr(SPIRV::OpCopyLogical)
+                           .addDef(Copy)
+                           .addUse(GR.getSPIRVTypeID(DstPointeeTy))
+                           .addUse(Val);
+    auto Store =
+        MIRBuilder.buildInstr(SPIRV::OpStore).addUse(DstReg).addUse(Copy);
+    if (I.getNumMemOperands() == 2) {
+      addMemoryOperands(*std::next(I.memoperands_begin()), Load, MIRBuilder,
+                        GR);
+      addMemoryOperands(*I.memoperands_begin(), Store, MIRBuilder, GR);
+    }
+    Load.constrainAllUses(TII, TRI, RBI);
+    CopyLogical.constrainAllUses(TII, TRI, RBI);
+    Store.constrainAllUses(TII, TRI, RBI);
+    return true;
   }
 
   const unsigned Opcode =
