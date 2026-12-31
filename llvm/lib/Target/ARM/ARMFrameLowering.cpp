@@ -3391,6 +3391,138 @@ ARMFrameLowering::getCalleeSavedSpillSlots(unsigned &NumEntries) const {
   return FixedSpillOffsets;
 }
 
+void ARMFrameLowering::emitZeroCallUsedRegs(BitVector RegsToZero,
+                                            MachineBasicBlock &MBB,
+                                            RegScavenger *) const {
+  // Insertion point.
+  MachineBasicBlock::iterator MBBI = MBB.getFirstTerminator();
+
+  // Fake a debug loc.
+  DebugLoc DL;
+  if (MBBI != MBB.end())
+    DL = MBBI->getDebugLoc();
+
+  const MachineFunction &MF = *MBB.getParent();
+  const ARMFunctionInfo *AFI = MF.getInfo<ARMFunctionInfo>();
+  const ARMBaseRegisterInfo &TRI = *STI.getRegisterInfo();
+  const ARMBaseInstrInfo &TII = *STI.getInstrInfo();
+  bool IsThumb1 = AFI->isThumb1OnlyFunction();
+
+  // The registers that are live at the insertion point.
+  LiveRegUnits LiveRegs(TRI);
+  LiveRegs.addLiveOuts(MBB);
+  for (MachineBasicBlock::iterator I = MBB.end(); I != MBBI;)
+    LiveRegs.stepBackward(*--I);
+
+  // Thumb1 can only clear a register with an instruction that sets the flags.
+  if (IsThumb1 && !LiveRegs.available(ARM::CPSR))
+    return;
+
+  // Clear the registers that the ones of RegsToZero are made of: general
+  // purpose registers, D registers, and S registers that are not in one of
+  // these D registers. A register of RegsToZero may overlap one that is live
+  // without being a part of it or having it as a part, like the pair D1_D2
+  // when Q0 has the result, so what is live is left out here.
+  BitVector GPRs(TRI.getNumRegs());
+  BitVector DRegs(TRI.getNumRegs());
+  BitVector SRegs(TRI.getNumRegs());
+  // The FP registers are only used if these conditions are met.
+  bool HasFPRegs = STI.hasFPRegs() && !STI.useSoftFloat() && !IsThumb1;
+  for (MCRegister Reg : RegsToZero.set_bits()) {
+    for (MCPhysReg SubReg : TRI.subregs_inclusive(Reg)) {
+      if (!LiveRegs.available(SubReg))
+        continue;
+      if (ARM::GPRRegClass.contains(SubReg))
+        GPRs.set(SubReg);
+      else if (HasFPRegs && ARM::DPRRegClass.contains(SubReg))
+        DRegs.set(SubReg);
+      else if (HasFPRegs && ARM::SPRRegClass.contains(SubReg))
+        SRegs.set(SubReg);
+    }
+  }
+  for (MCRegister DReg : DRegs.set_bits())
+    for (MCPhysReg SReg : TRI.subregs(DReg))
+      SRegs.reset(SReg);
+
+  // MOV Reg, #0
+  auto ClearGPR = [&](MCRegister Reg) {
+    if (IsThumb1)
+      BuildMI(MBB, MBBI, DL, TII.get(ARM::tMOVi8), Reg)
+          .add(t1CondCodeOp(/*isDead=*/true))
+          .addImm(0)
+          .add(predOps(ARMCC::AL));
+    else
+      BuildMI(MBB, MBBI, DL,
+              TII.get(AFI->isThumbFunction() ? ARM::t2MOVi : ARM::MOVi), Reg)
+          .addImm(0)
+          .add(predOps(ARMCC::AL))
+          .add(condCodeOp());
+  };
+
+  // Thumb1 has no instruction to clear a high register, and without NEON, an
+  // FP register is cleared with a move from a general purpose register. Both
+  // need a general purpose register that is zero: one that is cleared anyway,
+  // or else one that is not live.
+  MCRegister ZeroReg;
+  auto CanBeZeroReg = [&](MCRegister Reg) {
+    return !IsThumb1 || ARM::tGPRRegClass.contains(Reg);
+  };
+  auto GetZeroReg = [&]() {
+    if (ZeroReg)
+      return ZeroReg;
+    for (MCRegister Reg : {ARM::R12, ARM::R3, ARM::R2, ARM::R1, ARM::R0}) {
+      if (!CanBeZeroReg(Reg) || !LiveRegs.available(Reg) ||
+          MF.getRegInfo().isReserved(Reg))
+        continue;
+      ClearGPR(Reg);
+      ZeroReg = Reg;
+      break;
+    }
+    return ZeroReg;
+  };
+
+  // Clear the general purpose registers, the high registers of Thumb1 last.
+  for (MCRegister Reg : GPRs.set_bits()) {
+    if (!CanBeZeroReg(Reg))
+      continue;
+    ClearGPR(Reg);
+    if (!ZeroReg)
+      ZeroReg = Reg;
+  }
+  for (MCRegister Reg : GPRs.set_bits()) {
+    if (CanBeZeroReg(Reg))
+      continue;
+    // MOV Reg, ZeroReg
+    if (MCRegister Zero = GetZeroReg())
+      BuildMI(MBB, MBBI, DL, TII.get(ARM::tMOVr), Reg)
+          .addReg(Zero)
+          .add(predOps(ARMCC::AL));
+  }
+
+  // Clear the FP registers.
+  for (MCRegister DReg : DRegs.set_bits()) {
+    if (STI.hasNEON()) {
+      // VMOV.I32 DReg, #0
+      BuildMI(MBB, MBBI, DL, TII.get(ARM::VMOVv2i32), DReg)
+          .addImm(0)
+          .add(predOps(ARMCC::AL));
+    } else if (MCRegister Zero = GetZeroReg()) {
+      // VMOV DReg, ZeroReg, ZeroReg
+      BuildMI(MBB, MBBI, DL, TII.get(ARM::VMOVDRR), DReg)
+          .addReg(Zero)
+          .addReg(Zero)
+          .add(predOps(ARMCC::AL));
+    }
+  }
+  for (MCRegister SReg : SRegs.set_bits()) {
+    // VMOV SReg, ZeroReg
+    if (MCRegister Zero = GetZeroReg())
+      BuildMI(MBB, MBBI, DL, TII.get(ARM::VMOVSR), SReg)
+          .addReg(Zero)
+          .add(predOps(ARMCC::AL));
+  }
+}
+
 MachineBasicBlock::iterator ARMFrameLowering::eliminateCallFramePseudoInstr(
     MachineFunction &MF, MachineBasicBlock &MBB,
     MachineBasicBlock::iterator I) const {

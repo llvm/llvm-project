@@ -289,6 +289,25 @@ bool ARMBaseRegisterInfo::isInlineAsmReadOnlyReg(const MachineFunction &MF,
   return Reserved.test(PhysReg.id());
 }
 
+bool ARMBaseRegisterInfo::isArgumentRegister(const MachineFunction &MF,
+                                             MCRegister PhysReg) const {
+  // All the calling conventions that are not internal to a language runtime
+  // pass the integer arguments in R0-R3.
+  if (is_contained({ARM::R0, ARM::R1, ARM::R2, ARM::R3}, PhysReg))
+    return true;
+
+  // The VFP variant of the procedure call standard passes the floating-point
+  // and vector arguments in D0-D7.
+  const ARMSubtarget &STI = MF.getSubtarget<ARMSubtarget>();
+  const Function &F = MF.getFunction();
+  CallingConv::ID CC = STI.getTargetLowering()->getEffectiveCallingConv(
+      F.getCallingConv(), F.isVarArg());
+  if (CC != CallingConv::ARM_AAPCS_VFP && CC != CallingConv::Fast)
+    return false;
+  return any_of(ARM::DPR_8RegClass,
+                [&](MCPhysReg ArgReg) { return regsOverlap(PhysReg, ArgReg); });
+}
+
 const TargetRegisterClass *
 ARMBaseRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
                                                const MachineFunction &MF) const {

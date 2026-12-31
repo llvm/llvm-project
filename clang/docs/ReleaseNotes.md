@@ -592,6 +592,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 ### Modified Compiler Flags
 
 - All options of the `-fzero-call-used-regs` compiler flag are now allowed on RISC-V.
+- The `-fzero-call-used-regs` compiler flag is now allowed on 32-bit Arm.
 
 - `-ftrivial-auto-var-init=` now initializes variables whose declaration is
   bypassed by a `goto` or `switch`, which were previously left uninitialized.
