@@ -687,6 +687,13 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
   setOperationAction(ISD::SDIVREM, {MVT::i32, MVT::i64}, Expand);
   setOperationAction(ISD::UDIVREM, {MVT::i32, MVT::i64}, Expand);
 
+  // Saturating integer truncations select cvt.sat. These actions are indexed
+  // by source type. For i16 sources, legalization promotes the i8 result to
+  // i16, so we match the clamp directly in NVPTXInstrInfo.td.
+  setOperationAction(
+      {ISD::TRUNCATE_SSAT_S, ISD::TRUNCATE_SSAT_U, ISD::TRUNCATE_USAT_U},
+      {MVT::i32, MVT::i64}, Legal);
+
   // We don't want ops like FMINIMUM or UMAX to be lowered to SETCC+VSELECT.
   setOperationAction(ISD::VSELECT, {MVT::v2f32, MVT::v2i32}, Expand);
 
