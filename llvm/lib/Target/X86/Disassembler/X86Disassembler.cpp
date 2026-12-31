@@ -790,6 +790,9 @@ static int readModRM(struct InternalInstruction *insn) {
     case TYPE_YMM:                                                             \
       return prefix##_YMM0 + index;                                            \
     case TYPE_XMM:                                                             \
+      /* REX2.R4/B4 are ignored when they address a vector register. */        \
+      if (insn->rex2ExtensionPrefix[0] == 0xd5)                                \
+        index &= 0xf;  /* Capture only W, R3, X3, B3 */                        \
       return prefix##_XMM0 + index;                                            \
     case TYPE_TMM:                                                             \
       if (index > 7)                                                           \
