@@ -141,6 +141,9 @@ public:
   FactEntry(FactEntryKind FK, const CapabilityExpr &CE, LockKind LK,
             SourceLocation Loc, SourceKind Src)
       : CapabilityExpr(CE), Kind(FK), LKind(LK), Source(Src), AcquireLoc(Loc) {}
+  FactEntry(const FactEntry &Other, LockKind LK)
+      : CapabilityExpr(Other), Kind(Other.Kind), LKind(LK),
+        Source(Other.Source), AcquireLoc(Other.AcquireLoc) {}
 
   LockKind kind() const { return LKind;      }
   SourceLocation loc() const { return AcquireLoc; }
@@ -176,6 +179,9 @@ class FactManager {
 private:
   llvm::BumpPtrAllocator &Alloc;
   std::vector<const FactEntry *> Facts;
+  /// Optional guard indices keyed by FactID (0 / absent = unguarded).
+  /// Kept out of FactEntry so unguarded runs pay no per-fact memory cost.
+  llvm::DenseMap<FactID, unsigned> GuardIDs;
 
 public:
   FactManager(llvm::BumpPtrAllocator &Alloc) : Alloc(Alloc) {}
@@ -186,12 +192,21 @@ public:
     return T::create(Alloc, std::forward<ArgTypes>(Args)...);
   }
 
-  FactID newFact(const FactEntry *Entry) {
+  FactID newFact(const FactEntry *Entry, unsigned GuardID = 0) {
     Facts.push_back(Entry);
     assert(Facts.size() - 1 <= std::numeric_limits<FactID>::max() &&
            "FactID space exhausted");
-    return static_cast<unsigned short>(Facts.size() - 1);
+    FactID ID = static_cast<unsigned short>(Facts.size() - 1);
+    if (GuardID != 0)
+      GuardIDs[ID] = GuardID;
+    return ID;
   }
+
+  unsigned getGuardID(FactID F) const {
+    return GuardIDs.empty() ? 0 : GuardIDs.lookup(F);
+  }
+
+  bool isGuarded(FactID F) const { return getGuardID(F) != 0; }
 
   const FactEntry &operator[](FactID F) const { return *Facts[F]; }
 };
@@ -221,10 +236,10 @@ public:
 
   bool isEmpty() const { return FactIDs.size() == 0; }
 
-  // Return true if the set contains only negative facts
-  bool isEmpty(FactManager &FactMan) const {
+  // Return true if the set contains only negative or conditionally held facts.
+  bool isEmpty(const FactManager &FactMan) const {
     for (const auto FID : *this) {
-      if (!FactMan[FID].negative())
+      if (!FactMan[FID].negative() && !FactMan.isGuarded(FID))
         return false;
     }
     return true;
@@ -232,8 +247,9 @@ public:
 
   void addLockByID(FactID ID) { FactIDs.push_back(ID); }
 
-  FactID addLock(FactManager &FM, const FactEntry *Entry) {
-    FactID F = FM.newFact(Entry);
+  FactID addLock(FactManager &FM, const FactEntry *Entry,
+                 unsigned GuardID = 0) {
+    FactID F = FM.newFact(Entry, GuardID);
     FactIDs.push_back(F);
     return F;
   }
@@ -258,17 +274,19 @@ public:
   }
 
   std::optional<FactID> replaceLock(FactManager &FM, iterator It,
-                                    const FactEntry *Entry) {
+                                    const FactEntry *Entry,
+                                    unsigned GuardID = 0) {
     if (It == end())
       return std::nullopt;
-    FactID F = FM.newFact(Entry);
+    FactID F = FM.newFact(Entry, GuardID);
     *It = F;
     return F;
   }
 
   std::optional<FactID> replaceLock(FactManager &FM, const CapabilityExpr &CapE,
-                                    const FactEntry *Entry) {
-    return replaceLock(FM, findLockIter(FM, CapE), Entry);
+                                    const FactEntry *Entry,
+                                    unsigned GuardID = 0) {
+    return replaceLock(FM, findLockIter(FM, CapE), Entry, GuardID);
   }
 
   iterator findLockIter(FactManager &FM, const CapabilityExpr &CapE) {
@@ -282,17 +300,18 @@ public:
     return I != end() ? &FM[*I] : nullptr;
   }
 
-  const FactEntry *findLockUniv(FactManager &FM,
+  const FactEntry *findLockUniv(const FactManager &FM,
                                 const CapabilityExpr &CapE) const {
-    auto I = llvm::find_if(
-        *this, [&](FactID ID) -> bool { return FM[ID].matchesUniv(CapE); });
+    auto I = llvm::find_if(*this, [&](FactID ID) -> bool {
+      return !FM.isGuarded(ID) && FM[ID].matchesUniv(CapE);
+    });
     return I != end() ? &FM[*I] : nullptr;
   }
 
-  const FactEntry *findPartialMatch(FactManager &FM,
+  const FactEntry *findPartialMatch(const FactManager &FM,
                                     const CapabilityExpr &CapE) const {
     auto I = llvm::find_if(*this, [&](FactID ID) -> bool {
-      return FM[ID].partiallyMatches(CapE);
+      return !FM.isGuarded(ID) && FM[ID].partiallyMatches(CapE);
     });
     return I != end() ? &FM[*I] : nullptr;
   }
@@ -980,11 +999,19 @@ private:
   LockableFactEntry(const CapabilityExpr &CE, LockKind LK, SourceLocation Loc,
                     SourceKind Src)
       : FactEntry(Lockable, CE, LK, Loc, Src) {}
+  LockableFactEntry(const LockableFactEntry &Other, LockKind LK)
+      : FactEntry(Other, LK), ReentrancyDepth(Other.ReentrancyDepth) {}
 
 public:
   static LockableFactEntry *create(llvm::BumpPtrAllocator &Alloc,
                                    const LockableFactEntry &Other) {
     return new (Alloc) LockableFactEntry(Other);
+  }
+
+  static LockableFactEntry *create(llvm::BumpPtrAllocator &Alloc,
+                                   const LockableFactEntry &Other,
+                                   LockKind LK) {
+    return new (Alloc) LockableFactEntry(Other, LK);
   }
 
   static LockableFactEntry *create(llvm::BumpPtrAllocator &Alloc,
@@ -1193,7 +1220,9 @@ private:
             ThreadSafetyHandler *Handler) const {
     if (const auto It = FSet.findLockIter(FactMan, Cp); It != FSet.end()) {
       const auto &Fact = cast<LockableFactEntry>(FactMan[*It]);
-      if (const FactEntry *RFact = Fact.tryReenter(FactMan, kind)) {
+      if (const FactEntry *RFact = FactMan.isGuarded(*It)
+                                       ? nullptr
+                                       : Fact.tryReenter(FactMan, kind)) {
         // This capability has been reentrantly acquired.
         FSet.replaceLock(FactMan, It, RFact);
       } else if (Handler) {
@@ -1208,7 +1237,8 @@ private:
 
   void unlock(FactSet &FSet, FactManager &FactMan, const CapabilityExpr &Cp,
               SourceLocation loc, ThreadSafetyHandler *Handler) const {
-    if (const auto It = FSet.findLockIter(FactMan, Cp); It != FSet.end()) {
+    if (const auto It = FSet.findLockIter(FactMan, Cp);
+        It != FSet.end() && !FactMan.isGuarded(*It)) {
       const auto &Fact = cast<LockableFactEntry>(FactMan[*It]);
       if (const FactEntry *RFact = Fact.leaveReentrant(FactMan)) {
         // This capability remains reentrantly acquired.
@@ -1506,9 +1536,24 @@ void ThreadSafetyAnalyzer::addLock(FactSet &FSet, const FactEntry *Entry,
                                       Entry->loc(), Entry->getKind());
   }
 
-  if (const FactEntry *Cp = FSet.findLock(FactMan, *Entry)) {
-    if (!Entry->asserted())
+  if (auto It = FSet.findLockIter(FactMan, *Entry); It != FSet.end()) {
+    const FactEntry *Cp = &FactMan[*It];
+    if (FactMan.isGuarded(*It)) {
+      if (Entry->asserted()) {
+        // Promote the guarded fact to unconditional while preserving its
+        // original source/location (so leaks are still diagnosed) and without
+        // downgrading an exclusive lock to shared.
+        const auto &LFE = cast<LockableFactEntry>(*Cp);
+        LockKind LK = LFE.isAtLeast(Entry->kind()) ? LFE.kind() : Entry->kind();
+        FSet.replaceLock(FactMan, It,
+                         FactMan.createFact<LockableFactEntry>(LFE, LK));
+      } else {
+        Handler.handleDoubleLock(Entry->getKind(), Entry->toString(), Cp->loc(),
+                                 Entry->loc());
+      }
+    } else if (!Entry->asserted()) {
       Cp->handleLock(FSet, FactMan, *Entry, Handler);
+    }
   } else {
     FSet.addLock(FactMan, Entry);
   }
@@ -1522,8 +1567,8 @@ void ThreadSafetyAnalyzer::removeLock(FactSet &FSet, const CapabilityExpr &Cp,
   if (Cp.shouldIgnore())
     return;
 
-  const FactEntry *LDat = FSet.findLock(FactMan, Cp);
-  if (!LDat) {
+  auto It = FSet.findLockIter(FactMan, Cp);
+  if (It == FSet.end() || FactMan.isGuarded(*It)) {
     SourceLocation PrevLoc;
     if (const FactEntry *Neg = FSet.findLock(FactMan, !Cp))
       PrevLoc = Neg->loc();
@@ -1531,6 +1576,7 @@ void ThreadSafetyAnalyzer::removeLock(FactSet &FSet, const CapabilityExpr &Cp,
                                   PrevLoc);
     return;
   }
+  const FactEntry *LDat = &FactMan[*It];
 
   // Generic lock removal doesn't care about lock kind mismatches, but
   // otherwise diagnose when the lock kinds are mismatched.
@@ -2776,9 +2822,37 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
     const FactEntry &ExitFact = FactMan[Fact];
 
     FactSet::iterator EntryIt = EntrySet.findLockIter(FactMan, ExitFact);
+    const unsigned ExitGID = FactMan.getGuardID(Fact);
     if (EntryIt != EntrySet.end()) {
-      if (join(FactMan[*EntryIt], ExitFact, JoinLoc, EntryLEK))
+      const FactEntry &EntryFact = FactMan[*EntryIt];
+      const unsigned EntryGID = FactMan.getGuardID(*EntryIt);
+      if (EntryGID != 0 || ExitGID != 0) {
+        if (EntryGID == ExitGID) {
+          if (join(EntryFact, ExitFact, JoinLoc, EntryLEK))
+            *EntryIt = Fact;
+        } else if (EntryGID == 0) {
+          // EntryFact is unconditionally required/held while ExitFact is only
+          // guarded; report EntryFact as not guaranteed to be held.
+          EntryFact.handleRemovalFromIntersection(EntrySetOrig, FactMan,
+                                                  JoinLoc, ExitLEK, Handler);
+          if (ExitLEK == LEK_LockedSomePredecessors)
+            EntrySet.removeLock(FactMan, EntryFact);
+        } else {
+          // EntryFact is guarded while ExitFact is unguarded (or has a
+          // different guard); report ExitFact as not matching EntrySet.
+          ExitFact.handleRemovalFromIntersection(ExitSet, FactMan, JoinLoc,
+                                                 EntryLEK, Handler);
+          if (ExitLEK == LEK_LockedSomePredecessors)
+            EntrySet.removeLock(FactMan, EntryFact);
+        }
+        continue;
+      }
+      if (join(EntryFact, ExitFact, JoinLoc, EntryLEK))
         *EntryIt = Fact;
+    } else if (ExitGID != 0) {
+      if (!ExitFact.managed() || EntryLEK == LEK_LockedAtEndOfFunction)
+        ExitFact.handleRemovalFromIntersection(ExitSet, FactMan, JoinLoc,
+                                               EntryLEK, Handler);
     } else if ((!ExitFact.managed() || EntryLEK == LEK_LockedAtEndOfFunction) &&
                !IsTrylockRebranched(ExitFact)) {
       ExitFact.handleRemovalFromIntersection(ExitSet, FactMan, JoinLoc,
@@ -2789,17 +2863,23 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
   // Find locks in EntrySet that are not in ExitSet, and remove them.
   for (const auto &Fact : EntrySetOrig) {
     const FactEntry *EntryFact = &FactMan[Fact];
-    const FactEntry *ExitFact = ExitSet.findLock(FactMan, *EntryFact);
-
-    if (!ExitFact) {
+    if (ExitSet.findLock(FactMan, *EntryFact))
+      continue;
+    const unsigned EntryGID = FactMan.getGuardID(Fact);
+    if (EntryGID != 0) {
+      if (!EntryFact->managed() || ExitLEK == LEK_LockedSomeLoopIterations ||
+          ExitLEK == LEK_NotLockedAtEndOfFunction)
+        EntryFact->handleRemovalFromIntersection(EntrySetOrig, FactMan, JoinLoc,
+                                                 ExitLEK, Handler);
+    } else {
       if ((!EntryFact->managed() || ExitLEK == LEK_LockedSomeLoopIterations ||
            ExitLEK == LEK_NotLockedAtEndOfFunction) &&
           !IsTrylockRebranched(*EntryFact))
         EntryFact->handleRemovalFromIntersection(EntrySetOrig, FactMan, JoinLoc,
                                                  ExitLEK, Handler);
-      if (ExitLEK == LEK_LockedSomePredecessors)
-        EntrySet.removeLock(FactMan, *EntryFact);
     }
+    if (ExitLEK == LEK_LockedSomePredecessors)
+      EntrySet.removeLock(FactMan, *EntryFact);
   }
 }
 
