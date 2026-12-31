@@ -1285,12 +1285,9 @@ void InterleavedAccessInfo::collectConstStrideAccesses(
   for (BasicBlock *BB : make_range(DFS.beginRPO(), DFS.endRPO()))
     for (auto &I : *BB) {
       Value *Ptr = getLoadStorePointerOperand(&I);
-      // In a loop nest, only group accesses in TheLoop itself, not in its
-      // nested loops: grouping such an access could move it across a store in
-      // another iteration of the nested loop. Record the accesses in nested
-      // loops, and memory instructions other than loads and stores, as
-      // barriers, so that no access is moved across them.
-      if (isLoopNest() && (!Ptr || LI->getLoopFor(BB) != TheLoop)) {
+      // In a loop nest, record memory instructions other than loads and
+      // stores as barriers, so that no access is moved across them.
+      if (isLoopNest() && !Ptr) {
         if (I.mayReadOrWriteMemory())
           AccessStrideInfo[&I] = StrideDescriptor();
         continue;
@@ -1552,10 +1549,14 @@ void InterleavedAccessInfo::analyzeInterleaving(
       if (DistanceToB % static_cast<int64_t>(DesB.Size))
         continue;
 
-      // All members of a predicated interleave-group must have the same predicate,
-      // and currently must reside in the same BB.
       BasicBlock *BlockA = A->getParent();
       BasicBlock *BlockB = B->getParent();
+      // In a loop nest, all members of a group must be in the same loop, so no
+      // access moves across another iteration of a nested loop.
+      if (isLoopNest() && LI->getLoopFor(BlockA) != LI->getLoopFor(BlockB))
+        continue;
+      // All members of a predicated interleave-group must have the same
+      // predicate, and currently must reside in the same BB.
       if ((isPredicated(BlockA) || isPredicated(BlockB)) &&
           (!AllowPredicatedBlocks || BlockA != BlockB))
         continue;
