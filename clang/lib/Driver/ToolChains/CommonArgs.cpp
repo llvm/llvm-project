@@ -1382,11 +1382,21 @@ void tools::addLTOOptions(const ToolChain &ToolChain, const ArgList &Args,
     CmdArgs.push_back(
         Args.MakeArgString(Twine(PluginOptPrefix) + "-call-graph-section"));
 
-  // Setup statistics file output.
-  SmallString<128> StatsFile = getStatsFileName(Args, Output, *Input, D);
-  if (!StatsFile.empty())
-    CmdArgs.push_back(
-        Args.MakeArgString(Twine(PluginOptPrefix) + "stats-file=" + StatsFile));
+  // Setup statistics and JSON time report output.
+  std::string StatsDir = getStatsDir(Args, D);
+  if (!StatsDir.empty()) {
+    CmdArgs.push_back(Args.MakeArgString(Twine(PluginOptPrefix) +
+                                         "-lto-stats-dir=" + StatsDir));
+  } else {
+    SmallString<128> StatsFile = getStatsFileName(Args, Output, *Input, D);
+    if (!StatsFile.empty())
+      CmdArgs.push_back(Args.MakeArgString(Twine(PluginOptPrefix) +
+                                           "stats-file=" + StatsFile));
+  }
+  std::string TimeReportDir = getTimeReportDir(Args, D);
+  if (!TimeReportDir.empty())
+    CmdArgs.push_back(Args.MakeArgString(
+        Twine(PluginOptPrefix) + "-lto-time-report-dir=" + TimeReportDir));
 
   // Setup crash diagnostics dir.
   if (Arg *A = Args.getLastArg(options::OPT_fcrash_diagnostics_dir))
@@ -1451,7 +1461,10 @@ void tools::addLTOOptions(const ToolChain &ToolChain, const ArgList &Args,
     CmdArgs.push_back(
         Args.MakeArgString(Twine(PluginOptPrefix) + "-implicit-mapsyms"));
 
-  if (Args.hasArg(options::OPT_ftime_report))
+  if (Args.hasArg(options::OPT_ftime_report, options::OPT_ftime_report_EQ,
+                  options::OPT_ftime_report_json,
+                  options::OPT_ftime_report_json_dir_EQ) ||
+      !TimeReportDir.empty())
     CmdArgs.push_back(
         Args.MakeArgString(Twine(PluginOptPrefix) + "-time-passes"));
 
@@ -2674,10 +2687,45 @@ void tools::AddRunTimeLibs(const ToolChain &TC, const Driver &D,
     CmdArgs.push_back("-ldl");
 }
 
+std::string tools::getStatsDir(const llvm::opt::ArgList &Args,
+                               const Driver &D) {
+  if (D.CCGenDiagnostics)
+    return "";
+  if (const Arg *A = Args.getLastArg(options::OPT_save_stats_EQ,
+                                     options::OPT_save_stats_dir_EQ)) {
+    if (A->getOption().matches(options::OPT_save_stats_dir_EQ))
+      return std::string(A->getValue());
+    return "";
+  }
+  if (auto Env = llvm::sys::Process::GetEnv("CLANG_STATS_DIR");
+      Env && !Env->empty())
+    return *Env;
+  return "";
+}
+
+std::string tools::getTimeReportDir(const llvm::opt::ArgList &Args,
+                                    const Driver &D) {
+  if (D.CCGenDiagnostics)
+    return "";
+  if (const Arg *A = Args.getLastArg(options::OPT_ftime_report_json,
+                                     options::OPT_ftime_report_json_dir_EQ)) {
+    if (A->getOption().matches(options::OPT_ftime_report_json_dir_EQ))
+      return std::string(A->getValue());
+    return "";
+  }
+  if (auto Env = llvm::sys::Process::GetEnv("CLANG_TIME_REPORT_DIR");
+      Env && !Env->empty())
+    return *Env;
+  return "";
+}
+
 SmallString<128> tools::getStatsFileName(const llvm::opt::ArgList &Args,
                                          const InputInfo &Output,
                                          const InputInfo &Input,
                                          const Driver &D) {
+  if (D.CCGenDiagnostics || !getStatsDir(Args, D).empty())
+    return {};
+
   const Arg *A = Args.getLastArg(options::OPT_save_stats_EQ);
   if (!A && !D.CCPrintInternalStats)
     return {};

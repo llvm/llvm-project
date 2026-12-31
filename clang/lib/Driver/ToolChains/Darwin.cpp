@@ -721,12 +721,31 @@ void darwin::Linker::ConstructJob(Compilation &C, const JobAction &JA,
                                          CodeGenDataUseArg->getValue()));
   }
 
-  // Setup statistics file output.
-  SmallString<128> StatsFile =
-      getStatsFileName(Args, Output, Inputs[0], getToolChain().getDriver());
-  if (!StatsFile.empty()) {
+  // Setup statistics and JSON time report output.
+  std::string StatsDir = getStatsDir(Args, D);
+  if (!StatsDir.empty()) {
     CmdArgs.push_back("-mllvm");
-    CmdArgs.push_back(Args.MakeArgString("-lto-stats-file=" + StatsFile.str()));
+    CmdArgs.push_back(Args.MakeArgString("--lto-stats-dir=" + StatsDir));
+  } else {
+    SmallString<128> StatsFile = getStatsFileName(Args, Output, Inputs[0], D);
+    if (!StatsFile.empty()) {
+      CmdArgs.push_back("-mllvm");
+      CmdArgs.push_back(Args.MakeArgString("-lto-stats-file=" + StatsFile));
+    }
+  }
+  std::string TimeReportDir = getTimeReportDir(Args, D);
+  if (!TimeReportDir.empty()) {
+    CmdArgs.push_back("-mllvm");
+    CmdArgs.push_back(
+        Args.MakeArgString("--lto-time-report-dir=" + TimeReportDir));
+  }
+  if (!D.CCGenDiagnostics &&
+      (Args.hasArg(options::OPT_ftime_report, options::OPT_ftime_report_EQ,
+                   options::OPT_ftime_report_json,
+                   options::OPT_ftime_report_json_dir_EQ) ||
+       !TimeReportDir.empty())) {
+    CmdArgs.push_back("-mllvm");
+    CmdArgs.push_back("-time-passes");
   }
 
   // Set up stack usage file path.

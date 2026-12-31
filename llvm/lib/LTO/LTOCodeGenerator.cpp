@@ -45,6 +45,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Signals.h"
+#include "llvm/Support/Timer.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetOptions.h"
@@ -103,10 +104,6 @@ cl::opt<std::string> RemarksFormat(
     cl::desc("The format used for serializing remarks (default: YAML)"),
     cl::value_desc("format"), cl::init("yaml"));
 
-static cl::opt<std::string>
-    LTOStatsFile("lto-stats-file",
-                 cl::desc("Save statistics to the specified file"), cl::Hidden);
-
 static cl::opt<std::string> AIXSystemAssemblerPath(
     "lto-aix-system-assembler",
     cl::desc("Path to a system assembler, picked up on AIX only"),
@@ -130,7 +127,7 @@ LTOCodeGenerator::LTOCodeGenerator(LLVMContext &Context)
 
   Config.LibraryOptions = &Context.getLibraryOptions();
   Config.CodeModel = std::nullopt;
-  Config.StatsFile = LTOStatsFile;
+  Config.StatsFile = std::string(lto::getLTOStatsFile());
   Config.RunCSIRInstr = LTORunCSIRInstr;
   Config.CSIRProfile = LTOCSIRProfile;
 }
@@ -320,13 +317,6 @@ bool LTOCodeGenerator::compileOptimizedToFile(const char **Name) {
     sys::fs::remove(Twine(Filename));
     return false;
   }
-
-  // If statistics were requested, save them to the specified file or
-  // print them out after codegen.
-  if (StatsFile)
-    PrintStatisticsJSON(StatsFile->os());
-  else if (AreStatisticsEnabled())
-    PrintStatistics();
 
   if (useAIXSystemAssembler())
     if (!runAIXSystemAssembler(Filename))
@@ -560,7 +550,7 @@ bool LTOCodeGenerator::optimize() {
 
   // libLTO parses options late, so re-set them here.
   Context.setDiscardValueNames(LTODiscardValueNames);
-  Config.StatsFile = LTOStatsFile;
+  Config.StatsFile = std::string(lto::getLTOStatsFile());
   Config.RunCSIRInstr = LTORunCSIRInstr;
   Config.CSIRProfile = LTOCSIRProfile;
   Config.SampleProfile = SampleProfileLoaderPass::getSampleProfileFile(Context);
@@ -577,7 +567,7 @@ bool LTOCodeGenerator::optimize() {
   DiagnosticOutputFile = std::move(*DiagFileOrErr);
 
   // Setup output file to emit statistics.
-  auto StatsFileOrErr = lto::setupStatsFile(LTOStatsFile);
+  auto StatsFileOrErr = lto::setupStatsFile(lto::getLTOStatsFile());
   if (!StatsFileOrErr) {
     errs() << "Error: " << toString(StatsFileOrErr.takeError()) << "\n";
     report_fatal_error("Can't get an output file for the statistics");
@@ -660,10 +650,13 @@ bool LTOCodeGenerator::compileOptimized(AddStreamFn AddStream,
 
   // If statistics were requested, save them to the specified file or
   // print them out after codegen.
-  if (StatsFile)
+  if (StatsFile) {
     PrintStatisticsJSON(StatsFile->os());
-  else if (AreStatisticsEnabled())
+    TimerGroup::clearAll();
+    StatsFile.reset();
+  } else if (AreStatisticsEnabled()) {
     PrintStatistics();
+  }
 
   reportAndResetTimings();
 

@@ -16,6 +16,7 @@
 #include "llvm/Support/Mutex.h"
 #include <cassert>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace llvm {
@@ -249,11 +250,17 @@ public:
   /// using \c printAll or \c printJSONValues.
   LLVM_ABI static void clearAll();
 
-  LLVM_ABI const char *printJSONValues(raw_ostream &OS, const char *delim);
+  LLVM_ABI const char *printJSONValues(raw_ostream &OS, const char *delim,
+                                       bool ClearTimers = true);
 
   /// Prints all timers as JSON key/value pairs.
   LLVM_ABI static const char *printAllJSONValues(raw_ostream &OS,
-                                                 const char *delim);
+                                                 const char *delim,
+                                                 bool ClearTimers = true);
+
+  /// Prints all timers as a complete JSON object, optionally recording \p
+  /// Filename under the "file" key.
+  LLVM_ABI static void printAllJSON(raw_ostream &OS, StringRef Filename = "");
 
   /// Ensure global objects required for statistics printing are initialized.
   /// This function is used by the Statistic code to ensure correct order of
@@ -267,6 +274,8 @@ public:
 private:
   friend class Timer;
   LLVM_ABI friend void PrintStatisticsJSON(raw_ostream &OS);
+  LLVM_ABI friend void PrintStatisticsJSON(raw_ostream &OS, StringRef Filename,
+                                           bool ClearTimers);
   void addTimer(Timer &T);
   void removeTimer(Timer &T);
   void prepareToPrintList(bool reset_time = false);
@@ -274,6 +283,13 @@ private:
   void printJSONValue(raw_ostream &OS, const PrintRecord &R,
                       const char *suffix, double Value);
 };
+
+/// Create a uniquely named text output file `<Dir>/<Prefix>-<6hex>.<Suffix>`
+/// (creating `Dir` if needed) without interpreting `%` characters in `Dir` or
+/// `Prefix`.
+LLVM_ABI std::error_code
+createUniqueOutputFileInDir(StringRef Dir, StringRef Prefix, StringRef Suffix,
+                            int &ResultFD, std::string *ResultPath = nullptr);
 
 } // end namespace llvm
 

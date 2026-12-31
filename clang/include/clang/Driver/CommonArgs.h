@@ -222,6 +222,13 @@ SmallString<128> getStatsFileName(const llvm::opt::ArgList &Args,
                                   const InputInfo &Output,
                                   const InputInfo &Input, const Driver &D);
 
+/// Returns the directory for -save-stats-dir= / CLANG_STATS_DIR, if active.
+std::string getStatsDir(const llvm::opt::ArgList &Args, const Driver &D);
+
+/// Returns the directory for -ftime-report-json-dir= / CLANG_TIME_REPORT_DIR,
+/// if active.
+std::string getTimeReportDir(const llvm::opt::ArgList &Args, const Driver &D);
+
 /// \p Flag must be a flag accepted by the driver.
 void addMultilibFlag(bool Enabled, const StringRef Flag,
                      Multilib::flags_list &Flags);

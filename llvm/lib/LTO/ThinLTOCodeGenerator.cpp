@@ -53,6 +53,7 @@
 #include "llvm/Support/SmallVectorMemoryBuffer.h"
 #include "llvm/Support/ThreadPool.h"
 #include "llvm/Support/Threading.h"
+#include "llvm/Support/Timer.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
@@ -1030,6 +1031,13 @@ void ThinLTOCodeGenerator::run() {
     return;
   }
 
+  auto StatsFileOrErr = lto::setupStatsFile(lto::getLTOStatsFile());
+  if (!StatsFileOrErr) {
+    errs() << "Error: " << toString(StatsFileOrErr.takeError()) << "\n";
+    report_fatal_error("Can't get an output file for the statistics");
+  }
+  std::unique_ptr<ToolOutputFile> StatsFile = std::move(*StatsFileOrErr);
+
   // Sequential linking phase
   auto Index = linkCombinedIndex();
 
@@ -1251,7 +1259,11 @@ void ThinLTOCodeGenerator::run() {
   }
 
   // If statistics were requested, print them out now.
-  if (llvm::AreStatisticsEnabled())
+  if (StatsFile) {
+    PrintStatisticsJSON(StatsFile->os());
+    TimerGroup::clearAll();
+  } else if (llvm::AreStatisticsEnabled()) {
     llvm::PrintStatistics();
+  }
   reportAndResetTimings();
 }

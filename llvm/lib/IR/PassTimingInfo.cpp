@@ -88,7 +88,10 @@ private:
 static ManagedStatic<sys::SmartMutex<true>> TimingInfoMutex;
 
 void PassTimingInfo::init() {
-  if (TheTimeInfo || !TimePassesIsEnabled)
+  if (!TimePassesIsEnabled)
+    return;
+  sys::SmartScopedLock<true> Lock(*TimingInfoMutex);
+  if (TheTimeInfo)
     return;
 
   // Constructed the first time this is called, iff -time-passes is enabled.
