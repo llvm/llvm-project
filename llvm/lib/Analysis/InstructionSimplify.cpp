@@ -6076,8 +6076,14 @@ static Value *simplifyFNegInst(Value *Op, FastMathFlags FMF,
 
   Value *X;
   // fneg (fneg X) ==> X
-  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
-  if (match(Op, m_FNegOrFSubNegZero(m_Value(X))))
+  if (match(Op, m_FNeg(m_Value(X))))
+    return X;
+
+  // fsub may produce a NaN with either sign. Folding a shared
+  // subtraction can break the sign relationship between its uses.
+  if (Q.CtxI && Q.CtxI->getOpcode() == Instruction::FNeg &&
+      Op->hasOneUse() && *Op->user_begin() == Q.CtxI &&
+      match(Op, m_FNegOrFSubNegZero(m_Value(X))))
     return X;
 
   return nullptr;

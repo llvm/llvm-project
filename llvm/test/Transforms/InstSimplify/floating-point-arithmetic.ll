@@ -24,8 +24,9 @@ define float @fsub_-0_x(float %a) {
 define i32 @fneg_fsub_multi_use(float %x) {
 ; CHECK-LABEL: @fneg_fsub_multi_use(
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float -0.000000e+00, [[X:%.*]]
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[SUB]]
 ; CHECK-NEXT:    [[A:%.*]] = bitcast float [[SUB]] to i32
-; CHECK-NEXT:    [[B:%.*]] = bitcast float [[X]] to i32
+; CHECK-NEXT:    [[B:%.*]] = bitcast float [[NEG]] to i32
 ; CHECK-NEXT:    [[R:%.*]] = xor i32 [[A]], [[B]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
