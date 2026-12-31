@@ -4314,13 +4314,13 @@ bool CombinerHelper::matchExtractElementThroughPhi(MachineInstr &MI) const {
     return false;
 
   for (unsigned I = 0; I < PHI.getNumIncomingValues(); ++I) {
-    MachineInstr *DefMI = getDefIgnoringCopies(PHI.getIncomingValue(I), MRI);
+    Register SrcReg = PHI.getIncomingValue(I);
 
     // We can only potentially replace the vector operation if it is used once!
-    if (!MRI.hasOneNonDBGUse(DefMI->getOperand(0).getReg()))
+    if (!MRI.hasOneNonDBGUse(SrcReg))
       return false;
 
-    if (DefMI->getOpcode() != TargetOpcode::G_SHUFFLE_VECTOR)
+    if (MRI.getVRegDef(SrcReg)->getOpcode() != TargetOpcode::G_SHUFFLE_VECTOR)
       return false;
   }
   return true;
