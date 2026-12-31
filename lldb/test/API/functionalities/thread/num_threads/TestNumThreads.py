@@ -114,7 +114,7 @@ class NumberOfThreadsTestCase(TestBase):
                     return True
             return False
 
-        expect_threads = ""
+        expect_threads = []
         for i in range(num_threads):
             thread = process.GetThreadAtIndex(i)
             self.assertTrue(thread.IsValid())
@@ -127,10 +127,7 @@ class NumberOfThreadsTestCase(TestBase):
                 self.runCmd("thread continue %d" % index_id)
             self.assertStopReason(thread.GetStopReason(), lldb.eStopReasonBreakpoint)
 
-            expect_threads += " #%d" % index_id
-
-        # Construct our expected back trace string
-        expect_string = "10 thread(s)%s" % (expect_threads)
+            expect_threads.append(index_id)
 
         # There was a bug where if you used 'thread backtrace unique'
         # we would switch all future backtraces to use the
@@ -148,11 +145,22 @@ class NumberOfThreadsTestCase(TestBase):
             "thread backtrace unique",
             "Backtrace with unique stack shown correctly",
             substrs=[
-                expect_string,
+                "10 thread(s) #",
                 "UNIQUE:",
                 "main.cpp:%d" % self.thread3_before_lock_line,
             ],
         )
+
+        # Expand ranges like "#4-#13" to check exactly which threads are listed.
+        header = "10 thread(s) "
+        lines = self.res.GetOutput().splitlines()
+        thread_line = next(line for line in lines if line.startswith(header))
+        shown_threads = []
+        for item in thread_line[len(header) :].split():
+            first, _, last = item.replace("#", "").partition("-")
+            shown_threads.extend(range(int(first), int(last or first) + 1))
+        self.assertEqual(shown_threads, expect_threads)
+
         # Make sure setting the unique flag in the command isn't
         # persistent:
         self.expect(

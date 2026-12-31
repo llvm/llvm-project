@@ -32,6 +32,24 @@ CommandObjectMultipleThreads::CommandObjectMultipleThreads(
   AddSimpleArgumentList(eArgTypeThreadIndex, eArgRepeatStar);
 }
 
+/// Print thread IDs, showing three or more in a row as a range like "#3-#9".
+static void DumpThreadIndexIDs(Stream &strm, ArrayRef<uint32_t> ids) {
+  while (!ids.empty()) {
+    const uint64_t first = ids.front();
+    size_t count = 1;
+    while (count < ids.size() && ids[count] == first + count)
+      ++count;
+
+    if (count >= 3) {
+      strm.Format("#{0}-#{1} ", first, ids[count - 1]);
+    } else {
+      strm.Format("#{0} ", first);
+      count = 1;
+    }
+    ids = ids.drop_front(count);
+  }
+}
+
 void CommandObjectIterateOverThreads::DoExecute(Args &command,
                                                 CommandReturnObject &result) {
   result.SetStatus(m_success_return);
@@ -104,9 +122,7 @@ void CommandObjectIterateOverThreads::DoExecute(Args &command,
       const std::vector<uint32_t> &thread_index_ids =
           stack.GetUniqueThreadIndexIDs();
       strm.Format("{0} thread(s) ", thread_index_ids.size());
-      for (const uint32_t &thread_index_id : thread_index_ids) {
-        strm.Format("#{0} ", thread_index_id);
-      }
+      DumpThreadIndexIDs(strm, thread_index_ids);
       strm.EOL();
 
       // List the shared call stack for this set of threads
