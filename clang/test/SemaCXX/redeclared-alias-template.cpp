@@ -21,3 +21,10 @@ namespace FilterLookup {
   template<typename> using A = int;
   TT<A> f(); // expected-error {{functions that differ only in their return type cannot be overloaded}}
 }
+
+namespace GH244071 {
+  template <typename> struct S;
+  template <typename T> using F = typename S<T>::template I<>; // expected-note {{previous definition is here}}
+  template <typename T> using F = typename S<T>::I<double>; // expected-error {{use 'template' keyword to treat 'I' as a dependent template name}} \
+                                                            // expected-error {{type alias template redefinition with different types ('typename S<T>::I<double>' vs 'typename S<T>::template I<>')}}
+} // namespace GH244071
