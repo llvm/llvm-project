@@ -2078,6 +2078,43 @@ static Value *foldCmpIntrinsicOfExtended(IntrinsicInst *II,
   return Builder.CreateIntrinsic(II->getType(), NewIID, {X, Y});
 }
 
+/// Refine \p Range, a range for \p V, using assumes of the form
+///   assume(icmp pred (V + C), RHS)
+/// that are valid at the context instruction of \p Q. The comparison bounds
+/// V + C, so the allowed region is shifted back by C to bound V.
+static ConstantRange refineRangeFromOffsetAssumes(const Value *V,
+                                                  ConstantRange Range,
+                                                  const SimplifyQuery &Q) {
+  if (!Q.CtxI || !Q.AC)
+    return Range;
+
+  for (auto &AssumeVH : Q.AC->assumptionsFor(V)) {
+    if (!AssumeVH || AssumeVH.Index != AssumptionCache::ExprResultIdx)
+      continue;
+    auto *Assume = cast<CallInst>(AssumeVH);
+    if (!isValidAssumeForContext(Assume, Q))
+      continue;
+
+    auto *Cmp = dyn_cast<ICmpInst>(Assume->getArgOperand(0));
+    const APInt *C;
+    if (!Cmp ||
+        !match(Cmp->getOperand(0), m_AddLike(m_Specific(V), m_APInt(C))))
+      continue;
+
+    ConstantRange RHS = computeConstantRange(
+        Cmp->getOperand(1), /*ForSigned=*/false, Q.getWithInstruction(Assume));
+    ConstantRange Allowed =
+        ConstantRange::makeAllowedICmpRegion(Cmp->getCmpPredicate(), RHS)
+            .subtract(*C);
+    ConstantRange Refined = Range.intersectWith(Allowed);
+    // An empty range means contradicting assumes, i.e. unreachable code. Don't
+    // fold based on it.
+    if (!Refined.isEmptySet())
+      Range = Refined;
+  }
+  return Range;
+}
+
 /// CallInst simplification. This mostly only handles folding of intrinsic
 /// instructions. For normal calls, it allows visitCallBase to do the heavy
 /// lifting.
@@ -2596,6 +2633,8 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
     if (match(I1, m_Zero())) {
       ConstantRange Range = computeConstantRange(I0, /*ForSigned=*/true,
                                                  SQ.getWithInstruction(II));
+      Range =
+          refineRangeFromOffsetAssumes(I0, Range, SQ.getWithInstruction(II));
       if (Range.getSignedMin().sge(-1) && Range.getSignedMax().sle(1))
         return replaceInstUsesWith(
             CI, Builder.CreateSExtOrTrunc(I0, II->getType()));
