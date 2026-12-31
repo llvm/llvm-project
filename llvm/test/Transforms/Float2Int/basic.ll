@@ -552,3 +552,33 @@ bogusBB:                                          ; preds = %bogusBB
   %tobool = fcmp une double %inc, 0.000000e+00
   br label %bogusBB
 }
+
+; (%a + 2^40) * 2^25 doesn't fit in the 65-bit range, so don't convert it.
+
+define i1 @neg_mul_overflow(i8 %a) {
+; CHECK-LABEL: @neg_mul_overflow(
+; CHECK-NEXT:    [[F:%.*]] = uitofp i8 [[A:%.*]] to double
+; CHECK-NEXT:    [[ADD:%.*]] = fadd double [[F]], f0x4270000000000000
+; CHECK-NEXT:    [[MUL:%.*]] = fmul double [[ADD]], f0x4180000000000000
+; CHECK-NEXT:    [[R:%.*]] = fcmp ogt double [[MUL]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %f = uitofp i8 %a to double
+  %add = fadd double %f, 1099511627776.0
+  %mul = fmul double %add, 33554432.0
+  %r = fcmp ogt double %mul, 1.0
+  ret i1 %r
+}
+
+; (2^64 - 2^11) * 2 doesn't fit in the 65-bit range, so don't convert it.
+
+define i1 @neg_add_overflow() {
+; CHECK-LABEL: @neg_add_overflow(
+; CHECK-NEXT:    [[ADD:%.*]] = fadd double f0x43EFFFFFFFFFFFFF, f0x43EFFFFFFFFFFFFF
+; CHECK-NEXT:    [[R:%.*]] = fcmp ogt double [[ADD]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %add = fadd double 18446744073709549568.0, 18446744073709549568.0
+  %r = fcmp ogt double %add, 1.0
+  ret i1 %r
+}

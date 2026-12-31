@@ -263,7 +263,14 @@ std::optional<ConstantRange> Float2IntPass::calcRange(Instruction *I) {
   case Instruction::FMul: {
     assert(OpRanges.size() == 2 && "its a binary operator!");
     auto BinOp = (Instruction::BinaryOps) I->getOpcode();
-    return OpRanges[0].binaryOp(BinOp, OpRanges[1]);
+    // Compute the range at twice the bit width so that it can't wrap, and bail
+    // out if it doesn't fit in the original width.
+    unsigned BW = MaxIntegerBW + 1;
+    ConstantRange R = OpRanges[0].signExtend(2 * BW).binaryOp(
+        BinOp, OpRanges[1].signExtend(2 * BW));
+    if (R.getMinSignedBits() > BW)
+      return badRange();
+    return R.truncate(BW);
   }
 
   //
