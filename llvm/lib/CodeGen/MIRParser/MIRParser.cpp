@@ -503,7 +503,6 @@ bool MIRParserImpl::initializeCallSiteInfo(
     PerFunctionMIParsingState &PFS, const yaml::MachineFunction &YamlMF) {
   MachineFunction &MF = PFS.MF;
   SMDiagnostic Error;
-  const TargetMachine &TM = MF.getTarget();
   for (auto &YamlCSInfo : YamlMF.CallSitesInfo) {
     const yaml::MachineInstrLoc &MILoc = YamlCSInfo.CallLocation;
     const MachineInstr *CallI;
@@ -529,32 +528,51 @@ bool MIRParserImpl::initializeCallSiteInfo(
                                                         /*isSigned=*/false));
       }
     }
+    for (const yaml::FlowStringValue &Callee : YamlCSInfo.Callees) {
+      Function *F = nullptr;
+      if (parseFunctionReference(PFS, F, Callee.Value, Error))
+        return error(Error, Callee.SourceRange);
+      CSInfo.Callees.push_back(F);
+    }
 
-    if (TM.Options.EmitCallSiteInfo || TM.Options.EmitCallGraphSection)
-      MF.addCallSiteInfo(&*CallI, std::move(CSInfo));
+    if (!MF.needsCallSiteInfo(CSInfo))
+      return error("call site info provided but not used");
+    MF.addCallSiteInfo(&*CallI, std::move(CSInfo));
   }
-
-  if (!YamlMF.CallSitesInfo.empty() &&
-      !(TM.Options.EmitCallSiteInfo || TM.Options.EmitCallGraphSection))
-    return error("call site info provided but not used");
   return false;
 }
 
 void MIRParserImpl::setupDebugValueTracking(
     MachineFunction &MF, PerFunctionMIParsingState &PFS,
     const yaml::MachineFunction &YamlMF) {
-  // Compute the value of the "next instruction number" field.
+  // Seed the counter with the highest debug instruction number in the MIR.
+  // References and substitutions can outlive the instructions they name.
   unsigned MaxInstrNum = 0;
-  for (auto &MBB : MF)
-    for (auto &MI : MBB)
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB.instrs()) {
       MaxInstrNum = std::max(MI.peekDebugInstrNum(), MaxInstrNum);
-  MF.setDebugInstrNumberingCount(MaxInstrNum);
+      // A DBG_PHI carries its number as operand 1.
+      if (MI.isDebugPHI() && MI.getNumOperands() > 1 &&
+          MI.getOperand(1).isImm())
+        MaxInstrNum =
+            std::max(unsigned(MI.getOperand(1).getImm()), MaxInstrNum);
+      // The instruction hasn't been verified yet, so walk operands() rather
+      // than debug_operands(), which assumes the two leading operands exist.
+      if (MI.isDebugRef()) {
+        for (const MachineOperand &MO : MI.operands())
+          if (MO.isDbgInstrRef())
+            MaxInstrNum = std::max(MO.getInstrRefInstrIndex(), MaxInstrNum);
+      }
+    }
+  }
 
-  // Load any substitutions.
+  // Load any substitutions; their source and destination numbers are in use.
   for (const auto &Sub : YamlMF.DebugValueSubstitutions) {
+    MaxInstrNum = std::max({MaxInstrNum, Sub.SrcInst, Sub.DstInst});
     MF.makeDebugValueSubstitution({Sub.SrcInst, Sub.SrcOp},
                                   {Sub.DstInst, Sub.DstOp}, Sub.Subreg);
   }
+  MF.setDebugInstrNumberingCount(MaxInstrNum);
 
   // Flag for whether we're supposed to be using DBG_INSTR_REF.
   MF.setUseDebugInstrRef(YamlMF.UseDebugInstrRef);

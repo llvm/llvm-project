@@ -375,7 +375,9 @@ void TestDialect::registerTypes() {
 
 Type TestRecursiveAliasType::getBody() const { return getImpl()->body; }
 
-void TestRecursiveAliasType::setBody(Type type) { (void)Base::mutate(type); }
+LogicalResult TestRecursiveAliasType::setBody(Type type) {
+  return Base::mutate(type);
+}
 
 StringRef TestRecursiveAliasType::getName() const { return getImpl()->name; }
 
@@ -404,8 +406,11 @@ Type TestRecursiveAliasType::parse(AsmParser &parser) {
     return nullptr;
   if (!subtype || failed(parser.parseGreater()))
     return Type();
-
-  rec.setBody(subtype);
+  if (failed(rec.setBody(subtype))) {
+    parser.emitError(parser.getNameLoc(), "recursive alias '")
+        << name << "' redefined with a different body";
+    return Type();
+  }
 
   return rec;
 }
@@ -416,7 +421,7 @@ void TestRecursiveAliasType::print(AsmPrinter &printer) const {
       printer.tryStartCyclicPrint(*this);
 
   printer << "<" << getName();
-  if (succeeded(cyclicPrint)) {
+  if (succeeded(cyclicPrint) && getBody()) {
     printer << ", ";
     printer << getBody();
   }
@@ -454,6 +459,16 @@ TestTypeOpAsmTypeInterfaceType::getAlias(::llvm::raw_ostream &os) const {
   return emitError() << "expected MemRefType or TestMemrefType";
 }
 
+/// The allocation id of a test memref is the test memref cast to `index`.
+::mlir::FailureOr<::mlir::Value>
+TestMemrefType::getAllocationIdentity(::mlir::OpBuilder &builder,
+                                      ::mlir::Location loc,
+                                      ::mlir::Value buffer) const {
+  return UnrealizedConversionCastOp::create(builder, loc,
+                                            builder.getIndexType(), buffer)
+      .getResult(0);
+}
+
 ::mlir::LogicalResult TestUnshapedType::verifyCompatibleBufferType(
     ::mlir::bufferization::BufferLikeType bufferType,
     ::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError) const {
@@ -472,6 +487,10 @@ bool TestTensorLikeWrapperType::isTensorLike() const {
     ::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError) const {
   return cast<::mlir::bufferization::TensorLikeType>(getInner())
       .verifyCompatibleBufferType(bufferType, emitError);
+}
+
+bool TestBufferLikeWrapperType::isBufferLike() const {
+  return isa<::mlir::bufferization::BufferLikeType>(getInner());
 }
 
 //===----------------------------------------------------------------------===//

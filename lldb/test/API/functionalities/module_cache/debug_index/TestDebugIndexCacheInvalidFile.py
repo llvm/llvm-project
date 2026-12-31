@@ -42,13 +42,12 @@ class DebugIndexCacheInvalidFileTestCase(TestBase):
         Test that a debug info index cache file that fails to decode is
         removed so that a new one can be saved in its place.
         """
-        # The index cache path is latched on first use, so this must be the
-        # only test in this file.
         self.cache_dir = os.path.join(self.getBuildDir(), "lldb-module-cache")
         self.runCmd(
-            'settings set symbols.lldb-index-cache-path "%s"' % (self.cache_dir)
+            'settings set symbols.lldb-index-cache.path "%s"' % (self.cache_dir)
         )
-        self.runCmd("settings set symbols.enable-lldb-index-cache true")
+        self.runCmd("settings set symbols.lldb-index-cache.type.symtab true")
+        self.runCmd("settings set symbols.lldb-index-cache.type.dwarf-index true")
         obj_path = self.getBuildArtifact("main.o")
         self.yaml2obj(os.path.join(self.getSourceDir(), "exe.yaml"), obj_path)
 

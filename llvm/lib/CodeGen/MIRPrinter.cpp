@@ -134,9 +134,8 @@ static DenseMap<const uint32_t *, unsigned>
 initRegisterMaskIds(const MachineFunction &MF) {
   DenseMap<const uint32_t *, unsigned> RegisterMaskIds;
   const auto *TRI = MF.getSubtarget().getRegisterInfo();
-  unsigned I = 0;
-  for (const uint32_t *Mask : TRI->getRegMasks())
-    RegisterMaskIds.insert(std::make_pair(Mask, I++));
+  for (unsigned I = 0, N = TRI->getNumRegMasks(); I != N; I++)
+    RegisterMaskIds.insert({TRI->getRegMask(I), I});
   return RegisterMaskIds;
 }
 
@@ -575,17 +574,21 @@ static void convertCallSiteObjects(yaml::MachineFunction &YMF,
     CallLocation.Offset = std::distance(MBB.instr_begin(), CallI);
     YmlCS.CallLocation = CallLocation;
 
-    auto [ArgRegPairs, CalleeTypeIds, _] = CallSiteInfo;
     // Construct call arguments and theirs forwarding register info.
-    for (auto ArgReg : ArgRegPairs) {
+    for (auto ArgReg : CallSiteInfo.ArgRegPairs) {
       yaml::CallSiteInfo::ArgRegPair YmlArgReg;
       YmlArgReg.ArgNo = ArgReg.ArgNo;
       printRegMIR(ArgReg.Reg, YmlArgReg.Reg, TRI);
       YmlCS.ArgForwardingRegs.emplace_back(YmlArgReg);
     }
     // Get type ids.
-    for (auto *CalleeTypeId : CalleeTypeIds) {
+    for (auto *CalleeTypeId : CallSiteInfo.CalleeTypeIds) {
       YmlCS.CalleeTypeIds.push_back(CalleeTypeId->getZExtValue());
+    }
+    // Get the callees. An unnamed callee is printed as its slot number.
+    for (const Function *Callee : CallSiteInfo.Callees) {
+      raw_string_ostream OS(YmlCS.Callees.emplace_back().Value);
+      Callee->printAsOperand(OS, /*PrintType=*/false, MST);
     }
     Entries.push_back(
         {{MBB.getNumber(), CallLocation.Offset}, std::move(YmlCS)});
@@ -641,7 +644,7 @@ static void convertPrefetchTargets(yaml::MachineFunction &YMF,
       raw_string_ostream StrOS(Str);
       StrOS << "bb_id " << BBID.BaseID << ", " << BBID.CloneID << ", "
             << CallsiteIndex;
-      YMF.PrefetchTargets.push_back(yaml::FlowStringValue(Str));
+      YMF.PrefetchTargets.push_back(yaml::FlowStringValue(std::move(Str)));
     }
   }
 }
@@ -673,17 +676,12 @@ convertSRPoints(ModuleSlotTracker &MST,
                 const llvm::SaveRestorePoints &SRPoints,
                 const TargetRegisterInfo *TRI) {
   for (const auto &[MBB, CSInfos] : SRPoints) {
-    SmallString<16> Str;
     yaml::SaveRestorePointEntry Entry;
-    raw_svector_ostream StrOS(Str);
-    StrOS << printMBBReference(*MBB);
-    Entry.Point = StrOS.str().str();
-    Str.clear();
+    raw_string_ostream(Entry.Point.Value) << printMBBReference(*MBB);
     for (const CalleeSavedInfo &Info : CSInfos) {
       if (Info.getReg()) {
-        StrOS << printReg(Info.getReg(), TRI);
-        Entry.Registers.push_back(StrOS.str().str());
-        Str.clear();
+        yaml::StringValue &Reg = Entry.Registers.emplace_back();
+        raw_string_ostream(Reg.Value) << printReg(Info.getReg(), TRI);
       }
     }
     // Sort here needed for stable output for lit tests
@@ -706,14 +704,11 @@ static void convertMJTI(ModuleSlotTracker &MST, yaml::MachineJumpTable &YamlJTI,
   YamlJTI.Kind = JTI.getEntryKind();
   unsigned ID = 0;
   for (const auto &Table : JTI.getJumpTables()) {
-    std::string Str;
     yaml::MachineJumpTable::Entry Entry;
     Entry.ID = ID++;
     for (const auto *MBB : Table.MBBs) {
-      raw_string_ostream StrOS(Str);
-      StrOS << printMBBReference(*MBB);
-      Entry.Blocks.push_back(Str);
-      Str.clear();
+      yaml::FlowStringValue &Block = Entry.Blocks.emplace_back();
+      raw_string_ostream(Block.Value) << printMBBReference(*MBB);
     }
     YamlJTI.Entries.push_back(std::move(Entry));
   }
@@ -977,12 +972,6 @@ static void printMI(raw_ostream &OS, MFPrintState &State,
   }
 }
 
-static std::string formatOperandComment(std::string Comment) {
-  if (Comment.empty())
-    return Comment;
-  return std::string(" /* " + Comment + " */");
-}
-
 static void printMIOperand(raw_ostream &OS, MFPrintState &State,
                            const MachineInstr &MI, unsigned OpIdx,
                            const TargetRegisterInfo *TRI,
@@ -1065,7 +1054,8 @@ static void printMIOperand(raw_ostream &OS, MFPrintState &State,
     Op.print(OS, State.MST, TypeToPrint, OpIdx, PrintDef,
              /*IsStandalone=*/false, ShouldPrintRegisterTies, TiedOperandIdx,
              TRI);
-    OS << formatOperandComment(MOComment);
+    if (!MOComment.empty())
+      OS << " /* " << MOComment << " */";
     break;
   }
   case MachineOperand::MO_FrameIndex:
@@ -1075,7 +1065,7 @@ static void printMIOperand(raw_ostream &OS, MFPrintState &State,
     const auto &RegisterMaskIds = State.RegisterMaskIds;
     auto RegMaskInfo = RegisterMaskIds.find(Op.getRegMask());
     if (RegMaskInfo != RegisterMaskIds.end())
-      OS << StringRef(TRI->getRegMaskNames()[RegMaskInfo->second]).lower();
+      OS << TRI->getRegMaskName(RegMaskInfo->second);
     else
       printCustomRegMask(Op.getRegMask(), OS, TRI);
     break;

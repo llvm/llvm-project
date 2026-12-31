@@ -22,12 +22,12 @@
 // V8-NEXT:    [[RETVAL:%.*]] = alloca { i8, i8 }, align 1
 // V8-NEXT:    [[C:%.*]] = alloca { i8, i8 }, align 1
 // V8-NEXT:    store i16 [[C_COERCE]], ptr [[C]], align 1
-// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 0
+// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // V8-NEXT:    [[C_REAL:%.*]] = load i8, ptr [[C_REALP]], align 1
-// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 1
+// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 1
 // V8-NEXT:    [[C_IMAG:%.*]] = load i8, ptr [[C_IMAGP]], align 1
-// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 0
-// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 1
+// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 1
 // V8-NEXT:    store i8 [[C_REAL]], ptr [[RETVAL_REALP]], align 1
 // V8-NEXT:    store i8 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 1
 // V8-NEXT:    [[TMP0:%.*]] = load i16, ptr [[RETVAL]], align 1
@@ -39,12 +39,12 @@
 // V9-NEXT:    [[RETVAL:%.*]] = alloca { i8, i8 }, align 1
 // V9-NEXT:    [[C:%.*]] = alloca { i8, i8 }, align 1
 // V9-NEXT:    store i16 [[C_COERCE]], ptr [[C]], align 1
-// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    [[C_REAL:%.*]] = load i8, ptr [[C_REALP]], align 1
-// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 1
 // V9-NEXT:    [[C_IMAG:%.*]] = load i8, ptr [[C_IMAGP]], align 1
-// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 0
-// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 1
+// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 1
 // V9-NEXT:    store i8 [[C_REAL]], ptr [[RETVAL_REALP]], align 1
 // V9-NEXT:    store i8 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 1
 // V9-NEXT:    [[TMP0:%.*]] = load i16, ptr [[RETVAL]], align 1
@@ -54,12 +54,12 @@
 // COMPAT23-V8-SAME: ptr noundef byval({ i8, i8 }) align 1 [[C:%.*]]) #[[ATTR0:[0-9]+]] {
 // COMPAT23-V8-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V8-NEXT:    [[RETVAL:%.*]] = alloca { i8, i8 }, align 1
-// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-V8-NEXT:    [[C_REAL:%.*]] = load i8, ptr [[C_REALP]], align 1
-// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 1
 // COMPAT23-V8-NEXT:    [[C_IMAG:%.*]] = load i8, ptr [[C_IMAGP]], align 1
-// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 1
 // COMPAT23-V8-NEXT:    store i8 [[C_REAL]], ptr [[RETVAL_REALP]], align 1
 // COMPAT23-V8-NEXT:    store i8 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 1
 // COMPAT23-V8-NEXT:    [[TMP0:%.*]] = load { i8, i8 }, ptr [[RETVAL]], align 1
@@ -74,12 +74,12 @@
 // COMPAT23-V9-NEXT:    [[COERCE_HIGHBITS:%.*]] = lshr i64 [[C_COERCE]], 48
 // COMPAT23-V9-NEXT:    [[COERCE_VAL_II:%.*]] = trunc i64 [[COERCE_HIGHBITS]] to i16
 // COMPAT23-V9-NEXT:    store i16 [[COERCE_VAL_II]], ptr [[C]], align 1
-// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    [[C_REAL:%.*]] = load i8, ptr [[C_REALP]], align 1
-// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 1
 // COMPAT23-V9-NEXT:    [[C_IMAG:%.*]] = load i8, ptr [[C_IMAGP]], align 1
-// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 1
 // COMPAT23-V9-NEXT:    store i8 [[C_REAL]], ptr [[RETVAL_REALP]], align 1
 // COMPAT23-V9-NEXT:    store i8 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 1
 // COMPAT23-V9-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL_COERCE]], ptr align 1 [[RETVAL]], i64 2, i1 false)
@@ -94,12 +94,12 @@ _Complex char complex_char(_Complex char c) { return c; }
 // V8-NEXT:    [[RETVAL:%.*]] = alloca { i16, i16 }, align 2
 // V8-NEXT:    [[C:%.*]] = alloca { i16, i16 }, align 2
 // V8-NEXT:    store i32 [[C_COERCE]], ptr [[C]], align 2
-// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 0
+// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // V8-NEXT:    [[C_REAL:%.*]] = load i16, ptr [[C_REALP]], align 2
-// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 1
+// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 2
 // V8-NEXT:    [[C_IMAG:%.*]] = load i16, ptr [[C_IMAGP]], align 2
-// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 0
-// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 1
+// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 2
 // V8-NEXT:    store i16 [[C_REAL]], ptr [[RETVAL_REALP]], align 2
 // V8-NEXT:    store i16 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 2
 // V8-NEXT:    [[TMP0:%.*]] = load i32, ptr [[RETVAL]], align 2
@@ -111,12 +111,12 @@ _Complex char complex_char(_Complex char c) { return c; }
 // V9-NEXT:    [[RETVAL:%.*]] = alloca { i16, i16 }, align 2
 // V9-NEXT:    [[C:%.*]] = alloca { i16, i16 }, align 2
 // V9-NEXT:    store i32 [[C_COERCE]], ptr [[C]], align 2
-// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    [[C_REAL:%.*]] = load i16, ptr [[C_REALP]], align 2
-// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 2
 // V9-NEXT:    [[C_IMAG:%.*]] = load i16, ptr [[C_IMAGP]], align 2
-// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 0
-// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 1
+// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 2
 // V9-NEXT:    store i16 [[C_REAL]], ptr [[RETVAL_REALP]], align 2
 // V9-NEXT:    store i16 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 2
 // V9-NEXT:    [[TMP0:%.*]] = load i32, ptr [[RETVAL]], align 2
@@ -126,12 +126,12 @@ _Complex char complex_char(_Complex char c) { return c; }
 // COMPAT23-V8-SAME: ptr noundef byval({ i16, i16 }) align 2 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-V8-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V8-NEXT:    [[RETVAL:%.*]] = alloca { i16, i16 }, align 2
-// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-V8-NEXT:    [[C_REAL:%.*]] = load i16, ptr [[C_REALP]], align 2
-// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 2
 // COMPAT23-V8-NEXT:    [[C_IMAG:%.*]] = load i16, ptr [[C_IMAGP]], align 2
-// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 2
 // COMPAT23-V8-NEXT:    store i16 [[C_REAL]], ptr [[RETVAL_REALP]], align 2
 // COMPAT23-V8-NEXT:    store i16 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 2
 // COMPAT23-V8-NEXT:    [[TMP0:%.*]] = load { i16, i16 }, ptr [[RETVAL]], align 2
@@ -146,12 +146,12 @@ _Complex char complex_char(_Complex char c) { return c; }
 // COMPAT23-V9-NEXT:    [[COERCE_HIGHBITS:%.*]] = lshr i64 [[C_COERCE]], 32
 // COMPAT23-V9-NEXT:    [[COERCE_VAL_II:%.*]] = trunc i64 [[COERCE_HIGHBITS]] to i32
 // COMPAT23-V9-NEXT:    store i32 [[COERCE_VAL_II]], ptr [[C]], align 2
-// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    [[C_REAL:%.*]] = load i16, ptr [[C_REALP]], align 2
-// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 2
 // COMPAT23-V9-NEXT:    [[C_IMAG:%.*]] = load i16, ptr [[C_IMAGP]], align 2
-// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 2
 // COMPAT23-V9-NEXT:    store i16 [[C_REAL]], ptr [[RETVAL_REALP]], align 2
 // COMPAT23-V9-NEXT:    store i16 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 2
 // COMPAT23-V9-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL_COERCE]], ptr align 2 [[RETVAL]], i64 4, i1 false)
@@ -166,12 +166,12 @@ _Complex short complex_short(_Complex short c) { return c; }
 // V8-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
 // V8-NEXT:    [[C:%.*]] = alloca { i32, i32 }, align 4
 // V8-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
-// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // V8-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // V8-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // V8-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // V8-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // V8-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -183,12 +183,12 @@ _Complex short complex_short(_Complex short c) { return c; }
 // V9-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
 // V9-NEXT:    [[C:%.*]] = alloca { i32, i32 }, align 4
 // V9-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
-// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // V9-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // V9-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // V9-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // V9-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -198,12 +198,12 @@ _Complex short complex_short(_Complex short c) { return c; }
 // COMPAT23-V8-SAME: ptr noundef byval({ i32, i32 }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-V8-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V8-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
-// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-V8-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // COMPAT23-V8-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // COMPAT23-V8-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // COMPAT23-V8-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // COMPAT23-V8-NEXT:    [[TMP0:%.*]] = load { i32, i32 }, ptr [[RETVAL]], align 4
@@ -215,12 +215,12 @@ _Complex short complex_short(_Complex short c) { return c; }
 // COMPAT23-V9-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
 // COMPAT23-V9-NEXT:    [[C:%.*]] = alloca { i32, i32 }, align 4
 // COMPAT23-V9-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
-// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // COMPAT23-V9-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // COMPAT23-V9-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // COMPAT23-V9-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // COMPAT23-V9-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -234,12 +234,12 @@ _Complex int complex_int(_Complex int c) { return c; }
 // V8-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
 // V8-NEXT:    [[C:%.*]] = alloca { i32, i32 }, align 4
 // V8-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
-// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // V8-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // V8-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // V8-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // V8-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // V8-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -250,16 +250,16 @@ _Complex int complex_int(_Complex int c) { return c; }
 // V9-NEXT:  [[ENTRY:.*:]]
 // V9-NEXT:    [[RETVAL:%.*]] = alloca { i64, i64 }, align 8
 // V9-NEXT:    [[C:%.*]] = alloca { i64, i64 }, align 8
-// V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    store i64 [[C_COERCE0]], ptr [[TMP0]], align 8
-// V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // V9-NEXT:    store i64 [[C_COERCE1]], ptr [[TMP1]], align 8
-// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    [[C_REAL:%.*]] = load i64, ptr [[C_REALP]], align 8
-// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // V9-NEXT:    [[C_IMAG:%.*]] = load i64, ptr [[C_IMAGP]], align 8
-// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 0
-// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 1
+// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // V9-NEXT:    store i64 [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // V9-NEXT:    store i64 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // V9-NEXT:    [[TMP2:%.*]] = load { i64, i64 }, ptr [[RETVAL]], align 8
@@ -269,12 +269,12 @@ _Complex int complex_int(_Complex int c) { return c; }
 // COMPAT23-V8-SAME: ptr noundef byval({ i32, i32 }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-V8-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V8-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
-// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-V8-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // COMPAT23-V8-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // COMPAT23-V8-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // COMPAT23-V8-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // COMPAT23-V8-NEXT:    [[TMP0:%.*]] = load { i32, i32 }, ptr [[RETVAL]], align 4
@@ -285,16 +285,16 @@ _Complex int complex_int(_Complex int c) { return c; }
 // COMPAT23-V9-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V9-NEXT:    [[RETVAL:%.*]] = alloca { i64, i64 }, align 8
 // COMPAT23-V9-NEXT:    [[C:%.*]] = alloca { i64, i64 }, align 8
-// COMPAT23-V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    store i64 [[C_COERCE0]], ptr [[TMP0]], align 8
-// COMPAT23-V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // COMPAT23-V9-NEXT:    store i64 [[C_COERCE1]], ptr [[TMP1]], align 8
-// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    [[C_REAL:%.*]] = load i64, ptr [[C_REALP]], align 8
-// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // COMPAT23-V9-NEXT:    [[C_IMAG:%.*]] = load i64, ptr [[C_IMAGP]], align 8
-// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // COMPAT23-V9-NEXT:    store i64 [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // COMPAT23-V9-NEXT:    store i64 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // COMPAT23-V9-NEXT:    [[TMP2:%.*]] = load { i64, i64 }, ptr [[RETVAL]], align 8
@@ -306,12 +306,12 @@ _Complex long complex_long(_Complex long c) { return c; }
 // V8-SAME: ptr noundef byval({ i64, i64 }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // V8-NEXT:  [[ENTRY:.*:]]
 // V8-NEXT:    [[RETVAL:%.*]] = alloca { i64, i64 }, align 8
-// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // V8-NEXT:    [[C_REAL:%.*]] = load i64, ptr [[C_REALP]], align 8
-// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // V8-NEXT:    [[C_IMAG:%.*]] = load i64, ptr [[C_IMAGP]], align 8
-// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 0
-// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 1
+// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 8
 // V8-NEXT:    store i64 [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // V8-NEXT:    store i64 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // V8-NEXT:    [[TMP0:%.*]] = load { i64, i64 }, ptr [[RETVAL]], align 8
@@ -322,16 +322,16 @@ _Complex long complex_long(_Complex long c) { return c; }
 // V9-NEXT:  [[ENTRY:.*:]]
 // V9-NEXT:    [[RETVAL:%.*]] = alloca { i64, i64 }, align 8
 // V9-NEXT:    [[C:%.*]] = alloca { i64, i64 }, align 8
-// V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    store i64 [[C_COERCE0]], ptr [[TMP0]], align 8
-// V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // V9-NEXT:    store i64 [[C_COERCE1]], ptr [[TMP1]], align 8
-// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    [[C_REAL:%.*]] = load i64, ptr [[C_REALP]], align 8
-// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // V9-NEXT:    [[C_IMAG:%.*]] = load i64, ptr [[C_IMAGP]], align 8
-// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 0
-// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 1
+// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // V9-NEXT:    store i64 [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // V9-NEXT:    store i64 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // V9-NEXT:    [[TMP2:%.*]] = load { i64, i64 }, ptr [[RETVAL]], align 8
@@ -341,12 +341,12 @@ _Complex long complex_long(_Complex long c) { return c; }
 // COMPAT23-V8-SAME: ptr noundef byval({ i64, i64 }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-V8-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V8-NEXT:    [[RETVAL:%.*]] = alloca { i64, i64 }, align 8
-// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-V8-NEXT:    [[C_REAL:%.*]] = load i64, ptr [[C_REALP]], align 8
-// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // COMPAT23-V8-NEXT:    [[C_IMAG:%.*]] = load i64, ptr [[C_IMAGP]], align 8
-// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 8
 // COMPAT23-V8-NEXT:    store i64 [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // COMPAT23-V8-NEXT:    store i64 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // COMPAT23-V8-NEXT:    [[TMP0:%.*]] = load { i64, i64 }, ptr [[RETVAL]], align 8
@@ -357,16 +357,16 @@ _Complex long complex_long(_Complex long c) { return c; }
 // COMPAT23-V9-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V9-NEXT:    [[RETVAL:%.*]] = alloca { i64, i64 }, align 8
 // COMPAT23-V9-NEXT:    [[C:%.*]] = alloca { i64, i64 }, align 8
-// COMPAT23-V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    store i64 [[C_COERCE0]], ptr [[TMP0]], align 8
-// COMPAT23-V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // COMPAT23-V9-NEXT:    store i64 [[C_COERCE1]], ptr [[TMP1]], align 8
-// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    [[C_REAL:%.*]] = load i64, ptr [[C_REALP]], align 8
-// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // COMPAT23-V9-NEXT:    [[C_IMAG:%.*]] = load i64, ptr [[C_IMAGP]], align 8
-// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // COMPAT23-V9-NEXT:    store i64 [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // COMPAT23-V9-NEXT:    store i64 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // COMPAT23-V9-NEXT:    [[TMP2:%.*]] = load { i64, i64 }, ptr [[RETVAL]], align 8
@@ -378,12 +378,12 @@ _Complex long long complex_long_long(_Complex long long c) { return c; }
 // V8-SAME: ptr noundef byval({ float, float }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // V8-NEXT:  [[ENTRY:.*:]]
 // V8-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
-// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // V8-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP]], align 4
-// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // V8-NEXT:    [[C_IMAG:%.*]] = load float, ptr [[C_IMAGP]], align 4
-// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // V8-NEXT:    store float [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // V8-NEXT:    store float [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // V8-NEXT:    [[TMP0:%.*]] = load { float, float }, ptr [[RETVAL]], align 4
@@ -394,16 +394,16 @@ _Complex long long complex_long_long(_Complex long long c) { return c; }
 // V9-NEXT:  [[ENTRY:.*:]]
 // V9-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
 // V9-NEXT:    [[C:%.*]] = alloca { float, float }, align 4
-// V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    store float [[C_COERCE0]], ptr [[TMP0]], align 4
-// V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // V9-NEXT:    store float [[C_COERCE1]], ptr [[TMP1]], align 4
-// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP]], align 4
-// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // V9-NEXT:    [[C_IMAG:%.*]] = load float, ptr [[C_IMAGP]], align 4
-// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // V9-NEXT:    store float [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // V9-NEXT:    store float [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // V9-NEXT:    [[TMP2:%.*]] = load { float, float }, ptr [[RETVAL]], align 4
@@ -413,12 +413,12 @@ _Complex long long complex_long_long(_Complex long long c) { return c; }
 // COMPAT23-V8-SAME: ptr noundef byval({ float, float }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-V8-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V8-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
-// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-V8-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP]], align 4
-// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // COMPAT23-V8-NEXT:    [[C_IMAG:%.*]] = load float, ptr [[C_IMAGP]], align 4
-// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // COMPAT23-V8-NEXT:    store float [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // COMPAT23-V8-NEXT:    store float [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // COMPAT23-V8-NEXT:    [[TMP0:%.*]] = load { float, float }, ptr [[RETVAL]], align 4
@@ -429,16 +429,16 @@ _Complex long long complex_long_long(_Complex long long c) { return c; }
 // COMPAT23-V9-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V9-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
 // COMPAT23-V9-NEXT:    [[C:%.*]] = alloca { float, float }, align 4
-// COMPAT23-V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    store float [[C_COERCE0]], ptr [[TMP0]], align 4
-// COMPAT23-V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // COMPAT23-V9-NEXT:    store float [[C_COERCE1]], ptr [[TMP1]], align 4
-// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP]], align 4
-// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // COMPAT23-V9-NEXT:    [[C_IMAG:%.*]] = load float, ptr [[C_IMAGP]], align 4
-// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // COMPAT23-V9-NEXT:    store float [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // COMPAT23-V9-NEXT:    store float [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // COMPAT23-V9-NEXT:    [[TMP2:%.*]] = load { float, float }, ptr [[RETVAL]], align 4
@@ -450,12 +450,12 @@ _Complex float complex_float(_Complex float c) { return c; }
 // V8-SAME: ptr noundef byval({ double, double }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // V8-NEXT:  [[ENTRY:.*:]]
 // V8-NEXT:    [[RETVAL:%.*]] = alloca { double, double }, align 8
-// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // V8-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP]], align 8
-// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // V8-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP]], align 8
-// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 8
 // V8-NEXT:    store double [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // V8-NEXT:    store double [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // V8-NEXT:    [[TMP0:%.*]] = load { double, double }, ptr [[RETVAL]], align 8
@@ -466,16 +466,16 @@ _Complex float complex_float(_Complex float c) { return c; }
 // V9-NEXT:  [[ENTRY:.*:]]
 // V9-NEXT:    [[RETVAL:%.*]] = alloca { double, double }, align 8
 // V9-NEXT:    [[C:%.*]] = alloca { double, double }, align 8
-// V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    store double [[C_COERCE0]], ptr [[TMP0]], align 8
-// V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // V9-NEXT:    store double [[C_COERCE1]], ptr [[TMP1]], align 8
-// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP]], align 8
-// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // V9-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP]], align 8
-// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // V9-NEXT:    store double [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // V9-NEXT:    store double [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // V9-NEXT:    [[TMP2:%.*]] = load { double, double }, ptr [[RETVAL]], align 8
@@ -485,12 +485,12 @@ _Complex float complex_float(_Complex float c) { return c; }
 // COMPAT23-V8-SAME: ptr noundef byval({ double, double }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-V8-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V8-NEXT:    [[RETVAL:%.*]] = alloca { double, double }, align 8
-// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-V8-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP]], align 8
-// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // COMPAT23-V8-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP]], align 8
-// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 8
 // COMPAT23-V8-NEXT:    store double [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // COMPAT23-V8-NEXT:    store double [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // COMPAT23-V8-NEXT:    [[TMP0:%.*]] = load { double, double }, ptr [[RETVAL]], align 8
@@ -501,16 +501,16 @@ _Complex float complex_float(_Complex float c) { return c; }
 // COMPAT23-V9-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V9-NEXT:    [[RETVAL:%.*]] = alloca { double, double }, align 8
 // COMPAT23-V9-NEXT:    [[C:%.*]] = alloca { double, double }, align 8
-// COMPAT23-V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    store double [[C_COERCE0]], ptr [[TMP0]], align 8
-// COMPAT23-V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // COMPAT23-V9-NEXT:    store double [[C_COERCE1]], ptr [[TMP1]], align 8
-// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP]], align 8
-// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // COMPAT23-V9-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP]], align 8
-// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // COMPAT23-V9-NEXT:    store double [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // COMPAT23-V9-NEXT:    store double [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // COMPAT23-V9-NEXT:    [[TMP2:%.*]] = load { double, double }, ptr [[RETVAL]], align 8
@@ -522,12 +522,12 @@ _Complex double complex_double(_Complex double c) { return c; }
 // V8-SAME: ptr noundef byval({ fp128, fp128 }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // V8-NEXT:  [[ENTRY:.*:]]
 // V8-NEXT:    [[RETVAL:%.*]] = alloca { fp128, fp128 }, align 8
-// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[C]], i32 0, i32 0
+// V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // V8-NEXT:    [[C_REAL:%.*]] = load fp128, ptr [[C_REALP]], align 8
-// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[C]], i32 0, i32 1
+// V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 16
 // V8-NEXT:    [[C_IMAG:%.*]] = load fp128, ptr [[C_IMAGP]], align 8
-// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[RETVAL]], i32 0, i32 0
-// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[RETVAL]], i32 0, i32 1
+// V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 16
 // V8-NEXT:    store fp128 [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // V8-NEXT:    store fp128 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // V8-NEXT:    [[TMP0:%.*]] = load { fp128, fp128 }, ptr [[RETVAL]], align 8
@@ -539,12 +539,12 @@ _Complex double complex_double(_Complex double c) { return c; }
 // V9-NEXT:    [[RETVAL:%.*]] = alloca { fp128, fp128 }, align 16
 // V9-NEXT:    [[C_INDIRECT_ADDR:%.*]] = alloca ptr, align 8
 // V9-NEXT:    store ptr [[C]], ptr [[C_INDIRECT_ADDR]], align 8
-// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[C]], i32 0, i32 0
+// V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // V9-NEXT:    [[C_REAL:%.*]] = load fp128, ptr [[C_REALP]], align 16
-// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[C]], i32 0, i32 1
+// V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 16
 // V9-NEXT:    [[C_IMAG:%.*]] = load fp128, ptr [[C_IMAGP]], align 16
-// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[RETVAL]], i32 0, i32 0
-// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[RETVAL]], i32 0, i32 1
+// V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 16
 // V9-NEXT:    store fp128 [[C_REAL]], ptr [[RETVAL_REALP]], align 16
 // V9-NEXT:    store fp128 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 16
 // V9-NEXT:    [[TMP0:%.*]] = load { fp128, fp128 }, ptr [[RETVAL]], align 16
@@ -554,12 +554,12 @@ _Complex double complex_double(_Complex double c) { return c; }
 // COMPAT23-V8-SAME: ptr noundef byval({ fp128, fp128 }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-V8-NEXT:  [[ENTRY:.*:]]
 // COMPAT23-V8-NEXT:    [[RETVAL:%.*]] = alloca { fp128, fp128 }, align 8
-// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V8-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-V8-NEXT:    [[C_REAL:%.*]] = load fp128, ptr [[C_REALP]], align 8
-// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 16
 // COMPAT23-V8-NEXT:    [[C_IMAG:%.*]] = load fp128, ptr [[C_IMAGP]], align 8
-// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V8-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// COMPAT23-V8-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 16
 // COMPAT23-V8-NEXT:    store fp128 [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // COMPAT23-V8-NEXT:    store fp128 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // COMPAT23-V8-NEXT:    [[TMP0:%.*]] = load { fp128, fp128 }, ptr [[RETVAL]], align 8
@@ -571,12 +571,12 @@ _Complex double complex_double(_Complex double c) { return c; }
 // COMPAT23-V9-NEXT:    [[RETVAL:%.*]] = alloca { fp128, fp128 }, align 16
 // COMPAT23-V9-NEXT:    [[C_INDIRECT_ADDR:%.*]] = alloca ptr, align 8
 // COMPAT23-V9-NEXT:    store ptr [[C]], ptr [[C_INDIRECT_ADDR]], align 8
-// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-V9-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // COMPAT23-V9-NEXT:    [[C_REAL:%.*]] = load fp128, ptr [[C_REALP]], align 16
-// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 16
 // COMPAT23-V9-NEXT:    [[C_IMAG:%.*]] = load fp128, ptr [[C_IMAGP]], align 16
-// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[RETVAL]], i32 0, i32 0
-// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[RETVAL]], i32 0, i32 1
+// COMPAT23-V9-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// COMPAT23-V9-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 16
 // COMPAT23-V9-NEXT:    store fp128 [[C_REAL]], ptr [[RETVAL_REALP]], align 16
 // COMPAT23-V9-NEXT:    store fp128 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 16
 // COMPAT23-V9-NEXT:    [[TMP0:%.*]] = load { fp128, fp128 }, ptr [[RETVAL]], align 16

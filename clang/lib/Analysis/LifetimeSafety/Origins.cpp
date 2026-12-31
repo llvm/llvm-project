@@ -15,6 +15,7 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/RecursiveASTVisitor.h"
+#include "clang/AST/StmtCXX.h"
 #include "clang/AST/TypeBase.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeAnnotations.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeStats.h"
@@ -68,6 +69,23 @@ public:
     collect(CCE->getConstructor(), CCE->getType());
     collectCaptureBy(CCE->getConstructor());
     return true;
+  }
+
+  // With shouldVisitImplicitCode() defaulting to false, RecursiveASTVisitor
+  // skips CoreturnStmt::getPromiseCall(), which holds the synthesized
+  // __promise.return_value(...) call. Traverse it explicitly (and the operand
+  // only for non-InitListExpr void expressions, which are not wrapped inside
+  // return_void(), matching CFGBuilder::VisitReturnStmt).
+  bool TraverseCoreturnStmt(CoreturnStmt *CRS) {
+    if (Expr *PromiseCall = CRS->getPromiseCall()) {
+      if (!TraverseStmt(PromiseCall))
+        return false;
+      Expr *Op = CRS->getOperand();
+      if (Op && Op->getType()->isVoidType() && !isa<InitListExpr>(Op))
+        return TraverseStmt(Op);
+      return true;
+    }
+    return TraverseStmt(CRS->getOperand());
   }
 
   bool shouldVisitLambdaBody() const { return false; }
@@ -198,8 +216,9 @@ bool doesDeclHaveStorage(const ValueDecl *D) {
   return !D->getType()->isReferenceType();
 }
 
-OriginManager::OriginManager(const AnalysisDeclContext &AC)
-    : AST(AC.getASTContext()) {
+OriginManager::OriginManager(const AnalysisDeclContext &AC,
+                             llvm::BumpPtrAllocator &Alloc)
+    : AST(AC.getASTContext()), ListAllocator(Alloc) {
   collectLifetimeAnnotatedOriginTypes(AC);
   initializeThisOrigins(AC.getDecl());
 }

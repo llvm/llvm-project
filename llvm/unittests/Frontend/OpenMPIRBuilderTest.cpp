@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Frontend/OpenMP/OMPDeviceConstants.h"
 #include "llvm/Frontend/OpenMP/OMPIRBuilder.h"
@@ -301,8 +302,8 @@ template <typename InstTy> static Value *findStoredValue(Value *AllocaValue) {
   if (!Inst)
     return nullptr;
   StoreInst *Store = nullptr;
-  for (Use &U : Inst->uses()) {
-    if (auto *CandidateStore = dyn_cast<StoreInst>(U.getUser())) {
+  for (Instruction *U : Inst->users()) {
+    if (auto *CandidateStore = dyn_cast<StoreInst>(U)) {
       EXPECT_EQ(Store, nullptr);
       Store = CandidateStore;
     }
@@ -3298,13 +3299,11 @@ TEST_F(OpenMPIRBuilderTest, OrderedDirectiveDependSource) {
         dyn_cast<GetElementPtrInst>(IterInst->getNextNode());
     ASSERT_NE(DependAddrGEPIter, nullptr);
     EXPECT_EQ(DependAddrGEPIter->getPointerOperand(), AllocInst);
-    EXPECT_EQ(DependAddrGEPIter->getNumIndices(), (unsigned)2);
-    auto *FirstIdx = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(1));
-    auto *SecondIdx = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(2));
-    ASSERT_NE(FirstIdx, nullptr);
-    ASSERT_NE(SecondIdx, nullptr);
-    EXPECT_EQ(FirstIdx->getValue(), 0);
-    EXPECT_EQ(SecondIdx->getValue(), Iter);
+    EXPECT_EQ(DependAddrGEPIter->getNumIndices(), (unsigned)1);
+    EXPECT_TRUE(DependAddrGEPIter->getSourceElementType()->isIntegerTy(8));
+    auto *Offset = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(1));
+    ASSERT_NE(Offset, nullptr);
+    EXPECT_EQ(Offset->getValue(), Iter * 8);
     StoreInst *StoreValue =
         dyn_cast<StoreInst>(DependAddrGEPIter->getNextNode());
     ASSERT_NE(StoreValue, nullptr);
@@ -3318,13 +3317,11 @@ TEST_F(OpenMPIRBuilderTest, OrderedDirectiveDependSource) {
       dyn_cast<GetElementPtrInst>(IterInst->getNextNode());
   ASSERT_NE(DependBaseAddrGEP, nullptr);
   EXPECT_EQ(DependBaseAddrGEP->getPointerOperand(), AllocInst);
-  EXPECT_EQ(DependBaseAddrGEP->getNumIndices(), (unsigned)2);
-  auto *FirstIdx = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(1));
-  auto *SecondIdx = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(2));
-  ASSERT_NE(FirstIdx, nullptr);
-  ASSERT_NE(SecondIdx, nullptr);
-  EXPECT_EQ(FirstIdx->getValue(), 0);
-  EXPECT_EQ(SecondIdx->getValue(), 0);
+  EXPECT_EQ(DependBaseAddrGEP->getNumIndices(), (unsigned)1);
+  EXPECT_TRUE(DependBaseAddrGEP->getSourceElementType()->isIntegerTy(8));
+  auto *Offset = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(1));
+  ASSERT_NE(Offset, nullptr);
+  EXPECT_EQ(Offset->getValue(), 0);
 
   CallInst *GTID = dyn_cast<CallInst>(DependBaseAddrGEP->getNextNode());
   ASSERT_NE(GTID, nullptr);
@@ -3382,13 +3379,11 @@ TEST_F(OpenMPIRBuilderTest, OrderedDirectiveDependSink) {
         dyn_cast<GetElementPtrInst>(IterInst->getNextNode());
     ASSERT_NE(DependAddrGEPIter, nullptr);
     EXPECT_EQ(DependAddrGEPIter->getPointerOperand(), AllocInst);
-    EXPECT_EQ(DependAddrGEPIter->getNumIndices(), (unsigned)2);
-    auto *FirstIdx = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(1));
-    auto *SecondIdx = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(2));
-    ASSERT_NE(FirstIdx, nullptr);
-    ASSERT_NE(SecondIdx, nullptr);
-    EXPECT_EQ(FirstIdx->getValue(), 0);
-    EXPECT_EQ(SecondIdx->getValue(), Iter);
+    EXPECT_EQ(DependAddrGEPIter->getNumIndices(), (unsigned)1);
+    EXPECT_TRUE(DependAddrGEPIter->getSourceElementType()->isIntegerTy(8));
+    auto *Offset = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(1));
+    ASSERT_NE(Offset, nullptr);
+    EXPECT_EQ(Offset->getValue(), Iter * 8);
     StoreInst *StoreValue =
         dyn_cast<StoreInst>(DependAddrGEPIter->getNextNode());
     ASSERT_NE(StoreValue, nullptr);
@@ -3402,13 +3397,11 @@ TEST_F(OpenMPIRBuilderTest, OrderedDirectiveDependSink) {
       dyn_cast<GetElementPtrInst>(IterInst->getNextNode());
   ASSERT_NE(DependBaseAddrGEP, nullptr);
   EXPECT_EQ(DependBaseAddrGEP->getPointerOperand(), AllocInst);
-  EXPECT_EQ(DependBaseAddrGEP->getNumIndices(), (unsigned)2);
-  auto *FirstIdx = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(1));
-  auto *SecondIdx = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(2));
-  ASSERT_NE(FirstIdx, nullptr);
-  ASSERT_NE(SecondIdx, nullptr);
-  EXPECT_EQ(FirstIdx->getValue(), 0);
-  EXPECT_EQ(SecondIdx->getValue(), 0);
+  EXPECT_EQ(DependBaseAddrGEP->getNumIndices(), (unsigned)1);
+  EXPECT_TRUE(DependBaseAddrGEP->getSourceElementType()->isIntegerTy(8));
+  auto *Offset = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(1));
+  ASSERT_NE(Offset, nullptr);
+  EXPECT_EQ(Offset->getValue(), 0);
 
   CallInst *GTID = dyn_cast<CallInst>(DependBaseAddrGEP->getNextNode());
   ASSERT_NE(GTID, nullptr);
@@ -4424,7 +4417,7 @@ TEST_F(OpenMPIRBuilderTest, OMPAtomicCompareCapture) {
 
   AtomicOrdering AO = AtomicOrdering::Monotonic;
   ConstantInt *Expr = ConstantInt::get(Type::getInt32Ty(Ctx), 1U);
-  ConstantInt *D = ConstantInt::get(Type::getInt32Ty(Ctx), 1U);
+  ConstantInt *D = ConstantInt::get(Type::getInt32Ty(Ctx), 2U);
   OMPAtomicCompareOp OpMax = OMPAtomicCompareOp::MAX;
   OMPAtomicCompareOp OpEQ = OMPAtomicCompareOp::EQ;
 
@@ -4495,7 +4488,7 @@ TEST_F(OpenMPIRBuilderTest, OMPAtomicCompareCapture) {
   SelectInst *Sel1 = dyn_cast<SelectInst>(ExtVal2->getNextNode());
   EXPECT_NE(Sel1, nullptr);
   EXPECT_EQ(Sel1->getCondition(), ExtVal2);
-  EXPECT_EQ(Sel1->getTrueValue(), Expr);
+  EXPECT_EQ(Sel1->getTrueValue(), D);
   EXPECT_EQ(Sel1->getFalseValue(), ExtVal1);
   StoreInst *Store1 = dyn_cast<StoreInst>(Sel1->getNextNode());
   EXPECT_NE(Store1, nullptr);
@@ -4641,6 +4634,81 @@ TEST_F(OpenMPIRBuilderTest, OMPAtomicCompareCapture) {
   Builder.CreateRetVoid();
   OMPBuilder.finalize();
   EXPECT_FALSE(verifyModule(*M, &errs()));
+}
+
+TEST_F(OpenMPIRBuilderTest, OMPAtomicComparePaddedFPUnderAligned) {
+  // x86_fp80 is 80 value bits in 16 bytes; x is aligned to 1 here.
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.Config.IsTargetDevice = false;
+  OMPBuilder.initialize();
+  F->setName("func");
+  IRBuilder<> Builder(BB);
+
+  LLVMContext &Ctx = M->getContext();
+  Type *FP80Ty = Type::getX86_FP80Ty(Ctx);
+  IntegerType *Int128 = Type::getInt128Ty(Ctx);
+  ASSERT_EQ(M->getDataLayout().getTypeAllocSizeInBits(FP80Ty).getFixedValue(),
+            128u);
+
+  AllocaInst *XVal = Builder.CreateAlloca(FP80Ty);
+  XVal->setName("x");
+  XVal->setAlignment(Align(1));
+  AllocaInst *VVal = Builder.CreateAlloca(FP80Ty);
+  VVal->setName("v");
+  VVal->setAlignment(Align(1));
+
+  OpenMPIRBuilder::AtomicOpValue X = {XVal, FP80Ty, false, /*IsVolatile=*/true,
+                                      Align(1)};
+  OpenMPIRBuilder::AtomicOpValue V = {VVal, FP80Ty, false, false, Align(1)};
+  OpenMPIRBuilder::AtomicOpValue NoR = {nullptr, nullptr, false, false};
+  Constant *E = ConstantFP::get(FP80Ty, 1.0);
+  Constant *D = ConstantFP::get(FP80Ty, 2.0);
+
+  // { v = x; x = x == e ? d : x; }
+  bool SavedHandleFPNegZero = OMPBuilder.setHandleFPNegZero(true);
+  Builder.restoreIP(OMPBuilder.createAtomicCompare(
+      Builder, X, V, NoR, E, D, AtomicOrdering::Monotonic,
+      OMPAtomicCompareOp::EQ, /*IsXBinopExpr=*/true,
+      /*IsPostfixUpdate=*/true, /*IsFailOnly=*/false));
+  OMPBuilder.setHandleFPNegZero(SavedHandleFPNegZero);
+
+  Builder.CreateRetVoid();
+  OMPBuilder.finalize();
+  EXPECT_FALSE(verifyModule(*M, &errs()));
+
+  unsigned NumAtomicLoads = 0, NumCmpXchgs = 0, NumFCmps = 0;
+  StoreInst *VStore = nullptr;
+  for (BasicBlock &Block : *F) {
+    for (Instruction &I : Block) {
+      if (auto *LI = dyn_cast<LoadInst>(&I)) {
+        if (!LI->isAtomic())
+          continue;
+        ++NumAtomicLoads;
+        EXPECT_EQ(LI->getPointerOperand(), XVal);
+        EXPECT_EQ(LI->getType(), Int128);
+        EXPECT_EQ(LI->getAlign().value(), 1u);
+        EXPECT_TRUE(LI->isVolatile());
+      } else if (auto *CXI = dyn_cast<AtomicCmpXchgInst>(&I)) {
+        ++NumCmpXchgs;
+        EXPECT_EQ(CXI->getPointerOperand(), XVal);
+        EXPECT_EQ(CXI->getNewValOperand()->getType(), Int128);
+        EXPECT_EQ(CXI->getAlign().value(), 1u);
+        EXPECT_TRUE(CXI->isVolatile());
+      } else if (auto *FCI = dyn_cast<FCmpInst>(&I)) {
+        ++NumFCmps;
+        EXPECT_EQ(FCI->getPredicate(), CmpInst::FCMP_OEQ);
+      } else if (auto *SI = dyn_cast<StoreInst>(&I)) {
+        if (SI->getPointerOperand() == VVal)
+          VStore = SI;
+      }
+    }
+  }
+  EXPECT_EQ(NumAtomicLoads, 1u);
+  EXPECT_EQ(NumCmpXchgs, 1u);
+  EXPECT_EQ(NumFCmps, 1u);
+  ASSERT_NE(VStore, nullptr);
+  EXPECT_EQ(VStore->getValueOperand()->getType(), FP80Ty);
+  EXPECT_EQ(VStore->getAlign().value(), 1u);
 }
 
 TEST_F(OpenMPIRBuilderTest, OMPAtomicRWStructType) {
@@ -5244,28 +5312,23 @@ static bool isValueReducedToFuncArg(Value *V, BasicBlock *BB) {
          isa<Argument>(findAggregateFromValue(GlobalLoad->getPointerOperand()));
 }
 
-/// Finds among users of Ptr a pair of GEP instructions with indices [0, 0] and
-/// [0, 1], respectively, and assigns results of these instructions to Zero and
-/// One. Returns true on success, false on failure or if such instructions are
-/// not unique among the users of Ptr.
+/// Finds among users of Ptr a pair of GEP instructions addressing the first and
+/// second element of a pointer array, and assigns results of these
+/// instructions to Zero and One. Returns true on success, false on failure or
+/// if such instructions are not unique among the users of Ptr.
 static bool findGEPZeroOne(Value *Ptr, Value *&Zero, Value *&One) {
   Zero = nullptr;
   One = nullptr;
   for (User *U : Ptr->users()) {
     if (auto *GEP = dyn_cast<GetElementPtrInst>(U)) {
-      if (GEP->getNumIndices() != 2)
-        continue;
-      auto *FirstIdx = dyn_cast<ConstantInt>(GEP->getOperand(1));
-      auto *SecondIdx = dyn_cast<ConstantInt>(GEP->getOperand(2));
-      EXPECT_NE(FirstIdx, nullptr);
-      EXPECT_NE(SecondIdx, nullptr);
-
-      EXPECT_TRUE(FirstIdx->isZero());
-      if (SecondIdx->isZero()) {
+      const DataLayout &DL = GEP->getDataLayout();
+      APInt Offset(DL.getIndexTypeSizeInBits(GEP->getType()), 0);
+      EXPECT_TRUE(GEP->accumulateConstantOffset(DL, Offset));
+      if (Offset.isZero()) {
         if (Zero)
           return false;
         Zero = GEP;
-      } else if (SecondIdx->isOne()) {
+      } else if (Offset == DL.getPointerSize()) {
         if (One)
           return false;
         One = GEP;
@@ -5772,11 +5835,43 @@ TEST_F(OpenMPIRBuilderTest, ScanReduction) {
   EXPECT_EQ(NumBodiesGenerated, 2U);
   EXPECT_EQ(NumMasked, 3U);
   EXPECT_EQ(NumEndMasked, 3U);
-  EXPECT_EQ(NumBarriers, 3U);
+  // 4th barrier syncs before the masked region frees the shared scan buffer,
+  // so no thread still in the scan loop reads freed memory.
+  EXPECT_EQ(NumBarriers, 4U);
   EXPECT_EQ(NumMallocs, 1U);
   EXPECT_EQ(NumFrees, 1U);
   EXPECT_EQ(NumLog, 1U);
   EXPECT_EQ(NumCeil, 1U);
+}
+
+TEST_F(OpenMPIRBuilderTest, ScanReductionBodyGenError) {
+  using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.initialize();
+  IRBuilder<> Builder(BB);
+  OpenMPIRBuilder::LocationDescription Loc({Builder.saveIP(), DL});
+  Value *TripCount = F->getArg(0);
+  Type *LCTy = TripCount->getType();
+  Value *StartVal = ConstantInt::get(LCTy, 1);
+  Value *StopVal = ConstantInt::get(LCTy, 100);
+  Value *Step = ConstantInt::get(LCTy, 1);
+
+  ASSERT_EXPECTED_INIT(ScanInfo *, ScanRedInfo,
+                       OMPBuilder.scanInfoInitialize());
+  auto LoopBodyGenCB = [&](InsertPointTy, llvm::Value *) -> Error {
+    return createStringError(inconvertibleErrorCode(), "body gen failed");
+  };
+  Expected<SmallVector<CanonicalLoopInfo *>> Loops =
+      OMPBuilder.createCanonicalScanLoops(Loc, LoopBodyGenCB, StartVal, StopVal,
+                                          Step, false, false, Builder.saveIP(),
+                                          "scan", ScanRedInfo);
+  EXPECT_THAT_EXPECTED(Loops, Failed());
+  EXPECT_EQ(ScanRedInfo->OMPScanDispatch->getParent(), F);
+  EXPECT_EQ(ScanRedInfo->OMPAfterScanBlock->getParent(), F);
+  for (BasicBlock &B : *F)
+    if (B.hasTerminator())
+      for (BasicBlock *Succ : successors(&B))
+        EXPECT_EQ(Succ->getParent(), F);
 }
 
 TEST_F(OpenMPIRBuilderTest, CreateTwoReductions) {
@@ -6581,6 +6676,91 @@ void CreateDefaultMapInfos(llvm::OpenMPIRBuilder &OmpBuilder,
 }
 } // namespace
 
+TEST_F(OpenMPIRBuilderTest, WriteTeamsForKernel) {
+  struct TeamBounds {
+    int32_t Lower;
+    int32_t Upper;
+    StringRef NumTeams;
+    StringRef AMDGPUUpper;
+    StringRef NVPTXUpper;
+  };
+  const TeamBounds Cases[] = {
+      {2, 2, "2", "2,1,1", "2"},
+      {0, 0, "", "", ""},
+      {3, 0, "", "", ""},
+      {4, 5, "", "5,1,1", "5"},
+  };
+
+  for (const Triple &T :
+       {Triple("amdgcn-amd-amdhsa"), Triple("nvptx64-nvidia-cuda"),
+        Triple("spirv64-intel")}) {
+    SCOPED_TRACE(T.str());
+    for (const TeamBounds &Case : Cases) {
+      SCOPED_TRACE(testing::Message() << Case.Lower << ":" << Case.Upper);
+      Function *Kernel = Function::Create(
+          F->getFunctionType(), Function::ExternalLinkage, "kernel", M.get());
+      OpenMPIRBuilder::writeTeamsForKernel(T, *Kernel, Case.Lower, Case.Upper);
+
+      auto CheckAttr = [&](StringRef Name, StringRef Expected) {
+        if (!Expected.empty()) {
+          ASSERT_TRUE(Kernel->hasFnAttribute(Name));
+          EXPECT_EQ(Kernel->getFnAttribute(Name).getValueAsString(), Expected);
+        } else {
+          EXPECT_FALSE(Kernel->hasFnAttribute(Name));
+        }
+      };
+      CheckAttr("omp_target_num_teams", Case.NumTeams);
+      CheckAttr("amdgpu-max-num-workgroups",
+                T.isAMDGPU() ? Case.AMDGPUUpper : StringRef());
+      CheckAttr("nvvm.maxclusterrank",
+                T.isNVPTX() ? Case.NVPTXUpper : StringRef());
+    }
+  }
+}
+
+TEST_F(OpenMPIRBuilderTest, KernelEnvironmentMultidimensionalBounds) {
+  for (const Triple &T : {Triple("amdgcn-amd-amdhsa"), Triple("spirv64-intel"),
+                          Triple("nvptx64-nvidia-cuda")}) {
+    SCOPED_TRACE(T.str());
+    Module TargetM("MyModule", Ctx);
+    TargetM.setTargetTriple(T);
+    OpenMPIRBuilder OMPBuilder(TargetM);
+    OMPBuilder.initialize();
+    Function *Kernel = Function::Create(
+        F->getFunctionType(), Function::ExternalLinkage, "kernel", &TargetM);
+    BasicBlock *KernelBB = BasicBlock::Create(Ctx, "entry", Kernel);
+    IRBuilder<> Builder(KernelBB);
+    OpenMPIRBuilder::LocationDescription Loc(Builder);
+
+    OpenMPIRBuilder::TargetKernelDefaultAttrs Attrs;
+    Attrs.MinTeams = {2, 3};
+    Attrs.MaxTeams = {2, 3};
+    Attrs.MinThreads = {8, 4};
+    Attrs.MaxThreads = {16, 8};
+    ASSERT_NE(OMPBuilder.emitKernelEnvironment(Loc, Attrs), nullptr);
+
+    auto *Environment = TargetM.getNamedGlobal("kernel_kernel_environment");
+    ASSERT_NE(Environment, nullptr);
+    auto *Configuration =
+        cast<ConstantStruct>(Environment->getInitializer()->getOperand(0));
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(3))->getSExtValue(),
+              1);
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(4))->getSExtValue(),
+              0);
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(5))->getSExtValue(),
+              1);
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(6))->getSExtValue(),
+              0);
+
+    EXPECT_FALSE(Kernel->hasFnAttribute("omp_target_num_teams"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("omp_target_thread_limit"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("amdgpu-max-num-workgroups"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("amdgpu-flat-work-group-size"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("nvvm.maxclusterrank"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("nvvm.maxntid"));
+  }
+}
+
 TEST_F(OpenMPIRBuilderTest, TargetRegion) {
   using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
   OpenMPIRBuilder OMPBuilder(*M);
@@ -6765,6 +6945,139 @@ TEST_F(OpenMPIRBuilderTest, TargetRegion) {
 
   EXPECT_FALSE(verifyModule(*M, &errs()));
 }
+
+struct TargetThreadDimensionsCase {
+  SmallVector<int32_t, 3> TeamsThreadLimit;
+  SmallVector<int32_t, 3> TargetThreadLimit;
+  SmallVector<int32_t, 3> RequestedThreads;
+  std::array<uint32_t, 3> ExpectedThreads;
+};
+
+class OpenMPIRBuilderThreadDimensionsTest
+    : public OpenMPIRBuilderTest,
+      public testing::WithParamInterface<TargetThreadDimensionsCase> {};
+
+TEST_P(OpenMPIRBuilderThreadDimensionsTest, TargetRegionNumThreads) {
+  using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.initialize();
+  OMPBuilder.setConfig(
+      OpenMPIRBuilderConfig(false, false, false, false, false, false, false));
+  F->setName("func");
+  IRBuilder<> Builder(BB);
+
+  auto BodyGenCB = [&](InsertPointTy, InsertPointTy CodeGenIP,
+                       ArrayRef<BasicBlock *>) -> InsertPointTy {
+    Builder.restoreIP(CodeGenIP);
+    return Builder.saveIP();
+  };
+  SmallVector<Value *> Inputs;
+  OpenMPIRBuilder::MapInfosTy CombinedInfos;
+  auto GenMapInfoCB = [&](InsertPointTy) -> OpenMPIRBuilder::MapInfosTy & {
+    return CombinedInfos;
+  };
+
+  OpenMPIRBuilder::TargetKernelDefaultAttrs DefaultAttrs = {
+      /*ExecFlags=*/omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_SPMD,
+      /*MaxTeams=*/{-1}, /*MinTeams=*/{0}, /*MaxThreads=*/{0},
+      /*MinThreads=*/{0}};
+  OpenMPIRBuilder::TargetKernelRuntimeAttrs RuntimeAttrs;
+  auto SetValues = [&](SmallVectorImpl<Value *> &Output,
+                       ArrayRef<int32_t> Values) {
+    Output.clear();
+    for (int32_t Value : Values)
+      Output.push_back(Builder.getInt32(Value));
+  };
+  SetValues(RuntimeAttrs.TeamsThreadLimit, GetParam().TeamsThreadLimit);
+  SetValues(RuntimeAttrs.TargetThreadLimit, GetParam().TargetThreadLimit);
+  if (!GetParam().RequestedThreads.empty())
+    SetValues(RuntimeAttrs.MaxThreads, GetParam().RequestedThreads);
+  RuntimeAttrs.DeviceID = Builder.getInt64(llvm::omp::OMP_DEVICEID_UNDEF);
+  OpenMPIRBuilder::TargetDataInfo Info(
+      /*RequiresDevicePointerInfo=*/false,
+      /*SeparateBeginEndCalls=*/true);
+  TargetRegionEntryInfo EntryInfo("func", 42, 4711, 17);
+  OpenMPIRBuilder::LocationDescription Loc({Builder.saveIP(), DL});
+
+  ASSERT_EXPECTED_INIT(InsertPointTy, AfterIP,
+                       OMPBuilder.createTarget(
+                           Loc, /*IsOffloadEntry=*/true, Builder.saveIP(),
+                           Builder.saveIP(), {}, Info, EntryInfo, DefaultAttrs,
+                           RuntimeAttrs, /*IfCond=*/nullptr, Inputs,
+                           GenMapInfoCB, BodyGenCB, /*ArgAccessorFuncCB=*/{},
+                           /*CustomMapperCB=*/{}, {}));
+  Builder.restoreIP(AfterIP);
+  OMPBuilder.finalize();
+  Builder.CreateRetVoid();
+
+  CallInst *LaunchCall = nullptr;
+  for (Instruction &I : instructions(*F)) {
+    auto *Call = dyn_cast<CallInst>(&I);
+    if (!Call || !Call->getCalledFunction())
+      continue;
+    // The fixture gives the host and outlined functions debug information,
+    // so the fallback call needs a debug location for module verification.
+    if (Call->getCalledFunction()->getName().starts_with("__omp_offloading"))
+      Call->setDebugLoc(DL);
+    if (Call->getCalledFunction()->getName() == "__tgt_target_kernel")
+      LaunchCall = Call;
+  }
+  ASSERT_NE(LaunchCall, nullptr);
+  auto *KernelArgs = dyn_cast<AllocaInst>(
+      LaunchCall->getArgOperand(LaunchCall->arg_size() - 1));
+  ASSERT_NE(KernelArgs, nullptr);
+
+  const DataLayout &Layout = M->getDataLayout();
+  // Field 11 of the kernel argument structure is NumThreads.
+  uint64_t NumThreadsOffset =
+      Layout.getStructLayout(cast<StructType>(KernelArgs->getAllocatedType()))
+          ->getElementOffset(11);
+  StoreInst *NumThreadsStore = nullptr;
+  for (User *U : KernelArgs->users()) {
+    auto *GEP = dyn_cast<GetElementPtrInst>(U);
+    if (!GEP)
+      continue;
+    // Match the field offset, since IRBuilder may canonicalize a struct GEP
+    // into a byte-offset GEP.
+    APInt Offset(Layout.getIndexTypeSizeInBits(GEP->getType()), 0);
+    if (GEP->accumulateConstantOffset(Layout, Offset) &&
+        Offset == NumThreadsOffset) {
+      NumThreadsStore =
+          dyn_cast_if_present<StoreInst>(GEP->getUniqueUndroppableUser());
+      break;
+    }
+  }
+  ASSERT_NE(NumThreadsStore, nullptr);
+  auto *NumThreads =
+      dyn_cast<ConstantDataSequential>(NumThreadsStore->getValueOperand());
+  ASSERT_NE(NumThreads, nullptr);
+  ASSERT_EQ(NumThreads->getNumElements(), 3U);
+  for (unsigned I = 0; I < 3; ++I)
+    EXPECT_EQ(NumThreads->getElementAsInteger(I), GetParam().ExpectedThreads[I])
+        << "Thread dimension " << I;
+
+  EXPECT_FALSE(verifyModule(*M, &errs()));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ThreadDimensions, OpenMPIRBuilderThreadDimensionsTest,
+    testing::Values(
+        TargetThreadDimensionsCase{/*TeamsThreadLimit=*/{30, 12, 50},
+                                   /*TargetThreadLimit=*/{24, 40, 8},
+                                   /*RequestedThreads=*/{20, 18, 10},
+                                   /*ExpectedThreads=*/{20, 12, 8}},
+        TargetThreadDimensionsCase{/*TeamsThreadLimit=*/{30, 12, 50},
+                                   /*TargetThreadLimit=*/{24, 40, 8},
+                                   /*RequestedThreads=*/{20, 18},
+                                   /*ExpectedThreads=*/{20, 12, 0}},
+        TargetThreadDimensionsCase{/*TeamsThreadLimit=*/{30, 12, 50},
+                                   /*TargetThreadLimit=*/{24, 40, 8},
+                                   /*RequestedThreads=*/{20},
+                                   /*ExpectedThreads=*/{20, 0, 0}},
+        TargetThreadDimensionsCase{/*TeamsThreadLimit=*/{30, 12, 50},
+                                   /*TargetThreadLimit=*/{24, 40, 8},
+                                   /*RequestedThreads=*/{},
+                                   /*ExpectedThreads=*/{24, 12, 8}}));
 
 TEST_F(OpenMPIRBuilderTest, TargetRegionDevice) {
   OpenMPIRBuilder OMPBuilder(*M);
@@ -8655,6 +8968,36 @@ TEST_F(OpenMPIRBuilderTest, OffloadEntriesInfoManager) {
   EXPECT_TRUE(InfoManager.hasDeviceGlobalVarEntryInfo("gvar"));
 }
 
+TEST_F(OpenMPIRBuilderTest, FinalizeFunctionDoesNotEmitOffloadMetadata) {
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.initialize();
+  OMPBuilder.setConfig(
+      OpenMPIRBuilderConfig(false, false, false, false, false, false, false));
+
+  F->setName("target_region");
+  IRBuilder<> Builder(BB);
+  Builder.CreateRetVoid();
+  TargetRegionEntryInfo EntryInfo("parent", 1, 2, 4, 0);
+  OMPBuilder.registerTargetRegionFunction(EntryInfo, F, F->getName(),
+                                          "target_region_id");
+
+  // Finishing one function must leave offload metadata emission until the
+  // module is finalized.
+  OMPBuilder.finalize(F);
+  EXPECT_EQ(M->getNamedMetadata("omp_offload.info"), nullptr);
+  EXPECT_EQ(M->getNamedGlobal(".offloading.entry.target_region"), nullptr);
+
+  OMPBuilder.finalize();
+  NamedMDNode *OffloadMetadata = M->getNamedMetadata("omp_offload.info");
+  ASSERT_NE(OffloadMetadata, nullptr);
+  ASSERT_EQ(OffloadMetadata->getNumOperands(), 1u);
+  EXPECT_EQ(cast<MDString>(OffloadMetadata->getOperand(0)->getOperand(3))
+                ->getString(),
+            "parent");
+  EXPECT_NE(M->getNamedGlobal(".offloading.entry.target_region"), nullptr);
+  EXPECT_FALSE(verifyModule(*M, &errs()));
+}
+
 // Tests both registerTargetGlobalVariable and getAddrOfDeclareTargetVar as they
 // call each other (recursively in some cases). The test case test these
 // functions by utilising them for host code generation for declare target
@@ -8990,29 +9333,140 @@ TEST_F(OpenMPIRBuilderTest, FuseLoopRangeNoDeadBlocks) {
   }
 }
 
-/// Build empty 3x5 source loops for Virtual API tests, in outer-to-inner order.
+/// Build a two-level nest for Virtual API tests; default counts are 3x5.
 static Expected<std::array<CanonicalLoopInfo *, 2>>
 createEmptyNest(OpenMPIRBuilder &OMP, OpenMPIRBuilder::LocationDescription Loc,
-                unsigned Bits = 32) {
+                unsigned Bits = 32, ArrayRef<Value *> Counts = {}) {
   auto *Ty = IntegerType::get(Loc.IP.getNodeParent()->getContext(), Bits);
   std::array<CanonicalLoopInfo *, 2> Loops{};
   auto Empty = [](OpenMPIRBuilder::InsertPointTy, Value *) {
     return Error::success();
   };
   auto Body = [&](OpenMPIRBuilder::InsertPointTy IP, Value *) -> Error {
-    auto Inner = OMP.createCanonicalLoop({IP, Loc.DL}, Empty,
-                                         ConstantInt::get(Ty, 5), "inner");
+    auto Inner = OMP.createCanonicalLoop(
+        {IP, Loc.DL}, Empty,
+        Counts.empty() ? ConstantInt::get(Ty, 5) : Counts[1], "inner");
     if (!Inner)
       return Inner.takeError();
     Loops[1] = *Inner;
     return Error::success();
   };
-  auto Outer =
-      OMP.createCanonicalLoop(Loc, Body, ConstantInt::get(Ty, 3), "outer");
+  auto Outer = OMP.createCanonicalLoop(
+      Loc, Body, Counts.empty() ? ConstantInt::get(Ty, 3) : Counts[0], "outer");
   if (!Outer)
     return Outer.takeError();
   Loops[0] = *Outer;
   return Loops;
+}
+
+/// Check that worksharing preserves frozen counts and unsigned IV increments.
+static void checkVirtualCollapseCounts(BinaryOperator *Product,
+                                       ArrayRef<Value *> Counts,
+                                       ArrayRef<PHINode *> IVs,
+                                       CmpInst *OuterCmp, BasicBlock *Compute) {
+  ASSERT_NE(Product, nullptr);
+  EXPECT_TRUE(Product->hasNoUnsignedWrap());
+  EXPECT_FALSE(Product->hasNoSignedWrap());
+  EXPECT_EQ(Product->getParent(), Compute);
+  for (unsigned Level = 0; Level < 2; ++Level) {
+    Value *Stable = Product->getOperand(Level);
+    if (isa<ConstantInt, FreezeInst>(Counts[Level])) {
+      EXPECT_EQ(Stable, Counts[Level]);
+    } else {
+      auto *Freeze = dyn_cast<FreezeInst>(Stable);
+      ASSERT_NE(Freeze, nullptr);
+      EXPECT_EQ(Freeze->getOperand(0), Counts[Level]);
+      EXPECT_EQ(Freeze->getParent(), Compute);
+      if (Counts[Level]->hasUseList())
+        EXPECT_TRUE(Counts[Level]->hasOneUse());
+    }
+    auto *Next = cast<BinaryOperator>(IVs[Level]->getIncomingValue(1));
+    EXPECT_TRUE(Next->hasNoUnsignedWrap());
+    EXPECT_EQ(Next->hasNoSignedWrap(), isa<ConstantInt>(Counts[Level]));
+  }
+  EXPECT_EQ(Product->getOperand(0) == Product->getOperand(1),
+            Counts[0] == Counts[1]);
+  auto *Div = cast<BinaryOperator>(IVs[0]->getIncomingValue(0));
+  EXPECT_EQ(Div->getOperand(1), Product->getOperand(1));
+  EXPECT_EQ(OuterCmp->getOperand(1), Product->getOperand(0));
+  // Poison trip counts must not bypass their freeze.
+  for (Instruction &I : instructions(Product->getFunction()))
+    for (Value *Operand : I.operands())
+      if (isa<PoisonValue>(Operand))
+        EXPECT_TRUE(&I == Product->getOperand(0) ||
+                    &I == Product->getOperand(1));
+}
+
+/// Build counts before the source nest and check both worksharing IV widths.
+static void runVirtualCollapseCounts(
+    BasicBlock *BB,
+    function_ref<std::array<Value *, 2>(IRBuilder<> &, Function &)>
+        MakeCounts) {
+  IRBuilder<>(BB).CreateRetVoid();
+  Module &M = *BB->getModule();
+  LLVMContext &Ctx = M.getContext();
+  for (unsigned Bits : {32u, 64u}) {
+    SCOPED_TRACE(Bits);
+    OpenMPIRBuilder OMP(M);
+    OMP.Config.IsTargetDevice = false;
+    OMP.Config.CollapseMapping = OpenMPIRBuilder::CollapseIVMapping::Virtual;
+    OMP.Config.setNoSignedWrap(true);
+    OMP.initialize();
+    auto *Ty = IntegerType::get(Ctx, Bits);
+    auto *Fn = Function::Create(
+        FunctionType::get(Type::getVoidTy(Ctx), {Ty, Ty}, false),
+        GlobalValue::ExternalLinkage, "runtime", M);
+    // Cover the same freezing policy for defined and possibly-undef counts.
+    Fn->addParamAttr(0, Attribute::NoUndef);
+    auto *Entry = BasicBlock::Create(Ctx, "entry", Fn);
+    IRBuilder<> B(Entry);
+    std::array<Value *, 2> Counts = MakeCounts(B, *Fn);
+    ASSERT_EXPECTED_INIT(auto, Loops,
+                         createEmptyNest(OMP, {B.saveIP(), {}}, Bits, Counts));
+    std::array<PHINode *, 2> IVs{cast<PHINode>(Loops[0]->getIndVar()),
+                                 cast<PHINode>(Loops[1]->getIndVar())};
+    auto *OuterCmp = cast<CmpInst>(&Loops[0]->getCond()->front());
+    BasicBlock *Compute = Loops[0]->getPreheader();
+    B.restoreIP(Loops[0]->getAfterIP());
+    B.CreateRetVoid();
+    auto *Collapsed = OMP.collapseLoops({}, Loops, {});
+    auto *Product = dyn_cast<BinaryOperator>(Collapsed->getTripCount());
+    ASSERT_THAT_EXPECTED(OMP.applyWorkshareLoop({}, Collapsed, Entry->begin(),
+                                                false,
+                                                omp::OMP_SCHEDULE_Static),
+                         Succeeded());
+    OMP.finalize();
+    ASSERT_NO_FATAL_FAILURE(
+        checkVirtualCollapseCounts(Product, Counts, IVs, OuterCmp, Compute));
+  }
+  ASSERT_FALSE(verifyModule(M, &errs()));
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseRuntimeCounts) {
+  runVirtualCollapseCounts(BB, [](IRBuilder<> &, Function &Fn) {
+    return std::array<Value *, 2>{Fn.getArg(0), Fn.getArg(1)};
+  });
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseSharedCount) {
+  runVirtualCollapseCounts(BB, [](IRBuilder<> &, Function &Fn) {
+    return std::array<Value *, 2>{Fn.getArg(1), Fn.getArg(1)};
+  });
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseFrozenCounts) {
+  runVirtualCollapseCounts(BB, [](IRBuilder<> &B, Function &Fn) {
+    return std::array<Value *, 2>{B.CreateFreeze(Fn.getArg(1)),
+                                  B.CreateFreeze(Fn.getArg(1))};
+  });
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapsePoisonCount) {
+  runVirtualCollapseCounts(BB, [](IRBuilder<> &, Function &Fn) {
+    Type *Ty = Fn.getArg(0)->getType();
+    return std::array<Value *, 2>{ConstantInt::get(Ty, 0),
+                                  PoisonValue::get(Ty)};
+  });
 }
 
 // Preserve the outer condition and repeated direct edges through scheduling.
@@ -9084,16 +9538,6 @@ TEST_F(OpenMPIRBuilderTest, VirtualCollapseGuards) {
   B.restoreIP(Outer->getAfterIP());
   B.CreateRetVoid();
   ASSERT_FALSE(verifyModule(*M, &errs()));
-  EXPECT_DEATH_IF_SUPPORTED(
-      OMP.collapseLoops(DL, {Outer, Inner, Inner}, {}),
-      "Virtual collapse requires two constant-count loops");
-  auto *Cmp = cast<CmpInst>(&Outer->getCond()->front());
-  Value *TC = Cmp->getOperand(1);
-  Cmp->setOperand(1, F->getArg(0));
-  EXPECT_DEATH_IF_SUPPORTED(
-      OMP.collapseLoops(DL, {Outer, Inner}, {}),
-      "Virtual collapse requires two constant-count loops");
-  Cmp->setOperand(1, TC);
   // Isolate both direct-nesting edges using valid CFGs.
   for (BasicBlock *From : {Outer->getBody(), Inner->getAfter()}) {
     auto *Br = cast<UncondBrInst>(From->getTerminator());
@@ -9263,17 +9707,44 @@ TEST_P(OpenMPIRBuilderTestWithIVBits, VirtualCollapseAssertOK) {
   OpenMPIRBuilder OMP(*M);
   OMP.Config.IsTargetDevice = false;
   OMP.Config.CollapseMapping = OpenMPIRBuilder::CollapseIVMapping::Virtual;
+  OMP.Config.setNoSignedWrap(true);
   OMP.initialize();
   IRBuilder<> B(BB);
+  B.SetCurrentDebugLocation(DL);
+  auto *Ty = IntegerType::get(Ctx, Bits);
+  Value *Incoming = B.CreateZExtOrTrunc(F->getArg(0), Ty);
+  auto *Merge = BasicBlock::Create(Ctx, "merge", F);
+  B.CreateBr(Merge);
+  B.SetInsertPoint(Merge);
+  auto *Phi = B.CreatePHI(Ty, 1);
+  std::array<Value *, 2> Counts{Phi, ConstantInt::get(Ty, 5)};
   ASSERT_EXPECTED_INIT(auto, Loops,
-                       createEmptyNest(OMP, {B.saveIP(), DL}, Bits));
+                       createEmptyNest(OMP, {B.saveIP(), DL}, Bits, Counts));
   auto [Outer, Inner] = Loops;
+  auto *OuterNext = cast<BinaryOperator>(&Outer->getLatch()->front());
+  auto *InnerNext = cast<BinaryOperator>(&Inner->getLatch()->front());
+  auto ComputeIP = Merge->getTerminator()->getIterator();
+  ComputeIP->setDebugLoc(DL);
   B.restoreIP(Outer->getAfterIP());
   B.CreateRetVoid();
   // New executor instructions use the collapse location, not the source loops'.
   DebugLoc CollapseDL =
       DILocation::get(Ctx, DL.getLine() + 1, DL.getCol(), DL.getScope());
-  auto *Collapsed = OMP.collapseLoops(CollapseDL, {Outer, Inner}, {});
+  auto *Collapsed = OMP.collapseLoops(CollapseDL, {Outer, Inner}, ComputeIP);
+  // MLIR connects block-argument inputs after translating the loop.
+  Phi->addIncoming(Incoming, BB);
+  EXPECT_FALSE(OuterNext->hasNoSignedWrap());
+  EXPECT_TRUE(InnerNext->hasNoSignedWrap());
+  auto *Product = cast<BinaryOperator>(Collapsed->getTripCount());
+  auto *Frozen = dyn_cast<FreezeInst>(Product->getOperand(0));
+  ASSERT_NE(Frozen, nullptr);
+  EXPECT_EQ(Frozen->getOperand(0), Phi);
+  EXPECT_TRUE(Phi->hasOneUse());
+  EXPECT_EQ(Product->getOperand(1), Counts[1]);
+  EXPECT_EQ(Product->getParent(), Merge);
+  EXPECT_EQ(Frozen->getParent(), Product->getParent());
+  EXPECT_EQ(ComputeIP->getDebugLoc(), DL);
+  EXPECT_EQ(Product->getDebugLoc(), CollapseDL);
   unsigned Checked = 0;
   for (Instruction &I : instructions(F))
     if (I.getName().starts_with("omp_collapsed.") ||

@@ -13,6 +13,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/ModuleSummaryIndex.h"
 #include <limits>
 #include <optional>
 
@@ -26,6 +27,13 @@ enum class PassSummaryAction;
 /// with WPD. Fallback mode is useful for ensuring safety when whole program
 /// visibility may be compromised.
 enum class WPDCheckMode { None, Trap, Fallback };
+
+/// How much of the MemProf context graph to export to dot.
+enum class MemProfDotScope {
+  All,     // The full CCG graph.
+  Alloc,   // Only contexts for the specified allocation.
+  Context, // Only the specified context.
+};
 } // namespace llvm
 
 #define OPTIONS_STRUCT_DECL

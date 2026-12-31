@@ -62,11 +62,19 @@ using namespace lldb_private;
 using namespace lldb_private::plugin::dwarf;
 using namespace llvm::dwarf;
 
+char DWARFASTParserClang::ID;
+
 DWARFASTParserClang::DWARFASTParserClang(TypeSystemClang &ast)
-    : DWARFASTParser(Kind::DWARFASTParserClang), m_ast(ast),
-      m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
+    : m_ast(ast), m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
 
 DWARFASTParserClang::~DWARFASTParserClang() = default;
+
+std::unique_ptr<DWARFASTParser>
+DWARFASTParserClang::CreateInstance(TypeSystem &type_system) {
+  if (auto *ast = llvm::dyn_cast<TypeSystemClang>(&type_system))
+    return std::make_unique<DWARFASTParserClang>(*ast);
+  return nullptr;
+}
 
 static bool DeclKindIsCXXClass(clang::Decl::Kind decl_kind) {
   switch (decl_kind) {
@@ -375,7 +383,7 @@ static void PrepareContextToReceiveMembers(TypeSystemClang &ast,
                                            ClangASTImporter &ast_importer,
                                            clang::DeclContext *decl_ctx,
                                            DWARFDIE die,
-                                           const char *type_name_cstr) {
+                                           llvm::StringRef type_name) {
   auto *tag_decl_ctx = clang::dyn_cast<clang::TagDecl>(decl_ctx);
   if (!tag_decl_ctx)
     return; // Non-tag context are always ready.
@@ -395,7 +403,7 @@ static void PrepareContextToReceiveMembers(TypeSystemClang &ast,
       return;
     die.GetDWARF()->GetObjectFile()->GetModule()->ReportInternalError(
         "Unable to complete the Decl context for DIE {0} at offset {1:x16}",
-        type_name_cstr ? type_name_cstr : "", die.GetOffset());
+        type_name, die.GetOffset());
   }
 
   // We don't have a type definition and/or the import failed, but we need to
@@ -468,23 +476,9 @@ ParsedDWARFTypeAttributes::ParsedDWARFTypeAttributes(const DWARFDIE &die) {
       decl.SetColumn(form_value.Unsigned());
       break;
 
-    case DW_AT_address_class: {
-      uint64_t val = form_value.Unsigned();
-      if (val == llvm::dwarf::DW_ADDR_none)
-        break;
-      constexpr uint64_t max_target_as =
-          clang::Qualifiers::MaxAddressSpace -
-          llvm::to_underlying(clang::LangAS::FirstTargetAddressSpace);
-      if (val <= max_target_as) {
-        address_class =
-            clang::getLangASFromTargetAS(static_cast<unsigned>(val));
-      } else {
-        die.GetDWARF()->GetObjectFile()->GetModule()->ReportError(
-            "[{0:x16}]: invalid DW_AT_address_class {1:x}", die.GetOffset(),
-            val);
-      }
+    case DW_AT_address_class:
+      address_class = form_value.Unsigned();
       break;
-    }
 
     case DW_AT_declaration:
       is_forward_declaration = form_value.Boolean();
@@ -517,7 +511,7 @@ ParsedDWARFTypeAttributes::ParsedDWARFTypeAttributes(const DWARFDIE &die) {
       break;
 
     case DW_AT_name:
-      name.SetCString(form_value.AsCString());
+      name = form_value.AsCString();
       break;
 
     case DW_AT_signature:
@@ -756,8 +750,7 @@ DWARFASTParserClang::ParseTypeModifier(const SymbolContext &sc,
     // Type::ResolveCompilerType.
     PrepareContextToReceiveMembers(
         m_ast, GetClangASTImporter(),
-        GetClangDeclContextContainingDIE(die, nullptr), die,
-        attrs.name.GetCString());
+        GetClangDeclContextContainingDIE(die, nullptr), die, attrs.name);
 
     if (attrs.type.IsValid()) {
       // Try to parse a typedef from the (DWARF embedded in the) Clang
@@ -822,7 +815,7 @@ DWARFASTParserClang::ParseTypeModifier(const SymbolContext &sc,
                                   ? *attrs.data_bit_size
                                   : attrs.byte_size.value_or(0) * 8;
     clang_type = m_ast.GetBuiltinTypeForDWARFEncodingAndBitSize(
-        attrs.name.GetStringRef(), attrs.encoding, bit_size);
+        attrs.name, attrs.encoding, bit_size);
     break;
   }
   case DW_TAG_pointer_type:
@@ -897,7 +890,7 @@ DWARFASTParserClang::ParseTypeModifier(const SymbolContext &sc,
 
     if (cu_language == eLanguageTypeObjC ||
         cu_language == eLanguageTypeObjC_plus_plus) {
-      if (attrs.name) {
+      if (!attrs.name.empty()) {
         if (attrs.name == "id") {
           if (log)
             dwarf->GetObjectFile()->GetModule()->LogMessage(
@@ -962,9 +955,10 @@ DWARFASTParserClang::ParseTypeModifier(const SymbolContext &sc,
     }
   }
 
-  return dwarf->MakeType(die.GetID(), attrs.name, attrs.byte_size, nullptr,
-                         attrs.type.Reference().GetID(), encoding_data_type,
-                         &attrs.decl, clang_type, resolve_state, payload);
+  return dwarf->MakeType(die.GetID(), attrs.name.str(), attrs.byte_size,
+                         nullptr, attrs.type.Reference().GetID(),
+                         encoding_data_type, &attrs.decl, clang_type,
+                         resolve_state, payload);
 }
 
 std::string DWARFASTParserClang::GetDIEClassTemplateParams(DWARFDIE die) {
@@ -988,7 +982,7 @@ void DWARFASTParserClang::MapDeclDIEToDefDIE(
   SymbolFileDWARF *dwarf = def_die.GetDWARF();
   ParsedDWARFTypeAttributes decl_attrs(decl_die);
   ParsedDWARFTypeAttributes def_attrs(def_die);
-  ConstString unique_typename(decl_attrs.name);
+  std::string unique_typename = decl_attrs.name.str();
   Declaration decl_declaration(decl_attrs.decl);
   GetUniqueTypeNameAndDeclaration(
       decl_die, SymbolFileDWARF::GetLanguage(*decl_die.GetCU()),
@@ -1037,8 +1031,8 @@ TypeSP DWARFASTParserClang::ParseEnum(const SymbolContext &sc,
           log,
           "SymbolFileDWARF({0:p}) - {1:x16}}: {2} ({3}) type \"{4}\" is a "
           "forward declaration, complete DIE is {5}",
-          static_cast<void *>(this), decl_die.GetID(), DW_TAG_value_to_name(tag),
-          tag, attrs.name.GetCString(),
+          static_cast<void *>(this), decl_die.GetID(),
+          DW_TAG_value_to_name(tag), tag, attrs.name,
           def_die ? llvm::utohexstr(def_die.GetID()) : "not found");
     }
   }
@@ -1075,15 +1069,14 @@ TypeSP DWARFASTParserClang::ParseEnum(const SymbolContext &sc,
   }
 
   CompilerType clang_type = m_ast.CreateEnumerationType(
-      attrs.name.GetStringRef(),
-      GetClangDeclContextContainingDIE(def_die, nullptr),
+      attrs.name, GetClangDeclContextContainingDIE(def_die, nullptr),
       GetOwningClangModule(def_die), attrs.decl, enumerator_clang_type,
       attrs.is_scoped_enum, attrs.enum_kind);
-  TypeSP type_sp =
-      dwarf->MakeType(def_die.GetID(), attrs.name, attrs.byte_size, nullptr,
-                      attrs.type.Reference().GetID(), Type::eEncodingIsUID,
-                      &attrs.decl, clang_type, Type::ResolveState::Forward,
-                      TypePayloadClang(GetOwningClangModule(def_die)));
+  TypeSP type_sp = dwarf->MakeType(
+      def_die.GetID(), attrs.name.str(), attrs.byte_size, nullptr,
+      attrs.type.Reference().GetID(), Type::eEncodingIsUID, &attrs.decl,
+      clang_type, Type::ResolveState::Forward,
+      TypePayloadClang(GetOwningClangModule(def_die)));
 
   clang::DeclContext *type_decl_ctx =
       TypeSystemClang::GetDeclContextForType(clang_type);
@@ -1098,7 +1091,7 @@ TypeSP DWARFASTParserClang::ParseEnum(const SymbolContext &sc,
     dwarf->GetObjectFile()->GetModule()->ReportInternalError(
         "DWARF DIE at {0:x16} named \"{1}\" was not able to start its "
         "definition",
-        def_die.GetOffset(), attrs.name.GetCString());
+        def_die.GetOffset(), attrs.name);
   }
   return type_sp;
 }
@@ -1161,8 +1154,9 @@ bool DWARFASTParserClang::ParseObjCMethod(
   if (!TypeSystemClang::IsObjCObjectOrInterfaceType(type_clang_forward_type))
     return false;
 
+  // The name comes from DW_AT_name, which is null-terminated.
   clang::ObjCMethodDecl *objc_method_decl = m_ast.AddMethodToObjCObjectType(
-      type_clang_forward_type, attrs.name.GetCString(), clang_type,
+      type_clang_forward_type, attrs.name.data(), clang_type,
       attrs.is_artificial, is_variadic, attrs.is_objc_direct_call);
 
   if (!objc_method_decl) {
@@ -1263,7 +1257,7 @@ std::pair<bool, TypeSP> DWARFASTParserClang::ParseCXXMethod(
   PrepareContextToReceiveMembers(
       m_ast, GetClangASTImporter(),
       TypeSystemClang::GetDeclContextForType(class_opaque_type), die,
-      attrs.name.GetCString());
+      attrs.name);
 
   // In DWARF, a C++ method is static if it has no object parameter child.
   const bool is_static = !object_parameter.IsValid();
@@ -1277,7 +1271,7 @@ std::pair<bool, TypeSP> DWARFASTParserClang::ParseCXXMethod(
   const bool is_attr_used = false;
 
   clang::CXXMethodDecl *cxx_method_decl = m_ast.AddMethodToCXXRecordType(
-      class_opaque_type.GetOpaqueQualType(), attrs.name.GetCString(),
+      class_opaque_type.GetOpaqueQualType(), attrs.name,
       MakeLLDBFuncAsmLabel(die), clang_type, attrs.is_virtual, is_static,
       attrs.is_inline, attrs.is_explicit, is_attr_used, attrs.is_artificial);
 
@@ -1371,12 +1365,21 @@ DWARFASTParserClang::ParseSubroutine(const DWARFDIE &die,
       GetCXXMethodCVQuals(die, object_parameter), calling_convention,
       attrs.ref_qual);
 
-  if (attrs.name) {
+  // A return or parameter type that is already being resolved further up the
+  // stack has no compiler type yet, so no function type can be built from it.
+  if (!clang_type) {
+    dwarf->GetObjectFile()->GetModule()->ReportError(
+        "[{0:x16}]: {1} '{2}' has a return or parameter type that cannot be "
+        "resolved",
+        die.GetOffset(), DW_TAG_value_to_name(tag), die.GetName());
+    return nullptr;
+  }
+
+  if (!attrs.name.empty()) {
     bool type_handled = false;
     if (tag == DW_TAG_subprogram || tag == DW_TAG_inlined_subroutine) {
       if (std::optional<const ObjCLanguage::ObjCMethodName> objc_method =
-              ObjCLanguage::ObjCMethodName::Create(attrs.name.GetStringRef(),
-                                                   true)) {
+              ObjCLanguage::ObjCMethodName::Create(attrs.name, true)) {
         type_handled =
             ParseObjCMethod(*objc_method, die, clang_type, attrs, is_variadic);
       } else if (is_cxx_method) {
@@ -1409,7 +1412,7 @@ DWARFASTParserClang::ParseSubroutine(const DWARFDIE &die,
 
       if (!function_decl) {
         char *name_buf = nullptr;
-        llvm::StringRef name = attrs.name.GetStringRef();
+        llvm::StringRef name = attrs.name;
 
         // We currently generate function templates with template parameters in
         // their name. In order to get closer to the AST that clang generates
@@ -1436,8 +1439,8 @@ DWARFASTParserClang::ParseSubroutine(const DWARFDIE &die,
           template_function_decl = m_ast.CreateFunctionDeclaration(
               ignore_containing_context ? m_ast.GetTranslationUnitDecl()
                                         : containing_decl_ctx,
-              GetOwningClangModule(die), attrs.name.GetStringRef(), clang_type,
-              attrs.storage, attrs.is_inline, /*asm_label=*/{});
+              GetOwningClangModule(die), attrs.name, clang_type, attrs.storage,
+              attrs.is_inline, /*asm_label=*/{});
           clang::FunctionTemplateDecl *func_template_decl =
               m_ast.CreateFunctionTemplateDecl(
                   containing_decl_ctx, GetOwningClangModule(die),
@@ -1475,9 +1478,9 @@ DWARFASTParserClang::ParseSubroutine(const DWARFDIE &die,
       }
     }
   }
-  return dwarf->MakeType(
-      die.GetID(), attrs.name, std::nullopt, nullptr, LLDB_INVALID_UID,
-      Type::eEncodingIsUID, &attrs.decl, clang_type, Type::ResolveState::Full);
+  return dwarf->MakeType(die.GetID(), attrs.name.str(), std::nullopt, nullptr,
+                         LLDB_INVALID_UID, Type::eEncodingIsUID, &attrs.decl,
+                         clang_type, Type::ResolveState::Full);
 }
 
 TypeSP
@@ -1522,11 +1525,9 @@ DWARFASTParserClang::ParseArrayType(const DWARFDIE &die,
     clang_type = m_ast.CreateArrayType(
         array_element_type, /*element_count=*/std::nullopt, attrs.is_vector);
   }
-  ConstString empty_name;
-  TypeSP type_sp =
-      dwarf->MakeType(die.GetID(), empty_name, array_element_bit_stride / 8,
-                      nullptr, type_die.GetID(), Type::eEncodingIsUID,
-                      &attrs.decl, clang_type, Type::ResolveState::Full);
+  TypeSP type_sp = dwarf->MakeType(
+      die.GetID(), {}, array_element_bit_stride / 8, nullptr, type_die.GetID(),
+      Type::eEncodingIsUID, &attrs.decl, clang_type, Type::ResolveState::Full);
   type_sp->SetEncodingType(element_type);
   const clang::Type *type = ClangUtil::GetQualType(clang_type).getTypePtr();
   m_ast.SetMetadataAsUserID(type, die.GetID());
@@ -1553,9 +1554,9 @@ TypeSP DWARFASTParserClang::ParsePointerToMemberType(
 
   if (std::optional<uint64_t> clang_type_size =
           llvm::expectedToOptional(clang_type.GetByteSize(nullptr))) {
-    return dwarf->MakeType(die.GetID(), attrs.name, *clang_type_size, nullptr,
-                           LLDB_INVALID_UID, Type::eEncodingIsUID, nullptr,
-                           clang_type, Type::ResolveState::Forward);
+    return dwarf->MakeType(die.GetID(), attrs.name.str(), *clang_type_size,
+                           nullptr, LLDB_INVALID_UID, Type::eEncodingIsUID,
+                           nullptr, clang_type, Type::ResolveState::Forward);
   }
   return nullptr;
 }
@@ -1633,6 +1634,17 @@ void DWARFASTParserClang::ParseInheritance(
   CompilerType base_class_clang_type = base_class_type->GetFullCompilerType();
   assert(base_class_clang_type);
 
+  // Protect against inheriting from types that are not valid base classes.
+  if (!TypeSystemClang::IsObjCObjectOrInterfaceType(class_clang_type) &&
+      !ast->GetAsCXXRecordDecl(base_class_clang_type.GetOpaqueQualType())) {
+    module_sp->ReportInternalError(
+        "{0:x16}: DW_TAG_inheritance base class type at {1:x16} from "
+        "enclosing type {2:x16} is not a C++ record type ({3})",
+        die.GetOffset(), encoding_form.Reference().GetOffset(),
+        parent_die.GetOffset(), base_class_clang_type.GetTypeName());
+    return;
+  }
+
   // Make sure all base classes refer to complete types and not forward
   // declarations. If we don't do this, clang will crash with an
   // assertion in the call to clang_type.TransferBaseClasses()
@@ -1699,7 +1711,7 @@ TypeSP DWARFASTParserClang::UpdateSymbolContextScopeForType(
 
 void DWARFASTParserClang::GetUniqueTypeNameAndDeclaration(
     const lldb_private::plugin::dwarf::DWARFDIE &die,
-    lldb::LanguageType language, lldb_private::ConstString &unique_typename,
+    lldb::LanguageType language, std::string &unique_typename,
     lldb_private::Declaration &decl_declaration) {
   // For C++, we rely solely upon the one definition rule that says
   // only one thing can exist at a given decl context. We ignore the
@@ -1708,7 +1720,7 @@ void DWARFASTParserClang::GetUniqueTypeNameAndDeclaration(
   if (!Language::LanguageIsCPlusPlus(language) &&
       language != lldb::eLanguageTypeRust)
     return;
-  if (!die.IsValid() || unique_typename.IsEmpty())
+  if (!die.IsValid() || unique_typename.empty())
     return;
   decl_declaration.Clear();
   std::string qualified_name;
@@ -1753,10 +1765,10 @@ void DWARFASTParserClang::GetUniqueTypeNameAndDeclaration(
   if (qualified_name.empty())
     qualified_name.append("::");
 
-  qualified_name.append(unique_typename.GetCString());
+  qualified_name.append(unique_typename);
   qualified_name.append(GetDIEClassTemplateParams(die));
 
-  unique_typename = ConstString(qualified_name);
+  unique_typename = std::move(qualified_name);
 }
 
 /// The ASTImporter copies attributes only when a decl is first imported, so
@@ -1782,18 +1794,18 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
   LanguageType cu_language = SymbolFileDWARF::GetLanguage(*die.GetCU());
   Log *log = GetLog(DWARFLog::TypeCompletion | DWARFLog::Lookups);
 
-  ConstString unique_typename(attrs.name);
+  std::string unique_typename = attrs.name.str();
   Declaration unique_decl(attrs.decl);
   uint64_t byte_size = attrs.byte_size.value_or(0);
 
-  if (attrs.name) {
+  if (!attrs.name.empty()) {
     GetUniqueTypeNameAndDeclaration(die, cu_language, unique_typename,
                                     unique_decl);
     if (log) {
       dwarf->GetObjectFile()->GetModule()->LogMessage(
           log, "SymbolFileDWARF({0:p}) - {1:x16}: {2} has unique name: {3} ",
           static_cast<void *>(this), die.GetID(), DW_TAG_value_to_name(tag),
-          unique_typename.AsCString(nullptr));
+          unique_typename);
     }
     if (UniqueDWARFASTType *unique_ast_entry_type =
             dwarf->GetUniqueDWARFASTTypeMap().Find(
@@ -1830,8 +1842,8 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
     // and this DIE isn't the complete definition (we checked
     // is_complete_objc_class above and know it is false), so the real
     // definition is in here somewhere
-    TypeSP type_sp =
-        dwarf->FindCompleteObjCDefinitionTypeForDIE(die, attrs.name, true);
+    TypeSP type_sp = dwarf->FindCompleteObjCDefinitionTypeForDIE(
+        die, ConstString(attrs.name), true);
 
     if (!type_sp) {
       SymbolFileDWARFDebugMap *debug_map_symfile = dwarf->GetDebugMapSymfile();
@@ -1839,7 +1851,7 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
         // We weren't able to find a full declaration in this DWARF,
         // see if we have a declaration anywhere else...
         type_sp = debug_map_symfile->FindCompleteObjCDefinitionTypeForDIE(
-            die, attrs.name, true);
+            die, ConstString(attrs.name), true);
       }
     }
 
@@ -1850,7 +1862,7 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
             "SymbolFileDWARF({0:p}) - {1:x16}: {2} ({3}) type \"{4}\" is an "
             "incomplete objc type, complete type is {5:x8}",
             static_cast<void *>(this), die.GetID(), DW_TAG_value_to_name(tag),
-            tag, attrs.name.GetCString(), type_sp->GetID());
+            tag, attrs.name, type_sp->GetID());
       }
       return type_sp;
     }
@@ -1878,8 +1890,7 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
       GetClangDeclContextContainingDIE(die, nullptr);
 
   PrepareContextToReceiveMembers(m_ast, GetClangASTImporter(),
-                                 containing_decl_ctx, die,
-                                 attrs.name.GetCString());
+                                 containing_decl_ctx, die, attrs.name);
 
   ClangASTMetadata metadata;
   metadata.SetUserID(die.GetID());
@@ -1893,9 +1904,9 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
   TypeSystemClang::TemplateParameterInfos template_param_infos;
   if (ParseTemplateParameterInfos(die, template_param_infos)) {
     clang::ClassTemplateDecl *class_template_decl =
-        m_ast.ParseClassTemplateDecl(
-            containing_decl_ctx, GetOwningClangModule(die),
-            attrs.name.GetCString(), tag_decl_kind, template_param_infos);
+        m_ast.ParseClassTemplateDecl(containing_decl_ctx,
+                                     GetOwningClangModule(die), attrs.name,
+                                     tag_decl_kind, template_param_infos);
     if (!class_template_decl) {
       if (log) {
         dwarf->GetObjectFile()->GetModule()->LogMessage(
@@ -1903,7 +1914,7 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
             "SymbolFileDWARF({0:p}) - {1:x16}: {2} ({3}) type \"{4}\" "
             "clang::ClassTemplateDecl failed to return a decl.",
             static_cast<void *>(this), die.GetID(), DW_TAG_value_to_name(tag),
-            tag, attrs.name.GetCString());
+            tag, attrs.name);
       }
       return TypeSP();
     }
@@ -1918,7 +1929,7 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
             log,
             "SymbolFileDWARF({0:p}) - Failed to create specialization for "
             "clang::ClassTemplateDecl({1}, {2:p}).",
-            this, llvm::StringRef(attrs.name), class_template_decl);
+            this, attrs.name, class_template_decl);
       }
       return TypeSP();
     }
@@ -1932,13 +1943,13 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
 
   if (!clang_type) {
     clang_type = m_ast.CreateRecordType(
-        containing_decl_ctx, GetOwningClangModule(die), attrs.name.GetCString(),
+        containing_decl_ctx, GetOwningClangModule(die), attrs.name,
         tag_decl_kind, attrs.class_language, metadata, attrs.exports_symbols);
     ApplyObjCRuntimeName(die, clang_type);
   }
 
   TypeSP type_sp = dwarf->MakeType(
-      die.GetID(), attrs.name, attrs.byte_size, nullptr, LLDB_INVALID_UID,
+      die.GetID(), attrs.name.str(), attrs.byte_size, nullptr, LLDB_INVALID_UID,
       Type::eEncodingIsUID, &attrs.decl, clang_type,
       Type::ResolveState::Forward,
       TypePayloadClang(OptionalClangModuleID(), attrs.is_complete_objc_class));
@@ -2269,8 +2280,14 @@ bool DWARFASTParserClang::CompleteRecordType(const DWARFDIE &die,
 
   clang::CXXRecordDecl *record_decl =
       m_ast.GetAsCXXRecordDecl(clang_type.GetOpaqueQualType());
-  if (record_decl)
-    GetClangASTImporter().SetRecordLayout(record_decl, layout_info);
+  // Objective-C interfaces are completed through this path as well, but are
+  // not CXXRecordDecls. Nothing that follows applies to them: they have no
+  // record layout to hand to the importer, no pointer-to-member
+  // representation to infer, and no nested types to resolve.
+  if (!record_decl)
+    return clang_type.IsValid();
+
+  GetClangASTImporter().SetRecordLayout(record_decl, layout_info);
 
   // DWARF doesn't have the attribute, but we can infer the value the same way
   // as Clang Sema does. It's required to calculate the size of pointers to
@@ -3628,6 +3645,25 @@ void DWARFASTParserClang::LinkDeclContextToDIE(clang::DeclContext *decl_ctx,
   m_decl_ctx_to_die.insert(std::make_pair(decl_ctx, die));
 }
 
+bool DWARFASTParserClang::CanCompleteTypeFromImporter(
+    const CompilerType &compiler_type) {
+  return GetClangASTImporter().CanImport(compiler_type);
+}
+
+bool DWARFASTParserClang::CompleteTypeFromImporter(
+    const CompilerType &compiler_type) {
+  return GetClangASTImporter().CompleteType(compiler_type);
+}
+
+void *DWARFASTParserClang::GetCachedDeclContext(const DWARFDIE &die) {
+  return m_die_to_decl_ctx.lookup(die.GetDIE());
+}
+
+void DWARFASTParserClang::LinkCachedDeclContextToDIE(void *decl_ctx,
+                                                     const DWARFDIE &die) {
+  LinkDeclContextToDIE(static_cast<clang::DeclContext *>(decl_ctx), die);
+}
+
 bool DWARFASTParserClang::CopyUniqueClassMethodTypes(
     const DWARFDIE &src_class_die, const DWARFDIE &dst_class_die,
     lldb_private::Type *class_type, std::vector<DWARFDIE> &failures) {
@@ -3703,16 +3739,14 @@ bool DWARFASTParserClang::CopyUniqueClassMethodTypes(
     }
   }
 
-  auto *src_dwarf_ast_parser = llvm::cast<DWARFASTParserClang>(
-      SymbolFileDWARF::GetDWARFParser(*src_class_die.GetCU()));
-  auto *dst_dwarf_ast_parser = llvm::cast<DWARFASTParserClang>(
-      SymbolFileDWARF::GetDWARFParser(*dst_class_die.GetCU()));
+  auto *src_dwarf_ast_parser =
+      SymbolFileDWARF::GetDWARFParser(*src_class_die.GetCU());
+  auto *dst_dwarf_ast_parser =
+      SymbolFileDWARF::GetDWARFParser(*dst_class_die.GetCU());
   auto link = [&](DWARFDIE src, DWARFDIE dst) {
     auto &die_to_type = dst_class_die.GetDWARF()->GetDIEToType();
-    clang::DeclContext *dst_decl_ctx =
-        dst_dwarf_ast_parser->m_die_to_decl_ctx[dst.GetDIE()];
-    if (dst_decl_ctx)
-      src_dwarf_ast_parser->LinkDeclContextToDIE(dst_decl_ctx, src);
+    if (void *dst_decl_ctx = dst_dwarf_ast_parser->GetCachedDeclContext(dst))
+      src_dwarf_ast_parser->LinkCachedDeclContextToDIE(dst_decl_ctx, src);
 
     if (Type *src_child_type = die_to_type.lookup(src.GetDIE()))
       die_to_type[dst.GetDIE()] = src_child_type;

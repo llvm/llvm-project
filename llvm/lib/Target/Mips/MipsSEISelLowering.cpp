@@ -155,10 +155,11 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     // We're using soft promotion for f16, but msa has some instructions for
     // conversion to/from f16. Mark those conversions as custom so we can take
     // advantage of these instructions.
-    for (MVT VT : {MVT::f32, MVT::f64}) {
-      setOperationAction(ISD::FP16_TO_FP, VT, Custom);
-      setOperationAction(ISD::FP_TO_FP16, VT, Custom);
-    }
+    setOperationAction(ISD::FP16_TO_FP, MVT::f32, Custom);
+    setOperationAction(ISD::FP16_TO_FP, MVT::f64, Custom);
+    // Only f32 -> f16 can use fexdo.h directly. Converting f64 -> f16 through
+    // f32 would round twice, so leave it to the __truncdfhf2 libcall.
+    setOperationAction(ISD::FP_TO_FP16, MVT::f32, Custom);
 
     setTargetDAGCombine(
         {ISD::AND, ISD::OR, ISD::SRA, ISD::VSELECT, ISD::XOR, ISD::FP_TO_UINT});
@@ -167,8 +168,14 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
   if (!Subtarget.useSoftFloat()) {
     addRegisterClass(MVT::f32, &Mips::FGR32RegClass);
 
-    // RINT uses the current rounding mode and may raise inexact.
+    // The rounding mode is in FCSR.
+    setOperationAction(ISD::GET_ROUNDING, MVT::i32, Custom);
+    setOperationAction(ISD::SET_ROUNDING, MVT::Other, Custom);
+
     if (Subtarget.hasMips32r6() && !Subtarget.inMicroMipsMode()) {
+      setTargetDAGCombine(ISD::FDIV);
+
+      // RINT uses the current rounding mode and may raise inexact.
       setOperationAction(ISD::FRINT, MVT::f32, Legal);
       setOperationAction(ISD::STRICT_FRINT, MVT::f32, Legal);
       if (!Subtarget.isSingleFloat()) {
@@ -207,6 +214,19 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
       for (auto Op : {ISD::FSQRT, ISD::STRICT_FSQRT}) {
         setOperationAction(Op, MVT::f32, Expand);
         setOperationAction(Op, MVT::f64, Expand);
+      }
+    }
+
+    setOperationAction(ISD::STRICT_SINT_TO_FP, MVT::i32, Legal);
+    if (!Subtarget.isSingleFloat()) {
+      setOperationAction(ISD::STRICT_FP_ROUND, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FP_EXTEND, MVT::f64, Legal);
+      if (Subtarget.isGP64bit() && Subtarget.isFP64bit()) {
+        setOperationAction(ISD::STRICT_SINT_TO_FP, MVT::i64, Legal);
+        // A u32 zero extended to i64 is exactly representable as a signed
+        // value, so convert it with cvt.s.l or cvt.d.l.
+        setOperationAction(ISD::UINT_TO_FP, MVT::i32, Promote);
+        setOperationAction(ISD::STRICT_UINT_TO_FP, MVT::i32, Promote);
       }
     }
   }
@@ -274,8 +294,12 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::BITCAST, MVT::i64, Custom);
   }
 
+  // Without ldc1/sdc1, or in FP32 mode, where a 4-byte aligned f64 can be
+  // loaded and stored with two lwc1/swc1.
   if (Subtarget.getCLOpts().mno_ldc1_sdc1 ||
-      (Subtarget.hasMips1() && !Subtarget.hasMips2())) {
+      (Subtarget.hasMips1() && !Subtarget.hasMips2()) ||
+      (!Subtarget.isFP64bit() && !Subtarget.isFPXX() &&
+       !Subtarget.systemSupportsUnalignedAccess())) {
     setOperationAction(ISD::LOAD, MVT::f64, Custom);
     setOperationAction(ISD::STORE, MVT::f64, Custom);
   }
@@ -361,23 +385,6 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
   }
 
   if (Subtarget.isR5900()) {
-    // R5900 FPU only supports 4 compare conditions: C.F, C.EQ, C.OLT, C.OLE
-    // (and their inversions via bc1t/bc1f). Expand all conditions that would
-    // require C.UN, C.UEQ, C.ULT, or C.ULE instructions (not available on
-    // R5900). The legalizer resolves these via operand swapping, condition
-    // inversion, and decomposition into supported conditions.
-    setCondCodeAction(ISD::SETOGT, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETOGE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETGT, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETGE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETULT, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETULE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETUO, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETO, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETONE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETUEQ, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETNE, MVT::f32, Expand);
-
     // R5900 FPU does not support IEEE 754 special values (NaN, infinity). Use
     // custom lowering to decide per-instruction: hardware when nnan+ninf flags
     // guarantee no NaN or infinity, software libcall otherwise.
@@ -386,6 +393,16 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::FMUL, MVT::f32, Custom);
     setOperationAction(ISD::FDIV, MVT::f32, Custom);
     setOperationAction(ISD::FSQRT, MVT::f32, Custom);
+
+    // The FPU has no NaN or infinity and always rounds toward zero. The
+    // constrained operations must follow the IEEE rules and the current
+    // rounding mode, so always use libcalls for them, even with fast-math
+    // flags.
+    for (auto Op : {ISD::STRICT_FADD, ISD::STRICT_FSUB, ISD::STRICT_FMUL,
+                    ISD::STRICT_FDIV, ISD::STRICT_FSQRT})
+      setOperationAction(Op, MVT::f32, LibCall);
+    for (auto Op : {ISD::STRICT_SINT_TO_FP, ISD::STRICT_UINT_TO_FP})
+      setOperationAction(Op, MVT::i32, LibCall);
   }
 
   computeRegisterProperties(Subtarget.getRegisterInfo());
@@ -480,8 +497,7 @@ addMSAFloatType(MVT::SimpleValueType Ty, const TargetRegisterClass *RC) {
     setOperationAction(ISD::FABS,  Ty, Legal);
     setOperationAction(ISD::FADD,  Ty, Legal);
     setOperationAction(ISD::FDIV,  Ty, Legal);
-    setOperationAction(ISD::FEXP2, Ty, Legal);
-    setOperationAction(ISD::FLOG2, Ty, Legal);
+    setOperationAction(ISD::FLDEXP, Ty, Legal);
     setOperationAction(ISD::FMA,   Ty, Legal);
     setOperationAction(ISD::FMUL,  Ty, Legal);
     setOperationAction(ISD::FRINT, Ty, Legal);
@@ -539,27 +555,17 @@ SDValue MipsSETargetLowering::lowerFP16_TO_FP(SDValue Op,
   return Res;
 }
 
-// Lower FP_TO_FP16 (the soft-promote-half representation of an f32/f64 -> f16
-// conversion)
+// Lower FP_TO_FP16 (the soft-promote-half representation of an f32 -> f16
+// conversion).
 SDValue MipsSETargetLowering::lowerFP_TO_FP16(SDValue Op,
                                               SelectionDAG &DAG) const {
   SDLoc DL(Op);
   EVT ResTy = Op.getValueType();
   SDValue In = Op.getOperand(0);
-  assert((In.getValueType() == MVT::f32 || In.getValueType() == MVT::f64) &&
-         "Unexpected FP_TO_FP16");
+  assert(In.getValueType() == MVT::f32 && "Unexpected FP_TO_FP16");
 
-  SDValue F32Vec;
-  if (In.getValueType() == MVT::f64) {
-    // Splat f64 to v2f64, then convert to v4f32.
-    SDValue F64Vec = DAG.getSplatBuildVector(MVT::v2f64, DL, In);
-    F32Vec = DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, MVT::v4f32,
-                         DAG.getConstant(Intrinsic::mips_fexdo_w, DL, MVT::i32),
-                         F64Vec, F64Vec);
-  } else {
-    // Splat f32 to v4f32.
-    F32Vec = DAG.getSplatBuildVector(MVT::v4f32, DL, In);
-  }
+  // Splat f32 to v4f32.
+  SDValue F32Vec = DAG.getSplatBuildVector(MVT::v4f32, DL, In);
 
   // Then convert from v4f32 to v8f16.
   SDValue HVec = DAG.getNode(
@@ -622,10 +628,8 @@ SDValue MipsSETargetLowering::LowerOperation(SDValue Op,
   case ISD::VECTOR_SHUFFLE:
     return lowerVECTOR_SHUFFLE(Op, DAG);
   case ISD::FP16_TO_FP:
-  case ISD::STRICT_FP16_TO_FP:
     return lowerFP16_TO_FP(Op, DAG);
   case ISD::FP_TO_FP16:
-  case ISD::STRICT_FP_TO_FP16:
     return lowerFP_TO_FP16(Op, DAG);
   case ISD::BITCAST:            return lowerBITCAST(Op, DAG);
   case ISD::FADD:
@@ -807,7 +811,6 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
     bool IsLittleEndian = !Subtarget.isLittle();
 
     SDValue IfSet, IfClr, Cond;
-    bool IsConstantMask = false;
     APInt Mask, InvMask;
 
     // If Op0Op0 is an appropriate mask, try to find it's inverse in either
@@ -824,8 +827,6 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
       else if (isVSplat(Op1Op1, InvMask, IsLittleEndian) &&
                Mask.getBitWidth() == InvMask.getBitWidth() && Mask == ~InvMask)
         IfClr = Op1Op0;
-
-      IsConstantMask = true;
     }
 
     // If IfClr is not yet set, and Op0Op1 is an appropriate mask, try the same
@@ -841,9 +842,12 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
       else if (isVSplat(Op1Op1, InvMask, IsLittleEndian) &&
                Mask.getBitWidth() == InvMask.getBitWidth() && Mask == ~InvMask)
         IfClr = Op1Op0;
-
-      IsConstantMask = true;
     }
+
+    // Only treat the mask as constant if its inverse was found above. A
+    // constant splat without a matching inverse may still match below as a
+    // non-constant mask, and Mask must not be used to fold that case.
+    bool IsConstantMask = IfClr.getNode() != nullptr;
 
     // If IfClr is not yet set, try looking for a non-constant match.
     // IfClr will be set if we find a valid match amongst the eight
@@ -1236,6 +1240,28 @@ MipsSETargetLowering::PerformDAGCombine(SDNode *N, DAGCombinerInfo &DCI) const {
   SDValue Val;
 
   switch (N->getOpcode()) {
+  case ISD::FDIV: {
+    EVT VT = N->getValueType(0);
+    if (VT != MVT::f32 &&
+        (VT != MVT::f64 || Subtarget.isSingleFloat() || !Subtarget.isFP64bit()))
+      return SDValue();
+
+    // RECIP and RSQRT are approximations. Require fast on every operation
+    // replaced, since arcp alone only permits rewriting division.
+    auto IsFast = [](const SDNode *V) {
+      return (V->getFlags() & SDNodeFlags::FastMathFlags) ==
+             SDNodeFlags::FastMathFlags;
+    };
+    auto *Num = dyn_cast<ConstantFPSDNode>(N->getOperand(0));
+    if (!Num || !Num->isExactlyValue(1.0) || !IsFast(N))
+      return SDValue();
+
+    SDValue Den = N->getOperand(1);
+    if (Den.getOpcode() == ISD::FSQRT && Den.hasOneUse() &&
+        IsFast(Den.getNode()))
+      return DAG.getNode(MipsISD::RSQRT, SDLoc(N), VT, Den.getOperand(0));
+    return DAG.getNode(MipsISD::RECIP, SDLoc(N), VT, Den);
+  }
   case ISD::AND:
     Val = performANDCombine(N, DAG, DCI, Subtarget);
     break;
@@ -1336,10 +1362,6 @@ MipsSETargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     return emitFILL_FW(MI, BB);
   case Mips::FILL_FD_PSEUDO:
     return emitFILL_FD(MI, BB);
-  case Mips::FEXP2_W_1_PSEUDO:
-    return emitFEXP2_W_1(MI, BB);
-  case Mips::FEXP2_D_1_PSEUDO:
-    return emitFEXP2_D_1(MI, BB);
   }
 }
 
@@ -1369,18 +1391,38 @@ void MipsSETargetLowering::getOpndList(
                                   Chain);
 }
 
+// Whether to load or store an f64 as two halves in the FPR pair, with lwc1 and
+// swc1: on MIPS I, which has no ldc1 and sdc1, and for a 4-byte aligned f64 in
+// FP32 mode, since ldc1 and sdc1 need 8-byte alignment.
+static bool useFPRPairForF64(const MipsSubtarget &Subtarget, Align A) {
+  if (!Subtarget.hasMips2())
+    return true;
+  return A == Align(4) && !Subtarget.isFP64bit() && !Subtarget.isFPXX() &&
+         !Subtarget.systemSupportsUnalignedAccess();
+}
+
 SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
   LoadSDNode &Nd = *cast<LoadSDNode>(Op);
 
-  if (Nd.getMemoryVT() != MVT::f64 ||
-      (!Subtarget.getCLOpts().mno_ldc1_sdc1 && Subtarget.hasMips2()))
+  if (Nd.getMemoryVT() != MVT::f64)
     return MipsTargetLowering::lowerLOAD(Op, DAG);
 
-  // Replace a double precision load with two i32 loads and a buildpair64.
+  bool FPRPair = useFPRPairForF64(Subtarget, Nd.getAlign());
+  if (!FPRPair && !Subtarget.getCLOpts().mno_ldc1_sdc1) {
+    // A Custom load is not expanded when it is unaligned, so do that here.
+    if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                        MVT::f64, *Nd.getMemOperand())) {
+      auto [Value, NewChain] = expandUnalignedLoad(&Nd, DAG);
+      return DAG.getMergeValues({Value, NewChain}, SDLoc(Op));
+    }
+    return MipsTargetLowering::lowerLOAD(Op, DAG);
+  }
+
+  // Replace a double precision load with two 32-bit loads and a buildpair64.
   SDLoc DL(Op);
   SDValue Ptr = Nd.getBasePtr(), Chain = Nd.getChain();
   EVT PtrVT = Ptr.getValueType();
-  EVT VT = Subtarget.hasMips2() ? MVT::i32 : MVT::f32;
+  EVT VT = FPRPair ? MVT::f32 : MVT::i32;
 
   // i32 load from lower address.
   SDValue Lo = DAG.getLoad(VT, DL, Chain, Ptr, MachinePointerInfo(),
@@ -1396,10 +1438,10 @@ SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
     std::swap(Lo, Hi);
 
   SDValue BP;
-  if (Subtarget.hasMips2())
-    BP = DAG.getNode(MipsISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
-  else
+  if (FPRPair)
     BP = DAG.getNode(MipsISD::BuildPairF64_FPR, DL, MVT::f64, Lo, Hi);
+  else
+    BP = DAG.getNode(MipsISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
 
   SDValue Ops[2] = {BP, Hi.getValue(1)};
   return DAG.getMergeValues(Ops, DL);
@@ -1408,18 +1450,27 @@ SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
 SDValue MipsSETargetLowering::lowerSTORE(SDValue Op, SelectionDAG &DAG) const {
   StoreSDNode &Nd = *cast<StoreSDNode>(Op);
 
-  if (Nd.getMemoryVT() != MVT::f64 ||
-      (!Subtarget.getCLOpts().mno_ldc1_sdc1 && Subtarget.hasMips2()))
+  if (Nd.getMemoryVT() != MVT::f64)
     return MipsTargetLowering::lowerSTORE(Op, DAG);
 
-  // Replace a double precision store with two extractelement64s and i32 stores.
+  bool FPRPair = useFPRPairForF64(Subtarget, Nd.getAlign());
+  if (!FPRPair && !Subtarget.getCLOpts().mno_ldc1_sdc1) {
+    // A Custom store is not expanded when it is unaligned, so do that here.
+    if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                        MVT::f64, *Nd.getMemOperand()))
+      return expandUnalignedStore(&Nd, DAG);
+    return MipsTargetLowering::lowerSTORE(Op, DAG);
+  }
+
+  // Replace a double precision store with two extractelement64s and 32-bit
+  // stores.
   SDLoc DL(Op);
   SDValue Val = Nd.getValue(), Ptr = Nd.getBasePtr(), Chain = Nd.getChain();
   EVT PtrVT = Ptr.getValueType();
-  EVT VT = Subtarget.hasMips2() ? MVT::i32 : MVT::f32;
+  EVT VT = FPRPair ? MVT::f32 : MVT::i32;
 
-  unsigned ExtractOp = Subtarget.hasMips2() ? MipsISD::ExtractElementF64
-                                            : MipsISD::ExtractElementF64_FPR;
+  unsigned ExtractOp =
+      FPRPair ? MipsISD::ExtractElementF64_FPR : MipsISD::ExtractElementF64;
   SDValue Lo =
       DAG.getNode(ExtractOp, DL, VT, Val, DAG.getConstant(0, DL, MVT::i32));
   SDValue Hi =
@@ -2102,13 +2153,9 @@ SDValue MipsSETargetLowering::lowerINTRINSIC_WO_CHAIN(SDValue Op,
   case Intrinsic::mips_fexp2_d: {
     // TODO: If intrinsics have fast-math-flags, propagate them.
     EVT ResTy = Op->getValueType(0);
-    return DAG.getNode(
-        ISD::FMUL, SDLoc(Op), ResTy, Op->getOperand(1),
-        DAG.getNode(ISD::FEXP2, SDLoc(Op), ResTy, Op->getOperand(2)));
+    return DAG.getNode(ISD::FLDEXP, DL, ResTy, Op->getOperand(1),
+                       Op->getOperand(2));
   }
-  case Intrinsic::mips_flog2_w:
-  case Intrinsic::mips_flog2_d:
-    return DAG.getNode(ISD::FLOG2, DL, Op->getValueType(0), Op->getOperand(1));
   case Intrinsic::mips_fmadd_w:
   case Intrinsic::mips_fmadd_d: {
     // The mips intrinsics compute `a + b*c`, which is `fma(b, c, a)`.
@@ -3316,6 +3363,12 @@ MipsSETargetLowering::emitBPOSGE32(MachineInstr &MI,
   F->insert(It, TBB);
   F->insert(It, Sink);
 
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  FBB->setCallFrameSize(CallFrameSize);
+  TBB->setCallFrameSize(CallFrameSize);
+  Sink->setCallFrameSize(CallFrameSize);
+
   // Transfer the remainder of BB and its successor edges to Sink.
   Sink->splice(Sink->begin(), BB, std::next(MachineBasicBlock::iterator(MI)),
                BB->end());
@@ -3386,6 +3439,12 @@ MachineBasicBlock *MipsSETargetLowering::emitMSACBranchPseudo(
   F->insert(It, FBB);
   F->insert(It, TBB);
   F->insert(It, Sink);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  FBB->setCallFrameSize(CallFrameSize);
+  TBB->setCallFrameSize(CallFrameSize);
+  Sink->setCallFrameSize(CallFrameSize);
 
   // Transfer the remainder of BB and its successor edges to Sink.
   Sink->splice(Sink->begin(), BB, std::next(MachineBasicBlock::iterator(MI)),
@@ -3511,8 +3570,9 @@ MipsSETargetLowering::emitCOPY_FD(MachineInstr &MI,
 //
 // insert_fw_pseudo $wd, $wd_in, $n, $fs
 // =>
-// subreg_to_reg $wt:sub_lo, $fs
-// insve_w $wd[$n], $wd_in, $wt[0]
+// implicit_def $wt1
+// insert_subreg $wt2:sub_lo, $wt1, $fs
+// insve_w $wd[$n], $wd_in, $wt2[0]
 MachineBasicBlock *
 MipsSETargetLowering::emitINSERT_FW(MachineInstr &MI,
                                     MachineBasicBlock *BB) const {
@@ -3523,17 +3583,21 @@ MipsSETargetLowering::emitINSERT_FW(MachineInstr &MI,
   Register Wd_in = MI.getOperand(1).getReg();
   unsigned Lane = MI.getOperand(2).getImm();
   Register Fs = MI.getOperand(3).getReg();
-  Register Wt = RegInfo.createVirtualRegister(
-      Subtarget.useOddSPReg() ? &Mips::MSA128WRegClass
-                              : &Mips::MSA128WEvensRegClass);
+  const TargetRegisterClass *RC = Subtarget.useOddSPReg()
+                                      ? &Mips::MSA128WRegClass
+                                      : &Mips::MSA128WEvensRegClass;
+  Register Wt1 = RegInfo.createVirtualRegister(RC);
+  Register Wt2 = RegInfo.createVirtualRegister(RC);
 
-  BuildMI(*BB, MI, DL, TII->get(Mips::SUBREG_TO_REG), Wt)
+  BuildMI(*BB, MI, DL, TII->get(Mips::IMPLICIT_DEF), Wt1);
+  BuildMI(*BB, MI, DL, TII->get(Mips::INSERT_SUBREG), Wt2)
+      .addReg(Wt1)
       .addReg(Fs)
       .addImm(Mips::sub_lo);
   BuildMI(*BB, MI, DL, TII->get(Mips::INSVE_W), Wd)
       .addReg(Wd_in)
       .addImm(Lane)
-      .addReg(Wt)
+      .addReg(Wt2)
       .addImm(0);
 
   MI.eraseFromParent(); // The pseudo instruction is gone now.
@@ -3544,8 +3608,9 @@ MipsSETargetLowering::emitINSERT_FW(MachineInstr &MI,
 //
 // insert_fd_pseudo $wd, $fs, n
 // =>
-// subreg_to_reg $wt:sub_64, $fs
-// insve_d $wd[$n], $wd_in, $wt[0]
+// implicit_def $wt1
+// insert_subreg $wt2:sub_64, $wt1, $fs
+// insve_d $wd[$n], $wd_in, $wt2[0]
 MachineBasicBlock *
 MipsSETargetLowering::emitINSERT_FD(MachineInstr &MI,
                                     MachineBasicBlock *BB) const {
@@ -3558,15 +3623,18 @@ MipsSETargetLowering::emitINSERT_FD(MachineInstr &MI,
   Register Wd_in = MI.getOperand(1).getReg();
   unsigned Lane = MI.getOperand(2).getImm();
   Register Fs = MI.getOperand(3).getReg();
-  Register Wt = RegInfo.createVirtualRegister(&Mips::MSA128DRegClass);
+  Register Wt1 = RegInfo.createVirtualRegister(&Mips::MSA128DRegClass);
+  Register Wt2 = RegInfo.createVirtualRegister(&Mips::MSA128DRegClass);
 
-  BuildMI(*BB, MI, DL, TII->get(Mips::SUBREG_TO_REG), Wt)
+  BuildMI(*BB, MI, DL, TII->get(Mips::IMPLICIT_DEF), Wt1);
+  BuildMI(*BB, MI, DL, TII->get(Mips::INSERT_SUBREG), Wt2)
+      .addReg(Wt1)
       .addReg(Fs)
       .addImm(Mips::sub_64);
   BuildMI(*BB, MI, DL, TII->get(Mips::INSVE_D), Wd)
       .addReg(Wd_in)
       .addImm(Lane)
-      .addReg(Wt)
+      .addReg(Wt2)
       .addImm(0);
 
   MI.eraseFromParent(); // The pseudo instruction is gone now.
@@ -3587,7 +3655,8 @@ MipsSETargetLowering::emitINSERT_FD(MachineInstr &MI,
 // For floating point:
 // (INSERT_([BHWD]|F[WD])_PSEUDO $wd, $wd_in, $n, $fs)
 // =>
-// (SUBREG_TO_REG $wt, $fs, <subreg>)
+// (IMPLICIT_DEF $wt1)
+// (INSERT_SUBREG $wt2, $wt1, $fs, <subreg>)
 // (SLL $lanetmp1, $lane, <log2size)
 // (SLD_B $wdtmp1, $wd_in, $wd_in, $lanetmp1)
 // (INSVE_[WD], $wdtmp2, 0, $wdtmp1, 0)
@@ -3643,11 +3712,14 @@ MachineBasicBlock *MipsSETargetLowering::emitINSERT_DF_VIDX(
   }
 
   if (IsFP) {
-    Register Wt = RegInfo.createVirtualRegister(VecRC);
-    BuildMI(*BB, MI, DL, TII->get(Mips::SUBREG_TO_REG), Wt)
+    Register Wt1 = RegInfo.createVirtualRegister(VecRC);
+    Register Wt2 = RegInfo.createVirtualRegister(VecRC);
+    BuildMI(*BB, MI, DL, TII->get(Mips::IMPLICIT_DEF), Wt1);
+    BuildMI(*BB, MI, DL, TII->get(Mips::INSERT_SUBREG), Wt2)
+        .addReg(Wt1)
         .addReg(SrcValReg)
         .addImm(EltSizeInBytes == 8 ? Mips::sub_64 : Mips::sub_lo);
-    SrcValReg = Wt;
+    SrcValReg = Wt2;
   }
 
   // Convert the lane index into a byte index
@@ -3758,64 +3830,6 @@ MipsSETargetLowering::emitFILL_FD(MachineInstr &MI,
       .addReg(Fs)
       .addImm(Mips::sub_64);
   BuildMI(*BB, MI, DL, TII->get(Mips::SPLATI_D), Wd).addReg(Wt2).addImm(0);
-
-  MI.eraseFromParent(); // The pseudo instruction is gone now.
-  return BB;
-}
-
-// Emit the FEXP2_W_1 pseudo instructions.
-//
-// fexp2_w_1_pseudo $wd, $wt
-// =>
-// ldi.w $ws, 1
-// fexp2.w $wd, $ws, $wt
-MachineBasicBlock *
-MipsSETargetLowering::emitFEXP2_W_1(MachineInstr &MI,
-                                    MachineBasicBlock *BB) const {
-  const TargetInstrInfo *TII = Subtarget.getInstrInfo();
-  MachineRegisterInfo &RegInfo = BB->getParent()->getRegInfo();
-  const TargetRegisterClass *RC = &Mips::MSA128WRegClass;
-  Register Ws1 = RegInfo.createVirtualRegister(RC);
-  Register Ws2 = RegInfo.createVirtualRegister(RC);
-  DebugLoc DL = MI.getDebugLoc();
-
-  // Splat 1.0 into a vector
-  BuildMI(*BB, MI, DL, TII->get(Mips::LDI_W), Ws1).addImm(1);
-  BuildMI(*BB, MI, DL, TII->get(Mips::FFINT_U_W), Ws2).addReg(Ws1);
-
-  // Emit 1.0 * fexp2(Wt)
-  BuildMI(*BB, MI, DL, TII->get(Mips::FEXP2_W), MI.getOperand(0).getReg())
-      .addReg(Ws2)
-      .addReg(MI.getOperand(1).getReg());
-
-  MI.eraseFromParent(); // The pseudo instruction is gone now.
-  return BB;
-}
-
-// Emit the FEXP2_D_1 pseudo instructions.
-//
-// fexp2_d_1_pseudo $wd, $wt
-// =>
-// ldi.d $ws, 1
-// fexp2.d $wd, $ws, $wt
-MachineBasicBlock *
-MipsSETargetLowering::emitFEXP2_D_1(MachineInstr &MI,
-                                    MachineBasicBlock *BB) const {
-  const TargetInstrInfo *TII = Subtarget.getInstrInfo();
-  MachineRegisterInfo &RegInfo = BB->getParent()->getRegInfo();
-  const TargetRegisterClass *RC = &Mips::MSA128DRegClass;
-  Register Ws1 = RegInfo.createVirtualRegister(RC);
-  Register Ws2 = RegInfo.createVirtualRegister(RC);
-  DebugLoc DL = MI.getDebugLoc();
-
-  // Splat 1.0 into a vector
-  BuildMI(*BB, MI, DL, TII->get(Mips::LDI_D), Ws1).addImm(1);
-  BuildMI(*BB, MI, DL, TII->get(Mips::FFINT_U_D), Ws2).addReg(Ws1);
-
-  // Emit 1.0 * fexp2(Wt)
-  BuildMI(*BB, MI, DL, TII->get(Mips::FEXP2_D), MI.getOperand(0).getReg())
-      .addReg(Ws2)
-      .addReg(MI.getOperand(1).getReg());
 
   MI.eraseFromParent(); // The pseudo instruction is gone now.
   return BB;

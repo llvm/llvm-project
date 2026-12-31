@@ -1484,3 +1484,17 @@ void foo() {
 }
 
 }
+
+namespace GH100547 {
+struct A {
+  A() {}
+  A(A&&) = default;
+  void f(this A) {}
+  void operator()(this A) {}
+};
+
+void test() {
+  A{}.f();
+  A{}();
+}
+} // namespace GH100547

@@ -173,6 +173,9 @@ func.func @ops(%arg0: i32, %arg1: f32,
 // CHECK: llvm.call @baz() {nobuiltin} : () -> ()
   llvm.call @baz() {nobuiltin} : () -> ()
 
+// CHECK: llvm.call @baz() {strictfp} : () -> ()
+  llvm.call @baz() {strictfp} : () -> ()
+
 // CHECK: llvm.call @baz() {save_reg_params} : () -> ()
   llvm.call @baz() {save_reg_params} : () -> ()
 
@@ -299,8 +302,9 @@ func.func @ops(%arg0: i32, %arg1: f32,
 // CHECK: "llvm.intr.memcpy"(%{{.*}}, %{{.*}}, %{{.*}}) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
   "llvm.intr.memcpy"(%arg2, %arg3, %arg0) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
 
-// CHECK: "llvm.intr.memcpy.inline"(%{{.*}}, %{{.*}}) <{isVolatile = false, len = 10 : i64}> : (!llvm.ptr, !llvm.ptr) -> ()
-  "llvm.intr.memcpy.inline"(%arg2, %arg3) <{isVolatile = false, len = 10 : i64}> : (!llvm.ptr, !llvm.ptr) -> ()
+// CHECK: "llvm.intr.memcpy.inline"(%{{.*}}, %{{.*}}, %{{.*}}) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
+  %memcpy_len = llvm.mlir.constant(10 : i64) : i64
+  "llvm.intr.memcpy.inline"(%arg2, %arg3, %memcpy_len) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
 
 // CHECK:  llvm.return
   llvm.return
@@ -764,6 +768,9 @@ llvm.func @useInlineAsm(%arg0: i32) {
   // CHECK-NEXT:  llvm.inline_asm convergent {{.*}} (i32) -> i8
   %6 = llvm.inline_asm convergent "bswap $0", "=r,r" %arg0 : (i32) -> i8
 
+  // CHECK-NEXT:  llvm.inline_asm strictfp {{.*}} (i32) -> i8
+  %7 = llvm.inline_asm strictfp "bswap $0", "=r,r" %arg0 : (i32) -> i8
+
   llvm.return
 }
 
@@ -1194,6 +1201,24 @@ llvm.func @intrinsic_call_arg_attrs(%arg0: i32) -> i32 {
   llvm.return %0 : i32
 }
 
+// CHECK-LABEL: @invoke_strictfp
+llvm.func @invoke_strictfp() attributes { personality = @__gxx_personality_v0 } {
+  // CHECK: llvm.invoke @baz() to ^{{.*}} unwind ^{{.*}} {strictfp} : () -> ()
+  llvm.invoke @baz() to ^bb1 unwind ^bb2 {strictfp} : () -> ()
+^bb1:
+  llvm.return
+^bb2:
+  %0 = llvm.landingpad cleanup : !llvm.struct<(ptr, i32)>
+  llvm.return
+}
+
+// CHECK-LABEL: intrinsic_call_strictfp
+llvm.func @intrinsic_call_strictfp(%arg0: i32) -> i32 {
+  // CHECK: %{{.*}} = llvm.call_intrinsic "llvm.riscv.sha256sig0"({{.*}}) {strictfp} : (i32) -> i32
+  %0 = llvm.call_intrinsic "llvm.riscv.sha256sig0"(%arg0) {strictfp} : (i32) -> (i32)
+  llvm.return %0 : i32
+}
+
 // CHECK-LABEL: intrinsic_call_arg_attrs_bundles
 llvm.func @intrinsic_call_arg_attrs_bundles(%arg0: i32) -> i32 {
   // CHECK: %{{.*}} = llvm.call_intrinsic "llvm.riscv.sha256sig0"({{.*}}) ["adazdazd"()] {constant} : (i32 {llvm.signext}) -> i32
@@ -1383,4 +1408,38 @@ llvm.func @switch_result_number(%arg0: i32) -> i32 {
   llvm.return %1 : i32
 ^bb2(%2: i32):
   llvm.return %2 : i32
+}
+
+// CHECK-LABEL: @switch_i8_distinct_signs
+// CHECK: 1: ^bb1
+// CHECK-NEXT: -1: ^bb1
+llvm.func @switch_i8_distinct_signs(%arg0: i8) {
+  llvm.switch %arg0 : i8, ^bb1 [1: ^bb1, -1: ^bb1]
+^bb1:
+  llvm.return
+}
+
+// CHECK-LABEL: @matrix_multiply
+llvm.func @matrix_multiply(%lhs: vector<6xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
+  // CHECK: llvm.intr.matrix.multiply %{{.*}}, %{{.*}}, lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 : (vector<6xi32>, vector<12xi32>) -> vector<8xi32>
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<6xi32>, vector<12xi32>) -> vector<8xi32>
+  llvm.return %0 : vector<8xi32>
+}
+
+// CHECK-LABEL: @matrix_transpose_and_column_major_access
+llvm.func @matrix_transpose_and_column_major_access(%ptr: !llvm.ptr, %stride: i64) -> vector<48xf32> {
+  // CHECK: llvm.intr.matrix.column.major.load %{{.*}}, <stride = %{{.*}}>, is_volatile = false, rows = 3, columns = 16 : vector<48xf32> from !llvm.ptr stride i64
+  %0 = llvm.intr.matrix.column.major.load %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<48xf32> from !llvm.ptr stride i64
+  // CHECK: llvm.intr.matrix.transpose %{{.*}}, rows = 3, columns = 16 : vector<48xf32> into vector<48xf32>
+  %1 = llvm.intr.matrix.transpose %0, rows = 3, columns = 16 :
+    vector<48xf32> into vector<48xf32>
+  // CHECK: llvm.intr.matrix.column.major.store %{{.*}}, %{{.*}}, <stride = %{{.*}}>, is_volatile = false, rows = 16, columns = 3 : vector<48xf32> to !llvm.ptr stride i64
+  llvm.intr.matrix.column.major.store %1, %ptr, <stride=%stride>,
+    is_volatile = false, rows = 16, columns = 3 :
+    vector<48xf32> to !llvm.ptr stride i64
+  llvm.return %1 : vector<48xf32>
 }

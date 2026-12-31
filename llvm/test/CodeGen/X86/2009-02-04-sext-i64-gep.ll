@@ -1,4 +1,7 @@
-; RUN: llc < %s | grep p-92
+; RUN: llc < %s | FileCheck %s
+
+; CHECK: p-92
+
 ; PR3481
 ; The offset should print as -92, not +17179869092
 

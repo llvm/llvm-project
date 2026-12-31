@@ -6,6 +6,7 @@
  RUN: %clang_cc1 -traditional-cpp %s -E | FileCheck -strict-whitespace %s
  RUN: %clang_cc1 -traditional-cpp %s -E -C | FileCheck -check-prefix=CHECK-COMMENTS %s
  RUN: %clang_cc1 -traditional-cpp -x c++ %s -E | FileCheck -check-prefix=CHECK-CXX %s
+ RUN: %clang_cc1 -traditional-cpp %s -E -dM | FileCheck -check-prefix=CHECK-DM %s
 */
 
 /* -traditional-cpp should eliminate all C89 comments. */
@@ -106,4 +107,5 @@ FOO_NO_PASTE(xxx,yyy)
 #define BAR_NO_STRINGIFY(a) test(#a)
 BAR_NO_STRINGIFY(foobar)
 /* CHECK: {{^}}test(#foobar){{$}}
+ * CHECK-DM: #define BAR_NO_STRINGIFY
  */

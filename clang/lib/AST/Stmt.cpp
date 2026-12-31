@@ -1526,10 +1526,7 @@ bool CapturedStmt::capturesVariable(const VarDecl *Var) const {
 }
 
 const Stmt *LabelStmt::getInnermostLabeledStmt() const {
-  const Stmt *S = getSubStmt();
-  while (isa_and_present<LabelStmt>(S))
-    S = cast<LabelStmt>(S)->getSubStmt();
-  return S;
+  return getSubStmt()->stripLabelLikeStatements();
 }
 
 const Stmt *LoopControlStmt::getNamedLoopOrSwitch() const {

@@ -12,6 +12,7 @@
 #include "PartitionHelpers.h"
 #include "mlir/TableGen/AttrOrTypeDef.h"
 #include "mlir/TableGen/Class.h"
+#include "mlir/TableGen/CodeGenHelpers.h"
 #include "mlir/TableGen/Format.h"
 #include "mlir/TableGen/GenInfo.h"
 #include "mlir/TableGen/Interfaces.h"
@@ -323,7 +324,8 @@ static std::string formatExtraDefinitions(const AttrOrTypeDef &def) {
     extraDefinitions.push_back(*extraDef);
   }
   FmtContext ctx = FmtContext().addSubst("cppClass", def.getCppClassName());
-  return tgfmt(llvm::join(extraDefinitions, "\n"), &ctx).str();
+  return tgfmtOrFatal(FmtOrigin::at(def.getLoc(), "attribute/type template"),
+                      llvm::join(extraDefinitions, "\n"), ctx);
 }
 
 void DefGen::emitTopLevelDeclarations() {
@@ -403,7 +405,11 @@ void DefGen::emitInvariantsVerifierImpl() {
     FmtContext ctx;
     // Note: Skip over the first method parameter (`emitError`).
     ctx.withSelf(builderParams[it.index() + 1].getName());
-    std::string condition = tgfmt(constraint->getConditionTemplate(), &ctx);
+    std::string condition =
+        tgfmtOrFatal(FmtOrigin::at(constraint->getDef().getLoc(),
+                                   "parameter constraint predicate")
+                         .withUse(def.getLoc(), "attribute/type verifier"),
+                     constraint->getConditionTemplate(), ctx);
     verifier->body() << formatv(patternParameterVerificationCode, condition,
                                 param.getName(), constraint->getSummary())
                      << "\n";
@@ -418,12 +424,17 @@ void DefGen::emitInvariantsVerifierImpl() {
     }
     for (const Trait &trait : def.getTraits()) {
       if (auto *t = dyn_cast<PredTrait>(&trait)) {
-        verifier->body() << tgfmt(
+        verifier->body() << tgfmtOrFatal(
+            FmtOrigin::at(def.getLoc(), "attribute/type template"),
             "if (!($0)) {\n"
             "  emitError() << \"failed to verify that $1\";\n"
             "  return ::mlir::failure();\n"
             "}\n",
-            &traitCtx, tgfmt(t->getPredTemplate(), &traitCtx), t->getSummary());
+            traitCtx,
+            tgfmtOrFatal(FmtOrigin::at(t->getDef().getLoc(), "trait predicate")
+                             .withUse(def.getLoc(), "attribute/type verifier"),
+                         t->getPredTemplate(), traitCtx),
+            t->getSummary());
       }
     }
   }
@@ -621,7 +632,9 @@ void DefGen::emitCustomBuilder(const AttrOrTypeBuilder &builder) {
   ctx.addSubst("_get", "Base::get");
   if (!builder.hasInferredContextParameter())
     ctx.addSubst("_ctxt", "context");
-  std::string bodyStr = tgfmt(*builder.getBody(), &ctx);
+  std::string bodyStr =
+      tgfmtOrFatal(FmtOrigin::at(def.getLoc(), "attribute/type template"),
+                   *builder.getBody(), ctx);
   m->body().indent().getStream().printReindented(bodyStr);
 }
 
@@ -662,7 +675,8 @@ void DefGen::emitCheckedCustomBuilder(const AttrOrTypeBuilder &builder) {
     ctx.addSubst("_ctxt", "context");
   std::string bodyStr = replaceInStr(builder.getBody()->str(), "$_get(",
                                      "Base::getChecked(emitError, ");
-  bodyStr = tgfmt(bodyStr, &ctx);
+  bodyStr = tgfmtOrFatal(FmtOrigin::at(def.getLoc(), "attribute/type template"),
+                         bodyStr, ctx);
   m->body().indent().getStream().printReindented(bodyStr);
 }
 
@@ -764,7 +778,8 @@ void DefGen::emitEquals() {
   const auto eachFn = [&](auto it) {
     FmtContext ctx({{"_lhs", it.value().getName()},
                     {"_rhs", strfmt("std::get<{0}>(tblgenKey)", it.index())}});
-    body << tgfmt(it.value().getComparator(), &ctx);
+    body << tgfmtOrFatal(FmtOrigin::at(def.getLoc(), "attribute/type template"),
+                         it.value().getComparator(), ctx);
   };
   llvm::interleave(llvm::enumerate(params), body, eachFn, ") && (");
 }
@@ -799,7 +814,10 @@ void DefGen::emitConstruct() {
     for (auto &param : params) {
       if (std::optional<StringRef> allocCode = param.getAllocator()) {
         ctx.withSelf(param.getName()).addSubst("_dst", param.getName());
-        body << tgfmt(*allocCode, &ctx) << '\n';
+        body << tgfmtOrFatal(
+                    FmtOrigin::at(def.getLoc(), "attribute/type template"),
+                    *allocCode, ctx)
+             << '\n';
       }
     }
     auto scope =
@@ -912,26 +930,11 @@ protected:
   /// registration hook. Otherwise, no hook is generated.
   bool hasRegistrationHook(ArrayRef<AttrOrTypeDef> defs) const;
 
-  /// Returns the name of the function that registers the defs of `dialect` in
-  /// `partition`, or all defs of `dialect` if `partition` is empty. The name
-  /// contains `registrationName`, or the dialect class name if empty.
-  std::string getRegistrationHookName(const Dialect &dialect,
-                                      StringRef registrationName,
-                                      StringRef partition) const;
-
-  /// Emit the declaration of the hook that registers `defs` with their
-  /// dialect. When generating by partition, also declares the hooks of all
-  /// `partitions`, which the hook of the dialect calls.
-  void emitRegistrationHookDecl(raw_ostream &os, ArrayRef<AttrOrTypeDef> defs,
-                                StringRef registrationName,
-                                ArrayRef<StringRef> partitions);
-
-  /// Emit the definitions of the registration hooks of `defs`. See
-  /// `emitDefs`.
-  void emitRegistrationHooks(ArrayRef<AttrOrTypeDef> defs,
-                             StringRef registrationName,
-                             StringRef selectedPartition,
-                             ArrayRef<StringRef> partitions);
+  /// Returns the kind of the defs for their registration hooks.
+  RegistrationKind getRegistrationKind() const {
+    return isAttrGenerator ? RegistrationKind::Attribute
+                           : RegistrationKind::Type;
+  }
 
   /// The set of def records to emit.
   std::vector<const Record *> defRecords;
@@ -1015,7 +1018,10 @@ bool DefGenerator::emitDecls(StringRef selectedDialect,
     }
 
     if (hasRegistrationHook(defs))
-      emitRegistrationHookDecl(declOs, defs, registrationName, partitions);
+      emitRegistrationHookDecls(declOs, defs.front().getDialect(),
+                                getRegistrationKind(), registrationName,
+                                llvm::to_vector_of<std::string>(partitions),
+                                "partitions");
 
     // When generating by partition, declare the parse and print dispatch
     // functions of the dialect, as well as those of all partitions, which they
@@ -1225,14 +1231,6 @@ std::string DefGenerator::getDispatchName(const Dialect &dialect,
                 kind, getPartitionFunctionSuffix(partition));
 }
 
-std::string DefGenerator::getRegistrationHookName(const Dialect &dialect,
-                                                  StringRef registrationName,
-                                                  StringRef partition) const {
-  return getAttrOrTypeRegistrationHookName(dialect, valueType,
-                                           registrationName) +
-         getPartitionFunctionSuffix(partition);
-}
-
 SmallVector<StringRef> DefGenerator::selectPartition(
     StringRef selectedPartition, SmallVectorImpl<AttrOrTypeDef> &defs,
     SmallVectorImpl<AttrOrTypeDef> *otherPartitionDefs) {
@@ -1422,79 +1420,6 @@ bool DefGenerator::hasRegistrationHook(ArrayRef<AttrOrTypeDef> defs) const {
                          : dialect.useDefaultTypeRegistration();
 }
 
-void DefGenerator::emitRegistrationHookDecl(raw_ostream &os,
-                                            ArrayRef<AttrOrTypeDef> defs,
-                                            StringRef registrationName,
-                                            ArrayRef<StringRef> partitions) {
-  Dialect dialect = defs.front().getDialect();
-  std::string dialectClass = dialect.getCppClassName();
-  static constexpr StringLiteral hookDecl = "void {0}({1} *dialect);\n";
-  os << "class " << dialectClass << ";\n";
-  if (partitions.empty())
-    os << llvm::formatv(
-        "/// Registers the {0}s defined in this file with `dialect`.\n",
-        valueType.lower());
-  else
-    os << llvm::formatv(
-        "/// Registers the {0}s of all partitions with `dialect`.\n",
-        valueType.lower());
-  os << llvm::formatv(hookDecl,
-                      getRegistrationHookName(dialect, registrationName, ""),
-                      dialectClass);
-  for (StringRef partition : partitions)
-    os << llvm::formatv(
-        hookDecl, getRegistrationHookName(dialect, registrationName, partition),
-        dialectClass);
-}
-
-/// Emit the hooks that register the defs with their dialect. Registering
-/// requires the definitions of the storage classes, so the hooks are defined
-/// alongside the defs. Every set of defs of a dialect must hence use a distinct
-/// `registrationName` (e.g. the defs of dialect extensions). When generating
-/// by partition, the hook of the partition is emitted, and the first partition
-/// by name also emits the hook that calls the hooks of all partitions.
-void DefGenerator::emitRegistrationHooks(ArrayRef<AttrOrTypeDef> defs,
-                                         StringRef registrationName,
-                                         StringRef selectedPartition,
-                                         ArrayRef<StringRef> partitions) {
-  if (!hasRegistrationHook(defs))
-    return;
-
-  Dialect dialect = defs.front().getDialect();
-  std::string dialectClass = dialect.getCppClassName();
-  DialectNamespaceEmitter ns(os, dialect);
-  static constexpr StringLiteral hookDef = "void {0}({1} *dialect) {{\n";
-  auto emitInserts = [&] {
-    for (const AttrOrTypeDef &def : defs)
-      os << llvm::formatv("  ::mlir::Abstract{0}::insert<{1}>(*dialect);\n",
-                          valueType, def.getCppClassName());
-    os << "}\n";
-  };
-  if (selectedPartition.empty()) {
-    os << llvm::formatv(hookDef,
-                        getRegistrationHookName(dialect, registrationName, ""),
-                        dialectClass);
-    emitInserts();
-    return;
-  }
-
-  if (partitions.front() == selectedPartition) {
-    os << llvm::formatv(hookDef,
-                        getRegistrationHookName(dialect, registrationName, ""),
-                        dialectClass);
-    for (StringRef partition : partitions)
-      os << "  " << dialect.getCppNamespace() << "::"
-         << getRegistrationHookName(dialect, registrationName, partition)
-         << "(dialect);\n";
-    os << "}\n";
-  }
-  os << llvm::formatv(
-      hookDef,
-      getRegistrationHookName(dialect, registrationName, selectedPartition),
-      dialectClass);
-  emitInserts();
-}
-
 /// Headers declaring the C++ constructs used by every generated attribute or
 /// type definition, beyond those already included by the declarations.
 static constexpr StringRef attrOrTypeDefIncludes[] = {
@@ -1537,7 +1462,19 @@ bool DefGenerator::emitDefs(StringRef selectedDialect,
          << def.getDialect().getCppNamespace() << "::" << def.getCppClassName()
          << ")\n";
   }
-  emitRegistrationHooks(defs, registrationName, selectedPartition, partitions);
+
+  // Registering requires the definitions of the storage classes, so the hooks
+  // are defined alongside the defs.
+  if (hasRegistrationHook(defs)) {
+    Dialect dialect = defs.front().getDialect();
+    DialectNamespaceEmitter ns(os, dialect);
+    emitRegistrationHookDefs(
+        os, dialect, getRegistrationKind(), registrationName, selectedPartition,
+        llvm::to_vector_of<std::string>(partitions),
+        llvm::map_to_vector(defs, [](const AttrOrTypeDef &def) {
+          return def.getCppClassName().str();
+        }));
+  }
 
   // Only the first partition by name defines the parser/printer of the
   // dialect.
@@ -1654,7 +1591,9 @@ return ({3});
   for (Constraint constr : constraints) {
     FmtContext ctx;
     ctx.withSelf(selfName);
-    std::string condition = tgfmt(constr.getConditionTemplate(), &ctx);
+    std::string condition = tgfmtOrFatal(
+        FmtOrigin::at(constr.getDef().getLoc(), "constraint predicate"),
+        constr.getConditionTemplate(), ctx);
     os << strfmt(constraintDef, *constr.getCppFunctionName(), parameterTypeName,
                  selfName, condition);
   }

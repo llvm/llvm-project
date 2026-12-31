@@ -20,6 +20,7 @@
 #include "src/__support/CPP/tuple.h"
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/CPP/utility/integer_sequence.h"
+#include "src/__support/endian_internal.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
@@ -43,7 +44,8 @@ LIBC_INLINE_VAR constexpr size_t native_vector_size = 64 / sizeof(T);
 #elif defined(LIBC_TARGET_CPU_HAS_AVX2)
 template <typename T>
 LIBC_INLINE_VAR constexpr size_t native_vector_size = 32 / sizeof(T);
-#elif defined(LIBC_TARGET_CPU_HAS_SSE2) || defined(LIBC_TARGET_CPU_HAS_ARM_NEON)
+#elif defined(LIBC_TARGET_CPU_HAS_SSE2) ||                                     \
+    defined(LIBC_TARGET_CPU_HAS_ARM_NEON) || defined(LIBC_TARGET_CPU_HAS_MVE)
 template <typename T>
 LIBC_INLINE_VAR constexpr size_t native_vector_size = 16 / sizeof(T);
 #else
@@ -199,12 +201,34 @@ LIBC_INLINE constexpr static int find_last_set(simd<T, N> v) {
 template <size_t N>
 LIBC_INLINE constexpr static auto to_bitmask(const simd<bool, N> &m) {
   using bitmask_t = internal::get_as_integer_type_t<simd<bool, N>>;
-  if constexpr (N % CHAR_BIT == 0) {
-    return cpp::bit_cast<bitmask_t>(m);
+  if constexpr (N == sizeof(simd<bool, N>) * CHAR_BIT) {
+    // Bitcasts can only be used safely here if they fit an integer type,
+    // otherwise the unused bits are poison.
+    if constexpr (Endian::IS_LITTLE) {
+      return cpp::bit_cast<bitmask_t>(m);
+    } else {
+      return __builtin_elementwise_bitreverse(cpp::bit_cast<bitmask_t>(m));
+    }
   } else {
     bitmask_t res = 0;
     for (size_t i = 0; i < N; ++i)
       res |= static_cast<bitmask_t>(m[i]) << i;
+    return res;
+  }
+}
+template <size_t N>
+LIBC_INLINE constexpr static simd<bool, N>
+from_bitmask(internal::get_as_integer_type_t<simd<bool, N>> bm) {
+  if constexpr (N == sizeof(simd<bool, N>) * CHAR_BIT) {
+    if constexpr (Endian::IS_LITTLE) {
+      return cpp::bit_cast<simd<bool, N>>(bm);
+    } else {
+      return cpp::bit_cast<simd<bool, N>>(__builtin_elementwise_bitreverse(bm));
+    }
+  } else {
+    simd<bool, N> res{};
+    for (size_t i = 0; i < N; ++i)
+      res[i] = (bm >> i) & 1;
     return res;
   }
 }
@@ -318,8 +342,8 @@ LIBC_INLINE constexpr static T hmax(simd<T, N> v) {
 
 // Accessor helpers.
 template <typename T>
-LIBC_NO_SANITIZE_OOB_ACCESS
-    LIBC_INLINE T constexpr static load(const void *ptr, bool aligned = false) {
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS constexpr static T
+load(const void *ptr, bool aligned = false) {
   if (aligned)
     ptr = __builtin_assume_aligned(ptr, alignof(T));
   T tmp;
@@ -328,14 +352,14 @@ LIBC_NO_SANITIZE_OOB_ACCESS
   return tmp;
 }
 template <typename T, internal::enable_if_simd_t<T> = 0>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE constexpr static void
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS constexpr static void
 store(T v, void *ptr, bool aligned = false) {
   if (aligned)
     ptr = __builtin_assume_aligned(ptr, alignof(T));
   __builtin_memcpy_inline(ptr, &v, sizeof(T));
 }
 template <typename T, internal::enable_if_simd_t<T> = 0>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE constexpr static T
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS constexpr static T
 load_masked(simd<bool, simd_size_v<T>> mask, const void *ptr,
             T passthru = internal::poison<T>(), bool aligned = false) {
   if (aligned)
@@ -344,7 +368,7 @@ load_masked(simd<bool, simd_size_v<T>> mask, const void *ptr,
       mask, reinterpret_cast<const simd_element_type_t<T> *>(ptr), passthru);
 }
 template <typename T, internal::enable_if_simd_t<T> = 0>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE constexpr static void
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS constexpr static void
 store_masked(simd<bool, simd_size_v<T>> mask, T v, void *ptr,
              bool aligned = false) {
   if (aligned)
@@ -353,7 +377,7 @@ store_masked(simd<bool, simd_size_v<T>> mask, T v, void *ptr,
                          reinterpret_cast<simd_element_type_t<T> *>(ptr));
 }
 template <typename T, typename Idx, internal::enable_if_simd_t<T> = 0>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE constexpr static T
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS constexpr static T
 gather(simd<bool, simd_size_v<T>> mask, Idx idx, const void *base,
        bool aligned = false) {
   if (aligned)
@@ -362,7 +386,7 @@ gather(simd<bool, simd_size_v<T>> mask, Idx idx, const void *base,
       mask, idx, reinterpret_cast<const simd_element_type_t<T> *>(base));
 }
 template <typename T, typename Idx, internal::enable_if_simd_t<T> = 0>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE constexpr static void
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS constexpr static void
 scatter(simd<bool, simd_size_v<T>> mask, Idx idx, T v, void *base,
         bool aligned = false) {
   if (aligned)
@@ -371,7 +395,7 @@ scatter(simd<bool, simd_size_v<T>> mask, Idx idx, T v, void *base,
                            reinterpret_cast<simd_element_type_t<T> *>(base));
 }
 template <typename T, internal::enable_if_simd_t<T> = 0>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE constexpr static T
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS constexpr static T
 expand(simd<bool, simd_size_v<T>> mask, const void *ptr,
        T passthru = internal::poison<T>(), bool aligned = false) {
   if (aligned)
@@ -380,7 +404,7 @@ expand(simd<bool, simd_size_v<T>> mask, const void *ptr,
       mask, reinterpret_cast<const simd_element_type_t<T> *>(ptr), passthru);
 }
 template <typename T, internal::enable_if_simd_t<T> = 0>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE constexpr static void
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS constexpr static void
 compress(simd<bool, simd_size_v<T>> mask, T v, void *ptr,
          bool aligned = false) {
   if (aligned)

@@ -37,12 +37,15 @@ getCallConvTarget(const llvm::Triple &triple,
   bool isHLSL = loweringLangOpts && loweringLangOpts.getHlsl();
   bool isOpenMPDevice =
       loweringLangOpts && loweringLangOpts.getOpenmpIsTargetDevice();
-  // AMDGCN-flavored SPIR-V follows the AMDGPU ABI instead. HLSL's integer
-  // promotion rules and resource types are not modeled yet.
-  // FIXME: Lower OpenMP device code once MLIR can translate it afterwards.
-  if (triple.isSPIRV() && triple.getVendor() != llvm::Triple::AMD && !isHLSL &&
-      !isOpenMPDevice)
-    return CallConvTarget::SPIRV;
+  if (triple.isSPIRV()) {
+    // AMDGCN-flavored SPIR-V follows the AMDGPU ABI.
+    if (triple.getVendor() == llvm::Triple::AMD)
+      return CallConvTarget::AMDGPU;
+    // HLSL's integer promotion rules and resource types are not modeled yet.
+    // FIXME: Lower OpenMP device code once MLIR can translate it afterwards.
+    if (!isHLSL && !isOpenMPDevice)
+      return CallConvTarget::SPIRV;
+  }
   return CallConvTarget::None;
 }
 
@@ -182,6 +185,7 @@ void populateCIRPreLoweringPasses(OpPassManager &pm) {
   pm.addPass(createCIREHABILoweringPass());
   pm.addPass(createGotoSolverPass());
   pm.addPass(createCIRFoldEmptyBranchesPass());
+  pm.addNestedPass<cir::FuncOp>(createCIRForwardReturnSlotPass());
 }
 
 } // namespace mlir

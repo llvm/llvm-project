@@ -244,11 +244,7 @@ static std::string computePowerDataLayout(const Triple &T, StringRef ABIName) {
   return Ret;
 }
 
-static std::string computeAMDDataLayout(const Triple &TT) {
-  if (TT.getArch() == Triple::r600)
-    return "e-m:e-p:32:32-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128"
-           "-v192:256-v256:256-v512:512-v1024:1024-v2048:2048-n32:64-S32-A5-G1";
-
+static std::string computeAMDDataLayout() {
   // 32-bit private, local, and region pointers. 64-bit global, constant and
   // flat. 160-bit non-integral fat buffer pointers that include a 128-bit
   // buffer descriptor and a 32-bit offset, which are indexed by 32-bit values
@@ -330,8 +326,14 @@ static std::string computeSystemZDataLayout(const Triple &TT) {
 
   // Special features for z/OS.
   if (TT.isOSzOS()) {
-    // Custom address space for ptr32.
-    Ret += "-p1:32:32";
+    if (TT.isArch64Bit()) {
+      // Custom address space for ptr32.
+      Ret += "-p1:32:32";
+    }
+    if (TT.isArch32Bit()) {
+      // Use 32 bit pointers in 32 bit mode.
+      Ret += "-p:32:32";
+    }
   }
 
   // Make sure that global data has at least 16 bits of alignment by
@@ -438,6 +440,16 @@ static std::string computeSPIRVDataLayout(const Triple &TT) {
          "v512:512-v1024:1024-n8:16:32:64-G1";
 }
 
+static std::string computePISADataLayout(const Triple &) {
+  // Keep pointer specifications sorted by address space: 0-generic, 1-global,
+  // 2-constant, 3-shared, 4-private. Global variables default to address space
+  // 1, and allocas default to address space 4.
+  return "e-p:64:64-p1:64:64-p2:64:64-p3:32:32-p4:32:32-i1:8:8-i8:8:8-"
+         "i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v16:16:16-"
+         "v24:32:32-v32:32:32-v48:64:64-v64:64:64-v96:128:128-"
+         "v128:128:128-v192:256:256-v256:256:256-n16:32:64-S64-G1-A4";
+}
+
 static std::string computeLanaiDataLayout() {
   // Data layout (keep in sync with clang/lib/Basic/Targets.cpp)
   return "E"        // Big endian
@@ -520,8 +532,7 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
   case Triple::ppc64le:
     return computePowerDataLayout(*this, ABIName);
   case Triple::amdgpu:
-  case Triple::r600:
-    return computeAMDDataLayout(*this);
+    return computeAMDDataLayout();
   case Triple::riscv32:
   case Triple::riscv64:
   case Triple::riscv32be:
@@ -532,6 +543,7 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
   case Triple::sparcel:
     return computeSparcDataLayout(*this);
   case Triple::systemz:
+  case Triple::systemz32:
     return computeSystemZDataLayout(*this);
   case Triple::tce:
     return "E-p:32:32:32-i1:8:8-i8:8:32-i16:16:32-i32:32:32-i64:32:32-"
@@ -564,6 +576,8 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
   case Triple::spirv32:
   case Triple::spirv64:
     return computeSPIRVDataLayout(*this);
+  case Triple::pisa:
+    return computePISADataLayout(*this);
   case Triple::lanai:
     return computeLanaiDataLayout();
   case Triple::wasm32:

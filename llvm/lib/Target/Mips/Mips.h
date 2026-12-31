@@ -17,6 +17,7 @@
 #include "MCTargetDesc/MipsMCTargetDesc.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -26,13 +27,6 @@
 #define IsMFLOMFHI(instr)                                                      \
   (instr == Mips::MFLO || instr == Mips::MFLO64 || instr == Mips::MFHI ||      \
    instr == Mips::MFHI64)
-#define IsDIVMULT(instr)                                                       \
-  (instr == Mips::SDIV || instr == Mips::PseudoSDIV || instr == Mips::DSDIV || \
-   instr == Mips::PseudoDSDIV || instr == Mips::UDIV ||                        \
-   instr == Mips::PseudoUDIV || instr == Mips::DUDIV ||                        \
-   instr == Mips::PseudoDUDIV || instr == Mips::MULT ||                        \
-   instr == Mips::PseudoMULT || instr == Mips::DMULT ||                        \
-   instr == Mips::PseudoDMULT)
 
 namespace llvm {
 class FunctionPass;
@@ -96,6 +90,10 @@ class MipsOptimizePICCallPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createMipsOptimizePICCallLegacyPass();
@@ -144,6 +142,10 @@ class MicroMipsSizeReducePass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createMicroMipsSizeReduceLegacyPass();
@@ -153,6 +155,10 @@ class MipsExpandPseudoPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createMipsExpandPseudoLegacyPass();
@@ -162,6 +168,10 @@ class MipsPreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createMipsPreLegalizeCombinerLegacyPass();
@@ -175,6 +185,10 @@ public:
       : IsOptNone(IsOptNone) {}
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 
 FunctionPass *createMipsPostLegalizeCombinerLegacyPass(bool IsOptNone);
@@ -184,6 +198,10 @@ class MipsMulMulBugFixPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createMipsMulMulBugFixLegacyPass();

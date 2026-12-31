@@ -210,10 +210,6 @@ struct LinalgTilingOptions {
   /// proper interaction with folding.
   LinalgTilingOptions &setTileSizes(ArrayRef<int64_t> ts);
 
-  /// Tile all dynamic dimensions by 1. I.e., scalarize those dimensions.
-  /// Note: `scalarizeDynamicDims` and `setTileSizes` cannot be used together.
-  LinalgTilingOptions &scalarizeDynamicDims();
-
   /// The interchange vector to reorder the tiled loops.
   SmallVector<unsigned, 4> interchangeVector = {};
 
@@ -1376,9 +1372,17 @@ struct PackResult {
 };
 /// Implement packing of a single LinalgOp by `packedSizes`.
 /// There must be one packedSizes entry per `linalgOp` iterator.
-/// Return the packed Linalg op on success, failure otherwise.
-FailureOr<PackResult> pack(RewriterBase &rewriter, linalg::LinalgOp linalgOp,
-                           ArrayRef<OpFoldResult> packedSizes);
+/// If `operandsToPack` is set, only the operands it lists (operand numbers,
+/// inputs first) are packed. The others keep their in-memory layout and are
+/// reshaped with a `tensor.expand_shape` instead. Their dynamic packed
+/// dimensions are rejected unless the packed size is 1 or
+/// `assumeDynamicDimsDivisible` is set. See `transform.structured.pack`. Return
+/// the packed Linalg op on success, failure otherwise.
+FailureOr<PackResult>
+pack(RewriterBase &rewriter, linalg::LinalgOp linalgOp,
+     ArrayRef<OpFoldResult> packedSizes,
+     std::optional<ArrayRef<int64_t>> operandsToPack = std::nullopt,
+     bool assumeDynamicDimsDivisible = false);
 
 /// Struct to hold the result of a `packTranspose` call.
 struct PackTransposeResult {

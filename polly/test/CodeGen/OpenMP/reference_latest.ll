@@ -39,5 +39,5 @@ while.end:
 
 ; CHECK-LABEL: define internal void @reference_latest_polly_subfn(ptr %polly.par.userContext)
 
-; CHECK:      %polly.access.polly.subfunc.arg. = getelementptr double, ptr %polly.subfunc.arg., i64 %{{[0-9]+}}
+; CHECK:      %polly.access.polly.subfunc.arg. = getelementptr [8 x i8], ptr %polly.subfunc.arg., i64 %{{[0-9]+}}
 ; CHECK-NEXT: store double %p_add{{[0-9]*}}, ptr %polly.access.polly.subfunc.arg.
