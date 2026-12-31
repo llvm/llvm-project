@@ -4280,7 +4280,6 @@ bool X86DAGToDAGISel::matchBitExtract(SDNode *Node) {
 
   MVT NVT = Node->getSimpleValueType(0);
 
-  // Only supported for 8, 16, 32 and 64 bits.
   if (NVT != MVT::i8 && NVT != MVT::i16 && NVT != MVT::i32 && NVT != MVT::i64)
     return false;
 
