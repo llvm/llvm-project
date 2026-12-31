@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "AMDGPUSubtarget.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/InstructionSimplify.h"
@@ -529,16 +530,22 @@ AMDGPULowerKernelAttributesPass::run(Function &F, FunctionAnalysisManager &AM) {
   bool IsV5OrAbove =
       AMDGPU::getAMDHSACodeObjectVersion(*F.getParent()) >= AMDGPU::AMDHSA_COV5;
   Function *BasePtr = getBasePtrIntrinsic(*F.getParent(), IsV5OrAbove);
-
-  if (!BasePtr) // ImplicitArgPtr/DispatchPtr not used.
-    return PreservedAnalyses::all();
+  auto MaxNumWorkgroups =
+      AMDGPU::getIntegerVecAttribute(F, "amdgpu-max-num-workgroups",
+                                     /*Size=*/3, /*DefaultVal=*/0);
+  const auto ClusterDims = AMDGPU::ClusterDimsAttr::get(F);
 
   bool Changed = false;
   for (Instruction &I : instructions(F)) {
-    if (CallInst *CI = dyn_cast<CallInst>(&I)) {
-      if (CI->getCalledFunction() == BasePtr)
-        Changed |= processUse(CI, IsV5OrAbove);
-    }
+    auto *CI = dyn_cast<CallInst>(&I);
+    if (!CI)
+      continue;
+
+    if (BasePtr && CI->getCalledFunction() == BasePtr)
+      Changed |= processUse(CI, IsV5OrAbove);
+
+    Changed |= AMDGPUSubtarget::annotateGridIDRange(*CI, MaxNumWorkgroups,
+                                                    ClusterDims);
   }
 
   return !Changed ? PreservedAnalyses::all()
