@@ -1162,9 +1162,10 @@ struct NVGPUTmaAsyncLoadOpLowering
     rewriter.replaceOpWithNewOp<NVVM::CpAsyncBulkTensorGlobalToSharedClusterOp>(
         op, dest, adaptor.getTensorMapDescriptor(), coords, barrier,
         ValueRange{}, adaptor.getMulticastMask(), Value{},
-        NVVM::TMALoadMode::TILE, // default is TILE mode
-        false,                   // default is cluster-scope
-        nullptr,                 // default is no cta-group
+        NVVM::TMALoadMode::TILE,     // default is TILE mode
+        false,                       // default is cluster-scope
+        nullptr,                     // default is no cta-group
+        NVVM::ValidatePattern::NONE, // default is disabled reporting
         adaptor.getPredicate());
     return success();
   }

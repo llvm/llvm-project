@@ -233,6 +233,9 @@ LogicalResult CpAsyncBulkTensorGlobalToSharedClusterOp::verify() {
     if (mode != TMALoadMode::TILE && mode != TMALoadMode::IM2COL)
       return emitError(
           "Predicate is supported only for Tile and Im2col modes.");
+    if (getValidatePattern() != ValidatePattern::NONE)
+      return emitOpError(
+          "data-validity reporting is not supported with predicate");
   } else { // Intrinsics-based lowering
     NVVMMemorySpace expectedAS =
         isCTAOnly ? NVVMMemorySpace::Shared : NVVMMemorySpace::SharedCluster;
@@ -508,8 +511,8 @@ mlir::NVVM::IDArgPair CpAsyncBulkGlobalToSharedClusterOp::getIntrinsicIDAndArgs(
     args.push_back(builder.getInt1(hasCacheHint));     // flag_ch
   }
 
-  // flag_valid_pattern = disabled.
-  args.push_back(builder.getInt32(0));
+  args.push_back(
+      builder.getInt32(static_cast<int32_t>(thisOp.getValidatePattern())));
 
   llvm::Intrinsic::ID id =
       isSharedCTA
@@ -598,8 +601,8 @@ CpAsyncBulkTensorGlobalToSharedClusterOp::getIntrinsicIDAndArgs(
   llvm::Value *cg =
       llvm::ConstantInt::get(llvm::Type::getInt32Ty(mt.getLLVMContext()), val);
 
-  // flag_valid_pattern = disabled
-  llvm::Value *flagValidPattern = builder.getInt32(0);
+  llvm::Value *flagValidPattern =
+      builder.getInt32(static_cast<int32_t>(thisOp.getValidatePattern()));
 
   if (!isCTAOnly) {
     // For shared::cluster, all the arguments that we build are applicable.
