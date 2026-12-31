@@ -1893,6 +1893,19 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
   return getFPClassConstant(I->getType(), Known);
 }
 
+// Do not break up the canonical self forms such as fadd(x, x). Replace both
+// matching operands together to preserve stronger deductions for the self
+// forms.
+static void replaceSelfFPOperandUses(InstCombinerImpl &IC, Instruction *I,
+                                     unsigned OpNo, Value *NewVal) {
+  if (I->getOpcode() != Instruction::FAdd)
+    return;
+  if (I->getOperand(0) != I->getOperand(1))
+    return;
+
+  IC.replaceUse(I->getOperandUse(OpNo == 0 ? 1 : 0), NewVal);
+}
+
 bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
                                                FPClassTest DemandedMask,
                                                KnownFPClass &Known,
@@ -1933,6 +1946,7 @@ bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
     if (!FoldedToConst || FoldedToConst == V)
       return false;
 
+    replaceSelfFPOperandUses(*this, I, OpNo, FoldedToConst);
     replaceUse(U, FoldedToConst);
     return true;
   }
@@ -1963,6 +1977,7 @@ bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
   if (Instruction *OpInst = dyn_cast<Instruction>(U))
     salvageDebugInfo(*OpInst);
 
+  replaceSelfFPOperandUses(*this, I, OpNo, NewVal);
   replaceUse(U, NewVal);
   return true;
 }
