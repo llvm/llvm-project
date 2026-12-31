@@ -17,6 +17,7 @@
 #include "clang/AST/Type.h"
 #include "clang/Basic/LLVM.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
 
@@ -133,9 +134,10 @@ class CodeGenTBAA {
   /// This maps TBAA access descriptors to tag nodes.
   llvm::DenseMap<TBAAAccessInfo, llvm::MDNode *> AccessTagMetadataCache;
 
-  /// StructMetadataCache - This maps clang::Types to llvm::MDNodes describing
-  /// them for struct assignments.
-  llvm::DenseMap<const Type *, llvm::MDNode *> StructMetadataCache;
+  /// A may_alias typedef needs different field tags from its canonical type.
+  /// A null entry means the type cannot be described by !tbaa.struct.
+  using StructMetadataKey = llvm::PointerIntPair<const Type *, 1, bool>;
+  llvm::DenseMap<StructMetadataKey, llvm::MDNode *> StructMetadataCache;
 
   llvm::MDNode *Root;
   llvm::MDNode *Char;

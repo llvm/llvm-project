@@ -455,16 +455,19 @@ CodeGenTBAA::getTBAAStructInfo(QualType QTy) {
     return nullptr;
 
   const Type *Ty = Context.getCanonicalType(QTy).getTypePtr();
+  bool MayAlias = CodeGenUtils::typeHasMayAlias(QTy);
+  StructMetadataKey Key(Ty, MayAlias);
+  auto [I, Inserted] = StructMetadataCache.try_emplace(Key);
+  if (!Inserted)
+    return I->second;
 
-  if (llvm::MDNode *N = StructMetadataCache[Ty])
-    return N;
-
+  DEBUG_WITH_TYPE("codegen-tbaa", llvm::dbgs()
+                                      << "Collecting !tbaa.struct fields for "
+                                      << QTy << '\n');
   SmallVector<llvm::MDBuilder::TBAAStructField, 4> Fields;
-  if (CollectFields(0, QTy, Fields, CodeGenUtils::typeHasMayAlias(QTy)))
-    return MDHelper.createTBAAStructNode(Fields);
-
-  // For now, handle any other kind of type conservatively.
-  return StructMetadataCache[Ty] = nullptr;
+  if (CollectFields(0, QTy, Fields, MayAlias))
+    I->second = MDHelper.createTBAAStructNode(Fields);
+  return I->second;
 }
 
 llvm::MDNode *CodeGenTBAA::getBaseTypeInfoHelper(const Type *Ty) {
