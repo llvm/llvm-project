@@ -37,6 +37,10 @@ endif()
 # Default to C++17
 set(CMAKE_CXX_STANDARD 17)
 
+# CMake 4.5 also builds the std module when scanning is enabled, which fails in
+# full build mode. Disable automatic module scanning.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules")
 
 # The top-level source directory.

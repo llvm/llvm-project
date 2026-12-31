@@ -127,6 +127,11 @@ public:
     /// Original IR callsite corresponding to this call, if available.
     const CallBase *CB = nullptr;
 
+    /// The functions that the call can call. It is empty if they are not
+    /// known. They come from the !callees metadata of the call, but the target
+    /// can change them.
+    SmallVector<Function *, 4> Callees;
+
     /// The auth-call information in the "ptrauth" bundle, if present.
     std::optional<PtrAuthInfo> PAI;
 
@@ -451,6 +456,11 @@ protected:
                          SmallVectorImpl<ArgInfo> &InArgs,
                          ValueAssigner &CalleeAssigner,
                          ValueAssigner &CallerAssigner) const;
+
+  /// Record the call site info of \p Call, the call instruction that the
+  /// target created for \p Info, if the function needs it. The info has the
+  /// callees of \p Info.
+  void addCallSiteInfo(MachineInstr &Call, const CallLoweringInfo &Info) const;
 
 public:
   CallLowering(const TargetLowering *TLI) : TLI(TLI) {}

@@ -12,6 +12,7 @@
 #include "LeonPasses.h"
 #include "Sparc.h"
 #include "SparcSubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -357,6 +358,8 @@ bool SparcErrataWorkaroundLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 SparcErrataWorkaroundPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   return runErrataWorkaroundOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()
                    .preserveSet<CFGAnalyses>()
