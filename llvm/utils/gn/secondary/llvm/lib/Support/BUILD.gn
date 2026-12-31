@@ -109,6 +109,7 @@ static_library("Support") {
     "IntervalMap.cpp",
     "JSON.cpp",
     "Jobserver.cpp",
+    "KCFIHash.cpp",
     "KnownBits.cpp",
     "KnownFPClass.cpp",
     "LEB128.cpp",

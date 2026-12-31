@@ -6,14 +6,22 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// Helpers for computing the 32-bit KCFI type ID from a mangled type name.
+// Helpers for computing the 32-bit KCFI type ID from a mangled type name and
+// configuring the KCFI hash algorithm.
+//
+// This lives in Support rather than Transforms/Utils because KCFIHashAlgorithm
+// is embedded in Clang frontend options (clang/Basic/CodeGenOptions.h), while
+// the hash helpers are shared between Clang code generation (clang/CodeGen)
+// and LLVM IR transforms (llvm/Transforms/Utils), and the implementation
+// depends only on Support.
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_TRANSFORMS_UTILS_KCFIHASH_H
-#define LLVM_TRANSFORMS_UTILS_KCFIHASH_H
+#ifndef LLVM_SUPPORT_KCFIHASH_H
+#define LLVM_SUPPORT_KCFIHASH_H
 
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Compiler.h"
 #include <cstdint>
 
 namespace llvm {
@@ -34,4 +42,4 @@ LLVM_ABI uint32_t getKCFITypeID(StringRef MangledTypeName,
 
 } // end namespace llvm
 
-#endif // LLVM_TRANSFORMS_UTILS_KCFIHASH_H
+#endif // LLVM_SUPPORT_KCFIHASH_H

@@ -235,6 +235,7 @@ add_llvm_component_library(LLVMSupport
   IntervalMap.cpp
   Jobserver.cpp
   JSON.cpp
+  KCFIHash.cpp
   KnownBits.cpp
   KnownFPClass.cpp
   LEB128.cpp

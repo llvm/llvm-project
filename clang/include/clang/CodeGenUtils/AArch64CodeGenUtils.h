@@ -12,8 +12,8 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_CLANG_BASIC_AARCH64CODEGENUTILS_H
-#define LLVM_CLANG_BASIC_AARCH64CODEGENUTILS_H
+#ifndef LLVM_CLANG_CODEGENUTILS_AARCH64CODEGENUTILS_H
+#define LLVM_CLANG_CODEGENUTILS_AARCH64CODEGENUTILS_H
 
 #include "clang/Basic/TargetBuiltins.h"
 #include "llvm/IR/Intrinsics.h"

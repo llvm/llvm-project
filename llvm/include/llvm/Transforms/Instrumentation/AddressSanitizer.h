@@ -14,8 +14,8 @@
 #define LLVM_TRANSFORMS_INSTRUMENTATION_ADDRESSSANITIZER_H
 
 #include "llvm/IR/PassManager.h"
+#include "llvm/Support/AddressSanitizerOptions.h"
 #include "llvm/Support/Compiler.h"
-#include "llvm/Transforms/Instrumentation/AddressSanitizerOptions.h"
 
 namespace llvm {
 class Module;

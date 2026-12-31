@@ -5,27 +5,35 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-// This file defines data types used to set Address Sanitizer options.
+//
+// This file defines data types used to configure AddressSanitizer options.
+//
+// It lives in Support rather than Transforms/Instrumentation because these
+// enums are shared across Clang frontend options and diagnostics (clang/Basic,
+// clang/Driver), Clang code generation (clang/CodeGen), and the LLVM
+// AddressSanitizer instrumentation pass (llvm/Transforms/Instrumentation).
+//
 //===----------------------------------------------------------------------===//
-#ifndef LLVM_TRANSFORMS_INSTRUMENTATION_ADDRESSSANITIZEROPTIONS_H
-#define LLVM_TRANSFORMS_INSTRUMENTATION_ADDRESSSANITIZEROPTIONS_H
+
+#ifndef LLVM_SUPPORT_ADDRESSSANITIZEROPTIONS_H
+#define LLVM_SUPPORT_ADDRESSSANITIZEROPTIONS_H
 
 namespace llvm {
 
-/// Types of ASan module destructors supported
+/// Types of ASan module destructors supported.
 enum class AsanDtorKind {
   None,    ///< Do not emit any destructors for ASan
   Global,  ///< Append to llvm.global_dtors
   Invalid, ///< Not a valid destructor Kind.
 };
 
-/// Types of ASan module constructors supported
+/// Types of ASan module constructors supported.
 enum class AsanCtorKind {
   None,
-  Global
+  Global,
 };
 
-/// Mode of ASan detect stack use after return
+/// Mode of ASan detect stack use after return.
 enum class AsanDetectStackUseAfterReturnMode {
   Never,   ///< Never detect stack use after return.
   Runtime, ///< Detect stack use after return if not disabled runtime with
@@ -36,4 +44,4 @@ enum class AsanDetectStackUseAfterReturnMode {
 
 } // namespace llvm
 
-#endif
+#endif // LLVM_SUPPORT_ADDRESSSANITIZEROPTIONS_H
