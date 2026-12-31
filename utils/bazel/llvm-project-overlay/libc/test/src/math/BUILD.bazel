@@ -18,6 +18,7 @@ math_mpfr_test(
         "//libc/src/__support:common",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:acos_double_eval",
+        "//libc/src/__support/math:acos_double_eval_fast",
     ],
 )
 
@@ -40,6 +41,7 @@ math_mpfr_test(
         "//libc/src/__support:common",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:asin_double_eval",
+        "//libc/src/__support/math:asin_double_eval_fast",
     ],
 )
 

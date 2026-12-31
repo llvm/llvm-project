@@ -23,11 +23,33 @@ add_header_library(
 )
 
 add_header_library(
+  acos_double_eval_fast
+  HDRS
+    acos_double_eval_fast.h
+  DEPENDS
+    .asin_double_utils
+    .asin_utils
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.fp_bitwise
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.sqrt
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
   acos
   HDRS
     acos.h
   DEPENDS
     .acos_double_eval
+    .acos_double_eval_fast
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
 )
@@ -243,11 +265,33 @@ add_header_library(
 )
 
 add_header_library(
+  asin_double_eval_fast
+  HDRS
+    asin_double_eval_fast.h
+  DEPENDS
+    .asin_double_utils
+    .asin_utils
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.fp_bitwise
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.sqrt
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
   asin
   HDRS
     asin.h
   DEPENDS
     .asin_double_eval
+    .asin_double_eval_fast
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
 )

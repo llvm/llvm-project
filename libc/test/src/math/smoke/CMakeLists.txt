@@ -5389,6 +5389,7 @@ add_fp_unittest(
     libc.src.__support.macros.attributes
     libc.src.__support.macros.optimization
     libc.src.__support.math.asin_double_eval
+    libc.src.__support.math.asin_double_eval_fast
     libc.src.math.asin
 )
 
@@ -5457,6 +5458,7 @@ add_fp_unittest(
     libc.src.__support.macros.attributes
     libc.src.__support.macros.optimization
     libc.src.__support.math.acos_double_eval
+    libc.src.__support.math.acos_double_eval_fast
     libc.src.math.acos
 )
 
