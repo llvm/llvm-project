@@ -320,6 +320,10 @@ class RISCVPostLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 
 FunctionPass *createRISCVPostLegalizerCombinerLegacyPass();
@@ -330,6 +334,10 @@ class RISCVO0PreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVO0PreLegalizerCombinerLegacyPass();
@@ -340,6 +348,10 @@ class RISCVPreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVPreLegalizerCombinerLegacyPass();

@@ -77,7 +77,13 @@ math_test(
 
 math_test(name = "atan2l")
 
-math_test(name = "atan")
+math_test(
+    name = "atan",
+    deps = [
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:atan_double_eval",
+    ],
+)
 
 math_test(
     name = "atanbf16",

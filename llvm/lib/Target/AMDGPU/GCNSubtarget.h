@@ -782,8 +782,6 @@ public:
   /// values.
   bool hasSignedScratchOffsets() const { return getGeneration() >= GFX12; }
 
-  bool hasINVWBL2WaitCntRequirement() const { return HasGFX1250Insts; }
-
   bool hasVOPD3() const { return HasGFX1250Insts; }
 
   // \returns ture if target has S_GET_SHADER_CYCLES_U64 instruction.
@@ -1035,7 +1033,7 @@ public:
   /// accesses that must never be repeated in the event of a page fault/re-try.
   /// Atomic stores/rmw and all volatile accesses fall under this criteria.
   bool requiresWaitXCntForSingleAccessInstructions() const {
-    return HasGFX1250Insts;
+    return hasWaitXcnt() && isXNACKEnabled();
   }
 
   /// \returns the number of significant bits in the immediate field of the
