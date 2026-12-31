@@ -284,6 +284,9 @@ llvm::Error BaseRequestHandler::LaunchProcess(
 }
 
 void BaseRequestHandler::PrintWelcomeMessage() const {
+  if (dap.options.quiet)
+    return;
+
   std::string message;
   llvm::raw_string_ostream OS(message);
 
@@ -313,6 +316,9 @@ void BaseRequestHandler::PrintWelcomeMessage() const {
 }
 
 void BaseRequestHandler::PrintIntroductionMessage() const {
+  if (dap.options.quiet)
+    return;
+
   std::string msg;
   llvm::raw_string_ostream os(msg);
   if (dap.target && dap.target.GetExecutable()) {

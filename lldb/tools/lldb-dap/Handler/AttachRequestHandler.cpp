@@ -72,7 +72,8 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
   if (Error err = dap.RunPreRunCommands())
     return err;
 
-  if ((args.pid == LLDB_INVALID_PROCESS_ID ||
+  if (!dap.options.quiet &&
+      (args.pid == LLDB_INVALID_PROCESS_ID ||
        args.gdbRemotePort == LLDB_DAP_INVALID_PORT) &&
       args.waitFor && !args.configuration.program.empty())
     dap.SendOutput(

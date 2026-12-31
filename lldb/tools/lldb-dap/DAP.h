@@ -89,6 +89,9 @@ struct SessionOptions {
 
   /// Whether to source .lldbinit files.
   bool load_lldbinit = true;
+
+  /// Whether to keep lldb-dap's own messages out of the debug console.
+  bool quiet = false;
 };
 
 using DAPTransport = lldb_private::transport::JSONTransport<ProtocolDescriptor>;
