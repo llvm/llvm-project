@@ -38,10 +38,10 @@ public:
   bool isA(const void *ClassID) const override { return ClassID == &ID; }
   static bool classof(const TypeSystem *ts) { return ts->isA(&ID); }
 
-  ConstString DeclGetName(void *opaque_decl) override;
+  std::string DeclGetName(void *opaque_decl) override;
   CompilerType GetTypeForDecl(void *opaque_decl) override;
-  ConstString DeclContextGetName(void *opaque_decl_ctx) override;
-  ConstString DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override;
+  std::string DeclContextGetName(void *opaque_decl_ctx) override;
+  std::string DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override;
   bool DeclContextIsClassMethod(void *opaque_decl_ctx) override;
   bool DeclContextIsContainedInLookup(void *opaque_decl_ctx,
                                       void *other_opaque_decl_ctx) override;
@@ -86,9 +86,9 @@ public:
   unsigned GetPtrAuthKey(lldb::opaque_compiler_type_t type) override;
   unsigned GetPtrAuthDiscriminator(lldb::opaque_compiler_type_t type) override;
   bool GetPtrAuthAddressDiversity(lldb::opaque_compiler_type_t type) override;
-  ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetTypeName(lldb::opaque_compiler_type_t type,
                           bool BaseOnly) override;
-  ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type) override;
+  std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type) override;
   uint32_t GetTypeInfo(lldb::opaque_compiler_type_t type,
                        CompilerType *pointee_or_element_compiler_type) override;
   lldb::LanguageType
@@ -157,6 +157,9 @@ public:
                                 llvm::StringRef name,
                                 bool omit_empty_base_classes,
                                 std::vector<uint32_t> &child_indexes) override;
+#ifndef NDEBUG
+  LLVM_DUMP_METHOD void dump(lldb::opaque_compiler_type_t type) const override;
+#endif
   bool DumpTypeValue(lldb::opaque_compiler_type_t type, Stream &s,
                      lldb::Format format, const DataExtractor &data,
                      lldb::offset_t data_offset, size_t data_byte_size,

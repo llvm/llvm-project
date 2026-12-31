@@ -347,12 +347,6 @@ define amdgpu_ps void @prefetch_data_sgpr_vgpr_offset_global(ptr addrspace(1) in
 ; SPREFETCH-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
 ; SPREFETCH-GISEL-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
 ; SPREFETCH-GISEL-NEXT:    s_endpgm
-; GFX12-LABEL: prefetch_data_sgpr_vgpr_offset_global:
-; GFX12:       ; %bb.0: ; %entry
-; GFX12-NEXT:    s_endpgm
-; GFX11-LABEL: prefetch_data_sgpr_vgpr_offset_global:
-; GFX11:       ; %bb.0: ; %entry
-; GFX11-NEXT:    s_endpgm
 entry:
   %gep = getelementptr i8, ptr addrspace(1) %ptr, i32 %offset
   tail call void @llvm.prefetch.p1(ptr addrspace(1) %gep, i32 0, i32 0, i32 1)
@@ -410,12 +404,6 @@ define amdgpu_ps void @prefetch_data_sgpr_vgpr_offset_flat(ptr inreg %ptr, i32 %
 ; SPREFETCH-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
 ; SPREFETCH-GISEL-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
 ; SPREFETCH-GISEL-NEXT:    s_endpgm
-; GFX12-LABEL: prefetch_data_sgpr_vgpr_offset_flat:
-; GFX12:       ; %bb.0: ; %entry
-; GFX12-NEXT:    s_endpgm
-; GFX11-LABEL: prefetch_data_sgpr_vgpr_offset_flat:
-; GFX11:       ; %bb.0: ; %entry
-; GFX11-NEXT:    s_endpgm
 entry:
   %gep1 = getelementptr i8, ptr %ptr, i32 %offset
   %gep2 = getelementptr i8, ptr %gep1, i32 128
@@ -1337,23 +1325,23 @@ entry:
 }
 
 define void @prefetch_data_vgpr_constant_32bit_or_disjoint(i32 %p) #0 {
-; GFX1250-LABEL: prefetch_data_vgpr_constant_32bit_or_disjoint:
-; GFX1250:       ; %bb.0: ; %entry
-; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    v_and_or_b32 v0, v0, 0xffffff00, 64
-; GFX1250-NEXT:    v_mov_b32_e32 v1, 0xffff8000
-; GFX1250-NEXT:    global_prefetch_b8 v[0:1], off scope:SCOPE_SYS
-; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1250-SDAG-LABEL: prefetch_data_vgpr_constant_32bit_or_disjoint:
+; GFX1250-SDAG:       ; %bb.0: ; %entry
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v0, 0xffffff00, v0
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 0xffff8000
+; GFX1250-SDAG-NEXT:    global_prefetch_b8 v[0:1], off offset:64 scope:SCOPE_SYS
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX1250-SPREFETCH-LABEL: prefetch_data_vgpr_constant_32bit_or_disjoint:
-; GFX1250-SPREFETCH:       ; %bb.0: ; %entry
-; GFX1250-SPREFETCH-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1250-SPREFETCH-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-SPREFETCH-NEXT:    v_and_or_b32 v0, v0, 0xffffff00, 64
-; GFX1250-SPREFETCH-NEXT:    v_mov_b32_e32 v1, 0xffff8000
-; GFX1250-SPREFETCH-NEXT:    global_prefetch_b8 v[0:1], off scope:SCOPE_SYS
-; GFX1250-SPREFETCH-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1250-SPREFETCH-SDAG-LABEL: prefetch_data_vgpr_constant_32bit_or_disjoint:
+; GFX1250-SPREFETCH-SDAG:       ; %bb.0: ; %entry
+; GFX1250-SPREFETCH-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SPREFETCH-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SPREFETCH-SDAG-NEXT:    v_and_b32_e32 v0, 0xffffff00, v0
+; GFX1250-SPREFETCH-SDAG-NEXT:    v_mov_b32_e32 v1, 0xffff8000
+; GFX1250-SPREFETCH-SDAG-NEXT:    global_prefetch_b8 v[0:1], off offset:64 scope:SCOPE_SYS
+; GFX1250-SPREFETCH-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX12-NOSPREFETCH-LABEL: prefetch_data_vgpr_constant_32bit_or_disjoint:
 ; GFX12-NOSPREFETCH:       ; %bb.0: ; %entry
@@ -1383,6 +1371,24 @@ define void @prefetch_data_vgpr_constant_32bit_or_disjoint(i32 %p) #0 {
 ; GFX11-NOSPREFETCH:       ; %bb.0: ; %entry
 ; GFX11-NOSPREFETCH-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-NOSPREFETCH-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: prefetch_data_vgpr_constant_32bit_or_disjoint:
+; GFX1250-GISEL:       ; %bb.0: ; %entry
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_and_or_b32 v0, v0, 0xffffff00, 64
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 0xffff8000
+; GFX1250-GISEL-NEXT:    global_prefetch_b8 v[0:1], off scope:SCOPE_SYS
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-SPREFETCH-GISEL-LABEL: prefetch_data_vgpr_constant_32bit_or_disjoint:
+; GFX1250-SPREFETCH-GISEL:       ; %bb.0: ; %entry
+; GFX1250-SPREFETCH-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SPREFETCH-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SPREFETCH-GISEL-NEXT:    v_and_or_b32 v0, v0, 0xffffff00, 64
+; GFX1250-SPREFETCH-GISEL-NEXT:    v_mov_b32_e32 v1, 0xffff8000
+; GFX1250-SPREFETCH-GISEL-NEXT:    global_prefetch_b8 v[0:1], off scope:SCOPE_SYS
+; GFX1250-SPREFETCH-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; SPREFETCH-GISEL-LABEL: prefetch_data_vgpr_constant_32bit_or_disjoint:
 ; SPREFETCH-GISEL:       ; %bb.0: ; %entry
@@ -1558,9 +1564,8 @@ define void @prefetch_data_sgpr_constant_32bit_nuw_offset(ptr addrspace(6) inreg
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-SDAG-NEXT:    s_addk_co_i32 s0, 0x80
 ; GFX1250-SDAG-NEXT:    s_movk_i32 s1, 0x8000
-; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[0:1] scope:SCOPE_SYS
+; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[0:1] offset:128 scope:SCOPE_SYS
 ; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-SPREFETCH-SDAG-LABEL: prefetch_data_sgpr_constant_32bit_nuw_offset:

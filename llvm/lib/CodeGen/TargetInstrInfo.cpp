@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/TargetInstrInfo.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
@@ -206,27 +207,16 @@ MachineInstr *TargetInstrInfo::commuteInstructionImpl(MachineInstr &MI,
   assert(findCommutedOpIndices(MI, CommutableOpIdx1, CommutableOpIdx2) &&
          CommutableOpIdx1 == Idx1 && CommutableOpIdx2 == Idx2 &&
          "TargetInstrInfo::CommuteInstructionImpl(): not commutable operands.");
-  assert(MI.getOperand(Idx1).isReg() && MI.getOperand(Idx2).isReg() &&
-         "This only knows how to commute register operands so far");
+  const MachineOperand &MO1 = MI.getOperand(Idx1);
+  const MachineOperand &MO2 = MI.getOperand(Idx2);
+
+  // A tied operand must remain a register.
+  if ((MO1.isReg() && MO1.isTied() && !MO2.isReg()) ||
+      (MO2.isReg() && MO2.isTied() && !MO1.isReg()))
+    return nullptr;
 
   Register Reg0 = HasDef ? MI.getOperand(0).getReg() : Register();
-  Register Reg1 = MI.getOperand(Idx1).getReg();
-  Register Reg2 = MI.getOperand(Idx2).getReg();
   unsigned SubReg0 = HasDef ? MI.getOperand(0).getSubReg() : 0;
-  unsigned SubReg1 = MI.getOperand(Idx1).getSubReg();
-  unsigned SubReg2 = MI.getOperand(Idx2).getSubReg();
-  bool Reg1IsKill = MI.getOperand(Idx1).isKill();
-  bool Reg2IsKill = MI.getOperand(Idx2).isKill();
-  bool Reg1IsUndef = MI.getOperand(Idx1).isUndef();
-  bool Reg2IsUndef = MI.getOperand(Idx2).isUndef();
-  bool Reg1IsInternal = MI.getOperand(Idx1).isInternalRead();
-  bool Reg2IsInternal = MI.getOperand(Idx2).isInternalRead();
-  // Avoid calling isRenamable for virtual registers since we assert that
-  // renamable property is only queried/set for physical registers.
-  bool Reg1IsRenamable =
-      Reg1.isPhysical() ? MI.getOperand(Idx1).isRenamable() : false;
-  bool Reg2IsRenamable =
-      Reg2.isPhysical() ? MI.getOperand(Idx2).isRenamable() : false;
 
   // For a case like this:
   //   %0.sub = INST %0.sub(tied), %1.sub, implicit-def %0
@@ -246,17 +236,19 @@ MachineInstr *TargetInstrInfo::commuteInstructionImpl(MachineInstr &MI,
   }
 
   // If destination is tied to either of the commuted source register, then
-  // it must be updated.
-  if (HasDef && Reg0 == Reg1 &&
-      MI.getDesc().getOperandConstraint(Idx1, MCOI::TIED_TO) == 0) {
-    Reg2IsKill = false;
-    Reg0 = Reg2;
-    SubReg0 = SubReg2;
-  } else if (HasDef && Reg0 == Reg2 &&
-             MI.getDesc().getOperandConstraint(Idx2, MCOI::TIED_TO) == 0) {
-    Reg1IsKill = false;
-    Reg0 = Reg1;
-    SubReg0 = SubReg1;
+  // it must be updated, and the source operand that ends up in the tied
+  // position must not be a kill.
+  std::optional<unsigned> ClearKillIdx;
+  if (HasDef && MO1.isReg() && Reg0 == MO1.getReg() &&
+      MCID.getOperandConstraint(Idx1, MCOI::TIED_TO) == 0) {
+    Reg0 = MO2.getReg();
+    SubReg0 = MO2.getSubReg();
+    ClearKillIdx = Idx1;
+  } else if (HasDef && MO2.isReg() && Reg0 == MO2.getReg() &&
+             MCID.getOperandConstraint(Idx2, MCOI::TIED_TO) == 0) {
+    Reg0 = MO1.getReg();
+    SubReg0 = MO1.getSubReg();
+    ClearKillIdx = Idx2;
   }
 
   MachineInstr *CommutedMI = nullptr;
@@ -274,22 +266,13 @@ MachineInstr *TargetInstrInfo::commuteInstructionImpl(MachineInstr &MI,
     for (unsigned Idx : UpdateImplicitDefIdx)
       CommutedMI->getOperand(Idx).setReg(Reg0);
   }
-  CommutedMI->getOperand(Idx2).setReg(Reg1);
-  CommutedMI->getOperand(Idx1).setReg(Reg2);
-  CommutedMI->getOperand(Idx2).setSubReg(SubReg1);
-  CommutedMI->getOperand(Idx1).setSubReg(SubReg2);
-  CommutedMI->getOperand(Idx2).setIsKill(Reg1IsKill);
-  CommutedMI->getOperand(Idx1).setIsKill(Reg2IsKill);
-  CommutedMI->getOperand(Idx2).setIsUndef(Reg1IsUndef);
-  CommutedMI->getOperand(Idx1).setIsUndef(Reg2IsUndef);
-  CommutedMI->getOperand(Idx2).setIsInternalRead(Reg1IsInternal);
-  CommutedMI->getOperand(Idx1).setIsInternalRead(Reg2IsInternal);
-  // Avoid calling setIsRenamable for virtual registers since we assert that
-  // renamable property is only queried/set for physical registers.
-  if (Reg1.isPhysical())
-    CommutedMI->getOperand(Idx2).setIsRenamable(Reg1IsRenamable);
-  if (Reg2.isPhysical())
-    CommutedMI->getOperand(Idx1).setIsRenamable(Reg2IsRenamable);
+  // A new or cloned instruction that has not been inserted into a function
+  // has no use-def lists to update.
+  MachineRegisterInfo *MRI =
+      CommutedMI->getParent() ? &CommutedMI->getMF()->getRegInfo() : nullptr;
+  CommutedMI->swapOperands(Idx1, Idx2, MRI);
+  if (ClearKillIdx)
+    CommutedMI->getOperand(*ClearKillIdx).setIsKill(false);
   return CommutedMI;
 }
 
@@ -654,29 +637,65 @@ static MachineInstr *foldPatchpoint(MachineFunction &MF, MachineInstr &MI,
   return NewMI;
 }
 
-static void foldInlineAsmMemOperand(MachineInstr *MI, unsigned OpNo, int FI,
-                                    const TargetInstrInfo &TII) {
-  // If the machine operand is tied, untie it first.
-  if (MI->getOperand(OpNo).isTied()) {
-    unsigned TiedTo = MI->findTiedOperandIdx(OpNo);
-    MI->untieRegOperand(OpNo);
-    // Intentional recursion!
-    foldInlineAsmMemOperand(MI, TiedTo, FI, TII);
+/// Rewrite the register operands \p Ops of the inline asm \p MI to refer to
+/// stack slot \p FI. The use tied to a folded def is folded along with it,
+/// since the two name a single location.
+static void foldInlineAsmMemOperands(MachineInstr &MI, ArrayRef<unsigned> Ops,
+                                     int FI, const TargetInstrInfo &TII) {
+  SmallVector<MachineOperand, 5> MemOps;
+  TII.getFrameIndexOperands(MemOps, FI);
+  assert(!MemOps.empty() && "getFrameIndexOperands didn't create any operands");
+  InlineAsm::Flag MemFlag(InlineAsm::Kind::Mem, MemOps.size());
+  MemFlag.setMemConstraint(InlineAsm::ConstraintCode::m);
+
+  // Find the uses to fold along with their defs, and the ties to keep. A
+  // folded operand becomes MemOps.size() operands, moving every later one, and
+  // MachineInstr can't move a tied operand. So untie everything (untying a use
+  // also unties its def), re-add the operands from the first folded one on,
+  // and re-tie the pairs that are still registers at their new positions.
+  SmallVector<unsigned, 4> FoldOps(Ops);
+  SmallVector<std::pair<unsigned, unsigned>, 4> Ties;
+  for (unsigned I = InlineAsm::MIOp_FirstOperand, E = MI.getNumOperands();
+       I != E; ++I) {
+    unsigned DefIdx;
+    if (!MI.isRegTiedToDefOperand(I, &DefIdx))
+      continue;
+
+    MI.untieRegOperand(I);
+    if (is_contained(Ops, DefIdx))
+      FoldOps.push_back(I);
+    else
+      Ties.emplace_back(DefIdx, I);
   }
 
-  SmallVector<MachineOperand, 5> NewOps;
-  TII.getFrameIndexOperands(NewOps, FI);
-  assert(!NewOps.empty() && "getFrameIndexOperands didn't create any operands");
-  MI->removeOperand(OpNo);
-  MI->insert(MI->operands_begin() + OpNo, NewOps);
+  unsigned First = *llvm::min_element(FoldOps);
+  SmallVector<MachineOperand, 16> Tail(drop_begin(MI.operands(), First));
+  while (MI.getNumOperands() > First)
+    MI.removeOperand(MI.getNumOperands() - 1);
 
-  // Change the previous operand to a MemKind InlineAsm::Flag. The second param
-  // is the per-target number of operands that represent the memory operand
-  // excluding this one (MD). This includes MO.
-  InlineAsm::Flag F(InlineAsm::Kind::Mem, NewOps.size());
-  F.setMemConstraint(InlineAsm::ConstraintCode::m);
-  MachineOperand &MD = MI->getOperand(OpNo - 1);
-  MD.setImm(F);
+  SmallVector<unsigned, 16> NewIdx;
+  for (auto [I, MO] : enumerate(Tail)) {
+    NewIdx.push_back(MI.getNumOperands());
+    if (!is_contained(FoldOps, First + I)) {
+      MI.addOperand(MO);
+      continue;
+    }
+
+    // Only the first register after a flag can be folded, so the operand just
+    // before this one is its flag. It now describes the memory operand.
+    MachineOperand &FlagMO = MI.getOperand(MI.getNumOperands() - 1);
+    assert(InlineAsm::Flag(FlagMO.getImm()).getNumOperandRegisters() == 1 &&
+           "cannot fold one register of a multi-register operand");
+    FlagMO.setImm(MemFlag);
+    for (const MachineOperand &MemOp : MemOps)
+      MI.addOperand(MemOp);
+  }
+
+  auto Remap = [&](unsigned Idx) {
+    return Idx < First ? Idx : NewIdx[Idx - First];
+  };
+  for (auto [DefIdx, UseIdx] : Ties)
+    MI.tieOperands(Remap(DefIdx), Remap(UseIdx));
 }
 
 // Returns nullptr if not possible to fold.
@@ -684,29 +703,55 @@ static MachineInstr *foldInlineAsmMemOperand(MachineInstr &MI,
                                              ArrayRef<unsigned> Ops, int FI,
                                              const TargetInstrInfo &TII) {
   assert(MI.isInlineAsm() && "wrong opcode");
-  if (Ops.size() > 1)
-    return nullptr;
-  unsigned Op = Ops[0];
-  assert(Op && "should never be first operand");
-  assert(MI.getOperand(Op).isReg() && "shouldn't be folding non-reg operands");
 
-  if (!MI.mayFoldInlineAsmRegOp(Op))
+  // Sanity check that there are operands to fold.
+  if (Ops.empty())
+    return nullptr;
+
+  // Every operand in Ops holds the same register (e.g. one value passed to two
+  // "rm" operands), so they all fold to the same stack slot. The asm reads
+  // the slot through a use, and through a def tied to a use, which need not
+  // be the same virtual register when the allocator lowers ties itself. In
+  // that case the caller must store the tied use's value into the slot before
+  // the asm.
+  bool Reads = false;
+  bool Writes = false;
+  for (unsigned Op : Ops) {
+    assert(Op && "should never be first operand");
+    const MachineOperand &MO = MI.getOperand(Op);
+    assert(MO.isReg() && "shouldn't be folding non-reg operands");
+    assert(MO.getReg() == MI.getOperand(Ops[0]).getReg() &&
+           "folded operands must hold the same register");
+
+    // A tied use is only ever folded along with its def.
+    if (!MI.mayFoldInlineAsmRegOp(Op))
+      return nullptr;
+
+    Reads |= MO.readsReg();
+    if (MO.isDef()) {
+      Writes = true;
+      Reads |=
+          MO.isTied() && MI.getOperand(MI.findTiedOperandIdx(Op)).readsReg();
+    }
+  }
+
+  // An undef use doesn't read the register, so if every operand in Ops is
+  // one (e.g. the peephole optimizer folding a load into them), the asm
+  // wouldn't access the slot, and there's nothing to fold.
+  if (!Reads && !Writes)
     return nullptr;
 
   MachineInstr &NewMI = TII.duplicate(*MI.getParent(), MI.getIterator(), MI);
-
-  foldInlineAsmMemOperand(&NewMI, Op, FI, TII);
+  foldInlineAsmMemOperands(NewMI, Ops, FI, TII);
 
   // Update mayload/maystore metadata, and memoperands.
-  const VirtRegInfo &RI =
-      AnalyzeVirtRegInBundle(MI, MI.getOperand(Op).getReg());
   MachineOperand &ExtraMO = NewMI.getOperand(InlineAsm::MIOp_ExtraInfo);
   MachineMemOperand::Flags Flags = MachineMemOperand::MONone;
-  if (RI.Reads) {
+  if (Reads) {
     ExtraMO.setImm(ExtraMO.getImm() | InlineAsm::Extra_MayLoad);
     Flags |= MachineMemOperand::MOLoad;
   }
-  if (RI.Writes) {
+  if (Writes) {
     ExtraMO.setImm(ExtraMO.getImm() | InlineAsm::Extra_MayStore);
     Flags |= MachineMemOperand::MOStore;
   }
@@ -2451,17 +2496,16 @@ void TargetInstrInfo::mergeOutliningCandidateAttributes(
     F.addFnAttr(Attribute::NoUnwind);
 }
 
-outliner::InstrType
-TargetInstrInfo::getOutliningType(const MachineModuleInfo &MMI,
-                                  MachineBasicBlock::iterator &MIT,
-                                  unsigned Flags) const {
+outliner::InstrType TargetInstrInfo::getOutliningType(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
 
   // NOTE: MI.isMetaInstruction() will match CFI_INSTRUCTION, but some targets
   // have support for outlining those. Special-case that here.
   if (MI.isCFIInstruction())
     // Just go right to the target implementation.
-    return getOutliningTypeImpl(MMI, MIT, Flags);
+    return getOutliningTypeImpl(GetMF, MIT, Flags);
 
   // Be conservative about inline assembly.
   if (MI.isInlineAsm())
@@ -2530,7 +2574,7 @@ TargetInstrInfo::getOutliningType(const MachineModuleInfo &MMI,
   }
 
   // If we don't know, delegate to the target-specific hook.
-  return getOutliningTypeImpl(MMI, MIT, Flags);
+  return getOutliningTypeImpl(GetMF, MIT, Flags);
 }
 
 bool TargetInstrInfo::isMBBSafeToOutlineFrom(MachineBasicBlock &MBB,

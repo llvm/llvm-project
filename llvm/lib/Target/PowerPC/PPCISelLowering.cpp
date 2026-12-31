@@ -1396,6 +1396,8 @@ PPCTargetLowering::PPCTargetLowering(const PPCTargetMachine &TM,
     setBooleanVectorContents(ZeroOrNegativeOneBooleanContent);
   }
 
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
   if (shouldInlineQuadwordAtomics())
     setMaxAtomicSizeInBitsSupported(128);
   else if (isPPC64)
@@ -4115,6 +4117,19 @@ static unsigned EnsureStackAlignment(const PPCFrameLowering *Lowering,
   return alignTo(NumBytes, Lowering->getStackAlign());
 }
 
+/// Load an argument of type \p ValVT passed in memory at \p FIN.
+static SDValue loadStackArg(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
+                            SDValue FIN, EVT ValVT, ISD::ArgFlagsTy Flags) {
+  // The caller extends a signext i1 to the whole slot, so the byte loaded here
+  // is 0xFF for true. A load of i1 assumes that the bits above bit 0 are zero,
+  // so load an i8 and truncate it instead.
+  if (ValVT == MVT::i1 && Flags.isSExt()) {
+    SDValue Byte = DAG.getLoad(MVT::i8, dl, Chain, FIN, MachinePointerInfo());
+    return DAG.getNode(ISD::TRUNCATE, dl, MVT::i1, Byte);
+  }
+  return DAG.getLoad(ValVT, dl, Chain, FIN, MachinePointerInfo());
+}
+
 SDValue PPCTargetLowering::LowerFormalArguments(
     SDValue Chain, CallingConv::ID CallConv, bool isVarArg,
     const SmallVectorImpl<ISD::InputArg> &Ins, const SDLoc &dl,
@@ -4264,8 +4279,8 @@ SDValue PPCTargetLowering::LowerFormalArguments_32SVR4(
 
       // Create load nodes to retrieve arguments from the stack.
       SDValue FIN = DAG.getFrameIndex(FI, PtrVT);
-      InVals.push_back(
-          DAG.getLoad(VA.getValVT(), dl, Chain, FIN, MachinePointerInfo()));
+      InVals.push_back(loadStackArg(DAG, dl, Chain, FIN, VA.getValVT(),
+                                    Ins[VA.getValNo()].Flags));
     }
   }
 
@@ -4708,7 +4723,7 @@ SDValue PPCTargetLowering::LowerFormalArguments_64SVR4(
         CurArgOffset += ArgSize - ObjSize;
       int FI = MFI.CreateFixedObject(ObjSize, CurArgOffset, isImmutable);
       SDValue FIN = DAG.getFrameIndex(FI, PtrVT);
-      ArgVal = DAG.getLoad(ObjectVT, dl, Chain, FIN, MachinePointerInfo());
+      ArgVal = loadStackArg(DAG, dl, Chain, FIN, ObjectVT, Flags);
     }
 
     InVals.push_back(ArgVal);
@@ -5627,7 +5642,6 @@ buildCallOperands(SmallVectorImpl<SDValue> &Ops,
                   SmallVector<std::pair<unsigned, SDValue>, 8> &RegsToPass,
                   SDValue Glue, SDValue Chain, SDValue &Callee, int SPDiff,
                   const PPCSubtarget &Subtarget) {
-  const bool IsPPC64 = Subtarget.isPPC64();
   // MVT for a general purpose register.
   const MVT RegVT = Subtarget.getScalarIntVT();
 
@@ -5669,10 +5683,13 @@ buildCallOperands(SmallVectorImpl<SDValue> &Ops,
       Ops.push_back(DAG.getRegister(Subtarget.getEnvironmentPointerRegister(),
                                     RegVT));
 
-
-    // Add CTR register as callee so a bctr can be emitted later.
-    if (CFlags.IsTailCall)
-      Ops.push_back(DAG.getRegister(IsPPC64 ? PPC::CTR8 : PPC::CTR, RegVT));
+    // For tail calls, pass the callee address. It is only moved into CTR
+    // after ISel, see TCRETURNri_GPR.
+    if (CFlags.IsTailCall) {
+      assert(!Subtarget.usesFunctionDescriptors() &&
+             "Indirect tail calls through function descriptors unsupported");
+      Ops.push_back(Callee);
+    }
   }
 
   // If this is a tail call add stack pointer delta.
@@ -5735,7 +5752,9 @@ SDValue PPCTargetLowering::FinishCall(
       prepareDescriptorIndirectCall(DAG, Callee, Glue, Chain, CallSeqStart, CB,
                                     dl, CFlags.HasNest, Subtarget);
     }
-  } else {
+  } else if (!CFlags.IsTailCall) {
+    // Indirect tail calls take the callee address in a GPR. The move into CTR
+    // is only emitted after ISel, see TCRETURNri_GPR.
     prepareIndirectCall(DAG, Callee, Glue, Chain, dl);
   }
 
@@ -5760,6 +5779,8 @@ SDValue PPCTargetLowering::FinishCall(
     // PC Relative calls also use TC_RETURN as the way to mark tail calls.
     assert(CallOpc == PPCISD::TC_RETURN &&
            "Unexpected call opcode for a tail call.");
+    if (CFlags.IsIndirect)
+      CallOpc = PPCISD::TC_RETURN_INDIRECT;
     DAG.getMachineFunction().getFrameInfo().setHasTailCall();
     SDValue Ret = DAG.getNode(CallOpc, dl, MVT::Other, Ops);
     DAG.addNoMergeSiteInfo(Ret.getNode(), CFlags.NoMerge);
@@ -7209,8 +7230,7 @@ SDValue PPCTargetLowering::LowerFormalArguments_AIX(
             (CallConv == CallingConv::Fast));
       int FI = MFI.CreateFixedObject(ValSize, CurArgOffset, IsImmutable);
       SDValue FIN = DAG.getFrameIndex(FI, PtrVT);
-      SDValue ArgValue =
-          DAG.getLoad(ValVT, dl, Chain, FIN, MachinePointerInfo());
+      SDValue ArgValue = loadStackArg(DAG, dl, Chain, FIN, ValVT, Flags);
 
       // While the ABI specifies the argument type is (sign or zero) extended
       // out to register width, not all code is compliant. We truncate and
@@ -11600,10 +11620,10 @@ SDValue PPCTargetLowering::LowerINTRINSIC_VOID(SDValue Op,
     unsigned Opcode = Subtarget.isPPC64() ? PPC::CFENCE8 : PPC::CFENCE;
     return SDValue(
         DAG.getMachineNode(
-            Opcode, DL, MVT::Other,
+            Opcode, DL, MVT::i32, MVT::Other,
             DAG.getNode(ISD::ANY_EXTEND, DL, Subtarget.getScalarIntVT(), Val),
             Op.getOperand(0)),
-        0);
+        1);
   }
   case Intrinsic::ppc_disassemble_dmr: {
     assert(ArgStart == 1 &&
@@ -15023,6 +15043,20 @@ PPCTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
         .addImm(0)
         .addReg(Ptr);
     break;
+  }
+  case PPC::TCRETURNri_GPR:
+  case PPC::TCRETURNri8_GPR: {
+    // Now that ISel is done, move the callee address into CTR and switch to
+    // the regular CTR-based tail call pseudo. Importantly, this happens after
+    // stack protector splitting.
+    bool Is64 = MI.getOpcode() == PPC::TCRETURNri8_GPR;
+    BuildMI(*BB, MI, MI.getDebugLoc(),
+            TII->get(Is64 ? PPC::MTCTR8 : PPC::MTCTR))
+        .add(MI.getOperand(0));
+    MI.setDesc(TII->get(Is64 ? PPC::TCRETURNri8 : PPC::TCRETURNri));
+    MI.getOperand(0).ChangeToRegister(Is64 ? PPC::CTR8 : PPC::CTR,
+                                      /*isDef=*/false);
+    return BB;
   }
   default:
     llvm_unreachable("Unexpected instr type to insert");
@@ -18791,7 +18825,9 @@ void PPCTargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
 }
 
 Align PPCTargetLowering::getPrefLoopAlignment(
-    MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
+    const MachineFunction &MF, MachineLoop *ML,
+    const MachineBasicBlock *BlockToAlign) const {
+  const Align PrefAlign = TargetLowering::getPrefLoopAlignment(MF, ML);
   switch (Subtarget.getCPUDirective()) {
   default: break;
   case PPC::DIR_970:
@@ -18815,7 +18851,7 @@ Align PPCTargetLowering::getPrefLoopAlignment(
       // Actual alignment of the loop will depend on the hotness check and other
       // logic in alignBlocks.
       if (ML->getLoopDepth() > 1 && ML->getSubLoops().empty())
-        return Align(32);
+        return std::max(PrefAlign, Align(32));
     }
 
     const PPCInstrInfo *TII = Subtarget.getInstrInfo();
@@ -18831,13 +18867,13 @@ Align PPCTargetLowering::getPrefLoopAlignment(
       }
 
     if (LoopSize > 16 && LoopSize <= 32)
-      return Align(32);
+      return std::max(PrefAlign, Align(32));
 
     break;
   }
   }
 
-  return TargetLowering::getPrefLoopAlignment(ML);
+  return PrefAlign;
 }
 
 /// getConstraintType - Given a constraint, return the type of
@@ -18937,14 +18973,20 @@ PPCTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
                                                 StringRef Constraint,
                                                 MVT VT) const {
   if (Constraint.size() == 1) {
+    // On a 64-bit target, an i64 takes a 64-bit register, and an integer wider
+    // than that, such as an i128, takes one for each 64 bits of it. 32-bit
+    // registers would hold only half of it.
+    bool Use64BitGPRs =
+        Subtarget.isPPC64() && VT.isScalarInteger() && VT.getSizeInBits() >= 64;
+
     // GCC RS6000 Constraint Letters
     switch (Constraint[0]) {
     case 'b':   // R1-R31
-      if (VT == MVT::i64 && Subtarget.isPPC64())
+      if (Use64BitGPRs)
         return std::make_pair(0U, &PPC::G8RC_NOX0RegClass);
       return std::make_pair(0U, &PPC::GPRC_NOR0RegClass);
     case 'r':   // R0-R31
-      if (VT == MVT::i64 && Subtarget.isPPC64())
+      if (Use64BitGPRs)
         return std::make_pair(0U, &PPC::G8RCRegClass);
       return std::make_pair(0U, &PPC::GPRCRegClass);
     // 'd' and 'f' constraints are both defined to be "the floating point
@@ -21239,4 +21281,19 @@ SDValue PPCTargetLowering::LowerVecSplatSmallFP(SDValue Op, SelectionDAG &DAG,
         DAG.getConstant(Intrinsic::ppc_vsx_xvcvsxwdp, dl, MVT::i32), IntSplat);
 
   return DAG.getNode(PPCISD::XVCVSXWSP, dl, MVT::v4f32, IntSplat);
+}
+
+bool PPCTargetLowering::shouldReduceLoadWidth(
+    SDNode *Load, ISD::LoadExtType ExtTy, EVT NewVT,
+    std::optional<unsigned> ByteOffset) const {
+
+  // Avoid reducing a GOT indirect access.
+  SDValue BasePtr = cast<LoadSDNode>(Load)->getBasePtr();
+  if (BasePtr.getOpcode() == PPCISD::MAT_PCREL_ADDR)
+    if (const auto *GA = dyn_cast<GlobalAddressSDNode>(BasePtr.getOperand(0)))
+      if (PPCInstrInfo::hasGOTFlag(GA->getTargetFlags()))
+        return false;
+
+  return TargetLoweringBase::shouldReduceLoadWidth(Load, ExtTy, NewVT,
+                                                   ByteOffset);
 }

@@ -17,6 +17,7 @@
 #include "MCTargetDesc/LoongArchBaseInfo.h"
 #include "MCTargetDesc/LoongArchMCTargetDesc.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineOperand.h"
@@ -28,8 +29,6 @@
 #include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
-
-extern cl::opt<bool> LArchAnnotateTableJump;
 
 #define LOONGARCH_PRERA_EXPAND_PSEUDO_NAME                                     \
   "LoongArch Pre-RA pseudo instruction expansion pass"
@@ -49,6 +48,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
   StringRef getPassName() const override {
     return LOONGARCH_PRERA_EXPAND_PSEUDO_NAME;
@@ -608,6 +611,8 @@ static bool expandFunctionCALLPreRA(MachineBasicBlock &MBB,
 static void annotateTableJump(MachineBasicBlock &MBB,
                               MachineBasicBlock::iterator MBBI) {
   MachineFunction *MF = MBB.getParent();
+  if (!MF->getSubtarget<LoongArchSubtarget>().getCLOpts().annotate_tablejump)
+    return;
   MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
 
   bool IsFound = false;
@@ -707,8 +712,7 @@ static bool expandMIPreRA(MachineBasicBlock &MBB,
   case LoongArch::PseudoBRIND:
     // If the PseudoBRIND is used to table jump, then emit a label to annotate
     // the `jr` instruction, and save the instructions.
-    if (LArchAnnotateTableJump)
-      annotateTableJump(MBB, MBBI);
+    annotateTableJump(MBB, MBBI);
     break;
   }
   return false;
@@ -752,6 +756,10 @@ public:
 
   StringRef getPassName() const override {
     return LOONGARCH_EXPAND_PSEUDO_NAME;
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -942,6 +950,8 @@ bool LoongArchExpandPseudoLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 LoongArchExpandPseudoPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   return expandPseudo(MF) ? getMachineFunctionPassPreservedAnalyses()
                           : PreservedAnalyses::all();
 }
@@ -949,6 +959,7 @@ LoongArchExpandPseudoPass::run(MachineFunction &MF,
 PreservedAnalyses
 LoongArchPreRAExpandPseudoPass::run(MachineFunction &MF,
                                     MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return expandPseudosPreRAInMF(MF) ? getMachineFunctionPassPreservedAnalyses()
                                           .preserveSet<CFGAnalyses>()
                                     : PreservedAnalyses::all();

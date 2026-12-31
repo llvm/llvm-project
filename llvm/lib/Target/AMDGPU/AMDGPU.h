@@ -11,6 +11,7 @@
 #define LLVM_LIB_TARGET_AMDGPU_AMDGPU_H
 
 #include "llvm/Analysis/CGSCCPassManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Pass.h"
@@ -33,6 +34,10 @@ class AMDGPUPreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 void initializeAMDGPUPostLegalizerCombinerLegacyPass(PassRegistry &);
@@ -43,6 +48,10 @@ class AMDGPUPostLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 
 FunctionPass *createAMDGPURegBankCombinerLegacy(bool IsOptLevelNone);
@@ -57,6 +66,13 @@ public:
 
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties()
+        .setIsSSA()
+        .setLegalized()
+        .setRegBankSelected();
+  }
 };
 FunctionPass *createAMDGPUGlobalISelDivergenceLoweringPass();
 
@@ -65,6 +81,10 @@ class AMDGPUGlobalISelDivergenceLoweringPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 FunctionPass *createAMDGPURegBankSelectLegacyPass();
 
@@ -121,6 +141,7 @@ ModulePass *createAMDGPULowerIntrinsicsLegacyPass();
 FunctionPass *createSIModeRegisterPass();
 FunctionPass *createAMDGPUPreloadKernArgPrologLegacyPass();
 ModulePass *createAMDGPUPreloadKernelArgumentsLegacyPass(const TargetMachine *);
+FunctionPass *createAMDGPUPreRAHazardRecognizerLegacyPass();
 
 struct AMDGPUSimplifyLibCallsPass
     : OptionalPassInfoMixin<AMDGPUSimplifyLibCallsPass> {
@@ -147,6 +168,10 @@ public:
   SILowerI1CopiesPass() = default;
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 void initializeAMDGPUDAGToDAGISelLegacyPass(PassRegistry &);
@@ -313,7 +338,6 @@ extern char &AMDGPUPreloadKernelArgumentsLegacyID;
 void initializeSIPostRA16BitMovFoldingLegacyPass(PassRegistry &);
 extern char &SIPostRA16BitMovFoldingLegacyID;
 
-// Passes common to R600 and SI
 FunctionPass *createAMDGPUPromoteAlloca();
 void initializeAMDGPUPromoteAllocaPass(PassRegistry&);
 extern char &AMDGPUPromoteAllocaID;
@@ -350,6 +374,12 @@ private:
 struct AMDGPUInsertDelayAluPass
     : public OptionalPassInfoMixin<AMDGPUInsertDelayAluPass> {
   PreservedAnalyses run(MachineFunction &F,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+struct AMDGPUAlignWideVALURunsPass
+    : public OptionalPassInfoMixin<AMDGPUAlignWideVALURunsPass> {
+  PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
 };
 
@@ -513,6 +543,10 @@ class SILateBranchLoweringPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 class SIPreEmitPeepholePass
@@ -568,6 +602,9 @@ extern char &AMDGPURemoveIncompatibleFunctionsID;
 void initializeAMDGPULateCodeGenPrepareLegacyPass(PassRegistry &);
 extern char &AMDGPULateCodeGenPrepareLegacyID;
 
+void initializeAMDGPUPreRAHazardRecognizerLegacyPass(PassRegistry &);
+extern char &AMDGPUPreRAHazardRecognizerLegacyID;
+
 FunctionPass *createAMDGPURewriteUndefForPHILegacyPass();
 void initializeAMDGPURewriteUndefForPHILegacyPass(PassRegistry &);
 extern char &AMDGPURewriteUndefForPHILegacyPassID;
@@ -601,6 +638,9 @@ extern char &SIModeRegisterID;
 void initializeAMDGPUInsertDelayAluLegacyPass(PassRegistry &);
 extern char &AMDGPUInsertDelayAluID;
 
+void initializeAMDGPUAlignWideVALURunsLegacyPass(PassRegistry &);
+extern char &AMDGPUAlignWideVALURunsID;
+
 void initializeAMDGPULowerVGPREncodingLegacyPass(PassRegistry &);
 extern char &AMDGPULowerVGPREncodingLegacyID;
 
@@ -611,6 +651,10 @@ void initializeSIInsertAsyncBarrierArriveWorkaroundLegacyPass(PassRegistry &);
 
 void initializeSIInsertWaitcntsLegacyPass(PassRegistry &);
 extern char &SIInsertWaitcntsID;
+
+void initializeAMDGPUStaticSimulatorLegacyPass(PassRegistry &);
+FunctionPass *createAMDGPUStaticSimulatorPass();
+extern char &AMDGPUStaticSimulatorLegacyID;
 
 void initializeSIFormMemoryClausesLegacyPass(PassRegistry &);
 extern char &SIFormMemoryClausesID;

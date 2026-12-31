@@ -19,6 +19,7 @@
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/AST/StmtVisitor.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Lex/Lexer.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporter.h"
@@ -855,8 +856,7 @@ void NonLocalizedStringChecker::checkPreObjCMessage(const ObjCMethodCall &msg,
           dyn_cast_or_null<ObjCStringRegion>(svTitle.getAsRegion())) {
     StringRef stringValue =
         SR->getObjCStringLiteral()->getString()->getString();
-    if ((stringValue.trim().size() == 0 && stringValue.size() > 0) ||
-        stringValue.empty())
+    if (stringValue.trim().empty())
       return;
     if (!IsAggressive && llvm::sys::unicode::columnWidthUTF8(stringValue) < 2)
       return;
@@ -1163,8 +1163,7 @@ void EmptyLocalizationContextChecker::MethodCrawler::VisitObjCMessageExpr(
   StringRef Comment =
       StringRef(Result.getLiteralData(), Result.getLength()).trim('"');
 
-  if ((Comment.trim().size() == 0 && Comment.size() > 0) || // Is Whitespace
-      Comment.empty()) {
+  if (Comment.trim().empty()) {
     reportEmptyContextError(ME);
   }
 }

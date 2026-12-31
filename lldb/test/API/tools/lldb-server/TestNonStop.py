@@ -162,6 +162,33 @@ class LldbGdbServerTestCase(gdbremote_testcase.GdbRemoteTestCaseBase):
         self.expect_gdbremote_sequence()
 
     @add_test_categories(["llgs"])
+    def test_vCtrlC_after_exit(self):
+        """A vCtrlC that comes after the process has exited gets an error as
+        its only reply."""
+        self.build()
+        self.set_inferior_startup_launch()
+        procs = self.prep_debug_monitor_and_inferior()
+        self.test_sequence.add_log_lines(
+            [
+                "read packet: $QNonStop:1#00",
+                "send packet: $OK#00",
+                "read packet: $c#63",
+                "send packet: $OK#00",
+                "send packet: %Stop:W00#00",
+                "read packet: $vCtrlC#00",
+                "send packet: $E15#00",
+                # The error must be the only reply. If another reply followed
+                # it, the test would read that reply here instead of the echo.
+                "read packet: $qEcho:1#00",
+                "send packet: $qEcho:1#00",
+                "read packet: $vStopped#00",
+                "send packet: $OK#00",
+            ],
+            True,
+        )
+        self.expect_gdbremote_sequence()
+
+    @add_test_categories(["llgs"])
     def test_exit(self):
         self.build()
         self.set_inferior_startup_launch()
@@ -214,6 +241,10 @@ class LldbGdbServerTestCase(gdbremote_testcase.GdbRemoteTestCaseBase):
                 "send packet: $OK#00",
                 "read packet: ${}#00".format(second_command),
                 "send packet: $E37#00",
+                # The error must be the only reply. If another reply followed
+                # it, the test would read that reply here instead of the echo.
+                "read packet: $qEcho:1#00",
+                "send packet: $qEcho:1#00",
             ],
             True,
         )
@@ -270,6 +301,10 @@ class LldbGdbServerTestCase(gdbremote_testcase.GdbRemoteTestCaseBase):
                 "send packet: $OK#00",
                 "read packet: $vCont;c:{}#00".format(ret["tid2"]),
                 "send packet: $E37#00",
+                # The error must be the only reply. If another reply followed
+                # it, the test would read that reply here instead of the echo.
+                "read packet: $qEcho:1#00",
+                "send packet: $qEcho:1#00",
             ],
             True,
         )

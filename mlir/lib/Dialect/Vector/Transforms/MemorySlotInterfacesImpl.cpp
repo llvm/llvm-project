@@ -6,13 +6,14 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This file implements memory slot interface models for
-// `vector.transfer_read`, `vector.transfer_write`, and `vector.mask`. They
-// implement `PromotableMemOpInterface` to replace vector transfers with uses
-// and definitions of a vector SSA value. The models for `memref.copy` and
-// `memref.subview` live in the MemRef dialect.
+// This file implements memory slot interface models for `vector.load`,
+// `vector.store`, `vector.transfer_read`, `vector.transfer_write`, and
+// `vector.mask`. They implement `PromotableMemOpInterface` so Mem2Reg can
+// replace vector accesses with uses and definitions of a vector SSA value.
+// The models for `memref.copy` and `memref.subview` live in the MemRef dialect.
 //
-// A read uses the slot's current value; a write defines its next value.
+// A read uses the slot's current value or extracts a constant-offset sub-vector
+// from the slot vector; a write defines its next value.
 // Static subviews use a vector matching the subview's shape: reads extract that
 // sub-vector from the parent, and writes insert it back into the parent.
 // Supported transfers through dynamic subviews use a vector type matching the
@@ -20,6 +21,9 @@
 // preserve the previous value of lanes outside the runtime extent. Transfers
 // must be in-bounds, so lanes past the extent are expected to be masked off.
 // `arith.select` implements masking by a transfer's mask operand.
+//
+// Plain loads and stores require whole-slot accesses at zero indices. Dynamic
+// subviews are not supported for these operations.
 //
 // `vector.mask` owns its wrapped transfer's blocking use and is promoted as a
 // whole. Its region cannot accept extra operations, so `arith.select` is built
@@ -31,10 +35,12 @@
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
+#include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/Interfaces/MemorySlotInterfaces.h"
+#include "llvm/ADT/STLExtras.h"
 
 using namespace mlir;
 using namespace mlir::vector;
@@ -43,30 +49,106 @@ using namespace mlir::vector;
 //  Utilities
 //===----------------------------------------------------------------------===//
 
+/// Checks that the sole blocking use is the slot's base, the vector type
+/// matches the slot value type, and all access indices are constant zero.
+/// The allocation or alias model determines the slot value type; matching it
+/// alone does not guarantee an in-bounds access through a dynamic subview.
+template <typename VectorAccessOpTy>
+static bool
+isWholeSlotAccessAtZero(VectorAccessOpTy op, const MemorySlot &slot,
+                        const SmallPtrSetImpl<OpOperand *> &blockingUses) {
+  if (blockingUses.size() != 1 || (*blockingUses.begin())->get() != slot.ptr ||
+      op.getBase() != slot.ptr || op.getVectorType() != slot.valueType)
+    return false;
+
+  for (Value index : op.getIndices()) {
+    std::optional<int64_t> constIndex = getConstantIntValue(index);
+    if (!constIndex || *constIndex != 0)
+      return false;
+  }
+  return true;
+}
+
+/// Load/store accesses must cover the slot from its origin with an exactly
+/// matching vector type. Dynamic subviews are not supported.
+template <typename LoadStoreOpTy>
+static bool
+isPromotableLoadStore(LoadStoreOpTy op, const MemorySlot &slot,
+                      const SmallPtrSetImpl<OpOperand *> &blockingUses) {
+  if (!isWholeSlotAccessAtZero(op, slot, blockingUses))
+    return false;
+
+  // A dynamic subview's slot holds the whole parent vector, which may be
+  // larger than the view. Matching that type does not prove a whole-view
+  // access, and plain loads/stores do not have transfer padding/mask semantics.
+  auto subView = slot.ptr.getDefiningOp<memref::SubViewOp>();
+  return !subView || subView.getType().hasStaticShape();
+}
+
+/// Return whether the transfer's only blocking use is its memref slot base.
+static bool
+isTransferSlotAccess(VectorTransferOpInterface xferOp, const MemorySlot &slot,
+                     const SmallPtrSetImpl<OpOperand *> &blockingUses) {
+  return blockingUses.size() == 1 &&
+         (*blockingUses.begin())->get() == slot.ptr &&
+         xferOp.getBase() == slot.ptr;
+}
+
+/// Return constant offsets for a slice contained in the slot vector. Requires:
+/// - Fixed-size vectors of equal rank and element type.
+/// - Constant nonnegative indices.
+/// - Matching memref/slot shapes, or a zero-offset, unit-stride, same-rank
+///   dynamic subview of a static parent.
+///
+/// Static memref shapes prove bounds even without `in_bounds`; dynamic subview
+/// reads must explicitly guarantee that every dimension is in-bounds.
+/// The caller checks slot access and the identity permutation map.
+static FailureOr<SmallVector<int64_t>>
+getPromotableReadSliceOffsets(TransferReadOp readOp, const MemorySlot &slot) {
+  auto slotType = dyn_cast<VectorType>(slot.valueType);
+  VectorType readType = readOp.getVectorType();
+  if (!slotType || slotType.isScalable() || readType.isScalable() ||
+      readType.getRank() != slotType.getRank() ||
+      readType.getElementType() != slotType.getElementType())
+    return failure();
+
+  // Dynamic subview bounds cannot be inferred from the parent slot's shape.
+  if (readOp.hasOutOfBoundsDim() &&
+      !cast<MemRefType>(slot.ptr.getType()).hasStaticShape())
+    return failure();
+
+  SmallVector<int64_t> offsets;
+  for (auto [index, size, extent] : llvm::zip_equal(
+           readOp.getIndices(), readType.getShape(), slotType.getShape())) {
+    auto offset = getConstantIntValue(index);
+    // Subtract first to avoid overflowing offset + size in the bounds check.
+    if (!offset || *offset < 0 || size > extent || *offset > extent - size)
+      return failure();
+    offsets.push_back(*offset);
+  }
+  return offsets;
+}
+
 /// Returns whether `xferOp` can be promoted to use or define `slot`'s vector
-/// value. The transfer's memref base must be the slot pointer, its vector type
-/// must equal `slot.valueType`, its indices must be zero, and its permutation
-/// map must be the identity, and it must be in-bounds in every dimension.
+/// value. The transfer must access the slot pointer with an identity map.
+/// Reads may extract a supported sub-vector; writes require the whole slot
+/// vector at zero. Bounds are inferred from matching static shapes; other
+/// whole-buffer transfers require explicit in-bounds guarantees for promotion.
 ///
 /// More general transfers may be supportable, but their value depends on
 /// motivating use cases, implementation complexity, and generated code quality.
 static bool
 isPromotableTransfer(VectorTransferOpInterface xferOp, const MemorySlot &slot,
                      const SmallPtrSetImpl<OpOperand *> &blockingUses) {
-  // The transfer's memref base must be the slot pointer.
-  if (blockingUses.size() != 1)
-    return false;
-  Value blockingUse = (*blockingUses.begin())->get();
-  if (blockingUse != slot.ptr || xferOp.getBase() != slot.ptr)
+  if (!isTransferSlotAccess(xferOp, slot, blockingUses) ||
+      !xferOp.getPermutationMap().isIdentity())
     return false;
 
-  // Reject the tensor form (already implied, since slot pointers are memrefs).
-  if (!isa<MemRefType>(xferOp.getBase().getType()))
-    return false;
-
-  // Exact type match pins rank/extents/element type/scalable dims.
-  if (xferOp.getVectorType() != slot.valueType)
-    return false;
+  // Only reads can use a vector type different from the whole slot.
+  if (xferOp.getVectorType() != slot.valueType) {
+    auto readOp = dyn_cast<TransferReadOp>(xferOp.getOperation());
+    return readOp && succeeded(getPromotableReadSliceOffsets(readOp, slot));
+  }
 
   // Access must start at the buffer origin in every dimension.
   for (Value index : xferOp.getIndices()) {
@@ -75,17 +157,14 @@ isPromotableTransfer(VectorTransferOpInterface xferOp, const MemorySlot &slot,
       return false;
   }
 
-  // Identity map: no broadcast or transpose.
-  if (!xferOp.getPermutationMap().isIdentity())
-    return false;
+  // A fixed-size whole-buffer transfer at zero is statically in bounds.
+  auto memrefType = cast<MemRefType>(slot.ptr.getType());
+  VectorType vectorType = xferOp.getVectorType();
+  if (!vectorType.isScalable() && memrefType.hasStaticShape() &&
+      memrefType.getShape() == vectorType.getShape())
+    return true;
 
-  // Out-of-bounds transfers (`in_bounds = [false]`) are not supported.
-  // Out-of-bounds lanes, e.g. past a dynamic subview's extent, must be masked
-  // off instead.
-  if (xferOp.hasOutOfBoundsDim())
-    return false;
-
-  return true;
+  return !xferOp.hasOutOfBoundsDim();
 }
 
 //===----------------------------------------------------------------------===//
@@ -93,6 +172,69 @@ isPromotableTransfer(VectorTransferOpInterface xferOp, const MemorySlot &slot,
 //===----------------------------------------------------------------------===//
 
 namespace {
+/// `PromotableMemOpInterface` model for `vector.load`.
+struct LoadOpMemOpModel
+    : public PromotableMemOpInterface::ExternalModel<LoadOpMemOpModel,
+                                                     vector::LoadOp> {
+  bool loadsFrom(Operation *op, const MemorySlot &slot) const {
+    return cast<vector::LoadOp>(op).getBase() == slot.ptr;
+  }
+
+  bool storesTo(Operation *op, const MemorySlot &slot) const { return false; }
+
+  Value getStored(Operation *op, const MemorySlot &slot, OpBuilder &builder,
+                  Value reachingDef, const DataLayout &dataLayout) const {
+    llvm_unreachable("getStored should not be called on LoadOp");
+  }
+
+  bool canUsesBeRemoved(Operation *op, const MemorySlot &slot,
+                        const SmallPtrSetImpl<OpOperand *> &blockingUses,
+                        SmallVectorImpl<OpOperand *> &newBlockingUses,
+                        const DataLayout &dataLayout) const {
+    return isPromotableLoadStore(cast<vector::LoadOp>(op), slot, blockingUses);
+  }
+
+  DeletionKind
+  removeBlockingUses(Operation *op, const MemorySlot &slot,
+                     const SmallPtrSetImpl<OpOperand *> &blockingUses,
+                     OpBuilder &builder, Value reachingDefinition,
+                     const DataLayout &dataLayout) const {
+    cast<vector::LoadOp>(op).getResult().replaceAllUsesWith(reachingDefinition);
+    return DeletionKind::Delete;
+  }
+};
+
+/// `PromotableMemOpInterface` model for `vector.store`.
+struct StoreOpMemOpModel
+    : public PromotableMemOpInterface::ExternalModel<StoreOpMemOpModel,
+                                                     vector::StoreOp> {
+  bool loadsFrom(Operation *op, const MemorySlot &slot) const { return false; }
+
+  bool storesTo(Operation *op, const MemorySlot &slot) const {
+    return cast<vector::StoreOp>(op).getBase() == slot.ptr;
+  }
+
+  Value getStored(Operation *op, const MemorySlot &slot, OpBuilder &builder,
+                  Value reachingDef, const DataLayout &dataLayout) const {
+    return cast<vector::StoreOp>(op).getValueToStore();
+  }
+
+  bool canUsesBeRemoved(Operation *op, const MemorySlot &slot,
+                        const SmallPtrSetImpl<OpOperand *> &blockingUses,
+                        SmallVectorImpl<OpOperand *> &newBlockingUses,
+                        const DataLayout &dataLayout) const {
+    return isPromotableLoadStore(cast<vector::StoreOp>(op), slot, blockingUses);
+  }
+
+  DeletionKind
+  removeBlockingUses(Operation *op, const MemorySlot &slot,
+                     const SmallPtrSetImpl<OpOperand *> &blockingUses,
+                     OpBuilder &builder, Value reachingDefinition,
+                     const DataLayout &dataLayout) const {
+    return DeletionKind::Delete;
+  }
+};
+
 /// `PromotableMemOpInterface` model for `vector.transfer_read`.
 struct TransferReadOpMemOpModel
     : public PromotableMemOpInterface::ExternalModel<TransferReadOpMemOpModel,
@@ -126,11 +268,18 @@ struct TransferReadOpMemOpModel
     auto readOp = cast<vector::TransferReadOp>(op);
     Location loc = op->getLoc();
     Value result = reachingDefinition;
+    if (readOp.getVectorType() != slot.valueType) {
+      auto offsets = getPromotableReadSliceOffsets(readOp, slot);
+      assert(succeeded(offsets) && "expected a promotable read slice");
+      SmallVector<int64_t> strides(offsets->size(), 1);
+      result = vector::ExtractStridedSliceOp::create(
+          builder, loc, result, *offsets, readOp.getVectorType().getShape(),
+          strides);
+    }
     if (Value mask = readOp.getMask()) {
       Value padSplat = vector::BroadcastOp::create(
           builder, loc, readOp.getVectorType(), readOp.getPadding());
-      result = arith::SelectOp::create(builder, loc, mask, reachingDefinition,
-                                       padSplat);
+      result = arith::SelectOp::create(builder, loc, mask, result, padSplat);
     }
     readOp.getResult().replaceAllUsesWith(result);
     return DeletionKind::Delete;
@@ -268,6 +417,8 @@ struct MaskOpMemOpModel
 void mlir::vector::registerMemorySlotInterfacesExternalModels(
     DialectRegistry &registry) {
   registry.addExtension(+[](MLIRContext *ctx, vector::VectorDialect *dialect) {
+    LoadOp::attachInterface<LoadOpMemOpModel>(*ctx);
+    StoreOp::attachInterface<StoreOpMemOpModel>(*ctx);
     TransferReadOp::attachInterface<TransferReadOpMemOpModel>(*ctx);
     TransferWriteOp::attachInterface<TransferWriteOpMemOpModel>(*ctx);
     MaskOp::attachInterface<MaskOpMemOpModel>(*ctx);

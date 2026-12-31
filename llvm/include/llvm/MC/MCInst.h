@@ -41,6 +41,7 @@ class MCOperand {
     kInvalid,      ///< Uninitialized.
     kRegister,     ///< Register operand.
     kImmediate,    ///< Immediate operand.
+    kHFPImmediate, ///< Half-floating-point immediate operand.
     kSFPImmediate, ///< Single-floating-point immediate operand.
     kDFPImmediate, ///< Double-Floating-point immediate operand.
     kExpr,         ///< Relocatable immediate operand.
@@ -51,6 +52,7 @@ class MCOperand {
   union {
     unsigned RegVal;
     int64_t ImmVal;
+    uint16_t HFPImmVal;
     uint32_t SFPImmVal;
     uint64_t FPImmVal;
     const MCExpr *ExprVal;
@@ -63,6 +65,7 @@ public:
   bool isValid() const { return Kind != kInvalid; }
   bool isReg() const { return Kind == kRegister; }
   bool isImm() const { return Kind == kImmediate; }
+  bool isHFPImm() const { return Kind == kHFPImmediate; }
   bool isSFPImm() const { return Kind == kSFPImmediate; }
   bool isDFPImm() const { return Kind == kDFPImmediate; }
   bool isExpr() const { return Kind == kExpr; }
@@ -88,6 +91,16 @@ public:
   void setImm(int64_t Val) {
     assert(isImm() && "This is not an immediate");
     ImmVal = Val;
+  }
+
+  uint16_t getHFPImm() const {
+    assert(isHFPImm() && "This is not an HFP immediate");
+    return HFPImmVal;
+  }
+
+  void setHFPImm(uint16_t Val) {
+    assert(isHFPImm() && "This is not an HFP immediate");
+    HFPImmVal = Val;
   }
 
   uint32_t getSFPImm() const {
@@ -148,6 +161,13 @@ public:
     return Op;
   }
 
+  static MCOperand createHFPImm(uint16_t Val) {
+    MCOperand Op;
+    Op.Kind = kHFPImmediate;
+    Op.HFPImmVal = Val;
+    return Op;
+  }
+
   static MCOperand createSFPImm(uint32_t Val) {
     MCOperand Op;
     Op.Kind = kSFPImmediate;
@@ -177,6 +197,8 @@ public:
   }
 
   LLVM_ABI void print(raw_ostream &OS, const MCContext *Ctx = nullptr) const;
+  LLVM_ABI void printCompact(raw_ostream &OS, const MCContext *Ctx = nullptr,
+                             const MCInstPrinter *Printer = nullptr) const;
   LLVM_ABI void dump() const;
   LLVM_ABI bool isBareSymbolRef() const;
   LLVM_ABI bool evaluateAsConstantImm(int64_t &Imm) const;
@@ -245,6 +267,9 @@ public:
   LLVM_ABI void dump_pretty(raw_ostream &OS, StringRef Name,
                             StringRef Separator = " ",
                             const MCContext *Ctx = nullptr) const;
+  LLVM_ABI void printCompact(raw_ostream &OS,
+                             const MCInstPrinter *Printer = nullptr,
+                             const MCContext *Ctx = nullptr) const;
 };
 
 inline raw_ostream& operator<<(raw_ostream &OS, const MCOperand &MO) {

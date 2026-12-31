@@ -14,6 +14,7 @@
 #include "llvm/CodeGen/MIR2Vec.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/IR/Module.h"
@@ -21,7 +22,6 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/MemoryBuffer.h"
-#include "llvm/Support/Regex.h"
 #include "llvm/Target/TargetMachine.h"
 #include <array>
 
@@ -123,7 +123,7 @@ Expected<MIRVocabulary> MIRVocabulary::create(VocabMap &&OpcodeMap,
 }
 
 std::string MIRVocabulary::extractBaseOpcodeName(StringRef InstrName) {
-  // Extract base instruction name using regex to capture letters and
+  // Extract base instruction name by capturing the first run of letters and
   // underscores Examples: "ADD32rr" -> "ADD", "ARITH_FENCE" -> "ARITH_FENCE"
   //
   // TODO: Consider more sophisticated extraction:
@@ -136,20 +136,14 @@ std::string MIRVocabulary::extractBaseOpcodeName(StringRef InstrName) {
 
   assert(!InstrName.empty() && "Instruction name should not be empty");
 
-  // Use regex to extract initial sequence of letters and underscores
-  static const Regex BaseOpcodeRegex("([a-zA-Z_]+)");
-  SmallVector<StringRef, 2> Matches;
+  auto IsNameChar = [](char C) { return isAlpha(C) || C == '_'; };
+  StringRef BaseName = InstrName.drop_until(IsNameChar).take_while(IsNameChar);
 
-  if (BaseOpcodeRegex.match(InstrName, &Matches) && Matches.size() > 1) {
-    StringRef Match = Matches[1];
-    // Trim trailing underscores
-    while (!Match.empty() && Match.back() == '_')
-      Match = Match.drop_back();
-    return Match.str();
-  }
+  // Fallback to original name if it has no letters or underscores
+  if (BaseName.empty())
+    return InstrName.str();
 
-  // Fallback to original name if no pattern matches
-  return InstrName.str();
+  return BaseName.rtrim('_').str();
 }
 
 unsigned MIRVocabulary::getCanonicalIndexForBaseName(StringRef BaseName) const {
@@ -607,9 +601,8 @@ Embedding MIREmbedder::computeEmbeddings(const MachineBasicBlock &MBB) const {
   }
 
   // Process each machine instruction in the basic block
-  for (const auto &MI : MBB) {
-    // Skip debug instructions and other metadata
-    if (MI.isDebugInstr())
+  for (const auto &MI : MBB.instrs()) {
+    if (shouldSkipInstr(MI))
       continue;
     MBBVector += computeEmbeddings(MI);
   }
@@ -640,8 +633,7 @@ SymbolicMIREmbedder::create(const MachineFunction &MF,
 }
 
 Embedding SymbolicMIREmbedder::computeEmbeddings(const MachineInstr &MI) const {
-  // Skip debug instructions and other metadata
-  if (MI.isDebugInstr())
+  if (shouldSkipInstr(MI))
     return Embedding(Dimension, 0);
 
   // Opcode embedding
@@ -731,10 +723,8 @@ static void printEmbeddings(const MachineFunction &MF,
 
   OS << "Machine instruction vectors:\n";
   for (const MachineBasicBlock &MBB : MF) {
-    for (const MachineInstr &MI : MBB) {
-      // Skip debug instructions as they are not
-      // embedded
-      if (MI.isDebugInstr())
+    for (const MachineInstr &MI : MBB.instrs()) {
+      if (shouldSkipInstr(MI))
         continue;
 
       OS << "Machine instruction: ";
@@ -756,7 +746,8 @@ bool MIR2VecPrinterLegacyPass::runOnMachineFunction(MachineFunction &MF) {
   auto &Analysis = getAnalysis<MIR2VecVocabLegacyAnalysis>();
   auto VocabOrErr =
       Analysis.getMIR2VecVocabulary(*MF.getFunction().getParent());
-  assert(VocabOrErr && "Failed to get MIR2Vec vocabulary");
+  if (!VocabOrErr)
+    reportFatalUsageError(VocabOrErr.takeError());
   printEmbeddings(MF, *VocabOrErr, OS);
   return false;
 }

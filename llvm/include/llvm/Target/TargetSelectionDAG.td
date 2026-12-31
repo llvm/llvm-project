@@ -303,6 +303,9 @@ def SDTVectorCompress : SDTypeProfile<1, 3, [
 def SDTVecShuffle : SDTypeProfile<1, 2, [
   SDTCisSameAs<0, 1>, SDTCisSameAs<1, 2>
 ]>;
+def SDTVecShuffleVar : SDTypeProfile<1, 2, [
+  SDTCisSameAs<0, 1>, SDTCisInt<2>, SDTCisSameNumEltsAs<0, 2>
+]>;
 def SDTVecSlice : SDTypeProfile<1, 3, [     // vector splice
   SDTCisSameAs<0, 1>, SDTCisSameAs<1, 2>, SDTCisInt<3>
 ]>;
@@ -899,6 +902,7 @@ def ist        : SDNode<"ISD::STORE"      , SDTIStore,
                         [SDNPHasChain, SDNPMayStore, SDNPMemOperand]>;
 
 def vector_shuffle : SDNode<"ISD::VECTOR_SHUFFLE", SDTVecShuffle, []>;
+def vector_shuffle_var : SDNode<"ISD::VECTOR_SHUFFLE_VAR", SDTVecShuffleVar>;
 def vector_reverse : SDNode<"ISD::VECTOR_REVERSE", SDTVecReverse>;
 def vector_splice_left : SDNode<"ISD::VECTOR_SPLICE_LEFT", SDTVecSlice, []>;
 def vector_splice_right : SDNode<"ISD::VECTOR_SPLICE_RIGHT", SDTVecSlice, []>;
@@ -1384,8 +1388,9 @@ def fadd_contract : ContractablePatFrag<(ops node:$a, node:$b),
 def fsub_contract : ContractablePatFrag<(ops node:$a, node:$b),
                                         (fsub node:$a, node:$b)>;
 
-def not  : PatFrag<(ops node:$in), (xor node:$in, -1)>;
-def vnot : PatFrag<(ops node:$in), (xor node:$in, immAllOnesV)>;
+// Resolves to -1 for a scalar type or immAllOnesV for a vector type.
+def immAllOnes : SDPatternOperator;
+def not  : PatFrag<(ops node:$in), (xor node:$in, immAllOnes)>;
 def ineg : PatFrag<(ops node:$in), (sub 0, node:$in)>;
 
 def or_disjoint : PatFrag<(ops node:$lhs, node:$rhs),

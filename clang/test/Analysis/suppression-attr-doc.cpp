@@ -66,3 +66,26 @@ int C::bar() {
   int *x = nullptr;
   return *x;  // expected-warning{{Dereference of null pointer (loaded from variable 'x')}}
 }
+
+// Examples of [[clang::suppress]] with checker names and packages.
+
+int named_checker(int *p) {
+  p = nullptr;
+  [[clang::suppress("core.NullDereference")]]
+  return *p;  // only core.NullDereference reports are suppressed here
+}
+
+int named_package() {
+  [[clang::suppress("core")]] {  // every checker in the "core" package
+    int *x = nullptr;
+    return *x;  // null pointer dereference warning suppressed here
+  }
+}
+
+[[clang::suppress("core.DivideZero", "unix.Malloc")]]
+int listed_names(bool coin_flip) {
+  int *result = (int *)malloc(sizeof(int));
+  if (coin_flip)
+    return 1;  // leak warning suppressed: "unix.Malloc" is listed
+  return *result;  // leak warning suppressed here too
+}

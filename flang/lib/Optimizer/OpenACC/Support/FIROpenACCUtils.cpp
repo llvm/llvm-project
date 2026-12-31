@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCUtils.h"
+#include "flang/Optimizer/Analysis/AliasAnalysis.h"
 #include "flang/Optimizer/Builder/BoxValue.h"
 #include "flang/Optimizer/Builder/Complex.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
@@ -314,15 +315,21 @@ getAtomicRMWKindForIdentity(mlir::acc::ReductionOperator op, mlir::Type ty) {
     return isFloat ? mlir::arith::AtomicRMWKind::mulf
                    : mlir::arith::AtomicRMWKind::muli;
   case mlir::acc::ReductionOperator::AccMin:
+  case mlir::acc::ReductionOperator::AccMinS:
   case mlir::acc::ReductionOperator::AccMinnumf:
   case mlir::acc::ReductionOperator::AccMinimumf:
     return isFloat ? mlir::arith::AtomicRMWKind::minimumf
                    : mlir::arith::AtomicRMWKind::mins;
+  case mlir::acc::ReductionOperator::AccMinU:
+    return mlir::arith::AtomicRMWKind::minu;
   case mlir::acc::ReductionOperator::AccMax:
+  case mlir::acc::ReductionOperator::AccMaxS:
   case mlir::acc::ReductionOperator::AccMaxnumf:
   case mlir::acc::ReductionOperator::AccMaximumf:
     return isFloat ? mlir::arith::AtomicRMWKind::maximumf
                    : mlir::arith::AtomicRMWKind::maxs;
+  case mlir::acc::ReductionOperator::AccMaxU:
+    return mlir::arith::AtomicRMWKind::maxu;
   case mlir::acc::ReductionOperator::AccIand:
     return mlir::arith::AtomicRMWKind::andi;
   case mlir::acc::ReductionOperator::AccIor:
@@ -376,8 +383,14 @@ getRecipeBounds(fir::FirOpBuilder &builder, mlir::Location loc,
   llvm::SmallVector<mlir::Value> bounds;
   if (!blockBoundArgs.empty()) {
     for (unsigned i = 0; i + 2 < blockBoundArgs.size(); i += 3) {
+      auto dataBound = llvm::dyn_cast_if_present<mlir::acc::DataBoundsOp>(
+          dataBoundOps[i / 3].getDefiningOp());
       bounds.push_back(blockBoundArgs[i]);
-      bounds.push_back(blockBoundArgs[i + 1]);
+      if (dataBound && dataBound.getLowerbound() &&
+          dataBound.getLowerbound() == dataBound.getUpperbound())
+        bounds.push_back(blockBoundArgs[i]);
+      else
+        bounds.push_back(blockBoundArgs[i + 1]);
       // acc data bound strides is the inner size in bytes or elements, but
       // sections are always 1-based, so there is no need to try to compute
       // that back from the acc bounds.

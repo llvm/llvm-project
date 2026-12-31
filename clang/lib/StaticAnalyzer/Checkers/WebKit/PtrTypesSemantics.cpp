@@ -18,6 +18,7 @@
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeAnnotations.h"
 #include "clang/Analysis/DomainSpecific/CocoaConventions.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringSet.h"
 #include <optional>
 
@@ -753,24 +754,27 @@ class TrivialFunctionAnalysisVisitor
     if (CacheIt != Cache.end() && canUseCachedResult(CacheIt->second))
       return CacheIt->second;
 
-    // Treat a recursive statement to be trivial until proven otherwise.
-    auto [RecursiveIt, IsNew] = RecursiveFn.insert(std::make_pair(S, true));
-    if (!IsNew)
-      return RecursiveIt->second;
+    // Treat what is still being analyzed as trivial until proven otherwise.
+    size_t Mark = TentativelyTrivial.size();
+    if (!TentativelyTrivial.insert(S))
+      return true;
 
-    bool Result = Function();
-
-    if (!Result) {
-      for (auto &It : RecursiveFn)
-        It.second = false;
+    if (!Function()) {
+      // Being non-trivial is final.
+      // What was found trivial since S was inserted might have relied on S.
+      while (TentativelyTrivial.size() > Mark)
+        TentativelyTrivial.pop_back();
+      Cache[S] = false;
+      return false;
     }
-    RecursiveIt = RecursiveFn.find(S);
-    assert(RecursiveIt != RecursiveFn.end());
-    Result = RecursiveIt->second;
-    RecursiveFn.erase(RecursiveIt);
-    Cache[S] = Result;
 
-    return Result;
+    // The outermost one is trivial, so everything tentative turned out to be.
+    if (Mark == 0) {
+      for (auto Key : TentativelyTrivial)
+        Cache[Key] = true;
+      TentativelyTrivial.clear();
+    }
+    return true;
   }
 
   static bool isTrivialType(QualType Ty) {
@@ -829,29 +833,6 @@ class TrivialFunctionAnalysisVisitor
       return CanTriviallyDestruct(AT->getElementType());
 
     return false; // Otherwise it's likely not trivial.
-  }
-
-  // The body of an implicit or =default destructor says nothing about what it
-  // does: the calls to the base and member destructors are materialised at
-  // codegen, so the AST holds either no body at all (when the destructor is
-  // never odr-used) or an empty one. Reading the body therefore flips between
-  // blaming every such destructor and clearing every such destructor; ask the
-  // subobjects instead. Closure types depend on this -- their destructor is
-  // always implicit.
-  bool CanTriviallyRunImplicitDtor(const CXXDestructorDecl *Dtor) {
-    const CXXRecordDecl *Cls = Dtor->getParent();
-    if (!Cls->hasDefinition())
-      return false;
-    if (Cls->hasTrivialDestructor())
-      return true;
-    auto FieldCanTriviallyDestruct = [&](const FieldDecl *F) {
-      return CanTriviallyDestruct(F->getType());
-    };
-    auto BaseCanTriviallyDestruct = [&](const CXXBaseSpecifier &B) {
-      return CanTriviallyDestruct(B.getType());
-    };
-    return llvm::all_of(Cls->fields(), FieldCanTriviallyDestruct) &&
-           llvm::all_of(Cls->bases(), BaseCanTriviallyDestruct);
   }
 
   bool CanTriviallyConstruct(QualType Ty) {
@@ -997,11 +978,11 @@ public:
             return false;
         }
       }
-      // An implicit or =default special member has no body of its own to read.
-      // A constructor is covered by the inits() walk above; a destructor has
-      // to be decided from its subobjects. The synthesized body is in any case
-      // absent from the AST until codegen materialises it, which the generic
-      // null-body check below would otherwise call non-trivial.
+      // An implicit or =default special member runs no user code when it is
+      // trivial in the C++ standard sense, so it cannot delete. Such a
+      // member's synthesized body is typically absent from the AST until
+      // codegen materialises it, which the generic null-body check below
+      // would otherwise conservatively classify as non-trivial.
       if (MethodDecl && !MethodDecl->isUserProvided()) {
         if (CtorDecl) {
           const CXXRecordDecl *RD = CtorDecl->getParent();
@@ -1013,8 +994,8 @@ public:
                RD->hasTrivialMoveConstructor()))
             return true;
         }
-        if (DtorDecl)
-          return CanTriviallyRunImplicitDtor(DtorDecl);
+        if (DtorDecl && DtorDecl->getParent()->hasTrivialDestructor())
+          return true;
       }
       const Stmt *Body = D->getBody();
       if (!Body)
@@ -1420,44 +1401,6 @@ public:
     return Visit(BTE->getSubExpr());
   }
 
-  bool VisitLambdaExpr(const LambdaExpr *LE) {
-    // Creating the closure object runs each capture's initializer here.
-    for (const Expr *Init : LE->capture_inits()) {
-      if (Init && !Visit(Init))
-        return false;
-    }
-
-    // The body does not run at this point, but a closure that could destruct
-    // an object is not safe to hand out from a nodelete function either, so
-    // check it here rather than relying on finding the call.
-    if (LE->isGenericLambda()) {
-      // A generic lambda's own body is a dependent pattern whose calls are
-      // unresolved. Only its instantiations describe code that runs; one that
-      // is never instantiated cannot destruct anything.
-      auto *CallOpTemplate =
-          LE->getLambdaClass()->getDependentLambdaCallOperator();
-      if (!CallOpTemplate)
-        return true;
-      for (const FunctionDecl *Spec : CallOpTemplate->specializations()) {
-        if (const Stmt *Body = Spec->getBody()) {
-          if (!Visit(Body))
-            return false;
-        }
-      }
-      return true;
-    }
-
-    const auto *CallOp = LE->getCallOperator();
-    if (!CallOp)
-      return true;
-    // The body is written inside the function being analyzed, so visit it
-    // directly: that keeps the blame on the offending statement itself instead
-    // of on the whole lambda. The parameters are destructed by whoever calls
-    // the closure, and that call site is checked separately.
-    const Stmt *Body = CallOp->getBody();
-    return !Body || Visit(Body);
-  }
-
   bool VisitArrayInitLoopExpr(const ArrayInitLoopExpr *AILE) {
     return Visit(AILE->getCommonExpr()) && Visit(AILE->getSubExpr());
   }
@@ -1543,7 +1486,10 @@ private:
   CacheTy &Cache;
   CacheTy FieldCtorCache;
   CacheTy FieldDtorCache;
-  CacheTy RecursiveFn;
+  // What is being analyzed, and what was found trivial while relying on that.
+  // These are committed to the cache once the outermost analysis is trivial.
+  llvm::SetVector<llvm::PointerUnion<const Decl *, const Stmt *>>
+      TentativelyTrivial;
   const Stmt **OffendingStmt;
   SmallVectorImpl<NonTrivialityReason::Frame> *CallStack;
   unsigned ActiveDepth = 0;

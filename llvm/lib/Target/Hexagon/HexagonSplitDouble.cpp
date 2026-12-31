@@ -45,13 +45,6 @@
 
 using namespace llvm;
 
-static cl::opt<int> MaxHSDR("max-hsdr", cl::Hidden, cl::init(-1),
-    cl::desc("Maximum number of split partitions"));
-static cl::opt<bool> MemRefsFixed("hsdr-no-mem", cl::Hidden, cl::init(true),
-    cl::desc("Do not split loads or stores"));
-  static cl::opt<bool> SplitAll("hsdr-split-all", cl::Hidden, cl::init(false),
-      cl::desc("Split all partitions"));
-
 namespace {
 
   class HexagonSplitDoubleRegs : public MachineFunctionPass {
@@ -77,6 +70,7 @@ namespace {
 
     const HexagonRegisterInfo *TRI = nullptr;
     const HexagonInstrInfo *TII = nullptr;
+    const HexagonOptions *CLOpts = nullptr;
     const MachineLoopInfo *MLI;
     MachineRegisterInfo *MRI;
 
@@ -92,6 +86,7 @@ namespace {
     void partitionRegisters(UUSetMap &P2Rs);
     int32_t profit(const MachineInstr *MI) const;
     int32_t profit(Register Reg) const;
+    int64_t weight(const MachineInstr *MI) const;
     bool isProfitable(const USet &Part, LoopRegMap &IRM) const;
 
     void collectIndRegsForLoop(const MachineLoop *L, USet &Rs);
@@ -154,7 +149,7 @@ bool HexagonSplitDoubleRegs::isVolatileInstr(const MachineInstr *MI) const {
 
 bool HexagonSplitDoubleRegs::isFixedInstr(const MachineInstr *MI) const {
   if (MI->mayLoadOrStore())
-    if (MemRefsFixed || isVolatileInstr(MI))
+    if (!CLOpts->enable_hsdr_mem || isVolatileInstr(MI))
       return true;
   if (MI->isDebugInstr())
     return false;
@@ -410,32 +405,45 @@ int32_t HexagonSplitDoubleRegs::profit(Register Reg) const {
   return 0;
 }
 
+// Scale the profit (or cost) of an instruction by how often it is expected
+// to execute relative to code outside of any loop. Each enclosing loop is
+// assumed to iterate about 8 times. Partitions that live at a single loop
+// depth are not affected, but a partition that crosses a loop boundary can
+// no longer pay for extra instructions inside a loop (e.g. REG_SEQUENCEs
+// that rebuild a loop-carried register pair) with savings outside of it.
+int64_t HexagonSplitDoubleRegs::weight(const MachineInstr *MI) const {
+  const unsigned MaxDepth = 5;
+  unsigned Depth = std::min(MLI->getLoopDepth(MI->getParent()), MaxDepth);
+  return int64_t(1) << (3 * Depth);
+}
+
 bool HexagonSplitDoubleRegs::isProfitable(const USet &Part, LoopRegMap &IRM)
       const {
-  unsigned FixedNum = 0, LoopPhiNum = 0;
-  int32_t TotalP = 0;
+  unsigned FixedNum = 0;
+  int64_t TotalP = 0, LoopPhiP = 0;
 
   for (unsigned DR : Part) {
     MachineInstr *DefI = MRI->getVRegDef(DR);
     int32_t P = profit(DefI);
     if (P == std::numeric_limits<int>::min())
       return false;
-    TotalP += P;
+    int64_t DefW = weight(DefI);
+    TotalP += P * DefW;
     // Reduce the profitability of splitting induction registers.
     if (isInduction(DR, IRM))
-      TotalP -= 30;
+      TotalP -= 30 * DefW;
 
     for (auto U = MRI->use_nodbg_begin(DR), W = MRI->use_nodbg_end();
          U != W; ++U) {
       MachineInstr *UseI = U->getParent();
+      int64_t UseW = weight(UseI);
       if (isFixedInstr(UseI)) {
         FixedNum++;
-        // Calculate the cost of generating REG_SEQUENCE instructions.
-        for (auto &Op : UseI->operands()) {
-          if (Op.isReg() && Part.count(Op.getReg()))
-            if (Op.getSubReg())
-              TotalP -= 2;
-        }
+        // A fixed instruction still reads the register pair. A use of a
+        // subregister is replaced with the matching half, but a use of the
+        // whole register needs a REG_SEQUENCE (see collapseRegPairs).
+        if (!U->getSubReg())
+          TotalP -= 2 * UseW;
         continue;
       }
       // If a register from this partition is used in a fixed instruction,
@@ -446,21 +454,21 @@ bool HexagonSplitDoubleRegs::isProfitable(const USet &Part, LoopRegMap &IRM)
         const MachineBasicBlock *PB = UseI->getParent();
         const MachineLoop *L = MLI->getLoopFor(PB);
         if (L && L->getHeader() == PB)
-          LoopPhiNum++;
+          LoopPhiP += 20 * UseW;
       }
       // Splittable instruction.
       int32_t P = profit(UseI);
       if (P == std::numeric_limits<int>::min())
         return false;
-      TotalP += P;
+      TotalP += P * UseW;
     }
   }
 
-  if (FixedNum > 0 && LoopPhiNum > 0)
-    TotalP -= 20*LoopPhiNum;
+  if (FixedNum > 0)
+    TotalP -= LoopPhiP;
 
   LLVM_DEBUG(dbgs() << "Partition profit: " << TotalP << '\n');
-  if (SplitAll)
+  if (CLOpts->hsdr_split_all)
     return true;
   return TotalP > 0;
 }
@@ -1183,6 +1191,7 @@ bool HexagonSplitDoubleRegs::runOnMachineFunction(MachineFunction &MF) {
   auto &ST = MF.getSubtarget<HexagonSubtarget>();
   TRI = ST.getRegisterInfo();
   TII = ST.getInstrInfo();
+  CLOpts = &ST.getCLOpts();
   MRI = &MF.getRegInfo();
   MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
 
@@ -1202,7 +1211,7 @@ bool HexagonSplitDoubleRegs::runOnMachineFunction(MachineFunction &MF) {
   });
 
   bool Changed = false;
-  int Limit = MaxHSDR;
+  int Limit = CLOpts->max_hsdr;
 
   for (UUSetMap::iterator I = P2Rs.begin(), E = P2Rs.end(); I != E; ++I) {
     if (I->first == 0)

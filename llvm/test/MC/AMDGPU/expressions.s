@@ -240,6 +240,16 @@ s_mov_b32 s0, gds
 // VI: s_mov_b32 s0, gds ; encoding: [0xff,0x00,0x80,0xbe,A,A,A,A]
 // VI-NEXT: ;   fixup A - offset: 4, value: gds, kind: FK_PCRel_4
 
+// 'off' is a reserved word, not a symbol.
+s_mov_b32 s0, off
+// NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
+
+v_mov_b32 v0, off
+// NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
+
+s_branch off
+// NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
+
 // Use a binary expression
 s_mov_b32 s0, gds+4
 // VI: s_mov_b32 s0, gds+4 ; encoding: [0xff,0x00,0x80,0xbe,A,A,A,A]

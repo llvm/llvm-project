@@ -26,7 +26,7 @@ TEST_F(VPlanHCFGTest, testBuildHCFGInnerLoop) {
       "  br label %for.body\n"
       "for.body:\n"
       "  %indvars.iv = phi i64 [ 0, %entry ], [ %indvars.iv.next, %for.body ]\n"
-      "  %arr.idx = getelementptr inbounds i32, ptr %A, i64 %indvars.iv\n"
+      "  %arr.idx = getelementptr inbounds [4 x i8], ptr %A, i64 %indvars.iv\n"
       "  %l1 = load i32, ptr %arr.idx, align 4\n"
       "  %res = add i32 %l1, 10\n"
       "  store i32 %res, ptr %arr.idx, align 4\n"
@@ -120,7 +120,7 @@ compound=true
   N3 [label =
     "ir-bb\<for.body\>:\l" +
     "  IR   %indvars.iv = phi i64 [ 0, %entry ], [ %indvars.iv.next, %for.body ] (extra operand: vp\<%8\> from scalar.ph)\l" +
-    "  IR   %arr.idx = getelementptr inbounds i32, ptr %A, i64 %indvars.iv\l" +
+    "  IR   %arr.idx = getelementptr inbounds [4 x i8], ptr %A, i64 %indvars.iv\l" +
     "  IR   %l1 = load i32, ptr %arr.idx, align 4\l" +
     "  IR   %res = add i32 %l1, 10\l" +
     "  IR   store i32 %res, ptr %arr.idx, align 4\l" +
@@ -180,7 +180,7 @@ TEST_F(VPlanHCFGTest, testVPInstructionToVPRecipesInner) {
       "  br label %for.body\n"
       "for.body:\n"
       "  %indvars.iv = phi i64 [ 0, %entry ], [ %indvars.iv.next, %for.body ]\n"
-      "  %arr.idx = getelementptr inbounds i32, ptr %A, i64 %indvars.iv\n"
+      "  %arr.idx = getelementptr inbounds [4 x i8], ptr %A, i64 %indvars.iv\n"
       "  %l1 = load i32, ptr %arr.idx, align 4\n"
       "  %res = add i32 %l1, 10\n"
       "  store i32 %res, ptr %arr.idx, align 4\n"
@@ -244,7 +244,7 @@ TEST_F(VPlanHCFGTest, testBuildHCFGInnerLoopMultiExit) {
       "  br label %loop.header\n"
       "loop.header:\n"
       "  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]\n"
-      "  %arr.idx = getelementptr inbounds i32, ptr %A, i64 %iv\n"
+      "  %arr.idx = getelementptr inbounds [4 x i8], ptr %A, i64 %iv\n"
       "  %l1 = load i32, ptr %arr.idx, align 4\n"
       "  %c = icmp eq i32 %l1, 0\n"
       "  br i1 %c, label %exit.1, label %loop.latch\n"
@@ -293,7 +293,7 @@ compound=true
   N3 [label =
     "ir-bb\<loop.header\>:\l" +
     "  IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ] (extra operand: vp\<%8\> from scalar.ph)\l" +
-    "  IR   %arr.idx = getelementptr inbounds i32, ptr %A, i64 %iv\l" +
+    "  IR   %arr.idx = getelementptr inbounds [4 x i8], ptr %A, i64 %iv\l" +
     "  IR   %l1 = load i32, ptr %arr.idx, align 4\l" +
     "  IR   %c = icmp eq i32 %l1, 0\l" +
     "No successors\l"
@@ -359,7 +359,7 @@ TEST_F(VPlanHCFGTest, hasScalarTailEarlyExitWithSideEffects) {
     loop:
       %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
       store i16 0, ptr %q, align 2
-      %gep = getelementptr inbounds nuw i16, ptr %p, i64 %iv
+      %gep = getelementptr inbounds nuw [2 x i8], ptr %p, i64 %iv
       %l = load i16, ptr %gep, align 2
       %c = icmp sgt i16 %l, 500
       br i1 %c, label %exit, label %latch
@@ -372,8 +372,7 @@ TEST_F(VPlanHCFGTest, hasScalarTailEarlyExitWithSideEffects) {
     }
   )");
   BasicBlock *Header = M.getFunction("f")->getEntryBlock().getSingleSuccessor();
-  auto Plan =
-      buildVPlan(Header, UncountableExitStyle::MaskedHandleExitInScalarLoop);
+  auto Plan = buildVPlan(Header, /*HasUncountableExits=*/true);
   Plan->getMiddleBlock()->getTerminator()->setOperand(0, Plan->getTrue());
   VPlanTransforms::removeBranchOnConst(*Plan);
   EXPECT_TRUE(Plan->hasScalarTail());

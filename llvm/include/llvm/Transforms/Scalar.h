@@ -108,10 +108,11 @@ LLVM_ABI FunctionPass *createFlattenCFGPass();
 //
 // CFG Structurization - Remove irreducible control flow
 //
-///
-/// When \p SkipUniformRegions is true the structizer will not structurize
-/// regions that only contain uniform branches.
-LLVM_ABI Pass *createStructurizeCFGPass(bool SkipUniformRegions = false);
+/// Regions that only contain uniform branches are not structurized.
+LLVM_ABI Pass *createStructurizeCFGPass();
+
+/// Hoist zero-cost conditional values and simplify merge PHIs.
+LLVM_ABI Pass *createHoistZeroCostConditionalValuesPass();
 
 //===----------------------------------------------------------------------===//
 //
@@ -137,7 +138,7 @@ LLVM_ABI FunctionPass *createConstantHoistingPass();
 //
 // Sink - Code Sinking
 //
-LLVM_ABI FunctionPass *createSinkingPass();
+LLVM_ABI FunctionPass *createSinkingPass(bool AvoidPostDominators = false);
 
 //===----------------------------------------------------------------------===//
 //

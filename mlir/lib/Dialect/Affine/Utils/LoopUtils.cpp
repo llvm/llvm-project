@@ -1003,14 +1003,8 @@ static LogicalResult generateCleanupLoopForUnroll(AffineForOp forOp,
 
   // Update uses of `forOp` results. `cleanupForOp` should use `forOp` result
   // and produce results for the original users of `forOp` results.
-  auto results = forOp.getResults();
-  auto cleanupResults = cleanupForOp.getResults();
-  auto cleanupIterOperands = cleanupForOp.getInits();
-
-  for (auto e : llvm::zip(results, cleanupResults, cleanupIterOperands)) {
-    std::get<0>(e).replaceAllUsesWith(std::get<1>(e));
-    cleanupForOp->replaceUsesOfWith(std::get<2>(e), std::get<0>(e));
-  }
+  forOp.getResults().replaceAllUsesWith(cleanupForOp.getResults());
+  cleanupForOp.getInitsMutable().assign(forOp.getResults());
 
   AffineMap cleanupMap;
   SmallVector<Value, 4> cleanupOperands;
@@ -1213,9 +1207,8 @@ LogicalResult mlir::affine::loopUnrollJamByFactor(AffineForOp forOp,
     AffineForOp newForOp =
         cast<AffineForOp>(*oldForOp.replaceWithAdditionalYields(
             rewriter, dupIterOperands, /*replaceInitOperandUsesInLoop=*/false,
-            [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs) {
-              return dupYieldOperands;
-            }));
+            [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs)
+                -> SmallVector<Value> { return std::move(dupYieldOperands); }));
     newLoopsWithIterArgs.push_back(newForOp);
     // `forOp` has been replaced with a new loop.
     if (forOpReplaced)
