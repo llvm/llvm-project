@@ -579,12 +579,10 @@ llvm::Error BreakpointLocation::ResolveBreakpointSite() {
   lldb::break_id_t new_id =
       process->CreateBreakpointSite(shared_from_this(), m_owner.IsHardware());
 
-  if (new_id == LLDB_INVALID_BREAK_ID) {
-    ClearIndirectTarget();
+  if (new_id == LLDB_INVALID_BREAK_ID)
     return llvm::createStringError(
         llvm::formatv("Failed to add breakpoint site at {0:x}",
                       m_address.GetOpcodeLoadAddress(&m_owner.GetTarget())));
-  }
 
   if (!IsResolved())
     return llvm::createStringError(
@@ -669,15 +667,17 @@ BreakpointLocation::GetSiteChange(const Section *section) const {
   // For an indirect function the location names the resolver, while the
   // site belongs to the implementation, possibly in a different section.
   if (affected(m_address)) {
+    const bool indirect = ShouldResolveIndirectFunctions();
     const ProcessAddress addr =
-        IsIndirect() ? m_address.GetProcessAddress(&target)
-                     : m_address.GetOpcodeProcessAddress(&target);
+        indirect ? m_address.GetProcessAddress(&target)
+                 : m_address.GetOpcodeProcessAddress(&target);
     const ProcessAddress old_addr =
         IsIndirect() ? ProcessAddress(m_indirect_target->resolver_addr)
                      : m_bp_site_sp->GetProcessAddress();
-    if (addr != old_addr) {
+    if (addr != old_addr || indirect != IsIndirect() ||
+        (IsIndirect() && m_indirect_target->implementation_changed)) {
       if (addr.GetValue() == LLDB_INVALID_ADDRESS ||
-          (IsIndirect() && !addr.IsInDefaultAddressSpace()))
+          (indirect && !addr.IsInDefaultAddressSpace()))
         return SiteChange::Remove;
       return SiteChange::Move;
     }
@@ -957,7 +957,13 @@ void BreakpointLocation::SwapLocation(BreakpointLocationSP swap_from) {
   m_should_resolve_indirect_functions =
       swap_from->m_should_resolve_indirect_functions;
   m_is_reexported = swap_from->m_is_reexported;
-  m_indirect_target = std::move(swap_from->m_indirect_target);
+
+  // Keep the installed site and its target together. A replacement can
+  // reuse the resolver address yet select a different implementation.
+  if (IsIndirect() && swap_from->IsIndirect())
+    m_indirect_target->implementation_changed =
+        m_bp_site_sp != swap_from->m_bp_site_sp;
+
   m_dil_expr_tree.reset();
   m_user_expression_sp.reset();
   m_condition_hash = 0;

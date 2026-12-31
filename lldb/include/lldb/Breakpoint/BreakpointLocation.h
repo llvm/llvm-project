@@ -206,9 +206,16 @@ public:
 
   /// Determine how a mapping change affects the current site, without
   /// installing a breakpoint or running an indirect function resolver.
-  /// If a section is specified, only consider it and its descendants.
-  /// A location without a site needs no update (Keep). If only the
-  /// implementation moved, the cached resolver result is stale (Remove).
+  ///
+  /// \param[in] section
+  ///     If non-null, only consider mappings in \a section or its descendants.
+  ///
+  /// \return
+  ///     \b Keep when the location has no site or the site still applies.
+  ///     \b Move when the location or resolver moved to a valid address or
+  ///     a replacement module selected a different target.
+  ///     \b Remove when the site became unmapped or only the implementation
+  ///     mapping moved, leaving the cached resolver result stale.
   SiteChange GetSiteChange(const Section *section = nullptr) const;
 
   // The next section are generic report functions.
@@ -275,7 +282,7 @@ public:
   /// \return
   ///     \b true if the breakpoint SITE for this location should be set on the
   ///     resolved location for Indirect functions.
-  bool ShouldResolveIndirectFunctions() {
+  bool ShouldResolveIndirectFunctions() const {
     return m_should_resolve_indirect_functions;
   }
 
@@ -285,15 +292,6 @@ public:
   /// \return
   ///     \b true or \b false as given in the description above.
   bool IsIndirect() const { return m_indirect_target != nullptr; }
-
-  /// Record the resolver's load address and the implementation's mapping.
-  /// \p symbol_address names the resolver symbol and \p opcode_addr is the
-  /// implementation's opcode address after architecture-specific fixups.
-  void RecordIndirectTarget(lldb::addr_t resolver_addr,
-                            const Address &symbol_address,
-                            lldb::addr_t opcode_addr);
-
-  void ClearIndirectTarget() { m_indirect_target.reset(); }
 
   /// Returns whether the address set in the breakpoint location was re-routed
   /// to the target of a re-exported symbol.
@@ -427,6 +425,7 @@ private:
   struct IndirectTarget {
     lldb::addr_t resolver_addr;
     Address implementation;
+    bool implementation_changed = false;
   };
   std::unique_ptr<IndirectTarget> m_indirect_target;
   ///< The address defining this location.
@@ -472,6 +471,15 @@ private:
   void SetShouldResolveIndirectFunctions(bool do_resolve) {
     m_should_resolve_indirect_functions = do_resolve;
   }
+
+  /// Record \a resolver_addr and the implementation mapping for \a opcode_addr
+  /// (after architecture-specific opcode fixups), using \a symbol_address's
+  /// section hierarchy as a fallback if reverse lookup is shadowed.
+  void RecordIndirectTarget(lldb::addr_t resolver_addr,
+                            const Address &symbol_address,
+                            lldb::addr_t opcode_addr);
+
+  void ClearIndirectTarget() { m_indirect_target.reset(); }
 
   void SendBreakpointLocationChangedEvent(lldb::BreakpointEventType eventKind);
 
