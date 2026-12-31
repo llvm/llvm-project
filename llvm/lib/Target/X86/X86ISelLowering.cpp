@@ -47064,12 +47064,33 @@ bool X86TargetLowering::SimplifyDemandedBitsForTargetNode(
     break;
   }
   case X86ISD::BZHI: {
+    SDValue Op0 = Op.getOperand(0);
+    SDValue Op1 = Op.getOperand(1);
+
+    if (auto *Cst1 = dyn_cast<ConstantSDNode>(Op1)) {
+      uint64_t Val = Cst1->getZExtValue();
+      uint64_t Masked = Val & 0xFF;
+      if (Masked != Val) {
+        SDLoc DL(Op);
+        return TLO.CombineTo(
+            Op, TLO.DAG.getNode(X86ISD::BZHI, DL, VT, Op0,
+                                TLO.DAG.getConstant(Masked, DL, VT)));
+      }
+    }
+
     // Only the bottom 8 bits of the index are used.
     KnownBits Known1;
     APInt DemandedMask(APInt::getLowBitsSet(BitWidth, 8));
-    if (SimplifyDemandedBits(Op.getOperand(1), DemandedMask, Known1, TLO,
-                             Depth + 1))
+    if (SimplifyDemandedBits(Op1, DemandedMask, Known1, TLO, Depth + 1))
       return true;
+
+    uint64_t MaxIdx = Known1.trunc(8).getMaxValue().getZExtValue();
+    APInt DemandedSrc = OriginalDemandedBits;
+    if (MaxIdx < BitWidth)
+      DemandedSrc.clearBits(MaxIdx, BitWidth);
+    if (SimplifyDemandedBits(Op0, DemandedSrc, Known, TLO, Depth + 1))
+      return true;
+
     break;
   }
   case X86ISD::VPMADD52L:
