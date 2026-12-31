@@ -1669,3 +1669,148 @@ entry:
   %x = xor i32 %a3, %a5
   ret i32 %x
 }
+
+; Two "rm" inputs, four 'Q' inputs, and an "r" input, with the clobbers
+; leaving rax, rbx, rcx, rdx, rsi, and rdi. Both "rm" inputs have to be read
+; from memory, as choosing 'm' for them did. Folding one would leave just
+; enough registers if the other took rsi or rdi, but the fast register
+; allocator gives it one of rax, rbx, rcx, and rdx, leaving none for the last
+; 'Q' input.
+;
+;   void test_fewest_regression(int *p) {
+;     asm volatile("# %0 %1 %2 %3 %4 %5 %6"
+;                  : : "rm"(p[0]), "rm"(p[1]), "Q"(p[2]), "Q"(p[3]),
+;                      "Q"(p[4]), "Q"(p[5]), "r"(p[6])
+;                  : "rbp", "r8", "r9", "r10", "r11", "r12", "r13", "r14",
+;                    "r15");
+;   }
+define void @test_fewest_regression(ptr %p) nounwind {
+; GREEDY_RA-LABEL: test_fewest_regression:
+; GREEDY_RA:       # %bb.0: # %entry
+; GREEDY_RA-NEXT:    pushq %rbp
+; GREEDY_RA-NEXT:    pushq %r15
+; GREEDY_RA-NEXT:    pushq %r14
+; GREEDY_RA-NEXT:    pushq %r13
+; GREEDY_RA-NEXT:    pushq %r12
+; GREEDY_RA-NEXT:    pushq %rbx
+; GREEDY_RA-NEXT:    movl (%rdi), %eax
+; GREEDY_RA-NEXT:    movl %eax, -4(%rsp) # 4-byte Spill
+; GREEDY_RA-NEXT:    movl 4(%rdi), %eax
+; GREEDY_RA-NEXT:    movl %eax, -8(%rsp) # 4-byte Spill
+; GREEDY_RA-NEXT:    movl 8(%rdi), %edx
+; GREEDY_RA-NEXT:    movl 12(%rdi), %ebx
+; GREEDY_RA-NEXT:    movl 16(%rdi), %eax
+; GREEDY_RA-NEXT:    movl 24(%rdi), %esi
+; GREEDY_RA-NEXT:    movl 20(%rdi), %ecx
+; GREEDY_RA-NEXT:    #APP # 8-byte Folded Reload
+; GREEDY_RA-NEXT:    # -4(%rsp) -8(%rsp) %edx %ebx %eax %ecx %esi
+; GREEDY_RA-NEXT:    #NO_APP
+; GREEDY_RA-NEXT:    popq %rbx
+; GREEDY_RA-NEXT:    popq %r12
+; GREEDY_RA-NEXT:    popq %r13
+; GREEDY_RA-NEXT:    popq %r14
+; GREEDY_RA-NEXT:    popq %r15
+; GREEDY_RA-NEXT:    popq %rbp
+; GREEDY_RA-NEXT:    retq
+;
+; PBQP_RA-LABEL: test_fewest_regression:
+; PBQP_RA:       # %bb.0: # %entry
+; PBQP_RA-NEXT:    pushq %rbp
+; PBQP_RA-NEXT:    pushq %r15
+; PBQP_RA-NEXT:    pushq %r14
+; PBQP_RA-NEXT:    pushq %r13
+; PBQP_RA-NEXT:    pushq %r12
+; PBQP_RA-NEXT:    pushq %rbx
+; PBQP_RA-NEXT:    movq %rdi, %rax
+; PBQP_RA-NEXT:    movl (%rdi), %ecx
+; PBQP_RA-NEXT:    movl %ecx, -4(%rsp) # 4-byte Spill
+; PBQP_RA-NEXT:    movl 4(%rdi), %edi
+; PBQP_RA-NEXT:    movl 8(%rax), %ebx
+; PBQP_RA-NEXT:    movl 12(%rax), %edx
+; PBQP_RA-NEXT:    movl 16(%rax), %ecx
+; PBQP_RA-NEXT:    movl 24(%rax), %esi
+; PBQP_RA-NEXT:    movl 20(%rax), %eax
+; PBQP_RA-NEXT:    #APP # 4-byte Folded Reload
+; PBQP_RA-NEXT:    # -4(%rsp) %edi %ebx %edx %ecx %eax %esi
+; PBQP_RA-NEXT:    #NO_APP
+; PBQP_RA-NEXT:    popq %rbx
+; PBQP_RA-NEXT:    popq %r12
+; PBQP_RA-NEXT:    popq %r13
+; PBQP_RA-NEXT:    popq %r14
+; PBQP_RA-NEXT:    popq %r15
+; PBQP_RA-NEXT:    popq %rbp
+; PBQP_RA-NEXT:    retq
+;
+; FAST_RA-LABEL: test_fewest_regression:
+; FAST_RA:       # %bb.0: # %entry
+; FAST_RA-NEXT:    pushq %rbp
+; FAST_RA-NEXT:    pushq %r15
+; FAST_RA-NEXT:    pushq %r14
+; FAST_RA-NEXT:    pushq %r13
+; FAST_RA-NEXT:    pushq %r12
+; FAST_RA-NEXT:    pushq %rbx
+; FAST_RA-NEXT:    movl (%rdi), %eax
+; FAST_RA-NEXT:    movl %eax, -4(%rsp) # 4-byte Spill
+; FAST_RA-NEXT:    movl 4(%rdi), %eax
+; FAST_RA-NEXT:    movl %eax, -8(%rsp) # 4-byte Spill
+; FAST_RA-NEXT:    movl 8(%rdi), %eax
+; FAST_RA-NEXT:    movl 12(%rdi), %ecx
+; FAST_RA-NEXT:    movl 16(%rdi), %edx
+; FAST_RA-NEXT:    movl 20(%rdi), %ebx
+; FAST_RA-NEXT:    movl 24(%rdi), %esi
+; FAST_RA-NEXT:    #APP # 8-byte Folded Reload
+; FAST_RA-NEXT:    # -4(%rsp) -8(%rsp) %eax %ecx %edx %ebx %esi
+; FAST_RA-NEXT:    #NO_APP
+; FAST_RA-NEXT:    popq %rbx
+; FAST_RA-NEXT:    popq %r12
+; FAST_RA-NEXT:    popq %r13
+; FAST_RA-NEXT:    popq %r14
+; FAST_RA-NEXT:    popq %r15
+; FAST_RA-NEXT:    popq %rbp
+; FAST_RA-NEXT:    retq
+;
+; O0-LABEL: test_fewest_regression:
+; O0:       # %bb.0: # %entry
+; O0-NEXT:    pushq %rbp
+; O0-NEXT:    pushq %r15
+; O0-NEXT:    pushq %r14
+; O0-NEXT:    pushq %r13
+; O0-NEXT:    pushq %r12
+; O0-NEXT:    pushq %rbx
+; O0-NEXT:    movq %rdi, %rsi
+; O0-NEXT:    movl (%rsi), %r8d
+; O0-NEXT:    movl 4(%rsi), %edi
+; O0-NEXT:    movl 8(%rsi), %eax
+; O0-NEXT:    movl 12(%rsi), %ecx
+; O0-NEXT:    movl 16(%rsi), %edx
+; O0-NEXT:    movl 20(%rsi), %ebx
+; O0-NEXT:    movl 24(%rsi), %esi
+; O0-NEXT:    movl %r8d, -4(%rsp)
+; O0-NEXT:    movl %edi, -8(%rsp)
+; O0-NEXT:    #APP
+; O0-NEXT:    # -4(%rsp) -8(%rsp) %eax %ecx %edx %ebx %esi
+; O0-NEXT:    #NO_APP
+; O0-NEXT:    popq %rbx
+; O0-NEXT:    popq %r12
+; O0-NEXT:    popq %r13
+; O0-NEXT:    popq %r14
+; O0-NEXT:    popq %r15
+; O0-NEXT:    popq %rbp
+; O0-NEXT:    retq
+entry:
+  %a = load i32, ptr %p
+  %p1 = getelementptr i32, ptr %p, i64 1
+  %b = load i32, ptr %p1
+  %p2 = getelementptr i32, ptr %p, i64 2
+  %c = load i32, ptr %p2
+  %p3 = getelementptr i32, ptr %p, i64 3
+  %d = load i32, ptr %p3
+  %p4 = getelementptr i32, ptr %p, i64 4
+  %e = load i32, ptr %p4
+  %p5 = getelementptr i32, ptr %p, i64 5
+  %f = load i32, ptr %p5
+  %p6 = getelementptr i32, ptr %p, i64 6
+  %g = load i32, ptr %p6
+  call void asm sideeffect "# $0 $1 $2 $3 $4 $5 $6", "rm,rm,Q,Q,Q,Q,r,~{rbp},~{r8},~{r9},~{r10},~{r11},~{r12},~{r13},~{r14},~{r15},~{dirflag},~{fpsr},~{flags}"(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e, i32 %f, i32 %g)
+  ret void
+}

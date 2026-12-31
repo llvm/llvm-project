@@ -22,8 +22,8 @@
 /// INSERT_SUBREG itself.
 ///
 /// An inline asm register operand that may be folded to memory (from an "rm"
-/// constraint) is folded to a stack slot before its block is allocated, if
-/// the asm's register operands wouldn't fit in registers otherwise.
+/// constraint) is folded to a stack slot when the walk reaches the asm, if the
+/// asm's register operands wouldn't fit in registers otherwise.
 //
 //===----------------------------------------------------------------------===//
 
@@ -88,6 +88,12 @@ namespace {
 class InstrPosIndexes {
 public:
   void unsetInitialized() { IsInitialized = false; }
+
+  /// Drop the index of \p MI, which is about to be erased. An instruction
+  /// created later can take MI's memory, and must not inherit its position;
+  /// getIndex() numbers one without an index between its neighbors, as it
+  /// does any new instruction, without renumbering the block.
+  void forget(const MachineInstr &MI) { Instr2PosIndex.erase(&MI); }
 
   void init(const MachineBasicBlock &MBB) {
     CurMBB = &MBB;
@@ -229,6 +235,7 @@ private:
     bool LiveOut = false;            ///< May be live out; the def spills.
     bool Reloaded = false;           ///< Reloaded below; the def spills.
     bool Error = false;              ///< Could not allocate.
+    bool Folded = false;             ///< Read from its slot by a folded asm.
 
     explicit LiveReg(Register VirtReg) : VirtReg(VirtReg) {}
     explicit LiveReg() = default;
@@ -435,30 +442,29 @@ private:
   bool shouldAllocateRegister(const Register Reg) const;
   int getStackSpaceFor(Register VirtReg);
   void spill(MachineBasicBlock::iterator Before, Register VirtReg,
-             MCRegister AssignedReg, bool Kill, bool LiveOut);
+             MCRegister AssignedReg, bool Kill, bool LiveOut,
+             bool Renamable = false);
   void reload(MachineBasicBlock::iterator Before, Register VirtReg,
-              MCRegister PhysReg);
+              MCRegister PhysReg, bool Renamable = false);
 
   bool mayLiveOut(Register VirtReg);
   bool mayLiveIn(Register VirtReg);
 
-  bool mayBeSpillFromInlineAsmBr(const MachineInstr &MI) const;
+  /// The stores that defineVirtReg() put at the tops of an INLINEASM_BR's
+  /// successors for the asm's defs. The reloads at the top of such a block
+  /// have to follow them, or they read the stack slots before the asm's
+  /// outputs are there. Recognizing the stores by their shape isn't enough: a
+  /// target may store a register pair with an instruction that
+  /// isStoreToStackSlot() doesn't know, or that names the pair's halves rather
+  /// than the register that's live into the block.
+  SmallPtrSet<const MachineInstr *, 4> InlineAsmBrDefStores;
 
-  /// Whether the current block's only predecessor has an INLINEASM_BR, so that
-  /// the block can start with the stores of the asm's defs.
-  bool FollowsInlineAsmBr = false;
-
-  /// Stores that foldInlineAsmReg() inserted, which can look like the spills
-  /// of an INLINEASM_BR's outputs (see mayBeSpillFromInlineAsmBr()).
-  SmallPtrSet<const MachineInstr *, 4> InlineAsmFoldStores;
-
-  void foldInlineAsmOperands(MachineBasicBlock &MBB);
+  MachineInstr &foldInlineAsmOperands(MachineInstr &MI);
   bool tiedUseNeedsOwnReg(const MachineInstr &MI, unsigned UseIdx) const;
   void selectInlineAsmRegsToFold(const MachineInstr &MI,
                                  SmallVectorImpl<Register> &ToFold) const;
   Register getFoldedInputCopySource(const MachineInstr &MI, Register Reg) const;
-  void foldInlineAsmReg(MachineInstr *&MI, Register Reg,
-                        DenseMap<Register, MachineInstr *> &LastDefs);
+  void foldInlineAsmReg(MachineInstr *&MI, Register Reg);
 
   void dumpState() const;
 };
@@ -578,21 +584,6 @@ static bool dominates(InstrPosIndexes &PosIndexes, const MachineInstr &A,
   return IndexA < IndexB;
 }
 
-/// Returns true if \p MI is a spill of a live-in physical register in a
-/// successor of an INLINEASM_BR, the default destination included. Such spills
-/// must precede reloads of live-in virtual registers, so that we do not reload
-/// from an uninitialized stack slot.
-bool RegAllocFastImpl::mayBeSpillFromInlineAsmBr(const MachineInstr &MI) const {
-  assert(MI.getParent() == MBB && "MI isn't in the current block");
-  int FI;
-  if (FollowsInlineAsmBr && !InlineAsmFoldStores.contains(&MI) &&
-      TII->isStoreToStackSlot(MI, FI) && MFI->isSpillSlotObjectIndex(FI))
-    for (const auto &Op : MI.operands())
-      if (Op.isReg() && Op.getReg().isValid() && MBB->isLiveIn(Op.getReg()))
-        return true;
-  return false;
-}
-
 /// Returns false if \p VirtReg is known to not live out of the current block.
 bool RegAllocFastImpl::mayLiveOut(Register VirtReg) {
   if (MayLiveAcrossBlocks.test(VirtReg.virtRegIndex())) {
@@ -664,19 +655,40 @@ bool RegAllocFastImpl::mayLiveIn(Register VirtReg) {
   return false;
 }
 
+/// Mark the explicit operands of [\p Begin, \p End) that refer to \p PhysReg
+/// renamable. Like the operands this allocator assigns, they hold a register
+/// it chose, not one an ABI or an instruction requires; spills and reloads
+/// lack the mark only because they're built with physical registers. A folded
+/// inline asm operand's store and reload get it, since they stand in for the
+/// operand's register (see foldInlineAsmReg()), so that MachineCopyPropagation
+/// can still forward copies into them.
+static void markRenamable(MachineBasicBlock::iterator Begin,
+                          MachineBasicBlock::iterator End, MCRegister PhysReg,
+                          const TargetRegisterInfo &TRI) {
+  for (MachineInstr &MI : make_range(Begin, End))
+    for (MachineOperand &MO : MI.explicit_operands())
+      if (MO.isReg() && MO.getReg().isPhysical() &&
+          TRI.regsOverlap(MO.getReg(), PhysReg))
+        MO.setIsRenamable();
+}
+
 /// Insert spill instruction for \p AssignedReg before \p Before. Update
-/// DBG_VALUEs with \p VirtReg operands with the stack slot.
+/// DBG_VALUEs with \p VirtReg operands with the stack slot. \p Renamable marks
+/// the spill's register renamable (see markRenamable()).
 void RegAllocFastImpl::spill(MachineBasicBlock::iterator Before,
                              Register VirtReg, MCRegister AssignedReg,
-                             bool Kill, bool LiveOut) {
+                             bool Kill, bool LiveOut, bool Renamable) {
   LLVM_DEBUG(dbgs() << "Spilling " << printReg(VirtReg, TRI) << " in "
                     << printReg(AssignedReg, TRI));
   int FI = getStackSpaceFor(VirtReg);
   LLVM_DEBUG(dbgs() << " to stack slot #" << FI << '\n');
 
   const TargetRegisterClass &RC = *MRI->getRegClass(VirtReg);
+  MachineInstrSpan MIS(Before, MBB);
   TII->storeRegToStackSlot(*MBB, Before, AssignedReg, Kill, FI, &RC, VirtReg);
   ++NumStores;
+  if (Renamable)
+    markRenamable(MIS.begin(), Before, AssignedReg, *TRI);
 
   MachineBasicBlock::iterator FirstTerm = MBB->getFirstTerminator();
 
@@ -728,15 +740,20 @@ void RegAllocFastImpl::spill(MachineBasicBlock::iterator Before,
   LRIDbgOperands.clear();
 }
 
-/// Insert reload instruction for \p PhysReg before \p Before.
+/// Insert reload instruction for \p PhysReg before \p Before. \p Renamable
+/// marks the reload's register renamable (see markRenamable()).
 void RegAllocFastImpl::reload(MachineBasicBlock::iterator Before,
-                              Register VirtReg, MCRegister PhysReg) {
+                              Register VirtReg, MCRegister PhysReg,
+                              bool Renamable) {
   LLVM_DEBUG(dbgs() << "Reloading " << printReg(VirtReg, TRI) << " into "
                     << printReg(PhysReg, TRI) << '\n');
   int FI = getStackSpaceFor(VirtReg);
   const TargetRegisterClass &RC = *MRI->getRegClass(VirtReg);
+  MachineInstrSpan MIS(Before, MBB);
   TII->loadRegFromStackSlot(*MBB, Before, PhysReg, FI, &RC, VirtReg);
   ++NumLoads;
+  if (Renamable)
+    markRenamable(MIS.begin(), Before, PhysReg, *TRI);
 }
 
 /// Get basic block begin insertion point.
@@ -752,8 +769,9 @@ MachineBasicBlock::iterator RegAllocFastImpl::getMBBBeginInsertionPoint(
       continue;
     }
 
-    // Skip prologues and inlineasm_br spills to place reloads afterwards.
-    if (!TII->isBasicBlockPrologue(*I) && !mayBeSpillFromInlineAsmBr(*I))
+    // Skip prologues and the stores of INLINEASM_BR defs to place reloads
+    // afterwards.
+    if (!TII->isBasicBlockPrologue(*I) && !InlineAsmBrDefStores.contains(&*I))
       break;
 
     // However if a prolog instruction reads a register that needs to be
@@ -841,7 +859,7 @@ bool RegAllocFastImpl::displacePhysReg(MachineInstr &MI, MCRegister PhysReg) {
       assert(LRI != LiveVirtRegs.end() && "datastructures in sync");
       MachineBasicBlock::iterator ReloadBefore =
           std::next((MachineBasicBlock::iterator)MI.getIterator());
-      while (mayBeSpillFromInlineAsmBr(*ReloadBefore))
+      while (InlineAsmBrDefStores.contains(&*ReloadBefore))
         ++ReloadBefore;
       reload(ReloadBefore, VirtReg, LRI->PhysReg);
 
@@ -1248,8 +1266,8 @@ void RegAllocFastImpl::defineVirtReg(MachineInstr &MI, MachineOperand &MO,
       bool Kill = LRI->LastUse == nullptr;
 
       if (MI.getOpcode() != TargetOpcode::INLINEASM_BR) {
-        spill(std::next(MI.getIterator()), VirtReg, PhysReg, Kill,
-              LRI->LiveOut);
+        spill(std::next(MI.getIterator()), VirtReg, PhysReg, Kill, LRI->LiveOut,
+              /*Renamable=*/LRI->Folded && !LRI->Error);
       } else {
         // Once INLINEASM_BR is a terminator, nothing may follow it in its
         // block, so store its def at the top of each successor instead, where
@@ -1265,8 +1283,14 @@ void RegAllocFastImpl::defineVirtReg(MachineInstr &MI, MachineOperand &MO,
         for (MachineBasicBlock *Succ : MBB->successors()) {
           assert(Succ->pred_size() == 1 &&
                  "INLINEASM_BR def live into a block with other predecessors");
-          TII->storeRegToStackSlot(*Succ, Succ->begin(), PhysReg, Kill, FI, &RC,
+          MachineBasicBlock::iterator OldBegin = Succ->begin();
+          TII->storeRegToStackSlot(*Succ, OldBegin, PhysReg, Kill, FI, &RC,
                                    VirtReg);
+
+          // Remember the store, so that Succ's reloads go after it.
+          for (MachineInstr &Store : make_range(Succ->begin(), OldBegin))
+            InlineAsmBrDefStores.insert(&Store);
+
           ++NumStores;
           Succ->addLiveIn(PhysReg);
         }
@@ -1280,6 +1304,7 @@ void RegAllocFastImpl::defineVirtReg(MachineInstr &MI, MachineOperand &MO,
     // A def above spills only if a displacement above reloads again.
     LRI->LiveOut = false;
     LRI->Reloaded = false;
+    LRI->Folded = false;
   }
   if (MI.getOpcode() == TargetOpcode::BUNDLE) {
     BundleVirtRegsMap[VirtReg] = *LRI;
@@ -2027,10 +2052,13 @@ void RegAllocFastImpl::handleBundle(MachineInstr &MI) {
 
 /// Return true if lowerTiedUse() will give the input \p UseIdx of \p MI, tied
 /// to a virtual def, a register of its own to copy into the def's register.
-/// It does when the value already has a register below MI, i.e. it's read
-/// further down the block (a read in another block reloads it from its stack
-/// slot), and when the value can't simply move into the def's register. Kill
-/// flags are optional here, so a missing one doesn't mean the value lives on.
+/// It does when the value can't simply move into the def's register, and when
+/// the value already has a register below MI. The walk has allocated
+/// everything below MI when it folds MI's operands, so that's the register
+/// LiveVirtRegs has for the value now. A value read below has none if a
+/// clobber or a call in between displaced it, or a def in between ended it,
+/// and then it moves into the def's register. MI's own defs can still displace
+/// it before lowerTiedUse() looks, so this errs toward folding.
 ///
 /// MI's other reads of the value don't give it a register first: tied uses
 /// are allocated before untied ones, and a value that moved into one tied
@@ -2044,22 +2072,8 @@ bool RegAllocFastImpl::tiedUseNeedsOwnReg(const MachineInstr &MI,
       !MRI->getRegClass(Reg)->hasSubClassEq(MRI->getRegClass(DefMO.getReg())))
     return true;
 
-  if (MO.isKill())
-    return false;
-
-  // Only scan the rest of the block if the value is read elsewhere in it,
-  // which is rare for the input of a tied operand.
-  const MachineBasicBlock *MBB = MI.getParent();
-  if (none_of(MRI->use_nodbg_instructions(Reg), [&](const MachineInstr &UseMI) {
-        return &UseMI != &MI && UseMI.getParent() == MBB;
-      }))
-    return false;
-
-  return any_of(
-      make_range(std::next(MachineBasicBlock::const_iterator(MI)), MBB->end()),
-      [&](const MachineInstr &Other) {
-        return !Other.isDebugInstr() && Other.readsVirtualRegister(Reg);
-      });
+  LiveRegMap::const_iterator LRI = findLiveVirtReg(Reg);
+  return LRI != LiveVirtRegs.end() && LRI->PhysReg;
 }
 
 namespace {
@@ -2234,11 +2248,11 @@ static bool foldUntilFit(MutableArrayRef<AsmOperandReg> Regs,
 ///
 /// The greedy allocator folds such an operand when it runs out of registers.
 /// This allocator can't: it assigns the operands of an instruction one at a
-/// time, and folding replaces the instruction. So estimate up front, from the
-/// asm's own operands, whether they fit. Values that only live across the asm
-/// don't count, since this allocator spills them when it needs their
-/// registers. The estimate follows allocateInstruction(): first all defs get
-/// distinct registers, avoiding physreg defs; then all uses, along with the
+/// time, and folding replaces the instruction. So estimate before allocating
+/// the asm, from its own operands, whether they fit. Values that only live
+/// across the asm don't count, since this allocator spills them when it needs
+/// their registers. The estimate follows allocateInstruction(): first all defs
+/// get distinct registers, avoiding physreg defs; then all uses, along with the
 /// defs still occupied while the uses are read (early-clobber and tied defs),
 /// get distinct registers, avoiding physreg uses and early-clobber physreg
 /// defs. Folding a register removes it from both.
@@ -2253,10 +2267,10 @@ static bool foldUntilFit(MutableArrayRef<AsmOperandReg> Regs,
 /// its registers overlaps registers of that class, e.g. once for GR64 against
 /// GR32. That, and keeping physreg uses out of the defs' registers, errs
 /// toward folding more than necessary rather than running out of registers.
-/// If folding can't make them fit by that estimate, only what they need if
-/// each register takes the fewest registers it can is folded, and if that
-/// can't make them fit either, every foldable register that the asm only
-/// reads, as choosing 'm' for an "rm" input did.
+/// If folding can't make them fit by that estimate, every foldable register
+/// that the asm only reads is folded, as choosing 'm' for an "rm" input did,
+/// and so are the outputs that need folding for the operands to fit if each
+/// register takes the fewest registers it can.
 void RegAllocFastImpl::selectInlineAsmRegsToFold(
     const MachineInstr &MI, SmallVectorImpl<Register> &ToFold) const {
   // Most inline asm has no foldable operand, so skip the analysis below.
@@ -2359,25 +2373,34 @@ void RegAllocFastImpl::selectInlineAsmRegsToFold(
                    *TRI, ToFold))
     return;
 
-  // The estimate errs high, so the operands may fit anyway, and folding more
-  // than they need can then keep them from fitting: this allocator assigns
-  // them in order, without looking ahead. So start over, and fold only what
-  // they need if each takes the fewest registers it can and the defs can take
-  // the physreg uses' registers.
+  // The estimate errs high, so the operands may fit anyway. Folding every
+  // foldable register that the asm only reads, as below, keeps what compiled
+  // when an "rm" input was always 'm', but never folds an output. So start
+  // over, and find what to fold if each register takes the fewest registers
+  // it can and the defs can take the physreg uses' registers. That count errs
+  // low, e.g. it counts a GR32 register as taking no GR32_ABCD register, since
+  // it could take ESI or EDI, so it can fold fewer inputs than the operands
+  // need. Fold the inputs that it leaves too, so that this only adds outputs
+  // to what the fallback below folds.
   for (AsmOperandReg &R : Regs)
     R.Folded = false;
 
   ToFold.clear();
   if (foldUntilFit(Regs, PhysDefs, UseTaken, /*Fewest=*/true, *RegClassInfo,
-                   *TRI, ToFold))
+                   *TRI, ToFold)) {
+    for (const AsmOperandReg &R : Regs)
+      if (R.Foldable && !R.InDefs && !R.Folded)
+        ToFold.push_back(R.Reg);
+
     return;
+  }
 
   // Even that can find no fit when the estimate is wrong, e.g. it counts DL
   // and DH as two registers of GR32 although they share EDX. Fold every
   // foldable register that the asm only reads then, as choosing 'm' for its
-  // "rm" inputs did, so that what compiled that way still does. Folding a
-  // register the asm writes could take a register from another operand (see
-  // above), and wasn't done before.
+  // "rm" inputs did, so that what compiled that way still does. Folding an
+  // output as well could keep the others from fitting, since this allocator
+  // assigns them in order without looking ahead.
   ToFold.clear();
   for (const AsmOperandReg &R : Regs)
     if (R.Foldable && !R.InDefs)
@@ -2394,9 +2417,15 @@ void RegAllocFastImpl::selectInlineAsmRegsToFold(
 /// have taken, while the copied register can be stored where it's defined.
 Register RegAllocFastImpl::getFoldedInputCopySource(const MachineInstr &MI,
                                                     Register Reg) const {
+  // The uses that the walk has already rewritten are gone from the use list:
+  // those below MI left Reg in LiveVirtRegs, and those in blocks allocated
+  // earlier set its MayLiveAcrossBlocks bit (see allocateInstruction()). A
+  // debug use doesn't count, so that debug info doesn't change what's folded.
   const MachineInstr *Copy = MRI->getUniqueVRegDef(Reg);
   if (!Copy || !Copy->isFullCopy() || Copy->getParent() != MI.getParent() ||
-      any_of(MRI->use_instructions(Reg),
+      findLiveVirtReg(Reg) != LiveVirtRegs.end() ||
+      MayLiveAcrossBlocks.test(Reg.virtRegIndex()) ||
+      any_of(MRI->use_nodbg_instructions(Reg),
              [&](const MachineInstr &UseMI) { return &UseMI != &MI; }))
     return Register();
 
@@ -2427,21 +2456,20 @@ Register RegAllocFastImpl::getFoldedInputCopySource(const MachineInstr &MI,
   return Register();
 }
 
-/// Fold the operands of \p Reg in the inline asm \p MI to Reg's stack slot,
-/// storing the value the asm reads there before it, and reloading Reg from it
-/// afterward if the asm writes Reg and isn't an INLINEASM_BR. \p MI is replaced
-/// by the new instruction. \p LastDefs maps each virtual register defined
-/// earlier in MI's block to its last def there, or to null if its slot already
-/// holds the value it last defined (see foldInlineAsmOperands()).
-void RegAllocFastImpl::foldInlineAsmReg(
-    MachineInstr *&MI, Register Reg,
-    DenseMap<Register, MachineInstr *> &LastDefs) {
+/// Fold the operands of \p Reg in the inline asm \p MI to Reg's stack slot, and
+/// replace MI with the new instruction. The walk has reached MI but not
+/// allocated it, so everything below MI has its registers and nothing above it
+/// does. The asm then takes the parts of Reg's def and use that the slot can
+/// stand in for: as Reg's def, it writes the slot, and the register Reg has
+/// below is reloaded from there; as Reg's use, it reads the slot, which Reg's
+/// def above stores to, as it does for a value reloaded below.
+void RegAllocFastImpl::foldInlineAsmReg(MachineInstr *&MI, Register Reg) {
   // Fold every operand of Reg. A tied use goes along with its def, and reads
   // the def's slot, which therefore needs the tied input's value, whichever
   // register that is.
   SmallVector<unsigned, 2> Ops;
   Register ReadReg;
-  bool Writes = false;
+  bool Defines = false;
   for (unsigned I = InlineAsm::MIOp_FirstOperand, E = MI->getNumOperands();
        I != E; ++I) {
     const MachineOperand &MO = MI->getOperand(I);
@@ -2459,7 +2487,7 @@ void RegAllocFastImpl::foldInlineAsmReg(
     }
 
     Ops.push_back(I);
-    Writes |= !MO.isDead();
+    Defines = true;
     if (MO.isTied()) {
       const MachineOperand &Use = MI->getOperand(MI->findTiedOperandIdx(I));
       if (Use.readsReg())
@@ -2467,8 +2495,9 @@ void RegAllocFastImpl::foldInlineAsmReg(
     }
   }
 
-  // Use Reg's own spill slot: a block that reloads Reg, such as an
-  // INLINEASM_BR's successor, then finds the value the asm wrote.
+  // Use Reg's own spill slot: the spill of Reg's def and every reload of Reg,
+  // in this block or another one (such as an INLINEASM_BR's successor), then
+  // agree with the asm on where Reg lives.
   MachineBasicBlock &MBB = *MI->getParent();
   const TargetRegisterClass *RC = MRI->getRegClass(Reg);
   int FI = getStackSpaceFor(Reg);
@@ -2479,106 +2508,108 @@ void RegAllocFastImpl::foldInlineAsmReg(
   // The values that MI defines before its first folded operand keep their
   // operand numbers.
   MBB.getParent()->substituteDebugValuesForInst(*MI, *NewMI, *min_element(Ops));
-
-  // NewMI is inserted before MI. Store the value it reads into the slot, which
-  // this allocator also spills Reg to, so it already holds Reg's value if Reg
-  // lives into the block. Otherwise, store Reg right after its last def,
-  // before the asm's other inputs (e.g. ones in fixed registers) take up
-  // registers, unless an earlier fold already did. A tied input that isn't Reg
-  // is stored right before NewMI, after any spill of Reg's old value. The
-  // allocator works out the kill flags.
-  auto LastDef = LastDefs.find(Reg);
-  bool SlotHoldsReg =
-      ReadReg == Reg && LastDef != LastDefs.end() && !LastDef->second;
-  if (ReadReg && !SlotHoldsReg) {
-    MachineBasicBlock::iterator StorePos = NewMI->getIterator();
-    if (ReadReg == Reg)
-      StorePos = LastDef == LastDefs.end()
-                     ? MBB.begin()
-                     : std::next(LastDef->second->getIterator());
-
-    if (ReadReg == Reg && StorePos == MBB.begin()) {
-      // Reg lives into the block, and the asm reads it from the slot. A block
-      // that defines Reg spills it there only if Reg may live out of that
-      // block, which a block allocated after this one can no longer tell from
-      // the asm, so record it now, as allocateInstruction() does for the uses
-      // it rewrites.
-      MayLiveAcrossBlocks.set(Reg.virtRegIndex());
-    } else {
-      MachineInstrSpan MIS(StorePos, &MBB);
-      TII->storeRegToStackSlot(MBB, StorePos, ReadReg, /*isKill=*/false, FI, RC,
-                               ReadReg);
-      for (MachineInstr &Store : make_range(MIS.begin(), StorePos))
-        InlineAsmFoldStores.insert(&Store);
-
-      ++NumStores;
-    }
-  }
-
-  // Once INLINEASM_BR is a terminator, nothing may follow it in its block,
-  // and nothing there could read Reg anyway. Its successors reload Reg from
-  // the slot the asm wrote, as they do any value from another block.
-  if (Writes && NewMI->getOpcode() != TargetOpcode::INLINEASM_BR) {
-    TII->loadRegFromStackSlot(MBB, std::next(NewMI->getIterator()), Reg, FI, RC,
-                              Reg);
-    ++NumLoads;
-  }
-
-  // Reg's slot now holds the value Reg has after the asm: the value just
-  // stored, the one Reg lives into the block with, or the one the asm wrote.
-  LastDefs[Reg] = nullptr;
   ++NumInlineAsmFolds;
-
+  PosIndexes.forget(*MI);
   MI->eraseFromParent();
   MI = NewMI;
-}
 
-/// Fold the operands of each inline asm in \p MBB that won't fit in registers
-/// (see selectInlineAsmRegsToFold()).
-void RegAllocFastImpl::foldInlineAsmOperands(MachineBasicBlock &MBB) {
-  // The last def so far of each virtual register defined in MBB, or null once
-  // a fold has put the value it defined in the register's slot. A fold that
-  // reads a register stores it after its last def, and many asms can read one
-  // register, e.g. one an "rm" input of each of them copies. Scanning back for
-  // the def at each fold would be quadratic, and would store the same value
-  // again each time.
-  DenseMap<Register, MachineInstr *> LastDefs;
-  for (MachineInstr &MI : make_early_inc_range(MBB)) {
-    MachineInstr *DefMI = &MI;
-    if (MI.isInlineAsm()) {
-      SmallVector<Register, 4> ToFold;
-      selectInlineAsmRegsToFold(MI, ToFold);
-      for (Register Reg : ToFold) {
-        // Fold the register that an input copies, instead of the copy (see
-        // getFoldedInputCopySource()).
-        if (Register Src = getFoldedInputCopySource(*DefMI, Reg)) {
-          MRI->getUniqueVRegDef(Reg)->eraseFromParent();
-          LastDefs.erase(Reg);
-          DefMI->substituteRegister(Reg, Src, /*SubIdx=*/0, *TRI);
-          Reg = Src;
-        }
-
-        foldInlineAsmReg(DefMI, Reg, LastDefs);
-      }
+  if (Defines) {
+    // The asm writes Reg to its slot, which makes it Reg's def, one that
+    // needs no spill. A register that Reg has below gets the asm's value from
+    // the slot, as after a displacement. No instruction after an INLINEASM_BR
+    // in its block reads its defs, so Reg has no register below one: its
+    // successors reload Reg from the slot, as they do any value from another
+    // block. The entry stays, as after any def, so that a use above sees that
+    // its value ends here.
+    LiveReg &LR = *LiveVirtRegs.insert(LiveReg(Reg)).first;
+    if (LR.PhysReg) {
+      assert(NewMI->getOpcode() != TargetOpcode::INLINEASM_BR &&
+             "INLINEASM_BR def read in its own block");
+      reload(std::next(NewMI->getIterator()), Reg, LR.PhysReg,
+             /*Renamable=*/!LR.Error);
+      freePhysReg(LR.PhysReg);
     }
 
-    // A folded register is no longer an operand of the asm, so this records
-    // only the registers left in registers.
-    for (const MachineOperand &MO : DefMI->all_defs())
-      if (MO.getReg().isVirtual())
-        LastDefs[MO.getReg()] = DefMI;
+    LR.LastUse = nullptr;
+    LR.LiveOut = false;
+    LR.Reloaded = false;
+    LR.Folded = false;
+
+    // A DBG_VALUE of Reg below MI that still waits for a register (see
+    // handleDebugValue()) comes before every other def and use of Reg below
+    // MI, so the slot holds its value. Where a def in a register would hand
+    // it that register (see assignDanglingDebugValues()), hand it the slot,
+    // as handleDebugValue() does once a value has one; left waiting, it would
+    // lose its location at the end of the block. It also leaves
+    // LiveDbgValueMap, since it no longer names a register that a spill of
+    // Reg's def above should rewrite.
+    auto Dangling = DanglingDbgValues.find(Reg);
+    if (Dangling != DanglingDbgValues.end()) {
+      for (MachineInstr *DbgValue : Dangling->second)
+        if (DbgValue->hasDebugOperandForReg(Reg))
+          updateDbgValueForSpill(*DbgValue, FI, Reg);
+
+      DanglingDbgValues.erase(Dangling);
+      erase_if(LiveDbgValueMap[Reg],
+               [](const MachineOperand *MO) { return MO->isFI(); });
+    }
   }
+
+  if (ReadReg == Reg) {
+    // The asm reads Reg from its slot: have Reg's def above store it there,
+    // as it does a value reloaded below, keeping any register Reg has below.
+    // As for any use, Reg may live out if nothing below refers to it. If Reg
+    // lives into the block, a block that defines it stores it only if Reg may
+    // live out of that block, which a block allocated after this one can no
+    // longer tell from the asm, so record it now, as allocateInstruction()
+    // does for the uses it rewrites.
+    auto [LRI, New] = LiveVirtRegs.insert(LiveReg(Reg));
+    if (New && mayLiveOut(Reg))
+      LRI->LiveOut = true;
+
+    LRI->Reloaded = true;
+    LRI->Folded = true;
+    mayLiveIn(Reg);
+  } else if (ReadReg) {
+    // A tied input that isn't Reg is stored right before the asm, after any
+    // spill of Reg's old value. The walk visits the store next, and gives the
+    // input a register there.
+    MachineBasicBlock::iterator StorePos = NewMI->getIterator();
+    TII->storeRegToStackSlot(MBB, StorePos, ReadReg, /*isKill=*/false, FI, RC,
+                             ReadReg);
+    ++NumStores;
+  }
+}
+
+/// Fold the operands of the inline asm \p MI that won't fit in registers (see
+/// selectInlineAsmRegsToFold()), and return the asm that replaces MI, or MI if
+/// nothing is folded. The walk calls this when it reaches MI, before it
+/// allocates MI, since folding replaces the instruction.
+MachineInstr &RegAllocFastImpl::foldInlineAsmOperands(MachineInstr &MI) {
+  SmallVector<Register, 4> ToFold;
+  selectInlineAsmRegsToFold(MI, ToFold);
+  MachineInstr *AsmMI = &MI;
+  for (Register Reg : ToFold) {
+    // Fold the register that an input copies, instead of the copy (see
+    // getFoldedInputCopySource()). The walk hasn't reached the copy, so
+    // nothing refers to it.
+    if (Register Src = getFoldedInputCopySource(*AsmMI, Reg)) {
+      MachineInstr *Copy = MRI->getUniqueVRegDef(Reg);
+      PosIndexes.forget(*Copy);
+      Copy->eraseFromParent();
+      AsmMI->substituteRegister(Reg, Src, /*SubIdx=*/0, *TRI);
+      Reg = Src;
+    }
+
+    foldInlineAsmReg(AsmMI, Reg);
+  }
+
+  return *AsmMI;
 }
 
 void RegAllocFastImpl::allocateBasicBlock(MachineBasicBlock &MBB) {
   this->MBB = &MBB;
   LLVM_DEBUG(dbgs() << "\nAllocating " << MBB);
-
-  // Only a block whose one predecessor has an INLINEASM_BR stores the asm's
-  // defs at its top (see defineVirtReg()). Work that out once per block, not
-  // for every reload, since a block can have many predecessors.
-  FollowsInlineAsmBr =
-      MBB.pred_size() == 1 && (*MBB.pred_begin())->getInlineAsmBr();
 
   PosIndexes.unsetInitialized();
   RegUnitStates.assign(TRI->getNumRegUnits(), regFree);
@@ -2589,15 +2620,17 @@ void RegAllocFastImpl::allocateBasicBlock(MachineBasicBlock &MBB) {
 
   Coalesced.clear();
 
-  // Folding replaces an inline asm, which allocateInstruction() can't do
-  // partway through, so fold the operands that won't fit in registers first.
-  if (MBB.getParent()->hasInlineAsm())
-    foldInlineAsmOperands(MBB);
-
-  // Lowering a tied operand inserts a copy ahead of MI. Its registers are
-  // already assigned, so visiting it would evict what still lives in the
-  // source.
-  for (MachineInstr &MI : make_early_inc_range(reverse(MBB))) {
+  // Move on to the instruction above MI before allocating MI: lowering a tied
+  // operand inserts a copy ahead of MI, whose registers are already assigned,
+  // so visiting it would evict what still lives in the source. But first fold
+  // the operands of an inline asm that won't fit in registers, which replaces
+  // the asm and can erase the instruction right above it or insert one there.
+  // allocateInstruction() can't fold partway through, since it can't replace
+  // the instruction it allocates.
+  for (MachineBasicBlock::reverse_iterator I = MBB.rbegin(), E = MBB.rend();
+       I != E;) {
+    MachineInstr &MI = I->isInlineAsm() ? foldInlineAsmOperands(*I) : *I;
+    I = std::next(MachineBasicBlock::reverse_iterator(MI));
     LLVM_DEBUG(dbgs() << "\n>> " << MI << "Regs:"; dumpState());
 
     // Special handling for debug values. Note that they are not allowed to
@@ -2757,7 +2790,7 @@ bool RegAllocFastImpl::runOnMachineFunction(MachineFunction &MF,
 
   StackSlotForVirtReg.clear();
   LiveDbgValueMap.clear();
-  InlineAsmFoldStores.clear();
+  InlineAsmBrDefStores.clear();
   return true;
 }
 

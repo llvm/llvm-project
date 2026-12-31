@@ -236,12 +236,18 @@ private:
 
   void markValueUsed(LiveInterval *, VNInfo *);
   bool hasPhysRegAvailable(const MachineInstr &MI);
+  bool rematInlineAsmRegPartly(LiveInterval &VirtReg, VNInfo *ParentVNI,
+                               MachineInstr &MI, LiveRangeEdit::Remat &RM,
+                               LaneBitmask UsedLanes);
   bool reMaterializeFor(LiveInterval &, MachineInstr &MI);
   void reMaterializeAll();
 
   bool coalesceStackAccess(MachineInstr *MI, Register Reg);
   bool foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>>,
                          MachineInstr *LoadMI = nullptr);
+  MachineInstr *foldInlineAsmRegPartly(MachineInstr &MI, Register Reg,
+                                       Register NewVReg,
+                                       MachineInstr *LoadMI = nullptr);
   void insertReload(Register VReg, SlotIndex, MachineBasicBlock::iterator MI);
   void insertSpill(Register VReg, MachineBasicBlock::iterator MI);
   void insertSpillBefore(Register NewVReg, const MachineInstr &Def,
@@ -872,9 +878,12 @@ static bool inlineAsmLeavesRegisterFor(const MachineInstr &MI, Register VReg) {
 bool llvm::canGuaranteeAssignmentAfterRemat(Register VReg,
                                             const MachineInstr &MI) {
   // An inline asm that can access VReg in its stack slot (an "rm" operand)
-  // falls back on that when registers run out. A register rematerialized for
-  // it can't be spilled again, so it has to be one the asm leaves free.
-  if (MI.isInlineAsm() && MI.mayFoldInlineAsmReg(VReg))
+  // falls back on that when registers run out, and so does one that can
+  // through some of VReg's operands, when the rest can then take a larger
+  // class. A register rematerialized for it has VReg's class and can't be
+  // spilled again, so it has to be one the asm leaves free.
+  if (MI.isInlineAsm() &&
+      (MI.mayFoldInlineAsmReg(VReg) || MI.mayFoldInlineAsmRegPartly(VReg)))
     return inlineAsmLeavesRegisterFor(MI, VReg);
 
   if (!RestrictStatepointRemat)
@@ -924,6 +933,52 @@ bool InlineSpiller::hasPhysRegAvailable(const MachineInstr &MI) {
   }
 
   return false;
+}
+
+/// Rematerialize \p RM before the inline asm \p MI for the operands of
+/// \p VirtReg that MI can't fold, into a register that needs only the class
+/// they allow alone (see MachineInstr::mayFoldInlineAsmRegPartly()), and fold
+/// the others as a load of RM.OrigMI. This is for when a register for every
+/// operand isn't sure to be left, e.g. for a byte operand on i686, which needs
+/// one of EAX, EBX, ECX, and EDX. \p ParentVNI is VirtReg's value at MI.
+/// Return false, leaving MI as it was, if MI isn't such an asm.
+bool InlineSpiller::rematInlineAsmRegPartly(LiveInterval &VirtReg,
+                                            VNInfo *ParentVNI, MachineInstr &MI,
+                                            LiveRangeEdit::Remat &RM,
+                                            LaneBitmask UsedLanes) {
+  Register Reg = VirtReg.reg();
+
+  // A load can't be folded into a def (see foldMemoryOperand()), and a def
+  // that keeps a register gives Reg a new value, which a register
+  // rematerialized for the operands that read Reg can't hold. So an asm that
+  // writes Reg can't be folded this way.
+  if (!MI.isInlineAsm() || !RM.OrigMI->canFoldAsLoad() ||
+      AnalyzeVirtRegInBundle(MI, Reg).Writes ||
+      !MI.mayFoldInlineAsmRegPartly(Reg))
+    return false;
+
+  Register NewVReg = Edit->createFrom(Original);
+  MachineInstr *UseMI = foldInlineAsmRegPartly(MI, Reg, NewVReg, RM.OrigMI);
+  if (UseMI) {
+    ++NumFoldedLoads;
+    Edit->markRematerialized(RM.ParentVNI);
+  } else {
+    // The target can't fold the load, e.g. one from a global rather than from
+    // a stack slot. The operands that can be folded keep Reg, which is then
+    // spilled, and they're folded to its stack slot instead.
+    UseMI = &MI;
+    markValueUsed(&VirtReg, ParentVNI);
+  }
+
+  SlotIndex DefIdx =
+      Edit->rematerializeAt(*UseMI->getParent(), *UseMI, NewVReg, RM, TRI,
+                            false, 0, nullptr, UsedLanes);
+  LIS.getInstructionFromIndex(DefIdx)->setDebugLoc(UseMI->getDebugLoc());
+  LLVM_DEBUG(dbgs() << "\tremat:  " << DefIdx << '\t'
+                    << *LIS.getInstructionFromIndex(DefIdx) << "\t        "
+                    << *UseMI << '\n');
+  ++NumRemats;
+  return true;
 }
 
 /// reMaterializeFor - Attempt to rematerialize before MI instead of reloading.
@@ -1035,9 +1090,23 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
     return true;
   }
 
+  // Compute which lanes of the virtual register are live at the use point.
+  LaneBitmask UsedLanes = LaneBitmask::getAll();
+  if (VirtReg.hasSubRanges()) {
+    UsedLanes = LaneBitmask::getNone();
+    for (const LiveInterval::SubRange &SR : VirtReg.subranges())
+      if (SR.liveAt(UseIdx))
+        UsedLanes |= SR.LaneMask;
+  }
+
   // If we can't guarantee that we'll be able to actually assign the new vreg,
-  // we can't remat.
+  // we can't remat it for every operand of MI. An inline asm may still read
+  // the operands it can fold as a load of OrigMI, and need a register only for
+  // the others.
   if (!canGuaranteeAssignmentAfterRemat(VirtReg.reg(), MI)) {
+    if (rematInlineAsmRegPartly(VirtReg, ParentVNI, MI, RM, UsedLanes))
+      return true;
+
     markValueUsed(&VirtReg, ParentVNI);
     LLVM_DEBUG(dbgs() << "\tcannot remat for " << UseIdx << '\t' << MI);
     return false;
@@ -1048,15 +1117,6 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
 
   // Constrain it to the register class of MI.
   MRI.constrainRegClass(NewVReg, MRI.getRegClass(VirtReg.reg()));
-
-  // Compute which lanes of the virtual register are live at the use point.
-  LaneBitmask UsedLanes = LaneBitmask::getAll();
-  if (VirtReg.hasSubRanges()) {
-    UsedLanes = LaneBitmask::getNone();
-    for (const LiveInterval::SubRange &SR : VirtReg.subranges())
-      if (SR.liveAt(UseIdx))
-        UsedLanes |= SR.LaneMask;
-  }
 
   // Finally we can rematerialize OrigMI before MI.
   SlotIndex DefIdx = Edit->rematerializeAt(*MI.getParent(), MI, NewVReg, RM,
@@ -1082,9 +1142,10 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
   // Like a reload's register, NewVReg can't be spilled again: the remat has
   // left the original value dead at MI. canGuaranteeAssignmentAfterRemat()
   // made sure that an inline asm leaves a register for it, but its spill
-  // weight keeps an interval that an inline asm can fold spillable, however
-  // short, so say so here.
-  if (MI.isInlineAsm() && MI.mayFoldInlineAsmReg(NewVReg))
+  // weight keeps an interval that an inline asm can fold, wholly or in part,
+  // spillable, however short, so say so here.
+  if (MI.isInlineAsm() && (MI.mayFoldInlineAsmReg(NewVReg) ||
+                           MI.mayFoldInlineAsmRegPartly(NewVReg)))
     LIS.getInterval(NewVReg).markNotSpillable();
 
   ++NumRemats;
@@ -1498,6 +1559,40 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
   return true;
 }
 
+/// Fold the operands of \p Reg in the inline asm \p MI that it can fold, to
+/// Reg's stack slot or as a load of \p LoadMI, and give the others \p NewVReg,
+/// if that lets NewVReg take a larger class than all of Reg's operands there
+/// allow (see MachineInstr::mayFoldInlineAsmRegPartly()). spill() then
+/// recomputes NewVReg's class from the operands left to it. Return the folded
+/// asm, which has taken MI's place. Return null if MI isn't such an asm, or if
+/// the target can't fold the operands; in the latter case the others refer to
+/// NewVReg all the same, and the caller has to give it a value.
+MachineInstr *InlineSpiller::foldInlineAsmRegPartly(MachineInstr &MI,
+                                                    Register Reg,
+                                                    Register NewVReg,
+                                                    MachineInstr *LoadMI) {
+  SmallVector<unsigned, 4> Kept;
+  if (!MI.isInlineAsm() || !MI.mayFoldInlineAsmRegPartly(Reg, &Kept))
+    return nullptr;
+
+  // Give the operands that keep a register NewVReg first. The folder then
+  // sees only operands of Reg that it can fold, and folds them all, which
+  // keeps its rule that the asm can't refer to both Reg and its stack slot.
+  // They aren't given back to Reg if the fold fails: that would move them to
+  // the end of Reg's use list, and the callers' walks over that list would
+  // then reach MI again, and could alternate between two such asms for good.
+  for (unsigned I : Kept)
+    MI.getOperand(I).setReg(NewVReg);
+
+  SmallVector<std::pair<MachineInstr *, unsigned>, 8> Ops;
+  AnalyzeVirtRegInBundle(MI, Reg, &Ops);
+  SlotIndex Idx = LIS.getInstructionIndex(MI);
+  if (!foldMemoryOperand(Ops, LoadMI))
+    return nullptr;
+
+  return LIS.getInstructionFromIndex(Idx);
+}
+
 void InlineSpiller::insertReload(Register NewVReg,
                                  SlotIndex Idx,
                                  MachineBasicBlock::iterator MI) {
@@ -1673,8 +1768,23 @@ void InlineSpiller::spillAroundUses(Register Reg) {
     // FIXME: Infer regclass from instruction alone.
     Register NewVReg = Edit->createFrom(Reg);
 
+    // An inline asm that can't fold all of Reg's operands may still fold some,
+    // so that NewVReg needs only the class that the others allow. The others
+    // then refer to NewVReg in the folded asm, which takes MI's place, and are
+    // reloaded and spilled below. The reload is inserted even if they only
+    // read NewVReg undef, since PBQP needs each register that a spill makes to
+    // have a nonempty interval. If the target can't fold them, the rewrite
+    // below gives the rest NewVReg too.
+    MachineInstr *UseMI = &MI;
+    if (MachineInstr *FoldMI = foldInlineAsmRegPartly(MI, Reg, NewVReg)) {
+      UseMI = FoldMI;
+      Ops.clear();
+      RI = AnalyzeVirtRegInBundle(*FoldMI, NewVReg, &Ops);
+      RI.Reads |= !RI.Writes;
+    }
+
     if (RI.Reads)
-      insertReload(NewVReg, Idx, &MI);
+      insertReload(NewVReg, Idx, UseMI);
 
     // Rewrite instruction operands.
     bool hasLiveDef = false;
@@ -1684,16 +1794,17 @@ void InlineSpiller::spillAroundUses(Register Reg) {
       if (MO.isDef() && !MO.isDead())
         hasLiveDef = true;
     }
-    LLVM_DEBUG(dbgs() << "\trewrite: " << Idx << '\t' << MI << '\n');
+    LLVM_DEBUG(dbgs() << "\trewrite: " << Idx << '\t' << *UseMI << '\n');
 
     // FIXME: Use a second vreg if instruction has no tied ops.
     if (RI.Writes && hasLiveDef) {
       // Only an INLINEASM_BR's successors are sure to have no other
       // predecessor, so the def of any other terminator still asserts.
-      if (MI.isTerminator() && MI.getOpcode() == TargetOpcode::INLINEASM_BR)
-        insertSpillsInSuccessors(NewVReg, MI, OldLI);
+      if (UseMI->isTerminator() &&
+          UseMI->getOpcode() == TargetOpcode::INLINEASM_BR)
+        insertSpillsInSuccessors(NewVReg, *UseMI, OldLI);
       else
-        insertSpill(NewVReg, &MI);
+        insertSpill(NewVReg, UseMI);
     }
   }
 }
