@@ -6201,6 +6201,20 @@ static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
                    semantics::SemanticsContext &semaCtx,
                    lower::pft::Evaluation &eval,
                    const parser::OmpAllocateDirective &allocate) {
+  // The executable form holds the associated ALLOCATE statement, or the next
+  // ALLOCATE directive of that form, in its block. That statement allocates
+  // the list items. Using the directive's allocator for it is not supported
+  // yet, so ignore the directive and lower only the statement.
+  if (!std::get<parser::Block>(allocate.t).empty()) {
+    if (!semaCtx.langOptions().OpenMPSimd)
+      mlir::emitWarning(converter.genLocation(allocate.source),
+                        "TODO : ALLOCATOR and ALIGN of the executable OpenMP "
+                        "ALLOCATE directive are not yet supported, the "
+                        "ALLOCATE statement uses the default allocation");
+    genNestedEvaluations(converter, eval);
+    return;
+  }
+
   // The allocate directive is lowered as a runtime allocation with a matching
   // deallocation registered as a cleanup at the exit of the enclosing function
   // scope. In the case of modules, there is no place in which to emit the
