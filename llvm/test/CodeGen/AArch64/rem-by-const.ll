@@ -5,13 +5,11 @@
 define i8 @si8_7(i8 %a, i8 %b) {
 ; CHECK-SD-LABEL: si8_7:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sxtb w9, w0
-; CHECK-SD-NEXT:    mov w8, #-109 // =0xffffff93
-; CHECK-SD-NEXT:    mul w8, w9, w8
-; CHECK-SD-NEXT:    add w8, w0, w8, lsr #8
-; CHECK-SD-NEXT:    sxtb w9, w8
-; CHECK-SD-NEXT:    ubfx w8, w8, #7, #1
-; CHECK-SD-NEXT:    add w8, w8, w9, asr #2
+; CHECK-SD-NEXT:    sxtb w8, w0
+; CHECK-SD-NEXT:    mov w9, #147 // =0x93
+; CHECK-SD-NEXT:    mul w8, w8, w9
+; CHECK-SD-NEXT:    lsr w9, w8, #10
+; CHECK-SD-NEXT:    add w8, w9, w8, lsr #31
 ; CHECK-SD-NEXT:    sub w8, w8, w8, lsl #3
 ; CHECK-SD-NEXT:    add w0, w0, w8
 ; CHECK-SD-NEXT:    ret

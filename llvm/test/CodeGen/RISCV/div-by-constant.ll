@@ -387,14 +387,13 @@ define i32 @sdiv_constant_add_srai(i32 %a) nounwind {
 ;
 ; RV64-LABEL: sdiv_constant_add_srai:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    lui a1, 599186
-; RV64-NEXT:    sext.w a2, a0
+; RV64-NEXT:    lui a1, 299593
+; RV64-NEXT:    slli a1, a1, 1
+; RV64-NEXT:    sext.w a0, a0
 ; RV64-NEXT:    addi a1, a1, 1171
-; RV64-NEXT:    mul a1, a2, a1
-; RV64-NEXT:    srli a1, a1, 32
-; RV64-NEXT:    add a0, a1, a0
-; RV64-NEXT:    srliw a1, a0, 31
-; RV64-NEXT:    sraiw a0, a0, 2
+; RV64-NEXT:    mul a0, a0, a1
+; RV64-NEXT:    srli a1, a0, 63
+; RV64-NEXT:    srai a0, a0, 34
 ; RV64-NEXT:    add a0, a0, a1
 ; RV64-NEXT:    ret
   %1 = sdiv i32 %a, 7
@@ -416,15 +415,14 @@ define i32 @sdiv_constant_sub_srai(i32 %a) nounwind {
 ;
 ; RV64-LABEL: sdiv_constant_sub_srai:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    lui a1, 449390
-; RV64-NEXT:    sext.w a2, a0
+; RV64-NEXT:    lui a1, 748983
+; RV64-NEXT:    slli a1, a1, 1
+; RV64-NEXT:    sext.w a0, a0
 ; RV64-NEXT:    addi a1, a1, -1171
-; RV64-NEXT:    mul a1, a2, a1
-; RV64-NEXT:    srli a1, a1, 32
-; RV64-NEXT:    sub a1, a1, a0
-; RV64-NEXT:    srliw a0, a1, 31
-; RV64-NEXT:    sraiw a1, a1, 2
-; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    mul a0, a0, a1
+; RV64-NEXT:    srli a1, a0, 63
+; RV64-NEXT:    srai a0, a0, 34
+; RV64-NEXT:    add a0, a0, a1
 ; RV64-NEXT:    ret
   %1 = sdiv i32 %a, -7
   ret i32 %1
@@ -631,55 +629,43 @@ define i8 @sdiv8_constant_srai(i8 %a) nounwind {
 define i8 @sdiv8_constant_add_srai(i8 %a) nounwind {
 ; RV32IM-LABEL: sdiv8_constant_add_srai:
 ; RV32IM:       # %bb.0:
-; RV32IM-NEXT:    li a1, -109
-; RV32IM-NEXT:    slli a2, a0, 24
-; RV32IM-NEXT:    srai a2, a2, 24
-; RV32IM-NEXT:    mul a1, a2, a1
-; RV32IM-NEXT:    srli a1, a1, 8
-; RV32IM-NEXT:    add a0, a1, a0
+; RV32IM-NEXT:    li a1, 147
 ; RV32IM-NEXT:    slli a0, a0, 24
+; RV32IM-NEXT:    srai a0, a0, 24
+; RV32IM-NEXT:    mul a0, a0, a1
 ; RV32IM-NEXT:    srli a1, a0, 31
-; RV32IM-NEXT:    srai a0, a0, 26
+; RV32IM-NEXT:    srai a0, a0, 10
 ; RV32IM-NEXT:    add a0, a0, a1
 ; RV32IM-NEXT:    ret
 ;
 ; RV32IMZB-LABEL: sdiv8_constant_add_srai:
 ; RV32IMZB:       # %bb.0:
-; RV32IMZB-NEXT:    li a1, -109
-; RV32IMZB-NEXT:    sext.b a2, a0
-; RV32IMZB-NEXT:    mul a1, a2, a1
-; RV32IMZB-NEXT:    srli a1, a1, 8
-; RV32IMZB-NEXT:    add a0, a1, a0
-; RV32IMZB-NEXT:    slli a0, a0, 24
+; RV32IMZB-NEXT:    li a1, 147
+; RV32IMZB-NEXT:    sext.b a0, a0
+; RV32IMZB-NEXT:    mul a0, a0, a1
 ; RV32IMZB-NEXT:    srli a1, a0, 31
-; RV32IMZB-NEXT:    srai a0, a0, 26
+; RV32IMZB-NEXT:    srai a0, a0, 10
 ; RV32IMZB-NEXT:    add a0, a0, a1
 ; RV32IMZB-NEXT:    ret
 ;
 ; RV64IM-LABEL: sdiv8_constant_add_srai:
 ; RV64IM:       # %bb.0:
-; RV64IM-NEXT:    li a1, -109
-; RV64IM-NEXT:    slli a2, a0, 56
-; RV64IM-NEXT:    srai a2, a2, 56
-; RV64IM-NEXT:    mul a1, a2, a1
-; RV64IM-NEXT:    srli a1, a1, 8
-; RV64IM-NEXT:    add a0, a1, a0
+; RV64IM-NEXT:    li a1, 147
 ; RV64IM-NEXT:    slli a0, a0, 56
+; RV64IM-NEXT:    srai a0, a0, 56
+; RV64IM-NEXT:    mul a0, a0, a1
 ; RV64IM-NEXT:    srli a1, a0, 63
-; RV64IM-NEXT:    srai a0, a0, 58
+; RV64IM-NEXT:    srai a0, a0, 10
 ; RV64IM-NEXT:    add a0, a0, a1
 ; RV64IM-NEXT:    ret
 ;
 ; RV64IMZB-LABEL: sdiv8_constant_add_srai:
 ; RV64IMZB:       # %bb.0:
-; RV64IMZB-NEXT:    li a1, -109
-; RV64IMZB-NEXT:    sext.b a2, a0
-; RV64IMZB-NEXT:    mul a1, a2, a1
-; RV64IMZB-NEXT:    srli a1, a1, 8
-; RV64IMZB-NEXT:    add a0, a1, a0
-; RV64IMZB-NEXT:    slli a0, a0, 56
+; RV64IMZB-NEXT:    li a1, 147
+; RV64IMZB-NEXT:    sext.b a0, a0
+; RV64IMZB-NEXT:    mul a0, a0, a1
 ; RV64IMZB-NEXT:    srli a1, a0, 63
-; RV64IMZB-NEXT:    srai a0, a0, 58
+; RV64IMZB-NEXT:    srai a0, a0, 10
 ; RV64IMZB-NEXT:    add a0, a0, a1
 ; RV64IMZB-NEXT:    ret
   %1 = sdiv i8 %a, 7
@@ -689,56 +675,44 @@ define i8 @sdiv8_constant_add_srai(i8 %a) nounwind {
 define i8 @sdiv8_constant_sub_srai(i8 %a) nounwind {
 ; RV32IM-LABEL: sdiv8_constant_sub_srai:
 ; RV32IM:       # %bb.0:
-; RV32IM-NEXT:    li a1, 109
-; RV32IM-NEXT:    slli a2, a0, 24
-; RV32IM-NEXT:    srai a2, a2, 24
-; RV32IM-NEXT:    mul a1, a2, a1
-; RV32IM-NEXT:    srli a1, a1, 8
-; RV32IM-NEXT:    sub a1, a1, a0
-; RV32IM-NEXT:    slli a1, a1, 24
-; RV32IM-NEXT:    srli a0, a1, 31
-; RV32IM-NEXT:    srai a1, a1, 26
-; RV32IM-NEXT:    add a0, a1, a0
+; RV32IM-NEXT:    li a1, -147
+; RV32IM-NEXT:    slli a0, a0, 24
+; RV32IM-NEXT:    srai a0, a0, 24
+; RV32IM-NEXT:    mul a0, a0, a1
+; RV32IM-NEXT:    srli a1, a0, 31
+; RV32IM-NEXT:    srai a0, a0, 10
+; RV32IM-NEXT:    add a0, a0, a1
 ; RV32IM-NEXT:    ret
 ;
 ; RV32IMZB-LABEL: sdiv8_constant_sub_srai:
 ; RV32IMZB:       # %bb.0:
-; RV32IMZB-NEXT:    li a1, 109
-; RV32IMZB-NEXT:    sext.b a2, a0
-; RV32IMZB-NEXT:    mul a1, a2, a1
-; RV32IMZB-NEXT:    srli a1, a1, 8
-; RV32IMZB-NEXT:    sub a1, a1, a0
-; RV32IMZB-NEXT:    slli a1, a1, 24
-; RV32IMZB-NEXT:    srli a0, a1, 31
-; RV32IMZB-NEXT:    srai a1, a1, 26
-; RV32IMZB-NEXT:    add a0, a1, a0
+; RV32IMZB-NEXT:    li a1, -147
+; RV32IMZB-NEXT:    sext.b a0, a0
+; RV32IMZB-NEXT:    mul a0, a0, a1
+; RV32IMZB-NEXT:    srli a1, a0, 31
+; RV32IMZB-NEXT:    srai a0, a0, 10
+; RV32IMZB-NEXT:    add a0, a0, a1
 ; RV32IMZB-NEXT:    ret
 ;
 ; RV64IM-LABEL: sdiv8_constant_sub_srai:
 ; RV64IM:       # %bb.0:
-; RV64IM-NEXT:    li a1, 109
-; RV64IM-NEXT:    slli a2, a0, 56
-; RV64IM-NEXT:    srai a2, a2, 56
-; RV64IM-NEXT:    mul a1, a2, a1
-; RV64IM-NEXT:    srli a1, a1, 8
-; RV64IM-NEXT:    sub a1, a1, a0
-; RV64IM-NEXT:    slli a1, a1, 56
-; RV64IM-NEXT:    srli a0, a1, 63
-; RV64IM-NEXT:    srai a1, a1, 58
-; RV64IM-NEXT:    add a0, a1, a0
+; RV64IM-NEXT:    li a1, -147
+; RV64IM-NEXT:    slli a0, a0, 56
+; RV64IM-NEXT:    srai a0, a0, 56
+; RV64IM-NEXT:    mul a0, a0, a1
+; RV64IM-NEXT:    srli a1, a0, 63
+; RV64IM-NEXT:    srai a0, a0, 10
+; RV64IM-NEXT:    add a0, a0, a1
 ; RV64IM-NEXT:    ret
 ;
 ; RV64IMZB-LABEL: sdiv8_constant_sub_srai:
 ; RV64IMZB:       # %bb.0:
-; RV64IMZB-NEXT:    li a1, 109
-; RV64IMZB-NEXT:    sext.b a2, a0
-; RV64IMZB-NEXT:    mul a1, a2, a1
-; RV64IMZB-NEXT:    srli a1, a1, 8
-; RV64IMZB-NEXT:    sub a1, a1, a0
-; RV64IMZB-NEXT:    slli a1, a1, 56
-; RV64IMZB-NEXT:    srli a0, a1, 63
-; RV64IMZB-NEXT:    srai a1, a1, 58
-; RV64IMZB-NEXT:    add a0, a1, a0
+; RV64IMZB-NEXT:    li a1, -147
+; RV64IMZB-NEXT:    sext.b a0, a0
+; RV64IMZB-NEXT:    mul a0, a0, a1
+; RV64IMZB-NEXT:    srli a1, a0, 63
+; RV64IMZB-NEXT:    srai a0, a0, 10
+; RV64IMZB-NEXT:    add a0, a0, a1
 ; RV64IMZB-NEXT:    ret
   %1 = sdiv i8 %a, -7
   ret i8 %1
@@ -847,14 +821,11 @@ define i16 @sdiv16_constant_srai(i16 %a) nounwind {
 define i16 @sdiv16_constant_add_srai(i16 %a) nounwind {
 ; RV32IM-LABEL: sdiv16_constant_add_srai:
 ; RV32IM:       # %bb.0:
-; RV32IM-NEXT:    lui a1, 1048569
-; RV32IM-NEXT:    slli a2, a0, 16
-; RV32IM-NEXT:    srai a2, a2, 16
-; RV32IM-NEXT:    addi a1, a1, -1911
-; RV32IM-NEXT:    mul a1, a2, a1
-; RV32IM-NEXT:    srli a1, a1, 16
-; RV32IM-NEXT:    add a0, a1, a0
+; RV32IM-NEXT:    lui a1, 9
 ; RV32IM-NEXT:    slli a0, a0, 16
+; RV32IM-NEXT:    srai a0, a0, 16
+; RV32IM-NEXT:    addi a1, a1, -1911
+; RV32IM-NEXT:    mul a0, a0, a1
 ; RV32IM-NEXT:    srli a1, a0, 31
 ; RV32IM-NEXT:    srai a0, a0, 19
 ; RV32IM-NEXT:    add a0, a0, a1
@@ -862,13 +833,10 @@ define i16 @sdiv16_constant_add_srai(i16 %a) nounwind {
 ;
 ; RV32IMZB-LABEL: sdiv16_constant_add_srai:
 ; RV32IMZB:       # %bb.0:
-; RV32IMZB-NEXT:    lui a1, 1048569
-; RV32IMZB-NEXT:    sext.h a2, a0
+; RV32IMZB-NEXT:    lui a1, 9
+; RV32IMZB-NEXT:    sext.h a0, a0
 ; RV32IMZB-NEXT:    addi a1, a1, -1911
-; RV32IMZB-NEXT:    mul a1, a2, a1
-; RV32IMZB-NEXT:    srli a1, a1, 16
-; RV32IMZB-NEXT:    add a0, a1, a0
-; RV32IMZB-NEXT:    slli a0, a0, 16
+; RV32IMZB-NEXT:    mul a0, a0, a1
 ; RV32IMZB-NEXT:    srli a1, a0, 31
 ; RV32IMZB-NEXT:    srai a0, a0, 19
 ; RV32IMZB-NEXT:    add a0, a0, a1
@@ -876,30 +844,24 @@ define i16 @sdiv16_constant_add_srai(i16 %a) nounwind {
 ;
 ; RV64IM-LABEL: sdiv16_constant_add_srai:
 ; RV64IM:       # %bb.0:
-; RV64IM-NEXT:    lui a1, 1048569
-; RV64IM-NEXT:    slli a2, a0, 48
-; RV64IM-NEXT:    srai a2, a2, 48
-; RV64IM-NEXT:    addi a1, a1, -1911
-; RV64IM-NEXT:    mul a1, a2, a1
-; RV64IM-NEXT:    srli a1, a1, 16
-; RV64IM-NEXT:    add a0, a1, a0
+; RV64IM-NEXT:    lui a1, 9
 ; RV64IM-NEXT:    slli a0, a0, 48
+; RV64IM-NEXT:    srai a0, a0, 48
+; RV64IM-NEXT:    addi a1, a1, -1911
+; RV64IM-NEXT:    mul a0, a0, a1
 ; RV64IM-NEXT:    srli a1, a0, 63
-; RV64IM-NEXT:    srai a0, a0, 51
+; RV64IM-NEXT:    srai a0, a0, 19
 ; RV64IM-NEXT:    add a0, a0, a1
 ; RV64IM-NEXT:    ret
 ;
 ; RV64IMZB-LABEL: sdiv16_constant_add_srai:
 ; RV64IMZB:       # %bb.0:
-; RV64IMZB-NEXT:    lui a1, 1048569
-; RV64IMZB-NEXT:    sext.h a2, a0
+; RV64IMZB-NEXT:    lui a1, 9
+; RV64IMZB-NEXT:    sext.h a0, a0
 ; RV64IMZB-NEXT:    addi a1, a1, -1911
-; RV64IMZB-NEXT:    mul a1, a2, a1
-; RV64IMZB-NEXT:    srli a1, a1, 16
-; RV64IMZB-NEXT:    add a0, a1, a0
-; RV64IMZB-NEXT:    slli a0, a0, 48
+; RV64IMZB-NEXT:    mul a0, a0, a1
 ; RV64IMZB-NEXT:    srli a1, a0, 63
-; RV64IMZB-NEXT:    srai a0, a0, 51
+; RV64IMZB-NEXT:    srai a0, a0, 19
 ; RV64IMZB-NEXT:    add a0, a0, a1
 ; RV64IMZB-NEXT:    ret
   %1 = sdiv i16 %a, 15
@@ -909,60 +871,48 @@ define i16 @sdiv16_constant_add_srai(i16 %a) nounwind {
 define i16 @sdiv16_constant_sub_srai(i16 %a) nounwind {
 ; RV32IM-LABEL: sdiv16_constant_sub_srai:
 ; RV32IM:       # %bb.0:
-; RV32IM-NEXT:    lui a1, 7
-; RV32IM-NEXT:    slli a2, a0, 16
-; RV32IM-NEXT:    srai a2, a2, 16
+; RV32IM-NEXT:    lui a1, 1048567
+; RV32IM-NEXT:    slli a0, a0, 16
+; RV32IM-NEXT:    srai a0, a0, 16
 ; RV32IM-NEXT:    addi a1, a1, 1911
-; RV32IM-NEXT:    mul a1, a2, a1
-; RV32IM-NEXT:    srli a1, a1, 16
-; RV32IM-NEXT:    sub a1, a1, a0
-; RV32IM-NEXT:    slli a1, a1, 16
-; RV32IM-NEXT:    srli a0, a1, 31
-; RV32IM-NEXT:    srai a1, a1, 19
-; RV32IM-NEXT:    add a0, a1, a0
+; RV32IM-NEXT:    mul a0, a0, a1
+; RV32IM-NEXT:    srli a1, a0, 31
+; RV32IM-NEXT:    srai a0, a0, 19
+; RV32IM-NEXT:    add a0, a0, a1
 ; RV32IM-NEXT:    ret
 ;
 ; RV32IMZB-LABEL: sdiv16_constant_sub_srai:
 ; RV32IMZB:       # %bb.0:
-; RV32IMZB-NEXT:    lui a1, 7
-; RV32IMZB-NEXT:    sext.h a2, a0
+; RV32IMZB-NEXT:    lui a1, 1048567
+; RV32IMZB-NEXT:    sext.h a0, a0
 ; RV32IMZB-NEXT:    addi a1, a1, 1911
-; RV32IMZB-NEXT:    mul a1, a2, a1
-; RV32IMZB-NEXT:    srli a1, a1, 16
-; RV32IMZB-NEXT:    sub a1, a1, a0
-; RV32IMZB-NEXT:    slli a1, a1, 16
-; RV32IMZB-NEXT:    srli a0, a1, 31
-; RV32IMZB-NEXT:    srai a1, a1, 19
-; RV32IMZB-NEXT:    add a0, a1, a0
+; RV32IMZB-NEXT:    mul a0, a0, a1
+; RV32IMZB-NEXT:    srli a1, a0, 31
+; RV32IMZB-NEXT:    srai a0, a0, 19
+; RV32IMZB-NEXT:    add a0, a0, a1
 ; RV32IMZB-NEXT:    ret
 ;
 ; RV64IM-LABEL: sdiv16_constant_sub_srai:
 ; RV64IM:       # %bb.0:
-; RV64IM-NEXT:    lui a1, 7
-; RV64IM-NEXT:    slli a2, a0, 48
-; RV64IM-NEXT:    srai a2, a2, 48
+; RV64IM-NEXT:    lui a1, 1048567
+; RV64IM-NEXT:    slli a0, a0, 48
+; RV64IM-NEXT:    srai a0, a0, 48
 ; RV64IM-NEXT:    addi a1, a1, 1911
-; RV64IM-NEXT:    mul a1, a2, a1
-; RV64IM-NEXT:    srli a1, a1, 16
-; RV64IM-NEXT:    sub a1, a1, a0
-; RV64IM-NEXT:    slli a1, a1, 48
-; RV64IM-NEXT:    srli a0, a1, 63
-; RV64IM-NEXT:    srai a1, a1, 51
-; RV64IM-NEXT:    add a0, a1, a0
+; RV64IM-NEXT:    mul a0, a0, a1
+; RV64IM-NEXT:    srli a1, a0, 63
+; RV64IM-NEXT:    srai a0, a0, 19
+; RV64IM-NEXT:    add a0, a0, a1
 ; RV64IM-NEXT:    ret
 ;
 ; RV64IMZB-LABEL: sdiv16_constant_sub_srai:
 ; RV64IMZB:       # %bb.0:
-; RV64IMZB-NEXT:    lui a1, 7
-; RV64IMZB-NEXT:    sext.h a2, a0
+; RV64IMZB-NEXT:    lui a1, 1048567
+; RV64IMZB-NEXT:    sext.h a0, a0
 ; RV64IMZB-NEXT:    addi a1, a1, 1911
-; RV64IMZB-NEXT:    mul a1, a2, a1
-; RV64IMZB-NEXT:    srli a1, a1, 16
-; RV64IMZB-NEXT:    sub a1, a1, a0
-; RV64IMZB-NEXT:    slli a1, a1, 48
-; RV64IMZB-NEXT:    srli a0, a1, 63
-; RV64IMZB-NEXT:    srai a1, a1, 51
-; RV64IMZB-NEXT:    add a0, a1, a0
+; RV64IMZB-NEXT:    mul a0, a0, a1
+; RV64IMZB-NEXT:    srli a1, a0, 63
+; RV64IMZB-NEXT:    srai a0, a0, 19
+; RV64IMZB-NEXT:    add a0, a0, a1
 ; RV64IMZB-NEXT:    ret
   %1 = sdiv i16 %a, -15
   ret i16 %1

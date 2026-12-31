@@ -7248,6 +7248,30 @@ SDValue TargetLowering::BuildSDIV(SDNode *N, SelectionDAG &DAG,
     ShiftMask = ShiftMasks[0];
   }
 
+  // If the type is promoted, fold the numerator adjustment into the wide
+  // multiply: (X * Magic >> EltBits) +/- X == X * (Magic +/- 2^EltBits) >>
+  // EltBits. The product fits in 2 * EltBits bits.
+  if (!VT.isVector() && !isTypeLegal(VT) && !isNullConstant(Factor) &&
+      !isNullConstant(ShiftMask)) {
+    unsigned MulBits = MulVT.getSizeInBits();
+    APInt Magic = MagicFactor->getAsAPIntVal().sext(MulBits) +
+                  Factor->getAsAPIntVal().sext(MulBits).shl(EltBits);
+    SDValue P = DAG.getNode(ISD::MUL, dl, MulVT,
+                            DAG.getNode(ISD::SIGN_EXTEND, dl, MulVT, N0),
+                            DAG.getConstant(Magic, dl, MulVT));
+    Created.push_back(P.getNode());
+    SDValue Q = DAG.getNode(
+        ISD::SRA, dl, MulVT, P,
+        DAG.getShiftAmountConstant(EltBits + Shift->getAsZExtVal(), MulVT, dl));
+    Created.push_back(Q.getNode());
+    SDValue T = DAG.getNode(ISD::SRL, dl, MulVT, P,
+                            DAG.getShiftAmountConstant(MulBits - 1, MulVT, dl));
+    Created.push_back(T.getNode());
+    Q = DAG.getNode(ISD::ADD, dl, MulVT, Q, T);
+    Created.push_back(Q.getNode());
+    return DAG.getNode(ISD::TRUNCATE, dl, VT, Q);
+  }
+
   // Multiply the numerator (operand 0) by the magic value.
   auto GetMULHS = [&](SDValue X, SDValue Y) {
     if (HasMULHS)
