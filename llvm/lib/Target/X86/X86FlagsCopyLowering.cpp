@@ -501,14 +501,6 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
                             return MDT->findNearestCommonDominator(LHS, RHS);
                           });
 
-      // Don't hoist into a block that can be left from the middle, such as one
-      // with a call that can unwind to a landing pad: a path that leaves early
-      // skips a test at the end of the block. Nor into an INLINEASM_BR's
-      // block, where the test would go in front of the asm, whose outputs may
-      // be the EFLAGS that the test reads.
-      if (!HoistMBB->isLegalToHoistInto())
-        break;
-
       // Now we need to scan all predecessors that may be reached along paths to
       // the hoist block. A clobber anywhere in any of these blocks the hoist.
       // Note that this even handles loops because we require *no* clobbers.
