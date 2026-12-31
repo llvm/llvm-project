@@ -17,6 +17,10 @@
 //     constexpr auto begin() requires (!__simple_view<V>);
 //     constexpr auto begin() const requires forward_range<const V>;
 
+// In this file we only test the `chunk_view.begin()` does return an iterator and has a correct type.
+// For the tests on "whether the `*chunk_view.begin()` has correct data inside it",
+// see files `./range.chunk.(iter|outer.iter)/deref.*`.
+
 #include <cassert>
 #include <iterator>
 #include <ranges>
@@ -25,10 +29,6 @@
 
 #include "test_iterators.h"
 #include "test_range.h"
-
-// In this file we only test the `chunk_view.begin()` does return an iterator and has a correct type.
-// For the tests on "whether the `*chunk_view.begin()` has correct data inside it",
-// see files `libcxx/test/std/ranges/range.adaptors/range.chunk/range.chunk.(iter|inner.iter|outer.iter)/deref.*`.
 
 constexpr bool test() {
   std::vector<int> vector = {1, 2, 3, 4, 5, 6, 7, 8};

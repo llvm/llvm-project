@@ -14,7 +14,6 @@
 //     friend constexpr bool operator==(const outer_iterator& x, default_sentinel_t);
 
 #include <cassert>
-#include <iterator>
 #include <ranges>
 #include <vector>
 
