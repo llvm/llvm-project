@@ -1186,7 +1186,14 @@ static bool hasLoopCarriedMemDep(const SUnitWithMemInfo &Src,
 
 void LoopCarriedOrderDepsTracker::NoBarrierInstsChunk::append(SUnit *SU) {
   const MachineInstr *MI = SU->getInstr();
-  if (MI->mayStore())
+  // Like MachineInstr::mayAlias, trust the memory operands over mayStore, which
+  // several targets set on read prefetches.
+  bool IsStore = MI->mayStore() &&
+                 (MI->memoperands_empty() ||
+                  any_of(MI->memoperands(), [](const MachineMemOperand *MMO) {
+                    return MMO->isStore();
+                  }));
+  if (IsStore)
     Stores.emplace_back(SU);
   else if (MI->mayLoad())
     Loads.emplace_back(SU);
