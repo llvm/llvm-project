@@ -163,7 +163,7 @@ exit:
 }
 
 ; The estimated trip count of 42 already accounts for two peeled iterations.
-; Peeling one more iteration makes %value constant in the remaining loop.
+; Peeling one more iteration makes %value constant in the remaining loop, so peeling is chosen over unrolling.
 ; The peeled count should increase to 3 and the estimate should drop to 41.
 define void @already_peeled(ptr %p, i64 %n) {
 ; CHECK-LABEL: define void @already_peeled(
