@@ -129,7 +129,7 @@ body: |
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   liveins: $r31
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !9, !DIExpression(DW_OP_LLVM_entry_value, 1), debug-location !DILocation(line: 3, scope: !7)
+  ; CHECK-NEXT:   DBG_VALUE $r0, $noreg, !10, !DIExpression(DW_OP_LLVM_entry_value, 1), debug-location !DILocation(line: 3, scope: !7)
   ; CHECK-NEXT:   PS_jmpret $r31, implicit-def dead $pc, debug-location !DILocation(line: 3, scope: !7)
   bb.0:
     successors: %bb.1

@@ -2402,8 +2402,9 @@ bool VarLocBasedLDV::ExtendRanges(MachineFunction &MF,
         // Look at the instructions in a bundle rather than at the bundle, so
         // that the spills and copies in a VLIW packet are seen. A terminator,
         // and anything bundled with one, still ends the locations that it
-        // overwrites, but doesn't start new ones, since no DBG_VALUE can
-        // follow it.
+        // overwrites, but since no DBG_VALUE can follow it, it starts a new
+        // one only where that needs none: a parameter's entry value, which
+        // takes effect in the block's successors.
         for (MachineInstr &MI : MBB->instrs()) {
           if (MI.isBundle())
             continue;
