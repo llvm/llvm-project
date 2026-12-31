@@ -187,6 +187,8 @@ private:
     SourceLocation DefaultAttrLoc;
     DefaultDataSharingVCAttributes DefaultVCAttr = DSA_VC_all;
     SourceLocation DefaultAttrVCLoc;
+    /// True if the directive has an explicit 'default' clause.
+    bool HasDefaultClause = false;
     DefaultmapInfo DefaultmapMap[OMPC_DEFAULTMAP_unknown + 1];
     OpenMPDirectiveKind Directive = OMPD_unknown;
     DeclarationNameInfo DirectiveName;
@@ -739,6 +741,15 @@ public:
     return TargetLocations;
   }
 
+  /// Mark that the current directive has an explicit 'default' clause.
+  void setHasDefaultClause() {
+    if (!isStackEmpty())
+      getTopOfStack().HasDefaultClause = true;
+  }
+  /// Returns true if the current directive has an explicit 'default' clause.
+  bool hasDefaultClause() const {
+    return !isStackEmpty() && getTopOfStack().HasDefaultClause;
+  }
   /// Set default data sharing attribute to none.
   void setDefaultDSANone(SourceLocation Loc) {
     getTopOfStack().DefaultAttr = DSA_none;
@@ -5060,6 +5071,29 @@ static void processCapturedRegions(Sema &SemaRef, OpenMPDirectiveKind DKind,
 
 void SemaOpenMP::ActOnOpenMPRegionStart(OpenMPDirectiveKind DKind,
                                         Scope *CurScope) {
+  // With -fopenmp-default-none, behave as if 'default(none)' was specified on
+  // every directive that allows the 'default' clause, unless the directive has
+  // an explicit 'default' clause.
+  OpenMPDirectiveKind CurDir = DSAStack->getCurrentDirective();
+  if (getLangOpts().OpenMPDefaultNone && !DSAStack->hasDefaultClause() &&
+      isAllowedClauseForDirective(CurDir, OMPC_default,
+                                  getLangOpts().getOpenMPVersion())) {
+    SourceLocation Loc = DSAStack->getConstructLoc();
+    if (getLangOpts().OpenMP >= 60 &&
+        isOpenMPTargetExecutionDirective(CurDir)) {
+      // OpenMP 6.0: 'default(none)' on a target construct is equivalent to
+      // 'defaultmap(none)'. Do not override the categories that were set by
+      // an explicit 'defaultmap' clause.
+      for (OpenMPDefaultmapClauseKind Kind :
+           {OMPC_DEFAULTMAP_aggregate, OMPC_DEFAULTMAP_scalar,
+            OMPC_DEFAULTMAP_pointer})
+        if (!DSAStack->checkDefaultmapCategory(Kind))
+          DSAStack->setDefaultDMAAttr(OMPC_DEFAULTMAP_MODIFIER_none, Kind, Loc);
+    } else {
+      DSAStack->setDefaultDSANone(Loc);
+    }
+  }
+
   if (DKind == OMPD_ordered_blockassoc &&
       DSAStack->getCurrentDirective() == OMPD_ordered_standalone) {
     DSAStack->setOrderedToBlockAssociated();
@@ -19703,6 +19737,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPDefaultClause(
     llvm::omp::DefaultKind M, SourceLocation MLoc,
     OpenMPDefaultClauseVariableCategory VCKind, SourceLocation VCKindLoc,
     SourceLocation StartLoc, SourceLocation LParenLoc, SourceLocation EndLoc) {
+  // An explicit 'default' clause, even an erroneous one, overrides
+  // -fopenmp-default-none.
+  DSAStack->setHasDefaultClause();
   if (M == OMP_DEFAULT_unknown) {
     Diag(MLoc, diag::err_omp_unexpected_clause_value)
         << getListOfPossibleValues(OMPC_default, /*First=*/0,
