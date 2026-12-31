@@ -1762,8 +1762,8 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
 
   __asm__ __volatile__(
       /* fn and arg are saved across the syscall */
-      "mr 28, %5\n\t"
-      "mr 27, %8\n\t"
+      "mr 28, %1\n\t"
+      "mr 27, %4\n\t"
 
       /* syscall
         r0 == __NR_clone
@@ -1772,11 +1772,11 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
         r5 == parent_tidptr
         r6 == newtls
         r7 == child_tidptr */
-      "mr 3, %7\n\t"
-      "mr 5, %9\n\t"
-      "mr 6, %10\n\t"
-      "mr 7, %11\n\t"
-      "li 0, %3\n\t"
+      "mr 3, %3\n\t"
+      "mr 5, %5\n\t"
+      "mr 6, %6\n\t"
+      "mr 7, %7\n\t"
+      "li 0, %8\n\t"
       "sc\n\t"
 
       /* Test if syscall was successful */
@@ -1787,9 +1787,9 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
       /* Set up stack frame */
       "li    29, 0\n\t"
       "stdu  29, -8(1)\n\t"
-      "stdu  1, -%12(1)\n\t"
+      "stdu  1, -%10(1)\n\t"
       /* Do the function call */
-      "std   2, %13(1)\n\t"
+      "std   2, %11(1)\n\t"
 #      if SANITIZER_PPC64V1
       "ld    0, 0(28)\n\t"
       "ld    2, 8(28)\n\t"
@@ -1802,20 +1802,21 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
 #      endif
       "mr    3, 27\n\t"
       "bctrl\n\t"
-      "ld    2, %13(1)\n\t"
+      "ld    2, %11(1)\n\t"
 
       /* Call _exit(r3) */
-      "li 0, %4\n\t"
+      "li 0, %9\n\t"
       "sc\n\t"
 
       /* Return to parent */
       "1:\n\t"
       "mr %0, 3\n\t"
-      : "=r"(res)
-      : "0"(-1), "i"(EINVAL), "i"(__NR_clone), "i"(__NR_exit), "r"(__fn),
-        "r"(__cstack), "r"(__flags), "r"(__arg), "r"(__ptidptr), "r"(__newtls),
-        "r"(__ctidptr), "i"(FRAME_SIZE), "i"(FRAME_TOC_SAVE_OFFSET)
-      : "cr0", "cr1", "memory", "ctr", "r0", "r27", "r28", "r29");
+      : "=r"(res), "+r"(__fn), "+r"(__cstack), "+r"(__flags), "+r"(__arg),
+        "+r"(__ptidptr), "+r"(__newtls), "+r"(__ctidptr)
+      : "i"(__NR_clone), "i"(__NR_exit), "i"(FRAME_SIZE),
+        "i"(FRAME_TOC_SAVE_OFFSET)
+      : "cr0", "cr1", "memory", "ctr", "xer", "r0", "r10", "r11", "r12", "r27",
+        "r28", "r29");
   return res;
 }
 #    elif defined(__i386__)
