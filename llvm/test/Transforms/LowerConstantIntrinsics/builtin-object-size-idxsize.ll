@@ -260,3 +260,27 @@ entry:
   %res = select i1 %c1, i32 %objsize_max, i32 %objsize_min
   ret i32 %res
 }
+
+; The struct offset 65540 is 4 in the 16-bit index type.
+define i32 @struct_offset_exceeds_index_width(i16 %i) {
+; CHECK-LABEL: define i32 @struct_offset_exceeds_index_width(
+; CHECK-SAME: i16 [[I:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[OBJ:%.*]] = alloca [16 x i8], align 1
+; CHECK-NEXT:    [[GEP_OFFS:%.*]] = add i16 4, [[I]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add i16 0, [[GEP_OFFS]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr { [65540 x i8], [4 x i8] }, ptr [[OBJ]], i16 0, i32 1, i16 [[I]]
+; CHECK-NEXT:    [[TMP1:%.*]] = sub i16 16, [[TMP0]]
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp ult i16 16, [[TMP0]]
+; CHECK-NEXT:    [[TMP3:%.*]] = zext i16 [[TMP1]] to i32
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP2]], i32 0, i32 [[TMP3]]
+; CHECK-NEXT:    [[TMP5:%.*]] = icmp ne i32 [[TMP4]], -1
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP5]])
+; CHECK-NEXT:    ret i32 [[TMP4]]
+;
+entry:
+  %obj = alloca [16 x i8]
+  %gep = getelementptr { [65540 x i8], [4 x i8] }, ptr %obj, i16 0, i32 1, i16 %i
+  %objsize = call i32 @llvm.objectsize.i32.p0(ptr %gep, i1 false, i1 true, i1 true)
+  ret i32 %objsize
+}
