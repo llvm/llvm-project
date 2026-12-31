@@ -1,0 +1,53 @@
+# REQUIRES: x86-registered-target
+# RUN: llc -mtriple=x86_64-unknown-linux-gnu -run-pass=none -print-mir2vec -mir2vec-common-operand-weight=2 -mir2vec-vocab-path=%S/Inputs/mir2vec_predicate_intrinsic_vocab.json %s -o /dev/null 2>&1 | FileCheck %s
+# RUN: llc -mtriple=x86_64-unknown-linux-gnu -run-pass=none -print-mir2vec-vocab -mir2vec-vocab-path=%S/Inputs/mir2vec_predicate_intrinsic_vocab.json %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=VOCAB
+# RUN: llvm-ir2vec entities --mode=mir -mtriple=x86_64-unknown-linux-gnu %s -o %t.entities
+# RUN: llvm-ir2vec triplets --mode=mir -mtriple=x86_64-unknown-linux-gnu %s -o %t.triplets
+# RUN: cat %t.entities %t.triplets | FileCheck %s --check-prefix=TRIP
+
+# slt and llvm.smin have no vocabulary entry and use the generic ones.
+
+---
+name:            f
+body:             |
+  bb.0:
+    %0:_(s32) = IMPLICIT_DEF
+    %1:_(s1) = G_ICMP intpred(eq), %0(s32), %0
+    %2:_(s1) = G_ICMP intpred(slt), %0(s32), %0
+    %3:_(s1) = G_FCMP floatpred(olt), %0(s32), %0
+    %4:_(s32) = G_INTRINSIC intrinsic(@llvm.smax), %0(s32), %0(s32)
+    %5:_(s32) = G_INTRINSIC intrinsic(@llvm.smin), %0(s32), %0(s32)
+...
+
+# CHECK:      Machine instruction: %1:_(s1) = G_ICMP intpred(eq)
+# CHECK-NEXT:  [ 1.40  1.40  1.40 ]
+# CHECK-NEXT: Machine instruction: %2:_(s1) = G_ICMP intpred(slt)
+# CHECK-NEXT:  [ 1.20  1.20  1.20 ]
+# CHECK-NEXT: Machine instruction: %3:_(s1) = G_FCMP floatpred(olt)
+# CHECK-NEXT:  [ 2.60  2.60  2.60 ]
+# CHECK-NEXT: Machine instruction: %4:_(s32) = G_INTRINSIC intrinsic(@llvm.smax)
+# CHECK-NEXT:  [ 4.00  4.00  4.00 ]
+# CHECK-NEXT: Machine instruction: %5:_(s32) = G_INTRINSIC intrinsic(@llvm.smin)
+# CHECK-NEXT:  [ 3.80  3.80  3.80 ]
+
+# VOCAB:      Key: IntrinsicID:  [ 0.40  0.40  0.40 ]
+# VOCAB-NEXT: Key: Predicate:  [ 0.10  0.10  0.10 ]
+# VOCAB-NEXT: Key: FCMP_olt:  [ 0.30  0.30  0.30 ]
+# VOCAB-NEXT: Key: ICMP_eq:  [ 0.20  0.20  0.20 ]
+# VOCAB-NEXT: Key: llvm.smax:  [ 0.50  0.50  0.50 ]
+# VOCAB-NOT:  Key:
+
+# TRIP-DAG:  {{^}}G_FCMP [[FCMP:[0-9]+]]{{$}}
+# TRIP-DAG:  {{^}}G_ICMP [[ICMP:[0-9]+]]{{$}}
+# TRIP-DAG:  {{^}}G_INTRINSIC [[INTR:[0-9]+]]{{$}}
+# TRIP:      {{^}}FCMP_olt [[OLT:[0-9]+]]{{$}}
+# TRIP:      {{^}}ICMP_eq [[EQ:[0-9]+]]{{$}}
+# TRIP:      {{^}}ICMP_slt [[SLT:[0-9]+]]{{$}}
+# TRIP:      {{^}}llvm.smax [[SMAX:[0-9]+]]{{$}}
+# TRIP:      {{^}}llvm.smin [[SMIN:[0-9]+]]{{$}}
+# TRIP:      MAX_RELATION=
+# TRIP:      {{^}}[[ICMP]] [[EQ]] 2{{$}}
+# TRIP:      {{^}}[[ICMP]] [[SLT]] 2{{$}}
+# TRIP:      {{^}}[[FCMP]] [[OLT]] 2{{$}}
+# TRIP:      {{^}}[[INTR]] [[SMAX]] 2{{$}}
+# TRIP:      {{^}}[[INTR]] [[SMIN]] 2{{$}}

@@ -98,8 +98,11 @@ class MIRVocabulary {
   // |    Reg classes    | by physical registers.                              |
   // | 4. Virtual        | Register classes defined by the target, specialized |
   // |    Reg classes    | by virtual and physical registers.                  |
+  // | 5. Predicates     | Compare predicates (sparse).                        |
+  // | 6. Intrinsics     | Intrinsic IDs (sparse).                             |
   // +-------------------+-----------------------------------------------------+
   // Both register sections end with a NoRegClass entry for classless registers.
+  // Sections 5 and 6 fall back to the Predicate and IntrinsicID operands.
 
   /// Layout information for the MIR vocabulary. Defines the starting index
   /// and size of each section in the vocabulary.
@@ -108,6 +111,8 @@ class MIRVocabulary {
     size_t CommonOperandBase = 0;
     size_t PhyRegBase = 0;
     size_t VirtRegBase = 0;
+    size_t PredicateBase = 0;
+    size_t IntrinsicBase = 0;
     size_t TotalEntries = 0;
   } Layout;
 
@@ -121,6 +126,8 @@ class MIRVocabulary {
     CommonOperands = 1,
     PhyRegisters = 2,
     VirtRegisters = 3,
+    Predicates = 4,
+    Intrinsics = 5,
     MaxSections
   };
 
@@ -201,6 +208,28 @@ class MIRVocabulary {
     return Storage[static_cast<unsigned>(Section::CommonOperands)][*LocalIndex];
   }
 
+  static unsigned getPredicateIndex(const MachineOperand &MO) {
+    return ir2vec::Vocabulary::getPredicateLocalIndex(
+        static_cast<CmpInst::Predicate>(MO.getPredicate()));
+  }
+
+  static unsigned getIntrinsicIndex(const MachineOperand &MO) {
+    assert(MO.getIntrinsicID() != Intrinsic::not_intrinsic &&
+           "Expected an intrinsic");
+    return MO.getIntrinsicID() - 1;
+  }
+
+  /// Returns null if the vocabulary has no specific entry.
+  const Embedding *findSparseEmbedding(const MachineOperand &MO) const {
+    if (MO.isPredicate())
+      return Storage.find(static_cast<unsigned>(Section::Predicates),
+                          getPredicateIndex(MO));
+    if (MO.isIntrinsicID())
+      return Storage.find(static_cast<unsigned>(Section::Intrinsics),
+                          getIntrinsicIndex(MO));
+    return nullptr;
+  }
+
   const Embedding &getRegisterEmbedding(Register Reg,
                                         const MachineRegisterInfo &MRI) const {
     // Reg is sometimes NoRegister (0) for optional operands. We return a zero
@@ -271,6 +300,10 @@ public:
                                         const MachineRegisterInfo &MRI) const {
     if (MO.getType() == MachineOperand::MO_Register)
       return getEntityIDForRegister(MO.getReg(), MRI);
+    if (MO.isPredicate())
+      return Layout.PredicateBase + getPredicateIndex(MO);
+    if (MO.isIntrinsicID())
+      return Layout.IntrinsicBase + getIntrinsicIndex(MO);
     return getEntityIDForCommonOperand(MO.getType());
   }
 
@@ -285,8 +318,9 @@ public:
     auto OperandType = Operand.getType();
     if (OperandType == MachineOperand::MO_Register)
       return getRegisterEmbedding(Operand.getReg(), MRI);
-    else
-      return operator[](OperandType);
+    if (const Embedding *Emb = findSparseEmbedding(Operand))
+      return *Emb;
+    return operator[](OperandType);
   }
 
   // Iterator access
@@ -294,6 +328,8 @@ public:
   const_iterator begin() const { return Storage.begin(); }
 
   const_iterator end() const { return Storage.end(); }
+
+  LLVM_ABI unsigned getEntityID(const const_iterator &It) const;
 
   /// The vocabulary stays valid unless explicitly invalidated.
   LLVM_ABI bool invalidate(Module &M, const PreservedAnalyses &PA,
@@ -312,8 +348,10 @@ public:
   createDummyVocabForTest(const TargetInstrInfo &TII,
                           const TargetRegisterInfo &TRI, unsigned Dim = 1);
 
-  /// Total number of entries in the vocabulary
-  size_t getCanonicalSize() const { return Storage.size(); }
+  /// Total number of entities without the intrinsics
+  size_t getCanonicalSize() const { return Layout.IntrinsicBase; }
+
+  size_t getNumEntities() const { return Layout.TotalEntries; }
 
 private:
   MIRVocabulary(VocabMap &&OpcMap, VocabMap &&CommonOperandsMap,

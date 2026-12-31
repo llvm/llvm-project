@@ -58,9 +58,11 @@ embedding training (see
 for details).
 
 See `llvm/utils/mlgo-utils/IR2Vec/generateTriplets.py` for more details on how
-these two modes are used to generate the triplets and entity mappings. For LLVM
-IR, the script drops intrinsics that no triplet references and renumbers the
-remaining entities.
+these two modes are used to generate the triplets and entity mappings. The
+script drops intrinsics that no triplet references and renumbers the remaining
+entities. For Machine IR, it also drops unreferenced compare predicates and
+repeats each predicate and intrinsic triplet with its generic fallback,
+`Predicate` or `IntrinsicID`.
 
 ### Triplet Generation
 
@@ -89,7 +91,8 @@ supported by IR2Vec or MIR2Vec in the standard format used for knowledge graph e
 training. This subcommand outputs all supported entities with their corresponding numeric IDs.
 
 For LLVM IR, entities include opcodes, types, operands, and intrinsics. For Machine IR, entities include
-machine opcodes, common operands, and register classes (both physical and virtual).
+machine opcodes, common operands, register classes (both physical and virtual), compare
+predicates, and intrinsics.
 
 Usage for LLVM IR:
 
@@ -301,7 +304,8 @@ tail of relations. The default, 0, puts no limit on the index.
 For LLVM IR: Entity IDs represent opcodes, types, and operands as defined by the IR2Vec vocabulary.
 
 For Machine IR: Entity IDs represent machine opcodes, common operands (immediate, frame index, etc.),
-physical register classes, and virtual register classes as defined by the MIR2Vec vocabulary. The entity layout is target-specific.
+physical register classes, virtual register classes, compare predicates, and intrinsics as defined by the
+MIR2Vec vocabulary. The entity layout is target-specific.
 
 ### Entity Mode Output
 
@@ -322,7 +326,8 @@ For LLVM IR, entities include instruction opcodes (e.g., "Add", "Ret"), types
 
 For Machine IR, entities include machine opcodes (e.g., "COPY", "ADD"),
 common operands (e.g., "Immediate", "FrameIndex"), physical register classes
-(e.g., "PhyReg_GR32"), and virtual register classes (e.g., "VirtReg_GR32").
+(e.g., "PhyReg_GR32"), virtual register classes (e.g., "VirtReg_GR32"),
+compare predicates (e.g., "ICMP_eq"), and intrinsic base names.
 Registers without a register class map to "PhyReg_NoRegClass" or
 "VirtReg_NoRegClass".
 
