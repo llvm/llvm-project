@@ -1024,10 +1024,9 @@ let Predicates = [HasVendorXSfvfofp4min] in {
   foreach fvtiToFWti = AllWidenableOFP4ToOFP8Vectors in {
     defvar fvti = fvtiToFWti.Vti;
     defvar fwti = fvtiToFWti.Wti;
-    let Predicates = [HasVendorXSfvfofp4min] in
-      defm : VPatConversion<"int_riscv_sf_vfext_vf2", "PseudoSF_VFEXT", "VF2",
-                            fwti.Vector, fvti.Vector, fwti.Mask, fwti.Log2SEW,
-                            fwti.LMul, fwti.RegClass, fvti.RegClass,
-                            isSEWAware=1>;
+    defm : VPatConversion<"int_riscv_sf_vfext_vf2", "PseudoSF_VFEXT", "VF2",
+                          fwti.Vector, fvti.Vector, fwti.Mask, fwti.Log2SEW,
+                          fwti.LMul, fwti.RegClass, fvti.RegClass,
+                          isSEWAware=1>;
   }
 }
