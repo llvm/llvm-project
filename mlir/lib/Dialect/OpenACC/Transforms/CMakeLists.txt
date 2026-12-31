@@ -18,6 +18,7 @@ add_mlir_dialect_library(MLIROpenACCTransforms
   ACCParallelDimAssignment.cpp
   ACCPartitionKernelLoops.cpp
   ACCRecipeMaterialization.cpp
+  ACCRoutineSlotAnalysis.cpp
   ACCRoutineLowering.cpp
   ACCRoutineToGPUFunc.cpp
   ACCSpecializeForDevice.cpp

@@ -577,7 +577,7 @@ static StringRef filename(StringRef Path, bool UseBackSlash) {
   StringRef FileName = llvm::sys::path::filename(Path, PathStyle);
 
   // In case this file use \r\n as newline.
-  if (UseBackSlash && FileName.back() == '\r')
+  if (UseBackSlash && !FileName.empty() && FileName.back() == '\r')
     return FileName.drop_back();
 
   return FileName;

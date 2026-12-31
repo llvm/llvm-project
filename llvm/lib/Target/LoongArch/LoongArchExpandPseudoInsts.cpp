@@ -757,6 +757,10 @@ public:
   StringRef getPassName() const override {
     return LOONGARCH_EXPAND_PSEUDO_NAME;
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 } // end namespace
@@ -946,6 +950,8 @@ bool LoongArchExpandPseudoLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 LoongArchExpandPseudoPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   return expandPseudo(MF) ? getMachineFunctionPassPreservedAnalyses()
                           : PreservedAnalyses::all();
 }

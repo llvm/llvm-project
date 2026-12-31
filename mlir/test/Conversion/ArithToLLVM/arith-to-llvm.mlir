@@ -806,11 +806,23 @@ func.func @floordivsi(%arg0 : i32, %arg1 : i32) -> i32 {
   // CHECK: %[[CMP2:.*]] = llvm.icmp "slt" %[[ARG1]], %[[CST0]] : i32
   // CHECK: %[[CMP3:.*]] = llvm.icmp "ne" %[[CMP1]], %[[CMP2]] : i1
   // CHECK: %[[AND:.*]] = llvm.and %[[CMP0]], %[[CMP3]] : i1
-  // CHECK: %[[CST1:.*]] = llvm.mlir.constant(-1 : i32) : i32
-  // CHECK: %[[ADD:.*]] = llvm.add %[[SDIV]], %[[CST1]] : i32
-  // CHECK: %[[SEL:.*]] = llvm.select %[[AND]], %[[ADD]], %[[SDIV]] : i1, i32
+  // CHECK: %[[CST1:.*]] = llvm.mlir.constant(1 : i32) : i32
+  // CHECK: %[[SUB:.*]] = llvm.sub %[[SDIV]], %[[CST1]] : i32
+  // CHECK: %[[SEL:.*]] = llvm.select %[[AND]], %[[SUB]], %[[SDIV]] : i1, i32
   %0 = arith.floordivsi %arg0, %arg1 : i32
   return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: @floordivsi_wide(
+func.func @floordivsi_wide(%a: i128, %b: i128) -> i128 {
+  // CHECK: %[[Q:.*]] = llvm.sdiv %{{.*}}, %{{.*}} : i128
+  // CHECK: %[[ONE:.*]] = llvm.mlir.constant(1 : i128) : i128
+  // CHECK: %[[ADJ:.*]] = llvm.sub %[[Q]], %[[ONE]] : i128
+  // CHECK: llvm.select %{{.*}}, %[[ADJ]], %[[Q]]
+  %r = arith.floordivsi %a, %b : i128
+  return %r : i128
 }
 
 // -----

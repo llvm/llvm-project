@@ -5,6 +5,8 @@
 ; Demanded Elts
 ;
 
+declare void @use(<4 x float>)
+
 ; imm = 0x11: srcmask = slot 0, dstmask = slot 0
 define <4 x float> @elts_dpps_srcmask(<4 x float> %a0, <4 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_srcmask(
@@ -50,14 +52,26 @@ define <4 x float> @elts_dpps_insertelt(float %x, float %y, float %z, float %w, 
 }
 
 ; imm = 0x11: srcmask = slot 0, dstmask = slot 0
-; same value for both operands (DP(X,X,M)) - the shuffle has multiple uses, so it isn't simplified
+; same value for both operands (DP(X,X,M)) - single user with multiple uses
 define <4 x float> @elts_dpps_repeated(<4 x float> %a0) {
 ; CHECK-LABEL: @elts_dpps_repeated(
+; CHECK-NEXT:    [[I2:%.*]] = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> [[A0:%.*]], <4 x float> [[A0]], i8 17)
+; CHECK-NEXT:    ret <4 x float> [[I2]]
+;
+  %i1 = shufflevector <4 x float> %a0, <4 x float> poison, <4 x i32> <i32 0, i32 2, i32 3, i32 1>
+  %i2 = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> %i1, <4 x float> %i1, i8 17)
+  ret <4 x float> %i2
+}
+
+define <4 x float> @elts_dpps_repeated_multiuse(<4 x float> %a0) {
+; CHECK-LABEL: @elts_dpps_repeated_multiuse(
 ; CHECK-NEXT:    [[I1:%.*]] = shufflevector <4 x float> [[A0:%.*]], <4 x float> poison, <4 x i32> <i32 0, i32 2, i32 3, i32 1>
+; CHECK-NEXT:    call void @use(<4 x float> [[I1]])
 ; CHECK-NEXT:    [[I2:%.*]] = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> [[I1]], <4 x float> [[I1]], i8 17)
 ; CHECK-NEXT:    ret <4 x float> [[I2]]
 ;
   %i1 = shufflevector <4 x float> %a0, <4 x float> poison, <4 x i32> <i32 0, i32 2, i32 3, i32 1>
+  call void @use(<4 x float> %i1)
   %i2 = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> %i1, <4 x float> %i1, i8 17)
   ret <4 x float> %i2
 }
