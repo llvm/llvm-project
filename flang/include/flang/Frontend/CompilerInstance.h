@@ -151,8 +151,8 @@ public:
   /// {
 
   Fortran::semantics::SemanticsContext &createNewSemanticsContext() {
-    semaContext =
-        getInvocation().getSemanticsCtx(*allCookedSources, getTargetFeatures());
+    semaContext = getInvocation().getSemanticsCtx(
+        *allCookedSources, getTargetFeatures(), getTargetMachineOrNull());
     return *semaContext;
   }
 
