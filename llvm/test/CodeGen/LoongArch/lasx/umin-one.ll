@@ -8,8 +8,7 @@
 define <32 x i8> @xvmini_bu_zext_ne(<32 x i8> %a) nounwind {
 ; CHECK-LABEL: xvmini_bu_zext_ne:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.b $xr0, $xr0, 0
-; CHECK-NEXT:    xvnori.b $xr0, $xr0, 254
+; CHECK-NEXT:    xvmini.bu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <32 x i8> %a, zeroinitializer
@@ -20,9 +19,7 @@ entry:
 define <16 x i16> @xvmini_hu_zext_ne(<16 x i16> %a) nounwind {
 ; CHECK-LABEL: xvmini_hu_zext_ne:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.h $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.h $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.hu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <16 x i16> %a, zeroinitializer
@@ -33,9 +30,7 @@ entry:
 define <8 x i32> @xvmini_wu_zext_ne(<8 x i32> %a) nounwind {
 ; CHECK-LABEL: xvmini_wu_zext_ne:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.w $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <8 x i32> %a, zeroinitializer
@@ -46,9 +41,7 @@ entry:
 define <4 x i64> @xvmini_du_zext_ne(<4 x i64> %a) nounwind {
 ; CHECK-LABEL: xvmini_du_zext_ne:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.d $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.d $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.du $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <4 x i64> %a, zeroinitializer
@@ -59,8 +52,7 @@ entry:
 define <32 x i8> @xvmini_bu_select_eq(<32 x i8> %a) nounwind {
 ; CHECK-LABEL: xvmini_bu_select_eq:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.b $xr0, $xr0, 0
-; CHECK-NEXT:    xvnori.b $xr0, $xr0, 254
+; CHECK-NEXT:    xvmini.bu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp eq <32 x i8> %a, zeroinitializer
@@ -71,9 +63,7 @@ entry:
 define <16 x i16> @xvmini_hu_select_eq(<16 x i16> %a) nounwind {
 ; CHECK-LABEL: xvmini_hu_select_eq:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.h $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.h $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.hu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp eq <16 x i16> %a, zeroinitializer
@@ -84,9 +74,7 @@ entry:
 define <8 x i32> @xvmini_wu_select_eq(<8 x i32> %a) nounwind {
 ; CHECK-LABEL: xvmini_wu_select_eq:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.w $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp eq <8 x i32> %a, zeroinitializer
@@ -97,9 +85,7 @@ entry:
 define <4 x i64> @xvmini_du_select_eq(<4 x i64> %a) nounwind {
 ; CHECK-LABEL: xvmini_du_select_eq:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.d $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.d $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.du $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp eq <4 x i64> %a, zeroinitializer
@@ -110,8 +96,7 @@ entry:
 define <32 x i8> @xvmini_bu_sext_eq_add(<32 x i8> %a) nounwind {
 ; CHECK-LABEL: xvmini_bu_sext_eq_add:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.b $xr0, $xr0, 0
-; CHECK-NEXT:    xvnori.b $xr0, $xr0, 254
+; CHECK-NEXT:    xvmini.bu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp eq <32 x i8> %a, zeroinitializer
@@ -123,9 +108,7 @@ entry:
 define <16 x i16> @xvmini_hu_sext_eq_add(<16 x i16> %a) nounwind {
 ; CHECK-LABEL: xvmini_hu_sext_eq_add:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.h $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.h $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.hu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp eq <16 x i16> %a, zeroinitializer
@@ -137,9 +120,7 @@ entry:
 define <8 x i32> @xvmini_wu_sext_eq_add(<8 x i32> %a) nounwind {
 ; CHECK-LABEL: xvmini_wu_sext_eq_add:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.w $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp eq <8 x i32> %a, zeroinitializer
@@ -151,9 +132,7 @@ entry:
 define <4 x i64> @xvmini_du_sext_eq_add(<4 x i64> %a) nounwind {
 ; CHECK-LABEL: xvmini_du_sext_eq_add:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.d $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.d $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.du $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp eq <4 x i64> %a, zeroinitializer
@@ -165,9 +144,8 @@ entry:
 define <32 x i8> @xvmini_bu_zext_ne_acc(<32 x i8> %a, <32 x i8> %b) nounwind {
 ; CHECK-LABEL: xvmini_bu_zext_ne_acc:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.b $xr0, $xr0, 0
+; CHECK-NEXT:    xvmini.bu $xr0, $xr0, 1
 ; CHECK-NEXT:    xvadd.b $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvaddi.bu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <32 x i8> %a, zeroinitializer
@@ -179,9 +157,8 @@ entry:
 define <16 x i16> @xvmini_hu_zext_ne_acc(<16 x i16> %a, <16 x i16> %b) nounwind {
 ; CHECK-LABEL: xvmini_hu_zext_ne_acc:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.h $xr0, $xr0, 0
+; CHECK-NEXT:    xvmini.hu $xr0, $xr0, 1
 ; CHECK-NEXT:    xvadd.h $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvaddi.hu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <16 x i16> %a, zeroinitializer
@@ -193,9 +170,8 @@ entry:
 define <8 x i32> @xvmini_wu_zext_ne_acc(<8 x i32> %a, <8 x i32> %b) nounwind {
 ; CHECK-LABEL: xvmini_wu_zext_ne_acc:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    xvadd.w $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvaddi.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <8 x i32> %a, zeroinitializer
@@ -207,9 +183,8 @@ entry:
 define <4 x i64> @xvmini_du_zext_ne_acc(<4 x i64> %a, <4 x i64> %b) nounwind {
 ; CHECK-LABEL: xvmini_du_zext_ne_acc:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.d $xr0, $xr0, 0
+; CHECK-NEXT:    xvmini.du $xr0, $xr0, 1
 ; CHECK-NEXT:    xvadd.d $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvaddi.du $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <4 x i64> %a, zeroinitializer
@@ -222,11 +197,10 @@ entry:
 define <8 x i32> @xvmini_wu_zext_ne_multi_use(<8 x i32> %a, <8 x i32> %b, <8 x i32> %c) nounwind {
 ; CHECK-LABEL: xvmini_wu_zext_ne_multi_use:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.w $xr3, 1
-; CHECK-NEXT:    xvandn.v $xr3, $xr0, $xr3
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr2, $xr0
-; CHECK-NEXT:    xvmul.w $xr0, $xr3, $xr0
+; CHECK-NEXT:    xvseqi.w $xr3, $xr0, 0
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
+; CHECK-NEXT:    xvbitsel.v $xr1, $xr1, $xr2, $xr3
+; CHECK-NEXT:    xvmul.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <8 x i32> %a, zeroinitializer
@@ -297,9 +271,8 @@ entry:
 define <6 x i32> @xvmini_wu_zext_ne_acc_v6i32(<6 x i32> %a, <6 x i32> %b) nounwind {
 ; CHECK-LABEL: xvmini_wu_zext_ne_acc_v6i32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    xvadd.w $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvaddi.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <6 x i32> %a, zeroinitializer
@@ -312,11 +285,8 @@ entry:
 define <8 x i64> @xvmini_du_zext_ne_v8i64(<8 x i64> %a) nounwind {
 ; CHECK-LABEL: xvmini_du_zext_ne_v8i64:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.d $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.d $xr2, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr2
-; CHECK-NEXT:    xvseqi.d $xr1, $xr1, 0
-; CHECK-NEXT:    xvandn.v $xr1, $xr1, $xr2
+; CHECK-NEXT:    xvmini.du $xr0, $xr0, 1
+; CHECK-NEXT:    xvmini.du $xr1, $xr1, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <8 x i64> %a, zeroinitializer
@@ -327,12 +297,10 @@ entry:
 define <16 x i32> @xvmini_wu_zext_ne_acc_v16i32(<16 x i32> %a, <16 x i32> %b) nounwind {
 ; CHECK-LABEL: xvmini_wu_zext_ne_acc_v16i32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
+; CHECK-NEXT:    xvmini.wu $xr1, $xr1, 1
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    xvadd.w $xr0, $xr2, $xr0
-; CHECK-NEXT:    xvaddi.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    xvadd.w $xr1, $xr3, $xr1
-; CHECK-NEXT:    xvaddi.wu $xr1, $xr1, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp = icmp ne <16 x i32> %a, zeroinitializer
@@ -423,10 +391,9 @@ entry:
 define <8 x i32> @xvmini_wu_zext_ne_sub_zext_eq(<8 x i32> %a, <8 x i32> %b) nounwind {
 ; CHECK-LABEL: xvmini_wu_zext_ne_sub_zext_eq:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
 ; CHECK-NEXT:    xvadd.w $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvaddi.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %cmp.a = icmp ne <8 x i32> %a, zeroinitializer
@@ -441,10 +408,9 @@ entry:
 define <8 x i32> @xvmini_wu_zext_ne_acc_dec_multi_use(<8 x i32> %a, <8 x i32> %b) nounwind {
 ; CHECK-LABEL: xvmini_wu_zext_ne_acc_dec_multi_use:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    xvsubi.wu $xr1, $xr1, 1
 ; CHECK-NEXT:    xvadd.w $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvaddi.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    xvmul.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
@@ -507,9 +473,7 @@ define <8 x i32> @xvmini_wu_urem_ne_variable(<8 x i32> %a, <8 x i32> %b) nounwin
 ; CHECK-LABEL: xvmini_wu_urem_ne_variable:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvmod.wu $xr0, $xr0, $xr1
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.w $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %rem = urem <8 x i32> %a, %b
@@ -523,9 +487,7 @@ define <8 x i32> @xvmini_wu_urem_ne_minsize(<8 x i32> %a) nounwind minsize {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvrepli.w $xr1, 7
 ; CHECK-NEXT:    xvmod.wu $xr0, $xr0, $xr1
-; CHECK-NEXT:    xvseqi.w $xr0, $xr0, 0
-; CHECK-NEXT:    xvrepli.w $xr1, 1
-; CHECK-NEXT:    xvandn.v $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvmini.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %rem = urem <8 x i32> %a, splat (i32 7)
@@ -547,9 +509,8 @@ define <8 x i32> @xvmini_wu_urem_ne_multi_use(<8 x i32> %a) nounwind {
 ; CHECK-NEXT:    xvsrli.w $xr1, $xr1, 2
 ; CHECK-NEXT:    xvrepli.w $xr2, 7
 ; CHECK-NEXT:    xvmsub.w $xr0, $xr1, $xr2
-; CHECK-NEXT:    xvseqi.w $xr1, $xr0, 0
+; CHECK-NEXT:    xvmini.wu $xr1, $xr0, 1
 ; CHECK-NEXT:    xvadd.w $xr0, $xr0, $xr1
-; CHECK-NEXT:    xvaddi.wu $xr0, $xr0, 1
 ; CHECK-NEXT:    ret
 entry:
   %rem = urem <8 x i32> %a, splat (i32 7)
