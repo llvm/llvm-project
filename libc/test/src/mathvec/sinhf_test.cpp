@@ -57,6 +57,30 @@ TEST_F(LlvmLibcVecSinhfTest, ExceptionalValues) {
   EXPECT_SIMD_EQ(wrap_ref<SinhfOp>(x, -x), wrap_vector<SinhfOp>(x, -x));
 }
 
+TEST_F(LlvmLibcVecSinhfTest, FastPathBoundariesInMixedLanes) {
+  constexpr float FAST = 0.5f;
+  const float inputs[] = {
+      -0.0f,           inf,
+      neg_inf,         aNaN,
+      -0x1p-149f,      0x1p-26f,
+      0x1.000002p-26f, 0x1.4p-4f,
+      0x1.400002p-4f,  0x1.65a9f6p+6f,
+      -0x1.65a9f6p+6f, 0x1.65a9f8p+6f,
+      -0x1.65a9f8p+6f, 90.0f,
+      -90.0f,
+  };
+  constexpr size_t LANES =
+      LIBC_NAMESPACE::cpp::internal::native_vector_size<float>;
+  for (size_t lane = 0; lane < LANES; ++lane) {
+    for (float x : inputs) {
+      EXPECT_SIMD_EQ(wrap_ref<SinhfOp>(FAST, x, lane),
+                     wrap_vector<SinhfOp>(FAST, x, lane));
+      EXPECT_SIMD_EQ(wrap_ref<SinhfOp>(x, FAST, lane),
+                     wrap_vector<SinhfOp>(x, FAST, lane));
+    }
+  }
+}
+
 TEST_F(LlvmLibcVecSinhfTest, InFloatRange) {
   TEST_MATHVEC_FLOAT_RANGE(SinhfOp);
 }

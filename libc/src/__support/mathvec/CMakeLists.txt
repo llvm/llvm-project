@@ -92,6 +92,15 @@ add_header_library(
 )
 
 add_header_library(
+  sinhfcoshf_utils
+  HDRS
+    sinhfcoshf_utils.h
+  DEPENDS
+    libc.src.__support.CPP.simd
+    libc.src.__support.math.exp10f_utils
+)
+
+add_header_library(
   coshf
   HDRS
     coshf.h
@@ -259,8 +268,7 @@ add_header_library(
   HDRS
     sinhf.h
   DEPENDS
-    libc.src.__support.CPP.simd
-    libc.src.__support.math.sinhf
+    .sinhfcoshf_utils
 )
 
 add_header_library(
