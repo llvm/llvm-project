@@ -18,6 +18,7 @@
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
+#include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/Support/LLVM.h"
@@ -1050,9 +1051,12 @@ mlir::Value hlfir::inlineElementalOp(
 hlfir::LoopNest hlfir::genLoopNest(mlir::Location loc,
                                    fir::FirOpBuilder &builder,
                                    mlir::ValueRange extents, bool isUnordered,
-                                   bool emitWorkshareLoop,
-                                   bool couldVectorize) {
+                                   bool emitWorkshareLoop, bool couldVectorize,
+                                   bool emitIndependentACCLoop) {
   emitWorkshareLoop = emitWorkshareLoop && isUnordered;
+  emitIndependentACCLoop = emitIndependentACCLoop && isUnordered;
+  assert(!(emitWorkshareLoop && emitIndependentACCLoop) &&
+         "cannot emit both OpenMP and OpenACC loops");
   hlfir::LoopNest loopNest;
   assert(!extents.empty() && "must have at least one extent");
   mlir::OpBuilder::InsertionGuard guard(builder);
@@ -1080,6 +1084,28 @@ hlfir::LoopNest hlfir::genLoopNest(mlir::Location loc,
     for (unsigned dim = 0; dim < extents.size(); dim++)
       loopNest.oneBasedIndices[extents.size() - dim - 1] =
           lnOp.getRegion().front().getArgument(dim);
+  } else if (emitIndependentACCLoop) {
+    unsigned rank = extents.size();
+    llvm::SmallVector<mlir::Value> ones(rank, one);
+    llvm::SmallVector<mlir::Value> upperbounds;
+    for (auto extent : llvm::reverse(extents))
+      upperbounds.push_back(builder.createConvert(loc, indexType, extent));
+    auto loopOp =
+        mlir::acc::LoopOp::create(builder, loc, ones, upperbounds, ones,
+                                  mlir::acc::LoopParMode::loop_independent);
+    loopOp.setInclusiveUpperboundAttr(
+        builder.getDenseBoolArrayAttr(llvm::SmallVector<bool>(rank, true)));
+    if (rank > 1)
+      loopOp.setCollapseForDeviceTypes(builder.getContext(), {},
+                                       llvm::APInt(64, rank));
+    loopNest.outerOp = loopOp;
+    loopNest.body = builder.createBlock(
+        &loopOp.getRegion(), {}, llvm::SmallVector<mlir::Type>(rank, indexType),
+        llvm::SmallVector<mlir::Location>(rank, loc));
+    mlir::acc::YieldOp::create(builder, loc);
+    for (unsigned dim = 0; dim < rank; dim++)
+      loopNest.oneBasedIndices[rank - dim - 1] =
+          loopNest.body->getArgument(dim);
   } else {
     unsigned dim = extents.size() - 1;
     for (auto extent : llvm::reverse(extents)) {
@@ -1485,7 +1511,7 @@ void hlfir::genNoAliasArrayAssignment(
     hlfir::Entity lhs, bool emitWorkshareLoop, bool temporaryLHS,
     std::function<void(mlir::Location, fir::FirOpBuilder &, hlfir::Entity,
                        hlfir::Entity, mlir::ArrayAttr)> *scalarCombineAndAssign,
-    mlir::ArrayAttr accessGroups) {
+    mlir::ArrayAttr accessGroups, bool emitIndependentACCLoop) {
   mlir::OpBuilder::InsertionGuard guard(builder);
   rhs = hlfir::derefPointersAndAllocatables(loc, builder, rhs);
   lhs = hlfir::derefPointersAndAllocatables(loc, builder, lhs);
@@ -1498,9 +1524,9 @@ void hlfir::genNoAliasArrayAssignment(
         hlfir::getIndexExtents(loc, builder, rhsShape);
     extents = fir::factory::deduceOptimalExtents(extents, rhsExtents);
   }
-  hlfir::LoopNest loopNest =
-      hlfir::genLoopNest(loc, builder, extents,
-                         /*isUnordered=*/true, emitWorkshareLoop);
+  hlfir::LoopNest loopNest = hlfir::genLoopNest(
+      loc, builder, extents, /*isUnordered=*/true, emitWorkshareLoop,
+      /*couldVectorize=*/true, emitIndependentACCLoop);
   builder.setInsertionPointToStart(loopNest.body);
   auto rhsArrayElement =
       hlfir::getElementAt(loc, builder, rhs, loopNest.oneBasedIndices);

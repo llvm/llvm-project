@@ -2137,6 +2137,29 @@ public:
   /// Checks if the value is used only by the assume-like intrinsics.
   bool isEphemeralValue(const Value *V) const { return EphValues.contains(V); }
 
+  /// Records free GEP indices of loads and the values they are computed from by
+  /// casts, freeze and binary operators with a constant right operand. Must see
+  /// the instructions bottom-up, so that the record passes from a value to its
+  /// operand.
+  void recordFreeGEPIndex(Instruction &I) {
+    if (const auto *LI = dyn_cast<LoadInst>(&I)) {
+      const auto *GEP = dyn_cast<GetElementPtrInst>(LI->getPointerOperand());
+      if (!GEP || GEP->hasAllConstantIndices())
+        return;
+      SmallVector<const Value *> Indices(GEP->indices());
+      if (TTI->getGEPCost(GEP->getSourceElementType(), GEP->getPointerOperand(),
+                          Indices, CostKind, LI->getType()) != TTI::TCC_Free)
+        return;
+      FreeGEPIndices.insert_range(make_isa_range<Instruction>(Indices));
+      return;
+    }
+    if (FreeGEPIndices.contains(&I) &&
+        (isa<CastInst, FreezeInst>(I) ||
+         (isa<BinaryOperator>(I) && isa<Constant>(I.getOperand(1)))) &&
+        isa<Instruction>(I.getOperand(0)))
+      FreeGEPIndices.insert(I.getOperand(0));
+  }
+
   /// Removes an instruction from its block and eventually deletes it.
   /// It's like Instruction::eraseFromParent() except that the actual deletion
   /// is delayed until BoUpSLP is destructed.
@@ -4234,6 +4257,9 @@ private:
 
   /// Values used only by @llvm.assume calls.
   SmallPtrSet<const Value *, 32> EphValues;
+
+  /// Free GEP indices of loads and the values they are computed from.
+  SmallPtrSet<const Value *, 32> FreeGEPIndices;
 
   /// Holds all of the instructions that we gathered, shuffle instructions and
   /// extractelements.
@@ -22054,6 +22080,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   SmallDenseSet<std::pair<Value *, SmallVector<unsigned, 1>>, 16>
       ExtractCostCalculated;
   InstructionCost ExtractCost = 0;
+  InstructionCost FreeGEPExtractCost = 0;
   SmallVector<ShuffledInsertData<const TreeEntry *>> ShuffledInserts;
   SmallVector<APInt> DemandedElts;
   SmallDenseSet<Value *, 4> UsedInserts;
@@ -22602,6 +22629,8 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
                                            AppliedScale);
     }
 
+    if (FreeGEPIndices.contains(EU.Scalar))
+      FreeGEPExtractCost += ExtraCost;
     ExtractCost += ExtraCost;
   }
   for (const FoldableInsert &FI : FoldableInserts) {
@@ -22860,6 +22889,24 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   }
 #endif
 
+  // Taking a free GEP index out of the vector tree lengthens the address chain,
+  // which the throughput cost does not see. Charge it twice if the tree does
+  // not gain that much. A bare tie stays profitable only if loads are
+  // vectorized.
+  if (FreeGEPExtractCost > 0) {
+    const InstructionCost Penalized = Cost + FreeGEPExtractCost;
+    auto IsVectorizedLoad = [&](const std::unique_ptr<TreeEntry> &TE) {
+      return !TE->isGather() && TE->hasState() &&
+             TE->getOpcode() == Instruction::Load &&
+             !Shared.DeletedNodes.contains(TE.get()) &&
+             !Shared.TransformedToGatherNodes.contains(TE.get());
+    };
+    if (Penalized > 0 || (Penalized == 0 && none_of(Candidate.VectorizableTree,
+                                                    IsVectorizedLoad))) {
+      LLVM_DEBUG(dbgs() << "SLP: Charging free GEP index extracts twice.\n");
+      return Penalized;
+    }
+  }
   return Cost;
 }
 
@@ -32728,7 +32775,7 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
 
     // Start new block - clear the list of reduction roots.
     R.clearReductionData();
-    collectSeedInstructions(BB);
+    collectSeedInstructions(BB, R);
 
     Changed |= vectorizeSplitStorePoorThroughputSeeds(BB, R);
 
@@ -33943,7 +33990,7 @@ bool SLPVectorizerPass::vectorizeStores(
   return Changed;
 }
 
-void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
+void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB, BoUpSLP &R) {
   // Initialize the collections. We will make a single pass over the block.
   Stores.clear();
   GEPs.clear();
@@ -33952,8 +33999,13 @@ void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
   // Visit the store and getelementptr instructions in BB and organize them in
   // Stores and GEPs according to the underlying objects of their pointer
   // operands, and the void calls in VoidCalls according to the called
-  // functions.
-  for (Instruction &I : *BB) {
+  // functions. The block is visited bottom-up to record the free GEP indices,
+  // the seeds are added in the program order afterwards.
+  SmallVector<StoreInst *> BlockStores;
+  SmallVector<GetElementPtrInst *> BlockGEPs;
+  SmallVector<CallInst *> BlockVoidCalls;
+  for (Instruction &I : reverse(*BB)) {
+    R.recordFreeGEPIndex(I);
     // Ignore store instructions that are volatile or have a pointer operand
     // that doesn't point to a scalar type.
     if (auto *SI = dyn_cast<StoreInst>(&I)) {
@@ -33962,7 +34014,7 @@ void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
       Type *ValTy = SI->getValueOperand()->getType();
       if (isa<StructType>(ValTy) || !isValidElementType(ValTy, Opts->slp_revec))
         continue;
-      Stores[getUnderlyingObject(SI->getPointerOperand())].push_back(SI);
+      BlockStores.emplace_back(SI);
     }
 
     // Ignore getelementptr instructions that have more than one index, a
@@ -33978,7 +34030,7 @@ void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
         continue;
       if (GEP->getType()->isVectorTy())
         continue;
-      GEPs[GEP->getPointerOperand()].push_back(GEP);
+      BlockGEPs.emplace_back(GEP);
     }
 
     // Only the void calls, accessing just the memory of their arguments, can
@@ -33986,9 +34038,16 @@ void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
     else if (auto *CI = dyn_cast<CallInst>(&I)) {
       if (CI->getType()->isVoidTy() && CI->getCalledFunction() &&
           isVectorizableArgMemCall(CI, *TLI, Opts->slp_revec))
-        VoidCalls[CI->getCalledFunction()].push_back(CI);
+        BlockVoidCalls.emplace_back(CI);
     }
   }
+
+  for (StoreInst *SI : reverse(BlockStores))
+    Stores[getUnderlyingObject(SI->getPointerOperand())].emplace_back(SI);
+  for (GetElementPtrInst *GEP : reverse(BlockGEPs))
+    GEPs[GEP->getPointerOperand()].emplace_back(GEP);
+  for (CallInst *CI : reverse(BlockVoidCalls))
+    VoidCalls[CI->getCalledFunction()].emplace_back(CI);
 }
 
 bool SLPVectorizerPass::tryToVectorizeList(ArrayRef<Value *> VL, BoUpSLP &R,

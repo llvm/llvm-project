@@ -19,6 +19,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Bitcode/BitcodeReader.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/TimeProfiler.h"
 
 #include <optional>
@@ -385,7 +386,11 @@ class ObjcCategoryMerger {
     inline bool operator==(const PointerListInfo &cmp) const {
       return pointersPerStruct == cmp.pointersPerStruct &&
              structSize == cmp.structSize && structCount == cmp.structCount &&
-             allPtrs == cmp.allPtrs;
+             llvm::equal(allPtrs, cmp.allPtrs,
+                         [](const Relocation &a, const Relocation &b) {
+                           return a.referent == b.referent &&
+                                  a.getAddend() == b.getAddend();
+                         });
     }
 
     const char *categoryPrefix;
@@ -395,7 +400,7 @@ class ObjcCategoryMerger {
     uint32_t structSize = 0;
     uint32_t structCount = 0;
 
-    std::vector<Symbol *> allPtrs;
+    std::vector<Relocation> allPtrs;
   };
 
   // Full information describing an ObjC class . This will include all the
@@ -672,19 +677,14 @@ bool ObjcCategoryMerger::collectCategoryWriterInfoFromCategory(
                                     infoCategoryWriter.catBodyInfo);
 
   if (!infoCategoryWriter.catNameInfo.valid) {
-    lld::macho::Defined *catNameSym =
-        tryGetDefinedAtIsecOffset(catInfo.catBodyIsec, catLayout.nameOffset);
-
-    if (!catNameSym) {
-      // This is an unhandled case where the category name is not a symbol but
-      // instead points to an CStringInputSection (that doesn't have any symbol)
-      // TODO: Find a small repro and either fix or add a test case for this
-      // scenario
+    const auto *isec = catInfo.catBodyIsec;
+    const Relocation *nameReloc = isec->getRelocAt(catLayout.nameOffset);
+    if (!nameReloc || !nameReloc->referent)
       return false;
-    }
-
-    collectSectionWriteInfoFromIsec(catNameSym->isec(),
-                                    infoCategoryWriter.catNameInfo);
+    const InputSection *nameIsec = nameReloc->getReferentInputSection();
+    if (!nameIsec)
+      return false;
+    collectSectionWriteInfoFromIsec(nameIsec, infoCategoryWriter.catNameInfo);
   }
 
   // Collect writer info from all the category lists (we're assuming they all
@@ -724,7 +724,7 @@ void ObjcCategoryMerger::parseProtocolListInfo(const ConcatInputSection *isec,
   // Theoretically protocol count can be either 32b or 64b, depending on
   // platform pointer size, but to simplify implementation we always just read
   // the lower 32b which should be good enough.
-  uint32_t protocolCount = *reinterpret_cast<const uint32_t *>(
+  uint32_t protocolCount = llvm::support::endian::read32le(
       ptrListSym->isec()->data.data() + listHeaderLayout.structSizeOffset);
 
   ptrList.structCount += protocolCount;
@@ -739,11 +739,7 @@ void ObjcCategoryMerger::parseProtocolListInfo(const ConcatInputSection *isec,
   for (uint32_t inx = 0; inx < protocolCount; ++inx) {
     const Relocation *reloc = ptrListSym->isec()->getRelocAt(off);
     assert(reloc && "No reloc found at protocol list offset");
-
-    auto *listSym = dyn_cast_or_null<Defined>(cast<Symbol *>(reloc->referent));
-    assert(listSym && "Protocol list reloc does not have a valid Defined");
-
-    ptrList.allPtrs.push_back(listSym);
+    ptrList.allPtrs.push_back(*reloc);
     off += target->wordSize;
   }
   assert((ptrListSym->isec()->getRelocAt(off) == nullptr) &&
@@ -780,9 +776,9 @@ bool ObjcCategoryMerger::parsePointerListInfo(const ConcatInputSection *isec,
   auto *ptrListSym = dyn_cast_or_null<Defined>(cast<Symbol *>(reloc->referent));
   assert(ptrListSym && "Reloc does not have a valid Defined");
 
-  uint32_t thisStructSize = *reinterpret_cast<const uint32_t *>(
+  uint32_t thisStructSize = llvm::support::endian::read32le(
       ptrListSym->isec()->data.data() + listHeaderLayout.structSizeOffset);
-  uint32_t thisStructCount = *reinterpret_cast<const uint32_t *>(
+  uint32_t thisStructCount = llvm::support::endian::read32le(
       ptrListSym->isec()->data.data() + listHeaderLayout.structCountOffset);
   assert(thisStructSize == ptrList.pointersPerStruct * target->wordSize);
 
@@ -801,15 +797,14 @@ bool ObjcCategoryMerger::parsePointerListInfo(const ConcatInputSection *isec,
     const Relocation *reloc = ptrListSym->isec()->getRelocAt(off);
     assert(reloc && "No reloc found at pointer list offset");
 
-    auto *listSym = dyn_cast_or_null<Defined>(
-        dyn_cast_if_present<Symbol *>(reloc->referent));
-    // Sometimes, the reloc points to a StringPiece (InputSection + addend)
-    // instead of a symbol.
-    // TODO: Skip these cases for now, but we should fix this.
-    if (!listSym)
+    const auto *sym = dyn_cast_if_present<Symbol *>(reloc->referent);
+    const auto *referentIsec =
+        dyn_cast_if_present<InputSection *>(reloc->referent);
+    if (!isa_and_nonnull<Defined>(sym) &&
+        !isa_and_nonnull<CStringInputSection>(referentIsec))
       return false;
 
-    ptrList.allPtrs.push_back(listSym);
+    ptrList.allPtrs.push_back(*reloc);
   }
 
   return true;
@@ -872,8 +867,9 @@ bool ObjcCategoryMerger::parseCategoriesToExtInfo(
   // the first category's object file.
   for (const InfoInputCategory &catInfo : categories) {
     const auto *isec = catInfo.catBodyIsec;
-    const auto *nameReloc = isec->getRelocAt(catLayout.nameOffset);
-    assert(nameReloc && "Category does not have a reloc at 'nameOffset'");
+    const Relocation *nameReloc = isec->getRelocAt(catLayout.nameOffset);
+    if (!nameReloc || !nameReloc->referent)
+      return false;
     if (extInfo.mergedContainerName.empty()) {
       // This is the first category
       extInfo.objFileForMergeData = dyn_cast_or_null<ObjFile>(isec->getFile());
@@ -898,14 +894,13 @@ Defined *ObjcCategoryMerger::emitAndLinkProtocolList(
   uint32_t bodySize = (ptrList.structCount * target->wordSize) +
                       /*header(count)*/ protocolListHeaderLayout.totalSize +
                       /*extra null value*/ target->wordSize;
-  llvm::ArrayRef<uint8_t> bodyData = newSectionData(bodySize);
+  llvm::MutableArrayRef<uint8_t> bodyData = newSectionData(bodySize);
 
   // This theoretically can be either 32b or 64b, but writing just the first 32b
   // is good enough
-  const uint32_t *ptrProtoCount = reinterpret_cast<const uint32_t *>(
-      bodyData.data() + protocolListHeaderLayout.protocolCountOffset);
-
-  *const_cast<uint32_t *>(ptrProtoCount) = ptrList.allPtrs.size();
+  llvm::support::endian::write32le(
+      bodyData.data() + protocolListHeaderLayout.protocolCountOffset,
+      ptrList.allPtrs.size());
 
   ConcatInputSection *listSec = make<ConcatInputSection>(
       *infoCategoryWriter.catPtrListInfo.inputSection, bodyData,
@@ -933,9 +928,8 @@ Defined *ObjcCategoryMerger::emitAndLinkProtocolList(
                         infoCategoryWriter.catBodyInfo.relocTemplate);
 
   uint32_t offset = protocolListHeaderLayout.totalSize;
-  for (Symbol *symbol : ptrList.allPtrs) {
-    createSymbolReference(ptrListSym, symbol, offset,
-                          infoCategoryWriter.catPtrListInfo.relocTemplate);
+  for (const Relocation &reloc : ptrList.allPtrs) {
+    listSec->relocs.emplace_back(reloc).offset = offset;
     offset += target->wordSize;
   }
 
@@ -957,15 +951,13 @@ void ObjcCategoryMerger::emitAndLinkPointerList(
   // Generate body
   uint32_t bodySize =
       listHeaderLayout.totalSize + (ptrList.structSize * ptrList.structCount);
-  llvm::ArrayRef<uint8_t> bodyData = newSectionData(bodySize);
+  llvm::MutableArrayRef<uint8_t> bodyData = newSectionData(bodySize);
 
-  const uint32_t *ptrStructSize = reinterpret_cast<const uint32_t *>(
-      bodyData.data() + listHeaderLayout.structSizeOffset);
-  const uint32_t *ptrStructCount = reinterpret_cast<const uint32_t *>(
-      bodyData.data() + listHeaderLayout.structCountOffset);
-
-  *const_cast<uint32_t *>(ptrStructSize) = ptrList.structSize;
-  *const_cast<uint32_t *>(ptrStructCount) = ptrList.structCount;
+  llvm::support::endian::write32le(
+      bodyData.data() + listHeaderLayout.structSizeOffset, ptrList.structSize);
+  llvm::support::endian::write32le(bodyData.data() +
+                                       listHeaderLayout.structCountOffset,
+                                   ptrList.structCount);
 
   ConcatInputSection *listSec = make<ConcatInputSection>(
       *infoCategoryWriter.catPtrListInfo.inputSection, bodyData,
@@ -993,9 +985,8 @@ void ObjcCategoryMerger::emitAndLinkPointerList(
                         infoCategoryWriter.catBodyInfo.relocTemplate);
 
   uint32_t offset = listHeaderLayout.totalSize;
-  for (Symbol *symbol : ptrList.allPtrs) {
-    createSymbolReference(ptrListSym, symbol, offset,
-                          infoCategoryWriter.catPtrListInfo.relocTemplate);
+  for (const Relocation &reloc : ptrList.allPtrs) {
+    listSec->relocs.emplace_back(reloc).offset = offset;
     offset += target->wordSize;
   }
 }
@@ -1041,11 +1032,10 @@ Defined *ObjcCategoryMerger::emitCategoryBody(const std::string &name,
                                               int64_t baseClassAddend,
                                               const std::string &baseClassName,
                                               ObjFile *objFile) {
-  llvm::ArrayRef<uint8_t> bodyData = newSectionData(catLayout.totalSize);
+  llvm::MutableArrayRef<uint8_t> bodyData = newSectionData(catLayout.totalSize);
 
-  uint32_t *ptrSize = (uint32_t *)(const_cast<uint8_t *>(bodyData.data()) +
-                                   catLayout.sizeOffset);
-  *ptrSize = catLayout.totalSize;
+  llvm::support::endian::write32le(bodyData.data() + catLayout.sizeOffset,
+                                   catLayout.totalSize);
 
   ConcatInputSection *newBodySec =
       make<ConcatInputSection>(*infoCategoryWriter.catBodyInfo.inputSection,

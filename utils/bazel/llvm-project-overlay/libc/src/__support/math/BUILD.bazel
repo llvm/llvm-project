@@ -530,18 +530,53 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "atan2_utils",
+    hdrs = ["atan2_utils.h"],
+    deps = [
+        ":atan_utils",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
+    ],
+)
+
+libc_support_library(
+    name = "atan_accurate_128",
+    hdrs = ["atan_accurate_128.h"],
+    deps = [
+        "//libc/src/__support:big_int",
+        "//libc/src/__support:common",
+        "//libc/src/__support:frac128",
+        "//libc/src/__support:frac64",
+        "//libc/src/__support:sign",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
     name = "atan_double_eval",
     hdrs = ["atan_double_eval.h"],
     deps = [
-        ":atan_utils",
+        ":atan2_utils",
+        ":atan_accurate_128",
         "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/FPUtil:multiply_add",
-        "//libc/src/__support/FPUtil:nearest_integer",
+        "//libc/src/__support/FPUtil:polyeval",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
     ],
