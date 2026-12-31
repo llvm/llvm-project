@@ -21791,6 +21791,57 @@ static SDValue getShlAddShlAdd(SDNode *N, SelectionDAG &DAG, unsigned ShX,
   return DAG.getNode(ISD::SHL, DL, VT, ShlAdd, DAG.getConstant(Shift, DL, VT));
 }
 
+// Expand X * MulAmt as (SHL_ADD (X * M), Shift, Other), where M is 3, 5 or 9
+// and Other (X*3, X*5, X<<6 or -X) is independent of X * M, so the two can be
+// computed in parallel. This shortens the critical path compared to the NAF
+// sequence.
+//
+// Like the other expansions in expandMul, this adds extra uses of X without
+// freezing it, which is not strictly correct with respect to undef semantics.
+// See the warning in expandMul.
+static SDValue expandMulToParallelShlAdd(SDNode *N, SelectionDAG &DAG,
+                                         uint64_t MulAmt) {
+  EVT VT = N->getValueType(0);
+  // Prefer a plain mul if it can be selected as MULW.
+  if (VT == MVT::i64 && any_of(N->users(), [](const SDNode *User) {
+        return User->getOpcode() == ISD::SIGN_EXTEND_INREG &&
+               cast<VTSDNode>(User->getOperand(1))->getVT() == MVT::i32;
+      }))
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue X = N->getOperand(0);
+  // Computes (A << ShAmt) + B.
+  auto ShlAdd = [&](SDValue A, unsigned ShAmt, SDValue B) {
+    return DAG.getNode(RISCVISD::SHL_ADD, DL, VT, A,
+                       DAG.getTargetConstant(ShAmt, DL, VT), B);
+  };
+  // Computes (X * (2^ShAmt + 1)), i.e. X * 3, 5 or 9.
+  auto MulX = [&](unsigned ShAmt) { return ShlAdd(X, ShAmt, X); };
+  auto Expand = [&](unsigned DivisorShAmt, unsigned Shift, SDValue Other) {
+    return ShlAdd(MulX(DivisorShAmt), Shift, Other);
+  };
+
+  switch (MulAmt) {
+  default:
+    return SDValue();
+  case 39: // (X * 9) * 4 + X * 3
+    return Expand(3, 2, MulX(1));
+  case 43: // (X * 5) * 8 + X * 3
+    return Expand(2, 3, MulX(1));
+  case 70: // (X * 3) * 2 + (X << 6)
+    return Expand(1, 1,
+                  DAG.getNode(ISD::SHL, DL, VT, X,
+                              DAG.getShiftAmountConstant(6, VT, DL)));
+  case 71: // (X * 9) * 8 - X
+    return Expand(3, 3, DAG.getNegative(X, DL, VT));
+  case 75: // (X * 9) * 8 + X * 3
+    return Expand(3, 3, MulX(1));
+  case 77: // (X * 9) * 8 + X * 5
+    return Expand(3, 3, MulX(2));
+  }
+}
+
 static SDValue expandMulToShlAddShlAdd(SDNode *N, SelectionDAG &DAG,
                                        uint64_t MulAmt, unsigned Shift) {
   switch (MulAmt) {
@@ -21933,6 +21984,10 @@ static SDValue expandMul(SDNode *N, SelectionDAG &DAG,
     return expandMulByNegPowTwo(N, DAG, MulAmt);
   if (SDValue V = expandMulToAddOrSubOfShl(N, DAG, MulAmt))
     return V;
+
+  if (Subtarget.hasShlAdd(3))
+    if (SDValue Expanded = expandMulToParallelShlAdd(N, DAG, MulAmt))
+      return Expanded;
 
   if (!Subtarget.hasStdExtZmmul())
     return expandMulToNAFSequence(N, DAG, MulAmt);
