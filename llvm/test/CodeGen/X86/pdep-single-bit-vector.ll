@@ -106,29 +106,28 @@ define <4 x i32> @pdep_single_bit_v4i32(<4 x i32> %mask, <4 x i32> %n) nounwind 
 ; VPOPCNT-NEXT:    vpblendw {{.*#+}} xmm3 = xmm0[0],xmm3[1],xmm0[2],xmm3[3],xmm0[4],xmm3[5],xmm0[6],xmm3[7]
 ; VPOPCNT-NEXT:    vpopcntd %xmm3, %xmm3
 ; VPOPCNT-NEXT:    vpsubd %xmm3, %xmm1, %xmm4
-; VPOPCNT-NEXT:    vpminud %xmm4, %xmm1, %xmm4
 ; VPOPCNT-NEXT:    vpcmpnltud %xmm3, %xmm1, %k1
-; VPOPCNT-NEXT:    vmovdqa %xmm0, %xmm1
-; VPOPCNT-NEXT:    vpsrld $16, %xmm0, %xmm1 {%k1}
-; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm3
-; VPOPCNT-NEXT:    vpopcntd %xmm3, %xmm3
-; VPOPCNT-NEXT:    vpsubd %xmm3, %xmm4, %xmm5
-; VPOPCNT-NEXT:    vpcmpnltud %xmm3, %xmm4, %k2
-; VPOPCNT-NEXT:    vpsrld $8, %xmm1, %xmm1 {%k2}
-; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm3
-; VPOPCNT-NEXT:    vpminud %xmm5, %xmm4, %xmm4
-; VPOPCNT-NEXT:    vpopcntd %xmm3, %xmm3
-; VPOPCNT-NEXT:    vpsubd %xmm3, %xmm4, %xmm5
-; VPOPCNT-NEXT:    vpminud %xmm5, %xmm4, %xmm5
-; VPOPCNT-NEXT:    vpcmpnltud %xmm3, %xmm4, %k3
-; VPOPCNT-NEXT:    vpsrld $4, %xmm1, %xmm1 {%k3}
-; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm3
-; VPOPCNT-NEXT:    vpopcntd %xmm3, %xmm3
-; VPOPCNT-NEXT:    vpsubd %xmm3, %xmm5, %xmm4
+; VPOPCNT-NEXT:    vmovdqa %xmm0, %xmm3
+; VPOPCNT-NEXT:    vpsrld $16, %xmm0, %xmm3 {%k1}
+; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm3, %xmm5
+; VPOPCNT-NEXT:    vpminud %xmm4, %xmm1, %xmm1
+; VPOPCNT-NEXT:    vpopcntd %xmm5, %xmm4
+; VPOPCNT-NEXT:    vpcmpnltud %xmm4, %xmm1, %k2
+; VPOPCNT-NEXT:    vpsrld $8, %xmm3, %xmm3 {%k2}
+; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm3, %xmm5
+; VPOPCNT-NEXT:    vpsubd %xmm4, %xmm1, %xmm1 {%k2}
+; VPOPCNT-NEXT:    vpopcntd %xmm5, %xmm4
+; VPOPCNT-NEXT:    vpsubd %xmm4, %xmm1, %xmm5
+; VPOPCNT-NEXT:    vpminud %xmm5, %xmm1, %xmm5
+; VPOPCNT-NEXT:    vpcmpnltud %xmm4, %xmm1, %k3
+; VPOPCNT-NEXT:    vpsrld $4, %xmm3, %xmm3 {%k3}
+; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm3, %xmm1
+; VPOPCNT-NEXT:    vpopcntd %xmm1, %xmm1
+; VPOPCNT-NEXT:    vpsubd %xmm1, %xmm5, %xmm4
 ; VPOPCNT-NEXT:    vpminud %xmm4, %xmm5, %xmm4
-; VPOPCNT-NEXT:    vpcmpnltud %xmm3, %xmm5, %k4
-; VPOPCNT-NEXT:    vpsrld $2, %xmm1, %xmm1 {%k4}
-; VPOPCNT-NEXT:    vpand %xmm2, %xmm1, %xmm1
+; VPOPCNT-NEXT:    vpcmpnltud %xmm1, %xmm5, %k4
+; VPOPCNT-NEXT:    vpsrld $2, %xmm3, %xmm3 {%k4}
+; VPOPCNT-NEXT:    vpand %xmm2, %xmm3, %xmm1
 ; VPOPCNT-NEXT:    vpopcntd %xmm1, %xmm1
 ; VPOPCNT-NEXT:    vpcmpnltud %xmm1, %xmm4, %k5
 ; VPOPCNT-NEXT:    vpbroadcastd {{.*#+}} xmm3 {%k2} {z} = [8,8,8,8]
@@ -255,31 +254,30 @@ define <2 x i64> @pdep_single_bit_v2i64(<2 x i64> %mask, <2 x i64> %n) nounwind 
 ; VPOPCNT-NEXT:    vpsrlq $32, %xmm0, %xmm1 {%k1}
 ; VPOPCNT-NEXT:    vpblendw {{.*#+}} xmm3 = xmm1[0],xmm3[1,2,3],xmm1[4],xmm3[5,6,7]
 ; VPOPCNT-NEXT:    vpopcntq %xmm3, %xmm3
-; VPOPCNT-NEXT:    vpsubq %xmm3, %xmm5, %xmm4
-; VPOPCNT-NEXT:    vpminuq %xmm4, %xmm5, %xmm4
 ; VPOPCNT-NEXT:    vpcmpnltuq %xmm3, %xmm5, %k2
+; VPOPCNT-NEXT:    vpsubq %xmm3, %xmm5, %xmm5 {%k2}
 ; VPOPCNT-NEXT:    vpsrlq $16, %xmm1, %xmm1 {%k2}
 ; VPOPCNT-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm1, %xmm3
 ; VPOPCNT-NEXT:    vpopcntq %xmm3, %xmm3
+; VPOPCNT-NEXT:    vpsubq %xmm3, %xmm5, %xmm4
+; VPOPCNT-NEXT:    vpminuq %xmm4, %xmm5, %xmm4
+; VPOPCNT-NEXT:    vpcmpnltuq %xmm3, %xmm5, %k3
+; VPOPCNT-NEXT:    vpsrlq $8, %xmm1, %xmm1 {%k3}
+; VPOPCNT-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm1, %xmm3
+; VPOPCNT-NEXT:    vpopcntq %xmm3, %xmm3
 ; VPOPCNT-NEXT:    vpsubq %xmm3, %xmm4, %xmm5
 ; VPOPCNT-NEXT:    vpminuq %xmm5, %xmm4, %xmm5
-; VPOPCNT-NEXT:    vpcmpnltuq %xmm3, %xmm4, %k3
-; VPOPCNT-NEXT:    vpsrlq $8, %xmm1, %xmm1 {%k3}
+; VPOPCNT-NEXT:    vpcmpnltuq %xmm3, %xmm4, %k4
+; VPOPCNT-NEXT:    vpsrlq $4, %xmm1, %xmm1 {%k4}
 ; VPOPCNT-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm1, %xmm3
 ; VPOPCNT-NEXT:    vpopcntq %xmm3, %xmm3
 ; VPOPCNT-NEXT:    vpsubq %xmm3, %xmm5, %xmm4
 ; VPOPCNT-NEXT:    vpminuq %xmm4, %xmm5, %xmm4
-; VPOPCNT-NEXT:    vpcmpnltuq %xmm3, %xmm5, %k4
-; VPOPCNT-NEXT:    vpsrlq $4, %xmm1, %xmm1 {%k4}
-; VPOPCNT-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm1, %xmm3
-; VPOPCNT-NEXT:    vpopcntq %xmm3, %xmm3
-; VPOPCNT-NEXT:    vpsubq %xmm3, %xmm4, %xmm5
-; VPOPCNT-NEXT:    vpminuq %xmm5, %xmm4, %xmm5
-; VPOPCNT-NEXT:    vpcmpnltuq %xmm3, %xmm4, %k5
+; VPOPCNT-NEXT:    vpcmpnltuq %xmm3, %xmm5, %k5
 ; VPOPCNT-NEXT:    vpsrlq $2, %xmm1, %xmm1 {%k5}
 ; VPOPCNT-NEXT:    vpand %xmm2, %xmm1, %xmm1
 ; VPOPCNT-NEXT:    vpopcntq %xmm1, %xmm1
-; VPOPCNT-NEXT:    vpcmpnltuq %xmm1, %xmm5, %k6
+; VPOPCNT-NEXT:    vpcmpnltuq %xmm1, %xmm4, %k6
 ; VPOPCNT-NEXT:    vpbroadcastq {{.*#+}} xmm3 {%k2} {z} = [16,16]
 ; VPOPCNT-NEXT:    vporq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm3, %xmm3 {%k1}
 ; VPOPCNT-NEXT:    vporq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm3, %xmm3 {%k3}
@@ -287,8 +285,8 @@ define <2 x i64> @pdep_single_bit_v2i64(<2 x i64> %mask, <2 x i64> %n) nounwind 
 ; VPOPCNT-NEXT:    vporq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm3, %xmm3 {%k5}
 ; VPOPCNT-NEXT:    vporq %xmm2, %xmm3, %xmm3 {%k6}
 ; VPOPCNT-NEXT:    vpsllvq %xmm3, %xmm2, %xmm2
-; VPOPCNT-NEXT:    vpsubq %xmm1, %xmm5, %xmm1
-; VPOPCNT-NEXT:    vpminuq %xmm1, %xmm5, %xmm1
+; VPOPCNT-NEXT:    vpsubq %xmm1, %xmm4, %xmm1
+; VPOPCNT-NEXT:    vpminuq %xmm1, %xmm4, %xmm1
 ; VPOPCNT-NEXT:    vptestnmq %xmm1, %xmm1, %k1
 ; VPOPCNT-NEXT:    vpandq %xmm2, %xmm0, %xmm0 {%k1} {z}
 ; VPOPCNT-NEXT:    retq
@@ -400,21 +398,20 @@ define <4 x i32> @pdep_const_rank8_v4i32(<4 x i32> %mask) nounwind {
 ; VPOPCNT-NEXT:    vpsrld $16, %xmm0, %xmm1 {%k1}
 ; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm4
 ; VPOPCNT-NEXT:    vpopcntd %xmm4, %xmm4
+; VPOPCNT-NEXT:    vpcmpnltud %xmm4, %xmm3, %k2
+; VPOPCNT-NEXT:    vpsubd %xmm4, %xmm3, %xmm3 {%k2}
+; VPOPCNT-NEXT:    vpsrld $8, %xmm1, %xmm1 {%k2}
+; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm4
+; VPOPCNT-NEXT:    vpopcntd %xmm4, %xmm4
+; VPOPCNT-NEXT:    vpsubd %xmm4, %xmm3, %xmm5
+; VPOPCNT-NEXT:    vpcmpnltud %xmm4, %xmm3, %k3
+; VPOPCNT-NEXT:    vpsrld $4, %xmm1, %xmm1 {%k3}
+; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm4
+; VPOPCNT-NEXT:    vpminud %xmm5, %xmm3, %xmm3
+; VPOPCNT-NEXT:    vpopcntd %xmm4, %xmm4
 ; VPOPCNT-NEXT:    vpsubd %xmm4, %xmm3, %xmm5
 ; VPOPCNT-NEXT:    vpminud %xmm5, %xmm3, %xmm5
-; VPOPCNT-NEXT:    vpcmpnltud %xmm4, %xmm3, %k2
-; VPOPCNT-NEXT:    vpsrld $8, %xmm1, %xmm1 {%k2}
-; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm3
-; VPOPCNT-NEXT:    vpopcntd %xmm3, %xmm3
-; VPOPCNT-NEXT:    vpsubd %xmm3, %xmm5, %xmm4
-; VPOPCNT-NEXT:    vpcmpnltud %xmm3, %xmm5, %k3
-; VPOPCNT-NEXT:    vpsrld $4, %xmm1, %xmm1 {%k3}
-; VPOPCNT-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm3
-; VPOPCNT-NEXT:    vpminud %xmm4, %xmm5, %xmm4
-; VPOPCNT-NEXT:    vpopcntd %xmm3, %xmm3
-; VPOPCNT-NEXT:    vpsubd %xmm3, %xmm4, %xmm5
-; VPOPCNT-NEXT:    vpminud %xmm5, %xmm4, %xmm5
-; VPOPCNT-NEXT:    vpcmpnltud %xmm3, %xmm4, %k4
+; VPOPCNT-NEXT:    vpcmpnltud %xmm4, %xmm3, %k4
 ; VPOPCNT-NEXT:    vpsrld $2, %xmm1, %xmm1 {%k4}
 ; VPOPCNT-NEXT:    vpbroadcastd {{.*#+}} xmm3 = [1,1,1,1]
 ; VPOPCNT-NEXT:    vpand %xmm3, %xmm1, %xmm1
