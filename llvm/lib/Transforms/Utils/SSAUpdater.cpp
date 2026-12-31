@@ -413,7 +413,8 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
         updateDebugInfo(SI);
         SSA.AddAvailableValue(BB, SI->getOperand(0));
       } else if (isAllocaOrLifetimeIntrinsic(User)) {
-        // We treat AllocaInst and lifetime intrinsics as a store of an getValueToUseForAlloca value.
+        // We treat AllocaInst and lifetime intrinsics as a store of an
+        // getValueToUseForAlloca value.
         SSA.AddAvailableValue(BB, getValueToUseForAlloca(User));
       } else {
         // Otherwise it is a load, queue it to rewrite as a live-in load.
