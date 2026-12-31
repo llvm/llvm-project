@@ -993,7 +993,23 @@ INTERCEPTOR(long double, frexpl, long double x, int *exp) {
   return res;
 }
 
-#  define INIT_FREXPL COMMON_INTERCEPT_FUNCTION_LDBL(frexpl)
+#  if SANITIZER_INTERCEPT_IEEE128_FREXPL
+INTERCEPTOR(long double, __frexpieee128, long double x, int* exp) {
+  void* ctx;
+  COMMON_INTERCEPTOR_ENTER(ctx, __frexpieee128, x, exp);
+  COMMON_INTERCEPTOR_WRITE_RANGE(ctx, exp, sizeof(*exp));
+  long double res = REAL(__frexpieee128)(x, exp);
+  COMMON_INTERCEPTOR_INITIALIZE_RANGE(exp, sizeof(*exp));
+  return res;
+}
+#    define INIT_IEEE128_FREXPL COMMON_INTERCEPT_FUNCTION(__frexpieee128);
+#  else
+#    define INIT_IEEE128_FREXPL
+#  endif
+
+#  define INIT_FREXPL                       \
+    COMMON_INTERCEPT_FUNCTION_LDBL(frexpl); \
+    INIT_IEEE128_FREXPL
 #else
 #  define INIT_FREXPL
 #endif
@@ -1693,6 +1709,73 @@ INTERCEPTOR(int, __isoc23_sscanf, const char *str, const char *format, ...)
 FORMAT_INTERCEPTOR_IMPL(__isoc23_sscanf, __isoc23_vsscanf, str, format)
 #endif
 
+#  if SANITIZER_INTERCEPT_IEEE128_SCANF
+INTERCEPTOR(int, __vscanfieee128, const char* format, va_list ap)
+VSCANF_INTERCEPTOR_IMPL(__vscanfieee128, true, format, ap)
+
+INTERCEPTOR(int, __vsscanfieee128, const char* str, const char* format,
+            va_list ap)
+VSCANF_INTERCEPTOR_IMPL(__vsscanfieee128, true, str, format, ap)
+
+INTERCEPTOR(int, __vfscanfieee128, void* stream, const char* format, va_list ap)
+VSCANF_INTERCEPTOR_IMPL(__vfscanfieee128, true, stream, format, ap)
+
+INTERCEPTOR(int, __isoc99_vscanfieee128, const char* format, va_list ap)
+VSCANF_INTERCEPTOR_IMPL(__isoc99_vscanfieee128, false, format, ap)
+
+INTERCEPTOR(int, __isoc99_vsscanfieee128, const char* str, const char* format,
+            va_list ap)
+VSCANF_INTERCEPTOR_IMPL(__isoc99_vsscanfieee128, false, str, format, ap)
+
+INTERCEPTOR(int, __isoc99_vfscanfieee128, void* stream, const char* format,
+            va_list ap)
+VSCANF_INTERCEPTOR_IMPL(__isoc99_vfscanfieee128, false, stream, format, ap)
+
+INTERCEPTOR(int, __isoc23_vscanfieee128, const char* format, va_list ap)
+VSCANF_INTERCEPTOR_IMPL(__isoc23_vscanfieee128, false, format, ap)
+
+INTERCEPTOR(int, __isoc23_vsscanfieee128, const char* str, const char* format,
+            va_list ap)
+VSCANF_INTERCEPTOR_IMPL(__isoc23_vsscanfieee128, false, str, format, ap)
+
+INTERCEPTOR(int, __isoc23_vfscanfieee128, void* stream, const char* format,
+            va_list ap)
+VSCANF_INTERCEPTOR_IMPL(__isoc23_vfscanfieee128, false, stream, format, ap)
+
+INTERCEPTOR(int, __scanfieee128, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__scanfieee128, __vscanfieee128, format)
+
+INTERCEPTOR(int, __fscanfieee128, void* stream, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__fscanfieee128, __vfscanfieee128, stream, format)
+
+INTERCEPTOR(int, __sscanfieee128, const char* str, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__sscanfieee128, __vsscanfieee128, str, format)
+
+INTERCEPTOR(int, __isoc99_scanfieee128, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__isoc99_scanfieee128, __isoc99_vscanfieee128, format)
+
+INTERCEPTOR(int, __isoc99_fscanfieee128, void* stream, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__isoc99_fscanfieee128, __isoc99_vfscanfieee128, stream,
+                        format)
+
+INTERCEPTOR(int, __isoc99_sscanfieee128, const char* str, const char* format,
+            ...)
+FORMAT_INTERCEPTOR_IMPL(__isoc99_sscanfieee128, __isoc99_vsscanfieee128, str,
+                        format)
+
+INTERCEPTOR(int, __isoc23_scanfieee128, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__isoc23_scanfieee128, __isoc23_vscanfieee128, format)
+
+INTERCEPTOR(int, __isoc23_fscanfieee128, void* stream, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__isoc23_fscanfieee128, __isoc23_vfscanfieee128, stream,
+                        format)
+
+INTERCEPTOR(int, __isoc23_sscanfieee128, const char* str, const char* format,
+            ...)
+FORMAT_INTERCEPTOR_IMPL(__isoc23_sscanfieee128, __isoc23_vsscanfieee128, str,
+                        format)
+#  endif
+
 #endif
 
 #if SANITIZER_INTERCEPT_SCANF
@@ -1705,6 +1788,30 @@ FORMAT_INTERCEPTOR_IMPL(__isoc23_sscanf, __isoc23_vsscanf, str, format)
   COMMON_INTERCEPT_FUNCTION_LDBL(vfscanf);
 #else
 #define INIT_SCANF
+#endif
+
+#if SANITIZER_INTERCEPT_IEEE128_SCANF
+#  define INIT_IEEE128_SCANF                            \
+    COMMON_INTERCEPT_FUNCTION(__scanfieee128);          \
+    COMMON_INTERCEPT_FUNCTION(__sscanfieee128);         \
+    COMMON_INTERCEPT_FUNCTION(__fscanfieee128);         \
+    COMMON_INTERCEPT_FUNCTION(__vscanfieee128);         \
+    COMMON_INTERCEPT_FUNCTION(__vsscanfieee128);        \
+    COMMON_INTERCEPT_FUNCTION(__vfscanfieee128);        \
+    COMMON_INTERCEPT_FUNCTION(__isoc99_scanfieee128);   \
+    COMMON_INTERCEPT_FUNCTION(__isoc99_sscanfieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__isoc99_fscanfieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__isoc99_vscanfieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__isoc99_vsscanfieee128); \
+    COMMON_INTERCEPT_FUNCTION(__isoc99_vfscanfieee128); \
+    COMMON_INTERCEPT_FUNCTION(__isoc23_scanfieee128);   \
+    COMMON_INTERCEPT_FUNCTION(__isoc23_sscanfieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__isoc23_fscanfieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__isoc23_vscanfieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__isoc23_vsscanfieee128); \
+    COMMON_INTERCEPT_FUNCTION(__isoc23_vfscanfieee128);
+#else
+#  define INIT_IEEE128_SCANF
 #endif
 
 #if SANITIZER_INTERCEPT_ISOC99_SCANF
@@ -1736,67 +1843,83 @@ FORMAT_INTERCEPTOR_IMPL(__isoc23_sscanf, __isoc23_vsscanf, str, format)
 #define VPRINTF_INTERCEPTOR_RETURN()                                           \
   va_end(aq);
 
-#define VPRINTF_INTERCEPTOR_IMPL(vname, ...)                                   \
-  {                                                                            \
-    VPRINTF_INTERCEPTOR_ENTER(vname, __VA_ARGS__);                             \
-    if (common_flags()->check_printf)                                          \
-      printf_common(ctx, format, aq);                                          \
-    int res = REAL(vname)(__VA_ARGS__);                                        \
-    VPRINTF_INTERCEPTOR_RETURN();                                              \
-    return res;                                                                \
-  }
+// The *_EX forms take ieee128, true when the intercepted function receives
+// long double as IEEE binary128, so that printf_common skips such arguments
+// with the right alignment.
+#  define VPRINTF_INTERCEPTOR_IMPL_EX(ieee128, vname, ...) \
+    {                                                      \
+      VPRINTF_INTERCEPTOR_ENTER(vname, __VA_ARGS__);       \
+      if (common_flags()->check_printf)                    \
+        printf_common(ctx, format, aq, ieee128);           \
+      int res = REAL(vname)(__VA_ARGS__);                  \
+      VPRINTF_INTERCEPTOR_RETURN();                        \
+      return res;                                          \
+    }
+
+#  define VPRINTF_INTERCEPTOR_IMPL(vname, ...) \
+    VPRINTF_INTERCEPTOR_IMPL_EX(false, vname, __VA_ARGS__)
 
 // FIXME: under ASan the REAL() call below may write to freed memory and
 // corrupt its metadata. See
 // https://github.com/google/sanitizers/issues/321.
-#define VSPRINTF_INTERCEPTOR_IMPL(vname, str, ...)                             \
-  {                                                                            \
-    VPRINTF_INTERCEPTOR_ENTER(vname, str, __VA_ARGS__)                         \
-    if (common_flags()->check_printf) {                                        \
-      printf_common(ctx, format, aq);                                          \
-    }                                                                          \
-    int res = REAL(vname)(str, __VA_ARGS__);                                   \
-    if (res >= 0) {                                                            \
-      COMMON_INTERCEPTOR_WRITE_RANGE(ctx, str, res + 1);                       \
-    }                                                                          \
-    VPRINTF_INTERCEPTOR_RETURN();                                              \
-    return res;                                                                \
-  }
+#  define VSPRINTF_INTERCEPTOR_IMPL_EX(ieee128, vname, str, ...) \
+    {                                                            \
+      VPRINTF_INTERCEPTOR_ENTER(vname, str, __VA_ARGS__)         \
+      if (common_flags()->check_printf) {                        \
+        printf_common(ctx, format, aq, ieee128);                 \
+      }                                                          \
+      int res = REAL(vname)(str, __VA_ARGS__);                   \
+      if (res >= 0) {                                            \
+        COMMON_INTERCEPTOR_WRITE_RANGE(ctx, str, res + 1);       \
+      }                                                          \
+      VPRINTF_INTERCEPTOR_RETURN();                              \
+      return res;                                                \
+    }
+
+#  define VSPRINTF_INTERCEPTOR_IMPL(vname, str, ...) \
+    VSPRINTF_INTERCEPTOR_IMPL_EX(false, vname, str, __VA_ARGS__)
 
 // FIXME: under ASan the REAL() call below may write to freed memory and
 // corrupt its metadata. See
 // https://github.com/google/sanitizers/issues/321.
-#define VSNPRINTF_INTERCEPTOR_IMPL(vname, str, size, ...)                      \
-  {                                                                            \
-    VPRINTF_INTERCEPTOR_ENTER(vname, str, size, __VA_ARGS__)                   \
-    if (common_flags()->check_printf) {                                        \
-      printf_common(ctx, format, aq);                                          \
-    }                                                                          \
-    int res = REAL(vname)(str, size, __VA_ARGS__);                             \
-    if (res >= 0) {                                                            \
-      COMMON_INTERCEPTOR_WRITE_RANGE(ctx, str, Min(size, (SIZE_T)(res + 1)));  \
-    }                                                                          \
-    VPRINTF_INTERCEPTOR_RETURN();                                              \
-    return res;                                                                \
-  }
+#  define VSNPRINTF_INTERCEPTOR_IMPL_EX(ieee128, vname, str, size, ...) \
+    {                                                                   \
+      VPRINTF_INTERCEPTOR_ENTER(vname, str, size, __VA_ARGS__)          \
+      if (common_flags()->check_printf) {                               \
+        printf_common(ctx, format, aq, ieee128);                        \
+      }                                                                 \
+      int res = REAL(vname)(str, size, __VA_ARGS__);                    \
+      if (res >= 0) {                                                   \
+        COMMON_INTERCEPTOR_WRITE_RANGE(ctx, str,                        \
+                                       Min(size, (SIZE_T)(res + 1)));   \
+      }                                                                 \
+      VPRINTF_INTERCEPTOR_RETURN();                                     \
+      return res;                                                       \
+    }
+
+#  define VSNPRINTF_INTERCEPTOR_IMPL(vname, str, size, ...) \
+    VSNPRINTF_INTERCEPTOR_IMPL_EX(false, vname, str, size, __VA_ARGS__)
 
 // FIXME: under ASan the REAL() call below may write to freed memory and
 // corrupt its metadata. See
 // https://github.com/google/sanitizers/issues/321.
-#define VASPRINTF_INTERCEPTOR_IMPL(vname, strp, ...)                           \
-  {                                                                            \
-    VPRINTF_INTERCEPTOR_ENTER(vname, strp, __VA_ARGS__)                        \
-    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, strp, sizeof(char *));                 \
-    if (common_flags()->check_printf) {                                        \
-      printf_common(ctx, format, aq);                                          \
-    }                                                                          \
-    int res = REAL(vname)(strp, __VA_ARGS__);                                  \
-    if (res >= 0) {                                                            \
-      COMMON_INTERCEPTOR_WRITE_RANGE(ctx, *strp, res + 1);                     \
-    }                                                                          \
-    VPRINTF_INTERCEPTOR_RETURN();                                              \
-    return res;                                                                \
-  }
+#  define VASPRINTF_INTERCEPTOR_IMPL_EX(ieee128, vname, strp, ...) \
+    {                                                              \
+      VPRINTF_INTERCEPTOR_ENTER(vname, strp, __VA_ARGS__)          \
+      COMMON_INTERCEPTOR_WRITE_RANGE(ctx, strp, sizeof(char*));    \
+      if (common_flags()->check_printf) {                          \
+        printf_common(ctx, format, aq, ieee128);                   \
+      }                                                            \
+      int res = REAL(vname)(strp, __VA_ARGS__);                    \
+      if (res >= 0) {                                              \
+        COMMON_INTERCEPTOR_WRITE_RANGE(ctx, *strp, res + 1);       \
+      }                                                            \
+      VPRINTF_INTERCEPTOR_RETURN();                                \
+      return res;                                                  \
+    }
+
+#  define VASPRINTF_INTERCEPTOR_IMPL(vname, strp, ...) \
+    VASPRINTF_INTERCEPTOR_IMPL_EX(false, vname, strp, __VA_ARGS__)
 
 INTERCEPTOR(int, vprintf, const char *format, va_list ap)
 VPRINTF_INTERCEPTOR_IMPL(vprintf, format, ap)
@@ -1888,9 +2011,72 @@ INTERCEPTOR(int, __snprintf_chk, char *str, SIZE_T size, int flag,
 FORMAT_INTERCEPTOR_IMPL(__snprintf_chk, vsnprintf, str, size, format)
 #endif
 
+#  if SANITIZER_INTERCEPT_IEEE128_PRINTF
+INTERCEPTOR(int, __vprintfieee128, const char* format, va_list ap)
+VPRINTF_INTERCEPTOR_IMPL_EX(true, __vprintfieee128, format, ap)
+
+INTERCEPTOR(int, __vfprintfieee128, __sanitizer_FILE* stream,
+            const char* format, va_list ap)
+VPRINTF_INTERCEPTOR_IMPL_EX(true, __vfprintfieee128, stream, format, ap)
+
+INTERCEPTOR(int, __vsprintfieee128, char* str, const char* format, va_list ap)
+VSPRINTF_INTERCEPTOR_IMPL_EX(true, __vsprintfieee128, str, format, ap)
+
+INTERCEPTOR(int, __vsnprintfieee128, char* str, SIZE_T size, const char* format,
+            va_list ap)
+VSNPRINTF_INTERCEPTOR_IMPL_EX(true, __vsnprintfieee128, str, size, format, ap)
+
+INTERCEPTOR(int, __printfieee128, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__printfieee128, __vprintfieee128, format)
+
+INTERCEPTOR(int, __fprintfieee128, __sanitizer_FILE* stream, const char* format,
+            ...)
+FORMAT_INTERCEPTOR_IMPL(__fprintfieee128, __vfprintfieee128, stream, format)
+
+INTERCEPTOR(int, __sprintfieee128, char* str, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__sprintfieee128, __vsprintfieee128, str, format)
+
+INTERCEPTOR(int, __snprintfieee128, char* str, SIZE_T size, const char* format,
+            ...)
+FORMAT_INTERCEPTOR_IMPL(__snprintfieee128, __vsnprintfieee128, str, size,
+                        format)
+#  endif
+
+#  if SANITIZER_INTERCEPT_IEEE128___PRINTF_CHK
+INTERCEPTOR(int, __vsprintf_chkieee128, char* str, int flag, SIZE_T size_to,
+            const char* format, va_list ap)
+VSPRINTF_INTERCEPTOR_IMPL_EX(true, __vsprintfieee128, str, format, ap)
+
+INTERCEPTOR(int, __vsnprintf_chkieee128, char* str, SIZE_T size, int flag,
+            SIZE_T size_to, const char* format, va_list ap)
+VSNPRINTF_INTERCEPTOR_IMPL_EX(true, __vsnprintfieee128, str, size, format, ap)
+
+INTERCEPTOR(int, __fprintf_chkieee128, __sanitizer_FILE* stream, SIZE_T size,
+            const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__fprintf_chkieee128, __vfprintfieee128, stream, format)
+
+INTERCEPTOR(int, __sprintf_chkieee128, char* str, int flag, SIZE_T size_to,
+            const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__sprintf_chkieee128, __vsprintfieee128, str, format)
+
+INTERCEPTOR(int, __snprintf_chkieee128, char* str, SIZE_T size, int flag,
+            SIZE_T size_to, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__snprintf_chkieee128, __vsnprintfieee128, str, size,
+                        format)
+#  endif
+
 #  if SANITIZER_INTERCEPT_ASPRINTF
 INTERCEPTOR(int, asprintf, char **strp, const char *format, ...)
 FORMAT_INTERCEPTOR_IMPL(asprintf, vasprintf, strp, format)
+#  endif
+
+#  if SANITIZER_INTERCEPT_IEEE128_ASPRINTF
+INTERCEPTOR(int, __vasprintfieee128, char** strp, const char* format,
+            va_list ap)
+VASPRINTF_INTERCEPTOR_IMPL_EX(true, __vasprintfieee128, strp, format, ap)
+
+INTERCEPTOR(int, __asprintfieee128, char** strp, const char* format, ...)
+FORMAT_INTERCEPTOR_IMPL(__asprintfieee128, __vasprintfieee128, strp, format)
 #  endif
 
 #  if SANITIZER_INTERCEPT_ISOC99_PRINTF
@@ -1923,11 +2109,19 @@ FORMAT_INTERCEPTOR_IMPL(__isoc99_snprintf, __isoc99_vsnprintf, str, size,
     COMMON_INTERCEPT_FUNCTION_LDBL(vsprintf);  \
     COMMON_INTERCEPT_FUNCTION_LDBL(vsnprintf); \
     COMMON_INTERCEPT_FUNCTION_LDBL(vfprintf);
+#  if SANITIZER_INTERCEPT_IEEE128_ASPRINTF
+#    define INIT_IEEE128_ASPRINTF                   \
+      COMMON_INTERCEPT_FUNCTION(__asprintfieee128); \
+      COMMON_INTERCEPT_FUNCTION(__vasprintfieee128);
+#  else
+#    define INIT_IEEE128_ASPRINTF
+#  endif
 #  if !SANITIZER_AIX
 // AIX does not have [v]asprintf.
-#    define INIT_PRINTF_EXTRA                   \
-      COMMON_INTERCEPT_FUNCTION_LDBL(asprintf); \
-      COMMON_INTERCEPT_FUNCTION_LDBL(vasprintf);
+#    define INIT_PRINTF_EXTRA                    \
+      COMMON_INTERCEPT_FUNCTION_LDBL(asprintf);  \
+      COMMON_INTERCEPT_FUNCTION_LDBL(vasprintf); \
+      INIT_IEEE128_ASPRINTF
 #  else
 #    define INIT_PRINTF_EXTRA
 #  endif
@@ -1945,6 +2139,31 @@ FORMAT_INTERCEPTOR_IMPL(__isoc99_snprintf, __isoc99_vsnprintf, str, size,
   COMMON_INTERCEPT_FUNCTION(__fprintf_chk);
 #else
 #define INIT___PRINTF_CHK
+#endif
+
+#if SANITIZER_INTERCEPT_IEEE128_PRINTF
+#  define INIT_IEEE128_PRINTF                     \
+    COMMON_INTERCEPT_FUNCTION(__printfieee128);   \
+    COMMON_INTERCEPT_FUNCTION(__fprintfieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__sprintfieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__snprintfieee128); \
+    COMMON_INTERCEPT_FUNCTION(__vprintfieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__vfprintfieee128); \
+    COMMON_INTERCEPT_FUNCTION(__vsprintfieee128); \
+    COMMON_INTERCEPT_FUNCTION(__vsnprintfieee128);
+#else
+#  define INIT_IEEE128_PRINTF
+#endif
+
+#if SANITIZER_INTERCEPT_IEEE128___PRINTF_CHK
+#  define INIT_IEEE128___PRINTF_CHK                    \
+    COMMON_INTERCEPT_FUNCTION(__vsprintf_chkieee128);  \
+    COMMON_INTERCEPT_FUNCTION(__vsnprintf_chkieee128); \
+    COMMON_INTERCEPT_FUNCTION(__fprintf_chkieee128);   \
+    COMMON_INTERCEPT_FUNCTION(__sprintf_chkieee128);   \
+    COMMON_INTERCEPT_FUNCTION(__snprintf_chkieee128);
+#else
+#  define INIT_IEEE128___PRINTF_CHK
 #endif
 
 #if SANITIZER_INTERCEPT_PRINTF_L
@@ -10826,7 +11045,9 @@ static void InitializeCommonInterceptors() {
   INIT_STRPTIME;
   INIT_SCANF;
   INIT_ISOC99_SCANF;
+  INIT_IEEE128_SCANF;
   INIT_PRINTF;
+  INIT_IEEE128_PRINTF;
   INIT_PRINTF_L;
   INIT_ISOC99_PRINTF;
   INIT_SETPROCTITLE;
@@ -11092,6 +11313,7 @@ static void InitializeCommonInterceptors() {
   INIT_FREADLINK;
 
   INIT___PRINTF_CHK;
+  INIT_IEEE128___PRINTF_CHK;
   INIT_GETSERVENT_R;
   INIT_GETSERVBYNAME_R;
   INIT_GETSERVBYPORT_R;
