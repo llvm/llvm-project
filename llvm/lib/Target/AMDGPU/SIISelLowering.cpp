@@ -21394,11 +21394,11 @@ static bool isCopyFromRegOfInlineAsm(const SDNode *N) {
   return false;
 }
 
-/// Return true if \p Reg holds a callbr output in one of the callbr's
-/// successors, which read its outputs at their tops: the register that the
-/// INLINEASM_BR in the callbr's block defines, or a copy at the top of the
-/// block of a subregister of one, or of the physical register that carries one
-/// across the edge.
+/// Return true if \p Reg is a register that an INLINEASM_BR defines, a copy
+/// of all or part of one, or a copy of a physical register that's live into
+/// the copy's block, which is how a callbr's successors read the asm's
+/// outputs at their tops. Neither the block nor the copy's place in it is
+/// checked, since this only keeps an assert from firing on such a read.
 [[maybe_unused]]
 static bool isCallBrOutputRead(Register Reg, const MachineRegisterInfo &MRI) {
   const MachineInstr *Def = MRI.getVRegDef(Reg);

@@ -285,7 +285,7 @@ private:
            X86::RFP80RegClass.contains(SrcReg);
   }
 
-  unsigned setKillFlags(MachineBasicBlock &MBB) const;
+  void setKillFlags(MachineBasicBlock &MBB);
 };
 
 class X86FPStackifierLegacy : public MachineFunctionPass {
@@ -412,7 +412,7 @@ void FPS::bundleCFGRecomputeKillFlags(MachineFunction &MF) {
 
   // Gather the actual live-in masks for all MBBs.
   for (MachineBasicBlock &MBB : MF) {
-    LiveInMasks[MBB.getNumber()] = setKillFlags(MBB);
+    setKillFlags(MBB);
 
     const unsigned Mask = calcLiveInMask(&MBB, false);
     if (!Mask)
@@ -1842,10 +1842,10 @@ void FPS::handleSpecialFP(MachineBasicBlock::iterator &Inst) {
 }
 
 /// Set the kill and dead flags of MBB's FP register operands from the live-in
-/// lists of its successors, and return the bitmask of the FP registers live
-/// into MBB. The walk back to the top of MBB finds those for free, and they may
-/// be fewer than MBB's own live-in list names; see setupBlockStack().
-unsigned FPS::setKillFlags(MachineBasicBlock &MBB) const {
+/// lists of its successors, and record the FP registers live into MBB in
+/// LiveInMasks. The walk back to the top of MBB finds those for free, and they
+/// may be fewer than MBB's own live-in list names; see setupBlockStack().
+void FPS::setKillFlags(MachineBasicBlock &MBB) {
   const TargetRegisterInfo &TRI =
       *MBB.getParent()->getSubtarget().getRegisterInfo();
   LiveRegUnits LPR(TRI);
@@ -1883,12 +1883,11 @@ unsigned FPS::setKillFlags(MachineBasicBlock &MBB) const {
     LPR.stepBackward(MI);
   }
 
-  unsigned LiveIns = 0;
+  unsigned &LiveIns = LiveInMasks[MBB.getNumber()];
+  LiveIns = 0;
   for (unsigned FPReg = 0; FPReg != NumFPRegs; ++FPReg)
     if (!LPR.available(X86::FP0 + FPReg))
       LiveIns |= 1u << FPReg;
-
-  return LiveIns;
 }
 
 bool X86FPStackifierLegacy::runOnMachineFunction(MachineFunction &MF) {
