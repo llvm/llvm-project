@@ -8,9 +8,13 @@
 // RUN: %clang --target=x86_64-unknown-linux -### %s 2>&1 | FileCheck %s --check-prefix=DISABLED --implicit-check-not='"-fstack-clash-protection"'
 
 // RUN: %clang --target=aarch64-linux-android -### %s 2>&1 | FileCheck %s --check-prefix=ENABLED
-// 32-bit Arm does not yet support stack clash protection; see
-// https://github.com/llvm/llvm-project/issues/192533.
-// RUN: %clang --target=armv7-linux-androideabi -### %s 2>&1 | FileCheck %s --check-prefix=DISABLED --implicit-check-not='"-fstack-clash-protection"'
+// RUN: %clang --target=armv7-linux-androideabi -### %s 2>&1 | FileCheck %s --check-prefix=ENABLED
+// RUN: %clang --target=armv7-linux-androideabi -fno-stack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=DISABLED --implicit-check-not='"-fstack-clash-protection"'
+
+// RUN: %clang --target=armv7-unknown-linux-gnueabihf -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=ENABLED --implicit-check-not="argument unused"
+// RUN: %clang --target=armv7-unknown-linux-gnueabihf -mthumb -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=ENABLED --implicit-check-not="argument unused"
+// RUN: %clang --target=armv7-unknown-freebsd -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=ENABLED --implicit-check-not="argument unused"
+// RUN: %clang --target=armv7-unknown-linux-gnueabihf -### %s 2>&1 | FileCheck %s --check-prefix=DISABLED --implicit-check-not='"-fstack-clash-protection"'
 
 // --implicit-check-not needs a positive directive to attach to. "-cc1" also
 // proves a compilation job was emitted, so DISABLED cannot pass merely
@@ -18,8 +22,9 @@
 // ENABLED: "-fstack-clash-protection"
 // DISABLED: "-cc1"
 
-// RUN: %clang --target=armv7k-apple-linux -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=SCP-armv7 --implicit-check-not='"-fstack-clash-protection"'
-// SCP-armv7: argument unused during compilation: '-fstack-clash-protection'
+// RUN: %clang --target=mips64-unknown-linux -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=SCP-unused --implicit-check-not='"-fstack-clash-protection"'
+// RUN: %clang --target=armv7k-apple-watchos -fstack-clash-protection -### %s 2>&1 | FileCheck %s --check-prefix=SCP-unused --implicit-check-not='"-fstack-clash-protection"'
+// SCP-unused: argument unused during compilation: '-fstack-clash-protection'
 
 // RUN: %clang --target=x86_64-unknown-linux -fstack-clash-protection -S -emit-llvm -o %t.ll %s 2>&1 | FileCheck %s -check-prefix=SCP-warn
 // SCP-warn: warning: unable to protect inline asm that clobbers stack pointer against stack clash

@@ -4011,6 +4011,7 @@ static void RenderSCPOptions(const ToolChain &TC, const ArgList &Args,
 
   if (!IsHexagon && !EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
       !EffectiveTriple.isPPC64() && !EffectiveTriple.isAArch64() &&
+      !EffectiveTriple.isARM() && !EffectiveTriple.isThumb() &&
       !EffectiveTriple.isRISCV() && !EffectiveTriple.isLoongArch())
     return;
 
