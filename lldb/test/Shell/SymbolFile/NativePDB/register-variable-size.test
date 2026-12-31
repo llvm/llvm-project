@@ -1,0 +1,21 @@
+# REQUIRES: lld, x86
+
+# Check that a variable smaller than the register it lives in doesn't pick up
+# the rest of the register. `local` is a negative int in ECX, which is described
+# as RCX; the CPU zeroed RCX's upper half when ECX was written. Offsetting a
+# pointer by it reads the value as a signed integer, so taking all 64 bits would
+# add 4294967294 elements instead of -2.
+
+# RUN: llvm-mc -triple=x86_64-windows-msvc --filetype=obj %S/local-variables-registers.s > %t.obj
+# RUN: lld-link /debug:full /nodefaultlib /entry:main %t.obj /out:%t.exe /base:0x140000000
+# RUN: yaml2obj %S/Inputs/register-variable-size.yaml -o %t.dmp
+# RUN: %lldb -c %t.dmp -o "image add %t.exe" \
+# RUN:   -o "image load --file %t.exe --slide 0" \
+# RUN:   -o "frame variable -L local argv" -o "frame variable 'argv + local'" \
+# RUN:   -o exit | FileCheck %s
+
+# CHECK-LABEL: (lldb) frame variable -L local argv
+# CHECK:       rcx: (int) local = -2
+# CHECK:       rdx: (char **) argv = 0x0000000000008000
+# CHECK-LABEL: (lldb) frame variable 'argv + local'
+# CHECK:       (char **) result = 0x0000000000007ff0

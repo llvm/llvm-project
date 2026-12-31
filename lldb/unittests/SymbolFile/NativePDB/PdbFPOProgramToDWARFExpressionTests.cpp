@@ -25,14 +25,17 @@ using namespace lldb_private::npdb;
 
 /// Valid programs tests
 
-static void
-CheckValidProgramTranslation(llvm::StringRef fpo_program,
-                             llvm::StringRef target_register_name,
-                             llvm::StringRef expected_dwarf_expression) {
+static void CheckValidProgramTranslation(
+    llvm::StringRef fpo_program, llvm::StringRef target_register_name,
+    llvm::StringRef expected_dwarf_expression,
+    llvm::Triple::ArchType arch_type = llvm::Triple::x86,
+    RegisterKind expected_register_kind = eRegisterKindDWARF) {
   // program translation
   StreamBuffer<32> stream(Stream::eBinary, eByteOrderLittle);
+  RegisterKind register_kind = kNumRegisterKinds;
   ASSERT_TRUE(TranslateFPOProgramToDWARFExpression(
-      fpo_program, target_register_name, llvm::Triple::x86, stream));
+      fpo_program, target_register_name, arch_type, stream, register_kind));
+  EXPECT_EQ(expected_register_kind, register_kind);
 
   // print dwarf expression to comparable textual representation
   llvm::DataExtractor extractor({stream.GetData(), stream.GetSize()},
@@ -40,7 +43,9 @@ CheckValidProgramTranslation(llvm::StringRef fpo_program,
 
   std::string result;
   llvm::raw_string_ostream os(result);
-  llvm::DWARFExpression E(extractor, /*AddressSize=*/4, llvm::dwarf::DWARF32);
+  llvm::DWARFExpression E(
+      extractor, /*AddressSize=*/arch_type == llvm::Triple::x86 ? 4 : 8,
+      llvm::dwarf::DWARF32);
   llvm::printDwarfExpression(&E, os, llvm::DIDumpOptions(), nullptr);
 
   // actual check
@@ -48,7 +53,7 @@ CheckValidProgramTranslation(llvm::StringRef fpo_program,
 }
 
 TEST(PDBFPOProgramToDWARFExpressionTests, SingleAssignmentRegisterRef) {
-  CheckValidProgramTranslation("$T0 $ebp = ", "$T0", "DW_OP_breg6 +0");
+  CheckValidProgramTranslation("$T0 $ebp = ", "$T0", "DW_OP_breg5 +0");
 }
 
 TEST(PDBFPOProgramToDWARFExpressionTests, MultipleIndependentAssignments) {
@@ -58,7 +63,7 @@ TEST(PDBFPOProgramToDWARFExpressionTests, MultipleIndependentAssignments) {
 TEST(PDBFPOProgramToDWARFExpressionTests, MultipleDependentAssignments) {
   CheckValidProgramTranslation(
       "$T1 $ebp 4 + = $T0 $T1 8 - 128 @ = ", "$T0",
-      "DW_OP_breg6 +0, DW_OP_consts +4, DW_OP_plus, DW_OP_consts +8, "
+      "DW_OP_breg5 +0, DW_OP_consts +4, DW_OP_plus, DW_OP_consts +8, "
       "DW_OP_minus, DW_OP_consts +128, DW_OP_lit1, DW_OP_minus, DW_OP_not, "
       "DW_OP_and");
 }
@@ -66,6 +71,14 @@ TEST(PDBFPOProgramToDWARFExpressionTests, MultipleDependentAssignments) {
 TEST(PDBFPOProgramToDWARFExpressionTests, DependencyChain) {
   CheckValidProgramTranslation("$T1 0 = $T0 $T1 = $ebp $T0 =", "$ebp",
                                "DW_OP_consts +0");
+}
+
+// GetDWARFRegisterNumber() has no aarch64 table, so the whole program falls
+// back to LLDB-kind numbers.
+TEST(PDBFPOProgramToDWARFExpressionTests, FallsBackToLLDBRegisterKind) {
+  CheckValidProgramTranslation("$T0 $ARM64_FP 8 + = ", "$T0",
+                               "DW_OP_breg29 +0, DW_OP_consts +8, DW_OP_plus",
+                               llvm::Triple::aarch64, eRegisterKindLLDB);
 }
 
 /// Invalid programs tests
@@ -79,8 +92,9 @@ CheckInvalidProgramTranslation(llvm::StringRef fpo_program,
 
   // program translation
   StreamBuffer<32> stream(Stream::eBinary, byte_order);
+  RegisterKind register_kind = kNumRegisterKinds;
   EXPECT_FALSE(TranslateFPOProgramToDWARFExpression(
-      fpo_program, target_register_name, arch_type, stream));
+      fpo_program, target_register_name, arch_type, stream, register_kind));
   EXPECT_EQ((size_t)0, stream.GetSize());
 }
 
