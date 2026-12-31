@@ -693,32 +693,66 @@ bool AArch64MIPeepholeOptImpl::visitINSviGPR(MachineInstr &MI, unsigned Opc) {
   //  %dst:fpr128 = INSvi[X]lane %dst_vec:fpr128, dst_index, %src:fpr128,
   //  src_index
   // where src_index = 0, X = [8|16|32|64]
+  //
+  // A scalar FPR source is first inserted into an undef FPR128.
 
-  MachineInstr *SrcMI = MRI->getUniqueVRegDef(MI.getOperand(3).getReg());
+  const TargetRegisterClass *VecRC = TII->getRegClass(TII->get(Opc), 3);
+  MachineInstr *SrcMI = MRI->getVRegDef(MI.getOperand(3).getReg());
+  const MachineOperand *VecSrc = nullptr;
+  Register ScalarSrcReg;
+  unsigned ScalarSubIdx = 0;
 
   // For a chain of COPY instructions, find the initial source register
-  // and check if it's an FPR128
-  while (true) {
-    if (!SrcMI || SrcMI->getOpcode() != TargetOpcode::COPY)
-      return false;
+  // and check if it's an FPR
+  while (SrcMI && SrcMI->getOpcode() == TargetOpcode::COPY) {
+    const MachineOperand &CopySrc = SrcMI->getOperand(1);
+    if (!CopySrc.getReg().isVirtual())
+      break;
 
-    if (!SrcMI->getOperand(1).getReg().isVirtual())
-      return false;
-
-    if (MRI->getRegClass(SrcMI->getOperand(1).getReg()) ==
-        &AArch64::FPR128RegClass) {
+    const TargetRegisterClass *RC = MRI->getRegClass(CopySrc.getReg());
+    if (RC == VecRC) {
+      VecSrc = &CopySrc;
       break;
     }
-    SrcMI = MRI->getUniqueVRegDef(SrcMI->getOperand(1).getReg());
+
+    if (!CopySrc.getSubReg() && !CopySrc.isUndef()) {
+      if (AArch64::FPR64RegClass.hasSubClassEq(RC)) {
+        ScalarSrcReg = CopySrc.getReg();
+        ScalarSubIdx = AArch64::dsub;
+      } else if (AArch64::FPR32RegClass.hasSubClassEq(RC)) {
+        ScalarSrcReg = CopySrc.getReg();
+        ScalarSubIdx = AArch64::ssub;
+      }
+    }
+
+    SrcMI = MRI->getVRegDef(CopySrc.getReg());
+  }
+
+  Register SrcReg;
+  RegState SrcState = {};
+  if (VecSrc) {
+    SrcReg = VecSrc->getReg();
+    SrcState = getRegState(*VecSrc);
+  } else if (ScalarSrcReg) {
+    Register UndefReg = MRI->createVirtualRegister(VecRC);
+    BuildMI(*MI.getParent(), MI, MI.getDebugLoc(),
+            TII->get(TargetOpcode::IMPLICIT_DEF), UndefReg);
+    SrcReg = MRI->createVirtualRegister(VecRC);
+    BuildMI(*MI.getParent(), MI, MI.getDebugLoc(),
+            TII->get(TargetOpcode::INSERT_SUBREG), SrcReg)
+        .addReg(UndefReg)
+        .addReg(ScalarSrcReg)
+        .addImm(ScalarSubIdx);
+  } else {
+    return false;
   }
 
   Register DstReg = MI.getOperand(0).getReg();
-  Register SrcReg = SrcMI->getOperand(1).getReg();
   MachineInstr *INSvilaneMI =
       BuildMI(*MI.getParent(), MI, MI.getDebugLoc(), TII->get(Opc), DstReg)
           .add(MI.getOperand(1))
           .add(MI.getOperand(2))
-          .addUse(SrcReg, getRegState(SrcMI->getOperand(1)))
+          .addUse(SrcReg, SrcState)
           .addImm(0);
 
   LLVM_DEBUG(dbgs() << MI << "  replace by:\n: " << *INSvilaneMI << "\n");

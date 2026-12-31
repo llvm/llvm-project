@@ -884,14 +884,13 @@ define ptr @div_v4i32_postdec(ptr %p, ptr %q) {
 define void @f(ptr %p) {
 ; CHECK-SD-LABEL: f:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    movi d0, #0000000000000000
-; CHECK-SD-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-SD-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-SD-NEXT:    movi d1, #0000000000000000
 ; CHECK-SD-NEXT:    str xzr, [x0, #48]
 ; CHECK-SD-NEXT:    movi v2.2d, #0000000000000000
-; CHECK-SD-NEXT:    fmov x8, d0
-; CHECK-SD-NEXT:    mov v1.d[1], x8
-; CHECK-SD-NEXT:    mov v2.d[1], x8
-; CHECK-SD-NEXT:    str q1, [x0]
+; CHECK-SD-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-SD-NEXT:    mov v2.d[1], v1.d[0]
+; CHECK-SD-NEXT:    str q0, [x0]
 ; CHECK-SD-NEXT:    stur q2, [x0, #24]
 ; CHECK-SD-NEXT:    ret
 ;

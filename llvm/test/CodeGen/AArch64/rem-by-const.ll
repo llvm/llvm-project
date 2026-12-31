@@ -1057,6 +1057,7 @@ define <3 x i8> @uv3i8_7(<3 x i8> %d, <3 x i8> %e) {
 ; CHECK-GI:       // %bb.0: // %entry
 ; CHECK-GI-NEXT:    fmov s0, w0
 ; CHECK-GI-NEXT:    movi v2.8b, #37
+; CHECK-GI-NEXT:    movi v6.4h, #7
 ; CHECK-GI-NEXT:    mov v1.16b, v0.16b
 ; CHECK-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-GI-NEXT:    mov v1.b[1], w1
@@ -1072,21 +1073,16 @@ define <3 x i8> @uv3i8_7(<3 x i8> %d, <3 x i8> %e) {
 ; CHECK-GI-NEXT:    ushr v2.8b, v2.8b, #1
 ; CHECK-GI-NEXT:    mov b3, v2.b[1]
 ; CHECK-GI-NEXT:    mov b4, v2.b[2]
-; CHECK-GI-NEXT:    fmov w8, s3
-; CHECK-GI-NEXT:    mov v2.h[1], w8
-; CHECK-GI-NEXT:    fmov w8, s4
-; CHECK-GI-NEXT:    mov v2.h[2], w8
+; CHECK-GI-NEXT:    mov v2.h[1], v3.h[0]
+; CHECK-GI-NEXT:    mov v2.h[2], v4.h[0]
 ; CHECK-GI-NEXT:    add v1.4h, v2.4h, v1.4h
 ; CHECK-GI-NEXT:    uzp1 v1.8b, v1.8b, v0.8b
 ; CHECK-GI-NEXT:    ushr v1.8b, v1.8b, #2
 ; CHECK-GI-NEXT:    mov b2, v1.b[1]
-; CHECK-GI-NEXT:    mov b3, v1.b[2]
-; CHECK-GI-NEXT:    fmov w8, s2
-; CHECK-GI-NEXT:    movi v2.4h, #7
-; CHECK-GI-NEXT:    mov v1.h[1], w8
-; CHECK-GI-NEXT:    fmov w8, s3
-; CHECK-GI-NEXT:    mov v1.h[2], w8
-; CHECK-GI-NEXT:    mls v0.4h, v1.4h, v2.4h
+; CHECK-GI-NEXT:    mov b5, v1.b[2]
+; CHECK-GI-NEXT:    mov v1.h[1], v2.h[0]
+; CHECK-GI-NEXT:    mov v1.h[2], v5.h[0]
+; CHECK-GI-NEXT:    mls v0.4h, v1.4h, v6.4h
 ; CHECK-GI-NEXT:    umov w0, v0.h[0]
 ; CHECK-GI-NEXT:    umov w1, v0.h[1]
 ; CHECK-GI-NEXT:    umov w2, v0.h[2]
@@ -1120,6 +1116,7 @@ define <3 x i8> @uv3i8_100(<3 x i8> %d, <3 x i8> %e) {
 ; CHECK-GI:       // %bb.0: // %entry
 ; CHECK-GI-NEXT:    fmov s0, w0
 ; CHECK-GI-NEXT:    movi v2.8b, #41
+; CHECK-GI-NEXT:    movi v4.4h, #100
 ; CHECK-GI-NEXT:    mov v1.16b, v0.16b
 ; CHECK-GI-NEXT:    mov v1.b[1], w1
 ; CHECK-GI-NEXT:    mov v1.b[2], w2
@@ -1134,12 +1131,9 @@ define <3 x i8> @uv3i8_100(<3 x i8> %d, <3 x i8> %e) {
 ; CHECK-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-GI-NEXT:    mov b2, v1.b[1]
 ; CHECK-GI-NEXT:    mov b3, v1.b[2]
-; CHECK-GI-NEXT:    fmov w8, s2
-; CHECK-GI-NEXT:    movi v2.4h, #100
-; CHECK-GI-NEXT:    mov v1.h[1], w8
-; CHECK-GI-NEXT:    fmov w8, s3
-; CHECK-GI-NEXT:    mov v1.h[2], w8
-; CHECK-GI-NEXT:    mls v0.4h, v1.4h, v2.4h
+; CHECK-GI-NEXT:    mov v1.h[1], v2.h[0]
+; CHECK-GI-NEXT:    mov v1.h[2], v3.h[0]
+; CHECK-GI-NEXT:    mls v0.4h, v1.4h, v4.4h
 ; CHECK-GI-NEXT:    umov w0, v0.h[0]
 ; CHECK-GI-NEXT:    umov w1, v0.h[1]
 ; CHECK-GI-NEXT:    umov w2, v0.h[2]
@@ -1980,12 +1974,11 @@ define <3 x i32> @sv3i32_7(<3 x i32> %d, <3 x i32> %e) {
 ; CHECK-GI-NEXT:    smull x8, w8, w9
 ; CHECK-GI-NEXT:    sshr v1.2d, v1.2d, #32
 ; CHECK-GI-NEXT:    asr x8, x8, #32
-; CHECK-GI-NEXT:    mov d2, v1.d[1]
 ; CHECK-GI-NEXT:    fmov x10, d1
+; CHECK-GI-NEXT:    mov d2, v1.d[1]
 ; CHECK-GI-NEXT:    fmov s1, w10
-; CHECK-GI-NEXT:    fmov x9, d2
+; CHECK-GI-NEXT:    mov v1.s[1], v2.s[0]
 ; CHECK-GI-NEXT:    movi v2.4s, #7
-; CHECK-GI-NEXT:    mov v1.s[1], w9
 ; CHECK-GI-NEXT:    mov v1.s[2], w8
 ; CHECK-GI-NEXT:    add v1.4s, v1.4s, v0.4s
 ; CHECK-GI-NEXT:    sshr v1.4s, v1.4s, #2
@@ -2023,12 +2016,11 @@ define <3 x i32> @sv3i32_100(<3 x i32> %d, <3 x i32> %e) {
 ; CHECK-GI-NEXT:    smull x8, w8, w9
 ; CHECK-GI-NEXT:    sshr v1.2d, v1.2d, #32
 ; CHECK-GI-NEXT:    asr x8, x8, #32
-; CHECK-GI-NEXT:    mov d2, v1.d[1]
 ; CHECK-GI-NEXT:    fmov x10, d1
+; CHECK-GI-NEXT:    mov d2, v1.d[1]
 ; CHECK-GI-NEXT:    fmov s1, w10
-; CHECK-GI-NEXT:    fmov x9, d2
+; CHECK-GI-NEXT:    mov v1.s[1], v2.s[0]
 ; CHECK-GI-NEXT:    movi v2.4s, #100
-; CHECK-GI-NEXT:    mov v1.s[1], w9
 ; CHECK-GI-NEXT:    mov v1.s[2], w8
 ; CHECK-GI-NEXT:    sshr v1.4s, v1.4s, #5
 ; CHECK-GI-NEXT:    usra v1.4s, v1.4s, #31
@@ -2194,11 +2186,10 @@ define <3 x i32> @uv3i32_7(<3 x i32> %d, <3 x i32> %e) {
 ; CHECK-GI-NEXT:    umull x8, w8, w9
 ; CHECK-GI-NEXT:    ushr v1.2d, v1.2d, #32
 ; CHECK-GI-NEXT:    lsr x8, x8, #32
-; CHECK-GI-NEXT:    mov d2, v1.d[1]
 ; CHECK-GI-NEXT:    fmov x10, d1
+; CHECK-GI-NEXT:    mov d2, v1.d[1]
 ; CHECK-GI-NEXT:    fmov s1, w10
-; CHECK-GI-NEXT:    fmov x9, d2
-; CHECK-GI-NEXT:    mov v1.s[1], w9
+; CHECK-GI-NEXT:    mov v1.s[1], v2.s[0]
 ; CHECK-GI-NEXT:    mov v1.s[2], w8
 ; CHECK-GI-NEXT:    sub v2.4s, v0.4s, v1.4s
 ; CHECK-GI-NEXT:    usra v1.4s, v2.4s, #1
@@ -2236,12 +2227,11 @@ define <3 x i32> @uv3i32_100(<3 x i32> %d, <3 x i32> %e) {
 ; CHECK-GI-NEXT:    umull x8, w8, w9
 ; CHECK-GI-NEXT:    ushr v1.2d, v1.2d, #32
 ; CHECK-GI-NEXT:    lsr x8, x8, #32
-; CHECK-GI-NEXT:    mov d2, v1.d[1]
 ; CHECK-GI-NEXT:    fmov x10, d1
+; CHECK-GI-NEXT:    mov d2, v1.d[1]
 ; CHECK-GI-NEXT:    fmov s1, w10
-; CHECK-GI-NEXT:    fmov x9, d2
+; CHECK-GI-NEXT:    mov v1.s[1], v2.s[0]
 ; CHECK-GI-NEXT:    movi v2.4s, #100
-; CHECK-GI-NEXT:    mov v1.s[1], w9
 ; CHECK-GI-NEXT:    mov v1.s[2], w8
 ; CHECK-GI-NEXT:    ushr v1.4s, v1.4s, #5
 ; CHECK-GI-NEXT:    mls v0.4s, v1.4s, v2.4s
