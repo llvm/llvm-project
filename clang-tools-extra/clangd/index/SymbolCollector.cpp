@@ -31,6 +31,7 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DeclarationName.h"
 #include "clang/AST/Expr.h"
+#include "clang/AST/TypeBase.h"
 #include "clang/Basic/FileEntry.h"
 #include "clang/Basic/LangOptions.h"
 #include "clang/Basic/SourceLocation.h"
@@ -489,6 +490,15 @@ SymbolCollector::getTokenLocation(SourceLocation TokLoc) {
   return Result;
 }
 
+// Returns the file that contains the location.
+std::optional<StringRef> SymbolCollector::getFileID(SourceLocation TokLoc) {
+  const auto &SM = ASTCtx->getSourceManager();
+  const auto FE = SM.getFileEntryRefForID(SM.getFileID(TokLoc));
+  if (!FE)
+    return std::nullopt;
+  return HeaderFileURIs->toURI(*FE);
+}
+
 SymbolCollector::SymbolCollector(Options Opts) : Opts(std::move(Opts)) {}
 SymbolCollector::~SymbolCollector() = default;
 
@@ -589,6 +599,7 @@ bool SymbolCollector::handleDeclOccurrence(
   assert(ASTCtx && PP && HeaderFileURIs);
   assert(CompletionAllocator && CompletionTUInfo);
   assert(ASTNode.OrigD);
+
   // Indexing API puts canonical decl into D, which might not have a valid
   // source location for implicit/built-in decls. Fallback to original decl in
   // such cases.
@@ -659,9 +670,21 @@ bool SymbolCollector::handleDeclOccurrence(
   // refs, because the indexing code only populates relations for specific
   // occurrences. For example, RelationBaseOf is only populated for the
   // occurrence inside the base-specifier.
-  processRelations(*ND, ID, Relations);
+  processRelations(ID, Relations);
+
+  // Since the visitors ignore the templated inheritance, we inject at this
+  // point to walk up the inheritance chain to collect the necessary info.
+  if (auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(ASTNode.OrigD);
+      CTSD && CTSD->hasDefinition())
+    collectTemplatedInheritance(CTSD);
+  else if (auto *RD = dyn_cast<CXXRecordDecl>(D); RD && RD->hasDefinition())
+    collectTemplatedInheritance(RD);
 
   bool CollectRef = static_cast<bool>(Opts.RefFilter & toRefKind(Roles));
+  // For now we only want the bare minimum of information for a class
+  // instantiation such that we have symbols for the `BaseOf` relation.
+  if (isTemplateInstantiationScope(ND))
+    CollectRef = false;
   // Unlike other fields, e.g. Symbols (which use spelling locations), we use
   // file locations for references (as it aligns the behavior of clangd's
   // AST-based xref).
@@ -861,8 +884,7 @@ bool SymbolCollector::handleMacroOccurrence(const IdentifierInfo *Name,
 }
 
 void SymbolCollector::processRelations(
-    const NamedDecl &ND, const SymbolID &ID,
-    ArrayRef<index::SymbolRelation> Relations) {
+    const SymbolID &ID, ArrayRef<index::SymbolRelation> Relations) {
   for (const auto &R : Relations) {
     auto RKind = indexableRelation(R);
     if (!RKind)
@@ -886,6 +908,86 @@ void SymbolCollector::processRelations(
       this->Relations.insert({ID, *RKind, ObjectID});
     else if (*RKind == RelationKind::OverriddenBy)
       this->Relations.insert({ObjectID, *RKind, ID});
+  }
+}
+
+void SymbolCollector::collectTemplatedInheritance(
+    const ClassTemplateSpecializationDecl *CTSD) {
+  auto ID = getSymbolIDCached(CTSD);
+  auto Loc = CTSD->getPointOfInstantiation();
+  if (!Loc.isValid())
+    return;
+  std::optional<StringRef> OrigFID = getFileID(Loc);
+  bool IndexedParent = false;
+  for (auto &Base : CTSD->bases()) {
+    auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
+    if (!BaseRD)
+      continue;
+    // We only want to save a symbol for the parent if we need it for a
+    // relation, otherwise we are just wasting space in the index.
+    if (!IndexedParent) {
+      auto *BasicSymbol = addDeclaration(*CTSD, ID, false);
+      addDefinition(*CTSD, *BasicSymbol, true);
+      if (OrigFID && *OrigFID != BasicSymbol->CanonicalDeclaration.FileURI)
+        Symbols.addSymbolMapping(ID, *OrigFID);
+      IndexedParent = true;
+    }
+    auto BaseID = getSymbolIDCached(BaseRD);
+    this->Relations.insert({BaseID, RelationKind::BaseOf, ID});
+    auto *BaseCTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(BaseRD);
+    if (!BaseCTSD)
+      continue;
+    auto *BaseSymbol = addDeclaration(*BaseCTSD, BaseID, false);
+    addDefinition(*BaseCTSD, *BaseSymbol, true);
+    if (OrigFID && *OrigFID != BaseSymbol->CanonicalDeclaration.FileURI)
+      Symbols.addSymbolMapping(BaseID, *OrigFID);
+    collectDeepInheritance(BaseCTSD, std::move(BaseID), OrigFID);
+  }
+}
+
+void SymbolCollector::collectTemplatedInheritance(const CXXRecordDecl *RD) {
+  auto ID = getSymbolIDCached(RD);
+  // For the case of nested templates the instantiation location is reporting
+  // the location of the template itself, but this could be in a
+  // different file, so we need to hand through this location.
+  auto Loc = RD->getLocation();
+  if (!Loc.isValid())
+    return;
+  std::optional<StringRef> OrigFID = getFileID(Loc);
+  for (auto &Base : RD->bases()) {
+    auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
+    if (!BaseRD)
+      continue;
+    auto *BaseCTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(BaseRD);
+    if (!BaseCTSD)
+      continue;
+    auto BaseID = getSymbolIDCached(BaseRD);
+    this->Relations.insert({BaseID, RelationKind::BaseOf, ID});
+    auto *BasicSymbol = addDeclaration(*BaseCTSD, BaseID, false);
+    addDefinition(*BaseCTSD, *BasicSymbol, true);
+    if (OrigFID && *OrigFID != BasicSymbol->CanonicalDeclaration.FileURI)
+      Symbols.addSymbolMapping(BaseID, *OrigFID);
+    collectDeepInheritance(BaseCTSD, std::move(BaseID), OrigFID);
+  }
+}
+
+void SymbolCollector::collectDeepInheritance(
+    const ClassTemplateSpecializationDecl *CTSD, SymbolID ID,
+    const std::optional<StringRef> OrigFID) {
+  for (auto &Base : CTSD->bases()) {
+    auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
+    if (!BaseRD)
+      continue;
+    auto BaseID = getSymbolIDCached(BaseRD);
+    this->Relations.insert({BaseID, RelationKind::BaseOf, ID});
+    auto *BaseCTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(BaseRD);
+    if (!BaseCTSD)
+      continue;
+    auto *BaseSymbol = addDeclaration(*BaseCTSD, BaseID, false);
+    addDefinition(*BaseCTSD, *BaseSymbol, true);
+    if (OrigFID && *OrigFID != BaseSymbol->CanonicalDeclaration.FileURI)
+      Symbols.addSymbolMapping(BaseID, *OrigFID);
+    collectDeepInheritance(BaseCTSD, std::move(BaseID), OrigFID);
   }
 }
 
@@ -1090,6 +1192,14 @@ const Symbol *SymbolCollector::addDeclaration(const NamedDecl &ND, SymbolID ID,
 
   S.Tags = computeSymbolTags(ND);
 
+  // Computing doc comments is expensive, so if we can skip it we should do so.
+  if (isTemplateInstantiationScope(&ND) ||
+      (!(S.Flags & Symbol::IndexedForCodeCompletion) &&
+       !Opts.StoreAllDocumentation)) {
+    Symbols.insert(S);
+    return Symbols.find(S.ID);
+  }
+
   // Add completion info.
   // FIXME: we may want to choose a different redecl, or combine from several.
   assert(ASTCtx && PP && "ASTContext and Preprocessor must be set.");
@@ -1106,21 +1216,16 @@ const Symbol *SymbolCollector::addDeclaration(const NamedDecl &ND, SymbolID ID,
     DocComment = getDocComment(Ctx, SymbolCompletion,
                                /*CommentsFromHeaders=*/true);
     Documentation = formatDocumentation(*CCS, DocComment);
+    if (!DocComment.empty())
+      S.Flags |= Symbol::HasDocComment;
+    S.Documentation = Documentation;
   }
-  const auto UpdateDoc = [&] {
-    if (!AlreadyHasDoc) {
-      if (!DocComment.empty())
-        S.Flags |= Symbol::HasDocComment;
-      S.Documentation = Documentation;
-    }
-  };
+
   if (!(S.Flags & Symbol::IndexedForCodeCompletion)) {
-    if (Opts.StoreAllDocumentation)
-      UpdateDoc();
     Symbols.insert(S);
     return Symbols.find(S.ID);
   }
-  UpdateDoc();
+
   std::string Signature;
   std::string SnippetSuffix;
   getSignature(*CCS, &Signature, &SnippetSuffix, SymbolCompletion.Kind,

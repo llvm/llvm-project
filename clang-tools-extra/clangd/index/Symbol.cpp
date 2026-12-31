@@ -9,6 +9,7 @@
 #include "Symbol.h"
 
 #include <cmath>
+#include <optional>
 
 namespace clang {
 namespace clangd {
@@ -44,6 +45,14 @@ SymbolSlab::const_iterator SymbolSlab::find(const SymbolID &ID) const {
   return Symbols.end();
 }
 
+std::optional<llvm::StringRef>
+SymbolSlab::getSymbolMapping(const SymbolID &SymID) const {
+  auto It = SymbolMappings.find(SymID);
+  if (It == SymbolMappings.end())
+    return std::nullopt;
+  return It->second;
+}
+
 // Copy the underlying data of the symbol into the owned arena.
 static void own(Symbol &S, llvm::UniqueStringSaver &Strings) {
   visitStrings(S, [&](llvm::StringRef &V) { V = Strings.save(V); });
@@ -51,6 +60,11 @@ static void own(Symbol &S, llvm::UniqueStringSaver &Strings) {
 
 void SymbolSlab::Builder::insert(const Symbol &S) {
   own(Symbols[S.ID] = S, UniqueStrings);
+}
+
+void SymbolSlab::Builder::addSymbolMapping(const SymbolID &ID,
+                                           llvm::StringRef FID) {
+  SymbolMappings[ID] = UniqueStrings.save(FID);
 }
 
 SymbolSlab SymbolSlab::Builder::build() && {
@@ -63,7 +77,8 @@ SymbolSlab SymbolSlab::Builder::build() && {
              [](const Symbol &L, const Symbol &R) { return L.ID < R.ID; });
   // We may have unused strings from overwritten symbols.
   // In practice, these are extremely small, it's not worth compacting.
-  return SymbolSlab(std::move(Arena), std::move(SortedSymbols));
+  return SymbolSlab(std::move(Arena), std::move(SortedSymbols),
+                    std::move(SymbolMappings));
 }
 
 llvm::raw_ostream &operator<<(llvm::raw_ostream &OS, const SymbolSlab &Slab) {
