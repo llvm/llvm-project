@@ -42,6 +42,7 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/GlobalsModRef.h"
+#include "llvm/Analysis/InstSimplifyFolder.h"
 #include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/PtrUseVisitor.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -4648,7 +4649,143 @@ private:
     return true;
   }
 
+  // Fold bitcast (bitcast ptr) to ptr
+  //   => ptr
+  bool foldBitCastRoundTrip(BitCastInst &BC) {
+    auto *Src = dyn_cast<BitCastInst>(BC.getOperand(0));
+    if (!Src || Src->getSrcTy() != BC.getType())
+      return false;
+
+    LLVM_DEBUG(dbgs() << "  Rewriting bitcast(bitcast(ptr)) -> ptr:\n";
+               dbgs() << "    original: " << *Src << "\n";
+               dbgs() << "              " << BC << "\n";
+               dbgs() << "          to: " << *Src->getOperand(0) << "\n";);
+
+    enqueueUsers(BC);
+    Visited.erase(&BC);
+    BC.replaceAllUsesWith(Src->getOperand(0));
+    BC.eraseFromParent();
+    // A dead bitcast would block the speculation of a phi or select.
+    if (Src->use_empty()) {
+      Visited.erase(Src);
+      salvageDebugInfo(*Src);
+      Src->eraseFromParent();
+    }
+    return true;
+  }
+
+  // Unfold bitcast (select cond, val1, val2) to ptr
+  //   => select cond, (bitcast val1 to ptr), (bitcast val2 to ptr)
+  bool unfoldBitCastSelect(BitCastInst &BC) {
+    auto *Sel = dyn_cast<SelectInst>(BC.getOperand(0));
+    if (!Sel)
+      return false;
+
+    // A vector condition can't select between pointers.
+    if (Sel->getCondition()->getType()->isVectorTy())
+      return false;
+
+    LLVM_DEBUG(dbgs() << "  Rewriting bitcast(select) -> select(bitcast):\n";
+               dbgs() << "    original: " << *Sel << "\n";
+               dbgs() << "              " << BC << "\n";);
+
+    IRB.SetInsertPoint(&BC);
+    Value *True = Sel->getTrueValue();
+    Value *False = Sel->getFalseValue();
+    // Fold the bitcasts if the operands are bitcasts of pointers.
+    IRBuilder Builder(BC.getIterator(), InstSimplifyFolder(DL));
+    Value *NTrue = Builder.CreateBitCast(True, BC.getType(),
+                                         True->getName() + ".sroa.cast");
+    Value *NFalse = Builder.CreateBitCast(False, BC.getType(),
+                                          False->getName() + ".sroa.cast");
+    Value *NSel = IRB.CreateSelect(Sel->getCondition(), NTrue, NFalse,
+                                   Sel->getName() + ".sroa.sel", Sel);
+    LLVM_DEBUG(dbgs() << "          to: " << *NTrue << "\n";
+               dbgs() << "              " << *NFalse << "\n";
+               dbgs() << "              " << *NSel << "\n";);
+
+    Visited.erase(&BC);
+    BC.replaceAllUsesWith(NSel);
+    BC.eraseFromParent();
+    Instruction *NSelI = cast<Instruction>(NSel);
+    Visited.insert(NSelI);
+    enqueueUsers(*NSelI);
+
+    return true;
+  }
+
+  // Unfold bitcast (phi val1, val2) to ptr
+  //   => phi ((bitcast val1 to ptr), (bitcast val2 to ptr))
+  bool unfoldBitCastPhi(BitCastInst &BC) {
+    auto *Phi = dyn_cast<PHINode>(BC.getOperand(0));
+    if (!Phi)
+      return false;
+
+    for (auto [V, BB] : zip(Phi->incoming_values(), Phi->blocks())) {
+      // To prevent infinitely expanding recursive phis, bail if a nested phi or
+      // select has a phi or select operand, besides the condition.
+      if (isa<PHINode, SelectInst>(V) &&
+          any_of(cast<Instruction>(V)->operands(), [Phi](Value *Op) {
+            return Op->getType() == Phi->getType() &&
+                   isa<PHINode, SelectInst>(Op);
+          }))
+        return false;
+      // Bail if there is no place for the bitcast in the predecessor.
+      if (V == BB->getTerminator() || BB->getTerminator()->isEHPad())
+        return false;
+    }
+
+    LLVM_DEBUG(dbgs() << "  Rewriting bitcast(phi) -> phi(bitcast):\n";
+               dbgs() << "    original: " << *Phi << "\n";
+               dbgs() << "              " << BC << "\n";);
+
+    IRB.SetInsertPoint(Phi);
+    PHINode *NewPhi = IRB.CreatePHI(BC.getType(), Phi->getNumIncomingValues(),
+                                    Phi->getName() + ".sroa.phi");
+    for (auto [V, BB] : zip(Phi->incoming_values(), Phi->blocks())) {
+      Value *Ptr;
+      if (int I = NewPhi->getBasicBlockIndex(BB); I >= 0) {
+        Ptr = NewPhi->getIncomingValue(I);
+      } else {
+        // Fold the bitcast if the operand is a bitcast of a pointer.
+        IRBuilder Builder(BB->getTerminator()->getIterator(),
+                          InstSimplifyFolder(DL));
+        Ptr =
+            Builder.CreateBitCast(V, BC.getType(), V->getName() + ".sroa.cast");
+      }
+      NewPhi->addIncoming(Ptr, BB);
+    }
+
+    Visited.erase(&BC);
+    BC.replaceAllUsesWith(NewPhi);
+    BC.eraseFromParent();
+    Visited.insert(NewPhi);
+    enqueueUsers(*NewPhi);
+
+    LLVM_DEBUG(dbgs() << "          to: ";
+               for (Value *In : NewPhi->incoming_values()) dbgs()
+               << "\n              " << *In;
+               dbgs() << "\n              " << *NewPhi << '\n');
+
+    return true;
+  }
+
   bool visitBitCastInst(BitCastInst &BC) {
+    // Loads and stores need a pointer, so skip the other bitcasts.
+    if (!BC.getType()->isPointerTy()) {
+      enqueueUsers(BC);
+      return false;
+    }
+
+    if (foldBitCastRoundTrip(BC))
+      return true;
+
+    if (unfoldBitCastSelect(BC))
+      return true;
+
+    if (unfoldBitCastPhi(BC))
+      return true;
+
     enqueueUsers(BC);
     return false;
   }
