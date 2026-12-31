@@ -99,9 +99,11 @@ static void rewriteArrayCoor(fir::ArrayCoorOp coor, fir::FirOpBuilder &builder,
   // CONTIGUOUS attribute may be discontiguous: flang does not copy
   // a discontiguous array that C passes to a CONTIGUOUS dummy argument of
   // a BIND(C) procedure, and the procedure may pass the array on to other
-  // procedures. Lowering accesses the elements of OPTIONAL dummy arguments
-  // with the strides from their boxes, and this pass leaves the accesses
-  // through boxes that may be absent as they are.
+  // procedures. Lowering uses the strides from the box of such an argument
+  // for the references to its array elements, e.g. x(i), and this pass
+  // leaves the accesses through boxes that may be absent as they are.
+  // The accesses through the associate names of such an argument in
+  // ASSOCIATE and SELECT RANK constructs are not covered.
   auto [it, inserted] = contiguity.try_emplace(box, false);
   if (inserted)
     it->second = hlfir::isSimplyContiguous(box, /*checkWhole=*/true) &&
