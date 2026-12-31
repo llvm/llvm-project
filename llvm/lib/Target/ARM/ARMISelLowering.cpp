@@ -20326,8 +20326,7 @@ static bool getARMIndexedAddressParts(SDNode *Ptr, EVT VT,
     if (ConstantSDNode *RHS = dyn_cast<ConstantSDNode>(Ptr->getOperand(1))) {
       int RHSC = (int)RHS->getZExtValue();
       if (RHSC < 0 && RHSC > -256) {
-        assert(Ptr->getOpcode() == ISD::ADD);
-        isInc = false;
+        isInc = Ptr->getOpcode() == ISD::SUB;
         Offset = DAG.getConstant(-RHSC, SDLoc(Ptr), RHS->getValueType(0));
         return true;
       }
@@ -20340,8 +20339,7 @@ static bool getARMIndexedAddressParts(SDNode *Ptr, EVT VT,
     if (ConstantSDNode *RHS = dyn_cast<ConstantSDNode>(Ptr->getOperand(1))) {
       int RHSC = (int)RHS->getZExtValue();
       if (RHSC < 0 && RHSC > -0x1000) {
-        assert(Ptr->getOpcode() == ISD::ADD);
-        isInc = false;
+        isInc = Ptr->getOpcode() == ISD::SUB;
         Offset = DAG.getConstant(-RHSC, SDLoc(Ptr), RHS->getValueType(0));
         Base = Ptr->getOperand(0);
         return true;
