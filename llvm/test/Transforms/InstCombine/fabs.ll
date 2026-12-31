@@ -281,6 +281,28 @@ define float @square_nnan_fmuladd_fabs_intrinsic_f32(float noundef %x) {
   ret float %fabsf
 }
 
+define double @fabs_fpext(float %x) {
+; CHECK-LABEL: @fabs_fpext(
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[ABS:%.*]] = fpext float [[TMP1]] to double
+; CHECK-NEXT:    ret double [[ABS]]
+;
+  %ext = fpext float %x to double
+  %abs = call double @llvm.fabs.f64(double %ext)
+  ret double %abs
+}
+
+define double @fabs_fpext_nnan(float %x) {
+; CHECK-LABEL: @fabs_fpext_nnan(
+; CHECK-NEXT:    [[TMP1:%.*]] = call nnan float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[ABS:%.*]] = fpext float [[TMP1]] to double
+; CHECK-NEXT:    ret double [[ABS]]
+;
+  %ext = fpext float %x to double
+  %abs = call nnan double @llvm.fabs.f64(double %ext)
+  ret double %abs
+}
+
 ; Don't introduce a second fpext
 
 define double @multi_use_fabs_fpext(float %x) {
