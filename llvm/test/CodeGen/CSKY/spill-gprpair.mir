@@ -45,10 +45,12 @@ body: |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   renamable $r2 = COPY killed $r0
   ; CHECK-NEXT:   INLINEASM_BR &"# $0 $1 ${2:l}", attdialect, regdef-ec:GPRPair, def early-clobber renamable $r0_r1, reguse:GPR, killed renamable $r2, imm, %bb.2
-  ; CHECK-NEXT:   ST32D killed $r0_r1, %stack.0, 0 :: (store (s64) into %stack.0, align 4)
   ; CHECK-NEXT:   BR32 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   liveins: $r0_r1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   ST32D killed $r0_r1, %stack.0, 0 :: (store (s64) into %stack.0, align 4)
   ; CHECK-NEXT:   RTS16 implicit $r15
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2 (machine-block-address-taken, inlineasm-br-indirect-target):

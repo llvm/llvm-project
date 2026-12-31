@@ -141,12 +141,12 @@ define void @test_pair_to_call(ptr %p, i32 %a, i32 %b) {
 ; O0-NEXT:    #APP
 ; O0-NEXT:    # a0 a2 .LBB1_2
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    st32.d a0, (sp, 12) # 8-byte Folded Spill
 ; O0-NEXT:    br32 .LBB1_1
 ; O0-NEXT:  .LBB1_1: # %ft
+; O0-NEXT:    st32.d a0, (sp, 12) # 8-byte Folded Spill
+; O0-NEXT:    ld32.d a3, (sp, 12) # 8-byte Folded Reload
 ; O0-NEXT:    ld16.w a1, (sp, 4) # 4-byte Folded Reload
 ; O0-NEXT:    ld16.w a0, (sp, 8) # 4-byte Folded Reload
-; O0-NEXT:    ld32.d a3, (sp, 12) # 8-byte Folded Reload
 ; O0-NEXT:    mov16 a2, a3
 ; O0-NEXT:    mov16 a3, l0
 ; O0-NEXT:    lrw l0, [.LCPI1_0]

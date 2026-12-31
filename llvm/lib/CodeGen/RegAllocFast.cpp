@@ -451,8 +451,8 @@ private:
   bool mayLiveIn(Register VirtReg);
 
   /// The stores that defineVirtReg() put at the tops of an INLINEASM_BR's
-  /// indirect targets for the asm's defs. The reloads at the top of such a
-  /// block have to follow them, or they read the stack slots before the asm's
+  /// successors for the asm's defs. The reloads at the top of such a block
+  /// have to follow them, or they read the stack slots before the asm's
   /// outputs are there. Recognizing the stores by their shape isn't enough: a
   /// target may store a register pair with an instruction that
   /// isStoreToStackSlot() doesn't know, or that names the pair's halves rather
@@ -1283,8 +1283,14 @@ void RegAllocFastImpl::defineVirtReg(MachineInstr &MI, MachineOperand &MO,
         for (MachineBasicBlock *Succ : MBB->successors()) {
           assert(Succ->pred_size() == 1 &&
                  "INLINEASM_BR def live into a block with other predecessors");
-          TII->storeRegToStackSlot(*Succ, Succ->begin(), PhysReg, Kill, FI, &RC,
+          MachineBasicBlock::iterator OldBegin = Succ->begin();
+          TII->storeRegToStackSlot(*Succ, OldBegin, PhysReg, Kill, FI, &RC,
                                    VirtReg);
+
+          // Remember the store, so that Succ's reloads go after it.
+          for (MachineInstr &Store : make_range(Succ->begin(), OldBegin))
+            InlineAsmBrDefStores.insert(&Store);
+
           ++NumStores;
           Succ->addLiveIn(PhysReg);
         }

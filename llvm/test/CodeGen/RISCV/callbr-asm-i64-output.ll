@@ -18,10 +18,10 @@ define i64 @test_R_output(ptr %p) {
 ; CHECK-NEXT:    lw a0, 0(a2)
 ; CHECK-NEXT:    bnez a0, .LBB0_2
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    sw a0, 8(sp) # 4-byte Folded Spill
-; CHECK-NEXT:    sw a1, 12(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    j .LBB0_1
 ; CHECK-NEXT:  .LBB0_1: # %ft
+; CHECK-NEXT:    sw a0, 8(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a1, 12(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a2, 8(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    lw a3, 12(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    mv a0, a2
@@ -76,14 +76,14 @@ define void @test_R_output_to_call(i64 %x, i32 %a, i32 %b) {
 ; CHECK-NEXT:    mv a0, a2
 ; CHECK-NEXT:    j .LBB1_2
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    sw a0, 20(sp) # 4-byte Folded Spill
-; CHECK-NEXT:    sw a1, 24(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    j .LBB1_1
 ; CHECK-NEXT:  .LBB1_1: # %ft
-; CHECK-NEXT:    lw a1, 12(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    lw a0, 16(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw a0, 20(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a1, 24(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a4, 20(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    lw a5, 24(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    lw a1, 12(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    lw a0, 16(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    mv a2, a4
 ; CHECK-NEXT:    mv a3, a5
 ; CHECK-NEXT:    call g
