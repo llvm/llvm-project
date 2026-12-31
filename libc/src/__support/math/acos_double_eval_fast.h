@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Fast double-precision implementation of acos(x) with < 1 ULP accuracy in
-/// FE_TONEAREST and < 2 ULP for all rounding modes.
+/// Fast and small-table double-precision implementations of acos(x) with
+/// < 1 ULP accuracy in FE_TONEAREST and < 2 ULP for all rounding modes.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -36,7 +36,7 @@ namespace math {
 namespace asin_double_internal {
 namespace fast {
 
-// Lower bound for fast acos main range: 2^-54.
+// Lower bound for fast/small acos main range: 2^-54.
 // For |x| < 2^-54:
 //   |acos(x) - PI_OVER_2.hi| < 2^-54 + PI_OVER_2.lo < 0.53 * ulp(pi/2).
 // Returning PI_OVER_2.hi stays within < 1 ULP in FE_TONEAREST and < 2 ULP in
@@ -44,7 +44,7 @@ namespace fast {
 LIBC_INLINE_VAR constexpr uint64_t ACOS_FAST_MIN = 0x3c90'0000'0000'0000ULL;
 
 // Handle inputs outside [ACOS_FAST_MIN, 1.0) (including +-0, subnormals, +-1,
-// |x| > 1, +-Inf, and NaN) for fast acos.
+// |x| > 1, +-Inf, and NaN) for fast/small acos.
 LIBC_COLD LIBC_NOINLINE LIBC_INLINE double acos_fast_exceptional(double x) {
   FPBits x_bits(x);
   uint64_t x_abs = x_bits.abs().uintval();
@@ -72,20 +72,13 @@ LIBC_COLD LIBC_NOINLINE LIBC_INLINE double acos_fast_exceptional(double x) {
   return FPBits::quiet_nan().get_val();
 }
 
-} // namespace fast
-} // namespace asin_double_internal
-
-namespace double_eval_fast {
-
-// Fast double-precision acos(x) using ASINF_COEFFS (96 B, Estrin) and a 1-NR
-// rsqrt correction on 0.5 < |x| < 1.0.
+// Core evaluation for double_eval_fast (SMALL == false, Estrin) and
+// double_eval_small (SMALL == true, Horner loop) using ASINF_COEFFS (96 B) and
+// a 1-NR rsqrt correction on 0.5 < |x| < 1.0.
 // Provable error bounds across all inputs (FMA and non-FMA):
-//   FE_TONEAREST:   < 1 ULP (<= 0.96 ULP)
-//   Directed modes: < 2 ULP (<= 1.78 ULP)
-LIBC_ALWAYS_INLINE double acos(double x) {
-  using namespace asin_double_internal;
-  using namespace asin_double_internal::fast;
-
+//   FE_TONEAREST:   < 1 ULP (<= 0.96 ULP Estrin, <= 0.90 ULP Horner)
+//   Directed modes: < 2 ULP (<= 1.78 ULP Estrin, <= 1.66 ULP Horner)
+template <bool SMALL> LIBC_ALWAYS_INLINE double acos_fast_impl(double x) {
   FPBits x_bits(x);
   uint64_t x_u = x_bits.uintval();
   uint64_t x_abs = x_u & ~FPBits::SIGN_MASK;
@@ -95,12 +88,19 @@ LIBC_ALWAYS_INLINE double acos(double x) {
   if (LIBC_UNLIKELY((x_abs - ACOS_FAST_MIN) >= (ONE_BITS - ACOS_FAST_MIN)))
     return acos_fast_exceptional(x);
 
+  auto eval_poly = [](double u) -> double {
+    if constexpr (SMALL)
+      return asin_internal::asin_eval_horner(u);
+    else
+      return asin_internal::asin_eval(u);
+  };
+
   // Range 1: ACOS_FAST_MIN <= |x| <= 0.5.
   //   acos(x) ~ pi/2 - x - x^3 * P(x^2)
   if (x_abs <= 0x3fe0'0000'0000'0000ULL) {
     double xsq = x * x;
     double x3 = x * xsq;
-    double p = asin_internal::asin_eval(xsq);
+    double p = eval_poly(xsq);
     // s.hi + s.lo = PI_OVER_2.hi - x
     DoubleDouble s = fputil::exact_add</*FAST2SUM=*/true>(PI_OVER_2.hi, -x);
     double lo_base = PI_OVER_2.lo + s.lo;
@@ -121,7 +121,7 @@ LIBC_ALWAYS_INLINE double acos(double x) {
 
   double v = fputil::sqrt<double>(u);
   double r_inv = rsqrt_approx</*STEPS=*/1>(u);
-  double p = asin_internal::asin_eval(u);
+  double p = eval_poly(u);
   double h = sqrt_residual(u, v);
 
   double vh_mag = 2.0 * v;
@@ -139,7 +139,30 @@ LIBC_ALWAYS_INLINE double acos(double x) {
   return s.hi + lo;
 }
 
+} // namespace fast
+} // namespace asin_double_internal
+
+namespace double_eval_fast {
+
+// Fast double-precision acos(x) using ASINF_COEFFS (96 B, Estrin) and 1-NR
+// rsqrt on |x| > 0.5, with error < 1 ULP in FE_TONEAREST and < 2 ULP for all
+// rounding modes.
+LIBC_ALWAYS_INLINE double acos(double x) {
+  return asin_double_internal::fast::acos_fast_impl</*SMALL=*/false>(x);
+}
+
 } // namespace double_eval_fast
+
+namespace double_eval_small {
+
+// Small-code-size double-precision acos(x) using ASINF_COEFFS (96 B, Horner
+// loop) and 1-NR rsqrt on |x| > 0.5, with error < 1 ULP in FE_TONEAREST and
+// < 2 ULP for all rounding modes.
+LIBC_ALWAYS_INLINE double acos(double x) {
+  return asin_double_internal::fast::acos_fast_impl</*SMALL=*/true>(x);
+}
+
+} // namespace double_eval_small
 
 } // namespace math
 } // namespace LIBC_NAMESPACE_DECL

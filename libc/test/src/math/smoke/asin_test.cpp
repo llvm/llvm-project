@@ -32,6 +32,10 @@ LIBC_NOINLINE double asin_double_eval_fast(double x) {
   return LIBC_NAMESPACE::math::double_eval_fast::asin(x);
 }
 
+LIBC_NOINLINE double asin_double_eval_small(double x) {
+  return LIBC_NAMESPACE::math::double_eval_small::asin(x);
+}
+
 class AsinTest : public LIBC_NAMESPACE::testing::FPTest<double> {
 public:
   void test_special_numbers(double (*func)(double)) {
@@ -190,6 +194,7 @@ public:
 LIST_ASIN_TESTS(Default, LIBC_NAMESPACE::asin);
 LIST_ASIN_TESTS(DoubleEval, asin_double_eval);
 LIST_ASIN_TESTS(DoubleEvalFast, asin_double_eval_fast);
+LIST_ASIN_TESTS(DoubleEvalSmall, asin_double_eval_small);
 
 #if !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) &&                              \
     !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)

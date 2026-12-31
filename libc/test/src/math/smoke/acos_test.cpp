@@ -32,6 +32,10 @@ LIBC_NOINLINE double acos_double_eval_fast(double x) {
   return LIBC_NAMESPACE::math::double_eval_fast::acos(x);
 }
 
+LIBC_NOINLINE double acos_double_eval_small(double x) {
+  return LIBC_NAMESPACE::math::double_eval_small::acos(x);
+}
+
 class AcosTest : public LIBC_NAMESPACE::testing::FPTest<double> {
 public:
   void test_special_numbers(double (*func)(double)) {
@@ -184,6 +188,7 @@ public:
 LIST_ACOS_TESTS(Default, LIBC_NAMESPACE::acos);
 LIST_ACOS_TESTS(DoubleEval, acos_double_eval);
 LIST_ACOS_TESTS(DoubleEvalFast, acos_double_eval_fast);
+LIST_ACOS_TESTS(DoubleEvalSmall, acos_double_eval_small);
 
 #if !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) &&                              \
     !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)

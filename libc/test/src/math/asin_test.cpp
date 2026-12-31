@@ -53,6 +53,10 @@ LIBC_NOINLINE double asin_double_eval_fast(double x) {
   return LIBC_NAMESPACE::math::double_eval_fast::asin(x);
 }
 
+LIBC_NOINLINE double asin_double_eval_small(double x) {
+  return LIBC_NAMESPACE::math::double_eval_small::asin(x);
+}
+
 class AsinTest : public LIBC_NAMESPACE::testing::FPTest<double> {
 public:
   void test_tricky_inputs(double (*func)(double), double ulp_tolerance,
@@ -218,6 +222,10 @@ LIST_ASIN_TESTS(DoubleEval, asin_double_eval,
                 /*dir_ulp_tolerance=*/0.5,
                 /*all_rounding=*/ALL_ROUNDING_EVAL);
 LIST_ASIN_TESTS(DoubleEvalFast, asin_double_eval_fast,
+                /*ulp_tolerance=*/1.0,
+                /*dir_ulp_tolerance=*/2.0,
+                /*all_rounding=*/ALL_ROUNDING_EVAL);
+LIST_ASIN_TESTS(DoubleEvalSmall, asin_double_eval_small,
                 /*ulp_tolerance=*/1.0,
                 /*dir_ulp_tolerance=*/2.0,
                 /*all_rounding=*/ALL_ROUNDING_EVAL);
