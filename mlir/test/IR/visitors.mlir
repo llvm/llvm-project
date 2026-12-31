@@ -479,15 +479,9 @@ module attributes {gpu.container_module, llvm.data_layout = ""} {
 func.func @test_no_skip_block_erasure_nested_region_uses(
     %arg0: tensor<1xf32>) {
   %c0 = llvm.mlir.constant(0.000000e+00 : f32) : f32
-  %c1 = llvm.mlir.constant(0 : i64) : i64
-  %0 = builtin.unrealized_conversion_cast %c1 : i64 to index
-  %1 = llvm.fcmp "oeq" %c0, %c0 : f32
-  llvm.cond_br %1, ^bb1, ^bb2
+  %cond = llvm.fcmp "oeq" %c0, %c0 : f32
+  llvm.cond_br %cond, ^bb1, ^bb1
 ^bb1:
-  %extracted = tensor.extract %arg0[%0] : tensor<1xf32>
-  %2 = llvm.fcmp "oeq" %extracted, %c0 : f32
-  llvm.cond_br %2, ^bb2, ^bb2
-^bb2:
   %padded = tensor.pad %arg0 low[0] high[0] {
   ^bb0(%arg1: index):
     tensor.yield %c0 : f32

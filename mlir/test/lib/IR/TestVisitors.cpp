@@ -188,7 +188,14 @@ static void testNoSkipErasureCallbacks(Operation *op) {
       printBlock(block);
       llvm::outs() << "\n";
 
-      block->dropAllDefinedValueUses();
+      for (Operation &op : *block)
+        for (OpOperand &use : llvm::make_early_inc_range(op.getUses()))
+          use.drop();
+
+      for (BlockArgument arg : block->getArguments())
+        for (OpOperand &use : llvm::make_early_inc_range(arg.getUses()))
+          use.drop();
+
       block->erase();
     } else {
       llvm::outs() << "Cannot erase ";
