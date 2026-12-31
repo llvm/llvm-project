@@ -87,6 +87,105 @@ define i1 @ccmp_seg_sib_disp8_imm32(i32 %x, i64 %i, ptr addrspace(257) %b) {
   ret i1 %r
 }
 
+; 127 is the largest displacement that fits in a byte, 128 needs four.
+define i1 @ccmp_seg_sib_disp127_imm32(i32 %x, i64 %i, ptr addrspace(257) %b) {
+; X64-LABEL: ccmp_seg_sib_disp127_imm32:
+; X64:       # %bb.0:
+; X64-NEXT:    cmpl $4, %edi
+; X64-NEXT:    ccmpgel {dfv=} $123456, %fs:127(%rdx,%rsi,4) # imm = 0x1E240
+; X64-NEXT:    setl %al
+; X64-NEXT:    retq
+;
+; X32-LABEL: ccmp_seg_sib_disp127_imm32:
+; X32:       # %bb.0:
+; X32-NEXT:    cmpl $4, %edi
+; X32-NEXT:    ccmpgel {dfv=} $123456, %fs:127(%edx,%esi,4) # imm = 0x1E240
+; X32-NEXT:    setl %al
+; X32-NEXT:    retq
+  %g = getelementptr inbounds i32, ptr addrspace(257) %b, i64 %i
+  %a = getelementptr inbounds i8, ptr addrspace(257) %g, i64 127
+  %v = load i32, ptr addrspace(257) %a
+  %c1 = icmp sgt i32 %x, 3
+  %c2 = icmp slt i32 %v, 123456
+  %r = and i1 %c1, %c2
+  ret i1 %r
+}
+
+define i1 @ccmp_seg_sib_disp128_imm32(i32 %x, i64 %i, ptr addrspace(257) %b) {
+; X64-LABEL: ccmp_seg_sib_disp128_imm32:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %fs:128(%rdx,%rsi,4), %eax
+; X64-NEXT:    cmpl $4, %edi
+; X64-NEXT:    ccmpgel {dfv=} $123456, %eax # imm = 0x1E240
+; X64-NEXT:    setl %al
+; X64-NEXT:    retq
+;
+; X32-LABEL: ccmp_seg_sib_disp128_imm32:
+; X32:       # %bb.0:
+; X32-NEXT:    movl %fs:128(%edx,%esi,4), %eax
+; X32-NEXT:    cmpl $4, %edi
+; X32-NEXT:    ccmpgel {dfv=} $123456, %eax # imm = 0x1E240
+; X32-NEXT:    setl %al
+; X32-NEXT:    retq
+  %g = getelementptr inbounds i32, ptr addrspace(257) %b, i64 %i
+  %a = getelementptr inbounds i8, ptr addrspace(257) %g, i64 128
+  %v = load i32, ptr addrspace(257) %a
+  %c1 = icmp sgt i32 %x, 3
+  %c2 = icmp slt i32 %v, 123456
+  %r = and i1 %c1, %c2
+  ret i1 %r
+}
+
+; The 8- and 16-bit forms have a shorter immediate, so they always fit.
+define i1 @ctest_seg_sib_disp32_imm8(i32 %x, i64 %i) {
+; X64-LABEL: ctest_seg_sib_disp32_imm8:
+; X64:       # %bb.0:
+; X64-NEXT:    cmpl $4, %edi
+; X64-NEXT:    ctestgeb {dfv=} $5, %fs:257(,%rsi,4)
+; X64-NEXT:    sete %al
+; X64-NEXT:    retq
+;
+; X32-LABEL: ctest_seg_sib_disp32_imm8:
+; X32:       # %bb.0:
+; X32-NEXT:    cmpl $4, %edi
+; X32-NEXT:    ctestgeb {dfv=} $5, %fs:257(,%esi,4)
+; X32-NEXT:    sete %al
+; X32-NEXT:    retq
+  %p = inttoptr i64 0 to ptr addrspace(257)
+  %g = getelementptr inbounds i32, ptr addrspace(257) %p, i64 %i
+  %a = getelementptr inbounds i8, ptr addrspace(257) %g, i64 257
+  %v = load i8, ptr addrspace(257) %a
+  %c1 = icmp sgt i32 %x, 3
+  %m = and i8 %v, 5
+  %c2 = icmp eq i8 %m, 0
+  %r = and i1 %c1, %c2
+  ret i1 %r
+}
+
+define i1 @ccmp_seg_sib_disp32_imm16(i32 %x, i64 %i) {
+; X64-LABEL: ccmp_seg_sib_disp32_imm16:
+; X64:       # %bb.0:
+; X64-NEXT:    cmpl $4, %edi
+; X64-NEXT:    ccmpgew {dfv=} $1234, %fs:257(,%rsi,4) # imm = 0x4D2
+; X64-NEXT:    setl %al
+; X64-NEXT:    retq
+;
+; X32-LABEL: ccmp_seg_sib_disp32_imm16:
+; X32:       # %bb.0:
+; X32-NEXT:    cmpl $4, %edi
+; X32-NEXT:    ccmpgew {dfv=} $1234, %fs:257(,%esi,4) # imm = 0x4D2
+; X32-NEXT:    setl %al
+; X32-NEXT:    retq
+  %p = inttoptr i64 0 to ptr addrspace(257)
+  %g = getelementptr inbounds i32, ptr addrspace(257) %p, i64 %i
+  %a = getelementptr inbounds i8, ptr addrspace(257) %g, i64 257
+  %v = load i16, ptr addrspace(257) %a
+  %c1 = icmp sgt i32 %x, 3
+  %c2 = icmp slt i16 %v, 1234
+  %r = and i1 %c1, %c2
+  ret i1 %r
+}
+
 ; On x32, %edx and %esi need an address-size prefix.
 define i1 @ccmp_adsize_sib_disp32_imm32(i32 %x, i32 %i, ptr %b) {
 ; X64-LABEL: ccmp_adsize_sib_disp32_imm32:
@@ -261,6 +360,35 @@ define i32 @ctest_tls_imm32(i32 %r) {
   %c = select i1 %c0, i1 %c1, i1 false
   %z = zext i1 %c to i32
   ret i32 %z
+}
+
+; A symbolic displacement takes 4 bytes, also when there is a base register.
+@ta = dso_local thread_local(localexec) global [64 x i8] zeroinitializer, align 4
+
+define i1 @ccmp_tls_base_imm32(i32 %x, i64 %i) {
+; X64-LABEL: ccmp_tls_base_imm32:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %fs:ta@TPOFF(%rsi), %eax
+; X64-NEXT:    cmpl $4, %edi
+; X64-NEXT:    ccmpgel {dfv=} $123456, %eax # imm = 0x1E240
+; X64-NEXT:    setl %al
+; X64-NEXT:    retq
+;
+; X32-LABEL: ccmp_tls_base_imm32:
+; X32:       # %bb.0:
+; X32-NEXT:    movl %fs:0, %eax
+; X32-NEXT:    movl ta@TPOFF(%eax,%esi), %eax
+; X32-NEXT:    cmpl $4, %edi
+; X32-NEXT:    ccmpgel {dfv=} $123456, %eax # imm = 0x1E240
+; X32-NEXT:    setl %al
+; X32-NEXT:    retq
+  %p = tail call ptr @llvm.threadlocal.address.p0(ptr @ta)
+  %a = getelementptr inbounds i8, ptr %p, i64 %i
+  %v = load i32, ptr %a
+  %c1 = icmp sgt i32 %x, 3
+  %c2 = icmp slt i32 %v, 123456
+  %r = and i1 %c1, %c2
+  ret i1 %r
 }
 
 ; An 8-bit immediate fits.

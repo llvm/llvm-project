@@ -123,12 +123,12 @@ int getFirstAddrOperandIdx(const MachineInstr &MI);
 /// instruction length limit once it needs a SIB byte: 4 (EVEX) + opcode +
 /// ModRM + SIB + disp32 + imm32 = 15. Only one of a SIB byte, a segment
 /// override prefix and an address-size prefix fits.
-/// \returns true if the instruction formed by \p Opcode, the immediate
-/// \p ImmOp and the memory operands \p MOs (a frame index, or the five address
-/// operands) in \p MF may need two of them.
-bool isLongEVEXMemImmInstr(unsigned Opcode, const MachineOperand &ImmOp,
-                           ArrayRef<MachineOperand> MOs,
-                           const MachineFunction &MF);
+/// \returns true if \p Desc is such an instruction and may need two of them
+/// when it is formed from the immediate operand \p ImmIdx of \p MI and the
+/// memory operands \p MOs (a frame index, or the five address operands). \p MI
+/// may have no operand \p ImmIdx if \p Desc has no immediate.
+bool isLongEVEXMemImmInstr(const MCInstrDesc &Desc, const MachineInstr &MI,
+                           unsigned ImmIdx, ArrayRef<MachineOperand> MOs);
 
 /// Find any constant pool entry associated with a specific instruction operand.
 const Constant *getConstantFromPool(const MachineInstr &MI, unsigned OpNo);

@@ -3243,17 +3243,12 @@ unsigned X86::getNFVariantIfClobberRemovable(const MachineInstr &MI,
     return 0;
   // The NF form is EVEX, which may push a mem+imm32 form, e.g. a legacy
   // ADD64mi32, past 15 bytes. X86ExpandPseudo can't split the NF forms.
-  const MCInstrDesc &NFDesc = ST.getInstrInfo()->get(NFOpc);
-  int MemOpNo = X86II::getMemoryOperandNo(NFDesc.TSFlags);
-  if (MemOpNo >= 0 && X86II::hasImm(NFDesc.TSFlags) &&
-      X86II::getSizeOfImm(NFDesc.TSFlags) == 4) {
-    MemOpNo += X86II::getOperandBias(NFDesc);
-    if (X86::isLongEVEXMemImmInstr(
-            NFOpc, MI.getOperand(MI.getNumExplicitOperands() - 1),
-            ArrayRef(MI.operands_begin() + MemOpNo, X86::AddrNumOperands),
-            *MI.getMF()))
-      return 0;
-  }
+  int MemOpNo = X86::getFirstAddrOperandIdx(MI);
+  if (MemOpNo >= 0 &&
+      X86::isLongEVEXMemImmInstr(
+          ST.getInstrInfo()->get(NFOpc), MI, MemOpNo + X86::AddrNumOperands,
+          ArrayRef(MI.operands_begin() + MemOpNo, X86::AddrNumOperands)))
+    return 0;
   return NFOpc;
 }
 
@@ -3669,14 +3664,20 @@ static bool is32BitAddrReg(const MachineOperand &MO,
   return getX86MCRegisterClass(X86::GR32RegClassID).contains(Reg);
 }
 
-bool X86::isLongEVEXMemImmInstr(unsigned Opcode, const MachineOperand &ImmOp,
-                                ArrayRef<MachineOperand> MOs,
-                                const MachineFunction &MF) {
+bool X86::isLongEVEXMemImmInstr(const MCInstrDesc &Desc, const MachineInstr &MI,
+                                unsigned ImmIdx, ArrayRef<MachineOperand> MOs) {
   assert((MOs.size() == 1 || MOs.size() == X86::AddrNumOperands) &&
          "Not a memory operand");
+  const uint64_t TSFlags = Desc.TSFlags;
+  if ((TSFlags & X86II::EncodingMask) != X86II::EVEX ||
+      !X86II::hasImm(TSFlags) || X86II::getSizeOfImm(TSFlags) != 4)
+    return false;
+  const MachineOperand &ImmOp = MI.getOperand(ImmIdx);
+  const MachineFunction &MF = *MI.getMF();
+  unsigned Opcode = Desc.getOpcode();
   // An immediate that fits in a byte is emitted in the short form, if there is
-  // one; CTEST has none. An expression is conservatively taken to need four
-  // bytes.
+  // one; e.g. CTEST has none. An expression is conservatively taken to need
+  // four bytes.
   if (ImmOp.isImm() && isInt<8>(ImmOp.getImm()) &&
       X86::getOpcodeForShortImmediateForm(Opcode) != Opcode)
     return false;
@@ -7912,11 +7913,8 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
     unsigned Opcode = I->DstOp;
     // Don't fold if the result may exceed 15 bytes; only the NDD binops can be
     // split later. The immediate follows the folded or tied operands.
-    const uint64_t NewTSFlags = get(Opcode).TSFlags;
-    unsigned ImmIdx = IsTwoAddr ? 2 : OpNum + 1;
-    if ((NewTSFlags & X86II::EncodingMask) == X86II::EVEX &&
-        X86II::hasImm(NewTSFlags) && X86II::getSizeOfImm(NewTSFlags) == 4 &&
-        X86::isLongEVEXMemImmInstr(Opcode, MI.getOperand(ImmIdx), MOs, MF))
+    if (X86::isLongEVEXMemImmInstr(get(Opcode), MI, IsTwoAddr ? 2 : OpNum + 1,
+                                   MOs))
       return nullptr;
     if (Alignment <
         Align::fromLog2((I->Flags & TB_ALIGN_MASK) >> TB_ALIGN_SHIFT))
