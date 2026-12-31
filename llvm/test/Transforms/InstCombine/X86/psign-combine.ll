@@ -90,3 +90,22 @@ define <8 x i32> @psign_d_negative_avx2(<8 x i32> %x) {
   %r = call <8 x i32> @llvm.x86.avx2.psign.d(<8 x i32> %x, <8 x i32> splat (i32 -1))
   ret <8 x i32> %r
 }
+
+; PR257415 - Regression test for dominance bug when simplifyDemandedVectorElts
+define i32 @psign_negative_dominate_crash(<8 x i32> %conv, <8 x i32> %elt.abs) {
+; CHECK-LABEL: @psign_negative_dominate_crash(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[PSIGN:%.*]] = sub <8 x i32> <i32 0, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>, [[CONV:%.*]]
+; CHECK-NEXT:    [[ELT_MIN:%.*]] = call <8 x i32> @llvm.umin.v8i32(<8 x i32> [[PSIGN]], <8 x i32> [[ELT_ABS:%.*]])
+; CHECK-NEXT:    [[VECEXT:%.*]] = extractelement <8 x i32> [[ELT_MIN]], i64 0
+; CHECK-NEXT:    ret i32 [[VECEXT]]
+;
+entry:
+  %pmadd0 = call <16 x i16> @llvm.x86.avx2.pmadd.ub.sw(<32 x i8> splat (i8 1), <32 x i8> <i8 8, i8 32, i8 1, i8 1, i8 84, i8 -30, i8 -127, i8 87, i8 1, i8 0, i8 61, i8 70, i8 2, i8 63, i8 -114, i8 84, i8 127, i8 34, i8 96, i8 1, i8 -127, i8 1, i8 1, i8 -1, i8 -76, i8 1, i8 -128, i8 2, i8 -1, i8 -38, i8 -90, i8 1>)
+  %pmadd1 = call <16 x i16> @llvm.x86.avx2.pmadd.ub.sw(<32 x i8> splat (i8 1), <32 x i8> <i8 -24, i8 -2, i8 127, i8 -51, i8 8, i8 -128, i8 0, i8 124, i8 -124, i8 0, i8 -127, i8 -32, i8 16, i8 -47, i8 -51, i8 -54, i8 48, i8 2, i8 1, i8 3, i8 0, i8 -60, i8 4, i8 -54, i8 16, i8 -128, i8 -12, i8 15, i8 2, i8 47, i8 2, i8 -33>)
+  %pmaddwd = call <8 x i32> @llvm.x86.avx2.pmadd.wd(<16 x i16> %pmadd0, <16 x i16> %pmadd1)
+  %psign = call <8 x i32> @llvm.x86.avx2.psign.d(<8 x i32> %conv, <8 x i32> %pmaddwd)
+  %elt.min = call <8 x i32> @llvm.umin.v8i32(<8 x i32> %psign, <8 x i32> %elt.abs)
+  %vecext = extractelement <8 x i32> %elt.min, i64 0
+  ret i32 %vecext
+}

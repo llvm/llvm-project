@@ -2185,9 +2185,11 @@ static Value *simplifyX86psign(const IntrinsicInst &II,
   Value *Sign = II.getArgOperand(1);
 
   // PSIGN(X, X) is equivalent to abs(X).
-  if (Vec == Sign)
+  if (Vec == Sign) {
+    Builder.SetInsertPoint(const_cast<IntrinsicInst *>(&II));
     return Builder.CreateBinaryIntrinsic(Intrinsic::abs, Vec,
                                          Builder.getFalse());
+  }
 
   // PSIGN(X, 0) produces zero.
   if (match(Sign, m_Zero()))
@@ -2202,8 +2204,10 @@ static Value *simplifyX86psign(const IntrinsicInst &II,
     return Constant::getNullValue(II.getType());
 
   // All demanded sign elements are negative.
-  if (Known.isNegative())
+  if (Known.isNegative()) {
+    Builder.SetInsertPoint(const_cast<IntrinsicInst *>(&II));
     return Builder.CreateNeg(Vec);
+  }
 
   // All demanded sign elements are positive.
   // A known set bit guarantees that none of them is zero.
