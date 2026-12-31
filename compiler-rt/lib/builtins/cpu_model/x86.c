@@ -243,8 +243,9 @@ enum ProcessorFeatures {
   FEATURE_AMX_MOVRS,
   FEATURE_AVX512BMM,
   FEATURE_AVX10_V2_AUX,
-  FEATURE_AVX10_V1_AUX = 126,
-  FEATURE_AVX10_3 = 127,
+  FEATURE_ACEV1,
+  FEATURE_AVX10_V1_AUX,
+  FEATURE_AVX10_3,
   CPU_FEATURE_MAX
 };
 
@@ -1004,6 +1005,7 @@ static void getAvailableFeatures(unsigned ECX, unsigned EDX, unsigned MaxLeaf,
   bool HasXSave = ((ECX >> 27) & 1) && !getX86XCR0(&EAX, &EDX);
   bool HasAMXSave = HasXSave && ((EAX & AMXBits) == AMXBits);
   bool HasAPXSave = HasXSave && ((EAX >> 19) & 1);
+  bool HasACESave = HasAMXSave && ((EAX >> 20) & 1);
 
   if (HasAVXSave)
     setFeature(FEATURE_AVX);
@@ -1146,6 +1148,7 @@ static void getAvailableFeatures(unsigned ECX, unsigned EDX, unsigned MaxLeaf,
   if (HasLeaf7Subleaf1 && ((EDX >> 21) & 1) && HasAPXSave)
     setFeature(FEATURE_APXF);
   bool HasAVX10 = HasLeaf7Subleaf1 && ((EDX >> 19) & 1);
+  bool HasACE = HasLeaf7Subleaf1 && ((ECX >> 11) & 1) && HasACESave;
 
   unsigned MaxLevel = 0;
   getX86CpuIDAndInfo(0, &MaxLevel, &EBX, &ECX, &EDX);
@@ -1188,6 +1191,15 @@ static void getAvailableFeatures(unsigned ECX, unsigned EDX, unsigned MaxLeaf,
       }
     }
   }
+
+  bool HasLeaf1DSubleaf2 =
+      HasACE && MaxLevel >= 0x1d &&
+      !getX86CpuIDAndInfoEx(0x1d, 0x2, &EAX, &EBX, &ECX, &EDX);
+  int ACEVer = HasLeaf1DSubleaf2 ? (EAX & 0xff) : 0;
+  // ACE v1: AVX10_V1_AUX, AVX10_V2_AUX, AVX-512 state and ACE_VSN >= 1.
+  if (ACEVer >= 1 && HasAVX512Save && hasFeature(FEATURE_AVX10_V1_AUX) &&
+      hasFeature(FEATURE_AVX10_V2_AUX))
+    setFeature(FEATURE_ACEV1);
 
   unsigned MaxExtLevel = 0;
   getX86CpuIDAndInfo(0x80000000, &MaxExtLevel, &EBX, &ECX, &EDX);

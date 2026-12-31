@@ -201,6 +201,10 @@ int __attribute__((target("default"))) avx10v2aux_mv(void);
 // expected-error@+1 {{function multiversioning doesn't support feature 'avx10v2aux'}}
 int __attribute__((target("avx10v2aux"))) avx10v2aux_mv(void);
 
+int __attribute__((target("default"))) acev1_mv(void);
+// expected-error@+1 {{function multiversioning doesn't support feature 'acev1'}}
+int __attribute__((target("acev1"))) acev1_mv(void);
+
 int __attribute__((target("default"))) avx10vpmldsabflydq_mv(void);
 // expected-error@+1 {{function multiversioning doesn't support feature 'avx10vpmldsabflydq'}}
 int __attribute__((target("avx10vpmldsabflydq"))) avx10vpmldsabflydq_mv(void);
