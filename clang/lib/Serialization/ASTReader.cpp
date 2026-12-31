@@ -836,10 +836,24 @@ static bool checkPreprocessorOptions(
       StringRef MacroName = ExistingMacroNames[I];
       std::pair<StringRef, bool> Existing = ExistingMacros[MacroName];
 
+      auto AddToSuggestedPredefines = [&]() {
+        if (Existing.second) {
+          SuggestedPredefines += "#undef ";
+          SuggestedPredefines += MacroName.str();
+          SuggestedPredefines += '\n';
+        } else {
+          SuggestedPredefines += "#define ";
+          SuggestedPredefines += MacroName.str();
+          SuggestedPredefines += ' ';
+          SuggestedPredefines += Existing.first.str();
+          SuggestedPredefines += '\n';
+        }
+      };
+
       // Check whether we know anything about this macro name or not.
       llvm::StringMap<std::pair<StringRef, bool /*IsUndef*/>>::iterator Known =
           ASTFileMacros.find(MacroName);
-      if (Validation == OptionValidateNone || Known == ASTFileMacros.end()) {
+      if (Known == ASTFileMacros.end()) {
         if (Validation == OptionValidateStrictMatches) {
           // If strict matches are requested, don't tolerate any extra defines
           // on the command line that are missing in the AST file.
@@ -853,17 +867,22 @@ static bool checkPreprocessorOptions(
         // AST file. If so, we should reject the AST file. Unfortunately, this
         // information isn't in the control block. What shall we do about it?
 
-        if (Existing.second) {
-          SuggestedPredefines += "#undef ";
-          SuggestedPredefines += MacroName.str();
-          SuggestedPredefines += '\n';
-        } else {
-          SuggestedPredefines += "#define ";
-          SuggestedPredefines += MacroName.str();
-          SuggestedPredefines += ' ';
-          SuggestedPredefines += Existing.first.str();
-          SuggestedPredefines += '\n';
-        }
+        AddToSuggestedPredefines();
+        continue;
+      }
+
+      // If the macro was #undef'd in both, or if the macro bodies are
+      // identical, it was already processed when building the AST file.
+      if (Existing.second == Known->second.second &&
+          (Existing.second || Existing.first == Known->second.first)) {
+        ASTFileMacros.erase(Known);
+        continue;
+      }
+
+      // When validation is disabled, let differing command-line macros override
+      // those from the AST file.
+      if (Validation == OptionValidateNone) {
+        AddToSuggestedPredefines();
         continue;
       }
 
@@ -875,13 +894,6 @@ static bool checkPreprocessorOptions(
               << MacroName << Known->second.second << ModuleFilename;
         }
         return true;
-      }
-
-      // If the macro was #undef'd in both, or if the macro bodies are
-      // identical, it's fine.
-      if (Existing.second || Existing.first == Known->second.first) {
-        ASTFileMacros.erase(Known);
-        continue;
       }
 
       // The macro bodies differ; complain.
