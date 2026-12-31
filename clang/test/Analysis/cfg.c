@@ -150,7 +150,7 @@ void vla_pointer_in_sizeof(int x) {
   // Do add 'x'
   sizeof(int (*)[x]);
 
-  // Nothing to add, 'x' isn't evaluate
+  // Nothing to add, 'x' isn't evaluated
   sizeof(void (*)(int[x]));
 }
 
