@@ -16,6 +16,7 @@
 
 #include "MCTargetDesc/SystemZMCTargetDesc.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -264,6 +265,10 @@ class SystemZPostRewritePass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createSystemZPostRewriteLegacyPass(SystemZTargetMachine &TM);

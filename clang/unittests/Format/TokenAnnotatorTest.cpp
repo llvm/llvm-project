@@ -4405,6 +4405,44 @@ TEST_F(TokenAnnotatorTest, FunctionTryBlock) {
   EXPECT_TOKEN(Tokens[20], tok::l_brace, TT_LambdaLBrace);
   EXPECT_TOKEN(Tokens[31], tok::comma, TT_CtorInitializerComma);
   EXPECT_TOKEN(Tokens[36], tok::l_brace, TT_FunctionLBrace);
+
+  Tokens = annotate("Foo::Foo() try : ns::Base<int>(0), bar{1} {\n"
+                    "} catch (...) {\n"
+                    "}");
+  ASSERT_EQ(Tokens.size(), 30u) << Tokens;
+  EXPECT_TOKEN(Tokens[6], tok::colon, TT_CtorInitializerColon);
+  EXPECT_TOKEN(Tokens[10], tok::less, TT_TemplateOpener);
+  EXPECT_TOKEN(Tokens[12], tok::greater, TT_TemplateCloser);
+  EXPECT_TOKEN(Tokens[16], tok::comma, TT_CtorInitializerComma);
+  EXPECT_TOKEN(Tokens[21], tok::l_brace, TT_FunctionLBrace);
+
+  Tokens = annotate("Foo::Foo() try : ::ns::Base{0}, bar(1) {\n"
+                    "} catch (...) {\n"
+                    "}");
+  ASSERT_EQ(Tokens.size(), 28u) << Tokens;
+  EXPECT_TOKEN(Tokens[6], tok::colon, TT_CtorInitializerColon);
+  EXPECT_TOKEN(Tokens[14], tok::comma, TT_CtorInitializerComma);
+  EXPECT_TOKEN(Tokens[19], tok::l_brace, TT_FunctionLBrace);
+
+  Tokens = annotate("Foo::Foo() try : Base<T, C<T>>{0}, bar(1) {\n"
+                    "} catch (...) {\n"
+                    "}");
+  ASSERT_EQ(Tokens.size(), 33u) << Tokens;
+  EXPECT_TOKEN(Tokens[6], tok::colon, TT_CtorInitializerColon);
+  EXPECT_TOKEN(Tokens[8], tok::less, TT_TemplateOpener);
+  EXPECT_TOKEN(Tokens[12], tok::less, TT_TemplateOpener);
+  EXPECT_TOKEN(Tokens[14], tok::greater, TT_TemplateCloser);
+  EXPECT_TOKEN(Tokens[15], tok::greater, TT_TemplateCloser);
+  EXPECT_TOKEN(Tokens[19], tok::comma, TT_CtorInitializerComma);
+  EXPECT_TOKEN(Tokens[24], tok::l_brace, TT_FunctionLBrace);
+
+  Tokens = annotate("Foo::Foo() try : Ts(0)..., bar{1} {\n"
+                    "} catch (...) {\n"
+                    "}");
+  ASSERT_EQ(Tokens.size(), 26u) << Tokens;
+  EXPECT_TOKEN(Tokens[6], tok::colon, TT_CtorInitializerColon);
+  EXPECT_TOKEN(Tokens[12], tok::comma, TT_CtorInitializerComma);
+  EXPECT_TOKEN(Tokens[17], tok::l_brace, TT_FunctionLBrace);
 }
 
 TEST_F(TokenAnnotatorTest, TypenameMacro) {

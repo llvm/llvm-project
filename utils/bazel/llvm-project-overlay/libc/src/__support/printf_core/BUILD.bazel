@@ -142,7 +142,10 @@ libc_support_library(
         ":printf_core_structs",
         "//libc/hdr:errno_macros",
         "//libc/src/__support:error_or",
+        "//libc/src/__support:libc_assert",
         "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
         "//libc/src/__support/macros/properties:architectures",
     ],
 )

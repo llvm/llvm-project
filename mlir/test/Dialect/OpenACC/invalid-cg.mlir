@@ -265,3 +265,70 @@ func.func @reduction_destroy_empty_region(%arg0: memref<i32>) {
   "acc.reduction_destroy"(%arg0) ({}) : (memref<i32>) -> ()
   return
 }
+
+// -----
+
+func.func @mapped_value_outside_kernel_environment(%d: !llvm.ptr) {
+  %present = acc.present varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  // expected-error@+1 {{must be nested within an acc.kernel_environment}}
+  %buffer = acc.mapped_value %present : !llvm.ptr
+  return
+}
+
+// -----
+
+func.func @mapped_value_inside_kernel_environment(%d: !llvm.ptr) {
+  acc.kernel_environment {
+    %present = acc.present varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+    // expected-error@+1 {{var must be defined outside the enclosing acc.kernel_environment}}
+    %buffer = acc.mapped_value %present : !llvm.ptr
+  }
+  return
+}
+
+// -----
+
+func.func @mapped_value_not_a_data_entry(%d: !llvm.ptr) {
+  acc.kernel_environment {
+    // expected-error@+1 {{var must be defined by a data entry operation}}
+    %buffer = acc.mapped_value %d : !llvm.ptr
+  }
+  return
+}
+
+// -----
+
+func.func @mapped_value_of_deviceptr(%d: !llvm.ptr) {
+  %dev = acc.deviceptr varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.kernel_environment dataOperands(%dev : !llvm.ptr) {
+    // expected-error@+1 {{var must not be a deviceptr operand}}
+    %buffer = acc.mapped_value %dev : !llvm.ptr
+  }
+  return
+}
+
+// -----
+
+func.func @mapped_value_lookup_only_of_data_operand(%d: !llvm.ptr, %cond: i1) {
+  %present = acc.present varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.kernel_environment dataOperands(%present : !llvm.ptr) {
+    // expected-error@+1 {{lookup_only requires a var that is not a data operand of the enclosing acc.kernel_environment}}
+    %buffer = acc.mapped_value %present lookup_only(%cond) : !llvm.ptr
+  }
+  return
+}
+
+// -----
+
+func.func @mapped_value_lookup_only_inside_kernel_environment(%d: !llvm.ptr) {
+  %copy = acc.copyin varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.data dataOperands(%copy : !llvm.ptr) {
+    acc.kernel_environment {
+      %true = arith.constant true
+      // expected-error@+1 {{lookup_only must be defined outside the enclosing acc.kernel_environment}}
+      %buffer = acc.mapped_value %copy lookup_only(%true) : !llvm.ptr
+    }
+    acc.terminator
+  }
+  return
+}

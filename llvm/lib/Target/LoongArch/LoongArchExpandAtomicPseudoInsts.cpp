@@ -18,6 +18,7 @@
 #include "LoongArchTargetMachine.h"
 
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -40,6 +41,10 @@ public:
 
   StringRef getPassName() const override {
     return LoongArch_EXPAND_ATOMIC_PSEUDO_NAME;
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -877,6 +882,8 @@ bool LoongArchExpandAtomicPseudoLegacy::runOnMachineFunction(
 PreservedAnalyses
 LoongArchExpandAtomicPseudoPass::run(MachineFunction &MF,
                                      MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   return expandAtomicPseudo(MF) ? getMachineFunctionPassPreservedAnalyses()
                                 : PreservedAnalyses::all();
 }

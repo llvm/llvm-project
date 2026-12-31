@@ -144,7 +144,6 @@ add_llvm_target(AMDGPUCodeGen
   SIFixVGPRCopies.cpp
   SIFoldOperands.cpp
   SIFormMemoryClauses.cpp
-  SIFrameLowering.cpp
   SIInsertAsyncBarrierArriveWorkaround.cpp
   SIInsertHardClauses.cpp
   SIInsertWaitcnts.cpp
