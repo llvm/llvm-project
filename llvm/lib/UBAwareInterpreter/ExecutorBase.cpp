@@ -313,6 +313,8 @@ unsigned ExecutorBase::getIntSize() const {
 }
 
 void ExecutorBase::dumpStackTrace() const {
+  if (!CurrentFrame)
+    return;
   errs() << "Stacktrace:\n";
   const Frame *TheFrame = CurrentFrame;
   unsigned Index = 0;

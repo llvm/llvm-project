@@ -167,7 +167,7 @@ std::optional<Value *> InstCombiner::targetSimplifyDemandedUseBitsIntrinsic(
 std::optional<Value *> InstCombiner::targetSimplifyDemandedVectorEltsIntrinsic(
     IntrinsicInst &II, APInt DemandedElts, APInt &PoisonElts,
     APInt &PoisonElts2, APInt &PoisonElts3,
-    std::function<void(Instruction *, unsigned, APInt, APInt &)>
+    std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
         SimplifyAndSetOp) {
   // Handle target specific intrinsics
   if (II.getCalledFunction()->isTargetIntrinsic()) {
@@ -1812,6 +1812,11 @@ Instruction *InstCombinerImpl::foldFBinOpOfIntCasts(BinaryOperator &BO) {
 
   if (!match(BO.getOperand(1), m_Constant(Op1FpC)) &&
       !match(BO.getOperand(1), m_IToFP(m_Value(IntOps[1]))))
+    return nullptr;
+
+  // If no operand cast goes away, the fold only adds an instruction.
+  if (!BO.getOperand(0)->hasOneUser() &&
+      (Op1FpC || !BO.getOperand(1)->hasOneUser()))
     return nullptr;
 
   // Cache KnownBits a bit to potentially save some analysis.

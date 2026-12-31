@@ -348,6 +348,10 @@ public:
     return ID == RTLIB::Variable || ID == RTLIB::ThreadLocalVariable;
   }
 
+  /// \returns true if \p LibcallImpl is declared as a variadic function, which
+  /// includes functions without a known signature.
+  LLVM_ABI static bool isVarArg(RTLIB::RuntimeSymbol LibcallImpl);
+
   /// \returns true if \p LibcallImpl is a thread local variable.
   static bool isThreadLocalVariable(RTLIB::RuntimeSymbol LibcallImpl) {
     return SignatureTable[SignatureOffset[LibcallImpl]] ==

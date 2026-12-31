@@ -294,6 +294,12 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
     setOperationAction(ISD::SREM, VT, Expand);
     setOperationAction(ISD::UREM, VT, Expand);
   }
+  // Though legal, no ISel exists for i8/i16 ?MUL_LOHI, and the i32 form is
+  // faster anyway.
+  for (auto VT : {MVT::i8, MVT::i16}) {
+    setOperationPromotedToType(ISD::SMUL_LOHI, VT, MVT::i32);
+    setOperationPromotedToType(ISD::UMUL_LOHI, VT, MVT::i32);
+  }
 
   setOperationAction(ISD::BR_JT            , MVT::Other, Expand);
   setOperationAction(ISD::BRCOND           , MVT::Other, Custom);
@@ -2635,16 +2641,18 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
 
   // Partial reductions that map onto the dot product instructions:
   //   vpdpbusd / vpdpwssd (AVX512-VNNI, AVX-VNNI)
-  //   vpdpbssd / vpdpbuud (AVX-VNNI-INT8, AVX10.2)
-  //   vpdpwsud / vpdpwuud (AVX-VNNI-INT16, AVX10.2)
+  //   vpdpbssd / vpdpbuud (AVX-VNNI-INT8, AVX10_V1_AUX)
+  //   vpdpwsud / vpdpwuud (AVX-VNNI-INT16, AVX10_V1_AUX)
   //   vdpbf16ps (AVX512-BF16)
   //   vdpphps (AVX10.2)
   // 512-bit shapes are split in two when only the VEX encoding is available.
   // Without VNNI, the signed i16 dot product uses pmaddwd + paddd instead.
   if (!Subtarget.useSoftFloat()) {
     bool HasVNNI = Subtarget.hasVNNI() || Subtarget.hasAVXVNNI();
-    bool HasVNNIINT8 = Subtarget.hasAVXVNNIINT8() || Subtarget.hasAVX10_2();
-    bool HasVNNIINT16 = Subtarget.hasAVXVNNIINT16() || Subtarget.hasAVX10_2();
+    bool HasVNNIINT8 =
+        Subtarget.hasAVXVNNIINT8() || Subtarget.hasAVX10_V1_AUX();
+    bool HasVNNIINT16 =
+        Subtarget.hasAVXVNNIINT16() || Subtarget.hasAVX10_V1_AUX();
     for (MVT AccVT : {MVT::v4i32, MVT::v8i32, MVT::v16i32}) {
       if (AccVT == MVT::v16i32 && !Subtarget.useAVX512Regs())
         break;
@@ -2944,8 +2952,8 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
   MaxLoadsPerMemcmp = 2;
   MaxLoadsPerMemcmpOptSize = 2;
 
-  // Default loop alignment, which can be replaced by -align-loops or the
-  // "align-loops" function attribute and raised by llvm.loop.align metadata.
+  // Default loop alignment, which can be replaced by the "align-loops"
+  // function attribute and raised by llvm.loop.align metadata.
   setPrefLoopAlignment(Align(16));
 
   // An out-of-order CPU can speculatively execute past a predictable branch,
@@ -13049,7 +13057,7 @@ static SDValue lowerShuffleAsSpecificExtension(const SDLoc &DL, MVT VT,
 
   // The SSE4A EXTRQ instruction can efficiently extend the first 2 lanes
   // to 64-bits.
-  if ((Scale * EltBits) == 64 && EltBits < 32 && Subtarget.hasSSE4A()) {
+  if ((Scale * EltBits) == 64 && EltBits < 32 && Subtarget.useSSE4A()) {
     assert(NumElements == (int)Mask.size() && "Unexpected shuffle mask size!");
     assert(VT.is128BitVector() && "Unexpected vector width!");
 
@@ -15081,7 +15089,7 @@ static SDValue lowerV8I16Shuffle(const SDLoc &DL, ArrayRef<int> Mask,
     return Shift;
 
   // See if we can use SSE4A Extraction / Insertion.
-  if (Subtarget.hasSSE4A())
+  if (Subtarget.useSSE4A())
     if (SDValue V = lowerShuffleWithSSE4A(DL, MVT::v8i16, V1, V2, Mask,
                                           Zeroable, DAG))
       return V;
@@ -15338,7 +15346,7 @@ static SDValue lowerV16I8Shuffle(const SDLoc &DL, ArrayRef<int> Mask,
     return V;
 
   // See if we can use SSE4A Extraction / Insertion.
-  if (Subtarget.hasSSE4A())
+  if (Subtarget.useSSE4A())
     if (SDValue V = lowerShuffleWithSSE4A(DL, MVT::v16i8, V1, V2, Mask,
                                           Zeroable, DAG))
       return V;
@@ -35283,13 +35291,13 @@ static SDValue LowerPARTIAL_REDUCE_MLA(SDValue Op,
       Has512 = Subtarget.hasVNNI();
     } else {
       Opc = X86ISD::VPDPWSUD;
-      Has512 = Subtarget.hasAVX10_2();
+      Has512 = Subtarget.hasAVX10_V1_AUX();
     }
     break;
   case ISD::PARTIAL_REDUCE_SMLA:
     if (IsI8) {
       Opc = X86ISD::VPDPBSSD;
-      Has512 = Subtarget.hasAVX10_2();
+      Has512 = Subtarget.hasAVX10_V1_AUX();
     } else {
       Opc = X86ISD::VPDPWSSD;
       Has512 = Subtarget.hasVNNI();
@@ -35297,7 +35305,7 @@ static SDValue LowerPARTIAL_REDUCE_MLA(SDValue Op,
     break;
   case ISD::PARTIAL_REDUCE_UMLA:
     Opc = IsI8 ? X86ISD::VPDPBUUD : X86ISD::VPDPWUUD;
-    Has512 = Subtarget.hasAVX10_2();
+    Has512 = Subtarget.hasAVX10_V1_AUX();
     break;
   }
 
@@ -42267,7 +42275,7 @@ static SDValue combineX86ShuffleChain(
   IntMaskVT = MVT::getVectorVT(IntMaskVT, NumMaskElts);
 
   // Annoyingly, SSE4A instructions don't map into the above match helpers.
-  if (Subtarget.hasSSE4A() && AllowIntDomain && RootSizeInBits == 128) {
+  if (Subtarget.useSSE4A() && AllowIntDomain && RootSizeInBits == 128) {
     uint64_t BitLen, BitIdx;
     if (matchShuffleAsEXTRQ(IntMaskVT, V1, V2, Mask, BitLen, BitIdx,
                             Zeroable)) {
@@ -51314,7 +51322,7 @@ static SDValue combineSetCCMOVMSK(SDValue EFLAGS, X86::CondCode &CC,
 
   // MOVMSK(SHUFFLE(X,u)) -> MOVMSK(X) iff every element is referenced.
   if (NumElts <= CmpBits) {
-    if (SDValue VecSrc = peekThroughCompletePermute(Vec, DAG)) {
+    if (SDValue VecSrc = removeUnnecessaryPermutes(SDLoc(Vec), Vec, DAG)) {
       SDLoc DL(EFLAGS);
       SDValue Result = DAG.getBitcast(VecVT, VecSrc);
       Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);

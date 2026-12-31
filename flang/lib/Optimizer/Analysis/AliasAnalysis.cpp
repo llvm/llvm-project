@@ -111,41 +111,6 @@ static bool isPrivateArg(omp::BlockArgOpenMPOpInterface &argIface,
   return false;
 }
 
-/// Classify `mappedValue` when defined by OpenACC mapping op `accOp`.
-/// Private-like ops use `SourceKind::Allocate`; other data clauses use
-/// `getSourceFn` on the mapped host variable (`mlir::acc::getVar`).
-static fir::AliasAnalysis::Source getSourceForACCMappedValue(
-    mlir::Value mappedValue, mlir::Operation *accOp,
-    llvm::function_ref<fir::AliasAnalysis::Source(mlir::Value)> getSourceFn,
-    bool originIsData,
-    fir::AliasAnalysis::Source::Attributes accumulatedAttrs) {
-  assert(accOp && "OpenACC mapping op required");
-  // Private-like ops use SourceKind::Allocate.
-  if (mlir::isa<mlir::acc::ReductionInitOp, mlir::acc::PrivateOp,
-                mlir::acc::FirstprivateOp, mlir::acc::FirstprivateMapInitialOp>(
-          accOp))
-    return {{mappedValue, nullptr, originIsData},
-            fir::AliasAnalysis::SourceKind::Allocate,
-            mappedValue.getType(),
-            accumulatedAttrs,
-            /*approximateSource=*/false,
-            /*accessPath=*/{},
-            /*isCapturedInInternalProcedure=*/false,
-            /*scopedOrigins=*/{}};
-
-  // Not private-like: classify using the corresponding host variable's source.
-  //
-  // Caveat: with discrete device memory, host and device copies do not alias
-  // even when this path makes them look related. Alias analysis here is usually
-  // about two values *inside* a compute region, not host-vs-device pointer
-  // queries, so using the host source remains a reasonable tradeoff for
-  // disambiguating in-region uses. Finer modeling would require extending
-  // AliasAnalysis::Source (with address space) and teaching AA to use it.
-  fir::AliasAnalysis::Source source = getSourceFn(mlir::acc::getVar(accOp));
-  source.attributes |= accumulatedAttrs;
-  return source;
-}
-
 /// Predecessor SSA values that may define a result of \p branch when control
 /// continues in the parent region (same mapping as
 /// `LocalAliasAnalysis::collectUnderlyingAddressValues2` for
@@ -1887,7 +1852,6 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
       break;
     }
     ty = opResult.getType();
-    std::optional<AliasAnalysis::Source> accSourceReturn;
     std::optional<AliasAnalysis::Source> regionBranchReturn;
     llvm::TypeSwitch<Operation *>(defOp)
         .Case([&](hlfir::AsExprOp op) {
@@ -2368,14 +2332,29 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
             followBoxData = true;
         })
         .Case<ACC_DATA_ENTRY_AND_INIT_OPS>([&](auto op) {
-          accSourceReturn = getSourceForACCMappedValue(
-              v, op.getOperation(),
-              [&](mlir::Value x) {
-                return getSource(x, getLastInstantiationPoint,
-                                 collectScopedOrigins);
-              },
-              followingData, attributes);
-          breakFromLoop = true;
+          // Private-like ops allocate fresh storage. Other data clauses step to
+          // the mapped host variable in place so loop state such as
+          // followBoxData is preserved.
+          if (mlir::isa<mlir::acc::ReductionInitOp, mlir::acc::PrivateOp,
+                        mlir::acc::FirstprivateOp,
+                        mlir::acc::FirstprivateMapInitialOp>(
+                  op.getOperation())) {
+            type = SourceKind::Allocate;
+            breakFromLoop = true;
+            return;
+          }
+          // Not private-like: classify using the corresponding host variable's
+          // source.
+          //
+          // Caveat: with discrete device memory, host and device copies do not
+          // alias even when this path makes them look related. Alias analysis
+          // here is usually about two values *inside* a compute region, not
+          // host-vs-device pointer queries, so using the host source remains a
+          // reasonable tradeoff for disambiguating in-region uses. Finer
+          // modeling would require extending AliasAnalysis::Source (with
+          // address space) and teaching AA to use it.
+          v = mlir::acc::getVar(op.getOperation());
+          defOp = v ? v.getDefiningOp() : nullptr;
         })
         .Case([&](mlir::RegionBranchOpInterface branch) {
           llvm::SmallVector<mlir::Value, 4> predecessors;
@@ -2430,8 +2409,6 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
         });
     if (regionBranchReturn)
       return *regionBranchReturn;
-    if (accSourceReturn)
-      return *accSourceReturn;
 
     if (!breakFromLoop && v) {
       // If we have reached a pass-through block argument, walk past it so
