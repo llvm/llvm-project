@@ -3,10 +3,10 @@
 ; RUN:     -verify-machineinstrs -verify-regalloc < %s | FileCheck %s
 
 ; The fast allocator folds this "=&rm" output to a stack slot, since the six
-; "r" inputs and the clobbers leave no register for it. The reload of %r after
-; the callbr only covers the fallthrough path: on the indirect path, %r must
-; come from the slot the asm wrote, which has to be %r's own spill slot, so
-; that the indirect block's ordinary reload of %r finds it.
+; "r" inputs and the clobbers leave no register for it. Nothing after the asm
+; in its block reads %r, so %r isn't reloaded after it: a successor that uses
+; %r reloads it from its spill slot, as it does any value from another block,
+; so the slot the asm writes has to be %r's own.
 define i64 @test_callbr_rm_indirect_use(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f) {
 ; CHECK-LABEL: test_callbr_rm_indirect_use:
 ; CHECK:       # %bb.0: # %entry
@@ -28,12 +28,10 @@ define i64 @test_callbr_rm_indirect_use(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, 
 ; CHECK-NEXT:    .cfi_offset %r14, -32
 ; CHECK-NEXT:    .cfi_offset %r15, -24
 ; CHECK-NEXT:    .cfi_offset %rbp, -16
-; CHECK-NEXT:    movq %rdi, -8(%rsp) # 8-byte Spill
+; CHECK-NEXT:    movq %rdi, -16(%rsp) # 8-byte Spill
 ; CHECK-NEXT:    #APP # 8-byte Folded Spill
-; CHECK-NEXT:    # -16(%rsp) %rdi %rsi %rdx %rcx %r8 %r9 .LBB0_3
+; CHECK-NEXT:    # -8(%rsp) %rdi %rsi %rdx %rcx %r8 %r9 .LBB0_3
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    movq -16(%rsp), %rax # 8-byte Reload
-; CHECK-NEXT:    movq %rax, -16(%rsp) # 8-byte Spill
 ; CHECK-NEXT:  # %bb.1: # %fallthrough
 ; CHECK-NEXT:    xorl %eax, %eax
 ; CHECK-NEXT:    # kill: def $rax killed $eax
@@ -55,8 +53,8 @@ define i64 @test_callbr_rm_indirect_use(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, 
 ; CHECK-NEXT:    # %indirect
 ; CHECK-NEXT:    # Label of block must be emitted
 ; CHECK-NEXT:    .cfi_def_cfa_offset 56
-; CHECK-NEXT:    movq -16(%rsp), %rax # 8-byte Reload
-; CHECK-NEXT:    movq -8(%rsp), %rcx # 8-byte Reload
+; CHECK-NEXT:    movq -8(%rsp), %rax # 8-byte Reload
+; CHECK-NEXT:    movq -16(%rsp), %rcx # 8-byte Reload
 ; CHECK-NEXT:    addq %rcx, %rax
 ; CHECK-NEXT:    jmp .LBB0_2
 entry:
