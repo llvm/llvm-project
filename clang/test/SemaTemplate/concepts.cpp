@@ -728,6 +728,7 @@ template <auto N>
 struct A {
     using F = int(int);
     operator F*() requires N { return f1; } // expected-note{{conversion candidate 'operator int (*)(int)' not viable: constraints not satisfied}}
+    // expected-note@-1 {{because 'false' evaluated to false}}
 };
 int i = A<true>{}(0);
 int j = A<false>{}(0); // expected-error{{no matching function for call to object of type 'A<false>'}}
