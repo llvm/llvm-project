@@ -899,13 +899,12 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     return FPSize > 2 * IntSize;
   };
 
-  // FP elements less than half the integer width are converted to f32 first
-  // and then rounded with vfncvt.f.f.w. The double rounding is innocuous,
-  // because f32 has at least twice the precision of f16 plus two bits.
+  // Integers wider than 32 bits are converted to f16 through f32. Every integer
+  // in the f16 range fits exactly in f32, so only the second conversion rounds.
+  // bf16 would need round to odd, so it is not handled here.
   LegalityPredicate IToFPNarrowVecPred = [=](const LegalityQuery &Query) {
-    unsigned FPSize = Query.Types[0].getScalarSizeInBits();
     unsigned IntSize = Query.Types[1].getScalarSizeInBits();
-    return 2 * FPSize < IntSize;
+    return Query.Types[0].getElementType() == f16 && IntSize > 32;
   };
 
   getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
