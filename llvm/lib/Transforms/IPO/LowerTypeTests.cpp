@@ -823,6 +823,7 @@ class LowerTypeTestsModule {
   }
 
   void maybeReplaceComdat(Function *F, StringRef OriginalName);
+  void maybeRemoveComdat(GlobalVariable *GV);
 
 public:
   LowerTypeTestsModule(Module &M, ModuleAnalysisManager &AM,
@@ -1145,6 +1146,7 @@ void LowerTypeTestsModule::buildBitSetsFromGlobalVariables(
   // to the original globals with references to the aliases.
   for (unsigned I = 0; I != Globals.size(); ++I) {
     GlobalVariable *GV = cast<GlobalVariable>(Globals[I]->getGlobal());
+    maybeRemoveComdat(GV);
 
     // Multiply by 2 to account for padding elements.
     Constant *CombinedGlobalIdxs[] = {ConstantInt::get(Int32Ty, 0),
@@ -1350,6 +1352,29 @@ void LowerTypeTestsModule::maybeReplaceComdat(Function *F,
         GO.setComdat(NewComdat);
     }
   }
+}
+
+void LowerTypeTestsModule::maybeRemoveComdat(GlobalVariable *GV) {
+  // For COFF, the key of a COMDAT is the global value that has the name of the
+  // COMDAT. The key, or the object that the key is an alias of, must be a
+  // member of the COMDAT. GV moves into the combined global, and the combined
+  // global is in no COMDAT. If GV is this member, the key is then not in the
+  // COMDAT, and the code generator cannot emit the members that stay.
+  //
+  // Thus remove the COMDAT from all members. The members do not use the COMDAT
+  // for deduplication, because COMDAT resolution and symbol resolution occur
+  // before LTO. Without the COMDAT, the linker does not discard a member that
+  // has an explicit section. If this member refers to GV, the linker also does
+  // not discard the combined global.
+  Comdat *C = GV->getComdat();
+  if (!C || ObjectFormat != Triple::COFF)
+    return;
+  const GlobalValue *Key = M.getNamedValue(C->getName());
+  if (!Key || Key->getAliaseeObject() != GV)
+    return;
+  // setComdat() changes the set of users. Thus the loop uses a copy of the set.
+  for (GlobalObject *GO : to_vector(C->getUsers()))
+    GO->setComdat(nullptr);
 }
 
 // ThinLTO backend: the function F has a jump table entry; update this module
