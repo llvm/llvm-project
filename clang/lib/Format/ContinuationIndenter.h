@@ -242,7 +242,8 @@ struct ParenState {
         ObjCSelectorNameFound(false), HasMultipleNestedBlocks(false),
         NestedBlockInlined(false), IsInsideObjCArrayLiteral(false),
         IsCSharpGenericTypeConstraint(false), IsChainedConditional(false),
-        IsWrappedConditional(false), UnindentOperator(false) {}
+        IsWrappedConditional(false), WrappedAtQuestion(false),
+        UnindentOperator(false) {}
 
   /// The token opening this parenthesis level, or nullptr if this level is
   /// opened by fake parenthesis.
@@ -390,6 +391,10 @@ struct ParenState {
   /// mark)
   bool IsWrappedConditional : 1;
 
+  /// \c true if this conditional expression was wrapped at its `?`: before it
+  /// with `BreakBeforeTernaryOperators`, after it otherwise.
+  bool WrappedAtQuestion : 1;
+
   /// Indicates the indent should be reduced by the length of the operator.
   bool UnindentOperator : 1;
 
@@ -442,6 +447,8 @@ struct ParenState {
       return IsChainedConditional;
     if (IsWrappedConditional != Other.IsWrappedConditional)
       return IsWrappedConditional;
+    if (WrappedAtQuestion != Other.WrappedAtQuestion)
+      return WrappedAtQuestion;
     if (UnindentOperator != Other.UnindentOperator)
       return UnindentOperator;
     return Indent < Other.Indent;
@@ -463,6 +470,9 @@ struct LineState {
 
   /// The \c NestingLevel at the start of this line.
   unsigned StartOfLineLevel;
+
+  /// The column of the first token on this line.
+  unsigned StartOfLineColumn;
 
   /// The lowest \c NestingLevel on the current line.
   unsigned LowestLevelOnLine;
@@ -511,6 +521,8 @@ struct LineState {
       return NoContinuation;
     if (StartOfLineLevel != Other.StartOfLineLevel)
       return StartOfLineLevel < Other.StartOfLineLevel;
+    if (StartOfLineColumn != Other.StartOfLineColumn)
+      return StartOfLineColumn < Other.StartOfLineColumn;
     if (LowestLevelOnLine != Other.LowestLevelOnLine)
       return LowestLevelOnLine < Other.LowestLevelOnLine;
     if (StartOfStringLiteral != Other.StartOfStringLiteral)

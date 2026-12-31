@@ -1037,6 +1037,16 @@ template <> struct ScalarEnumerationTraits<FormatStyle::SpacesInParensStyle> {
   }
 };
 
+template <>
+struct ScalarEnumerationTraits<FormatStyle::TernaryOperandIndentStyle> {
+  static void enumeration(IO &IO,
+                          FormatStyle::TernaryOperandIndentStyle &Value) {
+    IO.enumCase(Value, "Align", FormatStyle::TOIS_Align);
+    IO.enumCase(Value, "ContinuationIndent",
+                FormatStyle::TOIS_ContinuationIndent);
+  }
+};
+
 template <> struct ScalarEnumerationTraits<FormatStyle::TrailingCommaStyle> {
   static void enumeration(IO &IO, FormatStyle::TrailingCommaStyle &Value) {
     IO.enumCase(Value, "None", FormatStyle::TCS_None);
@@ -1559,6 +1569,7 @@ template <> struct MappingTraits<FormatStyle> {
                    Style.TableGenBreakInsideDAGArg);
     IO.mapOptional("TabWidth", Style.TabWidth);
     IO.mapOptional("TemplateNames", Style.TemplateNames);
+    IO.mapOptional("TernaryOperandIndent", Style.TernaryOperandIndent);
     IO.mapOptional("TypeNames", Style.TypeNames);
     IO.mapOptional("TypenameMacros", Style.TypenameMacros);
     IO.mapOptional("UseTab", Style.UseTab);
@@ -2092,6 +2103,7 @@ FormatStyle getLLVMStyle(FormatStyle::LanguageKind Language) {
   LLVMStyle.TableGenBreakingDAGArgOperators = {};
   LLVMStyle.TableGenBreakInsideDAGArg = FormatStyle::DAS_DontBreak;
   LLVMStyle.TabWidth = 8;
+  LLVMStyle.TernaryOperandIndent = FormatStyle::TOIS_Align;
   LLVMStyle.UseTab = FormatStyle::UT_Never;
   LLVMStyle.VerilogBreakBetweenInstancePorts = true;
   LLVMStyle.WhitespaceSensitiveMacros.push_back("BOOST_PP_STRINGIZE");
