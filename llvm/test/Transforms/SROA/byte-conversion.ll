@@ -41,6 +41,7 @@ define ptr @byte_to_nonnull_ptr(b64 %x) {
 ; CHECK-LABEL: define ptr @byte_to_nonnull_ptr(
 ; CHECK-SAME: b64 [[X:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b64 [[X]] to ptr
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "nonnull"(ptr [[TMP1]]) ]
 ; CHECK-NEXT:    ret ptr [[TMP1]]
 ;
   %a = alloca b64, align 8

@@ -4,11 +4,9 @@
 ; Make sure that SROA doesn't lose !nonnull when it promotes a byte alloca, so
 ; that the null check folds.
 define i1 @nonnull_ptr_from_byte_alloca(b64 %x) {
-; CHECK-LABEL: define i1 @nonnull_ptr_from_byte_alloca(
+; CHECK-LABEL: define noundef i1 @nonnull_ptr_from_byte_alloca(
 ; CHECK-SAME: b64 [[X:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b64 [[X]] to ptr
-; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[TMP1]], null
-; CHECK-NEXT:    ret i1 [[C]]
+; CHECK-NEXT:    ret i1 false
 ;
   %a = alloca b64, align 8
   store b64 %x, ptr %a, align 8
