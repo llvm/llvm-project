@@ -712,6 +712,8 @@ SampleProfileReaderBinary::readSampleContextAndHashFromTable() {
   auto Context(readSampleContextFromTable(&Idx));
   if (std::error_code EC = Context.getError())
     return EC;
+  if (!MD5SampleContextStart)
+    return std::make_pair(*Context, Context->getHashCode());
   // Since MD5SampleContextStart may point to the profile's file data, need to
   // make sure it is reading the same value on big endian CPU.
   uint64_t Hash = support::endian::read64le(MD5SampleContextStart + Idx);
@@ -1561,11 +1563,8 @@ std::error_code SampleProfileReaderBinary::readNameTable() {
     MD5SampleContextTable.clear();
     if (UseMD5)
       MD5SampleContextTable.reserve(*Size);
-    else
-      // If we are using strings, delay MD5 computation since only a portion of
-      // names are used by top level functions. Use 0 to indicate MD5 value is
-      // to be calculated as no known string has a MD5 value of 0.
-      MD5SampleContextTable.resize(*Size);
+    // For string name tables, skip allocating MD5SampleContextTable and compute
+    // hashes directly when needed.
   }
   for (size_t I = 0; I < *Size; ++I) {
     auto Name(readString());
@@ -1580,7 +1579,7 @@ std::error_code SampleProfileReaderBinary::readNameTable() {
       TableVec.push_back(FunctionId(*Name));
   }
   if (!ProfileIsCS)
-    MD5SampleContextStart = MD5SampleContextTable.data();
+    MD5SampleContextStart = UseMD5 ? MD5SampleContextTable.data() : nullptr;
   if (UseMD5)
     NameTable =
         std::make_unique<MD5SampleProfileNameTable>(std::move(TableVec));
