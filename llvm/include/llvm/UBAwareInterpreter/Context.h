@@ -17,6 +17,8 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/MathExtras.h"
+#include <cassert>
 #include <map>
 #include <optional>
 #include <random>
@@ -366,7 +368,10 @@ public:
   LLVM_ABI ~Context();
 
   void setMemoryLimit(uint64_t Max) { MaxMem = Max; }
-  void setVScale(uint32_t VS) { VScale = VS; }
+  void setVScale(uint32_t VS) {
+    assert(isPowerOf2_32(VS) && "vscale must be a power of 2");
+    VScale = VS;
+  }
   void setMaxSteps(uint32_t MS) { MaxSteps = MS; }
   void setMaxStackDepth(uint32_t Depth) { MaxStackDepth = Depth; }
   void setFusedMultiplyAdd(bool F) { FusedMultiplyAdd = F; }
