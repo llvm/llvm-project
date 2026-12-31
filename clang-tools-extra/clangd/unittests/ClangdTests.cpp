@@ -1029,32 +1029,39 @@ TEST(ClangdTests, PreambleVFSStatCache) {
     }
   };
 
-  llvm::StringMap<unsigned> CountStats;
-  StatRecordingFS FS(CountStats);
-  ErrorCheckingCallbacks DiagConsumer;
-  MockCompilationDatabase CDB;
-  ClangdServer Server(CDB, FS, ClangdServer::optsForTest(), &DiagConsumer);
+  for (llvm::StringRef ExtraFlag : {"", "-fpch-base-dir-is-cwd"}) {
+    SCOPED_TRACE(ExtraFlag);
+    llvm::StringMap<unsigned> CountStats;
+    StatRecordingFS FS(CountStats);
+    ErrorCheckingCallbacks DiagConsumer;
+    MockCompilationDatabase CDB;
+    if (!ExtraFlag.empty())
+      CDB.ExtraClangFlags.push_back(std::string(ExtraFlag));
+    ClangdServer Server(CDB, FS, ClangdServer::optsForTest(), &DiagConsumer);
 
-  auto SourcePath = testPath("foo.cpp");
-  auto HeaderPath = testPath("foo.h");
-  FS.Files[HeaderPath] = "struct TestSym {};";
-  Annotations Code(R"cpp(
-    #include "foo.h"
+    auto SourcePath = testPath("foo.cpp");
+    auto HeaderPath = testPath("foo.h");
+    FS.Files[HeaderPath] = "struct TestSym { int member; };";
+    Annotations Code(R"cpp(
+      #include "foo.h"
 
-    int main() {
-      TestSy^
-    })cpp");
+      int main() {
+        TestSym s;
+        s.mem^
+      })cpp");
 
-  runAddDocument(Server, SourcePath, Code.code());
+    runAddDocument(Server, SourcePath, Code.code());
 
-  unsigned Before = CountStats["foo.h"];
-  EXPECT_GT(Before, 0u);
-  auto Completions = cantFail(runCodeComplete(Server, SourcePath, Code.point(),
-                                              clangd::CodeCompleteOptions()))
-                         .Completions;
-  EXPECT_EQ(CountStats["foo.h"], Before);
-  EXPECT_THAT(Completions,
-              ElementsAre(Field(&CodeCompletion::Name, "TestSym")));
+    unsigned Before = CountStats["foo.h"];
+    EXPECT_GT(Before, 0u);
+    auto Completions =
+        cantFail(runCodeComplete(Server, SourcePath, Code.point(),
+                                 clangd::CodeCompleteOptions()))
+            .Completions;
+    EXPECT_EQ(CountStats["foo.h"], Before);
+    EXPECT_THAT(Completions,
+                ElementsAre(Field(&CodeCompletion::Name, "member")));
+  }
 }
 #endif
 

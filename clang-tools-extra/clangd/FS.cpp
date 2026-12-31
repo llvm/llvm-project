@@ -39,10 +39,12 @@ void PreambleFileStatusCache::update(const llvm::vfs::FileSystem &FS,
 }
 
 std::optional<llvm::vfs::Status>
-PreambleFileStatusCache::lookup(llvm::StringRef File) const {
+PreambleFileStatusCache::lookup(const llvm::vfs::FileSystem &FS,
+                                llvm::StringRef File) const {
   // Canonicalize to match the cached form.
-  // Lookup tends to be first by absolute path, so no need to make absolute.
   llvm::SmallString<256> PathLookup(File);
+  if (FS.makeAbsolute(PathLookup))
+    return std::nullopt;
   llvm::sys::path::remove_dots(PathLookup, /*remove_dot_dot=*/true);
 
   auto I = StatCache.find(PathLookup);
@@ -102,7 +104,7 @@ PreambleFileStatusCache::getConsumingFS(
         : ProxyFileSystem(std::move(FS)), StatCache(StatCache) {}
 
     llvm::ErrorOr<llvm::vfs::Status> status(const llvm::Twine &Path) override {
-      if (auto S = StatCache.lookup(Path.str()))
+      if (auto S = StatCache.lookup(getUnderlyingFS(), Path.str()))
         return *S;
       return getUnderlyingFS().status(Path);
     }
