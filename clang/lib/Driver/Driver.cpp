@@ -854,6 +854,9 @@ static llvm::Triple computeTargetTriple(const Driver &D, StringRef TargetTriple,
         if (Target.getEnvironment() == llvm::Triple::GNUABI64 ||
             Target.getEnvironment() == llvm::Triple::GNUABIN32)
           Target.setEnvironment(llvm::Triple::GNU);
+        else if (Target.getEnvironment() == llvm::Triple::MuslABI64 ||
+                 Target.getEnvironment() == llvm::Triple::MuslABIN32)
+          Target.setEnvironment(llvm::Triple::Musl);
       } else if (ABIName == "n32") {
         Target = Target.get64BitArchVariant();
         if (Target.getEnvironment() == llvm::Triple::GNU ||
@@ -4274,7 +4277,7 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
         getFinalPhase(Args) == phases::Preprocess))
     return HostAction;
 
-  bool UsesLLVMOffloading = Args.hasArg(
+  bool UsesLLVMOffloading = Args.hasFlag(
       options::OPT_foffload_via_llvm, options::OPT_fno_offload_via_llvm, false);
 
   ActionList OffloadActions;
@@ -4644,11 +4647,12 @@ Action *Driver::ConstructPhaseAction(
       }
       return C.MakeAction<BackendJobAction>(Input, Output);
     }
-    // SYCL device compilations produce IR unless the user explicitly requested
-    // device-only assembly output, in which case emit textual SPIR-V.
-    if (Args.hasArg(options::OPT_emit_llvm) ||
-        (TargetDeviceOffloadKind == Action::OFK_SYCL &&
-         !(offloadDeviceOnly() && Args.hasArg(options::OPT_S)))) {
+    // SYCL device code is bitcode, even with -S. Only a device-only compilation
+    // with -S gives text: SPIR-V assembly, or LLVM IR with -emit-llvm.
+    if (TargetDeviceOffloadKind == Action::OFK_SYCL &&
+        (!offloadDeviceOnly() || !Args.hasArg(options::OPT_S)))
+      return C.MakeAction<BackendJobAction>(Input, types::TY_LLVM_BC);
+    if (Args.hasArg(options::OPT_emit_llvm)) {
       types::ID Output =
           Args.hasArg(options::OPT_S) ? types::TY_LLVM_IR : types::TY_LLVM_BC;
       return C.MakeAction<BackendJobAction>(Input, Output);
@@ -6728,8 +6732,10 @@ llvm::Error driver::expandResponseFiles(SmallVectorImpl<const char *> &Args,
   // clang-cl or cl, or --driver-mode=cl is on the command line. The normal
   // command line parsing can't happen until after response file parsing, so we
   // have to manually search for a --driver-mode=cl argument the hard way.
-  // Finally, our -cc1 tools don't care which tokenization mode we use because
-  // response files written by clang will tokenize the same way in either mode.
+  // Finally, clang writes -cc1 response files with GNU quoting, which matches
+  // the default here, even on Windows.
+  // FIXME: In CL mode, the -cc1 job reads them with Windows quoting, so the
+  // driver should write them with Windows quoting too.
   enum { Default, POSIX, Windows } RSPQuoting = Default;
   for (const char *F : Args) {
     if (strcmp(F, "--rsp-quoting=posix") == 0)

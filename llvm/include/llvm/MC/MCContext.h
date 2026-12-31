@@ -584,15 +584,6 @@ public:
                                        unsigned UniqueID,
                                        const MCSymbolELF *LinkedToSym);
 
-  /// Get a section with the provided group identifier. This section is
-  /// named by concatenating \p Prefix with '.' then \p Suffix. The \p Type
-  /// describes the type of the section and \p Flags are used to further
-  /// configure this named section.
-  LLVM_ABI MCSectionELF *getELFNamedSection(const Twine &Prefix,
-                                            StringRef Suffix, unsigned Type,
-                                            unsigned Flags,
-                                            unsigned EntrySize = 0);
-
   LLVM_ABI MCSectionELF *
   createELFRelSection(const Twine &Name, unsigned Type, unsigned Flags,
                       unsigned EntrySize, const MCSymbolELF *Group,

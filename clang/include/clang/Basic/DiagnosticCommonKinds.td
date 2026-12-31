@@ -14,6 +14,9 @@ let Component = "Common" in {
 // C++11 compatibility with C++98.
 defm variadic_templates : CXX11Compat<"variadic templates are">;
 
+def ext_hlsl_variadic_templates : ExtWarn<
+  "variadic templates are an HLSL 202x extension">, InGroup<HLSL202x>;
+
 // C++23 compatibility with C++20 and earlier.
 defm size_t_suffix : CXX23Compat<"'size_t' suffix for literals is">;
 
@@ -380,10 +383,8 @@ def err_ppc_impossible_musttail: Error<
   "external calls cannot be tail called on PPC}0"
   >;
 def err_mips_impossible_musttail: Error<
-  "'musttail' attribute for this call is impossible because %select{"
-  "the MIPS16 ABI does not support tail calls|"
-  "calls outside the current linkage unit cannot be tail called on MIPS}0"
-  >;
+  "'musttail' attribute for this call is impossible because the MIPS16 ABI "
+  "does not support tail calls">;
 def err_aix_musttail_unsupported: Error<
   "'musttail' attribute is not supported on AIX">;
 def err_musttail_noexcept_mismatch: Error<

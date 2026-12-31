@@ -363,6 +363,11 @@ UseCaptureInfo llvm::DetermineUseCaptureKind(const Use &U, const Value *Base) {
       return CaptureComponents::All;
     return UseCaptureInfo::passthrough();
   case Instruction::BitCast:
+    // Consider bitcast to <1 x ptr> or byte type as capture, as AA only
+    // works on pointers.
+    if (!I->getType()->isPointerTy())
+      return CaptureComponents::All;
+    return UseCaptureInfo::passthrough();
   case Instruction::PHI:
   case Instruction::Select:
   case Instruction::AddrSpaceCast:
@@ -401,7 +406,6 @@ void llvm::PointerMayBeCaptured(const Value *V, CaptureTracker *Tracker,
     MaxUsesToExplore = DefaultMaxUsesToExplore;
 
   SmallVector<const Use *, 20> Worklist;
-  Worklist.reserve(getDefaultMaxUsesToExploreForCaptureTracking());
   SmallPtrSet<const Use *, 20> Visited;
 
   auto AddUses = [&](const Value *V) {

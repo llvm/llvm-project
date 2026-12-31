@@ -337,6 +337,10 @@ mlir::Value genCharLength(mlir::Location loc, fir::FirOpBuilder &builder,
 /// it does not create any new op as specifically is intended for analysis.
 std::optional<std::int64_t> getCharLengthIfConst(Entity entity);
 
+/// Return true if the character entities \p lhs and \p rhs are known to have
+/// the same length.
+bool knownSameLength(Entity lhs, Entity rhs);
+
 mlir::Value genRank(mlir::Location loc, fir::FirOpBuilder &builder,
                     Entity entity, mlir::Type resultType);
 
@@ -385,20 +389,25 @@ struct LoopNest {
 /// Generate a fir.do_loop nest looping from 1 to extents[i].
 /// \p isUnordered specifies whether the loops in the loop nest
 /// are unordered.
+/// If \p emitIndependentACCLoop and \p isUnordered are true, generate
+/// a single acc.loop with the independent clause that collapses the loop nest
+/// instead. The caller must make sure that the iterations are independent.
 ///
 /// NOTE: genLoopNestWithReductions() should be used in favor
 /// of this method, though, it cannot generate OpenMP workshare
 /// loop constructs currently.
 LoopNest genLoopNest(mlir::Location loc, fir::FirOpBuilder &builder,
                      mlir::ValueRange extents, bool isUnordered = false,
-                     bool emitWorkshareLoop = false,
-                     bool couldVectorize = true);
+                     bool emitWorkshareLoop = false, bool couldVectorize = true,
+                     bool emitIndependentACCLoop = false);
 inline LoopNest genLoopNest(mlir::Location loc, fir::FirOpBuilder &builder,
                             mlir::Value shape, bool isUnordered = false,
                             bool emitWorkshareLoop = false,
-                            bool couldVectorize = true) {
+                            bool couldVectorize = true,
+                            bool emitIndependentACCLoop = false) {
   return genLoopNest(loc, builder, getIndexExtents(loc, builder, shape),
-                     isUnordered, emitWorkshareLoop, couldVectorize);
+                     isUnordered, emitWorkshareLoop, couldVectorize,
+                     emitIndependentACCLoop);
 }
 
 /// The type of a callback that generates the body of a reduction
@@ -465,6 +474,8 @@ mlir::Value inlineElementalOp(
 /// that are known not to alias. The assignment is performed using a loop nest
 /// over the optimal extents deduced from both shapes. If \p emitWorkshareLoop
 /// is true, a workshare loop construct may be emitted when available.
+/// If \p emitIndependentACCLoop is true, the loop nest is an acc.loop with
+/// the independent clause.
 /// Allocatable LHS must be allocated with the right shape and parameters.
 /// An optional scalarCombineAndAssign can be provided to provide logic for more
 /// complex assignment actions like for reductions that may need to happen
@@ -478,7 +489,7 @@ void genNoAliasArrayAssignment(
     std::function<void(mlir::Location, fir::FirOpBuilder &, hlfir::Entity,
                        hlfir::Entity, mlir::ArrayAttr)>
         *scalarCombineAndAssign = nullptr,
-    mlir::ArrayAttr accessGroups = {});
+    mlir::ArrayAttr accessGroups = {}, bool emitIndependentACCLoop = false);
 
 /// Generate an assignment from \p rhs to \p lhs when they are known not to
 /// alias. Handles both arrays and scalars: for arrays, delegates to

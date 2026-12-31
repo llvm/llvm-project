@@ -37,4 +37,5 @@ add_flang_library(HLFIRTransforms
   MLIRDLTIDialect
   MLIRFuncDialect
   MLIRLLVMDialect
+  MLIROpenACCDialect
 )

@@ -57,8 +57,8 @@ func.func @_QPtarget(%arg0: !fir.ref<!fir.array<10xf64>> {fir.bindc_name = "a", 
 
 // -----
 
-// Only memref.cast and memref.reinterpret_cast are looked through. Other views
-// stop the walk, so the result stays MayAlias.
+// Only memref.assume_alignment, memref.cast, and memref.reinterpret_cast are
+// looked through. Other views stop the walk, so the result stays MayAlias.
 // CHECK-LABEL: Testing : "_QPnot_opted_in"
 // CHECK-DAG: a#0 <-> b#0: MayAlias
 func.func @_QPnot_opted_in(%arg0: !fir.ref<!fir.array<10xf64>> {fir.bindc_name = "a"}, %arg1: !fir.ref<!fir.array<10xf64>> {fir.bindc_name = "b"}) {
@@ -122,5 +122,30 @@ func.func @_QPoffsets(%arg0: !fir.ref<!fir.array<10xf64>> {fir.bindc_name = "a"}
   %dyn = memref.cast %ma {test.ptr = "dyn_layout"} : memref<10xf64> to memref<10xf64, strided<[1], offset: ?>>
   %five = memref.reinterpret_cast %ma to offset: [5], sizes: [5], strides: [1] {test.ptr = "five"} : memref<10xf64> to memref<5xf64, strided<[1], offset: 5>>
   %back = memref.reinterpret_cast %five to offset: [0], sizes: [10], strides: [1] {test.ptr = "back"} : memref<5xf64, strided<[1], offset: 5>> to memref<10xf64, strided<[1]>>
+  return
+}
+
+// -----
+
+// memref.assume_alignment preserves the address of its source (zero offset).
+// CHECK-LABEL: Testing : "_QPassume_alignment"
+// CHECK-DAG: a#0 <-> b#0: NoAlias
+// CHECK-DAG: a_decl#0 <-> a#0: MustAlias
+// CHECK-DAG: a_decl#0 <-> a_five#0: MayAlias
+// CHECK-DAG: b#0 <-> a_five#0: NoAlias
+func.func @_QPassume_alignment(%arg0: !fir.ref<!fir.array<10xf64>> {fir.bindc_name = "a"}, %arg1: !fir.ref<!fir.array<10xf64>> {fir.bindc_name = "b"}) {
+  %c10 = arith.constant 10 : index
+  %scope = fir.dummy_scope : !fir.dscope
+  %shape = fir.shape %c10 : (index) -> !fir.shape<1>
+  %da = fir.declare %arg0(%shape) dummy_scope %scope arg 1 uniq_name("_QFassume_alignmentEa") {test.ptr = "a_decl"} : (!fir.ref<!fir.array<10xf64>>, !fir.shape<1>, !fir.dscope) -> !fir.ref<!fir.array<10xf64>>
+  %db = fir.declare %arg1(%shape) dummy_scope %scope arg 2 uniq_name("_QFassume_alignmentEb") : (!fir.ref<!fir.array<10xf64>>, !fir.shape<1>, !fir.dscope) -> !fir.ref<!fir.array<10xf64>>
+  %ma = fir.convert %arg0 : (!fir.ref<!fir.array<10xf64>>) -> memref<10xf64>
+  %mb = fir.convert %db : (!fir.ref<!fir.array<10xf64>>) -> memref<10xf64>
+  %ra = memref.reinterpret_cast %ma to offset: [0], sizes: [10], strides: [1] : memref<10xf64> to memref<10xf64, strided<[1]>>
+  %rb = memref.reinterpret_cast %mb to offset: [0], sizes: [10], strides: [1] : memref<10xf64> to memref<10xf64, strided<[1]>>
+  %aa = memref.assume_alignment %ra, 16 {test.ptr = "a"} : memref<10xf64, strided<[1]>>
+  %ab = memref.assume_alignment %rb, 16 {test.ptr = "b"} : memref<10xf64, strided<[1]>>
+  %five = memref.reinterpret_cast %ma to offset: [5], sizes: [5], strides: [1] : memref<10xf64> to memref<5xf64, strided<[1], offset: 5>>
+  %afive = memref.assume_alignment %five, 16 {test.ptr = "a_five"} : memref<5xf64, strided<[1], offset: 5>>
   return
 }
