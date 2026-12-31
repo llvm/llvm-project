@@ -21,7 +21,7 @@ define <1 x iXLen> @lrint_v1f16(<1 x half> %x) nounwind {
 ;
 ; X86-FP16-I16-LABEL: lrint_v1f16:
 ; X86-FP16-I16:       # %bb.0:
-; X86-FP16-I16-NEXT:    vcvttsh2si %xmm0, %eax
+; X86-FP16-I16-NEXT:    vcvtsh2si %xmm0, %eax
 ; X86-FP16-I16-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X86-FP16-I16-NEXT:    retl
 ;
@@ -37,7 +37,7 @@ define <1 x iXLen> @lrint_v1f16(<1 x half> %x) nounwind {
 ;
 ; X64-FP16-I16-LABEL: lrint_v1f16:
 ; X64-FP16-I16:       # %bb.0:
-; X64-FP16-I16-NEXT:    vcvttsh2si %xmm0, %eax
+; X64-FP16-I16-NEXT:    vcvtsh2si %xmm0, %eax
 ; X64-FP16-I16-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X64-FP16-I16-NEXT:    retq
 ;
@@ -52,7 +52,7 @@ define <1 x iXLen> @lrint_v1f16(<1 x half> %x) nounwind {
 ;
 ; X86-FP16-I32-LABEL: lrint_v1f16:
 ; X86-FP16-I32:       # %bb.0:
-; X86-FP16-I32-NEXT:    vcvttsh2si %xmm0, %eax
+; X86-FP16-I32-NEXT:    vcvtsh2si %xmm0, %eax
 ; X86-FP16-I32-NEXT:    retl
 ;
 ; X64-AVX-I32-LABEL: lrint_v1f16:
@@ -66,7 +66,7 @@ define <1 x iXLen> @lrint_v1f16(<1 x half> %x) nounwind {
 ;
 ; X64-FP16-I32-LABEL: lrint_v1f16:
 ; X64-FP16-I32:       # %bb.0:
-; X64-FP16-I32-NEXT:    vcvttsh2si %xmm0, %eax
+; X64-FP16-I32-NEXT:    vcvtsh2si %xmm0, %eax
 ; X64-FP16-I32-NEXT:    retq
   %a = call <1 x iXLen> @llvm.lrint.v1iXLen.v1f16(<1 x half> %x)
   ret <1 x iXLen> %a

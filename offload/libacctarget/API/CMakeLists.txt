@@ -1,6 +1,7 @@
 include(TableGen)
 
 set(LLVM_TARGET_DEFINITIONS ${CMAKE_CURRENT_SOURCE_DIR}/AccAPI.td)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/openacc)
 
 offload_tablegen(AccFModule.inc -gen-acc-f-module)
 offload_tablegen(openacc/AccCEnums.inc -gen-acc-c-enums)

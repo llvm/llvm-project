@@ -10,8 +10,10 @@
 #define LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_LINUX_ERROR_MAPPER_H
 
 #include "hdr/errno_macros.h"
+#include "src/__support/libc_assert.h"
+#include "src/__support/macros/attributes.h"
+#include "src/__support/macros/config.h"
 #include "src/__support/printf_core/core_structs.h"
-#include "src/__support/printf_core/error_mapper.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace printf_core {

@@ -166,6 +166,28 @@ void getUsesOfGVByFunction(const CallGraph &CG, Module &M,
   }
 }
 
+/// Calls \p Fn on each function that the call graph edge \p R can call, and
+/// returns true. Returns false, without calling \p Fn, if these functions are
+/// unknown. An edge to the external node has known callees only if its call
+/// has !callees metadata, because calling a function that is not listed there
+/// is undefined behavior.
+static bool forEachCallee(const CallGraphNode::CallRecord &R,
+                          function_ref<void(Function *)> Fn) {
+  if (!R.second)
+    return true;
+  if (Function *Callee = R.second->getFunction()) {
+    Fn(Callee);
+    return true;
+  }
+  SmallVector<Function *, 4> Callees;
+  auto *Call = R.first ? dyn_cast_or_null<CallBase>(*R.first) : nullptr;
+  if (!Call || !Call->getCalleesMetadata(Callees))
+    return false;
+  for (Function *Callee : Callees)
+    Fn(Callee);
+  return true;
+}
+
 GVUsesInfoTy
 getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
                       function_ref<bool(const GlobalVariable &)> Filter) {
@@ -196,7 +218,7 @@ getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
   auto FunctionMakesUnknownCall = [&](const Function *F) -> bool {
     assert(!F->isDeclaration());
     for (const CallGraphNode::CallRecord &R : *CG[F]) {
-      if (!R.second->getFunction())
+      if (!forEachCallee(R, [](Function *) {}))
         return true;
     }
     return false;
@@ -233,13 +255,12 @@ getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
       set_union(TransitiveMapFunction[&Func], DirectMapFunction[F]);
 
       for (const CallGraphNode::CallRecord &R : *CG[F]) {
-        Function *Ith = R.second->getFunction();
-        if (Ith) {
+        forEachCallee(R, [&](Function *Ith) {
           if (!seen.contains(Ith)) {
             seen.insert(Ith);
             wip.push_back(Ith);
           }
-        }
+        });
       }
     }
   }
@@ -260,10 +281,9 @@ getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
       continue;
 
     for (const CallGraphNode::CallRecord &R : *CG[&Func]) {
-      Function *Ith = R.second->getFunction();
-      if (Ith) {
+      forEachCallee(R, [&](Function *Ith) {
         set_union(IndirectMapKernel[&Func], TransitiveMapFunction[Ith]);
-      }
+      });
     }
 
     // Check if the kernel encounters unknows calls, wheher directly or
@@ -276,15 +296,12 @@ getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
         Function *F = WorkList.pop_back_val();
 
         for (const CallGraphNode::CallRecord &CallRecord : *CG[F]) {
-          if (!CallRecord.second)
-            continue;
-
-          Function *Callee = CallRecord.second->getFunction();
-          if (!Callee)
+          bool KnownCallees = forEachCallee(CallRecord, [&](Function *Callee) {
+            if (Visited.insert(Callee).second)
+              WorkList.push_back(Callee);
+          });
+          if (!KnownCallees)
             return true;
-
-          if (Visited.insert(Callee).second)
-            WorkList.push_back(Callee);
         }
       }
       return false;
@@ -349,16 +366,18 @@ void removeFnAttrFromReachable(CallGraph &CG, Function *KernelRoot,
     Function *F = WorkList.pop_back_val();
 
     for (auto &CallRecord : *CG[F]) {
-      if (!CallRecord.second)
-        continue;
-
-      Function *Callee = CallRecord.second->getFunction();
-      if (!Callee) {
+      bool KnownCallees = forEachCallee(CallRecord, [&](Function *Callee) {
+        for (StringRef Attr : FnAttrs)
+          Callee->removeFnAttr(Attr);
+        if (Visited.insert(Callee).second)
+          WorkList.push_back(Callee);
+      });
+      if (!KnownCallees) {
         if (!SeenUnknownCall) {
           SeenUnknownCall = true;
 
-          // If we see any indirect calls, assume nothing about potential
-          // targets.
+          // If we see any calls with unknown callees, assume nothing about
+          // potential targets.
           // TODO: This could be refined to possible LDS global users.
           for (auto &ExternalCallRecord : *CG.getExternalCallingNode()) {
             Function *PotentialCallee =
@@ -372,11 +391,6 @@ void removeFnAttrFromReachable(CallGraph &CG, Function *KernelRoot,
             }
           }
         }
-      } else {
-        for (StringRef Attr : FnAttrs)
-          Callee->removeFnAttr(Attr);
-        if (Visited.insert(Callee).second)
-          WorkList.push_back(Callee);
       }
     }
   }

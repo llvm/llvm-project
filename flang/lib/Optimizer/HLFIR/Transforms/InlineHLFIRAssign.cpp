@@ -19,6 +19,7 @@
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "flang/Optimizer/OpenMP/Passes.h"
+#include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Support/LLVM.h"
@@ -36,6 +37,17 @@ static llvm::cl::opt<bool> inlineAllocatableExprAssignFlag(
     llvm::cl::desc("Enable inlining of allocatable assignments when RHS is an "
                    "hlfir.expr (e.g., from hlfir.elemental)"),
     llvm::cl::init(false));
+
+/// Return true if the loop nest implementing \p assign should be an acc.loop
+/// with the independent clause. In a kernels construct, the compiler decides
+/// which loops run in parallel, and the clause tells it that the iterations
+/// are independent, which it may not be able to prove, e.g. when the arrays
+/// are checked for overlap at run time. In a parallel construct, the
+/// assignment runs redundantly in every gang, and splitting its iterations
+/// among the gangs could race with the code that follows it.
+static bool shouldUseIndependentACCLoop(hlfir::AssignOp assign) {
+  return assign->getParentOfType<mlir::acc::KernelsOp>() != nullptr;
+}
 
 namespace {
 /// Expand hlfir.assign of array RHS to array LHS into a loop nest
@@ -133,6 +145,7 @@ public:
     builder.setInsertionPoint(assign);
 
     const bool useWorkshare = flangomp::shouldUseWorkshareLowering(assign);
+    const bool useACCLoop = shouldUseIndependentACCLoop(assign);
     mlir::ArrayAttr accessGroups;
     if (auto attrs = assign.getOperation()->getAttrOfType<mlir::ArrayAttr>(
             fir::getAccessGroupsAttrName()))
@@ -141,7 +154,7 @@ public:
     auto emitAssignFrom = [&](hlfir::Entity rhsEntity) {
       hlfir::genNoAliasArrayAssignment(
           loc, builder, rhsEntity, lhs, useWorkshare,
-          /*temporaryLHS=*/false, nullptr, accessGroups);
+          /*temporaryLHS=*/false, nullptr, accessGroups, useACCLoop);
     };
 
     if (rhsNeedsTemporary) {
@@ -163,7 +176,7 @@ public:
                 hlfir::createTempFromMold(loc, builder, lhs);
             hlfir::genNoAliasArrayAssignment(
                 loc, builder, rhs, temp, useWorkshare,
-                /*temporaryLHS=*/true, nullptr, accessGroups);
+                /*temporaryLHS=*/true, nullptr, accessGroups, useACCLoop);
             emitAssignFrom(temp);
             if (isHeapAlloc) {
               auto seqTy = mlir::cast<fir::SequenceType>(
@@ -297,6 +310,7 @@ public:
     //
     // The storage handler callback performs the actual assignment loop.
     bool useWorkshare = flangomp::shouldUseWorkshareLowering(assign);
+    bool useACCLoop = shouldUseIndependentACCLoop(assign);
     auto storageHandler = [&](fir::ExtendedValue storage) {
       hlfir::Entity lhsEntity{
           fir::getBase(fir::factory::createBoxValue(builder, loc, storage))};
@@ -306,7 +320,8 @@ public:
 
       // Generate loop nest to assign elements
       hlfir::LoopNest loopNest = hlfir::genLoopNest(
-          loc, builder, extents, /*isUnordered=*/true, useWorkshare);
+          loc, builder, extents, /*isUnordered=*/true, useWorkshare,
+          /*couldVectorize=*/true, useACCLoop);
       builder.setInsertionPointToStart(loopNest.body);
 
       // Get RHS element via hlfir.apply

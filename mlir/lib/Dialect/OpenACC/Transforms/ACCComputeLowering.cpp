@@ -450,9 +450,11 @@ template <typename ComputeConstructT>
 class ComputeOpConversion : public OpRewritePattern<ComputeConstructT> {
 public:
   ComputeOpConversion(MLIRContext *ctx, const ACCToGPUMappingPolicy &policy,
-                      DeviceType deviceType, const SizedLevelMap &sizedLevelMap)
+                      DeviceType deviceType, const SizedLevelMap &sizedLevelMap,
+                      StringRef kernelNameSuffix)
       : OpRewritePattern<ComputeConstructT>(ctx), policy(policy),
-        deviceType(deviceType), sizedLevelMap(sizedLevelMap) {}
+        deviceType(deviceType), sizedLevelMap(sizedLevelMap),
+        kernelNameSuffix(kernelNameSuffix) {}
 
   LogicalResult matchAndRewrite(ComputeConstructT computeOp,
                                 PatternRewriter &rewriter) const override {
@@ -472,7 +474,7 @@ public:
     auto computeRegion = buildComputeRegion(
         computeOp->getLoc(), launchArgs, liveInValues.getArrayRef(),
         ComputeConstructT::getOperationName(), parMapping, region, rewriter,
-        mapping);
+        mapping, /*output=*/{}, getKernelName(computeOp));
     if (!computeRegion) {
       rewriter.eraseOp(kernelEnv);
       return failure();
@@ -482,9 +484,26 @@ public:
   }
 
 private:
+  FlatSymbolRefAttr getKernelName(ComputeConstructT computeOp) const {
+    // The kernel lives in the enclosing function, so name it after the line in
+    // that function. For code inlined into it, this is the outermost call site
+    // and not the line in the inlined callee.
+    Location loc = acc::unfuseLoc(computeOp->getLoc());
+    while (auto callSiteLoc = dyn_cast<CallSiteLoc>(loc))
+      loc = acc::unfuseLoc(callSiteLoc.getCaller());
+    auto fileLoc = getFileLineColLoc(loc, /*errorOnInvalidLocation=*/false);
+    auto func = computeOp->template getParentOfType<FunctionOpInterface>();
+    if (!fileLoc || !func)
+      return {};
+    return FlatSymbolRefAttr::get(
+        computeOp.getContext(),
+        (func.getName() + Twine(fileLoc->getLine()) + kernelNameSuffix).str());
+  }
+
   const ACCToGPUMappingPolicy &policy;
   DeviceType deviceType;
   const SizedLevelMap &sizedLevelMap;
+  StringRef kernelNameSuffix;
 };
 
 //===----------------------------------------------------------------------===//
@@ -526,7 +545,7 @@ public:
     computePatterns
         .insert<ComputeOpConversion<ParallelOp>, ComputeOpConversion<KernelsOp>,
                 ComputeOpConversion<SerialOp>>(context, policy, deviceType,
-                                               sizedLevelMap);
+                                               sizedLevelMap, kernelNameSuffix);
     if (failed(applyPatternsGreedily(op, std::move(computePatterns))))
       return signalPassFailure();
   }
