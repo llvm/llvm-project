@@ -2402,12 +2402,30 @@ bool VarLocBasedLDV::ExtendRanges(MachineFunction &MF,
         // Look at the instructions in a bundle rather than at the bundle, so
         // that the spills and copies in a VLIW packet are seen. A terminator,
         // and anything bundled with one, still ends the locations that it
-        // overwrites, but doesn't start new ones, since no DBG_VALUE can
-        // follow it.
-        for (MachineInstr &MI : MBB->instrs())
-          if (!MI.isBundle())
-            process(MI, OpenRanges, VarLocIDs, Transfers, EntryValTransfers,
-                    RegSetInstrs);
+        // overwrites, but since no DBG_VALUE can follow it, it starts a new
+        // one only where that needs none: a parameter's entry value, which
+        // takes effect in the block's successors.
+        for (MachineInstr &MI : MBB->instrs()) {
+          if (MI.isBundle())
+            continue;
+
+          // In a terminator bundle without a BUNDLE header, look only at the
+          // branch, which comes first. The delay slot fillers of Mips, Sparc,
+          // and Lanai build those, and they move the instruction in the slot
+          // past the DBG_VALUE that describes what it writes, so the location
+          // that the DBG_VALUE starts is right in the successors. An
+          // instruction in a slot that overwrites an older location looks the
+          // same, and that location then wrongly reaches the successors
+          // (#257311), but that's rarer. Hexagon's packets have a header, and
+          // there, ending the locations fixes more than it loses.
+          if (MI.isBundledWithPred() &&
+              !getBundleStart(MI.getIterator())->isBundle() &&
+              isInTerminatorBundle(MI))
+            continue;
+
+          process(MI, OpenRanges, VarLocIDs, Transfers, EntryValTransfers,
+                  RegSetInstrs);
+        }
 
         OLChanged |= transferTerminator(MBB, OpenRanges, OutLocs, VarLocIDs);
 

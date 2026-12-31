@@ -3,10 +3,10 @@
 ; RUN:     -verify-machineinstrs -verify-regalloc < %s | FileCheck %s
 
 ; The fast allocator folds this "=&rm" output to a stack slot, since the six
-; "r" inputs and the clobbers leave no register for it. RegAllocFast puts
-; nothing after the asm in its block, so %r isn't reloaded after it: a successor
-; that uses %r reloads it from its spill slot, as it does any value from another
-; block, so the slot the asm writes has to be %r's own.
+; "r" inputs and the clobbers leave no register for it. Nothing after the asm
+; in its block reads %r, so %r isn't reloaded after it: a successor that uses
+; %r reloads it from its spill slot, as it does any value from another block,
+; so the slot the asm writes has to be %r's own.
 define i64 @test_callbr_rm_indirect_use(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f) {
 ; CHECK-LABEL: test_callbr_rm_indirect_use:
 ; CHECK:       # %bb.0: # %entry
