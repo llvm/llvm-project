@@ -85,3 +85,32 @@ t:
 e:
   ret void
 }
+
+; An output in vl, which the register allocator never hands out, so no
+; virtual register can have its class. The indirect target copies it into a
+; GPR instead, as after a plain asm.
+define i64 @test_vl_output() "target-features"="+v" {
+; CHECK-LABEL: test_vl_output:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %ft
+; CHECK-NEXT:    csrr a0, vl
+; CHECK-NEXT:    ret
+; CHECK-NEXT:  .LBB2_2: # Inline asm indirect target
+; CHECK-NEXT:    # %ind
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    csrr a0, vl
+; CHECK-NEXT:    addi a0, a0, 1
+; CHECK-NEXT:    ret
+entry:
+  %r = callbr i64 asm "", "={vl},!i"()
+          to label %ft [label %ind]
+
+ft:
+  ret i64 %r
+
+ind:
+  %add = add i64 %r, 1
+  ret i64 %add
+}
