@@ -543,6 +543,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         {ISD::AVGFLOORS, ISD::AVGFLOORU, ISD::AVGSUBFLOORS, ISD::AVGSUBFLOORU},
         VTs, Legal);
     setOperationAction(ISD::BITREVERSE, VTs, Legal);
+    setOperationAction(ISD::VECREDUCE_ADD, VTs, Legal);
     setOperationAction(ISD::VECTOR_SHUFFLE, VTs, Custom);
     setOperationAction(ISD::VECTOR_REVERSE, VTs, Legal);
     for (MVT VT : VTs) {
@@ -612,6 +613,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                          {MVT::v4i16, MVT::v8i8}, Legal);
       setOperationAction({ISD::SHL, ISD::SRL, ISD::SRA}, P64VecVTs, Custom);
       setOperationAction(ISD::SSHLSAT, {MVT::v2i32, MVT::v4i16}, Custom);
+      setOperationAction(ISD::VECREDUCE_ADD, {MVT::v4i16, MVT::v8i8}, Legal);
       setOperationAction(ISD::BSWAP, MVT::v4i16, Legal);
       setOperationAction(ISD::BITREVERSE, MVT::v4i16, Legal);
       setOperationAction(ISD::BITREVERSE, MVT::v8i8, Custom);
@@ -7746,8 +7748,15 @@ bool RISCVTargetLowering::isVectorClearMaskLegal(ArrayRef<int> M,
   if (!Subtarget.hasStdExtP() || !VT.isSimple())
     return false;
   MVT SVT = VT.getSimpleVT();
-  return (SVT == MVT::v4i8 || SVT == MVT::v8i8 || SVT == MVT::v4i16) &&
-         isPackedPairShuffleMask(M);
+  if (SVT != MVT::v4i8 && SVT != MVT::v8i8 && SVT != MVT::v4i16)
+    return false;
+  if (isPackedPairShuffleMask(M))
+    return true;
+
+  // Clearing a 32-bit half on RV64 is PACK or PPAIREO.W with a zero operand.
+  SmallVector<int, 2> HalfMask;
+  return Subtarget.is64Bit() && SVT.getSizeInBits() == 64 &&
+         widenShuffleMaskElts(M.size() / 2, M, HalfMask);
 }
 
 bool RISCVTargetLowering::isShuffleMaskLegal(ArrayRef<int> M, EVT VT) const {
