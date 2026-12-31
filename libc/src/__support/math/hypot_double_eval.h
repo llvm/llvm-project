@@ -27,79 +27,51 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
+#include "src/__support/macros/properties/cpu_features.h"
 #include "src/__support/uint128.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
 namespace double_eval {
 
-#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+namespace hypot_double_internal {
 
-namespace internal {
-
-// Round a truncated double significand with exact round and sticky bits in
-// hardware double arithmetic without querying the rounding mode.
-//
-// Inputs:
-//   out_exp in [0, MAX_BIASED_EXPONENT - 1]
-//   y_mant  in [0, 2^FRAC - 1] (52-bit trailing fraction)
-//   round_bit, sticky encode the exact fractional remainder in units of ulp:
-//     (0, 0) -> exact value (tail = 0)
-//     (0, 1) -> strictly in (0, 0.5) * ulp  (represented by tail = 0.25 * ulp)
-//     (1, 0) -> exact midpoint 0.5 * ulp    (represented by tail = 0.50 * ulp)
-//     (1, 1) -> strictly in (0.5, 1) * ulp  (represented by tail = 0.75 * ulp)
-//
-// In all four cases, base + tail rounds identically to the exact value for all
-// four IEEE 754 rounding modes, handles mantissa carry into out_exp + 1, sets
-// FE_INEXACT iff (round_bit || sticky), and raises FE_OVERFLOW on overflow.
-LIBC_INLINE double finish_round_double(uint64_t out_exp, uint64_t y_mant,
-                                       bool round_bit, bool sticky) {
+LIBC_NOINLINE LIBC_COLD LIBC_INLINE double hypot_special(double x, double y) {
   using FPBits = fputil::FPBits<double>;
-  constexpr int FRAC = FPBits::FRACTION_LEN;
-  constexpr uint64_t HALF_MANT = uint64_t(1) << (FRAC - 1);
-
-  bool inexact = round_bit || sticky;
-  // 0.25 and 0.50 have zero fraction; 0.75 = 1.5 * 2^-1 has fraction HALF_MANT.
-  uint64_t tail_mant = (round_bit && sticky) ? HALF_MANT : 0;
-
-  if (LIBC_LIKELY(out_exp >= static_cast<uint64_t>(FRAC + 3))) {
-    // Since out_exp >= FRAC + 3, tail_exp >= 1 even when round_bit == 0, so
-    //   tail = (0.5 * round_bit + 0.25 * sticky) * ulp(base)
-    // is a normal double.
-    uint64_t tail_exp =
-        (out_exp - (FRAC + 2)) + static_cast<uint64_t>(round_bit);
-    uint64_t tail_bits = inexact ? ((tail_exp << FRAC) | tail_mant) : 0;
-    double base = cpp::bit_cast<double>((out_exp << FRAC) | y_mant);
-    double tail = cpp::bit_cast<double>(tail_bits);
-    LIBC_DO_NOT_OPTIMIZE_ROUNDING(tail);
-    double res = base + tail;
-    if (LIBC_UNLIKELY(out_exp == FPBits::MAX_BIASED_EXPONENT - 1 &&
-                      FPBits(res).is_inf()))
-      fputil::set_errno_if_required(ERANGE);
-    return res;
+  FPBits x_bits(x);
+  FPBits y_bits(y);
+  if (x_bits.is_signaling_nan() || y_bits.is_signaling_nan()) {
+    fputil::raise_except_if_required(FE_INVALID);
+    return FPBits::quiet_nan().get_val();
   }
-
-  // Small normal (1 <= out_exp <= FRAC + 2) or subnormal (out_exp == 0):
-  // directly forming tail = 0.25 * ulp(base) would underflow into subnormals.
-  // Instead, round at unit-ULP scale:
-  //   base = 2^FRAC + y_mant   (ulp(base) = 1)
-  //   tail = 0.5 * round_bit + 0.25 * sticky
-  // Subtracting UNIT_ULP_EXP = (EXP_BIAS + FRAC) << FRAC leaves either y_mant,
-  // y_mant + 1, or (1 << FRAC) on carry out of bit FRAC - 1, so adding
-  // (out_exp << FRAC) restores the exact biased exponent (including 0 -> 1).
-  constexpr uint64_t UNIT_ULP_EXP =
-      static_cast<uint64_t>(FPBits::EXP_BIAS + FRAC) << FRAC;
-  uint64_t tail_exp = static_cast<uint64_t>(FPBits::EXP_BIAS - 2) +
-                      static_cast<uint64_t>(round_bit);
-  uint64_t tail_bits = inexact ? ((tail_exp << FRAC) | tail_mant) : 0;
-  double base = cpp::bit_cast<double>(UNIT_ULP_EXP | y_mant);
-  double tail = cpp::bit_cast<double>(tail_bits);
-  LIBC_DO_NOT_OPTIMIZE_ROUNDING(tail);
-  double rounded = base + tail;
-  uint64_t res_bits =
-      (cpp::bit_cast<uint64_t>(rounded) - UNIT_ULP_EXP) + (out_exp << FRAC);
-  return cpp::bit_cast<double>(res_bits);
+  if (x_bits.is_inf() || y_bits.is_inf())
+    return FPBits::inf().get_val();
+  return x_bits.is_nan() ? x : y;
 }
+
+// Compute rem_hi ~ sum_hi - r_hi^2 where r_hi = sqrt(sum_hi).
+// On non-FMA targets, bit_split<27> splits r_hi into 26-bit rs.hi and 27-bit
+// rs.lo so rs.hi^2 (52 bits) and 2 * rs.hi * rs.lo (53 bits) are exact for all
+// rounding modes. Normalizing r_hi in [1, 2), e1 = sum_hi - rs.hi^2 has
+// |e1| < 2^-23 as a multiple of 2^-52 (<= 29 bits), and
+// e2 = e1 - 2 * rs.hi * rs.lo = (sum_hi - r_hi^2) + rs.lo^2 has |e2| < 2^-49
+// as a multiple of 2^-76 (<= 27 bits), so both e1 and e2 are exact.
+LIBC_ALWAYS_INLINE double sqr_rem_hi(double sum_hi, double r_hi) {
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+  return fputil::sub_multiply(sum_hi, r_hi, r_hi);
+#else
+  fputil::DoubleDouble rs = fputil::bit_split(r_hi);
+  double rh_sq = rs.hi * rs.hi;
+  double rh2 = rs.hi + rs.hi;
+  double p_hl2 = rh2 * rs.lo;
+  double rl_sq = rs.lo * rs.lo;
+  double e1 = sum_hi - rh_sq;
+  double e2 = e1 - p_hl2;
+  return e2 - rl_sq;
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+}
+
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
 // Exact 128-bit integer-aligned accurate path initialized by hardware double
 // sqrt.
@@ -123,7 +95,8 @@ LIBC_INLINE double finish_round_double(uint64_t out_exp, uint64_t y_mant,
 //   3. Overlap a hardware double sqrt approximation r_approx with the UInt128
 //      squaring, then refine y_new = floor(sqrt(sum)) via an exact signed
 //      64-bit residual rem = sum - y_new^2.
-//   4. Round via finish_round_double without querying the rounding mode.
+//   4. Round via fputil::round_from_bits<double, double> without querying the
+//      rounding mode.
 LIBC_NOINLINE LIBC_COLD LIBC_INLINE double hypot_accurate(uint64_t a_abs,
                                                           uint64_t b_abs) {
   using FPBits = fputil::FPBits<double>;
@@ -293,12 +266,13 @@ LIBC_NOINLINE LIBC_COLD LIBC_INLINE double hypot_accurate(uint64_t a_abs,
   }
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
 
-  return finish_round_double(out_exp, y_new >> 1, round_bit, rem_nonzero);
+  return fputil::round_from_bits<double, double>(
+      static_cast<uint32_t>(out_exp), y_new >> 1, round_bit, rem_nonzero);
 }
 
-} // namespace internal
-
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+
+} // namespace hypot_double_internal
 
 LIBC_ALWAYS_INLINE double hypot(double x, double y) {
   using FPBits = fputil::FPBits<double>;
@@ -320,138 +294,93 @@ LIBC_ALWAYS_INLINE double hypot(double x, double y) {
   constexpr uint64_t EXP_GAP_LIMIT = 54ULL << FPBits::FRACTION_LEN;
   constexpr uint64_t LARGE_EXP_BOUND = (500ULL + FPBits::EXP_BIAS)
                                        << FPBits::FRACTION_LEN;
-  constexpr uint64_t SMALL_EXP_BOUND = (FPBits::EXP_BIAS - 400ULL)
-                                       << FPBits::FRACTION_LEN;
+  constexpr uint64_t SMALL_EXP_BOUND_A = (FPBits::EXP_BIAS - 346ULL)
+                                         << FPBits::FRACTION_LEN;
+  constexpr uint64_t NORMAL_RANGE = LARGE_EXP_BOUND - SMALL_EXP_BOUND_A;
 
-  if (LIBC_UNLIKELY(a_abs >= LARGE_EXP_BOUND)) {
-    // The larger magnitude is >= 2^500 (or Inf/NaN).
-    if (a_abs >= FPBits::EXP_MASK) {
-      FPBits x_bits(x);
-      FPBits y_bits(y);
-      if (x_bits.is_signaling_nan() || y_bits.is_signaling_nan()) {
-        fputil::raise_except_if_required(FE_INVALID);
-        return FPBits::quiet_nan().get_val();
-      }
-      if (x_bits.is_inf() || y_bits.is_inf())
-        return FPBits::inf().get_val();
-      if (x_bits.is_nan())
-        return x;
-      return y;
-    }
+  // Normal unscaled range: 2^-346 <= |a| < 2^500 and a_abs - b_abs < 54 << 52,
+  // which guarantees |b| > 2^-400 so nonzero b^2.lo >= 2^-904 and
+  // 0.5 / sum_hi > 2^-1002 remain strictly normal with no overflow or
+  // underflow.
+  if (LIBC_UNLIKELY(a_abs - SMALL_EXP_BOUND_A >= NORMAL_RANGE)) {
+    if (a_abs >= FPBits::EXP_MASK)
+      return hypot_double_internal::hypot_special(x, y);
 
-    // Check the exponent gap before scaling down so pre-scaling does not
-    // generate spurious underflow exceptions.
-    if (LIBC_UNLIKELY(a_abs - b_abs >= EXP_GAP_LIMIT)) {
+    // Check zero and exponent gap before scaling so pre-scaling does not
+    // generate spurious overflow or underflow exceptions.
+    if (LIBC_UNLIKELY(b_abs == 0 || (a_abs - b_abs >= EXP_GAP_LIMIT))) {
       double res = FPBits(a_abs).get_val() + FPBits(b_abs).get_val();
       if (LIBC_UNLIKELY(FPBits(res).is_inf()))
         fputil::set_errno_if_required(ERANGE);
       return res;
     }
 
-    // Any scaling factor < 2^(-1024/2) = 2^-512 prevents overflow when
-    // squaring.
-    xs *= 0x1.0p-600;
-    ys *= 0x1.0p-600;
-    scale_back = 0x1.0p600;
-    is_scaled = true;
-  } else if (LIBC_UNLIKELY(b_abs < SMALL_EXP_BOUND)) {
-    // The smaller magnitude is < 2^-400 (or 0). Check zero and exponent gap
-    // before scaling up so a * 2^600 cannot overflow when e_a >= 424.
-    if (LIBC_UNLIKELY(b_abs == 0 || (a_abs - b_abs >= EXP_GAP_LIMIT)))
-      return FPBits(a_abs).get_val() + FPBits(b_abs).get_val();
-
-    if (LIBC_UNLIKELY(a_abs < (1ULL << FPBits::FRACTION_LEN))) {
-      // Both inputs are non-zero subnormals; delegate directly to the exact
-      // integer path to avoid double rounding and subnormal microcode assists.
+    if (a_abs >= LARGE_EXP_BOUND) {
+      // Any scaling factor < 2^(-1024/2) = 2^-512 prevents overflow when
+      // squaring.
+      xs *= 0x1.0p-600;
+      ys *= 0x1.0p-600;
+      scale_back = 0x1.0p+600;
+      is_scaled = true;
+    } else {
+      if (LIBC_UNLIKELY(a_abs < (1ULL << FPBits::FRACTION_LEN))) {
+        // Both inputs are non-zero subnormals; delegate directly to the exact
+        // integer path to avoid double rounding and subnormal microcode
+        // assists.
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-      return internal::hypot_accurate(a_abs, b_abs);
+        return hypot_double_internal::hypot_accurate(a_abs, b_abs);
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+      }
+      // Any scaling factor > 2^((1074 + 52)/2) = 2^563 prevents underflow when
+      // squaring.
+      xs *= 0x1.0p+600;
+      ys *= 0x1.0p+600;
+      scale_back = 0x1.0p-600;
+      is_scaled = true;
     }
-
-    // Any scaling factor > 2^((1074 + 52)/2) = 2^563 prevents underflow when
-    // squaring.
-    xs *= 0x1.0p600;
-    ys *= 0x1.0p600;
-    scale_back = 0x1.0p-600;
-    is_scaled = true;
   } else if (LIBC_UNLIKELY(a_abs - b_abs >= EXP_GAP_LIMIT)) {
-    // When the gap in the exponent of `a` and `b` satisfies
-    //   a_abs - b_abs >= 54 * 2^52,
-    // we have
-    //   |b| < ufp(a) * 2^(-53) = ulp(a) / 2.
-    // So for b != 0:
-    //   |a| < hypot(x, y) = sqrt(a^2 + b^2)
-    //       < sqrt((|a| + |b|)^2)
-    //       = |a| + |b|
-    //       < |a| + ulp(a) / 2.
-    // Hence, we can return
-    //   |a| + |b|
-    // to perform correct rounding for all four rounding modes.
+    // When a_abs - b_abs >= 54 * 2^52, |b| < ufp(a) * 2^-53 = ulp(a) / 2, so
+    // for b != 0:
+    //   |a| < sqrt(a^2 + b^2) < |a| + |b| < |a| + ulp(a) / 2
+    // and |a| + |b| rounds identically in all four rounding modes.
     return FPBits(a_abs).get_val() + FPBits(b_abs).get_val();
   }
 
-  // sum.hi + sum.lo ~ xs^2 + ys^2.
-  // Order the squared leading terms branchlessly in FP registers (strict '>'
-  // lowers to vmaxsd/vminsd on x86-64 and fcsel on AArch64) so FastTwoSum
-  // receives a_sq_hi >= b_sq_hi for all four rounding modes.
-  DoubleDouble x_sq = fputil::exact_mult(xs, xs);
-  DoubleDouble y_sq = fputil::exact_mult(ys, ys);
+  // sum_hi + sum_lo ~ xs^2 + ys^2.
+  // Compute sum_hi directly so sqrt and 0.5 / sum_hi do not wait on max/min.
+  DoubleDouble x_sq = fputil::mul_dd</*ACCURATE=*/true>(xs, xs);
+  DoubleDouble y_sq = fputil::mul_dd</*ACCURATE=*/true>(ys, ys);
+  double sum_hi = x_sq.hi + y_sq.hi;
   double a_sq_hi = (x_sq.hi > y_sq.hi) ? x_sq.hi : y_sq.hi;
   double b_sq_hi = (x_sq.hi > y_sq.hi) ? y_sq.hi : x_sq.hi;
-  DoubleDouble sum = fputil::exact_add(a_sq_hi, b_sq_hi);
+  double f2s_t = sum_hi - a_sq_hi;
+  double f2s_lo = b_sq_hi - f2s_t;
   double sum_lo_tail = x_sq.lo + y_sq.lo;
-  sum.lo += sum_lo_tail;
+  double sum_lo = f2s_lo + sum_lo_tail;
 
-  // Let hi = sum.hi and lo = sum.lo.
-  // To compute r_hi + r_lo ~ sqrt(hi + lo):
-  // - First we use fast sqrt instruction to get:
-  //     r_hi ~ sqrt(hi)
-  // - Then use Taylor expansion:
-  //     f(hi + lo) = f(hi) + f'(hi) * lo + f''(hi) * lo^2 / 2 + ...
-  //   with f(x) = sqrt(x):
-  //     sqrt(hi + lo) ~ sqrt(hi) + lo / (2 * sqrt(hi)).
-  // - Subtract r_hi to find the correction term:
-  //     sqrt(hi + lo) - r_hi ~ (sqrt(hi) - r_hi) + lo / (2 * sqrt(hi)).
-  // - Instead of finding the rounding error sqrt(hi) - r_hi directly, we use
-  //   the squared residual d = hi - r_hi^2, which can be calculated accurately
-  //   in double-double.  Then, using the same Taylor approximation of sqrt(x)
-  //   as above:
-  //     sqrt(hi) - r_hi = sqrt(r_hi^2 + d) - r_hi
-  //                     ~ sqrt(r_hi^2) + d / (2 * sqrt(r_hi^2)) - r_hi
-  //                     = d / (2 * r_hi).
-  // - Similarly,
-  //     1 / sqrt(hi) = 1 / sqrt(r_hi^2 + d)
-  //                  ~ 1 / sqrt(r_hi^2) - d / (2 * (r_hi^2)^(3/2))
-  //                  = 1 / r_hi - d / (2 * r_hi^3).
-  // - Putting them together, we have the correction term:
-  //     sqrt(hi + lo) - r_hi
-  //       ~ (lo + d) / (2 * r_hi) - lo * d / (4 * r_hi^3)
-  //       ~ (hi + lo - r_hi^2) / (2 * r_hi).
-  // - When computing hi + lo - r_hi^2, we pair (hi - r_sq.hi) and
-  //   (lo - r_sq.lo), since `r_sq.hi` is very close to `hi`, and the
-  //   subtraction is exact by Sterbenz's Lemma.
-  // - Taking intermediate roundings and Ziv-test rounding error for all four
-  //   rounding modes into consideration, the total relative error is bounded by
-  //   13.5 * 2^-104 (FMA) and 15 * 2^-104 (non-FMA), strictly below
-  //   2^-100 = 16 * 2^-104.
-
-  // |sqrt(sum.hi) - r_hi| < ulp(r_hi) <= 2^-52 * r_hi.
-  double r_hi = fputil::sqrt<double>(sum.hi);
-  // r_inv ~ 1 / (2 * r_hi)
-  double r_inv = 0.5 / r_hi;
-  // r_hi^2
-  DoubleDouble r_sq = fputil::exact_mult(r_hi, r_hi);
-  // (hi + lo - r_hi^2)
-  double diff_lo = sum.lo - r_sq.lo;
-  double diff_hi = r_sq.hi - sum.hi;
-  double num_lo = diff_lo - diff_hi;
-  // (hi + lo - r_hi^2) / (2 * r_hi)
-  double r_lo = num_lo * r_inv;
+  // Evaluate r_hi = sqrt(sum_hi) and s_inv = 0.5 / sum_hi in parallel:
+  //   r_inv = r_hi * s_inv ~ 1 / (2 * r_hi)
+  //   rem_hi ~ sum_hi - r_hi^2
+  //   num_lo = rem_hi + sum_lo
+  //   r_lo ~ num_lo * r_inv ~ (sum_hi + sum_lo - r_hi^2) / (2 * r_hi)
+  //
+  // Directed-rounding error analysis for all four rounding modes (u = 2^-52;
+  // sum_hi + sum_lo error <= 3.5 * u^2 (FMA) or 5.5 * u^2 (non-FMA) is
+  // included in num_lo):
+  //   - Taylor remainder:      <=  2.00 * u^2 * r_hi
+  //   - num_lo / (2 * r_hi):   <=  4.75 * u^2 * r_hi (FMA), 6.25 (non-FMA)
+  //   - r_inv * num_lo error:  <= 10.00 * u^2 * r_hi
+  //   - Ziv addition rounding: <=  2.10 * u^2 * r_hi
+  // Total relative error <= 18.85 * 2^-104 (FMA) and <= 20.35 * 2^-104
+  // (non-FMA), strictly below 2^-99 = 32 * 2^-104.
+  double r_hi = fputil::sqrt<double>(sum_hi);
+  double s_inv = 0.5 / sum_hi;
+  double r_inv = r_hi * s_inv;
+  double rem_hi = hypot_double_internal::sqr_rem_hi(sum_hi, r_hi);
+  double num_lo = rem_hi + sum_lo;
 
 #ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-  // TODO: What's the worst error if we just do:
-  //   return sqrt(a*a + b*b) * scale_back;
-  // without all the double-double computations?
+  double r_lo = num_lo * r_inv;
   double r_sum = r_hi + r_lo;
   if (LIBC_LIKELY(!is_scaled))
     return r_sum;
@@ -459,11 +388,18 @@ LIBC_ALWAYS_INLINE double hypot(double x, double y) {
     return fputil::set_overflow<double>();
   return r_sum * scale_back;
 #else
-  constexpr double ERR = 0x1.0p-100;
+  constexpr double ERR = 0x1.0p-99;
+  double err_r = r_hi * ERR;
 
   // Ziv's rounding test.
-  double lo_up = fputil::multiply_add(r_hi, ERR, r_lo);
-  double lo_dn = fputil::sub_multiply(r_lo, r_hi, ERR);
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+  double lo_up = fputil::multiply_add(num_lo, r_inv, err_r);
+  double lo_dn = fputil::multiply_sub(num_lo, r_inv, err_r);
+#else
+  double r_lo = num_lo * r_inv;
+  double lo_up = r_lo + err_r;
+  double lo_dn = r_lo - err_r;
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
   double upper = r_hi + lo_up;
   double lower = r_hi + lo_dn;
 
@@ -478,7 +414,7 @@ LIBC_ALWAYS_INLINE double hypot(double x, double y) {
     return upper * scale_back;
   }
 
-  return internal::hypot_accurate(a_abs, b_abs);
+  return hypot_double_internal::hypot_accurate(a_abs, b_abs);
 #endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 }
 
