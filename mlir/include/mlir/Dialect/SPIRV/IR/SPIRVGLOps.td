@@ -102,6 +102,25 @@ class SPIRV_GLTernaryArithmeticOp<string mnemonic, int opcode, Type type,
   let hasVerifier = 0;
 }
 
+// Base class for GL ops that unpack a 32-bit integer into a vector of floats.
+class SPIRV_GLUnpackOp<string mnemonic, int opcode, int count> :
+  SPIRV_GLOp<mnemonic, opcode, [Pure]> {
+
+  let arguments = (ins
+    SPIRV_Int32:$operand
+  );
+
+  let results = (outs
+    VectorOfLengthAndType<[count], [SPIRV_Float32]>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $operand `:` type($operand) `->` type($result)
+  }];
+
+  let hasVerifier = 0;
+}
+
 class SPIRV_GLSquareMatrixOf<Type type> :
   ConfinedType<SPIRV_MatrixOf<type>, [CPred<
       "::llvm::cast<::mlir::spirv::MatrixType>($_self).getNumColumns() == "
@@ -1743,7 +1762,7 @@ def SPIRV_GLPackHalf2x16Op : SPIRV_GLOp<"PackHalf2x16", 58, [Pure]> {
 
 // -----
 
-def SPIRV_GLUnpackHalf2x16Op : SPIRV_GLOp<"UnpackHalf2x16", 62, [Pure]> {
+def SPIRV_GLUnpackHalf2x16Op : SPIRV_GLUnpackOp<"UnpackHalf2x16", 62, 2> {
   let summary = "Unpack 32-bit integer into two-component vector of 32-bit floats";
 
   let description = [{
@@ -1769,20 +1788,6 @@ def SPIRV_GLUnpackHalf2x16Op : SPIRV_GLOp<"UnpackHalf2x16", 62, [Pure]> {
     %1 = spirv.GL.UnpackHalf2x16 %0 : i32 -> vector<2xf32>
     ```
   }];
-
-  let arguments = (ins
-    SPIRV_Int32:$operand
-  );
-
-  let results = (outs
-    VectorOfLengthAndType<[2], [SPIRV_Float32]>:$result
-  );
-
-  let assemblyFormat = [{
-    attr-dict $operand `:` type($operand) `->` type($result)
-  }];
-
-  let hasVerifier = 0;
 }
 
 // -----
@@ -1879,7 +1884,7 @@ def SPIRV_GLPackUnorm4x8Op : SPIRV_GLOp<"PackUnorm4x8", 55, [Pure]> {
 
 // -----
 
-def SPIRV_GLUnpackSnorm4x8Op : SPIRV_GLOp<"UnpackSnorm4x8", 63, [Pure]> {
+def SPIRV_GLUnpackSnorm4x8Op : SPIRV_GLUnpackOp<"UnpackSnorm4x8", 63, 4> {
   let summary = "Unpack 32-bit integer into four-component vector of normalized 32-bit floats";
 
   let description = [{
@@ -1907,20 +1912,48 @@ def SPIRV_GLUnpackSnorm4x8Op : SPIRV_GLOp<"UnpackSnorm4x8", 63, [Pure]> {
     %0 = spirv.GL.UnpackSnorm4x8 %1 : i32 -> vector<4xf32>
     ```
   }];
+}
 
-  let arguments = (ins
-    SPIRV_Int32:$operand
-  );
+// -----
 
-  let results = (outs
-    VectorOfLengthAndType<[4], [SPIRV_Float32]>:$result
-  );
+def SPIRV_GLUnpackUnorm2x16Op : SPIRV_GLUnpackOp<"UnpackUnorm2x16", 61, 2> {
+  let summary = "Unpack two unsigned normalized 16-bit integers.";
 
-  let assemblyFormat = [{
-    attr-dict $operand `:` type($operand) `->` type($result)
+  let description = [{
+    Extract the two 16-bit fields of a 32-bit integer, starting with the
+    least significant bits. Divide each unsigned value by 65535.0 to
+    produce a two-component vector of 32-bit floats.
+
+    The RelaxedPrecision decoration applies only to the conversion to
+    floating point. It does not affect the extraction of the integer fields.
+
+    #### Example:
+
+    ```mlir
+    %v = spirv.GL.UnpackUnorm2x16 %p : i32 -> vector<2xf32>
+    ```
   }];
+}
 
-  let hasVerifier = 0;
+// -----
+
+def SPIRV_GLUnpackUnorm4x8Op : SPIRV_GLUnpackOp<"UnpackUnorm4x8", 64, 4> {
+  let summary = "Unpack four unsigned normalized 8-bit integers.";
+
+  let description = [{
+    Extract the four 8-bit fields of a 32-bit integer, starting with the
+    least significant bits. Divide each unsigned value by 255.0 to
+    produce a four-component vector of 32-bit floats.
+
+    The RelaxedPrecision decoration applies only to the conversion to
+    floating point. It does not affect the extraction of the integer fields.
+
+    #### Example:
+
+    ```mlir
+    %v = spirv.GL.UnpackUnorm4x8 %p : i32 -> vector<4xf32>
+    ```
+  }];
 }
 
 #endif // MLIR_DIALECT_SPIRV_IR_GL_OPS
