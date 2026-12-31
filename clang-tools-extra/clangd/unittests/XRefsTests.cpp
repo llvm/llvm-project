@@ -1517,8 +1517,7 @@ TEST(LocateSymbol, TextualPrefersIncludedHeader) {
   auto Results = locateSymbolTextually(*Word, *AST, Index.get(),
                                        testPath("main.c"), ASTNodeKind());
   ASSERT_THAT(Results, ::testing::SizeIs(2));
-  EXPECT_EQ(Results[0].PreferredDeclaration.uri.file(),
-            testPath("included.h"));
+  EXPECT_EQ(Results[0].PreferredDeclaration.uri.file(), testPath("included.h"));
   EXPECT_EQ(Results[1].PreferredDeclaration.uri.file(),
             testPath("not_included.h"));
 } // namespace
