@@ -65,41 +65,33 @@ done:
 define void @test_no_label(i1 %c) {
 ; RV32-LABEL: test_no_label:
 ; RV32:       # %bb.0: # %entry
-; RV32-NEXT:    andi a0, a0, 1
-; RV32-NEXT:    beqz a0, .LBB1_2
-; RV32-NEXT:  # %bb.1: # %t
 ; RV32-NEXT:    call t0, __riscv_save_0
 ; RV32-NEXT:    .cfi_def_cfa_offset 16
 ; RV32-NEXT:    .cfi_offset ra, -4
+; RV32-NEXT:    andi a0, a0, 1
+; RV32-NEXT:    beqz a0, .LBB1_2
+; RV32-NEXT:  # %bb.1: # %t
 ; RV32-NEXT:    call g
 ; RV32-NEXT:    #APP
 ; RV32-NEXT:    nop # asm goto
 ; RV32-NEXT:    #NO_APP
-; RV32-NEXT:    tail __riscv_restore_0
-; RV32-NEXT:    j .LBB1_2
 ; RV32-NEXT:  .LBB1_2: # %done
-; RV32-NEXT:    .cfi_def_cfa sp, 0
-; RV32-NEXT:    .cfi_same_value ra
-; RV32-NEXT:    ret
+; RV32-NEXT:    tail __riscv_restore_0
 ;
 ; RV64-LABEL: test_no_label:
 ; RV64:       # %bb.0: # %entry
-; RV64-NEXT:    andi a0, a0, 1
-; RV64-NEXT:    beqz a0, .LBB1_2
-; RV64-NEXT:  # %bb.1: # %t
 ; RV64-NEXT:    call t0, __riscv_save_0
 ; RV64-NEXT:    .cfi_def_cfa_offset 16
 ; RV64-NEXT:    .cfi_offset ra, -8
+; RV64-NEXT:    andi a0, a0, 1
+; RV64-NEXT:    beqz a0, .LBB1_2
+; RV64-NEXT:  # %bb.1: # %t
 ; RV64-NEXT:    call g
 ; RV64-NEXT:    #APP
 ; RV64-NEXT:    nop # asm goto
 ; RV64-NEXT:    #NO_APP
-; RV64-NEXT:    tail __riscv_restore_0
-; RV64-NEXT:    j .LBB1_2
 ; RV64-NEXT:  .LBB1_2: # %done
-; RV64-NEXT:    .cfi_def_cfa sp, 0
-; RV64-NEXT:    .cfi_same_value ra
-; RV64-NEXT:    ret
+; RV64-NEXT:    tail __riscv_restore_0
 entry:
   br i1 %c, label %t, label %done
 

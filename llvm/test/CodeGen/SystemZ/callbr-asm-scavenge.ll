@@ -48,8 +48,8 @@ define i64 @test_far_mem(i64 %x) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    # asm goto 3080(%r2) %r6 %r7 %r8 %r9 %r10 %r11 %r12 %r13 %r14 %r5 %r4 %r3 %r1 %r0 .LBB0_2
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    lg %r2, 168(%r15) # 8-byte Reload
 ; CHECK-NEXT:  # %bb.1: # %ft
+; CHECK-NEXT:    lg %r2, 168(%r15) # 8-byte Reload
 ; CHECK-NEXT:    agr %r2, %r6
 ; CHECK-NEXT:    agr %r2, %r7
 ; CHECK-NEXT:    agr %r2, %r8
