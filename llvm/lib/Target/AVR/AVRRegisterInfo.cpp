@@ -13,6 +13,7 @@
 #include "AVRRegisterInfo.h"
 
 #include "llvm/ADT/BitVector.h"
+#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -138,6 +139,22 @@ static void foldFrameOffset(MachineBasicBlock::iterator &II, int &Offset,
   MI.eraseFromParent();
 }
 
+/// Returns true if \p MI doesn't touch \p Reg and nothing after \p MI reads
+/// it, so that code in front of \p MI may use \p Reg as a scratch register
+/// for \p MI.
+static bool isFreeAcross(const MachineInstr &MI, MCRegister Reg,
+                         const TargetRegisterInfo &TRI) {
+  const MachineBasicBlock &MBB = *MI.getParent();
+  LiveRegUnits LiveUnits(TRI);
+  LiveUnits.addLiveOuts(MBB);
+  for (const MachineInstr &After :
+       make_range(MBB.rbegin(), MachineBasicBlock::const_reverse_iterator(MI)))
+    LiveUnits.stepBackward(After);
+
+  LiveUnits.accumulate(MI);
+  return LiveUnits.available(Reg);
+}
+
 bool AVRRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
                                           int SPAdj, unsigned FIOperandNum,
                                           RegScavenger *RS) const {
@@ -207,6 +224,10 @@ bool AVRRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   // adjusting the frame pointer.
   int MaxOffset = STI.hasTinyEncoding() ? 0 : 62;
 
+  // The operand is addressed from Y, except for an asm goto's operand that is
+  // out of Y's reach, which is addressed from Z (see below).
+  Register BaseReg = AVR::R29R28;
+
   // If the offset is too big we have to adjust and restore the frame pointer
   // to materialize a valid load/store with displacement.
   // TODO: Consider using only one adiw/sbiw chain for more than one frame
@@ -222,6 +243,20 @@ bool AVRRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
       AddOffset = -AddOffset;
     }
 
+    // An asm goto may jump to its labels, where a restore of Y after it never
+    // runs, and once it's a terminator, nothing but a branch may follow it.
+    // So address its operand from Z instead, which leaves Y alone and needs
+    // nothing after the asm.
+    bool AddressFromZ = MI.getOpcode() == TargetOpcode::INLINEASM_BR;
+    if (AddressFromZ) {
+      if (!isFreeAcross(MI, AVR::R31R30, *this))
+        MI.emitInlineAsmError(
+            "asm goto cannot address a far stack operand while r31:r30 is in "
+            "use");
+
+      BaseReg = AVR::R31R30;
+    }
+
     // It is possible that the spiller places this frame instruction in between
     // a compare and branch, invalidating the contents of SREG set by the
     // compare instruction because of the add/sub pairs. Conservatively save and
@@ -229,22 +264,27 @@ bool AVRRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
     BuildMI(MBB, II, dl, TII.get(AVR::INRdA), STI.getTmpRegister())
         .addImm(STI.getIORegSREG());
 
-    MachineInstr *New = BuildMI(MBB, II, dl, TII.get(AddOpc), AVR::R29R28)
-                            .addReg(AVR::R29R28, RegState::Kill)
+    if (AddressFromZ)
+      TII.copyPhysReg(MBB, II, dl, AVR::R31R30, AVR::R29R28, false);
+
+    MachineInstr *New = BuildMI(MBB, II, dl, TII.get(AddOpc), BaseReg)
+                            .addReg(BaseReg, RegState::Kill)
                             .addImm(AddOffset);
 
     New->getOperand(3).setIsDead();
 
-    // Restore SREG.
-    BuildMI(MBB, std::next(II), dl, TII.get(AVR::OUTARr))
+    // Restore SREG. For an asm goto, restore it in front of the asm, since Z
+    // needs no restore after it.
+    BuildMI(MBB, AddressFromZ ? II : std::next(II), dl, TII.get(AVR::OUTARr))
         .addImm(STI.getIORegSREG())
         .addReg(STI.getTmpRegister(), RegState::Kill);
 
     // No need to set SREG as dead here otherwise if the next instruction is a
     // cond branch it will be using a dead register.
-    BuildMI(MBB, std::next(II), dl, TII.get(SubOpc), AVR::R29R28)
-        .addReg(AVR::R29R28, RegState::Kill)
-        .addImm(Offset - MaxOffset);
+    if (!AddressFromZ)
+      BuildMI(MBB, std::next(II), dl, TII.get(SubOpc), AVR::R29R28)
+          .addReg(AVR::R29R28, RegState::Kill)
+          .addImm(Offset - MaxOffset);
 
     Offset = MaxOffset;
   }
@@ -255,7 +295,7 @@ bool AVRRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   [[maybe_unused]] unsigned Opc = MI.getOpcode();
   assert(Opc != AVR::STDSPQRr && Opc != AVR::STDWSPQRr &&
          "Unexpected store instruction");
-  MI.getOperand(FIOperandNum).ChangeToRegister(AVR::R29R28, false);
+  MI.getOperand(FIOperandNum).ChangeToRegister(BaseReg, false);
 
   // Since we didn't remove an instruction, we return false.
   return false;

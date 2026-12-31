@@ -608,8 +608,10 @@ void MipsConstantIslandImpl::initializeFunctionInfo(
   // Now go back through the instructions and build up our data structures.
   for (MachineBasicBlock &MBB : *MF) {
     // If this block doesn't fall through into the next MBB, then this is
-    // 'water' that a constant pool island could be placed.
-    if (!MBB.canFallThrough())
+    // 'water' that a constant pool island could be placed. A block that ends
+    // in a branch to the next block is water too, since the branch jumps over
+    // an island placed after it.
+    if (!MBB.getFallThrough(/*JumpToFallThrough=*/false))
       WaterList.push_back(&MBB);
     for (MachineInstr &MI : MBB) {
       if (MI.isDebugInstr())
@@ -1176,7 +1178,7 @@ void MipsConstantIslandImpl::createNewWater(unsigned CPUserIndex,
 
   // If the block does not end in an unconditional branch already, and if the
   // end of the block is within range, make new water there.
-  if (UserMBB->canFallThrough()) {
+  if (UserMBB->getFallThrough(/*JumpToFallThrough=*/false)) {
     // Size of branch to insert.
     unsigned Delta = 2;
     // Compute the offset where the CPE will begin.
@@ -1521,7 +1523,8 @@ bool MipsConstantIslandImpl::fixupConditionalBr(ImmBranch &Br) {
   // split the MBB before the next instruction.
   MachineBasicBlock *MBB = MI->getParent();
   MachineInstr *BMI = &MBB->back();
-  bool NeedSplit = (BMI != MI) || !MBB->canFallThrough();
+  bool NeedSplit =
+      (BMI != MI) || !MBB->getFallThrough(/*JumpToFallThrough=*/false);
   unsigned OppositeBranchOpcode = TII->getOppositeBranchOpc(Opcode);
 
   ++NumCBrFixed;

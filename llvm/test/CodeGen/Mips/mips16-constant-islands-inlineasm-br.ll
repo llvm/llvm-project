@@ -52,10 +52,8 @@ ft:
   ret i32 0
 }
 
-; Here the asm's default destination is the next block. canFallThrough() takes
-; a branch to the next block for a fallthrough in a block that it can analyze,
-; but it can't analyze one that ends in an INLINEASM_BR, so it sees that the
-; block ends in a barrier and can't fall through.
+; Here the asm's default destination is the next block. The branch to it jumps
+; over the island, so the block needs no second one.
 define i32 @test_asm_goto_block_is_water() {
 ; CHECK-LABEL: test_asm_goto_block_is_water:
 ; CHECK:       # %bb.0: # %entry

@@ -27,6 +27,9 @@
 # RUN:   -o /dev/null %t/ret-after-asm.mir 2>&1 \
 # RUN:   | FileCheck %s --check-prefix=RET --implicit-check-not="Bad machine code"
 # RUN: not --crash llc -mtriple=x86_64-- -run-pass=none -verify-machineinstrs \
+# RUN:   -o /dev/null %t/indirect-branch-after-asm.mir 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=INDIRECT --implicit-check-not="Bad machine code"
+# RUN: not --crash llc -mtriple=x86_64-- -run-pass=none -verify-machineinstrs \
 # RUN:   -o /dev/null %t/shared-successor.mir 2>&1 \
 # RUN:   | FileCheck %s --check-prefix=SHARED --implicit-check-not="Bad machine code"
 # RUN: llc -mtriple=x86_64-- -run-pass=none -verify-machineinstrs -o /dev/null \
@@ -34,17 +37,17 @@
 # REQUIRES: x86-registered-target
 
 # INLINEASM_BR is a terminator, and the first in its block. Nothing but the
-# unconditional branch to its default destination may follow it in its block,
-# so an output's copy or spill must go at the top of a successor instead. The
-# block's successors are the asm's default destination, where the branch goes
-# or the asm falls through, and its labels, which must be marked as indirect
-# targets. The verifier stops at the first function with errors, so each one is
-# in a file of its own.
+# branch to its default destination may follow it in its block, so an output's
+# copy or spill must go at the top of a successor instead. The block's
+# successors are the asm's default destination, where the branch goes or the asm
+# falls through, and its labels, which must be marked as indirect targets. The
+# verifier stops at the first function with errors, so each one is in a file of
+# its own.
 
 # COPY:      Bad machine code: Non-terminator instruction after the first terminator
 # COPY-NEXT: - function:    test_copy_after_asm
 
-# BRANCHES:      Bad machine code: INLINEASM_BR may be followed only by an unconditional branch
+# BRANCHES:      Bad machine code: INLINEASM_BR may be followed only by a branch to its default destination
 # BRANCHES-NEXT: - function:    test_two_branches_after_asm
 
 # The branch after the asm goes to a block that isn't a successor.
@@ -76,8 +79,13 @@
 # FIRST-NEXT: - function:    test_branch_before_asm
 
 # A return after the asm.
-# RET:      Bad machine code: INLINEASM_BR may be followed only by an unconditional branch
+# RET:      Bad machine code: INLINEASM_BR may be followed only by a branch to its default destination
 # RET-NEXT: - function:    test_ret_after_asm
+
+# A branch through a register after the asm. It has no block operand, so it
+# can't be the branch to the asm's default destination.
+# INDIRECT:      Bad machine code: INLINEASM_BR may be followed only by a branch to its default destination
+# INDIRECT-NEXT: - function:    test_indirect_branch_after_asm
 
 # Out of SSA, a used output's successors can't have other predecessors, since
 # the register allocators store a spilled output at their tops.
@@ -254,6 +262,24 @@ body: |
     RET 0
 
   bb.1 (inlineasm-br-indirect-target):
+    RET 0
+...
+
+#--- indirect-branch-after-asm.mir
+---
+name: test_indirect_branch_after_asm
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $rdi
+
+    INLINEASM_BR &"", attdialect, imm, %bb.2
+    JMP64r $rdi
+
+  bb.1:
+    RET 0
+
+  bb.2 (inlineasm-br-indirect-target):
     RET 0
 ...
 
