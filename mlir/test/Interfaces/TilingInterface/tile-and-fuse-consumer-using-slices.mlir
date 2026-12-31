@@ -122,6 +122,280 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
+/// The init of the consumer is defined after `%cast`, another user of the
+/// loop. Fusion moves the init above `%cast`.
+module {
+  func.func @fuse_consumer_with_init_after_another_loop_user(%arg0: tensor<64xf32>) -> (tensor<?xf32>, tensor<64xf32>) {
+    %0 = scf.forall (%iv) = (0) to (64) step (16) shared_outs(%out = %arg0) -> (tensor<64xf32>) {
+      %slice = tensor.extract_slice %out[%iv] [16] [1] : tensor<64xf32> to tensor<16xf32>
+      %exp = linalg.elementwise <exp> ins(%slice : tensor<16xf32>) outs(%slice : tensor<16xf32>) -> tensor<16xf32>
+      scf.forall.in_parallel {
+        tensor.parallel_insert_slice %exp into %out[%iv] [16] [1] : tensor<16xf32> into tensor<64xf32>
+      }
+    }
+    %cast = tensor.cast %0 : tensor<64xf32> to tensor<?xf32>
+    %init = tensor.empty() : tensor<64xf32>
+    %1 = linalg.elementwise <negf> ins(%0 : tensor<64xf32>) outs(%init : tensor<64xf32>) -> tensor<64xf32>
+    return %cast, %1 : tensor<?xf32>, tensor<64xf32>
+  }
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1 : !transform.any_op {transform.readonly}) {
+    %slice_op = transform.structured.match ops{["tensor.parallel_insert_slice"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %loop = transform.structured.match ops{["scf.forall"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %a, %b = transform.test.fuse_consumer_using_slice %slice_op in (%loop)
+      : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+//      CHECK: func.func @fuse_consumer_with_init_after_another_loop_user(
+// CHECK-SAME:     %[[ARG0:[a-zA-Z0-9]+]]: tensor<64xf32>)
+//      CHECK:   %[[INIT:.*]] = tensor.empty() : tensor<64xf32>
+//      CHECK:   %[[RESULT:.*]]:2 = scf.forall (%[[IV:.*]]) = (0) to (64) step (16)
+// CHECK-SAME:       shared_outs(%[[OUT0:.*]] = %[[ARG0]], %[[OUT1:.*]] = %[[INIT]])
+//      CHECK:     %[[EXP:.*]] = linalg.elementwise <exp>
+//      CHECK:     %[[NEGF_OUT:.*]] = tensor.extract_slice %[[OUT1]][%[[IV]]] [16] [1]
+//      CHECK:     %[[NEGF:.*]] = linalg.elementwise <negf>
+// CHECK-SAME:         ins(%[[EXP]] : tensor<16xf32>) outs(%[[NEGF_OUT]] :
+//      CHECK:     scf.forall.in_parallel {
+//      CHECK:       tensor.parallel_insert_slice %[[NEGF]] into %[[OUT1]][%[[IV]]] [16] [1]
+//      CHECK:   %[[CAST:.*]] = tensor.cast %[[RESULT]]#0
+//      CHECK:   return %[[CAST]], %[[RESULT]]#1 :
+
+// -----
+
+/// The region of the consumer uses `%v`, which is defined after `%cast`,
+/// another user of the loop. Fusion through the slice moves `%v` above `%cast`.
+#map = affine_map<(d0) -> (d0)>
+module {
+  func.func @fuse_consumer_capturing_value_after_another_loop_user(%arg0: tensor<64xf32>, %arg1: f32, %arg2: tensor<64xf32>) -> (tensor<?xf32>, tensor<64xf32>) {
+    %0 = scf.forall (%iv) = (0) to (64) step (16) shared_outs(%out = %arg0) -> (tensor<64xf32>) {
+      %slice = tensor.extract_slice %out[%iv] [16] [1] : tensor<64xf32> to tensor<16xf32>
+      %exp = linalg.elementwise <exp> ins(%slice : tensor<16xf32>) outs(%slice : tensor<16xf32>) -> tensor<16xf32>
+      scf.forall.in_parallel {
+        tensor.parallel_insert_slice %exp into %out[%iv] [16] [1] : tensor<16xf32> into tensor<64xf32>
+      }
+    }
+    %cast = tensor.cast %0 : tensor<64xf32> to tensor<?xf32>
+    %v = arith.addf %arg1, %arg1 : f32
+    %1 = linalg.generic {indexing_maps = [#map, #map], iterator_types = ["parallel"]} ins(%0 : tensor<64xf32>) outs(%arg2 : tensor<64xf32>) {
+    ^bb0(%in: f32, %out: f32):
+      %add = arith.addf %in, %v : f32
+      linalg.yield %add : f32
+    } -> tensor<64xf32>
+    return %cast, %1 : tensor<?xf32>, tensor<64xf32>
+  }
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1 : !transform.any_op {transform.readonly}) {
+    %slice_op = transform.structured.match ops{["tensor.parallel_insert_slice"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %loop = transform.structured.match ops{["scf.forall"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %a, %b = transform.test.fuse_consumer_using_slice %slice_op in (%loop)
+      : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+//      CHECK: func.func @fuse_consumer_capturing_value_after_another_loop_user(
+// CHECK-SAME:     %[[ARG0:[a-zA-Z0-9]+]]: tensor<64xf32>, %[[ARG1:[a-zA-Z0-9]+]]: f32, %[[ARG2:[a-zA-Z0-9]+]]: tensor<64xf32>)
+//      CHECK:   %[[V:.+]] = arith.addf %[[ARG1]], %[[ARG1]] : f32
+//      CHECK:   %[[RESULT:.+]]:2 = scf.forall (%[[IV:[a-zA-Z0-9]+]]) = (0) to (64) step (16)
+// CHECK-SAME:       shared_outs(%[[OUT:[a-zA-Z0-9]+]] = %[[ARG0]], %[[ADD_OUT:[a-zA-Z0-9]+]] = %[[ARG2]])
+//      CHECK:     %[[EXP:.+]] = linalg.elementwise <exp>
+//      CHECK:     %[[ADD_OUT_SLICE:.+]] = tensor.extract_slice %[[ADD_OUT]][%[[IV]]] [16] [1]
+//      CHECK:     %[[ADD:.+]] = linalg.generic
+// CHECK-SAME:         ins(%[[EXP]] : tensor<16xf32>) outs(%[[ADD_OUT_SLICE]] : tensor<16xf32>)
+//      CHECK:       arith.addf %{{.+}}, %[[V]] : f32
+//      CHECK:     scf.forall.in_parallel
+//      CHECK:       tensor.parallel_insert_slice %[[EXP]] into %[[OUT]][%[[IV]]] [16] [1]
+//      CHECK:       tensor.parallel_insert_slice %[[ADD]] into %[[ADD_OUT]][%[[IV]]] [16] [1]
+//      CHECK:   %[[CAST:.+]] = tensor.cast %[[RESULT]]#0
+//      CHECK:   return %[[CAST]], %[[RESULT]]#1
+
+// -----
+
+/// The consumer uses `%0` twice, but the slice fuses only one of the uses, so
+/// the consumer is not fused.
+module {
+  func.func @negative_consumer_using_loop_result_twice(%arg0: tensor<64xf32>, %arg1: tensor<64xf32>) -> tensor<64xf32> {
+    %0 = scf.forall (%iv) = (0) to (64) step (16) shared_outs(%out = %arg0) -> (tensor<64xf32>) {
+      %slice = tensor.extract_slice %out[%iv] [16] [1] : tensor<64xf32> to tensor<16xf32>
+      %exp = linalg.elementwise <exp> ins(%slice : tensor<16xf32>) outs(%slice : tensor<16xf32>) -> tensor<16xf32>
+      scf.forall.in_parallel {
+        // expected-error @below {{failed to fuse consumer of slice}}
+        tensor.parallel_insert_slice %exp into %out[%iv] [16] [1] : tensor<16xf32> into tensor<64xf32>
+      }
+    }
+    %1 = linalg.elementwise <add> ins(%0, %0 : tensor<64xf32>, tensor<64xf32>) outs(%arg1 : tensor<64xf32>) -> tensor<64xf32>
+    return %1 : tensor<64xf32>
+  }
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1 : !transform.any_op {transform.readonly}) {
+    %slice_op = transform.structured.match ops{["tensor.parallel_insert_slice"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %loop = transform.structured.match ops{["scf.forall"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %a, %b = transform.test.fuse_consumer_using_slice %slice_op in (%loop)
+      : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+
+// -----
+
+/// `%neg` is fused. The users after it are checked first, since use lists are
+/// in reverse order, but they cannot be fused: `%add` also uses `%0#1`, which
+/// the slice does not fuse, `%sub` uses `%0#0` as init, and the init of `%abs`
+/// depends on `memref.load`, which has a side effect and cannot be moved above
+/// `%neg`.
+module {
+  func.func @fuse_consumer_skipping_unfusable_consumers(%arg0: tensor<64xf32>, %arg1: tensor<64xf32>, %arg2: tensor<64xf32>, %arg3: memref<f32>) -> (tensor<64xf32>, tensor<64xf32>, tensor<64xf32>, tensor<64xf32>) {
+    %0:2 = scf.forall (%iv) = (0) to (64) step (16) shared_outs(%out0 = %arg0, %out1 = %arg1) -> (tensor<64xf32>, tensor<64xf32>) {
+      %slice0 = tensor.extract_slice %out0[%iv] [16] [1] : tensor<64xf32> to tensor<16xf32>
+      %slice1 = tensor.extract_slice %out1[%iv] [16] [1] : tensor<64xf32> to tensor<16xf32>
+      %exp0 = linalg.elementwise <exp> ins(%slice0 : tensor<16xf32>) outs(%slice0 : tensor<16xf32>) -> tensor<16xf32>
+      %exp1 = linalg.elementwise <exp> ins(%slice1 : tensor<16xf32>) outs(%slice1 : tensor<16xf32>) -> tensor<16xf32>
+      scf.forall.in_parallel {
+        tensor.parallel_insert_slice %exp0 into %out0[%iv] [16] [1] : tensor<16xf32> into tensor<64xf32>
+        tensor.parallel_insert_slice %exp1 into %out1[%iv] [16] [1] : tensor<16xf32> into tensor<64xf32>
+      }
+    }
+    %neg = linalg.elementwise <negf> ins(%0#0 : tensor<64xf32>) outs(%arg2 : tensor<64xf32>) -> tensor<64xf32>
+    %add = linalg.elementwise <add> ins(%0#0, %0#1 : tensor<64xf32>, tensor<64xf32>) outs(%arg2 : tensor<64xf32>) -> tensor<64xf32>
+    %sub = linalg.elementwise <sub> ins(%arg2, %arg2 : tensor<64xf32>, tensor<64xf32>) outs(%0#0 : tensor<64xf32>) -> tensor<64xf32>
+    %value = memref.load %arg3[] : memref<f32>
+    %init = tensor.splat %value : tensor<64xf32>
+    %abs = linalg.elementwise <abs> ins(%0#0 : tensor<64xf32>) outs(%init : tensor<64xf32>) -> tensor<64xf32>
+    return %neg, %add, %sub, %abs : tensor<64xf32>, tensor<64xf32>, tensor<64xf32>, tensor<64xf32>
+  }
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1 : !transform.any_op {transform.readonly}) {
+    %slice_ops = transform.structured.match ops{["tensor.parallel_insert_slice"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %loop = transform.structured.match ops{["scf.forall"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %first_slice_op, %second_slice_op = transform.split_handle %slice_ops
+        : (!transform.any_op)
+        -> (!transform.any_op, !transform.any_op)
+    %a, %b = transform.test.fuse_consumer_using_slice %first_slice_op in (%loop)
+      : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+//      CHECK: func.func @fuse_consumer_skipping_unfusable_consumers(
+// CHECK-SAME:     %[[ARG0:[a-zA-Z0-9]+]]: tensor<64xf32>
+// CHECK-SAME:     %[[ARG1:[a-zA-Z0-9]+]]: tensor<64xf32>
+// CHECK-SAME:     %[[ARG2:[a-zA-Z0-9]+]]: tensor<64xf32>
+// CHECK-SAME:     %[[ARG3:[a-zA-Z0-9]+]]: memref<f32>)
+//      CHECK:   %[[RESULT:.*]]:3 = scf.forall (%[[IV:.*]]) = (0) to (64) step (16)
+// CHECK-SAME:       shared_outs(%[[OUT0:.*]] = %[[ARG0]], %[[OUT1:.*]] = %[[ARG1]], %[[OUT2:.*]] = %[[ARG2]])
+//      CHECK:     %[[EXP0:.*]] = linalg.elementwise <exp>
+//      CHECK:     %[[NEGF_OUT:.*]] = tensor.extract_slice %[[OUT2]][%[[IV]]] [16] [1]
+//      CHECK:     %[[NEGF:.*]] = linalg.elementwise <negf>
+// CHECK-SAME:         ins(%[[EXP0]] : tensor<16xf32>) outs(%[[NEGF_OUT]] :
+//      CHECK:     scf.forall.in_parallel {
+//      CHECK:       tensor.parallel_insert_slice %[[NEGF]] into %[[OUT2]][%[[IV]]] [16] [1]
+//      CHECK:   %[[ADD:.*]] = linalg.elementwise <add> ins(%[[RESULT]]#0, %[[RESULT]]#1 :
+//      CHECK:   %[[SUB:.*]] = linalg.elementwise <sub> ins(%[[ARG2]], %[[ARG2]] : tensor<64xf32>, tensor<64xf32>) outs(%[[RESULT]]#0 :
+//      CHECK:   %[[VALUE:.*]] = memref.load %[[ARG3]][]
+//      CHECK:   %[[INIT:.*]] = tensor.splat %[[VALUE]]
+//      CHECK:   %[[ABS:.*]] = linalg.elementwise <abs> ins(%[[RESULT]]#0 : tensor<64xf32>) outs(%[[INIT]] :
+//      CHECK:   return %[[RESULT]]#2, %[[ADD]], %[[SUB]], %[[ABS]] :
+
+// -----
+
+/// Both slices are fused, so the consumer must use both results of the loop.
+/// `%neg` is checked first, since use lists are in reverse order, but it uses
+/// only `%0#0`. `%add` is fused.
+func.func @fuse_consumer_using_all_fused_results(%arg0: tensor<64xf32>, %arg1: tensor<64xf32>, %arg2: tensor<64xf32>) -> (tensor<64xf32>, tensor<64xf32>) {
+  %0:2 = scf.forall (%iv) = (0) to (64) step (16) shared_outs(%out0 = %arg0, %out1 = %arg1) -> (tensor<64xf32>, tensor<64xf32>) {
+    %slice0 = tensor.extract_slice %out0[%iv] [16] [1] : tensor<64xf32> to tensor<16xf32>
+    %slice1 = tensor.extract_slice %out1[%iv] [16] [1] : tensor<64xf32> to tensor<16xf32>
+    %exp0 = linalg.elementwise <exp> ins(%slice0 : tensor<16xf32>) outs(%slice0 : tensor<16xf32>) -> tensor<16xf32>
+    %exp1 = linalg.elementwise <exp> ins(%slice1 : tensor<16xf32>) outs(%slice1 : tensor<16xf32>) -> tensor<16xf32>
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %exp0 into %out0[%iv] [16] [1] : tensor<16xf32> into tensor<64xf32>
+      tensor.parallel_insert_slice %exp1 into %out1[%iv] [16] [1] : tensor<16xf32> into tensor<64xf32>
+    }
+  }
+  %add = linalg.elementwise <add> ins(%0#0, %0#1 : tensor<64xf32>, tensor<64xf32>) outs(%arg2 : tensor<64xf32>) -> tensor<64xf32>
+  %neg = linalg.elementwise <negf> ins(%0#0 : tensor<64xf32>) outs(%arg2 : tensor<64xf32>) -> tensor<64xf32>
+  return %add, %neg : tensor<64xf32>, tensor<64xf32>
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1 : !transform.any_op {transform.readonly}) {
+    %slice_ops = transform.structured.match ops{["tensor.parallel_insert_slice"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %loop = transform.structured.match ops{["scf.forall"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %slice0, %slice1 = transform.split_handle %slice_ops
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+    %a, %b = transform.test.fuse_consumer_using_slice %slice0, %slice1 in (%loop)
+      : (!transform.any_op, !transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+//      CHECK: func.func @fuse_consumer_using_all_fused_results(
+// CHECK-SAME:     %[[ARG0:[a-zA-Z0-9]+]]: tensor<64xf32>, %[[ARG1:[a-zA-Z0-9]+]]: tensor<64xf32>, %[[ARG2:[a-zA-Z0-9]+]]: tensor<64xf32>)
+//      CHECK:   %[[RESULT:.+]]:3 = scf.forall
+// CHECK-SAME:       shared_outs(%{{.+}} = %[[ARG0]], %{{.+}} = %[[ARG1]], %[[ADD_OUT:[a-zA-Z0-9]+]] = %[[ARG2]])
+//      CHECK:     %[[EXP0:.+]] = linalg.elementwise <exp>
+//      CHECK:     %[[EXP1:.+]] = linalg.elementwise <exp>
+//      CHECK:     %[[ADD:.+]] = linalg.elementwise <add> ins(%[[EXP0]], %[[EXP1]] :
+//      CHECK:     tensor.parallel_insert_slice %[[ADD]] into %[[ADD_OUT]]
+//      CHECK:   %[[NEG:.+]] = linalg.elementwise <negf> ins(%[[RESULT]]#0 :
+//      CHECK:   return %[[RESULT]]#2, %[[NEG]]
+
+// -----
+
+/// Two slices build `%0`. Fusing through one of them would compute `%neg` only
+/// on half of each tile.
+module {
+  func.func @negative_consumer_of_one_of_two_slices(%arg0: tensor<64xf32>, %arg1: tensor<64xf32>) -> tensor<64xf32> {
+    %0 = scf.forall (%iv) = (0) to (64) step (16) shared_outs(%out = %arg0) -> (tensor<64xf32>) {
+      %iv8 = affine.apply affine_map<(d0) -> (d0 + 8)>(%iv)
+      %slice0 = tensor.extract_slice %out[%iv] [8] [1] : tensor<64xf32> to tensor<8xf32>
+      %slice1 = tensor.extract_slice %out[%iv8] [8] [1] : tensor<64xf32> to tensor<8xf32>
+      %exp0 = linalg.elementwise <exp> ins(%slice0 : tensor<8xf32>) outs(%slice0 : tensor<8xf32>) -> tensor<8xf32>
+      %exp1 = linalg.elementwise <exp> ins(%slice1 : tensor<8xf32>) outs(%slice1 : tensor<8xf32>) -> tensor<8xf32>
+      scf.forall.in_parallel {
+        // expected-error @below {{failed to fuse consumer of slice}}
+        tensor.parallel_insert_slice %exp0 into %out[%iv] [8] [1] : tensor<8xf32> into tensor<64xf32>
+        tensor.parallel_insert_slice %exp1 into %out[%iv8] [8] [1] : tensor<8xf32> into tensor<64xf32>
+      }
+    }
+    %neg = linalg.elementwise <negf> ins(%0 : tensor<64xf32>) outs(%arg1 : tensor<64xf32>) -> tensor<64xf32>
+    return %neg : tensor<64xf32>
+  }
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1 : !transform.any_op {transform.readonly}) {
+    %slice_ops = transform.structured.match ops{["tensor.parallel_insert_slice"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %loop = transform.structured.match ops{["scf.forall"]} in %arg1
+      : (!transform.any_op) -> !transform.any_op
+    %first_slice_op, %second_slice_op = transform.split_handle %slice_ops
+        : (!transform.any_op)
+        -> (!transform.any_op, !transform.any_op)
+    %a, %b = transform.test.fuse_consumer_using_slice %first_slice_op in (%loop)
+      : (!transform.any_op, !transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+
+// -----
+
 #map = affine_map<(d0) -> (d0)>
 module {
   func.func @fuse_tileable_consumer_scf_for_multi_yielding_consumer(%arg0: tensor<32xf32>, %arg1: tensor<32xf32>, %arg2: tensor<64xf32>) -> tensor<64xf32> {
