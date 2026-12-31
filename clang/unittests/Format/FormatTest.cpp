@@ -13103,6 +13103,12 @@ TEST_F(FormatTest, UnderstandsUsesOfStarAndAmp) {
 }
 
 TEST_F(FormatTest, UnderstandsAttributes) {
+  // C++26 annotations.
+  verifyFormat("struct [[=Test]] S {};");
+  verifyFormat("[[=Test]] int x;");
+  verifyFormat("struct T {\n"
+               "  [[=Test, =Other(1)]] int y;\n"
+               "};");
   verifyFormat("SomeType s __attribute__((unused)) (InitValue);");
   verifyFormat("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa __attribute__((unused))\n"
                "aaaaaaaaaaaaaaaaaaaaaaa(int i);");
