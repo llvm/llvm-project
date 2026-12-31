@@ -223,7 +223,7 @@ findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
   while (!Worklist.empty()) {
     MachineBasicBlock &MBB = *Worklist.pop_back_val();
     bool HasCopy = !WithoutCopy.contains(&MBB);
-    for (MachineInstr &MI : MBB.instrs()) {
+    for (const MachineInstr &MI : MBB.instrs()) {
       if (&MBB == &TestMBB && MI.getIterator() == TestPos)
         HasCopy = true;
 
