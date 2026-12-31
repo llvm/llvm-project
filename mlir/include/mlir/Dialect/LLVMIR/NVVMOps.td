@@ -4385,6 +4385,87 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
 
 }
 
+def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.shared.cluster.global.override",
+                       [AttrSizedOperandSegments, NVVMRequiresSM<[SM107f]>]> {
+  let arguments = (ins
+    AnyTypeOf<[LLVM_PointerShared, LLVM_PointerSharedCluster]>:$dstMem,
+    LLVM_PointerGeneric:$tmaDescriptor,
+    LLVM_PointerShared:$mbar,
+    LLVM_PointerGlobal:$overrideAddr,
+    Variadic<I32>:$coordinates,
+    Variadic<I16>:$im2colOffsets,
+    Variadic<I16>:$tensorSize,
+    Variadic<I32>:$lowerStride,
+    Optional<I16>:$upperStride,
+    Optional<AnyTypeOf<[I16, I32]>>:$multicastMask,
+    Optional<I64>:$l2CacheHint,
+    DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
+    OptionalAttr<CTAGroupKindAttr>:$group,
+    DefaultValuedAttr<ValidatePatternAttr, "ValidatePattern::NONE">:$validatePattern);
+
+  let summary = "Async bulk tensor copy from global to shared::cluster or "
+                "shared::cta memory with tensor-map field overrides";
+  let description = [{
+    Initiates an asynchronous copy of tensor data from global memory to
+    shared::cluster or shared::cta memory while overriding specific fields of
+    the opaque tensor-map object with explicit operands. It corresponds to the
+    `cp.async.bulk.tensor.[1-5]d.*` PTX instructions qualified with
+    `.override::*`. The destination is selected by the address space of
+    `dstMem` (7 for shared::cluster, 3 for shared::cta).
+
+    The `mode` attribute selects the load mode. The override variant is
+    similar to the `nvvm.cp.async.bulk.tensor.global.shared.cta.override` op,
+    except that `override.addr` is supported in all the load modes.
+
+    The optional `multicastMask` (`i16` or `i32`) and `group` are supported
+    only with shared::cluster; the `override.addr.dim*` variants require an
+    `i32` mask. `coordinates`, `im2colOffsets`, `mode`, `multicastMask`, and
+    `l2CacheHint` otherwise follow the same rules as
+    `nvvm.cp.async.bulk.tensor.shared.cluster.global`.
+
+    The `validatePattern` attribute selects data-validity reporting for the
+    copy (`none` disables it).
+
+    Examples:
+    ```mlir
+    // override.addr (im2col, 3D) with a 16-bit multicast mask
+    nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %desc, %mbar, %addr, box[%d0, %d1, %d2]
+      im2col[%off0] multicast_mask = %mc mode = im2col : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>, i16
+
+    // override.addr.dim.stride (tile, 2D) into shared::cta with data-validity reporting
+    nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %desc, %mbar, %addr, box[%zero, %zero]
+      tensor_size[%ts0, %ts1] lower_stride[%stride] upper_stride[%upper] validate_pattern = per_16bytes_8000
+      : !llvm.ptr<3>, !llvm.ptr, !llvm.ptr<1>
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk-tensor)
+  }];
+
+  let assemblyFormat = [{
+    $dstMem `,`
+    $tmaDescriptor `,`
+    $mbar `,`
+    $overrideAddr `,`
+    `box` `[`$coordinates `]`
+    oilist(
+      `im2col` `[` $im2colOffsets `]`
+      | `tensor_size` `[` $tensorSize `]`
+      | `lower_stride` `[` $lowerStride `]`
+      | `upper_stride` `[` $upperStride `]`
+      | `multicast_mask` `=` $multicastMask
+      | `l2_cache_hint` `=` $l2CacheHint
+      | `mode` `=` enum($mode)
+      | `group` `=` custom<CTAGroup>($group)
+      | `validate_pattern` `=` enum($validatePattern)
+    )
+    attr-dict `:` type($dstMem) `,` type($tmaDescriptor) `,` type($overrideAddr)
+    (`,` type($multicastMask)^)?
+  }];
+
+  let hasVerifier = 1;
+}
+
 //===----------------------------------------------------------------------===//
 // NVVM TMA Shared to Global Ops
 //===----------------------------------------------------------------------===//
