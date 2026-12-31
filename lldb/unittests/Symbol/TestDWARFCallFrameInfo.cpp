@@ -26,6 +26,7 @@
 #include "llvm/Testing/Support/Error.h"
 
 #include "llvm/Support/FileUtilities.h"
+#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/raw_ostream.h"
@@ -40,6 +41,9 @@ class DWARFCallFrameInfoTest : public testing::Test {
 protected:
   void TestBasic(DWARFCallFrameInfo::Type type, llvm::StringRef symbol);
   void TestValOffset(DWARFCallFrameInfo::Type type, llvm::StringRef symbol);
+  void TestOpcode0x2d(llvm::StringRef elf_class, llvm::StringRef elf_data,
+                      llvm::StringRef machine, llvm::StringRef debug_frame,
+                      llvm::ArrayRef<UnwindPlan::Row> expected_rows);
 };
 
 namespace lldb_private {
@@ -379,6 +383,104 @@ Symbols:
 
 TEST_F(DWARFCallFrameInfoTest, ValOffset_dwarf3) {
   TestValOffset(DWARFCallFrameInfo::DWARF, "debug_frame3");
+}
+
+void DWARFCallFrameInfoTest::TestOpcode0x2d(
+    llvm::StringRef elf_class, llvm::StringRef elf_data,
+    llvm::StringRef machine, llvm::StringRef debug_frame,
+    llvm::ArrayRef<UnwindPlan::Row> expected_rows) {
+  std::string yaml = llvm::formatv(R"(
+--- !ELF
+FileHeader:
+  Class:           {0}
+  Data:            {1}
+  Type:            ET_REL
+  Machine:         {2}
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    AddressAlign:    0x4
+    Size:            0xC
+  - Name:            .debug_frame
+    Type:            SHT_PROGBITS
+    AddressAlign:    0x8
+    Content:         {3}
+Symbols:
+  - Name:            func
+    Section:         .text
+...
+)",
+                                   elf_class, elf_data, machine, debug_frame);
+  auto ExpectedFile = TestFile::fromYaml(yaml);
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  SectionList *list = module_sp->GetSectionList();
+  ASSERT_NE(nullptr, list);
+  auto section_sp = list->FindSectionByType(eSectionTypeDWARFDebugFrame, false);
+  ASSERT_NE(nullptr, section_sp);
+
+  DWARFCallFrameInfo cfi(*module_sp->GetObjectFile(), section_sp,
+                         DWARFCallFrameInfo::DWARF);
+  const Symbol *sym =
+      module_sp->FindFirstSymbolWithNameAndType("func", eSymbolTypeAny);
+  ASSERT_NE(nullptr, sym);
+
+  std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());
+  ASSERT_TRUE(plan_up);
+  ASSERT_EQ(static_cast<int>(expected_rows.size()), plan_up->GetRowCount());
+  for (size_t i = 0; i < expected_rows.size(); ++i)
+    EXPECT_THAT(plan_up->GetRowAtIndex(i), testing::Pointee(expected_rows[i]));
+}
+
+static std::vector<UnwindPlan::Row> GetWindowSaveRows(int32_t stack_bias,
+                                                      int32_t addr_size) {
+  UnwindPlan::Row row0;
+  row0.GetCFAValue().SetIsRegisterPlusOffset(14, stack_bias);
+
+  UnwindPlan::Row row1;
+  row1.SetOffset(4);
+  row1.GetCFAValue().SetIsRegisterPlusOffset(30, stack_bias);
+  for (uint32_t reg = 8; reg < 16; ++reg)
+    row1.SetRegisterLocationToRegister(reg, reg + 16, false);
+  for (uint32_t reg = 16; reg < 32; ++reg)
+    row1.SetRegisterLocationToAtCFAPlusOffset(reg, (reg - 16) * addr_size,
+                                              false);
+  return {row0, row1};
+}
+
+// The SPARC FDEs are what clang emits after a `save`:
+//   .cfi_def_cfa_register %fp
+//   .cfi_window_save
+//   .cfi_register %o7, %i7
+TEST_F(DWARFCallFrameInfoTest, WindowSave_sparc) {
+  TestOpcode0x2d("ELFCLASS32", "ELFDATA2MSB", "EM_SPARC",
+                 "00000010FFFFFFFF04000400017C0F0C0E000000"
+                 "0000001400000000000000000000000C440D1E2D090F1F00",
+                 GetWindowSaveRows(/*stack_bias=*/0, /*addr_size=*/4));
+}
+
+TEST_F(DWARFCallFrameInfoTest, WindowSave_sparcv9) {
+  TestOpcode0x2d("ELFCLASS64", "ELFDATA2MSB", "EM_SPARCV9",
+                 "00000014FFFFFFFF0400080001780F0C0EFF0F0000000000"
+                 "0000001C000000000000000000000000000000000000000C"
+                 "440D1E2D090F1F00",
+                 GetWindowSaveRows(/*stack_bias=*/2047, /*addr_size=*/8));
+}
+
+// AArch64 uses the same opcode for DW_CFA_AARCH64_negate_ra_state, which must
+// not add any register rules.
+TEST_F(DWARFCallFrameInfoTest, NegateRAState_aarch64) {
+  UnwindPlan::Row row0;
+  row0.GetCFAValue().SetIsRegisterPlusOffset(31, 0);
+  UnwindPlan::Row row1 = row0;
+  row1.SetOffset(4);
+  TestOpcode0x2d("ELFCLASS64", "ELFDATA2LSB", "EM_AARCH64",
+                 "14000000FFFFFFFF04000800017C1E0C1F00000000000000"
+                 "1C0000000000000000000000000000000C00000000000000"
+                 "442D000000000000",
+                 {row0, row1});
 }
 
 // Test that we correctly handle invalid FDE entries that have CIE ID values

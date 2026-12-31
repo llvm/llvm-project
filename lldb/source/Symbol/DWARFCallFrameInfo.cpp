@@ -793,6 +793,22 @@ DWARFCallFrameInfo::ParseFDE(dw_offset_t dwarf_offset,
           break;
         }
 
+        case DW_CFA_GNU_window_save: { // 0x2d
+          // On AArch64 this opcode is DW_CFA_AARCH64_negate_ra_state.
+          if (!m_objfile.GetArchitecture().GetTriple().isSPARC())
+            break;
+          // The caller's %o registers (8-15) are this frame's %i registers
+          // (24-31). Its %l and %i registers (16-31) are saved at the CFA.
+          const uint32_t addr_size = m_objfile.GetAddressByteSize();
+          for (uint32_t reg = 8; reg < 16; ++reg)
+            row.SetRegisterLocationToRegister(reg, reg + 16,
+                                              /*can_replace=*/true);
+          for (uint32_t reg = 16; reg < 32; ++reg)
+            row.SetRegisterLocationToAtCFAPlusOffset(
+                reg, (reg - 16) * addr_size, /*can_replace=*/true);
+          break;
+        }
+
         case DW_CFA_val_offset: { // 0x14
           // takes two unsigned LEB128 operands representing a register number
           // and a factored offset. The required action is to change the rule
