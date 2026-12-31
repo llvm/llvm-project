@@ -5,7 +5,11 @@
 // RUN:   -emit-llvm -o - %s | FileCheck %s --check-prefixes=ALL,UNWRAP
 // RUN: %clang_cc1 -triple powerpc64-unknown-linux-gnu -target-abi elfv2 \
 // RUN:   -emit-llvm -o - %s | FileCheck %s --check-prefixes=ALL,UNWRAP
+// RUN: %clang_cc1 -fexperimental-abi-lowering -triple powerpc64-unknown-linux-gnu -target-abi elfv2 \
+// RUN:   -emit-llvm -o - %s | FileCheck %s --check-prefixes=ALL,UNWRAP
 // RUN: %clang_cc1 -triple powerpc64le-unknown-linux-gnu -emit-llvm -o - %s \
+// RUN:   | FileCheck %s --check-prefixes=ALL,UNWRAP
+// RUN: %clang_cc1 -fexperimental-abi-lowering -triple powerpc64le-unknown-linux-gnu -emit-llvm -o - %s \
 // RUN:   | FileCheck %s --check-prefixes=ALL,UNWRAP
 
 // ELFv1 does not unwrap unions for FPR/VR passing; ELFv2 does.

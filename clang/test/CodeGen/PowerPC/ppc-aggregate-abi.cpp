@@ -2,6 +2,8 @@
 // RUN:   -o - %s | FileCheck %s -check-prefix=CHECK-BE
 // RUN: %clang_cc1 -triple powerpc64le-unknown-linux-gnu -emit-llvm -x c++ \
 // RUN:   -o - %s | FileCheck %s -check-prefix=CHECK-LE
+// RUN: %clang_cc1 -fexperimental-abi-lowering -triple powerpc64le-unknown-linux-gnu -emit-llvm -x c++ \
+// RUN:   -o - %s | FileCheck %s -check-prefix=CHECK-LE
 
 class agg_float_class { float a; };
 // CHECK-BE-LABEL: define{{.*}} void @_Z20pass_agg_float_class15agg_float_class(ptr dead_on_unwind noalias writable sret(%class.agg_float_class) align 4 %{{.*}}, float inreg %{{.*}})
