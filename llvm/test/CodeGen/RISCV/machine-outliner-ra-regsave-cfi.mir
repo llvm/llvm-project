@@ -24,12 +24,12 @@ body:             |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   liveins: $x10, $x5
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $x11 = ADD $x10, $x5
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 101
-  ; CHECK-NEXT:   $x14 = ADDI $x12, 102
-  ; CHECK-NEXT:   $x11 = ADDI $x14, 103
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 104
-  ; CHECK-NEXT:   $x13 = ADD $x12, $x5
+  ; CHECK-NEXT:   $x6 = ADDI $x1, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION remember_state
+  ; CHECK-NEXT:   CFI_INSTRUCTION register $x1, $x6
+  ; CHECK-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x5, implicit $x10, implicit $x6
+  ; CHECK-NEXT:   $x1 = ADDI $x6, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION restore_state
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -60,12 +60,12 @@ body:             |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   liveins: $x10, $x5
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $x11 = ADD $x10, $x5
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 101
-  ; CHECK-NEXT:   $x14 = ADDI $x12, 102
-  ; CHECK-NEXT:   $x11 = ADDI $x14, 103
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 104
-  ; CHECK-NEXT:   $x13 = ADD $x12, $x5
+  ; CHECK-NEXT:   $x6 = ADDI $x1, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION remember_state
+  ; CHECK-NEXT:   CFI_INSTRUCTION register $x1, $x6
+  ; CHECK-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x5, implicit $x10, implicit $x6
+  ; CHECK-NEXT:   $x1 = ADDI $x6, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION restore_state
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -96,12 +96,12 @@ body:             |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   liveins: $x10, $x5
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $x11 = ADD $x10, $x5
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 101
-  ; CHECK-NEXT:   $x14 = ADDI $x12, 102
-  ; CHECK-NEXT:   $x11 = ADDI $x14, 103
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 104
-  ; CHECK-NEXT:   $x13 = ADD $x12, $x5
+  ; CHECK-NEXT:   $x6 = ADDI $x1, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION remember_state
+  ; CHECK-NEXT:   CFI_INSTRUCTION register $x1, $x6
+  ; CHECK-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x5, implicit $x10, implicit $x6
+  ; CHECK-NEXT:   $x1 = ADDI $x6, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION restore_state
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -132,12 +132,12 @@ body:             |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   liveins: $x10, $x5
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $x11 = ADD $x10, $x5
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 101
-  ; CHECK-NEXT:   $x14 = ADDI $x12, 102
-  ; CHECK-NEXT:   $x11 = ADDI $x14, 103
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 104
-  ; CHECK-NEXT:   $x13 = ADD $x12, $x5
+  ; CHECK-NEXT:   $x6 = ADDI $x1, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION remember_state
+  ; CHECK-NEXT:   CFI_INSTRUCTION register $x1, $x6
+  ; CHECK-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x5, implicit $x10, implicit $x6
+  ; CHECK-NEXT:   $x1 = ADDI $x6, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION restore_state
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -171,12 +171,12 @@ body:             |
   ; CHECK-NEXT:   frame-setup CFI_INSTRUCTION def_cfa_offset 16
   ; CHECK-NEXT:   frame-setup CFI_INSTRUCTION offset $x1, -8
   ; CHECK-NEXT:   dead $x15 = ADDI $x0, 0
-  ; CHECK-NEXT:   $x11 = ADD $x10, $x5
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 101
-  ; CHECK-NEXT:   $x14 = ADDI $x12, 102
-  ; CHECK-NEXT:   $x11 = ADDI $x14, 103
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 104
-  ; CHECK-NEXT:   $x13 = ADD $x12, $x5
+  ; CHECK-NEXT:   $x6 = ADDI $x1, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION remember_state
+  ; CHECK-NEXT:   CFI_INSTRUCTION register $x1, $x6
+  ; CHECK-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x5, implicit $x10, implicit $x6
+  ; CHECK-NEXT:   $x1 = ADDI $x6, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION restore_state
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -213,12 +213,12 @@ body:             |
   ; CHECK-NEXT:   frame-setup CFI_INSTRUCTION def_cfa_offset 16
   ; CHECK-NEXT:   frame-setup CFI_INSTRUCTION offset $x1, -8
   ; CHECK-NEXT:   dead $x15 = ADDI $x0, 1
-  ; CHECK-NEXT:   $x11 = ADD $x10, $x5
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 101
-  ; CHECK-NEXT:   $x14 = ADDI $x12, 102
-  ; CHECK-NEXT:   $x11 = ADDI $x14, 103
-  ; CHECK-NEXT:   $x12 = ADDI $x11, 104
-  ; CHECK-NEXT:   $x13 = ADD $x12, $x5
+  ; CHECK-NEXT:   $x6 = ADDI $x1, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION remember_state
+  ; CHECK-NEXT:   CFI_INSTRUCTION register $x1, $x6
+  ; CHECK-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x5, implicit $x10, implicit $x6
+  ; CHECK-NEXT:   $x1 = ADDI $x6, 0
+  ; CHECK-NEXT:   CFI_INSTRUCTION restore_state
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
