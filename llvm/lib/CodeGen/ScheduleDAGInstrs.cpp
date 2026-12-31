@@ -14,8 +14,10 @@
 #include "llvm/CodeGen/ScheduleDAGInstrs.h"
 #include "CodeGenOptions.h"
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/IntEqClasses.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SparseSet.h"
 #include "llvm/ADT/iterator_range.h"
@@ -40,6 +42,7 @@
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/Config/llvm-config.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Value.h"
@@ -54,6 +57,7 @@
 #include <cassert>
 #include <iterator>
 #include <list>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -957,12 +961,16 @@ void ScheduleDAGDependencyBuilder::buildDeps() {
       DbgMI = nullptr;
     }
 
-    if (MI.isDebugValue() || MI.isDebugPHI()) {
+    // DBG_INSTR_REFs have no register operands, but they still have to be
+    // placed again: left behind, they can end up above the instruction they
+    // refer to, and the variable has no location until then. See
+    // orderDbgValues.
+    if (MI.isDebugValueLike() || MI.isDebugPHI()) {
       DbgMI = &MI;
       continue;
     }
 
-    if (MI.isDebugLabel() || MI.isDebugRef() || MI.isPseudoProbe())
+    if (MI.isDebugLabel() || MI.isPseudoProbe())
       continue;
 
     SUnit *SU = DAG.MISUnitMap[&MI];
@@ -1173,6 +1181,159 @@ void ScheduleDAGDependencyBuilder::buildDeps() {
 
   if (DbgMI)
     DAG.FirstDbgValue = DbgMI;
+}
+
+/// Return true if \p MI is an assignment that stays correct when it is placed
+/// further down the block, i.e. one that does not name a register or stack
+/// slot.
+static bool canSinkDbgValue(const MachineInstr &MI) {
+  if (MI.isDebugRef())
+    return true;
+  return MI.isDebugValue() &&
+         all_of(MI.debug_operands(), [](const MachineOperand &MO) {
+           return MO.isImm() || MO.isCImm() || MO.isFPImm() ||
+                  (MO.isReg() && !MO.getReg());
+         });
+}
+
+void ScheduleDAGInstrs::orderDbgValues(MachineBasicBlock::iterator Begin,
+                                       MachineBasicBlock::iterator End) {
+  if (!MF.useDebugInstrRef() || DbgValues.empty())
+    return;
+
+  SmallPtrSet<const MachineInstr *, 32> DbgMIs;
+  for (const auto &[DbgMI, PrevMI] : DbgValues)
+    DbgMIs.insert(DbgMI);
+
+  // A slot is the position after a scheduled instruction. Slot 0 is the start
+  // of the region. SlotTail is the last instruction placed in each slot so far.
+  SmallVector<MachineInstr *, 32> SlotTail = {FirstDbgValue};
+  DenseMap<const MachineInstr *, unsigned> AnchorSlot;
+  DenseMap<unsigned, unsigned> InstrNumSlot;
+  if (FirstDbgValue)
+    AnchorSlot[FirstDbgValue] = 0;
+  for (MachineInstr &MI : make_range(Begin, End)) {
+    if (&MI == FirstDbgValue || DbgMIs.contains(&MI))
+      continue;
+    unsigned Slot = SlotTail.size();
+    AnchorSlot[&MI] = Slot;
+    SlotTail.push_back(&MI);
+    for (const MachineInstr &BundledMI :
+         make_range(MI.getIterator(), getBundleEnd(MI.getIterator()))) {
+      if (unsigned InstrNum = BundledMI.peekDebugInstrNum())
+        InstrNumSlot[InstrNum] = Slot;
+    }
+  }
+
+  // FirstSlotFrom[N] is the slot before the first scheduled instruction among
+  // SUnits N and up, i.e. among those that originally came last.
+  SmallVector<unsigned, 32> FirstSlotFrom(SUnits.size() + 1,
+                                          SlotTail.size() - 1);
+  for (const SUnit &SU : reverse(SUnits)) {
+    auto It = AnchorSlot.find(SU.getInstr());
+    unsigned Slot = It == AnchorSlot.end() ? SlotTail.size() : It->second;
+    FirstSlotFrom[SU.NodeNum] =
+        std::min(FirstSlotFrom[SU.NodeNum + 1], Slot - 1);
+  }
+
+  // Return the slot of the instruction that defines the value Ref refers to, or
+  // 0 if it is not in this region. Follow substitutions made by earlier passes.
+  using InstrOperand = MachineFunction::DebugInstrOperandPair;
+  std::optional<DenseMap<InstrOperand, InstrOperand>> Substitutions;
+  auto GetDefSlot = [&](InstrOperand Ref) {
+    while (true) {
+      auto SlotIt = InstrNumSlot.find(Ref.first);
+      if (SlotIt != InstrNumSlot.end())
+        return SlotIt->second;
+      if (!Substitutions) {
+        Substitutions.emplace();
+        for (const auto &Sub : MF.DebugValueSubstitutions)
+          Substitutions->try_emplace(Sub.Src, Sub.Dest);
+      }
+      auto SubIt = Substitutions->find(Ref);
+      if (SubIt == Substitutions->end())
+        return 0u;
+      Ref = SubIt->second;
+    }
+  };
+
+  // Return the slot for a DBG_INSTR_REF. NextNode is the first SUnit that
+  // originally followed it.
+  auto GetRefSlot = [&](const MachineInstr &MI, unsigned NextNode,
+                        unsigned Anchor) {
+    // Following the preceding instruction, like a DBG_VALUE, could move the
+    // assignment too far down if that instruction sinks. The value may be gone
+    // by then. Assign the variable before any instruction that originally came
+    // after the assignment, unless the value is defined later than that.
+    unsigned Slot = std::min(Anchor, FirstSlotFrom[NextNode]);
+    for (const MachineOperand &MO : MI.debug_operands()) {
+      if (MO.isDbgInstrRef())
+        Slot = std::max(Slot, GetDefSlot({MO.getInstrRefInstrIndex(),
+                                          MO.getInstrRefOpIndex()}));
+    }
+    // Nothing can be inserted in slot 0 unless it starts with FirstDbgValue.
+    return FirstDbgValue ? Slot : std::max(Slot, 1u);
+  };
+
+  // The slot of the last assignment to each part of each variable. The variable
+  // must not keep an older value because two assignments were swapped, so an
+  // assignment never goes above an earlier one to the same part.
+  using FragmentSlot = std::pair<DIExpression::FragmentInfo, unsigned>;
+  DenseMap<DebugVariableAggregate, SmallVector<FragmentSlot, 1>> VarSlots;
+  auto RecordAssignment = [&](const MachineInstr &MI, unsigned Slot,
+                              bool CanSink) {
+    if (!MI.isDebugValueLike())
+      return Slot;
+    const DILocation *Loc = MI.getDebugLoc().get();
+    DebugVariable Var(MI.getDebugVariable(), MI.getDebugExpression(),
+                      Loc ? Loc->getInlinedAt() : nullptr);
+    DIExpression::FragmentInfo Fragment = Var.getFragmentOrDefault();
+    SmallVectorImpl<FragmentSlot> &Slots =
+        VarSlots[DebugVariableAggregate(Var)];
+    if (CanSink) {
+      for (const auto &[OtherFragment, OtherSlot] : Slots) {
+        if (DIExpression::fragmentsOverlap(Fragment, OtherFragment))
+          Slot = std::max(Slot, OtherSlot);
+      }
+    }
+    auto *It = find_if(
+        Slots, [&](const FragmentSlot &FS) { return FS.first == Fragment; });
+    if (It == Slots.end())
+      Slots.emplace_back(Fragment, Slot);
+    else
+      It->second = Slot;
+    return Slot;
+  };
+
+  // FirstDbgValue is already in place at the start of the region.
+  if (FirstDbgValue)
+    RecordAssignment(*FirstDbgValue, 0, /*CanSink=*/false);
+
+  // DbgValues is in reverse program order.
+  unsigned NextNode = 0;
+  for (auto &[DbgMI, PrevMI] : reverse(DbgValues)) {
+    // Use the original anchor even if PrevMI is a debug instruction that moves.
+    unsigned Slot = AnchorSlot.lookup(PrevMI);
+    AnchorSlot[DbgMI] = Slot;
+    if (const SUnit *SU = getSUnit(PrevMI)) {
+      // Debug instructions in a bundle move with it, but later assignments have
+      // to stay below them.
+      for (; NextNode <= SU->NodeNum; ++NextNode) {
+        MachineBasicBlock::instr_iterator I =
+            SUnits[NextNode].getInstr()->getIterator();
+        for (const MachineInstr &BundledMI :
+             make_range(std::next(I), getBundleEnd(I)))
+          RecordAssignment(BundledMI, AnchorSlot.lookup(&*I),
+                           /*CanSink=*/false);
+      }
+    }
+    if (DbgMI->isDebugRef())
+      Slot = GetRefSlot(*DbgMI, NextNode, Slot);
+    Slot = RecordAssignment(*DbgMI, Slot, canSinkDbgValue(*DbgMI));
+    if (SlotTail[Slot])
+      PrevMI = SlotTail[Slot];
+    SlotTail[Slot] = DbgMI;
+  }
 }
 
 void ScheduleDAGInstrs::buildSchedGraph(AAResults *AA,
