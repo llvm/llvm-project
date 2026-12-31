@@ -24,6 +24,33 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/Support/Casting.h"
 
+mlir::Location mlir::acc::unfuseLoc(mlir::Location loc) {
+  while (auto fusedLoc = mlir::dyn_cast<mlir::FusedLoc>(loc))
+    loc = fusedLoc.getLocations().back();
+  return loc;
+}
+
+std::optional<mlir::FileLineColLoc>
+mlir::acc::getFileLineColLoc(mlir::Location loc, bool errorOnInvalidLocation) {
+  mlir::Location unfusedLoc = unfuseLoc(loc);
+
+  if (auto fileLoc = mlir::dyn_cast<mlir::FileLineColLoc>(unfusedLoc))
+    return fileLoc;
+
+  if (auto callSiteLoc = mlir::dyn_cast<mlir::CallSiteLoc>(unfusedLoc)) {
+    if (auto calleeFileLoc = getFileLineColLoc(callSiteLoc.getCallee(), false))
+      return calleeFileLoc;
+    if (auto callerFileLoc =
+            getFileLineColLoc(callSiteLoc.getCaller(), errorOnInvalidLocation))
+      return callerFileLoc;
+  }
+
+  if (errorOnInvalidLocation)
+    llvm_unreachable(
+        "cannot get file:line information: invalid Location information");
+  return std::nullopt;
+}
+
 mlir::Operation *mlir::acc::getEnclosingComputeOp(mlir::Region &region) {
   return region
       .getParentOfType<ACC_COMPUTE_CONSTRUCT_OPS, mlir::acc::ComputeRegionOp>();

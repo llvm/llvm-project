@@ -27,6 +27,16 @@ namespace mlir {
 class DominanceInfo;
 class PostDominanceInfo;
 namespace acc {
+/// Unfuses fused locations, returning the last sub-location.
+Location unfuseLoc(Location loc);
+
+/// Returns file:line:column location information when available. Fused
+/// locations are unfused and, for a call site, the callee is preferred over the
+/// caller. Returns std::nullopt when there is none, unless
+/// \p errorOnInvalidLocation is set, in which case it is a fatal error.
+std::optional<FileLineColLoc> getFileLineColLoc(Location loc,
+                                                bool errorOnInvalidLocation);
+
 /// Used to obtain the enclosing compute construct operation that contains
 /// the provided `region`. Returns nullptr if no compute construct operation
 /// is found. The returned operation is one of types defined by

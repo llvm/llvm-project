@@ -3191,7 +3191,7 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedUseBitsIntrinsic(
 std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
     InstCombiner &IC, IntrinsicInst &II, APInt DemandedElts, APInt &UndefElts,
     APInt &UndefElts2, APInt &UndefElts3,
-    std::function<void(Instruction *, unsigned, APInt, APInt &)>
+    std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
         simplifyAndSetOp) const {
   unsigned VWidth = cast<FixedVectorType>(II.getType())->getNumElements();
   switch (II.getIntrinsicID()) {
@@ -3204,8 +3204,10 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
     if (DemandedElts.isZero())
       break;
 
-    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
-    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2,
+                     /*AllowMultipleUsers=*/false);
 
     // Do not use sign-based folds if a demanded sign element is undef.
     if (!(DemandedElts & UndefElts2).isZero())
@@ -3231,7 +3233,8 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
 
     // Only the lower element is used.
     DemandedElts = 1;
-    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
 
     // Only the lower element is undefined. The high elements are zero.
     UndefElts = UndefElts[0];
@@ -3240,7 +3243,8 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
   // Unary scalar-as-vector operations that work column-wise.
   case Intrinsic::x86_sse_rcp_ss:
   case Intrinsic::x86_sse_rsqrt_ss:
-    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
 
     // If lowest element of a scalar op isn't used then use Arg0.
     if (!DemandedElts[0]) {
@@ -3260,7 +3264,8 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
   case Intrinsic::x86_sse2_min_sd:
   case Intrinsic::x86_sse2_max_sd:
   case Intrinsic::x86_sse2_cmp_sd: {
-    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
 
     // If lowest element of a scalar op isn't used then use Arg0.
     if (!DemandedElts[0]) {
@@ -3270,7 +3275,8 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
 
     // Only lower element is used for operand 1.
     DemandedElts = 1;
-    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2,
+                     /*AllowMultipleUsers=*/false);
 
     // Lower element is undefined if both lower elements are undefined.
     // Consider things like undef&0.  The result is known zero, not undef.
@@ -3287,7 +3293,8 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
     // Don't use the low element of operand 0.
     APInt DemandedElts2 = DemandedElts;
     DemandedElts2.clearBit(0);
-    simplifyAndSetOp(&II, 0, DemandedElts2, UndefElts);
+    simplifyAndSetOp(&II, 0, DemandedElts2, UndefElts,
+                     /*AllowMultipleUsers=*/false);
 
     // If lowest element of a scalar op isn't used then use Arg0.
     if (!DemandedElts[0]) {
@@ -3297,7 +3304,8 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
 
     // Only lower element is used for operand 1.
     DemandedElts = 1;
-    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2,
+                     /*AllowMultipleUsers=*/false);
 
     // Take the high undef elements from operand 0 and take the lower element
     // from operand 1.
@@ -3321,7 +3329,8 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
   case Intrinsic::x86_avx512_mask_sub_sd_round:
   case Intrinsic::x86_avx512_mask_max_sd_round:
   case Intrinsic::x86_avx512_mask_min_sd_round:
-    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
 
     // If lowest element of a scalar op isn't used then use Arg0.
     if (!DemandedElts[0]) {
@@ -3331,8 +3340,10 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
 
     // Only lower element is used for operand 1 and 2.
     DemandedElts = 1;
-    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
-    simplifyAndSetOp(&II, 2, DemandedElts, UndefElts3);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2,
+                     /*AllowMultipleUsers=*/false);
+    simplifyAndSetOp(&II, 2, DemandedElts, UndefElts3,
+                     /*AllowMultipleUsers=*/false);
 
     // Lower element is undefined if all three lower elements are undefined.
     // Consider things like undef&0.  The result is known zero, not undef.
@@ -3360,8 +3371,10 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
           IsSubOnly ? Instruction::FSub : Instruction::FAdd, Arg0, Arg1);
     }
 
-    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
-    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2,
+                     /*AllowMultipleUsers=*/false);
     UndefElts &= UndefElts2;
     break;
   }
@@ -3377,8 +3390,10 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
   case Intrinsic::x86_avx2_psrlv_q_256:
   case Intrinsic::x86_avx2_psrav_d:
   case Intrinsic::x86_avx2_psrav_d_256: {
-    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
-    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2,
+                     /*AllowMultipleUsers=*/false);
     UndefElts &= UndefElts2;
     break;
   }
@@ -3386,8 +3401,10 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
   case Intrinsic::x86_ssse3_pmul_hr_sw_128:
   case Intrinsic::x86_avx2_pmul_hr_sw:
   case Intrinsic::x86_avx512_pmul_hr_sw_512: {
-    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
-    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2,
+                     /*AllowMultipleUsers=*/false);
     // NOTE: mulh(undef,undef) != undef.
     break;
   }
@@ -3429,7 +3446,8 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
 
       // Demand elements from the operand.
       APInt OpUndefElts(InnerVWidth, 0);
-      simplifyAndSetOp(&II, OpNum, OpDemandedElts, OpUndefElts);
+      simplifyAndSetOp(&II, OpNum, OpDemandedElts, OpUndefElts,
+                       /*AllowMultipleUsers=*/false);
 
       // Pack the operand's UNDEF elements, one lane at a time.
       OpUndefElts = OpUndefElts.zext(VWidth);
@@ -3456,8 +3474,10 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
     APInt OpDemandedElts = APIntOps::ScaleBitMask(DemandedElts, InnerVWidth);
     APInt Op0UndefElts(InnerVWidth, 0);
     APInt Op1UndefElts(InnerVWidth, 0);
-    simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts);
-    simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts);
+    simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts,
+                     /*AllowMultipleUsers=*/false);
+    simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts,
+                     /*AllowMultipleUsers=*/false);
     // NOTE: madd(undef,undef) != undef.
     break;
   }
@@ -3480,9 +3500,18 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
         OpDemandedElts.insertBits(SrcMask, LaneStart);
     }
     APInt Op0UndefElts(VWidth, 0);
-    APInt Op1UndefElts(VWidth, 0);
-    simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts);
-    simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts);
+    bool AllowMultipleUsers = II.getArgOperand(0) == II.getArgOperand(1) &&
+                              II.getArgOperand(0)->hasOneUser();
+    if (AllowMultipleUsers) {
+      simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts,
+                       AllowMultipleUsers);
+    } else {
+      APInt Op1UndefElts(VWidth, 0);
+      simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts,
+                       /*AllowMultipleUsers=*/false);
+      simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts,
+                       /*AllowMultipleUsers=*/false);
+    }
     // NOTE: dp(undef,undef) != undef.
     break;
   }
@@ -3501,7 +3530,8 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
   // PERMV
   case Intrinsic::x86_avx2_permd:
   case Intrinsic::x86_avx2_permps: {
-    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
     break;
   }
 

@@ -194,6 +194,42 @@ module attributes { dlti.dl_spec = #dlti.dl_spec<
 
 // -----
 
+// A new address space is checked against the enclosing !llvm.ptr entry.
+module attributes { dlti.dl_spec = #dlti.dl_spec<
+  #dlti.dl_entry<!llvm.ptr, dense<32> : vector<3xi64>>
+>} {
+  module attributes { dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<!llvm.ptr<5>, dense<[32, 16, 16]> : vector<3xi64>>
+  >} {
+    // CHECK-LABEL: @nested_pointer_layout_address_space_fallback
+    func.func @nested_pointer_layout_address_space_fallback() {
+      // CHECK: alignment = 2
+      // CHECK: bitsize = 32
+      // CHECK: index = 32
+      // CHECK: preferred = 2
+      // CHECK: size = 4
+      "test.data_layout_query"() : () -> !llvm.ptr<5>
+      return
+    }
+  }
+}
+
+// -----
+
+// A new address space cannot change the size inherited from !llvm.ptr.
+// expected-note@below {{enclosing op with data layout}}
+module attributes { dlti.dl_spec = #dlti.dl_spec<
+  #dlti.dl_entry<!llvm.ptr, dense<32> : vector<3xi64>>
+>} {
+  // expected-error@below {{data layout does not combine with layouts of enclosing ops}}
+  module attributes { dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<!llvm.ptr<5>, dense<[64, 8, 8]> : vector<3xi64>>
+  >} {
+  }
+}
+
+// -----
+
 module {
     // CHECK: @no_spec
     func.func @no_spec() {

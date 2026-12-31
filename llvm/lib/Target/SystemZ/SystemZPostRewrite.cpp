@@ -18,6 +18,7 @@
 #include "SystemZSubtarget.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -39,6 +40,10 @@ public:
   SystemZPostRewriteLegacy() : MachineFunctionPass(ID) {}
 
   bool runOnMachineFunction(MachineFunction &Fn) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 char SystemZPostRewriteLegacy::ID = 0;
@@ -282,6 +287,8 @@ bool SystemZPostRewriteLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 SystemZPostRewritePass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   return runPostRewriteOnMF(MF) ? getMachineFunctionPassPreservedAnalyses()
                                 : PreservedAnalyses::all();
 }
