@@ -4,13 +4,13 @@
 ; struct S { S *p; } with a local of type S*. p points back at S while S is
 ; still being emitted, so p is left out. The local still gets a pointer to S.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[S_NAME:%[0-9]+]] = OpString "S"
-; CHECK-DAG: [[LOCAL_NAME:%[0-9]+]] = OpString "local"
-; CHECK:     [[S:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeComposite [[S_NAME]]
-; CHECK:     [[PTR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypePointer [[S]]
-; CHECK:     OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[LOCAL_NAME]] [[PTR]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#S_NAME:]] = OpString "S"
+; CHECK-DAG: %[[#LOCAL_NAME:]] = OpString "local"
+; CHECK:     %[[#S:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeComposite %[[#S_NAME]]
+; CHECK:     %[[#PTR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypePointer %[[#S]]
+; CHECK:     OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#LOCAL_NAME]] %[[#PTR]]
 
 target triple = "spirv64-unknown-unknown"
 

@@ -95,6 +95,7 @@ OrcIncrementalExecutorBuilder::configure(IncrementalCompilerBuilder &CB,
                                          const Options &Opts) {
   IsOutOfProcess = Opts.IsOutOfProcess;
   OOPExecutor = Opts.ExecutorPath;
+  OOPExecutorConnect = Opts.ExecutorConnect;
   OrcRuntimePath = Opts.RuntimePath;
   if (OrcRuntimePath.empty())
     CB.SetDriverCompilationCallback(UpdateOrcRuntimePathCB);
@@ -458,6 +459,15 @@ OrcIncrementalExecutorBuilder::createExecutor(llvm::orc::ThreadSafeContext &TSC,
                    llvm::JITSymbolFlags::Exported}}}));
           });
   }
+
+  // Point the JIT's TargetMachine at the LLVMContext's -mllvm library options.
+  // A builder without a JTMB, which LLJIT detects later, keeps the defaults.
+  std::optional<llvm::orc::JITTargetMachineBuilder> &JTMB =
+      JITBuilder->getJITTargetMachineBuilder();
+  if (JTMB && !JTMB->getOptions().MCOptions.LibraryOptions)
+    TSC.withContextDo([&](llvm::LLVMContext *Ctx) {
+      JTMB->getOptions().MCOptions.LibraryOptions = &Ctx->getLibraryOptions();
+    });
 
   llvm::Error Err = llvm::Error::success();
   std::unique_ptr<IncrementalExecutor> Executor =

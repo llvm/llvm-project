@@ -7,7 +7,8 @@
 //===----------------------------------------------------------------------===//
 //
 // This file contains instruction formats, definitions and patterns needed for
-// UA 2005, UA 2007, and OSA 2011 instructions on SPARC.
+// UA 2005, UA 2007 and OSA 2011 instructions, and the Fujitsu SPARC64 X
+// extensions, on SPARC.
 //===----------------------------------------------------------------------===//
 
 class UA2005RegWin<string asmstr, bits<5> fcn>
@@ -63,9 +64,25 @@ defm CWBCOND : F2_56<"cwb", 0>;
 defm CXBCOND : F2_56<"cxb", 1>;
 }
 
+} // Predicates = [HasOSA2011]
+
+// Integer multiply-add instructions
+let Predicates = [HasIMA] in {
 def FPMADDX   : FourOp<"fpmaddx", 0b110111, 0b0000, DFPRegs>;
 def FPMADDXHI : FourOp<"fpmaddxhi", 0b110111, 0b0100, DFPRegs>;
-} // Predicates = [HasOSA2011]
+} // Predicates = [HasIMA]
+
+// Fujitsu SPARC64 X unfused multiply-add instructions
+let Predicates = [HasFJFMAU], Uses = [FSR], mayRaiseFPException = 1 in {
+def FUMADDS  : FourOp<"fumadds", 0b111111, 0b0001, FPRegs>;
+def FUMADDD  : FourOp<"fumaddd", 0b111111, 0b0010, DFPRegs>;
+def FUMSUBS  : FourOp<"fumsubs", 0b111111, 0b0101, FPRegs>;
+def FUMSUBD  : FourOp<"fumsubd", 0b111111, 0b0110, DFPRegs>;
+def FNUMSUBS : FourOp<"fnumsubs", 0b111111, 0b1001, FPRegs>;
+def FNUMSUBD : FourOp<"fnumsubd", 0b111111, 0b1010, DFPRegs>;
+def FNUMADDS : FourOp<"fnumadds", 0b111111, 0b1101, FPRegs>;
+def FNUMADDD : FourOp<"fnumaddd", 0b111111, 0b1110, DFPRegs>;
+} // Predicates = [HasFJFMAU], Uses = [FSR], mayRaiseFPException = 1
 
 // UA2007 instruction patterns.
 let Predicates = [HasUA2007] in {

@@ -22,7 +22,7 @@ extern "C" void test_fuse_range_for(void) {
   }
   // CHECK: store i32 4, ptr %t
   // q = start + trip count, computed from the captured bounds.
-  // CHECK: [[QEND:%.*]] = getelementptr inbounds i32, ptr %{{.*}}, i64 %{{.*}}
+  // CHECK: [[QEND:%.*]] = getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %{{.*}}
   // CHECK-NEXT: store ptr [[QEND]], ptr %q
   // CHECK-NOT: store ptr {{.*}}, ptr %__begin
   // CHECK: ret void

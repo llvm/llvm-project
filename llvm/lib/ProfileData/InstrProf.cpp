@@ -425,7 +425,8 @@ StringRef getFuncNameWithoutPrefix(StringRef PGOFuncName, StringRef FileName) {
 // \p FuncName is the string used as profile lookup key for the function. A
 // symbol is created to hold the name. Return the legalized symbol name.
 std::string getPGOFuncNameVarName(StringRef FuncName,
-                                  GlobalValue::LinkageTypes Linkage) {
+                                  GlobalValue::LinkageTypes Linkage,
+                                  const Triple &TT) {
   std::string VarName = std::string(getInstrProfNameVarPrefix());
   VarName += FuncName;
 
@@ -433,7 +434,12 @@ std::string getPGOFuncNameVarName(StringRef FuncName,
     return VarName;
 
   // Now fix up illegal chars in local VarName that may upset the assembler.
-  const char InvalidChars[] = "-:;<>/\"'";
+  std::string InvalidChars = "-:;<>/\"'";
+  // While some assemblers tolerate '.' in an identifier, ptxas does not.  The
+  // '.' might come from a source file path (e.g. a '.c' extension) used to
+  // disambiguate FuncName.
+  if (TT.isNVPTX())
+    InvalidChars += '.';
   size_t FoundPos = VarName.find_first_of(InvalidChars);
   while (FoundPos != std::string::npos) {
     VarName[FoundPos] = '_';
@@ -469,9 +475,9 @@ GlobalVariable *createPGOFuncNameVar(Module &M,
 
   auto *Value =
       ConstantDataArray::getString(M.getContext(), PGOFuncName, false);
-  auto *FuncNameVar =
-      new GlobalVariable(M, Value->getType(), true, Linkage, Value,
-                         getPGOFuncNameVarName(PGOFuncName, Linkage));
+  auto *FuncNameVar = new GlobalVariable(
+      M, Value->getType(), true, Linkage, Value,
+      getPGOFuncNameVarName(PGOFuncName, Linkage, M.getTargetTriple()));
 
   setPGOFuncVisibility(M, FuncNameVar);
   return FuncNameVar;
@@ -506,6 +512,13 @@ Error InstrProfSymtab::create(Module &M, bool InLTO, bool AddCanonical,
     if (Error E = addVTableWithName(G, getIRPGOObjectName(G, InLTO)))
       return E;
   }
+
+  // Place definitions before declarations so finalizeSymtab()'s stable_sort
+  // keeps definitions (e.g. @foo.cfi) ahead of jump-table declarations (@foo)
+  // when they share a canonical name or GUID.
+  std::stable_partition(
+      MD5FuncMap.begin(), MD5FuncMap.end(),
+      [](const auto &Entry) { return !Entry.second->isDeclaration(); });
 
   Sorted = false;
   finalizeSymtab();
@@ -545,7 +558,8 @@ Error InstrProfSymtab::addVTableWithName(GlobalVariable &VTable,
 }
 
 Error readAndDecodeStrings(StringRef NameStrings,
-                           std::function<Error(StringRef)> NameCallback) {
+                           std::function<Error(StringRef)> NameCallback,
+                           BumpPtrAllocator *StringStorage) {
   const uint8_t *P = NameStrings.bytes_begin();
   const uint8_t *EndP = NameStrings.bytes_end();
   while (P < EndP) {
@@ -561,17 +575,28 @@ Error readAndDecodeStrings(StringRef NameStrings,
       if (!llvm::compression::zlib::isAvailable())
         return make_error<InstrProfError>(instrprof_error::zlib_unavailable);
 
+      size_t Size = UncompressedSize;
+      uint8_t *Dst;
+      if (StringStorage) {
+        // Decompress straight into caller-owned storage so the substrings
+        // handed to the callback stay valid after we return.
+        Dst = StringStorage->Allocate<uint8_t>(Size);
+      } else {
+        UncompressedNameStrings.resize_for_overwrite(Size);
+        Dst = UncompressedNameStrings.data();
+      }
       if (Error E = compression::zlib::decompress(ArrayRef(P, CompressedSize),
-                                                  UncompressedNameStrings,
-                                                  UncompressedSize)) {
+                                                  Dst, Size)) {
         consumeError(std::move(E));
         return make_error<InstrProfError>(instrprof_error::uncompress_failed);
       }
+      NameStrings = StringRef(reinterpret_cast<const char *>(Dst), Size);
       P += CompressedSize;
-      NameStrings = toStringRef(UncompressedNameStrings);
     } else {
       NameStrings =
           StringRef(reinterpret_cast<const char *>(P), UncompressedSize);
+      if (StringStorage)
+        NameStrings = NameStrings.copy(*StringStorage);
       P += UncompressedSize;
     }
     // Now parse the name strings.
@@ -616,7 +641,7 @@ StringRef InstrProfSymtab::getCanonicalName(StringRef PGOName) {
   //
   // ".__uniq." suffix is used to differentiate internal linkage functions in
   // different modules and should be kept. This is the only suffix with the
-  // pattern ".xxx" which is kept before matching, other suffixes ".llvm." and
+  // pattern ".xxx" which is kept before matching; ".cfi", ".llvm.", and
   // ".part." will be stripped.
   //
   // Leverage the common canonicalization logic from FunctionSamples. Instead of
@@ -628,7 +653,8 @@ StringRef InstrProfSymtab::getCanonicalName(StringRef PGOName) {
   // and its post-split clones (foo.resume, foo.cleanup) are all canonicalized
   // to "foo" otherwise, which can make the symtab lookup return unexpected
   // result.
-  const SmallVector<StringRef> SuffixesToRemove{FunctionSamples::LLVMSuffix,
+  const SmallVector<StringRef> SuffixesToRemove{FunctionSamples::CfiSuffix,
+                                                FunctionSamples::LLVMSuffix,
                                                 FunctionSamples::PartSuffix};
   return FunctionSamples::getCanonicalFnName(PGOName, SuffixesToRemove);
 }
@@ -1351,6 +1377,10 @@ ValueProfData::getValueProfData(const unsigned char *D,
 
   const unsigned char *Header = D;
   uint32_t TotalSize = endian::readNext<uint32_t>(Header, Endianness);
+
+  if (TotalSize < sizeof(ValueProfData))
+    return make_error<InstrProfError>(instrprof_error::malformed,
+                                      "value profile data size is too small");
 
   if (D + TotalSize > BufferEnd)
     return make_error<InstrProfError>(instrprof_error::too_large);

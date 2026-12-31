@@ -304,10 +304,10 @@ define void @ldexp_f32_0_strictfp(float %x) #0 {
   %unknown.undef = call float @llvm.experimental.constrained.ldexp.f32.i32(float %x, i32 undef, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
   store volatile float %unknown.undef, ptr addrspace(1) undef
 
-  %denormal.0 = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0x380FFFFFC0000000, i32 0, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
+  %denormal.0 = call float @llvm.experimental.constrained.ldexp.f32.i32(float f0x007FFFFF, i32 0, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
   store volatile float %denormal.0, ptr addrspace(1) undef
 
-  %denormal.1 = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0x380FFFFFC0000000, i32 1, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
+  %denormal.1 = call float @llvm.experimental.constrained.ldexp.f32.i32(float f0x007FFFFF, i32 1, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
   store volatile float %denormal.1, ptr addrspace(1) undef
 
   ret void
@@ -397,10 +397,10 @@ define void @ldexp_f32_denormal() {
 ; CHECK-NEXT:    store volatile float f0x00FFFFFE, ptr addrspace(1) undef, align 4
 ; CHECK-NEXT:    ret void
 ;
-  %denormal.0 = call float @llvm.ldexp.f32.i32(float 0x380FFFFFC0000000, i32 0)
+  %denormal.0 = call float @llvm.ldexp.f32.i32(float f0x007FFFFF, i32 0)
   store volatile float %denormal.0, ptr addrspace(1) undef
 
-  %denormal.1 = call float @llvm.ldexp.f32.i32(float 0x380FFFFFC0000000, i32 1)
+  %denormal.1 = call float @llvm.ldexp.f32.i32(float f0x007FFFFF, i32 1)
   store volatile float %denormal.1, ptr addrspace(1) undef
 
   ret void

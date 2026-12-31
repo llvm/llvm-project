@@ -31,6 +31,7 @@
 #include "AArch64InstrInfo.h"
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/EquivalenceClasses.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -41,6 +42,7 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
+#include <set>
 using namespace llvm;
 
 #define DEBUG_TYPE "aarch64-a57-fp-load-balancing"
@@ -98,7 +100,6 @@ public:
 
 private:
   const AArch64Options *CLOpts;
-  MachineRegisterInfo *MRI;
   const TargetRegisterInfo *TRI;
   RegisterClassInfo *RCI = nullptr;
 
@@ -306,7 +307,6 @@ bool AArch64A57FPLoadBalancingImpl::run(MachineFunction &MF) {
   bool Changed = false;
   LLVM_DEBUG(dbgs() << "***** AArch64A57FPLoadBalancing *****\n");
 
-  MRI = &MF.getRegInfo();
   TRI = MF.getRegInfo().getTargetRegisterInfo();
 
   for (auto &MBB : MF) {
@@ -328,6 +328,7 @@ bool AArch64A57FPLoadBalancingLegacy::runOnMachineFunction(
 PreservedAnalyses
 AArch64A57FPLoadBalancingPass::run(MachineFunction &MF,
                                    MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   RegisterClassInfo *RCI = &MFAM.getResult<MachineRegisterClassAnalysis>(MF);
   if (AArch64A57FPLoadBalancingImpl(RCI).run(MF)) {
     PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();

@@ -222,6 +222,9 @@ TEST(KnownFPClassTest, BitcastNonCanonicalX87) {
   constexpr uint16_t InfNanExponent = UINT16_C(0x7FFF);
   constexpr uint16_t MaxFiniteExponent = InfNanExponent - 1;
 
+  // TODO: Currently, APFloat's classification of non-canonical NaN may be
+  // inconsistent with real x87 FPU behavior. To be conservative, we will not
+  // rule out qNaN/sNaN for non-canonical NaN based on the quiet bit.
   for (bool Negative : {false, true}) {
     // An exponent of zero with a set integer bit is a pseudo-denormal, which
     // APFloat classifies as normal.
@@ -236,49 +239,174 @@ TEST(KnownFPClassTest, BitcastNonCanonicalX87) {
     // An all-ones exponent with a clear integer bit is a pseudo-infinity or
     // pseudo-NaN, which APFloat classifies as sNaN/qNaN.
     expectConstant("x87float80", "pseudo_infinity", Semantics,
-                   makeX87Bits(InfNanExponent, false, 0), fcSNan, Negative);
+                   makeX87Bits(InfNanExponent, false, 0), fcNan, Negative);
     expectConstant("x87float80", "pseudo_snan_lsb_set_payload", Semantics,
-                   makeX87Bits(InfNanExponent, false, 1), fcSNan, Negative);
+                   makeX87Bits(InfNanExponent, false, 1), fcNan, Negative);
     expectConstant("x87float80", "pseudo_snan_all_ones_payload", Semantics,
-                   makeX87Bits(InfNanExponent, false, AllOnesPayload), fcSNan,
+                   makeX87Bits(InfNanExponent, false, AllOnesPayload), fcNan,
                    Negative);
     expectConstant("x87float80", "pseudo_qnan", Semantics,
-                   makeX87Bits(InfNanExponent, false, QuietBit), fcQNan,
+                   makeX87Bits(InfNanExponent, false, QuietBit), fcNan,
                    Negative);
     expectConstant(
         "x87float80", "pseudo_qnan_all_ones_payload", Semantics,
-        makeX87Bits(InfNanExponent, false, QuietBit | AllOnesPayload), fcQNan,
+        makeX87Bits(InfNanExponent, false, QuietBit | AllOnesPayload), fcNan,
         Negative);
 
     // A nonzero, non-all-ones exponent with a clear integer bit is an
     // unnormal, which APFloat classifies as sNaN/qNaN.
     expectConstant("x87float80", "unnormal_zero_fraction", Semantics,
-                   makeX87Bits(1, false, 0), fcSNan, Negative);
+                   makeX87Bits(1, false, 0), fcNan, Negative);
     expectConstant("x87float80", "unnormal_snan_lsb_set_payload", Semantics,
-                   makeX87Bits(1, false, 1), fcSNan, Negative);
+                   makeX87Bits(1, false, 1), fcNan, Negative);
     expectConstant("x87float80", "unnormal_snan_all_ones_payload", Semantics,
-                   makeX87Bits(1, false, AllOnesPayload), fcSNan, Negative);
+                   makeX87Bits(1, false, AllOnesPayload), fcNan, Negative);
     expectConstant("x87float80", "unnormal_qnan", Semantics,
-                   makeX87Bits(1, false, QuietBit), fcQNan, Negative);
+                   makeX87Bits(1, false, QuietBit), fcNan, Negative);
     expectConstant("x87float80", "unnormal_qnan_all_ones_payload", Semantics,
-                   makeX87Bits(1, false, QuietBit | AllOnesPayload), fcQNan,
+                   makeX87Bits(1, false, QuietBit | AllOnesPayload), fcNan,
                    Negative);
 
     expectConstant("x87float80", "unnormal_zero_fraction", Semantics,
-                   makeX87Bits(MaxFiniteExponent, false, 0), fcSNan, Negative);
+                   makeX87Bits(MaxFiniteExponent, false, 0), fcNan, Negative);
     expectConstant("x87float80", "unnormal_snan_lsb_set_payload", Semantics,
-                   makeX87Bits(MaxFiniteExponent, false, 1), fcSNan, Negative);
+                   makeX87Bits(MaxFiniteExponent, false, 1), fcNan, Negative);
     expectConstant("x87float80", "unnormal_snan_all_ones_payload", Semantics,
-                   makeX87Bits(MaxFiniteExponent, false, AllOnesPayload),
-                   fcSNan, Negative);
+                   makeX87Bits(MaxFiniteExponent, false, AllOnesPayload), fcNan,
+                   Negative);
     expectConstant("x87float80", "unnormal_qnan", Semantics,
-                   makeX87Bits(MaxFiniteExponent, false, QuietBit), fcQNan,
+                   makeX87Bits(MaxFiniteExponent, false, QuietBit), fcNan,
                    Negative);
     expectConstant(
         "x87float80", "unnormal_qnan_all_ones_payload", Semantics,
-        makeX87Bits(MaxFiniteExponent, false, QuietBit | AllOnesPayload),
-        fcQNan, Negative);
+        makeX87Bits(MaxFiniteExponent, false, QuietBit | AllOnesPayload), fcNan,
+        Negative);
   }
+}
+
+static void expectClassRange(const char *SemanticsName, const char *ClassName,
+                             const fltSemantics &Semantics, APInt MinBits,
+                             APInt MaxBits, FPClassTest PositiveClass,
+                             bool Negative) {
+  if (Negative) {
+    MinBits.setSignBit();
+    MaxBits.setSignBit();
+  }
+
+  SCOPED_TRACE(testing::Message()
+               << SemanticsName << ' ' << (Negative ? "negative " : "positive ")
+               << ClassName);
+
+  KnownFPClass Known(Negative ? llvm::fneg(PositiveClass) : PositiveClass,
+                     Negative);
+  auto [UnsignedMin, UnsignedMax] = Known.toUnsignedRange(Semantics);
+  EXPECT_EQ(MinBits, UnsignedMin);
+  EXPECT_EQ(MaxBits, UnsignedMax);
+  auto [SignedMin, SignedMax] = Known.toSignedRange(Semantics);
+  EXPECT_EQ(MinBits, SignedMin);
+  EXPECT_EQ(MaxBits, SignedMax);
+}
+
+TEST(KnownFPClassTest, ToRangeConstant) {
+  struct SemanticsCase {
+    const char *Name;
+    const fltSemantics *Semantics;
+  };
+
+  for (const SemanticsCase &TestCase :
+       {SemanticsCase{"ieee_binary16", &APFloat::IEEEhalf()},
+        SemanticsCase{"bfloat16", &APFloat::BFloat()},
+        SemanticsCase{"ieee_binary32", &APFloat::IEEEsingle()},
+        SemanticsCase{"ieee_binary64", &APFloat::IEEEdouble()},
+        SemanticsCase{"ieee_binary128", &APFloat::IEEEquad()}}) {
+    const fltSemantics &Semantics = *TestCase.Semantics;
+    const unsigned BitWidth = Semantics.sizeInBits;
+    const APInt AllOnesPayload = APInt::getAllOnes(BitWidth);
+    APInt SNaNLSBSetPayload =
+        APFloat::getInf(Semantics).bitcastToAPInt() | APInt(BitWidth, 1);
+    APFloat MaxSubnormal = APFloat::getSmallestNormalized(Semantics);
+    ASSERT_EQ(APFloat::opOK, MaxSubnormal.next(/*nextDown=*/true));
+
+    for (bool Negative : {false, true}) {
+      expectClassRange(TestCase.Name, "zero", Semantics,
+                       APFloat::getZero(Semantics).bitcastToAPInt(),
+                       APFloat::getZero(Semantics).bitcastToAPInt(), fcPosZero,
+                       Negative);
+      expectClassRange(TestCase.Name, "subnormal", Semantics,
+                       APFloat::getSmallest(Semantics).bitcastToAPInt(),
+                       MaxSubnormal.bitcastToAPInt(), fcPosSubnormal, Negative);
+      expectClassRange(
+          TestCase.Name, "normal", Semantics,
+          APFloat::getSmallestNormalized(Semantics).bitcastToAPInt(),
+          APFloat::getLargest(Semantics).bitcastToAPInt(), fcPosNormal,
+          Negative);
+      expectClassRange(TestCase.Name, "inf", Semantics,
+                       APFloat::getInf(Semantics).bitcastToAPInt(),
+                       APFloat::getInf(Semantics).bitcastToAPInt(), fcPosInf,
+                       Negative);
+
+      // An sNaN has a clear quiet bit and a non-zero payload.
+      expectClassRange(
+          TestCase.Name, "snan", Semantics, SNaNLSBSetPayload,
+          APFloat::getSNaN(Semantics, false, &AllOnesPayload).bitcastToAPInt(),
+          fcSNan, Negative);
+
+      // A qNaN has a set quiet bit. The remaining payload bits may be zero.
+      expectClassRange(
+          TestCase.Name, "qnan", Semantics,
+          APFloat::getQNaN(Semantics).bitcastToAPInt(),
+          APFloat::getQNaN(Semantics, false, &AllOnesPayload).bitcastToAPInt(),
+          fcQNan, Negative);
+    }
+  }
+}
+
+TEST(KnownFPClassTest, ToRange) {
+  const fltSemantics &FP16 = APFloat::IEEEhalf();
+  const fltSemantics &BF16 = APFloat::BFloat();
+
+  // Bounds are inclusive.
+  auto Check = [](const fltSemantics &Sem, KnownFPClass Known, uint64_t UMin,
+                  uint64_t UMax, uint64_t SMin, uint64_t SMax) {
+    unsigned BitWidth = Sem.sizeInBits;
+    auto [UnsignedMin, UnsignedMax] = Known.toUnsignedRange(Sem);
+    EXPECT_EQ(APInt(BitWidth, UMin), UnsignedMin);
+    EXPECT_EQ(APInt(BitWidth, UMax), UnsignedMax);
+    auto [SignedMin, SignedMax] = Known.toSignedRange(Sem);
+    EXPECT_EQ(APInt(BitWidth, SMin), SignedMin);
+    EXPECT_EQ(APInt(BitWidth, SMax), SignedMax);
+  };
+
+  Check(FP16, fcAllFlags, 0x0000, 0xFFFF, 0x8000, 0x7FFF);
+  Check(FP16, fcNone, 0x0000, 0xFFFF, 0x8000, 0x7FFF);
+
+  // Cannot refine for unsigned.
+  Check(FP16, FPClassMask::kfcPosZero | FPClassMask::kfcNegQNan, 0x0000, 0xFFFF,
+        0xFE00, 0x0000);
+  // Cannot refine for signed.
+  Check(FP16, FPClassMask::kfcNegZero | FPClassMask::kfcPosQNan, 0x7E00, 0x8000,
+        0x8000, 0x7FFF);
+
+  Check(FP16, FPClassMask::kfcPosQNan | FPClassMask::kfcNegSNan, 0x7E00, 0xFDFF,
+        0xFC01, 0x7FFF);
+  Check(BF16, FPClassMask::kfcPosQNan | FPClassMask::kfcNegSNan, 0x7FC0, 0xFFBF,
+        0xFF81, 0x7FFF);
+
+  Check(FP16, fcNegSubnormal | fcPosNormal, 0x0400, 0x83FF, 0x8001, 0x7BFF);
+  Check(BF16, fcNegSubnormal | fcPosNormal, 0x0080, 0x807F, 0x8001, 0x7F7F);
+
+  Check(FP16, fcNegNormal | fcPosSubnormal, 0x0001, 0xFBFF, 0x8400, 0x03FF);
+  Check(BF16, fcNegNormal | fcPosSubnormal, 0x0001, 0xFF7F, 0x8080, 0x007F);
+
+  // Bail out for PPCDoubleDouble.
+  const fltSemantics &PPCF128 = APFloat::PPCDoubleDouble();
+  KnownFPClass PosInf(fcPosInf);
+  auto [UnsignedMin, UnsignedMax] = PosInf.toUnsignedRange(PPCF128);
+  EXPECT_EQ(APInt::getMinValue(128), UnsignedMin);
+  EXPECT_EQ(APInt::getMaxValue(128), UnsignedMax);
+  auto [SignedMin, SignedMax] = PosInf.toSignedRange(PPCF128);
+  EXPECT_EQ(APInt::getSignedMinValue(128), SignedMin);
+  EXPECT_EQ(APInt::getSignedMaxValue(128), SignedMax);
 }
 
 } // end anonymous namespace

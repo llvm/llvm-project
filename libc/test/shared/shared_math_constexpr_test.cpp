@@ -416,6 +416,14 @@ static_assert(Float128(0.0) == LIBC_NAMESPACE::shared::ceilf128(Float128(0.0)));
 static_assert(Float128(0.0) ==
               LIBC_NAMESPACE::shared::copysignf128(Float128(0.0),
                                                    Float128(0.0)));
+static_assert(0.0 ==
+              LIBC_NAMESPACE::shared::daddf128(Float128(0.0), Float128(0.0)));
+static_assert(0.0 ==
+              LIBC_NAMESPACE::shared::dsubf128(Float128(0.0), Float128(0.0)));
+static_assert(0.0 ==
+              LIBC_NAMESPACE::shared::dmulf128(Float128(0.0), Float128(0.0)));
+static_assert(0.0 ==
+              LIBC_NAMESPACE::shared::ddivf128(Float128(0.0), Float128(1.0)));
 static_assert(Float128(1.0) ==
               LIBC_NAMESPACE::shared::fabsf128(Float128(-1.0)));
 static_assert(Float80(0.0) ==
@@ -571,10 +579,6 @@ static_assert(1 == [] {
 
 #ifdef LIBC_TYPES_HAS_NATIVE_FLOAT128
 
-static_assert(0.0 ==
-              LIBC_NAMESPACE::shared::ddivf128(float128(0.0), float128(1.0)));
-static_assert(0.0 ==
-              LIBC_NAMESPACE::shared::dmulf128(float128(0.0), float128(1.0)));
 static_assert(0.0f ==
               LIBC_NAMESPACE::shared::faddf128(float128(0.0), float128(0.0)));
 static_assert(0.0f ==
@@ -731,6 +735,7 @@ static_assert(bfloat16(0.0) ==
                                                     bfloat16(0.0)));
 static_assert(bfloat16(0.0) == LIBC_NAMESPACE::shared::rintbf16(bfloat16(0.0)));
 static_assert(1 == LIBC_NAMESPACE::shared::iscanonicalbf16(bfloat16(0.0)));
+static_assert(0 == LIBC_NAMESPACE::shared::isnanbf16(bfloat16(0.0)));
 static_assert(0 == LIBC_NAMESPACE::shared::issignalingbf16(bfloat16(0.0)));
 static_assert(bfloat16(1) == [] {
   const char arg{};

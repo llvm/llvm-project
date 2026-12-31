@@ -1174,9 +1174,14 @@ const char *TextNodeDumper::getCommandName(unsigned CommandID) {
 
 void TextNodeDumper::printFPOptions(FPOptionsOverride FPO) {
 #define FP_OPTION(NAME, TYPE, WIDTH, PREVIOUS)                                 \
-  if (FPO.has##NAME##Override())                                               \
+  if (FPO.has##NAME##Override() &&                                             \
+      FPOptions::NAME##Mask != FPOptions::FPAccuracyMask)                      \
     OS << " " #NAME "=" << FPO.get##NAME##Override();
 #include "clang/Basic/FPOptions.def"
+  if (FPO.hasFPAccuracyOverride()) {
+    OS << " FPAccuracy=";
+    FPOptions::printFPAccuracy(OS, FPO.getFPAccuracyOverride());
+  }
 }
 
 void TextNodeDumper::visitTextComment(const comments::TextComment *C,
@@ -2649,15 +2654,9 @@ void TextNodeDumper::VisitVarDecl(const VarDecl *D) {
     dumpPointer(Instance);
   }
 
-  if (D->hasInit()) {
-    const Expr *E = D->getInit();
-    // Only dump the value of constexpr VarDecls for now.
-    if (E && !E->isValueDependent() && D->isConstexpr() &&
-        !D->getType()->isDependentType()) {
-      const APValue *Value = D->evaluateValue();
-      if (Value)
-        AddChild("value", [=] { Visit(*Value, E->getType()); });
-    }
+  if (const Expr *Init = D->getInit()) {
+    if (const APValue *V = D->getEvaluatedValue())
+      AddChild("value", [=] { Visit(*V, Init->getType()); });
   }
 
   if (!D->getDescribedVarTemplate()) {

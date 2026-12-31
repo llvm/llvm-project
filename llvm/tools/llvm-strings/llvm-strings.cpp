@@ -28,19 +28,76 @@
 #include "llvm/Support/WithColor.h"
 #include <bitset>
 #include <clocale>
-#include <cuchar>
 #include <string>
 
 #ifdef LLVM_ON_UNIX
 #include <langinfo.h>
 #endif
 
-#ifdef _WIN32
-#include "llvm/Support/Windows/WindowsSupport.h"
+// Ideally we would use mbrtoc32() and c32rtomb() unconditionally but there are
+// problems on most platforms, thus we introduce wrappers.
+
+// Use C++17 std::mbrtoc32() and std::c32rtomb() directly.
+#define MBTOC_UCHAR 1
+
+// Emulate std::mbrtoc32() and std::c32rtomb() through std::mbrtowc() and
+// std::wcrtomb(). Requires wchar_t to hold Unicode code points.
+#define MBTOC_WCHAR 2
+
+// Emulate std::mbrtoc32() and std::c32rtomb() through iconv(). Requires knowing
+// the right implementation-specific code set name for UTF-32.
+#define MBTOC_ICONV 3
+
+// Default to the C++17 implementation, unless we find we are on a system where
+// we should not.
+#define MBTOC MBTOC_UCHAR
+
+// glibc supports mbrtoc32() and c32rtomb() since version 2.16. However, if
+// libstdc++ was built against an older glibc, it may not wrap its functions by
+// default.
+// On glibc, mbrtoc32() is a wrapper for mbrtowc() and never returns (size_t)-3,
+// instead it handles this case by returning 0 but setting Ch to a non-null
+// character. This is worked around later.
+#ifdef __GLIBC__
+#if !__GLIBC_PREREQ(2, 16)
+#undef MBTOC
+#define MBTOC MBTOC_WCHAR
+#endif
 #endif
 
+// On Windows, mbrtoc32() ignores the locale and only converts UTF-8, but
+// wchar_t is UTF-16 and is close enough, as long as we make sure to avoid it
+// for UTF-8 locales.
+#ifdef _WIN32
+#include "llvm/Support/Windows/WindowsSupport.h"
+#undef MBTOC
+#define MBTOC MBTOC_WCHAR
+#endif
+
+// On Apple, <uchar.h> is not available, and wchar_t is not always UTF-32. We
+// implement mbrtoc() and crtomb() through iconv().
+// On FreeBSD, <uchar.h> is available but the result for encoding errors is
+// (size_t)-2 rather than (size_t)-1. We cannot recover from this, so likewise
+// use iconv().
 #if defined(__APPLE__) || defined(__FreeBSD__)
+#undef MBTOC
+#define MBTOC MBTOC_ICONV
+#endif
+
+#if MBTOC == MBTOC_UCHAR
+// Support for <cuchar> is less widespread than <uchar.h>: if libstdc++ was
+// configured against glibc before 2.16 (even if current glibc is newer), or if
+// a libc++ version older than 15 is used, <cuchar> will either be nonfunctional
+// or unavailable, even when <uchar.h> works perfectly.
+#include <uchar.h>
+#elif MBTOC == MBTOC_WCHAR
+#include <cwchar>
+#elif MBTOC == MBTOC_ICONV
+#ifdef ICONVH
+#include ICONVH
+#else
 #include <iconv.h>
+#endif
 #endif
 
 using namespace llvm;
@@ -81,11 +138,14 @@ static constexpr int DefaultMinLength = 4;
 static int MinLength = DefaultMinLength;
 static bool PrintFileName;
 
-enum class Encoding { Ascii, Locale, Utf8 };
+enum class Encoding { Ascii, Locale, Utf8, Utf16LE, Utf16BE, Utf32LE, Utf32BE };
 static Encoding Encoding;
 
 enum class Radix { None, Octal, Hexadecimal, Decimal };
 static Radix Radix;
+
+enum class Unicode { Invalid, Locale, Utf8, Escape, Hex, Highlight };
+static Unicode Unicode;
 
 [[noreturn]] static void reportCmdLineError(const Twine &Message) {
   WithColor::error(errs(), ToolName) << Message << "\n";
@@ -106,19 +166,32 @@ static void parseIntArg(const opt::InputArgList &Args, int ID, T &Value) {
   }
 }
 
-// Ideally we would use mbrtoc32() and c32rtomb() unconditionally but there are
-// problems on most platforms, thus we introduce wrappers. On Windows,
-// mbrtoc32() ignores the locale and only converts UTF-8, but wchar_t is UTF-16
-// and is close enough, as long as we make sure to avoid it for UTF-8 locales.
-// On Apple, <uchar.h> is not available, and wchar_t is not always UTF-32. We
-// implement mbrtoc() and crtomb() through iconv().
-// On FreeBSD, <uchar.h> is available but the result for encoding errors is
-// (size_t)-2 rather than (size_t)-1. We cannot recover from this, so likewise
-// use iconv().
-// On glibc, mbrtoc32() is a wrapper for mbrtowc() and never returns (size_t)-3,
-// instead it handles this case by returning 0 but setting Ch to a non-null
-// character.
-#if defined(_WIN32)
+#if MBTOC == MBTOC_UCHAR
+using char_t = char32_t;
+
+static size_t mbrtoc(char_t *Ch, const char *S, size_t N,
+                     std::mbstate_t *MBState) {
+  size_t Result = mbrtoc32(Ch, S, N, MBState);
+  if (Result == 0 && *Ch)
+    Result = (size_t)-3;
+  return Result;
+}
+
+static size_t crtomb(char *S, char_t Ch, std::mbstate_t *MBState) {
+  size_t Result = c32rtomb(S, Ch, MBState);
+#if defined(__sun) || defined(_AIX)
+  // Solaris and AIX let all conversions succeed, and turn code points that are
+  // not representable into replacement characters ('?' on Solaris, a control
+  // character on AIX). We convert the result back to UTF-32 and check if we get
+  // back something other than what we passed in.
+  std::mbstate_t MBState2{};
+  char_t Ch2;
+  if (Result == 1 && mbrtoc32(&Ch2, S, 1, &MBState2) == 1 && Ch2 != Ch)
+    return -1;
+#endif
+  return Result;
+}
+#elif MBTOC == MBTOC_WCHAR
 using char_t = wchar_t;
 
 static size_t mbrtoc(char_t *Ch, const char *S, size_t N,
@@ -132,7 +205,7 @@ static size_t mbrtoc(char_t *Ch, const char *S, size_t N,
 static size_t crtomb(char *S, char_t Ch, std::mbstate_t *MBState) {
   return std::wcrtomb(S, Ch, MBState);
 }
-#elif defined(__APPLE__) || defined(__FreeBSD__)
+#elif MBTOC == MBTOC_ICONV
 struct IconvHandle {
   IconvHandle(const char *DstName, const char *SrcName)
       : Value(iconv_open(DstName, SrcName)) {
@@ -186,28 +259,12 @@ static size_t crtomb(char *S, char_t Ch, std::mbstate_t *MBState) {
   char *POut = Cvt;
   size_t NOut = MB_LEN_MAX;
   const size_t NumErrors = iconv(CD.value(), &PIn, &NIn, &POut, &NOut);
-  if (NumErrors == (size_t)-1 || NIn)
-    llvm_unreachable("internal error: iconv failed on valid character");
-  if (NumErrors)
+  if (NumErrors || NIn)
     return (size_t)-1;
   wchar_t WCh;
-  if (mbrtowc(&WCh, Cvt, POut - Cvt, &CvtMBState) != size_t(POut - Cvt))
+  if (mbrtowc(&WCh, Cvt, POut - Cvt, &CvtMBState) >= size_t(-2))
     llvm_unreachable("internal error: mbrtowc failed on valid character");
   return wcrtomb(S, WCh, MBState);
-}
-#else
-using char_t = char32_t;
-
-static size_t mbrtoc(char_t *Ch, const char *S, size_t N,
-                     std::mbstate_t *MBState) {
-  size_t Result = std::mbrtoc32(Ch, S, N, MBState);
-  if (Result == 0 && *Ch)
-    Result = (size_t)-3;
-  return Result;
-}
-
-static size_t crtomb(char *S, char_t Ch, std::mbstate_t *MBState) {
-  return std::c32rtomb(S, Ch, MBState);
 }
 #endif
 
@@ -243,6 +300,53 @@ struct CharSet {
     static bool isStringChar(CharT Ch);
 
     static void startString() {}
+
+    static void writeChar(raw_ostream &OS, CharT Ch) {
+      static_assert(std::is_same_v<CharT, UTF32>);
+
+      if (Ch <= 0x7F) {
+        OS << (char)Ch;
+        return;
+      }
+
+      switch (Unicode) {
+      case Unicode::Invalid:
+        llvm_unreachable("In --unicode=invalid, we should never print any "
+                         "non-ASCII characters.");
+
+      case Unicode::Locale:
+        // If we get here with Unicode::Locale, it means the derived writeChar
+        // failed to handle it because the character is not representable.
+        // Escape it instead.
+      case Unicode::Escape:
+      case Unicode::Highlight: {
+        WithColor COS(OS, raw_ostream::RED, false, false,
+                      Unicode == Unicode::Highlight ? ColorMode::Auto
+                                                    : ColorMode::Disable);
+        if (Ch <= 0xFFFF)
+          COS << "\\u" << utohexstr(Ch, true, 4);
+        else
+          COS << "\\U" << utohexstr(Ch, true, 8);
+        return;
+      }
+
+      case Unicode::Utf8:
+      case Unicode::Hex:
+        char UTF8buf[4];
+        char *UTF8end = UTF8buf;
+        ConvertCodePointToUTF8(Ch, UTF8end);
+        StringRef UTF8(UTF8buf, UTF8end - UTF8buf);
+        if (Unicode == Unicode::Utf8) {
+          OS << UTF8;
+        } else {
+          OS << "<0x";
+          for (unsigned char Byte : UTF8)
+            OS << utohexstr(Byte, true, 2);
+          OS << '>';
+        }
+        return;
+      }
+    }
 
     static void writeString(raw_ostream &OS, StringRef Str) { OS << Str; }
 
@@ -342,9 +446,13 @@ struct CharSet {
         using llvm::sys::unicode::GeneratedControlCharacterRanges;
         using llvm::sys::UnicodeCharRange;
 
-        for (const UnicodeCharRange &Range : GeneratedCharacterRanges)
-          for (UTF32 Ch = Range.Lower; Ch <= Range.Upper; ++Ch)
+        for (const UnicodeCharRange &Range : GeneratedCharacterRanges) {
+          for (UTF32 Ch = Range.Lower; Ch <= Range.Upper; ++Ch) {
+            if (Ch > U'\x7f' && Unicode == Unicode::Invalid)
+              break;
             StringChars[Ch] = true;
+          }
+        }
         for (const UnicodeCharRange &Range : GeneratedControlCharacterRanges)
           for (UTF32 Ch = Range.Lower; Ch <= Range.Upper; ++Ch)
             StringChars[Ch] = false;
@@ -355,6 +463,34 @@ struct CharSet {
 
       return StringChars[Ch];
     }
+
+    static void writeChar(raw_ostream &OS, UTF32 Ch) {
+      assert(Unicode != Unicode::Locale &&
+             "MultiByteStateless should not write strings once character at a "
+             "time with --unicode=locale");
+      Base::writeChar(OS, Ch);
+    }
+
+    static void writeString(raw_ostream &OS, StringRef Str) {
+      if (Unicode == Unicode::Invalid || Unicode == Unicode::Locale) {
+        Base::writeString(OS, Str);
+        return;
+      }
+
+      std::mbstate_t StrMBState{};
+      const char *Cur = Str.begin(), *End = Str.end();
+      while (Cur != End) {
+        char_t UCh;
+        const size_t BytesRead = mbrtoc(&UCh, Cur, End - Cur, &StrMBState);
+        assert(BytesRead != 0 && BytesRead != (size_t)-1 &&
+               BytesRead != (size_t)-2 &&
+               "If a string was initially valid, it cannot become invalid when "
+               "re-reading");
+        if (BytesRead != (size_t)-3)
+          Cur += BytesRead;
+        writeChar(OS, UCh);
+      }
+    }
   };
 
   // Note: The complexity in writing is only required for stateful encodings
@@ -363,6 +499,25 @@ struct CharSet {
     std::mbstate_t StrMBState{}, OutMBState{};
 
     void startString() { StrMBState = InMBState; }
+
+    void writeChar(raw_ostream &OS, UTF32 Ch) {
+      if (Unicode == Unicode::Locale) {
+        char Buf[MB_LEN_MAX];
+        std::mbstate_t MBState = OutMBState;
+        size_t BytesWritten = crtomb(Buf, Ch, &MBState);
+        if (BytesWritten != (size_t)-1) {
+          OutMBState = MBState;
+          OS << StringRef(Buf, BytesWritten);
+          return;
+        }
+        // Restore state for Base::writeChar.
+        BytesWritten = crtomb(Buf, 0, &OutMBState);
+        assert(BytesWritten != (size_t)-1 &&
+               "A null character must always be valid");
+        OS << StringRef(Buf, BytesWritten - 1);
+      }
+      Base::writeChar(OS, Ch);
+    }
 
     void writeString(raw_ostream &OS, StringRef Str) {
       const char *Cur = Str.begin(), *End = Str.end();
@@ -375,13 +530,7 @@ struct CharSet {
                "re-reading");
         if (BytesRead != (size_t)-3)
           Cur += BytesRead;
-
-        char Buf[MB_LEN_MAX];
-        const size_t BytesWritten = crtomb(Buf, UCh, &OutMBState);
-        assert(BytesWritten != (size_t)-1 &&
-               "If we successfully read a character, we must also be able to "
-               "write it");
-        OS << StringRef(Buf, BytesWritten);
+        writeChar(OS, UCh);
       }
     }
 
@@ -395,7 +544,33 @@ struct CharSet {
     }
   };
 
-  struct Utf8 : MultiByteStateless {
+  // UTF encodings are stateless but with e.g. -eutf8 -Ulocale, we may convert
+  // to a stateful encoding.
+  template <typename T> struct Utf : MultiByteStateful {
+    bool readChar(const char *&Cur, const char *End, bool AtEOF, CharT &Ch) {
+      return static_cast<T *>(this)->readChar(Cur, End, AtEOF, Ch);
+    }
+
+    void writeString(raw_ostream &OS, StringRef Str) {
+      const char *Cur = Str.begin(), *End = Str.end();
+      CharT UCh;
+      while (readChar(Cur, End, /*AtEOF=*/true, UCh)) {
+        assert(UCh && "If a string was initially valid, it cannot become "
+                      "invalid when re-reading");
+        writeChar(OS, UCh);
+      }
+    }
+
+    void endString(raw_ostream &OS) {
+      if (Unicode == Unicode::Locale) {
+        MultiByteStateful::endString(OS);
+      } else {
+        Base::endString(OS);
+      }
+    }
+  };
+
+  struct Utf8 : Utf<Utf8> {
     static bool readChar(const char *&Cur, const char *End, bool AtEOF,
                          CharT &Ch) {
       if (Cur == End)
@@ -416,15 +591,92 @@ struct CharSet {
         assert(UTF32Next != &Ch);
         assert(Ch <= 0x10FFFF &&
                "ConvertUTF8toUTF32 produced an out-of-range character");
-      } else if (Res == sourceExhausted && !AtEOF) {
-        return false;
-      } else {
-        assert(UTF32Next == &Ch);
-        UTF8Next +=
-            findMaximalSubpartOfIllFormedUTF8Sequence(UTF8Next, UTF8End);
-        Ch = 0;
+        Cur = reinterpret_cast<const char *>(UTF8Next);
+        return true;
       }
+
+      if (Res == sourceExhausted && !AtEOF)
+        return false;
+
+      assert(UTF32Next == &Ch);
+      UTF8Next += findMaximalSubpartOfIllFormedUTF8Sequence(UTF8Next, UTF8End);
+      Ch = 0;
       Cur = reinterpret_cast<const char *>(UTF8Next);
+      return true;
+    }
+
+    void writeString(raw_ostream &OS, StringRef Str) {
+      if (Unicode == Unicode::Utf8)
+        Base::writeString(OS, Str);
+      else
+        Utf::writeString(OS, Str);
+    }
+  };
+
+  struct Utf16 : Utf<Utf16> {
+    endianness Endianness = getEndianness();
+    static endianness getEndianness() {
+      switch (Encoding) {
+      case Encoding::Utf16LE:
+        return endianness::little;
+      case Encoding::Utf16BE:
+        return endianness::big;
+      default:
+        llvm_unreachable("Utf16 is only used with --encoding=l/b");
+      }
+    }
+
+    bool readChar(const char *&Cur, const char *End, bool AtEOF, CharT &Ch) {
+      if (size_t(End - Cur) < sizeof(UTF16))
+        return false;
+
+      UTF16 UTF16Buf[2];
+      const UTF16 *UTF16Cur = UTF16Buf;
+      UTF16 *UTF16End = UTF16Buf;
+      *UTF16End++ = support::endian::read<UTF16>(Cur, Endianness);
+      // ConvertUTF16toUTF32 reads at most two UTF16 values at a time (surrogate
+      // pairs) so we put two UTF16 values in the buffer when we can.
+      if (size_t(End - Cur) >= 2 * sizeof(UTF16))
+        *UTF16End++ =
+            support::endian::read<UTF16>(Cur + sizeof(UTF16), Endianness);
+      UTF32 *UTF32Next = &Ch;
+      const auto Res = ConvertUTF16toUTF32(&UTF16Cur, UTF16End, &UTF32Next,
+                                           &Ch + 1, strictConversion);
+      if (UTF16Cur != UTF16Buf) {
+        assert(UTF32Next != &Ch);
+        Cur += (UTF16Cur - UTF16Buf) * sizeof(UTF16);
+        return true;
+      }
+
+      if (Res == sourceExhausted && !AtEOF)
+        return false;
+
+      assert(UTF32Next == &Ch);
+      Cur += sizeof(UTF16);
+      Ch = 0;
+      return true;
+    }
+  };
+
+  struct Utf32 : Utf<Utf32> {
+    endianness Endianness = getEndianness();
+    static endianness getEndianness() {
+      switch (Encoding) {
+      case Encoding::Utf32LE:
+        return endianness::little;
+      case Encoding::Utf32BE:
+        return endianness::big;
+      default:
+        llvm_unreachable("Utf32 is only used with --encoding=L/B");
+      }
+    }
+
+    bool readChar(const char *&Cur, const char *End, bool AtEOF, CharT &Ch) {
+      if (size_t(End - Cur) < sizeof(UTF32))
+        return false;
+
+      Ch = std::min<UTF32>(support::endian::readNext<UTF32>(Cur, Endianness),
+                           0x10FFFF);
       return true;
     }
   };
@@ -458,6 +710,10 @@ struct CharSet {
       }();
 
       return StringChars[Ch];
+    }
+
+    static void writeString(raw_ostream &OS, StringRef Str) {
+      MultiByteStateless::writeString(OS, Str);
     }
   };
 
@@ -690,7 +946,12 @@ int main(int argc, char **argv) {
     return 0;
   }
 
+  // The defaults are ugly to maintain compatibility with GNU strings in the
+  // common cases. The general idea is that --encoding specifies the input
+  // encoding, --unicode specifies the output encoding, but when one is
+  // specified, the other defaults to the best match.
   Arg *EncodingArg = Args.getLastArg(OPT_encoding_EQ);
+  Arg *UnicodeArg = Args.getLastArg(OPT_unicode_EQ);
   if (!EncodingArg) {
     Encoding = Encoding::Locale;
   } else {
@@ -699,10 +960,32 @@ int main(int argc, char **argv) {
                            .Case("s", Encoding::Ascii)
                            .Case("S", Encoding::Locale)
                            .Case("utf8", Encoding::Utf8)
+                           .Case("l", Encoding::Utf16LE)
+                           .Case("b", Encoding::Utf16BE)
+                           .Case("L", Encoding::Utf32LE)
+                           .Case("B", Encoding::Utf32BE)
                            .Default(std::nullopt);
     if (!EncodingVal)
       invalidArgValue(EncodingArg);
     Encoding = *EncodingVal;
+  }
+  Unicode = Encoding == Encoding::Locale ? Unicode::Locale : Unicode::Utf8;
+  if (UnicodeArg) {
+    auto UnicodeVal =
+        llvm::StringSwitch<std::optional<enum Unicode>>(UnicodeArg->getValue())
+            .Cases({"d", "default"}, Unicode)
+            .Case("utf8", Unicode::Utf8)
+            .Cases({"i", "invalid"}, Unicode::Invalid)
+            .Cases({"l", "locale"}, Unicode::Locale)
+            .Cases({"e", "escape"}, Unicode::Escape)
+            .Cases({"x", "hex"}, Unicode::Hex)
+            .Cases({"h", "highlight"}, Unicode::Highlight)
+            .Default(std::nullopt);
+    if (!UnicodeVal)
+      invalidArgValue(UnicodeArg);
+    Unicode = *UnicodeVal;
+    if (!EncodingArg && Unicode != Unicode::Locale)
+      Encoding = Encoding::Utf8;
   }
   parseIntArg(Args, OPT_bytes_EQ, MinLength);
   PrintFileName = Args.hasArg(OPT_print_file_name);
@@ -724,39 +1007,63 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
 
+#ifdef LLVM_ON_UNIX
+  // Using LLVM's built-in decoder is faster than going through libc, but
+  // this doesn't affect correctness (assuming 32-bit wchar_t), so it's fine
+  // if this check has false negatives (e.g. if some OS returns "utf8"
+  // instead).
+  if (StringRef(nl_langinfo(CODESET)) == "UTF-8") {
+    if (Encoding == Encoding::Locale)
+      Encoding = Encoding::Utf8;
+    if (Unicode == Unicode::Locale)
+      Unicode = Unicode::Utf8;
+  }
+#endif
+#ifdef _WIN32
+  // Using LLVM's built-in decoder is necessary for correctness as
+  // Strings<CharSet::MultiByteStateless> on Windows is implemented on top of
+  // 16-bit wchar_t which cannot represent all code points.
+  if (GetACP() == CP_UTF8) {
+    if (Encoding == Encoding::Locale)
+      Encoding = Encoding::Utf8;
+    if (Unicode == Unicode::Locale)
+      Unicode = Unicode::Utf8;
+  }
+#endif
+
   void (*const StringsImpl)(raw_ostream &OS, StringRef FileName,
                             sys::fs::file_t Handle) = [] {
+    // If the user requested --unicode=invalid and we also know that ASCII
+    // bytes cannot appear anywhere in non-ASCII characters, we can avoid
+    // decoding and act as if the user specified --encoding=s. This applies to
+    // single-byte character sets, does not apply to multibyte character sets in
+    // general whether stateful or stateless, but does apply to UTF-8.
     switch (Encoding) {
     case Encoding::Ascii:
       return strings<CharSet::Ascii>;
 
     case Encoding::Locale:
-      if (MB_CUR_MAX == 1)
+      if (MB_CUR_MAX == 1) {
+        if (Unicode == Unicode::Invalid)
+          return strings<CharSet::Ascii>;
         return strings<CharSet::SingleByte>;
-
-#ifdef LLVM_ON_UNIX
-      // Using LLVM's built-in decoder is faster than going through libc, but
-      // this doesn't affect correctness (assuming 32-bit wchar_t), so it's fine
-      // if this check has false negatives (e.g. if some OS returns "utf8"
-      // instead).
-      if (StringRef(nl_langinfo(CODESET)) == "UTF-8")
-        return strings<CharSet::Utf8>;
-#endif
-#ifdef _WIN32
-      // Using LLVM's built-in decoder is necessary for correctness as
-      // Strings<CharSet::MultiByteStateless> on Windows is implemented on top
-      // of 16-bit wchar_t which cannot represent all code points.
-      if (GetACP() == CP_UTF8)
-        return strings<CharSet::Utf8>;
-#endif
-
+      }
       if (!mblen(NULL, 0))
         return strings<CharSet::MultiByteStateless>;
-      else
-        return strings<CharSet::MultiByteStateful>;
+      return strings<CharSet::MultiByteStateful>;
 
     case Encoding::Utf8:
+      if (Unicode == Unicode::Invalid)
+        return strings<CharSet::Ascii>;
       return strings<CharSet::Utf8>;
+
+    case Encoding::Utf16LE:
+    case Encoding::Utf16BE:
+      return strings<CharSet::Utf16>;
+
+    case Encoding::Utf32LE:
+    case Encoding::Utf32BE:
+      return strings<CharSet::Utf32>;
     }
 
     llvm_unreachable("unhandled encoding");

@@ -16,9 +16,26 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_vaddr(ptr addrspace(1) %gadd
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250-SDAG-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s0
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v4, v4
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b8 v2, v[0:1], off offset:16 th:TH_LOAD_NT
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -28,11 +45,27 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_vaddr(ptr addrspace(1) %gadd
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX1250-GISEL-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
 ; GFX1250-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s0
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v4, v4
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b8 v2, v[0:1], off offset:16 th:TH_LOAD_NT
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -42,8 +75,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_vaddr(ptr addrspace(1) %gadd
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b8 v2, v[0:1], off offset:16 th:TH_LOAD_NT
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -53,11 +92,27 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_vaddr(ptr addrspace(1) %gadd
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX1250S-GISEL-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250S-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250S-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX1250S-GISEL-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
 ; GFX1250S-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250S-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1250S-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s0
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v4, v4
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b8 v2, v[0:1], off offset:16 th:TH_LOAD_NT
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -73,8 +128,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_vaddr_imm_mask(ptr addrspace
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250-SDAG-NEXT:    s_mov_b32 m0, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b8 v2, v[0:1], off offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -85,9 +146,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_vaddr_imm_mask(ptr addrspace
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GFX1250-GISEL-NEXT:    s_mov_b32 m0, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v3, v3
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b8 v2, v[0:1], off offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -97,8 +163,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_vaddr_imm_mask(ptr addrspace
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b8 v2, v[0:1], off offset:16
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -109,9 +181,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_vaddr_imm_mask(ptr addrspace
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250S-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b8 v2, v[0:1], off offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -127,9 +204,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_saddr(ptr addrspace(1) inreg
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s2
-; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b8 v0, v1, s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-SDAG-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-SDAG-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b8 v0, v2, s[0:1] offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: cluster_load_async_to_lds_b8_saddr:
@@ -138,9 +229,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_saddr(ptr addrspace(1) inreg
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b8 v0, v1, s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b8 v0, v2, s[0:1] offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
 ; GFX1250S-SDAG-LABEL: cluster_load_async_to_lds_b8_saddr:
@@ -149,9 +254,15 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_saddr(ptr addrspace(1) inreg
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v1, 32
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v2, 32
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
-; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b8 v0, v1, s[0:1] offset:16
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b8 v0, v2, s[0:1] offset:16
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250S-GISEL-LABEL: cluster_load_async_to_lds_b8_saddr:
@@ -160,9 +271,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b8_saddr(ptr addrspace(1) inreg
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b8 v0, v1, s[0:1] offset:16
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b8 v0, v2, s[0:1] offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
   %gep = getelementptr i64, ptr addrspace(1) %gaddr, i32 4
@@ -177,9 +302,26 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_vaddr(ptr addrspace(1) %gad
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250-SDAG-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s0
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v4, v4
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off offset:16 th:TH_LOAD_HT scope:SCOPE_SE
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -189,11 +331,27 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_vaddr(ptr addrspace(1) %gad
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX1250-GISEL-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
 ; GFX1250-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s0
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v4, v4
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off offset:16 th:TH_LOAD_HT scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -203,8 +361,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_vaddr(ptr addrspace(1) %gad
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off offset:16 th:TH_LOAD_HT scope:SCOPE_SE
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -214,11 +378,27 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_vaddr(ptr addrspace(1) %gad
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX1250S-GISEL-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250S-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250S-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX1250S-GISEL-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
 ; GFX1250S-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250S-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1250S-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s0
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v4, v4
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off offset:16 th:TH_LOAD_HT scope:SCOPE_SE
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -234,8 +414,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_vaddr_imm_mask(ptr addrspac
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250-SDAG-NEXT:    s_mov_b32 m0, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -246,9 +432,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_vaddr_imm_mask(ptr addrspac
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GFX1250-GISEL-NEXT:    s_mov_b32 m0, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v3, v3
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -258,8 +449,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_vaddr_imm_mask(ptr addrspac
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off offset:16
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -270,9 +467,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_vaddr_imm_mask(ptr addrspac
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250S-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -288,9 +490,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr( ptr addrspace(1) inr
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s2
-; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-SDAG-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-SDAG-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b32 v0, v2, s[0:1] offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: cluster_load_async_to_lds_b32_saddr:
@@ -299,9 +515,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr( ptr addrspace(1) inr
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b32 v0, v2, s[0:1] offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
 ; GFX1250S-SDAG-LABEL: cluster_load_async_to_lds_b32_saddr:
@@ -310,9 +540,15 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr( ptr addrspace(1) inr
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v1, 32
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v2, 32
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
-; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b32 v0, v2, s[0:1] offset:16
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250S-GISEL-LABEL: cluster_load_async_to_lds_b32_saddr:
@@ -321,9 +557,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr( ptr addrspace(1) inr
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b32 v0, v2, s[0:1] offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
   %gep = getelementptr i64, ptr addrspace(1) %gaddr, i32 4
@@ -338,9 +588,26 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_vaddr(ptr addrspace(1) %gad
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250-SDAG-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s0
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v4, v4
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b64 v2, v[0:1], off offset:16 th:TH_LOAD_NT_HT scope:SCOPE_DEV
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -350,11 +617,27 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_vaddr(ptr addrspace(1) %gad
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX1250-GISEL-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
 ; GFX1250-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s0
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v4, v4
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b64 v2, v[0:1], off offset:16 th:TH_LOAD_NT_HT scope:SCOPE_DEV
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -364,8 +647,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_vaddr(ptr addrspace(1) %gad
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b64 v2, v[0:1], off offset:16 th:TH_LOAD_NT_HT scope:SCOPE_DEV
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -375,11 +664,27 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_vaddr(ptr addrspace(1) %gad
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX1250S-GISEL-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250S-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250S-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX1250S-GISEL-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
 ; GFX1250S-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250S-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1250S-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s0
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v4, v4
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b64 v2, v[0:1], off offset:16 th:TH_LOAD_NT_HT scope:SCOPE_DEV
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -395,8 +700,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_vaddr_imm_mask( ptr addrspa
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250-SDAG-NEXT:    s_movk_i32 m0, 0x7f
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b64 v2, v[0:1], off offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -407,9 +718,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_vaddr_imm_mask( ptr addrspa
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GFX1250-GISEL-NEXT:    s_movk_i32 m0, 0x7f
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v3, v3
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b64 v2, v[0:1], off offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -419,8 +735,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_vaddr_imm_mask( ptr addrspa
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b64 v2, v[0:1], off offset:16
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -431,9 +753,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_vaddr_imm_mask( ptr addrspa
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250S-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GFX1250S-GISEL-NEXT:    s_movk_i32 m0, 0x7f
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b64 v2, v[0:1], off offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -449,9 +776,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr(ptr addrspace(1) inre
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s2
-; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v1, s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-SDAG-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-SDAG-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v2, s[0:1] offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: cluster_load_async_to_lds_b64_saddr:
@@ -460,9 +801,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr(ptr addrspace(1) inre
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v1, s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v2, s[0:1] offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
 ; GFX1250S-SDAG-LABEL: cluster_load_async_to_lds_b64_saddr:
@@ -471,9 +826,15 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr(ptr addrspace(1) inre
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v1, 32
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v2, 32
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
-; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v1, s[0:1] offset:16
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v2, s[0:1] offset:16
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250S-GISEL-LABEL: cluster_load_async_to_lds_b64_saddr:
@@ -482,9 +843,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr(ptr addrspace(1) inre
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v1, s[0:1] offset:16
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v2, s[0:1] offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
   %gep = getelementptr i64, ptr addrspace(1) %gaddr, i32 4
@@ -499,9 +874,26 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_vaddr(ptr addrspace(1) %ga
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250-SDAG-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s0
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v4, v4
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b128 v2, v[0:1], off offset:16 th:TH_LOAD_BYPASS scope:SCOPE_SYS
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -511,11 +903,27 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_vaddr(ptr addrspace(1) %ga
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX1250-GISEL-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
 ; GFX1250-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s0
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v4, v4
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b128 v2, v[0:1], off offset:16 th:TH_LOAD_BYPASS scope:SCOPE_SYS
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -525,8 +933,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_vaddr(ptr addrspace(1) %ga
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b128 v2, v[0:1], off offset:16 th:TH_LOAD_BYPASS scope:SCOPE_SYS
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -536,11 +950,27 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_vaddr(ptr addrspace(1) %ga
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX1250S-GISEL-NEXT:    v_and_b32_e32 v6, s0, v3
+; GFX1250S-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v3
+; GFX1250S-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v5
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX1250S-GISEL-NEXT:    v_cndmask_b32_e32 v3, v3, v6, vcc_lo
 ; GFX1250S-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250S-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX1250S-GISEL-NEXT:    v_readfirstlane_b32 s0, v3
 ; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s0
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v4, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v4, v4
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b128 v2, v[0:1], off offset:16 th:TH_LOAD_BYPASS scope:SCOPE_SYS
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -556,8 +986,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_vaddr_imm_mask(ptr addrspa
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250-SDAG-NEXT:    s_movk_i32 m0, 0x7f
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b128 v2, v[0:1], off offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -568,9 +1004,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_vaddr_imm_mask(ptr addrspa
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GFX1250-GISEL-NEXT:    s_movk_i32 m0, 0x7f
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v3, v3
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b128 v2, v[0:1], off offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -580,8 +1021,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_vaddr_imm_mask(ptr addrspa
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 32, v[0:1]
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b128 v2, v[0:1], off offset:16
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -592,9 +1039,14 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_vaddr_imm_mask(ptr addrspa
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250S-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 32
-; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250S-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GFX1250S-GISEL-NEXT:    s_movk_i32 m0, 0x7f
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v3, v3
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b128 v2, v[0:1], off offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -610,9 +1062,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_saddr(ptr addrspace(1) inr
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s2
-; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b128 v0, v1, s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-SDAG-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-SDAG-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b128 v0, v2, s[0:1] offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: cluster_load_async_to_lds_b128_saddr:
@@ -621,9 +1087,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_saddr(ptr addrspace(1) inr
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b128 v0, v1, s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b128 v0, v2, s[0:1] offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
 ; GFX1250S-SDAG-LABEL: cluster_load_async_to_lds_b128_saddr:
@@ -632,9 +1112,15 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_saddr(ptr addrspace(1) inr
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v1, 32
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v2, 32
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
-; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b128 v0, v1, s[0:1] offset:16
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b128 v0, v2, s[0:1] offset:16
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250S-GISEL-LABEL: cluster_load_async_to_lds_b128_saddr:
@@ -643,9 +1129,23 @@ define amdgpu_ps void @cluster_load_async_to_lds_b128_saddr(ptr addrspace(1) inr
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v1, 32
-; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b128 v0, v1, s[0:1] offset:16
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v2, 32
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b128 v0, v2, s[0:1] offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
   %gep = getelementptr i64, ptr addrspace(1) %gaddr, i32 4
@@ -660,7 +1160,21 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr_scale_offset(ptr addr
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s2
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-SDAG-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-SDAG-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v2, v2
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16 scale_offset th:TH_LOAD_NT
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -670,7 +1184,21 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr_scale_offset(ptr addr
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s2
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v2, v2
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16 scale_offset th:TH_LOAD_NT
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -680,7 +1208,13 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr_scale_offset(ptr addr
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s2, exec_lo
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v2, v2
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16 scale_offset th:TH_LOAD_NT
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -690,7 +1224,21 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr_scale_offset(ptr addr
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s2
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v2, v2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16 scale_offset th:TH_LOAD_NT
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -707,7 +1255,21 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr_scale_offset(ptr addr
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s2
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-SDAG-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-SDAG-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v2, v2
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v1, s[0:1] offset:16 scale_offset th:TH_LOAD_NT
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
@@ -717,7 +1279,21 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr_scale_offset(ptr addr
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s2
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v2, v2
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v1, s[0:1] offset:16 scale_offset th:TH_LOAD_NT
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
@@ -727,7 +1303,13 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr_scale_offset(ptr addr
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s2, exec_lo
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v2, v2
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v1, s[0:1] offset:16 scale_offset th:TH_LOAD_NT
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
@@ -737,7 +1319,21 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr_scale_offset(ptr addr
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s2
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s3, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s3, s3, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s4, s2, 0xffff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s3, s3, s2
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s4, 0xffff
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 m0, s3, s2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v2, v2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v1, s[0:1] offset:16 scale_offset th:TH_LOAD_NT
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
@@ -754,12 +1350,25 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr_no_scale_offset(ptr a
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, v1
-; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s2
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-SDAG-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GFX1250-SDAG-NEXT:    v_lshl_add_u64 v[2:3], v[2:3], 2, s[0:1]
-; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v[2:3], off offset:16 th:TH_LOAD_NT
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v4, v1
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-SDAG-NEXT:    s_mov_b32 s4, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s3, s4, 0xffff7fff
+; GFX1250-SDAG-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-SDAG-NEXT:    v_lshl_add_u64 v[4:5], v[4:5], 2, s[0:1]
+; GFX1250-SDAG-NEXT:    s_and_b32 s0, s2, 0xffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s1, s3, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s0, 0xffff
+; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-SDAG-NEXT:    s_cselect_b32 m0, s1, s2
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v2, v2
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v[4:5], off offset:16 th:TH_LOAD_NT
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: cluster_load_async_to_lds_b64_saddr_no_scale_offset:
@@ -768,12 +1377,25 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr_no_scale_offset(ptr a
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, v1
-; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-GISEL-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GFX1250-GISEL-NEXT:    v_lshl_add_u64 v[2:3], v[2:3], 2, s[0:1]
-; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v[2:3], off offset:16 th:TH_LOAD_NT
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v4, v1
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    s_mov_b32 s4, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s3, s4, 0xffff7fff
+; GFX1250-GISEL-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_lshl_add_u64 v[4:5], v[4:5], 2, s[0:1]
+; GFX1250-GISEL-NEXT:    s_and_b32 s0, s2, 0xffff
+; GFX1250-GISEL-NEXT:    s_and_b32 s1, s3, s2
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 0xffff
+; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-GISEL-NEXT:    s_cselect_b32 m0, s1, s2
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v2, v2
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v[4:5], off offset:16 th:TH_LOAD_NT
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
 ; GFX1250S-SDAG-LABEL: cluster_load_async_to_lds_b64_saddr_no_scale_offset:
@@ -782,12 +1404,18 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr_no_scale_offset(ptr a
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v2, v1
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v4, v1
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
 ; GFX1250S-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250S-SDAG-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GFX1250S-SDAG-NEXT:    v_lshl_add_u64 v[2:3], v[2:3], 2, s[0:1]
-; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v[2:3], off offset:16 th:TH_LOAD_NT
+; GFX1250S-SDAG-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
+; GFX1250S-SDAG-NEXT:    v_lshl_add_u64 v[4:5], v[4:5], 2, s[0:1]
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v2, v2
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b64 v0, v[4:5], off offset:16 th:TH_LOAD_NT
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250S-GISEL-LABEL: cluster_load_async_to_lds_b64_saddr_no_scale_offset:
@@ -796,12 +1424,25 @@ define amdgpu_ps void @cluster_load_async_to_lds_b64_saddr_no_scale_offset(ptr a
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v2, v1
-; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s2
-; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250S-GISEL-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GFX1250S-GISEL-NEXT:    v_lshl_add_u64 v[2:3], v[2:3], 2, s[0:1]
-; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v[2:3], off offset:16 th:TH_LOAD_NT
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v4, v1
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s4, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s3, 15
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s3, s4, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
+; GFX1250S-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250S-GISEL-NEXT:    v_lshl_add_u64 v[4:5], v[4:5], 2, s[0:1]
+; GFX1250S-GISEL-NEXT:    s_and_b32 s0, s2, 0xffff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s1, s3, s2
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s0, 0xffff
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 m0, s1, s2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v2, v2
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b64 v0, v[4:5], off offset:16 th:TH_LOAD_NT
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
   %idxprom = sext i32 %idx to i64
@@ -817,9 +1458,22 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr_sladdr(ptr addrspace(
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v0, 32 :: v_dual_mov_b32 v1, s2
-; GFX1250-SDAG-NEXT:    s_mov_b32 m0, s3
-; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b32 v1, v0, s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v1, 32 :: v_dual_mov_b32 v2, s2
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s4, 15
+; GFX1250-SDAG-NEXT:    s_mov_b32 s4, 0xffff0000
+; GFX1250-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s4, s4, 0xffff7fff
+; GFX1250-SDAG-NEXT:    s_and_b32 s5, s3, 0xffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s4, s4, s3
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s5, 0xffff
+; GFX1250-SDAG-NEXT:    s_cselect_b32 m0, s4, s3
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v0, v0
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250-SDAG-NEXT:    cluster_load_async_to_lds_b32 v2, v1, s[0:1] offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: cluster_load_async_to_lds_b32_saddr_sladdr:
@@ -828,9 +1482,22 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr_sladdr(ptr addrspace(
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, 32
-; GFX1250-GISEL-NEXT:    s_mov_b32 m0, s3
-; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-GISEL-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_mov_b32 v2, 32
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s4, 15
+; GFX1250-GISEL-NEXT:    s_mov_b32 s4, 0xffff0000
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s4, s4, 0xffff7fff
+; GFX1250-GISEL-NEXT:    s_and_b32 s5, s3, 0xffff
+; GFX1250-GISEL-NEXT:    s_and_b32 s4, s4, s3
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s5, 0xffff
+; GFX1250-GISEL-NEXT:    s_cselect_b32 m0, s4, s3
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v0, v0
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250-GISEL-NEXT:    cluster_load_async_to_lds_b32 v1, v2, s[0:1] offset:16
 ; GFX1250-GISEL-NEXT:    s_endpgm
 ;
 ; GFX1250S-SDAG-LABEL: cluster_load_async_to_lds_b32_saddr_sladdr:
@@ -839,9 +1506,15 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr_sladdr(ptr addrspace(
 ; GFX1250S-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-SDAG-NEXT:    v_nop
 ; GFX1250S-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-SDAG-NEXT:    v_dual_mov_b32 v0, 32 :: v_dual_mov_b32 v1, s2
+; GFX1250S-SDAG-NEXT:    v_dual_mov_b32 v1, 32 :: v_dual_mov_b32 v2, s2
+; GFX1250S-SDAG-NEXT:    s_mov_b32 s2, exec_lo
 ; GFX1250S-SDAG-NEXT:    s_mov_b32 m0, 0
-; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b32 v1, v0, s[0:1] offset:16
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX1250S-SDAG-NEXT:    ds_or_b32 v0, v0
+; GFX1250S-SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-SDAG-NEXT:    cluster_load_async_to_lds_b32 v2, v1, s[0:1] offset:16
 ; GFX1250S-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250S-GISEL-LABEL: cluster_load_async_to_lds_b32_saddr_sladdr:
@@ -850,9 +1523,22 @@ define amdgpu_ps void @cluster_load_async_to_lds_b32_saddr_sladdr(ptr addrspace(
 ; GFX1250S-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250S-GISEL-NEXT:    v_nop
 ; GFX1250S-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250S-GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, 32
-; GFX1250S-GISEL-NEXT:    s_mov_b32 m0, s3
-; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b32 v0, v1, s[0:1] offset:16
+; GFX1250S-GISEL-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250S-GISEL-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_mov_b32 v2, 32
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s4, 15
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s4, 0xffff0000
+; GFX1250S-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 s4, s4, 0xffff7fff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s5, s3, 0xffff
+; GFX1250S-GISEL-NEXT:    s_and_b32 s4, s4, s3
+; GFX1250S-GISEL-NEXT:    s_cmp_eq_u32 s5, 0xffff
+; GFX1250S-GISEL-NEXT:    s_cselect_b32 m0, s4, s3
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250S-GISEL-NEXT:    v_mov_b32_e32 v0, 0
+; GFX1250S-GISEL-NEXT:    ds_or_b32 v0, v0
+; GFX1250S-GISEL-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1250S-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250S-GISEL-NEXT:    cluster_load_async_to_lds_b32 v1, v2, s[0:1] offset:16
 ; GFX1250S-GISEL-NEXT:    s_endpgm
 entry:
   %gep = getelementptr i64, ptr addrspace(1) %gaddr, i32 4

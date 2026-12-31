@@ -186,6 +186,23 @@ def ROCDL_AsyncStages : ROCDL_I32BitEnum<"AsyncStages",
   let printBitEnumQuoted = 0;
 }
 
+// Mirrors the ID_RTN_* messages of llvm::AMDGPU::SendMsg::Id, which are the
+// messages that return a value through s_sendmsg_rtn.
+def ROCDL_SendMsgRtnId : ROCDL_I32Enum<"SendMsgRtnId",
+    "message IDs of s_sendmsg_rtn",
+    [
+      I32EnumCase<"get_doorbell", 128>,
+      I32EnumCase<"get_ddid", 129>,
+      I32EnumCase<"get_tma", 130>,
+      I32EnumCase<"get_realtime", 131>,
+      I32EnumCase<"save_wave", 132>,
+      I32EnumCase<"get_tba", 133>,
+      I32EnumCase<"get_tba_to_pc", 134>,
+      I32EnumCase<"get_se_aid_id", 135>,
+      I32EnumCase<"get_cluster_barrier_state", 136>,
+      I32EnumCase<"save_wave_has_tdm", 152>
+    ]>;
+
 def ROCDL_PreGfx12CachePolicyNone : I32BitEnumCaseNone<"none">;
 def ROCDL_PreGfx12CachePolicyGLC : I32BitEnumCaseBit<"glc", 0>;
 def ROCDL_PreGfx12CachePolicySLC : I32BitEnumCaseBit<"slc", 1>;

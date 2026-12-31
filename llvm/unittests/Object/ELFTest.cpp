@@ -283,6 +283,13 @@ TEST(ELFTest, getELFRelocationTypeNameForLoongArch) {
       getELFRelocationTypeName(EM_LOONGARCH, R_LARCH_TLS_DESC_PCADD_LO12));
 }
 
+TEST(ELFTest, getELFRelocationTypeNameForSparcV9) {
+  // The upper 24 bits of the type hold the secondary addend of R_SPARC_OLO10.
+  EXPECT_EQ("R_SPARC_OLO10", getELFRelocationTypeName(EM_SPARCV9, 0xfffff821));
+  EXPECT_EQ("R_SPARC_OLO10", getELFRelocationTypeName(EM_SPARCV9, 0x821));
+  EXPECT_EQ("Unknown", getELFRelocationTypeName(EM_SPARC, 0x821));
+}
+
 TEST(ELFTest, getRISCVVendorRelocationTypeName) {
   EXPECT_EQ("R_RISCV_QC_ABS20_U",
             getRISCVVendorRelocationTypeName(R_RISCV_CUSTOM192, "QUALCOMM"));
@@ -309,6 +316,8 @@ TEST(ELFTest, getRISCVVendorRelocationTypeName) {
 TEST(ELFTest, getELFRelativeRelocationType) {
   EXPECT_EQ(ELF::R_VE_RELATIVE, getELFRelativeRelocationType(EM_VE));
   EXPECT_EQ(ELF::R_LARCH_RELATIVE, getELFRelativeRelocationType(EM_LOONGARCH));
+  EXPECT_EQ(ELF::R_NANOMIPS_RELATIVE,
+            getELFRelativeRelocationType(EM_NANOMIPS));
 }
 
 // This is a test for the DataRegion helper struct, defined in ELF.h header.

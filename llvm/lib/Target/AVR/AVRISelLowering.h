@@ -63,6 +63,12 @@ public:
   EmitInstrWithCustomInserter(MachineInstr &MI,
                               MachineBasicBlock *MBB) const override;
 
+  AtomicExpansionKind
+  shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const override;
+
+  void AdjustInstrPostInstrSelection(MachineInstr &MI,
+                                     SDNode *Node) const override;
+
   ConstraintType getConstraintType(StringRef Constraint) const override;
 
   ConstraintWeight
@@ -147,6 +153,8 @@ private:
   MachineBasicBlock *insertAtomicArithmeticOp(MachineInstr &MI,
                                               MachineBasicBlock *BB,
                                               unsigned Opcode, int Width) const;
+  MachineBasicBlock *
+  insertAtomicCmpSwap(MachineInstr &MI, MachineBasicBlock *BB, int Width) const;
 };
 
 } // end namespace llvm

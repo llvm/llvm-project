@@ -88,6 +88,7 @@
 #include "math/cosf.h"
 #include "math/cosf16.h"
 #include "math/cosh.h"
+#include "math/coshbf16.h"
 #include "math/coshf.h"
 #include "math/coshf16.h"
 #include "math/cospif.h"
@@ -311,6 +312,7 @@
 #include "math/iscanonicall.h"
 // TODO: isnan is a macro in <math.h>
 // #include "math/isnan.h"
+#include "math/isnanbf16.h"
 #include "math/isnanf.h"
 #include "math/isnanf128.h"
 #include "math/isnanf16.h"
