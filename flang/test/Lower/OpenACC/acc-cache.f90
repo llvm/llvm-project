@@ -367,7 +367,8 @@ end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_cache_nonunit_lb()
 ! Test cache with array that has non-1 lower bound: arr(10:20), cache(arr(15))
-! This test includes SELECT CASE for multi-way unstructured control flow
+! This test includes SELECT CASE for multi-way unstructured control flow (the
+! GOTO makes it unstructured)
 subroutine test_cache_nonunit_lb()
   integer :: arr(10:20)
   integer :: i
@@ -380,9 +381,11 @@ subroutine test_cache_nonunit_lb()
       arr(i) = i * 2
     case (1)
       arr(i) = i * 3
+      if (arr(i) > 50) goto 10
+      arr(i) = arr(i) + 1
     case default
       arr(i) = i
-    end select
+10  end select
   end do
 
 ! For arr(10:20), startIdx = 10, element 15 has lowerbound = 15 - 10 = 5
@@ -410,8 +413,14 @@ subroutine test_cache_nonunit_lb()
 ! CHECK: hlfir.designate %[[DECL]]#0
 ! CHECK: hlfir.assign
 ! CHECK: cf.br ^[[MERGE:.*]]
-! Case 1: i * 3
+! Case 1: i * 3, then a GOTO to the END SELECT
 ! CHECK: ^[[CASE1]]:
+! CHECK: hlfir.designate %[[DECL]]#0
+! CHECK: hlfir.assign
+! CHECK: cf.cond_br %{{.*}}, ^[[GOTO:.*]], ^[[NOGOTO:.*]]
+! CHECK: ^[[GOTO]]:
+! CHECK: cf.br ^[[MERGE]]
+! CHECK: ^[[NOGOTO]]:
 ! CHECK: hlfir.designate %[[DECL]]#0
 ! CHECK: hlfir.assign
 ! CHECK: cf.br ^[[MERGE]]

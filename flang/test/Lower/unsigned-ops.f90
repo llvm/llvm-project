@@ -64,9 +64,41 @@ subroutine su128(u)
   end select
 end
 
+! The CASE blocks are empty, so the fir.if nest folds away. su128body checks
+! the comparisons with these constants.
 !CHECK-LABEL: func.func @_QPsu128(
-!CHECK: fir.select_case {{.*}} : ui128
-!CHECK-SAME: #fir.point, %c1180591620717411303424_i128{{[_0-9]*}},
-!CHECK-SAME: #fir.point, %c-170141183460469231731687303715884105728_i128{{[_0-9]*}},
-!CHECK-SAME: #fir.interval, %c-170141183460469231731687303715884105727_i128{{[_0-9]*}}, %c-2_i128{{[_0-9]*}},
-!CHECK-SAME: #fir.lower, %c-1_i128{{[_0-9]*}},
+!CHECK-NOT: arith.cmpi
+!CHECK-NOT: fir.if
+!CHECK-NOT: fir.select_case
+!CHECK: return
+
+subroutine su128body(u)
+  unsigned(16), intent(in) :: u
+  select case (u)
+  case (1180591620717411303424u_16)
+    call sink(1)
+  case (170141183460469231731687303715884105728u_16)
+    call sink(2)
+  case (170141183460469231731687303715884105729u_16:340282366920938463463374607431768211454u_16)
+    call sink(3)
+  case (340282366920938463463374607431768211455u_16:)
+    call sink(4)
+  end select
+end
+
+!CHECK-LABEL: func.func @_QPsu128body(
+!CHECK: %[[U:.*]] = fir.load %{{.*}} : !fir.ref<ui128>
+!CHECK: %[[SELECTOR:.*]] = fir.convert %[[U]] : (ui128) -> i128
+!CHECK: %[[EQ1:.*]] = arith.cmpi eq, %[[SELECTOR]], %c1180591620717411303424_i128{{[_0-9]*}} : i128
+!CHECK: fir.if %[[EQ1]] {
+!CHECK: } else {
+!CHECK: %[[EQ2:.*]] = arith.cmpi eq, %[[SELECTOR]], %c-170141183460469231731687303715884105728_i128{{[_0-9]*}} : i128
+!CHECK: fir.if %[[EQ2]] {
+!CHECK: } else {
+!CHECK: %[[GE3:.*]] = arith.cmpi uge, %[[SELECTOR]], %c-170141183460469231731687303715884105727_i128{{[_0-9]*}} : i128
+!CHECK: %[[LE3:.*]] = arith.cmpi ule, %[[SELECTOR]], %c-2_i128{{[_0-9]*}} : i128
+!CHECK: %[[IN3:.*]] = arith.andi %[[GE3]], %[[LE3]] : i1
+!CHECK: fir.if %[[IN3]] {
+!CHECK: } else {
+!CHECK: %[[GE4:.*]] = arith.cmpi uge, %[[SELECTOR]], %c-1_i128{{[_0-9]*}} : i128
+!CHECK: fir.if %[[GE4]] {
