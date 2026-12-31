@@ -1,15 +1,27 @@
+from __future__ import annotations
+
 import os
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    # Only needed for annotations. lit.Test imports this module, so importing
+    # these at runtime would create a circular import.
+    import lit.LitConfig
+    import lit.Test
 
 
-def _get_test_times_path(suite):
+def _get_test_times_path(suite: lit.Test.TestSuite) -> str:
     test_times_file = os.path.join(suite.exec_root, ".lit_test_times.txt")
     if not os.path.exists(test_times_file):
         test_times_file = os.path.join(suite.source_root, ".lit_test_times.txt")
     return test_times_file
 
 
-def read_test_times(suite, lit_config=None):
-    test_times = {}
+def read_test_times(
+    suite: lit.Test.TestSuite, lit_config: lit.LitConfig.LitConfig | None = None
+) -> dict[str, float]:
+    test_times: dict[str, float] = {}
     test_times_file = _get_test_times_path(suite)
     if os.path.exists(test_times_file):
         malformed_data = False
@@ -33,8 +45,10 @@ def read_test_times(suite, lit_config=None):
     return test_times
 
 
-def record_test_times(tests, lit_config):
-    times_by_suite = {}
+def record_test_times(
+    tests: Iterable[lit.Test.Test], lit_config: lit.LitConfig.LitConfig
+) -> None:
+    times_by_suite: dict[str, dict[str, float]] = {}
     for t in tests:
         assert t.suite.test_times is None
         if t.result.elapsed is None:
