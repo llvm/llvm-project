@@ -229,8 +229,15 @@ lldb::FrameComparison ThreadPlanStepRange::CompareCurrentFrameToStartFrame() {
     StackID cur_parent_id;
     if (cur_parent_frame)
       cur_parent_id = cur_parent_frame->GetStackID();
-    if (m_parent_stack_id.IsValid() && cur_parent_id.IsValid() &&
-        m_parent_stack_id == cur_parent_id)
+
+    // When two frames share a CFA, use the caller to determine whether
+    // we stepped into a younger frame.
+    if (cur_parent_id.IsValid() && cur_parent_id == m_stack_id &&
+        cur_frame_id.GetCallFrameAddressWithoutMetadata() ==
+            m_stack_id.GetCallFrameAddressWithoutMetadata())
+      frame_order = eFrameCompareYounger;
+    else if (m_parent_stack_id.IsValid() && cur_parent_id.IsValid() &&
+             m_parent_stack_id == cur_parent_id)
       frame_order = eFrameCompareSameParent;
     else
       frame_order = eFrameCompareOlder;
