@@ -1964,6 +1964,7 @@ def int_amdgcn_s_sleep :
                                 IntrHasSideEffects]> {
 }
 
+let TargetFeatures = "gfx12-insts" in
 def int_amdgcn_s_sleep_var
     : ClangBuiltin<"__builtin_amdgcn_s_sleep_var">,
       Intrinsic<[], [llvm_i32_ty],
