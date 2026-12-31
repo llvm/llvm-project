@@ -186,3 +186,13 @@ func.func @select_cast_refused(
   %e = tensor.extract %s[%c0] : tensor<4xf32>
   return %e : f32
 }
+
+// -----
+
+// Function arguments with invalid memref element types are rejected before
+// function boundary type conversion instead of crashing.
+// expected-error @below{{cannot bufferize tensor with invalid memref element type}}
+func.func @non_memref_element_type_argument(
+    %arg0: tensor<13x21x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) {
+  return
+}
