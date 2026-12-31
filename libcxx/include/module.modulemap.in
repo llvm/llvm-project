@@ -1,8 +1,13 @@
 // This module contains headers related to the configuration of the library. These headers
 // are free of any dependency on the rest of libc++.
+//
+// `__config` is modular so that its macros, and those of the C library's `<features.h>`, are defined
+// once instead of once in every submodule. The headers it includes must stay textual: a submodule
+// only exports the macro definitions from the first of its headers to define them, and `__config`
+// overrides some of the macros defined by `__config_site`.
 module std_config {
   @LIBCXX_CONFIG_SITE_MODULE_ENTRY@ // generated via CMake
-  textual header "__config"
+  header "__config"
   textual header "__configuration/abi.h"
   textual header "__configuration/attributes.h"
   textual header "__configuration/availability.h"
