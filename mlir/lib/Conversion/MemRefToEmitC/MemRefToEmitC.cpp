@@ -24,7 +24,6 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/STLExtras.h"
 #include <cstdint>
-#include <numeric>
 
 using namespace mlir;
 

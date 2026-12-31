@@ -25,7 +25,6 @@
 #include "llvm/Frontend/OpenMP/OMPDescriptors.h"
 
 #include <algorithm>
-#include <limits>
 #include <list>
 #include <optional>
 #include <string>
