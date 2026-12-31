@@ -18,3 +18,16 @@ entry:
   call void @ScaleObjectOverwrite_3(ptr %index, ptr byval(%struct.PointListStruct) %index)
   ret void
 }
+
+; A <2 x i32> G_BUILD_VECTOR that the artifact combiner cannot remove must be
+; reported instead of being widened again and again.
+; FALLBACK-WITH-REPORT-ERR: remark: <unknown>:0:0: unable to legalize instruction: {{.*}} G_BUILD_VECTOR {{.*}} (in function: mul_v2i32)
+; FALLBACK-WITH-REPORT-ERR: warning: Instruction selection used fallback path for mul_v2i32
+; FALLBACK-WITH-REPORT-OUT-LABEL: mul_v2i32:
+define void @mul_v2i32(ptr %p, ptr %q) {
+  %a = load <2 x i32>, ptr %p
+  %b = load <2 x i32>, ptr %q
+  %r = mul <2 x i32> %a, %b
+  store <2 x i32> %r, ptr %p
+  ret void
+}
