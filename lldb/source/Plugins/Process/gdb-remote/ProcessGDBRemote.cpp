@@ -7148,7 +7148,8 @@ CommandObject *ProcessGDBRemote::GetPluginCommandObject() {
 }
 
 void ProcessGDBRemote::DidForkSwitchSoftwareBreakpoints(
-    bool enable, bool is_expression_fork) {
+    bool enable, bool is_expression_fork,
+    std::optional<llvm::ArrayRef<lldb::BreakpointSiteSP>> inherited_sites) {
   Log *log = GetLog(GDBRLog::Process);
 
   // Resolve the expression-return sentinel address (_start) once. This is
@@ -7159,33 +7160,39 @@ void ProcessGDBRemote::DidForkSwitchSoftwareBreakpoints(
       entry_addr = entry->GetOpcodeLoadAddress(&GetTarget());
   }
 
-  GetBreakpointSiteList().ForEach([this, enable, entry_addr,
-                                   log](BreakpointSite *bp_site) {
-    if (IsBreakpointSitePhysicallyEnabled(*bp_site) &&
-        (bp_site->GetType() == BreakpointSite::eSoftware ||
-         bp_site->GetType() == BreakpointSite::eExternal)) {
-      // During expression evaluation, retain the expression-return trap
-      // at _start in the forked child so it dies deterministically on
-      // SIGTRAP rather than executing _start with a corrupted stack.
-      if (entry_addr != LLDB_INVALID_ADDRESS &&
-          bp_site->GetLoadAddress() == entry_addr) {
-        LLDB_LOG(log,
-                 "DidForkSwitchSoftwareBreakpoints: retaining expression-"
-                 "return trap at {0:x} in forked child",
-                 bp_site->GetLoadAddress());
-        return;
-      }
-      llvm::Expected<addr_t> wire_addr =
-          GetWireAddress(bp_site->GetProcessAddress());
-      if (!wire_addr) {
-        LLDB_LOG_ERROR(log, wire_addr.takeError(),
-                       "DidForkSwitchSoftwareBreakpoints: {0}");
-        return;
-      }
-      m_gdb_comm.SendGDBStoppointTypePacket(
-          eBreakpointSoftware, enable, *wire_addr,
-          GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout());
+  auto switch_breakpoint = [&](BreakpointSite *bp_site) {
+    // During expression evaluation, retain the expression-return trap
+    // at _start in the forked child so it dies deterministically on
+    // SIGTRAP rather than executing _start with a corrupted stack.
+    if (entry_addr != LLDB_INVALID_ADDRESS &&
+        bp_site->GetLoadAddress() == entry_addr) {
+      LLDB_LOG(log,
+               "DidForkSwitchSoftwareBreakpoints: retaining expression-"
+               "return trap at {0:x} in forked child",
+               bp_site->GetLoadAddress());
+      return;
     }
+    llvm::Expected<addr_t> wire_addr =
+        GetWireAddress(bp_site->GetProcessAddress());
+    if (!wire_addr) {
+      LLDB_LOG_ERROR(log, wire_addr.takeError(),
+                     "DidForkSwitchSoftwareBreakpoints: {0}");
+      return;
+    }
+    m_gdb_comm.SendGDBStoppointTypePacket(
+        eBreakpointSoftware, enable, *wire_addr,
+        GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout());
+  };
+
+  if (inherited_sites) {
+    for (const auto &site : *inherited_sites)
+      switch_breakpoint(site.get());
+    return;
+  }
+
+  GetBreakpointSiteList().ForEach([&](BreakpointSite *site) {
+    if (!site->IsHardware() && IsBreakpointSitePhysicallyEnabled(*site))
+      switch_breakpoint(site);
   });
 }
 
@@ -7217,8 +7224,10 @@ void ProcessGDBRemote::DidForkSwitchHardwareTraps(bool enable) {
   }
 }
 
-void ProcessGDBRemote::DidFork(lldb::pid_t child_pid, lldb::tid_t child_tid,
-                               bool is_expression_fork) {
+void ProcessGDBRemote::DidFork(
+    lldb::pid_t child_pid, lldb::tid_t child_tid,
+    llvm::ArrayRef<lldb::BreakpointSiteSP> inherited_sites,
+    bool is_expression_fork) {
   Log *log = GetLog(GDBRLog::Process);
 
   // During expression evaluation, force follow-parent regardless of which
@@ -7272,9 +7281,20 @@ void ProcessGDBRemote::DidFork(lldb::pid_t child_pid, lldb::tid_t child_tid,
     return;
   }
 
-  // Disable all software breakpoints in the forked process.
-  if (m_gdb_comm.SupportsGDBStoppointPacket(eBreakpointSoftware))
-    DidForkSwitchSoftwareBreakpoints(false, is_expression_fork);
+  std::vector<lldb::BreakpointSiteSP> removed;
+  if (m_gdb_comm.SupportsGDBStoppointPacket(eBreakpointSoftware)) {
+    if (follow_fork_mode == eFollowParent) {
+      DidForkSwitchSoftwareBreakpoints(false, is_expression_fork,
+                                       inherited_sites);
+    } else {
+      // Immediate removals already reached the parent, delayed ones did not.
+      std::vector<lldb::BreakpointSiteSP> installed;
+      for (const auto &site : inherited_sites)
+        (IsBreakpointSitePhysicallyEnabled(*site) ? installed : removed)
+            .push_back(site);
+      DidForkSwitchSoftwareBreakpoints(false, is_expression_fork, installed);
+    }
+  }
 
   // Remove hardware breakpoints / watchpoints from parent process if we're
   // following child.
@@ -7330,6 +7350,17 @@ void ProcessGDBRemote::DidFork(lldb::pid_t child_pid, lldb::tid_t child_tid,
     DidForkSwitchHardwareTraps(true);
     // Update our PID
     SetID(child_pid);
+    // Replay immediate removals in the child. Pending disables flush on resume.
+    if (!removed.empty())
+      DidForkSwitchSoftwareBreakpoints(false, false, removed);
+
+    // fork leaves only the calling thread. The stop ID has not changed, so
+    // invalidate the parent's thread list before preparing the next resume.
+    m_thread_ids = {child_tid};
+    m_thread_pcs.clear();
+    m_thread_list.SetStopID(0);
+    UpdateThreadListIfNeeded();
+    m_thread_list.SetSelectedThreadByID(child_tid);
   }
 }
 

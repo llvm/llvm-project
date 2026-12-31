@@ -1058,8 +1058,9 @@ public:
   /// anything after a process exec's itself.
   virtual void DoDidExec() {}
 
-  /// Called after a reported fork.
+  /// The child inherited the software breakpoints installed at the fork stop.
   virtual void DidFork(lldb::pid_t child_pid, lldb::tid_t child_tid,
+                       llvm::ArrayRef<lldb::BreakpointSiteSP> inherited_sites,
                        bool is_expression_fork = false) {}
 
   /// Called after a reported vfork.

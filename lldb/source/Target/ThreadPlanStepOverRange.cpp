@@ -47,6 +47,39 @@ ThreadPlanStepOverRange::ThreadPlanStepOverRange(
 
 ThreadPlanStepOverRange::~ThreadPlanStepOverRange() = default;
 
+Status ThreadPlanStepOverRange::ContinueInForkChild(Thread &child) {
+  // The child is inside fork, not at the source line where next started.
+  auto caller = child.GetFrameWithStackID(m_stack_id);
+  if (!caller || !caller->GetFrameIndex() || m_address_ranges.empty())
+    return Status::FromErrorString("could not find the caller of fork");
+
+  auto next = std::make_shared<ThreadPlanStepOverRange>(
+      child, m_address_ranges.front(), m_addr_context, m_run_mode,
+      eLazyBoolCalculate);
+  for (const auto &range : llvm::drop_begin(m_address_ranges))
+    next->AddRange(range);
+  next->m_stack_id = m_stack_id;
+  next->m_parent_stack_id = m_parent_stack_id;
+  next->m_first_resume = false;
+  next->GetFlags() = GetFlags();
+  ThreadPlanSP plan = next;
+  Status status = child.QueueThreadPlan(plan, false);
+  if (status.Fail())
+    return status;
+  next->SetIsControllingPlan(true);
+  next->SetOkayToDiscard(false);
+
+  auto step_out = child.QueueThreadPlanForStepOutNoShouldStop(
+      false, nullptr, true, next->StopOthers(), eVoteNo, eVoteNoOpinion,
+      caller->GetFrameIndex() - 1, status, true);
+  if (status.Fail()) {
+    child.DiscardThreadPlansUpToPlan(plan);
+    return status;
+  }
+  step_out->SetPrivate(true);
+  return status;
+}
+
 void ThreadPlanStepOverRange::GetDescription(Stream *s,
                                              lldb::DescriptionLevel level) {
   auto PrintFailureIfAny = [&]() {

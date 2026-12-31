@@ -264,6 +264,7 @@ public:
       StringExtractorGDBRemote &inputStringExtractor);
 
   void DidFork(lldb::pid_t child_pid, lldb::tid_t child_tid,
+               llvm::ArrayRef<lldb::BreakpointSiteSP> inherited_sites,
                bool is_expression_fork = false) override;
   void DidVFork(lldb::pid_t child_pid, lldb::tid_t child_tid,
                 bool is_expression_fork = false) override;
@@ -622,8 +623,10 @@ private:
   const ProcessGDBRemote &operator=(const ProcessGDBRemote &) = delete;
 
   // fork helpers
-  void DidForkSwitchSoftwareBreakpoints(bool enable,
-                                        bool is_expression_fork = false);
+  void DidForkSwitchSoftwareBreakpoints(
+      bool enable, bool is_expression_fork = false,
+      std::optional<llvm::ArrayRef<lldb::BreakpointSiteSP>> inherited_sites =
+          std::nullopt);
   void DidForkSwitchHardwareTraps(bool enable);
 
   void ParseExpeditedRegisters(ExpeditedRegisterMap &expedited_register_map,

@@ -24,6 +24,7 @@
 #include "lldb/Target/Thread.h"
 #include "lldb/Target/ThreadPlan.h"
 #include "lldb/Target/ThreadPlanStepInstruction.h"
+#include "lldb/Target/ThreadPlanStepOverRange.h"
 #include "lldb/Target/UnixSignals.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
@@ -1558,11 +1559,22 @@ class StopInfoFork : public StopInfo {
 public:
   StopInfoFork(Thread &thread, lldb::pid_t child_pid, lldb::tid_t child_tid)
       : StopInfo(thread, child_pid), m_child_pid(child_pid),
-        m_child_tid(child_tid) {}
+        m_child_tid(child_tid) {
+    // Stepping plans may remove temporary sites before PerformAction runs.
+    if (ProcessSP process = thread.GetProcess()) {
+      process->GetBreakpointSiteList().ForEach([&](BreakpointSite *site) {
+        if (!site->IsHardware() &&
+            process->IsBreakpointSitePhysicallyEnabled(*site))
+          m_inherited_sites.push_back(site->shared_from_this());
+      });
+    }
+  }
 
   ~StopInfoFork() override = default;
 
   bool ShouldStop(Event *event_ptr) override {
+    if (m_step_failed)
+      return true;
     // During expression evaluation, return true so that the fork event
     // reaches RunThreadPlan as a real stop (not auto-restarted by
     // DoOnRemoval). RunThreadPlan decides whether to stop or continue
@@ -1601,19 +1613,51 @@ protected:
     m_performed_action = true;
     ThreadSP thread_sp(m_thread_wp.lock());
     if (thread_sp) {
-      bool is_expression_fork =
-          thread_sp->GetProcess()->GetModIDRef().IsRunningExpression() &&
-          thread_sp->IsRunningCallFunctionPlan();
-      thread_sp->GetProcess()->DidFork(m_child_pid, m_child_tid,
-                                       is_expression_fork);
+      ProcessSP process = thread_sp->GetProcess();
+      bool in_expression = process->GetModIDRef().IsRunningExpression();
+      // Keep the calling thread's next plan alive while DidFork replaces it.
+      std::shared_ptr<ThreadPlanStepOverRange> next;
+      if (process->GetFollowForkMode() == eFollowChild && !in_expression)
+        next = GetForkStepPlan(*thread_sp);
+
+      process->DidFork(m_child_pid, m_child_tid, m_inherited_sites,
+                       in_expression && thread_sp->IsRunningCallFunctionPlan());
+      if (next && process->GetID() == m_child_pid) {
+        auto child = process->GetThreadList().FindThreadByID(m_child_tid);
+        Status status = child ? next->ContinueInForkChild(*child)
+                              : Status::FromErrorString("missing fork child");
+        if (status.Fail()) {
+          LLDB_LOG(GetLog(LLDBLog::Step), "Cannot continue next: {0}", status);
+          m_step_failed = true;
+        }
+      }
     }
   }
 
   bool m_performed_action = false;
 
 private:
+  // Only handle a user next with a single private step-out subplan.
+  static std::shared_ptr<ThreadPlanStepOverRange>
+  GetForkStepPlan(Thread &thread) {
+    auto *plans = thread.GetProcess()->FindThreadPlans(thread.GetID());
+    if (!plans)
+      return {};
+    auto current = plans->GetCurrentPlan();
+    if (!current || current->GetKind() != ThreadPlan::eKindStepOut ||
+        !current->GetPrivate() || plans->GetPlanByIndex(2, false) != current)
+      return {};
+    auto range = plans->GetPlanByIndex(1, false);
+    if (!range || range->GetKind() != ThreadPlan::eKindStepOverRange ||
+        !range->IsControllingPlan())
+      return {};
+    return std::static_pointer_cast<ThreadPlanStepOverRange>(range);
+  }
+
   lldb::pid_t m_child_pid;
   lldb::tid_t m_child_tid;
+  std::vector<lldb::BreakpointSiteSP> m_inherited_sites;
+  bool m_step_failed = false;
 };
 
 // StopInfoVFork

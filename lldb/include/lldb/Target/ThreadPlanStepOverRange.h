@@ -28,6 +28,9 @@ public:
 
   ~ThreadPlanStepOverRange() override;
 
+  /// Continue a next interrupted inside fork on the newly followed thread.
+  Status ContinueInForkChild(Thread &child);
+
   void GetDescription(Stream *s, lldb::DescriptionLevel level) override;
   void SetStopOthers(bool new_value) override;
   bool ShouldStop(Event *event_ptr) override;
