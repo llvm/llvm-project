@@ -6679,21 +6679,26 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       // Check if this is a strided access by analyzing the address SCEV for an
       // affine addRec.
       const SCEV *PtrSCEV = vputils::getSCEVExprForVPValue(Ptr, PSE, &L);
-      const SCEV *Start;
-      const SCEVConstant *Step;
-      // TODO: Support non-constant loop invariant stride.
-      if (!match(PtrSCEV,
-                 m_scev_AffineAddRec(m_SCEV(Start), m_SCEVConstant(Step),
-                                     m_SpecificLoop(&L))))
+      const SCEV *Start, *Step;
+      if (!match(PtrSCEV, m_scev_AffineAddRec(m_SCEV(Start), m_SCEV(Step),
+                                              m_SpecificLoop(&L))))
         continue;
 
       VPValue *StoredValue = nullptr;
       Type *DataTy;
       Intrinsic::ID IntrinID;
+      AttributeList Attrs;
       if (auto *StoreR = dyn_cast<VPWidenStoreRecipe>(&R)) {
         StoredValue = StoreR->getStoredValue();
         DataTy = StoredValue->getScalarType();
         IntrinID = Intrinsic::experimental_vp_strided_store;
+        ConstantRange StrideRange = PSE.getSE()->getSignedRange(Step);
+        if (!StrideRange.isFullSet()) {
+          LLVMContext &LLVMCtx = Plan.getContext();
+          Attrs = Attrs.addParamAttribute(
+              LLVMCtx, {2},
+              Attribute::get(LLVMCtx, Attribute::Range, StrideRange));
+        }
       } else {
         auto *LoadR = cast<VPWidenLoadRecipe>(&R);
         DataTy = LoadR->getScalarType();
@@ -6708,7 +6713,7 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
         const InstructionCost CurrentCost = MemR->computeCost(VF, Ctx);
         const InstructionCost StridedLoadStoreCost =
             VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
-                IntrinID, VectorTy, MemR->isMasked(), Alignment, Ctx);
+                IntrinID, VectorTy, MemR->isMasked(), Alignment, Attrs, Ctx);
         return StridedLoadStoreCost < CurrentCost;
       };
 
@@ -6735,11 +6740,10 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       // predicated, so the original loop may never evaluate divisions in Start.
       // TODO: reuse VPDerivedIVRecipe for base pointer computation when it
       // supports a general VPValue as the start value.
-      VPValue *StartVPV =
-          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc(),
-                         /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true)
-              .expand(Start);
-      VPValue *StrideInBytes = Plan.getOrAddLiveIn(Step->getValue());
+      VPSCEVExpander Expander(Builder, *PSE.getSE(), R.getDebugLoc(),
+                              /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true);
+      VPValue *StartVPV = Expander.expand(Start);
+      VPValue *StrideInBytes = Expander.expand(Step);
       Type *IndexTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
       assert(IndexTy == StrideInBytes->getScalarType() &&
              "Stride type from SCEV must match the index type");
@@ -6770,7 +6774,7 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       auto *StridedR = Builder.createWidenMemIntrinsic(
           IntrinID, Ops,
           StoredValue ? Type::getVoidTy(Plan.getContext()) : DataTy, Alignment,
-          *MemR, R.getDebugLoc());
+          *MemR, VPIRAttributes(Attrs), R.getDebugLoc());
       if (!StoredValue)
         cast<VPWidenLoadRecipe>(&R)->replaceAllUsesWith(StridedR);
       R.eraseFromParent();
