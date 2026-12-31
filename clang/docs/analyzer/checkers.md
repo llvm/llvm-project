@@ -525,9 +525,9 @@ elements of the container. Using such references after they are invalidated
 causes undefined behavior, which is a common source of memory errors in C++ that
 this checker is capable of finding.
 
-The checker is currently limited to `std::string` objects and doesn't
-recognize some of the more sophisticated approaches to passing unowned pointers
-around, such as `std::string_view`.
+The checker is currently limited to `std::string` and `std::vector` objects and
+doesn't recognize some of the more sophisticated approaches to passing unowned
+pointers around, such as `std::string_view`.
 
 ```cpp
 void deref_after_assignment() {

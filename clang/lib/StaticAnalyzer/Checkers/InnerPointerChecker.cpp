@@ -28,13 +28,16 @@ using namespace ento;
 REGISTER_SET_FACTORY_WITH_PROGRAMSTATE(PtrSet, SymbolRef)
 REGISTER_MAP_WITH_PROGRAMSTATE(RawPtrMap, const MemRegion *, PtrSet)
 
+// Vectors constructed on this path and not reserved since.
+// Only for these do we assume that growing them reallocates.
+REGISTER_SET_WITH_PROGRAMSTATE(UnreservedVectors, const MemRegion *)
 
 namespace {
 
 class InnerPointerChecker
     : public Checker<check::DeadSymbols, check::PostCall> {
 
-  CallDescriptionSet InvalidatingMemberFunctions{
+  const CallDescriptionSet InvalidatingMemberFunctions{
       CallDescription(CDM::CXXMethod, {"std", "basic_string", "append"}),
       CallDescription(CDM::CXXMethod, {"std", "basic_string", "assign"}),
       CallDescription(CDM::CXXMethod, {"std", "basic_string", "clear"}),
@@ -48,14 +51,39 @@ class InnerPointerChecker
       CallDescription(CDM::CXXMethod, {"std", "basic_string", "shrink_to_fit"}),
       CallDescription(CDM::CXXMethod, {"std", "basic_string", "swap"})};
 
-  CallDescriptionSet AddressofFunctions{
+  // [vector.capacity], [vector.modifiers]
+  const CallDescriptionSet VectorReallocatingFunctions{
+      CallDescription(CDM::CXXMethod, {"std", "vector", "assign"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "assign_range"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "reserve"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "shrink_to_fit"})};
+
+  // These reallocate only if the new size exceeds the capacity.
+  // 'resize' is not here, because it is often used to shrink.
+  const CallDescriptionSet VectorGrowingFunctions{
+      CallDescription(CDM::CXXMethod, {"std", "vector", "append_range"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "emplace"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "emplace_back"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "insert"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "insert_range"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "push_back"})};
+
+  const CallDescription VectorReserve{CDM::CXXMethod,
+                                      {"std", "vector", "reserve"}};
+
+  const CallDescriptionSet AddressofFunctions{
       CallDescription(CDM::SimpleFunc, {"std", "addressof"}),
       CallDescription(CDM::SimpleFunc, {"std", "__addressof"})};
 
-  CallDescriptionSet InnerPointerAccessFunctions{
+  const CallDescriptionSet InnerPointerAccessFunctions{
       CallDescription(CDM::CXXMethod, {"std", "basic_string", "c_str"}),
       CallDescription(CDM::SimpleFunc, {"std", "data"}, 1),
-      CallDescription(CDM::CXXMethod, {"std", "basic_string", "data"})};
+      CallDescription(CDM::CXXMethod, {"std", "basic_string", "data"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "at"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "back"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "data"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "front"}),
+      CallDescription(CDM::CXXMethod, {"std", "vector", "operator[]"})};
 
 public:
   class InnerPointerBRVisitor : public BugReporterVisitor {
@@ -87,13 +115,15 @@ public:
 
   /// Check whether the called member function potentially invalidates
   /// pointers referring to the container object's inner buffer.
-  bool isInvalidatingMemberFunction(const CallEvent &Call) const;
+  bool isInvalidatingMemberFunction(const CallEvent &Call,
+                                    ProgramStateRef State,
+                                    const MemRegion *ObjRegion) const;
 
   /// Mark pointer symbols associated with the given memory region released
   /// in the program state.
-  void markPtrSymbolsReleased(const CallEvent &Call, ProgramStateRef State,
-                              const MemRegion *ObjRegion,
-                              CheckerContext &C) const;
+  ProgramStateRef markPtrSymbolsReleased(const CallEvent &Call,
+                                         ProgramStateRef State,
+                                         const MemRegion *ObjRegion) const;
 
   /// Standard library functions that take a non-const `basic_string` argument by
   /// reference may invalidate its inner pointers. Check for these cases and
@@ -112,22 +142,37 @@ public:
 
 } // end anonymous namespace
 
+static bool isStdVector(const MemRegion *MR) {
+  const auto *TR = dyn_cast_or_null<TypedValueRegion>(MR);
+  if (!TR)
+    return false;
+  const auto *RD = TR->getValueType()->getAsCXXRecordDecl();
+  return RD && RD->isInStdNamespace() && RD->getIdentifier() &&
+         RD->getName() == "vector";
+}
+
 bool InnerPointerChecker::isInvalidatingMemberFunction(
-        const CallEvent &Call) const {
+    const CallEvent &Call, ProgramStateRef State,
+    const MemRegion *ObjRegion) const {
   if (const auto *MemOpCall = dyn_cast<CXXMemberOperatorCall>(&Call)) {
     OverloadedOperatorKind Opc = MemOpCall->getOriginExpr()->getOperator();
     if (Opc == OO_Equal || Opc == OO_PlusEqual)
       return true;
     return false;
   }
+  if (VectorReallocatingFunctions.contains(Call))
+    return true;
+  // The capacity is not modeled. Code holding element pointers while growing
+  // a vector is only valid if it reserved first, which may have happened
+  // anywhere for vectors we did not see constructed.
+  if (VectorGrowingFunctions.contains(Call))
+    return State->contains<UnreservedVectors>(ObjRegion);
   return isa<CXXDestructorCall>(Call) ||
          InvalidatingMemberFunctions.contains(Call);
 }
 
-void InnerPointerChecker::markPtrSymbolsReleased(const CallEvent &Call,
-                                                 ProgramStateRef State,
-                                                 const MemRegion *MR,
-                                                 CheckerContext &C) const {
+ProgramStateRef InnerPointerChecker::markPtrSymbolsReleased(
+    const CallEvent &Call, ProgramStateRef State, const MemRegion *MR) const {
   if (const PtrSet *PS = State->get<RawPtrMap>(MR)) {
     const Expr *Origin = Call.getOriginExpr();
     for (const auto Symbol : *PS) {
@@ -136,9 +181,8 @@ void InnerPointerChecker::markPtrSymbolsReleased(const CallEvent &Call,
       State = allocation_state::markReleased(State, Symbol, Origin);
     }
     State = State->remove<RawPtrMap>(MR);
-    C.addTransition(State);
-    return;
   }
+  return State;
 }
 
 void InnerPointerChecker::checkFunctionArguments(const CallEvent &Call,
@@ -163,7 +207,8 @@ void InnerPointerChecker::checkFunctionArguments(const CallEvent &Call,
       SVal Arg = FC->getArgSVal(ArgI);
       const auto *ArgRegion =
           dyn_cast_or_null<TypedValueRegion>(Arg.getAsRegion());
-      if (!ArgRegion)
+      // The [string.require] rule below does not apply to vectors.
+      if (!ArgRegion || isStdVector(ArgRegion))
         continue;
 
       // std::addressof functions accepts a non-const reference as an argument,
@@ -171,8 +216,9 @@ void InnerPointerChecker::checkFunctionArguments(const CallEvent &Call,
       if (AddressofFunctions.contains(Call))
         continue;
 
-      markPtrSymbolsReleased(Call, State, ArgRegion, C);
+      State = markPtrSymbolsReleased(Call, State, ArgRegion);
     }
+    C.addTransition(State);
   }
 }
 
@@ -202,8 +248,20 @@ void InnerPointerChecker::checkPostCall(const CallEvent &Call,
         ICall->getCXXThisVal().getAsRegion());
 
     // Check [string.require] / second point.
-    if (isInvalidatingMemberFunction(Call)) {
-      markPtrSymbolsReleased(Call, State, ObjRegion, C);
+    if (isInvalidatingMemberFunction(Call, State, ObjRegion)) {
+      State = markPtrSymbolsReleased(Call, State, ObjRegion);
+      if (VectorReserve.matches(Call))
+        State = State->remove<UnreservedVectors>(ObjRegion);
+      C.addTransition(State);
+      return;
+    }
+  }
+
+  // Moving may pass on a reserved capacity.
+  if (const auto *Ctor = dyn_cast<CXXConstructorCall>(&Call)) {
+    const MemRegion *MR = Ctor->getCXXThisVal().getAsRegion();
+    if (isStdVector(MR) && !Ctor->getDecl()->isMoveConstructor()) {
+      C.addTransition(State->add<UnreservedVectors>(MR));
       return;
     }
   }
@@ -218,7 +276,15 @@ void InnerPointerChecker::checkPostCall(const CallEvent &Call,
           dyn_cast_or_null<TypedValueRegion>(Call.getArgSVal(0).getAsRegion());
     }
 
-    if (!ObjRegion)
+    // E.g. 'vector<bool>::operator[]' returns a proxy object.
+    QualType ResultTy = Call.getResultType();
+    if (!ObjRegion ||
+        (!ResultTy->isAnyPointerType() && !ResultTy->isReferenceType()))
+      return;
+
+    // An inlined accessor returns a pointer based on the buffer symbol, which
+    // MallocChecker already tracks, and which outlives non-reallocating calls.
+    if (C.wasInlined && isStdVector(ObjRegion))
       return;
 
     SVal RawPtr = Call.getReturnValue();
@@ -247,6 +313,10 @@ void InnerPointerChecker::checkDeadSymbols(SymbolReaper &SymReaper,
                                            CheckerContext &C) const {
   ProgramStateRef State = C.getState();
   PtrSet::Factory &F = State->getStateManager().get_context<PtrSet>();
+  for (const MemRegion *MR : State->get<UnreservedVectors>())
+    if (!SymReaper.isLiveRegion(MR))
+      State = State->remove<UnreservedVectors>(MR);
+
   RawPtrMapTy RPM = State->get<RawPtrMap>();
   for (const auto &Entry : RPM) {
     if (!SymReaper.isLiveRegion(Entry.first)) {
