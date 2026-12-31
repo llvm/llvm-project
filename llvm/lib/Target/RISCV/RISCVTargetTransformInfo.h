@@ -117,9 +117,6 @@ public:
   /// https://llvm.org/docs/Proposals/VectorPredication.html#ir-level-vp-intrinsics).
   bool hasActiveVectorLength() const override;
 
-  TargetTransformInfo::PopcntSupportKind
-  getPopcntSupport(unsigned TyWidth) const override;
-
   InstructionCost getPartialReductionCost(
       unsigned Opcode, Type *InputTypeA, Type *InputTypeB, Type *AccumType,
       ElementCount VF, TTI::PartialReductionExtendKind OpAExtend,
@@ -601,11 +598,15 @@ public:
     return ST->enableSelectOptimize();
   }
 
-  bool shouldTreatInstructionLikeSelect(const Instruction *I) const override;
+  bool shouldTreatInstructionLikeSelect(const Instruction *I,
+                                        bool IsLeader) const override;
 
   bool
   shouldCopyAttributeWhenOutliningFrom(const Function *Caller,
                                        const Attribute &Attr) const override;
+
+  bool areInlineCompatible(const Function *Caller,
+                           const Function *Callee) const override;
 
   std::optional<Instruction *>
   instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const override;

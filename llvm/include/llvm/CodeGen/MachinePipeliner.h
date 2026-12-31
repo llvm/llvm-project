@@ -57,7 +57,6 @@
 
 namespace llvm {
 
-class AAResults;
 class LiveIntervals;
 class NodeSet;
 class SMSchedule;
@@ -88,6 +87,10 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class LLVM_ABI MachinePipelinerPass
@@ -95,6 +98,10 @@ class LLVM_ABI MachinePipelinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 /// Represents a dependence between two instruction.
@@ -306,8 +313,6 @@ class LLVM_ABI SwingSchedulerDAG : public ScheduleDAGInstrs {
   SetVector<SUnit *> NodeOrder;
 
   using NodeSetType = SmallVector<NodeSet, 8>;
-  using ValueMapTy = DenseMap<unsigned, unsigned>;
-  using MBBVectorTy = SmallVectorImpl<MachineBasicBlock *>;
   using InstrMapTy = DenseMap<MachineInstr *, MachineInstr *>;
 
   /// Instructions to change when emitting the final schedule.

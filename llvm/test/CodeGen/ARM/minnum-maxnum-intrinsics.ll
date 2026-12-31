@@ -1324,3 +1324,37 @@ entry:
   store <4 x float> %1, ptr %y, align 4
   ret void
 }
+
+define float @minnum_f32_soft(float %a, float %b) #0 {
+; ARMV7-LABEL: minnum_f32_soft:
+; ARMV7:       @ %bb.0:
+; ARMV7-NEXT:    b fminf
+;
+; ARMV8-LABEL: minnum_f32_soft:
+; ARMV8:       @ %bb.0:
+; ARMV8-NEXT:    b fminf
+;
+; ARMV8M-LABEL: minnum_f32_soft:
+; ARMV8M:       @ %bb.0:
+; ARMV8M-NEXT:    b fminf
+  %r = call float @llvm.minnum.f32(float %a, float %b)
+  ret float %r
+}
+
+define float @maxnum_f32_soft(float %a, float %b) #0 {
+; ARMV7-LABEL: maxnum_f32_soft:
+; ARMV7:       @ %bb.0:
+; ARMV7-NEXT:    b fmaxf
+;
+; ARMV8-LABEL: maxnum_f32_soft:
+; ARMV8:       @ %bb.0:
+; ARMV8-NEXT:    b fmaxf
+;
+; ARMV8M-LABEL: maxnum_f32_soft:
+; ARMV8M:       @ %bb.0:
+; ARMV8M-NEXT:    b fmaxf
+  %r = call float @llvm.maxnum.f32(float %a, float %b)
+  ret float %r
+}
+
+attributes #0 = { nounwind "target-features"="+soft-float" "use-soft-float"="true" }

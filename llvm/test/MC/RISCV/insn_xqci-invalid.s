@@ -6,7 +6,7 @@
 
 .insn qc.eai 127, 7, 2, x0, 0 # expected-error:22 {{immediate must be an integer in the range [0, 1]}}
 
-.insn qc.eai 127, 7, 1, not_a_reg, 0 # expected-error:25 {{invalid operand for instruction}}
+.insn qc.eai 127, 7, 1, not_a_reg, 0 # expected-error:25 {{operand must be a register}}
 
 .insn qc.eai 127, 7, 1, x31, 0x100000000 # expected-error:30 {{immediate must be an integer in the range [-2147483648, 4294967295]}}
 
@@ -18,9 +18,9 @@
 
 .insn qc.ei 127, 7, 4, x0, x0, 0 # expected-error:21 {{immediate must be an integer in the range [0, 3]}}
 
-.insn qc.ei 127, 7, 3, not_a_reg, x0, 0 # expected-error:24 {{invalid operand for instruction}}
+.insn qc.ei 127, 7, 3, not_a_reg, x0, 0 # expected-error:24 {{operand must be a register}}
 
-.insn qc.ei 127, 7, 3, x31, not_a_reg, 0 # expected-error:29 {{invalid operand for instruction}}
+.insn qc.ei 127, 7, 3, x31, not_a_reg, 0 # expected-error:29 {{operand must be a register}}
 
 .insn qc.ei 127, 7, 3, x31, x31, 0x2000000 # expected-error:34 {{immediate must be an integer in the range [-33554432, 33554431]}}
 
@@ -38,7 +38,7 @@
 
 .insn qc.eb 127, 7, 32, x0, 0, 0 # expected-error:21 {{immediate must be an integer in the range [0, 31]}}
 
-.insn qc.eb 127, 7, 31, not_a_reg, 0, 0 # expected-error:25 {{invalid operand for instruction}}
+.insn qc.eb 127, 7, 31, not_a_reg, 0, 0 # expected-error:25 {{operand must be a register}}
 
 .insn qc.eb 127, 7, 31, x31, 0x8000, 0 # expected-error:30 {{immediate must be an integer in the range [-32768, 32767]}}
 
@@ -65,7 +65,7 @@
 
 .insn qc.es 127, 7, 4, x0, 0(x0) # expected-error:21 {{immediate must be an integer in the range [0, 3]}}
 
-.insn qc.es 127, 7, 3, not_a_reg, 0(x0) # expected-error:24 {{invalid operand for instruction}}
+.insn qc.es 127, 7, 3, not_a_reg, 0(x0) # expected-error:24 {{operand must be a register}}
 
 .insn qc.es 127, 7, 3, x31, 0x2000000(x0) # expected-error:29 {{immediate must be an integer in the range [-33554432, 33554431]}}
 

@@ -12,43 +12,43 @@
 @.str.15 = private unnamed_addr constant [2 x i8] c"j\00", align 1
 @.str.16 = private unnamed_addr constant [2 x i8] c"k\00", align 1
 
-; CHECK-DAG: OpName [[b:%[0-9]+]] "b"
-; CHECK-DAG: OpName [[c:%[0-9]+]] "c"
-; CHECK-DAG: OpName [[d:%[0-9]+]] "d"
-; CHECK-DAG: OpName [[e:%[0-9]+]] "e"
-; CHECK-DAG: OpName [[f:%[0-9]+]] "f"
-; CHECK-DAG: OpName [[g:%[0-9]+]] "g"
-; CHECK-DAG: OpName [[h:%[0-9]+]] "h"
-; CHECK-DAG: OpName [[i:%[0-9]+]] "i"
-; CHECK-DAG: OpName [[j:%[0-9]+]] "j"
-; CHECK-DAG: OpName [[j_counter:%[0-9]+]] "j.counter"
-; CHECK-DAG: OpName [[k:%[0-9]+]] "k"
-; CHECK-DAG: OpName [[k_counter:%[0-9]+]] "k.counter"
-; CHECK-DAG: OpDecorate [[b]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[b]] Binding 1
-; CHECK-DAG: OpDecorate [[c]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[c]] Binding 0
-; CHECK-DAG: OpDecorate [[d]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[d]] Binding 3
-; CHECK-DAG: OpDecorate [[e]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[e]] Binding 2
-; CHECK-DAG: OpDecorate [[f]] DescriptorSet 10
-; CHECK-DAG: OpDecorate [[f]] Binding 1
-; CHECK-DAG: OpDecorate [[g]] DescriptorSet 10
-; CHECK-DAG: OpDecorate [[g]] Binding 0
-; CHECK-DAG: OpDecorate [[h]] DescriptorSet 10
-; CHECK-DAG: OpDecorate [[h]] Binding 3
-; CHECK-NOT: OpDecorate [[h]] Binding 4
-; CHECK-DAG: OpDecorate [[i]] DescriptorSet 10
-; CHECK-DAG: OpDecorate [[i]] Binding 2
-; CHECK-DAG: OpDecorate [[j]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[j]] Binding 4
-; CHECK-DAG: OpDecorate [[j_counter]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[j_counter]] Binding 6
-; CHECK-DAG: OpDecorate [[k]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[k]] Binding 5
-; CHECK-DAG: OpDecorate [[k_counter]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[k_counter]] Binding 7
+; CHECK-DAG: OpName %[[#b:]] "b"
+; CHECK-DAG: OpName %[[#c:]] "c"
+; CHECK-DAG: OpName %[[#d:]] "d"
+; CHECK-DAG: OpName %[[#e:]] "e"
+; CHECK-DAG: OpName %[[#f:]] "f"
+; CHECK-DAG: OpName %[[#g:]] "g"
+; CHECK-DAG: OpName %[[#h:]] "h"
+; CHECK-DAG: OpName %[[#i:]] "i"
+; CHECK-DAG: OpName %[[#j:]] "j"
+; CHECK-DAG: OpName %[[#j_counter:]] "j.counter"
+; CHECK-DAG: OpName %[[#k:]] "k"
+; CHECK-DAG: OpName %[[#k_counter:]] "k.counter"
+; CHECK-DAG: OpDecorate %[[#b]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#b]] Binding 1
+; CHECK-DAG: OpDecorate %[[#c]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#c]] Binding 0
+; CHECK-DAG: OpDecorate %[[#d]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#d]] Binding 3
+; CHECK-DAG: OpDecorate %[[#e]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#e]] Binding 2
+; CHECK-DAG: OpDecorate %[[#f]] DescriptorSet 10
+; CHECK-DAG: OpDecorate %[[#f]] Binding 1
+; CHECK-DAG: OpDecorate %[[#g]] DescriptorSet 10
+; CHECK-DAG: OpDecorate %[[#g]] Binding 0
+; CHECK-DAG: OpDecorate %[[#h]] DescriptorSet 10
+; CHECK-DAG: OpDecorate %[[#h]] Binding 3
+; CHECK-NOT: OpDecorate %[[#h]] Binding 4
+; CHECK-DAG: OpDecorate %[[#i]] DescriptorSet 10
+; CHECK-DAG: OpDecorate %[[#i]] Binding 2
+; CHECK-DAG: OpDecorate %[[#j]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#j]] Binding 4
+; CHECK-DAG: OpDecorate %[[#j_counter]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#j_counter]] Binding 6
+; CHECK-DAG: OpDecorate %[[#k]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#k]] Binding 5
+; CHECK-DAG: OpDecorate %[[#k_counter]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#k_counter]] Binding 7
 
 define void @main() local_unnamed_addr #0 {
 entry:

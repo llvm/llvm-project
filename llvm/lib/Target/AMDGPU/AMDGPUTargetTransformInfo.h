@@ -124,11 +124,6 @@ public:
   void getPeelingPreferences(Loop *L, ScalarEvolution &SE,
                              TTI::PeelingPreferences &PP) const override;
 
-  TTI::PopcntSupportKind getPopcntSupport(unsigned TyWidth) const override {
-    assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-    return TTI::PSK_FastHardware;
-  }
-
   unsigned getNumberOfRegisters(unsigned RCID) const override;
   TypeSize
   getRegisterBitWidth(TargetTransformInfo::RegisterKind Vector) const override;
@@ -254,7 +249,7 @@ public:
   std::optional<Value *> simplifyDemandedVectorEltsIntrinsic(
       InstCombiner &IC, IntrinsicInst &II, APInt DemandedElts, APInt &UndefElts,
       APInt &UndefElts2, APInt &UndefElts3,
-      std::function<void(Instruction *, unsigned, APInt, APInt &)>
+      std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
           SimplifyAndSetOp) const override;
 
   InstructionCost getVectorSplitCost() const { return 0; }

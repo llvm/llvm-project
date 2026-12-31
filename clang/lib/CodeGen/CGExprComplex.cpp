@@ -628,6 +628,7 @@ ComplexPairTy ComplexExprEmitter::EmitCast(CastKind CK, Expr *Op,
   case CK_FixedPointToIntegral:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLVectorTruncation:
   case CK_HLSLMatrixTruncation:
   case CK_HLSLArrayRValue:
@@ -1051,6 +1052,8 @@ ComplexPairTy ComplexExprEmitter::EmitBinDiv(const BinOpInfo &Op) {
 
       DSTr = Builder.CreateFDiv(LHSr, RHSr);
       DSTi = Builder.CreateFDiv(LHSi, RHSr);
+      CGF.setPragmaFPAccuracy(DSTr, Op.FPFeatures);
+      CGF.setPragmaFPAccuracy(DSTi, Op.FPFeatures);
       return ComplexPairTy(DSTr, DSTi);
     }
     llvm::Value *OrigLHSi = LHSi;

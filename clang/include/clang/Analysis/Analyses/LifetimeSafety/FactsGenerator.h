@@ -50,6 +50,7 @@ public:
   void VisitCastExpr(const CastExpr *CE);
   void VisitUnaryOperator(const UnaryOperator *UO);
   void VisitReturnStmt(const ReturnStmt *RS);
+  void VisitCoreturnStmt(const CoreturnStmt *CRS);
   void VisitBinaryOperator(const BinaryOperator *BO);
   void VisitAbstractConditionalOperator(const AbstractConditionalOperator *CO);
   void VisitCXXOperatorCallExpr(const CXXOperatorCallExpr *OCE);
@@ -197,6 +198,10 @@ private:
   llvm::DenseMap<const ValueDecl *,
                  llvm::SmallVector<const MaterializeTemporaryExpr *, 1>>
       ExtendedTemporaries;
+  // The origin lists of the fields of a class and its bases, for
+  // handleImplicitObjectFieldUses.
+  llvm::DenseMap<const CXXRecordDecl *, llvm::SmallVector<OriginList *>>
+      ImplicitObjectFieldLists;
   const CFGBlock *CurrentBlock;
   bool IsCMode = false;
 };

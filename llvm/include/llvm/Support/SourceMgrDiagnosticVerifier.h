@@ -17,8 +17,8 @@
 #define LLVM_SUPPORT_SOURCEMGRDIAGNOSTICVERIFIER_H
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Regex.h"
 #include "llvm/Support/SourceMgr.h"
@@ -83,7 +83,9 @@ public:
     unsigned numExpected = 1;
     /// The number of matching diagnostics seen so far.
     unsigned numSeen = 0;
-    /// The substring that is expected to be within the diagnostic.
+    /// Whether the text must match the whole message instead of a substring.
+    bool matchFullMessage = false;
+    /// The text that is expected to match the diagnostic message.
     StringRef substring;
     /// An optional regex matcher, if the expected diagnostic substring was a
     /// regex string.
@@ -91,9 +93,12 @@ public:
   };
 
   /// Recognizes directives starting with any of \p prefixes (e.g.
-  /// 'expected-error').
-  explicit SourceMgrDiagnosticVerifier(ArrayRef<StringRef> prefixes = {
-                                           "expected"});
+  /// 'expected-error'). If \p matchFullMessage is true, the text of a
+  /// directive must match the whole diagnostic message rather than a
+  /// substring of it.
+  explicit SourceMgrDiagnosticVerifier(
+      ArrayRef<StringRef> prefixes = {"expected"},
+      bool matchFullMessage = false);
 
   SourceMgrDiagnosticVerifier(const SourceMgrDiagnosticVerifier &) = delete;
   SourceMgrDiagnosticVerifier &
@@ -112,11 +117,6 @@ public:
   MutableArrayRef<ExpectedDiag> computeExpectedDiags(raw_ostream &os,
                                                      SourceMgr &mgr,
                                                      const MemoryBuffer *buf);
-
-  /// Returns the cached expected diagnostics for the buffer named \p bufName,
-  /// or std::nullopt if \p computeExpectedDiags hasn't been called for it.
-  std::optional<MutableArrayRef<ExpectedDiag>>
-  getExpectedDiags(StringRef bufName);
 
   /// Returns the expected diagnostics with an '@unknown' location.
   MutableArrayRef<ExpectedDiag> getExpectedUnknownLocDiags() {
@@ -149,9 +149,12 @@ private:
   /// Regex used to recognize '<prefix>-<kind>' comments.
   Regex expected;
 
-  /// The expected diagnostics for each buffer that has been scanned so far,
-  /// keyed by buffer identifier (i.e. file name).
-  StringMap<SmallVector<ExpectedDiag, 2>> expectedDiagsPerFile;
+  /// Whether directives must match the whole diagnostic message.
+  bool matchFullMessage;
+
+  /// The expected diagnostics for each buffer that has been scanned so far.
+  DenseMap<const MemoryBuffer *, SmallVector<ExpectedDiag, 2>>
+      expectedDiagsPerBuffer;
 
   /// The expected diagnostics with an '@unknown' location.
   SmallVector<ExpectedDiag, 2> expectedUnknownLocDiags;

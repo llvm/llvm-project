@@ -19,6 +19,7 @@
 #include "HexagonInstrInfo.h"
 #include "HexagonRegisterInfo.h"
 #include "HexagonSelectionDAGInfo.h"
+#include "llvm/ADT/BoolOrDefault.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/ScheduleDAGMutation.h"
@@ -27,8 +28,16 @@
 #include "llvm/Support/Alignment.h"
 #include <bitset>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
+
+namespace llvm {
+enum class QFloatMode { StrictIEEE, IEEE, Lossy, Legacy };
+} // namespace llvm
+
+#define OPTIONS_STRUCT_DECL
+#include "HexagonOptions.inc"
 
 #define GET_SUBTARGETINFO_HEADER
 #include "HexagonGenSubtargetInfo.inc"
@@ -43,6 +52,8 @@ class TargetMachine;
 class Triple;
 
 class HexagonSubtarget : public HexagonGenSubtargetInfo {
+  const HexagonOptions &CLOpts;
+
   virtual void anchor();
 
   bool UseHVX64BOps = false;
@@ -62,6 +73,7 @@ class HexagonSubtarget : public HexagonGenSubtargetInfo {
   bool UseHVXIEEEFPOps = false;
   bool UseHVXQFloatOps = false;
   bool UseHVXFloatingPoint = false;
+  bool UseScalarSIMD = false;
   bool UseCabac = false;
 
   bool HasPreV65 = false;
@@ -101,10 +113,9 @@ public:
   struct BankConflictMutation : public ScheduleDAGMutation {
     void apply(ScheduleDAGInstrs *DAG) override;
   };
-  static bool mayHaveBankConflict(const MachineInstr &MI0,
-                                  const MachineInstr &MI1,
-                                  const HexagonInstrInfo &HII,
-                                  bool IgnoreSameLine = true);
+  bool mayHaveBankConflict(const MachineInstr &MI0, const MachineInstr &MI1,
+                           const HexagonInstrInfo &HII,
+                           bool IgnoreSameLine = true) const;
   struct HLXPseudoMutation : public ScheduleDAGMutation {
     void apply(ScheduleDAGInstrs *DAG) override;
   };
@@ -129,6 +140,7 @@ public:
                    const TargetMachine &TM);
 
   const Triple &getTargetTriple() const { return TargetTriple; }
+  const HexagonOptions &getCLOpts() const { return CLOpts; }
   bool isEnvironmentMusl() const {
     return TargetTriple.getEnvironment() == Triple::Musl;
   }
@@ -276,6 +288,7 @@ public:
   }
 
   bool useAudioOps() const { return UseAudioOps; }
+  bool hasV83WithAudioOps() const { return hasV83Ops() && useAudioOps(); }
   bool useCompound() const { return UseCompound; }
   bool useLongCalls() const { return UseLongCalls; }
   bool useMemops() const { return UseMemops; }
@@ -299,6 +312,10 @@ public:
     return UseHVXQFloatOps && HexagonHVXVersion >= Hexagon::ArchEnum::V68;
   }
   bool useHVXFloatingPoint() const { return UseHVXFloatingPoint; }
+  /// True when the loop and SLP vectorizers may form vectors in general
+  /// purpose registers (v4i8, v2i16, v8i8, v4i16, v2i32, and v2f32 with the
+  /// V83 audio extension) on the scalar core.
+  bool useScalarSIMD() const { return UseScalarSIMD; }
   bool useHVXOps() const {
     return HexagonHVXVersion > Hexagon::ArchEnum::NoArch;
   }

@@ -271,7 +271,7 @@ static Type getElementPtrType(Type type, ValueRange indices, Location baseLoc) {
 
   auto resultType = ptrType.getPointeeType();
   auto resultStorageClass = ptrType.getStorageClass();
-  int32_t index = 0;
+  int64_t index = 0;
 
   for (auto indexSSA : indices) {
     auto cType = dyn_cast<spirv::CompositeType>(resultType);
@@ -292,8 +292,6 @@ static Type getElementPtrType(Type type, ValueRange indices, Location baseLoc) {
         return nullptr;
       }
 
-      // TODO: this should be relaxed to allow
-      // integer literals of other bitwidths.
       if (failed(spirv::extractValueFromConstOp(op, index))) {
         emitError(
             baseLoc,
@@ -736,4 +734,20 @@ LogicalResult VariableOp::verify() {
   return success();
 }
 
+//===----------------------------------------------------------------------===//
+// spirv.ArrayLength
+//===----------------------------------------------------------------------===//
+
+LogicalResult ArrayLengthOp::verify() {
+  auto ptrType = cast<spirv::PointerType>(getStructure().getType());
+  auto structType = cast<spirv::StructType>(ptrType.getPointeeType());
+  size_t numElements = structType.getNumElements();
+  if (numElements == 0 ||
+      !isa<spirv::RuntimeArrayType>(structType.getElementType(numElements - 1)))
+    return emitOpError("expected struct whose last member is a runtime array");
+  if (getArrayMember() != numElements - 1)
+    return emitOpError("array member index must be the last struct member (")
+           << (numElements - 1) << "), got " << getArrayMember();
+  return success();
+}
 } // namespace mlir::spirv

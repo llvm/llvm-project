@@ -15,13 +15,13 @@
 #define LLVM_CODEGEN_MIRYAMLMAPPING_H
 
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/SMLoc.h"
 #include "llvm/Support/YAMLTraits.h"
 #include "llvm/Support/raw_ostream.h"
-#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -518,6 +518,9 @@ struct CallSiteInfo {
   std::vector<ArgRegPair> ArgForwardingRegs;
   /// Numeric callee type identifiers for the callgraph section.
   std::vector<uint64_t> CalleeTypeIds;
+  /// The functions that an indirect call can call, as global value references
+  /// such as '@foo', or '@0' for an unnamed function.
+  std::vector<FlowStringValue> Callees;
 
   bool operator==(const CallSiteInfo &Other) const {
     return CallLocation.Block == Other.CallLocation.Block &&
@@ -548,6 +551,7 @@ template <> struct MappingTraits<CallSiteInfo> {
     YamlIO.mapOptional("fwdArgRegs", CSInfo.ArgForwardingRegs,
                        std::vector<CallSiteInfo::ArgRegPair>());
     YamlIO.mapOptional("calleeTypeIds", CSInfo.CalleeTypeIds);
+    YamlIO.mapOptional("callees", CSInfo.Callees);
   }
 
   static const bool flow = true;

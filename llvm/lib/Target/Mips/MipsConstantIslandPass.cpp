@@ -21,12 +21,12 @@
 
 #include "Mips.h"
 #include "Mips16InstrInfo.h"
-#include "MipsMachineFunction.h"
 #include "MipsSubtarget.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -326,7 +326,6 @@ namespace {
 
     const MipsSubtarget *STI = nullptr;
     const Mips16InstrInfo *TII;
-    MipsFunctionInfo *MFI;
     MachineFunction *MF = nullptr;
     MachineConstantPool *MCP = nullptr;
 
@@ -417,7 +416,6 @@ bool MipsConstantIslandImpl::runOnMachineFunction(MachineFunction &mf) {
     return false;
   }
   TII = (const Mips16InstrInfo *)STI->getInstrInfo();
-  MFI = MF->getInfo<MipsFunctionInfo>();
   LLVM_DEBUG(dbgs() << "constant island processing "
                     << "\n");
   //
@@ -438,8 +436,10 @@ bool MipsConstantIslandImpl::runOnMachineFunction(MachineFunction &mf) {
   // Perform the initial placement of the constant pool entries.  To start with,
   // we put them all at the end of the function.
   std::vector<MachineInstr*> CPEMIs;
-  if (!MCP->isEmpty())
+  if (!MCP->isEmpty()) {
     doInitialPlacement(CPEMIs);
+    MadeChange = true;
+  }
 
   /// The next UID to take is the first unused one.
   initPICLabelUId(CPEMIs.size());
@@ -1646,6 +1646,7 @@ bool MipsConstantIslandLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MipsConstantIslandPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MipsConstantIslandImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

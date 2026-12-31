@@ -129,9 +129,7 @@ define <4 x i8> @pnsrl_v4i8_16(<4 x i16> %x) {
 ;
 ; RV64-LABEL: pnsrl_v4i8_16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 16
-; RV64-NEXT:    psrl.hs a0, a0, a1
-; RV64-NEXT:    pncvt.wb a0, a0
+; RV64-NEXT:    pncvt.wb a0, zero
 ; RV64-NEXT:    ret
   %res = call <4 x i8> @llvm.riscv.pnsrl.v4i8.v4i16(<4 x i16> %x, i32 16)
   ret <4 x i8> %res
@@ -146,8 +144,6 @@ define <4 x i8> @pnsrl_v4i8_32(<4 x i16> %x) {
 ;
 ; RV64-LABEL: pnsrl_v4i8_32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 32
-; RV64-NEXT:    psrl.hs a0, a0, a1
 ; RV64-NEXT:    pncvt.wb a0, a0
 ; RV64-NEXT:    ret
   %res = call <4 x i8> @llvm.riscv.pnsrl.v4i8.v4i16(<4 x i16> %x, i32 32)
@@ -178,8 +174,6 @@ define <2 x i16> @pnsra_v2i16_32(<2 x i32> %x) {
 ;
 ; RV64-LABEL: pnsra_v2i16_32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 32
-; RV64-NEXT:    psra.ws a0, a0, a1
 ; RV64-NEXT:    pncvt.wh a0, a0
 ; RV64-NEXT:    ret
   %res = call <2 x i16> @llvm.riscv.pnsra.v2i16.v2i32(<2 x i32> %x, i32 32)
@@ -210,9 +204,7 @@ define <4 x i8> @pnsrar_v4i8_16(<4 x i16> %x) {
 ;
 ; RV64-LABEL: pnsrar_v4i8_16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, -16
-; RV64-NEXT:    psshar.hs a0, a0, a1
-; RV64-NEXT:    pncvt.wb a0, a0
+; RV64-NEXT:    pncvt.wb a0, zero
 ; RV64-NEXT:    ret
   %res = call <4 x i8> @llvm.riscv.pnsrar.v4i8.v4i16(<4 x i16> %x, i32 16)
   ret <4 x i8> %res

@@ -67,8 +67,6 @@ defm : ValueField<"aarch64-stack-hazard-remark-size", "unsigned", "0",
   "">;
 defm : BoolField<"homogeneous-prolog-epilog", "false",
   "Emit homogeneous prologue and epilogue for the size optimization (default = off)">;
-defm : BoolField<"stack-tagging-merge-settag", "true",
-  "merge settag instruction in function epilog">;
 
 // AArch64InstrInfo.cpp
 defm : ValueField<"aarch64-b-offset-bits", "unsigned", "26",
@@ -311,9 +309,6 @@ defm : BoolField<"aarch64-emit-debug-tls-location", "false",
   "Emit the TLS DWARF location with DTPREL relocation for AArch64">;
 
 // AArch64TargetTransformInfo.cpp
-// A complete guess as to a reasonable cost.
-defm : ValueField<"aarch64-base-histcnt-cost", "unsigned", "8",
-  "The cost of a histcnt instruction">;
 defm : ValueField<"aarch64-force-unroll-threshold", "int", "0",
   "Threshold for forced unrolling of small loops in AArch64">;
 defm : ValueField<"call-penalty-sm-change", "unsigned", "5",
@@ -349,6 +344,24 @@ defm : ValueField<"sve-scatter-overhead", "std::optional<unsigned>", "std::nullo
 defm : ValueField<"sve-tail-folding-insn-threshold", "unsigned", "15",
   "">;
 
+// GISel/AArch64O0PreLegalizerCombiner.cpp
+defm : OptionalValueField<"aarch64o0prelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AArch64O0PreLegalizerCombiner pass">;
+
 // GISel/AArch64PostLegalizerCombiner.cpp
+defm : OptionalValueField<"aarch64postlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AArch64PostLegalizerCombiner pass">;
 defm : BoolField<"aarch64-postlegalizer-consecutive-memops", "true",
   "Enable consecutive memop optimization in AArch64PostLegalizerCombiner">;
+
+// GISel/AArch64PostLegalizerLowering.cpp
+defm : OptionalValueField<"aarch64postlegalizerlowering-only-enable-rule", "StringRef",
+  "Only enable specified rules in AArch64PostLegalizerLowering pass">;
+
+// GISel/AArch64PreLegalizerCombiner.cpp
+defm : OptionalValueField<"aarch64prelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AArch64PreLegalizerCombiner pass">;
+
+// Temporary option until minsize functions fully support async unwind info.
+defm : BoolField<"aarch64-enable-async-unwind-for-minsize", "false",
+  "Honor uwtable(async) for minsize functions (experimental)">;

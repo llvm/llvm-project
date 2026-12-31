@@ -138,7 +138,6 @@ class MachineLoopInfo;
 class RegisterClassInfo;
 class SchedDFSResult;
 class TargetInstrInfo;
-class TargetPassConfig;
 class TargetRegisterInfo;
 
 /// MachineSchedContext provides enough context from the MachineScheduler pass
@@ -1530,6 +1529,10 @@ public:
   LLVM_ABI ~SSAMachineSchedulerPass();
   LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class PostMachineSchedulerPass

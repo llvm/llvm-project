@@ -857,6 +857,7 @@ private:
                                       StringRef Name);
 
   // "=", "equ", "textequ"
+  std::string getEquateText();
   bool parseDirectiveEquate(StringRef IDVal, StringRef Name,
                             DirectiveKind DirKind, SMLoc NameLoc);
 
@@ -1110,6 +1111,15 @@ bool MasmParser::expandMacros() {
   return false;
 }
 
+static const AsmToken &skipLineContinuations(AsmLexer &Lexer) {
+  while (Lexer.is(AsmToken::BackSlash) &&
+         Lexer.peekTok().is(AsmToken::EndOfStatement)) {
+    Lexer.Lex();
+    Lexer.Lex();
+  }
+  return Lexer.getTok();
+}
+
 const AsmToken &MasmParser::Lex(ExpandKind ExpandNextToken) {
   if (Lexer.getTok().is(AsmToken::Error))
     Error(Lexer.getErrLoc(), Lexer.getErr());
@@ -1150,13 +1160,7 @@ const AsmToken &MasmParser::Lex(ExpandKind ExpandNextToken) {
     tok = &Lexer.Lex();
   }
 
-  // Recognize and bypass line continuations.
-  while (tok->is(AsmToken::BackSlash) &&
-         peekTok().is(AsmToken::EndOfStatement)) {
-    // Eat both the backslash and the end of statement.
-    Lexer.Lex();
-    tok = &Lexer.Lex();
-  }
+  tok = &skipLineContinuations(Lexer);
 
   if (tok->is(AsmToken::Eof)) {
     // If this is the end of an included file, pop the parent file off the
@@ -2203,10 +2207,7 @@ bool MasmParser::parseStatement(ParseStatementInfo &Info,
     break;
   case DK_ASSIGN:
   case DK_EQU:
-    Lex();
-    return parseDirectiveEquate(nextVal, IDVal, DirKind, IDLoc);
   case DK_TEXTEQU:
-    Lex(DoNotExpandMacros);
     return parseDirectiveEquate(nextVal, IDVal, DirKind, IDLoc);
   case DK_BYTE:
     if (afterNextTok.is(AsmToken::Identifier) &&
@@ -2914,6 +2915,39 @@ bool MasmParser::parseIdentifier(StringRef &Res,
   return false;
 }
 
+std::string MasmParser::getEquateText() {
+  AsmLexer TextLexer(MAI);
+  TextLexer.setLexMasmStrings(true);
+
+  SmallString<64> Text;
+  const char *Begin = getTok().getEndLoc().getPointer();
+  unsigned Buffer = CurBuffer;
+  for (unsigned Depth = EndStatementAtEOFStack.size(); Depth; --Depth) {
+    bool EndStatementAtEOF = EndStatementAtEOFStack[Depth - 1];
+    TextLexer.setBuffer(SrcMgr.getMemoryBuffer(Buffer)->getBuffer(), Begin,
+                        EndStatementAtEOF);
+    TextLexer.Lex();
+    while (skipLineContinuations(TextLexer).isNot(AsmToken::EndOfStatement) &&
+           TextLexer.isNot(AsmToken::Eof))
+      TextLexer.Lex();
+
+    Text += StringRef(Begin, TextLexer.getTok().getLoc().getPointer() - Begin);
+    if (TextLexer.is(AsmToken::EndOfStatement) || EndStatementAtEOF)
+      break;
+
+    // The EQU keyword can be in a text macro, with part or all of its value
+    // after the macro invocation.
+    SMLoc ResumeLoc = SrcMgr.getParentIncludeLoc(Buffer);
+    if (!ResumeLoc.isValid())
+      break;
+    if (!Text.empty())
+      Text += ' ';
+    Buffer = SrcMgr.FindBufferContainingLoc(ResumeLoc);
+    Begin = ResumeLoc.getPointer();
+  }
+  return Text.str().trim().str();
+}
+
 /// parseDirectiveEquate:
 ///  ::= name "=" expression
 ///    | name "equ" expression    (not redefinable)
@@ -2921,6 +2955,11 @@ bool MasmParser::parseIdentifier(StringRef &Res,
 ///    | name "textequ" text-list (redefinability unspecified)
 bool MasmParser::parseDirectiveEquate(StringRef IDVal, StringRef Name,
                                       DirectiveKind DirKind, SMLoc NameLoc) {
+  std::string EquateText;
+  if (DirKind == DK_EQU)
+    EquateText = getEquateText();
+  Lex(DirKind == DK_TEXTEQU ? DoNotExpandMacros : ExpandMacros);
+
   auto BuiltinIt = BuiltinSymbolMap.find(Name.lower());
   if (BuiltinIt != BuiltinSymbolMap.end())
     return Error(NameLoc, "cannot redefine a built-in symbol");
@@ -2931,6 +2970,9 @@ bool MasmParser::parseDirectiveEquate(StringRef IDVal, StringRef Name,
   }
 
   SMLoc StartLoc = Lexer.getLoc();
+  const MCExpr *Expr;
+  SMLoc EndLoc;
+  bool ParsedExpr = false;
 
   switch (DirKind) {
   case DK_TEXTEQU: {
@@ -2942,24 +2984,32 @@ bool MasmParser::parseDirectiveEquate(StringRef IDVal, StringRef Name,
   }
   case DK_EQU: {
     // equDir: EQU accepts equType ::= immExpr | textLiteral.
-    // Only try textLiteral (angle-bracket syntax) for the text path;
-    // otherwise fall through to expression parsing.
     std::string Value;
     if (!parseAngleBracketString(Value))
       return setTextVariable(Var, Name, Value, NameLoc, Variable::REDEFINABLE);
-    break;
+
+    // A value that isn't a single expression (e.g. "DWORD PTR") defines a
+    // text macro.
+    size_t NumPendingErrors = PendingErrors.size();
+    if (!parseExpression(Expr, EndLoc) &&
+        getTok().is(AsmToken::EndOfStatement)) {
+      ParsedExpr = true;
+      break;
+    }
+    PendingErrors.resize(NumPendingErrors);
+    while (getTok().isNot(AsmToken::EndOfStatement) &&
+           getTok().isNot(AsmToken::Eof))
+      Lex(DoNotExpandMacros);
+    return setTextVariable(Var, Name, EquateText, NameLoc,
+                           Variable::REDEFINABLE);
   }
   default:
     break;
   }
 
   // Parse as expression assignment.
-  const MCExpr *Expr;
-  SMLoc EndLoc;
-  if (parseExpression(Expr, EndLoc))
+  if (!ParsedExpr && parseExpression(Expr, EndLoc))
     return addErrorSuffix(" in '" + Twine(IDVal) + "' directive");
-  StringRef ExprAsString = StringRef(
-      StartLoc.getPointer(), EndLoc.getPointer() - StartLoc.getPointer());
 
   int64_t Value;
   if (!Expr->evaluateAsAbsolute(Value, getStreamer().getAssemblerPtr())) {
@@ -2969,8 +3019,10 @@ bool MasmParser::parseDirectiveEquate(StringRef IDVal, StringRef Name,
           "expected absolute expression; not all symbols have known values",
           {StartLoc, EndLoc});
 
-    // Not an absolute expression; define as a text replacement.
-    return setTextVariable(Var, Name, ExprAsString, NameLoc,
+    // Not an absolute expression; define a text macro. Use the text as
+    // written, without expanding text macros (matching ml64's output), rather
+    // than the parsed tokens, which may come from text macro expansions.
+    return setTextVariable(Var, Name, EquateText, NameLoc,
                            Variable::REDEFINABLE);
   }
 
@@ -4231,7 +4283,7 @@ bool MasmParser::emitAlignTo(int64_t Alignment) {
     // Check whether we should use optimal code alignment for this align
     // directive.
     const MCSection *Section = getStreamer().getCurrentSectionOnly();
-    if (MAI.useCodeAlign(*Section)) {
+    if (Section->isText()) {
       getStreamer().emitCodeAlignment(Align(Alignment),
                                       getTargetParser().getSTI(),
                                       /*MaxBytesToEmit=*/0);
@@ -4517,7 +4569,8 @@ bool MasmParser::parseDirectiveExtern() {
     SMLoc TypeLoc = getTok().getLoc();
     if (parseIdentifier(TypeName))
       return Error(TypeLoc, "expected type");
-    if (!TypeName.equals_insensitive("proc")) {
+    if (!TypeName.equals_insensitive("proc") &&
+        !TypeName.equals_insensitive("near")) {
       AsmTypeInfo Type;
       if (lookUpType(TypeName, Type))
         return Error(TypeLoc, "unrecognized type");
@@ -4635,18 +4688,24 @@ bool MasmParser::parseDirectiveComm(bool IsLocal) {
 ///              [[text]]
 ///              [[text]] delimiter [[text]]
 bool MasmParser::parseDirectiveComment(SMLoc DirectiveLoc) {
-  std::string FirstLine = parseStringTo(AsmToken::EndOfStatement);
-  size_t DelimiterEnd = FirstLine.find_first_of("\b\t\v\f\r\x1A ");
-  assert(DelimiterEnd != std::string::npos);
-  StringRef Delimiter = StringRef(FirstLine).take_front(DelimiterEnd);
-  if (Delimiter.empty())
+  // Scan the raw source rather than tokens: the comment text need not lex as
+  // valid tokens, and the delimiter may follow a ';'.
+  StringRef Buffer = SrcMgr.getMemoryBuffer(CurBuffer)->getBuffer();
+  StringRef Text =
+      Buffer.drop_front(getTok().getLoc().getPointer() - Buffer.data());
+  size_t Start = Text.find_first_not_of("\b\t\v\f\r\x1A ");
+  if (Start == StringRef::npos || Text[Start] == '\n')
     return Error(DirectiveLoc, "no delimiter in 'comment' directive");
-  do {
-    if (getTok().is(AsmToken::Eof))
-      return Error(DirectiveLoc, "unmatched delimiter in 'comment' directive");
-    Lex();  // eat end of statement
-  } while (
-      !StringRef(parseStringTo(AsmToken::EndOfStatement)).contains(Delimiter));
+
+  // The delimiter is the first non-blank character; the comment ends with the
+  // line that next contains it, which may be the first line.
+  size_t End = Text.find(Text[Start], Start + 1);
+  if (End == StringRef::npos)
+    return Error(DirectiveLoc, "unmatched delimiter in 'comment' directive");
+  End = std::min(Text.find('\n', End), Text.size());
+  jumpToLoc(SMLoc::getFromPointer(Text.data() + End), CurBuffer,
+            EndStatementAtEOFStack.back());
+  Lex();
   return parseEOL();
 }
 

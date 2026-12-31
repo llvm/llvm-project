@@ -52,6 +52,76 @@ define i1 @fpext_constant_lossy(float %a) {
   ret i1 %cmp
 }
 
+define i1 @fpext_ppc_fp128_inexact(double %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_inexact(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext double [[X:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq ppc_fp128 [[EXT]], f0xBC5999999999999A3FB999999999999A
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext = fpext double %x to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext, 0.1
+  ret i1 %cmp
+}
+
+define <2 x i1> @fpext_ppc_fp128_inexact_splat(<2 x double> %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_inexact_splat(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext <2 x double> [[X:%.*]] to <2 x ppc_fp128>
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt <2 x ppc_fp128> [[EXT]], splat (ppc_fp128 f0xBC5999999999999A3FB999999999999A)
+; CHECK-NEXT:    ret <2 x i1> [[CMP]]
+;
+  %ext = fpext <2 x double> %x to <2 x ppc_fp128>
+  %cmp = fcmp ogt <2 x ppc_fp128> %ext, splat (ppc_fp128 0.1)
+  ret <2 x i1> %cmp
+}
+
+define i1 @fpext_ppc_fp128_exact(double %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_exact(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq double [[X:%.*]], 5.000000e-01
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext = fpext double %x to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext, 0.5
+  ret i1 %cmp
+}
+
+; 1 + 2^-60 is exactly representable in x86_fp80.
+define i1 @fpext_ppc_fp128_from_x86_fp80(x86_fp80 %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_from_x86_fp80(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext x86_fp80 [[X:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq ppc_fp128 [[EXT]], f0x3C300000000000003FF0000000000000
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext = fpext x86_fp80 %x to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext, 0xM3FF00000000000003C30000000000000
+  ret i1 %cmp
+}
+
+; 2^16000 is finite in x86_fp80 but overflows to infinity in ppc_fp128.
+define i1 @fpext_ppc_fp128_from_x86_fp80_overflow(x86_fp80 %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_from_x86_fp80_overflow(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext x86_fp80 [[X:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq ppc_fp128 [[EXT]], +inf
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext = fpext x86_fp80 %x to ppc_fp128
+  %c = fpext x86_fp80 0x1.0p16000 to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext, %c
+  ret i1 %cmp
+}
+
+define i1 @fpext_fpext_ppc_fp128_from_x86_fp80(x86_fp80 %x, x86_fp80 %y) {
+; CHECK-LABEL: @fpext_fpext_ppc_fp128_from_x86_fp80(
+; CHECK-NEXT:    [[EXT1:%.*]] = fpext x86_fp80 [[X:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[EXT2:%.*]] = fpext x86_fp80 [[Y:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq ppc_fp128 [[EXT1]], [[EXT2]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext1 = fpext x86_fp80 %x to ppc_fp128
+  %ext2 = fpext x86_fp80 %y to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext1, %ext2
+  ret i1 %cmp
+}
+
 define i1 @fpext_constant_denorm(float %a) {
 ; CHECK-LABEL: @fpext_constant_denorm(
 ; CHECK-NEXT:    [[EXT:%.*]] = fpext float [[A:%.*]] to double
@@ -59,7 +129,7 @@ define i1 @fpext_constant_denorm(float %a) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %ext = fpext float %a to double
-  %cmp = fcmp ogt double %ext, 0x36A0000000000000 ; denormal in float.
+  %cmp = fcmp ogt double %ext, f0x36A0000000000000 ; float min_subnormal.
   ret i1 %cmp
 }
 
@@ -1893,8 +1963,8 @@ define i1 @same_const_sub_no_fold_subnormal_c(i32 %x) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = sitofp i32 %x to float
-  %s = fsub float 0x36A0000000000000, %f
-  %cmp = fcmp olt float %s, 0x36A0000000000000
+  %s = fsub float f0x00000001, %f
+  %cmp = fcmp olt float %s, f0x00000001
   ret i1 %cmp
 }
 
@@ -2834,4 +2904,234 @@ define <2 x i1> @fabs_uitofp_sub_vec_bf16_no_fold(<2 x i16> %x, <2 x i16> %y) {
   %abs = call <2 x bfloat> @llvm.fabs.v2bf16(<2 x bfloat> %sub)
   %cmp = fcmp olt <2 x bfloat> %abs, splat (bfloat 0xR3F80)
   ret <2 x i1> %cmp
+}
+
+; Negative thresholds must not be folded to a != b: fabs(..) is never below a
+; negative constant, so these comparisons are always true.
+
+define i1 @fabs_uitofp_sub_oge_neg_one(i16 %x, i16 %y) {
+; CHECK-LABEL: @fabs_uitofp_sub_oge_neg_one(
+; CHECK-NEXT:    [[A:%.*]] = shl i16 [[X:%.*]], 5
+; CHECK-NEXT:    [[B:%.*]] = shl i16 [[Y:%.*]], 5
+; CHECK-NEXT:    [[FA:%.*]] = uitofp i16 [[A]] to half
+; CHECK-NEXT:    [[FB:%.*]] = uitofp i16 [[B]] to half
+; CHECK-NEXT:    [[SUB:%.*]] = fsub half [[FA]], [[FB]]
+; CHECK-NEXT:    [[ABS:%.*]] = call half @llvm.fabs.f16(half [[SUB]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge half [[ABS]], -1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %a = shl i16 %x, 5
+  %b = shl i16 %y, 5
+  %fa = uitofp i16 %a to half
+  %fb = uitofp i16 %b to half
+  %sub = fsub half %fa, %fb
+  %abs = call half @llvm.fabs.f16(half %sub)
+  %cmp = fcmp oge half %abs, -1.0
+  ret i1 %cmp
+}
+
+define i1 @fabs_uitofp_sub_ogt_neg_half(i16 %x, i16 %y) {
+; CHECK-LABEL: @fabs_uitofp_sub_ogt_neg_half(
+; CHECK-NEXT:    [[A:%.*]] = shl i16 [[X:%.*]], 5
+; CHECK-NEXT:    [[B:%.*]] = shl i16 [[Y:%.*]], 5
+; CHECK-NEXT:    [[FA:%.*]] = uitofp i16 [[A]] to half
+; CHECK-NEXT:    [[FB:%.*]] = uitofp i16 [[B]] to half
+; CHECK-NEXT:    [[SUB:%.*]] = fsub half [[FA]], [[FB]]
+; CHECK-NEXT:    [[ABS:%.*]] = call half @llvm.fabs.f16(half [[SUB]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt half [[ABS]], -5.000000e-01
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %a = shl i16 %x, 5
+  %b = shl i16 %y, 5
+  %fa = uitofp i16 %a to half
+  %fb = uitofp i16 %b to half
+  %sub = fsub half %fa, %fb
+  %abs = call half @llvm.fabs.f16(half %sub)
+  %cmp = fcmp ogt half %abs, -0.5
+  ret i1 %cmp
+}
+
+define i1 @fabs_uitofp_sub_ult_neg_half(i16 %x, i16 %y) {
+; CHECK-LABEL: @fabs_uitofp_sub_ult_neg_half(
+; CHECK-NEXT:    [[A:%.*]] = shl i16 [[X:%.*]], 5
+; CHECK-NEXT:    [[B:%.*]] = shl i16 [[Y:%.*]], 5
+; CHECK-NEXT:    [[FA:%.*]] = uitofp i16 [[A]] to half
+; CHECK-NEXT:    [[FB:%.*]] = uitofp i16 [[B]] to half
+; CHECK-NEXT:    [[SUB:%.*]] = fsub half [[FA]], [[FB]]
+; CHECK-NEXT:    [[ABS:%.*]] = call half @llvm.fabs.f16(half [[SUB]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ult half [[ABS]], -5.000000e-01
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %a = shl i16 %x, 5
+  %b = shl i16 %y, 5
+  %fa = uitofp i16 %a to half
+  %fb = uitofp i16 %b to half
+  %sub = fsub half %fa, %fb
+  %abs = call half @llvm.fabs.f16(half %sub)
+  %cmp = fcmp ult half %abs, -0.5
+  ret i1 %cmp
+}
+
+define i1 @fcmp_oeq_fsub_self_zero(float %x) {
+; CHECK-LABEL: @fcmp_oeq_fsub_self_zero(
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[TMP1]], +inf
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub = fsub float %x, %x
+  %cmp = fcmp oeq float %sub, 0.0
+  ret i1 %cmp
+}
+
+define i1 @fcmp_une_fsub_self_zero(float %x) {
+; CHECK-LABEL: @fcmp_une_fsub_self_zero(
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ueq float [[TMP1]], +inf
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub = fsub float %x, %x
+  %cmp = fcmp une float %sub, 0.0
+  ret i1 %cmp
+}
+
+define i1 @fcmp_ueq_fsub_self_zero(float %x) {
+; CHECK-LABEL: @fcmp_ueq_fsub_self_zero(
+; CHECK-NEXT:    ret i1 true
+;
+  %sub = fsub float %x, %x
+  %cmp = fcmp ueq float %sub, 0.0
+  ret i1 %cmp
+}
+
+define i1 @fcmp_ogt_fsub_self_zero(float %x) {
+; CHECK-LABEL: @fcmp_ogt_fsub_self_zero(
+; CHECK-NEXT:    ret i1 false
+;
+  %sub = fsub float %x, %x
+  %cmp = fcmp ogt float %sub, 0.0
+  ret i1 %cmp
+}
+
+define i1 @fcmp_nnan_oeq_fsub_self_zero(float %x) {
+; CHECK-LABEL: @fcmp_nnan_oeq_fsub_self_zero(
+; CHECK-NEXT:    ret i1 true
+;
+  %sub = fsub float %x, %x
+  %cmp = fcmp nnan oeq float %sub, 0.0
+  ret i1 %cmp
+}
+
+define i1 @fcmp_ninf_oeq_fsub_self_zero(float %x) {
+; CHECK-LABEL: @fcmp_ninf_oeq_fsub_self_zero(
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[TMP1]], +inf
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub = fsub float %x, %x
+  %cmp = fcmp ninf oeq float %sub, 0.0
+  ret i1 %cmp
+}
+
+define i1 @fcmp_ole_fadd_fsub_self(float %x) {
+; CHECK-LABEL: @fcmp_ole_fadd_fsub_self(
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[TMP1]], +inf
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub = fsub float %x, %x
+  %add = fadd float %sub, 1.0
+  %cmp = fcmp ole float %add, 2.0
+  ret i1 %cmp
+}
+
+define i1 @fcmp_olt_fadd_fsub_self_const_false(float %x) {
+; CHECK-LABEL: @fcmp_olt_fadd_fsub_self_const_false(
+; CHECK-NEXT:    ret i1 false
+;
+  %sub = fsub float %x, %x
+  %add = fadd float %sub, 2.0
+  %cmp = fcmp olt float %add, 1.0
+  ret i1 %cmp
+}
+
+define <2 x i1> @fcmp_oeq_fsub_self_vec(<2 x float> %x) {
+; CHECK-LABEL: @fcmp_oeq_fsub_self_vec(
+; CHECK-NEXT:    [[TMP1:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one <2 x float> [[TMP1]], splat (float +inf)
+; CHECK-NEXT:    ret <2 x i1> [[CMP]]
+;
+  %sub = fsub <2 x float> %x, %x
+  %cmp = fcmp oeq <2 x float> %sub, zeroinitializer
+  ret <2 x i1> %cmp
+}
+
+; Negative test: multi-use fsub should not expand to fabs + fcmp.
+define i1 @fcmp_oeq_fsub_self_extra_use(float %x) {
+; CHECK-LABEL: @fcmp_oeq_fsub_self_extra_use(
+; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
+; CHECK-NEXT:    call void @use(float [[SUB]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[SUB]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub = fsub float %x, %x
+  call void @use(float %sub)
+  %cmp = fcmp oeq float %sub, 0.0
+  ret i1 %cmp
+}
+
+; Constant fold is still profitable even with an extra use.
+define i1 @fcmp_ueq_fsub_self_extra_use(float %x) {
+; CHECK-LABEL: @fcmp_ueq_fsub_self_extra_use(
+; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
+; CHECK-NEXT:    call void @use(float [[SUB]])
+; CHECK-NEXT:    ret i1 true
+;
+  %sub = fsub float %x, %x
+  call void @use(float %sub)
+  %cmp = fcmp ueq float %sub, 0.0
+  ret i1 %cmp
+}
+
+; Negative test: multi-use fadd should not expand.
+define i1 @fcmp_ole_fadd_fsub_self_extra_use(float %x) {
+; CHECK-LABEL: @fcmp_ole_fadd_fsub_self_extra_use(
+; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[SUB]], 1.000000e+00
+; CHECK-NEXT:    call void @use(float [[ADD]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ole float [[ADD]], 2.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub = fsub float %x, %x
+  %add = fadd float %sub, 1.0
+  call void @use(float %add)
+  %cmp = fcmp ole float %add, 2.0
+  ret i1 %cmp
+}
+
+; Multi-use fsub is fine as long as fadd has a single use.
+define i1 @fcmp_ole_fadd_fsub_self_extra_use_sub(float %x) {
+; CHECK-LABEL: @fcmp_ole_fadd_fsub_self_extra_use_sub(
+; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
+; CHECK-NEXT:    call void @use(float [[SUB]])
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[TMP1]], +inf
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub = fsub float %x, %x
+  call void @use(float %sub)
+  %add = fadd float %sub, 1.0
+  %cmp = fcmp ole float %add, 2.0
+  ret i1 %cmp
+}
+
+; Negative test: different operands.
+define i1 @fcmp_oeq_fsub_diff_ops(float %x, float %y) {
+; CHECK-LABEL: @fcmp_oeq_fsub_diff_ops(
+; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[SUB]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub = fsub float %x, %y
+  %cmp = fcmp oeq float %sub, 0.0
+  ret i1 %cmp
 }

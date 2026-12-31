@@ -24,6 +24,7 @@
 #include "SPIRVTargetMachine.h"
 #include "SPIRVUtils.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/IntrinsicLowering.h"
@@ -117,16 +118,45 @@ static Function *getOrCreateFunction(Module *M, Type *RetTy,
   return NewF;
 }
 
+// Rewrites a memset with constant value and length as a copy from a constant
+// global array.
+static bool lowerConstantMemSet(MemSetInst *MSI, const SPIRVSubtarget &STI) {
+  auto *Val = dyn_cast<Constant>(MSI->getValue());
+  auto *Len = dyn_cast<ConstantInt>(MSI->getLength());
+  if (!Val || !Len)
+    return false;
+  if (Len->isZero() || (isa<UndefValue>(Val) && !MSI->isVolatile())) {
+    MSI->eraseFromParent();
+    return true;
+  }
+  // Undef bytes may be refined to zeros.
+  if (isa<UndefValue>(Val))
+    Val = Constant::getNullValue(Val->getType());
+  uint64_t Num = Len->getZExtValue();
+  auto *ArrTy = ArrayType::get(Val->getType(), Num);
+  Constant *Init =
+      Val->isNullValue()
+          ? Constant::getNullValue(ArrTy)
+          : ConstantArray::get(ArrTy, SmallVector<Constant *>(Num, Val));
+  // Vulkan rejects initializers on UniformConstant variables.
+  unsigned AS = STI.isShader() ? SPIRVAS::Private : SPIRVAS::UniformConstant;
+  auto *GV = new GlobalVariable(*MSI->getModule(), ArrTy, /*isConstant=*/true,
+                                GlobalValue::InternalLinkage, Init, "", nullptr,
+                                GlobalValue::NotThreadLocal, AS);
+  MaybeAlign Align = MSI->getDestAlign();
+  GV->setAlignment(Align);
+  IRBuilder<> IRB(MSI);
+  IRB.CreateMemTransferInst(MSI->getIntrinsicID() == Intrinsic::memset_inline
+                                ? Intrinsic::memcpy_inline
+                                : Intrinsic::memcpy,
+                            MSI->getDest(), Align, GV, Align, Len,
+                            MSI->isVolatile(), MSI->getAAMetadata());
+  MSI->eraseFromParent();
+  return true;
+}
+
 static bool lowerIntrinsicToFunction(IntrinsicInst *Intrinsic,
                                      const TargetTransformInfo &TTI) {
-  // For @llvm.memset.* intrinsic cases with constant value and length arguments
-  // are emulated via "storing" a constant array to the destination. For other
-  // cases we wrap the intrinsic in @spirv.llvm_memset_* function and expand the
-  // intrinsic to a loop via expandMemSetAsLoop().
-  if (auto *MSI = dyn_cast<MemSetInst>(Intrinsic))
-    if (isa<Constant>(MSI->getValue()) && isa<ConstantInt>(MSI->getLength()))
-      return false; // It is handled later using OpCopyMemorySized.
-
   // An intrinsic with a metadata argument has no SPIR-V lowering and can't be
   // turned into a function.
   if (any_of(Intrinsic->args(), IsaPred<MetadataAsValue>)) {
@@ -574,6 +604,67 @@ lowerVectorReduceFMinimumMaximum(IntrinsicInst *II,
   EraseFromParent.push_back(II);
 }
 
+static StringRef getMDStringArg(IntrinsicInst *II, unsigned ArgNo) {
+  return cast<MDString>(
+             cast<MetadataAsValue>(II->getArgOperand(ArgNo))->getMetadata())
+      ->getString();
+}
+
+// IRTranslator cannot lower metadata operands, so replace
+// llvm.convert.{to,from}.arbitrary.fp with SPIR-V intrinsics that carry the
+// format, rounding mode and saturation as immediates.
+static void
+lowerConvertArbitraryFP(IntrinsicInst *II,
+                        SmallVector<Instruction *> &EraseFromParent) {
+  auto DiagnoseUnsupported = [&](const Twine &Msg) {
+    const Function *F = II->getFunction();
+    F->getContext().diagnose(DiagnosticInfoUnsupported(
+        *F, Msg + " in " + II->getCalledFunction()->getName(),
+        II->getDebugLoc()));
+    II->replaceAllUsesWith(PoisonValue::get(II->getType()));
+    EraseFromParent.push_back(II);
+  };
+
+  StringRef Format = getMDStringArg(II, 1);
+  std::optional<SPIRV::FPEncoding::FPEncoding> Encoding =
+      StringSwitch<std::optional<SPIRV::FPEncoding::FPEncoding>>(Format)
+          .Case("Float8E4M3FN", SPIRV::FPEncoding::Float8E4M3EXT)
+          .Case("Float8E5M2", SPIRV::FPEncoding::Float8E5M2EXT)
+          .Default(std::nullopt);
+  if (!Encoding)
+    return DiagnoseUnsupported("unsupported floating-point format '" + Format +
+                               "'");
+
+  IRBuilder<> B(II);
+  Value *Src = II->getArgOperand(0);
+  Value *Res;
+  if (II->getIntrinsicID() == Intrinsic::convert_from_arbitrary_fp) {
+    Res = B.CreateIntrinsic(Intrinsic::spv_convert_from_arbitrary_fp,
+                            {II->getType(), Src->getType()},
+                            {Src, B.getInt32(*Encoding)});
+  } else {
+    StringRef Rounding = getMDStringArg(II, 2);
+    std::optional<SPIRV::FPRoundingMode::FPRoundingMode> RoundingMode =
+        StringSwitch<std::optional<SPIRV::FPRoundingMode::FPRoundingMode>>(
+            Rounding)
+            .Case("round.tonearest", SPIRV::FPRoundingMode::RTE)
+            .Case("round.towardzero", SPIRV::FPRoundingMode::RTZ)
+            .Case("round.upward", SPIRV::FPRoundingMode::RTP)
+            .Case("round.downward", SPIRV::FPRoundingMode::RTN)
+            .Default(std::nullopt);
+    if (!RoundingMode)
+      return DiagnoseUnsupported("unsupported rounding mode '" + Rounding +
+                                 "'");
+    Res = B.CreateIntrinsic(Intrinsic::spv_convert_to_arbitrary_fp,
+                            {II->getType(), Src->getType()},
+                            {Src, B.getInt32(*Encoding),
+                             B.getInt32(*RoundingMode), II->getArgOperand(3)});
+  }
+  Res->takeName(II);
+  II->replaceAllUsesWith(Res);
+  EraseFromParent.push_back(II);
+}
+
 // Substitutes calls to LLVM intrinsics with either calls to SPIR-V intrinsics
 // or calls to proper generated functions. Returns True if F was modified.
 bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
@@ -596,6 +687,11 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
       if (Intrinsic::isTargetIntrinsic(II->getIntrinsicID()) &&
           II->getCalledOperand()->getName().starts_with("llvm.spv"))
         continue;
+      if (auto *MSI = dyn_cast<MemSetInst>(II);
+          MSI && lowerConstantMemSet(MSI, STI)) {
+        Changed = true;
+        continue;
+      }
       switch (II->getIntrinsicID()) {
       case Intrinsic::memset:
       case Intrinsic::bswap:
@@ -658,6 +754,11 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
       case Intrinsic::experimental_constrained_fcmps:
         lowerConstrainedFPCmpIntrinsic(dyn_cast<ConstrainedFPCmpIntrinsic>(II),
                                        EraseFromParent);
+        Changed = true;
+        break;
+      case Intrinsic::convert_to_arbitrary_fp:
+      case Intrinsic::convert_from_arbitrary_fp:
+        lowerConvertArbitraryFP(II, EraseFromParent);
         Changed = true;
         break;
       default:
