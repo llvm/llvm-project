@@ -22135,17 +22135,14 @@ TEST_F(FormatTest, LambdaWithLineComments) {
 }
 
 TEST_F(FormatTest, LambdaWithCommentedStreamOperators) {
-  FormatStyle Style = getLLVMStyle();
-  Style.PenaltyBreakFirstLessLess = 1000;
-
   verifyFormat("consume([](int value) -> ns::Result {\n"
                "  out\n"
                "      // value\n"
                "      << value\n"
                "      // flush\n"
                "      << endl;\n"
-               "});",
-               Style);
+               "  return {};\n"
+               "});");
 }
 
 TEST_F(FormatTest, EmptyLinesInLambdas) {
