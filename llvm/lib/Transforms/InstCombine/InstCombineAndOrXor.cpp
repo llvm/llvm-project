@@ -1399,8 +1399,11 @@ Value *InstCombinerImpl::foldAndOrOfICmpsUsingRanges(
   Type *Ty = V1->getType();
   Value *NewV = V1;
   std::optional<ConstantRange> CR = CR1.exactUnionWith(CR2);
+  bool NeedExistingMask = false;
   if (!CR) {
-    if (!LHSOneUse || !RHSOneUse || CR1.isWrappedSet() || CR2.isWrappedSet())
+    // At least one comparison must have a single use so the fold reduces
+    // instruction count.
+    if ((!LHSOneUse && !RHSOneUse) || CR1.isWrappedSet() || CR2.isWrappedSet())
       return nullptr;
 
     // Check whether we have equal-size ranges that only differ by one bit.
@@ -1413,7 +1416,32 @@ Value *InstCombinerImpl::foldAndOrOfICmpsUsingRanges(
       return nullptr;
 
     CR = CR1.getLower().ult(CR2.getLower()) ? CR1 : CR2;
-    NewV = Builder.CreateAnd(NewV, ConstantInt::get(Ty, ~LowerDiff));
+    APInt Mask = ~LowerDiff;
+
+    // Check if the required mask already exists and dominates the insertion
+    // point. If so, we can reuse it even when one comparison has multiple uses.
+    Value *ExistingMask = nullptr;
+    Instruction *InsertPt = &*Builder.GetInsertPoint();
+    unsigned NumScanned = 0;
+    for (User *U : V1->users()) {
+      if (++NumScanned > 32)
+        break;
+      auto *I = dyn_cast<Instruction>(U);
+      if (I && match(I, m_And(m_Specific(V1), m_SpecificInt(Mask))) &&
+          DT.dominates(I, InsertPt)) {
+        ExistingMask = I;
+        break;
+      }
+    }
+
+    if (ExistingMask) {
+      NewV = ExistingMask;
+      NeedExistingMask = !LHSOneUse || !RHSOneUse;
+    } else if (LHSOneUse && RHSOneUse) {
+      NewV = Builder.CreateAnd(NewV, ConstantInt::get(Ty, Mask));
+    } else {
+      return nullptr;
+    }
   }
 
   if (IsAnd)
@@ -1422,6 +1450,10 @@ Value *InstCombinerImpl::foldAndOrOfICmpsUsingRanges(
   CmpInst::Predicate NewPred;
   APInt NewC, Offset;
   CR->getEquivalentICmp(NewPred, NewC, Offset);
+
+  // If one comparison has multiple uses, do not emit an extra add instruction.
+  if (NeedExistingMask && Offset != 0)
+    return nullptr;
 
   if (Offset != 0)
     NewV = Builder.CreateAdd(NewV, ConstantInt::get(Ty, Offset));
