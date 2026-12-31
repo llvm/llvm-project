@@ -1128,6 +1128,12 @@ enum : unsigned {
   // This section should not be garbage collected by the linker.
   SHF_GNU_RETAIN = 0x200000,
 
+  // Roles and hash mode of SHT_LLVM_ODRTAB sections. MODE selects TypeLayout
+  // when CHECK is set; without it the hashes cover FullDefinition.
+  SHF_LLVM_ODR_CHECK = 0x400000,
+  SHF_LLVM_ODR_EMBED = 0x800000,
+  SHF_LLVM_ODR_MODE = 0x2000000,
+
   // This section is excluded from the final executable or shared library.
   SHF_EXCLUDE = 0x80000000U,
 
