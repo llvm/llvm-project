@@ -515,6 +515,45 @@ LogicalResult KernelEnvironmentOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// MappedValueOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult MappedValueOp::verify() {
+  auto environment = (*this)->getParentOfType<KernelEnvironmentOp>();
+  if (!environment)
+    return emitError("must be nested within an acc.kernel_environment");
+  Operation *mapOp = getVar().getDefiningOp();
+  if (!isDataEntryOp(mapOp))
+    return emitError("var must be defined by a data entry operation");
+  if (environment->isAncestor(mapOp))
+    return emitError(
+        "var must be defined outside the enclosing acc.kernel_environment");
+  auto mapInfo = dyn_cast<MapInfoOp>(mapOp);
+  if (isa<DevicePtrOp>(mapOp) ||
+      (mapInfo && bitEnumContainsAny(mapInfo.getMapFlags(), MapFlags::devptr)))
+    return emitError("var must not be a deviceptr operand");
+  if (Value lookupOnly = getLookupOnly()) {
+    if (llvm::is_contained(environment.getDataClauseOperands(), getVar()))
+      return emitError("lookup_only requires a var that is not a data operand "
+                       "of the enclosing acc.kernel_environment");
+    if (environment->isAncestor(lookupOnly.getParentRegion()->getParentOp()))
+      return emitError("lookup_only must be defined outside the enclosing "
+                       "acc.kernel_environment");
+  }
+  return success();
+}
+
+LogicalResult MappedValueOp::canonicalize(MappedValueOp op,
+                                          PatternRewriter &rewriter) {
+  // The operation writes only its own buffer, which an unused result leaves
+  // unread.
+  if (!op->use_empty())
+    return failure();
+  rewriter.eraseOp(op);
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // FirstprivateMapInitialOp
 //===----------------------------------------------------------------------===//
 
