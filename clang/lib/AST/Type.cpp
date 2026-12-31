@@ -3854,15 +3854,13 @@ QualType QualType::getNonLValueExprType(const ASTContext &Context) const {
   if (const auto *RefType = getTypePtr()->getAs<ReferenceType>())
     return RefType->getPointeeType();
 
-  // C++26 [expr.type]p2 (see also CWG1261):
-  //   If a prvalue initially has the type "cv T", where T is a cv-unqualified
-  //   non-class, non-array type, the type of the expression is adjusted to T
-  //   prior to any further analysis.
+  // C++0x [basic.lval]:
+  //   Class prvalues can have cv-qualified types; non-class prvalues always
+  //   have cv-unqualified types.
   //
   // See also C99 6.3.2.1p2.
   if (!Context.getLangOpts().CPlusPlus ||
-      (!getTypePtr()->isDependentType() && !getTypePtr()->isRecordType() &&
-       !getTypePtr()->isArrayType()))
+      (!getTypePtr()->isDependentType() && !getTypePtr()->isRecordType()))
     return getUnqualifiedType();
 
   return *this;

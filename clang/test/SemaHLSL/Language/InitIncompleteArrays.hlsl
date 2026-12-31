@@ -16,7 +16,7 @@ struct is_same<T, T> {
 
 template<typename T>
 struct remove_addrspace {
-  using type = __typeof_unqual__(T);
+  using type = __decltype((T)0);
 };
 
 template <typename T, typename V>
