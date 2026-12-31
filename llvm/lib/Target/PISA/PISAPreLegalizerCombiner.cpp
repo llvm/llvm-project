@@ -30,6 +30,7 @@
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -1591,6 +1592,10 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 } // end anonymous namespace
 
@@ -1623,7 +1628,7 @@ runPreLegalizerCombiner(MachineFunction &MF, function_ref<bool()> ShouldSkip,
     return false;
 
   PISAPreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(std::nullopt))
     reportFatalUsageError("invalid rule identifier");
 
   const Function &F = MF.getFunction();
@@ -1727,6 +1732,7 @@ bool PISAPreLegalizerCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 PISAPreLegalizerCombinerPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = runPreLegalizerCombiner(
       MF,
       [&]() {

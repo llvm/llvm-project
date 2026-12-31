@@ -224,10 +224,10 @@ def LLVM_MaximumNumOp : LLVM_BinarySameArgsIntrOpF<"maximumnum", [Commutative]>;
 def LLVM_MinimumNumOp : LLVM_BinarySameArgsIntrOpF<"minimumnum", [Commutative]>;
 } // let partition = LLVM_FloatIntrinsicPartition
 let partition = LLVM_IntegerIntrinsicPartition in {
-def LLVM_SMaxOp : LLVM_BinarySameArgsIntrOpI<"smax", [Commutative]>;
-def LLVM_SMinOp : LLVM_BinarySameArgsIntrOpI<"smin", [Commutative]>;
-def LLVM_UMaxOp : LLVM_BinarySameArgsIntrOpI<"umax", [Commutative]>;
-def LLVM_UMinOp : LLVM_BinarySameArgsIntrOpI<"umin", [Commutative]>;
+def LLVM_SMaxOp : LLVM_BinarySameArgsIntrOpI<"smax", [Commutative, Idempotent]>;
+def LLVM_SMinOp : LLVM_BinarySameArgsIntrOpI<"smin", [Commutative, Idempotent]>;
+def LLVM_UMaxOp : LLVM_BinarySameArgsIntrOpI<"umax", [Commutative, Idempotent]>;
+def LLVM_UMinOp : LLVM_BinarySameArgsIntrOpI<"umin", [Commutative, Idempotent]>;
 
 class LLVM_CmpIntrOp<string func>
     : LLVM_OneResultIntrOp<func, [0], [0], [Pure, SameTypeOperands]> {

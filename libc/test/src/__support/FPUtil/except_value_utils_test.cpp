@@ -33,6 +33,7 @@
 using LIBC_NAMESPACE::Sign;
 using LIBC_NAMESPACE::fputil::BFloat16;
 using LIBC_NAMESPACE::fputil::FPBits;
+using LIBC_NAMESPACE::fputil::raise_inexact_except_if_required;
 using LIBC_NAMESPACE::fputil::raise_overflow_except_if_required;
 using LIBC_NAMESPACE::fputil::raise_underflow_except_if_required;
 using LIBC_NAMESPACE::fputil::round_result_slightly_away_from_zero;
@@ -158,6 +159,25 @@ public:
       EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT), 0);
     }
 #endif
+
+    constexpr RoundingMode MODES[] = {
+        RoundingMode::Nearest, RoundingMode::Upward, RoundingMode::Downward,
+        RoundingMode::TowardZero};
+    for (RoundingMode mode : MODES) {
+      ForceRoundingMode r(mode);
+      if (!r.success)
+        continue;
+      LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+      raise_inexact_except_if_required<T>();
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      if (math_errhandling & MATH_ERREXCEPT) {
+        EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT),
+                  FE_INEXACT);
+      } else {
+        EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT), 0);
+      }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    }
   }
 };
 
@@ -184,7 +204,18 @@ TYPED_TEST(LlvmLibcExceptValueUtilsTest, RaiseExceptIfRequired) {
 }
 
 #if LIBC_HAS_CONSTANT_EVALUATION
+template <typename T> constexpr bool constexpr_raise_except_check() {
+  raise_overflow_except_if_required<T>();
+  raise_underflow_except_if_required<T>();
+  raise_inexact_except_if_required<T>();
+  return true;
+}
+
 TEST(LlvmLibcExceptValueUtilsConstexprTest, ConstexprEval) {
+  static_assert(constexpr_raise_except_check<float>());
+  static_assert(constexpr_raise_except_check<double>());
+  static_assert(constexpr_raise_except_check<long double>());
+
   static_assert(FPBits<float>(set_overflow<float>()).uintval() ==
                 FPBits<float>::inf(Sign::POS).uintval());
   static_assert(FPBits<float>(set_overflow<float>(Sign::NEG)).uintval() ==

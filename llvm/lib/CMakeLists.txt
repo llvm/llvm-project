@@ -80,7 +80,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMCodeGen
       LLVMCore
       LLVMCoroutines
-      LLVMDebugInfoCodeView
       LLVMDebugInfoLogicalView
       LLVMFrontendOpenMP
       LLVMGlobalISel
@@ -92,7 +91,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMJITLink
       LLVMLTO
       LLVMMCJIT
-      LLVMMipsCodeGen
       LLVMObjCARCOpts
       LLVMObject
       LLVMOrcDebugging
@@ -105,13 +103,9 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMProfileData
       LLVMRISCVCodeGen
       LLVMRemarks
-      LLVMSPIRVCodeGen
-      LLVMScalarOpts
       LLVMSelectionDAG
       LLVMTarget
       LLVMTransformUtils
-      LLVMVectorize
-      LLVMWebAssemblyCodeGen
       LLVMX86CodeGen
       )
     if (TARGET ${lib})
