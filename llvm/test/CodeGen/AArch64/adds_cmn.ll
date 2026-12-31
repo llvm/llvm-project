@@ -72,3 +72,87 @@ entry:
   %2 = insertvalue { i32, i32 } %1, i32 %_0.sroa.3.0, 1
   ret { i32, i32 } %2
 }
+
+; A compare with a negative constant is a CMN. Use one ADDS if the same
+; constant is added to the same value.
+define i1 @adds_cmn_imm(i32 %x, ptr %p) {
+; CHECK-LABEL: adds_cmn_imm:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmn w0, #8
+; CHECK-NEXT:    add w9, w0, #8
+; CHECK-NEXT:    cset w8, lt
+; CHECK-NEXT:    str w9, [x1]
+; CHECK-NEXT:    mov w0, w8
+; CHECK-NEXT:    ret
+  %add = add i32 %x, 8
+  store i32 %add, ptr %p
+  %cmp = icmp slt i32 %x, -8
+  ret i1 %cmp
+}
+
+define i1 @adds_cmn_imm_i64(i64 %x, ptr %p) {
+; CHECK-LABEL: adds_cmn_imm_i64:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmn x0, #1, lsl #12 // =4096
+; CHECK-NEXT:    add x9, x0, #1, lsl #12 // =4096
+; CHECK-NEXT:    cset w8, hi
+; CHECK-NEXT:    str x9, [x1]
+; CHECK-NEXT:    mov w0, w8
+; CHECK-NEXT:    ret
+  %add = add i64 %x, 4096
+  store i64 %add, ptr %p
+  %cmp = icmp ugt i64 %x, -4096
+  ret i1 %cmp
+}
+
+define i1 @adds_cmn_large_imm(i32 %x, ptr %p) {
+; CHECK-LABEL: adds_cmn_large_imm:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov w8, #56507 // =0xdcbb
+; CHECK-NEXT:    movk w8, #65534, lsl #16
+; CHECK-NEXT:    cmp w0, w8
+; CHECK-NEXT:    add w8, w0, #18, lsl #12 // =73728
+; CHECK-NEXT:    cset w0, lt
+; CHECK-NEXT:    add w8, w8, #837
+; CHECK-NEXT:    str w8, [x1]
+; CHECK-NEXT:    ret
+  %add = add i32 %x, 74565
+  store i32 %add, ptr %p
+  %cmp = icmp slt i32 %x, -74565
+  ret i1 %cmp
+}
+
+; Negative test: the constants differ.
+define i1 @adds_cmn_imm_mismatch(i32 %x, ptr %p) {
+; CHECK-LABEL: adds_cmn_imm_mismatch:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmn w0, #9
+; CHECK-NEXT:    add w9, w0, #8
+; CHECK-NEXT:    cset w8, lt
+; CHECK-NEXT:    str w9, [x1]
+; CHECK-NEXT:    mov w0, w8
+; CHECK-NEXT:    ret
+  %add = add i32 %x, 8
+  store i32 %add, ptr %p
+  %cmp = icmp slt i32 %x, -9
+  ret i1 %cmp
+}
+
+; Negative test: x - INT_MIN and x + INT_MIN are the same value, but their
+; overflow flags differ.
+define i1 @subs_min_signed(i32 %x, ptr %p) {
+; CHECK-LABEL: subs_min_signed:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov w9, #-2147483648 // =0x80000000
+; CHECK-NEXT:    cmp w0, w9
+; CHECK-NEXT:    add w9, w0, w9
+; CHECK-NEXT:    cset w8, vs
+; CHECK-NEXT:    str w9, [x1]
+; CHECK-NEXT:    mov w0, w8
+; CHECK-NEXT:    ret
+  %add = add i32 %x, -2147483648
+  store i32 %add, ptr %p
+  %s = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 %x, i32 -2147483648)
+  %ov = extractvalue { i32, i1 } %s, 1
+  ret i1 %ov
+}
