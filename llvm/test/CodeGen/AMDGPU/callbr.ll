@@ -53,3 +53,41 @@ callbr:
 ret:
   ret void
 }
+
+; The indirect target copies the output from v1, which is live into it, at its
+; top. That copy's source is a physical register, not a def of the asm, and
+; it's divergent, as a VGPR output is after an INLINEASM.
+define void @test_phys_v_output(ptr addrspace(1) %out) {
+; CHECK-LABEL: test_phys_v_output:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_mov_b32_e32 v3, v1
+; CHECK-NEXT:    v_mov_b32_e32 v2, v0
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    v_mov_b32_e32 v1, 1
+; CHECK-NEXT:    s_branch .LBB2_2
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:  ; %bb.1: ; %use
+; CHECK-NEXT:    global_store_dword v[2:3], v1, off
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-NEXT:  .LBB2_2: ; Inline asm indirect target
+; CHECK-NEXT:    ; %ind
+; CHECK-NEXT:    ; Label of block must be emitted
+; CHECK-NEXT:    v_add_u32_e32 v0, 1, v1
+; CHECK-NEXT:    global_store_dword v[2:3], v0, off
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %v = callbr i32 asm "v_mov_b32 $0, 1\0As_branch ${1:l}", "={v1},!i"()
+          to label %use [label %ind]
+
+use:
+  store i32 %v, ptr addrspace(1) %out
+  ret void
+
+ind:
+  %w = add i32 %v, 1
+  store i32 %w, ptr addrspace(1) %out
+  ret void
+}
