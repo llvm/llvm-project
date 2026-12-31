@@ -928,16 +928,16 @@ void WhitespaceManager::alignConsecutiveTableGenDefinitions() {
 // Whether \p Tok is directly inside the parameter list of a function
 // declaration or definition.
 static bool isInFunctionDeclarationParameters(const FormatToken &Tok) {
-  for (const FormatToken *T = Tok.Previous; T; T = T->Previous) {
-    if (T->isOneOf(tok::r_paren, tok::r_square, tok::r_brace,
-                   TT_TemplateCloser) &&
-        T->MatchingParen) {
-      T = T->MatchingParen;
+  for (const FormatToken *Prev = Tok.Previous; Prev; Prev = Prev->Previous) {
+    if (Prev->isOneOf(tok::r_paren, tok::r_square, tok::r_brace,
+                      TT_TemplateCloser) &&
+        Prev->MatchingParen) {
+      Prev = Prev->MatchingParen;
       continue;
     }
-    if (T->is(tok::l_paren))
-      return T->is(TT_FunctionDeclarationLParen);
-    if (T->isOneOf(tok::l_brace, tok::l_square, tok::semi))
+    if (Prev->is(tok::l_paren))
+      return Prev->is(TT_FunctionDeclarationLParen);
+    if (Prev->isOneOf(tok::l_brace, tok::l_square, tok::semi))
       return false;
   }
   return false;

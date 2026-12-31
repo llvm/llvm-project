@@ -1943,9 +1943,22 @@ TEST_F(AlignmentTest, ConsecutiveDeclarations) {
 
 TEST_F(AlignmentTest, ConsecutiveDeclarationsOnlyFunctionParameters) {
   FormatStyle Style = getGNUStyle();
+  // Keep one parameter per line, otherwise they are joined on one line and
+  // there is nothing to align.
   Style.ColumnLimit = 0;
   Style.AlignConsecutiveDeclarations.Enabled = true;
   Style.AlignConsecutiveDeclarations.AlignFunctionDeclarations = false;
+
+  // By default, both parameters and variables are aligned.
+  verifyNoChange("void\n"
+                 "f (int         a,\n"
+                 "   const char *b)\n"
+                 "{\n"
+                 "  gsize  length;\n"
+                 "  GFile *file;\n"
+                 "}",
+                 Style);
+
   Style.AlignConsecutiveDeclarations.AlignVariableDeclarations = false;
 
   // Parameter names are aligned in declarations and definitions, local
@@ -1993,17 +2006,6 @@ TEST_F(AlignmentTest, ConsecutiveDeclarationsOnlyFunctionParameters) {
   // Function call arguments are not declarations.
   verifyNoChange("f (some_value,\n"
                  "   other);",
-                 Style);
-
-  // With the default, both are aligned.
-  Style.AlignConsecutiveDeclarations.AlignVariableDeclarations = true;
-  verifyNoChange("void\n"
-                 "f (int         a,\n"
-                 "   const char *b)\n"
-                 "{\n"
-                 "  gsize  length;\n"
-                 "  GFile *file;\n"
-                 "}",
                  Style);
 }
 
