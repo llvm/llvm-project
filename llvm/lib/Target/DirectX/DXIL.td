@@ -1169,6 +1169,16 @@ def DerivFineY : DXILOp<86, unary> {
   let stages = [Stages<DXIL1_0, [library, pixel]>];
 }
 
+def EvalCentroid : DXILOp<89, evalCentroid> {
+  let Doc = "Evaluates an input attribute at the pixel centroid.";
+  let intrinsics = [IntrinSelect<int_dx_eval_centroid>];
+  let arguments = [Int32Ty, Int32Ty, Int8Ty];
+  let result = OverloadTy;
+  let overloads = [Overloads<DXIL1_0, [HalfTy, FloatTy]>];
+  let stages = [Stages<DXIL1_0, [library, pixel]>];
+  let attributes = [Attributes<DXIL1_0, [DXILReadNone]>];
+}
+
 def SampleIndex : DXILOp<90, sampleIndex> {
   let Doc = "returns the sample index in a sample-frequency pixel shader";
   let intrinsics = [IntrinSelect<int_dx_sample_index>];

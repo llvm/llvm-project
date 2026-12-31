@@ -1,5 +1,14 @@
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -emit-llvm -finclude-default-header -disable-llvm-passes -fmatrix-memory-layout=row-major -o - %s | FileCheck %s --check-prefixes=CHECK,ROW
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -emit-llvm -finclude-default-header -disable-llvm-passes -fmatrix-memory-layout=column-major -o - %s | FileCheck %s --check-prefixes=CHECK,COLUMN
+// RUN: %clang_cc1 -triple spirv-unknown-vulkan-library -emit-llvm -finclude-default-header -disable-llvm-passes -fmatrix-memory-layout=column-major -o - %s | FileCheck %s --check-prefix=SPIRV
+
+// SPIRV-DAG: @RIN2 = {{.*}}addrspace(7) {{.*}}constant [2 x <3 x float>]
+// SPIRV-DAG: @ROUT4 = {{.*}}addrspace(8) global [2 x <3 x float>]
+// SPIRV-DAG: @CIN3 = {{.*}}addrspace(7) {{.*}}constant [3 x <2 x float>]
+// SPIRV-DAG: @COUT6 = {{.*}}addrspace(8) global [3 x <2 x float>]
+// SPIRV-DAG: @ARRAY3 = {{.*}}addrspace(7) {{.*}}constant [2 x [2 x [2 x <3 x float>]]]
+// SPIRV-DAG: @BIN0 = {{.*}}addrspace(7) {{.*}}constant [2 x <3 x i32>]
+// SPIRV-DAG: @BOUT0 = {{.*}}addrspace(8) global [2 x <3 x i32>]
 
 // Explicit layout overrides the default. A row-major 2x3 matrix occupies two
 // signature rows, but direct arguments and returns are column-major vectors.

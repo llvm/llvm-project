@@ -58,6 +58,7 @@ add_llvm_component_library(LLVMTransformUtils
   LowerAtomic.cpp
   LowerCommentStringPass.cpp
   LowerGlobalDtors.cpp
+  LowerHLSLAttributeEvaluation.cpp
   LowerIFunc.cpp
   LowerInvoke.cpp
   LowerMemIntrinsics.cpp

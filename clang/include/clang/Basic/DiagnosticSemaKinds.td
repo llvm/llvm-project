@@ -14148,6 +14148,8 @@ def err_invalid_hlsl_resource_type: Error<
 
 def err_hlsl_spirv_only: Error<"%0 is only available for the SPIR-V target">;
 def err_hlsl_dxil_only: Error<"%0 is only available for the DirectX target">;
+def err_hlsl_attribute_evaluation_input : Error<
+  "%0 requires %1">;
 def err_hlsl_invalid_barrier_memory_flags: Error<
   "invalid MemoryTypeFlags for Barrier operation; expected 0, ALL_MEMORY, or "
   "some combination of UAV_MEMORY, GROUP_SHARED_MEMORY, NODE_INPUT_MEMORY, "

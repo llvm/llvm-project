@@ -1105,6 +1105,11 @@ def int_assume : DefaultAttrsIntrinsic<[], [llvm_i1_ty],
                    [IntrWriteMem, IntrInaccessibleMemOnly,
                     NoUndef<ArgIndex<0>>]>;
 
+// Resolve the shader input before general optimization changes its value.
+def int_hlsl_evaluate_attribute_centroid
+    : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>],
+                            [IntrNoMem, IntrConvergent]>;
+
 // 'llvm.experimental.noalias.scope.decl' intrinsic: Inserted at the location of
 // noalias scope declaration. Makes it possible to identify that a noalias scope
 // is only valid inside the body of a loop.

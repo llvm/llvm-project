@@ -639,6 +639,12 @@ let TargetPrefix = "dx" in {
                               [llvm_any_ty, llvm_i32_ty /*SemanticFlags*/],
                               [IntrConvergent, ImmArg<ArgIndex<1>>]>;
 
+  def int_dx_eval_centroid
+      : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
+                              [llvm_i32_ty, llvm_i32_ty, llvm_i8_ty],
+                              [IntrNoMem, IntrConvergent,
+                               ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<2>>]>;
+
   def int_dx_load_input
       : DefaultAttrsIntrinsic<[llvm_any_ty],
                               [llvm_i32_ty /*SigElementId*/,

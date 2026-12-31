@@ -6064,6 +6064,12 @@ def HLSLFirstBitLow : LangBuiltin<"HLSL_LANG"> {
   let Prototype = "void(...)";
 }
 
+def HLSLEvaluateAttributeCentroid : LangBuiltin<"HLSL_LANG"> {
+  let Spellings = ["__builtin_hlsl_evaluate_attribute_centroid"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
 def HLSLFrac : LangBuiltin<"HLSL_LANG"> {
   let Spellings = ["__builtin_hlsl_elementwise_frac"];
   let Attributes = [NoThrow, Const, CustomTypeChecking];

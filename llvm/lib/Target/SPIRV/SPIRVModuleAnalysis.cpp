@@ -1116,6 +1116,7 @@ void RequirementHandler::initAvailableCapabilitiesForVulkan(
                     Capability::StorageBufferArrayDynamicIndexing,
                     Capability::StorageImageArrayDynamicIndexing,
                     Capability::DerivativeControl,
+                    Capability::InterpolationFunction,
                     Capability::SampleRateShading,
                     Capability::MinLod,
                     Capability::ImageQuery,
@@ -1938,6 +1939,18 @@ void addInstrRequirements(const MachineInstr &MI,
     break;
   }
   case SPIRV::OpExtInst: {
+    if (MI.getOperand(2).getImm() ==
+            static_cast<int64_t>(SPIRV::InstructionSet::GLSL_std_450) &&
+        MI.getOperand(3).getImm() ==
+            static_cast<int64_t>(SPIRV::GLSLExtInst::InterpolateAtCentroid)) {
+      Reqs.addCapability(SPIRV::Capability::InterpolationFunction);
+      const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+      SPIRVTypeInst Type = MRI.getVRegDef(MI.getOperand(1).getReg());
+      if (isVectorType(Type))
+        Type = MRI.getVRegDef(Type->getOperand(1).getReg());
+      if (Type->getOperand(1).getImm() == 16)
+        Reqs.addExtension(SPIRV::Extension::SPV_AMD_gpu_shader_half_float);
+    }
     if (MI.getOperand(2).getImm() ==
         static_cast<int64_t>(
             SPIRV::InstructionSet::NonSemantic_Shader_DebugInfo_100)) {

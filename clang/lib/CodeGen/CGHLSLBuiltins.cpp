@@ -1896,6 +1896,11 @@ Value *CodeGenFunction::EmitHLSLBuiltinExpr(unsigned BuiltinID,
     return EmitIntrinsicCall(ID, ArrayRef<llvm::Type *>{HandleValue->getType()},
                              ArrayRef<Value *>{HandleValue, SemanticFlags});
   }
+  case Builtin::BI__builtin_hlsl_evaluate_attribute_centroid: {
+    Value *Input = EmitScalarExpr(E->getArg(0));
+    return EmitIntrinsicCall(Intrinsic::hlsl_evaluate_attribute_centroid,
+                             {Input->getType()}, {Input});
+  }
   case Builtin::BI__builtin_hlsl_elementwise_ddx_coarse: {
     Value *Op0 = EmitScalarExpr(E->getArg(0));
     if (!E->getArg(0)->getType()->hasFloatingRepresentation())

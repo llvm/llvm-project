@@ -67,6 +67,7 @@
 #include "llvm/TargetParser/SubtargetFeature.h"
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/Transforms/HipStdPar/HipStdPar.h"
+#include "llvm/Transforms/IPO/AlwaysInliner.h"
 #include "llvm/Transforms/IPO/DeadArgumentElimination.h"
 #include "llvm/Transforms/IPO/EmbedBitcodePass.h"
 #include "llvm/Transforms/IPO/ForceFunctionAttrs.h"
@@ -108,6 +109,7 @@
 #include "llvm/Transforms/Utils/AssignGUID.h"
 #include "llvm/Transforms/Utils/Debugify.h"
 #include "llvm/Transforms/Utils/DynamicDebugging.h"
+#include "llvm/Transforms/Utils/LowerHLSLAttributeEvaluation.h"
 #include "llvm/Transforms/Utils/Mem2Reg.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 #include <limits>
@@ -1002,6 +1004,18 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
     MPM.addPass(VerifierPass());
 
   if (!CodeGenOpts.DisableLLVMPasses) {
+    if (LangOpts.HLSL && llvm::any_of(*TheModule, [](const Function &F) {
+          return F.getIntrinsicID() ==
+                     Intrinsic::hlsl_evaluate_attribute_centroid &&
+                 !F.use_empty();
+        })) {
+      // Inline and run SROA to expose shader inputs.
+      // Resolve input locations before optimization can hide their origin.
+      MPM.addPass(AlwaysInlinerPass());
+      MPM.addPass(createModuleToFunctionPassAdaptor(
+          SROAPass(SROAOptions::PreserveCFG)));
+      MPM.addPass(LowerHLSLAttributeEvaluationPass());
+    }
     // Map our optimization levels into one of the distinct levels used to
     // configure the pipeline.
     OptimizationLevel Level = mapToLevel(CodeGenOpts);
