@@ -44,6 +44,10 @@ unsigned MipsWinCOFFObjectWriter::getRelocType(MCContext &Ctx,
     return COFF::IMAGE_REL_MIPS_SECTION;
   case FK_SecRel_4:
     return COFF::IMAGE_REL_MIPS_SECREL;
+  case Mips::fixup_Mips_SECREL_HI:
+    return COFF::IMAGE_REL_MIPS_SECRELHI;
+  case Mips::fixup_Mips_SECREL_LO:
+    return COFF::IMAGE_REL_MIPS_SECRELLO;
   case Mips::fixup_Mips_26:
     return COFF::IMAGE_REL_MIPS_JMPADDR;
   case Mips::fixup_Mips_HI16:

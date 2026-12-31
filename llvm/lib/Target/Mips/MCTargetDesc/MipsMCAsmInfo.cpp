@@ -106,6 +106,12 @@ static void printImpl(const MCAsmInfo &MAI, raw_ostream &OS,
   case Mips::S_TPREL_LO:
     OS << "%tprel_lo";
     break;
+  case Mips::S_SECREL_HI:
+    OS << "%secrel_hi";
+    break;
+  case Mips::S_SECREL_LO:
+    OS << "%secrel_lo";
+    break;
   }
 
   OS << '(';

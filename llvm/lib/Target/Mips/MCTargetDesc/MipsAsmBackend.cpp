@@ -62,6 +62,7 @@ static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
   case Mips::fixup_MICROMIPS_GOT_OFST:
   case Mips::fixup_MICROMIPS_GOT_DISP:
   case Mips::fixup_MIPS_PCLO16:
+  case Mips::fixup_Mips_SECREL_LO:
     Value &= 0xffff;
     break;
   case Mips::fixup_Mips_AnyImm16:
@@ -112,6 +113,7 @@ static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
   case Mips::fixup_Mips_CALL_HI16:
   case Mips::fixup_MICROMIPS_HI16:
   case Mips::fixup_MIPS_PCHI16:
+  case Mips::fixup_Mips_SECREL_HI:
     // Get the 2nd 16-bits. Also add 1 if bit 15 is 1.
     Value = ((Value + 0x8000) >> 16) & 0xffff;
     break;
@@ -540,6 +542,8 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MIPS_PC26_S2",      0,     26,   0 },
     { "fixup_MIPS_PCHI16",       0,     16,   0 },
     { "fixup_MIPS_PCLO16",       0,     16,   0 },
+    { "fixup_Mips_SECREL_HI",    0,     16,   0 },
+    { "fixup_Mips_SECREL_LO",    0,     16,   0 },
     { "fixup_MICROMIPS_26_S1",   0,     26,   0 },
     { "fixup_MICROMIPS_HI16",    0,     16,   0 },
     { "fixup_MICROMIPS_LO16",    0,     16,   0 },
@@ -624,6 +628,8 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MIPS_PC26_S2",      6,     26,   0 },
     { "fixup_MIPS_PCHI16",      16,     16,   0 },
     { "fixup_MIPS_PCLO16",      16,     16,   0 },
+    { "fixup_Mips_SECREL_HI",   16,     16,   0 },
+    { "fixup_Mips_SECREL_LO",   16,     16,   0 },
     { "fixup_MICROMIPS_26_S1",   6,     26,   0 },
     { "fixup_MICROMIPS_HI16",   16,     16,   0 },
     { "fixup_MICROMIPS_LO16",   16,     16,   0 },

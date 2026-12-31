@@ -6873,6 +6873,8 @@ const MCExpr *MipsAsmParser::parseRelocExpr() {
         .Case("tlsldm", Mips::S_TLSLDM)
         .Case("tprel_hi", Mips::S_TPREL_HI)
         .Case("tprel_lo", Mips::S_TPREL_LO)
+        .Case("secrel_hi", Mips::S_SECREL_HI)
+        .Case("secrel_lo", Mips::S_SECREL_LO)
         .Default(Mips::S_None);
   };
 
