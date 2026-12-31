@@ -1,0 +1,43 @@
+## --instrument creates several new PT_LOAD segments. With --use-gnu-stack the
+## program header table must grow enough to hold all of them and preserve
+## PT_GNU_STACK.
+
+REQUIRES: x86_64-linux, bolt-runtime
+
+RUN: split-file %s %t
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown %t/inst.s -o %t.o
+RUN: ld.lld %t.o -o %t.so --shared --emit-relocs
+RUN: llvm-bolt -relocs %t.so -o %t.bolt --instrument --use-gnu-stack >%t.log 2>&1
+RUN: FileCheck %s < %t.log
+RUN: llvm-readelf -l %t.bolt | FileCheck %s --check-prefix=PHDR
+RUN: llvm-readelf -S %t.bolt | FileCheck %s --check-prefix=SEC
+
+CHECK-NOT: cannot preserve PT_GNU_STACK
+CHECK-NOT: BOLT-ERROR
+CHECK: BOLT-INFO: shifting segments by 0x
+
+PHDR: GNU_STACK
+
+SEC: .bolt.instr.counters
+
+#--- inst.s
+  .text
+  .globl foo
+  .type foo, @function
+foo:
+  .cfi_startproc
+  call exit@PLT
+  ret
+  .cfi_endproc
+  .size foo, .-foo
+  .globl my_init
+  .type my_init, @function
+my_init:
+  ret
+  .type my_fini, @function
+my_fini:
+  ret
+  .section .init_array,"aw",@init_array
+  .quad my_init
+  .section .fini_array,"aw",@fini_array
+  .quad my_fini

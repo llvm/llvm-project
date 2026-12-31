@@ -294,11 +294,14 @@ static cl::opt<bool> AccurateDebugRanges(
              "accuracy for lower memory/time."),
     cl::init(true), cl::Hidden, cl::cat(BoltCategory));
 
-static cl::opt<bool>
-UseGnuStack("use-gnu-stack",
-  cl::desc("use GNU_STACK program header for new segment (workaround for "
-           "issues with strip/objcopy)"),
-  cl::cat(BoltCategory));
+static cl::opt<bool> UseGnuStack(
+    "use-gnu-stack",
+    cl::desc("preserve PT_GNU_STACK by growing the program header table in the "
+             "ELF-header segment (shifting later segments if needed), falling "
+             "back to reusing the GNU_STACK slot when the layout cannot be "
+             "adjusted (instrumentation requires preservation and fails "
+             "instead)"),
+    cl::cat(BoltCategory));
 
 static cl::opt<uint64_t> CustomAllocationVMA(
     "custom-allocation-vma",
@@ -727,7 +730,7 @@ Error RewriteInstance::discoverStorage(ELFObjectFile<ELFT> *ELFObjFile) {
   auto PHs = PHsOrErr.get();
   for (const typename ELFT::Phdr &Phdr : PHs) {
     switch (Phdr.p_type) {
-    case ELF::PT_LOAD:
+    case ELF::PT_LOAD: {
       BC->FirstAllocAddress = std::min(BC->FirstAllocAddress,
                                        static_cast<uint64_t>(Phdr.p_vaddr));
       NextAvailableAddress =
@@ -737,18 +740,20 @@ Error RewriteInstance::discoverStorage(ELFObjectFile<ELFT> *ELFObjFile) {
           std::max(NextAvailableOffset,
                    static_cast<uint64_t>(Phdr.p_offset) + Phdr.p_filesz);
 
-      BC->SegmentMapInfo[Phdr.p_vaddr] =
-          SegmentInfo{Phdr.p_vaddr,
-                      Phdr.p_memsz,
-                      Phdr.p_offset,
-                      Phdr.p_filesz,
-                      Phdr.p_align,
-                      (Phdr.p_flags & ELF::PF_X) != 0,
-                      (Phdr.p_flags & ELF::PF_W) != 0};
+      SegmentInfo SegInfo{Phdr.p_vaddr,
+                          Phdr.p_memsz,
+                          Phdr.p_offset,
+                          Phdr.p_filesz,
+                          Phdr.p_align,
+                          (Phdr.p_flags & ELF::PF_X) != 0,
+                          (Phdr.p_flags & ELF::PF_W) != 0};
+      BC->SegmentMapInfo[Phdr.p_vaddr] = SegInfo;
+      BC->InputSegments.push_back(SegInfo);
       if (BC->TheTriple->getArch() == llvm::Triple::x86_64 &&
           Phdr.p_vaddr >= BinaryContext::KernelStartX86_64)
         BC->IsLinuxKernel = true;
       break;
+    }
     case ELF::PT_INTERP:
       BC->HasInterpHeader = true;
       break;
@@ -792,6 +797,202 @@ Error RewriteInstance::discoverStorage(ELFObjectFile<ELFT> *ELFObjFile) {
              << Twine::utohexstr(BC->FirstAllocAddress) << '\n';
 
   FirstNonAllocatableOffset = NextAvailableOffset;
+
+  // Record the geometry of the file-header PT_LOAD. Once section allocation
+  // and -use-old-text are finalized in emitAndLink(), we use it to decide
+  // whether -use-gnu-stack can grow the program header table in place
+  // (preserving PT_GNU_STACK) and, if the table does not fit, how far the
+  // segments after the first one must be shifted down in the file to make room.
+  if (opts::UseGnuStack && !BC->IsLinuxKernel) {
+    bool HasGnuStack = false;
+    for (const typename ELFT::Phdr &Phdr : PHs)
+      if (Phdr.p_type == ELF::PT_GNU_STACK) {
+        HasGnuStack = true;
+        break;
+      }
+    GnuStackHasHeader = HasGnuStack;
+    bool FoundFileHeaderLoad = false;
+    bool FirstLoadHasBss = false;
+    bool UniqueFileHeaderLoad = true;
+    bool LaterLoadBeforeHeaderEnd = false;
+    uint64_t FirstLoadVAddr = 0;
+    for (const typename ELFT::Phdr &Phdr : PHs) {
+      if (Phdr.p_type != ELF::PT_LOAD)
+        continue;
+      if (static_cast<uint64_t>(Phdr.p_offset) == 0) {
+        if (FoundFileHeaderLoad) {
+          // Another PT_LOAD also starts at file offset 0; the shift/copy rules
+          // key on FileOffset != 0 and would misclassify it.
+          UniqueFileHeaderLoad = false;
+          continue;
+        }
+        GnuStackFirstLoadEnd = static_cast<uint64_t>(Phdr.p_filesz);
+        FirstLoadVAddr = static_cast<uint64_t>(Phdr.p_vaddr);
+        FirstLoadHasBss =
+            static_cast<uint64_t>(Phdr.p_memsz) > GnuStackFirstLoadEnd;
+        FoundFileHeaderLoad = true;
+      }
+    }
+    GnuStackFirstLoadVAddr = FirstLoadVAddr;
+    if (FoundFileHeaderLoad) {
+      for (const typename ELFT::Phdr &Phdr : PHs) {
+        if (Phdr.p_type != ELF::PT_LOAD)
+          continue;
+        const uint64_t Off = static_cast<uint64_t>(Phdr.p_offset);
+        const uint64_t VAddr = static_cast<uint64_t>(Phdr.p_vaddr);
+        // Skip the file-header PT_LOAD itself.
+        if (Off == 0 && VAddr == FirstLoadVAddr)
+          continue;
+        // Every PT_LOAD that is shifted must start after the file-header
+        // PT_LOAD's file range, otherwise the unshifted prefix copy and the
+        // shifted segment copy would disagree.
+        if (Off < GnuStackFirstLoadEnd)
+          LaterLoadBeforeHeaderEnd = true;
+        if (Off && (!GnuStackNextLoadOffset || Off < GnuStackNextLoadOffset))
+          GnuStackNextLoadOffset = Off;
+        if (VAddr > FirstLoadVAddr &&
+            (!GnuStackNextLoadVAddr || VAddr < GnuStackNextLoadVAddr))
+          GnuStackNextLoadVAddr = VAddr;
+      }
+    }
+    const uint64_t InputFileSize = InputFile->getData().size();
+    // Non-PT_LOAD headers whose data lives in a file gap (outside every
+    // PT_LOAD) must be copied separately in rewriteFile() when shifting.
+    for (const typename ELFT::Phdr &Phdr : PHs) {
+      if (Phdr.p_type == ELF::PT_LOAD || Phdr.p_type == ELF::PT_PHDR)
+        continue;
+      const uint64_t Off = static_cast<uint64_t>(Phdr.p_offset);
+      const uint64_t Size = static_cast<uint64_t>(Phdr.p_filesz);
+      if (!Size || Off > InputFileSize || Size > InputFileSize - Off)
+        continue;
+      bool Covered = false;
+      for (const SegmentInfo &SI : BC->InputSegments) {
+        if (Off < SI.FileOffset || Off - SI.FileOffset > SI.FileSize)
+          continue;
+        if (Size <= SI.FileSize - (Off - SI.FileOffset)) {
+          Covered = true;
+          break;
+        }
+      }
+      if (!Covered) {
+        GnuStackGapHeaders.push_back(
+            SegmentInfo{static_cast<uint64_t>(Phdr.p_vaddr),
+                        static_cast<uint64_t>(Phdr.p_memsz), Off, Size,
+                        static_cast<uint64_t>(Phdr.p_align), false, false});
+        bool SectionBacked = false;
+        for (const typename ELFT::Shdr &Shdr : cantFail(Obj.sections())) {
+          if (Shdr.sh_type == ELF::SHT_NULL ||
+              Shdr.sh_type == ELF::SHT_NOBITS || Shdr.sh_size < Size)
+            continue;
+          // A section removed by shouldStrip() is not re-emitted, so a header
+          // backed only by it cannot follow a re-emitted offset and must be
+          // treated as a raw payload.
+          if (shouldStrip(Shdr, cantFail(Obj.getSectionName(Shdr))))
+            continue;
+          const uint64_t SecOff = static_cast<uint64_t>(Shdr.sh_offset);
+          if (Off < SecOff || Off - SecOff > Shdr.sh_size ||
+              Size > Shdr.sh_size - (Off - SecOff))
+            continue;
+          SectionBacked = true;
+          break;
+        }
+        if (!SectionBacked)
+          GnuStackRawGapRanges.emplace_back(Off, Size);
+      }
+    }
+    // Record allocatable sections that are not fully covered by a PT_LOAD so
+    // a grown program header table cannot silently overwrite their contents.
+    for (const typename ELFT::Shdr &Shdr : cantFail(Obj.sections())) {
+      if (!(Shdr.sh_flags & ELF::SHF_ALLOC) ||
+          Shdr.sh_type == ELF::SHT_NOBITS || !Shdr.sh_size)
+        continue;
+      const uint64_t Off = static_cast<uint64_t>(Shdr.sh_offset);
+      const uint64_t Size = static_cast<uint64_t>(Shdr.sh_size);
+      if (Off > InputFileSize || Size > InputFileSize - Off)
+        continue;
+      bool Covered = false;
+      for (const SegmentInfo &SI : BC->InputSegments) {
+        if (Off < SI.FileOffset || Off - SI.FileOffset > SI.FileSize)
+          continue;
+        if (Size <= SI.FileSize - (Off - SI.FileOffset)) {
+          Covered = true;
+          break;
+        }
+      }
+      if (!Covered)
+        GnuStackGapSections.emplace_back(Off, Size);
+    }
+    const uint64_t TableEntrySize =
+        sizeof(typename ELFObjectFile<ELFT>::Elf_Phdr);
+    // The table offset is derived from the file-header PT_LOAD's p_filesz;
+    // validate it so a malformed value cannot make the offset wrap or land on
+    // the ELF header, and size the table from the real program-header count
+    // (PHs, not the raw 16-bit e_phnum which is PN_XNUM for extended counts).
+    if (GnuStackFirstLoadEnd <= UINT64_MAX - 8)
+      GnuStackTableOffset = alignTo(GnuStackFirstLoadEnd, 8);
+    else
+      GnuStackTableOffset = 0;
+    GnuStackTableEntrySize = TableEntrySize;
+    GnuStackInputPhnum = PHs.size();
+    // The final table size depends on the number of new PT_LOADs, which is
+    // only known after section allocation; keep the input-only size here and
+    // recompute the exact size in updateGnuStackShift().
+    GnuStackTableSize = GnuStackInputPhnum * GnuStackTableEntrySize;
+    const bool HeaderLoadValid =
+        FoundFileHeaderLoad &&
+        GnuStackFirstLoadEnd >=
+            sizeof(typename ELFObjectFile<ELFT>::Elf_Ehdr) &&
+        GnuStackFirstLoadEnd <= InputFileSize;
+    // The 16-bit e_phnum field cannot describe extended (PN_XNUM) counts in the
+    // output; keep the legacy behavior for those inputs. At least one new
+    // PT_LOAD entry must fit; the exact count is checked in
+    // updateGnuStackShift().
+    const bool PhnumValid = PHs.size() + 1 < ELF::PN_XNUM;
+    // The shift must be a multiple of every shifted segment's alignment so the
+    // loader's p_vaddr % p_align == p_offset % p_align invariant is preserved.
+    // Use the largest alignment among the shifted segments (the regular page
+    // size for normal binaries, avoiding the huge hole that aligning to the
+    // code alignment would create). p_align must be a power of two; give up on
+    // preserving for malformed values. Iterate InputSegments (not
+    // SegmentMapInfo) to include PT_LOADs whose p_vaddr collides.
+    uint64_t ShiftAlign = BC->RegularPageSize;
+    bool AlignsValid = true;
+    for (const SegmentInfo &SegInfo : BC->InputSegments) {
+      const uint64_t Align = SegInfo.Alignment;
+      if (SegInfo.FileOffset == 0)
+        continue;
+      if (Align && (Align & (Align - 1))) {
+        AlignsValid = false;
+        break;
+      }
+      ShiftAlign = std::max(ShiftAlign, Align);
+    }
+    GnuStackShiftAlign = ShiftAlign;
+    // Growing the table in place is only safe when the file-header PT_LOAD is
+    // fully file-backed (no zero-filled BSS tail), all alignments are powers
+    // of two, and (when present) later PT_LOADs start after its file range.
+    GnuStackCanGrow = HeaderLoadValid && !FirstLoadHasBss && AlignsValid &&
+                      PhnumValid && HasGnuStack && UniqueFileHeaderLoad &&
+                      !LaterLoadBeforeHeaderEnd;
+    if (!HasGnuStack)
+      GnuStackGeometryFallbackReason = "no PT_GNU_STACK program header";
+    else if (!FoundFileHeaderLoad)
+      GnuStackGeometryFallbackReason = "no PT_LOAD covers the ELF header";
+    else if (!HeaderLoadValid)
+      GnuStackGeometryFallbackReason = "invalid file-header PT_LOAD";
+    else if (!UniqueFileHeaderLoad)
+      GnuStackGeometryFallbackReason =
+          "multiple PT_LOADs start at file offset 0";
+    else if (LaterLoadBeforeHeaderEnd)
+      GnuStackGeometryFallbackReason =
+          "a PT_LOAD starts inside the file-header PT_LOAD file range";
+    else if (FirstLoadHasBss)
+      GnuStackGeometryFallbackReason = "the first PT_LOAD has a BSS tail";
+    else if (!AlignsValid)
+      GnuStackGeometryFallbackReason = "unsupported segment alignment";
+    else if (!PhnumValid)
+      GnuStackGeometryFallbackReason = "too many program headers";
+  }
 
   if (opts::CustomAllocationVMA) {
     // If user specified a custom address where we should start writing new
@@ -853,8 +1054,10 @@ Error RewriteInstance::discoverStorage(ELFObjectFile<ELFT> *ELFObjFile) {
     NewTextSegmentAddress = NextAvailableAddress;
     NewTextSegmentOffset = NextAvailableOffset;
 
-    // Reserve space for 3 extra pheaders.
-    unsigned Phnum = Obj.getHeader().e_phnum;
+    // Reserve space for 3 extra pheaders. Use the expanded count (PHs.size())
+    // rather than the raw 16-bit e_phnum, which is the PN_XNUM sentinel for
+    // extended-count inputs.
+    unsigned Phnum = PHs.size();
     Phnum += 3;
 
     // Reserve two more pheaders to avoid having writeable and executable
@@ -1608,6 +1811,12 @@ void RewriteInstance::discoverBOLTReserved() {
   PHDRTableAddress = 0;
   NewTextSegmentAddress = 0;
   NewTextSegmentOffset = 0;
+  // Reserved space means no new text segment is emitted for new code; the
+  // -use-gnu-stack decision made after section allocation will observe
+  // BC->BOLTReserved and fall back.
+  BC->PHDRTableShift = 0;
+  GnuStackPreserve = false;
+  GnuStackFallbackReason = "reserved space is used";
   NextAvailableAddress = BC->BOLTReserved.start();
 }
 
@@ -2754,13 +2963,6 @@ void RewriteInstance::adjustCommandLineOptions() {
     opts::HotText = false;
   }
 
-  if (opts::Instrument && opts::UseGnuStack) {
-    BC->errs() << "BOLT-ERROR: cannot avoid having writeable and executable "
-                  "segment in instrumented binary if program headers will be "
-                  "updated in place\n";
-    exit(1);
-  }
-
   if (opts::Instrument && opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT &&
       !BC->HasInterpHeader && !BC->IsStaticExecutable) {
     BC->errs()
@@ -2856,6 +3058,266 @@ void RewriteInstance::adjustCommandLineOptions() {
     opts::SimplifyRODataLoads = false;
     BC->outs() << "BOLT-INFO: simplify rodata loads pass is disabled\n";
   }
+}
+
+void RewriteInstance::updateGnuStackShift() {
+  GnuStackPreserve = false;
+  BC->PHDRTableShift = 0;
+  GnuStackFallbackReason = GnuStackGeometryFallbackReason;
+  if (!opts::UseGnuStack || BC->IsLinuxKernel)
+    return;
+  if (!BC->BOLTReserved.empty()) {
+    GnuStackFallbackReason = "reserved space is used";
+    return;
+  }
+  if (!GnuStackCanGrow)
+    return; // Reason recorded in discoverStorage().
+  // Only query the (expensive) pending .eh_frame_hdr once the preserve
+  // decision can actually be taken.
+  const bool HasPendingEHFrameHdr = willAllocateEHFrameHdr();
+  // No new PT_LOAD is emitted: leave the input layout untouched.
+  if (!NewTextSegmentSize && !NewWritableSegmentSize && !HasPendingEHFrameHdr) {
+    GnuStackFallbackReason = "no new segments are added";
+    return;
+  }
+  unsigned NewSegmentCount = 0;
+  if (NewTextSegmentSize)
+    NewSegmentCount += opts::Instrument ? 3 : 1;
+  if (NewWritableSegmentSize)
+    ++NewSegmentCount;
+  // A pending .eh_frame_hdr only forms its own PT_LOAD when it is not folded
+  // into an existing new text or writable segment.
+  else if (!NewTextSegmentSize && HasPendingEHFrameHdr)
+    ++NewSegmentCount;
+  if (GnuStackInputPhnum + NewSegmentCount >= ELF::PN_XNUM) {
+    GnuStackFallbackReason = "too many program headers";
+    return;
+  }
+  GnuStackTableSize =
+      (GnuStackInputPhnum + NewSegmentCount) * GnuStackTableEntrySize;
+  if (!GnuStackTableOffset ||
+      GnuStackTableOffset > UINT64_MAX - GnuStackTableSize) {
+    GnuStackFallbackReason = "program header table offset overflow";
+    return;
+  }
+  const uint64_t TableEnd = GnuStackTableOffset + GnuStackTableSize;
+  // The grown table's address range must not overlap the next input PT_LOAD
+  // (when one is above the file-header segment) nor the new text segment
+  // (which is the only relevant bound for single-PT_LOAD inputs).
+  uint64_t NewSegmentLimit = NewTextSegmentAddress;
+  if (GnuStackNextLoadVAddr &&
+      (!NewSegmentLimit || GnuStackNextLoadVAddr < NewSegmentLimit))
+    NewSegmentLimit = GnuStackNextLoadVAddr;
+  if (NewSegmentLimit && TableEnd > UINT64_MAX - GnuStackFirstLoadVAddr) {
+    GnuStackFallbackReason = "program header table address overflow";
+    return;
+  }
+  if (NewSegmentLimit) {
+    const uint64_t TableEndAddress = GnuStackFirstLoadVAddr + TableEnd;
+    if (TableEndAddress > UINT64_MAX - (BC->RegularPageSize - 1)) {
+      GnuStackFallbackReason = "program header table address overflow";
+      return;
+    }
+    // Loaders map at page granularity, so the grown table must not share a
+    // page with a later segment unless that segment maps the same file page.
+    if (alignTo(TableEndAddress, BC->RegularPageSize) > NewSegmentLimit) {
+      GnuStackFallbackReason =
+          "not enough address space before the next segment";
+      return;
+    }
+  }
+  // No other PT_LOAD may overlap the address range the file-header PT_LOAD
+  // will be extended to cover (e.g. a sibling sharing p_vaddr).
+  bool LoadOverlapsTable = false;
+  if (TableEnd > UINT64_MAX - GnuStackFirstLoadVAddr) {
+    LoadOverlapsTable = true;
+  } else {
+    const uint64_t TableEndVA = GnuStackFirstLoadVAddr + TableEnd;
+    const uint64_t TableStartVA = GnuStackFirstLoadVAddr;
+    for (const SegmentInfo &SI : BC->InputSegments) {
+      if (SI.FileOffset == 0 && SI.Address == GnuStackFirstLoadVAddr)
+        continue;
+      if (SI.Address >= TableEndVA)
+        continue;
+      const bool Overlaps = SI.Address >= TableStartVA
+                                ? SI.Size > 0
+                                : SI.Size > TableStartVA - SI.Address;
+      if (Overlaps) {
+        LoadOverlapsTable = true;
+        break;
+      }
+    }
+  }
+  if (LoadOverlapsTable) {
+    GnuStackFallbackReason =
+        "a PT_LOAD overlaps the grown program header table";
+    return;
+  }
+  uint64_t Shift = 0;
+  if (GnuStackNextLoadOffset && TableEnd > GnuStackNextLoadOffset) {
+    // Move every byte from the end of the file-header PT_LOAD past the grown
+    // table. Besides making room for the table before the next PT_LOAD, this
+    // ensures gap-resident content shifted as a block (see rewriteFile()) is
+    // not placed under the table.
+    const uint64_t Needed = TableEnd - GnuStackFirstLoadEnd;
+    if (GnuStackShiftAlign && Needed > UINT64_MAX - (GnuStackShiftAlign - 1)) {
+      GnuStackFallbackReason = "program header table shift overflow";
+      return;
+    }
+    Shift = alignTo(Needed, GnuStackShiftAlign);
+    if (Shift && (NewTextSegmentOffset > UINT64_MAX - Shift ||
+                  FirstNonAllocatableOffset > UINT64_MAX - Shift)) {
+      GnuStackFallbackReason = "program header table shift overflow";
+      return;
+    }
+  }
+  BC->PHDRTableShift = Shift;
+  // Reject if gap-resident data would end up under the table or straddles
+  // the file-header PT_LOAD boundary (offset-based helpers classify gap data
+  // by its start offset).
+  auto overlapsTable = [&](uint64_t Off, uint64_t Size) {
+    if (!Size || Off >= TableEnd)
+      return false;
+    if (Off >= GnuStackTableOffset)
+      return true;
+    return Size > GnuStackTableOffset - Off;
+  };
+  auto gapConflict = [&](uint64_t Off, uint64_t Size,
+                         bool EnforcePrefixBound) -> const char * {
+    if (Off < GnuStackFirstLoadEnd && Size > GnuStackFirstLoadEnd - Off)
+      return "gap data straddles the first PT_LOAD file range";
+    if (Off < GnuStackFirstLoadEnd)
+      return overlapsTable(Off, Size)
+                 ? "gap data overlaps the program header table"
+                 : nullptr;
+    // Allocatable gap sections (EnforcePrefixBound) are not re-emitted, so
+    // they must stay inside the allocatable prefix copy. Their shifted
+    // destination is checked against the grown table below.
+    if (EnforcePrefixBound && (Off >= FirstNonAllocatableOffset ||
+                               Size > FirstNonAllocatableOffset - Off))
+      return "gap data lies beyond the shifted allocatable prefix";
+    if (Off > UINT64_MAX - BC->PHDRTableShift ||
+        overlapsTable(Off + BC->PHDRTableShift, Size))
+      return "gap data overlaps the program header table";
+    return nullptr;
+  };
+  for (const SegmentInfo &GH : GnuStackGapHeaders) {
+    if (const char *Reason = gapConflict(GH.FileOffset, GH.FileSize,
+                                         /*EnforcePrefixBound=*/false)) {
+      BC->PHDRTableShift = 0;
+      GnuStackFallbackReason = Reason;
+      return;
+    }
+  }
+  for (const std::pair<uint64_t, uint64_t> &Range : GnuStackGapSections) {
+    if (const char *Reason = gapConflict(Range.first, Range.second,
+                                         /*EnforcePrefixBound=*/true)) {
+      BC->PHDRTableShift = 0;
+      GnuStackFallbackReason = Reason;
+      return;
+    }
+  }
+  // Raw gap-header payloads (not backed by a section) are only preserved by
+  // the copied allocatable prefix. Reject if their shifted range would leave
+  // the prefix where later segment/non-allocatable writers could overwrite it.
+  const uint64_t PrefixEndAfterShift = FirstNonAllocatableOffset + Shift;
+  for (const std::pair<uint64_t, uint64_t> &Range : GnuStackRawGapRanges) {
+    uint64_t Out = Range.first;
+    if (Out >= GnuStackFirstLoadEnd) {
+      if (Out > UINT64_MAX - Shift) {
+        BC->PHDRTableShift = 0;
+        GnuStackFallbackReason =
+            "gap-resident header data lies outside the allocatable prefix";
+        return;
+      }
+      Out += Shift;
+    }
+    if (Out >= PrefixEndAfterShift ||
+        Range.second > PrefixEndAfterShift - Out) {
+      BC->PHDRTableShift = 0;
+      GnuStackFallbackReason =
+          "gap-resident header data lies outside the allocatable prefix";
+      return;
+    }
+  }
+  uint64_t ShiftedTextOffset = NewTextSegmentOffset;
+  if (Shift) {
+    // Keep the new text segment's p_vaddr % p_align == p_offset % p_align
+    // invariant: it is emitted with p_align == BC->PageAlign.
+    const uint64_t Shifted = NewTextSegmentOffset + Shift;
+    if (Shifted > UINT64_MAX - (BC->PageAlign - 1)) {
+      BC->PHDRTableShift = 0;
+      GnuStackFallbackReason = "program header table shift overflow";
+      return;
+    }
+    ShiftedTextOffset = alignTo(Shifted, BC->PageAlign);
+  }
+  if (ShiftedTextOffset < TableEnd) {
+    if (TableEnd > UINT64_MAX - (BC->PageAlign - 1)) {
+      BC->PHDRTableShift = 0;
+      GnuStackFallbackReason = "program header table shift overflow";
+      return;
+    }
+    ShiftedTextOffset = alignTo(TableEnd, BC->PageAlign);
+  }
+  NewTextSegmentOffset = ShiftedTextOffset;
+  FirstNonAllocatableOffset += Shift;
+  GnuStackPreserve = true;
+  GnuStackFallbackReason = nullptr;
+}
+
+uint64_t RewriteInstance::getOutputFileOffsetForFunction(
+    const BinaryFunction &Function) const {
+  if (!BC->PHDRTableShift)
+    return Function.getFileOffset();
+  // Resolve using both the input address and file offset first: duplicate
+  // p_vaddr PT_LOADs can share the address range while mapping different file
+  // offsets, and getFileOffsetForAddress() alone cannot disambiguate them.
+  auto mapAddressAndFileOffset = [&](uint64_t Addr,
+                                     uint64_t InOff) -> uint64_t {
+    if (!Addr || !InOff)
+      return 0;
+    for (const SegmentInfo &SI : BC->InputSegments) {
+      if (Addr < SI.Address)
+        continue;
+      const uint64_t Delta = Addr - SI.Address;
+      if (Delta >= SI.Size)
+        continue;
+      if (InOff < SI.FileOffset || InOff - SI.FileOffset != Delta)
+        continue;
+      return InOff + (SI.FileOffset ? BC->PHDRTableShift : 0);
+    }
+    return 0;
+  };
+  if (const uint64_t Off = mapAddressAndFileOffset(Function.getAddress(),
+                                                   Function.getFileOffset()))
+    return Off;
+  if (const uint64_t Off = mapAddressAndFileOffset(Function.getOutputAddress(),
+                                                   Function.getFileOffset()))
+    return Off;
+  // Resolve the original body location from its input file offset before the
+  // address-only fallback: getFileOffsetForAddress() assumes p_offset is
+  // affine in p_vaddr, which does not hold for a non-affine section.
+  if (const uint64_t Off =
+          BC->getOutputFileOffsetForInputOffset(Function.getFileOffset()))
+    return Off;
+  // Prefer mapping the input address; injected functions have no input address
+  // and store the target in OutputAddress (either an input address for patch
+  // functions or an address in the new segment).
+  auto mapAddress = [&](uint64_t Addr) -> uint64_t {
+    if (!Addr)
+      return 0;
+    if (NewTextSegmentAddress && Addr >= NewTextSegmentAddress)
+      return Addr - NewTextSegmentAddress + NewTextSegmentOffset;
+    if (const uint64_t Off = BC->getFileOffsetForAddress(Addr))
+      return Off;
+    return 0;
+  };
+  if (const uint64_t Off = mapAddress(Function.getAddress()))
+    return Off;
+  if (const uint64_t Off = mapAddress(Function.getOutputAddress()))
+    return Off;
+  return 0;
 }
 
 namespace {
@@ -4508,6 +4970,79 @@ void RewriteInstance::emitAndLink() {
     BC->outs() << "BOLT-INFO: cache metrics after emitting functions:\n";
     CacheMetrics::printAll(BC->outs(), BC->getAllBinaryFunctions());
   }
+
+  // Finalize the -use-gnu-stack layout now that all sections (including any
+  // runtime-library sections) have been allocated, and recompute section file
+  // offsets that depend on the shift decision.
+  const uint64_t OldTextSegmentOffset = NewTextSegmentOffset;
+  updateGnuStackShift();
+  const bool LayoutChanged =
+      BC->PHDRTableShift || NewTextSegmentOffset != OldTextSegmentOffset;
+  // Reject any -use-gnu-stack fallback that cannot reuse the single
+  // PT_GNU_STACK slot before rewriteFile() creates the output file, so a
+  // failed run never leaves a partially written binary on disk.
+  if (opts::UseGnuStack && !BC->IsLinuxKernel && !GnuStackPreserve) {
+    unsigned NewSegmentCount = 0;
+    if (NewTextSegmentSize)
+      NewSegmentCount += opts::Instrument ? 3 : 1;
+    if (NewWritableSegmentSize)
+      ++NewSegmentCount;
+    else if (!NewTextSegmentSize && willAllocateEHFrameHdr())
+      ++NewSegmentCount;
+    if (NewSegmentCount &&
+        (opts::Instrument || NewSegmentCount > 1 || !GnuStackHasHeader)) {
+      BC->errs() << "BOLT-ERROR: -use-gnu-stack cannot add " << NewSegmentCount
+                 << " new PT_LOAD segment(s) without preserving PT_GNU_STACK";
+      if (GnuStackFallbackReason)
+        BC->errs() << " (" << GnuStackFallbackReason << ")";
+      BC->errs() << "\n";
+      exit(1);
+    }
+  }
+  // Recompute offsets when the layout changed (a segment shift, or the new
+  // text segment offset was bumped to clear the grown table). A section
+  // relocated to a new segment keeps its output-address-derived offset; an
+  // in-place section moves with its (shifted) input segment.
+  if (LayoutChanged) {
+    for (BinarySection &Section : BC->allocatableSections()) {
+      if (Section.isLinkOnly())
+        continue;
+      if (Section.hasSectionRef()) {
+        if (!Section.hasValidSectionID())
+          continue;
+        if (Section.getOutputAddress() &&
+            Section.getOutputAddress() != Section.getAddress())
+          Section.setOutputFileOffset(
+              getFileOffsetForAddress(Section.getOutputAddress()));
+        else
+          Section.setOutputFileOffset(BC->getOutputFileOffsetForSection(
+              Section.getAddress(), Section.getInputFileOffset()));
+      } else if (Section.getOutputAddress()) {
+        if (NewTextSegmentAddress &&
+            Section.getOutputAddress() >= NewTextSegmentAddress)
+          Section.setOutputFileOffset(
+              getFileOffsetForAddress(Section.getOutputAddress()));
+        else if (Section.getOutputFileOffset())
+          // In-place regenerated sections (tryRewriteSection()) or old-text
+          // code sections keep the unshifted input offset as the input key.
+          Section.setOutputFileOffset(BC->getOutputFileOffsetForSection(
+              Section.getOutputAddress(), Section.getOutputFileOffset()));
+      }
+    }
+    if (!BC->HasRelocations) {
+      // Refresh only the split (cold) fragments, whose FileOffset already
+      // stores an output offset computed before the shift decision. The main
+      // fragment keeps its input offset so getOutputFileOffsetForFunction()
+      // applies PHDRTableShift exactly once.
+      for (BinaryFunction *BF : BC->getAllBinaryFunctions())
+        for (FunctionFragment &FF : BF->getLayout().getSplitFragments())
+          if (FF.getFileOffset() && FF.getAddress()) {
+            if (const uint64_t NewOffset =
+                    getFileOffsetForAddress(FF.getAddress()))
+              FF.setFileOffset(NewOffset);
+          }
+    }
+  }
 }
 
 void RewriteInstance::finalizeMetadataPreEmit() {
@@ -4870,7 +5405,8 @@ void RewriteInstance::mapAllocatableSections(
                  << " in-place\n";
 
       NewSection.setOutputAddress(OldSection.getAddress());
-      NewSection.setOutputFileOffset(OldSection.getInputFileOffset());
+      NewSection.setOutputFileOffset(BC->getOutputFileOffsetForSection(
+          OldSection.getAddress(), OldSection.getInputFileOffset()));
       MapSection(NewSection, OldSection.getAddress());
 
       // Pad contents with zeros.
@@ -4931,7 +5467,8 @@ void RewriteInstance::mapAllocatableSections(
                  << " to 0x" << Twine::utohexstr(Section.getAddress()) << '\n';
         });
         Section.setOutputAddress(Section.getAddress());
-        Section.setOutputFileOffset(Section.getInputFileOffset());
+        Section.setOutputFileOffset(BC->getOutputFileOffsetForSection(
+            Section.getAddress(), Section.getInputFileOffset()));
         MapSection(Section, Section.getAddress());
       } else {
         uint64_t Alignment = Section.getAlignment();
@@ -5054,25 +5591,50 @@ void RewriteInstance::patchELFPHDRTable(ELFObjectFile<ELFT> *File) {
   const ELFFile<ELFT> &Obj = File->getELFFile();
   raw_fd_ostream &OS = Out->os();
 
-  Phnum = Obj.getHeader().e_phnum;
+  auto InputPhdrs = cantFail(Obj.program_headers());
+  // program_headers() already returns the real (PN_XNUM-expanded) count; using
+  // the raw e_phnum would store the 0xffff sentinel for extended counts.
+  Phnum = InputPhdrs.size();
 
-  if (BC->NewSegments.empty() && BC->BOLTReserved.empty()) {
+  if (BC->NewSegments.empty() && BC->BOLTReserved.empty() &&
+      !BC->PHDRTableShift && GnuStackGapHeaders.empty()) {
     BC->outs() << "BOLT-INFO: not adding new segments\n";
     return;
   }
 
-  if (opts::UseGnuStack) {
-    assert(!PHDRTableAddress && "unexpected address for program header table");
+  // -use-gnu-stack grows the program header table in the file-header PT_LOAD
+  // (preserving PT_GNU_STACK) when updateGnuStackShift() decided that is
+  // possible (GnuStackPreserve); it also shifted the segments after the first
+  // one down in the file when the table did not fit. Otherwise fall back to the
+  // historical behavior of reusing the PT_GNU_STACK slot for the new PT_LOAD,
+  // which drops PT_GNU_STACK and breaks dlopen on glibc 2.41+.
+  const bool PreserveGnuStack = GnuStackPreserve;
+  bool SkippedGnuStack = false;
+  if (opts::UseGnuStack && !PreserveGnuStack && !BC->NewSegments.empty()) {
+    // Only the PT_GNU_STACK slot is available for reuse.
     if (BC->NewSegments.size() > 1) {
-      BC->errs() << "BOLT-ERROR: unable to add writable segment\n";
+      BC->errs() << "BOLT-ERROR: -use-gnu-stack cannot add "
+                 << BC->NewSegments.size()
+                 << " new PT_LOAD segments without preserving PT_GNU_STACK";
+      if (GnuStackFallbackReason)
+        BC->errs() << " (" << GnuStackFallbackReason << ")";
+      BC->errs() << "\n";
       exit(1);
     }
   } else {
     Phnum += BC->NewSegments.size();
   }
 
-  if (!PHDRTableOffset)
+  if (PreserveGnuStack) {
+    PHDRTableOffset = GnuStackTableOffset;
+    PHDRTableAddress = GnuStackTableOffset + GnuStackFirstLoadVAddr;
+    if (BC->PHDRTableShift)
+      BC->outs() << "BOLT-INFO: shifting segments by 0x"
+                 << Twine::utohexstr(BC->PHDRTableShift)
+                 << " to make room for the program header table\n";
+  } else if (!PHDRTableOffset) {
     PHDRTableOffset = Obj.getHeader().e_phoff;
+  }
 
   const uint64_t SavedPos = OS.tell();
   OS.seek(PHDRTableOffset);
@@ -5100,15 +5662,114 @@ void RewriteInstance::patchELFPHDRTable(ELFObjectFile<ELFT> *File) {
   // order required by the ELF specification.
   SmallVector<PhdrTy, 16> Phdrs;
 
-  bool SkippedGnuStack = false;
-  for (const PhdrTy &Phdr : cantFail(Obj.program_headers())) {
+  // Return the shifted file offset for a header described by \p POffset and
+  // \p VAddr. Match against InputSegments (not the p_vaddr-keyed
+  // SegmentMapInfo, which collapses colliding PT_LOADs).
+  auto shiftedOffset = [&](uint64_t POffset, uint64_t VAddr) -> uint64_t {
+    if (!BC->PHDRTableShift)
+      return POffset;
+    for (const SegmentInfo &SI : BC->InputSegments) {
+      if (VAddr < SI.Address)
+        continue;
+      const uint64_t Delta = VAddr - SI.Address;
+      if (Delta >= SI.Size)
+        continue;
+      if (POffset < SI.FileOffset || POffset - SI.FileOffset != Delta)
+        continue;
+      return POffset + (SI.FileOffset ? BC->PHDRTableShift : 0);
+    }
+    // Bound the fallback by the copied allocatable prefix: bytes at or past
+    // FirstNonAllocatableOffset - PHDRTableShift were not moved by
+    // rewriteFile(), so shifting their p_offset would point at unrelated data.
+    if (POffset >= GnuStackFirstLoadEnd &&
+        POffset < FirstNonAllocatableOffset - BC->PHDRTableShift)
+      return POffset + BC->PHDRTableShift;
+    return POffset;
+  };
+
+  auto isCoveredByPTLoad = [&](uint64_t Off, uint64_t Size) {
+    for (const SegmentInfo &SI : BC->InputSegments) {
+      if (Off < SI.FileOffset || Off - SI.FileOffset > SI.FileSize)
+        continue;
+      if (Size <= SI.FileSize - (Off - SI.FileOffset))
+        return true;
+    }
+    return false;
+  };
+
+  // rewriteNoteSections() re-emits non-allocatable sections at new offsets and
+  // runs before this function, so point gap-resident headers that reference a
+  // section at the section's new output location instead of a shifted input
+  // copy.
+  auto getSectionBackedOffset = [&](const PhdrTy &Phdr) -> uint64_t {
+    const uint64_t Off = static_cast<uint64_t>(Phdr.p_offset);
+    const uint64_t Size = static_cast<uint64_t>(Phdr.p_filesz);
+    if (!Size)
+      return 0;
+    for (const typename ELFT::Shdr &Shdr : cantFail(Obj.sections())) {
+      if (Shdr.sh_type == ELF::SHT_NULL || Shdr.sh_type == ELF::SHT_NOBITS ||
+          Shdr.sh_size < Size)
+        continue;
+      const uint64_t SecOff = static_cast<uint64_t>(Shdr.sh_offset);
+      if (Off < SecOff || Off - SecOff > Shdr.sh_size ||
+          Size > Shdr.sh_size - (Off - SecOff))
+        continue;
+      BinarySection *BSec =
+          BC->getSectionForSectionRef(File->toSectionRef(&Shdr));
+      if (!BSec)
+        continue;
+      const uint64_t OutOff = BSec->getOutputFileOffset();
+      const uint64_t Delta = Off - SecOff;
+      if (!OutOff || OutOff > UINT64_MAX - Delta)
+        continue;
+      return OutOff + Delta;
+    }
+    return 0;
+  };
+
+  for (const PhdrTy &Phdr : InputPhdrs) {
     PhdrTy NewPhdr = Phdr;
+    // Program headers that point into a segment moved down in the file need
+    // their file offset shifted too. PT_PHDR recomputes p_offset below from the
+    // relocated table. Gap-resident non-PT_LOAD headers are redirected to
+    // their re-emitted section (rewriteNoteSections() runs before this) even
+    // when PT_GNU_STACK is not preserved.
+    if (Phdr.p_type != ELF::PT_PHDR) {
+      const uint64_t POffset = static_cast<uint64_t>(Phdr.p_offset);
+      const uint64_t PSize = static_cast<uint64_t>(Phdr.p_filesz);
+      if (Phdr.p_type != ELF::PT_LOAD && PSize &&
+          !isCoveredByPTLoad(POffset, PSize)) {
+        if (const uint64_t SecOff = getSectionBackedOffset(Phdr)) {
+          NewPhdr.p_offset = SecOff;
+        } else if (BC->PHDRTableShift) {
+          NewPhdr.p_offset =
+              shiftedOffset(POffset, static_cast<uint64_t>(Phdr.p_vaddr));
+        }
+      } else if (BC->PHDRTableShift) {
+        NewPhdr.p_offset =
+            shiftedOffset(POffset, static_cast<uint64_t>(Phdr.p_vaddr));
+      }
+    }
     switch (Phdr.p_type) {
     case ELF::PT_LOAD: {
       // Mark segment as executable if it contains BOLTReserved space.
       AddressRange Seg(Phdr.p_vaddr, Phdr.p_vaddr + Phdr.p_memsz);
       if (!BC->BOLTReserved.empty() && Seg.contains(BC->BOLTReserved))
         NewPhdr.p_flags |= ELF::PF_X;
+      if (PreserveGnuStack && static_cast<uint64_t>(Phdr.p_offset) == 0 &&
+          static_cast<uint64_t>(Phdr.p_vaddr) == GnuStackFirstLoadVAddr &&
+          static_cast<uint64_t>(Phdr.p_filesz) == GnuStackFirstLoadEnd) {
+        // Extend the file-header segment to cover the grown table.
+        const uint64_t TableEndOffset =
+            PHDRTableOffset + sizeof(PhdrTy) * Phnum;
+        const uint64_t TableEndAddress =
+            PHDRTableAddress + sizeof(PhdrTy) * Phnum;
+        NewPhdr.p_filesz =
+            std::max(static_cast<uint64_t>(NewPhdr.p_filesz), TableEndOffset);
+        NewPhdr.p_memsz =
+            std::max(static_cast<uint64_t>(NewPhdr.p_memsz),
+                     TableEndAddress - static_cast<uint64_t>(Phdr.p_vaddr));
+      }
       break;
     }
     case ELF::PT_PHDR:
@@ -5134,22 +5795,30 @@ void RewriteInstance::patchELFPHDRTable(ELFObjectFile<ELFT> *File) {
       break;
     }
     case ELF::PT_GNU_STACK:
-      if (opts::UseGnuStack) {
-        assert(BC->NewSegments.size() == 1 &&
-               "Expected exactly one new segment");
+      // No room to grow the table: reuse this slot for the new PT_LOAD,
+      // dropping PT_GNU_STACK (historical behavior).
+      if (opts::UseGnuStack && !PreserveGnuStack && !BC->NewSegments.empty()) {
         SkippedGnuStack = true;
-        continue; // Remove; new PT_LOAD will be added after existing ones.
+        continue;
       }
       break;
     }
     Phdrs.push_back(NewPhdr);
   }
 
-  if (opts::UseGnuStack && !SkippedGnuStack) {
+  if (opts::UseGnuStack && !PreserveGnuStack && !BC->NewSegments.empty() &&
+      !SkippedGnuStack) {
     BC->errs()
         << "BOLT-ERROR: could not find PT_GNU_STACK program header to modify\n";
     exit(1);
   }
+  if (SkippedGnuStack)
+    BC->errs() << "BOLT-WARNING: -use-gnu-stack cannot preserve PT_GNU_STACK ("
+               << (GnuStackFallbackReason
+                       ? GnuStackFallbackReason
+                       : "not enough room in the first program "
+                         "header segment")
+               << "); falling back to dropping PT_GNU_STACK\n";
 
   // Insert new PT_LOAD segments right after the last existing PT_LOAD to
   // maintain ascending p_vaddr order.
@@ -5490,6 +6159,21 @@ RewriteInstance::getOutputSections(ELFObjectFile<ELFT> *File,
       continue;
 
     addSection(Section, *BinSec);
+    // The output file offset may differ from the input offset when the
+    // segments after the file-header segment were shifted to make room for the
+    // program header table. A section relocated to a new segment keeps its
+    // output-address-derived offset; an in-place section moves with its
+    // (shifted) input segment.
+    if (BC->PHDRTableShift) {
+      if (BinSec->getOutputAddress() &&
+          BinSec->getOutputAddress() != BinSec->getAddress())
+        OutputSections.back().second.sh_offset =
+            getFileOffsetForAddress(BinSec->getOutputAddress());
+      else
+        OutputSections.back().second.sh_offset =
+            BC->getOutputFileOffsetForSection(Section.sh_addr,
+                                              Section.sh_offset);
+    }
   }
 
   for (BinarySection &Section : BC->allocatableSections()) {
@@ -5686,6 +6370,11 @@ void RewriteInstance::patchELFSectionHeaderTable(ELFObjectFile<ELFT> *File) {
   uint64_t SHTOffset = OS.tell();
   SHTOffset = appendPadding(OS, SHTOffset, 16);
 
+  // For extended program-header counts, carry the real count in section
+  // header 0's sh_info while e_phnum holds the PN_XNUM sentinel.
+  if (Phnum >= ELF::PN_XNUM)
+    OutputSections[0].sh_info = Phnum;
+
   // Write all section header entries while patching section references.
   for (ELFShdrTy &Section : OutputSections) {
     Section.sh_link = NewSectionIndex[Section.sh_link];
@@ -5712,7 +6401,10 @@ void RewriteInstance::patchELFSectionHeaderTable(ELFObjectFile<ELFT> *File) {
   }
   if (PHDRTableOffset) {
     NewEhdr.e_phoff = PHDRTableOffset;
-    NewEhdr.e_phnum = Phnum;
+    // Encode extended program-header counts via PN_XNUM: the 16-bit e_phnum
+    // field holds the 0xffff sentinel and shdr[0].sh_info the real count.
+    NewEhdr.e_phnum =
+        Phnum < ELF::PN_XNUM ? Phnum : static_cast<unsigned>(ELF::PN_XNUM);
   }
   NewEhdr.e_shoff = SHTOffset;
   NewEhdr.e_shnum = OutputSections.size();
@@ -6228,7 +6920,10 @@ void RewriteInstance::patchELFSymTabs(ELFObjectFile<ELFT> *File) {
         /*IsDynSym=*/true, *DynSymSection, NewSectionIndex,
         [&](size_t Offset, const ELFSymTy &Sym) {
           safePWrite(Out->os(), reinterpret_cast<const char *>(&Sym),
-                     sizeof(ELFSymTy), DynSymSection->sh_offset + Offset);
+                     sizeof(ELFSymTy),
+                     BC->getOutputFileOffsetForSection(
+                         DynSymSection->sh_addr + Offset,
+                         DynSymSection->sh_offset + Offset));
         },
         [](StringRef) -> size_t { return 0; });
   }
@@ -6335,7 +7030,24 @@ void RewriteInstance::patchELFAllocatableRelrSection(
       RelOffset = RelOffset == 0 ? SectionAddress + Rel.Offset : RelOffset;
       assert((RelOffset & 1) == 0 && "Wrong relocation offset");
       RelOffsets.emplace(RelOffset);
-      FixAddend(Section, Rel, getFileOffsetForAddress(RelOffset));
+      uint64_t FixupFileOffset;
+      const uint64_t SectionSize =
+          std::max(Section.getSize(), Section.getOutputSize());
+      if (RelOffset >= SectionAddress &&
+          RelOffset - SectionAddress < SectionSize) {
+        // The section may carry only dynamic (RELR) relocations and therefore
+        // never be mapped, leaving OutputFileOffset unset; derive its (shifted)
+        // offset from the input location instead.
+        const uint64_t SectionFileOffset =
+            Section.getOutputFileOffset()
+                ? Section.getOutputFileOffset()
+                : BC->getOutputFileOffsetForSection(
+                      Section.getAddress(), Section.getInputFileOffset());
+        FixupFileOffset = SectionFileOffset + (RelOffset - SectionAddress);
+      } else {
+        FixupFileOffset = getFileOffsetForAddress(RelOffset);
+      }
+      FixAddend(Section, Rel, FixupFileOffset);
     }
   }
 
@@ -6343,7 +7055,8 @@ void RewriteInstance::patchELFAllocatableRelrSection(
       BC->getSectionForAddress(*DynamicRelrAddress);
   assert(Section && "cannot get .relr.dyn section");
   assert(Section->isRelr() && "Expected section to be SHT_RELR type");
-  uint64_t RelrDynOffset = Section->getInputFileOffset();
+  uint64_t RelrDynOffset = BC->getOutputFileOffsetForSection(
+      *DynamicRelrAddress, Section->getInputFileOffset());
   const uint64_t RelrDynEndOffset = RelrDynOffset + Section->getSize();
 
   auto WriteRelr = [&](uint64_t Value) {
@@ -6398,7 +7111,8 @@ RewriteInstance::patchELFAllocatableRelaSections(ELFObjectFile<ELFT> *File) {
                                    uint64_t &End) {
     ErrorOr<BinarySection &> Section = BC->getSectionForAddress(Address);
     assert(Section && "cannot get relocation section");
-    Start = Section->getInputFileOffset();
+    Start = BC->getOutputFileOffsetForSection(Address,
+                                              Section->getInputFileOffset());
     End = Start + Section->getSize();
   };
 
@@ -6538,6 +7252,7 @@ void RewriteInstance::patchELFGOT(ELFObjectFile<ELFT> *File) {
   }
 
   StringRef GOTContents = cantFail(GOTSection.getContents());
+  const uint64_t GOTAddress = GOTSection.getAddress();
   for (const uint64_t *GOTEntry =
            reinterpret_cast<const uint64_t *>(GOTContents.data());
        GOTEntry < reinterpret_cast<const uint64_t *>(GOTContents.data() +
@@ -6547,9 +7262,14 @@ void RewriteInstance::patchELFGOT(ELFObjectFile<ELFT> *File) {
       LLVM_DEBUG(dbgs() << "BOLT-DEBUG: patching GOT entry 0x"
                         << Twine::utohexstr(*GOTEntry) << " with 0x"
                         << Twine::utohexstr(NewAddress) << '\n');
-      safePWrite(
-          OS, reinterpret_cast<const char *>(&NewAddress), sizeof(NewAddress),
+      const uint64_t EntryAddress =
+          GOTAddress +
+          (reinterpret_cast<const char *>(GOTEntry) - GOTContents.data());
+      const uint64_t EntryOffset = BC->getOutputFileOffsetForSection(
+          EntryAddress,
           reinterpret_cast<const char *>(GOTEntry) - File->getData().data());
+      safePWrite(OS, reinterpret_cast<const char *>(&NewAddress),
+                 sizeof(NewAddress), EntryOffset);
     }
   }
 }
@@ -6570,7 +7290,8 @@ void RewriteInstance::patchELFDynamic(ELFObjectFile<ELFT> *File) {
   const Elf_Phdr *DynamicPhdr = nullptr;
   for (const Elf_Phdr &Phdr : cantFail(Obj.program_headers())) {
     if (Phdr.p_type == ELF::PT_DYNAMIC) {
-      DynamicOffset = Phdr.p_offset;
+      DynamicOffset =
+          BC->getOutputFileOffsetForSection(Phdr.p_vaddr, Phdr.p_offset);
       DynamicPhdr = &Phdr;
       assert(Phdr.p_memsz == Phdr.p_filesz && "dynamic sizes should match");
       break;
@@ -6855,6 +7576,15 @@ void RewriteInstance::rewriteFunctionsInPlace(raw_fd_ostream &OS) {
       continue;
     }
 
+    // The function's file offset follows its (unchanged) input address in the
+    // output file, which is shifted when -use-gnu-stack made room for the
+    // program header table. Injected functions have no input address, so keep
+    // their pre-assigned file offset.
+    const uint64_t FunctionFileOffset =
+        getOutputFileOffsetForFunction(*Function);
+    if (!FunctionFileOffset)
+      continue;
+
     OverwrittenScore += Function->getFunctionScore();
     ++CountOverwrittenFunctions;
 
@@ -6863,12 +7593,12 @@ void RewriteInstance::rewriteFunctionsInPlace(raw_fd_ostream &OS) {
       BC->outs() << "BOLT: rewriting function \"" << *Function << "\"\n";
 
     safePWrite(OS, reinterpret_cast<char *>(Function->getImageAddress()),
-               Function->getImageSize(), Function->getFileOffset());
+               Function->getImageSize(), FunctionFileOffset);
 
     // Write nops at the end of the function.
     if (Function->getMaxSize() != std::numeric_limits<uint64_t>::max()) {
       uint64_t Pos = OS.tell();
-      OS.seek(Function->getFileOffset() + Function->getImageSize());
+      OS.seek(FunctionFileOffset + Function->getImageSize());
       BC->MAB->writeNopData(
           OS, Function->getMaxSize() - Function->getImageSize(), &*BC->STI);
 
@@ -6917,8 +7647,13 @@ RewriteInstance::getReusedInputFileRange() const {
     return std::make_pair(Start, End);
   };
 
-  if (opts::UseOldText)
-    return makeRange(BC->OldTextSectionOffset, BC->OldTextSectionSize);
+  if (opts::UseOldText) {
+    uint64_t Start = BC->OldTextSectionOffset;
+    if (BC->PHDRTableShift)
+      Start = BC->getOutputFileOffsetForSection(BC->OldTextSectionAddress,
+                                                BC->OldTextSectionOffset);
+    return makeRange(Start, BC->OldTextSectionSize);
+  }
 
   return std::nullopt;
 }
@@ -6995,7 +7730,41 @@ void RewriteInstance::rewriteFile() {
   raw_fd_ostream &OS = Out->os();
 
   // Copy allocatable part of the input.
-  OS << InputFile->getData().substr(0, FirstNonAllocatableOffset);
+  if (BC->PHDRTableShift) {
+    // The segments after the file-header segment were shifted down in the file
+    // to make room for the grown program header table. Bytes in the
+    // file-header segment stay in place; every remaining allocatable byte
+    // (segments and any gap-resident data such as allocatable sections not
+    // assigned to a PT_LOAD) moves down as one block, matching
+    // BinaryContext::getOutputFileOffsetForInputOffset().
+    const uint64_t Shift = BC->PHDRTableShift;
+    const uint64_t InputPrefixEnd = FirstNonAllocatableOffset - Shift;
+    const StringRef Input = InputFile->getData();
+    if (GnuStackFirstLoadEnd)
+      safePWrite(OS, Input.data(),
+                 std::min<uint64_t>(GnuStackFirstLoadEnd, Input.size()), 0);
+    if (InputPrefixEnd > GnuStackFirstLoadEnd &&
+        GnuStackFirstLoadEnd < Input.size()) {
+      const uint64_t Len = std::min<uint64_t>(InputPrefixEnd, Input.size()) -
+                           GnuStackFirstLoadEnd;
+      safePWrite(OS, Input.data() + GnuStackFirstLoadEnd, Len,
+                 GnuStackFirstLoadEnd + Shift);
+    }
+    // Non-PT_LOAD headers (e.g. PT_NOTE) whose data lives in a file gap are
+    // copied as a unit according to their start offset, matching
+    // shiftedOffset() in patchELFPHDRTable().
+    for (const SegmentInfo &GH : GnuStackGapHeaders) {
+      StringRef Contents = Input.substr(GH.FileOffset, GH.FileSize);
+      if (Contents.empty())
+        continue;
+      uint64_t OutOffset = GH.FileOffset;
+      if (OutOffset >= GnuStackFirstLoadEnd)
+        OutOffset += Shift;
+      safePWrite(OS, Contents.data(), Contents.size(), OutOffset);
+    }
+  } else {
+    OS << InputFile->getData().substr(0, FirstNonAllocatableOffset);
+  }
 
   rewriteFunctionsInPlace(OS);
 
@@ -7004,9 +7773,15 @@ void RewriteInstance::rewriteFile() {
     // Overwrite function body to make sure we never execute these instructions.
     for (auto &BFI : BC->getBinaryFunctions()) {
       BinaryFunction &BF = BFI.second;
-      if (!BF.getFileOffset() || !BF.isEmitted())
+      if (!BF.isEmitted() || BF.isInjected())
         continue;
-      OS.seek(BF.getFileOffset());
+      // Injected functions have no MaxSize bound and no old body to trap.
+      if (BF.getMaxSize() == std::numeric_limits<uint64_t>::max())
+        continue;
+      const uint64_t FileOffset = getOutputFileOffsetForFunction(BF);
+      if (!FileOffset)
+        continue;
+      OS.seek(FileOffset);
       StringRef TrapInstr = BC->MIB->getTrapFillValue();
       unsigned NInstr = BF.getMaxSize() / TrapInstr.size();
       for (unsigned I = 0; I < NInstr; ++I)
@@ -7057,11 +7832,9 @@ void RewriteInstance::rewriteFile() {
   if (opts::EnableBAT)
     addBATSection();
 
-  // Patch program header table.
-  if (!BC->IsLinuxKernel) {
+  // Compute the new segments before writing the program header table.
+  if (!BC->IsLinuxKernel)
     updateSegmentInfo();
-    patchELFPHDRTable();
-  }
 
   // Finalize memory image of section string table.
   finalizeSectionStringTable();
@@ -7074,6 +7847,12 @@ void RewriteInstance::rewriteFile() {
 
   // Copy non-allocatable sections once allocatable part is finished.
   rewriteNoteSections();
+
+  // Patch the program header table after non-allocatable sections have been
+  // re-emitted, so gap-resident headers that point into such sections can
+  // reference their new output offsets.
+  if (!BC->IsLinuxKernel)
+    patchELFPHDRTable();
 
   if (opts::UseOldText)
     zeroStaleBytesInReusedRegion(OS);
@@ -7108,6 +7887,42 @@ void RewriteInstance::rewriteFile() {
       static_cast<sys::fs::perms>(sys::fs::perms::all_all &
                                   ~sys::fs::getUmask()));
   check_error(EC, "cannot set permissions of output file");
+}
+
+bool RewriteInstance::willAllocateEHFrameHdr() {
+  BinarySection *NewEHFrameSection =
+      getSection(getNewSecPrefix() + getEHFrameSectionName());
+  if (!NewEHFrameSection)
+    return false;
+  BinarySection *OldEHFrameHdrSection = getSection(getEHFrameHdrSectionName());
+  if (!OldEHFrameHdrSection)
+    return true;
+
+  DWARFDebugFrame NewEHFrame(BC->TheTriple->getArch(), true,
+                             NewEHFrameSection->getOutputAddress());
+  Error E = NewEHFrame.parse(DWARFDataExtractor(
+      NewEHFrameSection->getOutputContents(), BC->AsmInfo->isLittleEndian(),
+      BC->AsmInfo->getCodePointerSize()));
+  check_error(std::move(E), "failed to parse EH frame");
+
+  uint64_t RelocatedEHFrameAddress = 0;
+  StringRef RelocatedEHFrameContents;
+  BinarySection *RelocatedEHFrameSection =
+      getSection(".relocated" + getEHFrameSectionName());
+  if (RelocatedEHFrameSection) {
+    RelocatedEHFrameAddress = RelocatedEHFrameSection->getOutputAddress();
+    RelocatedEHFrameContents = RelocatedEHFrameSection->getOutputContents();
+  }
+  DWARFDebugFrame RelocatedEHFrame(BC->TheTriple->getArch(), true,
+                                   RelocatedEHFrameAddress);
+  Error Er = RelocatedEHFrame.parse(DWARFDataExtractor(
+      RelocatedEHFrameContents, BC->AsmInfo->isLittleEndian(),
+      BC->AsmInfo->getCodePointerSize()));
+  check_error(std::move(Er), "failed to parse EH frame");
+
+  std::vector<char> NewEHFrameHdr = CFIRdWrt->generateEHFrameHeader(
+      RelocatedEHFrame, NewEHFrame, OldEHFrameHdrSection->getAddress());
+  return NewEHFrameHdr.size() > OldEHFrameHdrSection->getSize();
 }
 
 void RewriteInstance::writeEHFrameHeader() {
@@ -7155,7 +7970,9 @@ void RewriteInstance::writeEHFrameHeader() {
       BC->outs() << "BOLT-INFO: rewriting " << getEHFrameHdrSectionName()
                  << " in-place\n";
       EHFrameHdrOutputAddress = OldEHFrameHdrSection->getAddress();
-      EHFrameHdrFileOffset = OldEHFrameHdrSection->getInputFileOffset();
+      EHFrameHdrFileOffset = BC->getOutputFileOffsetForSection(
+          OldEHFrameHdrSection->getAddress(),
+          OldEHFrameHdrSection->getInputFileOffset());
     } else {
       OldEHFrameHdrSection->setOutputName(getOrgSecPrefix() +
                                           getEHFrameHdrSectionName());
@@ -7242,17 +8059,7 @@ uint64_t RewriteInstance::getFileOffsetForAddress(uint64_t Address) const {
   if (NewTextSegmentAddress && Address >= NewTextSegmentAddress)
     return Address - NewTextSegmentAddress + NewTextSegmentOffset;
 
-  // Find an existing segment that matches the address.
-  const auto SegmentInfoI = BC->SegmentMapInfo.upper_bound(Address);
-  if (SegmentInfoI == BC->SegmentMapInfo.begin())
-    return 0;
-
-  const SegmentInfo &SegmentInfo = std::prev(SegmentInfoI)->second;
-  if (Address < SegmentInfo.Address ||
-      Address >= SegmentInfo.Address + SegmentInfo.FileSize)
-    return 0;
-
-  return SegmentInfo.FileOffset + Address - SegmentInfo.Address;
+  return BC->getFileOffsetForAddress(Address);
 }
 
 bool RewriteInstance::willOverwriteSection(StringRef SectionName) {

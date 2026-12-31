@@ -1,0 +1,391 @@
+# Check that -use-gnu-stack preserves PT_GNU_STACK both when the first PT_LOAD
+# has room to grow the program header table and when the segments are tightly
+# packed against it (in which case the segments after the first PT_LOAD are
+# shifted down in the file to make room).
+
+REQUIRES: x86_64-linux
+
+RUN: split-file %s %t
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown %t/foo.s -o %t.o
+
+## Page-aligned segments leave room after the first PT_LOAD: PT_GNU_STACK is
+## preserved and no warning is emitted.
+RUN: ld.lld %t.o -o %t.room.so --shared --emit-relocs -z separate-loadable-segments
+RUN: llvm-bolt -relocs %t.room.so -o %t.room.bolt --use-gnu-stack >%t.room.log 2>&1
+RUN: FileCheck %s --check-prefix=ROOM-NOWARN < %t.room.log
+RUN: llvm-readelf -h %t.room.bolt | FileCheck %s --check-prefix=EHDR
+RUN: llvm-readelf -l %t.room.bolt | FileCheck %s --check-prefix=ROOM
+RUN: llvm-readelf -S %t.room.bolt | FileCheck %s --check-prefix=ROOM-SEC
+
+## Tightly packed segments leave no room, so the later segments are shifted
+## down in the file. PT_GNU_STACK is still preserved and no warning is emitted.
+RUN: ld.lld %t.o -o %t.packed.so --shared --emit-relocs
+RUN: llvm-bolt -relocs %t.packed.so -o %t.packed.bolt --use-gnu-stack >%t.packed.log 2>&1
+RUN: FileCheck %s --check-prefix=PACKED-NOWARN < %t.packed.log
+RUN: FileCheck %s --check-prefix=PACKED-SHIFT < %t.packed.log
+RUN: llvm-readelf -h %t.packed.bolt | FileCheck %s --check-prefix=EHDR
+RUN: llvm-readelf -l %t.packed.bolt | FileCheck %s --check-prefix=PACKED
+RUN: llvm-readelf -S %t.packed.bolt | FileCheck %s --check-prefix=PACKED-SEC
+
+## --use-old-text initially prevents growing the table; when the old .text is
+## too small BOLT auto-disables it in mapCodeSections() and the final
+## updateGnuStackShift() after section allocation switches to preserving
+## PT_GNU_STACK with a shift.
+RUN: llvm-bolt -relocs %t.packed.so -o %t.oldtext.so --use-gnu-stack --use-old-text >%t.oldtext.log 2>&1
+RUN: FileCheck %s --check-prefix=OLD-TEXT < %t.oldtext.log
+RUN: llvm-readelf -l %t.oldtext.so | FileCheck %s --check-prefix=OLD-TEXT-PHDR
+
+## A first PT_LOAD with a BSS tail cannot grow in place. BOLT warns and falls
+## back to dropping PT_GNU_STACK.
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown %t/bss.s -o %t.bss.o
+RUN: ld.lld %t.bss.o -o %t.bss.so --shared --emit-relocs -T %t/single.ld
+RUN: llvm-bolt -relocs %t.bss.so -o %t.bss.bolt --use-gnu-stack >%t.bss.log 2>&1
+RUN: FileCheck %s --check-prefix=FALLBACK < %t.bss.log
+RUN: llvm-readelf -l %t.bss.bolt | FileCheck %s --check-prefix=FALLBACK-PHDR
+
+## Gap-resident data inside the grown table's file range with no shift needed
+## triggers the overlap fallback.
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown %t/gap.s -o %t.gap.o
+RUN: ld.lld %t.gap.o -o %t.gap.so --shared --emit-relocs -T %t/gap.ld
+RUN: llvm-bolt -relocs %t.gap.so -o %t.gap.bolt --use-gnu-stack >%t.gap.log 2>&1
+RUN: FileCheck %s --check-prefix=GAP-OVERLAP < %t.gap.log
+RUN: llvm-readelf -l %t.gap.bolt | FileCheck %s --check-prefix=FALLBACK-PHDR
+
+## Not enough VMA room before the next PT_LOAD triggers the address-space
+## fallback.
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown %t/fits.s -o %t.fits.o
+RUN: ld.lld %t.fits.o -o %t.fits.so --shared --emit-relocs -T %t/fits.ld
+RUN: llvm-bolt -relocs %t.fits.so -o %t.fits.bolt --use-gnu-stack >%t.fits.log 2>&1
+RUN: FileCheck %s --check-prefix=FITS-VADDR < %t.fits.log
+RUN: llvm-readelf -l %t.fits.bolt | FileCheck %s --check-prefix=FALLBACK-PHDR
+
+## No new PT_LOAD is emitted, so -use-gnu-stack leaves the layout unchanged.
+RUN: llvm-bolt -relocs %t.packed.so -o %t.none.bolt --use-gnu-stack --skip-funcs=foo >%t.none.log 2>&1
+RUN: FileCheck %s --check-prefix=NO-NEW-SEG < %t.none.log
+RUN: llvm-readelf -h %t.none.bolt | FileCheck %s --check-prefix=NO-NEW-SEG-EHDR
+RUN: llvm-readelf -l %t.none.bolt | FileCheck %s --check-prefix=NO-NEW-SEG-PHDR
+
+## A single-PT_LOAD input can grow the table in place as well: PT_GNU_STACK is
+## preserved and no warning is emitted.
+RUN: ld.lld %t.o -o %t.single.so --shared --emit-relocs -T %t/single.ld
+RUN: llvm-bolt -relocs %t.single.so -o %t.single.bolt --use-gnu-stack >%t.single.log 2>&1
+RUN: FileCheck %s --check-prefix=SINGLE-NOWARN < %t.single.log
+RUN: llvm-readelf -l %t.single.bolt | FileCheck %s --check-prefix=SINGLE-PHDR
+
+## --trap-old-code writes traps to the shifted old function body.
+RUN: llvm-bolt -relocs %t.packed.so -o %t.trap.bolt --use-gnu-stack --trap-old-code >%t.trap.log 2>&1
+RUN: FileCheck %s --check-prefix=PACKED-SHIFT < %t.trap.log
+RUN: FileCheck %s --check-prefix=TRAP-NOWARN < %t.trap.log
+RUN: llvm-readelf -x .bolt.org.text %t.trap.bolt | FileCheck %s --check-prefix=TRAP
+
+## RELR/GOT patching runs on the shifted layout.
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown %t/relr.s -o %t.relr.o
+RUN: ld.lld %t.relr.o -o %t.relr.so --shared --emit-relocs -z pack-relative-relocs
+RUN: llvm-bolt -relocs %t.relr.so -o %t.relr.bolt --use-gnu-stack >%t.relr.log 2>&1
+RUN: FileCheck %s --check-prefix=PACKED-SHIFT < %t.relr.log
+RUN: llvm-readelf -l %t.relr.bolt | FileCheck %s --check-prefix=RELR-PHDR
+RUN: llvm-readelf -S %t.relr.bolt | FileCheck %s --check-prefix=RELR-SEC
+
+## In-place .eh_frame_hdr rewrite on the shifted layout.
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown %t/inplace.s -o %t.inplace.o
+RUN: ld.lld %t.inplace.o -o %t.inplace.so --shared --emit-relocs
+RUN: llvm-bolt -relocs %t.inplace.so -o %t.inplace.bolt --use-gnu-stack >%t.inplace.log 2>&1
+RUN: FileCheck %s --check-prefix=EHF-INPLACE < %t.inplace.log
+RUN: llvm-readelf -l %t.inplace.bolt | FileCheck %s --check-prefix=EHF-INPLACE-PHDR
+
+## Non-relocation mode with a new .text section also refreshes its sh_offset.
+RUN: llvm-bolt %t.packed.so -o %t.nonreloc.bolt --use-gnu-stack --split-functions --split-strategy=all >%t.nonreloc.log 2>&1
+RUN: FileCheck %s --check-prefix=NONRELOC < %t.nonreloc.log
+RUN: llvm-readelf -l %t.nonreloc.bolt | FileCheck %s --check-prefix=NONRELOC-PHDR
+RUN: llvm-readelf -S %t.nonreloc.bolt | FileCheck %s --check-prefix=NONRELOC-SEC
+
+## --strict regenerates .eh_frame in place; when that section lives in a
+## shifted segment its sh_offset must be shifted too.
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown %t/strict.s -o %t.strict.o
+RUN: ld.lld %t.strict.o -o %t.strict.so --shared --emit-relocs -T %t/strict.ld
+RUN: llvm-bolt -relocs %t.strict.so -o %t.strict.bolt --strict --use-gnu-stack >%t.strict.log 2>&1
+RUN: FileCheck %s --check-prefix=STRICT < %t.strict.log
+RUN: llvm-readelf -l %t.strict.bolt | FileCheck %s --check-prefix=STRICT-PHDR
+RUN: llvm-readelf -S %t.strict.bolt | FileCheck %s --check-prefix=STRICT-SEC
+
+ROOM-NOWARN-NOT: cannot preserve PT_GNU_STACK
+ROOM-NOT: shifting segments
+## The ELF header and PT_PHDR point at the grown in-place table.
+EHDR: Start of program headers: 744 (bytes into file)
+EHDR: Number of program headers: 9
+## The file-header PT_LOAD is extended to cover the grown table, and the later
+## segments are not moved because there was room.
+ROOM: PHDR 0x0002e8 0x00000000000002e8 0x00000000000002e8 0x0001f8
+ROOM: LOAD 0x000000 0x0000000000000000 0x0000000000000000 0x0004e0
+ROOM: LOAD 0x001000 0x0000000000001000
+ROOM: LOAD 0x200000 0x0000000000200000
+ROOM: GNU_STACK
+## Section headers that were recomputed from the shifted segment layout.
+ROOM-SEC: .dynamic DYNAMIC 0000000000002000 002000
+ROOM-SEC: .text PROGBITS 0000000000200000 200000
+
+PACKED-NOWARN-NOT: cannot preserve PT_GNU_STACK
+PACKED-SHIFT: BOLT-INFO: shifting segments by 0x
+## No room: the later segments keep their vaddrs but move down in the file by
+## 0x1000 (page-aligned, preserving p_vaddr % p_align == p_offset % p_align).
+## The new segment stays congruent: it has p_align 0x200000, so its file
+## offset is rounded up to 0x400000 for vaddr 0x200000.
+PACKED: PHDR 0x0002e8 0x00000000000002e8 0x00000000000002e8 0x0001f8
+PACKED: LOAD 0x000000 0x0000000000000000 0x0000000000000000 0x0004e0
+PACKED: LOAD 0x0012e4 0x00000000000012e4
+PACKED: LOAD 0x001310 0x0000000000002310
+PACKED: LOAD 0x0013c0 0x00000000000033c0
+PACKED: LOAD 0x400000 0x0000000000200000
+PACKED: GNU_STACK
+## Section headers that were recomputed from the shifted segment layout
+## (.dynamic and .got.plt moved with their segment; the new .text is at the
+## page-align-consistent 0x400000).
+PACKED-SEC: .dynamic DYNAMIC 0000000000002310 001310
+PACKED-SEC: .got.plt PROGBITS 00000000000033c0 0013c0
+PACKED-SEC: .text PROGBITS 0000000000200000 400000
+
+OLD-TEXT: BOLT-WARNING: --use-old-text failed
+OLD-TEXT-NOT: cannot preserve PT_GNU_STACK
+OLD-TEXT: BOLT-INFO: shifting segments by 0x
+OLD-TEXT-PHDR: GNU_STACK
+
+FALLBACK: BOLT-WARNING: -use-gnu-stack cannot preserve PT_GNU_STACK (the first PT_LOAD has a BSS tail); falling back to dropping PT_GNU_STACK
+FALLBACK-PHDR: Program Headers:
+FALLBACK-PHDR-NOT: GNU_STACK
+
+GAP-OVERLAP: BOLT-WARNING: -use-gnu-stack cannot preserve PT_GNU_STACK (gap data overlaps the program header table); falling back to dropping PT_GNU_STACK
+FITS-VADDR: BOLT-WARNING: -use-gnu-stack cannot preserve PT_GNU_STACK (not enough address space before the next segment); falling back to dropping PT_GNU_STACK
+
+NO-NEW-SEG: BOLT-INFO: not adding new segments
+NO-NEW-SEG-NOT: shifting segments
+NO-NEW-SEG-EHDR: Start of program headers: 64 (bytes into file)
+NO-NEW-SEG-EHDR: Number of program headers: 8
+NO-NEW-SEG-PHDR: GNU_STACK
+
+SINGLE-NOWARN-NOT: cannot preserve PT_GNU_STACK
+SINGLE-PHDR: GNU_STACK
+
+TRAP-NOWARN-NOT: cannot preserve PT_GNU_STACK
+TRAP: cccccccc
+
+RELR-PHDR: GNU_STACK
+RELR-SEC: .relr.dyn
+
+EHF-INPLACE: BOLT-INFO: rewriting .eh_frame_hdr in-place
+EHF-INPLACE: BOLT-INFO: shifting segments by 0x
+EHF-INPLACE-PHDR: GNU_STACK
+
+NONRELOC: BOLT-INFO: shifting segments by 0x
+NONRELOC-PHDR: GNU_STACK
+NONRELOC-SEC: .text PROGBITS 0000000000200000 400000
+
+STRICT: BOLT-INFO: rewriting .eh_frame in-place
+STRICT: BOLT-INFO: shifting segments by 0x
+STRICT-PHDR: GNU_STACK
+STRICT-SEC: .eh_frame PROGBITS 0000000000001338 001338 000034
+
+#--- foo.s
+  .text
+  .globl foo
+  .type foo, @function
+foo:
+  .cfi_startproc
+  call exit
+  ret
+  .cfi_endproc
+  .size foo, .-foo
+
+#--- bss.s
+  .text
+  .globl fallback
+  .type fallback, @function
+fallback:
+  .cfi_startproc
+  call exit@PLT
+  ret
+  .cfi_endproc
+  .size fallback, .-fallback
+  .bss
+  .balign 64
+  .globl bss_data
+  .size bss_data, 256
+bss_data:
+  .space 256
+
+#--- single.ld
+PHDRS {
+  all PT_LOAD FILEHDR PHDRS FLAGS(7);
+  dyn PT_DYNAMIC FLAGS(6);
+  stack PT_GNU_STACK FLAGS(6);
+}
+SECTIONS {
+  . = SIZEOF_HEADERS;
+  .text : { *(.text*) } :all
+  .plt : { *(.plt) } :all
+  .dynsym : { *(.dynsym) } :all
+  .dynstr : { *(.dynstr) } :all
+  .hash : { *(.hash) } :all
+  .gnu.hash : { *(.gnu.hash) } :all
+  .rela.plt : { *(.rela.plt) } :all
+  .rela.dyn : { *(.rela.dyn) } :all
+  .eh_frame : { *(.eh_frame) } :all
+  .data : { *(.data*) } :all
+  .dynamic : { *(.dynamic) } :all :dyn
+  .got.plt : { *(.got.plt) } :all
+  .bss : { *(.bss*) *(COMMON) } :all
+  /DISCARD/ : { *(.comment) }
+}
+
+#--- gap.s
+  .text
+  .globl gapfn
+  .type gapfn, @function
+gapfn:
+  .cfi_startproc
+  call exit@PLT
+  ret
+  .cfi_endproc
+  .size gapfn, .-gapfn
+  .data
+  .long 1
+  .section .gap,"a",@progbits
+  .byte 0xde, 0xad, 0xbe, 0xef, 0x01, 0x02, 0x03, 0x04
+
+#--- gap.ld
+PHDRS {
+  text PT_LOAD FILEHDR PHDRS FLAGS(5);
+  data PT_LOAD FLAGS(6);
+  dyn PT_DYNAMIC FLAGS(6);
+  stack PT_GNU_STACK FLAGS(6);
+  note PT_NOTE FLAGS(4);
+}
+SECTIONS {
+  . = SIZEOF_HEADERS;
+  .text : { *(.text*) } :text
+  .plt : { *(.plt) } :text
+  .dynsym : { *(.dynsym) } :text
+  .dynstr : { *(.dynstr) } :text
+  .hash : { *(.hash) } :text
+  .gnu.hash : { *(.gnu.hash) } :text
+  .rela.plt : { *(.rela.plt) } :text
+  .rela.dyn : { *(.rela.dyn) } :text
+  .eh_frame : { *(.eh_frame) } :text
+  .gap : { *(.gap) } :note
+  . = ALIGN(0x1000);
+  .data : { *(.data*) } :data
+  .got.plt : { *(.got.plt) } :data
+  .dynamic : { *(.dynamic) } :data :dyn
+  .bss : { *(.bss*) *(COMMON) } :data
+  /DISCARD/ : { *(.comment) }
+}
+
+#--- fits.s
+  .text
+  .globl fitsfn
+  .type fitsfn, @function
+fitsfn:
+  .cfi_startproc
+  call exit@PLT
+  ret
+  .cfi_endproc
+  .size fitsfn, .-fitsfn
+  .section .rodata,"a",@progbits
+  .space 0xd00, 0x41
+  .data
+  .long 1
+
+#--- relr.s
+  .text
+  .globl relrfn
+  .type relrfn, @function
+relrfn:
+  .cfi_startproc
+  call exit@PLT
+  ret
+  .cfi_endproc
+  .size relrfn, .-relrfn
+  .section .data.rel.ro,"aw",@progbits
+  .balign 8
+relr_ptr:
+  .quad relr_data
+  .data
+relr_data:
+  .quad 42
+
+#--- inplace.s
+  .text
+  .globl inplacefn
+  .type inplacefn, @function
+inplacefn:
+  .cfi_startproc
+  call exit@PLT
+  ret
+  .cfi_endproc
+  .size inplacefn, .-inplacefn
+  .section .eh_frame_hdr,"a",@progbits
+  .space 64, 0
+
+#--- strict.s
+  .text
+  .globl strictfn
+  .type strictfn, @function
+strictfn:
+  .cfi_startproc
+  call exit@PLT
+  ret
+  .cfi_endproc
+  .size strictfn, .-strictfn
+  .data
+  .long 1
+
+#--- strict.ld
+PHDRS {
+  text PT_LOAD FILEHDR PHDRS FLAGS(5);
+  data PT_LOAD FLAGS(6);
+  dyn PT_DYNAMIC FLAGS(6);
+  stack PT_GNU_STACK FLAGS(6);
+}
+SECTIONS {
+  . = SIZEOF_HEADERS;
+  .text : { *(.text*) } :text
+  .plt : { *(.plt) } :text
+  .dynsym : { *(.dynsym) } :text
+  .dynstr : { *(.dynstr) } :text
+  .hash : { *(.hash) } :text
+  .gnu.hash : { *(.gnu.hash) } :text
+  .rela.plt : { *(.rela.plt) } :text
+  .rela.dyn : { *(.rela.dyn) } :text
+  . = 0x1264;
+  .data : { *(.data*) } :data
+  .got.plt : { *(.got.plt) } :data
+  .dynamic : { *(.dynamic) } :data :dyn
+  .eh_frame : { *(.eh_frame) } :data
+  /DISCARD/ : { *(.comment) }
+}
+
+#--- fits.ld
+PHDRS {
+  text PT_LOAD FILEHDR PHDRS FLAGS(5);
+  data PT_LOAD FLAGS(6);
+  dyn PT_DYNAMIC FLAGS(6);
+  stack PT_GNU_STACK FLAGS(6);
+}
+SECTIONS {
+  . = SIZEOF_HEADERS;
+  .text : { *(.text*) } :text
+  .plt : { *(.plt) } :text
+  .dynsym : { *(.dynsym) } :text
+  .dynstr : { *(.dynstr) } :text
+  .hash : { *(.hash) } :text
+  .gnu.hash : { *(.gnu.hash) } :text
+  .rela.plt : { *(.rela.plt) } :text
+  .rela.dyn : { *(.rela.dyn) } :text
+  .rodata : { *(.rodata*) } :text
+  .eh_frame : { *(.eh_frame) } :text
+  . = ALIGN(0x1000);
+  .data : { *(.data*) } :data
+  .got.plt : { *(.got.plt) } :data
+  .dynamic : { *(.dynamic) } :data :dyn
+  .bss : { *(.bss*) *(COMMON) } :data
+  /DISCARD/ : { *(.comment) }
+}

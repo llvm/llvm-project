@@ -401,6 +401,16 @@ public:
   /// [start memory address] -> [segment info] mapping.
   std::map<uint64_t, SegmentInfo> SegmentMapInfo;
 
+  /// Original PT_LOAD entries in program-header order. Unlike SegmentMapInfo
+  /// (keyed by p_vaddr), this does not collapse PT_LOADs sharing a p_vaddr.
+  std::vector<SegmentInfo> InputSegments;
+
+  /// File-offset shift applied to every segment after the first one to make
+  /// room for a grown program header table (used by -use-gnu-stack). Kept
+  /// separate from SegmentMapInfo so input-side consumers (e.g. profile mmap
+  /// matching) still see the original file offsets.
+  uint64_t PHDRTableShift{0};
+
   /// Newly created segments.
   std::vector<SegmentInfo> NewSegments;
 
@@ -1433,6 +1443,20 @@ public:
   /// If no segment is found that matches \p FileOffset, return std::nullopt.
   std::optional<uint64_t> getBaseAddressForMapping(uint64_t MMapAddress,
                                                    uint64_t FileOffset) const;
+
+  /// Return the output file offset for the given input \p Address, taking into
+  /// account PHDRTableShift for segments after the first one. Returns 0 if the
+  /// address is not backed by a segment.
+  uint64_t getFileOffsetForAddress(uint64_t Address) const;
+
+  /// Return the output file offset for a section given its input \p Address
+  /// and input file offset \p InputOffset, accounting for PHDRTableShift.
+  uint64_t getOutputFileOffsetForSection(uint64_t Address,
+                                         uint64_t InputOffset) const;
+
+  /// Return the output file offset for the given input file \p Offset, taking
+  /// into account PHDRTableShift for segments after the first one.
+  uint64_t getOutputFileOffsetForInputOffset(uint64_t InputOffset) const;
 
   /// Check if the address belongs to this binary's static allocation space.
   bool containsAddress(uint64_t Address) const {

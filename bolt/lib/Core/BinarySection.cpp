@@ -174,10 +174,17 @@ void BinarySection::flushPendingRelocations(raw_fd_ostream &OS,
 
   // We apply relocations to original section contents. For allocatable sections
   // this means using their input file offsets, since the output file offset
-  // could change (e.g. for new instance of .text). For non-allocatable
-  // sections, the output offset should always be a valid one.
-  const uint64_t SectionFileOffset =
-      isAllocatable() ? getInputFileOffset() : getOutputFileOffset();
+  // could change (e.g. for new instance of .text). The input offset is shifted
+  // when -use-gnu-stack moved the segments to make room for the program header
+  // table. For non-allocatable sections, the output offset should always be a
+  // valid one.
+  uint64_t SectionFileOffset;
+  if (isAllocatable()) {
+    SectionFileOffset =
+        BC.getOutputFileOffsetForSection(SectionAddress, getInputFileOffset());
+  } else {
+    SectionFileOffset = getOutputFileOffset();
+  }
   LLVM_DEBUG(
       dbgs() << "BOLT-DEBUG: flushing pending relocations for section "
              << getName() << '\n'
