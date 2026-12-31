@@ -382,7 +382,7 @@ std::optional<unsigned> MIRVocabulary::getCommonOperandIndex(
 }
 
 unsigned
-MIRVocabulary::getRegisterOperandIndex(Register Reg,
+MIRVocabulary::getRegisterOperandIndex(Register Reg, unsigned SubReg,
                                        const MachineRegisterInfo &MRI) const {
   assert(!RegisterOperandNames.empty() && "Register operand mapping not built");
   assert(Reg.isValid() && "Invalid register; not expected here");
@@ -413,6 +413,11 @@ MIRVocabulary::getRegisterOperandIndex(Register Reg,
     ++MIRClasslessRegCounter;
     return RegisterOperandNames.size() - 1;
   }
+
+  // Keep the full class if the subregister index has no class.
+  if (const TargetRegisterClass *SubRC =
+          TRI.getSubRegisterClass(RegClass, SubReg))
+    RegClass = SubRC;
 
   return RegClass->getID();
 }
