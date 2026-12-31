@@ -2516,13 +2516,15 @@ void RegAllocFastImpl::foldInlineAsmReg(MachineInstr *&MI, Register Reg) {
   if (Defines) {
     // The asm writes Reg to its slot, which makes it Reg's def, one that
     // needs no spill. A register that Reg has below gets the asm's value from
-    // the slot, as after a displacement. Another block that reads Reg, such as
-    // an INLINEASM_BR's indirect target, which that reload doesn't reach,
-    // reloads Reg from the slot, as it does any value from another block. The
-    // entry stays, as after any def, so that a use above sees that its value
-    // ends here.
+    // the slot, as after a displacement. No instruction after an INLINEASM_BR
+    // in its block reads its defs, so Reg has no register below one: its
+    // successors reload Reg from the slot, as they do any value from another
+    // block. The entry stays, as after any def, so that a use above sees that
+    // its value ends here.
     LiveReg &LR = *LiveVirtRegs.insert(LiveReg(Reg)).first;
     if (LR.PhysReg) {
+      assert(NewMI->getOpcode() != TargetOpcode::INLINEASM_BR &&
+             "INLINEASM_BR def read in its own block");
       reload(std::next(NewMI->getIterator()), Reg, LR.PhysReg,
              /*Renamable=*/!LR.Error);
       freePhysReg(LR.PhysReg);
