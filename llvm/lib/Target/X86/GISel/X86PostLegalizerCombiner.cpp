@@ -30,6 +30,7 @@
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
@@ -121,6 +122,10 @@ public:
 
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 } // end anonymous namespace
 
@@ -144,7 +149,6 @@ X86PostLegalizerCombinerLegacy::X86PostLegalizerCombinerLegacy()
 bool X86PostLegalizerCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (MF.getProperties().hasFailedISel())
     return false;
-  assert(MF.getProperties().hasLegalized() && "Expected a legalized function?");
   auto *TPC = &getAnalysis<TargetPassConfig>();
   const Function &F = MF.getFunction();
 
@@ -183,9 +187,9 @@ namespace llvm {
 PreservedAnalyses
 X86PostLegalizerCombinerPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (MF.getProperties().hasFailedISel())
     return PreservedAnalyses::all();
-  assert(MF.getProperties().hasLegalized() && "Expected a legalized function.");
   const Function &F = MF.getFunction();
 
   GISelValueTracking VT = MFAM.getResult<GISelValueTrackingAnalysis>(MF);

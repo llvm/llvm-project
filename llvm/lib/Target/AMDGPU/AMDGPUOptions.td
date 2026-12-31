@@ -261,6 +261,8 @@ defm : BoolField<"amdgpu-enable-uniform-intrinsic-combine", "true",
 // Enable GFX11+ VOPD.
 defm : OptionalBoolField<"amdgpu-enable-vopd",
   "Enable VOPD, dual issue of VALU in wave32">;
+defm : BoolField<"amdgpu-function-calls", "true",
+  "Enable AMDGPU function call support">;
 // Option to run internalize pass.
 defm : BoolField<"amdgpu-internalize-symbols", "false",
   "Enable elimination of non-kernel functions and unused globals">;

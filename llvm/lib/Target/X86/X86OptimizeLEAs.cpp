@@ -343,8 +343,8 @@ bool X86OptimizeLEAsImpl::chooseBestLEA(
     // example MOV8mr_NOREX. We could constrain the register class of the LEA
     // def to suit MI, however since this case is very rare and hard to
     // reproduce in a test it's just more reliable to skip the LEA.
-    if (TII->getRegClass(Desc, MemOpNo + X86::AddrBaseReg) !=
-        MRI->getRegClass(DefMI->getOperand(0).getReg()))
+    if (!TII->getRegClass(Desc, MemOpNo + X86::AddrBaseReg)
+             ->hasSubClassEq(MRI->getRegClass(DefMI->getOperand(0).getReg())))
       continue;
 
     // Choose the closest LEA instruction from the list, prior to MI if
@@ -399,7 +399,8 @@ int64_t X86OptimizeLEAsImpl::getAddrDispShift(const MachineInstr &MI1,
 // Check that the Last LEA can be replaced by the First LEA. To be so,
 // these requirements must be met:
 // 1) Addresses calculated by LEAs differ only by displacement.
-// 2) Def registers of LEAs belong to the same class.
+// 2) The def register of the First LEA is in the class of the def register of
+//    the Last LEA.
 // 3) All uses of the Last LEA def register are replaceable, thus the
 //    register is used only as address base.
 bool X86OptimizeLEAsImpl::isReplaceable(const MachineInstr &First,
@@ -408,12 +409,13 @@ bool X86OptimizeLEAsImpl::isReplaceable(const MachineInstr &First,
   assert(isLEA(First) && isLEA(Last) &&
          "The function works only with LEA instructions");
 
-  // Make sure that LEA def registers belong to the same class. There may be
-  // instructions (like MOV8mr_NOREX) which allow a limited set of registers to
-  // be used as their operands, so we must be sure that replacing one LEA
-  // with another won't lead to putting a wrong register in the instruction.
-  if (MRI->getRegClass(First.getOperand(0).getReg()) !=
-      MRI->getRegClass(Last.getOperand(0).getReg()))
+  // Make sure that the First LEA def register is in the class of the Last LEA
+  // def register. There may be instructions (like MOV8mr_NOREX) which allow a
+  // limited set of registers to be used as their operands, so we must be sure
+  // that replacing one LEA with another won't lead to putting a wrong register
+  // in the instruction.
+  if (!MRI->getRegClass(Last.getOperand(0).getReg())
+           ->hasSubClassEq(MRI->getRegClass(First.getOperand(0).getReg())))
     return false;
 
   // Get new address displacement.

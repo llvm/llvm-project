@@ -430,11 +430,6 @@ static bool isLTOPreLink(ThinOrFullLTOPhase Phase) {
          Phase == ThinOrFullLTOPhase::ThinLTOPreLink;
 }
 
-static cl::opt<bool, true> EnableAMDGPUFunctionCallsOpt(
-    "amdgpu-function-calls", cl::desc("Enable AMDGPU function call support"),
-    cl::location(AMDGPUTargetMachine::EnableFunctionCalls), cl::init(true),
-    cl::Hidden);
-
 static cl::opt<bool, true> EnableObjectLinking(
     "amdgpu-enable-object-linking",
     cl::desc("Enable object linking for cross-TU LDS and ABI support"),
@@ -739,7 +734,6 @@ AMDGPUTargetMachine::AMDGPUTargetMachine(const Target &T, const Triple &TT,
   LLT::setUseExtended(true);
 }
 
-bool AMDGPUTargetMachine::EnableFunctionCalls = false;
 bool AMDGPUTargetMachine::EnableObjectLinking = false;
 bool AMDGPUTargetMachine::EnableLowerModuleLDS = true;
 
@@ -860,7 +854,7 @@ void AMDGPUTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
           PM.addPass(GlobalDCEPass());
         }
 
-        if (CLOpts.early_inline_all && !EnableFunctionCalls)
+        if (CLOpts.early_inline_all && !CLOpts.function_calls)
           PM.addPass(AMDGPUAlwaysInlinePass());
       });
 
@@ -1522,7 +1516,7 @@ bool GCNPassConfig::addPreISel() {
   addPass(&AMDGPUUnifyDivergentExitNodesID);
   addPass(createFixIrreduciblePass());
   addPass(createUnifyLoopExitsPass());
-  addPass(createStructurizeCFGPass(/*SkipUniformRegions=*/true));
+  addPass(createStructurizeCFGPass());
   if (getOptLevel() != CodeGenOptLevel::None)
     addPass(createHoistZeroCostConditionalValuesPass());
 
@@ -2309,7 +2303,7 @@ void AMDGPUCodeGenPassBuilder::addPreISel(PassManagerWrapper &PMW) {
   addFunctionPass(AMDGPUUnifyDivergentExitNodesPass(), PMW);
   addFunctionPass(FixIrreduciblePass(), PMW);
   addFunctionPass(UnifyLoopExitsPass(), PMW);
-  addFunctionPass(StructurizeCFGPass(/*SkipUniformRegions=*/true), PMW);
+  addFunctionPass(StructurizeCFGPass(), PMW);
   if (getOptLevel() != CodeGenOptLevel::None)
     addFunctionPass(HoistZeroCostConditionalValuesPass(), PMW);
 
