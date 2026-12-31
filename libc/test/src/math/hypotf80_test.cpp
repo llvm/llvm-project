@@ -16,6 +16,7 @@
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/float80.h"
 #include "src/__support/macros/properties/types.h"
+#include "src/__support/math/hypotf80_double_eval.h"
 #include "src/__support/math/hypotf80_integer_eval.h"
 #include "src/math/hypotf80.h"
 
@@ -83,4 +84,5 @@ public:
   TEST_F(LlvmLibcHypotf80Test##suffix, EdgeCases) { test_edge_cases(&func); }
 
 LIST_HYPOTF80_TESTS(Default, LIBC_NAMESPACE::hypotf80)
+LIST_HYPOTF80_TESTS(DoubleEval, LIBC_NAMESPACE::math::double_eval::hypotf80)
 LIST_HYPOTF80_TESTS(IntegerEval, LIBC_NAMESPACE::math::integer_eval::hypotf80)

@@ -6726,13 +6726,36 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "hypotf80_double_eval",
+    hdrs = ["hypotf80_double_eval.h"],
+    deps = [
+        ":hypotf80_utils",
+        "//libc/src/__support:common",
+        "//libc/src/__support:uint128",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:float80",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:sqrt",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+        "//libc/src/__support/macros/properties:cpu_features",
+    ],
+)
+
+libc_support_library(
     name = "hypotf80",
     hdrs = ["hypotf80.h"],
     deps = [
+        ":hypotf80_double_eval",
         ":hypotf80_integer_eval",
         "//libc/src/__support:common",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
