@@ -242,6 +242,15 @@ bool OpenMPClauseEmitter::emitPrivate(
                      "OpenMP private clause with a lambda-captured variable.");
         return false;
       }
+      auto vdAlign = this->cgm.getASTContext().getDeclAlign(vd);
+      auto typeAlign =
+          this->cgm.getASTContext().getTypeAlignInChars(vd->getType());
+      if (vdAlign != typeAlign) {
+        cgm.errorNYI(
+            originalDeclRef->getBeginLoc(),
+            "OpenMP private clause variable with non natural alignment.");
+        return false;
+      }
       if (!alreadyEmittedSet.insert(vd).second)
         continue;
 
