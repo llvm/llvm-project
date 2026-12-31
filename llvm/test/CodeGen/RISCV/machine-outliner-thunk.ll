@@ -705,7 +705,7 @@ cleanup:
 ; RV32-NEXT:    mv s0, a1
 ; RV32-NEXT:    mv s1, a0
 ; RV32-NEXT:  .Ltmp0: # EH_LABEL
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_10
+; RV32-NEXT:    call ra, OUTLINED_FUNCTION_10
 ; RV32-NEXT:    call may_throw
 ; RV32-NEXT:  .Ltmp1: # EH_LABEL
 ; RV32-NEXT:  # %bb.1: # %normal
@@ -743,7 +743,7 @@ cleanup:
 ; RV32-NEXT:    mv s0, a1
 ; RV32-NEXT:    mv s1, a0
 ; RV32-NEXT:  .Ltmp3: # EH_LABEL
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_10
+; RV32-NEXT:    call ra, OUTLINED_FUNCTION_10
 ; RV32-NEXT:    call may_throw
 ; RV32-NEXT:  .Ltmp4: # EH_LABEL
 ; RV32-NEXT:  # %bb.1: # %normal
@@ -781,7 +781,7 @@ cleanup:
 ; RV32-NEXT:    mv s0, a1
 ; RV32-NEXT:    mv s1, a0
 ; RV32-NEXT:  .Ltmp6: # EH_LABEL
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_10
+; RV32-NEXT:    call ra, OUTLINED_FUNCTION_10
 ; RV32-NEXT:    call may_throw
 ; RV32-NEXT:  .Ltmp7: # EH_LABEL
 ; RV32-NEXT:  # %bb.1: # %normal
@@ -895,7 +895,7 @@ cleanup:
 ; RV32-NEXT:    li a1, 72
 ; RV32-NEXT:    li a2, 73
 ; RV32-NEXT:    li a3, 74
-; RV32-NEXT:    jr t0
+; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: thunk0:
 ; RV64:       # %bb.0: # %entry
@@ -1268,7 +1268,7 @@ cleanup:
 ; RV64-NEXT:    mv s0, a1
 ; RV64-NEXT:    mv s1, a0
 ; RV64-NEXT:  .Ltmp0: # EH_LABEL
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_10
+; RV64-NEXT:    call ra, OUTLINED_FUNCTION_10
 ; RV64-NEXT:    call may_throw
 ; RV64-NEXT:  .Ltmp1: # EH_LABEL
 ; RV64-NEXT:  # %bb.1: # %normal
@@ -1306,7 +1306,7 @@ cleanup:
 ; RV64-NEXT:    mv s0, a1
 ; RV64-NEXT:    mv s1, a0
 ; RV64-NEXT:  .Ltmp3: # EH_LABEL
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_10
+; RV64-NEXT:    call ra, OUTLINED_FUNCTION_10
 ; RV64-NEXT:    call may_throw
 ; RV64-NEXT:  .Ltmp4: # EH_LABEL
 ; RV64-NEXT:  # %bb.1: # %normal
@@ -1344,7 +1344,7 @@ cleanup:
 ; RV64-NEXT:    mv s0, a1
 ; RV64-NEXT:    mv s1, a0
 ; RV64-NEXT:  .Ltmp6: # EH_LABEL
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_10
+; RV64-NEXT:    call ra, OUTLINED_FUNCTION_10
 ; RV64-NEXT:    call may_throw
 ; RV64-NEXT:  .Ltmp7: # EH_LABEL
 ; RV64-NEXT:  # %bb.1: # %normal
@@ -1458,4 +1458,4 @@ cleanup:
 ; RV64-NEXT:    li a1, 72
 ; RV64-NEXT:    li a2, 73
 ; RV64-NEXT:    li a3, 74
-; RV64-NEXT:    jr t0
+; RV64-NEXT:    ret

@@ -55,7 +55,7 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -96,7 +96,7 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -137,7 +137,7 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -169,7 +169,7 @@ body:             |
   ; NOC: bb.0:
   ; NOC-NEXT:   liveins: $x10
   ; NOC-NEXT: {{  $}}
-  ; NOC-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; NOC-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; NOC-NEXT:   PseudoBR %bb.1
   ; NOC-NEXT: {{  $}}
   ; NOC-NEXT: bb.1:
@@ -181,7 +181,7 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -213,7 +213,7 @@ body:             |
   ; NOC: bb.0:
   ; NOC-NEXT:   liveins: $x10
   ; NOC-NEXT: {{  $}}
-  ; NOC-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; NOC-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; NOC-NEXT:   PseudoBR %bb.1
   ; NOC-NEXT: {{  $}}
   ; NOC-NEXT: bb.1:
@@ -225,7 +225,7 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -257,7 +257,7 @@ body:             |
   ; NOC: bb.0:
   ; NOC-NEXT:   liveins: $x10
   ; NOC-NEXT: {{  $}}
-  ; NOC-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; NOC-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; NOC-NEXT:   PseudoBR %bb.1
   ; NOC-NEXT: {{  $}}
   ; NOC-NEXT: bb.1:
@@ -269,7 +269,7 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -310,7 +310,9 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x6 = ADDI $x1, 0
+  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10, implicit $x6
+  ; C-NEXT:   $x1 = ADDI $x6, 0
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -351,7 +353,9 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x6 = ADDI $x1, 0
+  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10, implicit $x6
+  ; C-NEXT:   $x1 = ADDI $x6, 0
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -392,7 +396,9 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x5, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x6 = ADDI $x1, 0
+  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10, implicit $x6
+  ; C-NEXT:   $x1 = ADDI $x6, 0
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -436,7 +442,7 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_3, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -480,7 +486,7 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_3, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:
@@ -524,7 +530,7 @@ body:             |
   ; C: bb.0:
   ; C-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; C-NEXT: {{  $}}
-  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_3, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
+  ; C-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit $x10
   ; C-NEXT:   PseudoBR %bb.1
   ; C-NEXT: {{  $}}
   ; C-NEXT: bb.1:

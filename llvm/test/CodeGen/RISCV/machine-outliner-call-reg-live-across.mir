@@ -8,12 +8,7 @@
   ; CHECK-NEXT:    sw ra, 28(sp) # 4-byte Folded Spill
   ; CHECK-NEXT:    call ra, OUTLINED_FUNCTION_1
   ; CHECK-NEXT:    mv a1, a3
-  ; CHECK-NEXT:    lw s2, 48(sp)
-  ; CHECK-NEXT:    lw s3, 40(sp)
-  ; CHECK-NEXT:    lw a5, 32(sp)
-  ; CHECK-NEXT:    li a6, 1
-  ; CHECK-NEXT:    li a7, 1
-  ; CHECK-NEXT:    li t3, 0
+  ; CHECK-NEXT:    call ra, OUTLINED_FUNCTION_2
   ; CHECK-NEXT:    mv a2, a0
   ; CHECK-NEXT:    mv      a3, t1
   ; CHECK-NEXT:    tail OUTLINED_FUNCTION_0
@@ -33,12 +28,7 @@
   ; CHECK-NEXT:    sw ra, 28(sp) # 4-byte Folded Spill
   ; CHECK-NEXT:    call ra, OUTLINED_FUNCTION_1
   ; CHECK-NEXT:    mv a2, a3
-  ; CHECK-NEXT:    lw s2, 48(sp)
-  ; CHECK-NEXT:    lw s3, 40(sp)
-  ; CHECK-NEXT:    lw a5, 32(sp)
-  ; CHECK-NEXT:    li a6, 1
-  ; CHECK-NEXT:    li a7, 1
-  ; CHECK-NEXT:    li t3, 0
+  ; CHECK-NEXT:    call ra, OUTLINED_FUNCTION_2
   ; CHECK-NEXT:    mv a1, a0
   ; CHECK-NEXT:    mv      a3, t1
   ; CHECK-NEXT:    tail OUTLINED_FUNCTION_0
@@ -77,6 +67,15 @@
   ; CHECK-NEXT:      mv      t0, a6
   ; CHECK-NEXT:      mv      t1, a5
   ; CHECK-NEXT:      mv      s1, a4
+  ; CHECK-NEXT:      ret
+  ; CHECK-LABEL: OUTLINED_FUNCTION_2:
+  ; CHECK:       # %bb.0:
+  ; CHECK-NEXT:      lw      s2, 48(sp)
+  ; CHECK-NEXT:      lw      s3, 40(sp)
+  ; CHECK-NEXT:      lw      a5, 32(sp)
+  ; CHECK-NEXT:      li      a6, 1
+  ; CHECK-NEXT:      li      a7, 1
+  ; CHECK-NEXT:      li      t3, 0
   ; CHECK-NEXT:      ret
 
   attributes #0 = { minsize nounwind }

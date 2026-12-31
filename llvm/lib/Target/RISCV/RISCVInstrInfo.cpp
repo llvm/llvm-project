@@ -4260,6 +4260,52 @@ bool RISCVInstrInfo::analyzeCandidate(const outliner::Candidate &C) const {
          !getCallKindForFrame(C, MOFrameID::ReturnViaRA, RegInfo);
 }
 
+// Size of a call or tail call to an outlined function. Both start out as an
+// 8-byte auipc+jalr pair. With linker relaxation the linker can usually turn
+// the pair into a single 4-byte jal, as long as the outlined function is
+// within the +/-1 MiB range of jal. The linker can sometimes do better and
+// use a 2-byte c.j or c.jal, but that depends on the final layout, so it is
+// not counted here.
+static unsigned getOutlinedCallSize(const RISCVSubtarget &STI) {
+  return STI.enableLinkerRelax() ? 4 : 8;
+}
+
+// Bytes a call of this kind adds to the caller.
+static unsigned getCallOverhead(MOCallID Call, const RISCVSubtarget &STI) {
+  unsigned Size = getOutlinedCallSize(STI);
+  // Saving and restoring the link register adds two moves.
+  if (savesLinkReg(Call))
+    Size += 2 * (STI.hasStdExtZca() ? 2 : 4);
+  return Size;
+}
+
+// Bytes saved by outlining the candidates that can be called for Frame into
+// one function that ends in "ret" or "jr t0". Return 0 if too few candidates
+// can be called that way, or if it doesn't pay off.
+static unsigned getFrameBenefit(ArrayRef<outliner::Candidate> Cands,
+                                MOFrameID Frame, unsigned SequenceSize,
+                                unsigned MinRepeats,
+                                const TargetRegisterInfo &TRI) {
+  if (Cands.empty())
+    return 0;
+  const auto &STI = Cands.front().getMF()->getSubtarget<RISCVSubtarget>();
+  unsigned NumCalls = 0;
+  unsigned NotOutlined = 0;
+  // The outlined function holds the sequence and the return.
+  unsigned Outlined = SequenceSize + (STI.hasStdExtZca() ? 2 : 4);
+  for (const outliner::Candidate &C : Cands) {
+    std::optional<MOCallID> Call = getCallKindForFrame(C, Frame, TRI);
+    if (!Call)
+      continue;
+    ++NumCalls;
+    NotOutlined += SequenceSize;
+    Outlined += getCallOverhead(*Call, STI);
+  }
+  if (NumCalls < MinRepeats || Outlined >= NotOutlined)
+    return 0;
+  return NotOutlined - Outlined;
+}
+
 SmallVector<std::vector<outliner::Candidate>>
 RISCVInstrInfo::partitionOutliningCandidates(
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
@@ -4303,27 +4349,37 @@ RISCVInstrInfo::partitionOutliningCandidates(
     RepeatedSequenceLocs = std::move(Shorter);
   }
 
-  // Use t0 when possible. Candidates that can't use t0 go to a second group,
-  // which gets its own outlined function that returns through ra.
-  std::vector<outliner::Candidate> T0Group, RAGroup;
-  for (outliner::Candidate &C : RepeatedSequenceLocs) {
-    if (getCallKindForFrame(C, MOFrameID::ReturnViaT0, RegInfo))
-      T0Group.push_back(C);
-    else if (getCallKindForFrame(C, MOFrameID::ReturnViaRA, RegInfo))
-      RAGroup.push_back(C);
-  }
-
-  // If the t0 group is too small to outline, move its candidates that can
-  // also use ra into the ra group, so they still get outlined.
-  if (T0Group.size() < MinRepeats && !RAGroup.empty()) {
-    std::vector<outliner::Candidate> Remaining;
-    for (outliner::Candidate &C : T0Group) {
-      if (getCallKindForFrame(C, MOFrameID::ReturnViaRA, RegInfo))
-        RAGroup.push_back(C);
-      else
-        Remaining.push_back(C);
+  // All callers of one outlined function must use the same link register.
+  // Try giving ra to every candidate that can use it and t0 to the rest, and
+  // the other way around, and keep whichever saves more. On a tie use ra, so
+  // that more outlined functions return the usual way. Calling through ra
+  // costs more where ra has to be kept in a temporary, as in leaf functions.
+  unsigned SequenceSize = 0;
+  for (const MachineInstr &MI : RepeatedSequenceLocs.front())
+    SequenceSize += getInstSizeInBytes(MI);
+  auto Split = [&](MOFrameID First, MOFrameID Second,
+                   std::vector<outliner::Candidate> &FirstGroup,
+                   std::vector<outliner::Candidate> &SecondGroup) {
+    for (outliner::Candidate &C : RepeatedSequenceLocs) {
+      if (getCallKindForFrame(C, First, RegInfo))
+        FirstGroup.push_back(C);
+      else if (getCallKindForFrame(C, Second, RegInfo))
+        SecondGroup.push_back(C);
     }
-    T0Group = std::move(Remaining);
+    return getFrameBenefit(FirstGroup, First, SequenceSize, MinRepeats,
+                           RegInfo) +
+           getFrameBenefit(SecondGroup, Second, SequenceSize, MinRepeats,
+                           RegInfo);
+  };
+  std::vector<outliner::Candidate> RAGroup, T0Group;
+  unsigned RAFirst =
+      Split(MOFrameID::ReturnViaRA, MOFrameID::ReturnViaT0, RAGroup, T0Group);
+  std::vector<outliner::Candidate> T0FirstT0Group, T0FirstRAGroup;
+  unsigned T0First = Split(MOFrameID::ReturnViaT0, MOFrameID::ReturnViaRA,
+                           T0FirstT0Group, T0FirstRAGroup);
+  if (T0First > RAFirst) {
+    RAGroup = std::move(T0FirstRAGroup);
+    T0Group = std::move(T0FirstT0Group);
   }
 
   // Always return the t0 group first and the ra group second, even if one of
@@ -4331,16 +4387,6 @@ RISCVInstrInfo::partitionOutliningCandidates(
   Groups.push_back(std::move(T0Group));
   Groups.push_back(std::move(RAGroup));
   return Groups;
-}
-
-// Size of a call or tail call to an outlined function. Both start out as an
-// 8-byte auipc+jalr pair. With linker relaxation the linker can usually turn
-// the pair into a single 4-byte jal, as long as the outlined function is
-// within the +/-1 MiB range of jal. The linker can sometimes do better and
-// use a 2-byte c.j or c.jal, but that depends on the final layout, so it is
-// not counted here.
-static unsigned getOutlinedCallSize(const RISCVSubtarget &STI) {
-  return STI.enableLinkerRelax() ? 4 : 8;
 }
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
@@ -4420,16 +4466,24 @@ RISCVInstrInfo::getOutliningCandidateInfo(
         static_cast<unsigned>(MOFrameID::Thunk));
   }
 
-  // Pick how the outlined function ends. Use "jr t0" if every candidate can
-  // be called through t0. Otherwise use "ret", and drop the candidates that
-  // can't be called through ra. The groups made by
+  // Pick how the outlined function ends: "ret" if calling through ra saves
+  // at least as much as calling through t0, "jr t0" otherwise. Drop the
+  // candidates that can't be called that way. The groups made by
   // partitionOutliningCandidates already fit one frame, so normally nothing
   // is dropped here. It matters when this is called without that step, as
   // global outlining does.
-  bool UseT0 = llvm::all_of(RepeatedSequenceLocs, [&](auto &C) {
-    return getCallKindForFrame(C, MOFrameID::ReturnViaT0, RegInfo).has_value();
-  });
-  MOFrameID Frame = UseT0 ? MOFrameID::ReturnViaT0 : MOFrameID::ReturnViaRA;
+  auto Score = [&](MOFrameID Frame) {
+    unsigned NumCalls = llvm::count_if(RepeatedSequenceLocs, [&](auto &C) {
+      return getCallKindForFrame(C, Frame, RegInfo).has_value();
+    });
+    return std::make_pair(getFrameBenefit(RepeatedSequenceLocs, Frame,
+                                          SequenceSize, MinRepeats, RegInfo),
+                          NumCalls);
+  };
+  MOFrameID Frame =
+      Score(MOFrameID::ReturnViaT0) > Score(MOFrameID::ReturnViaRA)
+          ? MOFrameID::ReturnViaT0
+          : MOFrameID::ReturnViaRA;
   llvm::erase_if(RepeatedSequenceLocs, [&](auto &C) {
     return !getCallKindForFrame(C, Frame, RegInfo);
   });
@@ -4439,11 +4493,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   for (auto &C : RepeatedSequenceLocs) {
     MOCallID Call = *getCallKindForFrame(C, Frame, RegInfo);
     assert(getRequiredFrame(Call) == Frame && "Call doesn't fit the frame");
-    // Saving and restoring the link register adds two moves.
-    unsigned CallOverhead = getOutlinedCallSize(CandSTI);
-    if (savesLinkReg(Call))
-      CallOverhead += 2 * InstrSizeCExt;
-    C.setCallInfo(static_cast<unsigned>(Call), CallOverhead);
+    C.setCallInfo(static_cast<unsigned>(Call), getCallOverhead(Call, CandSTI));
   }
 
   // "jr t0" or "ret" = 4 bytes, 2 bytes if compressed instructions are
