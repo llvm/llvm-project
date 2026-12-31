@@ -22,8 +22,14 @@
 
 namespace llvm {
 struct SimplifyQuery;
+
+/// The recursion budget of the analyses in ValueTracking. The MaxRecurse
+/// parameter of these analyses counts downwards from this value, and recursion
+/// stops when it reaches zero.
+constexpr unsigned MaxAnalysisRecursionDepth = 6;
+
 LLVM_ABI KnownBits computeKnownBits(const Value *V, const SimplifyQuery &Q,
-                                    unsigned Depth);
+                                    unsigned MaxRecurse);
 
 template <typename Arg> class WithCache {
   static_assert(std::is_pointer_v<Arg>, "WithCache requires a pointer type!");
@@ -45,7 +51,8 @@ template <typename Arg> class WithCache {
   mutable KnownBits Known;
 
   void calculateKnownBits(const SimplifyQuery &Q) const {
-    Known = computeKnownBits(Pointer.getPointer(), Q, 0);
+    Known =
+        computeKnownBits(Pointer.getPointer(), Q, MaxAnalysisRecursionDepth);
     Pointer.setInt(true);
   }
 

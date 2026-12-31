@@ -45,8 +45,6 @@ class TargetLibraryInfo;
 class IntrinsicInst;
 template <typename T> class ArrayRef;
 
-constexpr unsigned MaxAnalysisRecursionDepth = 6;
-
 /// The max limit of the search depth in DecomposeGEPExpression() and
 /// getUnderlyingObject().
 constexpr unsigned MaxLookupSearchDepth = 10;
@@ -64,24 +62,26 @@ LLVM_ABI void computeKnownBits(const Value *V, KnownBits &Known,
                                AssumptionCache *AC = nullptr,
                                const Instruction *CtxI = nullptr,
                                const DominatorTree *DT = nullptr,
-                               bool UseInstrInfo = true, unsigned Depth = 0);
+                               bool UseInstrInfo = true,
+                               unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Returns the known bits rather than passing by reference.
-LLVM_ABI KnownBits computeKnownBits(const Value *V, const DataLayout &DL,
-                                    AssumptionCache *AC = nullptr,
-                                    const Instruction *CtxI = nullptr,
-                                    const DominatorTree *DT = nullptr,
-                                    bool UseInstrInfo = true,
-                                    unsigned Depth = 0);
+LLVM_ABI KnownBits computeKnownBits(
+    const Value *V, const DataLayout &DL, AssumptionCache *AC = nullptr,
+    const Instruction *CtxI = nullptr, const DominatorTree *DT = nullptr,
+    bool UseInstrInfo = true, unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
-LLVM_ABI KnownBits computeKnownBits(const Value *V, const APInt &DemandedElts,
-                                    const SimplifyQuery &Q, unsigned Depth = 0);
+LLVM_ABI KnownBits computeKnownBits(
+    const Value *V, const APInt &DemandedElts, const SimplifyQuery &Q,
+    unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
-LLVM_ABI KnownBits computeKnownBits(const Value *V, const SimplifyQuery &Q,
-                                    unsigned Depth = 0);
+LLVM_ABI KnownBits
+computeKnownBits(const Value *V, const SimplifyQuery &Q,
+                 unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 LLVM_ABI void computeKnownBits(const Value *V, KnownBits &Known,
-                               const SimplifyQuery &Q, unsigned Depth = 0);
+                               const SimplifyQuery &Q,
+                               unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Compute known bits from the range metadata.
 /// \p KnownZero the set of bits that are known to be zero
@@ -90,30 +90,29 @@ LLVM_ABI void computeKnownBitsFromRangeMetadata(const MDNode &Ranges,
                                                 KnownBits &Known);
 
 /// Merge bits known from context-dependent facts into Known.
-LLVM_ABI void computeKnownBitsFromContext(const Value *V, KnownBits &Known,
-                                          const SimplifyQuery &Q,
-                                          unsigned Depth = 0);
+LLVM_ABI void
+computeKnownBitsFromContext(const Value *V, KnownBits &Known,
+                            const SimplifyQuery &Q,
+                            unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Using KnownBits LHS/RHS produce the known bits for logic op (and/xor/or).
-LLVM_ABI KnownBits analyzeKnownBitsFromAndXorOr(const Operator *I,
-                                                const KnownBits &KnownLHS,
-                                                const KnownBits &KnownRHS,
-                                                const SimplifyQuery &SQ,
-                                                unsigned Depth = 0);
+LLVM_ABI KnownBits analyzeKnownBitsFromAndXorOr(
+    const Operator *I, const KnownBits &KnownLHS, const KnownBits &KnownRHS,
+    const SimplifyQuery &SQ, unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Adjust \p Known for the given select \p Arm to include information from the
 /// select \p Cond.
-LLVM_ABI void adjustKnownBitsForSelectArm(KnownBits &Known, Value *Cond,
-                                          Value *Arm, bool Invert,
-                                          const SimplifyQuery &Q,
-                                          unsigned Depth = 0);
+LLVM_ABI void
+adjustKnownBitsForSelectArm(KnownBits &Known, Value *Cond, Value *Arm,
+                            bool Invert, const SimplifyQuery &Q,
+                            unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Adjust \p Known for the given select \p Arm to include information from the
 /// select \p Cond.
-LLVM_ABI void adjustKnownFPClassForSelectArm(KnownFPClass &Known, Value *Cond,
-                                             Value *Arm, bool Invert,
-                                             const SimplifyQuery &Q,
-                                             unsigned Depth = 0);
+LLVM_ABI void
+adjustKnownFPClassForSelectArm(KnownFPClass &Known, Value *Cond, Value *Arm,
+                               bool Invert, const SimplifyQuery &Q,
+                               unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Choose the value to analyze for the incoming use \p U of \p PHI, avoiding
 /// recursion back into \p PHI. \p ValOut is normally the incoming value, but if
@@ -154,9 +153,9 @@ LLVM_ABI bool haveNoCommonBitsSet(const WithCache<const Value *> &LHSCache,
 /// of two when defined. Supports values with integer or pointer type and
 /// vectors of integers. If 'OrZero' is set, then return true if the given
 /// value is either a power of two or zero.
-LLVM_ABI bool isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
-                                     const SimplifyQuery &Q,
-                                     unsigned Depth = 0);
+LLVM_ABI bool
+isKnownToBeAPowerOfTwo(const Value *V, bool OrZero, const SimplifyQuery &Q,
+                       unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 LLVM_ABI bool isOnlyUsedInZeroComparison(const Instruction *CtxI);
 
@@ -169,7 +168,7 @@ LLVM_ABI bool isOnlyUsedInZeroEqualityComparison(const Instruction *CtxI);
 /// pointer couldn't possibly be null at the specified instruction.
 /// Supports values with integer or pointer type and vectors of integers.
 LLVM_ABI bool isKnownNonZero(const Value *V, const SimplifyQuery &Q,
-                             unsigned Depth = 0);
+                             unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if the two given values are negation.
 /// Currently can recoginze Value pair:
@@ -186,23 +185,27 @@ LLVM_ABI bool isKnownNegation(const Value *X, const Value *Y,
 LLVM_ABI bool isKnownInversion(const Value *X, const Value *Y);
 
 /// Returns true if the give value is known to be non-negative.
-LLVM_ABI bool isKnownNonNegative(const Value *V, const SimplifyQuery &SQ,
-                                 unsigned Depth = 0);
+LLVM_ABI bool
+isKnownNonNegative(const Value *V, const SimplifyQuery &SQ,
+                   unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Returns true if the given value is known be positive (i.e. non-negative
 /// and non-zero).
 LLVM_ABI bool isKnownPositive(const WithCache<const Value *> &V,
-                              const SimplifyQuery &SQ, unsigned Depth = 0);
+                              const SimplifyQuery &SQ,
+                              unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Returns true if the given value is known be negative (i.e. non-positive
 /// and non-zero).
 LLVM_ABI bool isKnownNegative(const WithCache<const Value *> &V,
-                              const SimplifyQuery &SQ, unsigned Depth = 0);
+                              const SimplifyQuery &SQ,
+                              unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if the given values are known to be non-equal when defined.
 /// Supports scalar integer types only.
 LLVM_ABI bool isKnownNonEqual(const Value *V1, const Value *V2,
-                              const SimplifyQuery &SQ, unsigned Depth = 0);
+                              const SimplifyQuery &SQ,
+                              unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if 'V & Mask' is known to be zero. We use this predicate to
 /// simplify operations downstream. Mask is known to be zero for bits that V
@@ -213,8 +216,9 @@ LLVM_ABI bool isKnownNonEqual(const Value *V1, const Value *V2,
 /// where V is a vector, the mask, known zero, and known one values are the
 /// same width as the vector element, and the bit is set only if it is true
 /// for all of the elements in the vector.
-LLVM_ABI bool MaskedValueIsZero(const Value *V, const APInt &Mask,
-                                const SimplifyQuery &SQ, unsigned Depth = 0);
+LLVM_ABI bool
+MaskedValueIsZero(const Value *V, const APInt &Mask, const SimplifyQuery &SQ,
+                  unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return the number of times the sign bit of the register is replicated into
 /// the other bits. We know that at least 1 bit is always equal to the sign
@@ -223,15 +227,16 @@ LLVM_ABI bool MaskedValueIsZero(const Value *V, const APInt &Mask,
 /// equal to each other, so we return 3. For vectors, return the number of
 /// sign bits for the vector element with the mininum number of known sign
 /// bits.
-LLVM_ABI unsigned computeNumSignBits(const Value *Op, const SimplifyQuery &Q,
-                                     unsigned Depth = 0);
+LLVM_ABI unsigned
+computeNumSignBits(const Value *Op, const SimplifyQuery &Q,
+                   unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Get the upper bound on bit size for this Value \p Op as a signed integer.
 /// i.e.  x == sext(trunc(x to MaxSignificantBits) to bitwidth(x)).
 /// Similar to the APInt::getSignificantBits function.
-LLVM_ABI unsigned ComputeMaxSignificantBits(const Value *Op,
-                                            const SimplifyQuery &SQ,
-                                            unsigned Depth = 0);
+LLVM_ABI unsigned
+ComputeMaxSignificantBits(const Value *Op, const SimplifyQuery &SQ,
+                          unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Map a call instruction to an intrinsic ID.  Libcalls which have equivalent
 /// intrinsics are treated as-if they were intrinsics.
@@ -254,32 +259,30 @@ LLVM_ABI bool isSignBitCheck(ICmpInst::Predicate Pred, const APInt &RHS,
 /// point classes should be queried. Queries not specified in \p
 /// InterestedClasses should be reliable if they are determined during the
 /// query.
-LLVM_ABI KnownFPClass computeKnownFPClass(const Value *V,
-                                          const APInt &DemandedElts,
-                                          FPClassTest InterestedClasses,
-                                          const SimplifyQuery &SQ,
-                                          unsigned Depth = 0);
+LLVM_ABI KnownFPClass computeKnownFPClass(
+    const Value *V, const APInt &DemandedElts, FPClassTest InterestedClasses,
+    const SimplifyQuery &SQ, unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
-LLVM_ABI KnownFPClass computeKnownFPClass(const Value *V,
-                                          FPClassTest InterestedClasses,
-                                          const SimplifyQuery &SQ,
-                                          unsigned Depth = 0);
+LLVM_ABI KnownFPClass computeKnownFPClass(
+    const Value *V, FPClassTest InterestedClasses, const SimplifyQuery &SQ,
+    unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Wrapper to account for known fast math flags at the use instruction.
 LLVM_ABI KnownFPClass computeKnownFPClass(
     const Value *V, const APInt &DemandedElts, FastMathFlags FMF,
-    FPClassTest InterestedClasses, const SimplifyQuery &SQ, unsigned Depth = 0);
+    FPClassTest InterestedClasses, const SimplifyQuery &SQ,
+    unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
-LLVM_ABI KnownFPClass computeKnownFPClass(const Value *V, FastMathFlags FMF,
-                                          FPClassTest InterestedClasses,
-                                          const SimplifyQuery &SQ,
-                                          unsigned Depth = 0);
+LLVM_ABI KnownFPClass computeKnownFPClass(
+    const Value *V, FastMathFlags FMF, FPClassTest InterestedClasses,
+    const SimplifyQuery &SQ, unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if we can prove that the specified FP value is never equal to
 /// -0.0. Users should use caution when considering PreserveSign
 /// denormal-fp-math.
-LLVM_ABI bool cannotBeNegativeZero(const Value *V, const SimplifyQuery &SQ,
-                                   unsigned Depth = 0);
+LLVM_ABI bool
+cannotBeNegativeZero(const Value *V, const SimplifyQuery &SQ,
+                     unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if we can prove that the specified FP value is either NaN or
 /// never less than -0.0.
@@ -289,32 +292,34 @@ LLVM_ABI bool cannotBeNegativeZero(const Value *V, const SimplifyQuery &SQ,
 ///       -0 --> true
 ///   x > +0 --> true
 ///   x < -0 --> false
-LLVM_ABI bool cannotBeOrderedLessThanZero(const Value *V,
-                                          const SimplifyQuery &SQ,
-                                          unsigned Depth = 0);
+LLVM_ABI bool
+cannotBeOrderedLessThanZero(const Value *V, const SimplifyQuery &SQ,
+                            unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if the floating-point scalar value is not an infinity or if
 /// the floating-point vector value has no infinities. Return false if a value
 /// could ever be infinity.
-LLVM_ABI bool isKnownNeverInfinity(const Value *V, const SimplifyQuery &SQ,
-                                   unsigned Depth = 0);
+LLVM_ABI bool
+isKnownNeverInfinity(const Value *V, const SimplifyQuery &SQ,
+                     unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if the floating-point value can never contain a NaN or infinity.
-LLVM_ABI bool isKnownNeverInfOrNaN(const Value *V, const SimplifyQuery &SQ,
-                                   unsigned Depth = 0);
+LLVM_ABI bool
+isKnownNeverInfOrNaN(const Value *V, const SimplifyQuery &SQ,
+                     unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if the floating-point scalar value is not a NaN or if the
 /// floating-point vector value has no NaN elements. Return false if a value
 /// could ever be NaN.
 LLVM_ABI bool isKnownNeverNaN(const Value *V, const SimplifyQuery &SQ,
-                              unsigned Depth = 0);
+                              unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return false if we can prove that the specified FP value's sign bit is 0.
 /// Return true if we can prove that the specified FP value's sign bit is 1.
 /// Otherwise return std::nullopt.
-LLVM_ABI std::optional<bool> computeKnownFPSignBit(const Value *V,
-                                                   const SimplifyQuery &SQ,
-                                                   unsigned Depth = 0);
+LLVM_ABI std::optional<bool>
+computeKnownFPSignBit(const Value *V, const SimplifyQuery &SQ,
+                      unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if the sign bit of the FP value can be ignored by the user when
 /// the value is zero.
@@ -700,9 +705,9 @@ LLVM_ABI ConstantRange getVScaleRange(const Function *F, unsigned BitWidth);
 
 /// Determine the possible constant range of an integer or vector of integer
 /// value. This is intended as a cheap, non-recursive check.
-LLVM_ABI ConstantRange computeConstantRange(const Value *V, bool ForSigned,
-                                            const SimplifyQuery &SQ,
-                                            unsigned Depth = 0);
+LLVM_ABI ConstantRange
+computeConstantRange(const Value *V, bool ForSigned, const SimplifyQuery &SQ,
+                     unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Combine constant ranges from computeConstantRange() and computeKnownBits().
 LLVM_ABI ConstantRange computeConstantRangeIncludingKnownBits(
@@ -815,41 +820,41 @@ LLVM_ABI bool impliesPoison(const Value *ValAssumedPoison, const Value *V);
 /// If CtxI and DT are specified this method performs flow-sensitive analysis
 /// and returns true if it is guaranteed to be never undef or poison
 /// immediately before the CtxI.
-LLVM_ABI bool
-isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC = nullptr,
-                                 const Instruction *CtxI = nullptr,
-                                 const DominatorTree *DT = nullptr,
-                                 unsigned Depth = 0);
+LLVM_ABI bool isGuaranteedNotToBeUndefOrPoison(
+    const Value *V, AssumptionCache *AC = nullptr,
+    const Instruction *CtxI = nullptr, const DominatorTree *DT = nullptr,
+    unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Variant of isGuaranteedNotToBeUndefOrPoison that only checks the undef
 /// and/or poison states selected by \p Kind.
 LLVM_ABI bool isGuaranteedNotToBeUndefOrPoison(
     const Value *V, UndefPoisonKind Kind, AssumptionCache *AC = nullptr,
     const Instruction *CtxI = nullptr, const DominatorTree *DT = nullptr,
-    unsigned Depth = 0);
+    unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Returns true if V cannot be poison, but may be undef.
-LLVM_ABI bool isGuaranteedNotToBePoison(const Value *V,
-                                        AssumptionCache *AC = nullptr,
-                                        const Instruction *CtxI = nullptr,
-                                        const DominatorTree *DT = nullptr,
-                                        unsigned Depth = 0);
+LLVM_ABI bool
+isGuaranteedNotToBePoison(const Value *V, AssumptionCache *AC = nullptr,
+                          const Instruction *CtxI = nullptr,
+                          const DominatorTree *DT = nullptr,
+                          unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
-inline bool isGuaranteedNotToBePoison(const Value *V, AssumptionCache *AC,
-                                      BasicBlock::iterator CtxI,
-                                      const DominatorTree *DT = nullptr,
-                                      unsigned Depth = 0) {
+inline bool
+isGuaranteedNotToBePoison(const Value *V, AssumptionCache *AC,
+                          BasicBlock::iterator CtxI,
+                          const DominatorTree *DT = nullptr,
+                          unsigned MaxRecurse = MaxAnalysisRecursionDepth) {
   // Takes an iterator as a position, passes down to Instruction *
   // implementation.
-  return isGuaranteedNotToBePoison(V, AC, &*CtxI, DT, Depth);
+  return isGuaranteedNotToBePoison(V, AC, &*CtxI, DT, MaxRecurse);
 }
 
 /// Returns true if V cannot be undef, but may be poison.
-LLVM_ABI bool isGuaranteedNotToBeUndef(const Value *V,
-                                       AssumptionCache *AC = nullptr,
-                                       const Instruction *CtxI = nullptr,
-                                       const DominatorTree *DT = nullptr,
-                                       unsigned Depth = 0);
+LLVM_ABI bool
+isGuaranteedNotToBeUndef(const Value *V, AssumptionCache *AC = nullptr,
+                         const Instruction *CtxI = nullptr,
+                         const DominatorTree *DT = nullptr,
+                         unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return true if undefined behavior would provable be executed on the path to
 /// OnPathTo if Root produced a posion result.  Note that this doesn't say
@@ -1055,11 +1060,13 @@ LLVM_ABI bool matchSimpleTernaryIntrinsicRecurrence(const IntrinsicInst *I,
 /// (A)
 LLVM_ABI std::optional<bool>
 isImpliedCondition(const Value *LHS, const Value *RHS, const DataLayout &DL,
-                   bool LHSIsTrue = true, unsigned Depth = 0);
+                   bool LHSIsTrue = true,
+                   unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 LLVM_ABI std::optional<bool>
 isImpliedCondition(const Value *LHS, CmpPredicate RHSPred, const Value *RHSOp0,
                    const Value *RHSOp1, const DataLayout &DL,
-                   bool LHSIsTrue = true, unsigned Depth = 0);
+                   bool LHSIsTrue = true,
+                   unsigned MaxRecurse = MaxAnalysisRecursionDepth);
 
 /// Return the boolean condition value in the context of the given instruction
 /// if it is known based on dominating conditions.
