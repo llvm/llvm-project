@@ -1311,6 +1311,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   integer constant expression. (#GH231108)
 - Fixed a crash on BPF targets when `__builtin_preserve_field_info` is
   applied to a field of a record marked `preserve_static_offset`.
+- `__reference_constructs_from_temporary` and `__reference_converts_from_temporary`
+  now no longer drop cv-qualification from array types when they are the second
+  arguments. (#GH198580)
 
 - `__has_unique_object_representations` now returns `true` for `_Atomic` types
   whose object representation is identical to that of their value type, such
