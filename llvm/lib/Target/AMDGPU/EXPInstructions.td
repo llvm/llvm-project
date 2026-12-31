@@ -18,7 +18,7 @@ class EXPCommon<bit _row, bit _done, string asm = "",
             exp_vm:$vm, exp_compr:$compr, i32imm:$en),
        extra_ins),
   asm> {
-  let EXP = 1;
+  let Format = AMDGPUInstrFormat.EXP;
   let EXP_CNT = 1;
   let mayLoad = _done;
   let mayStore = 1;
