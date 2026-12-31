@@ -3197,7 +3197,8 @@ void llvm::hoistAllInstructionsInto(BasicBlock *DomBlock, Instruction *InsertPt,
 }
 
 DIExpression *llvm::getExpressionForConstant(DIBuilder &DIB, const Constant &C,
-                                             Type &Ty) {
+                                             const DataLayout &DL) {
+  Type &Ty = *C.getType();
   // Create integer constant expression.
   auto createIntegerExpression = [&DIB](const Constant &CV) -> DIExpression * {
     const APInt &API = cast<ConstantInt>(&CV)->getValue();
@@ -3232,8 +3233,12 @@ DIExpression *llvm::getExpressionForConstant(DIBuilder &DIB, const Constant &C,
   if (const ConstantExpr *CE = dyn_cast<ConstantExpr>(&C))
     if (CE->getOpcode() == Instruction::IntToPtr) {
       const Value *V = CE->getOperand(0);
-      if (auto CI = dyn_cast_or_null<ConstantInt>(V))
-        return createIntegerExpression(*CI);
+      if (auto CI = dyn_cast_or_null<ConstantInt>(V)) {
+        unsigned PtrBits = DL.getPointerTypeSizeInBits(&Ty);
+        APInt Value = CI->getValue().zextOrTrunc(PtrBits);
+        if (auto I = Value.tryZExtValue())
+          return DIB.createConstantValueExpression(*I);
+      }
     }
   return nullptr;
 }

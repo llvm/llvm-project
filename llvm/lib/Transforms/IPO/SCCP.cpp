@@ -345,8 +345,8 @@ static bool runIPSCCP(
     GV->getDebugInfo(GVEs);
     if (GVEs.size() == 1) {
       DIBuilder DIB(M);
-      if (DIExpression *InitExpr = getExpressionForConstant(
-              DIB, *GV->getInitializer(), *GV->getValueType()))
+      if (DIExpression *InitExpr =
+              getExpressionForConstant(DIB, *GV->getInitializer(), DL))
         GVEs[0]->replaceOperandWith(1, InitExpr);
     }
 
