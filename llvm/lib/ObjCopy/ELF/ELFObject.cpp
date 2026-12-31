@@ -755,11 +755,36 @@ Error SymbolTableSection::removeSectionReferences(
 }
 
 void SymbolTableSection::updateSymbols(function_ref<void(Symbol &)> Callable) {
-  for (SymPtr &Sym : llvm::drop_begin(Symbols))
+  for (SymPtr &Sym : llvm::drop_begin(Symbols)) {
+    bool WasLocal = Sym->Binding == STB_LOCAL;
     Callable(*Sym);
-  std::stable_partition(
-      std::begin(Symbols), std::end(Symbols),
-      [](const SymPtr &Sym) { return Sym->Binding == STB_LOCAL; });
+    Sym->Localized = !WasLocal && Sym->Binding == STB_LOCAL;
+  }
+  auto FirstLocalizedOrNonLocal = std::stable_partition(
+      std::begin(Symbols), std::end(Symbols), [](const SymPtr &Sym) {
+        return Sym->Binding == STB_LOCAL && !Sym->Localized;
+      });
+  std::stable_partition(FirstLocalizedOrNonLocal, std::end(Symbols),
+                        [](const SymPtr &Sym) { return Sym->Localized; });
+  assignIndices();
+}
+
+void SymbolTableSection::addFileSymbolForLocalized() {
+  auto FirstLocalized =
+      llvm::find_if(Symbols, [](const SymPtr &Sym) { return Sym->Localized; });
+  if (FirstLocalized == Symbols.end())
+    return;
+
+  auto LastFile =
+      std::find_if(std::make_reverse_iterator(FirstLocalized), Symbols.rend(),
+                   [](const SymPtr &Sym) { return Sym->Type == STT_FILE; });
+  // No file is already unknown.
+  if (LastFile == Symbols.rend() || (*LastFile)->Name.empty())
+    return;
+
+  size_t Pos = FirstLocalized - Symbols.begin();
+  addSymbol("", STB_LOCAL, STT_FILE, nullptr, 0, STV_DEFAULT, SHN_ABS, 0);
+  std::rotate(Symbols.begin() + Pos, Symbols.end() - 1, Symbols.end());
   assignIndices();
 }
 

@@ -772,6 +772,7 @@ struct Symbol {
   uint64_t Value;
   uint8_t Visibility;
   bool Referenced = false;
+  bool Localized = false;
 
   uint16_t getShndx() const;
   bool isCommon() const;
@@ -842,6 +843,7 @@ public:
   Expected<const Symbol *> getSymbolByIndex(uint32_t Index) const;
   Expected<Symbol *> getSymbolByIndex(uint32_t Index);
   void updateSymbols(function_ref<void(Symbol &)> Callable);
+  void addFileSymbolForLocalized();
 
   Error removeSectionReferences(
       bool AllowBrokenLinks,

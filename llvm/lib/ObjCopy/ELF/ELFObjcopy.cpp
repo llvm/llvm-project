@@ -405,7 +405,11 @@ static Error updateAndRemoveSymbols(const CommonConfig &Config,
     return false;
   };
 
-  return Obj.removeSymbols(RemoveSymbolsPred);
+  if (Error E = Obj.removeSymbols(RemoveSymbolsPred))
+    return E;
+
+  Obj.SymbolTable->addFileSymbolForLocalized();
+  return Error::success();
 }
 
 static Error replaceAndRemoveSections(const CommonConfig &Config,

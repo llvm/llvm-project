@@ -1,0 +1,122 @@
+## A localized symbol cannot be attributed to a file, so it must not follow the
+## last STT_FILE symbol of the input. Check that an STT_FILE symbol with an empty
+## name is placed before the localized symbols.
+
+# RUN: yaml2obj --docnum=1 %s -o %t
+# RUN: llvm-objcopy --keep-global-symbol=keep %t %t.keep
+# RUN: llvm-readelf -s -r %t.keep | FileCheck %s
+# RUN: llvm-objcopy -L foo -L bar %t %t.localize
+# RUN: cmp %t.keep %t.localize
+# RUN: llvm-objcopy --localize-hidden %t %t.hidden
+# RUN: cmp %t.keep %t.hidden
+
+# CHECK:      Relocation section '.rela.text'
+# CHECK:      R_X86_64_PC32 {{.*}} foo + 0
+# CHECK-NEXT: R_X86_64_PC32 {{.*}} keep + 0
+# CHECK:      Symbol table '.symtab' contains 9 entries:
+# CHECK:      1: {{.*}} FILE   LOCAL  DEFAULT ABS a.c
+# CHECK-NEXT: 2: {{.*}} FUNC   LOCAL  DEFAULT   1 a_local
+# CHECK-NEXT: 3: {{.*}} FILE   LOCAL  DEFAULT ABS b.c
+# CHECK-NEXT: 4: {{.*}} FUNC   LOCAL  DEFAULT   1 b_local
+# CHECK-NEXT: 5: 0000000000000000 0 FILE LOCAL DEFAULT ABS{{ *$}}
+# CHECK-NEXT: 6: {{.*}} FUNC   LOCAL  HIDDEN    1 foo
+# CHECK-NEXT: 7: {{.*}} FUNC   LOCAL  HIDDEN    1 bar
+# CHECK-NEXT: 8: {{.*}} FUNC   GLOBAL DEFAULT   1 keep
+# CHECK-NOT:  {{.}}
+
+## Localizing in two steps does not add a second empty STT_FILE symbol.
+# RUN: llvm-objcopy -L foo %t %t.step1
+# RUN: llvm-objcopy -L bar %t.step1 %t.step2
+# RUN: cmp %t.keep %t.step2
+
+## Nothing is added if no symbol is localized, if the localized symbols are
+## removed, or if no STT_FILE symbol remains.
+# RUN: llvm-objcopy %t %t.none
+# RUN: llvm-readelf -s %t.none | FileCheck %s --check-prefix=NONE
+# RUN: llvm-objcopy -L bar -N bar %t %t.removed
+# RUN: llvm-readelf -s %t.removed | FileCheck %s --check-prefix=NONE
+# RUN: llvm-objcopy --strip-debug -L bar %t %t.debug
+# RUN: llvm-readelf -s %t.debug | FileCheck %s --check-prefix=NOFILE
+# RUN: yaml2obj --docnum=2 %s -o %t2
+# RUN: llvm-objcopy -L bar %t2 %t2.localize
+# RUN: llvm-readelf -s %t2.localize | FileCheck %s --check-prefix=NOFILE
+
+# NONE-COUNT-2: FILE
+# NONE-NOT:     FILE
+
+# NOFILE-NOT: FILE
+# NOFILE:     LOCAL {{.*}} bar
+# NOFILE-NOT: FILE
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_X86_64
+Sections:
+  - Name:  .text
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR ]
+    Size:  64
+  - Name: .rela.text
+    Type: SHT_RELA
+    Info: .text
+    Relocations:
+      - Offset: 0x0
+        Type:   R_X86_64_PC32
+        Symbol: foo
+      - Offset: 0x8
+        Type:   R_X86_64_PC32
+        Symbol: keep
+Symbols:
+  - Name:  a.c
+    Type:  STT_FILE
+    Index: SHN_ABS
+  - Name:    a_local
+    Type:    STT_FUNC
+    Section: .text
+  - Name:  b.c
+    Type:  STT_FILE
+    Index: SHN_ABS
+  - Name:    b_local
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x8
+  - Name:    foo
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x10
+    Binding: STB_GLOBAL
+    Other:   [ STV_HIDDEN ]
+  - Name:    keep
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x18
+    Binding: STB_GLOBAL
+  - Name:    bar
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x20
+    Binding: STB_GLOBAL
+    Other:   [ STV_HIDDEN ]
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_X86_64
+Sections:
+  - Name:  .text
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR ]
+    Size:  64
+Symbols:
+  - Name:    local
+    Type:    STT_FUNC
+    Section: .text
+  - Name:    bar
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
