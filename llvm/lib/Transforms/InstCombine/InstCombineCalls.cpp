@@ -3494,6 +3494,12 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       return replaceInstUsesWith(*II, AbsSign);
     }
 
+    // fpext may change the sign of a NaN after fabs clears it.
+    // An fcmp does not observe the sign of a NaN.
+    if (!II->hasNoNaNs() &&
+        !(II->hasOneUse() && isa<FCmpInst>(*II->user_begin())))
+      break;
+
     [[fallthrough]];
   }
   case Intrinsic::ceil:

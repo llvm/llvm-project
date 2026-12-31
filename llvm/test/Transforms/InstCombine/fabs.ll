@@ -283,8 +283,8 @@ define float @square_nnan_fmuladd_fabs_intrinsic_f32(float noundef %x) {
 
 define double @fabs_fpext(float %x) {
 ; CHECK-LABEL: @fabs_fpext(
-; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
-; CHECK-NEXT:    [[ABS:%.*]] = fpext float [[TMP1]] to double
+; CHECK-NEXT:    [[EXT:%.*]] = fpext float [[X:%.*]] to double
+; CHECK-NEXT:    [[ABS:%.*]] = call double @llvm.fabs.f64(double [[EXT]])
 ; CHECK-NEXT:    ret double [[ABS]]
 ;
   %ext = fpext float %x to double
