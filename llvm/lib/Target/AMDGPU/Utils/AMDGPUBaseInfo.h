@@ -571,6 +571,9 @@ LLVM_READONLY
 bool getMUBUFIsFormat(unsigned Opc);
 
 LLVM_READONLY
+bool getMUBUFIsIndexed(unsigned Opc);
+
+LLVM_READONLY
 bool getSMEMIsBuffer(unsigned Opc);
 
 LLVM_READONLY

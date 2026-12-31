@@ -1260,41 +1260,86 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
   // clang-format on
 
   addRulesForGOpcs({G_AMDGPU_BUFFER_LOAD, G_AMDGPU_BUFFER_LOAD_FORMAT,
-                    G_AMDGPU_TBUFFER_LOAD_FORMAT},
-                   StandardB)
-      .Div(B32, {{VgprB32}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Uni(B32, {{UniInVgprB32}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Div(B64, {{VgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Uni(B64, {{UniInVgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Div(B96, {{VgprB96}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Uni(B96, {{UniInVgprB96}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Div(B128, {{VgprB128}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Uni(B128, {{UniInVgprB128}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}});
+                    G_AMDGPU_TBUFFER_LOAD_FORMAT})
+      .Any({{DivB32, V4S32},
+            {{VgprB32}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB32, V4S32},
+            {{UniInVgprB32}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB64, V4S32},
+            {{VgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB64, V4S32},
+            {{UniInVgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB96, V4S32},
+            {{VgprB96}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB96, V4S32},
+            {{UniInVgprB96}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB128, V4S32},
+            {{VgprB128}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB128, V4S32},
+            {{UniInVgprB128}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB32, S32}, {{VgprB32}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB32, S32},
+            {{UniInVgprB32}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB64, S32}, {{VgprB64}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB64, S32},
+            {{UniInVgprB64}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB96, S32}, {{VgprB96}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB96, S32},
+            {{UniInVgprB96}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB128, S32}, {{VgprB128}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB128, S32},
+            {{UniInVgprB128}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}});
 
   addRulesForGOpcs({G_AMDGPU_BUFFER_LOAD_USHORT, G_AMDGPU_BUFFER_LOAD_UBYTE,
-                    G_AMDGPU_BUFFER_LOAD_SSHORT, G_AMDGPU_BUFFER_LOAD_SBYTE},
-                   StandardB)
-      .Div(B32, {{VgprB32}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Uni(B32, {{UniInVgprB32}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}});
+                    G_AMDGPU_BUFFER_LOAD_SSHORT, G_AMDGPU_BUFFER_LOAD_SBYTE})
+      .Any({{DivB32, V4S32},
+            {{VgprB32}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB32, V4S32},
+            {{UniInVgprB32}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB32, S32}, {{VgprB32}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB32, S32},
+            {{UniInVgprB32}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}});
 
   addRulesForGOpcs(
-      {G_AMDGPU_BUFFER_LOAD_UBYTE_TFE, G_AMDGPU_BUFFER_LOAD_USHORT_TFE},
-      StandardB)
-      .Div(B64, {{VgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Uni(B64, {{UniInVgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}});
+      {G_AMDGPU_BUFFER_LOAD_UBYTE_TFE, G_AMDGPU_BUFFER_LOAD_USHORT_TFE})
+      .Any({{DivB64, V4S32},
+            {{VgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB64, V4S32},
+            {{UniInVgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB64, S32}, {{VgprB64}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB64, S32},
+            {{UniInVgprB64}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}});
 
   addRulesForGOpcs({G_AMDGPU_BUFFER_LOAD_TFE, G_AMDGPU_BUFFER_LOAD_FORMAT_TFE,
-                    G_AMDGPU_BUFFER_LOAD_FORMAT_D16_TFE},
-                   StandardB)
-      .Div(B64, {{VgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Uni(B64, {{UniInVgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Div(B96, {{VgprB96}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Uni(B96, {{UniInVgprB96}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Div(B128, {{VgprB128}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Uni(B128, {{UniInVgprB128}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
-      .Any({{DivB160}, {{VgprB160}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
-      .Any({{UniB160},
-            {{UniInVgprB160}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}});
+                    G_AMDGPU_BUFFER_LOAD_FORMAT_D16_TFE})
+      .Any({{DivB64, V4S32},
+            {{VgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB64, V4S32},
+            {{UniInVgprB64}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB96, V4S32},
+            {{VgprB96}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB96, V4S32},
+            {{UniInVgprB96}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB128, V4S32},
+            {{VgprB128}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB128, V4S32},
+            {{UniInVgprB128}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB160, V4S32},
+            {{VgprB160}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB160, V4S32},
+            {{UniInVgprB160}, {SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB64, S32}, {{VgprB64}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB64, S32},
+            {{UniInVgprB64}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB96, S32}, {{VgprB96}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB96, S32},
+            {{UniInVgprB96}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB128, S32}, {{VgprB128}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB128, S32},
+            {{UniInVgprB128}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{DivB160, S32}, {{VgprB160}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{UniB160, S32},
+            {{UniInVgprB160}, {Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}});
 
   addRulesForGOpcs(
       {G_AMDGPU_BUFFER_LOAD_FORMAT_D16, G_AMDGPU_TBUFFER_LOAD_FORMAT_D16},
@@ -1372,10 +1417,18 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
                     G_AMDGPU_BUFFER_STORE_FORMAT_D16,
                     G_AMDGPU_TBUFFER_STORE_FORMAT,
                     G_AMDGPU_TBUFFER_STORE_FORMAT_D16})
-      .Any({{B32}, {{}, {VgprB32, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
-      .Any({{B64}, {{}, {VgprB64, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
-      .Any({{B96}, {{}, {VgprB96, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
-      .Any({{B128}, {{}, {VgprB128, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}});
+      .Any({{B32, V4S32},
+            {{}, {VgprB32, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{B64, V4S32},
+            {{}, {VgprB64, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{B96, V4S32},
+            {{}, {VgprB96, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{B128, V4S32},
+            {{}, {VgprB128, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{B32, S32}, {{}, {VgprB32, Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{B64, S32}, {{}, {VgprB64, Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{B96, S32}, {{}, {VgprB96, Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}})
+      .Any({{B128, S32}, {{}, {VgprB128, Vgpr32, Vgpr32, Vgpr32, Sgpr32_WF}}});
 
   // Buffer atomics: resource descriptor + scalar offset are SGPR, data and
   // address components are VGPR.

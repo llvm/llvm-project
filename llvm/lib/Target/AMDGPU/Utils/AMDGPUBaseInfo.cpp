@@ -381,6 +381,7 @@ struct MUBUFInfo {
   bool idxen;
   bool addr64;
   bool IsFormat;
+  bool isIndexed;
 };
 
 struct MTBUFInfo {
@@ -598,6 +599,11 @@ bool getBUFAddr64(unsigned Opc) {
 bool getMUBUFIsFormat(unsigned Opc) {
   const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc);
   return Info && Info->IsFormat;
+}
+
+bool getMUBUFIsIndexed(unsigned Opc) {
+  const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc);
+  return Info && Info->isIndexed;
 }
 
 bool getSMEMIsBuffer(unsigned Opc) {
