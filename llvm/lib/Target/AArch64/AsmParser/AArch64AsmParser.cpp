@@ -4121,8 +4121,10 @@ ParseStatus AArch64AsmParser::tryParseBarrierOperand(OperandVector &Operands) {
     if (Mnemonic == "dsb" && Value > 15) {
       // This case is a no match here, but it might be matched by the nXS
       // variant. Deliberately not unlex the optional '#' as it is not necessary
-      // to characterize an integer immediate.
-      Parser.getLexer().UnLex(IntTok);
+      // to characterize an integer immediate. Unlex the evaluated value rather
+      // than the first token, which may be only a part of the expression.
+      Parser.getLexer().UnLex(
+          AsmToken(AsmToken::Integer, IntTok.getString(), Value));
       return ParseStatus::NoMatch;
     }
     if (Value < 0 || Value > 15)
