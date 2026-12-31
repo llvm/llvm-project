@@ -425,13 +425,37 @@ vputils::getConstantStride(VPValue *Addr, Type *AccessTy,
                            L);
 }
 
+/// If \p V is a product with a factor that is the same for all lanes of \p L
+/// and has a SCEV, returns the other operand and the factor. A shift by a
+/// constant C is a product with the factor 2^C, if 2^C is positive.
+static std::pair<VPValue *, const SCEV *>
+matchUniformFactor(VPValue *V, PredicatedScalarEvolution &PSE, const Loop *L) {
+  ScalarEvolution &SE = *PSE.getSE();
+  VPValue *A, *B;
+  const APInt *ShAmt;
+  if (match(V, m_Shl(m_VPValue(A), m_APInt(ShAmt)))) {
+    if (ShAmt->uge(ShAmt->getBitWidth() - 1))
+      return {nullptr, nullptr};
+    return {A, SE.getPowerOfTwo(V->getScalarType(), ShAmt->getZExtValue())};
+  }
+  if (!match(V, m_Mul(m_VPValue(A), m_VPValue(B))))
+    return {nullptr, nullptr};
+  for (auto [X, F] : {std::pair(A, B), std::pair(B, A)}) {
+    const SCEV *Factor = vputils::getSCEVExprForVPValue(F, PSE, L);
+    if (!isa<SCEVCouldNotCompute>(Factor) && SE.isLoopUniform(Factor, L))
+      return {X, Factor};
+  }
+  return {nullptr, nullptr};
+}
+
 /// Like ScalarEvolution::removePointerBase, but on the recipes of an address:
 /// returns the SCEV of \p V, sign-extended to \p SExtTy if set, with the terms
 /// that are the same for all lanes of \p L but have no SCEV (single scalars,
 /// see vputils::isSingleScalar) replaced by zero. Only terms reached through
-/// adds, subs, GEPs and sign extensions are replaced, as they add the same
-/// amount to the address of every lane; otherwise returns SCEVCouldNotCompute.
-/// The result is only valid for distances between lanes.
+/// adds, subs, GEPs, sign extensions and products with a factor that is the
+/// same for all lanes are replaced, as they add the same amount to the address
+/// of every lane; otherwise returns SCEVCouldNotCompute. The result is only
+/// valid for distances between lanes.
 static const SCEV *stripLaneInvariantTerms(VPValue *V, Type *SExtTy,
                                            PredicatedScalarEvolution &PSE,
                                            const Loop *L) {
@@ -499,6 +523,20 @@ static const SCEV *stripLaneInvariantTerms(VPValue *V, Type *SExtTy,
     if (vputils::getOpcode(V) == Instruction::Add)
       return SE.getAddExpr(SA, SB);
     return SE.getMinusSCEV(SA, SB);
+  }
+  // A lane-invariant term of the other operand of a uniform factor, times
+  // that factor, is the same for all lanes too. A sext distributes over the
+  // product with nsw, as over an add or sub.
+  if (auto [X, Factor] = matchUniformFactor(V, PSE, L); Factor) {
+    if (SExtTy &&
+        !cast<VPRecipeWithIRFlags>(V->getDefiningRecipe())->hasNoSignedWrap())
+      return CNC;
+    const SCEV *SX = Strip(X, SExtTy);
+    if (isa<SCEVCouldNotCompute>(SX))
+      return CNC;
+    if (SExtTy)
+      Factor = SE.getSignExtendExpr(Factor, SExtTy);
+    return SE.getMulExpr(SX, Factor);
   }
   if (!SExtTy && match(V, m_SExt(m_VPValue(A))))
     return Strip(A, V->getScalarType());
