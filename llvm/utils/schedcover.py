@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # This creates a CSV file from the output of the debug output of subtarget:
 #   llvm-tblgen --gen-subtarget --debug-only=subtarget-emitter
@@ -49,7 +49,7 @@ def display():
         sys.stdout.write(", {}".format(model))
     sys.stdout.write(os.linesep)
 
-    for (instr, mapping) in ordered_table:
+    for instr, mapping in ordered_table:
         sys.stdout.write(instr)
         for model in ordered_models:
             if model in mapping and mapping[model] is not None:

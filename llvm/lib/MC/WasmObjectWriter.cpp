@@ -73,12 +73,6 @@ struct WasmFunction {
   MCSection *Section;
 };
 
-// A wasm global to be written into the global section.
-struct WasmGlobal {
-  wasm::WasmGlobalType Type;
-  uint64_t InitialValue;
-};
-
 // Information about a single item which is part of a COMDAT.  For each data
 // segment or function which is in the COMDAT, there is a corresponding
 // WasmComdatEntry.
@@ -1223,6 +1217,10 @@ void WasmObjectWriter::writeLinkingMetaDataSection(
     endSection(SubSection);
   }
 
+  startSection(SubSection, wasm::WASM_TARGET_ARCH);
+  writeString(TargetObjectWriter->is64Bit() ? "wasm64" : "wasm32");
+  endSection(SubSection);
+
   endSection(Section);
 }
 
@@ -1420,6 +1418,10 @@ void WasmObjectWriter::prepareImports(
   }
 
   // Add imports for GOT globals
+  wasm::WasmGlobalType AddrType = {
+      static_cast<uint8_t>(is64Bit() ? wasm::WASM_TYPE_I64
+                                     : wasm::WASM_TYPE_I32),
+      true};
   for (const MCSymbol &S : Asm.symbols()) {
     const auto &WS = static_cast<const MCSymbolWasm &>(S);
     if (WS.isUsedInGOT()) {
@@ -1430,7 +1432,7 @@ void WasmObjectWriter::prepareImports(
         Import.Module = "GOT.mem";
       Import.Field = WS.getName();
       Import.Kind = wasm::WASM_EXTERNAL_GLOBAL;
-      Import.Global = {wasm::WASM_TYPE_I32, true};
+      Import.Global = AddrType;
       Imports.push_back(Import);
       assert(!GOTIndices.contains(&WS));
       GOTIndices[&WS] = NumGlobalImports++;

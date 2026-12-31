@@ -14,7 +14,6 @@ static_library("Host") {
     #   ${EXTRA_LIBS}
     #   ${LLDBObjCLibs}
   ]
-  public_deps = [ "//llvm/utils/gn/build/libs/xml" ]
   sources = [
     "common/DiagnosticsRendering.cpp",
     "common/DomainSocket.cpp",
@@ -52,6 +51,7 @@ static_library("Host") {
     "common/ThreadLauncher.cpp",
     "common/UDPSocket.cpp",
     "common/XML.cpp",
+    "common/XMLParser.cpp",
     "common/ZipFileResolver.cpp",
   ]
 
@@ -103,6 +103,11 @@ static_library("Host") {
     if (current_os != "emscripten") {
       sources += [ "posix/ProcessLauncherPosixFork.cpp" ]
     }
+
+    # Darwin has its own framework-aware implementation.
+    if (current_os != "mac") {
+      sources += [ "posix/PythonRuntimeLoaderPosix.cpp" ]
+    }
   }
 
   if (current_os == "aix") {
@@ -141,7 +146,6 @@ static_library("Host") {
       "linux/Host.cpp",
       "linux/HostInfoLinux.cpp",
       "linux/LibcGlue.cpp",
-      "linux/PythonRuntimeLoaderLinux.cpp",
       "linux/Support.cpp",
     ]
   }

@@ -5,16 +5,19 @@ add_lldb_library(lldbPluginTypeSystemClang PLUGIN
     Support
   LINK_LIBS
     lldbCore
+    lldbInterpreter
     lldbSymbol
     lldbTarget
     lldbUtility
     lldbPluginExpressionParserClang
     lldbPluginSymbolFileDWARF
-    lldbPluginSymbolFilePDB
+    lldbPluginSymbolFileNativePDB
     lldbPluginObjCRuntime
   CLANG_LIBS
     clangAST
     clangBasic
+    clangDriver
     clangFrontend
     clangSema
+    clangSerialization
 )

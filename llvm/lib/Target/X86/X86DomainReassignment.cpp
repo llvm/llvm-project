@@ -20,6 +20,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -34,10 +35,6 @@ using namespace llvm;
 
 STATISTIC(NumClosuresConverted, "Number of closures converted by the pass");
 STATISTIC(NumClosuresBuilt, "Number of closures built by the pass");
-
-static cl::opt<bool> DisableX86DomainReassignment(
-    "disable-x86-domain-reassignment", cl::Hidden,
-    cl::desc("X86: Disable Virtual Register Reassignment."), cl::init(false));
 
 namespace {
 enum RegDomain { NoDomain = -1, GPRDomain, MaskDomain, OtherDomain, NumDomains };
@@ -238,7 +235,7 @@ public:
       RegDomain OpDomain = getDomain(MRI->getRegClass(MO.getReg()),
                                      MRI->getTargetRegisterInfo());
       // Converting a cross domain COPY to a same domain COPY should eliminate
-      // an insturction
+      // an instruction.
       if (OpDomain == DstDomain)
         return -1;
     }
@@ -409,6 +406,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   StringRef getPassName() const override {
@@ -759,14 +760,14 @@ void X86DomainReassignmentImpl::initConverters() {
 }
 
 bool X86DomainReassignmentImpl::runOnMachineFunction(MachineFunction &MF) {
-  if (DisableX86DomainReassignment)
+  STI = &MF.getSubtarget<X86Subtarget>();
+  if (STI->getCLOpts().disable_x86_domain_reassignment)
     return false;
 
   LLVM_DEBUG(
       dbgs() << "***** Machine Function before Domain Reassignment *****\n");
   LLVM_DEBUG(MF.print(dbgs()));
 
-  STI = &MF.getSubtarget<X86Subtarget>();
   // GPR->K is the only transformation currently supported, bail out early if no
   // AVX512.
   // TODO: We're also bailing of AVX512BW isn't supported since we use VK32 and
@@ -776,7 +777,6 @@ bool X86DomainReassignmentImpl::runOnMachineFunction(MachineFunction &MF) {
     return false;
 
   MRI = &MF.getRegInfo();
-  assert(MRI->isSSA() && "Expected MIR to be in SSA form");
 
   TII = STI->getInstrInfo();
   initConverters();
@@ -849,6 +849,7 @@ FunctionPass *llvm::createX86DomainReassignmentLegacyPass() {
 PreservedAnalyses
 X86DomainReassignmentPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86DomainReassignmentImpl Impl;
   bool Changed = Impl.runOnMachineFunction(MF);
   if (!Changed)

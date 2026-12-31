@@ -140,17 +140,17 @@ namespace pr28595 {
     // CHECK: call {{.*}}after_init
     after_init();
 
-    // CHECK: %[[DST_0:.*]] = getelementptr {{.*}} ptr %[[DST:.*]], i64 0, i64 0
+    // CHECK: %[[DST_0:.*]] = getelementptr inbounds i8, ptr %[[DST:.*]], i64 0
     // CHECK: br label
     // CHECK: %[[I:.*]] = phi i64 [ 0, %{{.*}} ], [ %[[I_NEXT:.*]], {{.*}} ]
-    // CHECK: %[[DST_I:.*]] = getelementptr {{.*}} ptr %[[DST_0]], i64 %[[I]]
-    // CHECK: %[[SRC_I:.*]] = getelementptr {{.*}} ptr %[[SRC]], i64 0, i64 %[[I]]
+    // CHECK: %[[DST_I:.*]] = getelementptr inbounds [5 x i8], ptr %[[DST_0]], i64 %[[I]]
+    // CHECK: %[[SRC_I:.*]] = getelementptr inbounds nuw [5 x i8], ptr %[[SRC]], i64 %[[I]]
     //
-    // CHECK: %[[DST_I_0:.*]] = getelementptr {{.*}} ptr %[[DST_I]], i64 0, i64 0
+    // CHECK: %[[DST_I_0:.*]] = getelementptr inbounds i8, ptr %[[DST_I]], i64 0
     // CHECK: br label
     // CHECK: %[[J:.*]] = phi i64 [ 0, %{{.*}} ], [ %[[J_NEXT:.*]], {{.*}} ]
-    // CHECK: %[[DST_I_J:.*]] = getelementptr {{.*}} ptr %[[DST_I_0]], i64 %[[J]]
-    // CHECK: %[[SRC_I_J:.*]] = getelementptr {{.*}} ptr %[[SRC_I]], i64 0, i64 %[[J]]
+    // CHECK: %[[DST_I_J:.*]] = getelementptr inbounds i8, ptr %[[DST_I_0]], i64 %[[J]]
+    // CHECK: %[[SRC_I_J:.*]] = getelementptr inbounds nuw i8, ptr %[[SRC_I]], i64 %[[J]]
     //
     // CHECK: invoke void @_ZN7pr285954TempC1Ev
     // CHECK: invoke void @_ZN7pr285951AC1ERKS0_RKNS_4TempE
@@ -176,7 +176,7 @@ namespace pr28595 {
     // CHECK: [[CLEANUP]]:
     // CHECK: icmp eq ptr %[[DST_0]], %[[DST_I_J]]
     // CHECK: %[[T0:.*]] = phi ptr
-    // CHECK: %[[T1:.*]] = getelementptr inbounds %[[A]], ptr %[[T0]], i64 -1
+    // CHECK: %[[T1:.*]] = getelementptr inbounds i8, ptr %[[T0]], i64 -1
     // CHECK: call void @_ZN7pr285951AD1Ev(ptr {{[^,]*}} %[[T1]])
     // CHECK: icmp eq ptr %[[T1]], %[[DST_0]]
     (void) [array]{};

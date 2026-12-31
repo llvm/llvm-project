@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 from __future__ import print_function
 
 import re, string, sys, os, time
@@ -13,7 +13,7 @@ exectime = [
 ]
 comptime = ["llc", "jit-comptime", "compile"]
 
-(tp, exp) = ("compileTime_", "executeTime_")
+tp, exp = ("compileTime_", "executeTime_")
 
 
 def parse(file):

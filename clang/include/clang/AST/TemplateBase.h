@@ -50,7 +50,7 @@ class ValueDecl;
 class TemplateArgument {
 public:
   /// The kind of template argument we're storing.
-  enum ArgKind {
+  enum ArgKind : uint32_t {
     /// Represents an empty template argument, e.g., one that has not
     /// been deduced.
     Null = 0,
@@ -780,13 +780,6 @@ struct alignas(void *) ASTTemplateKWAndArgsInfo {
   void initializeFrom(SourceLocation TemplateKWLoc,
                       const TemplateArgumentListInfo &List,
                       TemplateArgumentLoc *OutArgArray);
-  // FIXME: The parameter Deps is the result populated by this method, the
-  // caller doesn't need it since it is populated by computeDependence. remove
-  // it.
-  void initializeFrom(SourceLocation TemplateKWLoc,
-                      const TemplateArgumentListInfo &List,
-                      TemplateArgumentLoc *OutArgArray,
-                      TemplateArgumentDependence &Deps);
   void initializeFrom(SourceLocation TemplateKWLoc);
 
   void copyInto(const TemplateArgumentLoc *ArgArray,

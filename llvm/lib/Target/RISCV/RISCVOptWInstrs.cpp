@@ -37,6 +37,7 @@
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 
@@ -50,13 +51,6 @@ STATISTIC(NumTransformedToWInstrs,
           "Number of instructions transformed to W-ops");
 STATISTIC(NumTransformedToNonWInstrs,
           "Number of instructions transformed to non-W-ops");
-
-static cl::opt<bool> DisableSExtWRemoval("riscv-disable-sextw-removal",
-                                         cl::desc("Disable removal of sext.w"),
-                                         cl::init(false), cl::Hidden);
-static cl::opt<bool> DisableStripWSuffix("riscv-disable-strip-w-suffix",
-                                         cl::desc("Disable strip W suffix"),
-                                         cl::init(false), cl::Hidden);
 
 namespace {
 
@@ -83,6 +77,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   StringRef getPassName() const override { return RISCV_OPT_W_INSTRS_NAME; }
@@ -180,6 +178,9 @@ static bool hasAllNBitUsers(const MachineInstr &OrigMI,
       case RISCV::CPOPW:
       case RISCV::SLLI_UW:
       case RISCV::ABSW:
+      case RISCV::MUL_W00:
+      case RISCV::MULU_W00:
+      case RISCV::MULSU_W00:
       case RISCV::FMV_W_X:
       case RISCV::FCVT_H_W:
       case RISCV::FCVT_H_W_INX:
@@ -213,6 +214,26 @@ static bool hasAllNBitUsers(const MachineInstr &OrigMI,
 
       case RISCV::PACK:
         if (Bits >= (ST.getXLen() / 2))
+          break;
+        return false;
+
+      case RISCV::MACC_W00:
+      case RISCV::MACCU_W00:
+      case RISCV::MACCSU_W00:
+        if (OpIdx != 1 && Bits >= 32)
+          break;
+        return false;
+
+      case RISCV::PADD_WS:
+        if (OpIdx == 2 && Bits >= 32)
+          break;
+        return false;
+      case RISCV::PADD_HS:
+        if (OpIdx == 2 && Bits >= 16)
+          break;
+        return false;
+      case RISCV::PADD_BS:
+        if (OpIdx == 2 && Bits >= 8)
           break;
         return false;
 
@@ -277,7 +298,8 @@ static bool hasAllNBitUsers(const MachineInstr &OrigMI,
       case RISCV::SRL:
       case RISCV::ROL:
       case RISCV::ROR:
-        // Operand 2 is the shift amount which uses 6 bits.
+      case RISCV::BEXT:
+        // Operand 2 is the shift amount or bit index, using log2(XLEN) bits.
         if (OpIdx == 2 && Bits >= Log2_32(ST.getXLen()))
           break;
         return false;
@@ -337,6 +359,7 @@ static bool hasAllNBitUsers(const MachineInstr &OrigMI,
       case RISCV::BSETI:
       case RISCV::BCLRI:
       case RISCV::BINVI:
+      case RISCV::PseudoMERGE:
         Worklist.emplace_back(UserMI, Bits);
         break;
 
@@ -549,6 +572,7 @@ static bool isSignExtendedW(Register SrcReg, const RISCVSubtarget &ST,
     case RISCV::ANDI:
     case RISCV::ORI:
     case RISCV::XORI:
+    case RISCV::SRA:
     case RISCV::SRAI:
       // |Remainder| is always <= |Dividend|. If D is 32-bit, then so is R.
       // DIV doesn't work because of the edge case 0xf..f 8000 0000 / (long)-1
@@ -592,6 +616,7 @@ static bool isSignExtendedW(Register SrcReg, const RISCVSubtarget &ST,
     case RISCV::PseudoCCORN:
     case RISCV::PseudoCCXNOR:
     case RISCV::PHI:
+    case RISCV::PseudoMERGE:
     case RISCV::MERGE:
     case RISCV::MVM:
     case RISCV::MVMN: {
@@ -623,6 +648,7 @@ static bool isSignExtendedW(Register SrcReg, const RISCVSubtarget &ST,
         B = 1;
         E = 4;
         break;
+      case RISCV::PseudoMERGE:
       case RISCV::MERGE:
       case RISCV::MVM:
       case RISCV::MVMN:
@@ -745,7 +771,7 @@ bool RISCVOptWInstrsImpl::removeSExtWInstrs(MachineFunction &MF,
                                             const RISCVInstrInfo &TII,
                                             const RISCVSubtarget &ST,
                                             MachineRegisterInfo &MRI) {
-  if (DisableSExtWRemoval)
+  if (!ST.getCLOpts().sextw_removal)
     return false;
 
   bool MadeChange = false;
@@ -792,7 +818,6 @@ bool RISCVOptWInstrsImpl::removeSExtWInstrs(MachineFunction &MF,
 
       LLVM_DEBUG(dbgs() << "Removing redundant sign-extension\n");
       MRI.replaceRegWith(DstReg, SrcReg);
-      MRI.clearKillFlags(SrcReg);
       MI.eraseFromParent();
       ++NumRemovedSExtW;
       MadeChange = true;
@@ -808,7 +833,7 @@ bool RISCVOptWInstrsImpl::canonicalizeWSuffixes(MachineFunction &MF,
                                                 const RISCVInstrInfo &TII,
                                                 const RISCVSubtarget &ST,
                                                 MachineRegisterInfo &MRI) {
-  bool ShouldStripW = !(DisableStripWSuffix || ST.preferWInst());
+  bool ShouldStripW = ST.getCLOpts().strip_w_suffix && !ST.preferWInst();
   bool ShouldPreferW = ST.preferWInst();
   bool MadeChange = false;
 
@@ -921,6 +946,7 @@ bool RISCVOptWInstrsLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVOptWInstrsPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = RISCVOptWInstrsImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

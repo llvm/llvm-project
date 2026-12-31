@@ -20,7 +20,10 @@ tablegen("ARMGenFastISel") {
 
 tablegen("ARMGenGlobalISel") {
   visibility = [ ":LLVMARMCodeGen" ]
-  args = [ "-gen-global-isel" ]
+  args = [
+    "-gen-global-isel",
+    "-gisel-extended-llt",
+  ]
   td_file = "ARM.td"
 }
 
@@ -45,6 +48,24 @@ tablegen("ARMGenSDNodeInfo") {
   td_file = "ARM.td"
 }
 
+tablegen("ARMGenTargetDef") {
+  visibility = [
+    ":LLVMARMCodeGen",
+    "//llvm/unittests/Target/ARM:ARMTests",
+  ]
+  args = [ "-gen-arm-target-def" ]
+  td_file = "ARM.td"
+}
+
+tablegen("ARMOptions") {
+  visibility = [
+    ":LLVMARMCodeGen",
+    "//llvm/unittests/Target/ARM:ARMTests",
+  ]
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "ARMOptions.td"
+}
+
 static_library("LLVMARMCodeGen") {
   deps = [
     ":ARMGenCallingConv",
@@ -54,6 +75,8 @@ static_library("LLVMARMCodeGen") {
     ":ARMGenMCPseudoLowering",
     ":ARMGenRegisterBank",
     ":ARMGenSDNodeInfo",
+    ":ARMGenTargetDef",
+    ":ARMOptions",
     "MCTargetDesc",
     "TargetInfo",
     "Utils",
@@ -65,6 +88,7 @@ static_library("LLVMARMCodeGen") {
     "//llvm/lib/CodeGen/SelectionDAG",
     "//llvm/lib/IR",
     "//llvm/lib/MC",
+    "//llvm/lib/Option",
     "//llvm/lib/Support",
     "//llvm/lib/Target",
     "//llvm/lib/TargetParser",
@@ -76,6 +100,7 @@ static_library("LLVMARMCodeGen") {
   sources = [
     "A15SDOptimizer.cpp",
     "ARMAsmPrinter.cpp",
+    "ARMAvoidTrailingCall.cpp",
     "ARMBaseInstrInfo.cpp",
     "ARMBaseRegisterInfo.cpp",
     "ARMBasicBlockInfo.cpp",

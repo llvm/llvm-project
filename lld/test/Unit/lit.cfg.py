@@ -35,9 +35,14 @@ if "HOME" in os.environ:
 
 # Win32 seeks DLLs along %PATH%.
 if sys.platform in ["win32", "cygwin"] and os.path.isdir(config.shlibdir):
-    config.environment["PATH"] = os.path.pathsep.join((
-            config.shlibdir, config.environment["PATH"]))
+    config.environment["PATH"] = os.path.pathsep.join(
+        (config.shlibdir, config.environment["PATH"])
+    )
 
 # Win32 may use %SYSTEMDRIVE% during file system shell operations, so propagate.
 if sys.platform == "win32" and "SYSTEMDRIVE" in os.environ:
     config.environment["SYSTEMDRIVE"] = os.environ["SYSTEMDRIVE"]
+
+# Expand the LLD source path so that unittests can use associated input files.
+# (see AsLibELF/ROCm.cpp test)
+config.environment["LLD_SRC_DIR"] = config.lld_src_dir

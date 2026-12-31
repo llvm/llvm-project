@@ -68,7 +68,7 @@ public:
     encoding_ = code;
     return *this;
   }
-  Prescanner &set_fixedFormColumnLimit(int limit) {
+  Prescanner &set_fixedFormColumnLimit(std::optional<int> limit) {
     fixedFormColumnLimit_ = limit;
     return *this;
   }
@@ -93,6 +93,10 @@ public:
   // 'first' is the sentinel, 'second' is beginning of payload
   std::optional<std::pair<const char *, const char *>>
   IsCompilerDirectiveSentinel(const char *p) const;
+
+  // Returns the offset of the opening quote of an INCLUDE line.
+  static std::optional<std::size_t> IsIncludeLineText(
+      const char *, bool inFixedForm);
 
   template <typename... A> Message &Say(A &&...a) {
     return messages_.Say(std::forward<A>(a)...);
@@ -212,6 +216,9 @@ private:
             std::strcmp(directiveSentinel_, "$omx") == 0 ||
             std::strcmp(directiveSentinel_, "$ompx") == 0);
   }
+  bool IsPastFixedFormColumnLimit(int column) const {
+    return fixedFormColumnLimit_ && column > *fixedFormColumnLimit_;
+  }
   bool InFixedFormSource() const {
     return inFixedForm_ && !inPreprocessorDirective_ && !InCompilerDirective();
   }
@@ -286,7 +293,7 @@ private:
   bool isNestedInIncludeDirective_{false};
   bool backslashFreeFormContinuation_{false};
   bool inFixedForm_{false};
-  int fixedFormColumnLimit_{72};
+  std::optional<int> fixedFormColumnLimit_{72};
   Encoding encoding_{Encoding::UTF_8};
   int parenthesisNesting_{0};
   int prescannerNesting_{0};

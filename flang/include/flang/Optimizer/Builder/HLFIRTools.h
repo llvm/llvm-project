@@ -337,6 +337,10 @@ mlir::Value genCharLength(mlir::Location loc, fir::FirOpBuilder &builder,
 /// it does not create any new op as specifically is intended for analysis.
 std::optional<std::int64_t> getCharLengthIfConst(Entity entity);
 
+/// Return true if the character entities \p lhs and \p rhs are known to have
+/// the same length.
+bool knownSameLength(Entity lhs, Entity rhs);
+
 mlir::Value genRank(mlir::Location loc, fir::FirOpBuilder &builder,
                     Entity entity, mlir::Type resultType);
 
@@ -358,10 +362,13 @@ mlir::Type getVariableElementType(hlfir::Entity variable);
 /// type (that may be an hlfir.expr type).
 mlir::Type getEntityElementType(hlfir::Entity entity);
 
-using ElementalKernelGenerator = std::function<hlfir::Entity(
+using ElementalKernelResult =
+    std::pair<hlfir::Entity, std::optional<hlfir::CleanupFunction>>;
+using ElementalKernelGenerator = std::function<ElementalKernelResult(
     mlir::Location, fir::FirOpBuilder &, mlir::ValueRange)>;
 /// Generate an hlfir.elementalOp given call back to generate the element
-/// value at for each iteration.
+/// value for each iteration and its explicit cleanup, if any. The cleanup
+/// callback is emitted in the yield_element cleanup region.
 /// If exprType is specified, this will be the return type of the elemental op.
 /// If exprType is not specified, the resulting expression type is computed
 /// from the given \p elementType and \p shape, and the type is polymorphic
@@ -382,20 +389,25 @@ struct LoopNest {
 /// Generate a fir.do_loop nest looping from 1 to extents[i].
 /// \p isUnordered specifies whether the loops in the loop nest
 /// are unordered.
+/// If \p emitIndependentACCLoop and \p isUnordered are true, generate
+/// a single acc.loop with the independent clause that collapses the loop nest
+/// instead. The caller must make sure that the iterations are independent.
 ///
 /// NOTE: genLoopNestWithReductions() should be used in favor
 /// of this method, though, it cannot generate OpenMP workshare
 /// loop constructs currently.
 LoopNest genLoopNest(mlir::Location loc, fir::FirOpBuilder &builder,
                      mlir::ValueRange extents, bool isUnordered = false,
-                     bool emitWorkshareLoop = false,
-                     bool couldVectorize = true);
+                     bool emitWorkshareLoop = false, bool couldVectorize = true,
+                     bool emitIndependentACCLoop = false);
 inline LoopNest genLoopNest(mlir::Location loc, fir::FirOpBuilder &builder,
                             mlir::Value shape, bool isUnordered = false,
                             bool emitWorkshareLoop = false,
-                            bool couldVectorize = true) {
+                            bool couldVectorize = true,
+                            bool emitIndependentACCLoop = false) {
   return genLoopNest(loc, builder, getIndexExtents(loc, builder, shape),
-                     isUnordered, emitWorkshareLoop, couldVectorize);
+                     isUnordered, emitWorkshareLoop, couldVectorize,
+                     emitIndependentACCLoop);
 }
 
 /// The type of a callback that generates the body of a reduction
@@ -432,7 +444,8 @@ llvm::SmallVector<mlir::Value> genLoopNestWithReductions(
 /// Inline the body of an hlfir.elemental at the current insertion point
 /// given a list of one based indices. This generates the computation
 /// of one element of the elemental expression. Return the YieldElementOp
-/// whose value argument is the element value.
+/// whose value argument is the element value. The caller must emit or transfer
+/// its cleanup region after consuming that value, then erase the yield.
 /// The original hlfir::ElementalOp is left untouched.
 hlfir::YieldElementOp inlineElementalOp(mlir::Location loc,
                                         fir::FirOpBuilder &builder,
@@ -446,16 +459,23 @@ hlfir::YieldElementOp inlineElementalOp(mlir::Location loc,
 /// current context and uses values that have been cloned already. A callback is
 /// provided to indicate if an hlfir.apply inside the hlfir.elemental must be
 /// immediately replaced by the inlining of the applied hlfir.elemental.
+/// Collect callbacks for the cloned yield_element cleanup regions, preserving
+/// the mapping for each inlined instance. The caller must execute the callbacks
+/// in reverse order after consuming the result. An elemental_addr's own cleanup
+/// remains the caller's responsibility.
 mlir::Value inlineElementalOp(
     mlir::Location loc, fir::FirOpBuilder &builder,
     hlfir::ElementalOpInterface elemental, mlir::ValueRange oneBasedIndices,
     mlir::IRMapping &mapper,
-    const std::function<bool(hlfir::ElementalOp)> &mustRecursivelyInline);
+    const std::function<bool(hlfir::ElementalOp)> &mustRecursivelyInline,
+    llvm::SmallVectorImpl<hlfir::CleanupFunction> &cleanups);
 
 /// Generate an element-by-element assignment from \p rhs to \p lhs for arrays
 /// that are known not to alias. The assignment is performed using a loop nest
 /// over the optimal extents deduced from both shapes. If \p emitWorkshareLoop
 /// is true, a workshare loop construct may be emitted when available.
+/// If \p emitIndependentACCLoop is true, the loop nest is an acc.loop with
+/// the independent clause.
 /// Allocatable LHS must be allocated with the right shape and parameters.
 /// An optional scalarCombineAndAssign can be provided to provide logic for more
 /// complex assignment actions like for reductions that may need to happen
@@ -469,7 +489,7 @@ void genNoAliasArrayAssignment(
     std::function<void(mlir::Location, fir::FirOpBuilder &, hlfir::Entity,
                        hlfir::Entity, mlir::ArrayAttr)>
         *scalarCombineAndAssign = nullptr,
-    mlir::ArrayAttr accessGroups = {});
+    mlir::ArrayAttr accessGroups = {}, bool emitIndependentACCLoop = false);
 
 /// Generate an assignment from \p rhs to \p lhs when they are known not to
 /// alias. Handles both arrays and scalars: for arrays, delegates to
@@ -549,6 +569,12 @@ bool elementalOpMustProduceTemp(hlfir::ElementalOp elemental);
 std::pair<hlfir::Entity, bool> createTempFromMold(mlir::Location loc,
                                                   fir::FirOpBuilder &builder,
                                                   hlfir::Entity mold);
+
+/// Free the storage of a temporary \p temp created by createTempFromMold if
+/// \p mustFree, the bool result of createTempFromMold, is true. This does not
+/// finalize the temporary nor deallocate its allocatable components.
+void genFreeTempFromMold(mlir::Location loc, fir::FirOpBuilder &builder,
+                         hlfir::Entity temp, bool mustFree);
 
 // TODO: this does not support polymorphic molds
 hlfir::Entity createStackTempFromMold(mlir::Location loc,

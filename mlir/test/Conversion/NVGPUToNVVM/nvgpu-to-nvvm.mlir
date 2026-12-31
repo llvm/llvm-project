@@ -117,6 +117,17 @@ func.func @m16n8k32_int8(%arg0: vector<4x4xi8>, %arg1: vector<2x4xi8>, %arg2: ve
   return %d : vector<2x2xi32>
 }
 
+// CHECK-LABEL: @m16n8k32_uint8
+func.func @m16n8k32_uint8(%arg0: vector<4x4xui8>, %arg1: vector<2x4xui8>, %arg2: vector<2x2xi32>) -> vector<2x2xi32> {
+  // CHECK: [[d:%.+]] = nvvm.mma.sync
+  // CHECK-SAME: shape = <m = 16, n = 8, k = 32>
+  // CHECK-SAME: int_overflow = satfinite
+  // CHECK-SAME: multiplicand_a_ptx_type = u8
+  // CHECK-SAME: multiplicand_b_ptx_type = u8
+  %d = nvgpu.mma.sync (%arg0, %arg1, %arg2) mmaShape = [16, 8, 32] : (vector<4x4xui8>, vector<2x4xui8>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
 // CHECK-LABEL: @m16n8k32_i4
 func.func @m16n8k32_i4(%arg0: vector<2x8xi4>, %arg1: vector<1x8xi4>, %arg2: vector<2x2xi32>) -> vector<2x2xi32> {
   // CHECK: [[el:%.+]] = llvm.extractvalue %{{.*}}[{{.*}}] : !llvm.array<2 x vector<8xi4>>
@@ -133,6 +144,17 @@ func.func @m16n8k32_i4(%arg0: vector<2x8xi4>, %arg1: vector<1x8xi4>, %arg2: vect
   // CHECK-SAME: multiplicand_a_ptx_type = s4
   // CHECK-SAME: multiplicand_b_ptx_type = s4
   %d = nvgpu.mma.sync (%arg0, %arg1, %arg2) mmaShape = [16, 8, 32] : (vector<2x8xi4>, vector<1x8xi4>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: @m16n8k32_ui4
+func.func @m16n8k32_ui4(%arg0: vector<2x8xui4>, %arg1: vector<1x8xui4>, %arg2: vector<2x2xi32>) -> vector<2x2xi32> {
+  // CHECK: [[d:%.+]] = nvvm.mma.sync
+  // CHECK-SAME: shape = <m = 16, n = 8, k = 32>
+  // CHECK-SAME: int_overflow = satfinite
+  // CHECK-SAME: multiplicand_a_ptx_type = u4
+  // CHECK-SAME: multiplicand_b_ptx_type = u4
+  %d = nvgpu.mma.sync (%arg0, %arg1, %arg2) mmaShape = [16, 8, 32] : (vector<2x8xui4>, vector<1x8xui4>, vector<2x2xi32>) -> vector<2x2xi32>
   return %d : vector<2x2xi32>
 }
 
@@ -159,6 +181,82 @@ func.func @m16n8k64_i4(%arg0: vector<4x8xi4>, %arg1: vector<2x8xi4>, %arg2: vect
   // CHECK-SAME: multiplicand_b_ptx_type = s4
   %d = nvgpu.mma.sync (%arg0, %arg1, %arg2) mmaShape = [16, 8, 64] : (vector<4x8xi4>, vector<2x8xi4>, vector<2x2xi32>) -> vector<2x2xi32>
   return %d : vector<2x2xi32>
+}
+
+// With kind mxf8f6f4, A and B may have different element types, which are
+// packed differently.
+// CHECK-LABEL: @mma_block_scale_e4m3_e2m1
+// CHECK-SAME: %[[SA:[a-zA-Z0-9]+]]: i32, %[[SB:[a-zA-Z0-9]+]]: i32
+func.func @mma_block_scale_e4m3_e2m1(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf4E2M1FN>, %c: vector<2x2xf32>, %sa: i32, %sb: i32) -> vector<2x2xf32> {
+  // CHECK-COUNT-4: llvm.bitcast %{{.*}} : vector<4xi8> to i32
+  // CHECK: %[[EL:.+]] = llvm.extractvalue %{{.*}}[0] : !llvm.array<2 x vector<4xi4>>
+  // CHECK: llvm.zext %[[EL]] : vector<4xi4> to vector<4xi8>
+  // CHECK: %[[ZERO:.+]] = llvm.mlir.constant(0 : i16) : i16
+  // CHECK: nvvm.mma.block_scale A[{{.*}}] B[{{.*}}] C[{{.*}}] scaleA[%[[SA]], %[[ZERO]], %{{.*}}] scaleB[%[[SB]], %{{.*}}, %{{.*}}]
+  // CHECK-SAME: shape = <m = 16, n = 8, k = 32>, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e2m1,
+  // CHECK-SAME: scale_vec_size = x1, block_scale_format = ue8m0, kind = mxf8f6f4
+  // CHECK-SAME: : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%sa, %sb) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf8E4M3FN>, vector<2x4xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// f6 values take the lower 6 bits of each byte, so they are only widened.
+// CHECK-LABEL: @mma_block_scale_e3m2_e2m3
+func.func @mma_block_scale_e3m2_e2m3(%a: vector<4x4xf6E3M2FN>, %b: vector<2x4xf6E2M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // CHECK: %[[EL:.+]] = llvm.extractvalue %{{.*}}[0] : !llvm.array<4 x vector<4xi6>>
+  // CHECK: %[[WIDE:.+]] = llvm.zext %[[EL]] : vector<4xi6> to vector<4xi8>
+  // CHECK-NOT: llvm.shl
+  // CHECK: llvm.bitcast %[[WIDE]] : vector<4xi8> to i32
+  // CHECK-NOT: llvm.shl
+  // CHECK: nvvm.mma.block_scale
+  // CHECK-SAME: multiplicand_a_ptx_type = e3m2, multiplicand_b_ptx_type = e2m3
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf6E3M2FN>, vector<2x4xf6E2M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// With kind mxf8f6f4, f4E2M1FN values take bits 2 to 5 of each byte.
+// CHECK-LABEL: @mma_block_scale_e2m1_padded
+func.func @mma_block_scale_e2m1_padded(%a: vector<4x4xf4E2M1FN>, %b: vector<2x4xf4E2M1FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // CHECK: %[[EL:.+]] = llvm.extractvalue %{{.*}}[0] : !llvm.array<4 x vector<4xi4>>
+  // CHECK: %[[WIDE:.+]] = llvm.zext %[[EL]] : vector<4xi4> to vector<4xi8>
+  // CHECK: %[[TWO:.+]] = llvm.mlir.constant(dense<2> : vector<4xi8>) : vector<4xi8>
+  // CHECK: %[[SHIFTED:.+]] = llvm.shl %[[WIDE]], %[[TWO]] : vector<4xi8>
+  // CHECK: llvm.bitcast %[[SHIFTED]] : vector<4xi8> to i32
+  // CHECK: nvvm.mma.block_scale
+  // CHECK-SAME: multiplicand_a_ptx_type = e2m1, multiplicand_b_ptx_type = e2m1
+  // CHECK-SAME: kind = mxf8f6f4
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+       : (vector<4x4xf4E2M1FN>, vector<2x4xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// With kinds mxf4 and mxf4nvf4, eight f4E2M1FN values are packed per register.
+// CHECK-LABEL: @mma_block_scale_e2m1_packed
+func.func @mma_block_scale_e2m1_packed(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // CHECK-NOT: llvm.zext
+  // CHECK-NOT: llvm.shl
+  // CHECK-COUNT-6: llvm.bitcast %{{.*}} : vector<8xi4> to i32
+  // CHECK: nvvm.mma.block_scale
+  // CHECK-SAME: shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e2m1, multiplicand_b_ptx_type = e2m1,
+  // CHECK-SAME: scale_vec_size = x4, block_scale_format = ue4m3, kind = mxf4nvf4
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 64] kind = <mxf4nvf4> scaleVecSize = <x4> blockScaleFormat = <ue4m3>
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// CHECK-LABEL: @mma_block_scale_selectors
+func.func @mma_block_scale_selectors(%a: vector<4x4xf8E4M3FN>, %b: vector<2x4xf8E4M3FN>, %c: vector<2x2xf32>, %s: i32) -> vector<2x2xf32> {
+  // CHECK-DAG: %[[BYTE_A:.+]] = llvm.mlir.constant(3 : i16) : i16
+  // CHECK-DAG: %[[THREAD_A:.+]] = llvm.mlir.constant(1 : i16) : i16
+  // CHECK-DAG: %[[BYTE_B:.+]] = llvm.mlir.constant(2 : i16) : i16
+  // CHECK-DAG: %[[THREAD_B:.+]] = llvm.mlir.constant(0 : i16) : i16
+  // CHECK: nvvm.mma.block_scale {{.*}} scaleA[%{{.*}}, %[[BYTE_A]], %[[THREAD_A]]] scaleB[%{{.*}}, %[[BYTE_B]], %[[THREAD_B]]]
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%s, %s) mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+         byteIdA = 3 threadIdA = 1 byteIdB = 2
+       : (vector<4x4xf8E4M3FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
 }
 
 // CHECK-LABEL: @m8n8k4_f64
@@ -489,6 +587,48 @@ func.func @mma_sp_sync_i8_16864(%arg0: vector<4x4xi8>,
 
   %d = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] :
     (vector<4x4xi8>, vector<4x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: func @mma_sp_sync_ui8_16864(
+func.func @mma_sp_sync_ui8_16864(%arg0: vector<4x4xui8>,
+                                 %arg1: vector<4x4xui8>,
+                                 %arg2: vector<2x2xi32>,
+                                 %arg3: vector<2xi16>) -> vector<2x2xi32> {
+
+  // CHECK: %[[d:.+]] = llvm.inline_asm has_side_effects asm_dialect = att
+  // CHECK-SAME: "mma.sp.sync.aligned.m16n8k64.row.col.satfinite.s32.u8.u8.s32 {$0,$1,$2,$3},{$4,$5,$6,$7},{$8,$9,$10,$11},{$12,$13,$14,$15},$16,0x0;"
+
+  %d = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] :
+    (vector<4x4xui8>, vector<4x4xui8>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: func @mma_sp_sync_i4_16864(
+func.func @mma_sp_sync_i4_16864(%arg0: vector<2x8xi4>,
+                                %arg1: vector<2x8xi4>,
+                                %arg2: vector<2x2xi32>,
+                                %arg3: vector<2xi16>) -> vector<2x2xi32> {
+
+  // CHECK: %[[d:.+]] = llvm.inline_asm has_side_effects asm_dialect = att
+  // CHECK-SAME: "mma.sp.sync.aligned.m16n8k64.row.col.satfinite.s32.s4.s4.s32 {$0,$1,$2,$3},{$4,$5},{$6,$7},{$8,$9,$10,$11},$12,0x0;"
+
+  %d = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] :
+    (vector<2x8xi4>, vector<2x8xi4>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: func @mma_sp_sync_ui4_16864(
+func.func @mma_sp_sync_ui4_16864(%arg0: vector<2x8xui4>,
+                                 %arg1: vector<2x8xui4>,
+                                 %arg2: vector<2x2xi32>,
+                                 %arg3: vector<2xi16>) -> vector<2x2xi32> {
+
+  // CHECK: %[[d:.+]] = llvm.inline_asm has_side_effects asm_dialect = att
+  // CHECK-SAME: "mma.sp.sync.aligned.m16n8k64.row.col.satfinite.s32.u4.u4.s32 {$0,$1,$2,$3},{$4,$5},{$6,$7},{$8,$9,$10,$11},$12,0x0;"
+
+  %d = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] :
+    (vector<2x8xui4>, vector<2x8xui4>, vector<2x2xi32>) -> vector<2x2xi32>
   return %d : vector<2x2xi32>
 }
 

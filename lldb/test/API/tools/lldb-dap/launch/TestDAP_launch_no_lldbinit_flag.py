@@ -15,8 +15,6 @@ class TestDAP_launch_no_lldbinit_flag(DAPTestCaseBase):
     Test that the --no-lldbinit flag prevents sourcing .lldbinit files.
     """
 
-    USE_DEFAULT_DEBUG_ADAPTER = False
-
     def test(self):
         # Create a temporary .lldbinit file in the home directory
         with tempfile.TemporaryDirectory() as temp_home:
@@ -31,7 +29,7 @@ class TestDAP_launch_no_lldbinit_flag(DAPTestCaseBase):
             # temp dir and the --no-lldbinit flag.
             self.build()
             program = self.getBuildArtifact("a.out")
-            adapter = self.create_stdio_debug_adapter(
+            adapter = self.create_debug_adapter(
                 DebugAdapterOptions(
                     env={"HOME": temp_home},
                     args=["--no-lldbinit"],

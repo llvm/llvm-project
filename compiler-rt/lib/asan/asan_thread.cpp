@@ -19,6 +19,7 @@
 #include "asan_stack.h"
 #include "lsan/lsan_common.h"
 #include "sanitizer_common/sanitizer_common.h"
+#include "sanitizer_common/sanitizer_dl.h"
 #include "sanitizer_common/sanitizer_placement_new.h"
 #include "sanitizer_common/sanitizer_stackdepot.h"
 #include "sanitizer_common/sanitizer_thread_history.h"
@@ -117,6 +118,7 @@ void AsanThread::GetStartData(void *out, uptr out_size) const {
 void AsanThread::TSDDtor(void *tsd) {
   AsanThreadContext *context = (AsanThreadContext *)tsd;
   VReport(1, "T%d TSDDtor\n", context->tid);
+  ClearDlerror();
   if (context->thread)
     context->thread->Destroy();
 }
@@ -367,7 +369,11 @@ bool AsanThread::GetStackFrameAccessByAddr(uptr addr,
   }
 
   uptr *ptr = (uptr *)(mem_ptr + ASAN_SHADOW_GRANULARITY);
-  CHECK(ptr[0] == kCurrentStackFrameMagic);
+  // The first word of the frame is not the magic number: the redzone was left
+  // by control flow that AddressSanitizer did not see, the frame is being torn
+  // down (possibly in another thread), or the header was overwritten.
+  if (ptr[0] != kCurrentStackFrameMagic)
+    return false;
   access->offset = addr - (uptr)ptr;
   access->frame_pc = ptr[2];
   access->frame_descr = (const char *)ptr[1];

@@ -22,12 +22,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "wasmtti"
 
-TargetTransformInfo::PopcntSupportKind
-WebAssemblyTTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  return TargetTransformInfo::PSK_FastHardware;
-}
-
 unsigned WebAssemblyTTIImpl::getNumberOfRegisters(unsigned ClassID) const {
   unsigned Result = BaseT::getNumberOfRegisters(ClassID);
 
@@ -56,7 +50,8 @@ TypeSize WebAssemblyTTIImpl::getRegisterBitWidth(
 InstructionCost WebAssemblyTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
 
   if (ST->hasSIMD128()) {
     static const CostTblEntry ArithCostTbl[]{
@@ -121,23 +116,30 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
   auto SrcVT = SrcTy.getSimpleVT();
 
   if (I && I->hasOneUser()) {
-    auto *SingleUser = cast<Instruction>(*I->user_begin());
+    auto *SingleUser = *I->user_begin();
     int UserISD = TLI->InstructionOpcodeToISD(SingleUser->getOpcode());
 
     // extmul_low support
-    if (UserISD == ISD::MUL &&
-        (ISD == ISD::ZERO_EXTEND || ISD == ISD::SIGN_EXTEND)) {
-      // Free low extensions.
-      if ((SrcVT == MVT::v8i8 && DstVT == MVT::v8i16) ||
-          (SrcVT == MVT::v4i16 && DstVT == MVT::v4i32) ||
-          (SrcVT == MVT::v2i32 && DstVT == MVT::v2i64)) {
-        return 0;
-      }
-      // Will require an additional extlow operation for the intermediate
-      // i16/i32 value.
-      if ((SrcVT == MVT::v4i8 && DstVT == MVT::v4i32) ||
-          (SrcVT == MVT::v2i16 && DstVT == MVT::v2i64)) {
-        return 1;
+    if (UserISD == ISD::MUL) {
+      if (auto Op0 = dyn_cast<CastInst>(SingleUser->getOperand(0))) {
+        if (auto Op1 = dyn_cast<CastInst>(SingleUser->getOperand(1))) {
+          if (Op0->getOpcode() == Op1->getOpcode() &&
+              Op0->getOperand(0)->getType() == Op1->getOperand(0)->getType() &&
+              (ISD == ISD::ZERO_EXTEND || ISD == ISD::SIGN_EXTEND)) {
+            // Free low extensions.
+            if ((SrcVT == MVT::v8i8 && DstVT == MVT::v8i16) ||
+                (SrcVT == MVT::v4i16 && DstVT == MVT::v4i32) ||
+                (SrcVT == MVT::v2i32 && DstVT == MVT::v2i64)) {
+              return 0;
+            }
+            // Will require an additional extlow operation for the intermediate
+            // i16/i32 value.
+            if ((SrcVT == MVT::v4i8 && DstVT == MVT::v4i32) ||
+                (SrcVT == MVT::v2i16 && DstVT == MVT::v2i64)) {
+              return 1;
+            }
+          }
+        }
       }
     }
   }
@@ -150,6 +152,8 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
       {ISD::ZERO_EXTEND, MVT::v4i32, MVT::v4i16, 1},
       {ISD::SIGN_EXTEND, MVT::v8i16, MVT::v8i8, 1},
       {ISD::ZERO_EXTEND, MVT::v8i16, MVT::v8i8, 1},
+      {ISD::SIGN_EXTEND, MVT::v4i16, MVT::v4i8, 1},
+      {ISD::ZERO_EXTEND, MVT::v4i16, MVT::v4i8, 1},
       // 2 x extend_low
       {ISD::SIGN_EXTEND, MVT::v2i64, MVT::v2i16, 2},
       {ISD::ZERO_EXTEND, MVT::v2i64, MVT::v2i16, 2},
@@ -162,6 +166,9 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
       {ISD::ZERO_EXTEND, MVT::v8i32, MVT::v8i16, 2},
       {ISD::SIGN_EXTEND, MVT::v16i16, MVT::v16i8, 2},
       {ISD::ZERO_EXTEND, MVT::v16i16, MVT::v16i8, 2},
+      // extend_low, extend_low, extend_high
+      {ISD::SIGN_EXTEND, MVT::v8i32, MVT::v8i8, 3},
+      {ISD::ZERO_EXTEND, MVT::v8i32, MVT::v8i8, 3},
       // 2x extend_low, extend_high
       {ISD::SIGN_EXTEND, MVT::v8i64, MVT::v8i32, 4},
       {ISD::ZERO_EXTEND, MVT::v8i64, MVT::v8i32, 4},
@@ -173,16 +180,30 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
       // shuffle
       {ISD::TRUNCATE, MVT::v2i16, MVT::v2i32, 2},
       {ISD::TRUNCATE, MVT::v2i8, MVT::v2i32, 4},
-      {ISD::TRUNCATE, MVT::v4i16, MVT::v4i32, 2},
-      {ISD::TRUNCATE, MVT::v4i8, MVT::v4i32, 4},
       // narrow, and
-      {ISD::TRUNCATE, MVT::v8i16, MVT::v8i32, 2},
+      {ISD::TRUNCATE, MVT::v4i16, MVT::v4i32, 2},
+      // 2x narrow, and
+      {ISD::TRUNCATE, MVT::v4i8, MVT::v4i32, 3},
+      // narrow, and
+      {ISD::TRUNCATE, MVT::v4i8, MVT::v4i16, 2},
       {ISD::TRUNCATE, MVT::v8i8, MVT::v8i16, 2},
       // narrow, 2x and
+      {ISD::TRUNCATE, MVT::v8i16, MVT::v8i32, 3},
       {ISD::TRUNCATE, MVT::v16i8, MVT::v16i16, 3},
+      // 2x narrow, 2x and
+      {ISD::TRUNCATE, MVT::v4i16, MVT::v4i64, 4},
+      {ISD::TRUNCATE, MVT::v8i8, MVT::v8i32, 4},
+      // 3x narrow, 2x and
+      {ISD::TRUNCATE, MVT::v4i8, MVT::v4i64, 5},
+      // 2x narrow, 4x and
+      {ISD::TRUNCATE, MVT::v16i16, MVT::v16i32, 6},
       // 3x narrow, 4x and
       {ISD::TRUNCATE, MVT::v8i16, MVT::v8i64, 7},
       {ISD::TRUNCATE, MVT::v16i8, MVT::v16i32, 7},
+      // 4x narrow, 4x and
+      {ISD::TRUNCATE, MVT::v8i8, MVT::v8i64, 8},
+      // 6x narrow, 8x and
+      {ISD::TRUNCATE, MVT::v16i16, MVT::v16i64, 14},
       // 7x narrow, 8x and
       {ISD::TRUNCATE, MVT::v16i8, MVT::v16i64, 15},
       // convert_i32x4
@@ -205,19 +226,20 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
       {ISD::UINT_TO_FP, MVT::v8f32, MVT::v8i8, 10},
       {ISD::SINT_TO_FP, MVT::v8f32, MVT::v8i16, 10},
       {ISD::UINT_TO_FP, MVT::v8f32, MVT::v8i16, 10},
-      /// trunc_sat, const, and, 3x narrow
-      {ISD::FP_TO_SINT, MVT::v2i8, MVT::v2f32, 6},
-      {ISD::FP_TO_UINT, MVT::v2i8, MVT::v2f32, 6},
-      {ISD::FP_TO_SINT, MVT::v4i8, MVT::v4f32, 6},
-      {ISD::FP_TO_UINT, MVT::v4i8, MVT::v4f32, 6},
-      /// trunc_sat, const, and, narrow
+      // trunc_sat, const, and, 2x narrow
+      {ISD::FP_TO_SINT, MVT::v2i8, MVT::v2f32, 5},
+      {ISD::FP_TO_UINT, MVT::v2i8, MVT::v2f32, 5},
+      // trunc_sat, const, and, 2x narrow
+      {ISD::FP_TO_SINT, MVT::v4i8, MVT::v4f32, 5},
+      {ISD::FP_TO_UINT, MVT::v4i8, MVT::v4f32, 5},
+      // trunc_sat, const, and, narrow
       {ISD::FP_TO_UINT, MVT::v2i16, MVT::v2f32, 4},
       {ISD::FP_TO_SINT, MVT::v2i16, MVT::v2f32, 4},
       {ISD::FP_TO_SINT, MVT::v4i16, MVT::v4f32, 4},
       {ISD::FP_TO_UINT, MVT::v4i16, MVT::v4f32, 4},
-      // 2x trunc_sat, const, 2x and, 3x narrow
-      {ISD::FP_TO_SINT, MVT::v8i8, MVT::v8f32, 8},
-      {ISD::FP_TO_UINT, MVT::v8i8, MVT::v8f32, 8},
+      // 2x trunc_sat, const, 2x and, 2x narrow
+      {ISD::FP_TO_SINT, MVT::v8i8, MVT::v8f32, 7},
+      {ISD::FP_TO_UINT, MVT::v8i8, MVT::v8f32, 7},
       // 2x trunc_sat, const, 2x and, narrow
       {ISD::FP_TO_SINT, MVT::v8i16, MVT::v8f32, 6},
       {ISD::FP_TO_UINT, MVT::v8i16, MVT::v8f32, 6},

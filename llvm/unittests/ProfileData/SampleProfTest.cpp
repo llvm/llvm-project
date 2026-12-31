@@ -1156,6 +1156,44 @@ TEST_F(SampleProfTest, ProfileSymbolListMD5) {
   EXPECT_EQ(2u, List.size());
 }
 
+TEST_F(SampleProfTest, ProfileSymbolListMD5Merge) {
+  auto Table1 = llvm::EytzingerTable<support::ulittle64_t>::create(
+      std::vector<uint64_t>{llvm::MD5Hash("foo"), llvm::MD5Hash("bar")});
+  ProfileSymbolList List1;
+  List1.setColdGUIDTable(Table1.asSpan());
+
+  auto Table2 = llvm::EytzingerTable<support::ulittle64_t>::create(
+      std::vector<uint64_t>{llvm::MD5Hash("bar"), llvm::MD5Hash("baz")});
+  ProfileSymbolList List2;
+  List2.setColdGUIDTable(Table2.asSpan());
+
+  // Merge two ColdGUIDTable-backed MD5 lists with an overlapping entry ("bar"),
+  // as well as default-constructed empty lists before and after.
+  ProfileSymbolList EmptyList;
+  ProfileSymbolList Merged;
+  Merged.merge(EmptyList);
+  Merged.merge(List1);
+  Merged.merge(EmptyList);
+  Merged.merge(List2);
+
+  EXPECT_TRUE(Merged.isMD5());
+  EXPECT_EQ(3u, Merged.size());
+  EXPECT_TRUE(Merged.contains("foo"));
+  EXPECT_TRUE(Merged.contains("bar"));
+  EXPECT_TRUE(Merged.contains("baz"));
+  EXPECT_FALSE(Merged.contains("qux"));
+
+  std::vector<uint64_t> ExpectedGUIDs = {
+      llvm::MD5Hash("foo"), llvm::MD5Hash("bar"), llvm::MD5Hash("baz")};
+  llvm::sort(ExpectedGUIDs);
+  EXPECT_EQ(ExpectedGUIDs, Merged.collectGUIDs());
+
+  // Transitive merge from a list whose entries are already in GUIDs.
+  ProfileSymbolList Transitive;
+  Transitive.merge(Merged);
+  EXPECT_EQ(ExpectedGUIDs, Transitive.collectGUIDs());
+}
+
 struct ScopedHasUniqSuffix {
   bool OldVal;
   ScopedHasUniqSuffix(bool NewVal) : OldVal(FunctionSamples::HasUniqSuffix) {
@@ -1198,8 +1236,28 @@ TEST(SampleProfCanonicalNameTest, SelectedPolicyDefault) {
   EXPECT_EQ("foo.part.1.bar",
             FunctionSamples::getCanonicalFnName("foo.part.1.bar"));
 
-  // Combined suffixes in canonical order.
+  // Combined suffixes in canonical order (including split-LTO 32-hex module ID
+  // promotion and CFI .cfi suffix).
   EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.part.1.llvm.456"));
+  EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.cfi"));
+  EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName(
+                       "foo.llvm.13757e0fb71915e385efa4dc9d1e08fd.cfi"));
+  EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName(
+                       "foo.part.1.llvm.13757e0fb71915e385efa4dc9d1e08fd.cfi"));
+
+  // .memprof. suffix (MemProf context disambiguation clones), appended after
+  // ThinLTO promotion and before CFI renaming.
+  EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.memprof.1"));
+  EXPECT_EQ("_Z3foov",
+            FunctionSamples::getCanonicalFnName("_Z3foov.memprof.12"));
+  EXPECT_EQ("foo",
+            FunctionSamples::getCanonicalFnName("foo.llvm.456.memprof.2"));
+  EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.memprof.1.cfi"));
+  EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName(
+                       "foo.part.1.llvm.456.memprof.3.cfi"));
+  EXPECT_EQ("foo.memprof", FunctionSamples::getCanonicalFnName("foo.memprof"));
+  EXPECT_EQ("foo.memprof.1.bar",
+            FunctionSamples::getCanonicalFnName("foo.memprof.1.bar"));
 
   // Suffixes in non-canonical order: .llvm. cannot be stripped if .part.
   // follows it, but .part. can be stripped leaving .llvm.
@@ -1222,6 +1280,9 @@ TEST(SampleProfCanonicalNameTest, SelectedPolicyHasUniqSuffix) {
               FunctionSamples::getCanonicalFnName("foo.__uniq.123.part.1"));
     EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName(
                          "foo.__uniq.123.part.1.llvm.456"));
+    EXPECT_EQ("foo",
+              FunctionSamples::getCanonicalFnName(
+                  "foo.__uniq.123.llvm.13757e0fb71915e385efa4dc9d1e08fd.cfi"));
     EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.llvm.456"));
     EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.part.1"));
   }
@@ -1237,6 +1298,13 @@ TEST(SampleProfCanonicalNameTest, SelectedPolicyHasUniqSuffix) {
               FunctionSamples::getCanonicalFnName("foo.__uniq.123.part.1"));
     EXPECT_EQ("foo.__uniq.123", FunctionSamples::getCanonicalFnName(
                                     "foo.__uniq.123.part.1.llvm.456"));
+    EXPECT_EQ("foo.__uniq.123",
+              FunctionSamples::getCanonicalFnName(
+                  "foo.__uniq.123.llvm.13757e0fb71915e385efa4dc9d1e08fd.cfi"));
+    EXPECT_EQ("foo.__uniq.123", FunctionSamples::getCanonicalFnName(
+                                    "foo.__uniq.123.llvm.456.memprof.1"));
+    EXPECT_EQ("foo.__uniq.123",
+              FunctionSamples::getCanonicalFnName("foo.__uniq.123.memprof.2"));
     EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.llvm.456"));
     EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.part.1"));
   }
@@ -1382,5 +1450,77 @@ TEST(SampleProfCanonicalNameTest, InvalidPolicyDeathTest) {
                "unknown suffix elision policy");
 }
 #endif
+
+TEST_F(SampleProfTest, SkipProfileSymbolListExtBinary) {
+  TempFile ProfileFile("skip_sym_list", "", "", /*Unique=*/true);
+  createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
+
+  FunctionSamples FooSamples;
+  FooSamples.setFunction(FunctionId("foo"));
+  FooSamples.addTotalSamples(7711);
+  FooSamples.addHeadSamples(610);
+  FooSamples.addBodySamples(1, 0, 610);
+
+  SampleProfileMap Profiles;
+  Profiles[FooSamples.getContext()] = FooSamples;
+
+  ProfileSymbolList List;
+  List.add("zoo", true);
+  List.add("moo", true);
+  Writer->setProfileSymbolList(&List);
+
+  ASSERT_TRUE(NoError(Writer->write(Profiles)));
+  Writer->getOutputStream().flush();
+
+  Module M("my_module", Context);
+  FunctionType *FnTy = FunctionType::get(Type::getVoidTy(Context), false);
+  M.getOrInsertFunction("foo", FnTy);
+
+  // Default read populates the profile symbol list.
+  readProfile(M, ProfileFile.path());
+  ASSERT_TRUE(NoError(Reader->read()));
+  std::unique_ptr<ProfileSymbolList> ReadList = Reader->getProfileSymbolList();
+  ASSERT_NE(ReadList, nullptr);
+  EXPECT_TRUE(ReadList->contains("zoo"));
+  EXPECT_TRUE(ReadList->contains("moo"));
+  const FunctionSamples *ReadFoo = Reader->getSamplesFor("foo");
+  ASSERT_NE(ReadFoo, nullptr);
+  EXPECT_EQ(ReadFoo->getTotalSamples(), 7711u);
+
+  // Disabling SecProfileSymbolList skips reading the section while still
+  // reading function samples intact.
+  struct SectionTrackingReader final : public SampleProfileReaderExtBinary {
+    using SampleProfileReaderExtBinary::SampleProfileReaderExtBinary;
+    bool SawProfileSymbolList = false;
+
+    std::error_code readProfileHeader() { return readHeader(); }
+    bool hasProfileSymbolList() const { return ProfSymList != nullptr; }
+
+    std::error_code readOneSection(const uint8_t *Start, uint64_t Size,
+                                   const SecHdrTableEntry &Entry) override {
+      if (Entry.Type == SecProfileSymbolList)
+        SawProfileSymbolList = true;
+      return SampleProfileReaderExtBinary::readOneSection(Start, Size, Entry);
+    }
+  };
+
+  auto BufOrErr = MemoryBuffer::getFile(ProfileFile.path());
+  ASSERT_TRUE(NoError(BufOrErr.getError()));
+  SectionTrackingReader TrackingReader(std::move(*BufOrErr), Context);
+  ASSERT_TRUE(NoError(TrackingReader.readProfileHeader()));
+  TrackingReader.setModule(&M);
+  TrackingReader.setReadProfileSymbolList(false);
+  ASSERT_TRUE(NoError(TrackingReader.SampleProfileReader::read()));
+  EXPECT_FALSE(TrackingReader.SawProfileSymbolList);
+  EXPECT_FALSE(TrackingReader.hasProfileSymbolList());
+  const FunctionSamples *ReadFooSkipped = TrackingReader.getSamplesFor("foo");
+  ASSERT_NE(ReadFooSkipped, nullptr);
+  EXPECT_EQ(ReadFooSkipped->getTotalSamples(), 7711u);
+
+#if GTEST_HAS_DEATH_TEST && !defined(NDEBUG)
+  EXPECT_DEATH(TrackingReader.getProfileSymbolList(),
+               "Cannot get profile symbol list when reading it is disabled");
+#endif
+}
 
 } // end anonymous namespace

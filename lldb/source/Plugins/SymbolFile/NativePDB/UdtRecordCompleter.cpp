@@ -37,14 +37,11 @@ using Error = llvm::Error;
 UdtRecordCompleter::UdtRecordCompleter(
     PdbTypeSymId id, CompilerType &derived_ct, clang::TagDecl &tag_decl,
     PdbAstBuilderClang &ast_builder, PdbIndex &index,
-    llvm::DenseMap<clang::Decl *, DeclStatus> &decl_to_status,
-    llvm::DenseMap<lldb::opaque_compiler_type_t,
-                   llvm::SmallSet<std::pair<llvm::StringRef, CompilerType>, 8>>
-        &cxx_record_map)
+    llvm::DenseMap<clang::Decl *, DeclStatus> &decl_to_status)
     : m_cv_tag_record(CVTagRecord::create(index.tpi().getType(id.index))),
       m_id(id), m_derived_ct(derived_ct), m_tag_decl(tag_decl),
       m_ast_builder(ast_builder), m_index(index),
-      m_decl_to_status(decl_to_status), m_cxx_record_map(cxx_record_map) {
+      m_decl_to_status(decl_to_status) {
   switch (m_cv_tag_record.kind()) {
   case CVTagRecord::Enum:
     break;
@@ -96,22 +93,15 @@ void UdtRecordCompleter::AddMethod(llvm::StringRef name, TypeIndex type_idx,
     return;
   CompilerType method_ct = m_ast_builder.ToCompilerType(method_qt);
   TypeSystemClang::RequireCompleteType(method_ct);
-  lldb::opaque_compiler_type_t derived_opaque_ty =
-      m_derived_ct.GetOpaqueQualType();
-  auto iter = m_cxx_record_map.find(derived_opaque_ty);
-  if (iter != m_cxx_record_map.end()) {
-    if (iter->getSecond().contains({name, method_ct})) {
-      return;
-    }
-  }
-
   bool is_artificial = (options & MethodOptions::CompilerGenerated) ==
                        MethodOptions::CompilerGenerated;
-  m_ast_builder.clang().AddMethodToCXXRecordType(
-      derived_opaque_ty, name.data(), /*asm_label=*/{}, method_ct,
-      attrs.isVirtual(), attrs.isStatic(), false, false, false, is_artificial);
-
-  m_cxx_record_map[derived_opaque_ty].insert({name, method_ct});
+  auto *pdb = static_cast<SymbolFileNativePDB *>(
+      m_ast_builder.clang().GetSymbolFile()->GetBackingSymbolFile());
+  std::string asm_label = pdb->GetMethodCallLabel(
+      type_idx, (m_cv_tag_record.name() + "::" + name).str());
+  m_ast_builder.GetOrCreateMethodDecl(m_derived_ct.GetOpaqueQualType(), name,
+                                      asm_label, method_ct, attrs.isVirtual(),
+                                      attrs.isStatic(), is_artificial);
 }
 
 Error UdtRecordCompleter::visitKnownMember(CVMemberRecord &cvr,
@@ -304,8 +294,12 @@ Error UdtRecordCompleter::visitKnownMember(CVMemberRecord &cvr,
   lldb::AccessType access = TranslateMemberAccess(data_member.getAccess());
   size_t field_size =
       bitfield_width ? bitfield_width : GetSizeOfType(ti, m_index.tpi()) * 8;
-  if (field_size == 0)
+  if (field_size == 0) {
+    if (member_qt->isArrayType())
+      m_zero_size_members.push_back(std::make_unique<Member>(
+          data_member.Name, offset, 0, member_qt, access, 0, m_member_index));
     return Error::success();
+  }
   m_record.CollectMember(data_member.Name, offset, field_size, member_qt,
                          access, bitfield_width, m_member_index);
   return Error::success();
@@ -465,9 +459,22 @@ void UdtRecordCompleter::FinishRecord() {
   m_record.ConstructRecord();
   // Maybe we should check the construsted record size with the size in pdb. If
   // they mismatch, it might be pdb has fields info missing.
+  uint64_t end_offset = 0;
   for (const auto &field : m_record.record.fields) {
     AddMember(clang, field.get(), field->bit_offset, m_derived_ct, m_layout,
              decl_ctx);
+    end_offset = std::max(end_offset, field->bit_offset + field->bit_size);
+  }
+
+  // A zero-length array is usually a flexible array member at the end of the
+  // record. Anywhere else it would have to be placed between the members of
+  // the reconstructed layout, so leave it out.
+  for (const auto &field : m_zero_size_members) {
+    if (field->bit_offset < end_offset)
+      continue;
+    AddMember(clang, field.get(), field->bit_offset, m_derived_ct, m_layout,
+              decl_ctx);
+    end_offset = field->bit_offset;
   }
 }
 

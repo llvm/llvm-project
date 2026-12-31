@@ -26,6 +26,7 @@
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/Analysis.h"
+#include "llvm/IR/IntrinsicsSPIRV.h"
 
 #define GET_GICOMBINER_DEPS
 #include "SPIRVGenPreLegalizeGICombiner.inc"
@@ -129,11 +130,12 @@ runPreLegalizerCombiner(MachineFunction &MF, bool ShouldSkip,
   if (MF.getProperties().hasFailedISel())
     return false;
 
+  const SPIRVSubtarget &ST = MF.getSubtarget<SPIRVSubtarget>();
   SPIRVPreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().spirvprelegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
-  const SPIRVSubtarget &ST = MF.getSubtarget<SPIRVSubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   const Function &F = MF.getFunction();

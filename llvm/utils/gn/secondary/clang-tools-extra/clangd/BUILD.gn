@@ -80,6 +80,7 @@ static_library("clangd") {
   sources = [
     "AST.cpp",
     "ASTSignals.cpp",
+    "ClangTidyFeatureModule.cpp",
     "ClangdLSPServer.cpp",
     "ClangdServer.cpp",
     "CodeComplete.cpp",
