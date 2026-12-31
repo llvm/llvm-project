@@ -776,6 +776,214 @@ void test_trylock_void_conditional_via_var(void) {
   mutex_unlock(&mu1);
 }
 
+// Correlated local condition guards under -Wthread-safety-beta.
+void escape_bool_ptr(int *p);
+int cond_flag_val(void);
+void cond_excludes_mu1(void) __attribute__((locks_excluded(mu1)));
+
+void test_guarded_lock_positive(int param_cond, int other, int n) {
+  // Init-time bool local.
+  _Bool locked = cond_flag_val() != 0;
+  if (locked)
+    mutex_exclusive_lock(&mu1);
+  if (other)
+    other = 1;
+  if (locked) {
+    work_data = 1;
+    mutex_unlock(&mu1);
+  }
+
+  // Single post-declaration assignment and loop-invariant guard.
+  _Bool assigned_later;
+  assigned_later = cond_flag_val() != 0;
+  if (assigned_later)
+    mutex_exclusive_lock(&mu1);
+  for (int i = 0; i < n; ++i) {
+    if (i == 2)
+      continue;
+  }
+  if (assigned_later)
+    mutex_unlock(&mu1);
+
+  // Negated polarity with integer parameter.
+  if (!param_cond)
+    mutex_exclusive_lock(&mu1);
+  if (!param_cond)
+    mutex_unlock(&mu1);
+
+  // Trylock inside guard (fs/readdir.c pattern).
+  _Bool try_locked = cond_flag_val() != 0;
+  if (try_locked) {
+    if (!mutex_exclusive_trylock(&mu1))
+      return;
+  }
+  if (other)
+    other = 2;
+  if (try_locked)
+    mutex_unlock(&mu1);
+
+  // Guarded lock promoted by early return on !cond.
+  _Bool need_lock = cond_flag_val() != 0;
+  if (need_lock)
+    mutex_exclusive_lock(&mu1);
+  if (!need_lock)
+    return;
+  work_data = 2;
+  mutex_unlock(&mu1);
+}
+
+void test_guarded_lock_terminator_preferred(int a, int b) {
+  int dummy = 0;
+  if (a) {
+    mutex_exclusive_lock(&mu1);
+    dummy = 1;
+  }
+  (void)dummy;
+  if (a)
+    mutex_unlock(&mu1);
+
+  // 3-way merge where both sub-branches lock under b.
+  if (b) {
+    if (a)
+      mutex_exclusive_lock(&mu1);
+    else
+      mutex_exclusive_lock(&mu1);
+  }
+  if (b)
+    mutex_unlock(&mu1);
+}
+
+void test_guarded_lock_negative_access_and_unlock(int cond) {
+  if (cond)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  work_data = 1; // expected-warning {{writing variable 'work_data' requires holding mutex 'mu1' exclusively}}
+  cond_excludes_mu1(); // expected-warning {{cannot call function 'cond_excludes_mu1' while mutex 'mu1' is held}}
+  mutex_unlock(&mu1); // expected-warning {{releasing mutex 'mu1' that was not held}}
+} // expected-warning {{mutex 'mu1' is still held at the end of function}}
+
+void test_guarded_lock_negative_double_lock(int cond) {
+  if (cond)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  if (cond) {
+    mutex_exclusive_lock(&mu1); // expected-warning {{acquiring mutex 'mu1' that is already held}}
+    mutex_unlock(&mu1);
+  }
+}
+
+void test_guarded_lock_negative_inverted_unlock(int cond) {
+  if (cond)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  if (!cond)
+    mutex_unlock(&mu1); // expected-warning {{releasing mutex 'mu1' that was not held}}
+} // expected-warning {{mutex 'mu1' is still held at the end of function}}
+
+void test_guarded_lock_negative_mutation(int cond) {
+  if (cond)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  cond = 0; // expected-warning {{mutex 'mu1' is not held on every path through here}}
+  if (cond)
+    mutex_unlock(&mu1); // expected-warning {{releasing mutex 'mu1' that was not held}}
+}
+
+void test_guarded_lock_negative_post_lock_mutation(int cond) {
+  if (cond) {
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+    cond = 0;
+  }
+  if (cond) // expected-warning {{mutex 'mu1' is not held on every path through here}}
+    mutex_unlock(&mu1); // expected-warning {{releasing mutex 'mu1' that was not held}}
+}
+
+void test_guarded_lock_negative_escaped(void) {
+  int cond = cond_flag_val();
+  escape_bool_ptr(&cond);
+  if (cond)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  if (cond) // expected-warning {{mutex 'mu1' is not held on every path through here}}
+    mutex_unlock(&mu1); // expected-warning {{releasing mutex 'mu1' that was not held}}
+}
+
+void test_guarded_lock_negative_loop_mutation(int n) {
+  int cond = cond_flag_val();
+  if (cond)
+    mutex_exclusive_lock(&mu1); // expected-note 2{{mutex acquired here}}
+  for (int i = 0; i < n; ++i) { // expected-warning {{expecting mutex 'mu1' to be held at start of each loop}}
+    cond = 0; // expected-warning {{mutex 'mu1' is not held on every path through here}}
+  }
+  if (cond)
+    mutex_unlock(&mu1);
+}
+
+void test_guarded_lock_negative_required_exit(int cond) // expected-note {{mutex acquired here}}
+    __attribute__((acquire_capability(mu1))) {
+  if (cond)
+    mutex_exclusive_lock(&mu1);
+} // expected-warning {{expecting mutex 'mu1' to be held at the end of function}}
+
+void test_guarded_lock_trylock_rebranch(int cond, int other) {
+  if (cond)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  int locked = mutex_exclusive_trylock(&mu1);
+  if (other)
+    goto check;
+  if (cond)
+    mutex_unlock(&mu1);
+check:
+  if (locked) // expected-warning {{mutex 'mu1' is not held on every path through here}}
+    mutex_unlock(&mu1);
+}
+
+void assert_mu1_held(void) __attribute__((assert_capability(mu1)));
+void assert_mu1_shared_held(void)
+    __attribute__((assert_shared_capability(mu1)));
+void test_guarded_lock_assert_promotes(int cond) {
+  if (cond)
+    mutex_exclusive_lock(&mu1);
+  assert_mu1_held();
+  work_data = 1;
+  mutex_unlock(&mu1);
+}
+
+void test_guarded_lock_assert_preserves_leak(int cond) {
+  if (cond)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  assert_mu1_held();
+  work_data = 1;
+} // expected-warning {{mutex 'mu1' is still held at the end of function}}
+
+void test_guarded_lock_assert_shared_no_downgrade(int cond) {
+  if (cond)
+    mutex_exclusive_lock(&mu1);
+  assert_mu1_shared_held();
+  work_data = 1;
+  mutex_unlock(&mu1);
+}
+
+void test_guarded_lock_narrowing_cast(void) {
+  int flags = cond_flag_val();
+  if ((char)flags)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  if (flags) // expected-warning {{mutex 'mu1' is not held on every path through here}}
+    mutex_unlock(&mu1); // expected-warning {{releasing mutex 'mu1' that was not held}}
+}
+
+void test_guarded_lock_bool_out_of_range_compare(void) {
+  _Bool b = cond_flag_val() != 0;
+  if (b)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  if (b == 2) // expected-warning {{result of comparison of constant 2 with expression of type '_Bool' is always false}}
+    mutex_unlock(&mu1);
+  if (b != 2) // expected-warning {{result of comparison of constant 2 with expression of type '_Bool' is always true}}
+    mutex_unlock(&mu1); // expected-warning {{releasing mutex 'mu1' that was not held}}
+} // expected-warning {{mutex 'mu1' is still held at the end of function}}
+
+void test_guarded_lock_volatile_ignored(volatile int cond) {
+  if (cond)
+    mutex_exclusive_lock(&mu1); // expected-note {{mutex acquired here}}
+  if (cond) // expected-warning {{mutex 'mu1' is not held on every path through here}}
+    mutex_unlock(&mu1); // expected-warning {{releasing mutex 'mu1' that was not held}}
+}
+
 // We had a problem where we'd skip all attributes that follow a late-parsed
 // attribute in a single __attribute__.
 void run(void) __attribute__((guarded_by(mu1), guarded_by(mu1))); // expected-warning 2{{only applies to non-static data members and global variables}}

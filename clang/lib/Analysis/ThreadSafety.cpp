@@ -22,6 +22,7 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/OperationKinds.h"
+#include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/Stmt.h"
 #include "clang/AST/StmtVisitor.h"
 #include "clang/AST/Type.h"
@@ -40,6 +41,7 @@
 #include "llvm/ADT/ImmutableMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Allocator.h"
@@ -105,6 +107,24 @@ public:
 
 class FactManager;
 class FactSet;
+
+/// A condition under which a LockableFactEntry is conditionally held:
+/// HeldWhenTrue == true means the capability is held iff Var evaluates
+/// non-zero; false means it is held iff Var evaluates to zero.
+struct FactGuard {
+  const ValueDecl *Var = nullptr;
+  bool HeldWhenTrue = true;
+
+  bool operator==(const FactGuard &Other) const {
+    return Var == Other.Var && HeldWhenTrue == Other.HeldWhenTrue;
+  }
+};
+
+/// Lightweight truth-value state for non-escaped local scalar variables.
+struct CondVarState {
+  llvm::SmallDenseMap<const ValueDecl *, bool, 8> Known;
+  bool Infeasible = false;
+};
 
 /// This is a helper class that stores a fact that is known at a
 /// particular point in program execution.  Currently, a fact is a capability,
@@ -494,6 +514,22 @@ public:
       return nullptr;
     assert(*i < VarDefinitions.size());
     return &VarDefinitions[*i];
+  }
+
+  bool contains(const NamedDecl *D, Context Ctx) const {
+    return Ctx.contains(D);
+  }
+
+  /// True if \p D is present in \p Ctx and its canonical definition has been
+  /// invalidated (e.g., modified on a loop back-edge or cleared).
+  bool isInvalidated(const NamedDecl *D, Context Ctx) const {
+    const unsigned *P = Ctx.lookup(D);
+    if (!P)
+      return false;
+    unsigned ID = *P;
+    while (ID > 0 && VarDefinitions[ID].isReference())
+      ID = VarDefinitions[ID].DirectRef;
+    return ID == 0;
   }
 
   /// Look up the definition for D within the given context.  Returns
@@ -1268,8 +1304,14 @@ class ThreadSafetyAnalyzer {
   threadSafety::SExprBuilder SxBuilder;
 
   ThreadSafetyHandler &Handler;
+  const ASTContext *ASTCtx = nullptr;
   const FunctionDecl *CurrentFunction;
   LocalVariableMap LocalVarMap;
+  llvm::SmallPtrSet<const ValueDecl *, 8> EscapedVars;
+  llvm::SmallPtrSet<const ValueDecl *, 8> ModifiedVars;
+  bool BetaCondGuards = false;
+  std::vector<FactGuard> FactGuards;
+  std::vector<CondVarState> BlockExitValState;
   // Maps constructed objects to `this` placeholder prior to initialization.
   llvm::SmallDenseMap<const Expr *, til::LiteralPtr *> ConstructedObjects;
   FactManager FactMan;
@@ -1317,15 +1359,43 @@ public:
   bool join(const FactEntry &A, const FactEntry &B, SourceLocation JoinLoc,
             LockErrorKind EntryLEK);
 
+  struct GuardJoinCtx {
+    CondVarState &EntryVS;
+    const CondVarState &ExitVS;
+    const CFGBlock *EntryPredHint;
+    const CFGBlock *ExitPred;
+  };
+
   void intersectAndWarn(FactSet &EntrySet, const FactSet &ExitSet,
                         SourceLocation JoinLoc, LockErrorKind EntryLEK,
                         LockErrorKind ExitLEK,
-                        const CapExprSet *TrylockRebranchCaps = nullptr);
+                        const CapExprSet *TrylockRebranchCaps = nullptr,
+                        GuardJoinCtx *Guards = nullptr);
 
   void intersectAndWarn(FactSet &EntrySet, const FactSet &ExitSet,
                         SourceLocation JoinLoc, LockErrorKind LEK) {
     intersectAndWarn(EntrySet, ExitSet, JoinLoc, LEK, LEK);
   }
+
+  unsigned getOrCreateGuardID(FactGuard G);
+  const FactGuard &getGuard(unsigned ID) const {
+    assert(ID > 0 && ID < FactGuards.size());
+    return FactGuards[ID];
+  }
+  bool isTrackableCondVar(const ValueDecl *VD) const;
+  std::optional<bool> getGuardTruthValue(const CondVarState &VS,
+                                         const FactGuard &G) const;
+  void constrainCondExpr(CondVarState &VS, const Expr *E, bool WantTrue) const;
+  void constrainCondVarStateOnEdge(CondVarState &VS, const CFGBlock *PredBlock,
+                                   const CFGBlock *CurrBlock) const;
+  void updateCondVarStateForStmt(CondVarState &VS, const Stmt *S) const;
+  void refineGuardedFacts(FactSet &FSet, const CondVarState &VS);
+  std::optional<FactGuard> inferFactGuard(const CondVarState &HeldVS,
+                                          const CondVarState &AbsentVS,
+                                          const CFGBlock *HeldPred,
+                                          const CFGBlock *AbsentPred) const;
+  void invalidateGuardedFactsForStmt(FactSet &FSet, const Stmt *S);
+  bool scanLockEffects(const NamedDecl *D, const CFG *CFGraph) const;
 
   void runAnalysis(AnalysisDeclContext &AC);
 
@@ -2785,6 +2855,721 @@ bool ThreadSafetyAnalyzer::join(const FactEntry &A, const FactEntry &B,
   }
 }
 
+static unsigned getFactReentrancyDepth(const FactEntry &FE) {
+  if (const auto *LFE = dyn_cast<LockableFactEntry>(&FE))
+    return LFE->getReentrancyDepth();
+  return 0;
+}
+
+static const ValueDecl *canonicalizeCondVarDecl(const ValueDecl *VD) {
+  if (!VD)
+    return nullptr;
+  if (const auto *PVD = dyn_cast<ParmVarDecl>(VD)) {
+    const DeclContext *DC = PVD->getDeclContext();
+    unsigned I = PVD->getFunctionScopeIndex();
+    if (const auto *FD = dyn_cast<FunctionDecl>(DC)) {
+      const FunctionDecl *Canon = FD->getCanonicalDecl();
+      if (I < Canon->getNumParams())
+        return Canon->getParamDecl(I);
+    } else if (const auto *MD = dyn_cast<ObjCMethodDecl>(DC)) {
+      const ObjCMethodDecl *Canon = MD->getCanonicalDecl();
+      if (I < Canon->param_size())
+        return Canon->param_begin()[I];
+    }
+  }
+  return cast<ValueDecl>(VD->getCanonicalDecl());
+}
+
+static const Expr *stripCondExprWrappers(const Expr *E) {
+  while (E) {
+    const Expr *Next = E->IgnoreParenImpCasts();
+    if (const auto *Call = dyn_cast<CallExpr>(Next);
+        Call && Call->getBuiltinCallee() == Builtin::BI__builtin_expect &&
+        Call->getNumArgs() >= 1) {
+      E = Call->getArg(0);
+      continue;
+    }
+    return Next;
+  }
+  return nullptr;
+}
+
+static bool exprMentionsVar(const Expr *E, const ValueDecl *Target) {
+  if (!E || !Target)
+    return false;
+  E = stripCondExprWrappers(E);
+  if (const auto *CE = dyn_cast<CastExpr>(E))
+    return exprMentionsVar(CE->getSubExpr(), Target);
+  if (const auto *UO = dyn_cast<UnaryOperator>(E);
+      UO && UO->getOpcode() == UO_LNot)
+    return exprMentionsVar(UO->getSubExpr(), Target);
+  if (const auto *BO = dyn_cast<BinaryOperator>(E))
+    return (BO->isLogicalOp() || BO->isComparisonOp()) &&
+           (exprMentionsVar(BO->getLHS(), Target) ||
+            exprMentionsVar(BO->getRHS(), Target));
+  const auto *DRE = dyn_cast<DeclRefExpr>(E);
+  return DRE && canonicalizeCondVarDecl(DRE->getDecl()) == Target;
+}
+
+static const Expr *getNearestBranchCond(const CFGBlock *B) {
+  if (!B)
+    return nullptr;
+  if (const auto *Cond = dyn_cast_or_null<Expr>(B->getTerminatorCondition()))
+    return Cond;
+  if (B->pred_size() == 1 && *B->pred_begin())
+    return dyn_cast_or_null<Expr>((*B->pred_begin())->getTerminatorCondition());
+  return nullptr;
+}
+
+enum class StaticConstKind { Zero, One, OtherNonZero };
+
+static bool castPreservesTruthValue(const CastExpr *CE, const ASTContext &Ctx) {
+  switch (CE->getCastKind()) {
+  case CK_NoOp:
+  case CK_LValueToRValue:
+  case CK_IntegralToBoolean:
+  case CK_PointerToBoolean:
+  case CK_MemberPointerToBoolean:
+  case CK_BooleanToSignedIntegral:
+  case CK_BitCast:
+  case CK_NullToPointer:
+    return true;
+  case CK_IntegralCast: {
+    QualType SrcT = CE->getSubExpr()->getType();
+    QualType DstT = CE->getType();
+    if (!SrcT->isIntegralOrEnumerationType() ||
+        !DstT->isIntegralOrEnumerationType())
+      return false;
+    return Ctx.getTypeSize(DstT) >= Ctx.getTypeSize(SrcT);
+  }
+  case CK_PointerToIntegral:
+  case CK_IntegralToPointer:
+    return Ctx.getTypeSize(CE->getType()) >=
+           Ctx.getTypeSize(CE->getSubExpr()->getType());
+  default:
+    return false;
+  }
+}
+
+static std::optional<StaticConstKind>
+evalStaticTruthKind(const Expr *E, const ASTContext &Ctx) {
+  auto Classify = [](auto V) {
+    return V == 0 ? StaticConstKind::Zero
+                  : (V == 1 ? StaticConstKind::One
+                            : StaticConstKind::OtherNonZero);
+  };
+  if (!E)
+    return std::nullopt;
+  E = stripCondExprWrappers(E);
+  if (const auto *CE = dyn_cast<CastExpr>(E))
+    return castPreservesTruthValue(CE, Ctx)
+               ? evalStaticTruthKind(CE->getSubExpr(), Ctx)
+               : std::nullopt;
+  if (isa<CXXNullPtrLiteralExpr, GNUNullExpr>(E))
+    return StaticConstKind::Zero;
+  if (const auto *BLE = dyn_cast<CXXBoolLiteralExpr>(E))
+    return Classify(BLE->getValue());
+  if (const auto *ILE = dyn_cast<IntegerLiteral>(E))
+    return Classify(ILE->getValue());
+  if (const auto *CL = dyn_cast<CharacterLiteral>(E))
+    return Classify(CL->getValue());
+  if (const auto *UO = dyn_cast<UnaryOperator>(E)) {
+    auto Sub = evalStaticTruthKind(UO->getSubExpr(), Ctx);
+    if (!Sub)
+      return std::nullopt;
+    if (UO->getOpcode() == UO_LNot)
+      return *Sub == StaticConstKind::Zero ? StaticConstKind::One
+                                           : StaticConstKind::Zero;
+    if (UO->getOpcode() == UO_Plus)
+      return Sub;
+    if (UO->getOpcode() == UO_Minus)
+      return *Sub == StaticConstKind::Zero ? StaticConstKind::Zero
+                                           : StaticConstKind::OtherNonZero;
+  } else if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
+    if (const auto *ECD = dyn_cast<EnumConstantDecl>(DRE->getDecl()))
+      return Classify(ECD->getInitVal());
+  }
+  return std::nullopt;
+}
+
+static std::optional<bool> evalStaticTruthValue(const Expr *E,
+                                                const ASTContext &Ctx) {
+  auto K = evalStaticTruthKind(E, Ctx);
+  return K ? std::optional<bool>(*K != StaticConstKind::Zero) : std::nullopt;
+}
+
+static void
+forEachModifiedLValue(const Expr *LV,
+                      llvm::function_ref<void(const ValueDecl *)> Fn) {
+  while (LV) {
+    LV = stripCondExprWrappers(LV);
+    if (const auto *CE = dyn_cast<CastExpr>(LV)) {
+      if (CE->getCastKind() != CK_NoOp)
+        return;
+      LV = CE->getSubExpr();
+    } else if (const auto *DRE = dyn_cast<DeclRefExpr>(LV)) {
+      if (const ValueDecl *VD = canonicalizeCondVarDecl(DRE->getDecl()))
+        Fn(VD);
+      return;
+    } else if (const auto *BO = dyn_cast<BinaryOperator>(LV);
+               BO && BO->getOpcode() == BO_Comma) {
+      LV = BO->getRHS();
+    } else if (const auto *CO = dyn_cast<ConditionalOperator>(LV)) {
+      forEachModifiedLValue(CO->getTrueExpr(), Fn);
+      forEachModifiedLValue(CO->getFalseExpr(), Fn);
+      return;
+    } else {
+      return;
+    }
+  }
+}
+
+static void forEachModifiedVar(const Stmt *S,
+                               llvm::function_ref<void(const ValueDecl *)> Fn) {
+  if (const auto *DS = dyn_cast<DeclStmt>(S)) {
+    for (const Decl *D : DS->decls())
+      if (const auto *VD = dyn_cast<VarDecl>(D))
+        Fn(canonicalizeCondVarDecl(VD));
+  } else if (const auto *BO = dyn_cast<BinaryOperator>(S);
+             BO && BO->isAssignmentOp()) {
+    forEachModifiedLValue(BO->getLHS(), Fn);
+  } else if (const auto *UO = dyn_cast<UnaryOperator>(S);
+             UO && UO->isIncrementDecrementOp()) {
+    forEachModifiedLValue(UO->getSubExpr(), Fn);
+  } else if (const auto *AS = dyn_cast<AsmStmt>(S)) {
+    for (unsigned I = 0, N = AS->getNumOutputs(); I < N; ++I)
+      forEachModifiedLValue(AS->getOutputExpr(I), Fn);
+  }
+}
+
+namespace {
+
+/// Scans a function body for non-parameter/local scalar variables whose
+/// address escapes or that are modified inside the function.
+class CondVarScanner : public RecursiveASTVisitor<CondVarScanner> {
+  llvm::SmallPtrSetImpl<const ValueDecl *> &Escaped;
+  llvm::SmallPtrSetImpl<const ValueDecl *> &Modified;
+
+  static bool isNonConstRefType(QualType T) {
+    return T->isReferenceType() && !T->getPointeeType().isConstQualified();
+  }
+
+  void recordEscape(const Expr *E) {
+    E = stripCondExprWrappers(E);
+    if (const auto *CE = dyn_cast<CastExpr>(E);
+        CE && CE->getCastKind() == CK_NoOp)
+      E = stripCondExprWrappers(CE->getSubExpr());
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
+      if (const ValueDecl *VD = canonicalizeCondVarDecl(DRE->getDecl()))
+        Escaped.insert(VD);
+    } else if (const auto *CO = dyn_cast<ConditionalOperator>(E)) {
+      recordEscape(CO->getTrueExpr());
+      recordEscape(CO->getFalseExpr());
+    } else if (const auto *BO = dyn_cast<BinaryOperator>(E);
+               BO && BO->getOpcode() == BO_Comma) {
+      recordEscape(BO->getRHS());
+    }
+  }
+
+  void recordModified(const Expr *LV) {
+    forEachModifiedLValue(LV,
+                          [&](const ValueDecl *VD) { Modified.insert(VD); });
+  }
+
+  void checkRefArgs(ArrayRef<const Expr *> Args, unsigned NumParams,
+                    llvm::function_ref<QualType(unsigned)> ParamType) {
+    for (unsigned I = 0, N = std::min<unsigned>(NumParams, Args.size()); I < N;
+         ++I)
+      if (isNonConstRefType(ParamType(I)))
+        recordEscape(Args[I]);
+  }
+
+  void checkRefArgs(const FunctionDecl *FD, ArrayRef<const Expr *> Args) {
+    if (FD)
+      checkRefArgs(Args, FD->getNumParams(),
+                   [FD](unsigned I) { return FD->getParamDecl(I)->getType(); });
+  }
+
+  void checkAggregateRefInit(const Expr *Init, QualType FieldT) {
+    if (!Init)
+      return;
+    if (!FieldT.isNull() && isNonConstRefType(FieldT))
+      return recordEscape(Init);
+    const Expr *E = stripCondExprWrappers(Init);
+    if (const auto *ILE = dyn_cast<InitListExpr>(E))
+      checkInitListExpr(ILE);
+    else if (const auto *PLIE = dyn_cast<CXXParenListInitExpr>(E))
+      checkAggregateRefInits(PLIE->getType(), PLIE->getInitExprs(),
+                             PLIE->getInitializedFieldInUnion());
+  }
+
+  void checkAggregateRefInits(QualType AggregateT, ArrayRef<Expr *> Inits,
+                              const FieldDecl *UnionField) {
+    if (AggregateT->isArrayType()) {
+      for (const Expr *Init : Inits)
+        checkAggregateRefInit(Init, QualType());
+      return;
+    }
+    const auto *RD = AggregateT->getAsRecordDecl();
+    if (!RD)
+      return;
+    if (RD->isUnion()) {
+      if (!Inits.empty() && UnionField)
+        checkAggregateRefInit(Inits[0], UnionField->getType());
+      return;
+    }
+    unsigned Idx = 0;
+    if (const auto *CRD = dyn_cast<CXXRecordDecl>(RD))
+      for (const CXXBaseSpecifier &Base : CRD->bases())
+        if (Idx < Inits.size())
+          checkAggregateRefInit(Inits[Idx++], Base.getType());
+    for (const FieldDecl *FD : RD->fields()) {
+      if (FD->isUnnamedBitField())
+        continue;
+      if (Idx >= Inits.size())
+        return;
+      checkAggregateRefInit(Inits[Idx++], FD->getType());
+    }
+  }
+
+  void checkInitListExpr(const InitListExpr *ILE) {
+    if (!ILE->isSemanticForm())
+      ILE = ILE->getSemanticForm();
+    if (ILE && !ILE->isTransparent())
+      checkAggregateRefInits(ILE->getType(), ILE->inits(),
+                             ILE->getInitializedFieldInUnion());
+  }
+
+public:
+  CondVarScanner(llvm::SmallPtrSetImpl<const ValueDecl *> &Escaped,
+                 llvm::SmallPtrSetImpl<const ValueDecl *> &Modified)
+      : Escaped(Escaped), Modified(Modified) {}
+
+  bool TraverseUnaryExprOrTypeTraitExpr(UnaryExprOrTypeTraitExpr *) {
+    return true;
+  }
+  bool TraverseCXXNoexceptExpr(CXXNoexceptExpr *) { return true; }
+  bool TraverseDecltypeTypeLoc(DecltypeTypeLoc, bool = true) { return true; }
+  bool TraverseTypeOfExprTypeLoc(TypeOfExprTypeLoc, bool = true) {
+    return true;
+  }
+  bool TraverseBlockExpr(BlockExpr *) { return true; }
+  bool TraverseGenericSelectionExpr(GenericSelectionExpr *E) {
+    return TraverseStmt(E->getResultExpr());
+  }
+
+  bool TraverseLambdaExpr(LambdaExpr *LE) {
+    for (const LambdaCapture &C : LE->captures()) {
+      if (!C.capturesVariable())
+        continue;
+      const ValueDecl *RawCV = C.getCapturedVar();
+      if (const auto *CV = dyn_cast_or_null<VarDecl>(RawCV);
+          CV && CV->isInitCapture()) {
+        if (isNonConstRefType(CV->getType()) && CV->hasInit())
+          recordEscape(CV->getInit());
+      } else if (C.getCaptureKind() == LCK_ByRef) {
+        if (const ValueDecl *VD = canonicalizeCondVarDecl(RawCV)) {
+          Escaped.insert(VD);
+          Modified.insert(VD);
+        }
+      }
+    }
+    for (Expr *Init : LE->capture_inits())
+      if (Init)
+        TraverseStmt(Init);
+    return true;
+  }
+
+  bool VisitUnaryOperator(UnaryOperator *UO) {
+    if (UO->getOpcode() == UO_AddrOf)
+      recordEscape(UO->getSubExpr());
+    else if (UO->isIncrementDecrementOp())
+      recordModified(UO->getSubExpr());
+    return true;
+  }
+
+  bool VisitBinaryOperator(BinaryOperator *BO) {
+    if (BO->isAssignmentOp())
+      recordModified(BO->getLHS());
+    return true;
+  }
+
+  bool VisitAsmStmt(AsmStmt *AS) {
+    for (unsigned I = 0, N = AS->getNumOutputs(); I < N; ++I)
+      recordModified(AS->getOutputExpr(I));
+    return true;
+  }
+
+  bool VisitVarDecl(VarDecl *VD) {
+    if (isNonConstRefType(VD->getType()) && VD->hasInit())
+      recordEscape(VD->getInit());
+    return true;
+  }
+
+  bool VisitInitListExpr(InitListExpr *ILE) {
+    checkInitListExpr(ILE);
+    return true;
+  }
+
+  bool VisitCXXParenListInitExpr(CXXParenListInitExpr *PLIE) {
+    checkAggregateRefInits(PLIE->getType(), PLIE->getInitExprs(),
+                           PLIE->getInitializedFieldInUnion());
+    return true;
+  }
+
+  bool VisitCallExpr(CallExpr *CE) {
+    SmallVector<const Expr *, 8> Args(CE->arg_begin(), CE->arg_end());
+    ArrayRef<const Expr *> CallArgs = Args;
+    if (const FunctionDecl *FD = CE->getDirectCallee()) {
+      if (isa<CXXOperatorCallExpr>(CE))
+        if (const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+            MD && !MD->isExplicitObjectMemberFunction() && !CallArgs.empty())
+          CallArgs = CallArgs.drop_front();
+      checkRefArgs(FD, CallArgs);
+      return true;
+    }
+    const Expr *Callee = stripCondExprWrappers(CE->getCallee());
+    QualType CalleeT = Callee ? Callee->getType() : QualType();
+    if (const auto *BO = dyn_cast_or_null<BinaryOperator>(Callee);
+        BO && (BO->getOpcode() == BO_PtrMemD || BO->getOpcode() == BO_PtrMemI))
+      if (const auto *MPT = BO->getRHS()->getType()->getAs<MemberPointerType>())
+        CalleeT = MPT->getPointeeType();
+    if (!CalleeT.isNull() &&
+        (CalleeT->isPointerType() || CalleeT->isReferenceType()))
+      CalleeT = CalleeT->getPointeeType();
+    if (const auto *FPT =
+            CalleeT.isNull() ? nullptr : CalleeT->getAs<FunctionProtoType>())
+      checkRefArgs(CallArgs, FPT->getNumParams(),
+                   [FPT](unsigned I) { return FPT->getParamType(I); });
+    return true;
+  }
+
+  bool VisitCXXConstructExpr(CXXConstructExpr *CCE) {
+    SmallVector<const Expr *, 8> Args(CCE->arg_begin(), CCE->arg_end());
+    checkRefArgs(CCE->getConstructor(), Args);
+    return true;
+  }
+};
+
+} // namespace
+
+static void unionIntoCondVarState(CondVarState &Dst, const CondVarState &Src) {
+  if (Src.Infeasible)
+    return;
+  if (Dst.Infeasible) {
+    Dst = Src;
+    return;
+  }
+  SmallVector<const ValueDecl *, 4> ToErase;
+  for (const auto &[VD, Val] : Dst.Known) {
+    auto It = Src.Known.find(VD);
+    if (It == Src.Known.end() || It->second != Val)
+      ToErase.push_back(VD);
+  }
+  for (const ValueDecl *VD : ToErase)
+    Dst.Known.erase(VD);
+}
+
+static bool hasThreadSafetyAttr(const Decl *D) {
+  return D && D->hasAttrs() && llvm::any_of(D->attrs(), [](const Attr *A) {
+           return isa<AcquireCapabilityAttr, ReleaseCapabilityAttr,
+                      RequiresCapabilityAttr, AssertCapabilityAttr,
+                      LocksExcludedAttr, TryAcquireCapabilityAttr>(A);
+         });
+}
+
+static bool hasThreadSafetyEffects(const NamedDecl *D, bool Canonical = false) {
+  if (!D)
+    return false;
+  if (hasThreadSafetyAttr(D))
+    return true;
+  ArrayRef<ParmVarDecl *> Params;
+  if (const auto *FD = dyn_cast<FunctionDecl>(D))
+    Params = (Canonical ? FD->getCanonicalDecl() : FD)->parameters();
+  else if (const auto *MD = dyn_cast<ObjCMethodDecl>(D))
+    Params = (Canonical ? MD->getCanonicalDecl() : MD)->parameters();
+  return llvm::any_of(Params, [](const ParmVarDecl *P) {
+    return !isCallbackParam(P) && hasThreadSafetyAttr(P);
+  });
+}
+
+bool ThreadSafetyAnalyzer::scanLockEffects(const NamedDecl *D,
+                                           const CFG *CFGraph) const {
+  if (hasThreadSafetyEffects(D, /*Canonical=*/true))
+    return true;
+  for (const CFGBlock *B : *CFGraph) {
+    for (const CFGElement &BI : *B) {
+      const NamedDecl *Callee = nullptr;
+      if (auto CS = BI.getAs<CFGStmt>()) {
+        const Stmt *S = CS->getStmt();
+        if (const auto *CE = dyn_cast<CallExpr>(S))
+          Callee = dyn_cast_or_null<NamedDecl>(CE->getCalleeDecl());
+        else if (const auto *CCE = dyn_cast<CXXConstructExpr>(S))
+          Callee = CCE->getConstructor();
+      } else if (auto AD = BI.getAs<CFGAutomaticObjDtor>()) {
+        Callee = AD->getDestructorDecl(D->getASTContext());
+      } else if (auto TD = BI.getAs<CFGTemporaryDtor>()) {
+        Callee = TD->getDestructorDecl(D->getASTContext());
+      } else if (auto CF = BI.getAs<CFGCleanupFunction>()) {
+        Callee = CF->getFunctionDecl();
+      }
+      if (hasThreadSafetyEffects(Callee))
+        return true;
+    }
+  }
+  return false;
+}
+
+unsigned ThreadSafetyAnalyzer::getOrCreateGuardID(FactGuard G) {
+  if (FactGuards.empty())
+    FactGuards.emplace_back(); // 0 reserved for unguarded.
+  for (unsigned I = 1, E = FactGuards.size(); I < E; ++I)
+    if (FactGuards[I] == G)
+      return I;
+  FactGuards.push_back(G);
+  return static_cast<unsigned>(FactGuards.size() - 1);
+}
+
+bool ThreadSafetyAnalyzer::isTrackableCondVar(const ValueDecl *VD) const {
+  if (!VD || EscapedVars.contains(VD))
+    return false;
+  const auto *VarD = dyn_cast<VarDecl>(VD);
+  if (!VarD || (!VarD->hasLocalStorage() && !isa<ParmVarDecl>(VarD)))
+    return false;
+  QualType T = VarD->getType();
+  if (T.isVolatileQualified())
+    return false;
+  return T->isIntegralOrEnumerationType() || T->isPointerType();
+}
+
+std::optional<bool>
+ThreadSafetyAnalyzer::getGuardTruthValue(const CondVarState &VS,
+                                         const FactGuard &G) const {
+  auto It = VS.Known.find(G.Var);
+  if (It == VS.Known.end())
+    return std::nullopt;
+  return G.HeldWhenTrue ? It->second : !It->second;
+}
+
+void ThreadSafetyAnalyzer::constrainCondExpr(CondVarState &VS, const Expr *E,
+                                             bool WantTrue) const {
+  if (!E || VS.Infeasible || !ASTCtx)
+    return;
+  const ASTContext &Ctx = *ASTCtx;
+  E = stripCondExprWrappers(E);
+  if (const auto *CE = dyn_cast<CastExpr>(E)) {
+    if (castPreservesTruthValue(CE, Ctx))
+      constrainCondExpr(VS, CE->getSubExpr(), WantTrue);
+    return;
+  }
+  if (const auto *UO = dyn_cast<UnaryOperator>(E);
+      UO && UO->getOpcode() == UO_LNot) {
+    constrainCondExpr(VS, UO->getSubExpr(), !WantTrue);
+    return;
+  }
+  if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
+    const ValueDecl *VD = canonicalizeCondVarDecl(DRE->getDecl());
+    if (!isTrackableCondVar(VD))
+      return;
+    auto [It, Inserted] = VS.Known.try_emplace(VD, WantTrue);
+    if (!Inserted && It->second != WantTrue)
+      VS.Infeasible = true;
+    return;
+  }
+  if (const auto *BO = dyn_cast<BinaryOperator>(E)) {
+    BinaryOperatorKind Op = BO->getOpcode();
+    if (Op == BO_EQ || Op == BO_NE) {
+      bool WantEqual = (Op == BO_EQ) == WantTrue;
+      auto CheckSide = [&](const Expr *VarSide, const Expr *ConstSide) {
+        auto ConstKind = evalStaticTruthKind(ConstSide, Ctx);
+        if (!ConstKind)
+          return false;
+        if (*ConstKind == StaticConstKind::Zero) {
+          constrainCondExpr(VS, VarSide, !WantEqual);
+          return true;
+        }
+        const Expr *Stripped = stripCondExprWrappers(VarSide);
+        bool IsBool = Stripped && Stripped->getType()->isBooleanType();
+        if (WantEqual) {
+          if (IsBool && *ConstKind == StaticConstKind::OtherNonZero)
+            VS.Infeasible = true;
+          else
+            constrainCondExpr(VS, Stripped, true);
+        } else if (IsBool && *ConstKind == StaticConstKind::One) {
+          constrainCondExpr(VS, Stripped, false);
+        }
+        return true;
+      };
+      if (!CheckSide(BO->getLHS(), BO->getRHS()))
+        CheckSide(BO->getRHS(), BO->getLHS());
+      return;
+    }
+    if (Op == BO_LAnd && WantTrue) {
+      constrainCondExpr(VS, BO->getRHS(), true);
+      return;
+    }
+    if (Op == BO_LOr && !WantTrue) {
+      constrainCondExpr(VS, BO->getRHS(), false);
+      return;
+    }
+    if (Op == BO_Assign) {
+      constrainCondExpr(VS, BO->getLHS(), WantTrue);
+      return;
+    }
+    return;
+  }
+  if (const auto *COP = dyn_cast<ConditionalOperator>(E)) {
+    auto TVal = evalStaticTruthValue(COP->getTrueExpr(), Ctx);
+    auto FVal = evalStaticTruthValue(COP->getFalseExpr(), Ctx);
+    if (TVal && FVal && *TVal != *FVal)
+      constrainCondExpr(VS, COP->getCond(), *TVal ? WantTrue : !WantTrue);
+    return;
+  }
+  if (const auto *SE = dyn_cast<StmtExpr>(E)) {
+    if (const auto *CS = SE->getSubStmt(); CS && !CS->body_empty()) {
+      if (const auto *LastE = dyn_cast<Expr>(CS->body_back()))
+        constrainCondExpr(VS, LastE, WantTrue);
+    }
+  }
+}
+
+void ThreadSafetyAnalyzer::constrainCondVarStateOnEdge(
+    CondVarState &VS, const CFGBlock *PredBlock,
+    const CFGBlock *CurrBlock) const {
+  if (VS.Infeasible || PredBlock->succ_size() != 2)
+    return;
+  const Stmt *Term = PredBlock->getTerminatorStmt();
+  if (!Term || isa<SwitchStmt, IndirectGotoStmt, ObjCForCollectionStmt>(Term))
+    return;
+  const auto *Cond =
+      dyn_cast_or_null<Expr>(PredBlock->getTerminatorCondition());
+  if (!Cond)
+    return;
+  const CFGBlock *TrueSucc = *PredBlock->succ_begin();
+  const CFGBlock *FalseSucc = *(PredBlock->succ_begin() + 1);
+  if (TrueSucc == FalseSucc)
+    return;
+  if (CurrBlock == TrueSucc)
+    constrainCondExpr(VS, Cond, /*WantTrue=*/true);
+  else if (CurrBlock == FalseSucc)
+    constrainCondExpr(VS, Cond, /*WantTrue=*/false);
+}
+
+void ThreadSafetyAnalyzer::updateCondVarStateForStmt(CondVarState &VS,
+                                                     const Stmt *S) const {
+  if (!S || VS.Infeasible || !ASTCtx)
+    return;
+  forEachModifiedVar(S, [&](const ValueDecl *VD) { VS.Known.erase(VD); });
+  const ASTContext &Ctx = *ASTCtx;
+  if (const auto *DS = dyn_cast<DeclStmt>(S)) {
+    for (const Decl *D : DS->decls()) {
+      if (const auto *VD = dyn_cast<VarDecl>(D); VD && VD->hasInit()) {
+        const ValueDecl *Canon = canonicalizeCondVarDecl(VD);
+        if (isTrackableCondVar(Canon))
+          if (auto Val = evalStaticTruthValue(VD->getInit(), Ctx))
+            VS.Known[Canon] = *Val;
+      }
+    }
+  } else if (const auto *BO = dyn_cast<BinaryOperator>(S);
+             BO && BO->getOpcode() == BO_Assign) {
+    const Expr *LHS = stripCondExprWrappers(BO->getLHS());
+    if (const auto *CE = dyn_cast<CastExpr>(LHS);
+        CE && CE->getCastKind() == CK_NoOp)
+      LHS = stripCondExprWrappers(CE->getSubExpr());
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(LHS)) {
+      const ValueDecl *Canon = canonicalizeCondVarDecl(DRE->getDecl());
+      if (isTrackableCondVar(Canon))
+        if (auto Val = evalStaticTruthValue(BO->getRHS(), Ctx))
+          VS.Known[Canon] = *Val;
+    }
+  }
+}
+
+void ThreadSafetyAnalyzer::refineGuardedFacts(FactSet &FSet,
+                                              const CondVarState &VS) {
+  if (!BetaCondGuards || VS.Infeasible || VS.Known.empty())
+    return;
+  SmallVector<FactID, 4> ToRemove;
+  for (FactID &FID : FSet) {
+    unsigned GID = FactMan.getGuardID(FID);
+    if (GID == 0)
+      continue;
+    const FactEntry &FE = FactMan[FID];
+    if (!isa<LockableFactEntry>(FE))
+      continue;
+    std::optional<bool> Truth = getGuardTruthValue(VS, getGuard(GID));
+    if (!Truth)
+      continue;
+    if (*Truth)
+      FID = FactMan.newFact(
+          FactMan.createFact<LockableFactEntry>(cast<LockableFactEntry>(FE)));
+    else
+      ToRemove.push_back(FID);
+  }
+  for (FactID FID : ToRemove)
+    FSet.removeLock(FactMan, FactMan[FID]);
+}
+
+std::optional<FactGuard> ThreadSafetyAnalyzer::inferFactGuard(
+    const CondVarState &HeldVS, const CondVarState &AbsentVS,
+    const CFGBlock *HeldPred, const CFGBlock *AbsentPred) const {
+  if (HeldVS.Infeasible || AbsentVS.Infeasible || HeldVS.Known.empty() ||
+      AbsentVS.Known.empty())
+    return std::nullopt;
+  const Expr *HeldCond = getNearestBranchCond(HeldPred);
+  const Expr *AbsentCond = getNearestBranchCond(AbsentPred);
+
+  struct Candidate {
+    FactGuard Guard;
+    bool InTermCond;
+    bool IsBool;
+    unsigned LocRaw;
+  };
+  std::optional<Candidate> Best;
+  auto IsBetter = [](const Candidate &A, const Candidate &B) {
+    if (A.InTermCond != B.InTermCond)
+      return A.InTermCond;
+    if (A.IsBool != B.IsBool)
+      return A.IsBool;
+    return A.LocRaw < B.LocRaw;
+  };
+
+  for (const auto &[VD, HeldTruth] : HeldVS.Known) {
+    if (!VD || EscapedVars.contains(VD))
+      continue;
+    auto It = AbsentVS.Known.find(VD);
+    if (It == AbsentVS.Known.end() || It->second == HeldTruth)
+      continue;
+    Candidate Cand{
+        FactGuard{VD, HeldTruth},
+        exprMentionsVar(HeldCond, VD) || exprMentionsVar(AbsentCond, VD),
+        VD->getType()->isBooleanType(), VD->getLocation().getRawEncoding()};
+    if (!Best || IsBetter(Cand, *Best))
+      Best = Cand;
+  }
+  return Best ? std::optional<FactGuard>(Best->Guard) : std::nullopt;
+}
+
+void ThreadSafetyAnalyzer::invalidateGuardedFactsForStmt(FactSet &FSet,
+                                                         const Stmt *S) {
+  if (!S ||
+      llvm::none_of(FSet, [&](FactID FID) { return FactMan.isGuarded(FID); }))
+    return;
+  forEachModifiedVar(S, [&](const ValueDecl *VD) {
+    SmallVector<FactID, 4> ToRemove;
+    for (FactID FID : FSet) {
+      unsigned GID = FactMan.getGuardID(FID);
+      if (GID == 0 || getGuard(GID).Var != VD)
+        continue;
+      FactMan[FID].handleRemovalFromIntersection(
+          FSet, FactMan, S->getBeginLoc(), LEK_LockedSomePredecessors, Handler);
+      ToRemove.push_back(FID);
+    }
+    for (FactID FID : ToRemove)
+      FSet.removeLock(FactMan, FactMan[FID]);
+  });
+}
+
 /// Compute the intersection of two locksets and issue warnings for any
 /// locks in the symmetric difference.
 ///
@@ -2804,10 +3589,11 @@ bool ThreadSafetyAnalyzer::join(const FactEntry &A, const FactEntry &B,
 /// diagnosed because the paths re-diverge at the terminator (but they are
 /// still removed from the intersection, and conditionally re-added on the
 /// outgoing edges by getEdgeLockset()).
+/// \param Guards Optional guard-inference context for -Wthread-safety-beta.
 void ThreadSafetyAnalyzer::intersectAndWarn(
     FactSet &EntrySet, const FactSet &ExitSet, SourceLocation JoinLoc,
     LockErrorKind EntryLEK, LockErrorKind ExitLEK,
-    const CapExprSet *TrylockRebranchCaps) {
+    const CapExprSet *TrylockRebranchCaps, GuardJoinCtx *Guards) {
   FactSet EntrySetOrig = EntrySet;
 
   auto IsTrylockRebranched = [TrylockRebranchCaps](const FactEntry &FE) {
@@ -2815,6 +3601,13 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
            llvm::any_of(*TrylockRebranchCaps, [&FE](const CapabilityExpr &CE) {
              return !CE.shouldIgnore() && FE.matches(CE);
            });
+  };
+  auto CanGuardFact = [](const FactEntry &FE) {
+    return !FE.managed() && !FE.asserted() && !FE.negative() &&
+           !FE.isUniversal() && isa<LockableFactEntry>(FE);
+  };
+  auto CloneFact = [&](const FactEntry &FE) {
+    return FactMan.createFact<LockableFactEntry>(cast<LockableFactEntry>(FE));
   };
 
   // Find locks in ExitSet that conflict or are not in EntrySet, and warn.
@@ -2829,6 +3622,17 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
       if (EntryGID != 0 || ExitGID != 0) {
         if (EntryGID == ExitGID) {
           if (join(EntryFact, ExitFact, JoinLoc, EntryLEK))
+            *EntryIt = Fact;
+        } else if (Guards && (EntryGID == 0 || ExitGID == 0) &&
+                   getGuardTruthValue(
+                       EntryGID != 0 ? Guards->ExitVS : Guards->EntryVS,
+                       getGuard(EntryGID != 0 ? EntryGID : ExitGID)) == true &&
+                   EntryFact.kind() == ExitFact.kind() &&
+                   getFactReentrancyDepth(EntryFact) ==
+                       getFactReentrancyDepth(ExitFact) &&
+                   !EntryFact.managed() && !ExitFact.managed() &&
+                   !EntryFact.asserted() && !ExitFact.asserted()) {
+          if (ExitGID != 0)
             *EntryIt = Fact;
         } else if (EntryGID == 0) {
           // EntryFact is unconditionally required/held while ExitFact is only
@@ -2850,11 +3654,23 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
       if (join(EntryFact, ExitFact, JoinLoc, EntryLEK))
         *EntryIt = Fact;
     } else if (ExitGID != 0) {
-      if (!ExitFact.managed() || EntryLEK == LEK_LockedAtEndOfFunction)
+      if (Guards && !ExitFact.managed() &&
+          getGuardTruthValue(Guards->EntryVS, getGuard(ExitGID)) == false)
+        EntrySet.addLockByID(Fact);
+      else if (!ExitFact.managed() || EntryLEK == LEK_LockedAtEndOfFunction)
         ExitFact.handleRemovalFromIntersection(ExitSet, FactMan, JoinLoc,
                                                EntryLEK, Handler);
     } else if ((!ExitFact.managed() || EntryLEK == LEK_LockedAtEndOfFunction) &&
                !IsTrylockRebranched(ExitFact)) {
+      if (Guards && CanGuardFact(ExitFact)) {
+        if (std::optional<FactGuard> G =
+                inferFactGuard(Guards->ExitVS, Guards->EntryVS,
+                               Guards->ExitPred, Guards->EntryPredHint)) {
+          EntrySet.addLock(FactMan, CloneFact(ExitFact),
+                           getOrCreateGuardID(*G));
+          continue;
+        }
+      }
       ExitFact.handleRemovalFromIntersection(ExitSet, FactMan, JoinLoc,
                                              EntryLEK, Handler);
     }
@@ -2867,6 +3683,9 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
       continue;
     const unsigned EntryGID = FactMan.getGuardID(Fact);
     if (EntryGID != 0) {
+      if (Guards && !EntryFact->managed() &&
+          getGuardTruthValue(Guards->ExitVS, getGuard(EntryGID)) == false)
+        continue;
       if (!EntryFact->managed() || ExitLEK == LEK_LockedSomeLoopIterations ||
           ExitLEK == LEK_NotLockedAtEndOfFunction)
         EntryFact->handleRemovalFromIntersection(EntrySetOrig, FactMan, JoinLoc,
@@ -2874,9 +3693,19 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
     } else {
       if ((!EntryFact->managed() || ExitLEK == LEK_LockedSomeLoopIterations ||
            ExitLEK == LEK_NotLockedAtEndOfFunction) &&
-          !IsTrylockRebranched(*EntryFact))
+          !IsTrylockRebranched(*EntryFact)) {
+        if (Guards && CanGuardFact(*EntryFact)) {
+          if (std::optional<FactGuard> G =
+                  inferFactGuard(Guards->EntryVS, Guards->ExitVS,
+                                 Guards->EntryPredHint, Guards->ExitPred)) {
+            EntrySet.replaceLock(FactMan, *EntryFact, CloneFact(*EntryFact),
+                                 getOrCreateGuardID(*G));
+            continue;
+          }
+        }
         EntryFact->handleRemovalFromIntersection(EntrySetOrig, FactMan, JoinLoc,
                                                  ExitLEK, Handler);
+      }
     }
     if (ExitLEK == LEK_LockedSomePredecessors)
       EntrySet.removeLock(FactMan, *EntryFact);
@@ -2939,6 +3768,7 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
 
   CFG *CFGraph = walker.getGraph();
   const NamedDecl *D = walker.getDecl();
+  ASTCtx = &AC.getASTContext();
   CurrentFunction = dyn_cast<FunctionDecl>(D);
 
   if (D->hasAttr<NoThreadSafetyAnalysisAttr>())
@@ -2975,6 +3805,13 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
 
   // Fill in source locations for all CFGBlocks.
   findBlockLocations(CFGraph, SortedGraph, BlockInfo);
+
+  BetaCondGuards = Handler.issueBetaWarnings() && scanLockEffects(D, CFGraph);
+  if (BetaCondGuards) {
+    CondVarScanner Scanner(EscapedVars, ModifiedVars);
+    Scanner.TraverseStmt(AC.getBody());
+    BlockExitValState.resize(CFGraph->getNumBlockIDs());
+  }
 
   CapExprSet ExclusiveLocksAcquired;
   CapExprSet SharedLocksAcquired;
@@ -3112,15 +3949,25 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
     // union because the real error is probably that we forgot to unlock M on
     // all code paths.
     bool LocksetInitialized = false;
+    bool HasBackEdges = false;
+    bool HasSelfLoop = false;
+    const CFGBlock *FirstPred = nullptr;
+    CondVarState CurrValState;
     // Capabilities acquired by a try-lock whose result this block's
     // terminator branches on. Computed lazily on the first join.
     CapExprSet TerminatorTrylockCaps;
     bool TerminatorTrylockCapsComputed = false;
     for (CFGBlock::const_pred_iterator PI = CurrBlock->pred_begin(),
          PE  = CurrBlock->pred_end(); PI != PE; ++PI) {
-      // if *PI -> CurrBlock is a back edge
-      if (*PI == nullptr || !VisitedBlocks.alreadySet(*PI))
+      if (*PI == nullptr)
         continue;
+      // if *PI -> CurrBlock is a back edge
+      if (*PI == CurrBlock || !VisitedBlocks.alreadySet(*PI)) {
+        HasBackEdges = true;
+        if (*PI == CurrBlock)
+          HasSelfLoop = true;
+        continue;
+      }
 
       unsigned PrevBlockID = (*PI)->getBlockID();
       CFGBlockInfo *PrevBlockInfo = &BlockInfo[PrevBlockID];
@@ -3134,9 +3981,18 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
 
       FactSet PrevLockset;
       getEdgeLockset(PrevLockset, PrevBlockInfo->ExitSet, *PI, CurrBlock);
+      CondVarState PrevValState;
+      if (BetaCondGuards) {
+        PrevValState = BlockExitValState[PrevBlockID];
+        constrainCondVarStateOnEdge(PrevValState, *PI, CurrBlock);
+        refineGuardedFacts(PrevLockset, PrevValState);
+      }
 
       if (!LocksetInitialized) {
         CurrBlockInfo->EntrySet = PrevLockset;
+        if (BetaCondGuards)
+          CurrValState = std::move(PrevValState);
+        FirstPred = *PI;
         LocksetInitialized = true;
       } else {
         // Surprisingly 'continue' doesn't always produce back edges, because
@@ -3148,6 +4004,10 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
                            CurrBlockInfo->EntryLoc,
                            LEK_LockedSomeLoopIterations,
                            LEK_LockedSomeLoopIterations, nullptr);
+          if (BetaCondGuards) {
+            unionIntoCondVarState(CurrValState, PrevValState);
+            FirstPred = nullptr;
+          }
         } else {
           // Branch join: a lockset difference is harmless if the terminator
           // re-branches on the try-lock result.
@@ -3156,11 +4016,37 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
             getTerminatorTrylockCaps(CurrBlock, TerminatorTrylockCaps);
             TerminatorTrylockCapsComputed = true;
           }
+          std::optional<GuardJoinCtx> Guards;
+          if (BetaCondGuards)
+            Guards.emplace(
+                GuardJoinCtx{CurrValState, PrevValState, FirstPred, *PI});
           intersectAndWarn(CurrBlockInfo->EntrySet, PrevLockset,
                            CurrBlockInfo->EntryLoc, LEK_LockedSomePredecessors,
-                           LEK_LockedSomePredecessors, &TerminatorTrylockCaps);
+                           LEK_LockedSomePredecessors, &TerminatorTrylockCaps,
+                           Guards ? &*Guards : nullptr);
+          if (BetaCondGuards) {
+            unionIntoCondVarState(CurrValState, PrevValState);
+            FirstPred = nullptr;
+          }
         }
       }
+    }
+
+    if (BetaCondGuards && HasBackEdges && !CurrValState.Known.empty()) {
+      const LocalVarContext &EntryCtx = CurrBlockInfo->EntryContext;
+      auto ShouldClear = [&](const ValueDecl *VD) {
+        if (HasSelfLoop && ModifiedVars.contains(VD))
+          return true;
+        return LocalVarMap.contains(VD, EntryCtx)
+                   ? LocalVarMap.isInvalidated(VD, EntryCtx)
+                   : ModifiedVars.contains(VD);
+      };
+      SmallVector<const ValueDecl *, 4> ToClear;
+      for (const auto &[VD, Val] : CurrValState.Known)
+        if (ShouldClear(VD))
+          ToClear.push_back(VD);
+      for (const ValueDecl *VD : ToClear)
+        CurrValState.Known.erase(VD);
     }
 
     // Skip rest of block if it's not reachable.
@@ -3174,7 +4060,12 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
       switch (BI.getKind()) {
         case CFGElement::Statement: {
           CFGStmt CS = BI.castAs<CFGStmt>();
-          LocksetBuilder.Visit(CS.getStmt());
+          const Stmt *S = CS.getStmt();
+          if (BetaCondGuards) {
+            invalidateGuardedFactsForStmt(LocksetBuilder.FSet, S);
+            updateCondVarStateForStmt(CurrValState, S);
+          }
+          LocksetBuilder.Visit(S);
           break;
         }
         // Ignore BaseDtor and MemberDtor for now.
@@ -3228,6 +4119,8 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
       }
     }
     CurrBlockInfo->ExitSet = LocksetBuilder.FSet;
+    if (BetaCondGuards)
+      BlockExitValState[CurrBlockID] = std::move(CurrValState);
 
     // For every back edge from CurrBlock (the end of the loop) to another block
     // (FirstLoopBlock) we need to check that the Lockset of Block is equal to
