@@ -95,6 +95,19 @@ endif()
 set(LIBC_LINK_OPTIONS_DEFAULT "" CACHE STRING "Arguments used when linking.")
 set(LIBC_TEST_LINK_OPTIONS_DEFAULT "" CACHE STRING "Common link options for all the tests.")
 
+option(LIBC_ENABLE_CLANG_MODULES
+  "Build the libc sources with clang header modules" OFF)
+
+if(LIBC_ENABLE_CLANG_MODULES)
+  if(MSVC OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR
+      "LIBC_ENABLE_CLANG_MODULES requires clang with the GNU-style driver")
+  endif()
+
+  set_property(DIRECTORY APPEND PROPERTY ADDITIONAL_CLEAN_FILES
+    ${LIBC_BUILD_DIR}/module-cache)
+endif()
+
 # Enable source-based code coverage using Clang's continuous profiling mode.
 option(LIBC_ENABLE_COVERAGE "Build libc with coverage instrumentation" OFF)
 option(LIBC_ENABLE_COVERAGE_MCDC
