@@ -902,7 +902,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
         MI.getOperand(MI.getNumExplicitOperands() - 1);
     int MemOpNo = X86::getFirstAddrOperandIdx(MI);
     if (!X86::isLongEVEXMemImmInstr(
-            ImmOp,
+            Opcode, ImmOp,
             ArrayRef(MI.operands_begin() + MemOpNo, X86::AddrNumOperands),
             *MBB.getParent()))
       return false;

@@ -281,4 +281,44 @@ define i32 @ccmp_tls_imm8(i32 %r) {
   ret i32 %z
 }
 
+; Unlike CCMP, CTEST has no 8-bit immediate form, so a small immediate still
+; takes 4 bytes.
+define i32 @ctest_tls_imm8(i32 %r) {
+; CHECK-LABEL: ctest_tls_imm8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    testl %edi, %edi
+; CHECK-NEXT:    movl %fs:ti@TPOFF, %eax
+; CHECK-NEXT:    ctestnel {dfv=zf} $5, %eax
+; CHECK-NEXT:    setne %al
+; CHECK-NEXT:    movzbl %al, %eax
+; CHECK-NEXT:    retq
+  %c0 = icmp ne i32 %r, 0
+  %p = tail call ptr @llvm.threadlocal.address.p0(ptr @ti)
+  %v = load i32, ptr %p
+  %m = and i32 %v, 5
+  %c1 = icmp ne i32 %m, 0
+  %c = select i1 %c0, i1 %c1, i1 false
+  %z = zext i1 %c to i32
+  ret i32 %z
+}
+
+define i32 @ctest64_tls_imm8(i32 %r) {
+; CHECK-LABEL: ctest64_tls_imm8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    testl %edi, %edi
+; CHECK-NEXT:    movq %fs:tl@TPOFF, %rax
+; CHECK-NEXT:    ctestneq {dfv=zf} $-8, %rax
+; CHECK-NEXT:    setne %al
+; CHECK-NEXT:    movzbl %al, %eax
+; CHECK-NEXT:    retq
+  %c0 = icmp ne i32 %r, 0
+  %p = tail call ptr @llvm.threadlocal.address.p0(ptr @tl)
+  %v = load i64, ptr %p
+  %m = and i64 %v, -8
+  %c1 = icmp ne i64 %m, 0
+  %c = select i1 %c0, i1 %c1, i1 false
+  %z = zext i1 %c to i32
+  ret i32 %z
+}
+
 declare ptr @llvm.threadlocal.address.p0(ptr)

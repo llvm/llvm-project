@@ -123,10 +123,10 @@ int getFirstAddrOperandIdx(const MachineInstr &MI);
 /// instruction length limit once it needs a SIB byte: 4 (EVEX) + opcode +
 /// ModRM + SIB + disp32 + imm32 = 15. Only one of a SIB byte, a segment
 /// override prefix and an address-size prefix fits.
-/// \returns true if the instruction formed by the immediate \p ImmOp and the
-/// memory operands \p MOs (a frame index, or the five address operands) in
-/// \p MF may need two of them.
-bool isLongEVEXMemImmInstr(const MachineOperand &ImmOp,
+/// \returns true if the instruction formed by \p Opcode, the immediate
+/// \p ImmOp and the memory operands \p MOs (a frame index, or the five address
+/// operands) in \p MF may need two of them.
+bool isLongEVEXMemImmInstr(unsigned Opcode, const MachineOperand &ImmOp,
                            ArrayRef<MachineOperand> MOs,
                            const MachineFunction &MF);
 

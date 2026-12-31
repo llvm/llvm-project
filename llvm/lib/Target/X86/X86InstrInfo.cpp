@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "X86InstrInfo.h"
+#include "MCTargetDesc/X86EncodingOptimization.h"
 #include "X86.h"
 #include "X86InstrBuilder.h"
 #include "X86InstrFoldTables.h"
@@ -3248,7 +3249,7 @@ unsigned X86::getNFVariantIfClobberRemovable(const MachineInstr &MI,
       X86II::getSizeOfImm(NFDesc.TSFlags) == 4) {
     MemOpNo += X86II::getOperandBias(NFDesc);
     if (X86::isLongEVEXMemImmInstr(
-            MI.getOperand(MI.getNumExplicitOperands() - 1),
+            NFOpc, MI.getOperand(MI.getNumExplicitOperands() - 1),
             ArrayRef(MI.operands_begin() + MemOpNo, X86::AddrNumOperands),
             *MI.getMF()))
       return 0;
@@ -3651,11 +3652,15 @@ int X86::getFirstAddrOperandIdx(const MachineInstr &MI) {
   return -1;
 }
 
-/// \returns true if \p Reg is a 32-bit GPR, which in 64-bit mode makes the
+/// \returns true if \p MO is a 32-bit GPR, which in 64-bit mode makes the
 /// address it is part of need an address-size prefix.
-static bool is32BitAddrReg(Register Reg, const MachineRegisterInfo &MRI) {
+static bool is32BitAddrReg(const MachineOperand &MO,
+                           const MachineRegisterInfo &MRI) {
+  Register Reg = MO.getReg();
   if (!Reg)
     return false;
+  if (unsigned SubReg = MO.getSubReg())
+    return MRI.getTargetRegisterInfo()->getSubRegIdxSize(SubReg) == 32;
   if (Reg.isVirtual()) {
     // Use the size so that LOW32_ADDR_ACCESS (GR32 plus RIP) also counts.
     const TargetRegisterClass *RC = MRI.getRegClassOrNull(Reg);
@@ -3664,14 +3669,16 @@ static bool is32BitAddrReg(Register Reg, const MachineRegisterInfo &MRI) {
   return getX86MCRegisterClass(X86::GR32RegClassID).contains(Reg);
 }
 
-bool X86::isLongEVEXMemImmInstr(const MachineOperand &ImmOp,
+bool X86::isLongEVEXMemImmInstr(unsigned Opcode, const MachineOperand &ImmOp,
                                 ArrayRef<MachineOperand> MOs,
                                 const MachineFunction &MF) {
   assert((MOs.size() == 1 || MOs.size() == X86::AddrNumOperands) &&
          "Not a memory operand");
-  // An immediate that fits in a byte is emitted in the short form. An
-  // expression is conservatively taken to need four bytes.
-  if (ImmOp.isImm() && isInt<8>(ImmOp.getImm()))
+  // An immediate that fits in a byte is emitted in the short form, if there is
+  // one; CTEST has none. An expression is conservatively taken to need four
+  // bytes.
+  if (ImmOp.isImm() && isInt<8>(ImmOp.getImm()) &&
+      X86::getOpcodeForShortImmediateForm(Opcode) != Opcode)
     return false;
   // A stack slot is addressed off the stack pointer: a SIB byte, and on x32 an
   // address-size prefix as well. Its offset is unknown until frame lowering.
@@ -3682,8 +3689,10 @@ bool X86::isLongEVEXMemImmInstr(const MachineOperand &ImmOp,
     return HasSeg || MF.getSubtarget<X86Subtarget>().isTarget64BitILP32();
   }
   const MachineRegisterInfo &MRI = MF.getRegInfo();
-  Register Base = MOs[X86::AddrBaseReg].getReg();
-  Register Index = MOs[X86::AddrIndexReg].getReg();
+  const MachineOperand &BaseOp = MOs[X86::AddrBaseReg];
+  const MachineOperand &IndexOp = MOs[X86::AddrIndexReg];
+  Register Base = BaseOp.getReg();
+  Register Index = IndexOp.getReg();
   const MachineOperand &DispOp = MOs[X86::AddrDisp];
   // A displacement that fits in a byte leaves three bytes to spare. An
   // expression is conservatively taken to need four.
@@ -3694,7 +3703,7 @@ bool X86::isLongEVEXMemImmInstr(const MachineOperand &ImmOp,
   // byte.
   if (Base.isVirtual() || X86II::needSIB(Base, Index, /*In64BitMode=*/true))
     ++Count;
-  if (is32BitAddrReg(Base, MRI) || is32BitAddrReg(Index, MRI))
+  if (is32BitAddrReg(BaseOp, MRI) || is32BitAddrReg(IndexOp, MRI))
     ++Count;
   return Count >= 2;
 }
@@ -7907,7 +7916,7 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
     unsigned ImmIdx = IsTwoAddr ? 2 : OpNum + 1;
     if ((NewTSFlags & X86II::EncodingMask) == X86II::EVEX &&
         X86II::hasImm(NewTSFlags) && X86II::getSizeOfImm(NewTSFlags) == 4 &&
-        X86::isLongEVEXMemImmInstr(MI.getOperand(ImmIdx), MOs, MF))
+        X86::isLongEVEXMemImmInstr(Opcode, MI.getOperand(ImmIdx), MOs, MF))
       return nullptr;
     if (Alignment <
         Align::fromLog2((I->Flags & TB_ALIGN_MASK) >> TB_ALIGN_SHIFT))
