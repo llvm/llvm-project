@@ -428,10 +428,11 @@ static bool isLTOPreLink(ThinOrFullLTOPhase Phase) {
 } // anonymous namespace
 
 // Enable the hot block rematerialization pass.
-static cl::opt<bool, true> EnableHotBlockRemat(
-    "amdgpu-enable-hot-block-remat",
-    cl::desc("Enable hot block rematerialize optimization"), cl::init(false),
-    cl::Hidden);
+static cl::opt<bool, true>
+    EnableHotBlockRemat("amdgpu-enable-hot-block-remat",
+                        cl::desc("Enable hot block rematerialize optimization"),
+                        cl::location(AMDGPUTargetMachine::EnableHotBlockRemat),
+                        cl::init(false), cl::Hidden);
 
 static cl::opt<bool, true> EnableObjectLinking(
     "amdgpu-enable-object-linking",

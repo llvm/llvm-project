@@ -89,7 +89,8 @@ unsigned getNumLanesIn32BitReg(bool IsVGPR) {
 }
 
 unsigned getRegSize(unsigned Reg, LaneBitmask &Mask,
-                    const MachineRegisterInfo &MRI, const SIRegisterInfo *SIRI) {
+                    const MachineRegisterInfo &MRI,
+                    const SIRegisterInfo *SIRI) {
   const TargetRegisterClass *RC = MRI.getRegClass(Reg);
   unsigned Size = SIRI->getRegSizeInBits(*RC) >> 5;
   if (Mask.any()) {

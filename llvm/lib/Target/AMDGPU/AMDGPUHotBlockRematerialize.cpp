@@ -163,13 +163,10 @@ static unsigned getSgprBias(const GCNSubtarget *ST) {
 // Small shared helpers.
 //===----------------------------------------------------------------------===//
 
-static MachineBasicBlock::iterator
-adjustInsertPointToAvoidSccSmash(MachineInstr *InstructionToMove,
-                                 MachineBasicBlock *MBB,
-                                 MachineBasicBlock::iterator CurrentInsertPoint,
-                                 MachineRegisterInfo &MRI,
-                                 const SIRegisterInfo *SIRI,
-                                 const SIInstrInfo *SIII, LiveIntervals *LIS) {
+static MachineBasicBlock::iterator adjustInsertPointToAvoidSccSmash(
+    MachineInstr *InstructionToMove, MachineBasicBlock *MBB,
+    MachineBasicBlock::iterator CurrentInsertPoint, MachineRegisterInfo &MRI,
+    const SIRegisterInfo *SIRI, const SIInstrInfo *SIII, LiveIntervals *LIS) {
   const bool WillSmashScc =
       InstructionToMove->modifiesRegister(AMDGPU::SCC, SIRI);
   if (WillSmashScc)
@@ -250,8 +247,8 @@ static int computeGainInDwords(MachineInstr *DefMI, Register Reg,
 
     bool IsSingleDef = MRI.hasOneDef(SrcReg);
     if (!IsSingleDef)
-      IsSingleDef = isConsistentMultiDef(
-          SrcReg, MRI, MRI.getTargetRegisterInfo());
+      IsSingleDef =
+          isConsistentMultiDef(SrcReg, MRI, MRI.getTargetRegisterInfo());
     if (!IsSingleDef)
       return 0;
 
@@ -279,7 +276,8 @@ static int computeGainInDwords(MachineInstr *DefMI, Register Reg,
 
 static unsigned collectMBBPressure(MachineBasicBlock &MBB, LiveIntervals *LIS,
                                    const GCNSubtarget *ST, unsigned DynVGPR,
-                                   unsigned &MaxVPressure, unsigned &MaxSPressure,
+                                   unsigned &MaxVPressure,
+                                   unsigned &MaxSPressure,
                                    RematStatus &Status) {
   if (MBB.getFirstNonDebugInstr() == MBB.end())
     return ST->getOccupancyWithNumVGPRs(0, DynVGPR);
@@ -315,8 +313,8 @@ static unsigned collectMBBPressure(MachineBasicBlock &MBB, LiveIntervals *LIS,
 static unsigned collectFnPressure(MachineFunction &MF, LiveIntervals *LIS,
                                   const MachineRegisterInfo &MRI,
                                   const GCNSubtarget *ST, unsigned DynVGPR,
-                                  unsigned &MaxVPressure, unsigned &MaxSPressure,
-                                  RematStatus &Status) {
+                                  unsigned &MaxVPressure,
+                                  unsigned &MaxSPressure, RematStatus &Status) {
   unsigned TgtOcc = ST->getOccupancyWithWorkGroupSizes(MF).second;
 
   if (MF.size() > 1) {
@@ -451,8 +449,7 @@ static RematStatus getRematStatus(MachineFunction &MF, MachineLoopInfo *MLI,
   TgtOcc = SGPRBound ? TgtOcc : (TgtOcc + 1);
 
   auto CC = MF.getFunction().getCallingConv();
-  bool IsPsCs =
-      CC == CallingConv::AMDGPU_CS || CC == CallingConv::AMDGPU_PS;
+  bool IsPsCs = CC == CallingConv::AMDGPU_CS || CC == CallingConv::AMDGPU_PS;
   if (!IsPsCs)
     TgtOcc = TgtOcc > 4 ? 4 : TgtOcc;
 
@@ -472,11 +469,12 @@ static RematStatus getRematStatus(MachineFunction &MF, MachineLoopInfo *MLI,
 // Live-info bookkeeping for already-planned remats.
 //===----------------------------------------------------------------------===//
 
-static void updateLiveInfo(
-    const MapVector<Register, RematNode> &RematMap,
-    GCNRPTracker::LiveRegSet &LiveSet,
-    const GCNRPTracker::LiveRegSet &InputLive, const MachineBasicBlock *CurBB,
-    DenseMap<const MachineBasicBlock *, unsigned> &RPOTIndexMap) {
+static void
+updateLiveInfo(const MapVector<Register, RematNode> &RematMap,
+               GCNRPTracker::LiveRegSet &LiveSet,
+               const GCNRPTracker::LiveRegSet &InputLive,
+               const MachineBasicBlock *CurBB,
+               DenseMap<const MachineBasicBlock *, unsigned> &RPOTIndexMap) {
   for (auto &It : RematMap) {
     Register Reg = It.first;
     if (!LiveSet.count(Reg))
@@ -497,12 +495,11 @@ static void updateLiveInfo(
   }
 }
 
-static int getReducedSize(const MapVector<Register, RematNode> &RematMap,
-                          GCNRPTracker::LiveRegSet &CandidateSet,
-                          const MachineRegisterInfo &MRI,
-                          const BlockLiveInfo &LiveInfo,
-                          DenseMap<const MachineBasicBlock *, unsigned>
-                              &RPOTIndexMap) {
+static int
+getReducedSize(const MapVector<Register, RematNode> &RematMap,
+               GCNRPTracker::LiveRegSet &CandidateSet,
+               const MachineRegisterInfo &MRI, const BlockLiveInfo &LiveInfo,
+               DenseMap<const MachineBasicBlock *, unsigned> &RPOTIndexMap) {
   int ReducedSize = 0;
   for (const auto &It : RematMap) {
     Register Reg = It.first;
@@ -616,12 +613,10 @@ static void buildCandidates(std::vector<RematNode> &OutCandidates,
   });
 }
 
-static MachineBasicBlock *findSinkTarget(MachineInstr *DefMI, Register Reg,
-                                         MachineDominatorTree *DT,
-                                         MachinePostDominatorTree *PDT,
-                                         MachineLoopInfo *MLI,
-                                         MachineRegisterInfo &MRI,
-                                         bool MemBound) {
+static MachineBasicBlock *
+findSinkTarget(MachineInstr *DefMI, Register Reg, MachineDominatorTree *DT,
+               MachinePostDominatorTree *PDT, MachineLoopInfo *MLI,
+               MachineRegisterInfo &MRI, bool MemBound) {
   BlockSet BBSet;
   for (MachineInstr &UseMI : MRI.use_nodbg_instructions(Reg))
     BBSet.insert(UseMI.getParent());
@@ -686,11 +681,12 @@ static void updateUsers(Register Reg, Register NewReg, bool IsSubRegDef,
 
 // Prunes redundant clone sites using dominator relationships and returns a map
 // from a clone-site block to the after-hot-range blocks that can share it.
-static DenseMap<MachineBasicBlock *, BlockSet> reduceCloneSites(
-    Register Reg, BlockMap<SmallVector<MachineInstr *, 2>> &UserBlocks,
-    BlockSet &UserMBBSet, std::vector<BlockLiveInfo> &HotBlocks,
-    MachineDominatorTree *DT,
-    DenseMap<const MachineBasicBlock *, unsigned> &RPOTIndexMap) {
+static DenseMap<MachineBasicBlock *, BlockSet>
+reduceCloneSites(Register Reg,
+                 BlockMap<SmallVector<MachineInstr *, 2>> &UserBlocks,
+                 BlockSet &UserMBBSet, std::vector<BlockLiveInfo> &HotBlocks,
+                 MachineDominatorTree *DT,
+                 DenseMap<const MachineBasicBlock *, unsigned> &RPOTIndexMap) {
   BlockSet HotBlockSet;
   for (BlockLiveInfo &HotBlock : HotBlocks)
     if (HotBlock.InputLive.count(Reg))
@@ -720,11 +716,10 @@ static DenseMap<MachineBasicBlock *, BlockSet> reduceCloneSites(
   DenseMap<MachineBasicBlock *, BlockSet> DomMap;
   if (!AfterHotRangeMBBs.empty()) {
     // Deterministic transitive closure: sort by RPO, process leaves first.
-    llvm::stable_sort(AfterHotRangeMBBs,
-                      [&RPOTIndexMap](MachineBasicBlock *A,
-                                      MachineBasicBlock *B) {
-                        return RPOTIndexMap[A] < RPOTIndexMap[B];
-                      });
+    llvm::stable_sort(AfterHotRangeMBBs, [&RPOTIndexMap](MachineBasicBlock *A,
+                                                         MachineBasicBlock *B) {
+      return RPOTIndexMap[A] < RPOTIndexMap[B];
+    });
     for (int I = (int)AfterHotRangeMBBs.size() - 1; I >= 0; --I) {
       MachineBasicBlock *MBB = AfterHotRangeMBBs[I];
       for (int J = I + 1; J < (int)AfterHotRangeMBBs.size(); ++J) {
@@ -752,7 +747,8 @@ static DenseMap<MachineBasicBlock *, BlockSet> reduceCloneSites(
 static void applyOneDefOneUseRemat(RematNode &Node, MachineRegisterInfo &MRI,
                                    SlotIndexes *SlotIndexes,
                                    const SIRegisterInfo *SIRI,
-                                   const SIInstrInfo *SIII, LiveIntervals *LIS) {
+                                   const SIInstrInfo *SIII,
+                                   LiveIntervals *LIS) {
   MachineInstr *DefMI = Node.DefMI;
   MachineInstr *InsertPointMI = Node.InsertPointMI;
   MachineBasicBlock *MBB = nullptr;
@@ -790,7 +786,8 @@ groupCloneSites(BlockSet &UserMBBSet, MachineBasicBlock *DefBlock,
                 DenseMap<const MachineBasicBlock *, unsigned> &RPOTIndexMap) {
   const unsigned N = CloneGroupWindow;
 
-  // Build each use-block's partial idom-path (N steps upward, stop at DefBlock).
+  // Build each use-block's partial idom-path (N steps upward, stop at
+  // DefBlock).
   DenseMap<MachineBasicBlock *, SmallVector<MachineBasicBlock *, 4>> Paths;
   for (MachineBasicBlock *UseBB : UserMBBSet) {
     SmallVector<MachineBasicBlock *, 4> Path;
@@ -1016,10 +1013,12 @@ void AMDGPUHotBlockRematerialize::applyRemat(
 // Main pass logic.
 //===----------------------------------------------------------------------===//
 
-bool AMDGPUHotBlockRematerialize::hotBlockRemat(
-    MachineFunction &MF, MachineLoopInfo *MLI, LiveIntervals *LIS,
-    MachineDominatorTree *DT, MachinePostDominatorTree *PDT,
-    bool &IsNearTarget) {
+bool AMDGPUHotBlockRematerialize::hotBlockRemat(MachineFunction &MF,
+                                                MachineLoopInfo *MLI,
+                                                LiveIntervals *LIS,
+                                                MachineDominatorTree *DT,
+                                                MachinePostDominatorTree *PDT,
+                                                bool &IsNearTarget) {
   const GCNSubtarget *ST = &MF.getSubtarget<GCNSubtarget>();
   const SIInstrInfo *SIII = ST->getInstrInfo();
   const SIRegisterInfo *SIRI = ST->getRegisterInfo();
@@ -1048,8 +1047,7 @@ bool AMDGPUHotBlockRematerialize::hotBlockRemat(
     if (InitialRematSCnt > 0)
       InitialIsSGPRSpill = nearSgprSpill(Status.MaxSPressure, ST, MF);
 
-    const bool InitialIsForceRematSgpr =
-        InitialIsSGPRSpill || Status.SGPRBound;
+    const bool InitialIsForceRematSgpr = InitialIsSGPRSpill || Status.SGPRBound;
 
     if (Status.TargetOcc > ST->getOccupancyWithWorkGroupSizes(MF).second &&
         !InitialIsForceRematSgpr)
