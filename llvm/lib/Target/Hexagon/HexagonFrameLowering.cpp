@@ -556,6 +556,14 @@ void HexagonFrameLowering::findShrunkPrologEpilog(MachineFunction &MF,
   if (!DomB || !PDomB)
     return;
 
+  // The epilogue goes in front of PDomB's terminators. If PDomB ends in an
+  // asm goto, that puts it in front of the asm, which then runs without the
+  // frame, or, while the asm isn't a terminator, behind it, where the asm's
+  // indirect targets never run it. Keep the full frame instead, so that
+  // every return block restores it.
+  if (PDomB->getInlineAsmBr())
+    return;
+
   // Make sure that DomB dominates PDomB and PDomB post-dominates DomB.
   if (!MDT.dominates(DomB, PDomB)) {
     LLVM_DEBUG(dbgs() << "Dom block does not dominate pdom block\n");

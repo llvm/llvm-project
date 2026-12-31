@@ -58,7 +58,6 @@
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
 #include <iterator>
-#include <optional>
 #include <utility>
 
 using namespace llvm;
@@ -213,7 +212,7 @@ findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
   while (!Worklist.empty()) {
     MachineBasicBlock &MBB = *Worklist.pop_back_val();
     bool HasCopy = !WithoutCopy.contains(&MBB);
-    for (MachineInstr &MI : MBB.instrs()) {
+    for (const MachineInstr &MI : MBB.instrs()) {
       if (&MBB == &TestMBB && MI.getIterator() == TestPos)
         HasCopy = true;
 
@@ -665,9 +664,14 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
     Blocks.push_back(&MBB);
 
     // In a function with an INLINEASM_BR, the blocks that a path may enter
-    // without the copied EFLAGS. It's only worth finding them once the walk
-    // reaches a block with EFLAGS live-in.
-    std::optional<SmallPtrSet<MachineBasicBlock *, 16>> EnteredWithoutCopy;
+    // without the copied EFLAGS. Find them before the walk below rewrites
+    // anything, since the TEST8rr that it puts in front of a rewritten use,
+    // such as a CMOV, defines EFLAGS too, and would look like other EFLAGS
+    // reaching the uses.
+    SmallPtrSet<MachineBasicBlock *, 16> EnteredWithoutCopy;
+    if (HasInlineAsmBr)
+      EnteredWithoutCopy =
+          findBlocksEnteredWithoutCopy(MF, *TestMBB, TestPos, *CopyI, *TRI);
 
     do {
       MachineBasicBlock &UseMBB = *Blocks.pop_back_val();
@@ -810,24 +814,18 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
           // An INLINEASM_BR can still bring other EFLAGS into a dominated use
           // block, along a path from the asm around the copy. That would need a
           // PHI too.
-          if (HasInlineAsmBr) {
-            if (!EnteredWithoutCopy)
-              EnteredWithoutCopy = findBlocksEnteredWithoutCopy(
-                  MF, *TestMBB, TestPos, *CopyI, *TRI);
-
-            if (EnteredWithoutCopy->contains(SuccMBB)) {
-              LLVM_DEBUG({
-                dbgs() << "ERROR: Encountered use that a path reaches without "
-                          "the copied EFLAGS! Rewriting this would require "
-                          "inserting PHI nodes to track the flag state across "
-                          "the CFG.\n\nTest block:\n";
-                TestMBB->dump();
-                dbgs() << "Use block:\n";
-                SuccMBB->dump();
-              });
-              report_fatal_error("Cannot lower EFLAGS copy when other EFLAGS "
-                                 "also reach its uses.");
-            }
+          if (EnteredWithoutCopy.contains(SuccMBB)) {
+            LLVM_DEBUG({
+              dbgs() << "ERROR: Encountered use that a path reaches without "
+                        "the copied EFLAGS! Rewriting this would require "
+                        "inserting PHI nodes to track the flag state across "
+                        "the CFG.\n\nTest block:\n";
+              TestMBB->dump();
+              dbgs() << "Use block:\n";
+              SuccMBB->dump();
+            });
+            report_fatal_error("Cannot lower EFLAGS copy when other EFLAGS "
+                               "also reach its uses.");
           }
 
           Blocks.push_back(SuccMBB);

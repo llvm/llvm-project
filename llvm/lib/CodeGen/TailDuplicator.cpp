@@ -622,6 +622,16 @@ bool TailDuplicator::shouldTailDuplicate(bool IsSimple,
     if (PreRegAlloc && MI.isCall())
       return false;
 
+    // Don't duplicate an asm goto. Before register allocation, a copy gives
+    // the asm's successors another predecessor, so if one of the asm's outputs
+    // is used, PHI elimination has to split the asm's edges to them, and it
+    // can't split one into a block that has one of the asm's physical register
+    // outputs as a live-in. Each copy also copies whatever the asm emits into
+    // other sections, such as the Linux kernel's __jump_table and __ex_table
+    // entries, which the instruction count can't see.
+    if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
+      return false;
+
     if (MI.isBundle())
       InstrCount += MI.getBundleSize();
     else if (!MI.isPHI() && !MI.isMetaInstruction())
