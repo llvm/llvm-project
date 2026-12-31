@@ -302,9 +302,10 @@ static int readPrefixes(struct InternalInstruction *insn) {
       insn->hasOpSize = true;
       if (peek(insn, nextByte))
         break;
-      // 0x66 can't overwrite existing mandatory prefix and should be ignored
+      // 0x66 can't overwrite existing mandatory prefix and should be ignored.
+      // An earlier 0xf2/0xf3 takes precedence, even if it isn't adjacent.
       if (!insn->mandatoryPrefix && (nextByte == 0x0f || isREX(insn, nextByte)))
-        insn->mandatoryPrefix = byte;
+        insn->mandatoryPrefix = insn->repeatPrefix ? insn->repeatPrefix : byte;
       break;
     }
     case 0x67: // Address-size override
@@ -519,6 +520,11 @@ static int readPrefixes(struct InternalInstruction *insn) {
       insn->registerSize = 8;
       insn->addressSize = (insn->hasAdSize ? 4 : 8);
       insn->immediateSize = 4;
+      // REX.W overrides the operand size, but 0x66 can still be a mandatory
+      // prefix, even if there are other prefixes between it and REX/REX2.
+      if (insn->hasOpSize && !insn->mandatoryPrefix &&
+          insn->vectorExtensionType == TYPE_NO_VEX_XOP)
+        insn->mandatoryPrefix = insn->repeatPrefix ? insn->repeatPrefix : 0x66;
       insn->hasOpSize = false;
     } else {
       insn->registerSize = (insn->hasOpSize ? 2 : 4);
@@ -1379,8 +1385,14 @@ static int getInstructionID(struct InternalInstruction *insn,
 
     spec = &INSTRUCTIONS_SYM[instructionID];
 
+    // If 0xf2/0xf3 isn't part of the opcode, there is no entry (ID 0) for it
+    // combined with OpSize. Retry without it.
     if (getInstructionIDWithAttrMask(&instructionIDWithOpsize, insn,
-                                     attrMask | ATTR_OPSIZE)) {
+                                     attrMask | ATTR_OPSIZE) ||
+        (instructionIDWithOpsize == 0 &&
+         getInstructionIDWithAttrMask(&instructionIDWithOpsize, insn,
+                                      (attrMask & ~(ATTR_XS | ATTR_XD)) |
+                                          ATTR_OPSIZE))) {
       // ModRM required with OpSize but not present. Give up and return the
       // version without OpSize set.
       insn->instructionID = instructionID;
@@ -1858,9 +1870,10 @@ MCDisassembler::DecodeStatus X86GenericDisassembler::getInstruction(
                // It should not be 'pause' f3 90
                Insn.opcode != 0x90)
         Flags |= X86::IP_HAS_REPEAT;
-      if (Insn.hasLockPrefix)
-        Flags |= X86::IP_HAS_LOCK;
     }
+    // LOCK is never a mandatory prefix.
+    if (Insn.hasLockPrefix)
+      Flags |= X86::IP_HAS_LOCK;
     Instr.setFlags(Flags);
   }
   return (!Ret) ? Success : Fail;
