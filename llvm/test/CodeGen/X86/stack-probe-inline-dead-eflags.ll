@@ -81,8 +81,8 @@ define void @large_frame() "probe-stack"="inline-asm" {
 
 define void @large_frame_align() "probe-stack"="inline-asm" {
   ; LINUX-LABEL: name: large_frame_align
-  ; LINUX: bb.1 (%ir-block.0):
-  ; LINUX-NEXT:   successors: %bb.2(0x40000000), %bb.0(0x40000000)
+  ; LINUX: bb.0 (%ir-block.0):
+  ; LINUX-NEXT:   successors: %bb.3(0x40000000), %bb.6(0x40000000)
   ; LINUX-NEXT: {{  $}}
   ; LINUX-NEXT:   frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
   ; LINUX-NEXT:   frame-setup CFI_INSTRUCTION def_cfa_offset 16
@@ -92,48 +92,48 @@ define void @large_frame_align() "probe-stack"="inline-asm" {
   ; LINUX-NEXT:   $r11 = frame-setup COPY $rsp
   ; LINUX-NEXT:   $r11 = frame-setup AND64ri32 $r11, -4096, implicit-def dead $eflags
   ; LINUX-NEXT:   frame-setup CMP64rr $r11, $rsp, implicit-def $eflags
-  ; LINUX-NEXT:   frame-setup JCC_1 %bb.0, 4, implicit $eflags
+  ; LINUX-NEXT:   frame-setup JCC_1 %bb.6, 4, implicit $eflags
   ; LINUX-NEXT: {{  $}}
-  ; LINUX-NEXT: bb.2 (%ir-block.0):
-  ; LINUX-NEXT:   successors: %bb.3(0x40000000), %bb.4(0x40000000)
+  ; LINUX-NEXT: bb.3 (%ir-block.0):
+  ; LINUX-NEXT:   successors: %bb.4(0x40000000), %bb.5(0x40000000)
   ; LINUX-NEXT:   liveins: $r11
   ; LINUX-NEXT: {{  $}}
   ; LINUX-NEXT:   $rsp = frame-setup SUB64ri32 $rsp, 4096, implicit-def dead $eflags
   ; LINUX-NEXT:   frame-setup CMP64rr $rsp, $r11, implicit-def $eflags
-  ; LINUX-NEXT:   frame-setup JCC_1 %bb.4, 2, implicit $eflags
+  ; LINUX-NEXT:   frame-setup JCC_1 %bb.5, 2, implicit $eflags
   ; LINUX-NEXT: {{  $}}
-  ; LINUX-NEXT: bb.3 (%ir-block.0):
-  ; LINUX-NEXT:   successors: %bb.3(0x40000000), %bb.4(0x40000000)
+  ; LINUX-NEXT: bb.4 (%ir-block.0):
+  ; LINUX-NEXT:   successors: %bb.4(0x40000000), %bb.5(0x40000000)
   ; LINUX-NEXT:   liveins: $r11
   ; LINUX-NEXT: {{  $}}
   ; LINUX-NEXT:   frame-setup MOV64mi32 $rsp, 1, $noreg, 0, $noreg, 0
   ; LINUX-NEXT:   $rsp = frame-setup SUB64ri32 $rsp, 4096, implicit-def dead $eflags
   ; LINUX-NEXT:   frame-setup CMP64rr $r11, $rsp, implicit-def $eflags
-  ; LINUX-NEXT:   frame-setup JCC_1 %bb.3, 2, implicit $eflags
+  ; LINUX-NEXT:   frame-setup JCC_1 %bb.4, 2, implicit $eflags
   ; LINUX-NEXT: {{  $}}
-  ; LINUX-NEXT: bb.4 (%ir-block.0):
-  ; LINUX-NEXT:   successors: %bb.0(0x80000000)
+  ; LINUX-NEXT: bb.5 (%ir-block.0):
+  ; LINUX-NEXT:   successors: %bb.6(0x80000000)
   ; LINUX-NEXT:   liveins: $r11
   ; LINUX-NEXT: {{  $}}
   ; LINUX-NEXT:   $rsp = frame-setup COPY $r11
   ; LINUX-NEXT:   frame-setup MOV64mi32 $rsp, 1, $noreg, 0, $noreg, 0
   ; LINUX-NEXT: {{  $}}
-  ; LINUX-NEXT: bb.0 (%ir-block.0):
-  ; LINUX-NEXT:   successors: %bb.5(0x80000000)
+  ; LINUX-NEXT: bb.6 (%ir-block.0):
+  ; LINUX-NEXT:   successors: %bb.1(0x80000000)
   ; LINUX-NEXT: {{  $}}
   ; LINUX-NEXT:   $r11 = frame-setup COPY $rsp
   ; LINUX-NEXT:   $r11 = frame-setup SUB64ri32 $r11, 40960, implicit-def dead $eflags
   ; LINUX-NEXT: {{  $}}
-  ; LINUX-NEXT: bb.5 (%ir-block.0):
-  ; LINUX-NEXT:   successors: %bb.5(0x40000000), %bb.6(0x40000000)
+  ; LINUX-NEXT: bb.1 (%ir-block.0):
+  ; LINUX-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; LINUX-NEXT:   liveins: $r11
   ; LINUX-NEXT: {{  $}}
   ; LINUX-NEXT:   $rsp = frame-setup SUB64ri32 $rsp, 4096, implicit-def dead $eflags
   ; LINUX-NEXT:   frame-setup MOV64mi32 $rsp, 1, $noreg, 0, $noreg, 0
   ; LINUX-NEXT:   frame-setup CMP64rr $rsp, $r11, implicit-def $eflags
-  ; LINUX-NEXT:   frame-setup JCC_1 %bb.5, 5, implicit $eflags
+  ; LINUX-NEXT:   frame-setup JCC_1 %bb.1, 5, implicit $eflags
   ; LINUX-NEXT: {{  $}}
-  ; LINUX-NEXT: bb.6 (%ir-block.0):
+  ; LINUX-NEXT: bb.2 (%ir-block.0):
   ; LINUX-NEXT:   $rdi = MOV64rr $rsp
   ; LINUX-NEXT:   CALL64pcrel32 target-flags(x86-plt) @use, csr_64, implicit $rsp, implicit $ssp, implicit $rdi, implicit-def $rsp, implicit-def $ssp
   ; LINUX-NEXT:   $rsp = MOV64rr $rbp

@@ -277,6 +277,13 @@ private:
                                        const DebugLoc &DL, uint64_t Offset,
                                        uint64_t Align) const;
 
+  /// Align the stack pointer down to \p MaxAlign and probe the pages that are
+  /// skipped. Everything from \p MBBI on moves to a new block, so \p MBB stays
+  /// the block its predecessors branch to.
+  void emitStackAlignProbeInline(MachineFunction &MF, MachineBasicBlock &MBB,
+                                 MachineBasicBlock::iterator MBBI,
+                                 const DebugLoc &DL, uint64_t MaxAlign) const;
+
   /// Emit target zero call-used regs.
   void emitZeroCallUsedRegs(BitVector RegsToZero, MachineBasicBlock &MBB,
                             RegScavenger *RS) const override;
