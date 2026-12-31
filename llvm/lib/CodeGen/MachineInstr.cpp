@@ -2925,6 +2925,71 @@ bool MachineInstr::mayFoldInlineAsmReg(Register Reg) const {
   return Accessed;
 }
 
+bool MachineInstr::mayFoldInlineAsmRegPartly(
+    Register Reg, SmallVectorImpl<unsigned> *Kept) const {
+  assert(isInlineAsm() && "should only be used on inline asm");
+
+  // Most inline asm has no foldable operand. The classes below also need the
+  // class of each register in a memory operand, which only a target that
+  // folds inline asm operands has to know.
+  if (!Reg.isVirtual() ||
+      none_of(drop_begin(operands(), InlineAsm::MIOp_FirstOperand),
+              [&](const MachineOperand &MO) {
+                return MO.isReg() && MO.getReg() == Reg &&
+                       mayFoldInlineAsmRegOp(MO.getOperandNo());
+              }))
+    return false;
+
+  const MachineFunction &MF = *getMF();
+  const TargetInstrInfo *TII = MF.getSubtarget().getInstrInfo();
+  const TargetRegisterInfo *TRI = MF.getSubtarget().getRegisterInfo();
+  const TargetRegisterClass *Largest =
+      TRI->getLargestLegalSuperClass(MF.getRegInfo().getRegClass(Reg), MF);
+
+  // Find the class that all of Reg's operands here allow, and the one that
+  // the operands that can't be folded allow, as recomputeRegClass() would for
+  // the register that takes them.
+  const TargetRegisterClass *AllRC = Largest;
+  const TargetRegisterClass *KeptRC = Largest;
+  SmallVector<unsigned, 4> KeptOps;
+  bool Accessed = false, FoldedDef = false, KeptDef = false;
+  for (unsigned I = InlineAsm::MIOp_FirstOperand, E = getNumOperands();
+       I != E && AllRC && KeptRC; ++I) {
+    const MachineOperand &MO = getOperand(I);
+    if (!MO.isReg() || MO.getReg() != Reg)
+      continue;
+
+    AllRC = getRegClassConstraintEffect(I, AllRC, TII, TRI);
+
+    // A use tied to a def is folded along with the def. Register allocation
+    // runs after two-address lowering, so that def is one of Reg's too.
+    unsigned DefIdx;
+    if (isRegTiedToDefOperand(I, &DefIdx) ? mayFoldInlineAsmRegOp(DefIdx)
+                                          : mayFoldInlineAsmRegOp(I)) {
+      Accessed |= MO.isDef() || MO.readsReg();
+      FoldedDef |= MO.isDef();
+      continue;
+    }
+
+    KeptDef |= MO.isDef();
+    KeptRC = getRegClassConstraintEffect(I, KeptRC, TII, TRI);
+    KeptOps.push_back(I);
+  }
+
+  // Folding only some operands still leaves Reg needing a register here, so
+  // it helps only if that register can be of a larger class. A def that keeps
+  // a register is stored to the slot after the asm, which would overwrite
+  // what a folded def wrote there.
+  if (!Accessed || (FoldedDef && KeptDef) || !AllRC || !KeptRC ||
+      !KeptRC->hasSubClass(AllRC))
+    return false;
+
+  if (Kept)
+    append_range(*Kept, KeptOps);
+
+  return true;
+}
+
 unsigned MachineInstr::removePHIIncomingValueFor(const MachineBasicBlock &MBB) {
   assert(isPHI());
 
