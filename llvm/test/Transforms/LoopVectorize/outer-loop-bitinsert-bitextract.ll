@@ -2,8 +2,8 @@
 ; RUN: opt -passes=loop-vectorize -enable-vplan-native-path -force-vector-width=4 -S %s | FileCheck %s
 
 ; The VPlan-native path widens bitinsert and bitextract in outer loops. The
-; result type of bitextract can't be computed from its operands, so the recipe
-; takes it from the instruction.
+; result type of bitextract can't be computed from its operands, so the widened
+; recipe takes it from the VPInstruction.
 
 define void @outer_loop_bitinsert(ptr noalias %dst, ptr noalias %src, i8 %v, i64 %n) {
 ; CHECK-LABEL: define void @outer_loop_bitinsert(
