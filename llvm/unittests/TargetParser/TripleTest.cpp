@@ -153,10 +153,24 @@ TEST(TripleTest, ParsedIDs) {
   EXPECT_EQ(Triple::PS2, T.getOS());
   EXPECT_EQ("ps2", Triple::getOSTypeName(T.getOS()));
   EXPECT_TRUE(T.isPS2());
+  EXPECT_TRUE(T.isPS2EE());
+  EXPECT_FALSE(T.isPS2IOP());
   EXPECT_TRUE(T.isOSBinFormatELF());
   EXPECT_FALSE(T.isPS());
   EXPECT_FALSE(Triple("mips64el-unknown-linux").isPS2());
-  EXPECT_FALSE(Triple("x86_64-scei-ps2").isPS2());
+
+  T = Triple("mipsel-scei-ps2");
+  EXPECT_EQ(Triple::mipsel, T.getArch());
+  EXPECT_EQ(Triple::SCEI, T.getVendor());
+  EXPECT_EQ(Triple::PS2, T.getOS());
+  EXPECT_TRUE(T.isPS2());
+  EXPECT_FALSE(T.isPS2EE());
+  EXPECT_TRUE(T.isPS2IOP());
+  EXPECT_TRUE(T.isOSBinFormatELF());
+  EXPECT_FALSE(T.isPS());
+  EXPECT_FALSE(Triple("mipsel-none-elf").isPS2IOP());
+  EXPECT_FALSE(Triple("x86_64-scei-ps2").isPS2EE());
+  EXPECT_FALSE(Triple("x86_64-scei-ps2").isPS2IOP());
 
   // PS4 has two spellings for the vendor.
   T = Triple("x86_64-scei-ps4");
