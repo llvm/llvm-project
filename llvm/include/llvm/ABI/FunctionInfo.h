@@ -82,13 +82,14 @@ private:
   bool IndirectByVal : 1;
   bool IndirectRealign : 1;
   bool CanBeFlattened : 1;
+  bool InReg : 1;
   unsigned NeededIntRegs : 3;
   unsigned NeededSseRegs : 3;
 
   ArgInfo(Kind K = Direct)
       : TheKind(K), SignExt(false), ZeroExt(false), Conservative(false),
         IndirectByVal(false), IndirectRealign(false), CanBeFlattened(false),
-        NeededIntRegs(0), NeededSseRegs(0) {}
+        InReg(false), NeededIntRegs(0), NeededSseRegs(0) {}
 
 public:
   /// \param T The type to coerce to. If null, the argument's original type is
@@ -109,6 +110,14 @@ public:
     AI.Alignment = Align;
     AI.DirectAttr.Offset = Offset;
     AI.CanBeFlattened = CanBeFlattened;
+    return AI;
+  }
+
+  /// A direct argument that must be passed in a register if one is available.
+  /// Mirrors clang::CodeGen::ABIArgInfo::getDirectInReg.
+  static ArgInfo getDirectInReg(const Type *T = nullptr) {
+    ArgInfo AI = getDirect(T);
+    AI.InReg = true;
     return AI;
   }
 
@@ -258,6 +267,13 @@ public:
   bool getCanBeFlattened() const {
     assert(isDirect() && "Invalid Kind!");
     return CanBeFlattened;
+  }
+
+  /// Whether a direct argument must be passed in a register if one is
+  /// available. See getDirectInReg.
+  bool isInReg() const {
+    assert(isDirect() && "Invalid Kind!");
+    return InReg;
   }
 
   bool isSignExt() const {

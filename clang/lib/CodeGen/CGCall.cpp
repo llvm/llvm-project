@@ -997,9 +997,11 @@ void CodeGenModule::computeABIInfoUsingLib(CGFunctionInfo &FI) {
       CheckSimple(Target.getDirectOffset(), Res.getDirectOffset(),
                   "DirectOffset");
       // Extend falls through to here, and only Direct carries the flag.
-      if (Res.isDirect())
+      if (Res.isDirect()) {
         CheckSimple(Target.getCanBeFlattened(), Res.getCanBeFlattened(),
                     "CanBeFlattened");
+        CheckSimple(Target.getInReg(), Res.getInReg(), "InReg");
+      }
       break;
     case ABIArgInfo::Indirect:
       CheckSimple(Target.getIndirectByVal(), Res.getIndirectByVal(),
@@ -1062,9 +1064,11 @@ ABIArgInfo CodeGenModule::convertABIArgInfo(const llvm::abi::ArgInfo &AbiInfo,
       DirectAlign = Align->value();
     // TODO: Move Padding into the ABIArgInfo struct when we add support for
     //       targets that need a different setting than we have here.
-    return ABIArgInfo::getDirect(CoercedType, AbiInfo.getDirectOffset(),
-                                 /*Padding=*/nullptr,
-                                 AbiInfo.getCanBeFlattened(), DirectAlign);
+    ABIArgInfo Res = ABIArgInfo::getDirect(
+        CoercedType, AbiInfo.getDirectOffset(), /*Padding=*/nullptr,
+        AbiInfo.getCanBeFlattened(), DirectAlign);
+    Res.setInReg(AbiInfo.isInReg());
+    return Res;
   }
   case llvm::abi::ArgInfo::Extend: {
     llvm::Type *CoercedType = nullptr;
