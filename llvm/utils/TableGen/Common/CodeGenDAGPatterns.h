@@ -32,6 +32,7 @@
 #include <array>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <vector>
 
 namespace llvm {
@@ -204,6 +205,9 @@ struct TypeSetByHwMode
     assert(isMachineValueType());
     return *getSimple().begin();
   }
+
+  /// Return the type if it is the same single type in every mode.
+  std::optional<MVT> getSingleType() const;
 
   bool isPossible() const;
 

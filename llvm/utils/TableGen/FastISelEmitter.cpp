@@ -26,6 +26,7 @@
 #include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/TableGenBackend.h"
+#include <optional>
 #include <set>
 #include <utility>
 using namespace llvm;
@@ -36,15 +37,15 @@ using namespace llvm;
 namespace {
 struct InstructionMemo {
   StringRef Name;
-  const CodeGenRegisterClass *RC;
+  /// The register class of the result in each mode.
+  RegClassByHwMode RC;
   std::string SubRegNo;
   std::vector<std::string> PhysRegs;
   std::string PredicateCheck;
 
-  InstructionMemo(StringRef Name, const CodeGenRegisterClass *RC,
-                  std::string SubRegNo, std::vector<std::string> PhysRegs,
-                  std::string PredicateCheck)
-      : Name(Name), RC(RC), SubRegNo(std::move(SubRegNo)),
+  InstructionMemo(StringRef Name, RegClassByHwMode RC, std::string SubRegNo,
+                  std::vector<std::string> PhysRegs, std::string PredicateCheck)
+      : Name(Name), RC(std::move(RC)), SubRegNo(std::move(SubRegNo)),
         PhysRegs(std::move(PhysRegs)),
         PredicateCheck(std::move(PredicateCheck)) {}
 
@@ -175,7 +176,7 @@ struct OperandsSignature {
 
       // Emit the type check.
       TreePattern *TP = PredFn.getOrigPatFragRecord();
-      MVT VT = TP->getTree(0)->getSimpleType(0);
+      MVT VT = *TP->getTree(0)->getExtType(0).getSingleType();
       OS << LS << "VT == " << getEnumName(VT) << " && ";
 
       OS << PredFn.getFnName() << "(imm" << Idx << ')';
@@ -188,7 +189,7 @@ struct OperandsSignature {
   ///
   bool initialize(TreePatternNode &InstPatNode, const CodeGenTarget &Target,
                   MVT VT, ImmPredicateSet &ImmediatePredicates,
-                  const CodeGenRegisterClass *OrigDstRC) {
+                  const RegClassByHwMode &OrigDstRC) {
     if (InstPatNode.isLeaf())
       return false;
 
@@ -202,7 +203,7 @@ struct OperandsSignature {
       return true;
     }
 
-    const CodeGenRegisterClass *DstRC = nullptr;
+    RegClassByHwMode DstRC;
 
     for (const TreePatternNode &Op : InstPatNode.children()) {
       // Handle imm operands specially.
@@ -220,8 +221,12 @@ struct OperandsSignature {
           // not needed and just bloat the fast instruction selector.  For
           // example, X86 doesn't need to generate code to match ADD16ri8 since
           // ADD16ri will do just fine.
-          const Record *Rec = PredFn.getOrigPatFragRecord()->getRecord();
+          TreePattern *PredTP = PredFn.getOrigPatFragRecord();
+          const Record *Rec = PredTP->getRecord();
           if (Rec->getValueAsBit("FastIselShouldIgnore"))
+            return false;
+
+          if (!PredTP->getTree(0)->getExtType(0).getSingleType())
             return false;
 
           PredNo = ImmediatePredicates.getIDFor(PredFn) + 1;
@@ -245,14 +250,10 @@ struct OperandsSignature {
         return false;
       }
 
-      // Skip operands whose type depends on a HwMode.
-      if (!Op.getExtType(0).isMachineValueType())
-        return false;
-
       // For now, all the operands must have the same type (if they aren't
       // immediates).  Note that this causes us to reject variable sized shifts
       // on X86.
-      if (Op.getSimpleType(0) != VT)
+      if (Op.getExtType(0) != TypeSetByHwMode(VT))
         return false;
 
       const DefInit *OpDI = dyn_cast<DefInit>(Op.getLeafValue());
@@ -261,29 +262,30 @@ struct OperandsSignature {
       const Record *OpLeafRec = OpDI->getDef();
 
       // For now, the only other thing we accept is register operands.
-      const CodeGenRegisterClass *RC = nullptr;
-      if (OpLeafRec->isSubClassOf("RegisterOperand"))
-        OpLeafRec = OpLeafRec->getValueAsDef("RegClass");
-      if (OpLeafRec->isSubClassOf("RegisterClass"))
-        RC = &Target.getRegisterClass(OpLeafRec);
-      else if (OpLeafRec->isSubClassOf("Register"))
-        RC = Target.getRegBank().getRegClassForRegister(OpLeafRec);
-      else if (OpLeafRec->isSubClassOf("ValueType"))
+      RegClassByHwMode RC;
+      if (const Record *RCRec = Target.getAsRegClassLike(OpLeafRec)) {
+        RC = Target.getRegBank().getRegClassByHwMode(RCRec);
+      } else if (OpLeafRec->isSubClassOf("Register")) {
+        if (const CodeGenRegisterClass *RegRC =
+                Target.getRegBank().getRegClassForRegister(OpLeafRec))
+          RC = RegClassByHwMode(RegRC->getDef(), *RegRC);
+      } else if (OpLeafRec->isSubClassOf("ValueType")) {
         RC = OrigDstRC;
-      else
+      } else {
         return false;
+      }
 
       // For now, this needs to be a register class of some sort.
-      if (!RC)
+      if (RC.empty())
         return false;
 
       // For now, all the operands must have the same register class or be
       // a strict subclass of the destination.
-      if (DstRC) {
-        if (DstRC != RC && !DstRC->hasSubClass(RC))
+      if (!DstRC.empty()) {
+        if (!DstRC.hasSubClass(RC))
           return false;
       } else {
-        DstRC = RC;
+        DstRC = std::move(RC);
       }
       Operands.push_back(OpKind::getReg());
     }
@@ -465,19 +467,15 @@ void FastISelMap::collectPatterns(const CodeGenDAGPatterns &CGP) {
 
     // For now, ignore instructions that do not define the result in their
     // first operand.
-    const CodeGenRegisterClass *DstRC = nullptr;
+    RegClassByHwMode DstRC;
     std::string SubRegNo;
     if (Op->getName() != "EXTRACT_SUBREG") {
       if (Inst.Operands.NumDefs == 0)
         continue;
-      const Record *Op0Rec = Inst.Operands[0].Rec;
-      if (Op0Rec->isSubClassOf("RegisterOperand"))
-        Op0Rec = Op0Rec->getValueAsDef("RegClass");
-      if (!Op0Rec->isSubClassOf("RegisterClass"))
+      const Record *Op0Rec = Target.getAsRegClassLike(Inst.Operands[0].Rec);
+      if (!Op0Rec)
         continue;
-      DstRC = &Target.getRegisterClass(Op0Rec);
-      if (!DstRC)
-        continue;
+      DstRC = Target.getRegBank().getRegClassByHwMode(Op0Rec);
     } else {
       // If this isn't a leaf, then continue since the register classes are
       // a bit too complicated for now.
@@ -506,16 +504,20 @@ void FastISelMap::collectPatterns(const CodeGenDAGPatterns &CGP) {
     // patterns whose types depend on a HwMode.
     MVT RetVT = MVT::isVoid;
     if (InstPatNode.getNumTypes()) {
-      if (!InstPatNode.getExtType(0).isMachineValueType())
+      std::optional<MVT> SingleVT = InstPatNode.getExtType(0).getSingleType();
+      if (!SingleVT)
         continue;
-      RetVT = InstPatNode.getSimpleType(0);
+
+      RetVT = *SingleVT;
     }
     MVT VT = RetVT;
     if (InstPatNode.getNumChildren()) {
       assert(InstPatNode.getChild(0).getNumTypes() == 1);
-      if (!InstPatNode.getChild(0).getExtType(0).isMachineValueType())
+      std::optional<MVT> SingleVT =
+          InstPatNode.getChild(0).getExtType(0).getSingleType();
+      if (!SingleVT)
         continue;
-      VT = InstPatNode.getChild(0).getSimpleType(0);
+      VT = *SingleVT;
     }
 
     // For now, filter out any instructions with predicates.
@@ -572,8 +574,8 @@ void FastISelMap::collectPatterns(const CodeGenDAGPatterns &CGP) {
 
     // Ok, we found a pattern that we can handle. Remember it.
     InstructionMemo Memo(Pattern.getDstPattern().getOperator()->getName(),
-                         DstRC, std::move(SubRegNo), std::move(PhysRegInputs),
-                         PredicateCheck);
+                         std::move(DstRC), std::move(SubRegNo),
+                         std::move(PhysRegInputs), PredicateCheck);
 
     int Complexity = Pattern.getPatternComplexity(CGP);
 
@@ -652,7 +654,14 @@ void FastISelMap::emitInstructionCode(raw_ostream &OS,
       Operands.PrintManglingSuffix(OS, Memo.PhysRegs, ImmediatePredicates,
                                    true);
       OS << "(" << InstNS << "::" << Memo.Name << ", ";
-      OS << "&" << InstNS << "::" << Memo.RC->getName() << "RegClass";
+      if (Memo.RC.isSimple()) {
+        OS << '&' << InstNS << "::" << Memo.RC.getSimple()->getName()
+           << "RegClass";
+      } else {
+        OS << "TII.getRegClass(TII.get(" << InstNS << "::" << Memo.Name
+           << "), 0)";
+      }
+
       if (!Operands.empty())
         OS << ", ";
       Operands.PrintArguments(OS, Memo.PhysRegs);

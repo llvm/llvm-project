@@ -252,7 +252,16 @@ struct EncodingInfoByHwMode : public InfoByHwMode<const Record *> {
 struct RegClassByHwMode : public InfoByHwMode<const CodeGenRegisterClass *> {
 public:
   RegClassByHwMode(const Record *R, const CodeGenRegBank &RegBank);
+  RegClassByHwMode(const Record *R, const CodeGenRegisterClass &RC)
+      : InfoByHwMode(R) {
+    Map.try_emplace(DefaultMode, &RC);
+  }
+
   RegClassByHwMode() = default;
+
+  /// Return true if \p SubRC is a subclass of this in every mode they share.
+  /// Returns false if they have no modes in common.
+  bool hasSubClass(const RegClassByHwMode &SubRC) const;
 };
 
 struct RegisterByHwMode : public InfoByHwMode<const CodeGenRegister *> {
