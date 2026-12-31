@@ -79,6 +79,10 @@ The check counts the number of distinct values among the enum constants and not
 the enum constants themselves. This way the enum constants that are essentially
 just aliases of other enum constants are not included in the final count.
 
+Inside a template, some values may not be known until the template is
+instantiated, for example `Tag1 = sizeof(T)`. In that case the enum constants
+themselves are counted instead, and {option}`StrictMode` does not warn.
+
 Handling of counting enum constants (ones like `TagCount` in the previous
 code example) is done by decreasing the number of enum values by one if the name
 of the last enum constant starts with a prefix or ends with a suffix specified in

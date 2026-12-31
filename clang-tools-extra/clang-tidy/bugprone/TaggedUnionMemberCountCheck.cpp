@@ -9,6 +9,7 @@
 #include "TaggedUnionMemberCountCheck.h"
 #include "../utils/OptionsUtils.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 
@@ -137,6 +138,8 @@ bool TaggedUnionMemberCountCheck::isCountingEnumLikeName(StringRef Name) const {
 TaggedUnionMemberCountCheck::EnumValueCount
 TaggedUnionMemberCountCheck::getNumberOfEnumValues(const EnumDecl *ED) {
   llvm::SmallSet<llvm::APSInt, 16> EnumValues;
+  // The values found so far, so that 'Last = B' can look up B.
+  llvm::SmallDenseMap<const ValueDecl *, llvm::APSInt> KnownValues;
 
   const EnumConstantDecl *LastEnumConstant = nullptr;
   llvm::APSInt LastValue;
@@ -150,14 +153,21 @@ TaggedUnionMemberCountCheck::getNumberOfEnumValues(const EnumDecl *ED) {
     if (ED->isDependentType()) {
       if (const Expr *Init = Enumerator->getInitExpr()) {
         std::optional<llvm::APSInt> InitValue;
-        if (!Init->isValueDependent())
+        if (!Init->isValueDependent()) {
           InitValue = Init->getIntegerConstantExpr(ED->getASTContext());
+        } else if (const auto *Ref =
+                       dyn_cast<DeclRefExpr>(Init->IgnoreParenImpCasts())) {
+          const auto Known = KnownValues.find(Ref->getDecl());
+          if (Known != KnownValues.end())
+            InitValue = Known->second;
+        }
         // The value isn't known until instantiation so count the names.
         if (!InitValue)
           return {llvm::range_size(ED->enumerators()), nullptr, false};
         NextValue = llvm::APSInt(InitValue->extOrTrunc(64), false);
       }
       LastValue = NextValue;
+      KnownValues[Enumerator] = LastValue;
       ++NextValue;
     }
     EnumValues.insert(LastValue);

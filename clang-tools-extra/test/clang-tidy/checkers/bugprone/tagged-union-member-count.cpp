@@ -330,6 +330,33 @@ struct ScopedEnumFromTemplateWithMatchingCounts { // No warnings expected
   union { int I; float F; } Data;
 };
 
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (2)
+template <typename T>
+struct DependentEnumWithAliasedValue {
+  enum { A, B, Last = B } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (2)
+template <typename T>
+struct DependentEnumWithExplicitThenImplicitValues {
+  enum { A = 5, B, C = 6 } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
+template <typename T>
+struct DependentEnumWithLargeValues { // No warnings expected
+  enum { A = 0, B = 256 } Kind;
+  union { int I; T Other; } Data;
+};
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (2)
+template <typename T>
+struct DependentEnumWithUnknownValueAndTooFewTags {
+  enum { A = sizeof(T), B = 0 } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
 enum ForwardDeclaredTag : int;
 
 struct ForwardDeclaredEnum { // No warnings expected

@@ -57,6 +57,6 @@ struct DependentEnumWithTooManyTags {
 
 template <typename T>
 struct DependentEnumWithUnknownValue { // No warnings expected
-  enum { A, B, Last = B } Kind;
+  enum { A = sizeof(T), B = 0, Last = B } Kind;
   union { int I; T Other; } Data;
 };
