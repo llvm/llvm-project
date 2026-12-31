@@ -1,4 +1,5 @@
 # REQUIRES: asserts
+# RUN: not llc -mtriple=lanai -run-pass=lanai-delay-slot-filler -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=lanai -passes=lanai-delay-slot-filler -filetype=null %s 2>&1 | FileCheck %s
 
 # RUN: not llc -mtriple=lanai -run-pass=lanai-mem-alu-combiner -filetype=null %s 2>&1 | FileCheck %s

@@ -66,6 +66,9 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeMipsTarget() {
   initializeMipsPostLegalizerCombinerLegacyPass(*PR);
   initializeMipsMulMulBugFixLegacyPass(*PR);
   initializeMipsDAGToDAGISelLegacyPass(*PR);
+  initializeMipsConstantIslandLegacyPass(*PR);
+  initializeMipsExpandPseudoLegacyPass(*PR);
+  initializeMipsOptimizePICCallLegacyPass(*PR);
 }
 
 static std::unique_ptr<TargetLoweringObjectFile>
