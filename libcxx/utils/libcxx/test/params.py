@@ -370,6 +370,7 @@ DEFAULT_PARAMETERS = [
             AddFeature(lambda cfg: "libcpp-has-no-experimental-syncstream" if _isLibcxx(cfg) else None),
             AddFeature(lambda cfg: "libcpp-has-no-experimental-hardening-observe-semantic" if _isLibcxx(cfg) else None),
             AddFeature(lambda cfg: "libcpp-has-no-experimental-rcu" if _isLibcxx(cfg) else None),
+            AddFeature(lambda cfg: "libcpp-has-no-experimental-inplace-vector" if _isLibcxx(cfg) else None),
         ],
     ),
     # TODO: This can be improved once we use a version of GoogleBenchmark that supports the dry-run mode.

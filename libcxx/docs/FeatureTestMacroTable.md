@@ -291,7 +291,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_hazard_pointer`                             | *unimplemented* |
 | `__cpp_lib_hive`                                       | *unimplemented* |
 | `__cpp_lib_indirect`                                   | *unimplemented* |
-| `__cpp_lib_inplace_vector`                             | *unimplemented* |
+| `__cpp_lib_inplace_vector`                             | `202603L`       |
 | `__cpp_lib_integer_sequence`                           | `202511L`       |
 | `__cpp_lib_is_structural`                              | *unimplemented* |
 | `__cpp_lib_is_sufficiently_aligned`                    | `202411L`       |
