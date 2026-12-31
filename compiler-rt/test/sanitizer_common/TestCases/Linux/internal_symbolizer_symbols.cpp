@@ -57,12 +57,9 @@ __sanitizer_symbolize_set_demangle T
 __sanitizer_symbolize_set_inline_frames T
 abort U
 access U
-arc4random U
 bcmp U
 calloc U
-dl_iterate_phdr U
 dlsym U
-environ U
 exit U
 fputc U
 free U
@@ -74,7 +71,6 @@ isalnum U
 isalpha U
 isatty U
 isxdigit U
-log10 U
 lseek U
 madvise U
 malloc U
@@ -83,17 +79,11 @@ memcmp U
 modf U
 munmap U
 posix_madvise U
-posix_spawn U
-posix_spawn_file_actions_adddup2 U
-posix_spawn_file_actions_addopen U
-posix_spawn_file_actions_destroy U
-posix_spawn_file_actions_init U
 printf U
 putchar U
 qsort U
 readlink U
 realloc U
-remove U
 sigfillset U
 sigprocmask U
 snprintf U
@@ -108,5 +98,4 @@ tolower U
 toupper U
 unlink U
 vfprintf U
-wait4 U
 write U
