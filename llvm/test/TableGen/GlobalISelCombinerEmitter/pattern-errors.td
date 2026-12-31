@@ -168,18 +168,26 @@ def output_imm_cannot_be_named : GICombineRule<
   (apply (COPY $x, (i32 0):$imm):$d)>;
 
 // CHECK: :[[@LINE+2]]:{{[0-9]+}}: error: 'G_CONSTANT' immediate must be typed!
-// CHECK: :[[@LINE+1]]:{{[0-9]+}}: note: while emitting pattern 'd' (G_CONSTANT)
+// CHECK: :[[@LINE+1]]:{{[0-9]+}}: note: while emitting pattern 'cst' (G_CONSTANT)
 def output_imm_must_be_typed : GICombineRule<
   (defs root:$x),
-  (match (COPY $x, (i32 0)):$d),
-  (apply (G_CONSTANT $x, 0):$d)>;
+  (match (COPY $x, (i32 0))),
+  (apply (G_CONSTANT i32:$tmp, 0):$cst,
+         (COPY $x, $tmp))>;
 
 // CHECK: :[[@LINE+2]]:{{[0-9]+}}: error: 'G_FCONSTANT' immediate must be typed!
-// CHECK: :[[@LINE+1]]:{{[0-9]+}}: note: while emitting pattern 'd' (G_FCONSTANT)
+// CHECK: :[[@LINE+1]]:{{[0-9]+}}: note: while emitting pattern 'cst' (G_FCONSTANT)
 def output_fpimm_must_be_typed : GICombineRule<
   (defs root:$x),
-  (match (COPY $x, (f32 0)):$d),
-  (apply (G_FCONSTANT $x, 0):$d)>;
+  (match (COPY $x, (f32 0))),
+  (apply (G_FCONSTANT f32:$tmp, 0):$cst,
+         (COPY $x, $tmp))>;
+
+// CHECK: :[[@LINE+1]]:{{[0-9]+}}: error: 'G_FCONSTANT' cannot have MIFlags when redefining the match root
+def root_constant_miflags : GICombineRule<
+  (defs root:$x),
+  (match (G_FNEG $x, $y)),
+  (apply (G_FCONSTANT $x, 0, (MIFlags FmNoNans)))>;
 
 // CHECK: :[[@LINE+2]]:{{[0-9]+}}: error: 'G_BUILD_VECTOR' expected at least 2 operands, got 1
 // CHECK: :[[@LINE+1]]:{{[0-9]+}}: error: Failed to parse pattern: '(G_BUILD_VECTOR ?:$x)'
@@ -347,6 +355,7 @@ def MyCombiner: GICombiner<"GenMyCombiner", [
   output_imm_cannot_be_named,
   output_imm_must_be_typed,
   output_fpimm_must_be_typed,
+  root_constant_miflags,
   too_few_ops_for_variadic,
   expected_op_name,
   bad_mo_type_not_a_valuetype,

@@ -742,6 +742,22 @@ private:
                                    DenseSet<const Pattern *> &SeenPats,
                                    StringMap<unsigned> &OperandToTempRegID);
 
+  /// \returns true if \p P is a G_CONSTANT/G_FCONSTANT that redefines a def of
+  /// the match root, and whose immediate is either untyped or GITypeOf that
+  /// same def.
+  ///
+  /// The type of such a constant is only known at runtime, and it has to be
+  /// splatted if that type is a fixed vector. A single BuildMIAction cannot do
+  /// that, so it needs \ref emitInPlaceRootConstant instead.
+  bool isInPlaceRootConstant(const CodeGenInstructionPattern &P) const;
+
+  /// Emits the action that builds \p P directly into the def of the match root.
+  /// \p P must satisfy \ref isInPlaceRootConstant.
+  ///
+  /// \returns false, after printing an error, if \p P has MIFlags.
+  bool emitInPlaceRootConstant(RuleMatcher &M,
+                               const CodeGenInstructionPattern &P);
+
   bool emitCodeGenInstructionApplyImmOperand(RuleMatcher &M,
                                              BuildMIAction &DstMI,
                                              const CodeGenInstructionPattern &P,
@@ -2021,6 +2037,9 @@ bool CombineRuleBuilder::emitInstructionApplyPattern(
 
   auto &CGIP = cast<CodeGenInstructionPattern>(P);
 
+  if (isInPlaceRootConstant(CGIP))
+    return emitInPlaceRootConstant(M, CGIP);
+
   // Now render this inst.
   auto &DstMI =
       M.addAction<BuildMIAction>(M.allocateOutputInsnID(), M, &CGIP.getInst());
@@ -2155,6 +2174,44 @@ bool CombineRuleBuilder::emitInstructionApplyPattern(
   return true;
 }
 
+bool CombineRuleBuilder::isInPlaceRootConstant(
+    const CodeGenInstructionPattern &P) const {
+  if (!P.is("G_CONSTANT") && !P.is("G_FCONSTANT"))
+    return false;
+
+  const InstructionOperand &Imm = P.getOperand(1);
+  if (!Imm.hasImmValue() || Imm.isNamedImmediate())
+    return false;
+
+  StringRef DefName = P.getOperand(0).getOperandName();
+  if (MatchOpTable.getDef(DefName) != MatchRoot)
+    return false;
+
+  // Without a type, the constant uses the type of the def. GITypeOf that def is
+  // the same thing. Any other type has to be preserved, as it may carry
+  // information the register does not have (e.g. f16 on an s16 register).
+  const PatternType Ty = Imm.getType();
+  return !Ty || (Ty.isTypeOf() && Ty.getTypeOfOpName() == DefName);
+}
+
+bool CombineRuleBuilder::emitInPlaceRootConstant(
+    RuleMatcher &M, const CodeGenInstructionPattern &P) {
+  assert(isInPlaceRootConstant(P) && "Not a constant redefining the root!");
+
+  if (P.getMIFlagsInfo()) {
+    PrintError("'" + P.getInstName() +
+               "' cannot have MIFlags when redefining the match root");
+    return false;
+  }
+
+  const OperandMatcher &OM =
+      M.getOperandMatcher(P.getOperand(0).getOperandName());
+  M.addAction<BuildConstantInPlaceAction>(OM.getInsnVarID(), OM.getOpIdx(),
+                                          P.getOperand(1).getImmValue(),
+                                          /*IsFP=*/P.is("G_FCONSTANT"));
+  return true;
+}
+
 bool CombineRuleBuilder::emitCodeGenInstructionApplyImmOperand(
     RuleMatcher &M, BuildMIAction &DstMI, const CodeGenInstructionPattern &P,
     const InstructionOperand &O) {
@@ -2165,7 +2222,8 @@ bool CombineRuleBuilder::emitCodeGenInstructionApplyImmOperand(
   //
   // No type means we emit a simple imm.
   // G_CONSTANT/G_FCONSTANT are special cases and need a typed immediate
-  // though so this is likely a mistake.
+  // though so this is likely a mistake. Those that redefine the match root with
+  // an untyped immediate never get here, see isInPlaceRootConstant.
   const bool isGConstant = P.is("G_CONSTANT");
   const bool isGFConstant = P.is("G_FCONSTANT");
   const auto Ty = O.getType();

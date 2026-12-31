@@ -463,15 +463,30 @@ depends on whether it's typed or not.
 - If the immediate is untyped, a simple immediate is added
   (`MachineInstrBuilder::addImm`).
 
-There is of course a special case for `G_CONSTANT`. Immediates for
-`G_CONSTANT` must always be typed, and a CImm is added
-(`MachineInstrBuilder::addCImm`).
+There is of course a special case for `G_CONSTANT`. Its immediate must be typed,
+and a CImm is added (`MachineInstrBuilder::addCImm`). The immediate can only be
+untyped if the `G_CONSTANT` redefines a def of the match root (see below).
 
-`G_FCONSTANT` is handled the same way: immediates for `G_FCONSTANT` must
-always be typed, and an FP immediate is added (`MachineInstrBuilder::addFPImm`).
-Since the pattern grammar has no fp literals, the integer is the IEEE bit
-pattern of that type (`0` is `+0.0` for every FP width; `0x3f800000` is `1.0`
-as `f32`).
+`G_FCONSTANT` is handled the same way, except that an FP immediate is added
+(`MachineInstrBuilder::addFPImm`). Since the pattern grammar has no fp literals,
+the integer is the IEEE bit pattern of that type (`0` is `+0.0` for every FP
+width; `0x3f800000` is `1.0` as `f32`).
+
+To replace a def of the match root with a constant of its own type, leave the
+immediate untyped, e.g. `(G_CONSTANT $dst, 0)`. The constant is then built in
+place, using `MachineIRBuilder::buildConstant` or `buildFConstant`. If the def
+is a fixed vector, the scalar constant is splatted with a `G_BUILD_VECTOR`.
+Using `GITypeOf` with that same def as the type of the immediate is equivalent.
+In this form:
+
+- `MIFlags` are not allowed.
+- A `G_FCONSTANT` immediate is truncated to the scalar width of the def. A
+  non-zero immediate is a fatal error at runtime if that width is above 64 bits,
+  or if the scalar type is `s16`, which could be either `f16` or `bf16`.
+
+In all other cases, `G_CONSTANT` and `G_FCONSTANT` are not splatted and must
+define a scalar. This includes immediates with an explicit type, such as
+`(i32 0)`, and constants that define a new register.
 
 ```{code-block} text
 :caption: 'Constant Emission Examples:'
@@ -507,15 +522,18 @@ def Baz : GICombineRule<
   (match (G_FOO $dst, $src)),
   (apply (G_FCONSTANT $dst, (f32 0x3f800000)))>;
 
-// GITypeOf can be combined with this to reuse an already-matched register's
-// type instead of hardcoding one, which is handy when replacing the root:
+// The immediate can be left untyped when replacing a def of the root. The
+// constant then has the type of that def:
 //
-// Example output:
+// Example output, if $dst is a scalar:
 //    %dst = G_FCONSTANT float 0.0
+// Example output, if $dst is a fixed vector:
+//    %0 = G_FCONSTANT float 0.0
+//    %dst = G_BUILD_VECTOR %0, %0
 def Qux : GICombineRule<
   (defs root:$dst),
   (match (G_FOO $dst, $src)),
-  (apply (G_FCONSTANT $dst, (GITypeOf<"$dst"> 0)))>;
+  (apply (G_FCONSTANT $dst, 0))>;
 ```
 
 ### GICombinePatFrag
