@@ -231,7 +231,7 @@ bool SILowerSGPRSpills::spillCalleeSavedRegs(
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const Function &F = MF.getFunction();
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  const SIFrameLowering *TFI = ST.getFrameLowering();
+  const AMDGPUFrameLowering *TFI = ST.getFrameLowering();
   MachineFrameInfo &MFI = MF.getFrameInfo();
   RegScavenger *RS = nullptr;
 

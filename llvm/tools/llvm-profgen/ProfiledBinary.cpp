@@ -284,7 +284,9 @@ void ProfiledBinary::load(StringRef TripleStr) {
   ObjectFile *PseudoProbeObj = nullptr;
   if (!DebugBinaryPath.empty()) {
     DebugBinary = unwrapOrError(createBinary(DebugBinaryPath), DebugBinaryPath);
-    ObjectFile *DebugObj = cast<ObjectFile>(DebugBinary.getBinary());
+    auto *DebugObj = dyn_cast<ObjectFile>(DebugBinary.getBinary());
+    if (!DebugObj)
+      exitWithError("not a valid object file", DebugBinaryPath);
     loadSymbolsFromDWARF(*DebugObj);
     if (checkPseudoProbe(DebugObj, DebugBinaryPath))
       PseudoProbeObj = DebugObj;
@@ -1179,7 +1181,7 @@ void ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
     DWARFUnit *const DwarfUnit = CompilationUnit.get();
     if (DwarfUnit->getDWOId()) {
       DWARFUnit *DWOCU = DwarfUnit->getNonSkeletonUnitDIE(false).getDwarfUnit();
-      if (!DWOCU->isDWOUnit()) {
+      if (!DWOCU || !DWOCU->isDWOUnit()) {
         NumOfDWOMissing++;
         if (ShowDetailedWarning) {
           std::string DWOName = dwarf::toString(

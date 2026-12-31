@@ -21293,24 +21293,22 @@ static SDValue lowerUINT_TO_FP_vXi32(SDValue Op, const SDLoc &DL,
   return DAG.getNode(ISD::FADD, DL, VecFloatVT, LowBitcast, FHigh);
 }
 
-static SDValue lowerUINT_TO_FP_vec(SDValue Op, const SDLoc &dl, SelectionDAG &DAG,
+static SDValue lowerUINT_TO_FP_vec(SDValue Op, const SDLoc &dl,
+                                   SelectionDAG &DAG,
                                    const X86Subtarget &Subtarget) {
   unsigned OpNo = Op.getNode()->isStrictFPOpcode() ? 1 : 0;
-  SDValue N0 = Op.getOperand(OpNo);
-  MVT SrcVT = N0.getSimpleValueType();
+  EVT SrcVT = Op.getOperand(OpNo).getValueType();
 
-  switch (SrcVT.SimpleTy) {
-  default:
-    llvm_unreachable("Custom UINT_TO_FP is not supported!");
-  case MVT::v2i32:
+  if (SrcVT == MVT::v2i32)
     return lowerUINT_TO_FP_v2i32(Op, dl, DAG, Subtarget);
-  case MVT::v4i32:
-  case MVT::v8i32:
+
+  if (SrcVT == MVT::v4i32 || SrcVT == MVT::v8i32)
     return lowerUINT_TO_FP_vXi32(Op, dl, DAG, Subtarget);
-  case MVT::v2i64:
-  case MVT::v4i64:
+
+  if (SrcVT == MVT::v2i64 || SrcVT == MVT::v4i64)
     return lowerINT_TO_FP_vXi64(Op, dl, DAG, Subtarget);
-  }
+
+  return SDValue();
 }
 
 SDValue X86TargetLowering::LowerUINT_TO_FP(SDValue Op,
@@ -51322,7 +51320,7 @@ static SDValue combineSetCCMOVMSK(SDValue EFLAGS, X86::CondCode &CC,
 
   // MOVMSK(SHUFFLE(X,u)) -> MOVMSK(X) iff every element is referenced.
   if (NumElts <= CmpBits) {
-    if (SDValue VecSrc = peekThroughCompletePermute(Vec, DAG)) {
+    if (SDValue VecSrc = removeUnnecessaryPermutes(SDLoc(Vec), Vec, DAG)) {
       SDLoc DL(EFLAGS);
       SDValue Result = DAG.getBitcast(VecVT, VecSrc);
       Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
