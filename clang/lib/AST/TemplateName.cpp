@@ -72,21 +72,6 @@ SubstTemplateTemplateParmStorage::getParameter() const {
       getReplacedTemplateParameter(getAssociatedDecl(), Bits.Index)));
 }
 
-void SubstTemplateTemplateParmStorage::Profile(llvm::FoldingSetNodeID &ID) {
-  Profile(ID, Replacement, getAssociatedDecl(), getIndex(), getPackIndex(),
-          getFinal());
-}
-
-void SubstTemplateTemplateParmStorage::Profile(
-    llvm::FoldingSetNodeID &ID, TemplateName Replacement, Decl *AssociatedDecl,
-    unsigned Index, UnsignedOrNone PackIndex, bool Final) {
-  Replacement.Profile(ID);
-  ID.AddPointer(AssociatedDecl);
-  ID.AddInteger(Index);
-  ID.AddInteger(PackIndex.toInternalRepresentation());
-  ID.AddBoolean(Final);
-}
-
 SubstTemplateTemplateParmPackStorage::SubstTemplateTemplateParmPackStorage(
     ArrayRef<TemplateArgument> ArgPack, Decl *AssociatedDecl, unsigned Index,
     bool Final)
@@ -221,16 +206,6 @@ IdentifierOrOverloadedOperator::IdentifierOrOverloadedOperator(
     : PtrOrOp(-uintptr_t(OOK)) {
   assert(OOK != OO_None);
   assert(getOperator() == OOK);
-}
-
-void IdentifierOrOverloadedOperator::Profile(llvm::FoldingSetNodeID &ID) const {
-  if (auto *Identifier = getIdentifier()) {
-    ID.AddBoolean(false);
-    ID.AddPointer(Identifier);
-  } else {
-    ID.AddBoolean(true);
-    ID.AddInteger(getOperator());
-  }
 }
 
 TemplateName::TemplateName(void *Ptr) {

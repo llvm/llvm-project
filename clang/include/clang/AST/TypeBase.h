@@ -56,6 +56,7 @@
 #include <cstring>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -1779,17 +1780,8 @@ public:
 
   const Type *getBaseType() const { return BaseType; }
 
-public:
-  void Profile(llvm::FoldingSetNodeID &ID) const {
-    Profile(ID, getBaseType(), Quals);
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID,
-                      const Type *BaseType,
-                      Qualifiers Quals) {
-    assert(!Quals.hasFastQualifiers() && "fast qualifiers in ExtQuals hash!");
-    ID.AddPointer(BaseType);
-    Quals.Profile(ID);
+  std::pair<const Type *, uint64_t> getKey() const {
+    return {getBaseType(), Quals.getAsOpaqueValue()};
   }
 };
 
@@ -3544,23 +3536,26 @@ class CountAttributedType final : public BoundsAttributedType {
   void complete(const ASTContext &Ctx, Expr *E,
                 ArrayRef<TypeCoupledDeclRefInfo> CoupledDecls);
 
+  static BoundsAttrKind getKindForFlags(bool CountInBytes, bool OrNull) {
+    if (OrNull)
+      return CountInBytes ? SizedByOrNull : CountedByOrNull;
+    return CountInBytes ? SizedBy : CountedBy;
+  }
+
 public:
   Expr *getCountExpr() const { return CountExpr; }
   bool isCountInBytes() const { return CountAttributedTypeBits.CountInBytes; }
   bool isOrNull() const { return CountAttributedTypeBits.OrNull; }
 
   BoundsAttrKind getKind() const {
-    if (isOrNull())
-      return isCountInBytes() ? SizedByOrNull : CountedByOrNull;
-    return isCountInBytes() ? SizedBy : CountedBy;
+    return getKindForFlags(isCountInBytes(), isOrNull());
   }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    Profile(ID, desugar(), CountExpr, isCountInBytes(), isOrNull());
+  std::tuple<QualType, Expr *, BoundsAttrKind> getKey() const {
+    // Use pointer identity: profiling could merge count expressions from a
+    // function declaration and definition that refer to different parameters.
+    return {desugar(), CountExpr, getKind()};
   }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, QualType WrappedTy,
-                      Expr *CountExpr, bool CountInBytes, bool Nullable);
 
   static bool classof(const Type *T) {
     return T->getTypeClass() == CountAttributed;
@@ -3795,16 +3790,8 @@ public:
     return isSugared() ? getCanonicalTypeInternal() : QualType(this, 0);
   }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    // FIXME: `getMostRecentCXXRecordDecl()` should be possible to use here,
-    // however when external AST sources are used it causes nondeterminism
-    // issues (see https://github.com/llvm/llvm-project/pull/137910).
-    Profile(ID, getPointeeType(), getQualifier(), getCXXRecordDecl());
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, QualType Pointee,
-                      const NestedNameSpecifier Qualifier,
-                      const CXXRecordDecl *Cls);
+  std::tuple<QualType, NestedNameSpecifier, const CXXRecordDecl *>
+  getKey() const;
 
   static bool classof(const Type *T) {
     return T->getTypeClass() == MemberPointer;
@@ -4025,16 +4012,8 @@ public:
     return T->getTypeClass() == IncompleteArray;
   }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    Profile(ID, getElementType(), getSizeModifier(),
-            getIndexTypeCVRQualifiers());
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, QualType ET,
-                      ArraySizeModifier SizeMod, unsigned TypeQuals) {
-    ID.AddPointer(ET.getAsOpaquePtr());
-    ID.AddInteger(llvm::to_underlying(SizeMod));
-    ID.AddInteger(TypeQuals);
+  std::tuple<QualType, ArraySizeModifier, unsigned> getKey() const {
+    return {getElementType(), getSizeModifier(), getIndexTypeCVRQualifiers()};
   }
 };
 
@@ -4430,18 +4409,9 @@ public:
     return SubByteLanes ? SubByteLanes : getNumElements() * 8;
   }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    Profile(ID, getElementType(), getNumElements(),
-            getTypeClass(), getVectorKind());
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, QualType ElementType,
-                      unsigned NumElements, TypeClass TypeClass,
-                      VectorKind VecKind) {
-    ID.AddPointer(ElementType.getAsOpaquePtr());
-    ID.AddInteger(NumElements);
-    ID.AddInteger(TypeClass);
-    ID.AddInteger(llvm::to_underlying(VecKind));
+  std::tuple<QualType, unsigned, TypeClass, VectorKind> getKey() const {
+    return {getElementType(), getNumElements(), getTypeClass(),
+            getVectorKind()};
   }
 
   static bool classof(const Type *T) {
@@ -4693,19 +4663,9 @@ public:
     return Column * NumRows + Row;
   }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    Profile(ID, getElementType(), getNumRows(), getNumColumns(), getLayout(),
-            getTypeClass());
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, QualType ElementType,
-                      unsigned NumRows, unsigned NumColumns,
-                      std::optional<LayoutKind> Layout, TypeClass TypeClass) {
-    ID.AddPointer(ElementType.getAsOpaquePtr());
-    ID.AddInteger(NumRows);
-    ID.AddInteger(NumColumns);
-    ID.AddInteger(Layout ? llvm::to_underlying(*Layout) + 1 : 0);
-    ID.AddInteger(TypeClass);
+  std::tuple<QualType, unsigned, unsigned, std::optional<LayoutKind>>
+  getKey() const {
+    return {getElementType(), getNumRows(), getNumColumns(), getLayout()};
   }
 
   static bool classof(const Type *T) {
@@ -4769,20 +4729,9 @@ public:
            Use == 2;   // CLK_COOPERATIVE_MATRIX_ACCUMULATOR
   }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    Profile(ID, getElementType(), getScope(), getNumRows(), getNumColumns(),
-            getUse(), getTypeClass());
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, QualType ElementType,
-                      unsigned Scope, unsigned NumRows, unsigned NumColumns,
-                      unsigned Use, TypeClass TypeClass) {
-    ID.AddPointer(ElementType.getAsOpaquePtr());
-    ID.AddInteger(NumRows);
-    ID.AddInteger(NumColumns);
-    ID.AddInteger(Scope);
-    ID.AddInteger(Use);
-    ID.AddInteger(TypeClass);
+  std::tuple<QualType, unsigned, unsigned, unsigned, unsigned> getKey() const {
+    return {getElementType(), getScope(), getNumRows(), getNumColumns(),
+            getUse()};
   }
 
   static bool isValidOpenCLScalarType(QualType ElemTy) {
@@ -5076,6 +5025,8 @@ public:
     void Profile(llvm::FoldingSetNodeID &ID) const {
       ID.AddInteger(Bits);
     }
+
+    uint16_t getOpaqueValue() const { return Bits; }
   };
 
   /// A simple holder for a QualType representing a type in an
@@ -5292,14 +5243,8 @@ public:
   bool isSugared() const { return false; }
   QualType desugar() const { return QualType(this, 0); }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    Profile(ID, getReturnType(), getExtInfo());
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, QualType ResultType,
-                      ExtInfo Info) {
-    Info.Profile(ID);
-    ID.AddPointer(ResultType.getAsOpaquePtr());
+  std::pair<QualType, uint16_t> getKey() const {
+    return {getReturnType(), getExtInfo().getOpaqueValue()};
   }
 
   static bool classof(const Type *T) {
@@ -6415,7 +6360,7 @@ protected:
 };
 
 template <class T> struct FoldingSetPlaceholder : llvm::FoldingSetNode {
-  void Profile(llvm::FoldingSetNodeID &ID) { getType()->Profile(ID); }
+  auto getKey() const { return getType()->getKey(); }
 
   inline const T *getType() const {
     constexpr unsigned long Offset =
@@ -6473,17 +6418,10 @@ public:
   bool isSugared() const { return false; }
   QualType desugar() const { return QualType(this, 0); }
 
-  static void Profile(llvm::FoldingSetNodeID &ID, ElaboratedTypeKeyword Keyword,
-                      NestedNameSpecifier Qualifier,
-                      const UnresolvedUsingTypenameDecl *D) {
-    static_assert(llvm::to_underlying(ElaboratedTypeKeyword::None) <= 7);
-    ID.AddInteger(uintptr_t(D) | llvm::to_underlying(Keyword));
-    if (Qualifier)
-      Qualifier.Profile(ID);
-  }
-
-  void Profile(llvm::FoldingSetNodeID &ID) const {
-    Profile(ID, getKeyword(), getQualifier(), getDecl());
+  std::tuple<ElaboratedTypeKeyword, NestedNameSpecifier,
+             const UnresolvedUsingTypenameDecl *>
+  getKey() const {
+    return {getKeyword(), getQualifier(), getDecl()};
   }
 
   static bool classof(const Type *T) {
@@ -6513,18 +6451,10 @@ public:
   QualType desugar() const { return UnderlyingType; }
   bool isSugared() const { return true; }
 
-  static void Profile(llvm::FoldingSetNodeID &ID, ElaboratedTypeKeyword Keyword,
-                      NestedNameSpecifier Qualifier, const UsingShadowDecl *D,
-                      QualType UnderlyingType) {
-    static_assert(llvm::to_underlying(ElaboratedTypeKeyword::None) <= 7);
-    ID.AddInteger(uintptr_t(D) | llvm::to_underlying(Keyword));
-    UnderlyingType.Profile(ID);
-    if (Qualifier)
-      Qualifier.Profile(ID);
-  }
-
-  void Profile(llvm::FoldingSetNodeID &ID) const {
-    Profile(ID, getKeyword(), getQualifier(), D, desugar());
+  std::tuple<ElaboratedTypeKeyword, NestedNameSpecifier,
+             const UsingShadowDecl *, QualType>
+  getKey() const {
+    return {getKeyword(), getQualifier(), D, desugar()};
   }
   static bool classof(const Type *T) { return T->getTypeClass() == Using; }
 };
@@ -6575,23 +6505,11 @@ public:
   // Internal helper, for debugging purposes.
   bool typeMatchesDecl() const { return !TypedefBits.hasTypeDifferentFromDecl; }
 
-  static void Profile(llvm::FoldingSetNodeID &ID, ElaboratedTypeKeyword Keyword,
-                      NestedNameSpecifier Qualifier,
-                      const TypedefNameDecl *Decl, QualType Underlying) {
-
-    ID.AddInteger(uintptr_t(Decl) | (Keyword != ElaboratedTypeKeyword::None) |
-                  (!Qualifier << 1));
-    if (Keyword != ElaboratedTypeKeyword::None)
-      ID.AddInteger(llvm::to_underlying(Keyword));
-    if (Qualifier)
-      Qualifier.Profile(ID);
-    if (!Underlying.isNull())
-      Underlying.Profile(ID);
-  }
-
-  void Profile(llvm::FoldingSetNodeID &ID) const {
-    Profile(ID, getKeyword(), getQualifier(), getDecl(),
-            typeMatchesDecl() ? QualType() : desugar());
+  std::tuple<ElaboratedTypeKeyword, NestedNameSpecifier,
+             const TypedefNameDecl *, QualType>
+  getKey() const {
+    return {getKeyword(), getQualifier(), getDecl(),
+            typeMatchesDecl() ? QualType() : desugar()};
   }
 
   static bool classof(const Type *T) { return T->getTypeClass() == Typedef; }
@@ -6900,21 +6818,16 @@ struct TagTypeFoldingSetPlaceholder : public llvm::FoldingSetNode {
            (sizeof(TagTypeFoldingSetPlaceholder) % alignof(TagType));
   }
 
-  static void Profile(llvm::FoldingSetNodeID &ID, ElaboratedTypeKeyword Keyword,
-                      NestedNameSpecifier Qualifier, const TagDecl *Tag,
-                      bool OwnsTag, bool IsInjected) {
-    ID.AddInteger(uintptr_t(Tag) | OwnsTag | (IsInjected << 1) |
-                  ((Keyword != ElaboratedTypeKeyword::None) << 2));
-    if (Keyword != ElaboratedTypeKeyword::None)
-      ID.AddInteger(llvm::to_underlying(Keyword));
-    if (Qualifier)
-      Qualifier.Profile(ID);
+  static unsigned packFlags(ElaboratedTypeKeyword Keyword, bool OwnsTag,
+                            bool IsInjected) {
+    return unsigned(OwnsTag) | (unsigned(IsInjected) << 1) |
+           (llvm::to_underlying(Keyword) << 2);
   }
 
-  void Profile(llvm::FoldingSetNodeID &ID) const {
+  std::tuple<const TagDecl *, NestedNameSpecifier, unsigned> getKey() const {
     const TagType *T = getTagType();
-    Profile(ID, T->getKeyword(), T->getQualifier(), T->getDecl(),
-            T->isTagOwned(), T->isInjected());
+    return {T->getDecl(), T->getQualifier(),
+            packFlags(T->getKeyword(), T->isTagOwned(), T->isInjected())};
   }
 
   TagType *getTagType() {
@@ -7120,14 +7033,8 @@ public:
   bool isSugared() const { return true; }
   QualType desugar() const { return getWrappedType(); }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    Profile(ID, WrappedType, BTFAttr);
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, QualType Wrapped,
-                      const BTFTypeTagAttr *BTFAttr) {
-    ID.AddPointer(Wrapped.getAsOpaquePtr());
-    ID.AddPointer(BTFAttr);
+  std::pair<QualType, const BTFTypeTagAttr *> getKey() const {
+    return {WrappedType, BTFAttr};
   }
 
   static bool classof(const Type *T) {
@@ -7728,17 +7635,10 @@ public:
   /// Retrieve the name of the template that we are deducing.
   TemplateName getTemplateName() const { return Template; }
 
-  void Profile(llvm::FoldingSetNodeID &ID) const {
-    Profile(ID, getDeducedKind(), getDeducedType(), getKeyword(),
-            getTemplateName());
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, DeducedKind DK,
-                      QualType Deduced, ElaboratedTypeKeyword Keyword,
-                      TemplateName Template) {
-    DeducedType::Profile(ID, DK, Deduced);
-    ID.AddInteger(llvm::to_underlying(Keyword));
-    Template.Profile(ID);
+  std::tuple<DeducedKind, QualType, ElaboratedTypeKeyword, TemplateName>
+  getKey() const {
+    return {getDeducedKind(), getDeducedType(), getKeyword(),
+            getTemplateName()};
   }
 
   static bool classof(const Type *T) {
@@ -7923,15 +7823,9 @@ public:
   bool isSugared() const { return false; }
   QualType desugar() const { return QualType(this, 0); }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    Profile(ID, getKeyword(), NNS, Name);
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, ElaboratedTypeKeyword Keyword,
-                      NestedNameSpecifier NNS, const IdentifierInfo *Name) {
-    ID.AddInteger(llvm::to_underlying(Keyword));
-    NNS.Profile(ID);
-    ID.AddPointer(Name);
+  std::tuple<ElaboratedTypeKeyword, NestedNameSpecifier, const IdentifierInfo *>
+  getKey() const {
+    return {getKeyword(), NNS, Name};
   }
 
   static bool classof(const Type *T) {
@@ -8302,12 +8196,12 @@ class ObjCObjectTypeImpl : public ObjCObjectType, public llvm::FoldingSetNode {
       : ObjCObjectType(Canonical, Base, typeArgs, protocols, isKindOf) {}
 
 public:
-  void Profile(llvm::FoldingSetNodeID &ID);
-  static void Profile(llvm::FoldingSetNodeID &ID,
-                      QualType Base,
-                      ArrayRef<QualType> typeArgs,
-                      ArrayRef<ObjCProtocolDecl *> protocols,
-                      bool isKindOf);
+  std::tuple<QualType, ArrayRef<QualType>, ArrayRef<ObjCProtocolDecl *>,
+             unsigned>
+  getKey() const {
+    return {getBaseType(), getTypeArgsAsWritten(), getProtocols(),
+            isKindOfTypeAsWritten()};
+  }
 };
 
 inline QualType *ObjCObjectType::getTypeArgStorage() {

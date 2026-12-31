@@ -251,7 +251,7 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable unsigned NumTypes[Type::TypeLast + 1] = {};
   /// All RecordType and InjectedClassNameType nodes, in creation order.
   mutable SmallVector<Type *, 0> RecordTypes;
-  mutable llvm::FoldingSet<ExtQuals> ExtQualNodes;
+  mutable llvm::UniquingSet<ExtQuals> ExtQualNodes;
   mutable llvm::UniquingSet<ComplexType> ComplexTypes;
   mutable llvm::UniquingSet<PointerType> PointerTypes{GeneralTypesLog2InitSize};
   mutable llvm::UniquingSet<AdjustedType> AdjustedTypes;
@@ -260,10 +260,10 @@ class ASTContext : public RefCountedBase<ASTContext> {
       LValueReferenceTypes;
   mutable llvm::UniquingSet<RValueReferenceType, QualTypeBoolInfo>
       RValueReferenceTypes;
-  mutable llvm::FoldingSet<MemberPointerType> MemberPointerTypes;
+  mutable llvm::UniquingSet<MemberPointerType> MemberPointerTypes;
   mutable llvm::ContextualFoldingSet<ConstantArrayType, ASTContext &>
       ConstantArrayTypes;
-  mutable llvm::FoldingSet<IncompleteArrayType> IncompleteArrayTypes;
+  mutable llvm::UniquingSet<IncompleteArrayType> IncompleteArrayTypes;
   mutable std::vector<VariableArrayType*> VariableArrayTypes;
   mutable llvm::ContextualFoldingSet<DependentSizedArrayType, ASTContext &>
       DependentSizedArrayTypes;
@@ -271,14 +271,14 @@ class ASTContext : public RefCountedBase<ASTContext> {
       DependentSizedExtVectorTypes;
   mutable llvm::ContextualFoldingSet<DependentAddressSpaceType, ASTContext &>
       DependentAddressSpaceTypes;
-  mutable llvm::FoldingSet<VectorType> VectorTypes;
+  mutable llvm::UniquingSet<VectorType> VectorTypes;
   mutable llvm::ContextualFoldingSet<DependentVectorType, ASTContext &>
       DependentVectorTypes;
-  mutable llvm::FoldingSet<ConstantMatrixType> MatrixTypes;
-  mutable llvm::FoldingSet<CooperativeMatrixType> CooperativeMatrixTypes;
+  mutable llvm::UniquingSet<ConstantMatrixType> MatrixTypes;
+  mutable llvm::UniquingSet<CooperativeMatrixType> CooperativeMatrixTypes;
   mutable llvm::ContextualFoldingSet<DependentSizedMatrixType, ASTContext &>
       DependentSizedMatrixTypes;
-  mutable llvm::FoldingSet<FunctionNoProtoType> FunctionNoProtoTypes;
+  mutable llvm::UniquingSet<FunctionNoProtoType> FunctionNoProtoTypes;
   mutable llvm::ContextualFoldingSet<FunctionProtoType, ASTContext&>
     FunctionProtoTypes;
   mutable llvm::ContextualFoldingSet<DependentTypeOfExprType, ASTContext &>
@@ -300,14 +300,14 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable llvm::ContextualFoldingSet<TemplateSpecializationType, ASTContext&>
     TemplateSpecializationTypes;
   mutable llvm::UniquingSet<ParenType> ParenTypes{GeneralTypesLog2InitSize};
-  mutable llvm::FoldingSet<TagTypeFoldingSetPlaceholder> TagTypes;
-  mutable llvm::FoldingSet<FoldingSetPlaceholder<UnresolvedUsingType>>
+  mutable llvm::UniquingSet<TagTypeFoldingSetPlaceholder> TagTypes;
+  mutable llvm::UniquingSet<FoldingSetPlaceholder<UnresolvedUsingType>>
       UnresolvedUsingTypes;
-  mutable llvm::FoldingSet<UsingType> UsingTypes;
-  mutable llvm::FoldingSet<FoldingSetPlaceholder<TypedefType>> TypedefTypes;
-  mutable llvm::FoldingSet<DependentNameType> DependentNameTypes;
+  mutable llvm::UniquingSet<UsingType> UsingTypes;
+  mutable llvm::UniquingSet<FoldingSetPlaceholder<TypedefType>> TypedefTypes;
+  mutable llvm::UniquingSet<DependentNameType> DependentNameTypes;
   mutable llvm::UniquingSet<PackExpansionType> PackExpansionTypes;
-  mutable llvm::FoldingSet<ObjCObjectTypeImpl> ObjCObjectTypes;
+  mutable llvm::UniquingSet<ObjCObjectTypeImpl> ObjCObjectTypes;
   mutable llvm::UniquingSet<ObjCObjectPointerType> ObjCObjectPointerTypes;
   mutable llvm::UniquingSet<UnaryTransformType> UnaryTransformTypes;
   // An AutoType can have a dependency on another AutoType via its template
@@ -317,8 +317,8 @@ class ASTContext : public RefCountedBase<ASTContext> {
   // Keyed by an interned FoldingSetNodeIDRef rather than a FoldingSetNodeID to
   // avoid its large inline SmallVector in every bucket.
   mutable llvm::DenseMap<llvm::FoldingSetNodeIDRef, AutoType *> AutoTypes;
-  mutable llvm::FoldingSet<DeducedTemplateSpecializationType>
-    DeducedTemplateSpecializationTypes;
+  mutable llvm::UniquingSet<DeducedTemplateSpecializationType>
+      DeducedTemplateSpecializationTypes;
   mutable llvm::UniquingSet<AtomicType> AtomicTypes;
   mutable llvm::ContextualFoldingSet<AttributedType, ASTContext &>
       AttributedTypes;
@@ -326,18 +326,18 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable llvm::UniquingSet<BitIntType> BitIntTypes;
   mutable llvm::ContextualFoldingSet<DependentBitIntType, ASTContext &>
       DependentBitIntTypes;
-  mutable llvm::FoldingSet<BTFTagAttributedType> BTFTagAttributedTypes;
+  mutable llvm::UniquingSet<BTFTagAttributedType> BTFTagAttributedTypes;
   mutable llvm::UniquingSet<OverflowBehaviorType> OverflowBehaviorTypes;
   mutable llvm::ContextualFoldingSet<HLSLAttributedResourceType, ASTContext &>
       HLSLAttributedResourceTypes;
   llvm::FoldingSet<HLSLInlineSpirvType> HLSLInlineSpirvTypes;
 
-  mutable llvm::FoldingSet<CountAttributedType> CountAttributedTypes;
+  mutable llvm::UniquingSet<CountAttributedType> CountAttributedTypes;
 
-  mutable llvm::FoldingSet<QualifiedTemplateName> QualifiedTemplateNames;
-  mutable llvm::FoldingSet<DependentTemplateName> DependentTemplateNames;
-  mutable llvm::FoldingSet<SubstTemplateTemplateParmStorage>
-    SubstTemplateTemplateParms;
+  mutable llvm::UniquingSet<QualifiedTemplateName> QualifiedTemplateNames;
+  mutable llvm::UniquingSet<DependentTemplateName> DependentTemplateNames;
+  mutable llvm::UniquingSet<SubstTemplateTemplateParmStorage>
+      SubstTemplateTemplateParms;
   mutable llvm::ContextualFoldingSet<SubstTemplateTemplateParmPackStorage,
                                      ASTContext&>
     SubstTemplateTemplateParmPacks;
@@ -392,7 +392,7 @@ class ASTContext : public RefCountedBase<ASTContext> {
   llvm::DenseMap<const VarDecl *, BlockVarCopyInit> BlockVarCopyInits;
 
   /// Mapping from GUIDs to the corresponding MSGuidDecl.
-  mutable llvm::FoldingSet<MSGuidDecl> MSGuidDecls;
+  mutable llvm::UniquingSet<MSGuidDecl> MSGuidDecls;
 
   /// Mapping from APValues to the corresponding UnnamedGlobalConstantDecl.
   mutable llvm::FoldingSet<UnnamedGlobalConstantDecl>

@@ -18,6 +18,7 @@
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/OperatorKinds.h"
 #include "clang/Basic/OptionalUnsigned.h"
+#include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/PointerUnion.h"
@@ -25,6 +26,8 @@
 #include "llvm/Support/TrailingObjects.h"
 #include <cassert>
 #include <optional>
+#include <tuple>
+#include <utility>
 
 namespace clang {
 
@@ -495,11 +498,11 @@ public:
   TemplateTemplateParmDecl *getParameter() const;
   TemplateName getReplacement() const { return Replacement; }
 
-  void Profile(llvm::FoldingSetNodeID &ID);
-
-  static void Profile(llvm::FoldingSetNodeID &ID, TemplateName Replacement,
-                      Decl *AssociatedDecl, unsigned Index,
-                      UnsignedOrNone PackIndex, bool Final);
+  std::tuple<TemplateName, Decl *, unsigned, unsigned, unsigned>
+  getKey() const {
+    return {Replacement, getAssociatedDecl(), getIndex(),
+            getPackIndex().toInternalRepresentation(), getFinal()};
+  }
 };
 
 class DeducedTemplateStorage : public UncommonTemplateNameStorage,
@@ -636,16 +639,7 @@ public:
   /// Return the underlying template name.
   TemplateName getUnderlyingTemplate() const { return UnderlyingTemplate; }
 
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    Profile(ID, getQualifier(), hasTemplateKeyword(), UnderlyingTemplate);
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, NestedNameSpecifier NNS,
-                      bool TemplateKeyword, TemplateName TN) {
-    NNS.Profile(ID);
-    ID.AddBoolean(TemplateKeyword);
-    ID.AddPointer(TN.getAsVoidPointer());
-  }
+  auto getKey() const { return std::make_pair(Qualifier, UnderlyingTemplate); }
 };
 
 struct IdentifierOrOverloadedOperator {
@@ -667,7 +661,7 @@ struct IdentifierOrOverloadedOperator {
                                           : OO_None;
   }
 
-  void Profile(llvm::FoldingSetNodeID &ID) const;
+  uintptr_t getAsOpaqueValue() const { return PtrOrOp; }
 
   bool operator==(const IdentifierOrOverloadedOperator &Other) const {
     return PtrOrOp == Other.PtrOrOp;
@@ -711,16 +705,8 @@ public:
 
   TemplateNameDependence getDependence() const;
 
-  void Profile(llvm::FoldingSetNodeID &ID) const {
-    Profile(ID, getQualifier(), getName(), hasTemplateKeyword());
-  }
-
-  static void Profile(llvm::FoldingSetNodeID &ID, NestedNameSpecifier NNS,
-                      IdentifierOrOverloadedOperator Name,
-                      bool HasTemplateKeyword) {
-    NNS.Profile(ID);
-    ID.AddBoolean(HasTemplateKeyword);
-    Name.Profile(ID);
+  auto getKey() const {
+    return std::make_pair(Qualifier, Name.getAsOpaqueValue());
   }
 
   void print(raw_ostream &OS, const PrintingPolicy &Policy) const;
@@ -751,6 +737,15 @@ struct PointerLikeTypeTraits<clang::TemplateName> {
 
   // No bits are available!
   static constexpr int NumLowBitsAvailable = 0;
+};
+
+template <> struct DenseMapInfo<clang::TemplateName> {
+  static unsigned getHashValue(clang::TemplateName Val) {
+    return DenseMapInfo<void *>::getHashValue(Val.getAsVoidPointer());
+  }
+  static bool isEqual(clang::TemplateName LHS, clang::TemplateName RHS) {
+    return LHS == RHS;
+  }
 };
 
 } // namespace llvm.
