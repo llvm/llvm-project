@@ -350,6 +350,158 @@ exit:
   ret void
 }
 
+; Loads of src[3i + j.exit + {0,1,2}] in the outer latch, where j.exit is the
+; exit value of the inner IV. Its SCEV is an AddRec of the inner loop, but all
+; lanes leave the inner loop at the same iteration, so the loads have
+; outer-loop stride 3.
+define void @load_group_with_inner_exit_value(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'load_group_with_inner_exit_value'
+; CHECK:      INTERLEAVE-GROUP with factor 3, ir<%p0>
+; CHECK:        ir<%v0> = load from index 0
+; CHECK:        ir<%v1> = load from index 1
+; CHECK:        ir<%v2> = load from index 2
+; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]
+  %j.next = add nuw nsw i64 %j, 1
+  %ec = icmp eq i64 %j.next, %M
+  br i1 %ec, label %outer.latch, label %inner
+
+outer.latch:
+  %j.lcssa = phi i64 [ %j.next, %inner ]
+  %i3 = mul nsw i64 %i, 3
+  %idx = add nsw i64 %i3, %j.lcssa
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %idx
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %p2 = getelementptr inbounds i8, ptr %p0, i64 8
+  %v0 = load i32, ptr %p0, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %v2 = load i32, ptr %p2, align 4
+  %s01 = add i32 %v0, %v1
+  %s = add i32 %s01, %v2
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  store i32 %s, ptr %gep.dst, align 4
+  %i.next = add nuw nsw i64 %i, 1
+  %oec = icmp eq i64 %i.next, %N
+  br i1 %oec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; Loads of src[2i + j.exit + {0,1}] in the outer latch, where the step of the
+; innermost IV j is the IV %k of the middle loop.
+define void @load_group_with_inner_exit_value_middle_step(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'load_group_with_inner_exit_value_middle_step'
+; CHECK:      INTERLEAVE-GROUP with factor 2, ir<%p0>
+; CHECK:        ir<%v0> = load from index 0
+; CHECK:        ir<%v1> = load from index 1
+; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  br label %middle.header
+
+middle.header:
+  %k = phi i64 [ 0, %outer.header ], [ %k.next, %middle.latch ]
+  br label %inner
+
+inner:
+  %c = phi i64 [ 0, %middle.header ], [ %c.next, %inner ]
+  %j = phi i64 [ 0, %middle.header ], [ %j.next, %inner ]
+  %j.next = add nsw i64 %j, %k
+  %c.next = add nuw nsw i64 %c, 1
+  %ec = icmp eq i64 %c.next, %M
+  br i1 %ec, label %middle.latch, label %inner
+
+middle.latch:
+  %j.lcssa = phi i64 [ %j.next, %inner ]
+  %k.next = add nuw nsw i64 %k, 1
+  %mec = icmp eq i64 %k.next, %M
+  br i1 %mec, label %outer.latch, label %middle.header
+
+outer.latch:
+  %j.lcssa2 = phi i64 [ %j.lcssa, %middle.latch ]
+  %i2 = mul nsw i64 %i, 2
+  %idx = add nsw i64 %i2, %j.lcssa2
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %idx
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %v0 = load i32, ptr %p0, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %s = add i32 %v0, %v1
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  store i32 %s, ptr %gep.dst, align 4
+  %i.next = add nuw nsw i64 %i, 1
+  %oec = icmp eq i64 %i.next, %N
+  br i1 %oec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; Loads of src[2i + k.exit + j.exit + {0,1}] in the outer latch: an AddRec of
+; the innermost loop whose start is an AddRec of the middle loop.
+define void @load_group_with_inner_exit_value_three_loops(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'load_group_with_inner_exit_value_three_loops'
+; CHECK:      INTERLEAVE-GROUP with factor 2, ir<%p0>
+; CHECK:        ir<%v0> = load from index 0
+; CHECK:        ir<%v1> = load from index 1
+; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  br label %middle.header
+
+middle.header:
+  %k = phi i64 [ 0, %outer.header ], [ %k.next, %middle.latch ]
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %middle.header ], [ %j.next, %inner ]
+  %j.next = add nuw nsw i64 %j, 1
+  %ec = icmp eq i64 %j.next, %M
+  br i1 %ec, label %middle.latch, label %inner
+
+middle.latch:
+  %j.lcssa = phi i64 [ %j.next, %inner ]
+  %kj = add nsw i64 %k, %j.lcssa
+  %k.next = add nuw nsw i64 %k, 1
+  %mec = icmp eq i64 %k.next, %M
+  br i1 %mec, label %outer.latch, label %middle.header
+
+outer.latch:
+  %kj.lcssa = phi i64 [ %kj, %middle.latch ]
+  %i2 = mul nsw i64 %i, 2
+  %idx = add nsw i64 %i2, %kj.lcssa
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %idx
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %v0 = load i32, ptr %p0, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %s = add i32 %v0, %v1
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  store i32 %s, ptr %gep.dst, align 4
+  %i.next = add nuw nsw i64 %i, 1
+  %oec = icmp eq i64 %i.next, %N
+  br i1 %oec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
 ; Negative tests.
 
 ; A call that may write memory is between the loads and between the stores,
@@ -642,6 +794,88 @@ outer.latch:
   %i.next = add nuw nsw i64 %i, 1
   %outer.ec = icmp eq i64 %i.next, %N
   br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; Loads of src[i + j.exit + {0,1}] in the outer latch, where the inner step is
+; %i. The exit value differs between lanes, so no group is formed.
+define void @no_group_inner_exit_value_varies_across_lanes(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'no_group_inner_exit_value_varies_across_lanes'
+; CHECK:      WIDEN ir<%v0> = load ir<%p0>, align 4
+; CHECK:      WIDEN ir<%v1> = load ir<%p1>, align 4
+; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  br label %inner
+
+inner:
+  %c = phi i64 [ 0, %outer.header ], [ %c.next, %inner ]
+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]
+  %j.next = add nsw i64 %j, %i
+  %c.next = add nuw nsw i64 %c, 1
+  %ec = icmp eq i64 %c.next, %M
+  br i1 %ec, label %outer.latch, label %inner
+
+outer.latch:
+  %j.lcssa = phi i64 [ %j.next, %inner ]
+  %idx = add nsw i64 %i, %j.lcssa
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %idx
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %v0 = load i32, ptr %p0, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %s = add i32 %v0, %v1
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  store i32 %s, ptr %gep.dst, align 4
+  %i.next = add nuw nsw i64 %i, 1
+  %oec = icmp eq i64 %i.next, %N
+  br i1 %oec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; Loads of src[3i + j.exit + {0,2}] in the outer latch. A group with a gap
+; requires non-wrapping pointers; %p0 and %p2 are inbounds, but %p.outer may
+; wrap in the outer loop.
+define void @no_group_with_gap_inner_exit_value_may_wrap(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'no_group_with_gap_inner_exit_value_may_wrap'
+; CHECK:      WIDEN ir<%v0> = load ir<%p0>, align 4
+; CHECK:      WIDEN ir<%v2> = load ir<%p2>, align 4
+; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %i3 = mul i64 %i, 3
+  %p.outer = getelementptr i32, ptr %src, i64 %i3
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]
+  %j.next = add nuw nsw i64 %j, 1
+  %ec = icmp eq i64 %j.next, %M
+  br i1 %ec, label %outer.latch, label %inner
+
+outer.latch:
+  %j.lcssa = phi i64 [ %j.next, %inner ]
+  %p0 = getelementptr inbounds i32, ptr %p.outer, i64 %j.lcssa
+  %p2 = getelementptr inbounds i8, ptr %p0, i64 8
+  %v0 = load i32, ptr %p0, align 4
+  %v2 = load i32, ptr %p2, align 4
+  %s = add i32 %v0, %v2
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  store i32 %s, ptr %gep.dst, align 4
+  %i.next = add nuw nsw i64 %i, 1
+  %oec = icmp eq i64 %i.next, %N
+  br i1 %oec, label %exit, label %outer.header, !llvm.loop !0
 
 exit:
   ret void
