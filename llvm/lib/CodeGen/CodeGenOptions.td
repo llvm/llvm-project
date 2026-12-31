@@ -477,6 +477,22 @@ defm : OptionalValueField<"bounded-memset-inline-size", "uint64_t",
 defm : OptionalValueField<"mem-intrinsic-expand-size", "int64_t",
   "Set minimum mem intrinsic size to expand in IR">;
 
+// RegAllocGreedy.cpp
+// A value that is live across many blocks but used in only a few of them is
+// cheap to keep in memory and reload where it is used. A region split that
+// keeps it in a register through most of its live range ties up that register
+// for values that are used there, which then spill or need copies.
+defm : ValueField<"greedy-sparse-split-density-pct", "unsigned", "5",
+  "A value is sparsely used if it has uses in fewer than this percent of the "
+  "blocks it is live in (0 = off)">;
+defm : ValueField<"greedy-sparse-split-region-pct", "unsigned", "25",
+  "Reject a region split of a sparsely used value that keeps it in a register "
+  "through more than this percent of the blocks of its live range where it is "
+  "unused">;
+defm : ValueField<"greedy-sparse-split-min-blocks", "unsigned", "256",
+  "Only treat values whose live range spans at least this many blocks as "
+  "sparsely used">;
+
 // RegisterCoalescer.cpp
 // Temporary flag to test global copy optimization.
 defm : OptionalBoolField<"join-globalcopies",
