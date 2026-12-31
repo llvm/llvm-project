@@ -807,6 +807,8 @@ private:
   /// Convenience function to get the file debug info descriptor for the input
   /// location.
   llvm::DIFile *getOrCreateFile(SourceLocation Loc);
+  llvm::DIFile *getOrCreateFile(StringRef FileName, FileID FID,
+                                SourceLocation Loc);
 
   /// Note that \p F was created for a location in \p FID.
   void recordDIFileSource(const llvm::DIFile *F, FileID FID);
