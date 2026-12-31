@@ -273,8 +273,18 @@ StringRef llvm::AMDGPU::getSubArchName(Triple::SubArchType SubArch) {
       [AMDGPUSubArchTripleNameOffsets[SubArch - Triple::FirstAMDGPUSubArch]];
 }
 
-void llvm::AMDGPU::printSupportedSubArches(raw_ostream &OS,
-                                           Triple::SubArchType Filter) {
+/// Returns true if the OS in \p TT supports \p SubArch.
+static bool isSubArchSupportedByOS(const Triple &TT,
+                                   Triple::SubArchType SubArch) {
+  // HSA requires flat addressing, which gfx6 does not have.
+  //
+  // TODO: gfx7 and gfx8 are no longer officially supported by current drivers,
+  // but this should be a versioned check.
+  return TT.getOS() != Triple::AMDHSA ||
+         AMDGPU::getMajorSubArch(SubArch) != Triple::AMDGPUSubArch6;
+}
+
+void llvm::AMDGPU::printSupportedSubArches(raw_ostream &OS, const Triple &TT) {
   struct Row {
     StringRef Name;
     StringRef Features;
@@ -282,6 +292,7 @@ void llvm::AMDGPU::printSupportedSubArches(raw_ostream &OS,
     StringRef Processor = "-";
   };
 
+  Triple::SubArchType Filter = TT.getSubArch();
   SmallVector<Row, NumAMDGPUSubArches> Rows;
   size_t NameWidth = 0;
   size_t FeaturesWidth = 0;
@@ -291,6 +302,9 @@ void llvm::AMDGPU::printSupportedSubArches(raw_ostream &OS,
         static_cast<Triple::SubArchType>(Triple::FirstAMDGPUSubArch + I);
     if (Filter != Triple::NoSubArch && SubArch != Filter &&
         AMDGPUMajorFamilies[I] != Filter)
+      continue;
+
+    if (!isSubArchSupportedByOS(TT, SubArch))
       continue;
 
     Row R;

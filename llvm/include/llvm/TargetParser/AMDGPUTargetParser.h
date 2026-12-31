@@ -123,11 +123,10 @@ LLVM_ABI StringRef getArchNameFromSubArch(Triple::SubArchType SubArch);
 /// AMDGPUSubArch900 -> "amdgpu9.00". Returns "amdgpu" for NoSubArch.
 LLVM_ABI StringRef getSubArchName(Triple::SubArchType SubArch);
 
-/// Print the output of --print-supported-subarches. If \p Filter is a subarch,
-/// only print it and the subarches it covers.
-LLVM_ABI void
-printSupportedSubArches(raw_ostream &OS,
-                        Triple::SubArchType Filter = Triple::NoSubArch);
+/// Print the output of --print-supported-subarches for \p TT. If \p TT has a
+/// subarch, only print it and the subarches it covers. Subarches the OS does
+/// not support are skipped.
+LLVM_ABI void printSupportedSubArches(raw_ostream &OS, const Triple &TT);
 
 LLVM_ABI StringRef getCanonicalArchName(const Triple &T, StringRef Arch);
 LLVM_ABI GPUKind parseArchAMDGCN(StringRef CPU);

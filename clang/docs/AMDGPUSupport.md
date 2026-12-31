@@ -30,8 +30,8 @@ use it instead of hardcoding the list.
 
 ```console
 $ clang --target=amdgpu-amd-amdhsa --print-supported-subarches
-amdgpu6       wavefrontsize64                  amdgpu6       -
-amdgpu6.00    wavefrontsize64                  amdgpu6       gfx600
+amdgpu7       wavefrontsize64                  amdgpu7       -
+amdgpu7.00    wavefrontsize64                  amdgpu7       gfx700
 ...
 amdgpu9       wavefrontsize64                  amdgpu9       gfx9-generic
 amdgpu9.00    wavefrontsize64                  amdgpu9       gfx900
@@ -77,6 +77,9 @@ amdgpu9.4   wavefrontsize64  amdgpu9.4  gfx9-4-generic
 amdgpu9.42  wavefrontsize64  amdgpu9.4  gfx942
 amdgpu9.50  wavefrontsize64  amdgpu9.4  gfx950
 ```
+
+Subarchitectures not supported by the triple's OS are omitted. For
+example, `amdhsa` does not support `amdgpu6`.
 
 The option is an error for other targets, and for a subarchitecture
 the compiler does not know.

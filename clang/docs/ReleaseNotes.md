@@ -1812,9 +1812,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Removed support for the `r600` target (TeraScale GPUs), including the
   `__R600__` predefined macro and the `__builtin_r600_*` builtins.
 
-- Added `--print-supported-subarches`, which lists the AMDGPU
-  subarchitectures with their supported wavefront sizes, major
-  subarchitectures and processor names.
+- Added `--print-supported-subarches` to list the AMDGPU subarchitectures
+  supported for a target triple.
 
 #### BPF Support
 

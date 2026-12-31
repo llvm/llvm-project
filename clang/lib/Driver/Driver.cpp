@@ -2912,7 +2912,7 @@ bool Driver::HandleImmediateArgs(Compilation &C) {
       return false;
     }
 
-    llvm::AMDGPU::printSupportedSubArches(llvm::outs(), TT.getSubArch());
+    llvm::AMDGPU::printSupportedSubArches(llvm::outs(), TT);
     return false;
   }
 
