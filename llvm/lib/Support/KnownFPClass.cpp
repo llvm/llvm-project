@@ -793,6 +793,43 @@ KnownFPClass KnownFPClass::fsub(const APFloat &LHS,
   return fadd_constant(LHS, KnownRHS_, RM, Mode, MayBeNSZ, /*NegateRHS=*/true);
 }
 
+KnownFPClass KnownFPClass::fsub_self(const KnownFPClass &KnownSrc_,
+                                     RoundingMode RM, DenormalMode Mode,
+                                     bool MayBeNSZ) {
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
+  KnownFPClass Known;
+
+  Known.knownNot(fcInf | fcNormal | fcSubnormal);
+
+  Known.propagateNonSNaN(KnownSrc);
+
+  if (KnownSrc.isKnownNever(fcNan | fcInf))
+    Known.knownNot(fcNan);
+
+  if (KnownSrc.isKnownNever(fcFinite))
+    Known.knownNot(fcZero);
+
+  if (!MayBeNSZ || KnownSrc.isKnownNever(fcZero)) {
+    switch (RM) {
+    case RoundingMode::NearestTiesToEven:
+    case RoundingMode::NearestTiesToAway:
+    case RoundingMode::TowardZero:
+    case RoundingMode::TowardPositive:
+      Known.knownNot(fcNegZero);
+      break;
+    case RoundingMode::TowardNegative:
+      Known.knownNot(fcPosZero);
+      break;
+    default:
+      break;
+    }
+  }
+  return Known;
+}
+
 KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS_,
                                 const KnownFPClass &KnownRHS_,
                                 DenormalMode Mode) {
