@@ -513,6 +513,9 @@ protected:
   /// directive is present.
   bool HasRequiresUnifiedSharedMemory = false;
 
+  /// Record that unified shared memory is required.
+  void setRequiresUnifiedSharedMemory();
+
   /// Atomic ordering from the omp requires directive.
   llvm::AtomicOrdering RequiresAtomicOrdering = llvm::AtomicOrdering::Monotonic;
 
