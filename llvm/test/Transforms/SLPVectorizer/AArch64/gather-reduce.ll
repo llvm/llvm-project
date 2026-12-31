@@ -5,8 +5,9 @@
 target datalayout = "e-m:e-i64:64-i128:128-n32:64-S128"
 target triple = "aarch64--linux-gnu"
 
-; These tests check that we vectorize the index calculations in the
-; gather-reduce pattern shown below. We check cases having i32 and i64
+; These tests check the index calculations in the gather-reduce pattern shown
+; below. The indices feed loads and stay scalar, vectorizing their calculations
+; gains less than extracting them costs. We check cases having i32 and i64
 ; subtraction.
 ;
 ; int gather_reduce_8x16(short *a, short *b, short *g, int n) {

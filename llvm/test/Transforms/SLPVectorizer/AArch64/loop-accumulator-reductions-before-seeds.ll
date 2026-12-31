@@ -14,7 +14,7 @@ define void @soa_accumulators(ptr %r, ptr %x, ptr %y, i32 %n, ptr %out) {
 ; CHECK:       [[FOR_BODY_PREHEADER]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = zext nneg i32 [[N]] to i64
 ; CHECK-NEXT:    [[TMP12:%.*]] = insertelement <2 x i32> poison, i32 [[N]], i64 0
-; CHECK-NEXT:    [[TMP40:%.*]] = shufflevector <2 x i32> [[TMP12]], <2 x i32> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP41:%.*]] = shufflevector <2 x i32> [[TMP12]], <2 x i32> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK:       [[FOR_COND_CLEANUP_LOOPEXIT:.*]]:
 ; CHECK-NEXT:    [[TMP1:%.*]] = fadd fast <2 x float> [[TMP38:%.*]], [[TMP39:%.*]]
@@ -38,19 +38,19 @@ define void @soa_accumulators(ptr %r, ptr %x, ptr %y, i32 %n, ptr %out) {
 ; CHECK-NEXT:    [[ARRAYIDX9:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[TMP10]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = insertelement <2 x i64> poison, i64 [[INDVARS_IV]], i64 0
 ; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <2 x i64> [[TMP13]], <2 x i64> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP41:%.*]] = or disjoint <2 x i64> [[TMP14]], <i64 2, i64 3>
+; CHECK-NEXT:    [[TMP15:%.*]] = or disjoint <2 x i64> [[TMP14]], <i64 2, i64 3>
 ; CHECK-NEXT:    [[TMP11:%.*]] = or disjoint i64 [[INDVARS_IV]], 2
 ; CHECK-NEXT:    [[ARRAYIDX21:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[TMP11]]
 ; CHECK-NEXT:    [[ARRAYIDX41:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[ARRAYIDX47:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[TMP11]]
 ; CHECK-NEXT:    [[ARRAYIDX52:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[ARRAYIDX58:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[TMP11]]
-; CHECK-NEXT:    [[CMP29:%.*]] = icmp samesign ult i64 [[TMP10]], [[TMP0]]
-; CHECK-NEXT:    [[TMP15:%.*]] = load i8, ptr [[ARRAYIDX9]], align 1
-; CHECK-NEXT:    [[CMP35:%.*]] = icmp eq i8 [[TMP15]], 0
-; CHECK-NEXT:    [[AND37169:%.*]] = and i1 [[CMP29]], [[CMP35]]
-; CHECK-NEXT:    [[TMP42:%.*]] = zext <2 x i32> [[TMP40]] to <2 x i64>
-; CHECK-NEXT:    [[TMP43:%.*]] = icmp samesign ult <2 x i64> [[TMP41]], [[TMP42]]
+; CHECK-NEXT:    [[CMP30:%.*]] = icmp samesign ult i64 [[TMP10]], [[TMP0]]
+; CHECK-NEXT:    [[TMP40:%.*]] = load i8, ptr [[ARRAYIDX9]], align 1
+; CHECK-NEXT:    [[CMP36:%.*]] = icmp eq i8 [[TMP40]], 0
+; CHECK-NEXT:    [[AND37170:%.*]] = and i1 [[CMP30]], [[CMP36]]
+; CHECK-NEXT:    [[TMP42:%.*]] = zext <2 x i32> [[TMP41]] to <2 x i64>
+; CHECK-NEXT:    [[TMP43:%.*]] = icmp samesign ult <2 x i64> [[TMP15]], [[TMP42]]
 ; CHECK-NEXT:    [[TMP44:%.*]] = load <2 x i8>, ptr [[ARRAYIDX21]], align 1
 ; CHECK-NEXT:    [[TMP45:%.*]] = icmp eq <2 x i8> [[TMP44]], zeroinitializer
 ; CHECK-NEXT:    [[TMP28:%.*]] = and <2 x i1> [[TMP43]], [[TMP45]]
@@ -62,7 +62,7 @@ define void @soa_accumulators(ptr %r, ptr %x, ptr %y, i32 %n, ptr %out) {
 ; CHECK-NEXT:    [[TMP21:%.*]] = shufflevector <2 x i1> [[TMP20]], <2 x i1> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP22:%.*]] = shufflevector <2 x float> [[TMP16]], <2 x float> [[TMP18]], <2 x i32> <i32 0, i32 2>
 ; CHECK-NEXT:    [[TMP23:%.*]] = select <2 x i1> [[TMP21]], <2 x float> [[TMP22]], <2 x float> zeroinitializer
-; CHECK-NEXT:    [[TMP24:%.*]] = insertelement <2 x i1> poison, i1 [[AND37169]], i64 0
+; CHECK-NEXT:    [[TMP24:%.*]] = insertelement <2 x i1> poison, i1 [[AND37170]], i64 0
 ; CHECK-NEXT:    [[TMP25:%.*]] = shufflevector <2 x i1> [[TMP24]], <2 x i1> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP26:%.*]] = shufflevector <2 x float> [[TMP16]], <2 x float> [[TMP18]], <2 x i32> <i32 1, i32 3>
 ; CHECK-NEXT:    [[TMP27:%.*]] = select <2 x i1> [[TMP25]], <2 x float> [[TMP26]], <2 x float> zeroinitializer
@@ -211,19 +211,19 @@ define void @soa_accumulators_phis(ptr %r, ptr %x, ptr %y, i32 %n, ptr %o0, ptr 
 ; CHECK-NEXT:    [[ARRAYIDX9:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[TMP12]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = insertelement <2 x i64> poison, i64 [[INDVARS_IV]], i64 0
 ; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <2 x i64> [[TMP15]], <2 x i64> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP42:%.*]] = or disjoint <2 x i64> [[TMP16]], <i64 2, i64 3>
+; CHECK-NEXT:    [[TMP17:%.*]] = or disjoint <2 x i64> [[TMP16]], <i64 2, i64 3>
 ; CHECK-NEXT:    [[TMP13:%.*]] = or disjoint i64 [[INDVARS_IV]], 2
 ; CHECK-NEXT:    [[ARRAYIDX21:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[TMP13]]
 ; CHECK-NEXT:    [[ARRAYIDX41:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[ARRAYIDX47:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[TMP13]]
 ; CHECK-NEXT:    [[ARRAYIDX52:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[ARRAYIDX58:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[TMP13]]
-; CHECK-NEXT:    [[CMP29:%.*]] = icmp samesign ult i64 [[TMP12]], [[TMP0]]
-; CHECK-NEXT:    [[TMP17:%.*]] = load i8, ptr [[ARRAYIDX9]], align 1
-; CHECK-NEXT:    [[CMP35:%.*]] = icmp eq i8 [[TMP17]], 0
-; CHECK-NEXT:    [[AND37166:%.*]] = and i1 [[CMP29]], [[CMP35]]
+; CHECK-NEXT:    [[CMP30:%.*]] = icmp samesign ult i64 [[TMP12]], [[TMP0]]
+; CHECK-NEXT:    [[TMP42:%.*]] = load i8, ptr [[ARRAYIDX9]], align 1
+; CHECK-NEXT:    [[CMP36:%.*]] = icmp eq i8 [[TMP42]], 0
+; CHECK-NEXT:    [[AND37167:%.*]] = and i1 [[CMP30]], [[CMP36]]
 ; CHECK-NEXT:    [[TMP43:%.*]] = zext <2 x i32> [[TMP6]] to <2 x i64>
-; CHECK-NEXT:    [[TMP44:%.*]] = icmp samesign ult <2 x i64> [[TMP42]], [[TMP43]]
+; CHECK-NEXT:    [[TMP44:%.*]] = icmp samesign ult <2 x i64> [[TMP17]], [[TMP43]]
 ; CHECK-NEXT:    [[TMP45:%.*]] = load <2 x i8>, ptr [[ARRAYIDX21]], align 1
 ; CHECK-NEXT:    [[TMP46:%.*]] = icmp eq <2 x i8> [[TMP45]], zeroinitializer
 ; CHECK-NEXT:    [[TMP30:%.*]] = and <2 x i1> [[TMP44]], [[TMP46]]
@@ -235,7 +235,7 @@ define void @soa_accumulators_phis(ptr %r, ptr %x, ptr %y, i32 %n, ptr %o0, ptr 
 ; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <2 x i1> [[TMP22]], <2 x i1> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP24:%.*]] = shufflevector <2 x float> [[TMP18]], <2 x float> [[TMP20]], <2 x i32> <i32 0, i32 2>
 ; CHECK-NEXT:    [[TMP25:%.*]] = select <2 x i1> [[TMP23]], <2 x float> [[TMP24]], <2 x float> zeroinitializer
-; CHECK-NEXT:    [[TMP26:%.*]] = insertelement <2 x i1> poison, i1 [[AND37166]], i64 0
+; CHECK-NEXT:    [[TMP26:%.*]] = insertelement <2 x i1> poison, i1 [[AND37167]], i64 0
 ; CHECK-NEXT:    [[TMP27:%.*]] = shufflevector <2 x i1> [[TMP26]], <2 x i1> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP28:%.*]] = shufflevector <2 x float> [[TMP18]], <2 x float> [[TMP20]], <2 x i32> <i32 1, i32 3>
 ; CHECK-NEXT:    [[TMP29:%.*]] = select <2 x i1> [[TMP27]], <2 x float> [[TMP28]], <2 x float> zeroinitializer
