@@ -3920,8 +3920,9 @@ void ObjectFileMachO::GetAllArchSpecs(const llvm::MachO::mach_header &header,
     case llvm::MachO::LC_VERSION_MIN_WATCHOS: {
       if (load_cmd.cmdsize != sizeof(version_min))
         break;
-      if (data.ExtractBytes(cmd_offset, sizeof(version_min),
-                            data.GetByteOrder(), &version_min) == 0)
+      lldb::offset_t field_offset = cmd_offset;
+      if (!data.GetU32(&field_offset, &version_min,
+                       sizeof(version_min) / sizeof(uint32_t)))
         break;
       MinOS min_os(version_min.version);
       llvm::SmallString<32> os_name;
@@ -3969,8 +3970,9 @@ void ObjectFileMachO::GetAllArchSpecs(const llvm::MachO::mach_header &header,
           // Malformed load command.
           break;
         }
-        if (data.ExtractBytes(cmd_offset, sizeof(build_version),
-                              data.GetByteOrder(), &build_version) == 0)
+        lldb::offset_t field_offset = cmd_offset;
+        if (!data.GetU32(&field_offset, &build_version,
+                         sizeof(build_version) / sizeof(uint32_t)))
           break;
         MinOS min_os(build_version.minos);
         OSEnv os_env(build_version.platform);
