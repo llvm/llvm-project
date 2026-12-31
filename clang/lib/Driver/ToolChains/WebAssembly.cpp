@@ -133,9 +133,12 @@ void wasm::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(Args.MakeArgString(ToolChain.GetProgramPath("wasm-ld")));
   }
 
-  Args.addAllArgs(CmdArgs, {options::OPT_L, options::OPT_u});
+  Args.addAllArgs(CmdArgs, {options::OPT_L, options::OPT_t, options::OPT_u});
 
   ToolChain.AddFilePathLibArgs(Args, CmdArgs);
+
+  const bool IsShared = Args.hasArg(options::OPT_shared);
+  const bool IsStatic = Args.hasArg(options::OPT_static);
 
   bool IsCommand = true;
   const char *Crt1;
@@ -143,7 +146,7 @@ void wasm::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 
   // When -shared is specified, use the reactor exec model unless
   // specified otherwise.
-  if (Args.hasArg(options::OPT_shared))
+  if (IsShared)
     IsCommand = false;
 
   if (const Arg *A = Args.getLastArg(options::OPT_mexec_model_EQ)) {
@@ -180,8 +183,17 @@ void wasm::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(Args.MakeArgString(Entry));
   }
 
-  if (Args.hasArg(options::OPT_shared))
-    CmdArgs.push_back(Args.MakeArgString("-shared"));
+  if (IsShared)
+    CmdArgs.push_back("-shared");
+  if (IsStatic) {
+    CmdArgs.push_back("-static");
+  } else if (!Args.hasArg(options::OPT_r)) {
+    if (Args.hasArg(options::OPT_rdynamic))
+      CmdArgs.push_back("-export-dynamic");
+    if (!IsShared && Args.hasFlag(options::OPT_pie, options::OPT_no_pie,
+                                  ToolChain.isPIEDefault(Args)))
+      CmdArgs.push_back("-pie");
+  }
 
   AddLinkerInputs(ToolChain, Inputs, Args, CmdArgs, JA);
 
@@ -192,8 +204,15 @@ void wasm::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("--shared-memory");
 
   if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs)) {
-    if (ToolChain.ShouldLinkCXXStdlib(Args))
+    if (ToolChain.ShouldLinkCXXStdlib(Args)) {
+      bool OnlyLibstdcxxStatic =
+          Args.hasArg(options::OPT_static_libstdcxx) && !IsStatic;
+      if (OnlyLibstdcxxStatic)
+        CmdArgs.push_back("-Bstatic");
       ToolChain.AddCXXStdlibLibArgs(Args, CmdArgs);
+      if (OnlyLibstdcxxStatic)
+        CmdArgs.push_back("-Bdynamic");
+    }
 
     if (WantsPthread(ToolChain.getTriple(), Args))
       CmdArgs.push_back("-lpthread");
