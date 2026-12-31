@@ -524,13 +524,13 @@ class XForm_tlbws<bits<6> opcode, bits<10> xo, dag OOL, dag IOL, string asmstr,
   : I<opcode, OOL, IOL, asmstr, itin> {
   bits<5> RST;
   bits<5> RA;
-  bits<1> WS;
+  bits<5> WS;
 
   let Pattern = pattern;
 
   let Inst{6...10}  = RST;
   let Inst{11...15} = RA;
-  let Inst{20}    = WS;
+  let Inst{16...20} = WS;
   let Inst{21...30} = xo;
   let Inst{31}    = 0;
 }

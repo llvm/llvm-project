@@ -16,6 +16,9 @@
 # CHECK-BE: tlbrelo 2, 3                     # encoding: [0x7c,0x43,0x0f,0x64]
 # CHECK-LE: tlbrelo 2, 3                     # encoding: [0x64,0x0f,0x43,0x7c]
             tlbre %r2, %r3, 1
+# CHECK-BE: tlbre 2, 3, 2                    # encoding: [0x7c,0x43,0x17,0x64]
+# CHECK-LE: tlbre 2, 3, 2                    # encoding: [0x64,0x17,0x43,0x7c]
+            tlbre %r2, %r3, 2
 # CHECK-BE: tlbrehi 2, 3                     # encoding: [0x7c,0x43,0x07,0x64]
 # CHECK-LE: tlbrehi 2, 3                     # encoding: [0x64,0x07,0x43,0x7c]
             tlbrehi %r2, %r3
@@ -29,6 +32,9 @@
 # CHECK-BE: tlbwelo 2, 3                     # encoding: [0x7c,0x43,0x0f,0xa4]
 # CHECK-LE: tlbwelo 2, 3                     # encoding: [0xa4,0x0f,0x43,0x7c]
             tlbwe %r2, %r3, 1
+# CHECK-BE: tlbwe 2, 3, 2                    # encoding: [0x7c,0x43,0x17,0xa4]
+# CHECK-LE: tlbwe 2, 3, 2                    # encoding: [0xa4,0x17,0x43,0x7c]
+            tlbwe %r2, %r3, 2
 # CHECK-BE: tlbwehi 2, 3                     # encoding: [0x7c,0x43,0x07,0xa4]
 # CHECK-LE: tlbwehi 2, 3                     # encoding: [0xa4,0x07,0x43,0x7c]
             tlbwehi %r2, %r3

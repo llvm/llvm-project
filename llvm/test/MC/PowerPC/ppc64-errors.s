@@ -132,6 +132,16 @@ pstxv 1, 32(1), 1
 # CHECK-NEXT: dcbf 0, 1, 8
               dcbf 0, 1, 8
 
+# Unsigned 5-bit immediate operands
+
+# CHECK: error: invalid operand for instruction
+# CHECK-NEXT: tlbre 2, 3, 32
+              tlbre 2, 3, 32
+
+# CHECK: error: invalid operand for instruction
+# CHECK-NEXT: tlbwe 2, 3, 32
+              tlbwe 2, 3, 32
+
 # Signed 16-bit immediate operands
 
 # CHECK: error: invalid operand for instruction
