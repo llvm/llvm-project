@@ -2244,6 +2244,7 @@ class LSRInstance {
 
   void CollectLoopInvariantFixupsAndFormulae();
 
+  static constexpr unsigned MaxReassociationDepth = 3;
   void GenerateReassociations(LSRUse &LU, unsigned LUIdx, Formula Base,
                               unsigned Depth = 0);
 
@@ -4026,12 +4027,24 @@ void LSRInstance::GenerateReassociationsImpl(LSRUse &LU, unsigned LUIdx,
   if (AddOps.size() == 1)
     return;
 
+  // Charge an extra level of recursion for every factor of 16 in the
+  // number of operands.
+  const unsigned WidthCost = Log2_32(AddOps.size()) >> 2;
+  const unsigned NextDepth = Depth + 1 + WidthCost;
+
   for (SmallVectorImpl<const SCEV *>::const_iterator J = AddOps.begin(),
                                                      JE = AddOps.end();
        J != JE; ++J) {
     // Loop-variant "unknown" values are uninteresting; we won't be able to
     // do anything meaningful with them.
     if (isa<SCEVUnknown>(*J) && !SE.isLoopInvariant(*J, L))
+      continue;
+
+    // On the last reassociation level, avoid rebuilding the sum for each
+    // invariant term. Still allow pointer bases to be split off for index
+    // reuse and constants to be folded into immediates.
+    if (NextDepth >= MaxReassociationDepth && !isa<SCEVConstant>(*J) &&
+        !(*J)->getType()->isPointerTy() && SE.isLoopInvariant(*J, L))
       continue;
 
     // Don't pull a constant into a register if the constant could be folded
@@ -4092,14 +4105,7 @@ void LSRInstance::GenerateReassociationsImpl(LSRUse &LU, unsigned LUIdx,
     F.canonicalize(*L);
 
     if (InsertFormula(LU, LUIdx, F))
-      // If that formula hadn't been seen before, recurse to find more like
-      // it.
-      // Add check on Log16(AddOps.size()) - same as Log2_32(AddOps.size()) >> 2)
-      // Because just Depth is not enough to bound compile time.
-      // This means that every time AddOps.size() is greater 16^x we will add
-      // x to Depth.
-      GenerateReassociations(LU, LUIdx, LU.Formulae.back(),
-                             Depth + 1 + (Log2_32(AddOps.size()) >> 2));
+      GenerateReassociations(LU, LUIdx, LU.Formulae.back(), NextDepth);
   }
 }
 
@@ -4108,7 +4114,7 @@ void LSRInstance::GenerateReassociations(LSRUse &LU, unsigned LUIdx,
                                          Formula Base, unsigned Depth) {
   assert(Base.isCanonical(*L) && "Input must be in the canonical form");
   // Arbitrarily cap recursion to protect compile time.
-  if (Depth >= 3)
+  if (Depth >= MaxReassociationDepth)
     return;
 
   for (size_t i = 0, e = Base.BaseRegs.size(); i != e; ++i)
