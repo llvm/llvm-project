@@ -363,7 +363,7 @@ PerfReaderBase::create(ProfiledBinary *Binary, InputFile &Input,
   if (Input.Format == InputFormat::UnsymbolizedProfile) {
     PerfReader.reset(
         new UnsymbolizedProfileReader(Binary, Input.InputFilePath));
-    return PerfReader;
+    return std::move(PerfReader);
   }
 
   // For perf data input, we need to convert them into perf script first.
@@ -393,7 +393,7 @@ PerfReaderBase::create(ProfiledBinary *Binary, InputFile &Input,
     return makeProfgenError("Unsupported perfscript!");
   }
 
-  return PerfReader;
+  return std::move(PerfReader);
 }
 
 Error PerfReaderBase::parseDataAccessPerfTraces(
