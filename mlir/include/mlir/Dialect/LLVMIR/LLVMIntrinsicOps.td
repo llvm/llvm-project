@@ -846,10 +846,18 @@ def LLVM_UMulWithOverflowOp
 // Saturation Arithmetic Intrinsics.
 //
 
-def LLVM_SAddSat : LLVM_BinarySameArgsIntrOpI<"sadd.sat", [Commutative]>;
-def LLVM_UAddSat : LLVM_BinarySameArgsIntrOpI<"uadd.sat", [Commutative]>;
-def LLVM_SSubSat : LLVM_BinarySameArgsIntrOpI<"ssub.sat">;
-def LLVM_USubSat : LLVM_BinarySameArgsIntrOpI<"usub.sat">;
+def LLVM_SAddSat : LLVM_BinarySameArgsIntrOpI<"sadd.sat", [Commutative]> {
+  let hasFolder = 1;
+}
+def LLVM_UAddSat : LLVM_BinarySameArgsIntrOpI<"uadd.sat", [Commutative]> {
+  let hasFolder = 1;
+}
+def LLVM_SSubSat : LLVM_BinarySameArgsIntrOpI<"ssub.sat"> {
+  let hasFolder = 1;
+}
+def LLVM_USubSat : LLVM_BinarySameArgsIntrOpI<"usub.sat"> {
+  let hasFolder = 1;
+}
 def LLVM_SSHLSat : LLVM_BinarySameArgsIntrOpI<"sshl.sat">;
 def LLVM_USHLSat : LLVM_BinarySameArgsIntrOpI<"ushl.sat">;
 } // let partition = LLVM_IntegerIntrinsicPartition

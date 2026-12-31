@@ -15,9 +15,47 @@
 
 #include "IR/LLVMOps.h"
 #include "mlir/IR/DialectImplementation.h"
+#include "mlir/IR/Matchers.h"
 
 using namespace mlir;
 using namespace mlir::LLVM;
+
+//===----------------------------------------------------------------------===//
+// Saturating arithmetic intrinsics.
+//===----------------------------------------------------------------------===//
+
+/// Fold `sat(x + 0)` and `sat(0 + x)` to `x`.
+static OpFoldResult foldSaturatingAdd(Value lhs, Attribute lhsAttr, Value rhs,
+                                      Attribute rhsAttr) {
+  if (matchPattern(rhsAttr, m_Zero()))
+    return lhs;
+  if (matchPattern(lhsAttr, m_Zero()))
+    return rhs;
+  return {};
+}
+
+/// Fold `sat(x - 0)` to `x`.
+static OpFoldResult foldSaturatingSub(Value lhs, Attribute rhsAttr) {
+  if (matchPattern(rhsAttr, m_Zero()))
+    return lhs;
+  return {};
+}
+
+OpFoldResult LLVM::SAddSat::fold(FoldAdaptor adaptor) {
+  return foldSaturatingAdd(getA(), adaptor.getA(), getB(), adaptor.getB());
+}
+
+OpFoldResult LLVM::UAddSat::fold(FoldAdaptor adaptor) {
+  return foldSaturatingAdd(getA(), adaptor.getA(), getB(), adaptor.getB());
+}
+
+OpFoldResult LLVM::SSubSat::fold(FoldAdaptor adaptor) {
+  return foldSaturatingSub(getA(), adaptor.getB());
+}
+
+OpFoldResult LLVM::USubSat::fold(FoldAdaptor adaptor) {
+  return foldSaturatingSub(getA(), adaptor.getB());
+}
 
 #define GET_OP_CLASSES
 #include "mlir/Dialect/LLVMIR/LLVMIntegerIntrinsicOps.cpp.inc"

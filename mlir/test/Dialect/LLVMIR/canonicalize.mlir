@@ -771,3 +771,107 @@ llvm.func @fold_sub_part2(%arg0: i32, %arg1: i32) -> i32 {
   %sub = llvm.sub %add, %arg1 : i32
   llvm.return %sub : i32
 }
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_sadd_sat_zero_rhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NOT: llvm.intr.sadd.sat
+// CHECK: llvm.return %[[x]] : i32
+llvm.func @fold_sadd_sat_zero_rhs(%x: i32) -> i32 {
+  %c0 = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.intr.sadd.sat(%x, %c0) : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_sadd_sat_zero_lhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NOT: llvm.intr.sadd.sat
+// CHECK: llvm.return %[[x]] : i32
+llvm.func @fold_sadd_sat_zero_lhs(%x: i32) -> i32 {
+  %c0 = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.intr.sadd.sat(%c0, %x) : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_uadd_sat_zero_rhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NOT: llvm.intr.uadd.sat
+// CHECK: llvm.return %[[x]] : i32
+llvm.func @fold_uadd_sat_zero_rhs(%x: i32) -> i32 {
+  %c0 = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.intr.uadd.sat(%x, %c0) : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_uadd_sat_zero_lhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NOT: llvm.intr.uadd.sat
+// CHECK: llvm.return %[[x]] : i32
+llvm.func @fold_uadd_sat_zero_lhs(%x: i32) -> i32 {
+  %c0 = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.intr.uadd.sat(%c0, %x) : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_ssub_sat_zero_rhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NOT: llvm.intr.ssub.sat
+// CHECK: llvm.return %[[x]] : i32
+llvm.func @fold_ssub_sat_zero_rhs(%x: i32) -> i32 {
+  %c0 = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.intr.ssub.sat(%x, %c0) : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_usub_sat_zero_rhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NOT: llvm.intr.usub.sat
+// CHECK: llvm.return %[[x]] : i32
+llvm.func @fold_usub_sat_zero_rhs(%x: i32) -> i32 {
+  %c0 = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.intr.usub.sat(%x, %c0) : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_usub_sat_zero_rhs_vector
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NOT: llvm.intr.usub.sat
+// CHECK: llvm.return %[[x]] : vector<4xi32>
+llvm.func @fold_usub_sat_zero_rhs_vector(%x: vector<4xi32>) -> vector<4xi32> {
+  %c0 = llvm.mlir.constant(dense<0> : vector<4xi32>) : vector<4xi32>
+  %0 = llvm.intr.usub.sat(%x, %c0) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  llvm.return %0 : vector<4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @do_not_fold_ssub_sat_zero_lhs
+// CHECK: llvm.intr.ssub.sat
+llvm.func @do_not_fold_ssub_sat_zero_lhs(%x: i32) -> i32 {
+  %c0 = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.intr.ssub.sat(%c0, %x) : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @do_not_fold_usub_sat_zero_lhs
+// CHECK: llvm.intr.usub.sat
+llvm.func @do_not_fold_usub_sat_zero_lhs(%x: i32) -> i32 {
+  %c0 = llvm.mlir.constant(0 : i32) : i32
+  %0 = llvm.intr.usub.sat(%c0, %x) : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
