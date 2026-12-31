@@ -132,7 +132,13 @@ public:
   //===--------------------------------------------------------------------===//
 
   mlir::Value Visit(Expr *e) {
-    return StmtVisitor<ScalarExprEmitter, mlir::Value>::Visit(e);
+    mlir::Value result = StmtVisitor<ScalarExprEmitter, mlir::Value>::Visit(e);
+    // Unsupported expressions are diagnosed and yield no value, but callers
+    // expect one. Give them a placeholder, the module is discarded anyway once
+    // an error has been reported.
+    if (!result && cgf.cgm.getDiags().hasErrorOccurred())
+      return cgf.getUndefRValue(e->getType()).getValue();
+    return result;
   }
 
   mlir::Value VisitStmt(Stmt *s) {
