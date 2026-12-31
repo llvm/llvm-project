@@ -607,6 +607,7 @@ private:
   CFGBlock *VisitCXXThrowExpr(CXXThrowExpr *T);
   CFGBlock *VisitCXXTryStmt(CXXTryStmt *S);
   CFGBlock *VisitCXXTypeidExpr(CXXTypeidExpr *S, AddStmtChoice asc);
+  CFGBlock *VisitCXXNoexceptExpr(CXXNoexceptExpr *E, AddStmtChoice asc);
   CFGBlock *VisitDeclStmt(DeclStmt *DS);
   CFGBlock *VisitDeclSubExpr(DeclStmt *DS);
   CFGBlock *VisitDefaultStmt(DefaultStmt *D);
@@ -2412,6 +2413,9 @@ CFGBlock *CFGBuilder::Visit(Stmt * S, AddStmtChoice asc,
 
     case Stmt::CXXTypeidExprClass:
       return VisitCXXTypeidExpr(cast<CXXTypeidExpr>(S), asc);
+
+    case Stmt::CXXNoexceptExprClass:
+      return VisitCXXNoexceptExpr(cast<CXXNoexceptExpr>(S), asc);
 
     case Stmt::CXXForRangeStmtClass:
       return VisitCXXForRangeStmt(cast<CXXForRangeStmt>(S));
@@ -4338,6 +4342,16 @@ CFGBlock *CFGBuilder::VisitCXXTypeidExpr(CXXTypeidExpr *S, AddStmtChoice asc) {
   return Block;
 }
 
+CFGBlock *CFGBuilder::VisitCXXNoexceptExpr(CXXNoexceptExpr *E,
+                                           AddStmtChoice asc) {
+  if (asc.alwaysAdd(*this, E)) {
+    autoCreateBlock();
+    appendStmt(Block, E);
+  }
+  // [expr.unary.noexcept]: the operand is unevaluated.
+  return Block;
+}
+
 CFGBlock *CFGBuilder::VisitDoStmt(DoStmt *D) {
   CFGBlock *LoopSuccessor = nullptr;
 
@@ -5167,6 +5181,24 @@ tryAgain:
       E = cast<ParenExpr>(E)->getSubExpr();
       goto tryAgain;
 
+    case Stmt::GenericSelectionExprClass: {
+      // Only the selected association is evaluated.
+      auto *GSE = cast<GenericSelectionExpr>(E);
+      if (GSE->isResultDependent())
+        return Block;
+      E = GSE->getResultExpr();
+      goto tryAgain;
+    }
+
+    case Stmt::ChooseExprClass: {
+      // Only the chosen subexpression is evaluated.
+      auto *CE = cast<ChooseExpr>(E);
+      if (CE->isConditionDependent())
+        return Block;
+      E = CE->getChosenSubExpr();
+      goto tryAgain;
+    }
+
     case Stmt::MaterializeTemporaryExprClass: {
       const MaterializeTemporaryExpr* MTE = cast<MaterializeTemporaryExpr>(E);
       ExternallyDestructed = (MTE->getStorageDuration() != SD_FullExpression);
@@ -5191,6 +5223,23 @@ tryAgain:
       // Don't recurse into blocks; their subexpressions don't get evaluated
       // here.
       return Block;
+
+    case Stmt::CXXNoexceptExprClass:
+      // The operand is unevaluated, so its temporaries are never created.
+      return Block;
+
+    case Stmt::UnaryExprOrTypeTraitExprClass:
+      // The operand is unevaluated, and the size expressions of a VLA type are
+      // full-expressions of their own.
+      return Block;
+
+    case Stmt::CXXTypeidExprClass: {
+      // Only a polymorphic glvalue operand is evaluated.
+      auto *TE = cast<CXXTypeidExpr>(E);
+      if (!TE->isTypeDependent() && TE->isPotentiallyEvaluated())
+        return VisitChildrenForTemporaries(E, false, Context);
+      return Block;
+    }
 
     case Stmt::LambdaExprClass: {
       // For lambda expressions, only recurse into the capture initializers,
@@ -5414,6 +5463,25 @@ CFGBlock *CFGBuilder::VisitOMPExecutableDirective(OMPExecutableDirective *D,
       addLocalScopeAndDtors(S);
     if (CFGBlock *R = addStmt(S))
       B = R;
+  }
+  // The variants are alternatives; visiting them in sequence may miss a
+  // warning on one path but keeps their statements visible.
+  if (auto *MD = dyn_cast<OMPMetaDirective>(D)) {
+    if (Stmt *Shared = MD->getSharedStmt()) {
+      if (!isa<CompoundStmt>(Shared))
+        addLocalScopeAndDtors(Shared);
+      if (CFGBlock *R = addStmt(Shared))
+        B = R;
+    }
+    for (Stmt *V : llvm::reverse(MD->variants()))
+      if (CFGBlock *R = addStmt(V))
+        B = R;
+    for (Expr *Cond : llvm::reverse(MD->conditions())) {
+      if (!Cond)
+        continue;
+      if (CFGBlock *R = addStmt(Cond))
+        B = R;
+    }
   }
 
   return B;

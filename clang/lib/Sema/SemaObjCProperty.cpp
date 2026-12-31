@@ -1265,7 +1265,8 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
 
       if (Context.getLangOpts().PointerAuthObjcInterfaceSel &&
           !PropertyIvarType.getPointerAuth()) {
-        if (Context.isObjCSelType(QualType(PropertyIvarType.getTypePtr(), 0))) {
+        if (Context.isObjCSelTypedef(
+                QualType(PropertyIvarType.getTypePtr(), 0))) {
           if (auto PAQ = Context.getObjCMemberSelTypePtrAuth())
             PropertyIvarType =
                 Context.getPointerAuthType(PropertyIvarType, PAQ);

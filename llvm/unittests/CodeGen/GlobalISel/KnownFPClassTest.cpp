@@ -36,6 +36,40 @@ TEST_F(AArch64GISelMITest, TestFPClassFPowPosNeverSNaN) {
   EXPECT_TRUE(Info.isKnownNeverNaN(SrcReg, true));
 }
 
+TEST_F(AArch64GISelMITest, TestFPClassBuildVectorConcatNeverSNaN) {
+  StringRef MIRString = R"(
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %x:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %v:_(<2 x f32>) = G_LOAD %ptr(p0) :: (load (<2 x f32>))
+    %fadd:_(f32) = G_FADD %x, %x
+    %fmul:_(<2 x f32>) = G_FMUL %v, %v
+    %bv:_(<2 x f32>) = G_BUILD_VECTOR %fadd, %fadd
+    %bv_maybe:_(<2 x f32>) = G_BUILD_VECTOR %fadd, %x
+    %concat:_(<4 x f32>) = G_CONCAT_VECTORS %bv, %fmul
+    %concat_maybe:_(<4 x f32>) = G_CONCAT_VECTORS %bv, %v
+    %copy_bv:_(<2 x f32>) = COPY %bv
+    %copy_bv_maybe:_(<2 x f32>) = COPY %bv_maybe
+    %copy_concat:_(<4 x f32>) = COPY %concat
+    %copy_concat_maybe:_(<4 x f32>) = COPY %concat_maybe
+)";
+
+  setUp(MIRString);
+  if (!TM)
+    GTEST_SKIP();
+
+  auto GetSrc = [&](unsigned I) {
+    return MRI->getVRegDef(Copies[Copies.size() - 4 + I])
+        ->getOperand(1)
+        .getReg();
+  };
+
+  GISelValueTracking Info(*MF);
+  EXPECT_TRUE(Info.isKnownNeverSNaN(GetSrc(0)));
+  EXPECT_FALSE(Info.isKnownNeverSNaN(GetSrc(1)));
+  EXPECT_TRUE(Info.isKnownNeverSNaN(GetSrc(2)));
+  EXPECT_FALSE(Info.isKnownNeverSNaN(GetSrc(3)));
+}
+
 TEST_F(AArch64GISelMITest, TestFPClassFMADemandNaN) {
   StringRef MIRString = R"(
     %ptr:_(p0) = G_IMPLICIT_DEF

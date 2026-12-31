@@ -88,10 +88,10 @@ protected:
                                  &FileFoo, &FileBar, &FileBaz};
     for (auto File : llvm::zip(FileNames, Files)) {
       auto &Path = *std::get<1>(File);
-      Path = BaseDir;
-      path::append(Path, std::get<0>(File));
+      SmallString<128> Model = BaseDir;
+      path::append(Model, std::get<0>(File));
       int FD;
-      ASSERT_NO_ERROR(fs::createUniqueFile(Path, FD, Path));
+      ASSERT_NO_ERROR(fs::createUniqueFile(Model, FD, Path));
       ::close(FD);
     }
   }

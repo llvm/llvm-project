@@ -3332,6 +3332,156 @@ func.func @notCmpUGE(%arg0: i8, %arg1: i8) -> i1 {
   return %ncmp : i1
 }
 
+// CHECK-LABEL: @notCmpFOEQ
+//       CHECK:   %[[cres:.+]] = arith.cmpf une, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFOEQ(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "oeq", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFOGT
+//       CHECK:   %[[cres:.+]] = arith.cmpf ule, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFOGT(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "ogt", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFOGE
+//       CHECK:   %[[cres:.+]] = arith.cmpf ult, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFOGE(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "oge", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFOLT
+//       CHECK:   %[[cres:.+]] = arith.cmpf uge, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFOLT(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "olt", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFOLE
+//       CHECK:   %[[cres:.+]] = arith.cmpf ugt, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFOLE(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "ole", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFONE
+//       CHECK:   %[[cres:.+]] = arith.cmpf ueq, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFONE(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "one", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFORD
+//       CHECK:   %[[cres:.+]] = arith.cmpf uno, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFORD(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "ord", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFUEQ
+//       CHECK:   %[[cres:.+]] = arith.cmpf one, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFUEQ(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "ueq", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFUGT
+//       CHECK:   %[[cres:.+]] = arith.cmpf ole, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFUGT(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "ugt", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFUGE
+//       CHECK:   %[[cres:.+]] = arith.cmpf olt, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFUGE(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "uge", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFULT
+//       CHECK:   %[[cres:.+]] = arith.cmpf oge, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFULT(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "ult", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFULE
+//       CHECK:   %[[cres:.+]] = arith.cmpf ogt, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFULE(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "ule", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFUNE
+//       CHECK:   %[[cres:.+]] = arith.cmpf oeq, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFUNE(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "une", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpFUNO
+//       CHECK:   %[[cres:.+]] = arith.cmpf ord, %arg0, %arg1 : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpFUNO(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf "uno", %arg0, %arg1 : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
+// CHECK-LABEL: @notCmpF_fastmath
+//       CHECK:   %[[cres:.+]] = arith.cmpf ugt, %arg0, %arg1 fastmath<nnan,ninf> : f32
+//       CHECK:   return %[[cres]]
+func.func @notCmpF_fastmath(%arg0: f32, %arg1: f32) -> i1 {
+  %true = arith.constant true
+  %cmp = arith.cmpf ole, %arg0, %arg1 fastmath<nnan,ninf> : f32
+  %ncmp = arith.xori %cmp, %true : i1
+  return %ncmp : i1
+}
+
 // -----
 
 // CHECK-LABEL: @xorxor(
@@ -3946,12 +4096,28 @@ func.func @test_addf_rounding_mode(%arg0 : f32) -> (f32, f32, f32) {
   // CHECK-NEXT: return %[[ARG0]], %[[UP]], %[[DOWN]]
   %a = arith.constant 1.0000001 : f32
   %b = arith.constant 1.0 : f32
-  // addf(x, -0) folds even with a rounding mode.
+  // addf(x, -0) folds under round-to-nearest-even.
   %c_neg0 = arith.constant -0.0 : f32
   %0 = arith.addf %arg0, %c_neg0 to_nearest_even : f32
   %1 = arith.addf %a, %b upward : f32
   %2 = arith.addf %a, %b downward : f32
   return %0, %1, %2 : f32, f32, f32
+}
+
+// -----
+
+// CHECK-LABEL: @test_addf_downward_zero(
+// CHECK-SAME: %[[ARG:.+]]: f32
+func.func @test_addf_downward_zero(%arg0: f32) -> (f32, f32, f32) {
+  // CHECK:      %[[NZ:.+]] = arith.constant -0.000000e+00 : f32
+  // CHECK-NEXT: %[[SUM:.+]] = arith.addf %[[ARG]], %[[NZ]] downward : f32
+  // CHECK-NEXT: return %[[SUM]], %[[NZ]], %[[ARG]]
+  %pz = arith.constant 0.0 : f32
+  %nz = arith.constant -0.0 : f32
+  %sum = arith.addf %arg0, %nz downward : f32
+  %zeros = arith.addf %pz, %nz downward : f32
+  %nsz = arith.addf %arg0, %nz downward fastmath<nsz> : f32
+  return %sum, %zeros, %nsz : f32, f32, f32
 }
 
 // -----
@@ -4017,15 +4183,17 @@ func.func @test_addf_negf_rounding_mode(%x : f32, %y : f32) -> (f32, f32) {
 
 // CHECK-LABEL: @test_subf_rounding_mode(
 // CHECK-SAME: %[[ARG0:.+]]: f32
-func.func @test_subf_rounding_mode(%arg0 : f32) -> (f32, f32, f32, f32) {
+func.func @test_subf_rounding_mode(%arg0 : f32) -> (f32, f32, f32, f32, f32, f32) {
+  // CHECK-DAG:  %[[PZ:.+]] = arith.constant 0.000000e+00 : f32
   // CHECK-DAG:  %[[NZ:.+]] = arith.constant -0.000000e+00 : f32
   // CHECK-DAG:  %[[UP:.+]] = arith.constant 2.00000024 : f32
   // CHECK-DAG:  %[[DOWN:.+]] = arith.constant 2.000000e+00 : f32
+  // CHECK:      %[[SUB:.+]] = arith.subf %[[ARG0]], %[[PZ]] downward : f32
   // CHECK:      %[[NEG:.+]] = arith.subf %[[NZ]], %[[ARG0]] downward : f32
-  // CHECK-NEXT: return %[[ARG0]], %[[UP]], %[[DOWN]], %[[NEG]]
+  // CHECK-NEXT: return %[[SUB]], %[[UP]], %[[DOWN]], %[[NEG]], %[[ARG0]], %[[ARG0]]
   %a = arith.constant 1.0000001 : f32
   %b = arith.constant -1.0 : f32
-  // subf(x, +0) folds even with a rounding mode.
+  // With downward rounding, +0 - +0 is -0.
   %c0 = arith.constant 0.0 : f32
   %0 = arith.subf %arg0, %c0 downward : f32
   %1 = arith.subf %a, %b upward : f32
@@ -4033,7 +4201,9 @@ func.func @test_subf_rounding_mode(%arg0 : f32) -> (f32, f32, f32, f32) {
   // subf(-0, x) must NOT fold to negf when a custom rounding mode is set.
   %c-0 = arith.constant -0.0 : f32
   %3 = arith.subf %c-0, %arg0 downward : f32
-  return %0, %1, %2, %3 : f32, f32, f32, f32
+  %4 = arith.subf %arg0, %c0 upward : f32
+  %5 = arith.subf %arg0, %c0 downward fastmath<nsz> : f32
+  return %0, %1, %2, %3, %4, %5 : f32, f32, f32, f32, f32, f32
 }
 
 // -----
@@ -4272,6 +4442,118 @@ func.func @test_cmpf(%arg0 : f32) -> (i1, i1, i1, i1) {
 
 // -----
 
+// CHECK-LABEL: @cmpf_ord_nnan(
+//       CHECK:   %[[T:.*]] = arith.constant true
+//       CHECK:   return %[[T]]
+func.func @cmpf_ord_nnan(%arg0 : f32, %arg1 : f32) -> i1 {
+  %0 = arith.cmpf ord, %arg0, %arg1 fastmath<nnan> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_uno_nnan(
+//       CHECK:   %[[F:.*]] = arith.constant false
+//       CHECK:   return %[[F]]
+func.func @cmpf_uno_nnan(%arg0 : f32) -> i1 {
+  %0 = arith.cmpf uno, %arg0, %arg0 fastmath<nnan> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_uno_ninf(
+//       CHECK:   %[[R:.*]] = arith.cmpf uno, %arg0, %arg0 fastmath<ninf> : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_uno_ninf(%arg0 : f32) -> i1 {
+  %0 = arith.cmpf uno, %arg0, %arg0 fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_oeq_inf_ninf(
+//       CHECK:   %[[F:.*]] = arith.constant false
+//       CHECK:   return %[[F]]
+func.func @cmpf_oeq_inf_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf oeq, %arg0, %inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_oeq_neg_inf_ninf(
+//       CHECK:   %[[F:.*]] = arith.constant false
+//       CHECK:   return %[[F]]
+func.func @cmpf_oeq_neg_inf_ninf(%arg0 : f32) -> i1 {
+  %neg_inf = arith.constant 0xFF800000 : f32
+  %0 = arith.cmpf oeq, %arg0, %neg_inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_une_inf_ninf(
+//       CHECK:   %[[T:.*]] = arith.constant true
+//       CHECK:   return %[[T]]
+func.func @cmpf_une_inf_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf une, %arg0, %inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_inf_olt_ninf(
+//       CHECK:   %[[F:.*]] = arith.constant false
+//       CHECK:   return %[[F]]
+func.func @cmpf_inf_olt_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf olt, %inf, %arg0 fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// A NaN operand would make the comparison false, so ninf alone is not enough.
+// CHECK-LABEL: @cmpf_olt_inf_ninf(
+//       CHECK:   %[[INF:.*]] = arith.constant 0x7F800000 : f32
+//       CHECK:   %[[R:.*]] = arith.cmpf olt, %arg0, %[[INF]] fastmath<ninf> : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_olt_inf_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf olt, %arg0, %inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_olt_inf_nnan_ninf(
+//       CHECK:   %[[T:.*]] = arith.constant true
+//       CHECK:   return %[[T]]
+func.func @cmpf_olt_inf_nnan_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf olt, %arg0, %inf fastmath<nnan,ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_uge_inf_ninf(
+//       CHECK:   %[[INF:.*]] = arith.constant 0x7F800000 : f32
+//       CHECK:   %[[R:.*]] = arith.cmpf uge, %arg0, %[[INF]] fastmath<ninf> : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_uge_inf_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf uge, %arg0, %inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_oeq_finite_ninf(
+//       CHECK:   %[[CST:.*]] = arith.constant 1.000000e+00 : f32
+//       CHECK:   %[[R:.*]] = arith.cmpf oeq, %arg0, %[[CST]] fastmath<ninf> : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_oeq_finite_ninf(%arg0 : f32) -> i1 {
+  %cst = arith.constant 1.0 : f32
+  %0 = arith.cmpf oeq, %arg0, %cst fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_oeq_inf_no_fmf(
+//       CHECK:   %[[INF:.*]] = arith.constant 0x7F800000 : f32
+//       CHECK:   %[[R:.*]] = arith.cmpf oeq, %arg0, %[[INF]] : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_oeq_inf_no_fmf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf oeq, %arg0, %inf : f32
+  return %0 : i1
+}
+
+// -----
+
 // CHECK-LABEL: @constant_FPtoUI(
 func.func @constant_FPtoUI() -> i32 {
   // CHECK: %[[C0:.+]] = arith.constant 2 : i32
@@ -4406,6 +4688,97 @@ func.func @constant_UItoFP_vector() -> vector<4xf32> {
   %vector = arith.constant dense<[1, 3, 5, 7]> : vector<4xi32>
   %res = arith.uitofp %vector : vector<4xi32> to vector<4xf32>
   return %res : vector<4xf32>
+}
+
+// -----
+// f32 exactly represents signed i25, but not every signed i26.
+// CHECK-LABEL: @int_fp_roundtrip_signed_boundary(
+func.func @int_fp_roundtrip_signed_boundary(%x: i25, %y: i26) -> (i25, i26) {
+  // CHECK-SAME: %[[X:[^:]+]]: i25, %[[Y:[^:]+]]: i26
+  // CHECK-NEXT: %[[F:.*]] = arith.sitofp %[[Y]] : i26 to f32
+  // CHECK-NEXT: %[[R:.*]] = arith.fptosi %[[F]] : f32 to i26
+  // CHECK-NEXT: return %[[X]], %[[R]] : i25, i26
+  %fx = arith.sitofp %x : i25 to f32
+  %rx = arith.fptosi %fx : f32 to i25
+  %fy = arith.sitofp %y : i26 to f32
+  %ry = arith.fptosi %fy : f32 to i26
+  return %rx, %ry : i25, i26
+}
+
+// f32 exactly represents unsigned i24, but not every unsigned i25.
+// CHECK-LABEL: @int_fp_roundtrip_unsigned_boundary(
+func.func @int_fp_roundtrip_unsigned_boundary(%x: i24, %y: i25) -> (i24, i25) {
+  // CHECK-SAME: %[[X:[^:]+]]: i24, %[[Y:[^:]+]]: i25
+  // CHECK-NEXT: %[[F:.*]] = arith.uitofp %[[Y]] : i25 to f32
+  // CHECK-NEXT: %[[R:.*]] = arith.fptoui %[[F]] : f32 to i25
+  // CHECK-NEXT: return %[[X]], %[[R]] : i24, i25
+  %fx = arith.uitofp %x : i24 to f32
+  %rx = arith.fptoui %fx : f32 to i24
+  %fy = arith.uitofp %y : i25 to f32
+  %ry = arith.fptoui %fy : f32 to i25
+  return %rx, %ry : i24, i25
+}
+
+// Other precisions and a finite-only FP6 format use the same proof.
+// CHECK-LABEL: @int_fp_roundtrip_other_formats(
+func.func @int_fp_roundtrip_other_formats(%x: i12, %y: i53, %z: i3) -> (i12, i53, i3) {
+  // CHECK-SAME: %[[X:[^:]+]]: i12, %[[Y:[^:]+]]: i53, %[[Z:[^:]+]]: i3
+  // CHECK-NEXT: return %[[X]], %[[Y]], %[[Z]] : i12, i53, i3
+  %fx = arith.sitofp %x : i12 to f16
+  %rx = arith.fptosi %fx : f16 to i12
+  %fy = arith.uitofp %y : i53 to f64
+  %ry = arith.fptoui %fy : f64 to i53
+  %fz = arith.uitofp %z : i3 to f6E2M3FN
+  %rz = arith.fptoui %fz : f6E2M3FN to i3
+  return %rx, %ry, %rz : i12, i53, i3
+}
+
+// -----
+// FP6 precision suffices for i4, but its range excludes signed -8 and unsigned 15.
+// CHECK-LABEL: @int_fp_roundtrip_exponent(
+func.func @int_fp_roundtrip_exponent(%x: i4) -> (i4, i4) {
+  // CHECK-SAME: %[[X:[^:]+]]: i4
+  // CHECK-NEXT: %[[SF:.*]] = arith.sitofp %[[X]] : i4 to f6E2M3FN
+  // CHECK-NEXT: %[[SR:.*]] = arith.fptosi %[[SF]] : f6E2M3FN to i4
+  // CHECK-NEXT: %[[UF:.*]] = arith.uitofp %[[X]] : i4 to f6E2M3FN
+  // CHECK-NEXT: %[[UR:.*]] = arith.fptoui %[[UF]] : f6E2M3FN to i4
+  // CHECK-NEXT: return %[[SR]], %[[UR]] : i4, i4
+  %sf = arith.sitofp %x : i4 to f6E2M3FN
+  %sr = arith.fptosi %sf : f6E2M3FN to i4
+  %uf = arith.uitofp %x : i4 to f6E2M3FN
+  %ur = arith.fptoui %uf : f6E2M3FN to i4
+  return %sr, %ur : i4, i4
+}
+
+// Zero is required; signed inputs require negatives; unsigned FP can serve unsigned inputs.
+// CHECK-LABEL: @int_fp_roundtrip_special_formats(
+func.func @int_fp_roundtrip_special_formats(%x: i1, %y: i2, %z: i4) -> (i1, i2, i4) {
+  // CHECK-SAME: %[[X:[^:]+]]: i1, %[[Y:[^:]+]]: i2, %[[Z:[^:]+]]: i4
+  // CHECK-NEXT: %[[XF:.*]] = arith.uitofp %[[X]] : i1 to f8E8M0FNU
+  // CHECK-NEXT: %[[XR:.*]] = arith.fptoui %[[XF]] : f8E8M0FNU to i1
+  // CHECK-NEXT: %[[YF:.*]] = arith.sitofp %[[Y]] : i2 to f8E5M3FNU
+  // CHECK-NEXT: %[[YR:.*]] = arith.fptosi %[[YF]] : f8E5M3FNU to i2
+  // CHECK-NEXT: return %[[XR]], %[[YR]], %[[Z]] : i1, i2, i4
+  %xf = arith.uitofp %x : i1 to f8E8M0FNU
+  %xr = arith.fptoui %xf : f8E8M0FNU to i1
+  %yf = arith.sitofp %y : i2 to f8E5M3FNU
+  %yr = arith.fptosi %yf : f8E5M3FNU to i2
+  %zf = arith.uitofp %z : i4 to f8E5M3FNU
+  %zr = arith.fptoui %zf : f8E5M3FNU to i4
+  return %xr, %yr, %zr : i1, i2, i4
+}
+
+// -----
+// Folding uses element types for both vectors and tensors.
+// CHECK-LABEL: @int_fp_roundtrip_shaped(
+func.func @int_fp_roundtrip_shaped(%x: vector<4xi32>, %y: tensor<2x3xi16>) -> (vector<4xi32>, tensor<2x3xi16>) {
+  // CHECK-SAME: %[[X:[^:]+]]: vector<4xi32>, %[[Y:[^:]+]]: tensor<2x3xi16>
+  // CHECK-NEXT: return %[[X]], %[[Y]] : vector<4xi32>, tensor<2x3xi16>
+  %xf = arith.sitofp %x : vector<4xi32> to vector<4xf64>
+  %xr = arith.fptosi %xf : vector<4xf64> to vector<4xi32>
+  %yf = arith.uitofp %y : tensor<2x3xi16> to tensor<2x3xf32>
+  %yr = arith.fptoui %yf : tensor<2x3xf32> to tensor<2x3xi16>
+  return %xr, %yr : vector<4xi32>, tensor<2x3xi16>
 }
 
 // -----

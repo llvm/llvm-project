@@ -17,6 +17,7 @@
 #include "MCTargetDesc/WebAssemblyMCTargetDesc.h"
 #include "WebAssembly.h"
 #include "WebAssemblySubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -37,6 +38,10 @@ class WebAssemblyFixBrTableDefaultsLegacy final : public MachineFunctionPass {
   }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 
 public:
   static char ID; // Pass identification, replacement for typeid
@@ -211,6 +216,7 @@ bool WebAssemblyFixBrTableDefaultsLegacy::runOnMachineFunction(
 PreservedAnalyses
 WebAssemblyFixBrTableDefaultsPass::run(MachineFunction &MF,
                                        MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return fixBrTableDefaults(MF) ? getMachineFunctionPassPreservedAnalyses()
                                 : PreservedAnalyses::all();
 }

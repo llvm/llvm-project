@@ -95,3 +95,186 @@ exit:
   store double %acc.sq, ptr addrspace(1) %out
   ret void
 }
+
+; The padding limit above belongs to the compiler's own 32-byte alignment, but
+; today it also applies to an alignment requested with llvm.loop.align. A
+; request of 16 or 32 is covered by the compiler's 32 and is limited to one
+; s_nop either way.
+;
+
+define amdgpu_kernel void @user_align_16(ptr addrspace(1) %out, i32 %n, double %x) {
+; CHECK-LABEL: user_align_16:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_load_dwordx2 s[2:3], s[4:5], 0x34
+; CHECK-NEXT:    s_load_dword s0, s[4:5], 0x2c
+; CHECK-NEXT:    s_mov_b32 s1, 0
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
+; CHECK-NEXT:    s_cmp_ge_i32 s1, s0
+; CHECK-NEXT:    s_cbranch_scc1 .LBB2_2
+; CHECK-NEXT:    .p2align 5, , 4
+; CHECK-NEXT:  .LBB2_1: ; %body
+; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    v_mul_f64 v[0:1], v[0:1], v[0:1]
+; CHECK-NEXT:    s_add_i32 s1, s1, 1
+; CHECK-NEXT:    s_cmp_ge_i32 s1, s0
+; CHECK-NEXT:    s_cbranch_scc0 .LBB2_1
+; CHECK-NEXT:  .LBB2_2: ; %exit
+; CHECK-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; CHECK-NEXT:    v_mov_b32_e32 v2, 0
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; CHECK-NEXT:    s_endpgm
+entry:
+  br label %header
+
+header:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %body ]
+  %acc = phi double [ %x, %entry ], [ %acc.next, %body ]
+  %cmp = icmp slt i32 %i, %n
+  br i1 %cmp, label %body, label %exit
+
+body:
+  %acc.next = fmul double %acc, %acc
+  %i.next = add i32 %i, 1
+  br label %header, !llvm.loop !0
+
+exit:
+  store double %acc, ptr addrspace(1) %out
+  ret void
+}
+
+define amdgpu_kernel void @user_align_32(ptr addrspace(1) %out, i32 %n, double %x) {
+; CHECK-LABEL: user_align_32:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_load_dwordx2 s[2:3], s[4:5], 0x34
+; CHECK-NEXT:    s_load_dword s0, s[4:5], 0x2c
+; CHECK-NEXT:    s_mov_b32 s1, 0
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
+; CHECK-NEXT:    s_cmp_ge_i32 s1, s0
+; CHECK-NEXT:    s_cbranch_scc1 .LBB3_2
+; CHECK-NEXT:    .p2align 5, , 4
+; CHECK-NEXT:  .LBB3_1: ; %body
+; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    v_mul_f64 v[0:1], v[0:1], v[0:1]
+; CHECK-NEXT:    s_add_i32 s1, s1, 1
+; CHECK-NEXT:    s_cmp_ge_i32 s1, s0
+; CHECK-NEXT:    s_cbranch_scc0 .LBB3_1
+; CHECK-NEXT:  .LBB3_2: ; %exit
+; CHECK-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; CHECK-NEXT:    v_mov_b32_e32 v2, 0
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; CHECK-NEXT:    s_endpgm
+entry:
+  br label %header
+
+header:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %body ]
+  %acc = phi double [ %x, %entry ], [ %acc.next, %body ]
+  %cmp = icmp slt i32 %i, %n
+  br i1 %cmp, label %body, label %exit
+
+body:
+  %acc.next = fmul double %acc, %acc
+  %i.next = add i32 %i, 1
+  br label %header, !llvm.loop !2
+
+exit:
+  store double %acc, ptr addrspace(1) %out
+  ret void
+}
+
+define amdgpu_kernel void @user_align_64(ptr addrspace(1) %out, i32 %n, double %x) {
+; CHECK-LABEL: user_align_64:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_load_dwordx2 s[2:3], s[4:5], 0x34
+; CHECK-NEXT:    s_load_dword s0, s[4:5], 0x2c
+; CHECK-NEXT:    s_mov_b32 s1, 0
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
+; CHECK-NEXT:    s_cmp_ge_i32 s1, s0
+; CHECK-NEXT:    s_cbranch_scc1 .LBB4_2
+; CHECK-NEXT:    .p2align 6, , 4
+; CHECK-NEXT:  .LBB4_1: ; %body
+; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    v_mul_f64 v[0:1], v[0:1], v[0:1]
+; CHECK-NEXT:    s_add_i32 s1, s1, 1
+; CHECK-NEXT:    s_cmp_ge_i32 s1, s0
+; CHECK-NEXT:    s_cbranch_scc0 .LBB4_1
+; CHECK-NEXT:  .LBB4_2: ; %exit
+; CHECK-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; CHECK-NEXT:    v_mov_b32_e32 v2, 0
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; CHECK-NEXT:    s_endpgm
+entry:
+  br label %header
+
+header:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %body ]
+  %acc = phi double [ %x, %entry ], [ %acc.next, %body ]
+  %cmp = icmp slt i32 %i, %n
+  br i1 %cmp, label %body, label %exit
+
+body:
+  %acc.next = fmul double %acc, %acc
+  %i.next = add i32 %i, 1
+  br label %header, !llvm.loop !4
+
+exit:
+  store double %acc, ptr addrspace(1) %out
+  ret void
+}
+
+define amdgpu_kernel void @user_align_128(ptr addrspace(1) %out, i32 %n, double %x) {
+; CHECK-LABEL: user_align_128:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_load_dwordx2 s[2:3], s[4:5], 0x34
+; CHECK-NEXT:    s_load_dword s0, s[4:5], 0x2c
+; CHECK-NEXT:    s_mov_b32 s1, 0
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
+; CHECK-NEXT:    s_cmp_ge_i32 s1, s0
+; CHECK-NEXT:    s_cbranch_scc1 .LBB5_2
+; CHECK-NEXT:    .p2align 7, , 4
+; CHECK-NEXT:  .LBB5_1: ; %body
+; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    v_mul_f64 v[0:1], v[0:1], v[0:1]
+; CHECK-NEXT:    s_add_i32 s1, s1, 1
+; CHECK-NEXT:    s_cmp_ge_i32 s1, s0
+; CHECK-NEXT:    s_cbranch_scc0 .LBB5_1
+; CHECK-NEXT:  .LBB5_2: ; %exit
+; CHECK-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; CHECK-NEXT:    v_mov_b32_e32 v2, 0
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; CHECK-NEXT:    s_endpgm
+entry:
+  br label %header
+
+header:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %body ]
+  %acc = phi double [ %x, %entry ], [ %acc.next, %body ]
+  %cmp = icmp slt i32 %i, %n
+  br i1 %cmp, label %body, label %exit
+
+body:
+  %acc.next = fmul double %acc, %acc
+  %i.next = add i32 %i, 1
+  br label %header, !llvm.loop !6
+
+exit:
+  store double %acc, ptr addrspace(1) %out
+  ret void
+}
+
+!0 = distinct !{!0, !1}
+!1 = !{!"llvm.loop.align", i32 16}
+!2 = distinct !{!2, !3}
+!3 = !{!"llvm.loop.align", i32 32}
+!4 = distinct !{!4, !5}
+!5 = !{!"llvm.loop.align", i32 64}
+!6 = distinct !{!6, !7}
+!7 = !{!"llvm.loop.align", i32 128}

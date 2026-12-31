@@ -381,3 +381,29 @@ module {
     cir.return
   }
 }
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!s1i = !cir.int<s, 1>
+
+module {
+  cir.func @masked_load_bad_pointee(%p: !cir.ptr<!cir.float>, %m: !cir.vector<4 x !s1i>, %pt: !cir.vector<4 x !s32i>) {
+    // expected-error @below {{type of 'result' ('!cir.vector<4 x !cir.int<s, 32>>') must either match pointee type of 'addr' ('!cir.float') or be a vector of the pointee type}}
+    %0 = cir.vec.masked_load %p, %m, %pt : !cir.ptr<!cir.float>, !cir.vector<4 x !s1i>, !cir.vector<4 x !s32i> -> !cir.vector<4 x !s32i>
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!s1i = !cir.int<s, 1>
+
+module {
+  cir.func @masked_load_bad_vector_pointee(%p: !cir.ptr<!cir.vector<8 x !s32i>>, %m: !cir.vector<4 x !s1i>, %pt: !cir.vector<4 x !s32i>) {
+    // expected-error @below {{type of 'result' ('!cir.vector<4 x !cir.int<s, 32>>') must either match pointee type of 'addr' ('!cir.vector<8 x !cir.int<s, 32>>') or be a vector of the pointee type}}
+    %0 = cir.vec.masked_load %p, %m, %pt : !cir.ptr<!cir.vector<8 x !s32i>>, !cir.vector<4 x !s1i>, !cir.vector<4 x !s32i> -> !cir.vector<4 x !s32i>
+    cir.return
+  }
+}

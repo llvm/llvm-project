@@ -1033,39 +1033,35 @@ def constant_fold_fp_ops : GICombineGroup<[
   itof_const_zero_fold_ui
 ]>;
 
-// Fold int2ptr(ptr2int(x)) -> x
+// Fold int2ptr(ptr2int(x)) -> x, if the integer is at least as wide as the
+// pointer.
 def p2i_to_i2p: GICombineRule<
   (defs root:$root),
   (match (G_PTRTOINT $mid, $x),
          (G_INTTOPTR $dst, $mid):$root,
-    [{ return MRI.getType(${x}.getReg()) == MRI.getType(${dst}.getReg()); }]),
+    [{ return MRI.getType(${x}.getReg()) == MRI.getType(${dst}.getReg()) &&
+              MRI.getType(${mid}.getReg()).getScalarSizeInBits() >=
+                  MRI.getType(${x}.getReg()).getScalarSizeInBits(); }]),
   (apply (GIReplaceReg $dst, $x))
 >;
 
-// Fold ptr2int(int2ptr(x)) to x, extending or truncating when needed.
-def i2p_to_p2i_same_size: GICombineRule<
-  (defs root:$dst),
-  (match (G_INTTOPTR $t, $ptr),
-         (G_PTRTOINT $dst, $t):$mi,
-    [{ return MRI.getType(${dst}.getReg()).getSizeInBits() ==
-              MRI.getType(${ptr}.getReg()).getSizeInBits(); }]),
-  (apply (COPY $dst, $ptr))>;
-def i2p_to_p2i_zext: GICombineRule<
-  (defs root:$dst),
-  (match (G_INTTOPTR $t, $ptr),
-         (G_PTRTOINT $dst, $t):$mi,
-    [{ return MRI.getType(${dst}.getReg()).getSizeInBits() >
-              MRI.getType(${ptr}.getReg()).getSizeInBits(); }]),
-  (apply (G_ZEXT $dst, $ptr))>;
-def i2p_to_p2i_trunc: GICombineRule<
-  (defs root:$dst),
-  (match (G_INTTOPTR $t, $ptr),
-         (G_PTRTOINT $dst, $t):$mi,
-    [{ return MRI.getType(${dst}.getReg()).getSizeInBits() <
-              MRI.getType(${ptr}.getReg()).getSizeInBits(); }]),
-  (apply (G_TRUNC $dst, $ptr))>;
-def i2p_to_p2i : GICombineGroup<[
-  i2p_to_p2i_same_size, i2p_to_p2i_zext, i2p_to_p2i_trunc]>;
+// Fold ptr2int(int2ptr(x)), preserving truncation to the pointer width.
+def i2p_to_p2i: GICombineRule<
+  (defs root:$root),
+  (combine (G_INTTOPTR $t, $ptr),
+           (G_PTRTOINT $dst, $t):$root,
+    [{ unsigned PtrSize = MRI.getType(${t}.getReg()).getScalarSizeInBits();
+       Register Src = ${ptr}.getReg();
+       LLT SrcTy = MRI.getType(Src);
+       LLT DstTy = MRI.getType(${dst}.getReg());
+       if (PtrSize < SrcTy.getScalarSizeInBits() &&
+           PtrSize < DstTy.getScalarSizeInBits()) {
+         LLT TruncTy = SrcTy.changeElementSize(PtrSize);
+         Src = Helper.getBuilder().buildTrunc(TruncTy, Src).getReg(0);
+       }
+       Helper.getBuilder().buildZExtOrTrunc(${dst}.getReg(), Src);
+       ${root}->eraseFromParent();
+       return true; }])>;
 
 // Fold add ptrtoint(x), y -> ptrtoint (ptr_add x), y
 // !foreach covers both G_ADD operand orders; residue checks equal bitwidths.
@@ -1785,6 +1781,26 @@ def ubfx_sign_bit_to_lshr : GICombineRule<
                 Helper.getTargetLowering().getPreferredShiftAmountTy(Ty);
             auto Amt = B.buildConstant(ShiftAmtTy, Ty.getSizeInBits() - 1);
             B.buildLShr(${dst}.getReg(), ${src}.getReg(), Amt);
+            ${root}->eraseFromParent(); }])>;
+
+// Fold a G_UBFX that extracts from bit 0, which is a zero-extend in register,
+// into a G_AND masking the low bits.
+def ubfx_lsb0_to_and : GICombineRule<
+  (defs root:$root),
+  (match (G_CONSTANT $width, $widthimm),
+         (G_UBFX $dst, $src, 0, $width):$root,
+         [{ LLT Ty = MRI.getType(${dst}.getReg());
+            const APInt &Width = ${widthimm}.getCImm()->getValue();
+            return Ty.isScalar() && !Width.isZero() &&
+                   Width.ule(Ty.getSizeInBits()) &&
+                   Helper.isLegalOrBeforeLegalizer(
+                       {TargetOpcode::G_AND, {Ty}}) &&
+                   Helper.isConstantLegalOrBeforeLegalizer(Ty); }]),
+  (apply [{ LLT Ty = MRI.getType(${dst}.getReg());
+            unsigned Width = ${widthimm}.getCImm()->getZExtValue();
+            auto Mask = B.buildConstant(
+                Ty, APInt::getLowBitsSet(Ty.getSizeInBits(), Width));
+            B.buildAnd(${dst}.getReg(), ${src}.getReg(), Mask);
             ${root}->eraseFromParent(); }])>;
 
 def bitfield_extract_from_shr_and : GICombineRule<
@@ -3311,9 +3327,9 @@ def all_combines : GICombineGroup<[integer_reassoc_combines, trivial_combines,
     const_combines, xor_of_and_with_same_reg, ptr_add_with_zero,
     shift_immed_chain, shift_of_shifted_logic_chain, load_or_combine,
     div_rem_to_divrem, funnel_shift_combines, bitreverse_shift, commute_shift,
-    form_bitfield_extract, constant_fold_binops, constant_fold_fma,
-    constant_fold_cast_op, constant_fold_unary_int_op, fabs_fneg_fold,
-    mulh_combines, redundant_neg_operands,
+    form_bitfield_extract, ubfx_lsb0_to_and, constant_fold_binops,
+    constant_fold_fma, constant_fold_cast_op, constant_fold_unary_int_op,
+    fabs_fneg_fold, mulh_combines, redundant_neg_operands,
     and_or_disjoint_mask, fma_combines, fold_binop_into_select,
     intrem_combines, intdiv_combines, fdiv_repeated_divison,
     sub_add_reg, select_to_minmax, combine_trunc_of_shuffle,

@@ -152,8 +152,6 @@ public:
 
   LLVM_ABI const TargetLowering &getTargetLowering() const;
 
-  LLVM_ABI const MachineFunction &getMachineFunction() const;
-
   LLVM_ABI LLVMContext &getContext() const;
 
   /// \returns true if the combiner is running pre-legalization.
@@ -173,6 +171,11 @@ public:
   /// \return true if \p Query is legal on the target, or if \p Query will
   /// perform a FewerElements action on the target.
   LLVM_ABI bool isLegalOrHasFewerElements(const LegalityQuery &Query) const;
+
+  /// \return true if \p Query is legal on the target, or if its first
+  /// legalization step narrows a scalar type into scalar pieces that evenly
+  /// divide it. Later legalization steps are not checked.
+  LLVM_ABI bool isLegalOrHasNarrowScalar(const LegalityQuery &Query) const;
 
   /// \return true if the combine is running prior to legalization, or if a
   /// scalar \p Ty G_CONSTANT is legal. For fixed vectors, also requires
@@ -1122,14 +1125,25 @@ public:
 
   /// Simplify a register use under \p DemandedBits and compute \p Known in
   /// the same walk. Partial-demand rewrites of shared values update only this
-  /// use.
+  /// use. With \p DoRewrite false, only check whether a simplification is
+  /// possible, without changing MIR. Target hooks must pass Depth + 1 and
+  /// forward \p DoRewrite.
   LLVM_ABI bool simplifyDemandedBits(MachineInstr &MI, unsigned OpNo,
                                      const APInt &DemandedBits,
-                                     KnownBits &Known,
-                                     unsigned Depth = 0) const;
+                                     KnownBits &Known, unsigned Depth,
+                                     bool DoRewrite) const;
 
   /// Match demanded-bits simplification of a root's register use.
   LLVM_ABI bool matchSimplifyDemandedBits(MachineInstr &MI,
+                                          BuildFnTy &MatchInfo) const;
+
+  /// Start demanded-bits analysis at a target instruction with all result bits
+  /// demanded. Requires a single scalar result and value tracking. Target
+  /// combine rules select the instructions to try; the target hook supplies
+  /// operand demands. Probes without changing MIR and records the rewrite in
+  /// \p MatchInfo on success.
+  LLVM_ABI bool
+  matchSimplifyDemandedBitsForTargetInstr(MachineInstr &MI,
                                           BuildFnTy &MatchInfo) const;
 
 private:

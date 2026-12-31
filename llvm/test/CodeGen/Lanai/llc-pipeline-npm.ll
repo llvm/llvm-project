@@ -60,6 +60,7 @@
 ; CHECK:     machine-scheduler
 ; CHECK:     greedy<all>
 ; CHECK:     virt-reg-rewriter
+; CHECK:     regalloc-scoring
 ; CHECK:     stack-slot-coloring
 ; CHECK:     machine-cp
 ; CHECK:     machinelicm
@@ -79,7 +80,7 @@
 ; CHECK:     fentry-insert
 ; CHECK:     xray-instrumentation
 ; CHECK:     patchable-function
-; CHECK:     lanai-delay-slot-fillter
+; CHECK:     lanai-delay-slot-filler
 ; CHECK:     funclet-layout
 ; CHECK:     remove-loads-into-fake-uses
 ; CHECK:     stackmap-liveness

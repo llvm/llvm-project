@@ -16,5 +16,8 @@ filegroup(
 cc_library(
     name = "siphash",
     hdrs = [":siphash_header"],
+    # `strip_include_prefix` places both the `_virtual_includes` and source
+    # paths in the generated module map, causing a redefinition of `siphash`.
+    features = ["-header_modules"],
     strip_include_prefix = "include",
 )

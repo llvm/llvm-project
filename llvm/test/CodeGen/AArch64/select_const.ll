@@ -993,3 +993,18 @@ entry:
   %a.addr.5.i = select i1 %c, <4 x float> splat (float 1.000000e+00), <4 x float> zeroinitializer
   ret <4 x float> %a.addr.5.i
 }
+
+define <2 x i65> @sel_constants_and_constant_v2i65(<2 x i1> %cc) {
+; CHECK-LABEL: sel_constants_and_constant_v2i65:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x0, xzr
+; CHECK-NEXT:    mov x1, xzr
+; CHECK-NEXT:    mov x2, xzr
+; CHECK-NEXT:    mov x3, xzr
+; CHECK-NEXT:    ret
+  %sel = select <2 x i1> %cc,
+                <2 x i65> splat (i65 18446744073709551616),
+                <2 x i65> zeroinitializer
+  %and = and <2 x i65> %sel, splat (i65 15)
+  ret <2 x i65> %and
+}

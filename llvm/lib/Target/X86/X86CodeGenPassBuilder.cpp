@@ -29,6 +29,7 @@
 #include "llvm/CodeGen/InterleavedAccess.h"
 #include "llvm/CodeGen/JMCInstrumenter.h"
 #include "llvm/CodeGen/KCFI.h"
+#include "llvm/CodeGen/LiveRangeShrink.h"
 #include "llvm/CodeGen/MachineCombiner.h"
 #include "llvm/CodeGen/PseudoProbeInserter.h"
 #include "llvm/CodeGen/RegAllocGreedyPass.h"
@@ -225,10 +226,12 @@ Error X86CodeGenPassBuilder::addRegAssignAndRewriteFast(
 Error X86CodeGenPassBuilder::addRegAssignAndRewriteOptimized(
     PassManagerWrapper &PMW) {
   // Don't support tile RA when RA is specified by command line "-regalloc".
-  if (Opt.RegAlloc == RegAllocType::Default && getTM().getCLOpts().tile_ra) {
+  if ((Opt.RegAlloc == RegAllocType::Unset ||
+       Opt.RegAlloc == RegAllocType::Default) &&
+      getTM().getCLOpts().tile_ra) {
     // Allocate tile register first.
-    addMachineFunctionPass(
-        RAGreedyPass({RAGreedyPass::Options(onlyAllocateTileRegisters)}), PMW);
+    addMachineFunctionPass(RAGreedyPass({onlyAllocateTileRegisters, "tile"}),
+                           PMW);
     addMachineFunctionPass(X86TileConfigPass(), PMW);
   }
   return Base::addRegAssignAndRewriteOptimized(PMW);
@@ -334,6 +337,7 @@ void X86CodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
   // after all real instructions have been added to the epilog.
   if (TT.isOSWindows() && TT.isX86_64()) {
     addMachineFunctionPass(X86WinEHUnwindV2Pass(), PMW);
+    addMachineFunctionPass(X86WinEHUnwindV3Pass(), PMW);
   }
 }
 

@@ -314,9 +314,9 @@ unsigned getNumWavesPerEUWithNumVGPRs(unsigned NumVGPRs, unsigned Granule,
 bool isSGPROccupancyLimited(const MCSubtargetInfo &STI);
 
 /// \returns SGPR-limited occupancy (waves per EU) for subtarget \p STI: the
-/// inverse of getMaxNumSGPRs(). Unlike getMaxNumSGPRs() the budget is not
-/// clamped to the addressable count, since the allocated count callers pass in
-/// can exceed it.
+/// inverse of getMaxNumSGPRs(). \p SGPRs can include VCC, FLAT_SCRATCH and
+/// XNACK_MASK, so it can exceed the addressable count. Counts above the
+/// maximum allocatable count (e.g. pre-RA pressure) saturate at that count.
 unsigned getOccupancyWithNumSGPRs(const MCSubtargetInfo &STI, unsigned SGPRs);
 
 /// \returns SGPR-limited occupancy computed from explicit budget parameters
@@ -556,6 +556,19 @@ bool getMUBUFIsBufferInv(unsigned Opc);
 
 LLVM_READONLY
 bool getMUBUFTfe(unsigned Opc);
+
+// The address-mode bits of a MUBUF or MTBUF pseudo instruction.
+LLVM_READONLY
+bool getBUFOffen(unsigned Opc);
+
+LLVM_READONLY
+bool getBUFIdxen(unsigned Opc);
+
+LLVM_READONLY
+bool getBUFAddr64(unsigned Opc);
+
+LLVM_READONLY
+bool getMUBUFIsFormat(unsigned Opc);
 
 LLVM_READONLY
 bool getSMEMIsBuffer(unsigned Opc);
@@ -1010,6 +1023,8 @@ bool isAsyncStore(unsigned Opc);
 LLVM_READONLY
 bool isTensorStore(unsigned Opc);
 LLVM_READONLY
+bool isVmemPrefetch(unsigned Opc);
+LLVM_READONLY
 unsigned getTemporalHintType(const MCInstrDesc TID);
 
 LLVM_READONLY
@@ -1025,12 +1040,6 @@ unsigned mapWMMA2AddrTo3AddrOpcode(unsigned Opc);
 
 void initDefaultAMDKernelCodeT(AMDGPUMCKernelCodeT &Header,
                                const MCSubtargetInfo &STI);
-
-bool isReadOnlySegment(const GlobalValue *GV);
-
-/// \returns True if constants should be emitted to .text section for given
-/// target triple \p TT, false otherwise.
-bool shouldEmitConstantsToTextSection(const Triple &TT);
 
 /// Returns a valid charcode or 0 in the first entry if this is a valid physical
 /// register name. Followed by the start register number, and the register

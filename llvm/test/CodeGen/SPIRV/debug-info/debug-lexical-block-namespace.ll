@@ -8,20 +8,20 @@
 ; Name operand. Clang emits such namespaces as `!DINamespace(scope: ...)` with
 ; no `name:` field, so DINamespace::getName() returns "".
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[OUTER_NAME:%[0-9]+]] = OpString "outer"
-; CHECK-DAG: [[INNER_NAME:%[0-9]+]] = OpString "inner"
-; CHECK-DAG: [[GNAME:%[0-9]+]] = OpString "g"
-; CHECK-DAG: [[HNAME:%[0-9]+]] = OpString "h"
-; CHECK-DAG: [[EMPTY:%[0-9]+]] = OpString ""
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit {{.*}}
-; CHECK-DAG: [[OUTER_LB:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[CU]] [[OUTER_NAME]]
-; CHECK-DAG: [[INNER_LB:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[OUTER_LB]] [[INNER_NAME]]
-; CHECK-DAG: [[ANON_LB:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[OUTER_LB]] [[EMPTY]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[GNAME]] {{.*}} [[INNER_LB]] {{.*}}
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[HNAME]] {{.*}} [[ANON_LB]] {{.*}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#OUTER_NAME:]] = OpString "outer"
+; CHECK-DAG: %[[#INNER_NAME:]] = OpString "inner"
+; CHECK-DAG: %[[#GNAME:]] = OpString "g"
+; CHECK-DAG: %[[#HNAME:]] = OpString "h"
+; CHECK-DAG: %[[#EMPTY:]] = OpString ""
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit {{.*}}
+; CHECK-DAG: %[[#OUTER_LB:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock %[[#]] %[[#]] %[[#]] %[[#CU]] %[[#OUTER_NAME]]
+; CHECK-DAG: %[[#INNER_LB:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock %[[#]] %[[#]] %[[#]] %[[#OUTER_LB]] %[[#INNER_NAME]]
+; CHECK-DAG: %[[#ANON_LB:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock %[[#]] %[[#]] %[[#]] %[[#OUTER_LB]] %[[#EMPTY]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#GNAME]] {{.*}} %[[#INNER_LB]] {{.*}}
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#HNAME]] {{.*}} %[[#ANON_LB]] {{.*}}
 
 target triple = "spirv64-unknown-unknown"
 

@@ -17,7 +17,7 @@
 #include "csan_defs.h"
 #include "sanitizer_common/sanitizer_internal_defs.h"
 
-#if !defined(__has_builtin) || !__has_builtin(__scoped_atomic_load_n)
+#if !__has_builtin(__scoped_atomic_load_n)
 #define CSAN_DEFINED_SCOPED_ATOMICS
 #define __scoped_atomic_load_n(P, Order, Scope) __atomic_load_n(P, Order)
 #define __scoped_atomic_store_n(P, V, Order, Scope)                            \

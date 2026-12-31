@@ -185,6 +185,7 @@ static const VarDecl *findStructResourceParentDeclAndBuildName(
   const VarDecl *VD = nullptr;
 
   for (;;) {
+    E = E->IgnoreParens();
     if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
       assert(isa<VarDecl>(DRE->getDecl()) &&
              "member expr base is not a var decl");
@@ -547,9 +548,6 @@ class HLSLBufferCopyEmitter {
   Address DstPtr;
   Address SrcPtr;
   llvm::Type *LayoutTy = nullptr;
-
-  SmallVector<llvm::Value *> CurStoreIndices;
-  SmallVector<llvm::Value *> CurLoadIndices;
 
   using EmitResourceFnTy = llvm::function_ref<void(AggValueSlot &)>;
 
@@ -1192,12 +1190,29 @@ getSPIRVInterpolationMode(llvm::hlsl::InterpolationMode InterpMode,
   return InterpMode;
 }
 
+// Returns the QualType of a semantic leaf declarator. For a function the
+// declared return type is used, otherwise the declared type.
+static QualType getSemanticLeafType(const clang::DeclaratorDecl *Decl) {
+  if (const auto *FD = dyn_cast<clang::FunctionDecl>(Decl))
+    return FD->getDeclaredReturnType();
+  return Decl->getType();
+}
+
+// Returns true if the semantic leaf `Decl` is a signed integer, or an array,
+// vector or matrix of them.
+static bool hasSignedIntegerBaseType(const ASTContext &Ctx,
+                                     const clang::DeclaratorDecl *Decl) {
+  return Ctx.getBaseElementType(getSemanticLeafType(Decl))
+      ->hasSignedIntegerRepresentation();
+}
+
 static void
 addSPIRVInterfaceDecorations(llvm::GlobalVariable *GV,
                              llvm::hlsl::SPIRVInterfaceDecoration Decoration,
                              unsigned Operand,
                              llvm::hlsl::InterpolationMode InterpMode =
-                                 llvm::hlsl::InterpolationMode::Undefined) {
+                                 llvm::hlsl::InterpolationMode::Undefined,
+                             bool IsSigned = false) {
   using llvm::hlsl::InterpolationMode;
   using llvm::hlsl::SPIRVInterpolationMode;
 
@@ -1241,12 +1256,14 @@ addSPIRVInterfaceDecorations(llvm::GlobalVariable *GV,
   // The backend consumes one decoration list per global, including both the
   // Location or BuiltIn and any interpolation decorations.
   GV->addMetadata("spirv.Decorations", *MDNode::get(Ctx, Decorations));
+  if (IsSigned)
+    GV->addMetadata("spirv.signed", *MDNode::get(Ctx, {}));
 }
 
 static llvm::Value *createSPIRVInputLoad(
     IRBuilder<> &B, llvm::Module &M, llvm::Type *Ty, const Twine &Name,
     llvm::hlsl::SPIRVInterfaceDecoration Decoration, unsigned Operand,
-    llvm::hlsl::InterpolationMode InterpMode) {
+    llvm::hlsl::InterpolationMode InterpMode, bool IsSigned = false) {
   // SPIR-V integer built-ins are 32-bit, so a narrower integer declaration
   // loads the 32-bit built-in and truncates it. Other types are loaded as is.
   // i1 is excluded: bool built-ins such as FrontFacing are OpTypeBool.
@@ -1260,7 +1277,7 @@ static llvm::Value *createSPIRVInputLoad(
       llvm::GlobalVariable::GeneralDynamicTLSModel,
       /* AddressSpace */ 7, /* isExternallyInitialized= */ true);
   GV->setVisibility(llvm::GlobalValue::HiddenVisibility);
-  addSPIRVInterfaceDecorations(GV, Decoration, Operand, InterpMode);
+  addSPIRVInterfaceDecorations(GV, Decoration, Operand, InterpMode, IsSigned);
   llvm::Value *Value = B.CreateLoad(LoadTy, GV);
   return Truncate ? B.CreateTrunc(Value, Ty) : Value;
 }
@@ -1285,10 +1302,9 @@ createSPIRVBuiltinDelta(IRBuilder<> &B, llvm::Module &M, llvm::Type *Ty,
 // The SampleMask built-in is an array of 32-bit integers, with one element for
 // every 32 samples (see VUID-SampleMask-SampleMask-04359). SV_Coverage is a
 // single 32-bit mask, which maps to its first element.
-static llvm::GlobalVariable *
-createSPIRVSampleMaskVariable(CodeGenModule &CGM, llvm::Type *Ty,
-                              const Twine &Name, bool IsInput,
-                              llvm::hlsl::InterpolationMode InterpMode) {
+static llvm::GlobalVariable *createSPIRVSampleMaskVariable(
+    CodeGenModule &CGM, llvm::Type *Ty, const Twine &Name, bool IsInput,
+    llvm::hlsl::InterpolationMode InterpMode, bool IsSigned = false) {
   unsigned AddrSpace = CGM.getContext().getTargetAddressSpace(
       IsInput ? LangAS::hlsl_input : LangAS::hlsl_output);
   auto *GV = new llvm::GlobalVariable(
@@ -1300,16 +1316,16 @@ createSPIRVSampleMaskVariable(CodeGenModule &CGM, llvm::Type *Ty,
   GV->setVisibility(llvm::GlobalValue::HiddenVisibility);
   addSPIRVInterfaceDecorations(
       GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-      static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::SampleMask), InterpMode);
+      static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::SampleMask), InterpMode,
+      IsSigned);
   return GV;
 }
 
-static llvm::Value *
-createSPIRVSampleMaskLoad(IRBuilder<> &B, CodeGenModule &CGM, llvm::Type *Ty,
-                          const Twine &Name,
-                          llvm::hlsl::InterpolationMode InterpMode) {
+static llvm::Value *createSPIRVSampleMaskLoad(
+    IRBuilder<> &B, CodeGenModule &CGM, llvm::Type *Ty, const Twine &Name,
+    llvm::hlsl::InterpolationMode InterpMode, bool IsSigned) {
   llvm::GlobalVariable *GV = createSPIRVSampleMaskVariable(
-      CGM, Ty, Name, /* IsInput= */ true, InterpMode);
+      CGM, Ty, Name, /* IsInput= */ true, InterpMode, IsSigned);
   llvm::Value *Ptr =
       B.CreateStructuredGEP(GV->getValueType(), GV, {B.getInt32(0)});
   return B.CreateLoad(Ty, Ptr);
@@ -1345,7 +1361,8 @@ llvm::Value *CGHLSLRuntime::emitSPIRVUserSemanticLoad(
 
   return createSPIRVInputLoad(B, CGM.getModule(), Type, VariableName.str(),
                               llvm::hlsl::SPIRVInterfaceDecoration::Location,
-                              Location, InterpMode);
+                              Location, InterpMode,
+                              hasSignedIntegerBaseType(CGM.getContext(), Decl));
 }
 
 static void createSPIRVOutputStore(
@@ -1366,7 +1383,7 @@ static void createSPIRVOutputStore(
       llvm::GlobalVariable::GeneralDynamicTLSModel,
       /* AddressSpace */ 8, /* isExternallyInitialized= */ false);
   GV->setVisibility(llvm::GlobalValue::HiddenVisibility);
-  addSPIRVInterfaceDecorations(GV, Decoration, Operand, InterpMode);
+  addSPIRVInterfaceDecorations(GV, Decoration, Operand, InterpMode, IsSigned);
   B.CreateStore(Source, GV);
 }
 
@@ -1393,7 +1410,8 @@ void CGHLSLRuntime::emitSPIRVUserSemanticStore(
 
   createSPIRVOutputStore(B, CGM.getModule(), Source, VariableName.str(),
                          llvm::hlsl::SPIRVInterfaceDecoration::Location,
-                         Location, InterpMode);
+                         Location, InterpMode,
+                         hasSignedIntegerBaseType(CGM.getContext(), Decl));
 }
 
 namespace {
@@ -1437,14 +1455,6 @@ struct SemanticShape {
   }
 };
 } // namespace
-
-// Returns the QualType of a semantic leaf declarator. For a function the
-// declared return type is used, otherwise the declared type.
-static QualType getSemanticLeafType(const clang::DeclaratorDecl *Decl) {
-  if (const auto *FD = dyn_cast<clang::FunctionDecl>(Decl))
-    return FD->getDeclaredReturnType();
-  return Decl->getType();
-}
 
 // Collects array dimensions and, for a matrix leaf, its major-axis dimension.
 // RowType is the scalar or vector transferred by each signature load/store.
@@ -1844,6 +1854,7 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
     llvm::dxbc::PSV::SemanticKind SemanticKind,
     llvm::Triple::EnvironmentType Stage, std::optional<unsigned> Index,
     SemanticSignatures &Signature, llvm::hlsl::InterpolationMode InterpMode) {
+  const bool IsSigned = hasSignedIntegerBaseType(CGM.getContext(), Decl);
   switch (SemanticKind) {
   case llvm::dxbc::PSV::SemanticKind::Barycentrics:
     assert(Stage == llvm::Triple::Pixel &&
@@ -2049,7 +2060,7 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
       return createSPIRVInputLoad(B, CGM.getModule(), Type,
                                   Semantic->getAttrName()->getName(),
                                   llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-                                  /* BaseVertex */ 4424, InterpMode);
+                                  /* BaseVertex */ 4424, InterpMode, IsSigned);
     if (CGM.getTarget().getTriple().isDXIL())
       return B.CreateCall(
           CGM.getIntrinsic(llvm::Intrinsic::dx_start_vertex_location));
@@ -2116,8 +2127,9 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
            "SV_Coverage is not available in this stage and should have been "
            "diagnosed by Sema");
     if (CGM.getTarget().getTriple().isSPIRV())
-      return createSPIRVSampleMaskLoad(
-          B, CGM, Type, Semantic->getAttrName()->getName(), InterpMode);
+      return createSPIRVSampleMaskLoad(B, CGM, Type,
+                                       Semantic->getAttrName()->getName(),
+                                       InterpMode, IsSigned);
     // The input coverage is not part of the signature and is read with a
     // dedicated operation.
     if (CGM.getTarget().getTriple().isDXIL())
@@ -2181,7 +2193,7 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
       return createSPIRVInputLoad(B, CGM.getModule(), Type,
                                   Semantic->getAttrName()->getName(),
                                   llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-                                  /* ViewIndex */ 4440, InterpMode);
+                                  /* ViewIndex */ 4440, InterpMode, IsSigned);
     if (CGM.getTarget().getTriple().isDXIL())
       return B.CreateCall(CGM.getIntrinsic(llvm::Intrinsic::dx_view_id));
     break;
@@ -2190,10 +2202,10 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
            "SV_StartInstanceLocation is in an unavailable stage and should "
            "have been diagnosed by Sema");
     if (CGM.getTarget().getTriple().isSPIRV())
-      return createSPIRVInputLoad(B, CGM.getModule(), Type,
-                                  Semantic->getAttrName()->getName(),
-                                  llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-                                  /* BaseInstance */ 4425, InterpMode);
+      return createSPIRVInputLoad(
+          B, CGM.getModule(), Type, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          /* BaseInstance */ 4425, InterpMode, IsSigned);
     if (CGM.getTarget().getTriple().isDXIL())
       return B.CreateCall(
           CGM.getIntrinsic(llvm::Intrinsic::dx_start_instance_location));
@@ -2396,31 +2408,6 @@ static void markArbitrarySignatureElements(
     Element.SemanticKind = llvm::dxbc::PSV::SemanticKind::Arbitrary;
 }
 
-// These system values are never negative, so a signed declaration reads the
-// same value and the signature uses an unsigned component type. An arbitrary
-// interpretation of the same name keeps its declared component type.
-static void makeSystemValueSignatureElementsUnsigned(
-    SmallVectorImpl<llvm::hlsl::SemanticSignatureElement> &Signature,
-    size_t FirstElement) {
-  for (auto &Element : llvm::drop_begin(Signature, FirstElement)) {
-    switch (Element.SemanticKind) {
-    case llvm::dxbc::PSV::SemanticKind::SampleIndex:
-    case llvm::dxbc::PSV::SemanticKind::PrimitiveID:
-    case llvm::dxbc::PSV::SemanticKind::StencilRef:
-    case llvm::dxbc::PSV::SemanticKind::ViewPortArrayIndex:
-    case llvm::dxbc::PSV::SemanticKind::Coverage:
-    case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
-      if (Element.CompType == llvm::dxil::ElementType::I16)
-        Element.CompType = llvm::dxil::ElementType::U16;
-      else if (Element.CompType == llvm::dxil::ElementType::I32)
-        Element.CompType = llvm::dxil::ElementType::U32;
-      break;
-    default:
-      break;
-    }
-  }
-}
-
 llvm::Value *CGHLSLRuntime::handleScalarSemanticLoad(
     IRBuilder<> &B, const FunctionDecl *FD, llvm::Type *Type,
     const clang::DeclaratorDecl *Decl, HLSLAppliedSemanticAttr *Semantic,
@@ -2455,12 +2442,9 @@ llvm::Value *CGHLSLRuntime::handleScalarSemanticLoad(
     markArbitrarySignatureElements(Signature, FirstElement);
     return Value;
   }
-  size_t FirstElement = Signature.size();
-  llvm::Value *Value = emitSystemSemanticLoad(
-      B, Type, Decl, Semantic, SemanticKind, ShaderAttr->getType(), Index,
-      Signature, InterpMode);
-  makeSystemValueSignatureElementsUnsigned(Signature, FirstElement);
-  return Value;
+  return emitSystemSemanticLoad(B, Type, Decl, Semantic, SemanticKind,
+                                ShaderAttr->getType(), Index, Signature,
+                                InterpMode);
 }
 
 void CGHLSLRuntime::handleScalarSemanticStore(
@@ -2499,10 +2483,8 @@ void CGHLSLRuntime::handleScalarSemanticStore(
     markArbitrarySignatureElements(Signature, FirstElement);
     return;
   }
-  size_t FirstElement = Signature.size();
   emitSystemSemanticStore(B, Source, Decl, Semantic, SemanticKind,
                           ShaderAttr->getType(), Index, Signature, InterpMode);
-  makeSystemValueSignatureElementsUnsigned(Signature, FirstElement);
 }
 
 std::pair<llvm::Value *, specific_attr_iterator<HLSLAppliedSemanticAttr>>
@@ -2914,12 +2896,15 @@ void CGHLSLRuntime::initializeBufferFromBinding(const HLSLBufferDecl *BufDecl,
 
 void CGHLSLRuntime::handleGlobalVarDefinition(const VarDecl *VD,
                                               llvm::GlobalVariable *GV) {
+  const bool IsSigned = hasSignedIntegerBaseType(CGM.getContext(), VD);
   if (auto Attr = VD->getAttr<HLSLVkExtBuiltinInputAttr>())
     addSPIRVInterfaceDecorations(
-        GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn, Attr->getBuiltIn());
+        GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn, Attr->getBuiltIn(),
+        llvm::hlsl::InterpolationMode::Undefined, IsSigned);
   if (auto Attr = VD->getAttr<HLSLVkExtBuiltinOutputAttr>())
     addSPIRVInterfaceDecorations(
-        GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn, Attr->getBuiltIn());
+        GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn, Attr->getBuiltIn(),
+        llvm::hlsl::InterpolationMode::Undefined, IsSigned);
 }
 
 llvm::Instruction *CGHLSLRuntime::getConvergenceToken(BasicBlock &BB) {
@@ -3370,7 +3355,7 @@ LValue CGHLSLRuntime::emitBufferMemberExpr(CodeGenFunction &CGF,
                          llvm::ConstantInt::get(CGM.IntTy, FieldIdx))
                    : CGF.Builder.CreateStructGEP(LayoutTy, Base.getPointer(CGF),
                                                  FieldIdx, Field->getName());
-  Address Addr(Ptr, FieldLLVMTy, Align, KnownNonNull);
+  Address Addr(Ptr, FieldLLVMTy, Align, KnownNonNull, Base.isInvariant());
 
   LValue LV = LValue::MakeAddr(Addr, FieldType, CGM.getContext(),
                                LValueBaseInfo(AlignmentSource::Type),

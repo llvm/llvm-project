@@ -1,0 +1,61 @@
+# REQUIRES: asserts
+# RUN: split-file %s %t
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-prelegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,PRELEGAL %t/not-ssa.mir
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-prelegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,PRELEGAL %t/not-ssa.mir
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-postlegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-ssa.mir
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-postlegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-ssa.mir
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-regbank-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,REGBANK %t/not-ssa.mir
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-regbank-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,REGBANK %t/not-ssa.mir
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-postlegalizer-combiner -filetype=null %t/not-legalized.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-legalized.mir
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-postlegalizer-combiner -filetype=null %t/not-legalized.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-legalized.mir
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-regbank-combiner -filetype=null %t/not-legalized.mir 2>&1 | FileCheck -check-prefixes=CHECK,REGBANK %t/not-legalized.mir
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-regbank-combiner -filetype=null %t/not-legalized.mir 2>&1 | FileCheck -check-prefixes=CHECK,REGBANK %t/not-legalized.mir
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-regbank-combiner -filetype=null %t/not-regbankselected.mir 2>&1 | FileCheck %t/not-regbankselected.mir
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-regbank-combiner -filetype=null %t/not-regbankselected.mir 2>&1 | FileCheck %t/not-regbankselected.mir
+
+#--- not-ssa.mir
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# PRELEGAL-NEXT: Required properties: IsSSA{{$}}
+# POSTLEGAL-NEXT: Required properties: IsSSA, Legalized{{$}}
+# REGBANK-NEXT: Required properties: IsSSA, Legalized, RegBankSelected{{$}}
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness, Legalized, RegBankSelected{{$}}
+---
+name:            not_ssa
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.0:
+    %0:vgpr_32 = IMPLICIT_DEF
+    %0:vgpr_32 = IMPLICIT_DEF
+...
+
+#--- not-legalized.mir
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_legalized.
+# POSTLEGAL-NEXT: Required properties: IsSSA, Legalized{{$}}
+# REGBANK-NEXT: Required properties: IsSSA, Legalized, RegBankSelected{{$}}
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness, RegBankSelected{{$}}
+---
+name:            not_legalized
+regBankSelected: true
+body:             |
+  bb.0:
+    %0:vgpr_32 = IMPLICIT_DEF
+...
+
+#--- not-regbankselected.mir
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_regbankselected.
+# CHECK-NEXT: Required properties: IsSSA, Legalized, RegBankSelected{{$}}
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness, Legalized{{$}}
+---
+name:            not_regbankselected
+legalized:       true
+body:             |
+  bb.0:
+    %0:vgpr_32 = IMPLICIT_DEF
+...

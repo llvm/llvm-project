@@ -206,7 +206,8 @@ Status RegisterValue::SetValueFromData(const RegisterInfo &reg_info,
         "register size of {0} bytes exceeds the maximum of {1} bytes",
         reg_info.byte_size, static_cast<uint32_t>(kMaxRegisterByteSize));
 
-  uint32_t src_len = src.GetByteSize() - src_offset;
+  uint32_t src_len =
+      src.ValidOffset(src_offset) ? src.GetByteSize() - src_offset : 0;
 
   if (!partial_data_ok && (src_len < reg_info.byte_size)) {
     error = Status::FromErrorString("not enough data.");

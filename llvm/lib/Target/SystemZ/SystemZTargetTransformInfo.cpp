@@ -354,6 +354,10 @@ SystemZTTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
   return SystemZTTIImpl::getIntImmCost(Imm, Ty, CostKind);
 }
 
+static bool isPreZ16CPU(const SystemZSubtarget *ST) {
+  return !ST->hasNNPAssist();
+}
+
 void SystemZTTIImpl::getUnrollingPreferences(
     Loop *L, ScalarEvolution &SE, TTI::UnrollingPreferences &UP,
     OptimizationRemarkEmitter *ORE) const {
@@ -385,7 +389,8 @@ void SystemZTTIImpl::getUnrollingPreferences(
   // are fed into it too quickly. Therefore make sure there are not
   // too many stores in the resulting unrolled loop.
   unsigned const NumStoresVal = NumStores.getValue();
-  unsigned const Max = (NumStoresVal ? (12 / NumStoresVal) : UINT_MAX);
+  unsigned const Max =
+      (isPreZ16CPU(ST) && NumStoresVal) ? (12 / NumStoresVal) : UINT_MAX;
 
   if (HasCall) {
     // Only allow full unrolling if loop has any calls.

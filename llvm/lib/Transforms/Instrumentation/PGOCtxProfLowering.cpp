@@ -226,17 +226,24 @@ bool CtxInstrumentationLowerer::lowerFunction(Function &F) {
   if (F.isDeclaration())
     return false;
 
-  // Probably pointless to try to do anything here, unlikely to be
-  // performance-affecting.
-  if (!llvm::canReturn(F)) {
+  auto DropInstrumentation = [&](StringRef UnsupportedRootReason) {
     for (auto &BB : F)
       for (auto &I : make_early_inc_range(BB))
         if (isa<InstrProfCntrInstBase>(&I))
           I.eraseFromParent();
     if (ContextRootSet.contains(&F))
-      emitUnsupportedRootError(F, "it does not return");
+      emitUnsupportedRootError(F, UnsupportedRootReason);
     return true;
-  }
+  };
+  // Presplit coroutines are split later into a ramp and resume functions, the
+  // latter possibly running on other threads after the ramp returned, so the
+  // context the ramp obtained wouldn't be valid there.
+  if (F.isPresplitCoroutine())
+    return DropInstrumentation("it is a coroutine");
+  // Functions that cannot return are unlikely to be performance-affecting, so
+  // it's probably pointless to instrument them.
+  if (!llvm::canReturn(F))
+    return DropInstrumentation("it does not return");
 
   auto &FAM = MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
   auto &ORE = FAM.getResult<OptimizationRemarkEmitterAnalysis>(F);
@@ -275,7 +282,6 @@ bool CtxInstrumentationLowerer::lowerFunction(Function &F) {
       assert(Mark->getIndex()->isZero());
 
       IRBuilder<> Builder(Mark);
-      Builder.disableGEPCanonicalization();
       Guid = Builder.getInt64(cast<Function>(*Mark->getNameValue()).getGUID());
       // The type of the context of this function is now knowable since we have
       // NumCallsites and NumCounters. We declare it here because it's more
@@ -321,10 +327,10 @@ bool CtxInstrumentationLowerer::lowerFunction(Function &F) {
         auto *Index = Builder.CreateAnd(CtxAsInt, Builder.getInt64(1));
         // The GEPs corresponding to that index, in the respective TLS.
         ExpectedCalleeTLSAddr = Builder.CreateGEP(
-            PointerType::getUnqual(F.getContext()),
+            Builder.getPtrTy(),
             Builder.CreateThreadLocalAddress(ExpectedCalleeTLS), {Index});
         CallsiteInfoTLSAddr = Builder.CreateGEP(
-            Builder.getInt32Ty(),
+            Builder.getPtrTy(),
             Builder.CreateThreadLocalAddress(CallsiteInfoTLS), {Index});
       }
       // Because the context pointer may have LSB set (to indicate scratch),
@@ -334,7 +340,7 @@ bool CtxInstrumentationLowerer::lowerFunction(Function &F) {
       // with counters) stays the same.
       RealContext = Builder.CreateIntToPtr(
           Builder.CreateAnd(CtxAsInt, Builder.getInt64(-2)),
-          PointerType::getUnqual(F.getContext()));
+          Builder.getPtrTy());
       I.eraseFromParent();
       break;
     }
@@ -352,7 +358,6 @@ bool CtxInstrumentationLowerer::lowerFunction(Function &F) {
     for (auto &I : llvm::make_early_inc_range(BB)) {
       if (auto *Instr = dyn_cast<InstrProfCntrInstBase>(&I)) {
         IRBuilder<> Builder(Instr);
-        Builder.disableGEPCanonicalization();
         switch (Instr->getIntrinsicID()) {
         case llvm::Intrinsic::instrprof_increment:
         case llvm::Intrinsic::instrprof_increment_step: {

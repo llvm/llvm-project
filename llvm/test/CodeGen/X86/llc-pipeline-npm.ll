@@ -146,7 +146,7 @@
 ; O2-NEXT:     machine-sink
 ; O2-NEXT:     peephole-opt
 ; O2-NEXT:     dead-mi-elimination
-; O2-NEXT:     LiveRangeShrinkPass
+; O2-NEXT:     lr-shrink
 ; O2-NEXT:     x86-fixup-setcc
 ; O2-NEXT:     x86-optimize-leas
 ; O2-NEXT:     x86-cf-opt
@@ -167,8 +167,11 @@
 ; O2-NEXT:     register-coalescer
 ; O2-NEXT:     rename-independent-subregs
 ; O2-NEXT:     machine-scheduler
+; O2-NEXT:     greedy<tile>
+; O2-NEXT:     x86-tile-config
 ; O2-NEXT:     greedy<all>
 ; O2-NEXT:     virt-reg-rewriter
+; O2-NEXT:     regalloc-scoring
 ; O2-NEXT:     stack-slot-coloring
 ; O2-NEXT:     machine-cp
 ; O2-NEXT:     machinelicm
@@ -226,6 +229,7 @@
 ; O0-WINDOWS-NEXT: require<collector-metadata>
 ; O0-WINDOWS-NEXT: require<runtime-libcall-info>
 ; O0-WINDOWS-NEXT: require<libcall-lowering-info>
+; O0-WINDOWS-NEXT: windows-secure-hot-patching
 ; O0-WINDOWS-NEXT: pre-isel-intrinsic-lowering
 ; O0-WINDOWS-NEXT: function
 ; O0-WINDOWS-NEXT:   expand-ir-insts<O0>
@@ -298,6 +302,7 @@
 ; O0-WINDOWS-NEXT:     unpack-mi-bundles
 ; O0-WINDOWS-NEXT:     x86-avoid-trailing-call
 ; O0-WINDOWS-NEXT:     x86-wineh-unwindv2
+; O0-WINDOWS-NEXT:     x86-wineh-unwindv3
 ; O0-WINDOWS-NEXT:     verify
 ; O0-WINDOWS-NEXT:     x86-asm-printer
 ; O0-WINDOWS-NEXT:   free-machine-function
@@ -308,6 +313,7 @@
 ; O3-WINDOWS-NEXT: require<collector-metadata>
 ; O3-WINDOWS-NEXT: require<runtime-libcall-info>
 ; O3-WINDOWS-NEXT: require<libcall-lowering-info>
+; O3-WINDOWS-NEXT: windows-secure-hot-patching
 ; O3-WINDOWS-NEXT: function
 ; O3-WINDOWS-NEXT:   objc-arc-contract
 ; O3-WINDOWS-NEXT: pre-isel-intrinsic-lowering
@@ -364,7 +370,7 @@
 ; O3-WINDOWS-NEXT:     machine-sink
 ; O3-WINDOWS-NEXT:     peephole-opt
 ; O3-WINDOWS-NEXT:     dead-mi-elimination
-; O3-WINDOWS-NEXT:     LiveRangeShrinkPass
+; O3-WINDOWS-NEXT:     lr-shrink
 ; O3-WINDOWS-NEXT:     x86-fixup-setcc
 ; O3-WINDOWS-NEXT:     x86-optimize-leas
 ; O3-WINDOWS-NEXT:     x86-cf-opt
@@ -385,8 +391,11 @@
 ; O3-WINDOWS-NEXT:     register-coalescer
 ; O3-WINDOWS-NEXT:     rename-independent-subregs
 ; O3-WINDOWS-NEXT:     machine-scheduler
+; O3-WINDOWS-NEXT:     greedy<tile>
+; O3-WINDOWS-NEXT:     x86-tile-config
 ; O3-WINDOWS-NEXT:     greedy<all>
 ; O3-WINDOWS-NEXT:     virt-reg-rewriter
+; O3-WINDOWS-NEXT:     regalloc-scoring
 ; O3-WINDOWS-NEXT:     stack-slot-coloring
 ; O3-WINDOWS-NEXT:     machine-cp
 ; O3-WINDOWS-NEXT:     machinelicm
@@ -438,6 +447,7 @@
 ; O3-WINDOWS-NEXT:     unpack-mi-bundles
 ; O3-WINDOWS-NEXT:     x86-avoid-trailing-call
 ; O3-WINDOWS-NEXT:     x86-wineh-unwindv2
+; O3-WINDOWS-NEXT:     x86-wineh-unwindv3
 ; O3-WINDOWS-NEXT:     verify
 ; O3-WINDOWS-NEXT:     x86-asm-printer
 ; O3-WINDOWS-NEXT:   free-machine-function

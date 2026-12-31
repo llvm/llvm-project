@@ -880,6 +880,14 @@ aix)
     check-abi-list
     check-runtimes
 ;;
+freebsd)
+    clean
+    # Let libc++abi supply new/delete definitions for this CI configuration.
+    generate-cmake -C "${MONOREPO_ROOT}/libcxx/cmake/caches/FreeBSD.cmake" \
+                   -DLIBCXX_ENABLE_NEW_DELETE_DEFINITIONS=OFF
+    check-runtimes
+    check-abi-list
+;;
 android-ndk-*)
     clean
 

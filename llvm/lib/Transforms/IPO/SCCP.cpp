@@ -76,12 +76,10 @@ static void findReturnsToZap(Function &F,
                                 SCCPSolver::isOverdefined);
                }
 
-               // We don't consider assume-like intrinsics to be actual address
+               // We don't consider uses in llvm.assume to be actual address
                // captures.
-               if (auto *II = dyn_cast<IntrinsicInst>(U)) {
-                 if (II->isAssumeLikeIntrinsic())
-                   return true;
-               }
+               if (isa<AssumeInst>(U))
+                 return true;
 
                return !SCCPSolver::isOverdefined(Solver.getLatticeValueFor(U));
              }) &&
@@ -260,7 +258,7 @@ static bool runIPSCCP(
   // If we inferred constant or undef return values for a function, we replaced
   // all call uses with the inferred value.  This means we don't need to bother
   // actually returning anything from the function.  Replace all return
-  // instructions with return undef.
+  // instructions with return poison.
   //
   // Do this in two stages: first identify the functions we should process, then
   // actually zap their returns.  This is important because we can only do this
@@ -310,9 +308,7 @@ static bool runIPSCCP(
       CallBase *CB = dyn_cast<CallBase>(U.getUser());
       if (!CB) {
         assert(isa<Constant>(U.getUser()) &&
-               all_of(U.getUser()->users(), [](const User *UserUser) {
-                 return cast<IntrinsicInst>(UserUser)->isAssumeLikeIntrinsic();
-               }));
+               all_of(U.getUser()->users(), IsaPred<AssumeInst>));
         continue;
       }
 

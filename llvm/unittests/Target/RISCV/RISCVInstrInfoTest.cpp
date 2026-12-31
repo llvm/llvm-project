@@ -9,7 +9,9 @@
 #include "RISCVInstrInfo.h"
 #include "RISCVSubtarget.h"
 #include "RISCVTargetMachine.h"
+#include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
+#include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/TargetRegistry.h"
@@ -71,6 +73,117 @@ class RISCVXQCIInstrInfoTest : public RISCVInstrInfoTest {
 protected:
   RISCVXQCIInstrInfoTest() : RISCVInstrInfoTest("+xqci") {}
 };
+
+class RISCVSFBInstrInfoTest : public RISCVInstrInfoTest {
+protected:
+  RISCVSFBInstrInfoTest()
+      : RISCVInstrInfoTest(
+            "+short-forward-branch-ialu,+short-forward-branch-iload") {}
+};
+
+TEST_P(RISCVSFBInstrInfoTest, FoldPredicatedLoadSubregisters) {
+  const RISCVInstrInfo *TII = ST->getInstrInfo();
+  MachineRegisterInfo &MRI = MF->getRegInfo();
+  MachineBasicBlock *MBB = MF->CreateMachineBasicBlock();
+  MF->push_back(MBB);
+  int FI =
+      MF->getFrameInfo().CreateSpillStackObject(ST->getXLen() / 8, Align(4));
+
+  // Exercise both folding entry points, both select operands, and ties between
+  // scalar registers and subregisters of a pair in either direction.
+  for (bool FoldStack : {false, true}) {
+    for (unsigned FoldOp : {1u, 2u}) {
+      for (unsigned PairOperands : {0u, 1u, 2u, 3u}) {
+        SCOPED_TRACE(testing::Message()
+                     << FoldStack << '/' << FoldOp << '/' << PairOperands);
+        auto MakeReg = [&](bool Pair) {
+          return MRI.createVirtualRegister(Pair ? &RISCV::GPRPairNoX0RegClass
+                                                : &RISCV::GPRRegClass);
+        };
+        Register Dest = MakeReg(PairOperands & 1);
+        Register Preserved = MakeReg(PairOperands & 2);
+        unsigned DestSub = PairOperands & 1 ? RISCV::sub_gpr_odd : 0;
+        unsigned PreservedSub = PairOperands & 2 ? RISCV::sub_gpr_odd : 0;
+        Register Loaded = MakeReg(false);
+        MachineInstr *LoadMI =
+            BuildMI(*MBB, MBB->end(), DebugLoc(), TII->get(RISCV::LW), Loaded)
+                .addFrameIndex(FI)
+                .addImm(0)
+                .addMemOperand(MF->getMachineMemOperand(
+                    MachinePointerInfo::getFixedStack(*MF, FI),
+                    MachineMemOperand::MOLoad, 4, Align(4)));
+        MachineInstrBuilder MI =
+            BuildMI(*MBB, MBB->end(), DebugLoc(),
+                    TII->get(RISCV::PseudoCCMOVGPR))
+                .addReg(Dest,
+                        RegState::Define | RegState::Dead | RegState::Undef,
+                        DestSub);
+        for (unsigned Op : {1u, 2u}) {
+          if (Op == FoldOp)
+            MI.addReg(Loaded);
+          else
+            MI.addReg(Preserved, RegState::Undef, PreservedSub);
+        }
+        MI.addImm(RISCV::BEQ).addReg(RISCV::X10).addReg(RISCV::X11);
+        MachineInstr *CopyMI = nullptr;
+        MachineInstr *Folded =
+            FoldStack ? TII->foldMemoryOperand(*MI, {FoldOp}, FI, CopyMI)
+                      : TII->foldMemoryOperand(*MI, {FoldOp}, *LoadMI, CopyMI);
+        ASSERT_NE(Folded, nullptr);
+        EXPECT_EQ(Folded->getOpcode(), FoldStack && ST->is64Bit()
+                                           ? RISCV::PseudoCCLD
+                                           : RISCV::PseudoCCLW);
+        EXPECT_EQ(Folded->getOperand(0).getReg(), Dest);
+        EXPECT_EQ(Folded->getOperand(0).getSubReg(), DestSub);
+        EXPECT_TRUE(Folded->getOperand(0).isDead());
+        EXPECT_TRUE(Folded->getOperand(0).isUndef());
+        EXPECT_EQ(Folded->getOperand(1).getReg(), Preserved);
+        EXPECT_EQ(Folded->getOperand(1).getSubReg(), PreservedSub);
+        EXPECT_TRUE(Folded->getOperand(1).isUndef());
+        EXPECT_EQ(Folded->findTiedOperandIdx(0), 1u);
+        EXPECT_EQ(Folded->getOperand(4).getImm(),
+                  FoldOp == 1 ? RISCV::BNE : RISCV::BEQ);
+        EXPECT_EQ(MRI.getRegClass(Dest), PairOperands & 1
+                                             ? &RISCV::GPRPairNoX0RegClass
+                                             : &RISCV::GPRRegClass);
+        EXPECT_EQ(MRI.getRegClass(Preserved), PairOperands & 2
+                                                  ? &RISCV::GPRPairNoX0RegClass
+                                                  : &RISCV::GPRRegClass);
+      }
+    }
+  }
+}
+
+TEST_P(RISCVSFBInstrInfoTest, RejectIncompatiblePredicatedLoadOperands) {
+  const RISCVInstrInfo *TII = ST->getInstrInfo();
+  MachineRegisterInfo &MRI = MF->getRegInfo();
+  MachineBasicBlock *MBB = MF->CreateMachineBasicBlock();
+  MF->push_back(MBB);
+  int FI =
+      MF->getFrameInfo().CreateSpillStackObject(ST->getXLen() / 8, Align(4));
+  Register Scalar = MRI.createVirtualRegister(&RISCV::GPRRegClass);
+  Register Pair = MRI.createVirtualRegister(&RISCV::GPRPairNoX0RegClass);
+  auto Check = [&](Register Dest, unsigned DestSub, Register Preserved,
+                   unsigned PreservedSub) {
+    MachineInstr *MI =
+        BuildMI(*MBB, MBB->end(), DebugLoc(), TII->get(RISCV::PseudoCCMOVGPR))
+            .addReg(Dest, RegState::Define, DestSub)
+            .addReg(Preserved, {}, PreservedSub)
+            .addReg(Scalar)
+            .addImm(RISCV::BEQ)
+            .addReg(RISCV::X10)
+            .addReg(RISCV::X11);
+    MachineInstr *CopyMI = nullptr;
+    EXPECT_EQ(TII->foldMemoryOperand(*MI, {2}, FI, CopyMI), nullptr);
+  };
+  // A whole pair cannot be used as the scalar destination or preserved value.
+  Check(Pair, 0, Scalar, 0);
+  Check(Scalar, 0, Pair, 0);
+  // Distinct physical registers cannot satisfy a tie.
+  Check(RISCV::X10, 0, RISCV::X11, 0);
+  // A tie within a virtual register must refer to the same subregister.
+  Check(Pair, RISCV::sub_gpr_even, Pair, RISCV::sub_gpr_odd);
+}
 
 TEST_P(RISCVInstrInfoTest, IsAddImmediate) {
   const RISCVInstrInfo *TII = ST->getInstrInfo();
@@ -491,3 +604,5 @@ INSTANTIATE_TEST_SUITE_P(RV32And64, RISCVInstrInfoTest,
                          testing::Values("riscv32", "riscv64"));
 INSTANTIATE_TEST_SUITE_P(RV32, RISCVXQCIInstrInfoTest,
                          testing::Values("riscv32"));
+INSTANTIATE_TEST_SUITE_P(RV32And64, RISCVSFBInstrInfoTest,
+                         testing::Values("riscv32", "riscv64"));
