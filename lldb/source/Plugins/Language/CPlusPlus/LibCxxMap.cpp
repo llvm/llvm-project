@@ -21,7 +21,6 @@
 #include "llvm/Support/ErrorExtras.h"
 #include <cstdint>
 #include <locale>
-#include <optional>
 
 using namespace lldb;
 using namespace lldb_private;

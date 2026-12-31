@@ -11,7 +11,6 @@
 
 #include "lldb/Symbol/PostfixExpression.h"
 #include "lldb/Utility/Stream.h"
-#include "llvm/ADT/DenseMap.h"
 
 #include "llvm/ADT/Enum.h"
 #include "llvm/ADT/StringExtras.h"

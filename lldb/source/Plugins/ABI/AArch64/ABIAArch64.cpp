@@ -16,7 +16,6 @@
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Target/Process.h"
 
-#include <bitset>
 #include <optional>
 
 using namespace lldb;

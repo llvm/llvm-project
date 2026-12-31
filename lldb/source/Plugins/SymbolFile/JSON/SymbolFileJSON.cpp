@@ -22,10 +22,8 @@
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/RegularExpression.h"
 #include "lldb/Utility/Timer.h"
-#include "llvm/Support/MemoryBuffer.h"
 
 #include <memory>
-#include <optional>
 
 using namespace llvm;
 using namespace lldb;
