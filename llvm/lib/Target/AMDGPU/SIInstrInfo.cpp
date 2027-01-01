@@ -8966,6 +8966,24 @@ void SIInstrInfo::moveToVALUImpl(
     Inst.eraseFromParent();
     return;
 
+  case AMDGPU::S_BCNT0_I32_B32:
+  case AMDGPU::S_BCNT0_I32_B64: {
+    // There is no VALU bcnt0, use bitwidth - bcnt1.
+    bool Is64Bit = Opcode == AMDGPU::S_BCNT0_I32_B64;
+    Register Bcnt1 = MRI.createVirtualRegister(&AMDGPU::SReg_32RegClass);
+    Worklist.insert(BuildMI(*MBB, Inst, DL,
+                            get(Is64Bit ? AMDGPU::S_BCNT1_I32_B64
+                                        : AMDGPU::S_BCNT1_I32_B32),
+                            Bcnt1)
+                        .add(Inst.getOperand(1)));
+    Worklist.insert(BuildMI(*MBB, Inst, DL, get(AMDGPU::S_SUB_I32),
+                            Inst.getOperand(0).getReg())
+                        .addImm(Is64Bit ? 64 : 32)
+                        .addReg(Bcnt1));
+    Inst.eraseFromParent();
+    return;
+  }
+
   case AMDGPU::S_BCNT1_I32_B64:
     splitScalar64BitBCNT(Worklist, Inst);
     Inst.eraseFromParent();

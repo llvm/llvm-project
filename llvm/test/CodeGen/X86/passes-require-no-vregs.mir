@@ -24,6 +24,12 @@
 
 # RUN: not llc -mtriple=x86_64 -passes=x86-pad-short-functions -filetype=null %s 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-lower-tile-copy -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-lower-tile-copy -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-lvi-load -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-lvi-load -filetype=null %s 2>&1 | FileCheck %s
+
 # CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
 # CHECK-NEXT: Required properties: NoVRegs
 # CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}

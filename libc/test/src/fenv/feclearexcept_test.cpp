@@ -6,11 +6,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-#undef LIBC_MATH_USE_SYSTEM_FENV
-
 #include "src/fenv/feclearexcept.h"
 
-#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FEnvInternalImpl.h"
 #include "test/UnitTest/FEnvSafeTest.h"
 #include "test/UnitTest/Test.h"
 
@@ -21,13 +19,13 @@
 using LlvmLibcFEnvTest = LIBC_NAMESPACE::testing::FEnvSafeTest;
 
 TEST_F(LlvmLibcFEnvTest, ClearTest) {
-  LIBC_NAMESPACE::fputil::disable_except(FE_ALL_EXCEPT);
-  LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+  LIBC_NAMESPACE::fputil::internal::disable_except(FE_ALL_EXCEPT);
+  LIBC_NAMESPACE::fputil::internal::clear_except(FE_ALL_EXCEPT);
 
   for (int e : EXCEPTS)
-    ASSERT_EQ(LIBC_NAMESPACE::fputil::test_except(e), 0);
+    ASSERT_EQ(LIBC_NAMESPACE::fputil::internal::test_except(e), 0);
 
-  LIBC_NAMESPACE::fputil::raise_except(FE_ALL_EXCEPT);
+  LIBC_NAMESPACE::fputil::internal::raise_except(FE_ALL_EXCEPT);
 
   for (int e1 : EXCEPTS) {
     for (int e2 : EXCEPTS) {
@@ -36,10 +34,12 @@ TEST_F(LlvmLibcFEnvTest, ClearTest) {
           for (int e5 : EXCEPTS) {
             // We clear one exception and test to verify that it was cleared.
             LIBC_NAMESPACE::feclearexcept(e1 | e2 | e3 | e4 | e5);
-            ASSERT_EQ(
-                LIBC_NAMESPACE::fputil::test_except(e1 | e2 | e3 | e4 | e5), 0);
+            ASSERT_EQ(LIBC_NAMESPACE::fputil::internal::test_except(
+                          e1 | e2 | e3 | e4 | e5),
+                      0);
             // After clearing, we raise the exception again.
-            LIBC_NAMESPACE::fputil::raise_except(e1 | e2 | e3 | e4 | e5);
+            LIBC_NAMESPACE::fputil::internal::raise_except(e1 | e2 | e3 | e4 |
+                                                           e5);
           }
         }
       }

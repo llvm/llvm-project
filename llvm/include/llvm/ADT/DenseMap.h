@@ -560,18 +560,17 @@ public:
     // When the map is empty, avoid the overhead of advancing/retreating past
     // empty buckets.
     if (IsEmpty)
-      return makeEnd(Buckets, Used, NumBuckets, Epoch);
+      return makeEnd(Epoch);
     auto R = maybeReverse(llvm::make_range(Buckets, Buckets + NumBuckets));
     DenseMapIterator Iter(R.begin(), R.end(), Buckets, Used, Epoch);
     Iter.AdvancePastEmptyBuckets();
     return Iter;
   }
 
-  static DenseMapIterator makeEnd(pointer Buckets, const UsedT *Used,
-                                  unsigned NumBuckets,
-                                  const DebugEpochBase &Epoch) {
-    auto R = maybeReverse(llvm::make_range(Buckets, Buckets + NumBuckets));
-    return DenseMapIterator(R.end(), R.end(), Buckets, Used, Epoch);
+  // Use a null position, so comparing with end() does not need to compute the
+  // end of the bucket array.
+  static DenseMapIterator makeEnd(const DebugEpochBase &Epoch) {
+    return DenseMapIterator({}, {}, nullptr, nullptr, Epoch);
   }
 
   static DenseMapIterator makeIterator(pointer P, pointer Buckets,
@@ -595,7 +594,7 @@ public:
 
   [[nodiscard]] reference operator*() const {
     assert(isHandleInSync() && "invalid iterator access!");
-    assert(Ptr != End && "dereferencing end() iterator");
+    assert(Ptr != BucketItTy() && "dereferencing end() iterator");
     return *Ptr;
   }
   [[nodiscard]] pointer operator->() const { return &operator*(); }
@@ -613,7 +612,7 @@ public:
 
   inline DenseMapIterator &operator++() { // Preincrement
     assert(isHandleInSync() && "invalid iterator access!");
-    assert(Ptr != End && "incrementing end() iterator");
+    assert(Ptr != BucketItTy() && "incrementing end() iterator");
     ++Ptr;
     AdvancePastEmptyBuckets();
     return *this;
@@ -630,13 +629,15 @@ private:
     if constexpr (shouldReverseIterate<KeyT>()) {
       while (Ptr != End && !llvm::densemap::detail::used(Used, &*Ptr - Buckets))
         ++Ptr;
+      if (Ptr == End)
+        Ptr = BucketItTy();
     } else {
       // Forward iteration skips empty buckets a used-word (32 buckets) at a
       // time: scan from the current index for the next set occupancy bit.
       const size_t N = End - Buckets;
       size_t I = Ptr - Buckets;
       if (I >= N) {
-        Ptr = End;
+        Ptr = nullptr;
         return;
       }
       const size_t NW = llvm::densemap::detail::usedWords(N);
@@ -644,7 +645,7 @@ private:
       UsedT Bits = Used[W] & (~UsedT(0) << (I & 31));
       while (Bits == 0) {
         if (++W == NW) {
-          Ptr = End;
+          Ptr = nullptr;
           return;
         }
         Bits = Used[W];
@@ -683,16 +684,13 @@ public:
     return iterator::makeBegin(getBuckets(), getUsed(), getNumBuckets(),
                                empty(), *this);
   }
-  [[nodiscard]] inline iterator end() {
-    return iterator::makeEnd(getBuckets(), getUsed(), getNumBuckets(), *this);
-  }
+  [[nodiscard]] inline iterator end() { return iterator::makeEnd(*this); }
   [[nodiscard]] inline const_iterator begin() const {
     return const_iterator::makeBegin(getBuckets(), getUsed(), getNumBuckets(),
                                      empty(), *this);
   }
   [[nodiscard]] inline const_iterator end() const {
-    return const_iterator::makeEnd(getBuckets(), getUsed(), getNumBuckets(),
-                                   *this);
+    return const_iterator::makeEnd(*this);
   }
 
   // Return an iterator to iterate over keys in the map.

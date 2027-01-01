@@ -494,9 +494,9 @@ mlir::affine::getAccessRelation(const AffineValueMap &accessValueMap,
   if (failed(getRelationFromMap(accessValueMap, rel)))
     return failure();
 
-  // Merge and align domain ids of `rel` with ids of `domain`. Since the domain
-  // of the access map is a subset of the domain of access, the domain ids of
-  // Merge and align domain ids of `rel` with ids of `domain.`
+  // Merge and align domain ids of `rel` with ids of `domain`. The domain ids of
+  // `rel` are expected to be a subset of those of `domain`; this is checked
+  // below.
   unsigned inserts = 0;
   for (unsigned i = 0, e = domain.getNumDimVars(); i < e; ++i) {
     const Identifier domainIdi = Identifier(domain.getValue(i));

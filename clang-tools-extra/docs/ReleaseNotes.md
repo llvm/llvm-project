@@ -333,6 +333,10 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Improved {doc}`llvm-header-guard
+  <clang-tidy/checks/llvm/header-guard>` check by no longer requiring a header
+  guard in precompiled headers named `pch.h`.
+
 - Fixed a crash in {doc}`llvmlibc-callee-namespace
   <clang-tidy/checks/llvmlibc/callee-namespace>` when referencing implicitly
   declared global allocation or deallocation functions without a source location.
@@ -375,10 +379,24 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/misc/multiple-inheritance>` when checking a class that
   inherits from itself or has a circular inheritance graph.
 
+- Fixed a crash in {doc}`misc-no-recursion
+  <clang-tidy/checks/misc/no-recursion>` when Objective-C methods or blocks are
+  part of a recursive call chain.
+
 - Improved {doc}`misc-redundant-expression
   <clang-tidy/checks/misc/redundant-expression>` by fixing false positives in
   nested expressions involving different macros or a mix of macro and
   non-macro operands.
+
+- Improved {doc}`misc-static-assert
+  <clang-tidy/checks/misc/static-assert>` check:
+
+  - Fixed false positives on every `assert` call when the `assert` macro
+    itself contains a conditional with a constant condition, as in glibc 2.44
+    and later.
+
+  - Fixed false positives when the `assert` argument contains a conditional
+    with a constant condition, such as `assert(Flag ? X > 0 : true)`.
 
 - Improved {doc}`misc-static-initialization-cycle
   <clang-tidy/checks/misc/static-initialization-cycle>` check by fixing a

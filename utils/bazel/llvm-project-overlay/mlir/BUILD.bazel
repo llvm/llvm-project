@@ -11502,9 +11502,10 @@ cc_library(
 
 cc_library(
     name = "OpenACCTransforms",
-    srcs = glob(
-        ["lib/Dialect/OpenACC/Transforms/*.cpp"],
-    ),
+    srcs = glob([
+        "lib/Dialect/OpenACC/Transforms/*.cpp",
+        "lib/Dialect/OpenACC/Transforms/*.h",
+    ]),
     hdrs = glob(["include/mlir/Dialect/OpenACC/Transforms/*.h"]),
     includes = ["include"],
     deps = [
