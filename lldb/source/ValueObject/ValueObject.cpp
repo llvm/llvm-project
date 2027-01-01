@@ -3734,9 +3734,16 @@ ValueObject::CreateValueObjectFromAPInt(const ExecutionContext &exe_ctx,
       llvm::expectedToOptional(
           type.GetByteSize(exe_ctx.GetBestExecutionContextScope()))
           .value_or(0);
+  auto buffer_sp = std::make_shared<DataBufferHeap>(byte_size, 0);
+  if (byte_size) {
+    llvm::MutableArrayRef<uint8_t> bytes = buffer_sp->GetData();
+    llvm::StoreIntToMemory(v.zextOrTrunc(byte_size * 8), bytes.data(),
+                           byte_size);
+    if (exe_ctx.GetByteOrder() != endian::InlHostByteOrder())
+      std::reverse(bytes.begin(), bytes.end());
+  }
   lldb::DataExtractorSP data_sp = std::make_shared<DataExtractor>(
-      reinterpret_cast<const void *>(v.getRawData()), byte_size,
-      exe_ctx.GetByteOrder(), exe_ctx.GetAddressByteSize());
+      buffer_sp, exe_ctx.GetByteOrder(), exe_ctx.GetAddressByteSize());
   return ValueObject::CreateValueObjectFromData(std::move(name), *data_sp,
                                                 exe_ctx, type, parent);
 }
