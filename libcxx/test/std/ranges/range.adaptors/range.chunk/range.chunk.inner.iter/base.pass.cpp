@@ -93,6 +93,12 @@ constexpr bool test() {
     assert((++(*++++chunked_8_3.begin()).begin()).base() == cpp17_input_iterator(vector_8.begin() + 7));
     assert((*chunked_8_9.begin()).begin().base() == cpp17_input_iterator(vector_8.begin()));
     assert((++(*chunked_8_9.begin()).begin()).base() == cpp17_input_iterator(vector_8.begin() + 1));
+    assert((++++(*chunked_8_9.begin()).begin()).base() == cpp17_input_iterator(vector_8.begin() + 2));
+    assert((++++++(*chunked_8_9.begin()).begin()).base() == cpp17_input_iterator(vector_8.begin() + 3));
+    assert((++++++++(*chunked_8_9.begin()).begin()).base() == cpp17_input_iterator(vector_8.begin() + 4));
+    assert((++++++++++(*chunked_8_9.begin()).begin()).base() == cpp17_input_iterator(vector_8.begin() + 5));
+    assert((++++++++++++(*chunked_8_9.begin()).begin()).base() == cpp17_input_iterator(vector_8.begin() + 6));
+    assert((++++++++++++++(*chunked_8_9.begin()).begin()).base() == cpp17_input_iterator(vector_8.begin() + 7));
   }
 
   return true;
