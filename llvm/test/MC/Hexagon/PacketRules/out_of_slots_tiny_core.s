@@ -1,5 +1,6 @@
-# RUN: not llvm-mc -triple=hexagon -mcpu=hexagonv71t -filetype=asm %s 2>%t; FileCheck %s < %t
+# RUN: not llvm-mc -triple=hexagon -mcpu=hexagonv71 -mattr=+tinycore -filetype=asm %s 2>%t; FileCheck %s < %t
 
+# Enable the three-slot limit without the v71t fallback to v71.
 # A tiny core provides only 3 slots, so these four instructions
 # overflow a packet that would fit on a full-size core.
 
