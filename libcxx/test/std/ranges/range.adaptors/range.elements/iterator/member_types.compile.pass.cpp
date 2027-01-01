@@ -66,7 +66,13 @@ static_assert(std::same_as<ElementsIter<Range<contiguous_iterator<std::tuple<int
 static_assert(std::same_as<ElementsIter<Range<std::tuple<int>*>>::iterator_category, //
                            std::random_access_iterator_tag>);
 
+#if TEST_STD_VER >= 23
 using RvalueTupleView = decltype(std::declval<std::array<std::tuple<int, char>, 1>&>() | std::views::as_rvalue);
+#else
+using RvalueTupleView =
+    decltype(std::declval<std::array<std::tuple<int, char>, 1>&>() |
+             std::views::transform([](std::tuple<int, char>& t) -> std::tuple<int, char>&& { return std::move(t); }));
+#endif
 
 static_assert(std::ranges::random_access_range<RvalueTupleView>);
 static_assert(std::same_as<std::ranges::range_reference_t<RvalueTupleView>, std::tuple<int, char>&&>);
