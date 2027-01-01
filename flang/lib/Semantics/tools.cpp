@@ -61,8 +61,11 @@ const Scope *FindModuleOrSubmoduleContaining(const Scope &start) {
 }
 
 const Scope *FindModuleFileContaining(const Scope &start) {
-  return FindScopeContaining(
-      start, [](const Scope &scope) { return scope.IsModuleFile(); });
+  // The innermost module or submodule decides. A submodule that is being
+  // compiled is not a module file, although the scope of its ancestor module
+  // was read from one.
+  const Scope *scope{FindModuleOrSubmoduleContaining(start)};
+  return scope && scope->IsModuleFile() ? scope : nullptr;
 }
 
 const Scope &GetProgramUnitContaining(const Scope &start) {
@@ -1255,7 +1258,20 @@ bool IsAccessible(const Symbol &original, const Scope &scope) {
   const Symbol &ultimate{original.GetUltimate()};
   if (ultimate.attrs().test(Attr::PRIVATE)) {
     const Scope *module{FindModuleContaining(ultimate.owner())};
-    return !module || module->Contains(scope);
+    if (!module || module->Contains(scope)) {
+      return true;
+    }
+    // A submodule that is compiled separately from its ancestor module can
+    // reach a PRIVATE entity of that ancestor through another copy of it: the
+    // copy that a hermetic module file embeds, or a second module file of the
+    // ancestor. A copy is another scope and can be recognized only by its
+    // name, so it is accepted in this one case. A module that is compiled
+    // from source is never taken for a copy that has its name.
+    const Scope *unit{FindModuleOrSubmoduleContaining(scope)};
+    const Scope *ancestor{FindModuleContaining(scope)};
+    return unit && unit->IsSubmodule() && !unit->IsModuleFile() && ancestor &&
+        ancestor->IsModuleFile() && module->IsModuleFile() &&
+        module->GetName() == ancestor->GetName();
   } else {
     return true;
   }
