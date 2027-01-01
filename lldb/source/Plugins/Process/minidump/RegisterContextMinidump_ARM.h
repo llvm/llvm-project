@@ -17,6 +17,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitmaskEnum.h"
+#include "llvm/Support/Endian.h"
 
 // C includes
 // C++ includes
@@ -69,17 +70,18 @@ public:
     uint64_t hi;
   };
 
+  // The registers are kept in the byte order of the minidump file.
   struct Context {
-    uint32_t context_flags;
-    uint32_t r[16];
-    uint32_t cpsr;
-    uint64_t fpscr;
+    llvm::support::aligned_ulittle32_t context_flags;
+    llvm::support::aligned_ulittle32_t r[16];
+    llvm::support::aligned_ulittle32_t cpsr;
+    llvm::support::aligned_ulittle64_t fpscr;
     union {
-      uint64_t d[32];
-      uint32_t s[32];
+      llvm::support::aligned_ulittle64_t d[32];
+      llvm::support::aligned_ulittle32_t s[32];
       QRegValue q[16];
     };
-    uint32_t extra[8];
+    llvm::support::aligned_ulittle32_t extra[8];
   };
 
 protected:
