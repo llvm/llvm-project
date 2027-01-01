@@ -1,0 +1,22 @@
+// RUN: cir-opt -test-cir-use-after-move -verify-diagnostics %s -o /dev/null
+
+!i32 = !cir.int<s, 32>
+!rec = !cir.struct<"Record" {data !i32}>
+!address = !cir.ptr<!rec>
+
+module {
+  cir.func private @move(!address, !address) func_info<#cir.cxx_ctor<!rec, move>>
+  cir.func private @read(!address)
+
+  cir.func @slot_retires() {
+    %object = cir.alloca "object" align(4) init : !address
+    %slot = cir.alloca "slot" align(8) init const : !cir.ptr<!address>
+    %dest = cir.alloca "dest" align(4) init : !address
+    cir.store %object, %slot : !address, !cir.ptr<!address>
+    %loaded = cir.load %slot : !cir.ptr<!address>, !address
+    cir.lifetime.end %slot : !cir.ptr<!address>
+    cir.call @move(%dest, %object) : (!address, !address) -> () // expected-note {{moved from here}}
+    cir.call @read(%loaded) : (!address) -> () // expected-warning {{use of a moved-from 'object'}}
+    cir.return
+  }
+}
