@@ -34,7 +34,7 @@ namespace double_eval {
 
 namespace tgammaf_internal {
 
-// FACTORIALS[i] = i!, which is exact in float up to 13!.
+// FACTORIALS[i] = i!
 LIBC_INLINE_VAR constexpr float FACTORIALS[14] = {
     1.0f,       1.0f,        2.0f,         6.0f,          24.0f,
     120.0f,     720.0f,      5040.0f,      40320.0f,      362880.0f,
@@ -164,7 +164,6 @@ LIBC_INLINE float tgammaf(float x) {
     // then, by tgamma(x + 1) = x * tgamma(x),
     //   tgamma(x) = tgamma(3.5 + d) * (x - 1) * ... * (x - m),    if m >= 0
     //   tgamma(x) = tgamma(3.5 + d) / (x * ... * (x + |m| - 1)),  if m < 0
-    // d and all the factors are exact in double.
     double x_shifted = x_double - 3.5;
     double m_double = fputil::nearest_integer(x_shifted);
     double d = x_shifted - m_double;
@@ -186,8 +185,9 @@ LIBC_INLINE float tgammaf(float x) {
   }
 
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-  // Only look up inputs whose result is within 64 double ULPs of a float or a
-  // midpoint of two floats, where the low 28 bits are all 0.
+  // Exceptional results are very close to a float or to the midpoint of two
+  // floats. In double, both have their low 28 bits all 0, so only look up x
+  // when res is within 64 ULPs of such a value.
   uint64_t res_uint = fputil::FPBits<double>(res).uintval();
   if (LIBC_UNLIKELY(((res_uint + 64) & 0x0FFFFFFF) <= 128)) {
     if (auto r = TGAMMAF_EXCEPTS.lookup(x_bits.uintval());

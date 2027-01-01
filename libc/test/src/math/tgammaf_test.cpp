@@ -36,6 +36,7 @@ TEST_F(LlvmLibcTgammafTest, TrickyInputs) {
       0xBD99DA31, // -0x1.33b462p-4
       0xBF54C45A, // -0x1.a988b4p-1
       0xC067D177, // -0x1.cfa2eep1
+
       // Range boundaries
       0x00200000, // 0x1p-128
       0x00200001, // 0x1.000008p-128
