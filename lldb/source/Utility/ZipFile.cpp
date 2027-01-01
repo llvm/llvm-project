@@ -34,8 +34,7 @@ struct EocdRecord {
 
 // Logical find limit for the end of central directory record.
 const size_t kEocdRecordFindLimit =
-    sizeof(EocdRecord) +
-    std::numeric_limits<decltype(EocdRecord::comment_length)>::max();
+    sizeof(EocdRecord) + std::numeric_limits<uint16_t>::max();
 
 // Central directory record.
 struct CdRecord {

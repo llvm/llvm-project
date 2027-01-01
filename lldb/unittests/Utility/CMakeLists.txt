@@ -57,6 +57,7 @@ add_lldb_unittest(UtilityTests
   VASprintfTest.cpp
   VirtualDataExtractorTest.cpp
   XcodeSDKTest.cpp
+  ZipFileTest.cpp
 
   LINK_COMPONENTS
     Support
