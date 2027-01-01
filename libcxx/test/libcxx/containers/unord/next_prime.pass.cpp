@@ -16,7 +16,7 @@
 
 // If n == 0, return 0, else return the lowest prime greater than or equal to n
 
-#include <__hash_table>
+#include <__algorithm/next_prime.h>
 #include <cassert>
 #include <cstddef>
 
