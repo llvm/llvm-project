@@ -4716,6 +4716,9 @@ static const ExprEvalResult *evaluateExpr(Expr *expr, CXCursor C) {
     return nullptr;
 
   expr = expr->IgnoreParens();
+  if (auto *ILE = dyn_cast<InitListExpr>(expr); ILE && !ILE->isSemanticForm())
+    expr = ILE->getSemanticForm();
+
   if (expr->isValueDependent())
     return nullptr;
   if (!expr->EvaluateAsRValue(ER, ctx))

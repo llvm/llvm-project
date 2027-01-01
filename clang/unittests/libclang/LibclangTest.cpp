@@ -1563,3 +1563,25 @@ TEST_F(LibclangParseTest, FileEqualInMemory) {
   ASSERT_FALSE(clang_File_isEqual(AFile, BFile));
   ASSERT_TRUE(clang_File_isEqual(AFile, AFile2));
 }
+
+TEST_F(LibclangParseTest, EvaluateSyntacticInitListExpr) {
+  std::string Main = "main.c";
+  WriteFile(Main, "int arr[3] = {1};\n"
+                  "struct S { int a, b; } s = {.b = 2};\n"
+                  "int scalar = {5};\n"
+                  "int m[2][2] = {{1}};\n");
+  ClangTU = clang_parseTranslationUnit(Index, Main.c_str(), nullptr, 0, nullptr,
+                                       0, TUFlags);
+
+  unsigned NumInitLists = 0;
+  Traverse([&NumInitLists](CXCursor Cursor, CXCursor) {
+    if (clang_getCursorKind(Cursor) == CXCursor_InitListExpr) {
+      ++NumInitLists;
+      // Must not crash.
+      if (CXEvalResult Result = clang_Cursor_Evaluate(Cursor))
+        clang_EvalResult_dispose(Result);
+    }
+    return CXChildVisit_Recurse;
+  });
+  EXPECT_EQ(NumInitLists, 5u);
+}
