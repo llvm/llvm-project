@@ -1488,18 +1488,31 @@ static void CreateGCRelocates(ArrayRef<Value *> LiveVariables,
   if (LiveVariables.empty())
     return;
 
-  auto FindIndex = [](ArrayRef<Value *> LiveVec, Value *Val) {
-    auto ValIt = llvm::find(LiveVec, Val);
-    assert(ValIt != LiveVec.end() && "Val not found in LiveVec!");
-    size_t Index = std::distance(LiveVec.begin(), ValIt);
-    assert(Index < LiveVec.size() && "Bug in std::find?");
-    return Index;
+  constexpr unsigned LinearLookupThreshold = 16;
+  DenseMap<Value *, unsigned> LiveIndices;
+  if (LiveVariables.size() > LinearLookupThreshold) {
+    LiveIndices.reserve(LiveVariables.size());
+    for (unsigned i = 0; i < LiveVariables.size(); ++i)
+      LiveIndices.try_emplace(LiveVariables[i], i);
+  }
+
+  auto FindIndex = [&](Value *Val) -> unsigned {
+    if (!LiveIndices.empty()) {
+      auto It = LiveIndices.find(Val);
+      assert(It != LiveIndices.end() && "Val not found in LiveVariables!");
+      return It->second;
+    }
+    auto ValIt = llvm::find(LiveVariables, Val);
+    assert(ValIt != LiveVariables.end() && "Val not found in LiveVariables!");
+    size_t Index = std::distance(LiveVariables.begin(), ValIt);
+    assert(Index < LiveVariables.size() && "Bug in std::find?");
+    return static_cast<unsigned>(Index);
   };
   Module *M = StatepointToken->getModule();
 
   for (unsigned i = 0; i < LiveVariables.size(); i++) {
     // Generate the gc.relocate call and save the result
-    Value *BaseIdx = Builder.getInt32(FindIndex(LiveVariables, BasePtrs[i]));
+    Value *BaseIdx = Builder.getInt32(FindIndex(BasePtrs[i]));
     Value *LiveIdx = Builder.getInt32(i);
 
     Type *Ty = LiveVariables[i]->getType();
