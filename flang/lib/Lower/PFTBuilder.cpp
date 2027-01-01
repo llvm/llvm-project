@@ -2437,6 +2437,10 @@ struct SymbolVisitor {
     return false;
   }
 
+  bool Pre(const Fortran::parser::OmpClause &clause) {
+    return !(skipClause && skipClause(clause));
+  }
+
   bool Pre(const Fortran::parser::AccClause::UseDevice &useDevice) {
     // For use_device, each symbol's parser Name has been given a local copy
     // of the symbol with the DEVICE attribute. The original symbol will be
@@ -2515,6 +2519,8 @@ struct SymbolVisitor {
   constexpr void Post(const A &) {}
 
   const std::function<void(const Fortran::semantics::Symbol &)> &callBack;
+  const std::function<bool(const Fortran::parser::OmpClause &)> skipClause =
+      nullptr;
 };
 } // namespace
 
@@ -2531,6 +2537,16 @@ void Fortran::lower::pft::visitAllSymbols(
     const Fortran::lower::pft::Evaluation &eval,
     const std::function<void(const Fortran::semantics::Symbol &)> callBack) {
   SymbolVisitor visitor{callBack};
+  eval.visit([&](const auto &functionParserNode) {
+    parser::Walk(functionParserNode, visitor);
+  });
+}
+
+void Fortran::lower::pft::visitAllSymbols(
+    const Fortran::lower::pft::Evaluation &eval,
+    const std::function<void(const Fortran::semantics::Symbol &)> callBack,
+    const std::function<bool(const Fortran::parser::OmpClause &)> skipClause) {
+  SymbolVisitor visitor{callBack, skipClause};
   eval.visit([&](const auto &functionParserNode) {
     parser::Walk(functionParserNode, visitor);
   });
