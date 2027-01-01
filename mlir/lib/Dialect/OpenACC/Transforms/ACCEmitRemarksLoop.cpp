@@ -160,7 +160,7 @@ public:
   }
 
   void runOnOperation() override {
-    func::FuncOp func = getOperation();
+    FunctionOpInterface func = getOperation();
     acc::OpenACCSupport &accSupport = getAnalysis<acc::OpenACCSupport>();
     acc::DefaultACCToGPUMappingPolicy policy;
     if (gpuDimSeparator.empty())

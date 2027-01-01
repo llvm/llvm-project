@@ -17,6 +17,9 @@
 #define LLVM_CLANG_CODEGENUTILS_CLASSUTILS_H
 
 #include "clang/AST/ASTContext.h"
+#include "clang/Basic/CodeGenOptions.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/TargetParser/Triple.h"
 
 namespace clang::CodeGenUtils {
 
@@ -41,6 +44,24 @@ bool fieldHasTrivialDestructorBody(ASTContext &Ctx, const FieldDecl *Field);
 /// Return whether \p BaseInit initializes a base class that is dynamic, that
 /// is, one whose vtable pointer must be set before the initializer runs.
 bool isInitializerOfDynamicClass(const CXXCtorInitializer *BaseInit);
+
+/// Whether \p RD always has public LTO visibility.
+bool alwaysHasLTOVisibilityPublic(const CXXRecordDecl *RD,
+                                  const CodeGenOptions &CGOpts);
+
+/// Whether \p RD has hidden LTO visibility.
+bool hasHiddenLTOVisibility(const CXXRecordDecl *RD,
+                            const CodeGenOptions &CGOpts,
+                            const llvm::Triple &Triple);
+
+/// Vcall visibility of a vtable, ordered from most to least visible.
+enum class VCallVisibility { Public, LinkageUnit, TranslationUnit };
+
+/// The vcall visibility of \p RD's vtables. Callers pass an empty \p Visited.
+VCallVisibility
+getVCallVisibilityLevel(const CXXRecordDecl *RD, const CodeGenOptions &CGOpts,
+                        const llvm::Triple &Triple,
+                        llvm::DenseSet<const CXXRecordDecl *> &Visited);
 
 } // namespace clang::CodeGenUtils
 

@@ -1186,10 +1186,20 @@ class SEL_FP_PAT<RegisterOperand RC, Instruction Inst>
 // SEL reads only bit zero, so a condition masked to that bit can be used
 // directly, and an inverted one by swapping the operands. This covers FP
 // compares, which are lowered to (and R6FCmp, 1).
-multiclass SEL_FP_AND1_PATS<RegisterOperand RC, Instruction Inst> {
+multiclass SEL_FP_AND1_PATS<RegisterOperand RC, Instruction Inst,
+                             Instruction Eqz, Instruction Nez> {
   defvar Cond = !if(!eq(RC, FGR64Opnd),
                     (INSERT_SUBREG (f64 (IMPLICIT_DEF)), i32:$cond, sub_lo),
                     (COPY_TO_REGCLASS i32:$cond, FGR32));
+  // The zero-select instructions produce positive zero on the inactive arm.
+  def : MipsPat<(select (and i32:$cond, 1), RC:$t, fpimm0),
+                (Nez RC:$t, Cond)>, HARDFLOAT;
+  def : MipsPat<(select (and i32:$cond, 1), fpimm0, RC:$f),
+                (Eqz RC:$f, Cond)>, HARDFLOAT;
+  def : MipsPat<(select (and (not i32:$cond), 1), RC:$t, fpimm0),
+                (Eqz RC:$t, Cond)>, HARDFLOAT;
+  def : MipsPat<(select (and (not i32:$cond), 1), fpimm0, RC:$f),
+                (Nez RC:$f, Cond)>, HARDFLOAT;
   def : MipsPat<(select (and i32:$cond, 1), RC:$t, RC:$f),
                 (Inst Cond, RC:$f, RC:$t)>, HARDFLOAT;
   def : MipsPat<(select (and (not i32:$cond), 1), RC:$t, RC:$f),
@@ -1199,8 +1209,8 @@ multiclass SEL_FP_AND1_PATS<RegisterOperand RC, Instruction Inst> {
 let AdditionalPredicates = [NotInMicroMips] in {
   def : SEL_FP_PAT<FGR32Opnd, SEL_S>, ISA_MIPS32R6;
   def : SEL_FP_PAT<FGR64Opnd, SEL_D>, ISA_MIPS32R6;
-  defm : SEL_FP_AND1_PATS<FGR32Opnd, SEL_S>, ISA_MIPS32R6;
-  defm : SEL_FP_AND1_PATS<FGR64Opnd, SEL_D>, ISA_MIPS32R6;
+  defm : SEL_FP_AND1_PATS<FGR32Opnd, SEL_S, SELEQZ_S, SELNEZ_S>, ISA_MIPS32R6;
+  defm : SEL_FP_AND1_PATS<FGR64Opnd, SEL_D, SELEQZ_D, SELNEZ_D>, ISA_MIPS32R6;
 }
 
 // llvm.fmin/fmax operations.

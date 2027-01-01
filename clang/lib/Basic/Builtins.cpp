@@ -149,9 +149,20 @@ static bool builtinIsSupported(const llvm::StringTable &Strings,
   /* GnuMode Unsupported */
   if (!LangOpts.GNUMode && (BuiltinInfo.Langs & GNU_LANG))
     return false;
-  /* MSMode Unsupported */
-  if (!LangOpts.MicrosoftExt && (BuiltinInfo.Langs & MS_LANG))
-    return false;
+  /* MSOrBorlandMode Unsupported.  A builtin that is available in either mode
+     carries both MS_LANG and BORLAND_LANG. */
+  if ((BuiltinInfo.Langs & (MS_LANG | BORLAND_LANG)) ==
+      (MS_LANG | BORLAND_LANG)) {
+    if (!LangOpts.MicrosoftExt && !LangOpts.Borland)
+      return false;
+  } else {
+    /* MSMode Unsupported */
+    if (!LangOpts.MicrosoftExt && (BuiltinInfo.Langs & MS_LANG))
+      return false;
+    /* BorlandMode Unsupported */
+    if (!LangOpts.Borland && (BuiltinInfo.Langs & BORLAND_LANG))
+      return false;
+  }
   /* HLSLMode Unsupported */
   if (!LangOpts.HLSL && (BuiltinInfo.Langs & HLSL_LANG))
     return false;
@@ -199,7 +210,8 @@ static bool builtinIsSupported(const llvm::StringTable &Strings,
   return true;
 }
 
-static bool isBuiltinConstForTriple(unsigned BuiltinID, llvm::Triple Trip) {
+bool Builtin::Context::isConstForTriple(unsigned BuiltinID,
+                                        const llvm::Triple &Trip) {
   // There's a special case with the fma builtins where they are always const
   // if the target environment is GNU or the target is OS is Windows and we're
   // targeting the MSVCRT.dll environment.
@@ -243,8 +255,7 @@ bool Builtin::Context::shouldGenerateFPMathIntrinsic(
   // LLVM counterparts if the call is marked 'const' (known to never set errno).
   // In case FP exceptions are enabled, the experimental versions of the
   // intrinsics model those.
-  bool ConstAlways =
-      isConst(BuiltinID) || isBuiltinConstForTriple(BuiltinID, Trip);
+  bool ConstAlways = isConst(BuiltinID) || isConstForTriple(BuiltinID, Trip);
 
   bool ConstWithoutErrnoAndExceptions =
       isConstWithoutErrnoAndExceptions(BuiltinID);

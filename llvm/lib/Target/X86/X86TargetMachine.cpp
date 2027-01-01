@@ -126,17 +126,7 @@ static Reloc::Model getEffectiveRelocModel(const Triple &TT, bool JIT,
     if (JIT)
       return Reloc::Static;
 
-    // Darwin defaults to PIC in 64 bit mode and dynamic-no-pic in 32 bit mode.
-    // Win64 requires rip-rel addressing, thus we force it to PIC. Otherwise we
-    // use static relocation model by default.
-    if (TT.isOSDarwin()) {
-      if (is64Bit)
-        return Reloc::PIC_;
-      return Reloc::DynamicNoPIC;
-    }
-    if (TT.isOSWindows() && is64Bit)
-      return Reloc::PIC_;
-    return Reloc::Static;
+    return TT.getDefaultRelocModel();
   }
 
   // ELF and X86-64 don't have a distinct DynamicNoPIC model.  DynamicNoPIC

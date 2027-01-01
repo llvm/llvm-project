@@ -467,11 +467,16 @@ void fir::runtime::genSleep(fir::FirOpBuilder &builder, mlir::Location loc,
 
 /// generate chdir runtime call
 mlir::Value fir::runtime::genChdir(fir::FirOpBuilder &builder,
-                                   mlir::Location loc, mlir::Value name) {
+                                   mlir::Location loc, mlir::Value name,
+                                   mlir::Value nameLength) {
   mlir::func::FuncOp func{
       fir::runtime::getRuntimeFunc<mkRTKey(Chdir)>(loc, builder)};
-  llvm::SmallVector<mlir::Value> args =
-      fir::runtime::createArguments(builder, loc, func.getFunctionType(), name);
+  mlir::FunctionType runtimeFuncTy = func.getFunctionType();
+  mlir::Value sourceFile = fir::factory::locationToFilename(builder, loc);
+  mlir::Value sourceLine =
+      fir::factory::locationToLineNo(builder, loc, runtimeFuncTy.getInput(3));
+  llvm::SmallVector<mlir::Value> args = fir::runtime::createArguments(
+      builder, loc, runtimeFuncTy, name, nameLength, sourceFile, sourceLine);
   return fir::CallOp::create(builder, loc, func, args).getResult(0);
 }
 

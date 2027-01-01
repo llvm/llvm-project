@@ -437,5 +437,39 @@ for.end16:                                        ; preds = %for.body, %for.cond
   ret void
 }
 
-declare <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr>, i32, <4 x i1>, <4 x i32>)
-declare void @llvm.memcpy.p0.p0.i32(ptr, ptr, i32, i1)
+define void @nondominatingincrement(i1 %0, ptr %arrayidx283) {
+; CHECK-LABEL: @nondominatingincrement(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[VECTOR_BODY:%.*]]
+; CHECK:       vector.body:
+; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i32> [ zeroinitializer, [[ENTRY:%.*]] ], [ [[VEC_IND_NEXT:%.*]], [[PRED_STORE_CONTINUE2284:%.*]] ]
+; CHECK-NEXT:    br i1 [[TMP0:%.*]], label [[PRED_STORE_IF:%.*]], label [[PRED_STORE_CONTINUE2284]]
+; CHECK:       pred.store.if:
+; CHECK-NEXT:    [[TMP1:%.*]] = call <4 x i32> @llvm.arm.mve.vldr.gather.offset.v4i32.p0.v4i32(ptr null, <4 x i32> [[VEC_IND]], i32 32, i32 2, i32 1)
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <4 x i32> [[TMP1]] to <8 x i16>
+; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <8 x i16> [[TMP2]], i64 0
+; CHECK-NEXT:    store i16 [[TMP3]], ptr [[ARRAYIDX283:%.*]], align 2
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE2284]]
+; CHECK:       pred.store.continue2284:
+; CHECK-NEXT:    [[VEC_IND_NEXT]] = add <4 x i32> [[VEC_IND]], splat (i32 1)
+; CHECK-NEXT:    br label [[VECTOR_BODY]]
+;
+entry:
+  br label %vector.body
+
+vector.body:                                      ; preds = %pred.store.continue2284, %entry
+  %vec.ind = phi <4 x i32> [ zeroinitializer, %entry ], [ %vec.ind.next, %pred.store.continue2284 ]
+  br i1 %0, label %pred.store.if, label %pred.store.continue2284
+
+pred.store.if:                                    ; preds = %vector.body
+  %wide.gep = getelementptr [4 x i8], ptr null, <4 x i32> %vec.ind
+  %wide.masked.gather2278 = tail call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 %wide.gep, <4 x i1> splat (i1 true), <4 x i32> zeroinitializer)
+  %1 = bitcast <4 x i32> %wide.masked.gather2278 to <8 x i16>
+  %2 = extractelement <8 x i16> %1, i64 0
+  store i16 %2, ptr %arrayidx283, align 2
+  br label %pred.store.continue2284
+
+pred.store.continue2284:                          ; preds = %pred.store.if, %vector.body
+  %vec.ind.next = add <4 x i32> %vec.ind, splat (i32 1)
+  br label %vector.body
+}

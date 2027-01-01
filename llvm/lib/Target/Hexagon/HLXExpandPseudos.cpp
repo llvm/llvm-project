@@ -28,10 +28,6 @@
 
 using namespace llvm;
 
-static cl::opt<bool> DisableHLXExpandPseudos(
-    "disable-hlx-expand-pseudos", cl::init(false), cl::Hidden,
-    cl::desc("Disable expansion of HLX pseudo instructions"));
-
 namespace llvm {
 FunctionPass *createHLXExpandPseudos();
 void initializeHLXExpandPseudosPass(PassRegistry &);
@@ -148,7 +144,7 @@ bool HLXExpandPseudos::expandPseudosInBundle(MachineInstr &MI) {
 
 bool HLXExpandPseudos::runOnMachineFunction(MachineFunction &MF) {
   auto &HST = MF.getSubtarget<HexagonSubtarget>();
-  if (!HST.useHLXOps() || DisableHLXExpandPseudos)
+  if (!HST.useHLXOps() || !HST.getCLOpts().enable_hlx_expand_pseudos)
     return false;
 
   HII = static_cast<const HexagonInstrInfo *>(HST.getInstrInfo());

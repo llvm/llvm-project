@@ -963,6 +963,11 @@ static inline bool mlirRegionIsNull(MlirRegion region) { return !region.ptr; }
 /// perform deep comparison.
 MLIR_CAPI_EXPORTED bool mlirRegionEqual(MlirRegion region, MlirRegion other);
 
+/// Returns the operation that contains this region, or a null operation if the
+/// region is detached.
+MLIR_CAPI_EXPORTED MlirOperation
+mlirRegionGetParentOperation(MlirRegion region);
+
 /// Gets the first block in the region.
 MLIR_CAPI_EXPORTED MlirBlock mlirRegionGetFirstBlock(MlirRegion region);
 

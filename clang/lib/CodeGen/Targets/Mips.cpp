@@ -54,11 +54,12 @@ public:
 };
 
 class MIPSTargetCodeGenInfo : public TargetCodeGenInfo {
+  bool IsO32;
   unsigned SizeOfUnwindException;
 public:
   MIPSTargetCodeGenInfo(CodeGenTypes &CGT, bool IsO32)
       : TargetCodeGenInfo(std::make_unique<MipsABIInfo>(CGT, IsO32)),
-        SizeOfUnwindException(IsO32 ? 24 : 32) {}
+        IsO32(IsO32), SizeOfUnwindException(IsO32 ? 24 : 32) {}
 
   int getDwarfEHStackPointer(CodeGen::CodeGenModule &CGM) const override {
     return 29;
@@ -524,15 +525,27 @@ MIPSTargetCodeGenInfo::initDwarfEHRegSizeTable(CodeGen::CodeGenFunction &CGF,
   // This information comes from gcc's implementation, which seems to
   // as canonical as it gets.
 
-  // Everything on MIPS is 4 bytes.  Double-precision FP registers
-  // are aliased to pairs of single-precision FP registers.
-  llvm::Value *Four8 = llvm::ConstantInt::get(CGF.Int8Ty, 4);
+  // GCC gives every register the size of a GPR: 4 bytes for O32 and 8 bytes
+  // for N32 and N64. The FPRs are 4 bytes with -msingle-float.
+  unsigned GPRBytes = IsO32 ? 4 : 8;
+  bool IsSingleFloat =
+      CGF.getTarget().getTargetOpts().FeatureMap.lookup("single-float");
+  llvm::Value *RegSize = llvm::ConstantInt::get(CGF.Int8Ty, GPRBytes);
+  llvm::Value *FPRSize =
+      llvm::ConstantInt::get(CGF.Int8Ty, IsSingleFloat ? 4 : GPRBytes);
 
   // 0-31 are the general purpose registers, $0 - $31.
   // 32-63 are the floating-point registers, $f0 - $f31.
   // 64 and 65 are the multiply/divide registers, $hi and $lo.
-  // 66 is the (notional, I think) register for signal-handler return.
-  AssignToArrayRange(CGF.Builder, Address, Four8, 0, 65);
+  AssignToArrayRange(CGF.Builder, Address, RegSize, 0, 31);
+  AssignToArrayRange(CGF.Builder, Address, FPRSize, 32, 63);
+  AssignToArrayRange(CGF.Builder, Address, RegSize, 64, 65);
+
+  // 66 is the alternate return column, which the unwinder uses for signal
+  // frames. It holds an address, so it is as wide as a pointer.
+  llvm::Value *PtrSize = llvm::ConstantInt::get(
+      CGF.Int8Ty, CGF.getTarget().getPointerWidth(LangAS::Default) / 8);
+  AssignToArrayRange(CGF.Builder, Address, PtrSize, 66, 66);
 
   // 67-74 are the floating-point status registers, $fcc0 - $fcc7.
   // They are one bit wide and ignored here.
@@ -542,7 +555,7 @@ MIPSTargetCodeGenInfo::initDwarfEHRegSizeTable(CodeGen::CodeGenFunction &CGF,
   // 112-143 are the coprocessor 2 registers, $c2r0 - $c2r31.
   // 144-175 are the coprocessor 3 registers, $c3r0 - $c3r31.
   // 176-181 are the DSP accumulator registers.
-  AssignToArrayRange(CGF.Builder, Address, Four8, 80, 181);
+  AssignToArrayRange(CGF.Builder, Address, RegSize, 80, 181);
   return false;
 }
 

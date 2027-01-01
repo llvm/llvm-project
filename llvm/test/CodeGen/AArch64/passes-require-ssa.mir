@@ -1,0 +1,33 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-ccmp -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-ccmp -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-condopt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-condopt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-mi-peephole-opt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-mi-peephole-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-ptrue-coalesce -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-ptrue-coalesce -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-simd-instr-opt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-simd-instr-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-simd-scalar -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-simd-scalar -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-stack-tagging-pre-ra -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-stack-tagging-pre-ra -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# CHECK-NEXT: Required properties: IsSSA
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness{{$}}
+---
+name:            not_ssa
+body:             |
+  bb.0:
+    liveins: $w0
+    %0:gpr32 = COPY $w0
+    %0:gpr32 = COPY $w0
+...

@@ -1193,7 +1193,8 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
   // Breaking before the first "<<" is generally not desirable if the LHS is
   // short. Also always add the penalty if the LHS is split over multiple lines
   // to avoid unnecessary line breaks that just work around this penalty.
-  if (NextNonComment->is(tok::lessless) && CurrentState.FirstLessLess == 0 &&
+  if (!Current.MustBreakBefore && NextNonComment->is(tok::lessless) &&
+      CurrentState.FirstLessLess == 0 &&
       (State.Column <= Style.ColumnLimit / 3 ||
        CurrentState.BreakBeforeParameter)) {
     Penalty += Style.PenaltyBreakFirstLessLess;

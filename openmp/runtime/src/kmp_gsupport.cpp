@@ -146,12 +146,20 @@ void KMP_EXPAND_NAME(KMP_API_NAME_GOMP_BARRIER)(void) {
 
 // The symbol that icc/ifort generates for unnamed critical sections
 // - .gomp_critical_user_ - is defined using .comm in any objects reference it.
-// We can't reference it directly here in C code, as the symbol contains a ".".
-//
-// The RTL contains an assembly language definition of .gomp_critical_user_
-// with another symbol __kmp_unnamed_critical_addr initialized with it's
-// address.
+// The name contains a ".", so it is given with an asm label.
+#if KMP_OS_AIX
+// In XCOFF a leading "." names a function entry point, so the AIX assembly
+// defines .gomp_critical_user_ and __kmp_unnamed_critical_addr, which holds
+// its address.
 extern kmp_critical_name *__kmp_unnamed_critical_addr;
+#else
+// This must keep external linkage, so that the .comm .gomp_critical_user_ in
+// those objects binds to it.
+alignas(8) kmp_critical_name __kmp_unnamed_critical
+    __asm__(".gomp_critical_user_");
+static kmp_critical_name *const __kmp_unnamed_critical_addr =
+    &__kmp_unnamed_critical;
+#endif
 
 void KMP_EXPAND_NAME(KMP_API_NAME_GOMP_CRITICAL_START)(void) {
   int gtid = __kmp_entry_gtid();

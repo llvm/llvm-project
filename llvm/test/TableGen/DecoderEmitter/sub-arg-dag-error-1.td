@@ -1,4 +1,4 @@
-// RUN: not llvm-tblgen -gen-disassembler -I %p/../../../include %s 2>&1 \
+// RUN: not llvm-tblgen -gen-disassembler -I %llvm_include %s 2>&1 \
 // RUN:   | FileCheck %s --implicit-check-not=error:
 
 include "llvm/Target/Target.td"

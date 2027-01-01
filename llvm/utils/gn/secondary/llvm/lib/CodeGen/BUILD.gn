@@ -41,6 +41,7 @@ static_library("CodeGen") {
     "AggressiveAntiDepBreaker.cpp",
     "AllocationOrder.cpp",
     "Analysis.cpp",
+    "AssignSectionsToGlobals.cpp",
     "AssignmentTrackingAnalysis.cpp",
     "AtomicExpandPass.cpp",
     "BasicBlockMatchingAndInference.cpp",

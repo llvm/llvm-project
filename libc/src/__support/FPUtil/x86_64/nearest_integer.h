@@ -52,8 +52,9 @@ LIBC_INLINE float hardware_nearest_integer(float x) {
       _mm_round_ss(xmm, xmm, _MM_ROUND_NEAREST | _MM_FROUND_NO_EXC); // NOLINT
   return _mm_cvtss_f32(ymm);
 #else
-  LIBC_INLINE_ASM("roundss %1, %0, %0" : "+x"(x) : "i"(_MM_ROUND_NEAREST |
-                                                       _MM_FROUND_NO_EXC));
+  asm("roundss %1, %0, %0"
+      : "+x"(x)
+      : "i"(_MM_ROUND_NEAREST | _MM_FROUND_NO_EXC));
   return x;
 #endif
 }
@@ -65,8 +66,9 @@ LIBC_INLINE double hardware_nearest_integer(double x) {
       _mm_round_sd(xmm, xmm, _MM_ROUND_NEAREST | _MM_FROUND_NO_EXC); // NOLINT
   return _mm_cvtsd_f64(ymm);
 #else
-  LIBC_INLINE_ASM("roundsd %1, %0, %0" : "+x"(x) : "i"(_MM_ROUND_NEAREST |
-                                                       _MM_FROUND_NO_EXC));
+  asm("roundsd %1, %0, %0"
+      : "+x"(x)
+      : "i"(_MM_ROUND_NEAREST | _MM_FROUND_NO_EXC));
   return x;
 #endif
 }
