@@ -6285,8 +6285,11 @@ MasmParser::evaluateBuiltinTextMacro(BuiltinSymbol Symbol, SMLoc StartLoc) {
     return sys::path::stem(SrcMgr.getMemoryBuffer(SrcMgr.getMainFileID())
                                ->getBufferIdentifier())
         .upper();
-  case BI_CURSEG:
-    return getStreamer().getCurrentSectionOnly()->getName().str();
+  case BI_CURSEG: {
+    // Like ml64, @CurSeg is empty before any segment directive.
+    const MCSection *Section = getStreamer().getCurrentSection().first;
+    return Section ? Section->getName().str() : std::string();
+  }
   }
   llvm_unreachable("unhandled built-in symbol");
 }
