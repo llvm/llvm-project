@@ -38,6 +38,14 @@ using llvm::SmallDenseMap;
 
 using Node = MemRefDependenceGraph::Node;
 
+/// Returns true if `op` is surrounded by an affine.parallel op within its
+/// affine scope.
+static bool isSurroundedByAffineParallel(Operation *op) {
+  SmallVector<Operation *, 4> enclosingOps;
+  getEnclosingAffineOps(*op, &enclosingOps);
+  return llvm::any_of(enclosingOps, llvm::IsaPred<AffineParallelOp>);
+}
+
 // LoopNestStateCollector walks loop nests and collects load and store
 // operations, and whether or not a region holding op other than ForOp and IfOp
 // was encountered in the loop nest.
@@ -809,6 +817,9 @@ void MemRefDependenceGraph::clearNodeLoadAndStores(unsigned id) {
   Node *node = getNode(id);
   node->loads.clear();
   node->stores.clear();
+  node->memrefLoads.clear();
+  node->memrefStores.clear();
+  node->memrefFrees.clear();
 }
 
 // Calls 'callback' for each input edge incident to node 'id' which carries a
@@ -1681,6 +1692,15 @@ mlir::affine::computeSliceUnion(ArrayRef<Operation *> opsA,
       }
       if (result.value == DependenceResult::NoDependence)
         continue;
+
+      // The slice computation expects only affine.for ops around `a` and `b`,
+      // but the dependence constraints also support affine.parallel ops. With
+      // affine.for/parallel being the only dimension-adding affine ops, we only
+      // need to check for affine.parallel here.
+      if (isSurroundedByAffineParallel(a) || isSurroundedByAffineParallel(b)) {
+        LDBG() << "Slices across affine.parallel ops unsupported";
+        return SliceComputationResult::GenericFailure;
+      }
       dependentOpPairs.emplace_back(a, b);
 
       // Compute slice bounds for 'srcAccess' and 'dstAccess'.

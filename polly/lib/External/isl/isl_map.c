@@ -10908,7 +10908,15 @@ __isl_give isl_basic_set *isl_basic_set_sort_constraints(
 __isl_give isl_basic_map *isl_basic_map_normalize(
 	__isl_take isl_basic_map *bmap)
 {
+	int progress;
+
 	bmap = isl_basic_map_remove_redundancies(bmap);
+
+	progress = 0;
+	bmap = isl_basic_map_remove_duplicate_divs(bmap, &progress);
+	if (progress)
+		return isl_basic_map_normalize(bmap);
+
 	bmap = isl_basic_map_sort_constraints(bmap);
 	return bmap;
 }

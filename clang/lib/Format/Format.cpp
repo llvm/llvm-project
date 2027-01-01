@@ -2530,7 +2530,8 @@ ParseError validateQualifierOrder(FormatStyle *Style) {
 std::error_code parseConfiguration(llvm::MemoryBufferRef Config,
                                    FormatStyle *Style, bool AllowUnknownOptions,
                                    llvm::SourceMgr::DiagHandlerTy DiagHandler,
-                                   void *DiagHandlerCtxt, bool IsDotHFile) {
+                                   void *DiagHandlerCtxt, bool IsDotHFile,
+                                   FormatStyle::LanguageKind FileLanguage) {
   assert(Style);
   FormatStyle::LanguageKind Language = Style->Language;
   assert(Language != FormatStyle::LK_None);
@@ -2570,6 +2571,14 @@ std::error_code parseConfiguration(llvm::MemoryBufferRef Config,
     }
   }
 
+  // An inherited or inheriting configuration may have changed the language of
+  // the file, e.g. from C to C++. Prefer the style for the original language.
+  const auto IsForFileLanguage = [FileLanguage](const auto &S) {
+    return S.Language != FormatStyle::LK_None && S.Language == FileLanguage;
+  };
+  if (llvm::any_of(Styles, IsForFileLanguage))
+    Language = FileLanguage;
+
   int LanguagePos = -1; // Position of the style for Language.
   int CppPos = -1;      // Position of the style for C++.
   int CPos = -1;        // Position of the style for C.
@@ -2588,30 +2597,34 @@ std::error_code parseConfiguration(llvm::MemoryBufferRef Config,
       CPos = I;
   }
 
+  auto &Style0 = Styles[0];
+  const bool HasDefaultStyle = Style0.Language == FormatStyle::LK_None;
+
   // If Language is not found, use the default style if there is one. Otherwise,
   // use the C style for C++ .h files and for backward compatibility, the C++
   // style for .c files.
   if (LanguagePos < 0) {
-    if (Styles[0].Language == FormatStyle::LK_None) // Default style.
+    if (HasDefaultStyle) {
       LanguagePos = 0;
-    else if (IsDotHFile && Language == FormatStyle::LK_Cpp)
-      LanguagePos = CPos;
-    else if (!IsDotHFile && Language == FormatStyle::LK_C)
-      LanguagePos = CppPos;
-    if (LanguagePos < 0)
-      return make_error_code(ParseError::Unsuitable);
+      Style0.Language = Language;
+    } else {
+      if (IsDotHFile && Language == FormatStyle::LK_Cpp)
+        LanguagePos = CPos;
+      else if (!IsDotHFile && Language == FormatStyle::LK_C)
+        LanguagePos = CppPos;
+      if (LanguagePos < 0)
+        return make_error_code(ParseError::Unsuitable);
+      Language = Styles[LanguagePos].Language;
+    }
   }
 
   for (const auto &S : llvm::reverse(llvm::drop_begin(Styles)))
     Style->StyleSet.Add(S);
 
-  *Style = Styles[LanguagePos];
+  if (!HasDefaultStyle || LanguagePos == 0)
+    Style->StyleSet.Add(Style0);
 
-  if (LanguagePos == 0) {
-    if (Style->Language == FormatStyle::LK_None) // Default style.
-      Style->Language = Language;
-    Style->StyleSet.Add(*Style);
-  }
+  *Style = *Style->StyleSet.Get(Language);
 
   if (Style->InsertTrailingCommas != FormatStyle::TCS_None &&
       (Style->PackArguments.BinPack == FormatStyle::BPAS_BinPack ||
@@ -4778,14 +4791,14 @@ llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>>
 loadAndParseConfigFile(StringRef ConfigFile, llvm::vfs::FileSystem *FS,
                        FormatStyle *Style, bool AllowUnknownOptions,
                        llvm::SourceMgr::DiagHandlerTy DiagHandler,
-                       bool IsDotHFile) {
+                       bool IsDotHFile, FormatStyle::LanguageKind Language) {
   llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> Text =
       FS->getBufferForFile(ConfigFile);
   if (auto EC = Text.getError())
     return EC;
   if (auto EC = parseConfiguration(*Text.get(), Style, AllowUnknownOptions,
                                    DiagHandler, /*DiagHandlerCtx=*/nullptr,
-                                   IsDotHFile)) {
+                                   IsDotHFile, Language)) {
     return EC;
   }
   return Text;
@@ -4800,6 +4813,8 @@ Expected<FormatStyle> getStyle(StringRef StyleName, StringRef FileName,
   FormatStyle FallbackStyle = getNoStyle();
   if (!getPredefinedStyle(FallbackStyleName, Style.Language, &FallbackStyle))
     return make_string_error("Invalid fallback style: " + FallbackStyleName);
+
+  const auto Language = Style.Language;
 
   SmallVector<std::unique_ptr<llvm::MemoryBuffer>, 1> ChildFormatTextToApply;
 
@@ -4831,7 +4846,7 @@ Expected<FormatStyle> getStyle(StringRef StyleName, StringRef FileName,
     auto ConfigFile = StyleName.substr(5);
     llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> Text =
         loadAndParseConfigFile(ConfigFile, FS, &Style, AllowUnknownOptions,
-                               DiagHandler, IsDotHFile);
+                               DiagHandler, IsDotHFile, Language);
     if (auto EC = Text.getError()) {
       return make_string_error("Error reading " + ConfigFile + ": " +
                                EC.message());
@@ -4882,7 +4897,8 @@ Expected<FormatStyle> getStyle(StringRef StyleName, StringRef FileName,
     for (const auto &MemBuf : llvm::reverse(ChildFormatTextToApply)) {
       auto EC =
           parseConfiguration(*MemBuf, Style, AllowUnknownOptions,
-                             DiagHandler ? DiagHandler : dropDiagnosticHandler);
+                             DiagHandler ? DiagHandler : dropDiagnosticHandler,
+                             /*DiagHandlerCtxt=*/nullptr, IsDotHFile, Language);
       // It was already correctly parsed.
       assert(!EC);
       static_cast<void>(EC);
@@ -4922,7 +4938,7 @@ Expected<FormatStyle> getStyle(StringRef StyleName, StringRef FileName,
 
       llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> Text =
           loadAndParseConfigFile(ConfigFile, FS, &Style, AllowUnknownOptions,
-                                 DiagHandler, IsDotHFile);
+                                 DiagHandler, IsDotHFile, Language);
       if (auto EC = Text.getError()) {
         if (EC != ParseError::Unsuitable) {
           return make_string_error("Error reading " + ConfigFile + ": " +

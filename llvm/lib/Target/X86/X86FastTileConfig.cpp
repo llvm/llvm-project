@@ -21,6 +21,7 @@
 #include "X86InstrBuilder.h"
 #include "X86MachineFunctionInfo.h"
 #include "X86Subtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -213,6 +214,7 @@ bool X86FastTileConfigLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86FastTileConfigPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86FastTileConfigImpl Impl;
   Impl.runOnMachineFunction(MF);
   return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();
