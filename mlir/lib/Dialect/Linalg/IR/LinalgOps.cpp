@@ -104,6 +104,12 @@ getScalarConstantAttrFromDenseSplat(Value input) {
   if (!splatValue)
     return std::nullopt;
 
+  // The splat may have a different type than the elements of the value: a
+  // constant of quantized type, for one, holds its storage type. Such a splat
+  // cannot be used to build a constant of the value's type.
+  if (splatValue.getType() != getElementTypeOrSelf(input.getType()))
+    return std::nullopt;
+
   return splatValue;
 }
 

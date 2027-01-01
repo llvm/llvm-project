@@ -1549,6 +1549,26 @@ func.func @broadcast_splat_constant_complex(%init: tensor<2x3xcomplex<f32>>)
       dimensions = [0]
   return %0 : tensor<2x3xcomplex<f32>>
 }
+
+// -----
+
+// The storage type of a quantized constant (i8) differs from the element type of
+// the tensor, so the splat cannot be rebuilt with the result type.
+// CHECK-LABEL: @broadcast_splat_constant_quantized
+//       CHECK:   %[[BROADCAST:.+]] = linalg.broadcast
+//       CHECK:   return %[[BROADCAST]] : tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>>
+func.func @broadcast_splat_constant_quantized(
+    %init: tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>>)
+    -> tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>> {
+  %cst = "test.constant"() <{value = dense<0> : tensor<3xi8>}>
+      : () -> tensor<3x!quant.uniform<i8:f32, 1.000000e+00>>
+  %0 = linalg.broadcast
+      ins(%cst: tensor<3x!quant.uniform<i8:f32, 1.000000e+00>>)
+      outs(%init: tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>>)
+      dimensions = [0]
+  return %0 : tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>>
+}
+
 // -----
 
 // CHECK-LABEL: @broadcast_broadcast_fold
@@ -1697,6 +1717,26 @@ func.func @transpose_splat_constant_complex(%init: tensor<3x2xcomplex<f32>>)
       permutation = [1, 0]
   func.return %transpose : tensor<3x2xcomplex<f32>>
 }
+
+// -----
+
+// The storage type of a quantized constant (i8) differs from the element type of
+// the tensor, so the splat cannot be rebuilt with the result type.
+// CHECK-LABEL: @transpose_splat_constant_quantized
+//       CHECK:   %[[TRANSPOSE:.+]] = linalg.transpose
+//       CHECK:   return %[[TRANSPOSE]] : tensor<3x2x!quant.uniform<i8:f32, 1.000000e+00>>
+func.func @transpose_splat_constant_quantized(
+    %init: tensor<3x2x!quant.uniform<i8:f32, 1.000000e+00>>)
+    -> tensor<3x2x!quant.uniform<i8:f32, 1.000000e+00>> {
+  %cst = "test.constant"() <{value = dense<0> : tensor<2x3xi8>}>
+      : () -> tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>>
+  %0 = linalg.transpose
+      ins(%cst: tensor<2x3x!quant.uniform<i8:f32, 1.000000e+00>>)
+      outs(%init: tensor<3x2x!quant.uniform<i8:f32, 1.000000e+00>>)
+      permutation = [1, 0]
+  return %0 : tensor<3x2x!quant.uniform<i8:f32, 1.000000e+00>>
+}
+
 // -----
 
 func.func @transpose_transpose_cancel(%input: tensor<5x4x3xf32>,
