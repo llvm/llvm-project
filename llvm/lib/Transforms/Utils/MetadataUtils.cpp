@@ -12,6 +12,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/TypeBasedAliasAnalysis.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
@@ -132,8 +133,9 @@ void llvm::getMetadataForVectorization(
   }
 }
 
-Instruction *llvm::propagateMetadataForVectorization(Instruction *Inst,
-                                                     ArrayRef<Value *> VL) {
+Instruction *
+llvm::propagateMetadataForVectorization(Instruction *Inst, ArrayRef<Value *> VL,
+                                        FieldAliasScopes *FieldScopes) {
   if (VL.empty())
     return Inst;
 
@@ -183,7 +185,49 @@ Instruction *llvm::propagateMetadataForVectorization(Instruction *Inst,
     Inst->setMetadata(Kind, MD);
   }
 
+  if (FieldScopes)
+    FieldScopes->propagate(Inst, VL);
   return Inst;
+}
+
+MDNode *FieldAliasScopes::getScope(const TBAAStructField &Field) {
+  MDBuilder MDB(Field.BaseType->getContext());
+  MDNode *&Domain = Domains[{Field.BaseType, Field.Root}];
+  if (!Domain) {
+    StringRef Name;
+    if (auto *Id = dyn_cast<MDString>(Field.BaseType->getOperand(0)))
+      Name = Id->getString();
+    Domain = MDB.createAnonymousAliasScopeDomain(Name, /*DisjointScopes=*/true);
+  }
+  MDNode *&Scope = Scopes[{Domain, Field.Offset}];
+  if (!Scope)
+    Scope = MDB.createAnonymousAliasScope(Domain, Twine(Field.Offset).str());
+  return Scope;
+}
+
+void FieldAliasScopes::propagate(Instruction *Inst, ArrayRef<Value *> VL) {
+  if (VL.empty() || !isa<LoadInst, StoreInst>(Inst))
+    return;
+  SmallVector<TBAAStructField, 8> Fields;
+  for (Value *V : VL) {
+    auto *I = dyn_cast<Instruction>(V);
+    if (!I || I->getOpcode() != Inst->getOpcode())
+      return;
+    std::optional<TBAAStructField> Field = getTBAAStructField(*I);
+    if (!Field ||
+        (!Fields.empty() && (Field->BaseType != Fields.front().BaseType ||
+                             Field->Root != Fields.front().Root)))
+      return;
+    Fields.push_back(*Field);
+  }
+  SmallSetVector<Metadata *, 8> ScopeList;
+  for (const TBAAStructField &Field : Fields)
+    ScopeList.insert(getScope(Field));
+  Inst->setMetadata(
+      LLVMContext::MD_alias_scope,
+      MDNode::concatenate(
+          Inst->getMetadata(LLVMContext::MD_alias_scope),
+          MDNode::get(Inst->getContext(), ScopeList.getArrayRef())));
 }
 
 /// If AAOnly is set, only intersect alias analysis metadata and preserve other
