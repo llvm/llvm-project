@@ -1981,7 +1981,8 @@ bool CoroutineStmtBuilder::makeGroDeclAndReturnStmt() {
   return true;
 }
 
-// Create a static_cast\<T&&>(expr).
+// Create a static_cast\<T&&>(expr) or a const_cast\<T&&>(expr) if T drops
+// qualifiers from expr's type.
 static Expr *castForMoving(Sema &S, Expr *E, QualType T = QualType()) {
   if (T.isNull())
     T = E->getType();
@@ -1991,8 +1992,11 @@ static Expr *castForMoving(Sema &S, Expr *E, QualType T = QualType()) {
   TypeSourceInfo *TargetLoc =
       S.Context.getTrivialTypeSourceInfo(TargetType, ExprLoc);
 
+  tok::TokenKind CastKind = S.Context.hasSameType(T, E->getType())
+                                ? tok::kw_static_cast
+                                : tok::kw_const_cast;
   return S
-      .BuildCXXNamedCast(ExprLoc, tok::kw_static_cast, TargetLoc, E,
+      .BuildCXXNamedCast(ExprLoc, CastKind, TargetLoc, E,
                          SourceRange(ExprLoc, ExprLoc), E->getSourceRange())
       .get();
 }
@@ -2039,8 +2043,10 @@ bool Sema::buildCoroutineParameterMoves(SourceLocation Loc) {
       return false;
 
     Expr *CExpr = nullptr;
-    if (PD->getType()->getAsCXXRecordDecl() ||
-        PD->getType()->isRValueReferenceType())
+    if (PD->getType()->getAsCXXRecordDecl())
+      CExpr = castForMoving(*this, PDRefExpr.get(),
+                            PD->getType().getUnqualifiedType());
+    else if (PD->getType()->isRValueReferenceType())
       CExpr = castForMoving(*this, PDRefExpr.get());
     else
       CExpr = PDRefExpr.get();

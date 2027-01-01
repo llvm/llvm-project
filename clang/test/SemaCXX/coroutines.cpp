@@ -1601,3 +1601,32 @@ namespace GH255935 {
     co_await ConstevalReadyNotBool{}; // expected-note {{call to 'await_ready' implicitly required by coroutine function here}}
   }
 } // namespace GH255935
+
+namespace GH253868 {
+  struct T {
+    T() = default;
+    T(const T&) = delete;
+    T(T&&) = default;
+  };
+
+  struct R {
+    struct promise_type {
+      R get_return_object() { return {}; }
+      suspend_never initial_suspend() { return {}; }
+      suspend_never final_suspend() noexcept { return {}; }
+      void return_void() {}
+      void unhandled_exception() {}
+    };
+  };
+
+  R plain(T t) { co_return; }            // OK
+  R withConst(const T t) { co_return; }
+
+  R byRef(const T &&t) { co_return; }
+
+  struct U {
+    U(const U &);
+    U(U &&) = delete; // expected-note {{'U' has been explicitly marked deleted here}}
+  };
+  R copyOnly(const U u) { co_return; } // expected-error {{call to deleted constructor of 'const U'}}
+}
