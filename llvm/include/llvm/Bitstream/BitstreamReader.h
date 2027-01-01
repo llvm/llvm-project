@@ -183,6 +183,33 @@ private:
   template <typename T>
   Expected<T> readVBRSlow(const unsigned NumBits, T Result, unsigned NextBit) {
     const uint32_t Mask = 1UL << (NumBits - 1);
+
+    // Load a word starting at `BitNo` and decode multiple chunks from it.
+    // This is a fast path that avoids per-chunk boundary checks and loads.
+    if (BitNo < WordLoadEnd) {
+      const unsigned Avail = BitsInWord - (BitNo % 8);
+      const word_t Word = loadWordAtBit();
+      unsigned Consumed = 0;
+      while (Consumed + NumBits <= Avail) {
+        uint32_t Piece = static_cast<uint32_t>(Word >> Consumed);
+        Consumed += NumBits;
+        Result |= T(Piece & (Mask - 1)) << NextBit;
+        if ((Piece & Mask) == 0) {
+          BitNo += Consumed;
+          return Result;
+        }
+        NextBit += NumBits - 1;
+        if (NextBit >= sizeof(T) * 8) {
+          BitNo += Consumed;
+          return createStringError(std::errc::illegal_byte_sequence,
+                                   "unterminated VBR");
+        }
+      }
+      BitNo += Consumed;
+    }
+
+    // Fall back to read one chunk at a time, e.g. when the cursor is near the
+    // end of the stream, and a 8-byte word load would read out of bounds.
     while (true) {
       Expected<word_t> MaybeRead = Read(NumBits);
       if (!MaybeRead)
