@@ -841,6 +841,17 @@ public:
     if (!getMemRefIntOrFloatEltSizeInBytes(cast<MemRefType>(memref.getType())))
       return false;
     const Node *consumerNode = mdg->getNode(consumerId);
+    // Only affine.load/store/prefetch ops are supported as users of `memref` in
+    // the producer and the consumer.
+    auto hasUnsupportedUser = [&](Operation *nest) {
+      return llvm::any_of(memref.getUsers(), [&](Operation *user) {
+        return !isa<AffineLoadOp, AffineStoreOp, AffinePrefetchOp>(user) &&
+               nest->isAncestor(user);
+      });
+    };
+    if (hasUnsupportedUser(mdg->getNode(producerId)->op) ||
+        hasUnsupportedUser(consumerNode->op))
+      return false;
     // If `memref` is an escaping one, do not create a private memref
     // for the below scenarios, since doing so will leave the escaping
     // memref unmodified as all the writes originally meant for the
