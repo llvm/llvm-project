@@ -284,6 +284,10 @@ void ARMSubtarget::initSubtargetFeatures(StringRef CPU, StringRef FS) {
   // feature string. This is important for setting features that are implied
   // based on the architecture version.
   std::string ArchFS = ARM_MC::ParseARMTriple(TargetTriple, CPUString);
+  // UEFI 2.11 section 2.3.5 forbids floating-point and SIMD instructions on
+  // AArch32, so don't use the CPU's FPU unless it is explicitly requested.
+  if (TargetTriple.isUEFI() && isTargetCOFF())
+    ArchFS = ArchFS.empty() ? "-fpregs" : ArchFS + ",-fpregs";
   if (!FS.empty()) {
     if (!ArchFS.empty())
       ArchFS = (Twine(ArchFS) + "," + FS).str();
@@ -308,8 +312,13 @@ void ARMSubtarget::initSubtargetFeatures(StringRef CPU, StringRef FS) {
   InstrItins = getInstrItineraryForCPU(CPUString);
 
   // FIXME: this is invalid for WindowsCE
-  if (isTargetWindows())
+  if (isTargetWindowsOrUEFI())
     NoARM = true;
+
+  if (TargetTriple.isUEFI() && isTargetCOFF() &&
+      (!hasThumb2() || !hasV7Ops() || !isAClass()))
+    reportFatalUsageError(
+        "ARM UEFI COFF targets require an ARMv7-A or newer Thumb-2 subtarget");
 
   if (isAAPCS_ABI())
     stackAlignment = Align(8);
@@ -505,7 +514,7 @@ bool ARMSubtarget::useMovt() const {
   // immediates as it is inherently position independent, and may be out of
   // range otherwise.
   return !NoMovt && hasV8MBaselineOps() &&
-         (isTargetWindows() || !OptMinSize || genExecuteOnly());
+         (isTargetWindowsOrUEFI() || !OptMinSize || genExecuteOnly());
 }
 
 bool ARMSubtarget::useFastISel() const {

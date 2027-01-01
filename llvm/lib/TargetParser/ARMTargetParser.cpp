@@ -549,7 +549,7 @@ StringRef ARM::computeDefaultTargetABI(const Triple &TT) {
     if (TT.isWatchABI())
       return "aapcs16";
     return "apcs-gnu";
-  } else if (TT.isOSWindows())
+  } else if (TT.isOSWindowsOrUEFI())
     // FIXME: this is invalid for WindowsCE.
     return "aapcs";
 
@@ -614,6 +614,11 @@ StringRef ARM::getARMCPUForArch(const llvm::Triple &Triple, StringRef MArch) {
     if (llvm::ARM::parseArchVersion(MArch) <= 7)
       return "cortex-a9";
     break;
+  case llvm::Triple::UEFI:
+    if (llvm::ARM::parseArchProfile(MArch) == llvm::ARM::ProfileKind::A &&
+        llvm::ARM::parseArchVersion(MArch) <= 7)
+      return "cortex-a9";
+    break;
   case llvm::Triple::IOS:
   case llvm::Triple::MacOSX:
   case llvm::Triple::TvOS:
@@ -653,6 +658,8 @@ StringRef ARM::getARMCPUForArch(const llvm::Triple &Triple, StringRef MArch) {
     return "cortex-a8";
   case llvm::Triple::Fuchsia:
     return "cortex-a53";
+  case llvm::Triple::UEFI:
+    return "cortex-a9";
   default:
     switch (Triple.getEnvironment()) {
     case llvm::Triple::EABIHF:

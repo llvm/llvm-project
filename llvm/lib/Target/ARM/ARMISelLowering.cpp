@@ -2575,8 +2575,8 @@ ARMTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
             MachineMemOperand::MODereferenceable |
                 MachineMemOperand::MOInvariant);
       } else if (Subtarget->isTargetCOFF()) {
-        assert(Subtarget->isTargetWindows() &&
-               "Windows is the only supported COFF target");
+        assert(Subtarget->isTargetWindowsOrUEFI() &&
+               "Windows and UEFI are the only supported COFF targets");
         unsigned TargetFlags = ARMII::MO_NO_FLAG;
         if (GVal->hasDLLImportStorageClass())
           TargetFlags = ARMII::MO_DLLIMPORT;
@@ -3557,6 +3557,9 @@ ARMTargetLowering::LowerGlobalTLSAddress(SDValue Op, SelectionDAG &DAG) const {
   if (TT.isOSWindows())
     return LowerGlobalTLSAddressWindows(Op, DAG);
 
+  if (TT.isUEFI() && TT.isOSBinFormatCOFF())
+    reportFatalUsageError("TLS is not supported for ARM UEFI");
+
   // TODO: implement the "local dynamic" model
   assert(TT.isOSBinFormatELF() && "Only ELF implemented here");
   TLSModel::Model model = getTargetMachine().getTLSModel(GA->getGlobal());
@@ -3803,8 +3806,8 @@ SDValue ARMTargetLowering::LowerGlobalAddressDarwin(SDValue Op,
 
 SDValue ARMTargetLowering::LowerGlobalAddressWindows(SDValue Op,
                                                      SelectionDAG &DAG) const {
-  assert(getTargetMachine().getTargetTriple().isOSWindows() &&
-         "non-Windows COFF is not supported");
+  assert(Subtarget->isTargetWindowsOrUEFI() &&
+         "only Windows and UEFI COFF are supported");
   assert(Subtarget->useMovt() &&
          "Windows on ARM expects to use movw/movt");
   assert(!Subtarget->isROPI() && !Subtarget->isRWPI() &&

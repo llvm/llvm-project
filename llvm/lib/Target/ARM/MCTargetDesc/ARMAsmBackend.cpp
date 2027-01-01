@@ -1293,7 +1293,8 @@ static MCAsmBackend *createARMAsmBackend(const Target &T,
   case Triple::MachO:
     return new ARMAsmBackendDarwin(T, STI, MRI);
   case Triple::COFF:
-    assert(TheTriple.isOSWindows() && "non-Windows ARM COFF is not supported");
+    assert(TheTriple.isOSWindowsOrUEFI() &&
+           "only Windows and UEFI ARM COFF are supported");
     return new ARMAsmBackendWinCOFF(T);
   case Triple::ELF:
     assert(TheTriple.isOSBinFormatELF() && "using ELF for non-ELF target");
