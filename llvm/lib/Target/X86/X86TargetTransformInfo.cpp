@@ -7839,7 +7839,12 @@ bool X86TTIImpl::isLegalMaskedScatter(Type *DataType, Align Alignment) const {
 
 bool X86TTIImpl::hasDivRemOp(Type *DataType, bool IsSigned) const {
   EVT VT = TLI->getValueType(DL, DataType);
-  return TLI->isOperationLegal(IsSigned ? ISD::SDIVREM : ISD::UDIVREM, VT);
+  if (TLI->isOperationLegal(IsSigned ? ISD::SDIVREM : ISD::UDIVREM, VT))
+    return true;
+  if (VT.isScalarInteger() && VT.getSizeInBits() > (ST->is64Bit() ? 64U : 32U))
+    return false;
+
+  return true;
 }
 
 bool X86TTIImpl::isExpensiveToSpeculativelyExecute(const Instruction *I) const {

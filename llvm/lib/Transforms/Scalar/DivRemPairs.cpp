@@ -40,6 +40,7 @@ namespace {
 struct ExpandedMatch {
   DivRemMapKey Key;
   Instruction *Value;
+  Instruction *Quotient = nullptr;
 };
 } // namespace
 
@@ -55,19 +56,38 @@ static std::optional<ExpandedMatch> matchExpandedRem(Instruction &I) {
   Value *Divisor;
   Instruction *Div;
   // Look for  ((X / Y) * Y)
-  if (!match(
-          XroundedDownToMultipleOfY,
-          m_c_Mul(m_CombineAnd(m_IDiv(m_Specific(Dividend), m_Value(Divisor)),
-                               m_Instruction(Div)),
-                  m_Deferred(Divisor))))
-    return std::nullopt;
+  if (match(XroundedDownToMultipleOfY,
+            m_c_Mul(m_CombineAnd(m_IDiv(m_Specific(Dividend), m_Value(Divisor)),
+                                 m_Instruction(Div)),
+                    m_Deferred(Divisor)))) {
+    ExpandedMatch M;
+    M.Key.SignedOp = Div->getOpcode() == Instruction::SDiv;
+    M.Key.Dividend = Dividend;
+    M.Key.Divisor = Divisor;
+    M.Value = &I;
+    return M;
+  }
 
-  ExpandedMatch M;
-  M.Key.SignedOp = Div->getOpcode() == Instruction::SDiv;
-  M.Key.Dividend = Dividend;
-  M.Key.Divisor = Divisor;
-  M.Value = &I;
-  return M;
+  // Reassociate may rewrite (X/Y) + (X - (X/Y)*Y) into
+  // (X + X/Y) - (X/Y)*Y before this pass runs. Require the intermediate add
+  // to have a single use so it becomes dead after recomposition.
+  Value *X;
+  if (Dividend->hasOneUse() &&
+      match(Dividend, m_c_Add(m_Value(X), m_CombineAnd(m_IDiv(m_Deferred(X),
+                                                              m_Value(Divisor)),
+                                                       m_Instruction(Div)))) &&
+      match(XroundedDownToMultipleOfY,
+            m_c_Mul(m_Specific(Div), m_Specific(Divisor)))) {
+    ExpandedMatch M;
+    M.Key.SignedOp = Div->getOpcode() == Instruction::SDiv;
+    M.Key.Dividend = X;
+    M.Key.Divisor = Divisor;
+    M.Value = &I;
+    M.Quotient = Div;
+    return M;
+  }
+
+  return std::nullopt;
 }
 
 namespace {
@@ -81,12 +101,22 @@ struct DivRemPairWorklistEntry {
   /// Should only be used as Value, don't introspect it.
   AssertingVH<Instruction> RemInst;
 
-  DivRemPairWorklistEntry(Instruction *DivInst_, Instruction *RemInst_)
-      : DivInst(DivInst_), RemInst(RemInst_) {
+  /// For the reassociated expanded form, the division matched inside the
+  /// remainder expression. Null for all other forms.
+  AssertingVH<Instruction> Quotient;
+  bool IncludesQuotient;
+
+  DivRemPairWorklistEntry(Instruction *DivInst_, Instruction *RemInst_,
+                          bool IncludesQuotient_ = false,
+                          Instruction *Quotient_ = nullptr)
+      : DivInst(DivInst_), RemInst(RemInst_), Quotient(Quotient_),
+        IncludesQuotient(IncludesQuotient_) {
     assert((DivInst->getOpcode() == Instruction::UDiv ||
             DivInst->getOpcode() == Instruction::SDiv) &&
            "Not a division.");
     assert(DivInst->getType() == RemInst->getType() && "Types should match.");
+    assert((!IncludesQuotient || Quotient) &&
+           "Reassociated form must record its matched division.");
     // We can't check anything else about remainder instruction,
     // it's not strictly required to be a urem/srem.
   }
@@ -125,7 +155,7 @@ static DivRemWorklistTy getWorklist(Function &F) {
   DenseMap<DivRemMapKey, Instruction *> DivMap;
   // Use a MapVector for RemMap so that instructions are moved/inserted in a
   // deterministic order.
-  MapVector<DivRemMapKey, Instruction *> RemMap;
+  MapVector<DivRemMapKey, std::pair<Instruction *, Instruction *>> RemMap;
   for (auto &BB : F) {
     for (auto &I : BB) {
       if (I.getOpcode() == Instruction::SDiv)
@@ -133,11 +163,13 @@ static DivRemWorklistTy getWorklist(Function &F) {
       else if (I.getOpcode() == Instruction::UDiv)
         DivMap[DivRemMapKey(false, I.getOperand(0), I.getOperand(1))] = &I;
       else if (I.getOpcode() == Instruction::SRem)
-        RemMap[DivRemMapKey(true, I.getOperand(0), I.getOperand(1))] = &I;
+        RemMap[DivRemMapKey(true, I.getOperand(0), I.getOperand(1))] = {
+            &I, nullptr};
       else if (I.getOpcode() == Instruction::URem)
-        RemMap[DivRemMapKey(false, I.getOperand(0), I.getOperand(1))] = &I;
+        RemMap[DivRemMapKey(false, I.getOperand(0), I.getOperand(1))] = {
+            &I, nullptr};
       else if (auto Match = matchExpandedRem(I))
-        RemMap[Match->Key] = Match->Value;
+        RemMap[Match->Key] = {Match->Value, Match->Quotient};
     }
   }
 
@@ -155,10 +187,12 @@ static DivRemWorklistTy getWorklist(Function &F) {
 
     // We have a matching pair of div/rem instructions.
     NumPairs++;
-    Instruction *RemInst = RemPair.second;
+    Instruction *RemInst = RemPair.second.first;
+    Instruction *Quotient = RemPair.second.second;
 
     // Place it in the worklist.
-    Worklist.emplace_back(It->second, RemInst);
+    Worklist.emplace_back(It->second, RemInst,
+                          /*IncludesQuotient=*/Quotient != nullptr, Quotient);
   }
 
   return Worklist;
@@ -214,7 +248,19 @@ static bool optimizeDivRem(Function &F, const TargetTransformInfo &TTI,
       // Update AssertingVH<> with new instruction so it doesn't assert.
       RemInst = RealRem;
       // And replace the original instruction with the new one.
-      OrigRemInst->replaceAllUsesWith(RealRem);
+      if (E.IncludesQuotient) {
+        // The matched instruction computes quotient + remainder, so replace
+        // it with add(quotient, rem). Use the division matched inside the
+        // expression: it dominates this point, unlike DivInst which is
+        // merely *a* division on the same operands.
+        auto *Sum = BinaryOperator::CreateAdd(E.Quotient, RealRem);
+        Sum->setName(OrigRemInst->getName() + ".sum");
+        Sum->insertAfter(RealRem->getIterator());
+        Sum->setDebugLoc(OrigRemInst->getDebugLoc());
+        OrigRemInst->replaceAllUsesWith(Sum);
+      } else {
+        OrigRemInst->replaceAllUsesWith(RealRem);
+      }
       RealRem->setDebugLoc(OrigRemInst->getDebugLoc());
       OrigRemInst->eraseFromParent();
       NumRecomposed++;
