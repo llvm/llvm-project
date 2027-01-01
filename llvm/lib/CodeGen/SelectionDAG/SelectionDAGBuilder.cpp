@@ -13354,6 +13354,36 @@ void SelectionDAGBuilder::visitVectorSplice(const CallInst &I) {
   setValue(&I, DAG.getVectorShuffle(VT, DL, V1, V2, Mask));
 }
 
+/// Copy at the top of \p MBB, an indirect target of a callbr, each subregister
+/// that the target selected the INLINEASM_BR to define in place of one of \p
+/// Regs, the registers that a callbr output was assigned, and replace the
+/// register with the copy.
+///
+/// ARM, for example, selects a 64-bit "r" output to define a GPRPair, and
+/// copies the pair's halves into the output's two GPRs after the asm. The asm
+/// can branch to an indirect target before those copies, so each indirect
+/// target copies the halves itself, into registers of its own, since a virtual
+/// register has only one def.
+static void readSubRegsAtBlockEntry(SmallVectorImpl<Register> &Regs,
+                                    MachineBasicBlock &MBB,
+                                    const FunctionLoweringInfo &FuncInfo,
+                                    const DebugLoc &DL) {
+  MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
+  const TargetInstrInfo &TII = *MBB.getParent()->getSubtarget().getInstrInfo();
+  MachineBasicBlock::iterator InsertPt = MBB.SkipPHIsAndLabels(MBB.begin());
+  for (Register &Reg : Regs) {
+    auto It = FuncInfo.InlineAsmBrOutputSubRegs.find(Reg);
+    if (It == FuncInfo.InlineAsmBrOutputSubRegs.end())
+      continue;
+
+    auto [SuperReg, SubIdx] = It->second;
+    Register Copy = MRI.createVirtualRegister(MRI.getRegClass(Reg));
+    BuildMI(MBB, InsertPt, DL, TII.get(TargetOpcode::COPY), Copy)
+        .addReg(SuperReg, {}, SubIdx);
+    Reg = Copy;
+  }
+}
+
 // Read the outputs again from the registers that the INLINEASM_BR defines them
 // in, as visitInlineAsm() did, rather than with the simpler
 //   setValue(&I, getCopyFromRegs(CBR, CBR->getType()));
@@ -13369,6 +13399,8 @@ void SelectionDAGBuilder::visitCallBrLandingPad(const CallInst &I) {
   SmallVector<SDValue, 8> OutputValues;
   for (const CallBrOutput &Output : It->second) {
     RegsForValue Regs(Output.Regs, Output.RegVT, Output.ValueVT);
+    readSubRegsAtBlockEntry(Regs.Regs, *FuncInfo.MBB, FuncInfo,
+                            getCurDebugLoc());
     for (Register Reg : Regs.Regs)
       if (Reg.isPhysical() && !FuncInfo.MBB->isLiveIn(Reg))
         FuncInfo.MBB->addLiveIn(Reg);

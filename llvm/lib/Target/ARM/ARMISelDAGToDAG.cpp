@@ -17,6 +17,7 @@
 #include "Utils/ARMBaseInfo.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/CodeGen/FunctionLoweringInfo.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -5785,6 +5786,15 @@ bool ARMDAGToDAGISel::tryInlineAsm(SDNode *N){
 
       Register GPVR = MRI.createVirtualRegister(&ARM::GPRPairRegClass);
       PairedReg = CurDAG->getRegister(GPVR, MVT::Untyped);
+
+      // The asm can branch to an indirect target before the copies below, which
+      // only the path to the default destination runs. So have each indirect
+      // target copy the halves itself.
+      if (N->getOpcode() == ISD::INLINEASM_BR) {
+        FuncInfo->InlineAsmBrOutputSubRegs[Reg0] = {GPVR, ARM::gsub_0};
+        FuncInfo->InlineAsmBrOutputSubRegs[Reg1] = {GPVR, ARM::gsub_1};
+      }
+
       SDValue Chain = SDValue(N,0);
 
       SDNode *GU = N->getGluedUser();
