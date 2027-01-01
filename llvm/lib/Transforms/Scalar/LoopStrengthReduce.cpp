@@ -7138,8 +7138,8 @@ static void DbgGatherSalvagableDVI(
         if (DbgVal.isKillLocation())
           continue;
 
-        // Non-instructions cannot be erased by LSR, and allocas are always SCEVUnknown
-        // so they cannot be salvaged if erased.
+        // Non-instructions cannot be erased by LSR, and allocas are always
+        // SCEVUnknown so they cannot be salvaged if erased.
         if (llvm::none_of(DbgVal.location_ops(), [](Value *LocOp) {
               return isa_and_nonnull<Instruction>(LocOp) &&
                      !isa<AllocaInst>(LocOp);
@@ -7216,12 +7216,13 @@ static llvm::PHINode *GetInductionVariable(const Loop &L, ScalarEvolution &SE,
   return nullptr;
 }
 
-static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
-                               DominatorTree &DT, LoopInfo &LI,
-                               const TargetTransformInfo &TTI,
-                               AssumptionCache &AC, TargetLibraryInfo &TLI,
-                               MemorySSA *MSSA, bool PreserveLCSSA,
-                               bool &ShouldDelete) {
+enum class LSRResult { Unmodified, Modified, Dead };
+
+static LSRResult ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
+                                    DominatorTree &DT, LoopInfo &LI,
+                                    const TargetTransformInfo &TTI,
+                                    AssumptionCache &AC, TargetLibraryInfo &TLI,
+                                    MemorySSA *MSSA, bool PreserveLCSSA) {
   const ScalarOptions &Opts = getScalarOptions(*L);
 
   // Debug preservation - before we start removing anything identify which DVI
@@ -7285,23 +7286,24 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
     }
   }
 
-  ShouldDelete = false;
-  if (Changed && IsLCSSA && hasDeletableLoopExits(L, LI)) {
+  if (!Changed)
+    return LSRResult::Unmodified;
+
+  if (IsLCSSA && hasDeletableLoopExits(L, LI)) {
     SmallVector<BasicBlock *, 4> ExitingBlocks;
     L->getExitingBlocks(ExitingBlocks);
     BasicBlock *Preheader = L->getLoopPreheader();
     BasicBlock *ExitBlock = L->getUniqueExitBlock();
-    ShouldDelete = isLoopDead(L, SE, ExitingBlocks, ExitBlock, Changed,
-                              Preheader, LI, MSSAU.get());
+    if (isLoopDead(L, SE, ExitingBlocks, ExitBlock, Changed, Preheader, LI,
+                   MSSAU.get()))
+      return LSRResult::Dead;
   }
-  if (ShouldDelete)
-    return true;
 
-  if (!Changed || SalvageableDVIRecords.empty() ||
+  if (SalvageableDVIRecords.empty() ||
       llvm::none_of(SalvageableDVIRecords, [](const auto &Rec) {
         return Rec->DbgRef->isKillLocation();
       }))
-    return Changed;
+    return LSRResult::Modified;
 
   // Obtain relevant IVs and attempt to rewrite the salvageable DVIs with
   // expressions composed using the derived iteration count.
@@ -7318,7 +7320,7 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   for (auto &Rec : SalvageableDVIRecords)
     Rec->clear();
   SalvageableDVIRecords.clear();
-  return Changed;
+  return LSRResult::Modified;
 }
 
 bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager &LPM) {
@@ -7339,12 +7341,12 @@ bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager &LPM) {
   MemorySSA *MSSA = nullptr;
   if (MSSAAnalysis)
     MSSA = &MSSAAnalysis->getMSSA();
-  bool ShouldDelete = false;
-  if (!ReduceLoopStrength(L, IU, SE, DT, LI, TTI, AC, TLI, MSSA,
-                          /*PreserveLCSSA=*/false, ShouldDelete))
+  LSRResult Result = ReduceLoopStrength(L, IU, SE, DT, LI, TTI, AC, TLI, MSSA,
+                                        /*PreserveLCSSA=*/false);
+  if (Result == LSRResult::Unmodified)
     return false;
 
-  if (ShouldDelete) {
+  if (Result == LSRResult::Dead) {
     deleteDeadLoop(L, &DT, &SE, &LI, MSSA);
     LPM.markLoopAsDeleted(*L);
   }
@@ -7354,13 +7356,13 @@ bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager &LPM) {
 PreservedAnalyses LoopStrengthReducePass::run(Loop &L, LoopAnalysisManager &AM,
                                               LoopStandardAnalysisResults &AR,
                                               LPMUpdater &Updater) {
-  bool ShouldDelete = false;
-  if (!ReduceLoopStrength(&L, AM.getResult<IVUsersAnalysis>(L, AR), AR.SE,
-                          AR.DT, AR.LI, AR.TTI, AR.AC, AR.TLI, AR.MSSA,
-                          /*PreserveLCSSA=*/true, ShouldDelete))
+  LSRResult Result = ReduceLoopStrength(
+      &L, AM.getResult<IVUsersAnalysis>(L, AR), AR.SE, AR.DT, AR.LI, AR.TTI,
+      AR.AC, AR.TLI, AR.MSSA, /*PreserveLCSSA=*/true);
+  if (Result == LSRResult::Unmodified)
     return PreservedAnalyses::all();
 
-  if (ShouldDelete) {
+  if (Result == LSRResult::Dead) {
     std::string LoopName = std::string(L.getName());
     deleteDeadLoop(&L, &AR.DT, &AR.SE, &AR.LI, AR.MSSA);
     Updater.markLoopAsDeleted(L, LoopName);

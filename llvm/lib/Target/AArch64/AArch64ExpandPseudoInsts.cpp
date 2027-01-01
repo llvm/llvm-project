@@ -19,7 +19,9 @@
 #include "AArch64Subtarget.h"
 #include "MCTargetDesc/AArch64AddressingModes.h"
 #include "Utils/AArch64BaseInfo.h"
+#include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -40,7 +42,12 @@
 
 using namespace llvm;
 
+#define DEBUG_TYPE "aarch64-expand-pseudo"
 #define AARCH64_EXPAND_PSEUDO_NAME "AArch64 pseudo instruction expansion pass"
+
+STATISTIC(NumExpandedMOVImms, "Number of expanded MOVimm pseudos");
+STATISTIC(NumTotalMOVImmsInsns,
+          "Number of instructions in total that MOVimm were expanded into");
 
 namespace {
 
@@ -115,6 +122,10 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+
   StringRef getPassName() const override { return AARCH64_EXPAND_PSEUDO_NAME; }
 };
 
@@ -122,7 +133,7 @@ public:
 
 char AArch64ExpandPseudoLegacy::ID = 0;
 
-INITIALIZE_PASS(AArch64ExpandPseudoLegacy, "aarch64-expand-pseudo",
+INITIALIZE_PASS(AArch64ExpandPseudoLegacy, DEBUG_TYPE,
                 AARCH64_EXPAND_PSEUDO_NAME, false, false)
 
 /// Transfer implicit operands on the pseudo instruction to the
@@ -161,6 +172,9 @@ bool AArch64ExpandPseudoImpl::expandMOVImm(MachineBasicBlock &MBB,
   SmallVector<AArch64_IMM::ImmInsnModel, 4> Insn;
   AArch64_IMM::expandMOVImm(Imm, BitSize, Insn);
   assert(Insn.size() != 0);
+
+  NumExpandedMOVImms++;
+  NumTotalMOVImmsInsns += Insn.size();
 
   SmallVector<MachineInstrBuilder, 4> MIBS;
   for (auto I = Insn.begin(), E = Insn.end(); I != E; ++I) {
@@ -2102,6 +2116,8 @@ FunctionPass *llvm::createAArch64ExpandPseudoLegacyPass() {
 PreservedAnalyses
 AArch64ExpandPseudoPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   const bool Changed = AArch64ExpandPseudoImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

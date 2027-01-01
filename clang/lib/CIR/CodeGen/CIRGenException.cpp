@@ -56,6 +56,13 @@ void CIRGenFunction::emitStartEHSpec(const Decl *d) {
   if (!cgm.getLangOpts().CXXExceptions)
     return;
 
+  // With -fcxx-exceptions but without -fexceptions (EH tables), calls are never
+  // emitted as invokes and no personality is attached, so there is nothing for
+  // an exception specification's terminate/filter handler to catch. Classic
+  // codegen reaches the same result because getInvokeDest() returns null.
+  if (!getLangOpts().Exceptions)
+    return;
+
   const FunctionDecl *fd = dyn_cast_or_null<FunctionDecl>(d);
   if (!fd) {
     // This can't currently happen in CIR, but if we do get here, we need to
@@ -213,7 +220,7 @@ void CIRGenFunction::emitEndEHSpec(const Decl *) {
 void CIRGenFunction::emitCXXThrowExpr(const CXXThrowExpr *e) {
   const llvm::Triple &triple = getTarget().getTriple();
   if (cgm.getLangOpts().OpenMPIsTargetDevice &&
-      (triple.isNVPTX() || triple.isAMDGCN())) {
+      (triple.isNVPTX() || triple.isAMDGPU())) {
     cgm.errorNYI("emitCXXThrowExpr OpenMP with NVPTX or AMDGCN Triples");
     return;
   }
@@ -524,7 +531,7 @@ mlir::LogicalResult CIRGenFunction::emitCXXTryStmt(
   // If we encounter a try statement on in an OpenMP target region offloaded
   // to a GPU, we treat it as a basic block.
   const bool isTargetDevice =
-      (cgm.getLangOpts().OpenMPIsTargetDevice && (t.isNVPTX() || t.isAMDGCN()));
+      (cgm.getLangOpts().OpenMPIsTargetDevice && (t.isNVPTX() || t.isAMDGPU()));
   if (isTargetDevice) {
     cgm.errorNYI("emitCXXTryStmt: OpenMP target region offloaded to GPU");
     return mlir::success();
@@ -690,6 +697,8 @@ bool CIRGenFunction::isCatchOrCleanupRequired() {
   const LangOptions &lo = cgm.getLangOpts();
   if (!lo.Exceptions || lo.IgnoreExceptions) {
     if (!lo.Borland && !lo.MicrosoftExt)
+      return false;
+    if (!currentFunctionUsesSEHTry())
       return false;
     cgm.errorNYI("isInvokeDest: no exceptions or ignore exception");
     return false;

@@ -13,6 +13,7 @@
 #include "clang/AST/ASTContext.h"
 #include "ByteCode/Context.h"
 #include "CXXABI.h"
+#include "Linkage.h"
 #include "clang/AST/APValue.h"
 #include "clang/AST/ASTConcept.h"
 #include "clang/AST/ASTLambda.h"
@@ -322,6 +323,10 @@ RawComment *ASTContext::getRawCommentNoCacheImpl(
   // There should be no other declarations or preprocessor directives between
   // comment and declaration.
   if (Text.find_last_of(";{}#@") != StringRef::npos)
+    return nullptr;
+  // Enumerators are separated by commas,
+  // so a comma indicates that the comment belongs to a preceding enumerator.
+  if (isa_and_nonnull<EnumConstantDecl>(D) && Text.find(',') != StringRef::npos)
     return nullptr;
 
   return CommentBeforeDecl;
@@ -920,6 +925,14 @@ interp::Context &ASTContext::getInterpContext() const {
   }
   return *InterpContext;
 }
+
+ASTContext::LinkageComputerRAII::LinkageComputerRAII(ASTContext &Ctx)
+    : Ctx(Ctx) {
+  assert(!Ctx.LC && "Nested LinkageComputerRAII");
+  Ctx.LC = std::make_unique<LinkageComputer>();
+}
+
+ASTContext::LinkageComputerRAII::~LinkageComputerRAII() { Ctx.LC.reset(); }
 
 static bool isAddrSpaceMapManglingEnabled(const TargetInfo &TI,
                                           const LangOptions &LangOpts) {
@@ -11979,6 +11992,25 @@ bool ASTContext::propertyTypesAreCompatible(QualType LHS, QualType RHS) {
 
 bool ASTContext::typesAreBlockPointerCompatible(QualType LHS, QualType RHS) {
   return !mergeTypes(LHS, RHS, true).isNull();
+}
+
+bool ASTContext::isObjCBuiltinTypedef(QualType T, QualType BuiltinTy) const {
+  if (T.hasLocalQualifiers())
+    return false;
+  const auto *TT = dyn_cast<TypedefType>(T);
+  if (!TT)
+    return false;
+  const TypedefNameDecl *D = TT->getDecl();
+  // Check whether D is the implicitly-defined typedef. Compare the decls, not
+  // the types, since a qualified spelling (e.g., `::SEL` in Objective-C++) is
+  // a distinct TypedefType that names the same decl.
+  if (D == cast<TypedefType>(BuiltinTy)->getDecl())
+    return true;
+  // Check whether D redefines the implicitly-defined typedef (e.g.,
+  // `typedef struct objc_selector *SEL;` in objc/objc.h).
+  // Sema::MergeTypedefNameDecl sets the underlying type of such a
+  // redefinition to BuiltinTy.
+  return D->isModed() && D->getUnderlyingType() == BuiltinTy;
 }
 
 /// mergeTransparentUnionType - if T is a transparent union type and a member

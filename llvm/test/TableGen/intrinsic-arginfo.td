@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-intrinsic-impl -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-intrinsic-impl -I %llvm_include %s | FileCheck %s
 
 // Test ArgInfo property for pretty-printing intrinsic arguments.
 // This test verifies that TableGen generates the correct pretty-printing code

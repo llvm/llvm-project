@@ -1,0 +1,64 @@
+# REQUIRES: asserts
+# RUN: split-file %s %t
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-O0-prelegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,PRELEGAL %t/not-ssa.mir
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-O0-prelegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,PRELEGAL %t/not-ssa.mir
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-prelegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,PRELEGAL %t/not-ssa.mir
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-prelegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,PRELEGAL %t/not-ssa.mir
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-postlegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-ssa.mir
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-postlegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-ssa.mir
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-postlegalizer-lowering -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-ssa.mir
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-postlegalizer-lowering -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-ssa.mir
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-post-select-optimize -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,SELECT %t/not-ssa.mir
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-post-select-optimize -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,SELECT %t/not-ssa.mir
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-postlegalizer-combiner -filetype=null %t/not-legalized.mir 2>&1 | FileCheck %t/not-legalized.mir
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-postlegalizer-combiner -filetype=null %t/not-legalized.mir 2>&1 | FileCheck %t/not-legalized.mir
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-postlegalizer-lowering -filetype=null %t/not-legalized.mir 2>&1 | FileCheck %t/not-legalized.mir
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-postlegalizer-lowering -filetype=null %t/not-legalized.mir 2>&1 | FileCheck %t/not-legalized.mir
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-post-select-optimize -filetype=null %t/not-selected.mir 2>&1 | FileCheck %t/not-selected.mir
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-post-select-optimize -filetype=null %t/not-selected.mir 2>&1 | FileCheck %t/not-selected.mir
+
+#--- not-ssa.mir
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# PRELEGAL-NEXT: Required properties: IsSSA{{$}}
+# POSTLEGAL-NEXT: Required properties: IsSSA, Legalized{{$}}
+# SELECT-NEXT: Required properties: IsSSA, Selected{{$}}
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness, Legalized, Selected{{$}}
+---
+name:            not_ssa
+legalized:       true
+selected:        true
+body:             |
+  bb.0:
+    %0:gpr32 = IMPLICIT_DEF
+    %0:gpr32 = IMPLICIT_DEF
+...
+
+#--- not-legalized.mir
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_legalized.
+# CHECK-NEXT: Required properties: IsSSA, Legalized{{$}}
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            not_legalized
+body:             |
+  bb.0:
+    %0:gpr32 = IMPLICIT_DEF
+...
+
+#--- not-selected.mir
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_selected.
+# CHECK-NEXT: Required properties: IsSSA, Selected{{$}}
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            not_selected
+body:             |
+  bb.0:
+    %0:gpr32 = IMPLICIT_DEF
+...

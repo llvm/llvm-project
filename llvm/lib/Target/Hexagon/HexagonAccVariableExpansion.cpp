@@ -84,6 +84,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/DFAPacketizer.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -689,6 +690,7 @@ FunctionPass *llvm::createHexagonAccVariableExpansionLegacyPass() {
 PreservedAnalyses
 HexagonAccVariableExpansionPass::run(MachineFunction &MF,
                                      MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MachineLoopInfo &MLI = MFAM.getResult<MachineLoopAnalysis>(MF);
   if (!HexagonAccVariableExpansion(MLI).run(MF))
     return PreservedAnalyses::all();

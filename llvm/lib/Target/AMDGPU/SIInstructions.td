@@ -284,7 +284,7 @@ def FPTRUNC_ROUND_F16_F32_PSEUDO_fake16_e32 : VPseudoInstSI <(outs VGPR_32:$vdst
 
 let True16Predicate = UseRealTrue16Insts in
 // The operands of these pseudos should match V_CVT_F16_F32_t16_e64
-def FPTRUNC_ROUND_F16_F32_PSEUDO_t16_e64 : VPseudoInstSI <(outs VOPDstOperand_t16:$vdst),
+def FPTRUNC_ROUND_F16_F32_PSEUDO_t16_e64 : VPseudoInstSI <(outs VOPDstOperand_t16<f16>:$vdst),
   (ins FP32InputMods:$src0_modifiers, VSrc_f32:$src0, Clamp0:$clamp, omod0:$omod, op_sel0:$op_sel, i32imm:$round)> {
    let FPClamp = 1;
    let ClampLo = 1;
@@ -1338,7 +1338,7 @@ defm SI_SPILL_S384 : SI_SPILL_SGPR <SReg_384>;
 defm SI_SPILL_S512 : SI_SPILL_SGPR <SReg_512>;
 defm SI_SPILL_S1024 : SI_SPILL_SGPR <SReg_1024>;
 
-let Spill = 1, VALU = 1, isConvergent = 1 in {
+let Spill = 1, VALU = 1, isConvergent = 1, isMoveReg = 1 in {
 def SI_SPILL_S32_TO_VGPR : PseudoInstSI <(outs VGPR_32:$vdst),
   (ins SReg_32:$src0, i32imm:$src1, VGPR_32:$vdst_in)> {
   let Size = 4;
@@ -1360,7 +1360,7 @@ def SI_RESTORE_S32_FROM_VGPR : PseudoInstSI <(outs SReg_32:$sdst),
   let mayStore = 0;
   let hasExtraSrcRegAllocReq = 1;
 }
-} // End Spill = 1, VALU = 1, isConvergent = 1
+} // End Spill = 1, VALU = 1, isConvergent = 1, isMoveReg = 1
 
 // VGPR or AGPR spill instructions. In case of AGPR spilling a temp register
 // needs to be used and an extra instruction to move between VGPR and AGPR.
@@ -2989,12 +2989,9 @@ def : GCNPat <
 
 // 64-bit versions (i64 and v2i32)
 foreach vt = [i64, v2i32] in {
-  defvar not_frag = !if(!eq(vt, i64), not, vnot);
-  defvar not_oneuse_frag = !if(!eq(vt, i64), not_oneuse, vnot_oneuse);
-
   // (y & x) | (z & ~x)
   def : GCNPat <
-    (DivergentBinFrag<or> (and vt:$y, vt:$x), (and vt:$z, (not_frag vt:$x))),
+    (DivergentBinFrag<or> (and vt:$y, vt:$x), (and vt:$z, (not vt:$x))),
     (REG_SEQUENCE VReg_64,
       (V_BFI_B32_e64 (i32 (EXTRACT_SUBREG VReg_64:$x, sub0)),
                 (i32 (EXTRACT_SUBREG VReg_64:$y, sub0)),
@@ -3006,7 +3003,7 @@ foreach vt = [i64, v2i32] in {
 
   // (z & ~x)
   def : GCNPat <
-    (DivergentBinFrag<and> vt:$z, (not_oneuse_frag vt:$x)),
+    (DivergentBinFrag<and> vt:$z, (not_oneuse vt:$x)),
     (REG_SEQUENCE VReg_64,
       (V_BFI_B32_e64 (i32 (EXTRACT_SUBREG VReg_64:$x, sub0)), (i32 0),
                      (i32 (EXTRACT_SUBREG VReg_64:$z, sub0))), sub0,
@@ -3016,7 +3013,7 @@ foreach vt = [i64, v2i32] in {
 
   // (y | ~x)
   def : GCNPat <
-    (DivergentBinFrag<or> vt:$y, (not_oneuse_frag vt:$x)),
+    (DivergentBinFrag<or> vt:$y, (not_oneuse vt:$x)),
     (REG_SEQUENCE VReg_64,
       (V_BFI_B32_e64 (i32 (EXTRACT_SUBREG VReg_64:$x, sub0)),
                      (i32 (EXTRACT_SUBREG VReg_64:$y, sub0)), (i32 -1)), sub0,
@@ -4822,6 +4819,22 @@ def G_AMDGPU_RCP_IFLAG : AMDGPUGenericInstruction {
   let OutOperandList = (outs type0:$dst);
   let InOperandList = (ins type1:$src);
   let hasSideEffects = 0;
+}
+
+// Equivalents of AMDGPUISD::FMUL_MIX_F16 and AMDGPUISD::FADD_MIX_F16: f16 =
+// src0 * src1 and f16 = src0 + src1 with f32 operands, rounded once to f16.
+def G_AMDGPU_FMUL_MIX_F16 : AMDGPUGenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type1:$src0, type1:$src1);
+  let hasSideEffects = 0;
+  let isCommutable = 1;
+}
+
+def G_AMDGPU_FADD_MIX_F16 : AMDGPUGenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type1:$src0, type1:$src1);
+  let hasSideEffects = 0;
+  let isCommutable = 1;
 }
 
 class BufferLoadGenericInstruction : AMDGPUGenericInstruction {

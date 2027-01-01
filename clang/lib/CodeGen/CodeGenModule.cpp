@@ -311,7 +311,7 @@ createTargetCodeGenInfo(CodeGenModule &CGM) {
   case llvm::Triple::ve:
     return createVETargetCodeGenInfo(CGM);
   case llvm::Triple::csky: {
-    bool IsSoftFloat = !Target.hasFeature("hard-float-abi");
+    bool IsSoftFloat = CodeGenOpts.FloatABI != "hard";
     bool hasFP64 =
         Target.hasFeature("fpuv2_df") || Target.hasFeature("fpuv3_df");
     return createCSKYTargetCodeGenInfo(CGM, IsSoftFloat ? 0
@@ -346,7 +346,7 @@ const TargetCodeGenInfo &CodeGenModule::getTargetCodeGenInfo() {
 /// AMDGCN, and the AMDGCN-flavoured SPIR-V that lowers to it, share one
 /// classifier.
 static bool usesAMDGPUABI(const llvm::Triple &T) {
-  return T.isAMDGCN() || (T.isSPIRV() && T.getVendor() == llvm::Triple::AMD);
+  return T.isAMDGPU() || (T.isSPIRV() && T.getVendor() == llvm::Triple::AMD);
 }
 
 bool CodeGenModule::shouldUseLLVMABILowering(unsigned CallingConv) const {
@@ -1236,6 +1236,7 @@ CodeGenModule::StackProtectorAttribute(const Decl *D) const {
 }
 
 void CodeGenModule::Release() {
+  ASTContext::LinkageComputerRAII LC(Context);
   Module *Primary = getContext().getCurrentNamedModule();
   if (CXX20ModuleInits && Primary && !Primary->isHeaderLikeModule())
     EmitModuleInitializers(Primary);
@@ -2082,27 +2083,6 @@ void CodeGenModule::Release() {
               Entry->isDeclarationForLinker())
             getDiags().Report(I.second, diag::err_ppc_impossible_musttail) << 2;
         }
-      }
-    } else if (getTriple().isMIPS()) {
-      for (auto &I : MustTailCallUndefinedGlobals) {
-        const FunctionDecl *FD = I.first;
-        StringRef MangledName = getMangledName(GlobalDecl(FD));
-        llvm::GlobalValue *Entry = GetGlobalValue(MangledName);
-
-        if (!Entry)
-          continue;
-
-        bool CalleeIsLocal;
-        if (Entry->isDeclarationForLinker()) {
-          // For declarations, only visibility can indicate locality.
-          CalleeIsLocal =
-              Entry->hasHiddenVisibility() || Entry->hasProtectedVisibility();
-        } else {
-          CalleeIsLocal = Entry->isDSOLocal();
-        }
-
-        if (!CalleeIsLocal)
-          getDiags().Report(I.second, diag::err_mips_impossible_musttail) << 1;
       }
     }
   }
@@ -3273,6 +3253,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     else if (CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining)
       B.addAttribute(llvm::Attribute::NoInline);
 
+    addOptimizeForSizeAttrs(B);
     F->addFnAttrs(B);
     return;
   }
@@ -3328,10 +3309,6 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     // much of their semantics.
     if (D->hasAttr<NakedAttr>())
       B.addAttribute(llvm::Attribute::Naked);
-
-    // OptimizeNone wins over OptimizeForSize and MinSize.
-    F->removeFnAttr(llvm::Attribute::OptimizeForSize);
-    F->removeFnAttr(llvm::Attribute::MinSize);
   } else if (D->hasAttr<NakedAttr>()) {
     // Naked implies noinline: we should not be inlining such functions.
     B.addAttribute(llvm::Attribute::Naked);
@@ -3341,9 +3318,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   } else if (D->hasAttr<NoInlineAttr>() && !AlwaysInline) {
     // Add noinline if the function isn't always_inline.
     B.addAttribute(llvm::Attribute::NoInline);
-  } else if (D->hasAttr<AlwaysInlineAttr>() &&
-             !F->hasFnAttribute(llvm::Attribute::NoInline)) {
-    // (noinline wins over always_inline, and we can't specify both in IR)
+  } else if (D->hasAttr<AlwaysInlineAttr>()) {
     B.addAttribute(llvm::Attribute::AlwaysInline);
   } else if (CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining) {
     // If we're not inlining, then force everything that isn't always_inline to
@@ -3375,6 +3350,10 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
       }
     }
   }
+
+  // OptimizeNone wins over OptimizeForSize and MinSize.
+  if (!B.contains(llvm::Attribute::OptimizeNone))
+    addOptimizeForSizeAttrs(B);
 
   // Add other optimization related attributes if we are optimizing this
   // function.
@@ -3763,13 +3742,11 @@ void CodeGenModule::SetInternalFunctionAttributes(GlobalDecl GD,
 }
 
 static void setLinkageForGV(llvm::GlobalValue *GV, const NamedDecl *ND) {
-  // Set linkage and visibility in case we never see a definition.
-  LinkageInfo LV = ND->getLinkageAndVisibility();
   // Don't set internal linkage on declarations.
   // "extern_weak" is overloaded in LLVM; we probably should have
   // separate linkage types for this.
-  if (isExternallyVisible(LV.getLinkage()) &&
-      (ND->hasAttr<WeakAttr>() || ND->isWeakImported()))
+  if ((ND->hasAttr<WeakAttr>() || ND->isWeakImported()) &&
+      ND->isExternallyVisible())
     GV->setLinkage(llvm::GlobalValue::ExternalWeakLinkage);
 }
 
@@ -7198,24 +7175,70 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
   // want to propagate this information down (e.g. to local static
   // declarations).
   auto *Fn = cast<llvm::Function>(GV);
-  setFunctionLinkage(GD, Fn);
+  if (D->isInlineBuiltinDeclaration()) {
+    // When generating code for a builtin with an inline declaration, use a
+    // mangled name to hold the actual body, while keeping an external
+    // definition in case the function pointer is referenced somewhere.
+    std::string FDInlineName = (Fn->getName() + ".inline").str();
+    llvm::Function *Clone = getModule().getFunction(FDInlineName);
+    if (!Clone) {
+      Clone = llvm::Function::Create(
+          Fn->getFunctionType(), llvm::GlobalValue::InternalLinkage,
+          Fn->getAddressSpace(), FDInlineName, &getModule());
+      Clone->setCallingConv(Fn->getCallingConv());
+      Clone->setAttributes(Fn->getAttributes());
+      Clone->addFnAttr(llvm::Attribute::AlwaysInline);
+    }
+    if (!Clone->isDeclaration())
+      return;
+    // The clone is not the symbol of the declaration, so it must not get the
+    // symbol properties of the declaration. From here on, `Fn != GV` identifies
+    // the clone.
+    Fn = Clone;
+  } else {
+    // Detect the unusual situation where an inline version is shadowed by a
+    // non-inline version. In that case we should pick the external one
+    // everywhere. That's GCC behavior too. Unfortunately, I cannot find a way
+    // to detect that situation before we reach codegen, so do some late
+    // replacement.
+    for (const FunctionDecl *PD = D->getPreviousDecl(); PD;
+         PD = PD->getPreviousDecl()) {
+      if (LLVM_UNLIKELY(PD->isInlineBuiltinDeclaration())) {
+        std::string FDInlineName = (Fn->getName() + ".inline").str();
+        if (llvm::Function *Clone = getModule().getFunction(FDInlineName)) {
+          Clone->replaceAllUsesWith(Fn);
+          Clone->eraseFromParent();
+        }
+        break;
+      }
+    }
+    setFunctionLinkage(GD, Fn);
 
-  if (getTriple().isOSAIX() && D->isTargetClonesMultiVersion())
-    Fn->setLinkage(llvm::GlobalValue::InternalLinkage);
+    if (getTriple().isOSAIX() && D->isTargetClonesMultiVersion())
+      Fn->setLinkage(llvm::GlobalValue::InternalLinkage);
 
-  // FIXME: this is redundant with part of setFunctionDefinitionAttributes
-  setGVProperties(Fn, GD);
+    // FIXME: this is redundant with part of setFunctionDefinitionAttributes
+    setGVProperties(Fn, GD);
 
-  MaybeHandleStaticInExternC(D, Fn);
+    MaybeHandleStaticInExternC(D, Fn);
 
-  maybeSetTrivialComdat(*D, *Fn);
+    maybeSetTrivialComdat(*D, *Fn);
+  }
 
   if (!tryEmitCUDADeviceInvalidFunctionBody(GD, Fn))
     CodeGenFunction(*this).GenerateCode(GD, Fn, FI);
 
-  setNonAliasAttributes(GD, Fn);
+  if (Fn != GV)
+    setSectionAndTargetAttributes(GD, Fn);
+  else
+    setNonAliasAttributes(GD, Fn);
 
   SetLLVMFunctionAttributesForDefinition(GD, Fn);
+
+  // The clone is created as `alwaysinline`, but the definition can require
+  // `noinline`, e.g. when it is `naked`.
+  if (Fn != GV && Fn->hasFnAttribute(llvm::Attribute::NoInline))
+    Fn->removeFnAttr(llvm::Attribute::AlwaysInline);
 
   // EGPR (R16-R31) requires V3 unwind info on Windows x64 because V1/V2 cannot
   // encode extended register numbers. Check per-function so that `target`
@@ -7242,10 +7265,12 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     return Attr->DefaultPriority;
   };
 
-  if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
-    AddGlobalCtor(Fn, GetPriority(CA));
-  if (const DestructorAttr *DA = D->getAttr<DestructorAttr>())
-    AddGlobalDtor(Fn, GetPriority(DA), true);
+  if (Fn == GV) {
+    if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
+      AddGlobalCtor(Fn, GetPriority(CA));
+    if (const DestructorAttr *DA = D->getAttr<DestructorAttr>())
+      AddGlobalDtor(Fn, GetPriority(DA), true);
+  }
   if (getLangOpts().OpenMP && D->hasAttr<OMPDeclareTargetDeclAttr>())
     getOpenMPRuntime().emitDeclareTargetFunction(D, GV);
 }
