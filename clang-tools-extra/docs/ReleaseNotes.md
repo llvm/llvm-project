@@ -241,6 +241,12 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/readability/namespace-comment>`
   keeping initial check as an alias to the new one.
 
+- Renamed {doc}`google-runtime-operator
+  <clang-tidy/checks/google/runtime-operator>` to
+  {doc}`bugprone-overloaded-address-of-operator
+  <clang-tidy/checks/bugprone/overloaded-address-of-operator>`
+  keeping initial check as an alias to the new one.
+
 - Renamed {doc}`llvm-namespace-comment
   <clang-tidy/checks/llvm/namespace-comment>` to
   {doc}`readability-namespace-comment

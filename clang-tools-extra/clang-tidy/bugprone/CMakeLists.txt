@@ -67,6 +67,7 @@ add_clang_library(clangTidyBugproneModule STATIC
   NondeterministicPointerIterationOrderCheck.cpp
   NotNullTerminatedResultCheck.cpp
   OptionalValueConversionCheck.cpp
+  OverloadedAddressOfOperatorCheck.cpp
   ParentVirtualCallCheck.cpp
   PointerArithmeticOnPolymorphicObjectCheck.cpp
   PosixReturnCheck.cpp

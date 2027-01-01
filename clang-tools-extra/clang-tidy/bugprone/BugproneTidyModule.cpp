@@ -64,6 +64,7 @@
 #include "NondeterministicPointerIterationOrderCheck.h"
 #include "NotNullTerminatedResultCheck.h"
 #include "OptionalValueConversionCheck.h"
+#include "OverloadedAddressOfOperatorCheck.h"
 #include "ParentVirtualCallCheck.h"
 #include "PointerArithmeticOnPolymorphicObjectCheck.h"
 #include "PosixReturnCheck.h"
@@ -234,6 +235,8 @@ public:
         "bugprone-nondeterministic-pointer-iteration-order");
     CheckFactories.registerCheck<OptionalValueConversionCheck>(
         "bugprone-optional-value-conversion");
+    CheckFactories.registerCheck<OverloadedAddressOfOperatorCheck>(
+        "bugprone-overloaded-address-of-operator");
     CheckFactories.registerCheck<PointerArithmeticOnPolymorphicObjectCheck>(
         "bugprone-pointer-arithmetic-on-polymorphic-object");
     CheckFactories.registerCheck<RedundantBranchConditionCheck>(

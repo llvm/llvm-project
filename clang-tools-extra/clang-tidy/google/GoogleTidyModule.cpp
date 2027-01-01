@@ -8,6 +8,7 @@
 
 #include "../ClangTidy.h"
 #include "../ClangTidyModule.h"
+#include "../bugprone/OverloadedAddressOfOperatorCheck.h"
 #include "../misc/AnonymousNamespaceInHeaderCheck.h"
 #include "../misc/ExplicitConstructorCheck.h"
 #include "../modernize/AvoidCStyleCastCheck.h"
@@ -24,7 +25,6 @@
 #include "GlobalNamesInHeadersCheck.h"
 #include "GlobalVariableDeclarationCheck.h"
 #include "IntegerTypesCheck.h"
-#include "OverloadedUnaryAndCheck.h"
 #include "TodoCommentCheck.h"
 #include "UpgradeGoogletestCaseCheck.h"
 #include "UsingNamespaceDirectiveCheck.h"
@@ -62,7 +62,7 @@ public:
         "google-runtime-float");
     CheckFactories.registerCheck<runtime::IntegerTypesCheck>(
         "google-runtime-int");
-    CheckFactories.registerCheck<runtime::OverloadedUnaryAndCheck>(
+    CheckFactories.registerCheck<bugprone::OverloadedAddressOfOperatorCheck>(
         "google-runtime-operator");
     CheckFactories
         .registerCheck<readability::AvoidUnderscoreInGoogletestNameCheck>(
