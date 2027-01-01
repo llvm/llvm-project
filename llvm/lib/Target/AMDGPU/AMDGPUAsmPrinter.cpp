@@ -28,6 +28,7 @@
 #include "MCTargetDesc/AMDGPUTargetStreamer.h"
 #include "SIMachineFunctionInfo.h"
 #include "TargetInfo/AMDGPUTargetInfo.h"
+#include "Utils/AMDGPUAsmUtils.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "Utils/AMDKernelCodeTUtils.h"
 #include "Utils/SIDefinesUtils.h"
@@ -41,6 +42,7 @@
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/MC/MCAssembler.h"
 #include "llvm/MC/MCContext.h"
+#include "llvm/MC/MCInstBuilder.h"
 #include "llvm/MC/MCSectionELF.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCValue.h"
@@ -188,6 +190,34 @@ void AMDGPUAsmPrinter::emitEndOfAsmFile(Module &M) {
   }
 }
 
+void AMDGPUAsmPrinter::emitVersionInst() {
+  // Tools only recognize s_version at the start of the code, so emit it here.
+  // Kernels are excluded because the start of their code can have a fixed
+  // layout.
+  const Function &F = MF->getFunction();
+  if (!F.hasFnAttribute("amdgpu-s-version") || AMDGPU::isKernel(F))
+    return;
+
+  const GCNSubtarget &STM = MF->getSubtarget<GCNSubtarget>();
+  std::optional<unsigned> Version = AMDGPU::UCVersion::getVersionCode(STM);
+  if (!Version)
+    return;
+
+  const SIInstrInfo *TII = STM.getInstrInfo();
+  emitMCInst(
+      MCInstBuilder(TII->pseudoToMCOpcode(AMDGPU::S_VERSION)).addImm(*Version));
+
+  if (F.getFnAttribute("amdgpu-s-version").getValueAsString().empty())
+    return;
+
+  // Follow it with the shader identifier, which a debugger can pick up later.
+  uint32_t Id = Lo_32(F.getFnAttributeAsParsedInteger("amdgpu-s-version"));
+  emitMCInst(
+      MCInstBuilder(TII->pseudoToMCOpcode(AMDGPU::S_MOV_B32))
+          .addReg(AMDGPU::getMCReg(AMDGPU::SGPR_NULL, STM))
+          .addExpr(AMDGPUMCExpr::createLit(LitModifier::Lit, Id, OutContext)));
+}
+
 void AMDGPUAsmPrinter::emitFunctionBodyStart() {
   const SIMachineFunctionInfo &MFI = *MF->getInfo<SIMachineFunctionInfo>();
   const GCNSubtarget &STM = MF->getSubtarget<GCNSubtarget>();
@@ -203,6 +233,8 @@ void AMDGPUAsmPrinter::emitFunctionBodyStart() {
   // emitFunctionBodyStart?
   if (!getTargetStreamer()->getTargetID())
     initializeTargetID(*F.getParent());
+
+  emitVersionInst();
 
   if (!MFI.isEntryFunction())
     return;
