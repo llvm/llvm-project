@@ -173,6 +173,10 @@ public:
     if (!Scanned)
       scanFunction();
 
+    // Every key in AffectedValues owns a CallbackVH on that Value.
+    if (!V || !V->hasValueHandle())
+      return MutableArrayRef<ResultElem>();
+
     auto AVI = AffectedValues.find_as(const_cast<Value *>(V));
     if (AVI == AffectedValues.end())
       return MutableArrayRef<ResultElem>();
