@@ -8286,7 +8286,8 @@ void NVPTXTargetLowering::ReplaceNodeResults(
   }
 }
 
-/// Returns how NVPTX should expand a scalar atomicrmw.
+/// Returns how NVPTX should expand a scalar atomicrmw. Subtraction is handled
+/// by the caller.
 static TargetLoweringBase::AtomicExpansionKind
 getScalarAtomicRMWExpansion(AtomicRMWInst::BinOp Op, Type *Ty,
                             unsigned AddressSpace, const Function &F,
@@ -8294,9 +8295,8 @@ getScalarAtomicRMWExpansion(AtomicRMWInst::BinOp Op, Type *Ty,
   using AtomicExpansionKind = TargetLoweringBase::AtomicExpansionKind;
   assert(!Ty->isVectorTy() && "Expected a scalar atomicrmw type");
 
-  // Try to lower LLVM atomicrmw fadd/fsub to PTX atomic.add. Fsub is first
-  // expanded to an fadd with a negated operand. This is complicated by the
-  // weird FTZ behavior PTX atom.add has:
+  // Try to lower LLVM atomicrmw fadd to PTX atomic.add. This is complicated by
+  // the weird FTZ behavior PTX atom.add has:
   //   - atom.add.f32 on global memory flushes denormals
   //   - atom.add.f32 on shared memory does not flush denormals
   //   - atom.add.f16 and atomic.add.bf16 never flush denormals
@@ -8305,11 +8305,7 @@ getScalarAtomicRMWExpansion(AtomicRMWInst::BinOp Op, Type *Ty,
   // atom.add; otherwise, we lower to a CAS loop. But we always allow
   // atomic.add.bf16; even though it never flushes denormals, we never flush
   // bf16 denormals when doing regular arithmetic, even when FTZ is enabled.
-  if (Op == AtomicRMWInst::BinOp::FAdd || Op == AtomicRMWInst::BinOp::FSub) {
-    AtomicExpansionKind ExpansionKind = Op == AtomicRMWInst::BinOp::FSub
-                                            ? AtomicExpansionKind::Expand
-                                            : AtomicExpansionKind::None;
-
+  if (Op == AtomicRMWInst::FAdd) {
     if (Ty->isFloatTy()) {
       const bool FTZ = F.getDenormalMode(APFloat::IEEEsingle()).Input ==
                        DenormalMode::PreserveSign;
@@ -8324,7 +8320,7 @@ getScalarAtomicRMWExpansion(AtomicRMWInst::BinOp Op, Type *Ty,
         break;
       }
       if (UseNative)
-        return ExpansionKind;
+        return AtomicExpansionKind::None;
     }
 
     if (Ty->isHalfTy()) {
@@ -8334,14 +8330,14 @@ getScalarAtomicRMWExpansion(AtomicRMWInst::BinOp Op, Type *Ty,
                        DenormalMode::PreserveSign;
       if ((!FTZ || IgnoreFTZMismatch) && STI.hasFeature(NVPTX::SM70) &&
           STI.hasFeature(NVPTX::PTX63))
-        return ExpansionKind;
+        return AtomicExpansionKind::None;
     }
 
     if (Ty->isBFloatTy() && STI.hasFeature(NVPTX::SM90))
-      return ExpansionKind;
+      return AtomicExpansionKind::None;
 
     if (Ty->isDoubleTy() && STI.hasAtomAddF64())
-      return ExpansionKind;
+      return AtomicExpansionKind::None;
   }
 
   // PTX's only atomic fp op is `add`; all other ops expand to a CAS loop.
@@ -8362,23 +8358,18 @@ getScalarAtomicRMWExpansion(AtomicRMWInst::BinOp Op, Type *Ty,
       return AtomicExpansionKind::None;
     [[fallthrough]];
   case AtomicRMWInst::BinOp::Add:
-  case AtomicRMWInst::BinOp::Sub: {
-    AtomicExpansionKind ExpansionKind = Op == AtomicRMWInst::BinOp::Sub
-                                            ? AtomicExpansionKind::Expand
-                                            : AtomicExpansionKind::None;
     switch (BitWidth) {
     case 8:
     case 16:
       return AtomicExpansionKind::CmpXChg;
     case 32:
     case 64:
-      return ExpansionKind;
+      return AtomicExpansionKind::None;
     case 128:
       return AtomicExpansionKind::CmpXChg;
     default:
       llvm_unreachable("unsupported width encountered");
     }
-  }
   case AtomicRMWInst::BinOp::And:
   case AtomicRMWInst::BinOp::Or:
   case AtomicRMWInst::BinOp::Xor:
@@ -8419,140 +8410,145 @@ getScalarAtomicRMWExpansion(AtomicRMWInst::BinOp Op, Type *Ty,
   return AtomicExpansionKind::CmpXChg;
 }
 
-// Return the number of lanes in the widest native elementwise atomic for this
-// lane type/operation. Vector atomics require global memory; a generic pointer
-// can also refer to shared memory, where only the packed f16x2/bf16x2 adds are
-// available.
-static unsigned getWidestNativeAtomicRMWVectorWidth(
-    AtomicRMWInst::BinOp Op, Type *Ty, unsigned AddressSpace, const Function &F,
-    bool IgnoreFTZMismatch, const NVPTXSubtarget &STI) {
-  // PTX vector atom only supports floating-point add/min/max. sub is expanded
-  // to add.
-  bool IsAdd = Op == AtomicRMWInst::FAdd || Op == AtomicRMWInst::FSub;
-  if (!IsAdd && Op != AtomicRMWInst::FMin && Op != AtomicRMWInst::FMax &&
-      Op != AtomicRMWInst::FMinimumNum && Op != AtomicRMWInst::FMaximumNum)
-    return 0;
+/// Returns true if PTX has a single instruction for this elementwise atomicrmw.
+/// The caller is responsible for checking the alignment.
+static bool isNativeVectorAtomicRMW(AtomicRMWInst::BinOp Op,
+                                    const FixedVectorType *VecTy,
+                                    unsigned AddressSpace, const Function &F,
+                                    bool IgnoreFTZMismatch,
+                                    const NVPTXSubtarget &STI) {
+  const Type *Ty = VecTy->getElementType();
+  const unsigned NumElts = VecTy->getNumElements();
+  const bool IsAdd = Op == AtomicRMWInst::FAdd;
+  const bool IsMinMax =
+      Op == AtomicRMWInst::FMin || Op == AtomicRMWInst::FMax ||
+      Op == AtomicRMWInst::FMinimumNum || Op == AtomicRMWInst::FMaximumNum;
+  if (!IsAdd && !IsMinMax)
+    return false;
 
-  bool HasVector = AddressSpace == ADDRESS_SPACE_GLOBAL &&
-                   STI.hasFeature(NVPTX::SM90) && STI.hasFeature(NVPTX::PTX81);
+  // atom.vN requires global memory. A generic pointer may refer to shared
+  // memory, so it does not qualify.
+  const bool HasVectorAtom = AddressSpace == ADDRESS_SPACE_GLOBAL &&
+                             STI.hasFeature(NVPTX::SM90) &&
+                             STI.hasFeature(NVPTX::PTX81);
+
+  // f32: atom.add.{v2,v4}.f32 flushes denormals; .noftz requires PTX 9.4.
   if (Ty->isFloatTy()) {
-    bool FTZ = F.getDenormalMode(APFloat::IEEEsingle()).Input ==
-               DenormalMode::PreserveSign;
-    return IsAdd && HasVector &&
-                   (FTZ || IgnoreFTZMismatch || STI.hasFeature(NVPTX::PTX94))
-               ? 4
-               : 0;
+    const bool FTZ = F.getDenormalMode(APFloat::IEEEsingle()).Input ==
+                     DenormalMode::PreserveSign;
+    return IsAdd && HasVectorAtom && (NumElts == 2 || NumElts == 4) &&
+           (FTZ || IgnoreFTZMismatch || STI.hasFeature(NVPTX::PTX94));
   }
 
+  // There are no vector or packed atomics for f64.
   if (!Ty->isHalfTy() && !Ty->isBFloatTy())
-    return 0;
+    return false;
 
-  // Native f16/bf16 atomics always preserve denormals. If the function requires
-  // f16 flushing, use a CAS loop unless the mismatch is explicitly allowed.
-  if (Ty->isHalfTy()) {
-    bool FTZ = F.getDenormalMode(APFloat::IEEEhalf()).Input ==
-               DenormalMode::PreserveSign;
-    if (FTZ && !IgnoreFTZMismatch)
-      return 0;
-  }
+  // f16/bf16 atomics never flush denormals. We never flush bf16 denormals in
+  // regular arithmetic either, so only f16 can disagree with the function.
+  if (Ty->isHalfTy() && !IgnoreFTZMismatch &&
+      F.getDenormalMode(APFloat::IEEEhalf()).Input ==
+          DenormalMode::PreserveSign)
+    return false;
 
-  // Global vector atomics support up to eight f16/bf16 lanes.
-  if (HasVector)
-    return 8;
+  if (HasVectorAtom && (NumElts == 2 || NumElts == 4 || NumElts == 8))
+    return true;
 
-  // Otherwise, only packed f16x2/bf16x2 add is available. These forms also
-  // support generic and shared addresses.
-  if (!IsAdd)
-    return 0;
+  // Packed atom.add.{f16x2,bf16x2} predates atom.vN and also supports generic
+  // and shared addresses.
+  if (!IsAdd || NumElts != 2)
+    return false;
   if (AddressSpace != ADDRESS_SPACE_GENERIC &&
       AddressSpace != ADDRESS_SPACE_GLOBAL &&
       AddressSpace != ADDRESS_SPACE_SHARED)
-    return 0;
+    return false;
+  return Ty->isHalfTy()
+             ? STI.hasFeature(NVPTX::SM60) && STI.hasFeature(NVPTX::PTX62)
+             : STI.hasFeature(NVPTX::SM90) && STI.hasFeature(NVPTX::PTX78);
+}
 
-  bool HasPackedAdd =
-      Ty->isHalfTy()
-          ? STI.hasFeature(NVPTX::SM60) && STI.hasFeature(NVPTX::PTX62)
-          : STI.hasFeature(NVPTX::SM90) && STI.hasFeature(NVPTX::PTX78);
-  return HasPackedAdd ? 2 : 0;
+/// Returns how NVPTX should expand a multi-lane elementwise atomicrmw.
+/// Subtraction is handled by the caller.
+static TargetLoweringBase::AtomicExpansionKind
+getVectorAtomicRMWExpansion(AtomicRMWInst::BinOp Op, FixedVectorType *VecTy,
+                            Align Alignment, unsigned AddressSpace,
+                            const Function &F, bool IgnoreFTZMismatch,
+                            const NVPTXSubtarget &STI) {
+  using AtomicExpansionKind = TargetLoweringBase::AtomicExpansionKind;
+  const uint64_t VecBits = F.getDataLayout().getTypeStoreSizeInBits(VecTy);
+  // RMWs need SM 90 for 128-bit operations, unlike atomic loads/stores.
+  const unsigned MaxRMWBits = STI.hasAtomSwap128() ? 128 : 64;
+
+  // Split insufficiently aligned vectors.
+  if (Alignment.value() * 8 < VecBits)
+    return AtomicExpansionKind::Expand;
+
+  auto IsNative = [&](const FixedVectorType *Ty) {
+    return isNativeVectorAtomicRMW(Op, Ty, AddressSpace, F, IgnoreFTZMismatch,
+                                   STI);
+  };
+  // Vector atomics are only atomic per lane, so they can be wider than the
+  // largest single atomic access.
+  if (IsNative(VecTy))
+    return AtomicExpansionKind::None;
+
+  // Split vectors that are too wide for a single exchange or cmpxchg.
+  if (VecBits > MaxRMWBits)
+    return AtomicExpansionKind::Expand;
+
+  // Expand subword exchanges to a masked cmpxchg loop.
+  if (Op == AtomicRMWInst::Xchg)
+    return VecBits < STI.getMinCmpXchgSizeInBits()
+               ? AtomicExpansionKind::CmpXChg
+               : AtomicExpansionKind::None;
+
+  // Prefer splitting into native packed pairs or scalars. Otherwise, use one
+  // cmpxchg loop for the whole vector.
+  Type *Ty = VecTy->getElementType();
+  if (IsNative(FixedVectorType::get(Ty, 2)) ||
+      getScalarAtomicRMWExpansion(Op, Ty, AddressSpace, F, IgnoreFTZMismatch,
+                                  STI) == AtomicExpansionKind::None)
+    return AtomicExpansionKind::Expand;
+  return AtomicExpansionKind::CmpXChg;
 }
 
 NVPTXTargetLowering::AtomicExpansionKind
 NVPTXTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const {
-  const DataLayout &DL = AI->getDataLayout();
-  AtomicRMWInst::BinOp Op = AI->getOperation();
   // atom.add may be used even when its FTZ behavior disagrees with
   // the functions'.
   const bool IgnoreFTZMismatch =
       STI.getCLOpts().allow_ftz_atomics ||
       AI->hasMetadata(LLVMContext::MD_atomic_ignore_denormal_mode);
+  const unsigned AddressSpace = AI->getPointerAddressSpace();
+  const Function &F = *AI->getFunction();
 
-  if (AI->isElementwise() &&
-      cast<FixedVectorType>(AI->getType())->getNumElements() > 1) {
-    auto *VecTy = cast<FixedVectorType>(AI->getType());
-    Type *Ty = VecTy->getElementType();
-
-    uint64_t VecBytes = DL.getTypeStoreSize(VecTy).getFixedValue();
-    uint64_t VecBits = DL.getTypeStoreSizeInBits(VecTy).getFixedValue();
-    // RMWs need SM 90 for 128-bit operations, unlike atomic loads/stores.
-    const unsigned MaxRMWBits = STI.hasAtomSwap128() ? 128 : 64;
-
-    unsigned NativeWidth = getWidestNativeAtomicRMWVectorWidth(
-        Op, Ty, AI->getPointerAddressSpace(), *AI->getFunction(),
-        IgnoreFTZMismatch, STI);
-    if (NativeWidth) {
-      // Rewrite subtraction to addition in IR before preserving or splitting
-      // the native vector atomic.
-      if (Op == AtomicRMWInst::FSub)
-        return AtomicExpansionKind::Expand;
-      if (VecTy->getNumElements() <= NativeWidth && AI->getAlign() >= VecBytes)
-        return AtomicExpansionKind::None;
-      // Halving will find a native vector width or a scalar operation with
-      // sufficient alignment.
-      return AtomicExpansionKind::Expand;
+  auto GetExpansion = [&](AtomicRMWInst::BinOp Op) {
+    Type *Ty = AI->getType();
+    if (auto *VecTy = dyn_cast<FixedVectorType>(Ty)) {
+      if (VecTy->getNumElements() > 1)
+        return AI->isElementwise()
+                   ? getVectorAtomicRMWExpansion(Op, VecTy, AI->getAlign(),
+                                                 AddressSpace, F,
+                                                 IgnoreFTZMismatch, STI)
+                   : AtomicExpansionKind::CmpXChg;
+      // Type legalization scalarizes single-lane vectors.
+      Ty = VecTy->getElementType();
     }
+    return getScalarAtomicRMWExpansion(Op, Ty, AddressSpace, F,
+                                       IgnoreFTZMismatch, STI);
+  };
 
-    if (Op == AtomicRMWInst::BinOp::Xchg) {
-      // Split exchanges that are too wide or insufficiently aligned until
-      // each piece can be lowered atomically.
-      if (VecBits > MaxRMWBits || AI->getAlign().value() < VecBytes)
-        return AtomicExpansionKind::Expand;
-
-      // Expand subword exchanges to a masked cmpxchg loop.
-      if (VecBits < getMinCmpXchgSizeInBits())
-        return AtomicExpansionKind::CmpXChg;
-
-      return AtomicExpansionKind::None;
-    }
-
-    // If the scalar lane op is natively supported or expands to one, return
-    // Expand so halving eventually bottoms out at the scalar base case. The
-    // latter includes sub and fsub, which expand to add and fadd, respectively.
-    AtomicExpansionKind LaneExpansionKind =
-        getScalarAtomicRMWExpansion(Op, Ty, AI->getPointerAddressSpace(),
-                                    *AI->getFunction(), IgnoreFTZMismatch, STI);
-    if (LaneExpansionKind == AtomicExpansionKind::None ||
-        LaneExpansionKind == AtomicExpansionKind::Expand)
-      return AtomicExpansionKind::Expand;
-
-    // If the whole vector fits a single native cmpxchg and has sufficient
-    // alignment, emit one wide cmpxchg loop at the current width.
-    if (VecBits <= MaxRMWBits && AI->getAlign() >= VecBytes)
-      return AtomicExpansionKind::CmpXChg;
-
-    // Otherwise, halve until each piece is small enough and sufficiently
-    // aligned for a native cmpxchg.
-    return AtomicExpansionKind::Expand;
-  }
-
-  Type *Ty = AI->getType();
-  if (auto *VecTy = dyn_cast<FixedVectorType>(Ty)) {
-    if (VecTy->getNumElements() > 1)
-      return AtomicExpansionKind::CmpXChg;
-    Ty = VecTy->getElementType();
-  }
-  return getScalarAtomicRMWExpansion(Op, Ty, AI->getPointerAddressSpace(),
-                                     *AI->getFunction(), IgnoreFTZMismatch,
-                                     STI);
+  // PTX has no atomic subtraction. AtomicExpand rewrites an expanded sub/fsub
+  // to an add/fadd of the negated operand and queries this hook again. Do that
+  // unless the addition would be a cmpxchg loop, which can subtract directly.
+  const AtomicRMWInst::BinOp Op = AI->getOperation();
+  if (Op == AtomicRMWInst::Sub || Op == AtomicRMWInst::FSub)
+    return GetExpansion(Op == AtomicRMWInst::Sub ? AtomicRMWInst::Add
+                                                 : AtomicRMWInst::FAdd) ==
+                   AtomicExpansionKind::CmpXChg
+               ? AtomicExpansionKind::CmpXChg
+               : AtomicExpansionKind::Expand;
+  return GetExpansion(Op);
 }
 
 // clang-format off

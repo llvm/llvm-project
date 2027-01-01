@@ -277,8 +277,10 @@ static bool atomicSizeSupported(const TargetLowering *TLI, unsigned Size,
 template <typename Inst>
 static bool atomicSizeSupported(const TargetLowering *TLI, Inst *I) {
   Type *Ty = getAtomicOpType(I);
-  // Elementwise RMWs require atomic support for each lane. Expansions that
-  // access the whole vector atomically validate that access separately.
+  // Elementwise RMWs require atomic support for each lane. If the lane type is
+  // supported, every vector of it is too, because it can be split into lanes.
+  // Expansions that access the whole vector atomically validate that access
+  // separately.
   if (auto *RMWI = dyn_cast<AtomicRMWInst>(I); RMWI && RMWI->isElementwise())
     Ty = Ty->getScalarType();
   unsigned Size = I->getDataLayout().getTypeStoreSize(Ty);
@@ -311,7 +313,8 @@ static void writeUnsupportedAtomicSizeReason(const TargetLowering *TLI, Inst *I,
 template <typename Inst>
 void AtomicExpandImpl::handleUnsupportedAtomicSize(
     Inst *I, const Twine &AtomicOpName, Instruction *DiagnosticInst) const {
-  assert(!atomicSizeSupported(TLI, I) && "expected unsupported atomic size");
+  assert(!atomicSizeSupported(TLI, getTypeStoreSize(I), I->getAlign()) &&
+         "expected unsupported atomic size");
   SmallString<128> FailureReason;
   raw_svector_ostream OS(FailureReason);
   writeUnsupportedAtomicSizeReason(TLI, I, OS);

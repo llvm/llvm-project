@@ -2434,31 +2434,10 @@ bool NVPTXDAGToDAGISel::tryIntrinsicVoid(SDNode *N) {
   }
 }
 
-void NVPTXDAGToDAGISel::selectVectorAtomicRMW(SDNode *N) {
-  MemSDNode *MN = cast<MemSDNode>(N);
-  SDLoc DL(N);
-
-  unsigned NumRegs;
-  switch (N->getOpcode()) {
-  case NVPTXISD::ATOM_VEC_V1:
-    NumRegs = 1;
-    break;
-  case NVPTXISD::ATOM_VEC_V2:
-    NumRegs = 2;
-    break;
-  case NVPTXISD::ATOM_VEC_V4:
-    NumRegs = 4;
-    break;
-  default:
-    llvm_unreachable("Unexpected opcode");
-  }
-
-  // Node layout: chain, ptr, val0..valN-1, op_code
-  const auto [Base, Offset] = selectADDR(N->getOperand(1), CurDAG);
-  unsigned OpCode =
-      cast<ConstantSDNode>(N->getOperand(2 + NumRegs))->getZExtValue();
-  MVT RegVT = N->getSimpleValueType(0);
-
+// Returns the machine opcode for a vector atom with NumRegs registers of type
+// RegVT.
+static unsigned getVectorAtomicRMWOpcode(unsigned OpCode, MVT RegVT,
+                                         unsigned NumRegs) {
   // Opcode table indexed by [op][register_type][register_count].
   // op: 0=fadd, 1=fmin, 2=fmax
   // register_type: 0=f32, 1=f16, 2=bf16, 3=f16x2, 4=bf16x2
@@ -2526,7 +2505,35 @@ void NVPTXDAGToDAGISel::selectVectorAtomicRMW(SDNode *N) {
   unsigned Opc = OpcTable[OpCode][TypeIdx][WidthIdx];
   if (!Opc)
     report_fatal_error("Unsupported vector atom combination");
+  return Opc;
+}
 
+void NVPTXDAGToDAGISel::selectVectorAtomicRMW(SDNode *N) {
+  MemSDNode *MN = cast<MemSDNode>(N);
+  SDLoc DL(N);
+
+  unsigned NumRegs;
+  switch (N->getOpcode()) {
+  case NVPTXISD::ATOM_VEC_V1:
+    NumRegs = 1;
+    break;
+  case NVPTXISD::ATOM_VEC_V2:
+    NumRegs = 2;
+    break;
+  case NVPTXISD::ATOM_VEC_V4:
+    NumRegs = 4;
+    break;
+  default:
+    llvm_unreachable("Unexpected opcode");
+  }
+
+  // Node layout: chain, ptr, val0..valN-1, op_code
+  const auto [Base, Offset] = selectADDR(N->getOperand(1), CurDAG);
+  unsigned OpCode =
+      cast<ConstantSDNode>(N->getOperand(2 + NumRegs))->getZExtValue();
+  MVT RegVT = N->getSimpleValueType(0);
+
+  unsigned Opc = getVectorAtomicRMWOpcode(OpCode, RegVT, NumRegs);
   if (RegVT == MVT::f32 && Subtarget->hasFeature(NVPTX::PTX94) && !useF32FTZ())
     Opc = NumRegs == 2 ? NVPTX::ATOM_ADD_NOFTZ_V2_F32
                        : NVPTX::ATOM_ADD_NOFTZ_V4_F32;
