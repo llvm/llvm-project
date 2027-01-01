@@ -87,6 +87,7 @@
 ; O2-NEXT:   sroa<preserve-cfg;aggregate-to-vector>
 ; O2-NEXT:   nvptx-lower-alloca
 ; O2-NEXT:   infer-address-spaces
+; O2-NEXT:   infer-alignment
 ; O2-NEXT:   nvptx-atomic-lower
 ; O2-NEXT:   separate-const-offset-from-gep<>
 ; O2-NEXT:   speculative-execution<>

@@ -21,10 +21,13 @@
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/SimplifyQuery.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/IR/Dominators.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/PatternMatch.h"
+#include "llvm/InitializePasses.h"
+#include "llvm/Pass.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -218,4 +221,47 @@ PreservedAnalyses InferAlignmentPass::run(Function &F,
   PA.preserve<ScalarEvolutionAnalysis>();
   PA.preserve<LoopAccessAnalysis>();
   return PA;
+}
+
+namespace {
+
+class InferAlignmentLegacyPass : public FunctionPass {
+public:
+  static char ID;
+
+  InferAlignmentLegacyPass() : FunctionPass(ID) {
+    initializeInferAlignmentLegacyPassPass(*PassRegistry::getPassRegistry());
+  }
+
+  bool runOnFunction(Function &F) override {
+    if (skipFunction(F))
+      return false;
+    auto &AC = getAnalysis<AssumptionCacheTracker>().getAssumptionCache(F);
+    auto &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
+    return inferAlignment(F, AC, DT);
+  }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    AU.addRequired<AssumptionCacheTracker>();
+    AU.addRequired<DominatorTreeWrapperPass>();
+    AU.addPreserved<ScalarEvolutionWrapperPass>();
+  }
+};
+
+} // namespace
+
+char InferAlignmentLegacyPass::ID = 0;
+
+INITIALIZE_PASS_BEGIN(InferAlignmentLegacyPass, "infer-alignment",
+                      "Infer alignment from assumptions and known bits", false,
+                      false)
+INITIALIZE_PASS_DEPENDENCY(AssumptionCacheTracker)
+INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
+INITIALIZE_PASS_END(InferAlignmentLegacyPass, "infer-alignment",
+                    "Infer alignment from assumptions and known bits", false,
+                    false)
+
+FunctionPass *llvm::createInferAlignmentPass() {
+  return new InferAlignmentLegacyPass();
 }

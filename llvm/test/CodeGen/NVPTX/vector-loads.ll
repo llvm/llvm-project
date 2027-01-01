@@ -232,26 +232,27 @@ define void @extv8f16_global_a4(ptr addrspace(1) noalias readonly align 16 %dst,
 ; CHECK-LABEL: extv8f16_global_a4(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .b16 %rs<9>;
-; CHECK-NEXT:    .reg .b32 %r<9>;
+; CHECK-NEXT:    .reg .b32 %r<13>;
 ; CHECK-NEXT:    .reg .b64 %rd<3>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b64 %rd1, [extv8f16_global_a4_param_0];
 ; CHECK-NEXT:    ld.param.b64 %rd2, [extv8f16_global_a4_param_1];
-; CHECK-NEXT:    ld.global.v2.b16 {%rs1, %rs2}, [%rd2+8];
-; CHECK-NEXT:    ld.global.v2.b16 {%rs3, %rs4}, [%rd2+12];
-; CHECK-NEXT:    ld.global.v2.b16 {%rs5, %rs6}, [%rd2];
-; CHECK-NEXT:    ld.global.v2.b16 {%rs7, %rs8}, [%rd2+4];
-; CHECK-NEXT:    cvt.f32.f16 %r1, %rs8;
-; CHECK-NEXT:    cvt.f32.f16 %r2, %rs7;
-; CHECK-NEXT:    cvt.f32.f16 %r3, %rs6;
-; CHECK-NEXT:    cvt.f32.f16 %r4, %rs5;
-; CHECK-NEXT:    cvt.f32.f16 %r5, %rs4;
-; CHECK-NEXT:    cvt.f32.f16 %r6, %rs3;
-; CHECK-NEXT:    cvt.f32.f16 %r7, %rs2;
-; CHECK-NEXT:    cvt.f32.f16 %r8, %rs1;
-; CHECK-NEXT:    st.global.v4.b32 [%rd1+16], {%r8, %r7, %r6, %r5};
-; CHECK-NEXT:    st.global.v4.b32 [%rd1], {%r4, %r3, %r2, %r1};
+; CHECK-NEXT:    ld.global.v4.b32 {%r1, %r2, %r3, %r4}, [%rd2];
+; CHECK-NEXT:    mov.b32 {%rs1, %rs2}, %r3;
+; CHECK-NEXT:    mov.b32 {%rs3, %rs4}, %r4;
+; CHECK-NEXT:    mov.b32 {%rs5, %rs6}, %r1;
+; CHECK-NEXT:    mov.b32 {%rs7, %rs8}, %r2;
+; CHECK-NEXT:    cvt.f32.f16 %r5, %rs8;
+; CHECK-NEXT:    cvt.f32.f16 %r6, %rs7;
+; CHECK-NEXT:    cvt.f32.f16 %r7, %rs6;
+; CHECK-NEXT:    cvt.f32.f16 %r8, %rs5;
+; CHECK-NEXT:    cvt.f32.f16 %r9, %rs4;
+; CHECK-NEXT:    cvt.f32.f16 %r10, %rs3;
+; CHECK-NEXT:    cvt.f32.f16 %r11, %rs2;
+; CHECK-NEXT:    cvt.f32.f16 %r12, %rs1;
+; CHECK-NEXT:    st.global.v4.b32 [%rd1+16], {%r12, %r11, %r10, %r9};
+; CHECK-NEXT:    st.global.v4.b32 [%rd1], {%r8, %r7, %r6, %r5};
 ; CHECK-NEXT:    ret;
   %v = load <8 x half>, ptr addrspace(1) %src, align 4
   %ext = fpext <8 x half> %v to <8 x float>
@@ -296,12 +297,75 @@ define void @extv8f16_generic_a4(ptr noalias readonly align 16 %dst, ptr noalias
 ; CHECK-LABEL: extv8f16_generic_a4(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .b16 %rs<9>;
-; CHECK-NEXT:    .reg .b32 %r<9>;
+; CHECK-NEXT:    .reg .b32 %r<13>;
 ; CHECK-NEXT:    .reg .b64 %rd<3>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b64 %rd1, [extv8f16_generic_a4_param_0];
 ; CHECK-NEXT:    ld.param.b64 %rd2, [extv8f16_generic_a4_param_1];
+; CHECK-NEXT:    ld.v4.b32 {%r1, %r2, %r3, %r4}, [%rd2];
+; CHECK-NEXT:    mov.b32 {%rs1, %rs2}, %r3;
+; CHECK-NEXT:    mov.b32 {%rs3, %rs4}, %r4;
+; CHECK-NEXT:    mov.b32 {%rs5, %rs6}, %r1;
+; CHECK-NEXT:    mov.b32 {%rs7, %rs8}, %r2;
+; CHECK-NEXT:    cvt.f32.f16 %r5, %rs8;
+; CHECK-NEXT:    cvt.f32.f16 %r6, %rs7;
+; CHECK-NEXT:    cvt.f32.f16 %r7, %rs6;
+; CHECK-NEXT:    cvt.f32.f16 %r8, %rs5;
+; CHECK-NEXT:    cvt.f32.f16 %r9, %rs4;
+; CHECK-NEXT:    cvt.f32.f16 %r10, %rs3;
+; CHECK-NEXT:    cvt.f32.f16 %r11, %rs2;
+; CHECK-NEXT:    cvt.f32.f16 %r12, %rs1;
+; CHECK-NEXT:    st.v4.b32 [%rd1+16], {%r12, %r11, %r10, %r9};
+; CHECK-NEXT:    st.v4.b32 [%rd1], {%r8, %r7, %r6, %r5};
+; CHECK-NEXT:    ret;
+  %v = load <8 x half>, ptr %src, align 4
+  %ext = fpext <8 x half> %v to <8 x float>
+  store <8 x float> %ext, ptr %dst, align 16
+  ret void
+}
+
+define void @extv8f16_global_a4_src(ptr addrspace(1) noalias readonly align 16 %dst, ptr addrspace(1) noalias readonly align 4 %src) #0 {
+; CHECK-LABEL: extv8f16_global_a4_src(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b16 %rs<9>;
+; CHECK-NEXT:    .reg .b32 %r<9>;
+; CHECK-NEXT:    .reg .b64 %rd<3>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b64 %rd1, [extv8f16_global_a4_src_param_0];
+; CHECK-NEXT:    ld.param.b64 %rd2, [extv8f16_global_a4_src_param_1];
+; CHECK-NEXT:    ld.global.v2.b16 {%rs1, %rs2}, [%rd2+8];
+; CHECK-NEXT:    ld.global.v2.b16 {%rs3, %rs4}, [%rd2+12];
+; CHECK-NEXT:    ld.global.v2.b16 {%rs5, %rs6}, [%rd2];
+; CHECK-NEXT:    ld.global.v2.b16 {%rs7, %rs8}, [%rd2+4];
+; CHECK-NEXT:    cvt.f32.f16 %r1, %rs8;
+; CHECK-NEXT:    cvt.f32.f16 %r2, %rs7;
+; CHECK-NEXT:    cvt.f32.f16 %r3, %rs6;
+; CHECK-NEXT:    cvt.f32.f16 %r4, %rs5;
+; CHECK-NEXT:    cvt.f32.f16 %r5, %rs4;
+; CHECK-NEXT:    cvt.f32.f16 %r6, %rs3;
+; CHECK-NEXT:    cvt.f32.f16 %r7, %rs2;
+; CHECK-NEXT:    cvt.f32.f16 %r8, %rs1;
+; CHECK-NEXT:    st.global.v4.b32 [%rd1+16], {%r8, %r7, %r6, %r5};
+; CHECK-NEXT:    st.global.v4.b32 [%rd1], {%r4, %r3, %r2, %r1};
+; CHECK-NEXT:    ret;
+  %v = load <8 x half>, ptr addrspace(1) %src, align 4
+  %ext = fpext <8 x half> %v to <8 x float>
+  store <8 x float> %ext, ptr addrspace(1) %dst, align 16
+  ret void
+}
+
+define void @extv8f16_generic_a4_src(ptr noalias readonly align 16 %dst, ptr noalias readonly align 4 %src) #0 {
+; CHECK-LABEL: extv8f16_generic_a4_src(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b16 %rs<9>;
+; CHECK-NEXT:    .reg .b32 %r<9>;
+; CHECK-NEXT:    .reg .b64 %rd<3>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b64 %rd1, [extv8f16_generic_a4_src_param_0];
+; CHECK-NEXT:    ld.param.b64 %rd2, [extv8f16_generic_a4_src_param_1];
 ; CHECK-NEXT:    ld.v2.b16 {%rs1, %rs2}, [%rd2+8];
 ; CHECK-NEXT:    ld.v2.b16 {%rs3, %rs4}, [%rd2+12];
 ; CHECK-NEXT:    ld.v2.b16 {%rs5, %rs6}, [%rd2];

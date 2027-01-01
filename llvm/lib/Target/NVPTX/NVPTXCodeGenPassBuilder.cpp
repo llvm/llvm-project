@@ -37,6 +37,7 @@
 #include "llvm/Transforms/Scalar/EarlyCSE.h"
 #include "llvm/Transforms/Scalar/GVN.h"
 #include "llvm/Transforms/Scalar/InferAddressSpaces.h"
+#include "llvm/Transforms/Scalar/InferAlignment.h"
 #include "llvm/Transforms/Scalar/NaryReassociate.h"
 #include "llvm/Transforms/Scalar/SROA.h"
 #include "llvm/Transforms/Scalar/SeparateConstOffsetFromGEP.h"
@@ -113,6 +114,9 @@ void NVPTXCodeGenPassBuilder::addAddressSpaceInferencePasses(
   // TODO: Consider running InferAddressSpaces during opt, earlier in the
   // compilation flow.
   addFunctionPass(InferAddressSpacesPass(), PMW);
+  // Recover alignment of global/shared/const/local memory accesses whose base
+  // alignment was previously hidden from middle-end passes by addrspacecast.
+  addFunctionPass(InferAlignmentPass(), PMW);
   addFunctionPass(NVPTXAtomicLowerPass(), PMW);
 }
 
