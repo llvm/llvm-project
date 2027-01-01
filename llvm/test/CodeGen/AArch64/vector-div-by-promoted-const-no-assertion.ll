@@ -8,15 +8,13 @@ define <16 x i16> @udiv_v16i16_from_zext(<16 x i8> %x) {
 ; CHECK-LABEL: udiv_v16i16_from_zext:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    mov w8, #21846 // =0x5556
-; CHECK-NEXT:    ushll2 v1.8h, v0.16b, #0
-; CHECK-NEXT:    ushll v0.8h, v0.8b, #0
+; CHECK-NEXT:    ushll v1.8h, v0.8b, #0
+; CHECK-NEXT:    ushll2 v0.8h, v0.16b, #0
 ; CHECK-NEXT:    dup v2.8h, w8
-; CHECK-NEXT:    umull2 v3.4s, v1.8h, v2.8h
-; CHECK-NEXT:    umull v1.4s, v1.4h, v2.4h
-; CHECK-NEXT:    umull2 v4.4s, v0.8h, v2.8h
-; CHECK-NEXT:    umull v0.4s, v0.4h, v2.4h
-; CHECK-NEXT:    uzp2 v1.8h, v1.8h, v3.8h
-; CHECK-NEXT:    uzp2 v0.8h, v0.8h, v4.8h
+; CHECK-NEXT:    sqdmulh v0.8h, v0.8h, v2.8h
+; CHECK-NEXT:    sqdmulh v2.8h, v1.8h, v2.8h
+; CHECK-NEXT:    ushr v1.8h, v0.8h, #1
+; CHECK-NEXT:    ushr v0.8h, v2.8h, #1
 ; CHECK-NEXT:    ret
 entry:
   %zext = zext <16 x i8> %x to <16 x i16>
@@ -28,15 +26,13 @@ define <16 x i16> @sdiv_v16i16_from_sext(<16 x i8> %x) {
 ; CHECK-LABEL: sdiv_v16i16_from_sext:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    mov w8, #21846 // =0x5556
-; CHECK-NEXT:    sshll2 v1.8h, v0.16b, #0
-; CHECK-NEXT:    sshll v0.8h, v0.8b, #0
+; CHECK-NEXT:    sshll v1.8h, v0.8b, #0
+; CHECK-NEXT:    sshll2 v0.8h, v0.16b, #0
 ; CHECK-NEXT:    dup v2.8h, w8
-; CHECK-NEXT:    smull2 v3.4s, v1.8h, v2.8h
-; CHECK-NEXT:    smull v1.4s, v1.4h, v2.4h
-; CHECK-NEXT:    smull2 v4.4s, v0.8h, v2.8h
-; CHECK-NEXT:    smull v0.4s, v0.4h, v2.4h
-; CHECK-NEXT:    uzp2 v1.8h, v1.8h, v3.8h
-; CHECK-NEXT:    uzp2 v0.8h, v0.8h, v4.8h
+; CHECK-NEXT:    sqdmulh v0.8h, v0.8h, v2.8h
+; CHECK-NEXT:    sqdmulh v2.8h, v1.8h, v2.8h
+; CHECK-NEXT:    sshr v1.8h, v0.8h, #1
+; CHECK-NEXT:    sshr v0.8h, v2.8h, #1
 ; CHECK-NEXT:    usra v1.8h, v1.8h, #15
 ; CHECK-NEXT:    usra v0.8h, v0.8h, #15
 ; CHECK-NEXT:    ret

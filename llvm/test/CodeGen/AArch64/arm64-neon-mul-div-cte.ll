@@ -21,10 +21,8 @@ define <8 x i16> @div8xi16(<8 x i16> %x) {
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    mov w8, #40815 // =0x9f6f
 ; CHECK-SD-NEXT:    dup v1.8h, w8
-; CHECK-SD-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-SD-NEXT:    smull v1.4s, v0.4h, v1.4h
-; CHECK-SD-NEXT:    uzp2 v1.8h, v1.8h, v2.8h
-; CHECK-SD-NEXT:    add v0.8h, v1.8h, v0.8h
+; CHECK-SD-NEXT:    sqdmulh v1.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    ssra v0.8h, v1.8h, #1
 ; CHECK-SD-NEXT:    sshr v0.8h, v0.8h, #12
 ; CHECK-SD-NEXT:    usra v0.8h, v0.8h, #15
 ; CHECK-SD-NEXT:    ret
@@ -50,10 +48,8 @@ define <4 x i32> @div32xi4(<4 x i32> %x) {
 ; CHECK-SD-NEXT:    mov w8, #7527 // =0x1d67
 ; CHECK-SD-NEXT:    movk w8, #28805, lsl #16
 ; CHECK-SD-NEXT:    dup v1.4s, w8
-; CHECK-SD-NEXT:    smull2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    smull v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    uzp2 v1.4s, v0.4s, v2.4s
-; CHECK-SD-NEXT:    sshr v0.4s, v1.4s, #22
+; CHECK-SD-NEXT:    sqdmulh v1.4s, v0.4s, v1.4s
+; CHECK-SD-NEXT:    sshr v0.4s, v1.4s, #23
 ; CHECK-SD-NEXT:    usra v0.4s, v1.4s, #31
 ; CHECK-SD-NEXT:    ret
 ;

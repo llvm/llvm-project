@@ -6,10 +6,8 @@ define <8 x i16> @sdiv_v8i16_by_7(<8 x i16> %x) {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov w8, #18725 // =0x4925
 ; CHECK-NEXT:    dup v1.8h, w8
-; CHECK-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-NEXT:    smull v0.4s, v0.4h, v1.4h
-; CHECK-NEXT:    uzp2 v0.8h, v0.8h, v2.8h
-; CHECK-NEXT:    sshr v0.8h, v0.8h, #1
+; CHECK-NEXT:    sqdmulh v0.8h, v0.8h, v1.8h
+; CHECK-NEXT:    sshr v0.8h, v0.8h, #2
 ; CHECK-NEXT:    usra v0.8h, v0.8h, #15
 ; CHECK-NEXT:    ret
   %div = sdiv <8 x i16> %x, <i16 7, i16 7, i16 7, i16 7, i16 7, i16 7, i16 7, i16 7>
@@ -21,14 +19,10 @@ define <16 x i16> @sdiv_v16i16_by_7(<16 x i16> %x) {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov w8, #18725 // =0x4925
 ; CHECK-NEXT:    dup v2.8h, w8
-; CHECK-NEXT:    smull2 v3.4s, v0.8h, v2.8h
-; CHECK-NEXT:    smull v0.4s, v0.4h, v2.4h
-; CHECK-NEXT:    smull2 v4.4s, v1.8h, v2.8h
-; CHECK-NEXT:    smull v1.4s, v1.4h, v2.4h
-; CHECK-NEXT:    uzp2 v0.8h, v0.8h, v3.8h
-; CHECK-NEXT:    uzp2 v1.8h, v1.8h, v4.8h
-; CHECK-NEXT:    sshr v0.8h, v0.8h, #1
-; CHECK-NEXT:    sshr v1.8h, v1.8h, #1
+; CHECK-NEXT:    sqdmulh v0.8h, v0.8h, v2.8h
+; CHECK-NEXT:    sqdmulh v1.8h, v1.8h, v2.8h
+; CHECK-NEXT:    sshr v0.8h, v0.8h, #2
+; CHECK-NEXT:    sshr v1.8h, v1.8h, #2
 ; CHECK-NEXT:    usra v0.8h, v0.8h, #15
 ; CHECK-NEXT:    usra v1.8h, v1.8h, #15
 ; CHECK-NEXT:    ret
@@ -40,12 +34,10 @@ define <8 x i16> @srem_v8i16_by_7(<8 x i16> %x) {
 ; CHECK-LABEL: srem_v8i16_by_7:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov w8, #18725 // =0x4925
-; CHECK-NEXT:    dup v1.8h, w8
-; CHECK-NEXT:    smull2 v2.4s, v0.8h, v1.8h
-; CHECK-NEXT:    smull v1.4s, v0.4h, v1.4h
-; CHECK-NEXT:    uzp2 v1.8h, v1.8h, v2.8h
 ; CHECK-NEXT:    movi v2.8h, #7
-; CHECK-NEXT:    sshr v1.8h, v1.8h, #1
+; CHECK-NEXT:    dup v1.8h, w8
+; CHECK-NEXT:    sqdmulh v1.8h, v0.8h, v1.8h
+; CHECK-NEXT:    sshr v1.8h, v1.8h, #2
 ; CHECK-NEXT:    usra v1.8h, v1.8h, #15
 ; CHECK-NEXT:    mls v0.8h, v1.8h, v2.8h
 ; CHECK-NEXT:    ret
@@ -57,16 +49,12 @@ define <16 x i16> @srem_v16i16_by_7(<16 x i16> %x) {
 ; CHECK-LABEL: srem_v16i16_by_7:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov w8, #18725 // =0x4925
-; CHECK-NEXT:    dup v2.8h, w8
-; CHECK-NEXT:    smull2 v3.4s, v0.8h, v2.8h
-; CHECK-NEXT:    smull v4.4s, v0.4h, v2.4h
-; CHECK-NEXT:    smull2 v5.4s, v1.8h, v2.8h
-; CHECK-NEXT:    smull v2.4s, v1.4h, v2.4h
-; CHECK-NEXT:    uzp2 v3.8h, v4.8h, v3.8h
 ; CHECK-NEXT:    movi v4.8h, #7
-; CHECK-NEXT:    uzp2 v2.8h, v2.8h, v5.8h
-; CHECK-NEXT:    sshr v3.8h, v3.8h, #1
-; CHECK-NEXT:    sshr v2.8h, v2.8h, #1
+; CHECK-NEXT:    dup v2.8h, w8
+; CHECK-NEXT:    sqdmulh v3.8h, v0.8h, v2.8h
+; CHECK-NEXT:    sqdmulh v2.8h, v1.8h, v2.8h
+; CHECK-NEXT:    sshr v3.8h, v3.8h, #2
+; CHECK-NEXT:    sshr v2.8h, v2.8h, #2
 ; CHECK-NEXT:    usra v3.8h, v3.8h, #15
 ; CHECK-NEXT:    usra v2.8h, v2.8h, #15
 ; CHECK-NEXT:    mls v0.8h, v3.8h, v4.8h
