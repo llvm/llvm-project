@@ -567,6 +567,73 @@ TEST(FortranFeaturesTest, HintLanguageControlFlag) {
       "benign-name-clash");
   EXPECT_EQ(
       control.getDefaultCliSpelling(UsageWarning::Portability), "portability");
+  EXPECT_EQ(control.CheckDeprecatedSpelling("open-mp-usage"), "openmp-usage");
+  EXPECT_EQ(
+      control.CheckDeprecatedSpelling("no-open-mp-usage"), "openmp-usage");
+}
+
+TEST(FortranFeaturesTest, CliSpellingCopyOnWriteIsolation) {
+  static_assert(std::is_nothrow_move_constructible_v<LanguageFeatureControl>);
+  static_assert(std::is_nothrow_move_assignable_v<LanguageFeatureControl>);
+
+  LanguageFeatureControl base{};
+  LanguageFeatureControl modified{base};
+
+  modified.AddAlternativeCliSpelling(
+      LanguageFeature::BackslashEscapes, "alt-backslash");
+  modified.AddAlternativeCliSpelling(
+      UsageWarning::Portability, "alt-portability");
+  modified.AddDeprecatedCliSpelling(
+      LanguageFeature::BackslashEscapes, "old-backslash", "backslash-escapes");
+  modified.AddDeprecatedCliSpelling(
+      UsageWarning::Portability, "old-portability", "portability");
+  modified.ReplaceCliCanonicalSpelling(
+      LanguageFeature::BenignNameClash, "custom-benign-clash");
+  modified.ReplaceCliCanonicalSpelling(UsageWarning::Bounds, "custom-bounds");
+
+  // Mutations are visible on modified.
+  EXPECT_TRUE(modified.FindWarning("alt-backslash").has_value());
+  EXPECT_TRUE(modified.FindWarning("alt-portability").has_value());
+  EXPECT_EQ(
+      modified.CheckDeprecatedSpelling("old-backslash"), "backslash-escapes");
+  EXPECT_EQ(modified.CheckDeprecatedSpelling("old-portability"), "portability");
+  EXPECT_EQ(modified.getDefaultCliSpelling(LanguageFeature::BenignNameClash),
+      "custom-benign-clash");
+  EXPECT_FALSE(modified.FindWarning("benign-name-clash").has_value());
+  EXPECT_TRUE(modified.FindWarning("custom-benign-clash").has_value());
+  EXPECT_EQ(
+      modified.getDefaultCliSpelling(UsageWarning::Bounds), "custom-bounds");
+  EXPECT_FALSE(modified.FindWarning("bounds").has_value());
+  EXPECT_TRUE(modified.FindWarning("custom-bounds").has_value());
+
+  // Neither the copied-from instance nor a fresh default instance is affected.
+  LanguageFeatureControl fresh{};
+  for (LanguageFeatureControl *other : {&base, &fresh}) {
+    EXPECT_FALSE(other->FindWarning("alt-backslash").has_value());
+    EXPECT_FALSE(other->FindWarning("alt-portability").has_value());
+    EXPECT_FALSE(other->CheckDeprecatedSpelling("old-backslash").has_value());
+    EXPECT_FALSE(other->CheckDeprecatedSpelling("old-portability").has_value());
+    EXPECT_EQ(other->getDefaultCliSpelling(LanguageFeature::BenignNameClash),
+        "benign-name-clash");
+    EXPECT_TRUE(other->FindWarning("benign-name-clash").has_value());
+    EXPECT_EQ(other->getDefaultCliSpelling(UsageWarning::Bounds), "bounds");
+    EXPECT_TRUE(other->FindWarning("bounds").has_value());
+  }
+
+  // Copying a mutated instance and mutating the second copy keeps them
+  // independent as well.
+  LanguageFeatureControl second{modified};
+  second.ReplaceCliCanonicalSpelling(
+      LanguageFeature::BenignNameClash, "second-benign-clash");
+  EXPECT_EQ(modified.getDefaultCliSpelling(LanguageFeature::BenignNameClash),
+      "custom-benign-clash");
+  EXPECT_EQ(second.getDefaultCliSpelling(LanguageFeature::BenignNameClash),
+      "second-benign-clash");
+
+  // Moving preserves custom tables.
+  LanguageFeatureControl moved{std::move(second)};
+  EXPECT_EQ(moved.getDefaultCliSpelling(LanguageFeature::BenignNameClash),
+      "second-benign-clash");
 }
 
 } // namespace Fortran::common::details
