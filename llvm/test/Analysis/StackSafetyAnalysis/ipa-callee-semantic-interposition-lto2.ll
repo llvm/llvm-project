@@ -1,8 +1,11 @@
 ; REQUIRES: aarch64-registered-target
 
-; The summary of a callee in another module is only used if it says that the
-; callee is dso_local. The parameter accesses are recorded in it whether or not
-; the module has semantic interposition.
+; With semantic interposition (-fsemantic-interposition), a function that is
+; not dso_local can be replaced when it is loaded, so the summary of a callee in
+; another module is not used if it is not dso_local, even though it is the
+; definition that prevails when linking. No parameter accesses are recorded in
+; the summary of those. This does not depend on the linkage, which
+; ipa-callee-linkage-lto2.ll covers without semantic interposition.
 
 ; RUN: rm -rf %t && split-file %s %t
 ; RUN: opt -module-summary -stack-safety-run %t/caller.ll -o %t/caller.bc
@@ -32,7 +35,8 @@ declare void @SIExactLocal(ptr)
 declare void @SIAlias(ptr)
 declare void @SILocalAlias(ptr)
 
-; Not used, as the definition is not dso_local.
+; Not used, as the definition is not dso_local and the module has semantic
+; interposition, so it may be replaced.
 define void @CallSIExact() {
 ; CHECK-LABEL: @CallSIExact dso_preemptable{{$}}
 ; CHECK: [1]: full-set, @SIExact(arg0, [0,1)){{$}}
@@ -50,7 +54,7 @@ define void @CallSIExactLocal() {
   ret void
 }
 
-; Not used, as the definition is not dso_local.
+; The same through an alias of the function that is not dso_local.
 define void @CallSIAlias() {
 ; CHECK-LABEL: @CallSIAlias dso_preemptable{{$}}
 ; CHECK: [1]: full-set, @SIAlias(arg0, [0,1)){{$}}

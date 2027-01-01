@@ -1,9 +1,8 @@
 ; REQUIRES: aarch64-registered-target
 
-; Currently the summary of a callee in another module is only used if the summary
-; says that the callee is dso_local, whatever its linkage. Clang does not set it
-; for definitions on Mach-O, so the callees that are not explicitly dso_local
-; below are not used.
+; The summary of a callee in another module is used if it is the definition that
+; prevails when linking, whatever its linkage and whether or not it is dso_local.
+; An available_externally definition is never the one that is used.
 ;
 ; There is a single definition of each callee here. For several see
 ; ipa-prevailing-lto2.ll, and for aliases ipa-alias-chains-lto2.ll.
@@ -69,10 +68,10 @@ declare void @WeakODRLocal(ptr)
 declare void @AvailExt(ptr)
 declare void @AvailExtLocal(ptr)
 
-; None of these is dso_local, so none is used.
+; The definition is used even though it is not dso_local.
 define void @CallExact() {
 ; CHECK-LABEL: @CallExact dso_preemptable{{$}}
-; CHECK: [1]: full-set, @Exact(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @Exact(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @Exact(ptr %x)
   ret void
@@ -80,7 +79,7 @@ define void @CallExact() {
 
 define void @CallWeak() {
 ; CHECK-LABEL: @CallWeak dso_preemptable{{$}}
-; CHECK: [1]: full-set, @Weak(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @Weak(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @Weak(ptr %x)
   ret void
@@ -88,7 +87,7 @@ define void @CallWeak() {
 
 define void @CallLinkOnce() {
 ; CHECK-LABEL: @CallLinkOnce dso_preemptable{{$}}
-; CHECK: [1]: full-set, @LinkOnce(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @LinkOnce(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @LinkOnce(ptr %x)
   ret void
@@ -96,7 +95,7 @@ define void @CallLinkOnce() {
 
 define void @CallLinkOnceODR() {
 ; CHECK-LABEL: @CallLinkOnceODR dso_preemptable{{$}}
-; CHECK: [1]: full-set, @LinkOnceODR(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @LinkOnceODR(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @LinkOnceODR(ptr %x)
   ret void
@@ -104,12 +103,13 @@ define void @CallLinkOnceODR() {
 
 define void @CallWeakODR() {
 ; CHECK-LABEL: @CallWeakODR dso_preemptable{{$}}
-; CHECK: [1]: full-set, @WeakODR(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @WeakODR(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @WeakODR(ptr %x)
   ret void
 }
 
+; ...except for an available_externally one, which is never the definition used.
 define void @CallAvailExt() {
 ; CHECK-LABEL: @CallAvailExt dso_preemptable{{$}}
 ; CHECK: [1]: full-set, @AvailExt(arg0, [0,1)){{$}}
@@ -161,7 +161,7 @@ define void @CallWeakODRLocal() {
 
 define void @CallAvailExtLocal() {
 ; CHECK-LABEL: @CallAvailExtLocal dso_preemptable{{$}}
-; CHECK: [1]: [0,1), @AvailExtLocal(arg0, [0,1)){{$}}
+; CHECK: [1]: full-set, @AvailExtLocal(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @AvailExtLocal(ptr %x)
   ret void
