@@ -1824,6 +1824,7 @@ void APInt::udivrem(const APInt &LHS, const APInt &RHS,
   if (rhsBits == 1) {
     Quotient = LHS;                   // X / 1 ===> X
     Remainder = APInt(BitWidth, 0);   // X % 1 ===> 0
+    return;
   }
 
   if (lhsWords < rhsWords || LHS.ult(RHS)) {
