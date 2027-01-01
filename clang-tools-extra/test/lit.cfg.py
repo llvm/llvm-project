@@ -48,6 +48,8 @@ if config.clang_tidy_staticanalyzer:
     config.available_features.add("static-analyzer")
 if config.clang_tidy_custom_check:
     config.available_features.add("custom-check")
+if config.clang_tidy_cir:
+    config.available_features.add("clang-tidy-cir")
 python_exec = shlex.quote(config.python_executable)
 config.substitutions.append(("%python", python_exec))
 check_clang_tidy = os.path.join(

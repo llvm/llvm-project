@@ -2299,7 +2299,8 @@ public:
   void emitCXXConstructorCall(const clang::CXXConstructorDecl *d,
                               clang::CXXCtorType type, bool forVirtualBase,
                               bool delegating, Address thisAddr,
-                              CallArgList &args, clang::SourceLocation loc);
+                              CallArgList &args, clang::SourceLocation loc,
+                              const clang::CXXConstructExpr *e = nullptr);
 
   void emitInheritedCXXConstructorCall(const CXXConstructorDecl *d,
                                        bool forVirtualBase, Address thisAddr,
