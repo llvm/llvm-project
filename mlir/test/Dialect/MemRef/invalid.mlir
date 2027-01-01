@@ -839,6 +839,30 @@ func.func @subview_bad_offset_3(%arg0: memref<16x16xf32>) {
 
 // -----
 
+func.func @subview_identity_layout_dynamic_inner_dim(%arg0: memref<256x?xf32>, %size: index) {
+  // expected-error @+1 {{expected result type to be 'memref<8x?xf32, strided<[?, 1]>>' or a rank-reduced version. (mismatch of result layout), but got 'memref<8x?xf32>'}}
+  %0 = memref.subview %arg0[0, 0][8, %size][1, 1] : memref<256x?xf32> to memref<8x?xf32>
+  return
+}
+
+// -----
+
+func.func @subview_rank_reducing_identity_layout_dynamic_inner_dim(%arg0: memref<4x8x?xf32>, %size: index) {
+  // expected-error @+1 {{expected result type to be 'memref<1x8x?xf32, strided<[?, ?, 1]>>' or a rank-reduced version. (mismatch of result layout), but got 'memref<8x?xf32>'}}
+  %0 = memref.subview %arg0[0, 0, 0][1, 8, %size][1, 1, 1] : memref<4x8x?xf32> to memref<8x?xf32>
+  return
+}
+
+// -----
+
+func.func @subview_identity_layout_overflowing_inner_dims(%arg0: memref<4x4611686018427387904x4xf32>) {
+  // expected-error @+1 {{expected result type to be 'memref<2x2305843009213693952x4xf32, strided<[?, 4, 1]>>' or a rank-reduced version. (mismatch of result layout), but got 'memref<2x2305843009213693952x4xf32>'}}
+  %0 = memref.subview %arg0[0, 0, 0][2, 2305843009213693952, 4][1, 1, 1] : memref<4x4611686018427387904x4xf32> to memref<2x2305843009213693952x4xf32>
+  return
+}
+
+// -----
+
 func.func @invalid_memref_cast(%arg0 : memref<12x4x16xf32, strided<[64, 16, 1], offset: 0>>) {
   // expected-error@+1{{operand type 'memref<12x4x16xf32, strided<[64, 16, 1]>>' and result type 'memref<12x4x16xf32, strided<[128, 32, 2]>>' are cast incompatible}}
   %0 = memref.cast %arg0 : memref<12x4x16xf32, strided<[64, 16, 1], offset: 0>> to memref<12x4x16xf32, strided<[128, 32, 2], offset: 0>>
