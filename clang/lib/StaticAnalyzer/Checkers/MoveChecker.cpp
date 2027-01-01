@@ -564,11 +564,10 @@ bool MoveChecker::evalCall(const CallEvent &Call, CheckerContext &C) const {
     return false;
 
   SValBuilder &SVB = State->getStateManager().getSValBuilder();
-  SVal ReturnVal = SVB.conjureSymbolVal(Call, C.blockCount());
+  SVal ReturnVal = SVB.conjureSymbolVal(Call.getResultType());
   State = State->BindExpr(CE, C.getStackFrame(), ReturnVal);
 
-  State = State->invalidateRegions({DestRegion}, Call.getCFGElementRef(),
-                                   C.blockCount(), C.getStackFrame(),
+  State = State->invalidateRegions({DestRegion}, C.getStackFrame(),
                                    /*CausesPointerEscape=*/false);
 
   if (shouldBeTracked(OK))

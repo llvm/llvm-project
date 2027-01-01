@@ -1827,7 +1827,7 @@ define void @load_i16_stride3_vf32(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    vmovdqa 112(%rdi), %xmm3
 ; AVX512-NEXT:    vmovdqa 96(%rdi), %xmm10
 ; AVX512-NEXT:    vpblendw {{.*#+}} xmm11 = xmm10[0],xmm3[1],xmm10[2,3],xmm3[4],xmm10[5,6],xmm3[7]
-; AVX512-NEXT:    vpshufb {{.*#+}} xmm11 = xmm11[0,1,6,7,12,13,2,3,8,9,14,15,u,u,u,u]
+; AVX512-NEXT:    vpshufb {{.*#+}} xmm11 = xmm11[0,1,6,7,12,13,2,3,8,9,14,15,12,13,14,15]
 ; AVX512-NEXT:    vpblendd {{.*#+}} ymm9 = ymm11[0,1,2],ymm9[3,4,5,6,7]
 ; AVX512-NEXT:    vinserti64x4 $1, %ymm9, %zmm7, %zmm7
 ; AVX512-NEXT:    vmovdqa {{.*#+}} ymm9 = [65535,0,65535,65535,0,65535,65535,0,65535,65535,0,65535,65535,0,65535,65535]
@@ -1905,7 +1905,7 @@ define void @load_i16_stride3_vf32(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    vmovdqa 112(%rdi), %xmm3
 ; AVX512-FCP-NEXT:    vmovdqa 96(%rdi), %xmm10
 ; AVX512-FCP-NEXT:    vpblendw {{.*#+}} xmm11 = xmm10[0],xmm3[1],xmm10[2,3],xmm3[4],xmm10[5,6],xmm3[7]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm11 = xmm11[0,1,6,7,12,13,2,3,8,9,14,15,u,u,u,u]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm11 = xmm11[0,1,6,7,12,13,2,3,8,9,14,15,12,13,14,15]
 ; AVX512-FCP-NEXT:    vpblendd {{.*#+}} ymm9 = ymm11[0,1,2],ymm9[3,4,5,6,7]
 ; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm7, %zmm7
 ; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm9 = [65535,0,65535,65535,0,65535,65535,0,65535,65535,0,65535,65535,0,65535,65535]
@@ -1983,7 +1983,7 @@ define void @load_i16_stride3_vf32(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    vmovdqa 112(%rdi), %xmm3
 ; AVX512DQ-NEXT:    vmovdqa 96(%rdi), %xmm10
 ; AVX512DQ-NEXT:    vpblendw {{.*#+}} xmm11 = xmm10[0],xmm3[1],xmm10[2,3],xmm3[4],xmm10[5,6],xmm3[7]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm11 = xmm11[0,1,6,7,12,13,2,3,8,9,14,15,u,u,u,u]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm11 = xmm11[0,1,6,7,12,13,2,3,8,9,14,15,12,13,14,15]
 ; AVX512DQ-NEXT:    vpblendd {{.*#+}} ymm9 = ymm11[0,1,2],ymm9[3,4,5,6,7]
 ; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm9, %zmm7, %zmm7
 ; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm9 = [65535,0,65535,65535,0,65535,65535,0,65535,65535,0,65535,65535,0,65535,65535]
@@ -2061,7 +2061,7 @@ define void @load_i16_stride3_vf32(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    vmovdqa 112(%rdi), %xmm3
 ; AVX512DQ-FCP-NEXT:    vmovdqa 96(%rdi), %xmm10
 ; AVX512DQ-FCP-NEXT:    vpblendw {{.*#+}} xmm11 = xmm10[0],xmm3[1],xmm10[2,3],xmm3[4],xmm10[5,6],xmm3[7]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm11 = xmm11[0,1,6,7,12,13,2,3,8,9,14,15,u,u,u,u]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm11 = xmm11[0,1,6,7,12,13,2,3,8,9,14,15,12,13,14,15]
 ; AVX512DQ-FCP-NEXT:    vpblendd {{.*#+}} ymm9 = ymm11[0,1,2],ymm9[3,4,5,6,7]
 ; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm7, %zmm7
 ; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm9 = [65535,0,65535,65535,0,65535,65535,0,65535,65535,0,65535,65535,0,65535,65535]

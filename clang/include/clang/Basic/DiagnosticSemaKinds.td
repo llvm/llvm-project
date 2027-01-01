@@ -1829,7 +1829,7 @@ def err_constexpr_if_condition_expression_is_not_constant : Error<
   "constexpr if condition is not a constant expression">;
 def err_static_assert_failed : Error<"static assertion failed%select{: %1|}0">;
 def err_static_assert_requirement_failed : Error<
-  "static assertion failed due to requirement '%0'%select{: %2|}1">;
+  "static assertion failed due to requirement %q0%select{: %2|}1">;
 def note_expr_evaluates_to : Note<
   "expression evaluates to '%0 %1 %2'">;
 
@@ -5361,7 +5361,7 @@ def note_ovl_candidate_substitution_failure : Note<
 def note_ovl_candidate_disabled_by_enable_if : Note<
     "candidate template ignored: disabled by %0%1">;
 def note_ovl_candidate_disabled_by_requirement : Note<
-    "candidate template ignored: requirement '%0' was not satisfied%1">;
+    "candidate template ignored: requirement %q0 was not satisfied%1">;
 def note_ovl_candidate_has_pass_object_size_params: Note<
     "candidate address cannot be taken because parameter %0 has "
     "pass_object_size attribute">;
@@ -6267,7 +6267,7 @@ def err_typename_nested_not_found_enable_if : Error<
   "no type named 'type' in %0; 'enable_if' cannot be used to disable "
   "this declaration">;
 def err_typename_nested_not_found_requirement : Error<
-  "failed requirement '%0'; 'enable_if' cannot be used to disable this "
+  "failed requirement %q0; 'enable_if' cannot be used to disable this "
   "declaration">;
 def err_typename_nested_not_type : Error<
     "typename specifier refers to non-type member %0 in %1">;
@@ -14731,8 +14731,9 @@ def warn_amdgpu_av_requires_atomic : Warning<
 def err_amdgcn_dmask_has_too_many_bits_set
     : Error<"dmask argument cannot have more bits set than there are elements "
             "in return type">;
-def err_amdgcn_prefetch_reserved_th
-    : Error<"cache policy uses the reserved th value 7">;
+def warn_amdgcn_prefetch_reserved_th
+    : Warning<"cache policy uses the reserved th value 7">,
+      InGroup<DiagGroup<"amdgpu-prefetch-reserved-th">>;
 
 def warn_amdgpu_s_wait_event_mask_no_effect_target :
   Warning<"event mask has no effect for target">,

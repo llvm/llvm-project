@@ -2901,7 +2901,7 @@ AArch64AsmPrinter::lowerConstantPtrAuth(const ConstantPtrAuth &CPA) {
   // Check if we can represent this with an IRELATIVE and emit it if so.
   if (auto *IFuncSym = emitPAuthRelocationAsIRelative(
           Sym, Disc, AArch64PACKey::ID(KeyID), CPA.hasAddressDiscriminator(),
-          BaseGVB && BaseGVB->isDSOLocal(), DSExpr))
+          BaseGVB && TM.shouldAssumeDSOLocal(BaseGVB), DSExpr))
     return IFuncSym;
 
   if (!isUInt<16>(Disc)) {

@@ -115,7 +115,7 @@ static bool canRemat(const MachineInstr &MI) {
   if (SIInstrInfo::isSMRD(MI)) {
     return !MI.memoperands_empty() &&
            llvm::all_of(MI.memoperands(), [](const MachineMemOperand *MMO) {
-             return MMO->isLoad() && MMO->isInvariant();
+             return MMO->isLoad() && MMO->isInvariant() && MMO->isUnordered();
            });
   }
 
@@ -2707,8 +2707,9 @@ bool SIInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
     // post-RA scheduler.
     MIBundleBuilder Bundler(MBB, MI);
     Bundler.append(BuildMI(MF, DL, get(AMDGPU::S_GETPC_B64), Reg));
-    if (Op.isGlobal())
-      Op.setOffset(Op.getOffset() + 4);
+    // See SI_PC_ADD_REL_OFFSET above for the 4-byte correction.
+    assert(Op.isGlobal() || Op.isBlockAddress());
+    Op.setOffset(Op.getOffset() + 4);
     Bundler.append(
         BuildMI(MF, DL, get(AMDGPU::S_ADD_U64), Reg).addReg(Reg).add(Op));
 
@@ -5130,9 +5131,7 @@ bool SIInstrInfo::isSchedulingBoundary(const MachineInstr &MI,
   return MI.modifiesRegister(AMDGPU::EXEC, &RI) ||
          MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32 ||
          MI.getOpcode() == AMDGPU::S_SETREG_B32 ||
-         MI.getOpcode() == AMDGPU::S_SETPRIO ||
-         MI.getOpcode() == AMDGPU::S_SETPRIO_INC_WG ||
-         changesVGPRIndexingMode(MI);
+         MI.getOpcode() == AMDGPU::S_SETPRIO || changesVGPRIndexingMode(MI);
 }
 
 bool SIInstrInfo::isAlwaysGDS(uint32_t Opcode) const {
@@ -8967,6 +8966,24 @@ void SIInstrInfo::moveToVALUImpl(
     Inst.eraseFromParent();
     return;
 
+  case AMDGPU::S_BCNT0_I32_B32:
+  case AMDGPU::S_BCNT0_I32_B64: {
+    // There is no VALU bcnt0, use bitwidth - bcnt1.
+    bool Is64Bit = Opcode == AMDGPU::S_BCNT0_I32_B64;
+    Register Bcnt1 = MRI.createVirtualRegister(&AMDGPU::SReg_32RegClass);
+    Worklist.insert(BuildMI(*MBB, Inst, DL,
+                            get(Is64Bit ? AMDGPU::S_BCNT1_I32_B64
+                                        : AMDGPU::S_BCNT1_I32_B32),
+                            Bcnt1)
+                        .add(Inst.getOperand(1)));
+    Worklist.insert(BuildMI(*MBB, Inst, DL, get(AMDGPU::S_SUB_I32),
+                            Inst.getOperand(0).getReg())
+                        .addImm(Is64Bit ? 64 : 32)
+                        .addReg(Bcnt1));
+    Inst.eraseFromParent();
+    return;
+  }
+
   case AMDGPU::S_BCNT1_I32_B64:
     splitScalar64BitBCNT(Worklist, Inst);
     Inst.eraseFromParent();
@@ -11383,7 +11400,9 @@ static unsigned subtargetEncodingFamily(const GCNSubtarget &ST) {
     return ST.hasGFX11_7Insts() ? SIEncodingFamily::GFX1170
                                 : SIEncodingFamily::GFX11;
   case AMDGPUSubtarget::GFX12:
-    return ST.hasGFX1250Insts() ? SIEncodingFamily::GFX1250
+    return ST.hasGFX1250Insts() ? ST.hasGFX1260Insts()
+                                      ? SIEncodingFamily::GFX1260
+                                      : SIEncodingFamily::GFX1250
                                 : SIEncodingFamily::GFX12;
   case AMDGPUSubtarget::GFX13:
     return SIEncodingFamily::GFX13;
@@ -11486,8 +11505,11 @@ int SIInstrInfo::pseudoToMCOpcode(int Opcode) const {
   if (MCOp == AMDGPU::INSTRUCTION_LIST_END && ST.hasGFX11_7Insts())
     MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX11);
 
-  if (MCOp == AMDGPU::INSTRUCTION_LIST_END && ST.hasGFX1250Insts())
-    MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX12);
+  if (MCOp == AMDGPU::INSTRUCTION_LIST_END && ST.hasGFX1250Insts()) {
+    MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX1250);
+    if (MCOp == AMDGPU::INSTRUCTION_LIST_END)
+      MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX12);
+  }
 
   // -1 means that Opcode is already a native instruction.
   if (MCOp == -1)
@@ -11798,7 +11820,16 @@ unsigned SIInstrInfo::getInstrLatency(const InstrItineraryData *ItinData,
 unsigned SIInstrInfo::getBlockingCycles(const MachineInstr &MI) const {
   if (!ST.hasGFX1250VALUBlockingCycles())
     return 0;
-  return getGFX1250BlockingCyclesTable(MI);
+  unsigned Opc = MI.getOpcode();
+  if (!AMDGPU::isVOPD(Opc))
+    return getGFX1250BlockingCyclesTable(MI);
+
+  auto [OpX, OpY] = AMDGPU::getVOPDComponents(Opc);
+  unsigned Cycles = 0;
+  for (unsigned CompOpc : {OpX, OpY})
+    if (const auto *Entry = AMDGPU::getGFX1250BlockingCyclesInfo(CompOpc))
+      Cycles = std::max<unsigned>(Cycles, Entry->GFX1250BlockingCycles);
+  return Cycles;
 }
 
 unsigned

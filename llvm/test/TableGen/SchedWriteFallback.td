@@ -1,7 +1,7 @@
-// RUN: llvm-tblgen -gen-subtarget -I %p/../../include %s | FileCheck %s
-// RUN: not llvm-tblgen -gen-subtarget -I %p/../../include -DCYCLE %s 2>&1 | FileCheck %s --check-prefix=CYCLE
-// RUN: not llvm-tblgen -gen-subtarget -I %p/../../include -DWRITERES %s 2>&1 | FileCheck %s --check-prefix=WRITERES
-// RUN: llvm-tblgen -gen-subtarget -I %p/../../include -DWARN %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=WARN --implicit-check-not=warning:
+// RUN: llvm-tblgen -gen-subtarget -I %llvm_include %s | FileCheck %s
+// RUN: not llvm-tblgen -gen-subtarget -I %llvm_include -DCYCLE %s 2>&1 | FileCheck %s --check-prefix=CYCLE
+// RUN: not llvm-tblgen -gen-subtarget -I %llvm_include -DWRITERES %s 2>&1 | FileCheck %s --check-prefix=WRITERES
+// RUN: llvm-tblgen -gen-subtarget -I %llvm_include -DWARN %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=WARN --implicit-check-not=warning:
 
 include "llvm/Target/Target.td"
 

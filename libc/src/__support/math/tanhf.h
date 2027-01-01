@@ -40,12 +40,9 @@ LIBC_INLINE float tanhf(float x) {
   if (LIBC_UNLIKELY((x_abs >= 0x4170'0000U) || (x_abs <= 0x3da0'0000U))) {
     if (x_abs <= 0x3da0'0000U) {
       // |x| <= 0.078125
-      if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U)) {
-        // |x| <= 2^-26
-        return (x_abs != 0)
-                   ? static_cast<float>(x - 0x1.5555555555555p-2 * x * x * x)
-                   : x;
-      }
+      // |x| <= 2^-26: 0 <= (|x| - |tanh(x)|) / |x| ~ x^2 / 3 < 2^-53.
+      if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U))
+        return fputil::round_small_toward_zero(x);
 
       const double TAYLOR[] = {-0x1.5555555555555p-2, 0x1.1111111111111p-3,
                                -0x1.ba1ba1ba1ba1cp-5, 0x1.664f4882c10fap-6,
@@ -94,8 +91,9 @@ LIBC_INLINE float tanhf(float x) {
 #endif // LIBC_TARGET_CPU_HAS_NEAREST_INT
   // -hi = floor(-k * 2^(-MID_BITS))
   // exp_mhi = shift -hi to the exponent field of double precision.
-  int64_t exp_mhi = static_cast<int64_t>(mk >> ExpBase::MID_BITS)
-                    << fputil::FPBits<double>::FRACTION_LEN;
+  int64_t exp_mhi =
+      static_cast<int64_t>(static_cast<uint64_t>(mk >> ExpBase::MID_BITS)
+                           << fputil::FPBits<double>::FRACTION_LEN);
   // mh = 2^(-hi - mid)
   int64_t mh_bits = ExpBase::EXP_2_MID[mk & ExpBase::MID_MASK] + exp_mhi;
   double mh = fputil::FPBits<double>(uint64_t(mh_bits)).get_val();

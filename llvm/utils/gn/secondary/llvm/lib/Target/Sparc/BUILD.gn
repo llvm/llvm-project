@@ -57,6 +57,7 @@ static_library("LLVMSparcCodeGen") {
     "SparcISelDAGToDAG.cpp",
     "SparcISelLowering.cpp",
     "SparcInstrInfo.cpp",
+    "SparcLeon5LoopAlign.cpp",
     "SparcMachineFunctionInfo.cpp",
     "SparcRegisterInfo.cpp",
     "SparcSelectionDAGInfo.cpp",

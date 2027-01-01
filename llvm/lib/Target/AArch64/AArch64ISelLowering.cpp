@@ -1144,6 +1144,8 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
   if (Subtarget->isSVEorStreamingSVEAvailable())
     setTargetDAGCombine(ISD::BITCAST);
 
+  setTargetDAGCombine(ISD::ATOMIC_STORE);
+
   // In case of strict alignment, avoid an excessive number of byte wide stores.
   MaxStoresPerMemsetOptSize = 8;
   MaxStoresPerMemset =
@@ -3132,6 +3134,20 @@ unsigned AArch64TargetLowering::ComputeNumSignBitsForTargetNode(
     unsigned Tmp =
         DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
     return std::min<uint64_t>(Tmp + Op.getConstantOperandVal(1), VTBits);
+  }
+  case AArch64ISD::ADDHN: {
+    // Mirroring the logic for ISD::ADD
+    unsigned Tmp =
+        DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
+    if (Tmp == 1)
+      return 1;
+    unsigned Tmp2 =
+        DAG.ComputeNumSignBits(Op.getOperand(1), DemandedElts, Depth + 1);
+    if (Tmp2 == 1)
+      return 1;
+    unsigned SignBitsOfAdd = std::min(Tmp, Tmp2) - 1;
+    // High half of the sum, which keeps at most VTBits of its sign bits.
+    return std::min(SignBitsOfAdd, VTBits);
   }
   }
 
@@ -6220,6 +6236,15 @@ static SDValue convertMulToShlAdd(SDNode *N, SelectionDAG &DAG) {
   // Not a constant splat so should just stay as a multiplication operation
   if (!ISD::isConstantSplatVector(N->getOperand(1), SplatValue) ||
       !SplatValue.getBoolValue())
+    return SDValue();
+
+  assert(N->getValueType(0) == MVT::v2i64 &&
+         "Only v2i64 multiplies are expected here");
+  assert(SplatValue.getBitWidth() == 64 && "Expected a 64-bit splat value");
+
+  // Multiplying by INT64_MIN here would produce a shift by 64 bits, which is
+  // invalid for 64-bit elements. Keep the multiplication operation.
+  if (SplatValue.isMinSignedValue())
     return SDValue();
 
   bool IsNegative = SplatValue.isNegative();
@@ -28353,7 +28378,7 @@ static SDValue combineStoreValueFPToInt(StoreSDNode *ST,
     return SDValue();
 
   // No support for assignments such as i64 = fp_to_sint i32
-  EVT VT = Value.getSimpleValueType();
+  EVT VT = Value.getValueType();
   if (VT != SrcVT.changeTypeToInteger())
     return SDValue();
 
@@ -32789,6 +32814,25 @@ static SDValue performPredicateLoadCombine(SDNode *N,
   return LoadPred;
 }
 
+static SDValue performAtomicStoreCombine(SDNode *N,
+                                         TargetLowering::DAGCombinerInfo &DCI,
+                                         SelectionDAG &DAG) {
+  // If the value being stored is a compile time constant equal to positive zero
+  // then replace this store with integer store. This results in better codegen
+  // because of a dedicated zero register in GPR bank.
+  if (!DCI.isBeforeLegalize())
+    return SDValue();
+  auto *Store = cast<AtomicSDNode>(N);
+  auto *Constant = dyn_cast<ConstantFPSDNode>(Store->getVal());
+  if (!Constant || !Constant->isPosZero())
+    return SDValue();
+  SDLoc DL(N);
+  EVT IntVT = Store->getMemoryVT().changeTypeToInteger();
+  SDValue Zero = DAG.getConstant(0, DL, IntVT);
+  return DAG.getAtomic(ISD::ATOMIC_STORE, DL, IntVT, Store->getChain(), Zero,
+                       Store->getBasePtr(), Store->getMemOperand());
+}
+
 SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
                                                  DAGCombinerInfo &DCI) const {
   SelectionDAG &DAG = DCI.DAG;
@@ -33154,6 +33198,8 @@ SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
     return performCTPOPCombine(N, DCI, DAG);
   case ISD::BITCAST:
     return performPredicateLoadCombine(N, DCI, DAG);
+  case ISD::ATOMIC_STORE:
+    return performAtomicStoreCombine(N, DCI, DAG);
   }
   return SDValue();
 }
@@ -34283,11 +34329,17 @@ static bool isSupportedFPAtomicType(Type *Ty) {
 
 TargetLoweringBase::AtomicExpansionKind
 AArch64TargetLowering::shouldCastAtomicLoadInIR(LoadInst *LI) const {
-  if (Subtarget->hasFPARMv8() && isSupportedFPAtomicType(LI->getType())) {
+  if (isSupportedFPAtomicType(LI->getType())) {
     switch (LI->getOrdering()) {
     case AtomicOrdering::Unordered:
     case AtomicOrdering::Monotonic:
-      return AtomicExpansionKind::None;
+      if (Subtarget->hasFPARMv8())
+        return AtomicExpansionKind::None;
+      break;
+    case AtomicOrdering::Acquire:
+      if (Subtarget->hasRCPC3() && Subtarget->isNeonAvailable())
+        return AtomicExpansionKind::None;
+      break;
     default:
       break;
     }
@@ -34303,12 +34355,18 @@ AArch64TargetLowering::shouldCastAtomicStoreInIR(StoreInst *SI) const {
   if (SI->getMetadata(LLVMContext::MD_mem_cache_hint))
     return TargetLowering::shouldCastAtomicStoreInIR(SI);
 
-  if (Subtarget->hasFPARMv8() &&
-      isSupportedFPAtomicType(SI->getValueOperand()->getType())) {
+  if (isSupportedFPAtomicType(SI->getValueOperand()->getType())) {
     switch (SI->getOrdering()) {
     case AtomicOrdering::Unordered:
     case AtomicOrdering::Monotonic:
-      return AtomicExpansionKind::None;
+      if (Subtarget->hasFPARMv8())
+        return AtomicExpansionKind::None;
+      break;
+    case AtomicOrdering::Release:
+    case AtomicOrdering::SequentiallyConsistent:
+      if (Subtarget->hasRCPC3() && Subtarget->isNeonAvailable())
+        return AtomicExpansionKind::None;
+      break;
     default:
       break;
     }
@@ -37274,6 +37332,28 @@ SDValue AArch64TargetLowering::LowerFixedLengthVECTOR_SHUFFLEToSVE(
   if (SDValue WideOp = tryWidenMaskForShuffle(Op, DAG))
     return WideOp;
 
+  // A insert-subvector mask with insert-index 0, that is also a select mask,
+  // selects contiguous lanes from one operand and the rest from the other
+  // operand preserving lane order. This can be lowered efficiently with a
+  // predicate ptrue vl<N> and a sel.
+  int NumSubElts = 0;
+  int InsertIndex = 0;
+  bool IsInsertSubvector = ShuffleVectorInst::isInsertSubvectorMask(
+      ShuffleMask, NumElts, NumSubElts, InsertIndex);
+  if (IsInsertSubvector && InsertIndex == 0) {
+    if (std::optional<unsigned> Pattern =
+            getSVEPredPatternFromNumElements(NumSubElts)) {
+      EVT PredVT =
+          ContainerVT.changeVectorElementType(*DAG.getContext(), MVT::i1);
+      SDValue Pred = getPTrue(DAG, DL, PredVT, *Pattern);
+      SDValue SubVec = ShuffleMask[InsertIndex] == 0 ? Op1 : Op2;
+      SDValue Base = ShuffleMask[InsertIndex] == 0 ? Op2 : Op1;
+      SDValue Result =
+          DAG.getNode(ISD::VSELECT, DL, ContainerVT, Pred, SubVec, Base);
+      return convertFromScalableVector(DAG, VT, Result);
+    }
+  }
+
   // Avoid producing TBL instruction if we don't know SVE register minimal size,
   // unless NEON is not available and we can assume minimal SVE register size is
   // 128-bits.
@@ -37436,16 +37516,25 @@ bool AArch64TargetLowering::canCreateUndefOrPoisonForTargetNode(
 
   // TODO: Add more target nodes.
   switch (Op.getOpcode()) {
+  case AArch64ISD::BICi:
   case AArch64ISD::MOVI:
   case AArch64ISD::MOVIedit:
   case AArch64ISD::MOVImsl:
   case AArch64ISD::MOVIshift:
   case AArch64ISD::MVNImsl:
   case AArch64ISD::MVNIshift:
+  case AArch64ISD::ORRi:
   case AArch64ISD::VASHR:
   case AArch64ISD::VLSHR:
   case AArch64ISD::VSHL:
     return false;
+  case AArch64ISD::SMAXV:
+  case AArch64ISD::SMINV:
+  case AArch64ISD::UMAXV:
+  case AArch64ISD::UMINV:
+    return DemandedElts.ugt(1);
+    // These reduction ops only produce a defined result in lane 0; upper lanes
+    // are not guaranteed to be free of undef/poison if demanded.
   }
   return TargetLowering::canCreateUndefOrPoisonForTargetNode(
       Op, DemandedElts, DAG, Kind, ConsiderFlags, Depth);

@@ -12,8 +12,11 @@ def MCToolOptions : OptionsStruct;
 
 defm : ValueField<"as-secure-log-file", "StringRef", "",
   "As secure log file name">;
-defm : BoolField<"asm-show-inst", "false",
-  "Emit internal instruction representation to assembly file">;
+defm : FlagOrEnumField<"asm-show-inst", "ShowMCInstMode",
+  "ShowMCInstMode::None", "full,compact,none",
+  ["ShowMCInstMode::Full", "ShowMCInstMode::Compact", "ShowMCInstMode::None"],
+  "ShowMCInstMode::Full",
+  "Emit internal instruction representation to assembly file: =full for multi-line output, =compact for single-line output, =none to disable">;
 defm : BoolField<"crel", "false",
   "Use CREL relocation format for ELF">;
 defm : ValueField<"dwarf-version", "int", "0",

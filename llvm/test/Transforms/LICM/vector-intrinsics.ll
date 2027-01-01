@@ -115,7 +115,7 @@ define i32 @vp_load(ptr %inv, i1 %c) {
 ; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
 ; CHECK-NEXT:    br i1 [[C]], label %[[COND_TRUE]], label %[[EXIT:.*]]
 ; CHECK:       [[COND_TRUE]]:
-; CHECK-NEXT:    [[VP_LOAD:%.*]] = call <2 x i32> @llvm.vp.load.v2i32.p0(ptr [[INV]], <2 x i1> splat (i1 true), i32 2)
+; CHECK-NEXT:    [[VP_LOAD:%.*]] = call <2 x i32> @llvm.vp.load.v2i32.p0(ptr align 4 [[INV]], <2 x i1> splat (i1 true), i32 2)
 ; CHECK-NEXT:    [[EXTRACT:%.*]] = extractelement <2 x i32> [[VP_LOAD]], i32 0
 ; CHECK-NEXT:    [[LOOP_COND:%.*]] = icmp ult i32 [[IV]], [[EXTRACT]]
 ; CHECK-NEXT:    br i1 [[LOOP_COND]], label %[[LOOP]], label %[[EXIT]]
@@ -132,7 +132,7 @@ loop:
   br i1 %c, label %cond.true, label %exit
 
 cond.true:
-  %vp.load = call <2 x i32> @llvm.vp.load.v2i32(ptr %inv, <2 x i1> splat (i1 1), i32 2)
+  %vp.load = call <2 x i32> @llvm.vp.load.v2i32(ptr align 4 %inv, <2 x i1> splat (i1 1), i32 2)
   %extract = extractelement <2 x i32> %vp.load, i32 0
   %backedge.cond = icmp ult i32 %iv, %extract
   br i1 %backedge.cond, label %loop, label %exit
@@ -151,7 +151,7 @@ define i32 @vp_store(<2 x i32> %inv.v, ptr %inv.p, i1 %c) {
 ; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
 ; CHECK-NEXT:    br i1 [[C]], label %[[COND_TRUE]], label %[[EXIT:.*]]
 ; CHECK:       [[COND_TRUE]]:
-; CHECK-NEXT:    call void @llvm.vp.store.v2i32.p0(<2 x i32> [[INV_V]], ptr [[INV_P]], <2 x i1> splat (i1 true), i32 2)
+; CHECK-NEXT:    call void @llvm.vp.store.v2i32.p0(<2 x i32> [[INV_V]], ptr align 4 [[INV_P]], <2 x i1> splat (i1 true), i32 2)
 ; CHECK-NEXT:    [[BACKEDGE_COND:%.*]] = icmp ult i32 [[IV]], 10
 ; CHECK-NEXT:    br i1 [[BACKEDGE_COND]], label %[[LOOP]], label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
@@ -167,7 +167,7 @@ loop:
   br i1 %c, label %cond.true, label %exit
 
 cond.true:
-  call void @llvm.vp.store.v2i32(<2 x i32> %inv.v, ptr %inv.p, <2 x i1> splat (i1 1), i32 2)
+  call void @llvm.vp.store.v2i32(<2 x i32> %inv.v, ptr align 4 %inv.p, <2 x i1> splat (i1 1), i32 2)
   %backedge.cond = icmp ult i32 %iv, 10
   br i1 %backedge.cond, label %loop, label %exit
 

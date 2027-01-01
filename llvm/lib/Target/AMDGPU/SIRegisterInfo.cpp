@@ -511,7 +511,7 @@ SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
 }
 
 Register SIRegisterInfo::getFrameRegister(const MachineFunction &MF) const {
-  const SIFrameLowering *TFI = ST.getFrameLowering();
+  const AMDGPUFrameLowering *TFI = ST.getFrameLowering();
   const SIMachineFunctionInfo *FuncInfo = MF.getInfo<SIMachineFunctionInfo>();
 
   // During ISel lowering we always reserve the stack pointer in entry and chain
@@ -1436,7 +1436,7 @@ spillVGPRtoAGPR(const GCNSubtarget &ST, MachineBasicBlock &MBB,
   MachineFunction *MF = MBB.getParent();
   SIMachineFunctionInfo *MFI = MF->getInfo<SIMachineFunctionInfo>();
   const SIInstrInfo *TII = ST.getInstrInfo();
-  const SIFrameLowering *TFL = ST.getFrameLowering();
+  const AMDGPUFrameLowering *TFL = ST.getFrameLowering();
 
   MCPhysReg Reg = MFI->getVGPRToAGPRSpill(Index, Lane);
 
@@ -1565,7 +1565,7 @@ void SIRegisterInfo::buildSpillLoadStore(
   MachineFunction *MF = MBB.getParent();
   const SIInstrInfo *TII = ST.getInstrInfo();
   const MachineFrameInfo &MFI = MF->getFrameInfo();
-  const SIFrameLowering *TFL = ST.getFrameLowering();
+  const AMDGPUFrameLowering *TFL = ST.getFrameLowering();
   const SIMachineFunctionInfo *FuncInfo = MF->getInfo<SIMachineFunctionInfo>();
 
   const MCInstrDesc *Desc = &TII->get(LoadStoreOp);
@@ -2153,7 +2153,7 @@ bool SIRegisterInfo::spillSGPR(MachineBasicBlock::iterator MI, int Index,
   if (OnlyToVGPR && !SpillToVGPR)
     return false;
 
-  const SIFrameLowering *TFL = ST.getFrameLowering();
+  const AMDGPUFrameLowering *TFL = ST.getFrameLowering();
 
   assert(SpillToVGPR || (SB.SuperReg != SB.MFI.getStackPtrOffsetReg() &&
                          SB.SuperReg != SB.MFI.getFrameOffsetReg()));
@@ -4223,18 +4223,6 @@ unsigned SIRegisterInfo::getRegPressureSetLimit(const MachineFunction &MF,
   case AMDGPU::RegisterPressureSets::SReg_32:
     return getRegPressureLimit(&AMDGPU::SGPR_32RegClass,
                                const_cast<MachineFunction &>(MF));
-  case AMDGPU::RegisterPressureSets::AV_32: {
-    // Without AGPRs the set holds the same registers as VGPR_32, whose limit
-    // applies to them. Keep TableGen's limit, which stays above it after
-    // RegisterClassInfo subtracts the reserved AGPRs.
-    if (!ST.hasMAIInsts())
-      return AMDGPUGenRegisterInfo::getRegPressureSetLimit(MF, Idx);
-    // A unified register file shares the VGPR budget between the two banks;
-    // otherwise each bank has a budget of its own.
-    unsigned VGPRLimit = getRegPressureLimit(&AMDGPU::VGPR_32RegClass,
-                                             const_cast<MachineFunction &>(MF));
-    return ST.hasGFX90AInsts() ? VGPRLimit : 2 * VGPRLimit;
-  }
   }
 
   llvm_unreachable("Unexpected register pressure set!");

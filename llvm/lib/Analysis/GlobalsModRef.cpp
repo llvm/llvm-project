@@ -191,10 +191,12 @@ private:
 
 void GlobalsAAResult::DeletionCallbackHandle::deleted() {
   Value *V = getValPtr();
-  if (auto *F = dyn_cast<Function>(V))
+  if (auto *F = dyn_cast<Function>(V)) {
     GAR->FunctionInfos.erase(F);
-
-  if (GlobalValue *GV = dyn_cast<GlobalValue>(V)) {
+    GAR->NonAddressTakenGlobals.erase(F);
+    // Functions never appear in IndirectGlobals or as keys of per-function
+    // mod/ref maps, so no scan of FunctionInfos is needed.
+  } else if (auto *GV = dyn_cast<GlobalVariable>(V)) {
     if (GAR->NonAddressTakenGlobals.erase(GV)) {
       // This global might be an indirect global.  If so, remove it and
       // remove any AllocRelatedValues for it.
@@ -209,10 +211,11 @@ void GlobalsAAResult::DeletionCallbackHandle::deleted() {
       for (auto &FIPair : GAR->FunctionInfos)
         FIPair.second.eraseModRefInfoForGlobal(*GV);
     }
+  } else {
+    assert(isa<CallBase>(V) &&
+           "Expected Function, GlobalVariable, or noalias allocation CallBase");
+    GAR->AllocsForIndirectGlobals.erase(V);
   }
-
-  // If this is an allocation related to an indirect global, remove it.
-  GAR->AllocsForIndirectGlobals.erase(V);
 
   // And clear out the handle.
   setValPtr(nullptr);
@@ -496,11 +499,11 @@ void GlobalsAAResult::AnalyzeCallGraph(CallGraph &CG, Module &M) {
     Handles.front().I = Handles.begin();
     bool KnowNothing = false;
 
-    // Only the attributes of declarations and functions without an exact
-    // definition (which may be replaced at link time, or are noipa/optnone) can
-    // be relied on, not their bodies.
+    // Only the attributes of declarations, functions without an exact
+    // definition (which may be replaced at link time), and optnone functions
+    // can be relied on, not their bodies.
     auto UseAttributesOnly = [](const Function &F) {
-      return F.isDeclaration() || !F.isDefinitionExact();
+      return F.isDeclaration() || !F.isDefinitionExact() || F.hasOptNone();
     };
 
     // Intrinsics, like any other synchronizing function, can make effects
@@ -508,8 +511,8 @@ void GlobalsAAResult::AnalyzeCallGraph(CallGraph &CG, Module &M) {
     // Similarly, if `nocallback` is missing the function, or intrinsic,
     // can call into the module arbitrarily. If both are set the function
     // has an effect but will not interact with accesses of internal
-    // globals inside the module. We are conservative here for non-exact
-    // definitions, might not be necessary.
+    // globals inside the module. We are conservative here for definitions
+    // (optnone or non-exact), might not be necessary.
     auto MaySyncOrCallIntoModule = [](const Function &F) {
       return !F.isDeclaration() || !F.hasNoSync() ||
              !F.hasFnAttribute(Attribute::NoCallback);

@@ -32,8 +32,6 @@
 ; CHECK: %[[#FP:]] = OpLoad %[[#TyPtrFun]] %[[#VTbl]]
 ; CHECK: %[[#]] = OpFunctionPointerCallINTEL %[[#TyVoid]] %[[#FP]] %[[#Arg1]] %[[#]]
 
-; CHECK-NO: OpFunction
-
 %"cls::id" = type { %"cls::detail::array" }
 %"cls::detail::array" = type { [1 x i64] }
 %struct.obj_storage_t = type { %"struct.aligned_storage<BaseIncrement, IncrementBy2, IncrementBy4, IncrementBy8>::type" }

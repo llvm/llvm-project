@@ -183,7 +183,6 @@ codegen::getTargetOptions(const cl::LibraryOptionsContext &LibraryOptions,
   Options.ForceDwarfFrameSection = Opts.force_dwarf_frame_section;
   Options.XRayFunctionIndex = Opts.xray_function_index;
   Options.DebugStrictDwarf = Opts.strict_dwarf;
-  Options.LoopAlignment = Opts.align_loops;
   Options.JMCInstrument = Opts.enable_jmc_instrument;
   Options.XCOFFReadOnlyPointers = Opts.mxcoff_roptr;
 

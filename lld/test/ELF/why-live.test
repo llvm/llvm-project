@@ -180,7 +180,7 @@ test_atexit:
 # ATEXIT-NEXT: >>> referenced by: a.o:(_start) (entry point)
 # ATEXIT-EMPTY:
 
-## A live section's nextInSectionGroup is enqueued from the non-parallel mark().
+## A live section's nextInSectionGroup is live.
 .section .text.test_group,"axG",@progbits,test_group_signature,comdat
 .globl test_group
 test_group:
@@ -191,7 +191,14 @@ test_group:
 test_group_data:
   .quad 0
 
-# RUN: ld.lld a.o a.so --gc-sections --why-live=test_group_data | FileCheck %s --check-prefix=GROUP
+## No reference: the string is dropped.
+.section .rodata.test_group,"aMSG",@progbits,1,test_group_signature,comdat
+  .asciz "unused"
+
+# RUN: ld.lld a.o a.so --gc-sections --why-live=test_group_data -o group | FileCheck %s --check-prefix=GROUP
+## --why-live does not change the output.
+# RUN: ld.lld a.o a.so --gc-sections -o group.nowhy
+# RUN: cmp group group.nowhy
 
 # GROUP:      live symbol: a.o:(test_group_data)
 # GROUP-NEXT: >>> in live section: a.o:(.data.test_group)

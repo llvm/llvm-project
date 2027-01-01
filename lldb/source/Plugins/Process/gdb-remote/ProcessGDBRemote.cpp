@@ -4365,10 +4365,16 @@ thread_result_t ProcessGDBRemote::AsyncThread() {
             switch (stop_state) {
             case eStateStopped:
             case eStateCrashed:
-            case eStateSuspended:
+            case eStateSuspended: {
               SetLastStopPacket(response);
+              // Thread list updates read memory under this mutex, so hold it
+              // across SetPrivateState's cache flush and the refill below.
+              std::lock_guard<std::recursive_mutex> guard(
+                  m_thread_list.GetMutex());
               SetPrivateState(stop_state);
+              AddStopReplyMemoryToCache(response);
               break;
+            }
 
             case eStateExited: {
               SetLastStopPacket(response);

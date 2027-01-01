@@ -51,7 +51,7 @@ public:
   size_t getSize() const override { return size; }
 
   static bool classof(const InputSection *d) {
-    return SyntheticSection::classof(d) && d->name == ".eh_frame";
+    return SyntheticSection::classof(d) && d->name() == ".eh_frame";
   }
 
   SmallVector<EhInputSection *, 0> sections;
@@ -410,8 +410,7 @@ public:
   DynamicReloc(RelType type, const InputSection *inputSec, uint64_t offsetInSec,
                bool isAgainstSymbol, Symbol &sym, int64_t addend, RelExpr expr)
       : sym(&sym), inputSec(inputSec), offsetInSec(offsetInSec), type(type),
-        addend(addend), isAgainstSymbol(isAgainstSymbol), isFinal(false),
-        expr(expr) {}
+        addend(addend), isAgainstSymbol(isAgainstSymbol), expr(expr) {}
   /// This constructor records a relative relocation with no symbol.
   DynamicReloc(RelType type, const InputSection *inputSec, uint64_t offsetInSec,
                int64_t addend = 0)
@@ -427,27 +426,16 @@ public:
   /// address/the address of the corresponding GOT entry/etc.
   int64_t computeAddend(Ctx &) const;
 
-  void finalize(Ctx &, SymbolTableBaseSection *symt);
-
   Symbol *sym;
   const InputSection *inputSec;
   uint64_t offsetInSec;
-  uint64_t r_offset;
   RelType type;
-  uint32_t r_sym;
-  // Initially input addend, then the output addend after
-  // RelocationSection::writeTo.
   int64_t addend;
 
 private:
   /// Whether this was constructed with a Kind of AgainstSymbol.
   LLVM_PREFERRED_TYPE(bool)
   uint8_t isAgainstSymbol : 1;
-
-  /// The resulting dynamic relocation has already had its addend computed.
-  /// Calling computeAddend() is an error.
-  LLVM_PREFERRED_TYPE(bool)
-  uint8_t isFinal : 1;
 
   // The kind of expression used to calculate the added (required e.g. for
   // relative GOT relocations).
@@ -466,23 +454,20 @@ private:
   std::vector<std::pair<int32_t, uint64_t>> computeContents();
 };
 
-class RelocationBaseSection : public SyntheticSection {
+class RelocationSection : public SyntheticSection {
 public:
-  RelocationBaseSection(Ctx &, StringRef name, uint32_t type,
-                        int32_t dynamicTag, int32_t sizeDynamicTag,
-                        bool combreloc, unsigned concurrency);
+  RelocationSection(Ctx &, StringRef name, bool combreloc,
+                    unsigned concurrency);
   /// Add a dynamic relocation without writing an addend to the output section.
   /// This overload can be used if the addends are written directly instead of
   /// using relocations on the input section (e.g. MipsGotSection::writeTo()).
   /// Concurrent callers must pass distinct shards.
   template <bool concurrent = false>
   void addReloc(const DynamicReloc &reloc, unsigned shard = 0) {
-    if constexpr (concurrent)
-      relocsVec[shard].push_back(reloc);
-    else if (reloc.type == relativeRel)
-      relativeRelocs.push_back(reloc);
+    if (reloc.type == relativeRel)
+      shards[shard].relativeRelocs.push_back(reloc);
     else
-      relocs.push_back(reloc);
+      (concurrent ? shards[shard].relocs : relocs).push_back(reloc);
   }
   /// Add a dynamic relocation against \p sym with an optional addend.
   void addSymbolReloc(RelType dynType, InputSection &isec, uint64_t offsetInSec,
@@ -519,44 +504,37 @@ public:
         {dynType, &sec, offsetInSec, isAgainstSymbol, sym, addend, expr},
         shard);
   }
-  bool isNeeded() const override {
-    return !relocs.empty() || !relativeRelocs.empty() ||
-           llvm::any_of(relocsVec, [](auto &v) { return !v.empty(); });
-  }
+  bool isNeeded() const override { return RelocationSection::getSize() != 0; }
   size_t getSize() const override {
-    size_t count = relocs.size() + relativeRelocs.size();
-    for (const auto &v : relocsVec)
-      count += v.size();
+    size_t count = relocs.size();
+    for (const Shard &s : shards)
+      count += s.relocs.size() + s.relativeRelocs.size();
     return count * this->entsize;
   }
   size_t getRelativeRelocCount() const { return numRelativeRelocs; }
   void finalizeContents() override;
+  void writeTo(uint8_t *buf) override;
 
   int32_t dynamicTag, sizeDynamicTag;
-  SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
+  SmallVector<DynamicReloc, 0> relocs;
 
 protected:
-  void mergeRels();
-  void computeRels();
-  // Used when parallel relocation scanning adds relocations. The elements
-  // will be classified into relativeRelocs or relocs by mergeRels().
-  SmallVector<SmallVector<DynamicReloc, 0>, 0> relocsVec;
+  // Parallel relocation scanning adds relocations to the shard of the thread.
+  // finalizeContents() moves `relocs` to RelocationSection::relocs.
+  struct alignas(64) Shard {
+    SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
+  };
+  std::vector<Shard> shards;
+
+private:
+  template <class ELFT> void writeToImpl(uint8_t *buf);
+  template <class RelTy> void writeRels(RelTy *p);
   size_t numRelativeRelocs = 0; // used by -z combreloc
   RelType relativeRel;
   bool combreloc;
 };
 
-class RelocationSection final : public RelocationBaseSection {
-public:
-  RelocationSection(Ctx &, StringRef name, bool combreloc,
-                    unsigned concurrency);
-  void writeTo(uint8_t *buf) override;
-
-private:
-  template <class ELFT> void writeToImpl(uint8_t *buf);
-};
-
-class AndroidPackedRelocationSection final : public RelocationBaseSection {
+class AndroidPackedRelocationSection final : public RelocationSection {
 public:
   AndroidPackedRelocationSection(Ctx &, StringRef name, unsigned concurrency);
 
@@ -579,9 +557,13 @@ struct RelativeReloc {
   size_t relocIdx;
 };
 
-class RelrBaseSection : public SyntheticSection {
+// RelrSection is used to encode offsets for relative relocations.
+// Proposal for adding SHT_RELR sections to generic-abi is here:
+//   https://groups.google.com/forum/#!topic/generic-abi/bX460iggiKg
+// For more details, see the comment in RelrSection::updateAllocSize(Ctx &ctx).
+class RelrSection final : public SyntheticSection {
 public:
-  RelrBaseSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
+  RelrSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
   /// Add a relative dynamic relocation that uses the target address of \p sym
   /// (i.e. InputSection::getRelocTargetVA()) + \p addend as the addend.
   template <bool concurrent = false>
@@ -600,26 +582,14 @@ public:
            llvm::any_of(relocsVec, [](auto &v) { return !v.empty(); });
   }
   void finalizeContents() override;
-  SmallVector<RelativeReloc, 0> relocs;
-
-protected:
-  void mergeRels();
-  SmallVector<SmallVector<RelativeReloc, 0>, 0> relocsVec;
-};
-
-// RelrSection is used to encode offsets for relative relocations.
-// Proposal for adding SHT_RELR sections to generic-abi is here:
-//   https://groups.google.com/forum/#!topic/generic-abi/bX460iggiKg
-// For more details, see the comment in RelrSection::updateAllocSize(Ctx &ctx).
-class RelrSection final : public RelrBaseSection {
-public:
-  RelrSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
-
   bool updateAllocSize(Ctx &) override;
   size_t getSize() const override { return relrRelocs.size() * this->entsize; }
   void writeTo(uint8_t *buf) override;
 
+  SmallVector<RelativeReloc, 0> relocs;
+
 private:
+  SmallVector<SmallVector<RelativeReloc, 0>, 0> relocsVec;
   SmallVector<uint64_t, 0> relrRelocs;
 };
 

@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-intrinsic-enums -I %p/../../include %s -DTEST_INTRINSICS_SUPPRESS_DEFS | FileCheck %s
+// RUN: llvm-tblgen -gen-intrinsic-enums -I %llvm_include %s -DTEST_INTRINSICS_SUPPRESS_DEFS | FileCheck %s
 
 include "llvm/IR/Intrinsics.td"
 

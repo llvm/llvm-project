@@ -494,7 +494,7 @@ public:
   /// True if stack clash protection is enabled for this functions.
   bool hasInlineStackProbe(const MachineFunction &MF) const override;
 
-  unsigned getStackProbeSize(const MachineFunction &MF, Align StackAlign) const;
+  unsigned getStackProbeSize(const MachineFunction &MF) const;
 
   MachineBasicBlock *emitDynamicProbedAlloc(MachineInstr &MI,
                                             MachineBasicBlock *MBB) const;

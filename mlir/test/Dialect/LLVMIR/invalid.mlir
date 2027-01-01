@@ -3007,6 +3007,79 @@ llvm.func @tbaa_struct_decreasing_memcpy_inline(%arg0: !llvm.ptr, %arg1: !llvm.p
 
 // -----
 
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.tanh %x f32 -> f16
+  llvm.return
+}
+
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.sin %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.cos %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.rcp %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.exp %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.exp2 %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.log %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.sqrt %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.rsq %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
 llvm.func @matrix_multiply_invalid_lhs_shape(%lhs: vector<5xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
   // expected-error@+1 {{op expected LHS to have 6 elements to hold a 2x3 matrix, but got 5}}
   %0 = llvm.intr.matrix.multiply %lhs, %rhs,
@@ -3043,4 +3116,85 @@ llvm.func @matrix_multiply_scalable(%lhs: vector<[6]xi32>, %rhs: vector<12xi32>)
     lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
     (vector<[6]xi32>, vector<12xi32>) -> vector<8xi32>
   llvm.return %0 : vector<8xi32>
+}
+
+// -----
+
+llvm.func @matrix_transpose_invalid_operand_shape(%m: vector<10xf32>) -> vector<48xf32> {
+  // expected-error@+1 {{op expected matrix operand to have 48 elements to hold a 3x16 matrix, but got 10}}
+  %0 = llvm.intr.matrix.transpose %m, rows = 3, columns = 16 :
+    vector<10xf32> into vector<48xf32>
+  llvm.return %0 : vector<48xf32>
+}
+
+// -----
+
+llvm.func @matrix_transpose_invalid_result_shape(%m: vector<48xf32>) -> vector<40xf32> {
+  // expected-error@+1 {{op expected result to have 48 elements to hold a 16x3 matrix, but got 40}}
+  %0 = llvm.intr.matrix.transpose %m, rows = 3, columns = 16 :
+    vector<48xf32> into vector<40xf32>
+  llvm.return %0 : vector<40xf32>
+}
+
+// -----
+
+llvm.func @matrix_transpose_scalable(%m: vector<[48]xf32>) -> vector<48xf32> {
+  // expected-error@+1 {{op operand #0 must be LLVM dialect-compatible fixed-length vector type, but got 'vector<[48]xf32>'}}
+  %0 = llvm.intr.matrix.transpose %m, rows = 3, columns = 16 :
+    vector<[48]xf32> into vector<48xf32>
+  llvm.return %0 : vector<48xf32>
+}
+
+// -----
+
+llvm.func @matrix_column_major_load_invalid_result_shape(%ptr: !llvm.ptr, %stride: i64) -> vector<40xf32> {
+  // expected-error@+1 {{op expected result to have 48 elements to hold a 3x16 matrix, but got 40}}
+  %0 = llvm.intr.matrix.column.major.load %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<40xf32> from !llvm.ptr stride i64
+  llvm.return %0 : vector<40xf32>
+}
+
+// -----
+
+llvm.func @matrix_column_major_load_invalid_stride(%ptr: !llvm.ptr, %stride: i128) -> vector<48xf32> {
+  // expected-error@+1 {{op expected stride to have a bitwidth of at most 64, but got 128}}
+  %0 = llvm.intr.matrix.column.major.load %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<48xf32> from !llvm.ptr stride i128
+  llvm.return %0 : vector<48xf32>
+}
+
+// -----
+
+llvm.func @matrix_column_major_store_invalid_matrix_shape(%m: vector<40xf32>, %ptr: !llvm.ptr, %stride: i64) {
+  // expected-error@+1 {{op expected matrix operand to have 48 elements to hold a 3x16 matrix, but got 40}}
+  llvm.intr.matrix.column.major.store %m, %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<40xf32> to !llvm.ptr stride i64
+  llvm.return
+}
+
+// -----
+
+llvm.func @matrix_column_major_store_invalid_stride(%m: vector<48xf32>, %ptr: !llvm.ptr, %stride: i128) {
+  // expected-error@+1 {{op expected stride to have a bitwidth of at most 64, but got 128}}
+  llvm.intr.matrix.column.major.store %m, %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<48xf32> to !llvm.ptr stride i128
+  llvm.return
+}
+
+// -----
+
+module {
+  // expected-error@below {{integer module flag value for key '"unsigned"' must have a signless integer type}}
+  llvm.module_flags [#llvm.mlir.module_flag<error, "unsigned", 4 : ui32>]
+}
+
+// -----
+
+module {
+  // expected-error@below {{integer module flag value for key '"index"' must have a signless integer type}}
+  llvm.module_flags [#llvm.mlir.module_flag<error, "index", 4 : index>]
 }
