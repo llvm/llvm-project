@@ -286,14 +286,9 @@ define amdgpu_kernel void @fast_frem_f16(ptr addrspace(1) %out, ptr addrspace(1)
 ; VI-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-NEXT:    v_rcp_f32_e32 v3, v2
 ; VI-NEXT:    v_mul_f32_e32 v4, v0, v3
-; VI-NEXT:    v_mad_f32 v5, -v2, v4, v0
-; VI-NEXT:    v_mac_f32_e32 v4, v5, v3
-; VI-NEXT:    v_mad_f32 v0, -v2, v4, v0
-; VI-NEXT:    v_mul_f32_e32 v0, v0, v3
-; VI-NEXT:    v_readfirstlane_b32 s3, v0
-; VI-NEXT:    s_and_b32 s3, s3, 0xff800000
-; VI-NEXT:    v_add_f32_e32 v0, s3, v4
-; VI-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; VI-NEXT:    v_fma_f32 v0, -v2, v4, v0
+; VI-NEXT:    v_mac_f32_e32 v4, v0, v3
+; VI-NEXT:    v_cvt_f16_f32_e32 v0, v4
 ; VI-NEXT:    v_div_fixup_f16 v0, v0, v1, s2
 ; VI-NEXT:    v_trunc_f16_e32 v0, v0
 ; VI-NEXT:    v_fma_f16 v2, -v0, v1, s2
@@ -363,14 +358,9 @@ define amdgpu_kernel void @unsafe_frem_f16(ptr addrspace(1) %out, ptr addrspace(
 ; VI-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-NEXT:    v_rcp_f32_e32 v3, v2
 ; VI-NEXT:    v_mul_f32_e32 v4, v0, v3
-; VI-NEXT:    v_mad_f32 v5, -v2, v4, v0
-; VI-NEXT:    v_mac_f32_e32 v4, v5, v3
-; VI-NEXT:    v_mad_f32 v0, -v2, v4, v0
-; VI-NEXT:    v_mul_f32_e32 v0, v0, v3
-; VI-NEXT:    v_readfirstlane_b32 s3, v0
-; VI-NEXT:    s_and_b32 s3, s3, 0xff800000
-; VI-NEXT:    v_add_f32_e32 v0, s3, v4
-; VI-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; VI-NEXT:    v_fma_f32 v0, -v2, v4, v0
+; VI-NEXT:    v_mac_f32_e32 v4, v0, v3
+; VI-NEXT:    v_cvt_f16_f32_e32 v0, v4
 ; VI-NEXT:    v_div_fixup_f16 v0, v0, v1, s2
 ; VI-NEXT:    v_trunc_f16_e32 v0, v0
 ; VI-NEXT:    v_fma_f16 v2, -v0, v1, s2

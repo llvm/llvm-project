@@ -13990,16 +13990,22 @@ SDValue SITargetLowering::LowerFDIV16(SDValue Op, SelectionDAG &DAG) const {
   // b32.u = opx(V_CVT_F32_F16, b.u); // CVT to F32
   // r32.u = opx(V_RCP_F32, b32.u); // rcp = 1 / d
   // q32.u = opx(V_MUL_F32, a32.u, r32.u); // q = n * rcp
-  // e32.u = opx(V_MAD_F32, (b32.u^_neg32), q32.u, a32.u); // err = -d * q + n
-  // q32.u = opx(V_MAD_F32, e32.u, r32.u, q32.u); // q = n * rcp
-  // e32.u = opx(V_MAD_F32, (b32.u^_neg32), q32.u, a32.u); // err = -d * q + n
-  // tmp.u = opx(V_MUL_F32, e32.u, r32.u);
-  // tmp.u = opx(V_AND_B32, tmp.u, 0xff800000)
-  // q32.u = opx(V_ADD_F32, tmp.u, q32.u);
+  // e32.u = opx(V_FMA_F32, (b32.u^_neg32), q32.u, a32.u); // err = -d * q + n
+  // q32.u = opx(V_MAD_F32, e32.u, r32.u, q32.u); // q = err * rcp + q
   // q16.u = opx(V_CVT_F16_F32, q32.u);
   // q16.u = opx(V_DIV_FIXUP_F16, q16.u, b.u, a.u); // q = touchup(q, d, n)
+  //
+  // The result is correctly rounded for all operands. This was checked
+  // exhaustively, allowing for an error of up to 3 ulp in V_RCP_F32. It relies
+  // on two things:
+  // - The error term must be computed with a fused multiply-add. Rounding the
+  //   product first, like V_MAD_F32 does, gives some incorrect results.
+  // - The quotient must be rounded to f32 before it is rounded to f16. Rounding
+  //   it only once, like V_FMA_MIXLO_F16 does, gives some incorrect results.
+  // No intermediate value is ever an f32 denormal.
 
-  // We will use ISD::FMA on targets that don't support ISD::FMAD.
+  // For the final multiply-add we will use ISD::FMA on targets that don't
+  // support ISD::FMAD. Either gives a correctly rounded result.
   unsigned FMADOpCode =
       isOperationLegal(ISD::FMAD, MVT::f32) ? ISD::FMAD : ISD::FMA;
   SDValue NegRHSExt = DAG.getNode(ISD::FNEG, SL, MVT::f32, RHSExt);
@@ -14007,43 +14013,25 @@ SDValue SITargetLowering::LowerFDIV16(SDValue Op, SelectionDAG &DAG) const {
       DAG.getNode(AMDGPUISD::RCP, SL, MVT::f32, RHSExt, Op->getFlags());
   SDValue Quot =
       DAG.getNode(ISD::FMUL, SL, MVT::f32, LHSExt, Rcp, Op->getFlags());
-  SDValue Err = DAG.getNode(FMADOpCode, SL, MVT::f32, NegRHSExt, Quot, LHSExt,
+  SDValue Err = DAG.getNode(ISD::FMA, SL, MVT::f32, NegRHSExt, Quot, LHSExt,
                             Op->getFlags());
   Quot = DAG.getNode(FMADOpCode, SL, MVT::f32, Err, Rcp, Quot, Op->getFlags());
-  Err = DAG.getNode(FMADOpCode, SL, MVT::f32, NegRHSExt, Quot, LHSExt,
-                    Op->getFlags());
-  SDValue Tmp = DAG.getNode(ISD::FMUL, SL, MVT::f32, Err, Rcp, Op->getFlags());
-  SDValue TmpCast = DAG.getNode(ISD::BITCAST, SL, MVT::i32, Tmp);
-  TmpCast = DAG.getNode(ISD::AND, SL, MVT::i32, TmpCast,
-                        DAG.getConstant(0xff800000, SL, MVT::i32));
-  Tmp = DAG.getNode(ISD::BITCAST, SL, MVT::f32, TmpCast);
-  // The final result is correctly rounded whether or not the addition is
-  // rounded to f32 before rounding to f16, so use a single rounding if that is
-  // cheaper.
-  SDValue RDst;
-  if (hasFAddMixF16(DAG.getMachineFunction())) {
-    RDst = DAG.getNode(AMDGPUISD::FADD_MIX_F16, SL, MVT::f16, Tmp, Quot,
-                       Op->getFlags());
-  } else {
-    Quot = DAG.getNode(ISD::FADD, SL, MVT::f32, Tmp, Quot, Op->getFlags());
-    RDst = DAG.getNode(ISD::FP_ROUND, SL, MVT::f16, Quot,
-                       DAG.getTargetConstant(0, SL, MVT::i32));
-  }
+  // The FP_ROUND has no fast math flags, so it cannot be contracted into the
+  // multiply-add.
+  SDValue RDst = DAG.getNode(ISD::FP_ROUND, SL, MVT::f16, Quot,
+                             DAG.getTargetConstant(0, SL, MVT::i32));
+
+  // TODO: The fixup could be omitted if both of these hold:
+  // - The fdiv has ninf, or the denominator is known never to be zero or
+  //   infinity and the numerator is known never to be infinity.
+  // - The fdiv has nsz, or the numerator is known never to be negative zero.
+  // Without the fixup the result is only wrong for these operands:
+  // - finite non-zero / zero and infinity / finite give NaN instead of
+  //   infinity.
+  // - finite / infinity gives NaN instead of zero.
+  // - -0 / positive finite non-zero gives +0 instead of -0.
   return DAG.getNode(AMDGPUISD::DIV_FIXUP, SL, MVT::f16, RDst, RHS, LHS,
                      Op->getFlags());
-}
-
-bool SITargetLowering::hasFAddMixF16(const MachineFunction &MF) const {
-  if (Subtarget->hasFmaMixInsts())
-    return true;
-
-  // v_mad_mix{lo,hi}_f16 round the product to f32 before adding, but that is
-  // exact when one multiplicand is 1.0. They do not support denormals.
-  if (!Subtarget->hasMadMixInsts())
-    return false;
-  SIModeRegisterDefaults Mode = MF.getInfo<SIMachineFunctionInfo>()->getMode();
-  return Mode.FP32Denormals == DenormalMode::getPreserveSign() &&
-         Mode.FP64FP16Denormals == DenormalMode::getPreserveSign();
 }
 
 // Faster 2.5 ULP division that does not support denormals.
@@ -16474,7 +16462,6 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
   case AMDGPUISD::FMUL_LEGACY:
   case AMDGPUISD::FMAD_FTZ:
   case AMDGPUISD::FMUL_MIX_F16:
-  case AMDGPUISD::FADD_MIX_F16:
   case AMDGPUISD::RCP:
   case AMDGPUISD::RSQ:
   case AMDGPUISD::RSQ_CLAMP:
@@ -16730,7 +16717,6 @@ bool SITargetLowering::isCanonicalized(Register Reg, const MachineFunction &MF,
   case AMDGPU::G_FPTRUNC:
   case AMDGPU::G_AMDGPU_RCP_IFLAG:
   case AMDGPU::G_AMDGPU_FMUL_MIX_F16:
-  case AMDGPU::G_AMDGPU_FADD_MIX_F16:
   case AMDGPU::G_AMDGPU_CVT_F32_UBYTE0:
   case AMDGPU::G_AMDGPU_CVT_F32_UBYTE1:
   case AMDGPU::G_AMDGPU_CVT_F32_UBYTE2:
