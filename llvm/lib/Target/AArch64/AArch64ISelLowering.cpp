@@ -15224,7 +15224,10 @@ SDValue AArch64TargetLowering::ReconstructShuffle(SDValue Op,
     }
 
     // Construct the tbl3/tbl4 out of an intrinsic, the sources converted to
-    // v16i8, and the TBLMask
+    // v16i8, and the TBLMask. The mask indexes the bytes of the registers, so
+    // on big-endian the casts must not reorder them as a BITCAST would.
+    unsigned CastOpc =
+        DAG.getDataLayout().isBigEndian() ? AArch64ISD::NVCAST : ISD::BITCAST;
     SmallVector<SDValue, 16> TBLOperands;
     TBLOperands.push_back(DAG.getConstant(Sources.size() == 3
                                               ? Intrinsic::aarch64_neon_tbl3
@@ -15233,7 +15236,8 @@ SDValue AArch64TargetLowering::ReconstructShuffle(SDValue Op,
     for (unsigned i = 0; i < Sources.size(); i++) {
       SDValue Src = Sources[i].Vec;
       EVT SrcVT = Src.getValueType();
-      Src = DAG.getBitcast(SrcVT.is64BitVector() ? MVT::v8i8 : MVT::v16i8, Src);
+      Src = DAG.getNode(CastOpc, DL,
+                        SrcVT.is64BitVector() ? MVT::v8i8 : MVT::v16i8, Src);
       assert((SrcVT.is64BitVector() || SrcVT.is128BitVector()) &&
              "Expected a legally typed vector");
       if (SrcVT.is64BitVector())
@@ -15253,7 +15257,7 @@ SDValue AArch64TargetLowering::ReconstructShuffle(SDValue Op,
     SDValue Shuffle =
         DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL,
                     Mask.size() == 8 ? MVT::v8i8 : MVT::v16i8, TBLOperands);
-    return DAG.getBitcast(VT, Shuffle);
+    return DAG.getNode(CastOpc, DL, VT, Shuffle);
   }
 
   if (Sources.size() > 2) {
