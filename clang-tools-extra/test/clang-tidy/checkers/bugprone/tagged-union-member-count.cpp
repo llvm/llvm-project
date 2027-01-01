@@ -357,6 +357,13 @@ struct DependentEnumWithUnknownValueAndTooFewTags {
   union { int I; float F; T Other; } Data;
 };
 
+// FIXME: There are only 2 distinct values, so this should warn.
+template <typename T>
+struct DependentEnumWithArithmeticValue {
+  enum { A = 0, B = A + 1, Last = B } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
 enum ForwardDeclaredTag : int;
 
 struct ForwardDeclaredEnum { // No warnings expected
