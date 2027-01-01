@@ -173,6 +173,10 @@ infrastructure are described first, followed by tool-specific sections.
   in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
   format.
 
+- The profile that {program}`clang-tidy` collects with `-enable-check-profile`
+  now includes the time spent in the Clang Static Analyzer, listed as a single
+  `clang-static-analyzer` entry.
+
 #### New checks
 
 - New {doc}`bugprone-macro-condition
