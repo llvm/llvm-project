@@ -6,40 +6,22 @@
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for test_smul_i128
 
 define i128 @test_uadd_i128(i128 noundef %x, i128 noundef %y) {
-; CHECK-SD-LABEL: test_uadd_i128:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    adds x0, x0, x2
-; CHECK-SD-NEXT:    adcs x1, x1, x3
-; CHECK-SD-NEXT:    b.lo .LBB0_2
-; CHECK-SD-NEXT:  // %bb.1: // %if.then
-; CHECK-SD-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-SD-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-SD-NEXT:    .cfi_offset w30, -16
-; CHECK-SD-NEXT:    bl error
-; CHECK-SD-NEXT:    // kill: def $w0 killed $w0 def $x0
-; CHECK-SD-NEXT:    sxtw x0, w0
-; CHECK-SD-NEXT:    asr x1, x0, #63
-; CHECK-SD-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
-; CHECK-SD-NEXT:  .LBB0_2: // %cleanup
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: test_uadd_i128:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    adds x0, x0, x2
-; CHECK-GI-NEXT:    adcs x1, x1, x3
-; CHECK-GI-NEXT:    b.lo .LBB0_2
-; CHECK-GI-NEXT:  // %bb.1: // %if.then
-; CHECK-GI-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-GI-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -16
-; CHECK-GI-NEXT:    bl error
-; CHECK-GI-NEXT:    // kill: def $w0 killed $w0 def $x0
-; CHECK-GI-NEXT:    asr w1, w0, #31
-; CHECK-GI-NEXT:    bfi x0, x1, #32, #32
-; CHECK-GI-NEXT:    bfi x1, x1, #32, #32
-; CHECK-GI-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
-; CHECK-GI-NEXT:  .LBB0_2: // %cleanup
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: test_uadd_i128:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    adds x0, x0, x2
+; CHECK-NEXT:    adcs x1, x1, x3
+; CHECK-NEXT:    b.lo .LBB0_2
+; CHECK-NEXT:  // %bb.1: // %if.then
+; CHECK-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    .cfi_offset w30, -16
+; CHECK-NEXT:    bl error
+; CHECK-NEXT:    // kill: def $w0 killed $w0 def $x0
+; CHECK-NEXT:    sxtw x0, w0
+; CHECK-NEXT:    asr x1, x0, #63
+; CHECK-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:  .LBB0_2: // %cleanup
+; CHECK-NEXT:    ret
 entry:
   %0 = tail call { i128, i1 } @llvm.uadd.with.overflow.i128(i128 %x, i128 %y)
   %1 = extractvalue { i128, i1 } %0, 1
@@ -60,40 +42,22 @@ cleanup:
 }
 
 define i128 @test_sadd_i128(i128 noundef %x, i128 noundef %y) {
-; CHECK-SD-LABEL: test_sadd_i128:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    adds x0, x0, x2
-; CHECK-SD-NEXT:    adcs x1, x1, x3
-; CHECK-SD-NEXT:    b.vc .LBB1_2
-; CHECK-SD-NEXT:  // %bb.1: // %if.then
-; CHECK-SD-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-SD-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-SD-NEXT:    .cfi_offset w30, -16
-; CHECK-SD-NEXT:    bl error
-; CHECK-SD-NEXT:    // kill: def $w0 killed $w0 def $x0
-; CHECK-SD-NEXT:    sxtw x0, w0
-; CHECK-SD-NEXT:    asr x1, x0, #63
-; CHECK-SD-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
-; CHECK-SD-NEXT:  .LBB1_2: // %cleanup
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: test_sadd_i128:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    adds x0, x0, x2
-; CHECK-GI-NEXT:    adcs x1, x1, x3
-; CHECK-GI-NEXT:    b.vc .LBB1_2
-; CHECK-GI-NEXT:  // %bb.1: // %if.then
-; CHECK-GI-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-GI-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -16
-; CHECK-GI-NEXT:    bl error
-; CHECK-GI-NEXT:    // kill: def $w0 killed $w0 def $x0
-; CHECK-GI-NEXT:    asr w1, w0, #31
-; CHECK-GI-NEXT:    bfi x0, x1, #32, #32
-; CHECK-GI-NEXT:    bfi x1, x1, #32, #32
-; CHECK-GI-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
-; CHECK-GI-NEXT:  .LBB1_2: // %cleanup
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: test_sadd_i128:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    adds x0, x0, x2
+; CHECK-NEXT:    adcs x1, x1, x3
+; CHECK-NEXT:    b.vc .LBB1_2
+; CHECK-NEXT:  // %bb.1: // %if.then
+; CHECK-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    .cfi_offset w30, -16
+; CHECK-NEXT:    bl error
+; CHECK-NEXT:    // kill: def $w0 killed $w0 def $x0
+; CHECK-NEXT:    sxtw x0, w0
+; CHECK-NEXT:    asr x1, x0, #63
+; CHECK-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:  .LBB1_2: // %cleanup
+; CHECK-NEXT:    ret
 entry:
   %0 = tail call { i128, i1 } @llvm.sadd.with.overflow.i128(i128 %x, i128 %y)
   %1 = extractvalue { i128, i1 } %0, 1
@@ -114,40 +78,22 @@ cleanup:
 }
 
 define i128 @test_usub_i128(i128 noundef %x, i128 noundef %y) {
-; CHECK-SD-LABEL: test_usub_i128:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    subs x0, x0, x2
-; CHECK-SD-NEXT:    sbcs x1, x1, x3
-; CHECK-SD-NEXT:    b.hs .LBB2_2
-; CHECK-SD-NEXT:  // %bb.1: // %if.then
-; CHECK-SD-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-SD-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-SD-NEXT:    .cfi_offset w30, -16
-; CHECK-SD-NEXT:    bl error
-; CHECK-SD-NEXT:    // kill: def $w0 killed $w0 def $x0
-; CHECK-SD-NEXT:    sxtw x0, w0
-; CHECK-SD-NEXT:    asr x1, x0, #63
-; CHECK-SD-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
-; CHECK-SD-NEXT:  .LBB2_2: // %cleanup
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: test_usub_i128:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    subs x0, x0, x2
-; CHECK-GI-NEXT:    sbcs x1, x1, x3
-; CHECK-GI-NEXT:    b.hs .LBB2_2
-; CHECK-GI-NEXT:  // %bb.1: // %if.then
-; CHECK-GI-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-GI-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -16
-; CHECK-GI-NEXT:    bl error
-; CHECK-GI-NEXT:    // kill: def $w0 killed $w0 def $x0
-; CHECK-GI-NEXT:    asr w1, w0, #31
-; CHECK-GI-NEXT:    bfi x0, x1, #32, #32
-; CHECK-GI-NEXT:    bfi x1, x1, #32, #32
-; CHECK-GI-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
-; CHECK-GI-NEXT:  .LBB2_2: // %cleanup
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: test_usub_i128:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    subs x0, x0, x2
+; CHECK-NEXT:    sbcs x1, x1, x3
+; CHECK-NEXT:    b.hs .LBB2_2
+; CHECK-NEXT:  // %bb.1: // %if.then
+; CHECK-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    .cfi_offset w30, -16
+; CHECK-NEXT:    bl error
+; CHECK-NEXT:    // kill: def $w0 killed $w0 def $x0
+; CHECK-NEXT:    sxtw x0, w0
+; CHECK-NEXT:    asr x1, x0, #63
+; CHECK-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:  .LBB2_2: // %cleanup
+; CHECK-NEXT:    ret
 entry:
   %0 = tail call { i128, i1 } @llvm.usub.with.overflow.i128(i128 %x, i128 %y)
   %1 = extractvalue { i128, i1 } %0, 1
@@ -168,40 +114,22 @@ cleanup:
 }
 
 define i128 @test_ssub_i128(i128 noundef %x, i128 noundef %y) {
-; CHECK-SD-LABEL: test_ssub_i128:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    subs x0, x0, x2
-; CHECK-SD-NEXT:    sbcs x1, x1, x3
-; CHECK-SD-NEXT:    b.vc .LBB3_2
-; CHECK-SD-NEXT:  // %bb.1: // %if.then
-; CHECK-SD-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-SD-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-SD-NEXT:    .cfi_offset w30, -16
-; CHECK-SD-NEXT:    bl error
-; CHECK-SD-NEXT:    // kill: def $w0 killed $w0 def $x0
-; CHECK-SD-NEXT:    sxtw x0, w0
-; CHECK-SD-NEXT:    asr x1, x0, #63
-; CHECK-SD-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
-; CHECK-SD-NEXT:  .LBB3_2: // %cleanup
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: test_ssub_i128:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    subs x0, x0, x2
-; CHECK-GI-NEXT:    sbcs x1, x1, x3
-; CHECK-GI-NEXT:    b.vc .LBB3_2
-; CHECK-GI-NEXT:  // %bb.1: // %if.then
-; CHECK-GI-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-GI-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -16
-; CHECK-GI-NEXT:    bl error
-; CHECK-GI-NEXT:    // kill: def $w0 killed $w0 def $x0
-; CHECK-GI-NEXT:    asr w1, w0, #31
-; CHECK-GI-NEXT:    bfi x0, x1, #32, #32
-; CHECK-GI-NEXT:    bfi x1, x1, #32, #32
-; CHECK-GI-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
-; CHECK-GI-NEXT:  .LBB3_2: // %cleanup
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: test_ssub_i128:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    subs x0, x0, x2
+; CHECK-NEXT:    sbcs x1, x1, x3
+; CHECK-NEXT:    b.vc .LBB3_2
+; CHECK-NEXT:  // %bb.1: // %if.then
+; CHECK-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    .cfi_offset w30, -16
+; CHECK-NEXT:    bl error
+; CHECK-NEXT:    // kill: def $w0 killed $w0 def $x0
+; CHECK-NEXT:    sxtw x0, w0
+; CHECK-NEXT:    asr x1, x0, #63
+; CHECK-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:  .LBB3_2: // %cleanup
+; CHECK-NEXT:    ret
 entry:
   %0 = tail call { i128, i1 } @llvm.ssub.with.overflow.i128(i128 %x, i128 %y)
   %1 = extractvalue { i128, i1 } %0, 1
@@ -348,3 +276,6 @@ cleanup:
 }
 
 declare i32 @error()
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; CHECK-GI: {{.*}}
+; CHECK-SD: {{.*}}
