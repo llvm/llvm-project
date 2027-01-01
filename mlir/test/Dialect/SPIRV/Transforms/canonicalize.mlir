@@ -555,10 +555,10 @@ func.func @smulextended_x_0(%arg0 : i32) -> !spirv.struct<(i32, i32)> {
 // CHECK-LABEL: @smulextended_x_1
 // CHECK-SAME: (%[[ARG:.*]]: i32)
 func.func @smulextended_x_1(%arg0 : i32) -> !spirv.struct<(i32, i32)> {
-  // CHECK: %[[C0:.*]] = spirv.Constant 0
-  // CHECK: %[[RET:.*]] = spirv.CompositeConstruct %[[ARG]], %[[C0]]
-  %c0 = spirv.Constant 1 : i32
-  %0 = spirv.SMulExtended %arg0, %c0 : !spirv.struct<(i32, i32)>
+  // CHECK: %[[C1:.*]] = spirv.Constant 1 : i32
+  // CHECK: %[[RET:.*]] = spirv.SMulExtended %[[ARG]], %[[C1]] : !spirv.struct<(i32, i32)>
+  %c1 = spirv.Constant 1 : i32
+  %0 = spirv.SMulExtended %arg0, %c1 : !spirv.struct<(i32, i32)>
 
   // CHECK: return %[[RET]]
   return %0 : !spirv.struct<(i32, i32)>
