@@ -167,6 +167,9 @@ static void moveInstructionBefore(Instruction &I, BasicBlock::iterator Dest,
 
 static void foreachMemoryAccess(MemorySSA *MSSA, Loop *L,
                                 function_ref<void(Instruction *)> Fn);
+
+static bool isLoopPotentiallyPromotable(MemorySSA *MSSA, const Loop *L);
+
 using PointersAndHasReadsOutsideSet =
     std::pair<SmallSetVector<Value *, 8>, bool>;
 static SmallVector<PointersAndHasReadsOutsideSet, 0> collectPromotionCandidates(
@@ -446,7 +449,8 @@ bool LoopInvariantCodeMotion::runOnLoop(Loop *L, const LICMDependencies &Deps,
   // preheader for SSA updater, so also avoid sinking when no preheader
   // is available.
   if (!Opts.disable_licm_promotion && Preheader && L->hasDedicatedExits() &&
-      !Flags.tooManyMemoryAccesses() && !HasCoroSuspendInst) {
+      !Flags.tooManyMemoryAccesses() && !HasCoroSuspendInst &&
+      isLoopPotentiallyPromotable(MSSA, L)) {
     // Figure out the loop exits and their insertion points
     SmallVector<BasicBlock *, 8> ExitBlocks;
     L->getUniqueExitBlocks(ExitBlocks);
@@ -1988,6 +1992,17 @@ static bool isPotentiallyPromotable(const Instruction *I, const Loop *L) {
       return false;
     return !isa<ConstantData>(PtrOp) && L->isLoopInvariant(PtrOp);
   }
+  return false;
+}
+
+static bool isLoopPotentiallyPromotable(MemorySSA *MSSA, const Loop *L) {
+  for (const BasicBlock *BB : L->blocks())
+    if (const auto *Accesses = MSSA->getBlockAccesses(BB))
+      for (const auto &Access : *Accesses)
+        if (const auto *MUD = dyn_cast<MemoryUseOrDef>(&Access))
+          if (isa<StoreInst>(MUD->getMemoryInst()) &&
+              isPotentiallyPromotable(MUD->getMemoryInst(), L))
+            return true;
   return false;
 }
 
