@@ -4091,6 +4091,9 @@ struct AMDGPUDeviceTy : public GenericDeviceTy, AMDGenericDeviceTy {
     return Plugin::error(ErrorCode::UNSUPPORTED,
                          "getDeviceMemorySize:: no global pool");
   }
+  Error getDeviceFreeMemorySize(uint64_t &Value) override {
+    return getDeviceAttr(HSA_AMD_AGENT_INFO_MEMORY_AVAIL, Value);
+  }
 
   /// AMDGPU-specific function to get device attributes.
   template <typename Ty> Error getDeviceAttr(uint32_t Kind, Ty &Value) {
