@@ -40,6 +40,7 @@
 #include "lld/Common/Args.h"
 #include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/ErrorHandler.h"
+#include "lld/Common/Filesystem.h"
 #include "lld/Common/Memory.h"
 #include "lld/Common/Parallel.h"
 #include "lld/Common/Strings.h"
@@ -1394,14 +1395,8 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.mipsGotSize = args::getInteger(args, OPT_mips_got_size, 0xfff0);
   ctx.arg.mergeArmExidx =
       args.hasFlag(OPT_merge_exidx_entries, OPT_no_merge_exidx_entries, true);
-  // mmap output is slower on macOS (high system time) than write(2).
-#ifdef __APPLE__
-  bool mmapOutputDefault = false;
-#else
-  bool mmapOutputDefault = true;
-#endif
   ctx.arg.mmapOutputFile = args.hasFlag(
-      OPT_mmap_output_file, OPT_no_mmap_output_file, mmapOutputDefault);
+      OPT_mmap_output_file, OPT_no_mmap_output_file, hostPrefersMmapOutput());
   ctx.arg.nmagic = args.hasFlag(OPT_nmagic, OPT_no_nmagic, false);
   ctx.arg.nostdlib = args.hasArg(OPT_nostdlib);
   ctx.arg.oFormatBinary = isOutputFormatBinary(ctx, args);
