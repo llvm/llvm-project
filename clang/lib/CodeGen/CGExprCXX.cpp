@@ -1111,8 +1111,7 @@ void CodeGenFunction::EmitNewArrayInitializer(
     QualType AllocType = E->getAllocatedType();
     if (const ConstantArrayType *CAT = dyn_cast_or_null<ConstantArrayType>(
             AllocType->getAsArrayTypeUnsafe())) {
-      ElementTy = ConvertTypeForMem(AllocType);
-      CurPtr = CurPtr.withElementType(ElementTy);
+      CurPtr = CurPtr.withElementType(ConvertTypeForMem(AllocType));
       InitListElements *= getContext().getConstantArrayElementCount(CAT);
     }
 

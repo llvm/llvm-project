@@ -234,3 +234,20 @@ void unknown_bound_string() {
   // CHECK: call {{.*}}_Znaj(i32 noundef 6)
   // CHECK: memcpy{{.*}} i32 6,
 }
+
+#if __cplusplus >= 202002L
+// CHECKCXX20-LABEL: define{{.*}} void @_Z15multidim_fillerv
+void multidim_filler() {
+  struct Cell { int v = 7; };
+  new Cell[3][4]{};
+  // CHECKCXX20: %[[MEM:.*]] = call noalias noundef nonnull ptr @_Znaj(i32 noundef 48)
+  // CHECKCXX20: %[[END:.*]] = getelementptr inbounds i8, ptr %[[MEM]], i32 48
+  // CHECKCXX20: br label %[[LOOP:.*]]
+  // CHECKCXX20: [[LOOP]]:
+  // CHECKCXX20: %[[CUR:.*]] = phi ptr [ %[[MEM]], %{{.*}} ], [ %[[NEXT:.*]], %[[LOOP]] ]
+  // CHECKCXX20: store i32 7, ptr %{{.*}}
+  // CHECKCXX20: %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i32 4
+  // CHECKCXX20: %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[END]]
+  // CHECKCXX20: br i1 %[[DONE]],
+}
+#endif
