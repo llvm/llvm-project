@@ -23,8 +23,8 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
-#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/MemoryEffects.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramStateTrait.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
 #include "llvm/ADT/APSInt.h"
@@ -305,14 +305,10 @@ public:
                                                 ConstCFGElementRef Elem,
                                                 SVal BufV);
 
-  /// @param InvalidationTraitOperations Determine how to invlidate the
-  /// MemRegion by setting the invalidation traits. Return true to cause pointer
-  /// escape, or false otherwise.
+  /// @param AddEffect Adds the effect of the operation on the MemRegion.
   static ProgramStateRef invalidateBufferAux(
       CheckerContext &C, ProgramStateRef State, ConstCFGElementRef Elem, SVal V,
-      llvm::function_ref<bool(RegionAndSymbolInvalidationTraits &,
-                              const MemRegion *)>
-          InvalidationTraitOperations);
+      llvm::function_ref<void(MemoryEffects &, const MemRegion *)> AddEffect);
 
   static bool SummarizeRegion(raw_ostream &os, ASTContext &Ctx,
                               const MemRegion *MR);
@@ -1264,70 +1260,60 @@ bool CStringChecker::isFirstBufInBound(CheckerContext &C, ProgramStateRef State,
 ProgramStateRef CStringChecker::invalidateDestinationBufferBySize(
     CheckerContext &C, ProgramStateRef S, const Expr *BufE,
     ConstCFGElementRef Elem, SVal BufV, SVal SizeV, QualType SizeTy) {
-  auto InvalidationTraitOperations =
-      [&C, S, BufTy = BufE->getType(), BufV, SizeV,
-       SizeTy](RegionAndSymbolInvalidationTraits &ITraits, const MemRegion *R) {
-        // If destination buffer is a field region and access is in bound, do
-        // not invalidate its super region.
-        if (MemRegion::FieldRegionKind == R->getKind() &&
-            isFirstBufInBound(C, S, BufV, BufTy, SizeV, SizeTy)) {
-          ITraits.setTrait(
-              R,
-              RegionAndSymbolInvalidationTraits::TK_DoNotInvalidateSuperRegion);
-        }
-        return false;
-      };
+  auto AddEffect = [&C, S, BufTy = BufE->getType(), BufV, SizeV,
+                    SizeTy](MemoryEffects &Effects, const MemRegion *R) {
+    // If destination buffer is a field region and access is in bound, do
+    // not invalidate its super region.
+    if (MemRegion::FieldRegionKind == R->getKind() &&
+        isFirstBufInBound(C, S, BufV, BufTy, SizeV, SizeTy))
+      Effects.overwritesOnly(R);
+    else
+      Effects.overwrites(R);
+  };
 
-  return invalidateBufferAux(C, S, Elem, BufV, InvalidationTraitOperations);
+  return invalidateBufferAux(C, S, Elem, BufV, AddEffect);
 }
 
 ProgramStateRef
 CStringChecker::invalidateDestinationBufferAlwaysEscapeSuperRegion(
     CheckerContext &C, ProgramStateRef S, ConstCFGElementRef Elem, SVal BufV) {
-  auto InvalidationTraitOperations = [](RegionAndSymbolInvalidationTraits &,
-                                        const MemRegion *R) {
-    return isa<FieldRegion>(R);
+  auto AddEffect = [](MemoryEffects &Effects, const MemRegion *R) {
+    // The write may leave the field, so treat the whole object as escaped.
+    if (isa<FieldRegion>(R))
+      Effects.escapes(R);
+    else
+      Effects.overwrites(R);
   };
 
-  return invalidateBufferAux(C, S, Elem, BufV, InvalidationTraitOperations);
+  return invalidateBufferAux(C, S, Elem, BufV, AddEffect);
 }
 
 ProgramStateRef CStringChecker::invalidateDestinationBufferNeverOverflows(
     CheckerContext &C, ProgramStateRef S, ConstCFGElementRef Elem, SVal BufV) {
-  auto InvalidationTraitOperations =
-      [](RegionAndSymbolInvalidationTraits &ITraits, const MemRegion *R) {
-        if (MemRegion::FieldRegionKind == R->getKind())
-          ITraits.setTrait(
-              R,
-              RegionAndSymbolInvalidationTraits::TK_DoNotInvalidateSuperRegion);
-        return false;
-      };
+  auto AddEffect = [](MemoryEffects &Effects, const MemRegion *R) {
+    if (MemRegion::FieldRegionKind == R->getKind())
+      Effects.overwritesOnly(R);
+    else
+      Effects.overwrites(R);
+  };
 
-  return invalidateBufferAux(C, S, Elem, BufV, InvalidationTraitOperations);
+  return invalidateBufferAux(C, S, Elem, BufV, AddEffect);
 }
 
 ProgramStateRef CStringChecker::invalidateSourceBuffer(CheckerContext &C,
                                                        ProgramStateRef S,
                                                        ConstCFGElementRef Elem,
                                                        SVal BufV) {
-  auto InvalidationTraitOperations =
-      [](RegionAndSymbolInvalidationTraits &ITraits, const MemRegion *R) {
-        ITraits.setTrait(
-            R->getBaseRegion(),
-            RegionAndSymbolInvalidationTraits::TK_PreserveContents);
-        ITraits.setTrait(R,
-                         RegionAndSymbolInvalidationTraits::TK_SuppressEscape);
-        return true;
-      };
+  auto AddEffect = [](MemoryEffects &Effects, const MemRegion *R) {
+    Effects.copiesFrom(R);
+  };
 
-  return invalidateBufferAux(C, S, Elem, BufV, InvalidationTraitOperations);
+  return invalidateBufferAux(C, S, Elem, BufV, AddEffect);
 }
 
 ProgramStateRef CStringChecker::invalidateBufferAux(
     CheckerContext &C, ProgramStateRef State, ConstCFGElementRef Elem, SVal V,
-    llvm::function_ref<bool(RegionAndSymbolInvalidationTraits &,
-                            const MemRegion *)>
-        InvalidationTraitOperations) {
+    llvm::function_ref<void(MemoryEffects &, const MemRegion *)> AddEffect) {
   std::optional<Loc> L = V.getAs<Loc>();
   if (!L)
     return State;
@@ -1347,11 +1333,9 @@ ProgramStateRef CStringChecker::invalidateBufferAux(
 
     // Invalidate this region.
     const StackFrame *SF = C.getPredecessor()->getStackFrame();
-    InvalidationRequest Req(SF);
-    Req.invalidate(R);
-    if (InvalidationTraitOperations(Req.traits(), R))
-      Req.notifyPointerEscape();
-    return Req.apply(State);
+    MemoryEffects Effects(SF);
+    AddEffect(Effects, R);
+    return Effects.apply(State);
   }
 
   // If we have a non-region value by chance, just remove the binding.
