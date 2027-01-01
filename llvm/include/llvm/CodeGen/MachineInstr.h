@@ -1887,6 +1887,13 @@ public:
   /// Return true if all the implicit defs of this instruction are dead.
   LLVM_ABI bool allImplicitDefsAreDead() const;
 
+  /// Return true if another instruction reads a virtual register that this
+  /// instruction defines. A dead def doesn't count, and neither does a use by
+  /// this instruction itself, such as the input tied to a def once the
+  /// two-address pass has given them one register.
+  LLVM_ABI bool
+  hasVirtualDefUsedElsewhere(const MachineRegisterInfo &MRI) const;
+
   /// Return a valid size if the instruction is a spill instruction.
   LLVM_ABI std::optional<LocationSize>
   getSpillSize(const TargetInstrInfo *TII) const;

@@ -81,6 +81,11 @@ class PHIEliminationImpl {
   /// is killed in the BB.
   void analyzePHINodes(const MachineFunction &MF);
 
+  /// Split the edges out of an INLINEASM_BR in \p MBB that carry one of its
+  /// outputs where the register allocators can't handle them.
+  bool splitInlineAsmBrEdges(MachineFunction &MF, MachineBasicBlock &MBB,
+                             MachineLoopInfo *MLI, MachineDomTreeUpdater &MDTU);
+
   /// Split critical edges where necessary for good coalescer performance.
   bool SplitPHIEdges(MachineFunction &MF, MachineBasicBlock &MBB,
                      MachineLoopInfo *MLI, MachineDomTreeUpdater &MDTU);
@@ -252,6 +257,12 @@ bool PHIEliminationImpl::run(MachineFunction &MF) {
                              MachineDomTreeUpdater::UpdateStrategy::Lazy);
 
   bool Changed = false;
+
+  // Split the edges that an INLINEASM_BR's outputs need split. Unlike the
+  // splits below, these are needed for correctness, so they don't depend on
+  // the option or on LiveIntervals.
+  for (auto &MBB : MF)
+    Changed |= splitInlineAsmBrEdges(MF, MBB, MLI, MDTU);
 
   // Split critical edges to help the coalescer.
   if (Opts->phi_elim_edge_splitting && LIS) {
@@ -747,6 +758,62 @@ void PHIEliminationImpl::analyzePHINodes(const MachineFunction &MF) {
   }
 }
 
+/// Nothing may follow an INLINEASM_BR in its block, so a PHI's copy of one of
+/// its outputs, or an output's spill, goes in a successor instead. RegAllocFast
+/// stores a spilled output at the top of every successor, as it has no
+/// liveness to tell which ones read it, and InlineSpiller at the top of each
+/// one that the output is live into. Either store must see only the asm's def,
+/// so if an output is used, split each edge to a successor with another
+/// predecessor. Also split each edge that a PHI takes an output along, even if
+/// it isn't critical, so that the PHI's copy goes in a block of its own.
+///
+/// InlineAsmPrepare already splits a callbr's edges in IR, so this only splits
+/// edges that MIR passes have made since. There's no other way to place the
+/// copies and stores, so an edge that can't be split is a fatal error.
+bool PHIEliminationImpl::splitInlineAsmBrEdges(MachineFunction &MF,
+                                               MachineBasicBlock &MBB,
+                                               MachineLoopInfo *MLI,
+                                               MachineDomTreeUpdater &MDTU) {
+  // Both reasons to split are about an output in a virtual register. An asm
+  // without one, such as a static key, would otherwise scan the PHIs of an
+  // indirect target that many asms share once for each of them.
+  const MachineInstr *AsmBr = MBB.getInlineAsmBr();
+  if (!AsmBr || none_of(AsmBr->all_defs(), [](const MachineOperand &MO) {
+        return MO.getReg().isVirtual();
+      }))
+    return false;
+
+  // An output can only be used in its own block around a loop, which also
+  // makes it live out of the block.
+  bool HasUsedOutput = AsmBr->hasVirtualDefUsedElsewhere(*MRI);
+
+  // Find the edges first, since splitting one changes MBB's successors.
+  SmallVector<MachineBasicBlock *, 4> SplitSuccs;
+  for (MachineBasicBlock *Succ : MBB.successors()) {
+    bool NeedsSplit = HasUsedOutput && Succ->pred_size() > 1;
+    for (const MachineInstr &PHI : Succ->phis())
+      for (unsigned I = 1, E = PHI.getNumOperands(); I != E && !NeedsSplit;
+           I += 2)
+        NeedsSplit = PHI.getOperand(I + 1).getMBB() == &MBB &&
+                     AsmBr->definesRegister(PHI.getOperand(I).getReg(),
+                                            /*TRI=*/nullptr);
+
+    if (NeedsSplit)
+      SplitSuccs.push_back(Succ);
+  }
+
+  for (MachineBasicBlock *Succ : SplitSuccs) {
+    LLVM_DEBUG(dbgs() << "Splitting the edge that carries an INLINEASM_BR "
+                      << "output from " << printMBBReference(MBB) << " to "
+                      << printMBBReference(*Succ) << '\n');
+    if (!splitEdge(MF, MBB, *Succ, MLI, MDTU))
+      reportFatalInternalError(
+          "cannot split an edge that carries an INLINEASM_BR output");
+  }
+
+  return !SplitSuccs.empty();
+}
+
 bool PHIEliminationImpl::SplitPHIEdges(MachineFunction &MF,
                                        MachineBasicBlock &MBB,
                                        MachineLoopInfo *MLI,
@@ -765,6 +832,15 @@ bool PHIEliminationImpl::SplitPHIEdges(MachineFunction &MF,
       MachineBasicBlock *PreMBB = BBI->getOperand(i + 1).getMBB();
       // Is there a critical edge from PreMBB to MBB?
       if (PreMBB->succ_size() == 1)
+        continue;
+
+      // Don't split an edge to one of an INLINEASM_BR's indirect targets, not
+      // even to split every critical edge. The asm would name the new block,
+      // so nothing could remove it once the copy coalesces away, and a jump
+      // would be left in it. splitInlineAsmBrEdges() has already split each
+      // edge that carries an output, so the value comes from before the asm,
+      // and the copy can go in front of it as for any other terminator.
+      if (PreMBB->hasInlineAsmBrTo(&MBB))
         continue;
 
       // Avoid splitting backedges of loops. It would introduce small

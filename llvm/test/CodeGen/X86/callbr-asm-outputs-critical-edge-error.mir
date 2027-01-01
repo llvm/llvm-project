@@ -1,0 +1,39 @@
+# RUN: not --crash llc -mtriple=x86_64-- -passes=phi-node-elimination -o /dev/null %s 2>&1 | FileCheck %s
+
+# The asm's output is used, and its indirect target has another predecessor,
+# so PHI elimination has to split that edge. A physical register is live into
+# the indirect target, though, and an edge into such a block can't be split
+# before register allocation. Nothing else can place the output's stores, so
+# this is a fatal error.
+
+# CHECK: LLVM ERROR: cannot split an edge that carries an INLINEASM_BR output
+
+---
+name: test_unsplittable_edge
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $edi, $esi
+
+    %0:gr32 = COPY $edi
+    TEST32rr %0, %0, implicit-def $eflags
+    JCC_1 %bb.2, 4, implicit $eflags
+    JMP_1 %bb.1
+
+  bb.1:
+    successors: %bb.3, %bb.2
+    liveins: $esi
+
+    INLINEASM_BR &"", attdialect, regdef:GR32, def %1:gr32, imm, %bb.2
+    JMP_1 %bb.3
+
+  bb.2 (inlineasm-br-indirect-target):
+    liveins: $esi
+
+    $eax = COPY $esi
+    RET 0, $eax
+
+  bb.3:
+    $eax = COPY %1
+    RET 0, $eax
+...
