@@ -2561,7 +2561,7 @@ define void @memset_pattern_known(ptr addrspace(7) inreg %ptr) {
 ; CHECK-NEXT:    br label %[[LOADSTORELOOP:.*]]
 ; CHECK:       [[LOADSTORELOOP]]:
 ; CHECK-NEXT:    [[LOOP_INDEX:%.*]] = phi i32 [ 0, [[TMP0:%.*]] ], [ [[TMP4:%.*]], %[[LOADSTORELOOP]] ]
-; CHECK-NEXT:    [[DOTIDX1:%.*]] = mul nsw i32 [[LOOP_INDEX]], 256
+; CHECK-NEXT:    [[DOTIDX1:%.*]] = mul nsw i32 [[LOOP_INDEX]], 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = add i32 [[PTR_OFF]], [[DOTIDX1]]
 ; CHECK-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.v4i32(<4 x i32> splat (i32 1), ptr addrspace(8) align 16 [[PTR_RSRC]], i32 [[TMP5]], i32 0, i32 0)
 ; CHECK-NEXT:    [[DOTPART_4:%.*]] = add i32 [[TMP5]], 16
@@ -2634,7 +2634,7 @@ define void @memset_pattern_known_i64(ptr addrspace(7) inreg %ptr) {
 ; CHECK:       [[LOADSTORELOOP]]:
 ; CHECK-NEXT:    [[TMP1:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP5:%.*]], %[[LOADSTORELOOP]] ]
 ; CHECK-NEXT:    [[DOTC:%.*]] = trunc nsw i64 [[TMP1]] to i32
-; CHECK-NEXT:    [[DOTIDX1:%.*]] = mul nsw i32 [[DOTC]], 256
+; CHECK-NEXT:    [[DOTIDX1:%.*]] = mul nsw i32 [[DOTC]], 4
 ; CHECK-NEXT:    [[TMP8:%.*]] = add i32 [[PTR_OFF]], [[DOTIDX1]]
 ; CHECK-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 1, ptr addrspace(8) align 1 [[PTR_RSRC]], i32 [[TMP8]], i32 0, i32 0)
 ; CHECK-NEXT:    [[DOTPART_1:%.*]] = add i32 [[TMP8]], 4
@@ -2805,7 +2805,7 @@ define void @memset_pattern_unknown(ptr addrspace(7) inreg %ptr, i32 inreg %leng
 ; CHECK-NEXT:    br i1 [[TMP9]], label %[[LOADSTORELOOP:.*]], label %[[MEMSET_PATTERN_EXPANSION_RESIDUAL_COND:.*]]
 ; CHECK:       [[LOADSTORELOOP]]:
 ; CHECK-NEXT:    [[LOOP_INDEX:%.*]] = phi i32 [ 0, [[TMP0:%.*]] ], [ [[TMP5:%.*]], %[[LOADSTORELOOP]] ]
-; CHECK-NEXT:    [[DOTIDX1:%.*]] = mul nsw i32 [[LOOP_INDEX]], 16
+; CHECK-NEXT:    [[DOTIDX1:%.*]] = mul nsw i32 [[LOOP_INDEX]], 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = add i32 [[PTR_OFF]], [[DOTIDX1]]
 ; CHECK-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 1, ptr addrspace(8) align 1 [[PTR_RSRC]], i32 [[TMP4]], i32 0, i32 0)
 ; CHECK-NEXT:    [[DOTPART_1:%.*]] = add i32 [[TMP4]], 4

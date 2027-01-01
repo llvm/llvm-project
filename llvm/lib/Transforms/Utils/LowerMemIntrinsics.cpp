@@ -1383,7 +1383,8 @@ static void createMemSetPatternLoop(Instruction *InsertBefore, Value *DstAddr,
 
     // Fill MainLoopBB
     IRBuilder<> MainLoopBuilder(LEI.MainLoopIP);
-    Value *DstGEP = MainLoopBuilder.CreateInBoundsGEP(MainLoopType, DstAddr,
+    // The loop index counts instances of SetValue, not of MainLoopType.
+    Value *DstGEP = MainLoopBuilder.CreateInBoundsGEP(OriginalType, DstAddr,
                                                       LEI.MainLoopIndex);
     MainLoopBuilder.CreateAlignedStore(MainLoopSetValue, DstGEP, PartDstAlign,
                                        IsVolatile);
