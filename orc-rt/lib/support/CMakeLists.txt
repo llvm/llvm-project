@@ -9,32 +9,22 @@
 # include/orc-rt-internal/support/ (see support/host/CacheControl.h,
 # support/host/Errno.h and support/Environment.h).
 
-set(ORC_RT_SUPPORT_SOURCES
+# Support is always an object library: it is embedded into the libraries that
+# ship, never shipped on its own.
+add_library(orc-rt-support-objects OBJECT
   Error.cpp
   Logging.cpp
   RTTI.cpp
-  )
+)
 
 # The printf logging backend needs a runtime implementation; the none backend
 # is header-only and the os_log backend is not yet implemented.
 if(ORC_RT_LOG_BACKEND STREQUAL "printf")
-  list(APPEND ORC_RT_SUPPORT_SOURCES Logging_printf.cpp)
+  target_sources(orc-rt-support-objects PRIVATE Logging_printf.cpp)
 elseif(ORC_RT_LOG_BACKEND STREQUAL "os_log")
-  list(APPEND ORC_RT_SUPPORT_SOURCES Logging_oslog.cpp)
+  target_sources(orc-rt-support-objects PRIVATE Logging_oslog.cpp)
 endif()
 
-# Support is always an object library: it is embedded into the libraries that
-# ship, never shipped on its own.
-add_library(orc-rt-support-objects OBJECT ${ORC_RT_SUPPORT_SOURCES})
-
-set_target_properties(orc-rt-support-objects PROPERTIES
-  POSITION_INDEPENDENT_CODE ${ORC_RT_ENABLE_PIC}
-  C_VISIBILITY_PRESET hidden
-  CXX_VISIBILITY_PRESET hidden
-  VISIBILITY_INLINES_HIDDEN ON
-)
-
-target_link_libraries(orc-rt-support-objects PUBLIC orc-rt-headers)
-
-# Apply RTTI and exceptions compile flags
-target_compile_options(orc-rt-support-objects PRIVATE ${ORC_RT_COMPILE_FLAGS})
+target_link_libraries(orc-rt-support-objects
+  PUBLIC orc-rt-headers
+  PRIVATE orc-rt-compile-options)

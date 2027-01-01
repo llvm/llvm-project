@@ -12,25 +12,19 @@ include(${LLVM_COMMON_CMAKE_UTILS}/Modules/CMakePolicy.cmake
 
 project(OrcRT LANGUAGES C CXX ASM)
 
-list(INSERT CMAKE_MODULE_PATH 0
+list(PREPEND CMAKE_MODULE_PATH
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake"
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Modules"
   "${CMAKE_CURRENT_SOURCE_DIR}/../runtimes/cmake/Modules"
   "${LLVM_COMMON_CMAKE_UTILS}"
   "${LLVM_COMMON_CMAKE_UTILS}/Modules"
-  )
+)
 
 include(GNUInstallDirs)
 
-# --- C++ standard ---
-set(CMAKE_CXX_STANDARD 17 CACHE STRING "C++ standard to conform to")
-set(CMAKE_CXX_STANDARD_REQUIRED YES)
-set(CMAKE_CXX_EXTENSIONS NO)
-
-# --- C standard ---
-set(CMAKE_C_STANDARD 11 CACHE STRING "C standard to conform to")
-set(CMAKE_C_STANDARD_REQUIRED YES)
-set(CMAKE_C_EXTENSIONS NO)
+# --- Language extensions ---
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_EXTENSIONS OFF)
 
 # --- Project variables ---
 set(CMAKE_FOLDER "orc-rt")
@@ -47,8 +41,6 @@ option(ORC_RT_INCLUDE_TESTS "Build ORC-RT tests." ${LLVM_INCLUDE_TESTS})
 
 # --- Build behavior ---
 option(ORC_RT_ENABLE_ASSERTIONS "Enable assertions independent of build mode." ON)
-option(ORC_RT_ENABLE_PEDANTIC "Compile with pedantic enabled." ON)
-option(ORC_RT_ENABLE_WERROR "Fail and stop if a warning is triggered." OFF)
 
 option(ORC_RT_ENABLE_PIC "Build position-independent code." ON)
 if(NOT ORC_RT_ENABLE_PIC AND
@@ -59,70 +51,29 @@ if(NOT ORC_RT_ENABLE_PIC AND
     "position-independent.")
 endif()
 
-# --- Bedrock Library Type: SHARED / STATIC ---
-set(orc_rt_bedrock_library_types SHARED STATIC)
-set(ORC_RT_BEDROCK_LIBRARY_TYPE "STATIC" CACHE STRING
-  "Build Bedrock as SHARED or STATIC")
-set_property(CACHE ORC_RT_BEDROCK_LIBRARY_TYPE PROPERTY STRINGS
-  ${orc_rt_bedrock_library_types})
-string(TOUPPER "${ORC_RT_BEDROCK_LIBRARY_TYPE}" ORC_RT_BEDROCK_LIBRARY_TYPE)
-if(NOT ORC_RT_BEDROCK_LIBRARY_TYPE IN_LIST orc_rt_bedrock_library_types)
-  message(FATAL_ERROR "ORC_RT_BEDROCK_LIBRARY_TYPE must be one of: "
-      "${orc_rt_bedrock_library_types}")
-endif()
-if(ORC_RT_BEDROCK_LIBRARY_TYPE STREQUAL "SHARED" AND NOT ORC_RT_ENABLE_PIC)
-  message(WARNING
-    "ORC_RT_BEDROCK_LIBRARY_TYPE is SHARED, but ORC_RT_ENABLE_PIC is OFF.")
-endif()
-
-# --- Language runtime (RTTI / exceptions) ---
+# --- Language runtime (RTTI / exceptions) & common compile options ---
 option(ORC_RT_ENABLE_RTTI "Enable RTTI." ON)
 option(ORC_RT_ENABLE_EXCEPTIONS "Enable exceptions." ON)
 
-# Derive the compile flags implied by the language-runtime options.
-set(ORC_RT_COMPILE_FLAGS)
-if(MSVC OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-  if(ORC_RT_ENABLE_RTTI)
-    list(APPEND ORC_RT_COMPILE_FLAGS /GR)
-  else()
-    list(APPEND ORC_RT_COMPILE_FLAGS /GR-)
-  endif()
-
-  if(ORC_RT_ENABLE_EXCEPTIONS)
-    list(APPEND ORC_RT_COMPILE_FLAGS /EHsc)
-  else()
-    list(APPEND ORC_RT_COMPILE_FLAGS /EHs-c-)
-  endif()
-else()
-  if(ORC_RT_ENABLE_RTTI)
-    list(APPEND ORC_RT_COMPILE_FLAGS -frtti)
-  else()
-    list(APPEND ORC_RT_COMPILE_FLAGS -fno-rtti)
-  endif()
-
-  if(ORC_RT_ENABLE_EXCEPTIONS)
-    list(APPEND ORC_RT_COMPILE_FLAGS -fexceptions)
-  else()
-    list(APPEND ORC_RT_COMPILE_FLAGS -fno-exceptions)
-  endif()
-endif()
+add_library(orc-rt-compile-options INTERFACE)
+target_compile_features(orc-rt-compile-options INTERFACE cxx_std_17 c_std_11)
+target_compile_options(orc-rt-compile-options INTERFACE
+  $<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_FRONTEND_VARIANT:MSVC>,$<IF:$<BOOL:${ORC_RT_ENABLE_RTTI}>,/GR,/GR->,$<IF:$<BOOL:${ORC_RT_ENABLE_RTTI}>,-frtti,-fno-rtti>>>
+  $<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_FRONTEND_VARIANT:MSVC>,$<IF:$<BOOL:${ORC_RT_ENABLE_EXCEPTIONS}>,/EHsc,/EHs-c->,$<IF:$<BOOL:${ORC_RT_ENABLE_EXCEPTIONS}>,-fexceptions,-fno-exceptions>>>
+  $<IF:$<OR:$<C_COMPILER_FRONTEND_VARIANT:MSVC>,$<CXX_COMPILER_FRONTEND_VARIANT:MSVC>>,$<IF:$<BOOL:${ORC_RT_ENABLE_ASSERTIONS}>,/UNDEBUG,/DNDEBUG>,$<IF:$<BOOL:${ORC_RT_ENABLE_ASSERTIONS}>,-UNDEBUG,-DNDEBUG>>
+)
+target_compile_definitions(orc-rt-compile-options INTERFACE
+  $<$<PLATFORM_ID:Windows>:NOMINMAX;WIN32_LEAN_AND_MEAN>
+)
 
 # --- Target system ---
 # ORC_RT_TARGET_POSIX is ON if the target gets the shared POSIX host
 # implementation (the host/posix/ directories). Test it, rather than repeating
 # the list of POSIX systems, wherever that implementation is selected.
-if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(APPLE OR LINUX)
   set(ORC_RT_TARGET_POSIX ON)
 else()
   set(ORC_RT_TARGET_POSIX OFF)
-endif()
-
-# --- Windows compatibility ---
-if(WIN32)
-  add_compile_definitions(
-    NOMINMAX
-    WIN32_LEAN_AND_MEAN
-  )
 endif()
 
 # --- Logging ---

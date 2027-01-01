@@ -53,6 +53,10 @@ CMake docs or execute ``cmake --help-variable VARIABLE_NAME``.
 **CMAKE_CXX_COMPILER**:STRING
   The C++ compiler to use when building and testing orc-rt.
 
+**CMAKE_COMPILE_WARNING_AS_ERROR**:BOOL
+  Treat compiler warnings as errors (``-Werror`` on Clang/GCC, ``/WX`` on
+  MSVC).
+
 ## orc-rt specific options
 
 * option:: ORC_RT_ENABLE_ASSERTIONS:BOOL
@@ -60,15 +64,3 @@ CMake docs or execute ``cmake --help-variable VARIABLE_NAME``.
   **Default**: ``ON``
 
   Toggle assertions independent of the build mode.
-
-* option:: ORC_RT_ENABLE_PEDANTIC:BOOL
-
-  **Default**: ``ON``
-
-  Compile with -Wpedantic.
-
-* option:: ORC_RT_ENABLE_WERROR:BOOL
-
-  **Default**: ``ON``
-
-  Compile with -Werror
