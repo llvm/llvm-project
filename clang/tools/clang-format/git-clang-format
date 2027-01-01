@@ -501,10 +501,13 @@ def filter_by_extension(dictionary, allowed_extensions):
     allowed_extensions = frozenset(allowed_extensions)
     for filename in list(dictionary.keys()):
         # Git paths always use '/', and only the base name has an extension.
-        parts = filename.rsplit("/", 1)[-1].lower().split(".")[1:]
-        # All dot-separated suffixes, e.g. "a.pb.txt" -> {"txt", "pb.txt"}.
-        extensions = {".".join(parts[i:]) for i in range(len(parts))} or {""}
-        if extensions.isdisjoint(allowed_extensions):
+        base_name = filename.rsplit("/", 1)[-1].lower()
+        parts = base_name.split(".")[1:]
+        # For example, "a.pb.txt" has the extensions "pb.txt" and "txt".
+        extensions = [".".join(parts[i:]) for i in range(len(parts))]
+        if not extensions:
+            extensions = [""]
+        if allowed_extensions.isdisjoint(extensions):
             del dictionary[filename]
 
 
