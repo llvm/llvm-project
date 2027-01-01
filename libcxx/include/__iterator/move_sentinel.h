@@ -35,18 +35,21 @@ public:
 
   template <class _S2>
     requires convertible_to<const _S2&, _Sent>
-  constexpr move_sentinel(const move_sentinel<_S2>& __s) : __last_(__s.base()) {}
+  constexpr move_sentinel(const move_sentinel<_S2>& __s) : __last_(__s.__last_) {}
 
   template <class _S2>
     requires assignable_from<_Sent&, const _S2&>
   constexpr move_sentinel& operator=(const move_sentinel<_S2>& __s) {
-    __last_ = __s.base();
+    __last_ = __s.__last_;
     return *this;
   }
 
   [[nodiscard]] constexpr _Sent base() const { return __last_; }
 
 private:
+  template <semiregular _S2>
+  friend class move_sentinel;
+
   _Sent __last_ = _Sent();
 };
 
