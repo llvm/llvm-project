@@ -6,78 +6,72 @@
 define i128 @fold_ext_of_extload_multi_use_freeze() {
 ; CHECK-LABEL: fold_ext_of_extload_multi_use_freeze:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pushq %rbp
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    pushq %rbx
-; CHECK-NEXT:    .cfi_def_cfa_offset 24
-; CHECK-NEXT:    .cfi_offset %rbx, -24
-; CHECK-NEXT:    .cfi_offset %rbp, -16
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    .cfi_offset %rbx, -16
 ; CHECK-NEXT:    movb $0, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    leaq -{{[0-9]+}}(%rsp), %rax
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    movsbq -{{[0-9]+}}(%rsp), %rcx
+; CHECK-NEXT:    movsbl -{{[0-9]+}}(%rsp), %r10d
 ; CHECK-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movq $1, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    movq -{{[0-9]+}}(%rsp), %rdi
 ; CHECK-NEXT:    movq -{{[0-9]+}}(%rsp), %r8
-; CHECK-NEXT:    movq -{{[0-9]+}}(%rsp), %r9
-; CHECK-NEXT:    movq $-1, %rdi
+; CHECK-NEXT:    movq $-1, %rsi
+; CHECK-NEXT:    movq %rdi, %rax
+; CHECK-NEXT:    mulq %rsi
+; CHECK-NEXT:    movq %rdx, %r9
+; CHECK-NEXT:    movq %rax, %rcx
 ; CHECK-NEXT:    movq %r8, %rax
-; CHECK-NEXT:    mulq %rdi
-; CHECK-NEXT:    movq %rdx, %r10
+; CHECK-NEXT:    mulq %rsi
 ; CHECK-NEXT:    movq %rax, %rsi
-; CHECK-NEXT:    movq %r9, %rax
-; CHECK-NEXT:    mulq %rdi
-; CHECK-NEXT:    movq %rax, %rdi
-; CHECK-NEXT:    movq %r9, %r11
+; CHECK-NEXT:    movq %r8, %r11
 ; CHECK-NEXT:    shrq $63, %r11
-; CHECK-NEXT:    addq %r10, %rdi
+; CHECK-NEXT:    addq %r9, %rsi
 ; CHECK-NEXT:    adcq %rdx, %r11
-; CHECK-NEXT:    movabsq $9223372036854775807, %r10 # imm = 0x7FFFFFFFFFFFFFFF
-; CHECK-NEXT:    movq %r8, %rax
-; CHECK-NEXT:    mulq %r10
-; CHECK-NEXT:    movq %rax, %r8
-; CHECK-NEXT:    addq %rdi, %r8
-; CHECK-NEXT:    movq %rdx, %r8
-; CHECK-NEXT:    adcq $0, %r8
-; CHECK-NEXT:    sarq $63, %r8
+; CHECK-NEXT:    movabsq $9223372036854775807, %r9 # imm = 0x7FFFFFFFFFFFFFFF
+; CHECK-NEXT:    movq %rdi, %rax
+; CHECK-NEXT:    mulq %r9
+; CHECK-NEXT:    movq %rax, %rdi
+; CHECK-NEXT:    addq %rsi, %rdi
+; CHECK-NEXT:    movq %rdx, %rdi
+; CHECK-NEXT:    adcq $0, %rdi
+; CHECK-NEXT:    sarq $63, %rdi
 ; CHECK-NEXT:    movq %r11, %rbx
 ; CHECK-NEXT:    sarq $63, %rbx
-; CHECK-NEXT:    addq %rax, %rdi
-; CHECK-NEXT:    movsbl -{{[0-9]+}}(%rsp), %ebp
+; CHECK-NEXT:    addq %rax, %rsi
 ; CHECK-NEXT:    adcq %rdx, %r11
-; CHECK-NEXT:    adcq %r8, %rbx
-; CHECK-NEXT:    movq %r9, %rax
-; CHECK-NEXT:    imulq %r10
+; CHECK-NEXT:    adcq %rdi, %rbx
+; CHECK-NEXT:    movq %r8, %rax
+; CHECK-NEXT:    imulq %r9
 ; CHECK-NEXT:    addq %r11, %rax
 ; CHECK-NEXT:    adcq %rbx, %rdx
-; CHECK-NEXT:    movq %rdi, %r8
-; CHECK-NEXT:    sarq $63, %r8
-; CHECK-NEXT:    xorq %r8, %rdx
-; CHECK-NEXT:    xorq %rax, %r8
-; CHECK-NEXT:    xorl %eax, %eax
-; CHECK-NEXT:    orq %rdx, %r8
-; CHECK-NEXT:    cmovneq %rax, %rsi
-; CHECK-NEXT:    cmovneq %rax, %rdi
-; CHECK-NEXT:    movq sink@GOTPCREL(%rip), %rdx
-; CHECK-NEXT:    movq %rdi, 8(%rdx)
-; CHECK-NEXT:    movq %rsi, (%rdx)
-; CHECK-NEXT:    movq %rcx, %rdx
+; CHECK-NEXT:    movq %rsi, %rdi
+; CHECK-NEXT:    sarq $63, %rdi
+; CHECK-NEXT:    xorq %rdi, %rdx
+; CHECK-NEXT:    xorq %rax, %rdi
+; CHECK-NEXT:    xorl %r8d, %r8d
+; CHECK-NEXT:    orq %rdx, %rdi
+; CHECK-NEXT:    cmovneq %r8, %rcx
+; CHECK-NEXT:    cmovneq %r8, %rsi
+; CHECK-NEXT:    movq sink@GOTPCREL(%rip), %rax
+; CHECK-NEXT:    movq %rsi, 8(%rax)
+; CHECK-NEXT:    movq %rcx, (%rax)
+; CHECK-NEXT:    movswq %r10w, %rax
+; CHECK-NEXT:    movq %rax, %rdx
 ; CHECK-NEXT:    sarq $63, %rdx
-; CHECK-NEXT:    movzwl %bp, %esi
-; CHECK-NEXT:    subq %rsi, %rcx
+; CHECK-NEXT:    movzwl %ax, %ecx
+; CHECK-NEXT:    subq %rcx, %rax
 ; CHECK-NEXT:    sbbq $0, %rdx
-; CHECK-NEXT:    sbbq %rax, %rax
-; CHECK-NEXT:    xorq %rax, %rdx
-; CHECK-NEXT:    xorq %rax, %rcx
-; CHECK-NEXT:    subq %rax, %rcx
-; CHECK-NEXT:    sbbq %rax, %rdx
-; CHECK-NEXT:    movq %rcx, %rax
+; CHECK-NEXT:    sbbq %r8, %r8
+; CHECK-NEXT:    xorq %r8, %rdx
+; CHECK-NEXT:    xorq %r8, %rax
+; CHECK-NEXT:    subq %r8, %rax
+; CHECK-NEXT:    sbbq %r8, %rdx
 ; CHECK-NEXT:    popq %rbx
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-NEXT:    retq
   %p8 = alloca i8

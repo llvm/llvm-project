@@ -16069,7 +16069,8 @@ static SDValue tryToFoldExtOfExtload(SelectionDAG &DAG, DAGCombiner &Combiner,
                         ? ISD::isSEXTLoad(OldExtLoad)
                         : ISD::isZEXTLoad(OldExtLoad);
   if ((!isAExtLoad && !ISD::isEXTLoad(OldExtLoad)) ||
-      !ISD::isUNINDEXEDLoad(OldExtLoad) || !OldExtLoad->hasNUsesOfValue(1, 0))
+      !ISD::isUNINDEXEDLoad(OldExtLoad) || !OldExtLoad->hasNUsesOfValue(1, 0) ||
+      !N0.hasOneUse())
     return SDValue();
 
   EVT MemVT = OldExtLoad->getMemoryVT();
