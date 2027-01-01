@@ -18,6 +18,7 @@
 #include "clang/Sema/Attr.h"
 #include "clang/Sema/ParsedAttr.h"
 #include "clang/Sema/Sema.h"
+#include <variant>
 
 using namespace clang;
 
@@ -145,7 +146,7 @@ void SemaSYCL::deepTypeCheckForDevice(SourceLocation UsedAt,
       // When nullptr is discovered, this means we've gone back up a level, so
       // the history should be cleaned.
       StackForRecursion.push_back(nullptr);
-      llvm::append_range(StackForRecursion, RecDecl->fields());
+      append_range(StackForRecursion, RecDecl->fields());
     }
   } while (!StackForRecursion.empty());
 }
@@ -713,8 +714,8 @@ ExprResult BuildSYCLKernelLaunchIdExpr(Sema &SemaRef, FunctionDecl *FD,
 // The arguments are the parameters of 'FD' passed as move-eligible xvalues.
 // Returns true on error and false otherwise.
 bool BuildSYCLKernelLaunchCallArgs(Sema &SemaRef, FunctionDecl *FD,
-                                   SmallVectorImpl<Expr *> &Args,
-                                   SourceLocation Loc) {
+                                   SourceLocation Loc,
+                                   SmallVectorImpl<Expr *> &Args) {
   // The current context must be the function definition context to ensure
   // that parameter references occur within the correct scope.
   assert(SemaRef.CurContext == FD && "The current declaration context does not "
@@ -741,11 +742,11 @@ bool BuildSYCLKernelLaunchCallArgs(Sema &SemaRef, FunctionDecl *FD,
 
 // Constructs the SYCL kernel launch call.
 StmtResult BuildSYCLKernelLaunchCallStmt(Sema &SemaRef, FunctionDecl *FD,
-                                         Expr *IdExpr, SourceLocation Loc) {
+                                         SourceLocation Loc, Expr *IdExpr) {
   SmallVector<Stmt *> Stmts;
   // IdExpr may be null if name lookup failed.
   if (IdExpr) {
-    llvm::SmallVector<Expr *, 12> Args;
+    SmallVector<Expr *, 12> Args;
 
     // Establish a code synthesis context for construction of the arguments
     // for the implicit call to 'sycl_kernel_launch'.
@@ -755,7 +756,7 @@ StmtResult BuildSYCLKernelLaunchCallStmt(Sema &SemaRef, FunctionDecl *FD,
       CSC.Entity = FD;
       Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
 
-      if (BuildSYCLKernelLaunchCallArgs(SemaRef, FD, Args, Loc))
+      if (BuildSYCLKernelLaunchCallArgs(SemaRef, FD, Loc, Args))
         return StmtError();
     }
 
@@ -837,14 +838,15 @@ private:
   FunctionDecl *FD;
 };
 
-OutlinedFunctionDecl *BuildSYCLKernelEntryPointOutline(Sema &SemaRef,
-                                                       FunctionDecl *FD,
-                                                       CompoundStmt *Body) {
-  using ParmDeclMap = OutlinedFunctionDeclBodyInstantiator::ParmDeclMap;
-  ParmDeclMap ParmMap;
-
+DeclResult BuildSYCLKernelEntryPointOutline(Sema &SemaRef, FunctionDecl *FD,
+                                            CompoundStmt *Body) {
   OutlinedFunctionDecl *OFD = OutlinedFunctionDecl::Create(
       SemaRef.getASTContext(), FD, FD->getNumParams());
+
+  // Create a map from the function parameters to the replacement set of
+  // implicit parameters that will substitute for them in the outlined function
+  // declaration.
+  OutlinedFunctionDeclBodyInstantiator::ParmDeclMap ParmMap;
   unsigned i = 0;
   for (ParmVarDecl *PVD : FD->parameters()) {
     ImplicitParamDecl *IPD = ImplicitParamDecl::Create(
@@ -864,117 +866,140 @@ OutlinedFunctionDecl *BuildSYCLKernelEntryPointOutline(Sema &SemaRef,
   return OFD;
 }
 
+using SubobjectAccessNode =
+    std::variant<const ParmVarDecl *, const CXXBaseSpecifier *,
+                 const FieldDecl *>;
+
 class KernelParamsChecker : public ConstSubobjectVisitor<KernelParamsChecker> {
+  friend SubobjectVisitorAccess;
+
   SemaSYCL &SemaSYCLRef;
+  SmallVector<SubobjectAccessNode, 4> SubobjectAccessPath;
   bool IsValid = true;
-  using ObjectAccess =
-      llvm::PointerUnion<const ParmVarDecl *, const CXXBaseSpecifier *,
-                         const FieldDecl *>;
-  SmallVector<ObjectAccess, 4> ObjectAccessPath;
-
-  void emitObjectAccessPathNotes() {
-    for (auto Parent : llvm::reverse(ObjectAccessPath)) {
-      if (auto *FD = dyn_cast<const FieldDecl *>(Parent)) {
-        const CXXRecordDecl *ParentRD = cast<CXXRecordDecl>(FD->getParent());
-        if (ParentRD->isLambda()) {
-          SemaSYCLRef.Diag(ParentRD->getLocation(), diag::note_within_capture)
-              << ParentRD->getCapture(FD->getFieldIndex())->getCapturedVar();
-        } else {
-          SemaSYCLRef.Diag(ParentRD->getLocation(),
-                           diag::note_within_field_of_type)
-              << ParentRD;
-        }
-      } else if (auto *BS = dyn_cast<const CXXBaseSpecifier *>(Parent)) {
-        CXXRecordDecl *RD = BS->getType()->getAsCXXRecordDecl();
-        assert(RD);
-        SemaSYCLRef.Diag(BS->getBeginLoc(), diag::note_within_base_of_type)
-            << RD;
-      } else {
-        auto *Param = cast<const ParmVarDecl *>(Parent);
-        SemaSYCLRef.Diag(Param->getBeginLoc(), diag::note_within_param_of_type)
-            << Param << Param->getType();
-      }
-    }
-  }
-
-public:
-  KernelParamsChecker(SemaSYCL &SR, SourceLocation Loc)
-      : ConstSubobjectVisitor<KernelParamsChecker>(SR.getASTContext()),
-        SemaSYCLRef(SR) {}
-
-  void checkParameter(const ParmVarDecl *PVD) {
-    QualType ParamTy = PVD->getType();
-    if (PVD->isInvalidDecl() ||
-        (ParamTy->isReferenceType() &&
-         SemaSYCLRef.SemaRef.RequireCompleteType(
-             PVD->getLocation(), ParamTy.getNonReferenceType(),
-             diag::err_typecheck_decl_incomplete_type))) {
-      IsValid = false;
-      return;
-    }
-
-    ObjectAccessPath.push_back(PVD);
-    // Check the immediate type of the parameter.
-    if (checkType(ParamTy)) {
-      // If type checking wasn't short circuited, visit subobjects to check
-      // them.
-      visit(ParamTy);
-    }
-    ObjectAccessPath.pop_back();
-    assert(ObjectAccessPath.empty());
-  }
 
   bool visitBaseSpecifierPre(const CXXBaseSpecifier *BS) {
-    ObjectAccessPath.push_back(BS);
+    SubobjectAccessPath.push_back(BS);
     return checkType(BS->getType());
+  }
+  void visitBaseSpecifierPost(const CXXBaseSpecifier *BS) {
+    SubobjectAccessPath.pop_back();
   }
 
   bool visitFieldDeclPre(const FieldDecl *FD) {
-    ObjectAccessPath.push_back(FD);
+    SubobjectAccessPath.push_back(FD);
     return checkType(FD->getType());
   }
-
-  // Returns true if subobjects should be visited and false otherwise.
-  bool checkType(QualType Ty) {
-    if (Ty->isReferenceType()) {
-      auto DirectParent = ObjectAccessPath.back();
-      // Reference cannot be a base, so just assume we came via a FieldDecl.
-      if (isa<const ParmVarDecl *>(DirectParent)) {
-        // If reference is a kernel parameter, there is nothing to do. We allow
-        // references in direct kernel parameters for better performance of the
-        // host code and we eliminate them when building actual kernel.
-        return true;
-      }
-
-      auto *DirectFieldParent = cast<const FieldDecl *>(DirectParent);
-      SemaSYCLRef.Diag(DirectFieldParent->getLocation(),
-                       diag::err_bad_kernel_param_type)
-          << DirectFieldParent->getType();
-      emitObjectAccessPathNotes();
-
-      // Don't visit the type of the reference since any further invalid
-      // kernel parameter types contained within the referenced type
-      // might not be relevant once the programmer addresses the
-      // invalid use of a reference.
-      IsValid = false;
-      return false;
-    }
-    return true;
+  void visitFieldDeclPost(const FieldDecl *FD) {
+    SubobjectAccessPath.pop_back();
   }
 
-  void visitFieldDeclPost(const FieldDecl *FD) { ObjectAccessPath.pop_back(); }
-  void visitBaseSpecifierPost(const CXXBaseSpecifier *BS) {
-    ObjectAccessPath.pop_back();
-  }
+  // Checks whether the specified type is permitted for the type of a kernel
+  // parameter or a subobject of one. Returns true if subobjects should be
+  // visited and false otherwise.
+  bool checkType(QualType Ty);
 
-  bool isInvalid() { return !IsValid; }
+  // Helper function that emits diagnostic notes elucidating the access path
+  // from a kernel parameter to a subobject for which a diagnostic was issued.
+  void emitSubobjectAccessPathNotes() const;
+
+  void checkParameter(const ParmVarDecl *PVD);
+
+public:
+  KernelParamsChecker(SemaSYCL &SR)
+      : ConstSubobjectVisitor<KernelParamsChecker>(SR.getASTContext()),
+        SemaSYCLRef(SR) {}
+
+  // Checks parameters and issues diagnostics for any subobjects that have
+  // a type that is not permitted. Returns true if parameter validation was
+  // successful and false if any diagnostics were issued.
+  bool checkParameters(ArrayRef<ParmVarDecl *> Params);
 };
 
-bool verifyKernelParams(FunctionDecl *FD, SemaSYCL &SemaSYCLRef) {
-  KernelParamsChecker KAC(SemaSYCLRef, FD->getLocation());
-  for (auto Param : FD->parameters())
-    KAC.checkParameter(Param);
-  return KAC.isInvalid();
+bool KernelParamsChecker::checkType(QualType Ty) {
+  if (Ty->isReferenceType()) {
+    auto &DirectParent = SubobjectAccessPath.back();
+    // Reference cannot be a base, so just assume we came via a FieldDecl.
+    if (std::holds_alternative<const ParmVarDecl *>(DirectParent)) {
+      // If reference is a kernel parameter, there is nothing to do. We allow
+      // references in direct kernel parameters for better performance of the
+      // host code and we eliminate them when building actual kernel.
+      return true;
+    }
+
+    assert(std::holds_alternative<const FieldDecl *>(DirectParent));
+    auto *DirectFieldParent = std::get<const FieldDecl *>(DirectParent);
+    SemaSYCLRef.Diag(DirectFieldParent->getLocation(),
+                     diag::err_bad_kernel_param_type)
+        << DirectFieldParent->getType();
+    emitSubobjectAccessPathNotes();
+
+    // Don't visit the type of the reference since any further invalid
+    // kernel parameter types contained within the referenced type
+    // might not be relevant once the programmer addresses the
+    // invalid use of a reference.
+    IsValid = false;
+    return false;
+  }
+  return true;
+}
+
+void KernelParamsChecker::checkParameter(const ParmVarDecl *PVD) {
+  // Kernel parameters are checked when generating the offload kernel entry
+  // point function. At that point, all parameter types must be complete types,
+  // including parameters of reference type.
+  QualType ParamTy = PVD->getType();
+  if (PVD->isInvalidDecl() ||
+      (ParamTy->isReferenceType() &&
+       SemaSYCLRef.SemaRef.RequireCompleteType(
+           PVD->getLocation(), ParamTy.getNonReferenceType(),
+           diag::err_typecheck_decl_incomplete_type))) {
+    IsValid = false;
+    return;
+  }
+
+  SubobjectAccessPath.push_back(PVD);
+  // Check the immediate type of the parameter.
+  if (checkType(ParamTy)) {
+    // If type checking wasn't short circuited, visit subobjects to check
+    // them.
+    visit(ParamTy);
+  }
+  SubobjectAccessPath.pop_back();
+
+  assert(SubobjectAccessPath.empty());
+}
+
+bool KernelParamsChecker::checkParameters(ArrayRef<ParmVarDecl *> Params) {
+  IsValid = true;
+  for (auto *P : Params)
+    checkParameter(P);
+  return IsValid;
+}
+
+void KernelParamsChecker::emitSubobjectAccessPathNotes() const {
+  for (auto &SAN : reverse(SubobjectAccessPath)) {
+    if (auto *PD = std::get_if<const ParmVarDecl *>(&SAN)) {
+      SemaSYCLRef.Diag((*PD)->getBeginLoc(), diag::note_within_param_of_type)
+          << (*PD) << (*PD)->getType();
+    } else if (auto *BS = std::get_if<const CXXBaseSpecifier *>(&SAN)) {
+      CXXRecordDecl *RD = (*BS)->getType()->getAsCXXRecordDecl();
+      assert(RD);
+      SemaSYCLRef.Diag((*BS)->getBeginLoc(), diag::note_within_base_of_type)
+          << RD;
+    } else {
+      assert(std::holds_alternative<const FieldDecl *>(SAN));
+      auto *FD = std::get<const FieldDecl *>(SAN);
+      const CXXRecordDecl *ParentRD = cast<CXXRecordDecl>(FD->getParent());
+      if (ParentRD->isLambda()) {
+        SemaSYCLRef.Diag(ParentRD->getLocation(), diag::note_within_capture)
+            << ParentRD->getCapture(FD->getFieldIndex())->getCapturedVar();
+      } else {
+        SemaSYCLRef.Diag(ParentRD->getLocation(),
+                         diag::note_within_field_of_type)
+            << ParentRD;
+      }
+    }
+  }
 }
 
 /// BuildResolvedSYCLKernelCallStmt builds a SYCLKernelCallStmt to serve as
@@ -1009,27 +1034,30 @@ StmtResult BuildResolvedSYCLKernelCallStmt(
   assert(declaresSameEntity(SKI.getKernelEntryPointDecl(), FD) &&
          "SYCL kernel name conflict");
 
-  if (verifyKernelParams(FD, SemaRef.SYCL()))
+  // Check the function parameters for invalid parameter types.
+  KernelParamsChecker KPC(SemaRef.SYCL());
+  if (!KPC.checkParameters(FD->parameters()))
     return StmtError();
 
   // Inject an explicit specialization definition for a specialization
   // of __sycl_kernel_info parameterized by the kernel name type.
   BuildSYCLKernelInfoClassSpecializationDefn(SemaRef, SKI.getKernelNameType());
 
-  // Build the outline of the synthesized device entry point function.
-  OutlinedFunctionDecl *OFD =
-      BuildSYCLKernelEntryPointOutline(SemaRef, FD, Body);
-  assert(OFD);
-
   // Build the host kernel launch statement. An appropriate source location
   // is required to emit diagnostics.
   SourceLocation Loc = Body->getLBracLoc();
   StmtResult LaunchResult = BuildSYCLKernelLaunchCallStmt(
-      SemaRef, FD, ASTFragments.KernelLaunchIdExpr, Loc);
+      SemaRef, FD, Loc, ASTFragments.KernelLaunchIdExpr);
   if (LaunchResult.isInvalid())
     return StmtError();
 
-  Stmt *NewBody = new (Ctx) SYCLKernelCallStmt(Body, LaunchResult.get(), OFD);
+  // Build the outline of the synthesized device entry point function.
+  DeclResult OFD = BuildSYCLKernelEntryPointOutline(SemaRef, FD, Body);
+  if (OFD.isInvalid())
+    return StmtError();
+
+  Stmt *NewBody = new (Ctx) SYCLKernelCallStmt(
+      Body, LaunchResult.get(), cast<OutlinedFunctionDecl>(OFD.get()));
 
   return NewBody;
 }
