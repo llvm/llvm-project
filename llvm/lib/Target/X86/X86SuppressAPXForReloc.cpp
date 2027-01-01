@@ -168,41 +168,39 @@ static bool handleNDDOrNFInstructions(MachineFunction &MF,
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
       unsigned Opcode = MI.getOpcode();
-      switch (Opcode) {
-      case X86::ADD64rm_NF:
-      case X86::ADD64mr_NF_ND:
-      case X86::ADD64rm_NF_ND: {
-        int MemOpNo = X86II::getMemoryOperandIdx(MI.getDesc());
-        assert(MemOpNo >= 0 && "Expected a memory operand");
-        const MachineOperand &MO = MI.getOperand(X86::AddrDisp + MemOpNo);
-        if (MO.getTargetFlags() == X86II::MO_GOTTPOFF)
-          llvm_unreachable("Unexpected NF instruction!");
-        break;
+      // An NF instruction cannot be rewritten back, as the flags may be live.
+      // getNFVariantIfClobberRemovable() does not form one that accesses a GOT
+      // slot, and foldMemoryOperandImpl() does not fold a GOT load into one.
+      assert(!((MI.getDesc().TSFlags & X86II::EVEX_NF) &&
+               hasGOTRelocMemOperand(MI)) &&
+             "Unexpected NF instruction with relocation!");
+      // An EVEX GOT access gets a plain GOTPCREL, which the linker cannot
+      // relax, or a GOTTPOFF that a linker without APX relocation support
+      // mishandles; rewrite it to the legacy two-address form, with the
+      // destination kept out of the EGPRs.
+      if (isALUrmNDDWithGOTReloc(MI)) {
+        LLVM_DEBUG(dbgs() << "Transform instruction with relocation type:\n  "
+                          << MI);
+        // Take the class from the operand, not the source register, which
+        // may be a physical register or a subregister of a wider one. The
+        // COPY takes over the source with its flags and subregister.
+        MachineOperand &Src = MI.getOperand(1);
+        Register Reg = MRI->createVirtualRegister(
+            ST.getRegisterInfo()->constrainRegClassToNonRex2(
+                TII->getRegClass(MI.getDesc(), 1)));
+        [[maybe_unused]] MachineInstrBuilder CopyMIB =
+            BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(TargetOpcode::COPY),
+                    Reg)
+                .add(Src);
+        Src.ChangeToRegister(Reg, /*isDef=*/false);
+        MI.setDesc(TII->get(X86::getNonNDVariant(Opcode)));
+        suppressEGPRRegClassInRegAndUses(MRI, MI, ST, 0);
+        MI.tieOperands(0, 1);
+        LLVM_DEBUG(dbgs() << "to:\n  " << *CopyMIB << "\n");
+        LLVM_DEBUG(dbgs() << "  " << MI << "\n");
+        continue;
       }
-      case X86::ADD64rm_ND: {
-        int MemOpNo = X86II::getMemoryOperandIdx(MI.getDesc());
-        assert(MemOpNo >= 0 && "Expected a memory operand");
-        const MachineOperand &MO = MI.getOperand(X86::AddrDisp + MemOpNo);
-        if (MO.getTargetFlags() == X86II::MO_GOTTPOFF ||
-            MO.getTargetFlags() == X86II::MO_GOTPCREL) {
-          LLVM_DEBUG(dbgs() << "Transform instruction with relocation type:\n  "
-                            << MI);
-          Register Reg = MRI->createVirtualRegister(&X86::GR64_NOREX2RegClass);
-          [[maybe_unused]] MachineInstrBuilder CopyMIB =
-              BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(TargetOpcode::COPY),
-                      Reg)
-                  .addReg(MI.getOperand(1).getReg());
-          MI.getOperand(1).setReg(Reg);
-          const MCInstrDesc &NewDesc = TII->get(X86::ADD64rm);
-          MI.setDesc(NewDesc);
-          suppressEGPRRegClassInRegAndUses(MRI, MI, ST, 0);
-          MI.tieOperands(0, 1);
-          LLVM_DEBUG(dbgs() << "to:\n  " << *CopyMIB << "\n");
-          LLVM_DEBUG(dbgs() << "  " << MI << "\n");
-        }
-        break;
-      }
-      case X86::ADD64mr_ND: {
+      if (Opcode == X86::ADD64mr_ND) {
         int MemRefBegin = X86II::getMemoryOperandNo(MI.getDesc().TSFlags);
         const MachineOperand &MO = MI.getOperand(MemRefBegin + X86::AddrDisp);
         if (MO.getTargetFlags() == X86II::MO_GOTTPOFF) {
@@ -235,8 +233,6 @@ static bool handleNDDOrNFInstructions(MachineFunction &MF,
           LLVM_DEBUG(dbgs() << "to:\n  " << *CopyMIB << "\n");
           LLVM_DEBUG(dbgs() << "  " << *NewMIB << "\n");
         }
-        break;
-      }
       }
     }
   }
