@@ -25046,6 +25046,9 @@ static SDValue LowerVSETCC(SDValue Op, const X86Subtarget &Subtarget,
              (Num == 32 && (EltVT == MVT::f16 || EltVT == MVT::bf16)));
 #endif
       Opc = IsStrict ? X86ISD::STRICT_CMPM : X86ISD::CMPM;
+    } else if (EltVT == MVT::bf16 || EltVT == MVT::f16) {
+      // TODO: Improve vXbf16/vXf16 handling.
+      return SDValue();
     } else {
       Opc = IsStrict ? X86ISD::STRICT_CMPP : X86ISD::CMPP;
       // The SSE/AVX packed FP comparison nodes are defined with a
