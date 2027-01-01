@@ -1,4 +1,18 @@
-// RUN: %clang_cc1 -emit-llvm < %s | grep puts | count 4
+// RUN: %clang_cc1 -emit-llvm < %s | FileCheck %s
+
+// CHECK-LABEL: @a(
+// CHECK: call {{.*}}i32 @puts(ptr noundef @{{.*}})
+// CHECK-NOT: puts
+// CHECK: ret i32
+// CHECK: declare {{.*}}i32 @puts(ptr noundef)
+
+// CHECK-LABEL: @b(
+// CHECK: call {{.*}}i32 @puts(ptr noundef @{{.*}})
+// CHECK-NOT: puts
+
+// CHECK-LABEL: @c(
+// CHECK: call {{.*}}i32 @puts(ptr noundef @{{.*}})
+// CHECK-NOT: puts
 
 int puts(const char *);
 

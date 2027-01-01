@@ -1,5 +1,7 @@
-// RUN: %clang_cc1 -fobjc-gc -emit-llvm -o %t %s
-// RUN: grep objc_assign_ivar %t | count 6
+// RUN: %clang_cc1 -fobjc-gc -emit-llvm -o - %s | FileCheck %s
+
+// CHECK-COUNT-6: objc_assign_ivar
+// CHECK-NOT: objc_assign_ivar
 
 // PR13820
 // REQUIRES: LP64

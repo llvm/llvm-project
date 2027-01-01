@@ -1,5 +1,10 @@
-// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o %t %s
-// RUN: grep -F '@objc_assign_ivar' %t  | count 14
+// RUN: %clang_cc1 -triple x86_64-apple-darwin10 -fobjc-runtime=macosx-fragile-10.5 -fobjc-gc -emit-llvm -o - %s | FileCheck %s
+
+// CHECK-LABEL: @testIvars(
+// CHECK: call ptr @objc_assign_ivar(ptr %{{.*}}, ptr %{{.*}}, i64 %ivar.offset)
+// CHECK-COUNT-12: call ptr @objc_assign_ivar(ptr %{{.*}}, ptr %{{.*}}, i64 %ivar.offset{{[0-9]+}})
+// CHECK: declare ptr @objc_assign_ivar(ptr, ptr, i64)
+// CHECK-NOT: @objc_assign_ivar
 
 typedef struct {
   id  element;

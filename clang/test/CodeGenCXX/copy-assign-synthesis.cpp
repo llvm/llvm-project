@@ -1,5 +1,6 @@
-// RUN: %clang_cc1 -emit-llvm -o %t %s
-// RUN: not grep "_ZN1XaSERK1X" %t
+// RUN: %clang_cc1 -emit-llvm -o - %s | FileCheck %s
+
+// CHECK-NOT: _ZN1XaSERK1X
 
 extern "C" int printf(...);
 

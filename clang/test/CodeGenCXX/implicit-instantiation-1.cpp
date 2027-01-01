@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -emit-llvm -triple %itanium_abi_triple %s -o %t
+// RUN: %clang_cc1 -emit-llvm -triple %itanium_abi_triple %s -o - | FileCheck --implicit-check-not=linkonce_odr %s
 
 template<typename T>
 struct X {
@@ -11,17 +11,14 @@ struct X {
 };
 
 void foo(X<int> &xi, X<float> *xfp, int i, float f) {
-  // RUN: grep "linkonce_odr.*_ZN1XIiE1fEi" %t | count 1
+  // CHECK: linkonce_odr{{.*}}@_ZN1XIiE1fEi(
   xi.f(i);
-  
-  // RUN: grep "linkonce_odr.*_ZN1XIiE1gEi" %t | count 1
+
+  // CHECK: linkonce_odr{{.*}}@_ZN1XIiE1gEi(
   xi.g(f);
-  
-  // RUN: grep "linkonce_odr.*_ZN1XIfE1fEf" %t | count 1
+
+  // CHECK: linkonce_odr{{.*}}@_ZN1XIfE1fEf(
   xfp->f(f);
-  
-  // RUN: not grep "linkonce_odr.*_ZN1XIfE1hEf" %t
-  
 }
 
 

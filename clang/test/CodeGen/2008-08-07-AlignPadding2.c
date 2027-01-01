@@ -1,4 +1,8 @@
-/* RUN: %clang_cc1 %s -emit-llvm -o - | grep zeroinitializer | count 1
+/* RUN: %clang_cc1 %s -emit-llvm -o - | FileCheck %s
+
+// CHECK: %struct.OptionDef = type { ptr, i32, %union.anon }
+// CHECK: @options = {{.*}}constant [3 x %struct.OptionDef] [%struct.OptionDef { ptr @{{.*}}, i32 0, %union.anon { i32 3 } }, %struct.OptionDef { ptr @{{.*}}, i32 0, %union.anon { i32 4 } }, %struct.OptionDef zeroinitializer]
+// CHECK-NOT: zeroinitializer
 
 The FE must not generate padding here between array elements.  PR 2533. */
 

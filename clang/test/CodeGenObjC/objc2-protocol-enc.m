@@ -1,8 +1,13 @@
-// RUN: %clang_cc1 -triple=i686-apple-darwin9 -emit-llvm -o %t %s
-// RUN: grep -e "T@\\\22<X>\\\22" %t
-// RUN: grep -e "T@\\\22<X><Y>\\\22" %t
-// RUN: grep -e "T@\\\22<X><Y><Z>\\\22" %t
-// RUN: grep -e "T@\\\22Foo<X><Y><Z>\\\22" %t
+// RUN: %clang_cc1 -triple=i686-apple-darwin9 -emit-llvm -o - %s | FileCheck %s
+
+// CHECK: c"T@\22<X>\22,C\00"
+// CHECK: c"T@\22<X><Y>\22,C\00"
+// CHECK: c"T@\22<X><Y><Z>\22,C\00"
+// CHECK: c"T@\22Foo<X><Y><Z>\22,C\00"
+// CHECK: c"T@\22<X>\22,C,D\00"
+// CHECK: c"T@\22<X><Y>\22,C,D\00"
+// CHECK: c"T@\22<X><Y><Z>\22,C,D\00"
+// CHECK: c"T@\22Foo<X><Y><Z>\22,C,D\00"
 
 @protocol X, Y, Z;
 @class Foo;
