@@ -46,7 +46,8 @@ void test1(std::basic_string_view<CharT> sv, std::size_t n, size_t pos) {
     }
 #endif
   } else {
-    sv.copy(dest1, n, pos);
+    const std::size_t copied = sv.copy(dest1, n, pos);
+    assert(copied == rlen);
     std::copy_n(sv.begin() + pos, rlen, dest2);
     for (std::size_t i = 0; i <= rlen; ++i)
       assert(dest1[i] == dest2[i]);
@@ -63,6 +64,7 @@ void test(const CharT* s) {
 
   test1(sv1, 0, 0);
   test1(sv1, 1, 0);
+  test1(sv1, 1, sv1.size());
   test1(sv1, 20, 0);
   test1(sv1, sv1.size(), 0);
   test1(sv1, 20, string_view_t::npos);
@@ -83,8 +85,10 @@ template <typename CharT>
 TEST_CONSTEXPR_CXX20 bool test_constexpr_copy(const CharT* abcde, const CharT* ghijk, const CharT* bcdjk) {
   CharT buf[6] = {};
   std::basic_string_view<CharT> lval(ghijk);
-  lval.copy(buf, 6);
-  std::basic_string_view<CharT>(abcde).copy(buf, 3, 1);
+  const std::size_t first = lval.copy(buf, 6);
+  assert(first == 5);
+  const std::size_t second = std::basic_string_view<CharT>(abcde).copy(buf, 3, 1);
+  assert(second == 3);
   assert(std::basic_string_view<CharT>(buf) == bcdjk);
   return true;
 }
