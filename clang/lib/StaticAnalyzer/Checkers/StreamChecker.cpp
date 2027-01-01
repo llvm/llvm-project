@@ -890,11 +890,9 @@ overwriteBufferElements(ProgramStateRef State, const CallEvent &Call,
         RegionManager.getElementRegion(ElemType, Index, Buffer, Ctx);
     Req.invalidate(Element).doNotInvalidateSuperRegion(Element);
   }
-  // FIXME: Reading into the buffer should not invalidate the globals, and the
-  // whole-buffer fallback (overwriteArgs) does not do that either.
-  // Passing the call to the region changes is probably not intended either.
-  Req.invalidateGlobalsVisibleToCall().passCallToRegionChanges();
-  return Req.apply(State);
+  // Passing the call lets checkers like MoveChecker forget only the elements
+  // read, instead of the whole buffer.
+  return Req.passCallToRegionChanges().apply(State);
 }
 
 /// The objects that the arguments at \p Args point to get unknown contents.
