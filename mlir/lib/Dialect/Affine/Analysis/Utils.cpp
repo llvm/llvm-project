@@ -1161,6 +1161,10 @@ std::optional<bool> ComputationSliceState::isMaximal() const {
     // computed so we don't know if the slice is maximal.
     return std::nullopt;
 
+  // Align the symbols of the two systems so that the same symbol is at the same
+  // position in both.
+  srcConstraints.mergeSymbolVars(sliceConstraints);
+
   // Compute the difference between the src loop nest and the slice integer
   // sets.
   PresburgerSet srcSet(srcConstraints);
