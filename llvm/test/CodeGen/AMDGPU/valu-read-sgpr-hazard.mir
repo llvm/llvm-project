@@ -15,6 +15,9 @@
   bb:
     ret void
   }
+  define amdgpu_gs void @hazard_getpc_rel64() { ret void }
+  define amdgpu_gs void @hazard_getpc_sext_mov() { ret void }
+  define amdgpu_gs void @hazard_getpc_sub() { ret void }
   define amdgpu_gs void @hazard_vcc1() { ret void }
   define amdgpu_gs void @hazard_vcc2() { ret void }
   define amdgpu_gs void @hazard_vcc3() { ret void }
@@ -170,6 +173,82 @@ body:            |
     }
 
   bb.1 (%ir-block.bb):
+    S_ENDPGM 0
+...
+
+---
+name:            hazard_getpc_rel64
+body:            |
+  bb.0:
+    liveins: $sgpr0, $vgpr1, $vgpr2
+    ; GCN-LABEL: name: hazard_getpc_rel64
+    ; GCN: liveins: $sgpr0, $vgpr1, $vgpr2
+    ; GCN-NEXT: {{  $}}
+    ; GCN-NEXT: $vgpr1 = V_CNDMASK_B32_e64 0, $vgpr1, 0, $vgpr2, $sgpr0, implicit $exec
+    ; GCN-NEXT: BUNDLE implicit-def $sgpr0_sgpr1 {
+    ; GCN-NEXT:   $sgpr0_sgpr1 = S_GETPC_B64
+    ; GCN-NEXT:   S_WAITCNT_DEPCTR .SaSdst_0
+    ; GCN-NEXT:   $sgpr0_sgpr1 = S_ADD_U64 $sgpr0_sgpr1, target-flags(amdgpu-rel64) @mem + 8
+    ; GCN-NEXT: }
+    ; GCN-NEXT: S_ENDPGM 0
+    $vgpr1 = V_CNDMASK_B32_e64 0, $vgpr1, 0, $vgpr2, $sgpr0, implicit $exec
+    BUNDLE implicit-def $sgpr0_sgpr1 {
+      $sgpr0_sgpr1 = S_GETPC_B64
+      $sgpr0_sgpr1 = S_ADD_U64 $sgpr0_sgpr1, target-flags(amdgpu-rel64) @mem + 4
+    }
+    S_ENDPGM 0
+...
+
+---
+name:            hazard_getpc_sext_mov
+body:            |
+  bb.0:
+    liveins: $scc, $sgpr0, $sgpr1, $sgpr4, $sgpr5, $vgpr1, $vgpr2
+    ; GCN-LABEL: name: hazard_getpc_sext_mov
+    ; GCN: liveins: $scc, $sgpr0, $sgpr1, $sgpr4, $sgpr5, $vgpr1, $vgpr2
+    ; GCN-NEXT: {{  $}}
+    ; GCN-NEXT: $vgpr1 = V_CNDMASK_B32_e64 0, $vgpr1, 0, $vgpr2, $sgpr0, implicit $exec
+    ; GCN-NEXT: BUNDLE implicit-def $sgpr0_sgpr1, implicit-def $sgpr4_sgpr5 {
+    ; GCN-NEXT:   $sgpr0_sgpr1 = S_GETPC_B64
+    ; GCN-NEXT:   S_WAITCNT_DEPCTR .SaSdst_0
+    ; GCN-NEXT:   $sgpr1 = S_SEXT_I32_I16 $sgpr1
+    ; GCN-NEXT:   S_WAITCNT_DEPCTR .SaSdst_0
+    ; GCN-NEXT:   $sgpr4_sgpr5 = S_MOV_B64 $sgpr0_sgpr1
+    ; GCN-NEXT:   $sgpr4 = S_ADD_U32 $sgpr4, target-flags(amdgpu-rel32-lo) @mem + 20, implicit-def $scc
+    ; GCN-NEXT:   $sgpr5 = S_ADDC_U32 $sgpr5, target-flags(amdgpu-rel32-hi) @mem + 28, implicit-def $scc, implicit $scc
+    ; GCN-NEXT: }
+    ; GCN-NEXT: S_ENDPGM 0
+    $vgpr1 = V_CNDMASK_B32_e64 0, $vgpr1, 0, $vgpr2, $sgpr0, implicit $exec
+    BUNDLE implicit-def $sgpr0_sgpr1, implicit-def $sgpr4_sgpr5 {
+      $sgpr0_sgpr1 = S_GETPC_B64
+      $sgpr1 = S_SEXT_I32_I16 $sgpr1
+      $sgpr4_sgpr5 = S_MOV_B64 $sgpr0_sgpr1
+      $sgpr4 = S_ADD_U32 $sgpr4, target-flags(amdgpu-rel32-lo) @mem + 12, implicit-def $scc
+      $sgpr5 = S_ADDC_U32 $sgpr5, target-flags(amdgpu-rel32-hi) @mem + 20, implicit-def $scc, implicit $scc
+    }
+    S_ENDPGM 0
+...
+
+---
+name:            hazard_getpc_sub
+body:            |
+  bb.0:
+    liveins: $sgpr0, $vgpr1, $vgpr2
+    ; GCN-LABEL: name: hazard_getpc_sub
+    ; GCN: liveins: $sgpr0, $vgpr1, $vgpr2
+    ; GCN-NEXT: {{  $}}
+    ; GCN-NEXT: $vgpr1 = V_CNDMASK_B32_e64 0, $vgpr1, 0, $vgpr2, $sgpr0, implicit $exec
+    ; GCN-NEXT: BUNDLE implicit-def $sgpr0_sgpr1 {
+    ; GCN-NEXT:   $sgpr0_sgpr1 = S_GETPC_B64
+    ; GCN-NEXT:   S_WAITCNT_DEPCTR .SaSdst_0
+    ; GCN-NEXT:   $sgpr0 = S_SUB_U32 $sgpr0, target-flags(amdgpu-rel32-lo) @mem + 8, implicit-def $scc
+    ; GCN-NEXT: }
+    ; GCN-NEXT: S_ENDPGM 0
+    $vgpr1 = V_CNDMASK_B32_e64 0, $vgpr1, 0, $vgpr2, $sgpr0, implicit $exec
+    BUNDLE implicit-def $sgpr0_sgpr1 {
+      $sgpr0_sgpr1 = S_GETPC_B64
+      $sgpr0 = S_SUB_U32 $sgpr0, target-flags(amdgpu-rel32-lo) @mem + 4, implicit-def $scc
+    }
     S_ENDPGM 0
 ...
 

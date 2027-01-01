@@ -164,6 +164,22 @@ protected:
     DeferredDepctrEncs[&MI] = Enc;
   }
 
+  // Waits can land inside an S_GETPC_B64 bundle, whose PC-relative
+  // offsets assume its original layout, so fix them on insert and erase.
+  MachineInstrBuilder buildWaitcnt(MachineBasicBlock &Block,
+                                   MachineBasicBlock::instr_iterator It,
+                                   const DebugLoc &DL, unsigned Opcode) const {
+    MachineInstrBuilder MIB = BuildMI(Block, It, DL, TII.get(Opcode));
+    TII.updateGetPCBundle(*MIB);
+    return MIB;
+  }
+
+  void eraseWaitcnt(MachineInstr &MI) const {
+    TII.updateGetPCBundle(MI, /*Erasing=*/true);
+    // erase_instr, not eraseFromParent: the wait may be inside a bundle.
+    MI.getParent()->erase_instr(&MI);
+  }
+
 public:
   WaitcntGenerator() = delete;
   WaitcntGenerator(const WaitcntGenerator &) = delete;
@@ -1760,7 +1776,7 @@ bool WaitcntGenerator::applyDeferredWaitcnts() {
     Modified |= updateOperandIfDifferent(*MI, AMDGPU::OpName::simm16, Enc);
   DeferredDepctrEncs.clear();
   for (MachineInstr *MI : DeferredErasures) {
-    MI->eraseFromParent();
+    eraseWaitcnt(*MI);
     Modified = true;
   }
   DeferredErasures.clear();
@@ -1829,7 +1845,7 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       } else if (WaitcntInstr) {
         // Merge consecutive waitcnt of the same type by erasing multiples.
         DeferredErasures.erase(&II);
-        II.eraseFromParent();
+        eraseWaitcnt(II);
         Modified = true;
       } else {
         WaitcntInstr = &II;
@@ -1872,7 +1888,7 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
         DeferredErasures.insert(&II);
       } else if (WaitcntVsCntInstr) {
         DeferredErasures.erase(&II);
-        II.eraseFromParent();
+        eraseWaitcnt(II);
         Modified = true;
       } else {
         WaitcntVsCntInstr = &II;
@@ -1952,7 +1968,7 @@ bool WaitcntGeneratorPreGFX12::createNewWaitcnt(
       if (AnyOutOfOrder) {
         // Fall back to non-expanded wait
         unsigned Enc = AMDGPU::encodeWaitcnt(IV, Wait);
-        BuildMI(Block, It, DL, TII.get(AMDGPU::S_WAITCNT)).addImm(Enc);
+        buildWaitcnt(Block, It, DL, AMDGPU::S_WAITCNT).addImm(Enc);
         Modified = true;
       } else {
         // All counters are in-order, safe to expand
@@ -1966,7 +1982,7 @@ bool WaitcntGeneratorPreGFX12::createNewWaitcnt(
           EmitExpandedWaitcnt(Outstanding, WaitCnt, [&](unsigned Count) {
             AMDGPU::Waitcnt W;
             W.set(CT, Count);
-            BuildMI(Block, It, DL, TII.get(AMDGPU::S_WAITCNT))
+            buildWaitcnt(Block, It, DL, AMDGPU::S_WAITCNT)
                 .addImm(AMDGPU::encodeWaitcnt(IV, W));
           });
           Modified = true;
@@ -1976,7 +1992,7 @@ bool WaitcntGeneratorPreGFX12::createNewWaitcnt(
       // Normal behavior: emit single combined waitcnt
       unsigned Enc = AMDGPU::encodeWaitcnt(IV, Wait);
       [[maybe_unused]] auto SWaitInst =
-          BuildMI(Block, It, DL, TII.get(AMDGPU::S_WAITCNT)).addImm(Enc);
+          buildWaitcnt(Block, It, DL, AMDGPU::S_WAITCNT).addImm(Enc);
       Modified = true;
 
       LLVM_DEBUG(dbgs() << "PreGFX12::createNewWaitcnt\n";
@@ -1994,16 +2010,16 @@ bool WaitcntGeneratorPreGFX12::createNewWaitcnt(
       unsigned Outstanding =
           std::min(ScoreBrackets.getOutstanding(AMDGPU::STORE_CNT),
                    getLimit(AMDGPU::STORE_CNT) - 1);
-      EmitExpandedWaitcnt(
-          Outstanding, Wait.get(AMDGPU::STORE_CNT), [&](unsigned Count) {
-            BuildMI(Block, It, DL, TII.get(AMDGPU::S_WAITCNT_VSCNT))
-                .addReg(AMDGPU::SGPR_NULL, RegState::Undef)
-                .addImm(Count);
-          });
+      EmitExpandedWaitcnt(Outstanding, Wait.get(AMDGPU::STORE_CNT),
+                          [&](unsigned Count) {
+                            buildWaitcnt(Block, It, DL, AMDGPU::S_WAITCNT_VSCNT)
+                                .addReg(AMDGPU::SGPR_NULL, RegState::Undef)
+                                .addImm(Count);
+                          });
       Modified = true;
     } else {
       [[maybe_unused]] auto SWaitInst =
-          BuildMI(Block, It, DL, TII.get(AMDGPU::S_WAITCNT_VSCNT))
+          buildWaitcnt(Block, It, DL, AMDGPU::S_WAITCNT_VSCNT)
               .addReg(AMDGPU::SGPR_NULL, RegState::Undef)
               .addImm(Wait.get(AMDGPU::STORE_CNT));
       Modified = true;
@@ -2087,7 +2103,7 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
       if (CombinedLoadDsCntInstr == nullptr) {
         CombinedLoadDsCntInstr = &II;
       } else {
-        II.eraseFromParent();
+        eraseWaitcnt(II);
         Modified = true;
       }
     } else if (Opcode == AMDGPU::S_WAIT_STORECNT_DSCNT) {
@@ -2102,7 +2118,7 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
       if (CombinedStoreDsCntInstr == nullptr) {
         CombinedStoreDsCntInstr = &II;
       } else {
-        II.eraseFromParent();
+        eraseWaitcnt(II);
         Modified = true;
       }
     } else if (Opcode == AMDGPU::S_WAITCNT_DEPCTR) {
@@ -2132,7 +2148,7 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
     } else if (Opcode == AMDGPU::S_WAITCNT_lds_direct) {
       // Architectures higher than GFX10 do not have direct loads to
       // LDS, so no work required here yet.
-      II.eraseFromParent();
+      eraseWaitcnt(II);
       Modified = true;
     } else if (Opcode == AMDGPU::WAIT_ASYNCMARK) {
       // Update the Waitcnt, but don't erase the wait.asyncmark() itself. It
@@ -2155,7 +2171,7 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
       if (WaitInstrs[CT.value()] == nullptr) {
         WaitInstrs[CT.value()] = &II;
       } else {
-        II.eraseFromParent();
+        eraseWaitcnt(II);
         Modified = true;
       }
     }
@@ -2194,7 +2210,7 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
                                      << "Old Instr: " << *It << "New Instr: "
                                      << *CombinedLoadDsCntInstr << '\n');
     } else {
-      CombinedLoadDsCntInstr->eraseFromParent();
+      eraseWaitcnt(*CombinedLoadDsCntInstr);
       Modified = true;
     }
   }
@@ -2218,7 +2234,7 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
                                      << "Old Instr: " << *It << "New Instr: "
                                      << *CombinedStoreDsCntInstr << '\n');
     } else {
-      CombinedStoreDsCntInstr->eraseFromParent();
+      eraseWaitcnt(*CombinedStoreDsCntInstr);
       Modified = true;
     }
   }
@@ -2251,7 +2267,7 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
         continue;
 
       DeferredErasures.erase(*WI);
-      (*WI)->eraseFromParent();
+      eraseWaitcnt(**WI);
       *WI = nullptr;
       Modified = true;
     }
@@ -2332,7 +2348,7 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
 
       // Skip expansion for out-of-order counters - emit normal wait instead
       if (ScoreBrackets.counterOutOfOrder(CT)) {
-        BuildMI(Block, It, DL, TII.get(instrsForExtendedCounterTypes[CT]))
+        buildWaitcnt(Block, It, DL, instrsForExtendedCounterTypes[CT])
             .addImm(Count);
         Modified = true;
         continue;
@@ -2341,7 +2357,7 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
       unsigned Outstanding =
           std::min(ScoreBrackets.getOutstanding(CT), getLimit(CT) - 1);
       EmitExpandedWaitcnt(Outstanding, Count, [&](unsigned Val) {
-        BuildMI(Block, It, DL, TII.get(instrsForExtendedCounterTypes[CT]))
+        buildWaitcnt(Block, It, DL, instrsForExtendedCounterTypes[CT])
             .addImm(Val);
       });
       Modified = true;
@@ -2357,15 +2373,15 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
     if (Wait.get(AMDGPU::LOAD_CNT) != ~0u) {
       unsigned Enc = AMDGPU::encodeLoadcntDscnt(IV, Wait);
 
-      SWaitInst = BuildMI(Block, It, DL, TII.get(AMDGPU::S_WAIT_LOADCNT_DSCNT))
-                      .addImm(Enc);
+      SWaitInst =
+          buildWaitcnt(Block, It, DL, AMDGPU::S_WAIT_LOADCNT_DSCNT).addImm(Enc);
 
       Wait.set(AMDGPU::LOAD_CNT, ~0u);
       Wait.set(AMDGPU::DS_CNT, ~0u);
     } else if (Wait.get(AMDGPU::STORE_CNT) != ~0u) {
       unsigned Enc = AMDGPU::encodeStorecntDscnt(IV, Wait);
 
-      SWaitInst = BuildMI(Block, It, DL, TII.get(AMDGPU::S_WAIT_STORECNT_DSCNT))
+      SWaitInst = buildWaitcnt(Block, It, DL, AMDGPU::S_WAIT_STORECNT_DSCNT)
                       .addImm(Enc);
 
       Wait.set(AMDGPU::STORE_CNT, ~0u);
@@ -2390,7 +2406,7 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
       continue;
 
     [[maybe_unused]] auto SWaitInst =
-        BuildMI(Block, It, DL, TII.get(instrsForExtendedCounterTypes[CT]))
+        buildWaitcnt(Block, It, DL, instrsForExtendedCounterTypes[CT])
             .addImm(Count);
 
     Modified = true;
@@ -2410,7 +2426,7 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
     Enc = AMDGPU::DepCtr::encodeFieldVaVdst(Enc, VaVdst);
 
     [[maybe_unused]] auto SWaitInst =
-        BuildMI(Block, It, DL, TII.get(AMDGPU::S_WAITCNT_DEPCTR)).addImm(Enc);
+        buildWaitcnt(Block, It, DL, AMDGPU::S_WAITCNT_DEPCTR).addImm(Enc);
 
     Modified = true;
 
@@ -2840,8 +2856,10 @@ bool SIInsertWaitcnts::insertForcedWaitAfter(MachineInstr &Inst,
                                 /*OldWaitcntInstr=*/nullptr);
 
   if (Result && NeedsEndPGMCheck && isNextENDPGM(SuccessorIt, &Block)) {
-    BuildMI(Block, SuccessorIt, Inst.getDebugLoc(), TII.get(AMDGPU::S_NOP))
-        .addImm(0);
+    MachineInstrBuilder Nop =
+        BuildMI(Block, SuccessorIt, Inst.getDebugLoc(), TII.get(AMDGPU::S_NOP))
+            .addImm(0);
+    TII.updateGetPCBundle(*Nop);
   }
 
   return Result;
@@ -3356,7 +3374,8 @@ bool SIInsertWaitcnts::removeRedundantSoftXcnts(MachineBasicBlock &Block) {
       // If we have already found an atomic with a soft xcnt, remove this soft
       // xcnt as it's redundant.
       if (LastAtomicWithSoftXcnt) {
-        PrevMI.eraseFromParent();
+        TII.updateGetPCBundle(PrevMI, /*Erasing=*/true);
+        Block.erase_instr(&PrevMI);
         Modified = true;
       }
       LastAtomicWithSoftXcnt = &MI;
