@@ -235,7 +235,11 @@ private:
   void markValueUsed(LiveInterval *, VNInfo *);
   bool hasPhysRegAvailable(const MachineInstr &MI);
   bool reMaterializeFor(LiveInterval &, MachineInstr &MI);
+  bool reMaterializeTiedFor(LiveInterval &, MachineInstr &MI,
+                            const LiveRangeEdit::Remat &RM,
+                            ArrayRef<std::pair<MachineInstr *, unsigned>> Ops);
   void reMaterializeAll();
+  void assignStackSlot();
 
   bool coalesceStackAccess(MachineInstr *MI, Register Reg);
   bool foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>>,
@@ -966,9 +970,9 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
     return false;
   }
 
-  // If the instruction also writes VirtReg.reg, it had better not require the
-  // same register for uses and defs.
   if (RI.Tied) {
+    if (reMaterializeTiedFor(VirtReg, MI, RM, Ops))
+      return true;
     markValueUsed(&VirtReg, ParentVNI);
     LLVM_DEBUG(dbgs() << "\tcannot remat tied reg: " << UseIdx << '\t' << MI);
     return false;
@@ -1027,6 +1031,53 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
       MO.setReg(NewVReg);
   }
   LLVM_DEBUG(dbgs() << "\t        " << UseIdx << '\t' << MI << '\n');
+
+  ++NumRemats;
+  return true;
+}
+
+/// Rematerialize into a tied use, moving MI's tied def to the new register.
+/// VirtReg may be the original, so its live values must stay intact.
+bool InlineSpiller::reMaterializeTiedFor(
+    LiveInterval &VirtReg, MachineInstr &MI, const LiveRangeEdit::Remat &RM,
+    ArrayRef<std::pair<MachineInstr *, unsigned>> Ops) {
+  // Folding the stack slot into MI beats rematerializing a costlier def.
+  if (!TII.isAsCheapAsAMove(*RM.OrigMI) || MI.isBundled() ||
+      VirtReg.hasSubRanges())
+    return false;
+  for (const auto &[OpMI, OpIdx] : Ops) {
+    const MachineOperand &MO = OpMI->getOperand(OpIdx);
+    if (MO.getSubReg() || MO.isEarlyClobber())
+      return false;
+  }
+
+  SlotIndex DefIdx = LIS.getInstructionIndex(MI).getRegSlot();
+  VNInfo *DefVNI = VirtReg.getVNInfoAt(DefIdx);
+  if (!DefVNI || DefVNI->def != DefIdx)
+    return false;
+
+  if (!canGuaranteeAssignmentAfterRemat(VirtReg.reg(), MI))
+    return false;
+
+  Register NewVReg = Edit->createFrom(Original);
+  MRI.constrainRegClass(NewVReg, MRI.getRegClass(VirtReg.reg()));
+  SlotIndex RematIdx =
+      Edit->rematerializeAt(*MI.getParent(), MI, NewVReg, RM, TRI);
+  LIS.getInstructionFromIndex(RematIdx)->setDebugLoc(MI.getDebugLoc());
+  LLVM_DEBUG(dbgs() << "\tremat:  " << RematIdx << '\t'
+                    << *LIS.getInstructionFromIndex(RematIdx));
+
+  for (const auto &[OpMI, OpIdx] : Ops)
+    OpMI->getOperand(OpIdx).setReg(NewVReg);
+
+  if (VirtReg.getSegmentContaining(DefIdx)->end == DefIdx.getDeadSlot()) {
+    MI.addRegisterDead(NewVReg, &TRI);
+    VirtReg.removeValNo(DefVNI);
+  } else {
+    assignStackSlot();
+    insertSpill(NewVReg, &MI);
+  }
+  LLVM_DEBUG(dbgs() << "\t        " << DefIdx << '\t' << MI << '\n');
 
   ++NumRemats;
   return true;
@@ -1598,15 +1649,21 @@ void InlineSpiller::spillAroundUses(Register Reg) {
   }
 }
 
-/// spillAll - Spill all registers remaining after rematerialization.
-void InlineSpiller::spillAll() {
-  // Update LiveStacks now that we are committed to spilling.
+/// Update LiveStacks now that we are committed to spilling.
+void InlineSpiller::assignStackSlot() {
+  if (StackInt)
+    return;
   if (StackSlot == VirtRegMap::NO_STACK_SLOT) {
     StackSlot = VRM.assignVirt2StackSlot(Original);
     StackInt = &LSS.getOrCreateInterval(StackSlot, MRI.getRegClass(Original));
     StackInt->getNextValue(SlotIndex(), LSS.getVNInfoAllocator());
   } else
     StackInt = &LSS.getInterval(StackSlot);
+}
+
+/// spillAll - Spill all registers remaining after rematerialization.
+void InlineSpiller::spillAll() {
+  assignStackSlot();
 
   if (Original != Edit->getReg())
     VRM.assignVirt2StackSlot(Edit->getReg(), StackSlot);
@@ -1668,6 +1725,8 @@ void InlineSpiller::spill(LiveRangeEdit &edit, AllocationOrder *order) {
 
   collectRegsToSpill();
   reMaterializeAll();
+  assert((!StackInt || !RegsToSpill.empty()) &&
+         "Spilled a tied def without spilling its register");
 
   // Remat may handle everything.
   if (!RegsToSpill.empty())

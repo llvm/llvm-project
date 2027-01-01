@@ -20,6 +20,9 @@
 define void @spill_nine_tiles_bf16(ptr %out, <32 x bfloat> %a, <32 x bfloat> %b) nounwind {
 ; ACE-LABEL: spill_nine_tiles_bf16:
 ; ACE:         ldtilecfg
+; ACE:         top2bf16ps
+; ACE:         tilezero %tmm[[ACC:[0-7]]]
+; ACE-NEXT:    top2bf16ps %zmm{{[0-9]+}}, %zmm{{[0-9]+}}, %tmm[[ACC]]
 ; Spill reads each of the 16 rows into a ZMM and stores it to the stack slot.
 ; ACE-COUNT-16:  tilemovrow ${{[0-9]+}}, %tmm{{[0-7]}}, %zmm{{[0-9]+}}
 ; Reload loads each row back and writes it into the tile.
@@ -73,6 +76,9 @@ entry:
 define void @spill_nine_tiles_int(ptr %out, <64 x i8> %a) nounwind {
 ; ACE-LABEL: spill_nine_tiles_int:
 ; ACE:         ldtilecfg
+; ACE:         top4bssd
+; ACE:         tilezero %tmm[[ACC:[0-7]]]
+; ACE-NEXT:    top4bssd %zmm{{[0-9]+}}, %zmm{{[0-9]+}}, %tmm[[ACC]]
 ; ACE-COUNT-16:  tilemovrow ${{[0-9]+}}, %tmm{{[0-7]}}, %zmm{{[0-9]+}}
 ; ACE-COUNT-16:  tilemovrow ${{[0-9]+}}, %zmm{{[0-9]+}}, %tmm{{[0-7]}}
 entry:
