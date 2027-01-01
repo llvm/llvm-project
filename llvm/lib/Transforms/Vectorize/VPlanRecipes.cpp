@@ -3887,6 +3887,81 @@ VPExpressionRecipe::VPExpressionRecipe(
       R->replaceUsesOfWith(LiveIn, Tmp);
 }
 
+VPExpressionRecipe::VPExpressionRecipe(VPSingleDefRecipe *Ext,
+                                       VPReductionRecipe *Red)
+    : VPExpressionRecipe(ExpressionTypes::ExtendedReduction, {Ext, Red}) {
+  assert(
+      is_contained({Instruction::ZExt, Instruction::SExt, Instruction::FPExt},
+                   vputils::getOpcode(Ext)) &&
+      "Expected extending cast");
+}
+
+VPExpressionRecipe::VPExpressionRecipe(VPSingleDefRecipe *Ext,
+                                       VPWidenRecipe *Neg,
+                                       VPReductionRecipe *Red)
+    : VPExpressionRecipe(ExpressionTypes::NegatedExtendedReduction,
+                         {Ext, Neg, Red}) {
+  assert((Red->getRecurrenceKind() == RecurKind::Add ||
+          Red->getRecurrenceKind() == RecurKind::FAdd ||
+          Red->getRecurrenceKind() == RecurKind::AddChainWithSubs) &&
+         "Expected an add or add-chain-with-subs reduction");
+  assert(
+      is_contained({Instruction::ZExt, Instruction::SExt, Instruction::FPExt},
+                   vputils::getOpcode(Ext)) &&
+      "Expected extending cast");
+  if (Neg->getOpcode() == Instruction::Sub) {
+    [[maybe_unused]] auto *SubConst = dyn_cast<VPConstantInt>(getOperand(1));
+    assert(SubConst && SubConst->isZero() && "Expected a negating sub");
+  } else
+    assert(Neg->getOpcode() == Instruction::FNeg && "Unexpected opcode");
+}
+
+VPExpressionRecipe::VPExpressionRecipe(VPSingleDefRecipe *Ext0,
+                                       VPSingleDefRecipe *Ext1,
+                                       VPWidenRecipe *Mul,
+                                       VPReductionRecipe *Red)
+    : VPExpressionRecipe(ExpressionTypes::ExtMulAccReduction,
+                         {Ext0, Ext1, Mul, Red}) {
+  assert(
+      is_contained({Instruction::ZExt, Instruction::SExt, Instruction::FPExt},
+                   vputils::getOpcode(Ext0)) &&
+      "Expected extending cast");
+  assert(
+      is_contained({Instruction::ZExt, Instruction::SExt, Instruction::FPExt},
+                   vputils::getOpcode(Ext1)) &&
+      "Expected extending cast");
+}
+
+VPExpressionRecipe::VPExpressionRecipe(VPSingleDefRecipe *Ext0,
+                                       VPSingleDefRecipe *Ext1,
+                                       VPWidenRecipe *Mul, VPWidenRecipe *Neg,
+                                       VPReductionRecipe *Red)
+    : VPExpressionRecipe(ExpressionTypes::ExtNegatedMulAccReduction,
+                         {Ext0, Ext1, Mul, Neg, Red}) {
+  assert((Mul->getOpcode() == Instruction::Mul ||
+          Mul->getOpcode() == Instruction::FMul) &&
+         "Expected a mul");
+  assert((Red->getRecurrenceKind() == RecurKind::Add ||
+          Red->getRecurrenceKind() == RecurKind::FAdd ||
+          Red->getRecurrenceKind() == RecurKind::AddChainWithSubs) &&
+         "Expected an add or add-chain-with-subs reduction");
+  assert(getNumOperands() >= 3 && "Expected at least three operands");
+  assert(
+      is_contained({Instruction::ZExt, Instruction::SExt, Instruction::FPExt},
+                   vputils::getOpcode(Ext0)) &&
+      "Expected extending cast");
+  assert(
+      is_contained({Instruction::ZExt, Instruction::SExt, Instruction::FPExt},
+                   vputils::getOpcode(Ext1)) &&
+      "Expected extending cast");
+  if (Neg->getOpcode() == Instruction::Sub) {
+    [[maybe_unused]] auto *SubConst = dyn_cast<VPConstantInt>(getOperand(2));
+    assert(SubConst && SubConst->isZero() &&
+           Neg->getOpcode() == Instruction::Sub && "Expected a negating sub");
+  } else
+    assert(Neg->getOpcode() == Instruction::FNeg && "Unexpected opcode");
+}
+
 SmallVector<VPSingleDefRecipe *> VPExpressionRecipe::decompose() {
   for (auto *R : ExpressionRecipes)
     // Since the list could contain duplicates, make sure the recipe hasn't

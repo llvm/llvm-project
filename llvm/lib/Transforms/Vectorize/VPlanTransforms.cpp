@@ -1540,10 +1540,9 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
     return Builder.createSelect(Builder.createLogicalAnd(Mask0, Mask1), X, Y,
                                 Def->getDebugLoc());
 
-  if (match(Def, m_Trunc(m_VPValue(Y, m_ZExtOrSExt(m_VPValue(X)))))) {
-    // Don't replace a non-widened cast recipe with a widened cast.
-    if (!isa<VPWidenCastRecipe>(Def))
-      return nullptr;
+  // Don't replace a non-widened cast recipe with a widened cast.
+  if (match(Def, m_Isa<VPWidenCastRecipe>(
+                     m_Trunc(m_VPValue(Y, m_ZExtOrSExt(m_VPValue(X))))))) {
     Type *TruncTy = Def->getScalarType();
     Type *XTy = X->getScalarType();
     if (XTy->getScalarSizeInBits() < TruncTy->getScalarSizeInBits()) {
@@ -4076,8 +4075,9 @@ tryToMatchAndCreateExtendedReduction(VPReductionRecipe *Red, VPCostContext &Ctx,
 
 using ExtendKind = TTI::PartialReductionExtendKind;
 
-static ExtendKind getPartialReductionExtendKind(VPWidenCastRecipe *Cast) {
-  return TTI::getPartialReductionExtendKind(Cast->getOpcode());
+static ExtendKind getPartialReductionExtendKind(VPSingleDefRecipe *Cast) {
+  return TTI::getPartialReductionExtendKind(
+      static_cast<Instruction::CastOps>(vputils::getOpcode(Cast)));
 }
 
 /// Returns true if the narrow \p Mul in ext(mul(ext(A), ext(B))) or
@@ -4890,8 +4890,8 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
     if (any_of(R.definedValues(), IsUsedOutsideLoop))
       return nullptr;
 
-    if (isa<VPDerivedIVRecipe, VPScalarIVStepsRecipe>(&R) &&
-        vputils::onlyFirstLaneUsed(cast<VPSingleDefRecipe>(&R)))
+    if (match(&R, m_FirstLaneOnly(
+                      m_Isa<VPDerivedIVRecipe, VPScalarIVStepsRecipe>())))
       continue;
 
     // Bail out on recipes not supported at the moment:
@@ -5472,8 +5472,9 @@ optimizeExtendsForPartialReduction(VPSingleDefRecipe *Op) {
   // -> reduce.add(mul(ext(A), ext(trunc(C))))
   const APInt *Const;
   if (match(Op, m_Mul(m_ZExtOrSExt(m_VPValue()), m_APInt(Const)))) {
-    auto *ExtA = cast<VPWidenCastRecipe>(Op->getOperand(0));
-    Instruction::CastOps ExtOpc = ExtA->getOpcode();
+    auto *ExtA = cast<VPSingleDefRecipe>(Op->getOperand(0));
+    Instruction::CastOps ExtOpc =
+        static_cast<Instruction::CastOps>(vputils::getOpcode(ExtA));
     Type *NarrowTy = ExtA->getOperand(0)->getScalarType();
     if (!Op->hasOneUse() ||
         !llvm::canConstantBeExtended(
@@ -5494,11 +5495,10 @@ optimizeExtendsForPartialReduction(VPSingleDefRecipe *Op) {
   if (match(Op, m_WidenIntrinsic<Intrinsic::abs>(m_Sub(
                     m_ZExtOrSExt(m_VPValue(X)), m_ZExtOrSExt(m_VPValue(Y)))))) {
     auto *Sub = Op->getOperand(0)->getDefiningRecipe();
-    auto *Ext = cast<VPWidenCastRecipe>(Sub->getOperand(0));
-    assert(Ext->getOpcode() ==
-               cast<VPWidenCastRecipe>(Sub->getOperand(1))->getOpcode() &&
+    auto *Ext = cast<VPSingleDefRecipe>(Sub->getOperand(0));
+    assert(vputils::getOpcode(Ext) == vputils::getOpcode(Sub->getOperand(1)) &&
            "Expected both the LHS and RHS extends to be the same");
-    bool IsSigned = Ext->getOpcode() == Instruction::SExt;
+    bool IsSigned = vputils::getOpcode(Ext) == Instruction::SExt;
     VPBuilder Builder(Op);
     Type *SrcTy = X->getScalarType();
     auto *FreezeX = Builder.insert(new VPWidenRecipe(Instruction::Freeze, {X}));
@@ -5521,22 +5521,25 @@ optimizeExtendsForPartialReduction(VPSingleDefRecipe *Op) {
   // TODO: Support this optimization for float types.
   if (match(Op, m_ZExtOrSExt(m_Mul(m_ZExtOrSExt(m_VPValue()),
                                    m_ZExtOrSExt(m_VPValue()))))) {
-    auto *Ext = cast<VPWidenCastRecipe>(Op);
+    auto *Ext = cast<VPSingleDefRecipe>(Op);
     auto *Mul = cast<VPWidenRecipe>(Ext->getOperand(0));
-    auto *MulLHS = cast<VPWidenCastRecipe>(Mul->getOperand(0));
-    auto *MulRHS = cast<VPWidenCastRecipe>(Mul->getOperand(1));
-    assert(Mul->hasOneUse() && Ext->getOpcode() == MulLHS->getOpcode() &&
-           MulLHS->getOpcode() == MulRHS->getOpcode() &&
+    auto *MulLHS = cast<VPSingleDefRecipe>(Mul->getOperand(0));
+    auto *MulRHS = cast<VPSingleDefRecipe>(Mul->getOperand(1));
+    assert(Mul->hasOneUse() &&
+           vputils::getOpcode(Ext) == vputils::getOpcode(MulLHS) &&
+           vputils::getOpcode(MulLHS) == vputils::getOpcode(MulRHS) &&
            canFoldOuterExtendIntoMul(Mul) &&
            "Expected the outer extend to be foldable");
     VPBuilder Builder(Mul);
     auto *NewLHS = Builder.createWidenCast(
-        MulLHS->getOpcode(), MulLHS->getOperand(0), Ext->getScalarType());
-    auto *NewRHS = MulLHS == MulRHS
-                       ? NewLHS
-                       : Builder.createWidenCast(MulRHS->getOpcode(),
-                                                 MulRHS->getOperand(0),
-                                                 Ext->getScalarType());
+        static_cast<Instruction::CastOps>(vputils::getOpcode(MulLHS)),
+        MulLHS->getOperand(0), Ext->getScalarType());
+    auto *NewRHS =
+        MulLHS == MulRHS
+            ? NewLHS
+            : Builder.createWidenCast(
+                  static_cast<Instruction::CastOps>(vputils::getOpcode(MulRHS)),
+                  MulRHS->getOperand(0), Ext->getScalarType());
     auto *NewMul = Mul->cloneWithOperands({NewLHS, NewRHS});
     Builder.insert(NewMul);
     Op->replaceAllUsesWith(NewMul);
@@ -5555,13 +5558,13 @@ createPartialReductionExpression(VPReductionRecipe *Red) {
   // reduce.[f]add(ext(op))
   //  -> VPExpressionRecipe(op, red)
   if (match(VecOp, m_WidenAnyExtend(m_VPValue())))
-    return new VPExpressionRecipe(cast<VPWidenCastRecipe>(VecOp), Red);
+    return new VPExpressionRecipe(cast<VPSingleDefRecipe>(VecOp), Red);
 
   // reduce.[f]add(neg(ext(op)))
   // -> VPExpressionRecipe(op, sub/neg, red)
   if (match(VecOp, m_AnyNeg(m_WidenAnyExtend(m_VPValue())))) {
     auto *Neg = cast<VPWidenRecipe>(VecOp);
-    auto *Ext = cast<VPWidenCastRecipe>(Neg->getLastOperand());
+    auto *Ext = cast<VPSingleDefRecipe>(Neg->getLastOperand());
     return new VPExpressionRecipe(Ext, Neg, Red);
   }
 
@@ -5571,8 +5574,8 @@ createPartialReductionExpression(VPReductionRecipe *Red) {
       match(VecOp,
             m_Mul(m_ZExtOrSExt(m_VPValue()), m_ZExtOrSExt(m_VPValue())))) {
     auto *Mul = cast<VPWidenRecipe>(VecOp);
-    auto *ExtA = cast<VPWidenCastRecipe>(Mul->getOperand(0));
-    auto *ExtB = cast<VPWidenCastRecipe>(Mul->getOperand(1));
+    auto *ExtA = cast<VPSingleDefRecipe>(Mul->getOperand(0));
+    auto *ExtB = cast<VPSingleDefRecipe>(Mul->getOperand(1));
     return new VPExpressionRecipe(ExtA, ExtB, Mul, Red);
   }
 
@@ -5582,8 +5585,8 @@ createPartialReductionExpression(VPReductionRecipe *Red) {
             m_FNeg(m_FMul(m_FPExt(m_VPValue()), m_FPExt(m_VPValue()))))) {
     auto *FNeg = cast<VPWidenRecipe>(VecOp);
     auto *FMul = cast<VPWidenRecipe>(FNeg->getOperand(0));
-    auto *ExtA = cast<VPWidenCastRecipe>(FMul->getOperand(0));
-    auto *ExtB = cast<VPWidenCastRecipe>(FMul->getOperand(1));
+    auto *ExtA = cast<VPSingleDefRecipe>(FMul->getOperand(0));
+    auto *ExtB = cast<VPSingleDefRecipe>(FMul->getOperand(1));
     return new VPExpressionRecipe(ExtA, ExtB, FMul, FNeg, Red);
   }
 
@@ -5593,8 +5596,8 @@ createPartialReductionExpression(VPReductionRecipe *Red) {
                                             m_ZExtOrSExt(m_VPValue()))))) {
     auto *Sub = cast<VPWidenRecipe>(VecOp);
     auto *Mul = cast<VPWidenRecipe>(Sub->getOperand(1));
-    auto *ExtA = cast<VPWidenCastRecipe>(Mul->getOperand(0));
-    auto *ExtB = cast<VPWidenCastRecipe>(Mul->getOperand(1));
+    auto *ExtA = cast<VPSingleDefRecipe>(Mul->getOperand(0));
+    auto *ExtB = cast<VPSingleDefRecipe>(Mul->getOperand(1));
     return new VPExpressionRecipe(ExtA, ExtB, Mul, Sub, Red);
   }
 
@@ -5785,12 +5788,12 @@ matchExtendedReductionOperand(VPWidenRecipe *UpdateR, VPValue *Op) {
                                    m_WidenAnyExtend(m_VPValue(Y))))))) {
     auto *Abs = cast<VPWidenIntrinsicRecipe>(Op);
     auto *Sub = cast<VPWidenRecipe>(Abs->getOperand(0));
-    auto *LHSExt = cast<VPWidenCastRecipe>(Sub->getOperand(0));
-    auto *RHSExt = cast<VPWidenCastRecipe>(Sub->getOperand(1));
+    auto *LHSExt = cast<VPSingleDefRecipe>(Sub->getOperand(0));
+    auto *RHSExt = cast<VPSingleDefRecipe>(Sub->getOperand(1));
     Type *LHSInputType = X->getScalarType();
     Type *RHSInputType = Y->getScalarType();
     if (LHSInputType != RHSInputType ||
-        LHSExt->getOpcode() != RHSExt->getOpcode())
+        vputils::getOpcode(LHSExt) != vputils::getOpcode(RHSExt))
       return std::nullopt;
     // Note: This is essentially the same as matching ext(...) as we will
     // rewrite this operand to ext(absolute-difference(A, B)).
@@ -5802,7 +5805,7 @@ matchExtendedReductionOperand(VPWidenRecipe *UpdateR, VPValue *Op) {
 
   std::optional<TTI::PartialReductionExtendKind> OuterExtKind;
   if (match(Op, m_WidenAnyExtend(m_VPValue()))) {
-    auto *CastRecipe = cast<VPWidenCastRecipe>(Op);
+    auto *CastRecipe = cast<VPSingleDefRecipe>(Op);
     VPValue *CastSource = CastRecipe->getOperand(0);
     OuterExtKind = getPartialReductionExtendKind(CastRecipe);
     if (match(CastSource, m_Mul(m_VPValue(), m_VPValue())) ||
@@ -5839,21 +5842,21 @@ matchExtendedReductionOperand(VPWidenRecipe *UpdateR, VPValue *Op) {
   if (!match(LHS, m_WidenAnyExtend(m_VPValue())))
     return std::nullopt;
 
-  auto *LHSCast = cast<VPWidenCastRecipe>(LHS);
+  auto *LHSCast = cast<VPSingleDefRecipe>(LHS);
   Type *LHSInputType = LHSCast->getOperand(0)->getScalarType();
   ExtendKind LHSExtendKind = getPartialReductionExtendKind(LHSCast);
 
   // The RHS of the operation can be an extend or a constant integer.
   const APInt *RHSConst = nullptr;
-  VPWidenCastRecipe *RHSCast = nullptr;
+  VPSingleDefRecipe *RHSCast = nullptr;
   if (match(RHS, m_WidenAnyExtend(m_VPValue())))
-    RHSCast = cast<VPWidenCastRecipe>(RHS);
+    RHSCast = cast<VPSingleDefRecipe>(RHS);
   else if (!match(RHS, m_APInt(RHSConst)) ||
            !canConstantBeExtended(RHSConst, LHSInputType, LHSExtendKind))
     return std::nullopt;
 
   // The outer extend kind must match the inner extends for folding.
-  for (VPWidenCastRecipe *Cast : {LHSCast, RHSCast})
+  for (VPSingleDefRecipe *Cast : {LHSCast, RHSCast})
     if (Cast && OuterExtKind &&
         getPartialReductionExtendKind(Cast) != OuterExtKind)
       return std::nullopt;
