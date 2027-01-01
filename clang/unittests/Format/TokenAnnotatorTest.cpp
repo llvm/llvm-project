@@ -915,6 +915,39 @@ TEST_F(TokenAnnotatorTest, UnderstandsAnglesInStaticAssert) {
   EXPECT_TOKEN(Tokens[7], tok::greater, TT_BinaryOperator);
   // Not TT_StartOfName.
   EXPECT_TOKEN(Tokens[8], tok::identifier, TT_Unknown);
+
+  Tokens = annotate("static_assert(foo < bar || foo > -baz);");
+  ASSERT_EQ(Tokens.size(), 13u) << Tokens;
+  EXPECT_TOKEN(Tokens[3], tok::less, TT_BinaryOperator);
+  EXPECT_TOKEN(Tokens[7], tok::greater, TT_BinaryOperator);
+  EXPECT_TOKEN(Tokens[8], tok::minus, TT_UnaryOperator);
+
+  Tokens = annotate("static_assert(foo < bar && static_cast<int>(baz) > -1);");
+  ASSERT_EQ(Tokens.size(), 19u) << Tokens;
+  EXPECT_TOKEN(Tokens[3], tok::less, TT_BinaryOperator);
+  EXPECT_TOKEN(Tokens[5], tok::ampamp, TT_BinaryOperator);
+  EXPECT_TOKEN(Tokens[13], tok::greater, TT_BinaryOperator);
+  EXPECT_TOKEN(Tokens[14], tok::minus, TT_UnaryOperator);
+
+  Tokens = annotate("static_assert(foo < bar ? baz : qux > -1);");
+  ASSERT_EQ(Tokens.size(), 15u) << Tokens;
+  EXPECT_TOKEN(Tokens[3], tok::less, TT_BinaryOperator);
+  EXPECT_TOKEN(Tokens[9], tok::greater, TT_BinaryOperator);
+  EXPECT_TOKEN(Tokens[10], tok::minus, TT_UnaryOperator);
+
+  Tokens = annotate("static_assert(N == size_v<T> - 1);");
+  ASSERT_EQ(Tokens.size(), 13u) << Tokens;
+  EXPECT_TOKEN(Tokens[5], tok::less, TT_TemplateOpener);
+  EXPECT_TOKEN(Tokens[7], tok::greater, TT_TemplateCloser);
+  EXPECT_TOKEN(Tokens[8], tok::minus, TT_BinaryOperator);
+
+  Tokens = annotate("static_assert(size_v<T &&, Us &&...> - 1 == N);");
+  ASSERT_EQ(Tokens.size(), 18u) << Tokens;
+  EXPECT_TOKEN(Tokens[3], tok::less, TT_TemplateOpener);
+  EXPECT_TOKEN(Tokens[5], tok::ampamp, TT_PointerOrReference);
+  EXPECT_TOKEN(Tokens[8], tok::ampamp, TT_PointerOrReference);
+  EXPECT_TOKEN(Tokens[10], tok::greater, TT_TemplateCloser);
+  EXPECT_TOKEN(Tokens[11], tok::minus, TT_BinaryOperator);
 }
 
 TEST_F(TokenAnnotatorTest, UnderstandsWhitespaceSensitiveMacros) {
