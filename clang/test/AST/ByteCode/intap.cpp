@@ -83,6 +83,11 @@ namespace APCast {
   static_assert(B3 == 1, "");
   constexpr unsigned _BitInt(32) B4 = A;
   static_assert(B4 == 1, "");
+
+  constexpr bool toBool(_BitInt(10) V) { return V; }
+  static_assert(!toBool(0), "");
+  static_assert(toBool(-256), "");
+  static_assert(bool(static_cast<unsigned _BitInt(128)>(1) << 80), "");
 }
 
 #ifdef __SIZEOF_INT128__
