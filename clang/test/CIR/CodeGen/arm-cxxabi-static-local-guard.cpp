@@ -16,6 +16,14 @@
 // RUN: FileCheck --input-file=%t-aarch64-cir.ll %s --check-prefixes=LLVM,ARMGUARD,GUARD64
 // RUN: %clang_cc1 -std=c++17 -triple aarch64-unknown-linux-gnu -emit-llvm %s -o %t-aarch64.ll
 // RUN: FileCheck --input-file=%t-aarch64.ll %s --check-prefixes=LLVM,ARMGUARD,GUARD64
+// RUN: %clang_cc1 -std=c++17 -triple wasm32-unknown-unknown -fclangir -emit-llvm %s -o %t-wasm32-cir.ll
+// RUN: FileCheck --input-file=%t-wasm32-cir.ll %s --check-prefixes=LLVM,ARMGUARD,GUARD32
+// RUN: %clang_cc1 -std=c++17 -triple wasm32-unknown-unknown -emit-llvm %s -o %t-wasm32.ll
+// RUN: FileCheck --input-file=%t-wasm32.ll %s --check-prefixes=LLVM,ARMGUARD,GUARD32
+// RUN: %clang_cc1 -std=c++17 -triple wasm64-unknown-unknown -fclangir -emit-llvm %s -o %t-wasm64-cir.ll
+// RUN: FileCheck --input-file=%t-wasm64-cir.ll %s --check-prefixes=LLVM,ARMGUARD,GUARD64
+// RUN: %clang_cc1 -std=c++17 -triple wasm64-unknown-unknown -emit-llvm %s -o %t-wasm64.ll
+// RUN: FileCheck --input-file=%t-wasm64.ll %s --check-prefixes=LLVM,ARMGUARD,GUARD64
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-x86-cir.ll
 // RUN: FileCheck --input-file=%t-x86-cir.ll %s --check-prefixes=LLVM,ITANIUMGUARD,GUARD64
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t-x86.ll
@@ -33,6 +41,12 @@
 // RUN: %clang_cc1 -std=c++17 -triple aarch64-unknown-linux-gnu -fclangir -emit-cir -mmlir -mlir-print-ir-before=cir-lowering-prepare %s -o %t-aarch64.cir 2> %t-aarch64-before.cir
 // RUN: FileCheck --input-file=%t-aarch64-before.cir %s --check-prefixes=CIR-BEFORE
 // RUN: FileCheck --input-file=%t-aarch64.cir %s --check-prefixes=CIR,CIR-ARMGUARD,CIR-GUARD64
+// RUN: %clang_cc1 -std=c++17 -triple wasm32-unknown-unknown -fclangir -emit-cir -mmlir -mlir-print-ir-before=cir-lowering-prepare %s -o %t-wasm32.cir 2> %t-wasm32-before.cir
+// RUN: FileCheck --input-file=%t-wasm32-before.cir %s --check-prefixes=CIR-BEFORE
+// RUN: FileCheck --input-file=%t-wasm32.cir %s --check-prefixes=CIR,CIR-ARMGUARD,CIR-GUARD32
+// RUN: %clang_cc1 -std=c++17 -triple wasm64-unknown-unknown -fclangir -emit-cir -mmlir -mlir-print-ir-before=cir-lowering-prepare %s -o %t-wasm64.cir 2> %t-wasm64-before.cir
+// RUN: FileCheck --input-file=%t-wasm64-before.cir %s --check-prefixes=CIR-BEFORE
+// RUN: FileCheck --input-file=%t-wasm64.cir %s --check-prefixes=CIR,CIR-ARMGUARD,CIR-GUARD64
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -mmlir -mlir-print-ir-before=cir-lowering-prepare %s -o %t-x86.cir 2> %t-x86-before.cir
 // RUN: FileCheck --input-file=%t-x86-before.cir %s --check-prefixes=CIR-BEFORE
 // RUN: FileCheck --input-file=%t-x86.cir %s --check-prefixes=CIR,CIR-ITANIUMGUARD,CIR-GUARD64

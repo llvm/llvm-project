@@ -406,7 +406,7 @@ struct LoweringPreparePass
   llvm::SmallVector<cir::GlobalCtorDtorEntry, 4> globalDtorList;
 
   /// Returns true if the target uses ARM-style guard variables for static
-  /// local initialization (32-bit guard, check bit 0 only).
+  /// local initialization (check bit 0 only).
   bool useARMGuardVarABI() const {
     switch (lowerModule->getCXXABIKind()) {
     case clang::TargetCXXABI::GenericARM:
@@ -419,6 +419,13 @@ struct LoweringPreparePass
     default:
       return false;
     }
+  }
+
+  // WebAssembly checks indirect call signatures. A destructor returning this
+  // needs a void-returning wrapper for __cxa_atexit.
+  bool canRegisterDtorDirectly(cir::CallOp call) const {
+    return call->getNumResults() == 0 ||
+           lowerModule->getCXXABIKind() != clang::TargetCXXABI::WebAssembly;
   }
 
   /// Register `dtorFunc` to be called with `arg` when the program exits, or
@@ -1288,7 +1295,7 @@ void LoweringPreparePass::lowerRegisterExitDtorOp(cir::RegisterExitDtorOp op) {
   builder.setInsertionPoint(op);
 
   // When the body is a single call on the object's address, register the
-  // callee directly with that address.
+  // callee directly with that address if the ABI permits the call.
   cir::FuncOp dtorFunc;
   mlir::Value arg;
   if (body.getOperations().size() == 3) {
@@ -1296,7 +1303,8 @@ void LoweringPreparePass::lowerRegisterExitDtorOp(cir::RegisterExitDtorOp op) {
     auto call = mlir::dyn_cast<cir::CallOp>(*std::next(body.begin()));
     if (getGlobal && call && getGlobal.getName() == op.getObject() &&
         call.getNumArgOperands() == 1 &&
-        call.getArgOperand(0) == getGlobal.getResult()) {
+        call.getArgOperand(0) == getGlobal.getResult() &&
+        canRegisterDtorDirectly(call)) {
       dtorFunc = getCalledFunction(call);
       if (dtorFunc)
         arg = builder.clone(*getGlobal)->getResult(0);
@@ -1350,12 +1358,12 @@ cir::FuncOp LoweringPreparePass::getOrCreateDtorFunc(CIRBaseBuilderTy &builder,
   //
   // That is, if the second operation is a call that takes the get_global
   // result as its only operand, and the only other operation is a yield, then
-  // we can just return the called function.
+  // we can return the callee if the ABI permits calling it as a callback.
   if (dtorBlock.getOperations().size() == 3) {
     auto callOp = mlir::dyn_cast<cir::CallOp>(&*(++opIt));
     auto yieldOp = mlir::dyn_cast<cir::YieldOp>(&*(++opIt));
     if (yieldOp && callOp && callOp.getNumOperands() == 1 &&
-        callOp.getArgOperand(0) == ggop) {
+        callOp.getArgOperand(0) == ggop && canRegisterDtorDirectly(callOp)) {
       dtorCall = callOp;
       return getCalledFunction(callOp);
     }

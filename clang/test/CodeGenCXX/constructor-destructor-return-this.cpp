@@ -4,6 +4,9 @@
 //RUN: %clang_cc1 %s -emit-llvm -o - -triple=thumbv7-apple-ios5.0 -target-abi apcs-gnu | FileCheck --check-prefix=CHECKIOS5 %s
 //RUN: %clang_cc1 %s -emit-llvm -o - -triple=wasm32-unknown-unknown \
 //RUN:   | FileCheck --check-prefix=CHECKARM %s
+//RUN: %if cir-enabled %{ %clang_cc1 %s -fclangir -emit-llvm -o - -triple=wasm32-unknown-unknown -Wno-inaccessible-base | FileCheck --check-prefix=CHECKARM %s %}
+//RUN: %clang_cc1 %s -emit-llvm -o - -triple=wasm64-unknown-unknown | FileCheck --check-prefix=CHECKAARCH64RET %s
+//RUN: %if cir-enabled %{ %clang_cc1 %s -fclangir -emit-llvm -o - -triple=wasm64-unknown-unknown -Wno-inaccessible-base | FileCheck --check-prefix=CHECKAARCH64RET %s %}
 //RUN: %clang_cc1 %s -emit-llvm -o - -triple=x86_64-unknown-fuchsia | FileCheck --check-prefix=CHECKFUCHSIA %s
 //RUN: %clang_cc1 %s -emit-llvm -o - -triple=aarch64-unknown-fuchsia | FileCheck --check-prefix=CHECKFUCHSIA %s
 //RUN: %clang_cc1 %s -emit-llvm -o - -triple=i386-pc-win32 -fno-rtti | FileCheck --check-prefix=CHECKMS %s

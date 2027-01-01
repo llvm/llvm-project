@@ -247,6 +247,16 @@ private:
   bool constructorsAndDestructorsReturnThis() const override { return true; }
 };
 
+class CIRGenWebAssemblyCXXABI final : public CIRGenItaniumCXXABI {
+public:
+  explicit CIRGenWebAssemblyCXXABI(CIRGenModule &cgm)
+      : CIRGenItaniumCXXABI(cgm) {}
+
+private:
+  bool constructorsAndDestructorsReturnThis() const override { return true; }
+  bool canCallMismatchedFunctionType() const override { return false; }
+};
+
 class CIRGenARMCXXABI : public CIRGenItaniumCXXABI {
 public:
   explicit CIRGenARMCXXABI(CIRGenModule &cgm) : CIRGenItaniumCXXABI(cgm) {}
@@ -1683,6 +1693,11 @@ CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {
 
   case TargetCXXABI::AppleARM64:
     return new CIRGenAppleARM64CXXABI(cgm);
+
+  case TargetCXXABI::WebAssembly:
+    if (cgm.getCodeGenOpts().hasWasmExceptions())
+      cgm.errorNYI("WebAssembly exception handling");
+    return new CIRGenWebAssemblyCXXABI(cgm);
 
   case TargetCXXABI::Fuchsia:
     return new CIRGenFuchsiaCXXABI(cgm);
