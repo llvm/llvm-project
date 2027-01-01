@@ -133,6 +133,33 @@ private:
   const FunctionDecl &F;
 };
 
+// Looks for a type that cannot be spelled in the trailing return type of a
+// lambda: a closure type, an unnamed tag type, or a type declared inside the
+// lambda itself.
+struct UnspellableTypeVisitor
+    : public RecursiveASTVisitor<UnspellableTypeVisitor> {
+  UnspellableTypeVisitor(const CXXMethodDecl &CallOperator)
+      : CallOperator(CallOperator) {}
+
+  bool Found = false;
+
+  bool VisitTagType(TagType *T) {
+    const TagDecl *D = T->getDecl();
+    const auto *Record = dyn_cast<CXXRecordDecl>(D);
+    if ((Record && Record->isLambda()) || !D->hasNameForLinkage() ||
+        CallOperator.Encloses(D->getDeclContext())) {
+      Found = true;
+      return false;
+    }
+    if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(D))
+      return TraverseTemplateArguments(Spec->getTemplateArgs().asArray());
+    return true;
+  }
+
+private:
+  const CXXMethodDecl &CallOperator;
+};
+
 AST_MATCHER(LambdaExpr, hasExplicitResultType) {
   return Node.hasExplicitResultType();
 }
@@ -631,12 +658,27 @@ void UseTrailingReturnTypeCheck::diagOnLambda(
       findLambdaTrailingReturnInsertLoc(Method, *Result.SourceManager,
                                         getLangOpts(), *Result.Context);
 
+  std::string ReturnTypeText =
+      ReturnType.getAsString(Result.Context->getPrintingPolicy());
+
+  UnspellableTypeVisitor Visitor{*Method};
+  Visitor.TraverseType(ReturnType.getCanonicalType());
+  if (Visitor.Found) {
+    // The only valid spelling is 'auto', which 'all_except_auto' asks us not
+    // to add, and which C++11 does not allow.
+    if (TransformLambdas == TransformLambda::AllExceptAuto)
+      return;
+    if (!Ctx->getLangOpts().CPlusPlus14) {
+      diag(Lambda->getBeginLoc(), ErrorMessageOnLambda);
+      return;
+    }
+    ReturnTypeText = "auto";
+  }
+
   if (TrailingReturnInsertLoc.isValid())
-    diag(Lambda->getBeginLoc(), "use a trailing return type for this lambda")
-        << FixItHint::CreateInsertion(
-               TrailingReturnInsertLoc,
-               " -> " +
-                   ReturnType.getAsString(Result.Context->getPrintingPolicy()));
+    diag(Lambda->getBeginLoc(), ErrorMessageOnLambda)
+        << FixItHint::CreateInsertion(TrailingReturnInsertLoc,
+                                      " -> " + ReturnTypeText);
   else
     diag(Lambda->getBeginLoc(), ErrorMessageOnLambda);
 }

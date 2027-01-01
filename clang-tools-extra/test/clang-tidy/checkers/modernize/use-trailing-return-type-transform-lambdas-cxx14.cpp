@@ -17,3 +17,19 @@ void test_lambda_positive_template() {
   // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: use a trailing return type for this lambda [modernize-use-trailing-return-type]
   // CHECK-FIXES: auto l2 = []() -> auto { return 0; };
 }
+
+template <class T> struct Box { T Value; };
+
+// Closure and unnamed types cannot be spelled, so only 'auto' is valid.
+void test_lambda_unspellable_return_type() {
+  auto l1 = [](int x) { return [x]() { return x; }; };
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: use a trailing return type for this lambda [modernize-use-trailing-return-type]
+  // CHECK-MESSAGES: :[[@LINE-2]]:32: warning: use a trailing return type for this lambda [modernize-use-trailing-return-type]
+  // CHECK-FIXES: auto l1 = [](int x) -> auto { return [x]() -> int { return x; }; };
+  auto l2 = []() { struct {} s; return s; };
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: use a trailing return type for this lambda [modernize-use-trailing-return-type]
+  // CHECK-FIXES: auto l2 = []() -> auto { struct {} s; return s; };
+  auto l3 = []() { struct S {}; return Box<S>{}; };
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: use a trailing return type for this lambda [modernize-use-trailing-return-type]
+  // CHECK-FIXES: auto l3 = []() -> auto { struct S {}; return Box<S>{}; };
+}
