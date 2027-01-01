@@ -834,6 +834,9 @@ protected:
   // and restorable.
   struct SpecificationPartState {
     std::set<SourceName> forwardRefs;
+    // Statement function dummy names hide host entities throughout this
+    // specification part, including in preceding attribute statements.
+    std::set<SourceName> stmtFunctionDummyNames;
     // Collect equivalence sets and process at end of specification part
     std::vector<const std::list<parser::EquivalenceObject> *> equivalenceSets;
     // Names of all common block objects in the scope
@@ -5298,6 +5301,16 @@ void InterfaceVisitor::CheckGenericProcedures(Symbol &generic) {
 
 // SubprogramVisitor implementation
 
+// Recognize an assignment initially parsed as a statement function. Keep
+// the specification-part pre-scan and statement resolution consistent.
+static bool IsStmtFunctionAssignment(const Symbol &symbol, const Scope &scope) {
+  const Symbol &ultimate{symbol.GetUltimate()};
+  return ultimate.has<ObjectEntityDetails>() ||
+      ultimate.has<AssocEntityDetails>() ||
+      CouldBeDataPointerValuedFunction(&ultimate) ||
+      (&symbol.owner() == &scope && IsFunctionResult(symbol));
+}
+
 // Return false if it is actually an assignment statement.
 bool SubprogramVisitor::HandleStmtFunction(const parser::StmtFunctionStmt &x) {
   const auto &name{std::get<parser::Name>(x.t)};
@@ -5305,10 +5318,7 @@ bool SubprogramVisitor::HandleStmtFunction(const parser::StmtFunctionStmt &x) {
   // Look up name: provides return type or tells us if it's an array
   if (auto *symbol{FindSymbol(name)}) {
     Symbol &ultimate{symbol->GetUltimate()};
-    if (ultimate.has<ObjectEntityDetails>() ||
-        ultimate.has<AssocEntityDetails>() ||
-        CouldBeDataPointerValuedFunction(&ultimate) ||
-        (&symbol->owner() == &currScope() && IsFunctionResult(*symbol))) {
+    if (IsStmtFunctionAssignment(*symbol, currScope())) {
       misparsedStmtFuncFound_ = true;
       return false;
     }
@@ -5350,6 +5360,22 @@ bool SubprogramVisitor::HandleStmtFunction(const parser::StmtFunctionStmt &x) {
   for (const auto &dummyName : std::get<std::list<parser::Name>>(x.t)) {
     ObjectEntityDetails dummyDetails{true};
     if (auto *dummySymbol{FindInScope(currScope().parent(), dummyName)}) {
+      const Scope &containingScope{currScope().parent()};
+      if (dummySymbol->has<HostAssocDetails>() &&
+          (dummySymbol->GetUltimate().has<ObjectEntityDetails>() ||
+              dummySymbol->GetUltimate().has<EntityDetails>()) &&
+          containingScope.importNames().count(dummyName.source) == 0 &&
+          containingScope.GetImportKind() != common::ImportKind::All) {
+        // F2023 19.5.1.4 p2 (11): a statement function dummy name hides
+        // the host entity in the containing scope. VOLATILE or ASYNCHRONOUS
+        // may have created a host-association placeholder before this
+        // statement was seen; keep only attributes specified locally.
+        dummySymbol->attrs() &= Attrs{Attr::VOLATILE, Attr::ASYNCHRONOUS} &
+            ~dummySymbol->implicitAttrs();
+        dummySymbol->implicitAttrs() = Attrs{};
+        dummySymbol->flags() = Symbol::Flags{};
+        dummySymbol->details() = EntityDetails{};
+      }
       if (auto *d{dummySymbol->GetType()}) {
         dummyDetails.set_type(*d);
       }
@@ -6874,6 +6900,9 @@ Symbol &DeclarationVisitor::HandleAttributeStmt(
   if (attr == Attr::ASYNCHRONOUS || attr == Attr::VOLATILE) {
     // these can be set on a symbol that is host-assoc or use-assoc
     if (!symbol &&
+        (specPartState_.stmtFunctionDummyNames.count(name.source) == 0 ||
+            currScope().importNames().count(name.source) > 0 ||
+            currScope().GetImportKind() == common::ImportKind::All) &&
         (currScope().kind() == Scope::Kind::Subprogram ||
             currScope().kind() == Scope::Kind::BlockConstruct ||
             currScope().IsSubmodule())) {
@@ -10955,6 +10984,67 @@ bool ResolveNamesVisitor::Pre(const parser::SpecificationPart &x) {
       PreSpecificationConstruct(*spec);
     }
   }
+  // The parser can initially mistake an array element assignment for a
+  // statement function. Do not hide host names for those assignments.
+  std::set<SourceName> arrayNames;
+  std::set<SourceName> localTypeNames;
+  auto collectObjectArrays{[&](const std::list<parser::ObjectDecl> &entities) {
+    for (const auto &entity : entities) {
+      if (std::get<std::optional<parser::ArraySpec>>(entity.t)) {
+        arrayNames.insert(std::get<parser::ObjectName>(entity.t).source);
+      }
+    }
+  }};
+  for (const auto &decl : decls) {
+    if (const auto *type{parser::Unwrap<parser::TypeDeclarationStmt>(decl)}) {
+      const auto &[typeSpec, attrs, entities]{type->t};
+      bool arrayAttr{std::any_of(
+          attrs.begin(), attrs.end(), [](const parser::AttrSpec &attr) {
+            return std::holds_alternative<parser::ArraySpec>(attr.u);
+          })};
+      for (const auto &entity : entities) {
+        const SourceName name{std::get<parser::ObjectName>(entity.t).source};
+        localTypeNames.insert(name);
+        if (arrayAttr || std::get<std::optional<parser::ArraySpec>>(entity.t)) {
+          arrayNames.insert(name);
+        }
+      }
+    } else if (const auto *dimension{
+                   parser::Unwrap<parser::DimensionStmt>(decl)}) {
+      for (const auto &entity : dimension->v) {
+        arrayNames.insert(std::get<parser::Name>(entity.t).source);
+      }
+    } else if (const auto *allocatable{
+                   parser::Unwrap<parser::AllocatableStmt>(decl)}) {
+      collectObjectArrays(allocatable->v);
+    } else if (const auto *target{parser::Unwrap<parser::TargetStmt>(decl)}) {
+      collectObjectArrays(target->v);
+    } else if (const auto *pointer{parser::Unwrap<parser::PointerStmt>(decl)}) {
+      for (const auto &entity : pointer->v) {
+        if (std::get<std::optional<parser::DeferredShapeSpecList>>(entity.t)) {
+          arrayNames.insert(std::get<parser::Name>(entity.t).source);
+        }
+      }
+    }
+  }
+  for (const auto &decl : decls) {
+    if (const auto *stmt{parser::Unwrap<parser::StmtFunctionStmt>(decl)}) {
+      const auto &name{std::get<parser::Name>(stmt->t)};
+      const Symbol *symbol{FindInScope(name.source)};
+      // A local type declaration can shadow a host array with a scalar
+      // statement function. Otherwise include host-associated entities,
+      // which need not have entries in the current scope yet.
+      if (!symbol && localTypeNames.count(name.source) == 0) {
+        symbol = FindSymbol(name);
+      }
+      if (arrayNames.count(name.source) == 0 &&
+          (!symbol || !IsStmtFunctionAssignment(*symbol, currScope()))) {
+        for (const auto &dummy : std::get<std::list<parser::Name>>(stmt->t)) {
+          specPartState_.stmtFunctionDummyNames.insert(dummy.source);
+        }
+      }
+    }
+  }
   Walk(decls);
   FinishSpecificationPart(decls);
   return false;
@@ -11422,6 +11512,7 @@ void ResolveNamesVisitor::AnalyzeStmtFunctionStmt(
         continue;
       }
     }
+    bool hasAssumedType{false};
     if (const Symbol *local{FindInScope(currScope(), dummyName.source)}) {
       const Symbol &ultimate{local->GetUltimate()};
       const bool isScalarVariable{(ultimate.has<ObjectEntityDetails>() ||
@@ -11430,7 +11521,17 @@ void ResolveNamesVisitor::AnalyzeStmtFunctionStmt(
       if (!isScalarVariable) {
         Say(dummyName.source,
             "The name '%s' of a statement function dummy argument may not be the same as an accessible name unless that name is a scalar variable"_err_en_US);
+        continue;
       }
+      hasAssumedType = IsAssumedType(ultimate);
+    }
+    // The dummy can acquire assumed type from an IMPLICIT mapping even
+    // when there is no same-named entity in the containing scope.
+    if (const Symbol *dummy{FindInScope(*symbol->scope(), dummyName.source)};
+        hasAssumedType || (dummy && IsAssumedType(*dummy))) {
+      Say(dummyName.source,
+          "Statement function dummy argument '%s' cannot have assumed type"_err_en_US,
+          dummyName.source);
     }
   }
 
