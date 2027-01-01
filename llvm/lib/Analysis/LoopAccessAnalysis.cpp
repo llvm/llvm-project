@@ -3627,6 +3627,21 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   return Dependence::BackwardVectorizable;
 }
 
+void MemoryDepChecker::recordDependence(unsigned SrcIdx, unsigned DstIdx,
+                                        Dependence::DepType Type) {
+  if (!RecordDependences)
+    return;
+
+  if (Type != Dependence::NoDep)
+    Dependences.emplace_back(SrcIdx, DstIdx, Type);
+
+  if (Dependences.size() >= Opts.max_dependences) {
+    RecordDependences = false;
+    Dependences.clear();
+    LLVM_DEBUG(dbgs() << "Too many dependences, stopped recording\n");
+  }
+}
+
 bool MemoryDepChecker::areDepsSafe(const DepCandidates &DepCands,
                                    ArrayRef<MemAccessInfo> CheckDeps) {
 
@@ -3676,17 +3691,7 @@ bool MemoryDepChecker::areDepsSafe(const DepCandidates &DepCands,
             // Gather dependences unless we accumulated -max-dependences
             // dependences. After that, keep checking without recording until a
             // dependence is Unsafe.
-            if (RecordDependences) {
-              if (Type != Dependence::NoDep)
-                Dependences.emplace_back(A.second, B.second, Type);
-
-              if (Dependences.size() >= Opts.max_dependences) {
-                RecordDependences = false;
-                Dependences.clear();
-                LLVM_DEBUG(dbgs()
-                           << "Too many dependences, stopped recording\n");
-              }
-            }
+            recordDependence(A.second, B.second, Type);
             if (!RecordDependences &&
                 Status == VectorizationSafetyStatus::Unsafe)
               return false;
