@@ -309,6 +309,83 @@ static bool mayAccessMemRef(Operation *op, Value memref) {
   });
 }
 
+/// Returns true if one of `ops` has a memory effect of type `EffectTys` on
+/// `memref`. An op with unknown memory effects is assumed to have all effects
+/// on its memref operands. An affine.prefetch is only a hint and doesn't
+/// access memory.
+template <typename... EffectTys>
+static bool hasEffectOn(ArrayRef<Operation *> ops, Value memref) {
+  return llvm::any_of(ops, [&](Operation *op) {
+    if (isa<AffinePrefetchOp>(op))
+      return false;
+    SmallVector<Value> effectedValues;
+    getEffectedValues<EffectTys...>(op, effectedValues);
+    return llvm::is_contained(effectedValues, memref);
+  });
+}
+
+/// Returns true if `srcNode` accessing `srcMemRef` and `dstNode` accessing
+/// `dstMemRef`, where the two memrefs are the same or alias, conflict through
+/// an op other than an affine read or write: one of the two nodes writes to or
+/// frees its memref through such an op, or one of them writes to its memref
+/// through an affine write and the other one reads its memref through such an
+/// op. Only memory effects on the memrefs are looked at.
+static bool hasConflictingNonAffineAccesses(const Node &srcNode,
+                                            Value srcMemRef,
+                                            const Node &dstNode,
+                                            Value dstMemRef) {
+  // How a node accesses a memref.
+  struct Accesses {
+    bool affineRead, affineWrite, nonAffineRead, nonAffineWrite;
+  };
+  auto getAccesses = [](const Node &node, Value memref) {
+    Accesses accesses;
+    accesses.affineRead = llvm::any_of(node.loads, [&](Operation *op) {
+      return cast<AffineReadOpInterface>(op).getMemRef() == memref;
+    });
+    accesses.affineWrite = llvm::any_of(node.stores, [&](Operation *op) {
+      return cast<AffineWriteOpInterface>(op).getMemRef() == memref;
+    });
+    accesses.nonAffineRead =
+        hasEffectOn<MemoryEffects::Read>(node.memrefLoads, memref);
+    // A free conflicts with other accesses just like a write.
+    accesses.nonAffineWrite =
+        hasEffectOn<MemoryEffects::Write>(node.memrefStores, memref) ||
+        hasEffectOn<MemoryEffects::Free>(node.memrefFrees, memref);
+    return accesses;
+  };
+  auto accessesMemRef = [](const Accesses &accesses) {
+    return accesses.affineRead || accesses.affineWrite ||
+           accesses.nonAffineRead || accesses.nonAffineWrite;
+  };
+
+  Accesses src = getAccesses(srcNode, srcMemRef);
+  Accesses dst = getAccesses(dstNode, dstMemRef);
+  if (!accessesMemRef(src) || !accessesMemRef(dst))
+    return false;
+  return src.nonAffineWrite || dst.nonAffineWrite ||
+         (src.affineWrite && dst.nonAffineRead) ||
+         (dst.affineWrite && src.nonAffineRead);
+}
+
+/// Returns true if one of `ops` has a memory effect of type `EffectTy` on no
+/// value. Such an effect, e.g. the write of a vector.print, may be on any
+/// memory.
+template <typename EffectTy>
+static bool hasValueLessEffect(ArrayRef<Operation *> ops) {
+  return llvm::any_of(ops, [](Operation *op) {
+    auto effectOp = dyn_cast<MemoryEffectOpInterface>(op);
+    if (!effectOp)
+      return false;
+    SmallVector<MemoryEffects::EffectInstance> effects;
+    effectOp.getEffects(effects);
+    return llvm::any_of(
+        effects, [](const MemoryEffects::EffectInstance &effect) {
+          return isa<EffectTy>(effect.getEffect()) && !effect.getValue();
+        });
+  });
+}
+
 /// Returns true if there may be a dependence on `memref` from srcNode's
 /// memory ops to dstNode's memory ops, while using the affine memory
 /// dependence analysis checks. The method assumes that there is at least one
@@ -713,6 +790,53 @@ bool MemRefDependenceGraph::hasDependenceThroughAliases(unsigned srcId,
     }
   }
   return false;
+}
+
+bool MemRefDependenceGraph::hasDependenceThroughNonAffineAccesses(
+    unsigned idA, unsigned idB) const {
+  // An op with a read or write effect on no value in node `a` conflicts with
+  // any access in node `b`, where one of the two is a write. The MDG has no
+  // edges for such effects.
+  auto conflictsThroughValueLessEffect = [](const Node &a, const Node &b) {
+    bool bWrites =
+        !b.stores.empty() || !b.memrefStores.empty() || !b.memrefFrees.empty();
+    bool bAccesses = bWrites || !b.loads.empty() || !b.memrefLoads.empty();
+    return (bAccesses &&
+            hasValueLessEffect<MemoryEffects::Write>(a.memrefStores)) ||
+           (bWrites && hasValueLessEffect<MemoryEffects::Read>(a.memrefLoads));
+  };
+  const Node *nodeA = getNode(idA);
+  const Node *nodeB = getNode(idB);
+  if (conflictsThroughValueLessEffect(*nodeA, *nodeB) ||
+      conflictsThroughValueLessEffect(*nodeB, *nodeA))
+    return true;
+
+  // Returns true if a memory edge from node 'srcId' to node 'dstId' is due to a
+  // conflict through a non-affine access. The src node accesses the memref of
+  // the edge, and the dst node accesses that memref or one that aliases it.
+  auto hasNonAffineConflictEdge = [&](unsigned srcId, unsigned dstId) {
+    auto outEdgesIt = outEdges.find(srcId);
+    if (outEdgesIt == outEdges.end())
+      return false;
+    const Node *srcNode = getNode(srcId);
+    const Node *dstNode = getNode(dstId);
+    for (const Edge &edge : outEdgesIt->second) {
+      if (edge.id != dstId || !isa<BaseMemRefType>(edge.value.getType()))
+        continue;
+      SmallVector<Value, 4> dstMemRefs = {edge.value};
+      auto aliasesIt = memrefAliases.find(edge.value);
+      if (aliasesIt != memrefAliases.end())
+        llvm::append_range(dstMemRefs, aliasesIt->second);
+      for (Value dstMemRef : dstMemRefs) {
+        if (hasConflictingNonAffineAccesses(*srcNode, edge.value, *dstNode,
+                                            dstMemRef))
+          return true;
+      }
+    }
+    return false;
+  };
+  return hasNonAffineConflictEdge(idA, idB) ||
+         hasNonAffineConflictEdge(idB, idA);
 }
 
 bool MemRefDependenceGraph::hasAliasedMemRefDefinedInside(unsigned id) const {

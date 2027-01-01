@@ -107,3 +107,33 @@ func.func @should_fuse_avoiding_dependence_cycle() {
   // CHECK-NEXT: return
   return
 }
+
+// -----
+
+// The first nest writes %b through a memref.store, and the second one reads %b
+// in reverse order. So the two nests aren't fused.
+
+// CHECK-LABEL: func @store_in_first_nest
+// CHECK:      affine.for %{{.*}} = 0 to 10 {
+// CHECK-NEXT:   affine.store
+// CHECK-NEXT:   memref.store
+// CHECK-NEXT: }
+// CHECK-NEXT: affine.for %{{.*}} = 0 to 10 {
+// CHECK-NEXT:   affine.load
+// CHECK-NEXT:   affine.load
+// CHECK-NEXT:   "prevent.dce"
+// CHECK-NEXT: }
+func.func @store_in_first_nest(%v: f32) {
+  %a = memref.alloc() : memref<10xf32>
+  %b = memref.alloc() : memref<10xf32>
+  affine.for %i = 0 to 10 {
+    affine.store %v, %a[%i] : memref<10xf32>
+    memref.store %v, %b[%i] : memref<10xf32>
+  }
+  affine.for %i = 0 to 10 {
+    %x = affine.load %a[%i] : memref<10xf32>
+    %y = affine.load %b[9 - %i] : memref<10xf32>
+    "prevent.dce"(%x, %y) : (f32, f32) -> ()
+  }
+  return
+}

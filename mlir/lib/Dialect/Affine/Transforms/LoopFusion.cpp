@@ -1009,7 +1009,7 @@ public:
           FusionResult result =
               affine::canFuseLoops(srcAffineForOp, dstAffineForOp,
                                    /*dstLoopDepth=*/i + numSurroundingLoops,
-                                   &depthSliceUnions[i - 1], strategy);
+                                   &depthSliceUnions[i - 1], *mdg, strategy);
           if (result.value == FusionResult::Success) {
             maxLegalFusionDepth = i;
             LDBG() << "Found valid slice for depth: " << i;
@@ -1268,7 +1268,7 @@ public:
         FusionResult result =
             affine::canFuseLoops(sibAffineForOp, dstAffineForOp,
                                  /*dstLoopDepth=*/i + numSurroundingLoops,
-                                 &depthSliceUnions[i - 1], strategy);
+                                 &depthSliceUnions[i - 1], *mdg, strategy);
 
         if (result.value == FusionResult::Success)
           maxLegalFusionDepth = i;

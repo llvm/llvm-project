@@ -226,6 +226,18 @@ public:
   // account for dependences through such accesses.
   bool hasDependenceThroughAliases(unsigned srcId, unsigned dstId) const;
 
+  // Returns true if nodes 'idA' and 'idB' depend on each other through a memory
+  // access by an op other than an affine read or write, such as a memref.load
+  // or a call: on the memref of a memory edge between the two nodes, or on one
+  // that aliases it, one of the nodes writes to or frees it through such an op,
+  // or one of them writes to it through an affine write and the other one reads
+  // it through such an op. An op with a read or write effect on no value, such
+  // as vector.print, may access any memory and has no edges; it conflicts with
+  // any access in the other node, where one of the two is a write. Affine
+  // dependence analysis and computation slicing don't account for dependences
+  // through such accesses.
+  bool hasDependenceThroughNonAffineAccesses(unsigned idA, unsigned idB) const;
+
   // Returns true if node 'id' accesses a memref defined inside it that must or
   // partially aliases another memref accessed in the block. Fusing such a node
   // into another one would erase or clone that memref, which the edges and
