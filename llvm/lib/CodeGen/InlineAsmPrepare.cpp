@@ -118,9 +118,13 @@ static CallInst *findDominatingLandingPad(ArrayRef<CallInst *> LandingPads,
   return It == LandingPads.end() ? nullptr : *It;
 }
 
-/// Rewrite the uses of \p CBR's output that \p Intrinsic, the landingpad in an
-/// indirect destination, reaches. A block that SSAUpdater rewrites a use in
-/// gets the value read there in \p JoinValues.
+/// Rewrite the uses of \p CBR's output that the edge to the default
+/// destination doesn't dominate, from the landingpads in \p SSAUpdate, which
+/// must all be there already. A use in the block of \p Intrinsic, one of them,
+/// reads it directly, since SSAUpdater would give it the value live into the
+/// block, the callbr's, so a use in another landingpad's block keeps the
+/// callbr until the call for that landingpad. A block that SSAUpdater rewrites
+/// a use in gets the value read there in \p JoinValues.
 static void
 updateSSA(DominatorTree &DT, CallBrInst *CBR, CallInst *Intrinsic,
           SSAUpdater &SSAUpdate,
@@ -275,9 +279,16 @@ static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
         CBR->getType(), Intrinsic::callbr_landingpad, {CBR});
     SSAUpdate.AddAvailableValue(IndDest, Intrinsic);
     LandingPads.push_back(Intrinsic);
-    updateSSA(DT, CBR, Intrinsic, SSAUpdate, JoinValues);
     Changed = true;
   }
+
+  // Rewrite the uses only once every landingpad is available. SSAUpdater
+  // caches the value it finds for each block it visits, so a rewrite done
+  // before a later landingpad is added can leave a block that the later one
+  // reaches with the callbr's value, such as a block that two indirect targets
+  // both branch to.
+  for (CallInst *Intrinsic : LandingPads)
+    updateSSA(DT, CBR, Intrinsic, SSAUpdate, JoinValues);
 
   remapDbgRecords(CBR, LandingPads, JoinValues, DT);
   return Changed;
