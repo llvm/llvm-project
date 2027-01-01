@@ -1524,10 +1524,7 @@ math_mpfr_test(name = "lgammaf")
 
 math_mpfr_test(
     name = "tgammaf",
-    deps = [
-        "//libc/hdr:stdint_proxy",
-        "//libc/src/__support/FPUtil:is_integer",
-    ],
+    deps = ["//libc/src/__support/FPUtil:is_integer"],
 )
 
 math_mpfr_test(name = "lgammaf16")
