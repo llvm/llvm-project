@@ -877,9 +877,8 @@ static std::optional<int64_t> getKnownValue(ProgramStateRef State, SVal V) {
 /// This is basically a refinement of the more generic 'escapeArgs'.
 static ProgramStateRef
 escapeByStartIndexAndCount(ProgramStateRef State, const CallEvent &Call,
-                           unsigned BlockCount, const SubRegion *Buffer,
-                           QualType ElemType, int64_t StartIndex,
-                           int64_t ElementCount) {
+                           const SubRegion *Buffer, QualType ElemType,
+                           int64_t StartIndex, int64_t ElementCount) {
   const ASTContext &Ctx = State->getStateManager().getContext();
   SValBuilder &SVB = State->getStateManager().getSValBuilder();
   auto &RegionManager = Buffer->getMemRegionManager();
@@ -898,8 +897,7 @@ escapeByStartIndexAndCount(ProgramStateRef State, const CallEvent &Call,
   return Req.apply(State);
 }
 
-static ProgramStateRef escapeArgs(ProgramStateRef State, CheckerContext &C,
-                                  const CallEvent &Call,
+static ProgramStateRef escapeArgs(ProgramStateRef State, const CallEvent &Call,
                                   ArrayRef<unsigned int> EscapingArgs) {
   MemoryEffects Effects = MemoryEffects::forCall(Call);
   for (unsigned Idx : EscapingArgs)
@@ -1172,8 +1170,8 @@ tryToInvalidateFReadBufferByElements(ProgramStateRef State, CheckerContext &C,
 
     constexpr int MaxInvalidatedElementsLimit = 64;
     if (NumCompleteOrIncompleteElementsRead <= MaxInvalidatedElementsLimit) {
-      return escapeByStartIndexAndCount(State, Call, C.blockCount(), Buffer,
-                                        ElemTy, *StartIndexVal,
+      return escapeByStartIndexAndCount(State, Call, Buffer, ElemTy,
+                                        *StartIndexVal,
                                         NumCompleteOrIncompleteElementsRead);
     }
   }
@@ -1215,8 +1213,7 @@ void StreamChecker::evalFreadFwrite(const FnDescription *Desc,
     // Otherwise just fall back to invalidating the whole buffer.
     ProgramStateRef InvalidatedState = tryToInvalidateFReadBufferByElements(
         State, C, Call, *SizeVal, *NMembVal);
-    State =
-        InvalidatedState ? InvalidatedState : escapeArgs(State, C, Call, {0});
+    State = InvalidatedState ? InvalidatedState : escapeArgs(State, Call, {0});
   }
 
   // Generate a transition for the success state.
@@ -1268,7 +1265,7 @@ void StreamChecker::evalFgetx(const FnDescription *Desc, const CallEvent &Call,
   if (!E.isStreamEof()) {
     // If there was already EOF, assume that read buffer is not changed.
     // Otherwise it may change at success or failure.
-    State = escapeArgs(State, C, Call, {0});
+    State = escapeArgs(State, Call, {0});
     if (SingleChar) {
       // Generate a transition for the success state of `fgetc`.
       NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();
@@ -1430,7 +1427,7 @@ void StreamChecker::evalFscanf(const FnDescription *Desc, const CallEvent &Call,
     if (auto const *Callee = Call.getCalleeIdentifier();
         !Callee || Callee->getName() != "vfscanf") {
       auto EscArgs = llvm::to_vector(llvm::seq(2u, Call.getNumArgs()));
-      StateNotFailed = escapeArgs(StateNotFailed, C, Call, EscArgs);
+      StateNotFailed = escapeArgs(StateNotFailed, Call, EscArgs);
     }
 
     if (StateNotFailed)
@@ -1500,7 +1497,7 @@ void StreamChecker::evalGetdelim(const FnDescription *Desc,
   if (!E.isStreamEof()) {
     // Escape buffer and size (may change by the call).
     // May happen even at error (partial read?).
-    State = escapeArgs(State, C, Call, {0, 1});
+    State = escapeArgs(State, Call, {0, 1});
 
     // Add transition for the successful state.
     NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();
@@ -1597,7 +1594,7 @@ void StreamChecker::evalFgetpos(const FnDescription *Desc,
 
   ProgramStateRef StateNotFailed, StateFailed;
   std::tie(StateFailed, StateNotFailed) = E.makeRetValAndAssumeDual(State, C);
-  StateNotFailed = escapeArgs(StateNotFailed, C, Call, {1});
+  StateNotFailed = escapeArgs(StateNotFailed, Call, {1});
 
   // This function does not affect the stream state.
   // Still we add success and failure state with the appropriate return value.
