@@ -147,6 +147,8 @@ namespace llvm {
     /// legal as the hook is used before type legalization.
     bool isSafeMemOpType(MVT VT) const override;
 
+    bool preferHalfWidthVectorMemOpTail() const override { return true; }
+
     bool isMemoryAccessFast(EVT VT, Align Alignment) const;
 
     /// Returns true if the target allows unaligned memory accesses of the

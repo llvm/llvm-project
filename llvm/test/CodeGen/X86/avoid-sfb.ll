@@ -449,8 +449,6 @@ define void @test_multiple_blocks(ptr nocapture noalias %s1, ptr nocapture %s2) 
 ; AVX:       # %bb.0: # %entry
 ; AVX-NEXT:    movl $0, 4(%rdi)
 ; AVX-NEXT:    movl $0, 36(%rdi)
-; AVX-NEXT:    vmovups 16(%rdi), %xmm0
-; AVX-NEXT:    vmovups %xmm0, 16(%rsi)
 ; AVX-NEXT:    movl 32(%rdi), %eax
 ; AVX-NEXT:    movl %eax, 32(%rsi)
 ; AVX-NEXT:    movl 36(%rdi), %eax

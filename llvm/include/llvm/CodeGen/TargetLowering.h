@@ -2179,6 +2179,10 @@ public:
   /// have to be legal as the hook is used before type legalization.
   virtual bool isSafeMemOpType(MVT /*VT*/) const { return true; }
 
+  /// Returns true if memset, memcpy, and memmove lowering should try half-width
+  /// vectors before scalars for the bytes left over after full-width accesses.
+  virtual bool preferHalfWidthVectorMemOpTail() const { return false; }
+
   /// Return lower limit for number of blocks in a jump table.
   virtual unsigned getMinimumJumpTableEntries() const;
 
