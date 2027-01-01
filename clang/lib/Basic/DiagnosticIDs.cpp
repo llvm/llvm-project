@@ -565,7 +565,9 @@ diag::Severity DiagnosticIDs::getDiagnosticListHighestSeverity(
     // (The diagnostics controlled by -pedantic are the extension diagnostics
     // that are not enabled by default.)
     bool EnabledByDefault = false;
-    bool IsExtensionDiag = isExtensionDiag(DiagID, EnabledByDefault);
+    bool IsExtensionDiag = (Diag.AllExtensionsSilenced ||
+                            State->ExtBehavior != diag::Severity::Ignored) &&
+                           isExtensionDiag(DiagID, EnabledByDefault);
     if (Diag.AllExtensionsSilenced && IsExtensionDiag && !EnabledByDefault)
       return diag::Severity::Ignored;
 
