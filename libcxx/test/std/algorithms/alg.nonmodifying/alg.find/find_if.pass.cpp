@@ -50,6 +50,23 @@ TEST_CONSTEXPR_CXX20 void test_iter() {
   }
 }
 
+struct Polymorphic {
+  int v;
+  TEST_CONSTEXPR_CXX20 Polymorphic(int val) : v(val) {}
+  TEST_CONSTEXPR_CXX20 Polymorphic(const Polymorphic& other) : v(other.v) {}
+  TEST_CONSTEXPR_CXX20 Polymorphic& operator=(const Polymorphic& other) {
+    v = other.v;
+    return *this;
+  }
+  TEST_CONSTEXPR_CXX20 virtual ~Polymorphic() {}
+};
+
+struct PolyEqualTo {
+  int v;
+  TEST_CONSTEXPR PolyEqualTo(int val) : v(val) {}
+  TEST_CONSTEXPR bool operator()(const Polymorphic& other) const { return v == other.v; }
+};
+
 TEST_CONSTEXPR_CXX20 bool test() {
   test_iter<cpp17_input_iterator<int*> >();
   test_iter<forward_iterator<int*> >();
@@ -59,6 +76,11 @@ TEST_CONSTEXPR_CXX20 bool test() {
   { // Check that [nullptr, nullptr) is an accepted range
     auto result = std::find_if(static_cast<int*>(nullptr), static_cast<int*>(nullptr), [](int i) { return i == 0; });
     assert(result == nullptr);
+  }
+  { // Check with a polymorphic element type
+    Polymorphic range[] = {Polymorphic(0), Polymorphic(1), Polymorphic(2)};
+    assert(std::find_if(range, range + 3, PolyEqualTo(1)) == range + 1);
+    assert(std::find_if(range, range + 3, PolyEqualTo(999)) == range + 3);
   }
 
   return true;
