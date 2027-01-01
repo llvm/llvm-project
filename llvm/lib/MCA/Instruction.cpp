@@ -65,7 +65,7 @@ void WriteState::onInstructionIssued(unsigned IID) {
   }
 
   // Notify any writes that are in a false dependency with this write.
-  if (PartialWrite)
+  for (WriteState *PartialWrite : PartialWrites)
     PartialWrite->writeStartEvent(IID, RegisterID, CyclesLeft);
 }
 
@@ -88,8 +88,7 @@ void WriteState::addUser(unsigned IID, WriteState *User) {
     return;
   }
 
-  assert(!PartialWrite && "PartialWrite already set!");
-  PartialWrite = User;
+  PartialWrites.push_back(User);
   User->setDependentWrite(this);
 }
 
