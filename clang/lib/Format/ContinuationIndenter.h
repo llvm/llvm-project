@@ -24,7 +24,6 @@ class SourceManager;
 namespace format {
 
 class AnnotatedLine;
-class BreakableLineCommentSection;
 class BreakableToken;
 struct FormatToken;
 struct LineState;
@@ -120,11 +119,6 @@ public:
   /// limit, potentially reduced for preprocessor definitions.
   unsigned getColumnLimit(const LineState &State) const;
 
-  /// Returns the number of spaces that formatting adds after the prefix of
-  /// \p Comment for \c SpacesInLineCommentPrefix, or 0 if \p Comment is not a
-  /// line comment.
-  unsigned getSpacesAddedToLineComment(const FormatToken &Comment) const;
-
 private:
   /// Mark the next token as consumed in \p State and modify its stacks
   /// accordingly.
@@ -188,12 +182,6 @@ private:
   std::unique_ptr<BreakableToken>
   createBreakableToken(const FormatToken &Current, LineState &State,
                        bool AllowBreak);
-
-  /// Returns the \c BreakableLineCommentSection starting at \p Current, or
-  /// nullptr if \p Current is not a line comment that can be changed.
-  std::unique_ptr<BreakableLineCommentSection>
-  createBreakableLineCommentSection(const FormatToken &Current,
-                                    unsigned StartColumn) const;
 
   /// Appends the next token to \p State and updates information
   /// necessary for indentation.

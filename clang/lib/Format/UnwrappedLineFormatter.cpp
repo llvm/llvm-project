@@ -1646,11 +1646,18 @@ uint64_t UnwrappedLineFormatter::format(
 
       NextLine = Joiner.getNextMergedLine(DryRun, IndentTracker);
       unsigned ColumnLimit = getColumnLimit(TheLine.InPPDirective, NextLine);
+      unsigned LineLength = TheLine.Last->TotalLength + Indent;
+      if (TheLine.Last->is(TT_LineComment)) {
+        // Formatting can add spaces at the start of the comment.
+        const auto Comment = TheLine.Last->TokenText.ltrim("/#");
+        const unsigned Spaces = Comment.size() - Comment.ltrim(' ').size();
+        const unsigned Minimum = Style.SpacesInLineCommentPrefix.Minimum;
+        if (Spaces < Minimum)
+          LineLength += Minimum - Spaces;
+      }
       bool FitsIntoOneLine =
           !TheLine.ContainsMacroCall &&
-          (TheLine.Last->TotalLength + Indent +
-                   Indenter->getSpacesAddedToLineComment(*TheLine.Last) <=
-               ColumnLimit ||
+          (LineLength <= ColumnLimit ||
            (TheLine.Type == LT_ImportStatement &&
             (!Style.isJavaScript() || !Style.JavaScriptWrapImports)) ||
            (Style.isCSharp() &&

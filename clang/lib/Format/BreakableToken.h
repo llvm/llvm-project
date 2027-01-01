@@ -499,13 +499,6 @@ public:
   bool mayReflow(unsigned LineIndex,
                  const llvm::Regex &CommentPragmasRegex) const override;
 
-  /// Returns the number of spaces added to the prefix of the first line.
-  unsigned getSpacesAddedToFirstLine() const {
-    return Prefix[0].size() > OriginalPrefix[0].size()
-               ? Prefix[0].size() - OriginalPrefix[0].size()
-               : 0;
-  }
-
 private:
   // OriginalPrefix[i] contains the original prefix of line i, including
   // trailing whitespace before the start of the content. The indentation
