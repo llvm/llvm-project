@@ -25,16 +25,16 @@ define i1 @test_srem_odd(i29 %X) nounwind {
 define i1 @test_srem_even(i4 %X) nounwind {
 ; CHECK-LABEL: test_srem_even:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    sbfx r1, r0, #0, #4
-; CHECK-NEXT:    add.w r1, r1, r1, lsl #1
-; CHECK-NEXT:    lsrs r2, r1, #4
-; CHECK-NEXT:    add.w r1, r2, r1, lsr #31
-; CHECK-NEXT:    add.w r1, r1, r1, lsl #1
-; CHECK-NEXT:    sub.w r0, r0, r1, lsl #1
-; CHECK-NEXT:    and r0, r0, #15
-; CHECK-NEXT:    subs r0, #1
-; CHECK-NEXT:    clz r0, r0
-; CHECK-NEXT:    lsrs r0, r0, #5
+; CHECK-NEXT:    movs r1, #11
+; CHECK-NEXT:    muls r0, r1, r0
+; CHECK-NEXT:    adds r0, #5
+; CHECK-NEXT:    ubfx r1, r0, #1, #3
+; CHECK-NEXT:    orr.w r0, r1, r0, lsl #3
+; CHECK-NEXT:    and r1, r0, #15
+; CHECK-NEXT:    movs r0, #0
+; CHECK-NEXT:    cmp r1, #2
+; CHECK-NEXT:    it lo
+; CHECK-NEXT:    movlo r0, #1
 ; CHECK-NEXT:    bx lr
   %srem = srem i4 %X, 6
   %cmp = icmp eq i4 %srem, 1
@@ -60,83 +60,100 @@ define i1 @test_srem_pow2_setne(i6 %X) nounwind {
 define <3 x i1> @test_srem_vec(<3 x i33> %X) nounwind {
 ; CHECK-LABEL: test_srem_vec:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    .save {r4, r5, r6, r7, lr}
-; CHECK-NEXT:    push {r4, r5, r6, r7, lr}
-; CHECK-NEXT:    .pad #4
-; CHECK-NEXT:    sub sp, #4
-; CHECK-NEXT:    .vsave {d8, d9}
-; CHECK-NEXT:    vpush {d8, d9}
-; CHECK-NEXT:    and r1, r1, #1
-; CHECK-NEXT:    mov r4, r3
-; CHECK-NEXT:    rsbs r1, r1, #0
-; CHECK-NEXT:    mov r5, r2
-; CHECK-NEXT:    movs r2, #9
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    bl __aeabi_ldivmod
-; CHECK-NEXT:    and r0, r4, #1
-; CHECK-NEXT:    mov r6, r2
-; CHECK-NEXT:    rsbs r1, r0, #0
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    mov r0, r5
-; CHECK-NEXT:    movs r2, #9
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    bl __aeabi_ldivmod
-; CHECK-NEXT:    ldr r1, [sp, #44]
-; CHECK-NEXT:    vmov.32 d9[0], r2
-; CHECK-NEXT:    ldr r0, [sp, #40]
-; CHECK-NEXT:    mov r4, r3
-; CHECK-NEXT:    and r1, r1, #1
-; CHECK-NEXT:    mvn r2, #8
-; CHECK-NEXT:    rsbs r1, r1, #0
-; CHECK-NEXT:    mov.w r3, #-1
-; CHECK-NEXT:    vmov.32 d8[0], r6
-; CHECK-NEXT:    bl __aeabi_ldivmod
-; CHECK-NEXT:    vmov.32 d16[0], r2
+; CHECK-NEXT:    .save {r4, r5, r6, lr}
+; CHECK-NEXT:    push {r4, r5, r6, lr}
+; CHECK-NEXT:    vmov.32 d16[0], r0
 ; CHECK-NEXT:    adr r0, .LCPI3_0
-; CHECK-NEXT:    vmov.32 d8[1], r7
-; CHECK-NEXT:    vmov.32 d9[1], r4
+; CHECK-NEXT:    movw lr, #36409
+; CHECK-NEXT:    add r4, sp, #20
+; CHECK-NEXT:    vmov.32 d17[0], r2
+; CHECK-NEXT:    movt lr, #14563
+; CHECK-NEXT:    vmov.32 d16[1], r1
+; CHECK-NEXT:    vmov.32 d17[1], r3
+; CHECK-NEXT:    add r3, sp, #16
 ; CHECK-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; CHECK-NEXT:    adr r0, .LCPI3_1
-; CHECK-NEXT:    vand q11, q4, q9
-; CHECK-NEXT:    vmov.32 d16[1], r3
-; CHECK-NEXT:    vld1.64 {d20, d21}, [r0:128]
-; CHECK-NEXT:    adr r0, .LCPI3_2
+; CHECK-NEXT:    vsub.i64 q8, q8, q9
+; CHECK-NEXT:    vmov r0, r1, d16
+; CHECK-NEXT:    vmov r2, r12, d17
+; CHECK-NEXT:    vld1.32 {d16[0]}, [r3:32]
+; CHECK-NEXT:    vld1.32 {d16[1]}, [r4:32]
+; CHECK-NEXT:    adr r4, .LCPI3_1
+; CHECK-NEXT:    vld1.64 {d18, d19}, [r4:128]
+; CHECK-NEXT:    vsub.i64 q8, q8, q9
+; CHECK-NEXT:    umull r0, r3, r0, lr
+; CHECK-NEXT:    mla r1, r1, lr, r3
+; CHECK-NEXT:    movw r3, #29127
+; CHECK-NEXT:    movt r3, #50972
+; CHECK-NEXT:    umull r4, r5, r2, r3
+; CHECK-NEXT:    add r2, r5
+; CHECK-NEXT:    vmov r5, r6, d16
+; CHECK-NEXT:    mla r2, r12, r3, r2
+; CHECK-NEXT:    vmov.32 d16[0], r0
+; CHECK-NEXT:    vmov.32 d17[0], r4
+; CHECK-NEXT:    movs r4, #0
+; CHECK-NEXT:    vmov.32 d16[1], r1
+; CHECK-NEXT:    vmov.32 d17[1], r2
+; CHECK-NEXT:    adr r2, .LCPI3_2
+; CHECK-NEXT:    vld1.64 {d18, d19}, [r2:128]
 ; CHECK-NEXT:    vand q8, q8, q9
-; CHECK-NEXT:    vld1.64 {d18, d19}, [r0:128]
-; CHECK-NEXT:    vceq.i32 q10, q11, q10
-; CHECK-NEXT:    vceq.i32 q8, q8, q9
-; CHECK-NEXT:    vrev64.32 q9, q10
-; CHECK-NEXT:    vrev64.32 q11, q8
-; CHECK-NEXT:    vand q9, q10, q9
-; CHECK-NEXT:    vand q8, q8, q11
-; CHECK-NEXT:    vmvn q9, q9
-; CHECK-NEXT:    vmvn q8, q8
-; CHECK-NEXT:    vmovn.i64 d18, q9
-; CHECK-NEXT:    vmovn.i64 d19, q8
-; CHECK-NEXT:    vmovn.i32 d16, q9
+; CHECK-NEXT:    umull r0, r3, r5, lr
+; CHECK-NEXT:    movw r5, #50972
+; CHECK-NEXT:    movt r5, #7281
+; CHECK-NEXT:    mla r1, r6, lr, r3
+; CHECK-NEXT:    vmov.32 d20[0], r0
+; CHECK-NEXT:    vmov r0, r2, d16
+; CHECK-NEXT:    vmov.32 d20[1], r1
+; CHECK-NEXT:    vmov r1, r3, d17
+; CHECK-NEXT:    vand q8, q10, q9
+; CHECK-NEXT:    vmov r6, r12, d16
+; CHECK-NEXT:    subs r0, r5, r0
+; CHECK-NEXT:    sbcs.w r0, r4, r2
+; CHECK-NEXT:    mov.w r0, #0
+; CHECK-NEXT:    it lo
+; CHECK-NEXT:    movlo r0, #1
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    it ne
+; CHECK-NEXT:    movne.w r0, #-1
+; CHECK-NEXT:    subs r1, r5, r1
+; CHECK-NEXT:    sbcs.w r1, r4, r3
+; CHECK-NEXT:    vmov.32 d16[0], r0
+; CHECK-NEXT:    mov.w r1, #0
+; CHECK-NEXT:    it lo
+; CHECK-NEXT:    movlo r1, #1
+; CHECK-NEXT:    subs r2, r5, r6
+; CHECK-NEXT:    sbcs.w r2, r4, r12
+; CHECK-NEXT:    it lo
+; CHECK-NEXT:    movlo r4, #1
+; CHECK-NEXT:    cmp r4, #0
+; CHECK-NEXT:    it ne
+; CHECK-NEXT:    movne.w r4, #-1
+; CHECK-NEXT:    vmov.32 d17[0], r4
+; CHECK-NEXT:    cmp r1, #0
+; CHECK-NEXT:    it ne
+; CHECK-NEXT:    movne.w r1, #-1
+; CHECK-NEXT:    vmov.32 d16[1], r1
+; CHECK-NEXT:    vmovn.i32 d16, q8
 ; CHECK-NEXT:    vmov.u16 r0, d16[0]
 ; CHECK-NEXT:    vmov.u16 r1, d16[1]
 ; CHECK-NEXT:    vmov.u16 r2, d16[2]
-; CHECK-NEXT:    vpop {d8, d9}
-; CHECK-NEXT:    add sp, #4
-; CHECK-NEXT:    pop {r4, r5, r6, r7, pc}
+; CHECK-NEXT:    pop {r4, r5, r6, pc}
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  @ %bb.1:
 ; CHECK-NEXT:  .LCPI3_0:
-; CHECK-NEXT:    .long 4294967295 @ 0xffffffff
-; CHECK-NEXT:    .long 1 @ 0x1
-; CHECK-NEXT:    .long 4294967295 @ 0xffffffff
-; CHECK-NEXT:    .long 1 @ 0x1
-; CHECK-NEXT:  .LCPI3_1:
 ; CHECK-NEXT:    .long 3 @ 0x3
 ; CHECK-NEXT:    .long 0 @ 0x0
 ; CHECK-NEXT:    .long 4294967293 @ 0xfffffffd
 ; CHECK-NEXT:    .long 1 @ 0x1
-; CHECK-NEXT:  .LCPI3_2:
+; CHECK-NEXT:  .LCPI3_1:
 ; CHECK-NEXT:    .long 3 @ 0x3
 ; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 0 @ 0x0
+; CHECK-NEXT:    .zero 4
+; CHECK-NEXT:    .zero 4
+; CHECK-NEXT:  .LCPI3_2:
+; CHECK-NEXT:    .long 4294967295 @ 0xffffffff
+; CHECK-NEXT:    .long 1 @ 0x1
+; CHECK-NEXT:    .long 4294967295 @ 0xffffffff
+; CHECK-NEXT:    .long 1 @ 0x1
   %srem = srem <3 x i33> %X, <i33 9, i33 9, i33 -9>
   %cmp = icmp ne <3 x i33> %srem, <i33 3, i33 -3, i33 3>
   ret <3 x i1> %cmp

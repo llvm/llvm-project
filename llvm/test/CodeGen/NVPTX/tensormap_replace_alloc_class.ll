@@ -8,10 +8,10 @@
 ; RUN: %if ptxas-isa-9.5 && ptxas-sm_110f %{ llc < %s -mtriple=nvptx64 -mcpu=sm_110f -mattr=+ptx95 | %ptxas-verify -arch=sm_110f %}
 ; RUN: %if ptxas-isa-9.5 && ptxas-sm_120f %{ llc < %s -mtriple=nvptx64 -mcpu=sm_120f -mattr=+ptx95 | %ptxas-verify -arch=sm_120f %}
 
-define void @tensormap_replace_global_address_alloc_class(ptr addrspace(1) %global_addr, ptr addrspace(3) %shared_addr, i64 %value) {
+define void @tensormap_replace_global_address_alloc_class(ptr addrspace(1) %global_addr, ptr addrspace(3) %shared_addr, i64 %value, ptr %generic_addr) {
 ; CHECK-LABEL: tensormap_replace_global_address_alloc_class(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .b64 %rd<4>;
+; CHECK-NEXT:    .reg .b64 %rd<5>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param::func.b64 %rd1, [tensormap_replace_global_address_alloc_class_param_0];
@@ -19,29 +19,36 @@ define void @tensormap_replace_global_address_alloc_class(ptr addrspace(1) %glob
 ; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_small.global.b1024.b64 [%rd1], %rd2;
 ; CHECK-NEXT:    ld.param::func.b64 %rd3, [tensormap_replace_global_address_alloc_class_param_1];
 ; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_small.shared::cta.b1024.b64 [%rd3], %rd2;
+; CHECK-NEXT:    ld.param::func.b64 %rd4, [tensormap_replace_global_address_alloc_class_param_3];
+; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_small.b1024.b64 [%rd4], %rd2;
 ; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_large.global.b1024.b64 [%rd1], %rd2;
 ; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_large.shared::cta.b1024.b64 [%rd3], %rd2;
+; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_large.b1024.b64 [%rd4], %rd2;
 ; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_same.global.b1024.b64 [%rd1], %rd2;
 ; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_same.shared::cta.b1024.b64 [%rd3], %rd2;
+; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_same.b1024.b64 [%rd4], %rd2;
 ; CHECK-NEXT:    ret;
   call void @llvm.nvvm.tensormap.replace.global.address.p1(ptr addrspace(1) %global_addr, i64 %value, /* alloc_class=small */ i32 0)
   call void @llvm.nvvm.tensormap.replace.global.address.p3(ptr addrspace(3) %shared_addr, i64 %value, /* alloc_class=small */ i32 0)
+  call void @llvm.nvvm.tensormap.replace.global.address.p0(ptr %generic_addr, i64 %value, /* alloc_class=small */ i32 0)
 
   call void @llvm.nvvm.tensormap.replace.global.address.p1(ptr addrspace(1) %global_addr, i64 %value, /* alloc_class=large */ i32 1)
   call void @llvm.nvvm.tensormap.replace.global.address.p3(ptr addrspace(3) %shared_addr, i64 %value, /* alloc_class=large */ i32 1)
+  call void @llvm.nvvm.tensormap.replace.global.address.p0(ptr %generic_addr, i64 %value, /* alloc_class=large */ i32 1)
 
   call void @llvm.nvvm.tensormap.replace.global.address.p1(ptr addrspace(1) %global_addr, i64 %value, /* alloc_class=same */ i32 2)
   call void @llvm.nvvm.tensormap.replace.global.address.p3(ptr addrspace(3) %shared_addr, i64 %value, /* alloc_class=same */ i32 2)
+  call void @llvm.nvvm.tensormap.replace.global.address.p0(ptr %generic_addr, i64 %value, /* alloc_class=same */ i32 2)
   ret void
 }
 
-define void @tensormap_replace_global_address_no_explicit_alloc_class(ptr addrspace(1) %global_addr, ptr addrspace(3) %shared_addr, i64 %value) {
+define void @tensormap_replace_global_address_no_explicit_alloc_class(ptr addrspace(1) %global_addr, ptr addrspace(3) %shared_addr, i64 %value, ptr %generic_addr) {
 ; FORMAT-LABEL: define void @tensormap_replace_global_address_no_explicit_alloc_class(
 ; FORMAT-NEXT: call void @llvm.nvvm.tensormap.replace.global.address.p1(ptr addrspace(1) %global_addr, i64 %value, /* alloc_class=small */ i32 0)
 ; FORMAT-NEXT: call void @llvm.nvvm.tensormap.replace.global.address.p3(ptr addrspace(3) %shared_addr, i64 %value, /* alloc_class=small */ i32 0)
 ; CHECK-LABEL: tensormap_replace_global_address_no_explicit_alloc_class(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .b64 %rd<4>;
+; CHECK-NEXT:    .reg .b64 %rd<5>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param::func.b64 %rd1, [tensormap_replace_global_address_no_explicit_alloc_class_param_0];
@@ -49,29 +56,37 @@ define void @tensormap_replace_global_address_no_explicit_alloc_class(ptr addrsp
 ; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_small.global.b1024.b64 [%rd1], %rd2;
 ; CHECK-NEXT:    ld.param::func.b64 %rd3, [tensormap_replace_global_address_no_explicit_alloc_class_param_1];
 ; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_small.shared::cta.b1024.b64 [%rd3], %rd2;
+; CHECK-NEXT:    ld.param::func.b64 %rd4, [tensormap_replace_global_address_no_explicit_alloc_class_param_3];
+; CHECK-NEXT:    tensormap.replace.tile.global_address.alloc_small.b1024.b64 [%rd4], %rd2;
 ; CHECK-NEXT:    ret;
   call void @llvm.nvvm.tensormap.replace.global.address.p1(ptr addrspace(1) %global_addr, i64 %value)
   call void @llvm.nvvm.tensormap.replace.global.address.p3(ptr addrspace(3) %shared_addr, i64 %value)
+  call void @llvm.nvvm.tensormap.replace.global.address.p0(ptr %generic_addr, i64 %value)
   ret void
 }
 
-define void @tensormap_replace_alloc_class(ptr addrspace(1) %global_addr, ptr addrspace(3) %shared_addr) {
+define void @tensormap_replace_alloc_class(ptr addrspace(1) %global_addr, ptr addrspace(3) %shared_addr, ptr %generic_addr) {
 ; CHECK-LABEL: tensormap_replace_alloc_class(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .b64 %rd<3>;
+; CHECK-NEXT:    .reg .b64 %rd<4>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param::func.b64 %rd1, [tensormap_replace_alloc_class_param_0];
 ; CHECK-NEXT:    tensormap.replace.tile.alloc_small.global.b1024 [%rd1];
 ; CHECK-NEXT:    ld.param::func.b64 %rd2, [tensormap_replace_alloc_class_param_1];
 ; CHECK-NEXT:    tensormap.replace.tile.alloc_small.shared::cta.b1024 [%rd2];
+; CHECK-NEXT:    ld.param::func.b64 %rd3, [tensormap_replace_alloc_class_param_2];
+; CHECK-NEXT:    tensormap.replace.tile.alloc_small.b1024 [%rd3];
 ; CHECK-NEXT:    tensormap.replace.tile.alloc_large.global.b1024 [%rd1];
 ; CHECK-NEXT:    tensormap.replace.tile.alloc_large.shared::cta.b1024 [%rd2];
+; CHECK-NEXT:    tensormap.replace.tile.alloc_large.b1024 [%rd3];
 ; CHECK-NEXT:    ret;
   call void @llvm.nvvm.tensormap.replace.alloc.class.p1(ptr addrspace(1) %global_addr, /* alloc_class=small */ i32 0)
   call void @llvm.nvvm.tensormap.replace.alloc.class.p3(ptr addrspace(3) %shared_addr, /* alloc_class=small */ i32 0)
+  call void @llvm.nvvm.tensormap.replace.alloc.class.p0(ptr %generic_addr, /* alloc_class=small */ i32 0)
 
   call void @llvm.nvvm.tensormap.replace.alloc.class.p1(ptr addrspace(1) %global_addr, /* alloc_class=large */ i32 1)
   call void @llvm.nvvm.tensormap.replace.alloc.class.p3(ptr addrspace(3) %shared_addr, /* alloc_class=large */ i32 1)
+  call void @llvm.nvvm.tensormap.replace.alloc.class.p0(ptr %generic_addr, /* alloc_class=large */ i32 1)
   ret void
 }

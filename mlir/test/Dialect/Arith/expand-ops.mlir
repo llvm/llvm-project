@@ -61,9 +61,22 @@ func.func @floordivi(%arg0: i32, %arg1: i32) -> (i32) {
 // CHECK:   %[[NEG_DIVIDEND:.*]] = arith.cmpi slt, %arg1, %[[ZERO]] : i32
 // CHECK:   %[[OPPOSITE_SIGN:.*]] = arith.cmpi ne, %[[NEG_DIVISOR]], %[[NEG_DIVIDEND]] : i1
 // CHECK:   %[[CONDITION:.*]] = arith.andi %[[NOT_EQ_PRODUCT]], %[[OPPOSITE_SIGN]] : i1
-// CHECK-DAG:   %[[NEG_ONE:.*]] = arith.constant -1 : i32
-// CHECK:   %[[MINUS_ONE:.*]] = arith.addi %[[QUOTIENT]], %[[NEG_ONE]] : i32
+// CHECK-DAG:   %[[ONE:.*]] = arith.constant 1 : i32
+// CHECK:   %[[MINUS_ONE:.*]] = arith.subi %[[QUOTIENT]], %[[ONE]] : i32
 // CHECK:   %[[RES:.*]] = arith.select %[[CONDITION]], %[[MINUS_ONE]], %[[QUOTIENT]] : i32
+}
+
+// -----
+
+// The rounding adjustment must work for elements wider than 64 bits.
+// CHECK-LABEL: func.func @floordivsi_wide(
+func.func @floordivsi_wide(%a: vector<2xi128>, %b: vector<2xi128>) -> vector<2xi128> {
+  // CHECK: %[[Q:.*]] = arith.divsi %{{.*}}, %{{.*}} : vector<2xi128>
+  // CHECK: %[[ONE:.*]] = arith.constant dense<1> : vector<2xi128>
+  // CHECK: %[[ADJ:.*]] = arith.subi %[[Q]], %[[ONE]] : vector<2xi128>
+  // CHECK: arith.select %{{.*}}, %[[ADJ]], %[[Q]]
+  %r = arith.floordivsi %a, %b : vector<2xi128>
+  return %r : vector<2xi128>
 }
 
 // -----
@@ -82,8 +95,8 @@ func.func @floordivi_index(%arg0: index, %arg1: index) -> (index) {
 // CHECK:   %[[NEG_DIVIDEND:.*]] = arith.cmpi slt, %arg1, %[[ZERO]] : index
 // CHECK:   %[[OPPOSITE_SIGN:.*]] = arith.cmpi ne, %[[NEG_DIVISOR]], %[[NEG_DIVIDEND]] : i1
 // CHECK:   %[[CONDITION:.*]] = arith.andi %[[NOT_EQ_PRODUCT]], %[[OPPOSITE_SIGN]] : i1
-// CHECK:   %[[NEG_ONE:.*]] = arith.constant -1 : index
-// CHECK-DAG:   %[[MINUS_ONE:.*]] = arith.addi %[[QUOTIENT]], %[[NEG_ONE]] : index
+// CHECK:   %[[ONE:.*]] = arith.constant 1 : index
+// CHECK-DAG:   %[[MINUS_ONE:.*]] = arith.subi %[[QUOTIENT]], %[[ONE]] : index
 // CHECK:   %[[RES:.*]] = arith.select %[[CONDITION]], %[[MINUS_ONE]], %[[QUOTIENT]] : index
 }
 
@@ -104,8 +117,8 @@ func.func @floordivi_vec(%arg0: vector<4xi32>, %arg1: vector<4xi32>) -> (vector<
 // CHECK:   %[[NEG_DIVIDEND:.*]] = arith.cmpi slt, %arg1, %[[ZERO]] : vector<4xi32>
 // CHECK:   %[[OPPOSITE_SIGN:.*]] = arith.cmpi ne, %[[NEG_DIVISOR]], %[[NEG_DIVIDEND]] : vector<4xi1>
 // CHECK:   %[[CONDITION:.*]] = arith.andi %[[NOT_EQ_PRODUCT]], %[[OPPOSITE_SIGN]] : vector<4xi1>
-// CHECK-DAG:   %[[NEG_ONE:.*]] = arith.constant dense<-1> : vector<4xi32>
-// CHECK:   %[[MINUS_ONE:.*]] = arith.addi %[[QUOTIENT]], %[[NEG_ONE]] : vector<4xi32>
+// CHECK-DAG:   %[[ONE:.*]] = arith.constant dense<1> : vector<4xi32>
+// CHECK:   %[[MINUS_ONE:.*]] = arith.subi %[[QUOTIENT]], %[[ONE]] : vector<4xi32>
 // CHECK:   %[[RES:.*]] = arith.select %[[CONDITION]], %[[MINUS_ONE]], %[[QUOTIENT]] : vector<4xi1>, vector<4xi32>
 }
 

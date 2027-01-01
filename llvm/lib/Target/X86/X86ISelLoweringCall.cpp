@@ -1277,14 +1277,16 @@ static bool hasCalleePopSRet(const SmallVectorImpl<T> &Args,
 /// Make a copy of an aggregate at address specified by "Src" to address
 /// "Dst" with size and alignment information specified by the specific
 /// parameter attribute. The copy will be passed as a byval function parameter.
-static SDValue CreateCopyOfByValArgument(SDValue Src, SDValue Dst,
-                                         SDValue Chain, ISD::ArgFlagsTy Flags,
-                                         SelectionDAG &DAG, const SDLoc &dl) {
+static SDValue
+CreateCopyOfByValArgument(SDValue Src, SDValue Dst, SDValue Chain,
+                          ISD::ArgFlagsTy Flags, SelectionDAG &DAG,
+                          const SDLoc &dl,
+                          MachinePointerInfo DstInfo = MachinePointerInfo()) {
   SDValue SizeNode = DAG.getIntPtrConstant(Flags.getByValSize(), dl);
   Align Alignment = Flags.getNonZeroByValAlign();
   return DAG.getMemcpy(Chain, dl, Dst, Src, SizeNode, Alignment, Alignment,
                        /*isVolatile*/ false, /*AlwaysInline=*/true,
-                       /*CI=*/nullptr, std::nullopt, MachinePointerInfo(),
+                       /*CI=*/nullptr, std::nullopt, DstInfo,
                        MachinePointerInfo());
 }
 
@@ -1987,17 +1989,17 @@ SDValue X86TargetLowering::LowerMemOpCallTo(SDValue Chain, SDValue StackPtr,
   SDValue PtrOff = DAG.getIntPtrConstant(LocMemOffset, dl);
   PtrOff = DAG.getNode(ISD::ADD, dl, getPointerTy(DAG.getDataLayout()),
                        StackPtr, PtrOff);
+  MachinePointerInfo DstInfo =
+      MachinePointerInfo::getStack(DAG.getMachineFunction(), LocMemOffset);
   if (isByVal)
-    return CreateCopyOfByValArgument(Arg, PtrOff, Chain, Flags, DAG, dl);
+    return CreateCopyOfByValArgument(Arg, PtrOff, Chain, Flags, DAG, dl,
+                                     DstInfo);
 
   MaybeAlign Alignment;
   if (Subtarget.isTargetWindowsMSVC() && !Subtarget.is64Bit() &&
       Arg.getSimpleValueType() != MVT::f80)
     Alignment = MaybeAlign(4);
-  return DAG.getStore(
-      Chain, dl, Arg, PtrOff,
-      MachinePointerInfo::getStack(DAG.getMachineFunction(), LocMemOffset),
-      Alignment);
+  return DAG.getStore(Chain, dl, Arg, PtrOff, DstInfo, Alignment);
 }
 
 /// Emit a load of return address if tail call

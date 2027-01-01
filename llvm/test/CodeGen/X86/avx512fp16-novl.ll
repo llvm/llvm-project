@@ -275,6 +275,63 @@ define i1 @fcmp_f16_and(half %w, half %x, half %y, half %z) {
   ret i1 %r
 }
 
+; PR257569
+define <8 x i16> @fcmp_v8f16_sext(<8 x half> %x, <8 x half> %y) {
+; CHECK-LABEL: fcmp_v8f16_sext:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpsrld $16, %xmm1, %xmm2
+; CHECK-NEXT:    vpsrld $16, %xmm0, %xmm3
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    vucomish %xmm2, %xmm3
+; CHECK-NEXT:    movl $65535, %ecx # imm = 0xFFFF
+; CHECK-NEXT:    movl $0, %edx
+; CHECK-NEXT:    cmoval %ecx, %edx
+; CHECK-NEXT:    vucomish %xmm1, %xmm0
+; CHECK-NEXT:    movl $0, %esi
+; CHECK-NEXT:    cmoval %ecx, %esi
+; CHECK-NEXT:    vmovd %esi, %xmm2
+; CHECK-NEXT:    vpinsrw $1, %edx, %xmm2, %xmm2
+; CHECK-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm1[1,1,3,3]
+; CHECK-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
+; CHECK-NEXT:    vucomish %xmm3, %xmm4
+; CHECK-NEXT:    movl $0, %edx
+; CHECK-NEXT:    cmoval %ecx, %edx
+; CHECK-NEXT:    vpinsrw $2, %edx, %xmm2, %xmm2
+; CHECK-NEXT:    vpsrlq $48, %xmm1, %xmm3
+; CHECK-NEXT:    vpsrlq $48, %xmm0, %xmm4
+; CHECK-NEXT:    vucomish %xmm3, %xmm4
+; CHECK-NEXT:    movl $0, %edx
+; CHECK-NEXT:    cmoval %ecx, %edx
+; CHECK-NEXT:    vpinsrw $3, %edx, %xmm2, %xmm2
+; CHECK-NEXT:    vshufpd {{.*#+}} xmm3 = xmm1[1,0]
+; CHECK-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
+; CHECK-NEXT:    vucomish %xmm3, %xmm4
+; CHECK-NEXT:    movl $0, %edx
+; CHECK-NEXT:    cmoval %ecx, %edx
+; CHECK-NEXT:    vpinsrw $4, %edx, %xmm2, %xmm2
+; CHECK-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm1[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; CHECK-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; CHECK-NEXT:    vucomish %xmm3, %xmm4
+; CHECK-NEXT:    movl $0, %edx
+; CHECK-NEXT:    cmoval %ecx, %edx
+; CHECK-NEXT:    vpinsrw $5, %edx, %xmm2, %xmm2
+; CHECK-NEXT:    vshufps {{.*#+}} xmm3 = xmm1[3,3,3,3]
+; CHECK-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
+; CHECK-NEXT:    vucomish %xmm3, %xmm4
+; CHECK-NEXT:    movl $0, %edx
+; CHECK-NEXT:    cmoval %ecx, %edx
+; CHECK-NEXT:    vpinsrw $6, %edx, %xmm2, %xmm2
+; CHECK-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm1[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; CHECK-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; CHECK-NEXT:    vucomish %xmm1, %xmm0
+; CHECK-NEXT:    cmoval %ecx, %eax
+; CHECK-NEXT:    vpinsrw $7, %eax, %xmm2, %xmm0
+; CHECK-NEXT:    retq
+  %cmp = fcmp ogt <8 x half> %x, %y
+  %sext = sext <8 x i1> %cmp to <8 x i16>
+  ret <8 x i16> %sext
+}
+
 define <8 x half> @fadd_v8f16(<8 x half> %x, <8 x half> %y) {
 ; CHECK-LABEL: fadd_v8f16:
 ; CHECK:       # %bb.0:

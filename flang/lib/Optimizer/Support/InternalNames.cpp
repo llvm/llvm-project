@@ -434,7 +434,8 @@ fir::NameUniquer::dropTypeConversionMarkers(llvm::StringRef mangledTypeName) {
 }
 
 std::string fir::NameUniquer::replaceSpecialSymbols(const std::string &name) {
-  return std::regex_replace(name, std::regex{"\\."}, "X");
+  std::string result = std::regex_replace(name, std::regex{"\\."}, "X");
+  return std::regex_replace(result, std::regex{"/"}, "S");
 }
 
 bool fir::NameUniquer::isSpecialSymbol(llvm::StringRef name) {

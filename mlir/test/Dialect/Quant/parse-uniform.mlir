@@ -264,3 +264,29 @@ func.func @parse() -> !qalias {
   return %0 : !qalias
 }
 
+// -----
+// Signed sub-channel quantization with negative zero points
+// CHECK: !quant.uniform<i8:f32:{0:2, 1:2}, {{\{}}{2.000000e+00:17, 8.000000e+00:-33}, {1.000000e+00:-62, 4.000000e+00:55}}>
+!qalias = !quant.uniform<i8:f32:{0:2, 1:2}, {{2.0:17, 8.0:-33}, {1.0:-62, 4.0:55}}>
+func.func @parse() -> !qalias {
+  %0 = "foo"() : () -> !qalias
+  return %0 : !qalias
+}
+
+// -----
+// Signed sub-channel quantization with -1 zero point
+// CHECK: !quant.uniform<i8:f32:{0:1, 1:2}, {{\{}}{2.000000e+00:-1, 3.000000e+00:127}}>
+!qalias = !quant.uniform<i8:f32:{0:1, 1:2}, {{2.0:-1, 3.0:127}}>
+func.func @parse() -> !qalias {
+  %0 = "foo"() : () -> !qalias
+  return %0 : !qalias
+}
+
+// -----
+// Unsigned sub-channel quantization with zero points >= 128
+// CHECK: !quant.uniform<u8:f32:{0:1, 1:2}, {{\{}}{2.000000e+00:200, 3.000000e+00:255}}>
+!qalias = !quant.uniform<u8:f32:{0:1, 1:2}, {{2.0:200, 3.0:255}}>
+func.func @parse() -> !qalias {
+  %0 = "foo"() : () -> !qalias
+  return %0 : !qalias
+}

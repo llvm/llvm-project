@@ -248,13 +248,13 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .lower();
 
   getActionDefinitionsBuilder(G_BITCAST)
+      // Scalar int <-> fp bitcasts that fit in a GPR are register moves.
+      .legalIf(all(isScalar(0), isScalar(1), scalarNarrowerThan(0, XLen + 1)))
       .legalIf(all(
           LegalityPredicates::any(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                                   typeIsLegalBoolVec(0, BoolVecTys, ST)),
           LegalityPredicates::any(typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                                   typeIsLegalBoolVec(1, BoolVecTys, ST))))
-      // Scalar int <-> fp bitcasts that fit in a GPR are register moves.
-      .legalIf(all(isScalar(0), isScalar(1), scalarNarrowerThan(0, XLen + 1)))
       // Wider ones (i128/f128, or f64/i64 on RV32) are split into XLen pieces.
       .narrowScalarIf(all(isScalar(0), isScalar(1), scalarWiderThan(0, XLen)),
                       LegalizeMutations::changeTo(0, iXLen));
@@ -373,6 +373,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
 
   getActionDefinitionsBuilder(G_SELECT)
       .legalFor({{s32, sXLen}, {p0, sXLen}})
+      .legalFor(XLen == 64 || ST.hasStdExtD(), {{s64, sXLen}})
       .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                    typeIsLegalBoolVec(1, BoolVecTys, ST)))
       // Selects of mask vectors are done with mask logic operations.
@@ -383,7 +384,6 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
           LegalityPredicates::any(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                                   typeIsLegalBoolVec(0, BoolVecTys, ST)),
           typeIs(1, sXLen)))
-      .legalFor(XLen == 64 || ST.hasStdExtD(), {{s64, sXLen}})
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, (XLen == 64 || ST.hasStdExtD()) ? s64 : s32)
       .clampScalar(1, sXLen, sXLen);
@@ -541,7 +541,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, sXLen);
 
-  getActionDefinitionsBuilder({G_GLOBAL_VALUE, G_JUMP_TABLE, G_CONSTANT_POOL})
+  getActionDefinitionsBuilder(
+      {G_GLOBAL_VALUE, G_JUMP_TABLE, G_CONSTANT_POOL, G_BLOCK_ADDR})
       .legalFor({p0});
 
   if (ST.hasStdExtZmmul()) {
@@ -685,26 +686,26 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   };
 
   getActionDefinitionsBuilder(G_FPTRUNC)
-      .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
-                    FPExtTruncVecPred))
       .legalFor(ST.hasStdExtD(), {{f32, f64}})
       .legalFor(ST.hasStdExtZfhmin(), {{f16, f32}})
       .legalFor(ST.hasStdExtZfhmin() && ST.hasStdExtD(), {{f16, f64}})
       .legalFor(ST.hasStdExtZfbfmin(), {{bf16, f32}})
       // FIXME: This requires special handling to avoid double rounding.
       //.legalFor(ST.hasStdExtZfbfmin() && ST.hasStdExtD(), {{bf16, f64}})
-      .libcallFor({{f16, f32}, {f16, f64}, {f32, f64}})
-      .libcallFor(ST.is64Bit(), {{f32, f128}, {f64, f128}});
-  getActionDefinitionsBuilder(G_FPEXT)
       .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                     FPExtTruncVecPred))
+      .libcallFor({{f16, f32}, {f16, f64}, {f32, f64}})
+      .libcallFor(ST.is64Bit(), {{f32, f128}, {f64, f128}});
+  getActionDefinitionsBuilder(G_FPEXT)
       .legalFor(ST.hasStdExtD(), {{f64, f32}})
       .legalFor(ST.hasStdExtZfhmin(), {{f32, f16}})
       .legalFor(ST.hasStdExtZfhmin() && ST.hasStdExtD(), {{f64, f16}})
       .legalFor(ST.hasStdExtZfbfmin(), {{f32, bf16}})
       .legalFor(ST.hasStdExtZfbfmin() && ST.hasStdExtD(), {{f64, bf16}})
+      .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                    FPExtTruncVecPred))
       .libcallFor(!ST.hasStdExtZfhmin(), {{f32, f16}})
       .libcallFor(!(ST.hasStdExtZfhmin() && ST.hasStdExtD()), {{f64, f16}})
       .libcallFor({{f64, f32}})
@@ -729,6 +730,9 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   };
 
   getActionDefinitionsBuilder(G_FCMP)
+      .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
+      .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
+      .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
       // Vector predicates without an instruction are rewritten.
       .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FCmpVecPred))
@@ -736,9 +740,6 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                          typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                          ZvfhminF16VecPred),
                      changeElementTo(1, f32))
-      .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
-      .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
-      .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
       .clampScalar(0, sXLen, sXLen)
       .minScalar(1, f32)
       .libcallFor({{sXLen, f32}, {sXLen, f64}})
@@ -787,6 +788,9 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   };
 
   getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
+      .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
+      .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
+      .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
       .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FPToIVecPred))
       .widenScalarIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
@@ -807,9 +811,6 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                     FPToIMaskVecPred))
-      .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
-      .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
-      .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
       .customFor(ST.is64Bit() && ST.hasStdExtF(), {{s32, f32}})
       .customFor(ST.is64Bit() && ST.hasStdExtD(), {{s32, f64}})
       .customFor(ST.is64Bit() && ST.hasStdExtZfh(), {{s32, f16}})

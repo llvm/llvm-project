@@ -4133,7 +4133,7 @@ bool GCNHazardRecognizer::ShouldPreferAnother(SUnit *SU) const {
   return false;
 }
 
-// Adjust global offsets for instructions bundled with S_GETPC_B64 after
+// Adjust offsets for instructions bundled with S_GETPC_B64 after
 // insertion of a new instruction.
 static void updateGetPCBundle(MachineInstr *NewMI) {
   if (!NewMI->isBundled())
@@ -4158,7 +4158,7 @@ static void updateGetPCBundle(MachineInstr *NewMI) {
   auto End = NewMI->getParent()->end();
   while (NextMI != End && NextMI->isBundledWithPred()) {
     for (auto &Operand : NextMI->operands()) {
-      if (Operand.isGlobal())
+      if (Operand.isGlobal() || Operand.isBlockAddress())
         Operand.setOffset(Operand.getOffset() + NewBytes);
     }
     NextMI++;

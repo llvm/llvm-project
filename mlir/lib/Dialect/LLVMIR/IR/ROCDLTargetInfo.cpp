@@ -38,7 +38,7 @@ std::optional<AMDGPU::TargetID> TargetInfo::parseTargetID(StringRef arch) {
 
   // Otherwise, handle bare triples.
   Triple triple(Triple::normalize(arch));
-  if (triple.isAMDGCN())
+  if (triple.isAMDGPU())
     return AMDGPU::TargetID::parse(triple, "");
 
   // Otherwise, take the implicit amdgcn-amd-amdhsa legacy triple and pair it

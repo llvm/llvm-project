@@ -22211,6 +22211,12 @@ bool ARMTargetLowering::canCreateUndefOrPoisonForTargetNode(
   case ARMISD::VORRIMM:
   case ARMISD::VBICIMM:
     return false;
+  case ARMISD::VCMP:
+  case ARMISD::VCMPZ:
+    // Integer comparisons cannot create undef or poison.
+    if (Op.getOperand(0).getValueType().isInteger())
+      return false;
+    break;
   }
   return TargetLowering::canCreateUndefOrPoisonForTargetNode(
       Op, DemandedElts, DAG, Kind, ConsiderFlags, Depth);
