@@ -25,6 +25,10 @@ def TosaLayerwiseConstantFoldPass : TosaPass<"tosa-layerwise-constant-fold", "fu
   let summary = "Fold layerwise operations on constant tensors";
   let description = [{
     Pass that enables folding of full-layer operations on constant tensors.
+
+    Reciprocal folding supports dense and resource-backed floating-point
+    constants. Non-splat inputs must have one use so that folding does not
+    increase constant storage.
   }];
 
   let options = [
