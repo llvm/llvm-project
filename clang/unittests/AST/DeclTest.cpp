@@ -1085,3 +1085,45 @@ TEST(Decl, RedeclarableFirstDecl) {
   EXPECT_FALSE(FD->isFirstDecl());
   EXPECT_EQ(FD->getPreviousDecl(), First);
 }
+
+TEST(ParmVarDecl, NameAndLocOfOutlineTemplateParmVarDecls) {
+  llvm::Annotations Code(R"cpp(
+template<typename T, typename... R>
+struct B {
+  void g(this B<T, R...> self, R... fwd_pack, int fwd_parm_name = 0);
+};
+
+template<typename T, typename... R>
+void B<T, R...>::g(this B<T,R...> self, R... def_pack, int def_parm_name) {}
+
+void moin() {
+  B<int, int, int>().g(6,6);
+}
+)cpp");
+
+  auto AST = tooling::buildASTFromCodeWithArgs(Code.code(), {"-std=c++2b"});
+  ASTContext &Ctx = AST->getASTContext();
+
+  const auto &SM = Ctx.getSourceManager();
+  auto Matches = match(
+      findAll(functionDecl(
+                  hasName("g"),
+                  hasDeclContext(
+                      classTemplateSpecializationDecl(hasTemplateArgument(
+                          0, templateArgument(refersToType(asString("int")))))))
+                  .bind("pvar")),
+      *Ctx.getTranslationUnitDecl(), Ctx);
+  ASSERT_EQ(Matches.size(), 1U);
+  const auto *F = Matches[0].getNodeAs<FunctionDecl>("pvar");
+  const auto *P0 = F->getParamDecl(0);
+  EXPECT_EQ(P0->getExplicitObjectParamThisLoc().printToString(SM),
+            "input.cc:8:20");
+  const auto *P1 = F->getParamDecl(1);
+  EXPECT_EQ(P1->getName(), "def_pack");
+  EXPECT_EQ(P1->getSourceRange().printToString(SM), "<input.cc:8:41, col:46>");
+  EXPECT_EQ(P1->getLocation().printToString(SM), "input.cc:8:46");
+  const auto *P3 = F->getParamDecl(3);
+  EXPECT_EQ(P3->getName(), "def_parm_name");
+  EXPECT_EQ(P3->getSourceRange().printToString(SM), "<input.cc:8:56, col:60>");
+  EXPECT_EQ(P3->getLocation().printToString(SM), "input.cc:8:60");
+}
