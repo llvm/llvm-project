@@ -20,9 +20,7 @@ OffloadArch OffloadArch::CudaDefault() {
   return getNVPTX(llvm::NVPTX::parseArch("sm_52"));
 }
 
-OffloadArch OffloadArch::HIPDefault() {
-  return getAMDGPU(llvm::AMDGPU::parseArchAMDGCN("gfx906"));
-}
+OffloadArch OffloadArch::HIPDefault() { return getAMDGCNSPIRV(); }
 
 OffloadArch OffloadArch::getIntelIGCA(llvm::IntelGPU::IGCATarget T) {
   assert(T.isValid() && "T is not a valid IGCA target");
