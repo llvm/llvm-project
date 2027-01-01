@@ -1867,8 +1867,7 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
       setOperationAction(ISD::FCANONICALIZE, VT, Expand);
       setOperationAction(ISD::FLDEXP, VT, Custom);
     }
-    setOperationAction(ISD::LRINT, MVT::v16f32,
-                       Subtarget.hasDQI() ? Legal : Custom);
+    setOperationAction(ISD::LRINT, MVT::v16f32, Custom);
     setOperationAction(ISD::LRINT, MVT::v8f64,
                        Subtarget.hasDQI() ? Legal : Custom);
     if (Subtarget.hasDQI())
