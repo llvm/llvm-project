@@ -758,6 +758,61 @@ define i32 @select_lshr_icmp_const_different_values(i32 %x, i32 %y) {
   ret i32 %C
 }
 
+; The shift amount only becomes 32 while InstCombine runs, so the select is
+; visited before the shift is simplified to poison. The select must not be
+; replaced by the shift.
+define i32 @select_lshr_icmp_const_oversized_amount(i32 %x, i32 %z, i1 %k) {
+; CHECK-LABEL: @select_lshr_icmp_const_oversized_amount(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[K:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  br label %loop
+loop:
+  %amt = phi i32 [ 32, %entry ], [ %amt.next, %loop ]
+  %zero = add i32 %amt, -32
+  %c = icmp ugt i32 %x, 31
+  %s = lshr i32 %x, %amt
+  %r = select i1 %c, i32 %s, i32 %zero
+  %m1 = shl i32 %z, 1
+  %m2 = mul i32 %z, -2
+  %s0 = add i32 %m1, %m2
+  %amt.next = add i32 %s0, 32
+  br i1 %k, label %loop, label %exit
+exit:
+  ret i32 %r
+}
+
+define i32 @select_ashr_icmp_const_oversized_amount(i32 %x, i32 %z, i1 %k) {
+; CHECK-LABEL: @select_ashr_icmp_const_oversized_amount(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[K:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  br label %loop
+loop:
+  %amt = phi i32 [ 32, %entry ], [ %amt.next, %loop ]
+  %zero = add i32 %amt, -32
+  %c = icmp slt i32 %x, 0
+  %s = ashr i32 %x, %amt
+  %r = select i1 %c, i32 %s, i32 %zero
+  %m1 = shl i32 %z, 1
+  %m2 = mul i32 %z, -2
+  %s0 = add i32 %m1, %m2
+  %amt.next = add i32 %s0, 32
+  br i1 %k, label %loop, label %exit
+exit:
+  ret i32 %r
+}
+
 define float @select_fadd_fcmp_equiv(float %x, float %y, float %z) {
 ; CHECK-LABEL: @select_fadd_fcmp_equiv(
 ; CHECK-NEXT:    [[A:%.*]] = fcmp oeq float [[X:%.*]], -1.000000e+00
