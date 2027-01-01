@@ -113,3 +113,4 @@ cir.func @test_throw_unknown_loc(%exn: !cir.ptr<!s32i>) {
 
 // CHECK-LABEL: cir.func @test_throw_unknown_loc(
 // CHECK:         cir.try_throw {{.*}} loc("scope.cpp":7:8)
+// CHECK:         cir.unreachable loc("scope.cpp":7:8)
