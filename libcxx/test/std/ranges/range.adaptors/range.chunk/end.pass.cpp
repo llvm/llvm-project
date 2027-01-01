@@ -28,7 +28,7 @@
 #include "test_iterators.h"
 #include "test_range.h"
 
-// In this file we only test the `chunk_view.end()` does return an sentinel and has a correct type.
+// In this file we only test "whether the `chunk_view.end()` does return an sentinel and has a correct type".
 // For the tests on "whether the `chunk_view.end()` points to the correct place",
 // see files `libcxx/test/std/ranges/range.adaptors/range.chunk/range.chunk.(iter|inner.iter|outer.iter)/compare.*`.
 
