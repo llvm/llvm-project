@@ -1174,8 +1174,13 @@ static int getInstructionID(struct InternalInstruction *insn,
       if (zFromEVEX4of4(insn->vectorExtensionPrefix[3]))
         attrMask |= ATTR_EVEXKZ;
       if (isNF(insn) && !readModRM(insn) &&
-          !isCCMPOrCTEST(insn)) // NF bit is the MSB of aaa.
+          !isCCMPOrCTEST(insn)) { // NF bit is the MSB of aaa.
+        // No NF instruction uses pp=F3 or pp=F2, and the NF contexts would
+        // drop it.
+        if (attrMask & (ATTR_XS | ATTR_XD))
+          return -1;
         attrMask |= ATTR_EVEXNF;
+      }
       // aaa is not used a opmask in MAP4
       else if (aaaFromEVEX4of4(insn->vectorExtensionPrefix[3]) &&
                (insn->opcodeType != MAP4))

@@ -1,0 +1,9 @@
+# RUN: not llvm-mc --disassemble %s -triple=x86_64 2>&1 | FileCheck %s
+
+## SETcc (pp=F2) does not support NF.
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0x62,0xf4,0x7f,0x0c,0x44,0x04,0x24]
+
+## pp=F3 with NF.
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0x62,0xf4,0x7e,0x0c,0x44,0x04,0x24]
