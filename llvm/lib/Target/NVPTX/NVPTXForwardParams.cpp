@@ -40,6 +40,7 @@
 
 #include "NVPTX.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineOperand.h"
@@ -156,6 +157,10 @@ struct NVPTXForwardParamsLegacyPass : public MachineFunctionPass {
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 } // namespace
 
@@ -171,6 +176,7 @@ MachineFunctionPass *llvm::createNVPTXForwardParamsLegacyPass() {
 PreservedAnalyses
 NVPTXForwardParamsPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (!forwardDeviceParams(MF))
     return PreservedAnalyses::all();
   return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();

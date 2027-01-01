@@ -416,7 +416,7 @@ static Error getTargetTripleAndFeatures(hsa_agent_t Agent,
 
     if (Components.size() == 5) {
       llvm::Triple TripleTarget(Components[0], Components[1], Components[2]);
-      if (TripleTarget.isAMDGCN() && TripleTarget.getOS() == Triple::AMDHSA)
+      if (TripleTarget.isAMDGPU() && TripleTarget.getOS() == Triple::AMDHSA)
         Targets.emplace_back(Components[4]);
     }
 
@@ -3755,7 +3755,9 @@ struct AMDGPUDeviceTy : public GenericDeviceTy, AMDGenericDeviceTy {
                                      AsyncInfoWrapperTy &AsyncInfo) override {
     AMDGPUEventTy *Event = reinterpret_cast<AMDGPUEventTy *>(EventPtr);
     auto *Stream = AsyncInfo.getQueueAs<AMDGPUStreamTy *>();
-    return Stream && Stream->isEventComplete(*Event);
+    if (!Stream)
+      return true;
+    return Stream->isEventComplete(*Event);
   }
 
   /// Synchronize the current thread with the event.

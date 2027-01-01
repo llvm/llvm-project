@@ -251,7 +251,7 @@ public:
           }
         }
 
-        if (CI.Length == MaxClauseLength ||
+        if (CI.Length + CI.TrailingInternalLength >= MaxClauseLength ||
             (CI.Length && Type != HARDCLAUSE_INTERNAL &&
              Type != HARDCLAUSE_IGNORE &&
              (Type != CI.Type ||

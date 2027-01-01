@@ -1439,6 +1439,10 @@ defm TanhInsts : AMDGPUSubtargetFeature<"tanh-insts",
   "Has v_tanh_f32/f16 instructions"
 >;
 
+defm HalfPrecisionExpInsts : AMDGPUSubtargetFeature<"half-precision-exp-insts",
+  "Has v_exp_f16_f32/v_exp_bf16_f32 instructions"
+>;
+
 defm TensorCvtLutInsts : AMDGPUSubtargetFeature<"tensor-cvt-lut-insts",
   "Has v_perm_pk16* instructions"
 >;
@@ -1479,10 +1483,6 @@ defm SetregVGPRMSBFixup : AMDGPUGenericAnySubtargetFeature<"setreg-vgpr-msb-fixu
 
 defm WaitXcnt : AMDGPUSubtargetFeature<"wait-xcnt",
   "Has s_wait_xcnt instruction"
->;
-
-defm SetPrioIncWgInst : AMDGPUSubtargetFeature<"setprio-inc-wg-inst",
-  "Has s_setprio_inc_wg instruction."
 >;
 
 defm SWakeupBarrier : AMDGPUSubtargetFeature<"s-wakeup-barrier-inst",
@@ -1747,6 +1747,11 @@ def FeatureWaitsBeforeSystemScopeStores : SubtargetFeature<
   "RequiresWaitsBeforeSystemScopeStores",
   "true",
   "Target requires waits for loads and atomics before system scope stores"
+>;
+
+defm INVWBL2WaitCntRequirement : AMDGPUSubtargetFeature<"global-inv-wb-waitcnts",
+  "Requires waitcnts after GLOBAL_INV and before GLOBAL_WB",
+  /*GenPredicate=*/0, /*GenAssemblerPredicate=*/0, [], InlineIgnore
 >;
 
 defm UnusableSAddPCI64 : AMDGPUSubtargetFeature<"unusable-s-add-pc-i64",
@@ -2608,6 +2613,7 @@ def FeatureISAVersion12_50_Common : FeatureSet<
   [FeatureGFX12,
    FeatureAsyncBarrierArriveReplayBug,
    FeatureGFX1250Insts,
+   FeatureINVWBL2WaitCntRequirement,
    FeatureBackOffBarrier,
    FeatureRequiresAlignedVGPRs,
    FeatureCuMode,
@@ -2685,7 +2691,6 @@ def FeatureISAVersion12_50_Common : FeatureSet<
    FeaturePkMinMax3Insts,
    FeatureLdsBarrierArriveAtomic,
    FeatureLdsAtomicAddF64,
-   FeatureSetPrioIncWgInst,
    FeatureSWakeupBarrier,
    Feature45BitNumRecordsBufferResource,
    FeatureClusters,
@@ -2872,11 +2877,13 @@ def FeatureISAVersion12_5_Generic : FeatureSet<
 def FeatureISAVersion12_60 : FeatureSet<
   !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
     [FeatureGFX1260Insts,
-     FeatureVMEMPrefetch512B])>;
+     FeatureVMEMPrefetch512B,
+     FeatureHalfPrecisionExpInsts])>;
 
 def FeatureISAVersion13 : FeatureSet<
   [FeatureGFX13,
    FeatureGFX1250Insts,
+   FeatureINVWBL2WaitCntRequirement,
    FeatureWaveMatchInsts,
    FeatureExclusiveScanInsts,
    FeatureAddressableLocalMemorySize196608,
@@ -2998,7 +3005,7 @@ def AMDGPUFrontendVisibleFeatures {
   FeaturePermlane32Swap, FeaturePkAddMinMaxInsts, FeaturePrngInst,
   FeatureQsadInsts, FeatureSMemRealTime, FeatureSMemTimeInst,
   FeatureSWMMACGfx1200Insts, FeatureSWMMACGfx1250Insts, FeatureSWakeupBarrier,
-  FeatureSadInsts, FeatureSetPrioIncWgInst, FeatureSmemPrefetchInsts,
+  FeatureSadInsts, FeatureSmemPrefetchInsts,
   FeatureTDMInsts, FeatureTanhInsts, FeatureTensorCvtLutInsts,
   FeatureTransposeLoadF4F6Insts, FeatureVMEMPrefetch512B, FeatureVMemToLDSLoad,
   FeatureVmemPrefInsts,

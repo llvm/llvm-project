@@ -49,8 +49,6 @@
 #include "GCNRewritePartialRegUses.h"
 #include "GCNSchedStrategy.h"
 #include "GCNVOPDUtils.h"
-#include "R600.h"
-#include "R600TargetMachine.h"
 #include "SIFixSGPRCopies.h"
 #include "SIFixVGPRCopies.h"
 #include "SIFoldOperands.h"
@@ -479,19 +477,11 @@ static bool useNoopPostScheduler(const AMDGPUOptions &CLOpts,
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAMDGPUTarget() {
   // Register the target
-  RegisterTargetMachine<R600TargetMachine> X(getTheR600Target());
-  RegisterTargetMachine<GCNTargetMachine> Y(getTheGCNTarget());
-  RegisterTargetMachine<GCNTargetMachine> YLegacy(getTheGCNLegacyTarget());
+  RegisterTargetMachine<GCNTargetMachine> X(getTheGCNTarget());
+  RegisterTargetMachine<GCNTargetMachine> Y(getTheGCNLegacyTarget());
   static opt::RegisterLibraryOptions<AMDGPUOptions> O;
 
   PassRegistry *PR = PassRegistry::getPassRegistry();
-  initializeR600ClauseMergePassPass(*PR);
-  initializeR600ControlFlowFinalizerPass(*PR);
-  initializeR600PacketizerPass(*PR);
-  initializeR600ExpandSpecialInstrsPassPass(*PR);
-  initializeR600VectorRegMergerPass(*PR);
-  initializeR600EmitClauseMarkersPass(*PR);
-  initializeR600MachineCFGStructurizerPass(*PR);
   initializeGlobalISel(*PR);
   initializeAMDGPUAsmPrinterPass(*PR);
   initializeAMDGPUDAGToDAGISelLegacyPass(*PR);
@@ -695,10 +685,7 @@ static StringRef getGPUOrDefault(const Triple &TT, StringRef GPU) {
     return Name;
 
   // Need to default to a target with flat support for HSA.
-  if (TT.isAMDGCN())
-    return TT.getOS() == Triple::AMDHSA ? "generic-hsa" : "generic";
-
-  return "r600";
+  return TT.getOS() == Triple::AMDHSA ? "generic-hsa" : "generic";
 }
 
 static Reloc::Model getEffectiveRelocModel() {
@@ -721,34 +708,32 @@ AMDGPUTargetMachine::AMDGPUTargetMachine(const Target &T, const Triple &TT,
           Options.MCOptions.LibraryOptions)),
       TLOF(createTLOF(getTargetTriple())) {
   initAsmInfo();
-  if (TT.isAMDGCN()) {
-    // Triple is missing a representation for non-empty, but unrecognized
-    // subarches. Only permit no subarch for any subtarget if it was really
-    // empty.
-    bool IsUnknownSubArch =
-        TT.getSubArch() == Triple::NoSubArch && TT.getArchName().size() != 6;
-    if (IsUnknownSubArch)
-      reportFatalUsageError("unknown subarch " + TT.getArchName());
+  // Triple is missing a representation for non-empty, but unrecognized
+  // subarches. Only permit no subarch for any subtarget if it was really
+  // empty.
+  bool IsUnknownSubArch =
+      TT.getSubArch() == Triple::NoSubArch && TT.getArchName().size() != 6;
+  if (IsUnknownSubArch)
+    reportFatalUsageError("unknown subarch " + TT.getArchName());
 
-    if (TT.getSubArch() != Triple::NoSubArch) {
-      AMDGPU::GPUKind Kind = AMDGPU::parseArchAMDGCN(CPU);
-      Triple::SubArchType GPUSubArch = AMDGPU::getSubArch(Kind);
-      if (Kind != AMDGPU::GK_NONE && GPUSubArch != TT.getSubArch() &&
-          TT.getSubArch() != AMDGPU::getMajorSubArch(GPUSubArch)) {
-        reportFatalUsageError("invalid cpu '" + CPU + "' for subarch " +
-                              TT.getArchName());
-      }
+  if (TT.getSubArch() != Triple::NoSubArch) {
+    AMDGPU::GPUKind Kind = AMDGPU::parseArchAMDGCN(CPU);
+    Triple::SubArchType GPUSubArch = AMDGPU::getSubArch(Kind);
+    if (Kind != AMDGPU::GK_NONE && GPUSubArch != TT.getSubArch() &&
+        TT.getSubArch() != AMDGPU::getMajorSubArch(GPUSubArch)) {
+      reportFatalUsageError("invalid cpu '" + CPU + "' for subarch " +
+                            TT.getArchName());
     }
-
-    if (getMCSubtargetInfo().checkFeatures("+wavefrontsize64"))
-      MRI.reset(llvm::createGCNMCRegisterInfo(AMDGPUDwarfFlavour::Wave64));
-    else if (getMCSubtargetInfo().checkFeatures("+wavefrontsize32"))
-      MRI.reset(llvm::createGCNMCRegisterInfo(AMDGPUDwarfFlavour::Wave32));
   }
+
+  if (getMCSubtargetInfo().checkFeatures("+wavefrontsize64"))
+    MRI.reset(llvm::createGCNMCRegisterInfo(AMDGPUDwarfFlavour::Wave64));
+  else if (getMCSubtargetInfo().checkFeatures("+wavefrontsize32"))
+    MRI.reset(llvm::createGCNMCRegisterInfo(AMDGPUDwarfFlavour::Wave32));
+
   LLT::setUseExtended(true);
 }
 
-bool AMDGPUTargetMachine::EnableFunctionCalls = false;
 bool AMDGPUTargetMachine::EnableObjectLinking = false;
 bool AMDGPUTargetMachine::EnableLowerModuleLDS = true;
 
@@ -821,7 +806,7 @@ void AMDGPUTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
   PB.registerPipelineParsingCallback(
       [this](StringRef Name, CGSCCPassManager &PM,
              ArrayRef<PassBuilder::PipelineElement> Pipeline) {
-        if (Name == "amdgpu-attributor-cgscc" && getTargetTriple().isAMDGCN()) {
+        if (Name == "amdgpu-attributor-cgscc") {
           PM.addPass(AMDGPUAttributorCGSCCPass(
               *static_cast<GCNTargetMachine *>(this)));
           return true;
@@ -848,7 +833,7 @@ void AMDGPUTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
   PB.registerPipelineEarlySimplificationEPCallback(
       [this](ModulePassManager &PM, OptimizationLevel Level,
              ThinOrFullLTOPhase Phase) {
-        if (!isLTOPreLink(Phase) && getTargetTriple().isAMDGCN()) {
+        if (!isLTOPreLink(Phase)) {
           // When we are not using -fgpu-rdc, we can run accelerator code
           // selection relatively early, but still after linking to prevent
           // eager removal of potentially reachable symbols.
@@ -869,7 +854,7 @@ void AMDGPUTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
           PM.addPass(GlobalDCEPass());
         }
 
-        if (CLOpts.early_inline_all && !EnableFunctionCalls)
+        if (CLOpts.early_inline_all && !CLOpts.function_calls)
           PM.addPass(AMDGPUAlwaysInlinePass());
       });
 
@@ -922,7 +907,7 @@ void AMDGPUTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
                                             ThinOrFullLTOPhase Phase) {
     if (Level != OptimizationLevel::O0) {
       if (!isLTOPreLink(Phase)) {
-        if (CLOpts.attributor_enable && getTargetTriple().isAMDGCN()) {
+        if (CLOpts.attributor_enable) {
           AMDGPUAttributorOptions Opts;
           MPM.addPass(AMDGPUAttributorPass(*this, Opts, Phase));
         }
@@ -968,7 +953,7 @@ void AMDGPUTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
             PM.addPass(InternalizePass(mustPreserveGV));
             PM.addPass(GlobalDCEPass());
           }
-          if (CLOpts.attributor_enable && getTargetTriple().isAMDGCN()) {
+          if (CLOpts.attributor_enable) {
             AMDGPUAttributorOptions Opt;
             if (CLOpts.link_time_closed_world)
               Opt.IsClosedWorld = true;
@@ -1287,20 +1272,34 @@ GCNTargetMachine::createPostMachineScheduler(MachineSchedContext *C) const {
 // AMDGPU Legacy Pass Setup
 //===----------------------------------------------------------------------===//
 
-std::unique_ptr<CSEConfigBase> llvm::AMDGPUPassConfig::getCSEConfig() const {
-  return getStandardCSEConfigForOpt(TM->getOptLevel());
-}
-
 namespace {
 
-class GCNPassConfig final : public AMDGPUPassConfig {
+class AMDGPUPassConfig final : public TargetPassConfig {
+  const AMDGPUOptions &CLOpts;
+
 public:
-  GCNPassConfig(TargetMachine &TM, PassManagerBase &PM)
-      : AMDGPUPassConfig(TM, PM) {
-    substitutePass(&PostRASchedulerID, &PostMachineSchedulerID);
+  AMDGPUPassConfig(TargetMachine &TM, PassManagerBase &PM);
+
+  AMDGPUTargetMachine &getAMDGPUTargetMachine() const {
+    return getTM<AMDGPUTargetMachine>();
   }
 
+  /// Check if a pass is enabled given \p Opt option. The option always
+  /// overrides defaults if explicitly used. Otherwise the pass is enabled at an
+  /// optimization \p Level minimum.
+  bool isPassEnabled(BoolOrDefault Opt,
+                     CodeGenOptLevel Level = CodeGenOptLevel::Default) const {
+    return valueOr(Opt, TM->getOptLevel() >= Level);
+  }
+
+  std::unique_ptr<CSEConfigBase> getCSEConfig() const override;
+
+  void addEarlyCSEOrGVNPass();
+  void addStraightLineScalarOptimizationPasses();
+  void addIRPasses() override;
+  void addCodeGenPrepare() override;
   bool addPreISel() override;
+  bool addGCPasses() override;
   void addMachineSSAOptimization() override;
   bool addILPOpts() override;
   bool addInstSelector() override;
@@ -1347,6 +1346,12 @@ AMDGPUPassConfig::AMDGPUPassConfig(TargetMachine &TM, PassManagerBase &PM)
     disablePass(&MachineSchedulerID);
     setEnableSSAMachineScheduler(true);
   }
+
+  substitutePass(&PostRASchedulerID, &PostMachineSchedulerID);
+}
+
+std::unique_ptr<CSEConfigBase> AMDGPUPassConfig::getCSEConfig() const {
+  return getStandardCSEConfigForOpt(TM->getOptLevel());
 }
 
 void AMDGPUPassConfig::addEarlyCSEOrGVNPass() {
@@ -1376,8 +1381,7 @@ void AMDGPUPassConfig::addStraightLineScalarOptimizationPasses() {
 void AMDGPUPassConfig::addIRPasses() {
   const AMDGPUTargetMachine &TM = getAMDGPUTargetMachine();
 
-  if (CLOpts.enable_remove_incompatible_functions &&
-      TM.getTargetTriple().isAMDGCN())
+  if (CLOpts.enable_remove_incompatible_functions)
     addPass(createAMDGPURemoveIncompatibleFunctionsPass(&TM));
 
   // There is no reason to run these.
@@ -1385,14 +1389,12 @@ void AMDGPUPassConfig::addIRPasses() {
   disablePass(&FuncletLayoutID);
   disablePass(&PatchableFunctionID);
 
-  if (TM.getTargetTriple().isAMDGCN())
-    addPass(createAMDGPUPrintfRuntimeBinding());
+  addPass(createAMDGPUPrintfRuntimeBinding());
 
   if (CLOpts.lower_global_ctor_dtor)
     addPass(createAMDGPUCtorDtorLoweringLegacyPass());
 
-  if (TM.getTargetTriple().isAMDGCN() &&
-      isPassEnabled(CLOpts.enable_image_intrinsic_optimizer))
+  if (isPassEnabled(CLOpts.enable_image_intrinsic_optimizer))
     addPass(createAMDGPUImageIntrinsicOptimizerPass(&TM));
 
   if (CLOpts.enable_uniform_intrinsic_combine)
@@ -1405,10 +1407,6 @@ void AMDGPUPassConfig::addIRPasses() {
   // Function calls are not supported, so make sure we inline everything.
   addPass(createAMDGPUAlwaysInlinePass());
   addPass(createAlwaysInlinerLegacyPass());
-
-  // Handle uses of OpenCL image2d_t, image3d_t and sampler_t arguments.
-  if (TM.getTargetTriple().getArch() == Triple::r600)
-    addPass(createR600OpenCLImageTypeLoweringPass());
 
   // Make enqueued block runtime handles externally visible.
   addPass(createAMDGPUExportKernelRuntimeHandlesLegacyPass());
@@ -1427,8 +1425,7 @@ void AMDGPUPassConfig::addIRPasses() {
   }
 
   // Run atomic optimizer before Atomic Expand
-  if ((TM.getTargetTriple().isAMDGCN()) &&
-      (TM.getOptLevel() >= CodeGenOptLevel::Less) &&
+  if ((TM.getOptLevel() >= CodeGenOptLevel::Less) &&
       (CLOpts.atomic_optimizer_strategy != AMDGPU::ScanOptions::None)) {
     addPass(createAMDGPUAtomicOptimizerPass(CLOpts.atomic_optimizer_strategy));
   }
@@ -1450,11 +1447,8 @@ void AMDGPUPassConfig::addIRPasses() {
         }));
     }
 
-    if (TM.getTargetTriple().isAMDGCN()) {
-      // TODO: May want to move later or split into an early and late one.
-      addPass(
-          createAMDGPUCodeGenPreparePass(CLOpts.codegenprepare_expand_div64));
-    }
+    // TODO: May want to move later or split into an early and late one.
+    addPass(createAMDGPUCodeGenPreparePass(CLOpts.codegenprepare_expand_div64));
 
     // Try to hoist loop invariant parts of divisions AMDGPUCodeGenPrepare may
     // have expanded.
@@ -1481,11 +1475,10 @@ void AMDGPUPassConfig::addIRPasses() {
 }
 
 void AMDGPUPassConfig::addCodeGenPrepare() {
-  if (TM->getTargetTriple().isAMDGCN() &&
-      TM->getOptLevel() > CodeGenOptLevel::None)
+  if (TM->getOptLevel() > CodeGenOptLevel::None)
     addPass(createAMDGPUPreloadKernelArgumentsLegacyPass(TM));
 
-  if (TM->getTargetTriple().isAMDGCN() && CLOpts.ir_lower_kernel_arguments)
+  if (CLOpts.ir_lower_kernel_arguments)
     addPass(createAMDGPULowerKernelArgumentsPass());
 
   TargetPassConfig::addCodeGenPrepare();
@@ -1493,17 +1486,15 @@ void AMDGPUPassConfig::addCodeGenPrepare() {
   if (isPassEnabled(CLOpts.load_store_vectorizer))
     addPass(createLoadStoreVectorizerPass());
 
-  if (TM->getTargetTriple().isAMDGCN()) {
-    // This lowering has been placed after codegenprepare to take advantage of
-    // address mode matching (which is why it isn't put with the LDS lowerings).
-    // It could be placed anywhere before uniformity annotations (an analysis
-    // that it changes by splitting up fat pointers into their components)
-    // but has been put before switch lowering and CFG flattening so that those
-    // passes can run on the more optimized control flow this pass creates in
-    // many cases.
-    addPass(createAMDGPULowerBufferFatPointersPass());
-    addPass(createAMDGPULowerIntrinsicsLegacyPass());
-  }
+  // This lowering has been placed after codegenprepare to take advantage of
+  // address mode matching (which is why it isn't put with the LDS lowerings).
+  // It could be placed anywhere before uniformity annotations (an analysis
+  // that it changes by splitting up fat pointers into their components)
+  // but has been put before switch lowering and CFG flattening so that those
+  // passes can run on the more optimized control flow this pass creates in
+  // many cases.
+  addPass(createAMDGPULowerBufferFatPointersPass());
+  addPass(createAMDGPULowerIntrinsicsLegacyPass());
 
   // LowerSwitch pass may introduce unreachable blocks that can
   // cause unexpected behavior for subsequent passes. Placing it
@@ -1512,30 +1503,14 @@ void AMDGPUPassConfig::addCodeGenPrepare() {
   addPass(createLowerSwitchPass());
 }
 
-bool AMDGPUPassConfig::addPreISel() {
-  if (TM->getOptLevel() > CodeGenOptLevel::None)
-    addPass(createFlattenCFGPass());
-  return false;
-}
-
-bool AMDGPUPassConfig::addInstSelector() {
-  addPass(createAMDGPUISelDag(getAMDGPUTargetMachine(), getOptLevel()));
-  return false;
-}
-
 bool AMDGPUPassConfig::addGCPasses() {
   // Do nothing. GC is not supported.
   return false;
 }
 
-//===----------------------------------------------------------------------===//
-// GCN Legacy Pass Setup
-//===----------------------------------------------------------------------===//
-
-bool GCNPassConfig::addPreISel() {
-  AMDGPUPassConfig::addPreISel();
-
+bool AMDGPUPassConfig::addPreISel() {
   if (TM->getOptLevel() > CodeGenOptLevel::None) {
+    addPass(createFlattenCFGPass());
     addPass(createSinkingPass(/*AvoidPostDominators=*/true));
     addPass(createAMDGPULateCodeGenPrepareLegacyPass());
   }
@@ -1545,7 +1520,7 @@ bool GCNPassConfig::addPreISel() {
   addPass(&AMDGPUUnifyDivergentExitNodesID);
   addPass(createFixIrreduciblePass());
   addPass(createUnifyLoopExitsPass());
-  addPass(createStructurizeCFGPass(/*SkipUniformRegions=*/true));
+  addPass(createStructurizeCFGPass());
   if (getOptLevel() != CodeGenOptLevel::None)
     addPass(createHoistZeroCostConditionalValuesPass());
 
@@ -1569,7 +1544,7 @@ bool GCNPassConfig::addPreISel() {
   return false;
 }
 
-void GCNPassConfig::addMachineSSAOptimization() {
+void AMDGPUPassConfig::addMachineSSAOptimization() {
   TargetPassConfig::addMachineSSAOptimization();
 
   // We want to fold operands after PeepholeOptimizer has run (or as part of
@@ -1593,7 +1568,7 @@ void GCNPassConfig::addMachineSSAOptimization() {
   addPass(createSIShrinkInstructionsLegacyPass());
 }
 
-bool GCNPassConfig::addILPOpts() {
+bool AMDGPUPassConfig::addILPOpts() {
   if (CLOpts.early_ifcvt)
     addPass(&EarlyIfConverterLegacyID);
 
@@ -1601,52 +1576,52 @@ bool GCNPassConfig::addILPOpts() {
   return false;
 }
 
-bool GCNPassConfig::addInstSelector() {
-  AMDGPUPassConfig::addInstSelector();
+bool AMDGPUPassConfig::addInstSelector() {
+  addPass(createAMDGPUISelDag(getAMDGPUTargetMachine(), getOptLevel()));
   addPass(&SIFixSGPRCopiesLegacyID);
   addPass(createSILowerI1CopiesLegacyPass());
   return false;
 }
 
-bool GCNPassConfig::addIRTranslator() {
+bool AMDGPUPassConfig::addIRTranslator() {
   addPass(new IRTranslatorLegacy(getOptLevel()));
   return false;
 }
 
-void GCNPassConfig::addPreLegalizeMachineIR() {
+void AMDGPUPassConfig::addPreLegalizeMachineIR() {
   bool IsOptLevelNone = getOptLevel() == CodeGenOptLevel::None;
   addPass(createAMDGPUPreLegalizeCombinerLegacyPass(IsOptLevelNone));
   addPass(new LocalizerLegacy());
 }
 
-bool GCNPassConfig::addLegalizeMachineIR() {
+bool AMDGPUPassConfig::addLegalizeMachineIR() {
   addPass(new LegalizerLegacy());
   return false;
 }
 
-void GCNPassConfig::addPreRegBankSelect() {
+void AMDGPUPassConfig::addPreRegBankSelect() {
   bool IsOptNone = getOptLevel() == CodeGenOptLevel::None;
   addPass(createAMDGPUPostLegalizeCombinerLegacy(IsOptNone));
   addPass(createAMDGPUGlobalISelDivergenceLoweringPass());
 }
 
-bool GCNPassConfig::addRegBankSelect() {
+bool AMDGPUPassConfig::addRegBankSelect() {
   addPass(createAMDGPURegBankSelectLegacyPass());
   addPass(createAMDGPURegBankLegalizeLegacyPass());
   return false;
 }
 
-void GCNPassConfig::addPreGlobalInstructionSelect() {
+void AMDGPUPassConfig::addPreGlobalInstructionSelect() {
   bool IsOptLevelNone = getOptLevel() == CodeGenOptLevel::None;
   addPass(createAMDGPURegBankCombinerLegacy(IsOptLevelNone));
 }
 
-bool GCNPassConfig::addGlobalInstructionSelect() {
+bool AMDGPUPassConfig::addGlobalInstructionSelect() {
   addPass(new InstructionSelectLegacy(getOptLevel()));
   return false;
 }
 
-void GCNPassConfig::addFastRegAlloc() {
+void AMDGPUPassConfig::addFastRegAlloc() {
   // FIXME: We have to disable the verifier here because of PHIElimination +
   // TwoAddressInstructions disabling it.
 
@@ -1660,12 +1635,12 @@ void GCNPassConfig::addFastRegAlloc() {
   TargetPassConfig::addFastRegAlloc();
 }
 
-void GCNPassConfig::addPreRegAlloc() {
+void AMDGPUPassConfig::addPreRegAlloc() {
   if (getOptLevel() != CodeGenOptLevel::None)
     addPass(&AMDGPUPrepareAGPRAllocLegacyID);
 }
 
-void GCNPassConfig::addOptimizedRegAlloc() {
+void AMDGPUPassConfig::addOptimizedRegAlloc() {
   if (CLOpts.dce_in_ra)
     insertPass(&DetectDeadLanesID, &DeadMachineInstructionElimID);
 
@@ -1703,7 +1678,7 @@ void GCNPassConfig::addOptimizedRegAlloc() {
   TargetPassConfig::addOptimizedRegAlloc();
 }
 
-bool GCNPassConfig::addPreRewrite() {
+bool AMDGPUPassConfig::addPreRewrite() {
   if (CLOpts.reassign_regs)
     addPass(&GCNNSAReassignID);
 
@@ -1711,7 +1686,7 @@ bool GCNPassConfig::addPreRewrite() {
   return true;
 }
 
-FunctionPass *GCNPassConfig::createSGPRAllocPass(bool Optimized) {
+FunctionPass *AMDGPUPassConfig::createSGPRAllocPass(bool Optimized) {
   // Initialize the global default.
   llvm::call_once(InitializeDefaultSGPRRegisterAllocatorFlag,
                   initializeDefaultSGPRRegisterAllocatorOnce);
@@ -1726,7 +1701,7 @@ FunctionPass *GCNPassConfig::createSGPRAllocPass(bool Optimized) {
   return createFastRegisterAllocator(onlyAllocateSGPRs, false);
 }
 
-FunctionPass *GCNPassConfig::createVGPRAllocPass(bool Optimized) {
+FunctionPass *AMDGPUPassConfig::createVGPRAllocPass(bool Optimized) {
   // Initialize the global default.
   llvm::call_once(InitializeDefaultVGPRRegisterAllocatorFlag,
                   initializeDefaultVGPRRegisterAllocatorOnce);
@@ -1741,7 +1716,7 @@ FunctionPass *GCNPassConfig::createVGPRAllocPass(bool Optimized) {
   return createFastVGPRRegisterAllocator();
 }
 
-FunctionPass *GCNPassConfig::createWWMRegAllocPass(bool Optimized) {
+FunctionPass *AMDGPUPassConfig::createWWMRegAllocPass(bool Optimized) {
   // Initialize the global default.
   llvm::call_once(InitializeDefaultWWMRegisterAllocatorFlag,
                   initializeDefaultWWMRegisterAllocatorOnce);
@@ -1756,7 +1731,7 @@ FunctionPass *GCNPassConfig::createWWMRegAllocPass(bool Optimized) {
   return createFastWWMRegisterAllocator();
 }
 
-FunctionPass *GCNPassConfig::createRegAllocPass(bool Optimized) {
+FunctionPass *AMDGPUPassConfig::createRegAllocPass(bool Optimized) {
   llvm_unreachable("should not be used");
 }
 
@@ -1764,7 +1739,7 @@ static const char RegAllocOptNotSupportedMessage[] =
     "-regalloc not supported with amdgcn. Use -sgpr-regalloc, -wwm-regalloc, "
     "and -vgpr-regalloc";
 
-void GCNPassConfig::addRegAssignAndRewriteFast() {
+void AMDGPUPassConfig::addRegAssignAndRewriteFast() {
   if (!usingDefaultRegAlloc())
     reportFatalUsageError(RegAllocOptNotSupportedMessage);
 
@@ -1790,7 +1765,7 @@ void GCNPassConfig::addRegAssignAndRewriteFast() {
   addPass(createVGPRAllocPass(false));
 }
 
-void GCNPassConfig::addRegAssignAndRewriteOptimized() {
+void AMDGPUPassConfig::addRegAssignAndRewriteOptimized() {
   if (!usingDefaultRegAlloc())
     reportFatalUsageError(RegAllocOptNotSupportedMessage);
 
@@ -1834,14 +1809,14 @@ void GCNPassConfig::addRegAssignAndRewriteOptimized() {
   addPass(&AMDGPUMarkLastScratchLoadID);
 }
 
-void GCNPassConfig::addPostRegAlloc() {
+void AMDGPUPassConfig::addPostRegAlloc() {
   addPass(&SIFixVGPRCopiesID);
   if (getOptLevel() > CodeGenOptLevel::None)
     addPass(&SIOptimizeExecMaskingLegacyID);
   TargetPassConfig::addPostRegAlloc();
 }
 
-void GCNPassConfig::addPreSched2() {
+void AMDGPUPassConfig::addPreSched2() {
   if (TM->getOptLevel() > CodeGenOptLevel::None)
     addPass(createSIShrinkInstructionsLegacyPass());
   addPass(&SIPostRABundlerLegacyID);
@@ -1854,7 +1829,7 @@ static bool mayNeedAsyncBarrierArriveWorkaround(const Triple &TT) {
          AMDGPU::getMajorSubArch(SubArch) == Triple::AMDGPUSubArch12_5;
 }
 
-void GCNPassConfig::addPreEmitPass() {
+void AMDGPUPassConfig::addPreEmitPass() {
   if (isPassEnabled(CLOpts.enable_vopd, CodeGenOptLevel::Less))
     addPass(&GCNCreateVOPDID);
   addPass(createSIMemoryLegalizerPass());
@@ -1900,14 +1875,14 @@ void GCNPassConfig::addPreEmitPass() {
     addPass(createAMDGPUStaticSimulatorPass());
 }
 
-void GCNPassConfig::addPostBBSections() {
+void AMDGPUPassConfig::addPostBBSections() {
   // We run this later to avoid passes like livedebugvalues and BBSections
   // having to deal with the apparent multi-entry functions we may generate.
   addPass(createAMDGPUPreloadKernArgPrologLegacyPass());
 }
 
 TargetPassConfig *GCNTargetMachine::createPassConfig(PassManagerBase &PM) {
-  return new GCNPassConfig(*this, PM);
+  return new AMDGPUPassConfig(*this, PM);
 }
 
 void GCNTargetMachine::registerMachineRegisterInfoCallback(
@@ -2201,16 +2176,14 @@ AMDGPUCodeGenPassBuilder::AMDGPUCodeGenPassBuilder(
 }
 
 void AMDGPUCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
-  if (CLOpts.enable_remove_incompatible_functions &&
-      TM.getTargetTriple().isAMDGCN()) {
+  if (CLOpts.enable_remove_incompatible_functions) {
     flushFPMsToMPM(PMW);
     addModulePass(AMDGPURemoveIncompatibleFunctionsPass(TM), PMW);
   }
 
   flushFPMsToMPM(PMW);
 
-  if (TM.getTargetTriple().isAMDGCN())
-    addModulePass(AMDGPUPrintfRuntimeBindingPass(), PMW);
+  addModulePass(AMDGPUPrintfRuntimeBindingPass(), PMW);
 
   if (CLOpts.lower_global_ctor_dtor)
     addModulePass(AMDGPUCtorDtorLoweringPass(), PMW);
@@ -2334,7 +2307,7 @@ void AMDGPUCodeGenPassBuilder::addPreISel(PassManagerWrapper &PMW) {
   addFunctionPass(AMDGPUUnifyDivergentExitNodesPass(), PMW);
   addFunctionPass(FixIrreduciblePass(), PMW);
   addFunctionPass(UnifyLoopExitsPass(), PMW);
-  addFunctionPass(StructurizeCFGPass(/*SkipUniformRegions=*/true), PMW);
+  addFunctionPass(StructurizeCFGPass(), PMW);
   if (getOptLevel() != CodeGenOptLevel::None)
     addFunctionPass(HoistZeroCostConditionalValuesPass(), PMW);
 

@@ -12,6 +12,7 @@ include "llvm/TableGen/SetTheory.td"
 // Dag operators for composing predicates.
 def all_of;
 def any_of;
+def none_of;
 def not;
 
 // Composable predicate leaf expressed as a C++ boolean over an
@@ -25,12 +26,12 @@ class LibcallPredicate<code cond> {
 // triple.
 //
 // The condition is expressed as a `dag` of LibcallPredicates combined
-// with the all_of/any_of/not operators, which the emitter lowers to
+// with the all_of/any_of/none_of/not operators, which the emitter lowers to
 // the a boolean function of a Triple named TT (and other constructor
 // arguments of RuntimeLibcallsInfo).
 class RuntimeLibcallAvailability<dag cond = (?)> {
-  // Composable form: (all_of/any_of/not <LibcallPredicate>...). The `(?)`
-  // placeholder default means the libcall is always available.
+  // Composable form: (all_of/any_of/none_of/not <LibcallPredicate>...). The
+  // `(?)` placeholder default means the libcall is always available.
   dag CondDag = cond;
 }
 

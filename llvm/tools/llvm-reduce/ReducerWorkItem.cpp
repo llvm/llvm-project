@@ -361,8 +361,9 @@ static std::unique_ptr<MachineFunction> cloneMF(MachineFunction *SrcMF,
   }
 
   // Track predefined/named regmasks which we ignore.
-  DenseSet<const uint32_t *> ConstRegisterMasks(llvm::from_range,
-                                                TRI->getRegMasks());
+  DenseSet<const uint32_t *> ConstRegisterMasks;
+  for (unsigned i = 0; i < TRI->getNumRegMasks(); i++)
+    ConstRegisterMasks.insert(TRI->getRegMask(i));
 
   // Clone instructions.
   for (auto &SrcMBB : *SrcMF) {
@@ -398,6 +399,13 @@ static std::unique_ptr<MachineFunction> cloneMF(MachineFunction *SrcMF,
       }
 
       cloneMemOperands(*DstMI, SrcMI, *SrcMF, *DstMF);
+
+      // The IR module is shared, so the call site info can be copied as is.
+      auto CSIt = SrcMF->getCallSitesInfo().find(&SrcMI);
+      if (CSIt != SrcMF->getCallSitesInfo().end()) {
+        MachineFunction::CallSiteInfo CSInfo = CSIt->second;
+        DstMF->addCallSiteInfo(DstMI, std::move(CSInfo));
+      }
     }
   }
 
@@ -422,12 +430,9 @@ static std::unique_ptr<MachineFunction> cloneMF(MachineFunction *SrcMF,
 
   if (!SrcMF->getLandingPads().empty() ||
       !SrcMF->getCodeViewAnnotations().empty() ||
-      !SrcMF->getTypeInfos().empty() ||
-      !SrcMF->getFilterIds().empty() ||
-      SrcMF->hasAnyWasmLandingPadIndex() ||
-      SrcMF->hasAnyCallSiteLandingPad() ||
-      SrcMF->hasAnyCallSiteLabel() ||
-      !SrcMF->getCallSitesInfo().empty())
+      !SrcMF->getTypeInfos().empty() || !SrcMF->getFilterIds().empty() ||
+      SrcMF->hasAnyWasmLandingPadIndex() || SrcMF->hasAnyCallSiteLandingPad() ||
+      SrcMF->hasAnyCallSiteLabel())
     report_fatal_error("cloning not implemented for machine function property");
 
   DstMF->setDebugInstrNumberingCount(SrcMF->DebugInstrNumberingCount);

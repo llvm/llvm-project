@@ -3439,16 +3439,31 @@ Value *OpenMPIRBuilder::getGPUWarpSize() {
 }
 
 Value *OpenMPIRBuilder::getNVPTXWarpID() {
+  StringRef Name = "nvptx_warp_id";
+  // A SPIR-V kernel's subgroup size is picked by the device compiler (16 or 32
+  // on an Intel PVC GPU, for example), so GV_Warp_Size cannot be it. Use the
+  // size the device runtime uses (mapping::getWarpSize()).
+  if (M.getTargetTriple().isSPIRV()) {
+    // Evaluate TID first, not inline, to ensure it precedes getGPUWarpSize().
+    Value *TID = getGPUThreadID();
+    return Builder.CreateUDiv(TID, getGPUWarpSize(), Name);
+  }
   unsigned LaneIDBits = Log2_32(Config.getGridValue().GV_Warp_Size);
-  return Builder.CreateAShr(getGPUThreadID(), LaneIDBits, "nvptx_warp_id");
+  return Builder.CreateAShr(getGPUThreadID(), LaneIDBits, Name);
 }
 
 Value *OpenMPIRBuilder::getNVPTXLaneID() {
+  StringRef Name = "nvptx_lane_id";
+  if (M.getTargetTriple().isSPIRV()) {
+    // Evaluate TID first, not inline, to ensure it precedes getGPUWarpSize().
+    Value *TID = getGPUThreadID();
+    return Builder.CreateURem(TID, getGPUWarpSize(), Name);
+  }
   unsigned LaneIDBits = Log2_32(Config.getGridValue().GV_Warp_Size);
   assert(LaneIDBits < 32 && "Invalid LaneIDBits size in NVPTX device.");
   unsigned LaneIDMask = ~0u >> (32u - LaneIDBits);
   return Builder.CreateAnd(getGPUThreadID(), Builder.getInt32(LaneIDMask),
-                           "nvptx_lane_id");
+                           Name);
 }
 
 Value *OpenMPIRBuilder::castValueToType(InsertPointTy AllocaIP, Value *From,
@@ -9095,7 +9110,7 @@ void OpenMPIRBuilder::setOutlinedTargetRegionFunctionAttributes(
     // TODO: Determine if DSO local can be set to true.
     OutlinedFn->setDSOLocal(false);
     OutlinedFn->setVisibility(GlobalValue::ProtectedVisibility);
-    if (T.isAMDGCN())
+    if (T.isAMDGPU())
       OutlinedFn->setCallingConv(CallingConv::AMDGPU_KERNEL);
     else if (T.isNVPTX())
       OutlinedFn->setCallingConv(CallingConv::PTX_Kernel);
@@ -12777,7 +12792,7 @@ void OpenMPIRBuilder::createOffloadEntry(Constant *ID, Constant *Addr,
 
   // Add a function attribute for the kernel.
   Fn->addFnAttr("kernel");
-  if (T.isAMDGCN())
+  if (T.isAMDGPU())
     Fn->addFnAttr("uniform-work-group-size");
   Fn->addFnAttr(Attribute::MustProgress);
 }

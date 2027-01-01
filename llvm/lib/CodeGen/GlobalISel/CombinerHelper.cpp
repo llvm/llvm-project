@@ -2245,10 +2245,13 @@ bool CombinerHelper::matchCombineShlOfExtend(MachineInstr &MI,
   Register LHS = MI.getOperand(1).getReg();
 
   Register ExtSrc;
+  bool IsSExt = false;
   if (!mi_match(LHS, MRI, m_GAnyExt(m_Reg(ExtSrc))) &&
-      !mi_match(LHS, MRI, m_GZExt(m_Reg(ExtSrc))) &&
-      !mi_match(LHS, MRI, m_GSExt(m_Reg(ExtSrc))))
-    return false;
+      !mi_match(LHS, MRI, m_GZExt(m_Reg(ExtSrc)))) {
+    if (!mi_match(LHS, MRI, m_GSExt(m_Reg(ExtSrc))))
+      return false;
+    IsSExt = true;
+  }
 
   Register RHS = MI.getOperand(2).getReg();
   auto MaybeShiftAmtVal = isConstantOrConstantSplatVector(RHS, MRI);
@@ -2270,9 +2273,14 @@ bool CombinerHelper::matchCombineShlOfExtend(MachineInstr &MI,
   MatchData.Reg = ExtSrc;
   MatchData.Imm = ShiftAmt;
 
+  // The combine replaces the extend with a G_ZEXT. For a G_SEXT source that is
+  // only valid if the sign bit of the source is known to be zero. A non-zero
+  // shift amount already requires that, but a shift by zero does not.
+  int64_t RequiredLeadingZeros =
+      IsSExt ? std::max<int64_t>(ShiftAmt, 1) : ShiftAmt;
   unsigned MinLeadingZeros = VT->getKnownZeroes(ExtSrc).countl_one();
   unsigned SrcTySize = MRI.getType(ExtSrc).getScalarSizeInBits();
-  return MinLeadingZeros >= ShiftAmt && ShiftAmt < SrcTySize;
+  return MinLeadingZeros >= RequiredLeadingZeros && ShiftAmt < SrcTySize;
 }
 
 void CombinerHelper::applyCombineShlOfExtend(
@@ -7352,9 +7360,25 @@ bool CombinerHelper::matchFPSelectToMinMax(Register Dst, Register Cond,
   unsigned Opc = getFPMinMaxOpcForSelect(Pred, DstTy, ResWithKnownNaNInfo);
   if (!Opc || !isLegal({Opc, {DstTy}}))
     return false;
-  // Comparisons between signed zero and zero may have different results...
-  // unless we have fmaximum/fminimum. In that case, we know -0 < 0.
-  if (Opc != TargetOpcode::G_FMAXIMUM && Opc != TargetOpcode::G_FMINIMUM) {
+  if (Opc == TargetOpcode::G_FMAXIMUM || Opc == TargetOpcode::G_FMINIMUM) {
+    // -0.0 and +0.0 compare equal. For such a pair a strict predicate is
+    // false, so the select returns CmpRHS. A non-strict one is true, so it
+    // returns CmpLHS.
+    bool IsStrict = CmpInst::isStrictPredicate(Pred);
+    Register SelectResult = IsStrict ? CmpRHS : CmpLHS;
+    Register OtherOperand = IsStrict ? CmpLHS : CmpRHS;
+    // G_FMAXIMUM returns +0.0 for the pair and G_FMINIMUM returns -0.0.
+    // Without nsz, give up if the select may return the opposite zero.
+    bool IsMax = Opc == TargetOpcode::G_FMAXIMUM;
+    FPClassTest MinMaxZero = IsMax ? fcPosZero : fcNegZero;
+    FPClassTest OppositeZero = IsMax ? fcNegZero : fcPosZero;
+    if (!MRI.getVRegDef(Dst)->getFlag(MachineInstr::FmNsz) &&
+        !VT->computeKnownFPClass(SelectResult, OppositeZero)
+             .isKnownNever(OppositeZero) &&
+        !VT->computeKnownFPClass(OtherOperand, MinMaxZero)
+             .isKnownNever(MinMaxZero))
+      return false;
+  } else {
     // We don't know if a comparison between two 0s will give us a consistent
     // result. Be conservative and only proceed if at least one side is
     // non-zero.
