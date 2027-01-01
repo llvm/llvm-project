@@ -10308,7 +10308,10 @@ void DeclarationVisitor::Initialization(const parser::Name &name,
                 Say(null.v.value().source,
                     "Pointer initializer must be intrinsic NULL()"_err_en_US);
               } else if (IsPointer(ultimate)) {
-                if (auto *object{ultimate.detailsIf<ObjectEntityDetails>()}) {
+                if (context().HasError(ultimate)) {
+                  // e.g. a duplicate declaration; it may already have an init
+                } else if (auto *object{
+                               ultimate.detailsIf<ObjectEntityDetails>()}) {
                   CHECK(!object->init());
                   object->set_init(std::move(*nullInit));
                 } else if (auto *procPtr{
