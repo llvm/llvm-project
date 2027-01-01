@@ -20,6 +20,7 @@
 #define LLVM_LIB_TARGET_AMDGPU_GCNREWRITEMFMAFORM_H
 
 #include "GCNSchedStrategy.h"
+#include "llvm/ADT/MapVector.h"
 
 namespace llvm {
 
@@ -36,9 +37,7 @@ private:
   /// Shared MFMA->AGPR analysis, with the candidate set as its active set.
   std::optional<AMDGPU::MFMAToAGPR> MFMAToAGPR;
 
-  /// What buildPlan() decided for one MFMA. apply() replays these decisions; it
-  /// repeats none of the analysis, so the cost model and the rewrite cannot
-  /// disagree.
+  /// Per-MFMA decisions used by the cost model and apply().
   struct MFMARewriteEntry {
     MachineInstr *MFMA;
     /// Reaching defs of src2 that need a bridge copy after them.
@@ -51,19 +50,16 @@ private:
     SmallVector<MachineOperand *, 4> DstDirectUses;
     /// Reaching defs of those uses that need a bridge copy after them.
     SmallVector<MachineInstr *, 4> DstUseDefBridges;
-    /// True if the AGPR-form result has to be copied back into the original
-    /// dst register right after the MFMA, because the reaching uses cannot be
-    /// redirected to a bridge copy of their own.
+    /// Restore the MFMA result to its original VGPR.
     bool DstNeedsRestore;
     /// True if dst only has to change class, with no bridge anywhere.
     bool DstRecolorSafe;
   };
 
-  /// An AGPR->VGPR copy or restore that apply() emits.
+  /// An AGPR-to-VGPR copy for redirected uses.
   struct BridgeCopy {
     MachineBasicBlock *MBB;
     Register Reg;
-    /// The uses redirected to the copy. Empty for a restore.
     SmallVector<MachineOperand *, 4> Uses;
   };
 
@@ -79,11 +75,14 @@ private:
     SmallSetVector<Register, 16> RecolorRegs;
     /// (reaching def, register) pairs that get one bridge copy each.
     SmallSetVector<std::pair<MachineInstr *, Register>, 16> DefBridges;
-    /// Registers whose MFMA result is copied back into the original VGPR after
-    /// the MFMA.
-    SmallSetVector<Register, 16> RestoredRegs;
-    /// One entry per copy or restore apply() emits.
+    /// Restored registers and their optional tied-use insertion points.
+    SmallMapVector<Register, MachineInstr *, 16> Restores;
+    bool DelayRestores = false;
     SmallVector<BridgeCopy, 16> UseBridges;
+
+    MachineInstr *getRestoreBefore(Register Reg) const {
+      return DelayRestores ? Restores.lookup(Reg) : nullptr;
+    }
   };
 
   /// Plan the rewrite of \p Cands, which must be in program order, into
@@ -92,25 +91,28 @@ private:
   /// \returns false if there is nothing to rewrite.
   bool buildPlan(MFMARewritePlan &Plan, ArrayRef<MachineInstr *> Cands);
 
+  /// Return a safe restore point for the result's sole use.
+  MachineInstr *findDelayedRestore(const MFMARewritePlan &Plan,
+                                   const MachineInstr &MFMA,
+                                   MachineOperand &Use) const;
+
   /// \returns the MFMAs of the first \p N chains, in program order.
   SmallVector<MachineInstr *, 32>
   selectChainPrefix(ArrayRef<SmallVector<MachineInstr *, 8>> Chains,
                     unsigned N) const;
 
-  /// \returns how many of the (longest first) \p Chains are worth converting,
-  /// or 0 if converting none of them is.
-  unsigned findBestChainCount(ArrayRef<SmallVector<MachineInstr *, 8>> Chains);
+  /// Select the best plan with a nonpositive cost among prefixes of \p Chains.
+  bool findBestPlan(ArrayRef<SmallVector<MachineInstr *, 8>> Chains,
+                    MFMARewritePlan &BestPlan);
 
-  /// \returns the pressure of every region once \p Plan is applied. The AGPR
-  /// form is reverted before returning. Restored registers and bridged src2s
-  /// stay VGPR, with their AGPR counted where it is live.
+  /// Estimate each region's pressure using temporary AGPR forms and the copies
+  /// in \p Plan.
   SmallVector<GCNRegPressure, 8> measure(const MFMARewritePlan &Plan);
 
   /// \returns the pressure \p Reg would have as an AGPR.
   GCNRegPressure agprPressureOf(Register Reg);
 
-  /// What cost() thinks of a plan. Compared by findBestChainCount(); see
-  /// isBetterThan() for the ordering.
+  /// Estimated cost and pressure used to rank plans.
   struct MFMARewriteCost {
     /// Spill saving plus bridge copies. Negative means profitable.
     int64_t Cost = std::numeric_limits<int64_t>::max();
@@ -140,6 +142,11 @@ private:
   void bridgeAfterDef(MachineInstr *RD, Register Reg, Register MappedReg,
                       SmallPtrSetImpl<MachineInstr *> &AlreadyBridged,
                       DenseMap<MachineInstr *, unsigned> &LastMIToRegion);
+
+  /// Insert a bridge before \p Use and maintain the region start.
+  MachineInstr *
+  bridgeBeforeUse(MachineInstr &Use, Register Dst, Register Src,
+                  DenseMap<MachineInstr *, unsigned> &FirstMIToRegion);
 
   /// Appends every instruction whose def of \p Reg reaches \p UseMI to \p
   /// Defs, without duplicates.
