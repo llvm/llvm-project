@@ -1332,6 +1332,78 @@ static bool isSupportedReductionType(mlir::Type ty) {
   return fir::isa_trivial(ty);
 }
 
+static void genReductionForDesignator(
+    Fortran::semantics::Symbol &symbol,
+    const Fortran::semantics::MaybeExpr &designator,
+    const Fortran::parser::ReductionOperator &op,
+    mlir::Location operandLocation,
+    Fortran::lower::AbstractConverter &converter,
+    Fortran::semantics::SemanticsContext &semanticsContext,
+    Fortran::lower::StatementContext &stmtCtx,
+    llvm::SmallVectorImpl<mlir::Value> &reductionOperands,
+    llvm::ArrayRef<mlir::Value> async,
+    llvm::ArrayRef<mlir::Attribute> asyncDeviceTypes,
+    llvm::ArrayRef<mlir::Attribute> asyncOnlyDeviceTypes, AccDataMap *dataMap,
+    bool isDerivedMemberExpansion) {
+  fir::FirOpBuilder &builder = converter.getFirOpBuilder();
+  llvm::SmallVector<mlir::Value> bounds;
+  std::stringstream asFortran;
+  fir::factory::AddrAndBoundsInfo info =
+      Fortran::lower::gatherDataOperandAddrAndBounds<mlir::acc::DataBoundsOp,
+                                                     mlir::acc::DataBoundsType>(
+          converter, builder, semanticsContext, stmtCtx, symbol, designator,
+          operandLocation, asFortran, bounds,
+          /*treatIndexAsSection=*/true, /*unwrapFirBox=*/false,
+          /*genDefaultBounds=*/generateDefaultBounds,
+          /*strideIncludeLowerExtent=*/strideIncludeLowerExtent,
+          /*loadAllocatableAndPointerComponent=*/false);
+  LLVM_DEBUG(llvm::dbgs() << __func__ << "\n"; info.dump(llvm::dbgs()));
+
+  mlir::Type reductionTy = fir::unwrapRefType(info.addr.getType());
+  if (auto seqTy = mlir::dyn_cast<fir::SequenceType>(reductionTy))
+    reductionTy = seqTy.getEleTy();
+
+  if (!isSupportedReductionType(reductionTy))
+    TODO(operandLocation, "reduction with unsupported type");
+
+  mlir::acc::ReductionOperator mlirOp =
+      getReductionOperator(op, reductionTy, converter);
+
+  std::optional<Fortran::evaluate::Component> componentRef =
+      extractComponentFromDesignator(designator);
+  if (componentRef && !isDerivedMemberExpansion) {
+    TODO(operandLocation,
+         "OpenACC reduction with component reference not yet supported");
+  }
+
+  auto redOp = createDataEntryOp<mlir::acc::ReductionOp>(
+      builder, operandLocation, info.addr, asFortran, bounds,
+      /*structured=*/true, /*implicit=*/false,
+      mlir::acc::DataClause::acc_reduction, info.addr.getType(), async,
+      asyncDeviceTypes, asyncOnlyDeviceTypes, /*unwrapBoxAddr=*/true);
+  mlir::Attribute fastMathAttr;
+  if (builder.getFastMathFlags() != mlir::arith::FastMathFlags::none)
+    fastMathAttr = mlir::arith::FastMathFlagsAttr::get(
+        builder.getContext(), builder.getFastMathFlags());
+  mlir::SymbolRefAttr recipe = fir::acc::createOrGetReductionRecipe(
+      builder, operandLocation, info.addr, mlirOp, bounds, fastMathAttr);
+  redOp.setRecipeAttr(recipe);
+  reductionOperands.push_back(redOp.getAccVar());
+  // Track the symbol or component and its corresponding mlir::Value if
+  // requested so that accesses inside the compute/loop regions use the
+  // acc.reduction variable. Remap even for array-section reductions:
+  // otherwise element accesses inside the region keep referring to the
+  // original array instead of the private reduction copy.
+  if (dataMap) {
+    if (componentRef)
+      dataMap->emplaceComponent(redOp.getAccVar(), std::move(*componentRef),
+                                info.addr);
+    else
+      dataMap->emplaceSymbol(redOp.getAccVar(),
+                             Fortran::semantics::SymbolRef(symbol));
+  }
+}
+
 static void
 genReductions(const Fortran::parser::AccObjectListWithReduction &objectList,
               Fortran::lower::AbstractConverter &converter,
@@ -1342,13 +1414,10 @@ genReductions(const Fortran::parser::AccObjectListWithReduction &objectList,
               llvm::ArrayRef<mlir::Attribute> asyncDeviceTypes,
               llvm::ArrayRef<mlir::Attribute> asyncOnlyDeviceTypes,
               AccDataMap *dataMap = nullptr) {
-  fir::FirOpBuilder &builder = converter.getFirOpBuilder();
   const auto &objects = std::get<Fortran::parser::AccObjectList>(objectList.t);
   const auto &op = std::get<Fortran::parser::ReductionOperator>(objectList.t);
   Fortran::evaluate::ExpressionAnalyzer ea{semanticsContext};
   for (const auto &accObject : objects.v) {
-    llvm::SmallVector<mlir::Value> bounds;
-    std::stringstream asFortran;
     mlir::Location operandLocation = genOperandLocation(converter, accObject);
     Fortran::semantics::Symbol &symbol = getSymbolFromAccObject(accObject);
     Fortran::semantics::MaybeExpr designator = Fortran::common::visit(
@@ -1356,53 +1425,65 @@ genReductions(const Fortran::parser::AccObjectListWithReduction &objectList,
     if (Fortran::semantics::MaybeExpr wholeArray =
             getWholeArrayBase(designator, semanticsContext))
       designator = std::move(wholeArray);
-    fir::factory::AddrAndBoundsInfo info =
-        Fortran::lower::gatherDataOperandAddrAndBounds<
-            mlir::acc::DataBoundsOp, mlir::acc::DataBoundsType>(
-            converter, builder, semanticsContext, stmtCtx, symbol, designator,
-            operandLocation, asFortran, bounds,
-            /*treatIndexAsSection=*/true, /*unwrapFirBox=*/false,
-            /*genDefaultBounds=*/generateDefaultBounds,
-            /*strideIncludeLowerExtent=*/strideIncludeLowerExtent,
-            /*loadAllocatableAndPointerComponent=*/false);
-    LLVM_DEBUG(llvm::dbgs() << __func__ << "\n"; info.dump(llvm::dbgs()));
 
-    mlir::Type reductionTy = fir::unwrapRefType(info.addr.getType());
-    if (auto seqTy = mlir::dyn_cast<fir::SequenceType>(reductionTy))
-      reductionTy = seqTy.getEleTy();
-
-    if (!isSupportedReductionType(reductionTy))
-      TODO(operandLocation, "reduction with unsupported type");
-
-    mlir::acc::ReductionOperator mlirOp =
-        getReductionOperator(op, reductionTy, converter);
-
-    if (extractComponentFromDesignator(designator)) {
-      TODO(operandLocation,
-           "OpenACC reduction with component reference not yet supported");
+    // OpenACC 3.4 §2.5.15 / §2.9.11: a reduction on a composite variable
+    // (scalar derived type) is logically equivalent to applying the reduction
+    // to each member individually. Expand it into one acc.reduction per
+    // ultimate member.
+    const Fortran::semantics::DeclTypeSpec *symType = symbol.GetType();
+    if (!extractComponentFromDesignator(designator) && symType &&
+        symType->AsDerived()) {
+      // Arrays of derived type would require strided per-member reductions.
+      if (symbol.Rank() > 0)
+        TODO(operandLocation, "reduction on array of derived type");
+      // Allocatable, pointer, and polymorphic derived-type variables require
+      // descriptor-aware reduction handling not yet implemented here.
+      if (Fortran::semantics::IsAllocatableOrObjectPointer(&symbol) ||
+          symType->IsPolymorphic())
+        TODO(operandLocation, "reduction with unsupported type");
+      const Fortran::semantics::DerivedTypeSpec &derivedSpec =
+          *symType->AsDerived();
+      Fortran::semantics::UltimateComponentIterator ultimates{derivedSpec};
+      for (auto it = ultimates.begin(); it != ultimates.end(); ++it) {
+        const Fortran::semantics::Symbol &leaf = *it;
+        // Procedure components are not reducible data members.
+        if (leaf.has<Fortran::semantics::ProcEntityDetails>())
+          TODO(operandLocation,
+               "reduction on derived type with procedure component");
+        // Implementation limitation (not a spec restriction): OpenACC allows
+        // allocatable/pointer members of a supported datatype, but lowering
+        // does not yet handle descriptor-backed member reductions or
+        // unallocated members.
+        if (Fortran::semantics::IsAllocatableOrObjectPointer(&leaf))
+          TODO(operandLocation,
+               "reduction on derived type with allocatable or pointer member");
+        Fortran::semantics::SymbolVector path = it.GetComponentPath();
+        Fortran::evaluate::DataRef memberRef{symbol};
+        for (size_t idx = 0; idx < path.size(); ++idx) {
+          const Fortran::semantics::Symbol &comp = path[idx];
+          // Intermediate array-of-derived-type component would require strided
+          // per-member reductions.
+          if (idx + 1 < path.size() && comp.Rank() > 0)
+            TODO(operandLocation, "reduction on array of derived type");
+          memberRef = Fortran::evaluate::DataRef{
+              Fortran::evaluate::Component{std::move(memberRef), comp}};
+        }
+        Fortran::semantics::MaybeExpr memberDesignator =
+            ea.Designate(std::move(memberRef));
+        genReductionForDesignator(symbol, memberDesignator, op, operandLocation,
+                                  converter, semanticsContext, stmtCtx,
+                                  reductionOperands, async, asyncDeviceTypes,
+                                  asyncOnlyDeviceTypes, dataMap,
+                                  /*isDerivedMemberExpansion=*/true);
+      }
+      continue;
     }
 
-    auto op = createDataEntryOp<mlir::acc::ReductionOp>(
-        builder, operandLocation, info.addr, asFortran, bounds,
-        /*structured=*/true, /*implicit=*/false,
-        mlir::acc::DataClause::acc_reduction, info.addr.getType(), async,
-        asyncDeviceTypes, asyncOnlyDeviceTypes, /*unwrapBoxAddr=*/true);
-    mlir::Attribute fastMathAttr;
-    if (builder.getFastMathFlags() != mlir::arith::FastMathFlags::none)
-      fastMathAttr = mlir::arith::FastMathFlagsAttr::get(
-          builder.getContext(), builder.getFastMathFlags());
-    mlir::SymbolRefAttr recipe = fir::acc::createOrGetReductionRecipe(
-        builder, operandLocation, info.addr, mlirOp, bounds, fastMathAttr);
-    op.setRecipeAttr(recipe);
-    reductionOperands.push_back(op.getAccVar());
-    // Track the symbol and its corresponding mlir::Value if requested so that
-    // accesses inside the compute/loop regions use the acc.reduction variable.
-    // Remap even for array-section reductions: otherwise element accesses
-    // inside the region keep referring to the original array instead of the
-    // private reduction copy.
-    if (dataMap)
-      dataMap->emplaceSymbol(op.getAccVar(),
-                             Fortran::semantics::SymbolRef(symbol));
+    genReductionForDesignator(symbol, designator, op, operandLocation,
+                              converter, semanticsContext, stmtCtx,
+                              reductionOperands, async, asyncDeviceTypes,
+                              asyncOnlyDeviceTypes, dataMap,
+                              /*isDerivedMemberExpansion=*/false);
   }
 }
 
@@ -2365,20 +2446,28 @@ void AccDataMap::remapDataOperandSymbols(
 
   for (const auto &comp : components) {
     mlir::Location loc = comp.accValue.getLoc();
-    hlfir::DesignateOp designate =
-        comp.designate.getDefiningOp<hlfir::DesignateOp>();
-    // If this is not a designate, it means the component was already remap in a
-    // parent construct, and the declare should be cloned instead.
-    if (!designate)
+    if (auto designate = comp.designate.getDefiningOp<hlfir::DesignateOp>()) {
+      auto declare = hlfir::DeclareOp::create(
+          builder, loc, comp.accValue,
+          mlir::acc::getVariableName(comp.accValue), designate.getShape(),
+          designate.getTypeparams(), /*dummyScope=*/{}, /*storage=*/{},
+          /*storageOffset=*/0, designate.getFortranAttrsAttr());
+      symbolMap.addComponentOverride(comp.component, declare);
+    } else if (auto parentDeclare =
+                   comp.designate.getDefiningOp<hlfir::DeclareOp>()) {
+      // The component was already remapped in an enclosing construct (e.g.
+      // parallel reduction(+:s) with an inner loop reduction(+:s)); create a
+      // new declare on this construct's data operation result.
+      auto declare = hlfir::DeclareOp::create(
+          builder, loc, comp.accValue,
+          mlir::acc::getVariableName(comp.accValue), parentDeclare.getShape(),
+          parentDeclare.getTypeparams(), /*dummyScope=*/{}, /*storage=*/{},
+          /*storageOffset=*/0, parentDeclare.getFortranAttrsAttr());
+      symbolMap.addComponentOverride(comp.component, declare);
+    } else {
       TODO(comp.designate.getLoc(),
            "nested component reference in OpenACC clause");
-
-    auto declare = hlfir::DeclareOp::create(
-        builder, loc, comp.accValue, mlir::acc::getVariableName(comp.accValue),
-        designate.getShape(), designate.getTypeparams(), /*dummyScope=*/{},
-        /*storage=*/{},
-        /*storageOffset=*/0, designate.getFortranAttrsAttr());
-    symbolMap.addComponentOverride(comp.component, declare);
+    }
   }
 }
 

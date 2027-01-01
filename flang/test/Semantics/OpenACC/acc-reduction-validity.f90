@@ -214,3 +214,23 @@ subroutine reduce()
   end do
   !$acc end parallel
 end subroutine
+
+subroutine reduce_derived()
+  type :: mixed_t
+    integer :: n
+    real :: r
+  end type
+  type(mixed_t) :: m
+
+  !$acc parallel reduction(+:m)
+  !$acc end parallel
+
+  !ERROR: reduction operator not supported for real type
+  !$acc parallel reduction(iand:m)
+  !$acc end parallel
+
+  !ERROR: reduction operator not supported for integer type
+  !ERROR: reduction operator not supported for real type
+  !$acc parallel reduction(.and.:m)
+  !$acc end parallel
+end subroutine
