@@ -9,6 +9,12 @@
 if 0 then def aNo;
 if 1 then def aYes;
 
+// Test short-circuiting an operand that cannot be evaluated, without any
+// variable to substitute.
+
+class C;
+if 1 then assert !or(-1, !cast<int>(!exists<C>("unknown"))), "short-circuit";
+
 // Test inside a foreach, with condition based on the iteration variable.
 
 // CHECK: def bNotThree1
