@@ -15,8 +15,6 @@ from lldbsuite.test.tools.lldb_dap.types import *
 
 @requireSocketPermission  # every test starts lldb-dap in listening server mode
 class TestDAP_server(DAPTestCaseBase):
-    USE_DEFAULT_DEBUG_ADAPTER = False
-
     @skipIfWindows
     def test_server_port(self):
         """

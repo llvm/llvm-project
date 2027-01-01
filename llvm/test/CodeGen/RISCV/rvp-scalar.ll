@@ -2867,8 +2867,8 @@ define i64 @wmacc_first_mul_multiple_uses(i32 %a, i32 %b, i32 %c, i32 %d, ptr %o
 ; RV32-NEXT:    mv a6, a2
 ; RV32-NEXT:    wmacc a2, a0, a1
 ; RV32-NEXT:    mvd a0, a2
-; RV32-NEXT:    sw a5, 4(a4)
 ; RV32-NEXT:    sw a6, 0(a4)
+; RV32-NEXT:    sw a5, 4(a4)
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: wmacc_first_mul_multiple_uses:
@@ -5414,6 +5414,165 @@ define i32 @mhaccsu_h1_i32(i32 %rd, i32 %rs1, <2 x i16> %rs2) nounwind {
 declare i32 @llvm.riscv.mseq.u32(i32, i32)
 declare i32 @llvm.riscv.mslt.i32(i32, i32)
 declare i32 @llvm.riscv.msltu.u32(i32, i32)
+
+define i32 @mask_eq(i32 %a, i32 %b) {
+; RV32-LABEL: mask_eq:
+; RV32:       # %bb.0:
+; RV32-NEXT:    mseq a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_eq:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    xor a0, a0, a1
+; RV64-NEXT:    snez a0, a0
+; RV64-NEXT:    addi a0, a0, -1
+; RV64-NEXT:    ret
+  %cmp = icmp eq i32 %a, %b
+  %mask = sext i1 %cmp to i32
+  ret i32 %mask
+}
+
+define i32 @mask_slt(i32 %a, i32 %b) {
+; RV32-LABEL: mask_slt:
+; RV32:       # %bb.0:
+; RV32-NEXT:    mslt a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_slt:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    slt a0, a0, a1
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    ret
+  %cmp = icmp slt i32 %a, %b
+  %mask = sext i1 %cmp to i32
+  ret i32 %mask
+}
+
+define i32 @mask_ult(i32 %a, i32 %b) {
+; RV32-LABEL: mask_ult:
+; RV32:       # %bb.0:
+; RV32-NEXT:    msltu a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_ult:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    sltu a0, a0, a1
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    ret
+  %cmp = icmp ult i32 %a, %b
+  %mask = sext i1 %cmp to i32
+  ret i32 %mask
+}
+
+define i32 @mask_eq_multiuse(i32 %a, ptr %p) {
+; RV32-LABEL: mask_eq_multiuse:
+; RV32:       # %bb.0:
+; RV32-NEXT:    addi a0, a0, -42
+; RV32-NEXT:    snez a2, a0
+; RV32-NEXT:    addi a0, a2, -1
+; RV32-NEXT:    sw a2, 0(a1)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_eq_multiuse:
+; RV64:       # %bb.0:
+; RV64-NEXT:    addiw a0, a0, -42
+; RV64-NEXT:    snez a2, a0
+; RV64-NEXT:    addi a0, a2, -1
+; RV64-NEXT:    sw a2, 0(a1)
+; RV64-NEXT:    ret
+  %cmp = icmp ne i32 %a, 42
+  %z = zext i1 %cmp to i32
+  %mask = add i32 %z, -1
+  store i32 %z, ptr %p
+  ret i32 %mask
+}
+
+define i32 @mask_slt_multiuse(i32 %a, ptr %p) {
+; RV32-LABEL: mask_slt_multiuse:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slti a2, a0, 42
+; RV32-NEXT:    neg a0, a2
+; RV32-NEXT:    sw a2, 0(a1)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_slt_multiuse:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    slti a2, a0, 42
+; RV64-NEXT:    neg a0, a2
+; RV64-NEXT:    sw a2, 0(a1)
+; RV64-NEXT:    ret
+  %cmp = icmp slt i32 %a, 42
+  %mask = sext i1 %cmp to i32
+  %z = zext i1 %cmp to i32
+  store i32 %z, ptr %p
+  ret i32 %mask
+}
+
+define i32 @mask_ult_multiuse(i32 %a, ptr %p) {
+; RV32-LABEL: mask_ult_multiuse:
+; RV32:       # %bb.0:
+; RV32-NEXT:    sltiu a2, a0, 42
+; RV32-NEXT:    neg a0, a2
+; RV32-NEXT:    sw a2, 0(a1)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_ult_multiuse:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    sltiu a2, a0, 42
+; RV64-NEXT:    neg a0, a2
+; RV64-NEXT:    sw a2, 0(a1)
+; RV64-NEXT:    ret
+  %cmp = icmp ult i32 %a, 42
+  %mask = sext i1 %cmp to i32
+  %z = zext i1 %cmp to i32
+  store i32 %z, ptr %p
+  ret i32 %mask
+}
+
+define i32 @mask_sgt(i32 %a, i32 %b) {
+; RV32-LABEL: mask_sgt:
+; RV32:       # %bb.0:
+; RV32-NEXT:    mslt a0, a1, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_sgt:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    slt a0, a1, a0
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    ret
+  %cmp = icmp sgt i32 %a, %b
+  %mask = sext i1 %cmp to i32
+  ret i32 %mask
+}
+
+define i32 @mask_ugt(i32 %a, i32 %b) {
+; RV32-LABEL: mask_ugt:
+; RV32:       # %bb.0:
+; RV32-NEXT:    msltu a0, a1, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_ugt:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    sltu a0, a1, a0
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    ret
+  %cmp = icmp ugt i32 %a, %b
+  %z = zext i1 %cmp to i32
+  %mask = sub i32 0, %z
+  ret i32 %mask
+}
 
 define i32 @mseq_i32_u32(i32 %a, i32 %b) nounwind {
 ; RV32-LABEL: mseq_i32_u32:

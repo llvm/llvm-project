@@ -26,6 +26,7 @@
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/LiveInterval.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -346,6 +347,10 @@ class SSAMachineSchedulerLegacy : public MachineFunctionPass {
 public:
   SSAMachineSchedulerLegacy();
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
   bool runOnMachineFunction(MachineFunction &) override;
 
   static char ID; // Class identification, replacement for typeinfo
@@ -430,12 +435,12 @@ char PostMachineSchedulerLegacy::ID = 0;
 
 char &llvm::PostMachineSchedulerID = PostMachineSchedulerLegacy::ID;
 
-INITIALIZE_PASS_BEGIN(PostMachineSchedulerLegacy, "postmisched",
+INITIALIZE_PASS_BEGIN(PostMachineSchedulerLegacy, "post-mi-sched",
                       "PostRA Machine Instruction Scheduler", false, false)
 INITIALIZE_PASS_DEPENDENCY(AAResultsWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachineRegisterClassInfoWrapperPass)
-INITIALIZE_PASS_END(PostMachineSchedulerLegacy, "postmisched",
+INITIALIZE_PASS_END(PostMachineSchedulerLegacy, "post-mi-sched",
                     "PostRA Machine Instruction Scheduler", false, false)
 
 PostMachineSchedulerLegacy::PostMachineSchedulerLegacy()
@@ -763,6 +768,7 @@ MachineSchedulerPass::run(MachineFunction &MF,
 PreservedAnalyses
 SSAMachineSchedulerPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (auto Enable = toOptional(getCodeGenOptions(MF).enable_ssa_misched)) {
     if (!*Enable)
       return PreservedAnalyses::all();
@@ -1637,13 +1643,10 @@ void ScheduleDAGMILive::collectVRegUses(SUnit &SU) {
         continue;
     }
 
-    // Record this local VReg use.
-    VReg2SUnitMultiMap::iterator UI = VRegUses.find(Reg);
-    for (; UI != VRegUses.end(); ++UI) {
-      if (UI->SU == &SU)
-        break;
-    }
-    if (UI == VRegUses.end())
+    // Record this local VReg use. This function is called once per SUnit and
+    // insert() appends, so an existing entry for SU can only be at the tail.
+    VReg2SUnitMultiMap::iterator UI = VRegUses.getTail(Reg);
+    if (UI == VRegUses.end() || UI->SU != &SU)
       VRegUses.insert(VReg2SUnit(Reg, LaneBitmask::getNone(), &SU));
   }
 }

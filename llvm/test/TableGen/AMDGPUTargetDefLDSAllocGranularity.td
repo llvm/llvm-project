@@ -1,9 +1,9 @@
 // RUN: split-file %s %t
-// RUN: llvm-tblgen -gen-amdgpu-target-def -I %t -I %p/../../include -I %p/../../lib/Target/AMDGPU %t/valid.td \
+// RUN: llvm-tblgen -gen-amdgpu-target-def -I %t -I %llvm_include -I %p/../../lib/Target/AMDGPU %t/valid.td \
 // RUN:   | FileCheck %t/valid.td
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %t -I %p/../../include -I %p/../../lib/Target/AMDGPU %t/missing.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %t -I %llvm_include -I %p/../../lib/Target/AMDGPU %t/missing.td 2>&1 \
 // RUN:   | FileCheck %t/missing.td -DFILE=%t/missing.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %t -I %p/../../include -I %p/../../lib/Target/AMDGPU %t/missing-encoding.td 2>&1 \
+// RUN: not llvm-tblgen -gen-amdgpu-target-def -I %t -I %llvm_include -I %p/../../lib/Target/AMDGPU %t/missing-encoding.td 2>&1 \
 // RUN:   | FileCheck %t/missing-encoding.td -DFILE=%t/missing-encoding.td --implicit-check-not="error:"
 
 //--- common.td

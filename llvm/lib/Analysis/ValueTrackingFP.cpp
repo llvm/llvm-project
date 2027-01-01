@@ -323,17 +323,6 @@ static void computeKnownFPClassForFRem(const Operator *Op,
       F ? F->getDenormalMode(Op->getType()->getScalarType()->getFltSemantics())
         : DenormalMode::getDynamic();
 
-  if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, Q.AC, Q.CtxI, Q.DT)) {
-    // X % X is always exactly [+-]0.0 or a NaN.
-    FPClassTest InterestedSrcs = InterestedLHS | InterestedRHS;
-    KnownFPClass KnownSrc;
-    if (InterestedSrcs != fcNone)
-      computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSrc, Q,
-                          Depth + 1);
-    Known = KnownFPClass::frem_self(KnownSrc, Mode);
-    return;
-  }
-
   KnownFPClass KnownLHS;
   if (InterestedLHS != fcNone)
     computeKnownFPClass(LHS, DemandedElts, InterestedLHS, KnownLHS, Q,
@@ -345,7 +334,8 @@ static void computeKnownFPClassForFRem(const Operator *Op,
     computeKnownFPClass(RHS, DemandedElts, InterestedRHS, KnownRHS, Q,
                         Depth + 1);
 
-  Known = KnownFPClass::frem(KnownLHS, KnownRHS, Mode);
+  const bool HasNSZ = cast<FPMathOperator>(Op)->hasNoSignedZeros();
+  Known = KnownFPClass::frem(KnownLHS, KnownRHS, Mode, HasNSZ);
 }
 
 static constexpr KnownFPClass::MinMaxKind getMinMaxKind(Intrinsic::ID IID) {
@@ -403,7 +393,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
   }
 
   if (isa<ConstantAggregateZero>(V)) {
-    Known.setKnownFPClasses(fcPosZero);
+    Known = fcPosZero;
     return;
   }
 
@@ -719,14 +709,21 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
                           KnownSrc, Q, Depth + 1);
-      Known = KnownFPClass::tan(KnownSrc);
+      Known = KnownFPClass::tan(
+          KnownSrc, II->getType()->getScalarType()->getFltSemantics());
       break;
     }
     case Intrinsic::sinh: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
                           KnownSrc, Q, Depth + 1);
-      Known = KnownFPClass::sinh(KnownSrc);
+      const Function *F = II->getFunction();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(
+                  II->getType()->getScalarType()->getFltSemantics())
+            : DenormalMode::getDynamic();
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+      Known = KnownFPClass::sinh(KnownSrc, Mode, HasNSZ);
       break;
     }
     case Intrinsic::cosh: {
@@ -740,14 +737,26 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
                           KnownSrc, Q, Depth + 1);
-      Known = KnownFPClass::tanh(KnownSrc);
+      const Function *F = II->getFunction();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(
+                  II->getType()->getScalarType()->getFltSemantics())
+            : DenormalMode::getDynamic();
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+      Known = KnownFPClass::tanh(KnownSrc, Mode, HasNSZ);
       break;
     }
     case Intrinsic::asin: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
                           KnownSrc, Q, Depth + 1);
-      Known = KnownFPClass::asin(KnownSrc);
+      const Function *F = II->getFunction();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(
+                  II->getType()->getScalarType()->getFltSemantics())
+            : DenormalMode::getDynamic();
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+      Known = KnownFPClass::asin(KnownSrc, Mode, HasNSZ);
       break;
     }
     case Intrinsic::acos: {
@@ -761,7 +770,13 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
                           KnownSrc, Q, Depth + 1);
-      Known = KnownFPClass::atan(KnownSrc);
+      const Function *F = II->getFunction();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(
+                  II->getType()->getScalarType()->getFltSemantics())
+            : DenormalMode::getDynamic();
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+      Known = KnownFPClass::atan(KnownSrc, Mode, HasNSZ);
       break;
     }
     case Intrinsic::atan2: {
@@ -791,7 +806,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
           F ? F->getDenormalMode(
                   II->getType()->getScalarType()->getFltSemantics())
             : DenormalMode::getDynamic();
-      Known = KnownFPClass::atan2(KnownY, KnownX, Mode);
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+      Known = KnownFPClass::atan2(KnownY, KnownX, Mode, HasNSZ);
       break;
     }
     case Intrinsic::maxnum:
@@ -813,8 +829,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
                   II->getType()->getScalarType()->getFltSemantics())
             : DenormalMode::getDynamic();
 
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
       Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, getMinMaxKind(IID),
-                                       Mode);
+                                       Mode, HasNSZ);
       break;
     }
     case Intrinsic::canonicalize: {
@@ -890,19 +907,21 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       const bool IsMultiUnitFPType =
           V->getType()->getScalarType()->isMultiUnitFPType();
 
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+
       switch (IID) {
       case Intrinsic::trunc:
-        Known = KnownFPClass::trunc(KnownSrc, Mode);
+        Known = KnownFPClass::trunc(KnownSrc, Mode, HasNSZ);
         break;
       case Intrinsic::floor:
-        Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode);
+        Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
         break;
       case Intrinsic::ceil:
-        Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode);
+        Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
         break;
       default:
-        Known =
-            KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode);
+        Known = KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode,
+                                              HasNSZ);
         break;
       }
       break;
@@ -1008,7 +1027,13 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownRHS;
       computeKnownFPClass(II->getArgOperand(1), DemandedElts, InterestedRHS,
                           KnownRHS, Q, Depth + 1);
-      Known = KnownFPClass::pow(KnownLHS, KnownRHS);
+      const Function *F = II->getFunction();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(
+                  II->getType()->getScalarType()->getFltSemantics())
+            : DenormalMode::getDynamic();
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+      Known = KnownFPClass::pow(KnownLHS, KnownRHS, Mode, HasNSZ);
       break;
     }
     case Intrinsic::powi: {
@@ -1035,7 +1060,13 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedSrcs,
                             KnownSrc, Q, Depth + 1);
 
-      Known = KnownFPClass::powi(KnownSrc, ExponentKnownBits);
+      const Function *F = II->getFunction();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(
+                  II->getType()->getScalarType()->getFltSemantics())
+            : DenormalMode::getDynamic();
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+      Known = KnownFPClass::powi(KnownSrc, ExponentKnownBits, Mode, HasNSZ);
       break;
     }
     case Intrinsic::ldexp: {
@@ -1047,7 +1078,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       const Value *ExpArg = II->getArgOperand(1);
       ConstantRange ExpKnownRange =
-          ((KnownSrc.getKnownFPClasses() & ExpInfoMask) != fcNone)
+          !KnownSrc.isKnownNever(ExpInfoMask)
               ? computeConstantRange(ExpArg, /*ForSigned=*/true, Q, Depth + 1)
               : ConstantRange::getFull(
                     ExpArg->getType()->getScalarSizeInBits());
@@ -1059,8 +1090,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       DenormalMode Mode =
           F ? F->getDenormalMode(Flt) : DenormalMode::getDynamic();
 
-      Known = KnownFPClass::ldexp(KnownSrc, ExpKnownRange.getSignedMin(),
-                                  ExpKnownRange.getSignedMax(), Flt, Mode);
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+      Known =
+          KnownFPClass::ldexp(KnownSrc, ExpKnownRange.getSignedMin(),
+                              ExpKnownRange.getSignedMax(), Flt, Mode, HasNSZ);
       break;
     }
     case Intrinsic::arithmetic_fence: {
@@ -1295,23 +1328,6 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         Op->getType()->getScalarType()->getFltSemantics();
     DenormalMode Mode =
         F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
-
-    if (Op->getOperand(0) == Op->getOperand(1) &&
-        isGuaranteedNotToBeUndef(Op->getOperand(0), Q.AC, Q.CtxI, Q.DT)) {
-      // X / X is always exactly 1.0 or a NaN.
-      Known.setKnownFPClasses(fcNan | fcPosNormal);
-
-      if (!WantNan)
-        break;
-
-      KnownFPClass KnownSrc;
-      computeKnownFPClass(Op->getOperand(0), DemandedElts,
-                          fcNan | fcInf | fcZero | fcSubnormal, KnownSrc, Q,
-                          Depth + 1);
-
-      Known = KnownFPClass::fdiv_self(KnownSrc, Mode);
-      break;
-    }
 
     const bool WantNegative = (InterestedClasses & fcNegative) != fcNone;
     const bool WantPositive = (InterestedClasses & fcPositive) != fcNone;
@@ -1647,6 +1663,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         switch (II->getIntrinsicID()) {
         case Intrinsic::fma:
         case Intrinsic::fmuladd: {
+          // The phi has to be the addend. If it is a factor, L and R are the
+          // other factor and the addend, so L == R doesn't mean a square.
+          if (II->getArgOperand(2) != P)
+            break;
           KnownFPClass KnownStart;
           computeKnownFPClass(Init, DemandedElts, InterestedClasses, KnownStart,
                               Q, Depth + 1);
@@ -1730,9 +1750,9 @@ llvm::computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       computeKnownFPClass(V, DemandedElts, InterestedClasses, SQ, Depth);
 
   if (FMF.noNaNs())
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcNan);
+    Result.knownNot(fcNan);
   if (FMF.noInfs())
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcInf);
+    Result.knownNot(fcInf);
   return Result;
 }
 

@@ -10,7 +10,8 @@ set(ORC_RT_BEDROCK_SOURCES
   Session.cpp
   SimpleNativeMemoryMap.cpp
   SimpleSymbolTable.cpp
-  ThreadPoolRunner.cpp
+  TaskDispatcher.cpp
+  ThreadPoolTaskDispatcher.cpp
   sps/AllSPSCI.cpp
   sps/CallSPSCI.cpp
   sps/GDBJITRegistrarSPSCI.cpp
@@ -20,7 +21,9 @@ set(ORC_RT_BEDROCK_SOURCES
   sps/NativeDylibManagerSPSCI.cpp
   sps/SessionSPSCI.cpp
   sps/SimpleNativeMemoryMapSPSCI.cpp
+  sps/sys/posix/LoaderEngineDlfcnAdapterSPSCI.cpp
   sys/posix/DlfcnLoaderAdapter.cpp
+  sys/posix/LoaderEngineDlfcnAdapter.cpp
   )
 
 # Host implementations are composed, not merely selected: a target gets one

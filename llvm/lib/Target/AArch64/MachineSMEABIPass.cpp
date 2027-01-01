@@ -139,7 +139,6 @@ struct BlockInfo {
   SmallVector<InstInfo> Insts;
   ZAState FixedEntryState{ZAState::ANY};
   ZAState DesiredIncomingState{ZAState::ANY};
-  ZAState DesiredOutgoingState{ZAState::ANY};
   LiveRegs PhysLiveRegsAtEntry = LiveRegs::None;
   LiveRegs PhysLiveRegsAtExit = LiveRegs::None;
 };
@@ -298,7 +297,7 @@ struct MachineSMEABI : public MachineFunctionPass {
   FunctionInfo collectNeededZAStates(SMEAttrs SMEFnAttrs);
 
   /// Assigns each edge bundle a ZA state based on the desired states of
-  /// incoming and outgoing blocks in the bundle.
+  /// incoming blocks in the bundle.
   SmallVector<ZAState> assignBundleZAStates(const EdgeBundles &Bundles,
                                             const FunctionInfo &FnInfo);
 
@@ -499,12 +498,10 @@ FunctionInfo MachineSMEABI::collectNeededZAStates(SMEAttrs SMEFnAttrs) {
     // Reverse vector (as we had to iterate backwards for liveness).
     std::reverse(Block.Insts.begin(), Block.Insts.end());
 
-    // Record the desired states on entry/exit of this block. These are the
-    // states that would not incur a state transition.
-    if (!Block.Insts.empty()) {
+    // Record the desired state on entry of this block. This is the state that
+    // would not incur a state transition.
+    if (!Block.Insts.empty())
       Block.DesiredIncomingState = Block.Insts.front().NeededState;
-      Block.DesiredOutgoingState = Block.Insts.back().NeededState;
-    }
   }
 
   return FunctionInfo{std::move(Blocks), AfterSMEProloguePt,
@@ -512,7 +509,7 @@ FunctionInfo MachineSMEABI::collectNeededZAStates(SMEAttrs SMEFnAttrs) {
 }
 
 /// Assigns each edge bundle a ZA state based on the desired states of incoming
-/// and outgoing blocks in the bundle.
+/// blocks in the bundle.
 SmallVector<ZAState>
 MachineSMEABI::assignBundleZAStates(const EdgeBundles &Bundles,
                                     const FunctionInfo &FnInfo) {

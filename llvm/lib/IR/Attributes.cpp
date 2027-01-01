@@ -1528,11 +1528,13 @@ AttributeListImpl::AttributeListImpl(ArrayRef<AttributeSet> Sets)
   // There's memory after the node where we can store the entries in.
   llvm::copy(Sets, getTrailingObjects());
 
-  // Initialize AvailableFunctionAttrs and AvailableSomewhereAttrs
-  // summary bitsets.
+  // Initialize AvailableFunctionAttrs, AvailableSomewhereAttrs, and
+  // FunctionMemoryEffects summaries.
   for (const auto &I : Sets[attrIdxToArrayIdx(AttributeList::FunctionIndex)])
     if (!I.isStringAttribute())
       AvailableFunctionAttrs.addAttribute(I.getKindAsEnum());
+  FunctionMemoryEffects =
+      Sets[attrIdxToArrayIdx(AttributeList::FunctionIndex)].getMemoryEffects();
 
   for (const auto &Set : Sets)
     for (const auto &I : Set)
@@ -2094,10 +2096,6 @@ AllocFnKind AttributeList::getAllocKind() const {
   return getFnAttrs().getAllocKind();
 }
 
-MemoryEffects AttributeList::getMemoryEffects() const {
-  return getFnAttrs().getMemoryEffects();
-}
-
 std::string AttributeList::getAsString(unsigned Index, bool InAttrGrp) const {
   return getAttributes(Index).getAsString(InAttrGrp);
 }
@@ -2550,7 +2548,6 @@ AttributeMask AttributeFuncs::typeIncompatible(Type *Ty, AttributeSet AS,
     // Attributes that only apply to pointers.
     if (ASK & ASK_SAFE_TO_DROP)
       Incompatible.addAttribute(Attribute::NoAlias)
-          .addAttribute(Attribute::NonNull)
           .addAttribute(Attribute::ReadNone)
           .addAttribute(Attribute::ReadOnly)
           .addAttribute(Attribute::Dereferenceable)
@@ -2574,10 +2571,11 @@ AttributeMask AttributeFuncs::typeIncompatible(Type *Ty, AttributeSet AS,
           .addAttribute(Attribute::AllocatedPointer);
   }
 
-    // Attributes that only apply to pointers or vectors of pointers.
+  // Attributes that only apply to pointers or vectors of pointers.
   if (!Ty->isPtrOrPtrVectorTy()) {
     if (ASK & ASK_SAFE_TO_DROP)
-      Incompatible.addAttribute(Attribute::Alignment);
+      Incompatible.addAttribute(Attribute::Alignment)
+          .addAttribute(Attribute::NonNull);
   }
 
   if (ASK & ASK_SAFE_TO_DROP) {

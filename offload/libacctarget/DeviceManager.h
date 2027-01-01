@@ -11,8 +11,10 @@
 
 #include "Shared/Debug.h"
 #include "Shared/EnvironmentVar.h"
+#include "device.h"
 #include "omptarget.h"
 #include "openacc.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/Support/ErrorHandling.h"
 #include <array>
 #include <cstddef>
@@ -69,10 +71,19 @@ toConcreteDeviceType(acc_device_t DeviceType) {
   return std::nullopt;
 }
 
+/// Whether \p Device shares memory with the program. The host does: all data
+/// is in shared memory, present at its host address (OpenACC 3.4, sec. 2.6).
+inline bool sharesMemory(const DeviceTy &Device) {
+  // TODO Maybe this should also return 1 for GPUs when OpenACC is compiled with
+  // the unified memory model when we add support for that.
+  return Device.getBackend() == OL_PLATFORM_BACKEND_HOST;
+}
+
 /// Maintains the OpenACC device mapping.
 class DeviceManagerTy {
 public:
   using DeviceIdTy = int64_t;
+  using PropertyStringTy = llvm::SmallString<64>;
 
 private:
   using SingleDeviceTypeMapTy = llvm::SmallVector<DeviceIdTy, 8>;
@@ -122,6 +133,16 @@ public:
   acc_device_t getDeviceType();
   /// acc_set_device_type.
   void setDeviceType(acc_device_t DeviceType);
+
+  /// acc_get_property. The value of the integer property \p Property of a
+  /// device, or 0 if it has none.
+  size_t getProperty(int DeviceNum, acc_device_t DeviceType,
+                     acc_device_property_t Property);
+  /// acc_get_property_string. The value of the string property \p Property of a
+  /// device, or std::nullopt if the device or property does not exist.
+  std::optional<PropertyStringTy>
+  getPropertyString(int DeviceNum, acc_device_t DeviceType,
+                    acc_device_property_t Property);
   /// }
 
   /// Get the PluginManager device ID for the current device of type \p
@@ -141,6 +162,7 @@ public:
   /// Like getDevice, but report a fatal error if there is no such device.
   DeviceTy &getDeviceOrAbort(acc_device_t DeviceType, int DeviceNum);
   DeviceTy &getDeviceOrAbort(acc_device_t DeviceType = acc_device_current);
+  DeviceTy &getDeviceOrAbort(int DeviceNum);
 };
 
 extern DeviceManagerTy *DM;
