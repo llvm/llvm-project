@@ -372,6 +372,15 @@ math_mpfr_test(
     hdrs = ["SubTest.h"],
 )
 
+math_mpfr_test(
+    name = "erf",
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:erf_double_eval",
+    ],
+)
+
 math_mpfr_test(name = "erff")
 
 math_mpfr_test(name = "erff16")
