@@ -6305,8 +6305,13 @@ PackOp::fold(FoldAdaptor adaptor,
   if (!hasPureTensorSemantics())
     return failure();
   std::optional<Attribute> paddingValue;
-  if (auto pad = adaptor.getPaddingValue())
+  if (auto pad = adaptor.getPaddingValue()) {
     paddingValue = pad;
+  } else if (getPaddingValue()) {
+    // A non-constant padding value may differ from the source splat, so the
+    // pack cannot be folded into a resize of the source.
+    return failure();
+  }
   if (OpFoldResult reshapedSource = reshapeConstantSource(
           llvm::dyn_cast_if_present<DenseElementsAttr>(adaptor.getSource()),
           cast<TensorType>(getDestType()), paddingValue)) {

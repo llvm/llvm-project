@@ -1945,6 +1945,23 @@ func.func @negative_fold_padding_value_pack_constant_splat(%dest : tensor<4x8x8x
 
 // -----
 
+// CHECK-LABEL: func @negative_fold_non_constant_padding_value_pack_splat(
+//  CHECK-SAME:   %[[PAD:.*]]: i32)
+//       CHECK:   %[[CST:.*]] = arith.constant dense<-7> : tensor<3x4xi32>
+//       CHECK:   linalg.pack %[[CST]] padding_value(%[[PAD]] : i32)
+func.func @negative_fold_non_constant_padding_value_pack_splat(%pad : i32) -> tensor<2x4x2xi32> {
+  %cst = arith.constant dense<-7> : tensor<3x4xi32>
+  %empty = tensor.empty() : tensor<2x4x2xi32>
+  %0 = linalg.pack %cst
+    padding_value(%pad : i32)
+    inner_dims_pos = [0]
+    inner_tiles = [2]
+    into %empty : tensor<3x4xi32> -> tensor<2x4x2xi32>
+  return %0 : tensor<2x4x2xi32>
+}
+
+// -----
+
 func.func @fold_padding_value_pack(%arg0: tensor<1200x500000xf32>) -> tensor<31250x1200x16x1xf32> {
   %cst = arith.constant 0.000000e+00 : f32
   %0 = tensor.empty() : tensor<31250x1200x16x1xf32>
