@@ -98,20 +98,20 @@ define i32 @test_rm_live(i32 %a) nounwind "frame-pointer"="all" {
 ; CHECK-NEXT:    pushl %ebx
 ; CHECK-NEXT:    pushl %edi
 ; CHECK-NEXT:    pushl %esi
-; CHECK-NEXT:    subl $8, %esp
+; CHECK-NEXT:    pushl %eax
 ; CHECK-NEXT:    movl 8(%ebp), %ecx
-; CHECK-NEXT:    movl %ecx, -20(%ebp)
 ; CHECK-NEXT:    leal (%ecx,%ecx,4), %eax
 ; CHECK-NEXT:    leal (%ecx,%eax,4), %eax
 ; CHECK-NEXT:    addl %ecx, %eax
 ; CHECK-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; CHECK-NEXT:    movl %ecx, %eax
 ; CHECK-NEXT:    #APP
-; CHECK-NEXT:    # %eax -20(%ebp)
+; CHECK-NEXT:    # %eax %eax
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
 ; CHECK-NEXT:    orl %eax, %ecx
 ; CHECK-NEXT:    movl %ecx, %eax
-; CHECK-NEXT:    addl $8, %esp
+; CHECK-NEXT:    addl $4, %esp
 ; CHECK-NEXT:    popl %esi
 ; CHECK-NEXT:    popl %edi
 ; CHECK-NEXT:    popl %ebx
@@ -134,11 +134,9 @@ define i32 @test_two_in_a_block(i32 %a0, i32 %a1) nounwind "frame-pointer"="all"
 ; CHECK-NEXT:    pushl %ebx
 ; CHECK-NEXT:    pushl %edi
 ; CHECK-NEXT:    pushl %esi
-; CHECK-NEXT:    subl $16, %esp
-; CHECK-NEXT:    movl 8(%ebp), %eax
-; CHECK-NEXT:    movl %eax, -28(%ebp)
+; CHECK-NEXT:    subl $8, %esp
 ; CHECK-NEXT:    #APP
-; CHECK-NEXT:    # %eax -28(%ebp)
+; CHECK-NEXT:    # %eax 8(%ebp)
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; CHECK-NEXT:    movl 8(%ebp), %eax
@@ -148,19 +146,19 @@ define i32 @test_two_in_a_block(i32 %a0, i32 %a1) nounwind "frame-pointer"="all"
 ; CHECK-NEXT:    orl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Folded Reload
 ; CHECK-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; CHECK-NEXT:    movl 12(%ebp), %ecx
-; CHECK-NEXT:    movl %ecx, -24(%ebp)
 ; CHECK-NEXT:    leal (%ecx,%ecx,4), %eax
 ; CHECK-NEXT:    leal (%ecx,%eax,4), %eax
 ; CHECK-NEXT:    addl %ecx, %eax
 ; CHECK-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; CHECK-NEXT:    movl %ecx, %eax
 ; CHECK-NEXT:    #APP
-; CHECK-NEXT:    # %eax -24(%ebp)
+; CHECK-NEXT:    # %eax %eax
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
 ; CHECK-NEXT:    orl %eax, %ecx
 ; CHECK-NEXT:    addl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Folded Reload
 ; CHECK-NEXT:    movl %ecx, %eax
-; CHECK-NEXT:    addl $16, %esp
+; CHECK-NEXT:    addl $8, %esp
 ; CHECK-NEXT:    popl %esi
 ; CHECK-NEXT:    popl %edi
 ; CHECK-NEXT:    popl %ebx
@@ -175,4 +173,44 @@ entry:
   %o1 = or i32 %r1, %m1
   %s = add i32 %o0, %o1
   ret i32 %s
+}
+
+; The same with a "g" input between two "m" operands, whose value is also
+; used after the asm.
+define i32 @test_g_between_m(i32 %a, i32 %z) nounwind "frame-pointer"="all" {
+; CHECK-LABEL: test_g_between_m:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pushl %ebp
+; CHECK-NEXT:    movl %esp, %ebp
+; CHECK-NEXT:    pushl %ebx
+; CHECK-NEXT:    pushl %edi
+; CHECK-NEXT:    pushl %esi
+; CHECK-NEXT:    pushl %eax
+; CHECK-NEXT:    movl 8(%ebp), %ecx
+; CHECK-NEXT:    leal (%ecx,%ecx,4), %eax
+; CHECK-NEXT:    leal (%ecx,%eax,4), %eax
+; CHECK-NEXT:    addl %ecx, %eax
+; CHECK-NEXT:    orl %ecx, %eax
+; CHECK-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; CHECK-NEXT:    movl %ecx, %eax
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    # %eax 12(%ebp) %eax 12(%ebp)
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
+; CHECK-NEXT:    orl %eax, %ecx
+; CHECK-NEXT:    movl %ecx, %eax
+; CHECK-NEXT:    addl $4, %esp
+; CHECK-NEXT:    popl %esi
+; CHECK-NEXT:    popl %edi
+; CHECK-NEXT:    popl %ebx
+; CHECK-NEXT:    popl %ebp
+; CHECK-NEXT:    retl
+entry:
+  %z.addr = alloca i32, align 4
+  store i32 %z, ptr %z.addr, align 4
+  %r = call i32 asm sideeffect "# $0 $1 $2 $3", "=r,*m,imr,*m,~{ebx},~{ecx},~{edx},~{esi},~{edi},~{dirflag},~{fpsr},~{flags}"(ptr elementtype(i32) %z.addr, i32 %a, ptr elementtype(i32) %z.addr)
+  %mul = mul nsw i32 %a, 22
+  %or = or i32 %mul, %r
+  %or1 = or i32 %or, %a
+  ret i32 %or1
 }
