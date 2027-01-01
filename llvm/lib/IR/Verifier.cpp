@@ -38,6 +38,9 @@
 //  * A landingpad instruction must be the first non-PHI instruction in the
 //    block.
 //  * Landingpad instructions must be in a function with a personality function.
+//  * An llvm.callbr.landingpad intrinsic call must be the first instruction in
+//    its block, which can be jumped to only by an edge from a callbr
+//    instruction, its unique predecessor.
 //  * Convergence control intrinsics are introduced in ConvergentOperations.rst.
 //    The applied restrictions are too numerous to list here.
 //  * The convergence entry intrinsic and the loop heart must be the first
@@ -7584,9 +7587,10 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
                   &Call);
       break;
     }
-    Check(llvm::is_contained(CBR->getIndirectDests(), LandingPadBB),
+    Check(CBR->getDefaultDest() == LandingPadBB ||
+              llvm::is_contained(CBR->getIndirectDests(), LandingPadBB),
           "Intrinsic's corresponding callbr must have intrinsic's parent basic "
-          "block in indirect destination list",
+          "block in its successor list",
           &Call);
     const Instruction &First = *LandingPadBB->begin();
     Check(&First == &Call, "No other instructions may proceed intrinsic",
