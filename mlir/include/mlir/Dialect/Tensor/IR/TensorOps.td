@@ -1408,10 +1408,16 @@ def Tensor_PadOp : Tensor_Op<"pad", [
       unsigned numDynamic = 0;
       unsigned count = staticAttrs.size();
       for (unsigned idx = 0; idx < count; ++idx) {
-        if (ShapedType::isDynamic(staticAttrs[idx]))
-          res.push_back(getAsOpFoldResult(values[numDynamic++]));
-        else
+        if (ShapedType::isDynamic(staticAttrs[idx])) {
+          Value value = values[numDynamic++];
+          OpFoldResult pad = getAsOpFoldResult(value);
+          // Negative padding cannot be represented as a static attribute.
+          if (getConstantIntValue(pad).value_or(0) < 0)
+            pad = value;
+          res.push_back(pad);
+        } else {
           res.push_back(builder.getI64IntegerAttr(staticAttrs[idx]));
+        }
       }
       return res;
     }
