@@ -226,23 +226,12 @@ static void gatherEscapingMemrefs(unsigned id, const MemRefDependenceGraph &mdg,
   }
 }
 
-/// Returns true if the candidate loop nest has opaque effects on any
-/// producer-consumer memref. An effect is treated as opaque when:
-///   1) the candidate contains non-affine memory effects on the memref, or
-///   2) the memref has a non-dereferencing user in the candidate loop nest
-///      (for example `func.call`), which can observe/reorder whole-buffer
-///      effects across consumer iterations.
-///
-/// Note: mere "escaping" via block arguments (used for private-memref
-/// decisions) is NOT sufficient to block fusion.
+/// The affine slice does not model non-affine accesses, including opaque
+/// calls. Check only users in this nest, not other users in the fusion block.
 static bool
-hasOpaqueEffectOnPCMemrefs(const MemRefDependenceGraph::Node &node,
-                           const DenseSet<Value> &producerConsumerMemrefs) {
-  if (producerConsumerMemrefs.empty())
-    return false;
-
-  // Non-affine memory ops collected on the candidate node.
-  auto touchesPCMemref = [&](Operation *op) {
+hasNonAffineAccess(const MemRefDependenceGraph::Node &node,
+                   const llvm::SmallDenseSet<Value, 4> &dependentMemrefs) {
+  auto touchesDependentMemref = [&](Operation *op) {
     if (auto effectOp = dyn_cast<MemoryEffectOpInterface>(op)) {
       SmallVector<MemoryEffects::EffectInstance> effects;
       effectOp.getEffects(effects);
@@ -250,10 +239,10 @@ hasOpaqueEffectOnPCMemrefs(const MemRefDependenceGraph::Node &node,
         if (!isa<MemoryEffects::Read, MemoryEffects::Write,
                  MemoryEffects::Free>(effect.getEffect()))
           return false;
-        // Value-less effects may access any PC memref, just as in the
+        // Value-less effects may access any memref, just as in the
         // dependence analysis. They have no proven affine footprint.
         return !effect.getValue() ||
-               producerConsumerMemrefs.contains(effect.getValue());
+               dependentMemrefs.contains(effect.getValue());
       });
     }
     // Ops without an effect model (e.g. func.call) were conservatively
@@ -261,25 +250,25 @@ hasOpaqueEffectOnPCMemrefs(const MemRefDependenceGraph::Node &node,
     if (op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
       return false;
     return llvm::any_of(op->getOperands(), [&](Value operand) {
-      return producerConsumerMemrefs.contains(operand);
+      return dependentMemrefs.contains(operand);
     });
   };
 
-  if (llvm::any_of(node.memrefLoads, touchesPCMemref) ||
-      llvm::any_of(node.memrefStores, touchesPCMemref) ||
-      llvm::any_of(node.memrefFrees, touchesPCMemref))
+  if (llvm::any_of(node.memrefLoads, touchesDependentMemref) ||
+      llvm::any_of(node.memrefStores, touchesDependentMemref) ||
+      llvm::any_of(node.memrefFrees, touchesDependentMemref))
     return true;
 
-  // Fusion reorders operations in the candidate nests relative to each other.
-  // Users outside the candidates are handled by the dependence graph and must
-  // not blanket-block fusion (for example, intervening reads or returns).
-  for (Value memref : producerConsumerMemrefs) {
-    bool hasOpaqueUser = llvm::any_of(memref.getUsers(), [&](Operation *user) {
-      if (!node.op->isProperAncestor(user))
-        return false;
-      return !isa<AffineMapAccessInterface>(*user);
-    });
-    if (hasOpaqueUser)
+  // Also reject uses such as alias creation that need not report a memory
+  // effect but can expose the buffer to accesses outside the affine model.
+  for (Value memref : dependentMemrefs) {
+    bool hasNonAffineUser =
+        llvm::any_of(memref.getUsers(), [&](Operation *user) {
+          if (!node.op->isProperAncestor(user))
+            return false;
+          return !isa<AffineMapAccessInterface>(*user);
+        });
+    if (hasNonAffineUser)
       return true;
   }
   return false;
@@ -1005,19 +994,26 @@ public:
             }))
           continue;
 
+        // The affine producer-consumer memrefs determine the fusion slice,
+        // but fusion must respect all dependences between the two nests.
+        // For example, a producer load and a consumer store may conflict on
+        // another buffer. Shared reads alone do not create an edge.
+        llvm::SmallDenseSet<Value, 4> dependentMemrefs;
+        mdg->forEachMemRefInputEdge(dstId, [&](const auto &edge) {
+          if (edge.id == srcId)
+            dependentMemrefs.insert(edge.value);
+        });
+        if (hasNonAffineAccess(*srcNode, dependentMemrefs) ||
+            hasNonAffineAccess(*dstNode, dependentMemrefs)) {
+          LDBG() << "Skipping fusion due to a non-affine dependence";
+          continue;
+        }
+
         // Gather memrefs in 'srcNode' that are written and escape out of the
         // block (e.g., memref block arguments, returned memrefs,
         // memrefs passed to function calls, etc.).
         DenseSet<Value> srcEscapingMemRefs;
         gatherEscapingMemrefs(srcNode->id, *mdg, srcEscapingMemRefs);
-
-        // Opaque/non-affine effects on a PC memref are a hard legality
-        // barrier: fusion can reorder them across consumer iterations.
-        if (hasOpaqueEffectOnPCMemrefs(*srcNode, producerConsumerMemrefs) ||
-            hasOpaqueEffectOnPCMemrefs(*dstNode, producerConsumerMemrefs)) {
-          LDBG() << "Skipping fusion due to opaque effects on PC memref";
-          continue;
-        }
 
         // Compute an operation list insertion point for the fused loop
         // nest which preserves dependences.
