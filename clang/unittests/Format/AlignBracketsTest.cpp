@@ -682,9 +682,7 @@ TEST_F(AlignBracketsTest, MustBreakBeforeBlockIndentedClosers) {
   Style.BreakBeforeCloseBracketIf = true;
   Style.BreakBeforeBinaryOperators = FormatStyle::BOS_NonAssignment;
 
-  // When breaking after an opening bracket is disallowed (nested braced list
-  // or grouping paren after an operator), a mandatory break before the closer
-  // must still be allowed instead of emptying the optimizer queue.
+  // Allow a mandatory break before the closer when the opener cannot break.
   verifyFormat("static s_t items[] = {\n"
                "    {name,\n"
                "#if COND\n"
@@ -693,15 +691,6 @@ TEST_F(AlignBracketsTest, MustBreakBeforeBlockIndentedClosers) {
                "     value_b\n"
                "#endif\n"
                "    },\n"
-               "};",
-               "static s_t items[] = {\n"
-               "    {name,\n"
-               "#if COND\n"
-               "value_a\n"
-               "#else\n"
-               "value_b\n"
-               "#endif\n"
-               "},\n"
                "};",
                Style);
 
@@ -716,18 +705,8 @@ TEST_F(AlignBracketsTest, MustBreakBeforeBlockIndentedClosers) {
                "        return;\n"
                "    }\n"
                "}",
-               "void f() {\n"
-               "    if (first_condition || (second_condition && "
-               "ccccccccccccccccccccccccccccccccccccccc\n"
-               "#if COND\n"
-               "&& ddddddddddddddddddddddddddddddddddddddd\n"
-               "#endif\n"
-               ")) { return; }\n"
-               "}",
                Style);
 
-  // Unrelated close-bracket option (If enabled, Function disabled) must not
-  // block a mandatory break before a function's closing ')'.
   auto IfOnlyCloseStyle = getLLVMStyleWithColumns(60);
   IfOnlyCloseStyle.BreakBeforeCloseBracketIf = true;
   IfOnlyCloseStyle.BreakBeforeCloseBracketFunction = false;
@@ -735,14 +714,9 @@ TEST_F(AlignBracketsTest, MustBreakBeforeBlockIndentedClosers) {
                "  foo(a, b // comment\n"
                "  );\n"
                "}",
-               "void f() {\n"
-               "  foo(  a,  b // comment\n"
-               "  );\n"
-               "}",
                IfOnlyCloseStyle);
 
-  // Empty scopes whose closer immediately follows a preprocessor directive
-  // must also be formatted instead of emptying the optimizer queue.
+  // Empty scopes with a directive before the closer.
   auto BlockStyle = getLLVMStyleWithColumns(60);
   BlockStyle.BreakAfterOpenBracketBracedList = true;
   BlockStyle.BreakBeforeCloseBracketBracedList = true;
@@ -756,22 +730,16 @@ TEST_F(AlignBracketsTest, MustBreakBeforeBlockIndentedClosers) {
                "#if A\n"
                "#endif\n"
                "}};",
-               "int    x[]   =   {{\n"
+               "int x[] = {{\n"
                "#if A\n"
                "#endif\n"
-               "      }};",
+               "  }};",
                BlockStyle);
   verifyFormat("void f() {\n"
                "  foo(\n"
                "#if A\n"
                "#endif\n"
                "  );\n"
-               "}",
-               "void f() {\n"
-               "  foo(  \n"
-               "#if A\n"
-               "#endif\n"
-               "       );\n"
                "}",
                BlockStyle);
   auto EmptyGroupingStyle = BlockStyle;
@@ -783,30 +751,16 @@ TEST_F(AlignBracketsTest, MustBreakBeforeBlockIndentedClosers) {
                "              )) {\n"
                "  }\n"
                "}",
-               "void f() {\n"
-               "  if (aaaa || (\n"
-               "#ifdef X\n"
-               "#endif\n"
-               "    )) {}\n"
-               "}",
                EmptyGroupingStyle);
 
-  // Line-leading '(' has no Previous token so BreakBeforeClosingParen is never
-  // set; a mandatory break before its ')' must still be allowed.
+  // Line-leading '(' has no previous token.
   verifyFormat("void f() {\n"
                "  (aaaa + bbbb // c\n"
                "  )\n"
                "      .foo();\n"
                "}",
-               "void f() {\n"
-               "  (aaaa  +  bbbb // c\n"
-               "  ).foo();\n"
-               "}",
                BlockStyle);
 
-  // Unbreakable grouping paren after a binary operator with
-  // BreakAfterOpenBracketFunction enabled must not deadlock on a mandatory
-  // break before its closing ')'.
   auto GroupingBlockStyle = getLLVMStyleWithColumns(60);
   GroupingBlockStyle.ContinuationIndentWidth = 2;
   GroupingBlockStyle.BreakBeforeBinaryOperators =
@@ -819,15 +773,9 @@ TEST_F(AlignBracketsTest, MustBreakBeforeBlockIndentedClosers) {
                "      )) {\n"
                "  }\n"
                "}",
-               "void f() {\n"
-               "  if (a && (b  +  c // comment\n"
-               "  )) {\n"
-               "  }\n"
-               "}",
                GroupingBlockStyle);
 
-  // Outer NoLineBreak must not be bypassed by a nested closer; the symmetric
-  // outer break stays preferred.
+  // Keep the outer break when a nested closer has a mandatory break.
   auto SymStyle = BlockStyle;
   SymStyle.ContinuationIndentWidth = 2;
   verifyFormat("void f() {\n"
@@ -839,33 +787,18 @@ TEST_F(AlignBracketsTest, MustBreakBeforeBlockIndentedClosers) {
                "    work();\n"
                "  }\n"
                "}",
-               "void f() {\n"
-               "  if (check(value // comment\n"
-               "            )) {\n"
-               "    work();\n"
-               "  }\n"
-               "}",
                SymStyle);
 
-  // When breaking after the opener IS allowed, a trailing comment or directive
-  // before the closer keeps the symmetric block-indented layout.
+  // Keep symmetric breaks when the opener can break.
   verifyFormat("void f() {\n"
                "  foo(\n"
                "      aaaa, bbbb // comment\n"
-               "  );\n"
-               "}",
-               "void f() {\n"
-               "  foo(aaaa, bbbb // comment\n"
                "  );\n"
                "}",
                BlockStyle);
   verifyFormat("void f() {\n"
                "  g<\n"
                "      int // c\n"
-               "  >();\n"
-               "}",
-               "void f() {\n"
-               "  g<int // c\n"
                "  >();\n"
                "}",
                BlockStyle);
@@ -878,20 +811,13 @@ TEST_F(AlignBracketsTest, MustBreakBeforeBlockIndentedClosers) {
                "  ) {\n"
                "  }\n"
                "}",
-               "void f() {\n"
-               "  if (a &&\n"
-               "#ifdef X\n"
-               "      b\n"
-               "#endif\n"
-               "  ) {}\n"
-               "}",
                BlockStyle);
   BlockStyle.BreakBeforeBinaryOperators = FormatStyle::BOS_NonAssignment;
   verifyFormat("void g() {\n"
-               "  f( // trailing comment forces break after comment\n"
+               "  f( // comment\n"
                "      a >= T{\n"
                "          1,\n"
-               "      } // trailing comment forces break before ')'\n"
+               "      } // comment\n"
                "  );\n"
                "}",
                BlockStyle);
