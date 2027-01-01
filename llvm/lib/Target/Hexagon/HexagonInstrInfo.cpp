@@ -586,8 +586,9 @@ unsigned HexagonInstrInfo::removeBranch(MachineBasicBlock &MBB,
     --I;
     if (I->isDebugInstr())
       continue;
-    // Only removing branches from end of MBB.
-    if (!I->isBranch())
+    // Only removing branches from end of MBB. An INLINEASM_BR isn't a branch
+    // that insertBranch() can put back.
+    if (!I->isBranch() || I->getOpcode() == TargetOpcode::INLINEASM_BR)
       return Count;
     if (Count && (I->getOpcode() == Hexagon::J2_jump))
       llvm_unreachable("Malformed basic block: unconditional branch not last");

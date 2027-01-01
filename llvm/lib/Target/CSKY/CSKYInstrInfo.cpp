@@ -58,14 +58,15 @@ bool CSKYInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
     return false;
 
   // Count the number of terminators and find the first unconditional or
-  // indirect branch.
+  // indirect branch. Skip an indirect branch that isn't a barrier, such as an
+  // INLINEASM_BR: it can fall through, so the branch after it isn't dead.
   MachineBasicBlock::iterator FirstUncondOrIndirectBr = MBB.end();
   int NumTerminators = 0;
   for (auto J = I.getReverse(); J != MBB.rend() && isUnpredicatedTerminator(*J);
        J++) {
     NumTerminators++;
     if (J->getDesc().isUnconditionalBranch() ||
-        J->getDesc().isIndirectBranch()) {
+        (J->getDesc().isIndirectBranch() && J->getDesc().isBarrier())) {
       FirstUncondOrIndirectBr = J.getReverse();
     }
   }
