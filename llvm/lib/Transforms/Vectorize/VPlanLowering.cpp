@@ -26,6 +26,7 @@
 #include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/LoopAccessAnalysis.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
@@ -232,7 +233,9 @@ void VPlanTransforms::materializeHeaderMaskAndLastActiveLane(
     return;
 
   // Lane i of the header mask is active iff CanonicalIV + i <= BTC. After the
-  // last vector iteration, the last active lane is BTC - CanonicalIV.
+  // last vector iteration, the last active lane is BTC - CanonicalIV. If the
+  // loop exits early due to NaNs (see handleMaxMinNumReductions), the scalar
+  // loop computes the live-outs.
   // TODO: Use umin(BTC - CanonicalIV, VFxUF - 1) for users in the loop.
   VPValue *BTC = nullptr;
   for (VPUser *U : to_vector(HeaderMask->users())) {
@@ -241,8 +244,13 @@ void VPlanTransforms::materializeHeaderMaskAndLastActiveLane(
     auto *LastActiveLane = cast<VPInstruction>(U);
     assert(LastActiveLane->getParent() == Plan.getMiddleBlock() &&
            match(LoopRegion->getExitingBasicBlock()->getTerminator(),
-                 m_BranchOnCount()) &&
-           "expected LastActiveLane only after the last vector iteration");
+                 m_CombineOr(m_BranchOnCount(),
+                             m_BranchOnCond(m_BinaryOr(
+                                 m_AnyOf(),
+                                 m_SpecificICmp(CmpInst::ICMP_EQ, m_VPValue(),
+                                                m_VPValue()))))) &&
+           "expected LastActiveLane only after the last vector iteration or a "
+           "NaN exit");
     if (!BTC)
       BTC = createScalarBTC(Plan);
     DebugLoc DL = LastActiveLane->getDebugLoc();
@@ -282,6 +290,32 @@ void VPlanTransforms::materializeHeaderMaskAndLastActiveLane(
   HeaderMask->replaceAllUsesWith(Mask);
 }
 
+/// Returns true if \p V is guaranteed to not be poison.
+static bool isGuaranteedNotToBePoison(const VPValue *V) {
+  if (auto *IRV = dyn_cast<VPIRValue>(V))
+    return llvm::isGuaranteedNotToBePoison(IRV->getValue());
+  if (auto *ExpR = dyn_cast<VPExpandSCEVRecipe>(V))
+    return ScalarEvolution::isGuaranteedNotToBePoison(ExpR->getSCEV());
+  return match(V, m_Freeze(m_VPValue()));
+}
+
+/// Freeze the induction step \p Step if it may be poison. The scalar loop does
+/// not use the step in the first iteration, but the expanded inductions compute
+/// Start + 0 * Step. Replaces all uses of \p Step, as the terms of exit values
+/// like Start + TC * Step - Step only cancel out for the same frozen value.
+static VPValue *freezeStep(VPValue *Step, VPlan &Plan) {
+  if (isGuaranteedNotToBePoison(Step))
+    return Step;
+
+  VPRecipeBase *DefR = Step->getDefiningRecipe();
+  VPBuilder Builder =
+      DefR ? VPBuilder::getToInsertAfter(DefR)
+           : VPBuilder(find_if_not(*Plan.getEntry(), IsaPred<VPIRInstruction>));
+  VPInstruction *Frozen = Builder.createScalarFreeze(Step);
+  Step->replaceUsesWithIf(Frozen, not_equal_to(Frozen));
+  return Frozen;
+}
+
 /// Expand a VPWidenIntOrFpInduction into executable recipes, for the initial
 /// value, phi and backedge value. In the following example:
 ///
@@ -317,7 +351,7 @@ static void
 expandVPWidenIntOrFpInduction(VPWidenIntOrFpInductionRecipe *WidenIVR) {
   VPlan *Plan = WidenIVR->getParent()->getPlan();
   VPValue *Start = WidenIVR->getStartValue();
-  VPValue *Step = WidenIVR->getStepValue();
+  VPValue *Step = freezeStep(WidenIVR->getStepValue(), *Plan);
   VPValue *VF = WidenIVR->getVFValue();
   DebugLoc DL = WidenIVR->getDebugLoc();
 
@@ -426,7 +460,7 @@ expandVPWidenIntOrFpInduction(VPWidenIntOrFpInductionRecipe *WidenIVR) {
 static void expandVPWidenPointerInduction(VPWidenPointerInductionRecipe *R) {
   VPlan *Plan = R->getParent()->getPlan();
   VPValue *Start = R->getStartValue();
-  VPValue *Step = R->getStepValue();
+  VPValue *Step = freezeStep(R->getStepValue(), *Plan);
   VPValue *VF = R->getVFValue();
 
   assert(R->getInductionDescriptor().getKind() ==
@@ -467,7 +501,7 @@ static void expandVPWidenPointerInduction(VPWidenPointerInductionRecipe *R) {
 static void expandVPDerivedIV(VPDerivedIVRecipe *R) {
   VPBuilder Builder(R);
   VPValue *Start = R->getStartValue();
-  VPValue *Step = R->getStepValue();
+  VPValue *Step = freezeStep(R->getStepValue(), Builder.getPlan());
   VPValue *Index = R->getIndex();
   Type *StepTy = Step->getScalarType();
   Index = StepTy->isIntegerTy()

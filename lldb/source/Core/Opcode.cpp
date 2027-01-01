@@ -14,6 +14,8 @@
 #include "lldb/Utility/Stream.h"
 #include "lldb/lldb-forward.h"
 
+#include "llvm/ADT/bit.h"
+
 #include <memory>
 
 #include <cinttypes>

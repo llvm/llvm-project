@@ -427,8 +427,13 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder(G_CTPOP)
       .legalForCartesianProduct(allIntScalarsAndVectors)
-      .legalIf(ExtendedScalarsAndVectorsProduct)
-      .legalIf(typeOfLongVectors(0, IsLongVecs));
+      .legalIf(typeOfLongVectors(0, IsLongVecs))
+      .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
+                       LegalizeMutations::changeElementCountTo(
+                           0, ElementCount::getFixed(MaxVectorSize)))
+      .scalarizeIf(
+          all(numElementsNotPow2(0), vectorElementCountIsGreaterThan(0, 4)), 0)
+      .legalIf(ExtendedScalarsAndVectorsProduct);
 
   getActionDefinitionsBuilder({G_TRUNC, G_ZEXT, G_SEXT, G_ANYEXT})
       .legalForCartesianProduct(allowedScalarsAndVectors)
@@ -662,7 +667,11 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
     getActionDefinitionsBuilder(
         {G_CTTZ, G_CTTZ_ZERO_POISON, G_CTLZ, G_CTLZ_ZERO_POISON})
         .legalForCartesianProduct(allIntScalarsAndVectors,
-                                  allIntScalarsAndVectors);
+                                  allIntScalarsAndVectors)
+        .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
+                         LegalizeMutations::changeElementCountTo(
+                             0, ElementCount::getFixed(MaxVectorSize)))
+        .scalarizeIf(numElementsNotPow2(0), 0);
 
     // Struct return types become a single scalar, so cannot easily legalize.
     getActionDefinitionsBuilder({G_SMULH, G_UMULH}).alwaysLegal();

@@ -3088,6 +3088,11 @@ unsigned AArch64InstrInfo::getLoadStoreImmIdx(unsigned Opc) {
   case AArch64::LDAPURSHXi:
   case AArch64::LDAPURSWi:
   case AArch64::LDAPURXi:
+  case AArch64::LDAPURbi:
+  case AArch64::LDAPURhi:
+  case AArch64::LDAPURsi:
+  case AArch64::LDAPURdi:
+  case AArch64::LDAPURqi:
   case AArch64::LDR_PPXI:
   case AArch64::LDR_PXI:
   case AArch64::LDR_ZXI:
@@ -3132,6 +3137,11 @@ unsigned AArch64InstrInfo::getLoadStoreImmIdx(unsigned Opc) {
   case AArch64::STLURHi:
   case AArch64::STLURWi:
   case AArch64::STLURXi:
+  case AArch64::STLURbi:
+  case AArch64::STLURhi:
+  case AArch64::STLURsi:
+  case AArch64::STLURdi:
+  case AArch64::STLURqi:
   case AArch64::StoreSwiftAsyncContext:
   case AArch64::STR_PPXI:
   case AArch64::STR_PXI:
@@ -4913,7 +4923,9 @@ bool AArch64InstrInfo::getMemOpInfo(unsigned Opcode, TypeSize &Scale,
     break;
   // Unscaled
   case AArch64::LDURQi:
+  case AArch64::LDAPURqi:
   case AArch64::STURQi:
+  case AArch64::STLURqi:
     Scale = TypeSize::getFixed(1);
     Width = TypeSize::getFixed(16);
     MinOffset = -256;
@@ -4922,9 +4934,11 @@ bool AArch64InstrInfo::getMemOpInfo(unsigned Opcode, TypeSize &Scale,
   case AArch64::LDURXi:
   case AArch64::LDURDi:
   case AArch64::LDAPURXi:
+  case AArch64::LDAPURdi:
   case AArch64::STURXi:
   case AArch64::STURDi:
   case AArch64::STLURXi:
+  case AArch64::STLURdi:
   case AArch64::PRFUMi:
   case AArch64::ATOMIC_STORE_HINT_Xi:
   case AArch64::ATOMIC_STORE_HINT_Di:
@@ -4937,10 +4951,12 @@ bool AArch64InstrInfo::getMemOpInfo(unsigned Opcode, TypeSize &Scale,
   case AArch64::LDURSi:
   case AArch64::LDURSWi:
   case AArch64::LDAPURi:
+  case AArch64::LDAPURsi:
   case AArch64::LDAPURSWi:
   case AArch64::STURWi:
   case AArch64::STURSi:
   case AArch64::STLURWi:
+  case AArch64::STLURsi:
   case AArch64::ATOMIC_STORE_HINT_Wi:
   case AArch64::ATOMIC_STORE_HINT_Si:
     Scale = TypeSize::getFixed(1);
@@ -4953,11 +4969,13 @@ bool AArch64InstrInfo::getMemOpInfo(unsigned Opcode, TypeSize &Scale,
   case AArch64::LDURSHXi:
   case AArch64::LDURSHWi:
   case AArch64::LDAPURHi:
+  case AArch64::LDAPURhi:
   case AArch64::LDAPURSHWi:
   case AArch64::LDAPURSHXi:
   case AArch64::STURHi:
   case AArch64::STURHHi:
   case AArch64::STLURHi:
+  case AArch64::STLURhi:
   case AArch64::ATOMIC_STORE_HINT_Hi:
     Scale = TypeSize::getFixed(1);
     Width = TypeSize::getFixed(2);
@@ -4969,11 +4987,13 @@ bool AArch64InstrInfo::getMemOpInfo(unsigned Opcode, TypeSize &Scale,
   case AArch64::LDURSBXi:
   case AArch64::LDURSBWi:
   case AArch64::LDAPURBi:
+  case AArch64::LDAPURbi:
   case AArch64::LDAPURSBWi:
   case AArch64::LDAPURSBXi:
   case AArch64::STURBi:
   case AArch64::STURBBi:
   case AArch64::STLURBi:
+  case AArch64::STLURbi:
   case AArch64::ATOMIC_STORE_HINT_Bi:
     Scale = Width = TypeSize::getFixed(1);
     MinOffset = -256;
@@ -10639,13 +10659,14 @@ static bool predictCompactUnwindFrameRecordForOutlinedFunction(
     return false;
 
   // FP is free in the outlined function only if it is free in every candidate.
-  return llvm::all_of(RepeatedSequenceLocs, [&TRI](outliner::Candidate &C) {
-    return C.isAvailableInsideSeq(AArch64::FP, TRI);
-  });
+  return llvm::all_of(RepeatedSequenceLocs,
+                      [&TRI](const outliner::Candidate &C) {
+                        return C.isAvailableInsideSeq(AArch64::FP, TRI);
+                      });
 }
 
 Register
-AArch64InstrInfo::findRegisterToSaveLRTo(outliner::Candidate &C) const {
+AArch64InstrInfo::findRegisterToSaveLRTo(const outliner::Candidate &C) const {
   MachineFunction *MF = C.getMF();
   const TargetRegisterInfo &TRI = *MF->getSubtarget().getRegisterInfo();
   const AArch64RegisterInfo *ARI =
@@ -11301,12 +11322,13 @@ AArch64InstrInfo::getOutliningCandidateInfo(
       // LR to (ie one extra stack save/restore).
       //
       if (FlagsSetInAll & MachineOutlinerMBBFlags::HasCalls) {
-        erase_if(RepeatedSequenceLocs, [this, &TRI](outliner::Candidate &C) {
-          auto IsCall = [](const MachineInstr &MI) { return MI.isCall(); };
-          return (llvm::any_of(C, IsCall)) &&
-                 (!C.isAvailableAcrossAndOutOfSeq(AArch64::LR, TRI) ||
-                  !findRegisterToSaveLRTo(C));
-        });
+        erase_if(
+            RepeatedSequenceLocs, [this, &TRI](const outliner::Candidate &C) {
+              auto IsCall = [](const MachineInstr &MI) { return MI.isCall(); };
+              return (llvm::any_of(C, IsCall)) &&
+                     (!C.isAvailableAcrossAndOutOfSeq(AArch64::LR, TRI) ||
+                      !findRegisterToSaveLRTo(C));
+            });
       }
     }
 

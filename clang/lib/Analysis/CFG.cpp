@@ -607,6 +607,7 @@ private:
   CFGBlock *VisitCXXThrowExpr(CXXThrowExpr *T);
   CFGBlock *VisitCXXTryStmt(CXXTryStmt *S);
   CFGBlock *VisitCXXTypeidExpr(CXXTypeidExpr *S, AddStmtChoice asc);
+  CFGBlock *VisitCXXNoexceptExpr(CXXNoexceptExpr *E, AddStmtChoice asc);
   CFGBlock *VisitDeclStmt(DeclStmt *DS);
   CFGBlock *VisitDeclSubExpr(DeclStmt *DS);
   CFGBlock *VisitDefaultStmt(DefaultStmt *D);
@@ -816,6 +817,7 @@ private:
                                Stmt *S);
   void addFullExprCleanupMarker(TempDtorContext &Context,
                                 const ExprWithCleanups *CleanupExpr);
+  CFGBlock *addVLASizeExprs(const Type *Ty);
   CFGBlock *createScopeChangesHandlingBlock(LocalScope::const_iterator SrcPos,
                                             CFGBlock *SrcBlk,
                                             LocalScope::const_iterator DstPost,
@@ -1512,15 +1514,25 @@ bool CFGBuilder::alwaysAdd(const Stmt *stmt) {
 
 // FIXME: Add support for dependent-sized array types in C++?
 // Does it even make sense to build a CFG for an uninstantiated template?
-static const VariableArrayType *FindVA(const Type *t) {
-  while (const ArrayType *vt = dyn_cast<ArrayType>(t)) {
-    if (const VariableArrayType *vat = dyn_cast<VariableArrayType>(vt))
-      if (vat->getSizeExpr())
-        return vat;
-
-    t = vt->getElementType().getTypePtr();
+CFGBlock *CFGBuilder::addVLASizeExprs(const Type *Ty) {
+  CFGBlock *LastBlock = nullptr;
+  while (Ty) {
+    if (const auto *VarArrayTy = dyn_cast<VariableArrayType>(Ty)) {
+      Ty = VarArrayTy->getElementType().getTypePtr();
+      if (VarArrayTy->getSizeExpr()) {
+        if (CFGBlock *SizeBlock = addStmt(VarArrayTy->getSizeExpr())) {
+          LastBlock = SizeBlock;
+        }
+      }
+    } else if (const auto *ArrayTy = dyn_cast<ArrayType>(Ty)) {
+      Ty = ArrayTy->getElementType().getTypePtr();
+    } else if (const auto *PointerTy = dyn_cast<PointerType>(Ty)) {
+      Ty = PointerTy->getPointeeType().getTypePtr();
+    } else if (const auto *ParenTy = dyn_cast<ParenType>(Ty)) {
+      Ty = ParenTy->getInnerType().getTypePtr();
+    } else
+      return LastBlock;
   }
-
   return nullptr;
 }
 
@@ -2413,6 +2425,9 @@ CFGBlock *CFGBuilder::Visit(Stmt * S, AddStmtChoice asc,
     case Stmt::CXXTypeidExprClass:
       return VisitCXXTypeidExpr(cast<CXXTypeidExpr>(S), asc);
 
+    case Stmt::CXXNoexceptExprClass:
+      return VisitCXXNoexceptExpr(cast<CXXNoexceptExpr>(S), asc);
+
     case Stmt::CXXForRangeStmtClass:
       return VisitCXXForRangeStmt(cast<CXXForRangeStmt>(S));
 
@@ -3112,10 +3127,8 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     appendStmt(Block, DS);
 
     CFGBlock *LastBlock = Block;
-    for (const VariableArrayType *VA = FindVA(T); VA != nullptr;
-         VA = FindVA(VA->getElementType().getTypePtr())) {
-      if (CFGBlock *NewBlock = addStmt(VA->getSizeExpr()))
-        LastBlock = NewBlock;
+    if (CFGBlock *Block = addVLASizeExprs(T)) {
+      LastBlock = Block;
     }
     return LastBlock;
   }
@@ -3207,13 +3220,8 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     }
   }
 
-  // If the type of VD is a VLA, then we must process its size expressions.
-  // FIXME: This does not find the VLA if it is embedded in other types,
-  // like here: `int (*p_vla)[x];`
-  for (const VariableArrayType* VA = FindVA(VD->getType().getTypePtr());
-       VA != nullptr; VA = FindVA(VA->getElementType().getTypePtr())) {
-    if (CFGBlock *newBlock = addStmt(VA->getSizeExpr()))
-      LastBlock = newBlock;
+  if (CFGBlock *Block = addVLASizeExprs(VD->getType().getTypePtr())) {
+    LastBlock = Block;
   }
 
   maybeAddScopeBeginForVarDecl(Block, VD, DS);
@@ -4338,6 +4346,16 @@ CFGBlock *CFGBuilder::VisitCXXTypeidExpr(CXXTypeidExpr *S, AddStmtChoice asc) {
   return Block;
 }
 
+CFGBlock *CFGBuilder::VisitCXXNoexceptExpr(CXXNoexceptExpr *E,
+                                           AddStmtChoice asc) {
+  if (asc.alwaysAdd(*this, E)) {
+    autoCreateBlock();
+    appendStmt(Block, E);
+  }
+  // [expr.unary.noexcept]: the operand is unevaluated.
+  return Block;
+}
+
 CFGBlock *CFGBuilder::VisitDoStmt(DoStmt *D) {
   CFGBlock *LoopSuccessor = nullptr;
 
@@ -4479,9 +4497,9 @@ CFGBlock *CFGBuilder::VisitUnaryExprOrTypeTraitExpr(UnaryExprOrTypeTraitExpr *E,
   CFGBlock *lastBlock = Block;
 
   if (E->isArgumentType()) {
-    for (const VariableArrayType *VA =FindVA(E->getArgumentType().getTypePtr());
-         VA != nullptr; VA = FindVA(VA->getElementType().getTypePtr()))
-      lastBlock = addStmt(VA->getSizeExpr());
+    if (CFGBlock *Block = addVLASizeExprs(E->getArgumentType().getTypePtr())) {
+      lastBlock = Block;
+    }
   }
   return lastBlock;
 }
@@ -5167,6 +5185,24 @@ tryAgain:
       E = cast<ParenExpr>(E)->getSubExpr();
       goto tryAgain;
 
+    case Stmt::GenericSelectionExprClass: {
+      // Only the selected association is evaluated.
+      auto *GSE = cast<GenericSelectionExpr>(E);
+      if (GSE->isResultDependent())
+        return Block;
+      E = GSE->getResultExpr();
+      goto tryAgain;
+    }
+
+    case Stmt::ChooseExprClass: {
+      // Only the chosen subexpression is evaluated.
+      auto *CE = cast<ChooseExpr>(E);
+      if (CE->isConditionDependent())
+        return Block;
+      E = CE->getChosenSubExpr();
+      goto tryAgain;
+    }
+
     case Stmt::MaterializeTemporaryExprClass: {
       const MaterializeTemporaryExpr* MTE = cast<MaterializeTemporaryExpr>(E);
       ExternallyDestructed = (MTE->getStorageDuration() != SD_FullExpression);
@@ -5191,6 +5227,23 @@ tryAgain:
       // Don't recurse into blocks; their subexpressions don't get evaluated
       // here.
       return Block;
+
+    case Stmt::CXXNoexceptExprClass:
+      // The operand is unevaluated, so its temporaries are never created.
+      return Block;
+
+    case Stmt::UnaryExprOrTypeTraitExprClass:
+      // The operand is unevaluated, and the size expressions of a VLA type are
+      // full-expressions of their own.
+      return Block;
+
+    case Stmt::CXXTypeidExprClass: {
+      // Only a polymorphic glvalue operand is evaluated.
+      auto *TE = cast<CXXTypeidExpr>(E);
+      if (!TE->isTypeDependent() && TE->isPotentiallyEvaluated())
+        return VisitChildrenForTemporaries(E, false, Context);
+      return Block;
+    }
 
     case Stmt::LambdaExprClass: {
       // For lambda expressions, only recurse into the capture initializers,

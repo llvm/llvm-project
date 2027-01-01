@@ -17,6 +17,7 @@
 #include "RISCVInstrInfo.h"
 #include "RISCVSubtarget.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 
@@ -73,6 +74,10 @@ public:
 
   StringRef getPassName() const override {
     return RISCV_EXPAND_PSEUDO_PRE_EMIT_NAME;
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -624,6 +629,8 @@ FunctionPass *llvm::createRISCVExpandPseudoPreEmitLegacyPass() {
 PreservedAnalyses
 RISCVExpandPseudoPreEmitPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   bool Changed = RISCVExpandPseudoPreEmitImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

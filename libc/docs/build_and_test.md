@@ -46,6 +46,12 @@ A change should be tested in both modes. See {ref}`testing_guide` for the
 kinds of tests, how to run a single test, and how to confirm that a test was
 not silently skipped.
 
+## Clang header modules
+
+When building with clang, `-DLIBC_ENABLE_CLANG_MODULES=ON` reduces build CPU
+time by using a header module for common internal headers. The headers are
+listed in `libc/libc_support.modulemap`.
+
 ## Building with VSCode
 
 As a quickstart to using VSCode for development, install the cmake extension

@@ -1963,6 +1963,10 @@ void LoopIdiomRecognize::optimizeCRCLoopUsingTableLookup(
     Indexer = Info.IsBigEndian ? HiIdx(Builder, Indexer, "indexer.hi")
                                : LoByte(Builder, Indexer, "indexer.lo");
 
+    // The original loop only propagated a poison CRC or data value, whereas a
+    // load through a poison table address is immediate UB.
+    Indexer = Builder.CreateFreeze(Indexer, "indexer.fr");
+
     // Always index into a GEP using the index type.
     Indexer = Builder.CreateZExt(
         Indexer, SE->getDataLayout().getIndexType(GV->getType()),
@@ -3340,15 +3344,15 @@ static bool isRightShiftBitTestKnownToTerminate(Value *X, Value *BitPos,
                                                 DominatorTree *DT) {
   using namespace PatternMatch;
 
-  auto *Pos = dyn_cast<ConstantInt>(BitPos);
+  uint64_t Pos;
   unsigned Bitwidth = X->getType()->getScalarSizeInBits();
-  if (!Pos || Bitwidth == 1 || Pos->getValue().uge(Bitwidth))
+  if (Bitwidth == 1 || !match(BitPos, m_ShiftAmt(Pos)))
     return false;
 
   SimplifyQuery SQ(DL, DT, /*AC=*/nullptr, Preheader->getTerminator());
   if (!isKnownNonZero(X, SQ))
     return false;
-  if (Pos->isZero())
+  if (Pos == 0)
     return true;
 
   // The guard must rule out set bits below BitPos; those bits can never
@@ -3375,7 +3379,7 @@ static bool isRightShiftBitTestKnownToTerminate(Value *X, Value *BitPos,
   if (ZeroSuccessor != Preheader)
     return false;
 
-  return Mask->countr_one() >= Pos->getZExtValue();
+  return Mask->countr_one() >= Pos;
 }
 
 /// Look for the following loop:

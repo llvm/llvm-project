@@ -504,7 +504,7 @@ TEST(ParseArchString, AcceptsSupportedBaseISAsAndSetsXLenAndFLen) {
 }
 
 TEST(RISCVISAInfoTest, CanonicalExtensionOrderVP) {
-  auto MaybeISAInfo = RISCVISAInfo::parseArchString("rv64i_p0p21_v", true);
+  auto MaybeISAInfo = RISCVISAInfo::parseArchString("rv64i_p0p61_v", true);
   ASSERT_THAT_EXPECTED(MaybeISAInfo, Succeeded());
 
   RISCVISAInfo &Info = **MaybeISAInfo;
@@ -512,7 +512,7 @@ TEST(RISCVISAInfoTest, CanonicalExtensionOrderVP) {
   // The canonical string should place 'v' before 'p'
   EXPECT_EQ(
       Info.toString(),
-      "rv64i2p1_f2p2_d2p2_v1p0_p0p21_zicsr2p0_zmmul1p0_zba1p0_zbb1p0_zve32f1p0_"
+      "rv64i2p1_f2p2_d2p2_v1p0_p0p61_zicsr2p0_zmmul1p0_zba1p0_zbb1p0_zve32f1p0_"
       "zve32x1p0_zve64d1p0_zve64f1p0_zve64x1p0_zvl128b1p0_zvl32b1p0_zvl64b1p0");
 }
 
@@ -1860,7 +1860,7 @@ R"(All available -march extensions for RISC-V
 
 Experimental extensions
     y                    0.911
-    p                    0.21
+    p                    0.61
     zicfilp              1.0       This is a long dummy description
     zilx                 0.1
     zyhybrid             0.911

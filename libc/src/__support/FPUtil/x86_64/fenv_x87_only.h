@@ -26,6 +26,8 @@ namespace fputil {
 using internal::ExceptionFlags;
 using internal::RoundingControl;
 
+namespace internal {
+
 // Implementing fenv.h functions when only x87 are available.
 
 LIBC_INLINE static int clear_except(int excepts) {
@@ -131,6 +133,7 @@ LIBC_INLINE static int set_env(const fenv_t *env) {
   return 0;
 }
 
+} // namespace internal
 } // namespace fputil
 } // namespace LIBC_NAMESPACE_DECL
 

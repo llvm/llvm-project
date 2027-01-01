@@ -1095,7 +1095,9 @@ LogicalResult ModuleImport::convertModuleFlagsMetadata() {
   for (const auto [behavior, key, val] : llvmModuleFlags) {
     Attribute valAttr = nullptr;
     if (auto *constInt = llvm::mdconst::dyn_extract<llvm::ConstantInt>(val)) {
-      valAttr = builder.getI32IntegerAttr(constInt->getZExtValue());
+      valAttr = builder.getIntegerAttr(
+          builder.getIntegerType(constInt->getBitWidth()),
+          constInt->getValue());
     } else if (auto *mdString = dyn_cast<llvm::MDString>(val)) {
       valAttr = builder.getStringAttr(mdString->getString());
     } else if (auto *mdTuple = dyn_cast<llvm::MDTuple>(val)) {
@@ -1324,20 +1326,10 @@ LogicalResult ModuleImport::convertIFuncs() {
   return success();
 }
 
-LogicalResult ModuleImport::convertDataLayout() {
-  Location loc = mlirModule.getLoc();
-  DataLayoutImporter dataLayoutImporter(
-      context, llvmModule->getDataLayout().getStringRepresentation());
-  if (!dataLayoutImporter.getDataLayoutSpec())
-    return emitError(loc, "cannot translate data layout: ")
-           << dataLayoutImporter.getLastToken();
-
-  for (StringRef token : dataLayoutImporter.getUnhandledTokens())
-    emitWarning(loc, "unhandled data layout token: ") << token;
-
-  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName,
-                                 dataLayoutImporter.getDataLayoutSpec());
-  return success();
+void ModuleImport::convertDataLayout() {
+  DataLayoutSpecInterface spec = mlir::importDataLayout(
+      llvmModule->getDataLayout(), context, mlirModule.getLoc());
+  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
 }
 
 void ModuleImport::convertTargetTriple() {
@@ -3964,8 +3956,7 @@ OwningOpRef<ModuleOp> mlir::translateLLVMIRToModule(
                             importStructsAsLiterals);
   if (failed(moduleImport.initializeImportInterface()))
     return {};
-  if (failed(moduleImport.convertDataLayout()))
-    return {};
+  moduleImport.convertDataLayout();
   if (failed(moduleImport.convertComdats()))
     return {};
   if (failed(moduleImport.convertMetadata()))

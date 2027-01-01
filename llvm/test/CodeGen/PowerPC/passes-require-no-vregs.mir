@@ -1,0 +1,14 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=ppc64 -run-pass=ppc-expand-atomic-pseudo -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=ppc64 -passes=ppc-expand-atomic-pseudo -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
+# CHECK-NEXT: Required properties: NoVRegs
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            has_vregs
+body:             |
+  bb.0:
+    liveins: $x3
+    %0:g8rc = COPY $x3
+...
