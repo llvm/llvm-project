@@ -8794,7 +8794,8 @@ struct FoldSelectIntoMaskedLoad final : OpRewritePattern<arith::SelectOp> {
 
 void VectorDialect::getCanonicalizationPatterns(
     RewritePatternSet &results) const {
-  // Run before SelectBroadcastCondition scalarizes the mask to i1.
+  // Prioritize FoldSelectIntoMaskedLoad so arith.select can be eliminated
+  // before SelectBroadcastCondition scalarizes its mask and prevents folding.
   results.add<FoldSelectIntoMaskedLoad>(getContext(), /*benefit=*/2);
   results.add<SelectBroadcastCondition>(getContext());
 }
