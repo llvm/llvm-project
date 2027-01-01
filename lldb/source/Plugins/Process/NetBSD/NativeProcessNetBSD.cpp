@@ -17,6 +17,9 @@
 #include "lldb/Utility/State.h"
 #include "llvm/Support/Errno.h"
 
+#include <chrono>
+#include <thread>
+
 // System includes - They have to be included after framework includes because
 // they define some macros which collide with variable names in other modules
 // clang-format off
@@ -561,7 +564,13 @@ Status NativeProcessNetBSD::Resume(const ResumeActionList &resume_actions) {
   return ret;
 }
 
-Status NativeProcessNetBSD::Halt() { return StopProcess(GetID()); }
+Status NativeProcessNetBSD::Halt() {
+  // Nothing to do if the process is already stopped.
+  if (StateIsStoppedState(m_state, false))
+    return Status();
+
+  return StopProcess(GetID());
+}
 
 Status NativeProcessNetBSD::Detach() {
   Status error;
@@ -585,7 +594,7 @@ Status NativeProcessNetBSD::Signal(int signo) {
   return error;
 }
 
-Status NativeProcessNetBSD::Interrupt() { return StopProcess(GetID()); }
+Status NativeProcessNetBSD::Interrupt() { return Halt(); }
 
 Status NativeProcessNetBSD::Kill() {
   Log *log = GetLog(POSIXLog::Process);
@@ -891,7 +900,15 @@ void NativeProcessNetBSD::RemoveThread(lldb::tid_t thread_id) {
 Status NativeProcessNetBSD::Attach() {
   // Attach to the requested process.
   // An attach will cause the thread to stop with a SIGSTOP.
-  Status status = PtraceWrapper(PT_ATTACH, m_pid);
+  // PT_ATTACH fails with EBUSY while the process is in execve, so retry for a
+  // second.  EBUSY also means that it is already traced, so do not wait longer.
+  Status status;
+  for (int retries = 100;; --retries) {
+    status = PtraceWrapper(PT_ATTACH, m_pid);
+    if (status.GetError() != EBUSY || retries == 0)
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
   if (status.Fail())
     return status;
 

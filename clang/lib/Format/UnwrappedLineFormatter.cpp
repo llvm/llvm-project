@@ -178,7 +178,7 @@ private:
 
 const FormatToken *
 getMatchingNamespaceToken(const AnnotatedLine *Line,
-                          const ArrayRef<AnnotatedLine *> &AnnotatedLines) {
+                          ArrayRef<AnnotatedLine *> AnnotatedLines) {
   if (!Line->startsWith(tok::r_brace))
     return nullptr;
   size_t StartLineIndex = Line->MatchingOpeningBlockLineIndex;
@@ -195,7 +195,7 @@ StringRef getNamespaceTokenText(const AnnotatedLine *Line) {
 
 StringRef
 getMatchingNamespaceTokenText(const AnnotatedLine *Line,
-                              const ArrayRef<AnnotatedLine *> &AnnotatedLines) {
+                              ArrayRef<AnnotatedLine *> AnnotatedLines) {
   const FormatToken *NamespaceToken =
       getMatchingNamespaceToken(Line, AnnotatedLines);
   return NamespaceToken ? NamespaceToken->TokenText : StringRef();
@@ -1646,9 +1646,18 @@ uint64_t UnwrappedLineFormatter::format(
 
       NextLine = Joiner.getNextMergedLine(DryRun, IndentTracker);
       unsigned ColumnLimit = getColumnLimit(TheLine.InPPDirective, NextLine);
+      unsigned LineLength = TheLine.Last->TotalLength + Indent;
+      if (TheLine.Last->is(TT_LineComment)) {
+        // Formatting can add spaces at the start of the comment.
+        const auto Comment = TheLine.Last->TokenText.ltrim("/#");
+        const unsigned Spaces = Comment.size() - Comment.ltrim(' ').size();
+        const unsigned Minimum = Style.SpacesInLineCommentPrefix.Minimum;
+        if (Spaces < Minimum)
+          LineLength += Minimum - Spaces;
+      }
       bool FitsIntoOneLine =
           !TheLine.ContainsMacroCall &&
-          (TheLine.Last->TotalLength + Indent <= ColumnLimit ||
+          (LineLength <= ColumnLimit ||
            (TheLine.Type == LT_ImportStatement &&
             (!Style.isJavaScript() || !Style.JavaScriptWrapImports)) ||
            (Style.isCSharp() &&

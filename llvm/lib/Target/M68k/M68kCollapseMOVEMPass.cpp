@@ -20,6 +20,7 @@
 #include "M68kMachineFunction.h"
 #include "M68kSubtarget.h"
 
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -159,17 +160,11 @@ public:
 /// representation before creating a new `MOVEM` instruction
 /// based on the collapsed result, as well as removing
 /// redundant `MOVEM` instructions.
-class M68kCollapseMOVEM : public MachineFunctionPass {
+class M68kCollapseMOVEMImpl {
 public:
-  static char ID;
-
-  const M68kSubtarget *STI;
-  const M68kInstrInfo *TII;
-  const M68kRegisterInfo *TRI;
-  const M68kMachineFunctionInfo *MFI;
-  const M68kFrameLowering *FL;
-
-  M68kCollapseMOVEM() : MachineFunctionPass(ID) {}
+  const M68kSubtarget *STI = nullptr;
+  const M68kInstrInfo *TII = nullptr;
+  const M68kRegisterInfo *TRI = nullptr;
 
   void Finish(MachineBasicBlock &MBB, MOVEMState &State) {
     auto MI = State.begin();
@@ -241,12 +236,10 @@ public:
     return false;
   }
 
-  bool runOnMachineFunction(MachineFunction &MF) override {
+  bool run(MachineFunction &MF) {
     STI = &MF.getSubtarget<M68kSubtarget>();
     TII = STI->getInstrInfo();
     TRI = STI->getRegisterInfo();
-    MFI = MF.getInfo<M68kMachineFunctionInfo>();
-    FL = STI->getFrameLowering();
 
     bool Modified = false;
 
@@ -307,12 +300,44 @@ public:
   }
 };
 
-char M68kCollapseMOVEM::ID = 0;
+class M68kCollapseMOVEMLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  M68kCollapseMOVEMLegacy() : MachineFunctionPass(ID) {}
+
+protected:
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+
+  bool runOnMachineFunction(MachineFunction &MF) override {
+    return M68kCollapseMOVEMImpl().run(MF);
+  }
+};
+
+char M68kCollapseMOVEMLegacy::ID = 0;
 } // anonymous namespace.
 
-INITIALIZE_PASS(M68kCollapseMOVEM, DEBUG_TYPE, PASS_NAME, false, false)
+INITIALIZE_PASS(M68kCollapseMOVEMLegacy, DEBUG_TYPE, PASS_NAME, false, false)
 
-/// Returns an instance of the pseudo instruction expansion pass.
-FunctionPass *llvm::createM68kCollapseMOVEMPass() {
-  return new M68kCollapseMOVEM();
+PreservedAnalyses M68kCollapseMOVEMPass::run(MachineFunction &MF,
+                                             MachineFunctionAnalysisManager &) {
+  MFPropsModifier _(*this, MF);
+
+  if (!M68kCollapseMOVEMImpl().run(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}
+
+/// Returns an instance of the MOVEM collapsing pass.
+FunctionPass *llvm::createM68kCollapseMOVEMLegacyPass() {
+  return new M68kCollapseMOVEMLegacy();
 }

@@ -18,6 +18,7 @@
 #include "llvm/ADT/PointerUnion.h"
 #include "llvm/ADT/ScopedHashTable.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -79,6 +80,10 @@ public:
     AU.addRequired<MachineDominatorTreeWrapperPass>();
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
 private:
@@ -323,6 +328,7 @@ bool MipsOptimizePICCallLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MipsOptimizePICCallPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = optimizePICCallsInFunction(
       MF, [&]() { return &MFAM.getResult<MachineDominatorTreeAnalysis>(MF); });
   if (!Changed)

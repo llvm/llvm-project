@@ -16,6 +16,11 @@ LLVMHeaderGuardCheck::LLVMHeaderGuardCheck(StringRef Name,
                                            ClangTidyContext *Context)
     : HeaderGuardCheck(Name, Context) {}
 
+bool LLVMHeaderGuardCheck::shouldSuggestToAddHeaderGuard(StringRef Filename) {
+  return llvm::sys::path::filename(Filename) != "pch.h" &&
+         HeaderGuardCheck::shouldSuggestToAddHeaderGuard(Filename);
+}
+
 std::string LLVMHeaderGuardCheck::getHeaderGuard(StringRef Filename,
                                                  StringRef OldGuard) {
   std::string Guard = tooling::getAbsolutePath(Filename);

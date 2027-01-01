@@ -105,10 +105,20 @@ Disable the validation of the input LLVM IR. The user is responsible for the val
 The verifier is executed by default.
 :::
 
+:::{option} -verify-analysis=analyses
+Verify static analysis results against runtime values. Accepts a comma-separated list:
+
+- `knownbits`: Verify ValueTracking `computeKnownBits()` results.
+- `all`: Enable all available analysis verifiers.
+
+Violations are suppressed if immediate undefined behavior occurs or execution fails
+before completing cleanly (e.g., reaching `-max-steps`).
+:::
+
 ## EXIT STATUS
 
-If {program}`llubi` fails to load the program, or an error occurs during execution (e.g, an immediate undefined
-behavior is triggered), it will exit with an exit code of 1.
+If {program}`llubi` fails to load the program, or an error occurs during execution (e.g., an immediate undefined
+behavior is triggered or analysis verification fails), it will exit with an exit code of 1.
 If the return type of entry function is not an integer type, it will return 0.
 Otherwise, it will return the exit code of the program.
 

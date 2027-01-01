@@ -14,6 +14,7 @@
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/ErrorHandling.h"
 
+#include <cassert>
 #include <cstddef>
 
 #include <cstring>
@@ -21,6 +22,13 @@
 using namespace lldb;
 using namespace lldb_private;
 using namespace llvm::support::endian;
+
+static llvm::endianness ToEndianness(ByteOrder byte_order) {
+  assert((byte_order == eByteOrderBig || byte_order == eByteOrderLittle) &&
+         "unsupported byte order");
+  return byte_order == eByteOrderBig ? llvm::endianness::big
+                                     : llvm::endianness::little;
+}
 
 DataEncoder::DataEncoder()
     : m_data_sp(new DataBufferHeap()), m_byte_order(endian::InlHostByteOrder()),
@@ -57,11 +65,7 @@ uint32_t DataEncoder::PutU8(uint32_t offset, uint8_t value) {
 
 uint32_t DataEncoder::PutU16(uint32_t offset, uint16_t value) {
   if (ValidOffsetForDataOfSize(offset, sizeof(value))) {
-    if (m_byte_order != endian::InlHostByteOrder())
-      write16be(m_data_sp->GetBytes() + offset, value);
-    else
-      write16le(m_data_sp->GetBytes() + offset, value);
-
+    write16(m_data_sp->GetBytes() + offset, value, ToEndianness(m_byte_order));
     return offset + sizeof(value);
   }
   return UINT32_MAX;
@@ -69,11 +73,7 @@ uint32_t DataEncoder::PutU16(uint32_t offset, uint16_t value) {
 
 uint32_t DataEncoder::PutU32(uint32_t offset, uint32_t value) {
   if (ValidOffsetForDataOfSize(offset, sizeof(value))) {
-    if (m_byte_order != endian::InlHostByteOrder())
-      write32be(m_data_sp->GetBytes() + offset, value);
-    else
-      write32le(m_data_sp->GetBytes() + offset, value);
-
+    write32(m_data_sp->GetBytes() + offset, value, ToEndianness(m_byte_order));
     return offset + sizeof(value);
   }
   return UINT32_MAX;
@@ -81,11 +81,7 @@ uint32_t DataEncoder::PutU32(uint32_t offset, uint32_t value) {
 
 uint32_t DataEncoder::PutU64(uint32_t offset, uint64_t value) {
   if (ValidOffsetForDataOfSize(offset, sizeof(value))) {
-    if (m_byte_order != endian::InlHostByteOrder())
-      write64be(m_data_sp->GetBytes() + offset, value);
-    else
-      write64le(m_data_sp->GetBytes() + offset, value);
-
+    write64(m_data_sp->GetBytes() + offset, value, ToEndianness(m_byte_order));
     return offset + sizeof(value);
   }
   return UINT32_MAX;

@@ -112,6 +112,10 @@
 /mlir/lib/Dialect/Arith @kuhar @krzysz00
 /mlir/lib/Conversion/ArithTo* @kuhar @krzysz00
 
+# Affine dialect in MLIR.
+/mlir/**/Dialect/Affine/ @bondhugula
+/mlir/**/AffineToStandard/ @bondhugula
+
 # XeGPU and XeVM dialects in MLIR.
 /mlir/include/mlir/Dialect/XeGPU @charithaintc @Jianhui-Li
 /mlir/lib/Dialect/XeGPU @charithaintc @Jianhui-Li
@@ -138,7 +142,7 @@
 /mlir/lib/Dialect/Linalg/Transforms/DecomposeLinalgOps.cpp @MaheshRavishankar
 /mlir/lib/Dialect/Linalg/Transforms/DropUnitDims.cpp @MaheshRavishankar
 /mlir/lib/Dialect/Linalg/Transforms/ElementwiseOpFusion.cpp @MaheshRavishankar
-/mlir/lib/Dialect/Linalg/Transforms/Vectorization.cpp @banach-spacee @FedericoBruzzone @Groverkss
+/mlir/lib/Dialect/Linalg/Transforms/Vectorization.cpp @banach-space @FedericoBruzzone @Groverkss
 
 # SCF parallel loop fusion in MLIR.
 /mlir/lib/Dialect/SCF/Transforms/ParallelLoopFusion.cpp @Hardcode84

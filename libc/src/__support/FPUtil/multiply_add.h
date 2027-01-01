@@ -43,9 +43,9 @@ template <typename T> T fma_impl(T, T, T) = delete;
 template <typename T> T fms_impl(T, T, T) = delete;
 template <typename T> T fnma_impl(T, T, T) = delete;
 
-// Hardware FMA helpers use builtins directly instead of including FMA.h to
+// Hardware FMA helpers use builtins directly instead of including fma.h to
 // avoid a circular dependency:
-//   multiply_add.h -> FMA.h -> generic/FMA.h -> dyadic_float.h.
+//   multiply_add.h -> fma.h -> generic/fma.h -> dyadic_float.h.
 #if defined(LIBC_TARGET_CPU_HAS_FMA)
 
 #ifdef LIBC_TARGET_CPU_HAS_FMA_FLOAT
