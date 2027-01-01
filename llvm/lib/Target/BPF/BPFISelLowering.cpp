@@ -815,6 +815,10 @@ SDValue BPFTargetLowering::LowerATOMIC_LOAD_STORE(SDValue Op,
 
 TargetLowering::AtomicExpansionKind
 BPFTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  if (isMultiLaneElementwiseRMW(AI))
+    return AtomicExpansionKind::Expand;
+
   if (!HasLoadAcqStoreRel)
     return TargetLowering::shouldExpandAtomicRMWInIR(AI);
 

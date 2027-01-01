@@ -14281,6 +14281,10 @@ void LoongArchTargetLowering::emitExpandAtomicRMW(AtomicRMWInst *AI) const {
 TargetLowering::AtomicExpansionKind
 LoongArchTargetLowering::shouldExpandAtomicRMWInIR(
     const AtomicRMWInst *AI) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  if (isMultiLaneElementwiseRMW(AI))
+    return AtomicExpansionKind::Expand;
+
   // TODO: Add more AtomicRMWInst that needs to be extended.
 
   // There is no 128-bit AM* instruction. Simple i128 operations are lowered

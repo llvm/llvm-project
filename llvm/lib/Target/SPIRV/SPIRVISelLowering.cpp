@@ -766,6 +766,13 @@ bool SPIRVTargetLowering::insertLogicalCopyOnResult(
 
 TargetLowering::AtomicExpansionKind
 SPIRVTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  // Nand uses cmpxchg, which can cover the whole vector if it is small enough.
+  if (isOversizedElementwiseRMW(RMW) ||
+      (isMultiLaneElementwiseRMW(RMW) &&
+       RMW->getOperation() != AtomicRMWInst::Nand))
+    return AtomicExpansionKind::Expand;
+
   switch (RMW->getOperation()) {
   case AtomicRMWInst::FAdd:
   case AtomicRMWInst::FSub:

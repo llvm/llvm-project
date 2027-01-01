@@ -2621,6 +2621,24 @@ public:
     return AtomicExpansionKind::None;
   }
 
+  /// Returns true if \p RMW is an elementwise operation on more than one lane.
+  /// Targets without native vector atomics should split these by returning
+  /// AtomicExpansionKind::Expand from shouldExpandAtomicRMWInIR().
+  static bool isMultiLaneElementwiseRMW(const AtomicRMWInst *RMW) {
+    auto *VecTy = dyn_cast<FixedVectorType>(RMW->getType());
+    return VecTy && VecTy->getNumElements() > 1 && RMW->isElementwise();
+  }
+
+  /// Returns true if \p RMW is a multi-lane elementwise operation that the
+  /// target cannot perform as a single atomic access of the whole vector.
+  bool isOversizedElementwiseRMW(const AtomicRMWInst *RMW) const {
+    if (!isMultiLaneElementwiseRMW(RMW))
+      return false;
+    uint64_t Size = RMW->getDataLayout().getTypeStoreSize(RMW->getType());
+    return Size * 8 > getMaxAtomicSizeInBitsSupported() ||
+           !isAtomicAlignmentSupported(RMW->getAlign(), Size);
+  }
+
   /// Returns how the IR-level AtomicExpand pass should expand the given
   /// AtomicRMW, if at all. By default, multi-lane elementwise operations are
   /// split. Floating-point operations are expanded to a compare-exchange loop.

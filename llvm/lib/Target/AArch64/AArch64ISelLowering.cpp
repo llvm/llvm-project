@@ -34471,6 +34471,10 @@ static bool rmwOpMayLowerToLibcall(const AArch64Subtarget &Subtarget,
 TargetLowering::AtomicExpansionKind
 AArch64TargetLowering::shouldExpandAtomicRMWInIR(
     const AtomicRMWInst *AI) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  if (isMultiLaneElementwiseRMW(AI))
+    return AtomicExpansionKind::Expand;
+
   Type *Ty = AI->getType();
   unsigned Size = Ty->getPrimitiveSizeInBits();
   assert(Size <= 128 && "AtomicExpandPass should've handled larger sizes.");

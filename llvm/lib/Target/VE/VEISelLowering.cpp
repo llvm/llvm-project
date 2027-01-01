@@ -1097,6 +1097,10 @@ SDValue VETargetLowering::lowerATOMIC_FENCE(SDValue Op,
 
 TargetLowering::AtomicExpansionKind
 VETargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const {
+  // Split elementwise operations that do not fit in a single atomic access.
+  if (isOversizedElementwiseRMW(AI))
+    return AtomicExpansionKind::Expand;
+
   // We have TS1AM implementation for i8/i16/i32/i64, so use it.
   if (AI->getOperation() == AtomicRMWInst::Xchg) {
     return AtomicExpansionKind::None;

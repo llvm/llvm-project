@@ -205,6 +205,10 @@ M68kTargetLowering::M68kTargetLowering(const M68kTargetMachine &TM,
 
 TargetLoweringBase::AtomicExpansionKind
 M68kTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  if (isMultiLaneElementwiseRMW(RMW))
+    return AtomicExpansionKind::Expand;
+
   return Subtarget.atLeastM68020()
              ? TargetLoweringBase::AtomicExpansionKind::CmpXChg
              : TargetLoweringBase::AtomicExpansionKind::None;

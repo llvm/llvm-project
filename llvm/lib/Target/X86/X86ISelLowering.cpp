@@ -33650,6 +33650,10 @@ void X86TargetLowering::emitExpandAtomicRMW(AtomicRMWInst *AI) const {
 
 TargetLowering::AtomicExpansionKind
 X86TargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const {
+  // Split elementwise operations that do not fit in a single atomic access.
+  if (isOversizedElementwiseRMW(AI))
+    return AtomicExpansionKind::Expand;
+
   unsigned NativeWidth = Subtarget.is64Bit() ? 64 : 32;
   unsigned Size = AI->getDataLayout().getTypeSizeInBits(AI->getType());
 
