@@ -235,6 +235,24 @@ Expected<unsigned> BitstreamCursor::skipRecord(unsigned AbbrevID) {
 Expected<unsigned> BitstreamCursor::readRecord(unsigned AbbrevID,
                                                SmallVectorImpl<uint64_t> &Vals,
                                                StringRef *Blob) {
+  // To append a known number of elements to Vals, we use this helper lambda to
+  // do resize once and copy the elements in. This saves us the per-element
+  // overhead of push_back like capacity check, vector size update, etc.
+  auto ReadElements = [&](uint32_t NumElts, auto &&ReadOneElement) -> Error {
+    const size_t OldSize = Vals.size();
+    Vals.resize_for_overwrite(OldSize + NumElts);
+    uint64_t *Out = Vals.data() + OldSize;
+    for (uint32_t Idx = 0; Idx != NumElts; ++Idx) {
+      if (auto MaybeVal = ReadOneElement())
+        Out[Idx] = *MaybeVal;
+      else {
+        Vals.truncate(OldSize + Idx);
+        return MaybeVal.takeError();
+      }
+    }
+    return Error::success();
+  };
+
   if (AbbrevID == bitc::UNABBREV_RECORD) {
     Expected<uint32_t> MaybeCode = ReadVBR(6);
     if (!MaybeCode)
@@ -248,13 +266,8 @@ Expected<unsigned> BitstreamCursor::readRecord(unsigned AbbrevID,
     uint32_t NumElts = MaybeNumElts.get();
     if (!isSizePlausible(NumElts))
       return error("Size is not plausible");
-    Vals.reserve(Vals.size() + NumElts);
-
-    for (unsigned i = 0; i != NumElts; ++i)
-      if (Expected<uint64_t> MaybeVal = ReadVBR64(6))
-        Vals.push_back(MaybeVal.get());
-      else
-        return MaybeVal.takeError();
+    if (Error Err = ReadElements(NumElts, [&] { return ReadVBR64(6); }))
+      return Err;
     return Code;
   }
 
@@ -305,7 +318,6 @@ Expected<unsigned> BitstreamCursor::readRecord(unsigned AbbrevID,
       uint32_t NumElts = MaybeNumElts.get();
       if (!isSizePlausible(NumElts))
         return error("Size is not plausible");
-      Vals.reserve(Vals.size() + NumElts);
 
       // Get the element encoding.
       if (i + 2 != e)
@@ -319,28 +331,27 @@ Expected<unsigned> BitstreamCursor::readRecord(unsigned AbbrevID,
       switch (EltEnc.getEncoding()) {
       default:
         return error("Array element type can't be an Array or a Blob");
-      case BitCodeAbbrevOp::Fixed:
-        for (; NumElts; --NumElts)
-          if (Expected<SimpleBitstreamCursor::word_t> MaybeVal =
-                  Read((unsigned)EltEnc.getEncodingData()))
-            Vals.push_back(MaybeVal.get());
-          else
-            return MaybeVal.takeError();
+      case BitCodeAbbrevOp::Fixed: {
+        const unsigned Width = (unsigned)EltEnc.getEncodingData();
+        if (Error Err = ReadElements(NumElts, [&] { return Read(Width); }))
+          return Err;
         break;
-      case BitCodeAbbrevOp::VBR:
-        for (; NumElts; --NumElts)
-          if (Expected<uint64_t> MaybeVal =
-                  ReadVBR64((unsigned)EltEnc.getEncodingData()))
-            Vals.push_back(MaybeVal.get());
-          else
-            return MaybeVal.takeError();
+      }
+      case BitCodeAbbrevOp::VBR: {
+        const unsigned Width = (unsigned)EltEnc.getEncodingData();
+        if (Error Err = ReadElements(NumElts, [&] { return ReadVBR64(Width); }))
+          return Err;
         break;
+      }
       case BitCodeAbbrevOp::Char6:
-        for (; NumElts; --NumElts)
-          if (Expected<SimpleBitstreamCursor::word_t> MaybeVal = Read(6))
-            Vals.push_back(BitCodeAbbrevOp::DecodeChar6(MaybeVal.get()));
-          else
-            return MaybeVal.takeError();
+        if (Error Err = ReadElements(NumElts, [&]() -> Expected<uint64_t> {
+              auto MaybeVal = Read(6);
+              if (!MaybeVal)
+                return MaybeVal.takeError();
+              return BitCodeAbbrevOp::DecodeChar6(*MaybeVal);
+            }))
+          return Err;
+        break;
       }
       continue;
     }
