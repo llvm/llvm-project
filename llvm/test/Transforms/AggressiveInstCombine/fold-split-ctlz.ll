@@ -275,7 +275,7 @@ declare void @use_i32(i32)
 ; (i8 instead of i32) does not check all upper 32 bits, so must NOT be folded.
 define i32 @split_ctlz_select_narrow_trunc_hi_i8(i64 %val) {
 ; CHECK-LABEL: @split_ctlz_select_narrow_trunc_hi_i8(
-; CHECK-NEXT:  entry:
+
 ; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[VAL:%.*]], 32
 ; CHECK-NEXT:    [[HI8:%.*]] = trunc i64 [[SHR]] to i8
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[HI8]], 0
@@ -287,7 +287,7 @@ define i32 @split_ctlz_select_narrow_trunc_hi_i8(i64 %val) {
 ; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[LO_PLUS]], i32 [[CTLZ_HI]]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
-entry:
+
   %shr = lshr i64 %val, 32
   %hi8 = trunc i64 %shr to i8
   %cmp = icmp eq i8 %hi8, 0
@@ -304,7 +304,7 @@ entry:
 ; must NOT be folded.
 define i32 @split_ctlz_select_narrow_trunc_hi_i31(i64 %val) {
 ; CHECK-LABEL: @split_ctlz_select_narrow_trunc_hi_i31(
-; CHECK-NEXT:  entry:
+
 ; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[VAL:%.*]], 32
 ; CHECK-NEXT:    [[HI31:%.*]] = trunc i64 [[SHR]] to i31
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i31 [[HI31]], 0
@@ -316,7 +316,7 @@ define i32 @split_ctlz_select_narrow_trunc_hi_i31(i64 %val) {
 ; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[LO_PLUS]], i32 [[CTLZ_HI]]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
-entry:
+
   %shr = lshr i64 %val, 32
   %hi31 = trunc i64 %shr to i31
   %cmp = icmp eq i31 %hi31, 0
@@ -332,7 +332,7 @@ entry:
 ; Negative test: icmp ne on a narrower truncation must NOT be folded.
 define i32 @split_ctlz_select_narrow_trunc_hi_ne(i64 %val) {
 ; CHECK-LABEL: @split_ctlz_select_narrow_trunc_hi_ne(
-; CHECK-NEXT:  entry:
+
 ; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[VAL:%.*]], 32
 ; CHECK-NEXT:    [[HI8:%.*]] = trunc i64 [[SHR]] to i8
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[HI8]], 0
@@ -344,7 +344,7 @@ define i32 @split_ctlz_select_narrow_trunc_hi_ne(i64 %val) {
 ; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[CTLZ_HI]], i32 [[LO_PLUS]]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
-entry:
+
   %shr = lshr i64 %val, 32
   %hi8 = trunc i64 %shr to i8
   %cmp = icmp ne i8 %hi8, 0
@@ -361,12 +361,12 @@ entry:
 ; 32 upper bits of %val because lshr by 32 already zeroes the top 32 bits.
 define i32 @split_ctlz_select_wide_trunc_hi_i48(i64 %val) {
 ; CHECK-LABEL: @split_ctlz_select_wide_trunc_hi_i48(
-; CHECK-NEXT:  entry:
+
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[VAL:%.*]], i1 false)
 ; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[TMP0]] to i32
 ; CHECK-NEXT:    ret i32 [[TMP1]]
 ;
-entry:
+
   %shr = lshr i64 %val, 32
   %hi48 = trunc i64 %shr to i48
   %cmp = icmp eq i48 %hi48, 0
