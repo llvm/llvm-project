@@ -44,6 +44,23 @@ endif()
 
 add_library(orc-rt-connect-tcp-objects OBJECT ${ORC_RT_CONNECT_TCP_SOURCES})
 
+target_sources(orc-rt-connect-tcp-objects
+  PRIVATE
+    FILE_SET private_headers
+    TYPE HEADERS
+    BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
+    FILES
+      TCPConnectorHelpers.h
+)
+if (ORC_RT_TARGET_POSIX)
+  target_sources(orc-rt-connect-tcp-objects
+    PRIVATE
+      FILE_SET private_headers
+      FILES
+        host/posix/TCPSocket.h
+  )
+endif()
+
 set_target_properties(orc-rt-connect-tcp-objects PROPERTIES
   POSITION_INDEPENDENT_CODE ${ORC_RT_ENABLE_PIC}
   C_VISIBILITY_PRESET hidden
@@ -51,7 +68,9 @@ set_target_properties(orc-rt-connect-tcp-objects PROPERTIES
   VISIBILITY_INLINES_HIDDEN ON
 )
 
-target_link_libraries(orc-rt-connect-tcp-objects PUBLIC orc-rt-headers)
+target_link_libraries(orc-rt-connect-tcp-objects
+  PUBLIC orc-rt-support-headers
+  PRIVATE orc-rt-internal-headers)
 
 # Apply RTTI and exceptions compile flags
 target_compile_options(orc-rt-connect-tcp-objects
@@ -62,12 +81,6 @@ target_compile_options(orc-rt-connect-tcp-objects
 add_library(orc-rt-connect-tcp ${ORC_RT_BEDROCK_LIBRARY_TYPE})
 
 target_link_libraries(orc-rt-connect-tcp
-  PUBLIC orc-rt-headers orc-rt-connect-socket
+  PUBLIC orc-rt-connect-socket
   PRIVATE $<BUILD_INTERFACE:orc-rt-connect-tcp-objects>)
-
-# TODO: Use common runtimes infrastructure for output and install paths
-install(TARGETS orc-rt-connect-tcp
-  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-          COMPONENT OrcRT_Development
-  PUBLIC_HEADER DESTINATION include COMPONENT OrcRT_Development
-)
+set_property(GLOBAL APPEND PROPERTY ORC_RT_INSTALL_TARGETS orc-rt-connect-tcp)

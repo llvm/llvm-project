@@ -23,7 +23,8 @@ function(add_orc_rt_unittest test_name)
   # root of this directory, so tests in the layer subdirectories can include
   # them by bare name.
   target_include_directories(${test_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-  target_link_libraries(${test_name} PRIVATE ${ARG_LINK_LIBS})
+  target_link_libraries(${test_name}
+    PRIVATE orc-rt-internal-headers ${ARG_LINK_LIBS})
 endfunction()
 
 if (ORC_RT_TARGET_POSIX)

@@ -181,9 +181,23 @@ if (ORC_RT_INCLUDE_DOCS)
   add_subdirectory(docs)
 endif()
 
-add_subdirectory(include)
 add_subdirectory(lib)
 add_subdirectory(tools)
+add_subdirectory(include)
+
+get_property(ORC_RT_INSTALL_TARGETS GLOBAL PROPERTY ORC_RT_INSTALL_TARGETS)
+# TODO: Use common runtimes infrastructure for output and install paths
+install(TARGETS ${ORC_RT_INSTALL_TARGETS}
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+          COMPONENT OrcRT_Development
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+          COMPONENT OrcRT_Development
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+          COMPONENT OrcRT_Development
+  FILE_SET HEADERS
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+          COMPONENT OrcRT_Development
+)
 
 if(ORC_RT_INCLUDE_TESTS)
   add_subdirectory(test)
