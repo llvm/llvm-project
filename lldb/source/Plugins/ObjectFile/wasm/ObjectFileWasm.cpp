@@ -301,6 +301,7 @@ ObjectFileWasm::ObjectFileWasm(const ModuleSP &module_sp,
                                offset_t offset, offset_t length)
     : ObjectFile(module_sp, file, offset, length, extractor_sp, data_offset),
       m_arch("wasm32") {
+  m_data_nsp->SetByteOrder(GetByteOrder());
   m_data_nsp->SetAddressByteSize(4);
 }
 
@@ -309,7 +310,8 @@ ObjectFileWasm::ObjectFileWasm(const lldb::ModuleSP &module_sp,
                                const lldb::ProcessSP &process_sp,
                                lldb::addr_t header_addr)
     : ObjectFile(module_sp, process_sp, header_addr,
-                 std::make_shared<DataExtractor>(header_data_sp)),
+                 std::make_shared<DataExtractor>(
+                     header_data_sp, eByteOrderLittle, /*addr_size=*/4)),
       m_arch("wasm32") {}
 
 bool ObjectFileWasm::ParseHeader() {
