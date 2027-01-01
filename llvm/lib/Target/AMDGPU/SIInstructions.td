@@ -1305,6 +1305,14 @@ multiclass SI_SPILL_SGPR <RegisterClass sgpr_class> {
       let mayLoad = 0;
     }
 
+    // The opcode describes the original tuple. The source operand can be a
+    // subregister, and its size is the number of bytes written at the offset.
+    def _SAVE_OFFSET : PseudoInstSI<
+      (outs), (ins unknown:$data, i32imm:$addr, i32imm:$offset)> {
+      let mayStore = 1;
+      let mayLoad = 0;
+    }
+
     def _CFI_SAVE : PseudoInstSI<(outs), (ins sgpr_class:$data, i32imm:$addr)> {
       let mayStore = 1;
       let mayLoad = 0;
@@ -1337,6 +1345,15 @@ defm SI_SPILL_S352 : SI_SPILL_SGPR <SReg_352>;
 defm SI_SPILL_S384 : SI_SPILL_SGPR <SReg_384>;
 defm SI_SPILL_S512 : SI_SPILL_SGPR <SReg_512>;
 defm SI_SPILL_S1024 : SI_SPILL_SGPR <SReg_1024>;
+
+// Save one word in its original position in a tuple's shared spill slot.
+// Modeled as a pure store (mayLoad = 0). The fallback expansion with no SGPR to
+// save EXEC reload-preserves the slot's other words internally, but writes them
+// back unchanged, so there is no externally visible load.
+let UseNamedOperandTable = 1, Spill = 1, SALU = 1, Uses = [EXEC],
+    mayStore = 1, mayLoad = 0 in
+def SI_SPILL_S32_SAVE_PARTIAL : PseudoInstSI<
+  (outs), (ins SReg_32:$data, i32imm:$addr, i32imm:$offset)>;
 
 let Spill = 1, VALU = 1, isConvergent = 1, isMoveReg = 1 in {
 def SI_SPILL_S32_TO_VGPR : PseudoInstSI <(outs VGPR_32:$vdst),

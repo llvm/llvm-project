@@ -22,6 +22,7 @@
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
 #define DEBUG_TYPE "amdgpu-si-register-info"
@@ -83,6 +84,8 @@ struct SGPRSpillBuilder {
   MachineBasicBlock::iterator MI;
   ArrayRef<int16_t> SplitParts;
   unsigned NumSubRegs;
+  unsigned FirstLane = 0;
+  bool IsPartial = false;
   bool IsKill;
   const DebugLoc &DL;
 
@@ -127,6 +130,13 @@ struct SGPRSpillBuilder {
     const TargetRegisterClass *RC = TRI.getPhysRegBaseClass(SuperReg);
     SplitParts = TRI.getRegSplitParts(RC, EltSize);
     NumSubRegs = SplitParts.empty() ? 1 : SplitParts.size();
+    if (auto Offset = TII.getSGPRSpillStoreOffset(*MI)) {
+      IsPartial = true;
+      assert(*Offset >= 0 && *Offset % EltSize == 0 &&
+             *Offset / EltSize + NumSubRegs <= 32 &&
+             "Invalid partial SGPR spill");
+      FirstLane = *Offset / EltSize;
+    }
 
     if (IsWave32) {
       ExecReg = AMDGPU::EXEC_LO;
@@ -148,6 +158,7 @@ struct SGPRSpillBuilder {
     Data.PerVGPR = IsWave32 ? 32 : 64;
     Data.NumVGPRs = (NumSubRegs + (Data.PerVGPR - 1)) / Data.PerVGPR;
     Data.VGPRLanes = (1LL << std::min(Data.PerVGPR, NumSubRegs)) - 1LL;
+    Data.VGPRLanes <<= FirstLane;
     return Data;
   }
 
@@ -1290,6 +1301,7 @@ static unsigned getNumSubRegsForSpillOp(const MachineInstr &MI,
   case AMDGPU::SI_SPILL_AV64_CFI_SAVE:
   case AMDGPU::SI_SPILL_AV64_RESTORE:
     return 2;
+  case AMDGPU::SI_SPILL_S32_SAVE_PARTIAL:
   case AMDGPU::SI_SPILL_S32_SAVE:
   case AMDGPU::SI_SPILL_S32_CFI_SAVE:
   case AMDGPU::SI_SPILL_S32_RESTORE:
@@ -2137,6 +2149,47 @@ void SIRegisterInfo::buildVGPRSpillLoadStore(SGPRSpillBuilder &SB, int Index,
   }
 }
 
+static SmallVector<MachineInstr *, 8>
+collectAdjacentSGPRSpills(MachineBasicBlock::iterator Last, int FI,
+                          unsigned &FirstWord, const SIInstrInfo &TII,
+                          const SIRegisterInfo &TRI) {
+  SmallVector<MachineInstr *, 8> Spills;
+  int64_t SlotBytes = Last->getMF()->getFrameInfo().getObjectSize(FI);
+  uint32_t Words = 0;
+  unsigned NumWords = 0;
+
+  // PEI lowers frame indices backwards. Collect the maximal consecutive run
+  // ending at Last, even if its stores are scheduled out of word order.
+  for (auto I = Last;; --I) {
+    auto ByteOffset = TII.getSGPRSpillStoreOffset(*I);
+    if (!ByteOffset || *ByteOffset < 0 || *ByteOffset % 4 || I->isBundled() ||
+        I->getFlags() || I->getNumOperands() != 5 || !I->hasOneMemOperand())
+      break;
+    const MachineOperand &Src = I->getOperand(0);
+    const MachineMemOperand &MMO = **I->memoperands_begin();
+    int64_t Word = *ByteOffset / 4;
+    if (!Src.getReg().isPhysical() || !Src.readsReg() || Src.getSubReg() ||
+        TRI.getSpillSize(*TRI.getPhysRegBaseClass(Src.getReg())) != 4 ||
+        !I->getOperand(1).isFI() || I->getOperand(1).getIndex() != FI ||
+        Word >= 32 || 4 * (Word + 1) > SlotBytes ||
+        !I->getOperand(3).isIdenticalTo(Last->getOperand(3)) ||
+        !I->getOperand(4).isIdenticalTo(Last->getOperand(4)) ||
+        !MMO.isUnordered() || MMO.getFlags() != MachineMemOperand::MOStore)
+      break;
+
+    uint32_t Bit = uint32_t{1} << Word;
+    if (Words & Bit)
+      break;
+    Words |= Bit;
+    Spills.push_back(&*I);
+    isShiftedMask_32(Words, FirstWord, NumWords);
+    if (I == Last->getParent()->begin())
+      break;
+  }
+  Spills.resize(NumWords);
+  return Spills;
+}
+
 bool SIRegisterInfo::spillSGPR(MachineBasicBlock::iterator MI, int Index,
                                RegScavenger *RS, SlotIndexes *Indexes,
                                LiveIntervals *LIS, bool OnlyToVGPR,
@@ -2164,7 +2217,7 @@ bool SIRegisterInfo::spillSGPR(MachineBasicBlock::iterator MI, int Index,
     // VGPR lanes (mapped from spill stack slot) may be shared for SGPR
     // spills of different sizes. This accounts for number of VGPR lanes alloted
     // equal to the largest SGPR being spilled in them.
-    assert(SB.NumSubRegs <= VGPRSpills.size() &&
+    assert(SB.FirstLane + SB.NumSubRegs <= VGPRSpills.size() &&
            "Num of SGPRs spilled should be less than or equal to num of "
            "the VGPR lanes.");
 
@@ -2173,7 +2226,7 @@ bool SIRegisterInfo::spillSGPR(MachineBasicBlock::iterator MI, int Index,
           SB.NumSubRegs == 1
               ? SB.SuperReg
               : Register(getSubReg(SB.SuperReg, SB.SplitParts[i]));
-      SpilledReg Spill = VGPRSpills[i];
+      SpilledReg Spill = VGPRSpills[SB.FirstLane + i];
 
       bool IsFirstSubreg = i == 0;
       bool IsLastSubreg = i == SB.NumSubRegs - 1;
@@ -2224,6 +2277,19 @@ bool SIRegisterInfo::spillSGPR(MachineBasicBlock::iterator MI, int Index,
       // it are fixed.
     }
   } else {
+    SmallVector<MachineInstr *, 8> Spills;
+    if (SB.IsPartial && SB.NumSubRegs == 1)
+      Spills =
+          collectAdjacentSGPRSpills(MI, Index, SB.FirstLane, SB.TII, *this);
+    bool IsBatch = Spills.size() > 1;
+    if (IsBatch) {
+      SB.NumSubRegs = Spills.size();
+      SB.IsPartial =
+          SB.FirstLane != 0 || SB.NumSubRegs * SB.EltSize !=
+                                   SB.MF.getFrameInfo().getObjectSize(Index);
+      for (const MachineInstr *Spill : Spills)
+        RS->setRegUsed(Spill->getOperand(0).getReg());
+    }
     SB.prepare();
 
     // SubReg carries the "Kill" flag when SubReg == SB.SuperReg.
@@ -2235,20 +2301,38 @@ bool SIRegisterInfo::spillSGPR(MachineBasicBlock::iterator MI, int Index,
     for (unsigned Offset = 0; Offset < PVD.NumVGPRs; ++Offset) {
       RegState TmpVGPRFlags = RegState::Undef;
 
+      // Without a register to save EXEC, readWriteTmpVGPR transfers every
+      // wave lane. Preserve the other slot words in the temporary VGPR before
+      // replacing the selected words. This uses the existing emergency-spill
+      // machinery, rather than allocating a second SGPR tuple.
+      if (SB.IsPartial && !SB.SavedExecReg) {
+        SB.readWriteTmpVGPR(Offset, /*IsLoad=*/true);
+        TmpVGPRFlags = {};
+      }
+
       // Write sub registers into the VGPR
       for (unsigned i = Offset * PVD.PerVGPR,
                     e = std::min((Offset + 1) * PVD.PerVGPR, SB.NumSubRegs);
            i < e; ++i) {
-        Register SubReg =
-            SB.NumSubRegs == 1
-                ? SB.SuperReg
-                : Register(getSubReg(SB.SuperReg, SB.SplitParts[i]));
+        const MachineInstr *Spill =
+            IsBatch ? Spills[SB.NumSubRegs - 1 - i] : nullptr;
+        Register SubReg = SB.SuperReg;
+        RegState KillState = SubKillState;
+        unsigned Lane = (SB.FirstLane + i) % PVD.PerVGPR;
+        if (Spill) {
+          const MachineOperand &Src = Spill->getOperand(0);
+          SubReg = Src.getReg();
+          KillState = getKillRegState(Src.isKill());
+          Lane = *SB.TII.getSGPRSpillStoreOffset(*Spill) / SB.EltSize;
+        } else if (SB.NumSubRegs > 1) {
+          SubReg = getSubReg(SB.SuperReg, SB.SplitParts[i]);
+        }
 
         MachineInstrBuilder WriteLane =
-            BuildMI(*SB.MBB, MI, SB.DL,
+            BuildMI(*SB.MBB, MI, Spill ? Spill->getDebugLoc() : SB.DL,
                     SB.TII.get(AMDGPU::SI_SPILL_S32_TO_VGPR), SB.TmpVGPR)
-                .addReg(SubReg, SubKillState)
-                .addImm(i % PVD.PerVGPR)
+                .addReg(SubReg, KillState)
+                .addImm(Lane)
                 .addReg(SB.TmpVGPR, TmpVGPRFlags);
         TmpVGPRFlags = {};
 
@@ -2261,7 +2345,7 @@ bool SIRegisterInfo::spillSGPR(MachineBasicBlock::iterator MI, int Index,
 
         // There could be undef components of a spilled super register.
         // TODO: Can we detect this and skip the spill?
-        if (SB.NumSubRegs > 1) {
+        if (!Spill && SB.NumSubRegs > 1) {
           // The last implicit use of the SB.SuperReg carries the "Kill" flag.
           RegState SuperKillState = {};
           if (i + 1 == SB.NumSubRegs)
@@ -2287,6 +2371,9 @@ bool SIRegisterInfo::spillSGPR(MachineBasicBlock::iterator MI, int Index,
     }
 
     SB.restore();
+    if (IsBatch)
+      for (MachineInstr *Spill : drop_begin(Spills))
+        Spill->eraseFromParent();
   }
 
   MI->eraseFromParent();
@@ -2455,6 +2542,9 @@ bool SIRegisterInfo::spillEmergencySGPR(MachineBasicBlock::iterator MI,
 bool SIRegisterInfo::eliminateSGPRToVGPRSpillFrameIndex(
     MachineBasicBlock::iterator MI, int FI, RegScavenger *RS,
     SlotIndexes *Indexes, LiveIntervals *LIS, bool SpillToPhysVGPRLane) const {
+  if (ST.getInstrInfo()->getSGPRSpillStoreOffset(*MI))
+    return spillSGPR(MI, FI, RS, Indexes, LIS, true, SpillToPhysVGPRLane);
+
   bool NeedsCFI = false;
   switch (MI->getOpcode()) {
   case AMDGPU::SI_SPILL_S1024_CFI_SAVE:
@@ -2544,6 +2634,9 @@ bool SIRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator MI,
 
   MachineOperand *FIOp = &MI->getOperand(FIOperandNum);
   int Index = MI->getOperand(FIOperandNum).getIndex();
+  if (TII->getSGPRSpillStoreOffset(*MI))
+    return spillSGPR(MI, Index, RS, nullptr, nullptr,
+                     FrameInfo.getStackID(Index) == TargetStackID::SGPRSpill);
 
   Register FrameReg = FrameInfo.isFixedObjectIndex(Index) && hasBasePointer(*MF)
                           ? getBaseRegister()

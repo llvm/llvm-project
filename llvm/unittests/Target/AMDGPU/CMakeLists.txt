@@ -32,9 +32,11 @@ add_llvm_target_unittest(AMDGPUTests
   InstSizes.cpp
   LiveRegUnits.cpp
   PALMetadata.cpp
+  PartialSpillTest.cpp
   RCIUpdateReservedRegsTest.cpp
   UniformityAnalysisTest.cpp
   MFMACoExecRules.cpp
   PkF32OpSelCommute.cpp
+  RegSplitParts.cpp
   VGPRAsMemory.cpp
   )
