@@ -49,6 +49,13 @@ llvm.func @get_vector_scale() -> i64 {
   llvm.return %0 : i64
 }
 
+// CHECK-LABEL: define i32 @get_vector_scale_i32()
+llvm.func @get_vector_scale_i32() -> i32 {
+  // CHECK: call i32 @llvm.vscale.i32()
+  %0 = "llvm.intr.vscale"() : () -> i32
+  llvm.return %0 : i32
+}
+
 // TODO: Delete the following - every op contained in this function is already
 // tested separately.
 // CHECK-LABEL: define void @memcopy
