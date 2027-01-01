@@ -549,6 +549,15 @@ bool SSAIfConv::canConvertIf(MachineBasicBlock *MBB, bool Predicate) {
     }
   }
 
+  // A side block's terminators are deleted with it rather than speculated or
+  // predicated, which is only right for branches to the tail, and not for an
+  // INLINEASM_BR, which also runs its asm.
+  if ((TBB != Tail && TBB->getInlineAsmBr()) ||
+      (FBB != Tail && FBB->getInlineAsmBr())) {
+    LLVM_DEBUG(dbgs() << "A side block has an INLINEASM_BR.\n");
+    return false;
+  }
+
   // Check that the conditional instructions can be speculated.
   InsertAfter.clear();
   ClobberedRegUnits.reset();
