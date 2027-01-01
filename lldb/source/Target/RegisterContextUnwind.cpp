@@ -464,13 +464,14 @@ void RegisterContextUnwind::InitializeNonZerothFrame() {
       }
     }
 
-    if (abi_sp) {
+    // Not every ABI has a default unwind plan.
+    if (UnwindPlanSP default_unwind_plan_sp =
+            abi_sp ? abi_sp->CreateDefaultUnwindPlan() : nullptr) {
       m_fast_unwind_plan_sp.reset();
-      m_full_unwind_plan_sp = abi_sp->CreateDefaultUnwindPlan();
-      assert(((!m_full_unwind_plan_sp ||
-               m_full_unwind_plan_sp->GetRowCount() == 0 ||
-               m_full_unwind_plan_sp->GetRowAtIndex(0)
-                   ->GetUnspecifiedRegistersAreUndefined())) &&
+      m_full_unwind_plan_sp = default_unwind_plan_sp;
+      assert((m_full_unwind_plan_sp->GetRowCount() == 0 ||
+              m_full_unwind_plan_sp->GetRowAtIndex(0)
+                  ->GetUnspecifiedRegistersAreUndefined()) &&
              "Default UnwindPlan must set "
              "UnspecifiedRegistersAreUndefined to true");
       if (m_frame_type != eSkipFrame) // don't override eSkipFrame
