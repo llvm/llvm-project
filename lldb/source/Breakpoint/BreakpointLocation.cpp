@@ -10,9 +10,11 @@
 #include "lldb/Breakpoint/BreakpointID.h"
 #include "lldb/Breakpoint/BreakpointResolver.h"
 #include "lldb/Breakpoint/BreakpointResolverScripted.h"
+#include "lldb/Breakpoint/BreakpointSite.h"
 #include "lldb/Breakpoint/StoppointCallbackContext.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
+#include "lldb/Core/Section.h"
 #include "lldb/Expression/DiagnosticManager.h"
 #include "lldb/Expression/ExpressionVariable.h"
 #include "lldb/Expression/UserExpression.h"
@@ -613,7 +615,83 @@ llvm::Error BreakpointLocation::ClearBreakpointSite() {
     m_bp_site_sp->RemoveConstituent(GetBreakpoint().GetID(), GetID());
 
   m_bp_site_sp.reset();
+  ClearIndirectTarget();
   return llvm::Error::success();
+}
+
+void BreakpointLocation::RecordIndirectTarget(addr_t resolver_addr,
+                                              const Address &symbol_address,
+                                              addr_t opcode_addr) {
+  Target &target = GetTarget();
+  Address implementation;
+  if (!target.ResolveLoadAddress(opcode_addr, implementation) ||
+      implementation.GetProcessAddress(&target) !=
+          ProcessAddress(opcode_addr)) {
+    // An explicit child mapping can hide a sibling or match an address
+    // that the child no longer covers through its parent.
+    implementation.Clear();
+    for (SectionSP section = symbol_address.GetSection(); section;
+         section = section->GetParent()) {
+      const ProcessAddress base = section->GetLoadBaseProcessAddress(&target);
+      if (!base.IsInDefaultAddressSpace() ||
+          base.GetValue() == LLDB_INVALID_ADDRESS ||
+          opcode_addr < base.GetValue())
+        continue;
+      const addr_t offset = opcode_addr - base.GetValue();
+      if (offset >= section->GetByteSize())
+        continue;
+      section->ResolveContainedAddress(offset, implementation);
+      break;
+    }
+  }
+
+  m_indirect_target = std::make_unique<IndirectTarget>(
+      IndirectTarget{resolver_addr, implementation});
+}
+
+BreakpointLocation::SiteChange
+BreakpointLocation::GetSiteChange(const Section *section) const {
+  if (!m_bp_site_sp)
+    return SiteChange::Keep;
+
+  auto affected = [section](const Address &address) {
+    if (!section)
+      return true;
+    SectionSP addr_section = address.GetSection();
+    return addr_section && addr_section->IsDescendant(section);
+  };
+
+  Target &target = m_owner.GetTarget();
+
+  // A child can inherit its parent's mapping or fall back to its own.
+  // For an indirect function the location names the resolver, while the
+  // site belongs to the implementation, possibly in a different section.
+  if (affected(m_address)) {
+    const bool indirect = ShouldResolveIndirectFunctions();
+    const ProcessAddress addr =
+        indirect ? m_address.GetProcessAddress(&target)
+                 : m_address.GetOpcodeProcessAddress(&target);
+    const ProcessAddress old_addr =
+        IsIndirect() ? ProcessAddress(m_indirect_target->resolver_addr)
+                     : m_bp_site_sp->GetProcessAddress();
+    if (addr != old_addr || indirect != IsIndirect() ||
+        (IsIndirect() && m_indirect_target->implementation_changed)) {
+      if (addr.GetValue() == LLDB_INVALID_ADDRESS ||
+          (indirect && !addr.IsInDefaultAddressSpace()))
+        return SiteChange::Remove;
+      return SiteChange::Move;
+    }
+  }
+
+  // Re-running an unchanged resolver would reuse its cached implementation.
+  // The recorded offset already identifies the opcode. A deleted section
+  // retains its offset but no longer has a process address.
+  if (IsIndirect() && m_indirect_target->implementation.IsValid() &&
+      affected(m_indirect_target->implementation) &&
+      m_indirect_target->implementation.GetProcessAddress(&target) !=
+          m_bp_site_sp->GetProcessAddress())
+    return SiteChange::Remove;
+  return SiteChange::Keep;
 }
 
 void BreakpointLocation::GetDescription(Stream *s,
@@ -879,7 +957,13 @@ void BreakpointLocation::SwapLocation(BreakpointLocationSP swap_from) {
   m_should_resolve_indirect_functions =
       swap_from->m_should_resolve_indirect_functions;
   m_is_reexported = swap_from->m_is_reexported;
-  m_is_indirect = swap_from->m_is_indirect;
+
+  // Keep the installed site and its target together. A replacement can
+  // reuse the resolver address yet select a different implementation.
+  if (IsIndirect() && swap_from->IsIndirect())
+    m_indirect_target->implementation_changed =
+        m_bp_site_sp != swap_from->m_bp_site_sp;
+
   m_dil_expr_tree.reset();
   m_user_expression_sp.reset();
   m_condition_hash = 0;

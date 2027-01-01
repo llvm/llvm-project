@@ -1760,29 +1760,40 @@ static bool ShouldShowError(Process &process) {
   llvm_unreachable("unhandled process state");
 }
 
-static ProcessAddress
-ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
-  // Reset the IsIndirect flag here, in case the location changes from pointing
-  // from an indirect symbol to a regular symbol.
-  constituent.SetIsIndirect(false);
+namespace {
+struct IndirectResolution {
+  addr_t resolver_addr = LLDB_INVALID_ADDRESS;
+  Address symbol_address;
+};
 
+struct ConstituentLoadAddress {
+  ProcessAddress load_addr;
+  std::optional<IndirectResolution> indirect;
+};
+} // namespace
+
+static ConstituentLoadAddress
+ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
   Target &target = proc.GetTarget();
 
   if (!constituent.ShouldResolveIndirectFunctions())
-    return constituent.GetAddress().GetOpcodeProcessAddress(&target);
+    return {constituent.GetAddress().GetOpcodeProcessAddress(&target),
+            std::nullopt};
 
   const Symbol *symbol =
       constituent.GetAddress().CalculateSymbolContextSymbol();
   if (!symbol || !symbol->IsIndirect())
-    return constituent.GetAddress().GetOpcodeProcessAddress(&target);
+    return {constituent.GetAddress().GetOpcodeProcessAddress(&target),
+            std::nullopt};
 
   // An indirect symbol is involved. Resolving it calls a function in the
   // inferior, which returns a bare address. That only names an address in the
   // default address space.
-  if (!constituent.GetAddress()
-           .GetProcessAddress(&target)
-           .IsInDefaultAddressSpace())
-    return LLDB_INVALID_ADDRESS;
+  const ProcessAddress resolver_addr =
+      constituent.GetAddress().GetProcessAddress(&target);
+  if (resolver_addr.GetValue() == LLDB_INVALID_ADDRESS ||
+      !resolver_addr.IsInDefaultAddressSpace())
+    return {LLDB_INVALID_ADDRESS, std::nullopt};
 
   Status error;
   Address symbol_address = symbol->GetAddress();
@@ -1797,12 +1808,12 @@ ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
         error.AsCString() ? error.AsCString() : "unknown error");
     // FIXME: ShouldShowError must only guard the error message.
     // FIXME: Use diagnostics instead of printing "warning" to the async output.
-    return LLDB_INVALID_ADDRESS;
+    return {LLDB_INVALID_ADDRESS, std::nullopt};
   }
 
-  Address resolved_address(load_addr);
-  constituent.SetIsIndirect(true);
-  return resolved_address.GetOpcodeLoadAddress(&target);
+  const addr_t opcode_addr = Address(load_addr).GetOpcodeLoadAddress(&target);
+  return {opcode_addr,
+          IndirectResolution{resolver_addr.GetValue(), symbol_address}};
 }
 
 llvm::Error Process::FlushDelayedBreakpoints() {
@@ -1837,17 +1848,28 @@ llvm::Error Process::UpdateBreakpointSites(
 lldb::break_id_t
 Process::CreateBreakpointSite(const BreakpointLocationSP &constituent,
                               bool use_hardware) {
-  const ProcessAddress load_addr =
+  const ConstituentLoadAddress resolved =
       ComputeConstituentLoadAddress(*constituent, *this);
+  const ProcessAddress load_addr = resolved.load_addr;
 
   if (load_addr.GetValue() == LLDB_INVALID_ADDRESS)
     return LLDB_INVALID_BREAK_ID;
+
+  auto record_target = [&]() {
+    if (resolved.indirect)
+      constituent->RecordIndirectTarget(resolved.indirect->resolver_addr,
+                                        resolved.indirect->symbol_address,
+                                        load_addr.GetValue());
+    else
+      constituent->ClearIndirectTarget();
+  };
 
   // Look up this breakpoint site.  If it exists, then add this new
   // constituent, otherwise create a new breakpoint site and add it.
   if (BreakpointSiteSP bp_site_sp =
           m_breakpoint_site_list.FindByAddress(load_addr)) {
     bp_site_sp->AddConstituent(constituent);
+    record_target();
     constituent->SetBreakpointSite(bp_site_sp);
     return bp_site_sp->GetID();
   }
@@ -1863,6 +1885,7 @@ Process::CreateBreakpointSite(const BreakpointLocationSP &constituent,
   auto error = Status::FromError(ExecuteBreakpointSiteAction(
       *bp_site_sp, BreakpointAction::Enable, forbid_delay));
   if (error.Success()) {
+    record_target();
     constituent->SetBreakpointSite(bp_site_sp);
     return m_breakpoint_site_list.Add(bp_site_sp);
   }

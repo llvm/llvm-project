@@ -7,9 +7,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "lldb/Target/Memory.h"
+#include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
 #include "Plugins/ObjectFile/Mach-O/ObjectFileMachO.h"
 #include "Plugins/Platform/MacOSX/PlatformMacOSX.h"
 #include "Plugins/Platform/MacOSX/PlatformRemoteMacOSX.h"
+#include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
 #include "lldb/Breakpoint/Breakpoint.h"
@@ -29,6 +31,7 @@
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/DataBufferHeap.h"
 #include "lldb/Utility/DataExtractor.h"
+#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 #include <cstdint>
@@ -2160,8 +2163,19 @@ public:
   // A cached read would reach DoReadMemory at the start of a cache line.
   bool ShouldUseMemoryCache(const ProcessAddress &) override { return false; }
 
+  addr_t ResolveIndirectFunction(const Address *, Status &) override {
+    ++m_resolver_calls;
+    return m_implementation;
+  }
+
+  addr_t m_implementation = LLDB_INVALID_ADDRESS;
+  unsigned m_resolver_calls = 0;
+  bool m_reject_site = false;
+
   // A breakpoint site needs no trap written to exist.
   Status EnableBreakpointSite(BreakpointSite *site) override {
+    if (m_reject_site)
+      return Status::FromErrorString("Could not enable breakpoint site");
     m_enabled_sites.push_back(site->GetProcessAddress());
     return {};
   }
@@ -2227,6 +2241,8 @@ struct AddressSpaceTestTarget {
         /*file_offset=*/0, /*file_size=*/0x1000, /*log2align=*/0, /*flags=*/0);
     target_sp->SetSectionLoadAddress(section_sp, load_addr);
   }
+
+  ~AddressSpaceTestTarget() { Debugger::Destroy(debugger_sp); }
 
   // In the default address space, MockABI clears the 0x0f of this address.
   const ProcessAddress load_addr{0x0f00000000001000,
@@ -2500,6 +2516,290 @@ TEST_F(MemoryTest, TestBreakpointSiteInAddressSpace) {
   EXPECT_FALSE(target->CreateBreakpoint(
       ProcessAddress(0x5000, AddressSpaceProcess::g_addr_space),
       /*internal=*/true, /*hardware=*/false));
+}
+
+TEST_F(MemoryTest, IndirectBreakpointSiteChange) {
+  SubsystemRAII<ObjectFileELF, SymbolFileSymtab> subsystems;
+  auto file = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+ProgramHeaders:
+  - Type: PT_LOAD
+    Flags:    [ PF_R, PF_X ]
+    VAddr:    0x1000
+    MemSize:  0xc0
+    FirstSec: .text
+    LastSec:  .impl
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1010
+    Size:    0x40
+  - Name:    .impl
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1080
+    Size:    0x40
+Symbols:
+  - Name:    choose
+    Type:    STT_GNU_IFUNC
+    Binding: STB_GLOBAL
+    Section: .text
+    Value:   0x1020
+    Size:    0x10
+...
+)");
+  ASSERT_THAT_EXPECTED(file, llvm::Succeeded());
+
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+  Target &target = *test.target_sp;
+  auto module_sp = std::make_shared<Module>(file->moduleSpec());
+  target.GetImages().Append(module_sp, /*notify=*/false);
+  SectionList *sections = module_sp->GetSectionList();
+  ASSERT_TRUE(sections);
+  SectionSP text = sections->FindSectionByName(ConstString(".text"));
+  ASSERT_TRUE(text);
+
+  // Initially the resolver and its implementation are in different modules.
+  ASSERT_TRUE(target.SetSectionLoadAddress(text, 0x2000));
+  ASSERT_TRUE(target.SetSectionLoadAddress(test.section_sp, 0x3000));
+  test.process_sp->m_implementation = 0x3020;
+
+  BreakpointSP bp = target.CreateBreakpoint(
+      nullptr, nullptr, "choose", eFunctionNameTypeFull, eLanguageTypeC,
+      /*offset=*/0, /*offset_is_insn_count=*/false, eLazyBoolNo,
+      /*internal=*/true, /*request_hardware=*/false);
+  ASSERT_TRUE(bp);
+  ASSERT_EQ(bp->GetNumLocations(), 1u);
+  BreakpointLocationSP loc = bp->GetLocationAtIndex(0);
+  ASSERT_TRUE(loc->IsIndirect());
+  BreakpointSiteSP site = loc->GetBreakpointSite();
+  ASSERT_TRUE(site);
+  EXPECT_EQ(loc->GetLoadAddress(), 0x2010u);
+  EXPECT_EQ(site->GetLoadAddress(), 0x3020u);
+
+  using Change = BreakpointLocation::SiteChange;
+  EXPECT_EQ(loc->GetSiteChange(), Change::Keep);
+  ASSERT_TRUE(target.SetSectionLoadAddress(text, 0x4000));
+  EXPECT_EQ(loc->GetSiteChange(text.get()), Change::Move);
+  EXPECT_EQ(loc->GetSiteChange(test.section_sp.get()), Change::Keep);
+
+  // An IFUNC resolver returns a bare address in the default address space.
+  ASSERT_TRUE(target.SetSectionLoadAddress(text, test.load_addr));
+  EXPECT_EQ(loc->GetSiteChange(), Change::Remove);
+
+  ASSERT_TRUE(target.SetSectionLoadAddress(text, 0x2000));
+  ASSERT_TRUE(target.SetSectionLoadAddress(test.section_sp, 0x5000));
+  EXPECT_EQ(loc->GetSiteChange(test.section_sp.get()), Change::Remove);
+  ASSERT_TRUE(target.SetSectionUnloaded(test.section_sp));
+  EXPECT_EQ(loc->GetSiteChange(text.get()), Change::Keep);
+  EXPECT_EQ(loc->GetSiteChange(test.section_sp.get()), Change::Remove);
+  SectionWP weak_section = test.section_sp;
+  test.section_sp.reset();
+  ASSERT_TRUE(weak_section.expired());
+  EXPECT_EQ(loc->GetSiteChange(text.get()), Change::Keep);
+  EXPECT_EQ(loc->GetSiteChange(), Change::Remove);
+  EXPECT_EQ(test.process_sp->m_resolver_calls, 1u);
+  EXPECT_EQ(loc->GetBreakpointSite(), site);
+
+  ASSERT_THAT_ERROR(loc->ClearBreakpointSite(), llvm::Succeeded());
+  EXPECT_FALSE(loc->IsIndirect());
+  EXPECT_EQ(loc->GetSiteChange(), Change::Keep);
+
+  // Now let the resolver choose a sibling of .text in the same segment.
+  // The explicit .text mapping hides .impl from reverse lookup. Unloading
+  // the segment leaves the resolver mapped but removes the implementation.
+  SectionSP segment = text->GetParent();
+  ASSERT_TRUE(segment);
+  ASSERT_TRUE(
+      target.SetSectionLoadAddress(segment, 0x2000 - text->GetOffset()));
+  SectionSP impl = sections->FindSectionByName(ConstString(".impl"));
+  ASSERT_TRUE(impl);
+  test.process_sp->m_implementation = impl->GetLoadBaseAddress(&target);
+  ASSERT_NE(test.process_sp->m_implementation, LLDB_INVALID_ADDRESS);
+  Address address;
+  ASSERT_FALSE(
+      target.ResolveLoadAddress(test.process_sp->m_implementation, address));
+  ASSERT_THAT_ERROR(loc->ResolveBreakpointSite(), llvm::Succeeded());
+  EXPECT_EQ(loc->GetSiteChange(), Change::Keep);
+  ASSERT_TRUE(target.SetSectionUnloaded(segment));
+  EXPECT_EQ(loc->GetLoadAddress(), 0x2010u);
+  EXPECT_EQ(loc->GetSiteChange(segment.get()), Change::Remove);
+
+  // With this slide, the old explicit .text mapping covers the implementation
+  // address. The segment now places .text elsewhere.
+  ASSERT_THAT_ERROR(loc->ClearBreakpointSite(), llvm::Succeeded());
+  ASSERT_TRUE(target.SetSectionLoadAddress(segment, 0x1f90));
+  test.process_sp->m_implementation = impl->GetLoadBaseAddress(&target);
+  ASSERT_TRUE(
+      target.ResolveLoadAddress(test.process_sp->m_implementation, address));
+  ASSERT_EQ(address.GetSection(), text);
+  ASSERT_NE(address.GetLoadAddress(&target), test.process_sp->m_implementation);
+  ASSERT_THAT_ERROR(loc->ResolveBreakpointSite(), llvm::Succeeded());
+  EXPECT_EQ(loc->GetSiteChange(), Change::Keep);
+  ASSERT_TRUE(target.SetSectionLoadAddress(segment, 0x4000));
+  EXPECT_EQ(loc->GetSiteChange(impl.get()), Change::Remove);
+  EXPECT_EQ(loc->GetSiteChange(segment.get()), Change::Move);
+
+  // The same implementation address is now outside the segment. There
+  // is no section to track, even though the stale .text entry still matches.
+  ASSERT_THAT_ERROR(loc->ClearBreakpointSite(), llvm::Succeeded());
+  ASSERT_THAT_ERROR(loc->ResolveBreakpointSite(), llvm::Succeeded());
+  EXPECT_EQ(loc->GetSiteChange(), Change::Keep);
+  ASSERT_THAT_ERROR(loc->ClearBreakpointSite(), llvm::Succeeded());
+
+  test.process_sp->m_implementation = LLDB_INVALID_ADDRESS;
+  EXPECT_THAT_ERROR(loc->ResolveBreakpointSite(), llvm::Failed());
+  EXPECT_FALSE(loc->IsIndirect());
+
+  // A hardware breakpoint forces immediate installation.
+  test.process_sp->m_implementation = impl->GetLoadBaseAddress(&target);
+  test.process_sp->m_reject_site = true;
+  EXPECT_EQ(test.process_sp->CreateBreakpointSite(loc, /*use_hardware=*/true),
+            LLDB_INVALID_BREAK_ID);
+  EXPECT_FALSE(loc->IsIndirect());
+  test.process_sp->m_reject_site = false;
+
+  // Resolving while the resolver is unloaded or in a non-default address space
+  // must fail without invoking ResolveIndirectFunction.
+  const unsigned calls_before = test.process_sp->m_resolver_calls;
+  ASSERT_TRUE(target.SetSectionUnloaded(segment));
+  ASSERT_TRUE(target.SetSectionUnloaded(text));
+  EXPECT_THAT_ERROR(loc->ResolveBreakpointSite(), llvm::Failed());
+  EXPECT_EQ(test.process_sp->m_resolver_calls, calls_before);
+  EXPECT_FALSE(loc->IsIndirect());
+
+  ASSERT_TRUE(target.SetSectionLoadAddress(text, test.load_addr));
+  EXPECT_THAT_ERROR(loc->ResolveBreakpointSite(), llvm::Failed());
+  EXPECT_EQ(test.process_sp->m_resolver_calls, calls_before);
+  EXPECT_FALSE(loc->IsIndirect());
+}
+
+TEST_F(MemoryTest, IndirectBreakpointSwapLocation) {
+  SubsystemRAII<ObjectFileELF, SymbolFileSymtab> subsystems;
+  constexpr llvm::StringLiteral yaml = R"(
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1010
+    Size:    0x40
+Symbols:
+  - Name:    choose
+    Type:    {0}
+    Binding: STB_GLOBAL
+    Section: .text
+    Value:   0x1020
+    Size:    0x10
+...
+)";
+  auto ifunc = TestFile::fromYaml(llvm::formatv(yaml, "STT_GNU_IFUNC").str());
+  auto func = TestFile::fromYaml(llvm::formatv(yaml, "STT_FUNC").str());
+  ASSERT_THAT_EXPECTED(ifunc, llvm::Succeeded());
+  ASSERT_THAT_EXPECTED(func, llvm::Succeeded());
+  using Change = BreakpointLocation::SiteChange;
+
+  auto check_swap = [&](TestFile &from, TestFile &to, addr_t new_base,
+                        addr_t implementation, Change expected,
+                        bool enabled = true) {
+    AddressSpaceTestTarget test;
+    ASSERT_TRUE(test.process_sp);
+    Target &target = *test.target_sp;
+    auto mod1 = std::make_shared<Module>(from.moduleSpec());
+    auto mod2 = std::make_shared<Module>(to.moduleSpec());
+    target.GetImages().Append(mod1, /*notify=*/false);
+    ASSERT_TRUE(target.SetSectionLoadAddress(
+        mod1->GetSectionList()->FindSectionByName(".text"), 0x2000));
+    ASSERT_TRUE(target.SetSectionLoadAddress(test.section_sp, 0x3000));
+    test.process_sp->m_implementation = 0x3020;
+
+    BreakpointSP bp = target.CreateBreakpoint(
+        nullptr, nullptr, "choose", eFunctionNameTypeFull, eLanguageTypeC,
+        /*offset=*/0, /*offset_is_insn_count=*/false, eLazyBoolNo,
+        /*internal=*/true, /*request_hardware=*/false);
+    ASSERT_TRUE(bp);
+    BreakpointLocationSP loc = bp->GetLocationAtIndex(0);
+    ASSERT_TRUE(loc);
+    ASSERT_TRUE(loc->GetBreakpointSite());
+    if (!enabled)
+      ASSERT_THAT_ERROR(loc->SetEnabled(false), llvm::Succeeded());
+    const auto site = loc->GetBreakpointSite();
+    const bool was_indirect = enabled && loc->ShouldResolveIndirectFunctions();
+    ASSERT_EQ(loc->IsIndirect(), was_indirect);
+    ASSERT_EQ(bool(site), enabled);
+
+    SectionSP text = mod2->GetSectionList()->FindSectionByName(".text");
+    if (new_base != LLDB_INVALID_ADDRESS)
+      ASSERT_TRUE(target.SetSectionLoadAddress(text, new_base));
+    test.process_sp->m_implementation = implementation;
+    ASSERT_TRUE(target.GetImages().ReplaceModule(mod1, mod2));
+    ASSERT_EQ(bp->GetLocationAtIndex(0), loc);
+    ASSERT_EQ(loc->GetAddress().GetModule(), mod2);
+
+    // The retained site still belongs to the original target.
+    EXPECT_EQ(loc->GetBreakpointSite(), site);
+    EXPECT_EQ(loc->IsIndirect(), was_indirect);
+    SCOPED_TRACE(llvm::formatv("indirect: {0} -> {1}, implementation: {2:x}",
+                               was_indirect,
+                               loc->ShouldResolveIndirectFunctions(),
+                               implementation)
+                     .str());
+    const unsigned calls = test.process_sp->m_resolver_calls;
+    EXPECT_EQ(loc->GetSiteChange(), expected);
+    EXPECT_EQ(loc->GetSiteChange(text.get()), expected);
+    EXPECT_EQ(test.process_sp->m_resolver_calls, calls);
+
+    if (expected == Change::Move) {
+      ASSERT_THAT_ERROR(loc->ClearBreakpointSite(), llvm::Succeeded());
+      ASSERT_THAT_ERROR(loc->ResolveBreakpointSite(), llvm::Succeeded());
+      EXPECT_EQ(loc->GetSiteChange(), Change::Keep);
+    }
+  };
+
+  check_swap(*ifunc, *ifunc, 0x5000, 0x3040, Change::Keep, /*enabled=*/false);
+  check_swap(*ifunc, *ifunc, 0x5000, 0x3040, Change::Move);
+  check_swap(*ifunc, *ifunc, LLDB_INVALID_ADDRESS, LLDB_INVALID_ADDRESS,
+             Change::Remove);
+
+  // Reusing the same symbol address can change the implementation or
+  // switch between a resolver and an ordinary function.
+  check_swap(*ifunc, *ifunc, 0x2000, 0x3020, Change::Keep);
+  check_swap(*ifunc, *ifunc, 0x2000, 0x3040, Change::Move);
+  check_swap(*ifunc, *func, 0x2000, 0x3040, Change::Move);
+  check_swap(*func, *ifunc, 0x2000, 0x3040, Change::Move);
+}
+
+TEST_F(MemoryTest, BreakpointSiteChangeInAddressSpace) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+  Target &target = *test.target_sp;
+  const ProcessAddress base(0x5000, AddressSpaceProcess::g_addr_space);
+  ASSERT_TRUE(target.SetSectionLoadAddress(test.section_sp, base));
+  BreakpointSP bp = target.CreateBreakpoint(base + 0x10, /*internal=*/true,
+                                            /*hardware=*/false);
+  ASSERT_TRUE(bp);
+  ASSERT_EQ(bp->GetNumLocations(), 1u);
+  BreakpointLocationSP loc = bp->GetLocationAtIndex(0);
+  using Change = BreakpointLocation::SiteChange;
+  EXPECT_EQ(loc->GetSiteChange(), Change::Keep);
+  ASSERT_TRUE(target.SetSectionLoadAddress(test.section_sp, base + 0x1000));
+  EXPECT_EQ(loc->GetSiteChange(test.section_sp.get()), Change::Move);
+  ASSERT_TRUE(target.SetSectionLoadAddress(test.section_sp, base.GetValue()));
+  EXPECT_EQ(loc->GetSiteChange(), Change::Move);
+  ASSERT_TRUE(target.SetSectionUnloaded(test.section_sp));
+  EXPECT_EQ(loc->GetSiteChange(), Change::Remove);
 }
 
 // Test that threads stepping over breakpoints at the same address in two
