@@ -247,6 +247,14 @@ setting a unique value to LLVM_PROFILE_FILE for each RUN). The coverage
 data files will be emitted in the directory specified by `config.test_exec_root`.
 :::
 
+:::{option} --check-unsupported FILE
+Fail if any test marked `UNSUPPORTED` is missing from `FILE`.
+Specify one full test name per line, e.g. `suite :: path/to/test.txt`.
+An empty file rejects all unsupported results.
+
+This option does not affect test selection or reported results.
+:::
+
 :::{option} --ignore-fail
 Exit with status zero even if some tests fail.
 :::
@@ -438,11 +446,11 @@ check whether any of them know how to update the test to make it pass.
 
 ## EXIT STATUS
 
-{program}`lit` will exit with an exit code of 1 if there are any failures
-(see {ref}`test-status-results`) and {option}`--ignore-fail` has not been
-passed. Otherwise, it will exit with the status 0. Other exit codes are used
-for non-test related failures (for example a user error or an internal program
-error).
+Unless {option}`--ignore-fail` is passed, {program}`lit` exits with status 1
+if any test fails (see {ref}`test-status-results`) or {option}`--check-unsupported`
+finds an unexpected `UNSUPPORTED` result. Otherwise, it exits with status 0.
+Other exit codes are used for non-test related failures (for example a user
+error or an internal program error).
 
 (test-discovery)=
 

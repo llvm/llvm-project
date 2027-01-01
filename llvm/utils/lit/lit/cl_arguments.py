@@ -378,6 +378,12 @@ def parse_args():
         action="store_true",
     )
     execution_group.add_argument(
+        "--check-unsupported",
+        metavar="FILE",
+        type=_read_test_names,
+        help="Fail if any unsupported test is missing from FILE (one full name per line)",
+    )
+    execution_group.add_argument(
         "--per-test-coverage",
         dest="per_test_coverage",
         action="store_true",
@@ -654,6 +660,14 @@ def _case_insensitive_regex(arg):
         return re.compile(arg, re.IGNORECASE)
     except re.error as reason:
         raise _error("invalid regular expression: '{}', {}", arg, reason)
+
+
+def _read_test_names(path):
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return {line.strip() for line in f if line.strip()}
+    except (OSError, UnicodeError) as e:
+        raise _error("cannot read '{}': {}", path, e)
 
 
 def _semicolon_list(arg):
