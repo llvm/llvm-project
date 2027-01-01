@@ -6728,22 +6728,23 @@ void Sema::InstantiateVariableInitializer(
     SYCL().CheckDynamicLocalMemoryDecl(Var);
 }
 
-void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
-                                         VarDecl *Var, bool Recursive,
-                                      bool DefinitionRequired, bool AtEndOfTU) {
+Sema::VariableInstantiationResult
+Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
+                                    VarDecl *Var, bool Recursive,
+                                    bool DefinitionRequired, bool AtEndOfTU) {
   if (Var->isInvalidDecl())
-    return;
+    return VariableInstantiationResult::NotInstantiated;
 
   // Never instantiate an explicitly-specialized entity.
   TemplateSpecializationKind TSK =
       Var->getTemplateSpecializationKindForInstantiation();
   if (TSK == TSK_ExplicitSpecialization)
-    return;
+    return VariableInstantiationResult::NotInstantiated;
 
   RecursiveInstGuard AlreadyInstantiating(*this, Var,
                                           RecursiveInstGuard::Kind::Template);
   if (AlreadyInstantiating)
-    return;
+    return VariableInstantiationResult::NotInstantiated;
 
   // Find the pattern and the arguments to substitute into it.
   VarDecl *PatternDecl = Var->getTemplateInstantiationPattern();
@@ -6770,7 +6771,7 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
       NonSFINAEContext _(*this);
       InstantiatingTemplate Inst(*this, PointOfInstantiation, Var);
       if (Inst.isInvalid())
-        return;
+        return VariableInstantiationResult::NotInstantiated;
       PrettyDeclStackTraceEntry CrashInfo(Context, Var, SourceLocation(),
                                           "instantiating variable initializer");
 
@@ -6825,18 +6826,23 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
         if (getLangOpts().CPlusPlus11)
           Diag(PointOfInstantiation, diag::note_inst_declaration_hint) << Var;
       }
-      return;
     }
+    return VariableInstantiationResult::DefinitionUnavailable;
   }
 
   // FIXME: We need to track the instantiation stack in order to know which
   // definitions should be visible within this instantiation.
   // FIXME: Produce diagnostics when Var->getInstantiatedFromStaticDataMember().
+  bool Unreachable = false;
   if (DiagnoseUninstantiableTemplate(PointOfInstantiation, Var,
                                      /*InstantiatedFromMember*/false,
                                      PatternDecl, Def, TSK,
-                                     /*Complain*/DefinitionRequired))
-    return;
+                                     /*Complain*/DefinitionRequired,
+                                     &Unreachable)) {
+    if (Unreachable && !DefinitionRequired)
+      return VariableInstantiationResult::DefinitionUnavailable;
+    return VariableInstantiationResult::NotInstantiated;
+  }
 
   // C++11 [temp.explicit]p10:
   //   Except for inline functions, const variables of literal types, variables
@@ -6849,7 +6855,7 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
   // types, not arbitrary const literal types.
   if (TSK == TSK_ExplicitInstantiationDeclaration &&
       !Var->mightBeUsableInConstantExpressions(getASTContext()))
-    return;
+    return VariableInstantiationResult::NotInstantiated;
 
   // Make sure to pass the instantiated variable to the consumer at the end.
   struct PassToConsumerRAII {
@@ -6870,13 +6876,13 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
     // instantiated.
     Def->setTemplateSpecializationKind(Var->getTemplateSpecializationKind(),
                                        PointOfInstantiation);
-    return;
+    return VariableInstantiationResult::Instantiated;
   }
 
   NonSFINAEContext _(*this);
   InstantiatingTemplate Inst(*this, PointOfInstantiation, Var);
   if (Inst.isInvalid())
-    return;
+    return VariableInstantiationResult::NotInstantiated;
   PrettyDeclStackTraceEntry CrashInfo(Context, Var, SourceLocation(),
                                       "instantiating variable definition");
 
@@ -6960,6 +6966,10 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
   LocalInstantiations.perform();
   Local.Exit();
   GlobalInstantiations.perform();
+
+  if (!Var)
+    return VariableInstantiationResult::NotInstantiated;
+  return VariableInstantiationResult::Instantiated;
 }
 
 void
@@ -7720,9 +7730,9 @@ void Sema::PerformPendingInstantiations(bool LocalOnly, bool AtEndOfTU) {
 
     // Instantiate static data member definitions or variable template
     // specializations.
-    InstantiateVariableDefinition(/*FIXME:*/ Inst.second, Var, true,
-                                  DefinitionRequired, AtEndOfTU);
-    if (!Var->getDefinition() &&
+    VariableInstantiationResult Result = InstantiateVariableDefinition(
+        /*FIXME:*/ Inst.second, Var, true, DefinitionRequired, AtEndOfTU);
+    if (Result == VariableInstantiationResult::DefinitionUnavailable &&
         ShouldKeepPendingInstantiation(LocalInstantiation))
       DelayedImplicitInstantiations.push_back(Inst);
   }
