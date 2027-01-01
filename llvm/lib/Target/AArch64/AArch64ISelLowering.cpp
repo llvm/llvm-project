@@ -28562,6 +28562,59 @@ static SDValue replaceStoreOfVectorInsert(StoreSDNode *ST, SelectionDAG &DAG) {
   return NewChain;
 }
 
+// Fixed length svbool_t store operations use an i8 vector as the underlying
+// memory type which is cast from a scalable boolean vector. This combine
+// replaces such sequences with a direct store of an SVE predicate.
+static SDValue
+performFixedLengthPredicateStoreCombine(TargetLowering::DAGCombinerInfo &DCI,
+                                        const AArch64Subtarget *Subtarget,
+                                        SelectionDAG &DAG, StoreSDNode *ST) {
+  using namespace llvm::SDPatternMatch;
+  if (!DCI.isBeforeLegalize() || !Subtarget->isSVEorStreamingSVEAvailable() ||
+      !ISD::isNormalStore(ST))
+    return SDValue();
+
+  // DAG combiner can concat i8 vector stores so we need to recognise this
+  // form too.
+  SmallVector<SDValue, 16> Ops;
+  SDValue Value = ST->getValue();
+  if (sd_match(Value, m_SpecificOpc<ISD::CONCAT_VECTORS>()) &&
+      !ST->isVolatile()) {
+    Ops.append(Value->op_begin(), Value->op_end());
+  } else {
+    Ops.push_back(Value);
+  }
+
+  const EVT &VT = Ops.front().getValueType();
+  const unsigned PredSize = Subtarget->getSVEPredicateSizeInBits();
+  if (!VT.isFixedLengthVectorOf(MVT::i8) || VT.getSizeInBits() != PredSize)
+    return SDValue();
+
+  SDValue SVBool;
+  SmallVector<SDValue, 16> SVBools;
+  for (const SDValue &Op : Ops) {
+    if (!sd_match(Op, m_ExtractSubvector(m_BitCast(m_SpecificVT(
+                                             MVT::nxv16i1, m_Value(SVBool))),
+                                         m_SpecificInt(0))))
+      return SDValue();
+    SVBools.push_back(SVBool);
+  }
+
+  SDLoc DL(ST);
+  SDValue Chain = ST->getChain();
+  for (unsigned I = 0; I < SVBools.size(); I++) {
+    uint64_t Offset = I * (PredSize / 8);
+    Chain = DAG.getStore(Chain, DL, SVBools[I],
+                         DAG.getMemBasePlusOffset(
+                             ST->getBasePtr(), TypeSize::getFixed(Offset), DL),
+                         ST->getPointerInfo().getWithOffset(Offset),
+                         commonAlignment(ST->getAlign(), Offset),
+                         ST->getMemOperand()->getFlags(),
+                         ST->getMMOMetadataForSubAccess());
+  }
+  return Chain;
+}
+
 static SDValue performSTORECombine(SDNode *N,
                                    TargetLowering::DAGCombinerInfo &DCI,
                                    SelectionDAG &DAG,
@@ -28576,19 +28629,9 @@ static SDValue performSTORECombine(SDNode *N,
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   SDLoc DL(ST);
 
-  // Fixed length svbool_t store operations use an i8 vector as the underlying
-  // memory type which is cast from a scalable boolean vector. This combine
-  // replaces such sequences with a direct store of an SVE predicate.
-  SDValue SVBool;
-  if (DCI.isBeforeLegalize() && Subtarget->isSVEorStreamingSVEAvailable() &&
-      ISD::isNormalStore(N) && ValueVT.isFixedLengthVectorOf(MVT::i8) &&
-      ValueVT.getSizeInBits() == Subtarget->getSVEPredicateSizeInBits() &&
-      sd_match(Value, m_ExtractSubvector(m_BitCast(m_SpecificVT(
-                                             MVT::nxv16i1, m_Value(SVBool))),
-                                         m_SpecificInt(0))))
-    return DAG.getStore(Chain, DL, SVBool, Ptr, ST->getPointerInfo(),
-                        ST->getBaseAlign(), ST->getMemOperand()->getFlags(),
-                        ST->getAAInfo());
+  if (SDValue Res =
+          performFixedLengthPredicateStoreCombine(DCI, Subtarget, DAG, ST))
+    return Res;
 
   if (SDValue Res = combineStoreValueFPToInt(ST, DCI, DAG, Subtarget))
     return Res;
