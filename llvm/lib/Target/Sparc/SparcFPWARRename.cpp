@@ -19,10 +19,13 @@
 // integer pipeline.
 //
 // Reads are tracked within a basic block, starting with the reads at the end
-// of its predecessors. A value is only renamed if it is not live out of the
-// block and is only referenced through the exact register, in explicit,
-// untied operands. Quad precision registers are not handled, since no LEON
-// implements them in hardware.
+// of its predecessors. Since a successor such as a loop header may already
+// have been processed, a renamed value that is read near the end of its block
+// preferably gets a register that the loads at the top of the successors do
+// not write. A value is only renamed if it is not live out of the block and is
+// only referenced through the exact register, in explicit, untied operands.
+// Quad precision registers are not handled, since no LEON implements them in
+// hardware.
 //
 // Any allocatable FP register may be used, since SPARC has no callee-saved FP
 // registers.
@@ -89,7 +92,7 @@ private:
 
   bool processBlock(MachineBasicBlock &MBB);
   bool tryRename(MachineInstr &Def, const LiveRegUnits &LiveOuts,
-                 ArrayRef<int> LastRead, int Pos, int LoopLength);
+                 ArrayRef<int> LastRead, int Pos, int BlockLength);
   bool collectRenameRange(MachineInstr &Def, MCRegister Reg,
                           const LiveRegUnits &LiveOuts,
                           RenameRange &Range) const;
@@ -319,11 +322,10 @@ static void dropStaleDebugValues(MachineInstr &Def, MCRegister NewReg,
 
 /// Rename the value that the FP load Def defines to the first register of the
 /// same class that is free over its range and was not read recently. Pos is
-/// the position of Def, and LoopLength the number of instructions in its block
-/// if that is a single-block loop, or else 0. Return true if the value was
-/// renamed.
+/// the position of Def, and BlockLength the number of instructions in its
+/// block. Return true if the value was renamed.
 bool FPWARRenamer::tryRename(MachineInstr &Def, const LiveRegUnits &LiveOuts,
-                             ArrayRef<int> LastRead, int Pos, int LoopLength) {
+                             ArrayRef<int> LastRead, int Pos, int BlockLength) {
   MachineOperand &DefMO = Def.getOperand(0);
   MCRegister Reg = DefMO.getReg().asMCReg();
   const TargetRegisterClass *RC = TII->getRegClass(Def.getDesc(), 0);
@@ -340,27 +342,32 @@ bool FPWARRenamer::tryRename(MachineInstr &Def, const LiveRegUnits &LiveOuts,
   if (!collectRenameRange(Def, Reg, LiveOuts, Range))
     return false;
 
-  // In a single-block loop, the last queued FP read of the value moves to the
-  // new register and is followed by the loads at the top of the next
-  // iteration.
+  // The last queued FP read of the value moves to the new register and is
+  // followed by the loads at the top of the successors. In a single-block
+  // loop, these are the loads of the next iteration.
   LiveRegUnits LoadedNext(*TRI);
-  if (LoopLength && Range.LastReadDist) {
+  if (Range.LastReadDist) {
+    MachineBasicBlock &MBB = *Def.getParent();
+    // Distance from the read to the start of a successor.
+    int SuccDist = BlockLength - (Pos + Range.LastReadDist);
     // If that read is the one that Def follows, Def follows it in the new
     // register as well.
-    int OwnRead = Pos + Range.LastReadDist - LoopLength;
-    if (lastRead(*TRI, LastRead, Reg) == OwnRead)
+    if (MBB.isSuccessor(&MBB) && lastRead(*TRI, LastRead, Reg) == -SuccDist)
       return false;
-    // Prefer a register that no other load writes within the window after the
-    // read.
-    int Dist = -OwnRead;
-    for (const MachineInstr &MI : *Def.getParent()) {
-      if (Dist > FPWARWindow || &MI == &Def)
-        break;
-      if (!takesPosition(MI))
-        continue;
-      if (isFPLoad(MI))
-        LoadedNext.addReg(MI.getOperand(0).getReg().asMCReg());
-      ++Dist;
+    // Prefer a register that no load writes within the window after the read.
+    // In a single-block loop, stop at Def, since the loads after it see the
+    // read when they are reached.
+    for (const MachineBasicBlock *Succ : MBB.successors()) {
+      int Dist = SuccDist;
+      for (const MachineInstr &MI : *Succ) {
+        if (Dist > FPWARWindow || &MI == &Def)
+          break;
+        if (!takesPosition(MI))
+          continue;
+        if (isFPLoad(MI))
+          LoadedNext.addReg(MI.getOperand(0).getReg().asMCReg());
+        ++Dist;
+      }
     }
   }
 
@@ -437,10 +444,7 @@ bool FPWARRenamer::processBlock(MachineBasicBlock &MBB) {
             }
     }
   }
-  // The number of instructions in a single-block loop.
-  int LoopLength = 0;
-  if (MBB.isSuccessor(&MBB))
-    LoopLength = count_if(MBB, takesPosition);
+  int BlockLength = count_if(MBB, takesPosition);
   bool Changed = false;
   int Pos = 0;
   for (MachineInstr &MI : MBB) {
@@ -448,7 +452,7 @@ bool FPWARRenamer::processBlock(MachineBasicBlock &MBB) {
       continue;
     if (isFPLoad(MI) &&
         readRecently(*TRI, LastRead, MI.getOperand(0).getReg().asMCReg(), Pos))
-      Changed |= tryRename(MI, LiveOuts, LastRead, Pos, LoopLength);
+      Changed |= tryRename(MI, LiveOuts, LastRead, Pos, BlockLength);
     // Record the reads last, since an instruction does not stall on its own.
     if (isQueuedFPOp(MI))
       for (const MachineOperand &MO : MI.explicit_uses())
