@@ -26,30 +26,25 @@ bool SparcTTIImpl::isLSRCostLess(const TTI::LSRCost &C1,
 }
 
 // Returns the number of instructions that form Imm. If HasSImm13, the user has
-// a simm13 operand for each register-sized part. If HasNot, a 32-bit user can
-// take the complement in a register (andn, orn).
+// a simm13 operand. If HasNot, a 32-bit user can take the complement in a
+// register (andn, orn).
 static InstructionCost getImmCost(const APInt &Imm, bool Is64Bit,
                                   bool HasSImm13, bool HasNot) {
   unsigned BitWidth = Imm.getBitWidth();
-  if (BitWidth > 64)
+  // Don't hoist i64 on 32-bit targets: rebasing one takes addcc and addxcc,
+  // where forming it again often takes a single or.
+  if (BitWidth > (Is64Bit ? 64 : 32))
     return TTI::TCC_Free;
   int64_t Val = Imm.getSExtValue();
-  auto IsFree = [HasSImm13](int64_t Part) {
-    return Part == 0 || (HasSImm13 && isInt<13>(Part));
-  };
+  if (Val == 0 || (HasSImm13 && isInt<13>(Val)))
+    return TTI::TCC_Free;
 
-  if (Is64Bit && BitWidth > 32)
-    return IsFree(Val) ? 0 : SparcMatInt::generateInstSeq(Val).size();
+  if (BitWidth > 32)
+    return SparcMatInt::generateInstSeq(Val).size();
 
   // Not SparcMatInt: a 32-bit value doesn't need its sign extended to 64 bits.
-  unsigned Cost = 0;
-  for (int64_t Part : {SignExtend64<32>(Val), BitWidth > 32 ? Val >> 32 : 0}) {
-    if (IsFree(Part))
-      continue;
-    bool IsSETHI = (Part & 0x3ff) == 0 || (HasNot && (~Part & 0x3ff) == 0);
-    Cost += isInt<13>(Part) || IsSETHI ? 1 : 2;
-  }
-  return Cost;
+  bool IsSETHI = (Val & 0x3ff) == 0 || (HasNot && (~Val & 0x3ff) == 0);
+  return isInt<13>(Val) || IsSETHI ? 1 : 2;
 }
 
 InstructionCost

@@ -4,16 +4,24 @@
 
 declare void @use(i32)
 
-; A constant that needs several instructions is formed once.
+; sparcv9 forms the constant once. 32-bit SPARC never hoists an i64, since
+; rebasing it takes two instructions.
 define i64 @hoist_wide(i64 %a, i64 %b) {
-; CHECK-LABEL: define i64 @hoist_wide(
-; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]]) {
-; CHECK-NEXT:    [[CONST:%.*]] = bitcast i64 81985529216486895 to i64
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[A]], [[CONST]]
-; CHECK-NEXT:    [[CONST_MAT:%.*]] = add i64 [[CONST]], 1
-; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[B]], [[CONST_MAT]]
-; CHECK-NEXT:    [[TMP3:%.*]] = mul i64 [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    ret i64 [[TMP3]]
+; V9-LABEL: define i64 @hoist_wide(
+; V9-SAME: i64 [[A:%.*]], i64 [[B:%.*]]) {
+; V9-NEXT:    [[CONST:%.*]] = bitcast i64 81985529216486895 to i64
+; V9-NEXT:    [[TMP1:%.*]] = add i64 [[A]], [[CONST]]
+; V9-NEXT:    [[CONST_MAT:%.*]] = add i64 [[CONST]], 1
+; V9-NEXT:    [[TMP2:%.*]] = add i64 [[B]], [[CONST_MAT]]
+; V9-NEXT:    [[TMP3:%.*]] = mul i64 [[TMP1]], [[TMP2]]
+; V9-NEXT:    ret i64 [[TMP3]]
+;
+; V8-LABEL: define i64 @hoist_wide(
+; V8-SAME: i64 [[A:%.*]], i64 [[B:%.*]]) {
+; V8-NEXT:    [[TMP1:%.*]] = add i64 [[A]], 81985529216486895
+; V8-NEXT:    [[TMP2:%.*]] = add i64 [[B]], 81985529216486896
+; V8-NEXT:    [[TMP3:%.*]] = mul i64 [[TMP1]], [[TMP2]]
+; V8-NEXT:    ret i64 [[TMP3]]
 ;
   %1 = add i64 %a, 81985529216486895
   %2 = add i64 %b, 81985529216486896
@@ -81,7 +89,6 @@ define i64 @simm13(i64 %a, i64 %b) {
   ret i64 %3
 }
 
-; sparcv8 uses two simm13 operands.
 define i64 @simm13_pair(i64 %a, i64 %b) {
 ; V9-LABEL: define i64 @simm13_pair(
 ; V9-SAME: i64 [[A:%.*]], i64 [[B:%.*]]) {
@@ -133,7 +140,7 @@ define i32 @sethi_not_i32(i32 %a, i32 %b) {
   ret i32 %3
 }
 
-; sparcv9 selects andn and orn only for i32.
+; sparcv9 selects andn and orn only for i32, so this is hoisted.
 define i64 @sethi_not_i64(i64 %a, i64 %b) {
 ; V9-LABEL: define i64 @sethi_not_i64(
 ; V9-SAME: i64 [[A:%.*]], i64 [[B:%.*]]) {
@@ -179,17 +186,22 @@ define i64 @mul_pow2(i64 %a, i64 %b) {
 }
 
 define i32 @load_store_address() {
-; CHECK-LABEL: define i32 @load_store_address() {
-; CHECK-NEXT:    [[CONST:%.*]] = bitcast i32 -2147482880 to i32
-; CHECK-NEXT:    [[TMP1:%.*]] = inttoptr i32 [[CONST]] to ptr
-; CHECK-NEXT:    [[TMP2:%.*]] = load volatile i32, ptr [[TMP1]], align 4
-; CHECK-NEXT:    [[CONST_MAT:%.*]] = add i32 [[CONST]], 4
-; CHECK-NEXT:    [[TMP3:%.*]] = inttoptr i32 [[CONST_MAT]] to ptr
-; CHECK-NEXT:    store volatile i32 [[TMP2]], ptr [[TMP3]], align 4
-; CHECK-NEXT:    ret i32 [[TMP2]]
+; V9-LABEL: define i32 @load_store_address() {
+; V9-NEXT:    [[CONST:%.*]] = bitcast i64 2147484416 to i64
+; V9-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[CONST]] to ptr
+; V9-NEXT:    [[TMP2:%.*]] = load volatile i32, ptr [[TMP1]], align 4
+; V9-NEXT:    [[CONST_MAT:%.*]] = add i64 [[CONST]], 4
+; V9-NEXT:    [[TMP3:%.*]] = inttoptr i64 [[CONST_MAT]] to ptr
+; V9-NEXT:    store volatile i32 [[TMP2]], ptr [[TMP3]], align 4
+; V9-NEXT:    ret i32 [[TMP2]]
 ;
-  %1 = load volatile i32, ptr inttoptr (i32 -2147482880 to ptr)
-  store volatile i32 %1, ptr inttoptr (i32 -2147482876 to ptr)
+; V8-LABEL: define i32 @load_store_address() {
+; V8-NEXT:    [[TMP1:%.*]] = load volatile i32, ptr inttoptr (i64 2147484416 to ptr), align 4
+; V8-NEXT:    store volatile i32 [[TMP1]], ptr inttoptr (i64 2147484420 to ptr), align 4
+; V8-NEXT:    ret i32 [[TMP1]]
+;
+  %1 = load volatile i32, ptr inttoptr (i64 2147484416 to ptr)
+  store volatile i32 %1, ptr inttoptr (i64 2147484420 to ptr)
   ret i32 %1
 }
 
