@@ -40,3 +40,24 @@
 # ATT:   popq	%r16
 # INTEL: pop	r16
 0xd5,0x10,0x58
+
+## REX2.W is what tells PUSHP/POPP apart from PUSH/POP, so with it clear the
+## opcode stays a plain push/pop and an operand-size prefix still narrows it.
+
+# ATT:   pushw	%r16w
+# INTEL: push	r16w
+0x66,0xd5,0x10,0x50
+
+# ATT:   popw	%r31w
+# INTEL: pop	r31w
+0x66,0xd5,0x11,0x5f
+
+# ATT:   popw	%ax
+# INTEL: pop	ax
+0x66,0xd5,0x00,0x58
+
+## With REX2.W set the prefix is ignored: W takes precedence over it.
+
+# ATT:   pushp	%r16
+# INTEL: pushp	r16
+0x66,0xd5,0x18,0x50
