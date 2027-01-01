@@ -21,9 +21,10 @@ import lldb
     darwin_simulator,
     freebsd,
     netbsd,
+    openbsd,
     bsd_all,
     android,
-) = range(16)
+) = range(17)
 
 __darwin_embedded = ["ios", "tvos", "watchos", "xros", "bridgeos"]
 __darwin_simulators = [
@@ -48,7 +49,8 @@ __name_lookup = {
     darwin_simulator: __darwin_simulators,
     freebsd: ["freebsd"],
     netbsd: ["netbsd"],
-    bsd_all: ["freebsd", "netbsd"],
+    openbsd: ["openbsd"],
+    bsd_all: ["freebsd", "netbsd", "openbsd"],
     android: ["android"],
 }
 
