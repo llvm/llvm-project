@@ -784,3 +784,147 @@ TEST(MinidumpFile, getExceptionStreams) {
   ++ExceptionIterator;
   ASSERT_EQ(ExceptionIterator, ExceptionStreams.end());
 }
+
+TEST(MinidumpFile, getMemoryInfoList_ZeroEntrySize) {
+  // SizeOfEntry == 0 must be rejected (otherwise MemoryInfoIterator divides by
+  // zero in Storage.size() % Stride).
+  // clang-format off
+  std::vector<uint8_t> ZeroEntrySize{
+      // Header
+      'M', 'D', 'M', 'P', 0x93, 0xa7, 0, 0, // Signature, Version
+      1, 0, 0, 0,                           // NumberOfStreams
+      32, 0, 0, 0,                          // StreamDirectoryRVA
+      0, 1, 2, 3, 4, 5, 6, 7,               // Checksum, TimeDateStamp
+      0, 0, 0, 0, 0, 0, 0, 0,               // Flags
+      // Stream Directory
+      16, 0, 0, 0, 16, 0, 0, 0, // Type (MemoryInfoList), DataSize
+      44, 0, 0, 0,              // RVA
+      // MemoryInfoListHeader
+      16, 0, 0, 0, 0, 0, 0, 0, // SizeOfHeader, SizeOfEntry (0)
+      1, 0, 0, 0, 0, 0, 0, 0,  // NumberOfEntries
+  };
+  // clang-format on
+  auto File = create(ZeroEntrySize);
+  ASSERT_THAT_EXPECTED(File, Succeeded());
+  EXPECT_THAT_EXPECTED((*File)->getMemoryInfoList(), Failed<BinaryError>());
+}
+
+TEST(MinidumpFile, getMemoryInfoList_SmallEntrySize) {
+  // SizeOfEntry < sizeof(MemoryInfo) (1 < 48) must be rejected; dereferencing
+  // the iterator on unpatched builds reads 47 bytes past the end of the buffer.
+  // clang-format off
+  std::vector<uint8_t> SmallEntrySize{
+      // Header
+      'M', 'D', 'M', 'P', 0x93, 0xa7, 0, 0, // Signature, Version
+      1, 0, 0, 0,                           // NumberOfStreams
+      32, 0, 0, 0,                          // StreamDirectoryRVA
+      0, 1, 2, 3, 4, 5, 6, 7,               // Checksum, TimeDateStamp
+      0, 0, 0, 0, 0, 0, 0, 0,               // Flags
+      // Stream Directory
+      16, 0, 0, 0, 17, 0, 0, 0, // Type (MemoryInfoList), DataSize
+      44, 0, 0, 0,              // RVA
+      // MemoryInfoListHeader
+      16, 0, 0, 0, 1, 0, 0, 0, // SizeOfHeader, SizeOfEntry (1)
+      1, 0, 0, 0, 0, 0, 0, 0,  // NumberOfEntries
+      0xaa,                    // 1-byte truncated entry
+  };
+  // clang-format on
+  auto File = create(SmallEntrySize);
+  ASSERT_THAT_EXPECTED(File, Succeeded());
+  auto ExpectedSmall = (*File)->getMemoryInfoList();
+  if (ExpectedSmall) {
+    volatile uint32_t Sink = (*ExpectedSmall->begin()).Reserved1;
+    (void)Sink;
+  }
+  EXPECT_THAT_EXPECTED(ExpectedSmall, Failed<BinaryError>());
+}
+
+TEST(MinidumpFile, getMemoryInfoList_EntryCountOverflow) {
+  // SizeOfEntry * NumberOfEntries wraps mod 2^64:
+  // 48 * 0x0555555555555556 == 32 (mod 2^64), fitting in a 48-byte stream
+  // (16-byte header + 32 bytes) while each MemoryInfo entry is 48 bytes.
+  // clang-format off
+  std::vector<uint8_t> EntryCountOverflow{
+      // Header
+      'M', 'D', 'M', 'P', 0x93, 0xa7, 0, 0, // Signature, Version
+      1, 0, 0, 0,                           // NumberOfStreams
+      32, 0, 0, 0,                          // StreamDirectoryRVA
+      0, 1, 2, 3, 4, 5, 6, 7,               // Checksum, TimeDateStamp
+      0, 0, 0, 0, 0, 0, 0, 0,               // Flags
+      // Stream Directory
+      16, 0, 0, 0, 48, 0, 0, 0, // Type (MemoryInfoList), DataSize
+      44, 0, 0, 0,              // RVA
+      // MemoryInfoListHeader
+      16, 0, 0, 0, 48, 0, 0, 0,                       // SizeOfHeader, SizeOfEntry
+      0x56, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x05, // NumberOfEntries
+      // 32 bytes of trailing payload
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  };
+  // clang-format on
+  auto File = create(EntryCountOverflow);
+  ASSERT_THAT_EXPECTED(File, Succeeded());
+  auto ExpectedOverflow = (*File)->getMemoryInfoList();
+  if (ExpectedOverflow) {
+    volatile uint32_t Sink = (*ExpectedOverflow->begin()).Reserved1;
+    (void)Sink;
+  }
+  EXPECT_THAT_EXPECTED(ExpectedOverflow, Failed<BinaryError>());
+}
+
+TEST(MinidumpFile, getMemory64List_Empty) {
+  // Empty Memory64List (NumberOfMemoryRanges == 0) must return an empty range
+  // without dereferencing Descriptors.front() or slicing past EOF.
+  // clang-format off
+  std::vector<uint8_t> EmptyList{
+      // Header
+      'M', 'D', 'M', 'P', 0x93, 0xa7, 0, 0, // Signature, Version
+      1, 0, 0, 0,                           // NumberOfStreams
+      32, 0, 0, 0,                          // StreamDirectoryRVA
+      0, 1, 2, 3, 4, 5, 6, 7,               // Checksum, TimeDateStamp
+      0, 0, 0, 0, 0, 0, 0, 0,               // Flags
+      // Stream Directory
+      9, 0, 0, 0, 16, 0, 0, 0, // Type (Memory64List), DataSize
+      44, 0, 0, 0,             // RVA
+      // Memory64ListHeader
+      0, 0, 0, 0, 0, 0, 0, 0,    // NumberOfMemoryRanges (0)
+      0xff, 0, 0, 0, 0, 0, 0, 0, // BaseRVA (past EOF)
+  };
+  // clang-format on
+  auto File = create(EmptyList);
+  ASSERT_THAT_EXPECTED(File, Succeeded());
+  Error Err = Error::success();
+  auto Range = (*File)->getMemory64List(Err);
+  EXPECT_THAT_ERROR(std::move(Err), Succeeded());
+  EXPECT_EQ(Range.begin(), Range.end());
+}
+
+TEST(MinidumpFile, getMemory64List_BaseRVAOverflow) {
+  // BaseRVA + DataSize wraps mod 2^64:
+  // (UINT64_MAX - 7) + 16 == 8 <= file size, bypassing naive sum comparison.
+  // clang-format off
+  std::vector<uint8_t> BaseRVAOverflow{
+      // Header
+      'M', 'D', 'M', 'P', 0x93, 0xa7, 0, 0, // Signature, Version
+      1, 0, 0, 0,                           // NumberOfStreams
+      32, 0, 0, 0,                          // StreamDirectoryRVA
+      0, 1, 2, 3, 4, 5, 6, 7,               // Checksum, TimeDateStamp
+      0, 0, 0, 0, 0, 0, 0, 0,               // Flags
+      // Stream Directory
+      9, 0, 0, 0, 32, 0, 0, 0, // Type (Memory64List), DataSize
+      44, 0, 0, 0,             // RVA
+      // Memory64ListHeader
+      1, 0, 0, 0, 0, 0, 0, 0,                         // NumberOfMemoryRanges
+      0xf8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, // BaseRVA (UINT64_MAX-7)
+      // MemoryDescriptor_64
+      0, 0, 0, 0, 0, 0, 0, 0,  // StartOfMemoryRange
+      16, 0, 0, 0, 0, 0, 0, 0, // DataSize
+  };
+  // clang-format on
+  auto File = create(BaseRVAOverflow);
+  ASSERT_THAT_EXPECTED(File, Succeeded());
+  Error Err = Error::success();
+  auto Range = (*File)->getMemory64List(Err);
+  EXPECT_EQ(Range.begin(), Range.end());
+  EXPECT_THAT_ERROR(std::move(Err), Failed<BinaryError>());
+}
