@@ -47,13 +47,14 @@ void explicit_maps_pointer_references (int *p){
 
 // Region 00
 // CK28-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK28-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK28-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
 // CK28-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK28-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK28-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK28-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK28-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK28-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK28-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK28-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK28-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK28-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK28-DAG: store ptr [[VAR1:%.+]], ptr [[P0]]
 // CK28-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%.+]],
@@ -71,13 +72,14 @@ void explicit_maps_pointer_references (int *p){
 //  &(ref_ptee(a)), &(ref_ptee(a)[2]), sizeof(ref_ptee(a)), ATTACH
 
 // CK28-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK28-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK28-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
 // CK28-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK28-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK28-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK28-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK28-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK28-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK28-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK28-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK28-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK28-DAG: store ptr [[RRA:%.+]], ptr [[BP0]]
 // CK28-DAG: store ptr [[RRA2:%.+]], ptr [[P0]]
 // CK28-DAG: [[RRA]] = load ptr, ptr [[RA:%.+]],
@@ -86,8 +88,8 @@ void explicit_maps_pointer_references (int *p){
 // CK28-DAG: [[RRA_1]] = load ptr, ptr [[RA_1:%.+]],
 // CK28-DAG: [[RA_1]] = load ptr, ptr [[A]]
 
-// CK28-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK28-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK28-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{4|8}}
+// CK28-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{4|8}}
 // CK28-DAG: store ptr [[RA_2:%.+]], ptr [[BP1]]
 // CK28-DAG: store ptr [[RRA2_2:%.+]], ptr [[P1]]
 // CK28-DAG: [[RA_2]] = load ptr, ptr [[A]]

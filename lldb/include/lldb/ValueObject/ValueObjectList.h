@@ -12,6 +12,8 @@
 #include "lldb/lldb-forward.h"
 #include "lldb/lldb-types.h"
 
+#include "llvm/ADT/StringRef.h"
+
 #include <vector>
 
 #include <cstddef>
@@ -38,7 +40,7 @@ public:
 
   void SetValueObjectAtIndex(size_t idx, const lldb::ValueObjectSP &valobj_sp);
 
-  lldb::ValueObjectSP FindValueObjectByValueName(const char *name);
+  lldb::ValueObjectSP FindValueObjectByValueName(llvm::StringRef name);
 
   lldb::ValueObjectSP FindValueObjectByUID(lldb::user_id_t uid);
 

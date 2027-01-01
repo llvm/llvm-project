@@ -19,6 +19,7 @@ add_clang_library(clangCIRFrontendAction
   clangCIRLoweringDirectToLLVM
   clangCodeGen
   clangCodeGenUtils
+  clangSema
   CIRRegisterAllDialects
   MLIRCIR
   MLIRCIRAnalysis

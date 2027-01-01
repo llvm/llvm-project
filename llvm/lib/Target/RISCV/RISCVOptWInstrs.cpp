@@ -37,6 +37,7 @@
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 
@@ -76,6 +77,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   StringRef getPassName() const override { return RISCV_OPT_W_INSTRS_NAME; }
@@ -173,6 +178,9 @@ static bool hasAllNBitUsers(const MachineInstr &OrigMI,
       case RISCV::CPOPW:
       case RISCV::SLLI_UW:
       case RISCV::ABSW:
+      case RISCV::MUL_W00:
+      case RISCV::MULU_W00:
+      case RISCV::MULSU_W00:
       case RISCV::FMV_W_X:
       case RISCV::FCVT_H_W:
       case RISCV::FCVT_H_W_INX:
@@ -206,6 +214,26 @@ static bool hasAllNBitUsers(const MachineInstr &OrigMI,
 
       case RISCV::PACK:
         if (Bits >= (ST.getXLen() / 2))
+          break;
+        return false;
+
+      case RISCV::MACC_W00:
+      case RISCV::MACCU_W00:
+      case RISCV::MACCSU_W00:
+        if (OpIdx != 1 && Bits >= 32)
+          break;
+        return false;
+
+      case RISCV::PADD_WS:
+        if (OpIdx == 2 && Bits >= 32)
+          break;
+        return false;
+      case RISCV::PADD_HS:
+        if (OpIdx == 2 && Bits >= 16)
+          break;
+        return false;
+      case RISCV::PADD_BS:
+        if (OpIdx == 2 && Bits >= 8)
           break;
         return false;
 
@@ -918,6 +946,7 @@ bool RISCVOptWInstrsLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVOptWInstrsPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = RISCVOptWInstrsImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

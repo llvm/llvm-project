@@ -30,6 +30,7 @@ public:
   CharBlock(const char *begin, const char *end)
       : llvm::StringRef(begin, end - begin) {}
   CharBlock(const char *begin) : llvm::StringRef(begin, 1) {}
+  CharBlock(llvm::StringRef s) : llvm::StringRef(s) {}
 
   // Checks whether the address range of "that" is contained in the
   // address range of "this".

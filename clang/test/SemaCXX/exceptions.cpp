@@ -292,3 +292,17 @@ void test2() {
   }
 }
 }
+#if __cplusplus >= 202002L
+namespace std {
+template <class T> struct numeric_limits; // #decl
+}
+
+namespace GH63497 {
+using E = std::numeric_limits<int>;
+
+auto fail(E e) -> decltype(throw e, void()) { // expected-error 2{{implicit instantiation of undefined template 'std::numeric_limits<int>'}}
+  throw e;
+}
+// expected-note@#decl 2{{template is declared here}}
+}
+#endif

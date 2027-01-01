@@ -1,6 +1,7 @@
 
 ; RUN: llc < %s | FileCheck %s -check-prefix=NOIPRA
 ; RUN: llc -enable-ipra < %s | FileCheck %s
+; RUN: llc -enable-new-pm -enable-ipra < %s | FileCheck %s
 
 
 target triple = "x86_64-unknown-unknown"

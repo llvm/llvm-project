@@ -568,6 +568,9 @@ LLVM_READONLY
 bool getBUFAddr64(unsigned Opc);
 
 LLVM_READONLY
+bool getMUBUFIsFormat(unsigned Opc);
+
+LLVM_READONLY
 bool getSMEMIsBuffer(unsigned Opc);
 
 LLVM_READONLY
@@ -1020,6 +1023,8 @@ bool isAsyncStore(unsigned Opc);
 LLVM_READONLY
 bool isTensorStore(unsigned Opc);
 LLVM_READONLY
+bool isVmemPrefetch(unsigned Opc);
+LLVM_READONLY
 unsigned getTemporalHintType(const MCInstrDesc TID);
 
 LLVM_READONLY
@@ -1035,12 +1040,6 @@ unsigned mapWMMA2AddrTo3AddrOpcode(unsigned Opc);
 
 void initDefaultAMDKernelCodeT(AMDGPUMCKernelCodeT &Header,
                                const MCSubtargetInfo &STI);
-
-bool isReadOnlySegment(const GlobalValue *GV);
-
-/// \returns True if constants should be emitted to .text section for given
-/// target triple \p TT, false otherwise.
-bool shouldEmitConstantsToTextSection(const Triple &TT);
 
 /// Returns a valid charcode or 0 in the first entry if this is a valid physical
 /// register name. Followed by the start register number, and the register

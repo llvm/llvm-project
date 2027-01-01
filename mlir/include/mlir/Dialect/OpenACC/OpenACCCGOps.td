@@ -106,6 +106,39 @@ def OpenACC_ReductionCombineRegionOp
 }
 
 //===----------------------------------------------------------------------===//
+// acc.reduction_destroy
+//===----------------------------------------------------------------------===//
+
+def OpenACC_ReductionDestroyOp
+    : OpenACC_Op<"reduction_destroy",
+                 [RecursiveMemoryEffects,
+                  DeclareOpInterfaceMethods<RegionBranchOpInterface,
+                                            ["getRegionInvocationBounds",
+                                             "getSuccessorInputs"]>,
+                  SingleBlockImplicitTerminator<"YieldOp">]> {
+  let summary = "Destroy a private reduction variable (recipe)";
+  let description = [{
+    This operation provides materialized destroy code from an OpenACC
+    reduction recipe. The region releases the private reduction storage
+    created by `acc.reduction_init`, after it has been combined into the
+    original variable. The region is terminated by `acc.yield` with no
+    operands.
+
+    The `privateVar` operand is the private reduction variable, typically the
+    result of `acc.reduction_init`. The region has no arguments and refers to
+    the private variable directly. A transformation that removes the private
+    copy must also remove this operation.
+  }];
+  let arguments = (ins OpenACC_AnyPointerOrMappableType:$privateVar);
+  let results = (outs);
+  let regions = (region SizedRegion<1>:$region);
+  let assemblyFormat = [{
+    $privateVar `:` type($privateVar) $region attr-dict
+  }];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // acc.reduction_combine
 //===----------------------------------------------------------------------===//
 
@@ -295,6 +328,87 @@ def OpenACC_KernelEnvironmentOp
         ComputeConstructT computeConstruct, ::mlir::acc::DeviceType deviceType,
         ::mlir::OpBuilder &builder);
   }];
+}
+
+//===----------------------------------------------------------------------===//
+// acc.mapped_value
+//===----------------------------------------------------------------------===//
+
+def OpenACC_MappedValueOp
+    : OpenACC_Op<"mapped_value", [AllTypesMatch<["var", "result"]>]> {
+  let summary = "Host copy of the value that a kernel environment maps for one "
+                "of its data operands";
+  let description = [{
+    The `acc.mapped_value` operation gives the address of a host buffer that
+    holds the value of one data operand of the enclosing
+    `acc.kernel_environment`, as the data entry of that environment leaves it.
+    The runtime fills the buffer when the environment's data region begins,
+    before any kernel of the environment is launched, so host code in the
+    environment can pass parts of the value to a kernel instead of the kernel
+    reading them from device memory.
+
+    The value is the host value of the variable, in which the runtime replaced
+    the host address of the data it attached by the device address of that
+    data. For a descriptor, which holds the address of its data, the buffer
+    holds the host's descriptor with the device address of the data, whether or
+    not the descriptor itself has a device copy.
+
+    `var` must be the result of a data entry operation other than a
+    `deviceptr` one, defined outside the enclosing `acc.kernel_environment`,
+    and the size of its `varType` must be known at compile time. It is usually
+    a data operand of the environment. It may also be a clause of an enclosing
+    construct, such as an `acc.data`. The environment's data region then maps
+    that variable as well, with the flags that a kernel argument for it would
+    get, so that the variable is mapped when the value is taken. The buffer
+    holds one object of the type of `var`. The result has the type of `var` and
+    points to the buffer, which lives until the enclosing automatic allocation
+    scope ends.
+
+    For such a variable of an enclosing construct, `lookup_only` gives a
+    condition, defined outside the environment, under which the environment's
+    data region only looks the variable up: the runtime translates its address
+    and returns its value, with no attach and no reference counting, as the
+    `lookup_only` map flag says. Where the condition does not hold, the
+    variable is mapped with the flags of a kernel argument, as without the
+    operand. A construct whose clause has already mapped the variable passes
+    the condition that its clause acted.
+
+    The result is a view of `var`: the buffer holds the variable's value, so
+    what that value addresses is the variable's data. The operation reads
+    `var` and writes the buffer. The write stands for the environment's data
+    entry, which fills the buffer, and keeps loads from the buffer inside the
+    environment.
+
+    Example:
+
+    ```mlir
+    %desc = acc.present varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64)>) -> !llvm.ptr
+    acc.kernel_environment dataOperands(%desc : !llvm.ptr) {
+      %buffer = acc.mapped_value %desc : !llvm.ptr
+      %value = llvm.load %buffer : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+      %base = llvm.extractvalue %value[0] : !llvm.struct<(ptr, i64)>
+      %size = llvm.extractvalue %value[1] : !llvm.struct<(ptr, i64)>
+      gpu.launch_func @device_module::@kernel
+          blocks in (%c1, %c1, %c1) threads in (%c1, %c1, %c1)
+          args(%base : !llvm.ptr, %size : i64)
+    }
+    ```
+  }];
+
+  let arguments = (ins Arg<OpenACC_PointerLikeType, "",
+                           [MemRead<DefaultResource, 0, FullEffect>]>:$var,
+                       Optional<I1>:$lookupOnly);
+  let results = (outs Res<OpenACC_PointerLikeType, "",
+                          [MemWrite<DefaultResource, 0, FullEffect>]>:$result);
+  let assemblyFormat = [{
+    $var (`lookup_only` `(` $lookupOnly^ `)`)? attr-dict `:` type($var)
+  }];
+  let builders = [OpBuilder<(ins "Value":$var), [{
+    build($_builder, $_state, var.getType(), var, /*lookupOnly=*/Value());
+  }]>];
+  let hasCanonicalizeMethod = 1;
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -718,7 +832,9 @@ def OpenACC_ComputeRegionOp
 //===----------------------------------------------------------------------===//
 
 def OpenACC_PredicateRegionOp
-    : OpenACC_Op<"predicate_region", [RecursiveMemoryEffects, NoTerminator]> {
+    : OpenACC_Op<"predicate_region",
+                 [RecursiveMemoryEffects,
+                  SingleBlockImplicitTerminator<"YieldOp">]> {
   let summary = "Groups operations at intermediate loop-nest points";
   let description = [{
     Groups statements within an `acc.compute_region` that sit at an
@@ -727,6 +843,10 @@ def OpenACC_PredicateRegionOp
     scope differs from that of surrounding partitioned loops, so predication
     and synchronization can be applied correctly during lowering. Corresponds
     to OpenACC single or redundant execution at nest transitions.
+
+    The region may optionally yield SSA values via `acc.yield`. A yielded value
+    is produced by single-mode execution inside the region and made available
+    afterward to all threads that did not execute the region.
 
     Example:
     ```mlir
@@ -763,8 +883,14 @@ def OpenACC_PredicateRegionOp
     } <{origin = "acc.parallel"}>
     ```
   }];
-  let regions = (region AnyRegion:$region);
-  let assemblyFormat = "$region attr-dict";
+  let results = (outs Variadic<AnyType>:$results);
+  let regions = (region SizedRegion<1>:$region);
+  let builders = [
+    OpBuilder<(ins), [{
+      build($_builder, $_state, TypeRange{});
+    }]>
+  ];
+  let assemblyFormat = "(`->` `(` type($results)^ `)`)? $region attr-dict";
   let hasVerifier = 1;
 }
 
@@ -886,6 +1012,88 @@ def OpenACC_MapInfoOp : OpenACC_Op<"map_info", [AttrSizedOperandSegments,
               exitLoc);
       }]>,
   ];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// acc.alloc
+//===----------------------------------------------------------------------===//
+
+def OpenACC_AllocOp : OpenACC_Op<"alloc",
+    [AttrSizedOperandSegments,
+     MemoryEffects<[MemRead<OpenACC_CurrentDeviceIdResource>]>]> {
+  let summary = "Allocate device memory";
+
+  let description = [{
+    Allocates device memory on the current OpenACC device and produces a
+    pointer to it. The op takes no device operand, so the device is the one
+    the runtime has selected. This op is not valid inside device regions. The
+    memory is released by a matching `acc.free`.
+
+    The allocation size is specified by an allocated type `allocType` with
+    optional variadic `counts` multipliers (total size is
+    `sizeof(allocType) * product(counts)`). To allocate a given number of bytes,
+    use byte-sized type such as `i8` along with the byte count in `count(...)`.
+
+    The `async` clause operand selects the queue the allocation is ordered on.
+    `asyncOnly` gives an `async` clause without a value.
+
+    Example:
+    ```mlir
+    %p0 = acc.alloc f32 async() -> !llvm.ptr
+    %p1 = acc.alloc f32 count(%n : index) async() -> !llvm.ptr
+    %p2 = acc.alloc i8 count(%bytes : i64) async() -> !llvm.ptr
+    ```
+  }];
+
+  let arguments = (ins
+      TypeAttr:$allocType,
+      Variadic<IntOrIndex>:$counts,
+      Optional<IntOrIndex>:$asyncOperand,
+      UnitAttr:$asyncOnly);
+
+  let results = (outs Res<OpenACC_PointerLikeType, "", [MemAlloc<DefaultResource>]>:$ptr);
+
+  let builders = [
+    OpBuilder<(ins "Type":$ptrType, "Value":$byteSize,
+                   CArg<"Value", "{}">:$asyncOperand,
+                   CArg<"bool", "false">:$asyncOnly), [{
+      build($_builder, $_state, ptrType, $_builder.getI8Type(),
+            ValueRange{byteSize}, asyncOperand, asyncOnly);
+    }]>
+  ];
+
+  let assemblyFormat = [{
+    $allocType (`count` `(` $counts^ `:` type($counts) `)`)?
+    `async` `(` ($asyncOperand^ `:` type($asyncOperand))? `)`
+    prop-dict attr-dict `->` type($ptr)
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// acc.free
+//===----------------------------------------------------------------------===//
+
+def OpenACC_FreeOp : OpenACC_Op<"free",
+    [MemoryEffects<[MemRead<OpenACC_CurrentDeviceIdResource>]>]> {
+  let summary = "Free device memory allocated by acc.alloc";
+
+  let description = [{
+    Releases device memory that `acc.alloc` allocated. This op is not valid
+    inside device regions. The `async` clause operand selects the queue the
+    release is ordered on, with the same meaning as for `acc.alloc`.
+  }];
+
+  let arguments = (ins Arg<OpenACC_PointerLikeType, "", [MemFree]>:$ptr,
+      Optional<IntOrIndex>:$asyncOperand, UnitAttr:$asyncOnly);
+
+  let assemblyFormat = [{
+    $ptr `async` `(` ($asyncOperand^ `:` type($asyncOperand))? `)`
+        prop-dict attr-dict `:` type($ptr)
+  }];
 
   let hasVerifier = 1;
 }

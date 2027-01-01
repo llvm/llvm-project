@@ -64,6 +64,7 @@ void LVRange::addEntry(LVScope *Scope, LVAddress LowerAddress,
 
   // Just add the scope and range pair, in no particular order.
   RangeEntries.emplace_back(LowerAddress, UpperAddress, Scope);
+  AddressRanges.insert({LowerAddress, UpperAddress});
 }
 
 void LVRange::addEntry(LVScope *Scope) {
@@ -118,11 +119,7 @@ LVScope *LVRange::getEntry(LVAddress LowerAddress,
 
 // True if the range addresses contain the pair [LowerAddress, UpperAddress].
 bool LVRange::hasEntry(LVAddress LowerAddress, LVAddress UpperAddress) const {
-  for (const LVRangeEntry &RangeEntry : RangeEntries)
-    if (LowerAddress == RangeEntry.lower() &&
-        UpperAddress == RangeEntry.upper())
-      return true;
-  return false;
+  return AddressRanges.contains({LowerAddress, UpperAddress});
 }
 
 // Sort the range elements for the whole Compile Unit.

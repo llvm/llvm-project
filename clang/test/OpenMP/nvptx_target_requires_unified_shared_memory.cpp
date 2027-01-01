@@ -61,16 +61,15 @@ int bar(int n){
 // CHECK-HOST: [[LOAD1:%.+]] = load i64, ptr [[N_CASTED]]
 // CHECK-HOST: [[LOAD2:%.+]] = load i64, ptr [[SUM_CASTED]]
 
-// CHECK-HOST: [[BPTR1:%.+]] = getelementptr inbounds [3 x ptr], ptr [[OFFLOAD_BASEPTRS]], i32 0, i32 0
+// CHECK-HOST: [[BPTR1:%.+]] = getelementptr inbounds i8, ptr [[OFFLOAD_BASEPTRS]], i64 0
 // CHECK-HOST: store i64 [[LOAD1]], ptr [[BPTR1]]
-// CHECK-HOST: [[BPTR2:%.+]] = getelementptr inbounds [3 x ptr], ptr [[OFFLOAD_PTRS]], i32 0, i32 0
+// CHECK-HOST: [[BPTR2:%.+]] = getelementptr inbounds i8, ptr [[OFFLOAD_PTRS]], i64 0
 // CHECK-HOST: store i64 [[LOAD1]], ptr [[BPTR2]]
 
-// CHECK-HOST: [[BPTR3:%.+]] = getelementptr inbounds [3 x ptr], ptr [[OFFLOAD_BASEPTRS]], i32 0, i32 1
+// CHECK-HOST: [[BPTR3:%.+]] = getelementptr inbounds i8, ptr [[OFFLOAD_BASEPTRS]], i64 8
 // CHECK-HOST: store i64 [[LOAD2]], ptr [[BPTR3]]
-// CHECK-HOST: [[BPTR4:%.+]] = getelementptr inbounds [3 x ptr], ptr [[OFFLOAD_PTRS]], i32 0, i32 1
+// CHECK-HOST: [[BPTR4:%.+]] = getelementptr inbounds i8, ptr [[OFFLOAD_PTRS]], i64 8
 // CHECK-HOST: store i64 [[LOAD2]], ptr [[BPTR4]]
-
 
 // CHECK-HOST: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr %{{.+}})
 

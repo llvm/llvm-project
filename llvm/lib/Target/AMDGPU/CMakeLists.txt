@@ -27,22 +27,13 @@ llvm_tablegen(AMDGPUGenPostLegalizeGICombiner.inc -gen-global-isel-combiner
 llvm_tablegen(AMDGPUGenRegBankGICombiner.inc -gen-global-isel-combiner
               -combiners="AMDGPURegBankCombiner" -gisel-extended-llt)
 
-set(LLVM_TARGET_DEFINITIONS R600.td)
-llvm_tablegen(R600GenAsmWriter.inc -gen-asm-writer)
-llvm_tablegen(R600GenCallingConv.inc -gen-callingconv)
-llvm_tablegen(R600GenDAGISel.inc -gen-dag-isel)
-llvm_tablegen(R600GenDFAPacketizer.inc -gen-dfa-packetizer)
-llvm_tablegen(R600GenInstrInfo.inc -gen-instr-info)
-llvm_tablegen(R600GenMCCodeEmitter.inc -gen-emitter)
-llvm_tablegen(R600GenRegisterInfo.inc -gen-register-info)
-llvm_tablegen(R600GenSubtargetInfo.inc -gen-subtarget)
-
 set(LLVM_TARGET_DEFINITIONS AMDGPUOptions.td)
 llvm_tablegen(AMDGPUOptions.inc -gen-opt-parser-defs)
 
 add_public_tablegen_target(AMDGPUCommonTableGen)
 
 add_llvm_target(AMDGPUCodeGen
+  AMDGPUSim/MIRAdapter.cpp
   AMDGPUAliasAnalysis.cpp
   AMDGPUAlignWideVALURuns.cpp
   AMDGPUAlwaysInlinePass.cpp
@@ -83,6 +74,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPULowerKernelAttributes.cpp
   AMDGPULowerModuleLDSPass.cpp
   AMDGPUPrepareAGPRAlloc.cpp
+  AMDGPUPreRAHazardRecognizer.cpp
   AMDGPULowerExecSync.cpp
   AMDGPUSwLowerLDS.cpp
   AMDGPUMachineFunctionInfo.cpp
@@ -96,6 +88,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPULowerVGPREncoding.cpp
   AMDGPUMCResourceInfo.cpp
   AMDGPUMarkLastScratchLoad.cpp
+  AMDGPUMFMAToAGPR.cpp
   AMDGPUMIRFormatter.cpp
   AMDGPUNextUseAnalysis.cpp
   AMDGPUPerfHintAnalysis.cpp
@@ -121,6 +114,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPUSelectionDAGInfo.cpp
   AMDGPUSetWavePriority.cpp
   AMDGPUSplitModule.cpp
+  AMDGPUStaticSimulator.cpp
   AMDGPUSubtarget.cpp
   AMDGPUTargetMachine.cpp
   AMDGPUTargetObjectFile.cpp
@@ -128,7 +122,6 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPUWaitcntUtils.cpp
   AMDGPUWaitSGPRHazards.cpp
   AMDGPUUnifyDivergentExitNodes.cpp
-  R600MachineCFGStructurizer.cpp
   GCNCreateVOPD.cpp
   GCNDPPCombine.cpp
   GCNHazardRecognizer.cpp
@@ -141,35 +134,16 @@ add_llvm_target(AMDGPUCodeGen
   GCNPreRALongBranchReg.cpp
   GCNRegPressure.cpp
   GCNRematStrategy.cpp
+  GCNRewriteMFMAForm.cpp
   GCNRewritePartialRegUses.cpp
   GCNSchedStrategy.cpp
   GCNSubtarget.cpp
   GCNVOPDUtils.cpp
-  R600AsmPrinter.cpp
-  R600ClauseMergePass.cpp
-  R600ControlFlowFinalizer.cpp
-  R600EmitClauseMarkers.cpp
-  R600ExpandSpecialInstrs.cpp
-  R600FrameLowering.cpp
-  R600InstrInfo.cpp
-  R600ISelDAGToDAG.cpp
-  R600ISelLowering.cpp
-  R600MachineFunctionInfo.cpp
-  R600MachineScheduler.cpp
-  R600MCInstLower.cpp
-  R600OpenCLImageTypeLoweringPass.cpp
-  R600OptimizeVectorRegisters.cpp
-  R600Packetizer.cpp
-  R600RegisterInfo.cpp
-  R600Subtarget.cpp
-  R600TargetMachine.cpp
-  R600TargetTransformInfo.cpp
   SIAnnotateControlFlow.cpp
   SIFixSGPRCopies.cpp
   SIFixVGPRCopies.cpp
   SIFoldOperands.cpp
   SIFormMemoryClauses.cpp
-  SIFrameLowering.cpp
   SIInsertAsyncBarrierArriveWorkaround.cpp
   SIInsertHardClauses.cpp
   SIInsertWaitcnts.cpp
@@ -203,6 +177,7 @@ add_llvm_target(AMDGPUCodeGen
   LINK_COMPONENTS
   AMDGPUDesc
   AMDGPUInfo
+  AMDGPUSim
   AMDGPUUtils
   Analysis
   AsmPrinter
@@ -232,6 +207,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPU
   )
 
+add_subdirectory(AMDGPUSim)
 add_subdirectory(AsmParser)
 add_subdirectory(Disassembler)
 add_subdirectory(MCA)

@@ -34,6 +34,12 @@ enum class RelocSectionSymType {
   None,     // Never use section symbols
 };
 
+enum class ShowMCInstMode {
+  None,
+  Full,
+  Compact,
+};
+
 class StringRef;
 namespace cl {
 class LibraryOptionsContext;
@@ -56,7 +62,6 @@ public:
   bool MCIncrementalLinkerCompatible : 1;
   bool FDPIC : 1;
   bool ShowMCEncoding : 1;
-  bool ShowMCInst : 1;
   bool AsmVerbose : 1;
 
   /// Preserve Comments in Assembly.
@@ -83,6 +88,8 @@ public:
 
   // For ELF relocations, controls section symbol conversion.
   RelocSectionSymType RelocSectionSym = RelocSectionSymType::All;
+
+  ShowMCInstMode ShowMCInst = ShowMCInstMode::None;
 
   std::optional<unsigned> OutputAsmVariant;
 

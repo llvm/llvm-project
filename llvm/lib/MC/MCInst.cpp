@@ -16,6 +16,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace llvm;
@@ -54,6 +55,51 @@ void MCOperand::print(raw_ostream &OS, const MCContext *Ctx) const {
   } else
     OS << "UNDEFINED";
   OS << ">";
+}
+
+void MCOperand::printCompact(raw_ostream &OS, const MCContext *Ctx,
+                             const MCInstPrinter *Printer) const {
+  switch (Kind) {
+  case kInvalid:
+    OS << "invalid";
+    return;
+  case kRegister:
+    OS << "reg:";
+    if (!getReg())
+      OS << "noreg";
+    else if (Ctx && Ctx->getRegisterInfo())
+      OS << Ctx->getRegisterInfo()->getName(getReg());
+    else
+      OS << getReg().id();
+    return;
+  case kImmediate:
+    OS << "imm:" << getImm();
+    return;
+  case kHFPImmediate:
+    OS << "hfpimm:" << getHFPImm();
+    return;
+  case kSFPImmediate:
+    OS << "sfpimm:" << bit_cast<float>(getSFPImm());
+    return;
+  case kDFPImmediate:
+    OS << "dfpimm:" << bit_cast<double>(getDFPImm());
+    return;
+  case kExpr:
+    OS << "expr:";
+    if (Ctx)
+      Ctx->getAsmInfo().printExpr(OS, *getExpr());
+    else
+      getExpr()->print(OS, nullptr);
+    return;
+  case kInst:
+    OS << "inst:";
+    if (const auto *Inst = getInst())
+      Inst->printCompact(OS, Printer, Ctx);
+    else
+      OS << "null";
+    return;
+  }
+  llvm_unreachable("Unknown MCOperand kind");
 }
 
 bool MCOperand::evaluateAsConstantImm(int64_t &Imm) const {
@@ -108,6 +154,22 @@ void MCInst::dump_pretty(raw_ostream &OS, StringRef Name, StringRef Separator,
     getOperand(i).print(OS, Ctx);
   }
   OS << ">";
+}
+
+void MCInst::printCompact(raw_ostream &OS, const MCInstPrinter *Printer,
+                          const MCContext *Ctx) const {
+  StringRef Name = Printer ? Printer->getOpcodeName(getOpcode()) : "";
+  if (!Name.empty())
+    OS << Name;
+  else
+    OS << "INST#" << getOpcode();
+  OS << '(';
+  for (unsigned I = 0, E = getNumOperands(); I != E; ++I) {
+    if (I != 0)
+      OS << ", ";
+    getOperand(I).printCompact(OS, Ctx, Printer);
+  }
+  OS << ')';
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
