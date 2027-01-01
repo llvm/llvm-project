@@ -1,10 +1,20 @@
 // RUN: %clang_cc1 -triple aarch64-none-linux-gnu -target-feature +neon -verify -emit-llvm -o - %s
 // RUN: %clang_cc1 -triple aarch64-none-linux-gnu -target-feature +neon -target-feature +outline-atomics -verify -emit-llvm -o - %s
+// RUN: %clang_cc1 -triple aarch64_be-none-linux-gnu -target-feature +v9.6a \
+// RUN:   -target-feature +lsui -fsyntax-only -verify=be %s
 // REQUIRES: aarch64-registered-target
 
 // Test that functions with the correct target attributes can use the correct NEON intrinsics.
 
 #include <arm_neon.h>
+
+__attribute__((target("lsui")))
+void lsui(int8_t *ptr, int8x16x2_t val) {
+  vldtnq_s8_x2(ptr); // be-error {{call to undeclared function 'vldtnq_s8_x2'}}
+  vsttnq_s8_x2(ptr, val); // be-error {{call to undeclared function 'vsttnq_s8_x2'}}
+}
+
+#ifdef __AARCH64EL__
 
 __attribute__((target("dotprod")))
 void dotprod(uint32x2_t v2i32, uint8x16_t v16i8, uint8x8_t v8i8) {
@@ -76,7 +86,7 @@ void test_v85(float32x4_t v4f32) {
   vrnd32xq_f32(v4f32);
 }
 
-void undefined(uint32x2_t v2i32, uint32x4_t v4i32, uint16x8_t v8i16, uint8x16_t v16i8, uint8x8_t v8i8, float32x2_t v2f32, float32x4_t v4f32, float16x4_t v4f16, float16x8_t v8f16, float64x2_t v2f64, bfloat16x4_t v4bf16, __bf16 bf16, poly64_t poly64, poly64x2_t poly64x2) {
+void undefined(uint32x2_t v2i32, uint32x4_t v4i32, uint16x8_t v8i16, uint8x16_t v16i8, int8x16x2_t v16i8x2, uint8x8_t v8i8, float32x2_t v2f32, float32x4_t v4f32, float16x4_t v4f16, float16x8_t v8f16, float64x2_t v2f64, bfloat16x4_t v4bf16, __bf16 bf16, poly64_t poly64, poly64x2_t poly64x2, int8_t *ptr) {
   // dotprod
   vdot_u32(v2i32, v8i8, v8i8); // expected-error {{always_inline function 'vdot_u32' requires target feature 'dotprod'}}
   vdot_laneq_u32(v2i32, v8i8, v16i8, 1); // expected-error {{always_inline function 'vdot_u32' requires target feature 'dotprod'}}
@@ -85,6 +95,9 @@ void undefined(uint32x2_t v2i32, uint32x4_t v4i32, uint16x8_t v8i16, uint8x16_t 
   vrnd_f16(v4f16); // expected-error {{always_inline function 'vrnd_f16' requires target feature 'fullfp16'}}
   vmaxnm_f16(v4f16, v4f16); // expected-error {{always_inline function 'vmaxnm_f16' requires target feature 'fullfp16'}}
   vrndi_f16(v4f16); // expected-error {{always_inline function 'vrndi_f16' requires target feature 'fullfp16'}}
+  // lsui
+  vldtnq_s8_x2(ptr); // expected-error {{'__builtin_neon_vldtnq_s8_x2' needs target feature lsui,neon}}
+  vsttnq_s8_x2(ptr, v16i8x2); // expected-error {{'__builtin_neon_vsttnq_s8_x2' needs target feature lsui,neon}}
   // fp16fml depends on fp-armv8
   vfmlal_low_f16(v2f32, v4f16, v4f16); // expected-error {{always_inline function 'vfmlal_low_f16' requires target feature 'fp-armv8'}}
   // i8mm
@@ -113,3 +126,5 @@ void undefined(uint32x2_t v2i32, uint32x4_t v4i32, uint16x8_t v8i16, uint8x16_t 
   vmull_high_p64(poly64x2, poly64x2);  // expected-error {{always_inline function 'vmull_high_p64' requires target feature 'aes'}}
 
 }
+
+#endif // __AARCH64EL__
