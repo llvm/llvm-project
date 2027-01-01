@@ -174,8 +174,9 @@ infrastructure are described first, followed by tool-specific sections.
   format.
 
 - The profile that {program}`clang-tidy` collects with `-enable-check-profile`
-  now includes the time spent in the Clang Static Analyzer, listed as a single
-  `clang-static-analyzer` entry.
+  now includes the time spent in the
+  [Clang Static Analyzer](https://clang.llvm.org/docs/ClangStaticAnalyzer.html),
+  listed as a single `clang-static-analyzer` entry.
 
 #### New checks
 
