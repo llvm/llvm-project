@@ -42,6 +42,13 @@ enum ProcessorSubtypes : unsigned {
   CPU_SUBTYPE_MAX
 };
 
+enum ProcessorFeatureABI : unsigned {
+#define X86_FEATURE_COMPAT(ENUM, STR, PRIORITY, ABI_VALUE)                     \
+  ABI_##ENUM = ABI_VALUE,
+#include "llvm/TargetParser/X86TargetParser.def"
+  CPU_FEATURE_ABI_MAX
+};
+
 enum ProcessorFeatures {
 #define X86_FEATURE(ENUM, STRING) FEATURE_##ENUM,
 #include "llvm/TargetParser/X86TargetParser.def"
@@ -174,8 +181,11 @@ LLVM_ABI void updateImpliedFeatures(StringRef Feature, bool Enabled,
 
 LLVM_ABI char getCPUDispatchMangling(StringRef Name);
 LLVM_ABI bool validateCPUSpecificCPUDispatch(StringRef Name);
-LLVM_ABI std::array<uint32_t, 4>
-getCpuSupportsMask(ArrayRef<StringRef> FeatureStrs);
+
+/// Feature mask for __builtin_cpu_supports. Word 0 corresponds to
+/// __cpu_model.__cpu_features[0], words 1..N-1 to __cpu_features2[0..N-2].
+using CpuSupportsMask = std::array<uint32_t, (CPU_FEATURE_ABI_MAX + 31) / 32>;
+LLVM_ABI CpuSupportsMask getCpuSupportsMask(ArrayRef<StringRef> FeatureStrs);
 LLVM_ABI unsigned getFeaturePriority(ProcessorFeatures Feat);
 
 } // namespace X86

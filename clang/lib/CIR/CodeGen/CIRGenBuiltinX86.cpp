@@ -1110,8 +1110,8 @@ cir::GetGlobalOp CIRGenFunction::createGetCpuFeatures2(mlir::Location loc) {
       cgm.getGlobalValue("__cpu_features2"));
 
   if (!cpuFeatures2) {
-    // This is just an array of 3 uint32s.
-    mlir::Type arrTy = cir::ArrayType::get(u32, 3);
+    mlir::Type arrTy =
+        cir::ArrayType::get(u32, llvm::X86::CpuSupportsMask().size() - 1);
     cpuFeatures2 =
         cgm.createGlobalOp(loc, "__cpu_features2", arrTy, /*isConstant=*/false);
     cpuFeatures2.setDsoLocal(true);
@@ -1167,9 +1167,8 @@ CIRGenFunction::emitX86CpuSupports(mlir::Location loc,
   return emitX86CpuSupports(loc, llvm::X86::getCpuSupportsMask(featureStrs));
 }
 
-mlir::Value
-CIRGenFunction::emitX86CpuSupports(mlir::Location loc,
-                                   std::array<uint32_t, 4> featureMask) {
+mlir::Value CIRGenFunction::emitX86CpuSupports(mlir::Location loc,
+                                               ArrayRef<uint32_t> featureMask) {
   mlir::Type u32 = builder.getUInt32Ty();
   mlir::Value result;
 
@@ -1209,7 +1208,7 @@ CIRGenFunction::emitX86CpuSupports(mlir::Location loc,
   // the 0th index is looked up in the __cpu_model field, the rest come from an
   // array.
   cir::GetGlobalOp getCpuFeatures2; // = createGetCpuFeatures2(loc);
-  for (int i = 1; i != 4; ++i) {
+  for (unsigned i = 1, e = featureMask.size(); i != e; ++i) {
     const uint32_t val = featureMask[i];
     if (!val)
       continue;
