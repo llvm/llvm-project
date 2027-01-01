@@ -895,6 +895,10 @@ public:
     if (divisor.IsZero()) {
       return {MASKR(bits), Integer{}, true, false}; // overflow to max value
     }
+    if constexpr (bits <= 64) {
+      auto x{ToUInt64()}, y{divisor.ToUInt64()};
+      return {Integer{x / y}, Integer{x % y}, false, false};
+    }
     int bitsDone{LEADZ()};
     Integer top{SHIFTL(bitsDone)};
     Integer quotient, remainder;
