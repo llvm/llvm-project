@@ -316,6 +316,14 @@ struct WideBitFields {
 constexpr auto wide = bit_cast<WideBitFields>(__int128_t(-1));
 static_assert(wide.a == -1);
 static_assert(wide.b == (1ULL << 56) - 1);
+
+struct NonByteAlignedBitFields {
+  __int128_t a : 65;
+  __uint128_t b : 63;
+};
+constexpr auto unaligned = bit_cast<NonByteAlignedBitFields>(__int128_t(-1));
+static_assert(unaligned.a == -1);
+static_assert(unaligned.b == (1ULL << 63) - 1);
 #endif
 
 static_assert(bit_cast<bits<8, uint16_t, 7>, uint16_t>(0xcafe) == (LITTLE_END ? 0x95 : 0x7f));
