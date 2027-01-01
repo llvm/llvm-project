@@ -158,14 +158,17 @@ int foo() {
 //
 //
 // CHECK-LABEL: define {{[^@]+}}@{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l30_omp_outlined_omp_outlined
-// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], i64 noundef [[DOTPREVIOUS_LB_:%.*]], i64 noundef [[DOTPREVIOUS_UB_:%.*]], i64 noundef [[J:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[SUM:%.*]]) #[[ATTR2:[0-9]+]] {
+// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr noundef [[DOTPREVIOUS_LB_:%.*]], ptr noundef [[DOTPREVIOUS_UB_:%.*]], ptr noundef [[J:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[SUM:%.*]]) #[[ATTR2:[0-9]+]] {
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    [[DOTGLOBAL_TID__ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[DOTBOUND_TID__ADDR:%.*]] = alloca ptr, align 8
-// CHECK-NEXT:    [[DOTPREVIOUS_LB__ADDR:%.*]] = alloca i64, align 8
-// CHECK-NEXT:    [[DOTPREVIOUS_UB__ADDR:%.*]] = alloca i64, align 8
-// CHECK-NEXT:    [[J_ADDR:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[DOTPREVIOUS_LB__ADDR:%.*]] = alloca ptr, align 8
+// CHECK-NEXT:    [[DOTPREVIOUS_UB__ADDR:%.*]] = alloca ptr, align 8
+// CHECK-NEXT:    [[J_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[SUM_ADDR:%.*]] = alloca ptr, align 8
+// CHECK-NEXT:    [[DOTPREVIOUS_LB__CASTED:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[DOTPREVIOUS_UB__CASTED:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[J_CASTED:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[DOTOMP_IV:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[TMP:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[_TMP1:%.*]] = alloca i32, align 4
@@ -180,17 +183,26 @@ int foo() {
 // CHECK-NEXT:    [[DOTOMP_REDUCTION_RED_LIST:%.*]] = alloca [1 x ptr], align 8
 // CHECK-NEXT:    store ptr [[DOTGLOBAL_TID_]], ptr [[DOTGLOBAL_TID__ADDR]], align 8
 // CHECK-NEXT:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR]], align 8
-// CHECK-NEXT:    store i64 [[DOTPREVIOUS_LB_]], ptr [[DOTPREVIOUS_LB__ADDR]], align 8
-// CHECK-NEXT:    store i64 [[DOTPREVIOUS_UB_]], ptr [[DOTPREVIOUS_UB__ADDR]], align 8
-// CHECK-NEXT:    store i64 [[J]], ptr [[J_ADDR]], align 8
+// CHECK-NEXT:    store ptr [[DOTPREVIOUS_LB_]], ptr [[DOTPREVIOUS_LB__ADDR]], align 8
+// CHECK-NEXT:    store ptr [[DOTPREVIOUS_UB_]], ptr [[DOTPREVIOUS_UB__ADDR]], align 8
+// CHECK-NEXT:    store ptr [[J]], ptr [[J_ADDR]], align 8
 // CHECK-NEXT:    store ptr [[SUM]], ptr [[SUM_ADDR]], align 8
-// CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[SUM_ADDR]], align 8, !nonnull [[META4]], !align [[META5]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[DOTPREVIOUS_LB__ADDR]], align 8
+// CHECK-NEXT:    [[TMP1:%.*]] = ptrtoint ptr [[TMP0]] to i64
+// CHECK-NEXT:    store i64 [[TMP1]], ptr [[DOTPREVIOUS_LB__CASTED]], align 8
+// CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[DOTPREVIOUS_UB__ADDR]], align 8
+// CHECK-NEXT:    [[TMP3:%.*]] = ptrtoint ptr [[TMP2]] to i64
+// CHECK-NEXT:    store i64 [[TMP3]], ptr [[DOTPREVIOUS_UB__CASTED]], align 8
+// CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[J_ADDR]], align 8
+// CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[TMP4]] to i64
+// CHECK-NEXT:    store i64 [[TMP5]], ptr [[J_CASTED]], align 8
+// CHECK-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[SUM_ADDR]], align 8, !nonnull [[META4]], !align [[META5]]
 // CHECK-NEXT:    store i32 0, ptr [[DOTOMP_LB]], align 4
 // CHECK-NEXT:    store i32 99, ptr [[DOTOMP_UB]], align 4
-// CHECK-NEXT:    [[TMP1:%.*]] = load i64, ptr [[DOTPREVIOUS_LB__ADDR]], align 8
-// CHECK-NEXT:    [[CONV:%.*]] = trunc i64 [[TMP1]] to i32
-// CHECK-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTPREVIOUS_UB__ADDR]], align 8
-// CHECK-NEXT:    [[CONV2:%.*]] = trunc i64 [[TMP2]] to i32
+// CHECK-NEXT:    [[TMP7:%.*]] = load i64, ptr [[DOTPREVIOUS_LB__CASTED]], align 8
+// CHECK-NEXT:    [[CONV:%.*]] = trunc i64 [[TMP7]] to i32
+// CHECK-NEXT:    [[TMP8:%.*]] = load i64, ptr [[DOTPREVIOUS_UB__CASTED]], align 8
+// CHECK-NEXT:    [[CONV2:%.*]] = trunc i64 [[TMP8]] to i32
 // CHECK-NEXT:    store i32 [[CONV]], ptr [[DOTOMP_LB]], align 4
 // CHECK-NEXT:    store i32 [[CONV2]], ptr [[DOTOMP_UB]], align 4
 // CHECK-NEXT:    store i32 1, ptr [[DOTOMP_STRIDE]], align 4
@@ -199,34 +211,34 @@ int foo() {
 // CHECK-NEXT:    [[SUM4_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[SUM4]], i64 4
 // CHECK-NEXT:    store float 0.000000e+00, ptr [[SUM4_REALP]], align 4
 // CHECK-NEXT:    store float 0.000000e+00, ptr [[SUM4_IMAGP]], align 4
-// CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
-// CHECK-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
-// CHECK-NEXT:    call void @__kmpc_for_static_init_4(ptr @[[GLOB2:[0-9]+]], i32 [[TMP4]], i32 93, ptr [[DOTOMP_IS_LAST]], ptr [[DOTOMP_LB]], ptr [[DOTOMP_UB]], ptr [[DOTOMP_STRIDE]], i32 1, i32 1)
-// CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[DOTOMP_LB]], align 4
-// CHECK-NEXT:    store i32 [[TMP5]], ptr [[DOTOMP_IV]], align 4
+// CHECK-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
+// CHECK-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP9]], align 4
+// CHECK-NEXT:    call void @__kmpc_for_static_init_4(ptr @[[GLOB2:[0-9]+]], i32 [[TMP10]], i32 93, ptr [[DOTOMP_IS_LAST]], ptr [[DOTOMP_LB]], ptr [[DOTOMP_UB]], ptr [[DOTOMP_STRIDE]], i32 1, i32 1)
+// CHECK-NEXT:    [[TMP11:%.*]] = load i32, ptr [[DOTOMP_LB]], align 4
+// CHECK-NEXT:    store i32 [[TMP11]], ptr [[DOTOMP_IV]], align 4
 // CHECK-NEXT:    br label [[OMP_INNER_FOR_COND:%.*]]
 // CHECK:       omp.inner.for.cond:
-// CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6:![0-9]+]]
-// CHECK-NEXT:    [[TMP7:%.*]] = load i64, ptr [[DOTPREVIOUS_UB__ADDR]], align 8, !llvm.access.group [[ACC_GRP6]]
-// CHECK-NEXT:    [[CONV6:%.*]] = trunc i64 [[TMP7]] to i32
-// CHECK-NEXT:    [[CMP:%.*]] = icmp sle i32 [[TMP6]], [[CONV6]]
+// CHECK-NEXT:    [[TMP12:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6:![0-9]+]]
+// CHECK-NEXT:    [[TMP13:%.*]] = load i64, ptr [[DOTPREVIOUS_UB__CASTED]], align 8, !llvm.access.group [[ACC_GRP6]]
+// CHECK-NEXT:    [[CONV6:%.*]] = trunc i64 [[TMP13]] to i32
+// CHECK-NEXT:    [[CMP:%.*]] = icmp sle i32 [[TMP12]], [[CONV6]]
 // CHECK-NEXT:    br i1 [[CMP]], label [[OMP_INNER_FOR_BODY:%.*]], label [[OMP_INNER_FOR_END:%.*]]
 // CHECK:       omp.inner.for.body:
-// CHECK-NEXT:    [[TMP8:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6]]
-// CHECK-NEXT:    [[DIV:%.*]] = sdiv i32 [[TMP8]], 10
+// CHECK-NEXT:    [[TMP14:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6]]
+// CHECK-NEXT:    [[DIV:%.*]] = sdiv i32 [[TMP14]], 10
 // CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[DIV]], 1
 // CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 0, [[MUL]]
 // CHECK-NEXT:    store i32 [[ADD]], ptr [[I]], align 4, !llvm.access.group [[ACC_GRP6]]
-// CHECK-NEXT:    [[TMP9:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6]]
-// CHECK-NEXT:    [[TMP10:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6]]
-// CHECK-NEXT:    [[DIV7:%.*]] = sdiv i32 [[TMP10]], 10
+// CHECK-NEXT:    [[TMP15:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6]]
+// CHECK-NEXT:    [[TMP16:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6]]
+// CHECK-NEXT:    [[DIV7:%.*]] = sdiv i32 [[TMP16]], 10
 // CHECK-NEXT:    [[MUL8:%.*]] = mul nsw i32 [[DIV7]], 10
-// CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[TMP9]], [[MUL8]]
+// CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[TMP15]], [[MUL8]]
 // CHECK-NEXT:    [[MUL9:%.*]] = mul nsw i32 [[SUB]], 1
 // CHECK-NEXT:    [[ADD10:%.*]] = add nsw i32 0, [[MUL9]]
 // CHECK-NEXT:    store i32 [[ADD10]], ptr [[J3]], align 4, !llvm.access.group [[ACC_GRP6]]
-// CHECK-NEXT:    [[TMP11:%.*]] = load i32, ptr [[I]], align 4, !llvm.access.group [[ACC_GRP6]]
-// CHECK-NEXT:    [[CONV11:%.*]] = sitofp i32 [[TMP11]] to float
+// CHECK-NEXT:    [[TMP17:%.*]] = load i32, ptr [[I]], align 4, !llvm.access.group [[ACC_GRP6]]
+// CHECK-NEXT:    [[CONV11:%.*]] = sitofp i32 [[TMP17]] to float
 // CHECK-NEXT:    [[SUM4_REALP12:%.*]] = getelementptr inbounds nuw i8, ptr [[SUM4]], i64 0
 // CHECK-NEXT:    [[SUM4_REAL:%.*]] = load float, ptr [[SUM4_REALP12]], align 4, !llvm.access.group [[ACC_GRP6]]
 // CHECK-NEXT:    [[SUM4_IMAGP13:%.*]] = getelementptr inbounds nuw i8, ptr [[SUM4]], i64 4
@@ -240,24 +252,24 @@ int foo() {
 // CHECK:       omp.body.continue:
 // CHECK-NEXT:    br label [[OMP_INNER_FOR_INC:%.*]]
 // CHECK:       omp.inner.for.inc:
-// CHECK-NEXT:    [[TMP12:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6]]
-// CHECK-NEXT:    [[TMP13:%.*]] = load i32, ptr [[DOTOMP_STRIDE]], align 4, !llvm.access.group [[ACC_GRP6]]
-// CHECK-NEXT:    [[ADD16:%.*]] = add nsw i32 [[TMP12]], [[TMP13]]
+// CHECK-NEXT:    [[TMP18:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6]]
+// CHECK-NEXT:    [[TMP19:%.*]] = load i32, ptr [[DOTOMP_STRIDE]], align 4, !llvm.access.group [[ACC_GRP6]]
+// CHECK-NEXT:    [[ADD16:%.*]] = add nsw i32 [[TMP18]], [[TMP19]]
 // CHECK-NEXT:    store i32 [[ADD16]], ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP6]]
 // CHECK-NEXT:    br label [[OMP_INNER_FOR_COND]], !llvm.loop [[LOOP7:![0-9]+]]
 // CHECK:       omp.inner.for.end:
 // CHECK-NEXT:    br label [[OMP_LOOP_EXIT:%.*]]
 // CHECK:       omp.loop.exit:
-// CHECK-NEXT:    call void @__kmpc_for_static_fini(ptr @[[GLOB2]], i32 [[TMP4]])
-// CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_RED_LIST]], i64 0
-// CHECK-NEXT:    store ptr [[SUM4]], ptr [[TMP14]], align 8
-// CHECK-NEXT:    [[TMP15:%.*]] = call i32 @__kmpc_nvptx_parallel_reduce_nowait_v2(ptr @[[GLOB1]], i64 8, ptr [[DOTOMP_REDUCTION_RED_LIST]], ptr @_omp_reduction_shuffle_and_reduce_func, ptr @_omp_reduction_inter_warp_copy_func)
-// CHECK-NEXT:    [[TMP16:%.*]] = icmp eq i32 [[TMP15]], 1
-// CHECK-NEXT:    br i1 [[TMP16]], label [[DOTOMP_REDUCTION_THEN:%.*]], label [[DOTOMP_REDUCTION_DONE:%.*]]
+// CHECK-NEXT:    call void @__kmpc_for_static_fini(ptr @[[GLOB2]], i32 [[TMP10]])
+// CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_RED_LIST]], i64 0
+// CHECK-NEXT:    store ptr [[SUM4]], ptr [[TMP20]], align 8
+// CHECK-NEXT:    [[TMP21:%.*]] = call i32 @__kmpc_nvptx_parallel_reduce_nowait_v2(ptr @[[GLOB1]], i64 8, ptr [[DOTOMP_REDUCTION_RED_LIST]], ptr @_omp_reduction_shuffle_and_reduce_func, ptr @_omp_reduction_inter_warp_copy_func)
+// CHECK-NEXT:    [[TMP22:%.*]] = icmp eq i32 [[TMP21]], 1
+// CHECK-NEXT:    br i1 [[TMP22]], label [[DOTOMP_REDUCTION_THEN:%.*]], label [[DOTOMP_REDUCTION_DONE:%.*]]
 // CHECK:       .omp.reduction.then:
-// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
+// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 0
 // CHECK-NEXT:    [[DOTREAL:%.*]] = load float, ptr [[DOTREALP]], align 4
-// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
+// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 4
 // CHECK-NEXT:    [[DOTIMAG:%.*]] = load float, ptr [[DOTIMAGP]], align 4
 // CHECK-NEXT:    [[SUM4_REALP17:%.*]] = getelementptr inbounds nuw i8, ptr [[SUM4]], i64 0
 // CHECK-NEXT:    [[SUM4_REAL18:%.*]] = load float, ptr [[SUM4_REALP17]], align 4
@@ -265,19 +277,19 @@ int foo() {
 // CHECK-NEXT:    [[SUM4_IMAG20:%.*]] = load float, ptr [[SUM4_IMAGP19]], align 4
 // CHECK-NEXT:    [[ADD_R21:%.*]] = fadd float [[DOTREAL]], [[SUM4_REAL18]]
 // CHECK-NEXT:    [[ADD_I:%.*]] = fadd float [[DOTIMAG]], [[SUM4_IMAG20]]
-// CHECK-NEXT:    [[DOTREALP22:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
-// CHECK-NEXT:    [[DOTIMAGP23:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
+// CHECK-NEXT:    [[DOTREALP22:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 0
+// CHECK-NEXT:    [[DOTIMAGP23:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 4
 // CHECK-NEXT:    store float [[ADD_R21]], ptr [[DOTREALP22]], align 4
 // CHECK-NEXT:    store float [[ADD_I]], ptr [[DOTIMAGP23]], align 4
 // CHECK-NEXT:    br label [[DOTOMP_REDUCTION_DONE]]
 // CHECK:       .omp.reduction.done:
-// CHECK-NEXT:    [[TMP17:%.*]] = load i32, ptr [[DOTOMP_IS_LAST]], align 4
-// CHECK-NEXT:    [[TMP18:%.*]] = icmp ne i32 [[TMP17]], 0
-// CHECK-NEXT:    br i1 [[TMP18]], label [[DOTOMP_LASTPRIVATE_THEN:%.*]], label [[DOTOMP_LASTPRIVATE_DONE:%.*]]
+// CHECK-NEXT:    [[TMP23:%.*]] = load i32, ptr [[DOTOMP_IS_LAST]], align 4
+// CHECK-NEXT:    [[TMP24:%.*]] = icmp ne i32 [[TMP23]], 0
+// CHECK-NEXT:    br i1 [[TMP24]], label [[DOTOMP_LASTPRIVATE_THEN:%.*]], label [[DOTOMP_LASTPRIVATE_DONE:%.*]]
 // CHECK:       .omp.lastprivate.then:
 // CHECK-NEXT:    store i32 10, ptr [[J3]], align 4
-// CHECK-NEXT:    [[TMP19:%.*]] = load i32, ptr [[J3]], align 4
-// CHECK-NEXT:    store i32 [[TMP19]], ptr [[J_ADDR]], align 4
+// CHECK-NEXT:    [[TMP25:%.*]] = load i32, ptr [[J3]], align 4
+// CHECK-NEXT:    store i32 [[TMP25]], ptr [[J_CASTED]], align 4
 // CHECK-NEXT:    br label [[DOTOMP_LASTPRIVATE_DONE]]
 // CHECK:       .omp.lastprivate.done:
 // CHECK-NEXT:    ret void
@@ -783,14 +795,17 @@ int foo() {
 //
 //
 // SPIRV-LABEL: define {{[^@]+}}@{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l30_omp_outlined_omp_outlined
-// SPIRV-SAME: (ptr addrspace(4) noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr addrspace(4) noalias noundef [[DOTBOUND_TID_:%.*]], i64 noundef [[DOTPREVIOUS_LB_:%.*]], i64 noundef [[DOTPREVIOUS_UB_:%.*]], i64 noundef [[J:%.*]], ptr addrspace(4) noundef align 4 dereferenceable(8) [[SUM:%.*]]) addrspace(9) #[[ATTR2:[0-9]+]] {
+// SPIRV-SAME: (ptr addrspace(4) noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr addrspace(4) noalias noundef [[DOTBOUND_TID_:%.*]], ptr addrspace(4) noundef [[DOTPREVIOUS_LB_:%.*]], ptr addrspace(4) noundef [[DOTPREVIOUS_UB_:%.*]], ptr addrspace(4) noundef [[J:%.*]], ptr addrspace(4) noundef align 4 dereferenceable(8) [[SUM:%.*]]) addrspace(9) #[[ATTR2:[0-9]+]] {
 // SPIRV-NEXT:  entry:
 // SPIRV-NEXT:    [[DOTGLOBAL_TID__ADDR:%.*]] = alloca ptr addrspace(4), align 8
 // SPIRV-NEXT:    [[DOTBOUND_TID__ADDR:%.*]] = alloca ptr addrspace(4), align 8
-// SPIRV-NEXT:    [[DOTPREVIOUS_LB__ADDR:%.*]] = alloca i64, align 8
-// SPIRV-NEXT:    [[DOTPREVIOUS_UB__ADDR:%.*]] = alloca i64, align 8
-// SPIRV-NEXT:    [[J_ADDR:%.*]] = alloca i64, align 8
+// SPIRV-NEXT:    [[DOTPREVIOUS_LB__ADDR:%.*]] = alloca ptr addrspace(4), align 8
+// SPIRV-NEXT:    [[DOTPREVIOUS_UB__ADDR:%.*]] = alloca ptr addrspace(4), align 8
+// SPIRV-NEXT:    [[J_ADDR:%.*]] = alloca ptr addrspace(4), align 8
 // SPIRV-NEXT:    [[SUM_ADDR:%.*]] = alloca ptr addrspace(4), align 8
+// SPIRV-NEXT:    [[DOTPREVIOUS_LB__CASTED:%.*]] = alloca i64, align 8
+// SPIRV-NEXT:    [[DOTPREVIOUS_UB__CASTED:%.*]] = alloca i64, align 8
+// SPIRV-NEXT:    [[J_CASTED:%.*]] = alloca i64, align 8
 // SPIRV-NEXT:    [[DOTOMP_IV:%.*]] = alloca i32, align 4
 // SPIRV-NEXT:    [[TMP:%.*]] = alloca i32, align 4
 // SPIRV-NEXT:    [[_TMP1:%.*]] = alloca i32, align 4
@@ -810,6 +825,9 @@ int foo() {
 // SPIRV-NEXT:    [[DOTPREVIOUS_UB__ADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTPREVIOUS_UB__ADDR]] to ptr addrspace(4)
 // SPIRV-NEXT:    [[J_ADDR_ASCAST:%.*]] = addrspacecast ptr [[J_ADDR]] to ptr addrspace(4)
 // SPIRV-NEXT:    [[SUM_ADDR_ASCAST:%.*]] = addrspacecast ptr [[SUM_ADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTPREVIOUS_LB__CASTED_ASCAST:%.*]] = addrspacecast ptr [[DOTPREVIOUS_LB__CASTED]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTPREVIOUS_UB__CASTED_ASCAST:%.*]] = addrspacecast ptr [[DOTPREVIOUS_UB__CASTED]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[J_CASTED_ASCAST:%.*]] = addrspacecast ptr [[J_CASTED]] to ptr addrspace(4)
 // SPIRV-NEXT:    [[DOTOMP_IV_ASCAST:%.*]] = addrspacecast ptr [[DOTOMP_IV]] to ptr addrspace(4)
 // SPIRV-NEXT:    [[TMP_ASCAST:%.*]] = addrspacecast ptr [[TMP]] to ptr addrspace(4)
 // SPIRV-NEXT:    [[TMP1_ASCAST:%.*]] = addrspacecast ptr [[_TMP1]] to ptr addrspace(4)
@@ -823,17 +841,26 @@ int foo() {
 // SPIRV-NEXT:    [[J5_ASCAST:%.*]] = addrspacecast ptr [[J5]] to ptr addrspace(4)
 // SPIRV-NEXT:    store ptr addrspace(4) [[DOTGLOBAL_TID_]], ptr addrspace(4) [[DOTGLOBAL_TID__ADDR_ASCAST]], align 8
 // SPIRV-NEXT:    store ptr addrspace(4) [[DOTBOUND_TID_]], ptr addrspace(4) [[DOTBOUND_TID__ADDR_ASCAST]], align 8
-// SPIRV-NEXT:    store i64 [[DOTPREVIOUS_LB_]], ptr addrspace(4) [[DOTPREVIOUS_LB__ADDR_ASCAST]], align 8
-// SPIRV-NEXT:    store i64 [[DOTPREVIOUS_UB_]], ptr addrspace(4) [[DOTPREVIOUS_UB__ADDR_ASCAST]], align 8
-// SPIRV-NEXT:    store i64 [[J]], ptr addrspace(4) [[J_ADDR_ASCAST]], align 8
+// SPIRV-NEXT:    store ptr addrspace(4) [[DOTPREVIOUS_LB_]], ptr addrspace(4) [[DOTPREVIOUS_LB__ADDR_ASCAST]], align 8
+// SPIRV-NEXT:    store ptr addrspace(4) [[DOTPREVIOUS_UB_]], ptr addrspace(4) [[DOTPREVIOUS_UB__ADDR_ASCAST]], align 8
+// SPIRV-NEXT:    store ptr addrspace(4) [[J]], ptr addrspace(4) [[J_ADDR_ASCAST]], align 8
 // SPIRV-NEXT:    store ptr addrspace(4) [[SUM]], ptr addrspace(4) [[SUM_ADDR_ASCAST]], align 8
-// SPIRV-NEXT:    [[TMP0:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[SUM_ADDR_ASCAST]], align 8, !align [[META5]]
+// SPIRV-NEXT:    [[TMP0:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTPREVIOUS_LB__ADDR_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP1:%.*]] = ptrtoint ptr addrspace(4) [[TMP0]] to i64
+// SPIRV-NEXT:    store i64 [[TMP1]], ptr addrspace(4) [[DOTPREVIOUS_LB__CASTED_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP2:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTPREVIOUS_UB__ADDR_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP3:%.*]] = ptrtoint ptr addrspace(4) [[TMP2]] to i64
+// SPIRV-NEXT:    store i64 [[TMP3]], ptr addrspace(4) [[DOTPREVIOUS_UB__CASTED_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP4:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[J_ADDR_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP5:%.*]] = ptrtoint ptr addrspace(4) [[TMP4]] to i64
+// SPIRV-NEXT:    store i64 [[TMP5]], ptr addrspace(4) [[J_CASTED_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP6:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[SUM_ADDR_ASCAST]], align 8, !align [[META5]]
 // SPIRV-NEXT:    store i32 0, ptr addrspace(4) [[DOTOMP_LB_ASCAST]], align 4
 // SPIRV-NEXT:    store i32 99, ptr addrspace(4) [[DOTOMP_UB_ASCAST]], align 4
-// SPIRV-NEXT:    [[TMP1:%.*]] = load i64, ptr addrspace(4) [[DOTPREVIOUS_LB__ADDR_ASCAST]], align 8
-// SPIRV-NEXT:    [[CONV:%.*]] = trunc i64 [[TMP1]] to i32
-// SPIRV-NEXT:    [[TMP2:%.*]] = load i64, ptr addrspace(4) [[DOTPREVIOUS_UB__ADDR_ASCAST]], align 8
-// SPIRV-NEXT:    [[CONV2:%.*]] = trunc i64 [[TMP2]] to i32
+// SPIRV-NEXT:    [[TMP7:%.*]] = load i64, ptr addrspace(4) [[DOTPREVIOUS_LB__CASTED_ASCAST]], align 8
+// SPIRV-NEXT:    [[CONV:%.*]] = trunc i64 [[TMP7]] to i32
+// SPIRV-NEXT:    [[TMP8:%.*]] = load i64, ptr addrspace(4) [[DOTPREVIOUS_UB__CASTED_ASCAST]], align 8
+// SPIRV-NEXT:    [[CONV2:%.*]] = trunc i64 [[TMP8]] to i32
 // SPIRV-NEXT:    store i32 [[CONV]], ptr addrspace(4) [[DOTOMP_LB_ASCAST]], align 4
 // SPIRV-NEXT:    store i32 [[CONV2]], ptr addrspace(4) [[DOTOMP_UB_ASCAST]], align 4
 // SPIRV-NEXT:    store i32 1, ptr addrspace(4) [[DOTOMP_STRIDE_ASCAST]], align 4
@@ -842,34 +869,34 @@ int foo() {
 // SPIRV-NEXT:    [[SUM4_ASCAST_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[SUM4_ASCAST]], i64 4
 // SPIRV-NEXT:    store float 0.000000e+00, ptr addrspace(4) [[SUM4_ASCAST_REALP]], align 4
 // SPIRV-NEXT:    store float 0.000000e+00, ptr addrspace(4) [[SUM4_ASCAST_IMAGP]], align 4
-// SPIRV-NEXT:    [[TMP3:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTGLOBAL_TID__ADDR_ASCAST]], align 8
-// SPIRV-NEXT:    [[TMP4:%.*]] = load i32, ptr addrspace(4) [[TMP3]], align 4
-// SPIRV-NEXT:    call spir_func addrspace(9) void @__kmpc_for_static_init_4(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB2:[0-9]+]] to ptr addrspace(4)), i32 [[TMP4]], i32 93, ptr addrspace(4) [[DOTOMP_IS_LAST_ASCAST]], ptr addrspace(4) [[DOTOMP_LB_ASCAST]], ptr addrspace(4) [[DOTOMP_UB_ASCAST]], ptr addrspace(4) [[DOTOMP_STRIDE_ASCAST]], i32 1, i32 1)
-// SPIRV-NEXT:    [[TMP5:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_LB_ASCAST]], align 4
-// SPIRV-NEXT:    store i32 [[TMP5]], ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTGLOBAL_TID__ADDR_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP10:%.*]] = load i32, ptr addrspace(4) [[TMP9]], align 4
+// SPIRV-NEXT:    call spir_func addrspace(9) void @__kmpc_for_static_init_4(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB2:[0-9]+]] to ptr addrspace(4)), i32 [[TMP10]], i32 93, ptr addrspace(4) [[DOTOMP_IS_LAST_ASCAST]], ptr addrspace(4) [[DOTOMP_LB_ASCAST]], ptr addrspace(4) [[DOTOMP_UB_ASCAST]], ptr addrspace(4) [[DOTOMP_STRIDE_ASCAST]], i32 1, i32 1)
+// SPIRV-NEXT:    [[TMP11:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_LB_ASCAST]], align 4
+// SPIRV-NEXT:    store i32 [[TMP11]], ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[OMP_INNER_FOR_COND:%.*]]
 // SPIRV:       omp.inner.for.cond:
-// SPIRV-NEXT:    [[TMP6:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6:![0-9]+]]
-// SPIRV-NEXT:    [[TMP7:%.*]] = load i64, ptr addrspace(4) [[DOTPREVIOUS_UB__ADDR_ASCAST]], align 8, !llvm.access.group [[ACC_GRP6]]
-// SPIRV-NEXT:    [[CONV6:%.*]] = trunc i64 [[TMP7]] to i32
-// SPIRV-NEXT:    [[CMP:%.*]] = icmp sle i32 [[TMP6]], [[CONV6]]
+// SPIRV-NEXT:    [[TMP12:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6:![0-9]+]]
+// SPIRV-NEXT:    [[TMP13:%.*]] = load i64, ptr addrspace(4) [[DOTPREVIOUS_UB__CASTED_ASCAST]], align 8, !llvm.access.group [[ACC_GRP6]]
+// SPIRV-NEXT:    [[CONV6:%.*]] = trunc i64 [[TMP13]] to i32
+// SPIRV-NEXT:    [[CMP:%.*]] = icmp sle i32 [[TMP12]], [[CONV6]]
 // SPIRV-NEXT:    br i1 [[CMP]], label [[OMP_INNER_FOR_BODY:%.*]], label [[OMP_INNER_FOR_END:%.*]]
 // SPIRV:       omp.inner.for.body:
-// SPIRV-NEXT:    [[TMP8:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
-// SPIRV-NEXT:    [[DIV:%.*]] = sdiv i32 [[TMP8]], 10
+// SPIRV-NEXT:    [[TMP14:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
+// SPIRV-NEXT:    [[DIV:%.*]] = sdiv i32 [[TMP14]], 10
 // SPIRV-NEXT:    [[MUL:%.*]] = mul nsw i32 [[DIV]], 1
 // SPIRV-NEXT:    [[ADD:%.*]] = add nsw i32 0, [[MUL]]
 // SPIRV-NEXT:    store i32 [[ADD]], ptr addrspace(4) [[I_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
-// SPIRV-NEXT:    [[TMP9:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
-// SPIRV-NEXT:    [[TMP10:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
-// SPIRV-NEXT:    [[DIV7:%.*]] = sdiv i32 [[TMP10]], 10
+// SPIRV-NEXT:    [[TMP15:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
+// SPIRV-NEXT:    [[TMP16:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
+// SPIRV-NEXT:    [[DIV7:%.*]] = sdiv i32 [[TMP16]], 10
 // SPIRV-NEXT:    [[MUL8:%.*]] = mul nsw i32 [[DIV7]], 10
-// SPIRV-NEXT:    [[SUB:%.*]] = sub nsw i32 [[TMP9]], [[MUL8]]
+// SPIRV-NEXT:    [[SUB:%.*]] = sub nsw i32 [[TMP15]], [[MUL8]]
 // SPIRV-NEXT:    [[MUL9:%.*]] = mul nsw i32 [[SUB]], 1
 // SPIRV-NEXT:    [[ADD10:%.*]] = add nsw i32 0, [[MUL9]]
 // SPIRV-NEXT:    store i32 [[ADD10]], ptr addrspace(4) [[J3_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
-// SPIRV-NEXT:    [[TMP11:%.*]] = load i32, ptr addrspace(4) [[I_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
-// SPIRV-NEXT:    [[CONV11:%.*]] = sitofp i32 [[TMP11]] to float
+// SPIRV-NEXT:    [[TMP17:%.*]] = load i32, ptr addrspace(4) [[I_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
+// SPIRV-NEXT:    [[CONV11:%.*]] = sitofp i32 [[TMP17]] to float
 // SPIRV-NEXT:    [[SUM4_ASCAST_REALP12:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[SUM4_ASCAST]], i64 0
 // SPIRV-NEXT:    [[SUM4_ASCAST_REAL:%.*]] = load float, ptr addrspace(4) [[SUM4_ASCAST_REALP12]], align 4, !llvm.access.group [[ACC_GRP6]]
 // SPIRV-NEXT:    [[SUM4_ASCAST_IMAGP13:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[SUM4_ASCAST]], i64 4
@@ -883,24 +910,24 @@ int foo() {
 // SPIRV:       omp.body.continue:
 // SPIRV-NEXT:    br label [[OMP_INNER_FOR_INC:%.*]]
 // SPIRV:       omp.inner.for.inc:
-// SPIRV-NEXT:    [[TMP12:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
-// SPIRV-NEXT:    [[TMP13:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_STRIDE_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
-// SPIRV-NEXT:    [[ADD16:%.*]] = add nsw i32 [[TMP12]], [[TMP13]]
+// SPIRV-NEXT:    [[TMP18:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
+// SPIRV-NEXT:    [[TMP19:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_STRIDE_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
+// SPIRV-NEXT:    [[ADD16:%.*]] = add nsw i32 [[TMP18]], [[TMP19]]
 // SPIRV-NEXT:    store i32 [[ADD16]], ptr addrspace(4) [[DOTOMP_IV_ASCAST]], align 4, !llvm.access.group [[ACC_GRP6]]
 // SPIRV-NEXT:    br label [[OMP_INNER_FOR_COND]], !llvm.loop [[LOOP7:![0-9]+]]
 // SPIRV:       omp.inner.for.end:
 // SPIRV-NEXT:    br label [[OMP_LOOP_EXIT:%.*]]
 // SPIRV:       omp.loop.exit:
-// SPIRV-NEXT:    call spir_func addrspace(9) void @__kmpc_for_static_fini(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB2]] to ptr addrspace(4)), i32 [[TMP4]])
-// SPIRV-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], i64 0
-// SPIRV-NEXT:    store ptr addrspace(4) [[SUM4_ASCAST]], ptr addrspace(4) [[TMP14]], align 8
-// SPIRV-NEXT:    [[TMP15:%.*]] = call spir_func addrspace(9) i32 @__kmpc_nvptx_parallel_reduce_nowait_v2(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr addrspace(4)), i64 8, ptr addrspace(4) [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], ptr addrspace(9) @_omp_reduction_shuffle_and_reduce_func, ptr addrspace(9) @_omp_reduction_inter_warp_copy_func)
-// SPIRV-NEXT:    [[TMP16:%.*]] = icmp eq i32 [[TMP15]], 1
-// SPIRV-NEXT:    br i1 [[TMP16]], label [[DOTOMP_REDUCTION_THEN:%.*]], label [[DOTOMP_REDUCTION_DONE:%.*]]
+// SPIRV-NEXT:    call spir_func addrspace(9) void @__kmpc_for_static_fini(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB2]] to ptr addrspace(4)), i32 [[TMP10]])
+// SPIRV-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], i64 0
+// SPIRV-NEXT:    store ptr addrspace(4) [[SUM4_ASCAST]], ptr addrspace(4) [[TMP20]], align 8
+// SPIRV-NEXT:    [[TMP21:%.*]] = call spir_func addrspace(9) i32 @__kmpc_nvptx_parallel_reduce_nowait_v2(ptr addrspace(4) addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr addrspace(4)), i64 8, ptr addrspace(4) [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], ptr addrspace(9) @_omp_reduction_shuffle_and_reduce_func, ptr addrspace(9) @_omp_reduction_inter_warp_copy_func)
+// SPIRV-NEXT:    [[TMP22:%.*]] = icmp eq i32 [[TMP21]], 1
+// SPIRV-NEXT:    br i1 [[TMP22]], label [[DOTOMP_REDUCTION_THEN:%.*]], label [[DOTOMP_REDUCTION_DONE:%.*]]
 // SPIRV:       .omp.reduction.then:
-// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[TMP0]], i64 0
+// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[TMP6]], i64 0
 // SPIRV-NEXT:    [[DOTREAL:%.*]] = load float, ptr addrspace(4) [[DOTREALP]], align 4
-// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[TMP0]], i64 4
+// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[TMP6]], i64 4
 // SPIRV-NEXT:    [[DOTIMAG:%.*]] = load float, ptr addrspace(4) [[DOTIMAGP]], align 4
 // SPIRV-NEXT:    [[SUM4_ASCAST_REALP17:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[SUM4_ASCAST]], i64 0
 // SPIRV-NEXT:    [[SUM4_ASCAST_REAL18:%.*]] = load float, ptr addrspace(4) [[SUM4_ASCAST_REALP17]], align 4
@@ -908,19 +935,19 @@ int foo() {
 // SPIRV-NEXT:    [[SUM4_ASCAST_IMAG20:%.*]] = load float, ptr addrspace(4) [[SUM4_ASCAST_IMAGP19]], align 4
 // SPIRV-NEXT:    [[ADD_R21:%.*]] = fadd float [[DOTREAL]], [[SUM4_ASCAST_REAL18]]
 // SPIRV-NEXT:    [[ADD_I:%.*]] = fadd float [[DOTIMAG]], [[SUM4_ASCAST_IMAG20]]
-// SPIRV-NEXT:    [[DOTREALP22:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[TMP0]], i64 0
-// SPIRV-NEXT:    [[DOTIMAGP23:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[TMP0]], i64 4
+// SPIRV-NEXT:    [[DOTREALP22:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[TMP6]], i64 0
+// SPIRV-NEXT:    [[DOTIMAGP23:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[TMP6]], i64 4
 // SPIRV-NEXT:    store float [[ADD_R21]], ptr addrspace(4) [[DOTREALP22]], align 4
 // SPIRV-NEXT:    store float [[ADD_I]], ptr addrspace(4) [[DOTIMAGP23]], align 4
 // SPIRV-NEXT:    br label [[DOTOMP_REDUCTION_DONE]]
 // SPIRV:       .omp.reduction.done:
-// SPIRV-NEXT:    [[TMP17:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IS_LAST_ASCAST]], align 4
-// SPIRV-NEXT:    [[TMP18:%.*]] = icmp ne i32 [[TMP17]], 0
-// SPIRV-NEXT:    br i1 [[TMP18]], label [[DOTOMP_LASTPRIVATE_THEN:%.*]], label [[DOTOMP_LASTPRIVATE_DONE:%.*]]
+// SPIRV-NEXT:    [[TMP23:%.*]] = load i32, ptr addrspace(4) [[DOTOMP_IS_LAST_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP24:%.*]] = icmp ne i32 [[TMP23]], 0
+// SPIRV-NEXT:    br i1 [[TMP24]], label [[DOTOMP_LASTPRIVATE_THEN:%.*]], label [[DOTOMP_LASTPRIVATE_DONE:%.*]]
 // SPIRV:       .omp.lastprivate.then:
 // SPIRV-NEXT:    store i32 10, ptr addrspace(4) [[J3_ASCAST]], align 4
-// SPIRV-NEXT:    [[TMP19:%.*]] = load i32, ptr addrspace(4) [[J3_ASCAST]], align 4
-// SPIRV-NEXT:    store i32 [[TMP19]], ptr addrspace(4) [[J_ADDR_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP25:%.*]] = load i32, ptr addrspace(4) [[J3_ASCAST]], align 4
+// SPIRV-NEXT:    store i32 [[TMP25]], ptr addrspace(4) [[J_CASTED_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[DOTOMP_LASTPRIVATE_DONE]]
 // SPIRV:       .omp.lastprivate.done:
 // SPIRV-NEXT:    ret void
