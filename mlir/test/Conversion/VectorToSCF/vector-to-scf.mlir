@@ -2,6 +2,253 @@
 // RUN: mlir-opt %s -pass-pipeline="builtin.module(func.func(convert-vector-to-scf{full-unroll=true lower-scalable=true}))" -split-input-file -allow-unregistered-dialect | FileCheck %s --check-prefix=FULL-UNROLL
 // RUN: mlir-opt %s "-convert-vector-to-scf=full-unroll target-rank=0" -split-input-file -allow-unregistered-dialect | FileCheck %s --check-prefix=TARGET-RANK-ZERO
 
+// Allocations for transfers in serial loops belong to the enclosing
+// automatic-allocation scope, not to the loop that contains the transfer.
+// CHECK-LABEL: func.func @serial_loop(
+// CHECK-SAME: %[[LB:[^, :]+]]: index, %[[UB:[^, :]+]]: index, %[[STEP:[^, :]+]]: index,
+// CHECK: %[[READ:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: %[[READ_MASK:.*]] = memref.alloca() : memref<vector<2x2xi1>>
+// CHECK-NEXT: %[[WRITE:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: %[[WRITE_MASK:.*]] = memref.alloca() : memref<vector<2x2xi1>>
+// CHECK: scf.for %[[I:.*]] = %[[LB]] to %[[UB]] step %[[STEP]]
+// CHECK: %[[MASK:.*]] = vector.create_mask %[[I]], %[[I]] :
+// CHECK: memref.store %[[MASK]], %[[READ_MASK]][]
+// CHECK: %[[READ_VIEW:.*]] = vector.type_cast %[[READ]] :
+// CHECK: scf.for %[[READ_I:.*]] =
+// CHECK: %[[VALUE:.*]] = vector.transfer_read
+// CHECK: memref.store %[[VALUE]], %[[READ_VIEW]][%[[READ_I]]]
+// CHECK: %[[DATA:.*]] = memref.load %[[READ]][]
+// CHECK: memref.store %[[MASK]], %[[WRITE_MASK]][]
+// CHECK: memref.store %[[DATA]], %[[WRITE]][]
+// CHECK: %[[WRITE_VIEW:.*]] = vector.type_cast %[[WRITE]] :
+// CHECK: scf.for %[[WRITE_I:.*]] =
+// CHECK: %[[ELEMENT:.*]] = memref.load %[[WRITE_VIEW]][%[[WRITE_I]]]
+// CHECK: vector.transfer_write %[[ELEMENT]],
+func.func @serial_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
+                       %lb: index, %ub: index, %step: index, %pad: f32) {
+  %c0 = arith.constant 0 : index
+  scf.for %i = %lb to %ub step %step {
+    %mask = vector.create_mask %i, %i : vector<2x2xi1>
+    %value = vector.transfer_read %source[%i, %c0], %pad, %mask
+        {in_bounds = [true, true]} : memref<?x?xf32>, vector<2x2xf32>
+    vector.transfer_write %value, %dest[%i, %c0], %mask
+        {in_bounds = [true, true]} : vector<2x2xf32>, memref<?x?xf32>
+  }
+  return
+}
+
+// The scope search also skips non-allocation-scope operations between serial
+// loops. Both allocations must precede the outer loop.
+// CHECK-LABEL: func.func @mixed_loop(
+// CHECK-SAME: %[[ROWS:[^, :]+]]: index, %[[ENABLED:[^, :]+]]: i1,
+// CHECK: %[[READ:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: %[[WRITE:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK: scf.for %{{[^ ]+}} = {{.*}} to %[[ROWS]] step
+// CHECK: scf.if %[[ENABLED]] {
+// CHECK: affine.for
+// CHECK: %[[READ_VIEW:.*]] = vector.type_cast %[[READ]] :
+// CHECK: scf.for %[[READ_I:.*]] =
+// CHECK: %[[VALUE:.*]] = vector.transfer_read
+// CHECK: memref.store %[[VALUE]], %[[READ_VIEW]][%[[READ_I]]]
+// CHECK: %[[DATA:.*]] = memref.load %[[READ]][]
+// CHECK: memref.store %[[DATA]], %[[WRITE]][]
+// CHECK: %[[WRITE_VIEW:.*]] = vector.type_cast %[[WRITE]] :
+// CHECK: scf.for %[[WRITE_I:.*]] =
+// CHECK: %[[ELEMENT:.*]] = memref.load %[[WRITE_VIEW]][%[[WRITE_I]]]
+// CHECK: vector.transfer_write %[[ELEMENT]],
+func.func @mixed_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
+                      %rows: index, %enabled: i1, %pad: f32) {
+  %c0 = arith.constant 0 : index
+  %c2 = arith.constant 2 : index
+  scf.for %i = %c0 to %rows step %c2 {
+    scf.if %enabled {
+      affine.for %j = 0 to 4 {
+        %value = vector.transfer_read %source[%i, %j], %pad
+            {in_bounds = [true, true]} : memref<?x?xf32>, vector<2x2xf32>
+        vector.transfer_write %value, %dest[%i, %j]
+            {in_bounds = [true, true]} : vector<2x2xf32>, memref<?x?xf32>
+      }
+    }
+  }
+  return
+}
+
+// Parallel allocation scopes are preserved. The scratch buffers remain
+// private to each parallel iteration while moving out of the nested serial
+// loop.
+// CHECK-LABEL: func.func @parallel_loop(
+// CHECK-SAME: %[[THREADS:[^, :]+]]: index, %[[ROWS:[^, :]+]]: index,
+// CHECK: scf.parallel ({{.*}}) = ({{.*}}) to (%[[THREADS]]) step
+// CHECK-NEXT: %[[READ:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: %[[WRITE:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK: scf.for %{{[^ ]+}} = {{.*}} to %[[ROWS]] step
+// CHECK: %[[READ_VIEW:.*]] = vector.type_cast %[[READ]] :
+// CHECK: scf.for %[[READ_I:.*]] =
+// CHECK: %[[VALUE:.*]] = vector.transfer_read
+// CHECK: memref.store %[[VALUE]], %[[READ_VIEW]][%[[READ_I]]]
+// CHECK: %[[DATA:.*]] = memref.load %[[READ]][]
+// CHECK: memref.store %[[DATA]], %[[WRITE]][]
+// CHECK: %[[WRITE_VIEW:.*]] = vector.type_cast %[[WRITE]] :
+// CHECK: scf.for %[[WRITE_I:.*]] =
+// CHECK: %[[ELEMENT:.*]] = memref.load %[[WRITE_VIEW]][%[[WRITE_I]]]
+// CHECK: vector.transfer_write %[[ELEMENT]],
+func.func @parallel_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
+                         %threads: index, %rows: index, %pad: f32) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  scf.parallel (%thread) = (%c0) to (%threads) step (%c1) {
+    %row = arith.muli %thread, %c2 : index
+    scf.for %i = %c0 to %rows step %c2 {
+      %value = vector.transfer_read %source[%row, %i], %pad
+          {in_bounds = [true, true]} : memref<?x?xf32>, vector<2x2xf32>
+      vector.transfer_write %value, %dest[%row, %i]
+          {in_bounds = [true, true]} : vector<2x2xf32>, memref<?x?xf32>
+    }
+    scf.reduce
+  }
+  return
+}
+
+// scf.forall is another parallel allocation scope and must not be treated as
+// a serial loop merely because it implements LoopLikeOpInterface.
+// CHECK-LABEL: func.func @forall_loop(
+// CHECK-SAME: %[[THREADS:[^, :]+]]: index,
+// CHECK: scf.forall ({{.*}}) in (%[[THREADS]])
+// CHECK-NEXT: %[[READ:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: %[[WRITE:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK: affine.for
+// CHECK: %[[READ_VIEW:.*]] = vector.type_cast %[[READ]] :
+// CHECK: scf.for %[[READ_I:.*]] =
+// CHECK: %[[VALUE:.*]] = vector.transfer_read
+// CHECK: memref.store %[[VALUE]], %[[READ_VIEW]][%[[READ_I]]]
+// CHECK: %[[DATA:.*]] = memref.load %[[READ]][]
+// CHECK: memref.store %[[DATA]], %[[WRITE]][]
+// CHECK: %[[WRITE_VIEW:.*]] = vector.type_cast %[[WRITE]] :
+// CHECK: scf.for %[[WRITE_I:.*]] =
+// CHECK: %[[ELEMENT:.*]] = memref.load %[[WRITE_VIEW]][%[[WRITE_I]]]
+// CHECK: vector.transfer_write %[[ELEMENT]],
+func.func @forall_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
+                       %threads: index, %pad: f32) {
+  %c2 = arith.constant 2 : index
+  scf.forall (%thread) in (%threads) {
+    %row = arith.muli %thread, %c2 : index
+    affine.for %i = 0 to 4 {
+      %value = vector.transfer_read %source[%row, %i], %pad
+          {in_bounds = [true, true]} : memref<?x?xf32>, vector<2x2xf32>
+      vector.transfer_write %value, %dest[%row, %i]
+          {in_bounds = [true, true]} : vector<2x2xf32>, memref<?x?xf32>
+    }
+  }
+  return
+}
+
+// An explicit allocation scope remains the lifetime boundary even when it is
+// nested in a serial loop.
+// CHECK-LABEL: func.func @explicit_scope(
+// CHECK-SAME: %[[ROWS:[^, :]+]]: index,
+// CHECK: scf.for %{{[^ ]+}} = {{.*}} to %[[ROWS]] step
+// CHECK-NEXT: memref.alloca_scope
+// CHECK-NEXT: %[[READ:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: %[[WRITE:.*]] = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK: %[[READ_VIEW:.*]] = vector.type_cast %[[READ]] :
+// CHECK: scf.for %[[READ_I:.*]] =
+// CHECK: %[[VALUE:.*]] = vector.transfer_read
+// CHECK: memref.store %[[VALUE]], %[[READ_VIEW]][%[[READ_I]]]
+// CHECK: %[[DATA:.*]] = memref.load %[[READ]][]
+// CHECK: memref.store %[[DATA]], %[[WRITE]][]
+// CHECK: %[[WRITE_VIEW:.*]] = vector.type_cast %[[WRITE]] :
+// CHECK: scf.for %[[WRITE_I:.*]] =
+// CHECK: %[[ELEMENT:.*]] = memref.load %[[WRITE_VIEW]][%[[WRITE_I]]]
+// CHECK: vector.transfer_write %[[ELEMENT]],
+func.func @explicit_scope(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
+                          %rows: index, %pad: f32) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  scf.for %i = %c0 to %rows step %c1 {
+    memref.alloca_scope {
+      %value = vector.transfer_read %source[%i, %c0], %pad
+          {in_bounds = [true, true]} : memref<?x?xf32>, vector<2x2xf32>
+      vector.transfer_write %value, %dest[%i, %c0]
+          {in_bounds = [true, true]} : vector<2x2xf32>, memref<?x?xf32>
+    }
+  }
+  return
+}
+
+// A multi-region allocation scope cannot receive buffers in its first region.
+// Keep allocations in the serial loop in the recipe's copy region.
+// CHECK-LABEL: acc.firstprivate.recipe @multiregion_scope
+// CHECK: } copy {
+// CHECK: scf.for
+// CHECK-NEXT: %[[READ:.*]] = memref.alloca() : memref<vector<2x4xf32>>
+// CHECK-NEXT: %[[WRITE:.*]] = memref.alloca() : memref<vector<2x4xf32>>
+// CHECK: %[[READ_VIEW:.*]] = vector.type_cast %[[READ]] :
+// CHECK: scf.for %[[READ_I:.*]] =
+// CHECK: %[[VALUE:.*]] = vector.transfer_read
+// CHECK: memref.store %[[VALUE]], %[[READ_VIEW]][%[[READ_I]]]
+// CHECK: %[[DATA:.*]] = memref.load %[[READ]][]
+// CHECK: memref.store %[[DATA]], %[[WRITE]][]
+// CHECK: %[[WRITE_VIEW:.*]] = vector.type_cast %[[WRITE]] :
+// CHECK: scf.for %[[WRITE_I:.*]] =
+// CHECK: %[[ELEMENT:.*]] = memref.load %[[WRITE_VIEW]][%[[WRITE_I]]]
+// CHECK: vector.transfer_write %[[ELEMENT]],
+acc.firstprivate.recipe @multiregion_scope : memref<4x4xf32> init {
+^bb0(%orig: memref<4x4xf32>):
+  %alloc = memref.alloc() : memref<4x4xf32>
+  acc.yield %alloc : memref<4x4xf32>
+} copy {
+^bb0(%orig: memref<4x4xf32>, %priv: memref<4x4xf32>):
+  %c0 = arith.constant 0 : index
+  %c2 = arith.constant 2 : index
+  %c4 = arith.constant 4 : index
+  %pad = arith.constant 0.0 : f32
+  scf.for %i = %c0 to %c4 step %c2 {
+    %value = vector.transfer_read %orig[%i, %c0], %pad
+        {in_bounds = [true, true]} : memref<4x4xf32>, vector<2x4xf32>
+    vector.transfer_write %value, %priv[%i, %c0]
+        {in_bounds = [true, true]} : vector<2x4xf32>, memref<4x4xf32>
+  }
+  acc.terminator
+}
+
+// An IsolatedFromAbove op without AutomaticAllocationScope stops the scope
+// search so allocations are not hoisted across the isolation boundary.
+// CHECK-LABEL: func.func @isolated_scope()
+// CHECK-NEXT: builtin.module {
+// CHECK: scf.for
+// CHECK-NEXT: %[[READ:.*]] = memref.alloca() : memref<vector<2x4xf32>>
+// CHECK-NEXT: %[[WRITE:.*]] = memref.alloca() : memref<vector<2x4xf32>>
+// CHECK: %[[READ_VIEW:.*]] = vector.type_cast %[[READ]] :
+// CHECK: scf.for %[[READ_I:.*]] =
+// CHECK: %[[VALUE:.*]] = vector.transfer_read
+// CHECK: memref.store %[[VALUE]], %[[READ_VIEW]][%[[READ_I]]]
+// CHECK: %[[DATA:.*]] = memref.load %[[READ]][]
+// CHECK: memref.store %[[DATA]], %[[WRITE]][]
+// CHECK: %[[WRITE_VIEW:.*]] = vector.type_cast %[[WRITE]] :
+// CHECK: scf.for %[[WRITE_I:.*]] =
+// CHECK: %[[ELEMENT:.*]] = memref.load %[[WRITE_VIEW]][%[[WRITE_I]]]
+// CHECK: vector.transfer_write %[[ELEMENT]],
+func.func @isolated_scope() {
+  builtin.module {
+    %c0 = arith.constant 0 : index
+    %c2 = arith.constant 2 : index
+    %c4 = arith.constant 4 : index
+    %pad = arith.constant 0.0 : f32
+    %src = memref.alloc() : memref<4x4xf32>
+    %dst = memref.alloc() : memref<4x4xf32>
+    scf.for %i = %c0 to %c4 step %c2 {
+      %value = vector.transfer_read %src[%i, %c0], %pad
+          {in_bounds = [true, true]} : memref<4x4xf32>, vector<2x4xf32>
+      vector.transfer_write %value, %dst[%i, %c0]
+          {in_bounds = [true, true]} : vector<2x4xf32>, memref<4x4xf32>
+    }
+  }
+  return
+}
+
+// -----
+
 // CHECK-LABEL: func @vector_transfer_ops_0d(
 func.func @vector_transfer_ops_0d(%M: memref<f32>) {
   %f0 = arith.constant 0.0 : f32
@@ -89,12 +336,12 @@ func.func @materialize_read(%M: index, %N: index, %O: index, %P: index) {
   // CHECK-DAG:  %[[C3:.*]] = arith.constant 3 : index
   // CHECK-DAG:  %[[C4:.*]] = arith.constant 4 : index
   // CHECK-DAG:  %[[C5:.*]] = arith.constant 5 : index
+  // CHECK-DAG:  %[[ALLOC:.*]] = memref.alloca() : memref<vector<5x4x3xf32>>
   // CHECK:      %{{.*}} = memref.alloc(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : memref<?x?x?x?xf32>
   // CHECK-NEXT:  affine.for %[[I0:.*]] = 0 to %{{.*}} step 3 {
   // CHECK-NEXT:    affine.for %[[I1:.*]] = 0 to %{{.*}} {
   // CHECK-NEXT:      affine.for %[[I2:.*]] = 0 to %{{.*}} {
   // CHECK-NEXT:        affine.for %[[I3:.*]] = 0 to %{{.*}} step 5 {
-  // CHECK:               %[[ALLOC:.*]] = memref.alloca() : memref<vector<5x4x3xf32>>
   // CHECK:               scf.for %[[I4:.*]] = %[[C0]] to %[[C5]] step %[[C1]] {
   // CHECK:                 scf.if
   // CHECK:                   %[[L3:.*]] = affine.apply #[[$ADD]](%[[I3]], %[[I4]])
@@ -155,12 +402,12 @@ func.func @materialize_write(%M: index, %N: index, %O: index, %P: index) {
   // CHECK-DAG:  %[[C1:.*]] = arith.constant 1 : index
   // CHECK-DAG:  %[[C3:.*]] = arith.constant 3 : index
   // CHECK-DAG:  %[[C4:.*]] = arith.constant 4 : index
+  // CHECK-DAG:  %[[ALLOC:.*]] = memref.alloca() : memref<vector<3x4x1x5xf32>>
   // CHECK:      %{{.*}} = memref.alloc(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : memref<?x?x?x?xf32>
   // CHECK-NEXT: affine.for %[[I0:.*]] = 0 to %{{.*}} step 3 {
   // CHECK-NEXT:   affine.for %[[I1:.*]] = 0 to %{{.*}} step 4 {
   // CHECK-NEXT:     affine.for %[[I2:.*]] = 0 to %{{.*}} {
   // CHECK-NEXT:       affine.for %[[I3:.*]] = 0 to %{{.*}} step 5 {
-  // CHECK:              %[[ALLOC:.*]] = memref.alloca() : memref<vector<3x4x1x5xf32>>
   // CHECK:              memref.store %{{.*}}, %[[ALLOC]][] : memref<vector<3x4x1x5xf32>>
   // CHECK:              %[[VECTOR_VIEW1:.*]] = vector.type_cast %[[ALLOC]] : memref<vector<3x4x1x5xf32>> to memref<3xvector<4x1x5xf32>>
   // CHECK:              scf.for %[[I4:.*]] = %[[C0]] to %[[C3]] step %[[C1]] {

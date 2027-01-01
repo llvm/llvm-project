@@ -325,11 +325,27 @@ struct BufferAllocs {
   Value maskBuffer;
 };
 
-// TODO: Parallelism and threadlocal considerations with a ParallelScope trait.
+/// Skip serial loop scopes when an enclosing allocation scope is available.
 static Operation *getAutomaticAllocationScope(Operation *op) {
   Operation *scope =
       op->getParentWithTrait<OpTrait::AutomaticAllocationScope>();
   assert(scope && "Expected op to be inside automatic allocation scope");
+  // Only serial loops are skipped; parallel, explicit, isolated, and
+  // multi-region scopes are preserved.
+  while (isa<scf::ForOp, affine::AffineForOp>(scope)) {
+    Operation *parent = nullptr;
+    for (Operation *cur = scope->getParentOp(); cur; cur = cur->getParentOp()) {
+      if (cur->hasTrait<OpTrait::AutomaticAllocationScope>()) {
+        parent = cur;
+        break;
+      }
+      if (cur->hasTrait<OpTrait::IsIsolatedFromAbove>())
+        break;
+    }
+    if (!parent || parent->getNumRegions() != 1)
+      break;
+    scope = parent;
+  }
   return scope;
 }
 
