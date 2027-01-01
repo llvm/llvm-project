@@ -6102,8 +6102,8 @@ def note_forward_template_decl : Note<
 def note_unreachable_template_decl
     : Note<"unreachable declaration of template entity is here">;
 def note_inst_declaration_hint : Note<"add an explicit instantiation "
-  "declaration to suppress this warning if %q0 is explicitly instantiated in "
-  "another translation unit">;
+  "declaration%select{| ('%2')}1 to suppress this warning if %q0 is explicitly "
+  "instantiated in another translation unit">;
 def note_evaluating_exception_spec_here : Note<
   "in evaluation of exception specification for %q0 needed here">;
 

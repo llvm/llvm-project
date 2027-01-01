@@ -15,6 +15,7 @@
 #include "clang/AST/ASTMutationListener.h"
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DependentDiagnostic.h"
+#include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/PrettyDeclStackTrace.h"
@@ -6061,7 +6062,7 @@ void Sema::InstantiateFunctionDefinition(SourceLocation PointOfInstantiation,
           Diag(PatternDecl->getLocation(), diag::note_forward_template_decl);
           if (getLangOpts().CPlusPlus11)
             Diag(PointOfInstantiation, diag::note_inst_declaration_hint)
-                << Function;
+                << Function << /*HasDecl=*/false;
         }
       }
     }
@@ -6728,6 +6729,132 @@ void Sema::InstantiateVariableInitializer(
     SYCL().CheckDynamicLocalMemoryDecl(Var);
 }
 
+namespace {
+/// Finds what keeps the printed name of a specialization from being usable in
+/// a declaration at namespace scope:
+///   1. unnamed and local entities, which cannot be named there
+///   2. non-type template arguments, whose printed value is not reliable
+///   3. types whose printed form the parser does not always accept as a
+///      template argument, or reads as another type
+/// Unlike Type::hasUnnamedOrLocalType(), this looks at template arguments and
+/// at all enclosing contexts.
+struct UnprintableNameFinder : ConstDynamicRecursiveASTVisitor {
+  const ASTContext &Context;
+  bool HasUnprintableName = false;
+
+  explicit UnprintableNameFinder(const ASTContext &Context)
+      : Context(Context) {}
+
+  bool TraverseType(QualType T, bool TraverseQualifier = true) override {
+    // The printed form of these types is not accepted in every declarator, or
+    // names another type: '__sptr __ptr32 int *' for 'int *__ptr32', and
+    // 'std::nullptr_t' also where that name is not declared.
+    if (!T.isNull() &&
+        (T.hasAddressSpace() || T->isVectorType() || T->isMatrixType() ||
+         T->isNullPtrType() || T->isObjCSelType()))
+      HasUnprintableName = true;
+    return ConstDynamicRecursiveASTVisitor::TraverseType(T, TraverseQualifier);
+  }
+
+  bool VisitTagType(const TagType *T) override {
+    // An implicit record such as '__va_list_tag' is not declared under the
+    // name that is printed.
+    const TagDecl *Tag = T->getDecl();
+    if (Tag->isImplicit())
+      HasUnprintableName = true;
+    // A tag that a function or a variable of the same name hides can only be
+    // named with its tag keyword, which is not printed.
+    for (const NamedDecl *D :
+         Tag->getDeclContext()->getRedeclContext()->lookup(Tag->getDeclName()))
+      if (!(D->getIdentifierNamespace() & Decl::IDNS_Type))
+        HasUnprintableName = true;
+    checkContexts(Tag);
+    return true;
+  }
+
+  bool VisitFunctionType(const FunctionType *T) override {
+    // Function attributes and calling conventions other than the C one are
+    // printed as an attribute after the type. The C calling convention is not
+    // printed, also where it is not the default. Parameter attributes such as
+    // 'pass_object_size' are not printed.
+    const auto *Proto = dyn_cast<FunctionProtoType>(T);
+    if (T->getExtInfo() != FunctionType::ExtInfo(CC_C) ||
+        Context.getDefaultCallingConvention(Proto && Proto->isVariadic(),
+                                            /*IsCXXMethod=*/false) != CC_C)
+      HasUnprintableName = true;
+    if (Proto)
+      if (Proto->hasExtParameterInfos() ||
+          !Proto->getFunctionEffects().empty() ||
+          Proto->hasCFIUncheckedCallee())
+        HasUnprintableName = true;
+    return true;
+  }
+
+  bool VisitMemberPointerType(const MemberPointerType *T) override {
+    // The C calling convention is not printed, also where it is not the
+    // default for member functions.
+    if (const auto *Proto = T->getPointeeType()->getAs<FunctionProtoType>())
+      if (Proto->getCallConv() !=
+          Context.getDefaultCallingConvention(Proto->isVariadic(),
+                                              /*IsCXXMethod=*/true))
+        HasUnprintableName = true;
+    return true;
+  }
+
+  bool TraverseTemplateArgument(const TemplateArgument &Arg) override {
+    // A printed value does not always denote the same argument: for an
+    // 'auto' parameter, '(int *)nullptr' is printed as 'nullptr'.
+    if (!Arg.getNonTypeTemplateArgumentType().isNull())
+      HasUnprintableName = true;
+    if (Arg.getKind() == TemplateArgument::Template) {
+      if (const TemplateDecl *TD =
+              Arg.getAsTemplate().getAsTemplateDecl(/*IgnoreDeduced=*/true))
+        checkContexts(TD->getDeclContext());
+    }
+    return ConstDynamicRecursiveASTVisitor::TraverseTemplateArgument(Arg);
+  }
+
+  /// Checks \p DC and every context that encloses it.
+  void checkContexts(const DeclContext *DC) {
+    for (; DC; DC = DC->getParent()) {
+      const auto *Tag = dyn_cast<TagDecl>(DC);
+      HasUnprintableName |=
+          DC->isFunctionOrMethod() || (Tag && !Tag->hasNameForLinkage());
+      if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(DC))
+        TraverseTemplateArguments(Spec->getTemplateArgs().asArray());
+    }
+  }
+};
+} // namespace
+
+/// Returns the explicit instantiation declaration of \p Var to suggest in a
+/// diagnostic, or an empty string if no other translation unit can name
+/// \p Var or its printed name cannot be relied on in a declaration. This is
+/// text for a note and not a fix-it: the declaration belongs at namespace
+/// scope before the use, and there is no single location to insert it at.
+static std::string getExplicitInstantiationDeclAsString(const VarDecl *Var,
+                                                        PrintingPolicy Policy) {
+  if (!Var->isExternallyVisible())
+    return {};
+
+  UnprintableNameFinder Finder(Var->getASTContext());
+  Finder.TraverseType(Var->getType().getCanonicalType());
+  if (const auto *Spec = dyn_cast<VarTemplateSpecializationDecl>(Var))
+    Finder.TraverseTemplateArguments(Spec->getTemplateArgs().asArray());
+  Finder.checkContexts(Var->getDeclContext());
+  if (Finder.HasUnprintableName)
+    return {};
+
+  // Print what was checked above, not the types as they were written. This
+  // also qualifies them, which the declaration needs at namespace scope.
+  Policy.PrintAsCanonical = true;
+  std::string Declarator;
+  llvm::raw_string_ostream OS(Declarator);
+  Var->getNameForDiagnostic(OS, Policy, /*Qualified=*/true);
+  Var->getType().getAsStringInternal(Declarator, Policy);
+  return "extern template " + Declarator + ";";
+}
+
 void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
                                          VarDecl *Var, bool Recursive,
                                       bool DefinitionRequired, bool AtEndOfTU) {
@@ -6821,8 +6948,14 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
         Diag(PointOfInstantiation, diag::warn_var_template_missing)
           << Var;
         Diag(PatternDecl->getLocation(), diag::note_forward_template_decl);
-        if (getLangOpts().CPlusPlus11)
-          Diag(PointOfInstantiation, diag::note_inst_declaration_hint) << Var;
+        if (getLangOpts().CPlusPlus11 &&
+            !getDiagnostics().isIgnored(diag::warn_var_template_missing,
+                                        PointOfInstantiation)) {
+          std::string ExternDecl =
+              getExplicitInstantiationDeclAsString(Var, getPrintingPolicy());
+          Diag(PointOfInstantiation, diag::note_inst_declaration_hint)
+              << Var << !ExternDecl.empty() << ExternDecl;
+        }
       }
       return;
     }
