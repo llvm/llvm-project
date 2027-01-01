@@ -6,20 +6,22 @@ define i32 @test0() {
 ; CHECK-LABEL: @test0(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[OUT:%.*]] = callbr i32 asm "# $0", "=r,!i"()
-; CHECK-NEXT:            to label [[DIRECT:%.*]] [label %entry.indirect_crit_edge]
+; CHECK-NEXT:            to label [[DIRECT:%.*]] [label [[ENTRY_INDIRECT_CRIT_EDGE:%.*]]]
 ; CHECK:       entry.indirect_crit_edge:
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[OUT]])
 ; CHECK-NEXT:    br label [[INDIRECT:%.*]]
 ; CHECK:       direct:
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[OUT]])
 ; CHECK-NEXT:    [[OUT2:%.*]] = callbr i32 asm "# $0", "=r,!i"()
-; CHECK-NEXT:            to label [[DIRECT2:%.*]] [label %direct.indirect_crit_edge]
+; CHECK-NEXT:            to label [[DIRECT2:%.*]] [label [[DIRECT_INDIRECT_CRIT_EDGE:%.*]]]
 ; CHECK:       direct.indirect_crit_edge:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[OUT2]])
 ; CHECK-NEXT:    br label [[INDIRECT]]
 ; CHECK:       direct2:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[OUT2]])
 ; CHECK-NEXT:    ret i32 0
 ; CHECK:       indirect:
-; CHECK-NEXT:    [[OUT3:%.*]] = phi i32 [ [[TMP0]], [[ENTRY_INDIRECT_CRIT_EDGE:%.*]] ], [ [[TMP1]], [[DIRECT_INDIRECT_CRIT_EDGE:%.*]] ]
+; CHECK-NEXT:    [[OUT3:%.*]] = phi i32 [ [[TMP0]], [[ENTRY_INDIRECT_CRIT_EDGE]] ], [ [[TMP1]], [[DIRECT_INDIRECT_CRIT_EDGE]] ]
 ; CHECK-NEXT:    ret i32 [[OUT3]]
 ;
 entry:
@@ -42,7 +44,7 @@ define i32 @dont_split0() {
 ; CHECK-LABEL: @dont_split0(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    callbr void asm "", "!i"()
-; CHECK-NEXT:            to label [[X:%.*]] [label %y]
+; CHECK-NEXT:            to label [[X:%.*]] [label [[Y:%.*]]]
 ; CHECK:       x:
 ; CHECK-NEXT:    ret i32 42
 ; CHECK:       y:
@@ -68,8 +70,9 @@ define i32 @dont_split1() {
 ; CHECK-LABEL: @dont_split1(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
-; CHECK-NEXT:            to label [[X:%.*]] [label %y]
+; CHECK-NEXT:            to label [[X:%.*]] [label [[Y:%.*]]]
 ; CHECK:       x:
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    ret i32 42
 ; CHECK:       y:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
@@ -93,9 +96,9 @@ define i32 @dont_split2() {
 ; CHECK-LABEL: @dont_split2(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    callbr void asm "", "!i"()
-; CHECK-NEXT:            to label [[X:%.*]] [label %y]
+; CHECK-NEXT:            to label [[X:%.*]] [label [[Y:%.*]]]
 ; CHECK:       x:
-; CHECK-NEXT:    br label [[Y:%.*]]
+; CHECK-NEXT:    br label [[Y]]
 ; CHECK:       y:
 ; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ 0, [[X]] ], [ 42, [[ENTRY:%.*]] ]
 ; CHECK-NEXT:    ret i32 [[TMP0]]
@@ -119,9 +122,9 @@ define i32 @dont_split3() {
 ; CHECK-LABEL: @dont_split3(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
-; CHECK-NEXT:            to label [[X:%.*]] [label %v]
+; CHECK-NEXT:            to label [[X:%.*]] [label [[V:%.*]]]
 ; CHECK:       x:
-; CHECK-NEXT:    br label [[V:%.*]]
+; CHECK-NEXT:    br label [[V]]
 ; CHECK:       v:
 ; CHECK-NEXT:    ret i32 42
 ;
@@ -142,14 +145,15 @@ define i32 @split_me0() {
 ; CHECK-LABEL: @split_me0(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
-; CHECK-NEXT:            to label [[X:%.*]] [label %entry.y_crit_edge]
+; CHECK-NEXT:            to label [[X:%.*]] [label [[ENTRY_Y_CRIT_EDGE:%.*]]]
 ; CHECK:       entry.y_crit_edge:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[Y:%.*]]
 ; CHECK:       x:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[Y]]
 ; CHECK:       y:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[ENTRY_Y_CRIT_EDGE:%.*]] ], [ 42, [[X]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[ENTRY_Y_CRIT_EDGE]] ], [ 42, [[X]] ]
 ; CHECK-NEXT:    ret i32 [[TMP2]]
 ;
 entry:
@@ -164,23 +168,27 @@ y:
   ret i32 %1
 }
 
-; Here we have output and a critical edge along an indirect branch.
-; Ensure that if we repeat the indirect destination, that we only split it
-; once.
+; Here we have output and a critical edge along an indirect branch. The
+; indirect destination is repeated, and each of its edges gets a block of its
+; own, so that each landingpad reads the output from exactly one edge.
 define i32 @split_me1(i1 %z) {
 ; CHECK-LABEL: @split_me1(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[Z:%.*]], label [[W:%.*]], label [[V:%.*]]
 ; CHECK:       w:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i,!i"()
-; CHECK-NEXT:            to label [[X:%.*]] [label [[W_V_CRIT_EDGE:%.*]], label %w.v_crit_edge]
+; CHECK-NEXT:            to label [[X:%.*]] [label [[W_V_CRIT_EDGE:%.*]], label [[W_V_CRIT_EDGE1:%.*]]]
+; CHECK:       w.v_crit_edge1:
+; CHECK-NEXT:    [[TMP4:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[V]]
 ; CHECK:       w.v_crit_edge:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[V]]
 ; CHECK:       x:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    ret i32 42
 ; CHECK:       v:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[W_V_CRIT_EDGE]] ], [ 42, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[W_V_CRIT_EDGE]] ], [ [[TMP4]], [[W_V_CRIT_EDGE1]] ], [ 42, [[ENTRY:%.*]] ]
 ; CHECK-NEXT:    ret i32 [[TMP2]]
 ;
 entry:
@@ -198,22 +206,26 @@ v:
   ret i32 %1
 }
 
-; A more interessting case of @split_me1. Check that we still only split the
-; critical edge from w to v once.
+; A more interesting case of @split_me1, with the PHI's entries in another
+; order. Each edge from w to v still gets a block of its own.
 define i32 @split_me2(i1 %z) {
 ; CHECK-LABEL: @split_me2(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[Z:%.*]], label [[W:%.*]], label [[V:%.*]]
 ; CHECK:       w:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i,!i"()
-; CHECK-NEXT:            to label [[X:%.*]] [label [[W_V_CRIT_EDGE:%.*]], label %w.v_crit_edge]
+; CHECK-NEXT:            to label [[X:%.*]] [label [[W_V_CRIT_EDGE:%.*]], label [[W_V_CRIT_EDGE1:%.*]]]
+; CHECK:       w.v_crit_edge1:
+; CHECK-NEXT:    [[TMP4:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[V]]
 ; CHECK:       w.v_crit_edge:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[V]]
 ; CHECK:       x:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    ret i32 42
 ; CHECK:       v:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[W_V_CRIT_EDGE]] ], [ 42, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[W_V_CRIT_EDGE]] ], [ 42, [[ENTRY:%.*]] ], [ [[TMP4]], [[W_V_CRIT_EDGE1]] ]
 ; CHECK-NEXT:    ret i32 [[TMP2]]
 ;
 entry:
@@ -236,14 +248,15 @@ define i32 @dont_split4() {
 ; CHECK-LABEL: @dont_split4(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
-; CHECK-NEXT:            to label [[X:%.*]] [label %y]
+; CHECK-NEXT:            to label [[X:%.*]] [label [[Y:%.*]]]
 ; CHECK:       x:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[OUT:%.*]]
 ; CHECK:       y:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[OUT]]
 ; CHECK:       out:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[Y:%.*]] ], [ [[TMP0]], [[X]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[Y]] ], [ [[TMP3]], [[X]] ]
 ; CHECK-NEXT:    ret i32 [[TMP2]]
 ;
 entry:
@@ -260,17 +273,21 @@ out:
   ret i32 %0
 }
 
-; Triangle with no phi.
+; Triangle with no phi. Despite the name, the default edge is split: it's
+; critical, and the default destination needs a landingpad too.
 define i32 @dont_split5() {
 ; CHECK-LABEL: @dont_split5(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
-; CHECK-NEXT:            to label [[OUT:%.*]] [label %y]
+; CHECK-NEXT:            to label [[ENTRY_OUT_CRIT_EDGE:%.*]] [label [[Y:%.*]]]
+; CHECK:       entry.out_crit_edge:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[OUT:%.*]]
 ; CHECK:       y:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[OUT]]
 ; CHECK:       out:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[Y:%.*]] ], [ [[TMP0]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP3]], [[ENTRY_OUT_CRIT_EDGE]] ], [ [[TMP1]], [[Y]] ]
 ; CHECK-NEXT:    ret i32 [[TMP2]]
 ;
 entry:
@@ -289,14 +306,15 @@ define i32 @split_me3() {
 ; CHECK-LABEL: @split_me3(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
-; CHECK-NEXT:            to label [[Y:%.*]] [label %entry.out_crit_edge]
+; CHECK-NEXT:            to label [[Y:%.*]] [label [[ENTRY_OUT_CRIT_EDGE:%.*]]]
 ; CHECK:       entry.out_crit_edge:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[OUT:%.*]]
 ; CHECK:       y:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[OUT]]
 ; CHECK:       out:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[ENTRY_OUT_CRIT_EDGE:%.*]] ], [ [[TMP0]], [[Y]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[ENTRY_OUT_CRIT_EDGE]] ], [ [[TMP3]], [[Y]] ]
 ; CHECK-NEXT:    ret i32 [[TMP2]]
 ;
 entry:
@@ -318,11 +336,12 @@ define i32 @dont_split6(i32 %0) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[TMP1:%.*]] = phi i32 [ [[TMP0:%.*]], [[ENTRY:%.*]] ], [ [[TMP3:%.*]], [[LOOP_LOOP_CRIT_EDGE:%.*]] ]
 ; CHECK-NEXT:    [[TMP2:%.*]] = callbr i32 asm "", "=r,0,!i"(i32 [[TMP1]])
-; CHECK-NEXT:            to label [[EXIT:%.*]] [label %loop.loop_crit_edge]
+; CHECK-NEXT:            to label [[EXIT:%.*]] [label [[LOOP_LOOP_CRIT_EDGE]]]
 ; CHECK:       loop.loop_crit_edge:
 ; CHECK-NEXT:    [[TMP3]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP2]])
 ; CHECK-NEXT:    br label [[LOOP]]
 ; CHECK:       exit:
+; CHECK-NEXT:    [[TMP4:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP2]])
 ; CHECK-NEXT:    ret i32 0
 ;
 entry:
@@ -339,12 +358,15 @@ define i32 @split_me4() {
 ; CHECK-LABEL: @split_me4(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
-; CHECK-NEXT:            to label [[SAME:%.*]] [label %entry.same_crit_edge]
+; CHECK-NEXT:            to label [[ENTRY_SAME_CRIT_EDGE:%.*]] [label [[ENTRY_SAME_CRIT_EDGE1:%.*]]]
+; CHECK:       entry.same_crit_edge1:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[SAME:%.*]]
 ; CHECK:       entry.same_crit_edge:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[SAME]]
 ; CHECK:       same:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[ENTRY_SAME_CRIT_EDGE:%.*]] ], [ [[TMP0]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP3]], [[ENTRY_SAME_CRIT_EDGE1]] ], [ [[TMP1]], [[ENTRY_SAME_CRIT_EDGE]] ]
 ; CHECK-NEXT:    ret i32 [[TMP2]]
 ;
 entry:
@@ -358,12 +380,15 @@ define i32 @split_me5() {
 ; CHECK-LABEL: @split_me5(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
-; CHECK-NEXT:            to label [[SAME:%.*]] [label %entry.same_crit_edge]
+; CHECK-NEXT:            to label [[ENTRY_SAME_CRIT_EDGE:%.*]] [label [[ENTRY_SAME_CRIT_EDGE1:%.*]]]
+; CHECK:       entry.same_crit_edge1:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[SAME:%.*]]
 ; CHECK:       entry.same_crit_edge:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[SAME]]
 ; CHECK:       same:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[ENTRY_SAME_CRIT_EDGE:%.*]] ], [ [[TMP0]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[ENTRY_SAME_CRIT_EDGE]] ], [ [[TMP3]], [[ENTRY_SAME_CRIT_EDGE1]] ]
 ; CHECK-NEXT:    ret i32 [[TMP2]]
 ;
 entry:
@@ -379,18 +404,22 @@ define i64 @split_me6() {
 ; CHECK-LABEL: @split_me6(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i64 asm "# $0 $1", "={dx},!i"()
-; CHECK-NEXT:            to label [[ASM_FALLTHROUGH:%.*]] [label %entry.foo_crit_edge]
+; CHECK-NEXT:            to label [[ASM_FALLTHROUGH:%.*]] [label [[ENTRY_FOO_CRIT_EDGE:%.*]]]
 ; CHECK:       entry.foo_crit_edge:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.callbr.landingpad.i64(i64 [[TMP0]])
 ; CHECK-NEXT:    br label [[FOO:%.*]]
 ; CHECK:       asm.fallthrough:
+; CHECK-NEXT:    [[TMP5:%.*]] = call i64 @llvm.callbr.landingpad.i64(i64 [[TMP0]])
 ; CHECK-NEXT:    [[TMP2:%.*]] = callbr i64 asm "# $0 $1", "={bx},!i"()
-; CHECK-NEXT:            to label [[FOO]] [label %asm.fallthrough.foo_crit_edge]
+; CHECK-NEXT:            to label [[ASM_FALLTHROUGH_FOO_CRIT_EDGE:%.*]] [label [[ASM_FALLTHROUGH_FOO_CRIT_EDGE1:%.*]]]
+; CHECK:       asm.fallthrough.foo_crit_edge1:
+; CHECK-NEXT:    [[TMP4:%.*]] = call i64 @llvm.callbr.landingpad.i64(i64 [[TMP2]])
+; CHECK-NEXT:    br label [[FOO]]
 ; CHECK:       asm.fallthrough.foo_crit_edge:
 ; CHECK-NEXT:    [[TMP3:%.*]] = call i64 @llvm.callbr.landingpad.i64(i64 [[TMP2]])
 ; CHECK-NEXT:    br label [[FOO]]
 ; CHECK:       foo:
-; CHECK-NEXT:    [[X_0:%.*]] = phi i64 [ [[TMP1]], [[ENTRY_FOO_CRIT_EDGE:%.*]] ], [ [[TMP3]], [[ASM_FALLTHROUGH_FOO_CRIT_EDGE:%.*]] ], [ [[TMP2]], [[ASM_FALLTHROUGH]] ]
+; CHECK-NEXT:    [[X_0:%.*]] = phi i64 [ [[TMP1]], [[ENTRY_FOO_CRIT_EDGE]] ], [ [[TMP3]], [[ASM_FALLTHROUGH_FOO_CRIT_EDGE]] ], [ [[TMP4]], [[ASM_FALLTHROUGH_FOO_CRIT_EDGE1]] ]
 ; CHECK-NEXT:    ret i64 [[X_0]]
 ;
 entry:
@@ -412,8 +441,9 @@ define i32 @multiple_split() {
 ; CHECK-LABEL: @multiple_split(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
-; CHECK-NEXT:            to label [[X:%.*]] [label %y]
+; CHECK-NEXT:            to label [[X:%.*]] [label [[Y:%.*]]]
 ; CHECK:       x:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    ret i32 42
 ; CHECK:       y:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
@@ -439,11 +469,14 @@ define i32 @default_dest_reached_from_indirect_dest(i1 %c) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
 ; CHECK-NEXT:            to label [[D:%.*]] [label [[I:%.*]]]
+; CHECK:       entry.d_crit_edge:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[D1:%.*]]
 ; CHECK:       i:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
-; CHECK-NEXT:    br label [[D]]
+; CHECK-NEXT:    br label [[D1]]
 ; CHECK:       d:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[I]] ], [ [[TMP0]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP3]], [[D]] ], [ [[TMP1]], [[I]] ]
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[T:%.*]], label [[E:%.*]]
 ; CHECK:       t:
 ; CHECK-NEXT:    ret i32 [[TMP2]]
@@ -473,11 +506,14 @@ define i32 @same_dest_dominated_use(i1 %c) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i"()
 ; CHECK-NEXT:            to label [[SAME:%.*]] [label [[ENTRY_SAME_CRIT_EDGE:%.*]]]
+; CHECK:       entry.same_crit_edge1:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[SAME1:%.*]]
 ; CHECK:       entry.same_crit_edge:
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
-; CHECK-NEXT:    br label [[SAME]]
+; CHECK-NEXT:    br label [[SAME1]]
 ; CHECK:       same:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP1]], [[ENTRY_SAME_CRIT_EDGE]] ], [ [[TMP0]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[TMP3]], [[ENTRY_SAME_CRIT_EDGE]] ], [ [[TMP1]], [[SAME]] ]
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[T:%.*]], label [[E:%.*]]
 ; CHECK:       t:
 ; CHECK-NEXT:    ret i32 [[TMP2]]
@@ -498,9 +534,9 @@ e:
 }
 
 ; %m is reached from two indirect targets, %b and %c, which each have a
-; landingpad, so the PHI in %v takes a PHI of the two in %m. The landingpad in
-; %a, which doesn't reach %m, comes first, so this checks that the uses aren't
-; rewritten before every landingpad is in.
+; landingpad, so the PHI in %v takes a PHI of the two in %m. The landingpads
+; in %x and %a, which don't reach %m, go in first, so this checks that the uses
+; aren't rewritten before every landingpad is in.
 define i32 @test_merge_after_other_dest(i1 %z) {
 ; CHECK-LABEL: @test_merge_after_other_dest(
 ; CHECK-NEXT:  entry:
@@ -521,6 +557,7 @@ define i32 @test_merge_after_other_dest(i1 %z) {
 ; CHECK-NEXT:    [[TMP4:%.*]] = phi i32 [ [[TMP3]], [[C]] ], [ [[TMP2]], [[B]] ]
 ; CHECK-NEXT:    br label [[V]]
 ; CHECK:       x:
+; CHECK-NEXT:    [[TMP6:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
 ; CHECK-NEXT:    ret i32 42
 ; CHECK:       v:
 ; CHECK-NEXT:    [[TMP5:%.*]] = phi i32 [ [[TMP4]], [[M]] ], [ 7, [[ENTRY:%.*]] ]
@@ -541,6 +578,49 @@ b:
 
 c:
   br label %m
+
+m:
+  br label %v
+
+x:
+  ret i32 42
+
+v:
+  %1 = phi i32 [ %0, %m ], [ 7, %entry ]
+  ret i32 %1
+}
+
+; Each of the two edges to %m gets its own block and landingpad, so %m, which
+; both blocks now branch to, takes a PHI of the two.
+define i32 @test_same_indirect_dest_merge(i1 %z) {
+; CHECK-LABEL: @test_same_indirect_dest_merge(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[Z:%.*]], label [[W:%.*]], label [[V:%.*]]
+; CHECK:       w:
+; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i,!i"()
+; CHECK-NEXT:            to label [[X:%.*]] [label [[W_M_CRIT_EDGE:%.*]], label [[W_M_CRIT_EDGE1:%.*]]]
+; CHECK:       w.m_crit_edge1:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[M:%.*]]
+; CHECK:       w.m_crit_edge:
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       m:
+; CHECK-NEXT:    [[TMP3:%.*]] = phi i32 [ [[TMP1]], [[W_M_CRIT_EDGE1]] ], [ [[TMP2]], [[W_M_CRIT_EDGE]] ]
+; CHECK-NEXT:    br label [[V]]
+; CHECK:       x:
+; CHECK-NEXT:    [[TMP4:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    ret i32 42
+; CHECK:       v:
+; CHECK-NEXT:    [[TMP5:%.*]] = phi i32 [ [[TMP3]], [[M]] ], [ 7, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    ret i32 [[TMP5]]
+;
+entry:
+  br i1 %z, label %w, label %v
+
+w:
+  %0 = callbr i32 asm "", "=r,!i,!i"()
+  to label %x [label %m, label %m]
 
 m:
   br label %v

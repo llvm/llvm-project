@@ -13488,10 +13488,22 @@ static SmallBitVector getUsedCallBrOutputs(const CallInst &I,
 void SelectionDAGBuilder::visitCallBrLandingPad(const CallInst &I) {
   const auto *CBR =
       cast<CallBrInst>(I.getParent()->getUniquePredecessor()->getTerminator());
+
+  // The default destination still reads the copies of the outputs that follow
+  // the INLINEASM_BR, so its landingpad is the callbr's value. One that's also
+  // an indirect destination can be reached before those copies, though, so it
+  // reads the outputs at its top like any other indirect target.
+  if (I.getParent() == CBR->getDefaultDest() &&
+      !is_contained(CBR->getIndirectDests(), I.getParent())) {
+    setValue(&I, getValue(CBR));
+    return;
+  }
+
   auto It = CallBrOutputs.find(CBR);
 
   // If the asm failed to lower, which reported an error, then nothing branches
-  // here.
+  // to an indirect target, and a plain branch goes to the default destination.
+  // Either way, there are no outputs to read.
   if (It == CallBrOutputs.end()) {
     setValue(&I, getValue(PoisonValue::get(I.getType())));
     return;

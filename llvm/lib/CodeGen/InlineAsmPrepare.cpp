@@ -12,18 +12,19 @@
 // CallBrInst:
 //
 //   Assists in inserting register copies for the output values of a callbr
-//   along the edges leading to the indirect target blocks. Though the output
-//   SSA value is defined by the callbr instruction itself in the IR
-//   representation, the value cannot be copied to the appropriate virtual
-//   registers prior to jumping to an indirect label, since the jump occurs
-//   within the user-provided assembly blob.
+//   along the edges leading to its successors. Though the output SSA value is
+//   defined by the callbr instruction itself in the IR representation, the
+//   value cannot be copied to the appropriate virtual registers right after
+//   the asm: on an indirect edge, the jump occurs within the user-provided
+//   assembly blob, and on the default edge, nothing may follow the
+//   INLINEASM_BR once it is a terminator.
 //
 //   Instead, those copies must occur separately at the beginning of each
-//   indirect target. That requires that we create a separate SSA definition in
-//   each of them (via llvm.callbr.landingpad), and may require splitting
-//   critical edges so we have a location to place the intrinsic. Finally, we
-//   remap users of the original callbr output SSA value to instead point to
-//   the appropriate llvm.callbr.landingpad value.
+//   successor, the default destination included. That requires that we create
+//   a separate SSA definition in each of them (via llvm.callbr.landingpad), and
+//   may require splitting critical edges so we have a location to place the
+//   intrinsic. Finally, we remap users of the original callbr output SSA value
+//   to instead point to the appropriate llvm.callbr.landingpad value.
 //
 //   Ideally, this could be done inside SelectionDAG, or in the
 //   MachineInstruction representation, without the use of an IR-level
@@ -35,12 +36,14 @@
 
 #include "llvm/CodeGen/InlineAsmPrepare.h"
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/iterator.h"
-#include "llvm/Analysis/CFG.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/CFG.h"
+#include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
@@ -53,8 +56,6 @@
 #include "llvm/Transforms/Utils/SSAUpdater.h"
 
 using namespace llvm;
-
-#define DEBUG_TYPE "inline-asm-prepare"
 
 namespace {
 
@@ -84,117 +85,110 @@ FunctionPass *llvm::createInlineAsmPreparePass() {
   return new InlineAsmPrepare();
 }
 
-#ifndef NDEBUG
-static void printDebugDomInfo(const DominatorTree &DT, const Use &U,
-                              const BasicBlock *BB, bool IsDefaultDest) {
-  if (isa<Instruction>(U.getUser()))
-    LLVM_DEBUG(dbgs() << "Use: " << *U.getUser() << ", in block "
-                      << cast<Instruction>(U.getUser())->getParent()->getName()
-                      << ", is " << (DT.dominates(BB, U) ? "" : "NOT ")
-                      << "dominated by " << BB->getName() << " ("
-                      << (IsDefaultDest ? "in" : "") << "direct)\n");
-}
-#endif
-
-/// The Use is in the same BasicBlock as the intrinsic call.
-static bool isInSameBasicBlock(const Use &U, const BasicBlock *BB) {
-  const auto *I = dyn_cast<Instruction>(U.getUser());
-  return I && I->getParent() == BB;
+/// Return the landingpad in \p LandingPads whose block dominates \p BB, or
+/// nullptr if there's none, as at a join that several of them reach. Each
+/// landingpad's block has the callbr's block as its only predecessor, so no
+/// other landingpad reaches a block that one of them dominates.
+static CallInst *findDominatingLandingPad(ArrayRef<CallInst *> LandingPads,
+                                          const BasicBlock *BB,
+                                          const DominatorTree &DT) {
+  auto It = find_if(LandingPads, [&](const CallInst *LandingPad) {
+    return DT.dominates(LandingPad->getParent(), BB);
+  });
+  return It == LandingPads.end() ? nullptr : *It;
 }
 
-static void updateSSA(DominatorTree &DT, CallBrInst *CBR, CallInst *Intrinsic,
-                      SSAUpdater &SSAUpdate) {
-  SmallPtrSet<Use *, 4> Visited;
-  BasicBlock *DefaultDest = CBR->getDefaultDest();
-  BasicBlockEdge DefaultEdge(CBR->getParent(), DefaultDest);
-  BasicBlock *LandingPad = Intrinsic->getParent();
-
+/// Rewrite each use of \p CBR's output to read the llvm.callbr.landingpad that
+/// reaches it, or a PHI of those that do. \p SSAUpdate must already have every
+/// landingpad in \p LandingPads, so that each use is rewritten once, knowing
+/// all of them. A join that a use is rewritten in, a block that no landingpad
+/// dominates, gets the value read there in \p JoinValues.
+static void
+updateSSA(CallBrInst *CBR, ArrayRef<CallInst *> LandingPads,
+          SSAUpdater &SSAUpdate, const DominatorTree &DT,
+          SmallDenseMap<const BasicBlock *, Value *, 4> &JoinValues) {
   SmallVector<Use *, 4> Uses(make_pointer_range(CBR->uses()));
   for (Use *U : Uses) {
-    if (!Visited.insert(U).second)
-      continue;
+    auto *User = cast<Instruction>(U->getUser());
 
-#ifndef NDEBUG
-    printDebugDomInfo(DT, *U, LandingPad, /*IsDefaultDest*/ false);
-    printDebugDomInfo(DT, *U, DefaultDest, /*IsDefaultDest*/ true);
-#endif
-
-    // Don't rewrite the use in the newly inserted intrinsic.
-    if (const auto *II = dyn_cast<IntrinsicInst>(U->getUser()))
+    // Don't rewrite the landingpads' own uses of the callbr.
+    if (const auto *II = dyn_cast<IntrinsicInst>(User))
       if (II->getIntrinsicID() == Intrinsic::callbr_landingpad)
         continue;
 
-    // If the Use is in the same BasicBlock as the Intrinsic call, replace
-    // the Use with the value of the Intrinsic call.
-    if (isInSameBasicBlock(*U, LandingPad)) {
-      U->set(Intrinsic);
+    // Most uses are in a block that a landingpad dominates, and read it.
+    // Looking for one is cheaper than SSAUpdater's walk of the CFG, which
+    // crosses every block between the use and the landingpad. A PHI reads its
+    // value at the end of the incoming block.
+    auto *PN = dyn_cast<PHINode>(User);
+    BasicBlock *UseBB = PN ? PN->getIncomingBlock(*U) : User->getParent();
+    if (CallInst *LandingPad =
+            findDominatingLandingPad(LandingPads, UseBB, DT)) {
+      U->set(LandingPad);
       continue;
     }
 
-    // If the Use is dominated by the edge to the default dest, do not touch it.
-    // The default dest itself may also be reached from an indirect dest.
-    if (DT.dominates(DefaultEdge, *U))
-      continue;
-
+    // The rest are at joins, which read a PHI of the landingpads that reach
+    // them. SSAUpdater puts its PHIs at the tops of blocks, so the value read
+    // here is the one throughout UseBB.
     SSAUpdate.RewriteUse(*U);
+    JoinValues[UseBB] = U->get();
   }
 }
 
 static bool splitCriticalEdges(CallBrInst *CBR, DominatorTree *DT) {
   bool Changed = false;
 
+  // Every successor, the default destination included, needs a block of its
+  // own whose only predecessor edge is this one, so that the landingpad at its
+  // top reads the output from exactly one edge. A destination can appear more
+  // than once...
+  //
+  //   %0 = callbr ... to label %x [label %x, label %x]
+  //
+  // ...so each such edge gets its own block. Identical edges aren't merged:
+  // merging would move the later edges onto the first new block, which would
+  // then have several predecessor edges and be split again, leaving a chain of
+  // blocks rather than one per edge. Without merging, each split moves exactly
+  // one PHI entry.
   CriticalEdgeSplittingOptions Options(DT);
-  Options.setMergeIdenticalEdges();
 
-  // The indirect destination might be duplicated between another parameter...
-  //
-  //   %0 = callbr ... [label %x, label %x]
-  //
-  // ...hence MergeIdenticalEdges and AllowIndentical edges, but we don't need
-  // to split the default destination if it's duplicated between an indirect
-  // destination...
-  //
-  //   %1 = callbr ... to label %x [label %x]
-  //
-  // ...hence starting at 1 and checking against successor 0 (aka the default
-  // destination).
-  for (unsigned I = 1, E = CBR->getNumSuccessors(); I != E; ++I)
-    if (CBR->getSuccessor(I) == CBR->getSuccessor(0) ||
-        isCriticalEdge(CBR, I, /*AllowIdenticalEdges*/ true))
-      if (SplitKnownCriticalEdge(CBR, I, Options))
-        Changed = true;
+  for (unsigned I = 0, E = CBR->getNumSuccessors(); I != E; ++I)
+    if (pred_size(CBR->getSuccessor(I)) != 1 &&
+        SplitKnownCriticalEdge(CBR, I, Options))
+      Changed = true;
 
   return Changed;
 }
 
-/// Create a separate SSA definition in each indirect target (via
-/// llvm.callbr.landingpad). This may require splitting critical edges so we
-/// have a location to place the intrinsic. Then remap users of the original
-/// callbr output SSA value to instead point to the appropriate
-/// llvm.callbr.landingpad value.
-static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
-  bool Changed = false;
-  SmallPtrSet<const BasicBlock *, 4> Visited;
+/// Create a separate SSA definition in each successor (via
+/// llvm.callbr.landingpad), after splitCriticalEdges gave each one the callbr's
+/// block as its only predecessor. Then remap users of the original callbr
+/// output SSA value to instead point to the appropriate llvm.callbr.landingpad
+/// value.
+static void insertIntrinsicCalls(CallBrInst *CBR, const DominatorTree &DT) {
   IRBuilder<> Builder(*CBR->getModule());
-
-  if (!CBR->getNumIndirectDests())
-    return false;
 
   SSAUpdater SSAUpdate;
   SSAUpdate.Initialize(CBR->getType(), CBR->getName());
   SSAUpdate.AddAvailableValue(CBR->getParent(), CBR);
 
+  // After the split, no two successors are the same block.
   SmallVector<CallInst *, 2> LandingPads;
-  for (BasicBlock *IndDest : CBR->getIndirectDests()) {
-    if (!Visited.insert(IndDest).second)
-      continue;
+  for (BasicBlock *Dest : CBR->successors()) {
+    // After the split, Dest's only predecessor is the callbr's block, so any
+    // PHI in it has a single entry. Fold them away: the landingpad must be the
+    // first instruction in the block, and the PHIs' uses of the callbr then
+    // get rewritten to the landingpad like any other use.
+    FoldSingleEntryPHINodes(Dest);
 
-    Builder.SetInsertPoint(&*IndDest->begin());
+    // Insert with the iterator form so the landingpad goes ahead of any debug
+    // records attached to the first instruction, which may refer to it.
+    Builder.SetInsertPoint(Dest->getFirstInsertionPt());
     CallInst *Intrinsic = Builder.CreateIntrinsicWithoutFolding(
         CBR->getType(), Intrinsic::callbr_landingpad, {CBR});
-    SSAUpdate.AddAvailableValue(IndDest, Intrinsic);
+    SSAUpdate.AddAvailableValue(Dest, Intrinsic);
     LandingPads.push_back(Intrinsic);
-    Changed = true;
   }
 
   // Rewrite the uses only once every landingpad is available. SSAUpdater
@@ -202,27 +196,102 @@ static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
   // before a later landingpad is added can leave a block that the later one
   // reaches with the callbr's value, such as a block that two indirect targets
   // both branch to.
-  for (CallInst *Intrinsic : LandingPads)
-    updateSSA(DT, CBR, Intrinsic, SSAUpdate);
+  SmallDenseMap<const BasicBlock *, Value *, 4> JoinValues;
+  updateSSA(CBR, LandingPads, SSAUpdate, DT, JoinValues);
 
-  return Changed;
+  // Debug records aren't uses, so they're remapped here. One at a join reads
+  // the value that a use in its block was given. Without such a use, it would
+  // need a PHI of its own, and adding one for debug info alone would let -g
+  // change codegen, so its location is killed instead.
+  SmallVector<DbgVariableRecord *, 4> DVRs;
+  findDbgUsers(CBR, DVRs);
+  for (DbgVariableRecord *DVR : DVRs) {
+    const BasicBlock *BB = DVR->getParent();
+    Value *V = findDominatingLandingPad(LandingPads, BB, DT);
+    if (!V)
+      V = JoinValues.lookup(BB);
+
+    if (V)
+      DVR->replaceVariableLocationOp(CBR, V);
+    else
+      DVR->setKillLocation();
+  }
 }
 
 static bool processCallBrInst(Function &F, CallBrInst *CBR, DominatorTree *DT) {
   bool Changed = false;
 
   Changed |= splitCriticalEdges(CBR, DT);
-  Changed |= insertIntrinsicCalls(CBR, *DT);
+  insertIntrinsicCalls(CBR, *DT);
+  Changed = true;
+
+#ifndef NDEBUG
+  if (Changed) {
+    for (const BasicBlock *Succ : CBR->successors()) {
+      const auto *II = dyn_cast<IntrinsicInst>(Succ->getFirstNonPHIIt());
+      assert(II && II->getIntrinsicID() == Intrinsic::callbr_landingpad &&
+             "Successors of a callbr must be a callbr landingpad!");
+    }
+  }
+#endif
 
   return Changed;
 }
 
-static SmallVector<CallBrInst *, 2> findCallBrs(Function &F) {
+/// Erase the llvm.callbr.landingpads that already read \p CBR, such as those
+/// that an earlier run of this pass put in, and give their users \p CBR,
+/// which is the same value. Splitting the edges can give such a landingpad's
+/// block other predecessors, so the landingpads are all put back afresh.
+/// Returns true if any was erased.
+static bool eraseLandingPads(CallBrInst *CBR) {
+  SmallVector<IntrinsicInst *, 2> LandingPads;
+  for (User *U : CBR->users())
+    if (auto *II = dyn_cast<IntrinsicInst>(U))
+      if (II->getIntrinsicID() == Intrinsic::callbr_landingpad)
+        LandingPads.push_back(II);
+
+  for (IntrinsicInst *LandingPad : LandingPads) {
+    LandingPad->replaceAllUsesWith(CBR);
+    LandingPad->eraseFromParent();
+  }
+
+  return !LandingPads.empty();
+}
+
+/// Kill the locations of the debug records that describe \p CBR's output.
+/// Debug records aren't uses, so a callbr whose output only they refer to
+/// counts as unused and gets no landingpads: adding them for debug info alone
+/// would let -g change codegen. Once the asm is a terminator, the callbr's
+/// value is gone in every successor, so there's nothing left to describe.
+/// Returns true if any record changed.
+static bool killDbgOnlyUses(CallBrInst *CBR) {
+  SmallVector<DbgVariableRecord *, 4> DVRs;
+
+  findDbgUsers(CBR, DVRs);
+  for (DbgVariableRecord *DVR : DVRs)
+    DVR->setKillLocation();
+
+  return !DVRs.empty();
+}
+
+/// Return the callbrs whose outputs need landingpads. Sets \p Changed if
+/// landingpads were erased, or the debug records of an unused callbr were
+/// killed, along the way.
+static SmallVector<CallBrInst *, 2> findCallBrs(Function &F, bool &Changed) {
   SmallVector<CallBrInst *, 2> CBRs;
-  for (BasicBlock &BB : F)
-    if (auto *CBR = dyn_cast<CallBrInst>(BB.getTerminator()))
-      if (!CBR->getType()->isVoidTy() && !CBR->use_empty())
-        CBRs.push_back(CBR);
+  for (BasicBlock &BB : F) {
+    auto *CBR = dyn_cast<CallBrInst>(BB.getTerminator());
+    if (!CBR)
+      continue;
+
+    Changed |= eraseLandingPads(CBR);
+    if (!CBR->getType()->isVoidTy() && CBR->use_empty())
+      Changed |= killDbgOnlyUses(CBR);
+
+    if (!CBR->use_empty())
+      CBRs.push_back(CBR);
+  }
+
   return CBRs;
 }
 
@@ -237,9 +306,10 @@ static bool runImpl(Function &F, ArrayRef<CallBrInst *> CBRs,
 }
 
 bool InlineAsmPrepare::runOnFunction(Function &F) {
-  SmallVector<CallBrInst *, 2> CBRs = findCallBrs(F);
+  bool Changed = false;
+  SmallVector<CallBrInst *, 2> CBRs = findCallBrs(F, Changed);
   if (CBRs.empty())
-    return false;
+    return Changed;
 
   // It's highly likely that most programs do not contain CallBrInsts. Follow a
   // similar pattern from SafeStackLegacyPass::runOnFunction to reuse previous
@@ -257,18 +327,17 @@ bool InlineAsmPrepare::runOnFunction(Function &F) {
     DT = &*LazilyComputedDomTree;
   }
 
-  return runImpl(F, CBRs, DT);
+  return runImpl(F, CBRs, DT) || Changed;
 }
 
 PreservedAnalyses InlineAsmPreparePass::run(Function &F,
                                             FunctionAnalysisManager &FAM) {
-  SmallVector<CallBrInst *, 2> CBRs = findCallBrs(F);
-  if (CBRs.empty())
-    return PreservedAnalyses::all();
+  bool Changed = false;
+  SmallVector<CallBrInst *, 2> CBRs = findCallBrs(F, Changed);
+  if (!CBRs.empty())
+    Changed |= runImpl(F, CBRs, &FAM.getResult<DominatorTreeAnalysis>(F));
 
-  auto *DT = &FAM.getResult<DominatorTreeAnalysis>(F);
-
-  if (runImpl(F, CBRs, DT)) {
+  if (Changed) {
     PreservedAnalyses PA;
     PA.preserve<DominatorTreeAnalysis>();
     return PA;

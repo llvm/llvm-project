@@ -71,8 +71,8 @@ define i8 @test_two_flag_outputs() {
 ; O0-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; O0-NEXT:    jmp .LBB1_1
 ; O0-NEXT:  .LBB1_1: # %ft
-; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %al # 1-byte Reload
 ; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %cl # 1-byte Reload
+; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %al # 1-byte Reload
 ; O0-NEXT:    addb %cl, %al
 ; O0-NEXT:    retq
 ; O0-NEXT:  .LBB1_2: # Inline asm indirect target
@@ -186,10 +186,12 @@ define i8 @test_two_flags_and_tied_outputs(i64 %x) {
 ; O0-NEXT:    movb %cl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; O0-NEXT:    setb %cl
 ; O0-NEXT:    movb %cl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; O0-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    jmp .LBB3_1
 ; O0-NEXT:  .LBB3_1: # %ft
-; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %al # 1-byte Reload
+; O0-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
 ; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %cl # 1-byte Reload
+; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %al # 1-byte Reload
 ; O0-NEXT:    addb %cl, %al
 ; O0-NEXT:    retq
 ; O0-NEXT:  .LBB3_2: # Inline asm indirect target
