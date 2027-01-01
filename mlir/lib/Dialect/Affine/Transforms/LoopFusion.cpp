@@ -883,9 +883,14 @@ public:
     // Skip if 'dstNode' is not a loop nest.
     if (!isa<AffineForOp>(dstNode->op))
       return;
-    // Skip if 'dstNode' is a loop nest returning values.
+    // Skip if 'dstNode' is a loop nest with a loop returning values.
     // TODO: support loop nests that return values.
-    if (dstNode->op->getNumResults() > 0)
+    if (dstNode->op
+            ->walk([](AffineForOp forOp) {
+              return forOp.getNumResults() > 0 ? WalkResult::interrupt()
+                                               : WalkResult::advance();
+            })
+            .wasInterrupted())
       return;
 
     LDBG() << "Evaluating dst loop " << dstId;

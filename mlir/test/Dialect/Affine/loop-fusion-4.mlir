@@ -1014,3 +1014,44 @@ func.func @producer_store_under_affine_parallel() {
   }
   return
 }
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/237385. The
+// consumer nest has an inner loop returning values, so it isn't fused into.
+
+// ALL-LABEL: func @inner_loop_returning_values
+// ALL:      affine.for %{{.*}} = 0 to 5 {
+// ALL-NEXT:   affine.for %{{.*}} = 0 to 1 {
+// ALL-NEXT:     affine.load
+// ALL-NEXT:     affine.store
+// ALL-NEXT:   }
+// ALL-NEXT: }
+// ALL-NEXT: affine.for %{{.*}} = 0 to 5 {
+// ALL-NEXT:   affine.for %{{.*}} = 0 to 1 iter_args
+// ALL-NEXT:     affine.load
+// ALL-NEXT:     affine.store
+// ALL-NEXT:     arith.addi
+// ALL-NEXT:     affine.yield
+// ALL-NEXT:   }
+// ALL-NEXT: }
+func.func @inner_loop_returning_values(%a: memref<5x1xi32>, %o: memref<5x1xi32>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %t = memref.alloc() : memref<5x1xi32>
+  affine.for %i = 0 to 5 {
+    affine.for %j = 0 to 1 {
+      %v = affine.load %a[%i, %j] : memref<5x1xi32>
+      affine.store %v, %t[%i, %j] : memref<5x1xi32>
+    }
+  }
+  affine.for %i = 0 to 5 {
+    %r = affine.for %j = 0 to 1 iter_args(%s = %c0) -> (index) {
+      %v = affine.load %t[%i, %j] : memref<5x1xi32>
+      affine.store %v, %o[%i, %j] : memref<5x1xi32>
+      %n = arith.addi %s, %c1 : index
+      affine.yield %n : index
+    }
+  }
+  return
+}
