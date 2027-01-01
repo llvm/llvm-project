@@ -1232,7 +1232,10 @@ int processAttachEntries(DeviceTy &Device, StateInfoTy &StateInfo,
       Plan.PendingPointees.emplace_back(
           reinterpret_cast<uintptr_t>(AttachEntry.PointeeBegin), I);
     }
-    if (NeedsSettling) { //                                             (3)
+    // Self maps never change storage: an unsettled attachment is reported
+    // when it is performed, as OpenMP requires for a self map.
+    if (NeedsSettling &&
+        !mapsAreSelfMaps(Device.PM->getRequirements())) { //           (3)
       llvm::sort(Plan.PendingPointees);
       if (settleAttachStorage(Device, StateInfo, AsyncInfo, HDTTMap, Plan) !=
           OFFLOAD_SUCCESS)

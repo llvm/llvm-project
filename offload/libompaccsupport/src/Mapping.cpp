@@ -243,6 +243,8 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
   // device address is returned even under unified memory conditions.
   if (LR.Flags.IsContained ||
       ((LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter) && IsImplicit)) {
+    // TODO: Under self_maps, an entry whose storage is not the original one
+    // (from omp_target_associate_ptr) requires runtime error termination.
     const char *RefCountAction;
     if (UpdateRefCount) {
       // After this, reference count >= 1. If the reference count was 0 but the
@@ -286,8 +288,10 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
               DPxPTR(HstPtrBegin), Size);
   } else if ((Device.PM->getRequirements() & OMP_REQ_UNIFIED_SHARED_MEMORY &&
               (!HasCloseModifier ||
+               mapsAreSelfMaps(Device.PM->getRequirements()) ||
                MappingConfig::get().UntrackedSharedMaps)) ||
              (Device.PM->getRequirements() & OMPX_REQ_AUTO_ZERO_COPY)) {
+    // Under self_maps every mapping is a self map, so close is ignored.
 
     // If unified shared memory is active, implicitly mapped variables that are
     // not privatized use host address. Any explicitly mapped variables also use
@@ -318,8 +322,10 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
 
       // No links / mappers -> no settlement range record               (1)
       // Links / opaque mappers -> retain freshness for settlement      (2)
+      // Self maps -> freshness only; their storage never changes       (3)
       if (Emplaced.second && StateInfo && StateInfo->NewMappingOwner) {
-        grantChangePermission(HDTTMap, LR.TPR.getEntry(), *StateInfo);
+        if (!mapsAreSelfMaps(Device.PM->getRequirements())) //          (3)
+          grantChangePermission(HDTTMap, LR.TPR.getEntry(), *StateInfo);
         StateInfo->NewMappings[HstPtrBegin] = Size; //                  (2)
       }
     }
