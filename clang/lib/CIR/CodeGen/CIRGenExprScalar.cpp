@@ -1783,7 +1783,7 @@ LValue ScalarExprEmitter::emitCompoundAssignLValue(
   LValue lhsLV = cgf.emitLValue(e->getLHS());
 
   if (lhsTy->getAs<AtomicType>()) {
-    cgf.cgm.errorNYI(result.getLoc(), "atomic lvalue assign");
+    cgf.cgm.errorNYI(opInfo.loc, "atomic lvalue assign");
     return LValue();
   }
 
