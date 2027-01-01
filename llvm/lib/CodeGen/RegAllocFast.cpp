@@ -451,8 +451,8 @@ private:
   bool mayLiveIn(Register VirtReg);
 
   /// The stores that defineVirtReg() put at the tops of an INLINEASM_BR's
-  /// indirect targets for the asm's defs. The reloads at the top of such a
-  /// block have to follow them, or they read the stack slots before the asm's
+  /// successors for the asm's defs. The reloads at the top of such a block
+  /// have to follow them, or they read the stack slots before the asm's
   /// outputs are there. Recognizing the stores by their shape isn't enough: a
   /// target may store a register pair with an instruction that
   /// isStoreToStackSlot() doesn't know, or that names the pair's halves rather
@@ -1261,33 +1261,38 @@ void RegAllocFastImpl::defineVirtReg(MachineInstr &MI, MachineOperand &MO,
   // Either flag means a reader below depends on the slot.
   if (LRI->Reloaded || LRI->LiveOut) {
     if (!MI.isImplicitDef()) {
-      MachineBasicBlock::iterator SpillBefore =
-          std::next((MachineBasicBlock::iterator)MI.getIterator());
       LLVM_DEBUG(dbgs() << "Spill Reason: LO: " << LRI->LiveOut
                         << " RL: " << LRI->Reloaded << '\n');
       bool Kill = LRI->LastUse == nullptr;
-      spill(SpillBefore, VirtReg, PhysReg, Kill, LRI->LiveOut,
-            /*Renamable=*/LRI->Folded && !LRI->Error);
 
-      // We need to place additional spills for each indirect destination of an
-      // INLINEASM_BR.
-      if (MI.getOpcode() == TargetOpcode::INLINEASM_BR) {
-        int FI = StackSlotForVirtReg[VirtReg];
+      if (MI.getOpcode() != TargetOpcode::INLINEASM_BR) {
+        spill(std::next(MI.getIterator()), VirtReg, PhysReg, Kill, LRI->LiveOut,
+              /*Renamable=*/LRI->Folded && !LRI->Error);
+      } else {
+        // Once INLINEASM_BR is a terminator, nothing may follow it in its
+        // block, so store its def at the top of each successor instead, where
+        // the register is live-in.
+        // The store there must see only this def, so the successor can't have
+        // another predecessor. InlineAsmPrepare splits those edges in IR.
+        int FI = getStackSpaceFor(VirtReg);
         const TargetRegisterClass &RC = *MRI->getRegClass(VirtReg);
-        for (MachineOperand &MO : MI.operands()) {
-          if (MO.isMBB()) {
-            MachineBasicBlock *Succ = MO.getMBB();
-            MachineBasicBlock::iterator OldBegin = Succ->begin();
-            TII->storeRegToStackSlot(*Succ, OldBegin, PhysReg, Kill, FI, &RC,
-                                     VirtReg);
 
-            // Remember the store, so that Succ's reloads go after it.
-            for (MachineInstr &Store : make_range(Succ->begin(), OldBegin))
-              InlineAsmBrDefStores.insert(&Store);
+        // Store in every successor, even one that never reads the value.
+        // RegAllocFast has no per-successor liveness: it only knows that the
+        // value may be live out of this block, not which successors read it.
+        for (MachineBasicBlock *Succ : MBB->successors()) {
+          assert(Succ->pred_size() == 1 &&
+                 "INLINEASM_BR def live into a block with other predecessors");
+          MachineBasicBlock::iterator OldBegin = Succ->begin();
+          TII->storeRegToStackSlot(*Succ, OldBegin, PhysReg, Kill, FI, &RC,
+                                   VirtReg);
 
-            ++NumStores;
-            Succ->addLiveIn(PhysReg);
-          }
+          // Remember the store, so that Succ's reloads go after it.
+          for (MachineInstr &Store : make_range(Succ->begin(), OldBegin))
+            InlineAsmBrDefStores.insert(&Store);
+
+          ++NumStores;
+          Succ->addLiveIn(PhysReg);
         }
       }
 
@@ -1779,6 +1784,19 @@ void RegAllocFastImpl::allocateInstruction(MachineInstr &MI) {
       RegMasks.push_back(MO.getRegMask());
     }
   }
+
+  // An INLINEASM_BR's outputs are stored at the tops of its successors (see
+  // defineVirtReg()), so they have to survive the branch that follows it. Keep
+  // them out of the registers that the branch writes, such as the scratch
+  // register of a MIPS long branch. The asm reads its inputs before the branch
+  // runs, so they could take those registers, but nothing is lost if they
+  // don't.
+  if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
+    for (const MachineInstr &Term :
+         make_range(std::next(MI.getIterator()), MBB->instr_end()))
+      for (const MachineOperand &MO : Term.all_defs())
+        if (MO.getReg().isPhysical())
+          markRegUsedInInstr(MO.getReg());
 
   // Allocate virtreg defs.
   if (HasDef) {
@@ -2478,8 +2496,8 @@ void RegAllocFastImpl::foldInlineAsmReg(MachineInstr *&MI, Register Reg) {
   }
 
   // Use Reg's own spill slot: the spill of Reg's def and every reload of Reg,
-  // in this block or another one (such as an INLINEASM_BR's indirect target),
-  // then agree with the asm on where Reg lives.
+  // in this block or another one (such as an INLINEASM_BR's successor), then
+  // agree with the asm on where Reg lives.
   MachineBasicBlock &MBB = *MI->getParent();
   const TargetRegisterClass *RC = MRI->getRegClass(Reg);
   int FI = getStackSpaceFor(Reg);
@@ -2498,13 +2516,15 @@ void RegAllocFastImpl::foldInlineAsmReg(MachineInstr *&MI, Register Reg) {
   if (Defines) {
     // The asm writes Reg to its slot, which makes it Reg's def, one that
     // needs no spill. A register that Reg has below gets the asm's value from
-    // the slot, as after a displacement. Another block that reads Reg, such as
-    // an INLINEASM_BR's indirect target, which that reload doesn't reach,
-    // reloads Reg from the slot, as it does any value from another block. The
-    // entry stays, as after any def, so that a use above sees that its value
-    // ends here.
+    // the slot, as after a displacement. No instruction after an INLINEASM_BR
+    // in its block reads its defs, so Reg has no register below one: its
+    // successors reload Reg from the slot, as they do any value from another
+    // block. The entry stays, as after any def, so that a use above sees that
+    // its value ends here.
     LiveReg &LR = *LiveVirtRegs.insert(LiveReg(Reg)).first;
     if (LR.PhysReg) {
+      assert(NewMI->getOpcode() != TargetOpcode::INLINEASM_BR &&
+             "INLINEASM_BR def read in its own block");
       reload(std::next(NewMI->getIterator()), Reg, LR.PhysReg,
              /*Renamable=*/!LR.Error);
       freePhysReg(LR.PhysReg);

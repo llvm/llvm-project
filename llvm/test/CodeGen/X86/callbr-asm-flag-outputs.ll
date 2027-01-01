@@ -111,9 +111,9 @@ define i64 @test_flag_and_tied_outputs(i64 %x) {
 ; O0:       # %bb.0: # %entry
 ; O0-NEXT:    #APP
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    jmp .LBB2_1
 ; O0-NEXT:  .LBB2_1: # %ft
+; O0-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
 ; O0-NEXT:    sete %al
 ; O0-NEXT:    movzbl %al, %eax
@@ -277,9 +277,9 @@ define i64 @test_unused_flag_output(i64 %x) {
 ; O0:       # %bb.0: # %entry
 ; O0-NEXT:    #APP
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    jmp .LBB5_1
 ; O0-NEXT:  .LBB5_1: # %ft
+; O0-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    sete %al
 ; O0-NEXT:    movzbl %al, %eax
 ; O0-NEXT:    # kill: def $rax killed $eax

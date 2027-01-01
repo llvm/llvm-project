@@ -40,9 +40,9 @@ define i64 @test_i64_output(ptr %p) {
 ; O0-NEXT:    cmp r0, #0
 ; O0-NEXT:    bne .LBB0_2
 ; O0-NEXT:    @NO_APP
-; O0-NEXT:    strd r0, r1, [sp] @ 8-byte Spill
 ; O0-NEXT:    b .LBB0_1
 ; O0-NEXT:  .LBB0_1: @ %ft
+; O0-NEXT:    strd r0, r1, [sp] @ 8-byte Spill
 ; O0-NEXT:    ldrd r2, r3, [sp] @ 8-byte Reload
 ; O0-NEXT:    mov r0, r2
 ; O0-NEXT:    mov r1, r3
@@ -114,12 +114,12 @@ define void @test_pair_to_call(ptr %p, i32 %a, i32 %b) {
 ; O0-NEXT:    cmp r0, #0
 ; O0-NEXT:    bne .LBB1_2
 ; O0-NEXT:    @NO_APP
-; O0-NEXT:    strd r0, r1, [sp, #16] @ 8-byte Spill
 ; O0-NEXT:    b .LBB1_1
 ; O0-NEXT:  .LBB1_1: @ %ft
+; O0-NEXT:    strd r0, r1, [sp, #16] @ 8-byte Spill
+; O0-NEXT:    ldrd r4, r5, [sp, #16] @ 8-byte Reload
 ; O0-NEXT:    ldr r1, [sp, #12] @ 4-byte Reload
 ; O0-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
-; O0-NEXT:    ldrd r4, r5, [sp, #16] @ 8-byte Reload
 ; O0-NEXT:    mov r2, r4
 ; O0-NEXT:    mov r3, r5
 ; O0-NEXT:    bl g
