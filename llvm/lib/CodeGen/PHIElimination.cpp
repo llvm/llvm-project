@@ -85,6 +85,12 @@ class PHIEliminationImpl {
   bool SplitPHIEdges(MachineFunction &MF, MachineBasicBlock &MBB,
                      MachineLoopInfo *MLI, MachineDomTreeUpdater &MDTU);
 
+  /// Split the edge from \p From to \p To, keeping the analyses this pass
+  /// updates current. Returns the new block, or null if it can't be split.
+  MachineBasicBlock *splitEdge(MachineFunction &MF, MachineBasicBlock &From,
+                               MachineBasicBlock &To, MachineLoopInfo *MLI,
+                               MachineDomTreeUpdater &MDTU);
+
   void computeLiveOutSets(const MachineFunction &MF);
 
   bool isLiveOutPastPHIs(Register Reg, const MachineBasicBlock *MBB);
@@ -813,26 +819,39 @@ bool PHIEliminationImpl::SplitPHIEdges(MachineFunction &MF,
       }
       if (!ShouldSplit && !Opts->phi_elim_split_all_critical_edges)
         continue;
-      if (LiveOutSets.empty())
-        computeLiveOutSets(MF);
-      MachineBasicBlock *NewBB =
-          PreMBB->SplitCriticalEdge(&MBB, {LIS, SI, MLI, &LiveOutSets}, &MDTU);
-      if (!NewBB) {
+      if (!splitEdge(MF, *PreMBB, MBB, MLI, MDTU)) {
         LLVM_DEBUG(dbgs() << "Failed to split critical edge.\n");
         continue;
       }
 
-      // Patch up MBFI after split if it is available.
-      if (MBFI) {
-        assert(MBPI);
-        MBFI->onEdgeSplit(*PreMBB, *NewBB, *MBPI);
-      }
-
       Changed = true;
-      ++NumCriticalEdgesSplit;
     }
   }
   return Changed;
+}
+
+MachineBasicBlock *PHIEliminationImpl::splitEdge(MachineFunction &MF,
+                                                 MachineBasicBlock &From,
+                                                 MachineBasicBlock &To,
+                                                 MachineLoopInfo *MLI,
+                                                 MachineDomTreeUpdater &MDTU) {
+  // Only LiveIntervals' update reads the live-out sets.
+  if (LIS && LiveOutSets.empty())
+    computeLiveOutSets(MF);
+
+  MachineBasicBlock *NewBB = From.SplitCriticalEdge(
+      &To, {LIS, SI, MLI, LIS ? &LiveOutSets : nullptr}, &MDTU);
+  if (!NewBB)
+    return nullptr;
+
+  // Patch up MBFI after split if it is available.
+  if (MBFI) {
+    assert(MBPI);
+    MBFI->onEdgeSplit(From, *NewBB, *MBPI);
+  }
+
+  ++NumCriticalEdgesSplit;
+  return NewBB;
 }
 
 void PHIEliminationImpl::computeLiveOutSets(const MachineFunction &MF) {
