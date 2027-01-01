@@ -8,6 +8,7 @@
 
 #include "llvm/ProfileData/SampleProf.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Config/llvm-config.h"
@@ -29,6 +30,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Testing/Support/Error.h"
 #include "llvm/Testing/Support/SupportHelpers.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include <algorithm>
 #include <limits>
@@ -1521,6 +1523,72 @@ TEST_F(SampleProfTest, SkipProfileSymbolListExtBinary) {
   EXPECT_DEATH(TrackingReader.getProfileSymbolList(),
                "Cannot get profile symbol list when reading it is disabled");
 #endif
+}
+
+TEST_F(SampleProfTest, SkipFunctionProfilesExtBinary) {
+  // Writes an ext-binary profile with profile summary, function sections,
+  // profile symbol list, and data access profile.
+  TempFile ProfileFile(/*Name=*/"skip_payloads", /*Suffix=*/"", /*Contents=*/"",
+                       /*Unique=*/true);
+  createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
+
+  // ProfileIsProbeBased is a global flag that is used to determine whether the
+  // profile is probe-based or not. We save the current value and restore it at
+  // the end of this test.
+  llvm::scope_exit RestoreProbeBased(
+      [Saved = FunctionSamples::ProfileIsProbeBased.load()]() {
+        FunctionSamples::ProfileIsProbeBased = Saved;
+      });
+  FunctionSamples::ProfileIsProbeBased = true;
+
+  FunctionSamples FooSamples;
+  FooSamples.setFunction(FunctionId("foo"));
+  FooSamples.addTotalSamples(7711);
+  FooSamples.addHeadSamples(610);
+  FooSamples.addBodySamples(1, 0, 610);
+
+  SampleProfileMap Profiles;
+  Profiles[FooSamples.getContext()] = FooSamples;
+
+  ProfileSymbolList List;
+  List.add("zoo", true);
+  Writer->setProfileSymbolList(&List);
+
+  auto DAP = std::make_unique<memprof::DataAccessProfData>();
+  ASSERT_THAT_ERROR(
+      DAP->setDataAccessProfile(memprof::SymbolHandleRef("global_var"), 10),
+      Succeeded());
+  Writer->setDataAccessProfData(std::move(DAP));
+
+  ASSERT_TRUE(NoError(Writer->write(Profiles)));
+  Writer->getOutputStream().flush();
+  FunctionSamples::ProfileIsProbeBased = false;
+
+  struct SectionTrackingReader final : public SampleProfileReaderExtBinary {
+    using SampleProfileReaderExtBinary::SampleProfileReaderExtBinary;
+    std::vector<SecType> ReadSections;
+
+    std::error_code readOneSection(const uint8_t *Start, uint64_t Size,
+                                   const SecHdrTableEntry &Entry) override {
+      ReadSections.push_back(Entry.Type);
+      return SampleProfileReaderExtBinary::readOneSection(Start, Size, Entry);
+    }
+  };
+
+  auto BufOrErr = MemoryBuffer::getFile(ProfileFile.path());
+  ASSERT_TRUE(NoError(BufOrErr.getError()));
+  SectionTrackingReader FuncSkippedReader(std::move(*BufOrErr), Context);
+  SampleProfileReader &BaseReader = FuncSkippedReader;
+  ASSERT_TRUE(NoError(BaseReader.readHeader()));
+  BaseReader.setReadFunctionProfiles(false);
+  ASSERT_TRUE(NoError(BaseReader.read()));
+
+  EXPECT_THAT(FuncSkippedReader.ReadSections,
+              testing::UnorderedElementsAre(
+                  SecProfSummary, SecProfileSymbolList, SecDataAccessProfile));
+  EXPECT_TRUE(FuncSkippedReader.profileIsProbeBased());
+  EXPECT_TRUE(FunctionSamples::ProfileIsProbeBased);
+  EXPECT_EQ(FuncSkippedReader.getSummary().getTotalCount(), 610u);
 }
 
 } // end anonymous namespace

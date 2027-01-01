@@ -1485,6 +1485,29 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
     if (!ReadProfileSymbolList && Entry.Type == SecProfileSymbolList)
       continue;
 
+    if (!ReadFunctionProfiles) {
+      switch (Entry.Type) {
+      case SecNameTable:
+      case SecCSNameTable:
+      case SecFuncOffsetTable:
+      case SecCompositeFuncOffsetTable:
+      case SecLBRProfile:
+      case SecCompositeProfile:
+        continue;
+      case SecFuncMetadata:
+        // Preserve the probe-based flag checked by callers in
+        // doInitialization() without decompressing or parsing the payload.
+        ProfileIsProbeBased =
+            hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagIsProbeBased);
+        FunctionSamples::ProfileIsProbeBased = ProfileIsProbeBased;
+        continue;
+      // Read non-function sections (e.g. SecProfSummary, SecDataAccessProfile)
+      // normally below.
+      default:
+        break;
+      }
+    }
+
     const uint8_t *SecStart = BufStart + Entry.Offset;
     uint64_t SecSize = Entry.Size;
 
