@@ -16,6 +16,7 @@
 #include "CIRGenCall.h"
 #include "CIRGenConstantEmitter.h"
 #include "CIRGenValue.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/IR/Location.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/ExprCXX.h"
@@ -26,6 +27,7 @@
 #include "clang/CodeGenUtils/FunctionUtils.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/IR/FPEnv.h"
+#include "llvm/IR/Value.h"
 
 #include <cassert>
 
@@ -518,10 +520,39 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
     builder.CIRBaseBuilderTy::createStore(loc, zero, returnValue.getPointer());
   }
 
+  // An unconditional parameter alignment could fold away the UBSan check.
+  bool sanitizeAlignment = sanOpts.has(SanitizerKind::Alignment);
+  if (sanitizeAlignment && fd)
+    for (const auto *attr : fd->specific_attrs<NoSanitizeAttr>())
+      if (attr->getMask() & SanitizerKind::Alignment)
+        sanitizeAlignment = false;
+
   // Declare all the function arguments in the symbol table.
-  for (const auto nameValue : llvm::zip(args, entryBB->getArguments())) {
-    const VarDecl *paramVar = std::get<0>(nameValue);
-    mlir::Value paramVal = std::get<1>(nameValue);
+  for (auto [paramVar, arg] : llvm::zip(args, entryBB->getArguments())) {
+    const auto *pvd = dyn_cast<ParmVarDecl>(paramVar);
+
+    // A prior declaration may have created the function without align_value.
+    if (pvd && !sanitizeAlignment &&
+        mlir::isa<cir::PointerType>(arg.getType())) {
+      const auto *attr = pvd->getAttr<AlignValueAttr>();
+      if (!attr)
+        if (const auto *ty = pvd->getOriginalType()->getAs<TypedefType>())
+          attr = ty->getDecl()->getAttr<AlignValueAttr>();
+
+      if (attr) {
+        const Expr *alignExpr = attr->getAlignment();
+        uint64_t align = alignExpr->EvaluateKnownConstInt(getContext())
+                             .getLimitedValue(llvm::Value::MaximumAlignment);
+        auto fn = mlir::cast<cir::FuncOp>(curFn);
+        unsigned index = arg.getArgNumber();
+        llvm::StringRef name = mlir::LLVM::LLVMDialect::getAlignAttrName();
+        auto oldAlign = fn.getArgAttrOfType<mlir::IntegerAttr>(index, name);
+        if (align > (oldAlign ? oldAlign.getValue().getZExtValue() : 1))
+          fn.setArgAttr(index, name, builder.getI64IntegerAttr(align));
+      }
+    }
+
+    mlir::Value paramVal = arg;
     CharUnits alignment = getContext().getDeclAlign(paramVar);
     mlir::Location paramLoc = getLoc(paramVar->getSourceRange());
     paramVal.setLoc(paramLoc);
@@ -543,10 +574,8 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
 
     setAddrOfLocalVar(paramVar, addr);
 
-    bool isPromoted = isa<ParmVarDecl>(paramVar) &&
-                      cast<ParmVarDecl>(paramVar)->isKNRPromoted();
     assert(!cir::MissingFeatures::constructABIArgDirectExtend());
-    if (isPromoted)
+    if (pvd && pvd->isKNRPromoted())
       paramVal = emitArgumentDemotion(*this, paramVar, paramVal);
 
     // Location of the store to the param storage tracked as beginning of
