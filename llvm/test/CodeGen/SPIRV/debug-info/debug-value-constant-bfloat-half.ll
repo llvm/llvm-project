@@ -8,19 +8,19 @@
 ; tell them apart. The constant of a #dbg_value only carries the bits, so it
 ; is typed with a 16-bit float type the module already declares.
 ;
-; The module declares both types, bfloat first. The first one declared is
-; used, so both constants are typed as bfloat.
+; The module declares both types, bfloat first. half is preferred, so both
+; constants are typed as half.
 
 ; CHECK: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
 ; CHECK: %[[#HALF_NAME:]] = OpString "half_var"
 ; CHECK: %[[#BFLOAT_NAME:]] = OpString "bfloat_var"
-; CHECK: %[[#BFLOAT:]] = OpTypeFloat 16 0{{$}}
-; CHECK: OpTypeFloat 16{{$}}
+; CHECK: OpTypeFloat 16 0{{$}}
+; CHECK: %[[#HALF:]] = OpTypeFloat 16{{$}}
 ; CHECK: %[[#HALF_VAR:]] = OpExtInst %[[#]] %[[#EXT]] DebugLocalVariable %[[#HALF_NAME]]
 ; CHECK: %[[#BFLOAT_VAR:]] = OpExtInst %[[#]] %[[#EXT]] DebugLocalVariable %[[#BFLOAT_NAME]]
 ; 1.5 is 0x3E00 (15872) as a half and 0x3FC0 (16320) as a bfloat.
-; CHECK: %[[#HALF_CONST:]] = OpConstant %[[#BFLOAT]] 15872{{$}}
-; CHECK: %[[#BFLOAT_CONST:]] = OpConstant %[[#BFLOAT]] 16320{{$}}
+; CHECK: %[[#HALF_CONST:]] = OpConstant %[[#HALF]] 15872{{$}}
+; CHECK: %[[#BFLOAT_CONST:]] = OpConstant %[[#HALF]] 16320{{$}}
 ; CHECK: OpFunction
 ; CHECK: OpExtInst %[[#]] %[[#EXT]] DebugValue %[[#HALF_VAR]] %[[#HALF_CONST]]
 ; CHECK: OpExtInst %[[#]] %[[#EXT]] DebugValue %[[#BFLOAT_VAR]] %[[#BFLOAT_CONST]]
