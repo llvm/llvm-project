@@ -1855,28 +1855,15 @@ private:
       // performs the assignment with MaybeReallocate semantics for proper
       // deep copy of allocatable components.
       //
-      // On the master thread, the LHS and RHS resolve to the same
-      // threadprivate storage, so we must skip the temporary_lhs path
-      // (which would destroy the source data via Initialize before the
-      // copy). Use a runtime address comparison to distinguish threads.
-      mlir::Value lhsAddr =
-          fir::ConvertOp::create(*builder, loc, builder->getIndexType(), lhs);
-      mlir::Value rhsAddr =
-          fir::ConvertOp::create(*builder, loc, builder->getIndexType(), rhs);
-      mlir::Value sameAddr = mlir::arith::CmpIOp::create(
-          *builder, loc, mlir::arith::CmpIPredicate::eq, lhsAddr, rhsAddr);
-      builder->genIfThenElse(loc, sameAddr)
-          .genThen([&]() {
-            // Master thread: lhs and rhs are the same, nothing to do.
-          })
-          .genElse([&]() {
-            hlfir::Entity r = hlfir::loadTrivialScalar(loc, *builder, rhs);
-            hlfir::AssignOp::create(*builder, loc, r, lhs,
-                                    /*realloc=*/false,
-                                    /*keep_lhs_length_if_realloc=*/false,
-                                    /*temporary_lhs=*/true);
-          })
-          .end();
+      // The primary thread never gets here: COPYIN lowering skips all copies
+      // on it (see ClauseProcessor::processCopyin). For the primary thread the
+      // LHS and RHS are the same storage, and Initialize would destroy the
+      // source data before the copy.
+      hlfir::Entity r = hlfir::loadTrivialScalar(loc, *builder, rhs);
+      hlfir::AssignOp::create(*builder, loc, r, lhs,
+                              /*realloc=*/false,
+                              /*keep_lhs_length_if_realloc=*/false,
+                              /*temporary_lhs=*/true);
     } else {
       copyData(lhs, rhs);
     }
