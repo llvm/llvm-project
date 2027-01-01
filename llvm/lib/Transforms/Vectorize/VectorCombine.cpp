@@ -15,9 +15,13 @@
 #include "llvm/Transforms/Vectorize/VectorCombine.h"
 #include "VectorizeOptions.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SetOperations.h"
+#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AssumptionCache.h"
@@ -163,6 +167,7 @@ private:
   bool shrinkLoadForShuffles(Instruction &I);
   bool shrinkPhiOfShuffles(Instruction &I);
   bool foldInterleaveOfDeinterleaveChains(Instruction &I);
+  bool factorDeinterleaveShuffles(BasicBlock &BB);
 
   void replaceValue(Instruction &Old, Value &New, bool Erase = true) {
     LLVM_DEBUG(dbgs() << "VC: Replacing: " << Old << '\n');
@@ -3774,8 +3779,18 @@ bool VectorCombine::foldPermuteOfIntrinsic(Instruction &I) {
 
 using InstLane = std::pair<Value *, int>;
 
-static InstLane lookThroughShuffles(Value *V, int Lane) {
+/// Trace lane \p Lane of \p V back through a chain of ShuffleVectorInsts to
+/// find its originating value and lane index. Returns {nullptr, PoisonMaskElem}
+/// if the lane comes from a poison mask element.
+/// When \p BB is non-null, stop before leaving \p BB. \p MaxDepth bounds the
+/// number of shuffles traversed; hitting either boundary returns the
+/// unexamined ShuffleVectorInst rather than a poison lane.
+static InstLane lookThroughShuffles(Value *V, int Lane,
+                                    const BasicBlock *BB = nullptr,
+                                    unsigned MaxDepth = ~0u) {
   while (auto *SV = dyn_cast<ShuffleVectorInst>(V)) {
+    if ((BB && SV->getParent() != BB) || !MaxDepth--)
+      break;
     unsigned NumElts =
         cast<FixedVectorType>(SV->getOperand(0)->getType())->getNumElements();
     int M = SV->getMaskValue(Lane);
@@ -7368,6 +7383,220 @@ bool VectorCombine::shrinkPhiOfShuffles(Instruction &I) {
   return true;
 }
 
+/// Return the largest prime factor of \p N, or \p N itself if it is less
+/// than 2.
+static unsigned getLargestPrimeFactor(unsigned N) {
+  for (unsigned P = 2; P * P <= N; ++P)
+    while (N != P && N % P == 0)
+      N /= P;
+  return N;
+}
+
+/// If \p Root is one output of a K-way strided deinterleave, i.e. each lane L
+/// reads element K * L + Residue of the concatenation of K vectors, return
+/// Residue and set \p Sources to those vectors. Poison lanes match any element.
+/// Only composite K are matched, as a prime K can't be split into stages.
+static std::optional<unsigned>
+matchDeinterleaveOutput(ShuffleVectorInst *Root, unsigned MaxDepth,
+                        SmallVectorImpl<Value *> &Sources) {
+  const BasicBlock *BB = Root->getParent();
+  unsigned NumElts = cast<FixedVectorType>(Root->getType())->getNumElements();
+
+  // Trace every lane to its source. Strided lanes visit the sources in order.
+  SmallVector<InstLane, 32> Lanes;
+  SmallSetVector<Value *, 8> UniqueSources;
+  for (unsigned L = 0; L != NumElts; ++L) {
+    auto [Src, Idx] = lookThroughShuffles(Root, L, BB, MaxDepth);
+    if (isa_and_nonnull<PoisonValue>(Src))
+      Src = nullptr;
+    Lanes.emplace_back(Src, Idx);
+    if (!Src)
+      continue;
+    if (Src->getType() != Root->getType())
+      return std::nullopt;
+    // Tracing hit MaxDepth.
+    if (auto *SV = dyn_cast<ShuffleVectorInst>(Src);
+        SV && SV->getParent() == BB)
+      return std::nullopt;
+    UniqueSources.insert(Src);
+  }
+
+  unsigned K = UniqueSources.size();
+  if (getLargestPrimeFactor(K) == K)
+    return std::nullopt;
+
+  // The first live lane reads element K * L + Residue of the first source.
+  unsigned Residue =
+      find_if(Lanes, [](InstLane L) { return L.first; })->second % K;
+  for (auto [L, Lane] : enumerate(Lanes)) {
+    uint64_t Elt = uint64_t(K) * L + Residue;
+    if (Lane.first &&
+        Lane != InstLane(UniqueSources[Elt / NumElts], Elt % NumElts))
+      return std::nullopt;
+  }
+  Sources.assign(UniqueSources.begin(), UniqueSources.end());
+  return Residue;
+}
+
+/// Build a K-way deinterleave of \p Inputs in stages, one per prime factor of
+/// K = Inputs.size(). Output R collects elements R, R + K, R + 2 * K, ... of
+/// the concatenated inputs. Only the outputs in \p Residues are built; the
+/// others are null in the result. Shuffles are created through \p MakeShuffle,
+/// so that the same code can be used for costing.
+///
+/// Example for K = 4:
+///   Stage 1: e01, o01 = deinterleave2(v0, v1)
+///            e23, o23 = deinterleave2(v2, v3)
+///   Stage 2: r0, r2   = deinterleave2(e01, e23)
+///            r1, r3   = deinterleave2(o01, o23)
+static SmallVector<Value *, 8> buildStagedDeinterleave(
+    ArrayRef<Value *> Inputs, ArrayRef<unsigned> Residues, unsigned NumElts,
+    function_ref<Value *(Value *, Value *, ArrayRef<int>)> MakeShuffle) {
+  // Gather output R of a P-way deinterleave, adding one input per shuffle.
+  auto GatherOutput = [&](ArrayRef<Value *> In, unsigned R) {
+    unsigned P = In.size();
+    Value *Acc = In[0];
+    for (unsigned S = 1; S != P; ++S) {
+      SmallVector<int, 32> Mask(NumElts, PoisonMaskElem);
+      for (unsigned L = 0; L != NumElts; ++L) {
+        uint64_t Elt = uint64_t(P) * L + R;
+        if (Elt / NumElts == S)
+          Mask[L] = NumElts + Elt % NumElts; // Add from In[S].
+        else if (Elt / NumElts < S)
+          Mask[L] = S == 1 ? Elt : L; // Take from In[0], or keep gathered lane.
+      }
+      Acc = MakeShuffle(Acc, In[S], Mask);
+    }
+    return Acc;
+  };
+
+  // Before each stage, every chunk of D consecutive streams holds the D-way
+  // deinterleave of the corresponding D inputs. A stage merges P chunks into
+  // one: output D * B + A of the merged chunk is output B of a P-way
+  // deinterleave of stream A of each chunk.
+  unsigned K = Inputs.size();
+  SmallVector<Value *, 8> Streams(Inputs);
+  for (unsigned D = 1; D != K;) {
+    unsigned P = getLargestPrimeFactor(K / D);
+    unsigned NewD = D * P;
+    SmallBitVector Needed(NewD);
+    for (unsigned R : Residues)
+      Needed.set(R % NewD);
+
+    SmallVector<Value *, 8> NewStreams(K);
+    for (unsigned Chunk = 0; Chunk != K; Chunk += NewD) {
+      for (unsigned A = 0; A != D; ++A) {
+        SmallVector<Value *, 4> In;
+        for (unsigned C = 0; C != P; ++C)
+          In.push_back(Streams[Chunk + D * C + A]);
+        for (unsigned B = 0; B != P; ++B) {
+          unsigned Out = D * B + A;
+          if (Needed[Out])
+            NewStreams[Chunk + Out] = GatherOutput(In, B);
+        }
+      }
+    }
+    Streams = std::move(NewStreams);
+    D = NewD;
+  }
+  return Streams;
+}
+
+/// Unrolling and SROA can flatten a multi-stage deinterleave into independent
+/// chains of K - 1 shuffles per output. Find outputs in \p BB that deinterleave
+/// the same K vectors and rebuild them in stages with shared intermediates if
+/// that is cheaper, e.g. 12 -> 8 shuffles for K = 4 and 56 -> 24 for K = 8.
+bool VectorCombine::factorDeinterleaveShuffles(BasicBlock &BB) {
+  struct DeinterleaveGroup {
+    SmallVector<ShuffleVectorInst *, 8> Roots;
+    SmallVector<unsigned, 8> Residues;
+  };
+  SmallMapVector<SmallVector<Value *, 8>, DeinterleaveGroup, 4> Groups;
+  for (Instruction &I : BB) {
+    auto *SV = dyn_cast<ShuffleVectorInst>(&I);
+    if (!SV || !isa<FixedVectorType>(SV->getType()))
+      continue;
+    // Skip intermediate shuffles, they are reached from their users.
+    if (all_of(SV->users(), [&](User *U) {
+          auto *USV = dyn_cast<ShuffleVectorInst>(U);
+          return USV && USV->getParent() == &BB &&
+                 USV->getType() == SV->getType();
+        }))
+      continue;
+    SmallVector<Value *, 8> Sources;
+    if (auto Residue = matchDeinterleaveOutput(
+            SV, Opts.vector_combine_max_scan_instrs, Sources)) {
+      DeinterleaveGroup &G = Groups[Sources];
+      G.Roots.push_back(SV);
+      G.Residues.push_back(*Residue);
+    }
+  }
+
+  SmallVector<WeakTrackingVH> DeadRoots;
+  SmallPtrSet<ShuffleVectorInst *, 16> AlreadyDead;
+  for (auto &[Sources, G] : Groups) {
+    // A single output has no intermediates to share.
+    if (all_equal(G.Residues))
+      continue;
+
+    // Deletion is deferred. Don't count the same dead shuffles twice.
+    if (any_of(G.Roots, [&](auto *Root) { return AlreadyDead.contains(Root); }))
+      continue;
+
+    // Replacing the roots also kills shuffles that only have dead users.
+    InstructionCost OldCost = 0;
+    SmallSetVector<ShuffleVectorInst *, 16> Dead(G.Roots.begin(),
+                                                 G.Roots.end());
+    SmallDenseMap<ShuffleVectorInst *, Value::use_iterator> RemainingUses;
+    for (unsigned I = 0; I != Dead.size(); ++I) {
+      OldCost += TTI.getInstructionCost(Dead[I], CostKind);
+      for (Value *Op : Dead[I]->operands()) {
+        auto *SV = dyn_cast<ShuffleVectorInst>(Op);
+        if (!SV || SV->getParent() != &BB || Dead.contains(SV))
+          continue;
+        // Count one use per dead operand without rescanning shared use lists.
+        auto It = RemainingUses.try_emplace(SV, SV->use_begin()).first;
+        if (++It->second == SV->use_end())
+          Dead.insert(SV);
+      }
+    }
+
+    // All sources dominate the first root, as they feed into every root.
+    ShuffleVectorInst *First = G.Roots.front();
+    auto *Ty = cast<FixedVectorType>(First->getType());
+    InstructionCost NewCost = 0;
+    buildStagedDeinterleave(Sources, G.Residues, Ty->getNumElements(),
+                            [&](Value *V0, Value *, ArrayRef<int> Mask) {
+                              NewCost +=
+                                  TTI.getShuffleCost(TTI::SK_PermuteTwoSrc, Ty,
+                                                     Ty, CostKind, Mask);
+                              return V0;
+                            });
+    if (!OldCost.isValid() || !NewCost.isValid() || NewCost >= OldCost)
+      continue;
+
+    AlreadyDead.insert(Dead.begin(), Dead.end());
+    IRBuilder<> B(First);
+    auto Outputs =
+        buildStagedDeinterleave(Sources, G.Residues, Ty->getNumElements(),
+                                [&](Value *V0, Value *V1, ArrayRef<int> Mask) {
+                                  return B.CreateShuffleVector(V0, V1, Mask);
+                                });
+    for (auto [Root, Residue] : zip_equal(G.Roots, G.Residues)) {
+      Root->replaceAllUsesWith(Outputs[Residue]);
+      Outputs[Residue]->takeName(Root);
+      DeadRoots.push_back(Root);
+    }
+  }
+
+  // Roots of one group can feed into another group through shuffles of a
+  // different type, so only delete them once all groups are processed.
+  if (DeadRoots.empty())
+    return false;
+  RecursivelyDeleteTriviallyDeadInstructions(DeadRoots);
+  return true;
+}
+
 /// This is the entry point for all transforms. Pass manager differences are
 /// handled in the callers of this function.
 bool VectorCombine::run() {
@@ -7599,6 +7828,12 @@ bool VectorCombine::run() {
     }
 
     MadeChange |= FoldInst(*I);
+  }
+
+  if (!TryEarlyFoldsOnly) {
+    for (BasicBlock &BB : F)
+      if (DT.isReachableFromEntry(&BB))
+        MadeChange |= factorDeinterleaveShuffles(BB);
   }
 
   return MadeChange;
