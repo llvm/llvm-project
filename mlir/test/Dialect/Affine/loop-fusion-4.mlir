@@ -942,3 +942,46 @@ func.func @f(%v: f32) {
   }
   return
 }
+
+// -----
+
+// Exercises fix for crash reported at https://github.com/llvm/llvm-project/issues/231867.
+
+// ALL-LABEL: func @f(%{{.*}}: memref<64x64xf32>
+// ALL:         affine.for
+// ALL-NEXT:      affine.for
+// ALL-NEXT:        affine.for
+// ALL:         index.sizeof
+// ALL-NEXT:    affine.for
+// ALL-NEXT:      affine.for
+// ALL-NEXT:        affine.for
+#map = affine_map<(d0) -> (d0 mod 4)>
+#map1 = affine_map<() -> (4, 5)>
+module {
+  func.func @f(%A: memref<64x64xf32>, %B: memref<1x64xf32>, %C: memref<1x64xf32>) {
+    %zero = arith.constant 0.0 : f32
+    %one = arith.constant 1.0 : f32
+    affine.for %i = 0 to 1 {
+      affine.for %j = 0 to 64 {
+        %r = affine.for %k = 0 to 64 iter_args(%acc = %zero) -> (f32) {
+          %x = affine.load %A[%k, %j] : memref<64x64xf32>
+          %sum = arith.addf %acc, %x : f32
+          affine.yield %sum : f32
+        }
+        affine.store %r, %B[%i, %j] : memref<1x64xf32>
+      }
+    }
+    %s = index.sizeof
+    affine.for %i = 0 to 1 {
+      affine.for %j = #map(%s) to min #map1() step 4 {
+        %r = affine.for %k = 0 to 64 iter_args(%acc = %one) -> (f32) {
+          %x = affine.load %A[%k, %j] : memref<64x64xf32>
+          %prod = arith.mulf %acc, %x : f32
+          affine.yield %prod : f32
+        }
+        affine.store %r, %C[%i, %j] : memref<1x64xf32>
+      }
+    }
+    return
+  }
+}
