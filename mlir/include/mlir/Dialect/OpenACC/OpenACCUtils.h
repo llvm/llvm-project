@@ -11,8 +11,12 @@
 
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
+#include "mlir/IR/Builders.h"
+#include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/Diagnostics.h"
+#include "mlir/IR/Location.h"
 #include "mlir/IR/Remarks.h"
+#include "mlir/IR/ValueRange.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
@@ -23,6 +27,15 @@ namespace mlir {
 class DominanceInfo;
 class PostDominanceInfo;
 namespace acc {
+/// Unfuses fused locations, returning the last sub-location.
+Location unfuseLoc(Location loc);
+
+/// Returns file:line:column location information when available. Fused
+/// locations are unfused and, for a call site, the callee is preferred over the
+/// caller. Returns std::nullopt when there is none, unless
+/// \p errorOnInvalidLocation is set, in which case it is a fatal error.
+std::optional<FileLineColLoc> getFileLineColLoc(Location loc,
+                                                bool errorOnInvalidLocation);
 
 /// Used to obtain the enclosing compute construct operation that contains
 /// the provided `region`. Returns nullptr if no compute construct operation
@@ -82,10 +95,27 @@ llvm::StringLiteral getVarNamePlaceholder();
 /// Returns an empty string if not possible to generate a recipe name.
 std::string getRecipeName(mlir::acc::RecipeKind kind, mlir::Type type);
 
+/// Returns the firstprivate recipe named \p recipeName in \p module. When none
+/// exists, creates one at the start of \p module and populates it from \p var.
+/// \p varName names the allocation in the init region. \p bounds are the
+/// subscripts of an array section. Returns nullopt when \p var cannot be
+/// privatized.
+std::optional<mlir::acc::FirstprivateRecipeOp>
+getOrCreateFirstprivateRecipe(mlir::OpBuilder &builder, mlir::Location loc,
+                              mlir::ModuleOp module, llvm::StringRef recipeName,
+                              mlir::Value var, llvm::StringRef varName = "",
+                              mlir::ValueRange bounds = {});
+
 // Get the base entity from partial entity access. This is used for getting
 // the base `struct` from an operation that only accesses a field or the
 // base `array` from an operation that only accesses a subarray.
 mlir::Value getBaseEntity(mlir::Value val);
+
+/// Look up \p symbol in the `gpu.module`s of the module enclosing \p user.
+/// A `gpu.module` is its own symbol table, so `lookupNearestSymbolFrom` from
+/// a user outside of it does not find definitions placed inside.
+mlir::Operation *lookupSymbolInGPUModules(mlir::Operation *user,
+                                          mlir::SymbolRefAttr symbol);
 
 /// Check if a symbol use is valid for use in an OpenACC region.
 /// This includes looking for various attributes such as `acc.routine_info`

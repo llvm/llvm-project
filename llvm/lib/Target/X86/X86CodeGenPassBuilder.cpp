@@ -226,10 +226,12 @@ Error X86CodeGenPassBuilder::addRegAssignAndRewriteFast(
 Error X86CodeGenPassBuilder::addRegAssignAndRewriteOptimized(
     PassManagerWrapper &PMW) {
   // Don't support tile RA when RA is specified by command line "-regalloc".
-  if (Opt.RegAlloc == RegAllocType::Default && getTM().getCLOpts().tile_ra) {
+  if ((Opt.RegAlloc == RegAllocType::Unset ||
+       Opt.RegAlloc == RegAllocType::Default) &&
+      getTM().getCLOpts().tile_ra) {
     // Allocate tile register first.
-    addMachineFunctionPass(
-        RAGreedyPass({RAGreedyPass::Options(onlyAllocateTileRegisters)}), PMW);
+    addMachineFunctionPass(RAGreedyPass({onlyAllocateTileRegisters, "tile"}),
+                           PMW);
     addMachineFunctionPass(X86TileConfigPass(), PMW);
   }
   return Base::addRegAssignAndRewriteOptimized(PMW);

@@ -120,9 +120,9 @@ struct FloorDivSIOpConverter : public OpRewritePattern<arith::FloorDivSIOp> {
     Value cond =
         arith::AndIOp::create(rewriter, loc, notEqualDivisor, signOpposite);
 
-    Value minusOne = createConst(loc, type, -1, rewriter);
+    Value one = createConst(loc, type, 1, rewriter);
     Value quotientMinusOne =
-        arith::AddIOp::create(rewriter, loc, quotient, minusOne);
+        arith::SubIOp::create(rewriter, loc, quotient, one);
 
     rewriter.replaceOpWithNewOp<arith::SelectOp>(op, cond, quotientMinusOne,
                                                  quotient);

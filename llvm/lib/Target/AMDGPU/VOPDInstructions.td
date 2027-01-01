@@ -128,6 +128,7 @@ class VOPD_Base<dag outs, dag ins, string asm, VOP_Pseudo VDX, VOP_Pseudo VDY,
   let Size = 8;
   let ReadsModeReg = !or(VDX.ReadsModeReg, VDY.ReadsModeReg);
   let mayRaiseFPException = ReadsModeReg;
+  let FPDPRounding = !or(VDX.FPDPRounding, VDY.FPDPRounding);
 
   // V_DUAL_FMAC and V_DUAL_DOT2ACC_F32_F16 and V_DUAL_DOT2ACC_F32_BF16 need a
   // dummy src2 tied to dst for passes to track its uses. Its presence does not

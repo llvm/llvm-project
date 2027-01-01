@@ -357,6 +357,9 @@ Sema::getCurrentMangleNumberContext(const DeclContext *DC) {
   //   types in different translation units to "correspond":
   switch (Kind) {
   case Normal: {
+    Decl *D = isa_and_present<CXXExpansionStmtDecl>(ManglingContextDecl)
+                  ? ManglingContextDecl
+                  : nullptr;
     //  -- the bodies of inline or templated functions
     //  -- the bodies of externally visible functions in a module purview
     //     (note: this is not yet part of the Itanium ABI, see the linked Github
@@ -366,10 +369,10 @@ Sema::getCurrentMangleNumberContext(const DeclContext *DC) {
         IsInFunctionThatRequiresMangling(CurContext)) {
       while (auto *CD = dyn_cast<CapturedDecl>(DC))
         DC = CD->getParent();
-      return std::make_tuple(&Context.getManglingNumberContext(DC), nullptr);
+      return std::make_tuple(&Context.getManglingNumberContext(DC), D);
     }
 
-    return std::make_tuple(nullptr, nullptr);
+    return std::make_tuple(nullptr, D);
   }
 
   case Concept:
@@ -1150,16 +1153,6 @@ void Sema::ActOnLambdaExpressionAfterIntroducer(LambdaIntroducer &Intro,
 
   // Determine if we're within a context where we know that the lambda will
   // be dependent, because there are template parameters in scope.
-  //
-  // FIXME: A lambda in the noexcept specifier of an abbreviated function
-  // template (e.g. `auto&&`) is not marked dependent when it captures
-  // a dependent entity. See:
-  // * clang/unittests/AST/LambdaDependencyTest.cpp
-  // * https://github.com/llvm/llvm-project/issues/232874
-  // * https://github.com/llvm/llvm-project/issues/233102
-  // A temporary guard in PaddingChecker::shouldSkipDecl skips fields of
-  // dependent type as a workaround; remove it together with this FIXME
-  // once the bug is fixed.
   CXXRecordDecl::LambdaDependencyKind LambdaDependencyKind =
       CXXRecordDecl::LDK_Unknown;
   if (CurrentScope->getTemplateParamParent())

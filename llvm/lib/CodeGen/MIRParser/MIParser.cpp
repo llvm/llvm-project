@@ -160,12 +160,9 @@ void PerTargetMIParsingState::initNames2RegMasks() {
     return;
   const auto *TRI = Subtarget.getRegisterInfo();
   assert(TRI && "Expected target register info");
-  ArrayRef<const uint32_t *> RegMasks = TRI->getRegMasks();
-  ArrayRef<const char *> RegMaskNames = TRI->getRegMaskNames();
-  assert(RegMasks.size() == RegMaskNames.size());
-  for (size_t I = 0, E = RegMasks.size(); I < E; ++I)
+  for (size_t I = 0, E = TRI->getNumRegMasks(); I < E; ++I)
     Names2RegMasks.insert(
-        std::make_pair(StringRef(RegMaskNames[I]).lower(), RegMasks[I]));
+        std::make_pair(TRI->getRegMaskName(I), TRI->getRegMask(I)));
 }
 
 const uint32_t *PerTargetMIParsingState::getRegMask(StringRef Identifier) {
@@ -434,6 +431,7 @@ public:
   bool parseStandaloneRegister(Register &Reg);
   bool parseStandaloneStackObject(int &FI);
   bool parseStandaloneMDNode(MDNode *&Node);
+  bool parseStandaloneFunction(Function *&F);
 
   bool
   parseBasicBlockDefinition(DenseMap<unsigned, MachineBasicBlock *> &MBBSlots);
@@ -1359,6 +1357,23 @@ bool MIParser::parseStandaloneMDNode(MDNode *&Node) {
   }
   if (Token.isNot(MIToken::Eof))
     return error("expected end of string after the metadata node");
+  return false;
+}
+
+bool MIParser::parseStandaloneFunction(Function *&F) {
+  lex();
+  if (Token.isNot(MIToken::GlobalValue) &&
+      Token.isNot(MIToken::NamedGlobalValue))
+    return error("expected a global value");
+  GlobalValue *GV = nullptr;
+  if (parseGlobalValue(GV))
+    return true;
+  F = dyn_cast<Function>(GV);
+  if (!F)
+    return error("expected an IR function reference");
+  lex();
+  if (Token.isNot(MIToken::Eof))
+    return error("expected end of string after the function reference");
   return false;
 }
 
@@ -4007,6 +4022,11 @@ bool llvm::parsePrefetchTarget(PerFunctionMIParsingState &PFS,
 bool llvm::parseMDNode(PerFunctionMIParsingState &PFS, MDNode *&Node,
                        StringRef Src, SMDiagnostic &Error) {
   return MIParser(PFS, Error, Src).parseStandaloneMDNode(Node);
+}
+
+bool llvm::parseFunctionReference(PerFunctionMIParsingState &PFS, Function *&F,
+                                  StringRef Src, SMDiagnostic &Error) {
+  return MIParser(PFS, Error, Src).parseStandaloneFunction(F);
 }
 
 bool MIRFormatter::parseIRValue(StringRef Src, MachineFunction &MF,

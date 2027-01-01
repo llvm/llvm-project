@@ -132,14 +132,14 @@ void Argument::setParent(Function *parent) {
 }
 
 bool Argument::hasNonNullAttr(bool AllowUndefOrPoison) const {
-  if (!getType()->isPointerTy()) return false;
+  if (!getType()->isPtrOrPtrVectorTy())
+    return false;
   AttributeSet Attrs = getAttributes();
   if (Attrs.hasAttribute(Attribute::NonNull) &&
       (AllowUndefOrPoison || Attrs.hasAttribute(Attribute::NoUndef)))
     return true;
-  else if (getDereferenceableBytes() > 0 &&
-           !NullPointerIsDefined(getParent(),
-                                 getType()->getPointerAddressSpace()))
+  if (getType()->isPointerTy() && getDereferenceableBytes() > 0 &&
+      !NullPointerIsDefined(getParent(), getType()->getPointerAddressSpace()))
     return true;
   return false;
 }
@@ -957,7 +957,7 @@ void Function::updateAfterNameChange() {
 
 /// hasAddressTaken - returns true if there are any uses of this function
 /// other than direct calls or invokes to it. Optionally ignores callback
-/// uses, assume like pointer annotation calls, and references in llvm.used
+/// uses, uses in llvm.assume calls, and references in llvm.used
 /// and llvm.compiler.used variables.
 bool Function::hasAddressTaken(const User **PutOffender,
                                bool IgnoreCallbackUses,
@@ -976,11 +976,7 @@ bool Function::hasAddressTaken(const User **PutOffender,
     if (!Call) {
       if (IgnoreAssumeLikeCalls &&
           isa<BitCastOperator, AddrSpaceCastOperator>(FU) &&
-          all_of(FU->users(), [](const User *U) {
-            if (const auto *I = dyn_cast<IntrinsicInst>(U))
-              return I->isAssumeLikeIntrinsic();
-            return false;
-          })) {
+          all_of(FU->users(), IsaPred<AssumeInst>)) {
         continue;
       }
 
@@ -1003,11 +999,8 @@ bool Function::hasAddressTaken(const User **PutOffender,
       return true;
     }
 
-    if (IgnoreAssumeLikeCalls) {
-      if (const auto *I = dyn_cast<IntrinsicInst>(Call))
-        if (I->isAssumeLikeIntrinsic())
-          continue;
-    }
+    if (IgnoreAssumeLikeCalls && isa<AssumeInst>(Call))
+      continue;
 
     if (!Call->isCallee(&U) || (!IgnoreCastedDirectCall &&
                                 Call->getFunctionType() != getFunctionType())) {
@@ -1253,4 +1246,30 @@ bool llvm::CallingConv::supportsNonVoidReturnType(CallingConv::ID CC) {
   }
 
   llvm_unreachable("covered callingconv switch");
+}
+
+bool llvm::CallingConv::supportsVarArgs(CallingConv::ID CC) {
+  switch (CC) {
+  case CallingConv::Fast:
+  case CallingConv::Cold:
+  case CallingConv::Tail:
+  case CallingConv::Intel_OCL_BI:
+  case CallingConv::PTX_Kernel:
+  case CallingConv::PTX_Device:
+  case CallingConv::SPIR_KERNEL:
+  case CallingConv::AMDGPU_KERNEL:
+  case CallingConv::AMDGPU_VS:
+  case CallingConv::AMDGPU_HS:
+  case CallingConv::AMDGPU_GS:
+  case CallingConv::AMDGPU_PS:
+  case CallingConv::AMDGPU_CS:
+  case CallingConv::AMDGPU_LS:
+  case CallingConv::AMDGPU_ES:
+  case CallingConv::AMDGPU_CS_Chain:
+  case CallingConv::AMDGPU_CS_ChainPreserve:
+  case CallingConv::AMDGPU_Gfx_WholeWave:
+    return false;
+  default:
+    return true;
+  }
 }

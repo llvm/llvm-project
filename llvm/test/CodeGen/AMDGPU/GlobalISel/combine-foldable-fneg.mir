@@ -4,6 +4,7 @@
 
 ---
 name:            test_fminnum
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -26,6 +27,7 @@ body:             |
 ...
 ---
 name:            test_fmaxnum
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -48,6 +50,7 @@ body:             |
 ...
 ---
 name:            test_fminnum_ieee
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -70,6 +73,7 @@ body:             |
 ...
 ---
 name:            test_fmaxnum_ieee
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -92,6 +96,7 @@ body:             |
 ...
 ---
 name:            test_amdgpu_fmin_legacy
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -113,6 +118,7 @@ body:             |
 ...
 ---
 name:            test_amdgpu_fmax_legacy
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -134,6 +140,7 @@ body:             |
 ...
 ---
 name:            test_fadd
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -155,6 +162,7 @@ body:             |
 ...
 ---
 name:            test_fsub
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -175,6 +183,7 @@ body:             |
 ...
 ---
 name:            test_fma
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2
@@ -199,6 +208,7 @@ body:             |
 ...
 ---
 name:            test_fmad
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2
@@ -223,6 +233,7 @@ body:             |
 ...
 ---
 name:            test_fmul
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -244,6 +255,7 @@ body:             |
 ...
 ---
 name:            test_fpext
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -265,6 +277,7 @@ body:             |
 ...
 ---
 name:            test_intrinsic_trunc
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -284,6 +297,7 @@ body:             |
 ...
 ---
 name:            test_frint
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -303,6 +317,7 @@ body:             |
 ...
 ---
 name:            test_fnearbyint
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -322,6 +337,7 @@ body:             |
 ...
 ---
 name:            test_intrinsic_round
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -341,6 +357,7 @@ body:             |
 ...
 ---
 name:            test_intrinsic_roundeven
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -360,6 +377,7 @@ body:             |
 ...
 ---
 name:            test_fsin
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -379,6 +397,7 @@ body:             |
 ...
 ---
 name:            test_fcanonicalize
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -398,6 +417,7 @@ body:             |
 ...
 ---
 name:            test_amdgcn_rcp_iflag
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -417,6 +437,7 @@ body:             |
 ...
 ---
 name:            test_fptrunc
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -435,6 +456,7 @@ body:             |
 ...
 ---
 name:            test_amdgcn_rcp
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -454,6 +476,7 @@ body:             |
 ...
 ---
 name:            test_amdgcn_rcp_legacy
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -473,6 +496,7 @@ body:             |
 ...
 ---
 name:            test_amdgcn_sin
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -492,6 +516,7 @@ body:             |
 ...
 ---
 name:            test_fmul_legacy
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -513,6 +538,7 @@ body:             |
 ...
 ---
 name:            test_fmed3
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2
@@ -538,6 +564,7 @@ body:             |
 ...
 ---
 name:            test_amdgcn_fma_legacy
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2
@@ -564,6 +591,7 @@ body:             |
 # Don't fold fneg for fadd, fsub, fma, fmad or fma_legacy without nsz
 ---
 name:            test_fadd_sz
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -585,6 +613,7 @@ body:             |
 ...
 ---
 name:            test_fsub_sz
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -606,6 +635,7 @@ body:             |
 ...
 ---
 name:            test_fma_sz
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2
@@ -629,6 +659,7 @@ body:             |
 ...
 ---
 name:            test_fmad_sz
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2
@@ -652,6 +683,7 @@ body:             |
 ...
 ---
 name:            test_amdgcn_fma_legacy_sz
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2
@@ -677,6 +709,7 @@ body:             |
 # Don't negate 0 for minnum, maxnum
 ---
 name:            test_fminnum_zero
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -699,6 +732,7 @@ body:             |
 # On VI and above don't negate 1.0 / (0.5 * pi)
 ---
 name:            test_fminnum_inv2pi_half
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -723,6 +757,7 @@ body:             |
 ...
 ---
 name:            test_fminnum_inv2pi_float
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -743,6 +778,7 @@ body:             |
 ...
 ---
 name:            test_fminnum_inv2pi_double
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -765,6 +801,7 @@ body:             |
 #Don't fold when where instruction count will not decrease.
 ---
 name:            test_use_both
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2
@@ -796,6 +833,7 @@ body:             |
 #Don't fold when where instruction count will not decrease.
 ---
 name:            test_use_both2
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -820,6 +858,7 @@ body:             |
 
 ---
 name:            multiple_uses_of_fneg
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3
@@ -857,6 +896,7 @@ body:             |
 # Check if new fneg is inserted at the appropriate place
 ---
 name:            fneg_src_has_multiple_uses
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2

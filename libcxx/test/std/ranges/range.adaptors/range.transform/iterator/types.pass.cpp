@@ -104,6 +104,22 @@ constexpr bool test() {
     static_assert(std::same_as<typename TIter::value_type, int>);
     static_assert(std::same_as<typename TIter::difference_type, std::ptrdiff_t>);
   }
+  {
+    // LWG 3555: The const iterator must use the const-qualified base range.
+    struct View : std::ranges::view_base {
+      ForwardIter begin();
+      ForwardIter end();
+      const int* begin() const;
+      const int* end() const;
+    };
+    using TView = std::ranges::transform_view<View, std::identity>;
+    using Iter  = std::ranges::iterator_t<TView>;
+    static_assert(std::same_as<Iter::iterator_concept, std::forward_iterator_tag>);
+    static_assert(std::same_as<Iter::iterator_category, std::forward_iterator_tag>);
+    using CIter = std::ranges::iterator_t<const TView>;
+    static_assert(std::same_as<CIter::iterator_concept, std::random_access_iterator_tag>);
+    static_assert(std::same_as<CIter::iterator_category, std::random_access_iterator_tag>);
+  }
 
   return true;
 }

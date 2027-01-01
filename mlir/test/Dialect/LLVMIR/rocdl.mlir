@@ -1,5 +1,15 @@
 // RUN: mlir-opt %s -split-input-file -verify-diagnostics | FileCheck %s
 
+// CHECK-LABEL: llvm.func @ds_permute(
+// CHECK-SAME: %[[INDEX:.*]]: i32, %[[SRC:.*]]: i32)
+llvm.func @ds_permute(%index : i32, %src : i32) -> i32 {
+  // CHECK: rocdl.ds_permute %[[INDEX]], %[[SRC]] : (i32, i32) -> i32
+  %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
 // CHECK-LABEL: module {
 // CHECK: llvm.module_flags [
 // CHECK-SAME: #rocdl.buffer_oob_mode_flag<any>,
@@ -174,6 +184,37 @@ func.func @rocdl.setprio() {
   // CHECK: rocdl.s.setprio
   rocdl.s.setprio 0
   llvm.return
+}
+
+llvm.func @rocdl.s.hwreg.sendmsg(%value : i32) {
+  // CHECK-LABEL: @rocdl.s.hwreg.sendmsg(
+  // CHECK: rocdl.s.getreg 6148 : i32
+  %0 = rocdl.s.getreg 6148 : i32
+  // CHECK: rocdl.s.setreg 6145, %{{.*}}
+  rocdl.s.setreg 6145, %value
+  // CHECK: rocdl.s.sendmsg.rtn get_realtime : i64
+  %1 = rocdl.s.sendmsg.rtn get_realtime : i64
+  // CHECK: rocdl.s.sendmsg.rtn get_se_aid_id : i32
+  %2 = rocdl.s.sendmsg.rtn get_se_aid_id : i32
+  // CHECK: rocdl.s.memrealtime : i64
+  %3 = rocdl.s.memrealtime : i64
+  llvm.return
+}
+
+llvm.func @rocdl.wmma.tied(%f16 : vector<16xf16>, %bf16 : vector<16xi16>) {
+  // CHECK-LABEL: @rocdl.wmma.tied(
+  // CHECK: rocdl.wmma.f16.16x16x16.f16.tied %{{.*}}, %{{.*}}, %{{.*}} : (vector<16xf16>, vector<16xf16>, vector<16xf16>) -> vector<16xf16>
+  %0 = rocdl.wmma.f16.16x16x16.f16.tied %f16, %f16, %f16 : (vector<16xf16>, vector<16xf16>, vector<16xf16>) -> vector<16xf16>
+  // CHECK: rocdl.wmma.bf16.16x16x16.bf16.tied %{{.*}}, %{{.*}}, %{{.*}} <opsel = true> : (vector<16xi16>, vector<16xi16>, vector<16xi16>) -> vector<16xi16>
+  %1 = rocdl.wmma.bf16.16x16x16.bf16.tied %bf16, %bf16, %bf16 <{opsel = true}> : (vector<16xi16>, vector<16xi16>, vector<16xi16>) -> vector<16xi16>
+  llvm.return
+}
+
+llvm.func @rocdl.perm(%a : i32, %b : i32, %sel : i32) -> i32 {
+  // CHECK-LABEL: @rocdl.perm(
+  // CHECK: rocdl.perm %{{.*}}, %{{.*}}, %{{.*}} : i32
+  %0 = rocdl.perm %a, %b, %sel : i32
+  llvm.return %0 : i32
 }
 
 func.func @rocdl.xdlops(%arg0 : f32, %arg1 : f32,
@@ -852,6 +893,17 @@ llvm.func @rocdl.cluster.load.async.to.lds(%src : !llvm.ptr<1>, %dst: !llvm.ptr<
   llvm.return
 }
 
+llvm.func @rocdl.cluster.load(%src : !llvm.ptr<1>, %mask : i32) {
+  // CHECK-LABEL: @rocdl.cluster.load(
+  // CHECK: rocdl.cluster.load.b32 %{{.*}}, 0, %{{.*}} : !llvm.ptr<1> -> i32
+  // CHECK: rocdl.cluster.load.b64 %{{.*}}, 1, %{{.*}} : !llvm.ptr<1> -> vector<2xi32>
+  // CHECK: rocdl.cluster.load.b128 %{{.*}}, 0, %{{.*}} : !llvm.ptr<1> -> vector<4xi32>
+  %0 = rocdl.cluster.load.b32 %src, 0, %mask : !llvm.ptr<1> -> i32
+  %1 = rocdl.cluster.load.b64 %src, 1, %mask : !llvm.ptr<1> -> vector<2xi32>
+  %2 = rocdl.cluster.load.b128 %src, 0, %mask : !llvm.ptr<1> -> vector<4xi32>
+  llvm.return
+}
+
 
 // CHECK-LABEL @rocdl.tensor.load.to.lds
 llvm.func @rocdl.tensor.load.to.lds(%dgroup0 : vector<4xi32>, %dgroup1 : vector<8xi32>,
@@ -896,6 +948,7 @@ llvm.func @rocdl.raw.ptr.buffer.f32(%rsrc : !llvm.ptr<8>,
 
   // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.fadd %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : f32
   // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.fmax %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : f32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.fmin %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : f32
 
   %r1 = rocdl.raw.ptr.buffer.load %rsrc, %offset, %soffset, 0 : f32
   %r2 = rocdl.raw.ptr.buffer.load %rsrc, %offset, %soffset, 0 : vector<2xf32>
@@ -907,6 +960,7 @@ llvm.func @rocdl.raw.ptr.buffer.f32(%rsrc : !llvm.ptr<8>,
 
   %atomic_fadd = rocdl.raw.ptr.buffer.atomic.fadd %vdata1, %rsrc, %offset, %soffset, 0 : f32
   %atomic_fmax = rocdl.raw.ptr.buffer.atomic.fmax %vdata1, %rsrc, %offset, %soffset, 0 : f32
+  %atomic_fmin = rocdl.raw.ptr.buffer.atomic.fmin %vdata1, %rsrc, %offset, %soffset, 0 : f32
 
   llvm.return
 }
@@ -949,11 +1003,51 @@ llvm.func @rocdl.raw.ptr.buffer.i32(%rsrc : !llvm.ptr<8>,
   // CHECK-LABEL: rocdl.raw.ptr.buffer.i32
   // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.smax %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
   // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.umin %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.swap %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.add %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.sub %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.smin %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.umax %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.and %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.or %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.xor %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.inc %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.dec %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.cond.sub.u32 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.sub.clamp.u32 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
   // CHECK: %{{.*}} = rocdl.raw.ptr.buffer.atomic.cmpswap %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
+  // CHECK: %{{.*}} = rocdl.raw.ptr.atomic.buffer.load %{{.*}}, %{{.*}}, %{{.*}}, 0 : i32
 
   %smax = rocdl.raw.ptr.buffer.atomic.smax %vdata1, %rsrc, %offset, %soffset, 0 : i32
   %umin = rocdl.raw.ptr.buffer.atomic.umin %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %swap = rocdl.raw.ptr.buffer.atomic.swap %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %add = rocdl.raw.ptr.buffer.atomic.add %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %sub = rocdl.raw.ptr.buffer.atomic.sub %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %smin = rocdl.raw.ptr.buffer.atomic.smin %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %umax = rocdl.raw.ptr.buffer.atomic.umax %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %and = rocdl.raw.ptr.buffer.atomic.and %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %or = rocdl.raw.ptr.buffer.atomic.or %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %xor = rocdl.raw.ptr.buffer.atomic.xor %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %inc = rocdl.raw.ptr.buffer.atomic.inc %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %dec = rocdl.raw.ptr.buffer.atomic.dec %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %cond_sub_u32 = rocdl.raw.ptr.buffer.atomic.cond.sub.u32 %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %sub_clamp_u32 = rocdl.raw.ptr.buffer.atomic.sub.clamp.u32 %vdata1, %rsrc, %offset, %soffset, 0 : i32
   %val = rocdl.raw.ptr.buffer.atomic.cmpswap %vdata1, %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %atomic_load = rocdl.raw.ptr.atomic.buffer.load %rsrc, %offset, %soffset, 0 : i32
+  llvm.return
+}
+
+llvm.func @rocdl.raw.ptr.buffer.atomic.types(%rsrc : !llvm.ptr<8>, %offset : i32,
+    %i64 : i64, %f32 : f32, %f64 : f64, %v2bf16 : vector<2xbf16>) {
+  // CHECK-LABEL: @rocdl.raw.ptr.buffer.atomic.types(
+  // CHECK: rocdl.raw.ptr.buffer.atomic.add %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i64
+  // CHECK: rocdl.raw.ptr.buffer.atomic.swap %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : f32
+  // CHECK: rocdl.raw.ptr.buffer.atomic.fmin %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : f64
+  // CHECK: rocdl.raw.ptr.buffer.atomic.fadd %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : vector<2xbf16>
+  %0 = rocdl.raw.ptr.buffer.atomic.add %i64, %rsrc, %offset, %offset, 0 : i64
+  %1 = rocdl.raw.ptr.buffer.atomic.swap %f32, %rsrc, %offset, %offset, 0 : f32
+  %2 = rocdl.raw.ptr.buffer.atomic.fmin %f64, %rsrc, %offset, %offset, 0 : f64
+  %3 = rocdl.raw.ptr.buffer.atomic.fadd %v2bf16, %rsrc, %offset, %offset, 0 : vector<2xbf16>
   llvm.return
 }
 
@@ -1670,8 +1764,8 @@ llvm.func @rocdl.swmmac(%v32f16 : vector<32xf16>, %v32bf16 : vector<32xbf16>,
   // CHECK: rocdl.swmmac.bf16.16x16x64.bf16 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : (vector<16xbf16>, vector<32xbf16>, vector<8xbf16>, i32) -> vector<8xbf16>
   %w32_14 = rocdl.swmmac.bf16.16x16x64.bf16 %v16bf16, %v32bf16, %v8bf16, %index : (vector<16xbf16>, vector<32xbf16>, vector<8xbf16>, i32) -> vector<8xbf16>
 
-  // CHECK: rocdl.swmmac.bf16f32.16x16x64.bf16 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : (vector<16xbf16>, vector<32xbf16>, vector<8xbf16>, i32) -> vector<8xbf16>
-  %w32_15 = rocdl.swmmac.bf16f32.16x16x64.bf16 %v16bf16, %v32bf16, %v8bf16, %index : (vector<16xbf16>, vector<32xbf16>, vector<8xbf16>, i32) -> vector<8xbf16>
+  // CHECK: rocdl.swmmac.bf16f32.16x16x64.bf16 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : (vector<16xbf16>, vector<32xbf16>, vector<8xf32>, i32) -> vector<8xf32>
+  %w32_15 = rocdl.swmmac.bf16f32.16x16x64.bf16 %v16bf16, %v32bf16, %v8f32, %index : (vector<16xbf16>, vector<32xbf16>, vector<8xf32>, i32) -> vector<8xf32>
 
   // CHECK: rocdl.swmmac.f32.16x16x128.fp8.fp8 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : (vector<8xi32>, vector<16xi32>, vector<8xf32>, i32) -> vector<8xf32>
   %w32_16 = rocdl.swmmac.f32.16x16x128.fp8.fp8 %v8i32, %v16i32, %v8f32, %index : (vector<8xi32>, vector<16xi32>, vector<8xf32>, i32) -> vector<8xf32>

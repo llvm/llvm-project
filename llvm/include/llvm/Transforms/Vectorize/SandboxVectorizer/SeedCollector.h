@@ -162,6 +162,8 @@ public:
         cast<LoadOrStoreT>(Seeds.back()), cast<LoadOrStoreT>(I), SE);
     if (!DiffOpt)
       return false;
+    if (*DiffOpt == 0)
+      return false;
 
     auto Cmp = [&SE](Instruction *I0, Instruction *I1) {
       return *Utils::atLowerAddress(cast<LoadOrStoreT>(I0),
