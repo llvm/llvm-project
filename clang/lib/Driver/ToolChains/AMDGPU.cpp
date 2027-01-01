@@ -1416,7 +1416,7 @@ LTOKind AMDGPUToolChain::getDefaultLTOMode() const {
 
 LTOKind AMDGPUToolChain::getLTOMode(const ArgList &Args,
                                     Action::OffloadKind Kind) const {
-  if (getTriple().isAMDGCN() && getDriver().offloadDeviceOnly() &&
+  if (getTriple().isAMDGPU() && getDriver().offloadDeviceOnly() &&
       !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false) &&
       !Args.hasArg(options::OPT_foffload_lto, options::OPT_foffload_lto_EQ))
     return LTOK_None;
@@ -1425,7 +1425,7 @@ LTOKind AMDGPUToolChain::getLTOMode(const ArgList &Args,
 
 static bool isXnackAvailable(const llvm::Triple &TT, llvm::StringRef TargetID) {
   // Arch-specific check - only report as supported if arch has xnack+
-  if (!TT.isAMDGCN())
+  if (!TT.isAMDGPU())
     return false;
   llvm::StringRef Processor = getProcessorFromTargetID(TT, TargetID);
   llvm::AMDGPU::GPUKind ProcKind = llvm::AMDGPU::parseArchAMDGCN(Processor);

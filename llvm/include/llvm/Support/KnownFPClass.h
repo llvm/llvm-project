@@ -415,7 +415,8 @@ public:
   /// Apply the canonicalize intrinsic to this value.
   LLVM_ABI static KnownFPClass canonicalize(const KnownFPClass &Src,
                                             const fltSemantics &Flt,
-                                            DenormalMode Mode);
+                                            DenormalMode Mode,
+                                            bool MayBeNSZ = true);
 
   /// Report known values for a bitcast into a float with provided semantics.
   LLVM_ABI static KnownFPClass bitcast(const fltSemantics &FltSemantics,
@@ -476,7 +477,8 @@ public:
   /// Report known values for frem. Valid for all rounding modes, since frem is
   /// always exact.
   LLVM_ABI static KnownFPClass frem(const KnownFPClass &LHS,
-                                    const KnownFPClass &RHS, DenormalMode Mode);
+                                    const KnownFPClass &RHS, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Report known values for fma
   LLVM_ABI static KnownFPClass fma(const KnownFPClass &LHS,
@@ -546,26 +548,31 @@ public:
                                    const fltSemantics &Flt);
 
   /// Report known values for sinh
-  LLVM_ABI static KnownFPClass sinh(const KnownFPClass &Src);
+  LLVM_ABI static KnownFPClass sinh(const KnownFPClass &Src, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Report known values for cosh
   LLVM_ABI static KnownFPClass cosh(const KnownFPClass &Src);
 
   /// Report known values for tanh
-  LLVM_ABI static KnownFPClass tanh(const KnownFPClass &Src);
+  LLVM_ABI static KnownFPClass tanh(const KnownFPClass &Src, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Report known values for asin
-  LLVM_ABI static KnownFPClass asin(const KnownFPClass &Src);
+  LLVM_ABI static KnownFPClass asin(const KnownFPClass &Src, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Report known values for acos
   LLVM_ABI static KnownFPClass acos(const KnownFPClass &Src);
 
   /// Report known values for atan
-  LLVM_ABI static KnownFPClass atan(const KnownFPClass &Src);
+  LLVM_ABI static KnownFPClass atan(const KnownFPClass &Src, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Report known values for atan2
-  LLVM_ABI static KnownFPClass
-  atan2(const KnownFPClass &LHS, const KnownFPClass &RHS, DenormalMode Mode);
+  LLVM_ABI static KnownFPClass atan2(const KnownFPClass &LHS,
+                                     const KnownFPClass &RHS, DenormalMode Mode,
+                                     bool MayBeNSZ = true);
 
   /// Return true if the sign bit must be 0, ignoring the sign of NaNs.
   bool signBitIsZeroOrNaN() const { return isKnownNever(fcNegative); }
@@ -653,21 +660,24 @@ public:
   /// floating-point type.
   LLVM_ABI static KnownFPClass roundToIntegral(const KnownFPClass &Src,
                                                bool IsMultiUnitFPType,
-                                               DenormalMode Mode);
+                                               DenormalMode Mode,
+                                               bool MayBeNSZ = true);
 
   /// Propagate known class for trunc.
-  LLVM_ABI static KnownFPClass trunc(const KnownFPClass &Src,
-                                     DenormalMode Mode);
+  LLVM_ABI static KnownFPClass trunc(const KnownFPClass &Src, DenormalMode Mode,
+                                     bool MayBeNSZ = true);
 
   /// Propagate known class for floor. \p IsMultiUnitFPType if this is for a
   /// multi-unit floating-point type.
   LLVM_ABI static KnownFPClass floor(const KnownFPClass &Src,
-                                     bool IsMultiUnitFPType, DenormalMode Mode);
+                                     bool IsMultiUnitFPType, DenormalMode Mode,
+                                     bool MayBeNSZ = true);
 
   /// Propagate known class for ceil. \p IsMultiUnitFPType if this is for a
   /// multi-unit floating-point type.
   LLVM_ABI static KnownFPClass ceil(const KnownFPClass &Src,
-                                    bool IsMultiUnitFPType, DenormalMode Mode);
+                                    bool IsMultiUnitFPType, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Propagate known class for mantissa component of frexp
   LLVM_ABI static KnownFPClass frexp_mant(const KnownFPClass &Src,
@@ -680,20 +690,21 @@ public:
   LLVM_ABI static KnownFPClass ldexp(const KnownFPClass &Src,
                                      const APInt &ConstantRangeMin,
                                      const APInt &ConstantRangeMax,
-                                     const fltSemantics &Flt,
-                                     DenormalMode Mode);
+                                     const fltSemantics &Flt, DenormalMode Mode,
+                                     bool MayBeNSZ = true);
   LLVM_ABI static KnownFPClass ldexp(const KnownFPClass &Src,
                                      const KnownBits &ExpBits,
-                                     const fltSemantics &Flt,
-                                     DenormalMode Mode);
+                                     const fltSemantics &Flt, DenormalMode Mode,
+                                     bool MayBeNSZ = true);
 
   /// Propagate known class for pow
   LLVM_ABI static KnownFPClass pow(const KnownFPClass &LHS,
-                                   const KnownFPClass &RHS);
+                                   const KnownFPClass &RHS, DenormalMode Mode,
+                                   bool MayBeNSZ = true);
 
   /// Propagate known class for powi
-  LLVM_ABI static KnownFPClass powi(const KnownFPClass &Src,
-                                    const KnownBits &N);
+  LLVM_ABI static KnownFPClass powi(const KnownFPClass &Src, const KnownBits &N,
+                                    DenormalMode Mode, bool MayBeNSZ = true);
 
   void resetAll() { *this = KnownFPClass(); }
 };

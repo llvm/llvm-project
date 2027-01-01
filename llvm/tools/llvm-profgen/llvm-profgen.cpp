@@ -183,7 +183,8 @@ static Error run(const cl::LibraryOptionsContext &LibraryOptions) {
   // Load symbols and disassemble the code of a given binary.
   std::unique_ptr<ProfiledBinary> Binary = std::make_unique<ProfiledBinary>(
       LibraryOptions, BinaryPath, DebugBinPath);
-  Binary->load(TargetTriple);
+  if (Error E = Binary->load(TargetTriple))
+    return E;
 
   if (ShowDisassemblyOnly)
     return Error::success();
@@ -202,9 +203,9 @@ static Error run(const cl::LibraryOptionsContext &LibraryOptions) {
     std::unique_ptr<ProfileGeneratorBase> Generator =
         ProfileGeneratorBase::create(Binary.get(), Reader->getProfiles(),
                                      Reader->profileIsCS());
-    Generator->generateProfile();
-    Generator->write();
-    return Error::success();
+    if (Error E = Generator->generateProfile())
+      return E;
+    return Generator->write();
   }
 
   std::optional<uint32_t> PIDFilter;
@@ -220,12 +221,18 @@ static Error run(const cl::LibraryOptionsContext &LibraryOptions) {
     EtmReader = std::make_unique<ETMReader>(Binary.get(), File.InputFilePath,
                                             static_cast<uint8_t>(ETMTraceID),
                                             static_cast<uint8_t>(ITMTraceID));
-    EtmReader->parseETMTraces();
+    if (Error E = EtmReader->parseETMTraces())
+      return E;
     Counters = &EtmReader->getSampleCounters();
   } else {
-    PerfReader = PerfReaderBase::create(Binary.get(), File, PIDFilter);
+    auto PerfReaderOrErr =
+        PerfReaderBase::create(Binary.get(), File, PIDFilter);
+    if (!PerfReaderOrErr)
+      return PerfReaderOrErr.takeError();
+    PerfReader = std::move(*PerfReaderOrErr);
     // Parse perf events and samples
-    PerfReader->parsePerfTraces();
+    if (Error E = PerfReader->parsePerfTraces())
+      return E;
 
     if (!DataAccessProfileFilename.empty()) {
       if (PerfReader->profileIsCS() || Binary->usePseudoProbes()) {
@@ -250,9 +257,9 @@ static Error run(const cl::LibraryOptionsContext &LibraryOptions) {
 
   std::unique_ptr<ProfileGeneratorBase> Generator =
       ProfileGeneratorBase::create(Binary.get(), Counters, ProfileIsCS);
-  Generator->generateProfile();
-  Generator->write();
-  return Error::success();
+  if (Error E = Generator->generateProfile())
+    return E;
+  return Generator->write();
 }
 
 } // end namespace llvm

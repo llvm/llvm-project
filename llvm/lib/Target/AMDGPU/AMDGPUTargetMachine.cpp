@@ -1272,20 +1272,34 @@ GCNTargetMachine::createPostMachineScheduler(MachineSchedContext *C) const {
 // AMDGPU Legacy Pass Setup
 //===----------------------------------------------------------------------===//
 
-std::unique_ptr<CSEConfigBase> llvm::AMDGPUPassConfig::getCSEConfig() const {
-  return getStandardCSEConfigForOpt(TM->getOptLevel());
-}
-
 namespace {
 
-class GCNPassConfig final : public AMDGPUPassConfig {
+class AMDGPUPassConfig final : public TargetPassConfig {
+  const AMDGPUOptions &CLOpts;
+
 public:
-  GCNPassConfig(TargetMachine &TM, PassManagerBase &PM)
-      : AMDGPUPassConfig(TM, PM) {
-    substitutePass(&PostRASchedulerID, &PostMachineSchedulerID);
+  AMDGPUPassConfig(TargetMachine &TM, PassManagerBase &PM);
+
+  AMDGPUTargetMachine &getAMDGPUTargetMachine() const {
+    return getTM<AMDGPUTargetMachine>();
   }
 
+  /// Check if a pass is enabled given \p Opt option. The option always
+  /// overrides defaults if explicitly used. Otherwise the pass is enabled at an
+  /// optimization \p Level minimum.
+  bool isPassEnabled(BoolOrDefault Opt,
+                     CodeGenOptLevel Level = CodeGenOptLevel::Default) const {
+    return valueOr(Opt, TM->getOptLevel() >= Level);
+  }
+
+  std::unique_ptr<CSEConfigBase> getCSEConfig() const override;
+
+  void addEarlyCSEOrGVNPass();
+  void addStraightLineScalarOptimizationPasses();
+  void addIRPasses() override;
+  void addCodeGenPrepare() override;
   bool addPreISel() override;
+  bool addGCPasses() override;
   void addMachineSSAOptimization() override;
   bool addILPOpts() override;
   bool addInstSelector() override;
@@ -1332,6 +1346,12 @@ AMDGPUPassConfig::AMDGPUPassConfig(TargetMachine &TM, PassManagerBase &PM)
     disablePass(&MachineSchedulerID);
     setEnableSSAMachineScheduler(true);
   }
+
+  substitutePass(&PostRASchedulerID, &PostMachineSchedulerID);
+}
+
+std::unique_ptr<CSEConfigBase> AMDGPUPassConfig::getCSEConfig() const {
+  return getStandardCSEConfigForOpt(TM->getOptLevel());
 }
 
 void AMDGPUPassConfig::addEarlyCSEOrGVNPass() {
@@ -1483,30 +1503,14 @@ void AMDGPUPassConfig::addCodeGenPrepare() {
   addPass(createLowerSwitchPass());
 }
 
-bool AMDGPUPassConfig::addPreISel() {
-  if (TM->getOptLevel() > CodeGenOptLevel::None)
-    addPass(createFlattenCFGPass());
-  return false;
-}
-
-bool AMDGPUPassConfig::addInstSelector() {
-  addPass(createAMDGPUISelDag(getAMDGPUTargetMachine(), getOptLevel()));
-  return false;
-}
-
 bool AMDGPUPassConfig::addGCPasses() {
   // Do nothing. GC is not supported.
   return false;
 }
 
-//===----------------------------------------------------------------------===//
-// GCN Legacy Pass Setup
-//===----------------------------------------------------------------------===//
-
-bool GCNPassConfig::addPreISel() {
-  AMDGPUPassConfig::addPreISel();
-
+bool AMDGPUPassConfig::addPreISel() {
   if (TM->getOptLevel() > CodeGenOptLevel::None) {
+    addPass(createFlattenCFGPass());
     addPass(createSinkingPass(/*AvoidPostDominators=*/true));
     addPass(createAMDGPULateCodeGenPrepareLegacyPass());
   }
@@ -1540,7 +1544,7 @@ bool GCNPassConfig::addPreISel() {
   return false;
 }
 
-void GCNPassConfig::addMachineSSAOptimization() {
+void AMDGPUPassConfig::addMachineSSAOptimization() {
   TargetPassConfig::addMachineSSAOptimization();
 
   // We want to fold operands after PeepholeOptimizer has run (or as part of
@@ -1564,7 +1568,7 @@ void GCNPassConfig::addMachineSSAOptimization() {
   addPass(createSIShrinkInstructionsLegacyPass());
 }
 
-bool GCNPassConfig::addILPOpts() {
+bool AMDGPUPassConfig::addILPOpts() {
   if (CLOpts.early_ifcvt)
     addPass(&EarlyIfConverterLegacyID);
 
@@ -1572,52 +1576,52 @@ bool GCNPassConfig::addILPOpts() {
   return false;
 }
 
-bool GCNPassConfig::addInstSelector() {
-  AMDGPUPassConfig::addInstSelector();
+bool AMDGPUPassConfig::addInstSelector() {
+  addPass(createAMDGPUISelDag(getAMDGPUTargetMachine(), getOptLevel()));
   addPass(&SIFixSGPRCopiesLegacyID);
   addPass(createSILowerI1CopiesLegacyPass());
   return false;
 }
 
-bool GCNPassConfig::addIRTranslator() {
+bool AMDGPUPassConfig::addIRTranslator() {
   addPass(new IRTranslatorLegacy(getOptLevel()));
   return false;
 }
 
-void GCNPassConfig::addPreLegalizeMachineIR() {
+void AMDGPUPassConfig::addPreLegalizeMachineIR() {
   bool IsOptLevelNone = getOptLevel() == CodeGenOptLevel::None;
   addPass(createAMDGPUPreLegalizeCombinerLegacyPass(IsOptLevelNone));
   addPass(new LocalizerLegacy());
 }
 
-bool GCNPassConfig::addLegalizeMachineIR() {
+bool AMDGPUPassConfig::addLegalizeMachineIR() {
   addPass(new LegalizerLegacy());
   return false;
 }
 
-void GCNPassConfig::addPreRegBankSelect() {
+void AMDGPUPassConfig::addPreRegBankSelect() {
   bool IsOptNone = getOptLevel() == CodeGenOptLevel::None;
   addPass(createAMDGPUPostLegalizeCombinerLegacy(IsOptNone));
   addPass(createAMDGPUGlobalISelDivergenceLoweringPass());
 }
 
-bool GCNPassConfig::addRegBankSelect() {
+bool AMDGPUPassConfig::addRegBankSelect() {
   addPass(createAMDGPURegBankSelectLegacyPass());
   addPass(createAMDGPURegBankLegalizeLegacyPass());
   return false;
 }
 
-void GCNPassConfig::addPreGlobalInstructionSelect() {
+void AMDGPUPassConfig::addPreGlobalInstructionSelect() {
   bool IsOptLevelNone = getOptLevel() == CodeGenOptLevel::None;
   addPass(createAMDGPURegBankCombinerLegacy(IsOptLevelNone));
 }
 
-bool GCNPassConfig::addGlobalInstructionSelect() {
+bool AMDGPUPassConfig::addGlobalInstructionSelect() {
   addPass(new InstructionSelectLegacy(getOptLevel()));
   return false;
 }
 
-void GCNPassConfig::addFastRegAlloc() {
+void AMDGPUPassConfig::addFastRegAlloc() {
   // FIXME: We have to disable the verifier here because of PHIElimination +
   // TwoAddressInstructions disabling it.
 
@@ -1631,12 +1635,12 @@ void GCNPassConfig::addFastRegAlloc() {
   TargetPassConfig::addFastRegAlloc();
 }
 
-void GCNPassConfig::addPreRegAlloc() {
+void AMDGPUPassConfig::addPreRegAlloc() {
   if (getOptLevel() != CodeGenOptLevel::None)
     addPass(&AMDGPUPrepareAGPRAllocLegacyID);
 }
 
-void GCNPassConfig::addOptimizedRegAlloc() {
+void AMDGPUPassConfig::addOptimizedRegAlloc() {
   if (CLOpts.dce_in_ra)
     insertPass(&DetectDeadLanesID, &DeadMachineInstructionElimID);
 
@@ -1674,7 +1678,7 @@ void GCNPassConfig::addOptimizedRegAlloc() {
   TargetPassConfig::addOptimizedRegAlloc();
 }
 
-bool GCNPassConfig::addPreRewrite() {
+bool AMDGPUPassConfig::addPreRewrite() {
   if (CLOpts.reassign_regs)
     addPass(&GCNNSAReassignID);
 
@@ -1682,7 +1686,7 @@ bool GCNPassConfig::addPreRewrite() {
   return true;
 }
 
-FunctionPass *GCNPassConfig::createSGPRAllocPass(bool Optimized) {
+FunctionPass *AMDGPUPassConfig::createSGPRAllocPass(bool Optimized) {
   // Initialize the global default.
   llvm::call_once(InitializeDefaultSGPRRegisterAllocatorFlag,
                   initializeDefaultSGPRRegisterAllocatorOnce);
@@ -1697,7 +1701,7 @@ FunctionPass *GCNPassConfig::createSGPRAllocPass(bool Optimized) {
   return createFastRegisterAllocator(onlyAllocateSGPRs, false);
 }
 
-FunctionPass *GCNPassConfig::createVGPRAllocPass(bool Optimized) {
+FunctionPass *AMDGPUPassConfig::createVGPRAllocPass(bool Optimized) {
   // Initialize the global default.
   llvm::call_once(InitializeDefaultVGPRRegisterAllocatorFlag,
                   initializeDefaultVGPRRegisterAllocatorOnce);
@@ -1712,7 +1716,7 @@ FunctionPass *GCNPassConfig::createVGPRAllocPass(bool Optimized) {
   return createFastVGPRRegisterAllocator();
 }
 
-FunctionPass *GCNPassConfig::createWWMRegAllocPass(bool Optimized) {
+FunctionPass *AMDGPUPassConfig::createWWMRegAllocPass(bool Optimized) {
   // Initialize the global default.
   llvm::call_once(InitializeDefaultWWMRegisterAllocatorFlag,
                   initializeDefaultWWMRegisterAllocatorOnce);
@@ -1727,7 +1731,7 @@ FunctionPass *GCNPassConfig::createWWMRegAllocPass(bool Optimized) {
   return createFastWWMRegisterAllocator();
 }
 
-FunctionPass *GCNPassConfig::createRegAllocPass(bool Optimized) {
+FunctionPass *AMDGPUPassConfig::createRegAllocPass(bool Optimized) {
   llvm_unreachable("should not be used");
 }
 
@@ -1735,7 +1739,7 @@ static const char RegAllocOptNotSupportedMessage[] =
     "-regalloc not supported with amdgcn. Use -sgpr-regalloc, -wwm-regalloc, "
     "and -vgpr-regalloc";
 
-void GCNPassConfig::addRegAssignAndRewriteFast() {
+void AMDGPUPassConfig::addRegAssignAndRewriteFast() {
   if (!usingDefaultRegAlloc())
     reportFatalUsageError(RegAllocOptNotSupportedMessage);
 
@@ -1761,7 +1765,7 @@ void GCNPassConfig::addRegAssignAndRewriteFast() {
   addPass(createVGPRAllocPass(false));
 }
 
-void GCNPassConfig::addRegAssignAndRewriteOptimized() {
+void AMDGPUPassConfig::addRegAssignAndRewriteOptimized() {
   if (!usingDefaultRegAlloc())
     reportFatalUsageError(RegAllocOptNotSupportedMessage);
 
@@ -1805,14 +1809,14 @@ void GCNPassConfig::addRegAssignAndRewriteOptimized() {
   addPass(&AMDGPUMarkLastScratchLoadID);
 }
 
-void GCNPassConfig::addPostRegAlloc() {
+void AMDGPUPassConfig::addPostRegAlloc() {
   addPass(&SIFixVGPRCopiesID);
   if (getOptLevel() > CodeGenOptLevel::None)
     addPass(&SIOptimizeExecMaskingLegacyID);
   TargetPassConfig::addPostRegAlloc();
 }
 
-void GCNPassConfig::addPreSched2() {
+void AMDGPUPassConfig::addPreSched2() {
   if (TM->getOptLevel() > CodeGenOptLevel::None)
     addPass(createSIShrinkInstructionsLegacyPass());
   addPass(&SIPostRABundlerLegacyID);
@@ -1825,7 +1829,7 @@ static bool mayNeedAsyncBarrierArriveWorkaround(const Triple &TT) {
          AMDGPU::getMajorSubArch(SubArch) == Triple::AMDGPUSubArch12_5;
 }
 
-void GCNPassConfig::addPreEmitPass() {
+void AMDGPUPassConfig::addPreEmitPass() {
   if (isPassEnabled(CLOpts.enable_vopd, CodeGenOptLevel::Less))
     addPass(&GCNCreateVOPDID);
   addPass(createSIMemoryLegalizerPass());
@@ -1871,14 +1875,14 @@ void GCNPassConfig::addPreEmitPass() {
     addPass(createAMDGPUStaticSimulatorPass());
 }
 
-void GCNPassConfig::addPostBBSections() {
+void AMDGPUPassConfig::addPostBBSections() {
   // We run this later to avoid passes like livedebugvalues and BBSections
   // having to deal with the apparent multi-entry functions we may generate.
   addPass(createAMDGPUPreloadKernArgPrologLegacyPass());
 }
 
 TargetPassConfig *GCNTargetMachine::createPassConfig(PassManagerBase &PM) {
-  return new GCNPassConfig(*this, PM);
+  return new AMDGPUPassConfig(*this, PM);
 }
 
 void GCNTargetMachine::registerMachineRegisterInfoCallback(

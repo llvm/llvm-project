@@ -112,6 +112,10 @@
 /mlir/lib/Dialect/Arith @kuhar @krzysz00
 /mlir/lib/Conversion/ArithTo* @kuhar @krzysz00
 
+# Affine dialect in MLIR.
+/mlir/**/Dialect/Affine/ @bondhugula
+/mlir/**/AffineToStandard/ @bondhugula
+
 # XeGPU and XeVM dialects in MLIR.
 /mlir/include/mlir/Dialect/XeGPU @charithaintc @Jianhui-Li
 /mlir/lib/Dialect/XeGPU @charithaintc @Jianhui-Li

@@ -15,9 +15,12 @@
 #define LLVM_LIBC_SRC___SUPPORT_MATHVEC_ERFF_H
 
 #include "src/__support/CPP/simd.h"
-#define LIBC_MATH_HAS_NO_ERRNO
-#define LIBC_MATH_HAS_NO_EXCEPT
-#define LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+#if !defined(LIBC_MATH_HAS_NO_ERRNO) || !defined(LIBC_MATH_HAS_NO_EXCEPT) ||   \
+    !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
+#error "mathvec option macros must be defined on the command line"
+#endif
+
 #include "src/__support/math/erff.h"
 
 namespace LIBC_NAMESPACE_DECL {

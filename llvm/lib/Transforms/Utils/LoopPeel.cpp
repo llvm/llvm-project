@@ -1146,6 +1146,10 @@ void llvm::peelLoop(Loop *L, unsigned PeelCount, bool PeelLast, LoopInfo *LI,
   BasicBlock *InsertBot;
   BasicBlock *NewPreHeader = nullptr;
   DenseMap<Instruction *, Value *> ExitValues;
+
+  // Save the estimate before peeling can change the branch weights.
+  auto EstimatedTripCount = getLoopEstimatedTripCount(L);
+
   if (PeelLast) {
     // It is convenient to split the single exit block from the latch the
     // into 3 parts - two blocks to anchor the peeled copy of the loop body,
@@ -1411,7 +1415,7 @@ void llvm::peelLoop(Loop *L, unsigned PeelCount, bool PeelLast, LoopInfo *LI,
   // analysis later needs to determine the trip count of the remaining loop
   // while examining it in isolation without considering the probability of
   // actually reaching it, we store the new trip count as separate metadata.
-  if (auto EstimatedTripCount = getLoopEstimatedTripCount(L)) {
+  if (EstimatedTripCount) {
     // The estimate already accounts for the AlreadyPeeled iterations.
     // Subtract only the iterations peeled by this call.
     setLoopEstimatedTripCount(L, *EstimatedTripCount -

@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// 128-bit fixed-point accurate pass for double-precision atan(x).
+/// 128-bit fixed-point accurate pass for atan and atan2.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -52,9 +52,14 @@ LIBC_INLINE_VAR constexpr Frac128 ATAN_I4_F128[17] = {
     Frac128({0x313198a2e0370734ULL, 0x3243f6a8885a308dULL}), // atan(16/16)
 };
 
-// pi / 2 in Frac128 with lsb = 2^-126: nearestint((pi / 2) * 2^126).
+// pi / 2 and pi in Frac128 with lsb = 2^-126:
+//   PI_OVER_2_F128 = nearestint((pi / 2) * 2^126)
+//   PI_F128        = nearestint(pi * 2^126)
+// Since pi < 4 = 2^128 * 2^-126, all four octants fit at lsb = 2^-126.
 LIBC_INLINE_VAR constexpr Frac128 PI_OVER_2_F128({0x62633145c06e0e69ULL,
                                                   0x6487ed5110b4611aULL});
+LIBC_INLINE_VAR constexpr Frac128 PI_F128({0xc4c6628b80dc1cd1ULL,
+                                           0xc90fdaa22168c234ULL});
 
 // Taylor coefficients 1 / (2k + 5) for k = 0..5 (1/5 .. 1/15), lsb = 2^-128:
 LIBC_INLINE_VAR constexpr Frac128 ATAN_POLY_F128[6] = {
@@ -82,7 +87,7 @@ LIBC_INLINE_VAR constexpr uint64_t ATAN_POLY_F64[6] = {
 //   truncation error of P(u_sq):       < (2^-5)^26 / 29 < 2^-134
 //   Frac64 rounding error in P(u_sq):  < 2^-62 * (2^-5)^14 = 2^-132
 // After multiplying by u^3, both errors are < 2^-147.
-LIBC_INLINE Frac128 eval_atan_poly_128(const Frac128 &u_sq) {
+LIBC_COLD LIBC_INLINE Frac128 eval_atan_poly_128(const Frac128 &u_sq) {
   // u_sq_64 ~ u^2 (lsb = 2^-64)
   Frac64 u_sq_64 = u_sq.to_frac64();
   // p64 ~ 1/17 - u^2/19 + ... + u^10/27 (lsb = 2^-64)
@@ -103,12 +108,123 @@ LIBC_INLINE Frac128 eval_atan_poly_128(const Frac128 &u_sq) {
   return ONE_THIRD - p128 * u_sq;
 }
 
+// Compute r_128 ~ 1 / (2 * den_128) (lsb = 2^-128) for den_128 in [1/2, 1)
+// (bit 127 set, lsb = 2^-128):
+//   double seed (~50 bits) -> uint64_t NR step (~61 bits) -> Frac128 NR step.
+// Error bound for all rounding modes:
+//   |r_128 - 1 / (2 * den_128)| < 2^-122.
+LIBC_COLD LIBC_INLINE Frac128 frac128_recip_half(const Frac128 &den_128) {
+  // Since den_hi63 = den_128.val[1] >> 1 is in [2^62, 2^63), scaling the
+  // numerator by (1 - 2^-50) via 0x1.ffffffffffff8p124 keeps the quotient
+  // strictly in (2^62, 2^63) and prod_hi <= 2^63 - 2^12 for all rounding
+  // modes so neither int64_t conversion nor err0 can wrap.
+  int64_t den_hi63 = static_cast<int64_t>(den_128.val[1] >> 1);
+  uint64_t r0 = static_cast<uint64_t>(static_cast<int64_t>(
+                    0x1.ffffffffffff8p124 / static_cast<double>(den_hi63)))
+                << 1;
+  uint64_t prod_hi = (UInt<128>(den_128.val[1]) * UInt<128>(r0)).val[1];
+  uint64_t err0 = (1ULL << 63) - prod_hi - 2;
+  r0 += (UInt<128>(r0) * UInt<128>(err0)).val[1] << 1;
+
+  // r_0 ~ 1 / (2 * den_128) (lsb = 2^-128)
+  Frac128 r_0({0, r0});
+  // r_128 = 2 * r_0 * (1 - den_128 * r_0) ~ 1 / (2 * den_128) (lsb = 2^-128)
+  return (r_0 * (Frac128(0) - den_128 * r_0)) << 1;
+}
+
+// Reduced 16-interval range-reduction state and 128-bit reciprocal seed
+// shared between Frac128 evaluation and the Frac256 fallback.
+struct AtanRatio128 {
+  Frac128 den_128;
+  Frac128 num_128;
+  Frac128 r_128;
+  unsigned idx4;
+  bool u_is_neg;
+};
+
+// Perform 16-interval range reduction around idx4 / 16 (|u| <= 2^-5) and
+// compute the 128-bit reciprocal seed r_128 ~ 1 / (2 * den_128) for normalized
+// mantissas max_norm, min_norm in [1/2, 1) (bit 127 set, lsb = 2^-128) with:
+//   min / max = (min_norm / max_norm) * 2^(-exp_diff) <= 1,  exp_diff < 120.
+LIBC_COLD LIBC_INLINE AtanRatio128 atan_ratio_reduce_f128(
+    const Frac128 &max_norm, const Frac128 &min_norm, unsigned exp_diff) {
+  // idx4 = round(16 * min / max) in [0, 16]:
+  // For exp_diff >= 6, min / max < 2^-5 = 1/32, so idx4 = 0.
+  unsigned idx4 = 0;
+  if (exp_diff <= 5u) {
+    // q2 = floor(32 * min / max) = floor(min_hi / max_hi):
+    uint64_t max_hi = max_norm.val[1] >> 6;
+    uint64_t min_hi = min_norm.val[1] >> (1u + exp_diff);
+    uint64_t q2 = min_hi / max_hi;
+    idx4 = static_cast<unsigned>((q2 + 1ULL) >> 1);
+  }
+
+  // Range reduction around k = idx4 / 16 with:
+  //   max_n = max_norm in [1/2, 1)
+  //   min_n = min_norm * 2^(-exp_diff)
+  //   u = (16 * min_n - idx4 * max_n) / (16 * max_n + idx4 * min_n)
+  // Shift right by 5 (lsb = 2^-123) so 16 * max_n + idx4 * min_n < 32 fits in
+  // UInt<128> without overflow (exact for double, float80, and float128 when
+  // exp_diff <= 10).
+  UInt<128> max_s = UInt<128>(max_norm) >> 5;
+  UInt<128> min_s = UInt<128>(min_norm) >> (5u + exp_diff);
+  UInt<128> den_scaled = max_s << 4;
+  UInt<128> den_idx = max_s * UInt<128>(idx4);
+  UInt<128> num_scaled = min_s << 4;
+  UInt<128> num_idx = min_s * UInt<128>(idx4);
+  // den_r = 16 * max_n + idx4 * min_n (lsb = 2^-123)
+  UInt<128> den_r = den_scaled + num_idx;
+  bool u_is_neg = num_scaled < den_idx;
+  // num_r = |16 * min_n - idx4 * max_n| (lsb = 2^-123)
+  UInt<128> num_r = u_is_neg ? (den_idx - num_scaled) : (num_scaled - den_idx);
+
+  // Normalize den_r into [1/2, 1) and shift num_r by the same lz so
+  // num_128 / den_128 = |u|:
+  int lz = cpp::countl_zero(den_r.val[1]);
+  // den_128 = den_r * 2^(lz - 5) in [1/2, 1) (lsb = 2^-128)
+  Frac128 den_128((den_r << static_cast<size_t>(lz)).val);
+  // num_128 = num_r * 2^(lz - 5) (lsb = 2^-128)
+  Frac128 num_128((num_r << static_cast<size_t>(lz)).val);
+  // r_128 ~ 1 / (2 * den_128) (lsb = 2^-128)
+  Frac128 r_128 = frac128_recip_half(den_128);
+  return {den_128, num_128, r_128, idx4, u_is_neg};
+}
+
+// Compute atan(min / max) in Frac128 (lsb = 2^-126) from reduced state.
+// Error bound: < 2^-123 in value (< 8 ULPs of lsb = 2^-126).
+LIBC_COLD LIBC_INLINE Frac128 atan_ratio_eval_f128(const AtanRatio128 &red) {
+  // u = |num_r / den_r| = 2 * num_128 * r_128 (lsb = 2^-128)
+  Frac128 u = (red.num_128 * red.r_128) << 1;
+  // u_sq = u^2 (lsb = 2^-128)
+  Frac128 u_sq = u * u;
+  // p ~ 1/3 - u^2/5 + u^4/7 - ... + u^24/27 (lsb = 2^-128)
+  Frac128 p = eval_atan_poly_128(u_sq);
+  // poly_term ~ u^3/3 - u^5/5 + ... + u^27/27 (lsb = 2^-128)
+  Frac128 poly_term = (u * u_sq) * p;
+  // atan_u ~ |atan(u)| (lsb = 2^-126)
+  Frac128 atan_u = (u - poly_term) >> 2;
+
+  // atan_ratio ~ atan(min / max) (lsb = 2^-126)
+  return red.u_is_neg ? (ATAN_I4_F128[red.idx4] - atan_u)
+                      : (ATAN_I4_F128[red.idx4] + atan_u);
+}
+
+LIBC_COLD LIBC_INLINE Frac128 atan_ratio_eval_f128(const Frac128 &max_norm,
+                                                   const Frac128 &min_norm,
+                                                   unsigned exp_diff) {
+  return atan_ratio_eval_f128(
+      atan_ratio_reduce_f128(max_norm, min_norm, exp_diff));
+}
+
 // Round a positive fixed-point value `total` to double precision under the
 // active rounding mode, where:
 //   bit 127 = 2^(base_exp - EXP_BIAS)
 //   lsb = 2^(base_exp - EXP_BIAS - 127)
-LIBC_INLINE double round_frac128_to_double(Frac128 total, int base_exp,
-                                           uint64_t extra_sticky, Sign x_sign) {
+// Requires base_exp - norm_lz >= 55 so ulp_54 is normal.
+LIBC_COLD LIBC_INLINE double round_frac128_to_double(Frac128 total,
+                                                     int base_exp,
+                                                     uint64_t extra_sticky,
+                                                     Sign x_sign) {
   // Normalize total so bit 127 is set:
   //   bit 127 = 2^(exp_hi - EXP_BIAS)
   //   lsb = 2^(exp_hi - EXP_BIAS - 127)
@@ -185,8 +301,6 @@ LIBC_COLD LIBC_NOINLINE LIBC_INLINE double atan_accurate_128(uint64_t x_abs,
   }
 
   // Main range: 2^-7 <= |x| < 0x1.d02967c31cdb5p+53.
-  // Reduce num / den = min(|x|, 1) / max(|x|, 1) around idx4 / 16,
-  // giving |u| <= 2^-5.
   constexpr uint64_t ONE_BITS = 0x3ff0'0000'0000'0000ULL;
   bool recip = x_abs > ONE_BITS;
   unsigned exp_diff =
@@ -194,80 +308,94 @@ LIBC_COLD LIBC_NOINLINE LIBC_INLINE double atan_accurate_128(uint64_t x_abs,
   uint64_t max_m = recip ? m_x : (1ULL << fputil::FPBits<double>::FRACTION_LEN);
   uint64_t min_m = recip ? (1ULL << fputil::FPBits<double>::FRACTION_LEN) : m_x;
 
-  // Exact rounding-mode-independent idx4 = round(16 * min / max) in [0, 16].
-  // When recip && exp_diff >= 6:
-  //   |x| >= 2^6 => 16 / |x| <= 2^-2 < 2^-1 => idx4 = 0.
-  unsigned idx4 = 0;
-  if (!recip) {
-    // 16 * |x| = m_x * 2^(-48 - exp_diff); add half-unit 2^(47 + exp_diff):
-    idx4 = static_cast<unsigned>((m_x + (1ULL << (47u + exp_diff))) >>
-                                 (48u + exp_diff));
-  } else if (exp_diff <= 5u) {
-    // q2 = floor(32 / |x|) = floor(2^(57 - exp_diff) / m_x):
-    uint64_t q2 = (1ULL << (57u - exp_diff)) / m_x;
-    idx4 = static_cast<unsigned>((q2 + 1ULL) >> 1);
-  }
-
-  // Range reduction around k = idx4 / 16 with normalized mantissas:
-  //   max_n = max_m * 2^-52 in [1, 2)
-  //   min_n = min_m * 2^(-52 - exp_diff)
-  //   u = (16 * min_n - idx4 * max_n) / (16 * max_n + idx4 * min_n)
-  // All UInt<128> terms below have lsb = 2^-116.
-  UInt<128> den_scaled({0, max_m << 4});
-  UInt<128> den_idx({0, max_m * idx4});
-  UInt<128> num_scaled = UInt<128>({0, min_m << 4}) >> exp_diff;
-  UInt<128> num_idx = UInt<128>({0, min_m * idx4}) >> exp_diff;
-  // den_r = 16 * max_n + idx4 * min_n (lsb = 2^-116)
-  UInt<128> den_r = den_scaled + num_idx;
-  bool u_is_neg = num_scaled < den_idx;
-  // num_r = |16 * min_n - idx4 * max_n| (lsb = 2^-116)
-  UInt<128> num_r = u_is_neg ? (den_idx - num_scaled) : (num_scaled - den_idx);
-
-  // Normalize den_r into [1/2, 1) and shift num_r by the same lz so
-  // num_128 / den_128 = |u|:
-  int lz = cpp::countl_zero(den_r.val[1]);
-  // den_128 = den_r * 2^(lz - 12) in [1/2, 1) (lsb = 2^-128)
-  Frac128 den_128((den_r << static_cast<size_t>(lz)).val);
-  // num_128 = num_r * 2^(lz - 12) (lsb = 2^-128)
-  Frac128 num_128((num_r << static_cast<size_t>(lz)).val);
-
-  // Refine r_128 ~ 1 / (2 * den_128) to ~126 bits:
-  //   double seed (~51 bits) -> uint64_t step (~63 bits) -> Frac128 NR step.
-  // Since den_hi63 = den_128.val[1] >> 1 is in [2^62, 2^63), scaling the
-  // numerator by (1 - 2^-51) via 0x1.ffffffffffff8p124 keeps the quotient
-  // strictly in (2^62, 2^63) so int64_t conversion never raises FE_INVALID.
-  int64_t den_hi63 = static_cast<int64_t>(den_128.val[1] >> 1);
-  uint64_t r0 = static_cast<uint64_t>(static_cast<int64_t>(
-                    0x1.ffffffffffff8p124 / static_cast<double>(den_hi63)))
-                << 1;
-  uint64_t prod_hi = (UInt<128>(den_128.val[1]) * UInt<128>(r0)).val[1];
-  uint64_t err0 = (1ULL << 63) - prod_hi - 2;
-  r0 += (UInt<128>(r0) * UInt<128>(err0)).val[1] << 1;
-
-  // r_0 ~ 1 / (2 * den_128) (lsb = 2^-128)
-  Frac128 r_0({0, r0});
-  // r_128 = 2 * r_0 * (1 - den_128 * r_0) ~ 1 / (2 * den_128) (lsb = 2^-128)
-  Frac128 r_128 = (r_0 * (Frac128(0) - den_128 * r_0)) << 1;
-
-  // u = |num_r / den_r| = 2 * num_128 * r_128 (lsb = 2^-128)
-  Frac128 u = (num_128 * r_128) << 1;
-  // u_sq = u^2 (lsb = 2^-128)
-  Frac128 u_sq = u * u;
-  // p ~ 1/3 - u^2/5 + u^4/7 - ... + u^24/27 (lsb = 2^-128)
-  Frac128 p = eval_atan_poly_128(u_sq);
-  // poly_term ~ u^3/3 - u^5/5 + ... + u^27/27 (lsb = 2^-128)
-  Frac128 poly_term = (u * u_sq) * p;
-  // atan_u ~ |atan(u)| (lsb = 2^-126)
-  Frac128 atan_u = (u - poly_term) >> 2;
-
+  // max_norm, min_norm in [1/2, 1) (lsb = 2^-128)
+  Frac128 max_norm({0, max_m << 11});
+  Frac128 min_norm({0, min_m << 11});
   // atan_ratio ~ atan(min(|x|, 1) / max(|x|, 1)) (lsb = 2^-126)
-  Frac128 atan_ratio =
-      u_is_neg ? (ATAN_I4_F128[idx4] - atan_u) : (ATAN_I4_F128[idx4] + atan_u);
+  Frac128 atan_ratio = atan_ratio_eval_f128(max_norm, min_norm, exp_diff);
   // total ~ |atan(x)| (lsb = 2^-126)
   Frac128 total = recip ? (PI_OVER_2_F128 - atan_ratio) : atan_ratio;
 
   return round_frac128_to_double(total, fputil::FPBits<double>::EXP_BIAS + 1, 0,
                                  x_sign);
+}
+
+// Try to resolve |atan2(y, x)| in Frac128 for normalized mantissas max_norm,
+// min_norm in [1/2, 1) (lsb = 2^-128) with exp_diff < 56.
+// Returns true and writes the correctly rounded double to `out` if `total` is
+// farther than EPS_128 from every 54-bit rounding boundary (representable
+// double or midpoint). Returns false and populates `state` with the reduced
+// 128-bit operands and reciprocal seed if a higher-precision pass is needed.
+LIBC_COLD LIBC_INLINE bool
+atan2_try_accurate_128(const Frac128 &max_norm, const Frac128 &min_norm,
+                       unsigned exp_diff, bool x_neg, bool recip, Sign y_sign,
+                       double &out, AtanRatio128 &state) {
+  Frac128 total;
+  int base_exp;
+
+  if (!x_neg && !recip && exp_diff >= 7u) {
+    // Small-ratio Quadrant I/IV: min / max = q * 2^exp_q with q in [1/2, 1)
+    // and exp_q in [-55, -6].
+    bool min_ge_max = min_norm >= max_norm;
+    // min_adj in [1/4, 1) (lsb = 2^-128) so min_adj / max_norm in [1/2, 1)
+    Frac128 min_adj = min_ge_max ? (min_norm >> 1) : min_norm;
+    int exp_q = min_ge_max ? (1 - static_cast<int>(exp_diff))
+                           : -static_cast<int>(exp_diff);
+    // r_128 ~ 1 / (2 * max_norm) (lsb = 2^-128)
+    Frac128 r_128 = frac128_recip_half(max_norm);
+    state.r_128 = r_128;
+    // r_norm ~ min / max (bit 127 = 2^(exp_q - 1), lsb = 2^(exp_q - 128))
+    Frac128 r_norm = (min_adj * r_128) << 1;
+
+    unsigned shift = static_cast<unsigned>(-2 * exp_q); // in [12, 110]
+    // r_sq_norm ~ (min / max)^2 (lsb = 2^(2 * exp_q - 128))
+    Frac128 r_sq_norm = r_norm * r_norm;
+    // r_sq ~ (min / max)^2 (lsb = 2^-128)
+    Frac128 r_sq = r_sq_norm >> shift;
+    // p ~ 1/3 - r^2/5 + r^4/7 - ... + r^24/27 (lsb = 2^-128)
+    Frac128 p = eval_atan_poly_128(r_sq);
+    // poly_norm ~ (min / max)^3 * P(r^2) (lsb = 2^(3 * exp_q - 128))
+    Frac128 poly_norm = (r_norm * r_sq_norm) * p;
+    // poly_hi ~ (min / max)^3 * P(r^2) aligned with r_norm
+    // (lsb = 2^(exp_q - 128))
+    Frac128 poly_hi = poly_norm >> shift;
+
+    // total ~ atan(min / max) (lsb = 2^(exp_q - 128))
+    total = r_norm - poly_hi;
+    base_exp = fputil::FPBits<double>::EXP_BIAS + exp_q - 1;
+  } else {
+    // Main range or nonzero base constant (lsb = 2^-126, value in (0, pi)).
+    state = atan_ratio_reduce_f128(max_norm, min_norm, exp_diff);
+    // atan_ratio ~ atan(min / max) (lsb = 2^-126)
+    Frac128 atan_ratio = atan_ratio_eval_f128(state);
+    // total ~ |atan2(y, x)| (lsb = 2^-126)
+    if (!x_neg)
+      total = recip ? (PI_OVER_2_F128 - atan_ratio) : atan_ratio;
+    else
+      total = recip ? (PI_OVER_2_F128 + atan_ratio) : (PI_F128 - atan_ratio);
+    base_exp = fputil::FPBits<double>::EXP_BIAS + 1;
+  }
+
+  // Normalize total so bit 127 is set:
+  //   bit 127 = 2^(base_exp - norm_lz - EXP_BIAS)
+  //   lsb = 2^(base_exp - norm_lz - EXP_BIAS - 127)
+  int norm_lz = total.val[1] ? cpp::countl_zero(total.val[1])
+                             : (64 + cpp::countl_zero(total.val[0]));
+  total = total << static_cast<size_t>(norm_lz);
+
+  // Check distance to the nearest 54-bit rounding boundary (representable
+  // double or midpoint). Total Frac128 error after normalization (norm_lz <= 9)
+  // is < 2^13 ULPs of normalized Frac128; EPS_128 = 2^16 gives > 8x margin
+  // (>= 111 exact bits).
+  constexpr uint64_t EPS_128 = 0x1'0000ULL;
+  uint64_t rem_hi = total.val[1] & 0x3ffULL;
+  uint64_t rem_lo = total.val[0];
+  if (LIBC_UNLIKELY((rem_hi == 0ULL && rem_lo <= EPS_128) ||
+                    (rem_hi == 0x3ffULL && rem_lo >= (~0ULL - EPS_128))))
+    return false;
+
+  out = round_frac128_to_double(total, base_exp - norm_lz, 0, y_sign);
+  return true;
 }
 
 } // namespace atan_double_internal

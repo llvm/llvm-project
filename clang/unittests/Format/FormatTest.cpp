@@ -22174,6 +22174,17 @@ TEST_F(FormatTest, LambdaWithLineComments) {
                LLVMWithBeforeLambdaBody);
 }
 
+TEST_F(FormatTest, LambdaWithCommentedStreamOperators) {
+  verifyFormat("consume([](int value) -> ns::Result {\n"
+               "  out\n"
+               "      // value\n"
+               "      << value\n"
+               "      // flush\n"
+               "      << endl;\n"
+               "  return {};\n"
+               "});");
+}
+
 TEST_F(FormatTest, EmptyLinesInLambdas) {
   verifyFormat("auto lambda = []() {\n"
                "  x(); //\n"
