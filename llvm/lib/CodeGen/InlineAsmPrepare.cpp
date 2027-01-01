@@ -184,6 +184,7 @@ static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
   SSAUpdate.Initialize(CBR->getType(), CBR->getName());
   SSAUpdate.AddAvailableValue(CBR->getParent(), CBR);
 
+  SmallVector<CallInst *, 2> LandingPads;
   for (BasicBlock *IndDest : CBR->getIndirectDests()) {
     if (!Visited.insert(IndDest).second)
       continue;
@@ -192,9 +193,17 @@ static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
     CallInst *Intrinsic = Builder.CreateIntrinsicWithoutFolding(
         CBR->getType(), Intrinsic::callbr_landingpad, {CBR});
     SSAUpdate.AddAvailableValue(IndDest, Intrinsic);
-    updateSSA(DT, CBR, Intrinsic, SSAUpdate);
+    LandingPads.push_back(Intrinsic);
     Changed = true;
   }
+
+  // Rewrite the uses only once every landingpad is available. SSAUpdater
+  // caches the value it finds for each block it visits, so a rewrite done
+  // before a later landingpad is added can leave a block that the later one
+  // reaches with the callbr's value, such as a block that two indirect targets
+  // both branch to.
+  for (CallInst *Intrinsic : LandingPads)
+    updateSSA(DT, CBR, Intrinsic, SSAUpdate);
 
   return Changed;
 }

@@ -1888,6 +1888,14 @@ public:
     return getValueType(DL, Ty, AllowUnknown);
   }
 
+  /// Return the type that inline asm lowering gives an operand of type \p Ty,
+  /// before getAsmOperandValueType turns it into an EVT. A struct with one
+  /// element is unwrapped, such as a vector wrapped in a struct
+  /// ({ <16 x i8> }), and an aggregate of 1, 8, 16, 32, 64, or 128 bits becomes
+  /// an integer of that size, with the same bits. Any other type is returned as
+  /// is.
+  Type *getAsmOperandType(const DataLayout &DL, Type *Ty) const;
+
   /// Return the EVT corresponding to this LLVM type.  This is fixed by the LLVM
   /// operations except for the pointer size.  If AllowUnknown is true, this
   /// will return MVT::Other for types with no EVT counterpart (e.g. structs),
