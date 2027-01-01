@@ -770,7 +770,7 @@ operation.  The various operation node types are described at the top of the
 
 Although most operations define a single value, each node in the graph may
 define multiple values.  For example, a combined div/rem operation will define
-both the dividend and the remainder. Many other situations require multiple
+both the quotient and the remainder. Many other situations require multiple
 values as well.  Each node also has some number of operands, which are edges to
 the node defining the used value.  Because nodes may define multiple values,
 edges are represented by instances of the `SDValue` class, which is a
@@ -890,7 +890,6 @@ varargs, etc.  For these features, the  {ref}`TargetLowering <TargetLowering>`
 
 (legalize types)=
 (Legalize SelectionDAG Types)=
-(Legalize SelectionDAG Ops)=
 
 #### SelectionDAG LegalizeTypes Phase
 
@@ -919,15 +918,17 @@ its `TargetLowering` constructor.
 
 (legalize operations)=
 (Legalizer)=
+(Legalize SelectionDAG Ops)=
+(selectiondag-legalize-phase)=
 
-#### SelectionDAG Legalize Phase
+#### SelectionDAG LegalizeOps Phase
 
 The Legalize phase is in charge of converting a DAG to only use the operations
 that are natively supported by the target.
 
 Targets often have weird constraints, such as not supporting every operation on
 every supported data type (e.g., X86 does not support byte conditional moves and
-PowerPC does not support sign-extending loads from a 16-bit memory location).
+PowerPC does not support sign-extending loads from an 8-bit memory location).
 Legalize takes care of this by open-coding another sequence of operations to
 emulate the operation ("expansion"), by promoting one type to a larger type that
 supports the operation ("promotion"), or by using a target-specific hook to
