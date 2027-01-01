@@ -1690,6 +1690,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   that is still incomplete. (#GH255964)
 
 - Fixed a crash when `co_await` is used with an awaiter whose `await_ready` is consteval. (#GH255935)
+- Fixed invalid IR for `__declspec(selectany)` variables imported from a module,
+  which crashed LTO links.
 
 #### Bug Fixes to AST Handling
 
