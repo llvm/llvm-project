@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -fsyntax-only -Wno-objc-root-class -verify=expected,eager %s
+// RUN: %clang_cc1 -fsyntax-only -Wno-objc-root-class -verify %s
 // RUN: %clang_cc1 -fsyntax-only -Wno-objc-root-class -verify -fexperimental-late-parse-attributes %s
 // RUN: not %clang_cc1 -fsyntax-only -Wno-objc-root-class -ast-dump %s 2>/dev/null | FileCheck %s
 
@@ -21,9 +21,7 @@ int global; // #global
   // expected-error@+2{{field 'global' in 'counted_by' not inside structure}}
   // expected-note@#global{{'global' declared here}}
   int *__counted_by(global) s;
-  // FIXME: The late-parsed one is applied to the outer pointer instead. See
-  // https://github.com/llvm/llvm-project/issues/166411.
-  // eager-error@+1{{'counted_by' attribute on nested pointer type is not allowed}}
+  // expected-error@+1{{'counted_by' attribute on nested pointer type is not allowed}}
   int *__counted_by(n) *pp;
   // A struct declared in the ivar list can't count with an instance variable.
   struct T {
