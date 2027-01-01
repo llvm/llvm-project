@@ -6,11 +6,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-#undef LIBC_MATH_USE_SYSTEM_FENV
-
 #include "src/fenv/fetestexceptflag.h"
 #include "hdr/types/fexcept_t.h"
-#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FEnvInternalImpl.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 
@@ -20,7 +18,7 @@ LLVM_LIBC_FUNCTION(int, fetestexceptflag,
                    (const fexcept_t *flagp, int excepts)) {
   static_assert(sizeof(int) >= sizeof(fexcept_t),
                 "fexcept_t value cannot fit in an int value.");
-  return *flagp | fputil::test_except(excepts);
+  return *flagp | fputil::internal::test_except(excepts);
 }
 
 } // namespace LIBC_NAMESPACE_DECL
