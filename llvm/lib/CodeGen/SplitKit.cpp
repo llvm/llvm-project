@@ -69,15 +69,10 @@ InsertPointAnalysis::computeLastInsertPoint(const LiveInterval &CurLI,
   std::pair<SlotIndex, SlotIndex> &LIP = LastInsertPoint[Num];
   SlotIndex MBBEnd = LIS.getMBBEndIdx(&MBB);
 
-  SmallVector<const MachineBasicBlock *, 1> ExceptionalSuccessors;
-  bool EHPadSuccessor = false;
-  for (const MachineBasicBlock *SMBB : MBB.successors()) {
-    if (SMBB->isEHPad()) {
-      ExceptionalSuccessors.push_back(SMBB);
-      EHPadSuccessor = true;
-    } else if (SMBB->isInlineAsmBrIndirectTarget())
-      ExceptionalSuccessors.push_back(SMBB);
-  }
+  SmallVector<const MachineBasicBlock *, 1> EHPadSuccessors;
+  for (const MachineBasicBlock *SMBB : MBB.successors())
+    if (SMBB->isEHPad())
+      EHPadSuccessors.push_back(SMBB);
 
   // Compute insert points on the first call. The pair is independent of the
   // current live interval.
@@ -88,17 +83,17 @@ InsertPointAnalysis::computeLastInsertPoint(const LiveInterval &CurLI,
     else
       LIP.first = LIS.getInstructionIndex(*FirstTerm);
 
-    // If there is a landing pad or inlineasm_br successor, also find the
-    // instruction. If there is no such instruction, we don't need to do
-    // anything special.  We assume there cannot be multiple instructions that
-    // are Calls with EHPad successors or INLINEASM_BR in a block. Further, we
-    // assume that if there are any, they will be after any other call
-    // instructions in the block.
-    if (ExceptionalSuccessors.empty())
+    // If there is a landing pad successor, also find the call instruction. If
+    // there is no such instruction, we don't need to do anything special. We
+    // assume there cannot be multiple instructions that are Calls with EHPad
+    // successors in a block. Further, we assume that if there are any, they
+    // will be after any other call instructions in the block. An INLINEASM_BR
+    // needs nothing here: it's the block's first terminator, which is already
+    // the last insert point.
+    if (EHPadSuccessors.empty())
       return LIP.first;
     for (const MachineInstr &MI : llvm::reverse(MBB)) {
-      if ((EHPadSuccessor && MI.isCall()) ||
-          MI.getOpcode() == TargetOpcode::INLINEASM_BR) {
+      if (MI.isCall()) {
         LIP.second = LIS.getInstructionIndex(MI);
         break;
       }
@@ -110,7 +105,7 @@ InsertPointAnalysis::computeLastInsertPoint(const LiveInterval &CurLI,
   if (!LIP.second)
     return LIP.first;
 
-  if (none_of(ExceptionalSuccessors, [&](const MachineBasicBlock *EHPad) {
+  if (none_of(EHPadSuccessors, [&](const MachineBasicBlock *EHPad) {
         return LIS.isLiveInToMBB(CurLI, EHPad);
       }))
     return LIP.first;
