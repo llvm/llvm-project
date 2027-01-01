@@ -97,7 +97,7 @@ it does not enable any checks itself).
 Clang diagnostics have check names starting with `clang-diagnostic-`.
 Diagnostics which have a corresponding warning option, are named
 `clang-diagnostic-<warning-option>`, e.g. Clang warning controlled by
-`-Wliteral-conversion` will be reported with check name
+[`-Wliteral-conversion`][wliteral-conversion] will be reported with check name
 `clang-diagnostic-literal-conversion`.
 
 Clang compiler errors (such as syntax errors, semantic errors, or other
@@ -604,3 +604,4 @@ any `NOLINTBEGIN`/`NOLINTEND` comment violates these requirements.
 [bear]: https://github.com/rizsotto/Bear
 [how to setup tooling for llvm]: https://clang.llvm.org/docs/HowToSetupToolingForLLVM.html
 [libtooling]: https://clang.llvm.org/docs/LibTooling.html
+[wliteral-conversion]: https://clang.llvm.org/docs/DiagnosticsReference.html#wliteral-conversion
