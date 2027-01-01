@@ -42,8 +42,8 @@ class CallEvent;
 ///               .apply(State);
 /// \endcode
 ///
-/// Unlike ProgramState::invalidateRegions(), which derives three distinct
-/// behaviors from a single CallEvent argument, the request names each of them:
+/// An invalidation caused by a call can have three distinct side effects,
+/// each of which has to be asked for separately:
 /// invalidateGlobalsVisibleToCall(), passCallToPointerEscape(), and
 /// passCallToRegionChanges().
 class InvalidationRequest {
