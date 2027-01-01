@@ -149,6 +149,25 @@ entry:
   ret void
 }
 
+; The x87 conversions through memory may raise.
+define float @fptrunc_f80(x86_fp80 %x) #0 {
+entry:
+; CHECK-LABEL: name: fptrunc_f80
+; CHECK: {{^ +}}ST_Fp80m32 {{.*}} :: (store (s32) into %stack.{{[0-9]+}})
+; CHECK: RET 0
+  %r = call float @llvm.experimental.constrained.fptrunc.f32.f80(x86_fp80 %x, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
+  ret float %r
+}
+
+define x86_fp80 @fpext_f32(float %x) #0 {
+entry:
+; CHECK-LABEL: name: fpext_f32
+; CHECK: {{%[0-9]+}}:rfp80 = LD_Fp32m80
+; CHECK: RET 0
+  %r = call x86_fp80 @llvm.experimental.constrained.fpext.f80.f32(float %x, metadata !"fpexcept.strict") #0
+  ret x86_fp80 %r
+}
+
 ; A folded broadcast load doesn't make a non-strict FP op look like it may raise
 ; an FP exception.
 define <16 x float> @fmul_bcst(<16 x float> %x) #1 {
@@ -185,4 +204,6 @@ declare i64 @llvm.experimental.constrained.fptoui.i64.f64(double, metadata)
 declare i8 @llvm.experimental.constrained.fptosi.i8.f64(double, metadata)
 declare i16 @llvm.experimental.constrained.fptosi.i16.f64(double, metadata)
 declare double @llvm.experimental.constrained.fdiv.f64(double, double, metadata, metadata)
+declare float @llvm.experimental.constrained.fptrunc.f32.f80(x86_fp80, metadata, metadata)
+declare x86_fp80 @llvm.experimental.constrained.fpext.f80.f32(float, metadata)
 declare <16 x float> @llvm.experimental.constrained.fmul.v16f32(<16 x float>, <16 x float>, metadata, metadata)

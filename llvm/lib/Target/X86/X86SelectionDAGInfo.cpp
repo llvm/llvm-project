@@ -62,15 +62,16 @@ bool X86SelectionDAGInfo::isTargetMemoryOpcode(unsigned Opcode) const {
 }
 
 bool X86SelectionDAGInfo::mayRaiseFPException(unsigned Opcode) const {
-  // These only load, so folding one into a non-strict FP instruction mustn't
-  // make that instruction look like it may raise.
+  // The x87 conversions that go through memory have no strict variants, so they
+  // may come from strict code.
   switch (Opcode) {
-  case X86ISD::VBROADCAST_LOAD:
-  case X86ISD::SUBV_BROADCAST_LOAD:
-  case X86ISD::VZEXT_LOAD:
-    return false;
+  case X86ISD::FLD:
+  case X86ISD::FST:
+  case X86ISD::FIST:
+  case X86ISD::FP_TO_INT_IN_MEM:
+    return true;
   }
-  return SelectionDAGGenTargetInfo::mayRaiseFPException(Opcode);
+  return isTargetStrictFPOpcode(Opcode);
 }
 
 void X86SelectionDAGInfo::verifyTargetNode(const SelectionDAG &DAG,
