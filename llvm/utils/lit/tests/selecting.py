@@ -2,11 +2,20 @@
 # CHECK-BASIC: Testing: 5 tests
 
 
-# Check that we exit with an error if we do not discover any tests, even with --allow-empty-runs.
+# A missing input is an error even if another input contains tests.
 #
-# RUN: not %{lit} %{inputs}/nonexistent                    2>&1 | FileCheck --check-prefix=CHECK-BAD-PATH %s
-# RUN: not %{lit} %{inputs}/nonexistent --allow-empty-runs 2>&1 | FileCheck --check-prefix=CHECK-BAD-PATH %s
-# CHECK-BAD-PATH: error: did not discover any tests for provided path(s)
+# RUN: not %{lit} %{inputs}/discovery/missing.txt 2>&1 | FileCheck --check-prefix=CHECK-BAD-PATH %s
+# RUN: not %{lit} %{inputs}/discovery/test-one.txt %{inputs}/discovery/missing.txt \
+# RUN:     2>&1 | FileCheck --check-prefix=CHECK-BAD-PATH %s
+# CHECK-BAD-PATH: error: input 'Inputs/discovery/missing.txt' does not exist
+# CHECK-BAD-PATH-NOT: contained no tests
+
+# --allow-empty-runs does not suppress discovery errors.
+# RUN: not %{lit} --allow-empty-runs %{inputs}/discovery/missing.txt \
+# RUN:     2>&1 | FileCheck --check-prefix=CHECK-BAD-PATH %s
+# RUN: not %{lit} --allow-empty-runs %{inputs}/discovery/test.not-txt \
+# RUN:     2>&1 | FileCheck --check-prefix=CHECK-EMPTY-INPUT %s
+# CHECK-EMPTY-INPUT: error: did not discover any tests for provided path(s)
 
 # Check that we exit with an error if we filter out all tests, but allow it with --allow-empty-runs.
 # Check that we exit with an error if we skip all tests, but allow it with --allow-empty-runs.
