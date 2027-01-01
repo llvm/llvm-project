@@ -1004,6 +1004,9 @@ static bool readOpcode(struct InternalInstruction *insn) {
     return true;
 
   if (current == 0x0f) {
+    // REX2 selects the opcode map with M0, so a 0F escape after it is #UD.
+    if (insn->rex2ExtensionPrefix[0] == 0xd5)
+      return true;
     LLVM_DEBUG(
         dbgs() << format("Found a two-byte escape prefix (0x%hhx)", current));
     if (consume(insn, current))
