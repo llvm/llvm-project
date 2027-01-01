@@ -372,7 +372,8 @@ void CGDebugInfo::setLocation(SourceLocation Loc) {
     CurLocLine = PCLoc.getLine();
     if (CGM.getCodeGenOpts().DebugColumnInfo)
       CurLocColumn = PCLoc.getColumn();
-    CurLocFile = getOrCreateFile(CurLoc);
+    CurLocFile =
+        getOrCreateFile(PCLoc.getFilename(), PCLoc.getFileID(), CurLoc);
   }
 
   // If we've changed files in the middle of a lexical scope go ahead
@@ -609,30 +610,30 @@ std::optional<StringRef> CGDebugInfo::getSource(const SourceManager &SM,
 
 llvm::DIFile *CGDebugInfo::getOrCreateFile(SourceLocation Loc) {
   SourceManager &SM = CGM.getContext().getSourceManager();
-  StringRef FileName;
-  FileID FID;
-  std::optional<llvm::DIFile::ChecksumInfo<StringRef>> CSInfo;
-
   if (Loc.isInvalid()) {
     // The DIFile used by the CU is distinct from the main source file. Call
     // createFile() below for canonicalization if the source file was specified
     // with an absolute path.
-    FileName = TheCU->getFile()->getFilename();
+    return getOrCreateFile(TheCU->getFile()->getFilename(), FileID(), Loc);
+  }
+
+  Loc = getMacroDebugLoc(CGM, Loc);
+  if (Loc == CurLoc && CurLocFile)
+    return CurLocFile;
+
+  PresumedLoc PLoc = SM.getPresumedLoc(Loc);
+  return getOrCreateFile(PLoc.getFilename(), PLoc.getFileID(), Loc);
+}
+
+llvm::DIFile *CGDebugInfo::getOrCreateFile(StringRef FileName, FileID FID,
+                                           SourceLocation Loc) {
+  SourceManager &SM = CGM.getContext().getSourceManager();
+  std::optional<llvm::DIFile::ChecksumInfo<StringRef>> CSInfo;
+
+  if (Loc.isInvalid()) {
     CSInfo = TheCU->getFile()->getChecksum();
-  } else {
-    Loc = getMacroDebugLoc(CGM, Loc);
-    if (Loc == CurLoc && CurLocFile)
-      return CurLocFile;
-
-    PresumedLoc PLoc = SM.getPresumedLoc(Loc);
-    FileName = PLoc.getFilename();
-
-    if (FileName.empty()) {
-      FileName = TheCU->getFile()->getFilename();
-    } else {
-      FileName = PLoc.getFilename();
-    }
-    FID = PLoc.getFileID();
+  } else if (FileName.empty()) {
+    FileName = TheCU->getFile()->getFilename();
   }
 
   // Cache the results.
@@ -656,7 +657,7 @@ llvm::DIFile *CGDebugInfo::getOrCreateFile(SourceLocation Loc) {
   }
   llvm::DIFile *F =
       createFile(FileName, CSInfo,
-                 getSource(SM, SM.getFileID(getMacroDebugLoc(CGM, Loc))));
+                 getSource(SM, Loc.isValid() ? SM.getFileID(Loc) : FileID()));
   if (Loc.isValid())
     recordDIFileSource(F, FID);
   return F;
