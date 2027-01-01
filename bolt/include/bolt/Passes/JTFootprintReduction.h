@@ -19,10 +19,10 @@ namespace llvm {
 namespace bolt {
 class DataflowInfoManager;
 
-/// This pass identify indirect jumps to jump tables and reduce their entries
-/// size from 8 to 4 bytes. For PIC jump tables, it will remove the PIC code
-/// (since BOLT only process static code and it makes no sense to use expensive
-/// PIC-style jumps in static code).
+/// Reduce eligible 8-byte jump-table entries to 4 bytes, or shorten a
+/// PIC-style dispatch without changing its 4-byte entry size. Both
+/// transformations use absolute target addresses and require a fixed
+/// load address.
 class JTFootprintReduction : public BinaryFunctionPass {
   uint64_t TotalJTScore{0};
   uint64_t TotalJTs{0};

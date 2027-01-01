@@ -1,0 +1,14 @@
+## Check that a position-independent executable runs after it is optimized
+## with --jt-footprint-reduction. The program returns 0 through the first
+## entry of its jump table.
+
+REQUIRES: x86_64-linux
+
+RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown \
+RUN:   %S/../../X86/jump-table-footprint-reduction-pie.s -o %t.o
+RUN: link_fdata %S/../../X86/jump-table-footprint-reduction-pie.s %t.o \
+RUN:   %t.fdata --nmtool llvm-nm
+RUN: %clang %cflags -pie %t.o -o %t.exe -Wl,-q
+RUN: llvm-bolt %t.exe -o %t.bolt --data %t.fdata --jump-tables=move \
+RUN:   --jt-footprint-reduction
+RUN: %t.bolt
