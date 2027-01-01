@@ -54,6 +54,41 @@ TEST_F(LlvmLibcTgammafTest, NegativeIntegers) {
   }
 }
 
+TEST_F(LlvmLibcTgammafTest, ExactFactorials) {
+  constexpr RoundingMode MODES[] = {RoundingMode::Nearest, RoundingMode::Upward,
+                                    RoundingMode::Downward,
+                                    RoundingMode::TowardZero};
+
+  for (RoundingMode mode : MODES) {
+    ForceRoundingMode rounding(mode);
+    if (!rounding.success)
+      continue;
+
+    float factorial = 1.0f;
+    for (int n = 1; n <= 14; ++n) {
+      float x = static_cast<float>(n);
+      EXPECT_FP_EQ_WITH_EXCEPTION(factorial, LIBC_NAMESPACE::tgammaf(x), 0);
+      EXPECT_MATH_ERRNO(0);
+      factorial *= x;
+    }
+  }
+}
+
+// Largest x for which tgamma(x) is finite in all rounding modes.
+TEST_F(LlvmLibcTgammafTest, LargestFinite) {
+  EXPECT_FP_EQ_ALL_ROUNDING(0x1.ffff02p127f, 0x1.ffff04p127f, 0x1.ffff02p127f,
+                            0x1.ffff02p127f,
+                            LIBC_NAMESPACE::tgammaf(0x1.18521ep5f));
+  EXPECT_MATH_ERRNO(0);
+}
+
+// tgamma(-34.5) ~ 2^-128.7
+TEST_F(LlvmLibcTgammafTest, SubnormalResult) {
+  EXPECT_FP_EQ_WITH_EXCEPTION(-0x1.3a7e5p-129f, LIBC_NAMESPACE::tgammaf(-34.5f),
+                              FE_UNDERFLOW | FE_INEXACT);
+  EXPECT_MATH_ERRNO(ERANGE);
+}
+
 TEST_F(LlvmLibcTgammafTest, Overflow) {
   const float POS_INPUTS[] = {0x1.18522p+5f, max_normal, min_denormal};
   const float NEG_INPUTS[] = {-0x1p-128f, -min_denormal};
