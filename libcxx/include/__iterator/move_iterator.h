@@ -29,6 +29,7 @@
 #include <__type_traits/enable_if.h>
 #include <__type_traits/is_assignable.h>
 #include <__type_traits/is_convertible.h>
+#include <__type_traits/is_core_convertible.h>
 #include <__type_traits/is_reference.h>
 #include <__type_traits/is_same.h>
 #include <__type_traits/remove_reference.h>
@@ -286,8 +287,9 @@ operator>=(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
 
 #else // _LIBCPP_STD_VER >= 20
 template <class _Iter1, class _Iter2>
-concept __move_iter_less_than_comparable =
-    is_convertible_v<decltype(std::declval<const _Iter1&>() < std::declval<const _Iter2&>()), bool>;
+concept __move_iter_less_than_comparable = requires(const _Iter1& __x, const _Iter2& __y) {
+  { __x < __y } -> __core_convertible_to<bool>;
+};
 
 template <class _Iter1, class _Iter2>
   requires __move_iter_less_than_comparable<_Iter1, _Iter2>
