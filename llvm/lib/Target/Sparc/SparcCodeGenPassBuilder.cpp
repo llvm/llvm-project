@@ -11,6 +11,7 @@
 #include "SparcTargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/BranchRelaxation.h"
+#include "llvm/CodeGen/CFIInstrInserter.h"
 #include "llvm/IR/PassInstrumentation.h"
 #include "llvm/Passes/CodeGenPassBuilder.h"
 #include "llvm/Passes/PassBuilder.h"
@@ -40,6 +41,7 @@ protected:
   Error addInstSelector(PassManagerWrapper &PMW) override;
   void addPreSched2(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
+  void addPreEmitPass2(PassManagerWrapper &PMW) override;
   void addAsmPrinterBegin(PassManagerWrapper &PMW) override;
   void addAsmPrinter(PassManagerWrapper &PMW) override;
   void addAsmPrinterEnd(PassManagerWrapper &PMW) override;
@@ -72,6 +74,10 @@ void SparcCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
   // Last, when instruction sizes are final.
   if (getOptLevel() != CodeGenOptLevel::None)
     addMachineFunctionPass(SparcLeon5LoopAlignPass(), PMW);
+}
+
+void SparcCodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
+  addMachineFunctionPass(CFIInstrInserterPass(), PMW);
 }
 
 void SparcCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {

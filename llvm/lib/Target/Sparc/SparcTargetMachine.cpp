@@ -160,6 +160,7 @@ public:
   bool addInstSelector() override;
   void addPreSched2() override;
   void addPreEmitPass() override;
+  void addPreEmitPass2() override;
 };
 } // namespace
 
@@ -198,6 +199,10 @@ void SparcPassConfig::addPreEmitPass(){
   // Last, when instruction sizes are final.
   if (getOptLevel() != CodeGenOptLevel::None)
     addPass(createSparcLeon5LoopAlignLegacyPass());
+}
+
+void SparcPassConfig::addPreEmitPass2() {
+  addPass(createCFIInstrInserterLegacy());
 }
 
 void SparcV8TargetMachine::anchor() { }

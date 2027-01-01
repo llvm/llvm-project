@@ -1,0 +1,114 @@
+# RUN: llc -mtriple=sparcv9 -run-pass=shrink-wrap -o - %s | FileCheck %s
+
+## A large frame is allocated and freed through %g1, so the prologue and
+## epilogue cannot go where %g1 is live.
+
+# CHECK-LABEL: name: g1_dead
+# CHECK:       savePoint:
+# CHECK-NEXT:    - point: '%bb.2'
+# CHECK:       restorePoint:
+# CHECK-NEXT:    - point: '%bb.2'
+---
+name:            g1_dead
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 512, alignment: 8 }
+body:             |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $i0, $i1
+
+    BPR %bb.2, 53, killed renamable $i0
+
+  bb.1:
+    successors: %bb.3
+
+    renamable $i0 = COPY $g0
+    BA %bb.3
+
+  bb.2:
+    successors: %bb.3
+    liveins: $i1
+
+    renamable $i0 = LDXrr killed renamable $i1, $g0
+    STXri %stack.0, 56, killed renamable $i0 :: (volatile store (s64))
+    renamable $i0 = LDXri %stack.0, 56 :: (volatile load (s64))
+
+  bb.3:
+    liveins: $i0
+
+    RETL 8, implicit $i0
+...
+
+# CHECK-LABEL: name: g1_live_in
+# CHECK-NOT:   savePoint:
+# CHECK:       body:
+---
+name:            g1_live_in
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 512, alignment: 8 }
+body:             |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $i0, $i1
+
+    $g1 = ORri $g0, 1
+    BPR %bb.2, 53, killed renamable $i0
+
+  bb.1:
+    successors: %bb.3
+
+    renamable $i0 = COPY $g0
+    BA %bb.3
+
+  bb.2:
+    successors: %bb.3
+    liveins: $g1, $i1
+
+    renamable $i0 = LDXrr killed renamable $i1, $g0
+    STXri %stack.0, 56, killed renamable $i0 :: (volatile store (s64))
+    renamable $i0 = LDXri %stack.0, 56 :: (volatile load (s64))
+    renamable $i0 = ADDrr killed renamable $i0, killed $g1
+
+  bb.3:
+    liveins: $i0
+
+    RETL 8, implicit $i0
+...
+
+# CHECK-LABEL: name: g1_live_out
+# CHECK-NOT:   savePoint:
+# CHECK:       body:
+---
+name:            g1_live_out
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 512, alignment: 8 }
+body:             |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $i0, $i1
+
+    BPR %bb.2, 53, killed renamable $i0
+
+  bb.1:
+    successors: %bb.3
+
+    $g1 = ORri $g0, 1
+    BA %bb.3
+
+  bb.2:
+    successors: %bb.3
+    liveins: $i1
+
+    renamable $i0 = LDXrr killed renamable $i1, $g0
+    STXri %stack.0, 56, killed renamable $i0 :: (volatile store (s64))
+    $g1 = LDXri %stack.0, 56 :: (volatile load (s64))
+
+  bb.3:
+    liveins: $g1
+
+    renamable $i0 = COPY killed $g1
+    RETL 8, implicit $i0
+...
