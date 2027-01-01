@@ -268,7 +268,7 @@ define <16 x float> @test_pow_v16f32(<16 x float> %x, <16 x float> %y) nounwind 
 ; LIBMVEC-NEXT:    # xmm1 = mem[1,1,3,3]
 ; LIBMVEC-NEXT:    callq powf@PLT
 ; LIBMVEC-NEXT:    vmovaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[2,3]
+; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],zero,zero
 ; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
 ; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
 ; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
@@ -299,7 +299,7 @@ define <16 x float> @test_pow_v16f32(<16 x float> %x, <16 x float> %y) nounwind 
 ; LIBMVEC-NEXT:    # xmm1 = mem[1,1,3,3]
 ; LIBMVEC-NEXT:    callq powf@PLT
 ; LIBMVEC-NEXT:    vmovaps (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[2,3]
+; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],zero,zero
 ; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
 ; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
 ; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
@@ -334,7 +334,7 @@ define <16 x float> @test_pow_v16f32(<16 x float> %x, <16 x float> %y) nounwind 
 ; LIBMVEC-NEXT:    # xmm1 = mem[1,1,3,3]
 ; LIBMVEC-NEXT:    callq powf@PLT
 ; LIBMVEC-NEXT:    vmovaps (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[2,3]
+; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],zero,zero
 ; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
 ; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
 ; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
@@ -365,7 +365,7 @@ define <16 x float> @test_pow_v16f32(<16 x float> %x, <16 x float> %y) nounwind 
 ; LIBMVEC-NEXT:    # xmm1 = mem[1,1,3,3]
 ; LIBMVEC-NEXT:    callq powf@PLT
 ; LIBMVEC-NEXT:    vmovaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[2,3]
+; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],zero,zero
 ; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
 ; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
 ; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
