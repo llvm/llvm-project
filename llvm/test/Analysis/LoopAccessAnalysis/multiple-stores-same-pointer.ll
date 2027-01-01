@@ -152,8 +152,13 @@ exit:
 define void @stores_invariant_address_direct_and_through_phi(ptr %a, ptr %b, ptr noalias %c, i64 %n) {
 ; CHECK-LABEL: 'stores_invariant_address_direct_and_through_phi'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store i32 1, ptr %a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %p, align 4
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
@@ -168,7 +173,7 @@ define void @stores_invariant_address_direct_and_through_phi(ptr %a, ptr %b, ptr
 ; CHECK-NEXT:          (Low: %b High: (4 + %b))
 ; CHECK-NEXT:            Member: %b
 ; CHECK-EMPTY:
-; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
@@ -201,12 +206,17 @@ exit:
 define void @stores_invariant_address_direct_and_through_phi_same_incoming(ptr %a, ptr noalias %c, i64 %n) {
 ; CHECK-LABEL: 'stores_invariant_address_direct_and_through_phi_same_incoming'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store i32 2, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 1, ptr %a, align 4
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
-; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
@@ -253,8 +263,13 @@ exit:
 define void @stores_different_sizes_negative_step_smaller_than_store_size(ptr %a, i64 %n) {
 ; CHECK-LABEL: 'stores_different_sizes_negative_step_smaller_than_store_size'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -284,6 +299,10 @@ define void @stores_different_sizes_step_covers_store_size(ptr %a, i64 %n) {
 ; CHECK-NEXT:    loop:
 ; CHECK-NEXT:      Memory dependences are safe
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -312,8 +331,13 @@ exit:
 define void @stores_different_sizes_indirect(ptr %a, ptr noalias %idx, i64 %n) {
 ; CHECK-LABEL: 'stores_different_sizes_indirect'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -344,8 +368,21 @@ exit:
 define void @stores_different_sizes_with_load(ptr %a, i64 %n) {
 ; CHECK-LABEL: 'stores_different_sizes_with_load'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            %l = load i8, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            %l = load i8, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 %l.ext, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 %l.ext, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -375,8 +412,13 @@ exit:
 define void @stores_byte_stride_direct_and_through_phi(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; CHECK-LABEL: 'stores_byte_stride_direct_and_through_phi'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i32 2, ptr %p, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -416,6 +458,10 @@ define void @stores_unit_stride_direct_and_through_phi(ptr noalias %a, ptr noali
 ; CHECK-NEXT:    loop:
 ; CHECK-NEXT:      Memory dependences are safe
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %p, align 4
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -453,12 +499,21 @@ exit:
 define void @predicated_stores_invariant_address_through_same_phi(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; CHECK-LABEL: 'predicated_stores_invariant_address_through_same_phi'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store i32 2, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 1, ptr %p, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store i32 2, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 1, ptr %p, align 4
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
-; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
@@ -502,10 +557,13 @@ exit:
 define void @stores_invariant_address_through_same_phi(ptr %a, ptr %b, ptr noalias %c, i64 %n) {
 ; CHECK-LABEL: 'stores_invariant_address_through_same_phi'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
-; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
-; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i32 1, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %p, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:        BackwardVectorizable:
 ; CHECK-NEXT:            store i32 1, ptr %p, align 4 ->
 ; CHECK-NEXT:            store i32 2, ptr %p, align 4
 ; CHECK-EMPTY:
@@ -523,7 +581,7 @@ define void @stores_invariant_address_through_same_phi(ptr %a, ptr %b, ptr noali
 ; CHECK-NEXT:          (Low: %a High: (4 + %a))
 ; CHECK-NEXT:            Member: %a
 ; CHECK-EMPTY:
-; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
@@ -558,6 +616,10 @@ define void @stores_different_sizes_second_larger(ptr %a, i64 %n) {
 ; CHECK-NEXT:    loop:
 ; CHECK-NEXT:      Memory dependences are safe
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -585,10 +647,9 @@ exit:
 define void @predicated_store_before_unpredicated_store(ptr %a, ptr noalias %idx, i64 %n) {
 ; CHECK-LABEL: 'predicated_store_before_unpredicated_store'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
-; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Memory dependences are safe
 ; CHECK-NEXT:      Dependences:
-; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:        BackwardVectorizable:
 ; CHECK-NEXT:            store i32 1, ptr %gep.a, align 4 ->
 ; CHECK-NEXT:            store i32 2, ptr %gep.a, align 4
 ; CHECK-EMPTY:
@@ -675,8 +736,21 @@ exit:
 define void @stores_different_sizes_non_monotonic(ptr %a, i64 %n) {
 ; CHECK-LABEL: 'stores_different_sizes_non_monotonic'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 3, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 3, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -709,6 +783,10 @@ define void @stores_different_sizes_positive_stride_second_larger(ptr %a, i64 %n
 ; CHECK-NEXT:    loop:
 ; CHECK-NEXT:      Memory dependences are safe
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -737,8 +815,13 @@ exit:
 define void @stores_different_sizes_positive_stride_second_smaller(ptr %a, i64 %n) {
 ; CHECK-LABEL: 'stores_different_sizes_positive_stride_second_smaller'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i64 1, ptr %gep.a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %gep.a, align 4
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -768,8 +851,13 @@ exit:
 define void @stores_padded_struct_after_i32(ptr %a, i64 %n) {
 ; CHECK-LABEL: 'stores_padded_struct_after_i32'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store { i8, i16 } { i8 2, i16 3 }, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -799,8 +887,13 @@ exit:
 define void @stores_non_byte_sized_after_i16(ptr %a, i64 %n) {
 ; CHECK-LABEL: 'stores_non_byte_sized_after_i16'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i12 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -829,8 +922,13 @@ exit:
 define void @stores_scalable_and_fixed(ptr %a, i64 %n) {
 ; CHECK-LABEL: 'stores_scalable_and_fixed'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store <vscale x 2 x i8> zeroinitializer, ptr %a, align 1 ->
+; CHECK-NEXT:            store i8 1, ptr %a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -859,8 +957,13 @@ exit:
 define void @stores_exit_between_stores(ptr %a, i64 %n) {
 ; CHECK-LABEL: 'stores_exit_between_stores'
 ; CHECK-NEXT:    header:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -944,6 +1047,10 @@ define void @stores_same_pointer_symbolic_stride(ptr noalias %a, i64 %stride, i6
 ; CHECK-NEXT:    loop:
 ; CHECK-NEXT:      Memory dependences are safe
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %gep.a, align 4
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
@@ -968,4 +1075,3 @@ loop:
 exit:
   ret void
 }
-

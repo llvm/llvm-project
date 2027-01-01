@@ -338,8 +338,7 @@ exit:
 
 ; Store 4 bytes then 8 bytes at equal addresses, with byte stride 8.
 ; Two writes are also safe across iterations --> Forward.
-; Distinct pointer values with equal address expressions ensure that the
-; writes reach dependence analysis instead of sharing one access key.
+; The stores use distinct pointer values, so the distance-based checks apply.
 define void @store32_store64_stride8(ptr %base, i32 %first, i64 %second) {
 ; CHECK-LABEL: 'store32_store64_stride8'
 ; CHECK-NEXT:    loop:
