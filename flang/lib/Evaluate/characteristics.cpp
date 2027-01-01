@@ -175,6 +175,7 @@ std::optional<TypeAndShape> TypeAndShape::Characterize(
   }
   if (auto type{x.GetType()}) {
     TypeAndShape result{*type, GetShape(context, x, invariantOnly)};
+    result.corank_ = GetCorank(x);
     if (auto length{x.LEN()}) {
       result.set_LEN(std::move(*length));
     }
