@@ -6834,11 +6834,10 @@ Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
   // definitions should be visible within this instantiation.
   // FIXME: Produce diagnostics when Var->getInstantiatedFromStaticDataMember().
   bool Unreachable = false;
-  if (DiagnoseUninstantiableTemplate(PointOfInstantiation, Var,
-                                     /*InstantiatedFromMember*/false,
-                                     PatternDecl, Def, TSK,
-                                     /*Complain*/DefinitionRequired,
-                                     &Unreachable)) {
+  if (DiagnoseUninstantiableTemplate(
+          PointOfInstantiation, Var,
+          /*InstantiatedFromMember*/ false, PatternDecl, Def, TSK,
+          /*Complain*/ DefinitionRequired, &Unreachable)) {
     if (Unreachable && !DefinitionRequired)
       return VariableInstantiationResult::DefinitionUnavailable;
     return VariableInstantiationResult::NotInstantiated;

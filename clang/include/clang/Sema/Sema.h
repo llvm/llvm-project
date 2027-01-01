@@ -14652,11 +14652,9 @@ public:
   /// \param DefinitionRequired if true, then we are performing an explicit
   /// instantiation where a definition of the variable is required. Complain
   /// if there is no such definition.
-  VariableInstantiationResult
-  InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
-                                VarDecl *Var, bool Recursive = false,
-                                bool DefinitionRequired = false,
-                                bool AtEndOfTU = false);
+  VariableInstantiationResult InstantiateVariableDefinition(
+      SourceLocation PointOfInstantiation, VarDecl *Var, bool Recursive = false,
+      bool DefinitionRequired = false, bool AtEndOfTU = false);
 
   void InstantiateMemInitializers(
       CXXConstructorDecl *New, const CXXConstructorDecl *Tmpl,
