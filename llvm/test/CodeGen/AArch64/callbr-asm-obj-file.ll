@@ -78,7 +78,7 @@ define hidden i32 @test2() local_unnamed_addr {
 ; CHECK-LABEL: <test3>:
 ; CHECK-LABEL: <$d>:
 ; CHECK-LABEL: <$x>:
-; CHECK-NEXT:    b {{.*}} <test3+0x34>
+; CHECK-NEXT:    b {{.*}} <test3+0x38>
 ; CHECK-LABEL: <$x>:
 ; CHECK-NEXT:    ldr x30, [sp], #16
 ; CHECK-NEXT:    ret

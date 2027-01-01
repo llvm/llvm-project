@@ -622,11 +622,13 @@ bool TailDuplicator::shouldTailDuplicate(bool IsSimple,
     if (PreRegAlloc && MI.isCall())
       return false;
 
-    // TailDuplicator::appendCopies will erroneously place COPYs after
-    // INLINEASM_BR instructions after 4b0aa5724fea, which demonstrates the same
-    // bug that was fixed in f7a53d82c090.
-    // FIXME: Use findPHICopyInsertPoint() to find the correct insertion point
-    //        for the COPY when replacing PHIs.
+    // Don't duplicate an asm goto. Before register allocation, a copy gives
+    // the asm's successors another predecessor, so if one of the asm's outputs
+    // is used, PHI elimination has to split the asm's edges to them, and it
+    // can't split one into a block that has one of the asm's physical register
+    // outputs as a live-in. Each copy also copies whatever the asm emits into
+    // other sections, such as the Linux kernel's __jump_table and __ex_table
+    // entries, which the instruction count can't see.
     if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
       return false;
 
@@ -731,7 +733,7 @@ bool TailDuplicator::duplicateSimpleBB(
   SmallVector<MachineBasicBlock *, 8> Preds(TailBB->predecessors());
   bool Changed = false;
   for (MachineBasicBlock *PredBB : Preds) {
-    if (PredBB->hasEHPadSuccessor() || PredBB->getInlineAsmBr())
+    if (PredBB->hasEHPadSuccessor())
       continue;
 
     if (bothUsedInPHI(*PredBB, Succs))
@@ -795,8 +797,7 @@ bool TailDuplicator::duplicateSimpleBB(
   return Changed;
 }
 
-bool TailDuplicator::canTailDuplicate(MachineBasicBlock *TailBB,
-                                      MachineBasicBlock *PredBB) {
+bool TailDuplicator::canTailDuplicate(MachineBasicBlock *PredBB) {
   // EH edges are ignored by analyzeBranch.
   if (PredBB->succ_size() > 1)
     return false;
@@ -806,15 +807,6 @@ bool TailDuplicator::canTailDuplicate(MachineBasicBlock *TailBB,
   if (TII->analyzeBranch(*PredBB, PredTBB, PredFBB, PredCond))
     return false;
   if (!PredCond.empty())
-    return false;
-  // FIXME: This is overly conservative; it may be ok to relax this in the
-  // future under more specific conditions. If TailBB is an INLINEASM_BR
-  // indirect target, we need to see if the edge from PredBB to TailBB is from
-  // an INLINEASM_BR in PredBB, and then also if that edge was from the
-  // indirect target list, fallthrough/default target, or potentially both. If
-  // it's both, TailDuplicator::tailDuplicate will remove the edge, corrupting
-  // the successor list in PredBB and predecessor list in TailBB.
-  if (TailBB->isInlineAsmBrIndirectTarget())
     return false;
   return true;
 }
@@ -859,7 +851,7 @@ bool TailDuplicator::tailDuplicate(bool IsSimple, MachineBasicBlock *TailBB,
     assert(TailBB != PredBB &&
            "Single-block loop should have been rejected earlier!");
 
-    if (!canTailDuplicate(TailBB, PredBB))
+    if (!canTailDuplicate(PredBB))
       continue;
 
     // Don't duplicate into a fall-through predecessor (at least for now).
