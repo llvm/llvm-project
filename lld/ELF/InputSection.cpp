@@ -866,6 +866,8 @@ uint64_t InputSection::getRelocTargetVA(Ctx &ctx, const Relocation &r,
     return a;
   case R_ADDEND_NEG:
     return -static_cast<uint64_t>(a);
+  case RE_SPARC_LARGE_PLT:
+    return -(r.sym->getPltVA(ctx) + a);
   case R_RELAX_HINT:
     return 0;
   case RE_ARM_SBREL:
