@@ -2592,6 +2592,8 @@ math_test(name = "tanhf")
 
 math_test(name = "tanpif")
 
+math_test(name = "tgammaf")
+
 math_test(
     name = "totalorder",
     hdrs = ["TotalOrderTest.h"],
