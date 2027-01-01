@@ -7,6 +7,7 @@
 
 #include "ARMSelectionDAGInfo.h"
 #include "MCTargetDesc/ARMAddressingModes.h"
+#include "Utils/ARMBaseInfo.h"
 #include "llvm/AsmParser/Parser.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/SelectionDAG.h"
@@ -191,6 +192,30 @@ TEST_F(ARMSelectionDAGTest, computeKnownBits_VBICIMM_cmode2_lhs_ones) {
   KnownBits Known = DAG->computeKnownBits(Op, DemandedElts);
   EXPECT_EQ(Known.One, APInt(32, 0xFFFF55FF));
   EXPECT_EQ(Known.Zero, APInt(32, 0x0000AA00));
+}
+
+TEST_F(ARMSelectionDAGTest, canCreateUndefOrPoison_VCMP) {
+  SDLoc DL;
+  EVT VT = MVT::v4i32;
+  EVT FVT = MVT::v4f32;
+  SDValue CC = DAG->getConstant(ARMCC::GT, DL, MVT::i32);
+
+  // Integer comparisons cannot create undef or poison.
+  SDValue LHS = DAG->getRegister(0, VT);
+  SDValue RHS = DAG->getRegister(1, VT);
+  EXPECT_FALSE(DAG->canCreateUndefOrPoison(
+      DAG->getNode(ARMISD::VCMP, DL, VT, LHS, RHS, CC)));
+  EXPECT_FALSE(DAG->canCreateUndefOrPoison(
+      DAG->getNode(ARMISD::VCMPZ, DL, VT, LHS, CC)));
+
+  // Floating-point comparisons are treated conservatively even though the
+  // result type is still integer.
+  SDValue FLHS = DAG->getRegister(2, FVT);
+  SDValue FRHS = DAG->getRegister(3, FVT);
+  EXPECT_TRUE(DAG->canCreateUndefOrPoison(
+      DAG->getNode(ARMISD::VCMP, DL, VT, FLHS, FRHS, CC)));
+  EXPECT_TRUE(DAG->canCreateUndefOrPoison(
+      DAG->getNode(ARMISD::VCMPZ, DL, VT, FLHS, CC)));
 }
 
 } // end namespace llvm

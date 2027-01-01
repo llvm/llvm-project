@@ -79,9 +79,21 @@ func.func @test_load_dynamic_array_fails() {
 
 // -----
 
-func.func @test_load_box_fails() {
+func.func @test_load_box_descriptor() {
   %ptr = fir.alloca !fir.box<!fir.ptr<f32>> {test.ptr}
-  // CHECK: Failed to generate load for operation: %{{.*}} = fir.alloca !fir.box<!fir.ptr<f32>>
+  // CHECK: Successfully generated load for operation: %{{.*}} = fir.alloca !fir.box<!fir.ptr<f32>> {test.ptr}
+  // CHECK: Loaded value type: !fir.box<!fir.ptr<f32>>
+  // CHECK: Generated: %{{.*}} = fir.load %{{.*}} : !fir.ref<!fir.box<!fir.ptr<f32>>>
+  return
+}
+
+// -----
+
+func.func @test_load_box_heap_descriptor() {
+  %ptr = fir.alloca !fir.box<!fir.heap<!fir.array<?xf32>>> {test.ptr}
+  // CHECK: Successfully generated load for operation: %{{.*}} = fir.alloca !fir.box<!fir.heap<!fir.array<?xf32>>> {test.ptr}
+  // CHECK: Loaded value type: !fir.box<!fir.heap<!fir.array<?xf32>>>
+  // CHECK: Generated: %{{.*}} = fir.load %{{.*}} : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
   return
 }
 

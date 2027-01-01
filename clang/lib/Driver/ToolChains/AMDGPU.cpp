@@ -318,7 +318,6 @@ RocmInstallationDetector::RocmInstallationDetector(
     const Driver &D, const llvm::Triple &HostTriple,
     const llvm::opt::ArgList &Args, bool DetectHIPRuntime)
     : D(D) {
-  Verbose = Args.hasArg(options::OPT_v);
   RocmPathArg = Args.getLastArgValue(options::OPT_rocm_path_EQ);
   PrintROCmSearchDirs = Args.hasArg(options::OPT_print_rocm_search_dirs);
   RocmDeviceLibPathArg =
@@ -1159,27 +1158,7 @@ AMDGPUToolChain::checkTargetID(const llvm::opt::ArgList &DriverArgs) const {
 
 Expected<SmallVector<std::string>>
 AMDGPUToolChain::getSystemGPUArchs(const ArgList &Args) const {
-  // Detect AMD GPUs availible on the system.
-  std::string Program;
-  if (Arg *A = Args.getLastArg(options::OPT_offload_arch_tool_EQ))
-    Program = A->getValue();
-  else
-    Program = GetProgramPath("amdgpu-arch");
-
-  auto StdoutOrErr = getDriver().executeProgram({Program});
-  if (!StdoutOrErr)
-    return StdoutOrErr.takeError();
-
-  SmallVector<std::string, 1> GPUArchs;
-  for (StringRef Arch : llvm::split((*StdoutOrErr)->getBuffer(), "\n"))
-    if (!Arch.empty())
-      GPUArchs.push_back(Arch.str());
-
-  if (GPUArchs.empty())
-    return llvm::createStringError(std::error_code(),
-                                   "No AMD GPU detected in the system");
-
-  return std::move(GPUArchs);
+  return runGPUArchTool(Args, "amdgpu-arch", {}, "AMD");
 }
 
 bool RocmInstallationDetector::checkCommonBitcodeLibs(

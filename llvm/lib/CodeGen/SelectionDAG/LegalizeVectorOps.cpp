@@ -303,7 +303,7 @@ SDValue VectorLegalizer::LegalizeOp(SDValue Op) {
     EVT LoadedVT = LD->getMemoryVT();
     if (LoadedVT.isVector() && ExtType != ISD::NON_EXTLOAD)
       Action = TLI.getLoadAction(LD->getValueType(0), LoadedVT, LD->getAlign(),
-                                 LD->getAddressSpace(), ExtType, false);
+                                 LD->getAddressSpace(), ExtType);
     break;
   }
   case ISD::STORE: {
@@ -1273,6 +1273,15 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
   case ISD::USHLSAT:
   case ISD::SSHLSAT:
     if (SDValue Expanded = TLI.expandShlSat(Node, DAG)) {
+      Results.push_back(Expanded);
+      return;
+    }
+    break;
+  case ISD::LRINT:
+  case ISD::LLRINT:
+  case ISD::LROUND:
+  case ISD::LLROUND:
+    if (SDValue Expanded = TLI.expandXRINT_XROUND(Node, DAG)) {
       Results.push_back(Expanded);
       return;
     }

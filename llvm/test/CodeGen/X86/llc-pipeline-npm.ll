@@ -167,6 +167,8 @@
 ; O2-NEXT:     register-coalescer
 ; O2-NEXT:     rename-independent-subregs
 ; O2-NEXT:     machine-scheduler
+; O2-NEXT:     greedy<tile>
+; O2-NEXT:     x86-tile-config
 ; O2-NEXT:     greedy<all>
 ; O2-NEXT:     virt-reg-rewriter
 ; O2-NEXT:     regalloc-scoring
@@ -227,6 +229,7 @@
 ; O0-WINDOWS-NEXT: require<collector-metadata>
 ; O0-WINDOWS-NEXT: require<runtime-libcall-info>
 ; O0-WINDOWS-NEXT: require<libcall-lowering-info>
+; O0-WINDOWS-NEXT: windows-secure-hot-patching
 ; O0-WINDOWS-NEXT: pre-isel-intrinsic-lowering
 ; O0-WINDOWS-NEXT: function
 ; O0-WINDOWS-NEXT:   expand-ir-insts<O0>
@@ -310,6 +313,7 @@
 ; O3-WINDOWS-NEXT: require<collector-metadata>
 ; O3-WINDOWS-NEXT: require<runtime-libcall-info>
 ; O3-WINDOWS-NEXT: require<libcall-lowering-info>
+; O3-WINDOWS-NEXT: windows-secure-hot-patching
 ; O3-WINDOWS-NEXT: function
 ; O3-WINDOWS-NEXT:   objc-arc-contract
 ; O3-WINDOWS-NEXT: pre-isel-intrinsic-lowering
@@ -387,6 +391,8 @@
 ; O3-WINDOWS-NEXT:     register-coalescer
 ; O3-WINDOWS-NEXT:     rename-independent-subregs
 ; O3-WINDOWS-NEXT:     machine-scheduler
+; O3-WINDOWS-NEXT:     greedy<tile>
+; O3-WINDOWS-NEXT:     x86-tile-config
 ; O3-WINDOWS-NEXT:     greedy<all>
 ; O3-WINDOWS-NEXT:     virt-reg-rewriter
 ; O3-WINDOWS-NEXT:     regalloc-scoring

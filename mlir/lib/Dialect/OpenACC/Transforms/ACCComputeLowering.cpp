@@ -253,6 +253,21 @@ static ChunkSizeAttr getChunkSizeFromStatic(LoopOp loopOp,
   return ChunkSizeAttr::get(loopOp->getContext(), chunkSize.value_or(-1));
 }
 
+/// Record the `static` and `unroll` schedules of \p loopOp on \p op, the loop
+/// it was converted to.
+static void setScheduleAttrs(Operation *op, LoopOp loopOp,
+                             DeviceType deviceType) {
+  if (ChunkSizeAttr chunkSize = getChunkSizeFromStatic(loopOp, deviceType))
+    setChunkSizeAttr(op, chunkSize);
+  DeviceType loopDeviceType = getGangWorkerVectorDeviceType(loopOp, deviceType);
+  if (std::optional<int64_t> chunkSize =
+          loopOp.getVectorStaticValue(loopDeviceType))
+    setVectorChunkSizeAttr(op, *chunkSize);
+  if (std::optional<int64_t> factor =
+          loopOp.getVectorUnrollValue(loopDeviceType))
+    setVectorUnrollAttr(op, *factor);
+}
+
 /// Build `acc.compute_region` launch operands: one sequential `acc.par_width`
 /// for `acc.serial`, for `acc.parallel` / `acc.kernels` when every num_gangs
 /// operand and num_workers / vector_length are the constant 1, and otherwise
@@ -389,9 +404,7 @@ public:
         auto parDimsAttr =
             GPUParallelDimsAttr::get(loopOp->getContext(), parDims);
         setParDimsAttr(forOp, parDimsAttr);
-        if (ChunkSizeAttr chunkSize =
-                getChunkSizeFromStatic(loopOp, deviceType))
-          setChunkSizeAttr(forOp, chunkSize);
+        setScheduleAttrs(forOp, loopOp, deviceType);
       }
       rewriter.replaceOp(loopOp, forOp);
     } else if (!isOpInComputeRegion(loopOp) &&
@@ -417,9 +430,7 @@ public:
         auto parDimsAttr =
             GPUParallelDimsAttr::get(loopOp->getContext(), parDims);
         setParDimsAttr(parallelOp, parDimsAttr);
-        if (ChunkSizeAttr chunkSize =
-                getChunkSizeFromStatic(loopOp, deviceType))
-          setChunkSizeAttr(parallelOp, chunkSize);
+        setScheduleAttrs(parallelOp, loopOp, deviceType);
       }
       rewriter.replaceOp(loopOp, parallelOp);
     }
@@ -439,9 +450,11 @@ template <typename ComputeConstructT>
 class ComputeOpConversion : public OpRewritePattern<ComputeConstructT> {
 public:
   ComputeOpConversion(MLIRContext *ctx, const ACCToGPUMappingPolicy &policy,
-                      DeviceType deviceType, const SizedLevelMap &sizedLevelMap)
+                      DeviceType deviceType, const SizedLevelMap &sizedLevelMap,
+                      StringRef kernelNameSuffix)
       : OpRewritePattern<ComputeConstructT>(ctx), policy(policy),
-        deviceType(deviceType), sizedLevelMap(sizedLevelMap) {}
+        deviceType(deviceType), sizedLevelMap(sizedLevelMap),
+        kernelNameSuffix(kernelNameSuffix) {}
 
   LogicalResult matchAndRewrite(ComputeConstructT computeOp,
                                 PatternRewriter &rewriter) const override {
@@ -461,7 +474,7 @@ public:
     auto computeRegion = buildComputeRegion(
         computeOp->getLoc(), launchArgs, liveInValues.getArrayRef(),
         ComputeConstructT::getOperationName(), parMapping, region, rewriter,
-        mapping);
+        mapping, /*output=*/{}, getKernelName(computeOp));
     if (!computeRegion) {
       rewriter.eraseOp(kernelEnv);
       return failure();
@@ -471,9 +484,26 @@ public:
   }
 
 private:
+  FlatSymbolRefAttr getKernelName(ComputeConstructT computeOp) const {
+    // The kernel lives in the enclosing function, so name it after the line in
+    // that function. For code inlined into it, this is the outermost call site
+    // and not the line in the inlined callee.
+    Location loc = acc::unfuseLoc(computeOp->getLoc());
+    while (auto callSiteLoc = dyn_cast<CallSiteLoc>(loc))
+      loc = acc::unfuseLoc(callSiteLoc.getCaller());
+    auto fileLoc = getFileLineColLoc(loc, /*errorOnInvalidLocation=*/false);
+    auto func = computeOp->template getParentOfType<FunctionOpInterface>();
+    if (!fileLoc || !func)
+      return {};
+    return FlatSymbolRefAttr::get(
+        computeOp.getContext(),
+        (func.getName() + Twine(fileLoc->getLine()) + kernelNameSuffix).str());
+  }
+
   const ACCToGPUMappingPolicy &policy;
   DeviceType deviceType;
   const SizedLevelMap &sizedLevelMap;
+  StringRef kernelNameSuffix;
 };
 
 //===----------------------------------------------------------------------===//
@@ -515,7 +545,7 @@ public:
     computePatterns
         .insert<ComputeOpConversion<ParallelOp>, ComputeOpConversion<KernelsOp>,
                 ComputeOpConversion<SerialOp>>(context, policy, deviceType,
-                                               sizedLevelMap);
+                                               sizedLevelMap, kernelNameSuffix);
     if (failed(applyPatternsGreedily(op, std::move(computePatterns))))
       return signalPassFailure();
   }

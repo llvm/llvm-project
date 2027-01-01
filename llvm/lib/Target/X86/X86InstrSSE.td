@@ -1645,7 +1645,7 @@ let Predicates = [HasAVX] in {
 
 let Predicates = [UseSSE2] in {
   def : Pat<(v4i32 (lrint VR128:$src)), (CVTPS2DQrr VR128:$src)>;
-  def : Pat<(v4i32 (lrint (loadv4f32 addr:$src))), (CVTPS2DQrm addr:$src)>;
+  def : Pat<(v4i32 (lrint (memopv4f32 addr:$src))), (CVTPS2DQrm addr:$src)>;
 }
 
 def : InstAlias<"vcvtpd2dqx\t{$src, $dst|$dst, $src}",
@@ -7173,6 +7173,8 @@ def : Pat<(v8i16 (X86extrqi VR128:$src, timm:$len, timm:$idx)),
 def : Pat<(v16i8 (X86insertqi VR128:$src,VR128:$src2, timm:$len, timm:$idx)),
           (INSERTQI VR128:$src,VR128:$src2, timm:$len, timm:$idx)>;
 def : Pat<(v8i16 (X86insertqi VR128:$src,VR128:$src2, timm:$len, timm:$idx)),
+          (INSERTQI VR128:$src,VR128:$src2, timm:$len, timm:$idx)>;
+def : Pat<(v4i32 (X86insertqi VR128:$src,VR128:$src2, timm:$len, timm:$idx)),
           (INSERTQI VR128:$src,VR128:$src2, timm:$len, timm:$idx)>;
 
 // Non-temporal (unaligned) scalar stores.

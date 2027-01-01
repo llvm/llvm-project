@@ -228,7 +228,9 @@ Instruction *InstCombinerImpl::commonCastTransforms(CastInst &CI) {
   Type *Ty = CI.getType();
 
   if (Value *Res =
-          simplifyCastInst(CI.getOpcode(), Src, Ty, SQ.getWithInstruction(&CI)))
+          simplifyCastInst(CI.getOpcode(), Src, Ty,
+                           isa<PossiblyNonNegInst>(CI) && CI.hasNonNeg(),
+                           SQ.getWithInstruction(&CI)))
     return replaceInstUsesWith(CI, Res);
 
   // Try to eliminate a cast of a cast.
@@ -334,9 +336,17 @@ private:
   [[nodiscard]] static bool canAlwaysEvaluateInType(Value *V, Type *Ty);
 
   /// Check if we traversed all the users of the multi-use values we've seen.
-  [[nodiscard]] bool allPendingVisited() const {
-    return llvm::all_of(Pending,
-                        [this](Value *V) { return Visited.contains(V); });
+  [[nodiscard]] bool allUsesVisited() const {
+    return llvm::all_of(MultiUseValues, [this](const Value *V) {
+      return llvm::all_of(V->uses(), [this](const Use &U) {
+        // For most instructions, evaluating them in a different type will
+        // change the type of all operands. This is not the case for select
+        // conditions. Make sure we don't retain an extra use via the select
+        // condition.
+        return Visited.contains(U.getUser()) &&
+               !(isa<SelectInst>(U.getUser()) && U.getOperandNo() == 0);
+      });
+    });
   }
 
   /// A generic wrapper for canEvaluate* recursions to inject visitation
@@ -429,23 +439,10 @@ private:
     // to create a copy of the original %C to be used in foo(%C). Such
     // duplication might be not profitable.
     //
-    // For this reason, we collect all users of the mult-user values and mark
-    // them as "pending" and defer this decision to the very end. When we are
-    // done and and ready to have a positive verdict, we should double-check all
-    // of the pending users and ensure that we visited them. allPendingVisited
-    // predicate checks exactly that.
-    if (!I->hasOneUse()) {
-      for (Use &U : I->uses()) {
-        // For most instructions, evaluating them in a different type will
-        // change the type of all operands. This is not the case for select
-        // conditions. Make sure we don't retain an extra use via the select
-        // condition.
-        if (isa<SelectInst>(U.getUser()) && U.getOperandNo() == 0)
-          return false;
-
-        Pending.push_back(U.getUser());
-      }
-    }
+    // Record multi-use values here. allUsesVisited() checks their uses only
+    // if the entire expression can be evaluated in Ty.
+    if (!I->hasOneUse())
+      MultiUseValues.push_back(I);
 
     SaveAndRestore RestoreDepth(Depth, Depth + 1);
     const bool Result = Pred(V, Ty);
@@ -482,7 +479,7 @@ private:
   SmallDenseMap<Value *, bool, 8> Visited;
 
   /// A list of pending values to check in the end.
-  SmallVector<Value *, 8> Pending;
+  SmallVector<Value *, 8> MultiUseValues;
 };
 
 } // anonymous namespace
@@ -532,7 +529,7 @@ bool TypeEvaluationHelper::canEvaluateTruncated(Value *V, Type *Ty,
   return TYH.canEvaluateTruncatedImpl(V, Ty, IC, CtxI) &&
          // We need to check whether we visited all users of multi-user values,
          // and we have to do it at the very end, outside of the recursion.
-         TYH.allPendingVisited();
+         TYH.allUsesVisited();
 }
 
 bool TypeEvaluationHelper::canEvaluateTruncatedImpl(Value *V, Type *Ty,
@@ -776,11 +773,11 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
 
   Value *VecOp;
   ConstantInt *Cst;
-  const APInt *ShiftAmount = nullptr;
+  uint64_t ShiftAmount = 0;
   if (!match(Src, m_OneUse(m_ExtractElt(m_Value(VecOp), m_ConstantInt(Cst)))) &&
       !match(Src,
              m_OneUse(m_LShr(m_ExtractElt(m_Value(VecOp), m_ConstantInt(Cst)),
-                             m_APInt(ShiftAmount)))))
+                             m_ShiftAmt(ShiftAmount)))))
     return nullptr;
 
   auto *VecOpTy = cast<VectorType>(VecOp->getType());
@@ -809,12 +806,11 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
 
   // Adjust index by the whole number of truncated elements.
   if (ShiftAmount) {
-    // Check shift amount is in range and shifts a whole number of truncated
-    // elements.
-    if (ShiftAmount->uge(SrcBits) || ShiftAmount->urem(DstBits) != 0)
+    // Check that the shift is by a whole number of truncated elements.
+    if (ShiftAmount % DstBits != 0)
       return nullptr;
 
-    uint64_t IdxOfs = ShiftAmount->udiv(DstBits).getZExtValue();
+    uint64_t IdxOfs = ShiftAmount / DstBits;
     // IdxOfs is guaranteed to be less than TruncRatio, so we won't overflow in
     // the adjustment.
     assert(IdxOfs < TruncRatio &&
@@ -1905,7 +1901,7 @@ Instruction *InstCombinerImpl::transformSExtICmp(ICmpInst *Cmp,
 bool TypeEvaluationHelper::canEvaluateSExtd(Value *V, Type *Ty,
                                             unsigned MaxTypeEvalDepth) {
   TypeEvaluationHelper TYH(MaxTypeEvalDepth);
-  return TYH.canEvaluateSExtdImpl(V, Ty) && TYH.allPendingVisited();
+  return TYH.canEvaluateSExtdImpl(V, Ty) && TYH.allUsesVisited();
 }
 
 bool TypeEvaluationHelper::canEvaluateSExtdImpl(Value *V, Type *Ty) {
@@ -2218,10 +2214,13 @@ static Type *getMinimumFPType(Value *V, Type *PreferredTy, InstCombiner &IC) {
     return FPExt->getOperand(0)->getType();
 
   Value *Src;
-  if (match(V, m_IToFP(m_Value(Src))) &&
-      IC.canBeCastedExactlyIntToFP(Src, PreferredTy, isa<SIToFPInst>(V),
-                                   cast<Instruction>(V)))
-    return PreferredTy;
+  if (match(V, m_IToFP(m_Value(Src)))) {
+    auto *I = cast<Instruction>(V);
+    // uitofp nneg is the same as sitofp.
+    bool IsSigned = isa<SIToFPInst>(I) || I->hasNonNeg();
+    if (IC.canBeCastedExactlyIntToFP(Src, PreferredTy, IsSigned, I))
+      return PreferredTy;
+  }
 
   bool PreferBFloat = PreferredTy->getScalarType()->isBFloatTy();
   // If this value is a constant, return the constant in the smallest FP type
@@ -2251,50 +2250,69 @@ bool InstCombiner::canBeCastedExactlyIntToFP(Value *V, Type *FPTy,
                                              const Instruction *CtxI) const {
   Type *SrcTy = V->getType();
   assert(SrcTy->isIntOrIntVectorTy() && "Expected an integer type");
-  int SrcSize = (int)SrcTy->getScalarSizeInBits() - IsSigned;
+  int BitWidth = (int)SrcTy->getScalarSizeInBits();
+  int SrcSize = BitWidth - IsSigned;
   int DestNumSigBits = FPTy->getFPMantissaWidth();
+
+  // Besides having enough significant bits, the destination type must also
+  // have enough exponent range to hold the value; otherwise the cast overflows
+  // to infinity (e.g. sitofp i32 INT_MIN to half).
+  //
+  // A value that fits in an N-bit integer of the cast's signedness has a
+  // magnitude of at most 2^(N-1) (signed) or 2^N - 1 (unsigned), so its highest
+  // set bit is at position N - 1 or lower. If the value is also exactly
+  // representable in terms of significant bits, it is finite in the
+  // destination type iff that position is not above the maximum exponent.
+  int DestMaxExp =
+      APFloat::semanticsMaxExponent(FPTy->getScalarType()->getFltSemantics());
+  auto FitsExponentRange = [DestMaxExp](int NumIntBits) {
+    return NumIntBits - 1 <= DestMaxExp;
+  };
+  bool SrcTyFitsExponentRange = FitsExponentRange(BitWidth);
 
   // Easy case - if the source integer type has less bits than the FP mantissa,
   // then the cast must be exact.
-  if (SrcSize <= DestNumSigBits)
+  if (SrcSize <= DestNumSigBits && SrcTyFitsExponentRange)
     return true;
 
   // Cast from FP to integer and back to FP is independent of the intermediate
-  // integer width because of poison on overflow.
+  // integer width because of poison on overflow. This does not hold for
+  // uitofp (fptosi F), where a negative F becomes a large unsigned value.
   Value *F;
-  if (match(V, m_FPToI(m_Value(F)))) {
-    // If this is uitofp (fptosi F), the source needs an extra bit to avoid
-    // potential rounding of negative FP input values.
+  if (match(V, m_FPToI(m_Value(F))) &&
+      (IsSigned || !match(V, m_FPToSI(m_Value())))) {
+    // The magnitude of fpto[su]i F is not larger than the magnitude of F, so it
+    // is in range if the exponent range of F is not wider than the one of the
+    // destination type.
     int SrcNumSigBits = F->getType()->getFPMantissaWidth();
-    if (!IsSigned && match(V, m_FPToSI(m_Value())))
-      SrcNumSigBits++;
+    bool InRange =
+        SrcTyFitsExponentRange ||
+        APFloat::semanticsMaxExponent(
+            F->getType()->getScalarType()->getFltSemantics()) <= DestMaxExp;
 
     // [su]itofp (fpto[su]i F) --> exact if the source type has less or equal
     // significant bits than the destination (and make sure neither type is
     // weird -- ppc_fp128).
     if (SrcNumSigBits > 0 && DestNumSigBits > 0 &&
-        SrcNumSigBits <= DestNumSigBits)
+        SrcNumSigBits <= DestNumSigBits && InRange)
       return true;
   }
 
-  // Try harder to find if the source integer type has less significant bits.
-  // Compute number of sign bits or determine trailing zeros.
+  // Try harder: compute how many bits an integer of the cast's signedness
+  // needs to hold V, and how many trailing zeros it has.
   KnownBits SrcKnown = computeKnownBits(V, CtxI);
-  int SigBits = (int)SrcTy->getScalarSizeInBits() -
-                SrcKnown.countMinLeadingZeros() -
-                SrcKnown.countMinTrailingZeros();
-  if (SigBits <= DestNumSigBits)
-    return true;
-
-  // For sitofp, the sign maps to the FP sign bit, so only magnitude bits
-  // (BitWidth - NumSignBits) consume mantissa.
-  if (IsSigned) {
-    SigBits = (int)SrcTy->getScalarSizeInBits() - computeNumSignBits(V, CtxI);
-    if (SigBits <= DestNumSigBits)
-      return true;
+  int TrailingZeros = SrcKnown.countMinTrailingZeros();
+  int IntBits, SigBits;
+  if (!IsSigned || SrcKnown.isNonNegative()) {
+    IntBits = SrcKnown.countMaxActiveBits();
+    SigBits = IntBits - TrailingZeros;
+  } else {
+    // For sitofp, the sign maps to the FP sign bit, so only the magnitude
+    // (at most 2^(IntBits - 1)) consumes mantissa.
+    IntBits = ComputeMaxSignificantBits(V, CtxI);
+    SigBits = IntBits - 1 - TrailingZeros;
   }
-
-  return false;
+  return SigBits <= DestNumSigBits && FitsExponentRange(IntBits);
 }
 
 bool InstCombiner::isKnownExactCastIntToFP(CastInst &I) const {
@@ -2303,7 +2321,9 @@ bool InstCombiner::isKnownExactCastIntToFP(CastInst &I) const {
          "Unexpected cast");
   Value *Src = I.getOperand(0);
   Type *FPTy = I.getType();
-  return canBeCastedExactlyIntToFP(Src, FPTy, Opcode == CastInst::SIToFP, &I);
+  // uitofp nneg is the same as sitofp.
+  bool IsSigned = Opcode == CastInst::SIToFP || I.hasNonNeg();
+  return canBeCastedExactlyIntToFP(Src, FPTy, IsSigned, &I);
 }
 
 Instruction *InstCombinerImpl::visitFPTrunc(FPTruncInst &FPT) {
@@ -2332,13 +2352,13 @@ Instruction *InstCombinerImpl::visitFPTrunc(FPTruncInst &FPT) {
     // This is more than comparing the significand widths: the source type may
     // have a larger exponent range (e.g. bfloat has fewer significand bits than
     // half, but a much wider range).
-    auto IsLosslesslyConvertibleToDst = [&](Type *SrcTy) {
+    auto IsLosslesslyConvertible = [](Type *SrcTy, Type *DstTy) {
       return APFloat::isLosslesslyConvertibleTo(
           SrcTy->getScalarType()->getFltSemantics(),
-          Ty->getScalarType()->getFltSemantics(), /*IgnoreNaNs=*/true);
+          DstTy->getScalarType()->getFltSemantics(), /*IgnoreNaNs=*/true);
     };
-    bool OperandsFitDst = IsLosslesslyConvertibleToDst(LHSMinType) &&
-                          IsLosslesslyConvertibleToDst(RHSMinType);
+    bool OperandsFitDst = IsLosslesslyConvertible(LHSMinType, Ty) &&
+                          IsLosslesslyConvertible(RHSMinType, Ty);
 
     // Narrowing recomputes the binop in a smaller type, which can overflow to
     // inf where the wide op was finite. Therefore we can only keep ninf if
@@ -2405,18 +2425,20 @@ Instruction *InstCombinerImpl::visitFPTrunc(FPTruncInst &FPT) {
         // Remainder is straightforward.  Remainder is always exact, so the
         // type of OpI doesn't enter into things at all.  We simply evaluate
         // in whichever source type is larger, then convert to the
-        // destination type.
+        // destination type. The larger source type
+        // (by significand width) must still be able to represent both
+        // operands exactly, which isn't guaranteed (e.g. bfloat vs. half).
         if (SrcWidth == OpWidth)
           break;
-        Value *LHS, *RHS;
-        if (LHSWidth == SrcWidth) {
-           LHS = Builder.CreateFPTrunc(BO->getOperand(0), LHSMinType);
-           RHS = Builder.CreateFPTrunc(BO->getOperand(1), LHSMinType);
-        } else {
-           LHS = Builder.CreateFPTrunc(BO->getOperand(0), RHSMinType);
-           RHS = Builder.CreateFPTrunc(BO->getOperand(1), RHSMinType);
-        }
 
+        Type *EvalTy = LHSWidth == SrcWidth ? LHSMinType : RHSMinType;
+        bool OperandsFitEval = IsLosslesslyConvertible(LHSMinType, EvalTy) &&
+                               IsLosslesslyConvertible(RHSMinType, EvalTy);
+        if (!OperandsFitEval)
+          break;
+
+        Value *LHS = Builder.CreateFPTrunc(BO->getOperand(0), EvalTy);
+        Value *RHS = Builder.CreateFPTrunc(BO->getOperand(1), EvalTy);
         Value *ExactResult = Builder.CreateFRemFMF(LHS, RHS, BO);
         return CastInst::CreateFPCast(ExactResult, Ty);
       }
@@ -2431,8 +2453,22 @@ Instruction *InstCombinerImpl::visitFPTrunc(FPTruncInst &FPT) {
     if (auto *FPMO = dyn_cast<FPMathOperator>(Op))
       FMF &= FPMO->getFastMathFlags();
 
+    // A denormal flushed to +0 does not keep its sign, so if the fptrunc may
+    // flush its input or its result to +0, negating before or after it gives
+    // zeros of different signs.
+    auto MayFlushToPositiveZero = [&]() {
+      const Function &F = *FPT.getFunction();
+      Type *SrcTy = Op->getType()->getScalarType();
+      Type *DstTy = Ty->getScalarType();
+      return F.getDenormalMode(SrcTy->getFltSemantics())
+                 .inputsMayBePositiveZero() ||
+             F.getDenormalMode(DstTy->getFltSemantics())
+                 .outputsMayBePositiveZero();
+    };
+
     // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
-    if (match(Op, m_FNegOrFSubNegZero(m_Value(X)))) {
+    if (match(Op, m_FNegOrFSubNegZero(m_Value(X))) &&
+        (FPT.hasNoSignedZeros() || !MayFlushToPositiveZero())) {
       Value *InnerTrunc = Builder.CreateFPTruncFMF(X, Ty, FMF);
       Value *Neg = Builder.CreateFNegFMF(InnerTrunc, FMF);
       return replaceInstUsesWith(FPT, Neg);

@@ -5772,16 +5772,16 @@ define i64 @atomicrmw_max_i64_monotonic(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0
@@ -5840,16 +5840,16 @@ define i64 @atomicrmw_max_i64_acquire(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0
@@ -5910,16 +5910,16 @@ define i64 @atomicrmw_max_i64_release(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0
@@ -5981,16 +5981,16 @@ define i64 @atomicrmw_max_i64_acq_rel(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0
@@ -6050,16 +6050,16 @@ define i64 @atomicrmw_max_i64_seq_cst(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0
@@ -6118,16 +6118,16 @@ define i64 @atomicrmw_min_i64_monotonic(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a2, a3
 ; CSKY-NEXT:    btsti16 a2, 0
@@ -6186,16 +6186,16 @@ define i64 @atomicrmw_min_i64_acquire(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a2, a3
 ; CSKY-NEXT:    btsti16 a2, 0
@@ -6256,16 +6256,16 @@ define i64 @atomicrmw_min_i64_release(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a2, a3
 ; CSKY-NEXT:    btsti16 a2, 0
@@ -6327,16 +6327,16 @@ define i64 @atomicrmw_min_i64_acq_rel(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a2, a3
 ; CSKY-NEXT:    btsti16 a2, 0
@@ -6396,16 +6396,16 @@ define i64 @atomicrmw_min_i64_seq_cst(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CSKY-NEXT:    cmphs16 l1, a0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 16)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    cmplt16 l0, a1
 ; CSKY-NEXT:    mvcv16 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 16)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 16)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a2, a3
 ; CSKY-NEXT:    btsti16 a2, 0
@@ -6793,17 +6793,17 @@ define i64 @atomicrmw_umin_i64_monotonic(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmphs16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 20)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 20)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    ld16.w a2, (sp, 16)
 ; CSKY-NEXT:    btsti16 a2, 0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 20)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 20)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0
@@ -6865,17 +6865,17 @@ define i64 @atomicrmw_umin_i64_acquire(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmphs16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 20)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 20)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    ld16.w a2, (sp, 16)
 ; CSKY-NEXT:    btsti16 a2, 0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 20)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 20)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0
@@ -6939,17 +6939,17 @@ define i64 @atomicrmw_umin_i64_release(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmphs16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 20)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 20)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    ld16.w a2, (sp, 16)
 ; CSKY-NEXT:    btsti16 a2, 0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 20)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 20)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0
@@ -7014,17 +7014,17 @@ define i64 @atomicrmw_umin_i64_acq_rel(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmphs16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 20)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 20)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    ld16.w a2, (sp, 16)
 ; CSKY-NEXT:    btsti16 a2, 0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 20)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 20)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0
@@ -7087,17 +7087,17 @@ define i64 @atomicrmw_umin_i64_seq_cst(ptr %a, i64 %b) nounwind {
 ; CSKY-NEXT:    st16.w a2, (sp, 16)
 ; CSKY-NEXT:    cmphs16 l0, a1
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 12)
+; CSKY-NEXT:    st16.w a2, (sp, 20)
 ; CSKY-NEXT:    cmpne16 a1, l0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    st16.w a2, (sp, 20)
+; CSKY-NEXT:    st16.w a2, (sp, 12)
 ; CSKY-NEXT:    ld16.w a2, (sp, 16)
 ; CSKY-NEXT:    btsti16 a2, 0
 ; CSKY-NEXT:    mvc32 a2
-; CSKY-NEXT:    ld16.w a3, (sp, 12)
+; CSKY-NEXT:    ld16.w a3, (sp, 20)
 ; CSKY-NEXT:    btsti16 a3, 0
 ; CSKY-NEXT:    mvc32 a3
-; CSKY-NEXT:    ld32.w t0, (sp, 20)
+; CSKY-NEXT:    ld32.w t0, (sp, 12)
 ; CSKY-NEXT:    btsti32 t0, 0
 ; CSKY-NEXT:    movf32 a3, a2
 ; CSKY-NEXT:    btsti16 a3, 0

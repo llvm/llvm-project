@@ -158,6 +158,13 @@ AccFortranObjectViewModel<mlir::acc::UnwrapPrivateOp>::getViewSource(
   return mlir::cast<mlir::acc::UnwrapPrivateOp>(op).getViewSource();
 }
 
+template <>
+mlir::Value AccFortranObjectViewModel<mlir::acc::MappedValueOp>::getViewSource(
+    mlir::Operation *op, mlir::OpResult resultView) const {
+  detail::verifyFortranObjectViewResult(op, resultView);
+  return mlir::cast<mlir::acc::MappedValueOp>(op).getVar();
+}
+
 static fir::StoredSource valueOf(mlir::OpOperand &operand) {
   return {fir::StoredSourceKind::Operand, &operand, {}};
 }
