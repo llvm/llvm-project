@@ -4,6 +4,7 @@ if(FLANG_INCLUDE_TESTS)
   set(test_libs
     FIRTestAnalysis
     FIRTestOpenACCInterfaces
+    FIRTestTransforms
     MLIROpenACCTestPasses
     MLIRTestIR
     )
