@@ -154,6 +154,7 @@ libclc_add_sources(${LIBCLC_CLC_TARGET} FILES
   math/clc_rootn.cl
   math/clc_round.cl
   math/clc_rsqrt.cl
+  math/clc_rsqrt_fast.cl
   math/clc_sin.cl
   math/clc_sincos.cl
   math/clc_sincospi.cl
@@ -225,6 +226,7 @@ libclc_set_source_options(-fapprox-func
   math/clc_native_tan.cl
   math/clc_div_fast.cl
   math/clc_recip_fast.cl
+  math/clc_rsqrt_fast.cl
   math/clc_sqrt_fast.cl
 )
 
