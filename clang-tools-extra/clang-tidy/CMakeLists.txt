@@ -20,7 +20,7 @@ add_clang_library(clangTidy STATIC
   NoLintDirectiveHandler.cpp
 
   PRECOMPILE_HEADERS
-  [["pch.h"]]
+  "${CMAKE_CURRENT_SOURCE_DIR}/pch.h"
 
   DEPENDS
   ClangSACheckers

@@ -6,12 +6,11 @@
 //
 //===----------------------------------------------------------------------===//
 ///
-/// Precompiled header for clangTidy, reused by the check modules.
-///
-/// Every check includes ClangTidyCheck.h. Do not add headers that only some
-/// checks need, as this would hide missing includes.
+/// Precompiled header for clangTidy and check modules.
 ///
 //===----------------------------------------------------------------------===//
 
 #include "ClangTidyCheck.h"
+#include "clang/Lex/Lexer.h"
+#include "clang/Lex/Preprocessor.h"
 #include "llvm/Support/pch.h"
