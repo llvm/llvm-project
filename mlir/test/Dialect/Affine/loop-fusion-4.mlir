@@ -1014,3 +1014,127 @@ func.func @producer_store_under_affine_parallel() {
   }
   return
 }
+
+// -----
+
+// The tests below check that a slice isn't placed where its instances would
+// overwrite, or read, what the destination nest's stores write.
+
+// The source initializes all the columns of row %i. Fused inside the
+// destination's %i1 loop, it would be run again for every column, zeroing out
+// the columns already reduced. It can only be fused inside %i0.
+
+// PRODUCER-CONSUMER-LABEL: func @slice_overwrites_dst_store
+// PRODUCER-CONSUMER:       affine.for %{{.*}} = 0 to 2 {
+// PRODUCER-CONSUMER-NEXT:    affine.store %{{.*}}, %{{.*}}[%{{.*}}, 0]
+// PRODUCER-CONSUMER-NEXT:    affine.store %{{.*}}, %{{.*}}[%{{.*}}, 1]
+// PRODUCER-CONSUMER-NEXT:    affine.store %{{.*}}, %{{.*}}[%{{.*}}, 2]
+// PRODUCER-CONSUMER-NEXT:    affine.for %{{.*}} = 0 to 3 {
+// PRODUCER-CONSUMER-NEXT:      affine.for %{{.*}} = 0 to 4 {
+// PRODUCER-CONSUMER:       return
+func.func @slice_overwrites_dst_store(%a: memref<2x3x4xi32>, %out: memref<2x3xi32>) {
+  %z = arith.constant 0 : i32
+  affine.for %i = 0 to 2 {
+    affine.store %z, %out[%i, 0] : memref<2x3xi32>
+    affine.store %z, %out[%i, 1] : memref<2x3xi32>
+    affine.store %z, %out[%i, 2] : memref<2x3xi32>
+  }
+  affine.for %i0 = 0 to 2 {
+    affine.for %i1 = 0 to 3 {
+      affine.for %i2 = 0 to 4 {
+        %0 = affine.load %a[%i0, %i1, %i2] : memref<2x3x4xi32>
+        %1 = affine.load %out[%i0, %i1] : memref<2x3xi32>
+        %2 = arith.addi %0, %1 : i32
+        affine.store %2, %out[%i0, %i1] : memref<2x3xi32>
+      }
+    }
+  }
+  return
+}
+
+// -----
+
+// Here the slice is a function of %i1 but not of %i0: it initializes column
+// %i1 of both rows. There is no depth at which it doesn't zero out what an
+// earlier iteration of %i0 has reduced.
+
+// PRODUCER-CONSUMER-LABEL: func @slice_overwrites_dst_store_outer_loop
+// PRODUCER-CONSUMER:       affine.for %{{.*}} = 0 to 3 {
+// PRODUCER-CONSUMER-NEXT:    affine.store %{{.*}}, %{{.*}}[0, %{{.*}}]
+// PRODUCER-CONSUMER-NEXT:    affine.store %{{.*}}, %{{.*}}[1, %{{.*}}]
+// PRODUCER-CONSUMER-NEXT:  }
+// PRODUCER-CONSUMER-NEXT:  affine.for %{{.*}} = 0 to 2 {
+// PRODUCER-CONSUMER-NEXT:    affine.for %{{.*}} = 0 to 3 {
+// PRODUCER-CONSUMER-NEXT:      affine.for %{{.*}} = 0 to 4 {
+// PRODUCER-CONSUMER-NEXT:        affine.load
+func.func @slice_overwrites_dst_store_outer_loop(%a: memref<2x3x4xi32>, %out: memref<2x3xi32>) {
+  %z = arith.constant 0 : i32
+  affine.for %c = 0 to 3 {
+    affine.store %z, %out[0, %c] : memref<2x3xi32>
+    affine.store %z, %out[1, %c] : memref<2x3xi32>
+  }
+  affine.for %i0 = 0 to 2 {
+    affine.for %i1 = 0 to 3 {
+      affine.for %i2 = 0 to 4 {
+        %0 = affine.load %a[%i0, %i1, %i2] : memref<2x3x4xi32>
+        %1 = affine.load %out[%i0, %i1] : memref<2x3xi32>
+        %2 = arith.addi %0, %1 : i32
+        affine.store %2, %out[%i0, %i1] : memref<2x3xi32>
+      }
+    }
+  }
+  return
+}
+
+// -----
+
+// The source reads %A[0] in all of its iterations, and the destination writes
+// it in its first one. Fused, the source would read the new value from the
+// second iteration on.
+
+// PRODUCER-CONSUMER-LABEL: func @slice_reads_dst_store
+// PRODUCER-CONSUMER:       affine.for %{{.*}} = 0 to 8 {
+// PRODUCER-CONSUMER-NEXT:    affine.load %{{.*}}[0]
+// PRODUCER-CONSUMER-NEXT:    affine.store
+// PRODUCER-CONSUMER-NEXT:  }
+// PRODUCER-CONSUMER-NEXT:  affine.for %{{.*}} = 0 to 8 {
+// PRODUCER-CONSUMER-NEXT:    affine.load
+func.func @slice_reads_dst_store(%A: memref<8xi32>, %B: memref<8xi32>) {
+  %c = arith.constant 1 : i32
+  affine.for %i = 0 to 8 {
+    %0 = affine.load %A[0] : memref<8xi32>
+    affine.store %0, %B[%i] : memref<8xi32>
+  }
+  affine.for %i0 = 0 to 8 {
+    %1 = affine.load %B[%i0] : memref<8xi32>
+    %2 = arith.addi %1, %c : i32
+    affine.store %2, %A[%i0] : memref<8xi32>
+  }
+  return
+}
+
+// -----
+
+// The source is run again for every iteration of %i1 here as well, and the
+// destination writes to the memref the source writes to, but never to the
+// elements the source writes: the fusion is valid.
+
+// PRODUCER-CONSUMER-LABEL: func @slice_replicated_without_conflict
+// PRODUCER-CONSUMER:       affine.for %{{.*}} = 0 to 8 {
+// PRODUCER-CONSUMER-NEXT:    affine.for %{{.*}} = 1 to 4 {
+// PRODUCER-CONSUMER-NEXT:      affine.store %{{.*}}, %{{.*}}[%{{.*}}, 0]
+// PRODUCER-CONSUMER-NEXT:      affine.load %{{.*}}[%{{.*}}, 0]
+// PRODUCER-CONSUMER-NEXT:      affine.store %{{.*}}, %{{.*}}[%{{.*}}, %{{.*}}]
+func.func @slice_replicated_without_conflict(%A: memref<8x4xi32>) {
+  %c = arith.constant 1 : i32
+  affine.for %i = 0 to 8 {
+    affine.store %c, %A[%i, 0] : memref<8x4xi32>
+  }
+  affine.for %i0 = 0 to 8 {
+    affine.for %i1 = 1 to 4 {
+      %0 = affine.load %A[%i0, 0] : memref<8x4xi32>
+      affine.store %0, %A[%i0, %i1] : memref<8x4xi32>
+    }
+  }
+  return
+}
