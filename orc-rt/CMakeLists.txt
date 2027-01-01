@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.31.0)
 
 set(LLVM_COMMON_CMAKE_UTILS ${CMAKE_CURRENT_SOURCE_DIR}/../cmake)
 include(${LLVM_COMMON_CMAKE_UTILS}/Modules/CMakePolicy.cmake
-  NO_POLICY_SCOPE)
+  NO_POLICY_SCOPE OPTIONAL)
 
 project(OrcRT LANGUAGES C CXX ASM)
 
@@ -43,7 +43,12 @@ set(ORC_RT_BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR})
 
 # --- Build components ---
 option(ORC_RT_INCLUDE_DOCS "Build the ORC-RT documentation." ON)
-option(ORC_RT_INCLUDE_TESTS "Build ORC-RT tests." ${LLVM_INCLUDE_TESTS})
+if(DEFINED LLVM_INCLUDE_TESTS)
+  set(_orc_rt_include_tests_default ${LLVM_INCLUDE_TESTS})
+else()
+  set(_orc_rt_include_tests_default ON)
+endif()
+option(ORC_RT_INCLUDE_TESTS "Build ORC-RT tests." ${_orc_rt_include_tests_default})
 
 # --- Build behavior ---
 option(ORC_RT_ENABLE_ASSERTIONS "Enable assertions independent of build mode." ON)
@@ -186,5 +191,8 @@ add_subdirectory(lib)
 add_subdirectory(tools)
 
 if(ORC_RT_INCLUDE_TESTS)
+  if(NOT COMMAND add_lit_testsuite)
+    enable_testing()
+  endif()
   add_subdirectory(test)
 endif()

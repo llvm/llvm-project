@@ -35,6 +35,20 @@ The basic steps needed to build orc-rt are:
 
    * ``make install-orc-rt`` --- Will install the libraries and the headers
 
+## Standalone build (without LLVM)
+
+``orc-rt`` can also be configured directly without the ``runtimes/`` wrapper
+or an LLVM build:
+
+* ``cmake -G Ninja -S <llvm-monorepo>/orc-rt -B build``
+* ``ninja -C build`` --- builds the runtime libraries, ``ogre``, and unit tests
+* ``ninja -C build check-orc-rt-unit`` --- runs the unit tests via CTest
+
+In standalone mode, unit tests build GTest from ``ORC_RT_GTEST_SOURCE_DIR``
+(defaulting to ``../third-party/unittest`` when present) or locate an external
+installation via ``find_package(GTest)`` when ``ORC_RT_USE_EXTERNAL_GTEST=ON``
+(or when ``../third-party/unittest`` is absent).
+
 ## CMake Options
 
 Here are some of the CMake variables that are used often, along with a
@@ -52,6 +66,17 @@ CMake docs or execute ``cmake --help-variable VARIABLE_NAME``.
 
 **CMAKE_CXX_COMPILER**:STRING
   The C++ compiler to use when building and testing orc-rt.
+
+**RUNTIMES_GTEST_SOURCE_DIR**:PATH
+  GTest and GMock sources that the unit tests build for the runtime's target,
+  laid out as LLVM's ``third-party/unittest``, which is the default. The unit
+  tests need no GTest from the LLVM build, and the other runtimes share the
+  setting.
+
+**RUNTIMES_USE_EXTERNAL_GTEST**:BOOL
+  When ``ON``, locate a pre-installed GTest/GMock via ``find_package(GTest)``
+  (controlled by ``GTest_DIR`` or ``CMAKE_PREFIX_PATH``) instead of building
+  from ``RUNTIMES_GTEST_SOURCE_DIR``.
 
 ## orc-rt specific options
 
