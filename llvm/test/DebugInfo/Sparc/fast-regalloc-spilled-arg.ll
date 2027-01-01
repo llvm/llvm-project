@@ -3,10 +3,12 @@
 
 ; rustc describes an argument passed by reference with #dbg_declare on the
 ; incoming pointer. The pointer is live out of the entry block, so the fast
-; register allocator spills it right after its def. Every DBG_VALUE for the
-; argument after that spill must use the stack slot: one left on %i0 would
-; override the spill's DBG_VALUE, and %i0 is clobbered by the GOT setup
-; before the branch, leaving a hole in the location list.
+; register allocator spills it right after its def.
+;
+; In foo nothing reads %i0 after the spill, so every DBG_VALUE for the
+; argument after the spill must use the stack slot: one left on %i0 would
+; override the spill's DBG_VALUE, and %i0 is clobbered by the GOT setup before
+; the branch, leaving a hole in the location list.
 
 ; CHECK-LABEL: name: foo
 ; CHECK:       DBG_VALUE $i0, 0, ![[A:[0-9]+]], !DIExpression()
@@ -15,6 +17,19 @@
 ; CHECK-NOT:   DBG_VALUE {{.*}}$i0, 0, ![[A]],
 ; CHECK:       GETPCX
 ; CHECK-NOT:   DBG_VALUE {{.*}}$i0, 0, ![[A]],
+; CHECK:       BPXCC
+
+; In bar the entry block still reads the pointer from %i0 after the spill, so
+; the DBG_VALUE keeps %i0 until that read, and the stack slot describes the
+; argument from there on.
+
+; CHECK-LABEL: name: bar
+; CHECK:       STXri %stack.[[SLOT:[0-9]+]], 0, $i0
+; CHECK-NEXT:  DBG_VALUE %stack.[[SLOT]], 0, ![[B:[0-9]+]], !DIExpression(DW_OP_deref)
+; CHECK-NEXT:  DBG_VALUE renamable $i0, 0, ![[B]], !DIExpression()
+; CHECK-NOT:   DBG_VALUE
+; CHECK:       renamable $i0 = LDXrr renamable $i0, $g0
+; CHECK-NEXT:  DBG_VALUE %stack.[[SLOT]], 0, ![[B]], !DIExpression(DW_OP_deref)
 ; CHECK:       BPXCC
 
 @g = external global i64
@@ -35,6 +50,23 @@ out:
   ret i64 %x, !dbg !18
 }
 
+define i64 @bar(ptr %a, i64 %i) !dbg !20 {
+entry:
+    #dbg_declare(ptr %a, !21, !DIExpression(), !22)
+  %v0 = load i64, ptr %a, align 8, !dbg !23
+  %c = icmp ult i64 %i, %v0, !dbg !23
+  br i1 %c, label %in, label %out, !dbg !23
+
+in:
+  %p = getelementptr inbounds i64, ptr %a, i64 %i, !dbg !23
+  %v = load i64, ptr %p, align 8, !dbg !23
+  ret i64 %v, !dbg !24
+
+out:
+  %x = load i64, ptr @g, align 8, !dbg !23
+  ret i64 %x, !dbg !24
+}
+
 !llvm.dbg.cu = !{!0}
 !llvm.module.flags = !{!3, !4}
 
@@ -52,3 +84,8 @@ out:
 !16 = !DILocation(line: 3, scope: !10)
 !17 = !DILocation(line: 4, column: 9, scope: !10)
 !18 = !DILocation(line: 4, column: 2, scope: !10)
+!20 = distinct !DISubprogram(name: "bar", scope: !1, file: !1, line: 6, type: !9, scopeLine: 6, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !{})
+!21 = !DILocalVariable(name: "a", arg: 1, scope: !20, file: !1, line: 6, type: !6)
+!22 = !DILocation(line: 6, scope: !20)
+!23 = !DILocation(line: 7, column: 9, scope: !20)
+!24 = !DILocation(line: 7, column: 2, scope: !20)
