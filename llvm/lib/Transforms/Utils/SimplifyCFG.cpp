@@ -1644,6 +1644,19 @@ static bool areIdenticalUpToCommutativity(const Instruction *I1,
   return false;
 }
 
+// A sign extension can refine a nonnegative zero extension
+// when both instructions extend the same value to the same type.
+static bool areSExtAndNonNegZExt(const Instruction *I1,
+                                const Instruction *I2) {
+  if (!isa<SExtInst>(I1))
+    std::swap(I1, I2);
+
+  const auto *ZExt = dyn_cast<ZExtInst>(I2);
+  return isa<SExtInst>(I1) && ZExt && ZExt->hasNonNeg() &&
+         I1->getOperand(0) == ZExt->getOperand(0) &&
+         I1->getType() == ZExt->getType();
+}
+
 /// If the target supports conditional faulting,
 /// we look for the following pattern:
 /// \code
@@ -1930,6 +1943,13 @@ bool SimplifyCFGOpt::hoistCommonCodeFromSuccessors(Instruction *TI,
     for (auto &SuccIter : OtherSuccIterRange)
       OtherInsts.push_back(&*SuccIter);
 
+    bool HoistMixedExt =
+        !AllInstsEqOnly && !AllInstsAreIdentical &&
+        OtherInsts.size() == 1 &&
+        areSExtAndNonNegZExt(I1, OtherInsts.front()) &&
+        MMRAMetadata(*I1) == MMRAMetadata(*OtherInsts.front());
+    AllInstsAreIdentical |= HoistMixedExt;
+
     // If we are hoisting the terminator instruction, don't move one (making a
     // broken BB), instead clone it, and remove BI.
     if (HasTerminator) {
@@ -1974,7 +1994,13 @@ bool SimplifyCFGOpt::hoistCommonCodeFromSuccessors(Instruction *TI,
     }
 
     if (AllInstsAreIdentical) {
-      BB1ItrPair.first++;
+      for (auto &Pair : SuccIterPairs)
+        ++Pair.first;
+
+      // Always retain the sign extension when hoisting mixed extensions.
+      if (HoistMixedExt && isa<ZExtInst>(I1))
+        std::swap(I1, OtherInsts.front());
+
       // For a normal instruction, we just move one to right before the
       // branch, then replace all uses of the other with the first.  Finally,
       // we remove the now redundant second instruction.
@@ -1983,8 +2009,7 @@ bool SimplifyCFGOpt::hoistCommonCodeFromSuccessors(Instruction *TI,
       // and leave any that were not hoisted behind (by calling moveBefore
       // rather than moveBeforePreserving).
       I1->moveBefore(TI->getIterator());
-      for (auto &SuccIter : OtherSuccIterRange) {
-        Instruction *I2 = &*SuccIter++;
+      for (Instruction *I2 : OtherInsts) {
         assert(I2 != I1);
         if (!I2->use_empty())
           I2->replaceAllUsesWith(I1);
