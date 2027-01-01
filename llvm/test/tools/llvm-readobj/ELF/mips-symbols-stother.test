@@ -18,11 +18,19 @@
 # MIPS-LLVM-NEXT:  STO_MIPS_MIPS16 (0xF0)
 # MIPS-LLVM-NEXT:]
 
-#      MIPS-GNU:Symbol table '.symtab' contains 3 entries:
+## GNU style uses the names GNU readelf prints, and a number for the others.
+#      MIPS-GNU:Symbol table '.symtab' contains 10 entries:
 # MIPS-GNU-NEXT:  Num:    Value  Size Type    Bind   Vis                    Ndx Name
 # MIPS-GNU-NEXT:    0: 00000000     0 NOTYPE  LOCAL  DEFAULT                UND
 # MIPS-GNU-NEXT:    1: 00000000     0 NOTYPE  LOCAL  DEFAULT [<other: 0xac>] UND foo
-# MIPS-GNU-NEXT:    2: 00000000     0 NOTYPE  LOCAL  DEFAULT [<other: 0xf0>] UND bar
+# MIPS-GNU-NEXT:    2: 00000000     0 NOTYPE  LOCAL  DEFAULT [MIPS16]       UND bar
+# MIPS-GNU-NEXT:    3: 00000000     0 NOTYPE  LOCAL  DEFAULT [OPTIONAL]     UND opt
+# MIPS-GNU-NEXT:    4: 00000000     0 NOTYPE  LOCAL  DEFAULT [MIPS PLT]     UND plt
+# MIPS-GNU-NEXT:    5: 00000000     0 NOTYPE  LOCAL  DEFAULT [MIPS PIC]     UND pic
+# MIPS-GNU-NEXT:    6: 00000000     0 NOTYPE  LOCAL  DEFAULT [MICROMIPS]    UND mm
+# MIPS-GNU-NEXT:    7: 00000000     0 NOTYPE  LOCAL  DEFAULT [MICROMIPS, MIPS PIC] UND mmpic
+# MIPS-GNU-NEXT:    8: 00000000     0 NOTYPE  LOCAL  PROTECTED [MIPS16]     UND prot16
+# MIPS-GNU-NEXT:    9: 00000000     0 NOTYPE  LOCAL  DEFAULT [<other: 0x28>] UND pltpic
 
 # MIPS-JSON:      "Name": "foo",
 # MIPS-JSON:      "Other": {
@@ -71,3 +79,18 @@ Symbols:
 ## with STO_MIPS_PIC (0x20) and STO_MIPS_MICROMIPS (0x80).
   - Name: bar
     Other: [ STO_MIPS_MIPS16 ]
+## The values GNU readelf has names for, and one it does not.
+  - Name: opt
+    Other: [ STO_MIPS_OPTIONAL ]
+  - Name: plt
+    Other: [ STO_MIPS_PLT ]
+  - Name: pic
+    Other: [ STO_MIPS_PIC ]
+  - Name: mm
+    Other: [ STO_MIPS_MICROMIPS ]
+  - Name: mmpic
+    Other: [ STO_MIPS_MICROMIPS, STO_MIPS_PIC ]
+  - Name: prot16
+    Other: [ STV_PROTECTED, STO_MIPS_MIPS16 ]
+  - Name: pltpic
+    Other: [ STO_MIPS_PLT, STO_MIPS_PIC ]

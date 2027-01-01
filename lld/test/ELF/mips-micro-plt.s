@@ -21,8 +21,8 @@
 
 # CHECK: Symbol table '.symtab'
 # CHECK:    Num:    Value  Size Type    Bind   Vis                    Ndx Name
-# CHECK:      1: 00020210     0 NOTYPE  LOCAL  HIDDEN [<other: 0x82>]   8 foo
-# CHECK:      4: 00020200     0 NOTYPE  GLOBAL DEFAULT [<other: 0x80>]   8 __start
+# CHECK:      1: 00020210     0 NOTYPE  LOCAL  HIDDEN [MICROMIPS]   8 foo
+# CHECK:      4: 00020200     0 NOTYPE  GLOBAL DEFAULT [MICROMIPS]   8 __start
 # CHECK:      5: 00020320     0 FUNC    GLOBAL DEFAULT [<other: 0x88>] UND foo0
 
 # CHECK: Primary GOT:

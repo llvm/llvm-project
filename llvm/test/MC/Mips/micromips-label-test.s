@@ -162,12 +162,12 @@ restored_micro:
 reset:
  nop
 
-# MODE-DAG: NOTYPE GLOBAL DEFAULT [<other: 0x80>] {{[0-9]+}} initial
+# MODE-DAG: NOTYPE GLOBAL DEFAULT [MICROMIPS] {{[0-9]+}} initial
 # MODE-DAG: NOTYPE GLOBAL DEFAULT {{[0-9]+}} normal
-# MODE-DAG: NOTYPE GLOBAL DEFAULT [<other: 0x80>] {{[0-9]+}} nested
+# MODE-DAG: NOTYPE GLOBAL DEFAULT [MICROMIPS] {{[0-9]+}} nested
 # MODE-DAG: NOTYPE GLOBAL DEFAULT {{[0-9]+}} restored_normal
-# MODE-DAG: NOTYPE GLOBAL DEFAULT [<other: 0x80>] {{[0-9]+}} restored_micro
-# MODE-DAG: NOTYPE GLOBAL DEFAULT [<other: 0x80>] {{[0-9]+}} reset
+# MODE-DAG: NOTYPE GLOBAL DEFAULT [MICROMIPS] {{[0-9]+}} restored_micro
+# MODE-DAG: NOTYPE GLOBAL DEFAULT [MICROMIPS] {{[0-9]+}} reset
 
 # Data in an executable section must not inherit the next instruction's mode.
 .globl bytes, space, fill, word, after_data, before_section, in_section
@@ -196,9 +196,9 @@ in_section:
 # MODE-DAG: NOTYPE GLOBAL DEFAULT {{[0-9]+}} space
 # MODE-DAG: NOTYPE GLOBAL DEFAULT {{[0-9]+}} fill
 # MODE-DAG: NOTYPE GLOBAL DEFAULT {{[0-9]+}} word
-# MODE-DAG: NOTYPE GLOBAL DEFAULT [<other: 0x80>] {{[0-9]+}} after_data
+# MODE-DAG: NOTYPE GLOBAL DEFAULT [MICROMIPS] {{[0-9]+}} after_data
 # MODE-DAG: NOTYPE GLOBAL DEFAULT {{[0-9]+}} before_section
-# MODE-DAG: NOTYPE GLOBAL DEFAULT [<other: 0x80>] {{[0-9]+}} in_section
+# MODE-DAG: NOTYPE GLOBAL DEFAULT [MICROMIPS] {{[0-9]+}} in_section
 
 # Aliases inherit the target's ISA flags, independently of the current mode.
 # Visibility is not part of getOther() and must not be copied to the alias.
@@ -215,5 +215,5 @@ mips16_function:
 mips16_alias = mips16_function
 
 # MODE-DAG: FUNC GLOBAL DEFAULT {{[0-9]+}} standard_alias
-# MODE-DAG: FUNC GLOBAL DEFAULT [<other: 0x80>] {{[0-9]+}} micro_alias
-# MODE-DAG: FUNC GLOBAL DEFAULT [<other: 0xf0>] {{[0-9]+}} mips16_alias
+# MODE-DAG: FUNC GLOBAL DEFAULT [MICROMIPS] {{[0-9]+}} micro_alias
+# MODE-DAG: FUNC GLOBAL DEFAULT [MIPS16] {{[0-9]+}} mips16_alias
