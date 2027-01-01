@@ -283,6 +283,7 @@ class CheckRunner:
             + [
                 f"--checks=-*,{self.check_name}",
             ]
+            + (["--allow-compilation-errors"] if self.expect_clang_tidy_error else [])
             + self.clang_tidy_extra_args
             + ["--"]
             + self.clang_extra_args

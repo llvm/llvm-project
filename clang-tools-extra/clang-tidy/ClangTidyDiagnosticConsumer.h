@@ -218,6 +218,12 @@ public:
   // enabled with `--experimental-custom-checks`
   bool canExperimentalCustomChecks() const { return ExperimentalCustomChecks; }
 
+  void setAllowCompilationErrors(bool Allow) { AllowCompilationErrors = Allow; }
+  bool getAllowCompilationErrors() const { return AllowCompilationErrors; }
+
+  void markCurrentFileSkipped();
+  ArrayRef<std::string> getSkippedFiles() const { return SkippedFiles; }
+
   void setSelfContainedDiags(bool Value) { SelfContainedDiags = Value; }
 
   bool areDiagsSelfContained() const { return SelfContainedDiags; }
@@ -267,6 +273,8 @@ private:
   bool AllowEnablingAnalyzerAlphaCheckers;
   bool EnableModuleHeadersParsing;
   bool ExperimentalCustomChecks;
+  bool AllowCompilationErrors = false;
+  SmallVector<std::string> SkippedFiles;
 
   bool SelfContainedDiags = false;
 

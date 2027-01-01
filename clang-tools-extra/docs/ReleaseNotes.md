@@ -63,6 +63,11 @@ infrastructure are described first, followed by tool-specific sections.
 - The hidden `-dataflow-log` option has been replaced by the `CLANG_DATAFLOW_LOG` environment variable.
   `CLANG_DATAFLOW_LOG=-` writes a textual dataflow log to stderr, and `CLANG_DATAFLOW_LOG=<dir>` writes HTML logs under `<dir>`.
 
+- {program}`clang-tidy` no longer runs checks on files with compiler errors, as
+  this can lead to false positives and crashes. Added the
+  `--allow-compilation-errors` option to restore the previous behavior.
+  {program}`clangd` is not affected and still can run {program}`clang-tidy` on malformed files.
+
 ### Improvements to clangd
 
 #### Inlay hints

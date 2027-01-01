@@ -450,6 +450,22 @@ TEST(DiagnosticsTest, ClangTidyEOF) {
                 diagSource(Diag::ClangTidy), diagName("llvm-include-order")))));
 }
 
+TEST(DiagnosticsTest, ClangTidyRunsDespiteCompilationErrors) {
+  if (!CLANGD_TIDY_CHECKS)
+    GTEST_SKIP();
+  Annotations Test(R"cpp(
+    $typedef[[typedef int INT]];
+    $error[[unknown_type]] Var; // error-ok
+  )cpp");
+  auto TU = TestTU::withCode(Test.code());
+  TU.ClangTidyProvider = addTidyChecks("modernize-use-using");
+  EXPECT_THAT(
+      TU.build().getDiagnostics(),
+      UnorderedElementsAre(
+          Diag(Test.range("typedef"), "use 'using' instead of 'typedef'"),
+          Diag(Test.range("error"), "unknown type name 'unknown_type'")));
+}
+
 TEST(DiagnosticsTest, ClangTidyStaticInitializationCycleInitInInclude) {
   auto TU = TestTU::withCode(R"cpp(
     extern int X;
