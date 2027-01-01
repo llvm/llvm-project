@@ -66,6 +66,7 @@
 #include <cassert>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -895,7 +896,8 @@ shouldPartialUnroll(const unsigned LoopSize, const unsigned TripCount,
 }
 
 static unsigned
-shouldRuntimeUnroll(Loop *L, unsigned MaxTripCount, unsigned TripMultiple,
+shouldRuntimeUnroll(Loop *L, const TargetTransformInfo &TTI,
+                    unsigned MaxTripCount, unsigned TripMultiple,
                     const UnrollCostEstimator &UCE,
                     const UnrollPragmaInfo &PInfo, const ScalarOptions &Opts,
                     TargetTransformInfo::UnrollingPreferences &UP) {
@@ -958,6 +960,26 @@ shouldRuntimeUnroll(Loop *L, unsigned MaxTripCount, unsigned TripMultiple,
 
   if (MaxTripCount && Count > MaxTripCount)
     Count = MaxTripCount;
+
+  if (!UP.RuntimeUnrollMultiExit && Count != 0 && TripMultiple % Count != 0) {
+    if (auto MaxCount = getRuntimeUnrollMultiExitMaxCount(L, &TTI);
+        MaxCount && Count > *MaxCount) {
+      // Either reduce Count to satisfy the multi-exit limit and keep the
+      // remainder or reduce it to a divisor of the trip multiple, which needs
+      // no remainder and so it's not subject to the limit. Pick the larger.
+      unsigned CappedCount = llvm::bit_floor(*MaxCount);
+      unsigned NoRemainderCount = std::gcd(Count, TripMultiple);
+      unsigned NewCount = std::max(CappedCount, NoRemainderCount);
+      LLVM_DEBUG(dbgs().indent(2)
+                 << "Multi-exit loop: reducing unroll count from " << Count
+                 << " to " << NewCount << ".\n");
+      Count = NewCount;
+      // Profitability of the non-latch exit has been decided here, so the
+      // remainder generation does not need to check it again.
+      if (TripMultiple % Count != 0)
+        UP.RuntimeUnrollMultiExit = true;
+    }
+  }
 
   if (Count < 2)
     Count = 0;
@@ -1104,8 +1126,8 @@ unsigned llvm::computeUnrollCount(
 
   // 7th priority is runtime unrolling.
   LLVM_DEBUG(dbgs().indent(1) << "Trying runtime unroll...\n");
-  return shouldRuntimeUnroll(L, MaxTripCount, TripMultiple, UCE, PInfo, Opts,
-                             UP);
+  return shouldRuntimeUnroll(L, TTI, MaxTripCount, TripMultiple, UCE, PInfo,
+                             Opts, UP);
 }
 
 static LoopUnrollResult
