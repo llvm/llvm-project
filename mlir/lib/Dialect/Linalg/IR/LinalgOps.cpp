@@ -1026,14 +1026,21 @@ struct FoldFillWithCopy : OpRewritePattern<linalg::CopyOp> {
   LogicalResult matchAndRewrite(linalg::CopyOp copyOp,
                                 PatternRewriter &rewriter) const override {
     if (auto fillOp = copyOp.getInputs().front().getDefiningOp<FillOp>()) {
+      // Fold only if the copy keeps the element type. The fill value has the
+      // input element type, so a converting copy would need a cast first.
+      if (getElementTypeOrSelf(copyOp.getInputs().front()) !=
+          getElementTypeOrSelf(copyOp.getOutputs().front()))
+        return failure();
       rewriter.replaceOpWithNewOp<FillOp>(copyOp, copyOp.getResultTypes(),
                                           fillOp.getInputs(),
                                           copyOp.getOutputs());
       return success();
     }
     if (auto fillOp = copyOp.getOutputs().front().getDefiningOp<FillOp>()) {
-      rewriter.replaceOpWithNewOp<linalg::CopyOp>(copyOp, copyOp.getInputs(),
-                                                  fillOp.getOutputs());
+      // Only change the destination, so attributes such as `cast` are kept.
+      rewriter.modifyOpInPlace(copyOp, [&] {
+        copyOp.getOutputsMutable().assign(fillOp.getOutputs());
+      });
       return success();
     }
     return failure();

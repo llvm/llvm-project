@@ -1463,6 +1463,36 @@ func.func @canonicalize_fill_to_copy_dest(%arg0 : tensor<?x?xf32>, %arg1 : tenso
 
 // -----
 
+// The fold must keep the `cast` attribute, which selects zero-extension.
+
+// CHECK-LABEL: func @canonicalize_fill_to_copy_dest_cast_unsigned(
+//  CHECK-SAME:     %[[ARG0:[a-zA-Z0-9]+]]: tensor<4xi8>
+//  CHECK-SAME:     %[[ARG1:[a-zA-Z0-9]+]]: tensor<4xi32>
+//   CHECK-NOT:   linalg.fill
+//       CHECK:   linalg.copy {cast = #linalg.type_fn<cast_unsigned>} ins(%[[ARG0]] : tensor<4xi8>) outs(%[[ARG1]] : tensor<4xi32>)
+func.func @canonicalize_fill_to_copy_dest_cast_unsigned(%arg0 : tensor<4xi8>, %arg1 : tensor<4xi32>, %val : i32) -> tensor<4xi32> {
+  %fill = linalg.fill ins(%val : i32) outs(%arg1 : tensor<4xi32>) -> tensor<4xi32>
+  %copy = linalg.copy {cast = #linalg.type_fn<cast_unsigned>} ins(%arg0 : tensor<4xi8>) outs(%fill : tensor<4xi32>) -> tensor<4xi32>
+  return %copy : tensor<4xi32>
+}
+
+// -----
+
+// Do not fold when the copy converts the element type.
+
+// CHECK-LABEL: func @no_canonicalize_fill_to_copy_input_type_mismatch(
+//  CHECK-SAME:     %[[ARG0:[a-zA-Z0-9]+]]: tensor<4xf16>
+//  CHECK-SAME:     %[[ARG1:[a-zA-Z0-9]+]]: tensor<4xf32>
+//       CHECK:   %[[FILL:.+]] = linalg.fill ins(%{{.+}} : f16) outs(%[[ARG0]] : tensor<4xf16>)
+//       CHECK:   linalg.copy ins(%[[FILL]] : tensor<4xf16>) outs(%[[ARG1]] : tensor<4xf32>)
+func.func @no_canonicalize_fill_to_copy_input_type_mismatch(%arg0 : tensor<4xf16>, %arg1 : tensor<4xf32>) -> tensor<4xf32> {
+  %cst = arith.constant 1.0 : f16
+  %fill = linalg.fill ins(%cst : f16) outs(%arg0 : tensor<4xf16>) -> tensor<4xf16>
+  %copy = linalg.copy ins(%fill : tensor<4xf16>) outs(%arg1 : tensor<4xf32>) -> tensor<4xf32>
+  return %copy : tensor<4xf32>
+}
+
+// -----
 // CHECK-LABEL: func @canonicalize_fill_to_transpose_input(
 //  CHECK-SAME:     %[[ARG0:[a-zA-Z0-9]+]]: tensor<?x?xf32>
 //  CHECK-SAME:     %[[ARG1:[a-zA-Z0-9]+]]: tensor<?x?xf32>)
