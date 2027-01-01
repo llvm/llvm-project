@@ -109,17 +109,49 @@ void vla_typedef_multi(int x, int y) {
   typedef int VLA[x][y];
 }
 
-// CHECK-LABEL: void vla_type_indirect(int x)
-// CHECK:  [B1]
-// CHECK-NEXT:   1: int (*p_vla)[x];
-// CHECK-NEXT:   2: void (*fp_vla)(int *);
-void vla_type_indirect(int x) {
-  // Should evaluate x
-  // FIXME: does not work
+// CHECK-LABEL: void vla_pointer(int x)
+// CHECK:        [B1]
+// CHECK-NEXT:   1: x
+// CHECK-NEXT:   2: [B1.1] (ImplicitCastExpr, LValueToRValue, int)
+// CHECK-NEXT:   3: int (*p_vla)[x];
+// CHECK-NEXT:   4: void (*fp_vla)(int *);
+void vla_pointer(int x) {
+  // Do add 'x'
   int (*p_vla)[x];
 
-  // Do not evaluate x
+  // Nothing to add, 'x' isn't evaluated
   void (*fp_vla)(int[x]);
+}
+
+// CHECK-LABEL: void vla_pointer_in_typedef(int x)
+// CHECK:        [B1]
+// CHECK-NEXT:   1: x
+// CHECK-NEXT:   2: [B1.1] (ImplicitCastExpr, LValueToRValue, int)
+// CHECK-NEXT:   3: typedef int (*p_vla)[x];
+// CHECK-NEXT:   4: p_vla p;
+// CHECK-NEXT:   5: [B1.4] (Lifetime ends)
+// CHECK-NEXT:   Preds (1): B2
+void vla_pointer_in_typedef(int x) {
+  // Do add 'x'
+  typedef int (*p_vla)[x];
+  // Nothing to add, the VLA size expr in typedef is evaluated only once
+  p_vla p;
+  // Nothing to add, 'x' isn't evaluated
+  typedef void (*fp_vla)(int[x]);
+}
+
+// CHECK-LABEL: void vla_pointer_in_sizeof(int x)
+// CHECK:        [B1]
+// CHECK-NEXT:   1: x
+// CHECK-NEXT:   2: [B1.1] (ImplicitCastExpr, LValueToRValue, int)
+// CHECK-NEXT:   3: sizeof(int (*)[x])
+// CHECK-NEXT:   4: sizeof(void (*)(int *))
+void vla_pointer_in_sizeof(int x) {
+  // Do add 'x'
+  sizeof(int (*)[x]);
+
+  // Nothing to add, 'x' isn't evaluated
+  sizeof(void (*)(int[x]));
 }
 
 #if __STDC_VERSION__ >= 202400L // If C26 or above

@@ -416,7 +416,7 @@ static Error getTargetTripleAndFeatures(hsa_agent_t Agent,
 
     if (Components.size() == 5) {
       llvm::Triple TripleTarget(Components[0], Components[1], Components[2]);
-      if (TripleTarget.isAMDGCN() && TripleTarget.getOS() == Triple::AMDHSA)
+      if (TripleTarget.isAMDGPU() && TripleTarget.getOS() == Triple::AMDHSA)
         Targets.emplace_back(Components[4]);
     }
 
