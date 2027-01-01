@@ -306,6 +306,9 @@ void CoreEngine::HandleBlockEdge(const BlockEdge &L, ExplodedNode *Pred) {
       } else if (std::optional<CFGAutomaticObjDtor> AutoDtor =
                      LastElement.getAs<CFGAutomaticObjDtor>()) {
         RS = dyn_cast<ReturnStmt>(AutoDtor->getTriggerStmt());
+      } else if (std::optional<CFGCleanupFunction> Cleanup =
+                     LastElement.getAs<CFGCleanupFunction>()) {
+        RS = dyn_cast<ReturnStmt>(Cleanup->getTriggerStmt());
       } else if (std::optional<CFGScopeMarker> ScopeMarker =
                      LastElement.getAs<CFGScopeMarker>()) {
         RS = dyn_cast<ReturnStmt>(ScopeMarker->getTriggerStmt());

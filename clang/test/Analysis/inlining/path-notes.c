@@ -156,3 +156,24 @@ int testBoringCalleeOfInterestingCallee(void) {
                 // expected-note@-1{{Division by zero}}
 }
 
+static void deref_cleanup(int **p) {
+  **p = 1; // expected-warning {{Dereference of null pointer}}
+           // expected-note@-1 {{Dereference of null pointer}}
+}
+
+void testCleanupAtScopeExit(void) {
+  int *p __attribute__((cleanup(deref_cleanup)));
+  p = 0; // expected-note {{Null pointer value stored to 'p'}}
+} // expected-note {{Calling 'deref_cleanup'}}
+
+static void return_cleanup(int **p) {
+  **p = 1; // expected-warning {{Dereference of null pointer}}
+           // expected-note@-1 {{Dereference of null pointer}}
+}
+
+void testCleanupAtEarlyReturn(void) {
+  int *p __attribute__((cleanup(return_cleanup)));
+  p = 0; // expected-note {{Null pointer value stored to 'p'}}
+  return; // expected-note {{Calling 'return_cleanup'}}
+}
+
