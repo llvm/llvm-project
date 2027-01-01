@@ -210,6 +210,38 @@ func.func @acc_routine_parallelism() -> () {
 
 // -----
 
+func.func @acc_routine_bind_str_missing() {
+  return
+}
+// expected-error@+1 {{'acc.routine' op bindStrName count must match bindStrNameDeviceType count}}
+"acc.routine"() <{func_name = @acc_routine_bind_str_missing, sym_name = "acc_routine_bind_str_missing_rout", bindStrNameDeviceType = [#acc.device_type<none>]}> : () -> ()
+
+// -----
+
+func.func @acc_routine_bind_str_no_device_type() {
+  return
+}
+// expected-error@+1 {{'acc.routine' op bindStrName count must match bindStrNameDeviceType count}}
+"acc.routine"() <{func_name = @acc_routine_bind_str_no_device_type, sym_name = "acc_routine_bind_str_no_device_type_rout", bindStrName = ["name"]}> : () -> ()
+
+// -----
+
+func.func @acc_routine_bind_id_mismatch() {
+  return
+}
+// expected-error@+1 {{'acc.routine' op bindIdName count must match bindIdNameDeviceType count}}
+"acc.routine"() <{func_name = @acc_routine_bind_id_mismatch, sym_name = "acc_routine_bind_id_mismatch_rout", bindIdName = [@acc_routine_bind_id_mismatch], bindIdNameDeviceType = [#acc.device_type<none>, #acc.device_type<nvidia>]}> : () -> ()
+
+// -----
+
+func.func @acc_routine_gang_dim_missing() {
+  return
+}
+// expected-error@+1 {{'acc.routine' op gangDim count must match gangDimDeviceType count}}
+"acc.routine"() <{func_name = @acc_routine_gang_dim_missing, sym_name = "acc_routine_gang_dim_missing_rout", gangDimDeviceType = [#acc.device_type<none>]}> : () -> ()
+
+// -----
+
 %1 = arith.constant 1 : i32
 %2 = arith.constant 10 : i32
 // expected-error@+1 {{only one of auto, independent, seq can be present at the same time}}
