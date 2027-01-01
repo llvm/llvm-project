@@ -13,6 +13,7 @@ set(LIBS
   FIRDialectSupport
   FIROpenACCAnalysis
   FIROpenACCSupport
+  FIROpenMPSupport
   FIRSupport
   FIRTransforms
   HLFIRDialect
