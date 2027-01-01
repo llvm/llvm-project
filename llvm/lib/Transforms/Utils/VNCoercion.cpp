@@ -53,6 +53,9 @@ bool VNCoercion::canCoerceMustAliasedValueToLoad(Value *StoredVal, Type *LoadTy,
   if (!TypeSize::isKnownGE(MinStoreSize, LoadSize))
     return false;
 
+  if (MinStoreSize.getKnownMinValue() > IntegerType::MAX_INT_BITS)
+    return false;
+
   bool StoredNI = DL.isNonIntegralPointerType(StoredTy->getScalarType());
   bool LoadNI = DL.isNonIntegralPointerType(LoadTy->getScalarType());
   // Don't coerce non-integral pointers to integers or vice versa.
@@ -287,6 +290,9 @@ int VNCoercion::analyzeLoadFromClobberingMemInst(Type *LoadTy, Value *LoadPtr,
   // If this is memset, we just need to see if the offset is valid in the size
   // of the memset..
   if (const auto *Memset = dyn_cast<MemSetInst>(MI)) {
+    if (DL.getTypeSizeInBits(LoadTy).getKnownMinValue() >
+        IntegerType::MAX_INT_BITS)
+      return -1;
     if (DL.isNonIntegralPointerType(LoadTy->getScalarType())) {
       auto *CI = dyn_cast<ConstantInt>(Memset->getValue());
       if (!CI || !CI->isZero())
