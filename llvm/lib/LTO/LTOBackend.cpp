@@ -707,6 +707,9 @@ static void dropDeadSymbols(Module &Mod, const GVSummaryMapTy &DefinedGlobals,
                             const ModuleSummaryIndex &Index) {
   llvm::TimeTraceScope timeScope("Drop dead symbols");
   std::vector<GlobalValue*> DeadGVs;
+  // For COFF, this list contains each COMDAT that has a dead key.
+  SmallVector<Comdat *, 0> DeadKeyComdats;
+  bool IsCOFF = Mod.getTargetTriple().isOSBinFormatCOFF();
 
   for (auto &GV : Mod.global_values()) {
     auto GUID = GV.getGUIDIfAssigned();
@@ -715,10 +718,33 @@ static void dropDeadSymbols(Module &Mod, const GVSummaryMapTy &DefinedGlobals,
 
     if (GlobalValueSummary *GVS = DefinedGlobals.lookup(*GUID))
       if (!Index.isGlobalValueLive(GVS)) {
+        // Find the COMDAT by name. The COMDAT of an alias is the COMDAT of
+        // its aliasee, and a dead aliasee is already a declaration with no
+        // COMDAT. Thus GV.getComdat() does not find each key.
+        if (IsCOFF)
+          if (auto It = Mod.getComdatSymbolTable().find(GV.getName());
+              It != Mod.getComdatSymbolTable().end())
+            DeadKeyComdats.push_back(&It->second);
         DeadGVs.push_back(&GV);
         convertToDeclaration(GV);
       }
   }
+
+  // For COFF, a COMDAT that has a member must have a definition of its key.
+  // The key is the global value that has the name of the COMDAT. A dead key is
+  // a declaration after the loop above, and a live member can stay in the
+  // COMDAT. Thus remove the COMDAT from all its members.
+  //
+  // If the COMDAT prevails in this module, the members do not use the COMDAT
+  // for deduplication, because COMDAT resolution and symbol resolution occur
+  // before LTO.
+  //
+  // FIXME: If the COMDAT does not prevail in this module, this module must
+  // discard the members. thinLTOFinalizeInModule does this only if the key is
+  // a definition. Thus each module that has the COMDAT emits its live members.
+  for (Comdat *C : DeadKeyComdats)
+    for (GlobalObject *GO : to_vector(C->getUsers()))
+      GO->setComdat(nullptr);
 
   // Now that all dead bodies have been dropped, delete the actual objects
   // themselves when possible.
