@@ -4,6 +4,7 @@ add_clang_library(MLIRCIRAnalysis
   CIRConstantFolding.cpp
   CIRFunctionExitAnalysis.cpp
   CIRPointsToAnalysis.cpp
+  CIRUseAfterMoveAnalysis.cpp
 
   LINK_LIBS PUBLIC
   MLIRCIR
