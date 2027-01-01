@@ -79,27 +79,85 @@ EvaluationOrder getCallArgEvaluationOrder(const CallExpr *E) {
   if (!OCE)
     return EvaluationOrder::Default;
 
-  if (OCE->isAssignmentOp())
+  // C++17 [over.match.oper]p2: the operands are sequenced in the order
+  // prescribed for the built-in operator. Assignment evaluates the right
+  // operand before the left; the operators below evaluate the left operand
+  // before the right. The overloaded call operator sequences the
+  // postfix-expression before every argument, but leaves the arguments
+  // themselves unsequenced, so it is neither left-to-right nor
+  // right-to-left. Every other operator leaves its operands unsequenced.
+  switch (OCE->getOperator()) {
+  case OO_Equal:
+  case OO_PlusEqual:
+  case OO_MinusEqual:
+  case OO_StarEqual:
+  case OO_SlashEqual:
+  case OO_PercentEqual:
+  case OO_CaretEqual:
+  case OO_AmpEqual:
+  case OO_PipeEqual:
+  case OO_LessLessEqual:
+  case OO_GreaterGreaterEqual:
     return EvaluationOrder::ForceRightToLeft;
 
-  switch (OCE->getOperator()) {
   case OO_LessLess:
   case OO_GreaterGreater:
   case OO_AmpAmp:
   case OO_PipePipe:
   case OO_Comma:
   case OO_ArrowStar:
+  case OO_Subscript:
     return EvaluationOrder::ForceLeftToRight;
-  default:
+
+  case OO_Call:
+    return EvaluationOrder::ForceFirstBeforeRest;
+
+  case OO_New:
+  case OO_Delete:
+  case OO_Array_New:
+  case OO_Array_Delete:
+  case OO_Plus:
+  case OO_Minus:
+  case OO_Star:
+  case OO_Slash:
+  case OO_Percent:
+  case OO_Caret:
+  case OO_Amp:
+  case OO_Pipe:
+  case OO_Tilde:
+  case OO_Exclaim:
+  case OO_Less:
+  case OO_Greater:
+  case OO_EqualEqual:
+  case OO_ExclaimEqual:
+  case OO_LessEqual:
+  case OO_GreaterEqual:
+  case OO_Spaceship:
+  case OO_PlusPlus:
+  case OO_MinusMinus:
+  case OO_Arrow:
+  case OO_Conditional:
+  case OO_Coawait:
     return EvaluationOrder::Default;
+
+  case OO_None:
+  case NUM_OVERLOADED_OPERATORS:
+    llvm_unreachable("not an overloaded operator");
   }
+  llvm_unreachable("unhandled overloaded operator kind");
 }
 
 bool shouldEvaluateArgsLeftToRight(EvaluationOrder Order,
                                    const TargetCXXABI &ABI) {
+  if (Order == EvaluationOrder::ForceFirstBeforeRest)
+    Order = EvaluationOrder::Default;
   return ABI.areArgsDestroyedLeftToRightInCallee()
              ? Order == EvaluationOrder::ForceLeftToRight
              : Order != EvaluationOrder::ForceRightToLeft;
+}
+
+bool shouldEmitFirstArgFirst(EvaluationOrder Order) {
+  return Order == EvaluationOrder::ForceFirstBeforeRest;
 }
 
 } // namespace clang::CodeGenUtils

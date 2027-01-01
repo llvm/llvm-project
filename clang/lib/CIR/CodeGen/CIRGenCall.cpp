@@ -1850,6 +1850,10 @@ void CIRGenFunction::emitCallArgs(
   // to trump the "destruction order is reverse construction order" guarantee.
   bool leftToRight = CodeGenUtils::shouldEvaluateArgsLeftToRight(
       order, getTarget().getCXXABI());
+  // The overloaded call operator only requires the first argument to be
+  // sequenced before the rest. Emit it first and leave the remaining
+  // arguments to the ABI-dictated order.
+  bool firstBeforeRest = CodeGenUtils::shouldEmitFirstArgFirst(order);
 
   auto maybeEmitImplicitObjectSize = [&](size_t i, const Expr *arg,
                                          RValue emittedArg) {
@@ -1874,8 +1878,20 @@ void CIRGenFunction::emitCallArgs(
 
   // Evaluate each argument in the appropriate order.
   size_t callArgsStart = args.size();
-  for (size_t i = 0; i != argTypes.size(); ++i) {
-    size_t idx = leftToRight ? i : argTypes.size() - i - 1;
+  size_t numArgs = argTypes.size();
+  // Index of the argument emitted at step i of the evaluation loop. When the
+  // first argument is sequenced before the rest, step 0 emits it and the
+  // remaining steps follow the ABI-dictated order for arguments 1..numArgs-1.
+  auto evaluationIndex = [&](size_t i) -> size_t {
+    if (firstBeforeRest) {
+      if (i == 0)
+        return 0;
+      return leftToRight ? i : numArgs - i;
+    }
+    return leftToRight ? i : numArgs - i - 1;
+  };
+  for (size_t i = 0; i != numArgs; ++i) {
+    size_t idx = evaluationIndex(i);
     CallExpr::const_arg_iterator currentArg = argRange.begin() + idx;
     size_t initialArgSize = args.size();
 
@@ -1898,8 +1914,11 @@ void CIRGenFunction::emitCallArgs(
 
   if (!leftToRight) {
     // Un-reverse the arguments we just evaluated so they match up with the
-    // callee's parameter order.
-    std::reverse(args.begin() + callArgsStart, args.end());
+    // callee's parameter order. When the first argument is emitted before the
+    // rest, only the remaining arguments are in reverse order.
+    auto first =
+        args.begin() + callArgsStart + (firstBeforeRest && numArgs > 1 ? 1 : 0);
+    std::reverse(first, args.end());
     assert(!cir::MissingFeatures::writebacks());
   }
 }

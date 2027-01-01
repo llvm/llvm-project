@@ -5269,6 +5269,10 @@ void CodeGenFunction::EmitCallArgs(
   // to trump the "destruction order is reverse construction order" guarantee.
   bool LeftToRight = CodeGenUtils::shouldEvaluateArgsLeftToRight(
       Order, CGM.getTarget().getCXXABI());
+  // Some operators (the overloaded call operator) only require the first
+  // argument to be sequenced before the rest. Emit it first and leave the
+  // remaining arguments to the ABI-dictated order.
+  bool FirstBeforeRest = CodeGenUtils::shouldEmitFirstArgFirst(Order);
 
   auto MaybeEmitImplicitObjectSize = [&](unsigned I, const Expr *Arg,
                                          RValue EmittedArg) {
@@ -5300,8 +5304,20 @@ void CodeGenFunction::EmitCallArgs(
 
   // Evaluate each argument in the appropriate order.
   size_t CallArgsStart = Args.size();
-  for (unsigned I = 0, E = ArgTypes.size(); I != E; ++I) {
-    unsigned Idx = LeftToRight ? I : E - I - 1;
+  unsigned NumArgs = ArgTypes.size();
+  // Index of the argument emitted at step I of the evaluation loop. When the
+  // first argument is sequenced before the rest, step 0 emits it and the
+  // remaining steps follow the ABI-dictated order for arguments 1..NumArgs-1.
+  auto EvaluationIndex = [&](unsigned I) -> unsigned {
+    if (FirstBeforeRest) {
+      if (I == 0)
+        return 0;
+      return LeftToRight ? I : NumArgs - I;
+    }
+    return LeftToRight ? I : NumArgs - I - 1;
+  };
+  for (unsigned I = 0, E = NumArgs; I != E; ++I) {
+    unsigned Idx = EvaluationIndex(I);
     CallExpr::const_arg_iterator Arg = ArgRange.begin() + Idx;
     unsigned InitialArgSize = Args.size();
     // If *Arg is an ObjCIndirectCopyRestoreExpr, check that either the types of
@@ -5333,8 +5349,12 @@ void CodeGenFunction::EmitCallArgs(
 
   if (!LeftToRight) {
     // Un-reverse the arguments we just evaluated so they match up with the LLVM
-    // IR function.
-    std::reverse(Args.begin() + CallArgsStart, Args.end());
+    // IR function. Emitting right-to-left appends the arguments in reverse.
+    // When the first argument is emitted before the rest, only the remaining
+    // arguments are in reverse order.
+    auto First =
+        Args.begin() + CallArgsStart + (FirstBeforeRest && NumArgs > 1 ? 1 : 0);
+    std::reverse(First, Args.end());
 
     // Reverse the writebacks to match the MSVC ABI.
     Args.reverseWritebacks();
