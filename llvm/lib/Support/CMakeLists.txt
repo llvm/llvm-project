@@ -262,6 +262,7 @@ add_llvm_component_library(LLVMSupport
   PrefixMapper.cpp
   PrettyStackTrace.cpp
   RandomNumberGenerator.cpp
+  RedirectingFileSystem.cpp
   IntegerInclusiveInterval.cpp
   Regex.cpp
   RewriteBuffer.cpp

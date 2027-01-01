@@ -22,6 +22,7 @@
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/LibcallLoweringInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -131,6 +132,10 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 } // end anonymous namespace
 
@@ -174,6 +179,7 @@ INITIALIZE_PASS_END(AArch64O0PreLegalizerCombinerLegacy, DEBUG_TYPE,
 PreservedAnalyses
 AArch64O0PreLegalizerCombinerPass::run(MachineFunction &MF,
                                        MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (MF.getProperties().hasFailedISel())
     return PreservedAnalyses::all();
 

@@ -1004,6 +1004,20 @@ def OptimizeArrayRepacking
   }];
 }
 
+def SimplifyContiguousArrayCoor
+    : OptTransformPass<"simplify-contiguous-array-coor", "mlir::func::FuncOp"> {
+  let summary = "Simplifies element addressing of contiguous arrays in boxes";
+  let description = [{
+    Rewrites fir.array_coor operations on boxes that describe contiguous
+    arrays into fir.array_coor operations on the base addresses of
+    the arrays, with shapes made of the extents from the boxes.
+    The address computation then uses the extents instead of the byte
+    strides from the boxes, so the stride of the innermost dimension
+    is the element size, which is usually a compile time constant.
+  }];
+  let dependentDialects = ["fir::FIROpsDialect", "mlir::arith::ArithDialect"];
+}
+
 def MIFOpConversion : OptTransformPass<"mif-convert", "mlir::ModuleOp"> {
   let summary = "Convert some MIF operations to runtime calls";
   let dependentDialects = ["fir::FIROpsDialect", "mlir::LLVM::LLVMDialect",

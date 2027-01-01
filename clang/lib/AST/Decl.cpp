@@ -1343,7 +1343,8 @@ LinkageInfo LinkageComputer::getLVForClosure(const DeclContext *DC,
   else if (isa<ParmVarDecl>(ContextDecl))
     Owner =
         dyn_cast<NamedDecl>(ContextDecl->getDeclContext()->getRedeclContext());
-  else if (isa<ImplicitConceptSpecializationDecl>(ContextDecl)) {
+  else if (isa<ImplicitConceptSpecializationDecl, CXXExpansionStmtDecl>(
+               ContextDecl)) {
     // Replace with the concept's owning decl, which is either a namespace or a
     // TU, so this needs a dyn_cast.
     Owner = dyn_cast<NamedDecl>(ContextDecl->getDeclContext());
@@ -3928,7 +3929,7 @@ unsigned FunctionDecl::getBuiltinID(bool ConsiderWrapperFunctions) const {
   // As AMDGCN implementation of OpenMP does not have a device-side standard
   // library, none of the predefined library functions except printf and malloc
   // should be treated as a builtin i.e. 0 should be returned for them.
-  if (Context.getTargetInfo().getTriple().isAMDGCN() &&
+  if (Context.getTargetInfo().getTriple().isAMDGPU() &&
       Context.getLangOpts().OpenMPIsTargetDevice &&
       Context.BuiltinInfo.isPredefinedLibFunction(BuiltinID) &&
       !(BuiltinID == Builtin::BIprintf || BuiltinID == Builtin::BImalloc))

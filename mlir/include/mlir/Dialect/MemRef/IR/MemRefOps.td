@@ -1250,8 +1250,8 @@ def MemRef_GlobalOp : MemRef_Op<"global", [SymbolName, SymbolVisibility, Symbol,
      bool isUninitialized() {
        return !isExternal() && ::llvm::isa<UnitAttr>(*getInitialValue());
      }
-     /// Returns the constant initial value if the memref.global is a constant,
-     /// or null otherwise.
+     /// Returns the constant initial value if the memref.global is an
+     /// initialized constant, or null otherwise.
      ElementsAttr getConstantInitValue();
   }];
   let hasVerifier = 1;

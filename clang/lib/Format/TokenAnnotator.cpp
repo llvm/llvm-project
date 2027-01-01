@@ -510,8 +510,10 @@ private:
           //   auto my_lambda = MACRO((Type *type, int i) { .. body .. });
           for (FormatToken *Tok = &OpeningParen; Tok != CurrentToken;
                Tok = Tok->Next) {
-            if (Tok->is(TT_BinaryOperator) && Tok->isPointerOrReference())
+            if (Tok->is(TT_BinaryOperator) && !Tok->isTypeFinalized() &&
+                Tok->isPointerOrReference()) {
               Tok->setType(TT_PointerOrReference);
+            }
           }
         }
 
@@ -4670,8 +4672,9 @@ unsigned TokenAnnotator::splitPenalty(const AnnotatedLine &Line,
   if (Left.is(tok::l_paren) && InFunctionDecl && Style.AlignAfterOpenBracket)
     return 100;
   if (Left.is(tok::l_paren) && Left.Previous &&
-      (Left.Previous->isOneOf(tok::kw_for, tok::kw__Generic) ||
-       Left.Previous->isIf())) {
+      ((Left.Previous->is(tok::kw_for) && !Style.BreakAfterOpenBracketLoop) ||
+       Left.Previous->is(tok::kw__Generic) ||
+       (Left.Previous->isIf() && !Style.BreakAfterOpenBracketIf))) {
     return 1000;
   }
   if (Left.is(tok::equal) && InFunctionDecl)
@@ -6561,8 +6564,10 @@ bool TokenAnnotator::canBreakBefore(const AnnotatedLine &Line,
             !(Right.Next &&
               Right.Next->isOneOf(TT_FunctionDeclarationName, tok::kw_const)));
   }
-  if (Left.is(tok::hashhash) || Right.is(tok::hashhash))
+  if (Left.is(tok::hashhash) ||
+      (Right.is(tok::hashhash) && Left.isNot(tok::comma))) {
     return false;
+  }
   if (Right.isOneOf(TT_StartOfName, TT_FunctionDeclarationName,
                     TT_ClassHeadName, TT_QtProperty, tok::kw_operator)) {
     return true;

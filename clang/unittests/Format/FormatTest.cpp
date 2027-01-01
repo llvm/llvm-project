@@ -6188,8 +6188,16 @@ TEST_F(FormatTest, HashInMacroDefinition) {
                Style);
   verifyFormat("#define A void # ## #", Style);
 
-  Style.ColumnLimit = 60;
+  Style.ColumnLimit = 42;
   Style.AlignEscapedNewlines = FormatStyle::ENAS_DontAlign;
+  verifyFormat("#define M(f, ...) \\\n"
+               "  auto f = call(firstArgument, \\\n"
+               "                ##__VA_ARGS__);",
+               "#define M(f, ...) \\\n"
+               "  auto f = call(firstArgument, ##__VA_ARGS__);",
+               Style);
+
+  Style.ColumnLimit = 60;
   verifyFormat(
       "#define MACRO(Name) \\\n"
       "  struct LongPrefix##Name##LongSuffix< \\\n"
@@ -6204,6 +6212,19 @@ TEST_F(FormatTest, HashInMacroDefinition) {
                "    GEN_ID(one);\n"
                "  }\n"
                "}");
+}
+
+TEST_F(FormatTest, WrapsGNUVariadicMacroArguments) {
+  auto Style = getLLVMStyleWithColumns(40);
+  Style.AlignEscapedNewlines = FormatStyle::ENAS_DontAlign;
+  verifyFormat("#define F(...) \\\n"
+               "  f(long_argument_name, \\\n"
+               "    \"first string\" \\\n"
+               "    \"second string\", \\\n"
+               "    ##__VA_ARGS__)",
+               "#define F(...) f(long_argument_name, "
+               "\"first string\" \"second string\", ##__VA_ARGS__)",
+               Style);
 }
 
 TEST_F(FormatTest, RespectWhitespaceInMacroDefinitions) {
@@ -22153,6 +22174,17 @@ TEST_F(FormatTest, LambdaWithLineComments) {
                LLVMWithBeforeLambdaBody);
 }
 
+TEST_F(FormatTest, LambdaWithCommentedStreamOperators) {
+  verifyFormat("consume([](int value) -> ns::Result {\n"
+               "  out\n"
+               "      // value\n"
+               "      << value\n"
+               "      // flush\n"
+               "      << endl;\n"
+               "  return {};\n"
+               "});");
+}
+
 TEST_F(FormatTest, EmptyLinesInLambdas) {
   verifyFormat("auto lambda = []() {\n"
                "  x(); //\n"
@@ -22982,6 +23014,11 @@ TEST_F(FormatTest, DoNotCrashOnInvalidInput) {
   verifyNoCrash(
       "#xxxx??x<xxxxxxx||??x<xxxxxxx and xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
   verifyNoCrash("a &alias & =");
+  verifyNoCrash("void f() requires ((a && b) {}");
+  verifyNoCrash("template <typename... T> int foo()\n"
+                "  requires ((C<T> && ... && ... && C<T> ) {\n"
+                "    return 42;\n"
+                "  }");
 }
 
 TEST_F(FormatTest, FormatsTableGenCode) {
