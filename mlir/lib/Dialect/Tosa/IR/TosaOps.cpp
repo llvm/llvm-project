@@ -2106,14 +2106,6 @@ LogicalResult MatMulOp::verify() {
       failed(verifyMatMulZeroPointType(*this, getB(), getBZp(), "b", "b_zp")))
     return failure();
 
-  FailureOr<int64_t> maybeAZp = getAZeroPoint();
-  if (succeeded(maybeAZp) && verifyAZeroPoint(*maybeAZp).failed())
-    return failure();
-
-  FailureOr<int64_t> maybeBZp = getBZeroPoint();
-  if (succeeded(maybeBZp) && verifyBZeroPoint(*maybeBZp).failed())
-    return failure();
-
   return verifyMatMulShapes(*this, /*transposeB=*/false);
 }
 
@@ -2137,14 +2129,6 @@ LogicalResult MatMulTOp::verify() {
 
   if (failed(verifyMatMulZeroPointType(*this, getA(), getAZp(), "a", "a_zp")) ||
       failed(verifyMatMulZeroPointType(*this, getB(), getBZp(), "b", "b_zp")))
-    return failure();
-
-  FailureOr<int64_t> maybeAZp = getAZeroPoint();
-  if (succeeded(maybeAZp) && verifyAZeroPoint(*maybeAZp).failed())
-    return failure();
-
-  FailureOr<int64_t> maybeBZp = getBZeroPoint();
-  if (succeeded(maybeBZp) && verifyBZeroPoint(*maybeBZp).failed())
     return failure();
 
   return verifyMatMulShapes(*this, /*transposeB=*/true);
