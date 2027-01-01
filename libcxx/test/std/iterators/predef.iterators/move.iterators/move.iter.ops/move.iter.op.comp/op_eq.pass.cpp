@@ -18,8 +18,15 @@
 #include <iterator>
 #include <cassert>
 
+#include "test_comparisons.h"
 #include "test_macros.h"
 #include "test_iterators.h"
+
+#if TEST_STD_VER >= 20
+static_assert(HasOperatorEqual<std::move_iterator<int*>, std::move_iterator<const int*>>);
+static_assert(!HasOperatorEqual<std::move_iterator<int*>, std::move_iterator<double*>>);
+static_assert(!HasOperatorEqual<std::move_iterator<cpp20_input_iterator<int*>>>);
+#endif
 
 // move_iterator's operator== calls the underlying iterator's operator==
 struct CustomIt {

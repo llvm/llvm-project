@@ -248,6 +248,9 @@ private:
 _LIBCPP_CTAD_SUPPORTED_FOR_TYPE(move_iterator);
 
 template <class _Iter1, class _Iter2>
+#if _LIBCPP_STD_VER >= 20
+  requires __move_iter_comparable<_Iter1, const _Iter2&>
+#endif
 inline _LIBCPP_CONSTEXPR_SINCE_CXX17 bool
 operator==(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
   return __x.base() == __y.base();
