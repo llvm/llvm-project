@@ -84,6 +84,12 @@ ConstantSubscript ConstantBounds::SubscriptsToOffset(
 }
 
 std::optional<uint64_t> TotalElementCount(const ConstantSubscripts &shape) {
+  for (auto dim : shape) {
+    CHECK(dim >= 0);
+    if (dim == 0) {
+      return 0;
+    }
+  }
   uint64_t size{1};
   for (auto dim : shape) {
     CHECK(dim >= 0);
