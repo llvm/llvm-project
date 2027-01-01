@@ -585,6 +585,12 @@ public:
   /// that passes the Instruction \p I and if we fold tail.
   bool isMaskRequired(Instruction *I) const;
 
+  /// Returns true if any member of \p Group requires a mask.
+  bool isMaskRequired(const InterleaveGroup<Instruction> &Group) const {
+    return any_of(Group.members(),
+                  [this](Instruction *I) { return isMaskRequired(I); });
+  }
+
   /// Returns true if \p I is an instruction that needs to be predicated
   /// at runtime.  The result is independent of the predication mechanism.
   /// Superset of instructions that return true for isScalarWithPredication.
@@ -2147,7 +2153,8 @@ bool LoopVectorizationCostModel::interleavedAccessCanBeWidened(
   // (either a gap at the end of a load-access that may result in a speculative
   // load, or any gaps in a store-access).
   bool PredicatedAccessRequiresMasking =
-      blockNeedsPredicationForAnyReason(I->getParent()) && isMaskRequired(I);
+      blockNeedsPredicationForAnyReason(I->getParent()) &&
+      isMaskRequired(*Group);
   bool LoadAccessWithGapsRequiresEpilogMasking =
       isa<LoadInst>(I) && Group->requiresScalarEpilogue() &&
       !isEpilogueAllowed();
@@ -3082,6 +3089,18 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
       // epilogue.
       LLVM_DEBUG(dbgs() << "LEV: Forced epilogue VF results in dead epilogue "
                            "vector loop, skipping vectorizing epilogue.\n");
+      return nullptr;
+    }
+
+    // The epilogue loop resumes at a multiple of the main loop's step, which
+    // must also be a multiple of the forced VF. This may not hold if IC is not
+    // a power of 2.
+    if (!isPowerOf2_32(IC) &&
+        !(MainPlan.getEffectiveVF(MainLoopVF) * IC)
+             .isKnownMultipleOf(Opts.epilogue_vectorization_force_VF)) {
+      LLVM_DEBUG(
+          dbgs() << "LEV: Step of the main loop is not a multiple of the "
+                    "forced epilogue VF, skipping vectorizing epilogue.\n");
       return nullptr;
     }
 
@@ -4020,12 +4039,12 @@ LoopVectorizationCostModel::getInterleaveGroupCost(Instruction *I,
       (isa<StoreInst>(I) && !Group->isFull());
   InstructionCost Cost = TTI.getInterleavedMemoryOpCost(
       InsertPos->getOpcode(), WideVecTy, Group->getFactor(), Indices,
-      Group->getAlign(), AS, Config.CostKind, isMaskRequired(I),
+      Group->getAlign(), AS, Config.CostKind, isMaskRequired(*Group),
       UseMaskForGaps);
 
   if (Group->isReverse()) {
     // TODO: Add support for reversed masked interleaved access.
-    assert(!isMaskRequired(I) &&
+    assert(!isMaskRequired(*Group) &&
            "Reverse masked interleaved access not supported.");
     Cost += Group->getNumMembers() *
             TTI.getShuffleCost(TargetTransformInfo::SK_Reverse, VectorTy,
@@ -5740,14 +5759,18 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
   if (!LoopVectorizationPlanner::getDecisionAndClampRange(WillWiden, Range))
     return nullptr;
 
+  LoopVectorizationCostModel::InstWidening Decision =
+      CM.getWideningDecision(I, Range.Start);
+
   // If a mask is not required, drop it - use unmasked version for safe loads.
   // TODO: Determine if mask is needed in VPlan.
-  VPValue *Mask = CM.isMaskRequired(I) ? VPI->getMask() : nullptr;
+  bool MaskRequired = Decision == LoopVectorizationCostModel::CM_Interleave
+                          ? CM.isMaskRequired(*CM.getInterleavedAccessGroup(I))
+                          : CM.isMaskRequired(I);
+  VPValue *Mask = MaskRequired ? VPI->getMask() : nullptr;
 
   // Determine if the pointer operand of the access is either consecutive or
   // reverse consecutive.
-  LoopVectorizationCostModel::InstWidening Decision =
-      CM.getWideningDecision(I, Range.Start);
   bool Reverse = Decision == LoopVectorizationCostModel::CM_Widen_Reverse;
   bool Consecutive =
       Reverse || Decision == LoopVectorizationCostModel::CM_Widen;

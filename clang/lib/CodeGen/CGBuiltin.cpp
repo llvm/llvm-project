@@ -3332,7 +3332,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     case Builtin::BI__builtin_elementwise_sqrt: {
       llvm::Value *Call = emitUnaryMaybeConstrainedFPBuiltin(
           *this, E, Intrinsic::sqrt, Intrinsic::experimental_constrained_sqrt);
-      SetSqrtFPAccuracy(Call);
+      SetSqrtFPAccuracy(Call, E->getFPFeaturesInEffect(getLangOpts()));
       return RValue::get(Call);
     }
 
@@ -7151,12 +7151,12 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BI__builtin_printf:
   case Builtin::BIprintf:
     if (getTarget().getTriple().isNVPTX() ||
-        getTarget().getTriple().isAMDGCN() ||
+        getTarget().getTriple().isAMDGPU() ||
         (getTarget().getTriple().isSPIRV() &&
          getTarget().getTriple().getVendor() == Triple::VendorType::AMD)) {
       if (getTarget().getTriple().isNVPTX())
         return EmitNVPTXDevicePrintfCallExpr(E);
-      if ((getTarget().getTriple().isAMDGCN() ||
+      if ((getTarget().getTriple().isAMDGPU() ||
            getTarget().getTriple().isSPIRV()) &&
           getLangOpts().HIP)
         return EmitAMDGPUDevicePrintfCallExpr(E);

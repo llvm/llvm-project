@@ -294,6 +294,12 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
     setOperationAction(ISD::SREM, VT, Expand);
     setOperationAction(ISD::UREM, VT, Expand);
   }
+  // Though legal, no ISel exists for i8/i16 ?MUL_LOHI, and the i32 form is
+  // faster anyway.
+  for (auto VT : {MVT::i8, MVT::i16}) {
+    setOperationPromotedToType(ISD::SMUL_LOHI, VT, MVT::i32);
+    setOperationPromotedToType(ISD::UMUL_LOHI, VT, MVT::i32);
+  }
 
   setOperationAction(ISD::BR_JT            , MVT::Other, Expand);
   setOperationAction(ISD::BRCOND           , MVT::Other, Custom);
@@ -2946,8 +2952,8 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
   MaxLoadsPerMemcmp = 2;
   MaxLoadsPerMemcmpOptSize = 2;
 
-  // Default loop alignment, which can be replaced by -align-loops or the
-  // "align-loops" function attribute and raised by llvm.loop.align metadata.
+  // Default loop alignment, which can be replaced by the "align-loops"
+  // function attribute and raised by llvm.loop.align metadata.
   setPrefLoopAlignment(Align(16));
 
   // An out-of-order CPU can speculatively execute past a predictable branch,
@@ -13051,7 +13057,7 @@ static SDValue lowerShuffleAsSpecificExtension(const SDLoc &DL, MVT VT,
 
   // The SSE4A EXTRQ instruction can efficiently extend the first 2 lanes
   // to 64-bits.
-  if ((Scale * EltBits) == 64 && EltBits < 32 && Subtarget.hasSSE4A()) {
+  if ((Scale * EltBits) == 64 && EltBits < 32 && Subtarget.useSSE4A()) {
     assert(NumElements == (int)Mask.size() && "Unexpected shuffle mask size!");
     assert(VT.is128BitVector() && "Unexpected vector width!");
 
@@ -15083,7 +15089,7 @@ static SDValue lowerV8I16Shuffle(const SDLoc &DL, ArrayRef<int> Mask,
     return Shift;
 
   // See if we can use SSE4A Extraction / Insertion.
-  if (Subtarget.hasSSE4A())
+  if (Subtarget.useSSE4A())
     if (SDValue V = lowerShuffleWithSSE4A(DL, MVT::v8i16, V1, V2, Mask,
                                           Zeroable, DAG))
       return V;
@@ -15340,7 +15346,7 @@ static SDValue lowerV16I8Shuffle(const SDLoc &DL, ArrayRef<int> Mask,
     return V;
 
   // See if we can use SSE4A Extraction / Insertion.
-  if (Subtarget.hasSSE4A())
+  if (Subtarget.useSSE4A())
     if (SDValue V = lowerShuffleWithSSE4A(DL, MVT::v16i8, V1, V2, Mask,
                                           Zeroable, DAG))
       return V;
@@ -21287,24 +21293,22 @@ static SDValue lowerUINT_TO_FP_vXi32(SDValue Op, const SDLoc &DL,
   return DAG.getNode(ISD::FADD, DL, VecFloatVT, LowBitcast, FHigh);
 }
 
-static SDValue lowerUINT_TO_FP_vec(SDValue Op, const SDLoc &dl, SelectionDAG &DAG,
+static SDValue lowerUINT_TO_FP_vec(SDValue Op, const SDLoc &dl,
+                                   SelectionDAG &DAG,
                                    const X86Subtarget &Subtarget) {
   unsigned OpNo = Op.getNode()->isStrictFPOpcode() ? 1 : 0;
-  SDValue N0 = Op.getOperand(OpNo);
-  MVT SrcVT = N0.getSimpleValueType();
+  EVT SrcVT = Op.getOperand(OpNo).getValueType();
 
-  switch (SrcVT.SimpleTy) {
-  default:
-    llvm_unreachable("Custom UINT_TO_FP is not supported!");
-  case MVT::v2i32:
+  if (SrcVT == MVT::v2i32)
     return lowerUINT_TO_FP_v2i32(Op, dl, DAG, Subtarget);
-  case MVT::v4i32:
-  case MVT::v8i32:
+
+  if (SrcVT == MVT::v4i32 || SrcVT == MVT::v8i32)
     return lowerUINT_TO_FP_vXi32(Op, dl, DAG, Subtarget);
-  case MVT::v2i64:
-  case MVT::v4i64:
+
+  if (SrcVT == MVT::v2i64 || SrcVT == MVT::v4i64)
     return lowerINT_TO_FP_vXi64(Op, dl, DAG, Subtarget);
-  }
+
+  return SDValue();
 }
 
 SDValue X86TargetLowering::LowerUINT_TO_FP(SDValue Op,
@@ -25042,6 +25046,9 @@ static SDValue LowerVSETCC(SDValue Op, const X86Subtarget &Subtarget,
              (Num == 32 && (EltVT == MVT::f16 || EltVT == MVT::bf16)));
 #endif
       Opc = IsStrict ? X86ISD::STRICT_CMPM : X86ISD::CMPM;
+    } else if (EltVT == MVT::bf16 || EltVT == MVT::f16) {
+      // TODO: Improve vXbf16/vXf16 handling.
+      return SDValue();
     } else {
       Opc = IsStrict ? X86ISD::STRICT_CMPP : X86ISD::CMPP;
       // The SSE/AVX packed FP comparison nodes are defined with a
@@ -36601,6 +36608,8 @@ void X86TargetLowering::ReplaceNodeResults(SDNode *N,
     if (N->getValueType(0) == MVT::v2i32) {
       SDValue Src = N->getOperand(0);
       if (Subtarget.hasFP16() && Src.getValueType() == MVT::v2f16) {
+        if (!Subtarget.hasVLX())
+          return;
         Src = DAG.getNode(ISD::CONCAT_VECTORS, dl, MVT::v4f16, Src,
                           DAG.getUNDEF(MVT::v2f16));
         Src = DAG.getNode(ISD::CONCAT_VECTORS, dl, MVT::v8f16, Src,
@@ -42269,7 +42278,7 @@ static SDValue combineX86ShuffleChain(
   IntMaskVT = MVT::getVectorVT(IntMaskVT, NumMaskElts);
 
   // Annoyingly, SSE4A instructions don't map into the above match helpers.
-  if (Subtarget.hasSSE4A() && AllowIntDomain && RootSizeInBits == 128) {
+  if (Subtarget.useSSE4A() && AllowIntDomain && RootSizeInBits == 128) {
     uint64_t BitLen, BitIdx;
     if (matchShuffleAsEXTRQ(IntMaskVT, V1, V2, Mask, BitLen, BitIdx,
                             Zeroable)) {
@@ -51316,7 +51325,7 @@ static SDValue combineSetCCMOVMSK(SDValue EFLAGS, X86::CondCode &CC,
 
   // MOVMSK(SHUFFLE(X,u)) -> MOVMSK(X) iff every element is referenced.
   if (NumElts <= CmpBits) {
-    if (SDValue VecSrc = peekThroughCompletePermute(Vec, DAG)) {
+    if (SDValue VecSrc = removeUnnecessaryPermutes(SDLoc(Vec), Vec, DAG)) {
       SDLoc DL(EFLAGS);
       SDValue Result = DAG.getBitcast(VecVT, VecSrc);
       Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
@@ -57282,7 +57291,8 @@ static SDValue combineLRINT_LLRINT(SDNode *N, SelectionDAG &DAG,
   if (!TLI.isTypeLegal(VT))
     return SDValue();
 
-  if ((SrcVT.getScalarType() == MVT::f16 && !Subtarget.hasFP16()) ||
+  if ((SrcVT.getScalarType() == MVT::f16 &&
+       !(Subtarget.hasFP16() && Subtarget.hasVLX())) ||
       (SrcVT.getScalarType() == MVT::f32 && !Subtarget.hasDQI()))
     return SDValue();
 

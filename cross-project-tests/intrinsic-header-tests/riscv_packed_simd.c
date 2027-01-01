@@ -2669,9 +2669,7 @@ int32x2_t test_pwsla_s_i32x2_imm(int16x2_t rs1) {
 // CHECK-LABEL: test_pwsll_s_u16x4_low5:
 // RV32:        li{{[[:space:]]}}a1, 31
 // RV32-NEXT:   pwsll.bs{{[[:space:]]}}a0, a0, a1
-// RV64:        li{{[[:space:]]}}a1, 31
-// RV64:        pwcvtu.wb
-// RV64:        psll.hs{{[[:space:]]}}a0, a0, a1
+// RV64:        li{{[[:space:]]}}a0, 0
 uint16x4_t test_pwsll_s_u16x4_low5(uint8x4_t rs1) {
   return __riscv_pwsll_s_u16x4(rs1, 31);
 }
@@ -2679,9 +2677,8 @@ uint16x4_t test_pwsll_s_u16x4_low5(uint8x4_t rs1) {
 // CHECK-LABEL: test_pwsll_s_u32x2_low5:
 // RV32:        li{{[[:space:]]}}a1, 63
 // RV32-NEXT:   pwsll.hs{{[[:space:]]}}a0, a0, a1
-// RV64:        li{{[[:space:]]}}a1, 63
-// RV64:        pwcvtu.wh
-// RV64:        psll.ws{{[[:space:]]}}a0, a0, a1
+// RV64:        pwcvtu.wh{{[[:space:]]}}a0, a0
+// RV64:        pslli.w{{[[:space:]]}}a0, a0, 31
 uint32x2_t test_pwsll_s_u32x2_low5(uint16x2_t rs1) {
   return __riscv_pwsll_s_u32x2(rs1, 63);
 }
@@ -2738,8 +2735,7 @@ int16x2_t test_pnsrar_s_i16x2(int32x2_t rs1, unsigned shamt) {
 // CHECK-LABEL: test_pnsrl_s_u8x4_16:
 // RV32:        li{{[[:space:]]}}a2, 16
 // RV32-NEXT:   pnsrl.bs{{[[:space:]]}}a0, a0, a2
-// RV64:        li{{[[:space:]]}}a1, 16
-// RV64:        psrl.hs{{[[:space:]]}}a0, a0, a1
+// RV64:        pncvt.wb{{[[:space:]]}}a0, zero
 uint8x4_t test_pnsrl_s_u8x4_16(uint16x4_t rs1) {
   return __riscv_pnsrl_s_u8x4(rs1, 16);
 }

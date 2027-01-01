@@ -1,9 +1,63 @@
 # REQUIRES: asserts
+# RUN: not llc -mtriple=x86_64-- -run-pass=early-ifcvt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=early-ifcvt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=early-machinelicm -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=early-machinelicm -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=early-tailduplication -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=early-tailduplication -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=lr-shrink -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=lr-shrink -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=machine-combiner -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=machine-combiner -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=machine-sink -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=machine-sink -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=opt-phis -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=opt-phis -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=pipeliner -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=pipeliner -filetype=null %s 2>&1 | FileCheck %s
+
 # RUN: not llc -mtriple=x86_64-- -run-pass=process-implicit-defs -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=x86_64-- -passes=process-implicit-defs -filetype=null %s 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=x86_64-- -run-pass=ssa-machine-scheduler -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=ssa-machine-scheduler -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=x86-avoid-sfb -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=x86-avoid-sfb -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=x86-cf-opt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=x86-cf-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=x86-cmov-conversion -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=x86-cmov-conversion -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=x86-domain-reassignment -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=x86-domain-reassignment -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=x86-fast-pre-tile-config -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=x86-fast-pre-tile-config -filetype=null %s 2>&1 | FileCheck %s
+
 # RUN: not llc -mtriple=x86_64-- -run-pass=x86-fixup-setcc -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=x86_64-- -passes=x86-fixup-setcc -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=x86-flags-copy-lowering -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=x86-flags-copy-lowering -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=x86-optimize-leas -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=x86-optimize-leas -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=tilepreconfig -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=x86-pre-tile-config -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64-- -run-pass=x86-slh -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64-- -passes=x86-slh -filetype=null %s 2>&1 | FileCheck %s
 
 # CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
 # CHECK-NEXT: Required properties: IsSSA

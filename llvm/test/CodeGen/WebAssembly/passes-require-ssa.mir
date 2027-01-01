@@ -1,0 +1,14 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=wasm32 -run-pass=wasm-fix-br-table-defaults -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=wasm32 -passes=wasm-fix-br-table-defaults -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# CHECK-NEXT: Required properties: IsSSA
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness{{$}}
+---
+name:            not_ssa
+body:             |
+  bb.0:
+    %0:i32 = IMPLICIT_DEF
+    %0:i32 = IMPLICIT_DEF
+...

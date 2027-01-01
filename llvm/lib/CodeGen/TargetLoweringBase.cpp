@@ -1878,9 +1878,10 @@ Type *TargetLoweringBase::getAsmOperandType(const DataLayout &DL,
       Ty = STy->getElementType(0);
 
   // If Ty is not a single value, it may be a struct/union that we can tile
-  // with integers.
-  if (!Ty->isSingleValueType() && Ty->isSized()) {
-    unsigned BitSize = DL.getTypeSizeInBits(Ty);
+  // with integers. A scalable one has no integer of its size.
+  if (!Ty->isSingleValueType() && Ty->isSized() &&
+      !DL.getTypeSizeInBits(Ty).isScalable()) {
+    unsigned BitSize = DL.getTypeSizeInBits(Ty).getFixedValue();
     switch (BitSize) {
     default:
       break;
@@ -2320,8 +2321,6 @@ Align TargetLoweringBase::getPrefLoopAlignment(
       return Align(FnLoopAlign);
   }
 
-  if (TM.Options.LoopAlignment)
-    return Align(TM.Options.LoopAlignment);
   return PrefLoopAlignment;
 }
 
