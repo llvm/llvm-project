@@ -50,13 +50,17 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_FLOATN __clc_asinpi(__CLC_FLOATN x) {
   __CLC_FLOATN x2 = ax * ax;
   __CLC_FLOATN r = ax >= 0.5f ? tx : x2;
 
-  __CLC_FLOATN u = r * __clc_mad(r, __clc_mad(r, __clc_mad(r, __clc_mad(r,
-                __clc_mad(r,
-                    -0x1.3f1c6cp-8f, 0x1.2ac560p-6f), 0x1.80aab4p-8f), 0x1.e53378p-7f),
-                    0x1.86680ap-6f), 0x1.b29c5ap-5f);
+  __CLC_FLOATN u = __clc_mad(r, __clc_mad(r, __clc_mad(r, __clc_mad(r,
+                 __clc_mad(r, __clc_mad(r,
+                     0x1.8b01e4p-7f, 0x1.27336p-8f), 0x1.4cb3aap-7f), 0x1.d03062p-7f),
+                     0x1.872ba8p-6f), 0x1.b2994ep-5f),
+                     0x1.bbf85p-27f);
 
   __CLC_FLOATN s = __clc_sqrt_fast(r);
-  __CLC_FLOATN ret = __clc_mad(-2.0f, __clc_mad(s, u, piinv * s), 0.5f);
+  __CLC_FLOATN p = s * piinv;
+  __CLC_FLOATN pl = __clc_fma(s, u, __clc_fma(s, piinv, -p));
+  __CLC_FLOATN ret = __clc_fma(-2.0f, pl, __clc_fma(-2.0f, p, 0.5f));
+
   __CLC_FLOATN xux = __clc_mad(piinv, ax, ax * u);
   ret = ax >= 0.5f ? ret : xux;
 
@@ -99,12 +103,13 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_DOUBLEN __clc_asinpi(__CLC_DOUBLEN x) {
   __CLC_DOUBLEN y2 = y * y;
   __CLC_DOUBLEN r = transform ? rt : y2;
 
-  __CLC_DOUBLEN u = r * __clc_mad(r, __clc_mad(r, __clc_mad(r, __clc_mad(r,
+  __CLC_DOUBLEN u = __clc_mad(r, __clc_mad(r, __clc_mad(r, __clc_mad(r,
                  __clc_mad(r, __clc_mad(r, __clc_mad(r, __clc_mad(r,
                  __clc_mad(r, __clc_mad(r, __clc_mad(r,
-                     0x1.547a51d41fb0bp-7, -0x1.6a3fb0718a8f7p-8), 0x1.a7b91f7177ee8p-8), 0x1.035d3435b8ad8p-9),
-                     0x1.ff0549b4e0449p-9), 0x1.21604ae288f96p-8), 0x1.6a2b36f9aec49p-8), 0x1.d2b076c914f04p-8),
-                     0x1.3ce53861f8f1fp-7), 0x1.d1a4529a30a69p-7), 0x1.8723a1d61d2e9p-6), 0x1.b2995e7b7af0fp-5);
+                     __clc_mad(r, 0x1.4ec5bf9642e32p-7, -0x1.586f90fb93cfep-8), 0x1.9b7d273c35116p-8), 0x1.0d15d60b04579p-9),
+                     0x1.fc8cc693d7332p-9), 0x1.2195fc3a46e55p-8), 0x1.6a250ac354707p-8), 0x1.d2b0f0dd5e719p-8),
+                     0x1.3ce5354d7daa4p-7), 0x1.d1a452b2c77c8p-7), 0x1.8723a1d5e63b4p-6), 0x1.b2995e7b7b29ep-5),
+                     -0x1.176f5c1ab9f63p-56);
 
   __CLC_DOUBLEN v = __clc_mad(y, piinv, y * u);
   v = transform ? __clc_asinpi_identity(x, r, u, v) : v;
@@ -116,42 +121,23 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_DOUBLEN __clc_asinpi(__CLC_DOUBLEN x) {
 
 #elif __CLC_FPSIZE == 16
 
-static _CLC_OVERLOAD _CLC_CONST __CLC_HALFN __clc_asinpi_small(__CLC_HALFN x) {
-  __CLC_HALFN ax = __clc_fabs(x);
-  __CLC_HALFN s = x * x;
-  return ax * __clc_mad(s, __clc_mad(s, 0x1.0b8p-5h, 0x1.a7cp-5h), 0x1.46p-2h);
-}
-
-static _CLC_OVERLOAD _CLC_CONST __CLC_HALFN __clc_asinpi_large(__CLC_HALFN x) {
-  __CLC_HALFN ax = __clc_fabs(x);
-  __CLC_FLOATN s = __clc_mad(__CLC_CONVERT_FLOATN(ax), -0.5f, 0.5f);
-  __CLC_FLOATN t = __clc_sqrt_fast(s);
-  __CLC_FLOATN p =
-      __clc_mad(t,
-                __clc_mad(s, __clc_mad(s, -0x1.f4b736p-5f, -0x1.ad0826p-4f),
-                          -0x1.45f5a8p-1f),
-                0.5f);
-  return __CLC_CONVERT_HALFN(p);
-}
-
 _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_HALFN __clc_asinpi(__CLC_HALFN x) {
-  // Computes arcsin(x).
-  // The argument is first reduced by noting that arcsin(x)
-  // is invalid for abs(x) > 1 and arcsin(-x) = -arcsin(x).
-  // For denormal and small arguments arcsin(x) = x to machine
-  // accuracy. Remaining argument ranges are handled as follows.
-  // For abs(x) <= 0.5 use
-  // arcsin(x) = x + x^3*R(x^2)
-  // where R(x^2) is a polynomial minimax approximation to
-  // (arcsin(x) - x)/x^3.
-  // For abs(x) > 0.5 exploit the identity:
-  // arcsin(x) = pi/2 - 2*arcsin(sqrt(1-x)/2)
-  // together with the above polynomial approximation, and
-  // reconstruct the terms carefully.
+  const __CLC_FLOATN piinv = 0x1.45f306p-2f;
+  // Evaluate in float so that only the final conversion rounds to half
+  __CLC_FLOATN ax = __clc_fabs(__CLC_CONVERT_FLOATN(x));
 
-  __CLC_HALFN ax = __clc_fabs(x);
-  __CLC_HALFN r = ax <= 0.5h ? __clc_asinpi_small(x) : __clc_asinpi_large(x);
-  return __clc_copysign(r, x);
+  __CLC_FLOATN rt = __clc_mad(-0.5f, ax, 0.5f);
+  __CLC_FLOATN x2 = ax * ax;
+  __CLC_FLOATN r = ax > 0.5f ? rt : x2;
+
+  __CLC_FLOATN u = r * __clc_mad(r, 0x1.ebc5e8p-6f, 0x1.ae67d4p-5f);
+
+  __CLC_FLOATN s = __clc_sqrt_fast(r);
+  __CLC_FLOATN z = __clc_mad(-2.0f, __clc_mad(s, u, piinv * s), 0.5f);
+  __CLC_FLOATN zs = __clc_mad(ax, u, piinv * ax);
+  z = ax > 0.5f ? z : zs;
+
+  return __clc_copysign(__CLC_CONVERT_HALFN(z), x);
 }
 
 #endif
