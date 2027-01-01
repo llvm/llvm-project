@@ -56,7 +56,9 @@ __m128i test_mm_mask_cvtts_pd_epi32(__m128i W, __mmask8 U, __m128d A){
 
 __m128i test_mm_maskz_cvtts_pd_epi32( __mmask8 U, __m128d A){
 // CHECK-LABEL: @test_mm_maskz_cvtts_pd_epi32(
-// CHECK: @llvm.x86.avx10.mask.vcvttpd2dqs.128(<2 x double>
+// CHECK-NOT: zext
+// CHECK-NOT: trunc
+// CHECK: call <4 x i32> @llvm.x86.avx10.mask.vcvttpd2dqs.128(<2 x double> %{{.*}}, <4 x i32> %{{.*}}, i8 %{{.*}})
     return _mm_maskz_cvtts_pd_epi32(U,A);
 }
 

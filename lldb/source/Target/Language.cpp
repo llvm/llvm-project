@@ -539,11 +539,11 @@ Language::GetFormatterPrefixSuffix(llvm::StringRef type_hint) {
 }
 
 bool Language::DemangledNameContainsPath(llvm::StringRef path,
-                                         ConstString demangled) const {
+                                         llvm::StringRef demangled) const {
   // The base implementation does a simple contains comparision:
   if (path.empty())
     return false;
-  return demangled.GetStringRef().contains(path);
+  return demangled.contains(path);
 }
 
 DumpValueObjectOptions::DeclPrintingHelper Language::GetDeclPrintingHelper() {

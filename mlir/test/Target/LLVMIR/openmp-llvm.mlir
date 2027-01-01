@@ -4293,7 +4293,7 @@ llvm.func @nested_task_with_deps() {
 // CHECK:         ret void
 // CHECK:       }
 
-llvm.func @task_affinity_plain(%arr: !llvm.ptr {llvm.nocapture}) {
+llvm.func @task_affinity_plain(%arr: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   %len = llvm.mlir.constant(4 : i64) : i64
 
   omp.parallel {

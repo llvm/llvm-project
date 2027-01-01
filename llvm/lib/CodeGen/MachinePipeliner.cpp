@@ -49,6 +49,7 @@
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/DFAPacketizer.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -371,6 +372,7 @@ bool MachinePipelinerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MachinePipelinerPass::run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (!runMachinePipeliner(
           MF,
           [&]() -> const MachineLoopInfo & {
@@ -3135,6 +3137,21 @@ bool SwingSchedulerDAG::canUseLastOffsetValue(MachineInstr *MI,
 
   unsigned BasePos1 = 0, OffsetPos1 = 0;
   if (!TII->getBaseAndOffsetPosition(*PrevDef, BasePos1, OffsetPos1))
+    return false;
+
+  // The Phi must be an induction variable that the post-increment advances:
+  // only then is the base of the next iteration this base plus the increment.
+  // That requires the post-increment to advance the Phi, and the loop value of
+  // the Phi to be the advanced base. Otherwise the base of the next iteration
+  // is unrelated to this base, e.g. when the post-increment advances a pointer
+  // loaded through the Phi, or when the loop value is the value loaded by a
+  // post-increment of the Phi.
+  const MachineOperand &IncBase = PrevDef->getOperand(BasePos1);
+  if (!IncBase.isReg() || IncBase.getReg() != BaseReg)
+    return false;
+  unsigned IncDefIdx;
+  if (!PrevDef->isRegTiedToDefOperand(BasePos1, &IncDefIdx) ||
+      PrevDef->getOperand(IncDefIdx).getReg() != PrevReg)
     return false;
 
   // Make sure that the instructions do not access the same memory location in

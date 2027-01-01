@@ -127,9 +127,6 @@
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(infer-address-spaces,infer-address-spaces<assume-default-is-flat-addrspace>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-39
 ; CHECK-39: function(infer-address-spaces,infer-address-spaces<assume-default-is-flat-addrspace>)
 
-; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(structurizecfg,structurizecfg<skip-uniform-regions>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-40
-; CHECK-40: function(structurizecfg,structurizecfg<skip-uniform-regions>)
-
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='cg-profile,cg-profile<in-lto-post-link>' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-41
 ; CHECK-41: cg-profile,cg-profile<in-lto-post-link>
 
@@ -159,3 +156,6 @@
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(loop(loop-unroll-full,loop-unroll-full<>,loop-unroll-full<O3;only-when-forced;forget-scev>,loop-unroll-full<prepare-for-lto>,loop-unroll-full<no-only-when-forced;no-forget-scev;no-prepare-for-lto;O1>))' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-50
 ; CHECK-50: function(loop(loop-unroll-full<O2>,loop-unroll-full<O2>,loop-unroll-full<only-when-forced;forget-scev;O3>,loop-unroll-full<prepare-for-lto;O2>,loop-unroll-full<O1>))
+
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(sink,sink<avoid-post-dominators>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-51
+; CHECK-51: function(sink,sink<avoid-post-dominators>)

@@ -184,7 +184,8 @@ module {
     %5 = scf.if %cfalse -> (memref<4x4xf32, 1>) {
       scf.yield %cast_1 : memref<4x4xf32, 1>
     } else {
-      %7 = bufferization.clone %cast_1 : memref<4x4xf32, 1> to memref<4x4xf32, 1>
+      %7 = memref.alloc() : memref<4x4xf32, 1>
+      memref.copy %cast_1, %7 : memref<4x4xf32, 1> to memref<4x4xf32, 1>
       scf.yield %7 : memref<4x4xf32, 1>
     }
 

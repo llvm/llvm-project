@@ -190,8 +190,7 @@ define amdgpu_ps float @bitop3_fshl_or_xor(i32 %v) {
 ; GISEL-NEXT:    v_and_b32_sdwa v0, sext(v1), v0 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_3 src1_sel:DWORD
 ; GISEL-NEXT:    v_alignbit_b32 v1, v0, 0, 27
 ; GISEL-NEXT:    v_xor_b32_e32 v1, v1, v0
-; GISEL-NEXT:    v_or_b32_e32 v0, v1, v0
-; GISEL-NEXT:    v_xor_b32_e32 v0, v0, v1
+; GISEL-NEXT:    v_bitop3_b32 v0, v1, v1, v0 bitop3:0x36
 ; GISEL-NEXT:    ; return to shader part epilog
 ;
 ; O0-LABEL: bitop3_fshl_or_xor:
@@ -201,14 +200,13 @@ define amdgpu_ps float @bitop3_fshl_or_xor(i32 %v) {
 ; O0-NEXT:    v_xor_b32_e64 v0, v1, s0
 ; O0-NEXT:    s_mov_b32 s0, 24
 ; O0-NEXT:    v_ashrrev_i32_e64 v0, s0, v0
-; O0-NEXT:    v_and_b32_e64 v0, v0, v1
+; O0-NEXT:    v_and_b32_e64 v1, v0, v1
 ; O0-NEXT:    s_mov_b32 s1, -5
 ; O0-NEXT:    s_mov_b32 s0, 0
-; O0-NEXT:    v_mov_b32_e32 v1, s1
-; O0-NEXT:    v_alignbit_b32 v1, v0, s0, v1
-; O0-NEXT:    v_xor_b32_e64 v1, v1, v0
-; O0-NEXT:    v_or_b32_e64 v0, v1, v0
+; O0-NEXT:    v_mov_b32_e32 v0, s1
+; O0-NEXT:    v_alignbit_b32 v0, v1, s0, v0
 ; O0-NEXT:    v_xor_b32_e64 v0, v0, v1
+; O0-NEXT:    v_bitop3_b32 v0, v0, v0, v1 bitop3:0x36
 ; O0-NEXT:    ; return to shader part epilog
   %mix = xor i32 %v, -1640531527
   %ashr = ashr i32 %mix, 24
@@ -252,11 +250,9 @@ define amdgpu_ps float @bitop3_and_xor_identity(i32 %wi) {
 ; SDAG:       ; %bb.0:
 ; SDAG-NEXT:    v_add_u32_e32 v1, 32, v0
 ; SDAG-NEXT:    v_sub_u32_e32 v0, 32, v0
-; SDAG-NEXT:    v_or_b32_e32 v2, 9, v1
 ; SDAG-NEXT:    v_xor_b32_e32 v0, v1, v0
-; SDAG-NEXT:    v_xor_b32_e32 v1, v2, v0
-; SDAG-NEXT:    v_and_b32_e32 v0, v1, v0
-; SDAG-NEXT:    v_xor_b32_e32 v0, v0, v1
+; SDAG-NEXT:    v_bitop3_b32 v1, v1, v0, 9 bitop3:0x36
+; SDAG-NEXT:    v_bitop3_b32 v0, v1, v1, v0 bitop3:0x6c
 ; SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: bitop3_and_xor_identity:
@@ -269,16 +265,14 @@ define amdgpu_ps float @bitop3_and_xor_identity(i32 %wi) {
 ;
 ; O0-LABEL: bitop3_and_xor_identity:
 ; O0:       ; %bb.0:
-; O0-NEXT:    v_mov_b32_e32 v2, v0
+; O0-NEXT:    v_mov_b32_e32 v1, v0
 ; O0-NEXT:    s_mov_b32 s0, 32
-; O0-NEXT:    v_add_u32_e64 v0, v2, s0
-; O0-NEXT:    s_mov_b32 s1, 9
-; O0-NEXT:    v_or_b32_e64 v1, v0, s1
-; O0-NEXT:    v_sub_u32_e64 v2, s0, v2
-; O0-NEXT:    v_xor_b32_e64 v0, v0, v2
-; O0-NEXT:    v_xor_b32_e64 v1, v1, v0
-; O0-NEXT:    v_and_b32_e64 v0, v1, v0
-; O0-NEXT:    v_xor_b32_e64 v0, v0, v1
+; O0-NEXT:    v_add_u32_e64 v0, v1, s0
+; O0-NEXT:    v_sub_u32_e64 v1, s0, v1
+; O0-NEXT:    v_xor_b32_e64 v1, v0, v1
+; O0-NEXT:    s_mov_b32 s0, 9
+; O0-NEXT:    v_bitop3_b32 v0, v0, v1, s0 bitop3:0x36
+; O0-NEXT:    v_bitop3_b32 v0, v0, v0, v1 bitop3:0x6c
 ; O0-NEXT:    ; return to shader part epilog
   %same0 = add i32 %wi, 32
   %a = or i32 %same0, 9

@@ -37,6 +37,7 @@ constexpr EnumStringDef<SPIRV::Extension::Extension> SPIRVExtensionDefs[] = {
     ENTRY(SPV_EXT_arithmetic_fence)
     ENTRY(SPV_EXT_demote_to_helper_invocation)
     ENTRY(SPV_EXT_descriptor_indexing)
+    ENTRY(SPV_EXT_float8)
     ENTRY(SPV_EXT_fragment_fully_covered)
     ENTRY(SPV_EXT_fragment_invocation_density)
     ENTRY(SPV_EXT_fragment_shader_interlock)

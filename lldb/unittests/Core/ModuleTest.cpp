@@ -12,16 +12,20 @@
 #include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
+#include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Section.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Utility/ConstString.h"
+#include "llvm/ADT/SmallString.h"
+#include "llvm/Support/FileSystem.h"
 #include "gtest/gtest.h"
 #include <condition_variable>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -51,10 +55,10 @@ TEST(ModuleTest, FindFunctionsCppMangledName) {
       return file_path.ends_with(".swift");
     }
 
-    std::pair<lldb::FunctionNameType, std::optional<ConstString>>
-    GetFunctionNameInfo(ConstString name) const override {
+    std::pair<lldb::FunctionNameType, std::optional<std::string>>
+    GetFunctionNameInfo(llvm::StringRef name) const override {
       // Say that every function is a selector.
-      return {lldb::eFunctionNameTypeSelector, ConstString("BOGUS_BASENAME")};
+      return {lldb::eFunctionNameTypeSelector, "BOGUS_BASENAME"};
     }
 
     static void Initialize() {
@@ -357,4 +361,77 @@ Sections:
     ASSERT_NE(sections, nullptr);
     EXPECT_TRUE(sections->FindSectionByName(text_name));
   }
+}
+
+namespace {
+/// Restore the global index cache path setting, and remove the directories
+/// that MakeDirectory() made, when this goes out of scope.
+class IndexCachePathRestorer {
+public:
+  IndexCachePathRestorer()
+      : m_properties(ModuleList::GetGlobalModuleListProperties()),
+        m_path(m_properties.GetLLDBIndexCachePath()) {}
+
+  ~IndexCachePathRestorer() {
+    m_properties.SetLLDBIndexCachePath(m_path);
+    for (const std::string &dir : m_dirs)
+      llvm::sys::fs::remove_directories(dir);
+  }
+
+  FileSpec MakeDirectory() {
+    llvm::SmallString<128> dir;
+    EXPECT_FALSE(llvm::sys::fs::createUniqueDirectory("lldb-index-cache", dir));
+    m_dirs.push_back(std::string(dir));
+    return FileSpec(dir);
+  }
+
+  ModuleListProperties &m_properties;
+
+private:
+  FileSpec m_path;
+  std::vector<std::string> m_dirs;
+};
+} // namespace
+
+// Test that each index cache path gets a cache of its own, and that going back
+// to a path reuses its cache.  This relies on the memory module symbol table
+// type being on by default.
+TEST(ModuleTest, IndexCacheIsReusedForAPath) {
+  SubsystemRAII<FileSystem, HostInfo> subsystems;
+  IndexCachePathRestorer settings;
+  const FileSpec path_a = settings.MakeDirectory();
+  const FileSpec path_b = settings.MakeDirectory();
+  constexpr Module::LLDBIndexType type =
+      Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleSymtab;
+
+  settings.m_properties.SetLLDBIndexCachePath(path_a);
+  DataFileCache *cache_a = Module::GetIndexCache(type);
+  ASSERT_NE(cache_a, nullptr);
+  EXPECT_EQ(Module::GetIndexCache(type), cache_a);
+
+  settings.m_properties.SetLLDBIndexCachePath(path_b);
+  DataFileCache *cache_b = Module::GetIndexCache(type);
+  ASSERT_NE(cache_b, nullptr);
+  EXPECT_NE(cache_b, cache_a);
+
+  settings.m_properties.SetLLDBIndexCachePath(path_a);
+  EXPECT_EQ(Module::GetIndexCache(type), cache_a);
+}
+
+// Test that an empty index cache path turns the cache off, rather than having
+// llvm::localCache() look for the files in the current working directory.
+TEST(ModuleTest, EmptyIndexCachePathDisablesIndexCache) {
+  SubsystemRAII<FileSystem, HostInfo> subsystems;
+  IndexCachePathRestorer settings;
+  constexpr Module::LLDBIndexType type =
+      Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleSymtab;
+
+  settings.m_properties.SetLLDBIndexCachePath(FileSpec());
+  ASSERT_FALSE(settings.m_properties.GetLLDBIndexCachePath());
+  EXPECT_EQ(Module::GetIndexCache(type), nullptr);
+
+  // The same type with a real path gives a cache, so the nullptr above came
+  // from the empty path, not from the type being off.
+  settings.m_properties.SetLLDBIndexCachePath(settings.MakeDirectory());
+  EXPECT_NE(Module::GetIndexCache(type), nullptr);
 }

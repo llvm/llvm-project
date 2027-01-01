@@ -16,6 +16,7 @@
 #include "RISCVExpandPseudoBase.h"
 #include "RISCVInstrInfo.h"
 #include "RISCVSubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 
@@ -56,6 +57,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 
   StringRef getPassName() const override {
@@ -222,6 +227,8 @@ FunctionPass *llvm::createRISCVExpandPseudoPostRALegacyPass() {
 PreservedAnalyses
 RISCVExpandPseudoPostRAPass::run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   bool Changed = RISCVExpandPseudoPostRAImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

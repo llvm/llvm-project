@@ -23,6 +23,7 @@
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutorImpl.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -110,6 +111,11 @@ public:
   // 33 bits are sign extended and with S_MUL_U64_U32_PSEUDO if the higher 32
   // bits are zero extended.
   bool matchCombine_s_mul_u64(MachineInstr &MI, unsigned &NewOpcode) const;
+
+  bool matchCombineNarrowShlTo32(MachineInstr &MI, unsigned &C,
+                                 unsigned &Flags) const;
+  void applyCombineNarrowShlTo32(MachineInstr &MI, unsigned C,
+                                 unsigned Flags) const;
 
 private:
 #define GET_GICOMBINER_CLASS_MEMBERS
@@ -393,17 +399,54 @@ bool AMDGPUPostLegalizerCombinerImpl::matchCombine_s_mul_u64(
   return false;
 }
 
+bool AMDGPUPostLegalizerCombinerImpl::matchCombineNarrowShlTo32(
+    MachineInstr &MI, unsigned &C, unsigned &Flags) const {
+  Register LHS = MI.getOperand(1).getReg();
+  Register RHS = MI.getOperand(2).getReg();
+
+  auto MaybeShiftAmtVal = getIConstantVRegValWithLookThrough(RHS, MRI);
+  if (!MaybeShiftAmtVal)
+    return false;
+  int64_t ShiftAmt = MaybeShiftAmtVal->Value.getSExtValue();
+  if (ShiftAmt < 0 || ShiftAmt >= 32)
+    return false;
+
+  unsigned LeadingZeros = VT->getKnownBits(LHS).countMinLeadingZeros();
+  if (LeadingZeros < ShiftAmt + 32)
+    return false;
+
+  C = ShiftAmt;
+  Flags = MI.getFlags();
+  // Drop nsw: result fits in unsigned i32, but may still set the i32 sign bit.
+  if (ShiftAmt != 0 && LeadingZeros < ShiftAmt + 33)
+    Flags &= ~MachineInstr::NoSWrap;
+  return true;
+}
+
+void AMDGPUPostLegalizerCombinerImpl::applyCombineNarrowShlTo32(
+    MachineInstr &MI, unsigned C, unsigned Flags) const {
+  const LLT I32 = LLT::integer(32);
+  auto NarrowShift = B.buildShl(I32, B.buildTrunc(I32, MI.getOperand(1)),
+                                B.buildConstant(I32, C), Flags);
+  B.buildZExt(MI.getOperand(0), NarrowShift);
+  MI.eraseFromParent();
+}
+
 // Pass boilerplate
 // ================
 
 static bool
 runCombiner(MachineFunction &MF, GISelValueTracking *VT, GISelCSEInfo *CSEInfo,
             MachineDominatorTree *MDT,
-            const AMDGPUPostLegalizerCombinerImplRuleConfig &RuleConfig,
             bool EnableOpt) {
   const Function &F = MF.getFunction();
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   const LegalizerInfo *LI = ST.getLegalizerInfo();
+
+  AMDGPUPostLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().amdgpupostlegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
 
   CombinerInfo CInfo(/*AllowIllegalOps=*/false,
                      /*ShouldLegalizeIllegal=*/true, LI, EnableOpt,
@@ -432,9 +475,12 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
+
 private:
   bool IsOptNone;
-  AMDGPUPostLegalizerCombinerImplRuleConfig RuleConfig;
 };
 } // end anonymous namespace
 
@@ -454,10 +500,7 @@ void AMDGPUPostLegalizerCombinerLegacy::getAnalysisUsage(
 
 AMDGPUPostLegalizerCombinerLegacy::AMDGPUPostLegalizerCombinerLegacy(
     bool IsOptNone)
-    : MachineFunctionPass(ID), IsOptNone(IsOptNone) {
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-}
+    : MachineFunctionPass(ID), IsOptNone(IsOptNone) {}
 
 bool AMDGPUPostLegalizerCombinerLegacy::runOnMachineFunction(
     MachineFunction &MF) {
@@ -477,7 +520,7 @@ bool AMDGPUPostLegalizerCombinerLegacy::runOnMachineFunction(
       IsOptNone ? nullptr
                 : &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
 
-  return runCombiner(MF, VT, CSEInfo, MDT, RuleConfig, EnableOpt);
+  return runCombiner(MF, VT, CSEInfo, MDT, EnableOpt);
 }
 
 char AMDGPUPostLegalizerCombinerLegacy::ID = 0;
@@ -497,12 +540,9 @@ FunctionPass *llvm::createAMDGPUPostLegalizeCombinerLegacy(bool IsOptNone) {
 PreservedAnalyses
 AMDGPUPostLegalizerCombinerPass::run(MachineFunction &MF,
                                      MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (MF.getProperties().hasFailedISel())
     return PreservedAnalyses::all();
-
-  AMDGPUPostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
 
   bool IsOptNone = MF.getTarget().getOptLevel() == CodeGenOptLevel::None ||
                    shouldSkipOptimizationForOptBisect(MF.getFunction());
@@ -512,7 +552,7 @@ AMDGPUPostLegalizerCombinerPass::run(MachineFunction &MF,
   MachineDominatorTree *MDT =
       IsOptNone ? nullptr : &MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
 
-  if (!runCombiner(MF, &VT, CSEInfo, MDT, RuleConfig,
+  if (!runCombiner(MF, &VT, CSEInfo, MDT,
                    /*EnableOpt=*/!IsOptNone))
     return PreservedAnalyses::all();
 

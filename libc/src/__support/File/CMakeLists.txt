@@ -11,6 +11,44 @@ if(NOT (TARGET libc.src.__support.threads.mutex)
   return()
 endif()
 
+set(file_mutex_deps
+  libc.src.__support.macros.attributes
+  libc.src.__support.macros.config
+)
+if(LIBC_CONF_THREAD_MODE STREQUAL LIBC_THREAD_MODE_PLATFORM)
+  list(APPEND file_mutex_deps
+    libc.src.__support.macros.properties.os
+  )
+  if(LIBC_TARGET_OS_IS_LINUX AND TARGET libc.src.__support.threads.futex_utils)
+    list(APPEND file_mutex_deps
+      libc.hdr.stdint_proxy
+      libc.hdr.types.pid_t
+      libc.src.__support.CPP.atomic
+      libc.src.__support.CPP.limits
+      libc.src.__support.CPP.optional
+      libc.src.__support.CPP.type_traits
+      libc.src.__support.libc_assert
+      libc.src.__support.macros.optimization
+      libc.src.__support.threads.futex_utils
+      libc.src.__support.threads.identifier
+      libc.src.__support.threads.sleep
+    )
+  else()
+    list(APPEND file_mutex_deps
+      libc.src.__support.threads.mutex
+      libc.src.__support.threads.mutex_common
+    )
+  endif()
+endif()
+
+add_header_library(
+  file_mutex
+  HDRS
+    file_mutex.h
+  DEPENDS
+    ${file_mutex_deps}
+)
+
 add_header_library(
   file
   HDRS
@@ -18,6 +56,7 @@ add_header_library(
     file_mode.h
   DEPENDS
     .file_io_result
+    .file_mutex
     libc.hdr.errno_macros
     libc.hdr.stdint_proxy
     libc.hdr.stdio_macros
@@ -46,7 +85,6 @@ add_header_library(
     .file
     .file_io_result
     libc.hdr.errno_macros
-    libc.hdr.func.realloc
     libc.hdr.stdint_proxy
     libc.hdr.stdio_macros
     libc.hdr.types.char32_t

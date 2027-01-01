@@ -64,7 +64,8 @@ define i8 @PR246044(<3 x i8> %x) {
 ; AVX2-NEXT:    addb %cl, %al
 ; AVX2-NEXT:    movzbl %al, %eax
 ; AVX2-NEXT:    vmovd %eax, %xmm0
-; AVX2-NEXT:    vpor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX2-NEXT:    vpbroadcastd {{.*#+}} xmm1 = [253,253,253,253]
+; AVX2-NEXT:    vpor %xmm0, %xmm1, %xmm0
 ; AVX2-NEXT:    vmovd %xmm0, %eax
 ; AVX2-NEXT:    xorb $2, %al
 ; AVX2-NEXT:    # kill: def $al killed $al killed $eax

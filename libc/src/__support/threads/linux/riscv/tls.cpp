@@ -52,7 +52,7 @@ void cleanup_tls(uintptr_t addr, uintptr_t size) {
 }
 
 bool set_thread_ptr(uintptr_t val) {
-  LIBC_INLINE_ASM("mv tp, %0\n\t" : : "r"(val));
+  asm volatile("mv tp, %0\n\t" : : "r"(val));
   return true;
 }
 } // namespace LIBC_NAMESPACE_DECL

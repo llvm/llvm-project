@@ -11,7 +11,14 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
+#include "hdr/fcntl_macros.h"
+#include "hdr/stdio_macros.h"
+#include "hdr/types/FILE.h"
+#include "hdr/types/size_t.h"
+#include "hdr/types/ssize_t.h"
 #include "src/__support/CPP/scope.h"
+#include "src/__support/macros/properties/os.h"
 #include "src/fcntl/fcntl.h"
 #include "src/stdio/clearerr.h"
 #include "src/stdio/fclose.h"
@@ -33,10 +40,11 @@
 #include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/Test.h"
 
-#include "hdr/fcntl_macros.h"
-#include "hdr/stdio_macros.h"
-#include "hdr/types/ssize_t.h"
-#include "src/__support/macros/properties/os.h"
+#ifdef LIBC_TARGET_OS_IS_LINUX
+#include "src/stdio/fdopen.h"
+#include "src/unistd/pipe.h"
+#include "src/unistd/read.h"
+#endif
 
 using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
 using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
@@ -211,12 +219,16 @@ TEST_F(LlvmLibcFreopenTest, NonExistentFileFailure) {
   int old_fd = LIBC_NAMESPACE::fileno(file);
   ASSERT_GT(old_fd, 0);
 
-  // Attempt to freopen a non-existent file in read mode.
-  ASSERT_THAT(LIBC_NAMESPACE::freopen(NON_EXISTENT_FILE, "r", file),
+  // Attempt to freopen a non-existent file in read-update mode (no O_CREAT).
+  ASSERT_THAT(LIBC_NAMESPACE::freopen(NON_EXISTENT_FILE, "r+", file),
               Fails(ENOENT, static_cast<void *>(nullptr)));
 
-  // Per POSIX spec: The original stream fd is closed even if open fails.
+  // Per POSIX spec: The original stream fd is closed even if open fails, and
+  // the stream mode is reset so subsequent I/O fails with EBADF.
   ASSERT_THAT(LIBC_NAMESPACE::fcntl(old_fd, F_GETFL), Fails(EBADF, -1));
+  char buf[4] = {};
+  EXPECT_THAT(LIBC_NAMESPACE::fwrite("x", 1, 1, file), Fails<size_t>(EBADF, 0));
+  EXPECT_THAT(LIBC_NAMESPACE::fread(buf, 1, 1, file), Fails<size_t>(EBADF, 0));
 
   // Clean up stream object to avoid memory leaks.
   ASSERT_THAT(LIBC_NAMESPACE::fclose(file), Fails(EBADF, EOF));
@@ -312,6 +324,80 @@ TEST_F(LlvmLibcFreopenTest, ResetOrientationTest) {
 }
 
 #if defined(LIBC_TARGET_OS_IS_POSIX) || defined(LIBC_TARGET_OS_IS_LINUX)
+TEST_F(LlvmLibcFreopenTest, ReopenAfterExternalCloseSameFd) {
+  const auto FILENAME = libc_make_test_file_path("freopen_ext_close.test");
+
+  ::FILE *file = LIBC_NAMESPACE::fopen(FILENAME, "w");
+  ASSERT_NE(file, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_file(
+      [&] { (void)LIBC_NAMESPACE::fclose(file); });
+
+  int old_fd = LIBC_NAMESPACE::fileno(file);
+  ASSERT_GE(old_fd, 0);
+
+  // Externally close old_fd so open() inside freopen() reuses the same fd
+  // number (where dup3(fd, fd, ...) would otherwise fail with EINVAL).
+  ASSERT_THAT(LIBC_NAMESPACE::close(old_fd), Succeeds(0));
+  ASSERT_THAT(LIBC_NAMESPACE::freopen(FILENAME, "w", file),
+              Succeeds(static_cast<void *>(file)));
+  EXPECT_EQ(LIBC_NAMESPACE::fileno(file), old_fd);
+  EXPECT_THAT(LIBC_NAMESPACE::fcntl(old_fd, F_GETFD), Succeeds(0));
+
+  // Also test reusing old_fd when close-on-exec ('e') is requested.
+  ASSERT_THAT(LIBC_NAMESPACE::close(old_fd), Succeeds(0));
+  ASSERT_THAT(LIBC_NAMESPACE::freopen(FILENAME, "we", file),
+              Succeeds(static_cast<void *>(file)));
+  EXPECT_EQ(LIBC_NAMESPACE::fileno(file), old_fd);
+  EXPECT_THAT(LIBC_NAMESPACE::fcntl(old_fd, F_GETFD), Succeeds(FD_CLOEXEC));
+
+  constexpr char MSG[] = "reused fd";
+  ASSERT_THAT(LIBC_NAMESPACE::fwrite(MSG, 1, sizeof(MSG) - 1, file),
+              Succeeds(sizeof(MSG) - 1));
+  close_file.release();
+  ASSERT_THAT(LIBC_NAMESPACE::fclose(file), Succeeds(0));
+  verify_file_content(FILENAME, MSG);
+}
+
+#ifdef LIBC_TARGET_OS_IS_LINUX
+TEST_F(LlvmLibcFreopenTest, NullFilenameAppendOnPipeSucceeds) {
+  int pipe_fds[2] = {-1, -1};
+  ASSERT_THAT(LIBC_NAMESPACE::pipe(pipe_fds), Succeeds(0));
+  LIBC_NAMESPACE::cpp::scope_exit close_read(
+      [&] { EXPECT_THAT(LIBC_NAMESPACE::close(pipe_fds[0]), Succeeds(0)); });
+  LIBC_NAMESPACE::cpp::scope_exit close_write(
+      [&] { EXPECT_THAT(LIBC_NAMESPACE::close(pipe_fds[1]), Succeeds(0)); });
+
+  ::FILE *file = LIBC_NAMESPACE::fdopen(pipe_fds[1], "w");
+  ASSERT_NE(file, nullptr);
+  close_write.release();
+  LIBC_NAMESPACE::cpp::scope_exit close_file(
+      [&] { (void)LIBC_NAMESPACE::fclose(file); });
+
+  constexpr char FIRST[] = "pipe ";
+  ASSERT_THAT(LIBC_NAMESPACE::fwrite(FIRST, 1, sizeof(FIRST) - 1, file),
+              Succeeds(sizeof(FIRST) - 1));
+
+  // Transitioning a pipe to append mode sets O_APPEND without requiring a seek.
+  ASSERT_THAT(LIBC_NAMESPACE::freopen(nullptr, "a", file),
+              Succeeds(static_cast<void *>(file)));
+  int flags = LIBC_NAMESPACE::fcntl(pipe_fds[1], F_GETFL);
+  ASSERT_ERRNO_SUCCESS();
+  EXPECT_EQ(flags & O_APPEND, O_APPEND);
+
+  constexpr char SECOND[] = "ok";
+  ASSERT_THAT(LIBC_NAMESPACE::fwrite(SECOND, 1, sizeof(SECOND) - 1, file),
+              Succeeds(sizeof(SECOND) - 1));
+  close_file.release();
+  ASSERT_THAT(LIBC_NAMESPACE::fclose(file), Succeeds(0));
+
+  constexpr char EXPECTED[] = "pipe ok";
+  char buf[sizeof(EXPECTED)] = {};
+  ASSERT_THAT(LIBC_NAMESPACE::read(pipe_fds[0], buf, sizeof(EXPECTED) - 1),
+              Succeeds(static_cast<ssize_t>(sizeof(EXPECTED) - 1)));
+  EXPECT_STREQ(buf, EXPECTED);
+}
+#endif // LIBC_TARGET_OS_IS_LINUX
+
 TEST_F(LlvmLibcFreopenTest, StdoutRedirectionTest) {
   const auto FILENAME = libc_make_test_file_path("freopen_stdout.test");
 
