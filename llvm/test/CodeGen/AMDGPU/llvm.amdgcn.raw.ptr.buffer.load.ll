@@ -947,7 +947,7 @@ define amdgpu_ps float @raw_ptr_buffer_load_ubyte(ptr addrspace(8) inreg %rsrc) 
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    buffer_load_u8 v0, off, s[0:3], null
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    v_cvt_f32_ubyte0_e32 v0, v0
+; GFX1250-NEXT:    v_cvt_f32_u32_e32 v0, v0
 ; GFX1250-NEXT:    ; return to shader part epilog
 ;
 ; SI-LABEL: raw_ptr_buffer_load_ubyte:

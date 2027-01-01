@@ -575,6 +575,222 @@ define amdgpu_vs half @uitofp_i32_to_f16(i32 inreg %x) {
   ret half %res
 }
 
+define amdgpu_vs float @uitofp_u8_to_f32(i32 inreg %x) {
+; SDAG-GFX11-LABEL: uitofp_u8_to_f32:
+; SDAG-GFX11:       ; %bb.0:
+; SDAG-GFX11-NEXT:    s_and_b32 s0, s0, 0xff
+; SDAG-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_3)
+; SDAG-GFX11-NEXT:    s_cvt_f32_u32 s0, s0
+; SDAG-GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; SDAG-GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; SDAG-GFX11-NEXT:    ; return to shader part epilog
+;
+; GISEL-GFX11-LABEL: uitofp_u8_to_f32:
+; GISEL-GFX11:       ; %bb.0:
+; GISEL-GFX11-NEXT:    s_and_b32 s0, s0, 0xff
+; GISEL-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GISEL-GFX11-NEXT:    v_cvt_f32_ubyte0_e32 v0, s0
+; GISEL-GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GISEL-GFX11-NEXT:    ; return to shader part epilog
+;
+; SDAG-GFX12-LABEL: uitofp_u8_to_f32:
+; SDAG-GFX12:       ; %bb.0:
+; SDAG-GFX12-NEXT:    s_and_b32 s0, s0, 0xff
+; SDAG-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_3)
+; SDAG-GFX12-NEXT:    s_cvt_f32_u32 s0, s0
+; SDAG-GFX12-NEXT:    v_mov_b32_e32 v0, s0
+; SDAG-GFX12-NEXT:    ; return to shader part epilog
+;
+; GISEL-GFX12-LABEL: uitofp_u8_to_f32:
+; GISEL-GFX12:       ; %bb.0:
+; GISEL-GFX12-NEXT:    s_and_b32 s0, s0, 0xff
+; GISEL-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GISEL-GFX12-NEXT:    v_cvt_f32_ubyte0_e32 v0, s0
+; GISEL-GFX12-NEXT:    ; return to shader part epilog
+  %masked = and i32 %x, 255
+  %res = uitofp i32 %masked to float
+  ret float %res
+}
+
+define amdgpu_vs float @uitofp_u8_byte1_to_f32(i32 inreg %x) {
+; SDAG-GFX11-LABEL: uitofp_u8_byte1_to_f32:
+; SDAG-GFX11:       ; %bb.0:
+; SDAG-GFX11-NEXT:    s_bfe_u32 s0, s0, 0x80008
+; SDAG-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_3)
+; SDAG-GFX11-NEXT:    s_cvt_f32_u32 s0, s0
+; SDAG-GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; SDAG-GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; SDAG-GFX11-NEXT:    ; return to shader part epilog
+;
+; GISEL-GFX11-LABEL: uitofp_u8_byte1_to_f32:
+; GISEL-GFX11:       ; %bb.0:
+; GISEL-GFX11-NEXT:    s_bfe_u32 s0, s0, 0x80008
+; GISEL-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GISEL-GFX11-NEXT:    v_cvt_f32_ubyte0_e32 v0, s0
+; GISEL-GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GISEL-GFX11-NEXT:    ; return to shader part epilog
+;
+; SDAG-GFX12-LABEL: uitofp_u8_byte1_to_f32:
+; SDAG-GFX12:       ; %bb.0:
+; SDAG-GFX12-NEXT:    s_bfe_u32 s0, s0, 0x80008
+; SDAG-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_3)
+; SDAG-GFX12-NEXT:    s_cvt_f32_u32 s0, s0
+; SDAG-GFX12-NEXT:    v_mov_b32_e32 v0, s0
+; SDAG-GFX12-NEXT:    ; return to shader part epilog
+;
+; GISEL-GFX12-LABEL: uitofp_u8_byte1_to_f32:
+; GISEL-GFX12:       ; %bb.0:
+; GISEL-GFX12-NEXT:    s_bfe_u32 s0, s0, 0x80008
+; GISEL-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GISEL-GFX12-NEXT:    v_cvt_f32_ubyte0_e32 v0, s0
+; GISEL-GFX12-NEXT:    ; return to shader part epilog
+  %shift = lshr i32 %x, 8
+  %masked = and i32 %shift, 255
+  %res = uitofp i32 %masked to float
+  ret float %res
+}
+
+define amdgpu_vs half @uitofp_u8_to_f16(i32 inreg %x) {
+; SDAG-GFX11-LABEL: uitofp_u8_to_f16:
+; SDAG-GFX11:       ; %bb.0:
+; SDAG-GFX11-NEXT:    s_and_b32 s0, s0, 0xff
+; SDAG-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_3)
+; SDAG-GFX11-NEXT:    s_cvt_f32_u32 s0, s0
+; SDAG-GFX11-NEXT:    s_cvt_f16_f32 s0, s0
+; SDAG-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_3)
+; SDAG-GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; SDAG-GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; SDAG-GFX11-NEXT:    ; return to shader part epilog
+;
+; GISEL-GFX11-LABEL: uitofp_u8_to_f16:
+; GISEL-GFX11:       ; %bb.0:
+; GISEL-GFX11-NEXT:    s_and_b32 s0, s0, 0xff
+; GISEL-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GISEL-GFX11-NEXT:    v_cvt_f32_ubyte0_e32 v0, s0
+; GISEL-GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GISEL-GFX11-NEXT:    s_cvt_f16_f32 s0, s0
+; GISEL-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_3)
+; GISEL-GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GISEL-GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GISEL-GFX11-NEXT:    ; return to shader part epilog
+;
+; SDAG-GFX12-LABEL: uitofp_u8_to_f16:
+; SDAG-GFX12:       ; %bb.0:
+; SDAG-GFX12-NEXT:    s_and_b32 s0, s0, 0xff
+; SDAG-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_3)
+; SDAG-GFX12-NEXT:    s_cvt_f32_u32 s0, s0
+; SDAG-GFX12-NEXT:    s_cvt_f16_f32 s0, s0
+; SDAG-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_3)
+; SDAG-GFX12-NEXT:    v_mov_b32_e32 v0, s0
+; SDAG-GFX12-NEXT:    ; return to shader part epilog
+;
+; GISEL-GFX12-LABEL: uitofp_u8_to_f16:
+; GISEL-GFX12:       ; %bb.0:
+; GISEL-GFX12-NEXT:    s_and_b32 s0, s0, 0xff
+; GISEL-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GISEL-GFX12-NEXT:    v_cvt_f32_ubyte0_e32 v0, s0
+; GISEL-GFX12-NEXT:    v_readfirstlane_b32 s0, v0
+; GISEL-GFX12-NEXT:    s_cvt_f16_f32 s0, s0
+; GISEL-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GISEL-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_2)
+; GISEL-GFX12-NEXT:    v_mov_b32_e32 v0, s0
+; GISEL-GFX12-NEXT:    ; return to shader part epilog
+  %masked = and i32 %x, 255
+  %res = uitofp i32 %masked to half
+  ret half %res
+}
+
+; The division is expanded using f32. Only gfx12 has a scalar rcp.
+define amdgpu_vs i32 @udiv_i8(i8 inreg %x, i8 inreg %y) {
+; SDAG-GFX11-LABEL: udiv_i8:
+; SDAG-GFX11:       ; %bb.0:
+; SDAG-GFX11-NEXT:    s_and_b32 s1, s1, 0xff
+; SDAG-GFX11-NEXT:    s_and_b32 s0, s0, 0xff
+; SDAG-GFX11-NEXT:    s_cvt_f32_u32 s1, s1
+; SDAG-GFX11-NEXT:    s_cvt_f32_u32 s0, s0
+; SDAG-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_2) | instskip(NEXT) | instid1(SALU_CYCLE_2)
+; SDAG-GFX11-NEXT:    v_rcp_f32_e32 v0, s1
+; SDAG-GFX11-NEXT:    s_add_i32 s0, s0, 1
+; SDAG-GFX11-NEXT:    s_delay_alu instid0(TRANS32_DEP_1) | instid1(SALU_CYCLE_1)
+; SDAG-GFX11-NEXT:    v_mul_f32_e32 v0, s0, v0
+; SDAG-GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; SDAG-GFX11-NEXT:    v_cvt_u32_f32_e32 v0, v0
+; SDAG-GFX11-NEXT:    v_and_b32_e32 v0, 0xff, v0
+; SDAG-GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; SDAG-GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; SDAG-GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; SDAG-GFX11-NEXT:    ; return to shader part epilog
+;
+; GISEL-GFX11-LABEL: udiv_i8:
+; GISEL-GFX11:       ; %bb.0:
+; GISEL-GFX11-NEXT:    s_and_b32 s1, s1, 0xff
+; GISEL-GFX11-NEXT:    s_and_b32 s0, s0, 0xff
+; GISEL-GFX11-NEXT:    v_cvt_f32_ubyte0_e32 v0, s1
+; GISEL-GFX11-NEXT:    v_cvt_f32_ubyte0_e32 v1, s0
+; GISEL-GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GISEL-GFX11-NEXT:    v_rcp_f32_e32 v0, v0
+; GISEL-GFX11-NEXT:    v_readfirstlane_b32 s0, v1
+; GISEL-GFX11-NEXT:    s_add_i32 s0, s0, 1
+; GISEL-GFX11-NEXT:    s_delay_alu instid0(TRANS32_DEP_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_3)
+; GISEL-GFX11-NEXT:    v_readfirstlane_b32 s1, v0
+; GISEL-GFX11-NEXT:    s_mul_f32 s0, s0, s1
+; GISEL-GFX11-NEXT:    s_trunc_f32 s0, s0
+; GISEL-GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_3) | instskip(NEXT) | instid1(SALU_CYCLE_3)
+; GISEL-GFX11-NEXT:    s_cvt_u32_f32 s0, s0
+; GISEL-GFX11-NEXT:    s_and_b32 s0, s0, 0xff
+; GISEL-GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GISEL-GFX11-NEXT:    ; return to shader part epilog
+;
+; SDAG-GFX12-LABEL: udiv_i8:
+; SDAG-GFX12:       ; %bb.0:
+; SDAG-GFX12-NEXT:    s_and_b32 s1, s1, 0xff
+; SDAG-GFX12-NEXT:    s_and_b32 s0, s0, 0xff
+; SDAG-GFX12-NEXT:    s_cvt_f32_u32 s1, s1
+; SDAG-GFX12-NEXT:    s_cvt_f32_u32 s0, s0
+; SDAG-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_2) | instskip(NEXT) | instid1(SALU_CYCLE_2)
+; SDAG-GFX12-NEXT:    v_s_rcp_f32 s1, s1
+; SDAG-GFX12-NEXT:    s_add_co_i32 s0, s0, 1
+; SDAG-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; SDAG-GFX12-NEXT:    s_delay_alu instid0(TRANS32_DEP_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_2)
+; SDAG-GFX12-NEXT:    s_mul_f32 s0, s0, s1
+; SDAG-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; SDAG-GFX12-NEXT:    s_cvt_u32_f32 s0, s0
+; SDAG-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; SDAG-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_2)
+; SDAG-GFX12-NEXT:    s_and_b32 s0, s0, 0xff
+; SDAG-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; SDAG-GFX12-NEXT:    ; return to shader part epilog
+;
+; GISEL-GFX12-LABEL: udiv_i8:
+; GISEL-GFX12:       ; %bb.0:
+; GISEL-GFX12-NEXT:    s_and_b32 s1, s1, 0xff
+; GISEL-GFX12-NEXT:    s_and_b32 s0, s0, 0xff
+; GISEL-GFX12-NEXT:    v_cvt_f32_ubyte0_e32 v0, s1
+; GISEL-GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
+; GISEL-GFX12-NEXT:    v_readfirstlane_b32 s1, v0
+; GISEL-GFX12-NEXT:    v_cvt_f32_ubyte0_e32 v0, s0
+; GISEL-GFX12-NEXT:    s_wait_alu depctr_va_sdst(0)
+; GISEL-GFX12-NEXT:    v_s_rcp_f32 s0, s1
+; GISEL-GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(TRANS32_DEP_1)
+; GISEL-GFX12-NEXT:    v_readfirstlane_b32 s1, v0
+; GISEL-GFX12-NEXT:    s_add_co_i32 s1, s1, 1
+; GISEL-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GISEL-GFX12-NEXT:    s_mul_f32 s0, s1, s0
+; GISEL-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GISEL-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_2) | instskip(SKIP_1) | instid1(SALU_CYCLE_2)
+; GISEL-GFX12-NEXT:    s_trunc_f32 s0, s0
+; GISEL-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GISEL-GFX12-NEXT:    s_cvt_u32_f32 s0, s0
+; GISEL-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GISEL-GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_2)
+; GISEL-GFX12-NEXT:    s_and_b32 s0, s0, 0xff
+; GISEL-GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GISEL-GFX12-NEXT:    ; return to shader part epilog
+  %div = udiv i8 %x, %y
+  %res = zext i8 %div to i32
+  ret i32 %res
+}
+
 declare float @llvm.ceil.f32(float)
 declare float @llvm.floor.f32(float)
 declare float @llvm.trunc.f32(float)

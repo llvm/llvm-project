@@ -14700,6 +14700,12 @@ SDValue SITargetLowering::LowerATOMIC_CMP_SWAP(SDValue Op,
 SDValue
 SITargetLowering::performUCharToFloatCombine(SDNode *N,
                                              DAGCombinerInfo &DCI) const {
+  // If the conversion is uniform and this GPU supports scalar float
+  // instructions, skip the vector-only optimization so that the result and its
+  // users can stay on the SALU.
+  if (!N->isDivergent() && Subtarget->hasSALUFloatInsts())
+    return SDValue();
+
   EVT VT = N->getValueType(0);
   EVT ScalarVT = VT.getScalarType();
   if (ScalarVT != MVT::f32 && ScalarVT != MVT::f16)
