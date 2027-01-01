@@ -558,6 +558,13 @@ struct TensorCastExtractSlice : public OpRewritePattern<CastOp> {
       sizes[i] = rewriter.getIndexAttr(dim);
     }
 
+    SliceBoundsVerificationResult sliceResult = verifyInBoundsSlice(
+        extractOperand.getSourceType().getShape(),
+        extractOperand.getMixedOffsets(), sizes,
+        extractOperand.getMixedStrides());
+    if (!sliceResult.isValid)
+      return failure();
+
     rewriter.replaceOpWithNewOp<ExtractSliceOp>(
         tensorCast, rankedResultType, extractOperand.getSource(),
         extractOperand.getMixedOffsets(), sizes,
