@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include <__algorithm/next_prime.h>
-#include <__hash_table>
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
