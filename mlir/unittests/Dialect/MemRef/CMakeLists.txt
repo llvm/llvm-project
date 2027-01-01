@@ -1,5 +1,6 @@
 add_mlir_unittest(MLIRMemRefTests
   InferShapeTest.cpp
+  MemRefOpsTest.cpp
   MemRefUtilsTest.cpp
 )
 mlir_target_link_libraries(MLIRMemRefTests
