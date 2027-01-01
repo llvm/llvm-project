@@ -412,3 +412,111 @@ TEST_F(RegionGraphTest, OverlappingEntriesAreNotALoop) {
   EXPECT_FALSE(createRegionGraphOp(/*entries=*/{1, 0}, /*successors=*/{{1}, {}})
                    .hasLoop());
 }
+
+namespace {
+class RegionSuccessorTest : public testing::Test {
+protected:
+  RegionSuccessorTest() { ctx.loadDialect<CFTestDialect>(); }
+
+  OwningOpRef<ModuleOp> parse(StringRef ir) {
+    // Mock ops do not forward operands to results; skip region-branch checking.
+    return parseSourceString<ModuleOp>(
+        ir, ParserConfig(&ctx, /*verifyAfterParse=*/false));
+  }
+
+  MLIRContext ctx;
+};
+} // namespace
+
+TEST_F(RegionSuccessorTest, DestinationAndInputOwnership) {
+  const char *ir = R"MLIR(
+%r = "cftest.loop_regions_op"() (
+      {"cftest.dummy_op"() : () -> ()},
+      {"cftest.dummy_op"() : () -> ()},
+      {"cftest.dummy_op"() : () -> ()}
+  ) : () -> i32
+  )MLIR";
+
+  OwningOpRef<ModuleOp> module = parse(ir);
+  ASSERT_TRUE(module);
+  Operation *testOp = &module->getBody()->getOperations().front();
+
+  // An operation successor is owned by that operation.
+  RegionSuccessor opSuccessor(testOp);
+  EXPECT_EQ(opSuccessor.getOwner(), testOp);
+  EXPECT_TRUE(opSuccessor.isOwnedBy(testOp));
+  EXPECT_FALSE(opSuccessor.isOwnedBy(module.get()));
+
+  // A region successor is owned by the operation containing the region.
+  RegionSuccessor regionSuccessor(&testOp->getRegion(1));
+  EXPECT_EQ(regionSuccessor.getOwner(), testOp);
+  EXPECT_TRUE(regionSuccessor.isOwnedBy(testOp));
+
+  // A result is an input owned by its defining operation.
+  EXPECT_TRUE(isRegionBranchInputOwnedBy(testOp->getResult(0), testOp));
+  EXPECT_FALSE(isRegionBranchInputOwnedBy(testOp->getResult(0), module.get()));
+}
+
+TEST_F(RegionSuccessorTest, BlockArgumentOwnership) {
+  auto module = parse(R"MLIR(
+    "cftest.loop_regions_op"() ({
+    ^bb0(%arg: i32):
+      "cftest.dummy_op"() : () -> ()
+    }, {}, {}) : () -> ()
+  )MLIR");
+  ASSERT_TRUE(module);
+  Operation *op = &module->getBody()->front();
+  BlockArgument arg = op->getRegion(0).front().getArgument(0);
+  EXPECT_TRUE(isRegionBranchInputOwnedBy(arg, op));
+  EXPECT_FALSE(isRegionBranchInputOwnedBy(arg, module.get()));
+
+  auto *nonEntry = new Block;
+  op->getRegion(0).push_back(nonEntry);
+  BlockArgument nonEntryArg =
+      nonEntry->addArgument(arg.getType(), arg.getLoc());
+  EXPECT_DEBUG_DEATH((void)isRegionBranchInputOwnedBy(nonEntryArg, op),
+                     "expected an entry block argument as a successor input");
+
+  Block detached;
+  BlockArgument detachedArg =
+      detached.addArgument(Builder(&ctx).getI32Type(), UnknownLoc::get(&ctx));
+  EXPECT_FALSE(isRegionBranchInputOwnedBy(detachedArg, op));
+}
+
+TEST_F(RegionSuccessorTest, SuccessorInputsDispatchToOwner) {
+  // `inner` is nested in the first region of `outer`. Asking `inner` for the
+  // inputs of a successor owned by `outer` must be answered by `outer`.
+  const char *ir = R"MLIR(
+%outer = "cftest.loop_regions_op"() (
+      {
+        %inner = "cftest.loop_regions_op"() (
+            {"cftest.dummy_op"() : () -> ()},
+            {"cftest.dummy_op"() : () -> ()},
+            {"cftest.dummy_op"() : () -> ()}
+        ) : () -> f32
+        "cftest.dummy_op"() : () -> ()
+      },
+      {"cftest.dummy_op"() : () -> ()},
+      {"cftest.dummy_op"() : () -> ()}
+  ) : () -> i32
+  )MLIR";
+
+  OwningOpRef<ModuleOp> module = parse(ir);
+  ASSERT_TRUE(module);
+  Operation *outerOp = &module->getBody()->getOperations().front();
+  Operation *innerOp = &outerOp->getRegion(0).front().front();
+  auto inner = cast<RegionBranchOpInterface>(innerOp);
+
+  // The successor owned by `inner` is answered by `inner`.
+  ValueRange ownInputs = inner.getSuccessorInputs(RegionSuccessor(innerOp));
+  ASSERT_EQ(ownInputs.size(), 1u);
+  EXPECT_EQ(ownInputs[0].getType(), Builder(&ctx).getF32Type());
+
+  // The successor owned by `outer` is answered by `outer`, even when queried
+  // through `inner`.
+  ValueRange ancestorInputs =
+      inner.getSuccessorInputs(RegionSuccessor(outerOp));
+  ASSERT_EQ(ancestorInputs.size(), 1u);
+  EXPECT_EQ(ancestorInputs[0].getType(), Builder(&ctx).getI32Type());
+  EXPECT_EQ(ancestorInputs[0], outerOp->getResult(0));
+}

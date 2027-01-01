@@ -275,16 +275,18 @@ static bool traverseRegionGraph(Region *begin,
     LDBG() << "Processing region #" << nextRegion->getRegionNumber()
            << " from worklist (remaining: " << worklist.size() << ")";
 
+    // Propagated edges leave this operation's region graph.
+    if (nextRegion->getParentOp() != op)
+      continue;
+    assert(nextRegion->getRegionNumber() < visited.size() &&
+           "expected a region owned by the enumerating operation");
+
     // Check the stop condition before the visited set. `begin` starts out
     // visited, and reaching it again must still stop the traversal.
     if (stopConditionFn(nextRegion)) {
       LDBG() << "Stop condition met for region #"
              << nextRegion->getRegionNumber() << ", returning true";
       return true;
-    }
-    if (!nextRegion->getParentOp()) {
-      llvm::errs() << "Region " << *nextRegion << " has no parent op\n";
-      return false;
     }
     if (visited[nextRegion->getRegionNumber()]) {
       LDBG() << "Region #" << nextRegion->getRegionNumber()
@@ -411,8 +413,8 @@ static bool canReachCycle(ArrayRef<Region *> entryRegions) {
   if (entryRegions.empty())
     return false;
   enum class State : uint8_t { Unvisited, OnPath, Finished };
-  SmallVector<State> states(
-      entryRegions.front()->getParentOp()->getNumRegions(), State::Unvisited);
+  Operation *op = entryRegions.front()->getParentOp();
+  SmallVector<State> states(op->getNumRegions(), State::Unvisited);
 
   // Each stack item enters its region, or leaves it if the flag is set.
   // Entering a region pushes its leave item first and the enter items of its
@@ -426,6 +428,8 @@ static bool canReachCycle(ArrayRef<Region *> entryRegions) {
     StackItem item = stack.pop_back_val();
     Region *region = item.getPointer();
     bool isLeave = item.getInt();
+    if (region->getParentOp() != op)
+      continue;
     State &state = states[region->getRegionNumber()];
     if (isLeave) {
       state = State::Finished;
@@ -468,6 +472,17 @@ RegionBranchOpInterface::getSuccessorOperands(RegionBranchPoint src,
   return src.getTerminatorPredecessorOrNull().getSuccessorOperands(dest);
 }
 
+// Hand-written wrapper for the `InterfaceMethodDeclaration` in
+// ControlFlowInterfaces.td: a propagated edge enumerated by an intermediate
+// operation is owned by an ancestor, whose model must answer the query.
+ValueRange
+RegionBranchOpInterface::getSuccessorInputs(RegionSuccessor successor) {
+  if (successor.isOwnedBy(getOperation()))
+    return getImpl()->getSuccessorInputs(getImpl(), *this, successor);
+  auto owner = cast<RegionBranchOpInterface>(successor.getOwner());
+  return owner.getImpl()->getSuccessorInputs(owner.getImpl(), owner, successor);
+}
+
 SmallVector<Value>
 RegionBranchOpInterface::getNonSuccessorInputs(RegionSuccessor successor) {
   SmallVector<Value> results = llvm::to_vector(
@@ -498,10 +513,11 @@ getSuccessorOperandInputMapping(RegionBranchOpInterface branchOp,
   branchOp.getSuccessorRegions(src, successors);
   for (RegionSuccessor dst : successors) {
     OperandRange operands = branchOp.getSuccessorOperands(src, dst);
-    assert(operands.size() == branchOp.getSuccessorInputs(dst).size() &&
+    ValueRange inputs = branchOp.getSuccessorInputs(dst);
+    assert(operands.size() == inputs.size() &&
            "expected the same number of operands and inputs");
-    for (const auto &[operand, input] : llvm::zip_equal(
-             operandsToOpOperands(operands), branchOp.getSuccessorInputs(dst)))
+    for (const auto &[operand, input] :
+         llvm::zip_equal(operandsToOpOperands(operands), inputs))
       mapping[&operand].push_back(input);
   }
 }
@@ -708,8 +724,8 @@ static LogicalResult computeReachableValuesFromSuccessorInput(
       if (visited.insert(operand->get()).second)
         worklist.push_back(operand->get());
   }
-  // Note: The result does not contain any successor inputs. (Therefore,
-  // `value` is also guaranteed to be excluded.)
+  // The result does not contain any keys in inputToOperands. In particular,
+  // `value` is guaranteed to be excluded.
   return success();
 }
 
@@ -750,6 +766,12 @@ struct MakeRegionBranchOpSuccessorInputsDead : public RewritePattern {
     auto regionBranchOp = cast<RegionBranchOpInterface>(op);
     RegionBranchInverseSuccessorMapping inputToOperands;
     regionBranchOp.getSuccessorInputOperandMapping(inputToOperands);
+    // An ancestor input's predecessor set is incomplete here. Treat that input
+    // as an incoming value instead of following its partial mapping, including
+    // when it is reached transitively from one of this op's own inputs.
+    inputToOperands.remove_if([&](const auto &entry) {
+      return !isRegionBranchInputOwnedBy(entry.first, op);
+    });
 
     // Try to replace the uses of each successor input one-by-one.
     bool changed = false;
@@ -925,8 +947,10 @@ struct RemoveDeadRegionBranchOpSuccessorInputs : public RewritePattern {
       bool allDead = true;
       for (auto memberIt = tiedSuccessorInputs.member_begin(**it);
            memberIt != tiedSuccessorInputs.member_end(); ++memberIt) {
-        // Iterate over all values in the set and check their liveness.
-        if (!memberIt->use_empty()) {
+        // A tied set can only be removed if all inputs belong to this op.
+        // An ancestor-owned input may have other predecessors we cannot edit.
+        if (!isRegionBranchInputOwnedBy(*memberIt, op) ||
+            !memberIt->use_empty()) {
           allDead = false;
           break;
         }
@@ -1102,6 +1126,10 @@ struct RemoveDuplicateSuccessorInputUses : public RewritePattern {
     // Total complexity: O(n * k * max(log k, log n)). For each input, sorting
     // the signature costs O(k log k) and the std::map lookup costs O(k log n).
     for (Value input : inputs) {
+      // Propagated exits expose inputs owned by an ancestor. Their complete
+      // predecessor set is only known to that owner.
+      if (!isRegionBranchInputOwnedBy(input, op))
+        continue;
       // Gather the predecessor value for each predecessor (region branch
       // point) and sort them to form this input's signature.
       Signature sig;
@@ -1191,6 +1219,9 @@ computeSingleAcyclicRegionBranchPath(RegionBranchOpInterface op) {
       // through the region branch op.
       return {};
     }
+    // Never inline or rewrite regions/results owned by another operation.
+    if (!successors.front().isOwnedBy(op))
+      return {};
     path.push_back(successors.front());
     if (successors.front().isOperation()) {
       // Found path that ends after an operation.
