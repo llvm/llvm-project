@@ -102,10 +102,11 @@ public:
   /// or resource-limit warnings) that lack debug info.
   const clang::Decl *getDeclForMangledName(llvm::StringRef mangledName);
 
-  /// Record the source expressions of calls and the declarations of local
-  /// variables so an analysis in the same process can map operations back to
-  /// the AST. Call this after Initialize and before emitting any declarations.
-  /// Printed and serialized CIR still carries the ordinary source locations.
+  /// Record the source expressions of calls and member accesses and the
+  /// declarations of local variables so an analysis can map operations back
+  /// to the AST. Call this after Initialize and before emitting any
+  /// declarations. Printed and serialized CIR still carries the ordinary source
+  /// locations.
   void enableSourceExprTracking();
 
   /// Return the expression recorded for \p op by source expression tracking,

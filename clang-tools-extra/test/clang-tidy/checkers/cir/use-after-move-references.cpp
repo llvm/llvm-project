@@ -20,6 +20,7 @@ public:
   shared_ptr() noexcept;
   shared_ptr(shared_ptr &&) noexcept;
   ~shared_ptr();
+  void swap(shared_ptr &);
 };
 } // namespace std
 
@@ -100,6 +101,12 @@ void inherited_smart_pointer_members() {
   // CHECK-MESSAGES: :[[@LINE-5]]:15: note: object moved from here
 }
 
+void refill_smart_pointer(std::shared_ptr<Item> p, std::shared_ptr<Item> q) {
+  take_shared(std::move(p));
+  p.swap(q);
+  p->size();
+}
+
 // A member function with a `&&` qualifier moves from its object.
 struct Builder {
   Builder() noexcept;
@@ -107,6 +114,7 @@ struct Builder {
   Item build() &&;
   Item takeFirst() &&;
   Item takeSecond() &&;
+  Builder &&self() &&;
   int size() const;
 };
 
@@ -124,6 +132,22 @@ void take_apart() {
   Builder b;
   Item first = std::move(b).takeFirst();
   Item second = std::move(b).takeSecond();
+}
+
+// A member function that returns an rvalue reference to its object does not
+// move from it.
+void use_after_self() {
+  Builder b;
+  std::move(b).self();
+  int n = b.size();
+}
+
+void build_twice() {
+  Builder b;
+  Item first = std::move(b).build();
+  Item second = std::move(b).build();
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: move from a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:16: note: object moved from here
 }
 
 void binding_alias_does_not_write_through_it(Item &s) {

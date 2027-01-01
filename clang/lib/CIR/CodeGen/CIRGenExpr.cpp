@@ -2174,6 +2174,13 @@ LValue CIRGenFunction::emitMemberExpr(const MemberExpr *e) {
   const NamedDecl *nd = e->getMemberDecl();
   if (auto *field = dyn_cast<FieldDecl>(nd)) {
     LValue lv = emitLValueForField(baseLV, field, isInBounds);
+    // Bit-fields use the storage address, and reference members load it.
+    mlir::Value addr = lv.isBitField() ? lv.getBitFieldAddress().getPointer()
+                                       : lv.getPointer();
+    if (auto load = addr.getDefiningOp<cir::LoadOp>();
+        load && field->getType()->isReferenceType())
+      addr = load.getAddr();
+    cgm.attachSourceExpr(addr.getDefiningOp<cir::GetMemberOp>(), e);
     assert(!cir::MissingFeatures::setObjCGCLValueClass());
     if (getLangOpts().OpenMP) {
       // If the member was explicitly marked as nontemporal, mark it as

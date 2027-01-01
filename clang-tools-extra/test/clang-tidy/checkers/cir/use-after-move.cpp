@@ -1,6 +1,7 @@
 // REQUIRES: clang-tidy-cir
-// RUN: %check_clang_tidy -std=c++17-or-later %s cir-use-after-move %t -- \
-// RUN:   --experimental-cir-checks -- --target=x86_64-unknown-linux-gnu
+// RUN: %check_clang_tidy -std=c++11-or-later %s cir-use-after-move %t -- \
+// RUN:   --experimental-cir-checks -- --target=x86_64-unknown-linux-gnu \
+// RUN:   -felide-constructors
 
 #include <utility>
 
@@ -10,6 +11,7 @@ struct Item {
   Item(const Item &);
   Item(Item &&) noexcept;
   ~Item();
+  explicit operator bool() const noexcept;
 };
 
 struct Packet {
@@ -18,6 +20,22 @@ struct Packet {
 
 void take(Item);
 void take_two(Item, Item);
+Item make_item();
+
+Item return_moved_from_condition() {
+  if (Item s = make_item()) {
+    take(std::move(s));
+    return s;
+    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: move from a moved-from object [cir-use-after-move]
+    // CHECK-MESSAGES: :[[@LINE-3]]:10: note: object moved from here
+  }
+  return make_item();
+}
+
+Item return_unchanged() {
+  Item s = make_item();
+  return s;
+}
 
 void member_through_reference() {
   Packet p;

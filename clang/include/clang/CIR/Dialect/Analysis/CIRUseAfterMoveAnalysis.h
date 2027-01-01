@@ -35,8 +35,7 @@ enum class UseAfterMoveKind {
   /// A move constructor, a move assignment or a consuming call moves from it
   /// again.
   Move,
-  /// Another call reads it, as the object of a member function or by
-  /// reference.
+  /// A call reads it, or a member address is evaluated.
   Call,
 };
 
@@ -59,7 +58,7 @@ struct UseAfterMoveFinding {
   /// The moves from the object, at least one. Every path to the use went
   /// through one of them.
   llvm::SmallVector<UseAfterMoveEvent, 2> moves;
-  /// The use of the moved-from object.
+  /// The call that uses the moved-from object, if this is not a member access.
   UseAfterMoveEvent use;
   UseAfterMoveKind kind;
   /// The local variable that is, or contains, the object, or the slot of the
@@ -68,6 +67,8 @@ struct UseAfterMoveFinding {
   /// The index of the member of `variable` that is the object, as used by
   /// cir.get_member, or none if the object is the whole variable.
   std::optional<unsigned> memberIndex;
+  /// The address computation when the use is a data member access.
+  cir::GetMemberOp memberAccess = nullptr;
 };
 
 /// What a call does with an object that it receives as an argument.
@@ -79,6 +80,9 @@ enum class CallArgumentEffect {
   Inspect,
   /// The call relies on the value of the object, without modifying it.
   Read,
+  /// The call relies on the current value and can modify the object or
+  /// return an alias to it, but does not restore the object after a move.
+  Update,
   /// The call moves from the object, e.g. because it binds it to an rvalue
   /// reference.
   Consume,
@@ -106,9 +110,9 @@ using ClassifyCallArgument =
 ///   returned the reference. Global variables are not tracked. A local
 ///   reference to an object denotes the same object, and so does its base
 ///   class subobject, so calling an inherited member function uses the
-///   object. Different base class subobjects don't overlap. A use is only
-///   matched with a move of the same object, not of the variable that
-///   contains it or of one of its members.
+///   object. Different base class subobjects don't overlap. Accessing a
+///   data member uses the enclosing object after a move of the whole object.
+///   Writing that member does not restore the whole object.
 /// - Calls: a move constructor, or a move assignment whose result is unused,
 ///   moves from an object. Other calls, including assignments whose result is
 ///   used, which could be a reference to either operand, do with each object

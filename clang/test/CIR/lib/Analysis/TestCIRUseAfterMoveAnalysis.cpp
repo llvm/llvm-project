@@ -53,8 +53,11 @@ struct TestCIRUseAfterMoveAnalysisPass
           static constexpr const char *kinds[] = {"copy of", "move from",
                                                   "use of"};
           cir::AllocaOp variable = finding.variable;
+          const auto loc = finding.memberAccess
+                               ? finding.memberAccess->getLoc()
+                               : finding.use.call->getLoc();
           InFlightDiagnostic diag =
-              emitWarning(finding.use.call->getLoc())
+              emitWarning(loc)
               << kinds[static_cast<unsigned>(finding.kind)] << " a moved-from ";
           if (finding.memberIndex)
             diag << "member " << *finding.memberIndex << " of ";

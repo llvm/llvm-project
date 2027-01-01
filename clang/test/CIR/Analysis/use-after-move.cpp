@@ -79,14 +79,17 @@ void copied_twice() {
   Item e(s);
 }
 
-// A copy needs a move of the same object. The move constructor of a class
-// decides what state it leaves the members of its source in.
+// Moving a member does not move the enclosing object. Accessing a member
+// after moving the whole object uses the moved-from object.
 void variable_and_member() {
-  Packet p, q;
+  struct Record {
+    Item payload; // expected-warning {{use of a moved-from 'q'}}
+  };
+  Record p, q;
   Item d(std::move(p.payload));
-  Packet c(p);
-  Packet e(std::move(q));
-  Item f(q.payload);
+  Record c(p);
+  Record e(std::move(q)); // expected-note {{moved from here}}
+  q.payload.value = 1;
 }
 
 void restored_by_assignment() {
@@ -194,6 +197,7 @@ struct Derived : Base {
 void base_subobject() {
   Derived d;
   Base b(std::move(d)); // expected-note {{moved from here}}
+  int value = d.extra.value;
   Base c(d); // expected-warning {{copy of a moved-from 'd'}}
 }
 

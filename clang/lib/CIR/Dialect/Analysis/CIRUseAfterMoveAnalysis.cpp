@@ -306,6 +306,7 @@ private:
 
   Object identifyVariable(mlir::Value address) const;
   Object identify(mlir::Value address) const;
+  Object identifyEnclosingMember(mlir::Value address) const;
   Object referent(cir::AllocaOp slot) const;
   // Each root is either reachable through the address or only a source used
   // to compute it. Return whether all roots are local.
@@ -332,7 +333,8 @@ private:
 
   const Moves *findMoves(Object object) const;
   /// Report `use` if `object` is moved-from. Return whether to forget it.
-  bool reportUse(Object object, UseAfterMoveEvent use, UseAfterMoveKind kind);
+  bool reportUse(Object object, UseAfterMoveEvent use, UseAfterMoveKind kind,
+                 cir::GetMemberOp memberAccess = nullptr);
   /// Record that `move` moved from `source` into `destination`.
   void recordMove(Object source, UseAfterMoveEvent move, Object destination);
   /// `call` receives the objects that its arguments from `first` on refer
@@ -747,10 +749,24 @@ Object FunctionAnalysis::identify(mlir::Value address) const {
   return {object.variable, static_cast<unsigned>(member.getIndex())};
 }
 
+Object FunctionAnalysis::identifyEnclosingMember(mlir::Value address) const {
+  while (auto field = address.getDefiningOp<cir::GetMemberOp>()) {
+    if (Object member = identify(address))
+      return member;
+    address = field.getAddr();
+  }
+  return {};
+}
+
 mlir::Type FunctionAnalysis::declaredType(mlir::Value address) const {
   if (Object object = identify(address))
     return object.declaredType();
   return getRecordPointee(address);
+}
+
+static bool canModify(CallArgumentEffect effect) {
+  return effect == CallArgumentEffect::Modify ||
+         effect == CallArgumentEffect::Update;
 }
 
 bool FunctionAnalysis::collectRoots(mlir::Value address, Roots &roots,
@@ -812,8 +828,8 @@ bool FunctionAnalysis::collectRoots(mlir::Value address, Roots &roots,
         pointee = array.getElementType();
       if (mlir::isa<cir::IntType, cir::BoolType, cir::FPTypeInterface>(pointee))
         continue;
-      canReach &= effect == CallArgumentEffect::Modify &&
-                  containsRecord(declaredType(operand), result);
+      canReach &=
+          canModify(effect) && containsRecord(declaredType(operand), result);
     }
     hasRoot = true;
     allLocal &= collectRoots(operand, roots, canReach, forEscape);
@@ -848,8 +864,7 @@ void FunctionAnalysis::forgetAliases(mlir::Operation &op) {
       if (!mlir::isa<cir::PointerType>(argument.getType()))
         continue;
       auto effect = argumentEffect(call, index);
-      if (effect == CallArgumentEffect::Modify ||
-          effect == CallArgumentEffect::Consume)
+      if (canModify(effect) || effect == CallArgumentEffect::Consume)
         writeThrough(argument);
     }
   } else if (auto store = mlir::dyn_cast<cir::StoreOp>(op)) {
@@ -867,8 +882,6 @@ void FunctionAnalysis::forget(Object object) {
     state.moves.erase(it);
     return;
   }
-  // A write to a member also changes the whole variable.
-  it->second.erase(std::nullopt);
   it->second.erase(object.memberIndex);
   if (it->second.empty())
     state.moves.erase(it);
@@ -879,6 +892,8 @@ void FunctionAnalysis::escape(mlir::Value address, bool followCall) {
     return;
   Roots roots;
   Object object = identify(address);
+  if (!object)
+    object = identifyEnclosingMember(address);
   if (!object)
     object = referent(address.getDefiningOp<cir::AllocaOp>());
   if (object) {
@@ -908,23 +923,27 @@ const Moves *FunctionAnalysis::findMoves(Object object) const {
 }
 
 bool FunctionAnalysis::reportUse(Object object, UseAfterMoveEvent use,
-                                 UseAfterMoveKind kind) {
+                                 UseAfterMoveKind kind,
+                                 cir::GetMemberOp memberAccess) {
+  auto movesBase = [](UseAfterMoveEvent move) {
+    return getBase(move.call.getArgOperand(move.argument)).has_value();
+  };
   const Moves *moves = findMoves(object);
-  if (!moves || !llvm::all_of(*moves, [&](const UseAfterMoveEvent &move) {
-        return overlap(move, use);
+  if (!moves || !llvm::all_of(*moves, [&](UseAfterMoveEvent move) {
+        return memberAccess ? !movesBase(move) : overlap(move, use);
       }))
     return false;
   if (kind == UseAfterMoveKind::Move &&
       !getBase(use.call.getArgOperand(use.argument)) &&
-      llvm::all_of(*moves, [](UseAfterMoveEvent move) {
-        return getBase(move.call.getArgOperand(move.argument)).has_value();
-      }))
+      llvm::all_of(*moves, movesBase))
     return false;
-  std::pair<mlir::Operation *, unsigned> key{use.call, use.argument};
+  std::pair<mlir::Operation *, unsigned> key{
+      memberAccess ? memberAccess.getOperation() : use.call.getOperation(),
+      use.argument};
   if (!reporting || reported.contains(key))
     return true;
   if (!report({llvm::to_vector<2>(*moves), use, kind, object.variable,
-               object.memberIndex}))
+               object.memberIndex, memberAccess}))
     return false;
   reported.insert(key);
   return true;
@@ -1039,18 +1058,21 @@ void FunctionAnalysis::useArguments(cir::CallOp call, unsigned first,
       }
       continue;
     }
-    if (object && effect == CallArgumentEffect::Read &&
+    if (object &&
+        (effect == CallArgumentEffect::Read ||
+         effect == CallArgumentEffect::Update) &&
         reportUse(object, {call, index}, UseAfterMoveKind::Call)) {
       // Only the first use after a move is reported.
       forget(object);
     }
-    if (keepsAddresses || (result && effect == CallArgumentEffect::Modify &&
+    if (keepsAddresses || (result && canModify(effect) &&
                            containsRecord(declaredType(args[index]), result))) {
       // Only a call that can keep its argument follows an earlier call.
       escape(args[index], /*followCall=*/true);
-    } else if (effect == CallArgumentEffect::Modify) {
+    } else if (canModify(effect)) {
       if (object) {
-        forget(object);
+        if (effect == CallArgumentEffect::Modify)
+          forget(object);
         modified.push_back(object);
       }
       // A returned reference can give the callee another way to restore
@@ -1179,8 +1201,13 @@ void FunctionAnalysis::visit(mlir::Operation &op) {
     // A trivial copy says nothing about the value category of its source.
     forget(identify(copy.getDst()));
   } else if (auto member = mlir::dyn_cast<cir::GetMemberOp>(op)) {
-    // A member the analysis cannot name could be written to unnoticed.
-    if (!identify(member.getResult()))
+    // Even computing the address for a write uses the enclosing object.
+    Object base = identify(member.getAddr());
+    if (base && !base.memberIndex &&
+        reportUse(base, {nullptr, 0}, UseAfterMoveKind::Call, member))
+      forget(base);
+    // A nested address remains local until a later operation keeps it.
+    if (!identifyEnclosingMember(member.getResult()))
       escape(member.getAddr());
   } else if (!mlir::isa<cir::LoadOp, cir::AllocaOp, cir::BaseClassAddrOp,
                         cir::VTableGetVPtrOp, cir::ConstructCatchParamOp,

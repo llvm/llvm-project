@@ -15,6 +15,9 @@ struct Item {
   ~Item();
   int size() const;
   void clear();
+  void touch();
+  void swap(Item &);
+  [[clang::reinitializes]] void replenish();
   Item &self();
   explicit operator bool() const noexcept;
 };
@@ -52,6 +55,50 @@ void member_call() {
   take(std::move(s));
   int n = s.size();
   // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:8: note: object moved from here
+}
+
+void non_const_member_call() {
+  Item s;
+  take(std::move(s));
+  s.touch();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:8: note: object moved from here
+
+  take(std::move(s));
+  s.replenish();
+  s.touch();
+
+  Item other;
+  take(std::move(s));
+  s.swap(other);
+  s.touch();
+}
+
+void member_write() {
+  Item s;
+  take(std::move(s));
+  s.value = 1;
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:8: note: object moved from here
+}
+
+// The check drops a use in the same full-expression.
+// Writing the member still leaves the whole object moved-from.
+void member_write_in_same_full_expression() {
+  Item s;
+  (take(std::move(s)), static_cast<void>(s.value = 1));
+  s.size();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use of a moved-from object [cir-use-after-move]
+  // CHECK-MESSAGES: :[[@LINE-3]]:9: note: object moved from here
+}
+
+void nested_member_address() {
+  Wrapper w{Item()};
+  int n = w.item.value;
+  take(std::move(w.item));
+  observe(w.item);
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: use of a moved-from object [cir-use-after-move]
   // CHECK-MESSAGES: :[[@LINE-3]]:8: note: object moved from here
 }
 

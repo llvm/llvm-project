@@ -9,12 +9,14 @@
 #include "UseAfterMoveCheck.h"
 #include "../ClangTidyDiagnosticConsumer.h"
 #include "clang/AST/ASTContext.h"
+#include "clang/AST/Attr.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/ParentMapContext.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/CIR/CIRGenerator.h"
 #include "clang/CIR/Dialect/Analysis/CIRUseAfterMoveAnalysis.h"
+#include "llvm/ADT/StringSwitch.h"
 
 namespace clang::tidy::cir_check {
 
@@ -119,6 +121,39 @@ static bool isStandardSmartPointer(const Expr *Arg) {
                                       Record->getName());
 }
 
+/// Whether a call only reads what the standard specifies about the moved-from
+/// object that it receives as `A`, like whether a `std::optional` holds a
+/// value, which comparing it with `std::nullopt` also reads, or whether a
+/// `std::thread` is joinable.
+static bool readsSpecifiedState(const CallArgument &A) {
+  const CXXRecordDecl *Record = A.Arg ? getStandardClass(A.Arg) : nullptr;
+  if (!Record || !A.Callee)
+    return false;
+  const auto *Method = dyn_cast<CXXMethodDecl>(A.Callee);
+  if (!A.IsObject || !Method)
+    return Record->getName() == "optional" &&
+           A.Callee->isOverloadedOperator() &&
+           llvm::any_of(A.Callee->parameters(), [](const ParmVarDecl *Param) {
+             const CXXRecordDecl *Type =
+                 Param->getType().getNonReferenceType()->getAsCXXRecordDecl();
+             return Type && Type->isInStdNamespace() && Type->getIdentifier() &&
+                    Type->getName() == "nullopt_t";
+           });
+  const auto *Conversion = dyn_cast<CXXConversionDecl>(Method);
+  const bool ToBool =
+      Conversion && Conversion->getConversionType()->isBooleanType();
+  const StringRef Name =
+      Method->getIdentifier() ? Method->getName() : StringRef();
+  return llvm::StringSwitch<bool>(Record->getName())
+      .Case("optional", ToBool || Name == "has_value")
+      .Case("variant", Name == "index" || Name == "valueless_by_exception")
+      .Cases({"unique_lock", "shared_lock"},
+             ToBool || Name == "owns_lock" || Name == "mutex")
+      .Cases({"thread", "jthread"}, Name == "joinable" || Name == "get_id")
+      .Cases({"future", "shared_future", "packaged_task"}, Name == "valid")
+      .Default(false);
+}
+
 /// Whether `A` passes on the value category of a forwarding reference with
 /// `std::forward`, to a function other than a move constructor or a move
 /// assignment, which only the callee knows whether it moves from.
@@ -133,17 +168,78 @@ static bool isForward(const CallArgument &A) {
          !(Method && Method->isMoveAssignmentOperator());
 }
 
+/// Find a named member type such as the `value_type` of a container.
+static QualType getMemberType(const CXXRecordDecl &Class, StringRef Name) {
+  ASTContext &Context = Class.getASTContext();
+  for (const NamedDecl *D : Class.lookup(&Context.Idents.get(Name)))
+    if (const auto *Alias = dyn_cast<TypedefNameDecl>(D))
+      return Alias->getUnderlyingType();
+  return {};
+}
+
+static bool isMemberType(const CXXRecordDecl &Class, StringRef Name,
+                         QualType Type) {
+  QualType Member = getMemberType(Class, Name);
+  return !Member.isNull() &&
+         ASTContext::hasSameUnqualifiedType(Member, Type.getNonReferenceType());
+}
+
+/// Whether `Method` may leave the object that it receives as `A` unchanged,
+/// as a member of a map or a set with unique keys does if it holds an element
+/// with the same key. A direct std::move into emplace can still move from
+/// its argument. The other standard containers always insert, and
+/// `insert_or_assign` assigns the mapped value if it does not insert it, but
+/// only an element of the type of the argument moves from it: an element
+/// like a `std::string_view` only borrows a `std::string`. For other classes,
+/// only the name of the member tells.
+static bool mayNotInsert(const CallArgument &A, const CXXMethodDecl &Method) {
+  const StringRef Name = Method.getName();
+  const CXXRecordDecl &Class = *Method.getParent();
+  if (Name == "emplace_back" || Name == "emplace_front") {
+    QualType ValueType = getMemberType(Class, "value_type");
+    return !ValueType.isNull() &&
+           ValueType.isTriviallyCopyableType(Class.getASTContext());
+  }
+  if (!llvm::is_contained({"insert", "emplace", "emplace_hint", "try_emplace",
+                           "insert_or_assign"},
+                          Name))
+    return false;
+  if (!Class.isInStdNamespace() || !Class.getIdentifier())
+    return true;
+  if (Name == "insert_or_assign" && A.Param &&
+      A.Param == Method.parameters().back())
+    return !isMemberType(Class, "mapped_type", A.Param->getType());
+  enum class Keys { Other, Unique, Multi };
+  const auto Kind =
+      llvm::StringSwitch<Keys>(Class.getName())
+          .Cases({"map", "set", "unordered_map", "unordered_set", "flat_map",
+                  "flat_set"},
+                 Keys::Unique)
+          .Cases({"multimap", "multiset", "unordered_multimap",
+                  "unordered_multiset", "flat_multimap", "flat_multiset"},
+                 Keys::Multi)
+          .Default(Keys::Other);
+  if (Kind != Keys::Other && Name == "emplace") {
+    const auto *Call = dyn_cast<CallExpr>(A.Arg->IgnoreParenImpCasts());
+    const FunctionDecl *Callee = Call ? Call->getDirectCallee() : nullptr;
+    if (Callee && Callee->isInStdNamespace() && Callee->getIdentifier() &&
+        Callee->getName() == "move")
+      return false;
+  }
+  if (Kind == Keys::Unique)
+    return true;
+  return !A.Param || !isMemberType(Class, "value_type", A.Param->getType());
+}
+
 /// Whether a call moves from the object that it receives as `A`, by binding
 /// it to a non-const rvalue reference to a class, which includes calling a
-/// member function with a `&&` qualifier on the object. Some members of
-/// containers with such a parameter only move from the object if they insert
-/// it, and some functions pass the reference on, like `std::get`, which
-/// returns it, or `std::forward_as_tuple`, but a move assignment moves even if
-/// it returns an rvalue reference. The object of an assignment is its
-/// destination, even with a `&&` qualifier. An argument that `std::forward`
-/// passes on is only moved from by a move constructor or a move assignment.
-/// A move leaves an object of a trivially copyable class, like a
-/// `std::string_view`, unchanged.
+/// member function with a `&&` qualifier on the object. Some functions pass
+/// the reference on instead, like `std::get`, which returns it, or
+/// `std::forward_as_tuple`, but a move assignment moves even if it returns an
+/// rvalue reference. The object of an assignment is its destination, even
+/// with a `&&` qualifier. An argument that `std::forward` passes on is only
+/// moved from by a move constructor or a move assignment. A move leaves an
+/// object of a trivially copyable class, like a `std::string_view`, unchanged.
 static bool isMove(const CallArgument &A) {
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(A.Callee);
   QualType Type;
@@ -166,16 +262,30 @@ static bool isMove(const CallArgument &A) {
   if (!Name)
     return true;
   if (Method)
-    return !llvm::is_contained({"insert", "emplace", "emplace_hint",
-                                "try_emplace", "insert_or_assign"},
-                               Name->getName());
+    return !mayNotInsert(A, *Method);
   return !A.Callee->isInStdNamespace() || !Name->isStr("forward_as_tuple");
 }
 
+/// Whether `Method` restores the object it receives as `A`.
+static bool reinitializes(const CallArgument &A, const CXXMethodDecl &Method) {
+  if (Method.hasAttr<ReinitializesAttr>() ||
+      Method.getOverloadedOperator() == OO_Equal)
+    return true;
+  if (!Method.getIdentifier())
+    return false;
+  if (llvm::is_contained({"clear", "assign", "reset", "swap"},
+                         Method.getName()))
+    return true;
+  const CXXRecordDecl *Record = Method.getName() == "emplace" && A.Arg
+                                    ? getStandardClass(A.Arg)
+                                    : nullptr;
+  return Record &&
+         llvm::is_contained({"optional", "any", "variant"}, Record->getName());
+}
+
 /// What a call does with the object that it receives as `A`. Dereferencing
-/// the object reads it, even through a non-const operator. A call that takes
-/// the object as const also reads it, but only dereferencing a smart pointer
-/// relies on its value. Any other call can modify the object.
+/// the object, calling a member other than a refill, or taking the object as
+/// const uses it, unless the call only inspects specified moved-from state.
 static cir::CallArgumentEffect classify(const CallArgument &A) {
   if (isMove(A))
     return cir::CallArgumentEffect::Consume;
@@ -185,21 +295,26 @@ static cir::CallArgumentEffect classify(const CallArgument &A) {
     const OverloadedOperatorKind Op = Method->getOverloadedOperator();
     if (Op == OO_Arrow || (Op == OO_Star && Method->getNumParams() == 0))
       return cir::CallArgumentEffect::Read;
+    if (reinitializes(A, *Method))
+      return cir::CallArgumentEffect::Modify;
     if (Method->isConst())
-      return SmartPointer && Op != OO_Subscript
+      return (SmartPointer && Op != OO_Subscript) || readsSpecifiedState(A)
                  ? cir::CallArgumentEffect::Inspect
                  : cir::CallArgumentEffect::Read;
+    if (!SmartPointer)
+      return cir::CallArgumentEffect::Update;
   }
   const QualType Pointee =
       A.Param ? A.Param->getType()->getPointeeType() : QualType();
   if (Pointee.isNull() || !Pointee.isConstQualified())
     return cir::CallArgumentEffect::Modify;
-  return SmartPointer ? cir::CallArgumentEffect::Inspect
-                      : cir::CallArgumentEffect::Read;
+  return SmartPointer || readsSpecifiedState(A)
+             ? cir::CallArgumentEffect::Inspect
+             : cir::CallArgumentEffect::Read;
 }
 
 /// Whether one loop contains both the move and the use.
-static bool shareLoop(cir::CallOp Move, cir::CallOp Use) {
+static bool shareLoop(cir::CallOp Move, mlir::Operation *Use) {
   for (mlir::Operation *Parent = Move->getParentOp(); Parent;
        Parent = Parent->getParentOp())
     if (mlir::isa<cir::LoopOpInterface>(Parent) && Parent->isAncestor(Use))
@@ -214,7 +329,19 @@ void checkUseAfterMove(const cir::CIRGenerator &Generator, ASTContext &AST,
   cir::analyzeUseAfterMove(
       Generator.getModule(),
       [&](const cir::UseAfterMoveFinding &Finding) {
-        const CallArgument Use = getCallArgument(Generator, Finding.use);
+        CallArgument Use;
+        mlir::Operation *UseOp;
+        if (auto Member = Finding.memberAccess) {
+          UseOp = Member;
+          if (const auto *E = dyn_cast_or_null<MemberExpr>(
+                  Generator.getSourceExpr(Member))) {
+            Use.Call = E;
+            Use.Arg = E->getBase();
+          }
+        } else {
+          UseOp = Finding.use.call;
+          Use = getCallArgument(Generator, Finding.use);
+        }
         if (!Use.Arg)
           return false;
         // A smart pointer is null after a move: copying or moving it again
@@ -238,9 +365,11 @@ void checkUseAfterMove(const cir::CIRGenerator &Generator, ASTContext &AST,
           const CallArgument M = getCallArgument(Generator, Event);
           // A member function with a `&&` qualifier often moves only a part
           // of its object, like a getter that moves a member out of it, so
-          // calling two of them is usually intentional.
-          if (!isMove(M) || (M.IsObject && Use.IsObject &&
-                             Finding.kind == cir::UseAfterMoveKind::Move))
+          // calling a different one is not a second move.
+          if (!isMove(M) ||
+              (M.IsObject && Use.IsObject &&
+               Finding.kind == cir::UseAfterMoveKind::Move &&
+               M.Callee->getCanonicalDecl() != Use.Callee->getCanonicalDecl()))
             return false;
           const bool SameCall = Event.call == Finding.use.call;
           const Expr *MoveExpr = getFullExpr(M.Call, AST);
@@ -254,9 +383,8 @@ void checkUseAfterMove(const cir::CIRGenerator &Generator, ASTContext &AST,
               SM.getExpansionLoc(M.Call->getExprLoc()) ==
                   SM.getExpansionLoc(Use.Call->getExprLoc()))
             return false;
-          Moves.push_back(
-              {MoveArg, (Event.fromEarlierIteration || SameCall) &&
-                            shareLoop(Event.call, Finding.use.call)});
+          Moves.push_back({MoveArg, (Event.fromEarlierIteration || SameCall) &&
+                                        shareLoop(Event.call, UseOp)});
         }
         llvm::sort(Moves, [&](const Move &A, const Move &B) {
           return SM.isBeforeInTranslationUnit(A.Arg->getExprLoc(),

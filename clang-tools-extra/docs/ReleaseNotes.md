@@ -204,7 +204,8 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/cir/use-after-move>` check.
 
   Finds uses of objects that were moved from earlier, including through
-  references. It is experimental and needs `--experimental-cir-checks`.
+  references and member accesses. It is experimental and needs
+  `--experimental-cir-checks`.
 
 - New {doc}`llvm-invalid-regex-pattern
   <clang-tidy/checks/llvm/invalid-regex-pattern>` check.

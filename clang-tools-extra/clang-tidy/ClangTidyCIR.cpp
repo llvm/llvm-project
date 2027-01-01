@@ -40,7 +40,10 @@ public:
         Diags(DiagnosticIDs::create(), Compiler.getDiagnosticOpts(), &Collector,
               /*ShouldOwnClient=*/false),
         Generator(Diags, Compiler.getVirtualFileSystemPtr(),
-                  Compiler.getCodeGenOpts()) {}
+                  Compiler.getCodeGenOpts()) {
+    // Keep the implicit move of `return x;` for CIR checks.
+    Compiler.getLangOpts().ElideConstructors = false;
+  }
 
   ~CIRConsumer() override {
     // A parse error can leave CIRGen with deferred inline definitions, which
