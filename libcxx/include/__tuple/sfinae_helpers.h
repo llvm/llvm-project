@@ -20,20 +20,14 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 struct __check_tuple_constructor_fail {
-  static constexpr bool __enable_explicit_default() { return false; }
-  static constexpr bool __enable_implicit_default() { return false; }
+  static constexpr bool __enable_explicit_default = false;
+  static constexpr bool __enable_implicit_default = false;
   template <class...>
-  static constexpr bool __enable_explicit() {
-    return false;
-  }
+  static constexpr bool __enable_explicit = false;
   template <class...>
-  static constexpr bool __enable_implicit() {
-    return false;
-  }
+  static constexpr bool __enable_implicit = false;
   template <class...>
-  static constexpr bool __enable_assign() {
-    return false;
-  }
+  static constexpr bool __enable_assign = false;
 };
 
 #  if _LIBCPP_STD_VER >= 17

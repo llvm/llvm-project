@@ -417,7 +417,7 @@ inline const bool __is_std_allocator_v<allocator<_Tp> > = true;
 // __is_cpp17_move_insertable_v
 template <class _Alloc>
 inline const bool __is_cpp17_move_insertable_v =
-    is_move_constructible<typename _Alloc::value_type>::value ||
+    __is_move_constructible_v<typename _Alloc::value_type> ||
     (!__is_std_allocator_v<_Alloc> &&
      __has_construct_v<_Alloc, typename _Alloc::value_type*, typename _Alloc::value_type&&>);
 
@@ -425,7 +425,7 @@ inline const bool __is_cpp17_move_insertable_v =
 template <class _Alloc>
 inline const bool __is_cpp17_copy_insertable_v =
     __is_cpp17_move_insertable_v<_Alloc> &&
-    (is_copy_constructible<typename _Alloc::value_type>::value ||
+    (__is_copy_constructible_v<typename _Alloc::value_type> ||
      (!__is_std_allocator_v<_Alloc> &&
       __has_construct_v<_Alloc, typename _Alloc::value_type*, const typename _Alloc::value_type&>));
 

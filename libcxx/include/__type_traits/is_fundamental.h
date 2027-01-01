@@ -11,6 +11,7 @@
 
 #include <__config>
 #include <__type_traits/integral_constant.h>
+#include <__type_traits/is_arithmetic.h>
 #include <__type_traits/is_null_pointer.h>
 #include <__type_traits/is_void.h>
 
@@ -23,6 +24,9 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 #if __has_builtin(__is_fundamental)
 
 template <class _Tp>
+inline const bool __is_fundamental_v = __is_fundamental(_Tp);
+
+template <class _Tp>
 struct _LIBCPP_NO_SPECIALIZATIONS is_fundamental : _BoolConstant<__is_fundamental(_Tp)> {};
 
 #  if _LIBCPP_STD_VER >= 17
@@ -33,12 +37,14 @@ _LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_fundamental_v = __is_fundame
 #else // __has_builtin(__is_fundamental)
 
 template <class _Tp>
-struct is_fundamental
-    : integral_constant<bool, is_void<_Tp>::value || __is_null_pointer_v<_Tp> || is_arithmetic<_Tp>::value> {};
+inline const bool __is_fundamental_v = __is_void_v<_Tp> || __is_null_pointer_v<_Tp> || __is_arithmetic_v<_Tp>;
+
+template <class _Tp>
+struct is_fundamental : integral_constant<bool, __is_fundamental_v<_Tp> > {};
 
 #  if _LIBCPP_STD_VER >= 17
 template <class _Tp>
-inline constexpr bool is_fundamental_v = is_fundamental<_Tp>::value;
+inline constexpr bool is_fundamental_v = __is_fundamental_v<_Tp>;
 #  endif
 
 #endif // __has_builtin(__is_fundamental)

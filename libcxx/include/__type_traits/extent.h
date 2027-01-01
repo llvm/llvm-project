@@ -31,20 +31,23 @@ _LIBCPP_NO_SPECIALIZATIONS inline constexpr size_t extent_v = __array_extent(_Tp
 
 #else // __has_builtin(__array_extent)
 
-template <class _Tp, unsigned _Ip = 0>
-struct extent : public integral_constant<size_t, 0> {};
-template <class _Tp>
-struct extent<_Tp[], 0> : public integral_constant<size_t, 0> {};
 template <class _Tp, unsigned _Ip>
-struct extent<_Tp[], _Ip> : public integral_constant<size_t, extent<_Tp, _Ip - 1>::value> {};
+inline const size_t __extent_v = 0;
+template <class _Tp>
+inline const size_t __extent_v<_Tp[], 0> = 0;
+template <class _Tp, unsigned _Ip>
+inline const size_t __extent_v<_Tp[], _Ip> = __extent_v<_Tp, _Ip - 1>;
 template <class _Tp, size_t _Np>
-struct extent<_Tp[_Np], 0> : public integral_constant<size_t, _Np> {};
+inline const size_t __extent_v<_Tp[_Np], 0> = _Np;
 template <class _Tp, size_t _Np, unsigned _Ip>
-struct extent<_Tp[_Np], _Ip> : public integral_constant<size_t, extent<_Tp, _Ip - 1>::value> {};
+inline const size_t __extent_v<_Tp[_Np], _Ip> = __extent_v<_Tp, _Ip - 1>;
+
+template <class _Tp, unsigned _Ip = 0>
+struct extent : public integral_constant<size_t, __extent_v<_Tp, _Ip>> {};
 
 #  if _LIBCPP_STD_VER >= 17
 template <class _Tp, unsigned _Ip = 0>
-inline constexpr size_t extent_v = extent<_Tp, _Ip>::value;
+inline constexpr size_t extent_v = __extent_v<_Tp, _Ip>;
 #  endif
 
 #endif // __has_builtin(__array_extent)
