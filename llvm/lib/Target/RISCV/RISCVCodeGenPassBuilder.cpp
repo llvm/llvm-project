@@ -97,6 +97,7 @@ protected:
 void RISCVCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   addFunctionPass(AtomicExpandPass(TM), PMW);
   addFunctionPass(RISCVZacasABIFixPass(&getTM()), PMW);
+  addFunctionPass(RISCVExpandF16FMAPass(&getTM()), PMW);
 
   if (getOptLevel() != CodeGenOptLevel::None) {
     if (getTM().getCLOpts().enable_loop_data_prefetch)

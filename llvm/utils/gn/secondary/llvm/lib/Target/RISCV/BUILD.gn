@@ -146,6 +146,7 @@ static_library("LLVMRISCVCodeGen") {
     "RISCVCodeGenPrepare.cpp",
     "RISCVConstantPoolValue.cpp",
     "RISCVDeadRegisterDefinitions.cpp",
+    "RISCVExpandF16FMA.cpp",
     "RISCVExpandPseudoAtomics.cpp",
     "RISCVExpandPseudoBase.cpp",
     "RISCVExpandPseudoPostRA.cpp",
