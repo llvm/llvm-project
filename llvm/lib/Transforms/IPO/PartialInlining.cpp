@@ -733,7 +733,7 @@ PartialInlinerImpl::computeBBInlineCost(BasicBlock *BB,
   InstructionCost InlineCost = 0;
   const DataLayout &DL = BB->getDataLayout();
   int InstrCost = InlineConstants::getInstrCost(BB->getContext());
-  for (Instruction &I : *BB) {
+  for (Instruction &I : BB->instructionsWithoutPseudoProbes()) {
     // Skip free instructions.
     switch (I.getOpcode()) {
     case Instruction::BitCast:

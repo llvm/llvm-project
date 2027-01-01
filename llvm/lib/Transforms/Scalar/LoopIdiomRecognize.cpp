@@ -2073,7 +2073,7 @@ public:
     BasicBlock *LoopBody = *CurLoop->block_begin();
 
     // Skip if the body is too big as it most likely is not a strlen idiom.
-    if (!LoopBody || LoopBody->size() >= 15)
+    if (!LoopBody || LoopBody->sizeWithoutPseudoProbes() >= 15)
       return false;
 
     CondBrInst *LoopTerm = dyn_cast<CondBrInst>(LoopBody->getTerminator());
@@ -2719,7 +2719,7 @@ bool LoopIdiomRecognize::isProfitableToInsertFFS(Intrinsic::ID IntrinID,
   const Value *Args[] = {InitX,
                          ConstantInt::getBool(InitX->getContext(), ZeroCheck)};
 
-  uint32_t HeaderSize = CurLoop->getHeader()->size();
+  uint32_t HeaderSize = CurLoop->getHeader()->sizeWithoutPseudoProbes();
 
   IntrinsicCostAttributes Attrs(IntrinID, InitX->getType(), Args);
   InstructionCost Cost = TTI->getIntrinsicInstrCost(
@@ -2896,7 +2896,7 @@ bool LoopIdiomRecognize::recognizePopcount() {
     return false;
 
   BasicBlock *LoopBody = *(CurLoop->block_begin());
-  if (LoopBody->size() >= 20) {
+  if (LoopBody->sizeWithoutPseudoProbes() >= 20) {
     // The loop is too big, bail out.
     return false;
   }

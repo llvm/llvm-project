@@ -15,6 +15,7 @@
 
 #include "llvm-c/Types.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/ADT/ilist.h"
 #include "llvm/ADT/ilist_node.h"
@@ -352,6 +353,18 @@ public:
     return const_cast<Instruction *>(
         static_cast<const BasicBlock *>(this)->getFirstMayFaultInst());
   }
+
+  /// Return the instructions in the block, skipping pseudo probes. A pseudo
+  /// probe only marks its block for sample profiling. Use this when a size or
+  /// shape check must give the same answer with and without pseudo probes.
+  LLVM_ABI
+  iterator_range<filter_iterator<const_iterator, bool (*)(const Instruction &)>>
+  instructionsWithoutPseudoProbes() const;
+  LLVM_ABI iterator_range<filter_iterator<iterator, bool (*)(Instruction &)>>
+  instructionsWithoutPseudoProbes();
+
+  /// Return the number of instructions in the block, skipping pseudo probes.
+  LLVM_ABI size_t sizeWithoutPseudoProbes() const;
 
   /// Unlink 'this' from the containing function, but do not delete it.
   LLVM_ABI void removeFromParent();
