@@ -87,6 +87,13 @@ multiclass X86WriteResPairUnsupported<X86FoldableSchedWrite SchedRW> {
   }
 }
 
+// defining the base Unsupported class where the YMM and ZMM
+// instructions will get fallback to
+def WriteUnsupportedLd : SchedWrite;
+def WriteUnsupported : X86FoldableSchedWrite {
+  let Folded = WriteUnsupportedLd;
+}
+
 // Multiclass that wraps X86FoldableSchedWrite for each vector width.
 class X86SchedWriteWidths<X86FoldableSchedWrite sScl,
                           X86FoldableSchedWrite s128,
@@ -234,30 +241,30 @@ def  WriteFLD1          : SchedWrite;
 def  WriteFLDC          : SchedWrite;
 def  WriteFLoad         : SchedWrite;
 def  WriteFLoadX        : SchedWrite;
-def  WriteFLoadY        : SchedWrite;
+def  WriteFLoadY        : SchedWriteFallback<WriteUnsupported>;
 def  WriteFMaskedLoad   : SchedWrite;
-def  WriteFMaskedLoadY  : SchedWrite;
+def  WriteFMaskedLoadY  : SchedWriteFallback<WriteUnsupported>;
 def  WriteFStore        : SchedWrite;
 def  WriteFStoreX       : SchedWrite;
-def  WriteFStoreY       : SchedWrite;
+def  WriteFStoreY       : SchedWriteFallback<WriteUnsupported>;
 def  WriteFStoreNT      : SchedWrite;
 def  WriteFStoreNTX     : SchedWrite;
-def  WriteFStoreNTY     : SchedWrite;
+def  WriteFStoreNTY     : SchedWriteFallback<WriteUnsupported>;
 
 def  WriteFMaskedStore32  : SchedWrite;
 def  WriteFMaskedStore64  : SchedWrite;
-def  WriteFMaskedStore32Y : SchedWrite;
-def  WriteFMaskedStore64Y : SchedWrite;
+def  WriteFMaskedStore32Y : SchedWriteFallback<WriteUnsupported>;
+def  WriteFMaskedStore64Y : SchedWriteFallback<WriteUnsupported>;
 
 def  WriteFMove         : SchedWrite;
 def  WriteFMoveX        : SchedWrite;
-def  WriteFMoveY        : SchedWrite;
-def  WriteFMoveZ        : SchedWrite;
+def  WriteFMoveY        : SchedWriteFallback<WriteUnsupported>;
+def  WriteFMoveZ        : SchedWriteFallback<WriteUnsupported>;
 
 defm WriteFAdd    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point add/sub.
 defm WriteFAddX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point add/sub (XMM).
-defm WriteFAddY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point add/sub (YMM).
-defm WriteFAddZ   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point add/sub (ZMM).
+defm WriteFAddY   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point add/sub (YMM).
+defm WriteFAddZ   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point add/sub (ZMM).
 defm WriteFAdd16  : X86SchedWritePairFallback<WriteFAdd,  ReadAfterVecLd>;  // Floating point half add/sub.
 defm WriteFAdd16X : X86SchedWritePairFallback<WriteFAddX, ReadAfterVecXLd>; // Floating point half add/sub (XMM).
 defm WriteFAdd16Y : X86SchedWritePairFallback<WriteFAddY, ReadAfterVecYLd>; // Floating point half add/sub (YMM).
@@ -268,8 +275,8 @@ defm WriteFAdd64Y : X86SchedWritePairFallback<WriteFAddY, ReadAfterVecYLd>; // F
 defm WriteFAdd64Z : X86SchedWritePairFallback<WriteFAddZ, ReadAfterVecYLd>; // Floating point double add/sub (ZMM).
 defm WriteFCmp    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point compare.
 defm WriteFCmpX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point compare (XMM).
-defm WriteFCmpY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point compare (YMM).
-defm WriteFCmpZ   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point compare (ZMM).
+defm WriteFCmpY   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point compare (YMM).
+defm WriteFCmpZ   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point compare (ZMM).
 defm WriteFCmp16  : X86SchedWritePairFallback<WriteFCmp,  ReadAfterVecLd>;  // Floating point half compare.
 defm WriteFCmp16X : X86SchedWritePairFallback<WriteFCmpX, ReadAfterVecXLd>; // Floating point half compare (XMM).
 defm WriteFCmp16Y : X86SchedWritePairFallback<WriteFCmpY, ReadAfterVecYLd>; // Floating point half compare (YMM).
@@ -282,8 +289,8 @@ defm WriteFCom    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point compar
 defm WriteFComX   : X86SchedWritePair<ReadAfterVecLd>;  // Floating point compare to flags (SSE).
 defm WriteFMul    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point multiplication.
 defm WriteFMulX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point multiplication (XMM).
-defm WriteFMulY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point multiplication (YMM).
-defm WriteFMulZ   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point multiplication (YMM).
+defm WriteFMulY   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point multiplication (YMM).
+defm WriteFMulZ   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point multiplication (YMM).
 defm WriteFMul16  : X86SchedWritePairFallback<WriteFMul,  ReadAfterVecLd>;  // Floating point half multiply.
 defm WriteFMul16X : X86SchedWritePairFallback<WriteFMulX, ReadAfterVecXLd>; // Floating point half multiply (XMM).
 defm WriteFMul16Y : X86SchedWritePairFallback<WriteFMulY, ReadAfterVecYLd>; // Floating point half multiply (YMM).
@@ -294,8 +301,8 @@ defm WriteFMul64Y : X86SchedWritePairFallback<WriteFMulY, ReadAfterVecYLd>; // F
 defm WriteFMul64Z : X86SchedWritePairFallback<WriteFMulZ, ReadAfterVecYLd>; // Floating point double multiplication (ZMM).
 defm WriteFDiv    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point division.
 defm WriteFDivX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point division (XMM).
-defm WriteFDivY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point division (YMM).
-defm WriteFDivZ   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point division (ZMM).
+defm WriteFDivY   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point division (YMM).
+defm WriteFDivZ   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point division (ZMM).
 defm WriteFDiv16  : X86SchedWritePairFallback<WriteFDiv,  ReadAfterVecLd>;  // Floating point half division.
 defm WriteFDiv16X : X86SchedWritePairFallback<WriteFDivX, ReadAfterVecXLd>; // Floating point half division (XMM).
 defm WriteFDiv16Y : X86SchedWritePairFallback<WriteFDivY, ReadAfterVecYLd>; // Floating point half division (YMM).
@@ -306,8 +313,8 @@ defm WriteFDiv64Y : X86SchedWritePairFallback<WriteFDivY, ReadAfterVecYLd>; // F
 defm WriteFDiv64Z : X86SchedWritePairFallback<WriteFDivZ, ReadAfterVecYLd>; // Floating point double division (ZMM).
 defm WriteFSqrt  : X86SchedWritePair<ReadAfterVecLd>;   // Floating point square root.
 defm WriteFSqrtX : X86SchedWritePair<ReadAfterVecXLd>;  // Floating point square root (XMM).
-defm WriteFSqrtY : X86SchedWritePair<ReadAfterVecYLd>;  // Floating point square root (YMM).
-defm WriteFSqrtZ : X86SchedWritePair<ReadAfterVecYLd>;  // Floating point square root (ZMM).
+defm WriteFSqrtY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>;  // Floating point square root (YMM).
+defm WriteFSqrtZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>;  // Floating point square root (ZMM).
 defm WriteFSqrt16  : X86SchedWritePairFallback<WriteFSqrt,  ReadAfterVecLd>;  // Floating point half square root.
 defm WriteFSqrt16X : X86SchedWritePairFallback<WriteFSqrtX, ReadAfterVecXLd>; // Floating point half square root (XMM).
 defm WriteFSqrt16Y : X86SchedWritePairFallback<WriteFSqrtY, ReadAfterVecYLd>; // Floating point half square root (YMM).
@@ -319,112 +326,112 @@ defm WriteFSqrt64Z : X86SchedWritePairFallback<WriteFSqrtZ, ReadAfterVecYLd>; //
 defm WriteFSqrt80  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point long double square root.
 defm WriteFRcp   : X86SchedWritePair<ReadAfterVecLd>;  // Floating point reciprocal estimate.
 defm WriteFRcpX  : X86SchedWritePair<ReadAfterVecXLd>; // Floating point reciprocal estimate (XMM).
-defm WriteFRcpY  : X86SchedWritePair<ReadAfterVecYLd>; // Floating point reciprocal estimate (YMM).
-defm WriteFRcpZ  : X86SchedWritePair<ReadAfterVecYLd>; // Floating point reciprocal estimate (ZMM).
+defm WriteFRcpY  : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point reciprocal estimate (YMM).
+defm WriteFRcpZ  : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point reciprocal estimate (ZMM).
 defm WriteFRsqrt : X86SchedWritePair<ReadAfterVecLd>;  // Floating point reciprocal square root estimate.
 defm WriteFRsqrtX: X86SchedWritePair<ReadAfterVecXLd>; // Floating point reciprocal square root estimate (XMM).
-defm WriteFRsqrtY: X86SchedWritePair<ReadAfterVecYLd>; // Floating point reciprocal square root estimate (YMM).
-defm WriteFRsqrtZ: X86SchedWritePair<ReadAfterVecYLd>; // Floating point reciprocal square root estimate (ZMM).
+defm WriteFRsqrtY: X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point reciprocal square root estimate (YMM).
+defm WriteFRsqrtZ: X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point reciprocal square root estimate (ZMM).
 defm WriteFMA    : X86SchedWritePair<ReadAfterVecLd>;  // Fused Multiply Add.
 defm WriteFMAX   : X86SchedWritePair<ReadAfterVecXLd>; // Fused Multiply Add (XMM).
-defm WriteFMAY   : X86SchedWritePair<ReadAfterVecYLd>; // Fused Multiply Add (YMM).
-defm WriteFMAZ   : X86SchedWritePair<ReadAfterVecYLd>; // Fused Multiply Add (ZMM).
+defm WriteFMAY   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Fused Multiply Add (YMM).
+defm WriteFMAZ   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Fused Multiply Add (ZMM).
 defm WriteDPPD   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point double dot product.
 defm WriteDPPS   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point single dot product.
-defm WriteDPPSY  : X86SchedWritePair<ReadAfterVecYLd>; // Floating point single dot product (YMM).
+defm WriteDPPSY  : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point single dot product (YMM).
 defm WriteFSign  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point fabs/fchs.
 defm WriteFRnd   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point rounding.
-defm WriteFRndY  : X86SchedWritePair<ReadAfterVecYLd>; // Floating point rounding (YMM).
-defm WriteFRndZ  : X86SchedWritePair<ReadAfterVecYLd>; // Floating point rounding (ZMM).
+defm WriteFRndY  : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point rounding (YMM).
+defm WriteFRndZ  : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point rounding (ZMM).
 defm WriteFLogic  : X86SchedWritePair<ReadAfterVecXLd>; // Floating point and/or/xor logicals.
-defm WriteFLogicY : X86SchedWritePair<ReadAfterVecYLd>; // Floating point and/or/xor logicals (YMM).
-defm WriteFLogicZ : X86SchedWritePair<ReadAfterVecYLd>; // Floating point and/or/xor logicals (ZMM).
+defm WriteFLogicY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point and/or/xor logicals (YMM).
+defm WriteFLogicZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point and/or/xor logicals (ZMM).
 defm WriteFTest   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point TEST instructions.
-defm WriteFTestY  : X86SchedWritePair<ReadAfterVecYLd>; // Floating point TEST instructions (YMM).
-defm WriteFTestZ  : X86SchedWritePair<ReadAfterVecYLd>; // Floating point TEST instructions (ZMM).
+defm WriteFTestY  : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point TEST instructions (YMM).
+defm WriteFTestZ  : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point TEST instructions (ZMM).
 defm WriteFShuffle  : X86SchedWritePair<ReadAfterVecXLd>; // Floating point vector shuffles.
-defm WriteFShuffleY : X86SchedWritePair<ReadAfterVecYLd>; // Floating point vector shuffles (YMM).
-defm WriteFShuffleZ : X86SchedWritePair<ReadAfterVecYLd>; // Floating point vector shuffles (ZMM).
+defm WriteFShuffleY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point vector shuffles (YMM).
+defm WriteFShuffleZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point vector shuffles (ZMM).
 defm WriteFVarShuffle  : X86SchedWritePair<ReadAfterVecXLd>; // Floating point vector variable shuffles.
-defm WriteFVarShuffleY : X86SchedWritePair<ReadAfterVecYLd>; // Floating point vector variable shuffles (YMM).
-defm WriteFVarShuffleZ : X86SchedWritePair<ReadAfterVecYLd>; // Floating point vector variable shuffles (ZMM).
+defm WriteFVarShuffleY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point vector variable shuffles (YMM).
+defm WriteFVarShuffleZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point vector variable shuffles (ZMM).
 defm WriteFBlend  : X86SchedWritePair<ReadAfterVecXLd>; // Floating point vector blends.
-defm WriteFBlendY : X86SchedWritePair<ReadAfterVecYLd>; // Floating point vector blends (YMM).
-defm WriteFBlendZ : X86SchedWritePair<ReadAfterVecYLd>; // Floating point vector blends (ZMM).
+defm WriteFBlendY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point vector blends (YMM).
+defm WriteFBlendZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Floating point vector blends (ZMM).
 defm WriteFVarBlend  : X86SchedWritePair<ReadAfterVecXLd>; // Fp vector variable blends.
-defm WriteFVarBlendY : X86SchedWritePair<ReadAfterVecYLd>; // Fp vector variable blends (YMM).
-defm WriteFVarBlendZ : X86SchedWritePair<ReadAfterVecYLd>; // Fp vector variable blends (YMZMM).
+defm WriteFVarBlendY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Fp vector variable blends (YMM).
+defm WriteFVarBlendZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Fp vector variable blends (YMZMM).
 
 // FMA Scheduling helper class.
 class FMASC { X86FoldableSchedWrite Sched = WriteFAdd; }
 
 // Horizontal Add/Sub (float and integer)
 defm WriteFHAdd  : X86SchedWritePair<ReadAfterVecXLd>;
-defm WriteFHAddY : X86SchedWritePair<ReadAfterVecYLd>;
-defm WriteFHAddZ : X86SchedWritePair<ReadAfterVecYLd>;
+defm WriteFHAddY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>;
+defm WriteFHAddZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>;
 defm WritePHAdd  : X86SchedWritePair<ReadAfterVecLd>;
 defm WritePHAddX : X86SchedWritePair<ReadAfterVecXLd>;
-defm WritePHAddY : X86SchedWritePair<ReadAfterVecYLd>;
-defm WritePHAddZ : X86SchedWritePair<ReadAfterVecYLd>;
+defm WritePHAddY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>;
+defm WritePHAddZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>;
 
 // Vector integer operations.
 def  WriteVecLoad         : SchedWrite;
 def  WriteVecLoadX        : SchedWrite;
-def  WriteVecLoadY        : SchedWrite;
+def  WriteVecLoadY        : SchedWriteFallback<WriteUnsupported>;
 def  WriteVecLoadNT       : SchedWrite;
-def  WriteVecLoadNTY      : SchedWrite;
+def  WriteVecLoadNTY      : SchedWriteFallback<WriteUnsupported>;
 def  WriteVecMaskedLoad   : SchedWrite;
-def  WriteVecMaskedLoadY  : SchedWrite;
+def  WriteVecMaskedLoadY  : SchedWriteFallback<WriteUnsupported>;
 def  WriteVecStore        : SchedWrite;
 def  WriteVecStoreX       : SchedWrite;
-def  WriteVecStoreY       : SchedWrite;
+def  WriteVecStoreY       : SchedWriteFallback<WriteUnsupported>;
 def  WriteVecStoreNT      : SchedWrite;
-def  WriteVecStoreNTY     : SchedWrite;
+def  WriteVecStoreNTY     : SchedWriteFallback<WriteUnsupported>;
 def  WriteVecMaskedStore32  : SchedWrite;
 def  WriteVecMaskedStore64  : SchedWrite;
-def  WriteVecMaskedStore32Y : SchedWrite;
-def  WriteVecMaskedStore64Y : SchedWrite;
+def  WriteVecMaskedStore32Y : SchedWriteFallback<WriteUnsupported>;
+def  WriteVecMaskedStore64Y : SchedWriteFallback<WriteUnsupported>;
 def  WriteVecMove         : SchedWrite;
 def  WriteVecMoveX        : SchedWrite;
-def  WriteVecMoveY        : SchedWrite;
-def  WriteVecMoveZ        : SchedWrite;
+def  WriteVecMoveY        : SchedWriteFallback<WriteUnsupported>;
+def  WriteVecMoveZ        : SchedWriteFallback<WriteUnsupported>;
 def  WriteVecMoveToGpr    : SchedWrite;
 def  WriteVecMoveFromGpr  : SchedWrite;
 
 defm WriteVecALU    : X86SchedWritePair<ReadAfterVecLd>;  // Vector integer ALU op, no logicals.
 defm WriteVecALUX   : X86SchedWritePair<ReadAfterVecXLd>; // Vector integer ALU op, no logicals (XMM).
-defm WriteVecALUY   : X86SchedWritePair<ReadAfterVecYLd>; // Vector integer ALU op, no logicals (YMM).
-defm WriteVecALUZ   : X86SchedWritePair<ReadAfterVecYLd>; // Vector integer ALU op, no logicals (ZMM).
+defm WriteVecALUY   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer ALU op, no logicals (YMM).
+defm WriteVecALUZ   : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer ALU op, no logicals (ZMM).
 defm WriteVecLogic  : X86SchedWritePair<ReadAfterVecLd>;  // Vector integer and/or/xor logicals.
 defm WriteVecLogicX : X86SchedWritePair<ReadAfterVecXLd>; // Vector integer and/or/xor logicals (XMM).
-defm WriteVecLogicY : X86SchedWritePair<ReadAfterVecYLd>; // Vector integer and/or/xor logicals (YMM).
-defm WriteVecLogicZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector integer and/or/xor logicals (ZMM).
+defm WriteVecLogicY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer and/or/xor logicals (YMM).
+defm WriteVecLogicZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer and/or/xor logicals (ZMM).
 defm WriteVecTest  : X86SchedWritePair<ReadAfterVecXLd>;  // Vector integer TEST instructions.
-defm WriteVecTestY : X86SchedWritePair<ReadAfterVecYLd>;  // Vector integer TEST instructions (YMM).
-defm WriteVecTestZ : X86SchedWritePair<ReadAfterVecYLd>;  // Vector integer TEST instructions (ZMM).
+defm WriteVecTestY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>;  // Vector integer TEST instructions (YMM).
+defm WriteVecTestZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>;  // Vector integer TEST instructions (ZMM).
 defm WriteVecShift  : X86SchedWritePair<ReadAfterVecLd>;  // Vector integer shifts (default).
 defm WriteVecShiftX : X86SchedWritePair<ReadAfterVecXLd>; // Vector integer shifts (XMM).
-defm WriteVecShiftY : X86SchedWritePair<ReadAfterVecYLd>; // Vector integer shifts (YMM).
-defm WriteVecShiftZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector integer shifts (ZMM).
+defm WriteVecShiftY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer shifts (YMM).
+defm WriteVecShiftZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer shifts (ZMM).
 defm WriteVecShiftImm : X86SchedWritePair<ReadAfterVecLd>;  // Vector integer immediate shifts (default).
 defm WriteVecShiftImmX: X86SchedWritePair<ReadAfterVecXLd>; // Vector integer immediate shifts (XMM).
-defm WriteVecShiftImmY: X86SchedWritePair<ReadAfterVecYLd>; // Vector integer immediate shifts (YMM).
-defm WriteVecShiftImmZ: X86SchedWritePair<ReadAfterVecYLd>; // Vector integer immediate shifts (ZMM).
+defm WriteVecShiftImmY: X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer immediate shifts (YMM).
+defm WriteVecShiftImmZ: X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer immediate shifts (ZMM).
 defm WriteVecIMul  : X86SchedWritePair<ReadAfterVecLd>;  // Vector integer multiply (default).
 defm WriteVecIMulX : X86SchedWritePair<ReadAfterVecXLd>; // Vector integer multiply (XMM).
-defm WriteVecIMulY : X86SchedWritePair<ReadAfterVecYLd>; // Vector integer multiply (YMM).
-defm WriteVecIMulZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector integer multiply (ZMM).
+defm WriteVecIMulY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer multiply (YMM).
+defm WriteVecIMulZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector integer multiply (ZMM).
 defm WritePMULLD   : X86SchedWritePair<ReadAfterVecXLd>; // Vector PMULLD.
-defm WritePMULLDY  : X86SchedWritePair<ReadAfterVecYLd>; // Vector PMULLD (YMM).
-defm WritePMULLDZ  : X86SchedWritePair<ReadAfterVecYLd>; // Vector PMULLD (ZMM).
+defm WritePMULLDY  : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector PMULLD (YMM).
+defm WritePMULLDZ  : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector PMULLD (ZMM).
 defm WriteShuffle  : X86SchedWritePair<ReadAfterVecLd>;  // Vector shuffles.
 defm WriteShuffleX : X86SchedWritePair<ReadAfterVecXLd>; // Vector shuffles (XMM).
-defm WriteShuffleY : X86SchedWritePair<ReadAfterVecYLd>; // Vector shuffles (YMM).
-defm WriteShuffleZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector shuffles (ZMM).
+defm WriteShuffleY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector shuffles (YMM).
+defm WriteShuffleZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector shuffles (ZMM).
 defm WriteVarShuffle  : X86SchedWritePair<ReadAfterVecLd>;  // Vector variable shuffles.
 defm WriteVarShuffleX : X86SchedWritePair<ReadAfterVecXLd>; // Vector variable shuffles (XMM).
-defm WriteVarShuffleY : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable shuffles (YMM).
-defm WriteVarShuffleZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable shuffles (ZMM).
+defm WriteVarShuffleY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector variable shuffles (YMM).
+defm WriteVarShuffleZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector variable shuffles (ZMM).
 defm WritePack  : X86SchedWritePair<ReadAfterVecXLd>; // Vector packs.
 defm WritePackX : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (XMM).
 defm WritePackY : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (YMM).
@@ -436,15 +443,15 @@ defm WritePBLENDDY : X86SchedWritePairFallback<WritePBLENDY, ReadAfterVecYLd>; /
 defm WritePBLENDWX : X86SchedWritePairFallback<WritePBLENDX, ReadAfterVecXLd>; // Vector PBLENDW (XMM).
 defm WritePBLENDWY : X86SchedWritePairFallback<WritePBLENDY, ReadAfterVecYLd>; // Vector PBLENDW (YMM).
 defm WriteVarBlend  : X86SchedWritePair<ReadAfterVecXLd>; // Vector variable blends.
-defm WriteVarBlendY : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable blends (YMM).
-defm WriteVarBlendZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable blends (ZMM).
+defm WriteVarBlendY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector variable blends (YMM).
+defm WriteVarBlendZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector variable blends (ZMM).
 defm WritePSADBW  : X86SchedWritePair<ReadAfterVecLd>;  // Vector PSADBW.
 defm WritePSADBWX : X86SchedWritePair<ReadAfterVecXLd>; // Vector PSADBW (XMM).
-defm WritePSADBWY : X86SchedWritePair<ReadAfterVecYLd>; // Vector PSADBW (YMM).
-defm WritePSADBWZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector PSADBW (ZMM).
+defm WritePSADBWY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector PSADBW (YMM).
+defm WritePSADBWZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector PSADBW (ZMM).
 defm WriteMPSAD  : X86SchedWritePair<ReadAfterVecXLd>; // Vector MPSAD.
-defm WriteMPSADY : X86SchedWritePair<ReadAfterVecYLd>; // Vector MPSAD (YMM).
-defm WriteMPSADZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector MPSAD (ZMM).
+defm WriteMPSADY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector MPSAD (YMM).
+defm WriteMPSADZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Vector MPSAD (ZMM).
 defm WritePHMINPOS : X86SchedWritePair<ReadAfterVecXLd>;  // Vector PHMINPOS.
 
 // Vector insert/extract operations.
@@ -455,50 +462,50 @@ def  WriteVecExtractSt : SchedWrite; // Extract vector element and store.
 // MOVMSK operations.
 def WriteFMOVMSK    : SchedWrite;
 def WriteVecMOVMSK  : SchedWrite;
-def WriteVecMOVMSKY : SchedWrite;
+def WriteVecMOVMSKY : SchedWriteFallback<WriteUnsupported>;
 def WriteMMXMOVMSK  : SchedWrite;
 
 // Conversion between integer and float.
 defm WriteCvtSD2I  : X86SchedWritePair<ReadAfterVecLd>;  // Double -> Integer.
 defm WriteCvtPD2I  : X86SchedWritePair<ReadAfterVecXLd>; // Double -> Integer (XMM).
-defm WriteCvtPD2IY : X86SchedWritePair<ReadAfterVecYLd>; // Double -> Integer (YMM).
-defm WriteCvtPD2IZ : X86SchedWritePair<ReadAfterVecYLd>; // Double -> Integer (ZMM).
+defm WriteCvtPD2IY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Double -> Integer (YMM).
+defm WriteCvtPD2IZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Double -> Integer (ZMM).
 
 defm WriteCvtSS2I  : X86SchedWritePair<ReadAfterVecLd>;  // Float -> Integer.
 defm WriteCvtPS2I  : X86SchedWritePair<ReadAfterVecXLd>; // Float -> Integer (XMM).
-defm WriteCvtPS2IY : X86SchedWritePair<ReadAfterVecYLd>; // Float -> Integer (YMM).
-defm WriteCvtPS2IZ : X86SchedWritePair<ReadAfterVecYLd>; // Float -> Integer (ZMM).
+defm WriteCvtPS2IY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Float -> Integer (YMM).
+defm WriteCvtPS2IZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Float -> Integer (ZMM).
 
 defm WriteCvtI2SD  : X86SchedWritePair<ReadAfterVecLd>;  // Integer -> Double.
 defm WriteCvtI2PD  : X86SchedWritePair<ReadAfterVecXLd>; // Integer -> Double (XMM).
-defm WriteCvtI2PDY : X86SchedWritePair<ReadAfterVecYLd>; // Integer -> Double (YMM).
-defm WriteCvtI2PDZ : X86SchedWritePair<ReadAfterVecYLd>; // Integer -> Double (ZMM).
+defm WriteCvtI2PDY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Integer -> Double (YMM).
+defm WriteCvtI2PDZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Integer -> Double (ZMM).
 
 defm WriteCvtI2SS  : X86SchedWritePair<ReadAfterVecLd>;  // Integer -> Float.
 defm WriteCvtI2PS  : X86SchedWritePair<ReadAfterVecXLd>; // Integer -> Float (XMM).
-defm WriteCvtI2PSY : X86SchedWritePair<ReadAfterVecYLd>; // Integer -> Float (YMM).
-defm WriteCvtI2PSZ : X86SchedWritePair<ReadAfterVecYLd>; // Integer -> Float (ZMM).
+defm WriteCvtI2PSY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Integer -> Float (YMM).
+defm WriteCvtI2PSZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Integer -> Float (ZMM).
 
 defm WriteCvtSS2SD  : X86SchedWritePair<ReadAfterVecLd>;  // Float -> Double size conversion.
 defm WriteCvtPS2PD  : X86SchedWritePair<ReadAfterVecXLd>; // Float -> Double size conversion (XMM).
-defm WriteCvtPS2PDY : X86SchedWritePair<ReadAfterVecYLd>; // Float -> Double size conversion (YMM).
-defm WriteCvtPS2PDZ : X86SchedWritePair<ReadAfterVecYLd>; // Float -> Double size conversion (ZMM).
+defm WriteCvtPS2PDY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Float -> Double size conversion (YMM).
+defm WriteCvtPS2PDZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Float -> Double size conversion (ZMM).
 
 defm WriteCvtSD2SS  : X86SchedWritePair<ReadAfterVecLd>;  // Double -> Float size conversion.
 defm WriteCvtPD2PS  : X86SchedWritePair<ReadAfterVecXLd>; // Double -> Float size conversion (XMM).
-defm WriteCvtPD2PSY : X86SchedWritePair<ReadAfterVecYLd>; // Double -> Float size conversion (YMM).
-defm WriteCvtPD2PSZ : X86SchedWritePair<ReadAfterVecYLd>; // Double -> Float size conversion (ZMM).
+defm WriteCvtPD2PSY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Double -> Float size conversion (YMM).
+defm WriteCvtPD2PSZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Double -> Float size conversion (ZMM).
 
 defm WriteCvtPH2PS  : X86SchedWritePair<ReadAfterVecXLd>; // Half -> Float size conversion.
-defm WriteCvtPH2PSY : X86SchedWritePair<ReadAfterVecYLd>; // Half -> Float size conversion (YMM).
-defm WriteCvtPH2PSZ : X86SchedWritePair<ReadAfterVecYLd>; // Half -> Float size conversion (ZMM).
+defm WriteCvtPH2PSY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Half -> Float size conversion (YMM).
+defm WriteCvtPH2PSZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Half -> Float size conversion (ZMM).
 
 def  WriteCvtPS2PH    : SchedWrite; // // Float -> Half size conversion.
-def  WriteCvtPS2PHY   : SchedWrite; // // Float -> Half size conversion (YMM).
-def  WriteCvtPS2PHZ   : SchedWrite; // // Float -> Half size conversion (ZMM).
+def  WriteCvtPS2PHY   : SchedWriteFallback<WriteUnsupported>; // // Float -> Half size conversion (YMM).
+def  WriteCvtPS2PHZ   : SchedWriteFallback<WriteUnsupported>; // // Float -> Half size conversion (ZMM).
 def  WriteCvtPS2PHSt  : SchedWrite; // // Float -> Half + store size conversion.
-def  WriteCvtPS2PHYSt : SchedWrite; // // Float -> Half + store size conversion (YMM).
-def  WriteCvtPS2PHZSt : SchedWrite; // // Float -> Half + store size conversion (ZMM).
+def  WriteCvtPS2PHYSt : SchedWriteFallback<WriteUnsupported>; // // Float -> Half + store size conversion (YMM).
+def  WriteCvtPS2PHZSt : SchedWriteFallback<WriteUnsupported>; // // Float -> Half + store size conversion (ZMM).
 
 // CRC32 instruction.
 defm WriteCRC32 : X86SchedWritePair<ReadAfterLd>;
@@ -538,8 +545,8 @@ defm WriteShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width vect
 defm WriteVPMOV256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width packed vector width-changing move.
 defm WriteVarShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width vector variable shuffles.
 defm WriteVarVecShift  : X86SchedWritePair<ReadAfterVecXLd>; // Variable vector shifts.
-defm WriteVarVecShiftY : X86SchedWritePair<ReadAfterVecYLd>; // Variable vector shifts (YMM).
-defm WriteVarVecShiftZ : X86SchedWritePair<ReadAfterVecYLd>; // Variable vector shifts (ZMM).
+defm WriteVarVecShiftY : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Variable vector shifts (YMM).
+defm WriteVarVecShiftZ : X86SchedWritePairFallback<WriteUnsupported, ReadAfterVecYLd>; // Variable vector shifts (ZMM).
 
 // Old microcoded instructions that nobody use.
 def WriteMicrocoded : SchedWrite;

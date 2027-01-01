@@ -219,6 +219,9 @@ def : SchedAlias<WriteFCMOV, C4GM7WriteMicrocoded>;
 def : SchedAlias<WriteLDMXCSR, C4GM7WriteMicrocoded>;
 def : SchedAlias<WriteSTMXCSR, C4GM7WriteMicrocoded>;
 
+// marking WriteUnsupported as Unsupported
+defm : X86WriteResPairUnsupported<WriteUnsupported>;
+
 // Integer Instructions
 
 defm : C4GM7WriteRes<WriteRMW, [C4GM7AGU, C4GM7Store], C864GM7Model.StoreLatency, [1, 1], 0>;
@@ -459,11 +462,9 @@ defm : C4GM7WriteResFPPair<WriteFAddY, [C4GM7FPU13], 3>;
 defm : C4GM7WriteResFPPair<WriteFAddZ, [C4GM7FPU13], 3, [2], 1>;
 defm : C4GM7WriteResFPPair<WriteFHAdd, [C4GM7FPU13], 7, [8], 4, 3>;
 defm : C4GM7WriteResFPPair<WriteFHAddY, [C4GM7FPU13], 7, [8], 4, 3>;
-defm : X86WriteResPairUnsupported<WriteFHAddZ>;
 defm : C4GM7WriteResFPPair<WritePHAdd, [C4GM7FPU13], 3, [8], 4, 3>;
 defm : C4GM7WriteResFPPair<WritePHAddX, [C4GM7FPU13], 3, [8], 4, 3>;
 defm : C4GM7WriteResFPPair<WritePHAddY, [C4GM7FPU13], 3, [8], 4, 3>;
-defm : X86WriteResPairUnsupported<WritePHAddZ>;
 defm : C4GM7WriteResFPPair<WriteFMul, [C4GM7FPU02], 3>;
 defm : C4GM7WriteResFPPair<WriteFMulX, [C4GM7FPU02], 3>;
 defm : C4GM7WriteResFPPair<WriteFMulY, [C4GM7FPU02], 3>;

@@ -142,6 +142,8 @@ multiclass LNLPWriteResPair<X86FoldableSchedWrite SchedRW,
 }
 
 defm : X86WriteResUnsupported<WriteBEXTRLd>;
+//marking WriteUnsupported as Unsupported
+defm : X86WriteResPairUnsupported<WriteUnsupported>;
 
 //===----------------------------------------------------------------------===//
 // The following definitons are infered by smg.
@@ -210,7 +212,6 @@ def  : WriteRes<WriteCvtI2PDYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 7];
   let Latency = 11;
 }
-defm : X86WriteResPairUnsupported<WriteCvtI2PDZ>;
 def  : WriteRes<WriteCvtI2PS, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [4];
   let Latency = 4;
@@ -220,7 +221,6 @@ def : WriteRes<WriteCvtI2PSLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let Latency = 10;
 }
 defm : LNLPWriteResPair<WriteCvtI2PSY, [LNLPVPort00_01], 4, [1], 1, 8>;
-defm : X86WriteResPairUnsupported<WriteCvtI2PSZ>;
 defm : X86WriteRes<WriteCvtI2SD, [LNLPPort01_03_05, LNLPVPort00_01], 8, [4, 4], 2>;
 def  : WriteRes<WriteCvtI2SDLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 6];
@@ -234,10 +234,8 @@ def  : WriteRes<WriteCvtI2SSLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
 
 defm : LNLPWriteResPair<WriteCvtPD2I, [LNLPVPort00_01, LNLPVPort02_03], 5, [1, 1], 2, 7>;
 defm : LNLPWriteResPair<WriteCvtPD2IY, [LNLPVPort00_01, LNLPVPort02_03], 7, [1, 1], 2, 8>;
-defm : X86WriteResPairUnsupported<WriteCvtPD2IZ>;
 defm : LNLPWriteResPair<WriteCvtPD2PS, [LNLPVPort00_01, LNLPVPort02_03], 5, [1, 1], 2, 7>;
 defm : LNLPWriteResPair<WriteCvtPD2PSY, [LNLPVPort00_01, LNLPVPort02_03], 7, [1, 1], 2, 8>;
-defm : X86WriteResPairUnsupported<WriteCvtPD2PSZ>;
 defm : X86WriteRes<WriteCvtPH2PS, [LNLPVPort00_01, LNLPVPort02_03], 5, [1, 1], 2>;
 defm : X86WriteRes<WriteCvtPH2PSLd, [LNLPVPort00_01, LNLPPort20_21_22], 12, [1, 1], 2>;
 defm : X86WriteRes<WriteCvtPH2PSY, [LNLPVPort00_01, LNLPVPort02_03], 7, [4, 3], 2>;
@@ -245,7 +243,6 @@ def  : WriteRes<WriteCvtPH2PSYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 7];
   let Latency = 11;
 }
-defm : X86WriteResPairUnsupported<WriteCvtPH2PSZ>;
 def  : WriteRes<WriteCvtPS2I, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [4];
   let Latency = 4;
@@ -259,7 +256,6 @@ def : WriteRes<WriteCvtPS2IYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 7];
   let Latency = 11;
 }
-defm : X86WriteResPairUnsupported<WriteCvtPS2IZ>;
 defm : X86WriteRes<WriteCvtPS2PD, [LNLPVPort00_01, LNLPVPort02_03], 5, [4, 1], 2>;
 def  : WriteRes<WriteCvtPS2PDLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 6];
@@ -270,13 +266,10 @@ def  : WriteRes<WriteCvtPS2PDYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 7];
   let Latency = 11;
 }
-defm : X86WriteResPairUnsupported<WriteCvtPS2PDZ>;
 defm : X86WriteRes<WriteCvtPS2PH, [LNLPVPort00_01, LNLPVPort02_03], 5, [4, 1], 2>;
 defm : X86WriteRes<WriteCvtPS2PHSt, [LNLPVPort00_01, LNLPPort10_11, LNLPPort25_26_27], 5, [4, 1, 1], 2>;
 defm : X86WriteRes<WriteCvtPS2PHY, [LNLPVPort00_01, LNLPVPort02_03], 7, [4, 3], 2>;
 defm : X86WriteRes<WriteCvtPS2PHYSt, [LNLPVPort00_01, LNLPPort10_11, LNLPPort25_26_27], 5, [4, 1, 1], 3>;
-defm : X86WriteResUnsupported<WriteCvtPS2PHZ>;
-defm : X86WriteResUnsupported<WriteCvtPS2PHZSt>;
 defm : X86WriteRes<WriteCvtSD2I, [LNLPVPort00_01], 7, [7], 2>;
 defm : X86WriteRes<WriteCvtSD2ILd, [LNLPVPort00_01, LNLPPort20_21_22], 11, [7, 4], 3>;
 defm : X86WriteRes<WriteCvtSD2SS, [LNLPVPort00_01, LNLPVPort02_03], 5, [1, 1], 2>;
@@ -296,7 +289,6 @@ defm : X86WriteRes<WriteDPPDLd, [LNLPVPort00_01, LNLPVPort02_03, LNLPPort20_21_2
 defm : LNLPWriteResPair<WriteDPPS, [LNLPVPort00_01, LNLPVPort02_03, LNLPVPort02_03, LNLPVPort02_03, LNLPVPort00_01], 11, [2, 1, 1, 1, 1], 5, 7>;
 //defm : X86WriteRes<WriteDPPSY, [LNLPVPort00_01, LNLPVPort02_03], 12, [7, 5], 5>;
 // FIXME: Incompleted schedwrite.
-//defm : X86WriteResUnsupported<WriteDPPSYLd>;
 defm : LNLPWriteResPair<WriteDPPSY, [LNLPVPort00_01, LNLPVPort02_03, LNLPVPort02_03, LNLPVPort02_03, LNLPVPort00_01], 12, [2, 1, 1, 1, 1], 5, 7>;
 
 defm : LNLPWriteResPair<WriteDiv16, [LNLPPort00_01_02_03_04_05, LNLPPort01], 16, [1, 3], 4, 4>;
@@ -315,7 +307,6 @@ def  : WriteRes<WriteFAdd64, [LNLPVPort02_03]> {
 }
 defm : LNLPWriteResPair<WriteFAddX, [LNLPVPort02_03], 3, [1], 1, 7>;
 defm : LNLPWriteResPair<WriteFAddY, [LNLPVPort02_03], 3, [1], 1, 8>;
-defm : X86WriteResPairUnsupported<WriteFAddZ>;
 def  : WriteRes<WriteFBlend, [LNLPVPort00_01_02_03]>;
 defm : X86WriteRes<WriteFBlendLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22], 7, [1, 6], 2>;
 def  : WriteRes<WriteFBlendY, [LNLPVPort00_01_02_03]>;
@@ -347,7 +338,6 @@ def : WriteRes<WriteFCmpYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 7];
   let Latency = 11;
 }
-defm : X86WriteResPairUnsupported<WriteFCmpZ>;
 def : WriteRes<WriteFCom, [LNLPVPort00_01]>;
 defm : X86WriteRes<WriteFComLd, [LNLPVPort00_01, LNLPPort20_21_22], 8, [1, 1], 2>;
 def  : WriteRes<WriteFComX, [LNLPVPort00_01]> {
@@ -403,7 +393,6 @@ def : WriteRes<WriteFDivYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [7, 7];
   let Latency = 14;
 }
-defm : X86WriteResPairUnsupported<WriteFDivZ>;
 defm : X86WriteRes<WriteFHAdd, [LNLPVPort02_03], 4, [5], 3>;
 defm : X86WriteRes<WriteFHAddLd, [LNLPVPort02_03, LNLPPort20_21_22], 10, [5, 6], 4>;
 defm : X86WriteRes<WriteFHAddY, [LNLPVPort02_03], 4, [5], 3>;
@@ -433,7 +422,6 @@ def : WriteRes<WriteFLogicYLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [1, 7];
   let Latency = 8;
 }
-defm : X86WriteResPairUnsupported<WriteFLogicZ>;
 def : WriteRes<WriteFMA, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [4];
   let Latency = 4;
@@ -458,7 +446,6 @@ def : WriteRes<WriteFMAYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 7];
   let Latency = 11;
 }
-defm : X86WriteResPairUnsupported<WriteFMAZ>;
 def : WriteRes<WriteFMOVMSK, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [3];
   let Latency = 3;
@@ -472,7 +459,6 @@ defm : X86WriteRes<WriteFMaskedStore64, [LNLPVPort00_01, LNLPPort10_11, LNLPPort
 defm : X86WriteRes<WriteFMaskedStore64Y, [LNLPVPort00_01, LNLPPort10_11, LNLPPort25_26_27], 14, [1, 1, 1], 3>;
 defm : X86WriteRes<WriteFMoveX, [], 1, [], 0>;
 defm : X86WriteRes<WriteFMoveY, [], 1, [], 0>;
-defm : X86WriteResUnsupported<WriteFMoveZ>;
 def : WriteRes<WriteFMul, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [3];
   let Latency = 3;
@@ -497,7 +483,6 @@ def : WriteRes<WriteFMulYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [3, 7];
   let Latency = 10;
 }
-defm : X86WriteResPairUnsupported<WriteFMulZ>;
 def : WriteRes<WriteFRcp, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [4];
   let Latency = 4;
@@ -522,12 +507,10 @@ def : WriteRes<WriteFRcpYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 7];
   let Latency = 11;
 }
-defm : X86WriteResPairUnsupported<WriteFRcpZ>;
 defm : X86WriteRes<WriteFRnd, [LNLPVPort00_01], 8, [8], 2>;
 defm : X86WriteRes<WriteFRndLd, [LNLPVPort00_01, LNLPPort20_21_22], 14, [8, 6], 3>;
 defm : X86WriteRes<WriteFRndY, [LNLPVPort00_01], 8, [8], 2>;
 defm : X86WriteRes<WriteFRndYLd, [LNLPVPort00_01, LNLPPort20_21_22], 15, [8, 7], 3>;
-defm : X86WriteResPairUnsupported<WriteFRndZ>;
 def  : WriteRes<WriteFRsqrt, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [4];
   let Latency = 4;
@@ -552,12 +535,10 @@ def  : WriteRes<WriteFRsqrtYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 7];
   let Latency = 11;
 }
-defm : X86WriteResPairUnsupported<WriteFRsqrtZ>;
 
 defm : LNLPWriteResPair<WriteFShuffle, [LNLPVPort02_03], 1, [1], 1, 7>;
 defm : LNLPWriteResPair<WriteFShuffle256, [LNLPVPort02_03], 3, [1], 1, 8>;
 defm : LNLPWriteResPair<WriteFShuffleY, [LNLPVPort02_03], 1, [1], 1, 8>;
-defm : X86WriteResPairUnsupported<WriteFShuffleZ>;
 def : WriteRes<WriteFSign, [LNLPVPort00_01]>;
 def : WriteRes<WriteFSqrt, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [10];
@@ -611,7 +592,6 @@ def : WriteRes<WriteFSqrtYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [10, 7];
   let Latency = 17;
 }
-defm : X86WriteResPairUnsupported<WriteFSqrtZ>;
 defm : X86WriteRes<WriteFStore, [LNLPPort10_11, LNLPPort25_26_27], 12, [1, 1], 2>;
 defm : X86WriteResUnsupported<WriteFStoreNT>;
 defm : X86WriteRes<WriteFStoreNTX, [LNLPPort10_11, LNLPPort25_26_27], 518, [1, 1], 2>;
@@ -622,11 +602,9 @@ defm : LNLPWriteResPair<WriteFTest, [LNLPVPort00_01], 3, [1]>;
 defm : LNLPWriteResPair<WriteFTestY, [LNLPVPort00_01], 5, [1], 1, 6>;
 defm : LNLPWriteResPair<WriteFVarBlend, [LNLPVPort00_01_02_03], 1, [1], 1, 7>;
 defm : LNLPWriteResPair<WriteFVarBlendY, [LNLPVPort00_01_02_03], 3, [3], 3, 7>;
-defm : X86WriteResPairUnsupported<WriteFVarBlendZ>;
 defm : LNLPWriteResPair<WriteFVarShuffle, [LNLPVPort02_03], 1, [1], 1, 7>;
 defm : LNLPWriteResPair<WriteFVarShuffle256, [LNLPVPort02_03], 3, [1], 1, 8>;
 defm : LNLPWriteResPair<WriteFVarShuffleY, [LNLPVPort02_03], 1, [1], 1, 8>;
-defm : X86WriteResPairUnsupported<WriteFVarShuffleZ>;
 defm : X86WriteRes<WriteFence, [LNLPPort10_11, LNLPPort25_26_27], 2, [1, 1], 2>;
 defm : LNLPWriteResPair<WriteIDiv16, [LNLPPort00_01_02_03_04_05, LNLPPort01_03_05], 16, [1, 3], 4, 4>;
 defm : LNLPWriteResPair<WriteIDiv32, [LNLPPort00_01_02_03_04_05, LNLPPort01_03_05], 15, [1, 3], 4, 4>;
@@ -693,12 +671,10 @@ defm : X86WriteResPairUnsupported<WritePackZ>;
 // FIXME : uops info is incorrect 
 defm : LNLPWriteResPair<WritePMULLD, [LNLPVPort00_01_02_03], 10, [2], 2, 8>;
 defm : LNLPWriteResPair<WritePMULLDY, [LNLPVPort00_01_02_03], 10, [2], 2, 8>; 
-defm : X86WriteResPairUnsupported<WritePMULLDZ>;
 defm : LNLPWriteResPair<WritePOPCNT, [LNLPPort01_03_05], 3, [1]>;
 defm : LNLPWriteResPair<WritePSADBW, [LNLPVPort02_03], 3, [1], 1, 8>;
 defm : LNLPWriteResPair<WritePSADBWX, [LNLPVPort02_03], 3, [1], 1, 7>;
 defm : LNLPWriteResPair<WritePSADBWY, [LNLPVPort02_03], 3, [1], 1, 8>;
-defm : X86WriteResPairUnsupported<WritePSADBWZ>;
 defm : X86WriteRes<WriteRMW, [LNLPPort20_21_22, LNLPPort10_11, LNLPPort25_26_27], 1, [1, 1, 1], 3>;
 defm : X86WriteRes<WriteRotate, [LNLPPort00_01_02_03_04_05, LNLPPort01_03_05], 2, [1, 2], 3>;
 defm : X86WriteRes<WriteRotateLd, [LNLPPort00_01_02_03_04_05, LNLPPort01_03_05], 12, [1, 2], 3>;
@@ -721,7 +697,6 @@ defm : LNLPWriteResPair<WriteShuffle, [LNLPVPort02_03], 1, [1], 1, 8>;
 defm : LNLPWriteResPair<WriteShuffle256, [LNLPVPort02_03], 3, [1], 1, 8>;
 defm : LNLPWriteResPair<WriteShuffleX, [LNLPVPort02_03], 1, [1], 1, 7>;
 defm : LNLPWriteResPair<WriteShuffleY, [LNLPVPort02_03], 1, [1], 1, 8>;
-defm : X86WriteResPairUnsupported<WriteShuffleZ>;
 defm : X86WriteRes<WriteStore, [LNLPPort10_11, LNLPPort25_26_27], 12, [1, 1], 2>;
 defm : X86WriteRes<WriteStoreNT, [LNLPPort10_11, LNLPPort25_26_27], 512, [1, 1], 2>;
 def : WriteRes<WriteSystem, [LNLPPort00_01_02_03_04_05]> {
@@ -742,7 +717,6 @@ defm : X86WriteRes<WriteVarBlend, [LNLPVPort00_01_02_03], 3, [3], 3>;
 defm : X86WriteRes<WriteVarBlendLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22], 8, [3, 6], 4>;
 defm : X86WriteRes<WriteVarBlendY, [LNLPVPort00_01_02_03], 3, [3], 3>;
 defm : X86WriteRes<WriteVarBlendYLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22], 9, [3, 7], 4>;
-defm : X86WriteResPairUnsupported<WriteVarBlendZ>;
 defm : LNLPWriteResPair<WriteVarShuffle, [LNLPVPort02_03, LNLPVPort00_01], 3, [1, 1], 2, 8>;
 def : WriteRes<WriteVarShuffle256, [LNLPVPort02_03]> {
   let Latency = 3;  
@@ -755,7 +729,6 @@ def : WriteRes<WriteVarShuffleX, [LNLPVPort02_03]>;
 defm : X86WriteRes<WriteVarShuffleXLd, [LNLPVPort02_03, LNLPPort20_21_22], 7, [1, 6], 2>;
 def : WriteRes<WriteVarShuffleY, [LNLPVPort02_03]>;
 defm : X86WriteRes<WriteVarShuffleYLd, [LNLPVPort02_03, LNLPPort20_21_22], 8, [1, 7], 2>;
-defm : X86WriteResPairUnsupported<WriteVarShuffleZ>;
 
 def : WriteRes<WriteVarVecShift, [LNLPVPort00_01]>;
 def : WriteRes<WriteVarVecShiftLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
@@ -767,7 +740,6 @@ def : WriteRes<WriteVarVecShiftYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [1, 7];
   let Latency = 8;
 }
-defm : X86WriteResPairUnsupported<WriteVarVecShiftZ>;
 defm : LNLPWriteResPair<WriteVecALU, [LNLPVPort00], 1, [1], 1, 8>;  // 4 ports ?
 def : WriteRes<WriteVecALUX, [LNLPVPort00_01]>;
 def : WriteRes<WriteVecALUXLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
@@ -779,7 +751,6 @@ def : WriteRes<WriteVecALUYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [1, 7];
   let Latency = 8;
 }
-defm : X86WriteResPairUnsupported<WriteVecALUZ>;
 defm : X86WriteRes<WriteVecExtract, [LNLPVPort00_01, LNLPVPort02_03], 4, [3, 1], 2>;
 defm : X86WriteRes<WriteVecExtractSt, [LNLPVPort02_03, LNLPPort10_11, LNLPPort25_26_27], 2, [1, 1, 1], 2>;
 defm : LNLPWriteResPair<WriteVecIMul, [LNLPVPort00_01], 5, [1], 1, 8>;
@@ -799,7 +770,6 @@ def : WriteRes<WriteVecIMulYLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 7];
   let Latency = 11;
 }
-defm : X86WriteResPairUnsupported<WriteVecIMulZ>;
 defm : X86WriteRes<WriteVecInsert, [LNLPPort01_03_05, LNLPVPort02_03], 5, [4, 1], 2>;
 defm : X86WriteRes<WriteVecInsertLd, [LNLPVPort02_03, LNLPPort20_21_22], 7, [1, 6], 2>;
 def  : WriteRes<WriteVecLoad, [LNLPPort20_21_22]> {
@@ -831,7 +801,6 @@ def : WriteRes<WriteVecLogicYLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [1, 7];
   let Latency = 8;
 }
-defm : X86WriteResPairUnsupported<WriteVecLogicZ>;
 def : WriteRes<WriteVecMOVMSK, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [3];
   let Latency = 3;
@@ -856,19 +825,15 @@ def : WriteRes<WriteVecMoveToGpr, [LNLPVPort00_01]> {
 }
 defm : X86WriteRes<WriteVecMoveX, [LNLPVPort00_01_02_03], 1, [2], 2>;
 defm : X86WriteRes<WriteVecMoveY, [], 1, [], 0>;
-defm : X86WriteResUnsupported<WriteVecMoveZ>;
 defm : LNLPWriteResPair<WriteVecShift, [LNLPVPort00_01], 1, [1], 1, 8>;
 def  : WriteRes<WriteVecShiftImm, [LNLPVPort00_01]>;
 def  : WriteRes<WriteVecShiftImmX, [LNLPVPort00_01]>;
 defm : X86WriteResUnsupported<WriteVecShiftImmXLd>;
 def  : WriteRes<WriteVecShiftImmY, [LNLPVPort00_01]>;
-defm : X86WriteResUnsupported<WriteVecShiftImmYLd>;
-defm : X86WriteResPairUnsupported<WriteVecShiftImmZ>;
 defm : X86WriteRes<WriteVecShiftX, [LNLPVPort00_01, LNLPVPort02_03], 2, [1, 1], 2>;
 defm : X86WriteRes<WriteVecShiftXLd, [LNLPVPort00_01, LNLPPort20_21_22], 8, [1, 1], 2>; // 7
 defm : X86WriteRes<WriteVecShiftY, [LNLPVPort00_01, LNLPVPort02_03], 4, [1, 1], 2>;
 defm : X86WriteRes<WriteVecShiftYLd, [LNLPVPort00_01, LNLPPort20_21_22], 9, [1, 7], 2>; // 8
-defm : X86WriteResPairUnsupported<WriteVecShiftZ>;
 defm : X86WriteRes<WriteVecStore, [LNLPPort10_11, LNLPPort25_26_27], 12, [1, 1], 2>; 
 defm : X86WriteRes<WriteVecStoreNT, [LNLPPort10_11, LNLPPort25_26_27], 511, [1, 1], 2>;  // historic value
 defm : X86WriteRes<WriteVecStoreNTY, [LNLPPort10_11, LNLPPort25_26_27], 507, [1, 1], 2>;
