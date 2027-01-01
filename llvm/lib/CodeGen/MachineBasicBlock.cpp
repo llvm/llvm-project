@@ -357,12 +357,10 @@ bool MachineBasicBlock::hasInlineAsmBrTo(const MachineBasicBlock *Succ) const {
   // Look only at the asm's labels, not at whether Succ is marked as an
   // indirect target: SplitCriticalEdge() asks about the block that it makes
   // before it marks it.
-  return any_of(instrs(), [Succ](const MachineInstr &MI) {
-    return MI.getOpcode() == TargetOpcode::INLINEASM_BR &&
-           any_of(MI.operands(), [Succ](const MachineOperand &MO) {
-             return MO.isMBB() && MO.getMBB() == Succ;
-           });
-  });
+  const MachineInstr *AsmBr = getInlineAsmBr();
+  return AsmBr && any_of(AsmBr->operands(), [Succ](const MachineOperand &MO) {
+           return MO.isMBB() && MO.getMBB() == Succ;
+         });
 }
 
 bool MachineBasicBlock::isLegalToHoistInto() const {
