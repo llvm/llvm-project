@@ -15,6 +15,7 @@
 
 #include "lldb/Expression/DWARFExpression.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <limits>
 
@@ -120,13 +121,20 @@ bool DWARFExpression::IsValid() const { return m_data.GetByteSize() > 0; }
 
 void DWARFExpression::UpdateValue(uint64_t const_value,
                                   lldb::offset_t const_value_byte_size,
-                                  uint8_t addr_byte_size) {
+                                  uint8_t addr_byte_size,
+                                  lldb::ByteOrder byte_order) {
   if (!const_value_byte_size)
     return;
 
-  m_data.SetData(
-      DataBufferSP(new DataBufferHeap(&const_value, const_value_byte_size)));
-  m_data.SetByteOrder(endian::InlHostByteOrder());
+  auto buffer_sp = std::make_shared<DataBufferHeap>(const_value_byte_size, 0);
+  llvm::MutableArrayRef<uint8_t> bytes = buffer_sp->GetData();
+  for (size_t i = 0; i < std::min(bytes.size(), sizeof(const_value)); ++i) {
+    size_t pos = byte_order == eByteOrderBig ? bytes.size() - 1 - i : i;
+    bytes[pos] = static_cast<uint8_t>(const_value >> (8 * i));
+  }
+
+  m_data.SetData(buffer_sp);
+  m_data.SetByteOrder(byte_order);
   m_data.SetAddressByteSize(addr_byte_size);
 }
 
