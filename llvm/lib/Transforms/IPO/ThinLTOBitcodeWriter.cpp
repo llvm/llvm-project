@@ -412,6 +412,24 @@ void splitAndWriteThinLTOBitcode(
     return true;
   });
 
+  // filterModule removed some definitions from M. MergedM has these
+  // definitions, and cloneUsedGlobalVariables gave MergedM their entries in
+  // llvm.used and llvm.compiler.used. If such a definition has local linkage
+  // in MergedM, remove its entry from the lists of M. In M, the entry refers
+  // to a declaration, and it can be the only user of this declaration.
+  // Because of this user, promoteInternals gives the definition a second
+  // name that contains the module ID. If the definition is in a comdat, and
+  // the linker selects the comdat of a different module, the selected comdat
+  // does not define this name.
+  removeFromUsedLists(M, [&](Constant *C) {
+    auto *GV = dyn_cast<GlobalValue>(C);
+    if (!GV || !GV->isDeclaration())
+      return false;
+    auto *MergedGV = MergedM->getNamedValue(GV->getName());
+    return MergedGV && !MergedGV->isDeclaration() &&
+           MergedGV->hasLocalLinkage();
+  });
+
   // CfiFunctions contains only symbols from M. promoteInternals tries to find
   // match values from its first argument (the "exporting module") in
   // CfiFunctions. So we only need CfiFunctions for the second promotion (M ->
