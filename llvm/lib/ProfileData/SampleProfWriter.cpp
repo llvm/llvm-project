@@ -495,18 +495,21 @@ std::error_code SampleProfileWriterExtBinaryBase::writeNameTableSection(
     addNames(I.second);
   }
 
-  // If NameTable contains ".__uniq." suffix, set SecFlagUniqSuffix flag
-  // so compiler won't strip the suffix during profile matching after
-  // seeing the flag in the profile.
-  // Original names are unavailable if using MD5, so this option has no use.
-  if (!UseMD5) {
+  // Set SecFlagUniqSuffix so the compiler preserves ".__uniq." suffixes.
+  // String-to-MD5 entries are still strings here (hashed later during table
+  // emission); pre-hashed MD5 inputs propagate the flag via setHasUniqSuffix().
+  bool ProfileHasUniqSuffix = HasUniqSuffix && !NameTable.empty();
+  if (!ProfileHasUniqSuffix) {
     for (const auto &I : NameTable) {
-      if (I.first.stringRef().contains(FunctionSamples::UniqSuffix)) {
-        addSectionFlag(SecNameTable, SecNameTableFlags::SecFlagUniqSuffix);
+      if (I.first.isStringRef() &&
+          I.first.stringRef().contains(FunctionSamples::UniqSuffix)) {
+        ProfileHasUniqSuffix = true;
         break;
       }
     }
   }
+  if (ProfileHasUniqSuffix)
+    addSectionFlag(SecNameTable, SecNameTableFlags::SecFlagUniqSuffix);
 
   if (UseMD5 && UseMD5IndexedTables) {
     // Eytzinger name tables do not support CSSPGO profiles

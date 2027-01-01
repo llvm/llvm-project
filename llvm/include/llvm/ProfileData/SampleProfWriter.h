@@ -130,6 +130,7 @@ public:
   virtual void setProfileSymbolList(ProfileSymbolList *PSL) {}
   virtual void setToCompressAllSections() {}
   virtual void setUseMD5() {}
+  virtual void setHasUniqSuffix() {}
   virtual void setPartialProfile() {}
   virtual void setUseCtxSplitLayout() {}
   virtual void setUseMD5ProfileSymbolList() {}
@@ -302,6 +303,8 @@ public:
     addSectionFlag(SecNameTable, SecNameTableFlags::SecFlagFixedLengthMD5);
   }
 
+  void setHasUniqSuffix() override { HasUniqSuffix = true; }
+
   // Set the profile to be partial. It means the profile is for
   // common/shared code. The common profile is usually merged from
   // profiles collected from running other targets.
@@ -446,6 +449,7 @@ private:
   // Whether to write MD5-based indexed NameTable and parallel FuncOffsetTable
   // in Eytzinger layout.
   bool UseMD5IndexedTables = false;
+  bool HasUniqSuffix = false;
   size_t NumNested = 0;
   size_t NumFlat = 0;
 

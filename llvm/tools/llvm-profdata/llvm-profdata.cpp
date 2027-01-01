@@ -1708,6 +1708,9 @@ static Error mergeSampleProfile(const WeightedFileVector &Inputs,
   sampleprof::ProfileSymbolList WriterList;
   std::optional<bool> ProfileIsProbeBased;
   std::optional<bool> ProfileIsCS;
+  // Preserve SecFlagUniqSuffix across MD5 inputs whose hashed names the writer
+  // cannot inspect; string-named inputs are scanned on the surviving table.
+  bool HasUniqSuffix = false;
   auto DataAccessProfData = std::make_unique<memprof::DataAccessProfData>();
   for (const auto &Input : Inputs) {
     auto FS = vfs::getRealFileSystem();
@@ -1748,6 +1751,8 @@ static Error mergeSampleProfile(const WeightedFileVector &Inputs,
     if (ProfileIsCS && ProfileIsCS != FunctionSamples::ProfileIsCS)
       return makeError("cannot merge CS profile with non-CS profile");
     ProfileIsCS = FunctionSamples::ProfileIsCS;
+    if (Reader->useMD5())
+      HasUniqSuffix |= Reader->hasUniqSuffix();
     for (SampleProfileMap::iterator I = Profiles.begin(), E = Profiles.end();
          I != E; ++I) {
       sampleprof_error Result = sampleprof_error::success;
@@ -1818,6 +1823,8 @@ static Error mergeSampleProfile(const WeightedFileVector &Inputs,
   auto Buffer = std::move(*BufferOrErr);
   handleExtBinaryWriter(*Writer, OutputFormat, Buffer.get(), WriterList,
                         CompressAllSections, UseMD5, GenPartialProfile);
+  if (UseMD5 && HasUniqSuffix)
+    Writer->setHasUniqSuffix();
 
   if (!DataAccessProfData->empty()) {
     if (OutputFormat == PF_Text || OutputFormat == PF_Ext_Binary)
