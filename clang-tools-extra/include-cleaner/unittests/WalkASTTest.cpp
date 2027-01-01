@@ -1296,7 +1296,7 @@ TEST(WalkAST, ObjCCompatibleAliasUsage) {
   testWalk(R"objc(
     @interface MyClass
     @end
-    $explicit^@compatibility_alias AliasName MyClass;
+    @compatibility_alias $explicit^AliasName MyClass;
   )objc",
            R"objc(
     void test() {
@@ -1320,7 +1320,7 @@ TEST(WalkAST, ObjCCompatibleAliasUsage) {
   testWalk(R"objc(
     @interface MyClass
     @end
-    $explicit^@compatibility_alias AliasName MyClass;
+    @compatibility_alias $explicit^AliasName MyClass;
     #define ALIAS AliasName
   )objc",
            R"objc(
