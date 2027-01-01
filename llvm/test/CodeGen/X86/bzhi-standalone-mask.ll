@@ -257,7 +257,7 @@ define i32 @not_mask32(i32 %n) nounwind {
   ret i32 %mask
 }
 
-; The xor constant is a truncated opaque i64, so there is no i32 -1 node in the
+; PR257433 - The xor constant is a truncated opaque i64, so there is no i32 -1 node in the
 ; DAG for the bzhi source to reuse.
 define i64 @mask_opaque_allones(i64 %n, i1 %c) nounwind {
 ; X86-LABEL: mask_opaque_allones:
