@@ -23,8 +23,7 @@ body:             |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   liveins: $x15
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x5, implicit-def $x10, implicit-def $x11, implicit-def $x12, implicit-def $x13
-  ; CHECK-NEXT:   PseudoCALLIndirect $x15, csr_ilp32_lp64, implicit-def dead $x1, implicit $x10, implicit $x11, implicit $x12, implicit $x13
+  ; CHECK-NEXT:   PseudoCALL target-flags(riscv-call) @OUTLINED_FUNCTION_0, csr_ilp32_lp64, implicit-def $x1, implicit-def $x1, implicit-def $x10, implicit-def $x11, implicit-def $x12, implicit-def $x13
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -51,8 +50,7 @@ body:             |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   liveins: $x15
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x5, implicit-def $x10, implicit-def $x11, implicit-def $x12, implicit-def $x13
-  ; CHECK-NEXT:   PseudoCALLIndirect $x15, csr_ilp32_lp64, implicit-def dead $x1, implicit $x10, implicit $x11, implicit $x12, implicit $x13
+  ; CHECK-NEXT:   PseudoCALL target-flags(riscv-call) @OUTLINED_FUNCTION_0, csr_ilp32_lp64, implicit-def $x1, implicit-def $x1, implicit-def $x10, implicit-def $x11, implicit-def $x12, implicit-def $x13
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -79,8 +77,7 @@ body:             |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   liveins: $x15
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $x5 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x5, implicit-def $x10, implicit-def $x11, implicit-def $x12, implicit-def $x13
-  ; CHECK-NEXT:   PseudoCALLIndirect $x15, csr_ilp32_lp64, implicit-def dead $x1, implicit $x10, implicit $x11, implicit $x12, implicit $x13
+  ; CHECK-NEXT:   PseudoCALL target-flags(riscv-call) @OUTLINED_FUNCTION_0, csr_ilp32_lp64, implicit-def $x1, implicit-def $x1, implicit-def $x10, implicit-def $x11, implicit-def $x12, implicit-def $x13
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -189,7 +186,7 @@ body:             |
 # CHECK-NEXT: $x11 = ADDI $x0, 2
 # CHECK-NEXT: $x12 = ADDI $x0, 3
 # CHECK-NEXT: $x13 = ADDI $x0, 4
-# CHECK-NEXT: $x0 = JALR $x5, 0
+# CHECK-NEXT: PseudoTAILIndirect $x15, csr_ilp32_lp64, implicit $x2, implicit $x10, implicit $x11, implicit $x12, implicit $x13
 # CHECK-LABEL: name: OUTLINED_FUNCTION_1
 # CHECK: $x10 = ADDI $x0, 5
 # CHECK-NEXT: $x11 = ADDI $x0, 6

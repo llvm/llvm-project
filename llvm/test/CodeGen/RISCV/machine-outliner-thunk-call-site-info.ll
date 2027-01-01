@@ -8,15 +8,10 @@
 
 ; CHECK-LABEL: name: t0
 ; CHECK:      callSites:
-; CHECK-NEXT:   - { bb: '%bb.0', offset: 1, fwdArgRegs:
-; CHECK-NEXT:       - { arg: 0, reg: '$x10' }
-; CHECK-NEXT:       - { arg: 1, reg: '$x11' }
-; CHECK-NEXT:       - { arg: 2, reg: '$x12' }
-; CHECK-NEXT:       - { arg: 3, reg: '$x13' } }
 ; CHECK-NEXT:   - { bb: '%bb.1', offset: 0, fwdArgRegs: [] }
 ; CHECK-NEXT:   - { bb: '%bb.2', offset: 0, fwdArgRegs: [] }
 ; CHECK-NEXT: debugValueSubstitutions:
-; CHECK:      PseudoCALL target-flags(riscv-call) @foo,
+; CHECK:      PseudoCALL target-flags(riscv-call) @OUTLINED_FUNCTION_0,
 
 declare void @foo(i32, i32, i32, i32) nounwind
 declare void @bar() nounwind

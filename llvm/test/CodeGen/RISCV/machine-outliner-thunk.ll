@@ -337,8 +337,7 @@ cleanup:
 ; RV32-LABEL: thunk0:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_6
-; RV32-NEXT:    call foo
+; RV32-NEXT:    call OUTLINED_FUNCTION_5
 ; RV32-NEXT:    beqz s1, .LBB0_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -351,8 +350,7 @@ cleanup:
 ; RV32-LABEL: thunk1:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_6
-; RV32-NEXT:    call foo
+; RV32-NEXT:    call OUTLINED_FUNCTION_5
 ; RV32-NEXT:    beqz s1, .LBB1_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -365,8 +363,7 @@ cleanup:
 ; RV32-LABEL: thunk2:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_6
-; RV32-NEXT:    call foo
+; RV32-NEXT:    call OUTLINED_FUNCTION_5
 ; RV32-NEXT:    beqz s1, .LBB2_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -379,8 +376,7 @@ cleanup:
 ; RV32-LABEL: may_throw0:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_7
-; RV32-NEXT:    call may_throw
+; RV32-NEXT:    call OUTLINED_FUNCTION_6
 ; RV32-NEXT:    beqz s1, .LBB3_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -393,8 +389,7 @@ cleanup:
 ; RV32-LABEL: may_throw1:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_7
-; RV32-NEXT:    call may_throw
+; RV32-NEXT:    call OUTLINED_FUNCTION_6
 ; RV32-NEXT:    beqz s1, .LBB4_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -407,8 +402,7 @@ cleanup:
 ; RV32-LABEL: may_throw2:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_7
-; RV32-NEXT:    call may_throw
+; RV32-NEXT:    call OUTLINED_FUNCTION_6
 ; RV32-NEXT:    beqz s1, .LBB5_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -421,8 +415,7 @@ cleanup:
 ; RV32-LABEL: fastcc0:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_8
-; RV32-NEXT:    call fastcc_foo
+; RV32-NEXT:    call OUTLINED_FUNCTION_7
 ; RV32-NEXT:    beqz s1, .LBB6_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -435,8 +428,7 @@ cleanup:
 ; RV32-LABEL: fastcc1:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_8
-; RV32-NEXT:    call fastcc_foo
+; RV32-NEXT:    call OUTLINED_FUNCTION_7
 ; RV32-NEXT:    beqz s1, .LBB7_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -449,8 +441,7 @@ cleanup:
 ; RV32-LABEL: fastcc2:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_8
-; RV32-NEXT:    call fastcc_foo
+; RV32-NEXT:    call OUTLINED_FUNCTION_7
 ; RV32-NEXT:    beqz s1, .LBB8_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -463,10 +454,7 @@ cleanup:
 ; RV32-LABEL: libcall0:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    lui a1, 3
-; RV32-NEXT:    addi a1, a1, 57
-; RV32-NEXT:    mv a0, a2
-; RV32-NEXT:    call __mulsi3
+; RV32-NEXT:    call OUTLINED_FUNCTION_8
 ; RV32-NEXT:    sw a0, 0(s0)
 ; RV32-NEXT:    beqz s1, .LBB9_2
 ; RV32-NEXT:  # %bb.1: # %left
@@ -480,10 +468,7 @@ cleanup:
 ; RV32-LABEL: libcall1:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    lui a1, 3
-; RV32-NEXT:    addi a1, a1, 57
-; RV32-NEXT:    mv a0, a2
-; RV32-NEXT:    call __mulsi3
+; RV32-NEXT:    call OUTLINED_FUNCTION_8
 ; RV32-NEXT:    sw a0, 0(s0)
 ; RV32-NEXT:    beqz s1, .LBB10_2
 ; RV32-NEXT:  # %bb.1: # %left
@@ -497,10 +482,7 @@ cleanup:
 ; RV32-LABEL: libcall2:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV32-NEXT:    lui a1, 3
-; RV32-NEXT:    addi a1, a1, 57
-; RV32-NEXT:    mv a0, a2
-; RV32-NEXT:    call __mulsi3
+; RV32-NEXT:    call OUTLINED_FUNCTION_8
 ; RV32-NEXT:    sw a0, 0(s0)
 ; RV32-NEXT:    beqz s1, .LBB11_2
 ; RV32-NEXT:  # %bb.1: # %left
@@ -513,8 +495,9 @@ cleanup:
 ;
 ; RV32-LABEL: preserve_most0:
 ; RV32:       # %bb.0: # %entry
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_4
-; RV32-NEXT:    call preserve_most_foo
+; RV32-NEXT:    addi sp, sp, -16
+; RV32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32-NEXT:    call OUTLINED_FUNCTION_4
 ; RV32-NEXT:    beqz a5, .LBB12_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -522,12 +505,13 @@ cleanup:
 ; RV32-NEXT:  .LBB12_2: # %right
 ; RV32-NEXT:    li a0, 2
 ; RV32-NEXT:  .LBB12_3: # %left
-; RV32-NEXT:    tail OUTLINED_FUNCTION_5
+; RV32-NEXT:    tail OUTLINED_FUNCTION_9
 ;
 ; RV32-LABEL: preserve_most1:
 ; RV32:       # %bb.0: # %entry
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_4
-; RV32-NEXT:    call preserve_most_foo
+; RV32-NEXT:    addi sp, sp, -16
+; RV32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32-NEXT:    call OUTLINED_FUNCTION_4
 ; RV32-NEXT:    beqz a5, .LBB13_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -535,12 +519,13 @@ cleanup:
 ; RV32-NEXT:  .LBB13_2: # %right
 ; RV32-NEXT:    li a0, 2
 ; RV32-NEXT:  .LBB13_3: # %left
-; RV32-NEXT:    tail OUTLINED_FUNCTION_5
+; RV32-NEXT:    tail OUTLINED_FUNCTION_9
 ;
 ; RV32-LABEL: preserve_most2:
 ; RV32:       # %bb.0: # %entry
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_4
-; RV32-NEXT:    call preserve_most_foo
+; RV32-NEXT:    addi sp, sp, -16
+; RV32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32-NEXT:    call OUTLINED_FUNCTION_4
 ; RV32-NEXT:    beqz a5, .LBB14_2
 ; RV32-NEXT:  # %bb.1: # %left
 ; RV32-NEXT:    li a0, 1
@@ -548,7 +533,7 @@ cleanup:
 ; RV32-NEXT:  .LBB14_2: # %right
 ; RV32-NEXT:    li a0, 2
 ; RV32-NEXT:  .LBB14_3: # %left
-; RV32-NEXT:    tail OUTLINED_FUNCTION_5
+; RV32-NEXT:    tail OUTLINED_FUNCTION_9
 ;
 ; RV32-LABEL: returns_twice0:
 ; RV32:       # %bb.0: # %entry
@@ -720,7 +705,7 @@ cleanup:
 ; RV32-NEXT:    mv s0, a1
 ; RV32-NEXT:    mv s1, a0
 ; RV32-NEXT:  .Ltmp0: # EH_LABEL
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_9
+; RV32-NEXT:    call t0, OUTLINED_FUNCTION_10
 ; RV32-NEXT:    call may_throw
 ; RV32-NEXT:  .Ltmp1: # EH_LABEL
 ; RV32-NEXT:  # %bb.1: # %normal
@@ -758,7 +743,7 @@ cleanup:
 ; RV32-NEXT:    mv s0, a1
 ; RV32-NEXT:    mv s1, a0
 ; RV32-NEXT:  .Ltmp3: # EH_LABEL
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_9
+; RV32-NEXT:    call t0, OUTLINED_FUNCTION_10
 ; RV32-NEXT:    call may_throw
 ; RV32-NEXT:  .Ltmp4: # EH_LABEL
 ; RV32-NEXT:  # %bb.1: # %normal
@@ -796,7 +781,7 @@ cleanup:
 ; RV32-NEXT:    mv s0, a1
 ; RV32-NEXT:    mv s1, a0
 ; RV32-NEXT:  .Ltmp6: # EH_LABEL
-; RV32-NEXT:    call t0, OUTLINED_FUNCTION_9
+; RV32-NEXT:    call t0, OUTLINED_FUNCTION_10
 ; RV32-NEXT:    call may_throw
 ; RV32-NEXT:  .Ltmp7: # EH_LABEL
 ; RV32-NEXT:  # %bb.1: # %normal
@@ -858,48 +843,53 @@ cleanup:
 ;
 ; RV32-LABEL: OUTLINED_FUNCTION_4:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -16
-; RV32-NEXT:    sw ra, 12(sp)
 ; RV32-NEXT:    mv a4, a1
 ; RV32-NEXT:    andi a5, a0, 1
 ; RV32-NEXT:    li a0, 41
 ; RV32-NEXT:    li a1, 42
 ; RV32-NEXT:    li a2, 43
 ; RV32-NEXT:    li a3, 44
-; RV32-NEXT:    jr t0
+; RV32-NEXT:    tail preserve_most_foo
 ;
 ; RV32-LABEL: OUTLINED_FUNCTION_5:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a0, 11
+; RV32-NEXT:    li a1, 12
+; RV32-NEXT:    li a2, 13
+; RV32-NEXT:    li a3, 14
+; RV32-NEXT:    tail foo
+;
+; RV32-LABEL: OUTLINED_FUNCTION_6:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a0, 21
+; RV32-NEXT:    li a1, 22
+; RV32-NEXT:    li a2, 23
+; RV32-NEXT:    li a3, 24
+; RV32-NEXT:    tail may_throw
+;
+; RV32-LABEL: OUTLINED_FUNCTION_7:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a0, 31
+; RV32-NEXT:    li a1, 32
+; RV32-NEXT:    li a2, 33
+; RV32-NEXT:    li a3, 34
+; RV32-NEXT:    tail fastcc_foo
+;
+; RV32-LABEL: OUTLINED_FUNCTION_8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    lui a1, 3
+; RV32-NEXT:    addi a1, a1, 57
+; RV32-NEXT:    mv a0, a2
+; RV32-NEXT:    tail __mulsi3
+;
+; RV32-LABEL: OUTLINED_FUNCTION_9:
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    sw a0, 0(a4)
 ; RV32-NEXT:    lw ra, 12(sp)
 ; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    ret
 ;
-; RV32-LABEL: OUTLINED_FUNCTION_6:
-; RV32:       # %bb.0:
-; RV32-NEXT:    li a0, 11
-; RV32-NEXT:    li a1, 12
-; RV32-NEXT:    li a2, 13
-; RV32-NEXT:    li a3, 14
-; RV32-NEXT:    jr t0
-;
-; RV32-LABEL: OUTLINED_FUNCTION_7:
-; RV32:       # %bb.0:
-; RV32-NEXT:    li a0, 21
-; RV32-NEXT:    li a1, 22
-; RV32-NEXT:    li a2, 23
-; RV32-NEXT:    li a3, 24
-; RV32-NEXT:    jr t0
-;
-; RV32-LABEL: OUTLINED_FUNCTION_8:
-; RV32:       # %bb.0:
-; RV32-NEXT:    li a0, 31
-; RV32-NEXT:    li a1, 32
-; RV32-NEXT:    li a2, 33
-; RV32-NEXT:    li a3, 34
-; RV32-NEXT:    jr t0
-;
-; RV32-LABEL: OUTLINED_FUNCTION_9:
+; RV32-LABEL: OUTLINED_FUNCTION_10:
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    li a0, 71
 ; RV32-NEXT:    li a1, 72
@@ -910,8 +900,7 @@ cleanup:
 ; RV64-LABEL: thunk0:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_6
-; RV64-NEXT:    call foo
+; RV64-NEXT:    call OUTLINED_FUNCTION_5
 ; RV64-NEXT:    beqz s1, .LBB0_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -924,8 +913,7 @@ cleanup:
 ; RV64-LABEL: thunk1:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_6
-; RV64-NEXT:    call foo
+; RV64-NEXT:    call OUTLINED_FUNCTION_5
 ; RV64-NEXT:    beqz s1, .LBB1_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -938,8 +926,7 @@ cleanup:
 ; RV64-LABEL: thunk2:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_6
-; RV64-NEXT:    call foo
+; RV64-NEXT:    call OUTLINED_FUNCTION_5
 ; RV64-NEXT:    beqz s1, .LBB2_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -952,8 +939,7 @@ cleanup:
 ; RV64-LABEL: may_throw0:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_7
-; RV64-NEXT:    call may_throw
+; RV64-NEXT:    call OUTLINED_FUNCTION_6
 ; RV64-NEXT:    beqz s1, .LBB3_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -966,8 +952,7 @@ cleanup:
 ; RV64-LABEL: may_throw1:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_7
-; RV64-NEXT:    call may_throw
+; RV64-NEXT:    call OUTLINED_FUNCTION_6
 ; RV64-NEXT:    beqz s1, .LBB4_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -980,8 +965,7 @@ cleanup:
 ; RV64-LABEL: may_throw2:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_7
-; RV64-NEXT:    call may_throw
+; RV64-NEXT:    call OUTLINED_FUNCTION_6
 ; RV64-NEXT:    beqz s1, .LBB5_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -994,8 +978,7 @@ cleanup:
 ; RV64-LABEL: fastcc0:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_8
-; RV64-NEXT:    call fastcc_foo
+; RV64-NEXT:    call OUTLINED_FUNCTION_7
 ; RV64-NEXT:    beqz s1, .LBB6_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -1008,8 +991,7 @@ cleanup:
 ; RV64-LABEL: fastcc1:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_8
-; RV64-NEXT:    call fastcc_foo
+; RV64-NEXT:    call OUTLINED_FUNCTION_7
 ; RV64-NEXT:    beqz s1, .LBB7_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -1022,8 +1004,7 @@ cleanup:
 ; RV64-LABEL: fastcc2:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_8
-; RV64-NEXT:    call fastcc_foo
+; RV64-NEXT:    call OUTLINED_FUNCTION_7
 ; RV64-NEXT:    beqz s1, .LBB8_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -1036,10 +1017,7 @@ cleanup:
 ; RV64-LABEL: libcall0:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    lui a1, 3
-; RV64-NEXT:    addi a1, a1, 57
-; RV64-NEXT:    mv a0, a2
-; RV64-NEXT:    call __muldi3
+; RV64-NEXT:    call OUTLINED_FUNCTION_8
 ; RV64-NEXT:    sw a0, 0(s0)
 ; RV64-NEXT:    beqz s1, .LBB9_2
 ; RV64-NEXT:  # %bb.1: # %left
@@ -1053,10 +1031,7 @@ cleanup:
 ; RV64-LABEL: libcall1:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    lui a1, 3
-; RV64-NEXT:    addi a1, a1, 57
-; RV64-NEXT:    mv a0, a2
-; RV64-NEXT:    call __muldi3
+; RV64-NEXT:    call OUTLINED_FUNCTION_8
 ; RV64-NEXT:    sw a0, 0(s0)
 ; RV64-NEXT:    beqz s1, .LBB10_2
 ; RV64-NEXT:  # %bb.1: # %left
@@ -1070,10 +1045,7 @@ cleanup:
 ; RV64-LABEL: libcall2:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    call t0, OUTLINED_FUNCTION_1
-; RV64-NEXT:    lui a1, 3
-; RV64-NEXT:    addi a1, a1, 57
-; RV64-NEXT:    mv a0, a2
-; RV64-NEXT:    call __muldi3
+; RV64-NEXT:    call OUTLINED_FUNCTION_8
 ; RV64-NEXT:    sw a0, 0(s0)
 ; RV64-NEXT:    beqz s1, .LBB11_2
 ; RV64-NEXT:  # %bb.1: # %left
@@ -1086,8 +1058,9 @@ cleanup:
 ;
 ; RV64-LABEL: preserve_most0:
 ; RV64:       # %bb.0: # %entry
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_4
-; RV64-NEXT:    call preserve_most_foo
+; RV64-NEXT:    addi sp, sp, -16
+; RV64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64-NEXT:    call OUTLINED_FUNCTION_4
 ; RV64-NEXT:    beqz a5, .LBB12_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -1095,12 +1068,13 @@ cleanup:
 ; RV64-NEXT:  .LBB12_2: # %right
 ; RV64-NEXT:    li a0, 2
 ; RV64-NEXT:  .LBB12_3: # %left
-; RV64-NEXT:    tail OUTLINED_FUNCTION_5
+; RV64-NEXT:    tail OUTLINED_FUNCTION_9
 ;
 ; RV64-LABEL: preserve_most1:
 ; RV64:       # %bb.0: # %entry
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_4
-; RV64-NEXT:    call preserve_most_foo
+; RV64-NEXT:    addi sp, sp, -16
+; RV64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64-NEXT:    call OUTLINED_FUNCTION_4
 ; RV64-NEXT:    beqz a5, .LBB13_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -1108,12 +1082,13 @@ cleanup:
 ; RV64-NEXT:  .LBB13_2: # %right
 ; RV64-NEXT:    li a0, 2
 ; RV64-NEXT:  .LBB13_3: # %left
-; RV64-NEXT:    tail OUTLINED_FUNCTION_5
+; RV64-NEXT:    tail OUTLINED_FUNCTION_9
 ;
 ; RV64-LABEL: preserve_most2:
 ; RV64:       # %bb.0: # %entry
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_4
-; RV64-NEXT:    call preserve_most_foo
+; RV64-NEXT:    addi sp, sp, -16
+; RV64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64-NEXT:    call OUTLINED_FUNCTION_4
 ; RV64-NEXT:    beqz a5, .LBB14_2
 ; RV64-NEXT:  # %bb.1: # %left
 ; RV64-NEXT:    li a0, 1
@@ -1121,7 +1096,7 @@ cleanup:
 ; RV64-NEXT:  .LBB14_2: # %right
 ; RV64-NEXT:    li a0, 2
 ; RV64-NEXT:  .LBB14_3: # %left
-; RV64-NEXT:    tail OUTLINED_FUNCTION_5
+; RV64-NEXT:    tail OUTLINED_FUNCTION_9
 ;
 ; RV64-LABEL: returns_twice0:
 ; RV64:       # %bb.0: # %entry
@@ -1293,7 +1268,7 @@ cleanup:
 ; RV64-NEXT:    mv s0, a1
 ; RV64-NEXT:    mv s1, a0
 ; RV64-NEXT:  .Ltmp0: # EH_LABEL
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_9
+; RV64-NEXT:    call t0, OUTLINED_FUNCTION_10
 ; RV64-NEXT:    call may_throw
 ; RV64-NEXT:  .Ltmp1: # EH_LABEL
 ; RV64-NEXT:  # %bb.1: # %normal
@@ -1331,7 +1306,7 @@ cleanup:
 ; RV64-NEXT:    mv s0, a1
 ; RV64-NEXT:    mv s1, a0
 ; RV64-NEXT:  .Ltmp3: # EH_LABEL
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_9
+; RV64-NEXT:    call t0, OUTLINED_FUNCTION_10
 ; RV64-NEXT:    call may_throw
 ; RV64-NEXT:  .Ltmp4: # EH_LABEL
 ; RV64-NEXT:  # %bb.1: # %normal
@@ -1369,7 +1344,7 @@ cleanup:
 ; RV64-NEXT:    mv s0, a1
 ; RV64-NEXT:    mv s1, a0
 ; RV64-NEXT:  .Ltmp6: # EH_LABEL
-; RV64-NEXT:    call t0, OUTLINED_FUNCTION_9
+; RV64-NEXT:    call t0, OUTLINED_FUNCTION_10
 ; RV64-NEXT:    call may_throw
 ; RV64-NEXT:  .Ltmp7: # EH_LABEL
 ; RV64-NEXT:  # %bb.1: # %normal
@@ -1431,48 +1406,53 @@ cleanup:
 ;
 ; RV64-LABEL: OUTLINED_FUNCTION_4:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    addi sp, sp, -16
-; RV64-NEXT:    sd ra, 8(sp)
 ; RV64-NEXT:    mv a4, a1
 ; RV64-NEXT:    andi a5, a0, 1
 ; RV64-NEXT:    li a0, 41
 ; RV64-NEXT:    li a1, 42
 ; RV64-NEXT:    li a2, 43
 ; RV64-NEXT:    li a3, 44
-; RV64-NEXT:    jr t0
+; RV64-NEXT:    tail preserve_most_foo
 ;
 ; RV64-LABEL: OUTLINED_FUNCTION_5:
+; RV64:       # %bb.0:
+; RV64-NEXT:    li a0, 11
+; RV64-NEXT:    li a1, 12
+; RV64-NEXT:    li a2, 13
+; RV64-NEXT:    li a3, 14
+; RV64-NEXT:    tail foo
+;
+; RV64-LABEL: OUTLINED_FUNCTION_6:
+; RV64:       # %bb.0:
+; RV64-NEXT:    li a0, 21
+; RV64-NEXT:    li a1, 22
+; RV64-NEXT:    li a2, 23
+; RV64-NEXT:    li a3, 24
+; RV64-NEXT:    tail may_throw
+;
+; RV64-LABEL: OUTLINED_FUNCTION_7:
+; RV64:       # %bb.0:
+; RV64-NEXT:    li a0, 31
+; RV64-NEXT:    li a1, 32
+; RV64-NEXT:    li a2, 33
+; RV64-NEXT:    li a3, 34
+; RV64-NEXT:    tail fastcc_foo
+;
+; RV64-LABEL: OUTLINED_FUNCTION_8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    lui a1, 3
+; RV64-NEXT:    addi a1, a1, 57
+; RV64-NEXT:    mv a0, a2
+; RV64-NEXT:    tail __muldi3
+;
+; RV64-LABEL: OUTLINED_FUNCTION_9:
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    sw a0, 0(a4)
 ; RV64-NEXT:    ld ra, 8(sp)
 ; RV64-NEXT:    addi sp, sp, 16
 ; RV64-NEXT:    ret
 ;
-; RV64-LABEL: OUTLINED_FUNCTION_6:
-; RV64:       # %bb.0:
-; RV64-NEXT:    li a0, 11
-; RV64-NEXT:    li a1, 12
-; RV64-NEXT:    li a2, 13
-; RV64-NEXT:    li a3, 14
-; RV64-NEXT:    jr t0
-;
-; RV64-LABEL: OUTLINED_FUNCTION_7:
-; RV64:       # %bb.0:
-; RV64-NEXT:    li a0, 21
-; RV64-NEXT:    li a1, 22
-; RV64-NEXT:    li a2, 23
-; RV64-NEXT:    li a3, 24
-; RV64-NEXT:    jr t0
-;
-; RV64-LABEL: OUTLINED_FUNCTION_8:
-; RV64:       # %bb.0:
-; RV64-NEXT:    li a0, 31
-; RV64-NEXT:    li a1, 32
-; RV64-NEXT:    li a2, 33
-; RV64-NEXT:    li a3, 34
-; RV64-NEXT:    jr t0
-;
-; RV64-LABEL: OUTLINED_FUNCTION_9:
+; RV64-LABEL: OUTLINED_FUNCTION_10:
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    li a0, 71
 ; RV64-NEXT:    li a1, 72

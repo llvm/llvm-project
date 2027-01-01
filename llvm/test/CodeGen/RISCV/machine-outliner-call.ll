@@ -7,8 +7,7 @@ declare void @foo(i32, i32, i32, i32) minsize
 define void @fentry0(i1 %a) nounwind {
 ; CHECK-LABEL: fentry0:
 ; CHECK:       # %bb.1:
-; CHECK-NEXT:    call t0, OUTLINED_FUNCTION_[[BB1:[0-9]+]]
-; CHECK-NEXT:    call foo
+; CHECK-NEXT:    call OUTLINED_FUNCTION_[[BB1:[0-9]+]]
 ; CHECK-LABEL: .LBB0_2:
 ; CHECK-NEXT:    tail OUTLINED_FUNCTION_[[BB2:[0-9]+]]
 entry:
@@ -24,8 +23,7 @@ if.end:
 define void @fentry1(i1 %a) nounwind {
 ; CHECK-LABEL: fentry1:
 ; CHECK:       # %bb.1:
-; CHECK-NEXT:    call t0, OUTLINED_FUNCTION_[[BB1:[0-9]+]]
-; CHECK-NEXT:    call foo
+; CHECK-NEXT:    call OUTLINED_FUNCTION_[[BB1:[0-9]+]]
 ; CHECK-LABEL: .LBB1_2:
 ; CHECK-NEXT:    tail OUTLINED_FUNCTION_[[BB2:[0-9]+]]
 entry:
@@ -41,8 +39,7 @@ if.end:
 define void @fentry2(i1 %a) nounwind {
 ; CHECK-LABEL: fentry2:
 ; CHECK:       # %bb.1:
-; CHECK-NEXT:    call t0, OUTLINED_FUNCTION_[[BB1:[0-9]+]]
-; CHECK-NEXT:    call foo
+; CHECK-NEXT:    call OUTLINED_FUNCTION_[[BB1:[0-9]+]]
 ; CHECK-LABEL: .LBB2_2:
 ; CHECK-NEXT:    tail OUTLINED_FUNCTION_[[BB2:[0-9]+]]
 entry:
@@ -67,4 +64,4 @@ if.end:
 ; CHECK-NEXT:  li      a1, 2
 ; CHECK-NEXT:  li      a2, 3
 ; CHECK-NEXT:  li      a3, 4
-; CHECK-NEXT:  jr      t0
+; CHECK-NEXT:  tail    foo
