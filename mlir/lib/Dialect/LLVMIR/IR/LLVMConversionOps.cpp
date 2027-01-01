@@ -83,6 +83,20 @@ OpFoldResult LLVM::ZExtOp::fold(FoldAdaptor adaptor) {
 LogicalResult SExtOp::verify() { return verifyExtOp<SExtOp>(*this); }
 
 //===----------------------------------------------------------------------===//
+// FPTruncOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult LLVM::FPTruncOp::fold(FoldAdaptor adaptor) {
+  // fptrunc(fpext(x : T0, T1), T0) -> x. The extension is exact, so truncating
+  // back to the original type yields the original value. This mirrors
+  // llvm::CastInst::isEliminableCastPair.
+  if (auto ext = getArg().getDefiningOp<FPExtOp>())
+    if (ext.getArg().getType() == getType())
+      return ext.getArg();
+  return {};
+}
+
+//===----------------------------------------------------------------------===//
 // Folder and verifier for LLVM::BitcastOp
 //===----------------------------------------------------------------------===//
 
