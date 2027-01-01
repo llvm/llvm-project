@@ -13,17 +13,18 @@
 #include "Register/Linux/RegisterInfoLinux_x86_64.h"
 #include "lldb/Utility/DataBuffer.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Endian.h"
 #include "gtest/gtest.h"
 
 using namespace lldb_private;
 using namespace lldb_private::minidump;
 
 static uint32_t reg32(const DataBuffer &Buf, const RegisterInfo &Info) {
-  return *reinterpret_cast<const uint32_t *>(Buf.GetBytes() + Info.byte_offset);
+  return llvm::support::endian::read32le(Buf.GetBytes() + Info.byte_offset);
 }
 
 static uint64_t reg64(const DataBuffer &Buf, const RegisterInfo &Info) {
-  return *reinterpret_cast<const uint64_t *>(Buf.GetBytes() + Info.byte_offset);
+  return llvm::support::endian::read64le(Buf.GetBytes() + Info.byte_offset);
 }
 
 TEST(RegisterContextMinidump, ConvertMinidumpContext_x86_32) {

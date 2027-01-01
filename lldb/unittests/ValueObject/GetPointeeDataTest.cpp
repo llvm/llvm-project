@@ -187,7 +187,7 @@ TEST_F(GetPointeeDataTest, MultiElementReadFallsBackToReadOnlySection) {
   ReadFourInts(/*fail_live_reads=*/true, bytes_read, bytes);
 
   ASSERT_EQ(bytes_read, 4u * sizeof(uint32_t));
-  DataExtractor result(bytes.data(), bytes.size(), endian::InlHostByteOrder(),
+  DataExtractor result(bytes.data(), bytes.size(), eByteOrderLittle,
                        /*addr_size=*/8);
   lldb::offset_t offset = 0;
   for (uint32_t want : {10u, 20u, 30u, 40u})
