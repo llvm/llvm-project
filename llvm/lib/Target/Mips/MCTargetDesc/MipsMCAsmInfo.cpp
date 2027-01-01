@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "MipsMCAsmInfo.h"
+#include "MCTargetDesc/MipsBaseInfo.h"
 #include "MipsABIInfo.h"
 #include "MipsMCTargetDesc.h"
 #include "llvm/MC/MCSubtargetInfo.h"
@@ -21,7 +22,7 @@
 using namespace llvm;
 
 static void printImpl(const MCAsmInfo &MAI, raw_ostream &OS,
-                      const MCSpecifierExpr &Expr) {
+                      const MCSpecifierExpr &Expr, bool IsNanoMips) {
   int64_t AbsVal;
 
   switch (Expr.getSpecifier()) {
@@ -109,11 +110,25 @@ static void printImpl(const MCAsmInfo &MAI, raw_ostream &OS,
   }
 
   OS << '(';
-  if (Expr.evaluateAsAbsolute(AbsVal))
-    OS << AbsVal;
-  else
+  if (Expr.getSubExpr()->evaluateAsAbsolute(AbsVal)) {
+    if (IsNanoMips)
+      OS << format("0x%" PRIx64, AbsVal);
+    else
+      OS << AbsVal;
+  } else {
     MAI.printExpr(OS, *Expr.getSubExpr());
+  }
   OS << ')';
+}
+
+static void printMips(const MCAsmInfo &MAI, raw_ostream &OS,
+                      const MCSpecifierExpr &Expr) {
+  printImpl(MAI, OS, Expr, /*IsNanoMips=*/false);
+}
+
+static void printNanoMips(const MCAsmInfo &MAI, raw_ostream &OS,
+                          const MCSpecifierExpr &Expr) {
+  printImpl(MAI, OS, Expr, /*IsNanoMips=*/true);
 }
 
 static bool evaluate(const MCSpecifierExpr &Expr, MCValue &Res,
@@ -142,8 +157,9 @@ MipsELFMCAsmInfo::MipsELFMCAsmInfo(const Triple &TheTriple,
                                    const MCTargetOptions &Options)
     : MCAsmInfoELF(TheTriple, Options) {
   IsLittleEndian = TheTriple.isLittleEndian();
-  // microMIPS encoding uses compressed intruction byte-order
-  CompInstByteOrderFeature = Mips::FeatureMicroMips;
+  // microMIPS and nanoMIPS encoding uses compressed intruction byte-order
+  CompInstByteOrderFeature =
+      TheTriple.isNanoMips() ? Mips::FeatureNanoMips : Mips::FeatureMicroMips;
 
   MipsABIInfo ABI =
       MipsABIInfo::computeTargetABI(TheTriple, Options.getABIName());
@@ -169,8 +185,13 @@ MipsELFMCAsmInfo::MipsELFMCAsmInfo(const Triple &TheTriple,
   // .bss is supported without .section.
   SectionDirectives.insert(".bss");
 
-  SpecifierExprPrintFn = printImpl;
+  SpecifierExprPrintFn = TheTriple.isNanoMips() ? printNanoMips : printMips;
   SpecifierExprEvaluateFn = evaluate;
+
+  if (TheTriple.isNanoMips()) {
+    AssemblerDialect = MipsAsmVariants::NanoMips;
+    UseLogicalShr = false;
+  }
 }
 
 MipsCOFFMCAsmInfo::MipsCOFFMCAsmInfo(const MCTargetOptions &Options)
@@ -181,7 +202,7 @@ MipsCOFFMCAsmInfo::MipsCOFFMCAsmInfo(const MCTargetOptions &Options)
   InternalSymbolPrefix = ".L";
   AllowAtInName = true;
 
-  SpecifierExprPrintFn = printImpl;
+  SpecifierExprPrintFn = printMips;
   SpecifierExprEvaluateFn = evaluate;
 }
 
