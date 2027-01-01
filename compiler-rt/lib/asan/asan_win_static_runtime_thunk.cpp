@@ -64,7 +64,7 @@ static int intercept_memmove_if_distinct() {
     return 0;  // Aliased; the memcpy interception above covers memmove.
   return __sanitizer::override_function("__asan_wrap_memmove", memmove_address);
 }
-__pragma(section(".INTR$M", long, read)) IN_SECTION(".INTR$M") int (
+__pragma(section(".INTR$M", long, read)) __declspec(allocate(".INTR$M")) int (
     *__sanitizer_static_thunk_memmove_if_distinct)() =
     intercept_memmove_if_distinct;
 #  endif
