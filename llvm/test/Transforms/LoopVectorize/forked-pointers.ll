@@ -215,3 +215,109 @@ loop:
 exit:
   ret void
 }
+
+define void @stores_invariant_address_direct_and_through_phi(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
+; CHECK-LABEL: @stores_invariant_address_direct_and_through_phi(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP_HEADER:%.*]]
+; CHECK:       vector.ph:
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x ptr> poison, ptr [[A:%.*]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x ptr> [[BROADCAST_SPLATINSERT]], <4 x ptr> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <4 x ptr> poison, ptr [[B:%.*]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <4 x ptr> [[BROADCAST_SPLATINSERT1]], <4 x ptr> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    br label [[VECTOR_BODY:%.*]]
+; CHECK:       vector.body:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, [[LOOP_HEADER]] ], [ [[IV_NEXT:%.*]], [[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[IV:%.*]] = add i32 [[INDEX]], 3
+; CHECK-NEXT:    store i32 [[IV]], ptr [[A]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[C:%.*]], i32 [[INDEX]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i8> [[WIDE_LOAD]], zeroinitializer
+; CHECK-NEXT:    [[PREDPHI:%.*]] = select <4 x i1> [[TMP2]], <4 x ptr> [[BROADCAST_SPLAT]], <4 x ptr> [[BROADCAST_SPLAT2]]
+; CHECK-NEXT:    [[P:%.*]] = extractelement <4 x ptr> [[PREDPHI]], i64 0
+; CHECK-NEXT:    store i32 -1, ptr [[P]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x ptr> [[PREDPHI]], i64 1
+; CHECK-NEXT:    store i32 -1, ptr [[TMP4]], align 4
+; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <4 x ptr> [[PREDPHI]], i64 2
+; CHECK-NEXT:    store i32 -1, ptr [[TMP5]], align 4
+; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x ptr> [[PREDPHI]], i64 3
+; CHECK-NEXT:    store i32 -1, ptr [[TMP6]], align 4
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i32 [[INDEX]], 4
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], 100
+; CHECK-NEXT:    br i1 [[EC]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; CHECK:       middle.block:
+; CHECK-NEXT:    br label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  store i32 %iv, ptr %a, align 4
+  %gep.c = getelementptr inbounds i8, ptr %c, i32 %iv
+  %l.c = load i8, ptr %gep.c, align 1
+  %cmp = icmp eq i8 %l.c, 0
+  br i1 %cmp, label %then, label %loop.latch
+
+then:
+  br label %loop.latch
+
+loop.latch:
+  %p = phi ptr [ %a, %then ], [ %b, %loop.header ]
+  store i32 -1, ptr %p, align 4
+  %iv.next = add nuw nsw i32 %iv, 1
+  %ec = icmp eq i32 %iv.next, 100
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  ret void
+}
+
+define void @stores_invariant_address_through_same_phi(ptr %a, ptr %b, ptr noalias %c) {
+; CHECK-LABEL: @stores_invariant_address_through_same_phi(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP_HEADER:%.*]]
+; CHECK:       loop.header:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
+; CHECK-NEXT:    [[GEP_C:%.*]] = getelementptr inbounds i8, ptr [[C:%.*]], i32 [[IV]]
+; CHECK-NEXT:    [[L_C:%.*]] = load i8, ptr [[GEP_C]], align 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[L_C]], 0
+; CHECK-NEXT:    br i1 [[CMP]], label [[THEN:%.*]], label [[LOOP_LATCH]]
+; CHECK:       then:
+; CHECK-NEXT:    br label [[LOOP_LATCH]]
+; CHECK:       loop.latch:
+; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[A:%.*]], [[THEN]] ], [ [[B:%.*]], [[LOOP_HEADER]] ]
+; CHECK-NEXT:    store i32 [[IV]], ptr [[P]], align 4
+; CHECK-NEXT:    store i32 -1, ptr [[P]], align 4
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], 100
+; CHECK-NEXT:    br i1 [[EC]], label [[EXIT:%.*]], label [[LOOP_HEADER]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %gep.c = getelementptr inbounds i8, ptr %c, i32 %iv
+  %l.c = load i8, ptr %gep.c, align 1
+  %cmp = icmp eq i8 %l.c, 0
+  br i1 %cmp, label %then, label %loop.latch
+
+then:
+  br label %loop.latch
+
+loop.latch:
+  %p = phi ptr [ %a, %then ], [ %b, %loop.header ]
+  store i32 %iv, ptr %p, align 4
+  store i32 -1, ptr %p, align 4
+  %iv.next = add nuw nsw i32 %iv, 1
+  %ec = icmp eq i32 %iv.next, 100
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  ret void
+}
