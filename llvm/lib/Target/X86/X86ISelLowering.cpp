@@ -36605,6 +36605,8 @@ void X86TargetLowering::ReplaceNodeResults(SDNode *N,
     if (N->getValueType(0) == MVT::v2i32) {
       SDValue Src = N->getOperand(0);
       if (Subtarget.hasFP16() && Src.getValueType() == MVT::v2f16) {
+        if (!Subtarget.hasVLX())
+          return;
         Src = DAG.getNode(ISD::CONCAT_VECTORS, dl, MVT::v4f16, Src,
                           DAG.getUNDEF(MVT::v2f16));
         Src = DAG.getNode(ISD::CONCAT_VECTORS, dl, MVT::v8f16, Src,
@@ -57286,7 +57288,8 @@ static SDValue combineLRINT_LLRINT(SDNode *N, SelectionDAG &DAG,
   if (!TLI.isTypeLegal(VT))
     return SDValue();
 
-  if ((SrcVT.getScalarType() == MVT::f16 && !Subtarget.hasFP16()) ||
+  if ((SrcVT.getScalarType() == MVT::f16 &&
+       !(Subtarget.hasFP16() && Subtarget.hasVLX())) ||
       (SrcVT.getScalarType() == MVT::f32 && !Subtarget.hasDQI()))
     return SDValue();
 
