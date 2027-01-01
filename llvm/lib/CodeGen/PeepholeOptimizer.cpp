@@ -68,6 +68,7 @@
 #include "llvm/CodeGen/PeepholeOptimizer.h"
 #include "CodeGenOptions.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -761,15 +762,22 @@ INITIALIZE_PASS_END(PeepholeOptimizerLegacy, DEBUG_TYPE,
 /// through virtual register copies only.
 static bool reachesSubregToReg(const MachineInstr &MI,
                                const MachineRegisterInfo &MRI) {
-  if (MI.isSubregToReg())
-    return true;
-  if (!MI.isCopy())
-    return false;
-  Register DstReg = MI.getOperand(0).getReg();
-  return DstReg.isVirtual() && any_of(MRI.use_nodbg_instructions(DstReg),
-                                      [&](const MachineInstr &UseMI) {
-                                        return reachesSubregToReg(UseMI, MRI);
-                                      });
+  SmallSetVector<const MachineInstr *, 8> Worklist;
+  Worklist.insert(&MI);
+  // The worklist grows while iterating, so use an index.
+  for (unsigned I = 0; I != Worklist.size(); ++I) {
+    const MachineInstr *CurMI = Worklist[I];
+    if (CurMI->isSubregToReg())
+      return true;
+    if (!CurMI->isCopy())
+      continue;
+    Register DstReg = CurMI->getOperand(0).getReg();
+    if (!DstReg.isVirtual())
+      continue;
+    for (const MachineInstr &UseMI : MRI.use_nodbg_instructions(DstReg))
+      Worklist.insert(&UseMI);
+  }
+  return false;
 }
 
 /// If instruction is a copy-like instruction, i.e. it reads a single register
