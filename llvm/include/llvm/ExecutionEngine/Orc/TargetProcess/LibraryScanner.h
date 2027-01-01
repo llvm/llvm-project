@@ -23,8 +23,8 @@
 #include "llvm/Support/StringSaver.h"
 
 #include <atomic>
+#include <deque>
 #include <mutex>
-#include <queue>
 #include <shared_mutex>
 #include <string>
 

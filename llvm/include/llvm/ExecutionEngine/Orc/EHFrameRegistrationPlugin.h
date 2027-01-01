@@ -17,7 +17,6 @@
 #include "llvm/Support/Compiler.h"
 
 #include <memory>
-#include <mutex>
 
 namespace llvm::orc {
 
