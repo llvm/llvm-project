@@ -189,7 +189,7 @@ define void @CallNoIPAChain() {
 ; The same, with everything dso_local.
 define void @CallLocalNoIPAAlias() {
 ; CHECK-LABEL: @CallLocalNoIPAAlias dso_preemptable{{$}}
-; CHECK: [1]: [0,1), @LocalNoIPAAlias(arg0, [0,1)){{$}}
+; CHECK: [1]: full-set, @LocalNoIPAAlias(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @LocalNoIPAAlias(ptr %x)
   ret void
