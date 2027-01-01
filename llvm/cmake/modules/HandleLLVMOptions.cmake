@@ -394,15 +394,15 @@ function(append_if condition value)
 endfunction()
 
 macro(add_flag_if_supported flag name)
-  check_c_compiler_flag("-Werror ${flag}" "C_SUPPORTS_${name}")
+  check_c_compiler_flag("${flag}" "C_SUPPORTS_${name}")
   append_if("C_SUPPORTS_${name}" "${flag}" CMAKE_C_FLAGS)
-  check_cxx_compiler_flag("-Werror ${flag}" "CXX_SUPPORTS_${name}")
+  check_cxx_compiler_flag("${flag}" "CXX_SUPPORTS_${name}")
   append_if("CXX_SUPPORTS_${name}" "${flag}" CMAKE_CXX_FLAGS)
 endmacro()
 
 function(add_flag_or_print_warning flag name)
-  check_c_compiler_flag("-Werror ${flag}" "C_SUPPORTS_${name}")
-  check_cxx_compiler_flag("-Werror ${flag}" "CXX_SUPPORTS_${name}")
+  check_c_compiler_flag("${flag}" "C_SUPPORTS_${name}")
+  check_cxx_compiler_flag("${flag}" "CXX_SUPPORTS_${name}")
   if (C_SUPPORTS_${name} AND CXX_SUPPORTS_${name})
     message(STATUS "Building with ${flag}")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${flag}" PARENT_SCOPE)
@@ -479,11 +479,13 @@ if( LLVM_ENABLE_PIC )
     # Enable interprocedural optimizations for non-inline functions which would
     # otherwise be disabled due to GCC -fPIC's default.
     # Note: GCC<10.3 has a bug on SystemZ.
-    # Note: Default on AIX is "no semantic interposition".
+    # Note: Default on non-ELF targets (Darwin, AIX, z/OS, Wasm) is "no semantic
+    # interposition", and Clang treats -fno-semantic-interposition as ELF-only.
     # Note: Clang allows IPO for -fPIC so this optimization is less effective.
     # Clang 13 has a bug related to -fsanitize-coverage
     # -fno-semantic-interposition (https://reviews.llvm.org/D117183).
-    if ((NOT ("${CMAKE_SYSTEM_NAME}" MATCHES "AIX"))
+    if ((NOT APPLE)
+        AND (NOT ("${CMAKE_SYSTEM_NAME}" MATCHES "AIX|OS390|WASI|Emscripten"))
         AND ((CMAKE_COMPILER_IS_GNUCXX AND
               NOT (LLVM_NATIVE_ARCH STREQUAL "SystemZ"
                    AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 10.3))
@@ -966,7 +968,7 @@ if (LLVM_ENABLE_WARNINGS AND (LLVM_COMPILER_IS_GCC_COMPATIBLE OR CLANG_CL))
   # Check if -Wcomment is OK with an // comment ending with '\' if the next
   # line is also a // comment.
   set(OLD_CMAKE_REQUIRED_FLAGS ${CMAKE_REQUIRED_FLAGS})
-  set(CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS} -Werror -Wcomment")
+  set(CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS} -Werror=comment")
   CHECK_C_SOURCE_COMPILES("// \\\\\\n//\\nint main(void) {return 0;}"
                           C_WCOMMENT_ALLOWS_LINE_WRAP)
   set(CMAKE_REQUIRED_FLAGS ${OLD_CMAKE_REQUIRED_FLAGS})
