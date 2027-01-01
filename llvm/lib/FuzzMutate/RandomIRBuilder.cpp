@@ -124,7 +124,7 @@ Value *RandomIRBuilder::findOrCreateSource(BasicBlock &BB,
 static Value *buildTargetLegalPtr(Module *M, Value *Ptr, InsertPosition IP,
                                   const Twine &Name,
                                   SmallVector<Instruction *> *NewInsts) {
-  if (M && M->getTargetTriple().isAMDGCN()) {
+  if (M && M->getTargetTriple().isAMDGPU()) {
     // Check if we should perform an address space cast
     PointerType *pointerType = dyn_cast<PointerType>(Ptr->getType());
     if (pointerType && pointerType->getAddressSpace() == 8) {

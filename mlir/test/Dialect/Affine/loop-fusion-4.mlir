@@ -904,3 +904,41 @@ func.func @load_linearized_index() {
   }
   return
 }
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/240162. Fusing
+// the first loop nest into the second one privatizes %a and erases the
+// affine.prefetch on it.
+
+// ALL-LABEL: func @f(
+// ALL:      %[[A:.*]] = memref.alloc() : memref<1xf32>
+// ALL:      affine.for
+// ALL-NEXT:   affine.store %{{.*}}, %[[A]][0]
+// ALL-NEXT:   affine.prefetch %[[A]][0], write
+// ALL-NEXT:   affine.load %[[A]][0]
+// ALL-NEXT:   affine.store
+// ALL-NEXT: }
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.for
+// ALL-NEXT:     affine.load
+// ALL-NEXT:   }
+// ALL-NEXT: }
+func.func @f(%v: f32) {
+  %a = memref.alloc() : memref<2xf32>
+  %b = memref.alloc() : memref<1x2xf32>
+  affine.for %i = 0 to 2 {
+    affine.store %v, %a[%i] : memref<2xf32>
+  }
+  affine.for %j = 0 to 2 {
+    affine.prefetch %a[%j], write, locality<0>, data : memref<2xf32>
+    %x = affine.load %a[%j] : memref<2xf32>
+    affine.store %x, %b[0, %j] : memref<1x2xf32>
+  }
+  affine.for %k = 0 to 2 {
+    affine.for %l = 0 to 2 {
+      %y = affine.load %b[0, %l] : memref<1x2xf32>
+    }
+  }
+  return
+}

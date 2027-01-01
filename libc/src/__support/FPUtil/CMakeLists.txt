@@ -2,6 +2,7 @@ add_header_library(
   fenv_impl
   HDRS
     FEnvImpl.h
+    FEnvInternalImpl.h
   DEPENDS
     libc.hdr.types.fenv_t
     libc.hdr.fenv_macros
