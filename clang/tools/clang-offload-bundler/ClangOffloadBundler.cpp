@@ -7,8 +7,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// This file implements a stand-alone clang-offload-bundler tool using the
-/// OffloadBundler API.
+/// This file implements clang-offload-bundler using the OffloadBundler API.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -23,6 +22,7 @@
 #include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/Driver.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorOr.h"
@@ -30,7 +30,6 @@
 #include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
-#include "llvm/Support/Signals.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
@@ -60,9 +59,8 @@ static const char Overview[] =
     "one. The resulting file can also be unbundled into different files by \n"
     "this tool if -unbundle is provided.\n";
 
-int main(int argc, const char **argv) {
-  sys::PrintStackTraceOnErrorSignal(argv[0]);
-
+int clang_offload_bundler_main(int argc, char **argv,
+                               const llvm::ToolContext &ToolContext) {
   auto reportError = [argv](Error E) {
     logAllUnhandledErrors(std::move(E), WithColor::error(errs(), argv[0]));
     return 1;
@@ -133,12 +131,11 @@ int main(int argc, const char **argv) {
     return WithColor::warning(errs(), StringRef(argv[0]));
   };
 
-  /// Path to the current binary.
-  std::string BundlerExecutable = argv[0];
-
+  // When invoked as an llvm subcommand, argv[0] is just the tool name.
+  std::string BundlerExecutable = ToolContext.Path;
   if (!llvm::sys::fs::exists(BundlerExecutable))
     BundlerExecutable =
-      sys::fs::getMainExecutable(argv[0], &BundlerExecutable);
+        sys::fs::getMainExecutable(ToolContext.Path, &BundlerExecutable);
 
   // Find llvm-objcopy in order to create the bundle binary.
   ErrorOr<std::string> Objcopy = sys::findProgramByName(
