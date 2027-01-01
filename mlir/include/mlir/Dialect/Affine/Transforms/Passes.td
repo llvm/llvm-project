@@ -211,7 +211,6 @@ def AffineLoopTiling : AffinePass<"affine-loop-tile", "func::FuncOp"> {
 
 def AffineLoopUnroll : AffineInterfacePass<"affine-loop-unroll", "FunctionOpInterface"> {
   let summary = "Unroll affine loops";
-  let constructor = "mlir::affine::createLoopUnrollPass()";
   let options = [
     Option<"unrollFactor", "unroll-factor", "int64_t", /*default=*/"4",
            "Use this unroll factor for all loops being unrolled, "
