@@ -400,8 +400,6 @@ TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
   Style.BreakAfterReturnType = FormatStyle::RTBS_TopLevelDefinitions;
   Style.PackArguments.BinPack = FormatStyle::BPAS_OnePerLine;
 
-  // BreakAfterOpenBracketIf + BreakBeforeCloseBracketIf when
-  // ContinuationIndentWidth >= 4 (column of '(' <= newline column).
   verifyFormat("void\n"
                "f() {\n"
                "    if (\n"
@@ -413,8 +411,6 @@ TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
                "}",
                Style);
 
-  // Short function declaration and call starting before
-  // ContinuationIndentWidth (#161654).
   verifyFormat("void\n"
                "Log(\n"
                "    std::string_view message,\n"
@@ -428,8 +424,6 @@ TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
                "}",
                Style);
 
-  // Template call, function-pointer call, and subscript call before
-  // ContinuationIndentWidth.
   Style.ContinuationIndentWidth = 8;
   verifyFormat("void\n"
                "f() {\n"
@@ -451,8 +445,6 @@ TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
                "}",
                Style);
 
-  // Short braced list and template argument list starting before
-  // ContinuationIndentWidth.
   verifyFormat("S x{\n"
                "        first_very_long_initializer_element,\n"
                "        second_very_long_initializer_element\n"
@@ -465,8 +457,6 @@ TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
                "        v;",
                Style);
 
-  // for / while / switch / if constexpr starting at or left of continuation
-  // column.
   verifyFormat("void\n"
                "f() {\n"
                "    for (\n"
@@ -499,7 +489,6 @@ TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
                "}",
                Style);
 
-  // Grouping parentheses, C-style casts, and lambdas do not enter the bypass.
   Style.ContinuationIndentWidth = 10;
   verifyFormat("int x = (first_very_long_operand +\n"
                "         second_very_long_operand);",
@@ -514,8 +503,6 @@ TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
                Style);
   Style.ContinuationIndentWidth = 4;
 
-  // Chained calls whose first ')' precedes '(' (cannot break before ')') must
-  // still format instead of emptying the search queue.
   auto ChainedStyle = getLLVMStyleWithColumns(30);
   ChainedStyle.ContinuationIndentWidth = 4;
   ChainedStyle.BreakAfterOpenBracketFunction = true;
@@ -526,7 +513,6 @@ TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
                "}",
                ChainedStyle);
 
-  // ColumnLimit: 0 must preserve existing user line breaks.
   auto NoLimitStyle = Style;
   NoLimitStyle.ColumnLimit = 0;
   verifyNoChange("void\n"
@@ -539,7 +525,6 @@ TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
                  "}",
                  NoLimitStyle);
 
-  // Verilog stays excluded from the short-prefix bypass.
   auto VerilogStyle = getLLVMStyle(FormatStyle::LK_Verilog);
   VerilogStyle.ColumnLimit = 40;
   VerilogStyle.ContinuationIndentWidth = 8;
