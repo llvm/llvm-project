@@ -259,7 +259,6 @@ inline
     _LIBCPP_CONSTEXPR_SINCE_CXX17 bool operator!=(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
   return __x.base() != __y.base();
 }
-#endif // _LIBCPP_STD_VER <= 17
 
 template <class _Iter1, class _Iter2>
 inline
@@ -285,7 +284,35 @@ operator>=(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
   return __x.base() >= __y.base();
 }
 
-#if _LIBCPP_STD_VER >= 20
+#else // _LIBCPP_STD_VER >= 20
+template <class _Iter1, class _Iter2>
+concept __move_iter_less_than_comparable =
+    is_convertible_v<decltype(std::declval<const _Iter1&>() < std::declval<const _Iter2&>()), bool>;
+
+template <class _Iter1, class _Iter2>
+  requires __move_iter_less_than_comparable<_Iter1, _Iter2>
+inline constexpr bool operator<(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
+  return __x.base() < __y.base();
+}
+
+template <class _Iter1, class _Iter2>
+  requires __move_iter_less_than_comparable<_Iter2, _Iter1>
+inline constexpr bool operator>(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
+  return __y < __x;
+}
+
+template <class _Iter1, class _Iter2>
+  requires __move_iter_less_than_comparable<_Iter2, _Iter1>
+inline constexpr bool operator<=(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
+  return !(__y < __x);
+}
+
+template <class _Iter1, class _Iter2>
+  requires __move_iter_less_than_comparable<_Iter1, _Iter2>
+inline constexpr bool operator>=(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
+  return !(__x < __y);
+}
+
 template <class _Iter1, three_way_comparable_with<_Iter1> _Iter2>
 inline constexpr auto operator<=>(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y)
     -> compare_three_way_result_t<_Iter1, _Iter2> {

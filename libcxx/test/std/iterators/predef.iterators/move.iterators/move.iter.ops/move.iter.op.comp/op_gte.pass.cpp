@@ -21,7 +21,7 @@
 #include "test_macros.h"
 #include "test_iterators.h"
 
-// move_iterator's operator>= calls the underlying iterator's operator>=
+// Since C++20, move_iterator's operator>= uses the underlying iterator's operator<.
 struct CustomIt {
   using value_type = int;
   using difference_type = int;
@@ -33,7 +33,11 @@ struct CustomIt {
   int& operator*() const;
   CustomIt& operator++();
   CustomIt operator++(int);
+#if TEST_STD_VER >= 20
+  friend constexpr bool operator<(const CustomIt& a, const CustomIt& b) { return a.p_ < b.p_; }
+#else
   TEST_CONSTEXPR_CXX17 friend bool operator>=(const CustomIt& a, const CustomIt& b) { return a.p_ >= b.p_; }
+#endif
   int *p_ = nullptr;
 };
 

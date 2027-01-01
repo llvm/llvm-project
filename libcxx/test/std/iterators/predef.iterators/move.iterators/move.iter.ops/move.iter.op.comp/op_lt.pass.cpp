@@ -18,6 +18,7 @@
 #include <iterator>
 #include <cassert>
 
+#include "test_comparisons.h"
 #include "test_macros.h"
 #include "test_iterators.h"
 
@@ -36,6 +37,37 @@ struct CustomIt {
   TEST_CONSTEXPR_CXX17 friend bool operator<(const CustomIt& a, const CustomIt& b) { return a.p_ < b.p_; }
   int *p_ = nullptr;
 };
+
+#if TEST_STD_VER >= 20
+// Only the comparison from CustomIt to int* is available.
+bool operator<(const CustomIt&, int*);
+
+using M1 = std::move_iterator<CustomIt>;
+using M2 = std::move_iterator<int*>;
+static_assert(HasOperatorLessThan<M1, M2>);
+static_assert(!HasOperatorLessThan<M2, M1>);
+static_assert(HasOperatorGreaterThan<M2, M1>);
+static_assert(!HasOperatorGreaterThan<M1, M2>);
+static_assert(HasOperatorLessThanEqual<M2, M1>);
+static_assert(!HasOperatorLessThanEqual<M1, M2>);
+static_assert(HasOperatorGreaterThanEqual<M1, M2>);
+static_assert(!HasOperatorGreaterThanEqual<M2, M1>);
+
+struct BadResult : CustomIt {
+  friend void operator<(const BadResult&, const BadResult&);
+};
+static_assert(!HasOperatorLessThan<std::move_iterator<BadResult>>);
+
+// Only an implicit conversion to bool is required.
+struct ImplicitConversionOnly {
+  constexpr operator int() const { return 1; }
+  explicit operator bool() const = delete;
+};
+struct ImplicitResult : CustomIt {
+  friend constexpr ImplicitConversionOnly operator<(const ImplicitResult&, const ImplicitResult&) { return {}; }
+};
+static_assert(std::move_iterator<ImplicitResult>{} < std::move_iterator<ImplicitResult>{});
+#endif
 
 template <class It>
 TEST_CONSTEXPR_CXX17 void test_one()
