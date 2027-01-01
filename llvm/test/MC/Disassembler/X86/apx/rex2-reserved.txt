@@ -1,0 +1,58 @@
+# RUN: llvm-mc -triple x86_64 -disassemble -output-asm-variant=1 %s 2>&1 >/dev/null \
+# RUN:   | FileCheck %s --check-prefix=WARN
+# RUN: llvm-mc -triple x86_64 -disassemble -output-asm-variant=1 %s 2>/dev/null \
+# RUN:   | FileCheck %s --check-prefix=ASM
+
+## REX2 is reserved (#UD) on these opcodes.
+
+## Map 0, row E: jmp rel32
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x00,0xe9,0x90,0x90,0x90,0x90
+## Map 0, row E: call rel32
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x00,0xe8,0x90,0x90,0x90,0x90
+## Map 0, row E: jmp rel8
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x00,0xeb,0x90
+## Map 0, row 7: je rel8
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x00,0x74,0x90
+## Map 1, row 8: je rel32
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x80,0x84,0x90,0x90,0x90,0x90
+## Map 0, row E: loop
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x00,0xe2,0x90
+## Map 0, row E: in al, dx
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x00,0xec
+## Map 0, row A: movsb
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x00,0xa4
+## Map 0, row A: test al, imm8
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x00,0xa8,0x90
+## Map 1, row 3: rdtsc
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x80,0x31
+## XSAVE*/XRSTOR*
+# WARN: [[@LINE+1]]:1: warning: invalid instruction encoding
+0xd5,0x80,0xae,0x20
+
+## The leftover 0x90 bytes from the invalid encodings above.
+# ASM-COUNT-16: nop
+
+## Still valid with REX2.
+# ASM-NEXT: mov rax, rbx
+0xd5,0x08,0x89,0xd8
+# ASM-NEXT: imul rax, rbx
+0xd5,0x88,0xaf,0xc3
+# ASM-NEXT: add r16, rbx
+0xd5,0x18,0x01,0xd8
+# ASM-NEXT: jmp rax
+0xd5,0x00,0xff,0xe0
+# ASM-NEXT: jmp qword ptr [rax]
+0xd5,0x00,0xff,0x20
+## The exception: REX2 + A1 is JMPABS.
+# ASM-NEXT: jmpabs 4660
+0xd5,0x00,0xa1,0x34,0x12,0x00,0x00,0x00,0x00,0x00,0x00
