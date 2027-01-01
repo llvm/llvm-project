@@ -165,6 +165,8 @@ void Writer::calculateCustomSections() {
       // These are used by the rust toolchain to ship LTO data along with
       // compiled object code, but they don't want this included in the linker
       // output.
+      // They are matched by name because LLVM doesn't emit them with
+      // WASM_SECTION_FLAG_EXCLUDE yet.
       if (name == ".llvmbc" || name == ".llvmcmd")
         continue;
       // Strip debug section in that option was specified.
