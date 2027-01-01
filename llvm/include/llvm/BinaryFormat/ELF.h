@@ -1071,10 +1071,47 @@ enum : unsigned {
                                   // this section based on their sizes
   SHT_X86_64_UNWIND = 0x70000001, // Unwind information
 
+  SHT_MIPS_LIBLIST = 0x70000000,  // Shared objects used in link
+  SHT_MIPS_MSYM = 0x70000001,     // Extra symbol information
+  SHT_MIPS_CONFLICT = 0x70000002, // Conflicting symbols
+  SHT_MIPS_GPTAB = 0x70000003,    // Global data area sizes
+  SHT_MIPS_UCODE = 0x70000004,    // Reserved for SGI/MIPS compilers
+  SHT_MIPS_DEBUG = 0x70000005,    // MIPS ECOFF debugging info
   SHT_MIPS_REGINFO = 0x70000006,  // Register usage information
-  SHT_MIPS_OPTIONS = 0x7000000d,  // General options
-  SHT_MIPS_DWARF = 0x7000001e,    // DWARF debugging section.
-  SHT_MIPS_ABIFLAGS = 0x7000002a, // ABI information.
+  SHT_MIPS_PACKAGE = 0x70000007,
+  SHT_MIPS_PACKSYM = 0x70000008,
+  SHT_MIPS_RELD = 0x70000009,
+  SHT_MIPS_IFACE = 0x7000000b,   // Interface information
+  SHT_MIPS_CONTENT = 0x7000000c, // Content classification
+  SHT_MIPS_OPTIONS = 0x7000000d, // General options
+  SHT_MIPS_SHDR = 0x70000010,
+  SHT_MIPS_FDESC = 0x70000011,
+  SHT_MIPS_EXTSYM = 0x70000012,
+  SHT_MIPS_DENSE = 0x70000013,
+  SHT_MIPS_PDESC = 0x70000014,
+  SHT_MIPS_LOCSYM = 0x70000015,
+  SHT_MIPS_AUXSYM = 0x70000016,
+  SHT_MIPS_OPTSYM = 0x70000017,
+  SHT_MIPS_LOCSTR = 0x70000018,
+  SHT_MIPS_LINE = 0x70000019,
+  SHT_MIPS_RFDESC = 0x7000001a,
+  SHT_MIPS_DELTASYM = 0x7000001b,   // Delta C++ symbols
+  SHT_MIPS_DELTAINST = 0x7000001c,  // Delta C++ instances
+  SHT_MIPS_DELTACLASS = 0x7000001d, // Delta C++ classes
+  SHT_MIPS_DWARF = 0x7000001e,      // DWARF debugging section.
+  SHT_MIPS_DELTADECL = 0x7000001f,  // Delta C++ declarations
+  SHT_MIPS_SYMBOL_LIB = 0x70000020, // Symbol to library mapping
+  SHT_MIPS_EVENTS = 0x70000021,     // Event locations
+  SHT_MIPS_TRANSLATE = 0x70000022,
+  SHT_MIPS_PIXIE = 0x70000023,         // Pixie information
+  SHT_MIPS_XLATE = 0x70000024,         // Address translation table
+  SHT_MIPS_XLATE_DEBUG = 0x70000025,   // SGI internal
+  SHT_MIPS_WHIRL = 0x70000026,         // Intermediate code
+  SHT_MIPS_EH_REGION = 0x70000027,     // C++ exception handling region info
+  SHT_MIPS_XLATE_OLD = 0x70000028,     // Obsolete address translation table
+  SHT_MIPS_PDR_EXCEPTION = 0x70000029, // Procedure descriptor exception info
+  SHT_MIPS_ABIFLAGS = 0x7000002a,      // ABI information.
+  SHT_MIPS_XHASH = 0x7000002b,         // GNU style symbol hash table with xlat.
 
   SHT_MSP430_ATTRIBUTES = 0x70000003U,
 
