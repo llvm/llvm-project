@@ -1779,7 +1779,7 @@ KMP_EXPAND_NAME(FTN_GET_DEVICE_FROM_UID)(const char *device_uid) {
   if ((*(void **)(&fptr) = KMP_DLSYM_NEXT("omp_get_device_from_uid")))
     return (*fptr)(device_uid);
 #endif
-  if (device_uid && strcmp(device_uid, "HOST") == 0)
+  if (device_uid && strncmp(device_uid, "HOST", sizeof("HOST")) == 0)
     return KMP_EXPAND_NAME(FTN_GET_INITIAL_DEVICE)();
   return -2; // omp_invalid_device, see definition in omp.h
 }
