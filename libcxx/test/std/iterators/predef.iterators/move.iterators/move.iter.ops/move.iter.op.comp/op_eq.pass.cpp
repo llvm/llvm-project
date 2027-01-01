@@ -44,6 +44,37 @@ struct CustomIt {
   int *p_ = nullptr;
 };
 
+#if TEST_STD_VER >= 20
+template <class Result>
+struct EqualityIterator : CustomIt {
+  friend constexpr Result operator==(const EqualityIterator&, const EqualityIterator&) { return {}; }
+};
+
+template <class Result>
+using MoveIt = std::move_iterator<EqualityIterator<Result>>;
+
+struct ExplicitOnly {
+  explicit operator bool() const;
+};
+static_assert(!HasOperatorEqual<MoveIt<ExplicitOnly>>);
+
+// Only implicit conversion of the comparison result is required.
+struct ImplicitOnly {
+  constexpr operator int() const { return 1; }
+  explicit operator bool() const = delete;
+};
+static_assert(MoveIt<ImplicitOnly>{} == MoveIt<ImplicitOnly>{});
+#endif
+
+#if TEST_STD_VER >= 23
+struct Immovable {
+  Immovable()                 = default;
+  Immovable(const Immovable&) = delete;
+  constexpr operator bool(this Immovable) { return true; }
+};
+static_assert(MoveIt<Immovable>{} == MoveIt<Immovable>{});
+#endif
+
 template <class It>
 TEST_CONSTEXPR_CXX17 void test_one()
 {
