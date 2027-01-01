@@ -12,6 +12,7 @@
 
 #include "mlir/Dialect/Affine/Transforms/Passes.h"
 
+#include "mlir/Analysis/AliasAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/AffineStructures.h"
 #include "mlir/Dialect/Affine/Analysis/LoopAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/Utils.h"
@@ -929,6 +930,16 @@ public:
         if (isa<AffineForOp>(srcNode->op) && srcNode->op->getNumResults() > 0)
           continue;
 
+        // Skip if 'srcNode' and 'dstNode' depend on each other through two
+        // distinct memref values that alias. The computation slice and the
+        // fusion legality checks below only account for dependences on the
+        // same memref value.
+        if (mdg->hasDependenceThroughAliases(srcId, dstId)) {
+          LDBG() << "Can't fuse: src and dst loop nests depend on each other "
+                 << "through aliasing memrefs";
+          continue;
+        }
+
         DenseSet<Value> producerConsumerMemrefs;
         gatherProducerConsumerMemrefs(srcId, dstId, *mdg,
                                       producerConsumerMemrefs);
@@ -1512,7 +1523,7 @@ public:
 /// Run fusion on `block`.
 void LoopFusion::runOnBlock(Block *block) {
   MemRefDependenceGraph g(*block);
-  if (!g.init()) {
+  if (!g.init(getAnalysis<AliasAnalysis>())) {
     LDBG() << "MDG init failed";
     return;
   }

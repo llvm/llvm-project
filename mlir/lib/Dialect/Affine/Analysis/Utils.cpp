@@ -13,6 +13,7 @@
 
 #include "mlir/Dialect/Affine/Analysis/Utils.h"
 
+#include "mlir/Analysis/AliasAnalysis.h"
 #include "mlir/Analysis/Presburger/PresburgerRelation.h"
 #include "mlir/Dialect/Affine/Analysis/AffineAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/LoopAnalysis.h"
@@ -37,6 +38,53 @@ using namespace presburger;
 using llvm::SmallDenseMap;
 
 using Node = MemRefDependenceGraph::Node;
+
+/// Returns the values that `op` may have a memref effect of type `EffectTys`
+/// on, not considering recursive effects. An op with unknown memory effects is
+/// conservatively assumed to affect all its memref operands.
+template <typename... EffectTys>
+static void getMayEffectedValues(Operation *op,
+                                 SmallVectorImpl<Value> &values) {
+  auto memOp = dyn_cast<MemoryEffectOpInterface>(op);
+  if (!memOp) {
+    if (op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
+      // No effects.
+      return;
+    // Memref operands have to be considered as being affected conservatively.
+    for (Value operand : op->getOperands()) {
+      if (isa<MemRefType>(operand.getType()))
+        values.push_back(operand);
+    }
+    return;
+  }
+  SmallVector<SideEffects::EffectInstance<MemoryEffects::Effect>, 4> effects;
+  memOp.getEffects(effects);
+  // Collect the memrefs on which the op has an effect of type `EffectTys`.
+  for (auto &effect : effects) {
+    Value effectVal = effect.getValue();
+    if (isa<EffectTys...>(effect.getEffect()) && effectVal &&
+        isa<MemRefType>(effectVal.getType()))
+      values.push_back(effectVal);
+  };
+}
+
+/// Returns true if `op` may have a memory effect of type `EffectTys` on
+/// `memref`, i.e., whether `memref` is among the values returned by
+/// `getMayEffectedValues` for `op`.
+template <typename... EffectTys>
+static bool mayHaveEffect(Operation *op, Value memref) {
+  SmallVector<Value> values;
+  getMayEffectedValues<EffectTys...>(op, values);
+  return llvm::is_contained(values, memref);
+}
+
+/// Returns true if `node` has an operation reading `memref`.
+static bool hasLoad(const Node &node, Value memref) {
+  return node.getLoadOpCount(memref) > 0 ||
+         llvm::any_of(node.memrefLoads, [&](Operation *loadOp) {
+           return mayHaveEffect<MemoryEffects::Read>(loadOp, memref);
+         });
+}
 
 // LoopNestStateCollector walks loop nests and collects load and store
 // operations, and whether or not a region holding op other than ForOp and IfOp
@@ -83,7 +131,7 @@ unsigned Node::getLoadOpCount(Value memref) const {
     if (auto affineLoad = dyn_cast<AffineReadOpInterface>(loadOp)) {
       if (memref == affineLoad.getMemRef())
         ++loadOpCount;
-    } else if (hasEffect<MemoryEffects::Read>(loadOp, memref)) {
+    } else if (mayHaveEffect<MemoryEffects::Read>(loadOp, memref)) {
       ++loadOpCount;
     }
   }
@@ -98,8 +146,7 @@ unsigned Node::getStoreOpCount(Value memref) const {
     if (auto affineStore = dyn_cast<AffineWriteOpInterface>(storeOp)) {
       if (memref == affineStore.getMemRef())
         ++storeOpCount;
-    } else if (hasEffect<MemoryEffects::Write>(const_cast<Operation *>(storeOp),
-                                               memref)) {
+    } else if (mayHaveEffect<MemoryEffects::Write>(storeOp, memref)) {
       ++storeOpCount;
     }
   }
@@ -114,7 +161,7 @@ unsigned Node::hasStore(Value memref) const {
         if (auto affineStore = dyn_cast<AffineWriteOpInterface>(storeOp)) {
           if (memref == affineStore.getMemRef())
             return true;
-        } else if (hasEffect<MemoryEffects::Write>(storeOp, memref)) {
+        } else if (mayHaveEffect<MemoryEffects::Write>(storeOp, memref)) {
           return true;
         }
         return false;
@@ -123,7 +170,7 @@ unsigned Node::hasStore(Value memref) const {
 
 unsigned Node::hasFree(Value memref) const {
   return llvm::any_of(memrefFrees, [&](Operation *freeOp) {
-    return hasEffect<MemoryEffects::Free>(freeOp, memref);
+    return mayHaveEffect<MemoryEffects::Free>(freeOp, memref);
   });
 }
 
@@ -160,32 +207,6 @@ void Node::getLoadAndStoreMemrefSet(
   }
 }
 
-/// Returns the values that this op has a memref effect of type `EffectTys` on,
-/// not considering recursive effects.
-template <typename... EffectTys>
-static void getEffectedValues(Operation *op, SmallVectorImpl<Value> &values) {
-  auto memOp = dyn_cast<MemoryEffectOpInterface>(op);
-  if (!memOp) {
-    if (op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
-      // No effects.
-      return;
-    // Memref operands have to be considered as being affected.
-    for (Value operand : op->getOperands()) {
-      if (isa<MemRefType>(operand.getType()))
-        values.push_back(operand);
-    }
-    return;
-  }
-  SmallVector<SideEffects::EffectInstance<MemoryEffects::Effect>, 4> effects;
-  memOp.getEffects(effects);
-  for (auto &effect : effects) {
-    Value effectVal = effect.getValue();
-    if (isa<EffectTys...>(effect.getEffect()) && effectVal &&
-        isa<MemRefType>(effectVal.getType()))
-      values.push_back(effectVal);
-  };
-}
-
 /// Add `op` to MDG creating a new node and adding its memory accesses (affine
 /// or non-affine to memrefAccesses (memref -> list of nodes with accesses) map.
 static Node *
@@ -210,7 +231,7 @@ addNodeToMDG(Operation *nodeOp, MemRefDependenceGraph &mdg,
   }
   for (Operation *op : collector.memrefLoads) {
     SmallVector<Value> effectedValues;
-    getEffectedValues<MemoryEffects::Read>(op, effectedValues);
+    getMayEffectedValues<MemoryEffects::Read>(op, effectedValues);
     if (llvm::any_of(((ValueRange)effectedValues).getTypes(),
                      [](Type type) { return !isa<MemRefType>(type); }))
       // We do not know the interaction here.
@@ -221,7 +242,7 @@ addNodeToMDG(Operation *nodeOp, MemRefDependenceGraph &mdg,
   }
   for (Operation *op : collector.memrefStores) {
     SmallVector<Value> effectedValues;
-    getEffectedValues<MemoryEffects::Write>(op, effectedValues);
+    getMayEffectedValues<MemoryEffects::Write>(op, effectedValues);
     if (llvm::any_of((ValueRange(effectedValues)).getTypes(),
                      [](Type type) { return !isa<MemRefType>(type); }))
       return nullptr;
@@ -231,7 +252,7 @@ addNodeToMDG(Operation *nodeOp, MemRefDependenceGraph &mdg,
   }
   for (Operation *op : collector.memrefFrees) {
     SmallVector<Value> effectedValues;
-    getEffectedValues<MemoryEffects::Free>(op, effectedValues);
+    getMayEffectedValues<MemoryEffects::Free>(op, effectedValues);
     if (llvm::any_of((ValueRange(effectedValues)).getTypes(),
                      [](Type type) { return !isa<MemRefType>(type); }))
       return nullptr;
@@ -246,8 +267,8 @@ addNodeToMDG(Operation *nodeOp, MemRefDependenceGraph &mdg,
 /// Returns true if `op` may read from or write to `memref`.
 static bool mayAccessMemRef(Operation *op, Value memref) {
   SmallVector<Value> effectedValues;
-  getEffectedValues<MemoryEffects::Read, MemoryEffects::Write>(op,
-                                                               effectedValues);
+  getMayEffectedValues<MemoryEffects::Read, MemoryEffects::Write>(
+      op, effectedValues);
   if (llvm::is_contained(effectedValues, memref))
     return true;
 
@@ -344,7 +365,8 @@ static bool mayDependence(const Node &srcNode, const Node &dstNode,
   return false;
 }
 
-bool MemRefDependenceGraph::init(bool fullAffineDependences) {
+bool MemRefDependenceGraph::init(AliasAnalysis &aliasAnalysis,
+                                 bool fullAffineDependences) {
   LDBG() << "--- Initializing MDG ---";
   // Map from a memref to the set of ids of the nodes that have ops accessing
   // the memref.
@@ -452,6 +474,43 @@ bool MemRefDependenceGraph::init(bool fullAffineDependences) {
           if (!fullAffineDependences ||
               mayDependence(*srcNode, *dstNode, srcMemRef))
             addEdge(srcId, dstId, srcMemRef);
+        }
+      }
+    }
+  }
+
+  // Find the pairs of distinct memrefs accessed in the block that must or
+  // partially alias.
+  SmallVector<Value> memrefs =
+      llvm::to_vector(llvm::make_first_range(memrefAccesses));
+  for (unsigned i = 0, e = memrefs.size(); i < e; ++i) {
+    for (unsigned j = i + 1; j < e; ++j) {
+      AliasResult aliasResult = aliasAnalysis.alias(memrefs[i], memrefs[j]);
+      if (!aliasResult.isMust() && !aliasResult.isPartial())
+        continue;
+      memrefAliases[memrefs[i]].push_back(memrefs[j]);
+      memrefAliases[memrefs[j]].push_back(memrefs[i]);
+    }
+  }
+
+  // Add edges between nodes accessing two distinct memref values that alias,
+  // where at least one of the two nodes writes to or frees the memref it
+  // accesses. Affine dependence analysis doesn't apply across distinct memrefs,
+  // so such an edge is added conservatively. It goes from the node earlier in
+  // the block to the later one and is for the memref the earlier node accesses.
+  for (const auto &[memref, aliases] : memrefAliases) {
+    for (unsigned srcId : memrefAccesses.at(memref)) {
+      Node *srcNode = getNode(srcId);
+      bool srcHasStoreOrFree =
+          srcNode->hasStore(memref) || srcNode->hasFree(memref);
+      for (Value alias : aliases) {
+        for (unsigned dstId : memrefAccesses.at(alias)) {
+          Node *dstNode = getNode(dstId);
+          if (!srcNode->op->isBeforeInBlock(dstNode->op))
+            continue;
+          if (srcHasStoreOrFree || dstNode->hasStore(alias) ||
+              dstNode->hasFree(alias))
+            addEdge(srcId, dstId, memref);
         }
       }
     }
@@ -611,18 +670,43 @@ bool MemRefDependenceGraph::hasDependencePath(unsigned srcId,
   return false;
 }
 
+bool MemRefDependenceGraph::hasDependenceThroughAliases(unsigned srcId,
+                                                        unsigned dstId) const {
+  const Node *srcNode = getNode(srcId);
+  const Node *dstNode = getNode(dstId);
+  // Look for a memref accessed by the src node and an alias of it accessed by
+  // the dst node, where at least one of the two accesses is a write or a free.
+  for (const auto &[memref, aliases] : memrefAliases) {
+    bool srcHasStoreOrFree =
+        srcNode->hasStore(memref) || srcNode->hasFree(memref);
+    if (!srcHasStoreOrFree && !hasLoad(*srcNode, memref))
+      continue;
+    for (Value alias : aliases) {
+      if (dstNode->hasStore(alias) || dstNode->hasFree(alias) ||
+          (srcHasStoreOrFree && hasLoad(*dstNode, alias)))
+        return true;
+    }
+  }
+  return false;
+}
+
 // Returns the input edge count for node 'id' and 'memref' from src nodes
-// which access 'memref' with a store operation.
+// which store to 'memref' or to a memref that aliases 'memref'.
 unsigned MemRefDependenceGraph::getIncomingMemRefAccesses(unsigned id,
                                                           Value memref) const {
+  auto aliasesIt = memrefAliases.find(memref);
+  ArrayRef<Value> aliases;
+  if (aliasesIt != memrefAliases.end())
+    aliases = aliasesIt->second;
   unsigned inEdgeCount = 0;
   for (const Edge &inEdge : inEdges.lookup(id)) {
-    if (inEdge.value == memref) {
-      const Node *srcNode = getNode(inEdge.id);
-      // Only count in edges from 'srcNode' if 'srcNode' accesses 'memref'
-      if (srcNode->getStoreOpCount(memref) > 0)
-        ++inEdgeCount;
-    }
+    if (inEdge.value != memref && !llvm::is_contained(aliases, inEdge.value))
+      continue;
+    // Only count in edges from 'srcNode' if 'srcNode' stores to the memref of
+    // the edge, which is the memref 'srcNode' accesses.
+    const Node *srcNode = getNode(inEdge.id);
+    if (srcNode->getStoreOpCount(inEdge.value) > 0)
+      ++inEdgeCount;
   }
   return inEdgeCount;
 }

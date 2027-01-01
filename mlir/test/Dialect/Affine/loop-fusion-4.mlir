@@ -548,7 +548,7 @@ func.func @sibling_reduction(%input : memref<10xf32>, %output : memref<10xf32>, 
 
 // -----
 
-// From  https://github.com/llvm/llvm-project/issues/54541
+// From https://github.com/llvm/llvm-project/issues/54541.
 
 #map = affine_map<(d0) -> (d0 mod 65536)>
 // ZERO-TOLERANCE-LABEL: func @zero_tolerance
@@ -604,7 +604,6 @@ func.func @zero_tolerance(%arg0: memref<65536xcomplex<f64>>, %arg1: memref<30x13
       affine.store %15, %0[%arg2, %arg3] : memref<30x131072xi64>
     }
   }
-  func.call @__external_levelwise_forward_ntt(%0) : (memref<30x131072xi64>) -> ()
   affine.for %arg2 = 0 to 30 {
     affine.for %arg3 = 0 to 131072 {
       %7 = affine.load %0[%arg2, %arg3] : memref<30x131072xi64>
@@ -620,7 +619,6 @@ func.func @zero_tolerance(%arg0: memref<65536xcomplex<f64>>, %arg1: memref<30x13
   memref.dealloc %0 : memref<30x131072xi64>
   return
 }
-func.func private @__external_levelwise_forward_ntt(memref<30x131072xi64>)
 func.func private @__external_reduce_barrett(i64, i64, i64, i64, i128) -> i64
 
 // An unrolled loop nest. Fusion here should correctly fuse while preserving
@@ -903,4 +901,229 @@ func.func @load_linearized_index() {
     %4 = affine.load %0[%3] : memref<128xi8>
   }
   return
+}
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/49433. The
+// first loop nest can't be fused into the third one past the second one, which
+// updates %A through its alias %B.
+
+// ALL-LABEL: func @cast_fusion
+// ALL:      %[[A:.*]] = memref.alloc() : memref<5xf32>
+// ALL-NEXT: %[[B:.*]] = memref.cast %[[A]]
+// ALL-NEXT: %[[C:.*]] = memref.alloc() : memref<5xf32>
+// ALL:      affine.for
+// ALL-NEXT:   affine.load
+// ALL-NEXT:   affine.store %{{.*}}, %[[A]]
+// ALL-NEXT: }
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.load %[[B]]
+// ALL-NEXT:   arith.mulf
+// ALL-NEXT:   affine.store %{{.*}}, %[[B]]
+// ALL-NEXT: }
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.load %[[A]]
+// ALL-NEXT:   arith.addf
+// ALL-NEXT:   affine.store %{{.*}}, %[[C]]
+// ALL-NEXT: }
+func.func @cast_fusion(%arg5: memref<5xf32>) {
+  %A = memref.alloc() : memref<5xf32>
+  %B = memref.cast %A : memref<5xf32> to memref<?xf32>
+  %C = memref.alloc() : memref<5xf32>
+  %cst = arith.constant 1.2 : f32
+
+  affine.for %arg0 = 0 to 5 {
+    %a = affine.load %arg5[%arg0] : memref<5xf32>
+    affine.store %a, %A[%arg0] : memref<5xf32>
+  }
+  affine.for %arg0 = 0 to 5 {
+    %a = affine.load %B[%arg0] : memref<?xf32>
+    %b = arith.mulf %a, %cst : f32
+    affine.store %b, %B[%arg0] : memref<?xf32>
+  }
+  affine.for %arg0 = 0 to 5 {
+    %a = affine.load %A[%arg0] : memref<5xf32>
+    %b = arith.addf %a, %cst : f32
+    affine.store %b, %C[%arg0] : memref<5xf32>
+  }
+  return
+}
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/218696. The
+// first loop nest can't be fused into the second one past the memref.copy,
+// which writes to %alloc through its subview.
+
+// ALL-LABEL: func @fill_then_copy_into_subview
+// ALL:      %[[ALLOC:.*]] = memref.alloc() : memref<10x10xf32>
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.for
+// ALL-NEXT:     affine.store %{{.*}}, %[[ALLOC]]
+// ALL-NEXT:   }
+// ALL-NEXT: }
+// ALL-NEXT: %[[SUBVIEW:.*]] = memref.subview %[[ALLOC]]
+// ALL-NEXT: memref.copy %{{.*}}, %[[SUBVIEW]]
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.for
+// ALL-NEXT:     affine.load %[[ALLOC]]
+// ALL-NEXT:     arith.addf
+// ALL-NEXT:     affine.store
+// ALL-NEXT:   }
+// ALL-NEXT: }
+func.func @fill_then_copy_into_subview(%src: memref<8x8xf32>, %out: memref<10x10xf32>) {
+  %zero = arith.constant 0.0 : f32
+  %one = arith.constant 1.0 : f32
+  %alloc = memref.alloc() : memref<10x10xf32>
+  affine.for %i = 0 to 10 {
+    affine.for %j = 0 to 10 {
+      affine.store %zero, %alloc[%i, %j] : memref<10x10xf32>
+    }
+  }
+  %subview = memref.subview %alloc[1, 1] [8, 8] [1, 1] : memref<10x10xf32> to memref<8x8xf32, strided<[10, 1], offset: 11>>
+  memref.copy %src, %subview : memref<8x8xf32> to memref<8x8xf32, strided<[10, 1], offset: 11>>
+  affine.for %i = 0 to 10 {
+    affine.for %j = 0 to 10 {
+      %v = affine.load %alloc[%i, %j] : memref<10x10xf32>
+      %w = arith.addf %v, %one : f32
+      affine.store %w, %out[%i, %j] : memref<10x10xf32>
+    }
+  }
+  return
+}
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/236555. The
+// first loop nest is fused into the second one, but the fused loop nest has to
+// stay before the memref.load, which reads %buf through its subview.
+
+// ALL-LABEL: func @fused_nest_before_load_through_subview
+// ALL:      %[[SUBVIEW:.*]] = memref.subview
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.load
+// ALL-NEXT:   affine.store
+// ALL-NEXT:   affine.load
+// ALL-NEXT:   arith.addf
+// ALL-NEXT:   affine.store
+// ALL-NEXT: }
+// ALL-NEXT: memref.load %[[SUBVIEW]]
+func.func @fused_nest_before_load_through_subview(%in: memref<4xf32>, %buf: memref<4xf32>, %out: memref<4xf32>) -> f32 {
+  affine.for %i = 0 to 4 {
+    %v = affine.load %in[%i] : memref<4xf32>
+    affine.store %v, %buf[%i] : memref<4xf32>
+  }
+  %c0 = arith.constant 0 : index
+  %sv = memref.subview %buf[1] [2] [1] : memref<4xf32> to memref<2xf32, strided<[1], offset: 1>>
+  %x = memref.load %sv[%c0] : memref<2xf32, strided<[1], offset: 1>>
+  affine.for %i = 0 to 4 {
+    %v = affine.load %buf[%i] : memref<4xf32>
+    %w = arith.addf %v, %v : f32
+    affine.store %w, %out[%i] : memref<4xf32>
+  }
+  return %x : f32
+}
+
+// -----
+
+// The consumer reads, through %b, elements of %a that the producer writes in
+// later iterations. The loop nests can't be fused: the consumer would read
+// these elements before they are written.
+
+// PRODUCER-CONSUMER-LABEL: func @producer_consumer_dependence_through_alias
+func.func @producer_consumer_dependence_through_alias(%in: memref<10xf32>, %out: memref<10xf32>) {
+  %a = memref.alloc() : memref<10xf32>
+  %b = memref.cast %a : memref<10xf32> to memref<?xf32>
+  affine.for %i = 0 to 10 {
+    %v = affine.load %in[%i] : memref<10xf32>
+    affine.store %v, %a[%i] : memref<10xf32>
+  }
+  affine.for %i = 0 to 10 {
+    %u = affine.load %a[%i] : memref<10xf32>
+    %v = affine.load %b[9 - %i] : memref<?xf32>
+    %w = arith.addf %u, %v : f32
+    affine.store %w, %out[%i] : memref<10xf32>
+  }
+  // PRODUCER-CONSUMER:      affine.for
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   affine.store
+  // PRODUCER-CONSUMER-NEXT: }
+  // PRODUCER-CONSUMER-NEXT: affine.for
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   arith.addf
+  // PRODUCER-CONSUMER-NEXT:   affine.store
+  // PRODUCER-CONSUMER-NEXT: }
+  return
+}
+
+// -----
+
+// The second loop nest reads, through %b, elements of %a that the first one
+// writes in later iterations. The loop nests can't be fused as siblings.
+
+// SIBLING-MAXIMAL-LABEL: func @sibling_dependence_through_alias
+func.func @sibling_dependence_through_alias(%in: memref<10xf32>, %out: memref<10xf32>) {
+  %a = memref.alloc() : memref<10xf32>
+  %b = memref.cast %a : memref<10xf32> to memref<?xf32>
+  affine.for %i = 0 to 10 {
+    %v = affine.load %in[%i] : memref<10xf32>
+    affine.store %v, %a[%i] : memref<10xf32>
+  }
+  affine.for %i = 0 to 10 {
+    %u = affine.load %in[%i] : memref<10xf32>
+    %v = affine.load %b[9 - %i] : memref<?xf32>
+    %w = arith.addf %u, %v : f32
+    affine.store %w, %out[%i] : memref<10xf32>
+  }
+  // SIBLING-MAXIMAL:      affine.for
+  // SIBLING-MAXIMAL-NEXT:   affine.load
+  // SIBLING-MAXIMAL-NEXT:   affine.store
+  // SIBLING-MAXIMAL-NEXT: }
+  // SIBLING-MAXIMAL-NEXT: affine.for
+  // SIBLING-MAXIMAL-NEXT:   affine.load
+  // SIBLING-MAXIMAL-NEXT:   affine.load
+  // SIBLING-MAXIMAL-NEXT:   arith.addf
+  // SIBLING-MAXIMAL-NEXT:   affine.store
+  // SIBLING-MAXIMAL-NEXT: }
+  return
+}
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/211599. The
+// consumer loop nest can't be fused into the producer past the call, which may
+// write to %comm through %view.
+
+// PRODUCER-CONSUMER-MAXIMAL-LABEL: func @control
+// PRODUCER-CONSUMER-MAXIMAL:      affine.for
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.load
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   arith.addf
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store %{{.*}}, %[[COMM:[a-z0-9]+]][
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: %[[VIEW:.*]] = memref.cast %[[COMM]]
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: call @escape(%[[VIEW]])
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: affine.for
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.load %[[COMM]][
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   arith.addf
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+module {
+  func.func private @escape(memref<?xf64>)
+  func.func @control(%in: memref<32xf64>, %comm: memref<32xf64>, %out: memref<32xf64>) {
+    affine.for %i = 0 to 16 {
+      %a = affine.load %in[%i] : memref<32xf64>
+      %b = arith.addf %a, %a : f64
+      affine.store %b, %comm[%i] : memref<32xf64>
+    }
+    %view = memref.cast %comm : memref<32xf64> to memref<?xf64>
+    func.call @escape(%view) : (memref<?xf64>) -> ()
+    affine.for %j = 0 to 16 {
+      %c = affine.load %comm[%j] : memref<32xf64>
+      %d = arith.addf %c, %c : f64
+      affine.store %d, %out[%j] : memref<32xf64>
+    }
+    return
+  }
 }
