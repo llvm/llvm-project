@@ -432,20 +432,15 @@ void ParallelLevelPlanner::removeIllegalLevels() {
     });
   }
 
-  // A reduction whose result is read back inside the kernel needs a grid-wide
-  // combine point, and a kernel has none. When such a loop runs once per block
-  // it must stay inside one block so every block computes the whole value.
+  // A reduction inside a loop that no enclosing loop splits across blocks runs
+  // in every block. Do not assign it a block level automatically, since its
+  // result may be read inside the kernel without a grid-wide combine. A block
+  // level the loop already carries, such as from an explicit `gang` clause, is
+  // kept.
   if (isRedundantlyExecutedReduction(outerMost, plan)) {
-    auto isBlock = [](const GPUParallelDimAttr &level) {
+    llvm::erase_if(availableLevels, [](const GPUParallelDimAttr &level) {
       return level.isAnyBlock();
-    };
-    llvm::erase_if(availableLevels, isBlock);
-    // A level the loop already carries is kept by the assignment, so drop it
-    // here as well rather than leave the reduction split across blocks.
-    for (auto &[loopInfo, levels] : parallelLevels) {
-      if (loopInfo->getOp() == outerMost)
-        llvm::erase_if(levels, isBlock);
-    }
+    });
   }
 
   // If the outermost loop is block-redundant, it runs redundantly across all
