@@ -27,6 +27,15 @@ ECHO t2
 ; CHECK: 276
 ; CHECK-NOT: 276
 
+; An empty text macro expands to nothing.
+blank TEXTEQU <>
+
+ECHO t2b
+%ECHO [blank]
+
+; CHECK-LABEL: t2b
+; CHECK-NEXT: []
+
 t3:
 mov eax, var
 % mov eax, var
