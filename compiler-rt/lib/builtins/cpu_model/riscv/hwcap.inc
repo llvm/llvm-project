@@ -1,0 +1,78 @@
+// The available bits differ between OSes and releases, so only check for the
+// ones <sys/auxv.h> defines.
+static void initRISCVHWCAPFeatures(unsigned long long features[],
+                                   unsigned long hwcap, unsigned long hwcap2) {
+#ifdef HWCAP_ISA_I
+  SET_SINGLE_RISCV_FEATURE(hwcap & HWCAP_ISA_I, I);
+#endif
+#ifdef HWCAP_ISA_M
+  SET_SINGLE_RISCV_FEATURE(hwcap & HWCAP_ISA_M, M);
+#endif
+#ifdef HWCAP_ISA_A
+  SET_SINGLE_RISCV_FEATURE(hwcap & HWCAP_ISA_A, A);
+#endif
+#ifdef HWCAP_ISA_F
+  SET_SINGLE_RISCV_FEATURE(hwcap & HWCAP_ISA_F, F);
+#endif
+#ifdef HWCAP_ISA_D
+  SET_SINGLE_RISCV_FEATURE(hwcap & HWCAP_ISA_D, D);
+#endif
+#ifdef HWCAP_ISA_C
+  SET_SINGLE_RISCV_FEATURE(hwcap & HWCAP_ISA_C, C);
+#endif
+#ifdef HWCAP_ISA_B
+  SET_SINGLE_RISCV_FEATURE(hwcap & HWCAP_ISA_B, B);
+#endif
+#ifdef HWCAP_ISA_V
+  SET_SINGLE_RISCV_FEATURE(hwcap & HWCAP_ISA_V, V);
+#endif
+
+#ifdef HWCAP2_ISA_ZBA
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZBA, ZBA);
+#endif
+#ifdef HWCAP2_ISA_ZBB
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZBB, ZBB);
+#endif
+#ifdef HWCAP2_ISA_ZBC
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZBC, ZBC);
+#endif
+#ifdef HWCAP2_ISA_ZBS
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZBS, ZBS);
+#endif
+#ifdef HWCAP2_ISA_ZFH
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZFH, ZFH);
+#endif
+#ifdef HWCAP2_ISA_ZKT
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZKT, ZKT);
+#endif
+#ifdef HWCAP2_ISA_ZVBB
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVBB, ZVBB);
+#endif
+#ifdef HWCAP2_ISA_ZVBC
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVBC, ZVBC);
+#endif
+#ifdef HWCAP2_ISA_ZVFH
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVFH, ZVFH);
+#endif
+#ifdef HWCAP2_ISA_ZVKG
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVKG, ZVKG);
+#endif
+#ifdef HWCAP2_ISA_ZVKNED
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVKNED, ZVKNED);
+#endif
+#ifdef HWCAP2_ISA_ZVKNHA
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVKNHA, ZVKNHA);
+#endif
+#ifdef HWCAP2_ISA_ZVKNHB
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVKNHB, ZVKNHB);
+#endif
+#ifdef HWCAP2_ISA_ZVKSED
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVKSED, ZVKSED);
+#endif
+#ifdef HWCAP2_ISA_ZVKSH
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVKSH, ZVKSH);
+#endif
+#ifdef HWCAP2_ISA_ZVKT
+  SET_SINGLE_RISCV_FEATURE(hwcap2 & HWCAP2_ISA_ZVKT, ZVKT);
+#endif
+}
