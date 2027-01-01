@@ -52,25 +52,93 @@ class InternalShellError(Exception):
         self.message = message
 
 
+def _windows_env_key(env, unset_vars):
+    names = [*env, *unset_vars]
+    if all(name.isascii() for name in names):
+        return str.upper
+
+    if any("\0" in name for name in names):
+        raise ValueError("embedded null character")
+
+    # Python upper() can expand one character into several (e.g. ß to SS).
+    # Compare the entire set together since aliases can span ASCII and Unicode.
+    import ctypes
+    from functools import cmp_to_key
+
+    def compare(left, right):
+        result = ctypes.windll.kernel32.CompareStringOrdinal(left, -1, right, -1, 1)
+        if not result:
+            raise ctypes.WinError()
+        return result - 2  # CSTR_EQUAL
+
+    keys = {}
+    first = None
+    for name in sorted(names, key=cmp_to_key(compare)):
+        if first is None or compare(first, name):
+            first = name
+        keys[name] = first
+    return keys.__getitem__
+
+
 class ShellEnvironment:
     """Mutable shell environment containing things like CWD and env vars.
 
-    Environment variables are not implemented, but cwd tracking is. In addition,
-    we maintain a dir stack for pushd/popd.
+    Track explicit unsets separately so Windows child processes can distinguish
+    an absent name from an unset that conflicts with a different spelling.
     """
 
     # TODO(prasoon054): Replace __slots__ with @dataclass(slots=True)
     # once the minimum Python version is bumped to 3.10.
     # https://github.com/llvm/llvm-project/issues/200531
-    __slots__ = ("cwd", "env", "umask", "dirStack", "ulimit", "normalize_slashes")
+    __slots__ = (
+        "cwd",
+        "env",
+        "unset_vars",
+        "umask",
+        "dirStack",
+        "ulimit",
+        "normalize_slashes",
+    )
 
     def __init__(self, cwd, env, umask=-1, ulimit=None, normalize_slashes=False):
         self.cwd = cwd
         self.env = dict(env)
+        self.unset_vars = set()
         self.umask = umask
         self.dirStack = []
         self.ulimit = ulimit if ulimit else {}
         self.normalize_slashes = normalize_slashes
+
+    def child_environment(self, cmd):
+        """Keep lit names case-sensitive until we launch a Windows process."""
+        if not kIsWindows:
+            return self.env
+
+        # Collapse equal aliases without changing what a bare 'env' prints.
+        key = _windows_env_key(self.env, self.unset_vars)
+        names = {}
+        child = {}
+        for name, value in self.env.items():
+            first = names.setdefault(key(name), name)
+            if first == name:
+                child[name] = value
+            elif child[first] != value:
+                raise InternalShellError(
+                    cmd,
+                    f"cannot pass {first!r} and {name!r} with different values "
+                    "to a Windows process",
+                )
+        for name in self.unset_vars:
+            if name in self.env:  # Reassigned after env -u.
+                continue
+            other = names.get(key(name))
+            if other is not None:
+                raise InternalShellError(
+                    cmd,
+                    f"cannot both set {other!r} and unset {name!r} "
+                    "for a Windows process",
+                )
+        return child
 
     def change_dir(self, newdir):
         if os.path.isabs(newdir):
@@ -96,11 +164,12 @@ def updateEnv(env, args):
         # Support for the -i flag which clears the environment
         if arg == "-i":
             env.env = {}
+            env.unset_vars.clear()
             continue
         if unset_next_env_var:
             unset_next_env_var = False
-            if arg in env.env:
-                del env.env[arg]
+            env.env.pop(arg, None)
+            env.unset_vars.add(arg)
             continue
 
         # Partition the string into KEY=VALUE.

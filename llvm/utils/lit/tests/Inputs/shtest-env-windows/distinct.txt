@@ -1,0 +1,13 @@
+## Windows compares names without expanding sharp s or mapping dotless i to I.
+# RUN: env LIT_Straße=one LIT_STRASSE=two LIT_ı=three LIT_I=four \
+# RUN:   cmd /d /c echo %%LIT_Straße%% %%LIT_STRASSE%% %%LIT_ı%% %%LIT_I%% \
+# RUN:   | FileCheck %s
+# CHECK: one two three four
+# RUN: env LIT_Straße=one LIT_STRASSE=one \
+# RUN:   cmd /d /c echo %%LIT_Straße%% %%LIT_STRASSE%% \
+# RUN:   | FileCheck --check-prefix=EQUAL %s
+# EQUAL: one one
+# RUN: env -u LIT_STRASSE -u LIT_I LIT_Straße=one LIT_ı=three \
+# RUN:   cmd /d /c echo %%LIT_Straße%% %%LIT_ı%% \
+# RUN:   | FileCheck --check-prefix=UNSET %s
+# UNSET: one three

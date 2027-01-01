@@ -1,0 +1,2 @@
+# RUN: export Foo=one
+# RUN: env -u FOO cmd /d /c set Foo
