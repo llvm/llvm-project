@@ -757,6 +757,16 @@ public:
   /// Return an existing SCEV for V if there is one, otherwise return nullptr.
   LLVM_ABI const SCEV *getExistingSCEV(Value *V);
 
+  /// Return the SCEV expressions for \p Values like getSCEV, but do not keep
+  /// the value-to-SCEV mappings that the queries create, neither for \p Values
+  /// nor for any other value analyzed to build the expressions. Mappings that
+  /// existed before the call and results memoized for SCEV expressions are
+  /// kept. This is for queries that must not make SCEVExpander reuse a value
+  /// only because it was analyzed, e.g. to describe the location of a debug
+  /// record.
+  LLVM_ABI SmallVector<const SCEV *, 4>
+  getSCEVsWithoutValueMapping(ArrayRef<Value *> Values);
+
   LLVM_ABI const SCEV *getConstant(ConstantInt *V);
   LLVM_ABI const SCEV *getConstant(const APInt &Val);
   LLVM_ABI const SCEV *getConstant(Type *Ty, uint64_t V, bool isSigned = false);
@@ -1768,6 +1778,10 @@ private:
 
   /// This is a cache of the values we have analyzed so far.
   ValueExprMapType ValueExprMap;
+
+  /// If set, the values inserted into ValueExprMap are recorded here, so that
+  /// getSCEVsWithoutValueMapping can remove them again.
+  SmallVectorImpl<Value *> *NewlyMappedValues = nullptr;
 
   /// This is a cache for expressions that got folded to a different existing
   /// SCEV.
