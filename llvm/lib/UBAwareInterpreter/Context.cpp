@@ -81,17 +81,16 @@ bool Context::initGlobalValues() {
 
     Constant *Init = GV.getInitializer();
 
-    const AnyValue *InitVal = getConstantValue(Init);
+    EvaluatedConstant InitVal = evaluateConstant(Init);
     if (!InitVal)
       return false;
 
     store(*Obj, 0, *InitVal, GV.getValueType());
-    resetNoncacheableConstantBuffer();
   }
   return true;
 }
 
-MaterializedConstant Context::getConstantValueImpl(Constant *C) {
+Context::MaterializedConstant Context::getConstantValueImpl(Constant *C) {
   if (isa<PoisonValue>(C))
     return MaterializedConstant(AnyValue::getPoisonValue(*this, C->getType()),
                                 /*Cacheable=*/true);
@@ -145,11 +144,11 @@ MaterializedConstant Context::getConstantValueImpl(Constant *C) {
     Elts.reserve(CDS->getNumElements());
     bool Cacheable = true;
     for (uint32_t I = 0, E = CDS->getNumElements(); I != E; ++I) {
-      auto Elt = getConstantValue(CDS->getElementAsConstant(I));
+      auto Elt = evaluateConstant(CDS->getElementAsConstant(I));
       if (!Elt)
         return std::nullopt;
-      Cacheable &= Elt->isCacheable();
-      Elts.push_back(*Elt);
+      Cacheable &= Elt.isCacheable();
+      Elts.push_back(std::move(Elt).takeValue());
     }
     return MaterializedConstant(std::move(Elts), Cacheable);
   }
@@ -159,11 +158,11 @@ MaterializedConstant Context::getConstantValueImpl(Constant *C) {
     Elts.reserve(CA->getNumOperands());
     bool Cacheable = true;
     for (uint32_t I = 0, E = CA->getNumOperands(); I != E; ++I) {
-      auto Elt = getConstantValue(CA->getOperand(I));
+      auto Elt = evaluateConstant(CA->getOperand(I));
       if (!Elt)
         return std::nullopt;
-      Cacheable &= Elt->isCacheable();
-      Elts.push_back(*Elt);
+      Cacheable &= Elt.isCacheable();
+      Elts.push_back(std::move(Elt).takeValue());
     }
     return MaterializedConstant(std::move(Elts), Cacheable);
   }
@@ -184,50 +183,51 @@ MaterializedConstant Context::getConstantValueImpl(Constant *C) {
   return std::nullopt;
 }
 
-MaterializedConstant Context::evaluateConstantExpression(ConstantExpr *CE) {
+Context::MaterializedConstant
+Context::evaluateConstantExpression(ConstantExpr *CE) {
   unsigned Opc = CE->getOpcode();
   switch (Opc) {
   case Instruction::Trunc: {
-    const auto *Src = getConstantValue(CE->getOperand(0));
+    auto Src = evaluateConstant(CE->getOperand(0));
     if (!Src)
       return std::nullopt;
     if (Src->isPoison())
-      return MaterializedConstant(AnyValue::poison(), Src->isCacheable());
+      return MaterializedConstant(AnyValue::poison(), Src.isCacheable());
     unsigned BitWidth = CE->getType()->getScalarSizeInBits();
     if (Src->isInteger())
       return MaterializedConstant(Src->asInteger().trunc(BitWidth),
-                                  Src->isCacheable());
+                                  Src.isCacheable());
     std::vector<AnyValue> Vec = Src->asAggregate();
     for (auto &V : Vec) {
       if (V.isInteger())
         V = V.asInteger().trunc(BitWidth);
     }
-    return MaterializedConstant(std::move(Vec), Src->isCacheable());
+    return MaterializedConstant(std::move(Vec), Src.isCacheable());
   }
   case Instruction::BitCast: {
     Constant *SrcOp = CE->getOperand(0);
-    const auto *Src = getConstantValue(SrcOp);
+    auto Src = evaluateConstant(SrcOp);
     if (!Src)
       return std::nullopt;
     SmallVector<Byte> Bytes;
     Bytes.resize(getEffectiveTypeStoreSize(CE->getType()), Byte::concrete(0));
     toBytes(*Src, SrcOp->getType(), Bytes);
     return MaterializedConstant(fromBytes(Bytes, CE->getType()),
-                                Src->isCacheable());
+                                Src.isCacheable());
   }
   case Instruction::InsertElement: {
-    const auto *Src = getConstantValue(CE->getOperand(0));
+    auto Src = evaluateConstant(CE->getOperand(0));
     if (!Src)
       return std::nullopt;
-    const auto *Val = getConstantValue(CE->getOperand(1));
+    auto Val = evaluateConstant(CE->getOperand(1));
     if (!Val)
       return std::nullopt;
-    const auto *Idx = getConstantValue(CE->getOperand(2));
+    auto Idx = evaluateConstant(CE->getOperand(2));
     if (!Idx)
       return std::nullopt;
     auto &SrcVec = Src->asAggregate();
     bool Cacheable =
-        Src->isCacheable() && Val->isCacheable() && Idx->isCacheable();
+        Src.isCacheable() && Val.isCacheable() && Idx.isCacheable();
     if (Idx->isPoison() || Idx->asInteger().uge(SrcVec.size()))
       return MaterializedConstant(
           AnyValue::getPoisonValue(*this, CE->getType()), Cacheable);
@@ -236,14 +236,14 @@ MaterializedConstant Context::evaluateConstantExpression(ConstantExpr *CE) {
     return MaterializedConstant(std::move(ResVec), Cacheable);
   }
   case Instruction::ExtractElement: {
-    const auto *Src = getConstantValue(CE->getOperand(0));
+    auto Src = evaluateConstant(CE->getOperand(0));
     if (!Src)
       return std::nullopt;
-    const auto *Idx = getConstantValue(CE->getOperand(1));
+    auto Idx = evaluateConstant(CE->getOperand(1));
     if (!Idx)
       return std::nullopt;
     auto &SrcVec = Src->asAggregate();
-    bool Cacheable = Src->isCacheable() && Idx->isCacheable();
+    bool Cacheable = Src.isCacheable() && Idx.isCacheable();
     if (Idx->isPoison() || Idx->asInteger().uge(SrcVec.size()))
       return MaterializedConstant(
           AnyValue::getPoisonValue(*this, CE->getType()), Cacheable);
@@ -251,10 +251,10 @@ MaterializedConstant Context::evaluateConstantExpression(ConstantExpr *CE) {
                                 Cacheable);
   }
   case Instruction::ShuffleVector: {
-    const auto *LHS = getConstantValue(CE->getOperand(0));
+    auto LHS = evaluateConstant(CE->getOperand(0));
     if (!LHS)
       return std::nullopt;
-    const auto *RHS = getConstantValue(CE->getOperand(1));
+    auto RHS = evaluateConstant(CE->getOperand(1));
     if (!RHS)
       return std::nullopt;
     auto &LHSVec = LHS->asAggregate();
@@ -281,34 +281,37 @@ MaterializedConstant Context::evaluateConstantExpression(ConstantExpr *CE) {
       }
     }
     return MaterializedConstant(std::move(Res),
-                                LHS->isCacheable() && RHS->isCacheable());
+                                LHS.isCacheable() && RHS.isCacheable());
   }
   case Instruction::GetElementPtr: {
-    // Temporary variable for reference to poison values when the subexpression
-    // cannot be evaluated. As the reference will be consumed immediately, we
-    // don't need to store them into a list.
-    AnyValue PoisonValue;
+    // Temporary storage for the most recently evaluated operand (or a poison
+    // fallback when an operand cannot be evaluated). computeGEP consumes the
+    // returned reference before invoking the callback again, so a single slot
+    // suffices.
+    EvaluatedConstant TempVal(std::nullopt);
+    bool Failed = false;
     bool Cacheable = true;
     AnyValue Res =
         computeGEP(*cast<GEPOperator>(CE), [&](Value *V) -> const AnyValue & {
-          const auto *Val = getConstantValue(cast<Constant>(V));
-          if (Val) {
-            Cacheable &= Val->isCacheable();
-            return *Val;
+          TempVal = evaluateConstant(cast<Constant>(V));
+          if (TempVal) {
+            Cacheable &= TempVal.isCacheable();
+            return *TempVal;
           }
-          PoisonValue = AnyValue::getPoisonValue(*this, V->getType());
-          return PoisonValue;
+          Failed = true;
+          TempVal = AnyValue::getPoisonValue(*this, V->getType());
+          return *TempVal;
         });
-    if (!PoisonValue.isNone())
+    if (Failed)
       return std::nullopt;
     return MaterializedConstant(std::move(Res), Cacheable);
   }
   case Instruction::PtrToAddr:
   case Instruction::PtrToInt: {
-    const auto *Src = getConstantValue(CE->getOperand(0));
+    auto Src = evaluateConstant(CE->getOperand(0));
     if (!Src)
       return std::nullopt;
-    bool Cacheable = Opc == Instruction::PtrToAddr && Src->isCacheable();
+    bool Cacheable = Opc == Instruction::PtrToAddr && Src.isCacheable();
     if (Src->isPoison())
       return MaterializedConstant(AnyValue::poison(), Cacheable);
     unsigned BitWidth = CE->getType()->getScalarSizeInBits();
@@ -329,7 +332,7 @@ MaterializedConstant Context::evaluateConstantExpression(ConstantExpr *CE) {
     return MaterializedConstant(std::move(Vec), Cacheable);
   }
   case Instruction::IntToPtr: {
-    const auto *Src = getConstantValue(CE->getOperand(0));
+    auto Src = evaluateConstant(CE->getOperand(0));
     if (!Src)
       return std::nullopt;
     if (Src->isPoison())
@@ -353,10 +356,10 @@ MaterializedConstant Context::evaluateConstantExpression(ConstantExpr *CE) {
     return std::nullopt;
   default:
     assert(Instruction::isBinaryOp(Opc) && "Must be binary operator?");
-    const auto *LHS = getConstantValue(CE->getOperand(0));
+    auto LHS = evaluateConstant(CE->getOperand(0));
     if (!LHS)
       return std::nullopt;
-    const auto *RHS = getConstantValue(CE->getOperand(1));
+    auto RHS = evaluateConstant(CE->getOperand(1));
     if (!RHS)
       return std::nullopt;
 
@@ -385,7 +388,7 @@ MaterializedConstant Context::evaluateConstantExpression(ConstantExpr *CE) {
       }
     };
 
-    bool Cacheable = LHS->isCacheable() && RHS->isCacheable();
+    bool Cacheable = LHS.isCacheable() && RHS.isCacheable();
 
     if (CE->getType()->isVectorTy()) {
       auto &LHSVec = LHS->asAggregate();
@@ -401,25 +404,35 @@ MaterializedConstant Context::evaluateConstantExpression(ConstantExpr *CE) {
   }
 }
 
-const MaterializedConstant *Context::getConstantValue(Constant *C) {
-  auto It = ConstCache.find(C);
-  if (It != ConstCache.end())
+Context::EvaluatedConstant Context::evaluateConstant(Constant *C) {
+  if (auto It = ConstCache.find(C); It != ConstCache.end())
     return &It->second;
 
   MaterializedConstant Val = getConstantValueImpl(C);
   if (Val.isNone())
-    return nullptr;
-  if (!Val.isCacheable()) {
-    assert(NoncacheableConstCount <= 1024 && "Unbounded temporary buffer.");
-    ++NoncacheableConstCount;
-    return new (NoncacheableConstBuffer.Allocate())
-        MaterializedConstant(std::move(Val));
-  }
+    return std::nullopt;
+  if (!Val.isCacheable())
+    return AnyValue(std::move(Val));
 
   return &ConstCache.emplace(C, std::move(Val)).first->second;
 }
 
+const AnyValue *Context::getConstantValue(Constant *C) {
+  EvaluatedConstant Val = evaluateConstant(C);
+  if (!Val)
+    return nullptr;
+  if (Val.Cached)
+    return Val.Cached;
+
+  assert(NoncacheableConstCount < 1024 && "Unbounded temporary buffer.");
+  ++NoncacheableConstCount;
+  return new (NoncacheableConstBuffer.Allocate())
+      AnyValue(std::move(Val.Owned));
+}
+
 void Context::resetNoncacheableConstantBuffer() {
+  if (NoncacheableConstCount == 0)
+    return;
   NoncacheableConstBuffer.DestroyAll();
   NoncacheableConstCount = 0;
 }

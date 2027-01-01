@@ -12,6 +12,7 @@
 
 #include "Library.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/BundleAttributes.h"
@@ -740,6 +741,7 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     PHINode *PHI = nullptr;
     while ((PHI = dyn_cast<PHINode>(CurrentFrame->PC))) {
       AnyValue IncomingVal = getValue(PHI->getIncomingValueForBlock(From));
+      Ctx.resetNoncacheableConstantBuffer();
 
       // Fast-math flags validation
       if (isa<FPMathOperator>(PHI)) {
@@ -1638,6 +1640,8 @@ public:
       switch (Args[0].asBoolean()) {
       case BooleanKind::True:
         for (unsigned Idx = 0; Idx < CB.getNumOperandBundles(); Idx++) {
+          llvm::scope_exit ResetBuffer(
+              [&] { Ctx.resetNoncacheableConstantBuffer(); });
           OperandBundleUse OBU = CB.getOperandBundleAt(Idx);
           auto GetBundleArg = [&](uint32_t Offset) -> Value * {
             return OBU.Inputs[Offset];
@@ -2784,8 +2788,10 @@ public:
     auto &CalleeArgs = CurrentFrame->CalleeArgs;
     assert(CalleeArgs.empty() &&
            "Forgot to call returnFromCallee before entering a new call.");
-    for (Value *Arg : CB.args())
+    for (Value *Arg : CB.args()) {
       CalleeArgs.push_back(getValue(Arg));
+      Ctx.resetNoncacheableConstantBuffer();
+    }
 
     SmallVector<Type *, 8> VarArgTypes;
     ArrayRef<Type *> ArgTypes = CB.getFunctionType()->params();
@@ -3377,6 +3383,7 @@ public:
   void visitGetElementPtrInst(GetElementPtrInst &GEP) {
     setResult(GEP, Ctx.computeGEP(cast<GEPOperator>(GEP),
                                   [this](Value *V) -> const AnyValue & {
+                                    Ctx.resetNoncacheableConstantBuffer();
                                     return getValue(V);
                                   }));
   }

@@ -242,17 +242,6 @@ public:
 using ConstBytesView = BytesView<ArrayRef<Byte>>;
 using MutableBytesView = BytesView<MutableArrayRef<Byte>>;
 
-class MaterializedConstant : public AnyValue {
-  bool Cacheable;
-
-public:
-  MaterializedConstant(std::nullopt_t) : Cacheable(false) {}
-  MaterializedConstant(AnyValue V, bool Cacheable)
-      : AnyValue(std::move(V)), Cacheable(Cacheable) {}
-
-  bool isCacheable() const { return Cacheable; }
-};
-
 /// The global context for the interpreter.
 /// It tracks global state such as heap memory objects and floating point
 /// environment.
@@ -337,10 +326,10 @@ class Context {
 
   // Constants
   // Use std::map to avoid iterator/reference invalidation.
-  std::map<Constant *, MaterializedConstant> ConstCache;
+  std::map<Constant *, AnyValue> ConstCache;
   // Temporary buffer for non-cacheable constants (e.g.,
   // undef/ptrtoint/inttoptr).
-  SpecificBumpPtrAllocator<MaterializedConstant> NoncacheableConstBuffer;
+  SpecificBumpPtrAllocator<AnyValue> NoncacheableConstBuffer;
   size_t NoncacheableConstCount = 0;
   DenseMap<Function *, Pointer> FuncAddrMap;
   DenseMap<BasicBlock *, Pointer> BlockAddrMap;
@@ -349,6 +338,60 @@ class Context {
   DenseMap<uint64_t, std::pair<BasicBlock *, IntrusiveRefCntPtr<MemoryObject>>>
       ValidBlockTargets;
   DenseMap<GlobalVariable *, Pointer> GlobalAddrMap;
+  class MaterializedConstant : public AnyValue {
+    bool Cacheable;
+
+  public:
+    MaterializedConstant(std::nullopt_t) : Cacheable(false) {}
+    MaterializedConstant(AnyValue V, bool Cacheable)
+        : AnyValue(std::move(V)), Cacheable(Cacheable) {}
+
+    bool isCacheable() const { return Cacheable; }
+  };
+
+  /// Holds either a non-owning pointer into ConstCache, an owned
+  /// non-cacheable AnyValue, or an empty (failed) state.
+  class EvaluatedConstant {
+    const AnyValue *Cached = nullptr;
+    AnyValue Owned;
+
+    friend class Context;
+
+  public:
+    EvaluatedConstant(std::nullopt_t) {}
+    EvaluatedConstant(const AnyValue *Cached) : Cached(Cached) {
+      assert(Cached && "Expected non-null cached constant.");
+    }
+    EvaluatedConstant(AnyValue Owned) : Owned(std::move(Owned)) {}
+    EvaluatedConstant(const EvaluatedConstant &) = delete;
+    EvaluatedConstant(EvaluatedConstant &&) = default;
+    EvaluatedConstant &operator=(const EvaluatedConstant &) = delete;
+    EvaluatedConstant &operator=(EvaluatedConstant &&) = default;
+
+    explicit operator bool() const { return Cached || !Owned.isNone(); }
+    bool isCacheable() const {
+      assert(*this && "Querying empty EvaluatedConstant.");
+      return Cached != nullptr;
+    }
+    const AnyValue &operator*() const {
+      assert(*this && "Dereferencing empty EvaluatedConstant.");
+      return Cached ? *Cached : Owned;
+    }
+    const AnyValue *operator->() const { return &**this; }
+    AnyValue takeValue() && {
+      assert(*this && "Taking value from empty EvaluatedConstant.");
+      if (Cached) {
+        const AnyValue *Val = Cached;
+        Cached = nullptr;
+        return *Val;
+      }
+      AnyValue Val = std::move(Owned);
+      Owned = AnyValue();
+      return Val;
+    }
+  };
+
+  EvaluatedConstant evaluateConstant(Constant *C);
   MaterializedConstant getConstantValueImpl(Constant *C);
   MaterializedConstant evaluateConstantExpression(ConstantExpr *CE);
 
@@ -419,7 +462,7 @@ public:
   /// evaluated, returns nullptr. Note that it returns a pointer to a temporary
   /// buffer when \p C is not context-free. The caller is responsible for
   /// calling resetNoncacheableConstantBuffer after all references are dropped.
-  LLVM_ABI const MaterializedConstant *getConstantValue(Constant *C);
+  LLVM_ABI const AnyValue *getConstantValue(Constant *C);
   LLVM_ABI void resetNoncacheableConstantBuffer();
   /// Returns true if an object of \p Size bytes in address space \p AS is
   /// larger than the largest signed integer that fits into the index type.
