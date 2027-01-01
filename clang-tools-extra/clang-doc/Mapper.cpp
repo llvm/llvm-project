@@ -93,7 +93,7 @@ bool MapASTVisitor::mapDecl(const T *D, bool IsDefinition) {
     // Namespaces aren't SymbolInfos, so they don't have a location. Clang may
     // also have no end location for them, e.g. if the closing brace is missing.
     Location Loc;
-    if constexpr (!std::is_same_v<T, NamespaceDecl>)
+    if (!isa<NamespaceDecl>(D))
       Loc = getDeclLocation(D);
     serialize::Serializer Serializer;
     CP = Serializer.emitInfo(D, getComment(D, D->getASTContext()), Loc,
