@@ -109,6 +109,38 @@ expand_as_directive_test @CatStr(P, RO, C)
   ret
 expand_as_directive_test ENDP
 
+; The statement after each @CatStr(...) must follow it directly; a comment line
+; in between would hide a dropped end of statement.
+; CHECK-LABEL: catstr_operand_test:
+; CHECK: mov ecx, 6
+; CHECK-NEXT: mov eax, ecx
+; CHECK-NEXT: nop
+catstr_operand_test PROC
+  mov @CatStr(e, cx), 6
+  mov eax, @CatStr(e, cx)
+  nop
+  ret
+catstr_operand_test ENDP
+
+define_proc MACRO name:req, value:req
+name PROC
+  mov eax, value
+  ret
+name ENDP
+ENDM
+
+define_proc @CatStr(catstr_first_, macro_argument_test), 1
+; CHECK-LABEL: catstr_first_macro_argument_test:
+; CHECK: mov eax, 1
+
+; Keep the invocation and label adjacent: any line in between would mask a
+; dropped newline after @CatStr(...).
+; CHECK-LABEL: catstr_last_macro_argument_test:
+; CHECK: mov eax, 2
+; CHECK-LABEL: catstr_next_statement:
+define_proc catstr_last_macro_argument_test, @CatStr(2)
+catstr_next_statement:
+
 custom_strcat MACRO arg1, arg2
   EXITM <arg1&arg2>
 ENDM
