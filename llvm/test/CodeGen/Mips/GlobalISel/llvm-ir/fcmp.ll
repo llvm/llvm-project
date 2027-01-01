@@ -3,6 +3,8 @@
 ; RUN:     -verify-machineinstrs %s -o -| FileCheck %s
 ; RUN: llc -O0 -mtriple=mipsel-linux-gnu -mattr=+fp64,+mips32r2 -global-isel \
 ; RUN:     -verify-machineinstrs %s -o -| FileCheck %s
+; RUN: llc -O0 -mtriple=mipsel-linux-gnu -mcpu=mips32r6 -global-isel \
+; RUN:     -verify-machineinstrs %s -o -| FileCheck %s --check-prefix=MIPS32R6
 
 define i1 @false_s(float %x, float %y) {
 ; CHECK-LABEL: false_s:
@@ -10,6 +12,11 @@ define i1 @false_s(float %x, float %y) {
 ; CHECK-NEXT:    ori $2, $zero, 0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: false_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    ori $2, $zero, 0
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp false float %x, %y
   ret i1 %cmp
@@ -20,6 +27,11 @@ define i1 @true_s(float %x, float %y) {
 ; CHECK-NEXT:    ori $2, $zero, 1
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: true_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    ori $2, $zero, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp true float %x, %y
   ret i1 %cmp
@@ -34,6 +46,13 @@ define i1 @uno_s(float %x, float %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: uno_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.un.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp uno float %x, %y
   ret i1 %cmp
@@ -46,6 +65,14 @@ define i1 @ord_s(float %x, float %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ord_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.un.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $1, $1, 1
+; MIPS32R6-NEXT:    xori $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ord float %x, %y
   ret i1 %cmp
@@ -60,6 +87,13 @@ define i1 @oeq_s(float %x, float %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: oeq_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.eq.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp oeq float %x, %y
   ret i1 %cmp
@@ -72,6 +106,14 @@ define i1 @une_s(float %x, float %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: une_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.eq.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $1, $1, 1
+; MIPS32R6-NEXT:    xori $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp une float %x, %y
   ret i1 %cmp
@@ -86,6 +128,13 @@ define i1 @ueq_s(float %x, float %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ueq_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ueq.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ueq float %x, %y
   ret i1 %cmp
@@ -98,6 +147,14 @@ define i1 @one_s(float %x, float %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: one_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ueq.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $1, $1, 1
+; MIPS32R6-NEXT:    xori $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp one float %x, %y
   ret i1 %cmp
@@ -112,6 +169,13 @@ define i1 @olt_s(float %x, float %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: olt_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.lt.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp olt float %x, %y
   ret i1 %cmp
@@ -124,6 +188,13 @@ define i1 @uge_s(float %x, float %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: uge_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ule.s $f0, $f14, $f12
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp uge float %x, %y
   ret i1 %cmp
@@ -138,6 +209,13 @@ define i1 @ult_s(float %x, float %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ult_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ult.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ult float %x, %y
   ret i1 %cmp
@@ -150,6 +228,13 @@ define i1 @oge_s(float %x, float %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: oge_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.le.s $f0, $f14, $f12
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp oge float %x, %y
   ret i1 %cmp
@@ -164,6 +249,13 @@ define i1 @ole_s(float %x, float %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ole_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.le.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ole float %x, %y
   ret i1 %cmp
@@ -176,6 +268,13 @@ define i1 @ugt_s(float %x, float %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ugt_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ult.s $f0, $f14, $f12
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ugt float %x, %y
   ret i1 %cmp
@@ -190,6 +289,13 @@ define i1 @ule_s(float %x, float %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ule_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ule.s $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ule float %x, %y
   ret i1 %cmp
@@ -202,6 +308,13 @@ define i1 @ogt_s(float %x, float %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ogt_s:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.lt.s $f0, $f14, $f12
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ogt float %x, %y
   ret i1 %cmp
@@ -214,6 +327,11 @@ define i1 @false_d(double %x, double %y) {
 ; CHECK-NEXT:    ori $2, $zero, 0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: false_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    ori $2, $zero, 0
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp false double %x, %y
   ret i1 %cmp
@@ -224,6 +342,11 @@ define i1 @true_d(double %x, double %y) {
 ; CHECK-NEXT:    ori $2, $zero, 1
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: true_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    ori $2, $zero, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp true double %x, %y
   ret i1 %cmp
@@ -238,6 +361,13 @@ define i1 @uno_d(double %x, double %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: uno_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.un.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp uno double %x, %y
   ret i1 %cmp
@@ -250,6 +380,14 @@ define i1 @ord_d(double %x, double %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ord_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.un.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $1, $1, 1
+; MIPS32R6-NEXT:    xori $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ord double %x, %y
   ret i1 %cmp
@@ -264,6 +402,13 @@ define i1 @oeq_d(double %x, double %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: oeq_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.eq.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp oeq double %x, %y
   ret i1 %cmp
@@ -276,6 +421,14 @@ define i1 @une_d(double %x, double %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: une_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.eq.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $1, $1, 1
+; MIPS32R6-NEXT:    xori $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp une double %x, %y
   ret i1 %cmp
@@ -290,6 +443,13 @@ define i1 @ueq_d(double %x, double %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ueq_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ueq.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ueq double %x, %y
   ret i1 %cmp
@@ -302,6 +462,14 @@ define i1 @one_d(double %x, double %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: one_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ueq.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $1, $1, 1
+; MIPS32R6-NEXT:    xori $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp one double %x, %y
   ret i1 %cmp
@@ -316,6 +484,13 @@ define i1 @olt_d(double %x, double %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: olt_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.lt.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp olt double %x, %y
   ret i1 %cmp
@@ -328,6 +503,13 @@ define i1 @uge_d(double %x, double %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: uge_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ule.d $f0, $f14, $f12
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp uge double %x, %y
   ret i1 %cmp
@@ -342,6 +524,13 @@ define i1 @ult_d(double %x, double %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ult_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ult.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ult double %x, %y
   ret i1 %cmp
@@ -354,6 +543,13 @@ define i1 @oge_d(double %x, double %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: oge_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.le.d $f0, $f14, $f12
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp oge double %x, %y
   ret i1 %cmp
@@ -368,6 +564,13 @@ define i1 @ole_d(double %x, double %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ole_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.le.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ole double %x, %y
   ret i1 %cmp
@@ -380,6 +583,13 @@ define i1 @ugt_d(double %x, double %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ugt_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ult.d $f0, $f14, $f12
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ugt double %x, %y
   ret i1 %cmp
@@ -394,6 +604,13 @@ define i1 @ule_d(double %x, double %y) {
 ; CHECK-NEXT:    movf $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ule_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.ule.d $f0, $f12, $f14
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ule double %x, %y
   ret i1 %cmp
@@ -406,6 +623,13 @@ define i1 @ogt_d(double %x, double %y) {
 ; CHECK-NEXT:    movt $2, $zero, $fcc0
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    nop
+;
+; MIPS32R6-LABEL: ogt_d:
+; MIPS32R6:       # %bb.0: # %entry
+; MIPS32R6-NEXT:    cmp.lt.d $f0, $f14, $f12
+; MIPS32R6-NEXT:    mfc1 $1, $f0
+; MIPS32R6-NEXT:    andi $2, $1, 1
+; MIPS32R6-NEXT:    jrc $ra
 entry:
   %cmp = fcmp ogt double %x, %y
   ret i1 %cmp
