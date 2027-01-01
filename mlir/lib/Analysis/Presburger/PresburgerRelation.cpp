@@ -13,7 +13,6 @@
 #include "mlir/Analysis/Presburger/Simplex.h"
 #include "mlir/Analysis/Presburger/Utils.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
@@ -331,9 +330,10 @@ PresburgerRelation PresburgerRelation::computeReprWithOnlyDivLocals() const {
 /// divisions present in both b and s_i. Therefore, we need to add the local
 /// division variables of both b and s_i to each part in the result. This means
 /// adding the local variables of both b and s_i, as well as the corresponding
-/// division inequalities to each part. Since the division inequalities are
-/// added to each part, we can skip the parts where the complement of any
-/// division inequality is added, as these parts will become empty anyway.
+/// division inequalities to each part. The constraints of s_i from which its
+/// divisions are recovered are complemented like any other constraint, since
+/// they can be stronger than the division inequalities. For example,
+/// `x - 2q == 0` defines `q = x floordiv 2` and also makes `x` even.
 ///
 /// As a heuristic, we try adding all the constraints and check if simplex
 /// says that the intersection is empty. If it is, then subtracting this
@@ -419,63 +419,28 @@ static PresburgerRelation getSetDifference(IntegerRelation b,
       // have the same locals in the same order in the end.
       b.mergeLocalVars(sI);
 
-      // Find out which inequalities of sI correspond to division inequalities
-      // for the local variables of sI.
+      // Add the division inequalities of the locals of sI that are new to b.
+      // The constraints of sI from which the divisions are recovered remain
+      // ordinary constraints of sI. For example, for (x) : (x = 3e + 1), the
+      // division is e = x floordiv 3, whose inequalities 0 <= x - 3e <= 2 are
+      // added to b, and the complement of the equality gives the parts
+      // (x = 3e) and (x = 3e + 2).
       //
       // Careful! This has to be done after the merge above; otherwise, the
       // dividends won't contain the new ids inserted during the merge.
-      std::vector<MaybeLocalRepr> repr(sI.getNumLocalVars());
-      DivisionRepr divs = sI.getLocalReprs(&repr);
-
-      // Mark which inequalities of sI are division inequalities and add all
-      // such inequalities to b.
-      llvm::SmallBitVector canIgnoreIneq(sI.getNumInequalities() +
-                                         2 * sI.getNumEqualities());
+      DivisionRepr divs = sI.getLocalReprs();
       for (unsigned i = initBCounts.getSpace().getNumLocalVars(),
                     e = sI.getNumLocalVars();
            i < e; ++i) {
         assert(
-            repr[i] &&
+            divs.hasRepr(i) &&
             "Subtraction is not supported when a representation of the local "
             "variables of the subtrahend cannot be found!");
-
-        if (repr[i].kind == ReprKind::Inequality) {
-          unsigned lb = repr[i].repr.inequalityPair.lowerBoundIdx;
-          unsigned ub = repr[i].repr.inequalityPair.upperBoundIdx;
-
-          b.addInequality(sI.getInequality(lb));
-          b.addInequality(sI.getInequality(ub));
-
-          assert(lb != ub &&
-                 "Upper and lower bounds must be different inequalities!");
-          canIgnoreIneq[lb] = true;
-          canIgnoreIneq[ub] = true;
-        } else {
-          assert(repr[i].kind == ReprKind::Equality &&
-                 "ReprKind isn't inequality so should be equality");
-
-          // Consider the case (x) : (x = 3e + 1), where e is a local.
-          // Its complement is (x) : (x = 3e) or (x = 3e + 2).
-          //
-          // This can be computed by considering the set to be
-          // (x) : (x = 3*(x floordiv 3) + 1).
-          //
-          // Now there are no equalities defining divisions; the division is
-          // defined by the standard division equalities for e = x floordiv 3,
-          // i.e., 0 <= x - 3*e <= 2.
-          // So now as before, we add these division inequalities to b. The
-          // equality is now just an ordinary constraint that must be considered
-          // in the remainder of the algorithm. The division inequalities must
-          // need not be considered, same as above, and they automatically will
-          // not be because they were never a part of sI; we just infer them
-          // from the equality and add them only to b.
-          b.addInequality(
-              getDivLowerBound(divs.getDividend(i), divs.getDenom(i),
-                               sI.getVarKindOffset(VarKind::Local) + i));
-          b.addInequality(
-              getDivUpperBound(divs.getDividend(i), divs.getDenom(i),
-                               sI.getVarKindOffset(VarKind::Local) + i));
-        }
+        unsigned localPos = sI.getVarKindOffset(VarKind::Local) + i;
+        b.addInequality(
+            getDivLowerBound(divs.getDividend(i), divs.getDenom(i), localPos));
+        b.addInequality(
+            getDivUpperBound(divs.getDividend(i), divs.getDenom(i), localPos));
       }
 
       unsigned offset = simplex.getNumConstraints();
@@ -519,15 +484,12 @@ static PresburgerRelation getSetDifference(IntegerRelation b,
       // `detectRedundant` to only mark constraints from `sI` as being
       // redundant.
       simplex.detectRedundant(offset, totalNewSimplexInequalities);
-      for (unsigned j = 0; j < totalNewSimplexInequalities; j++)
-        canIgnoreIneq[j] = simplex.isMarkedRedundant(offset + j);
-      simplex.rollback(snapshotBeforeIntersect);
-
       SmallVector<unsigned, 8> ineqsToProcess;
       ineqsToProcess.reserve(totalNewSimplexInequalities);
       for (unsigned i = 0; i < totalNewSimplexInequalities; ++i)
-        if (!canIgnoreIneq[i])
+        if (!simplex.isMarkedRedundant(offset + i))
           ineqsToProcess.emplace_back(i);
+      simplex.rollback(snapshotBeforeIntersect);
 
       if (ineqsToProcess.empty()) {
         // Nothing to process; return. (we have no frame to pop.)
