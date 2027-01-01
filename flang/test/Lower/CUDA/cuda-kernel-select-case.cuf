@@ -1,0 +1,28 @@
+! Test that a structured SELECT CASE construct in the body of a CUF kernel loop
+! is lowered in an scf.execute_region. The kernel lowering creates no blocks
+! for the evaluations of a structured kernel, so the region provides them
+! (https://github.com/llvm/llvm-project/issues/225891).
+! RUN: bbc -emit-hlfir -fcuda %s -o - | FileCheck %s
+
+subroutine select_in_kernel(a, k, n)
+  integer :: n, k(n), i
+  real, device :: a(n)
+  !$cuf kernel do <<<*, *>>>
+  do i = 1, n
+    select case (k(i))
+    case (1)
+      a(i) = 1.0
+    case (2)
+      a(i) = 2.0
+    case default
+      a(i) = 0.0
+    end select
+  end do
+end subroutine
+
+! CHECK-LABEL: func.func @_QPselect_in_kernel
+! CHECK:         cuf.kernel<<<*, *>>>
+! CHECK:           scf.execute_region {
+! CHECK:             fir.select_case %{{.*}} : i32 [#fir.point, %{{.*}}, ^{{.*}}, #fir.point, %{{.*}}, ^{{.*}}, unit, ^{{.*}}]
+! CHECK:             scf.yield
+! CHECK:           }
