@@ -947,7 +947,7 @@ handled include:
 * Vector select --- Each element of the vector is chosen from either of the
   corresponding elements of the 2 input vectors. This operation may also be
   known as a "blend" or "bitwise select" in target assembly. This type of shuffle
-  maps directly to the `shuffle_vector` SelectionDAG node.
+  maps directly to the `vector_shuffle` SelectionDAG node.
 
 * Insert subvector --- A vector is placed into a longer vector type starting
   at index 0. This type of shuffle maps directly to the `insert_subvector`
@@ -960,7 +960,7 @@ handled include:
 * Splat --- All elements of the vector have identical scalar elements. This
   operation may also be known as a "broadcast" or "duplicate" in target assembly.
   The shufflevector IR instruction may change the vector length, so this operation
-  may map to multiple SelectionDAG nodes including `shuffle_vector`,
+  may map to multiple SelectionDAG nodes including `vector_shuffle`,
   `concat_vectors`, `insert_subvector`, and `extract_subvector`.
 
 Prior to the existence of the Legalize passes, we required that every target
@@ -971,7 +971,6 @@ optimize the canonicalized code because it is still in the form of a DAG.
 
 (optimizations)=
 (Optimize SelectionDAG)=
-(selector)=
 
 #### SelectionDAG Optimization Phase: the DAG Combiner
 
@@ -988,7 +987,7 @@ zero extension instructions.  We currently use ad-hoc techniques, but could move
 to more rigorous techniques in the future.  Here are some good papers on the
 subject:
 
-"[Widening integer arithmetic](http://www.eecs.harvard.edu/~nr/pubs/widen-abstract.html)" \
+"[Widening integer arithmetic](https://www.cs.tufts.edu/~nr/pubs/widen-abstract.html)" \
 Kevin Redwine and Norman Ramsey \
 International Conference on Compiler Construction (CC) 2004
 
@@ -998,6 +997,7 @@ Proceedings of the ACM SIGPLAN 2002 Conference on Programming Language Design
 and Implementation.
 
 (Select instructions from DAG)=
+(selector)=
 
 #### SelectionDAG Select Phase
 
