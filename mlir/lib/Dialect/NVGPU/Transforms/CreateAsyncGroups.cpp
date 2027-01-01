@@ -68,10 +68,11 @@ static Value getReadMask(vector::TransferReadOp transferRead) {
 }
 
 namespace {
-/// A vector.create_mask op and extract position.
+/// A vector.create_mask op and extract position. Extract position is an
+/// OpFoldResult to handle both Attributes and Values.
 struct TransferMask {
   vector::CreateMaskOp createMaskOp;
-  SmallVector<int64_t> extractPosition;
+  SmallVector<OpFoldResult> extractPosition;
 };
 } // namespace
 
@@ -89,16 +90,11 @@ static FailureOr<TransferMask> getMaskOp(Operation *loadOp) {
   if (auto maskOp = mask.getDefiningOp<vector::CreateMaskOp>())
     return TransferMask{maskOp, {}};
 
-  // Case 2: Mask is the result of a vector.extract(vector.create_mask) at a
-  // static position.
-  // TODO: Support a dynamic position by carrying it as an SSA value into the
-  // comparisons in `buildNumReadElements`.
+  // Case 2: Mask is the result of a vector.extract(vector.create_mask).
   if (auto extractOp = mask.getDefiningOp<vector::ExtractOp>())
     if (auto maskOp =
             extractOp.getSource().getDefiningOp<vector::CreateMaskOp>())
-      if (!extractOp.hasDynamicPosition())
-        return TransferMask{
-            maskOp, SmallVector<int64_t>(extractOp.getStaticPosition())};
+      return TransferMask{maskOp, extractOp.getMixedPosition()};
 
   // All other cases: not supported.
   return failure();
@@ -149,9 +145,13 @@ static Value buildNumReadElements(OpBuilder &b, Location loc,
   // Note: There is one more `sz` than `pos`. The loop end with the last `pos`.
   for (auto [pos, sz] : llvm::zip(transferMask->extractPosition,
                                   transferMask->createMaskOp->getOperands())) {
+    Value posVal = dyn_cast<Value>(pos);
+    if (!posVal) {
+      int64_t cstPos = cast<IntegerAttr>(cast<Attribute>(pos)).getInt();
+      posVal = arith::ConstantIndexOp::create(b, loc, cstPos);
+    }
     Value cmp =
-        arith::CmpIOp::create(b, loc, arith::CmpIPredicate::slt,
-                              arith::ConstantIndexOp::create(b, loc, pos), sz);
+        arith::CmpIOp::create(b, loc, arith::CmpIPredicate::slt, posVal, sz);
     if (!cond) {
       cond = cmp;
       continue;

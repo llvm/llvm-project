@@ -412,19 +412,67 @@ builtin.module {
 
 // -----
 
-// A mask extracted from a vector.create_mask at a dynamic position: the
-// position is needed to compute the number of elements to read, so the read
-// is not converted.
+// A mask extracted from a vector.create_mask at dynamic and mixed positions.
 builtin.module {
-  // CHECK-LABEL: @negative_read_with_mask_dynamic_extract_position(
-  func.func @negative_read_with_mask_dynamic_extract_position(%sz0: index, %sz1: index, %a: memref<1024x1024xf32>, %i: index, %pos: index) {
+  // CHECK-LABEL: @read_with_mask_dynamic_extract_position(
+  //  CHECK-SAME:     %[[sz0:.*]]: index, %[[sz1:.*]]: index, %{{.*}}: memref<1024x1024xf32>, %{{.*}}: index, %[[pos:.*]]: index
+  func.func @read_with_mask_dynamic_extract_position(%sz0: index, %sz1: index, %a: memref<1024x1024xf32>, %i: index, %pos: index) {
     %0 = memref.alloc() : memref<4x32x16xf32, #gpu.address_space<workgroup>>
     %cst_0 = arith.constant 0.000000e+00 : f32
-    // CHECK-NOT: nvgpu.device_async_copy
-    //     CHECK: vector.transfer_write
+    // CHECK: %[[cmp:.*]] = arith.cmpi slt, %[[pos]], %[[sz0]] : index
+    // CHECK-DAG: %[[c0:.*]] = arith.constant 0 : index
+    // CHECK-DAG: %[[c4:.*]] = arith.constant 4 : index
+    // CHECK: %[[max:.*]] = arith.maxsi %[[sz1]], %[[c0]] : index
+    // CHECK: %[[n:.*]] = arith.minsi %[[max]], %[[c4]] : index
+    // CHECK: %[[s:.*]] = arith.select %[[cmp]], %[[n]], %[[c0]] : index
+    // CHECK: nvgpu.device_async_copy {{.*}}, {{.*}}, 4, %[[s]] :
+    // CHECK-NOT: vector.transfer_write
     %mask_2d = vector.create_mask %sz0, %sz1 : vector<2x4xi1>
     %mask = vector.extract %mask_2d[%pos] : vector<4xi1> from vector<2x4xi1>
     %1 = vector.transfer_read %a[%i, %i], %cst_0, %mask {in_bounds = [true]} : memref<1024x1024xf32>, vector<4xf32>
+    vector.transfer_write %1, %0[%i, %i, %i] {in_bounds = [true]} : vector<4xf32>, memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    return
+  }
+
+  // CHECK-LABEL: @read_with_mask_mixed_extract_position(
+  //  CHECK-SAME:     %[[sz0:.*]]: index, %[[sz1:.*]]: index, %[[sz2:.*]]: index, %{{.*}}: memref<1024x1024xf32>, %{{.*}}: index, %[[pos0:.*]]: index
+  func.func @read_with_mask_mixed_extract_position(%sz0: index, %sz1: index, %sz2: index, %a: memref<1024x1024xf32>, %i: index, %pos0: index) {
+    %0 = memref.alloc() : memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    %cst_0 = arith.constant 0.000000e+00 : f32
+    // CHECK: %[[cmp0:.*]] = arith.cmpi slt, %[[pos0]], %[[sz0]] : index
+    // CHECK: %[[c1:.*]] = arith.constant 1 : index
+    // CHECK: %[[cmp1:.*]] = arith.cmpi slt, %[[c1]], %[[sz1]] : index
+    // CHECK: %[[cond:.*]] = arith.andi %[[cmp1]], %[[cmp0]] : i1
+    // CHECK-DAG: %[[c0:.*]] = arith.constant 0 : index
+    // CHECK-DAG: %[[c4:.*]] = arith.constant 4 : index
+    // CHECK: %[[max:.*]] = arith.maxsi %[[sz2]], %[[c0]] : index
+    // CHECK: %[[n:.*]] = arith.minsi %[[max]], %[[c4]] : index
+    // CHECK: %[[s:.*]] = arith.select %[[cond]], %[[n]], %[[c0]] : index
+    // CHECK: nvgpu.device_async_copy {{.*}}, {{.*}}, 4, %[[s]] :
+    // CHECK-NOT: vector.transfer_write
+    %mask_3d = vector.create_mask %sz0, %sz1, %sz2 : vector<2x3x4xi1>
+    %mask = vector.extract %mask_3d[%pos0, 1] : vector<4xi1> from vector<2x3x4xi1>
+    %1 = vector.transfer_read %a[%i, %i], %cst_0, %mask {in_bounds = [true]} : memref<1024x1024xf32>, vector<4xf32>
+    vector.transfer_write %1, %0[%i, %i, %i] {in_bounds = [true]} : vector<4xf32>, memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    return
+  }
+
+  // CHECK-LABEL: @read_masked_by_vector_mask_dynamic_extract_position(
+  //  CHECK-SAME:     %[[sz0:.*]]: index, %[[sz1:.*]]: index, %{{.*}}: memref<1024x1024xf32>, %{{.*}}: index, %[[pos:.*]]: index
+  func.func @read_masked_by_vector_mask_dynamic_extract_position(%sz0: index, %sz1: index, %a: memref<1024x1024xf32>, %i: index, %pos: index) {
+    %0 = memref.alloc() : memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    %cst_0 = arith.constant 0.000000e+00 : f32
+    // CHECK: %[[cmp:.*]] = arith.cmpi slt, %[[pos]], %[[sz0]] : index
+    // CHECK-DAG: %[[c0:.*]] = arith.constant 0 : index
+    // CHECK-DAG: %[[c4:.*]] = arith.constant 4 : index
+    // CHECK: %[[max:.*]] = arith.maxsi %[[sz1]], %[[c0]] : index
+    // CHECK: %[[n:.*]] = arith.minsi %[[max]], %[[c4]] : index
+    // CHECK: %[[s:.*]] = arith.select %[[cmp]], %[[n]], %[[c0]] : index
+    // CHECK: nvgpu.device_async_copy {{.*}}, {{.*}}, 4, %[[s]] :
+    // CHECK-NOT: vector.transfer_write
+    %mask_2d = vector.create_mask %sz0, %sz1 : vector<2x4xi1>
+    %mask = vector.extract %mask_2d[%pos] : vector<4xi1> from vector<2x4xi1>
+    %1 = vector.mask %mask { vector.transfer_read %a[%i, %i], %cst_0 {in_bounds = [true]} : memref<1024x1024xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
     vector.transfer_write %1, %0[%i, %i, %i] {in_bounds = [true]} : vector<4xf32>, memref<4x32x16xf32, #gpu.address_space<workgroup>>
     return
   }
@@ -433,6 +481,8 @@ builtin.module {
     transform.named_sequence @__transform_main(%variant_op: !transform.any_op {transform.readonly}) {
       %top_level_func = transform.structured.match ops{["func.func"]} in %variant_op : (!transform.any_op) -> !transform.any_op
       transform.nvgpu.create_async_groups %top_level_func : (!transform.any_op) -> (!transform.any_op)
+      %top_level_func_2 = transform.structured.match ops{["func.func"]} in %variant_op : (!transform.any_op) -> !transform.any_op
+      transform.apply_cse to %top_level_func_2 : !transform.any_op
       transform.yield
     }
   }
