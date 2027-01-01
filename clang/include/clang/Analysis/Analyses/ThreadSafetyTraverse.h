@@ -23,6 +23,7 @@
 #include "clang/Basic/LLVM.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/raw_ostream.h"
 #include <cstdint>
 #include <ostream>
 
@@ -656,14 +657,14 @@ protected:
       ND->printQualifiedName(SS);
       SS << "::";
     }
-    SS << E->slotName();
+    E->clangDecl()->printName(SS);
   }
 
   static void printSlotName(const Project *E, StreamType &SS) {
     if (E->isQualified())
       printQualifiedSlotName(E, SS);
     else
-      SS << E->slotName();
+      E->clangDecl()->printName(SS);
   }
 
   void printProject(const Project *E, StreamType &SS) {

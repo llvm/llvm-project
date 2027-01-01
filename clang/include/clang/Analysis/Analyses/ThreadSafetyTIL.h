@@ -53,14 +53,12 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
-#include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
-#include <optional>
-#include <string>
+#include <type_traits>
 #include <utility>
 
 namespace clang {
@@ -859,17 +857,6 @@ public:
       Flags &= 0xFFFD;
   }
 
-  StringRef slotName() const {
-    if (Cvdecl->getDeclName().isIdentifier())
-      return Cvdecl->getName();
-    if (!SlotName) {
-      SlotName = "";
-      llvm::raw_string_ostream OS(*SlotName);
-      Cvdecl->printName(OS);
-    }
-    return *SlotName;
-  }
-
   template <class V>
   typename V::R_SExpr traverse(V &Vs, typename V::R_Ctx Ctx) {
     auto Nr = Vs.traverse(Rec, Vs.subExprCtx(Ctx));
@@ -886,9 +873,11 @@ public:
 
 private:
   SExpr* Rec;
-  mutable std::optional<std::string> SlotName;
   const ValueDecl *Cvdecl;
 };
+
+static_assert(std::is_trivially_destructible_v<Project>,
+              "TIL nodes are arena-allocated without running destructors");
 
 /// Call a function (after all arguments have been applied).
 class Call : public SExpr {
