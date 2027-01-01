@@ -234,7 +234,7 @@ class MxEncAddrMode_l<string opnd_name> : MxEncMemOp {
 
   let Supplement = MxEncFullExt<opnd_name#".index", opnd_name#".disp",
                                 opnd_name#".scale",
-                                /*BDSize=*/4, /*BDEncoder=*/"encodePCRelImm<32>",
+                                /*BDSize=*/4, /*BDEncoder=*/"encodePCRelBaseDisp",
                                 /*BDDecoder=*/"DecodeImm32",
                                 /*W/L=*/true>.Value;
 }
@@ -245,7 +245,7 @@ class MxEncAddrMode_L<string opnd_name> : MxEncMemOp {
 
   let Supplement = MxEncFullExt<opnd_name#".index", opnd_name#".disp",
                                 opnd_name#".scale",
-                                /*BDSize=*/4, /*BDEncoder=*/"encodePCRelImm<32>",
+                                /*BDSize=*/4, /*BDEncoder=*/"encodePCRelBaseDisp",
                                 /*BDDecoder=*/"DecodeImm32",
                                 /*W/L=*/false>.Value;
 }
