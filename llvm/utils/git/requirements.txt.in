@@ -3,11 +3,12 @@
 # pip install pip-tools
 # pip-compile -o requirements.txt  requirements.txt.in
 
-certifi>=2023.7.22  # https://security.snyk.io/vuln/SNYK-PYTHON-CERTIFI-5805047
+certifi>=2026.10.19  # https://github.com/advisories/GHSA-6q48-6c7w-9gw2
 PyGithub==2.4.0 # >=1.59.1 For WorkflowRun.name
                 # >= 2.2.0 for permission arg to Repository.get_collaborators
                 # >= Fix for https://github.com/PyGithub/PyGithub/issues/3001
                 # (variables in graphql query).
-GitPython>=3.1.32  # https://security.snyk.io/vuln/SNYK-PYTHON-GITPYTHON-5840584
+GitPython>=3.2.1  # https://github.com/advisories/GHSA-284h-m62q-gf8w
+PyJWT[crypto]>=2.15.1  # https://github.com/advisories/GHSA-ffc3-869f-jxw9
 lit>=18.1.8  # No entry on snyk as of 2026-12-01
 pynacl>=1.6.2 # I had trouble installing 1.5.0 on ARM Windows.
