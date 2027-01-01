@@ -30,7 +30,6 @@ namespace {
 class ClangASTNodesEmitter {
   // A map from a node to each of its derived nodes.
   typedef std::multimap<ASTNode, ASTNode> ChildMap;
-  typedef ChildMap::const_iterator ChildIterator;
 
   std::set<ASTNode> PrioritizedClasses;
   const RecordKeeper &Records;

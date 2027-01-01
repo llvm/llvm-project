@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "ExecutorBase.h"
 #include "Library.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -23,6 +22,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/UBAwareInterpreter/Context.h"
+#include "llvm/UBAwareInterpreter/ExecutorBase.h"
 #include "llvm/UBAwareInterpreter/Value.h"
 
 #include <cassert>
@@ -64,8 +64,10 @@ static void applyNoFPClassAttr(AnyValue &V, FPClassTest NoFPClass) {
 }
 
 static void applyNonNullAttr(AnyValue &V, unsigned AS, const DataLayout &DL) {
-  if (V.isPointer() && V.asPointer().isNullPtr(AS, DL))
-    V = AnyValue::poison();
+  forEachScalarValue(V, [AS, &DL](AnyValue &Scalar) {
+    if (Scalar.isPointer() && Scalar.asPointer().isNullPtr(AS, DL))
+      Scalar = AnyValue::poison();
+  });
 }
 
 static void applyAlignAttr(AnyValue &V, Align Alignment) {
@@ -134,6 +136,10 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
   AnyValue None;
   std::list<AnyValue> UnsupportedConstantValues;
   Library Lib;
+  Function &EntryFunc;
+  SmallVector<AnyValue> EntryArgs;
+  SmallVector<IntrusiveRefCntPtr<MemoryObject>> EntryByValArgs;
+  AnyValue &EntryRetVal;
 
   const AnyValue &getValue(Value *V) {
     if (auto *C = dyn_cast<Constant>(V)) {
@@ -427,6 +433,48 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
           APFloat Result = ScalarFn(ValidatedOperand.asFloat());
 
           return handleFMFFlags(Result, FMF, /*IsInput=*/false);
+        });
+  }
+
+  /// The unary counterpart of visitFPBinOpWithResult, for operations that
+  /// compute a new value from the operand instead of only changing its sign.
+  AnyValue
+  visitFPUnOpWithResult(Type *RetTy, const FastMathFlags &FMF,
+                        const AnyValue &Operand,
+                        function_ref<APFloat(const APFloat &)> ScalarFn) {
+    DenormalMode DenormMode = getCurrentDenormalMode(RetTy);
+
+    if (!Ctx.isDefaultFPEnv())
+      reportImmediateUB() << "Non-constrained floating-point operation assumes "
+                             "default floating-point environment";
+
+    return computeUnOp(
+        RetTy, Operand, [&](const AnyValue &OperandInner) -> AnyValue {
+          if (OperandInner.isPoison())
+            return AnyValue::poison();
+
+          AnyValue ValidatedOperand =
+              handleFMFFlags(OperandInner, FMF, /*IsInput=*/true);
+          if (ValidatedOperand.isPoison())
+            return ValidatedOperand;
+
+          // Flush input denormals.
+          APFloat FOperand = handleDenormal(ValidatedOperand.asFloat(),
+                                            DenormMode.Input, /*IsInput=*/true);
+
+          APFloat RawResult = ScalarFn(FOperand);
+
+          // Flush output denormals and handle fast-math flags.
+          AnyValue FResult = handleFMFFlags(
+              handleDenormal(RawResult, DenormMode.Output, /*IsInput=*/false),
+              FMF,
+              /*IsInput=*/false);
+
+          if (FResult.isPoison())
+            return FResult;
+
+          APFloat Result = FResult.asFloat();
+          return applyNaNPropagation(Result, {&FOperand});
         });
   }
 
@@ -839,6 +887,39 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     return AnyValue();
   }
 
+  /// Load a 32-bit relative offset from \p Ptr + \p Offset, then add it to \p
+  /// Ptr.
+  AnyValue callLoadRelativeIntrinsic(CallBase &CB, const AnyValue &Ptr,
+                                     const AnyValue &Offset) {
+    unsigned IndexBitWidth = DL.getIndexSizeInBits(0);
+    GEPNoWrapFlags NW = GEPNoWrapFlags::none();
+
+    AnyValue AccumulatedOffset = AnyValue::poison();
+    AnyValue OffsetAddr =
+        Offset.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Offset.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
+
+    AnyValue Loaded =
+        load(OffsetAddr, Align(4), Type::getInt32Ty(CB.getContext()),
+             /*NoUndef=*/false);
+
+    AnyValue ResultPtr =
+        Loaded.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Loaded.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
+    if (ResultPtr.isPoison())
+      return AnyValue::poison();
+    // Recover provenance of target via inttoptr, instead of using the
+    // provenance from the base pointer.
+    return ResultPtr.asPointer().getWithNewProvenance(
+        Ctx.getWildcardProvenance());
+  }
+
   /// Returns the oracle function if \p CB is an llvm.speculative.load in
   /// oracle form, nullptr otherwise.
   static Function *getSpeculativeLoadOracle(const CallBase &CB) {
@@ -957,14 +1038,6 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     return IsStore ? AnyValue() : Data;
   }
 
-  /// Returns \p Ptr, the pointer argument of the VP memory intrinsic \p CB.
-  /// Without an align attribute it must have the ABI alignment of \p Ty.
-  AnyValue withVPDefaultAlign(CallBase &CB, AnyValue Ptr, Type *Ty) {
-    if (!cast<VPIntrinsic>(CB).getPointerAlignment())
-      applyAlignAttr(Ptr, DL.getABITypeAlign(Ty));
-    return Ptr;
-  }
-
   /// Implements llvm.vp.{load,store,gather,scatter} as the corresponding masked
   /// intrinsic. Lanes at or past \p EVL are disabled even if their \p Mask lane
   /// is poison.
@@ -996,9 +1069,8 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
   /// Implements llvm.experimental.vp.strided.{load,store} as a vp.gather or
   /// vp.scatter of the pointers <Ptr, Ptr + Stride, Ptr + 2 * Stride, ...>,
   /// where \p Stride is signed and the arithmetic wraps in the pointer index
-  /// type. Lane 0 is \p Ptr even if \p Stride is poison. The alignment, from
-  /// an align attribute or else the element type's ABI alignment, only applies
-  /// to \p Ptr, not to the other lanes' pointers.
+  /// type. Lane 0 is \p Ptr even if \p Stride is poison. The align attribute
+  /// only applies to \p Ptr, not to the other lanes' pointers.
   AnyValue callVPStridedLoadStoreIntrinsic(CallBase &CB, const AnyValue &Ptr,
                                            const AnyValue &Stride,
                                            const AnyValue &Mask,
@@ -1072,10 +1144,8 @@ public:
   InstExecutor(Context &C, EventHandler &H, Function &F,
                ArrayRef<AnyValue> Args, AnyValue &RetVal)
       : ExecutorBase(C, H), DL(Ctx.getDataLayout()),
-        Lib(Ctx, Handler, DL, static_cast<ExecutorBase &>(*this)) {
-    CallStack.emplace_back(F, /*CallSite=*/nullptr, /*LastFrame=*/nullptr, Args,
-                           RetVal, Ctx.getTLIImpl());
-  }
+        Lib(Ctx, Handler, DL, static_cast<ExecutorBase &>(*this)), EntryFunc(F),
+        EntryArgs(Args.begin(), Args.end()), EntryRetVal(RetVal) {}
 
   void visitReturnInst(ReturnInst &RI) {
     if (auto *RV = RI.getReturnValue())
@@ -1122,15 +1192,7 @@ public:
     reportImmediateUB() << "Unreachable code.";
   }
 
-  void visitCallBrInst(CallBrInst &CI) {
-    if (isNoopInlineAsm(CI.getCalledOperand(), CI.getType())) {
-      jumpTo(CI, CI.getDefaultDest());
-      return;
-    }
-
-    Handler.onUnrecognizedInstruction(CI);
-    setFailed();
-  }
+  void visitCallBrInst(CallBrInst &CI) { enterCall(CI); }
 
   void visitIndirectBrInst(IndirectBrInst &IBI) {
     auto &Target = getValue(IBI.getAddress());
@@ -1150,38 +1212,67 @@ public:
     reportImmediateUB() << "Indirect branch on invalid target BB.";
   }
 
+  bool finishCalleeReturn(Function *Callee, Type *RetTy,
+                          AttributeList CallSiteAttrs, AnyValue &RetVal) {
+    if (CallSiteAttrs.hasFnAttr(Attribute::NoReturn) ||
+        (Callee && Callee->doesNotReturn())) {
+      reportImmediateUB() << "Return from a noreturn function/callsite.";
+      return false;
+    }
+
+    if (!RetTy->isVoidTy()) {
+      // Handle attributes on the return value (Attributes from resolved callee
+      // should be applied if available).
+      AttributeSet AttrsAtCallSite = CallSiteAttrs.getRetAttrs();
+      AttributeSet AttrsAtCallee =
+          Callee ? Callee->getAttributes().getRetAttrs() : AttributeSet();
+      handleAttributes(RetTy, RetVal, AttrsAtCallSite, AttrsAtCallee);
+      if (hasProgramExited())
+        return false;
+    }
+    return true;
+  }
+
+  void
+  freeByValArgs(SmallVectorImpl<IntrusiveRefCntPtr<MemoryObject>> &ByValArgs) {
+    for (auto &ByValArg : ByValArgs)
+      Ctx.free(*ByValArg);
+    ByValArgs.clear();
+  }
+
   void returnFromCallee() {
     if (hasProgramExited())
       return;
 
     auto &CB = cast<CallBase>(*CurrentFrame->PC);
-    if (CB.doesNotReturn() || (CurrentFrame->ResolvedCallee &&
-                               CurrentFrame->ResolvedCallee->doesNotReturn()))
-      reportImmediateUB() << "Return from a noreturn function/callsite.";
-
     AnyValue &RetVal = CurrentFrame->CalleeRetVal;
     if (Function *Oracle = getSpeculativeLoadOracle(CB)) {
       // RetVal is the oracle's result; use it to complete the load.
       handleAttributes(Oracle->getReturnType(), RetVal, AttributeSet(),
                        Oracle->getAttributes().getRetAttrs());
+      if (hasProgramExited())
+        return;
       RetVal =
           callSpeculativeLoadIntrinsic(CB, CurrentFrame->CalleeArgs[0], RetVal);
       if (hasProgramExited())
         return;
     }
     CurrentFrame->CalleeArgs.clear();
-    if (Type *RetTy = CB.getType(); !RetTy->isVoidTy()) {
-      // Handle attributes on the return value (Attributes from resolved callee
-      // should be applied if available).
-      AttributeSet AttrsAtCallSite = CB.getRetAttributes();
-      AttributeSet AttrsAtCallee =
-          CurrentFrame->ResolvedCallee->getAttributes().getRetAttrs();
+
+    Type *RetTy = CB.getType();
+    if (!RetTy->isVoidTy()) {
       if (auto *FPMO = dyn_cast<FPMathOperator>(&CB)) {
         if (FastMathFlags FMF = FPMO->getFastMathFlags(); FMF.any())
           RetVal = handleFMFFlags(std::move(RetVal), FMF, /*IsInput=*/false);
       }
-      handleAttributes(RetTy, RetVal, AttrsAtCallSite, AttrsAtCallee);
+    }
+    if (!finishCalleeReturn(CurrentFrame->ResolvedCallee, RetTy,
+                            CB.getAttributes(), RetVal))
+      return;
+    if (!RetTy->isVoidTy()) {
       handleMetadata(RetTy, RetVal, CB);
+      if (hasProgramExited())
+        return;
     }
     if (CurrentFrame->HasInaccessibleStackObjects) {
       setFrameStackInaccessible(*CurrentFrame, false);
@@ -1189,12 +1280,15 @@ public:
     }
     setResult(CB, std::move(RetVal));
 
-    for (auto &ByValArg : CurrentFrame->CalleeByValArgs)
-      Ctx.free(*ByValArg);
-    CurrentFrame->CalleeByValArgs.clear();
+    freeByValArgs(CurrentFrame->CalleeByValArgs);
+
+    if (hasProgramExited())
+      return;
 
     if (auto *II = dyn_cast<InvokeInst>(&CB))
       jumpTo(*II, II->getNormalDest());
+    else if (auto *CBI = dyn_cast<CallBrInst>(&CB))
+      jumpTo(*CBI, CBI->getDefaultDest());
     else if (CurrentFrame->State == FrameState::Pending)
       ++CurrentFrame->PC;
   }
@@ -1424,10 +1518,120 @@ public:
     return IsZeroPoison ? AnyValue::poison() : AnyValue(APInt(RetBW, Length));
   }
 
+  static std::optional<size_t> getVPVectorLength(const AnyValue &EVL,
+                                                 size_t NumLanes) {
+    if (EVL.isPoison() || EVL.asInteger().ugt(NumLanes))
+      return std::nullopt;
+    return EVL.asInteger().getZExtValue();
+  }
+
+  AnyValue callVPArithmetic(CallBase &CB, ArrayRef<AnyValue> Args) {
+    Intrinsic::ID IID = CB.getIntrinsicID();
+    const auto &Vec = Args[0].asAggregate();
+    const AnyValue &EVL = Args[3];
+    const auto Length = getVPVectorLength(EVL, Vec.size());
+
+    unsigned Opcode = *VPIntrinsic::getFunctionalOpcodeForVP(IID);
+    const auto &RHS = Args[1].asAggregate();
+    std::vector<AnyValue> Res(Vec.size(), AnyValue::poison());
+    const size_t Limit = Length.value_or(Vec.size());
+    for (size_t I = 0; I != Limit; ++I) {
+      BooleanKind Mask =
+          EVL.isPoison() ? BooleanKind::Poison : getMaskLane(Args[2], I);
+      if (Mask == BooleanKind::False)
+        continue;
+      AnyValue Lane = computeDivRem(Opcode, Vec[I], RHS[I]);
+      if (hasProgramExited())
+        break;
+      if (Length && Mask == BooleanKind::True)
+        Res[I] = std::move(Lane);
+    }
+    return std::move(Res);
+  }
+
+  AnyValue callVPReduction(CallBase &CB, ArrayRef<AnyValue> Args) {
+    const auto &Vec = Args[1].asAggregate();
+    const auto Length = getVPVectorLength(Args[3], Vec.size());
+    if (!Length)
+      return AnyValue::poison();
+
+    Type *RetTy = CB.getType();
+    FastMathFlags FMF = CB.getFastMathFlagsOrNone();
+    std::vector<AnyValue> Active;
+    for (size_t I = 0; I != *Length; ++I) {
+      switch (getMaskLane(Args[2], I)) {
+      case BooleanKind::False:
+        break;
+      case BooleanKind::True:
+        Active.push_back(Vec[I]);
+        break;
+      case BooleanKind::Poison:
+        return AnyValue::poison();
+      }
+    }
+    Intrinsic::ID IID =
+        *VPIntrinsic::getFunctionalIntrinsicIDForVP(CB.getIntrinsicID());
+    FastMathFlags InputFMF = FMF;
+    if (IID != Intrinsic::vector_reduce_fadd &&
+        IID != Intrinsic::vector_reduce_fmul)
+      InputFMF.setNoSignedZeros(false);
+    if (Active.empty() && (*Length == 0 || RetTy->isIntegerTy() ||
+                           IID == Intrinsic::vector_reduce_fadd ||
+                           IID == Intrinsic::vector_reduce_fmul)) {
+      if (RetTy->isIntegerTy())
+        return Args[0];
+      AnyValue Start = handleFMFFlags(Args[0], InputFMF, /*IsInput=*/true);
+      if (Start.isPoison())
+        return Start;
+      const auto DenormMode = getCurrentDenormalMode(RetTy);
+      APFloat Result = handleDenormal(Start.asFloat(), DenormMode.Input,
+                                      /*IsInput=*/true);
+      Result = handleDenormal(Result, DenormMode.Output, /*IsInput=*/false);
+      return handleFMFFlags(Result, InputFMF, /*IsInput=*/false);
+    }
+
+    if (IID == Intrinsic::vector_reduce_fadd ||
+        IID == Intrinsic::vector_reduce_fmul) {
+      AnyValue ReduceArgs[] = {Args[0], AnyValue(std::move(Active))};
+      return callVectorReduction(RetTy, FMF, IID, ReduceArgs);
+    }
+    if (RetTy->isIntegerTy()) {
+      Active.push_back(Args[0]);
+      AnyValue Vector(std::move(Active));
+      return callVectorReduction(RetTy, FMF, IID, {Vector});
+    }
+
+    if (Active.empty()) {
+      const fltSemantics &Sem = RetTy->getFltSemantics();
+      const bool IsMax = IID == Intrinsic::vector_reduce_fmax ||
+                         IID == Intrinsic::vector_reduce_fmaximum;
+      const bool IsMinMaxNum = IID == Intrinsic::vector_reduce_fmax ||
+                               IID == Intrinsic::vector_reduce_fmin;
+      APFloat Neutral = IsMinMaxNum && !FMF.noNaNs()
+                            ? APFloat::getQNaN(Sem, IsMax)
+                        : FMF.noInfs() ? APFloat::getLargest(Sem, IsMax)
+                                       : APFloat::getInf(Sem, IsMax);
+      Active.emplace_back(std::move(Neutral));
+    }
+
+    // Reduce the vector before combining with start, as in the LangRef
+    // expansion. This also preserves the existing sNaN reduction handling.
+    AnyValue Vector(std::move(Active));
+    AnyValue Reduced = callVectorReduction(RetTy, FMF, IID, {Vector});
+    return visitFPBinOpWithResult(
+        RetTy, InputFMF, Reduced, Args[0],
+        [&](const APFloat &LHS, const APFloat &RHS) -> APFloat {
+          return applyFPMinMax(IID, LHS, RHS, FMF.noSignedZeros());
+        });
+  }
+
   AnyValue callIntrinsic(CallBase &CB, ArrayRef<AnyValue> Args) {
     Intrinsic::ID IID = CB.getIntrinsicID();
     Type *RetTy = CB.getType();
     const FastMathFlags FMF = CB.getFastMathFlagsOrNone();
+
+    if (VPReductionIntrinsic::isVPReduction(IID))
+      return callVPReduction(CB, Args);
 
     switch (IID) {
     case Intrinsic::assume:
@@ -1967,6 +2171,44 @@ public:
           RetTy, FMF, Args[0],
           [](const APFloat &Operand) -> APFloat { return abs(Operand); });
     }
+    case Intrinsic::floor:
+    case Intrinsic::ceil:
+    case Intrinsic::trunc:
+    case Intrinsic::rint:
+    case Intrinsic::nearbyint:
+    case Intrinsic::round:
+    case Intrinsic::roundeven: {
+      RoundingMode RM;
+      switch (IID) {
+      case Intrinsic::floor:
+        RM = RoundingMode::TowardNegative;
+        break;
+      case Intrinsic::ceil:
+        RM = RoundingMode::TowardPositive;
+        break;
+      case Intrinsic::trunc:
+        RM = RoundingMode::TowardZero;
+        break;
+      case Intrinsic::round:
+        RM = RoundingMode::NearestTiesToAway;
+        break;
+      case Intrinsic::roundeven:
+      // rint and nearbyint round to nearest in the default floating-point
+      // environment.
+      case Intrinsic::rint:
+      case Intrinsic::nearbyint:
+        RM = RoundingMode::NearestTiesToEven;
+        break;
+      default:
+        llvm_unreachable("Unexpected FP rounding intrinsic ID");
+      }
+      return visitFPUnOpWithResult(RetTy, FMF, Args[0],
+                                   [RM](const APFloat &Operand) -> APFloat {
+                                     APFloat Res = Operand;
+                                     Res.roundToIntegral(RM);
+                                     return Res;
+                                   });
+    }
     case Intrinsic::fma: {
       return visitFPTriOpWithResult(
           RetTy, FMF, Args[0], Args[1], Args[2],
@@ -2056,6 +2298,8 @@ public:
     case Intrinsic::memset_inline:
       executeMemSet(Args[0], Args[1], Args[2]);
       return AnyValue();
+    case Intrinsic::load_relative:
+      return callLoadRelativeIntrinsic(CB, Args[0], Args[1]);
     case Intrinsic::speculative_load:
       assert(!getSpeculativeLoadOracle(CB) &&
              "oracle form must be handled earlier");
@@ -2085,40 +2329,32 @@ public:
                                           MaskedAddrMode::Compressed,
                                           /*IsStore=*/true);
     case Intrinsic::vp_load:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy), Args[1], Args[2],
-          AnyValue::getPoisonValue(Ctx, RetTy), MaskedAddrMode::Consecutive,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_store:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[1], CB.getArgOperand(0)->getType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::Consecutive,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/true);
     case Intrinsic::vp_gather:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy->getScalarType()), Args[1],
-          Args[2], AnyValue::getPoisonValue(Ctx, RetTy),
-          MaskedAddrMode::PerLane,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_scatter:
-      return callVPLoadStoreIntrinsic(
-          CB,
-          withVPDefaultAlign(CB, Args[1],
-                             CB.getArgOperand(0)->getType()->getScalarType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::PerLane,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/true);
     case Intrinsic::experimental_vp_strided_load:
       return callVPStridedLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy->getScalarType()), Args[1],
-          Args[2], Args[3], AnyValue::getPoisonValue(Ctx, RetTy),
+          CB, Args[0], Args[1], Args[2], Args[3],
+          AnyValue::getPoisonValue(Ctx, RetTy),
           /*IsStore=*/false);
     case Intrinsic::experimental_vp_strided_store:
-      return callVPStridedLoadStoreIntrinsic(
-          CB,
-          withVPDefaultAlign(CB, Args[1],
-                             CB.getArgOperand(0)->getType()->getScalarType()),
-          Args[2], Args[3], Args[4], Args[0],
-          /*IsStore=*/true);
+      return callVPStridedLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3],
+                                             Args[4], Args[0],
+                                             /*IsStore=*/true);
     case Intrinsic::vp_merge: {
       std::vector<AnyValue> Cond(Args[0].asAggregate());
       const AnyValue &EVL = Args[3];
@@ -2151,6 +2387,29 @@ public:
       const auto &Vec = Args[0].asAggregate();
       return countTrailingZeroElements(RetTy, Vec, Args[1].asInteger().isOne(),
                                        Vec.size());
+    }
+    case Intrinsic::vp_cttz_elts: {
+      const auto &Vec = Args[0].asAggregate();
+      const auto Length = getVPVectorLength(Args[3], Vec.size());
+      if (!Length)
+        return AnyValue::getPoisonValue(Ctx, RetTy);
+      auto MaskedVec = Vec;
+      const AnyValue Zero(
+          APInt(CB.getArgOperand(0)->getType()->getScalarSizeInBits(), 0));
+      for (size_t I = 0; I != *Length; ++I) {
+        switch (getMaskLane(Args[2], I)) {
+        case BooleanKind::False:
+          MaskedVec[I] = Zero;
+          break;
+        case BooleanKind::True:
+          break;
+        case BooleanKind::Poison:
+          MaskedVec[I] = AnyValue::poison();
+          break;
+        }
+      }
+      return countTrailingZeroElements(RetTy, MaskedVec,
+                                       Args[1].asInteger().isOne(), *Length);
     }
     case Intrinsic::experimental_get_vector_length: {
       auto *VFC = cast<ConstantInt>(CB.getArgOperand(1));
@@ -2277,29 +2536,45 @@ public:
     case Intrinsic::experimental_vector_histogram_umax:
     case Intrinsic::experimental_vector_histogram_umin:
       return callExperimentalVectorHistogramIntrinsic(CB, Args, IID);
+
+    case Intrinsic::vp_sdiv:
+    case Intrinsic::vp_srem:
+    case Intrinsic::vp_udiv:
+    case Intrinsic::vp_urem:
+      return callVPArithmetic(CB, Args);
+
     default:
+      if (auto Res = Handler.onUnsupportedIntrinsic(CB, Args, *this))
+        return *Res;
       Handler.onUnrecognizedInstruction(CB);
       setFailed();
       return AnyValue();
     }
   }
 
-  AnyValue callLibFunc(CallBase &CB, Function *ResolvedCallee,
-                       ArrayRef<AnyValue> CalleeArgs) {
+  AnyValue callExternalFunction(CallBase &CB, Function *ResolvedCallee,
+                                ArrayRef<AnyValue> CalleeArgs) {
+    // The EventHandler hook runs before the built-in library and is consulted
+    // even for functions recognized by TargetLibraryInfo or calls with
+    // nobuiltin.
+    std::optional<AnyValue> ExternalResult =
+        Handler.onExternalCall(*ResolvedCallee, CB, CalleeArgs, *this);
+    if (hasProgramExited())
+      return AnyValue();
+
+    if (ExternalResult)
+      return std::move(*ExternalResult);
+
+    // Fall back to the built-in library.
     LibFunc LF = CurrentFrame->TLI.getLibFunc(*ResolvedCallee);
-    // Respect nobuiltin attributes on call site.
-    if (CB.isNoBuiltin() || LF == NotLibFunc) {
-      Handler.onUnrecognizedInstruction(CB);
-      setFailed();
-      return AnyValue();
+    if (!CB.isNoBuiltin() && LF != NotLibFunc) {
+      if (auto LibCallRes = Lib.executeLibcall(
+              LF, CB.getName(), CB.getFunctionType(), CalleeArgs))
+        return *LibCallRes;
+
+      if (ExitInfo)
+        return AnyValue();
     }
-
-    if (auto LibCallRes = Lib.executeLibcall(LF, CB.getName(),
-                                             CB.getFunctionType(), CalleeArgs))
-      return *LibCallRes;
-
-    if (ExitInfo)
-      return AnyValue();
 
     Handler.onUnrecognizedInstruction(CB);
     setFailed();
@@ -2326,12 +2601,10 @@ public:
           CRAttr.isValid())
         applyNoFPClassAttr(V, CRAttr.getNoFPClass());
     }
-    if (Ty->isPointerTy()) {
+    if (Ty->isPtrOrPtrVectorTy()) {
       if (AttrsAtCallSite.hasAttribute(Attribute::NonNull) ||
           AttrsAtCallee.hasAttribute(Attribute::NonNull))
         applyNonNullAttr(V, Ty->getPointerAddressSpace(), DL);
-    }
-    if (Ty->isPtrOrPtrVectorTy()) {
       if (MaybeAlign Align = AttrsAtCallSite.getAlignment())
         applyAlignAttr(V, *Align);
       if (MaybeAlign Align = AttrsAtCallee.getAlignment())
@@ -2439,40 +2712,35 @@ public:
              "Unexpected stack object accessibility state.");
       Obj->setIsInaccessible(Inaccessible);
     }
-    if (F.LastFrame) {
-      for (auto &Obj : F.LastFrame->CalleeByValArgs) {
-        assert(Obj->isInaccessible() != Inaccessible &&
-               "Unexpected byval object accessibility state.");
-        Obj->setIsInaccessible(Inaccessible);
-      }
+    auto &ByValArgs =
+        F.LastFrame ? F.LastFrame->CalleeByValArgs : EntryByValArgs;
+    for (auto &Obj : ByValArgs) {
+      assert(Obj->isInaccessible() != Inaccessible &&
+             "Unexpected byval object accessibility state.");
+      Obj->setIsInaccessible(Inaccessible);
+    }
+  }
+
+  void checkVScaleRange(const Function &F) {
+    Attribute Attr = F.getFnAttribute(Attribute::VScaleRange);
+    if (!Attr.isValid())
+      return;
+    uint32_t VScale = Ctx.getVScale();
+    unsigned Min = Attr.getVScaleRangeMin();
+    std::optional<unsigned> Max = Attr.getVScaleRangeMax();
+    if (VScale < Min || (Max && VScale > *Max)) {
+      reportImmediateUB() << "The vscale value " << VScale << " violates "
+                          << Attr.getAsString() << " attribute on @"
+                          << F.getName() << ".";
     }
   }
 
   void enterCall(CallBase &CB) {
     Function *Callee = CB.getCalledFunction();
-    // TODO: handle initializes
-    auto &CalleeArgs = CurrentFrame->CalleeArgs;
-    assert(CalleeArgs.empty() &&
-           "Forgot to call returnFromCallee before entering a new call.");
-    for (Value *Arg : CB.args())
-      CalleeArgs.push_back(getValue(Arg));
+    auto *Asm = dyn_cast<InlineAsm>(CB.getCalledOperand());
 
-    if (!Callee) {
-      Value *CalledOperand = CB.getCalledOperand();
-      if (isNoopInlineAsm(CalledOperand, CB.getType())) {
-        CurrentFrame->ResolvedCallee = nullptr;
-        CurrentFrame->CalleeRetVal = AnyValue();
-        returnFromCallee();
-        return;
-      }
-
-      if (isa<InlineAsm>(CalledOperand)) {
-        Handler.onUnrecognizedInstruction(CB);
-        setFailed();
-        return;
-      }
-
-      auto &CalleeVal = getValue(CalledOperand);
+    if (!Callee && !Asm) {
+      auto &CalleeVal = getValue(CB.getCalledOperand());
       if (CalleeVal.isPoison()) {
         reportImmediateUB() << "Indirect call through poison function pointer.";
         return;
@@ -2492,111 +2760,74 @@ public:
       }
     }
 
-    assert(Callee && "Expected a resolved callee function.");
-    assert(
-        Callee->getFunctionType() == CB.getFunctionType() &&
-        "Expected the callee function type to match the call site signature.");
-    if (!Callee->isIntrinsic() &&
-        Callee->getCallingConv() != CB.getCallingConv()) {
-      reportImmediateUB()
-          << "Mismatched calling convention between callee and callsite.";
-      return;
-    }
-
-    // Copy byval arguments before marking caller stack objects inaccessible on
-    // tail calls.
-    for (auto [I, Arg] : enumerate(CB.args())) {
-      Type *ArgTy = Arg->getType();
-      AnyValue &ArgVal = CalleeArgs[I];
-
-      // CallBase::paramHasAttr also checks parameter attributes at known
-      // callee. We do it explicitly to avoid duplication.
-      AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
-      AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
-
-      if (ArgTy->isPointerTy()) {
-        auto *ByValTy = AttrsAtCallSite.getByValType();
-        auto *ByValTyFromCallee = AttrsAtCallee.getByValType();
-        if (ByValTy != ByValTyFromCallee) {
-          reportImmediateUB()
-              << "Mismatched byval attribute between callee and callsite.";
-          return;
-        }
-        if (ByValTy) {
-          if (ArgVal.isPoison()) {
-            reportImmediateUB() << "Invalid poison byval pointer argument.";
-            return;
-          }
-
-          uint64_t Size = Ctx.getEffectiveTypeAllocSize(ByValTy);
-          MaybeAlign AllocAlign = AttrsAtCallSite.getAlignment();
-          // Ignore the alignment at the callsite when it is set on the callee.
-          if (MaybeAlign CalleeAlign = AttrsAtCallee.getAlignment())
-            AllocAlign = CalleeAlign;
-          if (!AllocAlign.has_value()) {
-            // If the alignment is not specified, we use the default ABI
-            // alignment. This is the default behavior of
-            // TargetLoweringBase::getByValTypeAlignment.
-            AllocAlign = DL.getABITypeAlign(ByValTy);
-          }
-          assert(I < Callee->arg_size() &&
-                 "Byval pointers cannot be passed via variadic arguments.");
-          if (Ctx.exceedsMaxObjectSize(Size, ArgTy->getPointerAddressSpace())) {
-            reportImmediateUB()
-                << "Byval argument with size that exceeds the maximum object "
-                   "size. Size: "
-                << Size;
-            return;
-          }
-          auto Obj = Ctx.allocate(
-              Size, AllocAlign->value(), Callee->getArg(I)->getName(),
-              ArgTy->getPointerAddressSpace(), MemInitKind::Uninitialized,
-              MemAllocKind::Stack);
-          if (!Obj) {
-            reportError()
-                << "Insufficient stack space for byval pointer argument.";
-            return;
-          }
-          if (auto [MO, Offset] = verifyMemAccess(
-                  ArgVal.asPointer(), Size,
-                  std::max(AllocAlign.value(),
-                           AttrsAtCallSite.getAlignment().valueOrOne()),
-                  /*IsStore=*/false);
-              MO)
-            copy(MO->getBytes().slice(Offset, Size), Obj->getBytes().begin());
-          else
-            return;
-          CurrentFrame->CalleeByValArgs.push_back(Obj);
-          ArgVal = Ctx.deriveFromMemoryObject(std::move(Obj));
-        }
+    if (Callee) {
+      assert(Callee->getFunctionType() == CB.getFunctionType() &&
+             "Expected the callee function type to match the call site "
+             "signature.");
+      if (!Callee->isIntrinsic() &&
+          Callee->getCallingConv() != CB.getCallingConv()) {
+        reportImmediateUB()
+            << "Mismatched calling convention between callee and callsite.";
+        return;
       }
     }
 
-    if (CB.isTailCall()) {
-      setFrameStackInaccessible(*CurrentFrame, true);
-      CurrentFrame->HasInaccessibleStackObjects = true;
+    SmallVector<Function *, 4> CallCallees;
+    if (Callee && CB.getCalleesMetadata(CallCallees) &&
+        !is_contained(CallCallees, Callee)) {
+      reportImmediateUB() << "The callee @" << Callee->getName()
+                          << " is not listed in the !callees metadata "
+                          << *CB.getMetadata(LLVMContext::MD_callees);
+      return;
     }
 
-    // Handle parameter attributes (Attributes from resolved callee should be
-    // applied if available).
-    for (auto [I, Arg] : enumerate(CB.args())) {
-      Type *ArgTy = Arg->getType();
-      AnyValue &ArgVal = CalleeArgs[I];
-      AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
-      AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
-      handleAttributes(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee);
+    auto &CalleeArgs = CurrentFrame->CalleeArgs;
+    assert(CalleeArgs.empty() &&
+           "Forgot to call returnFromCallee before entering a new call.");
+    for (Value *Arg : CB.args())
+      CalleeArgs.push_back(getValue(Arg));
+
+    SmallVector<Type *, 8> VarArgTypes;
+    ArrayRef<Type *> ArgTypes = CB.getFunctionType()->params();
+    if (CB.getFunctionType()->isVarArg()) {
+      VarArgTypes.reserve(CB.arg_size());
+      for (Value *Arg : CB.args())
+        VarArgTypes.push_back(Arg->getType());
+      ArgTypes = VarArgTypes;
     }
-    if (hasProgramExited())
+    if (!prepareCalleeEntry(Callee, CB.getAttributes(), ArgTypes,
+                            CB.isTailCall(), CalleeArgs,
+                            CurrentFrame->CalleeByValArgs))
       return;
 
     CurrentFrame->ResolvedCallee = Callee;
+    if (Asm) {
+      if (isNoopInlineAsm(Asm, CB.getType())) {
+        // TODO: Compute the result from the tied input operands in CalleeArgs
+        // instead of returning an empty value.
+        CurrentFrame->CalleeRetVal = AnyValue();
+        returnFromCallee();
+        return;
+      }
+
+      // TODO: Give external handlers a chance to handle unrecognized inline
+      // asm before failing.
+      Handler.onUnrecognizedInstruction(CB);
+      setFailed();
+      return;
+    }
     ArrayRef<AnyValue> Args = CalleeArgs;
     if (Function *Oracle = getSpeculativeLoadOracle(CB)) {
+      checkVScaleRange(*Oracle);
+      if (hasProgramExited())
+        return;
       Args = Args.drop_front(3);
       for (auto [Arg, ArgVal] :
            zip_equal(Oracle->args(), MutableArrayRef(CalleeArgs).drop_front(3)))
         handleAttributes(Arg.getType(), ArgVal, AttributeSet(),
                          Arg.getAttributes());
+      if (hasProgramExited())
+        return;
       Callee = Oracle;
     }
     if (Callee->isIntrinsic()) {
@@ -2604,7 +2835,7 @@ public:
       returnFromCallee();
       return;
     } else if (Callee->isDeclaration()) {
-      CurrentFrame->CalleeRetVal = callLibFunc(CB, Callee, CalleeArgs);
+      CurrentFrame->CalleeRetVal = callExternalFunction(CB, Callee, CalleeArgs);
       returnFromCallee();
       return;
     } else {
@@ -2620,6 +2851,107 @@ public:
       CallStack.emplace_back(*Callee, &CB, CurrentFrame, Args, RetVal,
                              Ctx.getTLIImpl());
     }
+  }
+
+  bool prepareCalleeEntry(
+      Function *Callee, std::optional<AttributeList> CallSiteAttrs,
+      ArrayRef<Type *> ArgTypes, bool IsTailCall,
+      MutableArrayRef<AnyValue> CalleeArgs,
+      SmallVectorImpl<IntrusiveRefCntPtr<MemoryObject>> &ByValArgs) {
+    if (Callee) {
+      checkVScaleRange(*Callee);
+      if (hasProgramExited())
+        return false;
+    }
+
+    // TODO: handle initializes
+    if (Callee) {
+      // Copy byval arguments before marking caller stack objects inaccessible
+      // on tail calls.
+      for (auto [I, ArgTy] : enumerate(ArgTypes)) {
+        AnyValue &ArgVal = CalleeArgs[I];
+        AttributeSet AttrsAtCallSite =
+            CallSiteAttrs ? CallSiteAttrs->getParamAttrs(I) : AttributeSet();
+        AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
+
+        if (ArgTy->isPointerTy()) {
+          auto *ByValTyFromCallee = AttrsAtCallee.getByValType();
+          auto *ByValTy = CallSiteAttrs ? AttrsAtCallSite.getByValType()
+                                        : ByValTyFromCallee;
+          if (ByValTy != ByValTyFromCallee) {
+            reportImmediateUB()
+                << "Mismatched byval attribute between callee and callsite.";
+            return false;
+          }
+          if (ByValTy) {
+            if (ArgVal.isPoison()) {
+              reportImmediateUB() << "Invalid poison byval pointer argument.";
+              return false;
+            }
+
+            uint64_t Size = Ctx.getEffectiveTypeAllocSize(ByValTy);
+            MaybeAlign AllocAlign = AttrsAtCallSite.getAlignment();
+            // Ignore the alignment at the callsite when it is set on the
+            // callee.
+            if (MaybeAlign CalleeAlign = AttrsAtCallee.getAlignment())
+              AllocAlign = CalleeAlign;
+            if (!AllocAlign.has_value()) {
+              // If the alignment is not specified, we use the default ABI
+              // alignment. This is the default behavior of
+              // TargetLoweringBase::getByValTypeAlignment.
+              AllocAlign = DL.getABITypeAlign(ByValTy);
+            }
+            assert(I < Callee->arg_size() &&
+                   "Byval pointers cannot be passed via variadic arguments.");
+            if (Ctx.exceedsMaxObjectSize(Size,
+                                         ArgTy->getPointerAddressSpace())) {
+              reportImmediateUB()
+                  << "Byval argument with size that exceeds the maximum object "
+                     "size. Size: "
+                  << Size;
+              return false;
+            }
+            auto Obj = Ctx.allocate(
+                Size, AllocAlign->value(), Callee->getArg(I)->getName(),
+                ArgTy->getPointerAddressSpace(), MemInitKind::Uninitialized,
+                MemAllocKind::Stack);
+            if (!Obj) {
+              reportError()
+                  << "Insufficient stack space for byval pointer argument.";
+              return false;
+            }
+            if (auto [MO, Offset] = verifyMemAccess(
+                    ArgVal.asPointer(), Size,
+                    std::max(AllocAlign.value(),
+                             AttrsAtCallSite.getAlignment().valueOrOne()),
+                    /*IsStore=*/false);
+                MO)
+              copy(MO->getBytes().slice(Offset, Size), Obj->getBytes().begin());
+            else
+              return false;
+            ByValArgs.push_back(Obj);
+            ArgVal = Ctx.deriveFromMemoryObject(std::move(Obj));
+          }
+        }
+      }
+    }
+
+    if (IsTailCall) {
+      assert(CurrentFrame && "Expected a caller frame for tail call.");
+      setFrameStackInaccessible(*CurrentFrame, true);
+      CurrentFrame->HasInaccessibleStackObjects = true;
+    }
+
+    // Handle parameter attributes (Attributes from resolved callee should be
+    // applied if available).
+    for (auto [I, ArgTy] : enumerate(ArgTypes)) {
+      AttributeSet AttrsAtCallSite =
+          CallSiteAttrs ? CallSiteAttrs->getParamAttrs(I) : AttributeSet();
+      AttributeSet AttrsAtCallee =
+          Callee ? Callee->getAttributes().getParamAttrs(I) : AttributeSet();
+      handleAttributes(ArgTy, CalleeArgs[I], AttrsAtCallSite, AttrsAtCallee);
+    }
+    return !hasProgramExited();
   }
 
   void visitCallInst(CallInst &CI) { enterCall(CI); }
@@ -3098,6 +3430,16 @@ public:
       setFailed();
   }
 
+  void visitVAArgInst(VAArgInst &I) {
+    auto &VAPtr = getValue(I.getPointerOperand());
+    if (auto Res = Handler.onVAArg(I, VAPtr, *this)) {
+      setResult(I, *Res);
+      return;
+    }
+    Handler.onUnrecognizedInstruction(I);
+    setFailed();
+  }
+
   void visitInstruction(Instruction &I) {
     Handler.onUnrecognizedInstruction(I);
     setFailed();
@@ -3224,11 +3566,23 @@ public:
   ProgramExitInfo runMainLoop() {
     uint32_t MaxSteps = Ctx.getMaxSteps();
     uint32_t Steps = 0;
+    assert(
+        (EntryArgs.size() == EntryFunc.arg_size() ||
+         (EntryFunc.isVarArg() && EntryArgs.size() >= EntryFunc.arg_size())) &&
+        "Expected enough arguments to call the function.");
+    assert(!EntryFunc.isDeclaration() &&
+           "Entry function must be a definition.");
+    if (prepareCalleeEntry(&EntryFunc, /*CallSiteAttrs=*/std::nullopt,
+                           EntryFunc.getFunctionType()->params(),
+                           /*IsTailCall=*/false, EntryArgs, EntryByValArgs))
+      CallStack.emplace_back(EntryFunc, /*CallSite=*/nullptr,
+                             /*LastFrame=*/nullptr, EntryArgs, EntryRetVal,
+                             Ctx.getTLIImpl());
     while (!hasProgramExited() && !CallStack.empty()) {
       Frame &Top = CallStack.back();
       CurrentFrame = &Top;
       if (Top.State == FrameState::Entry) {
-        Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite);
+        Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite, *this);
       } else {
         assert(Top.State == FrameState::Pending &&
                "Expected to return from a callee.");
@@ -3269,18 +3623,25 @@ public:
       if (Top.State == FrameState::Exit) {
         assert((Top.Func.getReturnType()->isVoidTy() || !Top.RetVal.isNone()) &&
                "Expected return value to be set on function exit.");
-        Handler.onFunctionExit(Top.Func, Top.RetVal);
+        Handler.onFunctionExit(Top.Func, Top.RetVal, *this);
         // Free stack objects allocated in this frame.
         for (auto &Obj : Top.Allocas)
           Ctx.free(*Obj);
         CallStack.pop_back();
+        CurrentFrame = nullptr;
       } else {
         assert(Top.State == FrameState::Pending &&
                "Expected to enter a callee.");
       }
     }
-    if (!hasProgramExited())
-      requestProgramExit(ProgramExitInfo::ProgramExitKind::Returned);
+    if (!hasProgramExited()) {
+      EntryArgs.clear();
+      if (finishCalleeReturn(&EntryFunc, EntryFunc.getReturnType(),
+                             AttributeList(), EntryRetVal)) {
+        freeByValArgs(EntryByValArgs);
+        requestProgramExit(ProgramExitInfo::ProgramExitKind::Returned);
+      }
+    }
     return *getExitInfo();
   }
 };

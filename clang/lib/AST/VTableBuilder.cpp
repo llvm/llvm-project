@@ -82,11 +82,6 @@ private:
   /// are stored.
   const CXXRecordDecl *MostDerivedClass;
 
-  /// MostDerivedClassOffset - If we're building final overriders for a
-  /// construction vtable, this holds the offset from the layout class to the
-  /// most derived class.
-  const CharUnits MostDerivedClassOffset;
-
   /// LayoutClass - The class we're using for layout information. Will be
   /// different than the most derived class if the final overriders are for a
   /// construction vtable.
@@ -158,10 +153,9 @@ public:
 FinalOverriders::FinalOverriders(const CXXRecordDecl *MostDerivedClass,
                                  CharUnits MostDerivedClassOffset,
                                  const CXXRecordDecl *LayoutClass)
-  : MostDerivedClass(MostDerivedClass),
-  MostDerivedClassOffset(MostDerivedClassOffset), LayoutClass(LayoutClass),
-  Context(MostDerivedClass->getASTContext()),
-  MostDerivedClassLayout(Context.getASTRecordLayout(MostDerivedClass)) {
+    : MostDerivedClass(MostDerivedClass), LayoutClass(LayoutClass),
+      Context(MostDerivedClass->getASTContext()),
+      MostDerivedClassLayout(Context.getASTRecordLayout(MostDerivedClass)) {
 
   // Compute base offsets.
   SubobjectOffsetMapTy SubobjectOffsets;

@@ -15,6 +15,7 @@
 #include "MCTargetDesc/SPIRVBaseInfo.h"
 #include "MCTargetDesc/SPIRVMCTargetDesc.h"
 #include "SPIRV.h"
+#include "SPIRVCallLowering.h"
 #include "SPIRVGlobalRegistry.h"
 #include "SPIRVInstrInfo.h"
 #include "SPIRVRegisterInfo.h"
@@ -154,6 +155,10 @@ private:
   bool selectBitcast(Register ResVReg, SPIRVTypeInst ResType,
                      MachineInstr &I) const;
 
+  SPIRVTypeInst getSignedInterfacePointee(Register Ptr) const;
+  void castSignedness(Register Dst, Register Src, SPIRVTypeInst SrcTy,
+                      SPIRVTypeInst DstTy, MachineInstr &I) const;
+
   bool selectLoad(Register ResVReg, SPIRVTypeInst ResType,
                   MachineInstr &I) const;
   bool selectAtomicLoad(Register ResVReg, SPIRVTypeInst ResType,
@@ -167,6 +172,9 @@ private:
 
   bool selectMemOperation(Register ResVReg, MachineInstr &I) const;
   bool selectCopyMemory(MachineInstr &I) const;
+  bool selectSignednessCastingCopy(Register DstPtr, SPIRVTypeInst DstTy,
+                                   Register SrcPtr, SPIRVTypeInst SrcTy,
+                                   MachineInstr &I) const;
 
   bool selectAtomicRMW(Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I,
                        unsigned NewOpcode, unsigned NegateOpcode = 0) const;
@@ -347,9 +355,6 @@ private:
   bool selectTrunc(Register ResVReg, SPIRVTypeInst ResType,
                    MachineInstr &I) const;
 
-  bool selectSUCmp(Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I,
-                   bool IsSigned) const;
-
   bool selectIntToBool(Register IntReg, Register ResVReg, MachineInstr &I,
                        SPIRVTypeInst intTy, SPIRVTypeInst boolTy) const;
 
@@ -367,12 +372,22 @@ private:
                         MachineInstr &I) const;
   bool selectInsertElt(Register ResVReg, SPIRVTypeInst ResType,
                        MachineInstr &I) const;
+  Register clampVectorIndex(Register VecReg, Register IdxReg,
+                            MachineInstr &I) const;
   bool selectGEP(Register ResVReg, SPIRVTypeInst ResType,
                  MachineInstr &I) const;
 
   bool selectMaskedGather(Register ResVReg, SPIRVTypeInst ResType,
                           MachineInstr &I) const;
   bool selectMaskedScatter(MachineInstr &I) const;
+
+  SPIRVTypeInst getArbitraryFPType(SPIRVTypeInst IntType,
+                                   SPIRVTypeInst FloatType, int64_t Encoding,
+                                   MachineInstr &I) const;
+  bool selectConvertToArbitraryFP(Register ResVReg, SPIRVTypeInst ResType,
+                                  MachineInstr &I) const;
+  bool selectConvertFromArbitraryFP(Register ResVReg, SPIRVTypeInst ResType,
+                                    MachineInstr &I) const;
 
   bool diagnoseUnsupported(const MachineInstr &I, const Twine &Msg) const;
 
@@ -505,7 +520,7 @@ private:
   Register buildVectorSplat(Register ScalarReg, unsigned NumElts,
                             MachineInstr &I) const;
 
-  bool wrapIntoSpecConstantOp(MachineInstr &I,
+  bool wrapIntoSpecConstantOp(MachineInstr &I, SPIRVTypeInst ResType,
                               SmallVector<Register> &CompositeArgs) const;
 
   SPIRVTypeInst getUcharPtrType(MachineInstr &I,
@@ -696,6 +711,17 @@ static bool isConstReg(MachineRegisterInfo *MRI, MachineInstr *OpDef) {
     }
   }
   return true;
+}
+
+// A null pointer constant, possibly behind ASSIGN_TYPE or COPY.
+static bool isNullPtrConst(const MachineRegisterInfo *MRI, Register Reg) {
+  MachineInstr *Def = MRI->getVRegDef(Reg);
+  if (!Def)
+    return false;
+  Def = passCopy(Def, MRI);
+  return Def->getOpcode() == TargetOpcode::G_CONSTANT &&
+         MRI->getType(Def->getOperand(0).getReg()).isPointer() &&
+         Def->getOperand(1).getCImm()->isZero();
 }
 
 // Return true if the virtual register represents a constant
@@ -1120,10 +1146,6 @@ bool SPIRVInstructionSelector::spvSelect(Register ResVReg,
   case TargetOpcode::G_UMAX:
     return selectExtInst(ResVReg, ResType, I, CL::u_max, GL::UMax);
 
-  case TargetOpcode::G_SCMP:
-    return selectSUCmp(ResVReg, ResType, I, true);
-  case TargetOpcode::G_UCMP:
-    return selectSUCmp(ResVReg, ResType, I, false);
   case TargetOpcode::G_LROUND:
   case TargetOpcode::G_LLROUND: {
     Register regForLround =
@@ -2066,6 +2088,44 @@ static void addMemoryOperands(uint64_t Flags, MachineInstrBuilder &MIB) {
     MIB.addImm(SpvMemOp);
 }
 
+// Returns the pointee type of `Ptr` if it has signed integers, or null.
+SPIRVTypeInst
+SPIRVInstructionSelector::getSignedInterfacePointee(Register Ptr) const {
+  SPIRVTypeInst PointeeTy = GR.getPointeeType(GR.getSPIRVTypeForVReg(Ptr));
+  return PointeeTy && GR.hasSignedIntegers(PointeeTy) ? PointeeTy : nullptr;
+}
+
+void SPIRVInstructionSelector::castSignedness(Register Dst, Register Src,
+                                              SPIRVTypeInst SrcTy,
+                                              SPIRVTypeInst DstTy,
+                                              MachineInstr &I) const {
+  if (DstTy->getOpcode() != SPIRV::OpTypeArray) {
+    selectOpWithSrcs(Dst, DstTy, I, {Src}, SPIRV::OpBitcast);
+    return;
+  }
+  // OpBitcast does not take arrays.
+  MachineBasicBlock &BB = *I.getParent();
+  SPIRVTypeInst SrcEltTy =
+      GR.getSPIRVTypeForVReg(SrcTy->getOperand(1).getReg());
+  SPIRVTypeInst DstEltTy =
+      GR.getSPIRVTypeForVReg(DstTy->getOperand(1).getReg());
+  SmallVector<Register> Elts;
+  for (unsigned Idx = 0, E = getArrayComponentCount(MRI, DstTy); Idx != E;
+       ++Idx) {
+    Register Elt = createTempVReg(SrcEltTy);
+    BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpCompositeExtract))
+        .addDef(Elt)
+        .addUse(GR.getSPIRVTypeID(SrcEltTy))
+        .addUse(Src)
+        .addImm(Idx)
+        .constrainAllUses(TII, TRI, RBI);
+    Register CastElt = createTempVReg(DstEltTy);
+    castSignedness(CastElt, Elt, SrcEltTy, DstEltTy, I);
+    Elts.push_back(CastElt);
+  }
+  selectOpWithSrcs(Dst, DstTy, I, Elts, SPIRV::OpCompositeConstruct);
+}
+
 bool SPIRVInstructionSelector::selectLoad(Register ResVReg,
                                           SPIRVTypeInst ResType,
                                           MachineInstr &I) const {
@@ -2101,9 +2161,13 @@ bool SPIRVInstructionSelector::selectLoad(Register ResVReg,
       return selectAtomicLoad(ResVReg, ResType, I);
   }
 
+  SPIRVTypeInst SignedTy = getSignedInterfacePointee(Ptr);
+  Register LoadReg = ResVReg;
+  if (SignedTy)
+    LoadReg = createTempVReg(SignedTy);
   auto MIB = MIRBuilder.buildInstr(SPIRV::OpLoad)
-                 .addDef(ResVReg)
-                 .addUse(GR.getSPIRVTypeID(ResType))
+                 .addDef(LoadReg)
+                 .addUse(GR.getSPIRVTypeID(SignedTy ? SignedTy : ResType))
                  .addUse(Ptr);
   if (!I.getNumMemOperands()) {
     assert(I.getOpcode() == TargetOpcode::G_INTRINSIC_W_SIDE_EFFECTS ||
@@ -2114,6 +2178,8 @@ bool SPIRVInstructionSelector::selectLoad(Register ResVReg,
     addMemoryOperands(*I.memoperands_begin(), MIB, MIRBuilder, GR);
   }
   MIB.constrainAllUses(TII, TRI, RBI);
+  if (SignedTy)
+    castSignedness(ResVReg, LoadReg, SignedTy, ResType, I);
   return true;
 }
 
@@ -2299,8 +2365,7 @@ bool SPIRVInstructionSelector::selectStore(MachineInstr &I) const {
 
   SPIRVTypeInst PointeeTy = GR.getPointeeType(GR.getSPIRVTypeForVReg(Ptr));
   SPIRVTypeInst StoreTy = GR.getSPIRVTypeForVReg(StoreVal);
-  if (PointeeTy && PointeeTy->getOpcode() == SPIRV::OpTypeVectorIdEXT &&
-      StoreTy->getOpcode() != SPIRV::OpTypeVectorIdEXT &&
+  if (PointeeTy && isVectorType(PointeeTy) && !isVectorType(StoreTy) &&
       GR.getScalarOrVectorComponentCount(PointeeTy) == 1) {
     MachineInstr *StoreValDef = getVRegDef(*MRI, StoreVal);
     Register Reg = StoreValDef->getOperand(0).getReg();
@@ -2329,6 +2394,12 @@ bool SPIRVInstructionSelector::selectStore(MachineInstr &I) const {
       PtrSC == SPIRV::StorageClass::PushConstant)
     return diagnoseUnsupported(
         I, "store into a read-only SPIR-V storage class is not allowed");
+
+  if (SPIRVTypeInst SignedTy = getSignedInterfacePointee(Ptr)) {
+    Register SignedVal = createTempVReg(SignedTy);
+    castSignedness(SignedVal, StoreVal, StoreTy, SignedTy, I);
+    StoreVal = SignedVal;
+  }
 
   MachineIRBuilder MIRBuilder(I);
   auto MIB = MIRBuilder.buildInstr(SPIRV::OpStore).addUse(Ptr).addUse(StoreVal);
@@ -2477,6 +2548,100 @@ bool SPIRVInstructionSelector::selectMaskedScatter(MachineInstr &I) const {
   return true;
 }
 
+// Returns the encoded floating-point type that has the shape of IntType, or
+// null if Encoding or the operand types are not supported.
+SPIRVTypeInst SPIRVInstructionSelector::getArbitraryFPType(
+    SPIRVTypeInst IntType, SPIRVTypeInst FloatType, int64_t Encoding,
+    MachineInstr &I) const {
+  if (Encoding != SPIRV::FPEncoding::Float8E4M3EXT &&
+      Encoding != SPIRV::FPEncoding::Float8E5M2EXT) {
+    diagnoseUnsupported(I, "unsupported floating-point encoding " +
+                               Twine(Encoding));
+    return nullptr;
+  }
+  SPIRVTypeInst IntScalarType = GR.getScalarOrVectorComponentType(IntType);
+  SPIRVTypeInst FloatScalarType = GR.getScalarOrVectorComponentType(FloatType);
+  if (!IntScalarType || IntScalarType->getOpcode() != SPIRV::OpTypeInt ||
+      IntScalarType->getOperand(1).getImm() != 8 || !FloatScalarType ||
+      FloatScalarType->getOpcode() != SPIRV::OpTypeFloat ||
+      GR.getScalarOrVectorComponentCount(IntType) !=
+          GR.getScalarOrVectorComponentCount(FloatType)) {
+    diagnoseUnsupported(I, "unsupported operand types of an 8-bit "
+                           "floating-point conversion");
+    return nullptr;
+  }
+  return GR.getOrCreateSPIRVEncodedFloatType(
+      IntType, static_cast<SPIRV::FPEncoding::FPEncoding>(Encoding), I, TII);
+}
+
+bool SPIRVInstructionSelector::selectConvertToArbitraryFP(
+    Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I) const {
+  // Operands: result, intrinsic ID, source, FPEncoding, FPRoundingMode,
+  // saturation.
+  Register SrcReg = I.getOperand(2).getReg();
+  int64_t RoundingMode = I.getOperand(4).getImm();
+  bool Saturate = I.getOperand(5).getImm() != 0;
+  SPIRVTypeInst FP8Type = getArbitraryFPType(
+      ResType, GR.getSPIRVTypeForVReg(SrcReg), I.getOperand(3).getImm(), I);
+  if (!FP8Type)
+    return false;
+  if (RoundingMode < SPIRV::FPRoundingMode::RTE ||
+      RoundingMode > SPIRV::FPRoundingMode::RTN)
+    return diagnoseUnsupported(I, "unsupported rounding mode " +
+                                      Twine(RoundingMode));
+  // Round to nearest even is the default for conversions to 8-bit floats.
+  bool NeedsRoundingMode = RoundingMode != SPIRV::FPRoundingMode::RTE;
+  if (NeedsRoundingMode && STI.isShader())
+    return diagnoseUnsupported(
+        I, "rounding modes other than round to nearest even are not "
+           "supported for 8-bit floating-point conversions in shaders");
+
+  MachineBasicBlock &BB = *I.getParent();
+  Register ConvReg = createVirtualRegister(FP8Type, &GR, MRI, *I.getMF());
+  BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpFConvert))
+      .addDef(ConvReg)
+      .addUse(GR.getSPIRVTypeID(FP8Type))
+      .addUse(SrcReg)
+      .constrainAllUses(TII, TRI, RBI);
+  if (Saturate)
+    buildOpDecorate(
+        ConvReg, I, TII,
+        SPIRV::Decoration::SaturatedToLargestFloat8NormalConversionEXT, {});
+  if (NeedsRoundingMode)
+    buildOpDecorate(ConvReg, I, TII, SPIRV::Decoration::FPRoundingMode,
+                    {static_cast<uint32_t>(RoundingMode)});
+  BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpBitcast))
+      .addDef(ResVReg)
+      .addUse(GR.getSPIRVTypeID(ResType))
+      .addUse(ConvReg)
+      .constrainAllUses(TII, TRI, RBI);
+  return true;
+}
+
+bool SPIRVInstructionSelector::selectConvertFromArbitraryFP(
+    Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I) const {
+  // Operands: result, intrinsic ID, source, FPEncoding.
+  Register SrcReg = I.getOperand(2).getReg();
+  SPIRVTypeInst FP8Type = getArbitraryFPType(
+      GR.getSPIRVTypeForVReg(SrcReg), ResType, I.getOperand(3).getImm(), I);
+  if (!FP8Type)
+    return false;
+
+  MachineBasicBlock &BB = *I.getParent();
+  Register CastReg = createVirtualRegister(FP8Type, &GR, MRI, *I.getMF());
+  BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpBitcast))
+      .addDef(CastReg)
+      .addUse(GR.getSPIRVTypeID(FP8Type))
+      .addUse(SrcReg)
+      .constrainAllUses(TII, TRI, RBI);
+  BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpFConvert))
+      .addDef(ResVReg)
+      .addUse(GR.getSPIRVTypeID(ResType))
+      .addUse(CastReg)
+      .constrainAllUses(TII, TRI, RBI);
+  return true;
+}
+
 bool SPIRVInstructionSelector::diagnoseUnsupported(const MachineInstr &I,
                                                    const Twine &Msg) const {
   const Function &F = I.getMF()->getFunction();
@@ -2521,14 +2686,21 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
   Register SrcReg = I.getOperand(1).getReg();
   const bool IsLogical = STI.isLogicalSPIRV();
   if (IsLogical) {
-    SPIRVTypeInst DstTy = GR.getSPIRVTypeForVReg(DstReg);
-    SPIRVTypeInst SrcTy = GR.getSPIRVTypeForVReg(SrcReg);
-    if (GR.getPointeeType(DstTy) != GR.getPointeeType(SrcTy))
+    SPIRVTypeInst PointeeTy = GR.getPointeeType(GR.getSPIRVTypeForVReg(DstReg));
+    SPIRVTypeInst SrcPointeeTy =
+        GR.getPointeeType(GR.getSPIRVTypeForVReg(SrcReg));
+    const Type *LLVMPointeeTy = GR.getTypeForSPIRVType(PointeeTy);
+    const bool IsDstSigned = GR.hasSignedIntegers(PointeeTy);
+    const bool IsSrcSigned = GR.hasSignedIntegers(SrcPointeeTy);
+    // Signed types are not cached and share their LLVM type with their unsigned
+    // version, so a signed copy may have distinct types of one LLVM type. Other
+    // such pairs differ in more than signedness, such as explicit layout.
+    if (PointeeTy != SrcPointeeTy &&
+        ((!IsDstSigned && !IsSrcSigned) ||
+         LLVMPointeeTy != GR.getTypeForSPIRVType(SrcPointeeTy)))
       return diagnoseUnsupported(
           I, "OpCopyMemory requires operands to have the same type");
     uint64_t CopySize = getIConstVal(I.getOperand(2).getReg(), MRI);
-    SPIRVTypeInst PointeeTy = GR.getPointeeType(DstTy);
-    const Type *LLVMPointeeTy = GR.getTypeForSPIRVType(PointeeTy);
     if (!LLVMPointeeTy)
       return diagnoseUnsupported(
           I, "Unable to determine pointee type size for OpCopyMemory");
@@ -2536,6 +2708,9 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
     if (CopySize != DL.getTypeStoreSize(const_cast<Type *>(LLVMPointeeTy)))
       return diagnoseUnsupported(
           I, "OpCopyMemory requires the size to match the pointee type size");
+    if (IsDstSigned != IsSrcSigned)
+      return selectSignednessCastingCopy(DstReg, PointeeTy, SrcReg,
+                                         SrcPointeeTy, I);
   }
 
   const unsigned Opcode =
@@ -2567,6 +2742,32 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
     }
   }
   MIB.constrainAllUses(TII, TRI, RBI);
+  return true;
+}
+
+// OpCopyMemory requires identical types, so copies between signed and unsigned
+// memory go through a value instead.
+bool SPIRVInstructionSelector::selectSignednessCastingCopy(
+    Register DstPtr, SPIRVTypeInst DstTy, Register SrcPtr, SPIRVTypeInst SrcTy,
+    MachineInstr &I) const {
+  MachineIRBuilder MIRBuilder(I);
+  Register Val = createTempVReg(SrcTy);
+  auto Load = MIRBuilder.buildInstr(SPIRV::OpLoad)
+                  .addDef(Val)
+                  .addUse(GR.getSPIRVTypeID(SrcTy))
+                  .addUse(SrcPtr);
+  if (I.getNumMemOperands() == 2)
+    addMemoryOperands(*std::next(I.memoperands_begin()), Load, MIRBuilder, GR);
+  Load.constrainAllUses(TII, TRI, RBI);
+
+  Register CastVal = createTempVReg(DstTy);
+  castSignedness(CastVal, Val, SrcTy, DstTy, I);
+
+  auto Store =
+      MIRBuilder.buildInstr(SPIRV::OpStore).addUse(DstPtr).addUse(CastVal);
+  if (I.getNumMemOperands() == 2)
+    addMemoryOperands(*I.memoperands_begin(), Store, MIRBuilder, GR);
+  Store.constrainAllUses(TII, TRI, RBI);
   return true;
 }
 
@@ -2966,12 +3167,17 @@ bool SPIRVInstructionSelector::selectAddrSpaceCast(Register ResVReg,
   SPIRV::StorageClass::StorageClass DstSC = GR.getPointerStorageClass(ResType);
 
   if (isASCastInGVar(MRI, ResVReg)) {
+    // Generic casts do not apply within CodeSectionINTEL or to storage classes
+    // that Generic does not overload.
+    bool IsFunPtrBitcast = SrcSC == SPIRV::StorageClass::CodeSectionINTEL &&
+                           DstSC != SPIRV::StorageClass::Generic &&
+                           (DstSC == SrcSC || !isGenericCastablePtr(DstSC));
     // AddrSpaceCast uses within OpVariable and OpConstantComposite instructions
     // are expressed by OpSpecConstantOp with an Opcode.
     // TODO: maybe insert a check whether the Kernel capability was declared and
     // so PtrCastToGeneric/GenericCastToPtr are available.
     unsigned SpecOpcode = [&]() -> unsigned {
-      if (SrcSC == SPIRV::StorageClass::CodeSectionINTEL)
+      if (IsFunPtrBitcast)
         return static_cast<uint32_t>(SPIRV::Opcode::Bitcast);
       if (DstSC == SPIRV::StorageClass::Generic && isGenericCastablePtr(SrcSC))
         return static_cast<uint32_t>(SPIRV::Opcode::PtrCastToGeneric);
@@ -2987,8 +3193,7 @@ bool SPIRVInstructionSelector::selectAddrSpaceCast(Register ResVReg,
     // too, but only if a cast is emitted below.
     bool ViaGeneric =
         isGenericCastablePtr(SrcSC) && isGenericCastablePtr(DstSC);
-    if (SrcSC != SPIRV::StorageClass::CodeSectionINTEL &&
-        (SpecOpcode || ViaGeneric)) {
+    if (!IsFunPtrBitcast && (SpecOpcode || ViaGeneric)) {
       SrcPtr = bitcastConstPtrToI8(I, SrcPtr);
       SrcPtrTy = GR.getSPIRVTypeForVReg(SrcPtr);
     }
@@ -4954,60 +5159,6 @@ bool SPIRVInstructionSelector::selectExt(Register ResVReg,
   return selectUnOp(ResVReg, ResType, I, Opcode);
 }
 
-bool SPIRVInstructionSelector::selectSUCmp(Register ResVReg,
-                                           SPIRVTypeInst ResType,
-                                           MachineInstr &I,
-                                           bool IsSigned) const {
-  MachineBasicBlock &BB = *I.getParent();
-  // Ensure we have bool.
-  SPIRVTypeInst BoolType = GR.getOrCreateSPIRVBoolType(I, TII);
-  unsigned N = GR.getScalarOrVectorComponentCount(ResType);
-  if (N > 1 || (ResType->getOpcode() == SPIRV::OpTypeVectorIdEXT &&
-                STI.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector)))
-    BoolType = GR.getOrCreateSPIRVVectorType(BoolType, N, I, TII);
-  Register BoolTypeReg = GR.getSPIRVTypeID(BoolType);
-  // Build less-than-equal and less-than.
-  Register IsLessEqReg = createTempVReg(BoolType);
-  BuildMI(BB, I, I.getDebugLoc(),
-          TII.get(IsSigned ? SPIRV::OpSLessThanEqual : SPIRV::OpULessThanEqual))
-      .addDef(IsLessEqReg)
-      .addUse(BoolTypeReg)
-      .addUse(I.getOperand(1).getReg())
-      .addUse(I.getOperand(2).getReg())
-      .constrainAllUses(TII, TRI, RBI);
-  Register IsLessReg = createTempVReg(BoolType);
-  BuildMI(BB, I, I.getDebugLoc(),
-          TII.get(IsSigned ? SPIRV::OpSLessThan : SPIRV::OpULessThan))
-      .addDef(IsLessReg)
-      .addUse(BoolTypeReg)
-      .addUse(I.getOperand(1).getReg())
-      .addUse(I.getOperand(2).getReg())
-      .constrainAllUses(TII, TRI, RBI);
-  // Build selects.
-  Register ResTypeReg = GR.getSPIRVTypeID(ResType);
-  Register NegOneOrZeroReg = createTempVReg(ResType);
-  unsigned SelectOpcode =
-      (N > 1 || (ResType->getOpcode() == SPIRV::OpTypeVectorIdEXT &&
-                 STI.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector)))
-          ? SPIRV::OpSelectVIVCond
-          : SPIRV::OpSelectSISCond;
-  BuildMI(BB, I, I.getDebugLoc(), TII.get(SelectOpcode))
-      .addDef(NegOneOrZeroReg)
-      .addUse(ResTypeReg)
-      .addUse(IsLessReg)
-      .addUse(buildOnesVal(true, ResType, I)) // -1
-      .addUse(buildZerosVal(ResType, I))
-      .constrainAllUses(TII, TRI, RBI);
-  BuildMI(BB, I, I.getDebugLoc(), TII.get(SelectOpcode))
-      .addDef(ResVReg)
-      .addUse(ResTypeReg)
-      .addUse(IsLessEqReg)
-      .addUse(NegOneOrZeroReg) // -1 or 0
-      .addUse(buildOnesVal(false, ResType, I))
-      .constrainAllUses(TII, TRI, RBI);
-  return true;
-}
-
 bool SPIRVInstructionSelector::selectIntToBool(Register IntReg,
                                                Register ResVReg,
                                                MachineInstr &I,
@@ -5061,7 +5212,7 @@ bool SPIRVInstructionSelector::selectConst(Register ResVReg,
     MachineBasicBlock &DepMBB = I.getMF()->front();
     MachineIRBuilder MIRBuilder(DepMBB, DepMBB.getFirstNonPHI());
     Reg = GR.getOrCreateConstNullPtr(MIRBuilder, ResType);
-  } else if (TpOpcode == SPIRV::OpTypeVectorIdEXT) {
+  } else if (isVectorType(ResType)) {
     // We ended up here coming from a splat on a <1 x T> type, which
     // IRTranslator translated into a scalar, so we have to restore the
     // vectorness.
@@ -5135,18 +5286,49 @@ bool SPIRVInstructionSelector::selectExtractVal(Register ResVReg,
   return true;
 }
 
+// An out-of-range index is poison in LLVM IR, but undefined behavior for
+// OpVectorExtractDynamic and OpVectorInsertDynamic, so clamp it to the last
+// component unless every value of the index type is in range. A poison index
+// is undefined behavior too, so freeze it first when SPV_KHR_poison_freeze is
+// available.
+Register SPIRVInstructionSelector::clampVectorIndex(Register VecReg,
+                                                    Register IdxReg,
+                                                    MachineInstr &I) const {
+  SPIRVTypeInst IdxType = GR.getSPIRVTypeForVReg(IdxReg);
+  if (STI.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
+    Register FrozenReg = MRI->createVirtualRegister(GR.getRegClass(IdxType));
+    selectOpWithSrcs(FrozenReg, IdxType, I, {IdxReg}, SPIRV::OpFreezeKHR);
+    IdxReg = FrozenReg;
+  }
+  unsigned NumElts =
+      GR.getScalarOrVectorComponentCount(GR.getSPIRVTypeForVReg(VecReg));
+  if (!isUIntN(GR.getScalarOrVectorBitWidth(IdxType), NumElts))
+    return IdxReg;
+  Register MaxIdxReg = GR.getOrCreateConstInt(NumElts - 1, I, IdxType, TII);
+  Register ClampedReg = MRI->createVirtualRegister(GR.getRegClass(IdxType));
+  if (!selectExtInst(ClampedReg, IdxType, I, CL::u_min, GL::UMin,
+                     /*setMIFlags=*/false, /*useMISrc=*/false,
+                     {IdxReg, MaxIdxReg}))
+    return Register();
+  return ClampedReg;
+}
+
 bool SPIRVInstructionSelector::selectInsertElt(Register ResVReg,
                                                SPIRVTypeInst ResType,
                                                MachineInstr &I) const {
   if (getImm(I.getOperand(4), MRI))
     return selectInsertVal(ResVReg, ResType, I);
+  Register IdxReg =
+      clampVectorIndex(I.getOperand(2).getReg(), I.getOperand(4).getReg(), I);
+  if (!IdxReg.isValid())
+    return false;
   MachineBasicBlock &BB = *I.getParent();
   BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpVectorInsertDynamic))
       .addDef(ResVReg)
       .addUse(GR.getSPIRVTypeID(ResType))
       .addUse(I.getOperand(2).getReg())
       .addUse(I.getOperand(3).getReg())
-      .addUse(I.getOperand(4).getReg())
+      .addUse(IdxReg)
       .constrainAllUses(TII, TRI, RBI);
   return true;
 }
@@ -5156,12 +5338,16 @@ bool SPIRVInstructionSelector::selectExtractElt(Register ResVReg,
                                                 MachineInstr &I) const {
   if (getImm(I.getOperand(3), MRI))
     return selectExtractVal(ResVReg, ResType, I);
+  Register IdxReg =
+      clampVectorIndex(I.getOperand(2).getReg(), I.getOperand(3).getReg(), I);
+  if (!IdxReg.isValid())
+    return false;
   MachineBasicBlock &BB = *I.getParent();
   BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpVectorExtractDynamic))
       .addDef(ResVReg)
       .addUse(GR.getSPIRVTypeID(ResType))
       .addUse(I.getOperand(2).getReg())
-      .addUse(I.getOperand(3).getReg())
+      .addUse(IdxReg)
       .constrainAllUses(TII, TRI, RBI);
   return true;
 }
@@ -5290,7 +5476,8 @@ bool SPIRVInstructionSelector::selectGEP(Register ResVReg,
 
 // Maybe wrap a value into OpSpecConstantOp
 bool SPIRVInstructionSelector::wrapIntoSpecConstantOp(
-    MachineInstr &I, SmallVector<Register> &CompositeArgs) const {
+    MachineInstr &I, SPIRVTypeInst ResType,
+    SmallVector<Register> &CompositeArgs) const {
   unsigned Lim = I.getNumExplicitOperands();
   for (unsigned i = I.getNumExplicitDefs() + 1; i < Lim; ++i) {
     Register OpReg = I.getOperand(i).getReg();
@@ -5305,18 +5492,33 @@ bool SPIRVInstructionSelector::wrapIntoSpecConstantOp(
       CompositeArgs.push_back(OpReg);
       continue;
     }
-    MachineFunction *MF = I.getMF();
-    Register WrapReg = GR.find(OpDefine, MF);
-    if (WrapReg.isValid()) {
-      CompositeArgs.push_back(WrapReg);
-      continue;
-    }
     SPIRVTypeInst WrapType = OpType;
+    // A function pointer takes the type of the member it initializes.
     if (OpType->getOpcode() == SPIRV::OpTypePointer &&
         GR.getPointerStorageClass(OpType) ==
             SPIRV::StorageClass::CodeSectionINTEL) {
-      WrapType = GR.changePointerStorageClass(OpType,
-                                              SPIRV::StorageClass::Function, I);
+      const MachineInstr *MemberTypes = ResType;
+      unsigned MemberIdx = ResType->getOpcode() == SPIRV::OpTypeStruct
+                               ? i - I.getNumExplicitDefs()
+                               : 1;
+      // Members past the word count limit are in OpTypeStructContinuedINTEL.
+      while (MemberIdx >= MemberTypes->getNumOperands()) {
+        MemberIdx -= MemberTypes->getNumOperands();
+        MemberTypes = MemberTypes->getNextNode();
+      }
+      WrapType =
+          GR.getSPIRVTypeForVReg(MemberTypes->getOperand(MemberIdx).getReg());
+      if (WrapType == OpType) {
+        CompositeArgs.push_back(OpReg);
+        continue;
+      }
+    }
+    MachineFunction *MF = I.getMF();
+    Register WrapReg = GR.find(OpDefine, MF);
+    // A function pointer wrapper may be typed for another member.
+    if (WrapReg.isValid() && GR.getSPIRVTypeForVReg(WrapReg) == WrapType) {
+      CompositeArgs.push_back(WrapReg);
+      continue;
     }
     WrapReg = createTempVReg(WrapType);
     CompositeArgs.push_back(WrapReg);
@@ -5476,8 +5678,22 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
 
     // skip type MD node we already used when generated assign.type for this
     if (!IsNull) {
-      if (!wrapIntoSpecConstantOp(I, CompositeArgs))
+      if (!wrapIntoSpecConstantOp(I, ResType, CompositeArgs))
         return false;
+      // All nulls of an address space share one constant, typed for one use.
+      // A null element takes the element type of the array or vector instead.
+      if (ResType->getOpcode() == SPIRV::OpTypeArray ||
+          ResType->getOpcode() == SPIRV::OpTypeVector) {
+        SPIRVTypeInst ElemType =
+            GR.getSPIRVTypeForVReg(ResType->getOperand(1).getReg());
+        if (ElemType && ElemType->getOpcode() == SPIRV::OpTypePointer) {
+          MachineIRBuilder MIR(I);
+          for (Register &Arg : CompositeArgs)
+            if (GR.getSPIRVTypeForVReg(Arg) != ElemType &&
+                isNullPtrConst(MRI, Arg))
+              Arg = GR.getOrCreateConstNullPtr(MIR, ElemType);
+        }
+      }
       std::function<bool(Register)> HasSpecConstOperand =
           [&](Register Reg) -> bool {
         MachineInstr *Def = MRI->getVRegDef(Reg);
@@ -5545,8 +5761,11 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     MIB.constrainAllUses(TII, TRI, RBI);
     return true;
   }
+  // Merges are terminators and must follow all intervening instructions,
+  // including debug values.
   case Intrinsic::spv_loop_merge: {
-    auto MIB = BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpLoopMerge));
+    auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
+                       TII.get(SPIRV::OpLoopMerge));
     for (unsigned i = 1; i < I.getNumExplicitOperands(); ++i) {
       if (I.getOperand(i).isMBB())
         MIB.addMBB(I.getOperand(i).getMBB());
@@ -5557,16 +5776,16 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     return true;
   }
   case Intrinsic::spv_loop_control_intel: {
-    auto MIB =
-        BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpLoopControlINTEL));
+    auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
+                       TII.get(SPIRV::OpLoopControlINTEL));
     for (unsigned J = 1; J < I.getNumExplicitOperands(); ++J)
       MIB.addImm(foldImm(I.getOperand(J), MRI));
     MIB.constrainAllUses(TII, TRI, RBI);
     return true;
   }
   case Intrinsic::spv_selection_merge: {
-    auto MIB =
-        BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpSelectionMerge));
+    auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
+                       TII.get(SPIRV::OpSelectionMerge));
     assert(I.getOperand(1).isMBB() &&
            "operand 1 to spv_selection_merge must be a basic block");
     MIB.addMBB(I.getOperand(1).getMBB());
@@ -5997,6 +6216,10 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
         I, "llvm.masked.scatter requires SPV_INTEL_masked_gather_scatter");
   case Intrinsic::sincospi:
     return selectSincospi(ResVReg, I);
+  case Intrinsic::spv_convert_to_arbitrary_fp:
+    return selectConvertToArbitraryFP(ResVReg, ResType, I);
+  case Intrinsic::spv_convert_from_arbitrary_fp:
+    return selectConvertFromArbitraryFP(ResVReg, ResType, I);
   case Intrinsic::returnaddress:
   case Intrinsic::frameaddress: {
     // SPIR-V does not have a stack or return address. Lower to null.
@@ -7510,27 +7733,43 @@ bool SPIRVInstructionSelector::selectGlobalValue(
           GVFun ? SPIRV::StorageClass::CodeSectionINTEL
                 : addressSpaceToStorageClass(GV->getAddressSpace(), STI));
       if (GVFun) {
+        // The function pointer constant must point to the exact type of its
+        // OpFunction, which uses the deduced pointee types of pointer
+        // arguments. Its uses were typed before those were known, so cast it
+        // to the type they expect if it differs.
+        SPIRVTypeInst FunPtrType = GR.getOrCreateSPIRVPointerType(
+            getOrCreateSPIRVFunctionType(*GVFun, &GR, MIRBuilder), MIRBuilder,
+            SPIRV::StorageClass::CodeSectionINTEL);
+        Register FunPtrTypeReg = GR.getSPIRVTypeID(FunPtrType);
+        Register FunPtrReg =
+            FunPtrType == ResType ? ResVReg : createTempVReg(FunPtrType);
         // References to a function via function pointers generate virtual
         // registers without a definition. We will resolve it later, during
         // module analysis stage.
-        Register ResTypeReg = GR.getSPIRVTypeID(ResType);
-        Register FuncVReg = createTempVReg(ResType);
+        Register FuncVReg = createTempVReg(FunPtrType);
         MachineInstrBuilder MIB1 =
             BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpUndef))
                 .addDef(FuncVReg)
-                .addUse(ResTypeReg);
+                .addUse(FunPtrTypeReg);
         MachineInstrBuilder MIB2 =
             BuildMI(BB, I, I.getDebugLoc(),
                     TII.get(SPIRV::OpConstantFunctionPointerINTEL))
-                .addDef(ResVReg)
-                .addUse(ResTypeReg)
+                .addDef(FunPtrReg)
+                .addUse(FunPtrTypeReg)
                 .addUse(FuncVReg);
-        GR.add(ConstVal, MIB2);
         // mapping the function pointer to the used Function
         GR.recordFunctionPointer(&MIB2.getInstr()->getOperand(2), GVFun);
-        GR.assignSPIRVTypeToVReg(ResType, ResVReg, *GR.CurMF);
         MIB1.constrainAllUses(TII, TRI, RBI);
         MIB2.constrainAllUses(TII, TRI, RBI);
+        MachineInstrBuilder MIB = MIB2;
+        if (FunPtrReg != ResVReg) {
+          MIB = buildSpecConstantOp(
+              I, ResVReg, FunPtrReg, GR.getSPIRVTypeID(ResType),
+              static_cast<uint32_t>(SPIRV::Opcode::Bitcast));
+          MIB.constrainAllUses(TII, TRI, RBI);
+        }
+        GR.add(ConstVal, MIB);
+        GR.assignSPIRVTypeToVReg(ResType, ResVReg, *GR.CurMF);
         return true;
       }
       MachineInstrBuilder MIB3 =
@@ -7551,7 +7790,7 @@ bool SPIRVInstructionSelector::selectGlobalValue(
 
   // Skip empty declaration for GVs with initializers till we get the decl with
   // passed initializer.
-  if (hasInitializer(GlobalVar) && !Init)
+  if (hasInitializer(GlobalVar, STI) && !Init)
     return true;
 
   const std::optional<SPIRV::LinkageType::LinkageType> LnkType =
@@ -7563,8 +7802,11 @@ bool SPIRVInstructionSelector::selectGlobalValue(
   const unsigned AddrSpace = GV->getAddressSpace();
   SPIRV::StorageClass::StorageClass StorageClass =
       addressSpaceToStorageClass(AddrSpace, STI);
+  // Rebuilding the type from the LLVM type would make it unsigned.
   SPIRVTypeInst ResType =
-      GR.getOrCreateSPIRVPointerType(GVType, I, StorageClass);
+      isSignedInterfaceVariable(*GlobalVar, STI)
+          ? GR.getSPIRVTypeForVReg(ResVReg)
+          : GR.getOrCreateSPIRVPointerType(GVType, I, StorageClass);
   Register Reg = GR.buildGlobalVariable(
       ResVReg, ResType, GlobalIdent, GV, StorageClass, Init,
       GlobalVar->isConstant(), LnkType, MIRBuilder, true);

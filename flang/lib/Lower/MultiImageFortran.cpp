@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "flang/Lower/MultiImageFortran.h"
+#include "flang/Evaluate/tools.h"
 #include "flang/Lower/AbstractConverter.h"
 #include "flang/Lower/ConvertExprToHLFIR.h"
 #include "flang/Lower/Support/Utils.h"
@@ -504,9 +505,32 @@ mlir::Value Fortran::lower::genAllocateCoarray(
   return stat;
 }
 
+/// Does any cobound of \p sym reference a variable or a function? Such
+/// cobounds are determined on entry to the procedure or BLOCK construct
+/// (F2023 8.5.6.3 p3) and cannot be evaluated at program startup.
+static bool
+hasCoboundsReferencingSymbols(const Fortran::semantics::Symbol &sym) {
+  const auto *object =
+      sym.GetUltimate().detailsIf<Fortran::semantics::ObjectEntityDetails>();
+  if (!object)
+    return false;
+  auto referencesSymbols = [](const Fortran::semantics::Bound &bound) {
+    const auto &expr = bound.GetExplicit();
+    return expr && !Fortran::evaluate::CollectSymbols(*expr).empty();
+  };
+  return llvm::any_of(object->coshape(),
+                      [&](const Fortran::semantics::ShapeSpec &spec) {
+                        return referencesSymbols(spec.lbound()) ||
+                               referencesSymbols(spec.ubound());
+                      });
+}
+
 void Fortran::lower::genAllocateNonAllocatableSaveCoarray(
     Fortran::lower::AbstractConverter &converter, mlir::Location loc,
     const semantics::Symbol &sym, mlir::Value addr) {
+  if (hasCoboundsReferencingSymbols(sym))
+    TODO(loc, "coarray: SAVE coarray with cobounds referencing variables or "
+              "functions");
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
   mlir::ModuleOp mod = builder.getModule();
   mlir::IRMapping mapping;

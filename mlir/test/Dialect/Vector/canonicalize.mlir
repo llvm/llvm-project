@@ -182,6 +182,54 @@ func.func @extract_scalar_poison_idx_non_cst(%a: vector<4x5xf32>) -> f32 {
 
 // -----
 
+// Dynamic poison index (-1) folded in-place when extracting from
+// vector.from_elements must fold to ub.poison rather than indexing -1.
+
+// CHECK-LABEL: @extract_scalar_poison_idx_from_elements
+func.func @extract_scalar_poison_idx_from_elements(%a: f32, %b: f32) -> f32 {
+  // CHECK-NEXT: %[[UB:.*]] = ub.poison : f32
+  //  CHECK-NOT: vector.extract
+  // CHECK-NEXT: return %[[UB]] : f32
+  %v = vector.from_elements %a, %b : vector<2xf32>
+  %c_neg_1 = arith.constant -1 : index
+  %0 = vector.extract %v[%c_neg_1] : f32 from vector<2xf32>
+  return %0 : f32
+}
+
+// -----
+
+// Dynamic poison index (-1) folded in-place when extracting from a dense
+// constant must fold to ub.poison rather than reading out-of-bounds.
+
+// CHECK-LABEL: @extract_scalar_poison_idx_dense_src
+func.func @extract_scalar_poison_idx_dense_src() -> f32 {
+  // CHECK-NEXT: %[[UB:.*]] = ub.poison : f32
+  //  CHECK-NOT: vector.extract
+  // CHECK-NEXT: return %[[UB]] : f32
+  %v = arith.constant dense<[1.0, 2.0]> : vector<2xf32>
+  %c_neg_1 = arith.constant -1 : index
+  %0 = vector.extract %v[%c_neg_1] : f32 from vector<2xf32>
+  return %0 : f32
+}
+
+// -----
+
+// Dynamic poison index (-1) folded in-place when extracting from a broadcast
+// with a unit dimension must fold to ub.poison rather than replacing -1 with 0.
+
+// CHECK-LABEL: @extract_vector_poison_idx_broadcast
+func.func @extract_vector_poison_idx_broadcast(%a: vector<1x4xf32>) -> vector<4xf32> {
+  // CHECK-NEXT: %[[UB:.*]] = ub.poison : vector<4xf32>
+  //  CHECK-NOT: vector.extract
+  // CHECK-NEXT: return %[[UB]] : vector<4xf32>
+  %b = vector.broadcast %a : vector<1x4xf32> to vector<2x1x4xf32>
+  %c_neg_1 = arith.constant -1 : index
+  %0 = vector.extract %b[0, %c_neg_1] : vector<4xf32> from vector<2x1x4xf32>
+  return %0 : vector<4xf32>
+}
+
+// -----
+
 // Similar to test above, but now the index is out-of-bounds.
 
 // CHECK-LABEL: @no_fold_extract_scalar_oob_idx
@@ -2435,18 +2483,51 @@ func.func @swap_extract_slice_transfer_write(%arg0 : vector<8x4xf32>,
                                              %arg1 : tensor<4x8xf32>,
                                              %arg2 : tensor<64x64xf32>,
                                              %iv : index, %sz : index) -> tensor<64x64xf32> {
-  //       CHECK:   %[[C0:.*]] = arith.constant 0 : index
+  //   CHECK-DAG:   %[[C0:.*]] = arith.constant 0 : index
+  //   CHECK-DAG:   %[[C8:.*]] = arith.constant 8 : index
   %c0 = arith.constant 0 : index
 
   //       CHECK:   %[[T0:.*]] = tensor.extract_slice %[[ITER_ARG]]
   //  CHECK-SAME:                 [%[[IV]], 16] [%[[SZ]], 8]
-  //       CHECK:   %[[T1:.*]] = vector.transfer_write %[[VEC]]
-  //  CHECK-SAME:                 %[[T0]][%[[C0]], %[[C0]]]
-  //  CHECK-SAME:                 in_bounds = [true, false]
+  //       CHECK:   %[[MASK:.*]] = vector.create_mask %[[SZ]], %[[C8]] : vector<4x8xi1>
+  //       CHECK:   %[[T1:.*]] = vector.mask %[[MASK]] {
+  //  CHECK-SAME:                 vector.transfer_write %[[VEC]], %[[T0]][%[[C0]], %[[C0]]]
+  //  CHECK-SAME:                 in_bounds = [true, true]
   //  CHECK-SAME:                 permutation_map = #[[$MAP]]
   //       CHECK:   %[[T2:.*]] = tensor.insert_slice %[[T1]] into %[[ITER_ARG]]
   //  CHECK-SAME:                 [%[[IV]], 16] [%[[SZ]], 8]
   %0 = vector.transfer_write %arg0, %arg1[%c0, %c0] {in_bounds = [true, true], permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : vector<8x4xf32>, tensor<4x8xf32>
+  %1 = tensor.extract_slice %0[0, 0] [%sz, 8] [1, 1] : tensor<4x8xf32> to tensor<?x8xf32>
+  %2 = tensor.insert_slice %1 into %arg2[%iv, 16] [%sz, 8] [1, 1] : tensor<?x8xf32> into tensor<64x64xf32>
+
+  //       CHECK:   return %[[T2]]
+  func.return %2 : tensor<64x64xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @swap_extract_slice_transfer_write_identity
+//  CHECK-SAME:   %[[VEC:.*]]: vector<4x8xf32>
+//  CHECK-SAME:   %[[INIT_TENSOR:.*]]: tensor<4x8xf32>,
+//  CHECK-SAME:   %[[ITER_ARG:.*]]: tensor<64x64xf32>,
+//  CHECK-SAME:   %[[IV:.*]]: index, %[[SZ:.*]]: index)
+func.func @swap_extract_slice_transfer_write_identity(%arg0 : vector<4x8xf32>,
+                                                      %arg1 : tensor<4x8xf32>,
+                                                      %arg2 : tensor<64x64xf32>,
+                                                      %iv : index, %sz : index) -> tensor<64x64xf32> {
+  //   CHECK-DAG:   %[[C0:.*]] = arith.constant 0 : index
+  //   CHECK-DAG:   %[[C8:.*]] = arith.constant 8 : index
+  %c0 = arith.constant 0 : index
+
+  //       CHECK:   %[[T0:.*]] = tensor.extract_slice %[[ITER_ARG]]
+  //  CHECK-SAME:                 [%[[IV]], 16] [%[[SZ]], 8]
+  //       CHECK:   %[[MASK:.*]] = vector.create_mask %[[SZ]], %[[C8]] : vector<4x8xi1>
+  //       CHECK:   %[[T1:.*]] = vector.mask %[[MASK]] {
+  //  CHECK-SAME:                 vector.transfer_write %[[VEC]], %[[T0]][%[[C0]], %[[C0]]]
+  //  CHECK-SAME:                 in_bounds = [true, true]
+  //       CHECK:   %[[T2:.*]] = tensor.insert_slice %[[T1]] into %[[ITER_ARG]]
+  //  CHECK-SAME:                 [%[[IV]], 16] [%[[SZ]], 8]
+  %0 = vector.transfer_write %arg0, %arg1[%c0, %c0] {in_bounds = [true, true]} : vector<4x8xf32>, tensor<4x8xf32>
   %1 = tensor.extract_slice %0[0, 0] [%sz, 8] [1, 1] : tensor<4x8xf32> to tensor<?x8xf32>
   %2 = tensor.insert_slice %1 into %arg2[%iv, 16] [%sz, 8] [1, 1] : tensor<?x8xf32> into tensor<64x64xf32>
 
@@ -2496,6 +2577,23 @@ func.func @do_not_swap_extract_slice_transfer_write(%arg0 : vector<8xf32>,
 
   //       CHECK:   return %[[T2]], %[[T5]], %[[T8]]
   func.return %2, %5, %8 : tensor<64xf32>, tensor<64xf32>, tensor<64xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @negative_swap_extract_slice_transfer_write_rank_reducing
+//       CHECK:   %[[T0:.*]] = vector.transfer_write
+//       CHECK:   %[[T1:.*]] = tensor.extract_slice %[[T0]]
+//       CHECK:   %[[T2:.*]] = tensor.insert_slice %[[T1]]
+//       CHECK:   return %[[T2]]
+func.func @negative_swap_extract_slice_transfer_write_rank_reducing(
+    %arg0 : vector<8x4xf32>, %arg1 : tensor<1x8x4xf32>,
+    %arg2 : tensor<4x64x64xf32>, %iv : index, %sz : index) -> tensor<4x64x64xf32> {
+  %c0 = arith.constant 0 : index
+  %0 = vector.transfer_write %arg0, %arg1[%c0, %c0, %c0] {in_bounds = [true, true]} : vector<8x4xf32>, tensor<1x8x4xf32>
+  %1 = tensor.extract_slice %0[0, 0, 0] [1, %sz, 4] [1, 1, 1] : tensor<1x8x4xf32> to tensor<?x4xf32>
+  %2 = tensor.insert_slice %1 into %arg2[%iv, 0, 16] [1, %sz, 4] [1, 1, 1] : tensor<?x4xf32> into tensor<4x64x64xf32>
+  func.return %2 : tensor<4x64x64xf32>
 }
 
 // -----
@@ -4407,6 +4505,19 @@ func.func @insert_scalar_poison_idx_dense_dest() -> vector<2xf16> {
   %val = arith.constant 2.5 : f16
   %0 = vector.insert %val, %cst [%idx] : f16 into vector<2xf16>
   return %0 : vector<2xf16>
+}
+
+// -----
+
+// CHECK-LABEL: @insert_scalar_poison_idx_use_chain
+func.func @insert_scalar_poison_idx_use_chain(%a: vector<2xf32>, %x: f32, %y: f32) -> vector<2xf32> {
+  // CHECK-NEXT: %[[UB:.*]] = ub.poison : vector<2xf32>
+  //  CHECK-NOT: vector.insert
+  // CHECK-NEXT: return %[[UB]] : vector<2xf32>
+  %idx = arith.constant -1 : index
+  %0 = vector.insert %x, %a[%idx] : f32 into vector<2xf32>
+  %1 = vector.insert %y, %0[%idx] : f32 into vector<2xf32>
+  return %1 : vector<2xf32>
 }
 
 // -----

@@ -40,7 +40,6 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/ValueHandle.h"
-#include "llvm/IR/VectorTypeUtils.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
@@ -518,6 +517,67 @@ bool llvm::isAlmostDeadIV(PHINode *PN, BasicBlock *LatchBlock, Value *Cond) {
   return true;
 }
 
+bool llvm::hasDeletableLoopExits(const Loop *L, const LoopInfo &LI) {
+  if (!L->getLoopPreheader() || !L->hasDedicatedExits())
+    return false;
+  if (BasicBlock *ExitBlock = L->getUniqueExitBlock())
+    return !ExitBlock->isEHPad();
+  return LI.hasNoExitBlocks(*L);
+}
+
+bool llvm::isLoopDead(Loop *L, ScalarEvolution &SE,
+                      SmallVectorImpl<BasicBlock *> &ExitingBlocks,
+                      BasicBlock *ExitBlock, bool &Changed,
+                      BasicBlock *Preheader, LoopInfo &LI,
+                      MemorySSAUpdater *MSSAU) {
+  // Make sure that all PHI entries coming from the loop are loop invariant.
+  // Because the code is in LCSSA form, any values used outside of the loop
+  // must pass through a PHI in the exit block, meaning that this check is
+  // sufficient to guarantee that no loop-variant values are used outside
+  // of the loop.
+  bool AllEntriesInvariant = true;
+  bool AllOutgoingValuesSame = true;
+  if (ExitBlock) {
+    for (PHINode &P : ExitBlock->phis()) {
+      Value *Incoming = P.getIncomingValueForBlock(ExitingBlocks[0]);
+
+      // Make sure all exiting blocks produce the same incoming value for the
+      // block. If there are different incoming values for different exiting
+      // blocks, then it is impossible to statically determine which value
+      // should be used.
+      AllOutgoingValuesSame =
+          all_of(ArrayRef(ExitingBlocks).slice(1), [&](BasicBlock *BB) {
+            return Incoming == P.getIncomingValueForBlock(BB);
+          });
+
+      if (!AllOutgoingValuesSame)
+        break;
+
+      if (Instruction *I = dyn_cast<Instruction>(Incoming)) {
+        if (!L->makeLoopInvariant(I, Changed, Preheader->getTerminator(), MSSAU,
+                                  &SE)) {
+          AllEntriesInvariant = false;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!AllEntriesInvariant || !AllOutgoingValuesSame)
+    return false;
+
+  // Make sure that no instructions in the block have potential side-effects.
+  // This includes instructions that could write to memory, and loads that are
+  // marked volatile.
+  for (const auto &BB : L->blocks())
+    if (any_of(*BB, [](const Instruction &I) {
+          return I.mayHaveSideEffects() && !I.isDroppable();
+        }))
+      return false;
+
+  // Calls that may not return were rejected above.
+  return isLoopNestFinite(L, SE, LI);
+}
 
 void llvm::deleteDeadLoop(Loop *L, DominatorTree *DT, ScalarEvolution *SE,
                           LoopInfo *LI, MemorySSA *MSSA) {
@@ -1139,11 +1199,9 @@ constexpr Intrinsic::ID llvm::getReductionIntrinsicID(RecurKind RK) {
     return Intrinsic::vector_reduce_umin;
   case RecurKind::FMax:
   case RecurKind::FMaxNum:
-  case RecurKind::FMaxSelectNoFMF:
     return Intrinsic::vector_reduce_fmax;
   case RecurKind::FMin:
   case RecurKind::FMinNum:
-  case RecurKind::FMinSelectNoFMF:
     return Intrinsic::vector_reduce_fmin;
   case RecurKind::FMaximum:
     return Intrinsic::vector_reduce_fmaximum;
@@ -1269,11 +1327,9 @@ Intrinsic::ID llvm::getMinMaxReductionIntrinsicOp(RecurKind RK) {
     return Intrinsic::smax;
   case RecurKind::FMin:
   case RecurKind::FMinNum:
-  case RecurKind::FMinSelectNoFMF:
     return Intrinsic::minnum;
   case RecurKind::FMax:
   case RecurKind::FMaxNum:
-  case RecurKind::FMaxSelectNoFMF:
     return Intrinsic::maxnum;
   case RecurKind::FMinimum:
     return Intrinsic::minimum;
@@ -1340,7 +1396,6 @@ Value *llvm::createMinMaxOp(IRBuilderBase &Builder, RecurKind RK, Value *Left,
   Type *Ty = Left->getType();
   if (Ty->isIntOrIntVectorTy() ||
       (RK == RecurKind::FMinNum || RK == RecurKind::FMaxNum ||
-       RK == RecurKind::FMinSelectNoFMF || RK == RecurKind::FMaxSelectNoFMF ||
        RK == RecurKind::FMinimum || RK == RecurKind::FMaximum ||
        RK == RecurKind::FMinimumNum || RK == RecurKind::FMaximumNum)) {
     Intrinsic::ID Id = getMinMaxReductionIntrinsicOp(RK);
@@ -1575,8 +1630,6 @@ Value *llvm::createSimpleReduction(IRBuilderBase &Builder, Value *Src,
   case RecurKind::FMin:
   case RecurKind::FMinNum:
   case RecurKind::FMaxNum:
-  case RecurKind::FMinSelectNoFMF:
-  case RecurKind::FMaxSelectNoFMF:
   case RecurKind::FMinimum:
   case RecurKind::FMaximum:
   case RecurKind::FMinimumNum:
@@ -1943,17 +1996,6 @@ int llvm::rewriteLoopExitValues(Loop *L, LoopInfo *LI, TargetLibraryInfo *TLI,
           if (IndPhi) {
             if (!checkIsIndPhi(IndPhi, L, SE, ID))
               continue;
-            // This is an induction PHI. Check that the only users are PHI
-            // nodes, and induction variable update binary operators.
-            if (llvm::any_of(Inst->users(), [&](User *U) {
-                  if (!isa<PHINode>(U) && !isa<BinaryOperator>(U))
-                    return true;
-                  BinaryOperator *B = dyn_cast<BinaryOperator>(U);
-                  if (B && B != ID.getInductionBinOp())
-                    return true;
-                  return false;
-                }))
-              continue;
           } else {
             // If it is not an induction phi, it must be an induction update
             // binary operator with an induction phi user.
@@ -1962,14 +2004,27 @@ int llvm::rewriteLoopExitValues(Loop *L, LoopInfo *LI, TargetLibraryInfo *TLI,
               continue;
             if (llvm::any_of(Inst->users(), [&](User *U) {
                   PHINode *Phi = dyn_cast<PHINode>(U);
-                  if (Phi != PN && !checkIsIndPhi(Phi, L, SE, ID))
+                  if (Phi == PN)
+                    return false;
+                  if (!checkIsIndPhi(Phi, L, SE, ID))
                     return true;
+                  IndPhi = Phi;
                   return false;
                 }))
               continue;
-            if (B != ID.getInductionBinOp())
+            if (!IndPhi || B != ID.getInductionBinOp())
               continue;
           }
+
+          // This is an induction PHI. Check that it will become a dead cycle
+          // (deletable by RecursivelyDeleteDeadPHINode) once exit-block LCSSA
+          // PHIs are rewritten.
+          auto IsExitPHI = [L](const User *U) {
+            auto *Phi = dyn_cast<PHINode>(U);
+            return Phi && !L->contains(Phi);
+          };
+          if (!findDeadPHICycleOrEnd(IndPhi, IsExitPHI))
+            continue;
         }
 
         // Okay, this instruction has a user outside of the current loop
@@ -2568,88 +2623,4 @@ llvm::hasPartialIVCondition(const Loop &L, unsigned MSSAThreshold,
   }
 
   return {};
-}
-
-bool llvm::collectCompressedPtrs(
-    DenseMap<Value *, const SCEVAddRecExpr *> &CompressedPtrs, const Loop &L,
-    const ConditionalInductionDescriptor &CondID, ScalarEvolution &SE) {
-  assert(L.isInnermost() && "Expected innermost loop!");
-
-  const DataLayout &DL = SE.getDataLayout();
-  SCEVUse ApproximatePhiSCEV = CondID.getUnconditionalAddRec(SE, L);
-  ValueToSCEVMapTy PhiMap{{CondID.getHeaderPHI(), ApproximatePhiSCEV}};
-
-  auto GetCompressedPtrSCEV = [&](Value *Ptr,
-                                  Type *AccessTy) -> const SCEVAddRecExpr * {
-    using namespace SCEVPatternMatch;
-    SCEVUse PtrSCEV =
-        SCEVParameterRewriter::rewrite(SE.getSCEV(Ptr), SE, PhiMap);
-
-    // Check the pointer is described by an add recurrence with a step matching
-    // the access type size.
-    unsigned AccessSize = DL.getTypeAllocSize(AccessTy).getFixedValue();
-    if (!match(PtrSCEV,
-               m_scev_AffineAddRec(m_SCEV(), m_scev_SpecificInt(AccessSize),
-                                   m_SpecificLoop(&L))))
-      return nullptr;
-
-    return cast<SCEVAddRecExpr>(PtrSCEV);
-  };
-
-  SmallPtrSet<Use *, 16> Seen;
-  SmallVector<Use *> Worklist(
-      make_pointer_range(CondID.getHeaderPHI()->uses()));
-  while (!Worklist.empty()) {
-    Use *U = Worklist.pop_back_val();
-    if (!Seen.insert(U).second)
-      continue;
-
-    auto *UserI = cast<Instruction>(U->getUser());
-    // Disallow out of loop users. TODO: This could be relaxed if the loop
-    // vectorizer could handle liveout users of the conditional induction.
-    if (!L.contains(UserI))
-      return false;
-
-    // Always allow uses by the backedge update.
-    if (UserI == CondID.getBackedgePHI())
-      continue;
-
-    Value *CurrentVal = U->get();
-    if (isa<LoadInst, StoreInst>(UserI)) {
-      // Disallow any store that uses the monotonic value as the stored value.
-      auto *SI = dyn_cast<StoreInst>(UserI);
-      if (SI && SI->getValueOperand() == CurrentVal)
-        return false;
-
-      Type *AccessTy = getLoadStoreType(UserI);
-
-      // Disallow loads/stores of scalable or irregular types (like i4).
-      if (AccessTy->isScalableTy() || hasIrregularType(AccessTy, DL))
-        return false;
-
-      Value *Ptr = getLoadStorePointerOperand(UserI);
-      const SCEVAddRecExpr *PtrAddRec = GetCompressedPtrSCEV(Ptr, AccessTy);
-      if (!PtrAddRec)
-        return false;
-      CompressedPtrs.try_emplace(Ptr, PtrAddRec);
-      continue;
-    }
-
-    auto LoopVariantOp = [&](Value *V, bool /*AllowRepeats*/) -> Value * {
-      return L.isLoopInvariant(V) ? nullptr : V;
-    };
-
-    // Non-memory users may use any opcode (select/and/or/etc.), but they must
-    // only have CurrentVal as their only loop-varying input. That prevents
-    // mixing in a second loop-varying term. GetCompressedPtrSCEV rewrites the
-    // full leaf pointer SCEV and rejects it unless the entire address still
-    // simplifies to the required affine AddRec.
-    if (UserI->use_empty() ||
-        find_singleton<Value>(UserI->operands(), LoopVariantOp) != CurrentVal)
-      return false;
-
-    append_range(Worklist, make_pointer_range(UserI->uses()));
-  }
-
-  return true;
 }

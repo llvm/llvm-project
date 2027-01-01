@@ -10,6 +10,8 @@
 
 typedef unsigned long size_t;
 typedef long ssize_t;
+typedef long off_t;
+typedef long long off64_t;
 typedef unsigned int socklen_t;
 struct sockaddr;
 struct pollfd {
@@ -36,11 +38,28 @@ extern int vsprintf(char *str, const char *format, __builtin_va_list ap);
 // Also test the Windows winsock2.h signature where len is a signed int.
 int recv(int, char *, int, int);
 int recvfrom(int, char *, int, int, struct sockaddr *, int *);
+int send(int, const char *, int, int);
+int sendto(int, const char *, int, int, const struct sockaddr *, int);
 typedef unsigned int nfds_t;
 #else
 void *memcpy(void *dst, const void *src, size_t c);
 ssize_t recv(int, void *, size_t, int);
 ssize_t recvfrom(int, void *, size_t, int, struct sockaddr *, socklen_t *);
+ssize_t send(int, const void *, size_t, int);
+#ifndef __cplusplus
+// Under _GNU_SOURCE in C mode, glibc's <sys/socket.h> declares sendto's
+// dest_addr parameter as a transparent_union (__CONST_SOCKADDR_ARG) so callers
+// can pass struct sockaddr_in *, etc. without casting to struct sockaddr *.
+struct sockaddr_in;
+typedef union {
+  const struct sockaddr *__sockaddr__;
+  const struct sockaddr_in *__sockaddr_in__;
+} __CONST_SOCKADDR_ARG __attribute__((transparent_union));
+ssize_t sendto(int, const void *, size_t, int, __CONST_SOCKADDR_ARG, socklen_t);
+#else
+ssize_t sendto(int, const void *, size_t, int, const struct sockaddr *,
+               socklen_t);
+#endif
 typedef unsigned long nfds_t;
 #endif
 int poll(struct pollfd *, nfds_t, int);
@@ -58,6 +77,16 @@ void explicit_bzero(void *dst, size_t n);
 size_t fread_unlocked(void *ptr, size_t size, size_t nmemb, FILE *stream);
 size_t fwrite_unlocked(const void *ptr, size_t size, size_t nmemb, FILE *stream);
 char *fgets_unlocked(char *s, int size, FILE *stream);
+
+ssize_t read(int fd, void *buf, size_t count);
+ssize_t write(int fd, const void *buf, size_t count);
+ssize_t pread(int fd, void *buf, size_t count, off_t offset);
+ssize_t pread64(int fd, void *buf, size_t count, off64_t offset);
+ssize_t pwrite(int fd, const void *buf, size_t count, off_t offset);
+ssize_t pwrite64(int fd, const void *buf, size_t count, off64_t offset);
+char *getcwd(char *buf, size_t size);
+ssize_t readlink(const char *path, char *buf, size_t bufsize);
+ssize_t readlinkat(int fd, const char *path, char *buf, size_t bufsize);
 
 #ifdef __cplusplus
 }
@@ -230,6 +259,65 @@ void call_fread_fwrite_fgets_unlocked(FILE *fp, size_t runtime_n,
   fgets_unlocked(buf, 0, fp);
   fgets_unlocked(buf, runtime_int, fp);
 }
+
+void call_read(void) {
+  char buf[10];
+  read(0, buf, 10);
+  read(0, buf, 20); // expected-warning {{'read' size argument is too large; destination buffer has size 10, but size argument is 20}}
+  int int_buf[1];
+  read(0, int_buf, 8); // expected-warning {{'read' size argument is too large; destination buffer has size 4, but size argument is 8}}
+}
+
+void call_pread(void) {
+  char buf[10];
+  pread(0, buf, 10, 0);
+  pread(0, buf, 20, 0); // expected-warning {{'pread' size argument is too large; destination buffer has size 10, but size argument is 20}}
+}
+
+void call_pread64(void) {
+  char buf[10];
+  pread64(0, buf, 10, 0);
+  pread64(0, buf, 20, 0); // expected-warning {{'pread64' size argument is too large; destination buffer has size 10, but size argument is 20}}
+}
+
+void call_write(void) {
+  char buf[10];
+  write(0, buf, 10);
+  write(0, buf, 20); // expected-warning {{'write' will always read past the end of the source buffer; source buffer has size 10, but the size is 20}}
+  int int_buf[1];
+  write(0, int_buf, 8); // expected-warning {{'write' will always read past the end of the source buffer; source buffer has size 4, but the size is 8}}
+}
+
+void call_pwrite(void) {
+  char buf[10];
+  pwrite(0, buf, 10, 0);
+  pwrite(0, buf, 20, 0); // expected-warning {{'pwrite' will always read past the end of the source buffer; source buffer has size 10, but the size is 20}}
+}
+
+void call_pwrite64(void) {
+  char buf[10];
+  pwrite64(0, buf, 10, 0);
+  pwrite64(0, buf, 20, 0); // expected-warning {{'pwrite64' will always read past the end of the source buffer; source buffer has size 10, but the size is 20}}
+}
+
+void call_getcwd(void) {
+  char buf[10];
+  getcwd(buf, 10);
+  getcwd(buf, 20); // expected-warning {{'getcwd' size argument is too large; destination buffer has size 10, but size argument is 20}}
+}
+
+void call_readlink(void) {
+  char buf[10];
+  readlink("path", buf, 10);
+  readlink("path", buf, 20); // expected-warning {{'readlink' size argument is too large; destination buffer has size 10, but size argument is 20}}
+}
+
+void call_readlinkat(void) {
+  char buf[10];
+  readlinkat(0, "path", buf, 10);
+  readlinkat(0, "path", buf, 20); // expected-warning {{'readlinkat' size argument is too large; destination buffer has size 10, but size argument is 20}}
+}
+
 
 void call_snprintf(double d, int n) {
   char buf[10];
@@ -423,6 +511,47 @@ void call_recv_runtime(int fd, int n) {
   recv(fd, buf, n, 0);
   recvfrom(fd, buf, n, 0, (struct sockaddr *)0, 0);
 }
+
+void call_send(int fd) {
+  char buf[10];
+  send(fd, buf, 0, 0);
+  send(fd, buf, 10, 0);
+  send(fd, buf, 11, 0); // expected-warning {{'send' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+  send(fd, buf, -1, 0); // expected-warning {{'send' will always read past the end of the source buffer; source buffer has size 10, but the size is 18446744073709551615}}
+}
+
+void call_sendto(int fd) {
+  char buf[10];
+  sendto(fd, buf, 0, 0, (const struct sockaddr *)0, 0);
+  sendto(fd, buf, 10, 0, (const struct sockaddr *)0, 0);
+  sendto(fd, buf, 11, 0, (const struct sockaddr *)0, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+  sendto(fd, buf, -1, 0, (const struct sockaddr *)0, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 18446744073709551615}}
+}
+
+void call_send_subobject(int fd) {
+  struct {
+    char first[10];
+    char second[20];
+  } s;
+  send(fd, s.first, 35, 0); // expected-warning {{'send' will always read past the end of the source buffer; source buffer has size 30, but the size is 35}}
+}
+
+void call_send_runtime(int fd, int n) {
+  char buf[10];
+  send(fd, buf, n, 0);
+  sendto(fd, buf, n, 0, (const struct sockaddr *)0, 0);
+}
+
+#if !defined(__cplusplus) && !defined(USE_BUILTINS)
+void call_sendto_transparent_union(int fd, const struct sockaddr *addr,
+                                   const struct sockaddr_in *addr_in) {
+  char buf[10];
+  sendto(fd, buf, 10, 0, addr, 0);
+  sendto(fd, buf, 11, 0, addr, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+  sendto(fd, buf, 10, 0, addr_in, 0);
+  sendto(fd, buf, 11, 0, addr_in, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+}
+#endif
 
 void call_poll(void) {
   struct pollfd fds[2];

@@ -28,10 +28,10 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/KnownBits.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <cassert>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 namespace llvm {
 
@@ -384,7 +384,7 @@ public:
   LLVM_ABI std::optional<Value *> targetSimplifyDemandedVectorEltsIntrinsic(
       IntrinsicInst &II, APInt DemandedElts, APInt &UndefElts,
       APInt &UndefElts2, APInt &UndefElts3,
-      std::function<void(Instruction *, unsigned, APInt, APInt &)>
+      std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
           SimplifyAndSetOp);
 
   LLVM_ABI void computeBackEdges();
@@ -486,18 +486,17 @@ public:
     return llvm::MaskedValueIsZero(V, Mask, SQ.getWithInstruction(CtxI), Depth);
   }
 
-  unsigned ComputeNumSignBits(const Value *Op,
+  unsigned computeNumSignBits(const Value *Op,
                               const Instruction *CtxI = nullptr,
                               unsigned Depth = 0) const {
-    return llvm::ComputeNumSignBits(Op, DL, &AC, CtxI, &DT,
-                                    /*UseInstrInfo=*/true, Depth);
+    return llvm::computeNumSignBits(Op, SQ.getWithInstruction(CtxI), Depth);
   }
 
   unsigned ComputeMaxSignificantBits(const Value *Op,
                                      const Instruction *CtxI = nullptr,
                                      unsigned Depth = 0) const {
-    return llvm::ComputeMaxSignificantBits(
-        Op, SimplifyQuery(DL, &DT, &AC, CtxI), Depth);
+    return llvm::ComputeMaxSignificantBits(Op, SQ.getWithInstruction(CtxI),
+                                           Depth);
   }
 
   /// Return true if the cast from integer to FP can be proven to be exact

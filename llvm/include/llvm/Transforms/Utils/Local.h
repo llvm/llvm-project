@@ -50,6 +50,7 @@ class PHINode;
 class StoreInst;
 class TargetLibraryInfo;
 class TargetTransformInfo;
+class Type;
 
 //===----------------------------------------------------------------------===//
 //  Local constant propagation.
@@ -118,6 +119,16 @@ LLVM_ABI bool RecursivelyDeleteTriviallyDeadInstructionsPermissive(
     std::function<void(Value *)> AboutToDeleteCallback =
         std::function<void(Value *)>());
 
+/// If \p PN is an effectively dead PHI node, due to being a def-use chain of
+/// single-use side-effect-free nodes that either forms a cycle or is terminated
+/// by an instruction with no (non-ignored) uses, return the instruction at the
+/// end of the chain or cycle. Otherwise return nullptr. Uses matching
+/// \p IgnoreUser are treated as already removed.
+LLVM_ABI Instruction *
+findDeadPHICycleOrEnd(PHINode *PN,
+                      function_ref<bool(const User *)> IgnoreUser = nullptr,
+                      SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs = nullptr);
+
 /// If the specified value is an effectively dead PHI node, due to being a
 /// def-use chain of single-use nodes that either forms a cycle or is terminated
 /// by a trivially dead instruction, delete it. If that makes any of its
@@ -185,14 +196,15 @@ LLVM_ABI bool simplifyCFG(BasicBlock *BB, const TargetTransformInfo &TTI,
 /// identical statements.
 LLVM_ABI bool FlattenCFG(BasicBlock *BB, AAResults *AA = nullptr);
 
-/// If this basic block is ONLY a setcc and a branch, and if a predecessor
-/// branches to us and one of our successors, fold the setcc into the
-/// predecessor and use logical operations to pick the right destination.
-LLVM_ABI bool foldBranchToCommonDest(CondBrInst *BI,
-                                     MemorySSAUpdater *MSSAU = nullptr,
-                                     const TargetTransformInfo *TTI = nullptr,
-                                     AssumptionCache *AC = nullptr,
-                                     unsigned BonusInstThreshold = 1);
+/// If the BasicBlock corresponding to \p BI is simple enough, and if a
+/// predecessor branches to us and one of our successors, fold the branching \p
+/// BI into the predecessor, cloning any necessary instructions, and pick the
+/// right destination for the branches. Returns true on success.
+LLVM_ABI bool
+foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU = nullptr,
+                             const TargetTransformInfo *TTI = nullptr,
+                             AssumptionCache *AC = nullptr,
+                             unsigned BonusInstThreshold = 1);
 
 /// This function takes a virtual register computed by an Instruction and
 /// replaces it with a slot in the stack frame, allocated via alloca.
@@ -539,6 +551,11 @@ LLVM_ABI Value *invertCondition(Value *Condition);
 /// not the case if there is no position to move \p FI to.
 LLVM_ABI bool freezeUsesAfterDef(FreezeInst &FI, DominatorTree &DT,
                                  SmallVectorImpl<User *> *Users = nullptr);
+
+/// Return a type to which both values can be safely cast without dropping
+/// provenance or spreading poison across lanes. If both directions are
+/// lossless, \p A is preferred.
+LLVM_ABI Type *getLosslessMergedType(Type *A, Type *B, const DataLayout &DL);
 
 //===----------------------------------------------------------------------===//
 //  Assorted

@@ -143,12 +143,8 @@ uptr GetMaxUserVirtualAddress() {
 
   // Round it up to a power-of-two size.  There may be some pages at
   // the top that can't actually be mapped, but for purposes of the
-  // the shadow, we'll pretend they could be.
-  int bit = (sizeof(uintptr_t) * CHAR_BIT) - __builtin_clzl(top);
-  if (top != (uintptr_t)1 << bit)
-    top = (uintptr_t)1 << (bit + 1);
-
-  return top - 1;
+  // shadow, we'll pretend they could be.
+  return RoundUpToPowerOfTwo(top) - 1;
 }
 
 uptr GetMaxVirtualAddress() { return GetMaxUserVirtualAddress(); }
@@ -448,8 +444,13 @@ void ReleaseMemoryPagesToOS(uptr beg, uptr end) {
   if (beg_aligned < end_aligned) {
     zx_handle_t root_vmar = _zx_vmar_root_self();
     CHECK_NE(root_vmar, ZX_HANDLE_INVALID);
+    // Use ZX_VMAR_OP_ZERO rather than ZX_VMAR_OP_DECOMMIT because Zircon
+    // rejects decommit through parent VMARs when the range covers child VMARs
+    // (e.g. ReservedAddressRange or gSanitizerHeapVmar) with
+    // ZX_ERR_INVALID_ARGS. ZX_VMAR_OP_ZERO is permitted on currently-writable
+    // mappings in child VMARs and decommits page-aligned anonymous VMO ranges.
     zx_status_t status =
-        _zx_vmar_op_range(root_vmar, ZX_VMAR_OP_DECOMMIT, beg_aligned,
+        _zx_vmar_op_range(root_vmar, ZX_VMAR_OP_ZERO, beg_aligned,
                           end_aligned - beg_aligned, nullptr, 0);
     CHECK_EQ(status, ZX_OK);
   }

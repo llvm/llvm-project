@@ -27,8 +27,41 @@
 // CHECK-DAG: #[[P_S_B_TAG:.*]] = #cir.tbaa_tag<base = #[[P:.*]], access = #[[LONG]], offset = 16>
 // CHECK-DAG: #[[P_ANY_PTR_TAG:.*]] = #cir.tbaa_tag<base = #[[P]], access = #[[ANY_PTR]], offset = 24>
 
+// CHECK-DAG: #[[VPTR:.*]] = #cir.tbaa_vtable_pointer
+// CHECK-DAG: #[[VPTR_TAG:.*]] = #cir.tbaa_tag<base = #[[VPTR]], access = #[[VPTR]], offset = 0>
+// CHECK-DAG: #[[FIELD0:.*]] = #cir.tbaa_struct_field<offset = 0, size = 4, tag = #[[INT_TAG:.*]]>
+// CHECK-DAG: #[[FIELD1:.*]] = #cir.tbaa_struct_field<offset = 8, size = 8, tag = #[[LONG_TAG:.*]]>
+
+!rec_S = !cir.struct<"S" {data !s32i, data !s64i}>
+!rec_D = !cir.struct<"D" {data !cir.vptr}>
+!void = !cir.void
+
 // The module attribute only exercises parsing a descriptor no tag refers to.
 module attributes {cir.empty = #Empty} {
+  // CHECK-LABEL: cir.func @vptr
+  cir.func @vptr(%p: !cir.ptr<!cir.vptr>) {
+    // CHECK: cir.load %{{.*}} : !cir.ptr<!cir.vptr>, !cir.vptr tbaa(#[[VPTR_TAG]])
+    %0 = cir.load %p : !cir.ptr<!cir.vptr>, !cir.vptr tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
+    cir.return
+  }
+
+  // Operations lowered to vtable pointer loads carry the tag of the load.
+  // CHECK-LABEL: cir.func @vptrOps
+  cir.func @vptrOps(%m: !cir.method<!cir.func<(!cir.ptr<!rec_D>)> in !rec_D>, %d: !cir.ptr<!rec_D>) {
+    // CHECK: cir.get_method %{{.*}}, %{{.*}} : {{.*}} tbaa(#[[VPTR_TAG]])
+    %0, %1 = cir.get_method %m, %d : (!cir.method<!cir.func<(!cir.ptr<!rec_D>)> in !rec_D>, !cir.ptr<!rec_D>) -> (!cir.ptr<!cir.func<(!cir.ptr<!void>)>>, !cir.ptr<!void>) tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
+    // CHECK: cir.dyn_cast ptr %{{.*}} : !cir.ptr<!rec_D> -> !cir.ptr<!void> tbaa(#[[VPTR_TAG]])
+    %2 = cir.dyn_cast ptr %d : !cir.ptr<!rec_D> -> !cir.ptr<!void> tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
+    cir.return
+  }
+
+  // CHECK-LABEL: cir.func @copy
+  cir.func @copy(%a: !cir.ptr<!rec_S>, %b: !cir.ptr<!rec_S>) {
+    // CHECK: cir.copy %{{.*}} to %{{.*}} tbaa_struct([#[[FIELD0]], #[[FIELD1]]]) : !cir.ptr<!rec_S>
+    cir.copy %b to %a tbaa_struct([#cir.tbaa_struct_field<offset = 0, size = 4, tag = #cir.tbaa_tag<base = #int, access = #int, offset = 0>>, #cir.tbaa_struct_field<offset = 8, size = 8, tag = #cir.tbaa_tag<base = #long, access = #long, offset = 0>>]) : !cir.ptr<!rec_S>
+    cir.return
+  }
+
   // CHECK-LABEL: cir.func @tags
   cir.func @tags(%p: !cir.ptr<!cir.ptr<!s32i>>, %s: !cir.ptr<!s64i>, %c: !cir.ptr<!s32i>) {
     // CHECK: cir.load %{{.*}} : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i> tbaa(#[[P1_INT_TAG]])

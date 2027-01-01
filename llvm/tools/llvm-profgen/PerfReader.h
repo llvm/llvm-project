@@ -11,6 +11,7 @@
 #include "ErrorHandling.h"
 #include "ProfiledBinary.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
@@ -33,11 +34,14 @@ class TraceStream {
   bool IsAtEoF = false;
   uint64_t LineNumber = 0;
 
+  explicit TraceStream(std::ifstream Fin) : Fin(std::move(Fin)) { advance(); }
+
 public:
-  TraceStream(StringRef Filename) : Fin(Filename.str()) {
+  static Expected<TraceStream> create(StringRef Filename) {
+    std::ifstream Fin(Filename.str());
     if (!Fin.good())
-      exitWithError("Error read input perf script file", Filename);
-    advance();
+      return makeProfgenError("Error read input perf script file", Filename);
+    return TraceStream(std::move(Fin));
   }
 
   StringRef getCurrentLine() {
@@ -245,6 +249,8 @@ struct UnwindState {
       return It->second.get();
     }
     void recordRangeCount(uint64_t Start, uint64_t End, uint64_t Count) {
+      if (Start > End)
+        return;
       RangeSamples.emplace_back(std::make_tuple(Start, End, Count));
     }
     void recordBranchCount(uint64_t Source, uint64_t Target, uint64_t Count) {
@@ -377,25 +383,32 @@ using BranchSample = std::map<std::pair<uint64_t, uint64_t>, uint64_t>;
 // The counter of range samples for one function indexed by the range,
 // which is represented as the start and end offset pair.
 using RangeSample = std::map<std::pair<uint64_t, uint64_t>, uint64_t>;
-// <<inst-addr, vtable-data-symbol>, count> map for data access samples.
+// <<inst-addr, vtable-data-symbol>, count> map for vtable access samples.
 // The instruction address is the virtual address in the binary.
-using DataAccessSample = std::map<std::pair<uint64_t, StringRef>, uint64_t>;
+using VTableAccessSample = std::map<std::pair<uint64_t, StringRef>, uint64_t>;
+// <data-addr, count> map for global data access samples.
+using DataAccessSample = MapVector<uint64_t, uint64_t>;
 // Wrapper for sample counters including range counter and branch counter
 struct SampleCounter {
   RangeSample RangeCounter;
   BranchSample BranchCounter;
+  VTableAccessSample VTableAccessCounter;
   DataAccessSample DataAccessCounter;
 
   void recordRangeCount(uint64_t Start, uint64_t End, uint64_t Repeat) {
-    assert(Start <= End && "Invalid instruction range");
+    if (Start > End)
+      return;
     RangeCounter[{Start, End}] += Repeat;
   }
   void recordBranchCount(uint64_t Source, uint64_t Target, uint64_t Repeat) {
     BranchCounter[{Source, Target}] += Repeat;
   }
-  void recordDataAccessCount(uint64_t InstAddr, StringRef DataSymbol,
-                             uint64_t Repeat) {
-    DataAccessCounter[{InstAddr, DataSymbol}] += Repeat;
+  void recordVTableAccessCount(uint64_t InstAddr, StringRef DataSymbol,
+                               uint64_t Repeat) {
+    VTableAccessCounter[{InstAddr, DataSymbol}] += Repeat;
+  }
+  void recordDataAccessCount(uint64_t DataAddr, uint64_t Repeat) {
+    DataAccessCounter[DataAddr] += Repeat;
   }
 };
 
@@ -417,7 +430,7 @@ struct FrameStack {
     if (!Stack.empty())
       Stack.pop_back();
   }
-  std::shared_ptr<StringBasedCtxKey> getContextKey();
+  Expected<std::shared_ptr<StringBasedCtxKey>> getContextKey();
 };
 
 struct AddressStack {
@@ -435,7 +448,7 @@ struct AddressStack {
     if (!Stack.empty())
       Stack.pop_back();
   }
-  std::shared_ptr<AddrBasedCtxKey> getContextKey();
+  Expected<std::shared_ptr<AddrBasedCtxKey>> getContextKey();
 };
 
 /*
@@ -461,7 +474,7 @@ class VirtualUnwinder {
 public:
   VirtualUnwinder(ContextSampleCounterMap *Counter, ProfiledBinary *B)
       : CtxCounterMap(Counter), Binary(B) {}
-  bool unwind(const PerfSample *Sample, uint64_t Repeat);
+  Error unwind(const PerfSample *Sample, uint64_t Repeat);
   std::set<uint64_t> &getUntrackedCallsites() { return UntrackedCallsites; }
 
   uint64_t NumTotalBranches = 0;
@@ -522,16 +535,16 @@ private:
   bool isValidState(UnwindState &State) const { return !State.Invalid; }
 
   void unwindCall(UnwindState &State);
-  void unwindLinear(UnwindState &State, uint64_t Repeat);
+  Error unwindLinear(UnwindState &State, uint64_t Repeat);
   void unwindReturn(UnwindState &State);
   void unwindBranch(UnwindState &State);
 
   template <typename T>
-  void collectSamplesFromFrame(UnwindState::ProfiledFrame *Cur, T &Stack);
+  Error collectSamplesFromFrame(UnwindState::ProfiledFrame *Cur, T &Stack);
   // Collect each samples on trie node by DFS traversal
   template <typename T>
-  void collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur, T &Stack);
-  void collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur);
+  Error collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur, T &Stack);
+  Error collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur);
 
   void recordBranchCount(const LBREntry &Branch, UnwindState &State,
                          uint64_t Repeat);
@@ -552,12 +565,12 @@ public:
     Binary->setBaseAddress(Binary->getPreferredBaseAddress());
   };
   virtual ~PerfReaderBase() = default;
-  static std::unique_ptr<PerfReaderBase>
+  static Expected<std::unique_ptr<PerfReaderBase>>
   create(ProfiledBinary *Binary, InputFile &Input,
          std::optional<int32_t> PIDFilter);
 
   // Entry of the reader to parse multiple perf traces
-  virtual void parsePerfTraces() = 0;
+  virtual Error parsePerfTraces() = 0;
 
   // Parse the <ip, vtable-data-symbol> from the data access perf trace file,
   // and accumulate the data access count for each <ip, data-symbol> pair.
@@ -590,7 +603,7 @@ public:
       : PerfReaderBase(B, PerfTrace), PIDFilter(PID) {};
 
   // Entry of the reader to parse multiple perf traces
-  void parsePerfTraces() override;
+  Error parsePerfTraces() override;
 
   // Parse a single line of a PERF_RECORD_MMAP event looking for a
   // mapping between the binary name and its memory layout.
@@ -600,11 +613,11 @@ public:
                                         MMapEvent &MMap);
 
   // Generate perf script from perf data
-  static InputFile convertPerfDataToTrace(ProfiledBinary *Binary, bool SkipPID,
-                                          InputFile &File,
-                                          std::optional<int32_t> PIDFilter);
+  static Expected<InputFile>
+  convertPerfDataToTrace(ProfiledBinary *Binary, bool SkipPID, InputFile &File,
+                         std::optional<int32_t> PIDFilter);
   // Extract perf script type by peaking at the input
-  static PerfContent checkPerfScriptType(StringRef FileName);
+  static Expected<PerfContent> checkPerfScriptType(StringRef FileName);
 
   // Cleanup installers for temporary files created by perf script command.
   // Those files will be automatically removed when running destructor or
@@ -617,19 +630,23 @@ protected:
   // Check whether a given line is MMAP event
   static bool isMMapEvent(StringRef Line);
   // Update base address based on mmap events
-  void updateBinaryAddress(const MMapEvent &Event);
+  Error updateBinaryAddress(const MMapEvent &Event);
   // Parse mmap event and update binary address
-  void parseMMapEvent(TraceStream &TraceIt);
+  Error parseMMapEvent(TraceStream &TraceIt);
   // Parse perf events/samples and do aggregation
-  void parseAndAggregateTrace();
+  Error parseAndAggregateTrace();
   // Parse either an MMAP event or a perf sample
-  void parseEventOrSample(TraceStream &TraceIt);
+  Error parseEventOrSample(TraceStream &TraceIt);
   // Warn if the relevant mmap event is missing.
   void warnIfMissingMMap();
   // Emit accumulate warnings.
   void warnTruncatedStack();
   // Warn if range is invalid.
   void warnInvalidRange();
+  // Count LBR entry addresses that don't match the binary.
+  void checkLBREntry(uint64_t Source, StringRef SourceBuildID,
+                     bool SourceIsCode, uint64_t Target,
+                     StringRef TargetBuildID, bool TargetIsCode);
   // Warn if sampled branch/target addresses don't match the binary.
   void warnIfBranchTargetMismatch();
   // Extract call stack from the perf trace lines
@@ -641,21 +658,28 @@ protected:
   uint64_t parseAggregatedCount(TraceStream &TraceIt);
   // Parse one sample from multiple perf lines, override this for different
   // sample type
-  void parseSample(TraceStream &TraceIt);
+  Error parseSample(TraceStream &TraceIt);
   // An aggregated count is given to indicate how many times the sample is
   // repeated.
-  virtual void parseSample(TraceStream &TraceIt, uint64_t Count){};
+  virtual Error parseSample(TraceStream &TraceIt, uint64_t Count) {
+    return Error::success();
+  }
   void computeCounterFromLBR(const PerfSample *Sample, uint64_t Repeat);
   // Post process the profile after trace aggregation, we will do simple range
   // overlap computation for AutoFDO, or unwind for CSSPGO(hybrid sample).
-  virtual void generateUnsymbolizedProfile();
-  void writeUnsymbolizedProfile(StringRef Filename);
+  virtual Error generateUnsymbolizedProfile();
+  Error writeUnsymbolizedProfile(StringRef Filename);
   void writeUnsymbolizedProfile(raw_fd_ostream &OS);
 
   // Samples with the repeating time generated by the perf reader
   AggregatedCounter AggregatedSamples;
   // Keep track of all invalid return addresses
   std::set<uint64_t> InvalidReturnAddresses;
+  // LBR entries with an address in the binary, and the mismatches among them.
+  uint64_t MismatchedBranches = 0;
+  uint64_t MismatchedIndirectTargets = 0;
+  uint64_t MismatchedTargets = 0;
+  uint64_t TotalSamples = 0;
   // PID for the process of interest
   std::optional<int32_t> PIDFilter;
 };
@@ -672,7 +696,7 @@ public:
                 std::optional<int32_t> PID)
       : PerfScriptReader(Binary, PerfTrace, PID) {};
   // Parse the LBR only sample.
-  void parseSample(TraceStream &TraceIt, uint64_t Count) override;
+  Error parseSample(TraceStream &TraceIt, uint64_t Count) override;
 };
 
 /*
@@ -690,12 +714,12 @@ public:
                    std::optional<int32_t> PID)
       : PerfScriptReader(Binary, PerfTrace, PID) {};
   // Parse the hybrid sample including the call and LBR line
-  void parseSample(TraceStream &TraceIt, uint64_t Count) override;
-  void generateUnsymbolizedProfile() override;
+  Error parseSample(TraceStream &TraceIt, uint64_t Count) override;
+  Error generateUnsymbolizedProfile() override;
 
 private:
   // Unwind the hybrid samples after aggregration
-  void unwindSamples();
+  Error unwindSamples();
 
   uint64_t NumBogusTrace = 0;
   uint64_t NumTotalHybridSample = 0;
@@ -718,33 +742,39 @@ private:
     [frame1 @ frame2 @ ...]  # Next context
       ......
 
-Note that non-CS profile doesn't have the empty `[]` context.
+Note that a non-CS profile has no `[...]` context header and contains only a
+single sample counter block. Full-line `//` comments (with optional leading
+whitespace) are ignored.
 */
 class UnsymbolizedProfileReader : public PerfReaderBase {
 public:
   UnsymbolizedProfileReader(ProfiledBinary *Binary, StringRef PerfTrace)
       : PerfReaderBase(Binary, PerfTrace){};
-  void parsePerfTraces() override;
+  Error parsePerfTraces() override;
 
 private:
-  void readSampleCounters(TraceStream &TraceIt, SampleCounter &SCounters);
-  void readUnsymbolizedProfile(StringRef Filename);
+  Error readSampleCounters(TraceStream &TraceIt, SampleCounter &SCounters);
+  Error readUnsymbolizedProfile(StringRef Filename);
 
   StringSet<> ContextStrSet;
 };
 
 class ETMReader {
 public:
-  ETMReader(ProfiledBinary *Binary, StringRef TraceFile, uint8_t TraceID)
-      : Binary(Binary), TraceFile(TraceFile), TraceID(TraceID) {}
-  void parseETMTraces();
-  void recordProcessedRange(uint64_t Start, uint64_t End, uint64_t Count);
+  ETMReader(ProfiledBinary *Binary, StringRef TraceFile, uint8_t ETMTraceID,
+            uint8_t ITMTraceID)
+      : Binary(Binary), TraceFile(TraceFile), ETMTraceID(ETMTraceID),
+        ITMTraceID(ITMTraceID) {}
+  Error parseETMTraces();
+  void recordInstructionRange(uint64_t Start, uint64_t End, uint64_t Count);
+  void recordDataAddress(uint64_t Address, uint64_t Count);
   const ContextSampleCounterMap &getSampleCounters() const { return Counters; }
 
 private:
   ProfiledBinary *Binary = nullptr;
   StringRef TraceFile;
-  uint8_t TraceID;
+  uint8_t ETMTraceID;
+  uint8_t ITMTraceID;
   ContextSampleCounterMap Counters;
 };
 

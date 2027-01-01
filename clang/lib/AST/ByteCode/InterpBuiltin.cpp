@@ -2537,8 +2537,11 @@ static bool interp__builtin_memchr(InterpState &S, CodePtr OpPC,
   size_t Index = Ptr.getIndex();
   size_t Step = 0;
   for (;;) {
-    const Pointer &ElemPtr =
-        (Index + Step) > 0 ? Ptr.atIndex(Index + Step) : Ptr;
+    Pointer ElemPtr;
+    if (Ptr.inArray() || (Index + Step) != 0)
+      ElemPtr = Ptr.atIndex(Index + Step);
+    else
+      ElemPtr = Ptr;
 
     if (!CheckLoad(S, OpPC, ElemPtr))
       return false;

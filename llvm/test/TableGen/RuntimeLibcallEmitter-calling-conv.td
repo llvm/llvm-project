@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
 
@@ -104,14 +104,14 @@ def MSP430LibraryWithCondCC : SystemRuntimeLibrary<isMSP430,
 // CHECK-NEXT: }
 
 // CHECK-LABEL: CallingConv::ID llvm::RTLIB::RuntimeLibcallsInfo::getDefaultLibcallCallingConv(const llvm::Triple &TT, ExceptionHandling ExceptionModel, FloatABI::ABIType FloatABI, StringRef ABIName, LongDoubleFormat LongDoubleFormat) {
-// CHECK-NEXT:   if (TT.getArch() == Triple::avr && TT.isOSHurd()) {
+// CHECK-NEXT:   if ((TT.getArch() == Triple::avr) && (TT.isOSHurd())) {
 // CHECK-NEXT:     return isFoo() ? CallingConv::Fast : CallingConv::GHC;
 // CHECK-NEXT:   }
 // CHECK-NEXT:   return CallingConv::C;
 // CHECK-NEXT: }
 
 // CHECK-LABEL: ArrayRef<RTLIB::RuntimeLibrary> llvm::RTLIB::RuntimeLibcallsInfo::getDefaultRuntimeLibraries(const llvm::Triple &TT) {
-// CHECK-NEXT:   if (TT.getArch() == Triple::avr && TT.isOSHurd()) {
+// CHECK-NEXT:   if ((TT.getArch() == Triple::avr) && (TT.isOSHurd())) {
 // CHECK-NEXT:     static constexpr RTLIB::RuntimeLibrary Libs[] = {
 // CHECK-NEXT:       RTLIB::RuntimeLibrary::compiler_rt,
 // CHECK-NEXT:       RTLIB::RuntimeLibrary::libc,

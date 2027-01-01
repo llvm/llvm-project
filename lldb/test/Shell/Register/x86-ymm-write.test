@@ -1,3 +1,4 @@
+# XFAIL: system-openbsd
 # XFAIL: system-windows
 # REQUIRES: native && target-x86 && native-cpu-avx
 # RUN: %clangxx_host %p/Inputs/x86-ymm-write.cpp -o %t

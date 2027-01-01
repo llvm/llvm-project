@@ -165,6 +165,23 @@ TEST_P(UncheckedStatusOrAccessModelTest, UnwrapRvalueWithCheck) {
   )cc");
 }
 
+TEST_P(UncheckedStatusOrAccessModelTest, Forward) {
+  ExpectDiagnosticsFor(R"cc(
+#include "unchecked_statusor_access_test_defs.h"
+
+    void target(STATUSOR_INT sor) {
+      if (sor.ok()) std::forward<STATUSOR_INT>(sor).value();
+    }
+  )cc");
+  ExpectDiagnosticsFor(R"cc(
+#include "unchecked_statusor_access_test_defs.h"
+
+    void target(STATUSOR_INT sor) {
+      std::forward<STATUSOR_INT>(sor).value();  // [[unsafe]]
+    }
+  )cc");
+}
+
 TEST_P(UncheckedStatusOrAccessModelTest, ParensInDeclInitExpr) {
   ExpectDiagnosticsFor(R"cc(
 #include "unchecked_statusor_access_test_defs.h"

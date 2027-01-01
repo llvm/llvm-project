@@ -120,7 +120,9 @@ def ROCDL_Dialect : Dialect {
       low-level and can violate the memory model if not used carefully.
     - `Sched`: operations used to control instruction scheduling in the
       compiler (such as `rocdl.sched.barrier`) and runtime execution (such as
-      `rocdl.s.setprio` and `rocdl.s.nop`).
+      `rocdl.s.setprio` and `rocdl.s.nop`), as well as hardware register
+      accesses and returning messages (such as `rocdl.s.getreg` and
+      `rocdl.s.sendmsg.rtn`).
     - `Mfma`: the matrix fused multiply-add operations available on various
       gfx9 chips, including their scaled and sparse variants.
     - `Wmma`: the wave matrix multiply-accumulate (WMMA) ops that began to be
@@ -130,7 +132,8 @@ def ROCDL_Dialect : Dialect {
       slightly nonstandard semantics or need to go through the device
       libraries. LLVM intrinsics should generally be used instead.
     - `Convert`: operations that convert between specialized types, like
-      `rocdl.cvt.pkrtz` and the scaled `rocdl.cvt.scalef32.*` operations.
+      `rocdl.cvt.pkrtz` and the scaled `rocdl.cvt.scalef32.*` operations, and
+      byte permutes used for packing, like `rocdl.perm`.
     - `Buffer`: buffer resource (V#) creation and the loads, stores and atomics
       on those resources, such as `rocdl.make.buffer.rsrc` and
       `rocdl.raw.ptr.buffer.load`.

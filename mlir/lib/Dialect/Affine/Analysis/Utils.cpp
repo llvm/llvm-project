@@ -809,6 +809,9 @@ void MemRefDependenceGraph::clearNodeLoadAndStores(unsigned id) {
   Node *node = getNode(id);
   node->loads.clear();
   node->stores.clear();
+  node->memrefLoads.clear();
+  node->memrefStores.clear();
+  node->memrefFrees.clear();
 }
 
 // Calls 'callback' for each input edge incident to node 'id' which carries a
@@ -1391,10 +1394,11 @@ LogicalResult MemRefRegion::compute(Operation *op, unsigned loopDepth,
         cst.projectOut(en.value());
       } else {
         unsigned varPosition;
-        cst.findVar(en.value(), &varPosition);
-        auto varKind = cst.getVarKindAt(varPosition);
-        varPosition -= cst.getNumDimVars();
-        cst.convertToLocal(varKind, varPosition, varPosition + 1);
+        if (cst.findVar(en.value(), &varPosition)) {
+          auto varKind = cst.getVarKindAt(varPosition);
+          varPosition -= cst.getNumDimVars();
+          cst.convertToLocal(varKind, varPosition, varPosition + 1);
+        }
       }
     }
   }
@@ -2317,7 +2321,8 @@ static AffineMap addConstToResults(AffineMap map, int64_t val) {
 //      0 |     0 |       1 |  -1 |             0 |    -1 |              >= 0
 //
 FailureOr<AffineValueMap> mlir::affine::simplifyConstrainedMinMaxOp(
-    Operation *op, FlatAffineValueConstraints constraints) {
+    Operation *op, const FlatAffineValueConstraints &origConstraints) {
+  FlatAffineValueConstraints constraints(origConstraints);
   bool isMin = isa<AffineMinOp>(op);
   assert((isMin || isa<AffineMaxOp>(op)) && "expect AffineMin/MaxOp");
   MLIRContext *ctx = op->getContext();

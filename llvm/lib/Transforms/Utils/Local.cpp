@@ -82,6 +82,7 @@
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <utility>
 
@@ -501,7 +502,7 @@ bool llvm::wouldInstructionBeTriviallyDead(const Instruction *I,
   if (auto *Call = dyn_cast<CallBase>(I)) {
     if (Value *FreedOp = getFreedOperand(Call))
       if (Constant *C = dyn_cast<Constant>(FreedOp))
-        return C->isNullValue() || isa<UndefValue>(C);
+        return isa<ConstantPointerNull>(C) || isa<UndefValue>(C);
     if (isMathLibCallNoop(Call, TLI))
       return true;
   }
@@ -597,22 +598,54 @@ void llvm::RecursivelyDeleteTriviallyDeadInstructions(
   }
 }
 
-/// areAllUsesEqual - Check whether the uses of a value are all the same.
-/// This is similar to Instruction::hasOneUse() except this will also return
-/// true when there are no uses or multiple uses that all refer to the same
-/// value.
-static bool areAllUsesEqual(Instruction *I) {
-  Instruction::user_iterator UI = I->user_begin();
-  Instruction::user_iterator UE = I->user_end();
-  if (UI == UE)
-    return true;
-
-  User *TheUse = *UI;
-  for (++UI; UI != UE; ++UI) {
-    if (*UI != TheUse)
-      return false;
+/// Return the unique non-ignored user of \p I, or nullptr if there are none.
+/// Returns std::nullopt if there are multiple distinct non-ignored users or
+/// a non-Instruction user.
+static std::optional<Instruction *>
+getSingleUser(Instruction *I, function_ref<bool(const User *)> IgnoreUser) {
+  Instruction *SingleUser = nullptr;
+  for (User *U : I->users()) {
+    if (IgnoreUser && IgnoreUser(U))
+      continue;
+    auto *UI = dyn_cast<Instruction>(U);
+    if (!UI || (SingleUser && SingleUser != UI))
+      return std::nullopt;
+    SingleUser = UI;
   }
-  return true;
+  return SingleUser;
+}
+
+Instruction *
+llvm::findDeadPHICycleOrEnd(PHINode *PN,
+                            function_ref<bool(const User *)> IgnoreUser,
+                            SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs) {
+  SmallPtrSet<Instruction *, 4> Visited;
+  SmallVector<PHINode *, 8> VisitedPHIs;
+
+  for (Instruction *I = PN; !I->mayHaveSideEffects();) {
+    auto Next = getSingleUser(I, IgnoreUser);
+    if (!Next)
+      break;
+    if (!*Next)
+      return I;
+
+    // If we find an instruction more than once, we're on a cycle that
+    // won't prove fruitful.
+    if (!Visited.insert(I).second)
+      return I;
+
+    if (PHINode *CurPN = dyn_cast<PHINode>(I)) {
+      if (KnownNonDeadPHIs && KnownNonDeadPHIs->contains(CurPN))
+        break;
+      VisitedPHIs.push_back(CurPN);
+    }
+    I = *Next;
+  }
+
+  if (KnownNonDeadPHIs)
+    KnownNonDeadPHIs->insert_range(VisitedPHIs);
+
+  return nullptr;
 }
 
 /// RecursivelyDeleteDeadPHINode - If the specified value is an effectively
@@ -623,35 +656,17 @@ static bool areAllUsesEqual(Instruction *I) {
 bool llvm::RecursivelyDeleteDeadPHINode(
     PHINode *PN, const TargetLibraryInfo *TLI, llvm::MemorySSAUpdater *MSSAU,
     SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs) {
-  SmallPtrSet<Instruction*, 4> Visited;
-  SmallVector<PHINode *, 8> VisitedPHIs;
+  Instruction *Dead =
+      findDeadPHICycleOrEnd(PN, /*IgnoreUser=*/nullptr, KnownNonDeadPHIs);
+  if (!Dead)
+    return false;
+  if (Dead->use_empty())
+    return RecursivelyDeleteTriviallyDeadInstructions(Dead, TLI, MSSAU);
 
-  for (Instruction *I = PN; areAllUsesEqual(I) && !I->mayHaveSideEffects();
-       I = *I->user_begin()) {
-    if (I->use_empty())
-      return RecursivelyDeleteTriviallyDeadInstructions(I, TLI, MSSAU);
-
-    // If we find an instruction more than once, we're on a cycle that
-    // won't prove fruitful.
-    if (!Visited.insert(I).second) {
-      // Break the cycle and delete the instruction and its operands.
-      I->replaceAllUsesWith(PoisonValue::get(I->getType()));
-      (void)RecursivelyDeleteTriviallyDeadInstructions(I, TLI, MSSAU);
-      return true;
-    }
-
-    if (PHINode *CurPN = dyn_cast<PHINode>(I)) {
-      if (KnownNonDeadPHIs && KnownNonDeadPHIs->contains(CurPN))
-        break;
-      VisitedPHIs.push_back(CurPN);
-    }
-  }
-
-  if (KnownNonDeadPHIs)
-    for (PHINode *VisitedPN : VisitedPHIs)
-      KnownNonDeadPHIs->insert(VisitedPN);
-
-  return false;
+  // Break the cycle and delete the instruction and its operands.
+  Dead->replaceAllUsesWith(PoisonValue::get(Dead->getType()));
+  (void)RecursivelyDeleteTriviallyDeadInstructions(Dead, TLI, MSSAU);
+  return true;
 }
 
 static bool
@@ -3361,15 +3376,10 @@ collectBitParts(Value *V, bool MatchBSwaps, bool MatchBitReversals,
     }
 
     // If this is a logical shift by a constant, recurse then shift the result.
-    if (match(V, m_LogicalShift(m_Value(X), m_APInt(C)))) {
-      const APInt &BitShift = *C;
-
-      // Ensure the shift amount is defined.
-      if (BitShift.uge(BitWidth))
-        return Result;
-
+    uint64_t BitShift;
+    if (match(V, m_LogicalShift(m_Value(X), m_ShiftAmt(BitShift)))) {
       // For bswap-only, limit shift amounts to whole bytes, for an early exit.
-      if (!MatchBitReversals && (BitShift.getZExtValue() % 8) != 0)
+      if (!MatchBitReversals && (BitShift % 8) != 0)
         return Result;
 
       const auto &Res = collectBitParts(X, MatchBSwaps, MatchBitReversals, BPS,
@@ -3381,11 +3391,11 @@ collectBitParts(Value *V, bool MatchBSwaps, bool MatchBitReversals,
       // Perform the "shift" on BitProvenance.
       auto &P = Result->Provenance;
       if (I->getOpcode() == Instruction::Shl) {
-        P.erase(std::prev(P.end(), BitShift.getZExtValue()), P.end());
-        P.insert(P.begin(), BitShift.getZExtValue(), BitPart::Unset);
+        P.erase(std::prev(P.end(), BitShift), P.end());
+        P.insert(P.begin(), BitShift, BitPart::Unset);
       } else {
-        P.erase(P.begin(), std::next(P.begin(), BitShift.getZExtValue()));
-        P.insert(P.end(), BitShift.getZExtValue(), BitPart::Unset);
+        P.erase(P.begin(), std::next(P.begin(), BitShift));
+        P.insert(P.end(), BitShift, BitPart::Unset);
       }
 
       return Result;
@@ -3816,6 +3826,35 @@ bool llvm::freezeUsesAfterDef(FreezeInst &FI, DominatorTree &DT,
   });
 
   return Changed;
+}
+
+/// Return true only if casting from one type to the other does not imply
+/// a provenance drop or poison to be spread across lanes.
+static bool isLosslessCast(Type *From, Type *To) {
+  if (From == To || To->isByteOrByteVectorTy())
+    return true;
+  if (From->isByteOrByteVectorTy() || From->isPtrOrPtrVectorTy() ||
+      To->isPtrOrPtrVectorTy())
+    return false;
+  // Casting from a smaller type to a larger one, would make poison spread.
+  return From->getScalarSizeInBits() % To->getScalarSizeInBits() == 0;
+}
+
+Type *llvm::getLosslessMergedType(Type *A, Type *B, const DataLayout &DL) {
+  if (isLosslessCast(B, A))
+    return A;
+  if (isLosslessCast(A, B))
+    return B;
+
+  // If no cast is lossless, fall back to a byte of the same size.
+  LLVMContext &Ctx = A->getContext();
+  TypeSize Bits = DL.getTypeSizeInBits(A);
+  if (!Bits.isScalable())
+    return ByteType::get(Ctx, Bits.getFixedValue());
+  unsigned EltBits =
+      std::lcm(A->getScalarSizeInBits(), B->getScalarSizeInBits());
+  return ScalableVectorType::get(ByteType::get(Ctx, EltBits),
+                                 Bits.getKnownMinValue() / EltBits);
 }
 
 bool llvm::inferAttributesFromOthers(Function &F) {

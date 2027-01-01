@@ -91,13 +91,14 @@ auto IsVariableHelper::operator()(const Symbol &symbol) const -> Result {
 }
 auto IsVariableHelper::operator()(const Component &x) const -> Result {
   const Symbol &comp{x.GetLastSymbol()};
-  return (*this)(comp) && (IsPointer(comp) || (*this)(x.base()));
+  return (*this)(comp).value_or(false) &&
+      (IsPointer(comp) || (*this)(x.base()).value_or(false));
 }
 auto IsVariableHelper::operator()(const ArrayRef &x) const -> Result {
   return (*this)(x.base());
 }
 auto IsVariableHelper::operator()(const Substring &x) const -> Result {
-  return (*this)(x.GetBaseObject());
+  return (*this)(x.parent());
 }
 auto IsVariableHelper::operator()(const ProcedureDesignator &x) const
     -> Result {
@@ -667,6 +668,7 @@ Expr<SomeType> MakeEnumerationIntCall(
   ddo.intent = common::Intent::In;
   characteristics::Procedure::Attrs attrs{
       characteristics::Procedure::Attr::Pure,
+      characteristics::Procedure::Attr::Simple,
       characteristics::Procedure::Attr::Elemental};
   characteristics::DummyArguments dummies;
   dummies.emplace_back("a"s, std::move(ddo));
@@ -1412,31 +1414,39 @@ bool IsCUDADeviceSymbol(const Symbol &sym) {
   return false;
 }
 
-static std::optional<common::CUDADataAttr> GetDesignatedCUDADataAttr(
-    const Symbol &sym) {
+static const Symbol *GetDesignatedCUDADataSymbol(const Symbol &sym) {
   const Symbol &ultimate{sym.GetUltimate()};
   if (const auto *details{
           ultimate.detailsIf<semantics::ObjectEntityDetails>()}) {
-    return details->cudaDataAttr();
+    return details->cudaDataAttr() ? &ultimate : nullptr;
   }
   if (const auto *selector{GetVariableSelector(ultimate)}) {
     // The attribute of a component prevails over the one of its base.
     SymbolVector symbols{GetSymbolVector(*selector)};
     for (auto it{symbols.rbegin()}; it != symbols.rend(); ++it) {
-      if (auto attr{GetDesignatedCUDADataAttr(*it)}) {
-        return attr;
+      if (const Symbol *designated{GetDesignatedCUDADataSymbol(*it)}) {
+        return designated;
       }
       if (!it->get().owner().IsDerivedType()) {
         break;
       }
     }
   }
-  return std::nullopt;
+  return nullptr;
 }
 
 bool IsCUDADataAttrSymbol(const Symbol &sym, common::CUDADataAttr attr) {
-  auto symAttr{GetDesignatedCUDADataAttr(sym)};
-  return symAttr && *symAttr == attr;
+  const Symbol *designated{GetDesignatedCUDADataSymbol(sym)};
+  return designated &&
+      designated->get<semantics::ObjectEntityDetails>().cudaDataAttr() == attr;
+}
+
+bool IsCUDAImplicitManagedPointer(const Symbol &sym) {
+  const Symbol *designated{GetDesignatedCUDADataSymbol(sym)};
+  return designated && IsPointer(*designated) &&
+      designated->get<semantics::ObjectEntityDetails>()
+          .cudaDataAttrIsImplicit() &&
+      IsCUDADataAttrSymbol(*designated, common::CUDADataAttr::Managed);
 }
 
 bool IsCUDADeviceOnlySymbol(const Symbol &sym) {

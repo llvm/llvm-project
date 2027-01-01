@@ -28,9 +28,6 @@ def Is32Bit : Predicate<"!Subtarget->is64Bit()">,
 def Is64Bit : Predicate<"Subtarget->is64Bit()">,
               AssemblerPredicate<(all_of Feature64Bit)>;
 
-def UseSoftMulDiv : Predicate<"Subtarget->useSoftMulDiv()">,
-              AssemblerPredicate<(all_of FeatureSoftMulDiv)>;
-
 // HasV9 - This predicate is true when the target processor supports V9
 // instructions.  Note that the machine may be running in 32-bit mode.
 def HasV9   : Predicate<"Subtarget->isV9()">,
@@ -40,6 +37,27 @@ def HasV9   : Predicate<"Subtarget->isV9()">,
 // instructions.  Use of this is just a hack for the isel not having proper
 // costs for V8 instructions that are more expensive than their V9 ones.
 def HasNoV9 : Predicate<"!Subtarget->isV9()">;
+
+// HasV8 - This predicate is true when the target processor supports V8
+// instructions. V7 does not have the integer multiply and divide
+// instructions, fsmuld and stbar.
+def HasV8 : Predicate<"Subtarget->isV8()">,
+            AssemblerPredicate<(all_of FeatureV8)>;
+def HasNoV8 : Predicate<"!Subtarget->isV8()">;
+
+// HasMul - This predicate is true when the target processor has the integer
+// multiply instructions: V8, and the V7 based SPARClite and SPARClet.
+def HasMul : Predicate<"Subtarget->hasMul()">,
+             AssemblerPredicate<(all_of FeatureMul)>;
+
+// HasSPARClite, HasSPARClet - These are true when the target processor has
+// the instructions of SPARClite or SPARClet. Both have scan.
+def HasSPARClite : Predicate<"Subtarget->isSPARClite()">,
+                   AssemblerPredicate<(all_of FeatureSPARClite)>;
+def HasSPARClet : Predicate<"Subtarget->isSPARClet()">,
+                  AssemblerPredicate<(all_of FeatureSPARClet)>;
+def HasScan : Predicate<"Subtarget->isSPARClite() || Subtarget->isSPARClet()">,
+              AssemblerPredicate<(any_of FeatureSPARClite, FeatureSPARClet)>;
 
 // HasVIS - This is true when the target processor has VIS extensions.
 def HasVIS : Predicate<"Subtarget->isVIS()">,
@@ -65,6 +83,16 @@ def HasOSA2011 : Predicate<"Subtarget->isOSA2011()">,
 def HasCrypto : Predicate<"Subtarget->isCrypto()">,
                 AssemblerPredicate<(all_of FeatureCrypto)>;
 
+// HasIMA - This is true when the target processor has the integer multiply-add
+// instructions.
+def HasIMA : Predicate<"Subtarget->hasIMA()">,
+             AssemblerPredicate<(all_of FeatureIMA)>;
+
+// HasFJFMAU - This is true when the target processor has the Fujitsu unfused
+// multiply-add instructions.
+def HasFJFMAU : Predicate<"Subtarget->hasFJFMAU()">,
+                AssemblerPredicate<(all_of FeatureFJFMAU)>;
+
 // HasHardQuad - This is true when the target processor supports quad floating
 // point instructions.
 def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
@@ -72,6 +100,9 @@ def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
 // HasLeonCASA - This is true when the target processor supports the Leon CASA
 // instruction.
 def HasLeonCASA : Predicate<"Subtarget->hasLeonCasa()">;
+
+// IsLeon - This is true for the LEON processors.
+def IsLeon : Predicate<"Subtarget->isLeon()">;
 
 // HasCASA - This is true when the target processor supports CASA instruction.
 def HasCASA : Predicate<"Subtarget->hasLeonCasa() || Subtarget->isV9()">,
@@ -82,12 +113,17 @@ def HasCASA : Predicate<"Subtarget->hasLeonCasa() || Subtarget->isV9()">,
 def HasPWRPSR : Predicate<"Subtarget->hasPWRPSR()">,
                 AssemblerPredicate<(all_of FeaturePWRPSR)>;
 
+def HasLeonStbarOptions : Predicate<"Subtarget->hasLeonStbarOptions()">,
+                          AssemblerPredicate<(all_of LeonStbarOptions)>;
+
 // HasUMAC_SMAC - This is true when the target processor supports the
 // UMAC and SMAC instructions
 def HasUMAC_SMAC : Predicate<"Subtarget->hasUmacSmac()">;
 
 def HasFMULS : Predicate<"!Subtarget->hasNoFMULS()">;
-def HasFSMULD : Predicate<"!Subtarget->hasNoFSMULD()">;
+// fsmuld is new in V8.
+def HasFSMULD : Predicate<"Subtarget->isV8() && !Subtarget->hasNoFSMULD()">,
+                AssemblerPredicate<(all_of FeatureV8)>;
 
 // UseDeprecatedInsts - This predicate is true when the target processor is a
 // V8, or when it is V9 but the V8 deprecated instructions are efficient enough
@@ -113,6 +149,14 @@ def sparc_ptr_rc : RegClassByHwMode<
 // Both cases can use the same decoder method, so avoid the dispatch
 // by hwmode by setting an explicit DecoderMethod
 def ptr_op : RegisterOperand<sparc_ptr_rc> {
+  let DecoderMethod = "DecodeIntRegsRegisterClass";
+}
+
+def sparc_tailcall_ptr_rc : RegClassByHwMode<
+  [SPARC32, SPARC64],
+  [TailCallRegs, TailCallI64Regs]>;
+
+def tailcall_ptr_op : RegisterOperand<sparc_tailcall_ptr_rc> {
   let DecoderMethod = "DecodeIntRegsRegisterClass";
 }
 
@@ -214,9 +258,47 @@ def imm22Op : Operand<i32> {
   let EncoderMethod = "getImm22OpValue";
 }
 
+// The trap number of Tcc is 7 bits in SPARC V8 and V9, and nonprivileged
+// software is limited to traps 0-127. The UltraSPARC Architecture 2005
+// widened the field to 8 bits, bits 7:0 of the instruction, for privileged
+// and hyperprivileged software, which use traps 128-255 (Linux on sun4v uses
+// ta 0x80 and ta 0xff). Bits 10:8 must be zero.
+//
+// The trap number is the low bits of rs1 plus the immediate, so in the rs1 +
+// imm form the immediate may also be negative: trapnum takes [-128, 255].
+// Without a register, rs1 is %g0 and the immediate is the trap number itself:
+// utrapnum takes [0, 255].
+def TrapNumAsmOperand : AsmOperandClass {
+  let Name = "TrapNum";
+  let RenderMethod = "addImmOperands";
+  let DiagnosticType = "InvalidTrapNum";
+  let DiagnosticString = "trap number must be in the range [-128, 255]";
+}
+
+def UTrapNumAsmOperand : AsmOperandClass {
+  let Name = "UTrapNum";
+  let RenderMethod = "addImmOperands";
+  let DiagnosticType = "InvalidUTrapNum";
+  let DiagnosticString = "trap number must be in the range [0, 255]";
+}
+
 def trapnum : Operand<i32> {
   let OperandType = "OPERAND_IMMEDIATE";
   let EncoderMethod = "getTrapNumOpValue";
+  let ParserMatchClass = TrapNumAsmOperand;
+}
+
+def utrapnum : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let EncoderMethod = "getTrapNumOpValue";
+  let ParserMatchClass = UTrapNumAsmOperand;
+  // Print %g0 + imm without the register only when imm can be read back.
+  let MCOperandPredicate = [{
+    int64_t Imm;
+    if (MCOp.evaluateAsConstantImm(Imm))
+      return isUInt<8>(Imm);
+    return MCOp.isExpr();
+  }];
 }
 
 def MEMrr : Operand<iPTR> {
@@ -227,6 +309,11 @@ def MEMrr : Operand<iPTR> {
 def MEMri : Operand<iPTR> {
   let PrintMethod = "printMemOperand";
   let MIOperandInfo = (ops ptr_op, simm13Op);
+  let ParserMatchClass = SparcMEMriAsmOperand;
+}
+def TailCallMEMri : Operand<iPTR> {
+  let PrintMethod = "printMemOperand";
+  let MIOperandInfo = (ops tailcall_ptr_op, simm13Op);
   let ParserMatchClass = SparcMEMriAsmOperand;
 }
 
@@ -262,6 +349,16 @@ def SparcMembarTagAsmOperand : AsmOperandClass {
 def MembarTag : Operand<i32> {
   let PrintMethod = "printMembarTag";
   let ParserMatchClass = SparcMembarTagAsmOperand;
+}
+
+def SparcLeonStbarTagAsmOperand : AsmOperandClass {
+  let Name = "LeonStbarTag";
+  let ParserMethod = "parseLeonStbarTag";
+}
+
+def LeonStbarTag : Operand<i32> {
+  let PrintMethod = "printLeonStbarTag";
+  let ParserMatchClass = SparcLeonStbarTagAsmOperand;
 }
 
 def SparcASITagAsmOperand : AsmOperandClass {
@@ -329,7 +426,9 @@ def calltarget : Operand<i32> {
 // Operand for printing out a condition code.
 let PrintMethod = "printCCOperand" in {
   def CCOp : Operand<i32>;
-  def RegCCOp : Operand<i32>;
+  def RegCCOp : Operand<i32> {
+    let DecoderMethod = "DecodeRegCC";
+  }
 }
 
 def SDTSPcmpicc :
@@ -817,6 +916,13 @@ let Defs = [FSR] in {
     def LDXFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
 		   "ldx [$addr], %fsr", []>, Requires<[HasV9]>;
   }
+  // Load the entire %fsr.
+  let rd = 3, Predicates = [HasVIS3] in {
+    def LDXEFSRrr : F3_1<3, 0b100001, (outs), (ins (MEMrr $rs1, $rs2):$addr),
+                         "ldx [$addr], %efsr", []>;
+    def LDXEFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
+                         "ldx [$addr], %efsr", []>;
+  }
 }
 
 let mayLoad = 1, isAsmParserOnly = 1 in {
@@ -830,6 +936,8 @@ let mayLoad = 1, isAsmParserOnly = 1 in {
 
 def : Pat<(i32 (load_gdop ADDRrr:$addr, tconstpool:$sym)),
           (GDOP_LDrr ADDRrr:$addr, tconstpool:$sym)>;
+def : Pat<(i32 (load_gdop ADDRrr:$addr, tjumptable:$sym)),
+          (GDOP_LDrr ADDRrr:$addr, tjumptable:$sym)>;
 def : Pat<(i32 (load_gdop ADDRrr:$addr, tblockaddress:$sym)),
           (GDOP_LDrr ADDRrr:$addr, tblockaddress:$sym)>;
 
@@ -1023,6 +1131,7 @@ def : Pat<(SPcmpicc i32:$lhs, i32:$rhs), (SUBCCrr $lhs, $rhs)>;
 def : Pat<(SPcmpicc i32:$lhs, (i32 simm13:$rhs)), (SUBCCri $lhs, imm:$rhs)>;
 
 // Section B.18 - Multiply Instructions, p. 113
+let Predicates = [HasMul] in {
 let Defs = [Y] in {
   defm UMUL : F3_12<"umul", 0b001010, umullohi, IntRegs, i32, simm13Op, IIC_iu_umul>;
   defm SMUL : F3_12<"smul", 0b001011, smullohi, IntRegs, i32, simm13Op, IIC_iu_smul>;
@@ -1032,12 +1141,14 @@ let Defs = [Y, ICC] in {
   defm UMULCC : F3_12np<"umulcc", 0b011010, IIC_iu_umul>;
   defm SMULCC : F3_12np<"smulcc", 0b011011, IIC_iu_smul>;
 }
+} // Predicates = [HasMul]
 
 let Defs = [Y, ICC], Uses = [Y, ICC] in {
   defm MULSCC : F3_12np<"mulscc", 0b100100>;
 }
 
 // Section B.19 - Divide Instructions, p. 115
+let Predicates = [HasV8] in {
 let Uses = [Y], Defs = [Y] in {
   defm UDIV : F3_12np<"udiv", 0b001110, IIC_iu_div>;
   defm SDIV : F3_12np<"sdiv", 0b001111, IIC_iu_div>;
@@ -1047,6 +1158,7 @@ let Uses = [Y], Defs = [Y, ICC] in {
   defm UDIVCC : F3_12np<"udivcc", 0b011110, IIC_iu_div>;
   defm SDIVCC : F3_12np<"sdivcc", 0b011111, IIC_iu_div>;
 }
+} // Predicates = [HasV8]
 
 // Section B.20 - SAVE and RESTORE, p. 117
 defm SAVE    : F3_12np<"save"   , 0b111100>;
@@ -1407,9 +1519,23 @@ let Predicates = [HasNoV9] in {
 }
 
 // Section B.30 - STBAR Instruction
-let hasSideEffects = 1, rd = 0, rs1 = 0b01111, rs2 = 0 in
+let Predicates = [HasV8], hasSideEffects = 1, rd = 0, rs1 = 0b01111, rs2 = 0 in
   def STBAR : F3_1<2, 0b101000, (outs), (ins), "stbar", []>;
 
+
+let Predicates = [HasLeonStbarOptions], hasSideEffects = 1 in
+def STBARopt : F3<(outs), (ins LeonStbarTag:$mask), "stbar $mask", [],
+                  IIC_iu_instr> {
+  bits<9> mask;
+  let op = 2;
+  let rd = 0;
+  let op3 = 0b101000;
+  let rs1 = 0b01111;
+  let Inst{13-9} = 0;
+  let Inst{8} = mask{8};
+  let Inst{7} = 0;
+  let Inst{6-0} = mask{6-0};
+}
 
 // Section B.31 - Unimplemented Instruction
 let rd = 0 in
@@ -1760,7 +1886,8 @@ def : Pat<(tailcall (iPTR texternalsym:$dst)),
 let isCodeGenOnly = 1, isReturn = 1, hasDelaySlot = 1, isTerminator = 1,
     isBarrier = 1, isCall = 1, rd = 0 in {
   def TAIL_CALLri : F3_2<2, 0b111000,
-                         (outs), (ins (MEMri $rs1, $simm13):$addr, variable_ops),
+                         (outs),
+                         (ins (TailCallMEMri $rs1, $simm13):$addr, variable_ops),
                          "jmp $addr",
                          [(tailcall ADDRri:$addr)],
                          IIC_jmp>;
@@ -1972,6 +2099,28 @@ let Predicates = [HasV9], mayLoad = 1, mayStore = 1, hasSideEffects = 0,
                     IntRegs:$new_hi, IntRegs:$new_lo),
                "!CASX_V8PLUS", []>;
 
+// SPARClite and SPARClet instructions, for the assembler only. Some of them
+// reuse opcodes of V9 instructions, so they are only decoded for V8.
+let DecoderNamespace = "SparcV8" in {
+let Predicates = [HasSPARClite], Uses = [Y, ICC], Defs = [Y, ICC] in
+  defm DIVSCC : F3_12np<"divscc", 0b011101>;
+
+let Predicates = [HasScan] in
+  defm SCAN : F3_12np<"scan", 0b101100>;
+
+let Predicates = [HasSPARClet] in {
+  let Uses = [Y], Defs = [Y] in {
+    defm UMACD : F3_12np<"umacd", 0b101110>;
+    defm SMACD : F3_12np<"smacd", 0b101111>;
+  }
+  let Defs = [Y] in {
+    defm UMULD : F3_12np<"umuld", 0b001001>;
+    defm SMULD : F3_12np<"smuld", 0b001101>;
+  }
+  defm SHUFFLE : F3_12np<"shuffle", 0b101101>;
+}
+} // DecoderNamespace = "SparcV8"
+
 // TODO: Add DAG sequence to lower these instructions. Currently, only provided
 // as inline assembler-supported instructions.
 let Predicates = [HasUMAC_SMAC], Defs = [Y, ASR18], Uses = [Y, ASR18] in {
@@ -2103,12 +2252,16 @@ def : Pat<(SPhi tglobaladdr:$in), (SETHIi tglobaladdr:$in)>;
 def : Pat<(SPlo tglobaladdr:$in), (ORri (i32 G0), tglobaladdr:$in)>;
 def : Pat<(SPhi tconstpool:$in), (SETHIi tconstpool:$in)>;
 def : Pat<(SPlo tconstpool:$in), (ORri (i32 G0), tconstpool:$in)>;
+def : Pat<(SPhi tjumptable:$in), (SETHIi tjumptable:$in)>;
+def : Pat<(SPlo tjumptable:$in), (ORri (i32 G0), tjumptable:$in)>;
 
 // GOTDATA_OP hix22/lox10 pairs.
 def : Pat<(xor (SPhi tglobaladdr:$in1), (SPlo tglobaladdr:$in2)),
           (XORri (SETHIi tglobaladdr:$in1), (tglobaladdr:$in2))>;
 def : Pat<(xor (SPhi tconstpool:$in1), (SPlo tconstpool:$in2)),
           (XORri (SETHIi tconstpool:$in1), (tconstpool:$in2))>;
+def : Pat<(xor (SPhi tjumptable:$in1), (SPlo tjumptable:$in2)),
+          (XORri (SETHIi tjumptable:$in1), (tjumptable:$in2))>;
 def : Pat<(xor (SPhi tblockaddress:$in1), (SPlo tblockaddress:$in2)),
           (XORri (SETHIi tblockaddress:$in1), (tblockaddress:$in2))>;
 
@@ -2127,6 +2280,7 @@ def : Pat<(SPlo tblockaddress:$in), (ORri (i32 G0), tblockaddress:$in)>;
 // Add reg, lo.  This is used when taking the addr of a global/constpool entry.
 def : Pat<(add iPTR:$r, (SPlo tglobaladdr:$in)), (ADDri $r, tglobaladdr:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tconstpool:$in)),  (ADDri $r, tconstpool:$in)>;
+def : Pat<(add iPTR:$r, (SPlo tjumptable:$in)),  (ADDri $r, tjumptable:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tblockaddress:$in)),
                         (ADDri $r, tblockaddress:$in)>;
 }
@@ -2153,8 +2307,16 @@ def : Pat<(i32 (zextloadi1 ADDRri:$src)), (LDUBri ADDRri:$src)>;
 def : Pat<(store (i32 0), ADDRrr:$dst), (STrr ADDRrr:$dst, (i32 G0))>;
 def : Pat<(store (i32 0), ADDRri:$dst), (STri ADDRri:$dst, (i32 G0))>;
 
+// A fence for a single thread, such as atomic_signal_fence, only orders
+// against a signal handler on the same thread. As in GCC, it is only a
+// compiler barrier.
+let AddedComplexity = 1 in {
+  def : Pat<(atomic_fence timm, (i32 0)), (MEMBARRIER)>;
+  def : Pat<(atomic_fence timm, (i64 0)), (MEMBARRIER)>;
+}
+
 // All load-type operations in V8 comes with implicit acquire semantics.
-let Predicates = [HasNoV9] in {
+let Predicates = [HasNoV9, HasV8] in {
   // Acquire -> nop
   def : Pat<(atomic_fence (i32 4), timm), (NOP)>;
   // Release / AcqRel -> stbar
@@ -2162,6 +2324,14 @@ let Predicates = [HasNoV9] in {
   // AcqRel and stronger -> stbar; ldstub [%sp-1], %g0
   def : Pat<(atomic_fence timm, timm), (V8BAR)>;
 }
+
+// V7 has no stbar. As in GCC, a fence is only a compiler barrier there,
+// except on the V7 LEON3. It is TSO like the other LEON3s, so a sequentially
+// consistent fence still needs ldstub as a store-load barrier.
+let Predicates = [HasNoV8] in
+  def : Pat<(atomic_fence timm, timm), (MEMBARRIER)>;
+let Predicates = [HasNoV8, IsLeon] in
+  def : Pat<(atomic_fence (i32 7), timm), (V8BAR)>;
 
 // We have to handle both 32 and 64-bit cases.
 let Predicates = [HasV9] in {

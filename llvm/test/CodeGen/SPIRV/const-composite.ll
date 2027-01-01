@@ -8,7 +8,7 @@
 
 ; CHECK-SPIRV-DAG: %[[#type_int32:]] = OpTypeInt 32 0
 ; CHECK-SPIRV-DAG: %[[#const1:]] = OpConstant %[[#type_int32]] 1{{$}}
-; CHECK-SPIRV-DAG: OpTypeArray %[[#]] %[[#const1:]]
+; CHECK-SPIRV-DAG: OpTypeArray %[[#]] %[[#const1]]
 ; CHECK-SPIRV-DAG: %[[#const0:]] = OpConstantNull %[[#type_int32]]
 ; CHECK-SPIRV-DAG: OpConstantComposite %[[#]] %[[#const0]] %[[#const1]]
 
