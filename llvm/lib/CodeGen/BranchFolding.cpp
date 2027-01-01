@@ -1179,9 +1179,8 @@ bool BranchFolder::TailMergeBlocks(MachineFunction &MF) {
       if (!UniquePreds.insert(PBB).second)
         continue;
 
-      // Skip blocks which may jump to a landing pad or jump from an asm blob.
-      // Can't tail merge these.
-      if (PBB->hasEHPadSuccessor() || PBB->getInlineAsmBr())
+      // Skip blocks which may jump to a landing pad. Can't tail merge these.
+      if (PBB->hasEHPadSuccessor())
         continue;
 
       // After block placement, only consider predecessors that belong to the
@@ -1878,18 +1877,12 @@ ReoptimizeBlock:
       // below were performed for EH "FallThrough" blocks.  Therefore, even if
       // that appears not to be happening anymore, we should assume that it is
       // possible and not remove the "!FallThrough()->isEHPad" condition below.
-      //
-      // Similarly, the analyzeBranch call does not consider callbr, which also
-      // introduces the possibility of infinite rotation, as there may be
-      // multiple successors of PrevBB. Thus we check such case by
-      // FallThrough->isInlineAsmBrIndirectTarget().
-      // NOTE: Checking if PrevBB contains callbr is more precise, but much
-      // more expensive.
+      // A block that ends in an INLINEASM_BR can have more successors too, but
+      // analyzeBranch fails on it.
       MachineBasicBlock *PrevTBB = nullptr, *PrevFBB = nullptr;
       SmallVector<MachineOperand, 4> PrevCond;
 
       if (FallThrough != MF.end() && !FallThrough->isEHPad() &&
-          !FallThrough->isInlineAsmBrIndirectTarget() &&
           !TII->analyzeBranch(PrevBB, PrevTBB, PrevFBB, PrevCond, true) &&
           PrevBB.isSuccessor(&*FallThrough)) {
         MBB->moveAfter(&MF.back());
