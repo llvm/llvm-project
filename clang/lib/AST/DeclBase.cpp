@@ -36,6 +36,7 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/TargetInfo.h"
 #include "llvm/ADT/PointerIntPair.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
@@ -2140,6 +2141,22 @@ bool DeclContext::InEnclosingNamespaceSetOf(const DeclContext *O) const {
   } while (O);
 
   return false;
+}
+
+void DeclContext::removeDeclFromLookup(NamedDecl *D) {
+  DeclContext *Primary = getPrimaryContext();
+  if (!llvm::is_contained(Primary->lookup(D->getDeclName()), D))
+    return;
+
+  StoredDeclsMap *Map = Primary->getLookupPtr();
+  auto Pos = Map->find(D->getDeclName());
+  Pos->second.remove(D);
+  if (Pos->second.isNull())
+    Map->erase(Pos);
+
+  if (ASTMutationListener *Listener =
+          getParentASTContext().getASTMutationListener())
+    Listener->RemovedVisibleDecl(Primary, D);
 }
 
 void DeclContext::makeDeclVisibleInContext(NamedDecl *D) {
