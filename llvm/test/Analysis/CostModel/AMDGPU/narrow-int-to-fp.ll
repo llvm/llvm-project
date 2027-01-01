@@ -61,7 +61,7 @@ define void @narrow_lanes_to_fp(<4 x i8> %a, <4 x i12> %b, <3 x i16> %c, <8 x i1
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 8 for instruction: %au = uitofp <4 x i8> %a to <4 x half>
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 10 for instruction: %bs = sitofp <4 x i12> %b to <4 x half>
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 8 for instruction: %bu = uitofp <4 x i12> %b to <4 x half>
-; GFX11-TRUE16:  Cost Model: Found an estimated cost of 8 for instruction: %buf = uitofp <4 x i12> %b to <4 x float>
+; GFX11-TRUE16:  Cost Model: Found an estimated cost of 12 for instruction: %buf = uitofp <4 x i12> %b to <4 x float>
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %cu = uitofp <3 x i16> %c to <3 x half>
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 8 for instruction: %ds = sitofp <8 x i16> %d to <8 x half>
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 20 for instruction: %es = sitofp <8 x i8> %e to <8 x half>
@@ -91,7 +91,7 @@ define void @narrow_lanes_to_fp(<4 x i8> %a, <4 x i12> %b, <3 x i16> %c, <8 x i1
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 8 for instruction: %au = uitofp <4 x i8> %a to <4 x half>
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 10 for instruction: %bs = sitofp <4 x i12> %b to <4 x half>
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 8 for instruction: %bu = uitofp <4 x i12> %b to <4 x half>
-; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 8 for instruction: %buf = uitofp <4 x i12> %b to <4 x float>
+; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 12 for instruction: %buf = uitofp <4 x i12> %b to <4 x float>
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %cu = uitofp <3 x i16> %c to <3 x half>
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 8 for instruction: %ds = sitofp <8 x i16> %d to <8 x half>
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 20 for instruction: %es = sitofp <8 x i8> %e to <8 x half>
@@ -327,8 +327,8 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; NO16BIT:  Cost Model: Found an estimated cost of 3 for instruction: %duh = uitofp i12 %d to half
 ; NO16BIT:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; NO16BIT:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; NO16BIT:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; NO16BIT:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; NO16BIT:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; NO16BIT:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; NO16BIT:  Cost Model: Found an estimated cost of 5 for instruction: %asd = sitofp i16 %a to double
 ; NO16BIT:  Cost Model: Found an estimated cost of 5 for instruction: %aud = uitofp i16 %a to double
 ; NO16BIT:  Cost Model: Found an estimated cost of 5 for instruction: %csd = sitofp i31 %c to double
@@ -363,8 +363,8 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; GFX9:  Cost Model: Found an estimated cost of 2 for instruction: %duh = uitofp i12 %d to half
 ; GFX9:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; GFX9:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; GFX9:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; GFX9:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; GFX9:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; GFX9:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; GFX9:  Cost Model: Found an estimated cost of 5 for instruction: %asd = sitofp i16 %a to double
 ; GFX9:  Cost Model: Found an estimated cost of 5 for instruction: %aud = uitofp i16 %a to double
 ; GFX9:  Cost Model: Found an estimated cost of 5 for instruction: %csd = sitofp i31 %c to double
@@ -399,8 +399,8 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 2 for instruction: %duh = uitofp i12 %d to half
 ; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 5 for instruction: %asd = sitofp i16 %a to double
 ; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 5 for instruction: %aud = uitofp i16 %a to double
 ; GFX9-NOSDWA:  Cost Model: Found an estimated cost of 5 for instruction: %csd = sitofp i31 %c to double
@@ -435,8 +435,8 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; GFX11-FAKE16:  Cost Model: Found an estimated cost of 2 for instruction: %duh = uitofp i12 %d to half
 ; GFX11-FAKE16:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; GFX11-FAKE16:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; GFX11-FAKE16:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; GFX11-FAKE16:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; GFX11-FAKE16:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; GFX11-FAKE16:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; GFX11-FAKE16:  Cost Model: Found an estimated cost of 5 for instruction: %asd = sitofp i16 %a to double
 ; GFX11-FAKE16:  Cost Model: Found an estimated cost of 5 for instruction: %aud = uitofp i16 %a to double
 ; GFX11-FAKE16:  Cost Model: Found an estimated cost of 5 for instruction: %csd = sitofp i31 %c to double
@@ -466,25 +466,25 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %csh = sitofp i31 %c to half
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %cuh = uitofp i31 %c to half
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 4 for instruction: %dsf = sitofp i12 %d to float
-; GFX11-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %duf = uitofp i12 %d to float
+; GFX11-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %duf = uitofp i12 %d to float
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %dsh = sitofp i12 %d to half
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %duh = uitofp i12 %d to half
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; GFX11-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; GFX11-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; GFX11-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; GFX11-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %asd = sitofp i16 %a to double
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %aud = uitofp i16 %a to double
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %csd = sitofp i31 %c to double
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %cud = uitofp i31 %c to double
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 7 for instruction: %dsd = sitofp i12 %d to double
-; GFX11-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %dud = uitofp i12 %d to double
+; GFX11-TRUE16:  Cost Model: Found an estimated cost of 6 for instruction: %dud = uitofp i12 %d to double
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %fsf = sitofp i8 %f to float
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %fuf = uitofp i8 %f to float
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %fsh = sitofp i8 %f to half
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %fuh = uitofp i8 %f to half
 ; GFX11-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %fsd = sitofp i8 %f to double
-; GFX11-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %fud = uitofp i8 %f to double
+; GFX11-TRUE16:  Cost Model: Found an estimated cost of 6 for instruction: %fud = uitofp i8 %f to double
 ;
 ; GFX950-LABEL: 'wide_scalars_to_fp'
 ; GFX950:  Cost Model: Found an estimated cost of 1 for instruction: %asf = sitofp i16 %a to float
@@ -507,8 +507,8 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; GFX950:  Cost Model: Found an estimated cost of 2 for instruction: %duh = uitofp i12 %d to half
 ; GFX950:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; GFX950:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; GFX950:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; GFX950:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; GFX950:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; GFX950:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; GFX950:  Cost Model: Found an estimated cost of 2 for instruction: %asd = sitofp i16 %a to double
 ; GFX950:  Cost Model: Found an estimated cost of 2 for instruction: %aud = uitofp i16 %a to double
 ; GFX950:  Cost Model: Found an estimated cost of 2 for instruction: %csd = sitofp i31 %c to double
@@ -543,8 +543,8 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 2 for instruction: %duh = uitofp i12 %d to half
 ; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 5 for instruction: %asd = sitofp i16 %a to double
 ; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 5 for instruction: %aud = uitofp i16 %a to double
 ; GFX1250-FAKE16:  Cost Model: Found an estimated cost of 5 for instruction: %csd = sitofp i31 %c to double
@@ -574,25 +574,25 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %csh = sitofp i31 %c to half
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %cuh = uitofp i31 %c to half
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 4 for instruction: %dsf = sitofp i12 %d to float
-; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %duf = uitofp i12 %d to float
+; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %duf = uitofp i12 %d to float
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 3 for instruction: %dsh = sitofp i12 %d to half
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %duh = uitofp i12 %d to half
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %asd = sitofp i16 %a to double
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %aud = uitofp i16 %a to double
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %csd = sitofp i31 %c to double
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %cud = uitofp i31 %c to double
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 7 for instruction: %dsd = sitofp i12 %d to double
-; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %dud = uitofp i12 %d to double
+; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 6 for instruction: %dud = uitofp i12 %d to double
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %fsf = sitofp i8 %f to float
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 1 for instruction: %fuf = uitofp i8 %f to float
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %fsh = sitofp i8 %f to half
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 2 for instruction: %fuh = uitofp i8 %f to half
 ; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %fsd = sitofp i8 %f to double
-; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 5 for instruction: %fud = uitofp i8 %f to double
+; GFX1250-TRUE16:  Cost Model: Found an estimated cost of 6 for instruction: %fud = uitofp i8 %f to double
 ;
 ; GFX6-SIZE-LABEL: 'wide_scalars_to_fp'
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 2 for instruction: %asf = sitofp i16 %a to float
@@ -615,8 +615,8 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 3 for instruction: %duh = uitofp i12 %d to half
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 3 for instruction: %asd = sitofp i16 %a to double
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 3 for instruction: %aud = uitofp i16 %a to double
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 3 for instruction: %csd = sitofp i31 %c to double
@@ -651,8 +651,8 @@ define void @wide_scalars_to_fp(i16 %a, i17 %b, i31 %c, i12 %d, i32 %e, i8 %f) {
 ; GFX9-SIZE:  Cost Model: Found an estimated cost of 2 for instruction: %duh = uitofp i12 %d to half
 ; GFX9-SIZE:  Cost Model: Found an estimated cost of 1 for instruction: %esf = sitofp i32 %e to float
 ; GFX9-SIZE:  Cost Model: Found an estimated cost of 1 for instruction: %euf = uitofp i32 %e to float
-; GFX9-SIZE:  Cost Model: Found an estimated cost of 1 for instruction: %esh = sitofp i32 %e to half
-; GFX9-SIZE:  Cost Model: Found an estimated cost of 1 for instruction: %euh = uitofp i32 %e to half
+; GFX9-SIZE:  Cost Model: Found an estimated cost of 2 for instruction: %esh = sitofp i32 %e to half
+; GFX9-SIZE:  Cost Model: Found an estimated cost of 2 for instruction: %euh = uitofp i32 %e to half
 ; GFX9-SIZE:  Cost Model: Found an estimated cost of 3 for instruction: %asd = sitofp i16 %a to double
 ; GFX9-SIZE:  Cost Model: Found an estimated cost of 3 for instruction: %aud = uitofp i16 %a to double
 ; GFX9-SIZE:  Cost Model: Found an estimated cost of 3 for instruction: %csd = sitofp i31 %c to double

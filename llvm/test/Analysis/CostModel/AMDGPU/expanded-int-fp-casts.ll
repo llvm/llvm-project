@@ -19,28 +19,28 @@
 ; Half fits in i32. Bfloat must extend to f32 and use the full i64 expansion.
 define void @bf16_to_i64(bfloat %a, <2 x bfloat> %b, half %h) {
 ; SLOW-FMA-LABEL: 'bf16_to_i64'
-; SLOW-FMA:  Cost Model: Found an estimated cost of 17 for instruction: %s = fptosi bfloat %a to i64
+; SLOW-FMA:  Cost Model: Found an estimated cost of 15 for instruction: %s = fptosi bfloat %a to i64
 ; SLOW-FMA:  Cost Model: Found an estimated cost of 10 for instruction: %u = fptoui bfloat %a to i64
-; SLOW-FMA:  Cost Model: Found an estimated cost of 34 for instruction: %vs = fptosi <2 x bfloat> %b to <2 x i64>
+; SLOW-FMA:  Cost Model: Found an estimated cost of 30 for instruction: %vs = fptosi <2 x bfloat> %b to <2 x i64>
 ; SLOW-FMA:  Cost Model: Found an estimated cost of 20 for instruction: %vu = fptoui <2 x bfloat> %b to <2 x i64>
 ; SLOW-FMA:  Cost Model: Found an estimated cost of 3 for instruction: %hs = fptosi half %h to i64
-; SLOW-FMA:  Cost Model: Found an estimated cost of 3 for instruction: %hu = fptoui half %h to i64
+; SLOW-FMA:  Cost Model: Found an estimated cost of 2 for instruction: %hu = fptoui half %h to i64
 ;
 ; FAST-FMA-LABEL: 'bf16_to_i64'
-; FAST-FMA:  Cost Model: Found an estimated cost of 14 for instruction: %s = fptosi bfloat %a to i64
+; FAST-FMA:  Cost Model: Found an estimated cost of 12 for instruction: %s = fptosi bfloat %a to i64
 ; FAST-FMA:  Cost Model: Found an estimated cost of 7 for instruction: %u = fptoui bfloat %a to i64
-; FAST-FMA:  Cost Model: Found an estimated cost of 28 for instruction: %vs = fptosi <2 x bfloat> %b to <2 x i64>
+; FAST-FMA:  Cost Model: Found an estimated cost of 24 for instruction: %vs = fptosi <2 x bfloat> %b to <2 x i64>
 ; FAST-FMA:  Cost Model: Found an estimated cost of 14 for instruction: %vu = fptoui <2 x bfloat> %b to <2 x i64>
 ; FAST-FMA:  Cost Model: Found an estimated cost of 3 for instruction: %hs = fptosi half %h to i64
-; FAST-FMA:  Cost Model: Found an estimated cost of 3 for instruction: %hu = fptoui half %h to i64
+; FAST-FMA:  Cost Model: Found an estimated cost of 2 for instruction: %hu = fptoui half %h to i64
 ;
 ; GFX6-SIZE-LABEL: 'bf16_to_i64'
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 15 for instruction: %s = fptosi bfloat %a to i64
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 13 for instruction: %s = fptosi bfloat %a to i64
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 8 for instruction: %u = fptoui bfloat %a to i64
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 30 for instruction: %vs = fptosi <2 x bfloat> %b to <2 x i64>
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 26 for instruction: %vs = fptosi <2 x bfloat> %b to <2 x i64>
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 16 for instruction: %vu = fptoui <2 x bfloat> %b to <2 x i64>
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 3 for instruction: %hs = fptosi half %h to i64
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 3 for instruction: %hu = fptoui half %h to i64
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 2 for instruction: %hu = fptoui half %h to i64
 ;
   %s = fptosi bfloat %a to i64
   %u = fptoui bfloat %a to i64
@@ -66,24 +66,24 @@ define void @i64_to_bf16(i64 %a, <2 x i64> %b, <3 x i64> %c, i48 %d) {
 ; GFX6:  Cost Model: Found an estimated cost of 10 for instruction: %u48 = uitofp i48 %d to bfloat
 ;
 ; GFX8-LABEL: 'i64_to_bf16'
-; GFX8:  Cost Model: Found an estimated cost of 19 for instruction: %s = sitofp i64 %a to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 15 for instruction: %u = uitofp i64 %a to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 38 for instruction: %vs = sitofp <2 x i64> %b to <2 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 30 for instruction: %vu = uitofp <2 x i64> %b to <2 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 57 for instruction: %v3s = sitofp <3 x i64> %c to <3 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 45 for instruction: %v3u = uitofp <3 x i64> %c to <3 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 21 for instruction: %s48 = sitofp i48 %d to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 16 for instruction: %u48 = uitofp i48 %d to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 16 for instruction: %s = sitofp i64 %a to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 12 for instruction: %u = uitofp i64 %a to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 32 for instruction: %vs = sitofp <2 x i64> %b to <2 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 24 for instruction: %vu = uitofp <2 x i64> %b to <2 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 48 for instruction: %v3s = sitofp <3 x i64> %c to <3 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 36 for instruction: %v3u = uitofp <3 x i64> %c to <3 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 18 for instruction: %s48 = sitofp i48 %d to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 13 for instruction: %u48 = uitofp i48 %d to bfloat
 ;
 ; GFX9-LABEL: 'i64_to_bf16'
-; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %s = sitofp i64 %a to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %u = uitofp i64 %a to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 36 for instruction: %vs = sitofp <2 x i64> %b to <2 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 28 for instruction: %vu = uitofp <2 x i64> %b to <2 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 54 for instruction: %v3s = sitofp <3 x i64> %c to <3 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 42 for instruction: %v3u = uitofp <3 x i64> %c to <3 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 20 for instruction: %s48 = sitofp i48 %d to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 15 for instruction: %u48 = uitofp i48 %d to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %s = sitofp i64 %a to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 10 for instruction: %u = uitofp i64 %a to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 29 for instruction: %vs = sitofp <2 x i64> %b to <2 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 21 for instruction: %vu = uitofp <2 x i64> %b to <2 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 43 for instruction: %v3s = sitofp <3 x i64> %c to <3 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 31 for instruction: %v3u = uitofp <3 x i64> %c to <3 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 16 for instruction: %s48 = sitofp i48 %d to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 11 for instruction: %u48 = uitofp i48 %d to bfloat
 ;
 ; GFX950-LABEL: 'i64_to_bf16'
 ; GFX950:  Cost Model: Found an estimated cost of 13 for instruction: %s = sitofp i64 %a to bfloat
@@ -96,14 +96,14 @@ define void @i64_to_bf16(i64 %a, <2 x i64> %b, <3 x i64> %c, i48 %d) {
 ; GFX950:  Cost Model: Found an estimated cost of 10 for instruction: %u48 = uitofp i48 %d to bfloat
 ;
 ; GFX11-LABEL: 'i64_to_bf16'
-; GFX11:  Cost Model: Found an estimated cost of 18 for instruction: %s = sitofp i64 %a to bfloat
-; GFX11:  Cost Model: Found an estimated cost of 14 for instruction: %u = uitofp i64 %a to bfloat
-; GFX11:  Cost Model: Found an estimated cost of 36 for instruction: %vs = sitofp <2 x i64> %b to <2 x bfloat>
-; GFX11:  Cost Model: Found an estimated cost of 28 for instruction: %vu = uitofp <2 x i64> %b to <2 x bfloat>
-; GFX11:  Cost Model: Found an estimated cost of 54 for instruction: %v3s = sitofp <3 x i64> %c to <3 x bfloat>
-; GFX11:  Cost Model: Found an estimated cost of 42 for instruction: %v3u = uitofp <3 x i64> %c to <3 x bfloat>
-; GFX11:  Cost Model: Found an estimated cost of 20 for instruction: %s48 = sitofp i48 %d to bfloat
-; GFX11:  Cost Model: Found an estimated cost of 15 for instruction: %u48 = uitofp i48 %d to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 14 for instruction: %s = sitofp i64 %a to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 10 for instruction: %u = uitofp i64 %a to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 28 for instruction: %vs = sitofp <2 x i64> %b to <2 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 20 for instruction: %vu = uitofp <2 x i64> %b to <2 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 42 for instruction: %v3s = sitofp <3 x i64> %c to <3 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 30 for instruction: %v3u = uitofp <3 x i64> %c to <3 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 16 for instruction: %s48 = sitofp i48 %d to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 11 for instruction: %u48 = uitofp i48 %d to bfloat
 ;
 ; GFX1250-LABEL: 'i64_to_bf16'
 ; GFX1250:  Cost Model: Found an estimated cost of 13 for instruction: %s = sitofp i64 %a to bfloat
@@ -133,13 +133,13 @@ define void @i64_double(i64 %a, <2 x i64> %b, double %c, <2 x double> %d, i48 %e
 ; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 16 for instruction: %u = uitofp i64 %a to double
 ; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 32 for instruction: %vs = sitofp <2 x i64> %b to <2 x double>
 ; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 32 for instruction: %vu = uitofp <2 x i64> %b to <2 x double>
-; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 50 for instruction: %rs = fptosi double %c to i64
-; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 50 for instruction: %ru = fptoui double %c to i64
-; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 100 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
-; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 100 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
+; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 46 for instruction: %rs = fptosi double %c to i64
+; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 46 for instruction: %ru = fptoui double %c to i64
+; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 92 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
+; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 92 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
 ; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 18 for instruction: %s48 = sitofp i48 %e to double
 ; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 17 for instruction: %u48 = uitofp i48 %e to double
-; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 50 for instruction: %ru48 = fptoui double %c to i48
+; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 46 for instruction: %ru48 = fptoui double %c to i48
 ; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 16 for instruction: %u.narrow = uitofp i64 %lshr32 to double
 ; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 16 for instruction: %s.narrow = sitofp i64 %ashr32 to double
 ; GFX6-THROUGHPUT:  Cost Model: Found an estimated cost of 32 for instruction: %vu.narrow = uitofp <2 x i64> %vlshr to <2 x double>
@@ -150,13 +150,13 @@ define void @i64_double(i64 %a, <2 x i64> %b, double %c, <2 x double> %d, i48 %e
 ; GFX7:  Cost Model: Found an estimated cost of 16 for instruction: %u = uitofp i64 %a to double
 ; GFX7:  Cost Model: Found an estimated cost of 32 for instruction: %vs = sitofp <2 x i64> %b to <2 x double>
 ; GFX7:  Cost Model: Found an estimated cost of 32 for instruction: %vu = uitofp <2 x i64> %b to <2 x double>
-; GFX7:  Cost Model: Found an estimated cost of 25 for instruction: %rs = fptosi double %c to i64
-; GFX7:  Cost Model: Found an estimated cost of 25 for instruction: %ru = fptoui double %c to i64
-; GFX7:  Cost Model: Found an estimated cost of 50 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
-; GFX7:  Cost Model: Found an estimated cost of 50 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
+; GFX7:  Cost Model: Found an estimated cost of 24 for instruction: %rs = fptosi double %c to i64
+; GFX7:  Cost Model: Found an estimated cost of 24 for instruction: %ru = fptoui double %c to i64
+; GFX7:  Cost Model: Found an estimated cost of 48 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
+; GFX7:  Cost Model: Found an estimated cost of 48 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
 ; GFX7:  Cost Model: Found an estimated cost of 18 for instruction: %s48 = sitofp i48 %e to double
 ; GFX7:  Cost Model: Found an estimated cost of 17 for instruction: %u48 = uitofp i48 %e to double
-; GFX7:  Cost Model: Found an estimated cost of 25 for instruction: %ru48 = fptoui double %c to i48
+; GFX7:  Cost Model: Found an estimated cost of 24 for instruction: %ru48 = fptoui double %c to i48
 ; GFX7:  Cost Model: Found an estimated cost of 16 for instruction: %u.narrow = uitofp i64 %lshr32 to double
 ; GFX7:  Cost Model: Found an estimated cost of 16 for instruction: %s.narrow = sitofp i64 %ashr32 to double
 ; GFX7:  Cost Model: Found an estimated cost of 32 for instruction: %vu.narrow = uitofp <2 x i64> %vlshr to <2 x double>
@@ -167,13 +167,13 @@ define void @i64_double(i64 %a, <2 x i64> %b, double %c, <2 x double> %d, i48 %e
 ; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 16 for instruction: %u = uitofp i64 %a to double
 ; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 32 for instruction: %vs = sitofp <2 x i64> %b to <2 x double>
 ; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 32 for instruction: %vu = uitofp <2 x i64> %b to <2 x double>
-; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 25 for instruction: %rs = fptosi double %c to i64
-; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 25 for instruction: %ru = fptoui double %c to i64
-; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 50 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
-; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 50 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
+; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 24 for instruction: %rs = fptosi double %c to i64
+; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 24 for instruction: %ru = fptoui double %c to i64
+; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 48 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
+; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 48 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
 ; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 18 for instruction: %s48 = sitofp i48 %e to double
 ; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 17 for instruction: %u48 = uitofp i48 %e to double
-; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 25 for instruction: %ru48 = fptoui double %c to i48
+; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 24 for instruction: %ru48 = fptoui double %c to i48
 ; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 16 for instruction: %u.narrow = uitofp i64 %lshr32 to double
 ; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 16 for instruction: %s.narrow = sitofp i64 %ashr32 to double
 ; GFX9-THROUGHPUT:  Cost Model: Found an estimated cost of 32 for instruction: %vu.narrow = uitofp <2 x i64> %vlshr to <2 x double>
@@ -184,13 +184,13 @@ define void @i64_double(i64 %a, <2 x i64> %b, double %c, <2 x double> %d, i48 %e
 ; HALF:  Cost Model: Found an estimated cost of 8 for instruction: %u = uitofp i64 %a to double
 ; HALF:  Cost Model: Found an estimated cost of 16 for instruction: %vs = sitofp <2 x i64> %b to <2 x double>
 ; HALF:  Cost Model: Found an estimated cost of 16 for instruction: %vu = uitofp <2 x i64> %b to <2 x double>
-; HALF:  Cost Model: Found an estimated cost of 13 for instruction: %rs = fptosi double %c to i64
-; HALF:  Cost Model: Found an estimated cost of 13 for instruction: %ru = fptoui double %c to i64
-; HALF:  Cost Model: Found an estimated cost of 26 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
-; HALF:  Cost Model: Found an estimated cost of 26 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
+; HALF:  Cost Model: Found an estimated cost of 12 for instruction: %rs = fptosi double %c to i64
+; HALF:  Cost Model: Found an estimated cost of 12 for instruction: %ru = fptoui double %c to i64
+; HALF:  Cost Model: Found an estimated cost of 24 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
+; HALF:  Cost Model: Found an estimated cost of 24 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
 ; HALF:  Cost Model: Found an estimated cost of 10 for instruction: %s48 = sitofp i48 %e to double
 ; HALF:  Cost Model: Found an estimated cost of 9 for instruction: %u48 = uitofp i48 %e to double
-; HALF:  Cost Model: Found an estimated cost of 13 for instruction: %ru48 = fptoui double %c to i48
+; HALF:  Cost Model: Found an estimated cost of 12 for instruction: %ru48 = fptoui double %c to i48
 ; HALF:  Cost Model: Found an estimated cost of 8 for instruction: %u.narrow = uitofp i64 %lshr32 to double
 ; HALF:  Cost Model: Found an estimated cost of 8 for instruction: %s.narrow = sitofp i64 %ashr32 to double
 ; HALF:  Cost Model: Found an estimated cost of 16 for instruction: %vu.narrow = uitofp <2 x i64> %vlshr to <2 x double>
@@ -201,13 +201,13 @@ define void @i64_double(i64 %a, <2 x i64> %b, double %c, <2 x double> %d, i48 %e
 ; FULL:  Cost Model: Found an estimated cost of 4 for instruction: %u = uitofp i64 %a to double
 ; FULL:  Cost Model: Found an estimated cost of 8 for instruction: %vs = sitofp <2 x i64> %b to <2 x double>
 ; FULL:  Cost Model: Found an estimated cost of 8 for instruction: %vu = uitofp <2 x i64> %b to <2 x double>
-; FULL:  Cost Model: Found an estimated cost of 7 for instruction: %rs = fptosi double %c to i64
-; FULL:  Cost Model: Found an estimated cost of 7 for instruction: %ru = fptoui double %c to i64
-; FULL:  Cost Model: Found an estimated cost of 14 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
-; FULL:  Cost Model: Found an estimated cost of 14 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
+; FULL:  Cost Model: Found an estimated cost of 6 for instruction: %rs = fptosi double %c to i64
+; FULL:  Cost Model: Found an estimated cost of 6 for instruction: %ru = fptoui double %c to i64
+; FULL:  Cost Model: Found an estimated cost of 12 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
+; FULL:  Cost Model: Found an estimated cost of 12 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
 ; FULL:  Cost Model: Found an estimated cost of 6 for instruction: %s48 = sitofp i48 %e to double
 ; FULL:  Cost Model: Found an estimated cost of 5 for instruction: %u48 = uitofp i48 %e to double
-; FULL:  Cost Model: Found an estimated cost of 7 for instruction: %ru48 = fptoui double %c to i48
+; FULL:  Cost Model: Found an estimated cost of 6 for instruction: %ru48 = fptoui double %c to i48
 ; FULL:  Cost Model: Found an estimated cost of 4 for instruction: %u.narrow = uitofp i64 %lshr32 to double
 ; FULL:  Cost Model: Found an estimated cost of 4 for instruction: %s.narrow = sitofp i64 %ashr32 to double
 ; FULL:  Cost Model: Found an estimated cost of 8 for instruction: %vu.narrow = uitofp <2 x i64> %vlshr to <2 x double>
@@ -218,13 +218,13 @@ define void @i64_double(i64 %a, <2 x i64> %b, double %c, <2 x double> %d, i48 %e
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 8 for instruction: %u = uitofp i64 %a to double
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 16 for instruction: %vs = sitofp <2 x i64> %b to <2 x double>
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 16 for instruction: %vu = uitofp <2 x i64> %b to <2 x double>
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 36 for instruction: %rs = fptosi double %c to i64
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 36 for instruction: %ru = fptoui double %c to i64
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 72 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 72 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 30 for instruction: %rs = fptosi double %c to i64
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 30 for instruction: %ru = fptoui double %c to i64
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 60 for instruction: %rvs = fptosi <2 x double> %d to <2 x i64>
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 60 for instruction: %rvu = fptoui <2 x double> %d to <2 x i64>
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 10 for instruction: %s48 = sitofp i48 %e to double
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 9 for instruction: %u48 = uitofp i48 %e to double
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 36 for instruction: %ru48 = fptoui double %c to i48
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 30 for instruction: %ru48 = fptoui double %c to i48
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 8 for instruction: %u.narrow = uitofp i64 %lshr32 to double
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 8 for instruction: %s.narrow = sitofp i64 %ashr32 to double
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 16 for instruction: %vu.narrow = uitofp <2 x i64> %vlshr to <2 x double>
@@ -257,30 +257,30 @@ define void @i48(i48 %a, float %b, bfloat %c, <2 x float> %d, <2 x bfloat> %e) {
 ; SLOW-FMA-LABEL: 'i48'
 ; SLOW-FMA:  Cost Model: Found an estimated cost of 14 for instruction: %s = sitofp i48 %a to float
 ; SLOW-FMA:  Cost Model: Found an estimated cost of 9 for instruction: %u = uitofp i48 %a to float
-; SLOW-FMA:  Cost Model: Found an estimated cost of 16 for instruction: %rs = fptosi float %b to i48
-; SLOW-FMA:  Cost Model: Found an estimated cost of 16 for instruction: %ru = fptoui float %b to i48
-; SLOW-FMA:  Cost Model: Found an estimated cost of 17 for instruction: %bu = fptoui bfloat %c to i48
-; SLOW-FMA:  Cost Model: Found an estimated cost of 32 for instruction: %vrs = fptosi <2 x float> %d to <2 x i48>
+; SLOW-FMA:  Cost Model: Found an estimated cost of 14 for instruction: %rs = fptosi float %b to i48
+; SLOW-FMA:  Cost Model: Found an estimated cost of 14 for instruction: %ru = fptoui float %b to i48
+; SLOW-FMA:  Cost Model: Found an estimated cost of 15 for instruction: %bu = fptoui bfloat %c to i48
+; SLOW-FMA:  Cost Model: Found an estimated cost of 28 for instruction: %vrs = fptosi <2 x float> %d to <2 x i48>
 ; SLOW-FMA:  Cost Model: Found an estimated cost of 18 for instruction: %vru = fptoui <2 x float> %d to <2 x i48>
 ; SLOW-FMA:  Cost Model: Found an estimated cost of 20 for instruction: %vbu = fptoui <2 x bfloat> %e to <2 x i48>
 ;
 ; FAST-FMA-LABEL: 'i48'
 ; FAST-FMA:  Cost Model: Found an estimated cost of 14 for instruction: %s = sitofp i48 %a to float
 ; FAST-FMA:  Cost Model: Found an estimated cost of 9 for instruction: %u = uitofp i48 %a to float
-; FAST-FMA:  Cost Model: Found an estimated cost of 13 for instruction: %rs = fptosi float %b to i48
-; FAST-FMA:  Cost Model: Found an estimated cost of 13 for instruction: %ru = fptoui float %b to i48
-; FAST-FMA:  Cost Model: Found an estimated cost of 14 for instruction: %bu = fptoui bfloat %c to i48
-; FAST-FMA:  Cost Model: Found an estimated cost of 26 for instruction: %vrs = fptosi <2 x float> %d to <2 x i48>
+; FAST-FMA:  Cost Model: Found an estimated cost of 11 for instruction: %rs = fptosi float %b to i48
+; FAST-FMA:  Cost Model: Found an estimated cost of 11 for instruction: %ru = fptoui float %b to i48
+; FAST-FMA:  Cost Model: Found an estimated cost of 12 for instruction: %bu = fptoui bfloat %c to i48
+; FAST-FMA:  Cost Model: Found an estimated cost of 22 for instruction: %vrs = fptosi <2 x float> %d to <2 x i48>
 ; FAST-FMA:  Cost Model: Found an estimated cost of 12 for instruction: %vru = fptoui <2 x float> %d to <2 x i48>
 ; FAST-FMA:  Cost Model: Found an estimated cost of 14 for instruction: %vbu = fptoui <2 x bfloat> %e to <2 x i48>
 ;
 ; GFX6-SIZE-LABEL: 'i48'
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 14 for instruction: %s = sitofp i48 %a to float
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 9 for instruction: %u = uitofp i48 %a to float
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 14 for instruction: %rs = fptosi float %b to i48
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 14 for instruction: %ru = fptoui float %b to i48
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 15 for instruction: %bu = fptoui bfloat %c to i48
-; GFX6-SIZE:  Cost Model: Found an estimated cost of 28 for instruction: %vrs = fptosi <2 x float> %d to <2 x i48>
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 12 for instruction: %rs = fptosi float %b to i48
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 12 for instruction: %ru = fptoui float %b to i48
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 13 for instruction: %bu = fptoui bfloat %c to i48
+; GFX6-SIZE:  Cost Model: Found an estimated cost of 24 for instruction: %vrs = fptosi <2 x float> %d to <2 x i48>
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 14 for instruction: %vru = fptoui <2 x float> %d to <2 x i48>
 ; GFX6-SIZE:  Cost Model: Found an estimated cost of 16 for instruction: %vbu = fptoui <2 x bfloat> %e to <2 x i48>
 ;
@@ -329,7 +329,7 @@ define void @narrow_i64_source(i64 %a, <2 x i64> %b, i48 %c) {
 ; GFX8:  Cost Model: Found an estimated cost of 12 for instruction: %s.and31 = sitofp i64 %and31 to float
 ; GFX8:  Cost Model: Found an estimated cost of 9 for instruction: %h = uitofp i64 %lshr32 to half
 ; GFX8:  Cost Model: Found an estimated cost of 18 for instruction: %vh = uitofp <2 x i64> %vlshr to <2 x half>
-; GFX8:  Cost Model: Found an estimated cost of 19 for instruction: %bf = sitofp i64 %ashr32 to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 16 for instruction: %bf = sitofp i64 %ashr32 to bfloat
 ; GFX8:  Cost Model: Found an estimated cost of 16 for instruction: %vu = uitofp <2 x i64> %vlshr to <2 x float>
 ; GFX8:  Cost Model: Found an estimated cost of 24 for instruction: %vs = sitofp <2 x i64> %vashr to <2 x float>
 ; GFX8:  Cost Model: Found an estimated cost of 9 for instruction: %u48 = uitofp i48 %lshr48 to float
@@ -347,7 +347,7 @@ define void @narrow_i64_source(i64 %a, <2 x i64> %b, i48 %c) {
 ; GFX9:  Cost Model: Found an estimated cost of 12 for instruction: %s.and31 = sitofp i64 %and31 to float
 ; GFX9:  Cost Model: Found an estimated cost of 9 for instruction: %h = uitofp i64 %lshr32 to half
 ; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %vh = uitofp <2 x i64> %vlshr to <2 x half>
-; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %bf = sitofp i64 %ashr32 to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %bf = sitofp i64 %ashr32 to bfloat
 ; GFX9:  Cost Model: Found an estimated cost of 16 for instruction: %vu = uitofp <2 x i64> %vlshr to <2 x float>
 ; GFX9:  Cost Model: Found an estimated cost of 24 for instruction: %vs = sitofp <2 x i64> %vashr to <2 x float>
 ; GFX9:  Cost Model: Found an estimated cost of 9 for instruction: %u48 = uitofp i48 %lshr48 to float
@@ -383,7 +383,7 @@ define void @narrow_i64_source(i64 %a, <2 x i64> %b, i48 %c) {
 ; GFX11:  Cost Model: Found an estimated cost of 12 for instruction: %s.and31 = sitofp i64 %and31 to float
 ; GFX11:  Cost Model: Found an estimated cost of 9 for instruction: %h = uitofp i64 %lshr32 to half
 ; GFX11:  Cost Model: Found an estimated cost of 18 for instruction: %vh = uitofp <2 x i64> %vlshr to <2 x half>
-; GFX11:  Cost Model: Found an estimated cost of 18 for instruction: %bf = sitofp i64 %ashr32 to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 14 for instruction: %bf = sitofp i64 %ashr32 to bfloat
 ; GFX11:  Cost Model: Found an estimated cost of 16 for instruction: %vu = uitofp <2 x i64> %vlshr to <2 x float>
 ; GFX11:  Cost Model: Found an estimated cost of 24 for instruction: %vs = sitofp <2 x i64> %vashr to <2 x float>
 ; GFX11:  Cost Model: Found an estimated cost of 9 for instruction: %u48 = uitofp i48 %lshr48 to float

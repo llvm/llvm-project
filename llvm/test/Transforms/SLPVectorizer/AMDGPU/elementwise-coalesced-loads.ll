@@ -128,30 +128,30 @@ body:
 define void @store4_sitofp(ptr addrspace(1) %in, ptr addrspace(1) %out) {
 ; GFX9-LABEL: define void @store4_sitofp(
 ; GFX9-SAME: ptr addrspace(1) [[IN:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX9-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr addrspace(1) [[IN]], align 4
-; GFX9-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
-; GFX9-NEXT:    store <4 x float> [[TMP2]], ptr addrspace(1) [[OUT]], align 16
+; GFX9-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 2
+; GFX9-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 2
+; GFX9-NEXT:    [[TMP1:%.*]] = load <2 x i8>, ptr addrspace(1) [[IN]], align 4
+; GFX9-NEXT:    [[TMP2:%.*]] = sitofp <2 x i8> [[TMP1]] to <2 x float>
+; GFX9-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr addrspace(1) [[P2]], align 2
+; GFX9-NEXT:    [[TMP4:%.*]] = sitofp <2 x i8> [[TMP3]] to <2 x float>
+; GFX9-NEXT:    store <2 x float> [[TMP2]], ptr addrspace(1) [[OUT]], align 16
+; GFX9-NEXT:    store <2 x float> [[TMP4]], ptr addrspace(1) [[O2]], align 8
 ; GFX9-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store4_sitofp(
 ; GFX1030-SAME: ptr addrspace(1) [[IN:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX1030-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 1
-; GFX1030-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 2
-; GFX1030-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 3
-; GFX1030-NEXT:    [[Q0:%.*]] = load i8, ptr addrspace(1) [[IN]], align 4
-; GFX1030-NEXT:    [[Q1:%.*]] = load i8, ptr addrspace(1) [[P1]], align 1
-; GFX1030-NEXT:    [[Q2:%.*]] = load i8, ptr addrspace(1) [[P2]], align 2
-; GFX1030-NEXT:    [[Q3:%.*]] = load i8, ptr addrspace(1) [[P3]], align 1
-; GFX1030-NEXT:    [[F0:%.*]] = sitofp i8 [[Q0]] to float
-; GFX1030-NEXT:    [[F1:%.*]] = sitofp i8 [[Q1]] to float
-; GFX1030-NEXT:    [[F2:%.*]] = sitofp i8 [[Q2]] to float
-; GFX1030-NEXT:    [[F3:%.*]] = sitofp i8 [[Q3]] to float
+; GFX1030-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr addrspace(1) [[IN]], align 4
+; GFX1030-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
 ; GFX1030-NEXT:    [[O1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
 ; GFX1030-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 2
 ; GFX1030-NEXT:    [[O3:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 3
+; GFX1030-NEXT:    [[F0:%.*]] = extractelement <4 x float> [[TMP2]], i64 0
 ; GFX1030-NEXT:    store float [[F0]], ptr addrspace(1) [[OUT]], align 16
+; GFX1030-NEXT:    [[F1:%.*]] = extractelement <4 x float> [[TMP2]], i64 1
 ; GFX1030-NEXT:    store float [[F1]], ptr addrspace(1) [[O1]], align 4
+; GFX1030-NEXT:    [[F2:%.*]] = extractelement <4 x float> [[TMP2]], i64 2
 ; GFX1030-NEXT:    store float [[F2]], ptr addrspace(1) [[O2]], align 8
+; GFX1030-NEXT:    [[F3:%.*]] = extractelement <4 x float> [[TMP2]], i64 3
 ; GFX1030-NEXT:    store float [[F3]], ptr addrspace(1) [[O3]], align 4
 ; GFX1030-NEXT:    ret void
 ;
@@ -181,30 +181,30 @@ define void @store4_sitofp(ptr addrspace(1) %in, ptr addrspace(1) %out) {
 define void @store4_sitofp_global_a1(ptr addrspace(1) %in, ptr addrspace(1) %out) {
 ; GFX9-LABEL: define void @store4_sitofp_global_a1(
 ; GFX9-SAME: ptr addrspace(1) [[IN:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX9-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr addrspace(1) [[IN]], align 1
-; GFX9-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
-; GFX9-NEXT:    store <4 x float> [[TMP2]], ptr addrspace(1) [[OUT]], align 16
+; GFX9-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 2
+; GFX9-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 2
+; GFX9-NEXT:    [[TMP1:%.*]] = load <2 x i8>, ptr addrspace(1) [[IN]], align 1
+; GFX9-NEXT:    [[TMP2:%.*]] = sitofp <2 x i8> [[TMP1]] to <2 x float>
+; GFX9-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr addrspace(1) [[P2]], align 1
+; GFX9-NEXT:    [[TMP4:%.*]] = sitofp <2 x i8> [[TMP3]] to <2 x float>
+; GFX9-NEXT:    store <2 x float> [[TMP2]], ptr addrspace(1) [[OUT]], align 16
+; GFX9-NEXT:    store <2 x float> [[TMP4]], ptr addrspace(1) [[O2]], align 8
 ; GFX9-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store4_sitofp_global_a1(
 ; GFX1030-SAME: ptr addrspace(1) [[IN:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX1030-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 1
-; GFX1030-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 2
-; GFX1030-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 3
-; GFX1030-NEXT:    [[Q0:%.*]] = load i8, ptr addrspace(1) [[IN]], align 1
-; GFX1030-NEXT:    [[Q1:%.*]] = load i8, ptr addrspace(1) [[P1]], align 1
-; GFX1030-NEXT:    [[Q2:%.*]] = load i8, ptr addrspace(1) [[P2]], align 1
-; GFX1030-NEXT:    [[Q3:%.*]] = load i8, ptr addrspace(1) [[P3]], align 1
-; GFX1030-NEXT:    [[F0:%.*]] = sitofp i8 [[Q0]] to float
-; GFX1030-NEXT:    [[F1:%.*]] = sitofp i8 [[Q1]] to float
-; GFX1030-NEXT:    [[F2:%.*]] = sitofp i8 [[Q2]] to float
-; GFX1030-NEXT:    [[F3:%.*]] = sitofp i8 [[Q3]] to float
+; GFX1030-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr addrspace(1) [[IN]], align 1
+; GFX1030-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
 ; GFX1030-NEXT:    [[O1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
 ; GFX1030-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 2
 ; GFX1030-NEXT:    [[O3:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 3
+; GFX1030-NEXT:    [[F0:%.*]] = extractelement <4 x float> [[TMP2]], i64 0
 ; GFX1030-NEXT:    store float [[F0]], ptr addrspace(1) [[OUT]], align 16
+; GFX1030-NEXT:    [[F1:%.*]] = extractelement <4 x float> [[TMP2]], i64 1
 ; GFX1030-NEXT:    store float [[F1]], ptr addrspace(1) [[O1]], align 4
+; GFX1030-NEXT:    [[F2:%.*]] = extractelement <4 x float> [[TMP2]], i64 2
 ; GFX1030-NEXT:    store float [[F2]], ptr addrspace(1) [[O2]], align 8
+; GFX1030-NEXT:    [[F3:%.*]] = extractelement <4 x float> [[TMP2]], i64 3
 ; GFX1030-NEXT:    store float [[F3]], ptr addrspace(1) [[O3]], align 4
 ; GFX1030-NEXT:    ret void
 ;
@@ -235,30 +235,30 @@ define void @store4_sitofp_global_a1(ptr addrspace(1) %in, ptr addrspace(1) %out
 define void @store4_sitofp_lds_a4(ptr addrspace(3) %in, ptr addrspace(1) %out) {
 ; GFX9-LABEL: define void @store4_sitofp_lds_a4(
 ; GFX9-SAME: ptr addrspace(3) [[IN:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX9-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr addrspace(3) [[IN]], align 4
-; GFX9-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
-; GFX9-NEXT:    store <4 x float> [[TMP2]], ptr addrspace(1) [[OUT]], align 16
+; GFX9-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[IN]], i32 2
+; GFX9-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 2
+; GFX9-NEXT:    [[TMP1:%.*]] = load <2 x i8>, ptr addrspace(3) [[IN]], align 4
+; GFX9-NEXT:    [[TMP2:%.*]] = sitofp <2 x i8> [[TMP1]] to <2 x float>
+; GFX9-NEXT:    store <2 x float> [[TMP2]], ptr addrspace(1) [[OUT]], align 16
+; GFX9-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr addrspace(3) [[P2]], align 2
+; GFX9-NEXT:    [[TMP4:%.*]] = sitofp <2 x i8> [[TMP3]] to <2 x float>
+; GFX9-NEXT:    store <2 x float> [[TMP4]], ptr addrspace(1) [[O2]], align 8
 ; GFX9-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store4_sitofp_lds_a4(
 ; GFX1030-SAME: ptr addrspace(3) [[IN:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX1030-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[IN]], i32 1
-; GFX1030-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[IN]], i32 2
-; GFX1030-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[IN]], i32 3
-; GFX1030-NEXT:    [[Q0:%.*]] = load i8, ptr addrspace(3) [[IN]], align 4
-; GFX1030-NEXT:    [[Q1:%.*]] = load i8, ptr addrspace(3) [[P1]], align 1
-; GFX1030-NEXT:    [[Q2:%.*]] = load i8, ptr addrspace(3) [[P2]], align 2
-; GFX1030-NEXT:    [[Q3:%.*]] = load i8, ptr addrspace(3) [[P3]], align 1
-; GFX1030-NEXT:    [[F0:%.*]] = sitofp i8 [[Q0]] to float
-; GFX1030-NEXT:    [[F1:%.*]] = sitofp i8 [[Q1]] to float
-; GFX1030-NEXT:    [[F2:%.*]] = sitofp i8 [[Q2]] to float
-; GFX1030-NEXT:    [[F3:%.*]] = sitofp i8 [[Q3]] to float
+; GFX1030-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr addrspace(3) [[IN]], align 4
+; GFX1030-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
 ; GFX1030-NEXT:    [[O1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
 ; GFX1030-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 2
 ; GFX1030-NEXT:    [[O3:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 3
+; GFX1030-NEXT:    [[F0:%.*]] = extractelement <4 x float> [[TMP2]], i64 0
 ; GFX1030-NEXT:    store float [[F0]], ptr addrspace(1) [[OUT]], align 16
+; GFX1030-NEXT:    [[F1:%.*]] = extractelement <4 x float> [[TMP2]], i64 1
 ; GFX1030-NEXT:    store float [[F1]], ptr addrspace(1) [[O1]], align 4
+; GFX1030-NEXT:    [[F2:%.*]] = extractelement <4 x float> [[TMP2]], i64 2
 ; GFX1030-NEXT:    store float [[F2]], ptr addrspace(1) [[O2]], align 8
+; GFX1030-NEXT:    [[F3:%.*]] = extractelement <4 x float> [[TMP2]], i64 3
 ; GFX1030-NEXT:    store float [[F3]], ptr addrspace(1) [[O3]], align 4
 ; GFX1030-NEXT:    ret void
 ;
@@ -290,30 +290,30 @@ define void @store4_sitofp_lds_a4(ptr addrspace(3) %in, ptr addrspace(1) %out) {
 define void @store4_sitofp_lds_a1(ptr addrspace(3) %in, ptr addrspace(1) %out) {
 ; GFX9-LABEL: define void @store4_sitofp_lds_a1(
 ; GFX9-SAME: ptr addrspace(3) [[IN:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX9-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr addrspace(3) [[IN]], align 1
-; GFX9-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
-; GFX9-NEXT:    store <4 x float> [[TMP2]], ptr addrspace(1) [[OUT]], align 16
+; GFX9-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[IN]], i32 2
+; GFX9-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 2
+; GFX9-NEXT:    [[TMP1:%.*]] = load <2 x i8>, ptr addrspace(3) [[IN]], align 1
+; GFX9-NEXT:    [[TMP2:%.*]] = sitofp <2 x i8> [[TMP1]] to <2 x float>
+; GFX9-NEXT:    store <2 x float> [[TMP2]], ptr addrspace(1) [[OUT]], align 16
+; GFX9-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr addrspace(3) [[P2]], align 1
+; GFX9-NEXT:    [[TMP4:%.*]] = sitofp <2 x i8> [[TMP3]] to <2 x float>
+; GFX9-NEXT:    store <2 x float> [[TMP4]], ptr addrspace(1) [[O2]], align 8
 ; GFX9-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store4_sitofp_lds_a1(
 ; GFX1030-SAME: ptr addrspace(3) [[IN:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX1030-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[IN]], i32 1
-; GFX1030-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[IN]], i32 2
-; GFX1030-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[IN]], i32 3
-; GFX1030-NEXT:    [[Q0:%.*]] = load i8, ptr addrspace(3) [[IN]], align 1
-; GFX1030-NEXT:    [[Q1:%.*]] = load i8, ptr addrspace(3) [[P1]], align 1
-; GFX1030-NEXT:    [[Q2:%.*]] = load i8, ptr addrspace(3) [[P2]], align 1
-; GFX1030-NEXT:    [[Q3:%.*]] = load i8, ptr addrspace(3) [[P3]], align 1
-; GFX1030-NEXT:    [[F0:%.*]] = sitofp i8 [[Q0]] to float
-; GFX1030-NEXT:    [[F1:%.*]] = sitofp i8 [[Q1]] to float
-; GFX1030-NEXT:    [[F2:%.*]] = sitofp i8 [[Q2]] to float
-; GFX1030-NEXT:    [[F3:%.*]] = sitofp i8 [[Q3]] to float
+; GFX1030-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr addrspace(3) [[IN]], align 1
+; GFX1030-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
 ; GFX1030-NEXT:    [[O1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
 ; GFX1030-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 2
 ; GFX1030-NEXT:    [[O3:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 3
+; GFX1030-NEXT:    [[F0:%.*]] = extractelement <4 x float> [[TMP2]], i64 0
 ; GFX1030-NEXT:    store float [[F0]], ptr addrspace(1) [[OUT]], align 16
+; GFX1030-NEXT:    [[F1:%.*]] = extractelement <4 x float> [[TMP2]], i64 1
 ; GFX1030-NEXT:    store float [[F1]], ptr addrspace(1) [[O1]], align 4
+; GFX1030-NEXT:    [[F2:%.*]] = extractelement <4 x float> [[TMP2]], i64 2
 ; GFX1030-NEXT:    store float [[F2]], ptr addrspace(1) [[O2]], align 8
+; GFX1030-NEXT:    [[F3:%.*]] = extractelement <4 x float> [[TMP2]], i64 3
 ; GFX1030-NEXT:    store float [[F3]], ptr addrspace(1) [[O3]], align 4
 ; GFX1030-NEXT:    ret void
 ;
