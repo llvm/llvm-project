@@ -17,7 +17,6 @@
 #include <__string/constexpr_c_functions.h>
 #include <__type_traits/enable_if.h>
 #include <__type_traits/is_always_bitcastable.h>
-#include <__type_traits/is_constructible.h>
 #include <__type_traits/is_trivially_assignable.h>
 #include <__type_traits/is_volatile.h>
 #include <__utility/move.h>
@@ -75,10 +74,6 @@ __copy_backward_trivial_impl(_In* __first, _In* __last, _Out* __result) {
 }
 
 // Iterator unwrapping and dispatching to the correct overload.
-
-template <class _InIter, class _OutIter>
-struct __can_rewrap
-    : integral_constant<bool, is_copy_constructible<_InIter>::value && is_copy_constructible<_OutIter>::value> {};
 
 template <class _Algorithm,
           class _InIter,

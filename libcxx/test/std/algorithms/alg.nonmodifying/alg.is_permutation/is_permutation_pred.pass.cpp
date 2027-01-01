@@ -55,7 +55,6 @@ struct eq {
   bool operator()(const S& a, const S& b) const { return a.i_ == b.i_; }
 };
 
-
 int main(int, char**)
 {
     {
@@ -764,6 +763,67 @@ int main(int, char**)
                                  forward_iterator<const S*>(b),
                                  forward_iterator<const S*>(b + sa),
                                  eq()));
+#endif
+    }
+
+    { // Skipping a long common prefix still checks the rest of the ranges
+        const unsigned sa = 103;
+        int a[sa] = {}; // a long common prefix of zeros, then a short tail
+        a[100] = 10;
+        a[101] = 11;
+        a[102] = 12;
+        int permuted[sa] = {};
+        permuted[100] = 12;
+        permuted[101] = 11;
+        permuted[102] = 10;
+        int diff_front[sa] = {};
+        diff_front[100] = 13;
+        diff_front[101] = 11;
+        diff_front[102] = 12;
+        int diff_back[sa] = {};
+        diff_back[100] = 10;
+        diff_back[101] = 11;
+        diff_back[102] = 13;
+        assert(std::is_permutation(a, a + sa, permuted, std::equal_to<int>()));
+        assert(!std::is_permutation(a, a + sa, diff_front, std::equal_to<int>()));
+        assert(!std::is_permutation(a, a + sa, diff_back, std::equal_to<int>()));
+#if TEST_STD_VER >= 14
+        assert(std::is_permutation(a, a + sa, permuted, permuted + sa, std::equal_to<int>()));
+        assert(!std::is_permutation(a, a + sa, diff_front, diff_front + sa, std::equal_to<int>()));
+        assert(!std::is_permutation(a, a + sa, diff_back, diff_back + sa, std::equal_to<int>()));
+#endif
+#if TEST_STD_VER >= 20
+        // Contiguous iterators that aren't pointers are unwrapped and rewrapped around std::mismatch
+        using It = contiguous_iterator<int*>;
+        assert(std::is_permutation(It(a), It(a + sa), It(permuted), std::equal_to<int>()));
+        assert(std::is_permutation(It(a), It(a + sa), It(permuted), It(permuted + sa), std::equal_to<int>()));
+        assert(!std::is_permutation(It(a), It(a + sa), It(diff_back), std::equal_to<int>()));
+        assert(!std::is_permutation(It(a), It(a + sa), It(diff_back), It(diff_back + sa), std::equal_to<int>()));
+#endif
+    }
+    { // Same, with a predicate that isn't known to be equality, so std::mismatch isn't vectorized
+        const unsigned sa = 103;
+        int a[sa] = {}; // a long common prefix of zeros, then a short tail
+        a[100] = 10;
+        a[101] = 11;
+        a[102] = 12;
+        int permuted[sa] = {};
+        permuted[100] = 12;
+        permuted[101] = 11;
+        permuted[102] = 10;
+        int diff_front[sa] = {};
+        diff_front[100] = 13;
+        diff_front[101] = 11;
+        diff_front[102] = 12;
+        int diff_back[sa] = {};
+        diff_back[100] = 10;
+        diff_back[101] = 11;
+        diff_back[102] = 13;
+        assert(std::is_permutation(a, a + sa, permuted, counting_equals<int>));
+        assert(!std::is_permutation(a, a + sa, diff_back, counting_equals<int>));
+#if TEST_STD_VER >= 14
+        assert(std::is_permutation(a, a + sa, permuted, permuted + sa, counting_equals<int>));
+        assert(!std::is_permutation(a, a + sa, diff_back, diff_back + sa, counting_equals<int>));
 #endif
     }
 

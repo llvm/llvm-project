@@ -276,6 +276,41 @@ constexpr bool test() {
     // 3. Otherwise, at worst `O(N^2)`, where `N` has the value `last1 - first1`.
   }
 
+  { // Skipping a long common prefix still checks the rest of the ranges.
+    const unsigned sa = 103;
+    int a[sa] = {}; // a long common prefix of zeros, then a short tail
+    a[100] = 10;
+    a[101] = 11;
+    a[102] = 12;
+    int permuted[sa] = {};
+    permuted[100] = 12;
+    permuted[101] = 11;
+    permuted[102] = 10;
+    int diff_front[sa] = {};
+    diff_front[100] = 13;
+    diff_front[101] = 11;
+    diff_front[102] = 12;
+    int diff_back[sa] = {};
+    diff_back[100] = 10;
+    diff_back[101] = 11;
+    diff_back[102] = 13;
+
+    assert(std::ranges::is_permutation(a, permuted));
+    assert(!std::ranges::is_permutation(a, diff_front));
+    assert(!std::ranges::is_permutation(a, diff_back));
+    assert(std::ranges::is_permutation(a, a + sa, permuted, permuted + sa));
+    assert(!std::ranges::is_permutation(a, a + sa, diff_back, diff_back + sa));
+
+    // Contiguous iterators that aren't pointers are unwrapped and rewrapped around std::mismatch
+    using It = contiguous_iterator<int*>;
+    assert(std::ranges::is_permutation(It(a), It(a + sa), It(permuted), It(permuted + sa)));
+    assert(!std::ranges::is_permutation(It(a), It(a + sa), It(diff_back), It(diff_back + sa)));
+
+    // Projections that prevent vectorization
+    auto twice = [](int x) { return 2 * x; };
+    assert(std::ranges::is_permutation(a, permuted, {}, twice, twice));
+    assert(!std::ranges::is_permutation(a, diff_back, {}, twice, twice));
+  }
 
   return true;
 }

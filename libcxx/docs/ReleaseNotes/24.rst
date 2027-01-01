@@ -91,6 +91,10 @@ Improvements and New Features
 - Reduction algorithms (``std::reduce`` and ``std::transform_reduce``) are now up to ~4X faster when reducing
   floating-point numbers.
 
+- ``std::is_permutation`` and ``std::ranges::is_permutation`` now skip the common prefix of both ranges using the
+  vectorized ``std::mismatch``, resulting in performance improvements of up to 7x for ``std::vector<int>`` with a long
+  common prefix.
+
 Deprecations and Removals
 -------------------------
 

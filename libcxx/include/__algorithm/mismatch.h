@@ -14,6 +14,7 @@
 #include <__algorithm/min.h>
 #include <__algorithm/simd_utils.h>
 #include <__algorithm/unwrap_iter.h>
+#include <__algorithm/unwrap_range.h>
 #include <__config>
 #include <__cstddef/size_t.h>
 #include <__functional/identity.h>
@@ -39,7 +40,7 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <class _Iter1, class _Sent1, class _Iter2, class _Pred, class _Proj1, class _Proj2>
 [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter1, _Iter2>
-__mismatch_loop(_Iter1 __first1, _Sent1 __last1, _Iter2 __first2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
+__mismatch3_loop(_Iter1 __first1, _Sent1 __last1, _Iter2 __first2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
   while (__first1 != __last1) {
     if (!std::__invoke(__pred, std::__invoke(__proj1, *__first1), std::__invoke(__proj2, *__first2)))
       break;
@@ -49,17 +50,11 @@ __mismatch_loop(_Iter1 __first1, _Sent1 __last1, _Iter2 __first2, _Pred& __pred,
   return std::make_pair(std::move(__first1), std::move(__first2));
 }
 
-template <class _Iter1, class _Sent1, class _Iter2, class _Pred, class _Proj1, class _Proj2>
-[[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter1, _Iter2>
-__mismatch(_Iter1 __first1, _Sent1 __last1, _Iter2 __first2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
-  return std::__mismatch_loop(__first1, __last1, __first2, __pred, __proj1, __proj2);
-}
-
 #if _LIBCPP_VECTORIZE_ALGORITHMS
 
 template <class _Iter>
 [[__nodiscard__]]
-_LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter, _Iter> __mismatch_vectorized(_Iter __first1, _Iter __last1, _Iter __first2) {
+_LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter, _Iter> __mismatch3_vectorized(_Iter __first1, _Iter __last1, _Iter __first2) {
   using __value_type              = __iterator_value_type<_Iter>;
   constexpr size_t __unroll_count = 4;
   constexpr size_t __vec_size     = __native_vector_size<__value_type>;
@@ -115,7 +110,7 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter, _Iter> __mismatch_vectorized(_Iter __f
 
   __equal_to __pred;
   __identity __proj;
-  return std::__mismatch_loop(__first1, __last1, __first2, __pred, __proj, __proj);
+  return std::__mismatch3_loop(__first1, __last1, __first2, __pred, __proj, __proj);
 }
 
 template <class _Tp,
@@ -126,8 +121,8 @@ template <class _Tp,
                             __is_identity<_Proj1>::value && __is_identity<_Proj2>::value,
                         int> = 0>
 [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Tp*, _Tp*>
-__mismatch(_Tp* __first1, _Tp* __last1, _Tp* __first2, _Pred&, _Proj1&, _Proj2&) {
-  return std::__mismatch_vectorized(__first1, __last1, __first2);
+__mismatch3_impl(_Tp* __first1, _Tp* __last1, _Tp* __first2, _Pred&, _Proj1&, _Proj2&) {
+  return std::__mismatch3_vectorized(__first1, __last1, __first2);
 }
 
 template <class _Tp,
@@ -139,24 +134,43 @@ template <class _Tp,
                             __can_map_to_integer_v<_Tp> && __is_trivially_equality_comparable_v<_Tp, _Tp>,
                         int> = 0>
 [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Tp*, _Tp*>
-__mismatch(_Tp* __first1, _Tp* __last1, _Tp* __first2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
+__mismatch3_impl(_Tp* __first1, _Tp* __last1, _Tp* __first2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
   if (__libcpp_is_constant_evaluated()) {
-    return std::__mismatch_loop(__first1, __last1, __first2, __pred, __proj1, __proj2);
+    return std::__mismatch3_loop(__first1, __last1, __first2, __pred, __proj1, __proj2);
   } else {
     using _Iter = __aliasing_iterator<_Tp*, __get_as_integer_type_t<_Tp>>;
-    auto __ret  = std::__mismatch_vectorized(_Iter(__first1), _Iter(__last1), _Iter(__first2));
+    auto __ret  = std::__mismatch3_vectorized(_Iter(__first1), _Iter(__last1), _Iter(__first2));
     return {__ret.first.__base(), __ret.second.__base()};
   }
 }
 #endif // _LIBCPP_VECTORIZE_ALGORITHMS
 
+template <class _Iter1, class _Sent1, class _Iter2, class _Pred, class _Proj1, class _Proj2>
+[[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter1, _Iter2>
+__mismatch3_impl(_Iter1 __first1, _Sent1 __last1, _Iter2 __first2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
+  return std::__mismatch3_loop(__first1, __last1, __first2, __pred, __proj1, __proj2);
+}
+
+template <class _Iter1, class _Sent1, class _Iter2, class _Pred, class _Proj1, class _Proj2>
+[[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter1, _Iter2>
+__mismatch3(_Iter1 __first1, _Sent1 __last1, _Iter2 __first2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
+  auto __unwrapped1 = std::__unwrap_range(__first1, std::move(__last1));
+  auto __result     = std::__mismatch3_impl(
+      std::move(__unwrapped1.first),
+      std::move(__unwrapped1.second),
+      std::__unwrap_iter(__first2),
+      __pred,
+      __proj1,
+      __proj2);
+  return std::make_pair(std::__rewrap_range<_Sent1>(std::move(__first1), std::move(__result.first)),
+                        std::__rewrap_iter(std::move(__first2), std::move(__result.second)));
+}
+
 template <class _InputIterator1, class _InputIterator2, class _BinaryPredicate>
 [[__nodiscard__]] inline _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_InputIterator1, _InputIterator2>
 mismatch(_InputIterator1 __first1, _InputIterator1 __last1, _InputIterator2 __first2, _BinaryPredicate __pred) {
   __identity __proj;
-  auto __res = std::__mismatch(
-      std::__unwrap_iter(__first1), std::__unwrap_iter(__last1), std::__unwrap_iter(__first2), __pred, __proj, __proj);
-  return std::make_pair(std::__rewrap_iter(__first1, __res.first), std::__rewrap_iter(__first2, __res.second));
+  return std::__mismatch3(__first1, __last1, __first2, __pred, __proj, __proj);
 }
 
 template <class _InputIterator1, class _InputIterator2>
@@ -165,9 +179,8 @@ mismatch(_InputIterator1 __first1, _InputIterator1 __last1, _InputIterator2 __fi
   return std::mismatch(__first1, __last1, __first2, __equal_to());
 }
 
-#if _LIBCPP_STD_VER >= 14
 template <class _Iter1, class _Sent1, class _Iter2, class _Sent2, class _Pred, class _Proj1, class _Proj2>
-[[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter1, _Iter2> __mismatch(
+[[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter1, _Iter2> __mismatch4_impl(
     _Iter1 __first1, _Sent1 __last1, _Iter2 __first2, _Sent2 __last2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
   while (__first1 != __last1 && __first2 != __last2) {
     if (!std::__invoke(__pred, std::__invoke(__proj1, *__first1), std::__invoke(__proj2, *__first2)))
@@ -179,12 +192,53 @@ template <class _Iter1, class _Sent1, class _Iter2, class _Sent2, class _Pred, c
 }
 
 template <class _Tp, class _Pred, class _Proj1, class _Proj2>
-[[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Tp*, _Tp*>
-__mismatch(_Tp* __first1, _Tp* __last1, _Tp* __first2, _Tp* __last2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
+[[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Tp*, _Tp*> __mismatch4_impl(
+    _Tp* __first1, _Tp* __last1, _Tp* __first2, _Tp* __last2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
   auto __len = std::min(__last1 - __first1, __last2 - __first2);
-  return std::__mismatch(__first1, __first1 + __len, __first2, __pred, __proj1, __proj2);
+  return std::__mismatch3(__first1, __first1 + __len, __first2, __pred, __proj1, __proj2);
 }
 
+template <class _Iter1,
+          class _Sent1,
+          class _Iter2,
+          class _Sent2,
+          class _Pred,
+          class _Proj1,
+          class _Proj2,
+          __enable_if_t<__can_rewrap<_Iter1, _Iter2>::value, int> = 0>
+[[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter1, _Iter2> __mismatch4(
+    _Iter1 __first1, _Sent1 __last1, _Iter2 __first2, _Sent2 __last2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
+  auto __unwrapped1 = std::__unwrap_range(__first1, std::move(__last1));
+  auto __unwrapped2 = std::__unwrap_range(__first2, std::move(__last2));
+  auto __result     = std::__mismatch4_impl(
+      std::move(__unwrapped1.first),
+      std::move(__unwrapped1.second),
+      std::move(__unwrapped2.first),
+      std::move(__unwrapped2.second),
+      __pred,
+      __proj1,
+      __proj2);
+  return std::make_pair(std::__rewrap_range<_Sent1>(std::move(__first1), std::move(__result.first)),
+                        std::__rewrap_range<_Sent2>(std::move(__first2), std::move(__result.second)));
+}
+
+// Move-only iterators can't be unwrapped and rewrapped. They also can't be pointers, so they always end up
+// in the loop implementation.
+template <class _Iter1,
+          class _Sent1,
+          class _Iter2,
+          class _Sent2,
+          class _Pred,
+          class _Proj1,
+          class _Proj2,
+          __enable_if_t<!__can_rewrap<_Iter1, _Iter2>::value, int> = 0>
+[[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iter1, _Iter2> __mismatch4(
+    _Iter1 __first1, _Sent1 __last1, _Iter2 __first2, _Sent2 __last2, _Pred& __pred, _Proj1& __proj1, _Proj2& __proj2) {
+  return std::__mismatch4_impl(
+      std::move(__first1), std::move(__last1), std::move(__first2), std::move(__last2), __pred, __proj1, __proj2);
+}
+
+#if _LIBCPP_STD_VER >= 14
 template <class _InputIterator1, class _InputIterator2, class _BinaryPredicate>
 [[__nodiscard__]] inline _LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_InputIterator1, _InputIterator2>
 mismatch(_InputIterator1 __first1,
@@ -193,15 +247,7 @@ mismatch(_InputIterator1 __first1,
          _InputIterator2 __last2,
          _BinaryPredicate __pred) {
   __identity __proj;
-  auto __res = std::__mismatch(
-      std::__unwrap_iter(__first1),
-      std::__unwrap_iter(__last1),
-      std::__unwrap_iter(__first2),
-      std::__unwrap_iter(__last2),
-      __pred,
-      __proj,
-      __proj);
-  return {std::__rewrap_iter(__first1, __res.first), std::__rewrap_iter(__first2, __res.second)};
+  return std::__mismatch4(__first1, __last1, __first2, __last2, __pred, __proj, __proj);
 }
 
 template <class _InputIterator1, class _InputIterator2>
