@@ -36,6 +36,7 @@ constexpr bool testConstexprSpan(Span sp) {
   ASSERT_SAME_TYPE(typename Span::value_type, typename S2::value_type);
   static_assert(S1::extent == Count);
   static_assert(S2::extent == std::dynamic_extent, "");
+  assert(s1.data() == sp.data() + Offset);
   return s1.data() == s2.data() && s1.size() == s2.size() && std::equal(s1.begin(), s1.end(), sp.begin() + Offset);
 }
 
@@ -51,6 +52,7 @@ constexpr bool testConstexprSpan(Span sp) {
   ASSERT_SAME_TYPE(typename Span::value_type, typename S2::value_type);
   static_assert(S1::extent == (Span::extent == std::dynamic_extent ? std::dynamic_extent : Span::extent - Offset), "");
   static_assert(S2::extent == std::dynamic_extent, "");
+  assert(s1.data() == sp.data() + Offset);
   return s1.data() == s2.data() && s1.size() == s2.size() &&
          std::equal(s1.begin(), s1.end(), sp.begin() + Offset, sp.end());
 }
@@ -67,6 +69,7 @@ void testRuntimeSpan(Span sp) {
   ASSERT_SAME_TYPE(typename Span::value_type, typename S2::value_type);
   static_assert(S1::extent == Count);
   static_assert(S2::extent == std::dynamic_extent, "");
+  assert(s1.data() == sp.data() + Offset);
   assert(s1.data() == s2.data());
   assert(s1.size() == s2.size());
   assert(std::equal(s1.begin(), s1.end(), sp.begin() + Offset));
@@ -84,6 +87,7 @@ void testRuntimeSpan(Span sp) {
   ASSERT_SAME_TYPE(typename Span::value_type, typename S2::value_type);
   static_assert(S1::extent == (Span::extent == std::dynamic_extent ? std::dynamic_extent : Span::extent - Offset), "");
   static_assert(S2::extent == std::dynamic_extent, "");
+  assert(s1.data() == sp.data() + Offset);
   assert(s1.data() == s2.data());
   assert(s1.size() == s2.size());
   assert(std::equal(s1.begin(), s1.end(), sp.begin() + Offset, sp.end()));
@@ -103,6 +107,7 @@ int main(int, char**) {
     static_assert(testConstexprSpan<Sp, 0, 1>(Sp{carr1}), "");
     static_assert(testConstexprSpan<Sp, 0, 0>(Sp{carr1}), "");
 
+    static_assert(testConstexprSpan<Sp, 1, 0>(Sp{carr1}), "");
     static_assert(testConstexprSpan<Sp, 1, 3>(Sp{carr1}), "");
     static_assert(testConstexprSpan<Sp, 2, 2>(Sp{carr1}), "");
     static_assert(testConstexprSpan<Sp, 3, 1>(Sp{carr1}), "");
@@ -118,6 +123,7 @@ int main(int, char**) {
     static_assert(testConstexprSpan<Sp, 0, 1>(Sp{carr1}), "");
     static_assert(testConstexprSpan<Sp, 0, 0>(Sp{carr1}), "");
 
+    static_assert(testConstexprSpan<Sp, 1, 0>(Sp{carr1}), "");
     static_assert(testConstexprSpan<Sp, 1, 3>(Sp{carr1}), "");
     static_assert(testConstexprSpan<Sp, 2, 2>(Sp{carr1}), "");
     static_assert(testConstexprSpan<Sp, 3, 1>(Sp{carr1}), "");
@@ -155,6 +161,7 @@ int main(int, char**) {
     testRuntimeSpan<Sp, 0, 1>(Sp{arr1});
     testRuntimeSpan<Sp, 0, 0>(Sp{arr1});
 
+    testRuntimeSpan<Sp, 1, 0>(Sp{arr1});
     testRuntimeSpan<Sp, 1, 2>(Sp{arr1});
     testRuntimeSpan<Sp, 2, 1>(Sp{arr1});
     testRuntimeSpan<Sp, 3, 0>(Sp{arr1});
@@ -168,6 +175,7 @@ int main(int, char**) {
     testRuntimeSpan<Sp, 0, 1>(Sp{arr1});
     testRuntimeSpan<Sp, 0, 0>(Sp{arr1});
 
+    testRuntimeSpan<Sp, 1, 0>(Sp{arr1});
     testRuntimeSpan<Sp, 1, 2>(Sp{arr1});
     testRuntimeSpan<Sp, 2, 1>(Sp{arr1});
     testRuntimeSpan<Sp, 3, 0>(Sp{arr1});
