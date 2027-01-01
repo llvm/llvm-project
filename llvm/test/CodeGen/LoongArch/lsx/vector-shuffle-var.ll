@@ -594,9 +594,8 @@ define <4 x i32> @shuffle_v4i32_const_mask_reverse(<4 x i32> %v) {
 define <4 x i32> @shuffle_v4i32_const_splat_mask(<4 x i32> %v) {
 ; CHECK-LABEL: shuffle_v4i32_const_splat_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vrepli.w $vr1, 2
-; CHECK-NEXT:    vshuf.w $vr1, $vr0, $vr0
-; CHECK-NEXT:    vori.b $vr0, $vr1, 0
+; CHECK-NEXT:    ori $a0, $zero, 2
+; CHECK-NEXT:    vreplve.w $vr0, $vr0, $a0
 ; CHECK-NEXT:    ret
   %res = call <4 x i32> @llvm.vector.shuffle.v4i32.v4i32(<4 x i32> %v, <4 x i32> splat (i32 2))
   ret <4 x i32> %res
@@ -605,8 +604,7 @@ define <4 x i32> @shuffle_v4i32_const_splat_mask(<4 x i32> %v) {
 define <16 x i8> @shuffle_v16i8_splat_mask(<16 x i8> %v, i8 %idx) {
 ; CHECK-LABEL: shuffle_v16i8_splat_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vreplgr2vr.b $vr1, $a0
-; CHECK-NEXT:    vshuf.b $vr0, $vr0, $vr0, $vr1
+; CHECK-NEXT:    vreplve.b $vr0, $vr0, $a0
 ; CHECK-NEXT:    ret
   %ins = insertelement <16 x i8> poison, i8 %idx, i64 0
   %mask = shufflevector <16 x i8> %ins, <16 x i8> poison, <16 x i32> zeroinitializer
@@ -626,9 +624,7 @@ define <2 x i64> @shuffle_v2i64_splat_mask(<2 x i64> %v, i64 %idx) {
 ;
 ; LA64-LABEL: shuffle_v2i64_splat_mask:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    vreplgr2vr.d $vr1, $a0
-; LA64-NEXT:    vshuf.d $vr1, $vr0, $vr0
-; LA64-NEXT:    vori.b $vr0, $vr1, 0
+; LA64-NEXT:    vreplve.d $vr0, $vr0, $a0
 ; LA64-NEXT:    ret
   %ins = insertelement <2 x i64> poison, i64 %idx, i64 0
   %mask = shufflevector <2 x i64> %ins, <2 x i64> poison, <2 x i32> zeroinitializer
@@ -648,9 +644,7 @@ define <2 x double> @shuffle_v2f64_splat_mask(<2 x double> %v, i64 %idx) {
 ;
 ; LA64-LABEL: shuffle_v2f64_splat_mask:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    vreplgr2vr.d $vr1, $a0
-; LA64-NEXT:    vshuf.d $vr1, $vr0, $vr0
-; LA64-NEXT:    vori.b $vr0, $vr1, 0
+; LA64-NEXT:    vreplve.d $vr0, $vr0, $a0
 ; LA64-NEXT:    ret
   %ins = insertelement <2 x i64> poison, i64 %idx, i64 0
   %mask = shufflevector <2 x i64> %ins, <2 x i64> poison, <2 x i32> zeroinitializer
