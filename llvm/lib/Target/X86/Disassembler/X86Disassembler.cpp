@@ -577,6 +577,8 @@ static int readSIB(struct InternalInstruction *insn) {
   switch (base) {
   case 0x5:
   case 0xd:
+  case 0x15:
+  case 0x1d:
     switch (modFromModRM(insn->modRM)) {
     case 0x0:
       insn->eaDisplacement = EA_DISP_32;
