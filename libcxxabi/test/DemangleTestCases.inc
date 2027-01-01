@@ -29917,6 +29917,8 @@
 {"_ZN5test4IdE1fEUa9enable_ifIXeqfL0p_Li1EEXeqfL0p0_Li2EEEi",
  "test4<double>::f(int) [enable_if:fp == 1, fp0 == 2]"},
 {"_Z3quxUa9enable_ifIXLi1EEXL_Z9TRUEFACTSEEEi", "qux(int) [enable_if:1, TRUEFACTS]"},
+{"_ZN1IINS_IiE1BIiEEE1BIiE3getEUa9enable_ifIXntplcvTL0___EcvPT_Li0EEEv",
+ "I<I<int>::B<int>>::B<int>::get() [enable_if:!((TL0_)() + (T*)(0))]"},
 
 // Conversion operators:
 {"_ZN5OuterI4MarpEcv7MuncherIJT_T0_DpT1_EEI4MerpS0_JicfEEEv", "Outer<Marp>::operator Muncher<Merp, Marp, int, char, float><Merp, Marp, int, char, float>()"},
