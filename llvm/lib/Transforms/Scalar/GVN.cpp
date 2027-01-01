@@ -2587,6 +2587,10 @@ bool GVNPassImpl::processAssumeIntrinsic(AssumeInst *IntrinsicI) {
 }
 
 static void patchAndReplaceAllUsesWith(Instruction *I, Value *Repl) {
+  if (auto *GEP = dyn_cast<GetElementPtrInst>(I))
+    if (auto *ReplGEP = dyn_cast<GetElementPtrInst>(Repl))
+      if (!GEP->isIdenticalToWhenDefined(ReplGEP))
+        ReplGEP->dropPoisonGeneratingFlags();
   patchReplacementInstruction(I, Repl);
   I->replaceAllUsesWith(Repl);
 }
