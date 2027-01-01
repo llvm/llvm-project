@@ -540,9 +540,9 @@ static CheckersList getAnalyzerCheckersAndPackages(ClangTidyContext &Context,
 }
 #endif // CLANG_TIDY_ENABLE_STATIC_ANALYZER
 
-std::unique_ptr<ASTConsumer>
-ClangTidyASTConsumerFactory::createASTConsumer(CompilerInstance &Compiler,
-                                               StringRef File) {
+std::unique_ptr<ASTConsumer> ClangTidyASTConsumerFactory::createASTConsumer(
+    CompilerInstance &Compiler, StringRef File,
+    ExtraASTConsumerFactory CreateExtraConsumer) {
   // FIXME: Move this to a separate method, so that CreateASTConsumer doesn't
   // modify Compiler.
   SourceManager *SM = &Compiler.getSourceManager();
@@ -616,6 +616,10 @@ ClangTidyASTConsumerFactory::createASTConsumer(CompilerInstance &Compiler,
     Consumers.push_back(std::move(AnalysisConsumer));
   }
 #endif // CLANG_TIDY_ENABLE_STATIC_ANALYZER
+  if (CreateExtraConsumer)
+    if (std::unique_ptr<ASTConsumer> Extra =
+            CreateExtraConsumer(Compiler, Context))
+      Consumers.push_back(std::move(Extra));
   return std::make_unique<ClangTidyASTConsumer>(
       std::move(Consumers), std::move(Profiling), std::move(Finder),
       std::move(Checks));
@@ -694,7 +698,8 @@ runClangTidy(ClangTidyContext &Context, const CompilationDatabase &Compilations,
              ArrayRef<std::string> InputFiles,
              llvm::IntrusiveRefCntPtr<llvm::vfs::OverlayFileSystem> BaseFS,
              bool ApplyAnyFix, bool EnableCheckProfile,
-             StringRef StoreCheckProfile, bool Quiet) {
+             StringRef StoreCheckProfile, bool Quiet,
+             ExtraASTConsumerFactory CreateExtraConsumer) {
   ClangTool Tool(Compilations, InputFiles,
                  std::make_shared<PCHContainerOperations>(), BaseFS);
 
@@ -751,10 +756,11 @@ runClangTidy(ClangTidyContext &Context, const CompilationDatabase &Compilations,
   public:
     ActionFactory(ClangTidyContext &Context,
                   IntrusiveRefCntPtr<llvm::vfs::OverlayFileSystem> BaseFS,
-                  bool Quiet)
-        : ConsumerFactory(Context, std::move(BaseFS)), Quiet(Quiet) {}
+                  bool Quiet, ExtraASTConsumerFactory CreateExtraConsumer)
+        : ConsumerFactory(Context, std::move(BaseFS)), Quiet(Quiet),
+          CreateExtraConsumer(CreateExtraConsumer) {}
     std::unique_ptr<FrontendAction> create() override {
-      return std::make_unique<Action>(&ConsumerFactory);
+      return std::make_unique<Action>(&ConsumerFactory, CreateExtraConsumer);
     }
 
     bool runInvocation(std::shared_ptr<CompilerInvocation> Invocation,
@@ -772,22 +778,26 @@ runClangTidy(ClangTidyContext &Context, const CompilationDatabase &Compilations,
   private:
     class Action : public ASTFrontendAction {
     public:
-      Action(ClangTidyASTConsumerFactory *Factory) : Factory(Factory) {}
+      Action(ClangTidyASTConsumerFactory *Factory,
+             ExtraASTConsumerFactory CreateExtraConsumer)
+          : Factory(Factory), CreateExtraConsumer(CreateExtraConsumer) {}
 
     private:
       ClangTidyASTConsumerFactory *Factory;
+      ExtraASTConsumerFactory CreateExtraConsumer;
 
       std::unique_ptr<ASTConsumer> CreateASTConsumer(CompilerInstance &Compiler,
                                                      StringRef File) override {
-        return Factory->createASTConsumer(Compiler, File);
+        return Factory->createASTConsumer(Compiler, File, CreateExtraConsumer);
       }
     };
 
     ClangTidyASTConsumerFactory ConsumerFactory;
     bool Quiet;
+    ExtraASTConsumerFactory CreateExtraConsumer;
   };
 
-  ActionFactory Factory(Context, std::move(BaseFS), Quiet);
+  ActionFactory Factory(Context, std::move(BaseFS), Quiet, CreateExtraConsumer);
   Tool.run(&Factory);
   return DiagConsumer.take();
 }

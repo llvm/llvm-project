@@ -173,6 +173,14 @@ infrastructure are described first, followed by tool-specific sections.
   in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
   format.
 
+- Added the {program}`clang-tidy` command line option
+  `--experimental-cir-checks`. In builds with ClangIR support, it enables
+  experimental checks that analyze the ClangIR of the translation unit.
+
+- {program}`clang-tidy` no longer traverses the AST when none of the enabled
+  checks registers AST matchers, e.g. when it only runs checks that use
+  preprocessor callbacks.
+
 #### New checks
 
 - New {doc}`bugprone-macro-condition
@@ -191,6 +199,12 @@ infrastructure are described first, followed by tool-specific sections.
 
   Detects usage of vulnerable `printf` and `scanf`-like format string
   functions with unbounded `%s` specifiers that can cause buffer overflows.
+
+- New {doc}`cir-use-after-move
+  <clang-tidy/checks/cir/use-after-move>` check.
+
+  Finds copies of objects that were moved from earlier, including through
+  references. It is experimental and needs `--experimental-cir-checks`.
 
 - New {doc}`llvm-invalid-regex-pattern
   <clang-tidy/checks/llvm/invalid-regex-pattern>` check.
