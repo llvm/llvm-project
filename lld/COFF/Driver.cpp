@@ -39,7 +39,6 @@
 #include "llvm/Support/BinaryStreamReader.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
-#include "llvm/Support/LEB128.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/Path.h"
@@ -1378,23 +1377,8 @@ static void findKeepUniqueSections(COFFLinkerContext &ctx) {
   for (ObjFile *obj : ctx.objFileInstances) {
     ArrayRef<Symbol *> syms = obj->getSymbols();
     if (obj->addrsigSec) {
-      ArrayRef<uint8_t> contents;
-      cantFail(
-          obj->getCOFFObj()->getSectionContents(obj->addrsigSec, contents));
-      const uint8_t *cur = contents.begin();
-      while (cur != contents.end()) {
-        unsigned size;
-        const char *err = nullptr;
-        uint64_t symIndex = decodeULEB128(cur, &size, contents.end(), &err);
-        if (err)
-          Fatal(ctx) << toString(obj)
-                     << ": could not decode addrsig section: " << err;
-        if (symIndex >= syms.size())
-          Fatal(ctx) << toString(obj)
-                     << ": invalid symbol index in addrsig section";
-        markAddrsig(syms[symIndex]);
-        cur += size;
-      }
+      obj->forEachAddrsigSymbol(
+          [&](uint32_t symIndex) { markAddrsig(syms[symIndex]); });
     } else {
       // If an object file does not have an address-significance table,
       // conservatively mark all of its symbols as address-significant.

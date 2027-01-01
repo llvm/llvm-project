@@ -33,6 +33,7 @@
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/LEB128.h"
 #include "llvm/Support/Path.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cstring>
@@ -473,10 +474,13 @@ SectionChunk *ObjFile::readSection(uint32_t sectionNumber,
   else if (isArm64EC(getMachineType()) && name == ".hybmp$x")
     hybmpChunks.push_back(c);
   else if (symtab.ctx.config.tailMerge && sec->NumberOfRelocations == 0 &&
-           name == ".rdata" && leaderName.starts_with("??_C@"))
+           name == ".rdata" && leaderName.starts_with("??_C@") &&
+           !isAddressSignificantSection(sectionNumber))
     // COFF sections that look like string literal sections (i.e. no
     // relocations, in .rdata, leader symbol name matches the MSVC name mangling
     // for string literals) are subject to string tail merging.
+    // The linker does not tail merge a section if one of its symbols is
+    // address-significant.
     MergeChunk::addSection(symtab.ctx, c);
   else if (name == ".rsrc" || name.starts_with(".rsrc$"))
     resourceChunks.push_back(c);
@@ -484,6 +488,56 @@ SectionChunk *ObjFile::readSection(uint32_t sectionNumber,
     chunks.push_back(c);
 
   return c;
+}
+
+void ObjFile::forEachAddrsigSymbol(function_ref<void(uint32_t)> fn) const {
+  assert(addrsigSec && "file has no address-significance table");
+  ArrayRef<uint8_t> contents;
+  cantFail(coffObj->getSectionContents(addrsigSec, contents));
+  const uint8_t *cur = contents.begin();
+  while (cur != contents.end()) {
+    unsigned size;
+    const char *err = nullptr;
+    uint64_t symIndex = decodeULEB128(cur, &size, contents.end(), &err);
+    if (err)
+      Fatal(symtab.ctx) << toString(this)
+                        << ": could not decode addrsig section: " << err;
+    if (symIndex >= coffObj->getNumberOfSymbols())
+      Fatal(symtab.ctx) << toString(this)
+                        << ": invalid symbol index in addrsig section";
+    fn(symIndex);
+    cur += size;
+  }
+}
+
+// This function returns true if the address-significance table of this file
+// contains a symbol from the given section. The linker must not tail merge
+// such a section. String tail merging can put a section in a different section
+// that has the same last bytes. It can also put a section at the address of a
+// section with the same contents.
+//
+// Example: AddressSanitizer adds a redzone after a string literal and gives
+// the address and the size of the result to its runtime. AddressSanitizer
+// makes the symbol address-significant to make sure that the linker does not
+// fold this data with other data.
+//
+// This function reads only the table of this file. This file supplies the
+// section. ICF makes all symbols of a file without a table address-significant.
+// String tail merging does not do this. MSVC object files have no table, and
+// the linker must tail merge their string literals.
+bool ObjFile::isAddressSignificantSection(uint32_t sectionNumber) {
+  if (!addrsigSec)
+    return false;
+  if (addrsigSections.empty()) {
+    addrsigSections.resize(coffObj->getNumberOfSections() + 1);
+    forEachAddrsigSymbol([&](uint32_t symIndex) {
+      int32_t number = check(coffObj->getSymbol(symIndex)).getSectionNumber();
+      if (!isReservedSectionNumber(number) &&
+          (uint32_t)number < addrsigSections.size())
+        addrsigSections.set(number);
+    });
+  }
+  return addrsigSections.test(sectionNumber);
 }
 
 void ObjFile::includeResourceChunks() {
