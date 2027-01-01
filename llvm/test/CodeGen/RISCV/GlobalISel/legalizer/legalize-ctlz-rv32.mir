@@ -44,11 +44,8 @@ body:             |
     ; RV32I-NEXT: [[ADD1:%[0-9]+]]:_(i32) = G_ADD [[LSHR5]], [[ADD]]
     ; RV32I-NEXT: [[C6:%[0-9]+]]:_(i32) = G_CONSTANT i32 15
     ; RV32I-NEXT: [[AND8:%[0-9]+]]:_(i32) = G_AND [[ADD1]], [[C6]]
-    ; RV32I-NEXT: [[C7:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; RV32I-NEXT: [[MUL:%[0-9]+]]:_(i32) = G_MUL [[AND8]], [[C]]
-    ; RV32I-NEXT: [[LSHR6:%[0-9]+]]:_(i32) = G_LSHR [[MUL]], [[C7]](i32)
-    ; RV32I-NEXT: [[C8:%[0-9]+]]:_(i32) = G_CONSTANT i32 8
-    ; RV32I-NEXT: [[SUB1:%[0-9]+]]:_(i32) = G_SUB [[C8]], [[LSHR6]]
+    ; RV32I-NEXT: [[C7:%[0-9]+]]:_(i32) = G_CONSTANT i32 8
+    ; RV32I-NEXT: [[SUB1:%[0-9]+]]:_(i32) = G_SUB [[C7]], [[AND8]]
     ; RV32I-NEXT: $x10 = COPY [[SUB1]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     ;
@@ -392,11 +389,8 @@ body:             |
     ; RV32I-NEXT: [[ADD1:%[0-9]+]]:_(i32) = G_ADD [[LSHR5]], [[ADD]]
     ; RV32I-NEXT: [[C6:%[0-9]+]]:_(i32) = G_CONSTANT i32 15
     ; RV32I-NEXT: [[AND8:%[0-9]+]]:_(i32) = G_AND [[ADD1]], [[C6]]
-    ; RV32I-NEXT: [[C7:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; RV32I-NEXT: [[MUL:%[0-9]+]]:_(i32) = G_MUL [[AND8]], [[C]]
-    ; RV32I-NEXT: [[LSHR6:%[0-9]+]]:_(i32) = G_LSHR [[MUL]], [[C7]](i32)
-    ; RV32I-NEXT: [[C8:%[0-9]+]]:_(i32) = G_CONSTANT i32 8
-    ; RV32I-NEXT: [[SUB1:%[0-9]+]]:_(i32) = G_SUB [[C8]], [[LSHR6]]
+    ; RV32I-NEXT: [[C7:%[0-9]+]]:_(i32) = G_CONSTANT i32 8
+    ; RV32I-NEXT: [[SUB1:%[0-9]+]]:_(i32) = G_SUB [[C7]], [[AND8]]
     ; RV32I-NEXT: $x10 = COPY [[SUB1]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     ;

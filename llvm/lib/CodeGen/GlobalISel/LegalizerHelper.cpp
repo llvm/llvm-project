@@ -8447,6 +8447,13 @@ LegalizerHelper::lowerBitCount(MachineInstr &MI) {
 
     assert(Size <= 128 && "Scalar size is too large for CTPOP lower algorithm");
 
+    // A single byte count needs no summing.
+    if (Size == 8) {
+      B.buildCopy(MI.getOperand(0).getReg(), B8Count);
+      MI.eraseFromParent();
+      return Legalized;
+    }
+
     // Avoid the multiply when shift-add is cheaper.
     if (Size == 16 && !Ty.isVector()) {
       // v = (v + (v >> 8)) & 0xFF;

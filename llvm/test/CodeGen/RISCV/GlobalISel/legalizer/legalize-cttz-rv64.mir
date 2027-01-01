@@ -39,10 +39,7 @@ body:             |
     ; RV64I-NEXT: [[ADD2:%[0-9]+]]:_(i64) = G_ADD [[LSHR2]], [[ADD1]]
     ; RV64I-NEXT: [[C7:%[0-9]+]]:_(i64) = G_CONSTANT i64 15
     ; RV64I-NEXT: [[AND6:%[0-9]+]]:_(i64) = G_AND [[ADD2]], [[C7]]
-    ; RV64I-NEXT: [[C8:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
-    ; RV64I-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[AND6]], [[C1]]
-    ; RV64I-NEXT: [[LSHR3:%[0-9]+]]:_(i64) = G_LSHR [[MUL]], [[C8]](i64)
-    ; RV64I-NEXT: $x10 = COPY [[LSHR3]](i64)
+    ; RV64I-NEXT: $x10 = COPY [[AND6]](i64)
     ; RV64I-NEXT: PseudoRET implicit $x10
     ;
     ; RV64ZBB-LABEL: name: cttz_i8
@@ -328,10 +325,7 @@ body:             |
     ; RV64I-NEXT: [[ADD2:%[0-9]+]]:_(i64) = G_ADD [[LSHR2]], [[ADD1]]
     ; RV64I-NEXT: [[C7:%[0-9]+]]:_(i64) = G_CONSTANT i64 15
     ; RV64I-NEXT: [[AND6:%[0-9]+]]:_(i64) = G_AND [[ADD2]], [[C7]]
-    ; RV64I-NEXT: [[C8:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
-    ; RV64I-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[AND6]], [[C1]]
-    ; RV64I-NEXT: [[LSHR3:%[0-9]+]]:_(i64) = G_LSHR [[MUL]], [[C8]](i64)
-    ; RV64I-NEXT: $x10 = COPY [[LSHR3]](i64)
+    ; RV64I-NEXT: $x10 = COPY [[AND6]](i64)
     ; RV64I-NEXT: PseudoRET implicit $x10
     ;
     ; RV64ZBB-LABEL: name: cttz_zero_poison_i8

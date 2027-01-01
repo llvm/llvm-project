@@ -44,11 +44,8 @@ body:             |
     ; RV64I-NEXT: [[ADD1:%[0-9]+]]:_(i64) = G_ADD [[LSHR5]], [[ADD]]
     ; RV64I-NEXT: [[C6:%[0-9]+]]:_(i64) = G_CONSTANT i64 15
     ; RV64I-NEXT: [[AND8:%[0-9]+]]:_(i64) = G_AND [[ADD1]], [[C6]]
-    ; RV64I-NEXT: [[C7:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
-    ; RV64I-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[AND8]], [[C]]
-    ; RV64I-NEXT: [[LSHR6:%[0-9]+]]:_(i64) = G_LSHR [[MUL]], [[C7]](i64)
-    ; RV64I-NEXT: [[C8:%[0-9]+]]:_(i64) = G_CONSTANT i64 8
-    ; RV64I-NEXT: [[SUB1:%[0-9]+]]:_(i64) = G_SUB [[C8]], [[LSHR6]]
+    ; RV64I-NEXT: [[C7:%[0-9]+]]:_(i64) = G_CONSTANT i64 8
+    ; RV64I-NEXT: [[SUB1:%[0-9]+]]:_(i64) = G_SUB [[C7]], [[AND8]]
     ; RV64I-NEXT: $x10 = COPY [[SUB1]](i64)
     ; RV64I-NEXT: PseudoRET implicit $x10
     ;
@@ -366,11 +363,8 @@ body:             |
     ; RV64I-NEXT: [[ADD1:%[0-9]+]]:_(i64) = G_ADD [[LSHR5]], [[ADD]]
     ; RV64I-NEXT: [[C6:%[0-9]+]]:_(i64) = G_CONSTANT i64 15
     ; RV64I-NEXT: [[AND8:%[0-9]+]]:_(i64) = G_AND [[ADD1]], [[C6]]
-    ; RV64I-NEXT: [[C7:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
-    ; RV64I-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[AND8]], [[C]]
-    ; RV64I-NEXT: [[LSHR6:%[0-9]+]]:_(i64) = G_LSHR [[MUL]], [[C7]](i64)
-    ; RV64I-NEXT: [[C8:%[0-9]+]]:_(i64) = G_CONSTANT i64 8
-    ; RV64I-NEXT: [[SUB1:%[0-9]+]]:_(i64) = G_SUB [[C8]], [[LSHR6]]
+    ; RV64I-NEXT: [[C7:%[0-9]+]]:_(i64) = G_CONSTANT i64 8
+    ; RV64I-NEXT: [[SUB1:%[0-9]+]]:_(i64) = G_SUB [[C7]], [[AND8]]
     ; RV64I-NEXT: $x10 = COPY [[SUB1]](i64)
     ; RV64I-NEXT: PseudoRET implicit $x10
     ;
