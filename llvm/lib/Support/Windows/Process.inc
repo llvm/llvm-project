@@ -14,6 +14,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/RandomNumberGenerator.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/WindowsError.h"
 #include <malloc.h>
@@ -455,23 +456,16 @@ static unsigned GetRandomNumberSeed() {
 static unsigned GetPseudoRandomNumber() {
   // Arrange to call srand once when this function is first used, and
   // otherwise (if GetRandomNumber always succeeds in using
-  // CryptGenRandom) don't bother at all.
+  // getRandomBytes) don't bother at all.
   static int x = (static_cast<void>(::srand(GetRandomNumberSeed())), 0);
   (void)x;
   return ::rand();
 }
 
 unsigned Process::GetRandomNumber() {
-  // Try to use CryptGenRandom.
-  HCRYPTPROV HCPC;
-  if (::CryptAcquireContextW(&HCPC, NULL, NULL, PROV_RSA_FULL,
-                             CRYPT_VERIFYCONTEXT)) {
-    ScopedCryptContext CryptoProvider(HCPC);
-    unsigned Ret;
-    if (::CryptGenRandom(CryptoProvider, sizeof(Ret),
-                         reinterpret_cast<BYTE *>(&Ret)))
-      return Ret;
-  }
+  unsigned Ret;
+  if (!getRandomBytes(&Ret, sizeof(Ret)))
+    return Ret;
 
   // If that fails, fall back to pseudo-random numbers.
   return GetPseudoRandomNumber();

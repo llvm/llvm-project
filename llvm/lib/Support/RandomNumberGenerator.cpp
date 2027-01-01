@@ -69,6 +69,24 @@ RandomNumberGenerator::result_type RandomNumberGenerator::operator()() {
 // Get random vector of specified size
 std::error_code llvm::getRandomBytes(void *Buffer, size_t Size) {
 #ifdef _WIN32
+  // Prefer ProcessPrng, the user-mode per-processor generator: the CryptoAPI
+  // path below loads several DLLs and costs milliseconds in every process
+  // that names a temporary file. It is exported by bcryptprimitives.dll since
+  // Windows 8 but declared in no SDK header, and it always succeeds.
+  using ProcessPrngFn = BOOL(WINAPI *)(PBYTE, SIZE_T);
+  static const ProcessPrngFn ProcessPrng = []() -> ProcessPrngFn {
+    HMODULE Module = ::LoadLibraryExW(L"bcryptprimitives.dll", nullptr,
+                                      LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!Module)
+      return nullptr;
+    return reinterpret_cast<ProcessPrngFn>(
+        reinterpret_cast<void *>(::GetProcAddress(Module, "ProcessPrng")));
+  }();
+  if (ProcessPrng) {
+    ProcessPrng(static_cast<PBYTE>(Buffer), Size);
+    return std::error_code();
+  }
+
   HCRYPTPROV hProvider;
   if (CryptAcquireContext(&hProvider, 0, 0, PROV_RSA_FULL,
                            CRYPT_VERIFYCONTEXT | CRYPT_SILENT)) {
