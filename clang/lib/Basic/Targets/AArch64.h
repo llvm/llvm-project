@@ -109,6 +109,7 @@ class LLVM_LIBRARY_VISIBILITY AArch64TargetInfo : public TargetInfo {
   bool HasFMV = true;
   bool HasGCS = false;
   bool HasRCPC3 = false;
+  bool HasSVE_LRCPC = false;
   bool HasSMEFA64 = false;
   bool HasPAuthLR = false;
   bool HasFPRCVT = false;

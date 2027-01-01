@@ -4174,6 +4174,18 @@ Value *CodeGenFunction::EmitAArch64SVEBuiltinExpr(unsigned BuiltinID,
   if (TypeFlags.isUndef())
     return UndefValue::get(Ty);
 
+  // Handle SVE_LRCPC load/store. They don't have predicate argument.
+  if (Builtin->LLVMIntrinsic == Intrinsic::aarch64_sve_stlro) {
+    llvm::Type *Tys[1] = {Ops.back()->getType()};
+    Function *F = CGM.getIntrinsic(Builtin->LLVMIntrinsic, Tys);
+    return Builder.CreateCall(F, {Ops[1], Ops[0]});
+  }
+  if (Builtin->LLVMIntrinsic == Intrinsic::aarch64_sve_ldapro) {
+    llvm::Type *Tys[1] = {Ty};
+    Function *F = CGM.getIntrinsic(Builtin->LLVMIntrinsic, Tys);
+    return Builder.CreateCall(F, {Ops[0]});
+  }
+
   // Handle built-ins for which there is a corresponding LLVM Intrinsic.
   // -------------------------------------------------------------------
   if (Builtin->LLVMIntrinsic != 0) {

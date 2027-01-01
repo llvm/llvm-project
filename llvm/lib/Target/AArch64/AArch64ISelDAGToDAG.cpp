@@ -114,6 +114,9 @@ public:
   bool SelectAddrModeIndexedU6S128(SDValue N, SDValue &Base, SDValue &OffImm) {
     return SelectAddrModeIndexedBitWidth(N, false, 6, 16, Base, OffImm);
   }
+  bool SelectAddrModeIndexedU8S256(SDValue N, SDValue &Base, SDValue &OffImm) {
+    return SelectAddrModeIndexedBitWidth(N, false, 8, 32, Base, OffImm);
+  }
   bool SelectAddrModeIndexed8(SDValue N, SDValue &Base, SDValue &OffImm) {
     return SelectAddrModeIndexed(N, 1, Base, OffImm);
   }
