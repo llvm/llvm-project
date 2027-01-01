@@ -3434,14 +3434,14 @@ DeclContext *ASTDeclReader::getPrimaryContextForMerging(ASTReader &Reader,
   return nullptr;
 }
 
-/// If D is a friend declared in an implicit instantiation of a class template,
-/// return the canonical declaration of that class.
+/// If D is a friend declared in an instantiation of a class template, return the
+/// canonical declaration of that class.
 static const Decl *getInstantiatedFriendClassForMerging(const NamedDecl *D) {
   if (D->getFriendObjectKind() == Decl::FOK_None ||
       !D->getDeclContext()->getRedeclContext()->isFileContext())
     return nullptr;
   const auto *RD = dyn_cast<CXXRecordDecl>(D->getLexicalDeclContext());
-  if (!RD || RD->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+  if (!RD || !isTemplateInstantiation(RD->getTemplateSpecializationKind()))
     return nullptr;
   return RD->getCanonicalDecl();
 }

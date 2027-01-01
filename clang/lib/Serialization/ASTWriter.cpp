@@ -4530,11 +4530,11 @@ static bool isTULocalInNamedModules(NamedDecl *D) {
 
 /// Whether D is a hidden friend that can be left out of its namespace's lookup
 /// table, because it's found through a class template instantiation instead;
-/// see isHiddenFriendOfImplicitInstantiation. Only friends defined in the
-/// class are omitted: a friend that's only declared there is meant to be
-/// declared again outside it.
+/// see isHiddenFriendOfInstantiation. Only friends defined in the class are
+/// omitted: a friend that's only declared there is meant to be declared again
+/// outside it.
 static bool isOmittableHiddenFriend(const NamedDecl *D) {
-  return isHiddenFriendOfImplicitInstantiation(D) &&
+  return isHiddenFriendOfInstantiation(D) &&
          cast<FunctionDecl>(D)
              ->isThisDeclarationInstantiatedFromAFriendDefinition();
 }
@@ -4624,10 +4624,10 @@ public:
         return;
 
       // A hidden friend of a class template instantiation can only be found
-      // through that class (see isHiddenFriendOfImplicitInstantiation). Leave
-      // it out of the namespace's lookup table, so that argument-dependent
-      // lookup doesn't have to deserialize the friends of every instantiation
-      // in the AST file just to discard those of unrelated classes.
+      // through that class (see isHiddenFriendOfInstantiation). Leave it out of
+      // the namespace's lookup table, so that argument-dependent lookup doesn't
+      // have to deserialize the friends of every instantiation in the AST file
+      // just to discard those of unrelated classes.
       if (DC.isFileContext() && isOmittableHiddenFriend(DeclForLocalLookup))
         return;
 

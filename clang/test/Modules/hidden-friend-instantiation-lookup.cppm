@@ -14,6 +14,7 @@
 // RUN: %clang_cc1 -std=c++20 -fprebuilt-module-path=%t -emit-reduced-module-interface %t/c.cppm -o %t/c.pcm
 // RUN: %clang_cc1 -std=c++20 -fprebuilt-module-path=%t -fsyntax-only -verify %t/spec.cpp
 // RUN: %clang_cc1 -std=c++20 -fprebuilt-module-path=%t -fsyntax-only -verify %t/explicit-spec.cpp
+// RUN: %clang_cc1 -std=c++20 -fprebuilt-module-path=%t -fsyntax-only -verify %t/explicit-inst.cpp
 //
 // RUN: %clang_cc1 -std=c++20 -emit-module-interface %t/a.cppm -o %t/a.pcm
 // RUN: %clang_cc1 -std=c++20 -emit-module-interface %t/b.cppm -o %t/b.pcm
@@ -22,9 +23,11 @@
 // RUN: %clang_cc1 -std=c++20 -fprebuilt-module-path=%t -emit-module-interface %t/c.cppm -o %t/c.pcm
 // RUN: %clang_cc1 -std=c++20 -fprebuilt-module-path=%t -fsyntax-only -verify %t/spec.cpp
 // RUN: %clang_cc1 -std=c++20 -fprebuilt-module-path=%t -fsyntax-only -verify %t/explicit-spec.cpp
+// RUN: %clang_cc1 -std=c++20 -fprebuilt-module-path=%t -fsyntax-only -verify %t/explicit-inst.cpp
 //
 // RUN: %clang_cc1 -std=c++20 -x c++-header -emit-pch %t/pch.h -o %t/pch.pch
 // RUN: %clang_cc1 -std=c++20 -include-pch %t/pch.pch -fsyntax-only -verify %t/pch.cpp
+// RUN: %clang_cc1 -std=c++20 -include-pch %t/pch.pch -fsyntax-only -verify %t/pch-explicit-inst.cpp
 
 //--- x.h
 #pragma once
@@ -81,6 +84,18 @@ template <> constexpr int n::k(n::X<int>) { return 7; }
 static_assert(n::k(n::X<int>{}) == 7);
 static_assert(k(n::X<int>{}) == 5);
 
+//--- explicit-inst.cpp
+// The instantiations were implicit when the module was written.
+// expected-no-diagnostics
+import a;
+template struct n::X<int>;
+extern template struct n::X<long>;
+static_assert(f(n::X<int>{}) == 1);
+static_assert(g((n::X<long> *)nullptr) == 3);
+static_assert(k(n::X<int>{}) == 5);
+namespace n { constexpr int f(X<int>); }
+static_assert(n::f(n::X<int>{}) == 1);
+
 //--- adl.cpp
 // expected-no-diagnostics
 import a;
@@ -118,4 +133,12 @@ static_assert(f(n::X<int>{}) == 1);
 namespace n { constexpr int f(X<char>, int); }
 static_assert(n::f(n::X<char>{}, 0) == 2);
 static_assert(n::k(n::X<int>{}) == 6);
+static_assert(k(n::X<int>{}) == 5);
+
+//--- pch-explicit-inst.cpp
+// expected-no-diagnostics
+template struct n::X<int>;
+extern template struct n::X<char>;
+static_assert(f(n::X<int>{}) == 1);
+static_assert(f(n::X<char>{}, 0) == 2);
 static_assert(k(n::X<int>{}) == 5);

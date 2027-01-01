@@ -3904,19 +3904,19 @@ void ADLResult::insert(NamedDecl *New) {
 
 /// Call \p F for each friend named \p Name of \p Class that an AST file may
 /// have left out of its namespace's lookup table; see
-/// isHiddenFriendOfImplicitInstantiation. (Whether the friend was defined in
-/// the class isn't checked: the definition may not have been loaded yet.)
+/// isHiddenFriendOfInstantiation. (Whether the friend was defined in the class
+/// isn't checked: the definition may not have been loaded yet.)
 template <typename Fn>
 static void forEachImportedHiddenFriend(CXXRecordDecl *Class,
                                         DeclarationName Name, Fn F) {
   CXXRecordDecl *Def = Class->getDefinition();
   if (!Def || !Def->isFromASTFile() ||
-      Def->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+      !isTemplateInstantiation(Def->getTemplateSpecializationKind()))
     return;
   for (FriendDecl *FD : Def->friends()) {
     NamedDecl *ND = FD->getFriendDecl();
     if (ND && ND->getDeclName() == Name && ND->isFromASTFile() &&
-        isHiddenFriendOfImplicitInstantiation(ND))
+        isHiddenFriendOfInstantiation(ND))
       F(ND);
   }
 }
