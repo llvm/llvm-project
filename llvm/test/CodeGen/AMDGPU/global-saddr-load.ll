@@ -4895,5 +4895,146 @@ bb3:                                              ; preds = %bb3, %bb
   br i1 %i9, label %bb2, label %bb3
 }
 
+define amdgpu_ps void @load_temporal_divergent_addr(ptr addrspace(1) inreg %base, i32 %val, ptr addrspace(1) %out) {
+; GFX9-LABEL: load_temporal_divergent_addr:
+; GFX9:       ; %bb.0: ; %entry
+; GFX9-NEXT:    s_add_u32 s2, s2, -4
+; GFX9-NEXT:    s_addc_u32 s3, s3, -1
+; GFX9-NEXT:    s_mov_b64 s[0:1], 0
+; GFX9-NEXT:  .LBB134_1: ; %loop
+; GFX9-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX9-NEXT:    s_load_dword s4, s[2:3], 0x4
+; GFX9-NEXT:    s_add_u32 s2, s2, 4
+; GFX9-NEXT:    s_addc_u32 s3, s3, 0
+; GFX9-NEXT:    v_mov_b32_e32 v4, s3
+; GFX9-NEXT:    v_mov_b32_e32 v3, s2
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v0
+; GFX9-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX9-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX9-NEXT:    s_cbranch_execnz .LBB134_1
+; GFX9-NEXT:  ; %bb.2: ; %exit
+; GFX9-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX9-NEXT:    global_load_dword v0, v[3:4], off offset:4
+; GFX9-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-NEXT:    global_store_dword v[1:2], v0, off
+; GFX9-NEXT:    s_endpgm
+;
+; GFX10-LABEL: load_temporal_divergent_addr:
+; GFX10:       ; %bb.0: ; %entry
+; GFX10-NEXT:    s_add_u32 s2, s2, -4
+; GFX10-NEXT:    s_addc_u32 s3, s3, -1
+; GFX10-NEXT:    s_mov_b64 s[0:1], 0
+; GFX10-NEXT:  .LBB134_1: ; %loop
+; GFX10-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX10-NEXT:    s_load_dword s4, s[2:3], 0x4
+; GFX10-NEXT:    s_add_u32 s2, s2, 4
+; GFX10-NEXT:    s_addc_u32 s3, s3, 0
+; GFX10-NEXT:    v_mov_b32_e32 v3, s2
+; GFX10-NEXT:    v_mov_b32_e32 v4, s3
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v0
+; GFX10-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX10-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX10-NEXT:    s_cbranch_execnz .LBB134_1
+; GFX10-NEXT:  ; %bb.2: ; %exit
+; GFX10-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX10-NEXT:    global_load_dword v0, v[3:4], off offset:4
+; GFX10-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-NEXT:    global_store_dword v[1:2], v0, off
+; GFX10-NEXT:    s_endpgm
+;
+; GFX11-LABEL: load_temporal_divergent_addr:
+; GFX11:       ; %bb.0: ; %entry
+; GFX11-NEXT:    s_add_u32 s2, s0, -4
+; GFX11-NEXT:    s_addc_u32 s3, s1, -1
+; GFX11-NEXT:    s_mov_b64 s[0:1], 0
+; GFX11-NEXT:  .LBB134_1: ; %loop
+; GFX11-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX11-NEXT:    s_load_b32 s4, s[2:3], 0x4
+; GFX11-NEXT:    s_add_u32 s2, s2, 4
+; GFX11-NEXT:    s_addc_u32 s3, s3, 0
+; GFX11-NEXT:    v_mov_b32_e32 v3, s2
+; GFX11-NEXT:    v_mov_b32_e32 v4, s3
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v0
+; GFX11-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-NEXT:    s_and_not1_b64 exec, exec, s[0:1]
+; GFX11-NEXT:    s_cbranch_execnz .LBB134_1
+; GFX11-NEXT:  ; %bb.2: ; %exit
+; GFX11-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX11-NEXT:    global_load_b32 v0, v[3:4], off offset:4
+; GFX11-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-NEXT:    global_store_b32 v[1:2], v0, off
+; GFX11-NEXT:    s_endpgm
+;
+; GFX12-SDAG-LABEL: load_temporal_divergent_addr:
+; GFX12-SDAG:       ; %bb.0: ; %entry
+; GFX12-SDAG-NEXT:    s_add_nc_u64 s[2:3], s[0:1], -4
+; GFX12-SDAG-NEXT:    s_mov_b64 s[0:1], 0
+; GFX12-SDAG-NEXT:  .LBB134_1: ; %loop
+; GFX12-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX12-SDAG-NEXT:    s_load_b32 s4, s[2:3], 0x4
+; GFX12-SDAG-NEXT:    s_add_nc_u64 s[2:3], s[2:3], 4
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v4, s3
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v3, s2
+; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX12-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v0
+; GFX12-SDAG-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX12-SDAG-NEXT:    s_and_not1_b64 exec, exec, s[0:1]
+; GFX12-SDAG-NEXT:    s_cbranch_execnz .LBB134_1
+; GFX12-SDAG-NEXT:  ; %bb.2: ; %exit
+; GFX12-SDAG-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX12-SDAG-NEXT:    global_load_b32 v0, v[3:4], off offset:4
+; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
+; GFX12-SDAG-NEXT:    global_store_b32 v[1:2], v0, off
+; GFX12-SDAG-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: load_temporal_divergent_addr:
+; GFX12-GISEL:       ; %bb.0: ; %entry
+; GFX12-GISEL-NEXT:    s_add_co_u32 s4, s0, -4
+; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s5, s1, -1
+; GFX12-GISEL-NEXT:    s_mov_b64 s[2:3], 0
+; GFX12-GISEL-NEXT:  .LBB134_1: ; %loop
+; GFX12-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_mov_b64 s[0:1], s[4:5]
+; GFX12-GISEL-NEXT:    s_load_b32 s4, s[4:5], 0x4
+; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX12-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v0
+; GFX12-GISEL-NEXT:    s_add_co_u32 s4, s0, 4
+; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s5, s1, 0
+; GFX12-GISEL-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX12-GISEL-NEXT:    s_and_not1_b64 exec, exec, s[2:3]
+; GFX12-GISEL-NEXT:    s_cbranch_execnz .LBB134_1
+; GFX12-GISEL-NEXT:  ; %bb.2: ; %exit
+; GFX12-GISEL-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-GISEL-NEXT:    global_load_b32 v0, v0, s[0:1] offset:8
+; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX12-GISEL-NEXT:    global_store_b32 v[1:2], v0, off
+; GFX12-GISEL-NEXT:    s_endpgm
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %addr = getelementptr i32, ptr addrspace(1) %base, i64 %i
+  %key = load i32, ptr addrspace(1) %addr
+  %i.next = add i64 %i, 1
+  %found = icmp eq i32 %key, %val
+  br i1 %found, label %exit, label %loop
+
+exit:
+  %addr.4 = getelementptr i8, ptr addrspace(1) %addr, i64 4
+  %res = load i32, ptr addrspace(1) %addr.4
+  store i32 %res, ptr addrspace(1) %out
+  ret void
+}
+
 !0 = !{i32 0, i32 1073741824} ; (1 << 30)
 !1 = !{i32 0, i32 1073741825} ; (1 << 30) + 1
