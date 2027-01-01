@@ -369,7 +369,8 @@ void LinkerDriver::parseSwaprun(StringRef arg) {
 
 void LinkerDriver::parseSameAddress(StringRef arg) {
   auto mangledName = getArm64ECMangledFunctionName(arg);
-  Symbol *sym = ctx.symtab.addUndefined(mangledName ? *mangledName : arg);
+  Symbol *sym =
+      ctx.symtab.addUndefined(mangledName ? saver().save(*mangledName) : arg);
 
   // MSVC appears to generate thunks even for non-hybrid ARM64EC images.
   // As a side effect, the native symbol is pulled in. Since this is used
