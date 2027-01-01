@@ -188,6 +188,12 @@ static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
     if (!Visited.insert(IndDest).second)
       continue;
 
+    // After the split, IndDest's only predecessor is the callbr's block, so any
+    // PHI in it has a single entry, or several equal ones. Fold them away: the
+    // landingpad must be the first instruction in the block, and the PHIs' uses
+    // of the callbr then get rewritten to the landingpad like any other use.
+    FoldSingleEntryPHINodes(IndDest);
+
     Builder.SetInsertPoint(&*IndDest->begin());
     CallInst *Intrinsic = Builder.CreateIntrinsicWithoutFolding(
         CBR->getType(), Intrinsic::callbr_landingpad, {CBR});
