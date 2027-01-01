@@ -1348,13 +1348,9 @@ private:
       if (GetElementPtrInst *GEP = dyn_cast<GetElementPtrInst>(I)) {
         if (!GEP->hasAllZeroIndices())
           return GEP;
-      } else if (SelectInst *SI = dyn_cast<SelectInst>(I)) {
-        // A select with a vector condition can mix the bits of two pointers.
-        // The result may not be a valid pointer after splitting the alloca.
-        if (SI->getCondition()->getType()->isVectorTy())
-          return SI;
-      } else if (!isa<BitCastInst>(I) && !isa<PHINode>(I) &&
-                 !isa<AddrSpaceCastInst>(I)) {
+      } else if (!I->getType()->isPointerTy() ||
+                 (!isa<BitCastInst>(I) && !isa<PHINode>(I) &&
+                  !isa<SelectInst>(I) && !isa<AddrSpaceCastInst>(I))) {
         return I;
       }
 
@@ -1400,15 +1396,6 @@ private:
 
     if (!IsOffsetKnown)
       return PI.setAborted(&I);
-
-    // For PHI and select operands that are not pointers, the rewriter needs the
-    // type of the original pointer. Bail out if the operand is not a bitcast of
-    // one.
-    if (!I.getType()->isPointerTy()) {
-      auto *BC = dyn_cast<BitCastInst>(*U);
-      if (!BC || !BC->getSrcTy()->isPointerTy())
-        return PI.setAborted(&I);
-    }
 
     // See if we already have computed info on this node.
     uint64_t &Size = PHIOrSelectSizes[&I];
@@ -1628,6 +1615,7 @@ static bool isSafePHIToSpeculate(PHINode &PN) {
   // TODO: Allow recursive phi users.
   BasicBlock *BB = PN.getParent();
   Align MaxAlign;
+  uint64_t APWidth = DL.getIndexTypeSizeInBits(PN.getType());
   Type *LoadType = nullptr;
   for (User *U : PN.users()) {
     LoadInst *LI = dyn_cast<LoadInst>(U);
@@ -1659,7 +1647,6 @@ static bool isSafePHIToSpeculate(PHINode &PN) {
   if (!LoadType)
     return false;
 
-  uint64_t APWidth = DL.getIndexTypeSizeInBits(PN.getType());
   APInt LoadSize =
       APInt(APWidth, DL.getTypeStoreSize(LoadType).getFixedValue());
 
@@ -3457,7 +3444,7 @@ private:
     llvm_unreachable("No rewrite rule for this instruction!");
   }
 
-  Value *getNewAllocaSlicePtr(IRBuilderTy &IRB, Type *Ty) {
+  Value *getNewAllocaSlicePtr(IRBuilderTy &IRB, Type *PointerTy) {
     // Note that the offset computation can use BeginOffset or NewBeginOffset
     // interchangeably for unsplit slices.
     assert(IsSplit || BeginOffset == NewBeginOffset);
@@ -3482,15 +3469,10 @@ private:
     // Strip any SROA suffixes as well.
     OldName = OldName.substr(0, OldName.find(".sroa_"));
 
-    // If the type is not a pointer, create a pointer of the original type and
-    // bitcast it.
-    Type *PointerTy =
-        Ty->isPointerTy() ? Ty : cast<BitCastInst>(OldPtr)->getSrcTy();
-    Value *Ptr = getAdjustedPtr(
+    return getAdjustedPtr(
         IRB, DL, &NewAI,
         APInt(DL.getIndexTypeSizeInBits(NewAI.getType()), Offset), PointerTy,
         Twine(OldName) + ".");
-    return IRB.CreateBitCast(Ptr, Ty, Twine(OldName) + ".sroa_cast");
   }
 
   /// Compute suitable alignment to access this slice of the *new*
