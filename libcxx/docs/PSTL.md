@@ -83,7 +83,7 @@ The following table shows which algorithms can run in parallel if the
 | std::nth_element | ❌ |
 | std::partial_sort | ❌ |
 | std::partial_sort_copy | ❌ |
-| std::partition | ❌ |
+| std::partition | ✅ |
 | std::partition_copy | ✅ |
 | std::reduce | ✅ |
 | std::remove | ✅ |
@@ -105,7 +105,7 @@ The following table shows which algorithms can run in parallel if the
 | std::set_symmetric_difference | ❌ |
 | std::set_union | ❌ |
 | std::sort | ✅ |
-| std::stable_partition | ❌ |
+| std::stable_partition | ✅ |
 | std::stable_sort | ✅ |
 | std::swap_ranges | ✅ |
 | std::transform | ✅ |
