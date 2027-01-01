@@ -773,6 +773,15 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to Sanitizers
 
+* On Windows (MSVC ABI), AddressSanitizer puts instrumented string literals in
+  `.rdata$asan` sections, not in `.rdata` sections. As a result, `lld-link`
+  does not tail merge these literals. String tail merging
+  (`/opt:lldtailmerge`) is on by default if ICF is on. Without this change,
+  string tail merging can put an instrumented literal in the redzone of a
+  different literal. The result is incorrect `global-buffer-overflow` reports
+  or incorrect `odr-violation` reports
+  ([#62078](https://github.com/llvm/llvm-project/issues/62078)).
+
 ### Other Changes
 
 * `cas::ObjectStore::getMemoryBuffer()` was documented as returning a buffer

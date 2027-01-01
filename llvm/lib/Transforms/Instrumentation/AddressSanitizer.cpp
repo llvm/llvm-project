@@ -2470,6 +2470,19 @@ void ModuleAddressSanitizer::instrumentGlobals(IRBuilder<> &IRB,
         NewGlobal->setSection("__TEXT,__asan_cstring,regular");
     }
 
+    // On COFF, do not keep an instrumented string literal in a section with
+    // the name ".rdata". lld-link tail merges each ".rdata" COMDAT section
+    // that has no relocations and that has a leader symbol with the name of
+    // an MSVC string literal ("??_C@..."). It puts such a section in the tail
+    // of a different section, or at the address of a section with the same
+    // contents. Thus, an instrumented literal can be in the redzone of a
+    // different literal. lld-link does not tail merge a section with the name
+    // ".rdata$asan", and it puts this section in the .rdata output section.
+    if (TargetTriple.isOSBinFormatCOFF() && !G->hasSection() &&
+        G->isConstant() &&
+        GlobalValue::dropLLVMManglingEscape(G->getName()).starts_with("??_C@"))
+      NewGlobal->setSection(".rdata$asan");
+
     // Transfer the debug info and type metadata.  The payload starts at offset
     // zero so we can copy the metadata over as is.
     NewGlobal->copyMetadata(G, 0);
