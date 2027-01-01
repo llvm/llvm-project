@@ -21,51 +21,12 @@
 #include "test_comparisons.h"
 #include "test_macros.h"
 #include "test_iterators.h"
-
-// move_iterator's operator< calls the underlying iterator's operator<
-struct CustomIt {
-  using value_type = int;
-  using difference_type = int;
-  using reference = int&;
-  using pointer = int*;
-  using iterator_category = std::input_iterator_tag;
-  CustomIt() = default;
-  TEST_CONSTEXPR_CXX17 explicit CustomIt(int* p) : p_(p) {}
-  int& operator*() const;
-  CustomIt& operator++();
-  CustomIt operator++(int);
-  TEST_CONSTEXPR_CXX17 friend bool operator<(const CustomIt& a, const CustomIt& b) { return a.p_ < b.p_; }
-  int *p_ = nullptr;
-};
+#include "types.h"
 
 #if TEST_STD_VER >= 20
-// Only the comparison from CustomIt to int* is available.
-bool operator<(const CustomIt&, int*);
-
-using M1 = std::move_iterator<CustomIt>;
-using M2 = std::move_iterator<int*>;
-static_assert(HasOperatorLessThan<M1, M2>);
-static_assert(!HasOperatorLessThan<M2, M1>);
-static_assert(HasOperatorGreaterThan<M2, M1>);
-static_assert(!HasOperatorGreaterThan<M1, M2>);
-static_assert(HasOperatorLessThanEqual<M2, M1>);
-static_assert(!HasOperatorLessThanEqual<M1, M2>);
-static_assert(HasOperatorGreaterThanEqual<M1, M2>);
-static_assert(!HasOperatorGreaterThanEqual<M2, M1>);
-
-struct BadResult : CustomIt {
-  friend void operator<(const BadResult&, const BadResult&);
-};
+static_assert(HasOperatorLessThan<CustomMoveIt, PointerMoveIt>);
+static_assert(!HasOperatorLessThan<PointerMoveIt, CustomMoveIt>);
 static_assert(!HasOperatorLessThan<std::move_iterator<BadResult>>);
-
-// Only an implicit conversion to bool is required.
-struct ImplicitConversionOnly {
-  constexpr operator int() const { return 1; }
-  explicit operator bool() const = delete;
-};
-struct ImplicitResult : CustomIt {
-  friend constexpr ImplicitConversionOnly operator<(const ImplicitResult&, const ImplicitResult&) { return {}; }
-};
 static_assert(std::move_iterator<ImplicitResult>{} < std::move_iterator<ImplicitResult>{});
 #endif
 
@@ -89,6 +50,12 @@ TEST_CONSTEXPR_CXX17 bool test()
   test_one<random_access_iterator<int*> >();
 #if TEST_STD_VER > 17
   test_one<contiguous_iterator<int*>>();
+#endif
+#if TEST_STD_VER >= 11
+  int a[]      = {1, 2};
+  const auto x = std::make_move_iterator(CustomIt(a));
+  const auto y = std::make_move_iterator(a + 1);
+  assert(x < y);
 #endif
   return true;
 }
