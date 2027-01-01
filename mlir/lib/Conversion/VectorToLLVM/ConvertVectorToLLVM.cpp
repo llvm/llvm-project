@@ -185,41 +185,99 @@ public:
   }
 };
 
+/// Returns the vector type to use for the memory operation. Memrefs with a
+/// scalar i1 element type address each element as one byte, while LLVM's
+/// vector<...xi1> is bit-packed. Widen such vectors to vector<...xi8> so that
+/// every i1 lane occupies one byte in memory, matching scalar memref
+/// accesses. Memrefs whose element type is itself a vector are left unchanged.
+static VectorType getMemoryVectorType(VectorType vectorTy,
+                                      MemRefType memRefTy) {
+  auto memElemTy = dyn_cast<IntegerType>(memRefTy.getElementType());
+  auto vecElemTy = dyn_cast<IntegerType>(vectorTy.getElementType());
+  if (!memElemTy || memElemTy.getWidth() != 1 || !vecElemTy ||
+      vecElemTy.getWidth() != 1)
+    return vectorTy;
+  return cast<VectorType>(LLVM::getVectorType(
+      IntegerType::get(vectorTy.getContext(), 8),
+      LLVM::getVectorNumElements(vectorTy)));
+}
+
 /// Overloaded utility that replaces a vector.load, vector.store,
 /// vector.maskedload and vector.maskedstore with their respective LLVM
-/// couterparts.
+/// counterparts.
 static void replaceLoadOrStoreOp(vector::LoadOp loadOp,
                                  vector::LoadOpAdaptor adaptor,
-                                 VectorType vectorTy, Value ptr, unsigned align,
+                                 VectorType vectorTy, VectorType memVectorTy,
+                                 Value ptr, unsigned align,
                                  ConversionPatternRewriter &rewriter) {
-  rewriter.replaceOpWithNewOp<LLVM::LoadOp>(loadOp, vectorTy, ptr, align,
-                                            /*volatile_=*/false,
-                                            loadOp.getNontemporal());
+  if (vectorTy == memVectorTy) {
+    rewriter.replaceOpWithNewOp<LLVM::LoadOp>(loadOp, vectorTy, ptr, align,
+                                              /*volatile_=*/false,
+                                              loadOp.getNontemporal());
+    return;
+  }
+  Location loc = loadOp.getLoc();
+  Value loaded = LLVM::LoadOp::create(rewriter, loc, memVectorTy, ptr, align,
+                                      /*volatile_=*/false,
+                                      loadOp.getNontemporal());
+  Value truncated = LLVM::TruncOp::create(rewriter, loc, vectorTy, loaded);
+  rewriter.replaceOp(loadOp, truncated);
 }
 
 static void replaceLoadOrStoreOp(vector::MaskedLoadOp loadOp,
                                  vector::MaskedLoadOpAdaptor adaptor,
-                                 VectorType vectorTy, Value ptr, unsigned align,
+                                 VectorType vectorTy, VectorType memVectorTy,
+                                 Value ptr, unsigned align,
                                  ConversionPatternRewriter &rewriter) {
-  rewriter.replaceOpWithNewOp<LLVM::MaskedLoadOp>(
-      loadOp, vectorTy, ptr, adaptor.getMask(), adaptor.getPassThru(), align);
+  if (vectorTy == memVectorTy) {
+    rewriter.replaceOpWithNewOp<LLVM::MaskedLoadOp>(
+        loadOp, vectorTy, ptr, adaptor.getMask(), adaptor.getPassThru(), align);
+    return;
+  }
+  Location loc = loadOp.getLoc();
+  Value passThru = LLVM::ZExtOp::create(rewriter, loc, memVectorTy,
+                                        adaptor.getPassThru());
+  Value loaded = LLVM::MaskedLoadOp::create(rewriter, loc, memVectorTy, ptr,
+                                            adaptor.getMask(), passThru, align);
+  Value truncated = LLVM::TruncOp::create(rewriter, loc, vectorTy, loaded);
+  rewriter.replaceOp(loadOp, truncated);
 }
 
 static void replaceLoadOrStoreOp(vector::StoreOp storeOp,
                                  vector::StoreOpAdaptor adaptor,
-                                 VectorType vectorTy, Value ptr, unsigned align,
+                                 VectorType vectorTy, VectorType memVectorTy,
+                                 Value ptr, unsigned align,
                                  ConversionPatternRewriter &rewriter) {
-  rewriter.replaceOpWithNewOp<LLVM::StoreOp>(storeOp, adaptor.getValueToStore(),
-                                             ptr, align, /*volatile_=*/false,
-                                             storeOp.getNontemporal());
+  if (vectorTy == memVectorTy) {
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(
+        storeOp, adaptor.getValueToStore(), ptr, align, /*volatile_=*/false,
+        storeOp.getNontemporal());
+    return;
+  }
+  Location loc = storeOp.getLoc();
+  Value extended = LLVM::ZExtOp::create(rewriter, loc, memVectorTy,
+                                        adaptor.getValueToStore());
+  LLVM::StoreOp::create(rewriter, loc, extended, ptr, align,
+                        /*volatile_=*/false, storeOp.getNontemporal());
+  rewriter.eraseOp(storeOp);
 }
 
 static void replaceLoadOrStoreOp(vector::MaskedStoreOp storeOp,
                                  vector::MaskedStoreOpAdaptor adaptor,
-                                 VectorType vectorTy, Value ptr, unsigned align,
+                                 VectorType vectorTy, VectorType memVectorTy,
+                                 Value ptr, unsigned align,
                                  ConversionPatternRewriter &rewriter) {
-  rewriter.replaceOpWithNewOp<LLVM::MaskedStoreOp>(
-      storeOp, adaptor.getValueToStore(), ptr, adaptor.getMask(), align);
+  if (vectorTy == memVectorTy) {
+    rewriter.replaceOpWithNewOp<LLVM::MaskedStoreOp>(
+        storeOp, adaptor.getValueToStore(), ptr, adaptor.getMask(), align);
+    return;
+  }
+  Location loc = storeOp.getLoc();
+  Value extended = LLVM::ZExtOp::create(rewriter, loc, memVectorTy,
+                                        adaptor.getValueToStore());
+  LLVM::MaskedStoreOp::create(rewriter, loc, extended, ptr, adaptor.getMask(),
+                              align);
+  rewriter.eraseOp(storeOp);
 }
 
 /// Conversion pattern for a vector.load, vector.store, vector.maskedload, and
@@ -281,11 +339,12 @@ public:
     }
     auto vtype = cast<VectorType>(
         this->typeConverter->convertType(loadOrStoreOp.getVectorType()));
+    VectorType memVectorTy = getMemoryVectorType(vtype, memRefTy);
     Value dataPtr =
         this->getStridedElementPtr(rewriter, loc, memRefTy, adaptor.getBase(),
                                    adaptor.getIndices(), noWrapFlags);
-    replaceLoadOrStoreOp(loadOrStoreOp, adaptor, vtype, dataPtr, align,
-                         rewriter);
+    replaceLoadOrStoreOp(loadOrStoreOp, adaptor, vtype, memVectorTy, dataPtr,
+                         align, rewriter);
     return success();
   }
 

@@ -361,3 +361,71 @@ func.func @store_32bit_index(%memref : memref<200x100xf32>, %i : index, %j : ind
 // DEFAULT: %[[GEP:.*]] = llvm.getelementptr %{{.*}}[%[[ADD]]] : (!llvm.ptr, i32) -> !llvm.ptr, f32
 // INBOUNDS: %[[GEP:.*]] = llvm.getelementptr inbounds|nuw %{{.*}}[%[[ADD]]] : (!llvm.ptr, i32) -> !llvm.ptr, f32
 // ALL: llvm.store %{{.*}}, %[[GEP]] <alignment = 4> : vector<8xf32>, !llvm.ptr
+
+// -----
+
+// Scalar i1 memref elements occupy one byte, whereas LLVM vector<...xi1> is
+// bit-packed. Widen i1 vector data to i8 for memory accesses.
+
+func.func @load_i1(%memref : memref<200x100xi1>, %i : index, %j : index) -> vector<8xi1> {
+  %0 = vector.load %memref[%i, %j] : memref<200x100xi1>, vector<8xi1>
+  return %0 : vector<8xi1>
+}
+
+// ALL-LABEL: func @load_i1
+// ALL: %[[GEP:.*]] = llvm.getelementptr {{.*}} : (!llvm.ptr, i64) -> !llvm.ptr, i1
+// ALL: %[[LOAD:.*]] = llvm.load %[[GEP]] <alignment = 1> : !llvm.ptr -> vector<8xi8>
+// ALL: %[[TRUNC:.*]] = llvm.trunc %[[LOAD]] : vector<8xi8> to vector<8xi1>
+// ALL: return %[[TRUNC]] : vector<8xi1>
+
+// -----
+
+func.func @store_i1(%memref : memref<200x100xi1>, %i : index, %j : index, %val : vector<4xi1>) {
+  vector.store %val, %memref[%i, %j] : memref<200x100xi1>, vector<4xi1>
+  return
+}
+
+// ALL-LABEL: func @store_i1
+// ALL: %[[GEP:.*]] = llvm.getelementptr {{.*}} : (!llvm.ptr, i64) -> !llvm.ptr, i1
+// ALL: %[[EXT:.*]] = llvm.zext %{{.*}} : vector<4xi1> to vector<4xi8>
+// ALL: llvm.store %[[EXT]], %[[GEP]] <alignment = 1> : vector<4xi8>, !llvm.ptr
+
+// -----
+
+func.func @masked_load_i1(%memref : memref<?xi1>, %i : index, %mask : vector<8xi1>, %pass_thru : vector<8xi1>) -> vector<8xi1> {
+  %0 = vector.maskedload %memref[%i], %mask, %pass_thru : memref<?xi1>, vector<8xi1>, vector<8xi1> into vector<8xi1>
+  return %0 : vector<8xi1>
+}
+
+// ALL-LABEL: func @masked_load_i1
+// ALL: %[[PT:.*]] = llvm.zext %{{.*}} : vector<8xi1> to vector<8xi8>
+// ALL: %[[LOAD:.*]] = llvm.intr.masked.load(%{{.*}}, %{{.*}}, %[[PT]]), alignment(1) : (!llvm.ptr, vector<8xi1>, vector<8xi8>) -> vector<8xi8>
+// ALL: %[[TRUNC:.*]] = llvm.trunc %[[LOAD]] : vector<8xi8> to vector<8xi1>
+// ALL: return %[[TRUNC]] : vector<8xi1>
+
+// -----
+
+func.func @masked_store_i1(%memref : memref<?xi1>, %i : index, %mask : vector<8xi1>, %val : vector<8xi1>) {
+  vector.maskedstore %memref[%i], %mask, %val : memref<?xi1>, vector<8xi1>, vector<8xi1>
+  return
+}
+
+// ALL-LABEL: func @masked_store_i1
+// ALL: %[[EXT:.*]] = llvm.zext %{{.*}} : vector<8xi1> to vector<8xi8>
+// ALL: llvm.intr.masked.store(%[[EXT]], %{{.*}}, %{{.*}}), alignment(1) : vector<8xi8>, vector<8xi1> into !llvm.ptr
+
+// -----
+
+// A memref whose element type is itself a vector stores the vector value in
+// its own representation, so no widening should occur.
+
+func.func @load_vector_element_i1(%memref : memref<4xvector<2xi1>>) -> vector<2xi1> {
+  %c0 = arith.constant 0 : index
+  %0 = vector.load %memref[%c0] : memref<4xvector<2xi1>>, vector<2xi1>
+  return %0 : vector<2xi1>
+}
+
+// ALL-LABEL: func @load_vector_element_i1
+// ALL: llvm.load %{{.*}} : !llvm.ptr -> vector<2xi1>
+// ALL-NOT: llvm.trunc
+// ALL: return {{.*}} : vector<2xi1>
