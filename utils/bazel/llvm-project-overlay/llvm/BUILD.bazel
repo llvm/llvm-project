@@ -922,7 +922,6 @@ cc_library(
         ":Support",
         ":TargetParser",
         ":config",
-        ":ir_headers",
     ],
 )
 
@@ -6025,6 +6024,7 @@ cc_binary(
     name = "llubi",
     srcs = glob([
         "tools/llubi/*.cpp",
+        "tools/llubi/*.h",
     ]),
     copts = llvm_copts,
     stamp = 0,

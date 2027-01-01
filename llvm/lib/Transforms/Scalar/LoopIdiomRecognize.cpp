@@ -1963,6 +1963,10 @@ void LoopIdiomRecognize::optimizeCRCLoopUsingTableLookup(
     Indexer = Info.IsBigEndian ? HiIdx(Builder, Indexer, "indexer.hi")
                                : LoByte(Builder, Indexer, "indexer.lo");
 
+    // The original loop only propagated a poison CRC or data value, whereas a
+    // load through a poison table address is immediate UB.
+    Indexer = Builder.CreateFreeze(Indexer, "indexer.fr");
+
     // Always index into a GEP using the index type.
     Indexer = Builder.CreateZExt(
         Indexer, SE->getDataLayout().getIndexType(GV->getType()),

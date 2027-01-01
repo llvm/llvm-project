@@ -27,6 +27,16 @@ namespace mlir {
 class DominanceInfo;
 class PostDominanceInfo;
 namespace acc {
+/// Unfuses fused locations, returning the last sub-location.
+Location unfuseLoc(Location loc);
+
+/// Returns file:line:column location information when available. Fused
+/// locations are unfused and, for a call site, the callee is preferred over the
+/// caller. Returns std::nullopt when there is none, unless
+/// \p errorOnInvalidLocation is set, in which case it is a fatal error.
+std::optional<FileLineColLoc> getFileLineColLoc(Location loc,
+                                                bool errorOnInvalidLocation);
+
 /// Used to obtain the enclosing compute construct operation that contains
 /// the provided `region`. Returns nullptr if no compute construct operation
 /// is found. The returned operation is one of types defined by
@@ -100,6 +110,12 @@ getOrCreateFirstprivateRecipe(mlir::OpBuilder &builder, mlir::Location loc,
 // the base `struct` from an operation that only accesses a field or the
 // base `array` from an operation that only accesses a subarray.
 mlir::Value getBaseEntity(mlir::Value val);
+
+/// Look up \p symbol in the `gpu.module`s of the module enclosing \p user.
+/// A `gpu.module` is its own symbol table, so `lookupNearestSymbolFrom` from
+/// a user outside of it does not find definitions placed inside.
+mlir::Operation *lookupSymbolInGPUModules(mlir::Operation *user,
+                                          mlir::SymbolRefAttr symbol);
 
 /// Check if a symbol use is valid for use in an OpenACC region.
 /// This includes looking for various attributes such as `acc.routine_info`

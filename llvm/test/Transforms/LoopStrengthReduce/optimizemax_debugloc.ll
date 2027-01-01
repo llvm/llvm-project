@@ -20,7 +20,7 @@ source_filename = "abc.ll"
 target datalayout = "n8:16:32:64"
 target triple = "x86_64-unknown-linux-gnu"
 
-define void @foobar(i32 %n) !dbg !6 {
+define void @foobar(i32 %n, ptr %out) !dbg !6 {
 bb.nph:
   %cond = icmp eq i32 %n, 0, !dbg !16
   call void @llvm.dbg.value(metadata i1 %cond, metadata !9, metadata !DIExpression()), !dbg !16
@@ -31,6 +31,7 @@ bb.nph:
 bb:                                               ; preds = %bb, %bb.nph
   %i.03 = phi i32 [ 0, %bb.nph ], [ %indvar.next, %bb ], !dbg !19
   call void @llvm.dbg.value(metadata i32 %i.03, metadata !13, metadata !DIExpression()), !dbg !19
+  store i32 %i.03, ptr %out, !dbg !19
   %indvar.next = add nuw nsw i32 %i.03, 1, !dbg !20
   call void @llvm.dbg.value(metadata i32 %indvar.next, metadata !14, metadata !DIExpression()), !dbg !20
   %exitcond = icmp eq i32 %indvar.next, %umax, !dbg !21
