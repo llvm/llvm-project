@@ -44,6 +44,7 @@ _EXTRA_ALIASES = {
     "lld": ["ld", "lld-link", "ld.lld", "ld64.lld", "wasm-ld"],
     "llvm-ar": ["ranlib", "lib", "dlltool"],
     "llvm-cxxfilt": ["c++filt"],
+    "llvm-libtool-darwin": ["libtool"],
     "llvm-objcopy": ["bitcode-strip", "install-name-tool", "strip", "extract-bundle-entry"],
     "llvm-objdump": ["otool"],
     "llvm-rc": ["windres"],

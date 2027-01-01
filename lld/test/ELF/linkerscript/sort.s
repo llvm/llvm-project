@@ -95,6 +95,13 @@
 # RUN: ld.lld -o %t11 --script %t10.script %t2.o %t1.o
 # RUN: llvm-objdump -s %t11 | FileCheck --check-prefix=SORTED_A %s
 
+## Sections matched by an exact name with equal sort keys are in input order.
+# RUN: echo "SECTIONS { .aaa : { *(SORT(.aaa.1)) } }" > %t12.script
+# RUN: ld.lld -o %t12 --script %t12.script %t2.o %t1.o
+# RUN: llvm-objdump -s %t12 | FileCheck --check-prefix=SORTED_EXACT %s
+# SORTED_EXACT:      Contents of section .aaa:
+# SORTED_EXACT-NEXT:  11000000 00000000 01000000 00000000
+
 .global _start
 _start:
  nop

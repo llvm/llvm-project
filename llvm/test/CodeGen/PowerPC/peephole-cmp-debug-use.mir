@@ -4,13 +4,10 @@
 
 # DBG_VALUE uses of a compare's CR result (or of the GPR result of the
 # instruction it is folded into) should not change what
-# PPCInstrInfo::optimizeCompareInstr does with the compare. Today they do: each
-# *_debug_use function is a debug-use-free control plus one DBG_VALUE, and its
-# CHECK lines record how the output differs from the control. In most cases
-# the DBG_VALUE blocks a fold that the control performs. In
-# cr0_clobber_before_use_debug_use it is taken as the first use of the
-# compare, so the CR0 clobber check is skipped and the compare is folded,
-# while the control keeps it.
+# PPCInstrInfo::optimizeCompareInstr does with the compare. Each *_debug_use
+# function is a debug-use-free control plus one DBG_VALUE, and its CHECK lines
+# match the control. The DBG_VALUE is made undef when the transformation
+# changes the value it describes.
 
 --- |
   define void @eq_only_cmpld() { ret void }
@@ -97,10 +94,10 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:g8rc = COPY $x4
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:g8rc = COPY $x3
-    ; CHECK-NEXT: [[SUBF8_:%[0-9]+]]:g8rc_and_g8rc_nox0 = SUBF8 [[COPY]], [[COPY1]]
-    ; CHECK-NEXT: [[CMPLD:%[0-9]+]]:crrc = CMPLD [[COPY1]], [[COPY]]
-    ; CHECK-NEXT: DBG_VALUE [[CMPLD]], $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !3)
-    ; CHECK-NEXT: [[ISEL8_:%[0-9]+]]:g8rc = ISEL8 $zero8, [[SUBF8_]], [[CMPLD]].sub_eq
+    ; CHECK-NEXT: [[SUBF8_rec:%[0-9]+]]:g8rc_and_g8rc_nox0 = SUBF8_rec [[COPY]], [[COPY1]], implicit-def $cr0
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:crrc = COPY killed $cr0
+    ; CHECK-NEXT: DBG_VALUE $noreg, $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !3)
+    ; CHECK-NEXT: [[ISEL8_:%[0-9]+]]:g8rc = ISEL8 $zero8, [[SUBF8_rec]], [[COPY2]].sub_eq
     ; CHECK-NEXT: $x3 = COPY [[ISEL8_]]
     ; CHECK-NEXT: BLR8 implicit $lr8, implicit $rm, implicit $x3
     %1:g8rc = COPY $x4
@@ -155,10 +152,10 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:g8rc = COPY $x4
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:g8rc = COPY $x3
-    ; CHECK-NEXT: [[SUBF8_:%[0-9]+]]:g8rc_and_g8rc_nox0 = nsw SUBF8 [[COPY1]], [[COPY]]
-    ; CHECK-NEXT: [[CMPD:%[0-9]+]]:crrc = CMPD [[COPY1]], [[COPY]]
-    ; CHECK-NEXT: DBG_VALUE [[CMPD]], $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !6)
-    ; CHECK-NEXT: [[ISEL8_:%[0-9]+]]:g8rc = ISEL8 $zero8, [[SUBF8_]], [[CMPD]].sub_lt
+    ; CHECK-NEXT: [[SUBF8_rec:%[0-9]+]]:g8rc_and_g8rc_nox0 = nsw SUBF8_rec [[COPY1]], [[COPY]], implicit-def $cr0
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:crrc = COPY killed $cr0
+    ; CHECK-NEXT: DBG_VALUE $noreg, $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !6)
+    ; CHECK-NEXT: [[ISEL8_:%[0-9]+]]:g8rc = ISEL8 $zero8, [[SUBF8_rec]], [[COPY2]].sub_gt
     ; CHECK-NEXT: $x3 = COPY [[ISEL8_]]
     ; CHECK-NEXT: BLR8 implicit $lr8, implicit $rm, implicit $x3
     %1:g8rc = COPY $x4
@@ -174,8 +171,8 @@ body:             |
 
 # Value != 0: compare against -1 whose only non-debug user is a BCC. The
 # control folds into ADD8_rec and rewrites the predicate. The DBG_VALUE comes
-# before the BCC, so it makes the raw hasOneUse(CRReg) check fail and would also
-# be the user returned by the raw use_instr_begin(CRReg).
+# before the BCC, so the raw hasOneUse(CRReg) and use_instr_begin(CRReg) would
+# see it.
 ---
 name:            nonzero_imm_bcc
 tracksRegLiveness: true
@@ -229,10 +226,10 @@ body:             |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:g8rc = COPY $x4
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:g8rc = COPY $x3
-  ; CHECK-NEXT:   [[ADD8_:%[0-9]+]]:g8rc = ADD8 [[COPY1]], [[COPY]]
-  ; CHECK-NEXT:   [[CMPDI:%[0-9]+]]:crrc = CMPDI [[ADD8_]], -1
-  ; CHECK-NEXT:   DBG_VALUE [[CMPDI]], $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !7)
-  ; CHECK-NEXT:   BCC 44, [[CMPDI]], %bb.2
+  ; CHECK-NEXT:   [[ADD8_rec:%[0-9]+]]:g8rc = ADD8_rec [[COPY1]], [[COPY]], implicit-def $cr0
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:crrc = COPY killed $cr0
+  ; CHECK-NEXT:   DBG_VALUE $noreg, $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !7)
+  ; CHECK-NEXT:   BCC 4, [[COPY2]], %bb.2
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -267,10 +264,9 @@ body:             |
 # Value != 0 path that mutates and then fails: LD has no record form, so the
 # function returns false, but only after changing the compare immediate (-1 to
 # 0) and the BCC predicate (GT to GE); the compare is left in place. In the
-# _debug_use_after_bcc variant the DBG_VALUE is in a successor block, so the raw
-# use_instr_begin(CRReg) returns the BCC and only the hasOneUse(CRReg) check
-# blocks the mutations. Once debug uses are ignored, that DBG_VALUE must become
-# undef right after the two setImm calls.
+# _debug_use_after_bcc variant the DBG_VALUE is in a successor block, so only
+# the raw hasOneUse(CRReg) would see it. The mutations change the CR value, so
+# the DBG_VALUE becomes undef even though the compare is kept.
 ---
 name:            nonzero_imm_late_false
 tracksRegLiveness: true
@@ -323,12 +319,12 @@ body:             |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:g8rc_and_g8rc_nox0 = COPY $x3
   ; CHECK-NEXT:   [[LD:%[0-9]+]]:g8rc = LD 0, [[COPY]]
-  ; CHECK-NEXT:   [[CMPDI:%[0-9]+]]:crrc = CMPDI [[LD]], -1
-  ; CHECK-NEXT:   BCC 44, [[CMPDI]], %bb.2
+  ; CHECK-NEXT:   [[CMPDI:%[0-9]+]]:crrc = CMPDI [[LD]], 0
+  ; CHECK-NEXT:   BCC 4, [[CMPDI]], %bb.2
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
-  ; CHECK-NEXT:   DBG_VALUE [[CMPDI]], $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !8)
+  ; CHECK-NEXT:   DBG_VALUE $noreg, $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !8)
   ; CHECK-NEXT:   $x3 = LI8 0
   ; CHECK-NEXT:   BLR8 implicit $lr8, implicit $rm, implicit $x3
   ; CHECK-NEXT: {{  $}}
@@ -385,9 +381,9 @@ body:             |
     $x3 = COPY %5
     BLR8 implicit $lr8, implicit $rm, implicit $x3
 ...
-# Same, plus a DBG_VALUE right after the compare. optimizeCompareInstr takes
-# the DBG_VALUE as the first use of the compare, so it does not see the CR0
-# clobber and folds the compare into ADD8_rec, unlike the control.
+# Same, plus a DBG_VALUE right after the compare. The DBG_VALUE must not be
+# taken as the first use of the compare, or the CR0 clobber would be missed and
+# the compare folded.
 ---
 name:            cr0_clobber_before_use_debug_use
 tracksRegLiveness: true
@@ -400,11 +396,11 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:g8rc = COPY $x4
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:g8rc = COPY $x3
-    ; CHECK-NEXT: [[ADD8_rec:%[0-9]+]]:g8rc_and_g8rc_nox0 = ADD8_rec [[COPY1]], [[COPY]], implicit-def $cr0
-    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:crrc = COPY killed $cr0
-    ; CHECK-NEXT: DBG_VALUE [[COPY2]], $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !9)
+    ; CHECK-NEXT: [[ADD8_:%[0-9]+]]:g8rc_and_g8rc_nox0 = ADD8 [[COPY1]], [[COPY]]
+    ; CHECK-NEXT: [[CMPDI:%[0-9]+]]:crrc = CMPDI [[ADD8_]], 0
+    ; CHECK-NEXT: DBG_VALUE [[CMPDI]], $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !9)
     ; CHECK-NEXT: [[ANDI8_rec:%[0-9]+]]:g8rc = ANDI8_rec [[COPY]], 1, implicit-def dead $cr0
-    ; CHECK-NEXT: [[ISEL8_:%[0-9]+]]:g8rc = ISEL8 [[ADD8_rec]], [[COPY]], [[COPY2]].sub_gt
+    ; CHECK-NEXT: [[ISEL8_:%[0-9]+]]:g8rc = ISEL8 [[ADD8_]], [[COPY]], [[CMPDI]].sub_gt
     ; CHECK-NEXT: $x3 = COPY [[ISEL8_]]
     ; CHECK-NEXT: BLR8 implicit $lr8, implicit $rm, implicit $x3
     %1:g8rc = COPY $x4
@@ -420,8 +416,8 @@ body:             |
 
 # RLWINM 8, 24, 31 rotates by exactly the mask width with the mask in the low
 # bits, so if its GPR result has no other use it becomes ANDIS_rec with mask
-# 0xff00. A DBG_VALUE of the GPR result makes use_empty(GPRRes) false, so
-# RLWINM_rec is kept.
+# 0xff00. A DBG_VALUE of the GPR result must not keep RLWINM_rec. It becomes
+# undef because the ANDIS_rec result is not the rotated value.
 ---
 name:            rlwinm_andis_rec
 tracksRegLiveness: true
@@ -475,9 +471,9 @@ body:             |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:g8rc = COPY $x3
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gprc = COPY [[COPY]].sub_32
-  ; CHECK-NEXT:   [[RLWINM_rec:%[0-9]+]]:gprc = RLWINM_rec [[COPY1]], 8, 24, 31, implicit-def $cr0
+  ; CHECK-NEXT:   [[ANDIS_rec:%[0-9]+]]:gprc = ANDIS_rec [[COPY1]], 65280, implicit-def $cr0
   ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:crrc = COPY killed $cr0
-  ; CHECK-NEXT:   DBG_VALUE [[RLWINM_rec]], $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !10)
+  ; CHECK-NEXT:   DBG_VALUE $noreg, $noreg, !11, !DIExpression(), debug-location !DILocation(line: 0, scope: !10)
   ; CHECK-NEXT:   BCC 76, [[COPY2]], %bb.2
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}

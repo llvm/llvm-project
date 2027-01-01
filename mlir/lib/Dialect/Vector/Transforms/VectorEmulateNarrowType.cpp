@@ -51,6 +51,17 @@ using MemRefValue = TypedValue<MemRefType>;
 // Utils
 //===----------------------------------------------------------------------===//
 
+/// Returns true for element widths supported by aligned sub-byte conversions.
+/// This is intentionally width-only: both integer and float element types with
+/// these widths are handled by patterns that adhere to this restriction.
+///
+/// If you require support for other bit-widths, please use
+/// https://github.com/llvm/llvm-project/issues/131529 to discuss your
+/// needs and your use-case.
+static bool isSupportedSubByteElementWidth(unsigned bitWidth) {
+  return bitWidth == 2 || bitWidth == 4;
+}
+
 /// Returns a compressed mask for the emulated vector. For example, when
 /// emulating an eight-element `i8` vector with `i32` (i.e. when the source
 /// elements span two dest elements), this method compresses `vector<8xi1>`
@@ -1328,8 +1339,7 @@ struct ConvertVectorTransferRead final
     auto origElements = op.getVectorType().getNumElements();
 
     // Note, per-element-alignment was already verified above.
-    bool isDivisibleInSize =
-        fitsInMultiByteContainerTy(op.getVectorType(), containerElemTy);
+    bool isDivisibleInSize = origElements % emulatedPerContainerElem == 0;
 
     // Pad the padding value with 0s on the left. These bits are discarded and
     // thus their values don't matter.
@@ -1372,10 +1382,28 @@ struct ConvertVectorTransferRead final
         getValueOrCreateConstantIndexOp(rewriter, loc, linearizedIndices),
         newPadding);
 
+    Value readResult = newRead.getResult();
+    // With `origElements % emulatedPerContainerElem == 1`, even offset 0 needs
+    // all `numElements` container elements, so there is nothing to mask.
+    if (!foldedIntraVectorOffset &&
+        origElements % emulatedPerContainerElem != 1) {
+      // `numElements` covers the largest intra offset. Mask off the container
+      // elements that hold no original element, as they may be out of bounds.
+      AffineExpr s0;
+      bindSymbols(rewriter.getContext(), s0);
+      OpFoldResult numNeededElems = affine::makeComposedFoldedAffineApply(
+          rewriter, loc, (s0 + origElements).ceilDiv(emulatedPerContainerElem),
+          {linearizedInfo.intraDataOffset});
+      Value mask = vector::CreateMaskOp::create(
+          rewriter, loc, VectorType::get(numElements, rewriter.getI1Type()),
+          {numNeededElems});
+      readResult = vector::maskOperation(rewriter, newRead, mask)->getResult(0);
+    }
+
     auto bitCast = vector::BitCastOp::create(
         rewriter, loc,
         VectorType::get(numElements * emulatedPerContainerElem, emulatedElemTy),
-        newRead);
+        readResult);
 
     Value result = bitCast->getResult(0);
     if (!foldedIntraVectorOffset) {
@@ -1683,6 +1711,9 @@ static LogicalResult alignedConversionPrecondition(PatternRewriter &rewriter,
   // documented above. Replace with an assert.
   if (!subByteVecTy)
     return rewriter.notifyMatchFailure(op, "not a vector!");
+  // The alignment checks below read the trailing dimension.
+  if (subByteVecTy.getRank() == 0)
+    return rewriter.notifyMatchFailure(op, "0-D vectors are not supported");
 
   unsigned subByteBits = subByteVecTy.getElementTypeBitWidth();
   unsigned containerBits = containerTy.getIntOrFloatBitWidth();
@@ -1691,7 +1722,7 @@ static LogicalResult alignedConversionPrecondition(PatternRewriter &rewriter,
   assert(containerBits % 8 == 0 && "Not a multi-byte scalar type!");
 
   // TODO: Add support other widths (when/if needed)
-  if (subByteBits != 2 && subByteBits != 4)
+  if (!isSupportedSubByteElementWidth(subByteBits))
     return rewriter.notifyMatchFailure(
         op, "only 2-bit and 4-bit sub-byte type is supported at this moment");
 

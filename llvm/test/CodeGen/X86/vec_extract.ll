@@ -170,7 +170,7 @@ define i64 @pr150117(<31 x i8> %a0) nounwind {
   ret i64 %elt
 }
 
-; FIXME: Ensure upper bits of a wider extraction are frozen to prevent poison propagation.
+; Ensure upper bits of a wider extraction are frozen to prevent poison propagation.
 define i16 @PR247134(ptr %p) nounwind {
 ; X86-LABEL: PR247134:
 ; X86:       # %bb.0:
@@ -180,6 +180,7 @@ define i16 @PR247134(ptr %p) nounwind {
 ; X86-NEXT:    psrlw $8, %xmm1
 ; X86-NEXT:    psubb %xmm0, %xmm1
 ; X86-NEXT:    movd %xmm1, %eax
+; X86-NEXT:    movzbl %al, %eax
 ; X86-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X86-NEXT:    retl
 ;
@@ -190,6 +191,7 @@ define i16 @PR247134(ptr %p) nounwind {
 ; X64-NEXT:    psrlw $8, %xmm1
 ; X64-NEXT:    psubb %xmm0, %xmm1
 ; X64-NEXT:    movd %xmm1, %eax
+; X64-NEXT:    movzbl %al, %eax
 ; X64-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X64-NEXT:    retq
   %src = load <2 x i8>, ptr %p, align 4
@@ -220,4 +222,66 @@ define <4 x i32> @ossfuzz15662(ptr %in) {
    %I = insertelement <4 x i32> zeroinitializer, i32 0, i1 %B
    store <4 x i32> %I, ptr undef
    ret <4 x i32> zeroinitializer
+}
+
+; PR247134: Extract byte 6 via word 3. Byte 7 can be poison.
+define i16 @pr247134_i8_word(<8 x i16> %x) nounwind {
+; X86-LABEL: pr247134_i8_word:
+; X86:       # %bb.0:
+; X86-NEXT:    movdqa %xmm0, %xmm1
+; X86-NEXT:    psrlw $8, %xmm1
+; X86-NEXT:    psubb %xmm0, %xmm1
+; X86-NEXT:    pextrw $3, %xmm1, %eax
+; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: pr247134_i8_word:
+; X64:       # %bb.0:
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $8, %xmm1
+; X64-NEXT:    psubb %xmm0, %xmm1
+; X64-NEXT:    pextrw $3, %xmm1, %eax
+; X64-NEXT:    movzbl %al, %eax
+; X64-NEXT:    # kill: def $ax killed $ax killed $eax
+; X64-NEXT:    retq
+  %shr = lshr <8 x i16> %x, splat (i16 8)
+  %lhs = bitcast <8 x i16> %shr to <16 x i8>
+  %rhs = bitcast <8 x i16> %x to <16 x i8>
+  %diff = sub nuw <16 x i8> %lhs, %rhs
+  %elt = extractelement <16 x i8> %diff, i64 6
+  %ext = zext i8 %elt to i16
+  ret i16 %ext
+}
+
+; PR247134: Keep a second use so we extract the low dword instead of using PEXTRW.
+define i32 @pr247134_i16_multiuse(<4 x i32> %x, ptr %p) nounwind {
+; X86-LABEL: pr247134_i16_multiuse:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movdqa %xmm0, %xmm1
+; X86-NEXT:    psrld $16, %xmm1
+; X86-NEXT:    psubw %xmm0, %xmm1
+; X86-NEXT:    movd %xmm1, %ecx
+; X86-NEXT:    movw %cx, (%eax)
+; X86-NEXT:    movzwl %cx, %eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: pr247134_i16_multiuse:
+; X64:       # %bb.0:
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrld $16, %xmm1
+; X64-NEXT:    psubw %xmm0, %xmm1
+; X64-NEXT:    movd %xmm1, %eax
+; X64-NEXT:    movw %ax, (%rdi)
+; X64-NEXT:    movzwl %ax, %eax
+; X64-NEXT:    retq
+  %shr = lshr <4 x i32> %x, splat (i32 16)
+  %lhs = bitcast <4 x i32> %shr to <8 x i16>
+  %rhs = bitcast <4 x i32> %x to <8 x i16>
+  %diff = sub nuw <8 x i16> %lhs, %rhs
+  %elt = extractelement <8 x i16> %diff, i64 0
+  store i16 %elt, ptr %p
+  %ext = zext i16 %elt to i32
+  ret i32 %ext
 }

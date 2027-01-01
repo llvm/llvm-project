@@ -3934,6 +3934,36 @@ TargetTransformInfo::VectorInstrContext RISCVTTIImpl::getBuildVectorContextHint(
   return VectorInstrContext::None;
 }
 
+// Sink sign extensions to enable SelectionDAG to form vwmul.
+// TODO: Support more extensions and instructions?
+static bool canSinkSextsForWideningMul(Instruction *I,
+                                       const RISCVSubtarget &ST) {
+  Type *Ty = I->getType();
+  if (isa<FixedVectorType>(Ty) && !ST.useRVVForFixedLengthVectors())
+    return false;
+
+  // Types should be legal.
+  unsigned Width = Ty->getScalarSizeInBits();
+  if (Width != 64 && Width != 32 && Width != 16)
+    return false;
+  if (Width == 64 && !ST.hasVInstructionsI64())
+    return false;
+
+  for (Value *Op : I->operands()) {
+    auto *Ext = dyn_cast<SExtInst>(Op);
+    if (!Ext)
+      return false;
+
+    if (Ext->getParent() == I->getParent())
+      continue;
+
+    unsigned SrcWidth = Ext->getSrcTy()->getScalarSizeInBits();
+    if (!Ext->hasOneUse() || Width != SrcWidth * 2)
+      return false;
+  }
+  return true;
+}
+
 /// Check if sinking \p I's operands to I's basic block is profitable, because
 /// the operands can be folded into a target instruction, e.g.
 /// splats of scalars can fold into vector instructions.
@@ -3976,6 +4006,14 @@ bool RISCVTTIImpl::isProfitableToSinkOperands(
 
   if (!I->getType()->isVectorTy() || !ST->hasVInstructions())
     return false;
+
+  if (I->getOpcode() == Instruction::Mul) {
+    if (canSinkSextsForWideningMul(I, *ST)) {
+      Ops.push_back(&I->getOperandUse(0));
+      Ops.push_back(&I->getOperandUse(1));
+      return true;
+    }
+  }
 
   // Don't sink splat operands if the target prefers it. Some targets requires
   // S2V transfer buffers and we can run out of them copying the same value
@@ -4128,8 +4166,8 @@ static bool hasCheapBranchlessSelect(const SelectInst &SI,
          IsCheapOperand(BO->getOperand(0)) && IsCheapOperand(BO->getOperand(1));
 }
 
-bool RISCVTTIImpl::shouldTreatInstructionLikeSelect(
-    const Instruction *I) const {
+bool RISCVTTIImpl::shouldTreatInstructionLikeSelect(const Instruction *I,
+                                                    bool IsLeader) const {
   // Leave shared conditions and selects with branch weights to the usual
   // profitability heuristics.
   if (const auto *SI = dyn_cast<SelectInst>(I);
@@ -4141,16 +4179,16 @@ bool RISCVTTIImpl::shouldTreatInstructionLikeSelect(
     // For the binary operators (e.g. or) we need to be more careful than
     // selects, here we only transform them if they are already at a natural
     // break point in the code - the end of a block with an unconditional
-    // terminator.
+    // terminator - or join a group that is converted anyway.
     if (I->getOpcode() == Instruction::Or &&
-        isa<UncondBrInst>(I->getNextNode()))
+        (!IsLeader || isa<UncondBrInst>(I->getNextNode())))
       return true;
 
     if (I->getOpcode() == Instruction::Add ||
         I->getOpcode() == Instruction::Sub)
       return true;
   }
-  return BaseT::shouldTreatInstructionLikeSelect(I);
+  return BaseT::shouldTreatInstructionLikeSelect(I, IsLeader);
 }
 
 bool RISCVTTIImpl::shouldCopyAttributeWhenOutliningFrom(

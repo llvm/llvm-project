@@ -22,6 +22,7 @@
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutorImpl.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -204,15 +205,16 @@ static bool runCombiner(MachineFunction &MF,
                         function_ref<GISelValueTracking *()> GetVT,
                         function_ref<MachineDominatorTree *()> GetMDT,
                         bool EnableOpt) {
+  const GCNSubtarget &STI = MF.getSubtarget<GCNSubtarget>();
   AMDGPUPreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          STI.getCLOpts().amdgpuprelegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
   // If the ISel pipeline failed, do not bother running that pass.
   if (MF.getProperties().hasFailedISel())
     return false;
 
-  const GCNSubtarget &STI = MF.getSubtarget<GCNSubtarget>();
   const Function &F = MF.getFunction();
   CombinerInfo CInfo(/*AllowIllegalOps=*/true, /*ShouldLegalizeIllegal=*/false,
                      nullptr, EnableOpt, F.hasOptSize(), F.hasMinSize());
@@ -248,6 +250,10 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 
 private:
   bool IsOptLevelNone;
@@ -312,6 +318,7 @@ llvm::createAMDGPUPreLegalizeCombinerLegacyPass(bool IsOptLevelNone) {
 PreservedAnalyses
 AMDGPUPreLegalizerCombinerPass::run(MachineFunction &MF,
                                     MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool IsOptLevelNone = MF.getTarget().getOptLevel() == CodeGenOptLevel::None ||
                         shouldSkipOptimizationForOptBisect(MF.getFunction());
 

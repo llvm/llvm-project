@@ -8,7 +8,7 @@ define half @test_s16(half %a) #0 {
 ; CHECK-NEXT:    ret
 entry:
   %fcmp = fcmp olt half %a, 0.0
-  %sel = select i1 %fcmp, half 0.0, half %a
+  %sel = select nsz i1 %fcmp, half 0.0, half %a
   ret half %sel
 }
 
@@ -20,7 +20,7 @@ define float @test_s32(float %a) #0 {
 ; CHECK-NEXT:    ret
 entry:
   %fcmp = fcmp olt float %a, 0.0
-  %sel = select i1 %fcmp, float 0.0, float %a
+  %sel = select nsz i1 %fcmp, float 0.0, float %a
   ret float %sel
 }
 
@@ -32,7 +32,7 @@ define double @test_s64(double %a) #0 {
 ; CHECK-NEXT:    ret
 entry:
   %fcmp = fcmp olt double %a, 0.0
-  %sel = select i1 %fcmp, double 0.0, double %a
+  %sel = select nsz i1 %fcmp, double 0.0, double %a
   ret double %sel
 }
 
@@ -44,7 +44,7 @@ define <4 x half> @test_v4s16(<4 x half> %a) #0 {
 ; CHECK-NEXT:    ret
 entry:
   %fcmp = fcmp olt <4 x half> %a, zeroinitializer
-  %sel = select <4 x i1> %fcmp, <4 x half> zeroinitializer, <4 x half> %a
+  %sel = select nsz <4 x i1> %fcmp, <4 x half> zeroinitializer, <4 x half> %a
   ret <4 x half> %sel
 }
 
@@ -56,7 +56,7 @@ define <8 x half> @test_v8s16(<8 x half> %a) #0 {
 ; CHECK-NEXT:    ret
 entry:
   %fcmp = fcmp olt <8 x half> %a, zeroinitializer
-  %sel = select <8 x i1> %fcmp, <8 x half> zeroinitializer, <8 x half> %a
+  %sel = select nsz <8 x i1> %fcmp, <8 x half> zeroinitializer, <8 x half> %a
   ret <8 x half> %sel
 }
 
@@ -68,7 +68,7 @@ define <2 x float> @test_v2s32(<2 x float> %a) #0 {
 ; CHECK-NEXT:    ret
 entry:
   %fcmp = fcmp olt <2 x float> %a, zeroinitializer
-  %sel = select <2 x i1> %fcmp, <2 x float> zeroinitializer, <2 x float> %a
+  %sel = select nsz <2 x i1> %fcmp, <2 x float> zeroinitializer, <2 x float> %a
   ret <2 x float> %sel
 }
 
@@ -80,7 +80,7 @@ define <4 x float> @test_v4s32(<4 x float> %a) #0 {
 ; CHECK-NEXT:    ret
 entry:
   %fcmp = fcmp olt <4 x float> %a, zeroinitializer
-  %sel = select <4 x i1> %fcmp, <4 x float> zeroinitializer, <4 x float> %a
+  %sel = select nsz <4 x i1> %fcmp, <4 x float> zeroinitializer, <4 x float> %a
   ret <4 x float> %sel
 }
 
@@ -92,7 +92,7 @@ define <2 x double> @test_v2s64(<2 x double> %a) #0 {
 ; CHECK-NEXT:    ret
 entry:
   %fcmp = fcmp olt <2 x double> %a, zeroinitializer
-  %sel = select <2 x i1> %fcmp, <2 x double> zeroinitializer, <2 x double> %a
+  %sel = select nsz <2 x i1> %fcmp, <2 x double> zeroinitializer, <2 x double> %a
   ret <2 x double> %sel
 }
 

@@ -252,42 +252,42 @@ Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
   // Now that we've scanned the entire array, emit our new comparison(s).  We
   // order the state machines in complexity of the generated code.
 
-  // If the comparison is only true for one or two elements, emit direct
-  // comparisons.
+  // None true -> false.
+  if (FirstTrueElement == Undefined)
+    return replaceInstUsesWith(CtxI, Builder.getFalse());
+
+  // None false -> true.
+  if (FirstFalseElement == Undefined)
+    return replaceInstUsesWith(CtxI, Builder.getTrue());
+
+  // True for one element -> 'i == 47'.
+  if (SecondTrueElement == Undefined) {
+    Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
+    return new ICmpInst(ICmpInst::ICMP_EQ, Idx,
+                        ConstantInt::get(Idx->getType(), FirstTrueElement));
+  }
+
+  // False for one element -> 'i != 47'.
+  if (SecondFalseElement == Undefined) {
+    Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
+    return new ICmpInst(ICmpInst::ICMP_NE, Idx,
+                        ConstantInt::get(Idx->getType(), FirstFalseElement));
+  }
+
+  // True for two elements -> 'i == 47 | i == 72'.
   if (SecondTrueElement != Overdefined) {
     Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
-    // None true -> false.
-    if (FirstTrueElement == Undefined)
-      return replaceInstUsesWith(CtxI, Builder.getFalse());
-
     Value *FirstTrueIdx = ConstantInt::get(Idx->getType(), FirstTrueElement);
-
-    // True for one element -> 'i == 47'.
-    if (SecondTrueElement == Undefined)
-      return new ICmpInst(ICmpInst::ICMP_EQ, Idx, FirstTrueIdx);
-
-    // True for two elements -> 'i == 47 | i == 72'.
     Value *C1 = Builder.CreateICmpEQ(Idx, FirstTrueIdx);
     Value *SecondTrueIdx = ConstantInt::get(Idx->getType(), SecondTrueElement);
     Value *C2 = Builder.CreateICmpEQ(Idx, SecondTrueIdx);
     return BinaryOperator::CreateOr(C1, C2);
   }
 
-  // If the comparison is only false for one or two elements, emit direct
-  // comparisons.
+  // False for two elements -> 'i != 47 & i != 72'.
   if (SecondFalseElement != Overdefined) {
     Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
-    // None false -> true.
-    if (FirstFalseElement == Undefined)
-      return replaceInstUsesWith(CtxI, Builder.getTrue());
-
     Value *FirstFalseIdx = ConstantInt::get(Idx->getType(), FirstFalseElement);
-
-    // False for one element -> 'i != 47'.
-    if (SecondFalseElement == Undefined)
-      return new ICmpInst(ICmpInst::ICMP_NE, Idx, FirstFalseIdx);
-
-    // False for two elements -> 'i != 47 & i != 72'.
     Value *C1 = Builder.CreateICmpNE(Idx, FirstFalseIdx);
     Value *SecondFalseIdx =
         ConstantInt::get(Idx->getType(), SecondFalseElement);
@@ -2404,16 +2404,11 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
     if (C.isZero() || (Pred == ICmpInst::ICMP_SGT ? C.isAllOnes() : C.isOne()))
       return new ICmpInst(Pred, Shl->getOperand(0), Cmp.getOperand(1));
 
-  const APInt *ShiftAmt;
-  if (!match(Shl->getOperand(1), m_APInt(ShiftAmt)))
+  uint64_t ShiftAmt;
+  if (!match(Shl->getOperand(1), m_ShiftAmt(ShiftAmt)))
     return foldICmpShlLHSC(Cmp, Shl, C);
 
-  // Check that the shift amount is in range. If not, don't perform undefined
-  // shifts. When the shift is visited, it will be simplified.
   unsigned TypeBits = C.getBitWidth();
-  if (ShiftAmt->uge(TypeBits))
-    return nullptr;
-
   Value *X = Shl->getOperand(0);
   Type *ShType = Shl->getType();
 
@@ -2423,12 +2418,12 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
   if (Shl->hasNoSignedWrap()) {
     if (Pred == ICmpInst::ICMP_SGT) {
       // icmp Pred (shl nsw X, ShiftAmt), C --> icmp Pred X, (C >>s ShiftAmt)
-      APInt ShiftedC = C.ashr(*ShiftAmt);
+      APInt ShiftedC = C.ashr(ShiftAmt);
       return new ICmpInst(Pred, X, ConstantInt::get(ShType, ShiftedC));
     }
     if ((Pred == ICmpInst::ICMP_EQ || Pred == ICmpInst::ICMP_NE) &&
-        C.ashr(*ShiftAmt).shl(*ShiftAmt) == C) {
-      APInt ShiftedC = C.ashr(*ShiftAmt);
+        C.ashr(ShiftAmt).shl(ShiftAmt) == C) {
+      APInt ShiftedC = C.ashr(ShiftAmt);
       return new ICmpInst(Pred, X, ConstantInt::get(ShType, ShiftedC));
     }
     if (Pred == ICmpInst::ICMP_SLT) {
@@ -2437,7 +2432,7 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
       // (X << S) <s (C + 1) is equiv to X <s (C >> S) + 1 if C <s SMAX
       // (X << S) <s C is equiv to X <s ((C - 1) >> S) + 1 if C >s SMIN
       assert(!C.isMinSignedValue() && "Unexpected icmp slt");
-      APInt ShiftedC = (C - 1).ashr(*ShiftAmt) + 1;
+      APInt ShiftedC = (C - 1).ashr(ShiftAmt) + 1;
       return new ICmpInst(Pred, X, ConstantInt::get(ShType, ShiftedC));
     }
   }
@@ -2448,12 +2443,12 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
   if (Shl->hasNoUnsignedWrap()) {
     if (Pred == ICmpInst::ICMP_UGT) {
       // icmp Pred (shl nuw X, ShiftAmt), C --> icmp Pred X, (C >>u ShiftAmt)
-      APInt ShiftedC = C.lshr(*ShiftAmt);
+      APInt ShiftedC = C.lshr(ShiftAmt);
       return new ICmpInst(Pred, X, ConstantInt::get(ShType, ShiftedC));
     }
     if ((Pred == ICmpInst::ICMP_EQ || Pred == ICmpInst::ICMP_NE) &&
-        C.lshr(*ShiftAmt).shl(*ShiftAmt) == C) {
-      APInt ShiftedC = C.lshr(*ShiftAmt);
+        C.lshr(ShiftAmt).shl(ShiftAmt) == C) {
+      APInt ShiftedC = C.lshr(ShiftAmt);
       return new ICmpInst(Pred, X, ConstantInt::get(ShType, ShiftedC));
     }
     if (Pred == ICmpInst::ICMP_ULT) {
@@ -2462,7 +2457,7 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
       // (X << S) <u (C + 1) is equiv to X <u (C >> S) + 1 if C <u ~0u
       // (X << S) <u C is equiv to X <u ((C - 1) >> S) + 1 if C >u 0
       assert(C.ugt(0) && "ult 0 should have been eliminated");
-      APInt ShiftedC = (C - 1).lshr(*ShiftAmt) + 1;
+      APInt ShiftedC = (C - 1).lshr(ShiftAmt) + 1;
       return new ICmpInst(Pred, X, ConstantInt::get(ShType, ShiftedC));
     }
   }
@@ -2470,10 +2465,9 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
   if (Cmp.isEquality() && Shl->hasOneUse()) {
     // Strength-reduce the shift into an 'and'.
     Constant *Mask = ConstantInt::get(
-        ShType,
-        APInt::getLowBitsSet(TypeBits, TypeBits - ShiftAmt->getZExtValue()));
+        ShType, APInt::getLowBitsSet(TypeBits, TypeBits - ShiftAmt));
     Value *And = Builder.CreateAnd(X, Mask, Shl->getName() + ".mask");
-    Constant *LShrC = ConstantInt::get(ShType, C.lshr(*ShiftAmt));
+    Constant *LShrC = ConstantInt::get(ShType, C.lshr(ShiftAmt));
     return new ICmpInst(Pred, And, LShrC);
   }
 
@@ -2482,8 +2476,7 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
   if (Shl->hasOneUse() && isSignBitCheck(Pred, C, TrueIfSigned)) {
     // (X << 31) <s 0  --> (X & 1) != 0
     Constant *Mask = ConstantInt::get(
-        ShType,
-        APInt::getOneBitSet(TypeBits, TypeBits - ShiftAmt->getZExtValue() - 1));
+        ShType, APInt::getOneBitSet(TypeBits, TypeBits - ShiftAmt - 1));
     Value *And = Builder.CreateAnd(X, Mask, Shl->getName() + ".mask");
     return new ICmpInst(TrueIfSigned ? ICmpInst::ICMP_NE : ICmpInst::ICMP_EQ,
                         And, Constant::getNullValue(ShType));
@@ -2494,7 +2487,7 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
     // (X l<< C2) u<=/u> C1 iff C1+1 is power of two -> X & (~C1 l>> C2) ==/!= 0
     if ((C + 1).isPowerOf2() &&
         (Pred == ICmpInst::ICMP_ULE || Pred == ICmpInst::ICMP_UGT)) {
-      Value *And = Builder.CreateAnd(X, (~C).lshr(ShiftAmt->getZExtValue()));
+      Value *And = Builder.CreateAnd(X, (~C).lshr(ShiftAmt));
       return new ICmpInst(Pred == ICmpInst::ICMP_ULE ? ICmpInst::ICMP_EQ
                                                      : ICmpInst::ICMP_NE,
                           And, Constant::getNullValue(ShType));
@@ -2502,8 +2495,7 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
     // (X l<< C2) u</u>= C1 iff C1 is power of two -> X & (-C1 l>> C2) ==/!= 0
     if (C.isPowerOf2() &&
         (Pred == ICmpInst::ICMP_ULT || Pred == ICmpInst::ICMP_UGE)) {
-      Value *And =
-          Builder.CreateAnd(X, (~(C - 1)).lshr(ShiftAmt->getZExtValue()));
+      Value *And = Builder.CreateAnd(X, (~(C - 1)).lshr(ShiftAmt));
       return new ICmpInst(Pred == ICmpInst::ICMP_ULT ? ICmpInst::ICMP_EQ
                                                      : ICmpInst::ICMP_NE,
                           And, Constant::getNullValue(ShType));
@@ -2516,13 +2508,12 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
   // This enables us to get rid of the shift in favor of a trunc that may be
   // free on the target. It has the additional benefit of comparing to a
   // smaller constant that may be more target-friendly.
-  unsigned Amt = ShiftAmt->getLimitedValue(TypeBits - 1);
-  if (Shl->hasOneUse() && Amt != 0 &&
-      shouldChangeType(ShType->getScalarSizeInBits(), TypeBits - Amt)) {
+  if (Shl->hasOneUse() && ShiftAmt != 0 &&
+      shouldChangeType(ShType->getScalarSizeInBits(), TypeBits - ShiftAmt)) {
     ICmpInst::Predicate CmpPred = Pred;
     APInt RHSC = C;
 
-    if (RHSC.countr_zero() < Amt && ICmpInst::isStrictPredicate(CmpPred)) {
+    if (RHSC.countr_zero() < ShiftAmt && ICmpInst::isStrictPredicate(CmpPred)) {
       // Try the flipped strictness predicate.
       // e.g.:
       // icmp ult i64 (shl X, 32), 8589934593 ->
@@ -2536,10 +2527,10 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
       }
     }
 
-    if (RHSC.countr_zero() >= Amt) {
-      Type *TruncTy = ShType->getWithNewBitWidth(TypeBits - Amt);
-      Constant *NewC =
-          ConstantInt::get(TruncTy, RHSC.ashr(*ShiftAmt).trunc(TypeBits - Amt));
+    if (RHSC.countr_zero() >= ShiftAmt) {
+      Type *TruncTy = ShType->getWithNewBitWidth(TypeBits - ShiftAmt);
+      Constant *NewC = ConstantInt::get(
+          TruncTy, RHSC.ashr(ShiftAmt).trunc(TypeBits - ShiftAmt));
       return new ICmpInst(CmpPred,
                           Builder.CreateTrunc(X, TruncTy, "", /*IsNUW=*/false,
                                               Shl->hasNoSignedWrap()),
@@ -2593,17 +2584,11 @@ Instruction *InstCombinerImpl::foldICmpShrConstant(ICmpInst &Cmp,
     }
   }
 
-  const APInt *ShiftAmtC;
-  if (!match(Shr->getOperand(1), m_APInt(ShiftAmtC)))
+  uint64_t ShAmtVal;
+  if (!match(Shr->getOperand(1), m_ShiftAmt(ShAmtVal)) || ShAmtVal == 0)
     return nullptr;
 
-  // Check that the shift amount is in range. If not, don't perform undefined
-  // shifts. When the shift is visited it will be simplified.
   unsigned TypeBits = C.getBitWidth();
-  unsigned ShAmtVal = ShiftAmtC->getLimitedValue(TypeBits);
-  if (ShAmtVal >= TypeBits || ShAmtVal == 0)
-    return nullptr;
-
   bool IsExact = Shr->isExact();
   Type *ShrTy = Shr->getType();
   // TODO: If we could guarantee that InstSimplify would handle all of the
@@ -3247,14 +3232,13 @@ Instruction *InstCombinerImpl::foldICmpAddConstant(ICmpInst &Cmp,
 
   // icmp ult (add nuw A, (lshr A, ShAmtC)), C --> icmp ult A, C
   // when C <= (1 << ShAmtC).
-  const APInt *ShAmtC;
+  uint64_t ShAmt;
   Value *A;
   unsigned BitWidth = C.getBitWidth();
   if (Pred == ICmpInst::ICMP_ULT &&
       match(Add,
-            m_c_NUWAdd(m_Value(A), m_LShr(m_Deferred(A), m_APInt(ShAmtC)))) &&
-      ShAmtC->ult(BitWidth) &&
-      C.ule(APInt::getOneBitSet(BitWidth, ShAmtC->getZExtValue())))
+            m_c_NUWAdd(m_Value(A), m_LShr(m_Deferred(A), m_ShiftAmt(ShAmt)))) &&
+      C.ule(APInt::getOneBitSet(BitWidth, ShAmt)))
     return new ICmpInst(Pred, A, ConstantInt::get(A->getType(), C));
 
   const APInt *C2;
@@ -5725,9 +5709,10 @@ Instruction *InstCombinerImpl::foldICmpBinOp(ICmpInst &I,
     // icmp slt Op0, (C + 1) -> icmp sle Op0, C
     // icmp uge Op0, (C + 1) -> icmp ugt Op0, C
     // icmp ult Op0, (C + 1) -> icmp ule Op0, C
-    if (C && NoOp1WrapProblem &&
-        ShareCommonDivisor(Op0, C, D,
-                           ICmpInst::isGT(Pred) || ICmpInst::isLE(Pred)))
+    IsNegative = ICmpInst::isGT(Pred) || ICmpInst::isLE(Pred);
+    IsAddOrSignedPred = !IsNegative || ICmpInst::isSigned(Pred);
+    if (C && NoOp1WrapProblem && IsAddOrSignedPred &&
+        ShareCommonDivisor(Op0, C, D, IsNegative))
       return new ICmpInst(ICmpInst::getFlippedStrictnessPredicate(Pred), Op0,
                           C);
   }
@@ -6530,24 +6515,21 @@ Instruction *InstCombinerImpl::foldICmpEquality(ICmpInst &I) {
   // "icmp (and X, mask), cst"
   uint64_t ShAmt = 0;
   if (Op0->hasOneUse() &&
-      match(Op0, m_Trunc(m_OneUse(m_LShr(m_Value(A), m_ConstantInt(ShAmt))))) &&
+      match(Op0, m_Trunc(m_OneUse(m_LShr(m_Value(A), m_ShiftAmt(ShAmt))))) &&
       match(Op1, m_ConstantInt(Cst1)) &&
       // Only do this when A has multiple uses.  This is most important to do
       // when it exposes other optimizations.
       !A->hasOneUse()) {
     unsigned ASize = cast<IntegerType>(A->getType())->getPrimitiveSizeInBits();
+    APInt MaskV =
+        APInt::getLowBitsSet(ASize, Op0->getType()->getPrimitiveSizeInBits());
+    MaskV <<= ShAmt;
 
-    if (ShAmt < ASize) {
-      APInt MaskV =
-          APInt::getLowBitsSet(ASize, Op0->getType()->getPrimitiveSizeInBits());
-      MaskV <<= ShAmt;
+    APInt CmpV = Cst1->getValue().zext(ASize);
+    CmpV <<= ShAmt;
 
-      APInt CmpV = Cst1->getValue().zext(ASize);
-      CmpV <<= ShAmt;
-
-      Value *Mask = Builder.CreateAnd(A, Builder.getInt(MaskV));
-      return new ICmpInst(Pred, Mask, Builder.getInt(CmpV));
-    }
+    Value *Mask = Builder.CreateAnd(A, Builder.getInt(MaskV));
+    return new ICmpInst(Pred, Mask, Builder.getInt(CmpV));
   }
 
   if (Instruction *ICmp = foldICmpIntrinsicWithIntrinsic(I, Builder))
@@ -7858,7 +7840,7 @@ static Instruction *foldICmpInvariantGroup(ICmpInst &I) {
   Value *Ptr;
   if (match(I.getOperand(0),
             m_Intrinsic<Intrinsic::launder_invariant_group>(m_Value(Ptr))) &&
-      match(I.getOperand(1), m_Zero())) {
+      match(I.getOperand(1), m_NullPtr())) {
     return ICmpInst::Create(Instruction::ICmp, I.getPredicate(), Ptr,
                             I.getOperand(1));
   }
@@ -8100,10 +8082,8 @@ Instruction *InstCombinerImpl::foldICmpCommutative(CmpPredicate Pred,
     // We use AShr for nsw and LShr for nuw to safely peel off the shift.
     Value *X;
     uint64_t ShAmt;
-    if (match(Op0, m_NUWShl(m_Value(X), m_ConstantInt(ShAmt))) &&
+    if (match(Op0, m_NUWShl(m_Value(X), m_ShiftAmt(ShAmt))) &&
         !CtxI.isSigned()) {
-      if (ShAmt >= X->getType()->getScalarSizeInBits())
-        return nullptr;
       if (canEvaluateShifted(Op1, ShAmt, /*IsLeftShift=*/false,
                              ShiftSemantics::Unsigned, &CtxI)) {
         Value *NewOp1 = getShiftedValue(Op1, ShAmt, /*IsLeftShift=*/false,
@@ -8112,10 +8092,8 @@ Instruction *InstCombinerImpl::foldICmpCommutative(CmpPredicate Pred,
       }
     }
 
-    if (match(Op0, m_NSWShl(m_Value(X), m_ConstantInt(ShAmt))) &&
+    if (match(Op0, m_NSWShl(m_Value(X), m_ShiftAmt(ShAmt))) &&
         !CtxI.isUnsigned()) {
-      if (ShAmt >= X->getType()->getScalarSizeInBits())
-        return nullptr;
       if (canEvaluateShifted(Op1, ShAmt, /*IsLeftShift=*/false,
                              ShiftSemantics::Signed, &CtxI)) {
         Value *NewOp1 = getShiftedValue(Op1, ShAmt, /*IsLeftShift=*/false,
@@ -8980,7 +8958,7 @@ static Instruction *foldFabsWithFcmpZero(FCmpInst &I, InstCombinerImpl &IC) {
     return nullptr;
 
   if (!C->isPosZero()) {
-    if (!C->isSmallestNormalized())
+    if (C->isNegative() || !C->isSmallestNormalized())
       return nullptr;
 
     const Function *F = I.getFunction();
@@ -9249,7 +9227,10 @@ static Instruction *foldFCmpFAbsFSubIntToFP(FCmpInst &I, InstCombinerImpl &IC) {
     return nullptr;
 
   const APFloat *C;
-  if (!match(I.getOperand(1), PatternMatch::m_FiniteNonZero(C)))
+  // The threshold must be positive: fabs(..) is never below a negative C, so
+  // e.g. 'fcmp oge fabs(..), -1.0' is always true, not 'a != b'.
+  if (!match(I.getOperand(1), PatternMatch::m_FiniteNonZero(C)) ||
+      C->isNegative())
     return nullptr;
 
   FCmpInst::Predicate Pred = I.getPredicate();
@@ -9402,6 +9383,75 @@ static bool isMinMaxCmpSelectEliminable(SelectPatternFlavor Flavor, Value *A,
   APFloat::opStatus Status =
       APF->convertToInteger(ConvertedInt, APFloat::rmTowardZero, &IsExact);
   return Status == APFloat::opOK && IsExact && ConvertedInt == IntBoundary;
+}
+
+static bool canNarrowFCmpConstant(const APFloat &C, const APFloat &TruncC,
+                                  bool TruncLosesInfo) {
+  if (TruncLosesInfo || TruncC.isDenormal())
+    return false;
+
+  // Converting from ppc_fp128 only considers the high double. Check that
+  // extending the candidate also recovers the low double.
+  if (&C.getSemantics() != &APFloat::PPCDoubleDouble())
+    return true;
+
+  APFloat ExtC = TruncC;
+  bool ExtLosesInfo;
+  ExtC.convert(C.getSemantics(), APFloat::rmNearestTiesToEven, &ExtLosesInfo);
+  return !ExtLosesInfo && ExtC == C;
+}
+
+/// Fold fcmp pred (fsub X, X), C and fcmp pred (fadd (fsub X, X), C1), C2.
+/// Since (fsub X, X) is +0.0 when X is finite and qNaN otherwise, the compare
+/// folds to either a constant or an is.fpclass check on X.
+static Instruction *foldFCmpFSubSelf(FCmpInst &I, Instruction *LHSI,
+                                     Constant *RHSC, InstCombinerImpl &IC) {
+  Value *X = nullptr;
+  Constant *FiniteVal = nullptr;
+  Type *Ty = LHSI->getType();
+
+  if (match(LHSI, m_FSub(m_Value(X), m_Deferred(X)))) {
+    FiniteVal = ConstantFP::getZero(Ty);
+  } else {
+    Constant *C1 = nullptr;
+    if (match(LHSI,
+              m_FAdd(m_FSub(m_Value(X), m_Deferred(X)), m_ImmConstant(C1)))) {
+      FiniteVal =
+          ConstantFoldFPInstOperands(Instruction::FAdd, ConstantFP::getZero(Ty),
+                                     C1, IC.getDataLayout(), LHSI);
+    }
+  }
+
+  if (!FiniteVal)
+    return nullptr;
+
+  FCmpInst::Predicate Pred = I.getPredicate();
+  Constant *FiniteCmp = ConstantFoldCompareInstOperands(
+      Pred, FiniteVal, RHSC, IC.getDataLayout(), &IC.getTargetLibraryInfo(),
+      I.getFunction());
+  if (!FiniteCmp)
+    return nullptr;
+
+  bool TrueIfFinite;
+  if (match(FiniteCmp, m_One()))
+    TrueIfFinite = true;
+  else if (match(FiniteCmp, m_Zero()))
+    TrueIfFinite = false;
+  else
+    return nullptr;
+
+  bool TrueIfNonFinite = FCmpInst::isUnordered(Pred);
+  if (TrueIfFinite == TrueIfNonFinite || I.hasNoNaNs())
+    return IC.replaceInstUsesWith(
+        I, ConstantInt::getBool(I.getType(), TrueIfFinite));
+
+  if (!LHSI->hasOneUse())
+    return nullptr;
+
+  FPClassTest Mask = TrueIfFinite ? fcFinite : (fcInf | fcNan);
+  Value *IsClass = IC.Builder.CreateIntrinsic(Intrinsic::is_fpclass, {Ty},
+                                              {X, IC.Builder.getInt32(Mask)});
+  return IC.replaceInstUsesWith(I, IsClass);
 }
 
 Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
@@ -9583,7 +9633,13 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       if (Instruction *NV = FoldOpIntoSelect(I, cast<SelectInst>(LHSI)))
         return NV;
       break;
+    case Instruction::FAdd:
+      if (Instruction *NV = foldFCmpFSubSelf(I, LHSI, RHSC, *this))
+        return NV;
+      break;
     case Instruction::FSub:
+      if (Instruction *NV = foldFCmpFSubSelf(I, LHSI, RHSC, *this))
+        return NV;
       if (LHSI->hasOneUse())
         if (Instruction *NV = foldFCmpFSubIntoFCmp(I, LHSI, RHSC, *this))
           return NV;
@@ -9651,7 +9707,12 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       X->getType() == Y->getType())
     return new FCmpInst(Pred, X, Y, "", &I);
 
-  if (match(Op0, m_FPExt(m_Value(X)))) {
+  // Removing an fpext requires it to preserve the values being compared.
+  // For example, extending x86_fp80 to ppc_fp128 can overflow to infinity.
+  if (match(Op0, m_FPExt(m_Value(X))) &&
+      APFloat::isLosslesslyConvertibleTo(
+          X->getType()->getScalarType()->getFltSemantics(),
+          OpType->getScalarType()->getFltSemantics(), /*IgnoreNaNs=*/true)) {
     // fcmp (fpext X), (fpext Y) -> fcmp X, Y
     if (match(Op1, m_FPExt(m_Value(Y))) && X->getType() == Y->getType())
       return new FCmpInst(Pred, X, Y, "", &I);
@@ -9689,12 +9750,7 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       }
 
       // fcmp (fpext X), C -> fcmp X, (fptrunc C) if fptrunc is lossless
-      // Avoid lossy conversions and denormals.
-      // Zero is a special case that's OK to convert.
-      APFloat Fabs = TruncC;
-      Fabs.clearSign();
-      if (!Lossy &&
-          (Fabs.isZero() || !(Fabs < APFloat::getSmallestNormalized(FPSem)))) {
+      if (canNarrowFCmpConstant(*C, TruncC, Lossy)) {
         Constant *NewC = ConstantFP::get(X->getType(), TruncC);
         return new FCmpInst(Pred, X, NewC, "", &I);
       }

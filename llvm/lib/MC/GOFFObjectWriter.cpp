@@ -289,6 +289,7 @@ public:
     BehavAttrs.setAmode(Amode);
     BehavAttrs.setBindingScope(Attr.BindingScope);
     BehavAttrs.setAlignment(Alignment);
+    SortKey = Attr.SortKey;
   }
 
   GOFFSymbol(StringRef Name, uint32_t EsdID, uint32_t ParentEsdID,
@@ -424,7 +425,7 @@ void GOFFWriter::defineExtern(const MCSymbolGOFF &Symbol) {
                   ED->getEDAttributes(), ED->getEDAlignment(),
                   GOFF::PRAttr{Symbol.isRenameable(), Symbol.getCodeData(),
                                Symbol.getBindingStrength(), Symbol.getLinkage(),
-                               Symbol.getBindingScope(), 0});
+                               Symbol.getBindingScope(), Symbol.getSortKey()});
     writeSymbol(PR);
   } else {
     GOFFSymbol ER(Symbol.getExternalName(), Symbol.getIndex(),
