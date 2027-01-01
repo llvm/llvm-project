@@ -617,6 +617,11 @@ define void @f_sanitize_concurrency() sanitize_concurrency {
   ret void
 }
 
+; CHECK: define void @f_sanitize_borrow() [[SANITIZE_BORROW:#[0-9]+]]
+define void @f_sanitize_borrow() sanitize_borrow {
+  ret void
+}
+
 ; CHECK: define linkonce_odr void @likely_module_local() [[LIKELYMODULELOCAL:#[0-9]+]]
 define linkonce_odr void @likely_module_local() likely_module_local {
   ret void
@@ -688,5 +693,6 @@ define linkonce_odr void @likely_module_local() likely_module_local {
 ; CHECK: attributes [[ALWAYSUNIFORM]] = { alwaysuniform }
 ; CHECK: attributes [[NOIPA]] = { noipa }
 ; CHECK: attributes [[SANITIZE_CONCURRENCY]] = { sanitize_concurrency }
+; CHECK: attributes [[SANITIZE_BORROW]] = { sanitize_borrow }
 ; CHECK: attributes [[LIKELYMODULELOCAL]] = { likely_module_local }
 ; CHECK: attributes #[[NOBUILTIN]] = { nobuiltin }
