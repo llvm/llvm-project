@@ -346,7 +346,7 @@ const TargetCodeGenInfo &CodeGenModule::getTargetCodeGenInfo() {
 /// AMDGCN, and the AMDGCN-flavoured SPIR-V that lowers to it, share one
 /// classifier.
 static bool usesAMDGPUABI(const llvm::Triple &T) {
-  return T.isAMDGCN() || (T.isSPIRV() && T.getVendor() == llvm::Triple::AMD);
+  return T.isAMDGPU() || (T.isSPIRV() && T.getVendor() == llvm::Triple::AMD);
 }
 
 bool CodeGenModule::shouldUseLLVMABILowering(unsigned CallingConv) const {
