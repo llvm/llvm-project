@@ -7,10 +7,8 @@ define amdgpu_kernel void @store_i136_zero(ptr %p) {
 ; GFX1150-LABEL: store_i136_zero:
 ; GFX1150:       ; %bb.0:
 ; GFX1150-NEXT:    s_load_b64 s[4:5], s[4:5], 0x0
-; GFX1150-NEXT:    s_pack_ll_b32_b16 s0, 0, 0
+; GFX1150-NEXT:    s_mov_b64 s[0:1], 0
 ; GFX1150-NEXT:    v_mov_b32_e32 v6, 0
-; GFX1150-NEXT:    s_mov_b32 s1, s0
-; GFX1150-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1150-NEXT:    s_mov_b64 s[2:3], s[0:1]
 ; GFX1150-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX1150-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
