@@ -734,6 +734,24 @@ ASTNodeUP DILParser::ParsePrimaryExpression() {
         m_dil_lexer.Advance();
         return std::make_unique<SizeOfNode>(loc, std::move(expr));
       }
+      if (identifier == "alignof" && CurToken().Is(Token::l_paren)) {
+        m_dil_lexer.Advance();
+        // Only "alignof(type_id)" is supported.
+        Token type_tok = CurToken();
+        auto type_id = ParseTypeId();
+        if (m_error)
+          return std::make_unique<ErrorNode>();
+        if (!type_id) {
+          BailOut("expected a type in 'alignof'", type_tok.GetLocation(),
+                  type_tok.GetSpelling().length());
+          return std::make_unique<ErrorNode>();
+        }
+        if (!type_id->IsValid())
+          return std::make_unique<ErrorNode>();
+        Expect(Token::r_paren);
+        m_dil_lexer.Advance();
+        return std::make_unique<AlignOfNode>(loc, *type_id);
+      }
       return std::make_unique<IdentifierNode>(loc, identifier);
     }
   }
