@@ -21,6 +21,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/EntryPointStats.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -774,12 +775,18 @@ ProgramStateRef ExprEngine::bindReturnValue(const CallEvent &Call,
     // the whole structure. Pointer escape is meaningless because
     // the structure is a product of conservative evaluation
     // and therefore contains nothing interesting at this point.
-    RegionAndSymbolInvalidationTraits ITraits;
-    ITraits.setTrait(TargetR,
-        RegionAndSymbolInvalidationTraits::TK_DoNotInvalidateSuperRegion);
-    State = State->invalidateRegions(TargetR, SF,
-                                     /* CausesPointerEscape=*/false, nullptr,
-                                     &Call, &ITraits);
+    // FIXME: Only TargetR should be invalidated here. Invalidating the globals
+    // repeats what CallEvent::invalidateRegions() has just done, except for
+    // pure and const callees, which it skips.
+    // Not passing the call to the region changes would change checkers like
+    // MoveChecker, which would then forget all the moved-from objects in the
+    // base region of TargetR.
+    State = InvalidationRequest::forCall(Call)
+                .invalidate(TargetR)
+                .doNotInvalidateSuperRegion(TargetR)
+                .invalidateGlobalsVisibleToCall()
+                .passCallToRegionChanges()
+                .apply(State);
 
     R = State->getSVal(Target.castAs<Loc>(), E->getType());
   } else {

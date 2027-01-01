@@ -16,6 +16,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExplodedGraph.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 
 using namespace clang;
 using namespace ento;
@@ -37,14 +38,13 @@ ProgramStateRef getWidenedLoopState(ProgramStateRef PrevState,
   //      of nested loops will also need to be improved.
   ASTContext &ASTCtx = SF->getAnalysisDeclContext()->getASTContext();
   MemRegionManager &MRMgr = PrevState->getStateManager().getRegionManager();
-  const MemRegion *Regions[] = {MRMgr.getStackLocalsRegion(SF),
-                                MRMgr.getStackArgumentsRegion(SF),
-                                MRMgr.getGlobalsRegion()};
-  RegionAndSymbolInvalidationTraits ITraits;
-  for (auto *Region : Regions) {
-    ITraits.setTrait(Region,
-                     RegionAndSymbolInvalidationTraits::TK_EntireMemSpace);
-  }
+  const MemSpaceRegion *MemSpaces[] = {MRMgr.getStackLocalsRegion(SF),
+                                       MRMgr.getStackArgumentsRegion(SF),
+                                       MRMgr.getGlobalsRegion()};
+  InvalidationRequest Req(SF);
+  for (const MemSpaceRegion *MemSpace : MemSpaces)
+    Req.invalidate(MemSpace).invalidateEntireMemSpace(MemSpace);
+  Req.notifyPointerEscape();
 
   // References should not be invalidated.
   auto Matches = match(
@@ -55,10 +55,8 @@ ProgramStateRef getWidenedLoopState(ProgramStateRef PrevState,
     const VarDecl *VD = Match.getNodeAs<VarDecl>(MatchRef);
     assert(VD);
     const VarRegion *VarMem = MRMgr.getVarRegion(VD, SF);
-    ITraits.setTrait(VarMem,
-                     RegionAndSymbolInvalidationTraits::TK_PreserveContents);
+    Req.keepContents(VarMem);
   }
-
 
   // 'this' pointer is not an lvalue, we should not invalidate it. If the loop
   // is located in a method, constructor or destructor, the value of 'this'
@@ -68,12 +66,10 @@ ProgramStateRef getWidenedLoopState(ProgramStateRef PrevState,
   if (CXXMD && CXXMD->isImplicitObjectMemberFunction()) {
     const CXXThisRegion *ThisR =
         MRMgr.getCXXThisRegion(CXXMD->getThisType(), SF);
-    ITraits.setTrait(ThisR,
-                     RegionAndSymbolInvalidationTraits::TK_PreserveContents);
+    Req.keepContents(ThisR);
   }
 
-  return PrevState->invalidateRegions(Regions, SF, true, nullptr, nullptr,
-                                      &ITraits);
+  return Req.apply(PrevState);
 }
 
 } // end namespace ento
