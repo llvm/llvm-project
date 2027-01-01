@@ -91,6 +91,7 @@ module libc_support {
   header "src/__support/CPP/utility/swap.h"
   header "src/__support/FPUtil/BasicOperations.h"
   header "src/__support/FPUtil/FEnvImpl.h"
+  header "src/__support/FPUtil/FEnvInternalImpl.h"
   header "src/__support/FPUtil/FPBits.h"
   header "src/__support/FPUtil/cast.h"
   header "src/__support/FPUtil/dyadic_float.h"
