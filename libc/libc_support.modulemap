@@ -1,6 +1,13 @@
 // Headers to build as a module with LIBC_ENABLE_CLANG_MODULES.
 module libc_support {
-  config_macros LIBC_MATH_USE_SYSTEM_FENV
+  config_macros
+    LIBC_COPT_CTYPE_SMALLER_ASCII,
+    LIBC_COPT_PUBLIC_PACKAGING,
+    LIBC_COPT_USE_C_ASSERT,
+    LIBC_ENABLE_CONSTEXPR,
+    LIBC_FULL_BUILD,
+    LIBC_MATH_USE_SYSTEM_FENV,
+    LIBC_NAMESPACE
 
   header "hdr/errno_macros.h"
   header "hdr/fenv_macros.h"
