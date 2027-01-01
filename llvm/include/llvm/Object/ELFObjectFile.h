@@ -73,6 +73,7 @@ class LLVM_ABI ELFObjectFileBase : public ObjectFile {
 protected:
   ELFObjectFileBase(unsigned int Type, MemoryBufferRef Source);
 
+  virtual uint64_t getSymbolRawValue(DataRefImpl Symb) const = 0;
   virtual uint64_t getSymbolSize(DataRefImpl Symb) const = 0;
   virtual uint8_t getSymbolBinding(DataRefImpl Symb) const = 0;
   virtual uint8_t getSymbolOther(DataRefImpl Symb) const = 0;
@@ -177,6 +178,12 @@ public:
 
   const ELFObjectFileBase *getObject() const {
     return cast<ELFObjectFileBase>(BasicSymbolRef::getObject());
+  }
+
+  /// Returns st_value unchanged. getValue() clears the ISA bit of ARM and MIPS
+  /// function symbols.
+  uint64_t getRawValue() const {
+    return getObject()->getSymbolRawValue(getRawDataRefImpl());
   }
 
   uint64_t getSize() const {
@@ -304,6 +311,7 @@ protected:
   Expected<StringRef> getSymbolName(DataRefImpl Symb) const override;
   Expected<uint64_t> getSymbolAddress(DataRefImpl Symb) const override;
   uint64_t getSymbolValueImpl(DataRefImpl Symb) const override;
+  uint64_t getSymbolRawValue(DataRefImpl Symb) const override;
   uint32_t getSymbolAlignment(DataRefImpl Symb) const override;
   uint64_t getCommonSymbolSizeImpl(DataRefImpl Symb) const override;
   Expected<uint32_t> getSymbolFlags(DataRefImpl Symb) const override;
@@ -614,6 +622,14 @@ uint64_t ELFObjectFile<ELFT>::getSymbolValueImpl(DataRefImpl Symb) const {
     Ret &= ~1;
 
   return Ret;
+}
+
+template <class ELFT>
+uint64_t ELFObjectFile<ELFT>::getSymbolRawValue(DataRefImpl Symb) const {
+  Expected<const Elf_Sym *> SymOrErr = getSymbol(Symb);
+  if (!SymOrErr)
+    report_fatal_error(SymOrErr.takeError());
+  return (*SymOrErr)->st_value;
 }
 
 template <class ELFT>

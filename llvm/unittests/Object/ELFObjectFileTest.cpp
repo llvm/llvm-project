@@ -1836,3 +1836,34 @@ FileHeader:
   EXPECT_FALSE(ELFSymHighHigh < ELFSymLowLow);
   EXPECT_FALSE(ELFSymHighLow < ELFSymLowLow);
 }
+
+// getRawValue() keeps the ISA bit that getValue() clears.
+TEST(ELFObjectFileTest, ELFSymbolRefRawValue) {
+  SmallString<0> Storage;
+  Expected<ELFObjectFile<ELF32LE>> ElfOrErr = toBinary<ELF32LE>(Storage, R"(
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_MIPS
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1000
+    Size:    8
+Symbols:
+  - Name:    func
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x1005
+)");
+
+  ASSERT_THAT_EXPECTED(ElfOrErr, Succeeded());
+  const ELFObjectFile<ELF32LE> &Obj = *ElfOrErr;
+  elf_symbol_iterator Sym = Obj.symbols().begin();
+  ASSERT_NE(Sym, Obj.symbols().end());
+  EXPECT_THAT_EXPECTED(Sym->getValue(), HasValue(0x1004u));
+  EXPECT_EQ(Sym->getRawValue(), 0x1005u);
+}
