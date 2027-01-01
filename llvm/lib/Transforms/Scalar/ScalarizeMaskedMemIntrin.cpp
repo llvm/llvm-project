@@ -152,8 +152,8 @@ static void copyMetadataForScalarizedLoad(LoadInst &Dest,
 
   // !range applies element-wise to vectors, so the same range describes each
   // scalar result. The other metadata here also describes the loaded result.
-  Dest.copyMetadata(Source, {LLVMContext::MD_fpmath, LLVMContext::MD_range,
-                             LLVMContext::MD_invariant_load});
+  Dest.copyMetadata(Source,
+                    {LLVMContext::MD_range, LLVMContext::MD_invariant_load});
 }
 
 static void copyMetadataForScalarizedStore(StoreInst &Dest,

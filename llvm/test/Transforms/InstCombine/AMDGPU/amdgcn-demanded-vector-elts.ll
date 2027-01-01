@@ -248,10 +248,10 @@ define float @extract0_bitcast_raw_buffer_load_v4i32(<4 x i32> inreg %rsrc, i32 
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_raw_buffer_load_v2f32(<4 x i32> inreg %rsrc, i32 %ofs, i32 %sofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_raw_buffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.buffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !fpmath [[META0:![0-9]+]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.buffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !invariant.load [[META0:![0-9]+]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.raw.buffer.load.v2f32(<4 x i32> %rsrc, i32 %ofs, i32 %sofs, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.raw.buffer.load.v2f32(<4 x i32> %rsrc, i32 %ofs, i32 %sofs, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -727,10 +727,10 @@ define float @extract0_bitcast_raw_ptr_buffer_load_v4i32(ptr addrspace(8) inreg 
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_raw_ptr_buffer_load_v2f32(ptr addrspace(8) inreg %rsrc, i32 %ofs, i32 %sofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_raw_ptr_buffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.ptr.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.ptr.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.raw.ptr.buffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 %sofs, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.raw.ptr.buffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 %sofs, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -1121,7 +1121,7 @@ define float @extract0_bitcast_s_buffer_load_v4i32(<4 x i32> inreg %rsrc, i32 %o
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_s_buffer_load_v2f32(<4 x i32> inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_s_buffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.s.buffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.s.buffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !fpmath [[META1:![0-9]+]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <2 x float> @llvm.amdgcn.s.buffer.load.v2f32(<4 x i32> %rsrc, i32 %ofs, i32 0), !fpmath !0
@@ -1280,7 +1280,7 @@ declare <4 x i8> @llvm.amdgcn.s.buffer.load.v4i8(<4 x i32>, i32, i32) #1
 
 define amdgpu_ps float @ptr_s_buffer_load_f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @ptr_s_buffer_load_f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1:![0-9]+]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1289,7 +1289,7 @@ define amdgpu_ps float @ptr_s_buffer_load_f32(ptr addrspace(8) inreg %rsrc, i32 
 
 define amdgpu_ps <2 x float> @ptr_s_buffer_load_v2f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @ptr_s_buffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <2 x float> [[DATA]]
 ;
   %data = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1298,7 +1298,7 @@ define amdgpu_ps <2 x float> @ptr_s_buffer_load_v2f32(ptr addrspace(8) inreg %rs
 
 define amdgpu_ps <4 x float> @ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @ptr_s_buffer_load_v4f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <4 x float> [[DATA]]
 ;
   %data = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1307,7 +1307,7 @@ define amdgpu_ps <4 x float> @ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rs
 
 define amdgpu_ps float @extract_elt0_ptr_s_buffer_load_v2f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_ptr_s_buffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1318,7 +1318,7 @@ define amdgpu_ps float @extract_elt0_ptr_s_buffer_load_v2f32(ptr addrspace(8) in
 define amdgpu_ps float @extract_elt1_ptr_s_buffer_load_v2f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_ptr_s_buffer_load_v2f32(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 4
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1328,7 +1328,7 @@ define amdgpu_ps float @extract_elt1_ptr_s_buffer_load_v2f32(ptr addrspace(8) in
 
 define amdgpu_ps float @extract_elt0_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_ptr_s_buffer_load_v4f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1339,7 +1339,7 @@ define amdgpu_ps float @extract_elt0_ptr_s_buffer_load_v4f32(ptr addrspace(8) in
 define amdgpu_ps float @extract_elt1_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_ptr_s_buffer_load_v4f32(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 4
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1350,7 +1350,7 @@ define amdgpu_ps float @extract_elt1_ptr_s_buffer_load_v4f32(ptr addrspace(8) in
 define amdgpu_ps float @extract_elt2_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt2_ptr_s_buffer_load_v4f32(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 8
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1361,7 +1361,7 @@ define amdgpu_ps float @extract_elt2_ptr_s_buffer_load_v4f32(ptr addrspace(8) in
 define amdgpu_ps float @extract_elt3_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt3_ptr_s_buffer_load_v4f32(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 12
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1371,7 +1371,7 @@ define amdgpu_ps float @extract_elt3_ptr_s_buffer_load_v4f32(ptr addrspace(8) in
 
 define amdgpu_ps <2 x float> @extract_elt0_elt1_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_elt1_ptr_s_buffer_load_v4f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <2 x float> [[DATA]]
 ;
   %data = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1382,7 +1382,7 @@ define amdgpu_ps <2 x float> @extract_elt0_elt1_ptr_s_buffer_load_v4f32(ptr addr
 define amdgpu_ps <2 x float> @extract_elt1_elt2_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_elt2_ptr_s_buffer_load_v4f32(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 4
-; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <2 x float> [[DATA]]
 ;
   %data = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1393,7 +1393,7 @@ define amdgpu_ps <2 x float> @extract_elt1_elt2_ptr_s_buffer_load_v4f32(ptr addr
 define amdgpu_ps <2 x float> @extract_elt2_elt3_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt2_elt3_ptr_s_buffer_load_v4f32(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 8
-; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <2 x float> [[DATA]]
 ;
   %data = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1403,7 +1403,7 @@ define amdgpu_ps <2 x float> @extract_elt2_elt3_ptr_s_buffer_load_v4f32(ptr addr
 
 define amdgpu_ps <3 x float> @extract_elt0_elt1_elt2_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_elt1_elt2_ptr_s_buffer_load_v4f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call <3 x float> @llvm.amdgcn.ptr.s.buffer.load.v3f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <3 x float> @llvm.amdgcn.ptr.s.buffer.load.v3f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <3 x float> [[DATA]]
 ;
   %data = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1413,7 +1413,7 @@ define amdgpu_ps <3 x float> @extract_elt0_elt1_elt2_ptr_s_buffer_load_v4f32(ptr
 
 define amdgpu_ps <3 x float> @extract_elt0_elt2_elt3_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_elt2_elt3_ptr_s_buffer_load_v4f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <4 x float> [[DATA]], <4 x float> poison, <3 x i32> <i32 0, i32 2, i32 3>
 ; CHECK-NEXT:    ret <3 x float> [[SHUF]]
 ;
@@ -1424,7 +1424,7 @@ define amdgpu_ps <3 x float> @extract_elt0_elt2_elt3_ptr_s_buffer_load_v4f32(ptr
 
 define amdgpu_ps float @extract_elt0_ptr_s_buffer_load_v3f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_ptr_s_buffer_load_v3f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <3 x float> @llvm.amdgcn.ptr.s.buffer.load.v3f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1435,7 +1435,7 @@ define amdgpu_ps float @extract_elt0_ptr_s_buffer_load_v3f32(ptr addrspace(8) in
 define amdgpu_ps float @extract_elt1_ptr_s_buffer_load_v3f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_ptr_s_buffer_load_v3f32(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 4
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <3 x float> @llvm.amdgcn.ptr.s.buffer.load.v3f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1446,7 +1446,7 @@ define amdgpu_ps float @extract_elt1_ptr_s_buffer_load_v3f32(ptr addrspace(8) in
 define amdgpu_ps float @extract_elt2_ptr_s_buffer_load_v3f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt2_ptr_s_buffer_load_v3f32(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 8
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
   %data = call <3 x float> @llvm.amdgcn.ptr.s.buffer.load.v3f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1456,7 +1456,7 @@ define amdgpu_ps float @extract_elt2_ptr_s_buffer_load_v3f32(ptr addrspace(8) in
 
 define amdgpu_ps <2 x float> @extract_elt0_elt1_ptr_s_buffer_load_v3f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_elt1_ptr_s_buffer_load_v3f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <2 x float> [[DATA]]
 ;
   %data = call <3 x float> @llvm.amdgcn.ptr.s.buffer.load.v3f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1467,7 +1467,7 @@ define amdgpu_ps <2 x float> @extract_elt0_elt1_ptr_s_buffer_load_v3f32(ptr addr
 define amdgpu_ps <2 x float> @extract_elt1_elt2_ptr_s_buffer_load_v3f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_elt2_ptr_s_buffer_load_v3f32(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 4
-; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <2 x float> [[DATA]]
 ;
   %data = call <3 x float> @llvm.amdgcn.ptr.s.buffer.load.v3f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1479,7 +1479,7 @@ define amdgpu_ps <2 x float> @extract_elt1_elt2_ptr_s_buffer_load_v3f32(ptr addr
 ; to vec4 anyway during lowering.
 define amdgpu_ps <3 x float> @extract_elt1_elt2_elt3_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_elt2_elt3_ptr_s_buffer_load_v4f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <4 x float> @llvm.amdgcn.ptr.s.buffer.load.v4f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <4 x float> [[DATA]], <4 x float> poison, <3 x i32> <i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    ret <3 x float> [[SHUF]]
 ;
@@ -1490,7 +1490,7 @@ define amdgpu_ps <3 x float> @extract_elt1_elt2_elt3_ptr_s_buffer_load_v4f32(ptr
 
 define i32 @extract0_bitcast_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract0_bitcast_ptr_s_buffer_load_v4f32(
-; CHECK-NEXT:    [[VAR:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[VAR:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    [[VAR2:%.*]] = bitcast float [[VAR]] to i32
 ; CHECK-NEXT:    ret i32 [[VAR2]]
 ;
@@ -1502,7 +1502,7 @@ define i32 @extract0_bitcast_ptr_s_buffer_load_v4f32(ptr addrspace(8) inreg %rsr
 
 define float @extract0_bitcast_ptr_s_buffer_load_v4i32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract0_bitcast_ptr_s_buffer_load_v4i32(
-; CHECK-NEXT:    [[VAR:%.*]] = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[VAR:%.*]] = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    [[VAR2:%.*]] = bitcast i32 [[VAR]] to float
 ; CHECK-NEXT:    ret float [[VAR2]]
 ;
@@ -1514,10 +1514,10 @@ define float @extract0_bitcast_ptr_s_buffer_load_v4i32(ptr addrspace(8) inreg %r
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_ptr_s_buffer_load_v2f32(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_ptr_s_buffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !fpmath [[META0]], !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !fpmath !0, !invariant.load !1
+  %data = call <2 x float> @llvm.amdgcn.ptr.s.buffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -1530,7 +1530,7 @@ declare <4 x i32> @llvm.amdgcn.ptr.s.buffer.load.v4i32(ptr addrspace(8), i32, i3
 
 define amdgpu_ps half @extract_elt0_ptr_s_buffer_load_v2f16(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_ptr_s_buffer_load_v2f16(
-; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret half [[DATA]]
 ;
   %data = call <2 x half> @llvm.amdgcn.ptr.s.buffer.load.v2f16(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1541,7 +1541,7 @@ define amdgpu_ps half @extract_elt0_ptr_s_buffer_load_v2f16(ptr addrspace(8) inr
 define amdgpu_ps half @extract_elt1_ptr_s_buffer_load_v2f16(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_ptr_s_buffer_load_v2f16(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 2
-; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret half [[DATA]]
 ;
   %data = call <2 x half> @llvm.amdgcn.ptr.s.buffer.load.v2f16(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1552,7 +1552,7 @@ define amdgpu_ps half @extract_elt1_ptr_s_buffer_load_v2f16(ptr addrspace(8) inr
 define amdgpu_ps half @extract_elt1_ptr_s_buffer_load_v3f16(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_ptr_s_buffer_load_v3f16(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 2
-; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret half [[DATA]]
 ;
   %data = call <3 x half> @llvm.amdgcn.ptr.s.buffer.load.v3f16(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1563,7 +1563,7 @@ define amdgpu_ps half @extract_elt1_ptr_s_buffer_load_v3f16(ptr addrspace(8) inr
 define amdgpu_ps half @extract_elt1_ptr_s_buffer_load_v4f16(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_ptr_s_buffer_load_v4f16(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 2
-; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret half [[DATA]]
 ;
   %data = call <4 x half> @llvm.amdgcn.ptr.s.buffer.load.v4f16(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1575,7 +1575,7 @@ define amdgpu_ps half @extract_elt1_ptr_s_buffer_load_v4f16(ptr addrspace(8) inr
 define amdgpu_ps half @extract_elt3_ptr_s_buffer_load_v4f16(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt3_ptr_s_buffer_load_v4f16(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 6
-; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call half @llvm.amdgcn.ptr.s.buffer.load.f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret half [[DATA]]
 ;
   %data = call <4 x half> @llvm.amdgcn.ptr.s.buffer.load.v4f16(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1585,7 +1585,7 @@ define amdgpu_ps half @extract_elt3_ptr_s_buffer_load_v4f16(ptr addrspace(8) inr
 
 define amdgpu_ps <2 x half> @extract_elt0_elt1_ptr_s_buffer_load_v4f16(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_elt1_ptr_s_buffer_load_v4f16(
-; CHECK-NEXT:    [[DATA:%.*]] = call <2 x half> @llvm.amdgcn.ptr.s.buffer.load.v2f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <2 x half> @llvm.amdgcn.ptr.s.buffer.load.v2f16(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <2 x half> [[DATA]]
 ;
   %data = call <4 x half> @llvm.amdgcn.ptr.s.buffer.load.v4f16(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1600,7 +1600,7 @@ declare <4 x half> @llvm.amdgcn.ptr.s.buffer.load.v4f16(ptr addrspace(8), i32, i
 
 define amdgpu_ps i8 @extract_elt0_ptr_s_buffer_load_v2i8(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_ptr_s_buffer_load_v2i8(
-; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret i8 [[DATA]]
 ;
   %data = call <2 x i8> @llvm.amdgcn.ptr.s.buffer.load.v2i8(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1611,7 +1611,7 @@ define amdgpu_ps i8 @extract_elt0_ptr_s_buffer_load_v2i8(ptr addrspace(8) inreg 
 define amdgpu_ps i8 @extract_elt1_ptr_s_buffer_load_v2i8(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_ptr_s_buffer_load_v2i8(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 1
-; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret i8 [[DATA]]
 ;
   %data = call <2 x i8> @llvm.amdgcn.ptr.s.buffer.load.v2i8(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1622,7 +1622,7 @@ define amdgpu_ps i8 @extract_elt1_ptr_s_buffer_load_v2i8(ptr addrspace(8) inreg 
 define amdgpu_ps i8 @extract_elt1_ptr_s_buffer_load_v3i8(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_ptr_s_buffer_load_v3i8(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 1
-; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret i8 [[DATA]]
 ;
   %data = call <3 x i8> @llvm.amdgcn.ptr.s.buffer.load.v3i8(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1633,7 +1633,7 @@ define amdgpu_ps i8 @extract_elt1_ptr_s_buffer_load_v3i8(ptr addrspace(8) inreg 
 define amdgpu_ps i8 @extract_elt1_ptr_s_buffer_load_v4i8(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt1_ptr_s_buffer_load_v4i8(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 1
-; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret i8 [[DATA]]
 ;
   %data = call <4 x i8> @llvm.amdgcn.ptr.s.buffer.load.v4i8(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1644,7 +1644,7 @@ define amdgpu_ps i8 @extract_elt1_ptr_s_buffer_load_v4i8(ptr addrspace(8) inreg 
 define amdgpu_ps i8 @extract_elt3_ptr_s_buffer_load_v4i8(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt3_ptr_s_buffer_load_v4i8(
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[OFS:%.*]], 3
-; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[TMP1]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret i8 [[DATA]]
 ;
   %data = call <4 x i8> @llvm.amdgcn.ptr.s.buffer.load.v4i8(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1654,7 +1654,7 @@ define amdgpu_ps i8 @extract_elt3_ptr_s_buffer_load_v4i8(ptr addrspace(8) inreg 
 
 define amdgpu_ps <2 x i8> @extract_elt0_elt1_ptr_s_buffer_load_v4i8(ptr addrspace(8) inreg %rsrc, i32 %ofs) #0 {
 ; CHECK-LABEL: @extract_elt0_elt1_ptr_s_buffer_load_v4i8(
-; CHECK-NEXT:    [[DATA:%.*]] = call <2 x i8> @llvm.amdgcn.ptr.s.buffer.load.v2i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META1]]
+; CHECK-NEXT:    [[DATA:%.*]] = call <2 x i8> @llvm.amdgcn.ptr.s.buffer.load.v2i8(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret <2 x i8> [[DATA]]
 ;
   %data = call <4 x i8> @llvm.amdgcn.ptr.s.buffer.load.v4i8(ptr addrspace(8) %rsrc, i32 %ofs, i32 0), !invariant.load !1
@@ -1912,10 +1912,10 @@ define float @extract0_bitcast_raw_buffer_load_format_v4i32(<4 x i32> inreg %rsr
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_raw_buffer_load_format_v2f32(<4 x i32> inreg %rsrc, i32 %ofs, i32 %sofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_raw_buffer_load_format_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.buffer.load.format.f32(<4 x i32> [[RSRC:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.buffer.load.format.f32(<4 x i32> [[RSRC:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.raw.buffer.load.format.v2f32(<4 x i32> %rsrc, i32 %ofs, i32 %sofs, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.raw.buffer.load.format.v2f32(<4 x i32> %rsrc, i32 %ofs, i32 %sofs, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -2171,10 +2171,10 @@ define float @extract0_bitcast_raw_ptr_buffer_load_format_v4i32(ptr addrspace(8)
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_raw_ptr_buffer_load_format_v2f32(ptr addrspace(8) inreg %rsrc, i32 %ofs, i32 %sofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_raw_ptr_buffer_load_format_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.ptr.buffer.load.format.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.ptr.buffer.load.format.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.raw.ptr.buffer.load.format.v2f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 %sofs, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.raw.ptr.buffer.load.format.v2f32(ptr addrspace(8) %rsrc, i32 %ofs, i32 %sofs, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -2432,10 +2432,10 @@ define float @extract0_bitcast_struct_buffer_load_v4i32(<4 x i32> inreg %rsrc, i
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_struct_buffer_load_v2f32(<4 x i32> inreg %rsrc, i32 %idx, i32 %ofs, i32 %sofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_struct_buffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.buffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[IDX:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.buffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[IDX:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.struct.buffer.load.v2f32(<4 x i32> %rsrc, i32 %idx, i32 %ofs, i32 %sofs, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.struct.buffer.load.v2f32(<4 x i32> %rsrc, i32 %idx, i32 %ofs, i32 %sofs, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -2833,10 +2833,10 @@ define float @extract0_bitcast_struct_ptr_buffer_load_v4i32(ptr addrspace(8) inr
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_struct_ptr_buffer_load_v2f32(ptr addrspace(8) inreg %rsrc, i32 %idx, i32 %ofs, i32 %sofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_struct_ptr_buffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.ptr.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[IDX:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.ptr.buffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[IDX:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.struct.ptr.buffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %idx, i32 %ofs, i32 %sofs, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.struct.ptr.buffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %idx, i32 %ofs, i32 %sofs, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -3222,10 +3222,10 @@ define i32 @extract0_bitcast_struct_buffer_load_format_v4f32(<4 x i32> inreg %rs
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_struct_buffer_load_format_v2f32(<4 x i32> inreg %rsrc, i32 %idx, i32 %ofs, i32 %sofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_struct_buffer_load_format_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.buffer.load.format.f32(<4 x i32> [[RSRC:%.*]], i32 [[IDX:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.buffer.load.format.f32(<4 x i32> [[RSRC:%.*]], i32 [[IDX:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.struct.buffer.load.format.v2f32(<4 x i32> %rsrc, i32 %idx, i32 %ofs, i32 %sofs, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.struct.buffer.load.format.v2f32(<4 x i32> %rsrc, i32 %idx, i32 %ofs, i32 %sofs, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -3473,10 +3473,10 @@ define i32 @extract0_bitcast_struct_ptr_buffer_load_format_v4f32(ptr addrspace(8
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_struct_ptr_buffer_load_format_v2f32(ptr addrspace(8) inreg %rsrc, i32 %idx, i32 %ofs, i32 %sofs) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_struct_ptr_buffer_load_format_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.ptr.buffer.load.format.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[IDX:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.ptr.buffer.load.format.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[IDX:%.*]], i32 [[OFS:%.*]], i32 [[SOFS:%.*]], i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.struct.ptr.buffer.load.format.v2f32(ptr addrspace(8) %rsrc, i32 %idx, i32 %ofs, i32 %sofs, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.struct.ptr.buffer.load.format.v2f32(ptr addrspace(8) %rsrc, i32 %idx, i32 %ofs, i32 %sofs, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -3715,10 +3715,10 @@ define i32 @extract0_bitcast_raw_tbuffer_load_v4f32(<4 x i32> inreg %rsrc, i32 %
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_raw_tbuffer_load_v2f32(<4 x i32> inreg %rsrc, i32 %arg0, i32 inreg %arg1) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_raw_tbuffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.tbuffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[ARG0:%.*]], i32 [[ARG1:%.*]], i32 78, i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.tbuffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[ARG0:%.*]], i32 [[ARG1:%.*]], i32 78, i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.raw.tbuffer.load.v2f32(<4 x i32> %rsrc, i32 %arg0, i32 %arg1, i32 78, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.raw.tbuffer.load.v2f32(<4 x i32> %rsrc, i32 %arg0, i32 %arg1, i32 78, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -4004,10 +4004,10 @@ define i32 @extract0_bitcast_raw_ptr_tbuffer_load_v4f32(ptr addrspace(8) inreg %
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_raw_ptr_tbuffer_load_v2f32(ptr addrspace(8) inreg %rsrc, i32 %arg0, i32 inreg %arg1) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_raw_ptr_tbuffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.ptr.tbuffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[ARG0:%.*]], i32 [[ARG1:%.*]], i32 78, i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.raw.ptr.tbuffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[ARG0:%.*]], i32 [[ARG1:%.*]], i32 78, i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.raw.ptr.tbuffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %arg0, i32 %arg1, i32 78, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.raw.ptr.tbuffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %arg0, i32 %arg1, i32 78, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -4362,10 +4362,10 @@ define i32 @extract0_bitcast_struct_tbuffer_load_v4f32(<4 x i32> inreg %rsrc, i3
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_struct_tbuffer_load_v2f32(<4 x i32> inreg %rsrc, i32 %arg0, i32 %arg1, i32 inreg %arg2) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_struct_tbuffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.tbuffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[ARG0:%.*]], i32 [[ARG1:%.*]], i32 [[ARG2:%.*]], i32 78, i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.tbuffer.load.f32(<4 x i32> [[RSRC:%.*]], i32 [[ARG0:%.*]], i32 [[ARG1:%.*]], i32 [[ARG2:%.*]], i32 78, i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.struct.tbuffer.load.v2f32(<4 x i32> %rsrc, i32 %arg0, i32 %arg1, i32 %arg2, i32 78, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.struct.tbuffer.load.v2f32(<4 x i32> %rsrc, i32 %arg0, i32 %arg1, i32 %arg2, i32 78, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }
@@ -4603,10 +4603,10 @@ define i32 @extract0_bitcast_struct_ptr_tbuffer_load_v4f32(ptr addrspace(8) inre
 
 define amdgpu_ps float @preserve_metadata_extract_elt0_struct_ptr_tbuffer_load_v2f32(ptr addrspace(8) inreg %rsrc, i32 %arg0, i32 %arg1, i32 inreg %arg2) #0 {
 ; CHECK-LABEL: @preserve_metadata_extract_elt0_struct_ptr_tbuffer_load_v2f32(
-; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.ptr.tbuffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[ARG0:%.*]], i32 [[ARG1:%.*]], i32 [[ARG2:%.*]], i32 78, i32 0), !fpmath [[META0]]
+; CHECK-NEXT:    [[DATA:%.*]] = call float @llvm.amdgcn.struct.ptr.tbuffer.load.f32(ptr addrspace(8) [[RSRC:%.*]], i32 [[ARG0:%.*]], i32 [[ARG1:%.*]], i32 [[ARG2:%.*]], i32 78, i32 0), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret float [[DATA]]
 ;
-  %data = call <2 x float> @llvm.amdgcn.struct.ptr.tbuffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %arg0, i32 %arg1, i32 %arg2, i32 78, i32 0), !fpmath !0
+  %data = call <2 x float> @llvm.amdgcn.struct.ptr.tbuffer.load.v2f32(ptr addrspace(8) %rsrc, i32 %arg0, i32 %arg1, i32 %arg2, i32 78, i32 0), !invariant.load !1
   %elt0 = extractelement <2 x float> %data, i32 0
   ret float %elt0
 }

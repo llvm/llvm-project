@@ -7891,10 +7891,11 @@ store float %0, ptr %b, align 4, !alias.scope !5
 #### '`fpmath`' Metadata
 
 `fpmath` metadata may be attached to any instruction of floating-point
-type. It can be used to express the maximum acceptable error in the
-result of that instruction, in ULPs, thus potentially allowing the
-compiler to use a more efficient but less accurate method of computing
-it. ULP is defined as follows:
+type, except for loads and calls to intrinsics that only read memory. It
+can be used to express the maximum acceptable error in the result of that
+instruction, in ULPs, thus potentially allowing the compiler to use a more
+efficient but less accurate method of computing it. ULP is defined as
+follows:
 
 > If `x` is a real number that lies between two finite consecutive
 > floating-point numbers `a` and `b`, without being equal to one

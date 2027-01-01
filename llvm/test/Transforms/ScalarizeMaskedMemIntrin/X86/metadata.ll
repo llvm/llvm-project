@@ -292,59 +292,30 @@ define void @masked_histogram_constant(<2 x ptr> %p, i64 %inc) {
   ret void
 }
 
-define <2 x float> @masked_load_fpmath(ptr %p, <2 x i1> %mask, <2 x float> %passthru) {
-; CHECK-LABEL: @masked_load_fpmath(
-; CHECK-NEXT:    [[SCALAR_MASK:%.*]] = bitcast <2 x i1> [[MASK:%.*]] to i2
-; CHECK-NEXT:    [[TMP1:%.*]] = and i2 [[SCALAR_MASK]], 1
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
-; CHECK-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
-; CHECK:       cond.load:
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
-; CHECK-NEXT:    [[TMP4:%.*]] = load float, ptr [[TMP3]], align 4, !fpmath [[META24:![0-9]+]]
-; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <2 x float> [[PASSTHRU:%.*]], float [[TMP4]], i64 0
-; CHECK-NEXT:    br label [[ELSE]]
-; CHECK:       else:
-; CHECK-NEXT:    [[RES_PHI_ELSE:%.*]] = phi <2 x float> [ [[TMP5]], [[COND_LOAD]] ], [ [[PASSTHRU]], [[TMP0:%.*]] ]
-; CHECK-NEXT:    [[TMP6:%.*]] = and i2 [[SCALAR_MASK]], -2
-; CHECK-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
-; CHECK-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
-; CHECK:       cond.load1:
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
-; CHECK-NEXT:    [[TMP9:%.*]] = load float, ptr [[TMP8]], align 4, !fpmath [[META24]]
-; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x float> [[RES_PHI_ELSE]], float [[TMP9]], i64 1
-; CHECK-NEXT:    br label [[ELSE2]]
-; CHECK:       else2:
-; CHECK-NEXT:    [[RES_PHI_ELSE3:%.*]] = phi <2 x float> [ [[TMP10]], [[COND_LOAD1]] ], [ [[RES_PHI_ELSE]], [[ELSE]] ]
-; CHECK-NEXT:    ret <2 x float> [[RES_PHI_ELSE3]]
-;
-  %ret = call <2 x float> @llvm.masked.load.v2f32.p0(ptr %p, i32 4, <2 x i1> %mask, <2 x float> %passthru), !fpmath !17
-  ret <2 x float> %ret
-}
-
 define <2 x i64> @masked_load_debug(ptr %p, <2 x i1> %mask, <2 x i64> %passthru) !dbg !23 {
 ; CHECK-LABEL: @masked_load_debug(
-; CHECK-NEXT:    [[SCALAR_MASK:%.*]] = bitcast <2 x i1> [[MASK:%.*]] to i2, !dbg [[DBG27:![0-9]+]]
-; CHECK-NEXT:    [[TMP1:%.*]] = and i2 [[SCALAR_MASK]], 1, !dbg [[DBG27]]
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0, !dbg [[DBG27]]
-; CHECK-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]], !dbg [[DBG27]]
+; CHECK-NEXT:    [[SCALAR_MASK:%.*]] = bitcast <2 x i1> [[MASK:%.*]] to i2, !dbg [[DBG26:![0-9]+]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i2 [[SCALAR_MASK]], 1, !dbg [[DBG26]]
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0, !dbg [[DBG26]]
+; CHECK-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]], !dbg [[DBG26]]
 ; CHECK:       cond.load:
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0, !dbg [[DBG27]]
-; CHECK-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8, !dbg [[DBG27]]
-; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP4]], i64 0, !dbg [[DBG27]]
-; CHECK-NEXT:    br label [[ELSE]], !dbg [[DBG27]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0, !dbg [[DBG26]]
+; CHECK-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8, !dbg [[DBG26]]
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP4]], i64 0, !dbg [[DBG26]]
+; CHECK-NEXT:    br label [[ELSE]], !dbg [[DBG26]]
 ; CHECK:       else:
-; CHECK-NEXT:    [[RES_PHI_ELSE:%.*]] = phi <2 x i64> [ [[TMP5]], [[COND_LOAD]] ], [ [[PASSTHRU]], [[TMP0:%.*]] ], !dbg [[DBG27]]
-; CHECK-NEXT:    [[TMP6:%.*]] = and i2 [[SCALAR_MASK]], -2, !dbg [[DBG27]]
-; CHECK-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0, !dbg [[DBG27]]
-; CHECK-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]], !dbg [[DBG27]]
+; CHECK-NEXT:    [[RES_PHI_ELSE:%.*]] = phi <2 x i64> [ [[TMP5]], [[COND_LOAD]] ], [ [[PASSTHRU]], [[TMP0:%.*]] ], !dbg [[DBG26]]
+; CHECK-NEXT:    [[TMP6:%.*]] = and i2 [[SCALAR_MASK]], -2, !dbg [[DBG26]]
+; CHECK-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0, !dbg [[DBG26]]
+; CHECK-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]], !dbg [[DBG26]]
 ; CHECK:       cond.load1:
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8, !dbg [[DBG27]]
-; CHECK-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8, !dbg [[DBG27]]
-; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x i64> [[RES_PHI_ELSE]], i64 [[TMP9]], i64 1, !dbg [[DBG27]]
-; CHECK-NEXT:    br label [[ELSE2]], !dbg [[DBG27]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8, !dbg [[DBG26]]
+; CHECK-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8, !dbg [[DBG26]]
+; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x i64> [[RES_PHI_ELSE]], i64 [[TMP9]], i64 1, !dbg [[DBG26]]
+; CHECK-NEXT:    br label [[ELSE2]], !dbg [[DBG26]]
 ; CHECK:       else2:
-; CHECK-NEXT:    [[RES_PHI_ELSE3:%.*]] = phi <2 x i64> [ [[TMP10]], [[COND_LOAD1]] ], [ [[RES_PHI_ELSE]], [[ELSE]] ], !dbg [[DBG27]]
-; CHECK-NEXT:    ret <2 x i64> [[RES_PHI_ELSE3]], !dbg [[DBG28:![0-9]+]]
+; CHECK-NEXT:    [[RES_PHI_ELSE3:%.*]] = phi <2 x i64> [ [[TMP10]], [[COND_LOAD1]] ], [ [[RES_PHI_ELSE]], [[ELSE]] ], !dbg [[DBG26]]
+; CHECK-NEXT:    ret <2 x i64> [[RES_PHI_ELSE3]], !dbg [[DBG27:![0-9]+]]
 ;
   %ret = call <2 x i64> @llvm.masked.load.v2i64.p0(ptr %p, i32 8, <2 x i1> %mask, <2 x i64> %passthru), !dbg !24
   ret <2 x i64> %ret, !dbg !25
@@ -357,7 +328,6 @@ declare void @llvm.masked.scatter.v2i64.v2p0(<2 x i64>, <2 x ptr>, i32, <2 x i1>
 declare <2 x i64> @llvm.masked.expandload.v2i64.p0(ptr, <2 x i1>, <2 x i64>)
 declare void @llvm.masked.compressstore.v2i64.p0(<2 x i64>, ptr, <2 x i1>)
 declare void @llvm.experimental.vector.histogram.add.v2p0.i64(<2 x ptr>, i64, <2 x i1>)
-declare <2 x float> @llvm.masked.load.v2f32.p0(ptr, i32, <2 x i1>, <2 x float>)
 
 !llvm.dbg.cu = !{!20}
 !llvm.module.flags = !{!18, !19}
@@ -379,7 +349,6 @@ declare <2 x float> @llvm.masked.load.v2f32.p0(ptr, i32, <2 x i1>, <2 x float>)
 !14 = !{}
 !15 = !{i32 1, i32 2}
 !16 = !{!"branch_weights", i32 10}
-!17 = !{float 2.5}
 !18 = !{i32 2, !"Dwarf Version", i32 4}
 !19 = !{i32 1, !"Debug Info Version", i32 3}
 !20 = distinct !DICompileUnit(language: DW_LANG_C, file: !21, producer: "test", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
@@ -423,9 +392,8 @@ declare <2 x float> @llvm.masked.load.v2f32.p0(ptr, i32, <2 x i1>, <2 x float>)
 ; CHECK: [[TBAA_STRUCT21]] = !{i64 0, i64 8, [[TBAA4]], i64 8, i64 8, [[TBAA19]]}
 ; CHECK: [[META22]] = !{i32 1, [[META18]]}
 ; CHECK: [[DIASSIGNID23]] = distinct !DIAssignID()
-; CHECK: [[META24]] = !{float 2.500000e+00}
-; CHECK: [[META25:![0-9]+]] = distinct !DISubprogram(name: "masked_load_debug", scope: [[META1]], file: [[META1]], line: 1, type: [[META26:![0-9]+]], scopeLine: 1, spFlags: DISPFlagDefinition, unit: [[META0]])
-; CHECK: [[META26]] = !DISubroutineType(types: [[META8]])
-; CHECK: [[DBG27]] = !DILocation(line: 2, column: 1, scope: [[META25]])
-; CHECK: [[DBG28]] = !DILocation(line: 3, column: 1, scope: [[META25]])
+; CHECK: [[META24:![0-9]+]] = distinct !DISubprogram(name: "masked_load_debug", scope: [[META1]], file: [[META1]], line: 1, type: [[META25:![0-9]+]], scopeLine: 1, spFlags: DISPFlagDefinition, unit: [[META0]])
+; CHECK: [[META25]] = !DISubroutineType(types: [[META8]])
+; CHECK: [[DBG26]] = !DILocation(line: 2, column: 1, scope: [[META24]])
+; CHECK: [[DBG27]] = !DILocation(line: 3, column: 1, scope: [[META24]])
 ;.
