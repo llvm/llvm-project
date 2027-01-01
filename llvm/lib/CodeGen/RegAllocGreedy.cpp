@@ -2354,6 +2354,94 @@ bool RAGreedy::tryRecoloringCandidates(PQueue &RecoloringQueue,
   return true;
 }
 
+/// Give VirtReg, an unspillable def of an inline asm, the only register that
+/// fixed interference leaves it, evicting everything there whatever its
+/// cascade, if something there lives across the asm and all of that can spill.
+///
+/// Whatever lives across the asm in that register has to be split or spilled
+/// around the asm anyway, since the asm writes VirtReg while it is live. But
+/// the cascade rule can keep VirtReg out of the register: a piece of a split
+/// range that starts just past the asm can evict VirtReg to follow its hint,
+/// since canReassign() sees only virtual registers and not the asm's clobbers,
+/// and then VirtReg has the piece's cascade and can't evict it back. Last
+/// chance recoloring doesn't help either, since the range that lives across
+/// the asm has no other register to move to at the asm.
+///
+/// VirtReg gets a new cascade, so it may evict anything, and is marked done,
+/// so nothing evicts it back. That costs nothing, since it can't have another
+/// register. Each eviction still raises the evictee's cascade, and VirtReg
+/// comes back here only if dead code elimination shrinks it, so allocation
+/// still terminates.
+///
+/// \return the register for VirtReg, or MCRegister() if this doesn't apply.
+MCRegister
+RAGreedy::tryEvictForInlineAsmDef(const LiveInterval &VirtReg,
+                                  AllocationOrder &Order,
+                                  SmallVectorImpl<Register> &NewVRegs) {
+  if (VirtReg.isSpillable())
+    return MCRegister();
+
+  auto Defs = MRI->def_instructions(VirtReg.reg());
+  auto AsmDef =
+      find_if(Defs, [](const MachineInstr &MI) { return MI.isInlineAsm(); });
+  if (AsmDef == Defs.end())
+    return MCRegister();
+
+  // Find the only register without fixed interference. Fixed interference,
+  // such as the asm's clobbers, doesn't change during allocation, so VirtReg
+  // can never use another register.
+  MCRegister PhysReg;
+  for (MCRegister Reg : Order) {
+    if (Matrix->checkInterference(VirtReg, Reg) > LiveRegMatrix::IK_VirtReg)
+      continue;
+
+    if (PhysReg)
+      return MCRegister();
+
+    PhysReg = Reg;
+  }
+
+  if (!PhysReg)
+    return MCRegister();
+
+  // Evict only if something there lives across the asm, so it has to move
+  // anyway. Never evict a spill product, which can neither split nor spill,
+  // nor an unspillable range that lives across the asm, such as ARM's
+  // low-overhead loop counter, which only LR can hold. Neither can get out of
+  // the way, so evicting it would only move the failure to it, with an error
+  // that no longer points at the asm. Other unspillable ranges there, such as
+  // the piece just past the asm, aren't live at the asm, so its clobbers don't
+  // keep them out of other registers.
+  SlotIndex AsmIdx = LIS->getInstructionIndex(*AsmDef);
+  bool LivesAcross = false;
+  for (MCRegUnit Unit : TRI->regunits(PhysReg)) {
+    for (const LiveInterval *Intf :
+         Matrix->query(VirtReg, Unit).interferingVRegs()) {
+      if (ExtraInfo->getStage(*Intf) == RS_Done)
+        return MCRegister();
+
+      if (!Intf->liveAt(AsmIdx) || !Intf->liveAt(AsmIdx.getDeadSlot()))
+        continue;
+
+      if (!Intf->isSpillable())
+        return MCRegister();
+
+      LivesAcross = true;
+    }
+  }
+
+  if (!LivesAcross)
+    return MCRegister();
+
+  LLVM_DEBUG(dbgs() << "inline asm def " << printReg(VirtReg.reg(), TRI)
+                    << " evicts across cascades from " << printReg(PhysReg, TRI)
+                    << '\n');
+  ExtraInfo->assignNewCascade(VirtReg.reg());
+  evictInterference(VirtReg, PhysReg, NewVRegs);
+  ExtraInfo->setStage(VirtReg, RS_Done);
+  return PhysReg;
+}
+
 //===----------------------------------------------------------------------===//
 //                            Main Entry Point
 //===----------------------------------------------------------------------===//
@@ -2846,8 +2934,17 @@ MCRegister RAGreedy::selectOrSplitImpl(const LiveInterval &VirtReg,
   // If we couldn't allocate a register from spilling, there is probably some
   // invalid inline assembly. The base class will report it.
   if (Stage >= RS_Done || !VirtReg.isSpillable()) {
-    return tryLastChanceRecoloring(VirtReg, Order, NewVRegs, FixedRegisters,
-                                   RecolorStack, Depth);
+    MCRegister PhysReg = tryLastChanceRecoloring(
+        VirtReg, Order, NewVRegs, FixedRegisters, RecolorStack, Depth);
+
+    // As a last resort, an inline asm def may evict across cascades, but not
+    // inside a recoloring, whose rollback expects to find every candidate
+    // where it left it.
+    if (PhysReg == ~0u && !Depth)
+      if (MCRegister AsmReg = tryEvictForInlineAsmDef(VirtReg, Order, NewVRegs))
+        return AsmReg;
+
+    return PhysReg;
   }
 
   // Finally spill VirtReg itself.
