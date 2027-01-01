@@ -769,6 +769,8 @@ latest release, please see the [Clang Web Site](https://clang.llvm.org) or the
 - Fixed missing sentinel attribute diagnostic discrepancy with explicit object
   parameters in variadic functions. (#GH200007)
 
+- `-Wunused-but-set-global` can now be silenced with the `used` attribute.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
