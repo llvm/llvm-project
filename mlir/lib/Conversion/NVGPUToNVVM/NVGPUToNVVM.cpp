@@ -475,9 +475,8 @@ struct MmaSyncOptoNVVM : public ConvertOpToLLVMPattern<nvgpu::MmaSyncOp> {
       return op->emitError(
           "could not infer the PTX type for the accumulator/result");
 
-    // TODO: add an attribute to the op to customize this behavior.
-    std::optional<NVVM::MMAIntOverflow> overflow(std::nullopt);
-    if (isa<IntegerType>(aType.getElementType()))
+    std::optional<NVVM::MMAIntOverflow> overflow = op.getIntOverflowBehavior();
+    if (!overflow && isa<IntegerType>(aType.getElementType()))
       overflow = NVVM::MMAIntOverflow::satfinite;
 
     SmallVector<Value> matA =
@@ -690,7 +689,7 @@ static std::string buildMmaSparseAsmString(
   ss << "mma.sp.sync.aligned.m" << shape[0] << "n" << shape[1] << "k"
      << shape[2] << ".row.col.";
 
-  if (overflow)
+  if (overflow == NVVM::MMAIntOverflow::satfinite)
     ss << NVVM::stringifyMMAIntOverflow(*overflow) << ".";
 
   ss << ptxTypeStr(ptxTypeD) << "." << ptxTypeStr(ptxTypeA) << "."
@@ -785,9 +784,8 @@ struct NVGPUMmaSparseSyncLowering
     if (aType.getElementType().isF32() && !tf32Enabled)
       return failure();
 
-    // TODO: add an attribute to the op to customize this behavior.
-    std::optional<NVVM::MMAIntOverflow> overflow(std::nullopt);
-    if (isa<IntegerType>(aType.getElementType()))
+    std::optional<NVVM::MMAIntOverflow> overflow = op.getIntOverflowBehavior();
+    if (!overflow && isa<IntegerType>(aType.getElementType()))
       overflow = NVVM::MMAIntOverflow::satfinite;
 
     SmallVector<Value> matA =

@@ -96,6 +96,11 @@ def NVGPU_MmaSyncOp : NVGPU_MmaSyncOp<"mma.sync"> {
     The `nvgpu.mma.sync` op serves as an intermediate point between lowering from
     `vector.contract` to `nvvm.mma.sync`.
 
+    The optional `intOverflowBehavior` attribute applies only to integer
+    multiplicands (`i8`/`i4`) and selects accumulator overflow behavior
+    (`satfinite` or `wrapped`). When omitted for integer operands, lowering
+    defaults to `satfinite`.
+
     This operation is meant to follow the semantic of described here:
       https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#warp-level-matrix-instructions-mma
 
@@ -110,7 +115,8 @@ def NVGPU_MmaSyncOp : NVGPU_MmaSyncOp<"mma.sync"> {
                        AnyVectorOfNonZeroRank:$matrixB,
                        AnyVectorOfNonZeroRank:$matrixC,
                        I64ArrayAttr:$mmaShape,
-                       OptionalAttr<UnitAttr>:$tf32Enabled);
+                       OptionalAttr<UnitAttr>:$tf32Enabled,
+                       OptionalAttr<MMAIntOverflowAttr>:$intOverflowBehavior);
 
   let results = (outs AnyVectorOfNonZeroRank:$res);
 
@@ -118,17 +124,20 @@ def NVGPU_MmaSyncOp : NVGPU_MmaSyncOp<"mma.sync"> {
     OpBuilder<(ins "Value":$matrixA,
                    "Value":$matrixB,
                    "Value":$matrixC,
-                   "ArrayAttr":$mmaShape)>,
+                   "ArrayAttr":$mmaShape,
+                   CArg<"NVVM::MMAIntOverflowAttr", "{}">:$intOverflowBehavior)>,
     OpBuilder<(ins "Value":$matrixA,
                    "Value":$matrixB,
                    "Value":$matrixC,
                    "ArrayRef<int64_t>":$mmaShape,
-                   CArg<"bool", "false">:$tf32Enabled)>
+                   CArg<"bool", "false">:$tf32Enabled,
+                   CArg<"NVVM::MMAIntOverflowAttr", "{}">:$intOverflowBehavior)>
   ];
 
   let assemblyFormat = [{
     `(` $matrixA`,` $matrixB`,` $matrixC `)` `mmaShape` `=` $mmaShape
-    (`tf32Enabled` $tf32Enabled^)? attr-dict
+    (`tf32Enabled` $tf32Enabled^)?
+    (`intOverflowBehavior` `=` $intOverflowBehavior^)? attr-dict
     `:` `(` type($matrixA) `,` type($matrixB) `,` type($matrixC) `)` `->` type($res)
   }];
 
@@ -155,6 +164,11 @@ def NVGPU_MmaSparseSyncOp : NVGPU_MmaSyncOp<"mma.sp.sync"> {
   by the optional `sparsity_selector` operand, which is `0` by default. For
   more information, please consult the PTX documentation linked above.
 
+  The optional `intOverflowBehavior` attribute applies only to integer
+  multiplicands (`i8`/`i4`) and selects accumulator overflow behavior
+  (`satfinite` or `wrapped`). When omitted for integer operands, lowering
+  defaults to `satfinite`.
+
   Example (targetingthe f16 16x8x32 `mma.sp` PTX instruction):
 
   ```mlir
@@ -169,7 +183,8 @@ def NVGPU_MmaSparseSyncOp : NVGPU_MmaSyncOp<"mma.sp.sync"> {
                        NVGPU_MmaSparseSyncMetadataType:$sparseMetadata,
                        I64ArrayAttr:$mmaShape,
                        DefaultValuedAttr<I32Attr, "0">:$sparsitySelector,
-                       OptionalAttr<UnitAttr>:$tf32Enabled
+                       OptionalAttr<UnitAttr>:$tf32Enabled,
+                       OptionalAttr<MMAIntOverflowAttr>:$intOverflowBehavior
                        );
 
   let results = (outs AnyVectorOfNonZeroRank:$res);
@@ -179,13 +194,15 @@ def NVGPU_MmaSparseSyncOp : NVGPU_MmaSyncOp<"mma.sp.sync"> {
                    "Value":$matrixB,
                    "Value":$matrixC,
                    "Value":$sparseMetadata,
-                   "ArrayRef<int64_t>":$mmaShape)>
+                   "ArrayRef<int64_t>":$mmaShape,
+                   CArg<"NVVM::MMAIntOverflowAttr", "{}">:$intOverflowBehavior)>
   ];
 
   let assemblyFormat = [{
     `(` $matrixA`,` $matrixB`,` $matrixC `)` `metadata` `(` $sparseMetadata `)`
     `mmaShape` `=` $mmaShape (`sparsitySelector` `=` $sparsitySelector^)?
-    (`tf32Enabled` $tf32Enabled^)? attr-dict
+    (`tf32Enabled` $tf32Enabled^)?
+    (`intOverflowBehavior` `=` $intOverflowBehavior^)? attr-dict
     `:` `(` type($matrixA) `,` type($matrixB) `,` type($matrixC) `)` `->` type($res)
   }];
 

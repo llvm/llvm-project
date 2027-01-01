@@ -111,27 +111,30 @@ LogicalResult DeviceAsyncCopyOp::verify() {
 //===----------------------------------------------------------------------===//
 void MmaSyncOp::build(::mlir::OpBuilder &odsBuilder,
                       ::mlir::OperationState &odsState, Value matrixA,
-                      Value matrixB, Value matrixC, ArrayAttr mmaShape) {
+                      Value matrixB, Value matrixC, ArrayAttr mmaShape,
+                      NVVM::MMAIntOverflowAttr intOverflowBehavior) {
   build(odsBuilder, odsState, matrixC.getType(), matrixA, matrixB, matrixC,
-        mmaShape, UnitAttr());
+        mmaShape, UnitAttr(), intOverflowBehavior);
 }
 
 void MmaSyncOp::build(::mlir::OpBuilder &odsBuilder,
                       ::mlir::OperationState &odsState, Value matrixA,
                       Value matrixB, Value matrixC, ArrayRef<int64_t> mmaShape,
-                      bool tf32Enabled) {
+                      bool tf32Enabled,
+                      NVVM::MMAIntOverflowAttr intOverflowBehavior) {
   build(odsBuilder, odsState, matrixC.getType(), matrixA, matrixB, matrixC,
         odsBuilder.getI64ArrayAttr(mmaShape),
-        tf32Enabled ? odsBuilder.getUnitAttr() : UnitAttr());
+        tf32Enabled ? odsBuilder.getUnitAttr() : UnitAttr(),
+        intOverflowBehavior);
 }
 
 /// Performs verification for MmaSyncOp and MmaSparseSyncOp.
-static LogicalResult verifyMmaSyncOp(Operation *op,
-                                     TypedValue<VectorType> matrixA,
-                                     TypedValue<VectorType> matrixB,
-                                     TypedValue<VectorType> matrixC,
-                                     const std::array<int64_t, 3> &mmaShape,
-                                     bool tf32Enabled, bool sparse = false) {
+static LogicalResult
+verifyMmaSyncOp(Operation *op, TypedValue<VectorType> matrixA,
+                TypedValue<VectorType> matrixB, TypedValue<VectorType> matrixC,
+                const std::array<int64_t, 3> &mmaShape, bool tf32Enabled,
+                std::optional<NVVM::MMAIntOverflow> intOverflowBehavior,
+                bool sparse = false) {
   // The verification for mma.sync covering various shapes and data types is
   // based on the fundamental tensor core shape.
 
@@ -225,6 +228,11 @@ static LogicalResult verifyMmaSyncOp(Operation *op,
     return op->emitOpError()
            << "expected tf32 tensor cores only for F32 operands";
 
+  // verify intOverflowBehavior is only set for integer operands
+  if (intOverflowBehavior && !isa<IntegerType>(aType))
+    return op->emitOpError()
+           << "intOverflowBehavior is only supported for integer operands";
+
   //
   // Extended verification
   //
@@ -259,7 +267,8 @@ LogicalResult MmaSyncOp::verify() {
 
   return verifyMmaSyncOp(this->getOperation(), getMatrixA(), getMatrixB(),
                          getMatrixC(), getMmaShapeAsArray(),
-                         getTf32Enabled().value_or(false));
+                         getTf32Enabled().value_or(false),
+                         getIntOverflowBehavior());
 }
 
 Speculation::Speculatability MmaSyncOp::getSpeculatability() {
@@ -275,9 +284,11 @@ Speculation::Speculatability MmaSyncOp::getSpeculatability() {
 void MmaSparseSyncOp::build(::mlir::OpBuilder &odsBuilder,
                             ::mlir::OperationState &odsState, Value matrixA,
                             Value matrixB, Value matrixC, Value sparseMetadata,
-                            ArrayRef<int64_t> mmaShape) {
+                            ArrayRef<int64_t> mmaShape,
+                            NVVM::MMAIntOverflowAttr intOverflowBehavior) {
   build(odsBuilder, odsState, matrixC.getType(), matrixA, matrixB, matrixC,
-        sparseMetadata, odsBuilder.getI64ArrayAttr(mmaShape), 0, UnitAttr());
+        sparseMetadata, odsBuilder.getI64ArrayAttr(mmaShape), 0, UnitAttr(),
+        intOverflowBehavior);
 }
 
 LogicalResult MmaSparseSyncOp::verify() {
@@ -290,7 +301,8 @@ LogicalResult MmaSparseSyncOp::verify() {
 
   return verifyMmaSyncOp(this->getOperation(), getMatrixA(), getMatrixB(),
                          getMatrixC(), getMmaShapeAsArray(),
-                         getTf32Enabled().value_or(false), true);
+                         getTf32Enabled().value_or(false),
+                         getIntOverflowBehavior(), /*sparse=*/true);
 }
 
 Speculation::Speculatability MmaSparseSyncOp::getSpeculatability() {

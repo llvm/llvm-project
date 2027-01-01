@@ -183,6 +183,39 @@ func.func @m16n8k64_i4(%arg0: vector<4x8xi4>, %arg1: vector<2x8xi4>, %arg2: vect
   return %d : vector<2x2xi32>
 }
 
+// CHECK-LABEL: @m16n8k32_int8_wrapped
+func.func @m16n8k32_int8_wrapped(%arg0: vector<4x4xi8>, %arg1: vector<2x4xi8>, %arg2: vector<2x2xi32>) -> vector<2x2xi32> {
+  // CHECK: [[d:%.+]] = nvvm.mma.sync
+  // CHECK-SAME: shape = <m = 16, n = 8, k = 32>
+  // CHECK-SAME: int_overflow = wrapped
+  // CHECK-SAME: multiplicand_a_ptx_type = s8
+  // CHECK-SAME: multiplicand_b_ptx_type = s8
+  %d = nvgpu.mma.sync (%arg0, %arg1, %arg2) mmaShape = [16, 8, 32] intOverflowBehavior = <wrapped> : (vector<4x4xi8>, vector<2x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: @m16n8k32_int8_satfinite
+func.func @m16n8k32_int8_satfinite(%arg0: vector<4x4xi8>, %arg1: vector<2x4xi8>, %arg2: vector<2x2xi32>) -> vector<2x2xi32> {
+  // CHECK: [[d:%.+]] = nvvm.mma.sync
+  // CHECK-SAME: shape = <m = 16, n = 8, k = 32>
+  // CHECK-SAME: int_overflow = satfinite
+  // CHECK-SAME: multiplicand_a_ptx_type = s8
+  // CHECK-SAME: multiplicand_b_ptx_type = s8
+  %d = nvgpu.mma.sync (%arg0, %arg1, %arg2) mmaShape = [16, 8, 32] intOverflowBehavior = <satfinite> : (vector<4x4xi8>, vector<2x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: @m16n8k32_i4_wrapped
+func.func @m16n8k32_i4_wrapped(%arg0: vector<2x8xi4>, %arg1: vector<1x8xi4>, %arg2: vector<2x2xi32>) -> vector<2x2xi32> {
+  // CHECK: [[d:%.+]] = nvvm.mma.sync
+  // CHECK-SAME: shape = <m = 16, n = 8, k = 32>
+  // CHECK-SAME: int_overflow = wrapped
+  // CHECK-SAME: multiplicand_a_ptx_type = s4
+  // CHECK-SAME: multiplicand_b_ptx_type = s4
+  %d = nvgpu.mma.sync (%arg0, %arg1, %arg2) mmaShape = [16, 8, 32] intOverflowBehavior = <wrapped> : (vector<2x8xi4>, vector<1x8xi4>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
 // With kind mxf8f6f4, A and B may have different element types, which are
 // packed differently.
 // CHECK-LABEL: @mma_block_scale_e4m3_e2m1
@@ -629,6 +662,45 @@ func.func @mma_sp_sync_ui4_16864(%arg0: vector<2x8xui4>,
 
   %d = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] :
     (vector<2x8xui4>, vector<2x8xui4>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: func @mma_sp_sync_i8_16864_wrapped(
+func.func @mma_sp_sync_i8_16864_wrapped(%arg0: vector<4x4xi8>,
+                                        %arg1: vector<4x4xi8>,
+                                        %arg2: vector<2x2xi32>,
+                                        %arg3: vector<2xi16>) -> vector<2x2xi32> {
+  // CHECK: %[[d:.+]] = llvm.inline_asm has_side_effects asm_dialect = att
+  // CHECK-SAME: "mma.sp.sync.aligned.m16n8k64.row.col.s32.s8.s8.s32 {$0,$1,$2,$3},{$4,$5,$6,$7},{$8,$9,$10,$11},{$12,$13,$14,$15},$16,0x0;"
+
+  %d = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] intOverflowBehavior = <wrapped> :
+    (vector<4x4xi8>, vector<4x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: func @mma_sp_sync_i8_16864_satfinite(
+func.func @mma_sp_sync_i8_16864_satfinite(%arg0: vector<4x4xi8>,
+                                          %arg1: vector<4x4xi8>,
+                                          %arg2: vector<2x2xi32>,
+                                          %arg3: vector<2xi16>) -> vector<2x2xi32> {
+  // CHECK: %[[d:.+]] = llvm.inline_asm has_side_effects asm_dialect = att
+  // CHECK-SAME: "mma.sp.sync.aligned.m16n8k64.row.col.satfinite.s32.s8.s8.s32 {$0,$1,$2,$3},{$4,$5,$6,$7},{$8,$9,$10,$11},{$12,$13,$14,$15},$16,0x0;"
+
+  %d = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] intOverflowBehavior = <satfinite> :
+    (vector<4x4xi8>, vector<4x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: func @mma_sp_sync_i4_16864_wrapped(
+func.func @mma_sp_sync_i4_16864_wrapped(%arg0: vector<2x8xi4>,
+                                        %arg1: vector<2x8xi4>,
+                                        %arg2: vector<2x2xi32>,
+                                        %arg3: vector<2xi16>) -> vector<2x2xi32> {
+  // CHECK: %[[d:.+]] = llvm.inline_asm has_side_effects asm_dialect = att
+  // CHECK-SAME: "mma.sp.sync.aligned.m16n8k64.row.col.s32.s4.s4.s32 {$0,$1,$2,$3},{$4,$5},{$6,$7},{$8,$9,$10,$11},$12,0x0;"
+
+  %d = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] intOverflowBehavior = <wrapped> :
+    (vector<2x8xi4>, vector<2x8xi4>, vector<2x2xi32>) -> vector<2x2xi32>
   return %d : vector<2x2xi32>
 }
 

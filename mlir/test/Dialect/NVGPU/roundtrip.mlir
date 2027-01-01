@@ -19,6 +19,22 @@ func.func @mma_sync(%arg0: vector<4x2xf16>,
   return %d : vector<2x2xf16>
 }
 
+// CHECK-LABEL: func @mma_sync_i8_overflow(
+func.func @mma_sync_i8_overflow(%arg0: vector<4x4xi8>,
+                                %arg1: vector<2x4xi8>,
+                                %arg2: vector<2x2xi32>) -> vector<2x2xi32> {
+//       CHECK: nvgpu.mma.sync(%{{.*}}, %{{.*}}, %{{.*}}) mmaShape = [16, 8, 32] : (vector<4x4xi8>, vector<2x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  %d0 = nvgpu.mma.sync(%arg0, %arg1, %arg2) mmaShape = [16, 8, 32] :
+    (vector<4x4xi8>, vector<2x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+//       CHECK: nvgpu.mma.sync(%{{.*}}, %{{.*}}, %{{.*}}) mmaShape = [16, 8, 32] intOverflowBehavior = <wrapped> : (vector<4x4xi8>, vector<2x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  %d1 = nvgpu.mma.sync(%arg0, %arg1, %d0) mmaShape = [16, 8, 32] intOverflowBehavior = <wrapped> :
+    (vector<4x4xi8>, vector<2x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+//       CHECK: nvgpu.mma.sync(%{{.*}}, %{{.*}}, %{{.*}}) mmaShape = [16, 8, 32] intOverflowBehavior = <satfinite> : (vector<4x4xi8>, vector<2x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  %d2 = nvgpu.mma.sync(%arg0, %arg1, %d1) mmaShape = [16, 8, 32] intOverflowBehavior = <satfinite> :
+    (vector<4x4xi8>, vector<2x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d2 : vector<2x2xi32>
+}
+
 // CHECK-LABEL: func @mma_sp_sync_f16_16832(
 func.func @mma_sp_sync_f16_16832(%arg0: vector<4x2xf16>,
                                  %arg1: vector<4x2xf16>,
@@ -48,11 +64,27 @@ func.func @mma_sp_sync_i8_16864(%arg0: vector<4x4xi8>,
                                 %arg1: vector<4x4xi8>,
                                 %arg2: vector<2x2xi32>,
                                 %arg3: vector<2xi16>) -> vector<2x2xi32> {
-  //      CHECK: nvgpu.mma.sp.sync(%{{.*}}, %{{.*}}, %{{.*}}) metadata(%{{.+}}) mmaShape = [16, 8, 64]
+  //      CHECK: nvgpu.mma.sp.sync(%{{.*}}, %{{.*}}, %{{.*}}) metadata(%{{.+}}) mmaShape = [16, 8, 64] :
   // CHECK-SAME: (vector<4x4xi8>, vector<4x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
   %d = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] :
     (vector<4x4xi8>, vector<4x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
   return %d : vector<2x2xi32>
+}
+
+// CHECK-LABEL: func @mma_sp_sync_i8_16864_overflow(
+func.func @mma_sp_sync_i8_16864_overflow(%arg0: vector<4x4xi8>,
+                                         %arg1: vector<4x4xi8>,
+                                         %arg2: vector<2x2xi32>,
+                                         %arg3: vector<2xi16>) -> vector<2x2xi32> {
+  //      CHECK: nvgpu.mma.sp.sync(%{{.*}}, %{{.*}}, %{{.*}}) metadata(%{{.+}}) mmaShape = [16, 8, 64] intOverflowBehavior = <wrapped> :
+  // CHECK-SAME: (vector<4x4xi8>, vector<4x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  %d0 = nvgpu.mma.sp.sync(%arg0, %arg1, %arg2) metadata(%arg3) mmaShape = [16, 8, 64] intOverflowBehavior = <wrapped> :
+    (vector<4x4xi8>, vector<4x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  //      CHECK: nvgpu.mma.sp.sync(%{{.*}}, %{{.*}}, %{{.*}}) metadata(%{{.+}}) mmaShape = [16, 8, 64] intOverflowBehavior = <satfinite> :
+  // CHECK-SAME: (vector<4x4xi8>, vector<4x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  %d1 = nvgpu.mma.sp.sync(%arg0, %arg1, %d0) metadata(%arg3) mmaShape = [16, 8, 64] intOverflowBehavior = <satfinite> :
+    (vector<4x4xi8>, vector<4x4xi8>, vector<2x2xi32>) -> vector<2x2xi32>
+  return %d1 : vector<2x2xi32>
 }
 
 // CHECK-LABEL: func @mma_block_scale_mxf8f6f4(
