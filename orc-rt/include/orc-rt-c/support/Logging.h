@@ -104,10 +104,16 @@ ORC_RT_C_EXPORT orc_rt_log_Level orc_rt_log_Level_parse(const char *Str)
 
 /*
  * Declared but never defined: referenced only in unevaluated (sizeof) contexts
- * to type-check a printf-style format string against its arguments without
- * evaluating them or emitting any code.
+ * to type-check a format string against its arguments without evaluating them
+ * or emitting any code. Under the os_log backend, ORC_RT_LOG_PUB_S expands to
+ * "%{public}s", which requires the os_log format checker rather than printf.
  */
+#if ORC_RT_LOG_BACKEND == ORC_RT_LOG_BACKEND_OS_LOG
+int orc_rt_log_formatCheck(const char *Fmt, ...)
+    __attribute__((format(os_log, 1, 2)));
+#else
 int orc_rt_log_formatCheck(const char *Fmt, ...) ORC_RT_FORMAT_PRINTF(1, 2);
+#endif
 
 /*
  * A disabled log site. Validates the category token, format string, and
@@ -241,7 +247,8 @@ ORC_RT_C_EXPORT void orc_rt_log_printf(orc_rt_log_Level Level,
  * are filled lazily (and read) atomically by orc_rt_log_osLogHandle. An
  * implementation detail of that accessor; do not use directly.
  */
-ORC_RT_C_EXPORT os_log_t orc_rt_log_OSLogHandles[orc_rt_log_Category_Count];
+ORC_RT_C_EXPORT extern os_log_t
+    orc_rt_log_OSLogHandles[orc_rt_log_Category_Count];
 
 /*
  * Cold path for orc_rt_log_osLogHandle: creates the handle for Category (in the

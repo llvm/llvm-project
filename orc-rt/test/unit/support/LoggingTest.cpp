@@ -29,9 +29,11 @@ TEST(LoggingTest, CompilesAtEveryLevel) {
   ORC_RT_LOG(Debug, General, "wide arg: %llu", (unsigned long long)1 << 40);
 
   // ORC_RT_LOG_PUB_S must concatenate into the literal format and type-check as
-  // a "%s" conversion against a runtime string on every backend.
+  // a "%s" conversion against a runtime string on every backend, both when the
+  // level is compiled in and when it is compiled out.
   const char *RuntimeStr = "runtime";
   ORC_RT_LOG(Info, General, "public string: " ORC_RT_LOG_PUB_S, RuntimeStr);
+  ORC_RT_LOG(Debug, General, "public string: " ORC_RT_LOG_PUB_S, RuntimeStr);
   SUCCEED();
 }
 

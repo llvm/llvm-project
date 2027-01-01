@@ -15,8 +15,8 @@ set(ORC_RT_SUPPORT_SOURCES
   RTTI.cpp
   )
 
-# The printf logging backend needs a runtime implementation; the none backend
-# is header-only and the os_log backend is not yet implemented.
+# The printf and os_log backends have out-of-line runtime implementations; the
+# none backend is header-only.
 if(ORC_RT_LOG_BACKEND STREQUAL "printf")
   list(APPEND ORC_RT_SUPPORT_SOURCES Logging_printf.cpp)
 elseif(ORC_RT_LOG_BACKEND STREQUAL "os_log")
