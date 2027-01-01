@@ -2177,4 +2177,27 @@ Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
   return Builder.CreateFreeze(V, Name);
 }
 
+bool getScalarInsertChain(Value *V, SmallVectorImpl<Value *> &Elts) {
+  auto *VecTy = dyn_cast<FixedVectorType>(V->getType());
+  if (!VecTy)
+    return false;
+  Elts.assign(VecTy->getNumElements(), nullptr);
+  Value *Cur = V;
+  unsigned NumInserted = 0;
+  while (auto *IE = dyn_cast<InsertElementInst>(Cur)) {
+    // Constant, in-bounds lane index.
+    std::optional<unsigned> Idx = getElementIndex(IE);
+    // The value itself may have several users (e.g. an add and a sub), the
+    // intermediate inserts must not.
+    if ((Cur != V && !IE->hasOneUse()) || !Idx || Elts[*Idx])
+      return false;
+    Elts[*Idx] = IE->getOperand(1);
+    ++NumInserted;
+    Cur = IE->getOperand(0);
+  }
+  // Lane indices are distinct, so the chain covers every lane iff it has
+  // exactly N inserts; no second scan of Elts is needed.
+  return isa<PoisonValue>(Cur) && NumInserted == VecTy->getNumElements();
+}
+
 } // namespace llvm::slpvectorizer

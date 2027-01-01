@@ -2352,6 +2352,23 @@ public:
            });
   }
 
+  /// Checks if \p V is a scalar insert chain (see getScalarInsertChain()) that
+  /// can be gathered by inserting the scalars directly into a wider vector,
+  /// i.e. none of the scalars is vectorized. On success returns the inserted
+  /// scalars in lane order. The shape of the chain is computed once and cached,
+  /// only the vectorization state is rechecked.
+  ArrayRef<Value *> lookupScalarInsertChain(Value *V) const {
+    auto [It, Inserted] = Shared.InsertChains.try_emplace(V);
+    SmallVectorImpl<Value *> &Elts = It->second;
+    if (Inserted && !getScalarInsertChain(V, Elts))
+      Elts.clear();
+    if (any_of(Elts, [&](Value *Elt) {
+          return isa<Instruction>(Elt) && isVectorized(Elt);
+        }))
+      return {};
+    return Elts;
+  }
+
   /// Check if the value is vectorized in the tree.
   bool isVectorized(const Value *V) const {
     assert(V && "V cannot be nullptr.");
@@ -3791,6 +3808,11 @@ private:
     /// gather/buildvector cost estimation.
     SmallDenseMap<const TreeEntry *, InstructionCost> TransformedToGatherNodes;
 
+    /// Cache of the structure of the scalar insert chains (see
+    /// getScalarInsertChain()): the inserted scalars in lane order. An empty
+    /// vector means that the value is not a chain.
+    mutable SmallDenseMap<Value *, SmallVector<Value *, 4>> InsertChains;
+
     /// Maps the operand index and entry to the corresponding tree entry.
     SmallDenseMap<std::pair<const TreeEntry *, unsigned>, TreeEntry *>
         OperandsToTreeEntry;
@@ -3900,6 +3922,7 @@ private:
       ReassocScalarToTreeEntries.clear();
       DeletedNodes.clear();
       TransformedToGatherNodes.clear();
+      InsertChains.clear();
       InstrElementSize.clear();
       PostponedGathers.clear();
       ExpandedOperandFreezes.clear();
@@ -18056,7 +18079,20 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
   if (E->isGather() || Shared.TransformedToGatherNodes.contains(E)) {
     if (allConstant(VL))
       return 0;
-    if (isa<InsertElementInst, InsertValueInst>(VL[0]))
+    if (isa<InsertValueInst>(VL[0]))
+      return InstructionCost::getInvalid();
+    // The root buildvector chain must not be gathered. With REVEC, a non-root
+    // gather of independent <N x T> values, each built by inserting scalars,
+    // is just a build vector of sub-vectors and is costed as such.
+    // Only bundles made up entirely of InsertElementInsts qualify; anything
+    // else (including the root entry, Idx == 0) must not be gathered.
+    // Every bundle element must be a scalar insert chain that gather() can
+    // emit directly, otherwise the bundle is part of a real buildvector.
+    if (isa<InsertElementInst>(VL[0]) &&
+        (!Opts.slp_revec || E->Idx == 0 || !all_of(VL, [&](Value *V) {
+          return V->getType() == VL[0]->getType() &&
+                 !lookupScalarInsertChain(V).empty();
+        })))
       return InstructionCost::getInvalid();
     // The gathered void calls stay scalar.
     if (VL[0]->getType()->isVoidTy())
@@ -24316,7 +24352,32 @@ InstructionCost BoUpSLP::getGatherCost(ArrayRef<Value *> VL, bool ForPoisonSrc,
   // shuffle candidates.
   APInt DemandedElements = APInt::getZero(VF);
   InstructionCost Cost;
+  // The values built from scalar inserts are inserted element by element into
+  // the widened vector.
+  APInt WideDemandedElements = APInt::getZero(VF * getNumElements(ScalarTy));
   auto EstimateInsertCost = [&](unsigned I, Value *V) {
+    // The chain is only inserted directly if no cast to ScalarTy is needed,
+    // which mirrors the check done in BoUpSLP::gather().
+    ArrayRef<Value *> Elts;
+    if (Opts.slp_revec && isa<FixedVectorType>(ScalarTy) &&
+        V->getType() == ScalarTy &&
+        !(Elts = lookupScalarInsertChain(V)).empty()) {
+      const unsigned NumElts = Elts.size();
+      assert(NumElts == getNumElements(ScalarTy) &&
+             "Unexpected number of elements in the insert chain");
+      WideDemandedElements.setBits(I * NumElts, (I + 1) * NumElts);
+      // The scalars are inserted straight into the widened vector, so if this
+      // is the only user of the chain (the intermediate inserts are single
+      // use, see getScalarInsertChain()), the original inserts become dead.
+      if (V->hasOneUse()) {
+        auto *NarrowTy = cast<VectorType>(ScalarTy);
+        Cost -= getScalarizationOverhead(
+            *TTI, Opts.slp_revec, NarrowTy->getScalarType(), NarrowTy,
+            APInt::getAllOnes(NumElts), /*Insert=*/true, /*Extract=*/false,
+            CostKind, /*ForPoisonSrc=*/true, Elts);
+      }
+      return;
+    }
     DemandedElements.setBit(I);
     if (V->getType() != ScalarTy)
       Cost += TTI->getCastInstrCost(Instruction::Trunc, ScalarTy, V->getType(),
@@ -24346,6 +24407,12 @@ InstructionCost BoUpSLP::getGatherCost(ArrayRef<Value *> VL, bool ForPoisonSrc,
   }
 
   // 2. Insert unique non-constants.
+  if (!WideDemandedElements.isZero())
+    Cost += getScalarizationOverhead(
+        *TTI, Opts.slp_revec, ScalarTy->getScalarType(),
+        cast<VectorType>(VecTy), WideDemandedElements,
+        /*Insert=*/true, /*Extract=*/false, CostKind,
+        ForPoisonSrc && !IsAnyNonUndefConst, {});
   if (!DemandedElements.isZero())
     Cost += getScalarizationOverhead(*TTI, Opts.slp_revec, ScalarTy,
                                      cast<VectorType>(VecTy), DemandedElements,
@@ -24767,6 +24834,26 @@ Value *BoUpSLP::gather(
       }
       Scalar = Builder.CreateIntCast(
           V, Ty, !isKnownNonNegative(Scalar, SimplifyQuery(*DL)));
+    }
+
+    // With REVEC, a <N x T> value built from N scalar inserts into poison is
+    // inserted element by element straight into the widened vector instead of
+    // building the narrow vector first and inserting it as a subvector.
+    // lookupScalarInsertChain() rejects chains with vectorized scalars, so no
+    // extracts are needed for the inserted scalars and the "need-to-extract"
+    // bookkeeping below is intentionally skipped.
+    if (ArrayRef<Value *> Elts;
+        Opts.slp_revec && V->getType() == Ty &&
+        !(Elts = lookupScalarInsertChain(Scalar)).empty()) {
+      const unsigned NumElts = Elts.size();
+      for (auto [I, Elt] : enumerate(Elts)) {
+        Vec = Builder.CreateInsertElement(Vec, Elt, Pos * NumElts + I);
+        if (auto *IE = dyn_cast<InsertElementInst>(Vec)) {
+          GatherShuffleExtractSeq.insert(IE);
+          CSEBlocks.insert(IE->getParent());
+        }
+      }
+      return Vec;
     }
 
     Instruction *InsElt;
