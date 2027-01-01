@@ -909,9 +909,9 @@ RValue RISCVABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
 
   // Arguments bigger than 2*XLEN bits are passed indirectly.
   bool IsIndirect = TInfo.Width > 2 * SlotSize;
-  // Direct _BitInt arguments use their natural alignment even when the C type
+  // Direct scalar arguments use their natural alignment even when the C type
   // specifies a different alignment.
-  if (!IsIndirect && Ty->isBitIntType())
+  if (!IsIndirect && Ty->isScalarType())
     TInfo.Align = getContext().getTypeUnadjustedAlignInChars(Ty);
 
   // TODO: To be compatible with GCC's behaviors, we force arguments with
