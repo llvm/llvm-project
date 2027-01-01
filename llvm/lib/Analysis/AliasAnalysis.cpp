@@ -40,6 +40,7 @@
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/Operator.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Value.h"
 #include "llvm/InitializePasses.h"
@@ -140,6 +141,26 @@ AliasResult AAResults::alias(const MemoryLocation &LocA,
       ++NumMayAlias;
   }
   return Result;
+}
+
+AliasResult AAResults::aliasIfSameObject(const MemoryLocation &LocA,
+                                         const MemoryLocation &LocB) {
+  SimpleAAQueryInfo AAQIP(*this);
+  return aliasIfSameObject(LocA, LocB, AAQIP);
+}
+
+AliasResult AAResults::aliasIfSameObject(const MemoryLocation &LocA,
+                                         const MemoryLocation &LocB,
+                                         AAQueryInfo &AAQI) {
+  // If the underlying objects differ, AA can usually only prove MustAlias or
+  // PartialAlias by looking through a phi, a select or a GEP at which
+  // getUnderlyingObject reached its lookup limit.
+  const Value *ObjA = getUnderlyingObject(LocA.Ptr);
+  const Value *ObjB = getUnderlyingObject(LocB.Ptr);
+  if (ObjA == ObjB || isa<GEPOperator, PHINode, SelectInst>(ObjA) ||
+      isa<GEPOperator, PHINode, SelectInst>(ObjB))
+    return alias(LocA, LocB, AAQI);
+  return AliasResult::MayAlias;
 }
 
 AliasResult AAResults::aliasErrno(const MemoryLocation &Loc,

@@ -460,7 +460,9 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
       MemoryLocation LoadLoc = MemoryLocation::get(LI);
 
       // If we found a pointer, check if it could be the same as our pointer.
-      AliasResult R = BatchAA.alias(LoadLoc, MemLoc);
+      // Load queries only need MustAlias and PartialAlias.
+      AliasResult R = isLoad ? BatchAA.aliasIfSameObject(LoadLoc, MemLoc)
+                             : BatchAA.alias(LoadLoc, MemLoc);
 
       if (R == AliasResult::NoAlias)
         continue;

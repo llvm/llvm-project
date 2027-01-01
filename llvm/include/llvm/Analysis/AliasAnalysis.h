@@ -407,16 +407,23 @@ public:
                      MemoryLocation::getBeforeOrAfter(V2));
   }
 
+  /// Like \c alias, but returns MayAlias without querying AA if the underlying
+  /// objects of \p LocA and \p LocB differ and neither is a phi, select or
+  /// GEP. In that case AA can rarely prove MustAlias or PartialAlias, so this
+  /// is useful for clients that treat NoAlias and MayAlias the same.
+  LLVM_ABI AliasResult aliasIfSameObject(const MemoryLocation &LocA,
+                                         const MemoryLocation &LocB);
+
   /// A trivial helper function to check to see if the specified pointers are
   /// must-alias.
   bool isMustAlias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
-    return alias(LocA, LocB) == AliasResult::MustAlias;
+    return aliasIfSameObject(LocA, LocB) == AliasResult::MustAlias;
   }
 
   /// A convenience wrapper around the \c isMustAlias helper interface.
   bool isMustAlias(const Value *V1, const Value *V2) {
-    return alias(V1, LocationSize::precise(1), V2, LocationSize::precise(1)) ==
-           AliasResult::MustAlias;
+    return isMustAlias(MemoryLocation(V1, LocationSize::precise(1)),
+                       MemoryLocation(V2, LocationSize::precise(1)));
   }
 
   /// Checks whether the given location points to constant memory, or if
@@ -549,6 +556,9 @@ public:
   LLVM_ABI AliasResult alias(const MemoryLocation &LocA,
                              const MemoryLocation &LocB, AAQueryInfo &AAQI,
                              const Instruction *CtxI = nullptr);
+  LLVM_ABI AliasResult aliasIfSameObject(const MemoryLocation &LocA,
+                                         const MemoryLocation &LocB,
+                                         AAQueryInfo &AAQI);
   LLVM_ABI AliasResult aliasErrno(const MemoryLocation &Loc,
                                   const Instruction *CtxI);
 
@@ -634,6 +644,10 @@ public:
   AliasResult alias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
     return AA.alias(LocA, LocB, AAQI);
   }
+  AliasResult aliasIfSameObject(const MemoryLocation &LocA,
+                                const MemoryLocation &LocB) {
+    return AA.aliasIfSameObject(LocA, LocB, AAQI);
+  }
   bool pointsToConstantMemory(const MemoryLocation &Loc, bool OrLocal = false) {
     return isNoModRef(AA.getModRefInfoMask(Loc, AAQI, OrLocal));
   }
@@ -661,12 +675,11 @@ public:
     return AA.getMemoryEffects(Call, AAQI);
   }
   bool isMustAlias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
-    return alias(LocA, LocB) == AliasResult::MustAlias;
+    return aliasIfSameObject(LocA, LocB) == AliasResult::MustAlias;
   }
   bool isMustAlias(const Value *V1, const Value *V2) {
-    return alias(MemoryLocation(V1, LocationSize::precise(1)),
-                 MemoryLocation(V2, LocationSize::precise(1))) ==
-           AliasResult::MustAlias;
+    return isMustAlias(MemoryLocation(V1, LocationSize::precise(1)),
+                       MemoryLocation(V2, LocationSize::precise(1)));
   }
   bool isNoAlias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
     return alias(LocA, LocB) == AliasResult::NoAlias;
