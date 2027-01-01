@@ -67,11 +67,6 @@ public:
   /// enum.
   unsigned getJumpTableEncoding() const override;
 
-  const MCExpr *LowerCustomJumpTableEntry(const MachineJumpTableInfo *MJTI,
-                                          const MachineBasicBlock *MBB,
-                                          unsigned uid,
-                                          MCContext &Ctx) const override;
-
   /// Returns relocation base for the given PIC jumptable.
   SDValue getPICJumpTableRelocBase(SDValue Table,
                                    SelectionDAG &DAG) const override;

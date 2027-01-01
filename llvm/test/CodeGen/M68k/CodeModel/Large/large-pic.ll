@@ -10,14 +10,11 @@
 define void @test0() nounwind {
 ; CHECK-LABEL: test0:
 ; CHECK:       ; %bb.0: ; %entry
-; CHECK-NEXT:    lea (_GLOBAL_OFFSET_TABLE_@GOTPCREL,%pc), %a0
-; CHECK-NEXT:    move.l %a0, %a1
-; CHECK-NEXT:    adda.l #dst@GOTOFF, %a1
-; CHECK-NEXT:    move.l #ptr@GOTOFF, %d0
-; CHECK-NEXT:    move.l %a1, (0,%a0,%d0)
-; CHECK-NEXT:    move.l #src@GOTOFF, %d0
-; CHECK-NEXT:    move.l #dst@GOTOFF, %d1
-; CHECK-NEXT:    move.l (0,%a0,%d0), (0,%a0,%d1)
+; CHECK-NEXT:    move.l (dst@GOTPCREL,%pc), %a0
+; CHECK-NEXT:    move.l (ptr@GOTPCREL,%pc), %a1
+; CHECK-NEXT:    move.l %a0, (%a1)
+; CHECK-NEXT:    move.l (src@GOTPCREL,%pc), %a1
+; CHECK-NEXT:    move.l (%a1), (%a0)
 ; CHECK-NEXT:    rts
 entry:
     store ptr @dst, ptr @ptr
@@ -33,14 +30,11 @@ entry:
 define void @test1() nounwind {
 ; CHECK-LABEL: test1:
 ; CHECK:       ; %bb.0: ; %entry
-; CHECK-NEXT:    lea (_GLOBAL_OFFSET_TABLE_@GOTPCREL,%pc), %a0
-; CHECK-NEXT:    move.l %a0, %a1
-; CHECK-NEXT:    adda.l #dst2@GOTOFF, %a1
-; CHECK-NEXT:    move.l #ptr2@GOTOFF, %d0
-; CHECK-NEXT:    move.l %a1, (0,%a0,%d0)
-; CHECK-NEXT:    move.l #src2@GOTOFF, %d0
-; CHECK-NEXT:    move.l #dst2@GOTOFF, %d1
-; CHECK-NEXT:    move.l (0,%a0,%d0), (0,%a0,%d1)
+; CHECK-NEXT:    move.l (dst2@GOTPCREL,%pc), %a0
+; CHECK-NEXT:    move.l (ptr2@GOTPCREL,%pc), %a1
+; CHECK-NEXT:    move.l %a0, (%a1)
+; CHECK-NEXT:    move.l (src2@GOTPCREL,%pc), %a1
+; CHECK-NEXT:    move.l (%a1), (%a0)
 ; CHECK-NEXT:    rts
 entry:
     store ptr @dst2, ptr @ptr2
@@ -71,13 +65,10 @@ define void @test3() nounwind {
 ; CHECK-LABEL: test3:
 ; CHECK:       ; %bb.0: ; %entry
 ; CHECK-NEXT:    suba.l #4, %sp
-; CHECK-NEXT:    movem.l %a2, (0,%sp) ; 8-byte Folded Spill
-; CHECK-NEXT:    lea (_GLOBAL_OFFSET_TABLE_@GOTPCREL,%pc), %a2
 ; CHECK-NEXT:    jsr (afoo@PLT,%pc)
-; CHECK-NEXT:    move.l #pfoo@GOTOFF, %d0
-; CHECK-NEXT:    move.l %a0, (0,%a2,%d0)
+; CHECK-NEXT:    move.l (pfoo@GOTPCREL,%pc), %a1
+; CHECK-NEXT:    move.l %a0, (%a1)
 ; CHECK-NEXT:    jsr (%a0)
-; CHECK-NEXT:    movem.l (0,%sp), %a2 ; 8-byte Folded Reload
 ; CHECK-NEXT:    adda.l #4, %sp
 ; CHECK-NEXT:    rts
 entry:
@@ -109,14 +100,10 @@ entry:
 define void @test5() nounwind {
 ; CHECK-LABEL: test5:
 ; CHECK:       ; %bb.0: ; %entry
-; CHECK-NEXT:    lea (_GLOBAL_OFFSET_TABLE_@GOTPCREL,%pc), %a0
-; CHECK-NEXT:    move.l %a0, %a1
-; CHECK-NEXT:    adda.l #dst6@GOTOFF, %a1
-; CHECK-NEXT:    move.l #ptr6@GOTOFF, %d0
-; CHECK-NEXT:    move.l %a1, (0,%a0,%d0)
-; CHECK-NEXT:    move.l #src6@GOTOFF, %d0
-; CHECK-NEXT:    move.l #dst6@GOTOFF, %d1
-; CHECK-NEXT:    move.l (0,%a0,%d0), (0,%a0,%d1)
+; CHECK-NEXT:    lea (dst6,%pc), %a0
+; CHECK-NEXT:    lea (ptr6,%pc), %a1
+; CHECK-NEXT:    move.l %a0, (%a1)
+; CHECK-NEXT:    move.l (src6,%pc), (%a0)
 ; CHECK-NEXT:    rts
 entry:
     store ptr @dst6, ptr @ptr6
@@ -133,12 +120,10 @@ define void @test7(i32 %n.u) nounwind {
 ; CHECK-NEXT:    cmpi.l #12, %d0
 ; CHECK-NEXT:    bhi .LBB6_12
 ; CHECK-NEXT:  ; %bb.1: ; %entry
-; CHECK-NEXT:    lea (_GLOBAL_OFFSET_TABLE_@GOTPCREL,%pc), %a0
 ; CHECK-NEXT:    lsl.l #2, %d0
-; CHECK-NEXT:    move.l %a0, %a1
-; CHECK-NEXT:    adda.l #.LJTI6_0@GOTOFF, %a1
+; CHECK-NEXT:    lea (.LJTI6_0,%pc), %a0
 ; CHECK-NEXT:    move.l %a0, %d1
-; CHECK-NEXT:    add.l (0,%a1,%d0), %d1
+; CHECK-NEXT:    add.l (0,%a0,%d0), %d1
 ; CHECK-NEXT:    move.l %d1, %a0
 ; CHECK-NEXT:    jmp (%a0)
 ; CHECK-NEXT:  .LBB6_12: ; %bb2

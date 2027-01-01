@@ -100,14 +100,10 @@ entry:
 define void @test5() nounwind {
 ; CHECK-LABEL: test5:
 ; CHECK:       ; %bb.0: ; %entry
-; CHECK-NEXT:    lea (_GLOBAL_OFFSET_TABLE_@GOTPCREL,%pc), %a0
-; CHECK-NEXT:    move.l %a0, %a1
-; CHECK-NEXT:    adda.l #dst6@GOTOFF, %a1
-; CHECK-NEXT:    move.l #ptr6@GOTOFF, %d0
-; CHECK-NEXT:    move.l %a1, (0,%a0,%d0)
-; CHECK-NEXT:    move.l #src6@GOTOFF, %d0
-; CHECK-NEXT:    move.l #dst6@GOTOFF, %d1
-; CHECK-NEXT:    move.l (0,%a0,%d0), (0,%a0,%d1)
+; CHECK-NEXT:    lea (dst6,%pc), %a0
+; CHECK-NEXT:    lea (ptr6,%pc), %a1
+; CHECK-NEXT:    move.l %a0, (%a1)
+; CHECK-NEXT:    move.l (src6,%pc), (%a0)
 ; CHECK-NEXT:    rts
 entry:
     store ptr @dst6, ptr @ptr6
@@ -124,12 +120,10 @@ define void @test7(i32 %n.u) nounwind {
 ; CHECK-NEXT:    cmpi.l #12, %d0
 ; CHECK-NEXT:    bhi .LBB6_12
 ; CHECK-NEXT:  ; %bb.1: ; %entry
-; CHECK-NEXT:    lea (_GLOBAL_OFFSET_TABLE_@GOTPCREL,%pc), %a0
 ; CHECK-NEXT:    lsl.l #2, %d0
-; CHECK-NEXT:    move.l %a0, %a1
-; CHECK-NEXT:    adda.l #.LJTI6_0@GOTOFF, %a1
+; CHECK-NEXT:    lea (.LJTI6_0,%pc), %a0
 ; CHECK-NEXT:    move.l %a0, %d1
-; CHECK-NEXT:    add.l (0,%a1,%d0), %d1
+; CHECK-NEXT:    add.l (0,%a0,%d0), %d1
 ; CHECK-NEXT:    move.l %d1, %a0
 ; CHECK-NEXT:    jmp (%a0)
 ; CHECK-NEXT:  .LBB6_12: ; %bb2
