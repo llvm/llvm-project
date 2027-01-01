@@ -19,6 +19,9 @@ rel1:
 rel12:
 	jmp _printf
 # rtdyld-check: decode_operand(rel12, 0)[31:0] = (_printf-_main-4-8)
+rel13:
+	jmp _printf+15
+# rtdyld-check: decode_operand(rel13, 0)[31:0] = (_printf+15-next_pc(rel13))[31:0]
 
 	.def _function
 		.scl 2
@@ -61,6 +64,11 @@ rel10:
 rel11:
 # rtdyld-check: *{4}rel11 = string - section_addr(COFF_i386.o, .data) + 1
 	.long string@SECREL32+1			// IMAGE_REL_I386_SECREL
+
+# Test that addends work on symbols outside the object.
+rel14:
+# rtdyld-check: *{4}rel14 = _printf+15
+	.long _printf+15			// IMAGE_REL_I386_DIR32
 
 # We explicitly add padding to put string outside of the 16bit address space
 # (absolute and as an offset from .data), so that relocations involving
