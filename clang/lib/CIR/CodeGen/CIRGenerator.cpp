@@ -77,6 +77,25 @@ bool CIRGenerator::verifyModule() const { return cgm->verifyModule(); }
 
 mlir::ModuleOp CIRGenerator::getModule() const { return cgm->getModule(); }
 
+void CIRGenerator::enableSourceExprTracking() {
+  assert(cgm && "initialize the generator before enabling tracking");
+  cgm->enableSourceExprTracking();
+}
+
+const Expr *CIRGenerator::getSourceExpr(mlir::Operation *op) const {
+  if (!op)
+    return nullptr;
+  return mlir::OpaqueLoc::getUnderlyingLocationOrNull<const Expr *>(
+      op->getLoc());
+}
+
+const Decl *CIRGenerator::getSourceDecl(mlir::Operation *op) const {
+  if (!op)
+    return nullptr;
+  return mlir::OpaqueLoc::getUnderlyingLocationOrNull<const Decl *>(
+      op->getLoc());
+}
+
 const Decl *CIRGenerator::getDeclForMangledName(llvm::StringRef mangledName) {
   GlobalDecl result;
   if (!cgm->lookupRepresentativeDecl(mangledName, result))
