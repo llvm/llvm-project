@@ -1577,7 +1577,6 @@ TEST_F(LibclangParseTest, EvaluateSyntacticInitListExpr) {
   Traverse([&NumInitLists](CXCursor Cursor, CXCursor) {
     if (clang_getCursorKind(Cursor) == CXCursor_InitListExpr) {
       ++NumInitLists;
-      // Must not crash.
       if (CXEvalResult Result = clang_Cursor_Evaluate(Cursor))
         clang_EvalResult_dispose(Result);
     }
