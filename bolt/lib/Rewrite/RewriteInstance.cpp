@@ -2922,6 +2922,11 @@ uint32_t getRelocationSymbol(const ELFObjectFileBase *Obj,
     return getRelocationSymbol(ELF32LE, Rel);
   return getRelocationSymbol(cast<ELF64LEObjectFile>(Obj), Rel);
 }
+
+bool isUndefinedWeak(const SymbolRef &Symbol) {
+  const uint32_t Flags = expectedToOptional(Symbol.getFlags()).value_or(0);
+  return (Flags & SymbolRef::SF_Undefined) && (Flags & SymbolRef::SF_Weak);
+}
 } // anonymous namespace
 
 bool RewriteInstance::analyzeRelocation(
@@ -2931,14 +2936,6 @@ bool RewriteInstance::analyzeRelocation(
   const RelocationHandler &RH = BC->getRelocationHandler();
   if (!RH.isSupported(RType))
     return false;
-
-  auto IsWeakReference = [](const SymbolRef &Symbol) {
-    Expected<uint32_t> SymFlagsOrErr = Symbol.getFlags();
-    if (!SymFlagsOrErr)
-      return false;
-    return (*SymFlagsOrErr & SymbolRef::SF_Undefined) &&
-           (*SymFlagsOrErr & SymbolRef::SF_Weak);
-  };
 
   const bool IsAArch64 = BC->isAArch64();
   const bool IsRISCV = BC->isRISCV();
@@ -2976,7 +2973,7 @@ bool RewriteInstance::analyzeRelocation(
     const bool IsRISCVIFuncPLT =
         IsRISCV && RType == ELF::R_RISCV_CALL_PLT &&
         ELFSymbolRef(Symbol).getELFType() == ELF::STT_GNU_IFUNC;
-    if ((!SymbolAddress || IsRISCVIFuncPLT) && !IsWeakReference(Symbol) &&
+    if ((!SymbolAddress || IsRISCVIFuncPLT) && !isUndefinedWeak(Symbol) &&
         (IsAArch64 || IsRISCV)) {
       const BinaryData *BD = BC->getPLTBinaryDataByName(SymbolName);
       SymbolAddress = BD ? BD->getAddress() : 0;
@@ -3466,6 +3463,17 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
       ContainingBF->addRelocation(Rel.getOffset(), ReferencedSymbol,
                                   Relocation::getType(Rel), 0,
                                   cantFail(Symbol.getValue()));
+      return;
+    } else if (BC->isRISCV() && ContainingBF && BC->HasFixedLoadAddress &&
+               RType == ELF::R_RISCV_PCREL_HI20 && !SymbolName.empty() &&
+               isUndefinedWeak(Symbol) &&
+               !BC->getPLTBinaryDataByName(SymbolName)) {
+      // A direct reference to an undefined weak symbol can resolve to zero.
+      // Keep the AUIPC symbolic so its PCREL_LO12 users still have a matching
+      // high relocation after the function moves.
+      MCSymbol *Target = BC->getOrCreateUndefinedGlobalSymbol(SymbolName);
+      ContainingBF->addRelocation(Rel.getOffset(), Target, RType, Addend,
+                                  ExtractedValue);
       return;
     }
   }
