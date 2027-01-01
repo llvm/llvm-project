@@ -752,8 +752,15 @@ void AArch64FrameLowering::resetCFIToInitialState(
 static MCRegister getRegisterOrZero(MCRegister Reg, bool HasSVE) {
   switch (Reg.id()) {
   default:
-    // The called routine is expected to preserve r19-r28
-    // r29 and r30 are used as frame pointer and link register resp.
+    llvm_unreachable("Unexpected register");
+
+  // r29 and r30 are used as frame pointer and link register resp.
+  // W29, W30, and LR are not in FIXED_REGS and can reach here under calling
+  // conventions with empty callee-saved register lists (e.g. GHC).
+  case AArch64::W29:
+  case AArch64::FP:
+  case AArch64::W30:
+  case AArch64::LR:
     return 0;
 
     // GPRs
@@ -780,9 +787,19 @@ static MCRegister getRegisterOrZero(MCRegister Reg, bool HasSVE) {
   CASE(16);
   CASE(17);
   CASE(18);
+  CASE(19);
+  CASE(20);
+  CASE(21);
+  CASE(22);
+  CASE(23);
+  CASE(24);
+  CASE(25);
+  CASE(26);
+  CASE(27);
+  CASE(28);
 #undef CASE
 
-    // FPRs
+  // FPRs
 #define CASE(n)                                                                \
   case AArch64::B##n:                                                          \
   case AArch64::H##n:                                                          \
