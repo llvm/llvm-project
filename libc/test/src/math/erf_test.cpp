@@ -17,6 +17,7 @@
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/erf_double_eval.h"
 #include "src/__support/math/erf_double_eval_fast.h"
+#include "src/__support/math/erf_double_eval_small.h"
 #include "src/math/erf.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
@@ -45,6 +46,10 @@ LIBC_NOINLINE double erf_double_eval(double x) {
 
 LIBC_NOINLINE double erf_double_eval_fast(double x) {
   return LIBC_NAMESPACE::math::double_eval_fast::erf(x);
+}
+
+LIBC_NOINLINE double erf_double_eval_small(double x) {
+  return LIBC_NAMESPACE::math::double_eval_small::erf(x);
 }
 
 class ErfTest : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -94,6 +99,8 @@ public:
         0x3ff0'0000'0000'0000ULL, // 1.0
         0x3ff0'0000'0000'0001ULL, // 1.0 + 1 ulp
         0x3ff7'dc22'6b8a'97e0ULL, // ~1.491
+        0x3fff'eb85'1eb8'51ecULL, // ~1.995 (double_eval_small interval
+                                  // boundary)
         0x4002'3d62'1672'7a52ULL, // ~2.28
         0x4010'45f3'06dc'9c88ULL, // ~4.068
         0x4017'afb4'8dc9'6626ULL, // 0x1.7afb48dc96626p+2 (last < 1 in RN)
@@ -213,6 +220,10 @@ LIST_ERF_TESTS(DoubleEval, erf_double_eval,
                /*dir_ulp_tolerance=*/0.5,
                /*all_rounding=*/ALL_ROUNDING);
 LIST_ERF_TESTS(DoubleEvalFast, erf_double_eval_fast,
+               /*ulp_tolerance=*/1.0,
+               /*dir_ulp_tolerance=*/2.0,
+               /*all_rounding=*/ALL_ROUNDING);
+LIST_ERF_TESTS(DoubleEvalSmall, erf_double_eval_small,
                /*ulp_tolerance=*/1.0,
                /*dir_ulp_tolerance=*/2.0,
                /*all_rounding=*/ALL_ROUNDING);

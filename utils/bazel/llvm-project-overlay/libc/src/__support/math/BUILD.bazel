@@ -3769,11 +3769,28 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "erf_double_eval_small",
+    hdrs = ["erf_double_eval_small.h"],
+    deps = [
+        ":erf_utils",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:polyeval",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
     name = "erf",
     hdrs = ["erf.h"],
     deps = [
         ":erf_double_eval",
         ":erf_double_eval_fast",
+        ":erf_double_eval_small",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
     ],
