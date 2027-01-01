@@ -30,6 +30,7 @@ if(MLIR_INCLUDE_TESTS)
     MLIRNVGPUTestPasses
     MLIROpenACCTestPasses
     MLIRPtrTestPasses
+    MLIRRegionBranchOpInterfaceTestPasses
     MLIRSCFTestPasses
     MLIRShapeTestPasses
     MLIRSPIRVTestPasses

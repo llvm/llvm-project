@@ -269,6 +269,12 @@ private:
   llvm::PointerUnion<Region *, Operation *> successor;
 };
 
+/// Append successors of a terminator that propagate through `op` to a proper
+/// ancestor. Return true if any successors were appended.
+bool appendPropagatedRegionSuccessors(
+    RegionBranchTerminatorOpInterface terminator, Operation *op,
+    SmallVectorImpl<RegionSuccessor> &successors);
+
 /// This class represents a point being branched from in the methods of the
 /// `RegionBranchOpInterface`.
 /// One can branch from one of two kinds of places:
@@ -469,6 +475,41 @@ inline llvm::raw_ostream &operator<<(llvm::raw_ostream &os,
                            OpPrintingFlags().skipRegions())
             << ">";
 }
+
+/// Append the successors for a region-exit terminator at `point`. Leave
+/// `successors` unchanged if `point` is the parent point or its terminator does
+/// not implement `RegionExitTerminatorOpInterface`.
+///
+/// When the terminator can target `receiver`, use `ownSuccessor` to get the
+/// destination owned by `receiver`. When the terminator is directly in one of
+/// `receiver`'s regions, also ask each targeted ancestor for its destination.
+/// For a more deeply nested terminator, append only the destination owned by
+/// `receiver`.
+///
+/// For example, consider an `scf.break` inside an inner `scf.loop` that targets
+/// the outer loop:
+///
+/// ```mlir
+/// scf.loop token(%outer) {
+///   scf.loop token(%inner) {
+///     scf.break [%outer]
+///   }
+///   scf.continue [%outer]
+/// }
+/// ```
+///
+/// For the inner loop, the break is an immediate terminator and targets only
+/// the outer loop. The inner loop asks the outer loop for the edge from the
+/// break to the continuation after the outer loop, bypassing the `scf.continue`
+/// in the outer loop body. `ownSuccessor` alone would leave the inner loop's
+/// query without that edge. For the outer loop, the break is a nested
+/// predecessor, so `ownSuccessor` supplies the same destination directly.
+/// A `scf.break [%inner]` at the same point would use the inner loop's
+/// `ownSuccessor` to reach the `scf.continue` after the inner loop.
+void appendRegionExitSuccessors(
+    RegionBranchOpInterface receiver, RegionBranchPoint point,
+    SmallVectorImpl<RegionSuccessor> &successors,
+    llvm::function_ref<RegionSuccessor(Operation *)> ownSuccessor);
 } // namespace mlir
 
 #endif // MLIR_INTERFACES_CONTROLFLOWINTERFACES_H
