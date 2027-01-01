@@ -15,14 +15,13 @@
 #define LLVM_TARGETPARSER_RISCVTARGETPARSER_H
 
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
 namespace llvm {
-
-class Triple;
 
 namespace RISCV {
 
@@ -53,7 +52,7 @@ struct ParserError : public ErrorInfo<ParserError, StringError> {
   using ErrorInfo<ParserError, StringError>::ErrorInfo;
   explicit ParserError(const Twine &S)
       : ErrorInfo(S, inconvertibleErrorCode()) {}
-  static char ID;
+  LLVM_ABI static char ID;
 };
 
 /// Warnings encountered during parsing.
@@ -61,7 +60,7 @@ struct ParserWarning : public ErrorInfo<ParserWarning, StringError> {
   using ErrorInfo<ParserWarning, StringError>::ErrorInfo;
   explicit ParserWarning(const Twine &S)
       : ErrorInfo(S, inconvertibleErrorCode()) {}
-  static char ID;
+  LLVM_ABI static char ID;
 };
 
 // We use 64 bits as the known part in the scalable vector types.
@@ -95,6 +94,23 @@ LLVM_ABI StringRef getCPUNameFromCPUModel(const CPUModel &Model);
 
 } // namespace RISCV
 
+namespace RISCVCFI {
+enum class ZicfilpLabelSchemeKind {
+  Invalid,
+  Unlabeled,
+  FuncSig,
+};
+
+// See clang::getCFBranchLabelSchemeFlagVal() for possible CFBranchLabelScheme.
+inline ZicfilpLabelSchemeKind
+getZicfilpLabelScheme(const StringRef CFBranchLabelScheme) {
+  return StringSwitch<ZicfilpLabelSchemeKind>(CFBranchLabelScheme)
+      .Case("unlabeled", ZicfilpLabelSchemeKind::Unlabeled)
+      .Case("func-sig", ZicfilpLabelSchemeKind::FuncSig)
+      .Default(ZicfilpLabelSchemeKind::Invalid);
+}
+} // namespace RISCVCFI
+
 namespace RISCVVType {
 enum VLMUL : uint8_t {
   LMUL_1 = 0,
@@ -127,6 +143,35 @@ LLVM_ABI unsigned encodeVTYPE(VLMUL VLMUL, unsigned SEW, bool TailAgnostic,
                               bool MaskAgnostic, bool AltFmt = false);
 
 LLVM_ABI unsigned encodeXSfmmVType(unsigned SEW, unsigned Widen, bool AltFmt);
+
+namespace IME {
+inline static bool isValidLambda(unsigned Lambda) {
+  return Lambda == 0 || (isPowerOf2_32(Lambda) && Lambda <= 64);
+}
+
+LLVM_ABI unsigned encodeLambda(unsigned Lambda);
+
+LLVM_ABI std::optional<unsigned> decodeLambda(unsigned Encoding);
+
+LLVM_ABI uint64_t getVTypeFieldsMask(unsigned XLen);
+
+LLVM_ABI uint64_t encodeVTypeFields(unsigned XLen, unsigned Lambda,
+                                    bool AltFmtA, bool AltFmtB,
+                                    bool BlockSize16);
+
+LLVM_ABI uint64_t addVTypeFields(uint64_t VType, unsigned XLen, unsigned Lambda,
+                                 bool AltFmtA, bool AltFmtB, bool BlockSize16);
+
+LLVM_ABI unsigned getLambdaEncoding(uint64_t VType, unsigned XLen);
+
+LLVM_ABI std::optional<unsigned> getLambda(uint64_t VType, unsigned XLen);
+
+LLVM_ABI bool isAltFmtA(uint64_t VType, unsigned XLen);
+
+LLVM_ABI bool isAltFmtB(uint64_t VType, unsigned XLen);
+
+LLVM_ABI bool isBlockSize16(uint64_t VType, unsigned XLen);
+} // namespace IME
 
 inline static VLMUL getVLMUL(unsigned VType) {
   unsigned VLMul = VType & 0x7;
@@ -174,16 +219,22 @@ inline static unsigned getXSfmmWiden(unsigned VType) {
   return 1 << (TWiden - 1);
 }
 
-static inline bool isValidXSfmmVType(unsigned VTypeI) {
-  return (VTypeI & ~0x738) == 0 && RISCVVType::hasXSfmmWiden(VTypeI) &&
-         RISCVVType::getSEW(VTypeI) * RISCVVType::getXSfmmWiden(VTypeI) <= 64;
-}
-
 inline static bool isTailAgnostic(unsigned VType) { return VType & 0x40; }
 
 inline static bool isMaskAgnostic(unsigned VType) { return VType & 0x80; }
 
 inline static bool isAltFmt(unsigned VType) { return VType & 0x100; }
+
+inline static bool isValidVType(unsigned VType) {
+  return getSEW(VType) <= 64 && getVLMUL(VType) != LMUL_RESERVED &&
+         (!isAltFmt(VType) || getSEW(VType) < 32);
+}
+
+static inline bool isValidXSfmmVType(unsigned VTypeI) {
+  return (VTypeI & ~0x738) == 0 && RISCVVType::hasXSfmmWiden(VTypeI) &&
+         RISCVVType::getSEW(VTypeI) * RISCVVType::getXSfmmWiden(VTypeI) <= 64 &&
+         isValidVType(VTypeI);
+}
 
 LLVM_ABI void printVType(unsigned VType, raw_ostream &OS);
 

@@ -48,8 +48,6 @@ private:
                                   GISelChangeObserver &Observer) const;
   bool legalizeBitfieldExtract(MachineInstr &MI, MachineRegisterInfo &MRI,
                                LegalizerHelper &Helper) const;
-  bool legalizeRotate(MachineInstr &MI, MachineRegisterInfo &MRI,
-                      LegalizerHelper &Helper) const;
   bool legalizeICMP(MachineInstr &MI, MachineRegisterInfo &MRI,
                     MachineIRBuilder &MIRBuilder) const;
   bool legalizeFunnelShift(MachineInstr &MI, MachineRegisterInfo &MRI,
@@ -67,8 +65,16 @@ private:
   bool legalizeDynStackAlloc(MachineInstr &MI, LegalizerHelper &Helper) const;
   bool legalizePrefetch(MachineInstr &MI, LegalizerHelper &Helper) const;
   bool legalizeBitcast(MachineInstr &MI, LegalizerHelper &Helper) const;
+  bool legalizeConcatVectors(MachineInstr &MI, MachineRegisterInfo &MRI,
+                             MachineIRBuilder &MIRBuilder) const;
   bool legalizeFptrunc(MachineInstr &MI, MachineIRBuilder &MIRBuilder,
                        MachineRegisterInfo &MRI) const;
+  bool legalizeGetRounding(MachineInstr &MI, MachineIRBuilder &MIRBuilder,
+                           MachineRegisterInfo &MRI,
+                           LegalizerHelper &Helper) const;
+  bool legalizeSetRounding(MachineInstr &MI, MachineIRBuilder &MIRBuilder,
+                           MachineRegisterInfo &MRI,
+                           LegalizerHelper &Helper) const;
   const AArch64Subtarget *ST;
 };
 } // End llvm namespace.

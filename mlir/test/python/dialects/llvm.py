@@ -202,14 +202,12 @@ def testIntrinsics():
 @constructAndPrintInModule
 def testTranslateToLLVMIR():
     with Context(), Location.unknown():
-        module = Module.parse(
-            """\
+        module = Module.parse("""\
             llvm.func @add(%arg0: i64, %arg1: i64) -> i64 { 
                %0 = llvm.add %arg0, %arg1  : i64 
                llvm.return %0 : i64 
             }
-        """
-        )
+        """)
         # CHECK: define i64 @add(i64 %0, i64 %1) {
         # CHECK:   %3 = add i64 %0, %1
         # CHECK:   ret i64 %3
@@ -232,11 +230,11 @@ def testMetadataAttrs():
     # CHECK: #llvm.md_const<42 : i32>
     print(md_const)
 
-    # MDFuncAttr
-    md_func = llvm.MDFuncAttr.get("my_kernel")
-    # CHECK: #llvm.md_func<@my_kernel>
-    print(md_func)
-    assert md_func.name == "my_kernel"
+    # MDGlobalValueAttr
+    md_global_value = llvm.MDGlobalValueAttr.get("my_kernel")
+    # CHECK: #llvm.md_global_value<@my_kernel>
+    print(md_global_value)
+    assert md_global_value.name == "my_kernel"
 
     # MDNodeAttr - empty
     md_empty = llvm.MDNodeAttr.get([])
@@ -326,7 +324,7 @@ def testNamedMetadata():
             [
                 llvm.MDNodeAttr.get(
                     [
-                        llvm.MDFuncAttr.get("my_kernel"),
+                        llvm.MDGlobalValueAttr.get("my_kernel"),
                         llvm.MDNodeAttr.get([]),
                         buf0,
                     ]
@@ -336,7 +334,7 @@ def testNamedMetadata():
     )
     # CHECK:       llvm.named_metadata "foo.kernel" [
     # CHECK-SAME:  #llvm.md_node<
-    # CHECK-SAME:      #llvm.md_func<@my_kernel>,
+    # CHECK-SAME:      #llvm.md_global_value<@my_kernel>,
     # CHECK-SAME:      #llvm.md_node<>,
     # CHECK-SAME:      #llvm.md_node<
     # CHECK-SAME:          #llvm.md_const<0 : i32>,

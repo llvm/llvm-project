@@ -2,7 +2,7 @@
 // typecast DAG with zero arguements, leading to llvm-tblgen crash.
 // This test will check if the error is gracefully handled without any crash.
  
-// RUN: not llvm-tblgen -gen-dag-isel -I %p/../../include %s 2>&1 | FileCheck %s
+// RUN: not llvm-tblgen -gen-dag-isel -I %llvm_include %s 2>&1 | FileCheck %s
 
 include "llvm/Target/Target.td"
 
@@ -41,7 +41,7 @@ def MY_LOAD : TestInstruction {
 }
 
 // CHECK: [[@LINE+2]]:1: error: {{.*}} Type cast only takes one operand!
-// CHECK: [[@LINE+1]]:1: error: {{.*}} cannot update node type from unknown operand!
+// CHECK: [[@LINE+1]]:1: error: {{.*}} was provided 2 operands but expected only 1!
 def : Pat<
   (i64 (load (iPTR:$src))),
   (MY_LOAD $val, $src)

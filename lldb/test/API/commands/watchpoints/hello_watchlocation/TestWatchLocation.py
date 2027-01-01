@@ -2,7 +2,6 @@
 Test lldb watchpoint that uses '-s size' to watch a pointed location with size.
 """
 
-
 import re
 import lldb
 from lldbsuite.test.decorators import *
@@ -10,6 +9,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@requireThreadSupport
 class HelloWatchLocationTestCase(TestBase):
     SHARED_BUILD_TESTCASE = False
     NO_DEBUG_INFO_TESTCASE = True

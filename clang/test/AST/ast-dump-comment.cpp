@@ -41,6 +41,7 @@ int Test_BlockCommandComment_WithArgs();
 
 /// \param Aaa xxx
 /// \param [in,out] Bbb yyy
+/// \param Ccc: zzz
 void Test_ParamCommandComment(int Aaa, int Bbb);
 // CHECK:      FunctionDecl{{.*}}Test_ParamCommandComment
 // CHECK:        ParamCommandComment{{.*}} [in] implicitly Param="Aaa" ParamIndex=0
@@ -49,6 +50,9 @@ void Test_ParamCommandComment(int Aaa, int Bbb);
 // CHECK:        ParamCommandComment{{.*}} [in,out] explicitly Param="Bbb" ParamIndex=1
 // CHECK-NEXT:     ParagraphComment
 // CHECK-NEXT:       TextComment{{.*}} Text=" yyy"
+// CHECK:        ParamCommandComment{{.*}} [in] implicitly Param="Ccc"
+// CHECK-NEXT:     ParagraphComment
+// CHECK-NEXT:       TextComment{{.*}} Text=" zzz"
 
 /// \tparam Aaa xxx
 template <typename Aaa> class Test_TParamCommandComment;
@@ -179,3 +183,44 @@ int Test_AdditionalHTMLTags(int Aaa);
 // CHECK-NEXT:   TextComment{{.*}} Text="Figure 1"
 // CHECK-NEXT:   HTMLEndTagComment{{.*}} Name="figcaption"
 // CHECK:        HTMLEndTagComment{{.*}} Name="figure"
+
+enum Test_EnumComments {
+  /// Doc A.
+  Test_EnumA,
+  /* Not a doc comment. */
+  Test_EnumB,
+  /// Doc C with a comma,
+  Test_EnumC,
+  /// Doc D.
+  Test_EnumD,
+  Test_EnumE
+};
+// CHECK:      EnumConstantDecl{{.*}} Test_EnumA 'Test_EnumComments'
+// CHECK-NEXT:   FullComment
+// CHECK-NEXT:     ParagraphComment
+// CHECK-NEXT:       TextComment{{.*}} Text=" Doc A."
+// CHECK-NEXT: EnumConstantDecl{{.*}} Test_EnumB 'Test_EnumComments'
+// CHECK-NEXT: EnumConstantDecl{{.*}} Test_EnumC 'Test_EnumComments'
+// CHECK-NEXT:   FullComment
+// CHECK-NEXT:     ParagraphComment
+// CHECK-NEXT:       TextComment{{.*}} Text=" Doc C with a comma,"
+// CHECK-NEXT: EnumConstantDecl{{.*}} Test_EnumD 'Test_EnumComments'
+// CHECK-NEXT:   FullComment
+// CHECK-NEXT:     ParagraphComment
+// CHECK-NEXT:       TextComment{{.*}} Text=" Doc D."
+// CHECK-NEXT: EnumConstantDecl{{.*}} Test_EnumE 'Test_EnumComments'
+
+// Currently modeled as a VerbatimBlockComment in CommentCommands.td.
+/// \internal
+/// Aaa
+/// \endinternal
+void Test_InternalBlockCommand();
+// CHECK:      FunctionDecl{{.*}}Test_InternalBlockCommand 'void ()'
+// CHECK:        VerbatimBlockComment{{.*}} Name="internal" CloseName="endinternal"
+// CHECK-NEXT:     VerbatimBlockLineComment{{.*}} Text=" Aaa"
+
+/// @internal implementation of copy operation
+void Test_InternalCommand();
+// CHECK:      FunctionDecl{{.*}}Test_InternalCommand 'void ()'
+// CHECK:        VerbatimBlockComment{{.*}} Name="internal" CloseName=""
+// CHECK-NEXT:     VerbatimBlockLineComment{{.*}} Text=" implementation of copy operation"

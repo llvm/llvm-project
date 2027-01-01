@@ -21,6 +21,7 @@
 #include "MCTargetDesc/M68kInstPrinter.h"
 #include "TargetInfo/M68kTargetInfo.h"
 
+#include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/MC/TargetRegistry.h"
 
 using namespace llvm;
@@ -38,9 +39,12 @@ void M68kAsmPrinter::printOperand(const MachineInstr *MI, int OpNum,
                                   raw_ostream &OS) {
   const MachineOperand &MO = MI->getOperand(OpNum);
   switch (MO.getType()) {
-  case MachineOperand::MO_Register:
-    OS << "%" << M68kInstPrinter::getRegisterName(MO.getReg());
+  case MachineOperand::MO_Register: {
+    Register Reg = MO.getReg();
+    if (Reg.isValid())
+      OS << "%" << M68kInstPrinter::getRegisterName(Reg);
     break;
+  }
   case MachineOperand::MO_Immediate:
     OS << '#' << MO.getImm();
     break;
@@ -87,6 +91,16 @@ void M68kAsmPrinter::printDisp(const MachineInstr *MI, unsigned opNum,
   // Displacement is relocatable, so we're pretty permissive about what
   // can be put here.
   printOperand(MI, opNum, O);
+}
+
+void M68kAsmPrinter::printScale(const MachineInstr *MI, unsigned opNum,
+                                raw_ostream &O) {
+  const MachineOperand &Op = MI->getOperand(opNum);
+  // Scale has to be an immediate.
+  unsigned Scale = Op.getImm();
+  // We only print it out when it's larger than 1
+  if (Scale > 1)
+    O << "*" << Scale;
 }
 
 void M68kAsmPrinter::printAbsMem(const MachineInstr *MI, unsigned OpNum,
@@ -198,4 +212,34 @@ INITIALIZE_PASS(M68kAsmPrinter, "m68k-asm-printer", "M68k Assembly Printer",
 
 extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeM68kAsmPrinter() {
   RegisterAsmPrinter<M68kAsmPrinter> X(getTheM68kTarget());
+}
+
+PreservedAnalyses M68kAsmPrinterBeginPass::run(Module &M,
+                                               ModuleAnalysisManager &MAM) {
+  M68kAsmPrinter &AsmPrinter = static_cast<M68kAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doInitialization(M);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses
+M68kAsmPrinterPass::run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM) {
+  M68kAsmPrinter &AsmPrinter = static_cast<M68kAsmPrinter &>(
+      MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
+          .getCachedResult<AsmPrinterAnalysis>(*MF.getFunction().getParent())
+          ->getPrinter());
+  setupMachineFunctionAsmPrinter(MFAM, MF, AsmPrinter);
+  AsmPrinter.runOnMachineFunction(MF);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses M68kAsmPrinterEndPass::run(Module &M,
+                                             ModuleAnalysisManager &MAM) {
+  M68kAsmPrinter &AsmPrinter = static_cast<M68kAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doFinalization(M);
+  return PreservedAnalyses::all();
 }

@@ -12,16 +12,11 @@
 #include "llvm/MC/MCAsmInfo.h"
 
 namespace llvm {
+class Triple;
 
-class MCAsmInfoELF : public MCAsmInfo {
-  virtual void anchor();
-  MCSection *getStackSection(MCContext &Ctx, bool Exec) const override;
-  void printSwitchToSection(const MCSection &, uint32_t, const Triple &,
-                            raw_ostream &) const final;
-  bool useCodeAlign(const MCSection &Sec) const final;
-
+class LLVM_ABI MCAsmInfoELF : public MCAsmInfo {
 protected:
-  MCAsmInfoELF();
+  MCAsmInfoELF(const Triple &TT, const MCTargetOptions &Options);
 };
 
 } // end namespace llvm

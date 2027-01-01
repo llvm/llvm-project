@@ -15,12 +15,28 @@
 // RUN: FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST16 %s < %t.opt
 // RUN: FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST17 %s < %t.opt
 // RUN: FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-FORCE-EMIT %s < %t.vtable
+// TEST2 stays classic-only: CIR emits the typeinfo name before the typeinfo.
+// FORCE-EMIT stays classic-only: strict vtable pointers for vbases are NYI in CIR.
+// RUN: %if cir-enabled %{ %clang_cc1 %s -I%S -triple=x86_64-apple-darwin10 -std=c++98 -fclangir -emit-llvm -o %t.cir %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST1 %s < %t.cir %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST5 %s < %t.cir %}
+// RUN: %if cir-enabled %{ %clang_cc1 %s -I%S -triple=x86_64-apple-darwin10 -std=c++98 -O2 -disable-llvm-passes -fclangir -emit-llvm -o %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST8 %s < %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST9 %s < %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST10 %s < %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST11 %s < %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST12 %s < %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST13 %s < %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST14 %s < %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST15 %s < %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST16 %s < %t.cir.opt %}
+// RUN: %if cir-enabled %{ FileCheck -allow-deprecated-dag-overlap --check-prefix=CHECK-TEST17 %s < %t.cir.opt %}
 
 
 #include <typeinfo>
 
-// CHECK-TEST1: @_ZTVN5Test11AE = external unnamed_addr constant
-// CHECK-FORCE-EMIT-DAG: @_ZTVN5Test11AE = available_externally unnamed_addr constant
+// CHECK-TEST1: @_ZTVN5Test11AE = external constant
+// CHECK-FORCE-EMIT-DAG: @_ZTVN5Test11AE = available_externally constant
 namespace Test1 {
 
 struct A {
@@ -51,7 +67,7 @@ void g() {
 
 // CHECK-TEST2: @_ZTIN5Test21AE ={{.*}} constant
 // CHECK-TEST2: @_ZTSN5Test21AE ={{.*}} constant
-// CHECK-TEST2: @_ZTVN5Test21AE ={{.*}} unnamed_addr constant
+// CHECK-TEST2: @_ZTVN5Test21AE ={{.*}}constant
 namespace Test2 {
   struct A {
     virtual void f();
@@ -169,7 +185,7 @@ struct c28 : virtual c11{
 }
 
 namespace Test8 {
-// CHECK-TEST8: @_ZTVN5Test81YE = available_externally unnamed_addr constant
+// CHECK-TEST8: @_ZTVN5Test81YE = available_externally constant
 // vtable for X is not generated because there are no stores here
 struct X {
   X();
@@ -192,8 +208,8 @@ void f() {
 namespace Test9 {
 // All virtual functions are outline, so we can assume that it will
 // be generated in translation unit where foo is defined.
-// CHECK-TEST9-DAG: @_ZTVN5Test91AE = available_externally unnamed_addr constant
-// CHECK-TEST9-DAG: @_ZTVN5Test91BE = available_externally unnamed_addr constant
+// CHECK-TEST9-DAG: @_ZTVN5Test91AE = available_externally constant
+// CHECK-TEST9-DAG: @_ZTVN5Test91BE = available_externally constant
 struct A {
   virtual void foo();
   virtual void bar();
@@ -216,8 +232,8 @@ void g() {
 namespace Test10 {
 
 // because A's key function is defined here, vtable is generated in this TU
-// CHECK-TEST10-DAG: @_ZTVN6Test101AE ={{.*}} unnamed_addr constant
-// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test101AE ={{.*}} unnamed_addr constant
+// CHECK-TEST10-DAG: @_ZTVN6Test101AE ={{.*}}constant
+// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test101AE ={{.*}}constant
 struct A {
   virtual void foo();
   virtual void bar();
@@ -233,7 +249,7 @@ struct D : A {
 inline void D::bar() {}
 
 // Because B has outline all virtual functions, we can refer to them.
-// CHECK-TEST10-DAG: @_ZTVN6Test101BE = available_externally unnamed_addr constant
+// CHECK-TEST10-DAG: @_ZTVN6Test101BE = available_externally constant
 struct B : A {
   void foo();
   void bar();
@@ -242,8 +258,8 @@ struct B : A {
 // C's key function (car) is outline, but C has inline virtual function so we
 // can't guarantee that we will be able to refer to bar from name
 // so (at the moment) we can't emit vtable available_externally.
-// CHECK-TEST10-DAG: @_ZTVN6Test101CE = external unnamed_addr constant
-// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test101CE = available_externally unnamed_addr constant
+// CHECK-TEST10-DAG: @_ZTVN6Test101CE = external constant
+// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test101CE = available_externally constant
 struct C : A {
   void bar() {}               // defined in body - not key function
   virtual inline void gar();  // inline in body - not key function
@@ -252,7 +268,7 @@ struct C : A {
 
 // Inline definition outside body, so we can't emit vtable available_externally
 // (see previous).
-// CHECK-TEST10-DAG: @_ZTVN6Test101FE = external unnamed_addr constant
+// CHECK-TEST10-DAG: @_ZTVN6Test101FE = external constant
 struct F : A {
   void foo();
   virtual void cat();         // inline outside body
@@ -290,13 +306,13 @@ void g() {
 namespace Test11 {
 struct D;
 // Can emit C's vtable available_externally.
-// CHECK-TEST11: @_ZTVN6Test111CE = available_externally unnamed_addr constant
+// CHECK-TEST11: @_ZTVN6Test111CE = available_externally constant
 struct C {
   virtual D& operator=(const D&);
 };
 
 // Can emit D's vtable available_externally.
-// CHECK-TEST11: @_ZTVN6Test111DE = available_externally unnamed_addr constant
+// CHECK-TEST11: @_ZTVN6Test111DE = available_externally constant
 struct D : C {
   virtual void key();
 };
@@ -317,14 +333,14 @@ void g() {
 
 namespace Test12 {
 
-// CHECK-TEST12: @_ZTVN6Test121AE = external unnamed_addr constant
-// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test121AE = available_externally unnamed_addr constant
+// CHECK-TEST12: @_ZTVN6Test121AE = external constant
+// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test121AE = available_externally constant
 struct A {
   virtual void foo();
   virtual ~A() {}
 };
-// CHECK-TEST12: @_ZTVN6Test121BE = external unnamed_addr constant
-// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test121BE = available_externally unnamed_addr constant
+// CHECK-TEST12: @_ZTVN6Test121BE = external constant
+// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test121BE = available_externally constant
 struct B : A {
   void foo();
 };
@@ -339,10 +355,10 @@ void g() {
 
 namespace Test13 {
 
-// CHECK-TEST13-DAG: @_ZTVN6Test131AE = available_externally unnamed_addr constant
-// CHECK-TEST13-DAG: @_ZTVN6Test131BE = external unnamed_addr constant
-// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test131AE = available_externally unnamed_addr constant
-// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test131BE = available_externally unnamed_addr constant
+// CHECK-TEST13-DAG: @_ZTVN6Test131AE = available_externally constant
+// CHECK-TEST13-DAG: @_ZTVN6Test131BE = external constant
+// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test131AE = available_externally constant
+// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test131BE = available_externally constant
 
 struct A {
   virtual ~A();
@@ -360,7 +376,7 @@ void g() {
 
 namespace Test14 {
 
-// CHECK-TEST14: @_ZTVN6Test141AE = available_externally unnamed_addr constant
+// CHECK-TEST14: @_ZTVN6Test141AE = available_externally constant
 struct A {
   virtual void f();
   void operator delete(void *);
@@ -376,7 +392,7 @@ void g() {
 namespace Test15 {
 // In this test D's vtable has two slots for function f(), but uses only one,
 // so the second slot is set to null.
-// CHECK-TEST15: @_ZTVN6Test151DE = available_externally unnamed_addr constant
+// CHECK-TEST15: @_ZTVN6Test151DE = available_externally constant
 struct A { virtual void f() {} };
 struct B : virtual A {};
 struct C : virtual A {};
@@ -394,9 +410,9 @@ void test() {
 namespace Test16 {
 // S has virtual method that is hidden, because of it we can't
 // generate available_externally vtable for it.
-// CHECK-TEST16-DAG: @_ZTVN6Test161SE = external unnamed_addr constant
+// CHECK-TEST16-DAG: @_ZTVN6Test161SE = external constant
 // CHECK-TEST16-DAG: @_ZTVN6Test162S2E = available_externally
-// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test161SE = external unnamed_addr constant
+// CHECK-FORCE-EMIT-DAG: @_ZTVN6Test161SE = external constant
 // CHECK-FORCE-EMIT-DAG: @_ZTVN6Test162S2E = available_externally
 
 struct S {

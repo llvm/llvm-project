@@ -341,13 +341,13 @@ let hasSideEffects = 0, mayLoad = 1, mayStore = 0 in {
 // unit-stride load vd, (rs1), vm
 class VUnitStrideLoad<RISCVWidth width, string opcodestr>
     : RVInstVLU<0b000, width, LUMOPUnitStride,
-                (outs VR:$vd), (ins GPRMemZeroOffset:$rs1, VMaskOp:$vm),
+                (outs VR:$vd), (ins BasePtrZeroOffset:$rs1, VMaskOp:$vm),
                 opcodestr, "$vd, $rs1$vm">;
 
 // unit-stride whole register load vl<nf>r.v vd, (rs1)
 class VWholeLoad<int lmul, RISCVWidth width, string opcodestr, RegisterClass VRC>
     : RVInstVLU<!sub(lmul, 1), width, LUMOPUnitStrideWholeReg, (outs VRC:$vd),
-                (ins GPRMemZeroOffset:$rs1),
+                (ins BasePtrZeroOffset:$rs1),
                 opcodestr, "$vd, $rs1"> {
   assert !and(!ge(lmul, 1), !le(lmul, 8)), "lmul must be 1-8";
 
@@ -360,7 +360,7 @@ class VWholeLoad<int lmul, RISCVWidth width, string opcodestr, RegisterClass VRC
 // unit-stride mask load vd, (rs1)
 class VUnitStrideMaskLoad<string opcodestr>
     : RVInstVLU<0b000, LSWidth8, LUMOPUnitStrideMask, (outs VR:$vd),
-                (ins GPRMemZeroOffset:$rs1), opcodestr, "$vd, $rs1"> {
+                (ins BasePtrZeroOffset:$rs1), opcodestr, "$vd, $rs1"> {
   let vm = 1;
 
   let VMConstraint = false;
@@ -369,25 +369,25 @@ class VUnitStrideMaskLoad<string opcodestr>
 // unit-stride fault-only-first load vd, (rs1), vm
 class VUnitStrideLoadFF<RISCVWidth width, string opcodestr>
     : RVInstVLU<0b000, width, LUMOPUnitStrideFF, (outs VR:$vd),
-                (ins GPRMemZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
+                (ins BasePtrZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
                 "$vd, $rs1$vm">;
 
 // strided load vd, (rs1), rs2, vm
 class VStridedLoad<RISCVWidth width, string opcodestr>
     : RVInstVLS<0b000, width, (outs VR:$vd),
-                (ins GPRMemZeroOffset:$rs1, GPR:$rs2, VMaskOp:$vm), opcodestr,
+                (ins BasePtrZeroOffset:$rs1, GPR:$rs2, VMaskOp:$vm), opcodestr,
                 "$vd, $rs1, $rs2$vm">;
 
 // indexed load vd, (rs1), vs2, vm
 class VIndexedLoad<RISCVMOP mop, RISCVWidth width, string opcodestr>
     : RVInstVLX<0b000, width, mop, (outs VR:$vd),
-                (ins GPRMemZeroOffset:$rs1, VR:$vs2, VMaskOp:$vm), opcodestr,
+                (ins BasePtrZeroOffset:$rs1, VR:$vs2, VMaskOp:$vm), opcodestr,
                 "$vd, $rs1, $vs2$vm">;
 
 // unit-stride segment load vd, (rs1), vm
 class VUnitStrideSegmentLoad<int nfields, RISCVWidth width, string opcodestr>
     : RVInstVLU<!sub(nfields, 1), width, LUMOPUnitStride, (outs VR:$vd),
-                (ins GPRMemZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
+                (ins BasePtrZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
                 "$vd, $rs1$vm"> {
   assert !and(!ge(nfields, 2), !le(nfields, 8)), "nfields must be 2-8";
 }
@@ -395,7 +395,7 @@ class VUnitStrideSegmentLoad<int nfields, RISCVWidth width, string opcodestr>
 // segment fault-only-first load vd, (rs1), vm
 class VUnitStrideSegmentLoadFF<int nfields, RISCVWidth width, string opcodestr>
     : RVInstVLU<!sub(nfields, 1), width, LUMOPUnitStrideFF, (outs VR:$vd),
-                (ins GPRMemZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
+                (ins BasePtrZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
                 "$vd, $rs1$vm"> {
   assert !and(!ge(nfields, 2), !le(nfields, 8)), "nfields must be 2-8";
 }
@@ -403,7 +403,7 @@ class VUnitStrideSegmentLoadFF<int nfields, RISCVWidth width, string opcodestr>
 // strided segment load vd, (rs1), rs2, vm
 class VStridedSegmentLoad<int nfields, RISCVWidth width, string opcodestr>
     : RVInstVLS<!sub(nfields, 1), width, (outs VR:$vd),
-                (ins GPRMemZeroOffset:$rs1, GPR:$rs2, VMaskOp:$vm), opcodestr,
+                (ins BasePtrZeroOffset:$rs1, GPR:$rs2, VMaskOp:$vm), opcodestr,
                 "$vd, $rs1, $rs2$vm"> {
   assert !and(!ge(nfields, 2), !le(nfields, 8)), "nfields must be 2-8";
 }
@@ -412,7 +412,7 @@ class VStridedSegmentLoad<int nfields, RISCVWidth width, string opcodestr>
 class VIndexedSegmentLoad<int nfields, RISCVMOP mop, RISCVWidth width,
                           string opcodestr>
     : RVInstVLX<!sub(nfields, 1), width, mop, (outs VR:$vd),
-                (ins GPRMemZeroOffset:$rs1, VR:$vs2, VMaskOp:$vm), opcodestr,
+                (ins BasePtrZeroOffset:$rs1, VR:$vs2, VMaskOp:$vm), opcodestr,
                 "$vd, $rs1, $vs2$vm"> {
   assert !and(!ge(nfields, 2), !le(nfields, 8)), "nfields must be 2-8";
 }
@@ -422,13 +422,13 @@ let hasSideEffects = 0, mayLoad = 0, mayStore = 1 in {
 // unit-stride store vd, vs3, (rs1), vm
 class VUnitStrideStore<RISCVWidth width, string opcodestr>
     : RVInstVSU<0b000, width, SUMOPUnitStride, (outs),
-                (ins VR:$vs3, GPRMemZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
+                (ins VR:$vs3, BasePtrZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
                 "$vs3, $rs1$vm">;
 
 // vs<lmul>r.v vd, (rs1)
 class VWholeStore<int lmul, string opcodestr, RegisterClass VRC>
     : RVInstVSU<!sub(lmul, 1), LSWidth8, SUMOPUnitStrideWholeReg, (outs),
-                (ins VRC:$vs3, GPRMemZeroOffset:$rs1),
+                (ins VRC:$vs3, BasePtrZeroOffset:$rs1),
                 opcodestr, "$vs3, $rs1"> {
   assert !and(!ge(lmul, 1), !le(lmul, 8)), "lmul must be 1-8";
 
@@ -440,7 +440,7 @@ class VWholeStore<int lmul, string opcodestr, RegisterClass VRC>
 // unit-stride mask store vd, vs3, (rs1)
 class VUnitStrideMaskStore<string opcodestr>
     : RVInstVSU<0b000, LSWidth8, SUMOPUnitStrideMask, (outs),
-                (ins VR:$vs3, GPRMemZeroOffset:$rs1), opcodestr,
+                (ins VR:$vs3, BasePtrZeroOffset:$rs1), opcodestr,
                 "$vs3, $rs1"> {
   let vm = 1;
 }
@@ -448,19 +448,19 @@ class VUnitStrideMaskStore<string opcodestr>
 // strided store vd, vs3, (rs1), rs2, vm
 class VStridedStore<RISCVWidth width, string opcodestr>
     : RVInstVSS<0b000, width, (outs),
-                (ins VR:$vs3, GPRMemZeroOffset:$rs1, GPR:$rs2, VMaskOp:$vm),
+                (ins VR:$vs3, BasePtrZeroOffset:$rs1, GPR:$rs2, VMaskOp:$vm),
                 opcodestr, "$vs3, $rs1, $rs2$vm">;
 
 // indexed store vd, vs3, (rs1), vs2, vm
 class VIndexedStore<RISCVMOP mop, RISCVWidth width, string opcodestr>
     : RVInstVSX<0b000, width, mop, (outs),
-                (ins VR:$vs3, GPRMemZeroOffset:$rs1, VR:$vs2, VMaskOp:$vm),
+                (ins VR:$vs3, BasePtrZeroOffset:$rs1, VR:$vs2, VMaskOp:$vm),
                 opcodestr, "$vs3, $rs1, $vs2$vm">;
 
 // segment store vd, vs3, (rs1), vm
 class VUnitStrideSegmentStore<int nfields, RISCVWidth width, string opcodestr>
     : RVInstVSU<!sub(nfields, 1), width, SUMOPUnitStride, (outs),
-                (ins VR:$vs3, GPRMemZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
+                (ins VR:$vs3, BasePtrZeroOffset:$rs1, VMaskOp:$vm), opcodestr,
                 "$vs3, $rs1$vm"> {
   assert !and(!ge(nfields, 2), !le(nfields, 8)), "nfields must be 2-8";
 }
@@ -468,7 +468,7 @@ class VUnitStrideSegmentStore<int nfields, RISCVWidth width, string opcodestr>
 // segment store vd, vs3, (rs1), rs2, vm
 class VStridedSegmentStore<int nfields, RISCVWidth width, string opcodestr>
     : RVInstVSS<!sub(nfields, 1), width, (outs),
-                (ins VR:$vs3, GPRMemZeroOffset:$rs1, GPR:$rs2, VMaskOp:$vm),
+                (ins VR:$vs3, BasePtrZeroOffset:$rs1, GPR:$rs2, VMaskOp:$vm),
                 opcodestr, "$vs3, $rs1, $rs2$vm"> {
   assert !and(!ge(nfields, 2), !le(nfields, 8)), "nfields must be 2-8";
 }
@@ -477,7 +477,7 @@ class VStridedSegmentStore<int nfields, RISCVWidth width, string opcodestr>
 class VIndexedSegmentStore<int nfields, RISCVMOP mop, RISCVWidth width,
                            string opcodestr>
     : RVInstVSX<!sub(nfields, 1), width, mop, (outs),
-                (ins VR:$vs3, GPRMemZeroOffset:$rs1, VR:$vs2, VMaskOp:$vm),
+                (ins VR:$vs3, BasePtrZeroOffset:$rs1, VR:$vs2, VMaskOp:$vm),
                 opcodestr, "$vs3, $rs1, $vs2$vm"> {
   assert !and(!ge(nfields, 2), !le(nfields, 8)), "nfields must be 2-8";
 }
@@ -1052,23 +1052,24 @@ multiclass VNCLP_IV_V_X_I<string opcodestr, bits<6> funct6> {
 }
 
 multiclass VSLD_IV_X_I<string opcodestr, bits<6> funct6, bit slidesUp> {
-  // Note: In the future, if VISlideI is also split into VSlideUpI and
-  // VSlideDownI, it'll probably better to use two separate multiclasses.
   defvar WriteSlideX = !if(slidesUp, "WriteVSlideUpX", "WriteVSlideDownX");
+  defvar WriteSlideI = !if(slidesUp, "WriteVSlideUpI", "WriteVSlideDownI");
   def X  : VALUVX<funct6, OPIVX, opcodestr # ".vx">,
            SchedBinaryMC<WriteSlideX, "ReadVISlideV", "ReadVISlideX">;
   def I  : VALUVI<funct6, opcodestr # ".vi", uimm5>,
-           SchedUnaryMC<"WriteVSlideI", "ReadVISlideV">;
+           SchedUnaryMC<WriteSlideI, "ReadVISlideV">;
 }
 
-multiclass VSLD1_MV_X<string opcodestr, bits<6> funct6> {
+multiclass VSLD1_MV_X<string opcodestr, bits<6> funct6, bit slidesUp> {
+  defvar WriteSlide1X = !if(slidesUp, "WriteVISlide1Up", "WriteVISlide1Down");
   def X  : VALUVX<funct6, OPMVX, opcodestr # ".vx">,
-           SchedBinaryMC<"WriteVISlide1X", "ReadVISlideV", "ReadVISlideX">;
+           SchedBinaryMC<WriteSlide1X, "ReadVISlideV", "ReadVISlideX">;
 }
 
-multiclass VSLD1_FV_F<string opcodestr, bits<6> funct6> {
+multiclass VSLD1_FV_F<string opcodestr, bits<6> funct6, bit slidesUp> {
+  defvar WriteSlide1F = !if(slidesUp, "WriteVFSlide1Up", "WriteVFSlide1Down");
   def F : VALUVF<funct6, OPFVF, opcodestr # ".vf">,
-          SchedBinaryMC<"WriteVFSlide1F", "ReadVFSlideV", "ReadVFSlideF">;
+          SchedBinaryMC<WriteSlide1F, "ReadVFSlideV", "ReadVFSlideF">;
 }
 
 multiclass VGTR_IV_V_X_I<string opcodestr, bits<6> funct6> {
@@ -1143,7 +1144,7 @@ foreach eew = [8, 16, 32, 64] in {
 }
 
 let Predicates = [HasVInstructions] in {
-let ElementsDependOn = EltDepsNone in
+let ElementsDependOn = EltDepsNone, DestEEW = EEW1 in
 def VLM_V : VUnitStrideMaskLoad<"vlm.v">,
              Sched<[WriteVLDM_WorstCase, ReadVLDX]>;
 def VSM_V : VUnitStrideMaskStore<"vsm.v">,
@@ -1160,10 +1161,10 @@ def VS4R_V : VWholeStore<4, "vs4r.v", VRM4>,
 def VS8R_V : VWholeStore<8, "vs8r.v", VRM8>,
              Sched<[WriteVST8R, ReadVST8R, ReadVSTX]>;
 
-def : InstAlias<"vl1r.v $vd, $rs1", (VL1RE8_V VR:$vd,   GPRMemZeroOffset:$rs1)>;
-def : InstAlias<"vl2r.v $vd, $rs1", (VL2RE8_V VRM2:$vd, GPRMemZeroOffset:$rs1)>;
-def : InstAlias<"vl4r.v $vd, $rs1", (VL4RE8_V VRM4:$vd, GPRMemZeroOffset:$rs1)>;
-def : InstAlias<"vl8r.v $vd, $rs1", (VL8RE8_V VRM8:$vd, GPRMemZeroOffset:$rs1)>;
+def : InstAlias<"vl1r.v $vd, $rs1", (VL1RE8_V VR:$vd,   BasePtrZeroOffset:$rs1)>;
+def : InstAlias<"vl2r.v $vd, $rs1", (VL2RE8_V VRM2:$vd, BasePtrZeroOffset:$rs1)>;
+def : InstAlias<"vl4r.v $vd, $rs1", (VL4RE8_V VRM4:$vd, BasePtrZeroOffset:$rs1)>;
+def : InstAlias<"vl8r.v $vd, $rs1", (VL8RE8_V VRM8:$vd, BasePtrZeroOffset:$rs1)>;
 } // Predicates = [HasVInstructions]
 
 let Predicates = [HasVInstructions] in {
@@ -1293,7 +1294,7 @@ def : InstAlias<"vmsge.vv $vd, $va, $vb$vm",
 
 let ElementsDependOn = EltDepsNone in {
 
-let isCodeGenOnly = 0, isAsmParserOnly = 1, hasSideEffects = 0, mayLoad = 0,
+let isCodeGenOnly = 0, hasSideEffects = 0, mayLoad = 0,
     mayStore = 0, DestEEW = EEW1 in {
 // For unsigned comparisons we need to special case 0 immediate to maintain
 // the always true/false semantics we would invert if we just decremented the
@@ -1316,18 +1317,12 @@ def PseudoVMSLT_VI : Pseudo<(outs VR:$vd),
                             [], "vmslt.vi", "$vd, $vs2, $imm$vm">;
 }
 
-let isCodeGenOnly = 0, isAsmParserOnly = 1, hasSideEffects = 0, mayLoad = 0,
+let isCodeGenOnly = 0, hasSideEffects = 0, mayLoad = 0,
     mayStore = 0, DestEEW = EEW1 in {
-def PseudoVMSGEU_VX : Pseudo<(outs VR:$vd),
-                             (ins VR:$vs2, GPR:$rs1),
-                             [], "vmsgeu.vx", "$vd, $vs2, $rs1">;
-def PseudoVMSGE_VX : Pseudo<(outs VR:$vd),
-                            (ins VR:$vs2, GPR:$rs1),
-                            [], "vmsge.vx", "$vd, $vs2, $rs1">;
-def PseudoVMSGEU_VX_M : Pseudo<(outs VRNoV0:$vd),
+def PseudoVMSGEU_VX_M : Pseudo<(outs VR:$vd),
                                (ins VR:$vs2, GPR:$rs1, VMaskOp:$vm),
                                [], "vmsgeu.vx", "$vd, $vs2, $rs1$vm">;
-def PseudoVMSGE_VX_M : Pseudo<(outs VRNoV0:$vd),
+def PseudoVMSGE_VX_M : Pseudo<(outs VR:$vd),
                               (ins VR:$vs2, GPR:$rs1, VMaskOp:$vm),
                               [], "vmsge.vx", "$vd, $vs2, $rs1$vm">;
 def PseudoVMSGEU_VX_M_T : Pseudo<(outs VR:$vd, VRNoV0:$scratch),
@@ -1771,21 +1766,21 @@ let Predicates = [HasVInstructions] in {
 let Constraints = "@earlyclobber $vd", VS1VS2Constraint = SlideUp,
     ElementsDependOn = EltDepsNone in {
 defm VSLIDEUP_V : VSLD_IV_X_I<"vslideup", 0b001110, /*slidesUp=*/true>;
-defm VSLIDE1UP_V : VSLD1_MV_X<"vslide1up", 0b001110>;
+defm VSLIDE1UP_V : VSLD1_MV_X<"vslide1up", 0b001110, /*slidesUp=*/true>;
 } // Constraints = "@earlyclobber $vd", VS1VS2Constraint = SlideUp, ElementsDependOn = EltDepsNone
 let ElementsDependOn = EltDepsNone, ReadsPastVL = 1 in
 defm VSLIDEDOWN_V : VSLD_IV_X_I<"vslidedown", 0b001111, /*slidesUp=*/false>;
 let ElementsDependOn = EltDepsVL, ReadsPastVL = 1 in
-defm VSLIDE1DOWN_V : VSLD1_MV_X<"vslide1down", 0b001111>;
+defm VSLIDE1DOWN_V : VSLD1_MV_X<"vslide1down", 0b001111, /*slidesUp=*/false>;
 } // Predicates = [HasVInstructions]
 
 let Predicates = [HasVInstructionsAnyF] in {
 let Constraints = "@earlyclobber $vd", VS1VS2Constraint = SlideUp,
     ElementsDependOn = EltDepsNone in {
-defm VFSLIDE1UP_V : VSLD1_FV_F<"vfslide1up", 0b001110>;
+defm VFSLIDE1UP_V : VSLD1_FV_F<"vfslide1up", 0b001110, /*slidesUp=*/true>;
 } // Constraints = "@earlyclobber $vd", VS1VS2Constraint = SlideUp
 let ElementsDependOn = EltDepsVL, ReadsPastVL = 1 in
-defm VFSLIDE1DOWN_V : VSLD1_FV_F<"vfslide1down", 0b001111>;
+defm VFSLIDE1DOWN_V : VSLD1_FV_F<"vfslide1down", 0b001111, /*slidesUp=*/false>;
 } // Predicates = [HasVInstructionsAnyF]
 
 let Predicates = [HasVInstructions] in {

@@ -340,10 +340,10 @@ def cospi : TargetLibCall<"__cospi", Dbl, [Dbl]>;
 def cospif : TargetLibCall<"__cospif", Flt, [Flt]>;
 
 /// int __cxa_atexit(void (*f)(void *), void *p, void *d);
-def cxa_atexit : TargetLibCall<"__cxa_atexit", Int, [Ptr, Ptr, Ptr]>;
+def cxa_atexit : TargetLibCall<"__cxa_atexit", Int, [FuncPtr, Ptr, Ptr]>;
 
 /// int atexit(void (*f)(void));
-def atexit : TargetLibCall<"atexit", Int, [Ptr]>;
+def atexit : TargetLibCall<"atexit", Int, [FuncPtr]>;
 
 /// void abort(void)
 def abort : TargetLibCall<"abort", Void, []>;
@@ -358,7 +358,7 @@ def Exit : TargetLibCall<"_Exit", Void, [Int]>;
 def terminate : TargetLibCall<"_ZSt9terminatev", Void, []>;
 
 /// void __cxa_throw(void *, void *, void (*)(void *));
-def cxa_throw : TargetLibCall<"__cxa_throw", Void, [Ptr, Ptr, Ptr]>;
+def cxa_throw : TargetLibCall<"__cxa_throw", Void, [Ptr, Ptr, FuncPtr]>;
 
 /// void __cxa_guard_abort(guard_t *guard);
 /// guard_t is int64_t in Itanium ABI or int32_t on ARM eabi.
@@ -403,13 +403,6 @@ def dunder_isoc99_scanf : TargetLibCall<"__isoc99_scanf", Int, [Ptr, Ellip]>;
 /// int __isoc99_sscanf(const char *s, const char *format, ...)
 def dunder_isoc99_sscanf
     : TargetLibCall<"__isoc99_sscanf", Int, [Ptr, Ptr, Ellip]>;
-
-/// void* __kmpc_alloc_shared(size_t nbyte);
-def __kmpc_alloc_shared : TargetLibCall<"__kmpc_alloc_shared", Ptr, [SizeT]>;
-
-/// void __kmpc_free_shared(void *ptr, size_t nbyte);
-def __kmpc_free_shared
-    : TargetLibCall<"__kmpc_free_shared", Void, [Ptr, SizeT]>;
 
 /// double __log10_finite(double x);
 def log10_finite : TargetLibCall<"__log10_finite", Dbl, [Dbl]>;
@@ -467,11 +460,19 @@ def powf_finite : TargetLibCall<"__powf_finite", Flt, [Flt, Flt]>;
 /// long double __powl_finite(long double x, long double y);
 def powl_finite : TargetLibCall<"__powl_finite", LDbl, [LDbl, LDbl]>;
 
-/// double __sincospi_stret(double x);
+/// { double, double } __sincos_stret(double x);
+def sincos_stret
+    : TargetLibCall<"__sincos_stret", ? /* Checked manually. */>;
+
+/// { float, float } __sincosf_stret(float x);
+def sincosf_stret
+    : TargetLibCall<"__sincosf_stret", ? /* Checked manually. */>;
+
+/// { double, double } __sincospi_stret(double x);
 def sincospi_stret
     : TargetLibCall<"__sincospi_stret", ? /* Checked manually. */>;
 
-/// float __sincospif_stret(float x);
+/// { float, float } __sincospif_stret(float x);
 def sincospif_stret
     : TargetLibCall<"__sincospif_stret", ? /* Checked manually. */>;
 
@@ -690,6 +691,18 @@ def ceilf : TargetLibCall<"ceilf", Flt, [Flt]>;
 
 /// long double ceill(long double x);
 def ceill : TargetLibCall<"ceill", LDbl, [LDbl]>;
+
+/// void *heap_allocate(Timeout *timeout,
+///                     AllocatorCapability heapCapability, size_t size,
+///                     uint32_t flags);
+def cheriot_heap_allocate
+    : TargetLibCall<"_Z13heap_allocateP7TimeoutU19__sealed_capabilityP24AllocatorCapabilityStatejj",
+                    Ptr, [Ptr, Ptr, SizeT, Int32]>;
+
+/// int heap_free(AllocatorCapability heapCapability, void *ptr);
+def cheriot_heap_free
+    : TargetLibCall<"_Z9heap_freeU19__sealed_capabilityP24AllocatorCapabilityStatePv",
+                    Int, [Ptr, Ptr]>;
 
 /// int chmod(const char *path, mode_t mode);
 def chmod : TargetLibCall<"chmod", Int, [Ptr, IntX]>;
@@ -1318,7 +1331,7 @@ def pwrite : TargetLibCall<"pwrite", SSizeT, [Int, Ptr, SizeT, IntPlus]>;
 
 /// void qsort(void *base, size_t nel, size_t width,
 ///            int (*compar)(const void *, const void *));
-def qsort : TargetLibCall<"qsort", Void, [Ptr, SizeT, SizeT, Ptr]>;
+def qsort : TargetLibCall<"qsort", Void, [Ptr, SizeT, SizeT, FuncPtr]>;
 
 /// ssize_t read(int fildes, void *buf, size_t nbyte);
 def read : TargetLibCall<"read", SSizeT, [Int, Ptr, SizeT]>;

@@ -43,10 +43,10 @@ define i48 @test_signed_i48_f32(float %f) nounwind {
 ; X86-NEXT:    vmovss {{.*#+}} xmm0 = mem[0],zero,zero,zero
 ; X86-NEXT:    vmovss {{.*#+}} xmm1 = mem[0],zero,zero,zero
 ; X86-NEXT:    vcvttps2qq %xmm1, %xmm1
-; X86-NEXT:    vmovd %xmm1, %esi
-; X86-NEXT:    xorl %ecx, %ecx
+; X86-NEXT:    vmovd %xmm1, %ecx
+; X86-NEXT:    xorl %esi, %esi
 ; X86-NEXT:    vucomiss {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
-; X86-NEXT:    cmovbl %ecx, %esi
+; X86-NEXT:    cmovbl %esi, %ecx
 ; X86-NEXT:    vpextrd $1, %xmm1, %eax
 ; X86-NEXT:    movl $-32768, %edi # imm = 0x8000
 ; X86-NEXT:    cmovael %eax, %edi
@@ -54,10 +54,10 @@ define i48 @test_signed_i48_f32(float %f) nounwind {
 ; X86-NEXT:    movl $32767, %edx # imm = 0x7FFF
 ; X86-NEXT:    cmovbel %edi, %edx
 ; X86-NEXT:    movl $-1, %eax
-; X86-NEXT:    cmovbel %esi, %eax
+; X86-NEXT:    cmovbel %ecx, %eax
 ; X86-NEXT:    vucomiss %xmm0, %xmm0
-; X86-NEXT:    cmovpl %ecx, %eax
-; X86-NEXT:    cmovpl %ecx, %edx
+; X86-NEXT:    cmovpl %esi, %eax
+; X86-NEXT:    cmovpl %esi, %edx
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
 ; X86-NEXT:    retl
@@ -101,10 +101,10 @@ define i64 @test_signed_i64_f32(float %f) nounwind {
 ; X86-NEXT:    vmovss {{.*#+}} xmm0 = mem[0],zero,zero,zero
 ; X86-NEXT:    vmovss {{.*#+}} xmm1 = mem[0],zero,zero,zero
 ; X86-NEXT:    vcvttps2qq %xmm1, %xmm1
-; X86-NEXT:    vmovd %xmm1, %esi
-; X86-NEXT:    xorl %ecx, %ecx
+; X86-NEXT:    vmovd %xmm1, %ecx
+; X86-NEXT:    xorl %esi, %esi
 ; X86-NEXT:    vucomiss {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
-; X86-NEXT:    cmovbl %ecx, %esi
+; X86-NEXT:    cmovbl %esi, %ecx
 ; X86-NEXT:    vpextrd $1, %xmm1, %eax
 ; X86-NEXT:    movl $-2147483648, %edi # imm = 0x80000000
 ; X86-NEXT:    cmovael %eax, %edi
@@ -112,10 +112,10 @@ define i64 @test_signed_i64_f32(float %f) nounwind {
 ; X86-NEXT:    movl $2147483647, %edx # imm = 0x7FFFFFFF
 ; X86-NEXT:    cmovbel %edi, %edx
 ; X86-NEXT:    movl $-1, %eax
-; X86-NEXT:    cmovbel %esi, %eax
+; X86-NEXT:    cmovbel %ecx, %eax
 ; X86-NEXT:    vucomiss %xmm0, %xmm0
-; X86-NEXT:    cmovpl %ecx, %eax
-; X86-NEXT:    cmovpl %ecx, %edx
+; X86-NEXT:    cmovpl %esi, %eax
+; X86-NEXT:    cmovpl %esi, %edx
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
 ; X86-NEXT:    retl
@@ -214,10 +214,10 @@ define i64 @test_signed_i64_f64(double %f) nounwind {
 ; X86-NEXT:    pushl %esi
 ; X86-NEXT:    vmovsd {{.*#+}} xmm0 = mem[0],zero
 ; X86-NEXT:    vcvttpd2qq %xmm0, %xmm1
-; X86-NEXT:    vmovd %xmm1, %esi
-; X86-NEXT:    xorl %ecx, %ecx
+; X86-NEXT:    vmovd %xmm1, %ecx
+; X86-NEXT:    xorl %esi, %esi
 ; X86-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
-; X86-NEXT:    cmovbl %ecx, %esi
+; X86-NEXT:    cmovbl %esi, %ecx
 ; X86-NEXT:    vpextrd $1, %xmm1, %eax
 ; X86-NEXT:    movl $-2147483648, %edi # imm = 0x80000000
 ; X86-NEXT:    cmovael %eax, %edi
@@ -225,10 +225,10 @@ define i64 @test_signed_i64_f64(double %f) nounwind {
 ; X86-NEXT:    movl $2147483647, %edx # imm = 0x7FFFFFFF
 ; X86-NEXT:    cmovbel %edi, %edx
 ; X86-NEXT:    movl $-1, %eax
-; X86-NEXT:    cmovbel %esi, %eax
+; X86-NEXT:    cmovbel %ecx, %eax
 ; X86-NEXT:    vucomisd %xmm0, %xmm0
-; X86-NEXT:    cmovpl %ecx, %eax
-; X86-NEXT:    cmovpl %ecx, %edx
+; X86-NEXT:    cmovpl %esi, %eax
+; X86-NEXT:    cmovpl %esi, %edx
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
 ; X86-NEXT:    retl
@@ -673,4 +673,48 @@ define <4 x i64> @test_unsigned_v4i64_v4f32(<4 x float> %f) nounwind {
 ; CHECK-NEXT:    ret{{[l|q]}}
   %x = call  <4 x i64> @llvm.fptoui.sat.v4i64.v4f32(<4 x float> %f)
   ret <4 x i64> %x
+}
+
+; VCVTTBF162IUBS
+define <8 x i8> @test_unsigned_v8i8_v8bf16(<8 x bfloat> %f) nounwind {
+; CHECK-LABEL: test_unsigned_v8i8_v8bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vcvttbf162iubs %xmm0, %xmm0
+; CHECK-NEXT:    vpmovwb %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %x = call  <8 x i8> @llvm.fptoui.sat.v8i8.v8bf16(<8 x bfloat> %f)
+  ret <8 x i8> %x
+}
+
+define <16 x i8> @test_unsigned_v16i8_v16bf16(<16 x bfloat> %f) nounwind {
+; CHECK-LABEL: test_unsigned_v16i8_v16bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vcvttbf162iubs %ymm0, %ymm0
+; CHECK-NEXT:    vpmovwb %ymm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    ret{{[l|q]}}
+  %x = call  <16 x i8> @llvm.fptoui.sat.v16i8.v16bf16(<16 x bfloat> %f)
+  ret <16 x i8> %x
+}
+
+; VCVTTBF162IBS
+define <8 x i8> @test_signed_v8i8_v8bf16(<8 x bfloat> %f) nounwind {
+; CHECK-LABEL: test_signed_v8i8_v8bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vcvttbf162ibs %xmm0, %xmm0
+; CHECK-NEXT:    vpmovwb %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %x = call  <8 x i8> @llvm.fptosi.sat.v8i8.v8bf16(<8 x bfloat> %f)
+  ret <8 x i8> %x
+}
+
+define <16 x i8> @test_signed_v16i8_v16bf16(<16 x bfloat> %f) nounwind {
+; CHECK-LABEL: test_signed_v16i8_v16bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vcvttbf162ibs %ymm0, %ymm0
+; CHECK-NEXT:    vpmovwb %ymm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    ret{{[l|q]}}
+  %x = call  <16 x i8> @llvm.fptosi.sat.v16i8.v16bf16(<16 x bfloat> %f)
+  ret <16 x i8> %x
 }

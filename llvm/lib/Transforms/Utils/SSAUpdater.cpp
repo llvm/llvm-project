@@ -23,6 +23,7 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Use.h"
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Casting.h"
@@ -236,6 +237,12 @@ void SSAUpdater::RewriteUseAfterInsertions(Use &U) {
 
 namespace llvm {
 
+cl::opt<unsigned> SSAUpdaterPhiSearchLimit(
+    "ssaupdater-phi-search-limit",
+    cl::desc("Limit number of phi-nodes to be searched when "
+             "looking for an existing duplicate."),
+    cl::init(80), cl::Hidden);
+
 template<>
 class SSAUpdaterTraits<SSAUpdater> {
 public:
@@ -366,6 +373,16 @@ LoadAndStorePromoter(ArrayRef<const Instruction *> Insts,
   SSA.Initialize(SomeVal->getType(), BaseName);
 }
 
+/// Returns true if \p I is the alloca itself or its lifetime markers. We treat
+/// both as a store of an getValueToUseForAlloca value.
+static bool isAllocaOrLifetimeIntrinsic(const Instruction *I) {
+  if (isa<AllocaInst>(I))
+    return true;
+  if (const auto *II = dyn_cast<IntrinsicInst>(I))
+    return II->isLifetimeStartOrEnd();
+  return false;
+}
+
 void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
   // First step: bucket up uses of the alloca by the block they occur in.
   // This is important because we have to handle multiple defs/uses in a block
@@ -395,9 +412,10 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
       if (StoreInst *SI = dyn_cast<StoreInst>(User)) {
         updateDebugInfo(SI);
         SSA.AddAvailableValue(BB, SI->getOperand(0));
-      } else if (auto *AI = dyn_cast<AllocaInst>(User)) {
-        // We treat AllocaInst as a store of an getValueToUseForAlloca value.
-        SSA.AddAvailableValue(BB, getValueToUseForAlloca(AI));
+      } else if (isAllocaOrLifetimeIntrinsic(User)) {
+        // We treat AllocaInst and lifetime intrinsics as a store of an
+        // getValueToUseForAlloca value.
+        SSA.AddAvailableValue(BB, getValueToUseForAlloca(User));
       } else {
         // Otherwise it is a load, queue it to rewrite as a live-in load.
         LiveInLoads.push_back(cast<LoadInst>(User));
@@ -409,7 +427,7 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
     // Otherwise, check to see if this block is all loads.
     bool HasStore = false;
     for (Instruction *I : BlockUses) {
-      if (isa<StoreInst>(I) || isa<AllocaInst>(I)) {
+      if (isa<StoreInst>(I) || isAllocaOrLifetimeIntrinsic(I)) {
         HasStore = true;
         break;
       }
@@ -441,6 +459,9 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
         // use the stored value.
         if (StoredValue) {
           replaceLoadWithValue(L, StoredValue);
+          // Avoid assertions in unreachable code.
+          if (StoredValue == L)
+            StoredValue = PoisonValue::get(L->getType());
           L->replaceAllUsesWith(StoredValue);
           ReplacedLoads[L] = StoredValue;
         } else {
@@ -454,10 +475,10 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
 
         // Remember that this is the active value in the block.
         StoredValue = SI->getOperand(0);
-      } else if (auto *AI = dyn_cast<AllocaInst>(I)) {
-        // Check if this an alloca, in which case we treat it as a store of
-        // getValueToUseForAlloca.
-        StoredValue = getValueToUseForAlloca(AI);
+      } else if (isAllocaOrLifetimeIntrinsic(I)) {
+        // Check if this is an instruction that defines the value of the alloca,
+        // in which case we treat it as a store of getValueToUseForAlloca.
+        StoredValue = getValueToUseForAlloca(I);
       }
     }
 
@@ -499,7 +520,7 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
       // Propagate down to the ultimate replacee.  The intermediately loads
       // could theoretically already have been deleted, so we don't want to
       // dereference the Value*'s.
-      DenseMap<Value*, Value*>::iterator RLI = ReplacedLoads.find(NewVal);
+      auto RLI = ReplacedLoads.find(NewVal);
       while (RLI != ReplacedLoads.end()) {
         NewVal = RLI->second;
         RLI = ReplacedLoads.find(NewVal);

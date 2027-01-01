@@ -76,9 +76,11 @@ namespace format {
   TYPE(DoWhile)                                                                \
   TYPE(ElseLBrace)                                                             \
   TYPE(ElseRBrace)                                                             \
+  TYPE(EnumEqual)                                                              \
   TYPE(EnumLBrace)                                                             \
   TYPE(EnumRBrace)                                                             \
   TYPE(EnumUnderlyingTypeColon)                                                \
+  TYPE(ExportLBrace)                                                           \
   TYPE(FatArrow)                                                               \
   TYPE(ForEachMacro)                                                           \
   TYPE(FunctionAnnotationRParen)                                               \
@@ -98,6 +100,7 @@ namespace format {
   TYPE(InheritanceComma)                                                       \
   TYPE(InlineASMBrace)                                                         \
   TYPE(InlineASMColon)                                                         \
+  TYPE(InlineASMParen)                                                         \
   TYPE(InlineASMSymbolicNameLSquare)                                           \
   TYPE(JavaAnnotation)                                                         \
   TYPE(JsAndAndEqual)                                                          \
@@ -195,6 +198,7 @@ namespace format {
   TYPE(TemplateOpener)                                                         \
   TYPE(TemplateString)                                                         \
   TYPE(TrailingAnnotation)                                                     \
+  TYPE(TrailingCommaVaOptRParen)                                               \
   TYPE(TrailingReturnArrow)                                                    \
   TYPE(TrailingUnaryOperator)                                                  \
   TYPE(TypeDeclarationParen)                                                   \
@@ -222,6 +226,9 @@ namespace format {
   TYPE(VerilogMultiLineListLParen)                                             \
   /* for the base in a number literal, not including the quote */              \
   TYPE(VerilogNumberBase)                                                      \
+  /* The text that is in the opaque protected block. Like the text between     \
+   * 'pragma protect data_block' and 'pragma protect end_protected'. */        \
+  TYPE(VerilogProtected)                                                       \
   /* like `(strong1, pull0)` */                                                \
   TYPE(VerilogStrength)                                                        \
   /* Things inside the table in user-defined primitives. */                    \
@@ -326,9 +333,9 @@ struct FormatToken {
         EndsBinaryExpression(false), PartOfMultiVariableDeclStmt(false),
         ContinuesLineCommentSection(false), Finalized(false),
         ClosesRequiresClause(false), EndsCppAttributeGroup(false),
-        BlockKind(BK_Unknown), Decision(FD_Unformatted),
-        PackingKind(PPK_Inconclusive), TypeIsFinalized(false),
-        Type(TT_Unknown) {}
+        HasEnumTrailingCommaHandled(false), BlockKind(BK_Unknown),
+        Decision(FD_Unformatted), PackingKind(PPK_Inconclusive),
+        TypeIsFinalized(false), Type(TT_Unknown) {}
 
   /// The \c Token.
   Token Tok;
@@ -403,6 +410,9 @@ struct FormatToken {
 
   /// \c true if this token ends a group of C++ attributes.
   unsigned EndsCppAttributeGroup : 1;
+
+  /// \c true if a comma has been inserted or removed after the token.
+  unsigned HasEnumTrailingCommaHandled : 1;
 
 private:
   /// Contains the kind of block if this token is a brace.
@@ -545,6 +555,10 @@ public:
   /// The indent level of this token. Copied from the surrounding line.
   unsigned IndentLevel = 0;
 
+  /// Block + continuation indent level, applied by the WhitespaceManager to
+  /// this token.
+  mutable unsigned AppliedIndentLevel = 0;
+
   /// Penalty for inserting a line break before this token.
   unsigned SplitPenalty = 0;
 
@@ -617,6 +631,10 @@ public:
   ///    0: no braces
   ///   >0: number of right braces
   int8_t BraceCount = 0;
+
+  /// Whether a left brace was already inserted after this token when an
+  /// earlier run was analyzed.
+  bool LBraceInserted = false;
 
   /// If this token starts a block, this contains all the unwrapped lines
   /// in it.
@@ -819,7 +837,7 @@ public:
                    tok::kw_decltype, tok::kw_noexcept, tok::kw_static_assert,
                    tok::kw__Atomic,
 #define TRANSFORM_TYPE_TRAIT_DEF(_, Trait) tok::kw___##Trait,
-#include "clang/Basic/TransformTypeTraits.def"
+#include "clang/Basic/BuiltinTraits.inc"
                    tok::kw_requires);
   }
 
@@ -858,6 +876,21 @@ public:
       return ForcedPrecedence;
     return getBinOpPrecedence(Tok.getKind(), /*GreaterThanIsOperator=*/true,
                               /*CPlusPlus11=*/true);
+  }
+
+  template <typename T> [[nodiscard]] FormatToken *getPrevious(T A1) const {
+    FormatToken *Tok = Previous;
+    while (Tok && Tok->isNot(A1))
+      Tok = Tok->Previous;
+    return Tok;
+  }
+
+  template <typename... Ts>
+  [[nodiscard]] FormatToken *getPreviousOneOf(Ts... Ks) const {
+    FormatToken *Tok = Previous;
+    while (Tok && (Tok->isNot(Ks) && ...))
+      Tok = Tok->Previous;
+    return Tok;
   }
 
   /// Returns the previous token ignoring comments.
@@ -905,6 +938,10 @@ public:
 
   /// Returns \c true if this token ends a block indented initializer list.
   [[nodiscard]] bool isBlockIndentedInitRBrace(const FormatStyle &Style) const;
+
+  /// Returns \c true if a newline should exist between this token and a
+  /// preceding attribute.
+  [[nodiscard]] bool mustBreakAfterAttributes(const FormatStyle &Style) const;
 
   /// Returns \c true if this tokens starts a block-type list, i.e. a
   /// list that should be indented with a block indent.
@@ -1128,6 +1165,7 @@ struct AdditionalKeywords {
     kw___except = &IdentTable.get("__except");
     kw___has_include = &IdentTable.get("__has_include");
     kw___has_include_next = &IdentTable.get("__has_include_next");
+    kw___VA_OPT__ = &IdentTable.get("__VA_OPT__");
 
     kw_mark = &IdentTable.get("mark");
     kw_region = &IdentTable.get("region");
@@ -1202,6 +1240,9 @@ struct AdditionalKeywords {
     kw_cover = &IdentTable.get("cover");
     kw_covergroup = &IdentTable.get("covergroup");
     kw_coverpoint = &IdentTable.get("coverpoint");
+    kw_data_block = &IdentTable.get("data_block");
+    kw_data_decrypt_key = &IdentTable.get("data_decrypt_key");
+    kw_data_public_key = &IdentTable.get("data_public_key");
     kw_default_decay_time = &IdentTable.get("default_decay_time");
     kw_default_nettype = &IdentTable.get("default_nettype");
     kw_default_trireg_strength = &IdentTable.get("default_trireg_strength");
@@ -1209,6 +1250,9 @@ struct AdditionalKeywords {
     kw_delay_mode_path = &IdentTable.get("delay_mode_path");
     kw_delay_mode_unit = &IdentTable.get("delay_mode_unit");
     kw_delay_mode_zero = &IdentTable.get("delay_mode_zero");
+    kw_digest_block = &IdentTable.get("digest_block");
+    kw_digest_decrypt_key = &IdentTable.get("digest_decrypt_key");
+    kw_digest_public_key = &IdentTable.get("digest_public_key");
     kw_disable = &IdentTable.get("disable");
     kw_dist = &IdentTable.get("dist");
     kw_edge = &IdentTable.get("edge");
@@ -1251,6 +1295,8 @@ struct AdditionalKeywords {
     kw_join = &IdentTable.get("join");
     kw_join_any = &IdentTable.get("join_any");
     kw_join_none = &IdentTable.get("join_none");
+    kw_key_block = &IdentTable.get("key_block");
+    kw_key_public_key = &IdentTable.get("key_public_key");
     kw_large = &IdentTable.get("large");
     kw_local = &IdentTable.get("local");
     kw_localparam = &IdentTable.get("localparam");
@@ -1267,6 +1313,7 @@ struct AdditionalKeywords {
     kw_priority = &IdentTable.get("priority");
     kw_program = &IdentTable.get("program");
     kw_property = &IdentTable.get("property");
+    kw_protect = &IdentTable.get("protect");
     kw_pull0 = &IdentTable.get("pull0");
     kw_pull1 = &IdentTable.get("pull1");
     kw_pure = &IdentTable.get("pure");
@@ -1508,6 +1555,7 @@ struct AdditionalKeywords {
   IdentifierInfo *kw___except;
   IdentifierInfo *kw___has_include;
   IdentifierInfo *kw___has_include_next;
+  IdentifierInfo *kw___VA_OPT__;
 
   // JavaScript keywords.
   IdentifierInfo *kw_as;
@@ -1621,6 +1669,9 @@ struct AdditionalKeywords {
   IdentifierInfo *kw_cover;
   IdentifierInfo *kw_covergroup;
   IdentifierInfo *kw_coverpoint;
+  IdentifierInfo *kw_data_block;
+  IdentifierInfo *kw_data_decrypt_key;
+  IdentifierInfo *kw_data_public_key;
   IdentifierInfo *kw_default_decay_time;
   IdentifierInfo *kw_default_nettype;
   IdentifierInfo *kw_default_trireg_strength;
@@ -1628,10 +1679,13 @@ struct AdditionalKeywords {
   IdentifierInfo *kw_delay_mode_path;
   IdentifierInfo *kw_delay_mode_unit;
   IdentifierInfo *kw_delay_mode_zero;
+  IdentifierInfo *kw_digest_block;
+  IdentifierInfo *kw_digest_decrypt_key;
+  IdentifierInfo *kw_digest_public_key;
   IdentifierInfo *kw_disable;
   IdentifierInfo *kw_dist;
-  IdentifierInfo *kw_elsif;
   IdentifierInfo *kw_edge;
+  IdentifierInfo *kw_elsif;
   IdentifierInfo *kw_end;
   IdentifierInfo *kw_end_keywords;
   IdentifierInfo *kw_endcase;
@@ -1670,6 +1724,8 @@ struct AdditionalKeywords {
   IdentifierInfo *kw_join;
   IdentifierInfo *kw_join_any;
   IdentifierInfo *kw_join_none;
+  IdentifierInfo *kw_key_block;
+  IdentifierInfo *kw_key_public_key;
   IdentifierInfo *kw_large;
   IdentifierInfo *kw_local;
   IdentifierInfo *kw_localparam;
@@ -1686,6 +1742,7 @@ struct AdditionalKeywords {
   IdentifierInfo *kw_priority;
   IdentifierInfo *kw_program;
   IdentifierInfo *kw_property;
+  IdentifierInfo *kw_protect;
   IdentifierInfo *kw_pull0;
   IdentifierInfo *kw_pull1;
   IdentifierInfo *kw_pure;
@@ -1909,6 +1966,7 @@ struct AdditionalKeywords {
     case tok::kw_for:
     case tok::kw_if:
     case tok::kw_import:
+    case tok::kw_protected:
     case tok::kw_restrict:
     case tok::kw_signed:
     case tok::kw_static:
@@ -2081,6 +2139,9 @@ inline bool continuesLineComment(const FormatToken &FormatTok,
                                  const FormatToken *MinColumnToken) {
   if (!Previous || !MinColumnToken)
     return false;
+  // Do not continue a comment section across a formatting-disabled boundary.
+  if (FormatTok.Finalized != Previous->Finalized)
+    return false;
   unsigned MinContinueColumn =
       MinColumnToken->OriginalColumn + (isLineComment(*MinColumnToken) ? 0 : 1);
   return isLineComment(FormatTok) && FormatTok.NewlinesBefore == 1 &&
@@ -2090,6 +2151,15 @@ inline bool continuesLineComment(const FormatToken &FormatTok,
 
 // Returns \c true if \c Current starts a new parameter.
 bool startsNextParameter(const FormatToken &Current, const FormatStyle &Style);
+
+// Returns \c true if \c Tok is a function/storage specifier that may appear
+// before a function return type (e.g. ``static``, ``inline``, ``constexpr``).
+inline bool isReturnTypePrefixSpecifier(const FormatToken &Tok) {
+  return Tok.isOneOf(tok::kw_static, tok::kw_extern, tok::kw_inline,
+                     tok::kw_virtual, tok::kw_constexpr, tok::kw_consteval,
+                     tok::kw_friend, tok::kw_export, tok::kw__Noreturn,
+                     tok::kw___forceinline);
+}
 
 } // namespace format
 } // namespace clang

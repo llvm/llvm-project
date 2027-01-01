@@ -30,6 +30,7 @@
 #include "clang/Lex/Token.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -70,6 +71,21 @@ public:
   void setEnd(SourceLocation L) { Range.setEnd(L); }
 };
 
+/// Marks the tokens lexed while it is alive as part of an operand whose value
+/// is used or not.  Like GCC, __has_include, __has_include_next and
+/// __has_embed do not look up the file in an operand whose value is not used.
+class UnevaluatedOperandRAII {
+  Preprocessor &PP;
+  bool OldUnevaluated;
+
+public:
+  UnevaluatedOperandRAII(Preprocessor &PP, bool Unevaluated)
+      : PP(PP), OldUnevaluated(PP.isInUnevaluatedPPOperand()) {
+    PP.setInUnevaluatedPPOperand(Unevaluated);
+  }
+  ~UnevaluatedOperandRAII() { PP.setInUnevaluatedPPOperand(OldUnevaluated); }
+};
+
 } // end anonymous namespace
 
 static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
@@ -93,8 +109,8 @@ struct DefinedTracker {
     Unknown              // Something else.
   } State;
   /// TheMacro - When the state is DefinedMacro or NotDefinedMacro, this
-  /// indicates the macro that was checked.
-  IdentifierInfo *TheMacro;
+  /// indicates the macro that was checked and its location.
+  IdentifierLoc TheMacro;
   bool IncludedUndefinedIds = false;
 };
 
@@ -218,7 +234,7 @@ static bool EvaluateDefined(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
 
   // Success, remember that we saw defined(X).
   DT.State = DefinedTracker::DefinedMacro;
-  DT.TheMacro = II;
+  DT.TheMacro = IdentifierLoc(macroToken.getLocation(), II);
   return false;
 }
 
@@ -236,6 +252,9 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
 
   Result.setIdentifier(nullptr);
 
+  // The tokens lexed below belong to this value.
+  UnevaluatedOperandRAII Unevaluated(PP, !ValueLive);
+
   if (PeekTok.is(tok::code_completion)) {
     if (PP.getCodeCompletionHandler())
       PP.getCodeCompletionHandler()->CodeCompletePreprocessorExpression();
@@ -248,7 +267,10 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
     // If this token's spelling is a pp-identifier, check to see if it is
     // 'defined' or if it is a macro.  Note that we check here because many
     // keywords are pp-identifiers, so we can't check the kind.
-    if (IdentifierInfo *II = PeekTok.getIdentifierInfo()) {
+    // Pragma operators can produce annotation tokens, which have no
+    // IdentifierInfo and should be diagnosed as invalid expression tokens.
+    if (!PeekTok.isAnnotation() && PeekTok.getIdentifierInfo()) {
+      IdentifierInfo *II = PeekTok.getIdentifierInfo();
       // Handle "defined X" and "defined(X)".
       if (II->isStr("defined"))
         return EvaluateDefined(Result, PeekTok, DT, ValueLive, PP);
@@ -328,12 +350,13 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
     }
 
     // 'z/uz' literals are a C++23 feature.
-    if (Literal.isSizeT)
-      PP.Diag(PeekTok, PP.getLangOpts().CPlusPlus
-                           ? PP.getLangOpts().CPlusPlus23
-                                 ? diag::warn_cxx20_compat_size_t_suffix
-                                 : diag::ext_cxx23_size_t_suffix
-                           : diag::err_cxx23_size_t_suffix);
+    if (Literal.isSizeT) {
+      if (PP.getLangOpts().CPlusPlus) {
+        PP.DiagCompat(PeekTok, diag_compat::size_t_suffix);
+      } else {
+        PP.Diag(PeekTok, diag::err_cxx23_size_t_suffix);
+      }
+    }
 
     // 'wb/uwb' literals are a C23 feature.
     // '__wb/__uwb' are a C++ extension.
@@ -600,7 +623,10 @@ static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
     // identifier is undefined. If we've already seen one, there's no point in
     // continuing with the rest of the expression. Besides saving work, this
     // also prevents calling undefined function-like macros.
-    PP.DiscardUntilEndOfDirective(PeekTok);
+    // If the directive already ended (e.g. due to unclosed '('), there is
+    // nothing left to discard.
+    if (PeekTok.isNot(tok::eod))
+      PP.DiscardUntilEndOfDirective(PeekTok);
     return true;
   }
 
@@ -636,7 +662,10 @@ static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
 
     // Consume the operator, remembering the operator's location for reporting.
     SourceLocation OpLoc = PeekTok.getLocation();
-    PP.LexNonComment(PeekTok);
+    {
+      UnevaluatedOperandRAII Unevaluated(PP, !RHSIsLive);
+      PP.LexNonComment(PeekTok);
+    }
 
     PPValue RHS(LHS.getBitWidth());
     // Parse the RHS of the operator.
@@ -829,11 +858,14 @@ static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
         PP.Diag(OpLoc, diag::note_matching) << tok::question;
         return true;
       }
+      bool AfterColonLive = ValueLive && LHS.Val == 0;
       // Consume the :.
-      PP.LexNonComment(PeekTok);
+      {
+        UnevaluatedOperandRAII Unevaluated(PP, !AfterColonLive);
+        PP.LexNonComment(PeekTok);
+      }
 
       // Evaluate the value after the :.
-      bool AfterColonLive = ValueLive && LHS.Val == 0;
       PPValue AfterColonVal(LHS.getBitWidth());
       DefinedTracker DT;
       if (EvaluateValue(AfterColonVal, PeekTok, DT, AfterColonLive, PP))
@@ -879,19 +911,24 @@ static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
 
 /// EvaluateDirectiveExpression - Evaluate an integer constant expression that
 /// may occur after a #if or #elif directive.  If the expression is equivalent
-/// to "!defined(X)" return X in IfNDefMacro.
+/// to "!defined(X)" return X and its location in IfNDefMacro.
 Preprocessor::DirectiveEvalResult
-Preprocessor::EvaluateDirectiveExpression(IdentifierInfo *&IfNDefMacro,
+Preprocessor::EvaluateDirectiveExpression(IdentifierLoc &IfNDefMacro,
                                           Token &Tok, bool &EvaluatedDefined,
                                           bool CheckForEoD) {
   SaveAndRestore PPDir(ParsingIfOrElifDirective, true);
+  // The value of this expression is used even if it is nested in an operand
+  // whose value is not, such as the limit of a __has_embed on the right-hand
+  // side of '0 &&': the limit is still checked.
+  SaveAndRestore Evaluated(InUnevaluatedPPOperand, false);
   // Save the current state of 'DisableMacroExpansion' and reset it to false. If
   // 'DisableMacroExpansion' is true, then we must be in a macro argument list
   // in which case a directive is undefined behavior.  We want macros to be able
   // to recursively expand in order to get more gcc-list behavior, so we force
   // DisableMacroExpansion to false and restore it when we're done parsing the
   // expression.
-  bool DisableMacroExpansionAtStartOfDirective = DisableMacroExpansion;
+  llvm::scope_exit RestoreMacroExpansion(
+      [this, Old = DisableMacroExpansion] { DisableMacroExpansion = Old; });
   DisableMacroExpansion = false;
 
   // Peek ahead one token.
@@ -907,9 +944,6 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierInfo *&IfNDefMacro,
     // Parse error, skip the rest of the macro line.
     if (Tok.isNot(tok::eod))
       DiscardUntilEndOfDirective(Tok);
-
-    // Restore 'DisableMacroExpansion'.
-    DisableMacroExpansion = DisableMacroExpansionAtStartOfDirective;
 
     // We cannot trust the source range from the value because there was a
     // parse error. Track the range manually -- the end of the directive is the
@@ -931,8 +965,6 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierInfo *&IfNDefMacro,
     if (DT.State == DefinedTracker::NotDefinedMacro)
       IfNDefMacro = DT.TheMacro;
 
-    // Restore 'DisableMacroExpansion'.
-    DisableMacroExpansion = DisableMacroExpansionAtStartOfDirective;
     bool IsNonZero = ResVal.Val != 0;
     SourceRange ValRange = ResVal.getRange();
     return {std::move(ResVal.Val), IsNonZero, DT.IncludedUndefinedIds,
@@ -947,8 +979,6 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierInfo *&IfNDefMacro,
     if (Tok.isNot(tok::eod))
       DiscardUntilEndOfDirective(Tok);
 
-    // Restore 'DisableMacroExpansion'.
-    DisableMacroExpansion = DisableMacroExpansionAtStartOfDirective;
     return {std::nullopt,
             false,
             DT.IncludedUndefinedIds,
@@ -966,15 +996,13 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierInfo *&IfNDefMacro,
 
   EvaluatedDefined = EvaluatedDefined || DT.State != DefinedTracker::Unknown;
 
-  // Restore 'DisableMacroExpansion'.
-  DisableMacroExpansion = DisableMacroExpansionAtStartOfDirective;
   bool IsNonZero = ResVal.Val != 0;
   SourceRange ValRange = ResVal.getRange();
   return {std::move(ResVal.Val), IsNonZero, DT.IncludedUndefinedIds, ValRange};
 }
 
 Preprocessor::DirectiveEvalResult
-Preprocessor::EvaluateDirectiveExpression(IdentifierInfo *&IfNDefMacro,
+Preprocessor::EvaluateDirectiveExpression(IdentifierLoc &IfNDefMacro,
                                           bool CheckForEoD) {
   Token Tok;
   bool EvaluatedDefined;
@@ -983,13 +1011,17 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierInfo *&IfNDefMacro,
 }
 
 static std::optional<CXXStandardLibraryVersionInfo>
-getCXXStandardLibraryVersion(Preprocessor &PP, StringRef MacroName,
+getCXXStandardLibraryVersion(Preprocessor &PP, IdentifierInfo *MacroName,
                              CXXStandardLibraryVersionInfo::Library Lib) {
-  MacroInfo *Macro = PP.getMacroInfo(PP.getIdentifierInfo(MacroName));
-  if (!Macro || Macro->getNumTokens() != 1 || !Macro->isObjectLike())
+  MacroInfo *Macro = PP.getMacroInfo(MacroName);
+  if (!Macro || !Macro->isObjectLike())
     return std::nullopt;
 
-  const Token &RevisionDateTok = Macro->getReplacementToken(0);
+  ArrayRef<Token> Replacement = Macro->tokens();
+  if (Replacement.size() != 1)
+    return std::nullopt;
+
+  const Token &RevisionDateTok = Replacement.front();
 
   bool Invalid = false;
   llvm::SmallVector<char, 10> Buffer;
@@ -1008,7 +1040,7 @@ getCXXStandardLibraryVersion(Preprocessor &PP, StringRef MacroName,
 std::optional<uint64_t> Preprocessor::getStdLibCxxVersion() {
   if (!CXXStandardLibraryVersion)
     CXXStandardLibraryVersion = getCXXStandardLibraryVersion(
-        *this, "__GLIBCXX__", CXXStandardLibraryVersionInfo::LibStdCXX);
+        *this, Ident__GLIBCXX__, CXXStandardLibraryVersionInfo::LibStdCXX);
   if (!CXXStandardLibraryVersion)
     return std::nullopt;
 
@@ -1016,6 +1048,13 @@ std::optional<uint64_t> Preprocessor::getStdLibCxxVersion() {
       CXXStandardLibraryVersionInfo::LibStdCXX)
     return CXXStandardLibraryVersion->Version;
   return std::nullopt;
+}
+
+void Preprocessor::setStdLibCxxVersion(std::uint64_t Version) {
+  CXXStandardLibraryVersion = {
+      CXXStandardLibraryVersionInfo::LibStdCXX,
+      Version,
+  };
 }
 
 bool Preprocessor::NeedsStdLibCxxWorkaroundBefore(uint64_t FixedVersion) {

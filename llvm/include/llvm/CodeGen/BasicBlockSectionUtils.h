@@ -14,18 +14,20 @@
 
 namespace llvm {
 
-extern cl::opt<std::string> BBSectionsColdTextPrefix;
+extern LLVM_ABI cl::opt<std::string> BBSectionsColdTextPrefix;
 
 class MachineFunction;
 class MachineBasicBlock;
+class TargetMachine;
 
 using MachineBasicBlockComparator =
     function_ref<bool(const MachineBasicBlock &, const MachineBasicBlock &)>;
 
-void sortBasicBlocksAndUpdateBranches(MachineFunction &MF,
-                                      MachineBasicBlockComparator MBBCmp);
+LLVM_ABI void
+sortBasicBlocksAndUpdateBranches(MachineFunction &MF,
+                                 MachineBasicBlockComparator MBBCmp);
 
-void avoidZeroOffsetLandingPad(MachineFunction &MF);
+LLVM_ABI void avoidZeroOffsetLandingPad(MachineFunction &MF);
 
 /// This checks if the source of this function has drifted since this binary was
 /// profiled previously.
@@ -34,7 +36,12 @@ void avoidZeroOffsetLandingPad(MachineFunction &MF);
 /// checks if the hash has changed.  Advanced basic block layout is usually done
 /// on top of PGO optimized binaries and hence this check works well in
 /// practice.
-bool hasInstrProfHashMismatch(MachineFunction &MF);
+LLVM_ABI bool hasInstrProfHashMismatch(MachineFunction &MF);
+
+/// Returns true if basic block alignment is deferred from
+/// `MachineBlockPlacement` to `BasicBlockSections` for `TM`
+/// (-align-blocks-in-bbsections).
+LLVM_ABI bool shouldAlignBlocksInBBSections(const TargetMachine &TM);
 
 } // end namespace llvm
 

@@ -56,8 +56,9 @@ using namespace lldb_private;
 static inline bool is_newline_char(char ch) { return ch == '\n' || ch == '\r'; }
 
 static void resolve_tilde(FileSpec &file_spec) {
-  if (!FileSystem::Instance().Exists(file_spec) && file_spec.GetDirectory() &&
-      file_spec.GetDirectory().GetCString()[0] == '~') {
+  if (!FileSystem::Instance().Exists(file_spec) &&
+      !file_spec.GetDirectory().empty() &&
+      file_spec.GetDirectory().front() == '~') {
     FileSystem::Instance().Resolve(file_spec);
   }
 }
@@ -295,12 +296,12 @@ size_t SourceManager::DisplaySourceLinesWithLineNumbersUsingLastFile(
         // Display caret cursor.
         std::string src_line;
         last_file_sp->GetLine(line, src_line);
-        s->Printf("    \t");
+        s->PutCString("    \t");
         // Insert a space for every non-tab character in the source line.
         for (size_t i = 0; i + 1 < column && i < src_line.length(); ++i)
           s->PutChar(src_line[i] == '\t' ? '\t' : ' ');
         // Now add the caret.
-        s->Printf("^\n");
+        s->PutCString("^\n");
       }
       if (this_line_size == 0) {
         m_last_line = UINT32_MAX;
@@ -422,7 +423,7 @@ SourceManager::GetDefaultFileAndLine() {
       Module *executable_ptr = target_sp->GetExecutableModulePointer();
       if (executable_ptr) {
         SymbolContextList sc_list;
-        ConstString main_name("main");
+        static constexpr llvm::StringLiteral main_name("main");
 
         ModuleFunctionSearchOptions function_options;
         function_options.include_symbols =
@@ -431,6 +432,12 @@ SourceManager::GetDefaultFileAndLine() {
         executable_ptr->FindFunctions(main_name, CompilerDeclContext(),
                                       lldb::eFunctionNameTypeFull,
                                       function_options, sc_list);
+        // The linkage name can differ from the source name, so match on the
+        // base name as a fallback.
+        if (sc_list.GetSize() == 0)
+          executable_ptr->FindFunctions(main_name, CompilerDeclContext(),
+                                        lldb::eFunctionNameTypeBase,
+                                        function_options, sc_list);
         for (const SymbolContext &sc : sc_list) {
           if (sc.function) {
             lldb_private::LineEntry line_entry;
@@ -479,28 +486,6 @@ SourceManager::File::File(SupportFileNSP support_file_nsp, TargetSP target_sp)
 
 void SourceManager::File::CommonInitializer(SupportFileNSP support_file_nsp,
                                             TargetSP target_sp) {
-  // It might take a while to read a source file, for example because it's
-  // coming from a virtual file system that's fetching the data on demand. When
-  // reading the data exceeds a certain threshold, show a progress event to let
-  // the user know what's going on.
-  static constexpr auto g_progress_delay = std::chrono::milliseconds(500);
-
-  std::future<void> future = std::async(std::launch::async, [=]() {
-    CommonInitializerImpl(support_file_nsp, target_sp);
-  });
-
-  std::optional<Progress> progress;
-  if (future.wait_for(g_progress_delay) == std::future_status::timeout) {
-    Debugger *debugger = target_sp ? &target_sp->GetDebugger() : nullptr;
-    progress.emplace("Loading source file",
-                     support_file_nsp->GetSpecOnly().GetFilename().GetString(),
-                     1, debugger);
-  }
-  future.wait();
-}
-
-void SourceManager::File::CommonInitializerImpl(SupportFileNSP support_file_nsp,
-                                                TargetSP target_sp) {
   // Set the file and update the modification time.
   SetSupportFile(support_file_nsp);
 
@@ -514,12 +499,14 @@ void SourceManager::File::CommonInitializerImpl(SupportFileNSP support_file_nsp,
       // If this is just a file name, try finding it in the target.
       {
         FileSpec file_spec = support_file_nsp->GetSpecOnly();
-        if (!file_spec.GetDirectory() && file_spec.GetFilename()) {
+        if (file_spec.GetDirectory().empty() &&
+            !file_spec.GetFilename().empty()) {
           bool check_inlines = false;
           SymbolContextList sc_list;
           size_t num_matches =
               target_sp->GetImages().ResolveSymbolContextForFilePath(
-                  file_spec.GetFilename().AsCString(), 0, check_inlines,
+                  ConstString(file_spec.GetFilename()).AsCString(nullptr), 0,
+                  check_inlines,
                   SymbolContextItem(eSymbolContextModule |
                                     eSymbolContextCompUnit),
                   sc_list);
@@ -571,8 +558,29 @@ void SourceManager::File::CommonInitializerImpl(SupportFileNSP support_file_nsp,
 
   // If the file exists, read in the data.
   if (m_mod_time != llvm::sys::TimePoint<>()) {
-    m_data_sp = FileSystem::Instance().CreateDataBuffer(
-        m_support_file_nsp->GetSpecOnly());
+    // It might take a while to read a source file, for example because it's
+    // coming from a virtual file system that's fetching the data on demand.
+    // When reading the data exceeds a certain threshold, show a progress event
+    // to let the user know what's going on.
+    //
+    // Only the read runs on another thread. The lookups above lock recursive
+    // mutexes the caller may hold, such as the target's module list mutex.
+    static constexpr auto g_progress_delay = std::chrono::milliseconds(500);
+
+    std::future<void> future = std::async(std::launch::async, [this]() {
+      m_data_sp = FileSystem::Instance().CreateDataBuffer(
+          m_support_file_nsp->GetSpecOnly());
+    });
+
+    std::optional<Progress> progress;
+    if (future.wait_for(g_progress_delay) == std::future_status::timeout) {
+      Debugger *debugger = target_sp ? &target_sp->GetDebugger() : nullptr;
+      progress.emplace("Loading source file",
+                       support_file_nsp->GetSpecOnly().GetFilename().str(), 1,
+                       debugger);
+    }
+    future.wait();
+
     // Even if we have a valid modification time, reading the data might fail.
     // Use the checksum from the line entry so we don't show a checksum
     // mismatch.
@@ -582,7 +590,12 @@ void SourceManager::File::CommonInitializerImpl(SupportFileNSP support_file_nsp,
 }
 
 void SourceManager::File::SetSupportFile(SupportFileNSP support_file_nsp) {
-  FileSpec file_spec = support_file_nsp->GetSpecOnly();
+  // Use Materialize here to allow for the possibility of support files
+  // that may have special semantics for "generating" a file spec from
+  // a support file (e.g., DWARF with embedded source through
+  // DW_LNCT_LLVM_source).
+  FileSpec file_spec = support_file_nsp->Materialize();
+
   resolve_tilde(file_spec);
   m_support_file_nsp =
       std::make_shared<SupportFile>(file_spec, support_file_nsp->GetChecksum());
@@ -597,15 +610,17 @@ uint32_t SourceManager::File::GetLineOffset(uint32_t line) {
     return 0;
 
   if (CalculateLineOffsets(line)) {
-    if (line < m_offsets.size())
-      return m_offsets[line - 1]; // yes we want "line - 1" in the index
+    SharedLocked<const LineOffsets *, std::shared_mutex> offsets =
+        m_offsets.LockShared();
+    if (line < offsets->size())
+      return (*offsets)[line - 1]; // yes we want "line - 1" in the index
   }
   return UINT32_MAX;
 }
 
 uint32_t SourceManager::File::GetNumLines() {
   CalculateLineOffsets();
-  return m_offsets.size();
+  return m_offsets.LockShared()->size();
 }
 
 const char *SourceManager::File::PeekLineData(uint32_t line) {
@@ -655,7 +670,7 @@ bool SourceManager::File::LineIsValid(uint32_t line) {
     return false;
 
   if (CalculateLineOffsets(line))
-    return line < m_offsets.size();
+    return line < m_offsets.LockShared()->size();
   return false;
 }
 
@@ -768,11 +783,22 @@ bool SourceManager::File::CalculateLineOffsets(uint32_t line) {
   line =
       UINT32_MAX; // TODO: take this line out when we support partial indexing
   if (line == UINT32_MAX) {
-    // Already done?
-    if (!m_offsets.empty() && m_offsets[0] == UINT32_MAX)
+    // Already done? Check with just a reader lock first so concurrent reads
+    // of an already-indexed file don't serialize on each other.
+    {
+      SharedLocked<const LineOffsets *, std::shared_mutex> offsets =
+          m_offsets.LockShared();
+      if (!offsets->empty() && (*offsets)[0] == UINT32_MAX)
+        return true;
+    }
+
+    Locked<LineOffsets *, std::shared_mutex> offsets = m_offsets.Lock();
+    // Another thread may have finished indexing while we were waiting for
+    // the writer lock.
+    if (!offsets->empty() && (*offsets)[0] == UINT32_MAX)
       return true;
 
-    if (m_offsets.empty()) {
+    if (offsets->empty()) {
       if (!m_data_sp)
         return false;
 
@@ -784,7 +810,7 @@ bool SourceManager::File::CalculateLineOffsets(uint32_t line) {
 
         // Push a 1 at index zero to indicate the file has been completely
         // indexed.
-        m_offsets.push_back(UINT32_MAX);
+        offsets->push_back(UINT32_MAX);
         const char *s;
         for (s = start; s < end; ++s) {
           char curr_ch = *s;
@@ -796,12 +822,12 @@ bool SourceManager::File::CalculateLineOffsets(uint32_t line) {
                   ++s;
               }
             }
-            m_offsets.push_back(s + 1 - start);
+            offsets->push_back(s + 1 - start);
           }
         }
-        if (!m_offsets.empty()) {
-          if (m_offsets.back() < size_t(end - start))
-            m_offsets.push_back(end - start);
+        if (!offsets->empty()) {
+          if (offsets->back() < size_t(end - start))
+            offsets->push_back(end - start);
         }
         return true;
       }

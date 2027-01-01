@@ -12,6 +12,8 @@
 
 #include "bolt/Passes/TailDuplication.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCRegisterInfo.h"
 
 #include <numeric>
@@ -38,7 +40,7 @@ static cl::opt<bolt::TailDuplication::DuplicationMode> TailDuplicationMode(
                           "moderate strategy"),
                clEnumValN(bolt::TailDuplication::TD_CACHE, "cache",
                           "cache-aware duplication strategy")),
-    cl::ZeroOrMore, cl::Hidden, cl::cat(BoltOptCategory));
+    cl::Hidden, cl::cat(BoltOptCategory));
 
 static cl::opt<unsigned>
     TailDuplicationMinimumOffset("tail-duplication-minimum-offset",
@@ -51,7 +53,7 @@ static cl::opt<unsigned> TailDuplicationMaximumDuplication(
     "tail-duplication-maximum-duplication",
     cl::desc("tail blocks whose size (in bytes) exceeds the value are never "
              "duplicated"),
-    cl::ZeroOrMore, cl::ReallyHidden, cl::init(24), cl::cat(BoltOptCategory));
+    cl::ReallyHidden, cl::init(24), cl::cat(BoltOptCategory));
 
 static cl::opt<unsigned> TailDuplicationMinimumDuplication(
     "tail-duplication-minimum-duplication",
@@ -79,6 +81,106 @@ static cl::opt<double> TailDuplicationCacheBackwardWeight(
 
 namespace llvm {
 namespace bolt {
+
+namespace {
+
+using SymbolMapTy = DenseMap<const MCSymbol *, MCSymbol *>;
+
+const MCExpr *remapExprSymbols(const MCExpr *Expr, const SymbolMapTy &SymbolMap,
+                               MCContext &Ctx) {
+  switch (Expr->getKind()) {
+  case MCExpr::Constant:
+    return Expr;
+
+  case MCExpr::SymbolRef: {
+    const auto *SymbolExpr = cast<MCSymbolRefExpr>(Expr);
+    auto It = SymbolMap.find(&SymbolExpr->getSymbol());
+    if (It == SymbolMap.end())
+      return Expr;
+    return MCSymbolRefExpr::create(It->second, SymbolExpr->getSpecifier(), Ctx,
+                                   SymbolExpr->getLoc());
+  }
+
+  case MCExpr::Unary: {
+    const auto *UnaryExpr = cast<MCUnaryExpr>(Expr);
+    const MCExpr *SubExpr =
+        remapExprSymbols(UnaryExpr->getSubExpr(), SymbolMap, Ctx);
+    if (!SubExpr)
+      return nullptr;
+    if (SubExpr == UnaryExpr->getSubExpr())
+      return Expr;
+    return MCUnaryExpr::create(UnaryExpr->getOpcode(), SubExpr, Ctx,
+                               UnaryExpr->getLoc());
+  }
+
+  case MCExpr::Binary: {
+    const auto *BinaryExpr = cast<MCBinaryExpr>(Expr);
+    const MCExpr *LHS = remapExprSymbols(BinaryExpr->getLHS(), SymbolMap, Ctx);
+    const MCExpr *RHS = remapExprSymbols(BinaryExpr->getRHS(), SymbolMap, Ctx);
+    if (!LHS || !RHS)
+      return nullptr;
+    if (LHS == BinaryExpr->getLHS() && RHS == BinaryExpr->getRHS())
+      return Expr;
+    return MCBinaryExpr::create(BinaryExpr->getOpcode(), LHS, RHS, Ctx,
+                                BinaryExpr->getLoc());
+  }
+
+  case MCExpr::Specifier: {
+    const auto *SpecifierExpr = cast<MCSpecifierExpr>(Expr);
+    const MCExpr *SubExpr =
+        remapExprSymbols(SpecifierExpr->getSubExpr(), SymbolMap, Ctx);
+    if (!SubExpr)
+      return nullptr;
+    if (SubExpr == SpecifierExpr->getSubExpr())
+      return Expr;
+    return MCSpecifierExpr::create(SubExpr, SpecifierExpr->getSpecifier(), Ctx,
+                                   SpecifierExpr->getLoc());
+  }
+
+  case MCExpr::Target:
+    return nullptr;
+  }
+
+  llvm_unreachable("invalid expression kind");
+}
+
+bool remapInstructionLabels(const MCPlusBuilder &MIB,
+                            InstructionListType &Instructions, MCContext &Ctx) {
+  SymbolMapTy LabelMap;
+  for (const MCInst &Inst : Instructions) {
+    MCSymbol *Label = MIB.getInstLabel(Inst);
+    if (!Label)
+      continue;
+    if (!LabelMap.try_emplace(Label, Ctx.createNamedTempSymbol()).second)
+      return false;
+  }
+
+  if (LabelMap.empty())
+    return true;
+
+  for (MCInst &Inst : Instructions) {
+    if (MCSymbol *Label = MIB.getInstLabel(Inst)) {
+      MIB.removeAnnotation(Inst, MCPlus::MCAnnotation::kLabel);
+      MIB.setInstLabel(Inst, LabelMap.lookup(Label));
+    }
+
+    for (unsigned I = 0, E = MCPlus::getNumPrimeOperands(Inst); I != E; ++I) {
+      MCOperand &Operand = Inst.getOperand(I);
+      if (!Operand.isExpr())
+        continue;
+      const MCExpr *RemappedExpr =
+          remapExprSymbols(Operand.getExpr(), LabelMap, Ctx);
+      if (!RemappedExpr)
+        return false;
+      if (RemappedExpr != Operand.getExpr())
+        Operand = MCOperand::createExpr(RemappedExpr);
+    }
+  }
+
+  return true;
+}
+
+} // namespace
 
 void TailDuplication::getCallerSavedRegs(const MCInst &Inst, BitVector &Regs,
                                          BinaryContext &BC) const {
@@ -130,7 +232,7 @@ bool TailDuplication::isOverwrittenBeforeUsed(BinaryBasicBlock &StartBB,
     BinaryBasicBlock *NextBB = *Itr;
     Q.push(NextBB);
   }
-  std::set<BinaryBasicBlock *> Visited;
+  SmallPtrSet<BinaryBasicBlock *, 16> Visited;
   // Breadth first search through successive blocks and see if Reg is ever used
   // before its overwritten
   while (Q.size() > 0) {
@@ -167,18 +269,22 @@ void TailDuplication::constantAndCopyPropagate(
 
   BlocksToPropagate.insert(BlocksToPropagate.begin(), &OriginalBB);
   // Iterate through the original instructions to find one to propagate
-  for (auto Itr = OriginalBB.begin(); Itr != OriginalBB.end(); ++Itr) {
+  for (auto Itr = OriginalBB.begin(); Itr != OriginalBB.end();) {
     MCInst &OriginalInst = *Itr;
     // It must be a non conditional
-    if (BC.MIB->isConditionalMove(OriginalInst))
+    if (BC.MIB->isConditionalMove(OriginalInst)) {
+      ++Itr;
       continue;
+    }
 
     // Move immediate or move register
     if ((!BC.MII->get(OriginalInst.getOpcode()).isMoveImmediate() ||
          !OriginalInst.getOperand(1).isImm()) &&
         (!BC.MII->get(OriginalInst.getOpcode()).isMoveReg() ||
-         !OriginalInst.getOperand(1).isReg()))
+         !OriginalInst.getOperand(1).isReg())) {
+      ++Itr;
       continue;
+    }
 
     // True if this is constant propagation and not copy propagation
     bool ConstantProp = BC.MII->get(OriginalInst.getOpcode()).isMoveImmediate();
@@ -247,7 +353,9 @@ void TailDuplication::constantAndCopyPropagate(
       // to replace is active for constant propagation
       StaticInstructionDeletionCount++;
       DynamicInstructionDeletionCount += OriginalBB.getExecutionCount();
-      Itr = std::prev(OriginalBB.eraseInstruction(Itr));
+      Itr = OriginalBB.eraseInstruction(Itr);
+    } else {
+      ++Itr;
     }
   }
 }
@@ -507,6 +615,20 @@ std::vector<BinaryBasicBlock *> TailDuplication::duplicateBlocks(
   BinaryFunction *BF = BB.getFunction();
   BinaryContext &BC = BF->getBinaryContext();
 
+  InstructionListType ClonedInstructions;
+  SmallVector<size_t, 4> BlockEnds;
+  for (const BinaryBasicBlock *CurBB : BlocksToDuplicate) {
+    ClonedInstructions.insert(ClonedInstructions.end(), CurBB->begin(),
+                              CurBB->end());
+    BlockEnds.push_back(ClonedInstructions.size());
+  }
+
+  if (!remapInstructionLabels(*BC.MIB, ClonedInstructions, *BC.Ctx)) {
+    LLVM_DEBUG(dbgs() << "Tail duplication: failed to remap instruction "
+                         "labels in duplicated region\n");
+    return {};
+  }
+
   // Ratio of this new branches execution count to the total size of the
   // successor's execution count.  Used to set this new branches execution count
   // and lower the old successor's execution count
@@ -529,12 +651,16 @@ std::vector<BinaryBasicBlock *> TailDuplication::duplicateBlocks(
   std::vector<std::unique_ptr<BinaryBasicBlock>> DuplicatedBlocks;
   std::vector<BinaryBasicBlock *> DuplicatedBlocksToReturn;
 
-  for (BinaryBasicBlock *CurBB : BlocksToDuplicate) {
+  size_t BlockBegin = 0;
+  for (size_t I = 0; I != BlocksToDuplicate.size(); ++I) {
+    BinaryBasicBlock *CurBB = BlocksToDuplicate[I];
     DuplicatedBlocks.emplace_back(
         BF->createBasicBlock((BC.Ctx)->createNamedTempSymbol("tail-dup")));
     BinaryBasicBlock *NewBB = DuplicatedBlocks.back().get();
 
-    NewBB->addInstructions(CurBB->begin(), CurBB->end());
+    NewBB->addInstructions(ClonedInstructions.begin() + BlockBegin,
+                           ClonedInstructions.begin() + BlockEnds[I]);
+    BlockBegin = BlockEnds[I];
     // Set execution count as if it was just a copy of the original
     NewBB->setExecutionCount(CurBB->getExecutionCount());
     NewBB->setIsCold(CurBB->isCold());
@@ -608,12 +734,15 @@ void TailDuplication::runOnFunction(BinaryFunction &Function) {
       continue;
 
     // Apply the duplication
+    auto DuplicatedBlocks = duplicateBlocks(*BB, BlocksToDuplicate);
+    if (DuplicatedBlocks.empty())
+      continue;
+
     ModifiedFunction = true;
     DuplicationsDynamicCount += BB->getExecutionCount();
-    auto DuplicatedBlocks = duplicateBlocks(*BB, BlocksToDuplicate);
-    for (BinaryBasicBlock *BB : DuplicatedBlocks) {
+    for (BinaryBasicBlock *DuplicatedBB : DuplicatedBlocks) {
       DuplicatedBlockCount++;
-      DuplicatedByteCount += BB->estimateSize(Emitter.MCE.get());
+      DuplicatedByteCount += DuplicatedBB->estimateSize(Emitter.MCE.get());
     }
 
     if (opts::TailDuplicationConstCopyPropagation) {

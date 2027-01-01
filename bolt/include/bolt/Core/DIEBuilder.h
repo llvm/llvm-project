@@ -56,12 +56,12 @@ public:
     std::vector<std::unique_ptr<DIEInfo>> DieInfoVector;
     DIE *UnitDie = nullptr;
     uint32_t UnitId = 0;
-    uint32_t UnitOffset = 0;
-    uint32_t UnitLength = 0;
+    uint64_t UnitOffset = 0;
+    uint64_t UnitLength = 0;
     bool IsConstructed = false;
     // A map of DIE offsets in original DWARF section to DIE ID.
     // Which is used to access DieInfoVector.
-    std::unordered_map<uint64_t, uint32_t> DIEIDMap;
+    DenseMap<uint64_t, uint32_t> DIEIDMap;
 
     // Some STL implementations don't have a noexcept move constructor for
     // unordered_map (e.g. https://github.com/microsoft/STL/issues/165 explains
@@ -84,10 +84,9 @@ private:
   /// Contains information so that we we can update references in locexpr after
   /// we calculated all the final DIE offsets.
   struct LocWithReference {
-    LocWithReference(std::vector<uint8_t> &&BlockData, DWARFUnit &U, DIE &Die,
-                     dwarf::Form Form, dwarf::Attribute Attr)
-        : BlockData(BlockData), U(U), Die(Die), Form(Form), Attr(Attr) {}
-    std::vector<uint8_t> BlockData;
+    LocWithReference(DWARFUnit &U, DIE &Die, dwarf::Form Form,
+                     dwarf::Attribute Attr)
+        : U(U), Die(Die), Form(Form), Attr(Attr) {}
     DWARFUnit &U;
     DIE &Die;
     dwarf::Form Form;
@@ -105,9 +104,9 @@ private:
 
   struct State {
     /// A map of Units to Unit Index.
-    std::unordered_map<uint64_t, uint32_t> UnitIDMap;
+    DenseMap<uint64_t, uint32_t> UnitIDMap;
     /// A map of Type Units to Type DIEs.
-    std::unordered_map<DWARFUnit *, DIE *> TypeDIEMap;
+    DenseMap<DWARFUnit *, DIE *> TypeDIEMap;
     std::list<DWARFUnit *> DUList;
     std::vector<DWARFUnitInfo> CloneUnitCtxMap;
     std::vector<std::pair<DIEInfo *, AddrReferenceInfo>> AddrReferences;
@@ -132,9 +131,6 @@ private:
   uint64_t DebugNamesUnitSize{0};
   llvm::DenseSet<uint64_t> AllProcessed;
   DWARF5AcceleratorTable &DebugNamesTable;
-  // Unordered map to handle name collision if output DWO directory is
-  // specified.
-  std::unordered_map<std::string, uint32_t> NameToIndexMap;
 
   /// Returns current state of the DIEBuilder
   State &getState() { return *BuilderState; }
@@ -220,6 +216,9 @@ private:
   /// Returns true if DWARFUnit is registered successfully.
   bool registerUnit(DWARFUnit &DU, bool NeedSort);
 
+  /// Builds type units needed in the DWO.
+  void buildDWPTypeUnitsForUnit(DWARFUnit &U);
+
   /// \return the unique ID of \p U if it exists.
   std::optional<uint32_t> getUnitId(const DWARFUnit &DU);
 
@@ -290,7 +289,7 @@ public:
   /// Constructs IR for all the CUs.
   void buildCompileUnits(const bool Init = true);
   /// Constructs IR for CUs in a vector.
-  void buildCompileUnits(const std::vector<DWARFUnit *> &CUs);
+  void buildCompileUnits(const SmallVector<DWARFUnit *> &CUs);
   /// Preventing implicit conversions.
   template <class T> void buildCompileUnits(T) = delete;
   /// Builds DWO Unit. For DWARF5 this includes the type units.
@@ -341,7 +340,12 @@ public:
   void generateAbbrevs();
   void generateUnitAbbrevs(DIE *Die);
   void assignAbbrev(DIEAbbrev &Abbrev);
-
+  /// Set the base offset for CU emission, used by the incremental merge
+  /// pipeline
+  void setUnitOffsetBases(uint64_t Base) {
+    DebugNamesUnitSize = Base;
+    UnitSize = Base;
+  }
   /// Finish current DIE construction.
   void finish();
 
@@ -392,12 +396,12 @@ public:
   std::string updateDWONameCompDir(DebugStrOffsetsWriter &StrOffstsWriter,
                                    DebugStrWriter &StrWriter,
                                    DWARFUnit &SkeletonCU,
-                                   std::optional<StringRef> DwarfOutputPath,
-                                   std::optional<StringRef> DWONameToUse);
+                                   StringRef DwarfOutputPath,
+                                   const StringRef DWOName);
   /// Updates DWO Name and Compilation directory for Type Units.
   void updateDWONameCompDirForTypes(DebugStrOffsetsWriter &StrOffstsWriter,
                                     DebugStrWriter &StrWriter, DWARFUnit &Unit,
-                                    std::optional<StringRef> DwarfOutputPath,
+                                    StringRef DwarfOutputPath,
                                     const StringRef DWOName);
 };
 } // namespace bolt

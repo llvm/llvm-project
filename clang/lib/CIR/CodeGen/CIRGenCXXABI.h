@@ -31,6 +31,10 @@ protected:
 
   virtual bool requiresArrayCookie(const CXXNewExpr *e);
 
+  virtual bool constructorsAndDestructorsReturnThis() const {
+    return cgm.getCodeGenOpts().CtorDtorReturnThis;
+  }
+
 public:
   // TODO(cir): make this protected when target-specific CIRGenCXXABIs are
   // implemented.
@@ -133,10 +137,6 @@ public:
   virtual bool canSpeculativelyEmitVTable(const CXXRecordDecl *RD) const = 0;
 
   virtual void emitBadCastCall(CIRGenFunction &cgf, mlir::Location loc) = 0;
-
-  virtual void emitBeginCatch(CIRGenFunction &cgf,
-                              const CXXCatchStmt *catchStmt,
-                              mlir::Value ehToken) = 0;
 
   virtual mlir::Attribute getAddrOfRTTIDescriptor(mlir::Location loc,
                                                   QualType ty) = 0;
@@ -282,16 +282,21 @@ public:
                                         CharUnits vptrOffset) = 0;
 
   /// Build a virtual function pointer in the ABI-specific way.
-  virtual CIRGenCallee getVirtualFunctionPointer(CIRGenFunction &cgf,
-                                                 clang::GlobalDecl gd,
-                                                 Address thisAddr,
-                                                 mlir::Type ty,
-                                                 SourceLocation loc) = 0;
+  virtual CIRGenCallee
+  getVirtualFunctionPointer(CIRGenFunction &cgf, clang::GlobalDecl gd,
+                            Address thisAddr, mlir::Type ty, SourceLocation loc,
+                            const CallExpr *ce) = 0;
 
   /// Get the address point of the vtable for the given base subobject.
   virtual mlir::Value
   getVTableAddressPoint(BaseSubobject base,
                         const CXXRecordDecl *vtableClass) = 0;
+
+  /// Get the address point of the vtable for the given base subobject as a
+  /// constant suitable for a global initializer.
+  virtual cir::GlobalViewAttr
+  getVTableAddressPointAttr(BaseSubobject base,
+                            const CXXRecordDecl *vtableClass) = 0;
 
   /// Get the address point of the vtable for the given base subobject while
   /// building a constructor or a destructor.
@@ -323,7 +328,13 @@ public:
   ///
   /// There currently is no way to indicate if a destructor returns 'this' when
   /// called virtually, and CIR generation does not support this case.
-  virtual bool hasThisReturn(clang::GlobalDecl gd) const { return false; }
+  virtual bool hasThisReturn(clang::GlobalDecl gd) const {
+    if (isa<CXXConstructorDecl>(gd.getDecl()) ||
+        (isa<CXXDestructorDecl>(gd.getDecl()) &&
+         gd.getDtorType() != Dtor_Deleting))
+      return constructorsAndDestructorsReturnThis();
+    return false;
+  }
 
   virtual bool hasMostDerivedReturn(clang::GlobalDecl gd) const {
     return false;
@@ -367,6 +378,11 @@ public:
   /// \param e - the new-expression being allocated.
   virtual CharUnits getArrayCookieSize(const CXXNewExpr *e);
 
+  /// Returns the alignment of the element type that this ABI uses to size the
+  /// array cookie. `cir.delete_array` carries this value so the cookie can be
+  /// found again when it is lowered.
+  virtual CharUnits getArrayCookieElementAlign(QualType elementType) const;
+
   /// Initialize the array cookie for the given allocation.
   ///
   /// \param newPtr - a char* which is the presumed-non-null
@@ -394,6 +410,9 @@ protected:
 
 /// Creates and Itanium-family ABI
 CIRGenCXXABI *CreateCIRGenItaniumCXXABI(CIRGenModule &cgm);
+
+/// Creates Microsoft ABI
+CIRGenCXXABI *CreateCIRGenMicrosoftCXXABI(CIRGenModule &cgm);
 
 } // namespace clang::CIRGen
 

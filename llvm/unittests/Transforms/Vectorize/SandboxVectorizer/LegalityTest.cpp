@@ -12,6 +12,7 @@
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
+#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/AsmParser/Parser.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/Dominators.h"
@@ -35,6 +36,7 @@ struct LegalityTest : public testing::Test {
   std::unique_ptr<ScalarEvolution> SE;
   std::unique_ptr<BasicAAResult> BAA;
   std::unique_ptr<AAResults> AA;
+  std::unique_ptr<TargetTransformInfo> TTI;
 
   void getAnalyses(llvm::Function &LLVMF) {
     DT = std::make_unique<DominatorTree>(LLVMF);
@@ -50,6 +52,7 @@ struct LegalityTest : public testing::Test {
   void parseIR(LLVMContext &C, const char *IR) {
     SMDiagnostic Err;
     M = parseAssemblyString(IR, Err, C);
+    TTI = std::make_unique<TargetTransformInfo>(M->getDataLayout());
     if (!M) {
       Err.print("LegalityTest", errs());
       return;
@@ -137,7 +140,8 @@ bb:
   auto *Sel1 = cast<sandboxir::SelectInst>(&*It++);
 
   llvm::sandboxir::InstrMaps IMaps;
-  sandboxir::LegalityAnalysis Legality(*AA, *SE, DL, Ctx, IMaps);
+  sandboxir::LegalityAnalysis Legality(*AA, *SE, DL, *TTI, Ctx, IMaps,
+                                       sandboxir::SchedDirection::BottomUp);
   const auto &Result =
       Legality.canVectorize({St0, St1}, /*SkipScheduling=*/true);
   EXPECT_TRUE(isa<sandboxir::Widen>(Result));
@@ -289,7 +293,8 @@ define void @foo(ptr %ptr) {
   auto *St1 = cast<sandboxir::StoreInst>(&*It++);
 
   llvm::sandboxir::InstrMaps IMaps;
-  sandboxir::LegalityAnalysis Legality(*AA, *SE, DL, Ctx, IMaps);
+  sandboxir::LegalityAnalysis Legality(*AA, *SE, DL, *TTI, Ctx, IMaps,
+                                       sandboxir::SchedDirection::BottomUp);
   {
     // Can vectorize St0,St1.
     const auto &Result = Legality.canVectorize({St0, St1});
@@ -302,6 +307,60 @@ define void @foo(ptr %ptr) {
     EXPECT_EQ(cast<sandboxir::Pack>(Result).getReason(),
               sandboxir::ResultReason::CantSchedule);
   }
+}
+
+TEST_F(LegalityTest, LegalityAtomicOrVolatile) {
+  parseIR(C, R"IR(
+define void @foo(ptr %ptr, i64 %v) {
+  %gep0 = getelementptr i64, ptr %ptr, i32 0
+  %gep1 = getelementptr i64, ptr %ptr, i32 1
+  %ld0 = load i64, ptr %gep0, align 8
+  %ld1 = load i64, ptr %gep1, align 8
+  %ldAtomic1 = load atomic i64, ptr %gep1 unordered, align 8
+  %ldVolatile1 = load volatile i64, ptr %gep1, align 8
+  store i64 %v, ptr %gep0, align 8
+  store atomic i64 %v, ptr %gep1 unordered, align 8
+  ret void
+}
+)IR");
+  llvm::Function *LLVMF = &*M->getFunction("foo");
+  getAnalyses(*LLVMF);
+  const auto &DL = M->getDataLayout();
+
+  sandboxir::Context Ctx(C);
+  auto *F = Ctx.createFunction(LLVMF);
+  auto *BB = &*F->begin();
+  auto It = BB->begin();
+  [[maybe_unused]] auto *Gep0 = cast<sandboxir::GetElementPtrInst>(&*It++);
+  [[maybe_unused]] auto *Gep1 = cast<sandboxir::GetElementPtrInst>(&*It++);
+  auto *Ld0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *Ld1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *LdAtomic1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *LdVolatile1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *St0 = cast<sandboxir::StoreInst>(&*It++);
+  auto *StAtomic1 = cast<sandboxir::StoreInst>(&*It++);
+
+  llvm::sandboxir::InstrMaps IMaps;
+  sandboxir::LegalityAnalysis Legality(*AA, *SE, DL, *TTI, Ctx, IMaps,
+                                       sandboxir::SchedDirection::BottomUp);
+  auto ExpectAtomicOrVolatile = [](const sandboxir::LegalityResult &Result) {
+    EXPECT_TRUE(isa<sandboxir::Pack>(Result));
+    EXPECT_EQ(cast<sandboxir::Pack>(Result).getReason(),
+              sandboxir::ResultReason::AtomicOrVolatile);
+  };
+  // Sanity check: simple consecutive loads can be widened.
+  EXPECT_TRUE(isa<sandboxir::Widen>(
+      Legality.canVectorize({Ld0, Ld1}, /*SkipScheduling=*/true)));
+  // Atomic or volatile loads and stores can't be widened.
+  ExpectAtomicOrVolatile(
+      Legality.canVectorize({Ld0, LdAtomic1}, /*SkipScheduling=*/true));
+  ExpectAtomicOrVolatile(
+      Legality.canVectorize({Ld0, LdVolatile1}, /*SkipScheduling=*/true));
+  ExpectAtomicOrVolatile(
+      Legality.canVectorize({St0, StAtomic1}, /*SkipScheduling=*/true));
+  ExpectAtomicOrVolatile(Legality.canVectorizeLSV({Ld0, LdAtomic1}));
+  ExpectAtomicOrVolatile(Legality.canVectorizeLSV({Ld0, LdVolatile1}));
+  ExpectAtomicOrVolatile(Legality.canVectorizeLSV({St0, StAtomic1}));
 }
 
 #ifndef NDEBUG
@@ -325,7 +384,8 @@ define void @foo() {
 
   sandboxir::Context Ctx(C);
   llvm::sandboxir::InstrMaps IMaps;
-  sandboxir::LegalityAnalysis Legality(*AA, *SE, DL, Ctx, IMaps);
+  sandboxir::LegalityAnalysis Legality(*AA, *SE, DL, *TTI, Ctx, IMaps,
+                                       sandboxir::SchedDirection::BottomUp);
   EXPECT_TRUE(
       Matches(Legality.createLegalityResult<sandboxir::Widen>(), "Widen"));
   EXPECT_TRUE(Matches(Legality.createLegalityResult<sandboxir::Pack>(
@@ -343,6 +403,9 @@ define void @foo() {
   EXPECT_TRUE(Matches(Legality.createLegalityResult<sandboxir::Pack>(
                           sandboxir::ResultReason::DiffWrapFlags),
                       "Pack Reason: DiffWrapFlags"));
+  EXPECT_TRUE(Matches(Legality.createLegalityResult<sandboxir::Pack>(
+                          sandboxir::ResultReason::AtomicOrVolatile),
+                      "Pack Reason: AtomicOrVolatile"));
 }
 #endif // NDEBUG
 

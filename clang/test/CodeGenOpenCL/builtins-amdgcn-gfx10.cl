@@ -1,7 +1,7 @@
 // REQUIRES: amdgpu-registered-target
-// RUN: %clang_cc1 -triple amdgcn-unknown-unknown -target-cpu gfx1010 -emit-llvm -o - %s | FileCheck %s
-// RUN: %clang_cc1 -triple amdgcn-unknown-unknown -target-cpu gfx1011 -emit-llvm -o - %s | FileCheck %s
-// RUN: %clang_cc1 -triple amdgcn-unknown-unknown -target-cpu gfx1012 -emit-llvm -o - %s | FileCheck %s
+// RUN: %clang_cc1 -triple amdgpu10.10-unknown-unknown -emit-llvm -o - %s | FileCheck %s
+// RUN: %clang_cc1 -triple amdgpu10.11-unknown-unknown -emit-llvm -o - %s | FileCheck %s
+// RUN: %clang_cc1 -triple amdgpu10.12-unknown-unknown -emit-llvm -o - %s | FileCheck %s
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -emit-llvm -o - %s | FileCheck %s
 
 #pragma OPENCL EXTENSION cl_khr_fp16 : enable
@@ -94,6 +94,14 @@ void test_s_memtime(global ulong* out)
 {
   if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_s_memtime))
     *out = __builtin_amdgcn_s_memtime();
+}
+
+// CHECK-LABEL: @test_s_wait_idle
+// CHECK: {{.*}}call{{.*}} void @llvm.amdgcn.s.wait.idle()
+void test_s_wait_idle()
+{
+  if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_s_wait_idle))
+    __builtin_amdgcn_s_wait_idle();
 }
 
 // CHECK-LABEL: @test_groupstaticsize

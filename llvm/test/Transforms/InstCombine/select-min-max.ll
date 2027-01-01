@@ -252,8 +252,8 @@ define i8 @umin_umax(i8 %x) {
 
 define i8 @not_smax(i8 %i41, i8 %i43) {
 ; CHECK-LABEL: @not_smax(
-; CHECK-NEXT:    [[I44:%.*]] = icmp slt i8 [[I41:%.*]], [[I43:%.*]]
-; CHECK-NEXT:    [[I46:%.*]] = sub nsw i8 [[I41]], [[I43]]
+; CHECK-NEXT:    [[I44:%.*]] = icmp slt i8 [[I42:%.*]], [[I43:%.*]]
+; CHECK-NEXT:    [[I46:%.*]] = sub nsw i8 [[I42]], [[I43]]
 ; CHECK-NEXT:    [[SPEC_SELECT:%.*]] = select i1 [[I44]], i8 0, i8 [[I46]]
 ; CHECK-NEXT:    ret i8 [[SPEC_SELECT]]
 ;
@@ -363,4 +363,17 @@ define i8 @sel_umin_non_constant(i8 %x, i8 %y) {
   %umin = call i8 @llvm.umin.i8(i8 %x, i8 16)
   %sel = select i1 %cmp, i8 %umin, i8 %y
   ret i8 %sel
+}
+
+; Variant of InstSimplify test that can be folded in InstCombine by dropping
+; the range attribute.
+define i8 @eq_xy_smin_fval_range(i8 %x, i8 %y) {
+; CHECK-LABEL: @eq_xy_smin_fval_range(
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smin.i8(i8 [[X:%.*]], i8 [[Y:%.*]])
+; CHECK-NEXT:    ret i8 [[M]]
+;
+  %i = icmp eq i8 %x, %y
+  %m = call range(i8 0, 10) i8 @llvm.smin.i8(i8 %x, i8 %y)
+  %r = select i1 %i, i8 %x, i8 %m
+  ret i8 %r
 }

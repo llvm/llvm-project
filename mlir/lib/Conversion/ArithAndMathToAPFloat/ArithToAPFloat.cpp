@@ -18,10 +18,8 @@
 #include "mlir/IR/Verifier.h"
 #include "mlir/Transforms/WalkPatternRewriteDriver.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_ARITHTOAPFLOATCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::func;
@@ -76,13 +74,12 @@ struct BinaryArithOpToAPFloatConversion final : OpRewritePattern<OpTy> {
           // Cast operands to 64-bit integers.
           auto floatTy = cast<FloatType>(resultType);
           auto intWType = rewriter.getIntegerType(floatTy.getWidth());
-          auto int64Type = rewriter.getI64Type();
-          Value lhsBits = arith::ExtUIOp::create(
-              rewriter, loc, int64Type,
-              arith::BitcastOp::create(rewriter, loc, intWType, lhs));
-          Value rhsBits = arith::ExtUIOp::create(
-              rewriter, loc, int64Type,
-              arith::BitcastOp::create(rewriter, loc, intWType, rhs));
+          Value lhsBits =
+              zextToI64(rewriter, loc,
+                        arith::BitcastOp::create(rewriter, loc, intWType, lhs));
+          Value rhsBits =
+              zextToI64(rewriter, loc,
+                        arith::BitcastOp::create(rewriter, loc, intWType, rhs));
 
           // Call APFloat function.
           Value semValue = getAPFloatSemanticsValue(rewriter, loc, floatTy);
@@ -92,8 +89,8 @@ struct BinaryArithOpToAPFloatConversion final : OpRewritePattern<OpTy> {
                                                SymbolRefAttr::get(*fn), params);
 
           // Truncate result to the original width.
-          Value truncatedBits = arith::TruncIOp::create(rewriter, loc, intWType,
-                                                        resultOp->getResult(0));
+          Value truncatedBits =
+              truncFromI64(rewriter, loc, intWType, resultOp->getResult(0));
           return arith::BitcastOp::create(rewriter, loc, floatTy,
                                           truncatedBits);
         });
@@ -134,8 +131,8 @@ struct FpToFpConversion final : OpRewritePattern<OpTy> {
           // Cast operands to 64-bit integers.
           auto inFloatTy = cast<FloatType>(operand1.getType());
           auto inIntWType = rewriter.getIntegerType(inFloatTy.getWidth());
-          Value operandBits = arith::ExtUIOp::create(
-              rewriter, loc, i64Type,
+          Value operandBits = zextToI64(
+              rewriter, loc,
               arith::BitcastOp::create(rewriter, loc, inIntWType, operand1));
 
           // Call APFloat function.
@@ -150,8 +147,8 @@ struct FpToFpConversion final : OpRewritePattern<OpTy> {
 
           // Truncate result to the original width.
           auto outIntWType = rewriter.getIntegerType(outFloatTy.getWidth());
-          Value truncatedBits = arith::TruncIOp::create(
-              rewriter, loc, outIntWType, resultOp->getResult(0));
+          Value truncatedBits =
+              truncFromI64(rewriter, loc, outIntWType, resultOp->getResult(0));
           return arith::BitcastOp::create(rewriter, loc, outFloatTy,
                                           truncatedBits);
         });
@@ -193,8 +190,8 @@ struct FpToIntConversion final : OpRewritePattern<OpTy> {
           // Cast operands to 64-bit integers.
           auto inFloatTy = cast<FloatType>(operand1.getType());
           auto inIntWType = rewriter.getIntegerType(inFloatTy.getWidth());
-          Value operandBits = arith::ExtUIOp::create(
-              rewriter, loc, i64Type,
+          Value operandBits = zextToI64(
+              rewriter, loc,
               arith::BitcastOp::create(rewriter, loc, inIntWType, operand1));
 
           // Call APFloat function.
@@ -213,8 +210,7 @@ struct FpToIntConversion final : OpRewritePattern<OpTy> {
                                                SymbolRefAttr::get(*fn), params);
 
           // Truncate result to the original width.
-          return arith::TruncIOp::create(rewriter, loc, outIntTy,
-                                         resultOp->getResult(0));
+          return truncFromI64(rewriter, loc, outIntTy, resultOp->getResult(0));
         });
     rewriter.replaceOp(op, repl);
     return success();
@@ -283,8 +279,8 @@ struct IntToFpConversion final : OpRewritePattern<OpTy> {
 
           // Truncate result to the original width.
           auto outIntWType = rewriter.getIntegerType(outFloatTy.getWidth());
-          Value truncatedBits = arith::TruncIOp::create(
-              rewriter, loc, outIntWType, resultOp->getResult(0));
+          Value truncatedBits =
+              truncFromI64(rewriter, loc, outIntWType, resultOp->getResult(0));
           return arith::BitcastOp::create(rewriter, loc, outFloatTy,
                                           truncatedBits);
         });
@@ -326,12 +322,12 @@ struct CmpFOpToAPFloatConversion final : OpRewritePattern<arith::CmpFOp> {
           // Cast operands to 64-bit integers.
           auto floatTy = cast<FloatType>(lhs.getType());
           auto intWType = rewriter.getIntegerType(floatTy.getWidth());
-          Value lhsBits = arith::ExtUIOp::create(
-              rewriter, loc, i64Type,
-              arith::BitcastOp::create(rewriter, loc, intWType, lhs));
-          Value rhsBits = arith::ExtUIOp::create(
-              rewriter, loc, i64Type,
-              arith::BitcastOp::create(rewriter, loc, intWType, rhs));
+          Value lhsBits =
+              zextToI64(rewriter, loc,
+                        arith::BitcastOp::create(rewriter, loc, intWType, lhs));
+          Value rhsBits =
+              zextToI64(rewriter, loc,
+                        arith::BitcastOp::create(rewriter, loc, intWType, rhs));
 
           // Call APFloat function.
           Value semValue = getAPFloatSemanticsValue(rewriter, loc, floatTy);
@@ -447,12 +443,17 @@ struct CmpFOpToAPFloatConversion final : OpRewritePattern<arith::CmpFOp> {
   SymbolOpInterface symTable;
 };
 
-struct NegFOpToAPFloatConversion final : OpRewritePattern<arith::NegFOp> {
-  NegFOpToAPFloatConversion(MLIRContext *context, SymbolOpInterface symTable,
-                            PatternBenefit benefit = 1)
-      : OpRewritePattern<arith::NegFOp>(context, benefit), symTable(symTable) {}
+/// Rewrite a unary floating-point op (same input/output float type) to an
+/// APFloat runtime call of the form `(i32 semantics, i64 bits) -> i64 bits`.
+template <typename OpTy>
+struct UnaryFloatOpToAPFloatConversion final : OpRewritePattern<OpTy> {
+  UnaryFloatOpToAPFloatConversion(MLIRContext *context, const char *APFloatName,
+                                  SymbolOpInterface symTable,
+                                  PatternBenefit benefit = 1)
+      : OpRewritePattern<OpTy>(context, benefit), symTable(symTable),
+        APFloatName(APFloatName) {}
 
-  LogicalResult matchAndRewrite(arith::NegFOp op,
+  LogicalResult matchAndRewrite(OpTy op,
                                 PatternRewriter &rewriter) const override {
     if (failed(checkPreconditions(rewriter, op)))
       return failure();
@@ -460,8 +461,9 @@ struct NegFOpToAPFloatConversion final : OpRewritePattern<arith::NegFOp> {
     // Get APFloat function from runtime library.
     auto i32Type = IntegerType::get(symTable->getContext(), 32);
     auto i64Type = IntegerType::get(symTable->getContext(), 64);
-    FailureOr<FuncOp> fn = lookupOrCreateFnDecl(
-        rewriter, symTable, "_mlir_apfloat_neg", {i32Type, i64Type});
+    std::string funcName = (llvm::Twine("_mlir_apfloat_") + APFloatName).str();
+    FailureOr<FuncOp> fn =
+        lookupOrCreateFnDecl(rewriter, symTable, funcName, {i32Type, i64Type});
     if (failed(fn))
       return fn;
 
@@ -474,21 +476,21 @@ struct NegFOpToAPFloatConversion final : OpRewritePattern<arith::NegFOp> {
           // Cast operands to 64-bit integers.
           auto floatTy = cast<FloatType>(operand1.getType());
           auto intWType = rewriter.getIntegerType(floatTy.getWidth());
-          Value operandBits = arith::ExtUIOp::create(
-              rewriter, loc, i64Type,
+          Value operandBits = zextToI64(
+              rewriter, loc,
               arith::BitcastOp::create(rewriter, loc, intWType, operand1));
 
           // Call APFloat function.
           Value semValue = getAPFloatSemanticsValue(rewriter, loc, floatTy);
           SmallVector<Value> params = {semValue, operandBits};
-          Value negatedBits =
+          Value resultBits =
               func::CallOp::create(rewriter, loc, TypeRange(i64Type),
                                    SymbolRefAttr::get(*fn), params)
                   ->getResult(0);
 
           // Truncate result to the original width.
           Value truncatedBits =
-              arith::TruncIOp::create(rewriter, loc, intWType, negatedBits);
+              truncFromI64(rewriter, loc, intWType, resultBits);
           return arith::BitcastOp::create(rewriter, loc, floatTy,
                                           truncatedBits);
         });
@@ -497,6 +499,7 @@ struct NegFOpToAPFloatConversion final : OpRewritePattern<arith::NegFOp> {
   }
 
   SymbolOpInterface symTable;
+  const char *APFloatName;
 };
 
 namespace {
@@ -528,10 +531,13 @@ void ArithToAPFloatConversionPass::runOnOperation() {
       context, "minimum", getOperation());
   patterns.add<BinaryArithOpToAPFloatConversion<arith::MaximumFOp>>(
       context, "maximum", getOperation());
-  patterns
-      .add<FpToFpConversion<arith::ExtFOp>, FpToFpConversion<arith::TruncFOp>,
-           CmpFOpToAPFloatConversion, NegFOpToAPFloatConversion>(
-          context, getOperation());
+  patterns.add<FpToFpConversion<arith::ExtFOp>,
+               FpToFpConversion<arith::TruncFOp>, CmpFOpToAPFloatConversion>(
+      context, getOperation());
+  patterns.add<UnaryFloatOpToAPFloatConversion<arith::NegFOp>>(context, "neg",
+                                                               getOperation());
+  patterns.add<UnaryFloatOpToAPFloatConversion<arith::FlushDenormalsOp>>(
+      context, "flush_denormals", getOperation());
   patterns.add<FpToIntConversion<arith::FPToSIOp>>(context, getOperation(),
                                                    /*isUnsigned=*/false);
   patterns.add<FpToIntConversion<arith::FPToUIOp>>(context, getOperation(),

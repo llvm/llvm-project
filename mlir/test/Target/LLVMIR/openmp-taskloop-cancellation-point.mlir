@@ -16,20 +16,23 @@ omp.private {type = firstprivate} @_QFtestEarg_firstprivate_i32 : i32 init {
 }
 
 // Test cancelling implicit taskgroup created by taskloop
-llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.nocapture}) {
+llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.captures = #llvm.captures<none>}) {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.mlir.constant(100 : i32) : i32
   %2 = llvm.mlir.constant(1 : i64) : i64
   %3 = llvm.alloca %2 x i32 {bindc_name = "i"} : (i64) -> !llvm.ptr
-  omp.taskloop private(@_QFtestEarg_firstprivate_i32 %arg0 -> %arg1, @_QFtestEi_private_i32 %3 -> %arg2 : !llvm.ptr, !llvm.ptr) {
-    omp.loop_nest (%arg3) : i32 = (%0) to (%1) inclusive step (%0) {
-      llvm.store %arg3, %arg2 : i32, !llvm.ptr
-      llvm.call @_QPbefore(%arg1) : (!llvm.ptr) -> ()
-      omp.cancellation_point cancellation_construct_type(taskgroup)
-      llvm.call @_QPafter(%arg1) : (!llvm.ptr) -> ()
-      omp.yield
+  omp.taskloop.context private(@_QFtestEarg_firstprivate_i32 %arg0 -> %arg1, @_QFtestEi_private_i32 %3 -> %arg2 : !llvm.ptr, !llvm.ptr) {
+    omp.taskloop.wrapper {
+      omp.loop_nest (%arg3) : i32 = (%0) to (%1) inclusive step (%0) {
+        llvm.store %arg3, %arg2 : i32, !llvm.ptr
+        llvm.call @_QPbefore(%arg1) : (!llvm.ptr) -> ()
+        omp.cancellation_point cancellation_construct_type(taskgroup)
+        llvm.call @_QPafter(%arg1) : (!llvm.ptr) -> ()
+        omp.yield
+      }
     }
-  }
+    omp.terminator
+  } {omp.combined}
   llvm.return
 }
 // CHECK-LABEL: define void @_QPtest(
@@ -39,8 +42,8 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:       entry:                                            ; preds = %[[VAL_2:.*]]
 // CHECK:         br label %[[VAL_3:.*]]
 // CHECK:       omp.private.init:                                 ; preds = %[[VAL_1]]
-// CHECK:         %[[VAL_4:.*]] = tail call ptr @malloc(i64 ptrtoint (ptr getelementptr ({ i32 }, ptr null, i32 1) to i64))
-// CHECK:         %[[VAL_5:.*]] = getelementptr { i32 }, ptr %[[VAL_4]], i32 0, i32 0
+// CHECK:         %[[VAL_4:.*]] = tail call ptr @malloc(i64 4)
+// CHECK:         %[[VAL_5:.*]] = getelementptr i8, ptr %[[VAL_4]], i64 0
 // CHECK:         call void @_init(ptr %[[VAL_6:.*]], ptr %[[VAL_5]])
 // CHECK:         br label %[[VAL_7:.*]]
 // CHECK:       omp.private.copy:                                 ; preds = %[[VAL_3]]
@@ -48,7 +51,7 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:       omp.private.copy1:                                ; preds = %[[VAL_7]]
 // CHECK:         call void @_copy(ptr %[[VAL_6]], ptr %[[VAL_5]])
 // CHECK:         br label %[[VAL_9:.*]]
-// CHECK:       omp.taskloop.start:                               ; preds = %[[VAL_8]]
+// CHECK:       omp.taskloop.wrapper.start:                               ; preds = %[[VAL_8]]
 // CHECK:         br label %[[VAL_10:.*]]
 // CHECK:       codeRepl:                                         ; preds = %[[VAL_9]]
 // CHECK:         %[[VAL_11:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[STRUCTARG]], i32 0, i32 0
@@ -64,9 +67,9 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:         %[[VAL_16:.*]] = call ptr @__kmpc_omp_task_alloc(ptr @1, i32 %[[VAL_15]], i32 1, i64 40, i64 32, ptr @_QPtest..omp_par)
 // CHECK:         %[[VAL_17:.*]] = load ptr, ptr %[[VAL_16]], align 8
 // CHECK:         call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[VAL_17]], ptr align 1 %[[STRUCTARG]], i64 32, i1 false)
-// CHECK:         %[[VAL_18:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_17]], i32 0, i32 0
-// CHECK:         %[[VAL_19:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_17]], i32 0, i32 1
-// CHECK:         %[[VAL_20:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_17]], i32 0, i32 2
+// CHECK:         %[[VAL_18:.*]] = getelementptr i8, ptr %[[VAL_17]], i64 0
+// CHECK:         %[[VAL_19:.*]] = getelementptr i8, ptr %[[VAL_17]], i64 8
+// CHECK:         %[[VAL_20:.*]] = getelementptr i8, ptr %[[VAL_17]], i64 16
 // CHECK:         %[[VAL_21:.*]] = load i64, ptr %[[VAL_20]], align 4
 // CHECK:         call void @__kmpc_taskloop(ptr @1, i32 %[[VAL_15]], ptr %[[VAL_16]], i32 1, ptr %[[VAL_18]], ptr %[[VAL_19]], i64 %[[VAL_21]], i32 1, i32 0, i64 0, ptr @omp_taskloop_dup)
 // CHECK:         call void @__kmpc_end_taskgroup(ptr @1, i32 %[[VAL_15]])
@@ -88,13 +91,15 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:         %[[VAL_33:.*]] = alloca i32, align 4
 // CHECK:         br label %[[VAL_34:.*]]
 // CHECK:       taskloop.body:                                    ; preds = %[[VAL_35:.*]]
-// CHECK:         %[[VAL_36:.*]] = getelementptr { i32 }, ptr %[[VAL_32]], i32 0, i32 0
+// CHECK:         %[[VAL_36:.*]] = getelementptr i8, ptr %[[VAL_32]], i64 0
 // CHECK:         br label %[[VAL_37:.*]]
-// CHECK:       omp.taskloop.region:                              ; preds = %[[VAL_34]]
+// CHECK:       omp.taskloop.context.region:                      ; preds = %[[VAL_34]]
+// CHECK:         br label %[[VAL_37_1:.*]]
+// CHECK:       omp.taskloop.wrapper.region:                              ; preds = %[[VAL_37]]
 // CHECK:         br label %[[VAL_38:.*]]
-// CHECK:       omp_loop.preheader:                               ; preds = %[[VAL_37]]
+// CHECK:       omp_loop.preheader:                               ; preds = %[[VAL_37_1]]
 // CHECK:         %[[VAL_39:.*]] = sub i64 %[[VAL_28]], %[[VAL_26]]
-// CHECK:         %[[VAL_40:.*]] = sdiv i64 %[[VAL_39]], 1
+// CHECK:         %[[VAL_40:.*]] = sdiv i64 %[[VAL_39]], %[[VAL_30]]
 // CHECK:         %[[VAL_41:.*]] = add i64 %[[VAL_40]], 1
 // CHECK:         %[[VAL_42:.*]] = trunc i64 %[[VAL_41]] to i32
 // CHECK:         %[[VAL_43:.*]] = trunc i64 %[[VAL_26]] to i32
@@ -108,8 +113,10 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:       omp_loop.exit:                                    ; preds = %[[VAL_48]]
 // CHECK:         br label %[[OMP_LOOP_AFTER:omp_loop.after]]
 // CHECK:       omp_loop.after:                                   ; preds = %[[VAL_51]]
+// CHECK:         br label %[[CONT2:omp.region.cont2]]
+// CHECK:       omp.region.cont2:                                 ; preds = %[[OMP_LOOP_AFTER]]
 // CHECK:         br label %[[CONT:omp.region.cont]]
-// CHECK:       omp.region.cont:                                  ; preds = %[[FINI:.fini]], %[[OMP_LOOP_AFTER]]
+// CHECK:       omp.region.cont:                                  ; preds = %[[FINI:.fini]], %[[CONT2]]
 // CHECK:         call void @_dealloc(ptr %[[VAL_36]])
 // CHECK:         tail call void @free(ptr %[[VAL_32]])
 // CHECK:         br label %[[VAL_55:.*]]
@@ -131,7 +138,7 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:       omp.loop_nest.region.split:                       ; preds = %[[LOOP_REGION]]
 // CHECK:         call void @_QPafter(ptr %[[VAL_36]])
 // CHECK:         br label %[[VAL_64:.*]]
-// CHECK:       omp.region.cont2:                                 ; preds = %[[VAL_62]]
+// CHECK:       omp.region.cont3:                                 ; preds = %[[VAL_62]]
 // CHECK:         br label %[[VAL_45]]
 // CHECK:       omp_loop.inc:                                     ; preds = %[[VAL_64]]
 // CHECK:         %[[VAL_47]] = add nuw i32 %[[VAL_46]], 1
@@ -140,21 +147,24 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:         ret void
 
 // Tesk cancelling explicit taskgroup enclosing taskloop
-llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.nocapture}) {
+llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.captures = #llvm.captures<none>}) {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.mlir.constant(100 : i32) : i32
   %2 = llvm.mlir.constant(1 : i64) : i64
   %3 = llvm.alloca %2 x i32 {bindc_name = "i"} : (i64) -> !llvm.ptr
   omp.taskgroup {
-    omp.taskloop nogroup private(@_QFtestEarg_firstprivate_i32 %arg0 -> %arg1, @_QFtestEi_private_i32 %3 -> %arg2 : !llvm.ptr, !llvm.ptr) {
-      omp.loop_nest (%arg3) : i32 = (%0) to (%1) inclusive step (%0) {
-        llvm.store %arg3, %arg2 : i32, !llvm.ptr
-        llvm.call @_QPbefore(%arg1) : (!llvm.ptr) -> ()
-        omp.cancellation_point cancellation_construct_type(taskgroup)
-        llvm.call @_QPafter(%arg1) : (!llvm.ptr) -> ()
-        omp.yield
+    omp.taskloop.context nogroup private(@_QFtestEarg_firstprivate_i32 %arg0 -> %arg1, @_QFtestEi_private_i32 %3 -> %arg2 : !llvm.ptr, !llvm.ptr) {
+      omp.taskloop.wrapper {
+        omp.loop_nest (%arg3) : i32 = (%0) to (%1) inclusive step (%0) {
+          llvm.store %arg3, %arg2 : i32, !llvm.ptr
+          llvm.call @_QPbefore(%arg1) : (!llvm.ptr) -> ()
+          omp.cancellation_point cancellation_construct_type(taskgroup)
+          llvm.call @_QPafter(%arg1) : (!llvm.ptr) -> ()
+          omp.yield
+        }
       }
-    }
+      omp.terminator
+    } {omp.combined}
     omp.terminator
   }
   llvm.return
@@ -170,8 +180,8 @@ llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm
 // CHECK:       omp.taskgroup.region:                             ; preds = %[[VAL_67]]
 // CHECK:         br label %[[VAL_71:.*]]
 // CHECK:       omp.private.init:                                 ; preds = %[[VAL_70]]
-// CHECK:         %[[VAL_72:.*]] = tail call ptr @malloc(i64 ptrtoint (ptr getelementptr ({ i32 }, ptr null, i32 1) to i64))
-// CHECK:         %[[VAL_73:.*]] = getelementptr { i32 }, ptr %[[VAL_72]], i32 0, i32 0
+// CHECK:         %[[VAL_72:.*]] = tail call ptr @malloc(i64 4)
+// CHECK:         %[[VAL_73:.*]] = getelementptr i8, ptr %[[VAL_72]], i64 0
 // CHECK:         call void @_init(ptr %[[VAL_74:.*]], ptr %[[VAL_73]])
 // CHECK:         br label %[[VAL_75:.*]]
 // CHECK:       omp.private.copy:                                 ; preds = %[[VAL_71]]
@@ -184,7 +194,7 @@ llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm
 // CHECK:       taskgroup.exit:                                   ; preds = %[[VAL_80:.*]]
 // CHECK:         call void @__kmpc_end_taskgroup(ptr @1, i32 %[[VAL_69]])
 // CHECK:         ret void
-// CHECK:       omp.taskloop.start:                               ; preds = %[[VAL_76]]
+// CHECK:       omp.taskloop.wrapper.start:                               ; preds = %[[VAL_76]]
 // CHECK:         br label %[[VAL_81:.*]]
 // CHECK:       codeRepl:                                         ; preds = %[[VAL_77]]
 // CHECK:         %[[VAL_82:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_65]], i32 0, i32 0
@@ -199,9 +209,9 @@ llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm
 // CHECK:         %[[VAL_87:.*]] = call ptr @__kmpc_omp_task_alloc(ptr @1, i32 %[[VAL_86]], i32 1, i64 40, i64 32, ptr @_QPtest2..omp_par)
 // CHECK:         %[[VAL_88:.*]] = load ptr, ptr %[[VAL_87]], align 8
 // CHECK:         call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[VAL_88]], ptr align 1 %[[VAL_65]], i64 32, i1 false)
-// CHECK:         %[[VAL_89:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_88]], i32 0, i32 0
-// CHECK:         %[[VAL_90:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_88]], i32 0, i32 1
-// CHECK:         %[[VAL_91:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_88]], i32 0, i32 2
+// CHECK:         %[[VAL_89:.*]] = getelementptr i8, ptr %[[VAL_88]], i64 0
+// CHECK:         %[[VAL_90:.*]] = getelementptr i8, ptr %[[VAL_88]], i64 8
+// CHECK:         %[[VAL_91:.*]] = getelementptr i8, ptr %[[VAL_88]], i64 16
 // CHECK:         %[[VAL_92:.*]] = load i64, ptr %[[VAL_91]], align 4
 // CHECK:         call void @__kmpc_taskloop(ptr @1, i32 %[[VAL_86]], ptr %[[VAL_87]], i32 1, ptr %[[VAL_89]], ptr %[[VAL_90]], i64 %[[VAL_92]], i32 1, i32 0, i64 0, ptr @omp_taskloop_dup.1)
 // CHECK:         br label %[[VAL_78]]
@@ -222,13 +232,15 @@ llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm
 // CHECK:         %[[VAL_103:.*]] = alloca i32, align 4
 // CHECK:         br label %[[VAL_104:.*]]
 // CHECK:       taskloop.body:                                    ; preds = %[[VAL_105:.*]]
-// CHECK:         %[[VAL_106:.*]] = getelementptr { i32 }, ptr %[[VAL_102]], i32 0, i32 0
+// CHECK:         %[[VAL_106:.*]] = getelementptr i8, ptr %[[VAL_102]], i64 0
 // CHECK:         br label %[[VAL_107:.*]]
-// CHECK:       omp.taskloop.region:                              ; preds = %[[VAL_104]]
+// CHECK:       omp.taskloop.context.region:                      ; preds = %[[VAL_104]]
+// CHECK:         br label %[[VAL_107_1:.*]]
+// CHECK:       omp.taskloop.wrapper.region:                              ; preds = %[[VAL_107]]
 // CHECK:         br label %[[VAL_108:.*]]
-// CHECK:       omp_loop.preheader:                               ; preds = %[[VAL_107]]
+// CHECK:       omp_loop.preheader:                               ; preds = %[[VAL_107_1]]
 // CHECK:         %[[VAL_109:.*]] = sub i64 %[[VAL_98]], %[[VAL_96]]
-// CHECK:         %[[VAL_110:.*]] = sdiv i64 %[[VAL_109]], 1
+// CHECK:         %[[VAL_110:.*]] = sdiv i64 %[[VAL_109]], %[[VAL_100]]
 // CHECK:         %[[VAL_111:.*]] = add i64 %[[VAL_110]], 1
 // CHECK:         %[[VAL_112:.*]] = trunc i64 %[[VAL_111]] to i32
 // CHECK:         %[[VAL_113:.*]] = trunc i64 %[[VAL_96]] to i32
@@ -242,8 +254,10 @@ llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm
 // CHECK:       omp_loop.exit:                                    ; preds = %[[VAL_118]]
 // CHECK:         br label %[[VAL_122:.*]]
 // CHECK:       omp_loop.after:                                   ; preds = %[[VAL_121]]
+// CHECK:         br label %[[VAL_123_1:omp.region.cont3]]
+// CHECK:       omp.region.cont3:                                 ; preds = %[[VAL_122]]
 // CHECK:         br label %[[VAL_123:omp.region.cont2]]
-// CHECK:       omp.region.cont2:                                 ; preds = %[[VAL_124:.fini]], %[[VAL_122]]
+// CHECK:       omp.region.cont2:                                 ; preds = %[[VAL_124:.fini]], %[[VAL_123_1]]
 // CHECK:         call void @_dealloc(ptr %[[VAL_106]])
 // CHECK:         tail call void @free(ptr %[[VAL_102]])
 // CHECK:         br label %[[VAL_125:.*]]
@@ -265,7 +279,7 @@ llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm
 // CHECK:       omp.loop_nest.region.split:                       ; preds = %[[VAL_128]]
 // CHECK:         call void @_QPafter(ptr %[[VAL_106]])
 // CHECK:         br label %[[VAL_134:.*]]
-// CHECK:       omp.region.cont3:                                 ; preds = %[[VAL_132]]
+// CHECK:       omp.region.cont4:                                 ; preds = %[[VAL_132]]
 // CHECK:         br label %[[VAL_115]]
 // CHECK:       omp_loop.inc:                                     ; preds = %[[VAL_134]]
 // CHECK:         %[[VAL_117]] = add nuw i32 %[[VAL_116]], 1

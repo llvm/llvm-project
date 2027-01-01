@@ -11,17 +11,13 @@
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Builder/Runtime/RTBuilder.h"
 #include "flang/Optimizer/Dialect/FIROpsSupport.h"
-#include "flang/Parser/parse-tree.h"
 #include "flang/Runtime/extensions.h"
 #include "flang/Runtime/misc-intrinsic.h"
 #include "flang/Runtime/pointer.h"
 #include "flang/Runtime/random.h"
 #include "flang/Runtime/stop.h"
 #include "flang/Runtime/time-intrinsic.h"
-#include "flang/Semantics/tools.h"
-#include "llvm/Support/Debug.h"
 #include <optional>
-#include <signal.h>
 
 #define DEBUG_TYPE "flang-lower-runtime"
 
@@ -327,6 +323,14 @@ mlir::Value fir::runtime::genTime(fir::FirOpBuilder &builder,
       .getResult(0);
 }
 
+/// generate runtime call to timef intrinsic
+mlir::Value fir::runtime::genTimef(fir::FirOpBuilder &builder,
+                                   mlir::Location loc) {
+  auto func = fir::runtime::getRuntimeFunc<mkRTKey(Timef)>(loc, builder);
+  return fir::CallOp::create(builder, loc, func, mlir::ValueRange{})
+      .getResult(0);
+}
+
 /// generate runtime call to transfer intrinsic with no size argument
 void fir::runtime::genTransfer(fir::FirOpBuilder &builder, mlir::Location loc,
                                mlir::Value resultBox, mlir::Value sourceBox,
@@ -463,11 +467,16 @@ void fir::runtime::genSleep(fir::FirOpBuilder &builder, mlir::Location loc,
 
 /// generate chdir runtime call
 mlir::Value fir::runtime::genChdir(fir::FirOpBuilder &builder,
-                                   mlir::Location loc, mlir::Value name) {
+                                   mlir::Location loc, mlir::Value name,
+                                   mlir::Value nameLength) {
   mlir::func::FuncOp func{
       fir::runtime::getRuntimeFunc<mkRTKey(Chdir)>(loc, builder)};
-  llvm::SmallVector<mlir::Value> args =
-      fir::runtime::createArguments(builder, loc, func.getFunctionType(), name);
+  mlir::FunctionType runtimeFuncTy = func.getFunctionType();
+  mlir::Value sourceFile = fir::factory::locationToFilename(builder, loc);
+  mlir::Value sourceLine =
+      fir::factory::locationToLineNo(builder, loc, runtimeFuncTy.getInput(3));
+  llvm::SmallVector<mlir::Value> args = fir::runtime::createArguments(
+      builder, loc, runtimeFuncTy, name, nameLength, sourceFile, sourceLine);
   return fir::CallOp::create(builder, loc, func, args).getResult(0);
 }
 

@@ -18,12 +18,15 @@
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Allocator.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 
 #define DEBUG_TYPE "ssaupdater"
 
 namespace llvm {
+
+extern LLVM_ABI cl::opt<unsigned> SSAUpdaterPhiSearchLimit;
 
 template<typename T> class SSAUpdaterTraits;
 
@@ -351,6 +354,19 @@ public:
   /// predecessors to calculate the available value for each one and fill in
   /// the incoming values for a new PHI.
   void FindAvailableVals(BlockListTy *BlockList) {
+    // Resolve blocks whose predecessors all carry the same value first, going
+    // forward through the CFG so that a block sees its predecessors' final
+    // values. Otherwise FindExistingPHI below may check a block before such a
+    // predecessor is resolved, expect a PHI there, and reject an existing PHI
+    // that uses the value directly.
+    bool Changed;
+    do {
+      Changed = false;
+      for (BBInfo *Info : llvm::reverse(*BlockList))
+        if (Info->DefBB == Info && !Info->AvailableVal && FindSingularVal(Info))
+          Changed = true;
+    } while (Changed);
+
     // Go through the worklist in forward order (i.e., backward through the CFG)
     // and check if existing PHIs can be used.  If not, create empty PHIs where
     // they are needed.
@@ -414,7 +430,17 @@ public:
   /// them match what is needed.
   void FindExistingPHI(BlkT *BB) {
     SmallVector<BBInfo *, 20> TaggedBlocks;
+    // SSAUpdaterPhiSearchLimit is needed to guard against pathological cases
+    // (e.g. AMDGPU/large-phi-search.ll) where a large number of searches are
+    // done which all fail.  Each search adds another PHI node to be searched.
+    // In a 3-stage build of LLVM the maximum search length was 53.
+    unsigned Count = 0;
+
     for (auto &SomePHI : BB->phis()) {
+      // Abandon search for match.  FindAvailableVals will create a new
+      // phi-node.
+      if (++Count > SSAUpdaterPhiSearchLimit)
+        break;
       if (CheckIfPHIMatches(&SomePHI, TaggedBlocks)) {
         RecordMatchingPHIs(TaggedBlocks);
         break;

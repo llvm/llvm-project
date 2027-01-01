@@ -89,7 +89,6 @@ class HexagonMCChecker {
                    HexagonMCInstrInfo::PredicateInfo Predicated);
 
   // Checks performed.
-  bool checkBranches();
   bool checkPredicates();
   bool checkNewValues();
   bool checkRegisters();
@@ -102,8 +101,16 @@ class HexagonMCChecker {
   bool checkHWLoop();
   bool checkCOFMax1();
   bool checkLegalVecRegPair();
+  bool checkValidHMX();
   bool checkValidTmpDst();
   bool checkHVXAccum();
+  bool checkHVXRestrictions();
+  // An HLX instruction that reads a 64-bit scalar register may not be in the
+  // same packet with another HLX instruction that uses a scalar register or
+  // an immediate. HLX loads and stores are excluded.
+  bool checkHLX64BitRegUse();
+  // Prior to v73, the pause immediate is limited to 8 bits.
+  bool checkValidPause();
 
   static void compoundRegisterMap(unsigned &);
 

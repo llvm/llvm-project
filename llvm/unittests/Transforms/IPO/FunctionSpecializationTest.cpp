@@ -6,9 +6,11 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/Transforms/IPO/FunctionSpecialization.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
+#include "llvm/Analysis/CycleAnalysis.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/PostDominators.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
@@ -17,7 +19,6 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/PassInstrumentation.h"
 #include "llvm/Support/SourceMgr.h"
-#include "llvm/Transforms/IPO/FunctionSpecialization.h"
 #include "llvm/Transforms/Utils/SCCPSolver.h"
 #include "gtest/gtest.h"
 #include <memory>
@@ -49,6 +50,7 @@ protected:
     FAM.registerPass([&] { return TargetIRAnalysis(); });
     FAM.registerPass([&] { return BlockFrequencyAnalysis(); });
     FAM.registerPass([&] { return BranchProbabilityAnalysis(); });
+    FAM.registerPass([&] { return CycleAnalysis(); });
     FAM.registerPass([&] { return LoopAnalysis(); });
     FAM.registerPass([&] { return AssumptionAnalysis(); });
     FAM.registerPass([&] { return DominatorTreeAnalysis(); });
@@ -330,7 +332,8 @@ TEST_F(FunctionSpecializationTest, Misc) {
       %cmp = icmp eq i8 %a, 10
       %ext = zext i1 %cmp to i64
       %sel = select i1 %cond, i64 %ext, i64 1
-      %gep = getelementptr inbounds %struct_t, ptr %b, i64 %sel, i32 4
+      %gep = getelementptr inbounds [64 x i8], ptr %b, i64 %sel
+      %gep2 = getelementptr inbounds i8, ptr %b, i64 40
       %ld = load i32, ptr %gep
       %fr = freeze i32 %ld
       %smax = call i32 @llvm.smax.i32(i32 %fr, i32 1)
@@ -356,6 +359,7 @@ TEST_F(FunctionSpecializationTest, Misc) {
   Instruction &Zext = *BlockIter++;
   Instruction &Select = *BlockIter++;
   Instruction &Gep = *BlockIter++;
+  Instruction &Gep2 = *BlockIter++;
   Instruction &Load = *BlockIter++;
   Instruction &Freeze = *BlockIter++;
   Instruction &Smax = *BlockIter++;
@@ -373,8 +377,9 @@ TEST_F(FunctionSpecializationTest, Misc) {
   EXPECT_TRUE(Test > 0);
 
   // gep + load + freeze + smax
-  Ref = getCodeSizeSavings(Gep) + getCodeSizeSavings(Load) +
-        getCodeSizeSavings(Freeze) + getCodeSizeSavings(Smax);
+  Ref = getCodeSizeSavings(Gep) + getCodeSizeSavings(Gep2) +
+        getCodeSizeSavings(Load) + getCodeSizeSavings(Freeze) +
+        getCodeSizeSavings(Smax);
   Test = Visitor.getCodeSizeSavingsForArg(F->getArg(2), GV);
   EXPECT_EQ(Test, Ref);
   EXPECT_TRUE(Test > 0);

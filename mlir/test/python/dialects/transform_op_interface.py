@@ -14,6 +14,7 @@ from mlir.dialects.transform import (
     structured,
     interpreter,
 )
+from mlir.passmanager import PassManager
 
 
 class MyTransform(ext.Dialect, name="my_transform"):
@@ -25,7 +26,7 @@ def run(emit_schedule):
     with ir.Context() as ctx, ir.Location.unknown():
         payload = emit_payload()
 
-        MyTransform.load(reload=True)
+        MyTransform.load()
 
         GetNamedAttributeOp.attach_interface_impls(ctx)
         PrintParamOp.attach_interface_impls(ctx)
@@ -77,10 +78,12 @@ def schedule_boilerplate():
 # Used by most ops defined below.
 class MemoryEffectsOpInterfaceFallbackModel(ir.MemoryEffectsOpInterface):
     @staticmethod
-    def get_effects(op: ir.Operation, effects):
-        transform.only_reads_handle(op.op_operands, effects)
-        transform.produces_handle(op.results, effects)
-        transform.only_reads_payload(effects)
+    def get_effects(op: ir.Operation):
+        return (
+            transform.only_reads_handle(op.op_operands)
+            + transform.produces_handle(op.results)
+            + transform.only_reads_payload()
+        )
 
 
 # Demonstration of a TransformOpInterface-implementing op that gets named attributes
@@ -88,7 +91,7 @@ class MemoryEffectsOpInterfaceFallbackModel(ir.MemoryEffectsOpInterface):
 class GetNamedAttributeOp(MyTransform.Operation, name="get_named_attribute"):
     target: ext.Operand[transform.AnyOpType]
     attr_name: ir.StringAttr
-    attr_as_param: ext.Result[transform.AnyParamType[()]] = ext.result(infer_type=True)
+    attr_as_param: ext.Result[transform.AnyParamType[()]] = ext.infer_result()
 
     @classmethod
     def attach_interface_impls(cls, ctx=None):
@@ -149,7 +152,7 @@ class PrintParamOp(MyTransform.Operation, name="print_param"):
 # Syntax for an op with one op handle operand and one op handle result.
 class OneOpInOneOpOut(MyTransform.Operation, name="one_op_in_one_op_out"):
     target: ext.Operand[transform.AnyOpType]
-    res: ext.Result[transform.AnyOpType[()]] = ext.result(infer_type=True)
+    res: ext.Result[transform.AnyOpType[()]] = ext.infer_result()
 
 
 # CHECK-LABEL: Test: OneOpInOneOpOutTransformOpInterface
@@ -235,10 +238,12 @@ def OneOpInOneOpOutTransformOpInterfaceRewriterImpl():
     # TransformOpInterface-implementing ops are also required to implement MemoryEffectsOpInterface. The above defined fallback model works for this op.
     class MemoryEffectsOpInterfaceFallbackModel(ir.MemoryEffectsOpInterface):
         @staticmethod
-        def get_effects(op: ir.Operation, effects):
-            transform.consumes_handle(op.op_operands, effects)
-            transform.produces_handle(op.results, effects)
-            transform.modifies_payload(effects)
+        def get_effects(op: ir.Operation):
+            return (
+                transform.consumes_handle(op.op_operands)
+                + transform.produces_handle(op.results)
+                + transform.modifies_payload()
+            )
 
     MemoryEffectsOpInterfaceFallbackModel.attach(OneOpInOneOpOut.OPERATION_NAME)
 
@@ -277,9 +282,9 @@ class OpValParamInParamOpValOut(
     val_arg: ext.Operand[transform.AnyValueType]
     param_arg: ext.Operand[transform.AnyParamType]
     # results
-    param_res: ext.Result[transform.AnyParamType[()]] = ext.result(infer_type=True)
-    op_res: ext.Result[transform.AnyOpType[()]] = ext.result(infer_type=True)
-    value_res: ext.Result[transform.AnyValueType[()]] = ext.result(infer_type=True)
+    param_res: ext.Result[transform.AnyParamType[()]] = ext.infer_result()
+    op_res: ext.Result[transform.AnyOpType[()]] = ext.infer_result()
+    value_res: ext.Result[transform.AnyValueType[()]] = ext.infer_result()
 
 
 # CHECK-LABEL: Test: OpValParamInParamOpValOutTransformOpInterface
@@ -492,3 +497,57 @@ def OpsParamsInValuesParamOutTransformOpInterface():
         named_seq.verify()
 
     return schedule
+
+
+class IdentityOp(MyTransform.Operation, name="identity"):
+    target: ext.Operand[transform.AnyOpType]
+    result: ext.Result[transform.AnyOpType[()]] = ext.infer_result()
+
+
+# CHECK-LABEL: Test: test_transform_op_interface_via_pass_manager
+def test_transform_op_interface_via_pass_manager():
+    """Callbacks into Python have to acquire the GIL, which `PassManager.run`
+    releases."""
+    print("Test: test_transform_op_interface_via_pass_manager")
+    with ir.Context() as ctx, ir.Location.unknown():
+        payload = emit_payload()
+        MyTransform.load()
+
+        class IdentityTransformModel(transform.TransformOpInterface):
+            @staticmethod
+            def apply(op, _rewriter, results, state):
+                print("apply called")
+                results.set_ops(op.result, state.get_payload_ops(op.target))
+                return DiagnosedSilenceableFailure.Success
+
+            @staticmethod
+            def allow_repeated_handle_operands(_op):
+                print("allow_repeated_handle_operands called")
+                return False
+
+        IdentityTransformModel.attach(IdentityOp.OPERATION_NAME, context=ctx)
+        MemoryEffectsOpInterfaceFallbackModel.attach(
+            IdentityOp.OPERATION_NAME, context=ctx
+        )
+
+        with schedule_boilerplate() as (schedule, named_seq):
+            result = IdentityOp(named_seq.bodyTarget).result
+            transform.yield_([result])
+        named_seq.attributes["sym_name"] = ir.StringAttr.get("__transform_main")
+
+        # The pass looks up the entry point inside of the payload root.
+        payload.operation.attributes["transform.with_named_sequence"] = (
+            ir.UnitAttr.get()
+        )
+        named_seq.operation.clone(ip=ir.InsertionPoint(payload.body))
+
+        # CHECK: allow_repeated_handle_operands called
+        # CHECK: apply called
+        # CHECK: pass pipeline succeeded
+        PassManager.parse("builtin.module(transform-interpreter)").run(
+            payload.operation
+        )
+        print("pass pipeline succeeded")
+
+
+test_transform_op_interface_via_pass_manager()

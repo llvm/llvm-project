@@ -1,6 +1,5 @@
 """Test that lldb steps correctly after the inferior has crashed while in a recursive routine."""
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -8,6 +7,7 @@ from lldbsuite.test import lldbplatformutil
 from lldbsuite.test import lldbutil
 
 
+@requireNotWasm("wasm has no memory-protection faults/signals")
 class CrashingRecursiveInferiorStepTestCase(TestBase):
     def test_recursive_inferior_crashing_step(self):
         """Test that stepping after a crash behaves correctly."""

@@ -18,10 +18,8 @@
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
-#include "llvm/IR/PassManager.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
-#include "llvm/PassRegistry.h"
 #include <utility>
 using namespace llvm;
 
@@ -267,31 +265,6 @@ llvm::finalizeBundle(MachineBasicBlock &MBB,
     ++LastMI;
   finalizeBundle(MBB, FirstMI, LastMI);
   return LastMI;
-}
-
-/// finalizeBundles - Finalize instruction bundles in the specified
-/// MachineFunction. Return true if any bundles are finalized.
-bool llvm::finalizeBundles(MachineFunction &MF) {
-  bool Changed = false;
-  for (MachineBasicBlock &MBB : MF) {
-    MachineBasicBlock::instr_iterator MII = MBB.instr_begin();
-    MachineBasicBlock::instr_iterator MIE = MBB.instr_end();
-    if (MII == MIE)
-      continue;
-    assert(!MII->isInsideBundle() &&
-           "First instr cannot be inside bundle before finalization!");
-
-    for (++MII; MII != MIE; ) {
-      if (!MII->isInsideBundle())
-        ++MII;
-      else {
-        MII = finalizeBundle(MBB, std::prev(MII));
-        Changed = true;
-      }
-    }
-  }
-
-  return Changed;
 }
 
 VirtRegInfo llvm::AnalyzeVirtRegInBundle(

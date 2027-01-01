@@ -51,6 +51,15 @@ namespace Intrinsic {
 typedef unsigned ID;
 }
 
+/// Provide fast-math flags storage, instructions that support fast-math flags
+/// should inherit from this class.
+class FastMathFlagsStorage {
+  friend class FPMathOperator;
+
+protected:
+  FastMathFlags FMF;
+};
+
 //===----------------------------------------------------------------------===//
 //                          UnaryInstruction Class
 //===----------------------------------------------------------------------===//
@@ -158,6 +167,32 @@ public:
   // Methods for support type inquiry through isa, cast, and dyn_cast:
   static bool classof(const Instruction *I) {
     return I->isUnaryOp();
+  }
+  static bool classof(const Value *V) {
+    return isa<Instruction>(V) && classof(cast<Instruction>(V));
+  }
+};
+
+/// Unary operators support fast-math flags, users should not use this
+/// class directly, Unary can create instructions with correct type
+/// automatically.
+class FPUnaryOperator : public UnaryOperator, public FastMathFlagsStorage {
+  // Note: Instruction needs to be a friend here to call cloneImpl.
+  friend class Instruction;
+  friend class UnaryOperator;
+  using UnaryOperator::UnaryOperator;
+
+  LLVM_ABI FPUnaryOperator *cloneImpl() const;
+
+public:
+  // Methods for support type inquiry through isa, cast, and dyn_cast:
+  static bool classof(const Instruction *I) {
+    switch (I->getOpcode()) {
+    case Instruction::FNeg:
+      return true;
+    default:
+      return false;
+    }
   }
   static bool classof(const Value *V) {
     return isa<Instruction>(V) && classof(cast<Instruction>(V));
@@ -434,6 +469,35 @@ BinaryOperator *BinaryOperator::CreateDisjoint(BinaryOps Opc, Value *V1,
   cast<PossiblyDisjointInst>(BO)->setIsDisjoint(true);
   return BO;
 }
+
+/// Binary operators support fast-math flags, users should not use this
+/// class directly, BinaryOperator can create instructions with correct type
+/// automatically.
+class FPBinaryOperator : public BinaryOperator, public FastMathFlagsStorage {
+  // Note: Instruction needs to be a friend here to call cloneImpl.
+  friend class Instruction;
+  friend class BinaryOperator;
+  LLVM_ABI FPBinaryOperator *cloneImpl() const;
+  using BinaryOperator::BinaryOperator;
+
+public:
+  static bool classof(const Instruction *I) {
+    switch (I->getOpcode()) {
+    case Instruction::FAdd:
+    case Instruction::FSub:
+    case Instruction::FMul:
+    case Instruction::FDiv:
+    case Instruction::FRem:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  static bool classof(const Value *V) {
+    return isa<Instruction>(V) && classof(cast<Instruction>(V));
+  }
+};
 
 //===----------------------------------------------------------------------===//
 //                               CastInst Class
@@ -728,8 +792,7 @@ public:
 protected:
   LLVM_ABI CmpInst(Type *ty, Instruction::OtherOps op, Predicate pred,
                    Value *LHS, Value *RHS, const Twine &Name = "",
-                   InsertPosition InsertBefore = nullptr,
-                   Instruction *FlagsSource = nullptr);
+                   InsertPosition InsertBefore = nullptr);
 
 public:
   // allocate space for exactly two operands
@@ -1187,6 +1250,10 @@ public:
   removeOperandBundle(CallBase *CB, uint32_t ID,
                       InsertPosition InsertPt = nullptr);
 
+  LLVM_ABI static CallBase *
+  removeOperandBundleAt(CallBase *CB, size_t Offset,
+                        InsertPosition InsertPtr = nullptr);
+
   /// Return the convergence control token for this call, if it exists.
   Value *getConvergenceControlToken() const {
     if (auto Bundle = getOperandBundle(llvm::LLVMContext::OB_convergencectrl)) {
@@ -1357,6 +1424,14 @@ public:
   /// Return true if the callsite is an indirect call.
   LLVM_ABI bool isIndirectCall() const;
 
+  /// Append the possible callees listed by !callees metadata to \p Callees and
+  /// return true, also for an empty list. Duplicate operands are omitted,
+  /// keeping the order of their first occurrence. Return false and leave
+  /// \p Callees unchanged if there is no such metadata or one of its operands
+  /// is not a Function, since such a list must be ignored. This does not check
+  /// whether the called operand is in the list.
+  LLVM_ABI bool getCalleesMetadata(SmallVectorImpl<Function *> &Callees) const;
+
   /// Determine whether the passed iterator points to the callee operand's Use.
   bool isCallee(Value::const_user_iterator UI) const {
     return isCallee(&UI.getUse());
@@ -1520,6 +1595,12 @@ public:
   void addParamAttrs(unsigned ArgNo, const AttrBuilder &B) {
     assert(ArgNo < arg_size() && "Out of bounds");
     Attrs = Attrs.addParamAttributes(getContext(), ArgNo, B);
+  }
+
+  /// Adds the attribute to the indicated argument
+  void maybeAddParamAttr(unsigned ArgNo, Attribute::AttrKind Kind) {
+    assert(ArgNo < arg_size() && "Out of bounds");
+    Attrs = Attrs.maybeAddParamAttribute(getContext(), ArgNo, Kind);
   }
 
   /// removes the attribute from the list of attributes.
@@ -1912,9 +1993,15 @@ public:
   /// Determine if the call requires strict floating point semantics.
   bool isStrictFP() const { return hasFnAttr(Attribute::StrictFP); }
 
-  /// Return true if the call should not be inlined.
-  bool isNoInline() const { return hasFnAttr(Attribute::NoInline); }
+  /// Return true if the call should not be inlined, either because the call
+  /// site is marked noinline or because the callee should not be inlined (see
+  /// Function::isNoInline).
+  LLVM_ABI bool isNoInline() const;
   void setIsNoInline() { addFnAttr(Attribute::NoInline); }
+
+  /// Return true if this is a call to an intrinsic with a volatile flag that
+  /// is set, e.g., a volatile memcpy.
+  LLVM_ABI bool isVolatile() const;
 
   LLVM_ABI MemoryEffects getMemoryEffects() const;
   LLVM_ABI void setMemoryEffects(MemoryEffects ME);
@@ -2284,6 +2371,18 @@ public:
   /// Return the range [\p bundle_op_info_begin, \p bundle_op_info_end).
   iterator_range<const_bundle_op_iterator> bundle_op_infos() const {
     return make_range(bundle_op_info_begin(), bundle_op_info_end());
+  }
+
+  auto operand_bundles() const {
+    return map_range(bundle_op_infos(), [this](BundleOpInfo BOI) {
+      return operandBundleFromBundleOpInfo(BOI);
+    });
+  }
+
+  /// Return whether there exists an operand bundle of type ID
+  bool hasOperandBundle(uint32_t ID) const {
+    return any_of(operand_bundles(),
+                  [&](OperandBundleUse OBU) { return OBU.getTagID() == ID; });
   }
 
   /// Populate the BundleOpInfo instances and the Use& vector from \p

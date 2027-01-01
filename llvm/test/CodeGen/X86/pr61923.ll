@@ -5,28 +5,35 @@ target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
 
 ; Regressed test from https://github.com/llvm/llvm-project/issues/61923
-define void @test_loop(ptr align 1 %src, ptr align 1 %dest, i32 %len) {
+define i1 @test_loop(ptr align 1 %src, ptr align 1 %dest, i32 %len) {
 ; CHECK-LABEL: test_loop:
 ; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    movb $1, %al
 ; CHECK-NEXT:    cmpl $32, %edx
-; CHECK-NEXT:    jb .LBB0_4
+; CHECK-NEXT:    jb .LBB0_5
 ; CHECK-NEXT:  # %bb.1: # %memcmp.loop.preheader
-; CHECK-NEXT:    movl %edx, %eax
-; CHECK-NEXT:    andl $-32, %eax
-; CHECK-NEXT:    xorl %ecx, %ecx
+; CHECK-NEXT:    movl %edx, %ecx
+; CHECK-NEXT:    andl $-32, %ecx
+; CHECK-NEXT:    xorl %edx, %edx
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  .LBB0_2: # %memcmp.loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    vmovups (%rsi,%rcx), %ymm0
-; CHECK-NEXT:    vxorps (%rdi,%rcx), %ymm0, %ymm0
+; CHECK-NEXT:    vmovups (%rsi,%rdx), %ymm0
+; CHECK-NEXT:    vxorps (%rdi,%rdx), %ymm0, %ymm0
 ; CHECK-NEXT:    vptest %ymm0, %ymm0
-; CHECK-NEXT:    jne .LBB0_4
-; CHECK-NEXT:  # %bb.3: # %memcmp.loop.latch
+; CHECK-NEXT:    jne .LBB0_3
+; CHECK-NEXT:  # %bb.4: # %memcmp.loop.latch
 ; CHECK-NEXT:    # in Loop: Header=BB0_2 Depth=1
-; CHECK-NEXT:    addq $32, %rcx
-; CHECK-NEXT:    cmpq %rax, %rcx
+; CHECK-NEXT:    addq $32, %rdx
+; CHECK-NEXT:    cmpq %rcx, %rdx
 ; CHECK-NEXT:    jb .LBB0_2
-; CHECK-NEXT:  .LBB0_4: # %done
+; CHECK-NEXT:  .LBB0_5: # %done
+; CHECK-NEXT:    # kill: def $al killed $al killed $eax
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+; CHECK-NEXT:  .LBB0_3:
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    # kill: def $al killed $al killed $eax
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
 entry:
@@ -47,7 +54,8 @@ memcmp.loop:                                      ; preds = %memcmp.loop.latch, 
   %left.vector = load <32 x i8>, ptr %left.vector_start_ptr, align 1
   %right.vector = load <32 x i8>, ptr %right.vector_start_ptr, align 1
   %vec.cmp = icmp eq <32 x i8> %left.vector, %right.vector
-  %vec.cmp.reduced = call i1 @llvm.vector.reduce.and.v32i1(<32 x i1> %vec.cmp)
+  %vec.cmp.bitcast = bitcast <32 x i1> %vec.cmp to i32
+  %vec.cmp.reduced = icmp eq i32 %vec.cmp.bitcast, -1
   br i1 %vec.cmp.reduced, label %memcmp.loop.latch, label %done
 
 memcmp.loop.latch:                                ; preds = %memcmp.loop
@@ -56,7 +64,8 @@ memcmp.loop.latch:                                ; preds = %memcmp.loop
   br i1 %loop.continue, label %memcmp.loop, label %done
 
 done:
-  ret void
+  %res = phi i1 [ true, %entry ], [ false, %memcmp.loop ], [ true, %memcmp.loop.latch ]
+  ret i1 %res
 }
 
 ; Function Attrs: nocallback nofree nosync nounwind speculatable willreturn memory(none)

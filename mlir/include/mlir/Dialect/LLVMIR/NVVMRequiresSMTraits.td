@@ -21,27 +21,71 @@ def RequiresSMInterface: OpInterface<"RequiresSMInterface"> {
   let cppNamespace = "::mlir::NVVM";
   let methods = [
     InterfaceMethod<
-      "Get the SM version required by the op from the trait", 
-      "const mlir::NVVM::NVVMCheckSMVersion", "getRequiredMinSMVersion"
+      "Get the target architectures the op is supported on",
+      "::mlir::NVVM::NVVMArchSet", "getSupportedArchs"
     >
   ];
 }
 
-// OP requires a specified minimum SM value or higher; 
-// it is not architecture-specific.
-class NVVMRequiresSM<int minVersion> :
-  ParamNativeOpTrait<"NVVMRequiresSM", !cast<string>(minVersion)>;
+// sm_A implies sm_B when code written for sm_B also runs on sm_A.
 
-class StrJoin<string sep, list<string> str_list> {
-  string ret = !foldl("", str_list, a, b,
-               !if(!eq(a, ""), b, !if(!eq(b, ""), a, !strconcat(a, sep, b))));
+// Keep in sync with the SM features in llvm/lib/Target/NVPTX/NVPTX.td.
+defvar NVVMBaseSMVersions = [20, 21, 30, 32, 35, 37, 50, 52, 53, 60,
+                             61, 62, 70, 72, 75, 80, 86, 87, 88, 89,
+                             90, 100, 103, 107, 110, 120, 121];
+defvar NVVMSMFamilies = [[100, 103, 107], [110], [120, 121]];
+
+class NVVMArch<list<NVVMArch> directlyImplies> {
+  assert !eq(!substr(NAME, 0, 2), "SM"),
+         "architecture record " # NAME # " must be named SM<version>";
+
+  // sm_32 uses the underscore-suffixed enumerator internally to dodge a 
+  // sys/mac.h macro clash on AIX but the canonical name has no trailing 
+  // underscore.
+  string gpuKind = "::llvm::NVPTX::GK_SM_" # !substr(NAME, 2) #
+                   !if(!eq(NAME, "SM32"), "_", "");
+
+  list<NVVMArch> implies =
+      !foldl(directlyImplies, directlyImplies, acc, arch,
+             !listconcat(acc, !listremove(arch.implies, acc)));
 }
 
-// OP requires an exact SM match along with 
-// architecture acceleration.
-class NVVMRequiresSMa<list<int> smVersions> :
-  ParamNativeOpTrait<"NVVMRequiresSMa",
-                      StrJoin<",", !foreach(vers, smVersions,
-                                            !cast<string>(vers))>.ret>;
+foreach sm = NVVMBaseSMVersions in
+  def SM#sm : NVVMArch<!foreach(earlier,
+                                !filter(v, NVVMBaseSMVersions, !lt(v, sm)),
+                                !cast<NVVMArch>("SM"#earlier))>;
+
+multiclass NVVMArchVariants<list<NVVMArch> earlierInFamily> {
+  def f : NVVMArch<[!cast<NVVMArch>(NAME)] # earlierInFamily>;
+  def a : NVVMArch<[!cast<NVVMArch>(NAME # "f")]>;
+}
+
+foreach family = NVVMSMFamilies in
+  foreach sm = family in
+    defm SM#sm : NVVMArchVariants<
+        !foreach(earlier, !filter(v, family, !lt(v, sm)),
+                 !cast<NVVMArch>("SM" # earlier # "f"))>;
+
+// sm_90 has no 'f' variant.
+def SM90a : NVVMArch<[SM90]>;
+
+// List of all NVVM architectures. Any NVVMArch must be defined before this 
+// list is constructed.
+defvar NVVMArchs = !instances<NVVMArch>();
+
+// The op is supported on every target that is, or implies, one of `archs`.
+class NVVMRequiresSM<list<NVVMArch> archs> :
+  ParamNativeOpTrait<"NVVMRequiresSM",
+    !interleave(
+      !foreach(target,
+               // Keeps `target` if `archs` holds it or anything it implies.
+               !filter(target, NVVMArchs,
+                       !lt(!size(!listremove(archs, [target] # target.implies)),
+                           !size(archs))),
+               target.gpuKind),
+      ", ")> {
+  assert !not(!empty(archs)),
+         "NVVMRequiresSM requires at least one architecture";
+}
 
 #endif //NVVM_REQUIRES_SM_TRAITS

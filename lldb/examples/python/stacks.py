@@ -1,10 +1,10 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 import lldb
 import optparse
 import shlex
 
 
-def stack_frames(debugger, command, result, dict):
+def stack_frames(debugger, command, exe_ctx, result, internal_dict):
     command_args = shlex.split(command)
     usage = "usage: %prog [options] <PATH> [PATH ...]"
     description = """This command will enumerate all stack frames, print the stack size for each, and print an aggregation of which functions have the largest stack frame sizes at the end."""
@@ -18,15 +18,12 @@ def stack_frames(debugger, command, result, dict):
         default=False,
     )
     try:
-        (options, args) = parser.parse_args(command_args)
+        options, args = parser.parse_args(command_args)
     except:
         return
 
-    target = debugger.GetSelectedTarget()
-    process = target.GetProcess()
-
     frame_info = {}
-    for thread in process:
+    for thread in exe_ctx.process:
         last_frame = None
         print("thread %u" % (thread.id))
         for frame in thread.frames:

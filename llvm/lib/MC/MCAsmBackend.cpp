@@ -74,16 +74,15 @@ MCAsmBackend::createDwoObjectWriter(raw_pwrite_stream &OS,
     return std::make_unique<ELFObjectWriter>(
         cast<MCELFObjectTargetWriter>(std::move(TW)), OS, DwoOS,
         Endian == llvm::endianness::little);
+  case Triple::GOFF:
+    return createGOFFObjectWriter(cast<MCGOFFObjectTargetWriter>(std::move(TW)),
+                                  OS, DwoOS);
   case Triple::Wasm:
     return createWasmDwoObjectWriter(
         cast<MCWasmObjectTargetWriter>(std::move(TW)), OS, DwoOS);
   default:
-    report_fatal_error("dwo only supported with COFF, ELF, and Wasm");
+    report_fatal_error("dwo only supported with COFF, ELF, GOFF, and Wasm");
   }
-}
-
-std::optional<MCFixupKind> MCAsmBackend::getFixupKind(StringRef Name) const {
-  return std::nullopt;
 }
 
 MCFixupKindInfo MCAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
@@ -111,6 +110,12 @@ bool MCAsmBackend::fixupNeedsRelaxationAdvanced(const MCFragment &,
                                                 const MCValue &, uint64_t,
                                                 bool Resolved) const {
   return !Resolved;
+}
+
+void MCAsmBackend::relaxInstruction(MCFragment &F) const {
+  MCInst Inst = F.getInst();
+  relaxInstruction(Inst, *F.getSubtargetInfo());
+  F.setInst(Inst);
 }
 
 void MCAsmBackend::maybeAddReloc(const MCFragment &F, const MCFixup &Fixup,

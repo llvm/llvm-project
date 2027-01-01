@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 
-"""Updates FileCheck checks in GlobalISel Known Bits tests.
+"""Updates FileCheck checks in GlobalISel value-tracking tests.
 
 This script is a utility to update MIR based tests with new FileCheck
-patterns for GlobalISel Known Bits.
+patterns for GlobalISel KnownBits and KnownFPClass results.
 
 The checks added by this script are similar to update_mir_test_checks, using
-the output of KnownBits and SignBits from -passes=print<gisel-value-tracking>.
+the output of -passes=print<gisel-value-tracking> or
+-passes=print<gisel-value-tracking-fpclass>.
 """
 
 from __future__ import print_function
@@ -23,7 +24,9 @@ from UpdateTestChecks import mir
 
 VT_FUNCTION_RE = re.compile(
     r"\s*name:\s*@(?P<func>[A-Za-z0-9_-]+)"
-    r"(?P<body>(\s*%[0-9a-zA-Z_]+:[A-Za-z0-9_-]+\s*KnownBits:[01?]+\sSignBits:[0-9]+$)+)",
+    r"(?P<body>(\s*%[0-9a-zA-Z_]+:[A-Za-z0-9_-]+\s*"
+    r"(?:KnownBits:[01?]+\sSignBits:[0-9]+\sIsKnownNeverZero:[01]"
+    r"|FPClasses:\([^)]*\)\sSignBitKnown:[01?])$)+)",
     flags=(re.X | re.M),
 )
 
@@ -31,26 +34,17 @@ VT_FUNCTION_RE = re.compile(
 def update_test(ti: common.TestInfo):
     run_list = []
     for l in ti.run_lines:
-        if "|" not in l:
-            common.warn("Skipping unparsable RUN line: " + l)
+        run = common.parse_run_line(l)
+        if run is None:
             continue
-
-        (llc_cmd, filecheck_cmd) = tuple([cmd.strip() for cmd in l.split("|", 1)])
-        common.verify_filecheck_prefixes(filecheck_cmd)
-
-        if not llc_cmd.startswith("llc "):
+        if run.filecheck is None:
+            common.warn("Skipping non-FileChecked RUN line: " + l)
+            continue
+        if run.tool.args[0] != "llc":
             common.warn("Skipping non-llc RUN line: " + l)
             continue
 
-        if not filecheck_cmd.startswith("FileCheck "):
-            common.warn("Skipping non-FileChecked RUN line: " + l)
-            continue
-
-        llc_cmd_args = llc_cmd[4:].strip()
-        llc_cmd_args = llc_cmd_args.replace("< %s", "").replace("%s", "").strip()
-        check_prefixes = common.get_check_prefixes(filecheck_cmd)
-
-        run_list.append((check_prefixes, llc_cmd_args))
+        run_list.append((run.check_prefixes, run))
 
     ginfo = common.make_analyze_generalizer(version=1)
     builder = common.FunctionTestBuilder(
@@ -71,14 +65,15 @@ def update_test(ti: common.TestInfo):
         ginfo=ginfo,
     )
 
-    for prefixes, llc_args in run_list:
-        common.debug("Extracted llc cmd:", "llc", llc_args)
+    for prefixes, run in run_list:
+        common.debug("Extracted llc cmd:", run.tool.to_shell())
         common.debug("Extracted FileCheck prefixes:", str(prefixes))
 
-        if ti.path.endswith(".mir"):
-            llc_args += " -x mir"
-        raw_tool_output = common.invoke_tool(
-            ti.args.llc_binary or "llc", llc_args, ti.path, verbose=ti.args.verbose
+        raw_tool_output = common.run_tool(
+            ti.args.llc_binary or "llc",
+            run,
+            ti,
+            verbose=ti.args.verbose,
         )
 
         builder.process_run_line(

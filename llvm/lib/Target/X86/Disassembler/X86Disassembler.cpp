@@ -85,6 +85,7 @@
 #include "llvm/MC/MCInstrInfo.h"
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/raw_ostream.h"
@@ -121,70 +122,54 @@ struct ContextDecision {
 
 #include "X86GenDisassemblerTables.inc"
 
-static InstrUID decode(OpcodeType type, InstructionContext insnContext,
-                       uint8_t opcode, uint8_t modRM) {
-  const struct ModRMDecision *dec;
-
-  switch (type) {
+static const ModRMDecision &
+getDecision(OpcodeType Type, InstructionContext Context, uint8_t Opcode) {
+  const OpcodeDecision *Decision;
+  switch (Type) {
   case ONEBYTE:
-    dec = &ONEBYTE_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
+    Decision = &ONEBYTE_SYM.opcodeDecisions[Context];
     break;
   case TWOBYTE:
-    dec = &TWOBYTE_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
+    Decision = &TWOBYTE_SYM.opcodeDecisions[Context];
     break;
   case THREEBYTE_38:
-    dec = &THREEBYTE38_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
+    Decision = &THREEBYTE38_SYM.opcodeDecisions[Context];
     break;
   case THREEBYTE_3A:
-    dec = &THREEBYTE3A_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
+    Decision = &THREEBYTE3A_SYM.opcodeDecisions[Context];
     break;
-  case XOP8_MAP:
-    dec = &XOP8_MAP_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
-    break;
-  case XOP9_MAP:
-    dec = &XOP9_MAP_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
-    break;
-  case XOPA_MAP:
-    dec = &XOPA_MAP_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
-    break;
-  case THREEDNOW_MAP:
-    dec =
-        &THREEDNOW_MAP_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
-    break;
-  case MAP4:
-    dec = &MAP4_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
-    break;
-  case MAP5:
-    dec = &MAP5_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
-    break;
-  case MAP6:
-    dec = &MAP6_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
-    break;
-  case MAP7:
-    dec = &MAP7_SYM.opcodeDecisions[insnContext].modRMDecisions[opcode];
+  default:
+    static_assert(XOP8_MAP == 4 && MAP7 == 11);
+    unsigned DecisionIndex =
+        SPARSE_OPCODE_DECISION_INDICES_SYM[Type - XOP8_MAP][Context];
+    Decision = &SPARSE_OPCODE_DECISIONS_SYM[DecisionIndex];
     break;
   }
+  return Decision->modRMDecisions[Opcode];
+}
 
-  switch (dec->modrm_type) {
+static LLVM_ATTRIBUTE_NOINLINE InstrUID
+decodeModRM(const ModRMDecision &Decision, uint8_t ModRM) {
+  switch (Decision.modrm_type) {
   default:
     llvm_unreachable("Corrupt table!  Unknown modrm_type");
     return 0;
   case MODRM_ONEENTRY:
-    return modRMTable[dec->instructionIDs];
+    llvm_unreachable("MODRM_ONEENTRY does not require a ModR/M byte");
   case MODRM_SPLITRM:
-    if (modFromModRM(modRM) == 0x3)
-      return modRMTable[dec->instructionIDs + 1];
-    return modRMTable[dec->instructionIDs];
+    if (modFromModRM(ModRM) == 0x3)
+      return modRMTable[Decision.instructionIDs + 1];
+    return modRMTable[Decision.instructionIDs];
   case MODRM_SPLITREG:
-    if (modFromModRM(modRM) == 0x3)
-      return modRMTable[dec->instructionIDs + ((modRM & 0x38) >> 3) + 8];
-    return modRMTable[dec->instructionIDs + ((modRM & 0x38) >> 3)];
+    if (modFromModRM(ModRM) == 0x3)
+      return modRMTable[Decision.instructionIDs + ((ModRM & 0x38) >> 3) + 8];
+    return modRMTable[Decision.instructionIDs + ((ModRM & 0x38) >> 3)];
   case MODRM_SPLITMISC:
-    if (modFromModRM(modRM) == 0x3)
-      return modRMTable[dec->instructionIDs + (modRM & 0x3f) + 8];
-    return modRMTable[dec->instructionIDs + ((modRM & 0x38) >> 3)];
+    if (modFromModRM(ModRM) == 0x3)
+      return modRMTable[Decision.instructionIDs + (ModRM & 0x3f) + 8];
+    return modRMTable[Decision.instructionIDs + ((ModRM & 0x38) >> 3)];
   case MODRM_FULL:
-    return modRMTable[dec->instructionIDs + modRM];
+    return modRMTable[Decision.instructionIDs + ModRM];
   }
 }
 
@@ -343,7 +328,9 @@ static int readPrefixes(struct InternalInstruction *insn) {
   }
 
   insn->vectorExtensionType = TYPE_NO_VEX_XOP;
-
+  bool HasREX = insn->rexPrefix != 0;
+  bool IsUDBeforeVEX =
+      HasREX || insn->hasOpSize || insn->repeatPrefix || insn->hasLockPrefix;
   if (byte == 0x62) {
     uint8_t byte1, byte2;
     if (consume(insn, byte1)) {
@@ -517,7 +504,12 @@ static int readPrefixes(struct InternalInstruction *insn) {
                                 insn->rex2ExtensionPrefix[1]));
   } else
     --insn->readerCursor;
-
+  // 66, F2, F3, F0 and REX are #UD before VEX, EVEX and XOP.
+  if (insn->vectorExtensionType != TYPE_NO_VEX_XOP && IsUDBeforeVEX)
+    return -1;
+  // REX immediately before REX2 is #UD.
+  if (insn->rex2ExtensionPrefix[0] == 0xd5 && HasREX)
+    return -1;
   if (insn->mode == MODE_16BIT) {
     insn->registerSize = (insn->hasOpSize ? 4 : 2);
     insn->addressSize = (insn->hasAdSize ? 4 : 2);
@@ -1094,55 +1086,15 @@ static int getInstructionIDWithAttrMask(uint16_t *instructionID,
                                         struct InternalInstruction *insn,
                                         uint16_t attrMask) {
   auto insnCtx = InstructionContext(x86DisassemblerContexts[attrMask]);
-  const ContextDecision *decision;
-  switch (insn->opcodeType) {
-  case ONEBYTE:
-    decision = &ONEBYTE_SYM;
-    break;
-  case TWOBYTE:
-    decision = &TWOBYTE_SYM;
-    break;
-  case THREEBYTE_38:
-    decision = &THREEBYTE38_SYM;
-    break;
-  case THREEBYTE_3A:
-    decision = &THREEBYTE3A_SYM;
-    break;
-  case XOP8_MAP:
-    decision = &XOP8_MAP_SYM;
-    break;
-  case XOP9_MAP:
-    decision = &XOP9_MAP_SYM;
-    break;
-  case XOPA_MAP:
-    decision = &XOPA_MAP_SYM;
-    break;
-  case THREEDNOW_MAP:
-    decision = &THREEDNOW_MAP_SYM;
-    break;
-  case MAP4:
-    decision = &MAP4_SYM;
-    break;
-  case MAP5:
-    decision = &MAP5_SYM;
-    break;
-  case MAP6:
-    decision = &MAP6_SYM;
-    break;
-  case MAP7:
-    decision = &MAP7_SYM;
-    break;
-  }
+  const ModRMDecision &Decision =
+      getDecision(insn->opcodeType, insnCtx, insn->opcode);
 
-  if (decision->opcodeDecisions[insnCtx]
-          .modRMDecisions[insn->opcode]
-          .modrm_type != MODRM_ONEENTRY) {
+  if (Decision.modrm_type != MODRM_ONEENTRY) {
     if (readModRM(insn))
       return -1;
-    *instructionID =
-        decode(insn->opcodeType, insnCtx, insn->opcode, insn->modRM);
+    *instructionID = decodeModRM(Decision, insn->modRM);
   } else {
-    *instructionID = decode(insn->opcodeType, insnCtx, insn->opcode, 0);
+    *instructionID = modRMTable[Decision.instructionIDs];
   }
 
   return 0;
@@ -1324,15 +1276,26 @@ static int getInstructionID(struct InternalInstruction *insn,
     }
   }
 
-  if (insn->rexPrefix & 0x08) {
+  // REX.W is ignored by PAUSE. Don't let it select XCHG64ar instead.
+  bool IsPause = insn->opcodeType == ONEBYTE && insn->opcode == 0x90 &&
+                 insn->repeatPrefix == 0xf3;
+  if ((insn->rexPrefix & 0x08) && !IsPause) {
     attrMask |= ATTR_REXW;
     attrMask &= ~ATTR_ADSIZE;
   }
 
   // Absolute jump and pushp/popp need special handling
-  if (insn->rex2ExtensionPrefix[0] == 0xd5 && insn->opcodeType == ONEBYTE &&
-      (insn->opcode == 0xA1 || (insn->opcode & 0xf0) == 0x50))
-    attrMask |= ATTR_REX2;
+  if (insn->rex2ExtensionPrefix[0] == 0xd5 && insn->opcodeType == ONEBYTE) {
+    if (insn->opcode == 0xA1) {
+      // JMPABS is #UD with a 66, 67, F0, F2 or F3 prefix, or with REX2.W=1.
+      if (insn->hasOpSize || insn->hasAdSize || insn->hasLockPrefix ||
+          insn->repeatPrefix || wFromREX2(insn->rex2ExtensionPrefix[1]))
+        return -1;
+      attrMask |= ATTR_REX2;
+    } else if ((insn->opcode & 0xf0) == 0x50) {
+      attrMask |= ATTR_REX2;
+    }
+  }
 
   if (insn->mode == MODE_16BIT) {
     // JCXZ/JECXZ need special handling for 16-bit mode because the meaning
@@ -1454,10 +1417,11 @@ static int getInstructionID(struct InternalInstruction *insn,
     return 0;
   }
 
-  if (insn->opcodeType == ONEBYTE && insn->opcode == 0x90 &&
-      insn->rexPrefix & 0x01) {
-    // NOOP shouldn't decode as NOOP if REX.b is set. Instead it should decode
-    // as XCHG %r8, %eax.
+  if (insn->opcodeType == ONEBYTE && insn->opcode == 0x90 && !IsPause &&
+      (bFromREX(insn->rexPrefix) || b2FromREX2(insn->rex2ExtensionPrefix[1]))) {
+    // NOOP shouldn't decode as NOOP if REX.b or REX2.b4 is set. Instead it
+    // should decode as XCHG %r8, %eax or XCHG %r16, %eax. With an F3 prefix it
+    // is always PAUSE, regardless of these bits.
     const struct InstructionSpecifier *spec;
     uint16_t instructionIDWithNewOpcode;
     const struct InstructionSpecifier *specWithNewOpcode;
@@ -1890,8 +1854,10 @@ MCDisassembler::DecodeStatus X86GenericDisassembler::getInstruction(
   Insn.operands = x86OperandSets[Insn.spec->operands];
   Insn.length = Insn.readerCursor - Insn.startLocation;
   Size = Insn.length;
-  if (Size > 15)
+  if (Size > 15) {
     LLVM_DEBUG(dbgs() << "Instruction exceeds 15-byte limit");
+    return Fail;
+  }
 
   bool Ret = translateInstruction(Instr, Insn, this);
   if (!Ret) {

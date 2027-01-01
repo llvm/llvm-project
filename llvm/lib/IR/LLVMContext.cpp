@@ -25,7 +25,6 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
-#include <cstdlib>
 #include <string>
 #include <utility>
 
@@ -33,6 +32,10 @@ using namespace llvm;
 
 static StringRef knownBundleName(unsigned BundleTagID) {
   switch (BundleTagID) {
+#define ATTR(Name, Str, Properties)                                            \
+  case LLVMContext::OB_##Name:                                                 \
+    return #Str;
+#include "llvm/IR/BundleAttributes.def"
   case LLVMContext::OB_deopt:
     return "deopt";
   case LLVMContext::OB_funclet:
@@ -53,8 +56,6 @@ static StringRef knownBundleName(unsigned BundleTagID) {
     return "kcfi";
   case LLVMContext::OB_convergencectrl:
     return "convergencectrl";
-  case LLVMContext::OB_align:
-    return "align";
   case LLVMContext::OB_deactivation_symbol:
     return "deactivation-symbol";
   default:
@@ -64,7 +65,11 @@ static StringRef knownBundleName(unsigned BundleTagID) {
   llvm_unreachable("covered switch");
 }
 
-LLVMContext::LLVMContext() : pImpl(new LLVMContextImpl(*this)) {
+LLVMContext::LLVMContext(const cl::LibraryOptionsContext *Options)
+    : pImpl(new LLVMContextImpl(*this)) {
+  if (Options)
+    setLibraryOptions(*Options);
+
   // Create the fixed metadata kinds. This is done in the same order as the
   // MD_* enum values so that they correspond.
   std::pair<unsigned, StringRef> MDKinds[] = {
@@ -79,8 +84,8 @@ LLVMContext::LLVMContext() : pImpl(new LLVMContextImpl(*this)) {
     (void)ID;
   }
 
-  for (unsigned BundleTagID = LLVMContext::OB_deopt;
-       BundleTagID <= LLVMContext::OB_LastBundleID; ++BundleTagID) {
+  for (unsigned BundleTagID = 0; BundleTagID <= LLVMContext::OB_LastBundleID;
+       ++BundleTagID) {
     [[maybe_unused]] const auto *Entry =
         pImpl->getOrInsertBundleTag(knownBundleName(BundleTagID));
     assert(Entry->second == BundleTagID && "operand bundle id drifted!");
@@ -187,6 +192,17 @@ void LLVMContext::setLLVMRemarkStreamer(
   pImpl->LLVMRS = std::move(RemarkStreamer);
 }
 
+vfs::FileSystem &LLVMContext::getVirtualFileSystem() const {
+  return *getVirtualFileSystemPtr();
+}
+IntrusiveRefCntPtr<vfs::FileSystem>
+LLVMContext::getVirtualFileSystemPtr() const {
+  return pImpl->FS ? pImpl->FS : vfs::getRealFileSystem();
+}
+void LLVMContext::setVirtualFileSystem(IntrusiveRefCntPtr<vfs::FileSystem> FS) {
+  pImpl->FS = std::move(FS);
+}
+
 DiagnosticHandler::DiagnosticHandlerTy
 LLVMContext::getDiagnosticHandlerCallBack() const {
   return pImpl->DiagHandler->DiagHandlerCallback;
@@ -268,8 +284,6 @@ void LLVMContext::diagnose(const DiagnosticInfo &DI) {
   errs() << getDiagnosticMessagePrefix(DI.getSeverity()) << ": ";
   DI.print(DP);
   errs() << "\n";
-  if (DI.getSeverity() == DS_Error)
-    exit(1);
 }
 
 //===----------------------------------------------------------------------===//
@@ -356,6 +370,18 @@ OptPassGate &LLVMContext::getOptPassGate() const {
 
 void LLVMContext::setOptPassGate(OptPassGate& OPG) {
   pImpl->setOptPassGate(OPG);
+}
+
+DebugCounters &LLVMContext::getDebugCounters() {
+  return pImpl->DebugCounterInstance;
+}
+
+void LLVMContext::setLibraryOptions(const cl::LibraryOptionsContext &O) {
+  pImpl->setLibraryOptions(O);
+}
+
+const cl::LibraryOptionsContext &LLVMContext::getLibraryOptions() const {
+  return pImpl->LibraryOptions;
 }
 
 const DiagnosticHandler *LLVMContext::getDiagHandlerPtr() const {

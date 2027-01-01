@@ -44,7 +44,7 @@ static bool allowUndefined(const Symbol *sym) {
   return ctx.arg.allowUndefinedSymbols.contains(sym->getName());
 }
 
-static void reportUndefined(ObjFile *file, Symbol *sym) {
+void reportUndefined(ObjFile *file, Symbol *sym) {
   if (!allowUndefined(sym)) {
     switch (ctx.arg.unresolvedSymbols) {
     case UnresolvedPolicy::ReportError:
@@ -125,7 +125,7 @@ void scanRelocations(InputChunk *chunk) {
       // In single-threaded builds TLS is lowered away and TLS data can be
       // merged with normal data and allowing TLS relocation in non-TLS
       // segments.
-      if (ctx.arg.sharedMemory) {
+      if (ctx.arg.isMultithreaded()) {
         if (!sym->isTLS()) {
           error(toString(file) + ": relocation " +
                 relocTypeToString(reloc.Type) +

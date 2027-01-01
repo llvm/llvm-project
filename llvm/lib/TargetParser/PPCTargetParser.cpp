@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/TargetParser/PPCTargetParser.h"
+#include "BasicSubtarget.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/TargetParser/Host.h"
 
@@ -123,8 +124,8 @@ StringRef getNormalizedPPCTuneCPU(const Triple &T, StringRef CPUName) {
 
 std::optional<StringMap<bool>> getPPCDefaultTargetFeatures(const Triple &T,
                                                            StringRef CPU) {
-  std::optional<StringMap<bool>> FeaturesOpt =
-      getCPUDefaultTargetFeatures(CPU, BasicPPCSubTypeKV, BasicPPCFeatureKV);
+  std::optional<StringMap<bool>> FeaturesOpt = getCPUDefaultTargetFeatures(
+      CPU, BasicFeatureStrTab, BasicPPCSubTypeKV, BasicPPCFeatureKV);
 
   if (!FeaturesOpt.has_value())
     return std::nullopt;
@@ -145,5 +146,19 @@ std::optional<StringMap<bool>> getPPCDefaultTargetFeatures(const Triple &T,
   }
   return Features;
 }
+
+bool isValidFeatureName(StringRef Name) {
+  return findInBasicSubtargetKV(Name, BasicFeatureStrTab,
+                                ArrayRef(BasicPPCFeatureKV));
+}
+
+bool canDisableFeatureOnAIX(StringRef Name) {
+  return llvm::StringSwitch<bool>(Name)
+#define PPC_AIX_CLONES_FEATURE(FEATURE_NAME, _, CAN_DISABLE, ___)              \
+  .Case(FEATURE_NAME, CAN_DISABLE)
+#include "llvm/TargetParser/PPCTargetParser.def"
+      .Default(false);
+}
+
 } // namespace PPC
 } // namespace llvm

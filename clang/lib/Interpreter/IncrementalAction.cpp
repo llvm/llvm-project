@@ -47,6 +47,7 @@ IncrementalAction::IncrementalAction(CompilerInstance &Instance,
         case frontend::EmitBC:
         case frontend::EmitObj:
         case frontend::PrintPreprocessedInput:
+        case frontend::EmitLLVM:
         case frontend::EmitLLVMOnly:
           Act.reset(new EmitLLVMOnlyAction(&LLVMCtx));
           break;
@@ -68,7 +69,8 @@ IncrementalAction::CreateASTConsumer(CompilerInstance & /*CI*/,
     return std::make_unique<MultiplexConsumer>(std::move(Cs));
   }
 
-  return std::make_unique<InProcessPrintingASTConsumer>(std::move(C), Interp);
+  return std::make_unique<InProcessPrintingASTConsumer>(
+      std::move(C), Interp, this->CI.getASTContext());
 }
 
 void IncrementalAction::ExecuteAction() {
@@ -84,7 +86,8 @@ void IncrementalAction::EndSourceFile() {
 void IncrementalAction::FinalizeAction() {
   assert(!IsTerminating && "Already finalized!");
   IsTerminating = true;
-  EndSourceFile();
+  if (!getCurrentInput().isEmpty())
+    EndSourceFile();
 }
 
 void IncrementalAction::CacheCodeGenModule() {
@@ -128,8 +131,8 @@ CodeGenerator *IncrementalAction::getCodeGen() const {
 }
 
 InProcessPrintingASTConsumer::InProcessPrintingASTConsumer(
-    std::unique_ptr<ASTConsumer> C, Interpreter &I)
-    : MultiplexConsumer(std::move(C)), Interp(I) {}
+    std::unique_ptr<ASTConsumer> C, Interpreter &I, ASTContext &Ctx)
+    : MultiplexConsumer(std::move(C)), Interp(I), Ctx(Ctx) {}
 
 bool InProcessPrintingASTConsumer::HandleTopLevelDecl(DeclGroupRef DGR) {
   if (DGR.isNull())
@@ -153,6 +156,10 @@ bool InProcessPrintingASTConsumer::HandleTopLevelDecl(DeclGroupRef DGR) {
       }
 
   return MultiplexConsumer::HandleTopLevelDecl(DGR);
+}
+
+ASTMutationListener *InProcessPrintingASTConsumer::GetASTMutationListener() {
+  return Ctx.getASTMutationListener();
 }
 
 } // namespace clang

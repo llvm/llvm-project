@@ -2,13 +2,13 @@
 Test the printing of anonymous and named namespace variables.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@requireExpressionEvaluation
 class NamespaceBreakpointTestCase(TestBase):
     @expectedFailureAll(bugnumber="llvm.org/pr28548", compiler="gcc")
     @expectedFailureAll(oslist=["windows"])
@@ -45,12 +45,17 @@ class NamespaceBreakpointTestCase(TestBase):
             )
 
     @expectedFailureAll(bugnumber="llvm.org/pr28548", compiler="gcc")
+    @expectedFailureAll(debug_info=["pdb"], bugnumber="llvm.org/pr149498")
     def test_breakpoints_func_full(self):
         """Test that we can set breakpoints correctly by fullname to find all functions whose fully qualified name is "func"
         (no namespaces)."""
         self.build()
 
         names = ["func()", "func(int)"]
+        if self.getPlatform() == "windows":
+            # On Windows MSVC, the return type is included in the mangled name,
+            # so it will show in the demangled one too.
+            names += ["int func(void)", "int func(int)"]
 
         # Create a target by the debugger.
         exe = self.getBuildArtifact("a.out")
@@ -74,6 +79,7 @@ class NamespaceBreakpointTestCase(TestBase):
                 "make sure breakpoint locations are correct for 'func' with eFunctionNameTypeFull",
             )
 
+    @expectedFailureAll(debug_info=["pdb"], bugnumber="llvm.org/pr149498")
     def test_breakpoints_a_func_full(self):
         """Test that we can set breakpoints correctly by fullname to find all functions whose fully qualified name is "A::func"."""
         self.build()
@@ -132,6 +138,7 @@ class NamespaceTestCase(TestBase):
 
     # rdar://problem/8668674
     @expectedFailureAll(oslist=["windows"], bugnumber="llvm.org/pr24764")
+    @requireExpressionEvaluation
     def test_with_run_command(self):
         """Test that anonymous and named namespace variables display correctly."""
         self.build()
@@ -217,8 +224,9 @@ class NamespaceTestCase(TestBase):
         # Search for a type in an anonymous namespace, both with and without the
         # namespace prefix.
         self.expect("type lookup -- my_uint_t", substrs=["unsigned int"])
-        self.expect("type lookup -- (anonymous namespace)::my_uint_t",
-                    substrs=["unsigned int"])
+        self.expect(
+            "type lookup -- (anonymous namespace)::my_uint_t", substrs=["unsigned int"]
+        )
 
         # rdar://problem/8660275
         # test/namespace: 'expression -- i+j' not working

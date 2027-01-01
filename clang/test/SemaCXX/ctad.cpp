@@ -74,7 +74,7 @@ template <int>
 using AstNode = variant<>;
 // expected-note@-1 {{couldn't infer template argument ''}} \
 // expected-note@-1 2{{implicit deduction guide declared as}} \
-// expected-note@-1 {{candidate function template not viable}}
+// expected-note@-1 {{candidate function not viable}}
 
 
 AstNode tree; // expected-error {{no viable constructor or deduction guide}}
@@ -197,3 +197,43 @@ namespace GH131342 {
   template <class T> using AA = A<T, val<T>>;
   AA a{0};
 } // namespace GH131342
+
+namespace GH124715_2 {
+
+template <class F, class... Args>
+using invoke_result_t = decltype(F()(Args()...));
+
+template <class F, class... Args>
+invoke_result_t<F, Args...> invoke(F f, Args... args);
+
+template <class F, class... Args>
+concept invocable = requires(F f, Args... args) {
+    invoke(f, args...);
+};
+
+template <class Ret, class... Args>
+struct A {
+    A(auto&&...) {}
+};
+
+template <class Lambda, class... Args>
+    requires invocable<Lambda, Args...>
+A(Lambda, Args...) -> A<invoke_result_t<Lambda, Args...>, Args...>;
+
+template <class T, class... Ts>
+using AliasName = A<T, Ts...>;
+
+AliasName aa([](int){}, 0);
+
+}
+
+namespace GH104767 {
+template <a> long b(); // expected-error {{unknown type name 'a'}} \
+                       // expected-note {{candidate template ignored: template argument for non-type template parameter must be an expression for 1st template parameter}}
+template <typename f = int> struct g {
+  using h = decltype(b<f>()); // expected-error {{no matching function for call to 'b'}}
+  h m_fn1();
+};
+auto o = g(); // expected-note {{in instantiation of template class 'GH104767::g<>' requested here}}
+long a(o.m_fn1());
+} // namespace GH104767

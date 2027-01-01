@@ -83,10 +83,10 @@ def backtrace_print_frame(target, frame_num, addr, fp):
 # seen and the second element is a list of addresses seen during the backtrace.
 
 
-def simple_backtrace(debugger):
-    target = debugger.GetSelectedTarget()
-    process = target.GetProcess()
-    cur_thread = process.GetSelectedThread()
+def simple_backtrace(exe_ctx):
+    target = exe_ctx.target
+    process = exe_ctx.process
+    cur_thread = exe_ctx.thread
 
     initial_fp = cur_thread.GetFrameAtIndex(0).GetFP()
 
@@ -178,7 +178,7 @@ def print_stack_frame(process, fp):
         return
 
 
-def diagnose_unwind(debugger, command, result, dict):
+def diagnose_unwind(debugger, command, exe_ctx, result, internal_dict):
     """
     Gather diagnostic information to help debug incorrect unwind (backtrace)
     behavior in lldb.  When there is a backtrace that doesn't look
@@ -190,14 +190,14 @@ def diagnose_unwind(debugger, command, result, dict):
     command_args = shlex.split(command)
     parser = create_diagnose_unwind_options()
     try:
-        (options, args) = parser.parse_args(command_args)
+        options, args = parser.parse_args(command_args)
     except:
         return
-    target = debugger.GetSelectedTarget()
+    target = exe_ctx.target
     if target:
-        process = target.GetProcess()
+        process = exe_ctx.process
         if process:
-            thread = process.GetSelectedThread()
+            thread = exe_ctx.thread
             if thread:
                 lldb_versions_match = re.search(
                     r"[lL][lL][dD][bB]-(\d+)([.](\d+))?([.](\d+))?",
@@ -260,7 +260,7 @@ def diagnose_unwind(debugger, command, result, dict):
                 print("")
                 print("Simple stack walk algorithm:")
                 print("")
-                (module_list, address_list) = simple_backtrace(debugger)
+                module_list, address_list = simple_backtrace(debugger)
                 if module_list and module_list is not None:
                     modules_seen += module_list
                 if address_list and address_list is not None:

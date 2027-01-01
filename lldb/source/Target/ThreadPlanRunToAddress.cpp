@@ -26,23 +26,24 @@ ThreadPlanRunToAddress::ThreadPlanRunToAddress(Thread &thread, Address &address,
                  eVoteNoOpinion, eVoteNoOpinion),
       m_stop_others(stop_others), m_addresses(), m_break_ids() {
   m_addresses.push_back(
-      address.GetOpcodeLoadAddress(thread.CalculateTarget().get()));
+      address.GetOpcodeProcessAddress(thread.CalculateTarget().get()));
   SetInitialBreakpoints();
 }
 
 ThreadPlanRunToAddress::ThreadPlanRunToAddress(Thread &thread,
-                                               lldb::addr_t address,
+                                               const ProcessAddress &address,
                                                bool stop_others)
     : ThreadPlan(ThreadPlan::eKindRunToAddress, "Run to address plan", thread,
                  eVoteNoOpinion, eVoteNoOpinion),
       m_stop_others(stop_others), m_addresses(), m_break_ids() {
-  m_addresses.push_back(
-      thread.CalculateTarget()->GetOpcodeLoadAddress(address));
+  m_addresses.push_back(ProcessAddress(
+      thread.CalculateTarget()->GetOpcodeLoadAddress(address.GetValue()),
+      address.GetAddressSpace()));
   SetInitialBreakpoints();
 }
 
 ThreadPlanRunToAddress::ThreadPlanRunToAddress(
-    Thread &thread, const std::vector<lldb::addr_t> &addresses,
+    Thread &thread, const std::vector<ProcessAddress> &addresses,
     bool stop_others)
     : ThreadPlan(ThreadPlan::eKindRunToAddress, "Run to address plan", thread,
                  eVoteNoOpinion, eVoteNoOpinion),
@@ -50,9 +51,9 @@ ThreadPlanRunToAddress::ThreadPlanRunToAddress(
   // Convert all addresses into opcode addresses to make sure we set
   // breakpoints at the correct address.
   Target &target = thread.GetProcess()->GetTarget();
-  std::vector<lldb::addr_t>::iterator pos, end = m_addresses.end();
-  for (pos = m_addresses.begin(); pos != end; ++pos)
-    *pos = target.GetOpcodeLoadAddress(*pos);
+  for (ProcessAddress &address : m_addresses)
+    address = ProcessAddress(target.GetOpcodeLoadAddress(address.GetValue()),
+                             address.GetAddressSpace());
 
   SetInitialBreakpoints();
 }
@@ -89,41 +90,41 @@ void ThreadPlanRunToAddress::GetDescription(Stream *s,
 
   if (level == lldb::eDescriptionLevelBrief) {
     if (num_addresses == 0) {
-      s->Printf("run to address with no addresses given.");
+      s->PutCString("run to address with no addresses given.");
       return;
     } else if (num_addresses == 1)
-      s->Printf("run to address: ");
+      s->PutCString("run to address: ");
     else
-      s->Printf("run to addresses: ");
+      s->PutCString("run to addresses: ");
 
     for (size_t i = 0; i < num_addresses; i++) {
-      DumpAddress(s->AsRawOstream(), m_addresses[i], sizeof(addr_t));
-      s->Printf(" ");
+      DumpAddress(s->AsRawOstream(), m_addresses[i].GetValue(), sizeof(addr_t));
+      s->PutCString(" ");
     }
   } else {
     if (num_addresses == 0) {
-      s->Printf("run to address with no addresses given.");
+      s->PutCString("run to address with no addresses given.");
       return;
     } else if (num_addresses == 1)
-      s->Printf("Run to address: ");
+      s->PutCString("Run to address: ");
     else {
-      s->Printf("Run to addresses: ");
+      s->PutCString("Run to addresses: ");
     }
 
     for (size_t i = 0; i < num_addresses; i++) {
       if (num_addresses > 1) {
-        s->Printf("\n");
+        s->PutCString("\n");
         s->Indent();
       }
 
-      DumpAddress(s->AsRawOstream(), m_addresses[i], sizeof(addr_t));
+      DumpAddress(s->AsRawOstream(), m_addresses[i].GetValue(), sizeof(addr_t));
       s->Printf(" using breakpoint: %d - ", m_break_ids[i]);
       Breakpoint *breakpoint =
           GetTarget().GetBreakpointByID(m_break_ids[i]).get();
       if (breakpoint)
         breakpoint->Dump(s);
       else
-        s->Printf("but the breakpoint has been deleted.");
+        s->PutCString("but the breakpoint has been deleted.");
     }
   }
 }
@@ -131,7 +132,7 @@ void ThreadPlanRunToAddress::GetDescription(Stream *s,
 bool ThreadPlanRunToAddress::ValidatePlan(Stream *error) {
   if (m_could_not_resolve_hw_bp) {
     if (error)
-      error->Printf("Could not set hardware breakpoint(s)");
+      error->PutCString("Could not set hardware breakpoint(s)");
     return false;
   }
 
@@ -142,9 +143,10 @@ bool ThreadPlanRunToAddress::ValidatePlan(Stream *error) {
     if (m_break_ids[i] == LLDB_INVALID_BREAK_ID) {
       all_bps_good = false;
       if (error) {
-        error->Printf("Could not set breakpoint for address: ");
-        DumpAddress(error->AsRawOstream(), m_addresses[i], sizeof(addr_t));
-        error->Printf("\n");
+        error->PutCString("Could not set breakpoint for address: ");
+        DumpAddress(error->AsRawOstream(), m_addresses[i].GetValue(),
+                    sizeof(addr_t));
+        error->PutCString("\n");
       }
     }
   }
@@ -190,7 +192,8 @@ bool ThreadPlanRunToAddress::MischiefManaged() {
 }
 
 bool ThreadPlanRunToAddress::AtOurAddress() {
-  lldb::addr_t current_address = GetThread().GetRegisterContext()->GetPC();
+  ProcessAddress current_address =
+      GetThread().GetRegisterContext()->GetPCProcessAddress();
   bool found_it = false;
   size_t num_addresses = m_addresses.size();
   for (size_t i = 0; i < num_addresses; i++) {

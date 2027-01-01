@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # ----------------------------------------------------------------------
 # Be sure to add the python path that points to the LLDB shared library.
@@ -246,7 +246,7 @@ def main(argv):
         default=False,
     )
     try:
-        (options, args) = parser.parse_args(argv)
+        options, args = parser.parse_args(argv)
     except:
         return
 

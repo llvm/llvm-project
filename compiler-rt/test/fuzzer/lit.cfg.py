@@ -3,27 +3,15 @@ import sys
 import os
 
 config.name = "libFuzzer" + config.name_suffix
-config.test_format = lit.formats.ShTest(True)
 config.suffixes = [".test"]
 config.test_source_root = os.path.dirname(__file__)
 config.available_features.add(config.target_arch)
-
-# Choose between lit's internal shell pipeline runner and a real shell.  If
-# LIT_USE_INTERNAL_SHELL is in the environment, we use that as an override.
-use_lit_shell = os.environ.get("LIT_USE_INTERNAL_SHELL")
-if use_lit_shell:
-    # 0 is external, "" is default, and everything else is internal.
-    execute_external = use_lit_shell == "0"
-else:
-    # Otherwise we default to internal on Windows and external elsewhere, as
-    # bash on Windows is usually very slow.
-    execute_external = not sys.platform in ["win32"]
 
 # testFormat: The test format to use to interpret tests.
 #
 # For now we require '&&' between commands, until they get globally killed and
 # the test runner updated.
-config.test_format = lit.formats.ShTest(execute_external)
+config.test_format = lit.formats.ShTest()
 
 # LeakSanitizer is not supported on OSX or Windows right now.
 if (
@@ -36,10 +24,7 @@ else:
     config.available_features.add("lsan")
 
 # MemorySanitizer is not supported on OSX or Windows right now
-if (
-    sys.platform.startswith("darwin")
-    or sys.platform.startswith("win")
-):
+if sys.platform.startswith("darwin") or sys.platform.startswith("win"):
     lit_config.note("msan feature unavailable")
     assert "msan" not in config.available_features
 elif config.target_arch == "i386":
@@ -70,7 +55,7 @@ config.substitutions.append(("%python", '"%s"' % (sys.executable)))
 
 def generate_compiler_cmd(is_cpp=True, fuzzer_enabled=True, msan_enabled=False):
     compiler_cmd = config.clang
-    extra_cmd = config.target_flags
+    extra_cmd = ""
 
     if is_cpp:
         std_cmd = "--driver-mode=g++"
@@ -92,7 +77,9 @@ def generate_compiler_cmd(is_cpp=True, fuzzer_enabled=True, msan_enabled=False):
     # Avoids linker error:
     #   /failifmismatch: mismatch detected for 'annotate_string'
     if "windows" in config.available_features:
-        extra_cmd = extra_cmd + " -D_DISABLE_VECTOR_ANNOTATION -D_DISABLE_STRING_ANNOTATION"
+        extra_cmd = (
+            extra_cmd + " -D_DISABLE_VECTOR_ANNOTATION -D_DISABLE_STRING_ANNOTATION"
+        )
 
     if "darwin" in config.available_features and getattr(
         config, "darwin_linker_version", None

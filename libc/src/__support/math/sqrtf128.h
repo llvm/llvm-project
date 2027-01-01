@@ -9,13 +9,10 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_SQRTF128_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_SQRTF128_H
 
-#include "include/llvm-libc-types/float128.h"
-
-#ifdef LIBC_TYPES_HAS_FLOAT128
-
 #include "src/__support/CPP/bit.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/float128.h"
 #include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/optimization.h"
@@ -58,9 +55,9 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
 
-namespace sqrtf128_internal {
+using LIBC_NAMESPACE::fputil::Float128;
 
-using FPBits = fputil::FPBits<float128>;
+namespace sqrtf128_internal {
 
 template <typename T, typename U = T> LIBC_INLINE constexpr T prod_hi(T, U);
 
@@ -282,11 +279,11 @@ LIBC_INLINE constexpr uint64_t rsqrt_approx(uint64_t m) {
 
 } // namespace sqrtf128_internal
 
-LIBC_INLINE float128 sqrtf128(float128 x) {
+LIBC_INLINE Float128 sqrtf128(Float128 x) {
   using namespace sqrtf128_internal;
-  using FPBits = fputil::FPBits<float128>;
+  using FPBits = fputil::FPBits<Float128>;
   // Get rounding mode.
-  uint32_t rm = fputil::get_round();
+  int rm = fputil::get_round();
 
   FPBits xbits(x);
   UInt128 x_u = xbits.uintval();
@@ -375,7 +372,7 @@ LIBC_INLINE float128 sqrtf128(float128 x) {
   // the rounding mode.
   // Check the lowest 14 bits (by clearing and sign-extending the top
   // 32 - 14 = 18 bits).
-  int dd = (static_cast<int>(v) << 18) >> 18;
+  int dd = static_cast<int>(static_cast<uint32_t>(v) << 18) >> 18;
 
   if (LIBC_UNLIKELY(dd < 4 && dd >= -8)) { // can round correctly?
     // m is almost the final result it can be only 1 ulp off so we
@@ -401,19 +398,20 @@ LIBC_INLINE float128 sqrtf128(float128 x) {
       Int128 sgn1 = t1 >> 127;
       if (LIBC_UNLIKELY(sgn == sgn1)) {
         t0 = t1;
-        v -= sgn << 15;
+        v -= static_cast<UInt128>(sgn) << 15;
         t1 -= m_xor_sgn;
         t1 += Int128(1) + sgn;
       }
 
       if (t1 == 0) {
         // 1 ulp offset brings again an exact root
-        v = (m - static_cast<UInt128>((sgn << 1) + 1)) << 15;
+        v = (m - ((static_cast<UInt128>(sgn) << 1) + 1)) << 15;
       } else {
         t1 += t0;
         Int128 side = t1 >> 127; // select what is closer m or m+-1
         v &= ~UInt128(0) << 15;  // wipe the fractional bits
-        v -= ((sgn & side) | (~sgn & 1)) << (15 + static_cast<int>(side));
+        v -= static_cast<UInt128>((sgn & side) | (~sgn & 1))
+             << (15 + static_cast<int>(side));
         v |= 1; // add sticky bit since we cannot have an exact mid-point
                 // situation
       }
@@ -443,12 +441,10 @@ LIBC_INLINE float128 sqrtf128(float128 x) {
   // if(frac) fputil::raise_except_if_required(FE_INEXACT);
 
   v += static_cast<UInt128>(e2) << FPBits::FRACTION_LEN; // place exponent
-  return cpp::bit_cast<float128>(v);
+  return cpp::bit_cast<Float128>(v);
 }
 
 } // namespace math
 } // namespace LIBC_NAMESPACE_DECL
-
-#endif // LIBC_TYPES_HAS_FLOAT128
 
 #endif // LLVM_LIBC_SRC___SUPPORT_MATH_SQRTF128_H

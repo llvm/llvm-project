@@ -22,6 +22,7 @@ for available options.
 import atexit
 import datetime
 import errno
+import json
 import logging
 import os
 import platform
@@ -31,6 +32,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 # Third-party modules
 import unittest
@@ -44,6 +46,7 @@ from . import test_categories
 from . import test_result
 from ..support import seven
 from ..support import temp_file
+from ..support import xcode
 
 
 def is_exe(fpath):
@@ -73,8 +76,7 @@ def which(program):
 def usage(parser):
     parser.print_help()
     if configuration.verbose > 0:
-        print(
-            """
+        print("""
 Examples:
 
 This is an example of using the -f option to pinpoint to a specific test class
@@ -165,8 +167,7 @@ to create reference logs for debugging.
 
 $ ./dotest.py --log-success
 
-"""
-        )
+""")
     sys.exit(0)
 
 
@@ -267,6 +268,24 @@ def parseOptionsAndInitTestdirs():
                     configuration.compiler = candidate
                     break
 
+    if args.fortran_compiler:
+        configuration.fortran_compiler = os.path.abspath(args.fortran_compiler)
+        if not is_exe(configuration.fortran_compiler):
+            configuration.fortran_compiler = which(args.fortran_compiler)
+        if not is_exe(configuration.fortran_compiler):
+            logging.error(
+                '"%s" is not a valid Fortran compiler executable; aborting...',
+                args.fortran_compiler,
+            )
+            sys.exit(-1)
+    else:
+        # If no Fortran compiler was explicitly specified, search for local fallbacks.
+        candidateFortranCompilers = ["flang", "flang-new", "gfortran"]
+        for candidate in candidateFortranCompilers:
+            if which(candidate):
+                configuration.fortran_compiler = candidate
+                break
+
     if args.make:
         configuration.make_path = args.make
 
@@ -276,6 +295,8 @@ def parseOptionsAndInitTestdirs():
         configuration.dsymutil = seven.get_command_output(
             "xcrun -find -toolchain default dsymutil"
         )
+    if args.resource_dir:
+        configuration.resource_dir = args.resource_dir
     if args.llvm_tools_dir:
         configuration.llvm_tools_dir = args.llvm_tools_dir
         configuration.filecheck = shutil.which("FileCheck", path=args.llvm_tools_dir)
@@ -283,6 +304,7 @@ def parseOptionsAndInitTestdirs():
         configuration.nm = shutil.which(
             "llvm-nm", path=args.llvm_tools_dir
         ) or shutil.which("nm", path=args.llvm_tools_dir)
+        configuration.objcopy = shutil.which("llvm-objcopy", path=args.llvm_tools_dir)
 
     if not configuration.get_filecheck_path():
         logging.warning("No valid FileCheck executable; some tests may fail...")
@@ -313,7 +335,8 @@ def parseOptionsAndInitTestdirs():
         configuration.libcxx_include_target_dir = None
         configuration.libcxx_library_dir = None
 
-    configuration.cmake_build_type = args.cmake_build_type.lower()
+    if args.cmake_build_type:
+        configuration.cmake_build_type = args.cmake_build_type.lower()
 
     if args.channels:
         lldbtest_config.channels = args.channels
@@ -324,26 +347,23 @@ def parseOptionsAndInitTestdirs():
     if args.out_of_tree_debugserver:
         lldbtest_config.out_of_tree_debugserver = args.out_of_tree_debugserver
 
-    # Set SDKROOT if we are using an Apple SDK
     if args.sysroot:
         configuration.sdkroot = args.sysroot
-    elif platform_system == "Darwin" and args.apple_sdk:
+    elif platform_system == "Darwin":
+        sdk = args.apple_sdk if args.apple_sdk else "macosx"
         configuration.sdkroot = seven.get_command_output(
-            'xcrun --sdk "%s" --show-sdk-path 2> /dev/null' % (args.apple_sdk)
+            'xcrun --sdk "%s" --show-sdk-path 2> /dev/null' % (sdk)
         )
         if not configuration.sdkroot:
-            logging.error("No SDK found with the name %s; aborting...", args.apple_sdk)
+            logging.error('xcrun found no SDK for "%s"', sdk)
             sys.exit(-1)
 
     if args.triple:
         configuration.triple = args.triple
 
-    if args.arch:
-        configuration.arch = args.arch
-    elif args.triple:
-        configuration.arch = args.triple.split("-")[0]
-    else:
-        configuration.arch = platform_machine
+    configuration.arch = (
+        configuration.triple.split("-")[0] if configuration.triple else platform_machine
+    )
 
     if args.categories_list:
         configuration.categories_list = set(
@@ -382,12 +402,17 @@ def parseOptionsAndInitTestdirs():
             setting_list = setting[0].split("=", 1)
             configuration.settings.append((setting_list[0], setting_list[1]))
 
-    if args.d:
+    if args.d or args.debug_with:
         sys.stdout.write(
             "Suspending the process %d to wait for debugger to attach...\n"
             % os.getpid()
         )
         sys.stdout.flush()
+
+        # debug_with is always lowercased by argparse
+        if args.debug_with == "xcode":
+            xcode.attach(os.getpid())
+
         os.kill(os.getpid(), signal.SIGSTOP)
 
     if args.f:
@@ -445,6 +470,8 @@ def parseOptionsAndInitTestdirs():
         configuration.lldb_platform_available_ports = args.lldb_platform_available_ports
     if platform_system == "Darwin" and args.apple_sdk:
         configuration.apple_sdk = args.apple_sdk
+    if args.timeout:
+        configuration.timeout = args.timeout
     if args.test_build_dir:
         configuration.test_build_dir = args.test_build_dir
     if args.lldb_module_cache_dir:
@@ -475,11 +502,69 @@ def parseOptionsAndInitTestdirs():
     if args.arm64e_debugserver:
         configuration.arm64e_debugserver = True
 
+    if args.print_lldb_version:
+        configuration.print_lldb_version = True
+
+    if args.lldb_python_dir:
+        configuration.lldb_python_dir = args.lldb_python_dir
+
     # Gather all the dirs passed on the command line.
     if len(args.args) > 0:
         configuration.testdirs = [
             os.path.realpath(os.path.abspath(x)) for x in args.args
         ]
+
+    setupIndexCacheDir(args)
+
+
+def setupIndexCacheDir(args):
+    """Choose the lldb index cache directory for the tests, and empty it.
+
+    Each test file that lit runs gets a directory of its own (lit passes the
+    file's directory, and -p with its name), so that what one file's tests
+    cache, like the system libraries' Bloom filters, can't change what
+    another file's do.  A file's test methods share it, and one can find
+    what an earlier one cached, so running it alone with -f can take a
+    different path.
+
+    The base directory is never emptied, as --lldb-index-cache-dir may name
+    one with other files in it, like the user's own index cache.  Call this
+    before lldb is initialized: lldb reads LLDB_DEFAULT_INDEX_CACHE_DIR only
+    once."""
+    if args.lldb_index_cache_dir:
+        base_dir = args.lldb_index_cache_dir
+    else:
+        base_dir = os.path.join(
+            configuration.test_build_dir, "lldb-index-cache", "lldb-dotest"
+        )
+    # Tests and the programs they run change the working directory, and the
+    # default test build directory is still relative here (setupSysPath()
+    # makes it absolute later).
+    base_dir = os.path.abspath(base_dir)
+    cache_dir = base_dir
+    if len(configuration.testdirs) == 1:
+        test_dir = configuration.testdirs[0]
+        try:
+            relative_dir = os.path.relpath(test_dir, lldbsuite.lldb_test_root)
+        except ValueError:
+            # On Windows, a directory on another drive has no relative path.
+            relative_dir = None
+        if relative_dir is None or relative_dir.startswith(os.pardir):
+            # Outside lldb/test/API: use the whole path, which is unique too.
+            relative_dir = os.path.splitdrive(test_dir)[1].lstrip(os.sep)
+        cache_dir = os.path.normpath(os.path.join(base_dir, relative_dir))
+        # -p is a regular expression: only a plain file name, like lit passes,
+        # can be a directory name on every host.
+        if configuration.regexp and re.fullmatch(
+            r"[A-Za-z0-9_.-]+\.py", configuration.regexp
+        ):
+            cache_dir = os.path.join(cache_dir, configuration.regexp[: -len(".py")])
+    # Several test directories, or all of lldb/test/API (the default).  There
+    # is no top-level lldb/test/API/shared for this to collide with.
+    if cache_dir == base_dir:
+        cache_dir = os.path.join(base_dir, "shared")
+    shutil.rmtree(cache_dir, ignore_errors=True)
+    os.environ["LLDB_DEFAULT_INDEX_CACHE_DIR"] = cache_dir
 
 
 def registerFaulthandler():
@@ -493,6 +578,17 @@ def registerFaulthandler():
     # faulthandler.register is not available on Windows.
     if getattr(faulthandler, "register", None):
         faulthandler.register(signal.SIGTERM, chain=True)
+
+    if sys.platform != "win32":
+        return
+
+    # Dump every thread's stack shortly before lit's own per-test timeout would
+    # kill the process.
+    if configuration.timeout <= 0:
+        return
+
+    secs = max(1.0, configuration.timeout * 0.9)
+    faulthandler.dump_traceback_later(secs, exit=False)
 
 
 def setupSysPath():
@@ -571,7 +667,8 @@ def setupSysPath():
         )
         sys.exit(-1)
 
-    os.system("%s -v" % lldbtest_config.lldbExec)
+    if configuration.print_lldb_version:
+        os.system("%s -v" % lldbtest_config.lldbExec)
 
     lldbDir = os.path.dirname(lldbtest_config.lldbExec)
 
@@ -585,17 +682,32 @@ def setupSysPath():
 
     lldbPythonDir = None  # The directory that contains 'lldb/__init__.py'
 
-    # If our lldb supports the -P option, use it to find the python path:
-    lldb_dash_p_result = subprocess.check_output(
-        [lldbtest_config.lldbExec, "-P"], universal_newlines=True
-    )
-    if lldb_dash_p_result:
-        for line in lldb_dash_p_result.splitlines():
-            if os.path.isdir(line) and os.path.exists(
-                os.path.join(line, "lldb", "__init__.py")
-            ):
-                lldbPythonDir = line
-                break
+    if configuration.lldb_python_dir:
+        # The path was passed in (typically by LIT, which discovers it once for
+        # the whole test run). Trust it without spawning lldb.
+        candidate = configuration.lldb_python_dir
+        if os.path.isdir(candidate) and os.path.exists(
+            os.path.join(candidate, "lldb", "__init__.py")
+        ):
+            lldbPythonDir = candidate
+        else:
+            print(
+                "warning: --lldb-python-dir '%s' does not contain 'lldb/__init__.py'; "
+                "falling back to '%s -P'" % (candidate, lldbtest_config.lldbExec)
+            )
+
+    if not lldbPythonDir:
+        # If our lldb supports the -P option, use it to find the python path:
+        lldb_dash_p_result = subprocess.check_output(
+            [lldbtest_config.lldbExec, "-P"], universal_newlines=True
+        )
+        if lldb_dash_p_result:
+            for line in lldb_dash_p_result.splitlines():
+                if os.path.isdir(line) and os.path.exists(
+                    os.path.join(line, "lldb", "__init__.py")
+                ):
+                    lldbPythonDir = line
+                    break
 
     if not lldbPythonDir:
         print(
@@ -627,7 +739,7 @@ def setupSysPath():
         # Some of the code that uses this path assumes it hasn't resolved the Versions... link.
         # If the path we've constructed looks like that, then we'll strip out
         # the Versions/A part.
-        (before, frameWithVersion, after) = lldbPythonDir.rpartition(
+        before, frameWithVersion, after = lldbPythonDir.rpartition(
             "LLDB.framework/Versions/A"
         )
         if frameWithVersion != "":
@@ -805,8 +917,29 @@ def canRunLibcxxTests():
 
     platform = lldbplatformutil.getPlatform()
 
-    if lldbplatformutil.target_is_android() or lldbplatformutil.platformIsDarwin():
+    if lldbplatformutil.target_is_android():
         return True, "libc++ always present"
+
+    if lldbplatformutil.platformIsDarwin():
+        if not configuration.libcxx_include_dir or not configuration.libcxx_library_dir:
+            return False, "libc++ tests require a locally built libc++"
+
+        # Check that the libc++ architecture matches the test architecture.
+        test_architecture = lldbplatformutil.getArchitecture()
+
+        libcxx_dylib_path = os.path.join(
+            configuration.libcxx_library_dir, "libc++.dylib"
+        )
+        try:
+            libcxx_arch_list = subprocess.check_output(
+                ["lipo", "-archs", libcxx_dylib_path], text=True
+            ).split()
+            if test_architecture not in libcxx_arch_list:
+                return False, f"libc++ dylib missing {test_architecture} slice"
+        except subprocess.CalledProcessError:
+            return False, "libc++ dylib is not present"
+
+        return True, "libc++ present"
 
     if platform == "linux":
         if not configuration.libcxx_include_dir or not configuration.libcxx_library_dir:
@@ -882,14 +1015,12 @@ def canRunMsvcStlTests():
             stderr=subprocess.PIPE,
             universal_newlines=True,
         )
-        _, stderr = p.communicate(
-            """
+        _, stderr = p.communicate("""
             #include <yvals_core.h>
             #ifndef _MSVC_STL_VERSION
             #error _MSVC_STL_VERSION not defined
             #endif
-            """
-        )
+            """)
         if not p.returncode:
             return True, "Compiling with MSVC STL"
         return (False, f"Not compiling with MSVC STL: {stderr}")
@@ -910,6 +1041,10 @@ def canRunWatchpointTests():
     from lldbsuite.test import lldbplatformutil
 
     platform = lldbplatformutil.getPlatform()
+    if platform.startswith("wasi"):
+        return False, "watchpoints are not supported on WebAssembly"
+    if platform == "openbsd":
+        return False, "watchpoints are not supported on OpenBSD"
     if platform == "netbsd":
         if os.geteuid() == 0:
             return True, "root can always write dbregs"
@@ -954,6 +1089,18 @@ def checkObjcSupport():
         configuration.skip_categories.append("objc")
 
 
+def checkExpressionSupport():
+    from lldbsuite.test import lldbplatformutil
+
+    # WebAssembly targets cannot JIT or interpret expressions yet.
+    if lldbplatformutil.getPlatform().startswith("wasi"):
+        if "expression" in configuration.categories_list:
+            return  # explicitly requested, let it run.
+        if configuration.verbose:
+            print("expression tests will be skipped because of unsupported platform")
+        configuration.skip_categories.append("expression")
+
+
 def checkDebugInfoSupport():
     from lldbsuite.test import lldbplatformutil
 
@@ -991,7 +1138,7 @@ def checkForkVForkSupport():
     from lldbsuite.test import lldbplatformutil
 
     platform = lldbplatformutil.getPlatform()
-    if platform not in ["freebsd", "linux", "netbsd"]:
+    if platform not in ["freebsd", "linux", "netbsd", "openbsd"]:
         configuration.skip_categories.append("fork")
 
 
@@ -1074,14 +1221,31 @@ def run_suite():
             platform_connect_options = lldb.SBPlatformConnectOptions(
                 configuration.lldb_platform_url
             )
-            err = lldb.remote_platform.ConnectRemote(platform_connect_options)
+            # Connecting to a remote platform through a port forward can fail
+            # transiently while the connection itself is perfectly healthy, so
+            # retry a few times before giving up. Every attempt is reported, and
+            # a device that is genuinely unreachable still fails quickly with the
+            # same error on each attempt, so this doesn't hide a broken device.
+            max_connect_attempts = 4
+            for attempt in range(1, max_connect_attempts + 1):
+                err = lldb.remote_platform.ConnectRemote(platform_connect_options)
+                if err.Success():
+                    break
+                print(
+                    "error: failed to connect to remote platform using URL "
+                    "'%s': %s (attempt %d of %d)"
+                    % (
+                        configuration.lldb_platform_url,
+                        err,
+                        attempt,
+                        max_connect_attempts,
+                    )
+                )
+                if attempt < max_connect_attempts:
+                    time.sleep(attempt)
             if err.Success():
                 print("Connected.")
             else:
-                print(
-                    "error: failed to connect to remote platform using URL '%s': %s"
-                    % (configuration.lldb_platform_url, err)
-                )
                 exitTestSuite(1)
         else:
             configuration.lldb_platform_url = None
@@ -1092,8 +1256,8 @@ def run_suite():
             % (configuration.lldb_platform_working_dir)
         )
         error = lldb.remote_platform.MakeDirectory(
-            configuration.lldb_platform_working_dir, 448
-        )  # 448 = 0o700
+            configuration.lldb_platform_working_dir, 0o700
+        )
         if error.Fail():
             raise Exception(
                 "making remote directory '%s': %s"
@@ -1124,6 +1288,7 @@ def run_suite():
     checkDebugInfoSupport()
     checkDebugServerSupport()
     checkObjcSupport()
+    checkExpressionSupport()
     checkForkVForkSupport()
     checkPexpectSupport()
     checkDAPSupport()
@@ -1192,6 +1357,19 @@ def run_suite():
             ).run(configuration.suite)
 
     configuration.failed = not result.wasSuccessful()
+
+    if getattr(result, "skipped", None):
+        sys.stderr.write(
+            "Skip breakdown (unsupported=%d, skipped=%d)\n"
+            % (result.countUnsupported(), result.countSkipped())
+        )
+
+    if getattr(result, "debug_info_results", None):
+        # Parsed by the lit test format to report results per debug info variant.
+        sys.stderr.write(
+            "Debug info breakdown: %s\n"
+            % json.dumps(result.debug_info_results, sort_keys=True)
+        )
 
     if configuration.sdir_has_content and configuration.verbose:
         sys.stderr.write(

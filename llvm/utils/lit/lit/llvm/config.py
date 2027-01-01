@@ -24,7 +24,7 @@ def user_is_root():
     return False
 
 
-class LLVMConfig(object):
+class LLVMConfig:
     def __init__(self, lit_config, config):
         self.lit_config = lit_config
         self.config = config
@@ -111,6 +111,8 @@ class LLVMConfig(object):
             features.add("system-freebsd")
         elif platform.system() == "NetBSD":
             features.add("system-netbsd")
+        elif platform.system() == "OpenBSD":
+            features.add("system-openbsd")
         elif platform.system() == "AIX":
             features.add("system-aix")
         elif platform.system() == "SunOS":
@@ -144,12 +146,21 @@ class LLVMConfig(object):
         if "thread" in sanitizers:
             features.add("tsan")
 
+        have_icu = getattr(config, "have_icu", None)
+        if have_icu:
+            features.add("icu")
+        have_iconv = getattr(config, "have_iconv", None)
+        if have_iconv:
+            features.add("iconv")
         have_zlib = getattr(config, "have_zlib", None)
         if have_zlib:
             features.add("zlib")
         have_zstd = getattr(config, "have_zstd", None)
         if have_zstd:
             features.add("zstd")
+        have_lzma = getattr(config, "have_lzma", None)
+        if have_lzma:
+            features.add("lzma")
 
         if getattr(config, "reverse_iteration", None):
             features.add("reverse_iteration")
@@ -174,6 +185,8 @@ class LLVMConfig(object):
             if re.match(r"^i.86.*", target_triple):
                 features.add("target-x86")
             elif re.match(r"^x86_64.*", target_triple):
+                features.add("target-x86_64")
+            elif re.match(r"^amd64.*", target_triple):
                 features.add("target-x86_64")
             elif re.match(r"^aarch64.*", target_triple):
                 features.add("target-aarch64")
@@ -313,7 +326,7 @@ class LLVMConfig(object):
         output, _ = self.get_process_output([config_path] + arguments)
         lines = output.split("\n")
 
-        for (feature_line, (_, patterns)) in zip(lines, features):
+        for feature_line, (_, patterns) in zip(lines, features):
             # We should have either a callable or a dictionary.  If it's a
             # dictionary, grep each key against the output and use the value if
             # it matches.  If it's a callable, it does the entire translation.
@@ -321,7 +334,7 @@ class LLVMConfig(object):
                 features_to_add = patterns(feature_line)
                 self.config.available_features.update(features_to_add)
             else:
-                for (re_pattern, feature) in patterns.items():
+                for re_pattern, feature in patterns.items():
                     if re.search(re_pattern, feature_line):
                         self.config.available_features.add(feature)
 
@@ -476,7 +489,7 @@ class LLVMConfig(object):
         # to automatically get the messages and pass them into lit.
         errc_messages = getattr(self.config, "errc_messages", "")
         if len(errc_messages) != 0:
-            (errc_enoent, errc_eisdir, errc_einval, errc_eacces) = errc_messages.split(
+            errc_enoent, errc_eisdir, errc_einval, errc_eacces = errc_messages.split(
                 ";"
             )
             self.config.substitutions.append(("%errc_ENOENT", "'" + errc_enoent + "'"))
@@ -749,6 +762,7 @@ class LLVMConfig(object):
         if self.config.clang:
             self.config.available_features.add("clang")
             builtin_include_dir = self.get_clang_builtin_include_dir(self.config.clang)
+            builtin_cxx_headers = builtin_include_dir + "/cxx"
             tool_substitutions = [
                 ToolSubst(
                     "%clang", command=self.config.clang, extra_args=additional_flags
@@ -765,6 +779,8 @@ class LLVMConfig(object):
                     command=self.config.clang,
                     extra_args=[
                         "-cc1",
+                        "-internal-isystem",
+                        builtin_cxx_headers,
                         "-internal-isystem",
                         builtin_include_dir,
                         "-nostdsysteminc",
@@ -797,7 +813,7 @@ class LLVMConfig(object):
 
         # FIXME: Find nicer way to prohibit this.
         def prefer(this, to):
-            return '''\"*** Do not use '%s' in tests, use '%s'. ***\"''' % (to, this)
+            return """\"*** Do not use '%s' in tests, use '%s'. ***\"""" % (to, this)
 
         self.config.substitutions.append((" clang ", prefer("%clang", "clang")))
         self.config.substitutions.append(
@@ -819,13 +835,13 @@ class LLVMConfig(object):
             (" clang -cc1 ", prefer("%clang_cc1", "clang -cc1"))
         )
         self.config.substitutions.append(
-            (" %clang-cc1 ", '''\"*** invalid substitution, use '%clang_cc1'. ***\"''')
+            (" %clang-cc1 ", """\"*** invalid substitution, use '%clang_cc1'. ***\"""")
         )
         self.config.substitutions.append(
-            (" %clang-cpp ", '''\"*** invalid substitution, use '%clang_cpp'. ***\"''')
+            (" %clang-cpp ", """\"*** invalid substitution, use '%clang_cpp'. ***\"""")
         )
         self.config.substitutions.append(
-            (" %clang-cl ", '''\"*** invalid substitution, use '%clang_cl'. ***\"''')
+            (" %clang-cl ", """\"*** invalid substitution, use '%clang_cl'. ***\"""")
         )
 
     def use_lld(self, additional_tool_dirs=[], required=True, use_installed=False):
@@ -890,19 +906,24 @@ class LLVMConfig(object):
         )
 
         was_found = ld_lld and lld_link and ld64_lld and wasm_ld
+
+        lld_tools = [
+            ("ld.lld", ld_lld),
+            ("lld-link", lld_link),
+            ("ld64.lld", ld64_lld),
+            ("wasm-ld", wasm_ld),
+        ]
+
         tool_substitutions = []
-        if ld_lld:
-            tool_substitutions.append(ToolSubst(r"ld\.lld", command=ld_lld))
-            self.config.available_features.add("ld.lld")
-        if lld_link:
-            tool_substitutions.append(ToolSubst("lld-link", command=lld_link))
-            self.config.available_features.add("lld-link")
-        if ld64_lld:
-            tool_substitutions.append(ToolSubst(r"ld64\.lld", command=ld64_lld))
-            self.config.available_features.add("ld64.lld")
-        if wasm_ld:
-            tool_substitutions.append(ToolSubst("wasm-ld", command=wasm_ld))
-            self.config.available_features.add("wasm-ld")
+        for name, path in lld_tools:
+            if path:
+                escaped_name = re.escape(name)
+                # Matches standalone name only, Avoid matching -flavor name, var=name cases.
+                # Must match expr in subst.py to be accepted by add_tool_substitutions.
+                regex = rf"\b(?<![\.\-\^\/\\<])(?<!-flavor\s)(?<!=){escaped_name}\b(?![\.\-])"
+                tool_substitutions.append(ToolSubst(regex, command=path, verbatim=True))
+                self.config.available_features.add(name)
+
         self.add_tool_substitutions(tool_substitutions)
 
         return was_found

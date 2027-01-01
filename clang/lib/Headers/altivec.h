@@ -1895,8 +1895,7 @@ vec_cmpne(vector unsigned int __a, vector unsigned int __b) {
 
 static __inline__ vector bool int __ATTRS_o_ai
 vec_cmpne(vector float __a, vector float __b) {
-  return (vector bool int)__builtin_altivec_vcmpnew((vector int)__a,
-                                                    (vector int)__b);
+  return ~(vec_cmpeq(__a, __b));
 }
 
 #if defined(__POWER10_VECTOR__) && defined(__SIZEOF_INT128__)
@@ -2120,8 +2119,7 @@ vec_cmpne(vector unsigned long long __a, vector unsigned long long __b) {
 #ifdef __POWER8_VECTOR__
 static __inline__ vector bool long long __ATTRS_o_ai
 vec_cmpne(vector double __a, vector double __b) {
-  return (vector bool long long)
-    ~(__builtin_altivec_vcmpequd((vector long long)__a, (vector long long)__b));
+  return ~(vec_cmpeq(__a, __b));
 }
 #endif
 
@@ -6080,6 +6078,15 @@ vec_msum(vector unsigned short __a, vector unsigned short __b,
   return __builtin_altivec_vmsumuhm(__a, __b, __c);
 }
 
+#if defined(__POWER9_VECTOR__) && defined(__SIZEOF_INT128__)
+static __inline__ vector unsigned __int128
+    __ATTRS_o_ai vec_msum(vector unsigned long long __a,
+                          vector unsigned long long __b,
+                          vector unsigned __int128 __c) {
+  return __builtin_altivec_vmsumudm(__a, __b, __c);
+}
+#endif
+
 /* vec_msumc */
 
 #if defined(__POWER10_VECTOR__) && defined(__SIZEOF_INT128__)
@@ -6148,6 +6155,16 @@ vec_vmsumuhs(vector unsigned short __a, vector unsigned short __b,
              vector unsigned int __c) {
   return __builtin_altivec_vmsumuhs(__a, __b, __c);
 }
+
+#if defined(__POWER9_VECTOR__) && defined(__SIZEOF_INT128__)
+/* vec_vmsumudm */
+
+static __inline__ vector unsigned __int128 __attribute__((__always_inline__))
+vec_vmsumudm(vector unsigned long long __a, vector unsigned long long __b,
+             vector unsigned __int128 __c) {
+  return __builtin_altivec_vmsumudm(__a, __b, __c);
+}
+#endif
 
 /* vec_mtvscr */
 
@@ -6401,6 +6418,18 @@ vec_mulh(vector signed long long __a, vector signed long long __b) {
 static __inline__ vector unsigned long long __ATTRS_o_ai
 vec_mulh(vector unsigned long long __a, vector unsigned long long __b) {
   return __builtin_altivec_vmulhud(__a, __b);
+}
+#endif
+
+#ifdef __FUTURE_VECTOR__
+static __inline__ vector signed short
+    __ATTRS_o_ai vec_mulh(vector signed short __a, vector signed short __b) {
+  return __builtin_altivec_vmulhsh(__a, __b);
+}
+
+static __inline__ vector unsigned short __ATTRS_o_ai
+vec_mulh(vector unsigned short __a, vector unsigned short __b) {
+  return __builtin_altivec_vmulhuh(__a, __b);
 }
 #endif
 
@@ -19313,6 +19342,64 @@ vec_sra(vector signed __int128 __a, vector unsigned __int128 __b) {
 
 #endif /* __SIZEOF_INT128__ */
 #endif /* __POWER10_VECTOR__ */
+
+#ifdef __FUTURE_VECTOR__
+
+/* vec_uncompress* - Deeply Compressed Weights builtins */
+
+static __inline__ vector unsigned char __ATTRS_o_ai
+vec_uncompresshn(vector unsigned char __a, vector unsigned char __b) {
+  return __builtin_altivec_vucmprhn(__a, __b);
+}
+
+static __inline__ vector unsigned char __ATTRS_o_ai
+vec_uncompressln(vector unsigned char __a, vector unsigned char __b) {
+  return __builtin_altivec_vucmprln(__a, __b);
+}
+
+static __inline__ vector unsigned char __ATTRS_o_ai
+vec_uncompresshb(vector unsigned char __a, vector unsigned char __b) {
+  return __builtin_altivec_vucmprhb(__a, __b);
+}
+
+static __inline__ vector unsigned char __ATTRS_o_ai
+vec_uncompresslb(vector unsigned char __a, vector unsigned char __b) {
+  return __builtin_altivec_vucmprlb(__a, __b);
+}
+
+static __inline__ vector unsigned char __ATTRS_o_ai
+vec_uncompresshh(vector unsigned char __a, vector unsigned char __b) {
+  return __builtin_altivec_vucmprhh(__a, __b);
+}
+
+static __inline__ vector unsigned char __ATTRS_o_ai
+vec_uncompresslh(vector unsigned char __a, vector unsigned char __b) {
+  return __builtin_altivec_vucmprlh(__a, __b);
+}
+
+static __inline__ vector unsigned char __ATTRS_o_ai
+vec_unpack_hsn_to_byte(vector unsigned char __a) {
+  return __builtin_altivec_vupkhsntob(__a);
+}
+
+static __inline__ vector unsigned char __ATTRS_o_ai
+vec_unpack_lsn_to_byte(vector unsigned char __a) {
+  return __builtin_altivec_vupklsntob(__a);
+}
+
+#define vec_unpack_int4_to_bf16(__a, __imm)                                    \
+  __builtin_altivec_vupkint4tobf16((__a), (__imm))
+
+#define vec_unpack_int8_to_bf16(__a, __imm)                                    \
+  __builtin_altivec_vupkint8tobf16((__a), (__imm))
+
+#define vec_unpack_int4_to_fp32(__a, __imm)                                    \
+  __builtin_altivec_vupkint4tofp32((__a), (__imm))
+
+#define vec_unpack_int8_to_fp32(__a, __imm)                                    \
+  __builtin_altivec_vupkint8tofp32((__a), (__imm))
+
+#endif /* __FUTURE_VECTOR__ */
 
 #ifdef __POWER8_VECTOR__
 #define __bcdadd(__a, __b, __ps) __builtin_ppc_bcdadd((__a), (__b), (__ps))

@@ -14,6 +14,7 @@
 #define LLVM_LIB_TARGET_RISCV_RISCVMACHINEFUNCTIONINFO_H
 
 #include "RISCVSubtarget.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/CodeGen/MIRYamlMapping.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -66,12 +67,12 @@ private:
   /// Size of stack frame to save callee saved registers
   unsigned CalleeSavedStackSize = 0;
 
-  /// amount of bytes on stack consumed by the arguments being passed on the
-  /// stack
-  unsigned ArgumentStackSize = 0;
-
-  /// Incoming ByVal arguments
-  SmallVector<SDValue, 8> IncomingByValArgs;
+  /// Incoming indirect argument pointers saved as virtual registers, keyed by
+  /// formal parameter index. Used for musttail forwarding of indirect args.
+  /// Virtual registers (not SDValues) are used because the SelectionDAG is
+  /// cleared between basic blocks, and musttail calls may be in non-entry
+  /// blocks.
+  DenseMap<unsigned, Register> IncomingIndirectArgs;
 
   /// Is there any vector argument or return?
   bool IsVectorCall = false;
@@ -86,13 +87,22 @@ private:
   /// Size of any opaque stack adjustment due to QCI Interrupt instructions.
   unsigned QCIInterruptStackSize = 0;
 
+  /// Size of the frame pushed by ACLIC Smip/Ssip interrupt entry.
+  unsigned ACLICInterruptStackSize = 0;
+
   /// Store Frame Indexes for Interrupt-Related CSR Spills.
   SmallVector<int, 2> InterruptCSRFrameIndexes;
+
+  /// Whether to spill the second interrupt CSR from X5 to the stack.
+  bool SpillSecondInterruptCSR = false;
 
   int64_t StackProbeSize = 0;
 
   /// Does it probe the stack for a dynamic allocation?
   bool HasDynamicAllocation = false;
+
+  /// Whether the function has cf-protection-branch module flag set.
+  bool CFProtectionBranch = false;
 
 public:
   RISCVMachineFunctionInfo(const Function &F, const RISCVSubtarget *STI);
@@ -123,7 +133,8 @@ public:
   }
 
   unsigned getReservedSpillsSize() const {
-    return LibCallStackSize + RVPushStackSize + QCIInterruptStackSize;
+    return LibCallStackSize + RVPushStackSize + QCIInterruptStackSize +
+           ACLICInterruptStackSize;
   }
 
   unsigned getLibCallStackSize() const { return LibCallStackSize; }
@@ -150,12 +161,21 @@ public:
   unsigned getCalleeSavedStackSize() const { return CalleeSavedStackSize; }
   void setCalleeSavedStackSize(unsigned Size) { CalleeSavedStackSize = Size; }
 
-  unsigned getArgumentStackSize() const { return ArgumentStackSize; }
-  void setArgumentStackSize(unsigned size) { ArgumentStackSize = size; }
+  void setIncomingIndirectArg(unsigned ArgIndex, Register Reg) {
+    IncomingIndirectArgs[ArgIndex] = Reg;
+  }
+  Register getIncomingIndirectArg(unsigned ArgIndex) const {
+    auto It = IncomingIndirectArgs.find(ArgIndex);
+    assert(It != IncomingIndirectArgs.end() && "No incoming indirect arg");
+    return It->second;
+  }
 
-  void addIncomingByValArgs(SDValue Val) { IncomingByValArgs.push_back(Val); }
-  SDValue getIncomingByValArgs(unsigned Idx) { return IncomingByValArgs[Idx]; }
-  unsigned getIncomingByValArgsSize() const { return IncomingByValArgs.size(); }
+  enum class ShadowStackKind { None = 0, Hardware, Software };
+
+  ShadowStackKind getShadowStackKind(const MachineFunction &MF) const;
+  bool hasShadowStack(const MachineFunction &MF) const {
+    return getShadowStackKind(MF) != ShadowStackKind::None;
+  }
 
   enum class PushPopKind { None = 0, StdExtZcmp, VendorXqccmp };
 
@@ -173,6 +193,12 @@ public:
 
   enum class InterruptStackKind {
     None = 0,
+    ACLICPreemptible,
+    ACLICSupervisorPreemptible,
+    ACLICPushPop,
+    ACLICSupervisorPushPop,
+    ACLICPreemptiblePushPop,
+    ACLICSupervisorPreemptiblePushPop,
     QCINest,
     QCINoNest,
     SiFiveCLICPreemptible,
@@ -190,6 +216,14 @@ public:
 
   unsigned getQCIInterruptStackSize() const { return QCIInterruptStackSize; }
   void setQCIInterruptStackSize(unsigned Size) { QCIInterruptStackSize = Size; }
+
+  unsigned getACLICInterruptStackSize() const {
+    return ACLICInterruptStackSize;
+  }
+
+  void setACLICInterruptStackSize(unsigned Size) {
+    ACLICInterruptStackSize = Size;
+  }
 
   bool useSiFiveInterrupt(const MachineFunction &MF) const {
     InterruptStackKind Kind = getInterruptStackKind(MF);
@@ -210,11 +244,45 @@ public:
            Kind == InterruptStackKind::SiFiveCLICPreemptibleStackSwap;
   }
 
+  bool isACLICPreemptibleInterrupt(const MachineFunction &MF) const {
+    InterruptStackKind Kind = getInterruptStackKind(MF);
+    return Kind == InterruptStackKind::ACLICPreemptible ||
+           Kind == InterruptStackKind::ACLICSupervisorPreemptible ||
+           Kind == InterruptStackKind::ACLICPreemptiblePushPop ||
+           Kind == InterruptStackKind::ACLICSupervisorPreemptiblePushPop;
+  }
+
+  bool isACLICPushPopInterrupt(const MachineFunction &MF) const {
+    InterruptStackKind Kind = getInterruptStackKind(MF);
+    return Kind == InterruptStackKind::ACLICPushPop ||
+           Kind == InterruptStackKind::ACLICSupervisorPushPop ||
+           Kind == InterruptStackKind::ACLICPreemptiblePushPop ||
+           Kind == InterruptStackKind::ACLICSupervisorPreemptiblePushPop;
+  }
+
+  bool isACLICSupervisorInterrupt(const MachineFunction &MF) const {
+    InterruptStackKind Kind = getInterruptStackKind(MF);
+    return Kind == InterruptStackKind::ACLICSupervisorPreemptible ||
+           Kind == InterruptStackKind::ACLICSupervisorPushPop ||
+           Kind == InterruptStackKind::ACLICSupervisorPreemptiblePushPop;
+  }
+
   void pushInterruptCSRFrameIndex(int FI) {
     InterruptCSRFrameIndexes.push_back(FI);
   }
   int getInterruptCSRFrameIndex(size_t Idx) const {
     return InterruptCSRFrameIndexes[Idx];
+  }
+  ArrayRef<int> getInterruptCSRFrameIndexes() const {
+    return InterruptCSRFrameIndexes;
+  }
+  bool isInterruptCSRFrameIndex(int FI) const {
+    return llvm::is_contained(InterruptCSRFrameIndexes, FI);
+  }
+
+  bool shouldSpillSecondInterruptCSR() const { return SpillSecondInterruptCSR; }
+  void setSpillSecondInterruptCSR(bool Spill) {
+    SpillSecondInterruptCSR = Spill;
   }
 
   // Some Stack Management Variants automatically update FP in a frame-pointer
@@ -233,6 +301,12 @@ public:
 
   bool hasDynamicAllocation() const { return HasDynamicAllocation; }
   void setDynamicAllocation() { HasDynamicAllocation = true; }
+
+  bool hasCFProtectionBranch() const { return CFProtectionBranch; }
+
+  bool hasStackProbing() const { return StackProbeSize != 0; }
+
+  int64_t getStackProbeSize() const { return StackProbeSize; }
 };
 
 } // end namespace llvm

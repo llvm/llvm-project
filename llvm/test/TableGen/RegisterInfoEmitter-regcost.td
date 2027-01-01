@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-register-info -I %p/../../include -I %p/Common %s | FileCheck %s
+// RUN: llvm-tblgen -gen-register-info -I %llvm_include -I %p/Common %s | FileCheck %s
 
 // Checks the CostPerUse value for the registers.
 include "llvm/Target/Target.td"
@@ -33,4 +33,4 @@ def MyTarget : Target;
 // CHECK:  static const TargetRegisterInfoDesc MyTargetRegInfoDesc = { // Extra Descriptors
 // CHECK-NEXT:  MyTargetCostPerUseTable, 1, MyTargetInAllocatableClassTable};
 
-// CHECK:  TargetRegisterInfo(&MyTargetRegInfoDesc, MyTargetRegisterClasses,
+// CHECK:  TargetRegisterInfo(&MyTargetRegInfoDesc,

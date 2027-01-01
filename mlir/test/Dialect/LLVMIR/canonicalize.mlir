@@ -33,6 +33,77 @@ llvm.func @fold_icmp_alloca() -> i1 {
 
 // -----
 
+// CHECK-LABEL: @canonicalize_constant_array_alloca
+llvm.func @canonicalize_constant_array_alloca() -> !llvm.ptr {
+  // CHECK-NEXT: %[[ONE:.*]] = llvm.mlir.constant(1 : i32) : i32
+  // CHECK-NEXT: %[[ALLOCA:.*]] = llvm.alloca inalloca %[[ONE]] x !llvm.array<4 x i32> {tag = "preserved", alignment = 16 : i64} : (i32) -> !llvm.ptr
+  %c4 = arith.constant 4 : i64
+  %alloca = llvm.alloca inalloca %c4 x i32 {alignment = 16 : i64, tag = "preserved"} : (i64) -> !llvm.ptr
+  // CHECK-NEXT: llvm.return %[[ALLOCA]] : !llvm.ptr
+  llvm.return %alloca : !llvm.ptr
+}
+
+// -----
+
+// CHECK-LABEL: @canonicalize_nested_array_alloca
+llvm.func @canonicalize_nested_array_alloca() -> !llvm.ptr {
+  // CHECK-NEXT: %[[ONE:.*]] = llvm.mlir.constant(1 : i32) : i32
+  // CHECK-NEXT: %[[ALLOCA:.*]] = llvm.alloca %[[ONE]] x !llvm.array<4 x array<2 x i32>> : (i32) -> !llvm.ptr
+  %c4 = arith.constant 4 : i64
+  %alloca = llvm.alloca %c4 x !llvm.array<2 x i32> : (i64) -> !llvm.ptr
+  // CHECK-NEXT: llvm.return %[[ALLOCA]] : !llvm.ptr
+  llvm.return %alloca : !llvm.ptr
+}
+
+// -----
+
+// CHECK-LABEL: @canonicalize_zero_array_alloca
+llvm.func @canonicalize_zero_array_alloca() -> !llvm.ptr {
+  // CHECK-NEXT: %[[ONE:.*]] = llvm.mlir.constant(1 : i32) : i32
+  // CHECK-NEXT: %[[ALLOCA:.*]] = llvm.alloca %[[ONE]] x !llvm.array<0 x i8> : (i32) -> !llvm.ptr
+  %c0 = llvm.mlir.constant(0 : i32) : i32
+  %alloca = llvm.alloca %c0 x i8 : (i32) -> !llvm.ptr
+  // CHECK-NEXT: llvm.return %[[ALLOCA]] : !llvm.ptr
+  llvm.return %alloca : !llvm.ptr
+}
+
+// -----
+
+// CHECK-LABEL: @do_not_canonicalize_scalar_alloca
+llvm.func @do_not_canonicalize_scalar_alloca() -> !llvm.ptr {
+  // CHECK-NEXT: %[[ONE:.*]] = arith.constant 1 : i64
+  // CHECK-NEXT: %[[ALLOCA:.*]] = llvm.alloca %[[ONE]] x i32 : (i64) -> !llvm.ptr
+  %c1 = arith.constant 1 : i64
+  %alloca = llvm.alloca %c1 x i32 : (i64) -> !llvm.ptr
+  // CHECK-NEXT: llvm.return %[[ALLOCA]] : !llvm.ptr
+  llvm.return %alloca : !llvm.ptr
+}
+
+// -----
+
+// CHECK-LABEL: @do_not_canonicalize_dynamic_array_alloca
+// CHECK-SAME: (%[[SIZE:.*]]: i64)
+llvm.func @do_not_canonicalize_dynamic_array_alloca(%size : i64) -> !llvm.ptr {
+  // CHECK-NEXT: %[[ALLOCA:.*]] = llvm.alloca %[[SIZE]] x i32 : (i64) -> !llvm.ptr
+  %alloca = llvm.alloca %size x i32 : (i64) -> !llvm.ptr
+  // CHECK-NEXT: llvm.return %[[ALLOCA]] : !llvm.ptr
+  llvm.return %alloca : !llvm.ptr
+}
+
+// -----
+
+// CHECK-LABEL: @do_not_canonicalize_large_array_size
+llvm.func @do_not_canonicalize_large_array_size() -> !llvm.ptr {
+  // CHECK-NEXT: %[[SIZE:.*]] = llvm.mlir.constant(18446744073709551616 : i128) : i128
+  // CHECK-NEXT: %[[ALLOCA:.*]] = llvm.alloca %[[SIZE]] x i8 : (i128) -> !llvm.ptr
+  %size = llvm.mlir.constant(18446744073709551616 : i128) : i128
+  %alloca = llvm.alloca %size x i8 : (i128) -> !llvm.ptr
+  // CHECK-NEXT: llvm.return %[[ALLOCA]] : !llvm.ptr
+  llvm.return %alloca : !llvm.ptr
+}
+
+// -----
+
 // CHECK-LABEL: fold_extractvalue
 llvm.func @fold_extractvalue() -> i32 {
   //  CHECK-DAG: %[[C0:.*]] = arith.constant 0 : i32
@@ -185,6 +256,30 @@ llvm.func @fold_extract_sparse() -> f32 {
 
 // -----
 
+// CHECK-LABEL: no_fold_extract_splat_rank_mismatch
+llvm.func @no_fold_extract_splat_rank_mismatch() -> vector<2xi32> {
+  %0 = llvm.mlir.constant(dense<12> : vector<2xi32>) : vector<2xi32>
+  %1 = llvm.mlir.constant(dense<23> : vector<4x2xi32>) : !llvm.array<4 x vector<2xi32>>
+  // CHECK: extractvalue
+  %2 = llvm.extractvalue %1[0] : !llvm.array<4 x vector<2xi32>>
+  %3 = llvm.shl %0, %2 : vector<2xi32>
+  llvm.return %3 : vector<2xi32>
+}
+
+// -----
+
+// CHECK-LABEL: no_fold_extract_sparse_rank_mismatch
+llvm.func @no_fold_extract_sparse_rank_mismatch() -> vector<2xi32> {
+  %0 = llvm.mlir.constant(dense<12> : vector<2xi32>) : vector<2xi32>
+  %1 = llvm.mlir.constant(sparse<[[0, 0]], [23]> : vector<4x2xi32>) : !llvm.array<4 x vector<2xi32>>
+  // CHECK: extractvalue
+  %2 = llvm.extractvalue %1[0] : !llvm.array<4 x vector<2xi32>>
+  %3 = llvm.shl %0, %2 : vector<2xi32>
+  llvm.return %3 : vector<2xi32>
+}
+
+// -----
+
 // CHECK-LABEL: fold_zero
 llvm.func @fold_zero() -> i32 {
   // CHECK-NOT: insertvalue
@@ -320,6 +415,17 @@ llvm.func @fold_gep(%x : !llvm.ptr) -> !llvm.ptr {
 
 // -----
 
+// CHECK-LABEL: fold_gep_inrange
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
+// CHECK-NEXT: %[[GEP:.*]] = llvm.getelementptr inrange <i64, -4, 4> %[[ARG]][0]
+// CHECK-NEXT: llvm.return %[[GEP]]
+llvm.func @fold_gep_inrange(%x : !llvm.ptr) -> !llvm.ptr {
+  %0 = llvm.getelementptr inrange <i64, -4, 4> %x[0] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.return %0 : !llvm.ptr
+}
+
+// -----
+
 // CHECK-LABEL: fold_gep_neg
 // CHECK-SAME: %[[ARG:[[:alnum:]]+]]
 // CHECK-NEXT: %[[RES:.*]] = llvm.getelementptr inbounds %[[ARG]][0, 1]
@@ -340,6 +446,40 @@ llvm.func @fold_gep_canon(%x : !llvm.ptr) -> !llvm.ptr {
   %c2 = arith.constant 2 : i32
   %c = llvm.getelementptr %x[%c2] : (!llvm.ptr, i32) -> !llvm.ptr, i8
   llvm.return %c : !llvm.ptr
+}
+
+// -----
+
+// CHECK-LABEL: fold_gep_all_zero
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
+// CHECK-NEXT: llvm.return %[[ARG]] : !llvm.ptr
+llvm.func @fold_gep_all_zero(%x : !llvm.ptr) -> !llvm.ptr {
+  %0 = llvm.getelementptr %x[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(i32, i32)>
+  llvm.return %0 : !llvm.ptr
+}
+
+// -----
+
+// CHECK-LABEL: fold_gep_vector_zero
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]: vector<4x!llvm.ptr>
+// CHECK-NEXT: llvm.return %[[ARG]] : vector<4x!llvm.ptr>
+llvm.func @fold_gep_vector_zero(%p : vector<4x!llvm.ptr>) -> vector<4x!llvm.ptr> {
+  %zero = llvm.mlir.zero : vector<4xi64>
+  %v = llvm.getelementptr %p[%zero] : (vector<4x!llvm.ptr>, vector<4xi64>) -> vector<4x!llvm.ptr>, i8
+  llvm.return %v : vector<4x!llvm.ptr>
+}
+
+// -----
+
+// CHECK-LABEL: fold_gep_vector_splat_neg
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]: !llvm.ptr
+// CHECK-NEXT: %[[ZERO:.*]] = llvm.mlir.zero : vector<4xi64>
+// CHECK-NEXT: %[[RES:.*]] = llvm.getelementptr %[[ARG]][%[[ZERO]]] : (!llvm.ptr, vector<4xi64>) -> vector<4x!llvm.ptr>, i8
+// CHECK-NEXT: llvm.return %[[RES]] : vector<4x!llvm.ptr>
+llvm.func @fold_gep_vector_splat_neg(%x : !llvm.ptr) -> vector<4x!llvm.ptr> {
+  %zero = llvm.mlir.zero : vector<4xi64>
+  %v = llvm.getelementptr %x[%zero] : (!llvm.ptr, vector<4xi64>) -> vector<4x!llvm.ptr>, i8
+  llvm.return %v : vector<4x!llvm.ptr>
 }
 
 // -----
@@ -410,10 +550,10 @@ llvm.func @volatile_load(%x : !llvm.ptr) {
   %0 = llvm.load volatile %x : !llvm.ptr -> i8
   // Same with monotonic atomics and any stricter modes.
   // CHECK: llvm.load %{{.*}} atomic monotonic
-  %2 = llvm.load %x atomic monotonic { alignment = 1 } : !llvm.ptr -> i8
+  %2 = llvm.load %x atomic monotonic <alignment = 1> : !llvm.ptr -> i8
   // But not unordered!
   // CHECK-NOT: llvm.load %{{.*}} atomic unordered
-  %3 = llvm.load %x  atomic unordered { alignment = 1 } : !llvm.ptr -> i8
+  %3 = llvm.load %x  atomic unordered <alignment = 1> : !llvm.ptr -> i8
   llvm.return
 }
 
@@ -426,4 +566,236 @@ llvm.func @inline_asm_side_effects(%x : i32) {
   // CHECK: llvm.inline_asm has_side_effects "inline asm with side effects"
   llvm.inline_asm has_side_effects "inline asm with side effects", "r" %x : (i32) -> ()
   llvm.return
+}
+
+// -----
+
+// CHECK-LABEL: func @metadata_as_value_dedup
+llvm.func @metadata_as_value_dedup() -> i32 {
+  // CHECK: %[[MD:.*]] = llvm.mlir.metadata_as_value #llvm.md_node<#llvm.md_string<"sp">>
+  // CHECK-NOT: llvm.mlir.metadata_as_value
+  %0 = llvm.mlir.metadata_as_value #llvm.md_node<#llvm.md_string<"sp">>
+  %1 = llvm.mlir.metadata_as_value #llvm.md_node<#llvm.md_string<"sp">>
+  // CHECK: llvm.call_intrinsic "llvm.read_register.i32"(%[[MD]])
+  %2 = llvm.call_intrinsic "llvm.read_register.i32"(%0) : (!llvm.metadata) -> i32
+  // CHECK: llvm.call_intrinsic "llvm.read_register.i32"(%[[MD]])
+  %3 = llvm.call_intrinsic "llvm.read_register.i32"(%1) : (!llvm.metadata) -> i32
+  %4 = llvm.add %2, %3 : i32
+  llvm.return %4 : i32
+}
+
+// -----
+
+// `inttoptr(ptrtoint(x))` must NOT be folded to `x`, even when the integer is
+// wide enough to hold every bit of the pointer: the pointer produced by
+// `inttoptr` may carry different (potentially wider) provenance than `x`, so
+// an access that is well-defined through the round-tripped pointer may be
+// undefined through `x`. Doing this fold in InstCombine is a known LLVM
+// miscompile. See:
+//  - https://github.com/llvm/llvm-project/issues/33896
+//  - https://groups.google.com/g/llvm-dev/c/tol05fa7PU0
+//  - https://alive2.llvm.org/ce/z/SboEbP
+//  - https://github.com/llvm/llvm-project/pull/234302
+
+// CHECK-LABEL: llvm.func @no_fold_inttoptr_ptrtoint
+// CHECK-SAME: (%[[PTR:.*]]: !llvm.ptr)
+llvm.func @no_fold_inttoptr_ptrtoint(%ptr: !llvm.ptr) -> !llvm.ptr {
+  // CHECK: %[[INT:.*]] = llvm.ptrtoint %[[PTR]] : !llvm.ptr to i64
+  // CHECK: %[[RES:.*]] = llvm.inttoptr %[[INT]] : i64 to !llvm.ptr
+  // CHECK: llvm.return %[[RES]] : !llvm.ptr
+  %0 = llvm.ptrtoint %ptr : !llvm.ptr to i64
+  %1 = llvm.inttoptr %0 : i64 to !llvm.ptr
+  llvm.return %1 : !llvm.ptr
+}
+
+// -----
+
+// A chain of branches to single-predecessor blocks merges into one block.
+// CHECK-LABEL: llvm.func @br_merge_single_pred_chain
+// CHECK-NOT: llvm.br
+// CHECK: %[[V:.*]] = llvm.add %{{.*}}, %{{.*}} : i32
+// CHECK: llvm.return %[[V]] : i32
+llvm.func @br_merge_single_pred_chain(%arg0 : i32) -> i32 {
+  llvm.br ^bb1
+^bb1:
+  %0 = llvm.add %arg0, %arg0 : i32
+  llvm.br ^bb2
+^bb2:
+  llvm.return %0 : i32
+}
+
+// -----
+
+// The successor has two predecessors, so the branch stays.
+// CHECK-LABEL: llvm.func @br_no_merge_multi_pred
+// CHECK: llvm.cond_br
+// CHECK: llvm.br ^bb2
+// CHECK: %[[V:.*]] = llvm.add %{{.*}}, %{{.*}} : i32
+llvm.func @br_no_merge_multi_pred(%cond : i1, %arg0 : i32) -> i32 {
+  llvm.cond_br %cond, ^bb1, ^bb2
+^bb1:
+  llvm.br ^bb2
+^bb2:
+  %0 = llvm.add %arg0, %arg0 : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// A branch to its own block stays.
+// CHECK-LABEL: llvm.func @br_no_merge_self_loop
+// CHECK: llvm.br ^bb1
+llvm.func @br_no_merge_self_loop(%arg0 : i32) -> i32 {
+  llvm.br ^bb0
+^bb0:
+  %0 = llvm.add %arg0, %arg0 : i32
+  llvm.br ^bb0
+}
+
+// -----
+
+// Block arguments of the merged block are replaced by the branch operands.
+// CHECK-LABEL: llvm.func @br_merge_block_args
+// CHECK: %[[V:.*]] = llvm.add %{{.*}}, %{{.*}} : i32
+// CHECK: llvm.return %[[V]] : i32
+llvm.func @br_merge_block_args(%arg0 : i32) -> i32 {
+  llvm.br ^bb1(%arg0 : i32)
+^bb1(%x : i32):
+  %0 = llvm.add %x, %x : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// Merging would drop the loop annotation on the branch, so it stays.
+// CHECK-LABEL: llvm.func @br_no_merge_loop_annotation
+// CHECK: llvm.br ^bb1 loop_annotation
+llvm.func @br_no_merge_loop_annotation() {
+  llvm.br ^bb1 loop_annotation = #llvm.loop_annotation<disableNonforced = true>
+^bb1:
+  llvm.return
+}
+
+// -----
+
+// A block tag means the successor block address is taken, so it stays.
+// CHECK-LABEL: llvm.func @br_no_merge_blocktag
+// CHECK: llvm.br ^bb1
+// CHECK: llvm.blocktag
+llvm.func @br_no_merge_blocktag() {
+  llvm.br ^bb1
+^bb1:
+  llvm.blocktag <id = 1>
+  llvm.return
+}
+
+// -----
+
+// Block arguments of the merged block are replaced by the branch
+// operands, one per argument.
+// CHECK-LABEL: llvm.func @br_merge_multiple_block_args
+// CHECK-NOT: llvm.br
+// CHECK: %[[V:.*]] = llvm.add %arg0, %arg1 : i32
+// CHECK: llvm.return %[[V]] : i32
+llvm.func @br_merge_multiple_block_args(%arg0 : i32, %arg1 : i32) -> i32 {
+  llvm.br ^bb1(%arg0, %arg1 : i32, i32)
+^bb1(%x : i32, %y : i32):
+  %0 = llvm.add %x, %y : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// A successor holding only its terminator still merges.
+// CHECK-LABEL: llvm.func @br_merge_empty_successor
+// CHECK-NOT: llvm.br
+// CHECK: llvm.return %arg0 : i32
+llvm.func @br_merge_empty_successor(%arg0 : i32) -> i32 {
+  llvm.br ^bb1
+^bb1:
+  llvm.return %arg0 : i32
+}
+
+// -----
+
+// Check folder for x + (y - x) = y
+// CHECK-LABEL: llvm.func @fold_add_rhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[x]]
+// CHECK-NEXT: llvm.return %[[y]] : i32
+llvm.func @fold_add_rhs(%arg0: i32, %arg1: i32) -> i32 {
+  %sub = llvm.sub %arg1, %arg0 : i32
+  %add = llvm.add %arg0, %sub : i32
+  llvm.return %add : i32
+}
+
+// -----
+
+// Check folder for (y - x) + x = y
+// CHECK-LABEL: llvm.func @fold_add_lhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[x]]
+// CHECK-NEXT: llvm.return %[[y]] : i32
+llvm.func @fold_add_lhs(%arg0: i32, %arg1: i32) -> i32 {
+  %sub = llvm.sub %arg1, %arg0 : i32
+  %add = llvm.add %sub, %arg0 : i32
+  llvm.return %add : i32
+}
+
+// -----
+
+// Check folder for (x + y) - y = x
+// CHECK-LABEL: llvm.func @fold_sub_part1
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[y]]
+// CHECK-NEXT: llvm.return %[[x]] : i32
+llvm.func @fold_sub_part1(%arg0: i32, %arg1: i32) -> i32 {
+  %add = llvm.add %arg0, %arg1 : i32
+  %sub = llvm.sub %add, %arg1 : i32
+  llvm.return %sub : i32
+}
+
+// -----
+
+// Check folder for (y + x) - y = x
+// CHECK-LABEL: llvm.func @fold_sub_part2
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[y]]
+// CHECK-NEXT: llvm.return %[[x]] : i32
+llvm.func @fold_sub_part2(%arg0: i32, %arg1: i32) -> i32 {
+  %add = llvm.add %arg1, %arg0 : i32
+  %sub = llvm.sub %add, %arg1 : i32
+  llvm.return %sub : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_minmax_same
+// CHECK-SAME: %[[X:[[:alnum:]]+]]: i32
+// CHECK-NEXT: llvm.return %[[X]] : i32
+llvm.func @fold_minmax_same(%x: i32) -> i32 {
+  %a = llvm.intr.smax(%x, %x) : (i32, i32) -> i32
+  %b = llvm.intr.smin(%a, %a) : (i32, i32) -> i32
+  %c = llvm.intr.umax(%b, %b) : (i32, i32) -> i32
+  %d = llvm.intr.umin(%c, %c) : (i32, i32) -> i32
+  llvm.return %d : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_minmax_vector
+// CHECK-SAME: %[[X:[[:alnum:]]+]]: vector<4xi32>, %[[Y:[[:alnum:]]+]]: vector<4xi32>
+// CHECK-NEXT: %[[R:.*]] = llvm.intr.smax(%[[X]], %[[Y]])
+// CHECK-NEXT: llvm.return %[[R]] : vector<4xi32>
+llvm.func @fold_minmax_vector(%x: vector<4xi32>, %y: vector<4xi32>) -> vector<4xi32> {
+  %r = llvm.intr.smax(%x, %y) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  %a = llvm.intr.smax(%r, %r) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  %b = llvm.intr.smin(%a, %a) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  %c = llvm.intr.umax(%b, %b) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  %d = llvm.intr.umin(%c, %c) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  llvm.return %d : vector<4xi32>
 }

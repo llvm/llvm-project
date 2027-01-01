@@ -1,5 +1,5 @@
-// RUN: llvm-tblgen --gen-register-info -I %p/../../include %s 2>&1 | FileCheck %s
-// RUN: not llvm-tblgen --gen-register-info -I %p/../../include -DERROR %s 2>&1 | FileCheck -check-prefix=ERROR %s
+// RUN: llvm-tblgen --gen-register-info -I %llvm_include %s 2>&1 | FileCheck %s
+// RUN: not llvm-tblgen --gen-register-info -I %llvm_include -DERROR %s 2>&1 | FileCheck -check-prefix=ERROR %s
 
 // Check that there is no assertion when specifying unsupported
 // CopyCost values on register classes. Check that negative CopyCost
@@ -7,10 +7,9 @@
 
 include "llvm/Target/Target.td"
 
-// CHECK: extern const MCRegisterClass MyTargetMCRegisterClasses[] = {
-// CHECK-NEXT: { GPR32, GPR32Bits, 0, 2, sizeof(GPR32Bits), MyTarget::GPR32RegClassID, 32, 1, true, false },
-// CHECK-NEXT:   { SPECIAL_CLASS, SPECIAL_CLASSBits, 6, 1, sizeof(SPECIAL_CLASSBits), MyTarget::SPECIAL_CLASSRegClassID, 32, 255, true, false },
-// CHECK-NEXT: };
+// CHECK: inline constexpr MCRegisterClassStorage<{{[0-9, ]+}}> MyTargetMCRegisterClassStorage = {
+// CHECK: 1, /* CopyCost */
+// CHECK: 255, /* CopyCost */
 
 def MyTargetISA : InstrInfo;
 def MyTarget : Target { let InstructionSet = MyTargetISA; }

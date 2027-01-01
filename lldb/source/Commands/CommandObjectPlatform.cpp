@@ -212,7 +212,7 @@ public:
 protected:
   void DoExecute(Args &args, CommandReturnObject &result) override {
     Stream &ostrm = result.GetOutputStream();
-    ostrm.Printf("Available platforms:\n");
+    ostrm.PutCString("Available platforms:\n");
 
     PlatformSP host_platform_sp(Platform::GetHostPlatform());
     ostrm.Format("{0}: {1}\n", host_platform_sp->GetPluginName(),
@@ -250,14 +250,12 @@ protected:
   void DoExecute(Args &args, CommandReturnObject &result) override {
     Stream &ostrm = result.GetOutputStream();
 
-    Target *target = GetDebugger().GetSelectedTarget().get();
+    Target *target = GetTarget();
     PlatformSP platform_sp;
-    if (target) {
+    if (target)
       platform_sp = target->GetPlatform();
-    }
-    if (!platform_sp) {
+    if (!platform_sp)
       platform_sp = GetDebugger().GetPlatformList().GetSelectedPlatform();
-    }
     if (platform_sp) {
       platform_sp->GetStatus(ostrm);
       result.SetStatus(eReturnStatusSuccessFinishResult);
@@ -297,7 +295,7 @@ protected:
           result.AppendError(error.AsCString());
         }
       } else {
-        result.AppendErrorWithFormat("%s\n", error.AsCString());
+        result.AppendErrorWithFormat("%s", error.AsCString());
       }
     } else {
       result.AppendError("no platform is currently selected\n");
@@ -394,6 +392,7 @@ protected:
       if (m_option_working_dir.GetOptionValue().OptionWasSet())
         platform_sp->SetWorkingDirectory(
             m_option_working_dir.GetOptionValue().GetCurrentValue());
+      result.SetStatus(eReturnStatusSuccessFinishResult);
     } else {
       result.AppendError("no platform is currently selected");
     }
@@ -833,8 +832,8 @@ public:
             remote_file_path, local_file_path);
         result.SetStatus(eReturnStatusSuccessFinishResult);
       } else {
-        result.AppendMessageWithFormatv("get-file failed: {0}",
-                                        error.AsCString());
+        result.AppendErrorWithFormatv("get-file failed: {0}",
+                                      error.AsCString());
       }
     } else {
       result.AppendError("no platform currently selected\n");
@@ -879,9 +878,8 @@ public:
                                         remote_file_path.c_str(), size);
         result.SetStatus(eReturnStatusSuccessFinishResult);
       } else {
-        result.AppendMessageWithFormatv(
-            "Error getting file size of {0} (remote)",
-            remote_file_path.c_str());
+        result.AppendErrorWithFormatv("failed to get file size of {0} (remote)",
+                                      remote_file_path.c_str());
       }
     } else {
       result.AppendError("no platform currently selected\n");
@@ -1022,7 +1020,7 @@ public:
 
     FileSpec src_fs(src);
     FileSystem::Instance().Resolve(src_fs);
-    FileSpec dst_fs(dst ? dst : src_fs.GetFilename().GetCString());
+    FileSpec dst_fs(dst ? dst : src_fs.GetFilename());
 
     PlatformSP platform_sp(
         GetDebugger().GetPlatformList().GetSelectedPlatform());
@@ -1071,11 +1069,9 @@ public:
 
 protected:
   void DoExecute(Args &args, CommandReturnObject &result) override {
-    Target *target = GetDebugger().GetSelectedTarget().get();
-    PlatformSP platform_sp;
-    if (target) {
-      platform_sp = target->GetPlatform();
-    }
+    Target *target = GetTarget();
+    assert(target && "target guaranteed by eCommandRequiresTarget");
+    PlatformSP platform_sp = target->GetPlatform();
     if (!platform_sp) {
       platform_sp = GetDebugger().GetPlatformList().GetSelectedPlatform();
     }
@@ -1083,7 +1079,6 @@ protected:
     if (platform_sp) {
       Status error;
       const size_t argc = args.GetArgumentCount();
-      Target *target = m_exe_ctx.GetTargetPtr();
       Module *exe_module = target->GetExecutableModulePointer();
       if (exe_module) {
         m_options.launch_info.GetExecutableFile() = exe_module->GetFileSpec();
@@ -1119,7 +1114,7 @@ protected:
         Debugger &debugger = GetDebugger();
 
         if (argc == 0) {
-          // If no arguments were given to the command, use target.run-args.
+          // If no arguments were given to the command, use target->run-args.
           Args target_run_args;
           target->GetRunArguments(target_run_args);
           m_options.launch_info.GetArguments().AppendArguments(target_run_args);
@@ -1152,6 +1147,7 @@ protected:
         if (rebroadcast_first_stop) {
           assert(first_stop_event_sp);
           process_sp->BroadcastEvent(first_stop_event_sp);
+          result.SetStatus(eReturnStatusSuccessFinishNoResult);
           return;
         }
 
@@ -1184,6 +1180,8 @@ protected:
           result.SetStatus(eReturnStatusSuccessFinishNoResult);
           return;
         }
+        if (result.GetStatus() != eReturnStatusFailed)
+          result.SetStatus(eReturnStatusSuccessFinishNoResult);
       } else {
         result.AppendError("'platform process launch' uses the current target "
                            "file and arguments, or the executable and its "
@@ -1220,7 +1218,7 @@ public:
 
 protected:
   void DoExecute(Args &args, CommandReturnObject &result) override {
-    Target *target = GetDebugger().GetSelectedTarget().get();
+    Target *target = GetTarget();
     PlatformSP platform_sp;
     if (target) {
       platform_sp = target->GetPlatform();
@@ -1242,56 +1240,103 @@ protected:
                                    m_options.show_args, m_options.verbose);
           result.SetStatus(eReturnStatusSuccessFinishResult);
         } else {
-          result.AppendErrorWithFormat(
-              "no process found with pid = %" PRIu64 "\n", pid);
+          result.AppendErrorWithFormat("no process found with pid = %" PRIu64,
+                                       pid);
         }
       } else {
         ProcessInstanceInfoList proc_infos;
+        const ProcessInstanceInfo &match_proc_info =
+            m_options.match_info.GetProcessInfo();
         const uint32_t matches =
             platform_sp->FindProcesses(m_options.match_info, proc_infos);
-        const char *match_desc = nullptr;
-        const char *match_name =
-            m_options.match_info.GetProcessInfo().GetName();
-        if (match_name && match_name[0]) {
+        const char *name_match_desc = nullptr;
+        llvm::StringRef match_name = match_proc_info.GetName();
+        if (!match_name.empty()) {
           switch (m_options.match_info.GetNameMatchType()) {
           case NameMatch::Ignore:
             break;
           case NameMatch::Equals:
-            match_desc = "matched";
+            name_match_desc = "matched";
             break;
           case NameMatch::Contains:
-            match_desc = "contained";
+            name_match_desc = "contained";
             break;
           case NameMatch::StartsWith:
-            match_desc = "started with";
+            name_match_desc = "started with";
             break;
           case NameMatch::EndsWith:
-            match_desc = "ended with";
+            name_match_desc = "ended with";
             break;
           case NameMatch::RegularExpression:
-            match_desc = "matched the regular expression";
+            name_match_desc = "matched the regular expression";
             break;
           }
         }
 
+        std::string optional_match_desc_str;
+        llvm::raw_string_ostream optional_match_desc(optional_match_desc_str);
+        std::string delimiter;
+        if (match_proc_info.GetArchitecture().IsValid()) {
+          optional_match_desc
+              << "architecture \""
+              << match_proc_info.GetArchitecture().GetTriple().getTriple()
+              << "\"";
+          delimiter = ", ";
+        }
+        if (match_proc_info.ParentProcessIDIsValid()) {
+          optional_match_desc << delimiter << "parent process ID \""
+                              << match_proc_info.GetParentProcessID() << "\"";
+          delimiter = ", ";
+        }
+        if (match_proc_info.UserIDIsValid()) {
+          optional_match_desc << delimiter << "user ID \""
+                              << match_proc_info.GetUserID() << "\"";
+          delimiter = ", ";
+        }
+        if (match_proc_info.EffectiveUserIDIsValid()) {
+          optional_match_desc << delimiter << "effective user ID \""
+                              << match_proc_info.GetEffectiveUserID() << "\"";
+          delimiter = ", ";
+        }
+        if (match_proc_info.GroupIDIsValid()) {
+          optional_match_desc << delimiter << "group ID \""
+                              << match_proc_info.GetGroupID() << "\"";
+          delimiter = ", ";
+        }
+        if (match_proc_info.EffectiveGroupIDIsValid()) {
+          optional_match_desc << delimiter << "effective group ID \""
+                              << match_proc_info.GetEffectiveGroupID() << "\"";
+          delimiter = ", ";
+        }
+
         if (matches == 0) {
-          if (match_desc)
+          if (name_match_desc)
             result.AppendErrorWithFormatv(
                 "no processes were found that {0} \"{1}\" on the \"{2}\" "
                 "platform\n",
-                match_desc, match_name, platform_sp->GetName());
+                name_match_desc, match_name, platform_sp->GetName());
           else
             result.AppendErrorWithFormatv(
                 "no processes were found on the \"{0}\" platform\n",
                 platform_sp->GetName());
+          Stream &strm = result.GetErrorStream();
+          optional_match_desc.flush();
+          if (!optional_match_desc_str.empty())
+            strm << llvm::formatv(" for {0}", optional_match_desc_str);
+          strm.PutChar('\n');
         } else {
           result.AppendMessageWithFormatv(
               "{0} matching process{1} found on \"{2}\"", matches,
               matches > 1 ? "es were" : " was", platform_sp->GetName());
-          if (match_desc)
-            result.AppendMessageWithFormat(" whose name %s \"%s\"", match_desc,
-                                           match_name);
-          result.AppendMessageWithFormat("\n");
+          Stream &strm = result.GetOutputStream();
+          if (name_match_desc)
+            strm << llvm::formatv(" whose name {0} \"{1}\"", name_match_desc,
+                                  match_name);
+          optional_match_desc.flush();
+          if (!optional_match_desc_str.empty())
+            strm << llvm::formatv(" for {0}", optional_match_desc_str);
+
+          strm.PutChar('\n');
           ProcessInstanceInfo::DumpTableHeader(ostrm, m_options.show_args,
                                                m_options.verbose);
           for (uint32_t i = 0; i < matches; ++i) {
@@ -1299,6 +1344,7 @@ protected:
                 ostrm, platform_sp->GetUserIDResolver(), m_options.show_args,
                 m_options.verbose);
           }
+          result.SetStatus(eReturnStatusSuccessFinishResult);
         }
       }
     } else {
@@ -1377,8 +1423,11 @@ protected:
         PlatformSP platform_sp =
             debugger_sp ? debugger_sp->GetPlatformList().GetSelectedPlatform()
                         : PlatformSP();
-        match_info.GetProcessInfo().GetArchitecture() =
-            Platform::GetAugmentedArchSpec(platform_sp.get(), option_arg);
+        match_info.GetProcessInfo().SetArchitecture(
+            Platform::GetAugmentedArchSpec(platform_sp.get(), option_arg));
+        if (!match_info.GetProcessInfo().GetArchitecture().IsValid())
+          error = Status::FromErrorStringWithFormat(
+              "invalid architecture string: '%s'", option_arg.str().c_str());
       } break;
 
       case 'n':
@@ -1465,7 +1514,7 @@ public:
 
 protected:
   void DoExecute(Args &args, CommandReturnObject &result) override {
-    Target *target = GetDebugger().GetSelectedTarget().get();
+    Target *target = GetTarget();
     PlatformSP platform_sp;
     if (target) {
       platform_sp = target->GetPlatform();
@@ -1501,6 +1550,8 @@ protected:
               ostrm.EOL();
             }
           }
+          if (result.GetStatus() != eReturnStatusFailed)
+            result.SetStatus(eReturnStatusSuccessFinishResult);
         } else {
           // Not connected...
           result.AppendErrorWithFormatv("not connected to '{0}'",

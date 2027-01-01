@@ -38,14 +38,6 @@
 
 namespace mlir::shard {
 
-template <typename SourceAxes, typename TargetAxes>
-static bool arePartialAxesCompatible(const SourceAxes &sourceAxes,
-                                     const TargetAxes &targetAxes) {
-  return llvm::all_of(targetAxes, [&sourceAxes](auto &targetAxis) {
-    return sourceAxes.contains(targetAxis);
-  });
-}
-
 /// Base class for resharding patterns.
 /// Subclasses implement `tryApply` to detect and apply a specific resharding.
 class ReshardingPattern {
@@ -78,10 +70,11 @@ protected:
   }
 };
 
-/// Split a replicated axis: e.g. [[0, 1]] -> [[0, 1, 2]].
-class SplitLastAxisPattern : public ReshardingPattern {
+/// Append replicated grid axes to a split, e.g. [[0]] -> [[0, 2, 1]].
+class SplitLastAxesPattern : public ReshardingPattern {
   static Sharding tgtSharding(MLIRContext *ctx, const Sharding &srcSharding,
-                              int64_t splitTensorDim, GridAxis splitGridAxis) {
+                              int64_t splitTensorDim,
+                              ArrayRef<GridAxis> splitGridAxes) {
     SmallVector<GridAxesAttr> tgtShardingSplitAxes =
         llvm::to_vector(srcSharding.getSplitAxes());
     while (static_cast<int64_t>(tgtShardingSplitAxes.size()) <=
@@ -90,51 +83,47 @@ class SplitLastAxisPattern : public ReshardingPattern {
     }
     auto tgtSplitAxes =
         llvm::to_vector(tgtShardingSplitAxes[splitTensorDim].asArrayRef());
-    tgtSplitAxes.push_back(splitGridAxis);
+    llvm::append_range(tgtSplitAxes, splitGridAxes);
     tgtShardingSplitAxes[splitTensorDim] = GridAxesAttr::get(ctx, tgtSplitAxes);
     return Sharding::get(srcSharding.getGridAttr(), tgtShardingSplitAxes);
   }
 
-  // Split a replicated tensor along a grid axis.
-  // E.g. [[0, 1]] -> [[0, 1, 2]].
+  // Slice along the appended grid axes in target order.
   // Returns the partitioned target value with its sharding.
   static std::tuple<TypedValue<ShapedType>, Sharding>
   apply(ImplicitLocOpBuilder &builder, Sharding srcSharding,
         TypedValue<ShapedType> srcShard, GridOp grid, int64_t splitTensorDim,
-        GridAxis splitGridAxis) {
+        ArrayRef<GridAxis> splitGridAxes) {
     TypedValue<ShapedType> tgtShard =
-        AllSliceOp::create(builder, srcShard, grid,
-                           ArrayRef<GridAxis>(splitGridAxis), splitTensorDim)
+        AllSliceOp::create(builder, srcShard, grid, splitGridAxes,
+                           splitTensorDim)
             .getResult();
     Sharding resultSharding =
         tgtSharding(builder.getContext(), std::move(srcSharding),
-                    splitTensorDim, splitGridAxis);
+                    splitTensorDim, splitGridAxes);
     return {tgtShard, resultSharding};
   }
 
-  // Detect if the resharding is of type e.g.
-  // [[0, 1]] -> [[0, 1, 2]].
-  // If detected, returns the corresponding grid axis.
-  // Does not detect insertions like
-  // [[0, 1]] -> [[0, 2, 1]].
-  static std::optional<GridAxis> detect(const Sharding &srcSharding,
-                                        const Sharding &tgtSharding,
-                                        int64_t tensorDim) {
+  // Return the appended axes if the source is replicated across them.
+  static ArrayRef<GridAxis> detect(const Sharding &srcSharding,
+                                   const Sharding &tgtSharding,
+                                   int64_t tensorDim) {
     if (static_cast<size_t>(tensorDim) >= tgtSharding.getSplitAxes().size())
-      return std::nullopt;
+      return {};
     auto tgtAxes = tgtSharding.getSplitAxes()[tensorDim].asArrayRef();
-    if (srcSharding.getSplitAxes().size() > static_cast<size_t>(tensorDim)) {
-      auto srcAxes = srcSharding.getSplitAxes()[tensorDim].asArrayRef();
-      if (srcAxes.size() + 1 != tgtAxes.size())
-        return std::nullopt;
-      if (!llvm::equal(srcAxes,
-                       llvm::make_range(tgtAxes.begin(), tgtAxes.end() - 1)))
-        return std::nullopt;
-    } else {
-      if (tgtAxes.size() != 1)
-        return std::nullopt;
-    }
-    return tgtAxes.back();
+    ArrayRef<GridAxis> srcAxes;
+    if (srcSharding.getSplitAxes().size() > static_cast<size_t>(tensorDim))
+      srcAxes = srcSharding.getSplitAxes()[tensorDim].asArrayRef();
+    if (srcAxes.size() >= tgtAxes.size() ||
+        srcAxes != tgtAxes.take_front(srcAxes.size()))
+      return {};
+
+    auto appendedAxes = tgtAxes.drop_front(srcAxes.size());
+    for (GridAxesAttr split : srcSharding.getSplitAxes())
+      for (GridAxis axis : split.asArrayRef())
+        if (llvm::is_contained(appendedAxes, axis))
+          return {};
+    return appendedAxes;
   }
 
 public:
@@ -145,10 +134,10 @@ public:
            TypedValue<ShapedType> srcShard) override {
     if (hasStaticOffsetsOrHalos(srcSharding, tgtSharding))
       return std::nullopt;
-    if (auto gridAxis = detect(srcSharding, tgtSharding, tensorDim))
-      return apply(builder, srcSharding, srcShard, grid, tensorDim,
-                   gridAxis.value());
-    return std::nullopt;
+    auto appendedAxes = detect(srcSharding, tgtSharding, tensorDim);
+    if (appendedAxes.empty())
+      return std::nullopt;
+    return apply(builder, srcSharding, srcShard, grid, tensorDim, appendedAxes);
   }
 };
 
@@ -260,83 +249,117 @@ public:
   }
 };
 
-/// Move a split axis between tensor dimensions:
-/// e.g. [[0], []] -> [[], [0]].
-class MoveSplitAxisPattern : public ReshardingPattern {
-  // Detect if the resharding moves a single split axis from one tensor
-  // dimension to another tensor dimension. If detected, returns the
-  // corresponding (tgt_tensor_dim, grid_axis) pair.
+// Compute the result shape of an all-to-all that gathers along srcTensorDim
+// and scatters along tgtTensorDim with the given split count.
+static ShapedType allToAllResultShape(ShapedType srcShape, int64_t splitCount,
+                                      int64_t srcTensorDim,
+                                      int64_t tgtTensorDim) {
+  SmallVector<int64_t> tgtShape = llvm::to_vector(srcShape.getShape());
+  tgtShape[srcTensorDim] = gatherDimension(tgtShape[srcTensorDim], splitCount);
+  tgtShape[tgtTensorDim] = shardDimension(tgtShape[tgtTensorDim], splitCount);
+  return srcShape.cloneWith(tgtShape, srcShape.getElementType());
+}
+
+/// Move the last split axis of one tensor dimension to the front of another
+/// tensor dimension's split axes, e.g. [[0], []] -> [[], [0]] or
+/// [[0, 1], [2]] -> [[0], [1, 2]].
+class MoveLastSplitAxisPattern : public ReshardingPattern {
+  // Detect if the resharding moves the last grid axis of srcTensorDim to the
+  // front of another tensor dimension's split axes. If detected, returns
+  // (tgtTensorDim, movedGridAxis).
+  //
+  // Pattern: src[srcTensorDim] = [a1,...,a(n-1),an]  (n >= 1)
+  //          tgt[srcTensorDim] = [a1,...,a(n-1)]
+  //          src[tgtTensorDim] = [b1,...,bm]          (m >= 0)
+  //          tgt[tgtTensorDim] = [an, b1,...,bm]
   static std::optional<std::tuple<int64_t, GridAxis>>
   detect(const Sharding &srcSharding, const Sharding &tgtSharding,
          int64_t srcTensorDim) {
     if (static_cast<size_t>(srcTensorDim) >= srcSharding.getSplitAxes().size())
       return std::nullopt;
     auto srcAxes = srcSharding.getSplitAxes()[srcTensorDim].asArrayRef();
-    if (srcAxes.size() != 1)
+    // Need at least 1 axis to move.
+    if (srcAxes.empty())
       return std::nullopt;
+
+    // After the move the source tensor dim should lose its last axis.
+    if (static_cast<size_t>(srcTensorDim) >= tgtSharding.getSplitAxes().size())
+      return std::nullopt;
+    auto tgtSrcAxes = tgtSharding.getSplitAxes()[srcTensorDim].asArrayRef();
+    if (tgtSrcAxes.size() + 1 != srcAxes.size())
+      return std::nullopt;
+    // The remaining axes at srcTensorDim must be the same (prefix of source).
+    if (!llvm::equal(tgtSrcAxes,
+                     llvm::make_range(srcAxes.begin(), srcAxes.end() - 1)))
+      return std::nullopt;
+
+    GridAxis movedAxis = srcAxes.back();
+
+    // Find a target tensor dimension whose split axes start with movedAxis
+    // and whose remaining axes match the source sharding at that dimension.
     for (size_t tgtTensorDim = 0;
          tgtTensorDim < tgtSharding.getSplitAxes().size(); ++tgtTensorDim) {
       if (static_cast<int64_t>(tgtTensorDim) == srcTensorDim)
         continue;
       auto tgtAxes = tgtSharding.getSplitAxes()[tgtTensorDim].asArrayRef();
-      if (tgtAxes.size() != 1 || srcAxes.front() != tgtAxes.front())
+      // The target dimension must start with the moved axis.
+      if (tgtAxes.empty() || tgtAxes.front() != movedAxis)
         continue;
-      return std::make_tuple(static_cast<int64_t>(tgtTensorDim),
-                             srcAxes.front());
+      // The remainder of tgtAxes must equal the source sharding at
+      // tgtTensorDim.
+      ArrayRef<GridAxis> srcTgtAxes =
+          static_cast<size_t>(tgtTensorDim) < srcSharding.getSplitAxes().size()
+              ? srcSharding.getSplitAxes()[tgtTensorDim].asArrayRef()
+              : ArrayRef<GridAxis>{};
+      if (!llvm::equal(srcTgtAxes,
+                       llvm::make_range(tgtAxes.begin() + 1, tgtAxes.end())))
+        continue;
+      return std::make_tuple(static_cast<int64_t>(tgtTensorDim), movedAxis);
     }
     return std::nullopt;
   }
 
+  // Compute the result sharding after moving movedAxis from srcTensorDim
+  // to the front of tgtTensorDim.
   static Sharding tgtSharding(MLIRContext *ctx, const Sharding &srcSharding,
-                              int64_t srcTensorDim, int64_t tgtTensorDim) {
-    SmallVector<GridAxesAttr> tgtShardingSplitAxes =
+                              int64_t srcTensorDim, int64_t tgtTensorDim,
+                              GridAxis movedAxis) {
+    SmallVector<GridAxesAttr> splitAxes =
         llvm::to_vector(srcSharding.getSplitAxes());
-    while (static_cast<int64_t>(tgtShardingSplitAxes.size()) <= tgtTensorDim) {
-      tgtShardingSplitAxes.push_back(GridAxesAttr::get(ctx, {}));
-    }
+    while (static_cast<int64_t>(splitAxes.size()) <= tgtTensorDim)
+      splitAxes.push_back(GridAxesAttr::get(ctx, {}));
 
-    auto srcSplitAxes =
-        llvm::to_vector(tgtShardingSplitAxes[srcTensorDim].asArrayRef());
-    assert(srcSplitAxes.size() == 1);
-    auto gridAxis = srcSplitAxes.back();
+    // Remove last axis from srcTensorDim.
+    auto srcSplitAxes = llvm::to_vector(splitAxes[srcTensorDim].asArrayRef());
+    assert(!srcSplitAxes.empty() && srcSplitAxes.back() == movedAxis);
     srcSplitAxes.pop_back();
-    tgtShardingSplitAxes[srcTensorDim] = GridAxesAttr::get(ctx, srcSplitAxes);
+    splitAxes[srcTensorDim] = GridAxesAttr::get(ctx, srcSplitAxes);
 
-    auto tgtSplitAxes =
-        llvm::to_vector(tgtShardingSplitAxes[tgtTensorDim].asArrayRef());
-    tgtSplitAxes.push_back(gridAxis);
-    tgtShardingSplitAxes[tgtTensorDim] = GridAxesAttr::get(ctx, tgtSplitAxes);
+    // Prepend movedAxis to tgtTensorDim.
+    auto tgtSplitAxes = llvm::to_vector(splitAxes[tgtTensorDim].asArrayRef());
+    tgtSplitAxes.insert(tgtSplitAxes.begin(), movedAxis);
+    splitAxes[tgtTensorDim] = GridAxesAttr::get(ctx, tgtSplitAxes);
 
-    return Sharding::get(srcSharding.getGridAttr(), tgtShardingSplitAxes);
-  }
-
-  static ShapedType allToAllResultShape(ShapedType srcShape, int64_t splitCount,
-                                        int64_t srcTensorDim,
-                                        int64_t tgtTensorDim) {
-    SmallVector<int64_t> tgtShape = llvm::to_vector(srcShape.getShape());
-    tgtShape[srcTensorDim] =
-        gatherDimension(tgtShape[srcTensorDim], splitCount);
-    tgtShape[tgtTensorDim] = shardDimension(tgtShape[tgtTensorDim], splitCount);
-    return srcShape.cloneWith(tgtShape, srcShape.getElementType());
+    return Sharding::get(srcSharding.getGridAttr(), splitAxes);
   }
 
   static std::tuple<TypedValue<ShapedType>, Sharding>
-  apply(ImplicitLocOpBuilder &builder, GridOp grid, Sharding srcSharding,
+  apply(ImplicitLocOpBuilder &builder, GridOp grid, const Sharding &srcSharding,
         ShapedType srcUnshardedType, TypedValue<ShapedType> srcShard,
-        int64_t srcTensorDim, int64_t tgtTensorDim, GridAxis gridAxis) {
+        int64_t srcTensorDim, int64_t tgtTensorDim, GridAxis movedAxis) {
     MLIRContext *ctx = builder.getContext();
     builder.setInsertionPointAfterValue(srcShard);
 
     Sharding resultSharding =
-        tgtSharding(ctx, std::move(srcSharding), srcTensorDim, tgtTensorDim);
+        tgtSharding(ctx, srcSharding, srcTensorDim, tgtTensorDim, movedAxis);
     ShapedType a2aResultShape =
-        allToAllResultShape(srcShard.getType(), grid.getShape()[gridAxis],
+        allToAllResultShape(srcShard.getType(), grid.getShape()[movedAxis],
                             srcTensorDim, tgtTensorDim);
     Value allToAllResult = AllToAllOp::create(
         builder,
         RankedTensorType::get(a2aResultShape.getShape(),
                               a2aResultShape.getElementType()),
-        grid.getSymName(), SmallVector<GridAxis>({gridAxis}), srcShard,
+        grid.getSymName(), SmallVector<GridAxis>({movedAxis}), srcShard,
         APInt(64, tgtTensorDim), APInt(64, srcTensorDim));
     ShapedType tgtShape =
         shardShapedType(srcUnshardedType, grid, resultSharding);
@@ -354,9 +377,9 @@ public:
     if (hasStaticOffsetsOrHalos(srcSharding, tgtSharding))
       return std::nullopt;
     if (auto detectRes = detect(srcSharding, tgtSharding, tensorDim)) {
-      auto [tgtTensorDim, gridAxis] = detectRes.value();
+      auto [tgtTensorDim, movedAxis] = detectRes.value();
       return apply(builder, grid, srcSharding, srcUnshardedType, srcShard,
-                   tensorDim, tgtTensorDim, gridAxis);
+                   tensorDim, tgtTensorDim, movedAxis);
     }
     return std::nullopt;
   }
@@ -398,15 +421,17 @@ public:
 
     // Determine "core" of source and destination.
     // The core is the local part of the shard excluding halo regions.
-    for (auto i = 0u; i < rank; ++i) {
+    // Halo sizes are given for split dimensions only, two per dimension.
+    for (auto i = 0u, h = 0u; i < rank; ++i) {
       if (i < splitAxes.size() && !splitAxes[i].empty()) {
         if (!srcHaloSizes.empty()) {
-          coreShape[i] -= srcHaloSizes[i * 2] + srcHaloSizes[i * 2 + 1];
-          srcCoreOffs[i] = srcHaloSizes[i * 2];
+          coreShape[i] -= srcHaloSizes[h * 2] + srcHaloSizes[h * 2 + 1];
+          srcCoreOffs[i] = srcHaloSizes[h * 2];
         }
-        tgtCoreOffs[i] = tgtHaloSizes[i * 2];
+        tgtCoreOffs[i] = tgtHaloSizes[h * 2];
         outShape[i] =
-            coreShape[i] + tgtHaloSizes[i * 2] + tgtHaloSizes[i * 2 + 1];
+            coreShape[i] + tgtHaloSizes[h * 2] + tgtHaloSizes[h * 2 + 1];
+        ++h;
       }
     }
 
@@ -438,8 +463,9 @@ public:
   }
 };
 
-// In most cases the sharded tensor axes must be exactly divisible by the single
-// grid axis size. Only halo size changes can deal with non-divisible cases.
+// In most cases the sharded tensor axes must be exactly divisible by the
+// product of the grid axis sizes. Only halo size changes can deal with
+// non-divisible cases.
 static TypedValue<ShapedType> reshard(ImplicitLocOpBuilder &builder,
                                       GridOp grid, const Sharding &srcSharding,
                                       const Sharding &tgtSharding,
@@ -460,25 +486,33 @@ static TypedValue<ShapedType> reshard(ImplicitLocOpBuilder &builder,
 
   // Each pattern's tryApply checks its own applicability preconditions.
   static UpdateHaloPattern updateHaloPattern;
-  static MoveSplitAxisPattern moveSplitAxisPattern;
-  static SplitLastAxisPattern splitLastAxisPattern;
+  static MoveLastSplitAxisPattern moveLastSplitAxisPattern;
+  static SplitLastAxesPattern splitLastAxesPattern;
   static UnsplitLastAxesPattern unsplitLastAxesPattern;
   static ReshardingPattern *patterns[] = {
-      &updateHaloPattern, &moveSplitAxisPattern, &splitLastAxisPattern,
+      &updateHaloPattern, &moveLastSplitAxisPattern, &splitLastAxesPattern,
       &unsplitLastAxesPattern};
   TypedValue<ShapedType> currentShard = shardedSrc;
   Sharding currentSharding = srcSharding;
-  for (int64_t dim = 0;
-       dim < tgtShardType.getRank() && currentSharding != tgtSharding; ++dim) {
-    for (auto &pattern : patterns) {
-      if (auto tryRes = pattern->tryApply(builder, grid, dim, currentSharding,
-                                          tgtSharding, unshardedSrc.getType(),
-                                          currentShard)) {
-        std::tie(currentShard, currentSharding) = tryRes.value();
-        break;
+  // Revisit dimensions whose target axes were still in use before a gather.
+  // Each successful pattern brings at least one dimension to its target split.
+  bool madeProgress;
+  do {
+    madeProgress = false;
+    for (int64_t dim = 0;
+         dim < tgtShardType.getRank() && currentSharding != tgtSharding;
+         ++dim) {
+      for (ReshardingPattern *pattern : patterns) {
+        if (auto result = pattern->tryApply(builder, grid, dim, currentSharding,
+                                            tgtSharding, unshardedSrc.getType(),
+                                            currentShard)) {
+          std::tie(currentShard, currentSharding) = *result;
+          madeProgress = true;
+          break;
+        }
       }
     }
-  }
+  } while (madeProgress && currentSharding != tgtSharding);
 
   if (currentSharding != tgtSharding ||
       currentShard.getType() != tgtShardType) {
@@ -515,10 +549,12 @@ TypedValue<ShapedType> reshard(OpBuilder &builder, ShardOp srcShardOp,
 void reshardingRegisterDependentDialects(DialectRegistry &registry) {
   registry.insert<shard::ShardDialect, tensor::TensorDialect>();
 }
+} // namespace mlir::shard
 
 #define GEN_PASS_DEF_PARTITION
 #include "mlir/Dialect/Shard/Transforms/Passes.h.inc"
 
+namespace mlir::shard {
 using UnshardedToShardedValueMap = DenseMap<Value, Value>;
 
 // Get the types of block arguments for an partitioned block.
@@ -865,12 +901,12 @@ struct Partition : public impl::PartitionBase<Partition> {
     }
   }
 
+  // Resharding creates tensor ops (tensor.cast, tensor.empty, ...), and the
+  // input need not contain any.
   void getDependentDialects(DialectRegistry &registry) const override {
     reshardingRegisterDependentDialects(registry);
-    registry.insert<shard::ShardDialect>();
   }
 };
 
 } // namespace
-
 } // namespace mlir::shard

@@ -13,14 +13,21 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
+#include "llvm/IR/DiagnosticInfo.h"
+#include "llvm/IR/LLVMContext.h"
+#include "llvm/IR/Module.h"
 #include "llvm/Pass.h"
+#include "llvm/ProfileData/SampleProf.h"
+#include "llvm/ProfileData/SampleProfReader.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/LineIterator.h"
@@ -101,6 +108,15 @@ BasicBlockSectionsProfileReader::getPrefetchTargetsForFunction(
                                                : SmallVector<CallsiteID>();
 }
 
+SmallVector<PrefetchHint>
+BasicBlockSectionsProfileReader::getPrefetchHintsForFunction(
+    StringRef FuncName) const {
+  StringMap<FunctionOptimizationProfile>::const_iterator It =
+      ProgramOptimizationProfile.find(getAliasName(FuncName));
+  return It != ProgramOptimizationProfile.end() ? It->second.PrefetchHints
+                                                : SmallVector<PrefetchHint>();
+}
+
 // Reads the version 1 basic block sections profile. Profile for each function
 // is encoded as follows:
 //   m <module_name>
@@ -157,7 +173,10 @@ BasicBlockSectionsProfileReader::getPrefetchTargetsForFunction(
 //                                ....
 // ****************************************************************************
 // This profile can also specify prefetch targets (starting with 't') which
-// instruct the compiler to emit a prefetch symbol for the given target.
+// instruct the compiler to emit a prefetch symbol for the given target and
+// prefetch hints (starting with 'i') which instruct the compiler to insert a
+// prefetch hint instruction at the given site for the given target.
+//
 // A prefetch target is specified by a pair "<bbid>,<subblock_index>" where
 // bbid specifies the target basic block and subblock_index is a zero-based
 // index. Subblock 0 refers to the region at the beginning of the block up to
@@ -167,13 +186,18 @@ BasicBlockSectionsProfileReader::getPrefetchTargetsForFunction(
 // This is the beginning of the basic block for `i = 0` and immediately after
 // the `i`-th call for every `i > 0`.
 //
+// A prefetch hint is specified by a pair "site target", where site is
+// specified as a pair "<bbid>,<callsite_index>" similar to prefetch
+// targets, and target is specified as a triple
+// "<function_name>,<bbid>,<callsite_index>".
+//
 // Example: A basic block in function "foo" with BBID 10 and two call
 // instructions (call_A, call_B). This block is conceptually split into
-// subblocks, with the prefetch target symbol emitted at the beginning of each
-// subblock.
+// subblocks, with the prefetch target symbol emitted at the beginning of
+// each subblock.
 //
 // +----------------------------------+
-// | __llvm_prefetch_target_foo_10_0: | <- Subblock 0 (before call_A)
+// | __llvm_prefetch_target_foo_10_0: | <--- Subblock 0 (before call_A)
 // |  Instruction 1                   |
 // |  Instruction 2                   |
 // |  call_A (Callsite 0)             |
@@ -185,6 +209,18 @@ BasicBlockSectionsProfileReader::getPrefetchTargetsForFunction(
 // |                                  |                  before call_C)
 // |  Instruction 4                   |
 // +----------------------------------+
+//
+// A prefetch hint specified in function "bar" as "120,1 foo,10,2" results
+// in a hint inserted after the first call in block #120 of bar targeting the
+// address immediately after the second call in block #10 of function foo.
+//
+// B
+// +----------------------------------------------------+
+// | Instruction 1                                      |
+// | call_C (Callsite 1)                                |
+// | code_prefetch __llvm_prefetch_target_foo_10         |
+// | Instruction 2                                      |
+// +----------------------------------------------------+
 //
 Error BasicBlockSectionsProfileReader::ReadV1Profile() {
   auto FI = ProgramOptimizationProfile.end();
@@ -367,6 +403,51 @@ Error BasicBlockSectionsProfileReader::ReadV1Profile() {
           CallsiteID{*TargetBBID, static_cast<unsigned>(CallsiteIndex)});
       continue;
     }
+
+    case 'i': { // Prefetch hint specifier.
+      // Skip the profile when the profile iterator (FI) refers to the
+      // past-the-end element.
+      if (FI == ProgramOptimizationProfile.end())
+        continue;
+      if (Values.size() != 2)
+        return createProfileParseError(
+            Twine("Prefetch hint expected of format '<prefetch-site> "
+                  "<prefetch-target>': " +
+                  S));
+      SmallVector<StringRef, 2> PrefetchSiteStr;
+      Values[0].split(PrefetchSiteStr, ',');
+      if (PrefetchSiteStr.size() != 2)
+        return createProfileParseError(Twine("Prefetch site expected of format "
+                                             "'<block-id>,<callsite-id>': ") +
+                                       Values[0]);
+      auto SiteBBID = parseUniqueBBID(PrefetchSiteStr[0]);
+      if (!SiteBBID)
+        return SiteBBID.takeError();
+      unsigned long long SiteCallsiteIndex;
+      if (getAsUnsignedInteger(PrefetchSiteStr[1], 10, SiteCallsiteIndex))
+        return createProfileParseError(Twine("unsigned integer expected: '") +
+                                       PrefetchSiteStr[1]);
+
+      SmallVector<StringRef, 3> PrefetchTargetStr;
+      Values[1].split(PrefetchTargetStr, ',');
+      if (PrefetchTargetStr.size() != 3)
+        return createProfileParseError(
+            Twine("Prefetch target expected of format "
+                  "'<function-name>,<block-id>,<callsite-id>': ") +
+            Values[1]);
+      auto TargetBBID = parseUniqueBBID(PrefetchTargetStr[1]);
+      if (!TargetBBID)
+        return TargetBBID.takeError();
+      unsigned long long TargetCallsiteIndex;
+      if (getAsUnsignedInteger(PrefetchTargetStr[2], 10, TargetCallsiteIndex))
+        return createProfileParseError(Twine("unsigned integer expected: '") +
+                                       PrefetchTargetStr[2]);
+      FI->second.PrefetchHints.push_back(PrefetchHint{
+          CallsiteID{*SiteBBID, static_cast<unsigned>(SiteCallsiteIndex)},
+          PrefetchTargetStr[0],
+          CallsiteID{*TargetBBID, static_cast<unsigned>(TargetCallsiteIndex)}});
+      continue;
+    }
     default:
       return createProfileParseError(Twine("invalid specifier: '") +
                                      Twine(Specifier) + "'");
@@ -517,11 +598,78 @@ Error BasicBlockSectionsProfileReader::ReadProfile() {
   }
 }
 
-bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
-  if (!BBSPR.MBuf)
-    return false;
+void BasicBlockSectionsProfileReader::loadSupplementalSampleProfile(Module &M) {
+  SampleReader.reset();
+  const CodeGenOptions &Opts = getCodeGenOptions(M);
+  StringRef ProfileFile = Opts.sample_profile_supplement;
+  // Only the weights matched by BBIDs are supplemented.
+  if (ProfileFile.empty() || !Opts.basic_block_section_match_infer ||
+      !Opts.propeller_match_bbid)
+    return;
+  LLVMContext &Ctx = M.getContext();
+  if (ProfileSummaryInfo(M).hasSampleProfile() ||
+      !Opts.fs_profile_file.empty()) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Supplemental sample profiles are not supported with SampleFDO",
+        DS_Warning));
+    return;
+  }
+  auto ReaderOrErr = sampleprof::SampleProfileReader::create(
+      ProfileFile, Ctx, Ctx.getVirtualFileSystem(),
+      EnableFSDiscriminator ? sampleprof::FSDiscriminatorPass::PassLast
+                            : sampleprof::FSDiscriminatorPass::Base,
+      Opts.sample_profile_supplement_remapping_file);
+  if (std::error_code EC = ReaderOrErr.getError()) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Could not open supplemental sample profile: " + EC.message()));
+    return;
+  }
+  std::unique_ptr<sampleprof::SampleProfileReader> Reader =
+      std::move(*ReaderOrErr);
+  Reader->setModule(&M);
+  if (Reader->read() != sampleprof_error::success) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile, "Could not read supplemental sample profile"));
+    return;
+  }
+  if (Reader->profileIsProbeBased()) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Pseudo probe based supplemental sample profiles are not supported",
+        DS_Warning));
+    return;
+  }
+  if (Reader->profileIsCS()) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Context-sensitive supplemental sample profiles are not supported",
+        DS_Warning));
+    return;
+  }
+  if (Reader->profileIsFS() && !EnableFSDiscriminator) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Flow-sensitive supplemental sample profiles require "
+        "-enable-fs-discriminator",
+        DS_Warning));
+    return;
+  }
+  if (!Reader->profileIsFS() && EnableFSDiscriminator) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Non-flow-sensitive supplemental sample profiles are not supported "
+        "with -enable-fs-discriminator",
+        DS_Warning));
+    return;
+  }
+  SampleReader = std::move(Reader);
+}
+
+void BasicBlockSectionsProfileReader::readProfileForModule(Module &M) {
   // Get the function name to debug info filename mapping.
-  BBSPR.FunctionNameToDIFilename.clear();
+  FunctionNameToDIFilename.clear();
   for (const Function &F : M) {
     SmallString<128> DIFilename;
     if (F.isDeclaration())
@@ -533,21 +681,37 @@ bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
         DIFilename = sys::path::remove_leading_dotslash(CU->getFilename());
     }
     [[maybe_unused]] bool inserted =
-        BBSPR.FunctionNameToDIFilename.try_emplace(F.getName(), DIFilename)
-            .second;
+        FunctionNameToDIFilename.try_emplace(F.getName(), DIFilename).second;
     assert(inserted);
   }
-  if (auto Err = BBSPR.ReadProfile())
+  if (auto Err = ReadProfile())
     report_fatal_error(std::move(Err));
+  loadSupplementalSampleProfile(M);
+}
+
+bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
+  if (!BBSPR.MBuf)
+    return false;
+  BBSPR.readProfileForModule(M);
+  return false;
+}
+
+bool BasicBlockSectionsProfileReaderWrapperPass::doFinalization(Module &M) {
+  BBSPR.SampleReader.reset();
   return false;
 }
 
 AnalysisKey BasicBlockSectionsProfileReaderAnalysis::Key;
 
 BasicBlockSectionsProfileReader
-BasicBlockSectionsProfileReaderAnalysis::run(Function &F,
-                                             FunctionAnalysisManager &AM) {
-  return BasicBlockSectionsProfileReader(TM->getBBSectionsFuncListBuf());
+BasicBlockSectionsProfileReaderAnalysis::run(Module &M,
+                                             ModuleAnalysisManager &AM) {
+  const MemoryBuffer *Buf = TM ? TM->getBBSectionsFuncListBuf() : nullptr;
+  if (!Buf)
+    return BasicBlockSectionsProfileReader();
+  BasicBlockSectionsProfileReader BBSPR(Buf);
+  BBSPR.readProfileForModule(M);
+  return BBSPR;
 }
 
 bool BasicBlockSectionsProfileReaderWrapperPass::isFunctionHot(
@@ -583,6 +747,12 @@ SmallVector<CallsiteID>
 BasicBlockSectionsProfileReaderWrapperPass::getPrefetchTargetsForFunction(
     StringRef FuncName) const {
   return BBSPR.getPrefetchTargetsForFunction(FuncName);
+}
+
+SmallVector<PrefetchHint>
+BasicBlockSectionsProfileReaderWrapperPass::getPrefetchHintsForFunction(
+    StringRef FuncName) const {
+  return BBSPR.getPrefetchHintsForFunction(FuncName);
 }
 
 BasicBlockSectionsProfileReader &

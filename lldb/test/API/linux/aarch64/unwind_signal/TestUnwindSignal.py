@@ -1,6 +1,5 @@
 """Test that we can unwind out of a signal handler.
-   Which for AArch64 Linux requires a specific unwind plan."""
-
+Which for AArch64 Linux requires a specific unwind plan."""
 
 import lldb
 from lldbsuite.test.decorators import *
@@ -12,7 +11,7 @@ class UnwindSignalTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
     @skipUnlessArch("aarch64")
-    @skipUnlessPlatform(["linux"])
+    @requireLinux
     def test_unwind_signal(self):
         """Inferior calls sigill() and handles the resultant SIGILL.
         Stopped at a breakpoint in the handler, check that we can unwind

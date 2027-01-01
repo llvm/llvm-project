@@ -15,6 +15,7 @@
 #include "llvm/ExecutionEngine/Orc/Shared/PerfSharedStructs.h"
 
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
@@ -60,7 +61,7 @@ struct PerfState {
 
 // prevent concurrent dumps from messing up the output file
 static std::mutex Mutex;
-static std::optional<PerfState> State;
+static ManagedStatic<PerfState> State;
 
 struct RecHeader {
   uint32_t Id;
@@ -111,7 +112,7 @@ static inline uint64_t perf_get_timestamp() {
 }
 
 static void writeDebugRecord(const PerfJITDebugInfoRecord &DebugRecord) {
-  assert(State && "PerfState not initialized");
+  assert(State.isConstructed() && "PerfState not initialized");
   LLVM_DEBUG(dbgs() << "Writing debug record with "
                     << DebugRecord.Entries.size() << " entries\n");
   [[maybe_unused]] size_t Written = 0;
@@ -130,7 +131,7 @@ static void writeDebugRecord(const PerfJITDebugInfoRecord &DebugRecord) {
 }
 
 static void writeCodeRecord(const PerfJITCodeLoadRecord &CodeRecord) {
-  assert(State && "PerfState not initialized");
+  assert(State.isConstructed() && "PerfState not initialized");
   uint32_t Tid = get_threadid();
   LLVM_DEBUG(dbgs() << "Writing code record with code size "
                     << CodeRecord.CodeSize << " and code index "
@@ -154,11 +155,12 @@ static void writeCodeRecord(const PerfJITCodeLoadRecord &CodeRecord) {
 
 static void
 writeUnwindRecord(const PerfJITCodeUnwindingInfoRecord &UnwindRecord) {
-  assert(State && "PerfState not initialized");
-  dbgs() << "Writing unwind record with unwind data size "
-         << UnwindRecord.UnwindDataSize << " and EH frame header size "
-         << UnwindRecord.EHFrameHdrSize << " and mapped size "
-         << UnwindRecord.MappedSize << "\n";
+  assert(State.isConstructed() && "PerfState not initialized");
+  LLVM_DEBUG(dbgs() << "Writing unwind record with unwind data size "
+                    << UnwindRecord.UnwindDataSize
+                    << " and EH frame header size "
+                    << UnwindRecord.EHFrameHdrSize << " and mapped size "
+                    << UnwindRecord.MappedSize << "\n");
   UWR Uwr{RecHeader{static_cast<uint32_t>(UnwindRecord.Prefix.Id),
                     UnwindRecord.Prefix.TotalSize, perf_get_timestamp()},
           UnwindRecord.UnwindDataSize, UnwindRecord.EHFrameHdrSize,
@@ -181,7 +183,7 @@ writeUnwindRecord(const PerfJITCodeUnwindingInfoRecord &UnwindRecord) {
 }
 
 static Error registerJITLoaderPerfImpl(const PerfJITRecordBatch &Batch) {
-  if (!State)
+  if (!State.isConstructed())
     return make_error<StringError>("PerfState not initialized",
                                    inconvertibleErrorCode());
 
@@ -373,12 +375,12 @@ static Error registerJITLoaderPerfStartImpl() {
     return make_error<StringError>("could not write JIT dump header",
                                    inconvertibleErrorCode());
 
-  State = std::move(Tentative);
+  *State = std::move(Tentative);
   return Error::success();
 }
 
 static Error registerJITLoaderPerfEndImpl() {
-  if (!State)
+  if (!State.isConstructed())
     return make_error<StringError>("PerfState not initialized",
                                    inconvertibleErrorCode());
 
@@ -391,11 +393,11 @@ static Error registerJITLoaderPerfEndImpl() {
   if (State->MarkerAddr)
     CloseMarker(*State);
 
-  State.reset();
+  State.destroy();
   return Error::success();
 }
 
-extern "C" llvm::orc::shared::CWrapperFunctionBuffer
+extern "C" LLVM_ALWAYS_EXPORT llvm::orc::shared::CWrapperFunctionBuffer
 llvm_orc_registerJITLoaderPerfImpl(const char *ArgData, size_t ArgSize) {
   using namespace orc::shared;
   return WrapperFunction<SPSError(SPSPerfJITRecordBatch)>::handle(
@@ -403,7 +405,7 @@ llvm_orc_registerJITLoaderPerfImpl(const char *ArgData, size_t ArgSize) {
       .release();
 }
 
-extern "C" llvm::orc::shared::CWrapperFunctionBuffer
+extern "C" LLVM_ALWAYS_EXPORT llvm::orc::shared::CWrapperFunctionBuffer
 llvm_orc_registerJITLoaderPerfStart(const char *ArgData, size_t ArgSize) {
   using namespace orc::shared;
   return WrapperFunction<SPSError()>::handle(ArgData, ArgSize,
@@ -411,7 +413,7 @@ llvm_orc_registerJITLoaderPerfStart(const char *ArgData, size_t ArgSize) {
       .release();
 }
 
-extern "C" llvm::orc::shared::CWrapperFunctionBuffer
+extern "C" LLVM_ALWAYS_EXPORT llvm::orc::shared::CWrapperFunctionBuffer
 llvm_orc_registerJITLoaderPerfEnd(const char *ArgData, size_t ArgSize) {
   using namespace orc::shared;
   return WrapperFunction<SPSError()>::handle(ArgData, ArgSize,

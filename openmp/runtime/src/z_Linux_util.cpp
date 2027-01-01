@@ -321,124 +321,6 @@ int __kmp_futex_determine_capable() {
 
 #endif // KMP_USE_FUTEX
 
-#if (KMP_ARCH_X86 || KMP_ARCH_X86_64 || KMP_ARCH_WASM) && (!KMP_ASM_INTRINS)
-/* Only 32-bit "add-exchange" instruction on IA-32 architecture causes us to
-   use compare_and_store for these routines */
-
-kmp_int8 __kmp_test_then_or8(volatile kmp_int8 *p, kmp_int8 d) {
-  kmp_int8 old_value, new_value;
-
-  old_value = TCR_1(*p);
-  new_value = old_value | d;
-
-  while (!KMP_COMPARE_AND_STORE_REL8(p, old_value, new_value)) {
-    KMP_CPU_PAUSE();
-    old_value = TCR_1(*p);
-    new_value = old_value | d;
-  }
-  return old_value;
-}
-
-kmp_int8 __kmp_test_then_and8(volatile kmp_int8 *p, kmp_int8 d) {
-  kmp_int8 old_value, new_value;
-
-  old_value = TCR_1(*p);
-  new_value = old_value & d;
-
-  while (!KMP_COMPARE_AND_STORE_REL8(p, old_value, new_value)) {
-    KMP_CPU_PAUSE();
-    old_value = TCR_1(*p);
-    new_value = old_value & d;
-  }
-  return old_value;
-}
-
-kmp_uint32 __kmp_test_then_or32(volatile kmp_uint32 *p, kmp_uint32 d) {
-  kmp_uint32 old_value, new_value;
-
-  old_value = TCR_4(*p);
-  new_value = old_value | d;
-
-  while (!KMP_COMPARE_AND_STORE_REL32(p, old_value, new_value)) {
-    KMP_CPU_PAUSE();
-    old_value = TCR_4(*p);
-    new_value = old_value | d;
-  }
-  return old_value;
-}
-
-kmp_uint32 __kmp_test_then_and32(volatile kmp_uint32 *p, kmp_uint32 d) {
-  kmp_uint32 old_value, new_value;
-
-  old_value = TCR_4(*p);
-  new_value = old_value & d;
-
-  while (!KMP_COMPARE_AND_STORE_REL32(p, old_value, new_value)) {
-    KMP_CPU_PAUSE();
-    old_value = TCR_4(*p);
-    new_value = old_value & d;
-  }
-  return old_value;
-}
-
-#if KMP_ARCH_X86 || KMP_ARCH_WASM
-kmp_int8 __kmp_test_then_add8(volatile kmp_int8 *p, kmp_int8 d) {
-  kmp_int8 old_value, new_value;
-
-  old_value = TCR_1(*p);
-  new_value = old_value + d;
-
-  while (!KMP_COMPARE_AND_STORE_REL8(p, old_value, new_value)) {
-    KMP_CPU_PAUSE();
-    old_value = TCR_1(*p);
-    new_value = old_value + d;
-  }
-  return old_value;
-}
-
-kmp_int64 __kmp_test_then_add64(volatile kmp_int64 *p, kmp_int64 d) {
-  kmp_int64 old_value, new_value;
-
-  old_value = TCR_8(*p);
-  new_value = old_value + d;
-
-  while (!KMP_COMPARE_AND_STORE_REL64(p, old_value, new_value)) {
-    KMP_CPU_PAUSE();
-    old_value = TCR_8(*p);
-    new_value = old_value + d;
-  }
-  return old_value;
-}
-#endif /* KMP_ARCH_X86 */
-
-kmp_uint64 __kmp_test_then_or64(volatile kmp_uint64 *p, kmp_uint64 d) {
-  kmp_uint64 old_value, new_value;
-
-  old_value = TCR_8(*p);
-  new_value = old_value | d;
-  while (!KMP_COMPARE_AND_STORE_REL64(p, old_value, new_value)) {
-    KMP_CPU_PAUSE();
-    old_value = TCR_8(*p);
-    new_value = old_value | d;
-  }
-  return old_value;
-}
-
-kmp_uint64 __kmp_test_then_and64(volatile kmp_uint64 *p, kmp_uint64 d) {
-  kmp_uint64 old_value, new_value;
-
-  old_value = TCR_8(*p);
-  new_value = old_value & d;
-  while (!KMP_COMPARE_AND_STORE_REL64(p, old_value, new_value)) {
-    KMP_CPU_PAUSE();
-    old_value = TCR_8(*p);
-    new_value = old_value & d;
-  }
-  return old_value;
-}
-
-#endif /* (KMP_ARCH_X86 || KMP_ARCH_X86_64) && (! KMP_ASM_INTRINS) */
-
 void __kmp_terminate_thread(int gtid) {
   int status;
   kmp_info_t *th = __kmp_threads[gtid];
@@ -446,7 +328,7 @@ void __kmp_terminate_thread(int gtid) {
   if (!th)
     return;
 
-#ifdef KMP_CANCEL_THREADS
+#if KMP_CANCEL_THREADS
   KA_TRACE(10, ("__kmp_terminate_thread: kill (%d)\n", gtid));
   status = pthread_cancel(th->th.th_info.ds.ds_thread);
   if (status != 0 && status != ESRCH) {
@@ -558,7 +440,7 @@ static void *__kmp_launch_worker(void *thr) {
   __kmp_affinity_bind_init_mask(gtid);
 #endif
 
-#ifdef KMP_CANCEL_THREADS
+#if KMP_CANCEL_THREADS
   status = pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, &old_type);
   KMP_CHECK_SYSFAIL("pthread_setcanceltype", status);
   // josh todo: isn't PTHREAD_CANCEL_ENABLE default for newly-created threads?
@@ -636,7 +518,7 @@ static void *__kmp_launch_monitor(void *thr) {
 
   __kmp_check_stack_overlap((kmp_info_t *)thr);
 
-#ifdef KMP_CANCEL_THREADS
+#if KMP_CANCEL_THREADS
   status = pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, &old_type);
   KMP_CHECK_SYSFAIL("pthread_setcanceltype", status);
   // josh todo: isn't PTHREAD_CANCEL_ENABLE default for newly-created threads?
@@ -1274,7 +1156,7 @@ void __kmp_remove_signals(void) {
 #endif // KMP_HANDLE_SIGNALS
 
 void __kmp_enable(int new_state) {
-#ifdef KMP_CANCEL_THREADS
+#if KMP_CANCEL_THREADS
   int status, old_state;
   status = pthread_setcancelstate(new_state, &old_state);
   KMP_CHECK_SYSFAIL("pthread_setcancelstate", status);
@@ -1283,7 +1165,7 @@ void __kmp_enable(int new_state) {
 }
 
 void __kmp_disable(int *old_state) {
-#ifdef KMP_CANCEL_THREADS
+#if KMP_CANCEL_THREADS
   int status;
   status = pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, old_state);
   KMP_CHECK_SYSFAIL("pthread_setcancelstate", status);

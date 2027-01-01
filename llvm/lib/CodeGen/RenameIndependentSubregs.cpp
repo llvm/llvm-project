@@ -31,6 +31,7 @@
 #include "PHIEliminationUtils.h"
 #include "llvm/CodeGen/LiveInterval.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -109,6 +110,10 @@ public:
     AU.addRequired<SlotIndexesWrapperPass>();
     AU.addPreserved<SlotIndexesWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoPHIs();
   }
 };
 
@@ -337,6 +342,7 @@ void RenameIndependentSubregs::computeMainRangesFixFlags(
     // There must be a def (or live-in) before every use. Splitting vregs may
     // violate this principle as the splitted vreg may not have a definition on
     // every path. Fix this by creating IMPLICIT_DEF instruction as necessary.
+    bool NeedsUnusedSubrange = UnusedMask.any();
     for (const LiveInterval::SubRange &SR : LI.subranges()) {
       // Search for "PHI" value numbers in the subranges. We must find a live
       // value in each predecessor block, add an IMPLICIT_DEF where it is
@@ -365,10 +371,15 @@ void RenameIndependentSubregs::computeMainRangesFixFlags(
             VNInfo *SRVNI = SR.getNextValue(RegDefIdx, Allocator);
             SR.addSegment(LiveRange::Segment(RegDefIdx, PredEnd, SRVNI));
           }
-          if (!UnusedMask.none()) {
+          if (NeedsUnusedSubrange) {
             LiveInterval::SubRange *SR =
                 LI.createSubRange(Allocator, UnusedMask);
             SR->createDeadDef(RegDefIdx, Allocator);
+            // We only need to create a new subrange once, otherwise we end up
+            // with duplicate sub ranges for the unused lanes. The following
+            // iterations will attach their segment to this new subrange in the
+            // loop above.
+            NeedsUnusedSubrange = false;
           }
         }
       }
@@ -409,6 +420,7 @@ void RenameIndependentSubregs::computeMainRangesFixFlags(
 PreservedAnalyses
 RenameIndependentSubregsPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   auto &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
   if (!RenameIndependentSubregs(&LIS).run(MF))
     return PreservedAnalyses::all();

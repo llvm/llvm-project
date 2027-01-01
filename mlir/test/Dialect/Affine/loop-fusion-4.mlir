@@ -248,7 +248,7 @@ module {
       tensor.yield %cst_f32 : f32
     } : tensor<1x32x32x8xf32> to tensor<1x40x8229x8xf32>
     %1 = bufferization.to_buffer %padded : tensor<1x40x8229x8xf32> to memref<1x40x8229x8xf32>
-    %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<1x32x32x8xf32>
+    %alloc_0 = memref.alloc() alignment = 64 : memref<1x32x32x8xf32>
     affine.for %arg1 = 0 to 1 {
       affine.for %arg2 = 0 to 32 {
         affine.for %arg3 = 0 to 32 {
@@ -267,7 +267,7 @@ module {
         }
       }
     }
-    %alloc_1 = memref.alloc() {alignment = 64 : i64} : memref<1x32x32x8xf32>
+    %alloc_1 = memref.alloc() alignment = 64 : memref<1x32x32x8xf32>
     affine.for %arg1 = 0 to 1 {
       affine.for %arg2 = 0 to 32 {
         affine.for %arg3 = 0 to 32 {
@@ -368,12 +368,12 @@ func.func @same_memref_load_multiple_stores(%producer : memref<32xf32>, %produce
 
 // PRODUCER-CONSUMER-MAXIMAL-LABEL: func @memref_index_type
 func.func @memref_index_type() {
-  %0 = llvm.mlir.constant(2 : index) : i64
-  %2 = llvm.mlir.constant(0 : index) : i64
+  %0 = llvm.mlir.constant(2 : i64) : i64
+  %2 = llvm.mlir.constant(0 : i64) : i64
   %3 = builtin.unrealized_conversion_cast %2 : i64 to index
-  %alloc = memref.alloc() {alignment = 64 : i64} : memref<8x18xf32>
-  %alloc_1 = memref.alloc() {alignment = 64 : i64} : memref<3xf32>
-  %alloc_2 = memref.alloc() {alignment = 64 : i64} : memref<3xindex>
+  %alloc = memref.alloc() alignment = 64 : memref<8x18xf32>
+  %alloc_1 = memref.alloc() alignment = 64 : memref<3xf32>
+  %alloc_2 = memref.alloc() alignment = 64 : memref<3xindex>
   affine.for %arg3 = 0 to 3 {
     %4 = affine.load %alloc_2[%arg3] : memref<3xindex>
     %5 = builtin.unrealized_conversion_cast %4 : index to i64
@@ -562,9 +562,9 @@ func.func @zero_tolerance(%arg0: memref<65536xcomplex<f64>>, %arg1: memref<30x13
   %cst = arith.constant 0.000000e+00 : f64
   %cst_0 = arith.constant 0x4320000000380004 : f64
   %cst_1 = arith.constant 5.000000e-01 : f64
-  %0 = memref.alloc() {alignment = 128 : i64} : memref<30x131072xi64>
-  %1 = memref.alloc() {alignment = 128 : i64} : memref<131072xi1>
-  %2 = memref.alloc() {alignment = 128 : i64} : memref<131072xi128>
+  %0 = memref.alloc() alignment = 128 : memref<30x131072xi64>
+  %1 = memref.alloc() alignment = 128 : memref<131072xi1>
+  %2 = memref.alloc() alignment = 128 : memref<131072xi128>
   // This nest nest shouldn't be fused in when a zero tolerance is specified.
   // ZERO-TOLERANCE: affine.for %{{.*}} = 0 to 131072
   affine.for %arg2 = 0 to 131072 {
@@ -679,7 +679,7 @@ module {
     %cst_0 = arith.constant 2.606200e+03 : f32
     %cst_1 = arith.constant 3.224000e+03 : f32
     %cst_2 = arith.constant 0.000000e+00 : f32
-    %alloc = memref.alloc() {alignment = 64 : i64} : memref<3x7x5x6xf32>
+    %alloc = memref.alloc() alignment = 64 : memref<3x7x5x6xf32>
     affine.for %arg0 = 0 to 3 {
       affine.for %arg1 = 0 to 7 {
         affine.for %arg2 = 0 to 5 {
@@ -689,10 +689,10 @@ module {
         }
       }
     }
-    %alloc_3 = memref.alloc() {alignment = 64 : i64} : memref<3x10x7x6xf32>
+    %alloc_3 = memref.alloc() alignment = 64 : memref<3x10x7x6xf32>
     %subview = memref.subview %alloc_3[0, 2, 1, 0] [3, 7, 5, 6] [1, 1, 1, 1] : memref<3x10x7x6xf32> to memref<3x7x5x6xf32, strided<[420, 42, 6, 1], offset: 90>>
     memref.copy %alloc, %subview : memref<3x7x5x6xf32> to memref<3x7x5x6xf32, strided<[420, 42, 6, 1], offset: 90>>
-    %alloc_4 = memref.alloc() {alignment = 64 : i64} : memref<3x10x3x6x1xf32>
+    %alloc_4 = memref.alloc() alignment = 64 : memref<3x10x3x6x1xf32>
     affine.for %arg0 = 0 to 3 {
       affine.for %arg1 = 0 to 10 {
         affine.for %arg2 = 0 to 3 {
@@ -725,7 +725,7 @@ module {
         }
       }
     }
-    %alloc_5 = memref.alloc() {alignment = 64 : i64} : memref<3x10x3x6xf32>
+    %alloc_5 = memref.alloc() alignment = 64 : memref<3x10x3x6xf32>
     %expand_shape = memref.expand_shape %alloc_5 [[0], [1], [2], [3, 4]] output_shape [3, 10, 3, 6, 1] : memref<3x10x3x6xf32> into memref<3x10x3x6x1xf32>
     affine.for %arg0 = 0 to 3 {
       affine.for %arg1 = 0 to 10 {
@@ -883,4 +883,134 @@ func.func @high_trip_count(%arg0: memref<1024x4096xf32>, %arg1: memref<8192x4096
     }
   }
   return %alloc : memref<1024x8192xf32>
+}
+
+// -----
+
+// Exercises fix for crash reported at https://github.com/llvm/llvm-project/issues/149507.
+
+// PRODUCER-CONSUMER-LABEL: func @load_linearized_index
+// PRODUCER-CONSUMER:          affine.linearize_index
+func.func @load_linearized_index() {
+  %0 = memref.alloc() : memref<128xi8>
+  %2 = arith.constant 1 : i8
+  affine.for %i0 = 0 to 128 {
+    %3 = affine.linearize_index [%i0] by (1) : index
+    affine.store %2, %0[%3] : memref<128xi8>
+  }
+  affine.for %i0 = 0 to 128 {
+    %3 = affine.linearize_index [%i0] by (1) : index
+    %4 = affine.load %0[%3] : memref<128xi8>
+  }
+  return
+}
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/240162. Fusing
+// the first loop nest into the second one privatizes %a and erases the
+// affine.prefetch on it.
+
+// ALL-LABEL: func @f(
+// ALL:      %[[A:.*]] = memref.alloc() : memref<1xf32>
+// ALL:      affine.for
+// ALL-NEXT:   affine.store %{{.*}}, %[[A]][0]
+// ALL-NEXT:   affine.prefetch %[[A]][0], write
+// ALL-NEXT:   affine.load %[[A]][0]
+// ALL-NEXT:   affine.store
+// ALL-NEXT: }
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.for
+// ALL-NEXT:     affine.load
+// ALL-NEXT:   }
+// ALL-NEXT: }
+func.func @f(%v: f32) {
+  %a = memref.alloc() : memref<2xf32>
+  %b = memref.alloc() : memref<1x2xf32>
+  affine.for %i = 0 to 2 {
+    affine.store %v, %a[%i] : memref<2xf32>
+  }
+  affine.for %j = 0 to 2 {
+    affine.prefetch %a[%j], write, locality<0>, data : memref<2xf32>
+    %x = affine.load %a[%j] : memref<2xf32>
+    affine.store %x, %b[0, %j] : memref<1x2xf32>
+  }
+  affine.for %k = 0 to 2 {
+    affine.for %l = 0 to 2 {
+      %y = affine.load %b[0, %l] : memref<1x2xf32>
+    }
+  }
+  return
+}
+
+// -----
+
+// Exercises fix for crash reported at https://github.com/llvm/llvm-project/issues/256976.
+// Loop nests under an affine.parallel op aren't fused.
+
+// ALL-LABEL: func @nests_under_affine_parallel
+// ALL:         affine.parallel
+// ALL-NEXT:      affine.for
+// ALL-NEXT:        affine.load
+// ALL-NEXT:        affine.store
+// ALL-NEXT:      }
+// ALL-NEXT:      affine.for
+// ALL-NEXT:        affine.load
+// ALL-NEXT:        affine.store
+// ALL-NEXT:      }
+// ALL-NEXT:    }
+func.func @nests_under_affine_parallel(%A: memref<4x4xf32>, %B: memref<4x4xf32>) {
+  affine.parallel (%i) = (0) to (4) {
+    affine.for %j = 0 to 4 {
+      %v = affine.load %A[%i, %j] : memref<4x4xf32>
+      affine.store %v, %B[%i, %j] : memref<4x4xf32>
+    }
+    affine.for %j = 0 to 4 {
+      %v = affine.load %B[%i, %j] : memref<4x4xf32>
+      affine.store %v, %A[%i, %j] : memref<4x4xf32>
+    }
+  }
+  return
+}
+
+// Exercises fix for crash reported at https://github.com/llvm/llvm-project/issues/241120.
+
+// PRODUCER-CONSUMER-LABEL: func @producer_store_under_affine_parallel
+// PRODUCER-CONSUMER:         affine.for
+// PRODUCER-CONSUMER-NEXT:      affine.for
+// PRODUCER-CONSUMER:             affine.parallel
+// PRODUCER-CONSUMER-NEXT:          affine.load
+// PRODUCER-CONSUMER-NEXT:          affine.store
+// PRODUCER-CONSUMER-NEXT:        }
+// PRODUCER-CONSUMER-NEXT:        affine.store
+// PRODUCER-CONSUMER-NEXT:      }
+// PRODUCER-CONSUMER-NEXT:    }
+// PRODUCER-CONSUMER-NEXT:    affine.for
+// PRODUCER-CONSUMER-NEXT:      affine.for
+// PRODUCER-CONSUMER-NEXT:        affine.for
+// PRODUCER-CONSUMER-NEXT:          affine.load
+#map = affine_map<(d0) -> (d0)>
+#map1 = affine_map<(d0) -> (d0 + 1)>
+func.func @producer_store_under_affine_parallel() {
+  %alloc = memref.alloc() : memref<2xf32>
+  %cst = arith.constant 6.000000e-01 : f32
+  affine.for %i = 0 to 1 {
+    affine.for %j = #map(%i) to #map1(%i) {
+      %c0 = arith.constant 0 : index
+      %dim = memref.dim %alloc, %c0 : memref<2xf32>
+      affine.parallel (%p) = (0) to (%dim mod 5 + 4) step (2) {
+        %5 = affine.load %alloc[%p] : memref<2xf32>
+        affine.store %5, %alloc[%p] : memref<2xf32>
+      }
+      affine.store %cst, %alloc[%j] : memref<2xf32>
+    }
+  }
+  affine.for %i = 0 to 4 {
+    affine.for %j = 0 to 1 {
+      affine.for %k = #map(%i) to #map1(%i) {
+        %1 = affine.load %alloc[%j] : memref<2xf32>
+      }
+    }
+  }
+  return
 }

@@ -10,12 +10,16 @@
 #include "Options.h"
 #include "ProfileGenerator.h"
 #include "llvm/ADT/SmallString.h"
-#include "llvm/DebugInfo/Symbolize/SymbolizableModule.h"
+#include "llvm/ProfileData/ETMTraceDecoder.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Process.h"
+#include "llvm/Support/Timer.h"
 #include "llvm/Support/ToolOutputFile.h"
+#include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Triple.h"
+#include <cctype>
 
 #define DEBUG_TYPE "perf-reader"
 
@@ -60,6 +64,19 @@ static cl::opt<int> CSProfMaxUnsymbolizedCtxDepth(
              "means no depth limit."),
     cl::cat(ProfGenCategory));
 
+cl::opt<bool> TimeProfGen("time-profgen", cl::desc("Time llvm-profgen phases"),
+                          cl::init(false), cl::cat(ProfGenCategory));
+
+static const char *TimerGroupName = "profgen";
+static const char *TimerGroupDesc = "llvm-profgen";
+
+static cl::opt<std::string> FilterBuildID(
+    "filter-build-id",
+    cl::desc("Override auto-detected build ID for filtering perfscript "
+             "addresses in [buildid:]addr format. When set, only addresses "
+             "with a matching build ID prefix are kept."),
+    cl::cat(ProfGenCategory));
+
 namespace sampleprof {
 
 void VirtualUnwinder::unwindCall(UnwindState &State) {
@@ -86,7 +103,7 @@ void VirtualUnwinder::unwindCall(UnwindState &State) {
   State.InstPtr.update(Source);
 }
 
-void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
+Error VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
   InstructionPointer &IP = State.InstPtr;
   uint64_t Target = State.getCurrentLBRTarget();
   uint64_t End = IP.Address;
@@ -97,7 +114,7 @@ void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
     // address then return back.  The call frame under the external frame
     // remains valid and can be unwound later, just skip recording this range.
     NumPairedExtAddr++;
-    return;
+    return Error::success();
   }
 
   if (End == ExternalAddr || Target == ExternalAddr) {
@@ -107,13 +124,13 @@ void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
     // state to invalid.
     NumUnpairedExtAddr++;
     State.setInvalid();
-    return;
+    return Error::success();
   }
 
   if (!isValidFallThroughRange(Target, End, Binary)) {
     // Skip unwinding the rest of LBR trace when a bogus range is seen.
     State.setInvalid();
-    return;
+    return Error::success();
   }
 
   if (Binary->usePseudoProbes()) {
@@ -142,8 +159,10 @@ void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
       uint64_t PrevIP = IP.Address;
       IP.backward();
       // Break into segments for implicit call/return due to inlining
-      bool SameInlinee = Binary->inlineContextEqual(PrevIP, IP.Address);
-      if (!SameInlinee) {
+      auto SameInlineeOrErr = Binary->inlineContextEqual(PrevIP, IP.Address);
+      if (!SameInlineeOrErr)
+        return SameInlineeOrErr.takeError();
+      if (!*SameInlineeOrErr) {
         State.switchToFrame(PrevIP);
         State.CurrentLeafFrame->recordRangeCount(PrevIP, End, Repeat);
         End = IP.Address;
@@ -154,6 +173,7 @@ void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
     State.switchToFrame(IP.Address);
     State.CurrentLeafFrame->recordRangeCount(IP.Address, End, Repeat);
   }
+  return Error::success();
 }
 
 void VirtualUnwinder::unwindReturn(UnwindState &State) {
@@ -173,14 +193,17 @@ void VirtualUnwinder::unwindBranch(UnwindState &State) {
   State.InstPtr.update(Source);
 }
 
-std::shared_ptr<StringBasedCtxKey> FrameStack::getContextKey() {
+Expected<std::shared_ptr<StringBasedCtxKey>> FrameStack::getContextKey() {
   std::shared_ptr<StringBasedCtxKey> KeyStr =
       std::make_shared<StringBasedCtxKey>();
-  KeyStr->Context = Binary->getExpandedContext(Stack, KeyStr->WasLeafInlined);
+  auto ContextOrErr = Binary->getExpandedContext(Stack, KeyStr->WasLeafInlined);
+  if (!ContextOrErr)
+    return ContextOrErr.takeError();
+  KeyStr->Context = std::move(*ContextOrErr);
   return KeyStr;
 }
 
-std::shared_ptr<AddrBasedCtxKey> AddressStack::getContextKey() {
+Expected<std::shared_ptr<AddrBasedCtxKey>> AddressStack::getContextKey() {
   std::shared_ptr<AddrBasedCtxKey> KeyStr = std::make_shared<AddrBasedCtxKey>();
   KeyStr->Context = Stack;
   CSProfileGenerator::compressRecursionContext<uint64_t>(KeyStr->Context);
@@ -201,25 +224,29 @@ std::shared_ptr<AddrBasedCtxKey> AddressStack::getContextKey() {
 }
 
 template <typename T>
-void VirtualUnwinder::collectSamplesFromFrame(UnwindState::ProfiledFrame *Cur,
-                                              T &Stack) {
+Error VirtualUnwinder::collectSamplesFromFrame(UnwindState::ProfiledFrame *Cur,
+                                               T &Stack) {
   if (Cur->RangeSamples.empty() && Cur->BranchSamples.empty())
-    return;
+    return Error::success();
 
-  std::shared_ptr<ContextKey> Key = Stack.getContextKey();
+  auto KeyOrErr = Stack.getContextKey();
+  if (!KeyOrErr)
+    return KeyOrErr.takeError();
+  std::shared_ptr<ContextKey> Key = std::move(*KeyOrErr);
   if (Key == nullptr)
-    return;
-  auto Ret = CtxCounterMap->emplace(Hashable<ContextKey>(Key), SampleCounter());
+    return Error::success();
+  auto Ret = CtxCounterMap->try_emplace(Hashable<ContextKey>(Key));
   SampleCounter &SCounter = Ret.first->second;
   for (auto &I : Cur->RangeSamples)
     SCounter.recordRangeCount(std::get<0>(I), std::get<1>(I), std::get<2>(I));
 
   for (auto &I : Cur->BranchSamples)
     SCounter.recordBranchCount(std::get<0>(I), std::get<1>(I), std::get<2>(I));
+  return Error::success();
 }
 
 template <typename T>
-void VirtualUnwinder::collectSamplesFromFrameTrie(
+Error VirtualUnwinder::collectSamplesFromFrameTrie(
     UnwindState::ProfiledFrame *Cur, T &Stack) {
   if (!Cur->isDummyRoot()) {
     // Truncate the context for external frame since this isn't a real call
@@ -228,9 +255,12 @@ void VirtualUnwinder::collectSamplesFromFrameTrie(
       // Process truncated context
       // Start a new traversal ignoring its bottom context
       T EmptyStack(Binary);
-      collectSamplesFromFrame(Cur, EmptyStack);
+      if (Error E = collectSamplesFromFrame(Cur, EmptyStack))
+        return E;
       for (const auto &Item : Cur->Children) {
-        collectSamplesFromFrameTrie(Item.second.get(), EmptyStack);
+        if (Error E =
+                collectSamplesFromFrameTrie(Item.second.get(), EmptyStack))
+          return E;
       }
 
       // Keep note of untracked call site and deduplicate them
@@ -238,28 +268,30 @@ void VirtualUnwinder::collectSamplesFromFrameTrie(
       if (!Cur->isLeafFrame())
         UntrackedCallsites.insert(Cur->Address);
 
-      return;
+      return Error::success();
     }
   }
 
-  collectSamplesFromFrame(Cur, Stack);
+  if (Error E = collectSamplesFromFrame(Cur, Stack))
+    return E;
   // Process children frame
   for (const auto &Item : Cur->Children) {
-    collectSamplesFromFrameTrie(Item.second.get(), Stack);
+    if (Error E = collectSamplesFromFrameTrie(Item.second.get(), Stack))
+      return E;
   }
   // Recover the call stack
   Stack.popFrame();
+  return Error::success();
 }
 
-void VirtualUnwinder::collectSamplesFromFrameTrie(
+Error VirtualUnwinder::collectSamplesFromFrameTrie(
     UnwindState::ProfiledFrame *Cur) {
   if (Binary->usePseudoProbes()) {
     AddressStack Stack(Binary);
-    collectSamplesFromFrameTrie<AddressStack>(Cur, Stack);
-  } else {
-    FrameStack Stack(Binary);
-    collectSamplesFromFrameTrie<FrameStack>(Cur, Stack);
+    return collectSamplesFromFrameTrie<AddressStack>(Cur, Stack);
   }
+  FrameStack Stack(Binary);
+  return collectSamplesFromFrameTrie<FrameStack>(Cur, Stack);
 }
 
 void VirtualUnwinder::recordBranchCount(const LBREntry &Branch,
@@ -286,14 +318,9 @@ void VirtualUnwinder::recordBranchCount(const LBREntry &Branch,
   }
 }
 
-bool VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
+Error VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
   // Capture initial state as starting point for unwinding.
   UnwindState State(Sample, Binary);
-
-  // Sanity check - making sure leaf of LBR aligns with leaf of stack sample
-  // Stack sample sometimes can be unreliable, so filter out bogus ones.
-  if (!State.validateInitialState())
-    return false;
 
   NumTotalBranches += State.LBRStack.size();
   // Now process the LBR samples in parrallel with stack sample
@@ -306,7 +333,8 @@ bool VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
     if (!State.IsLastLBR()) {
       // Unwind implicit calls/returns from inlining, along the linear path,
       // break into smaller sub section each with its own calling context.
-      unwindLinear(State, Repeat);
+      if (Error E = unwindLinear(State, Repeat))
+        return E;
     }
 
     // Save the LBR branch before it gets unwound.
@@ -338,43 +366,48 @@ bool VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
     recordBranchCount(Branch, State, Repeat);
   }
   // As samples are aggregated on trie, record them into counter map
-  collectSamplesFromFrameTrie(State.getDummyRootPtr());
-
-  return true;
+  return collectSamplesFromFrameTrie(State.getDummyRootPtr());
 }
 
-std::unique_ptr<PerfReaderBase>
-PerfReaderBase::create(ProfiledBinary *Binary, PerfInputFile &PerfInput,
+Expected<std::unique_ptr<PerfReaderBase>>
+PerfReaderBase::create(ProfiledBinary *Binary, InputFile &Input,
                        std::optional<int32_t> PIDFilter) {
   std::unique_ptr<PerfReaderBase> PerfReader;
 
-  if (PerfInput.Format == PerfFormat::UnsymbolizedProfile) {
+  if (Input.Format == InputFormat::UnsymbolizedProfile) {
     PerfReader.reset(
-        new UnsymbolizedProfileReader(Binary, PerfInput.InputFile));
-    return PerfReader;
+        new UnsymbolizedProfileReader(Binary, Input.InputFilePath));
+    return std::move(PerfReader);
   }
 
   // For perf data input, we need to convert them into perf script first.
   // If this is a kernel perf file, there is no need for retrieving PIDs.
-  if (PerfInput.Format == PerfFormat::PerfData)
-    PerfInput = PerfScriptReader::convertPerfDataToTrace(
-        Binary, Binary->isKernel(), PerfInput, PIDFilter);
-
-  assert((PerfInput.Format == PerfFormat::PerfScript) &&
-         "Should be a perfscript!");
-
-  PerfInput.Content =
-      PerfScriptReader::checkPerfScriptType(PerfInput.InputFile);
-  if (PerfInput.Content == PerfContent::LBRStack) {
-    PerfReader.reset(
-        new HybridPerfReader(Binary, PerfInput.InputFile, PIDFilter));
-  } else if (PerfInput.Content == PerfContent::LBR) {
-    PerfReader.reset(new LBRPerfReader(Binary, PerfInput.InputFile, PIDFilter));
-  } else {
-    exitWithError("Unsupported perfscript!");
+  if (Input.Format == InputFormat::PerfData) {
+    auto ConvertedOrErr = PerfScriptReader::convertPerfDataToTrace(
+        Binary, Binary->isKernel(), Input, PIDFilter);
+    if (!ConvertedOrErr)
+      return ConvertedOrErr.takeError();
+    Input = std::move(*ConvertedOrErr);
   }
 
-  return PerfReader;
+  assert((Input.Format == InputFormat::PerfScript) &&
+         "Should be a perfscript!");
+
+  auto ContentOrErr =
+      PerfScriptReader::checkPerfScriptType(Input.InputFilePath);
+  if (!ContentOrErr)
+    return ContentOrErr.takeError();
+  Input.Content = *ContentOrErr;
+  if (Input.Content == PerfContent::LBRStack) {
+    PerfReader.reset(
+        new HybridPerfReader(Binary, Input.InputFilePath, PIDFilter));
+  } else if (Input.Content == PerfContent::LBR) {
+    PerfReader.reset(new LBRPerfReader(Binary, Input.InputFilePath, PIDFilter));
+  } else {
+    return makeProfgenError("Unsupported perfscript!");
+  }
+
+  return std::move(PerfReader);
 }
 
 Error PerfReaderBase::parseDataAccessPerfTraces(
@@ -435,30 +468,32 @@ Error PerfReaderBase::parseDataAccessPerfTraces(
       // Out of all the memory access events, the vtable accesses are used to
       // construct type profiles. We assume that this is under the Itanium
       // C++ ABI so we can use `_ZTV` prefix to identify vtable.
-      StringRef DataSymbol = Binary->symbolizeDataAddress(
+      auto DataSymbolOrErr = Binary->symbolizeDataAddress(
           Binary->CanonicalizeNonTextAddress(DataAddress));
+      if (!DataSymbolOrErr)
+        return DataSymbolOrErr.takeError();
+      StringRef DataSymbol = *DataSymbolOrErr;
       if (DataSymbol.starts_with("_ZTV")) {
         uint64_t IP = 0;
         Fields[2].getAsInteger(16, IP);
-        Counter.recordDataAccessCount(Binary->canonicalizeVirtualAddress(IP),
-                                      DataSymbol, 1);
+        Counter.recordVTableAccessCount(Binary->canonicalizeVirtualAddress(IP),
+                                        DataSymbol, 1);
       }
     }
   }
   return Error::success();
 }
 
-PerfInputFile
+Expected<InputFile>
 PerfScriptReader::convertPerfDataToTrace(ProfiledBinary *Binary, bool SkipPID,
-                                         PerfInputFile &File,
+                                         InputFile &File,
                                          std::optional<int32_t> PIDFilter) {
-  StringRef PerfData = File.InputFile;
+  StringRef PerfData = File.InputFilePath;
   // Run perf script to retrieve PIDs matching binary we're interested in.
   auto PerfExecutable = sys::Process::FindInEnvPath("PATH", "perf");
-  if (!PerfExecutable) {
-    exitWithError("Perf not found.");
-  }
-  std::string PerfPath = *PerfExecutable;
+  if (!PerfExecutable)
+    return makeProfgenError("Perf not found.");
+  std::string PerfExecutablePath = *PerfExecutable;
   SmallString<128> PerfTraceFile;
   sys::fs::createUniquePath("perf-script-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%.tmp",
                             PerfTraceFile, /*MakeAbsolute=*/true);
@@ -469,21 +504,66 @@ PerfScriptReader::convertPerfDataToTrace(ProfiledBinary *Binary, bool SkipPID,
   PerfScriptReader::TempFileCleanups.emplace_back(PerfTraceFile);
   PerfScriptReader::TempFileCleanups.emplace_back(ErrorFile);
 
+  auto RunPerfScript = [&](ArrayRef<StringRef> Args) -> Error {
+    // ExecuteAndWait does not truncate redirected output files on Unix. Remove
+    // both files so a shorter invocation cannot retain output from the
+    // previous perf script invocation.
+    for (StringRef Path : {StringRef(PerfTraceFile), StringRef(ErrorFile)}) {
+      if (std::error_code EC = sys::fs::remove(Path))
+        return makeProfgenError(EC, Path);
+    }
+
+    std::string ExecutionError;
+    bool ExecutionFailed = false;
+    int ExitCode =
+        sys::ExecuteAndWait(PerfExecutablePath, Args, std::nullopt, Redirects,
+                            /*SecondsToWait=*/0, /*MemoryLimit=*/0,
+                            &ExecutionError, &ExecutionFailed);
+    if (!ExecutionFailed && ExitCode == 0)
+      return Error::success();
+
+    std::string Message;
+    raw_string_ostream OS(Message);
+    if (ExecutionFailed || ExitCode == -1)
+      OS << "Failed to execute perf script";
+    else if (ExitCode == -2)
+      OS << "Perf script terminated abnormally";
+    else
+      OS << "Perf script failed with exit code " << ExitCode;
+    if (!ExecutionError.empty())
+      OS << ": " << ExecutionError;
+
+    if (auto ErrorBuffer = MemoryBuffer::getFile(ErrorFile)) {
+      StringRef Stderr = ErrorBuffer.get()->getBuffer().trim();
+      if (!Stderr.empty())
+        OS << "\n" << Stderr;
+    }
+    return makeProfgenError(OS.str());
+  };
+
   std::string PIDs;
   if (!SkipPID) {
-    StringRef ScriptMMapArgs[] = {PerfPath, "script",   "--show-mmap-events",
-                                  "-F",     "comm,pid", "-i",
+    StringRef ScriptMMapArgs[] = {PerfExecutablePath,
+                                  "script",
+                                  "--show-mmap-events",
+                                  "-F",
+                                  "comm,pid",
+                                  "-i",
                                   PerfData};
-    sys::ExecuteAndWait(PerfPath, ScriptMMapArgs, std::nullopt, Redirects);
+    if (Error E = RunPerfScript(ScriptMMapArgs))
+      return E;
 
     // Collect the PIDs
-    TraceStream TraceIt(PerfTraceFile);
-    std::unordered_set<int32_t> PIDSet;
+    auto TraceOrErr = TraceStream::create(PerfTraceFile);
+    if (!TraceOrErr)
+      return TraceOrErr.takeError();
+    TraceStream &TraceIt = *TraceOrErr;
+    DenseSet<int32_t> PIDSet;
     while (!TraceIt.isAtEoF()) {
       MMapEvent MMap;
       if (isMMapEvent(TraceIt.getCurrentLine()) &&
           extractMMapEventForBinary(Binary, TraceIt.getCurrentLine(), MMap)) {
-        auto It = PIDSet.emplace(MMap.PID);
+        auto It = PIDSet.insert(MMap.PID);
         if (It.second && (!PIDFilter || MMap.PID == *PIDFilter)) {
           if (!PIDs.empty()) {
             PIDs.append(",");
@@ -494,14 +574,13 @@ PerfScriptReader::convertPerfDataToTrace(ProfiledBinary *Binary, bool SkipPID,
       TraceIt.advance();
     }
 
-    if (PIDs.empty()) {
-      exitWithError("No relevant mmap event is found in perf data.");
-    }
+    if (PIDs.empty())
+      return makeProfgenError("No relevant mmap event is found in perf data.");
   }
 
   // Run perf script again to retrieve events for PIDs collected above
   SmallVector<StringRef, 8> ScriptSampleArgs;
-  ScriptSampleArgs.push_back(PerfPath);
+  ScriptSampleArgs.push_back(PerfExecutablePath);
   ScriptSampleArgs.push_back("script");
   ScriptSampleArgs.push_back("--show-mmap-events");
   ScriptSampleArgs.push_back("-F");
@@ -512,10 +591,11 @@ PerfScriptReader::convertPerfDataToTrace(ProfiledBinary *Binary, bool SkipPID,
     ScriptSampleArgs.push_back("--pid");
     ScriptSampleArgs.push_back(PIDs);
   }
-  sys::ExecuteAndWait(PerfPath, ScriptSampleArgs, std::nullopt, Redirects);
+  if (Error E = RunPerfScript(ScriptSampleArgs))
+    return E;
 
-  return {std::string(PerfTraceFile), PerfFormat::PerfScript,
-          PerfContent::UnknownContent};
+  return InputFile{std::string(PerfTraceFile), InputFormat::PerfScript,
+                   PerfContent::UnknownContent};
 }
 
 static StringRef filename(StringRef Path, bool UseBackSlash) {
@@ -525,63 +605,80 @@ static StringRef filename(StringRef Path, bool UseBackSlash) {
   StringRef FileName = llvm::sys::path::filename(Path, PathStyle);
 
   // In case this file use \r\n as newline.
-  if (UseBackSlash && FileName.back() == '\r')
+  if (UseBackSlash && !FileName.empty() && FileName.back() == '\r')
     return FileName.drop_back();
 
   return FileName;
 }
 
-void PerfScriptReader::updateBinaryAddress(const MMapEvent &Event) {
+Error PerfScriptReader::updateBinaryAddress(const MMapEvent &Event) {
   // Drop the event which doesn't belong to user-provided binary
   StringRef BinaryName = filename(Event.BinaryPath, Binary->isCOFF());
   bool IsKernel = Binary->isKernel();
   if (!IsKernel && Binary->getName() != BinaryName)
-    return;
+    return Error::success();
   if (IsKernel && !Binary->isKernelImageName(BinaryName))
-    return;
+    return Error::success();
 
   // Drop the event if process does not match pid filter
   if (PIDFilter && Event.PID != *PIDFilter)
-    return;
+    return Error::success();
 
-  // Drop the event if its image is loaded at the same address
-  if (Event.Address == Binary->getBaseAddress()) {
-    Binary->setIsLoadedByMMap(true);
-    return;
-  }
+  Binary->addMMapRange(Event.Address, Event.Size);
 
-  if (IsKernel || Event.Offset == Binary->getTextSegmentOffset()) {
+  // Check if the FileOffset falls within the [Event.Offset, Event.Offset +
+  // Event.Size) range.
+  auto MMapContainsFileOffset = [&](uint64_t FileOffset) {
+    return Event.Offset <= FileOffset &&
+           (FileOffset - Event.Offset) < Event.Size;
+  };
+
+  if (IsKernel || MMapContainsFileOffset(Binary->getTextSegmentOffset())) {
+    // For ELF, subtract the file offset to get the runtime address
+    // corresponding to file offset zero. Kernel mmap events report the text
+    // address as Event.Offset, so use the text segment offset from the ELF
+    // instead.
+    const uint64_t RuntimeBaseAddress =
+        Binary->isCOFF()
+            ? Event.Address
+            : Event.Address -
+                  (IsKernel ? Binary->getTextSegmentOffset() : Event.Offset);
     // A binary image could be unloaded and then reloaded at different
     // place, so update binary load address.
     // Only update for the first executable segment and assume all other
     // segments are loaded at consecutive memory addresses, which is the case on
     // X64.
-    Binary->setBaseAddress(Event.Address);
+    Binary->setBaseAddress(RuntimeBaseAddress);
     Binary->setIsLoadedByMMap(true);
   } else {
     // Verify segments are loaded consecutively.
     const auto &Offsets = Binary->getTextSegmentOffsets();
-    auto It = llvm::lower_bound(Offsets, Event.Offset);
-    if (It != Offsets.end() && *It == Event.Offset) {
-      // The event is for loading a separate executable segment.
-      auto I = std::distance(Offsets.begin(), It);
+    auto IsContiguousMMapForSegment = [&](auto SegmentIt, uint64_t FileOffset,
+                                          uint64_t RuntimeAddress) {
+      auto I = std::distance(Offsets.begin(), SegmentIt);
       const auto &PreferredAddrs = Binary->getPreferredTextSegmentAddresses();
-      if (PreferredAddrs[I] - Binary->getPreferredBaseAddress() !=
-          Event.Address - Binary->getBaseAddress())
-        exitWithError("Executable segments not loaded consecutively");
+      return PreferredAddrs[I] + (FileOffset - *SegmentIt) ==
+             Binary->canonicalizeVirtualAddress(RuntimeAddress);
+    };
+
+    auto It = llvm::lower_bound(Offsets, Event.Offset);
+    if (It != Offsets.end() && MMapContainsFileOffset(*It)) {
+      // The event is for loading a separate executable segment.
+      uint64_t RuntimeSegmentAddress = Event.Address + (*It - Event.Offset);
+      if (!IsContiguousMMapForSegment(It, *It, RuntimeSegmentAddress))
+        return makeProfgenError("Executable segments not loaded consecutively");
     } else {
       if (It == Offsets.begin())
-        exitWithError("File offset not found");
-      else {
-        // Find the segment the event falls in. A large segment could be loaded
-        // via multiple mmap calls with consecutive memory addresses.
-        --It;
-        assert(*It < Event.Offset);
-        if (Event.Offset - *It != Event.Address - Binary->getBaseAddress())
-          exitWithError("Segment not loaded by consecutive mmaps");
-      }
+        return makeProfgenError("File offset not found");
+      // Find the segment the event falls in. A large segment could be loaded
+      // via multiple mmap calls with consecutive memory addresses.
+      --It;
+      assert(*It < Event.Offset);
+      if (!IsContiguousMMapForSegment(It, Event.Offset, Event.Address))
+        return makeProfgenError("Segment not loaded by consecutive mmaps");
     }
   }
+  return Error::success();
 }
 
 static std::string getContextKeyStr(ContextKey *K,
@@ -610,11 +707,14 @@ static std::string getContextKeyStr(ContextKey *K,
   }
 }
 
-void HybridPerfReader::unwindSamples() {
+Error HybridPerfReader::unwindSamples() {
+  NamedRegionTimer T("unwind", "Unwind samples", TimerGroupName, TimerGroupDesc,
+                     TimeProfGen);
   VirtualUnwinder Unwinder(&SampleCounters, Binary);
   for (const auto &Item : AggregatedSamples) {
     const PerfSample *Sample = Item.first.getPtr();
-    Unwinder.unwind(Sample, Item.second);
+    if (Error E = Unwinder.unwind(Sample, Item.second))
+      return E;
   }
 
   // Warn about untracked frames due to missing probes.
@@ -652,6 +752,48 @@ void HybridPerfReader::unwindSamples() {
                      Unwinder.NumExtCallBranch,
                      "of artificial call branches but doesn't have an external "
                      "frame to match.");
+
+  emitWarningSummary(NumBogusTrace, NumTotalHybridSample,
+                     "of hybrid samples had a callchain leaf that disagreed "
+                     "with the newest LBR target (bogus trace).");
+  if (NumBogusTrace * 100 > NumTotalHybridSample)
+    WithColor::warning() << "Bogus trace rate exceeds 1%: the profile has high "
+                            "sample skid and may not be suitable for "
+                            "optimization.\n";
+  return Error::success();
+}
+
+/// Parse a hex address from \p Str.
+/// Parse an optional [buildid:] prefix into \p BuildID.
+static bool parseAddress(StringRef Str, uint64_t &Addr, bool HasPrefix,
+                         StringRef &BuildID) {
+  Str = Str.take_while([](char C) { return !isspace(C); });
+  size_t ColonPos = Str.find(':');
+  if (ColonPos != StringRef::npos) {
+    BuildID = Str.substr(0, ColonPos);
+    Str = Str.substr(ColonPos + 1);
+  }
+  if (Str.consume_front("0x") != HasPrefix)
+    return true;
+  return Str.getAsInteger(16, Addr);
+}
+
+/// Return the build ID to use for filtering perfscript addresses.
+/// If --filter-build-id is specified, use it as an override (with a warning
+/// if it doesn't match the binary's auto-detected build ID).
+/// Otherwise, use the auto-detected value from the binary.
+static StringRef getFilterBuildID(const ProfiledBinary *Binary) {
+  StringRef BinaryBuildID = Binary->getFilterBuildID();
+  if (FilterBuildID.getNumOccurrences() == 0)
+    return BinaryBuildID;
+  static bool Warned = false;
+  if (!Warned && !BinaryBuildID.empty() && FilterBuildID != BinaryBuildID) {
+    WithColor::warning() << "--filter-build-id=" << FilterBuildID
+                         << " does not match binary build ID " << BinaryBuildID
+                         << "\n";
+    Warned = true;
+  }
+  return FilterBuildID;
 }
 
 bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
@@ -671,8 +813,9 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
   // Skip the leading instruction pointer.
   size_t Index = 0;
   uint64_t LeadingAddr;
+  StringRef LeadingBuildID;
   if (!Records.empty() && !Records[0].contains('/')) {
-    if (Records[0].getAsInteger(16, LeadingAddr)) {
+    if (parseAddress(Records[0], LeadingAddr, false, LeadingBuildID)) {
       WarnInvalidLBR(TraceIt);
       TraceIt.advance();
       return false;
@@ -683,6 +826,7 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
   // Now extract LBR samples - note that we do not reverse the
   // LBR entry order so we can unwind the sample stack as we walk
   // through LBR entries.
+  StringRef BinaryBuildID = getFilterBuildID(Binary);
   while (Index < Records.size()) {
     auto &Token = Records[Index++];
     if (Token.size() == 0)
@@ -692,10 +836,12 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
     Token.split(Addresses, "/");
     uint64_t Src;
     uint64_t Dst;
+    StringRef SrcBuildID, DstBuildID;
 
     // Stop at broken LBR records.
-    if (Addresses.size() < 2 || Addresses[0].substr(2).getAsInteger(16, Src) ||
-        Addresses[1].substr(2).getAsInteger(16, Dst)) {
+    if (Addresses.size() < 2 ||
+        parseAddress(Addresses[0], Src, true, SrcBuildID) ||
+        parseAddress(Addresses[1], Dst, true, DstBuildID)) {
       WarnInvalidLBR(TraceIt);
       break;
     }
@@ -703,8 +849,12 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
     // Canonicalize to use preferred load address as base address.
     Src = Binary->canonicalizeVirtualAddress(Src);
     Dst = Binary->canonicalizeVirtualAddress(Dst);
-    bool SrcIsInternal = Binary->addressIsCode(Src);
-    bool DstIsInternal = Binary->addressIsCode(Dst);
+    bool SrcIsCode = Binary->addressIsCode(Src);
+    bool DstIsCode = Binary->addressIsCode(Dst);
+    checkLBREntry(Src, SrcBuildID, SrcIsCode, Dst, DstBuildID, DstIsCode);
+    // Filter by build ID.
+    bool SrcIsInternal = SrcBuildID == BinaryBuildID && SrcIsCode;
+    bool DstIsInternal = DstBuildID == BinaryBuildID && DstIsCode;
     if (!SrcIsInternal)
       Src = ExternalAddr;
     if (!DstIsInternal)
@@ -722,26 +872,30 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
 bool PerfScriptReader::extractCallstack(TraceStream &TraceIt,
                                         SmallVectorImpl<uint64_t> &CallStack) {
   // The raw format of call stack is like:
-  //            4005dc      # leaf frame
+  //            4005dc               # leaf frame (no buildid)
   //	          400634
-  //	          400684      # root frame
+  //	          deadbeef:400684      # root frame (with buildid prefix)
   // It's in bottom-up order with each frame in one line.
 
   // Extract stack frames from sample
-  while (!TraceIt.isAtEoF() && !TraceIt.getCurrentLine().starts_with(" 0x")) {
+  while (!TraceIt.isAtEoF() && !isLBRSample(TraceIt.getCurrentLine(), true)) {
     StringRef FrameStr = TraceIt.getCurrentLine().ltrim();
     uint64_t FrameAddr = 0;
-    if (FrameStr.getAsInteger(16, FrameAddr)) {
+    StringRef FrameBuildID;
+    if (parseAddress(FrameStr, FrameAddr, false, FrameBuildID)) {
       // We might parse a non-perf sample line like empty line and comments,
       // skip it
       TraceIt.advance();
       return false;
     }
+    // FrameBuildID points into the current line, so compare it before
+    // advancing.
+    bool BuildIDMatches = FrameBuildID == getFilterBuildID(Binary);
     TraceIt.advance();
 
     FrameAddr = Binary->canonicalizeVirtualAddress(FrameAddr);
     // Currently intermixed frame from different binaries is not supported.
-    if (!Binary->addressIsCode(FrameAddr)) {
+    if (!BuildIDMatches || !Binary->addressIsCode(FrameAddr)) {
       if (CallStack.empty())
         NumLeafExternalFrame++;
       // Push a special value(ExternalAddr) for the external frames so that
@@ -776,7 +930,7 @@ bool PerfScriptReader::extractCallstack(TraceStream &TraceIt,
   // Skip other unrelated line, find the next valid LBR line
   // Note that even for empty call stack, we should skip the address at the
   // bottom, otherwise the following pass may generate a truncated callstack
-  while (!TraceIt.isAtEoF() && !TraceIt.getCurrentLine().starts_with(" 0x")) {
+  while (!TraceIt.isAtEoF() && !isLBRSample(TraceIt.getCurrentLine(), true)) {
     TraceIt.advance();
   }
   // Filter out broken stack sample. We may not have complete frame info
@@ -804,7 +958,16 @@ void PerfScriptReader::warnIfMissingMMap() {
   }
 }
 
-void HybridPerfReader::parseSample(TraceStream &TraceIt, uint64_t Count) {
+// The unwinder requires that LBR tip belong to the leaf frame.
+// External addresses are not checked.
+static bool isValidTrace(ProfiledBinary *Binary, uint64_t StackLeaf,
+                         uint64_t LBRLeaf) {
+  if (StackLeaf == ExternalAddr || LBRLeaf == ExternalAddr)
+    return true;
+  return Binary->findFuncRange(LBRLeaf) == Binary->findFuncRange(StackLeaf);
+}
+
+Error HybridPerfReader::parseSample(TraceStream &TraceIt, uint64_t Count) {
   // The raw hybird sample started with call stack in FILO order and followed
   // intermediately by LBR sample
   // e.g.
@@ -821,19 +984,32 @@ void HybridPerfReader::parseSample(TraceStream &TraceIt, uint64_t Count) {
   // Parsing call stack and populate into PerfSample.CallStack
   if (!extractCallstack(TraceIt, Sample->CallStack)) {
     // Skip the next LBR line matched current call stack
-    if (!TraceIt.isAtEoF() && TraceIt.getCurrentLine().starts_with(" 0x"))
+    if (!TraceIt.isAtEoF() && isLBRSample(TraceIt.getCurrentLine(), true))
       TraceIt.advance();
-    return;
+    return Error::success();
   }
 
   warnIfMissingMMap();
 
-  if (!TraceIt.isAtEoF() && TraceIt.getCurrentLine().starts_with(" 0x")) {
+  if (!TraceIt.isAtEoF() && isLBRSample(TraceIt.getCurrentLine(), true)) {
     // Parsing LBR stack and populate into PerfSample.LBRStack
     if (extractLBRStack(TraceIt, Sample->LBRStack)) {
       if (IgnoreStackSamples) {
         Sample->CallStack.clear();
       } else {
+        NumTotalHybridSample++;
+        // Drop samples whose callchain and LBR disagree before the
+        // canonicalization below hides the disagreement.
+        uint64_t StackLeaf = Sample->CallStack.front();
+        uint64_t LBRLeaf = Sample->LBRStack[0].Target;
+        if (!isValidTrace(Binary, StackLeaf, LBRLeaf)) {
+          NumBogusTrace++;
+          if (ShowDetailedWarning)
+            WithColor::warning()
+                << "Bogus trace: stack tip = " << format_hex(StackLeaf, 10)
+                << ", LBR tip = " << format_hex(LBRLeaf, 10) << "\n";
+          return Error::success();
+        }
         // Canonicalize stack leaf to avoid 'random' IP from leaf frame skew LBR
         // ranges
         Sample->CallStack.front() = Sample->LBRStack[0].Target;
@@ -843,16 +1019,19 @@ void HybridPerfReader::parseSample(TraceStream &TraceIt, uint64_t Count) {
     }
   } else {
     // LBR sample is encoded in single line after stack sample
-    exitWithError("'Hybrid perf sample is corrupted, No LBR sample line");
+    return makeProfgenError(
+        "'Hybrid perf sample is corrupted, No LBR sample line");
   }
+  return Error::success();
 }
 
-void PerfScriptReader::writeUnsymbolizedProfile(StringRef Filename) {
+Error PerfScriptReader::writeUnsymbolizedProfile(StringRef Filename) {
   std::error_code EC;
   raw_fd_ostream OS(Filename, EC, llvm::sys::fs::OF_TextWithCRLF);
   if (EC)
-    exitWithError(EC, Filename);
+    return makeProfgenError(EC, Filename);
   writeUnsymbolizedProfile(OS);
+  return Error::success();
 }
 
 // Use ordered map to make the output deterministic
@@ -902,6 +1081,23 @@ void PerfScriptReader::writeUnsymbolizedProfile(raw_fd_ostream &OS) {
   }
 }
 
+static void skipCommentLines(TraceStream &TraceIt) {
+  while (!TraceIt.isAtEoF() &&
+         TraceIt.getCurrentLine().ltrim().starts_with("//"))
+    TraceIt.advance();
+}
+
+static Error makeErrorForTraceLine(TraceStream &TraceIt,
+                                   StringRef Hint = StringRef()) {
+  if (TraceIt.isAtEoF())
+    return makeProfgenError("Invalid raw profile!", /*Whence=*/StringRef(),
+                            Hint);
+  return makeProfgenError("Invalid raw profile at line " +
+                              Twine(TraceIt.getLineNumber()) + ": " +
+                              TraceIt.getCurrentLine(),
+                          /*Whence=*/StringRef(), Hint);
+}
+
 // Format of input:
 // number of entries in RangeCounter
 // from_1-to_1:count_1
@@ -913,43 +1109,39 @@ void PerfScriptReader::writeUnsymbolizedProfile(raw_fd_ostream &OS) {
 // src_2->dst_2:count_2
 // ......
 // src_n->dst_n:count_n
-void UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
-                                                   SampleCounter &SCounters) {
-  auto exitWithErrorForTraceLine = [](TraceStream &TraceIt) {
-    std::string Msg = TraceIt.isAtEoF()
-                          ? "Invalid raw profile!"
-                          : "Invalid raw profile at line " +
-                                Twine(TraceIt.getLineNumber()).str() + ": " +
-                                TraceIt.getCurrentLine().str();
-    exitWithError(Msg);
-  };
-  auto ReadNumber = [&](uint64_t &Num) {
+Error UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
+                                                    SampleCounter &SCounters) {
+  auto ReadNumber = [&](uint64_t &Num) -> Error {
+    skipCommentLines(TraceIt);
     if (TraceIt.isAtEoF())
-      exitWithErrorForTraceLine(TraceIt);
+      return makeErrorForTraceLine(TraceIt);
     if (TraceIt.getCurrentLine().ltrim().getAsInteger(10, Num))
-      exitWithErrorForTraceLine(TraceIt);
+      return makeErrorForTraceLine(TraceIt);
     TraceIt.advance();
+    return Error::success();
   };
 
-  auto ReadCounter = [&](RangeSample &Counter, StringRef Separator) {
+  auto ReadCounter = [&](RangeSample &Counter, StringRef Separator) -> Error {
     uint64_t Num = 0;
-    ReadNumber(Num);
+    if (Error E = ReadNumber(Num))
+      return E;
     while (Num--) {
+      skipCommentLines(TraceIt);
       if (TraceIt.isAtEoF())
-        exitWithErrorForTraceLine(TraceIt);
+        return makeErrorForTraceLine(TraceIt);
       StringRef Line = TraceIt.getCurrentLine().ltrim();
 
       uint64_t Count = 0;
       auto LineSplit = Line.split(":");
       if (LineSplit.second.empty() || LineSplit.second.getAsInteger(10, Count))
-        exitWithErrorForTraceLine(TraceIt);
+        return makeErrorForTraceLine(TraceIt);
 
       uint64_t Source = 0;
       uint64_t Target = 0;
       auto Range = LineSplit.first.split(Separator);
       if (Range.second.empty() || Range.first.getAsInteger(16, Source) ||
           Range.second.getAsInteger(16, Target))
-        exitWithErrorForTraceLine(TraceIt);
+        return makeErrorForTraceLine(TraceIt);
 
       if (UseOffset) {
         if (UseLoadableSegmentAsBase) {
@@ -964,33 +1156,64 @@ void UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
       Counter[{Source, Target}] += Count;
       TraceIt.advance();
     }
+    return Error::success();
   };
 
-  ReadCounter(SCounters.RangeCounter, "-");
-  ReadCounter(SCounters.BranchCounter, "->");
+  if (Error E = ReadCounter(SCounters.RangeCounter, "-"))
+    return E;
+  return ReadCounter(SCounters.BranchCounter, "->");
 }
 
-void UnsymbolizedProfileReader::readUnsymbolizedProfile(StringRef FileName) {
-  TraceStream TraceIt(FileName);
-  while (!TraceIt.isAtEoF()) {
+Error UnsymbolizedProfileReader::readUnsymbolizedProfile(StringRef FileName) {
+  auto TraceOrErr = TraceStream::create(FileName);
+  if (!TraceOrErr)
+    return TraceOrErr.takeError();
+  TraceStream &TraceIt = *TraceOrErr;
+  while (true) {
+    skipCommentLines(TraceIt);
+    if (TraceIt.isAtEoF())
+      break;
+    StringRef Line = TraceIt.getCurrentLine();
+    // Non-CS profiles only contain a single counter block; once read, only
+    // trailing comment lines may appear before EOF. In CS profiles, every
+    // block must begin with a `[context]` header.
+    if (!SampleCounters.empty()) {
+      if (!ProfileIsCS)
+        return makeErrorForTraceLine(
+            TraceIt,
+            "Unexpected content after the single sample counter block in a "
+            "non-CS profile; only '//' comments may follow");
+      if (!Line.starts_with("["))
+        return makeErrorForTraceLine(
+            TraceIt,
+            "Expected a '[context]' header in a CS unsymbolized profile");
+    }
     std::shared_ptr<StringBasedCtxKey> Key =
         std::make_shared<StringBasedCtxKey>();
-    StringRef Line = TraceIt.getCurrentLine();
     // Read context stack for CS profile.
     if (Line.starts_with("[")) {
       ProfileIsCS = true;
-      auto I = ContextStrSet.insert(Line.str());
-      SampleContext::createCtxVectorFromStr(*I.first, Key->Context);
+      auto I = ContextStrSet.insert(Line);
+      SampleContext::createCtxVectorFromStr(I.first->getKey(), Key->Context);
       TraceIt.advance();
     }
-    auto Ret =
-        SampleCounters.emplace(Hashable<ContextKey>(Key), SampleCounter());
-    readSampleCounters(TraceIt, Ret.first->second);
+    auto Ret = SampleCounters.try_emplace(Hashable<ContextKey>(Key));
+    if (Error E = readSampleCounters(TraceIt, Ret.first->second))
+      return E;
   }
+  // Initialize an empty counter entry when the input has no sample blocks
+  // (e.g. an empty or comment-only file), matching PerfScriptReader and
+  // ETMReader so non-CS ProfileGenerator always sees a single entry.
+  if (SampleCounters.empty()) {
+    std::shared_ptr<StringBasedCtxKey> Key =
+        std::make_shared<StringBasedCtxKey>();
+    SampleCounters.try_emplace(Hashable<ContextKey>(Key));
+  }
+  return Error::success();
 }
 
-void UnsymbolizedProfileReader::parsePerfTraces() {
-  readUnsymbolizedProfile(PerfTraceFile);
+Error UnsymbolizedProfileReader::parsePerfTraces() {
+  return readUnsymbolizedProfile(PerfTraceFile);
 }
 
 void PerfScriptReader::computeCounterFromLBR(const PerfSample *Sample,
@@ -1019,7 +1242,7 @@ void PerfScriptReader::computeCounterFromLBR(const PerfSample *Sample,
   }
 }
 
-void LBRPerfReader::parseSample(TraceStream &TraceIt, uint64_t Count) {
+Error LBRPerfReader::parseSample(TraceStream &TraceIt, uint64_t Count) {
   std::shared_ptr<PerfSample> Sample = std::make_shared<PerfSample>();
   // Parsing LBR stack and populate into PerfSample.LBRStack
   if (extractLBRStack(TraceIt, Sample->LBRStack)) {
@@ -1027,20 +1250,22 @@ void LBRPerfReader::parseSample(TraceStream &TraceIt, uint64_t Count) {
     // Record LBR only samples by aggregation
     AggregatedSamples[Hashable<PerfSample>(Sample)] += Count;
   }
+  return Error::success();
 }
 
-void PerfScriptReader::generateUnsymbolizedProfile() {
+Error PerfScriptReader::generateUnsymbolizedProfile() {
   // There is no context for LBR only sample, so initialize one entry with
   // fake "empty" context key.
   assert(SampleCounters.empty() &&
          "Sample counter map should be empty before raw profile generation");
   std::shared_ptr<StringBasedCtxKey> Key =
       std::make_shared<StringBasedCtxKey>();
-  SampleCounters.emplace(Hashable<ContextKey>(Key), SampleCounter());
+  SampleCounters.try_emplace(Hashable<ContextKey>(Key));
   for (const auto &Item : AggregatedSamples) {
     const PerfSample *Sample = Item.first.getPtr();
     computeCounterFromLBR(Sample, Item.second);
   }
+  return Error::success();
 }
 
 uint64_t PerfScriptReader::parseAggregatedCount(TraceStream &TraceIt) {
@@ -1052,16 +1277,19 @@ uint64_t PerfScriptReader::parseAggregatedCount(TraceStream &TraceIt) {
   return Count;
 }
 
-void PerfScriptReader::parseSample(TraceStream &TraceIt) {
+Error PerfScriptReader::parseSample(TraceStream &TraceIt) {
   NumTotalSample++;
   uint64_t Count = parseAggregatedCount(TraceIt);
   assert(Count >= 1 && "Aggregated count should be >= 1!");
-  parseSample(TraceIt, Count);
+  return parseSample(TraceIt, Count);
 }
 
 bool PerfScriptReader::extractMMapEventForBinary(ProfiledBinary *Binary,
                                                  StringRef Line,
                                                  MMapEvent &MMap) {
+  if (!Binary->isKernel() && !Line.contains(Binary->getName()) &&
+      !ShowMmapEvents)
+    return false;
   // Parse a MMap2 line like:
   //  PERF_RECORD_MMAP2 2113428/2113428: [0x7fd4efb57000(0x204000) @ 0
   //  08:04 19532229 3585508847]: r-xp /usr/lib64/libdl-2.17.so
@@ -1128,39 +1356,51 @@ bool PerfScriptReader::extractMMapEventForBinary(ProfiledBinary *Binary,
   return Binary->getName() == BinaryName;
 }
 
-void PerfScriptReader::parseMMapEvent(TraceStream &TraceIt) {
+Error PerfScriptReader::parseMMapEvent(TraceStream &TraceIt) {
   MMapEvent MMap;
   if (extractMMapEventForBinary(Binary, TraceIt.getCurrentLine(), MMap))
-    updateBinaryAddress(MMap);
+    if (Error E = updateBinaryAddress(MMap))
+      return E;
   TraceIt.advance();
+  return Error::success();
 }
 
-void PerfScriptReader::parseEventOrSample(TraceStream &TraceIt) {
+Error PerfScriptReader::parseEventOrSample(TraceStream &TraceIt) {
   if (isMMapEvent(TraceIt.getCurrentLine()))
-    parseMMapEvent(TraceIt);
-  else
-    parseSample(TraceIt);
+    return parseMMapEvent(TraceIt);
+  return parseSample(TraceIt);
 }
 
-void PerfScriptReader::parseAndAggregateTrace() {
+Error PerfScriptReader::parseAndAggregateTrace() {
+  NamedRegionTimer T("parseTrace", "Parse and aggregate trace", TimerGroupName,
+                     TimerGroupDesc, TimeProfGen);
   // Trace line iterator
-  TraceStream TraceIt(PerfTraceFile);
+  auto TraceOrErr = TraceStream::create(PerfTraceFile);
+  if (!TraceOrErr)
+    return TraceOrErr.takeError();
+  TraceStream &TraceIt = *TraceOrErr;
   while (!TraceIt.isAtEoF())
-    parseEventOrSample(TraceIt);
+    if (Error E = parseEventOrSample(TraceIt))
+      return E;
+  return Error::success();
 }
 
 // A LBR sample is like:
 // 40062f 0x5c6313f/0x5c63170/P/-/-/0  0x5c630e7/0x5c63130/P/-/-/0 ...
 // A heuristic for fast detection by checking whether a
-// leading "  0x" and the '/' exist.
-bool PerfScriptReader::isLBRSample(StringRef Line) {
+// leading "  0x" or " buildid:0x" and the '/' exist.
+bool PerfScriptReader::isLBRSample(StringRef Line, bool CheckLineStart) {
   // Skip the leading instruction pointer
   SmallVector<StringRef, 32> Records;
-  Line.trim().split(Records, " ", 2, false);
-  if (Records.size() < 2)
-    return false;
-  if (Records[1].starts_with("0x") && Records[1].contains('/'))
-    return true;
+  if (!CheckLineStart)
+    Line = Line.trim();
+  // Line might start with IP or only contain brstack. Check first two records
+  // and fail if no record exists.
+  Line.split(Records, " ", 2, CheckLineStart);
+  for (StringRef Record : Records)
+    if ((Record.starts_with("0x") || Record.contains(":0x")) &&
+        Record.contains('/'))
+      return true;
   return false;
 }
 
@@ -1187,8 +1427,12 @@ bool PerfScriptReader::isMMapEvent(StringRef Line) {
 // Determine the perfscript contains hybrid samples(call stack + LBRs) by
 // checking whether there is a non-empty call stack immediately followed by
 // a LBR sample
-PerfContent PerfScriptReader::checkPerfScriptType(StringRef FileName) {
-  TraceStream TraceIt(FileName);
+Expected<PerfContent>
+PerfScriptReader::checkPerfScriptType(StringRef FileName) {
+  auto TraceOrErr = TraceStream::create(FileName);
+  if (!TraceOrErr)
+    return TraceOrErr.takeError();
+  TraceStream &TraceIt = *TraceOrErr;
   uint64_t FrameAddr = 0;
   while (!TraceIt.isAtEoF()) {
     // Skip the aggregated count
@@ -1197,13 +1441,16 @@ PerfContent PerfScriptReader::checkPerfScriptType(StringRef FileName) {
 
     // Detect sample with call stack
     int32_t Count = 0;
+    StringRef FrameBuildID;
     while (!TraceIt.isAtEoF() &&
-           !TraceIt.getCurrentLine().ltrim().getAsInteger(16, FrameAddr)) {
+           !isLBRSample(TraceIt.getCurrentLine(), false) &&
+           !parseAddress(TraceIt.getCurrentLine().ltrim(), FrameAddr, false,
+                         FrameBuildID)) {
       Count++;
       TraceIt.advance();
     }
     if (!TraceIt.isAtEoF()) {
-      if (isLBRSample(TraceIt.getCurrentLine())) {
+      if (isLBRSample(TraceIt.getCurrentLine(), false)) {
         if (Count > 0)
           return PerfContent::LBRStack;
         else
@@ -1213,16 +1460,14 @@ PerfContent PerfScriptReader::checkPerfScriptType(StringRef FileName) {
     }
   }
 
-  exitWithError("Invalid perf script input!");
-  return PerfContent::UnknownContent;
+  return makeProfgenError("Invalid perf script input!");
 }
 
-void HybridPerfReader::generateUnsymbolizedProfile() {
+Error HybridPerfReader::generateUnsymbolizedProfile() {
   ProfileIsCS = !IgnoreStackSamples;
   if (ProfileIsCS)
-    unwindSamples();
-  else
-    PerfScriptReader::generateUnsymbolizedProfile();
+    return unwindSamples();
+  return PerfScriptReader::generateUnsymbolizedProfile();
 }
 
 void PerfScriptReader::warnTruncatedStack() {
@@ -1241,9 +1486,7 @@ void PerfScriptReader::warnTruncatedStack() {
 }
 
 void PerfScriptReader::warnInvalidRange() {
-  std::unordered_map<std::pair<uint64_t, uint64_t>, uint64_t,
-                     pair_hash<uint64_t, uint64_t>>
-      Ranges;
+  DenseMap<std::pair<uint64_t, uint64_t>, uint64_t> Ranges;
 
   for (const auto &Item : AggregatedSamples) {
     const PerfSample *Sample = Item.first.getPtr();
@@ -1344,11 +1587,58 @@ void PerfScriptReader::warnInvalidRange() {
       "range end acrossing the unconditinal jmp.");
 }
 
-void PerfScriptReader::parsePerfTraces() {
+void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
+                                     bool SourceIsCode, uint64_t Target,
+                                     StringRef TargetBuildID,
+                                     bool TargetIsCode) {
+  StringRef BinaryBuildID = getFilterBuildID(Binary);
+  // An address with the binary's build ID is the binary's. Without build IDs,
+  // only code addresses are known to be the binary's. .plt is not disassembled,
+  // so its addresses can't be checked.
+  auto InBinary = [&](uint64_t Address, StringRef BuildID, bool IsCode) {
+    return BuildID == BinaryBuildID && (!BinaryBuildID.empty() || IsCode) &&
+           !Binary->addressInPLT(Address);
+  };
+  bool SourceInBinary = InBinary(Source, SourceBuildID, SourceIsCode);
+  bool TargetInBinary = InBinary(Target, TargetBuildID, TargetIsCode);
+  if (!SourceInBinary && !TargetInBinary)
+    return;
+  TotalSamples++;
+
+  // Validate Branch sources are Call/Branch/Indirect Branch
+  if (SourceInBinary && !Binary->addressIsTransfer(Source))
+    MismatchedBranches++;
+
+  if (!TargetInBinary)
+    return;
+
+  // Validate Indirect Branch targets landed in code. This may over estimate
+  // the vaid targets only because there's no good way to determine jump
+  // table targets
+  if (SourceInBinary && Binary->addressIsIndirectBranch(Source)) {
+    if (!TargetIsCode)
+      MismatchedIndirectTargets++;
+  } else if (!TargetIsCode || (!Binary->addressIsBranchTarget(Target) &&
+                               !Binary->findFuncRangeForStartAddr(Target)))
+    MismatchedTargets++;
+}
+
+void PerfScriptReader::warnIfBranchTargetMismatch() {
+  emitWarningSummary(MismatchedBranches, TotalSamples,
+                     "of branch samples do not match the binary.");
+  emitWarningSummary(MismatchedTargets, TotalSamples,
+                     "of branch targets do not match the binary.");
+  emitWarningSummary(MismatchedIndirectTargets, TotalSamples,
+                     "of indirect branch targets do not match the binary.");
+}
+
+Error PerfScriptReader::parsePerfTraces() {
   // Parse perf traces and do aggregation.
-  parseAndAggregateTrace();
+  if (Error E = parseAndAggregateTrace())
+    return E;
+  warnIfBranchTargetMismatch();
   if (Binary->isKernel() && !Binary->getIsLoadedByMMap()) {
-    exitWithError(
+    return makeProfgenError(
         "Kernel is requested, but no kernel is found in mmap events.");
   }
 
@@ -1360,14 +1650,68 @@ void PerfScriptReader::parsePerfTraces() {
   // Generate unsymbolized profile.
   warnTruncatedStack();
   warnInvalidRange();
-  generateUnsymbolizedProfile();
+  if (Error E = generateUnsymbolizedProfile())
+    return E;
   AggregatedSamples.clear();
 
   if (SkipSymbolization)
-    writeUnsymbolizedProfile(OutputFilename);
+    return writeUnsymbolizedProfile(OutputFilename);
+  return Error::success();
 }
 
 SmallVector<CleanupInstaller, 2> PerfScriptReader::TempFileCleanups;
+
+void ETMReader::recordInstructionRange(uint64_t Start, uint64_t End,
+                                       uint64_t Count) {
+  assert(!Counters.empty() && "Counters should not be empty!");
+  auto &Counter = Counters.begin()->second;
+  Counter.recordRangeCount(Start, End, Count);
+}
+
+void ETMReader::recordDataAddress(uint64_t Address, uint64_t Count) {
+  assert(!Counters.empty() && "Counters should not be empty!");
+  auto &Counter = Counters.begin()->second;
+  Counter.recordDataAccessCount(Address, Count);
+}
+
+class ETMCallback : public ETMDecoder::Callback {
+  ETMReader *Reader;
+
+public:
+  ETMCallback(ETMReader *R) : Reader(R) {}
+  void processInstructionRange(uint64_t Start, uint64_t End) override {
+    Reader->recordInstructionRange(Start, End, 1);
+  }
+  void processDataAddress(uint64_t Address) override {
+    Reader->recordDataAddress(Address, 1);
+  }
+};
+
+Error ETMReader::parseETMTraces() {
+  auto BufferOrErr = MemoryBuffer::getFile(TraceFile);
+  if (std::error_code EC = BufferOrErr.getError())
+    return makeProfgenError("Could not open ETM trace file: " + EC.message());
+
+  ArrayRef<uint8_t> Data(
+      reinterpret_cast<const uint8_t *>((*BufferOrErr)->getBufferStart()),
+      (*BufferOrErr)->getBufferSize());
+
+  // There is no context for ETM instruction traces.
+  // Initialize the SampleCounters map with a single empty context key
+  // to aggregate all instruction hits into a global bucket.
+  auto Key = std::make_shared<StringBasedCtxKey>();
+  Counters.try_emplace(Hashable<ContextKey>(Key));
+
+  auto DecoderOrErr = ETMDecoder::create(
+      Binary->getBinary(), Binary->getTriple(), ETMTraceID, ITMTraceID);
+
+  if (!DecoderOrErr)
+    return DecoderOrErr.takeError();
+  auto Decoder = std::move(*DecoderOrErr);
+
+  ETMCallback CB(this);
+  return Decoder->processTrace(Data, CB);
+}
 
 } // end namespace sampleprof
 } // end namespace llvm

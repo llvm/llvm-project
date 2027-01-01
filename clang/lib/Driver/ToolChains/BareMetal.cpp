@@ -19,12 +19,9 @@
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/MultilibBuilder.h"
 #include "clang/Options/Options.h"
-#include "llvm/ADT/StringExtras.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
-
-#include <sstream>
 
 using namespace llvm::opt;
 using namespace clang;
@@ -55,6 +52,17 @@ static bool isPPCBareMetal(const llvm::Triple &Triple) {
 static bool isX86BareMetal(const llvm::Triple &Triple) {
   return Triple.isX86() && Triple.getOS() == llvm::Triple::UnknownOS &&
          Triple.getEnvironmentName() == "elf";
+}
+
+/// Is the triple loongarch{32,64}-*-none-elf?
+static bool isLoongArchBareMetal(const llvm::Triple &Triple) {
+  return Triple.isLoongArch() && Triple.getOS() == llvm::Triple::UnknownOS &&
+         Triple.getEnvironmentName() == "elf";
+}
+
+/// Is the triple csky-*-none-*?
+static bool isCSKYBareMetal(const llvm::Triple &Triple) {
+  return Triple.isCSKY() && Triple.getOS() == llvm::Triple::UnknownOS;
 }
 
 static bool findRISCVMultilibs(const Driver &D,
@@ -218,29 +226,35 @@ static void addMultilibsFilePaths(const Driver &D, const MultilibSet &Multilibs,
 }
 
 // GCC mutltilibs will only work for those targets that have their multlib
-// structure encoded into GCCInstallation. Baremetal toolchain supports ARM,
-// AArch64, RISCV and PPC and of these only RISCV have GCC multilibs hardcoded
-// in GCCInstallation.
+// structure encoded into GCCInstallation. Of the targets supported by the
+// Baremetal toolchain only RISCV and CSKY have GCC multilibs hardcoded in
+// GCCInstallation.
 BareMetal::BareMetal(const Driver &D, const llvm::Triple &Triple,
                      const ArgList &Args)
     : Generic_ELF(D, Triple, Args) {
   IsGCCInstallationValid = initGCCInstallation(Triple, Args);
   std::string ComputedSysRoot = computeSysRoot();
   if (IsGCCInstallationValid) {
-    if (!isRISCVBareMetal(Triple))
+    if (!isRISCVBareMetal(Triple) && !isCSKYBareMetal(Triple))
       D.Diag(clang::diag::warn_drv_multilib_not_available_for_target);
 
     Multilibs = GCCInstallation.getMultilibs();
     SelectedMultilibs.assign({GCCInstallation.getMultilib()});
 
     path_list &Paths = getFilePaths();
-    // Add toolchain/multilib specific file paths.
-    addMultilibsFilePaths(D, Multilibs, SelectedMultilibs.back(),
-                          GCCInstallation.getInstallPath(), Paths);
+    // Add toolchain/multilib specific file paths. Multilib layouts that do
+    // not provide their own file paths (e.g. CSKY) use the OS suffix of the
+    // selected multilib instead.
+    std::string MultilibSuffix;
+    if (Multilibs.filePathsCallback())
+      addMultilibsFilePaths(D, Multilibs, SelectedMultilibs.back(),
+                            GCCInstallation.getInstallPath(), Paths);
+    else
+      MultilibSuffix = SelectedMultilibs.back().osSuffix();
     // Adding filepath for locating crt{begin,end}.o files.
-    Paths.push_back(GCCInstallation.getInstallPath().str());
+    Paths.push_back(GCCInstallation.getInstallPath().str() + MultilibSuffix);
     // Adding filepath for locating crt0.o file.
-    Paths.push_back(ComputedSysRoot + "/lib");
+    Paths.push_back(ComputedSysRoot + "/lib" + MultilibSuffix);
 
     ToolChain::path_list &PPaths = getProgramPaths();
     // Multilib cross-compiler GCC installations put ld in a triple-prefixed
@@ -264,89 +278,15 @@ BareMetal::BareMetal(const Driver &D, const llvm::Triple &Triple,
   }
 }
 
-static void
-findMultilibsFromYAML(const ToolChain &TC, const Driver &D,
-                      StringRef MultilibPath, const ArgList &Args,
-                      DetectedMultilibs &Result,
-                      SmallVector<StringRef> &CustomFlagsMacroDefines) {
-  llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> MB =
-      D.getVFS().getBufferForFile(MultilibPath);
-  if (!MB)
-    return;
-  Multilib::flags_list Flags = TC.getMultilibFlags(Args);
-  llvm::ErrorOr<MultilibSet> ErrorOrMultilibSet =
-      MultilibSet::parseYaml(*MB.get());
-  if (ErrorOrMultilibSet.getError())
-    return;
-  Result.Multilibs = ErrorOrMultilibSet.get();
-  if (Result.Multilibs.select(D, Flags, Result.SelectedMultilibs,
-                              &CustomFlagsMacroDefines))
-    return;
-  D.Diag(clang::diag::warn_drv_missing_multilib) << llvm::join(Flags, " ");
-  std::stringstream ss;
-
-  // If multilib selection didn't complete successfully, report a list
-  // of all the configurations the user could have provided.
-  for (const Multilib &Multilib : Result.Multilibs)
-    if (!Multilib.isError())
-      ss << "\n" << llvm::join(Multilib.flags(), " ");
-  D.Diag(clang::diag::note_drv_available_multilibs) << ss.str();
-
-  // Now report any custom error messages requested by the YAML. We do
-  // this after displaying the list of available multilibs, because
-  // that list is probably large, and (in interactive use) risks
-  // scrolling the useful error message off the top of the user's
-  // terminal.
-  for (const Multilib &Multilib : Result.SelectedMultilibs)
-    if (Multilib.isError())
-      D.Diag(clang::diag::err_drv_multilib_custom_error)
-          << Multilib.getErrorMessage();
-
-  // If there was an error, clear the SelectedMultilibs vector, in
-  // case it contains partial data.
-  Result.SelectedMultilibs.clear();
-}
-
-static constexpr llvm::StringLiteral MultilibFilename = "multilib.yaml";
-
-static std::optional<llvm::SmallString<128>>
-getMultilibConfigPath(const Driver &D, const llvm::Triple &Triple,
-                      const ArgList &Args) {
-  llvm::SmallString<128> MultilibPath;
-  if (Arg *ConfigFileArg = Args.getLastArg(options::OPT_multi_lib_config)) {
-    MultilibPath = ConfigFileArg->getValue();
-    if (!D.getVFS().exists(MultilibPath)) {
-      D.Diag(clang::diag::err_drv_no_such_file) << MultilibPath.str();
-      return {};
-    }
-  } else {
-    MultilibPath = computeClangRuntimesSysRoot(D, /*IncludeTriple=*/false);
-    llvm::sys::path::append(MultilibPath, MultilibFilename);
-  }
-  return MultilibPath;
-}
-
 void BareMetal::findMultilibs(const Driver &D, const llvm::Triple &Triple,
                               const ArgList &Args) {
-  DetectedMultilibs Result;
   // Look for a multilib.yaml before trying target-specific hardwired logic.
-  // If it exists, always do what it specifies.
-  std::optional<llvm::SmallString<128>> MultilibPath =
-      getMultilibConfigPath(D, Triple, Args);
-  if (!MultilibPath)
-    return;
-  if (D.getVFS().exists(*MultilibPath)) {
-    // If multilib.yaml is found, update sysroot so it doesn't use a target
-    // specific suffix
-    SysRoot = computeClangRuntimesSysRoot(D, /*IncludeTriple=*/false);
-    SmallVector<StringRef> CustomFlagMacroDefines;
-    findMultilibsFromYAML(*this, D, *MultilibPath, Args, Result,
-                          CustomFlagMacroDefines);
-    SelectedMultilibs = Result.SelectedMultilibs;
-    Multilibs = Result.Multilibs;
-    MultilibMacroDefines.append(CustomFlagMacroDefines.begin(),
-                                CustomFlagMacroDefines.end());
+  std::string FallbackDir =
+      computeClangRuntimesSysRoot(D, /*IncludeTriple=*/false);
+  if (loadMultilibsFromYAML(Args, D, FallbackDir)) {
+    SysRoot = FallbackDir;
   } else if (isRISCVBareMetal(Triple) && !detectGCCToolchainAdjacent(D)) {
+    DetectedMultilibs Result;
     if (findRISCVMultilibs(D, Triple, Args, Result)) {
       SelectedMultilibs = Result.SelectedMultilibs;
       Multilibs = Result.Multilibs;
@@ -357,7 +297,8 @@ void BareMetal::findMultilibs(const Driver &D, const llvm::Triple &Triple,
 bool BareMetal::handlesTarget(const llvm::Triple &Triple) {
   return arm::isARMEABIBareMetal(Triple) ||
          aarch64::isAArch64BareMetal(Triple) || isRISCVBareMetal(Triple) ||
-         isPPCBareMetal(Triple) || isX86BareMetal(Triple);
+         isPPCBareMetal(Triple) || isX86BareMetal(Triple) ||
+         isLoongArchBareMetal(Triple) || isCSKYBareMetal(Triple);
 }
 
 Tool *BareMetal::buildLinker() const {
@@ -368,24 +309,14 @@ Tool *BareMetal::buildStaticLibTool() const {
   return new tools::baremetal::StaticLibTool(*this);
 }
 
-BareMetal::OrderedMultilibs BareMetal::getOrderedMultilibs() const {
-  // Get multilibs in reverse order because they're ordered most-specific last.
-  if (!SelectedMultilibs.empty())
-    return llvm::reverse(SelectedMultilibs);
-
-  // No multilibs selected so return a single default multilib.
-  static const llvm::SmallVector<Multilib> Default = {Multilib()};
-  return llvm::reverse(Default);
-}
-
 ToolChain::CXXStdlibType BareMetal::GetDefaultCXXStdlibType() const {
-  if (getTriple().isRISCV() && IsGCCInstallationValid)
+  if ((getTriple().isRISCV() || getTriple().isCSKY()) && IsGCCInstallationValid)
     return ToolChain::CST_Libstdcxx;
   return ToolChain::CST_Libcxx;
 }
 
 ToolChain::RuntimeLibType BareMetal::GetDefaultRuntimeLibType() const {
-  if (getTriple().isRISCV() && IsGCCInstallationValid)
+  if ((getTriple().isRISCV() || getTriple().isCSKY()) && IsGCCInstallationValid)
     return ToolChain::RLT_Libgcc;
   return ToolChain::RLT_CompilerRT;
 }
@@ -394,7 +325,7 @@ ToolChain::RuntimeLibType BareMetal::GetDefaultRuntimeLibType() const {
 //       If valid, use `UNW_Libgcc`; otherwise, use `UNW_None`.
 ToolChain::UnwindLibType
 BareMetal::GetUnwindLibType(const llvm::opt::ArgList &Args) const {
-  if (getTriple().isRISCV())
+  if (getTriple().isRISCV() || getTriple().isCSKY())
     return ToolChain::UNW_None;
 
   return ToolChain::GetUnwindLibType(Args);
@@ -406,6 +337,8 @@ void BareMetal::AddClangSystemIncludeArgs(const ArgList &DriverArgs,
     return;
 
   if (!DriverArgs.hasArg(options::OPT_nobuiltininc)) {
+    // The builtin include directory does not include any multilib path, as the
+    // builtin include files come from clang's build, not a runtimes build.
     SmallString<128> Dir(getDriver().ResourceDir);
     llvm::sys::path::append(Dir, "include");
     addSystemInclude(DriverArgs, CC1Args, Dir.str());
@@ -421,11 +354,22 @@ void BareMetal::AddClangSystemIncludeArgs(const ArgList &DriverArgs,
 
   const SmallString<128> SysRootDir(computeSysRoot());
   if (!SysRootDir.empty()) {
-    for (const Multilib &M : getOrderedMultilibs()) {
+    if (getTriple().isCSKY()) {
+      // CSKY GCC toolchains share their headers between multilibs and keep
+      // fixed headers in sys-include.
       SmallString<128> Dir(SysRootDir);
-      llvm::sys::path::append(Dir, M.includeSuffix());
       llvm::sys::path::append(Dir, "include");
       addSystemInclude(DriverArgs, CC1Args, Dir.str());
+      SmallString<128> SysDir(SysRootDir);
+      llvm::sys::path::append(SysDir, "sys-include");
+      addSystemInclude(DriverArgs, CC1Args, SysDir.str());
+    } else {
+      for (const Multilib &M : getOrderedMultilibs()) {
+        SmallString<128> Dir(SysRootDir);
+        llvm::sys::path::append(Dir, M.includeSuffix());
+        llvm::sys::path::append(Dir, "include");
+        addSystemInclude(DriverArgs, CC1Args, Dir.str());
+      }
     }
     SmallString<128> Dir(SysRootDir);
     llvm::sys::path::append(Dir, getTripleString());
@@ -437,7 +381,7 @@ void BareMetal::AddClangSystemIncludeArgs(const ArgList &DriverArgs,
 }
 
 void BareMetal::addClangTargetOptions(const ArgList &DriverArgs,
-                                      ArgStringList &CC1Args,
+                                      ArgStringList &CC1Args, BoundArch BA,
                                       Action::OffloadKind) const {
   CC1Args.push_back("-nostdsysteminc");
 }
@@ -576,6 +520,7 @@ void baremetal::StaticLibTool::ConstructJob(Compilation &C, const JobAction &JA,
   ArgStringList CmdArgs;
   // Create and insert file members with a deterministic index.
   CmdArgs.push_back("rcsD");
+  Args.AddAllArgValues(CmdArgs, options::OPT_Xstatic_lib_tool);
   CmdArgs.push_back(Output.getFilename());
 
   for (const auto &II : Inputs) {
@@ -632,7 +577,7 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     return;
   }
 
-  if (Triple.isRISCV()) {
+  if (Triple.isLoongArch() || Triple.isRISCV()) {
     CmdArgs.push_back("-X");
     if (Args.hasArg(options::OPT_mno_relax))
       CmdArgs.push_back("--no-relax");
@@ -659,22 +604,27 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath(crt)));
     }
     if (TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D)) {
+      if (Triple.isCSKY())
+        CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crti.o")));
       auto RuntimeLib = TC.GetRuntimeLibType(Args);
       switch (RuntimeLib) {
-      case (ToolChain::RLT_Libgcc): {
+      case ToolChain::RLT_None:
+        CRTBegin = nullptr;
+        CRTEnd = nullptr;
+        break;
+      case ToolChain::RLT_Libgcc:
         CRTBegin = IsStaticPIE ? "crtbeginS.o" : "crtbegin.o";
         CRTEnd = IsStaticPIE ? "crtendS.o" : "crtend.o";
         break;
-      }
-      case (ToolChain::RLT_CompilerRT): {
+      case ToolChain::RLT_CompilerRT:
         CRTBegin =
             TC.getCompilerRTArgString(Args, "crtbegin", ToolChain::FT_Object);
         CRTEnd =
             TC.getCompilerRTArgString(Args, "crtend", ToolChain::FT_Object);
         break;
       }
-      }
-      CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath(CRTBegin)));
+      if (CRTBegin)
+        CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath(CRTBegin)));
     }
   }
 
@@ -686,11 +636,11 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   for (const auto &LibPath : TC.getLibraryPaths())
     CmdArgs.push_back(Args.MakeArgString(llvm::Twine("-L", LibPath)));
 
-  if (D.isUsingLTO())
-    addLTOOptions(TC, Args, CmdArgs, Output, Inputs,
-                  D.getLTOMode() == LTOK_Thin);
+  if (auto LTO = TC.getLTOMode(Args); LTO != LTOK_None)
+    addLTOOptions(TC, Args, CmdArgs, Output, Inputs, LTO == LTOK_Thin);
 
   AddLinkerInputs(TC, Inputs, Args, CmdArgs, JA);
+  TC.addProfileRTLibs(Args, CmdArgs);
 
   if (TC.ShouldLinkCXXStdlib(Args)) {
     bool OnlyLibstdcxxStatic = Args.hasArg(options::OPT_static_libstdcxx) &&
@@ -708,14 +658,20 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     AddRunTimeLibs(TC, D, CmdArgs, Args);
     if (!Args.hasArg(options::OPT_nolibc))
       CmdArgs.push_back("-lc");
-    if (TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D))
+    if (Triple.isCSKY())
+      CmdArgs.push_back(Args.hasArg(options::OPT_msim) ? "-lsemi" : "-lnosys");
+    else if (TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D))
       CmdArgs.push_back("-lgloss");
     CmdArgs.push_back("--end-group");
   }
 
   if ((TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D)) &&
-      NeedCRTs)
-    CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath(CRTEnd)));
+      NeedCRTs) {
+    if (CRTEnd)
+      CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath(CRTEnd)));
+    if (Triple.isCSKY())
+      CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crtn.o")));
+  }
 
   // The R_ARM_TARGET2 relocation must be treated as R_ARM_REL32 on arm*-*-elf
   // and arm*-*-eabi (the default is R_ARM_GOT_PREL, used on arm*-*-linux and
@@ -734,12 +690,14 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 // BareMetal toolchain allows all sanitizers where the compiler generates valid
 // code, ignoring all runtime library support issues on the assumption that
 // baremetal targets typically implement their own runtime support.
-SanitizerMask BareMetal::getSupportedSanitizers() const {
+SanitizerMask
+BareMetal::getSupportedSanitizers(BoundArch BA,
+                                  Action::OffloadKind DeviceOffloadKind) const {
   const bool IsX86_64 = getTriple().getArch() == llvm::Triple::x86_64;
   const bool IsAArch64 = getTriple().getArch() == llvm::Triple::aarch64 ||
                          getTriple().getArch() == llvm::Triple::aarch64_be;
   const bool IsRISCV64 = getTriple().isRISCV64();
-  SanitizerMask Res = ToolChain::getSupportedSanitizers();
+  SanitizerMask Res = ToolChain::getSupportedSanitizers(BA, DeviceOffloadKind);
   Res |= SanitizerKind::Address;
   Res |= SanitizerKind::KernelAddress;
   Res |= SanitizerKind::PointerCompare;
@@ -755,9 +713,4 @@ SanitizerMask BareMetal::getSupportedSanitizers() const {
     Res |= SanitizerKind::KernelHWAddress;
   }
   return Res;
-}
-
-SmallVector<std::string>
-BareMetal::getMultilibMacroDefinesStr(llvm::opt::ArgList &Args) const {
-  return MultilibMacroDefines;
 }

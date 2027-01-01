@@ -20,7 +20,10 @@ tablegen("AMDGPUGenDAGISel") {
 
 tablegen("AMDGPUGenGlobalISel") {
   visibility = [ ":LLVMAMDGPUCodeGen" ]
-  args = [ "-gen-global-isel" ]
+  args = [
+    "-gen-global-isel",
+    "-gisel-extended-llt",
+  ]
   td_file = "AMDGPUGISel.td"
 }
 
@@ -29,6 +32,7 @@ tablegen("AMDGPUGenPreLegalizeGICombiner") {
   args = [
     "-gen-global-isel-combiner",
     "-combiners=AMDGPUPreLegalizerCombiner",
+    "-gisel-extended-llt",
   ]
   td_file = "AMDGPUGISel.td"
 }
@@ -38,6 +42,7 @@ tablegen("AMDGPUGenPostLegalizeGICombiner") {
   args = [
     "-gen-global-isel-combiner",
     "-combiners=AMDGPUPostLegalizerCombiner",
+    "-gisel-extended-llt",
   ]
   td_file = "AMDGPUGISel.td"
 }
@@ -47,6 +52,7 @@ tablegen("AMDGPUGenRegBankGICombiner") {
   args = [
     "-gen-global-isel-combiner",
     "-combiners=AMDGPURegBankCombiner",
+    "-gisel-extended-llt",
   ]
   td_file = "AMDGPUGISel.td"
 }
@@ -62,6 +68,7 @@ tablegen("AMDGPUGenRegisterBank") {
     ":LLVMAMDGPUCodeGen",
     "MCTargetDesc",
     "Utils",
+    "//llvm/tools/llvm-calc-occupancy",
     "//llvm/unittests/MC/AMDGPU:AMDGPUMCTests",
     "//llvm/unittests/Target/AMDGPU:AMDGPUTests",
   ]
@@ -73,24 +80,6 @@ tablegen("AMDGPUGenSDNodeInfo") {
   visibility = [ ":LLVMAMDGPUCodeGen" ]
   args = [ "-gen-sd-node-info" ]
   td_file = "AMDGPU.td"
-}
-
-tablegen("R600GenCallingConv") {
-  visibility = [ ":LLVMAMDGPUCodeGen" ]
-  args = [ "-gen-callingconv" ]
-  td_file = "R600.td"
-}
-
-tablegen("R600GenDAGISel") {
-  visibility = [ ":LLVMAMDGPUCodeGen" ]
-  args = [ "-gen-dag-isel" ]
-  td_file = "R600.td"
-}
-
-tablegen("R600GenDFAPacketizer") {
-  visibility = [ ":LLVMAMDGPUCodeGen" ]
-  args = [ "-gen-dfa-packetizer" ]
-  td_file = "R600.td"
 }
 
 static_library("LLVMAMDGPUCodeGen") {
@@ -105,9 +94,7 @@ static_library("LLVMAMDGPUCodeGen") {
     ":AMDGPUGenRegBankGICombiner",
     ":AMDGPUGenRegisterBank",
     ":AMDGPUGenSDNodeInfo",
-    ":R600GenCallingConv",
-    ":R600GenDAGISel",
-    ":R600GenDFAPacketizer",
+    "AMDGPUSim",
     "MCTargetDesc",
     "TargetInfo",
     "Utils",
@@ -119,6 +106,7 @@ static_library("LLVMAMDGPUCodeGen") {
     "//llvm/lib/CodeGen/SelectionDAG",
     "//llvm/lib/IR",
     "//llvm/lib/MC",
+    "//llvm/lib/Option",
     "//llvm/lib/Passes",
     "//llvm/lib/Support",
     "//llvm/lib/Target",
@@ -131,6 +119,7 @@ static_library("LLVMAMDGPUCodeGen") {
   include_dirs = [ "." ]
   sources = [
     "AMDGPUAliasAnalysis.cpp",
+    "AMDGPUAlignWideVALURuns.cpp",
     "AMDGPUAlwaysInlinePass.cpp",
     "AMDGPUAnnotateUniformValues.cpp",
     "AMDGPUArgumentUsageInfo.cpp",
@@ -150,6 +139,7 @@ static_library("LLVMAMDGPUCodeGen") {
     "AMDGPUGlobalISelDivergenceLowering.cpp",
     "AMDGPUGlobalISelUtils.cpp",
     "AMDGPUHSAMetadataStreamer.cpp",
+    "AMDGPUHWEvents.cpp",
     "AMDGPUHazardLatency.cpp",
     "AMDGPUIGroupLP.cpp",
     "AMDGPUISelDAGToDAG.cpp",
@@ -172,15 +162,19 @@ static_library("LLVMAMDGPUCodeGen") {
     "AMDGPULowerVGPREncoding.cpp",
     "AMDGPUMCInstLower.cpp",
     "AMDGPUMCResourceInfo.cpp",
+    "AMDGPUMFMAToAGPR.cpp",
     "AMDGPUMIRFormatter.cpp",
     "AMDGPUMachineFunctionInfo.cpp",
+    "AMDGPUMachineInstrs.cpp",
     "AMDGPUMachineModuleInfo.cpp",
     "AMDGPUMacroFusion.cpp",
     "AMDGPUMarkLastScratchLoad.cpp",
     "AMDGPUMemoryUtils.cpp",
+    "AMDGPUNextUseAnalysis.cpp",
     "AMDGPUPerfHintAnalysis.cpp",
     "AMDGPUPostLegalizerCombiner.cpp",
     "AMDGPUPreLegalizerCombiner.cpp",
+    "AMDGPUPreRAHazardRecognizer.cpp",
     "AMDGPUPreloadKernArgProlog.cpp",
     "AMDGPUPreloadKernelArguments.cpp",
     "AMDGPUPrepareAGPRAlloc.cpp",
@@ -201,7 +195,9 @@ static_library("LLVMAMDGPUCodeGen") {
     "AMDGPURewriteUndefForPHI.cpp",
     "AMDGPUSelectionDAGInfo.cpp",
     "AMDGPUSetWavePriority.cpp",
+    "AMDGPUSim/MIRAdapter.cpp",
     "AMDGPUSplitModule.cpp",
+    "AMDGPUStaticSimulator.cpp",
     "AMDGPUSubtarget.cpp",
     "AMDGPUSwLowerLDS.cpp",
     "AMDGPUTargetMachine.cpp",
@@ -210,6 +206,7 @@ static_library("LLVMAMDGPUCodeGen") {
     "AMDGPUUniformIntrinsicCombine.cpp",
     "AMDGPUUnifyDivergentExitNodes.cpp",
     "AMDGPUWaitSGPRHazards.cpp",
+    "AMDGPUWaitcntUtils.cpp",
     "GCNCreateVOPD.cpp",
     "GCNDPPCombine.cpp",
     "GCNHazardRecognizer.cpp",
@@ -217,33 +214,16 @@ static_library("LLVMAMDGPUCodeGen") {
     "GCNIterativeScheduler.cpp",
     "GCNMinRegStrategy.cpp",
     "GCNNSAReassign.cpp",
+    "GCNPreRAAntiHints.cpp",
     "GCNPreRALongBranchReg.cpp",
     "GCNPreRAOptimizations.cpp",
     "GCNRegPressure.cpp",
+    "GCNRematStrategy.cpp",
+    "GCNRewriteMFMAForm.cpp",
     "GCNRewritePartialRegUses.cpp",
     "GCNSchedStrategy.cpp",
     "GCNSubtarget.cpp",
     "GCNVOPDUtils.cpp",
-    "R600AsmPrinter.cpp",
-    "R600ClauseMergePass.cpp",
-    "R600ControlFlowFinalizer.cpp",
-    "R600EmitClauseMarkers.cpp",
-    "R600ExpandSpecialInstrs.cpp",
-    "R600FrameLowering.cpp",
-    "R600ISelDAGToDAG.cpp",
-    "R600ISelLowering.cpp",
-    "R600InstrInfo.cpp",
-    "R600MCInstLower.cpp",
-    "R600MachineCFGStructurizer.cpp",
-    "R600MachineFunctionInfo.cpp",
-    "R600MachineScheduler.cpp",
-    "R600OpenCLImageTypeLoweringPass.cpp",
-    "R600OptimizeVectorRegisters.cpp",
-    "R600Packetizer.cpp",
-    "R600RegisterInfo.cpp",
-    "R600Subtarget.cpp",
-    "R600TargetMachine.cpp",
-    "R600TargetTransformInfo.cpp",
     "SIAnnotateControlFlow.cpp",
     "SIFixSGPRCopies.cpp",
     "SIFixVGPRCopies.cpp",
@@ -251,6 +231,7 @@ static_library("LLVMAMDGPUCodeGen") {
     "SIFormMemoryClauses.cpp",
     "SIFrameLowering.cpp",
     "SIISelLowering.cpp",
+    "SIInsertAsyncBarrierArriveWorkaround.cpp",
     "SIInsertHardClauses.cpp",
     "SIInsertWaitcnts.cpp",
     "SIInstrInfo.cpp",
@@ -269,12 +250,14 @@ static_library("LLVMAMDGPUCodeGen") {
     "SIOptimizeExecMaskingPreRA.cpp",
     "SIOptimizeVGPRLiveRange.cpp",
     "SIPeepholeSDWA.cpp",
+    "SIPostRA16BitMovFolding.cpp",
     "SIPostRABundler.cpp",
     "SIPreAllocateWWMRegs.cpp",
     "SIPreEmitPeephole.cpp",
     "SIProgramInfo.cpp",
     "SIRegisterInfo.cpp",
     "SIShrinkInstructions.cpp",
+    "SISpillUtils.cpp",
     "SIWholeQuadMode.cpp",
   ]
 }
@@ -288,6 +271,7 @@ static_library("LLVMAMDGPUCodeGen") {
 group("AMDGPU") {
   deps = [
     ":LLVMAMDGPUCodeGen",
+    "AMDGPUSim",
     "AsmParser",
     "Disassembler",
     "MCA",

@@ -72,6 +72,31 @@ func.func @simplify_subview_all_dynamic(
 
 // -----
 
+// Check that folded offsets and strides are reflected in the result type of
+// the reinterpret_cast. Sizes remain dynamic because they are forwarded
+// without folding.
+// CHECK-LABEL: func @simplify_subview_folded_metadata
+//       CHECK: %[[CAST:.*]] = memref.reinterpret_cast %{{[^ ]+}} to
+//  CHECK-SAME:   offset: [10],
+//  CHECK-SAME:   sizes: [%{{[^ ]+}}, %{{[^ ]+}}],
+//  CHECK-SAME:   strides: [8, 2]
+//  CHECK-SAME: memref<f32> to memref<?x?xf32, strided<[8, 2], offset: 10>>
+//       CHECK: memref.load %[[CAST]]
+//  CHECK-SAME: memref<?x?xf32, strided<[8, 2], offset: 10>>
+func.func @simplify_subview_folded_metadata(%base: memref<4x8xf32>) -> f32 {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %c3 = arith.constant 3 : index
+  %subview = memref.subview %base[%c1, %c2] [%c2, %c3] [%c1, %c2] :
+    memref<4x8xf32> to memref<?x?xf32, strided<[?, ?], offset: ?>>
+  %result = memref.load %subview[%c0, %c0] :
+    memref<?x?xf32, strided<[?, ?], offset: ?>>
+  return %result : f32
+}
+
+// -----
+
 // Check that we simplify extract_strided_metadata of subview to
 // base_buf, base_offset, base_sizes, base_strides = extract_strided_metadata
 // strides = base_stride_i * subview_stride_i
@@ -1425,4 +1450,25 @@ func.func @negative_memref_view_extract_aligned_pointer(%arg0: memref<?xi8>) -> 
   %0 = memref.view %arg0[%c10][] : memref<?xi8> to memref<f32>
   %1 = memref.extract_aligned_pointer_as_index %0: memref<f32> -> index
   return %1 : index
+}
+
+// -----
+
+// The alignment assumption is kept when a subview of an `assume_alignment`
+// result is expanded.
+
+//   CHECK-DAG: #[[$OFFSET_MAP:.*]] = affine_map<()[s0] -> (s0 * 8)>
+// CHECK-LABEL: func @extract_strided_metadata_of_subview_of_assume_alignment
+//  CHECK-SAME: (%[[ARG:.*]]: memref<64x8xf32>, %[[I:.*]]: index)
+//       CHECK: %[[ALIGNED:.*]] = memref.assume_alignment %[[ARG]], 32 : memref<64x8xf32>
+//       CHECK: %[[BASE:.*]], %[[OFFSET:.*]], %[[SIZES:.*]]:2, %[[STRIDES:.*]]:2 = memref.extract_strided_metadata %[[ALIGNED]] : memref<64x8xf32> -> memref<f32>, index, index, index, index, index
+//       CHECK: %[[NEW_OFFSET:.*]] = affine.apply #[[$OFFSET_MAP]]()[%[[I]]]
+//       CHECK: %[[VIEW:.*]] = memref.reinterpret_cast %[[BASE]] to offset: [%[[NEW_OFFSET]]], sizes: [4, 8], strides: [8, 1] : memref<f32> to memref<4x8xf32, strided<[8, 1], offset: ?>>
+//       CHECK: return %[[VIEW]] : memref<4x8xf32, strided<[8, 1], offset: ?>>
+func.func @extract_strided_metadata_of_subview_of_assume_alignment(
+    %arg0: memref<64x8xf32>, %i: index) -> memref<4x8xf32, strided<[8, 1], offset: ?>> {
+  %0 = memref.assume_alignment %arg0, 32 : memref<64x8xf32>
+  %1 = memref.subview %0[%i, 0] [4, 8] [1, 1]
+    : memref<64x8xf32> to memref<4x8xf32, strided<[8, 1], offset: ?>>
+  return %1 : memref<4x8xf32, strided<[8, 1], offset: ?>>
 }

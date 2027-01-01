@@ -1,5 +1,4 @@
-// RUN: llvm-tblgen -gen-searchable-tables -I %p/../../include %s | FileCheck %s
-// XFAIL: vg_leak
+// RUN: llvm-tblgen -gen-searchable-tables -I %llvm_include %s | FileCheck %s
 
 include "llvm/TableGen/SearchableTable.td"
 include "llvm/Target/Target.td"

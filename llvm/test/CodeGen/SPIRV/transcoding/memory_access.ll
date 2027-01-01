@@ -1,4 +1,5 @@
 ; RUN: llc -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-SPIRV
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ; CHECK-SPIRV-NOT: OpStore %[[#]] %[[#]] Volatile Aligned 8
 ; CHECK-SPIRV:     OpStore %[[#]] %[[#]] Volatile|Aligned 8
@@ -35,4 +36,18 @@ entry:
 
 declare spir_func i32 @_Z14atomic_cmpxchgPVU3AS1iii(ptr addrspace(1), i32, i32)
 
+; Load/store-only metadata must not break aggregate load/store lowering.
+; CHECK-SPIRV:     %[[#]] = OpFunction %[[#]]
+; CHECK-SPIRV:     %[[#AGG:]] = OpLoad %[[#]] %[[#]] Aligned 4
+; CHECK-SPIRV:     OpStore %[[#]] %[[#AGG]] Aligned 4
+; CHECK-SPIRV:     OpFunctionEnd
+
+define spir_kernel void @test_aggregate_load_store(ptr addrspace(1) %src, ptr addrspace(1) %dst) {
+entry:
+  %v = load { i32, i32 }, ptr addrspace(1) %src, align 4, !invariant.group !10
+  store { i32, i32 } %v, ptr addrspace(1) %dst, align 4, !invariant.group !10
+  ret void
+}
+
 !9 = !{i32 1}
+!10 = !{}

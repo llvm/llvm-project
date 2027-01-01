@@ -9,15 +9,20 @@
 #ifndef LLVM_CODEGEN_RENAME_INDEPENDENT_SUBREGS_H
 #define LLVM_CODEGEN_RENAME_INDEPENDENT_SUBREGS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
 
 class RenameIndependentSubregsPass
-    : public PassInfoMixin<RenameIndependentSubregsPass> {
+    : public RequiredPassInfoMixin<RenameIndependentSubregsPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 } // namespace llvm

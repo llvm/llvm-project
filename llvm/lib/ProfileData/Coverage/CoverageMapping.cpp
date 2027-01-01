@@ -31,7 +31,6 @@
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <cassert>
-#include <cmath>
 #include <cstdint>
 #include <iterator>
 #include <map>
@@ -423,14 +422,11 @@ class MCDCRecordProcessor : NextIDsBuilder, mcdc::TVIdxBuilder {
   /// Vector used to track whether a condition is constant folded.
   MCDCRecord::BoolVector Folded;
 
-  /// Mapping of calculated MC/DC Independence Pairs for each condition.
-  MCDCRecord::TVPairMap IndependencePairs;
-
-  /// Helper for sorting ExecVectors.
+  /// Helper for sorting ExecVectors / NotExecVectors.
   struct TVIdxTuple {
     MCDCRecord::CondState MCDCCond; /// True/False
     unsigned BIdx;                  /// Bitmap Index
-    unsigned Ord;                   /// Last position on ExecVectors
+    unsigned Ord;                   /// Last position in exec / not-exec TVs
 
     TVIdxTuple(MCDCRecord::CondState MCDCCond, unsigned BIdx, unsigned Ord)
         : MCDCCond(MCDCCond), BIdx(BIdx), Ord(Ord) {}
@@ -441,12 +437,14 @@ class MCDCRecordProcessor : NextIDsBuilder, mcdc::TVIdxBuilder {
     }
   };
 
-  // Indices for sorted TestVectors;
   std::vector<TVIdxTuple> ExecVectorIdxs;
+  std::vector<TVIdxTuple> NotExecVectorIdxs;
 
   /// Actual executed Test Vectors for the boolean expression, based on
   /// ExecutedTestVectorBitmap.
   MCDCRecord::TestVectors ExecVectors;
+  /// Never-executed test vectors
+  MCDCRecord::TestVectors NotExecVectors;
 
 #ifndef NDEBUG
   DenseSet<unsigned> TVIdxs;
@@ -463,7 +461,7 @@ public:
         Region(Region), DecisionParams(Region.getDecisionParams()),
         Branches(Branches), NumConditions(DecisionParams.NumConditions),
         Folded{{BitVector(NumConditions), BitVector(NumConditions)}},
-        IndependencePairs(NumConditions), IsVersion11(IsVersion11) {}
+        IsVersion11(IsVersion11) {}
 
 private:
   // Walk the binary decision diagram and try assigning both false and true to
@@ -486,17 +484,21 @@ private:
       assert(TVIdx < SavedNodes[ID].Width);
       assert(TVIdxs.insert(NextTVIdx).second && "Duplicate TVIdx");
 
-      if (!Bitmap[IsVersion11
-                      ? DecisionParams.BitmapIdx * CHAR_BIT + TV.getIndex()
-                      : DecisionParams.BitmapIdx - NumTestVectors + NextTVIdx])
-        continue;
-
-      ExecVectorIdxs.emplace_back(MCDCCond, NextTVIdx, ExecVectors.size());
-
-      // Copy the completed test vector to the vector of testvectors.
-      // The final value (T,F) is equal to the last non-dontcare state on the
-      // path (in a short-circuiting system).
-      ExecVectors.push_back({TV, MCDCCond});
+      bool Executed =
+          Bitmap[IsVersion11
+                     ? DecisionParams.BitmapIdx * CHAR_BIT + TV.getIndex()
+                     : DecisionParams.BitmapIdx - NumTestVectors + NextTVIdx];
+      if (Executed) {
+        ExecVectorIdxs.emplace_back(MCDCCond, NextTVIdx, ExecVectors.size());
+        // Copy the completed test vector to the vector of testvectors.
+        // The final value (T,F) is equal to the last non-dontcare state on the
+        // path (in a short-circuiting system).
+        ExecVectors.push_back({TV, MCDCCond});
+      } else {
+        NotExecVectorIdxs.emplace_back(MCDCCond, NextTVIdx,
+                                       NotExecVectors.size());
+        NotExecVectors.push_back({TV, MCDCCond});
+      }
     }
 
     // Reset back to DontCare.
@@ -505,7 +507,8 @@ private:
 
   /// Walk the bits in the bitmap.  A bit set to '1' indicates that the test
   /// vector at the corresponding index was executed during a test run.
-  void findExecutedTestVectors() {
+  /// Vectors with '0' bit are collected separately for UI.
+  void findTestVectors() {
     // Walk the binary decision diagram to enumerate all possible test vectors.
     // We start at the root node (ID == 0) with all values being DontCare.
     // `TVIdx` starts with 0 and is in the traversal.
@@ -516,10 +519,16 @@ private:
            "TVIdxs wasn't fulfilled");
 
     llvm::sort(ExecVectorIdxs);
-    MCDCRecord::TestVectors NewTestVectors;
+    MCDCRecord::TestVectors NewExec;
     for (const auto &IdxTuple : ExecVectorIdxs)
-      NewTestVectors.push_back(std::move(ExecVectors[IdxTuple.Ord]));
-    ExecVectors = std::move(NewTestVectors);
+      NewExec.push_back(std::move(ExecVectors[IdxTuple.Ord]));
+    ExecVectors = std::move(NewExec);
+
+    llvm::sort(NotExecVectorIdxs);
+    MCDCRecord::TestVectors NewNotExec;
+    for (const auto &IdxTuple : NotExecVectorIdxs)
+      NewNotExec.push_back(std::move(NotExecVectors[IdxTuple.Ord]));
+    NotExecVectors = std::move(NewNotExec);
   }
 
 public:
@@ -554,12 +563,13 @@ public:
       Folded[true][I] = B->Count.isZero();
     }
 
-    // Using Profile Bitmap from runtime, mark the executed test vectors.
-    findExecutedTestVectors();
+    // Using Profile Bitmap from runtime, mark the test vectors.
+    findTestVectors();
 
-    // Record Test vectors, executed vectors, and independence pairs.
-    return MCDCRecord(Region, std::move(ExecVectors), std::move(Folded),
-                      std::move(PosToID), std::move(CondLoc));
+    // Record executed vectors, not-executed vectors, and independence pairs.
+    return MCDCRecord(Region, std::move(ExecVectors), std::move(NotExecVectors),
+                      std::move(Folded), std::move(PosToID),
+                      std::move(CondLoc));
   }
 };
 
@@ -844,6 +854,17 @@ struct CountedRegionEmitter {
                           CounterValues[Region.FalseCount]);
     }
 
+#ifndef NDEBUG
+    // Region lookups assume FileID order.
+    auto ByFileID = [](const CountedRegion &L, const CountedRegion &R) {
+      return L.FileID < R.FileID;
+    };
+    assert(llvm::is_sorted(Function.CountedRegions, ByFileID) &&
+           "CountedRegions must be sorted by FileID");
+    assert(llvm::is_sorted(Function.CountedBranchRegions, ByFileID) &&
+           "CountedBranchRegions must be sorted by FileID");
+#endif
+
     return Error::success();
   }
 };
@@ -1092,19 +1113,21 @@ Expected<std::unique_ptr<CoverageMapping>> CoverageMapping::load(
     }
 
     for (object::BuildIDRef BinaryID : BinaryIDsToFetch) {
-      std::optional<std::string> PathOpt = BIDFetcher->fetch(BinaryID);
-      if (PathOpt) {
-        std::string Path = std::move(*PathOpt);
+      if (Expected<std::string> Path = BIDFetcher->fetch(BinaryID)) {
         StringRef Arch = Arches.size() == 1 ? Arches.front() : StringRef();
-        if (Error E = loadFromFile(Path, Arch, CompilationDir, ProfileReaderRef,
-                                   *Coverage, DataFound))
+        if (Error E = loadFromFile(*Path, Arch, CompilationDir,
+                                   ProfileReaderRef, *Coverage, DataFound))
           return std::move(E);
-      } else if (CheckBinaryIDs) {
-        return createFileError(
-            ProfileFilename.value(),
-            createStringError(errc::no_such_file_or_directory,
-                              "Missing binary ID: " +
-                                  llvm::toHex(BinaryID, /*LowerCase=*/true)));
+      } else {
+        // Conditionally propagate as new error.
+        consumeError(Path.takeError());
+        if (CheckBinaryIDs) {
+          return createFileError(
+              ProfileFilename.value(),
+              createStringError(errc::no_such_file_or_directory,
+                                "Missing binary ID: " +
+                                    llvm::toHex(BinaryID, /*LowerCase=*/true)));
+        }
       }
     }
   }
@@ -1114,6 +1137,19 @@ Expected<std::unique_ptr<CoverageMapping>> CoverageMapping::load(
         join(ObjectFilenames.begin(), ObjectFilenames.end(), ", "),
         make_error<CoverageMapError>(coveragemap_error::no_data_found));
   return std::move(Coverage);
+}
+
+/// Return the subrange of \p Regions whose FileID is \p FileID.
+/// \p Regions must be grouped by ascending FileID.
+static ArrayRef<CountedRegion> regionsForFileID(ArrayRef<CountedRegion> Regions,
+                                                unsigned FileID) {
+  auto Begin = llvm::lower_bound(
+      Regions, FileID,
+      [](const CountedRegion &R, unsigned ID) { return R.FileID < ID; });
+  auto End = std::upper_bound(
+      Begin, Regions.end(), FileID,
+      [](unsigned ID, const CountedRegion &R) { return ID < R.FileID; });
+  return ArrayRef<CountedRegion>(Begin, End);
 }
 
 namespace {
@@ -1128,11 +1164,10 @@ class FunctionInstantiationSetCollector {
 
 public:
   void insert(const FunctionRecord &Function, unsigned FileID) {
-    auto I = Function.CountedRegions.begin(), E = Function.CountedRegions.end();
-    while (I != E && I->FileID != FileID)
-      ++I;
-    assert(I != E && "function does not cover the given file");
-    auto &Functions = InstantiatedFunctions[I->startLoc()];
+    ArrayRef<CountedRegion> Regions =
+        regionsForFileID(Function.CountedRegions, FileID);
+    assert(!Regions.empty() && "function does not cover the given file");
+    auto &Functions = InstantiatedFunctions[Regions.front().startLoc()];
     Functions.push_back(&Function);
   }
 
@@ -1436,6 +1471,8 @@ static SmallBitVector gatherFileIDs(StringRef SourceFile,
 /// Return the ID of the file where the definition of the function is located.
 static std::optional<unsigned>
 findMainViewFileID(const FunctionRecord &Function) {
+  if (Function.CountedRegions.empty())
+    return std::nullopt;
   SmallBitVector IsNotExpandedFile(Function.Filenames.size(), true);
   for (const auto &CR : Function.CountedRegions)
     if (CR.Kind == CounterMappingRegion::ExpansionRegion)
@@ -1533,16 +1570,16 @@ CoverageData CoverageMapping::getCoverageForExpansion(
   CoverageData ExpansionCoverage(
       *SingleByteCoverage, Expansion.Function.Filenames[Expansion.FileID]);
   std::vector<CountedRegion> Regions;
-  for (const auto &CR : Expansion.Function.CountedRegions)
-    if (CR.FileID == Expansion.FileID) {
-      Regions.push_back(CR);
-      if (isExpansion(CR, Expansion.FileID))
-        ExpansionCoverage.Expansions.emplace_back(CR, Expansion.Function);
-    }
-  for (const auto &CR : Expansion.Function.CountedBranchRegions)
-    // Capture branch regions that only pertain to the corresponding expansion.
-    if (CR.FileID == Expansion.FileID)
-      ExpansionCoverage.BranchRegions.push_back(CR);
+  for (const auto &CR :
+       regionsForFileID(Expansion.Function.CountedRegions, Expansion.FileID)) {
+    Regions.push_back(CR);
+    if (isExpansion(CR, Expansion.FileID))
+      ExpansionCoverage.Expansions.emplace_back(CR, Expansion.Function);
+  }
+  // Capture branch regions that only pertain to the corresponding expansion.
+  for (const auto &CR : regionsForFileID(
+           Expansion.Function.CountedBranchRegions, Expansion.FileID))
+    ExpansionCoverage.BranchRegions.push_back(CR);
 
   LLVM_DEBUG(dbgs() << "Emitting segments for expansion of file "
                     << Expansion.FileID << "\n");

@@ -65,8 +65,8 @@ TEST_F(AlignBracketsTest, AlignsAfterOpenBracket) {
   Style.ColumnLimit = 80;
 
   Style.BreakAfterOpenBracketFunction = true;
-  Style.BinPackArguments = false;
-  Style.BinPackParameters = FormatStyle::BPPS_OnePerLine;
+  Style.PackArguments.BinPack = FormatStyle::BPAS_OnePerLine;
+  Style.PackParameters.BinPack = FormatStyle::BPPS_OnePerLine;
   verifyFormat("void aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(\n"
                "    aaaaaaaaaaa aaaaaaaa,\n"
                "    aaaaaaaaa aaaaaaa,\n"
@@ -118,8 +118,8 @@ TEST_F(AlignBracketsTest, AlignsAfterOpenBracket) {
   Style.BreakAfterOpenBracketFunction = true;
   Style.BreakBeforeCloseBracketFunction = true;
   Style.BreakBeforeCloseBracketBracedList = true;
-  Style.BinPackArguments = false;
-  Style.BinPackParameters = FormatStyle::BPPS_OnePerLine;
+  Style.PackArguments.BinPack = FormatStyle::BPAS_OnePerLine;
+  Style.PackParameters.BinPack = FormatStyle::BPPS_OnePerLine;
   verifyFormat("void aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(\n"
                "    aaaaaaaaaaa aaaaaaaa,\n"
                "    aaaaaaaaa aaaaaaa,\n"
@@ -259,6 +259,22 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndent) {
   Style.BreakAfterOpenBracketFunction = true;
   Style.BreakBeforeCloseBracketFunction = true;
 
+  Style.ColumnLimit = 50;
+  verifyFormat("void f() {\n"
+               "  auto x = functionCall(\n"
+               "      argument1.memberFunction(argument2)\n"
+               "  )\n"
+               "               .count();\n"
+               "  (void)x;\n"
+               "}",
+               "void f() {\n"
+               "  auto x = functionCall(argument1.memberFunction(argument2))\n"
+               "      .count();\n"
+               "  (void)x;\n"
+               "}",
+               Style);
+  Style.ColumnLimit = 80;
+
   verifyFormat(Short, Style);
   verifyFormat(
       "functionCall(\n"
@@ -286,8 +302,8 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndent) {
       ");",
       Medium, Style);
 
-  Style.BinPackArguments = false;
-  Style.BinPackParameters = FormatStyle::BPPS_OnePerLine;
+  Style.PackArguments.BinPack = FormatStyle::BPAS_OnePerLine;
+  Style.PackParameters.BinPack = FormatStyle::BPPS_OnePerLine;
 
   verifyFormat(Short, Style);
 
@@ -460,6 +476,131 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentForStatement) {
                Style);
 }
 
+TEST_F(AlignBracketsTest, ControlStatementOpenBracketSplitPenalty) {
+  auto Style = getLLVMStyleWithColumns(60);
+  Style.IndentWidth = 4;
+  Style.ContinuationIndentWidth = 4;
+  Style.PenaltyExcessCharacter = 5;
+  Style.BreakAfterOpenBracketLoop = true;
+  Style.BreakBeforeCloseBracketLoop = true;
+  Style.BreakAfterOpenBracketIf = true;
+  Style.BreakBeforeCloseBracketIf = true;
+
+  // Low PenaltyExcessCharacter still wraps for/if when the matching
+  // BreakAfterOpenBracket* option is enabled instead of charging 1000.
+  verifyFormat("void f() {\n"
+               "    for (\n"
+               "        cur = sequence_tracks_mask;\n"
+               "        cur < sequence_tracks_mask_end; cur++\n"
+               "    ) {\n"
+               "        return;\n"
+               "    }\n"
+               "}",
+               Style);
+
+  verifyFormat(
+      "void f() {\n"
+      "    if (a) {\n"
+      "    } else if (\n"
+      "        first_very_long_condition && second_very_long_condition\n"
+      "    ) {\n"
+      "        return;\n"
+      "    }\n"
+      "}",
+      Style);
+
+  verifyFormat(
+      "void f() {\n"
+      "    if constexpr (\n"
+      "        first_very_long_condition && second_very_long_condition\n"
+      "    ) {\n"
+      "        return;\n"
+      "    }\n"
+      "}",
+      Style);
+
+  // Independent options: disabling BreakAfterOpenBracketLoop restores 1000 on
+  // `for (` while keeping `if (` cheap, and vice versa.
+  auto IfOnlyStyle = Style;
+  IfOnlyStyle.BreakAfterOpenBracketLoop = false;
+  IfOnlyStyle.BreakBeforeCloseBracketLoop = false;
+  verifyFormat(
+      "void f() {\n"
+      "    for (cur = sequence_tracks_mask;\n"
+      "         cur < sequence_tracks_mask_end; cur++) {\n"
+      "        return;\n"
+      "    }\n"
+      "    if constexpr (\n"
+      "        first_very_long_condition && second_very_long_condition\n"
+      "    ) {\n"
+      "        return;\n"
+      "    }\n"
+      "}",
+      IfOnlyStyle);
+
+  auto LoopOnlyStyle = Style;
+  LoopOnlyStyle.BreakAfterOpenBracketIf = false;
+  LoopOnlyStyle.BreakBeforeCloseBracketIf = false;
+  verifyFormat("void f() {\n"
+               "    for (\n"
+               "        cur = sequence_tracks_mask;\n"
+               "        cur < sequence_tracks_mask_end; cur++\n"
+               "    ) {\n"
+               "        return;\n"
+               "    }\n"
+               "    if (a) {\n"
+               "    } else if (first_very_long_condition &&\n"
+               "               second_very_long_condition) {\n"
+               "        return;\n"
+               "    }\n"
+               "}",
+               LoopOnlyStyle);
+
+  // _Generic keeps the 1000 penalty even when both options are enabled.
+  auto GenericStyle = Style;
+  GenericStyle.ColumnLimit = 30;
+  verifyFormat("int x =\n"
+               "    _Generic(very_long_expression_name,\n"
+               "    int: 1,\n"
+               "    default: 2);",
+               GenericStyle);
+
+  // Default penalties with BlockIndent prefer breaking after `if (` over
+  // breaking inside a nested call.
+  auto DefaultPenaltyStyle = getLLVMStyleWithColumns(51);
+  DefaultPenaltyStyle.BreakAfterOpenBracketIf = true;
+  DefaultPenaltyStyle.BreakBeforeCloseBracketIf = true;
+  DefaultPenaltyStyle.BreakAfterOpenBracketFunction = true;
+  DefaultPenaltyStyle.BreakBeforeCloseBracketFunction = true;
+  verifyFormat("void f() {\n"
+               "  if (\n"
+               "      tryMergeTokens(FirstLongArg, SecondLongArg)\n"
+               "  ) {\n"
+               "    return;\n"
+               "  }\n"
+               "}",
+               DefaultPenaltyStyle);
+
+  // Google JS (BreakAfterOpenBracketIf without close break) also drops 1000.
+  auto GoogleJSStyle = getGoogleStyle(FormatStyle::LK_JavaScript);
+  GoogleJSStyle.ColumnLimit = 52;
+  verifyFormat("if (a) {\n"
+               "} else if (\n"
+               "    !tryMergeTokens(FirstLongArg, SecondLongArg)) {\n"
+               "}",
+               GoogleJSStyle);
+
+  // An explicit PenaltyBreakOpenParenthesis still takes precedence.
+  Style.PenaltyBreakOpenParenthesis = 1000;
+  verifyFormat("void f() {\n"
+               "    for (cur = sequence_tracks_mask; cur < "
+               "sequence_tracks_mask_end; cur++) {\n"
+               "        return;\n"
+               "    }\n"
+               "}",
+               Style);
+}
+
 TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentInitializers) {
   auto Style = getLLVMStyleWithColumns(60);
   Style.BreakAfterOpenBracketBracedList = true;
@@ -608,6 +749,53 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentInitializers) {
                "    {baz},\n"
                "};",
                Style);
+  // The closing brace should be at the start of the line.
+  verifyFormat("SomeStruct //\n"
+               "    s = SomeStruct{\n"
+               "        \"xxxxxxxxxxxxx\",\n"
+               "        \"yyyyyyyyyyyyy\",\n"
+               "        \"zzzzzzzzzzzzz\",\n"
+               "};");
+  verifyFormat("SomeStruct //\n"
+               "    s{\n"
+               "        \"xxxxxxxxxxxxx\",\n"
+               "        \"yyyyyyyyyyyyy\",\n"
+               "        \"zzzzzzzzzzzzz\",\n"
+               "};");
+  verifyFormat("SomeStruct //\n"
+               "    s = SomeStruct::SomeStruct{\n"
+               "        \"xxxxxxxxxxxxx\",\n"
+               "        \"yyyyyyyyyyyyy\",\n"
+               "        \"zzzzzzzzzzzzz\",\n"
+               "};");
+  verifyFormat("void x() {\n"
+               "  SomeStruct //\n"
+               "      s = SomeStruct{\n"
+               "          \"xxxxxxxxxxxxx\",\n"
+               "          \"yyyyyyyyyyyyy\",\n"
+               "          \"zzzzzzzzzzzzz\",\n"
+               "  };\n"
+               "}");
+  verifyFormat("void x() {\n"
+               "  SomeStruct //\n"
+               "      s{\n"
+               "          \"xxxxxxxxxxxxx\",\n"
+               "          \"yyyyyyyyyyyyy\",\n"
+               "          \"zzzzzzzzzzzzz\",\n"
+               "  };\n"
+               "}");
+  verifyFormat("SomeArrayT //\n"
+               "    a[3] = {\n"
+               "        {\n"
+               "            foo,\n"
+               "            bar,\n"
+               "        },\n"
+               "        {\n"
+               "            foo,\n"
+               "            bar,\n"
+               "        },\n"
+               "        SomeArrayT{},\n"
+               "};");
 }
 
 TEST_F(AlignBracketsTest, AllowAllArgumentsOnNextLineDontAlign) {
@@ -676,7 +864,7 @@ TEST_F(AlignBracketsTest, AllowAllArgumentsOnNextLineDontAlign) {
 
 TEST_F(AlignBracketsTest, FormatsDeclarationBreakAlways) {
   FormatStyle BreakAlways = getGoogleStyle();
-  BreakAlways.BinPackParameters = FormatStyle::BPPS_AlwaysOnePerLine;
+  BreakAlways.PackParameters.BinPack = FormatStyle::BPPS_AlwaysOnePerLine;
   verifyFormat("void f(int a,\n"
                "       int b);",
                BreakAlways);
@@ -685,8 +873,8 @@ TEST_F(AlignBracketsTest, FormatsDeclarationBreakAlways) {
                "       int cccccccccccccccccccccccc);",
                BreakAlways);
 
-  // Ensure AlignAfterOpenBracket interacts correctly with BinPackParameters set
-  // to BPPS_AlwaysOnePerLine.
+  // Ensure AlignAfterOpenBracket interacts correctly with
+  // PackParameters.BinPack set to BPPS_AlwaysOnePerLine.
   BreakAlways.BreakAfterOpenBracketFunction = true;
   verifyFormat(
       "void someLongFunctionName(\n"
@@ -705,15 +893,15 @@ TEST_F(AlignBracketsTest, FormatsDeclarationBreakAlways) {
 
 TEST_F(AlignBracketsTest, FormatsDefinitionBreakAlways) {
   FormatStyle BreakAlways = getGoogleStyle();
-  BreakAlways.BinPackParameters = FormatStyle::BPPS_AlwaysOnePerLine;
+  BreakAlways.PackParameters.BinPack = FormatStyle::BPPS_AlwaysOnePerLine;
   verifyFormat("void f(int a,\n"
                "       int b) {\n"
                "  f(a, b);\n"
                "}",
                BreakAlways);
 
-  // Ensure BinPackArguments interact correctly when BinPackParameters is set to
-  // BPPS_AlwaysOnePerLine.
+  // Ensure BinPackArguments interact correctly when PackParameters.BinPack is
+  // set to BPPS_AlwaysOnePerLine.
   verifyFormat("void f(int aaaaaaaaaaaaaaaaaaaaaaaaaa,\n"
                "       int bbbbbbbbbbbbbbbbbbbbbbbbb,\n"
                "       int cccccccccccccccccccccccc) {\n"
@@ -721,7 +909,7 @@ TEST_F(AlignBracketsTest, FormatsDefinitionBreakAlways) {
                "    cccccccccccccccccccccccc);\n"
                "}",
                BreakAlways);
-  BreakAlways.BinPackArguments = false;
+  BreakAlways.PackArguments.BinPack = FormatStyle::BPAS_OnePerLine;
   verifyFormat("void f(int aaaaaaaaaaaaaaaaaaaaaaaaaa,\n"
                "       int bbbbbbbbbbbbbbbbbbbbbbbbb,\n"
                "       int cccccccccccccccccccccccc) {\n"
@@ -731,8 +919,17 @@ TEST_F(AlignBracketsTest, FormatsDefinitionBreakAlways) {
                "}",
                BreakAlways);
 
+  // Ensure BreakFunctionDeclarationParameters interacts correctly when
+  // PackParameters.BinPack is set to BPPS_AlwaysOnePerLine.
+  BreakAlways.BreakFunctionDeclarationParameters = true;
+  verifyFormat("void f(\n"
+               "    int a,\n"
+               "    int b);",
+               BreakAlways);
+  BreakAlways.BreakFunctionDeclarationParameters = false;
+
   // Ensure BreakFunctionDefinitionParameters interacts correctly when
-  // BinPackParameters is set to BPPS_AlwaysOnePerLine.
+  // PackParameters.BinPack is set to BPPS_AlwaysOnePerLine.
   BreakAlways.BreakFunctionDefinitionParameters = true;
   verifyFormat("void f(\n"
                "    int a,\n"
@@ -742,8 +939,8 @@ TEST_F(AlignBracketsTest, FormatsDefinitionBreakAlways) {
                BreakAlways);
   BreakAlways.BreakFunctionDefinitionParameters = false;
 
-  // Ensure AlignAfterOpenBracket interacts correctly with BinPackParameters set
-  // to BPPS_AlwaysOnePerLine.
+  // Ensure AlignAfterOpenBracket interacts correctly with
+  // PackParameters.BinPack set to BPPS_AlwaysOnePerLine.
   BreakAlways.BreakAfterOpenBracketFunction = true;
   verifyFormat(
       "void someLongFunctionName(\n"

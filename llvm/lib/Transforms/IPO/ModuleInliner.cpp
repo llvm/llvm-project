@@ -14,6 +14,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/IPO/ModuleInliner.h"
+#include "IPOOptions.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -35,7 +36,6 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/CallPromotionUtils.h"
@@ -48,13 +48,6 @@ using namespace llvm;
 
 STATISTIC(NumInlined, "Number of functions inlined");
 STATISTIC(NumDeleted, "Number of functions deleted because all callers found");
-
-static cl::opt<bool> CtxProfPromoteAlwaysInline(
-    "ctx-prof-promote-alwaysinline", cl::init(false), cl::Hidden,
-    cl::desc("If using a contextual profile in this module, and an indirect "
-             "call target is marked as alwaysinline, perform indirect call "
-             "promotion for that target. If multiple targets for an indirect "
-             "call site fit this description, they are all promoted."));
 
 InlineAdvisor &ModuleInlinerPass::getAdvisor(const ModuleAnalysisManager &MAM,
                                              FunctionAnalysisManager &FAM,
@@ -84,17 +77,16 @@ InlineAdvisor &ModuleInlinerPass::getAdvisor(const ModuleAnalysisManager &MAM,
 }
 
 static bool isKnownLibFunction(Function &F, TargetLibraryInfo &TLI) {
-  LibFunc LF;
-
   // Either this is a normal library function or a "vectorizable"
   // function.  Not using the VFDatabase here because this query
   // is related only to libraries handled via the TLI.
-  return TLI.getLibFunc(F, LF) ||
+  return TLI.getLibFunc(F) != NotLibFunc ||
          TLI.isKnownVectorFunctionInLibrary(F.getName());
 }
 
 PreservedAnalyses ModuleInlinerPass::run(Module &M,
                                          ModuleAnalysisManager &MAM) {
+  const IPOOptions &Opts = getIPOOptions(M);
   LLVM_DEBUG(dbgs() << "---- Module Inliner is Running ---- \n");
 
   auto &IAA = MAM.getResult<InlineAdvisorAnalysis>(M);
@@ -139,12 +131,14 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,
   // Populate the initial list of calls in this module.
   SetVector<std::pair<CallBase *, Function *>> ICPCandidates;
   for (Function &F : M) {
+    if (F.isDeclaration())
+      continue;
     auto &ORE = FAM.getResult<OptimizationRemarkEmitterAnalysis>(F);
     for (Instruction &I : instructions(F)) {
       if (auto *CB = dyn_cast<CallBase>(&I)) {
         if (Function *Callee = CB->getCalledFunction()) {
           if (!Callee->isDeclaration())
-            Calls->push({CB, -1});
+            Calls->push(CB);
           else if (!isa<IntrinsicInst>(I)) {
             using namespace ore;
             setInlineRemark(*CB, "unavailable definition");
@@ -156,7 +150,7 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,
                      << setIsVerbose();
             });
           }
-        } else if (CtxProfPromoteAlwaysInline &&
+        } else if (Opts.ctx_prof_promote_alwaysinline &&
                    CtxProf.isInSpecializedModule() && CB->isIndirectCall()) {
           CtxProfAnalysis::collectIndirectCallPromotionList(*CB, CtxProf,
                                                             ICPCandidates);
@@ -166,16 +160,10 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,
   }
   for (auto &[CB, Target] : ICPCandidates) {
     if (auto *DirectCB = promoteCallWithIfThenElse(*CB, *Target, CtxProf))
-      Calls->push({DirectCB, -1});
+      Calls->push(DirectCB);
   }
   if (Calls->empty())
     return PreservedAnalyses::all();
-
-  // When inlining a callee produces new call sites, we want to keep track of
-  // the fact that they were inlined from the callee.  This allows us to avoid
-  // infinite inlining in some obscure cases.  To represent this, we use an
-  // index into the InlineHistory vector.
-  SmallVector<std::pair<Function *, int>, 16> InlineHistory;
 
   // Track the dead functions to delete once finished with inlining calls. We
   // defer deleting these to make it easier to handle the call graph updates.
@@ -183,9 +171,7 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,
 
   // Loop forward over all of the calls.
   while (!Calls->empty()) {
-    auto P = Calls->pop();
-    CallBase *CB = P.first;
-    const int InlineHistoryID = P.second;
+    CallBase *CB = Calls->pop();
     Function &F = *CB->getCaller();
     Function &Callee = *CB->getCalledFunction();
 
@@ -197,12 +183,6 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,
     auto GetAssumptionCache = [&](Function &F) -> AssumptionCache & {
       return FAM.getResult<AssumptionAnalysis>(F);
     };
-
-    if (InlineHistoryID != -1 &&
-        inlineHistoryIncludes(&Callee, InlineHistoryID, InlineHistory)) {
-      setInlineRemark(*CB, "recursive");
-      continue;
-    }
 
     auto Advice = Advisor.getAdvice(*CB, /*OnlyMandatory*/ false);
     // Check whether we want to inline this callsite.
@@ -220,7 +200,9 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,
 
     InlineResult IR =
         InlineFunction(*CB, IFI, CtxProf, /*MergeAttributes=*/true,
-                       &FAM.getResult<AAManager>(*CB->getCaller()));
+                       &FAM.getResult<AAManager>(*CB->getCaller()),
+                       /*InsertLifetime=*/true,
+                       /*TrackInlineHistory=*/true);
     if (!IR.isSuccess()) {
       Advice->recordUnsuccessfulInlining(IR);
       continue;
@@ -234,9 +216,6 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,
 
     // Add any new callsites to defined functions to the worklist.
     if (!IFI.InlinedCallSites.empty()) {
-      int NewHistoryID = InlineHistory.size();
-      InlineHistory.push_back({&Callee, InlineHistoryID});
-
       for (CallBase *ICB : reverse(IFI.InlinedCallSites)) {
         Function *NewCallee = ICB->getCalledFunction();
         if (!NewCallee) {
@@ -251,7 +230,7 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,
         }
         if (NewCallee)
           if (!NewCallee->isDeclaration())
-            Calls->push({ICB, NewHistoryID});
+            Calls->push(ICB);
       }
     }
 
@@ -266,9 +245,8 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,
       Callee.removeDeadConstantUsers();
       // if (Callee.use_empty() && !CG.isLibFunction(Callee)) {
       if (Callee.use_empty() && !isKnownLibFunction(Callee, GetTLI(Callee))) {
-        Calls->erase_if([&](const std::pair<CallBase *, int> &Call) {
-          return Call.first->getCaller() == &Callee;
-        });
+        Calls->erase_if(
+            [&](const CallBase *CB) { return CB->getCaller() == &Callee; });
 
         // Report inlining decision BEFORE deleting function contents, so we
         // can still access e.g. the DebugLoc

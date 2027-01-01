@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # ----------------------------------------------------------------------
 # Be sure to add the python path that points to the LLDB shared library.
@@ -9,6 +9,7 @@
 #   (lldb) command script import /path/to/cmdtemplate.py
 # ----------------------------------------------------------------------
 
+import lldb
 import platform
 import os
 import re
@@ -171,7 +172,7 @@ def verify_type(target, options, type):
     print(type)
     typename = type.GetName()
     # print 'type: %s' % (typename)
-    (end_offset, padding) = verify_type_recursive(target, options, type, None, 0, 0, 0)
+    end_offset, padding = verify_type_recursive(target, options, type, None, 0, 0, 0)
     byte_size = type.GetByteSize()
     # if end_offset < byte_size:
     #     last_member_padding = byte_size - end_offset
@@ -243,7 +244,7 @@ def verify_type_recursive(
                     )
 
             if member_is_class_or_struct:
-                (prev_end_offset, padding) = verify_type_recursive(
+                prev_end_offset, padding = verify_type_recursive(
                     target,
                     options,
                     member_canonical_type,
@@ -299,13 +300,13 @@ def verify_type_recursive(
     return (prev_end_offset, padding)
 
 
-def check_padding_command(debugger, command, result, dict):
+def check_padding_command(debugger, command, exe_ctx, result, internal_dict):
     # Use the Shell Lexer to properly parse up command options just like a
     # shell would
     command_args = shlex.split(command)
     parser = create_types_options(True)
     try:
-        (options, args) = parser.parse_args(command_args)
+        options, args = parser.parse_args(command_args)
     except:
         # if you don't handle exceptions, passing an incorrect argument to the OptionParser will cause LLDB to exit
         # (courtesy of OptParse dealing with argument errors by throwing SystemExit)
@@ -313,11 +314,11 @@ def check_padding_command(debugger, command, result, dict):
         # returning a string is the same as returning an error whose
         # description is the string
         return "option parsing failed"
-    verify_types(debugger.GetSelectedTarget(), options)
+    verify_types(exe_ctx.target, options)
 
 
 @lldb.command("parse_all_struct_class_types")
-def parse_all_struct_class_types(debugger, command, result, dict):
+def parse_all_struct_class_types(debugger, command, result, internal_dict):
     command_args = shlex.split(command)
     for f in command_args:
         error = lldb.SBError()
@@ -343,7 +344,7 @@ def verify_types(target, options):
             modules.append(module)
     else:
         for module_name in options.modules:
-            module = lldb.target.module[module_name]
+            module = target.module[module_name]
             if module:
                 modules.append(module)
 
@@ -379,7 +380,7 @@ if __name__ == "__main__":
     parser = create_types_options(False)
 
     # try:
-    (options, args) = parser.parse_args(sys.argv[1:])
+    options, args = parser.parse_args(sys.argv[1:])
     # except:
     #     print "error: option parsing failed"
     #     sys.exit(1)

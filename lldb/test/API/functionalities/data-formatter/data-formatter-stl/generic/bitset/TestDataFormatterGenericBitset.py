@@ -46,7 +46,7 @@ class GenericBitsetDataFormatterTestCase(TestBase):
             self.assertEqual(
                 child.GetValueAsUnsigned(),
                 self.primes[i],
-                "variable: %s, index: %d" % (name, size),
+                "variable: %s, index: %d" % (name, i),
             )
         self.expect_var_path(
             name, type=self.getBitsetVariant(size, variant), children=children
@@ -73,9 +73,14 @@ class GenericBitsetDataFormatterTestCase(TestBase):
         self.build(dictionary={"USE_LIBCPP": 1})
         self.do_test_value()
 
+    @add_test_categories(["msvcstl"])
+    def test_value_msvcstl(self):
+        self.build()
+        self.do_test_value()
+
     def do_test_ptr_and_ref(self):
         """Test that ref and ptr to std::bitset is displayed correctly"""
-        (_, process, _, bkpt) = lldbutil.run_to_source_breakpoint(
+        _, process, _, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Check ref and ptr", lldb.SBFileSpec("main.cpp", False)
         )
 
@@ -100,4 +105,9 @@ class GenericBitsetDataFormatterTestCase(TestBase):
     @add_test_categories(["libc++"])
     def test_ptr_and_ref_libcpp(self):
         self.build(dictionary={"USE_LIBCPP": 1})
+        self.do_test_ptr_and_ref()
+
+    @add_test_categories(["msvcstl"])
+    def test_ptr_and_ref_msvcstl(self):
+        self.build()
         self.do_test_ptr_and_ref()

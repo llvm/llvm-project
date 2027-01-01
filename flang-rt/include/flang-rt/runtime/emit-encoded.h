@@ -15,6 +15,7 @@
 #include "environment.h"
 #include "tools.h"
 #include "utf.h"
+#include "flang/Common/numeric-limits.h"
 
 namespace Fortran::runtime::io {
 
@@ -41,7 +42,7 @@ RT_API_ATTRS bool EmitEncoded(
     }
   }
   if (connection.useUTF8<CHAR>()) {
-    using UnsignedChar = std::make_unsigned_t<CHAR>;
+    using UnsignedChar = common::make_unsigned_t<CHAR>;
     const UnsignedChar *uData{reinterpret_cast<const UnsignedChar *>(data)};
     char buffer[256];
     std::size_t at{0};
@@ -97,11 +98,16 @@ RT_API_ATTRS bool EmitRepeated(CONTEXT &to, char ch, std::size_t n) {
   ConnectionState &connection{to.GetConnectionState()};
   if (connection.internalIoCharKind <= 1 &&
       connection.access != Access::Stream) {
-    // faster path, no encoding needed
-    while (n-- > 0) {
-      if (!to.Emit(&ch, 1)) {
+    // Faster path, no encoding needed: emit the run in bulk
+    char buffer[64];
+    std::size_t chunk{n < sizeof buffer ? n : sizeof buffer};
+    std::memset(buffer, ch, chunk);
+    while (n > 0) {
+      std::size_t bytes{n < chunk ? n : chunk};
+      if (!to.Emit(buffer, bytes)) {
         return false;
       }
+      n -= bytes;
     }
   } else {
     while (n-- > 0) {

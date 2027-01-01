@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-register-info -register-info-debug -I %p/../../include %s -o - 2>&1 >/dev/null | FileCheck %s
+// RUN: llvm-tblgen -gen-register-info -register-info-debug -I %llvm_include %s -o - 2>&1 >/dev/null | FileCheck %s
 // Checks that tablegen correctly and completely infers subregister relations.
 include "llvm/Target/Target.td"
 
@@ -98,11 +98,11 @@ def TestTarget : Target;
 // Check inferred indexes:
 // CHECK-LABEL: SubRegIndex ssub1_ssub2:
 // CHECK:         Offset: 16
-// CHECK:         Size: 65535
+// CHECK:         Size: 4294967295
 // CHECK-LABEL: SubRegIndex ssub3_ssub4:
 // CHECK-LABEL: SubRegIndex ssub0_ssub1_ssub2_ssub3:
-// CHECK:         Offset: 65535
-// CHECK:         Size: 65535
+// CHECK:         Offset: 4294967295
+// CHECK:         Size: 4294967295
 // CHECK-LABEL: SubRegIndex ssub1_ssub2_ssub3_ssub4:
 
 // Check that all subregs are generated on some examples

@@ -263,7 +263,7 @@ bool Block::GetRangeContainingAddress(const Address &addr,
   return false;
 }
 
-bool Block::GetRangeContainingLoadAddress(lldb::addr_t load_addr,
+bool Block::GetRangeContainingLoadAddress(const ProcessAddress &load_addr,
                                           Target &target, AddressRange &range) {
   Address load_address;
   load_address.SetLoadAddress(load_addr, &target);
@@ -365,16 +365,6 @@ void Block::AddRange(const Range &range) {
     parent_block->AddRange(range);
   }
   m_ranges.Append(range);
-}
-
-// Return the current number of bytes that this object occupies in memory
-size_t Block::MemorySize() const {
-  size_t mem_size = sizeof(Block) + m_ranges.GetSize() * sizeof(Range);
-  if (m_inlineInfoSP.get())
-    mem_size += m_inlineInfoSP->MemorySize();
-  if (m_variable_list_sp.get())
-    mem_size += m_variable_list_sp->MemorySize();
-  return mem_size;
 }
 
 BlockSP Block::CreateChild(user_id_t uid) {

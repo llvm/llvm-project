@@ -57,8 +57,8 @@ struct test_never_constant {
   // expected-error@+3 {{non-constexpr declaration of 'operator()' follows constexpr declaration}}
   // expected-error@+3 {{non-constexpr declaration of 'operator()' follows constexpr declaration}}
   #endif
-  friend auto decltype(never_constant_1)::operator()() const;
-  friend int decltype(never_constant_2)::operator()() const;
+  friend auto decltype(never_constant_1)::operator()() const; // expected-error {{a member of a lambda should not be the target of a friend declaration}}
+  friend int decltype(never_constant_2)::operator()() const; // expected-error {{a member of a lambda should not be the target of a friend declaration}}
 };
 
 } // end ns test_constexpr_checking
@@ -404,4 +404,33 @@ namespace GH145956 {
   constexpr auto lambda = retlambda();
   static_assert(lambda() == 1);
 }
+
+namespace GH174514 {
+template <class>
+void foo() {
+  constexpr auto bar = [](auto) -> int {
+    return 0;
+  };
+  constexpr auto result = bar(0);
+  static_assert(result == 0);
+}
+
+#if __cpp_constexpr >= 201907L
+template <class>
+void bar() {
+  constexpr auto baz = []<class T>(T) -> int {
+    return 0;
+  };
+  constexpr auto result = baz(0);
+  static_assert(result == 0);
+}
+#endif
+
+void test() {
+  foo<int>();
+#if __cpp_constexpr >= 201907L
+  bar<int>();
+#endif
+}
+} // namespace GH174514
 #endif

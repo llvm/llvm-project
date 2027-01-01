@@ -21,6 +21,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Config/config.h"
 #include "llvm/Support/FileSystem.h"
@@ -31,7 +32,6 @@
 #include "llvm/TargetParser/Triple.h"
 #include <cstdlib>
 #include <set>
-#include <unordered_set>
 #include <vector>
 
 using namespace llvm;
@@ -695,7 +695,7 @@ int main(int argc, char **argv) {
     }
 
     if (PrintSharedMode) {
-      std::unordered_set<std::string> FullDyLibComponents;
+      StringSet<> FullDyLibComponents;
       std::vector<std::string> DyLibComponents =
           getAllDyLibComponents(IsInDevelopmentTree, false, DirSep);
 
@@ -761,7 +761,13 @@ int main(int argc, char **argv) {
       // Output system libraries only if linking against a static
       // library (since the shared library links to all system libs
       // already)
-      OS << (LinkMode == LinkModeStatic ? LLVM_SYSTEM_LIBS : "") << '\n';
+      if (LinkMode == LinkModeStatic) {
+        OS << LLVM_SYSTEM_LIBS;
+        if (HostTriple.isOSDarwin() &&
+            is_contained(RequiredLibs, "LLVMDsymutil"))
+          OS << " -framework CoreFoundation";
+      }
+      OS << '\n';
     }
   } else if (!Components.empty()) {
     WithColor::error(errs(), "llvm-config")

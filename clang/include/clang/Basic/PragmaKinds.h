@@ -17,7 +17,8 @@ enum PragmaMSCommentKind {
   PCK_Lib,      // #pragma comment(lib, ...)
   PCK_Compiler, // #pragma comment(compiler, ...)
   PCK_ExeStr,   // #pragma comment(exestr, ...)
-  PCK_User      // #pragma comment(user, ...)
+  PCK_User,     // #pragma comment(user, ...)
+  PCK_Copyright // #pragma comment(copyright, ...)
 };
 
 enum PragmaMSStructKind {
@@ -40,7 +41,8 @@ enum PragmaFPKind {
   PFK_Reassociate, // #pragma clang fp reassociate
   PFK_Reciprocal,  // #pragma clang fp reciprocal
   PFK_Exceptions,  // #pragma clang fp exceptions
-  PFK_EvalMethod   // #pragma clang fp eval_method
+  PFK_EvalMethod,  // #pragma clang fp eval_method
+  PFK_Accuracy     // #pragma clang fp accuracy
 };
 }
 

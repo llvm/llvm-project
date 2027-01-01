@@ -12,8 +12,6 @@
 #include "lldb/Utility/Endian.h"
 #include "lldb/lldb-enumerations.h"
 
-#include "llvm/ADT/bit.h"
-
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -42,6 +40,11 @@ public:
   };
 
   Opcode() = default;
+
+  /// The size in bytes of the fixed buffer used to store opcode bytes. It must
+  /// be big enough to hold the longest opcode of any supported target (x86
+  /// caps instructions at 15 bytes).
+  static constexpr size_t kMaxByteSize = 16;
 
   Opcode(uint8_t inst, lldb::ByteOrder order)
       : m_byte_order(order), m_type(eType8) {
@@ -104,8 +107,7 @@ public:
     case Opcode::eType8:
       return m_data.inst8;
     case Opcode::eType16:
-      return GetEndianSwap() ? llvm::byteswap<uint16_t>(m_data.inst16)
-                             : m_data.inst16;
+      return m_data.inst16;
     case Opcode::eType16_2:
       break;
     case Opcode::eType16_32Tuples:
@@ -127,14 +129,12 @@ public:
     case Opcode::eType8:
       return m_data.inst8;
     case Opcode::eType16:
-      return GetEndianSwap() ? llvm::byteswap<uint16_t>(m_data.inst16)
-                             : m_data.inst16;
+      return m_data.inst16;
     case Opcode::eType16_32Tuples:
       break;
     case Opcode::eType16_2: // passthrough
     case Opcode::eType32:
-      return GetEndianSwap() ? llvm::byteswap<uint32_t>(m_data.inst32)
-                             : m_data.inst32;
+      return m_data.inst32;
     case Opcode::eType64:
       break;
     case Opcode::eTypeBytes:
@@ -150,17 +150,14 @@ public:
     case Opcode::eType8:
       return m_data.inst8;
     case Opcode::eType16:
-      return GetEndianSwap() ? llvm::byteswap<uint16_t>(m_data.inst16)
-                             : m_data.inst16;
+      return m_data.inst16;
     case Opcode::eType16_32Tuples:
       break;
     case Opcode::eType16_2: // passthrough
     case Opcode::eType32:
-      return GetEndianSwap() ? llvm::byteswap<uint32_t>(m_data.inst32)
-                             : m_data.inst32;
+      return m_data.inst32;
     case Opcode::eType64:
-      return GetEndianSwap() ? llvm::byteswap<uint64_t>(m_data.inst64)
-                             : m_data.inst64;
+      return m_data.inst64;
     case Opcode::eTypeBytes:
       break;
     }
@@ -294,8 +291,8 @@ protected:
     uint32_t inst32;
     uint64_t inst64;
     struct {
-      uint8_t bytes[16]; // This must be big enough to handle any opcode for any
-                         // supported target.
+      uint8_t bytes[kMaxByteSize]; // This must be big enough to handle any
+                                   // opcode for any supported target.
       uint8_t length;
     } inst;
   } m_data;

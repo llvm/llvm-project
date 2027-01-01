@@ -70,11 +70,13 @@ static uint64_t computeResourceSizeMask(uint64_t Mask, bool IsAGroup,
 }
 
 ResourceState::ResourceState(const MCProcResourceDesc &Desc, unsigned Index,
-                             uint64_t Mask)
+                             uint64_t Mask, const MCSchedModel &SM,
+                             float ReservationStationScaleFactor)
     : ProcResourceDescIndex(Index), ResourceMask(Mask),
       IsAGroup(llvm::popcount(ResourceMask) > 1),
       ResourceSizeMask(computeResourceSizeMask(Mask, IsAGroup, Desc.NumUnits)),
-      BufferSize(Desc.BufferSize) {
+      BufferSize(
+          SM.getResourceBufferSize(Index, ReservationStationScaleFactor)) {
   ReadyMask = ResourceSizeMask;
   AvailableSlots = BufferSize == -1 ? 0U : static_cast<unsigned>(BufferSize);
   Unavailable = false;
@@ -111,7 +113,8 @@ getStrategyFor(const ResourceState &RS) {
   return std::unique_ptr<ResourceStrategy>(nullptr);
 }
 
-ResourceManager::ResourceManager(const MCSchedModel &SM)
+ResourceManager::ResourceManager(const MCSchedModel &SM,
+                                 float ReservationStationScaleFactor)
     : Resources(SM.getNumProcResourceKinds() - 1),
       Strategies(SM.getNumProcResourceKinds() - 1),
       Resource2Groups(SM.getNumProcResourceKinds() - 1, 0),
@@ -130,10 +133,28 @@ ResourceManager::ResourceManager(const MCSchedModel &SM)
   for (unsigned I = 1, E = SM.getNumProcResourceKinds(); I < E; ++I) {
     uint64_t Mask = ProcResID2Mask[I];
     unsigned Index = getResourceStateIndex(Mask);
-    Resources[Index] =
-        std::make_unique<ResourceState>(*SM.getProcResource(I), I, Mask);
+    Resources[Index] = std::make_unique<ResourceState>(
+        *SM.getProcResource(I), I, Mask, SM, ReservationStationScaleFactor);
     Strategies[Index] = getStrategyFor(*Resources[Index]);
   }
+
+  // Print static resource information on debug mode
+  LLVM_DEBUG({
+    dbgs() << "\nProcessor resources:\n";
+    // Print InvalidUnit first to be consistent with scheduling model indexing
+    // schema
+    const MCProcResourceDesc &InvalidUnit = *SM.getProcResource(0);
+    dbgs() << "[ 0]  - " << format_hex(ProcResID2Mask[0], 16) << " - "
+           << InvalidUnit.Name << "\n";
+    for (unsigned I = 0, E = Resources.size(); I < E; ++I) {
+      const ResourceState &RS = *Resources[I];
+      const unsigned ProcResID = RS.getProcResourceID();
+      const MCProcResourceDesc &Desc = *SM.getProcResource(ProcResID);
+      dbgs() << '[' << format_decimal(ProcResID, 2) << "] "
+             << " - " << format_hex(RS.getResourceMask(), 16) << " - "
+             << Desc.Name << " (BufferSize=" << RS.getBufferSize() << ")\n";
+    }
+  });
 
   for (unsigned I = 1, E = SM.getNumProcResourceKinds(); I < E; ++I) {
     uint64_t Mask = ProcResID2Mask[I];
@@ -455,7 +476,7 @@ void ResourceManager::fastIssueInstruction(
 }
 
 void ResourceManager::cycleEvent(SmallVectorImpl<ResourceRef> &ResourcesFreed) {
-  for (std::pair<ResourceRef, unsigned> &BR : BusyResources) {
+  for (auto &BR : BusyResources) {
     if (BR.second)
       BR.second--;
     if (!BR.second) {

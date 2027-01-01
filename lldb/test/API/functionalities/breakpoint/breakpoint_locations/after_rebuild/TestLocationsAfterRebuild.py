@@ -3,11 +3,10 @@ When a rebuild causes a location to be removed, make sure
 we still handle the remaining locations correctly.
 """
 
-
 import lldb
 import lldbsuite.test.lldbutil as lldbutil
 from lldbsuite.test.lldbtest import *
-from lldbsuite.test.decorators import skipIfWindows
+from lldbsuite.test.decorators import requireNotWasm, requireNotWindows
 import os
 
 
@@ -18,8 +17,10 @@ class TestLocationsAfterRebuild(TestBase):
     # each debug info format.
     NO_DEBUG_INFO_TESTCASE = True
 
-    # On Windows we cannot remove a file that lldb is debugging.
-    @skipIfWindows
+    @requireNotWasm(
+        "a WASI executable wraps main, so a breakpoint on it takes two locations"
+    )
+    @requireNotWindows("On Windows we cannot remove a file that lldb is debugging.")
     def test_remaining_location_spec(self):
         """If we rebuild a couple of times some of the old locations
         get removed.  Make sure the command-line breakpoint id
@@ -28,7 +29,7 @@ class TestLocationsAfterRebuild(TestBase):
 
         path_to_exe = self.getBuildArtifact()
 
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(self, "main")
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(self, "main")
 
         # Let the process continue to exit:
         process.Continue()
@@ -39,7 +40,7 @@ class TestLocationsAfterRebuild(TestBase):
         # us to remove the first set of locations:
         self.build(dictionary={"C_SOURCES": "second_main.c", "EXE": "a.out"})
 
-        (target, process, thread, bkpt) = lldbutil.run_to_breakpoint_do_run(
+        target, process, thread, bkpt = lldbutil.run_to_breakpoint_do_run(
             self, target, bkpt
         )
 
@@ -51,7 +52,7 @@ class TestLocationsAfterRebuild(TestBase):
 
         self.build(dictionary={"C_SOURCES": "third_main.c", "EXE": "a.out"})
 
-        (target, process, thread, bkpt) = lldbutil.run_to_breakpoint_do_run(
+        target, process, thread, bkpt = lldbutil.run_to_breakpoint_do_run(
             self, target, bkpt
         )
 

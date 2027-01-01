@@ -30,24 +30,28 @@ void addQualifierAlignmentFixerPasses(const FormatStyle &Style,
   prepareLeftRightOrderingForQualifierAlignmentFixer(
       Style.QualifierOrder, LeftOrder, RightOrder, ConfiguredQualifierTokens);
 
+  const auto AddPass = [&](const std::string &Qualifier, bool RightAlign) {
+    Passes.emplace_back([&, Qualifier, ConfiguredQualifierTokens,
+                         RightAlign](const Environment &Env) {
+      return LeftRightQualifierAlignmentFixer(
+                 Env, Style, Qualifier, ConfiguredQualifierTokens, RightAlign)
+          .process();
+    });
+  };
+
   // Handle the left and right alignment separately.
   for (const auto &Qualifier : LeftOrder) {
-    Passes.emplace_back(
-        [&, Qualifier, ConfiguredQualifierTokens](const Environment &Env) {
-          return LeftRightQualifierAlignmentFixer(Env, Style, Qualifier,
-                                                  ConfiguredQualifierTokens,
-                                                  /*RightAlign=*/false)
-              .process();
-        });
+    AddPass(Qualifier, /*RightAlign=*/false);
+    // Unlike the other declaration specifiers, `long` can legally occur twice
+    // in the same sequence. A pass moves one occurrence across the type, so a
+    // second pass is needed for `long long` and is otherwise a no-op.
+    if (Qualifier == "long")
+      AddPass(Qualifier, /*RightAlign=*/false);
   }
   for (const auto &Qualifier : RightOrder) {
-    Passes.emplace_back(
-        [&, Qualifier, ConfiguredQualifierTokens](const Environment &Env) {
-          return LeftRightQualifierAlignmentFixer(Env, Style, Qualifier,
-                                                  ConfiguredQualifierTokens,
-                                                  /*RightAlign=*/true)
-              .process();
-        });
+    AddPass(Qualifier, /*RightAlign=*/true);
+    if (Qualifier == "long")
+      AddPass(Qualifier, /*RightAlign=*/true);
   }
 }
 
@@ -169,6 +173,19 @@ static bool isQualifier(const FormatToken *const Tok) {
   case tok::kw_constexpr:
   case tok::kw_restrict:
   case tok::kw_friend:
+  case tok::kw__Nonnull:
+  case tok::kw__Nullable:
+  case tok::kw__Null_unspecified:
+  case tok::kw___ptr32:
+  case tok::kw___ptr64:
+  case tok::kw___funcref:
+  case tok::kw_typedef:
+  case tok::kw_consteval:
+  case tok::kw_constinit:
+  case tok::kw_thread_local:
+  case tok::kw_extern:
+  case tok::kw_mutable:
+  case tok::kw_explicit:
     return true;
   default:
     return false;
@@ -276,6 +293,11 @@ const FormatToken *LeftRightQualifierAlignmentFixer::analyzeRight(
   if (TypeToken->isPossibleMacro())
     return Tok;
 
+  // Do not move qualifiers past a constructor, destructor, or conversion
+  // operator name, e.g. `constexpr S()` -> `S constexpr()`, which is invalid.
+  if (TypeToken->isOneOf(TT_CtorDtorDeclName, tok::kw_operator))
+    return Tok;
+
   // The case `const long long int volatile` -> `long long int const volatile`
   // The case `long const long int volatile` -> `long long int const volatile`
   // The case `long long volatile int const` -> `long long int const volatile`
@@ -283,9 +305,12 @@ const FormatToken *LeftRightQualifierAlignmentFixer::analyzeRight(
   if (TypeToken->isTypeName(LangOpts)) {
     // The case `const decltype(foo)` -> `const decltype(foo)`
     // The case `const typeof(foo)` -> `const typeof(foo)`
+    // The case `const typeof_unqual(foo)` -> `const typeof_unqual(foo)`
     // The case `const _Atomic(foo)` -> `const _Atomic(foo)`
-    if (TypeToken->isOneOf(tok::kw_decltype, tok::kw_typeof, tok::kw__Atomic))
+    if (TypeToken->isOneOf(tok::kw_decltype, tok::kw_typeof,
+                           tok::kw_typeof_unqual, tok::kw__Atomic)) {
       return Tok;
+    }
 
     const FormatToken *LastSimpleTypeSpecifier = TypeToken;
     while (isQualifierOrType(LastSimpleTypeSpecifier->getNextNonComment(),
@@ -341,17 +366,23 @@ const FormatToken *LeftRightQualifierAlignmentFixer::analyzeRight(
     // The case  `const ::template Foo` -> `::template Foo const`
     // The case  `const T::template Foo` -> `T::template Foo const`
     const FormatToken *Next = nullptr;
-    while ((Next = TypeToken->getNextNonComment()) &&
-           (Next->is(TT_TemplateOpener) ||
-            Next->startsSequence(tok::coloncolon, tok::identifier) ||
-            Next->startsSequence(tok::coloncolon, tok::kw_template,
-                                 tok::identifier))) {
+    while (
+        (Next = TypeToken->getNextNonComment()) &&
+        (Next->is(TT_TemplateOpener) ||
+         Next->startsSequence(tok::coloncolon, tok::identifier) ||
+         Next->startsSequence(tok::coloncolon, tok::kw_template,
+                              tok::identifier) ||
+         Next->startsSequence(tok::coloncolon, tok::tilde, tok::identifier) ||
+         Next->startsSequence(tok::coloncolon, tok::kw_operator))) {
       if (Next->is(TT_TemplateOpener)) {
         assert(Next->MatchingParen && "Missing template closer");
         TypeToken = Next->MatchingParen;
       } else if (Next->startsSequence(tok::coloncolon, tok::identifier)) {
         TypeToken = Next->getNextNonComment();
+      } else if (Next->startsSequence(tok::coloncolon, tok::kw_operator)) {
+        TypeToken = Next->getNextNonComment();
       } else {
+        // `::template identifier` or `::~identifier`
         TypeToken = Next->getNextNonComment()->getNextNonComment();
       }
     }
@@ -364,6 +395,12 @@ const FormatToken *LeftRightQualifierAlignmentFixer::analyzeRight(
       // The case `volatile Foo::iter const` -> `Foo::iter const volatile`
       TypeToken = TypeToken->getNextNonComment();
     }
+
+    // A qualified constructor, destructor, or conversion operator name, e.g.
+    // `S::S`, is not a type and moving a qualifier after it would produce
+    // invalid code.
+    if (TypeToken->isOneOf(TT_CtorDtorDeclName, tok::kw_operator))
+      return Tok;
 
     insertQualifierAfter(SourceMgr, Fixes, TypeToken, Qualifier);
     // Remove token and following whitespace.
@@ -538,6 +575,17 @@ tok::TokenKind LeftRightQualifierAlignmentFixer::getTokenFromQualifier(
       .Case("constexpr", tok::kw_constexpr)
       .Case("restrict", tok::kw_restrict)
       .Case("friend", tok::kw_friend)
+      .Case("typedef", tok::kw_typedef)
+      .Case("consteval", tok::kw_consteval)
+      .Case("constinit", tok::kw_constinit)
+      .Case("thread_local", tok::kw_thread_local)
+      .Case("extern", tok::kw_extern)
+      .Case("mutable", tok::kw_mutable)
+      .Case("signed", tok::kw_signed)
+      .Case("unsigned", tok::kw_unsigned)
+      .Case("long", tok::kw_long)
+      .Case("short", tok::kw_short)
+      .Case("explicit", tok::kw_explicit)
       .Default(tok::identifier);
 }
 
@@ -617,8 +665,33 @@ void prepareLeftRightOrderingForQualifierAlignmentFixer(
 
     tok::TokenKind QualifierToken =
         LeftRightQualifierAlignmentFixer::getTokenFromQualifier(s);
-    if (QualifierToken != tok::kw_typeof && QualifierToken != tok::identifier)
+    if (QualifierToken != tok::kw_typeof && QualifierToken != tok::identifier) {
       Qualifiers.push_back(QualifierToken);
+
+      // Ensure signed/unsigned and long/short qualifier pairs are positioned
+      // together by default unless the user has explicitly specified both in
+      // the QualifierOrder. This allows users to override the default pairing
+      // by listing both qualifiers in the order.
+      auto AddPairedQualifier = [&](tok::TokenKind PairedToken,
+                                    const std::string &PairedName) {
+        if (!llvm::is_contained(Order, PairedName)) {
+          Qualifiers.push_back(PairedToken);
+          if (left)
+            LeftOrder.insert(LeftOrder.begin(), PairedName);
+          else
+            RightOrder.push_back(PairedName);
+        }
+      };
+
+      if (QualifierToken == tok::kw_unsigned)
+        AddPairedQualifier(tok::kw_signed, "signed");
+      else if (QualifierToken == tok::kw_signed)
+        AddPairedQualifier(tok::kw_unsigned, "unsigned");
+      else if (QualifierToken == tok::kw_long)
+        AddPairedQualifier(tok::kw_short, "short");
+      else if (QualifierToken == tok::kw_short)
+        AddPairedQualifier(tok::kw_long, "long");
+    }
 
     if (left) {
       // Reverse the order for left aligned items.

@@ -11,51 +11,6 @@
 
 #include <arm_fp16.h>
 
-// COMMON-LABEL: test_vceqzh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp oeq half %a, 0xH0000
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmp.f16(half %a, half 0xH0000, metadata !"oeq", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vceqzh_f16(float16_t a) {
-  return vceqzh_f16(a);
-}
-
-// COMMON-LABEL: test_vcgezh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp oge half %a, 0xH0000
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f16(half %a, half 0xH0000, metadata !"oge", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vcgezh_f16(float16_t a) {
-  return vcgezh_f16(a);
-}
-
-// COMMON-LABEL: test_vcgtzh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp ogt half %a, 0xH0000
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f16(half %a, half 0xH0000, metadata !"ogt", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vcgtzh_f16(float16_t a) {
-  return vcgtzh_f16(a);
-}
-
-// COMMON-LABEL: test_vclezh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp ole half %a, 0xH0000
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f16(half %a, half 0xH0000, metadata !"ole", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vclezh_f16(float16_t a) {
-  return vclezh_f16(a);
-}
-
-// COMMON-LABEL: test_vcltzh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp olt half %a, 0xH0000
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f16(half %a, half 0xH0000, metadata !"olt", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vcltzh_f16(float16_t a) {
-  return vcltzh_f16(a);
-}
-
 // COMMON-LABEL: test_vcvth_f16_s16
 // UNCONSTRAINED:  [[VCVT:%.*]] = sitofp i16 %a to half
 // CONSTRAINED:    [[VCVT:%.*]] = call half @llvm.experimental.constrained.sitofp.f16.i16(i16 %a, metadata !"round.tonearest", metadata !"fpexcept.strict")
@@ -105,42 +60,48 @@ float16_t test_vcvth_f16_u64 (uint64_t a) {
 }
 
 // COMMON-LABEL: test_vcvth_s16_f16
-// COMMONIR:       [[VCVT:%.*]] = call i16 @llvm.aarch64.neon.fcvtzs.i16.f16(half %a)
+// UNCONSTRAINED:  [[VCVT:%.*]] = call i16 @llvm.fptosi.sat.i16.f16(half %a)
+// CONSTRAINED:    [[VCVT:%.*]] = call i16 @llvm.aarch64.neon.fcvtzs.i16.f16(half %a)
 // COMMONIR:       ret i16 [[VCVT]]
 int16_t test_vcvth_s16_f16 (float16_t a) {
   return vcvth_s16_f16(a);
 }
 
 // COMMON-LABEL: test_vcvth_s32_f16
-// COMMONIR:       [[VCVT:%.*]] = call i32 @llvm.aarch64.neon.fcvtzs.i32.f16(half %a)
+// UNCONSTRAINED:  [[VCVT:%.*]] = call i32 @llvm.fptosi.sat.i32.f16(half %a)
+// CONSTRAINED:    [[VCVT:%.*]] = call i32 @llvm.aarch64.neon.fcvtzs.i32.f16(half %a)
 // COMMONIR:       ret i32 [[VCVT]]
 int32_t test_vcvth_s32_f16 (float16_t a) {
   return vcvth_s32_f16(a);
 }
 
 // COMMON-LABEL: test_vcvth_s64_f16
-// COMMONIR:       [[VCVT:%.*]] = call i64 @llvm.aarch64.neon.fcvtzs.i64.f16(half %a)
+// UNCONSTRAINED:  [[VCVT:%.*]] = call i64 @llvm.fptosi.sat.i64.f16(half %a)
+// CONSTRAINED:    [[VCVT:%.*]] = call i64 @llvm.aarch64.neon.fcvtzs.i64.f16(half %a)
 // COMMONIR:       ret i64 [[VCVT]]
 int64_t test_vcvth_s64_f16 (float16_t a) {
   return vcvth_s64_f16(a);
 }
 
 // COMMON-LABEL: test_vcvth_u16_f16
-// COMMONIR:       [[VCVT:%.*]] = call i16 @llvm.aarch64.neon.fcvtzu.i16.f16(half %a)
+// UNCONSTRAINED:  [[VCVT:%.*]] = call i16 @llvm.fptoui.sat.i16.f16(half %a)
+// CONSTRAINED:    [[VCVT:%.*]] = call i16 @llvm.aarch64.neon.fcvtzu.i16.f16(half %a)
 // COMMONIR:       ret i16 [[VCVT]]
 uint16_t test_vcvth_u16_f16 (float16_t a) {
   return vcvth_u16_f16(a);
 }
 
 // COMMON-LABEL: test_vcvth_u32_f16
-// COMMONIR:       [[VCVT:%.*]] = call i32 @llvm.aarch64.neon.fcvtzu.i32.f16(half %a)
+// UNCONSTRAINED:  [[VCVT:%.*]] = call i32 @llvm.fptoui.sat.i32.f16(half %a)
+// CONSTRAINED:    [[VCVT:%.*]] = call i32 @llvm.aarch64.neon.fcvtzu.i32.f16(half %a)
 // COMMONIR:       ret i32 [[VCVT]]
 uint32_t test_vcvth_u32_f16 (float16_t a) {
   return vcvth_u32_f16(a);
 }
 
 // COMMON-LABEL: test_vcvth_u64_f16
-// COMMONIR:       [[VCVT:%.*]] = call i64 @llvm.aarch64.neon.fcvtzu.i64.f16(half %a)
+// UNCONSTRAINED:  [[VCVT:%.*]] = call i64 @llvm.fptoui.sat.i64.f16(half %a)
+// CONSTRAINED:    [[VCVT:%.*]] = call i64 @llvm.aarch64.neon.fcvtzu.i64.f16(half %a)
 // COMMONIR:       ret i64 [[VCVT]]
 uint64_t test_vcvth_u64_f16 (float16_t a) {
   return vcvth_u64_f16(a);
@@ -192,14 +153,6 @@ float16_t test_vrndph_f16(float16_t a) {
 // COMMONIR:       ret half [[RND]]
 float16_t test_vrndxh_f16(float16_t a) {
   return vrndxh_f16(a);
-}
-
-// COMMON-LABEL: test_vsqrth_f16
-// UNCONSTRAINED:  [[SQR:%.*]] = call half @llvm.sqrt.f16(half %a)
-// CONSTRAINED:    [[SQR:%.*]] = call half @llvm.experimental.constrained.sqrt.f16(half %a, metadata !"round.tonearest", metadata !"fpexcept.strict")
-// COMMONIR:       ret half [[SQR]]
-float16_t test_vsqrth_f16(float16_t a) {
-  return vsqrth_f16(a);
 }
 
 // COMMON-LABEL: test_vaddh_f16
@@ -277,14 +230,6 @@ float16_t test_vmulh_f16(float16_t a, float16_t b) {
 // COMMONIR:       ret half [[SUB]]
 float16_t test_vsubh_f16(float16_t a, float16_t b) {
   return vsubh_f16(a, b);
-}
-
-// COMMON-LABEL: test_vfmah_f16
-// UNCONSTRAINED:  [[FMA:%.*]] = call half @llvm.fma.f16(half %b, half %c, half %a)
-// CONSTRAINED:    [[FMA:%.*]] = call half @llvm.experimental.constrained.fma.f16(half %b, half %c, half %a, metadata !"round.tonearest", metadata !"fpexcept.strict")
-// COMMONIR:       ret half [[FMA]]
-float16_t test_vfmah_f16(float16_t a, float16_t b, float16_t c) {
-  return vfmah_f16(a, b, c);
 }
 
 // COMMON-LABEL: test_vfmsh_f16

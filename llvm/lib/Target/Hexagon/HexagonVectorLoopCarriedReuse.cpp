@@ -15,11 +15,13 @@
 
 #include "HexagonVectorLoopCarriedReuse.h"
 #include "Hexagon.h"
+#include "HexagonSubtarget.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/LoopPass.h"
+#include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/IRBuilder.h"
@@ -36,6 +38,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils.h"
@@ -50,11 +53,6 @@ using namespace llvm;
 
 STATISTIC(HexagonNumVectorLoopCarriedReuse,
           "Number of values that were reused from a previous iteration.");
-
-static cl::opt<int> HexagonVLCRIterationLim(
-    "hexagon-vlcr-iteration-lim", cl::Hidden,
-    cl::desc("Maximum distance of loop carried dependences that are handled"),
-    cl::init(2));
 
 namespace {
 
@@ -165,6 +163,7 @@ namespace {
     void getAnalysisUsage(AnalysisUsage &AU) const override {
       AU.addRequiredID(LoopSimplifyID);
       AU.addRequiredID(LCSSAID);
+      AU.addRequired<OptimizationRemarkEmitterWrapperPass>();
       AU.addPreservedID(LCSSAID);
       AU.setPreservesCFG();
     }
@@ -174,7 +173,10 @@ namespace {
 
   class HexagonVectorLoopCarriedReuse {
   public:
-    HexagonVectorLoopCarriedReuse(Loop *L) : CurLoop(L){};
+    HexagonVectorLoopCarriedReuse(Loop *L, OptimizationRemarkEmitter &ORE)
+        : CurLoop(L), ORE(ORE),
+          CLOpts(cl::LibraryOptionsContext::get<HexagonOptions>(
+              &L->getHeader()->getContext().getLibraryOptions())) {};
 
     bool run();
 
@@ -182,6 +184,8 @@ namespace {
     SetVector<DepChain *> Dependences;
     std::set<Instruction *> ReplacedInsts;
     Loop *CurLoop;
+    OptimizationRemarkEmitter &ORE;
+    const HexagonOptions &CLOpts;
     ReuseValue ReuseCandidate;
 
     bool doVLCR();
@@ -205,6 +209,7 @@ INITIALIZE_PASS_BEGIN(HexagonVectorLoopCarriedReuseLegacyPass, "hexagon-vlcr",
                       false, false)
 INITIALIZE_PASS_DEPENDENCY(LoopSimplify)
 INITIALIZE_PASS_DEPENDENCY(LCSSAWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(OptimizationRemarkEmitterWrapperPass)
 INITIALIZE_PASS_END(HexagonVectorLoopCarriedReuseLegacyPass, "hexagon-vlcr",
                     "Hexagon-specific predictive commoning for HVX vectors",
                     false, false)
@@ -213,7 +218,8 @@ PreservedAnalyses
 HexagonVectorLoopCarriedReusePass::run(Loop &L, LoopAnalysisManager &LAM,
                                        LoopStandardAnalysisResults &AR,
                                        LPMUpdater &U) {
-  HexagonVectorLoopCarriedReuse Vlcr(&L);
+  OptimizationRemarkEmitter ORE(L.getHeader()->getParent());
+  HexagonVectorLoopCarriedReuse Vlcr(&L, ORE);
   if (!Vlcr.run())
     return PreservedAnalyses::all();
   PreservedAnalyses PA;
@@ -225,21 +231,43 @@ bool HexagonVectorLoopCarriedReuseLegacyPass::runOnLoop(Loop *L,
                                                         LPPassManager &LPM) {
   if (skipLoop(L))
     return false;
-  HexagonVectorLoopCarriedReuse Vlcr(L);
+  auto &ORE = getAnalysis<OptimizationRemarkEmitterWrapperPass>().getORE();
+  HexagonVectorLoopCarriedReuse Vlcr(L, ORE);
   return Vlcr.run();
 }
 
 bool HexagonVectorLoopCarriedReuse::run() {
-  if (!CurLoop->getLoopPreheader())
+  if (!CurLoop->getLoopPreheader()) {
+    ORE.emit([&]() {
+      return OptimizationRemarkMissed(DEBUG_TYPE, "NoPreheader",
+                                      CurLoop->getStartLoc(),
+                                      CurLoop->getHeader())
+             << "loop has no preheader";
+    });
     return false;
+  }
 
   // Work only on innermost loops.
-  if (!CurLoop->getSubLoops().empty())
+  if (!CurLoop->getSubLoops().empty()) {
+    ORE.emit([&]() {
+      return OptimizationRemarkMissed(DEBUG_TYPE, "NotInnermostLoop",
+                                      CurLoop->getStartLoc(),
+                                      CurLoop->getHeader())
+             << "pass only works on innermost loops";
+    });
     return false;
+  }
 
   // Work only on single basic blocks loops.
-  if (CurLoop->getNumBlocks() != 1)
+  if (CurLoop->getNumBlocks() != 1) {
+    ORE.emit([&]() {
+      return OptimizationRemarkMissed(DEBUG_TYPE, "MultipleBlocks",
+                                      CurLoop->getStartLoc(),
+                                      CurLoop->getHeader())
+             << "loop has multiple basic blocks";
+    });
     return false;
+  }
 
   return doVLCR();
 }
@@ -359,7 +387,7 @@ bool HexagonVectorLoopCarriedReuse::canReplace(Instruction *I) {
 void HexagonVectorLoopCarriedReuse::findValueToReuse() {
   for (auto *D : Dependences) {
     LLVM_DEBUG(dbgs() << "Processing dependence " << *(D->front()) << "\n");
-    if (D->iterations() > HexagonVLCRIterationLim) {
+    if (D->iterations() > CLOpts.vlcr_iteration_lim) {
       LLVM_DEBUG(
           dbgs()
           << ".. Skipping because number of iterations > than the limit\n");
@@ -374,9 +402,7 @@ void HexagonVectorLoopCarriedReuse::findValueToReuse() {
                       << " can be reused\n");
 
     SmallVector<Instruction *, 4> PNUsers;
-    for (Use &U : PN->uses()) {
-      Instruction *User = cast<Instruction>(U.getUser());
-
+    for (Instruction *User : PN->users()) {
       if (User->getParent() != BB)
         continue;
       if (ReplacedInsts.count(User)) {
@@ -402,9 +428,7 @@ void HexagonVectorLoopCarriedReuse::findValueToReuse() {
     // rematerialized in OtherBB, we may find more such "fixup" opportunities
     // in this block. So, we'll start over again.
     for (Instruction *I : PNUsers) {
-      for (Use &U : BEInst->uses()) {
-        Instruction *BEUser = cast<Instruction>(U.getUser());
-
+      for (Instruction *BEUser : BEInst->users()) {
         if (BEUser->getParent() != BB)
           continue;
         if (!isEquivalentOperation(I, BEUser))
@@ -539,7 +563,7 @@ void HexagonVectorLoopCarriedReuse::reuseValue() {
   }
   BasicBlock *BB = BEInst->getParent();
   IRBuilder<> IRB(BB);
-  IRB.SetInsertPoint(BB, BB->getFirstNonPHIIt());
+  IRB.SetInsertPoint(BB->getFirstNonPHIIt());
   Value *BEVal = BEInst;
   PHINode *NewPhi;
   for (int i = Iterations-1; i >=0 ; --i) {
@@ -556,6 +580,12 @@ void HexagonVectorLoopCarriedReuse::reuseValue() {
   Inst2Replace->replaceAllUsesWith(NewPhi);
   ReplacedInsts.insert(Inst2Replace);
   ++HexagonNumVectorLoopCarriedReuse;
+  ORE.emit([&]() {
+    return OptimizationRemark(DEBUG_TYPE, "VectorReuse",
+                              Inst2Replace->getDebugLoc(),
+                              Inst2Replace->getParent())
+           << "reused loop-carried vector value";
+  });
 }
 
 bool HexagonVectorLoopCarriedReuse::doVLCR() {
@@ -579,6 +609,13 @@ bool HexagonVectorLoopCarriedReuse::doVLCR() {
       reuseValue();
       Changed = true;
       Continue = true;
+    } else if (!Changed) {
+      ORE.emit([&]() {
+        return OptimizationRemarkMissed(DEBUG_TYPE, "NoCandidateFound",
+                                        CurLoop->getStartLoc(),
+                                        CurLoop->getHeader())
+               << "no loop-carried reuse candidate found";
+      });
     }
     llvm::for_each(Dependences, std::default_delete<DepChain>());
   } while (Continue);

@@ -9,12 +9,13 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_SILOADSTOREOPTIMIZER_H
 #define LLVM_LIB_TARGET_AMDGPU_SILOADSTOREOPTIMIZER_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
 
 class SILoadStoreOptimizerPass
-    : public PassInfoMixin<SILoadStoreOptimizerPass> {
+    : public OptionalPassInfoMixin<SILoadStoreOptimizerPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);

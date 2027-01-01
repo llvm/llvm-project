@@ -41,6 +41,7 @@
   read(10, nnn)
   read(internal_file, nnn)
   read(internal_file, nml=nnn)
+  !ERROR: I/O unit must be a character variable or a scalar integer expression, but is an expression of type CHARACTER(KIND=1,LEN=1_8)
   read(const_internal_file, *)
   read(fmt=*, unit=internal_file)
   read(nml=nnn, unit=internal_file)
@@ -128,6 +129,9 @@
 
   !ERROR: If ADVANCE appears, UNIT=internal-file must not appear
   read(internal_file, '(I4)', eor=9, advance='no') jj
+
+  !ERROR: If ADVANCE appears, REC must not appear
+  read(10, '(I4)', advance='no', rec=13) jj
 
   !ERROR: If ADVANCE appears, an explicit format must also appear
   !ERROR: If EOR appears, ADVANCE with value 'NO' must also appear

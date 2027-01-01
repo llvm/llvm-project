@@ -25,8 +25,14 @@ public:
     String.clear();
     String.push_back('\0');
   }
-  void vappend(const char *Format, va_list &Args);
+  void vappend(const char *Format, va_list &Args) FORMAT(2, 0);
   void append(const char *Format, ...) FORMAT(2, 3);
+  void append(const s32);
+  void append(const s64);
+  void append(const u32);
+  void append(const u64);
+  void append(const bool);
+  void ensureNullTerminated();
   void output() const { outputRaw(String.data()); }
   void reserve(size_t Size) { String.reserve(Size + 1); }
   uptr capacity() { return String.capacity() - 1; }

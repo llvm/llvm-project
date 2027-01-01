@@ -3,7 +3,7 @@
 
 ; This test is to verify that the instruction combiner is able to fold
 ; a cttz/ctlz followed by a icmp + select into a single cttz/ctlz with
-; the 'is_zero_undef' flag cleared.
+; the 'is_zero_poison' flag cleared.
 
 define i16 @test1(i16 %x) {
 ; CHECK-LABEL: @test1(
@@ -391,6 +391,66 @@ define i32 @not_op_cttz_wrong_cmp(i64 %x) {
   %tobool = icmp eq i64 %x, 0
   %r = select i1 %tobool, i32 64, i32 %cast
   ret i32 %r
+}
+
+define <2 x i32> @select_ctlz_not_vec(<2 x i32> %x) {
+; CHECK-LABEL: @select_ctlz_not_vec(
+; CHECK-NEXT:    [[N:%.*]] = xor <2 x i32> [[X:%.*]], splat (i32 -1)
+; CHECK-NEXT:    [[CT:%.*]] = tail call range(i32 0, 33) <2 x i32> @llvm.ctlz.v2i32(<2 x i32> [[N]], i1 false)
+; CHECK-NEXT:    ret <2 x i32> [[CT]]
+;
+  %n = xor <2 x i32> %x, splat (i32 -1)
+  %ct = tail call <2 x i32> @llvm.ctlz.v2i32(<2 x i32> %n, i1 true)
+  %tobool = icmp eq <2 x i32> %x, splat (i32 -1)
+  %r = select <2 x i1> %tobool, <2 x i32> splat (i32 32), <2 x i32> %ct
+  ret <2 x i32> %r
+}
+
+; The select must be kept, as it blocks poison from the poison xor lane when
+; that lane of %x is -1.
+define <2 x i32> @select_ctlz_not_vec_poison(<2 x i32> %x) {
+; CHECK-LABEL: @select_ctlz_not_vec_poison(
+; CHECK-NEXT:    [[N:%.*]] = xor <2 x i32> [[X:%.*]], <i32 -1, i32 poison>
+; CHECK-NEXT:    [[CT:%.*]] = tail call range(i32 0, 33) <2 x i32> @llvm.ctlz.v2i32(<2 x i32> [[N]], i1 true)
+; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq <2 x i32> [[X]], splat (i32 -1)
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[TOBOOL]], <2 x i32> splat (i32 32), <2 x i32> [[CT]]
+; CHECK-NEXT:    ret <2 x i32> [[R]]
+;
+  %n = xor <2 x i32> %x, <i32 -1, i32 poison>
+  %ct = tail call <2 x i32> @llvm.ctlz.v2i32(<2 x i32> %n, i1 true)
+  %tobool = icmp eq <2 x i32> %x, splat (i32 -1)
+  %r = select <2 x i1> %tobool, <2 x i32> splat (i32 32), <2 x i32> %ct
+  ret <2 x i32> %r
+}
+
+define <2 x i32> @select_cttz_not_vec_poison(<2 x i32> %x) {
+; CHECK-LABEL: @select_cttz_not_vec_poison(
+; CHECK-NEXT:    [[N:%.*]] = xor <2 x i32> [[X:%.*]], <i32 -1, i32 poison>
+; CHECK-NEXT:    [[CT:%.*]] = tail call range(i32 0, 33) <2 x i32> @llvm.cttz.v2i32(<2 x i32> [[N]], i1 true)
+; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq <2 x i32> [[X]], splat (i32 -1)
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[TOBOOL]], <2 x i32> splat (i32 32), <2 x i32> [[CT]]
+; CHECK-NEXT:    ret <2 x i32> [[R]]
+;
+  %n = xor <2 x i32> %x, <i32 -1, i32 poison>
+  %ct = tail call <2 x i32> @llvm.cttz.v2i32(<2 x i32> %n, i1 true)
+  %tobool = icmp eq <2 x i32> %x, splat (i32 -1)
+  %r = select <2 x i1> %tobool, <2 x i32> splat (i32 32), <2 x i32> %ct
+  ret <2 x i32> %r
+}
+
+define <2 x i32> @select_cttz_not_vec_poison_zero_is_poison(<2 x i32> %x, <2 x i32> %y) {
+; CHECK-LABEL: @select_cttz_not_vec_poison_zero_is_poison(
+; CHECK-NEXT:    [[N:%.*]] = xor <2 x i32> [[X:%.*]], <i32 -1, i32 poison>
+; CHECK-NEXT:    [[CT:%.*]] = tail call range(i32 0, 33) <2 x i32> @llvm.cttz.v2i32(<2 x i32> [[N]], i1 true)
+; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq <2 x i32> [[X]], splat (i32 -1)
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[TOBOOL]], <2 x i32> [[Y:%.*]], <2 x i32> [[CT]]
+; CHECK-NEXT:    ret <2 x i32> [[R]]
+;
+  %n = xor <2 x i32> %x, <i32 -1, i32 poison>
+  %ct = tail call <2 x i32> @llvm.cttz.v2i32(<2 x i32> %n, i1 false)
+  %tobool = icmp eq <2 x i32> %x, splat (i32 -1)
+  %r = select <2 x i1> %tobool, <2 x i32> %y, <2 x i32> %ct
+  ret <2 x i32> %r
 }
 
 define i16 @test6d(i32 %x) {
@@ -833,6 +893,180 @@ define i32 @test_abs_int_min_poison_wrong_const(i32 %arg) {
   %abs = call i32 @llvm.abs.i32(i32 %arg, i1 true)
   %sel = select i1 %cmp, i32 u0x70000000, i32 %abs
   ret i32 %sel
+}
+
+; (X == 0) ? C : ctz(X * OddC) --> is_zero_poison can be set
+
+define i32 @test_cttz_not_bw_odd_mul(i32 %x) {
+; CHECK-LABEL: @test_cttz_not_bw_odd_mul(
+; CHECK-NEXT:    [[CT:%.*]] = call range(i32 0, 33) i32 @llvm.cttz.i32(i32 [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq i32 [[X]], 0
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP_NOT]], i32 123, i32 [[CT]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %m = mul i32 %x, 3
+  %ct = tail call i32 @llvm.cttz.i32(i32 %m, i1 false)
+  %cmp = icmp ne i32 %x, 0
+  %res = select i1 %cmp, i32 %ct, i32 123
+  ret i32 %res
+}
+
+define i32 @test_cttz_not_bw_odd_mul_eq(i32 %x) {
+; CHECK-LABEL: @test_cttz_not_bw_odd_mul_eq(
+; CHECK-NEXT:    [[CT:%.*]] = call range(i32 0, 33) i32 @llvm.cttz.i32(i32 [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[X]], 0
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 123, i32 [[CT]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %m = mul i32 %x, 3
+  %ct = tail call i32 @llvm.cttz.i32(i32 %m, i1 false)
+  %cmp = icmp eq i32 %x, 0
+  %res = select i1 %cmp, i32 123, i32 %ct
+  ret i32 %res
+}
+
+
+define i32 @test_cttz_not_bw_large_odd_mul(i32 %x) {
+; CHECK-LABEL: @test_cttz_not_bw_large_odd_mul(
+; CHECK-NEXT:    [[CT:%.*]] = call range(i32 0, 33) i32 @llvm.cttz.i32(i32 [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq i32 [[X]], 0
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP_NOT]], i32 123, i32 [[CT]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %m = mul i32 %x, 1234567
+  %ct = tail call i32 @llvm.cttz.i32(i32 %m, i1 false)
+  %cmp = icmp ne i32 %x, 0
+  %res = select i1 %cmp, i32 %ct, i32 123
+  ret i32 %res
+}
+
+
+define <2 x i32> @test_cttz_not_bw_odd_mul_vec(<2 x i32> %x) {
+; CHECK-LABEL: @test_cttz_not_bw_odd_mul_vec(
+; CHECK-NEXT:    [[CT:%.*]] = call range(i32 0, 33) <2 x i32> @llvm.cttz.v2i32(<2 x i32> [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq <2 x i32> [[X]], zeroinitializer
+; CHECK-NEXT:    [[RES:%.*]] = select <2 x i1> [[CMP_NOT]], <2 x i32> splat (i32 123), <2 x i32> [[CT]]
+; CHECK-NEXT:    ret <2 x i32> [[RES]]
+;
+  %m = mul <2 x i32> %x, splat (i32 3)
+  %ct = tail call <2 x i32> @llvm.cttz.v2i32(<2 x i32> %m, i1 false)
+  %cmp = icmp ne <2 x i32> %x, zeroinitializer
+  %res = select <2 x i1> %cmp, <2 x i32> %ct, <2 x i32> splat (i32 123)
+  ret <2 x i32> %res
+}
+
+; negative test - X * 6 can be zero for non-zero X (X = 2^31)
+
+define i32 @test_cttz_not_bw_even_mul(i32 %x) {
+; CHECK-LABEL: @test_cttz_not_bw_even_mul(
+; CHECK-NEXT:    [[M:%.*]] = mul i32 [[X:%.*]], 6
+; CHECK-NEXT:    [[CT:%.*]] = tail call range(i32 1, 33) i32 @llvm.cttz.i32(i32 [[M]], i1 false)
+; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq i32 [[X]], 0
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP_NOT]], i32 123, i32 [[CT]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %m = mul i32 %x, 6
+  %ct = tail call i32 @llvm.cttz.i32(i32 %m, i1 false)
+  %cmp = icmp ne i32 %x, 0
+  %res = select i1 %cmp, i32 %ct, i32 123
+  ret i32 %res
+}
+
+; negative test
+
+define i32 @test_cttz_not_bw_even_mul_eq(i32 %x) {
+; CHECK-LABEL: @test_cttz_not_bw_even_mul_eq(
+; CHECK-NEXT:    [[M:%.*]] = mul i32 [[X:%.*]], 12
+; CHECK-NEXT:    [[CT:%.*]] = tail call range(i32 2, 33) i32 @llvm.cttz.i32(i32 [[M]], i1 false)
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[X]], 0
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 123, i32 [[CT]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %m = mul i32 %x, 12
+  %ct = tail call i32 @llvm.cttz.i32(i32 %m, i1 false)
+  %cmp = icmp eq i32 %x, 0
+  %res = select i1 %cmp, i32 123, i32 %ct
+  ret i32 %res
+}
+
+; negative test - one lane is even
+
+define <2 x i32> @test_cttz_not_bw_mixed_mul_vec(<2 x i32> %x) {
+; CHECK-LABEL: @test_cttz_not_bw_mixed_mul_vec(
+; CHECK-NEXT:    [[M:%.*]] = mul <2 x i32> [[X:%.*]], <i32 3, i32 6>
+; CHECK-NEXT:    [[CT:%.*]] = tail call range(i32 0, 33) <2 x i32> @llvm.cttz.v2i32(<2 x i32> [[M]], i1 false)
+; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq <2 x i32> [[X]], zeroinitializer
+; CHECK-NEXT:    [[RES:%.*]] = select <2 x i1> [[CMP_NOT]], <2 x i32> splat (i32 123), <2 x i32> [[CT]]
+; CHECK-NEXT:    ret <2 x i32> [[RES]]
+;
+  %m = mul <2 x i32> %x, <i32 3, i32 6>
+  %ct = tail call <2 x i32> @llvm.cttz.v2i32(<2 x i32> %m, i1 false)
+  %cmp = icmp ne <2 x i32> %x, zeroinitializer
+  %res = select <2 x i1> %cmp, <2 x i32> %ct, <2 x i32> splat (i32 123)
+  ret <2 x i32> %res
+}
+
+; negative test - compared against a non-zero constant
+
+define i32 @test_cttz_not_bw_odd_mul_nonzero_cmp(i32 %x) {
+; CHECK-LABEL: @test_cttz_not_bw_odd_mul_nonzero_cmp(
+; CHECK-NEXT:    [[CT:%.*]] = call range(i32 0, 33) i32 @llvm.cttz.i32(i32 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq i32 [[X]], 5
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP_NOT]], i32 123, i32 [[CT]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %m = mul i32 %x, 3
+  %ct = tail call i32 @llvm.cttz.i32(i32 %m, i1 false)
+  %cmp = icmp ne i32 %x, 5
+  %res = select i1 %cmp, i32 %ct, i32 123
+  ret i32 %res
+}
+
+; negative test - mul operand is not the compared value
+
+define i32 @test_cttz_not_bw_odd_mul_wrong_op(i32 %x, i32 %y) {
+; CHECK-LABEL: @test_cttz_not_bw_odd_mul_wrong_op(
+; CHECK-NEXT:    [[CT:%.*]] = call range(i32 0, 33) i32 @llvm.cttz.i32(i32 [[Y:%.*]], i1 false)
+; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq i32 [[X:%.*]], 0
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP_NOT]], i32 123, i32 [[CT]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %m = mul i32 %y, 3
+  %ct = tail call i32 @llvm.cttz.i32(i32 %m, i1 false)
+  %cmp = icmp ne i32 %x, 0
+  %res = select i1 %cmp, i32 %ct, i32 123
+  ret i32 %res
+}
+
+; negative test - extra use of the intrinsic
+
+define i32 @test_cttz_not_bw_odd_mul_multiuse(i32 %x) {
+; CHECK-LABEL: @test_cttz_not_bw_odd_mul_multiuse(
+; CHECK-NEXT:    [[CT:%.*]] = call range(i32 0, 33) i32 @llvm.cttz.i32(i32 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq i32 [[X]], 0
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP_NOT]], i32 123, i32 [[CT]]
+; CHECK-NEXT:    [[RES:%.*]] = or i32 [[SEL]], [[CT]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %m = mul i32 %x, 3
+  %ct = tail call i32 @llvm.cttz.i32(i32 %m, i1 false)
+  %cmp = icmp ne i32 %x, 0
+  %sel = select i1 %cmp, i32 %ct, i32 123
+  %res = or i32 %sel, %ct
+  ret i32 %res
+}
+define <2 x i32> @test_cttz_not_bw_odd_mul_vec_nonsplat(<2 x i32> %x) {
+; CHECK-LABEL: @test_cttz_not_bw_odd_mul_vec_nonsplat(
+; CHECK-NEXT:    [[CT:%.*]] = call range(i32 0, 33) <2 x i32> @llvm.cttz.v2i32(<2 x i32> [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq <2 x i32> [[X]], zeroinitializer
+; CHECK-NEXT:    [[RES:%.*]] = select <2 x i1> [[CMP_NOT]], <2 x i32> splat (i32 123), <2 x i32> [[CT]]
+; CHECK-NEXT:    ret <2 x i32> [[RES]]
+;
+  %m = mul <2 x i32> %x, <i32 3, i32 5>
+  %ct = tail call <2 x i32> @llvm.cttz.v2i32(<2 x i32> %m, i1 false)
+  %cmp = icmp ne <2 x i32> %x, zeroinitializer
+  %res = select <2 x i1> %cmp, <2 x i32> %ct, <2 x i32> splat (i32 123)
+  ret <2 x i32> %res
 }
 
 declare i16 @llvm.ctlz.i16(i16, i1)

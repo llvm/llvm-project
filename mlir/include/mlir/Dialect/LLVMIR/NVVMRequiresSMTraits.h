@@ -14,67 +14,17 @@
 #define NVVM_DIALECT_NVVM_IR_NVVMREQUIRESSMTRAITS_H_
 
 #include "mlir/IR/OpDefinition.h"
-#include "mlir/IR/StorageUniquerSupport.h"
-#include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/Bitset.h"
+#include "llvm/ADT/StringRef.h"
+#include "llvm/TargetParser/NVPTXTargetParser.h"
 
 namespace mlir {
 
 namespace NVVM {
+using NVVMArchSet = llvm::Bitset<llvm::NVPTX::GK_LAST + 1>;
 
-// Struct to store and check compatibility of SM versions.
-struct NVVMCheckSMVersion {
-  // Set to true if the SM version is accelerated (e.g., sm_90a).
-  bool archAccelerated;
-
-  // List of SM versions.
-  // Typically only has one version except for cases where multiple
-  // arch-accelerated versions are supported.
-  // For example, tcgen05.shift is supported on sm_100a, sm_101a, and sm_103a.
-  llvm::SmallVector<int, 1> smVersionList;
-
-  template <typename... Ints>
-  NVVMCheckSMVersion(bool archAccelerated, Ints... smVersions)
-      : archAccelerated(archAccelerated), smVersionList({smVersions...}) {
-    assert((archAccelerated || smVersionList.size() == 1) &&
-           "non arch-accelerated SM version list must be a single version!");
-  }
-
-  bool isCompatibleWith(const NVVMCheckSMVersion &targetSM) const {
-    assert(targetSM.smVersionList.size() == 1 &&
-           "target SM version list must be a single version!");
-
-    if (archAccelerated) {
-      if (!targetSM.archAccelerated)
-        return false;
-
-      for (auto version : smVersionList) {
-        if (version == targetSM.smVersionList[0])
-          return true;
-      }
-    } else {
-      return targetSM.smVersionList[0] >= smVersionList[0];
-    }
-
-    return false;
-  }
-
-  bool isMinimumSMVersion() const { return smVersionList[0] >= 20; }
-
-  // Parses an SM version string and returns an equivalent NVVMCheckSMVersion
-  // object.
-  static const NVVMCheckSMVersion
-  getTargetSMVersionFromStr(StringRef smVersionString) {
-    bool isAA = smVersionString.back() == 'a';
-
-    int smVersionInt;
-    smVersionString.drop_front(3)
-        .take_while([](char c) { return llvm::isDigit(c); })
-        .getAsInteger(10, smVersionInt);
-
-    return NVVMCheckSMVersion(isAA, smVersionInt);
-  }
-};
-
+/// Like llvm::NVPTX::parseArch, but maps the old sm_101* names to sm_110*.
+llvm::NVPTX::GPUKind parseTargetArch(StringRef chip);
 } // namespace NVVM
 } // namespace mlir
 
@@ -83,35 +33,20 @@ struct NVVMCheckSMVersion {
 namespace mlir {
 
 namespace OpTrait {
-
-template <int MinVersion>
+template <llvm::NVPTX::GPUKind... SupportedArchs>
 class NVVMRequiresSM {
 public:
   template <typename ConcreteOp>
   class Impl
-      : public OpTrait::TraitBase<ConcreteOp, NVVMRequiresSM<MinVersion>::Impl>,
+      : public OpTrait::TraitBase<ConcreteOp,
+                                  NVVMRequiresSM<SupportedArchs...>::Impl>,
         public mlir::NVVM::RequiresSMInterface::Trait<ConcreteOp> {
   public:
-    const NVVM::NVVMCheckSMVersion getRequiredMinSMVersion() const {
-      return NVVM::NVVMCheckSMVersion(false, MinVersion);
+    NVVM::NVVMArchSet getSupportedArchs() const {
+      return NVVM::NVVMArchSet{SupportedArchs...};
     }
   };
 };
-
-template <int... SMVersions>
-class NVVMRequiresSMa {
-public:
-  template <typename ConcreteOp>
-  class Impl : public OpTrait::TraitBase<ConcreteOp,
-                                         NVVMRequiresSMa<SMVersions...>::Impl>,
-               public mlir::NVVM::RequiresSMInterface::Trait<ConcreteOp> {
-  public:
-    const NVVM::NVVMCheckSMVersion getRequiredMinSMVersion() const {
-      return NVVM::NVVMCheckSMVersion(true, SMVersions...);
-    }
-  };
-};
-
 } // namespace OpTrait
 } // namespace mlir
 #endif // NVVM_DIALECT_NVVM_IR_NVVMREQUIRESSMTRAITS_H_

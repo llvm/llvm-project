@@ -234,23 +234,37 @@ class AArch64LinuxMTEMemoryTagCoreFileTestCase(TestBase):
         # * Bit 19 set to 0, which means that store only checking is disabled.
         # * Bit 1 set to enable synchronous tag faults.
         # * Bit 0 set to enable the tagged address ABI.
-        expected = ["mte_ctrl = 0x000000000007fffb"]
+        self.expect(
+            "register read mte_ctrl",
+            substrs=[
+                "mte_ctrl = 0x000000000007fffb",
+                "(STORE_ONLY = 0, TAGS = 65535, TCF = TCF_SYNC, TAGGED_ADDR_ENABLE = 1)",
+            ],
+        )
 
-        if self.hasXMLSupport():
-            expected.append(
-                "(STORE_ONLY = 0, TAGS = 65535, TCF = TCF_SYNC, TAGGED_ADDR_ENABLE = 1)"
-            )
+        # Should get enumerator descriptions for TCF
+        self.expect(
+            "register info mte_ctrl",
+            substrs=["TCF: 0 = TCF_NONE, 1 = TCF_SYNC, 2 = TCF_ASYNC, 3 = TCF_ASYMM"],
+        )
 
-        self.expect("register read mte_ctrl", substrs=expected)
+    @skipIfLLVMTargetMissing("AArch64")
+    def test_mte_ctrl_multiple_core_files(self):
+        """Core files from machines with different hardware features should
+        show different fields, even when loaded into the same session."""
 
-        if self.hasXMLSupport():
-            # Should get enumerator descriptions for TCF
-            self.expect(
-                "register info mte_ctrl",
-                substrs=[
-                    "TCF: 0 = TCF_NONE, 1 = TCF_SYNC, 2 = TCF_ASYNC, 3 = TCF_ASYMM"
-                ],
-            )
+        # This core is from a machine with MTE but not store only MTE.
+        core_path = self.getSourcePath(
+            os.path.join("..", "non_address_bit_memory_access", "corefile")
+        )
+        self.runCmd(f"target create --core {core_path}")
+        self.expect(
+            "register read mte_ctrl", substrs=["STORE_ONLY = 0"], matching=False
+        )
+
+        # This core is from a machine with both MTE and store only MTE.
+        self.runCmd("target create --core core.mte")
+        self.expect("register read mte_ctrl", substrs=["STORE_ONLY = 0"])
 
     @skipIfLLVMTargetMissing("AArch64")
     def test_mte_no_tags(self):

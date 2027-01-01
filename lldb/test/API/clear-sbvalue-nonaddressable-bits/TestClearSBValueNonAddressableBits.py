@@ -20,7 +20,7 @@ class TestClearSBValueNonAddressableBits(TestBase):
     def test(self):
         self.source = "main.c"
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "break here", lldb.SBFileSpec(self.source, False)
         )
 
@@ -54,6 +54,4 @@ class TestClearSBValueNonAddressableBits(TestBase):
 
         main_p = frame.FindVariable("main_p")
         main_invalid_p = frame.FindVariable("main_invalid_p")
-        self.assertEqual(
-            main_p.GetValueAsUnsigned(), main_invalid_p.GetValueAsAddress()
-        )
+        self.assertEqual(main_p.GetValueAsAddress(), main_invalid_p.GetValueAsAddress())
