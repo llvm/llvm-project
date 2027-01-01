@@ -49,3 +49,47 @@ entry:
   %mul = mul i64 %sub1, %sub2
   ret i64 %mul
 }
+
+define i64 @conditional_sub(i64 %x, i64 %y) {
+; GISEL-LABEL: conditional_sub:
+; GISEL:       // %bb.0:
+; GISEL-NEXT:    subs x8, x0, x1
+; GISEL-NEXT:    csel x0, x0, x8, lo
+; GISEL-NEXT:    ret
+  %cmp = icmp ult i64 %x, %y
+  %sel = select i1 %cmp, i64 0, i64 %y
+  %sub = sub i64 %x, %sel
+  ret i64 %sub
+}
+
+define i128 @conditional_sub_i128(i128 %x, i128 %y) {
+; GISEL-LABEL: conditional_sub_i128:
+; GISEL:       // %bb.0:
+; GISEL-NEXT:    subs x8, x0, x2
+; GISEL-NEXT:    sbcs x9, x1, x3
+; GISEL-NEXT:    cset w10, lo
+; GISEL-NEXT:    tst w10, #0x1
+; GISEL-NEXT:    csel x0, x0, x8, ne
+; GISEL-NEXT:    csel x1, x1, x9, ne
+; GISEL-NEXT:    ret
+  %cmp = icmp ult i128 %x, %y
+  %sel = select i1 %cmp, i128 0, i128 %y
+  %sub = sub i128 %x, %sel
+  ret i128 %sub
+}
+
+define i128 @conditional_sub_i128_inverted(i128 %x, i128 %y) {
+; GISEL-LABEL: conditional_sub_i128_inverted:
+; GISEL:       // %bb.0:
+; GISEL-NEXT:    subs x8, x0, x2
+; GISEL-NEXT:    sbcs x9, x1, x3
+; GISEL-NEXT:    cset w10, lo
+; GISEL-NEXT:    tst w10, #0x1
+; GISEL-NEXT:    csel x0, x8, x0, ne
+; GISEL-NEXT:    csel x1, x9, x1, ne
+; GISEL-NEXT:    ret
+  %cmp = icmp ult i128 %x, %y
+  %sel = select i1 %cmp, i128 %y, i128 0
+  %sub = sub i128 %x, %sel
+  ret i128 %sub
+}

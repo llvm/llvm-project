@@ -2342,6 +2342,38 @@ def sub_add_neg_lhs: GICombineRule<
 def sub_add_reg : GICombineGroup<[
   sub_add_reg_rhs, sub_add_reg_lhs, sub_add_neg_rhs, sub_add_neg_lhs]>;
 
+class fold_conditional_sub_rule<bit IsULT, bit ZeroOnTrue> : GICombineRule<
+  (defs root:$dst),
+  (match (G_CONSTANT $zero, 0),
+         (G_ICMP $cmp, $pred, $x, $y),
+         !if(ZeroOnTrue,
+             (G_SELECT $to_subtr, $cmp, $zero, $y),
+             (G_SELECT $to_subtr, $cmp, $y, $zero)),
+         (G_SUB $dst, $x, $to_subtr),
+         (GIHasOneUse $to_subtr),
+         (GIHasOneUse $cmp),
+         [{
+           LLT Ty = MRI.getType(${x}.getReg());
+           return Ty == LLT::scalar(32) ||
+                  Ty == LLT::scalar(64) ||
+                  Ty == LLT::scalar(128);
+         }],
+         !if(IsULT,
+             [{ return ${pred}.getPredicate() == CmpInst::ICMP_ULT; }],
+             [{ return ${pred}.getPredicate() == CmpInst::ICMP_UGE; }])),
+  (apply (G_USUBO GITypeOf<"$x">:$diff,
+                  GITypeOf<"$cmp">:$borrow, $x, $y),
+         !if(!eq(IsULT, ZeroOnTrue),
+            (G_SELECT $dst, $borrow, $x, $diff),
+            (G_SELECT $dst, $borrow, $diff, $x)))>;
+
+def fold_conditional_sub : GICombineGroup<[
+  fold_conditional_sub_rule<1, 1>, // ULT, zero on true
+  fold_conditional_sub_rule<1, 0>, // ULT, zero on false
+  fold_conditional_sub_rule<0, 1>, // UGE, zero on true
+  fold_conditional_sub_rule<0, 0>  // UGE, zero on false
+]>;
+
 def bitcast_bitcast_fold : GICombineRule<
   (defs root:$dst),
   (match (G_BITCAST $dst, $src1):$op, (G_BITCAST $src1, $src0),
