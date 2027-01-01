@@ -321,6 +321,32 @@ static bool isVtableAccess(Instruction *I) {
   return false;
 }
 
+// The check of a write stands for the check of an earlier read of the same
+// address only if it reports a race whenever the read's own check would. A
+// vtable pointer update is not checked when the value does not change, and an
+// access of an unusual size is not instrumented at all. The TSan runtime may
+// stop checking an access that spans two 8-byte shadow cells at the first cell
+// that reports a race, so the read must lie within one cell, which is then the
+// first cell the write checks. A compound read-write check (KCSAN) checks the
+// read itself.
+static bool writeCoversRead(StoreInst *SI, LoadInst *LI, const DataLayout &DL,
+                            bool Compound) {
+  if (isVtableAccess(SI) || SI->getPointerOperand()->isSwiftError())
+    return false;
+  const TypeSize WriteSize =
+      DL.getTypeStoreSize(SI->getValueOperand()->getType());
+  const TypeSize ReadSize = DL.getTypeStoreSize(LI->getType());
+  if (WriteSize.isScalable() || ReadSize.isScalable())
+    return false;
+  const uint64_t W = WriteSize.getFixedValue();
+  const uint64_t R = ReadSize.getFixedValue();
+  // Both accesses use the same pointer, so either alignment holds for the read.
+  const Align A = std::max(LI->getAlign(), SI->getAlign());
+  if (!Compound && (!isPowerOf2_64(R) || R > 8 || A.value() < R))
+    return false;
+  return isPowerOf2_64(W) && W <= 16 && W >= R;
+}
+
 // Do not instrument known races/"benign races" that come from compiler
 // instrumentation. The user has no way of suppressing them.
 static bool shouldInstrumentReadWriteFromAddress(const Module *M, Value *Addr) {
@@ -372,7 +398,7 @@ bool ThreadSanitizer::addrPointsToConstantData(Value *Addr) {
 
 // Instrumenting some of the accesses may be proven redundant.
 // Currently handled:
-//  - read-before-write (within same BB, no calls between)
+//  - read-before-write (within same BB, no calls or atomics between)
 //  - not captured variables
 //
 // We do not handle some of the patterns that should not survive
@@ -380,7 +406,8 @@ bool ThreadSanitizer::addrPointsToConstantData(Value *Addr) {
 // E.g. two reads from the same temp should be eliminated by CSE,
 // two writes should be eliminated by DSE, etc.
 //
-// 'Local' is a vector of insns within the same BB (no calls between).
+// 'Local' is a vector of insns within the same BB, with no calls or atomic
+// accesses between them.
 // 'All' is a vector of insns that will be instrumented.
 void ThreadSanitizer::chooseInstructionsToInstrument(
     SmallVectorImpl<Instruction *> &Local,
@@ -398,7 +425,10 @@ void ThreadSanitizer::chooseInstructionsToInstrument(
     if (!IsWrite) {
       const auto WriteEntry = WriteTargets.find(Addr);
       if (!Opts.tsan_instrument_read_before_write &&
-          WriteEntry != WriteTargets.end()) {
+          WriteEntry != WriteTargets.end() &&
+          writeCoversRead(cast<StoreInst>(All[WriteEntry->second].Inst),
+                          cast<LoadInst>(I), DL,
+                          Opts.tsan_compound_read_before_write)) {
         auto &WI = All[WriteEntry->second];
         // If we distinguish volatile accesses and if either the read or write
         // is volatile, do not omit any instrumentation.
@@ -496,9 +526,12 @@ bool ThreadSanitizer::sanitizeFunction(Function &F,
       // Skip instructions inserted by another instrumentation.
       if (Inst.hasMetadata(LLVMContext::MD_nosanitize))
         continue;
-      if (isTsanAtomic(&Inst))
+      if (isTsanAtomic(&Inst)) {
         AtomicAccesses.push_back(&Inst);
-      else if (isa<LoadInst>(Inst) || isa<StoreInst>(Inst))
+        // An atomic access may synchronize, like a call.
+        chooseInstructionsToInstrument(LocalLoadsAndStores, AllLoadsAndStores,
+                                       DL);
+      } else if (isa<LoadInst>(Inst) || isa<StoreInst>(Inst))
         LocalLoadsAndStores.push_back(&Inst);
       else if (isa<CallInst>(Inst) || isa<InvokeInst>(Inst)) {
         if (CallInst *CI = dyn_cast<CallInst>(&Inst))
