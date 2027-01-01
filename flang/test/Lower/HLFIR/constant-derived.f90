@@ -44,11 +44,7 @@ end subroutine
 ! CHECK:   %[[VAL_5:.*]] = arith.constant 42 : i32
 ! CHECK:   %[[VAL_6:.*]] = fir.insert_value %[[VAL_3]], %[[VAL_5]], ["j", !fir.type<[[DERIVED]]>] : (!fir.type<[[DERIVED]]>, i32) -> !fir.type<[[DERIVED]]>
 ! CHECK:   %[[VAL_7:.*]] = fir.field_index x, !fir.type<[[DERIVED]]>
-! CHECK:   %[[VAL_8:.*]] = fir.undefined !fir.array<2xf32>
-! CHECK:   %[[VAL_9:.*]] = arith.constant 2.000000e+00 : f32
-! CHECK:   %[[VAL_10:.*]] = fir.insert_value %[[VAL_8]], %[[VAL_9]], [0 : index] : (!fir.array<2xf32>, f32) -> !fir.array<2xf32>
-! CHECK:   %[[VAL_11:.*]] = arith.constant 3.000000e+00 : f32
-! CHECK:   %[[VAL_12:.*]] = fir.insert_value %[[VAL_10]], %[[VAL_11]], [1 : index] : (!fir.array<2xf32>, f32) -> !fir.array<2xf32>
+! CHECK:   %[[VAL_12:.*]] = fir.dense_const_array dense<[2.000000e+00, 3.000000e+00]> : tensor<2xf32> : <2xf32>
 ! CHECK:   %[[VAL_13:.*]] = arith.constant 2 : index
 ! CHECK:   %[[VAL_14:.*]] = fir.insert_value %[[VAL_6]], %[[VAL_12]], ["x", !fir.type<[[DERIVED]]>] : (!fir.type<[[DERIVED]]>, !fir.array<2xf32>) -> !fir.type<[[DERIVED]]>
 ! CHECK:   %[[VAL_15:.*]] = fir.field_index c, !fir.type<[[DERIVED]]>

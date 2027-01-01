@@ -172,11 +172,7 @@ subroutine eqv()
   integer :: i(2)
   equivalence (somet, i)
 ! CHECK-LABEL: fir.global internal @_QFeqvEi <{alignment = 64 : i64}> : !fir.array<2xi32> {
-  ! CHECK: %[[VAL_52:.*]] = fir.undefined !fir.array<2xi32>
-  ! CHECK: %[[VAL_50:.*]] = arith.constant 2 : i32
-  ! CHECK: %[[VAL_53:.*]] = fir.insert_value %[[VAL_52]], %[[VAL_50]], [0 : index] : (!fir.array<2xi32>, i32) -> !fir.array<2xi32>
-  ! CHECK: %[[VAL_51:.*]] = arith.constant 3 : i32
-  ! CHECK: %[[VAL_54:.*]] = fir.insert_value %[[VAL_53]], %[[VAL_51]], [1 : index] : (!fir.array<2xi32>, i32) -> !fir.array<2xi32>
+  ! CHECK: %[[VAL_54:.*]] = fir.dense_const_array dense<[2, 3]> : tensor<2xi32> : <2xi32>
   ! CHECK: fir.has_value %[[VAL_54]] : !fir.array<2xi32>
 end subroutine
 
@@ -186,11 +182,7 @@ subroutine eqv_explicit_init()
   integer :: i(2) = [4, 5]
   equivalence (somet, i)
 ! CHECK-LABEL: fir.global internal @_QFeqv_explicit_initEi <{alignment = 64 : i64}> : !fir.array<2xi32> {
-  ! CHECK: %[[VAL_59:.*]] = fir.undefined !fir.array<2xi32>
-  ! CHECK: %[[VAL_57:.*]] = arith.constant 4 : i32
-  ! CHECK: %[[VAL_60:.*]] = fir.insert_value %[[VAL_59]], %[[VAL_57]], [0 : index] : (!fir.array<2xi32>, i32) -> !fir.array<2xi32>
-  ! CHECK: %[[VAL_58:.*]] = arith.constant 5 : i32
-  ! CHECK: %[[VAL_61:.*]] = fir.insert_value %[[VAL_60]], %[[VAL_58]], [1 : index] : (!fir.array<2xi32>, i32) -> !fir.array<2xi32>
+  ! CHECK: %[[VAL_61:.*]] = fir.dense_const_array dense<[4, 5]> : tensor<2xi32> : <2xi32>
   ! CHECK: fir.has_value %[[VAL_61]] : !fir.array<2xi32>
 end subroutine
 
@@ -199,10 +191,8 @@ subroutine eqv_same_default_init()
   type(tseq), save :: somet1(2), somet2
   equivalence (somet1(1), somet2)
 ! CHECK-LABEL: fir.global internal @_QFeqv_same_default_initEsomet1 <{alignment = 64 : i64}> : !fir.array<2xi64> {
-  ! CHECK: %[[VAL_63:.*]] = fir.undefined !fir.array<2xi64>
-  ! CHECK-LE: %[[VAL_62:.*]] = arith.constant 12884901890 : i64
-  ! CHECK-BE: %[[VAL_62:.*]] = arith.constant 8589934595 : i64
-  ! CHECK: %[[VAL_64:.*]] = fir.insert_on_range %[[VAL_63]], %[[VAL_62]] from (0) to (1) : (!fir.array<2xi64>, i64) -> !fir.array<2xi64>
+  ! CHECK-LE: %[[VAL_64:.*]] = fir.dense_const_array dense<12884901890> : tensor<2xi64> : <2xi64>
+  ! CHECK-BE: %[[VAL_64:.*]] = fir.dense_const_array dense<8589934595> : tensor<2xi64> : <2xi64>
   ! CHECK: fir.has_value %[[VAL_64]] : !fir.array<2xi64>
 end subroutine
 
@@ -220,15 +210,7 @@ subroutine eqv_full_overlaps_with_explicit_init()
   equivalence (somet, link(2))
   equivalence (j, link(3))
 ! CHECK-LABEL: fir.global internal @_QFeqv_full_overlaps_with_explicit_initEi <{alignment = 64 : i64}> : !fir.array<4xi32> {
-  ! CHECK: %[[VAL_77:.*]] = fir.undefined !fir.array<4xi32>
-  ! CHECK: %[[VAL_73:.*]] = arith.constant 5 : i32
-  ! CHECK: %[[VAL_78:.*]] = fir.insert_value %[[VAL_77]], %[[VAL_73]], [0 : index] : (!fir.array<4xi32>, i32) -> !fir.array<4xi32>
-  ! CHECK: %[[VAL_74:.*]] = arith.constant 6 : i32
-  ! CHECK: %[[VAL_79:.*]] = fir.insert_value %[[VAL_78]], %[[VAL_74]], [1 : index] : (!fir.array<4xi32>, i32) -> !fir.array<4xi32>
-  ! CHECK: %[[VAL_75:.*]] = arith.constant 7 : i32
-  ! CHECK: %[[VAL_80:.*]] = fir.insert_value %[[VAL_79]], %[[VAL_75]], [2 : index] : (!fir.array<4xi32>, i32) -> !fir.array<4xi32>
-  ! CHECK: %[[VAL_76:.*]] = arith.constant 8 : i32
-  ! CHECK: %[[VAL_81:.*]] = fir.insert_value %[[VAL_80]], %[[VAL_76]], [3 : index] : (!fir.array<4xi32>, i32) -> !fir.array<4xi32>
+  ! CHECK: %[[VAL_81:.*]] = fir.dense_const_array dense<[5, 6, 7, 8]> : tensor<4xi32> : <4xi32>
   ! CHECK: fir.has_value %[[VAL_81]] : !fir.array<4xi32>
 end subroutine
 
@@ -249,14 +231,6 @@ subroutine eqv_partial_overlaps_with_explicit_init()
   equivalence (somet, link(2))
   equivalence (j, link(4))
 ! CHECK-LABEL: fir.global internal @_QFeqv_partial_overlaps_with_explicit_initEi <{alignment = 64 : i64}> : !fir.array<4xi32>
-   ! CHECK: %[[VAL_86:.*]] = fir.undefined !fir.array<4xi32>
-   ! CHECK: %[[VAL_82:.*]] = arith.constant 5 : i32
-   ! CHECK: %[[VAL_87:.*]] = fir.insert_value %[[VAL_86]], %[[VAL_82]], [0 : index] : (!fir.array<4xi32>, i32) -> !fir.array<4xi32>
-   ! CHECK: %[[VAL_83:.*]] = arith.constant 6 : i32
-   ! CHECK: %[[VAL_88:.*]] = fir.insert_value %[[VAL_87]], %[[VAL_83]], [1 : index] : (!fir.array<4xi32>, i32) -> !fir.array<4xi32>
-   ! CHECK: %[[VAL_84:.*]] = arith.constant 3 : i32
-   ! CHECK: %[[VAL_89:.*]] = fir.insert_value %[[VAL_88]], %[[VAL_84]], [2 : index] : (!fir.array<4xi32>, i32) -> !fir.array<4xi32>
-   ! CHECK: %[[VAL_85:.*]] = arith.constant 7 : i32
-   ! CHECK: %[[VAL_90:.*]] = fir.insert_value %[[VAL_89]], %[[VAL_85]], [3 : index] : (!fir.array<4xi32>, i32) -> !fir.array<4xi32>
+   ! CHECK: %[[VAL_90:.*]] = fir.dense_const_array dense<[5, 6, 3, 7]> : tensor<4xi32> : <4xi32>
    ! CHECK: fir.has_value %[[VAL_90]] : !fir.array<4xi32>
 end subroutine

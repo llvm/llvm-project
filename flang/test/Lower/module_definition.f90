@@ -44,11 +44,8 @@ module modEq1
 end module
 ! CHECK-LABEL: fir.global @_QMmodeq1Ex1 <{alignment = 64 : i64}> : !fir.array<76xi8>
 ! CHECK-LABEL: fir.global @_QMmodeq1Ey1 <{alignment = 64 : i64}> : !fir.array<10xi32> {
-  ! CHECK: %[[undef:.*]] = fir.undefined !fir.array<10xi32>
-  ! CHECK: %[[v1:.*]] = fir.insert_on_range %0, %c0{{.*}} from (0) to (3) : (!fir.array<10xi32>, i32) -> !fir.array<10xi32>
-  ! CHECK: %[[v2:.*]] = fir.insert_value %1, %c1109917696{{.*}}, [4 : index] : (!fir.array<10xi32>, i32) -> !fir.array<10xi32>
-  ! CHECK: %[[v3:.*]] = fir.insert_on_range %2, %c0{{.*}} from (5) to (9) : (!fir.array<10xi32>, i32) -> !fir.array<10xi32>
-  ! CHECK: fir.has_value %[[v3]] : !fir.array<10xi32>
+  ! CHECK: %[[v2:.*]] = fir.dense_const_array dense<[0, 0, 0, 0, 1109917696, 0, 0, 0, 0, 0]> : tensor<10xi32> : <10xi32>
+  ! CHECK: fir.has_value %[[v2]] : !fir.array<10xi32>
 
 ! Test defining two module variables whose initializers depend on each others
 ! addresses.

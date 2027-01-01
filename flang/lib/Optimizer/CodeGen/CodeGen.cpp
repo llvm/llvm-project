@@ -802,6 +802,20 @@ struct BoxTypeCodeOpConversion
   }
 };
 
+struct DenseConstArrayOpConversion
+    : public fir::FIROpConversion<fir::DenseConstArrayOp> {
+  using FIROpConversion::FIROpConversion;
+
+  llvm::LogicalResult
+  matchAndRewrite(fir::DenseConstArrayOp constOp, OpAdaptor adaptor,
+                  mlir::ConversionPatternRewriter &rewriter) const override {
+    mlir::Type ty = convertType(constOp.getType());
+    rewriter.replaceOpWithNewOp<mlir::LLVM::ConstantOp>(constOp, ty,
+                                                        constOp.getValue());
+    return mlir::success();
+  }
+};
+
 /// Lower `fir.string_lit` to LLVM IR dialect operation.
 struct StringLitOpConversion : public fir::FIROpConversion<fir::StringLitOp> {
   using FIROpConversion::FIROpConversion;
@@ -5521,11 +5535,12 @@ void fir::populateFIRToLLVMConversionPatterns(
       SelectTypeOpConversion, ShapeOpConversion, ShapeExtentsOpConversion,
       ShapeShiftOpConversion, ShiftOpConversion, SliceOpConversion,
       StoreOpConversion, StringLitOpConversion, SubcOpConversion,
-      TypeDescOpConversion, TypeInfoOpConversion, UnboxCharOpConversion,
-      UnboxProcOpConversion, UndefOpConversion, UnreachableOpConversion,
-      AssertOpConversion, UseStmtOpConversion, ModuleDebugImportsOpConversion,
-      XArrayCoorOpConversion, XEmboxOpConversion, XReboxOpConversion,
-      ZeroOpConversion>(converter, options, symbolTables);
+      DenseConstArrayOpConversion, TypeDescOpConversion, TypeInfoOpConversion,
+      UnboxCharOpConversion, UnboxProcOpConversion, UndefOpConversion,
+      UnreachableOpConversion, AssertOpConversion, UseStmtOpConversion,
+      ModuleDebugImportsOpConversion, XArrayCoorOpConversion,
+      XEmboxOpConversion, XReboxOpConversion, ZeroOpConversion>(
+      converter, options, symbolTables);
 
   // Patterns that are populated without a type converter do not trigger
   // target materializations for the operands of the root op.

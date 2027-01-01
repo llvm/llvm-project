@@ -147,6 +147,20 @@ public:
                                            setDefaultAlignment);
   }
 
+  /// Convert a constant to a DenseElementsAttr for an array of type `symTy`.
+  /// Returns a null attribute if there is nothing to convert (e.g. an empty
+  /// array). The tensor shape is the reverse of the Fortran shape because
+  /// Fortran arrays are column-major.
+  template <Fortran::common::TypeCategory TC>
+  static mlir::DenseElementsAttr tryCreatingDenseAttr(
+      fir::FirOpBuilder &builder, mlir::Type symTy,
+      const Fortran::evaluate::Constant<Fortran::evaluate::Type<TC>>
+          &constant) {
+    DenseGlobalBuilder globalBuilder;
+    globalBuilder.tryConvertingToAttributes(builder, constant);
+    return globalBuilder.makeDenseAttr(symTy);
+  }
+
 private:
   DenseGlobalBuilder() = default;
 
@@ -203,14 +217,9 @@ private:
       tryConvertingToAttributes<TR::category>(builder, *constant);
   }
 
-  /// Create a fir::Global if MLIR attributes have been successfully created by
-  /// tryConvertingToAttributes.
-  fir::GlobalOp tryCreatingGlobal(fir::FirOpBuilder &builder,
-                                  mlir::Location loc, mlir::Type symTy,
-                                  llvm::StringRef globalName,
-                                  fir::LinkageAttr linkage, bool isConst,
-                                  cuf::DataAttributeAttr dataAttr,
-                                  bool setDefaultAlignment) const {
+  /// Build the DenseElementsAttr for an array of type `symTy` from the
+  /// converted elements. Returns a null attribute if nothing was converted.
+  mlir::DenseElementsAttr makeDenseAttr(mlir::Type symTy) const {
     // Not a "trivial" intrinsic constant array, or empty array.
     if (!attributeElementType || attributes.empty())
       return {};
@@ -221,7 +230,20 @@ private:
     std::reverse(tensorShape.begin(), tensorShape.end());
     auto tensorTy =
         mlir::RankedTensorType::get(tensorShape, attributeElementType);
-    auto init = mlir::DenseElementsAttr::get(tensorTy, attributes);
+    return mlir::DenseElementsAttr::get(tensorTy, attributes);
+  }
+
+  /// Create a fir::Global if MLIR attributes have been successfully created by
+  /// tryConvertingToAttributes.
+  fir::GlobalOp tryCreatingGlobal(fir::FirOpBuilder &builder,
+                                  mlir::Location loc, mlir::Type symTy,
+                                  llvm::StringRef globalName,
+                                  fir::LinkageAttr linkage, bool isConst,
+                                  cuf::DataAttributeAttr dataAttr,
+                                  bool setDefaultAlignment) const {
+    mlir::DenseElementsAttr init{makeDenseAttr(symTy)};
+    if (!init)
+      return {};
     return builder.createGlobal(loc, symTy, globalName, linkage, init, isConst,
                                 /*isTarget=*/false, dataAttr,
                                 setDefaultAlignment);
@@ -624,9 +646,11 @@ static mlir::Value genScalarLit(
                                global.getSymbol());
 }
 
-/// Create an evaluate::Constant<T> array to a fir.array<> value
-/// built with a chain of fir.insert or fir.insert_on_range operations.
-/// This is intended to be called when building the body of a fir.global.
+/// Create an evaluate::Constant<T> array to a fir.array<> value.
+/// Integer and real arrays become a single fir.dense_const_array. Other arrays
+/// are built with a chain of fir.insert_value or fir.insert_on_range
+/// operations. This is intended to be called when building the body of a
+/// fir.global.
 template <typename T>
 static mlir::Value
 genInlinedArrayLit(Fortran::lower::AbstractConverter &converter,
@@ -643,9 +667,17 @@ genInlinedArrayLit(Fortran::lower::AbstractConverter &converter,
           builder.getIntegerAttr(idxTy, subscripts[i] - con.lbounds()[i]));
     return idx;
   };
-  mlir::Value array = fir::UndefOp::create(builder, loc, arrayTy);
   if (Fortran::evaluate::GetSize(con.shape()) == 0)
-    return array;
+    return fir::UndefOp::create(builder, loc, arrayTy);
+  // Emit a single dense array constant for integer and real arrays to avoid
+  // large insert chains that are slow to constant-fold (issue #153197).
+  if constexpr (T::category == Fortran::common::TypeCategory::Integer ||
+                T::category == Fortran::common::TypeCategory::Real) {
+    if (auto denseAttr =
+            DenseGlobalBuilder::tryCreatingDenseAttr(builder, arrayTy, con))
+      return fir::DenseConstArrayOp::create(builder, loc, arrayTy, denseAttr);
+  }
+  mlir::Value array = fir::UndefOp::create(builder, loc, arrayTy);
   // Every element of a splat is the same, so one range covers the array.
   auto insertOnFullRange = [&](mlir::Value elementVal) -> mlir::Value {
     llvm::SmallVector<int64_t> rangeBounds;
@@ -659,6 +691,9 @@ genInlinedArrayLit(Fortran::lower::AbstractConverter &converter,
   };
   if constexpr (T::category == Fortran::common::TypeCategory::Derived) {
     mlir::Type eleTy = mlir::cast<fir::SequenceType>(arrayTy).getElementType();
+    if (auto recTy = mlir::dyn_cast<fir::RecordType>(eleTy);
+        recTy && recTy.getTypeList().empty())
+      return array;
     if (con.IsSplat())
       return insertOnFullRange(genScalarLit(converter, loc, con.At(subscripts),
                                             eleTy,
