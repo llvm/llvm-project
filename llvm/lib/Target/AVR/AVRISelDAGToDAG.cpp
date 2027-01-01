@@ -154,6 +154,7 @@ void AVRDAGToDAGISel::PostprocessISelDAG() {
         .addImm(Alignment);
 
     MFI.setObjectSize(AFI->AlignedStackObjectIdx, Offset + Alignment - 1);
+    AFI->AlignedStackAlignment = Alignment;
     MFI.setMaxAlign(Align(1));
   } else {
     MFI.RemoveStackObject(AFI->AlignedStackObjectIdx);

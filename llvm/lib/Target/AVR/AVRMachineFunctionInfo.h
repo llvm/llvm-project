@@ -49,6 +49,9 @@ public:
   Register AlignedStackReg;
   unsigned AlignedStackObjectIdx;
 
+  /// Alignment of the aligned stack (see FRMSP), or 1 if there's none.
+  uint64_t AlignedStackAlignment;
+
   AVRMachineFunctionInfo(const Function &F, const TargetSubtargetInfo *STI)
       : HasSpills(false), HasAllocas(false), HasStackArgs(false),
         CalleeSavedFrameSize(0), VarArgsFrameIndex(0) {
@@ -62,6 +65,7 @@ public:
 
     this->AlignedStackReg = 0;
     this->AlignedStackObjectIdx = 0;
+    this->AlignedStackAlignment = 1;
   }
 
   MachineFunctionInfo *
