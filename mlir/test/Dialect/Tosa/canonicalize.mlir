@@ -297,6 +297,17 @@ func.func @clamp_f32_is_noop(%arg0: tensor<4xf32>) -> tensor<4xf32> {
 
 // -----
 
+// CHECK-LABEL: @clamp_f32_dynamic_result_not_noop
+func.func @clamp_f32_dynamic_result_not_noop(%arg0: tensor<4xf32>) -> tensor<?xf32> {
+  // CHECK: %[[CLAMP:.*]] = tosa.clamp %arg0
+  // 0xFF800000 and 0x7F800000 are respectively negative and positive F32 infinity.
+  %0 = tosa.clamp %arg0 min_val(0xFF800000 : f32) max_val(0x7F800000 : f32) : (tensor<4xf32>) -> tensor<?xf32>
+  // CHECK: return %[[CLAMP]] : tensor<?xf32>
+  return %0 : tensor<?xf32>
+}
+
+// -----
+
 // CHECK-LABEL: @clamp_f32_nan_ignore_not_noop
 func.func @clamp_f32_nan_ignore_not_noop(%arg0: tensor<4xf32>) -> tensor<4xf32> {
   // CHECK: %[[CLAMP:.*]] = tosa.clamp %arg0 min_val(0xFF800000 : f32) max_val(0x7F800000 : f32) nan_mode<IGNORE>
@@ -346,6 +357,26 @@ func.func @clamp_int8_is_noop(%arg0: tensor<4xi8>) -> tensor<4xi8> {
 
 // -----
 
+// CHECK-LABEL: @clamp_int8_dynamic_result_not_noop
+func.func @clamp_int8_dynamic_result_not_noop(%arg0: tensor<4xi8>) -> tensor<?xi8> {
+  // CHECK: %[[CLAMP:.*]] = tosa.clamp %arg0
+  %0 = tosa.clamp %arg0 min_val(-128 : i8) max_val(127 : i8) : (tensor<4xi8>) -> tensor<?xi8>
+  // CHECK: return %[[CLAMP]] : tensor<?xi8>
+  return %0 : tensor<?xi8>
+}
+
+// -----
+
+// CHECK-LABEL: @clamp_int8_dynamic_input_not_noop
+func.func @clamp_int8_dynamic_input_not_noop(%arg0: tensor<?xi8>) -> tensor<4xi8> {
+  // CHECK: %[[CLAMP:.*]] = tosa.clamp %arg0
+  %0 = tosa.clamp %arg0 min_val(-128 : i8) max_val(127 : i8) : (tensor<?xi8>) -> tensor<4xi8>
+  // CHECK: return %[[CLAMP]] : tensor<4xi8>
+  return %0 : tensor<4xi8>
+}
+
+// -----
+
 // CHECK-LABEL: @clamp_int16_is_noop
 func.func @clamp_int16_is_noop(%arg0: tensor<4xi16>) -> tensor<4xi16> {
   // CHECK: return %arg0
@@ -362,6 +393,16 @@ func.func @clamp_uint8_is_noop(%arg0: tensor<4xui8>) -> tensor<4xui8> {
   // CHECK-NOT: tosa.clamp
   %0 = tosa.clamp %arg0 min_val(0 : ui8) max_val(255 : ui8) :  (tensor<4xui8>) -> tensor<4xui8>
   return %0 : tensor<4xui8>
+}
+
+// -----
+
+// CHECK-LABEL: @clamp_uint8_dynamic_result_not_noop
+func.func @clamp_uint8_dynamic_result_not_noop(%arg0: tensor<4xui8>) -> tensor<?xui8> {
+  // CHECK: %[[CLAMP:.*]] = tosa.clamp %arg0
+  %0 = tosa.clamp %arg0 min_val(0 : ui8) max_val(255 : ui8) : (tensor<4xui8>) -> tensor<?xui8>
+  // CHECK: return %[[CLAMP]] : tensor<?xui8>
+  return %0 : tensor<?xui8>
 }
 
 // -----

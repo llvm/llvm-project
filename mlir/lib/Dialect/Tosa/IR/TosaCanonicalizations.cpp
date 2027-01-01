@@ -598,6 +598,11 @@ struct ClampIsNoOp : public OpRewritePattern<tosa::ClampOp> {
     Value input = op.getInput();
     auto inputType = llvm::cast<ShapedType>(op.getInput().getType());
     auto inputElementType = inputType.getElementType();
+    auto outputType = op.getType();
+
+    if (inputType != outputType)
+      return rewriter.notifyMatchFailure(
+          op, "expected input and output types to match");
 
     if (isa<FloatType>(inputElementType)) {
       if (op.getNanMode() == tosa::NanPropagationMode::IGNORE)
