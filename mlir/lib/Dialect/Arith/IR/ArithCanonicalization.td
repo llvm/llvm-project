@@ -95,7 +95,9 @@ def AddIAddConstant :
           (Arith_AddIOp $x, (ConstantLikeMatcher APIntAttr:$c0), $ovf1),
           (ConstantLikeMatcher APIntAttr:$c1), $ovf2),
         (Arith_AddIOp $x, (Arith_ConstantOp (AddIntAttrs $res, $c0, $c1)),
-            (MergeOverflowForAdd $ovf1, $ovf2, $c0, $c1))>;
+            (MergeOverflowForAdd $ovf1, $ovf2, $c0, $c1)),
+        [(IntAttrTypeMatchesResult $res, $c0),
+         (IntAttrTypeMatchesResult $res, $c1)]>;
 
 // addi(subi(x, c0), c1) -> addi(x, c1 - c0)
 def AddISubConstantRHS :
@@ -103,7 +105,9 @@ def AddISubConstantRHS :
           (Arith_SubIOp $x, (ConstantLikeMatcher APIntAttr:$c0), $ovf1),
           (ConstantLikeMatcher APIntAttr:$c1), $ovf2),
         (Arith_AddIOp $x, (Arith_ConstantOp (SubIntAttrs $res, $c1, $c0)),
-            (MergeOverflowForSub $ovf1, $ovf2, $c1, $c0))>;
+            (MergeOverflowForSub $ovf1, $ovf2, $c1, $c0)),
+        [(IntAttrTypeMatchesResult $res, $c0),
+         (IntAttrTypeMatchesResult $res, $c1)]>;
 
 // addi(subi(c0, x), c1) -> subi(c0 + c1, x)
 def AddISubConstantLHS :
@@ -111,7 +115,9 @@ def AddISubConstantLHS :
           (Arith_SubIOp (ConstantLikeMatcher APIntAttr:$c0), $x, $ovf1),
           (ConstantLikeMatcher APIntAttr:$c1), $ovf2),
         (Arith_SubIOp (Arith_ConstantOp (AddIntAttrs $res, $c0, $c1)), $x,
-            (MergeOverflowForAdd $ovf1, $ovf2, $c0, $c1))>;
+            (MergeOverflowForAdd $ovf1, $ovf2, $c0, $c1)),
+        [(IntAttrTypeMatchesResult $res, $c0),
+         (IntAttrTypeMatchesResult $res, $c1)]>;
 
 def IsScalarOrSplatNegativeOne :
     Constraint<And<[
@@ -176,7 +182,9 @@ def SubIRHSAddConstant :
           (Arith_AddIOp $x, (ConstantLikeMatcher APIntAttr:$c0), $ovf1),
           (ConstantLikeMatcher APIntAttr:$c1), $ovf2),
         (Arith_AddIOp $x, (Arith_ConstantOp (SubIntAttrs $res, $c0, $c1)),
-            DefOverflow)>; // TODO: overflow flags
+            DefOverflow), // TODO: overflow flags
+        [(IntAttrTypeMatchesResult $res, $c0),
+         (IntAttrTypeMatchesResult $res, $c1)]>;
 
 // subi(c1, addi(x, c0)) -> subi(c1 - c0, x)
 def SubILHSAddConstant :
@@ -184,7 +192,9 @@ def SubILHSAddConstant :
           (ConstantLikeMatcher APIntAttr:$c1),
           (Arith_AddIOp $x, (ConstantLikeMatcher APIntAttr:$c0), $ovf1), $ovf2),
         (Arith_SubIOp (Arith_ConstantOp (SubIntAttrs $res, $c1, $c0)), $x,
-            (MergeOverflowForSub $ovf1, $ovf2, $c1, $c0))>;
+            (MergeOverflowForSub $ovf1, $ovf2, $c1, $c0)),
+        [(IntAttrTypeMatchesResult $res, $c0),
+         (IntAttrTypeMatchesResult $res, $c1)]>;
 
 // subi(subi(x, c0), c1) -> subi(x, c0 + c1)
 def SubIRHSSubConstantRHS :
@@ -192,7 +202,9 @@ def SubIRHSSubConstantRHS :
           (Arith_SubIOp $x, (ConstantLikeMatcher APIntAttr:$c0), $ovf1),
           (ConstantLikeMatcher APIntAttr:$c1), $ovf2),
         (Arith_SubIOp $x, (Arith_ConstantOp (AddIntAttrs $res, $c0, $c1)),
-            (MergeOverflowForAdd $ovf1, $ovf2, $c0, $c1))>;
+            (MergeOverflowForAdd $ovf1, $ovf2, $c0, $c1)),
+        [(IntAttrTypeMatchesResult $res, $c0),
+         (IntAttrTypeMatchesResult $res, $c1)]>;
 
 // subi(subi(c0, x), c1) -> subi(c0 - c1, x)
 def SubIRHSSubConstantLHS :
@@ -200,7 +212,9 @@ def SubIRHSSubConstantLHS :
           (Arith_SubIOp (ConstantLikeMatcher APIntAttr:$c0), $x, $ovf1),
           (ConstantLikeMatcher APIntAttr:$c1), $ovf2),
         (Arith_SubIOp (Arith_ConstantOp (SubIntAttrs $res, $c0, $c1)), $x,
-            (MergeOverflowForSub $ovf1, $ovf2, $c0, $c1))>;
+            (MergeOverflowForSub $ovf1, $ovf2, $c0, $c1)),
+        [(IntAttrTypeMatchesResult $res, $c0),
+         (IntAttrTypeMatchesResult $res, $c1)]>;
 
 // subi(c1, subi(x, c0)) -> subi(c0 + c1, x)
 def SubILHSSubConstantRHS :
@@ -208,7 +222,9 @@ def SubILHSSubConstantRHS :
           (ConstantLikeMatcher APIntAttr:$c1),
           (Arith_SubIOp $x, (ConstantLikeMatcher APIntAttr:$c0), $ovf1), $ovf2),
         (Arith_SubIOp (Arith_ConstantOp (AddIntAttrs $res, $c0, $c1)), $x,
-            (MergeOverflowForAdd $ovf1, $ovf2, $c0, $c1))>;
+            (MergeOverflowForAdd $ovf1, $ovf2, $c0, $c1)),
+        [(IntAttrTypeMatchesResult $res, $c0),
+         (IntAttrTypeMatchesResult $res, $c1)]>;
 
 // subi(c1, subi(c0, x)) -> addi(x, c1 - c0)
 def SubILHSSubConstantLHS :
@@ -216,7 +232,9 @@ def SubILHSSubConstantLHS :
           (ConstantLikeMatcher APIntAttr:$c1),
           (Arith_SubIOp (ConstantLikeMatcher APIntAttr:$c0), $x, $ovf1), $ovf2),
         (Arith_AddIOp $x, (Arith_ConstantOp (SubIntAttrs $res, $c1, $c0)),
-            (MergeOverflowForSub $ovf1, $ovf2, $c1, $c0))>;
+            (MergeOverflowForSub $ovf1, $ovf2, $c1, $c0)),
+        [(IntAttrTypeMatchesResult $res, $c0),
+         (IntAttrTypeMatchesResult $res, $c1)]>;
 
 // subi(subi(a, b), a) -> subi(0, b)
 def SubISubILHSRHSLHS :
