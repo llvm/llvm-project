@@ -164,6 +164,12 @@ static Error getRelocationValueString(const ELFObjectFile<ELFT> *Obj,
           : "+") << format("0x%" PRIx64,
                           (Addend < 0 ? -(uint64_t)Addend : (uint64_t)Addend));
   }
+  // A nonzero second addend of an R_SPARC_OLO10 relocation follows the addend,
+  // printed as an unsigned value.
+  if (std::optional<int64_t> SecondAddend =
+          EF.getSparcOLO10SecondAddend(RelRef.getType());
+      SecondAddend && *SecondAddend != 0)
+    Fmt << format("+0x%" PRIx64, (uint64_t)*SecondAddend);
   Result.append(FmtBuf.begin(), FmtBuf.end());
   return Error::success();
 }

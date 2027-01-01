@@ -13,13 +13,13 @@
 
 ## The Info column holds the symbol index, the secondary addend and the type.
 # RELOC:      Relocation section '.rela.text'
-# RELOC:      0000000000000000 {{[0-9a-f]+}}00000821 {{.*}} sym + 0
-# RELOC-NEXT: 0000000000000004 {{[0-9a-f]+}}00000821 {{.*}} sym + 0
-# RELOC-NEXT: 0000000000000008 {{[0-9a-f]+}}fffff821 {{.*}} sym + 0
-# RELOC-NEXT: 000000000000000c {{[0-9a-f]+}}00000821 {{.*}} sym + 4
-# RELOC-NEXT: 0000000000000010 {{[0-9a-f]+}}00000421 {{.*}} sym + 0
-# RELOC-NEXT: 0000000000000014 {{[0-9a-f]+}}00000821 {{.*}} sym + 0
-# RELOC-NEXT: 0000000000000018 {{[0-9a-f]+}}fffff821 {{.*}} sym + 0
+# RELOC:      0000000000000000 {{[0-9a-f]+}}00000821 R_SPARC_OLO10 {{.*}} sym + 0 + 8{{$}}
+# RELOC-NEXT: 0000000000000004 {{[0-9a-f]+}}00000821 R_SPARC_OLO10 {{.*}} sym + 0 + 8{{$}}
+# RELOC-NEXT: 0000000000000008 {{[0-9a-f]+}}fffff821 R_SPARC_OLO10 {{.*}} sym + 0 + fffffffffffffff8{{$}}
+# RELOC-NEXT: 000000000000000c {{[0-9a-f]+}}00000821 R_SPARC_OLO10 {{.*}} sym + 4 + 8{{$}}
+# RELOC-NEXT: 0000000000000010 {{[0-9a-f]+}}00000421 R_SPARC_OLO10 {{.*}} sym + 0 + 4{{$}}
+# RELOC-NEXT: 0000000000000014 {{[0-9a-f]+}}00000821 R_SPARC_OLO10 {{.*}} sym + 0 + 8{{$}}
+# RELOC-NEXT: 0000000000000018 {{[0-9a-f]+}}fffff821 R_SPARC_OLO10 {{.*}} sym + 0 + fffffffffffffff8{{$}}
 # RELOC-NEXT: 000000000000001c {{[0-9a-f]+}}0000000c R_SPARC_LO10 {{.*}} sym + 0
 # RELOC-NEXT: 0000000000000024 {{[0-9a-f]+}}0000000b R_SPARC_13 {{.*}} sym + 3fc
 
