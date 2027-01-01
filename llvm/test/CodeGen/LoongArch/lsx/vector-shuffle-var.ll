@@ -5,87 +5,7 @@
 define <8 x i8> @shuffle_v8i8(<8 x i8> %v, <8 x i8> %mask) {
 ; CHECK-LABEL: shuffle_v8i8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vpickve2gr.bu $a0, $vr1, 0
-; CHECK-NEXT:    vreplve.b $vr2, $vr0, $a0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa2
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 1
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 2
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 1
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 3
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 2
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 4
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 3
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 5
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 4
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 6
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 5
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 7
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 6
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 8
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 7
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 9
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 8
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 10
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 9
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 11
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 10
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 12
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 11
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 13
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 12
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 13
-; CHECK-NEXT:    vpickve2gr.bu $a0, $vr1, 14
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a0
-; CHECK-NEXT:    vpickve2gr.bu $a0, $vr1, 15
-; CHECK-NEXT:    vreplve.b $vr0, $vr0, $a0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 14
-; CHECK-NEXT:    movfr2gr.s $a0, $fa0
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 15
-; CHECK-NEXT:    vori.b $vr0, $vr2, 0
+; CHECK-NEXT:    vshuf.b $vr0, $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
   %res = call <8 x i8> @llvm.vector.shuffle.v8i8.v8i8(<8 x i8> %v, <8 x i8> %mask)
   ret <8 x i8> %res
@@ -94,87 +14,7 @@ define <8 x i8> @shuffle_v8i8(<8 x i8> %v, <8 x i8> %mask) {
 define <16 x i8> @shuffle_v16i8(<16 x i8> %v, <16 x i8> %mask) {
 ; CHECK-LABEL: shuffle_v16i8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vpickve2gr.bu $a0, $vr1, 0
-; CHECK-NEXT:    vreplve.b $vr2, $vr0, $a0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa2
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 1
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 2
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 1
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 3
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 2
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 4
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 3
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 5
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 4
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 6
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 5
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 7
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 6
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 8
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 7
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 9
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 8
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 10
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 9
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 11
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 10
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 12
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 11
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    vpickve2gr.bu $a1, $vr1, 13
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a1
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 12
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 13
-; CHECK-NEXT:    vpickve2gr.bu $a0, $vr1, 14
-; CHECK-NEXT:    vreplve.b $vr3, $vr0, $a0
-; CHECK-NEXT:    vpickve2gr.bu $a0, $vr1, 15
-; CHECK-NEXT:    vreplve.b $vr0, $vr0, $a0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 14
-; CHECK-NEXT:    movfr2gr.s $a0, $fa0
-; CHECK-NEXT:    srai.w $a0, $a0, 24
-; CHECK-NEXT:    vinsgr2vr.b $vr2, $a0, 15
-; CHECK-NEXT:    vori.b $vr0, $vr2, 0
+; CHECK-NEXT:    vshuf.b $vr0, $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
   %res = call <16 x i8> @llvm.vector.shuffle.v16i8.v16i8(<16 x i8> %v, <16 x i8> %mask)
   ret <16 x i8> %res
@@ -183,94 +23,19 @@ define <16 x i8> @shuffle_v16i8(<16 x i8> %v, <16 x i8> %mask) {
 define <8 x i16> @shuffle_v8i16(<8 x i16> %v, <8 x i16> %mask) {
 ; CHECK-LABEL: shuffle_v8i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vpickve2gr.hu $a0, $vr1, 0
-; CHECK-NEXT:    vreplve.h $vr2, $vr0, $a0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa2
-; CHECK-NEXT:    srai.w $a0, $a0, 16
-; CHECK-NEXT:    vpickve2gr.hu $a1, $vr1, 1
-; CHECK-NEXT:    vreplve.h $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.h $vr2, $a0, 0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 16
-; CHECK-NEXT:    vpickve2gr.hu $a1, $vr1, 2
-; CHECK-NEXT:    vreplve.h $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.h $vr2, $a0, 1
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 16
-; CHECK-NEXT:    vpickve2gr.hu $a1, $vr1, 3
-; CHECK-NEXT:    vreplve.h $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.h $vr2, $a0, 2
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 16
-; CHECK-NEXT:    vpickve2gr.hu $a1, $vr1, 4
-; CHECK-NEXT:    vreplve.h $vr3, $vr0, $a1
-; CHECK-NEXT:    vinsgr2vr.h $vr2, $a0, 3
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    vpickve2gr.hu $a1, $vr1, 5
-; CHECK-NEXT:    vreplve.h $vr3, $vr0, $a1
-; CHECK-NEXT:    srai.w $a0, $a0, 16
-; CHECK-NEXT:    vinsgr2vr.h $vr2, $a0, 4
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 16
-; CHECK-NEXT:    vinsgr2vr.h $vr2, $a0, 5
-; CHECK-NEXT:    vpickve2gr.hu $a0, $vr1, 6
-; CHECK-NEXT:    vreplve.h $vr3, $vr0, $a0
-; CHECK-NEXT:    vpickve2gr.hu $a0, $vr1, 7
-; CHECK-NEXT:    vreplve.h $vr0, $vr0, $a0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa3
-; CHECK-NEXT:    srai.w $a0, $a0, 16
-; CHECK-NEXT:    vinsgr2vr.h $vr2, $a0, 6
-; CHECK-NEXT:    movfr2gr.s $a0, $fa0
-; CHECK-NEXT:    srai.w $a0, $a0, 16
-; CHECK-NEXT:    vinsgr2vr.h $vr2, $a0, 7
-; CHECK-NEXT:    vori.b $vr0, $vr2, 0
+; CHECK-NEXT:    vshuf.h $vr1, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
 ; CHECK-NEXT:    ret
   %res = call <8 x i16> @llvm.vector.shuffle.v8i16.v8i16(<8 x i16> %v, <8 x i16> %mask)
   ret <8 x i16> %res
 }
 
 define <4 x i32> @shuffle_v4i32(<4 x i32> %v, <4 x i32> %mask) {
-; LA32-LABEL: shuffle_v4i32:
-; LA32:       # %bb.0:
-; LA32-NEXT:    vpickve2gr.w $a0, $vr1, 3
-; LA32-NEXT:    vpickve2gr.w $a1, $vr1, 2
-; LA32-NEXT:    movfr2gr.s $a2, $fa1
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a2
-; LA32-NEXT:    movfrh2gr.s $a2, $fa1
-; LA32-NEXT:    movfr2gr.s $a3, $fa2
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a2
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 0
-; LA32-NEXT:    movfr2gr.s $a2, $fa2
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    movfr2gr.s $a1, $fa2
-; LA32-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 2
-; LA32-NEXT:    movfr2gr.s $a0, $fa0
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA32-NEXT:    vori.b $vr0, $vr1, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: shuffle_v4i32:
-; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 0
-; LA64-NEXT:    vreplve.w $vr2, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 1
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa2
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 0
-; LA64-NEXT:    movfr2gr.s $a0, $fa3
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 1
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 2
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 3
-; LA64-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa3
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 2
-; LA64-NEXT:    movfr2gr.s $a0, $fa0
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 3
-; LA64-NEXT:    vori.b $vr0, $vr2, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: shuffle_v4i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vshuf.w $vr1, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
+; CHECK-NEXT:    ret
   %res = call <4 x i32> @llvm.vector.shuffle.v4i32.v4i32(<4 x i32> %v, <4 x i32> %mask)
   ret <4 x i32> %res
 }
@@ -278,49 +43,19 @@ define <4 x i32> @shuffle_v4i32(<4 x i32> %v, <4 x i32> %mask) {
 define <2 x i64> @shuffle_v2i64(<2 x i64> %v, <2 x i64> %mask) {
 ; CHECK-LABEL: shuffle_v2i64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI4_0)
-; CHECK-NEXT:    vld $vr2, $a0, %pc_lo12(.LCPI4_0)
-; CHECK-NEXT:    vori.b $vr3, $vr0, 0
-; CHECK-NEXT:    vshuf4i.d $vr3, $vr0, 1
-; CHECK-NEXT:    vseq.d $vr1, $vr1, $vr2
-; CHECK-NEXT:    vbitsel.v $vr0, $vr3, $vr0, $vr1
+; CHECK-NEXT:    vshuf.d $vr1, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
 ; CHECK-NEXT:    ret
   %res = call <2 x i64> @llvm.vector.shuffle.v2i64.v2i64(<2 x i64> %v, <2 x i64> %mask)
   ret <2 x i64> %res
 }
 
 define <4 x float> @shuffle_v4f32(<4 x float> %v, <4 x i32> %mask) {
-; LA32-LABEL: shuffle_v4f32:
-; LA32:       # %bb.0:
-; LA32-NEXT:    vpickve2gr.w $a0, $vr1, 3
-; LA32-NEXT:    vpickve2gr.w $a1, $vr1, 2
-; LA32-NEXT:    movfr2gr.s $a2, $fa1
-; LA32-NEXT:    movfrh2gr.s $a3, $fa1
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a3
-; LA32-NEXT:    vreplve.w $vr1, $vr0, $a2
-; LA32-NEXT:    vextrins.w $vr1, $vr2, 16
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a1
-; LA32-NEXT:    vextrins.w $vr1, $vr2, 32
-; LA32-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA32-NEXT:    vextrins.w $vr1, $vr0, 48
-; LA32-NEXT:    vori.b $vr0, $vr1, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: shuffle_v4f32:
-; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 1
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 0
-; LA64-NEXT:    vreplve.w $vr2, $vr0, $a0
-; LA64-NEXT:    vextrins.w $vr2, $vr3, 16
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 2
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    vextrins.w $vr2, $vr3, 32
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 3
-; LA64-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA64-NEXT:    vextrins.w $vr2, $vr0, 48
-; LA64-NEXT:    vori.b $vr0, $vr2, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: shuffle_v4f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vshuf.w $vr1, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
+; CHECK-NEXT:    ret
   %res = call <4 x float> @llvm.vector.shuffle.v4f32.v4i32(<4 x float> %v, <4 x i32> %mask)
   ret <4 x float> %res
 }
@@ -328,425 +63,47 @@ define <4 x float> @shuffle_v4f32(<4 x float> %v, <4 x i32> %mask) {
 define <2 x double> @shuffle_v2f64(<2 x double> %v, <2 x i64> %mask) {
 ; CHECK-LABEL: shuffle_v2f64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI6_0)
-; CHECK-NEXT:    vld $vr2, $a0, %pc_lo12(.LCPI6_0)
-; CHECK-NEXT:    vori.b $vr3, $vr0, 0
-; CHECK-NEXT:    vshuf4i.d $vr3, $vr0, 1
-; CHECK-NEXT:    vseq.d $vr1, $vr1, $vr2
-; CHECK-NEXT:    vbitsel.v $vr0, $vr3, $vr0, $vr1
+; CHECK-NEXT:    vshuf.d $vr1, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
 ; CHECK-NEXT:    ret
   %res = call <2 x double> @llvm.vector.shuffle.v2f64.v2i64(<2 x double> %v, <2 x i64> %mask)
   ret <2 x double> %res
 }
 
 define <16 x i16> @shuffle_v16i16(<16 x i16> %v, <16 x i16> %mask) {
-; LA32-LABEL: shuffle_v16i16:
-; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -528
-; LA32-NEXT:    .cfi_def_cfa_offset 528
-; LA32-NEXT:    vpickve2gr.h $a0, $vr3, 7
-; LA32-NEXT:    vpickve2gr.h $a1, $vr3, 6
-; LA32-NEXT:    vpickve2gr.h $a2, $vr3, 5
-; LA32-NEXT:    vpickve2gr.h $a3, $vr3, 4
-; LA32-NEXT:    vpickve2gr.h $a4, $vr3, 3
-; LA32-NEXT:    vpickve2gr.h $a5, $vr3, 2
-; LA32-NEXT:    vpickve2gr.h $a6, $vr3, 0
-; LA32-NEXT:    vpickve2gr.h $a7, $vr3, 1
-; LA32-NEXT:    vpickve2gr.h $t0, $vr2, 7
-; LA32-NEXT:    vpickve2gr.h $t1, $vr2, 6
-; LA32-NEXT:    vpickve2gr.h $t2, $vr2, 5
-; LA32-NEXT:    vpickve2gr.h $t3, $vr2, 2
-; LA32-NEXT:    vpickve2gr.h $t4, $vr2, 0
-; LA32-NEXT:    vpickve2gr.h $t5, $vr2, 1
-; LA32-NEXT:    vst $vr1, $sp, 96
-; LA32-NEXT:    vst $vr0, $sp, 80
-; LA32-NEXT:    vst $vr1, $sp, 32
-; LA32-NEXT:    vst $vr0, $sp, 16
-; LA32-NEXT:    vst $vr1, $sp, 160
-; LA32-NEXT:    vst $vr0, $sp, 144
-; LA32-NEXT:    vst $vr1, $sp, 224
-; LA32-NEXT:    vst $vr0, $sp, 208
-; LA32-NEXT:    vst $vr1, $sp, 288
-; LA32-NEXT:    vst $vr0, $sp, 272
-; LA32-NEXT:    vst $vr1, $sp, 352
-; LA32-NEXT:    vst $vr0, $sp, 336
-; LA32-NEXT:    vst $vr1, $sp, 416
-; LA32-NEXT:    vst $vr0, $sp, 400
-; LA32-NEXT:    vst $vr1, $sp, 480
-; LA32-NEXT:    vst $vr0, $sp, 464
-; LA32-NEXT:    vst $vr1, $sp, 64
-; LA32-NEXT:    vst $vr0, $sp, 48
-; LA32-NEXT:    vst $vr1, $sp, 512
-; LA32-NEXT:    vst $vr0, $sp, 496
-; LA32-NEXT:    vst $vr1, $sp, 128
-; LA32-NEXT:    vst $vr0, $sp, 112
-; LA32-NEXT:    vst $vr1, $sp, 192
-; LA32-NEXT:    vst $vr0, $sp, 176
-; LA32-NEXT:    vst $vr1, $sp, 256
-; LA32-NEXT:    vst $vr0, $sp, 240
-; LA32-NEXT:    vst $vr1, $sp, 320
-; LA32-NEXT:    vst $vr0, $sp, 304
-; LA32-NEXT:    vst $vr1, $sp, 384
-; LA32-NEXT:    vst $vr0, $sp, 368
-; LA32-NEXT:    vst $vr1, $sp, 448
-; LA32-NEXT:    vst $vr0, $sp, 432
-; LA32-NEXT:    andi $t5, $t5, 15
-; LA32-NEXT:    addi.w $t6, $sp, 80
-; LA32-NEXT:    alsl.w $t5, $t5, $t6, 1
-; LA32-NEXT:    ld.h $t5, $t5, 0
-; LA32-NEXT:    andi $t4, $t4, 15
-; LA32-NEXT:    addi.w $t6, $sp, 16
-; LA32-NEXT:    alsl.w $t4, $t4, $t6, 1
-; LA32-NEXT:    vldrepl.h $vr0, $t4, 0
-; LA32-NEXT:    andi $t3, $t3, 15
-; LA32-NEXT:    addi.w $t4, $sp, 144
-; LA32-NEXT:    alsl.w $t3, $t3, $t4, 1
-; LA32-NEXT:    ld.h $t3, $t3, 0
-; LA32-NEXT:    vpickve2gr.h $t4, $vr2, 4
-; LA32-NEXT:    vpickve2gr.h $t6, $vr2, 3
-; LA32-NEXT:    vinsgr2vr.h $vr0, $t5, 1
-; LA32-NEXT:    vinsgr2vr.h $vr0, $t3, 2
-; LA32-NEXT:    andi $t3, $t6, 15
-; LA32-NEXT:    addi.w $t5, $sp, 208
-; LA32-NEXT:    alsl.w $t3, $t3, $t5, 1
-; LA32-NEXT:    ld.h $t3, $t3, 0
-; LA32-NEXT:    andi $t4, $t4, 15
-; LA32-NEXT:    addi.w $t5, $sp, 272
-; LA32-NEXT:    alsl.w $t4, $t4, $t5, 1
-; LA32-NEXT:    ld.h $t4, $t4, 0
-; LA32-NEXT:    andi $t2, $t2, 15
-; LA32-NEXT:    addi.w $t5, $sp, 336
-; LA32-NEXT:    alsl.w $t2, $t2, $t5, 1
-; LA32-NEXT:    ld.h $t2, $t2, 0
-; LA32-NEXT:    andi $t1, $t1, 15
-; LA32-NEXT:    addi.w $t5, $sp, 400
-; LA32-NEXT:    alsl.w $t1, $t1, $t5, 1
-; LA32-NEXT:    ld.h $t1, $t1, 0
-; LA32-NEXT:    vinsgr2vr.h $vr0, $t3, 3
-; LA32-NEXT:    vinsgr2vr.h $vr0, $t4, 4
-; LA32-NEXT:    vinsgr2vr.h $vr0, $t2, 5
-; LA32-NEXT:    vinsgr2vr.h $vr0, $t1, 6
-; LA32-NEXT:    andi $t0, $t0, 15
-; LA32-NEXT:    addi.w $t1, $sp, 464
-; LA32-NEXT:    alsl.w $t0, $t0, $t1, 1
-; LA32-NEXT:    ld.h $t0, $t0, 0
-; LA32-NEXT:    andi $a7, $a7, 15
-; LA32-NEXT:    addi.w $t1, $sp, 48
-; LA32-NEXT:    alsl.w $a7, $a7, $t1, 1
-; LA32-NEXT:    ld.h $a7, $a7, 0
-; LA32-NEXT:    andi $a6, $a6, 15
-; LA32-NEXT:    addi.w $t1, $sp, 496
-; LA32-NEXT:    alsl.w $a6, $a6, $t1, 1
-; LA32-NEXT:    vldrepl.h $vr1, $a6, 0
-; LA32-NEXT:    andi $a5, $a5, 15
-; LA32-NEXT:    addi.w $a6, $sp, 112
-; LA32-NEXT:    alsl.w $a5, $a5, $a6, 1
-; LA32-NEXT:    ld.h $a5, $a5, 0
-; LA32-NEXT:    andi $a4, $a4, 15
-; LA32-NEXT:    addi.w $a6, $sp, 176
-; LA32-NEXT:    alsl.w $a4, $a4, $a6, 1
-; LA32-NEXT:    ld.h $a4, $a4, 0
-; LA32-NEXT:    vinsgr2vr.h $vr0, $t0, 7
-; LA32-NEXT:    vinsgr2vr.h $vr1, $a7, 1
-; LA32-NEXT:    vinsgr2vr.h $vr1, $a5, 2
-; LA32-NEXT:    vinsgr2vr.h $vr1, $a4, 3
-; LA32-NEXT:    andi $a3, $a3, 15
-; LA32-NEXT:    addi.w $a4, $sp, 240
-; LA32-NEXT:    alsl.w $a3, $a3, $a4, 1
-; LA32-NEXT:    ld.h $a3, $a3, 0
-; LA32-NEXT:    andi $a2, $a2, 15
-; LA32-NEXT:    addi.w $a4, $sp, 304
-; LA32-NEXT:    alsl.w $a2, $a2, $a4, 1
-; LA32-NEXT:    ld.h $a2, $a2, 0
-; LA32-NEXT:    andi $a1, $a1, 15
-; LA32-NEXT:    addi.w $a4, $sp, 368
-; LA32-NEXT:    alsl.w $a1, $a1, $a4, 1
-; LA32-NEXT:    ld.h $a1, $a1, 0
-; LA32-NEXT:    andi $a0, $a0, 15
-; LA32-NEXT:    addi.w $a4, $sp, 432
-; LA32-NEXT:    alsl.w $a0, $a0, $a4, 1
-; LA32-NEXT:    ld.h $a0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.h $vr1, $a3, 4
-; LA32-NEXT:    vinsgr2vr.h $vr1, $a2, 5
-; LA32-NEXT:    vinsgr2vr.h $vr1, $a1, 6
-; LA32-NEXT:    vinsgr2vr.h $vr1, $a0, 7
-; LA32-NEXT:    addi.w $sp, $sp, 528
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: shuffle_v16i16:
-; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $sp, $sp, -528
-; LA64-NEXT:    .cfi_def_cfa_offset 528
-; LA64-NEXT:    vpickve2gr.h $a0, $vr3, 7
-; LA64-NEXT:    vpickve2gr.h $a1, $vr3, 6
-; LA64-NEXT:    vpickve2gr.h $a2, $vr3, 5
-; LA64-NEXT:    vpickve2gr.h $a3, $vr3, 4
-; LA64-NEXT:    vpickve2gr.h $a4, $vr3, 3
-; LA64-NEXT:    vpickve2gr.h $a5, $vr3, 2
-; LA64-NEXT:    vpickve2gr.h $a6, $vr3, 0
-; LA64-NEXT:    vpickve2gr.h $a7, $vr3, 1
-; LA64-NEXT:    vpickve2gr.h $t0, $vr2, 7
-; LA64-NEXT:    vpickve2gr.h $t1, $vr2, 6
-; LA64-NEXT:    vpickve2gr.h $t2, $vr2, 5
-; LA64-NEXT:    vpickve2gr.h $t3, $vr2, 2
-; LA64-NEXT:    vpickve2gr.h $t4, $vr2, 0
-; LA64-NEXT:    vpickve2gr.h $t5, $vr2, 1
-; LA64-NEXT:    vst $vr1, $sp, 96
-; LA64-NEXT:    vst $vr0, $sp, 80
-; LA64-NEXT:    vst $vr1, $sp, 32
-; LA64-NEXT:    vst $vr0, $sp, 16
-; LA64-NEXT:    vst $vr1, $sp, 160
-; LA64-NEXT:    vst $vr0, $sp, 144
-; LA64-NEXT:    vst $vr1, $sp, 224
-; LA64-NEXT:    vst $vr0, $sp, 208
-; LA64-NEXT:    vst $vr1, $sp, 288
-; LA64-NEXT:    vst $vr0, $sp, 272
-; LA64-NEXT:    vst $vr1, $sp, 352
-; LA64-NEXT:    vst $vr0, $sp, 336
-; LA64-NEXT:    vst $vr1, $sp, 416
-; LA64-NEXT:    vst $vr0, $sp, 400
-; LA64-NEXT:    vst $vr1, $sp, 480
-; LA64-NEXT:    vst $vr0, $sp, 464
-; LA64-NEXT:    vst $vr1, $sp, 64
-; LA64-NEXT:    vst $vr0, $sp, 48
-; LA64-NEXT:    vst $vr1, $sp, 512
-; LA64-NEXT:    vst $vr0, $sp, 496
-; LA64-NEXT:    vst $vr1, $sp, 128
-; LA64-NEXT:    vst $vr0, $sp, 112
-; LA64-NEXT:    vst $vr1, $sp, 192
-; LA64-NEXT:    vst $vr0, $sp, 176
-; LA64-NEXT:    vst $vr1, $sp, 256
-; LA64-NEXT:    vst $vr0, $sp, 240
-; LA64-NEXT:    vst $vr1, $sp, 320
-; LA64-NEXT:    vst $vr0, $sp, 304
-; LA64-NEXT:    vst $vr1, $sp, 384
-; LA64-NEXT:    vst $vr0, $sp, 368
-; LA64-NEXT:    vst $vr1, $sp, 448
-; LA64-NEXT:    vst $vr0, $sp, 432
-; LA64-NEXT:    andi $t5, $t5, 15
-; LA64-NEXT:    slli.d $t5, $t5, 1
-; LA64-NEXT:    addi.d $t6, $sp, 80
-; LA64-NEXT:    ldx.h $t5, $t5, $t6
-; LA64-NEXT:    andi $t4, $t4, 15
-; LA64-NEXT:    addi.d $t6, $sp, 16
-; LA64-NEXT:    alsl.d $t4, $t4, $t6, 1
-; LA64-NEXT:    vldrepl.h $vr0, $t4, 0
-; LA64-NEXT:    andi $t3, $t3, 15
-; LA64-NEXT:    slli.d $t3, $t3, 1
-; LA64-NEXT:    addi.d $t4, $sp, 144
-; LA64-NEXT:    ldx.h $t3, $t3, $t4
-; LA64-NEXT:    vpickve2gr.h $t4, $vr2, 4
-; LA64-NEXT:    vpickve2gr.h $t6, $vr2, 3
-; LA64-NEXT:    vinsgr2vr.h $vr0, $t5, 1
-; LA64-NEXT:    vinsgr2vr.h $vr0, $t3, 2
-; LA64-NEXT:    andi $t3, $t6, 15
-; LA64-NEXT:    slli.d $t3, $t3, 1
-; LA64-NEXT:    addi.d $t5, $sp, 208
-; LA64-NEXT:    ldx.h $t3, $t3, $t5
-; LA64-NEXT:    andi $t4, $t4, 15
-; LA64-NEXT:    slli.d $t4, $t4, 1
-; LA64-NEXT:    addi.d $t5, $sp, 272
-; LA64-NEXT:    ldx.h $t4, $t4, $t5
-; LA64-NEXT:    andi $t2, $t2, 15
-; LA64-NEXT:    slli.d $t2, $t2, 1
-; LA64-NEXT:    addi.d $t5, $sp, 336
-; LA64-NEXT:    ldx.h $t2, $t2, $t5
-; LA64-NEXT:    andi $t1, $t1, 15
-; LA64-NEXT:    slli.d $t1, $t1, 1
-; LA64-NEXT:    addi.d $t5, $sp, 400
-; LA64-NEXT:    ldx.h $t1, $t1, $t5
-; LA64-NEXT:    vinsgr2vr.h $vr0, $t3, 3
-; LA64-NEXT:    vinsgr2vr.h $vr0, $t4, 4
-; LA64-NEXT:    vinsgr2vr.h $vr0, $t2, 5
-; LA64-NEXT:    vinsgr2vr.h $vr0, $t1, 6
-; LA64-NEXT:    andi $t0, $t0, 15
-; LA64-NEXT:    slli.d $t0, $t0, 1
-; LA64-NEXT:    addi.d $t1, $sp, 464
-; LA64-NEXT:    ldx.h $t0, $t0, $t1
-; LA64-NEXT:    andi $a7, $a7, 15
-; LA64-NEXT:    slli.d $a7, $a7, 1
-; LA64-NEXT:    addi.d $t1, $sp, 48
-; LA64-NEXT:    ldx.h $a7, $a7, $t1
-; LA64-NEXT:    andi $a6, $a6, 15
-; LA64-NEXT:    addi.d $t1, $sp, 496
-; LA64-NEXT:    alsl.d $a6, $a6, $t1, 1
-; LA64-NEXT:    vldrepl.h $vr1, $a6, 0
-; LA64-NEXT:    andi $a5, $a5, 15
-; LA64-NEXT:    slli.d $a5, $a5, 1
-; LA64-NEXT:    addi.d $a6, $sp, 112
-; LA64-NEXT:    ldx.h $a5, $a5, $a6
-; LA64-NEXT:    andi $a4, $a4, 15
-; LA64-NEXT:    slli.d $a4, $a4, 1
-; LA64-NEXT:    addi.d $a6, $sp, 176
-; LA64-NEXT:    ldx.h $a4, $a4, $a6
-; LA64-NEXT:    vinsgr2vr.h $vr0, $t0, 7
-; LA64-NEXT:    vinsgr2vr.h $vr1, $a7, 1
-; LA64-NEXT:    vinsgr2vr.h $vr1, $a5, 2
-; LA64-NEXT:    vinsgr2vr.h $vr1, $a4, 3
-; LA64-NEXT:    andi $a3, $a3, 15
-; LA64-NEXT:    slli.d $a3, $a3, 1
-; LA64-NEXT:    addi.d $a4, $sp, 240
-; LA64-NEXT:    ldx.h $a3, $a3, $a4
-; LA64-NEXT:    andi $a2, $a2, 15
-; LA64-NEXT:    slli.d $a2, $a2, 1
-; LA64-NEXT:    addi.d $a4, $sp, 304
-; LA64-NEXT:    ldx.h $a2, $a2, $a4
-; LA64-NEXT:    andi $a1, $a1, 15
-; LA64-NEXT:    slli.d $a1, $a1, 1
-; LA64-NEXT:    addi.d $a4, $sp, 368
-; LA64-NEXT:    ldx.h $a1, $a1, $a4
-; LA64-NEXT:    andi $a0, $a0, 15
-; LA64-NEXT:    slli.d $a0, $a0, 1
-; LA64-NEXT:    addi.d $a4, $sp, 432
-; LA64-NEXT:    ldx.h $a0, $a0, $a4
-; LA64-NEXT:    vinsgr2vr.h $vr1, $a3, 4
-; LA64-NEXT:    vinsgr2vr.h $vr1, $a2, 5
-; LA64-NEXT:    vinsgr2vr.h $vr1, $a1, 6
-; LA64-NEXT:    vinsgr2vr.h $vr1, $a0, 7
-; LA64-NEXT:    addi.d $sp, $sp, 528
-; LA64-NEXT:    ret
+; CHECK-LABEL: shuffle_v16i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsubi.hu $vr4, $vr2, 8
+; CHECK-NEXT:    vslti.hu $vr5, $vr2, 8
+; CHECK-NEXT:    vshuf.h $vr2, $vr0, $vr0
+; CHECK-NEXT:    vshuf.h $vr4, $vr1, $vr1
+; CHECK-NEXT:    vbitsel.v $vr2, $vr4, $vr2, $vr5
+; CHECK-NEXT:    vsubi.hu $vr4, $vr3, 8
+; CHECK-NEXT:    vslti.hu $vr5, $vr3, 8
+; CHECK-NEXT:    vshuf.h $vr3, $vr0, $vr0
+; CHECK-NEXT:    vshuf.h $vr4, $vr1, $vr1
+; CHECK-NEXT:    vbitsel.v $vr1, $vr4, $vr3, $vr5
+; CHECK-NEXT:    vori.b $vr0, $vr2, 0
+; CHECK-NEXT:    ret
   %res = call <16 x i16> @llvm.vector.shuffle.v16i16.v16i16(<16 x i16> %v, <16 x i16> %mask)
   ret <16 x i16> %res
 }
 
 define <8 x i32> @shuffle_v8i32(<8 x i32> %v, <8 x i32> %mask) {
-; LA32-LABEL: shuffle_v8i32:
-; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -272
-; LA32-NEXT:    .cfi_def_cfa_offset 272
-; LA32-NEXT:    vpickve2gr.w $a0, $vr3, 3
-; LA32-NEXT:    andi $a0, $a0, 7
-; LA32-NEXT:    addi.w $a1, $sp, 176
-; LA32-NEXT:    alsl.w $a0, $a0, $a1, 2
-; LA32-NEXT:    vpickve2gr.w $a1, $vr3, 2
-; LA32-NEXT:    andi $a1, $a1, 7
-; LA32-NEXT:    addi.w $a2, $sp, 112
-; LA32-NEXT:    alsl.w $a1, $a1, $a2, 2
-; LA32-NEXT:    movfrh2gr.s $a2, $fa3
-; LA32-NEXT:    andi $a2, $a2, 7
-; LA32-NEXT:    addi.w $a3, $sp, 48
-; LA32-NEXT:    alsl.w $a2, $a2, $a3, 2
-; LA32-NEXT:    vpickve2gr.w $a3, $vr2, 3
-; LA32-NEXT:    andi $a3, $a3, 7
-; LA32-NEXT:    addi.w $a4, $sp, 208
-; LA32-NEXT:    alsl.w $a3, $a3, $a4, 2
-; LA32-NEXT:    vpickve2gr.w $a4, $vr2, 2
-; LA32-NEXT:    andi $a4, $a4, 7
-; LA32-NEXT:    addi.w $a5, $sp, 144
-; LA32-NEXT:    alsl.w $a4, $a4, $a5, 2
-; LA32-NEXT:    movfrh2gr.s $a5, $fa2
-; LA32-NEXT:    andi $a5, $a5, 7
-; LA32-NEXT:    addi.w $a6, $sp, 80
-; LA32-NEXT:    alsl.w $a5, $a5, $a6, 2
-; LA32-NEXT:    movfr2gr.s $a6, $fa3
-; LA32-NEXT:    movfr2gr.s $a7, $fa2
-; LA32-NEXT:    andi $a7, $a7, 7
-; LA32-NEXT:    slli.w $a7, $a7, 2
-; LA32-NEXT:    vst $vr1, $sp, 32
-; LA32-NEXT:    vst $vr0, $sp, 16
-; LA32-NEXT:    vst $vr1, $sp, 96
-; LA32-NEXT:    vst $vr0, $sp, 80
-; LA32-NEXT:    vst $vr1, $sp, 160
-; LA32-NEXT:    vst $vr0, $sp, 144
-; LA32-NEXT:    vst $vr1, $sp, 224
-; LA32-NEXT:    vst $vr0, $sp, 208
-; LA32-NEXT:    vst $vr1, $sp, 256
-; LA32-NEXT:    vst $vr0, $sp, 240
-; LA32-NEXT:    vst $vr1, $sp, 64
-; LA32-NEXT:    vst $vr0, $sp, 48
-; LA32-NEXT:    vst $vr1, $sp, 128
-; LA32-NEXT:    vst $vr0, $sp, 112
-; LA32-NEXT:    vst $vr1, $sp, 192
-; LA32-NEXT:    vst $vr0, $sp, 176
-; LA32-NEXT:    addi.w $t0, $sp, 16
-; LA32-NEXT:    fldx.s $fa0, $a7, $t0
-; LA32-NEXT:    ld.w $a5, $a5, 0
-; LA32-NEXT:    ld.w $a4, $a4, 0
-; LA32-NEXT:    andi $a6, $a6, 7
-; LA32-NEXT:    slli.w $a6, $a6, 2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a5, 1
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a4, 2
-; LA32-NEXT:    ld.w $a3, $a3, 0
-; LA32-NEXT:    addi.w $a4, $sp, 240
-; LA32-NEXT:    fldx.s $fa1, $a6, $a4
-; LA32-NEXT:    ld.w $a2, $a2, 0
-; LA32-NEXT:    ld.w $a1, $a1, 0
-; LA32-NEXT:    ld.w $a0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a3, 3
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 2
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA32-NEXT:    addi.w $sp, $sp, 272
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: shuffle_v8i32:
-; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $sp, $sp, -272
-; LA64-NEXT:    .cfi_def_cfa_offset 272
-; LA64-NEXT:    vpickve2gr.w $a0, $vr3, 3
-; LA64-NEXT:    vpickve2gr.w $a1, $vr3, 2
-; LA64-NEXT:    movfr2gr.s $a2, $fa3
-; LA64-NEXT:    vpickve2gr.w $a3, $vr2, 2
-; LA64-NEXT:    movfr2gr.s $a4, $fa2
-; LA64-NEXT:    movfrh2gr.s $a5, $fa2
-; LA64-NEXT:    vst $vr1, $sp, 96
-; LA64-NEXT:    vst $vr0, $sp, 80
-; LA64-NEXT:    vst $vr1, $sp, 32
-; LA64-NEXT:    vst $vr0, $sp, 16
-; LA64-NEXT:    vst $vr1, $sp, 160
-; LA64-NEXT:    vst $vr0, $sp, 144
-; LA64-NEXT:    vst $vr1, $sp, 224
-; LA64-NEXT:    vst $vr0, $sp, 208
-; LA64-NEXT:    vst $vr1, $sp, 64
-; LA64-NEXT:    vst $vr0, $sp, 48
-; LA64-NEXT:    vst $vr1, $sp, 256
-; LA64-NEXT:    vst $vr0, $sp, 240
-; LA64-NEXT:    vst $vr1, $sp, 128
-; LA64-NEXT:    vst $vr0, $sp, 112
-; LA64-NEXT:    vst $vr1, $sp, 192
-; LA64-NEXT:    vst $vr0, $sp, 176
-; LA64-NEXT:    andi $a5, $a5, 7
-; LA64-NEXT:    slli.d $a5, $a5, 2
-; LA64-NEXT:    addi.d $a6, $sp, 80
-; LA64-NEXT:    ldx.w $a5, $a5, $a6
-; LA64-NEXT:    andi $a4, $a4, 7
-; LA64-NEXT:    slli.d $a4, $a4, 2
-; LA64-NEXT:    addi.d $a6, $sp, 16
-; LA64-NEXT:    fldx.s $fa0, $a4, $a6
-; LA64-NEXT:    andi $a3, $a3, 7
-; LA64-NEXT:    slli.d $a3, $a3, 2
-; LA64-NEXT:    addi.d $a4, $sp, 144
-; LA64-NEXT:    ldx.w $a3, $a3, $a4
-; LA64-NEXT:    movfrh2gr.s $a4, $fa3
-; LA64-NEXT:    vpickve2gr.w $a6, $vr2, 3
-; LA64-NEXT:    vinsgr2vr.w $vr0, $a5, 1
-; LA64-NEXT:    vinsgr2vr.w $vr0, $a3, 2
-; LA64-NEXT:    andi $a3, $a6, 7
-; LA64-NEXT:    slli.d $a3, $a3, 2
-; LA64-NEXT:    addi.d $a5, $sp, 208
-; LA64-NEXT:    ldx.w $a3, $a3, $a5
-; LA64-NEXT:    andi $a4, $a4, 7
-; LA64-NEXT:    slli.d $a4, $a4, 2
-; LA64-NEXT:    addi.d $a5, $sp, 48
-; LA64-NEXT:    ldx.w $a4, $a4, $a5
-; LA64-NEXT:    andi $a2, $a2, 7
-; LA64-NEXT:    slli.d $a2, $a2, 2
-; LA64-NEXT:    addi.d $a5, $sp, 240
-; LA64-NEXT:    fldx.s $fa1, $a2, $a5
-; LA64-NEXT:    andi $a1, $a1, 7
-; LA64-NEXT:    slli.d $a1, $a1, 2
-; LA64-NEXT:    addi.d $a2, $sp, 112
-; LA64-NEXT:    ldx.w $a1, $a1, $a2
-; LA64-NEXT:    andi $a0, $a0, 7
-; LA64-NEXT:    slli.d $a0, $a0, 2
-; LA64-NEXT:    addi.d $a2, $sp, 176
-; LA64-NEXT:    ldx.w $a0, $a0, $a2
-; LA64-NEXT:    vinsgr2vr.w $vr0, $a3, 3
-; LA64-NEXT:    vinsgr2vr.w $vr1, $a4, 1
-; LA64-NEXT:    vinsgr2vr.w $vr1, $a1, 2
-; LA64-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA64-NEXT:    addi.d $sp, $sp, 272
-; LA64-NEXT:    ret
+; CHECK-LABEL: shuffle_v8i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsubi.wu $vr4, $vr2, 4
+; CHECK-NEXT:    vslti.wu $vr5, $vr2, 4
+; CHECK-NEXT:    vshuf.w $vr2, $vr0, $vr0
+; CHECK-NEXT:    vshuf.w $vr4, $vr1, $vr1
+; CHECK-NEXT:    vbitsel.v $vr2, $vr4, $vr2, $vr5
+; CHECK-NEXT:    vsubi.wu $vr4, $vr3, 4
+; CHECK-NEXT:    vslti.wu $vr5, $vr3, 4
+; CHECK-NEXT:    vshuf.w $vr3, $vr0, $vr0
+; CHECK-NEXT:    vshuf.w $vr4, $vr1, $vr1
+; CHECK-NEXT:    vbitsel.v $vr1, $vr4, $vr3, $vr5
+; CHECK-NEXT:    vori.b $vr0, $vr2, 0
+; CHECK-NEXT:    ret
   %res = call <8 x i32> @llvm.vector.shuffle.v8i32.v8i32(<8 x i32> %v, <8 x i32> %mask)
   ret <8 x i32> %res
 }
@@ -1121,103 +478,12 @@ define <4 x i32> @shuffle_v4i32_i8_mask(<4 x i32> %v, <4 x i8> %mask) {
 ; Masks wider than the elements are truncated.
 
 define <8 x i8> @shuffle_v8i8_i32_mask(<8 x i8> %v, <8 x i32> %mask) {
-; LA32-LABEL: shuffle_v8i8_i32_mask:
-; LA32:       # %bb.0:
-; LA32-NEXT:    vpickve2gr.w $a0, $vr2, 3
-; LA32-NEXT:    vpickve2gr.w $a1, $vr2, 2
-; LA32-NEXT:    movfrh2gr.s $a2, $fa2
-; LA32-NEXT:    movfr2gr.s $a3, $fa2
-; LA32-NEXT:    vpickve2gr.w $a4, $vr1, 3
-; LA32-NEXT:    vpickve2gr.w $a5, $vr1, 2
-; LA32-NEXT:    movfr2gr.s $a6, $fa1
-; LA32-NEXT:    vreplve.b $vr2, $vr0, $a6
-; LA32-NEXT:    movfrh2gr.s $a6, $fa1
-; LA32-NEXT:    movfr2gr.s $a7, $fa2
-; LA32-NEXT:    srai.w $a7, $a7, 24
-; LA32-NEXT:    vreplve.b $vr2, $vr0, $a6
-; LA32-NEXT:    vinsgr2vr.b $vr1, $a7, 0
-; LA32-NEXT:    movfr2gr.s $a6, $fa2
-; LA32-NEXT:    srai.w $a6, $a6, 24
-; LA32-NEXT:    vreplve.b $vr2, $vr0, $a5
-; LA32-NEXT:    vinsgr2vr.b $vr1, $a6, 1
-; LA32-NEXT:    movfr2gr.s $a5, $fa2
-; LA32-NEXT:    srai.w $a5, $a5, 24
-; LA32-NEXT:    vreplve.b $vr2, $vr0, $a4
-; LA32-NEXT:    vinsgr2vr.b $vr1, $a5, 2
-; LA32-NEXT:    movfr2gr.s $a4, $fa2
-; LA32-NEXT:    srai.w $a4, $a4, 24
-; LA32-NEXT:    vreplve.b $vr2, $vr0, $a3
-; LA32-NEXT:    vinsgr2vr.b $vr1, $a4, 3
-; LA32-NEXT:    movfr2gr.s $a3, $fa2
-; LA32-NEXT:    srai.w $a3, $a3, 24
-; LA32-NEXT:    vreplve.b $vr2, $vr0, $a2
-; LA32-NEXT:    vinsgr2vr.b $vr1, $a3, 4
-; LA32-NEXT:    movfr2gr.s $a2, $fa2
-; LA32-NEXT:    srai.w $a2, $a2, 24
-; LA32-NEXT:    vreplve.b $vr2, $vr0, $a1
-; LA32-NEXT:    vinsgr2vr.b $vr1, $a2, 5
-; LA32-NEXT:    movfr2gr.s $a1, $fa2
-; LA32-NEXT:    srai.w $a1, $a1, 24
-; LA32-NEXT:    vreplve.b $vr0, $vr0, $a0
-; LA32-NEXT:    vinsgr2vr.b $vr1, $a1, 6
-; LA32-NEXT:    movfr2gr.s $a0, $fa0
-; LA32-NEXT:    srai.w $a0, $a0, 24
-; LA32-NEXT:    vinsgr2vr.b $vr1, $a0, 7
-; LA32-NEXT:    vori.b $vr0, $vr1, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: shuffle_v8i8_i32_mask:
-; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 0
-; LA64-NEXT:    vreplve.b $vr3, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 1
-; LA64-NEXT:    vreplve.b $vr4, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa3
-; LA64-NEXT:    srai.w $a0, $a0, 24
-; LA64-NEXT:    vinsgr2vr.b $vr3, $a0, 0
-; LA64-NEXT:    movfr2gr.s $a0, $fa4
-; LA64-NEXT:    srai.w $a0, $a0, 24
-; LA64-NEXT:    vinsgr2vr.b $vr3, $a0, 1
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 2
-; LA64-NEXT:    vreplve.b $vr4, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 3
-; LA64-NEXT:    vreplve.b $vr1, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa4
-; LA64-NEXT:    srai.w $a0, $a0, 24
-; LA64-NEXT:    vinsgr2vr.b $vr3, $a0, 2
-; LA64-NEXT:    movfr2gr.s $a0, $fa1
-; LA64-NEXT:    srai.w $a0, $a0, 24
-; LA64-NEXT:    vinsgr2vr.b $vr3, $a0, 3
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr2, 0
-; LA64-NEXT:    vreplve.b $vr1, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr2, 1
-; LA64-NEXT:    vreplve.b $vr4, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa1
-; LA64-NEXT:    srai.w $a0, $a0, 24
-; LA64-NEXT:    vinsgr2vr.b $vr3, $a0, 4
-; LA64-NEXT:    movfr2gr.s $a0, $fa4
-; LA64-NEXT:    srai.w $a0, $a0, 24
-; LA64-NEXT:    vinsgr2vr.b $vr3, $a0, 5
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr2, 2
-; LA64-NEXT:    vreplve.b $vr1, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr2, 3
-; LA64-NEXT:    vreplve.b $vr2, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa1
-; LA64-NEXT:    srai.w $a0, $a0, 24
-; LA64-NEXT:    vinsgr2vr.b $vr3, $a0, 6
-; LA64-NEXT:    movfr2gr.s $a0, $fa2
-; LA64-NEXT:    srai.w $a0, $a0, 24
-; LA64-NEXT:    vinsgr2vr.b $vr3, $a0, 7
-; LA64-NEXT:    vextrins.b $vr3, $vr0, 128
-; LA64-NEXT:    vextrins.b $vr3, $vr0, 144
-; LA64-NEXT:    vextrins.b $vr3, $vr0, 160
-; LA64-NEXT:    vextrins.b $vr3, $vr0, 176
-; LA64-NEXT:    vextrins.b $vr3, $vr0, 192
-; LA64-NEXT:    vextrins.b $vr3, $vr0, 208
-; LA64-NEXT:    vextrins.b $vr3, $vr0, 224
-; LA64-NEXT:    vextrins.b $vr3, $vr0, 240
-; LA64-NEXT:    vori.b $vr0, $vr3, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: shuffle_v8i8_i32_mask:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpickev.h $vr1, $vr2, $vr1
+; CHECK-NEXT:    vpickev.b $vr1, $vr1, $vr1
+; CHECK-NEXT:    vshuf.b $vr0, $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
   %res = call <8 x i8> @llvm.vector.shuffle.v8i8.v8i32(<8 x i8> %v, <8 x i32> %mask)
   ret <8 x i8> %res
 }
@@ -1274,47 +540,11 @@ define <8 x i1> @shuffle_v8i1(<8 x i1> %v, <8 x i8> %mask) {
 }
 
 define <4 x i1> @shuffle_v4i1_i32_mask(<4 x i1> %v, <4 x i32> %mask) {
-; LA32-LABEL: shuffle_v4i1_i32_mask:
-; LA32:       # %bb.0:
-; LA32-NEXT:    vpickve2gr.w $a0, $vr1, 3
-; LA32-NEXT:    vpickve2gr.w $a1, $vr1, 2
-; LA32-NEXT:    movfr2gr.s $a2, $fa1
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a2
-; LA32-NEXT:    movfrh2gr.s $a2, $fa1
-; LA32-NEXT:    movfr2gr.s $a3, $fa2
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a2
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 0
-; LA32-NEXT:    movfr2gr.s $a2, $fa2
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    movfr2gr.s $a1, $fa2
-; LA32-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 2
-; LA32-NEXT:    movfr2gr.s $a0, $fa0
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA32-NEXT:    vori.b $vr0, $vr1, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: shuffle_v4i1_i32_mask:
-; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 0
-; LA64-NEXT:    vreplve.w $vr2, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 1
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa2
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 0
-; LA64-NEXT:    movfr2gr.s $a0, $fa3
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 1
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 2
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 3
-; LA64-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa3
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 2
-; LA64-NEXT:    movfr2gr.s $a0, $fa0
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 3
-; LA64-NEXT:    vori.b $vr0, $vr2, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: shuffle_v4i1_i32_mask:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vshuf.w $vr1, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
+; CHECK-NEXT:    ret
   %res = call <4 x i1> @llvm.vector.shuffle.v4i1.v4i32(<4 x i1> %v, <4 x i32> %mask)
   ret <4 x i1> %res
 }
@@ -1330,93 +560,21 @@ define <1 x i64> @shuffle_v1i64(<1 x i64> %v, <1 x i64> %mask) {
 }
 
 define <3 x i32> @shuffle_v3i32(<3 x i32> %v, <3 x i32> %mask) {
-; LA32-LABEL: shuffle_v3i32:
-; LA32:       # %bb.0:
-; LA32-NEXT:    vpickve2gr.w $a0, $vr1, 3
-; LA32-NEXT:    vpickve2gr.w $a1, $vr1, 2
-; LA32-NEXT:    movfr2gr.s $a2, $fa1
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a2
-; LA32-NEXT:    movfrh2gr.s $a2, $fa1
-; LA32-NEXT:    movfr2gr.s $a3, $fa2
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a2
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 0
-; LA32-NEXT:    movfr2gr.s $a2, $fa2
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    movfr2gr.s $a1, $fa2
-; LA32-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 2
-; LA32-NEXT:    movfr2gr.s $a0, $fa0
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA32-NEXT:    vori.b $vr0, $vr1, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: shuffle_v3i32:
-; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 0
-; LA64-NEXT:    vreplve.w $vr2, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 1
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa2
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 0
-; LA64-NEXT:    movfr2gr.s $a0, $fa3
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 1
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 2
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 3
-; LA64-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa3
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 2
-; LA64-NEXT:    movfr2gr.s $a0, $fa0
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 3
-; LA64-NEXT:    vori.b $vr0, $vr2, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: shuffle_v3i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vshuf.w $vr1, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
+; CHECK-NEXT:    ret
   %res = call <3 x i32> @llvm.vector.shuffle.v3i32.v3i32(<3 x i32> %v, <3 x i32> %mask)
   ret <3 x i32> %res
 }
 
 define <4 x i24> @shuffle_v4i24_i32_mask(<4 x i24> %v, <4 x i32> %mask) {
-; LA32-LABEL: shuffle_v4i24_i32_mask:
-; LA32:       # %bb.0:
-; LA32-NEXT:    vpickve2gr.w $a0, $vr1, 3
-; LA32-NEXT:    vpickve2gr.w $a1, $vr1, 2
-; LA32-NEXT:    movfr2gr.s $a2, $fa1
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a2
-; LA32-NEXT:    movfrh2gr.s $a2, $fa1
-; LA32-NEXT:    movfr2gr.s $a3, $fa2
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a2
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 0
-; LA32-NEXT:    movfr2gr.s $a2, $fa2
-; LA32-NEXT:    vreplve.w $vr2, $vr0, $a1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    movfr2gr.s $a1, $fa2
-; LA32-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 2
-; LA32-NEXT:    movfr2gr.s $a0, $fa0
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA32-NEXT:    vori.b $vr0, $vr1, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: shuffle_v4i24_i32_mask:
-; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 0
-; LA64-NEXT:    vreplve.w $vr2, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 1
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa2
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 0
-; LA64-NEXT:    movfr2gr.s $a0, $fa3
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 1
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 2
-; LA64-NEXT:    vreplve.w $vr3, $vr0, $a0
-; LA64-NEXT:    vpickve2gr.wu $a0, $vr1, 3
-; LA64-NEXT:    vreplve.w $vr0, $vr0, $a0
-; LA64-NEXT:    movfr2gr.s $a0, $fa3
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 2
-; LA64-NEXT:    movfr2gr.s $a0, $fa0
-; LA64-NEXT:    vinsgr2vr.w $vr2, $a0, 3
-; LA64-NEXT:    vori.b $vr0, $vr2, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: shuffle_v4i24_i32_mask:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vshuf.w $vr1, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
+; CHECK-NEXT:    ret
   %res = call <4 x i24> @llvm.vector.shuffle.v4i24.v4i32(<4 x i24> %v, <4 x i32> %mask)
   ret <4 x i24> %res
 }
@@ -1424,10 +582,9 @@ define <4 x i24> @shuffle_v4i24_i32_mask(<4 x i24> %v, <4 x i32> %mask) {
 define <4 x i32> @shuffle_v4i32_const_mask_reverse(<4 x i32> %v) {
 ; CHECK-LABEL: shuffle_v4i32_const_mask_reverse:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vextrins.w $vr1, $vr0, 3
-; CHECK-NEXT:    vextrins.w $vr1, $vr0, 18
-; CHECK-NEXT:    vextrins.w $vr1, $vr0, 33
-; CHECK-NEXT:    vextrins.w $vr1, $vr0, 48
+; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI19_0)
+; CHECK-NEXT:    vld $vr1, $a0, %pc_lo12(.LCPI19_0)
+; CHECK-NEXT:    vshuf.w $vr1, $vr0, $vr0
 ; CHECK-NEXT:    vori.b $vr0, $vr1, 0
 ; CHECK-NEXT:    ret
   %res = call <4 x i32> @llvm.vector.shuffle.v4i32.v4i32(<4 x i32> %v, <4 x i32> <i32 3, i32 2, i32 1, i32 0>)
@@ -1437,8 +594,9 @@ define <4 x i32> @shuffle_v4i32_const_mask_reverse(<4 x i32> %v) {
 define <4 x i32> @shuffle_v4i32_const_splat_mask(<4 x i32> %v) {
 ; CHECK-LABEL: shuffle_v4i32_const_splat_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr0, 2
-; CHECK-NEXT:    vreplgr2vr.w $vr0, $a0
+; CHECK-NEXT:    vrepli.w $vr1, 2
+; CHECK-NEXT:    vshuf.w $vr1, $vr0, $vr0
+; CHECK-NEXT:    vori.b $vr0, $vr1, 0
 ; CHECK-NEXT:    ret
   %res = call <4 x i32> @llvm.vector.shuffle.v4i32.v4i32(<4 x i32> %v, <4 x i32> splat (i32 2))
   ret <4 x i32> %res
@@ -1447,7 +605,8 @@ define <4 x i32> @shuffle_v4i32_const_splat_mask(<4 x i32> %v) {
 define <16 x i8> @shuffle_v16i8_splat_mask(<16 x i8> %v, i8 %idx) {
 ; CHECK-LABEL: shuffle_v16i8_splat_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vreplve.b $vr0, $vr0, $a0
+; CHECK-NEXT:    vreplgr2vr.b $vr1, $a0
+; CHECK-NEXT:    vshuf.b $vr0, $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
   %ins = insertelement <16 x i8> poison, i8 %idx, i64 0
   %mask = shufflevector <16 x i8> %ins, <16 x i8> poison, <16 x i32> zeroinitializer
@@ -1459,25 +618,17 @@ define <2 x i64> @shuffle_v2i64_splat_mask(<2 x i64> %v, i64 %idx) {
 ; LA32-LABEL: shuffle_v2i64_splat_mask:
 ; LA32:       # %bb.0:
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 0
-; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI22_0)
-; LA32-NEXT:    vld $vr2, $a0, %pc_lo12(.LCPI22_0)
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 1
 ; LA32-NEXT:    vreplvei.d $vr1, $vr1, 0
-; LA32-NEXT:    vori.b $vr3, $vr0, 0
-; LA32-NEXT:    vshuf4i.d $vr3, $vr0, 1
-; LA32-NEXT:    vseq.d $vr1, $vr1, $vr2
-; LA32-NEXT:    vbitsel.v $vr0, $vr3, $vr0, $vr1
+; LA32-NEXT:    vshuf.d $vr1, $vr0, $vr0
+; LA32-NEXT:    vori.b $vr0, $vr1, 0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: shuffle_v2i64_splat_mask:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI22_0)
-; LA64-NEXT:    vld $vr1, $a1, %pc_lo12(.LCPI22_0)
-; LA64-NEXT:    vreplgr2vr.d $vr2, $a0
-; LA64-NEXT:    vori.b $vr3, $vr0, 0
-; LA64-NEXT:    vshuf4i.d $vr3, $vr0, 1
-; LA64-NEXT:    vseq.d $vr1, $vr2, $vr1
-; LA64-NEXT:    vbitsel.v $vr0, $vr3, $vr0, $vr1
+; LA64-NEXT:    vreplgr2vr.d $vr1, $a0
+; LA64-NEXT:    vshuf.d $vr1, $vr0, $vr0
+; LA64-NEXT:    vori.b $vr0, $vr1, 0
 ; LA64-NEXT:    ret
   %ins = insertelement <2 x i64> poison, i64 %idx, i64 0
   %mask = shufflevector <2 x i64> %ins, <2 x i64> poison, <2 x i32> zeroinitializer
@@ -1489,25 +640,17 @@ define <2 x double> @shuffle_v2f64_splat_mask(<2 x double> %v, i64 %idx) {
 ; LA32-LABEL: shuffle_v2f64_splat_mask:
 ; LA32:       # %bb.0:
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 0
-; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI23_0)
-; LA32-NEXT:    vld $vr2, $a0, %pc_lo12(.LCPI23_0)
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 1
 ; LA32-NEXT:    vreplvei.d $vr1, $vr1, 0
-; LA32-NEXT:    vori.b $vr3, $vr0, 0
-; LA32-NEXT:    vshuf4i.d $vr3, $vr0, 1
-; LA32-NEXT:    vseq.d $vr1, $vr1, $vr2
-; LA32-NEXT:    vbitsel.v $vr0, $vr3, $vr0, $vr1
+; LA32-NEXT:    vshuf.d $vr1, $vr0, $vr0
+; LA32-NEXT:    vori.b $vr0, $vr1, 0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: shuffle_v2f64_splat_mask:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI23_0)
-; LA64-NEXT:    vld $vr1, $a1, %pc_lo12(.LCPI23_0)
-; LA64-NEXT:    vreplgr2vr.d $vr2, $a0
-; LA64-NEXT:    vori.b $vr3, $vr0, 0
-; LA64-NEXT:    vshuf4i.d $vr3, $vr0, 1
-; LA64-NEXT:    vseq.d $vr1, $vr2, $vr1
-; LA64-NEXT:    vbitsel.v $vr0, $vr3, $vr0, $vr1
+; LA64-NEXT:    vreplgr2vr.d $vr1, $a0
+; LA64-NEXT:    vshuf.d $vr1, $vr0, $vr0
+; LA64-NEXT:    vori.b $vr0, $vr1, 0
 ; LA64-NEXT:    ret
   %ins = insertelement <2 x i64> poison, i64 %idx, i64 0
   %mask = shufflevector <2 x i64> %ins, <2 x i64> poison, <2 x i32> zeroinitializer
