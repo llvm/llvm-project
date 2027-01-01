@@ -1,4 +1,4 @@
-//===- InlineAsmBrBranchTest.cpp - removeBranch() after an asm goto -------===//
+//===- InlineAsmBrBranchTest.cpp - Branch hooks on an asm goto's block ----===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,13 +6,17 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// An INLINEASM_BR is a terminator and a branch, so a removeBranch() that
-// erases every branch at the end of a block would erase the asm too. Callers
-// only remove the branches of a block that analyzeBranch() understands, which
-// an asm goto's block isn't, but no target should erase the asm: it isn't a
-// branch that insertBranch() can put back. The test builds the block by hand
-// on each target, since no lit test reaches removeBranch() with an asm in the
-// block.
+// An INLINEASM_BR is a terminator and a branch, so a target's branch hooks see
+// it at the end of its block. analyzeBranch() has to call that block
+// unanalyzable, since no condition or pair of destinations describes the asm,
+// and it can't change the asm even when it may change the block: passes that
+// rewrite branches trust it to say which instructions they can replace. A
+// removeBranch() that erases every branch at the end of a block would erase
+// the asm too. Callers only remove the branches of a block that
+// analyzeBranch() understands, but no target should erase the asm: it isn't a
+// branch that insertBranch() can put back. The tests build the block by hand
+// on each target, since no lit test reaches every target's hooks with an asm
+// in the block.
 //
 //===----------------------------------------------------------------------===//
 
@@ -95,7 +99,55 @@ protected:
     AsmBB->addSuccessor(IndirectDest);
     AsmBB->addSuccessor(DefaultDest);
   }
+
+  /// Checks that analyzeBranch() calls AsmBB unanalyzable whether or not it
+  /// may change the block, and that the block still holds \p Size
+  /// instructions, starting with the asm.
+  void expectUnanalyzable(unsigned Size) {
+    for (bool AllowModify : {false, true}) {
+      MachineBasicBlock *TBB = nullptr, *FBB = nullptr;
+      SmallVector<MachineOperand, 4> Cond;
+      EXPECT_TRUE(TII->analyzeBranch(*AsmBB, TBB, FBB, Cond, AllowModify))
+          << "AllowModify=" << AllowModify;
+      ASSERT_EQ(AsmBB->size(), Size) << "AllowModify=" << AllowModify;
+      EXPECT_EQ(AsmBB->front().getOpcode(), TargetOpcode::INLINEASM_BR);
+    }
+  }
 };
+
+// The default destination isn't the layout successor, so a branch to it
+// follows the asm, and analyzeBranch() has to keep it.
+TEST_P(InlineAsmBrBranchTest, AnalyzeBranchKeepsTheBranchAfterTheAsm) {
+  if (!TII->insertBranch(*AsmBB, DefaultDest, nullptr, {}, DebugLoc()))
+    GTEST_SKIP() << "the target has no unconditional branch";
+
+  expectUnanalyzable(2);
+}
+
+// The default destination is the layout successor, so analyzeBranch() may
+// remove the branch to it when it's allowed to change the block, as X86's
+// does, but it still can't describe the asm or remove it.
+TEST_P(InlineAsmBrBranchTest,
+       AnalyzeBranchMayRemoveABranchToTheLayoutSuccessor) {
+  DefaultDest->moveAfter(AsmBB);
+  if (!TII->insertBranch(*AsmBB, DefaultDest, nullptr, {}, DebugLoc()))
+    GTEST_SKIP() << "the target has no unconditional branch";
+
+  MachineBasicBlock *TBB = nullptr, *FBB = nullptr;
+  SmallVector<MachineOperand, 4> Cond;
+  EXPECT_TRUE(
+      TII->analyzeBranch(*AsmBB, TBB, FBB, Cond, /*AllowModify=*/false));
+  EXPECT_EQ(AsmBB->size(), 2u);
+  EXPECT_TRUE(TII->analyzeBranch(*AsmBB, TBB, FBB, Cond, /*AllowModify=*/true));
+  ASSERT_FALSE(AsmBB->empty());
+  EXPECT_LE(AsmBB->size(), 2u);
+  EXPECT_EQ(AsmBB->front().getOpcode(), TargetOpcode::INLINEASM_BR);
+}
+
+// Nothing follows the asm, so there's nothing for analyzeBranch() to remove.
+TEST_P(InlineAsmBrBranchTest, AnalyzeBranchLeavesAnAsmThatEndsTheBlock) {
+  expectUnanalyzable(1);
+}
 
 // The default destination isn't the layout successor, so a branch to it
 // follows the asm. removeBranch() removes only that branch.
@@ -115,8 +167,8 @@ TEST_P(InlineAsmBrBranchTest, LeavesAnAsmThatEndsTheBlock) {
   EXPECT_EQ(AsmBB->back().getOpcode(), TargetOpcode::INLINEASM_BR);
 }
 
-// One triple for each target that implements removeBranch(), with a second
-// one where a subtarget has branches of its own.
+// One triple for each target that implements analyzeBranch() or
+// removeBranch(), with a second one where a subtarget has branches of its own.
 INSTANTIATE_TEST_SUITE_P(
     AllTargets, InlineAsmBrBranchTest,
     testing::Values(
