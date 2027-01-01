@@ -9,14 +9,13 @@ define void @strncpy_from_kernel_nofault_count() {
   ; CHECK: bb.0.entry:
   ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.3(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPRC, def %1, imm, %bb.3
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gprc = COPY %1
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPRC, def %0, imm, %bb.3
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.asm.fallthrough:
   ; CHECK-NEXT:   successors: %bb.2(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   STB [[COPY]], 0, $zero8 :: (store (s8) into `ptr null`)
+  ; CHECK-NEXT:   STB %0, 0, $zero8 :: (store (s8) into `ptr null`)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.Efault:
   ; CHECK-NEXT:   BLR8 implicit $lr8, implicit $rm
@@ -24,22 +23,23 @@ define void @strncpy_from_kernel_nofault_count() {
   ; CHECK-NEXT: bb.3.Efault.split (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   successors: %bb.2(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   STB %1, 0, $zero8 :: (store (s8) into `ptr null`)
+  ; CHECK-NEXT:   STB %0, 0, $zero8 :: (store (s8) into `ptr null`)
   ; CHECK-NEXT:   B %bb.2
 entry:
   %0 = callbr i8 asm "", "=r,!i"()
           to label %asm.fallthrough [label %Efault.split]
 
 asm.fallthrough:
-  store i8 %0, ptr null, align 1
+  %1 = call i8 @llvm.callbr.landingpad.i8(i8 %0)
+  store i8 %1, ptr null, align 1
   br label %Efault
 
 Efault:
   ret void
 
 Efault.split:
-  %1 = call i8 @llvm.callbr.landingpad.i8(i8 %0)
-  store i8 %1, ptr null, align 1
+  %2 = call i8 @llvm.callbr.landingpad.i8(i8 %0)
+  store i8 %2, ptr null, align 1
   br label %Efault
 }
 declare i8 @llvm.callbr.landingpad.i8(i8)

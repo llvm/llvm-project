@@ -223,6 +223,13 @@ public:
 
   DenseSet<Register> RegsWithFixups;
 
+  /// Maps a register that an INLINEASM_BR's output was assigned to the
+  /// register and subregister index that the target selected the asm to define
+  /// in its place, such as half of an ARM GPRPair for a 64-bit output that was
+  /// assigned two GPRs. The asm's successors read its outputs, so they read
+  /// these from the subregisters.
+  DenseMap<Register, std::pair<Register, unsigned>> InlineAsmBrOutputSubRegs;
+
   /// StatepointStackSlots - A list of temporary stack slots (frame indices)
   /// used to spill values at a statepoint.  We store them here to enable
   /// reuse of the same stack slots across different statepoints in different

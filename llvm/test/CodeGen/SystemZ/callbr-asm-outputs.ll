@@ -10,8 +10,8 @@ define void @test_reg_pair_output(ptr %p, ptr %q) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:  # %bb.1: # %ft
-; CHECK-NEXT:    stg %r0, 0(%r2)
 ; CHECK-NEXT:    stg %r1, 8(%r2)
+; CHECK-NEXT:    stg %r0, 0(%r2)
 ; CHECK-NEXT:    br %r14
 ; CHECK-NEXT:  .LBB0_2: # Inline asm indirect target
 ; CHECK-NEXT:    # %ind
@@ -42,8 +42,8 @@ define i64 @test_a0_output() {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    ear %r2, %a0
 ; CHECK-NEXT:  # %bb.1: # %ft
+; CHECK-NEXT:    ear %r2, %a0
 ; CHECK-NEXT:    br %r14
 ; CHECK-NEXT:  .LBB1_2: # Inline asm indirect target
 ; CHECK-NEXT:    # %ind

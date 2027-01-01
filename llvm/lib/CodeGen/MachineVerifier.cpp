@@ -729,15 +729,21 @@ MachineVerifier::visitMachineBasicBlockBefore(const MachineBasicBlock *MBB) {
   FirstTerminator = nullptr;
   FirstNonPHI = nullptr;
 
-  if (MRI->tracksLiveness() && hasPHIs(*MF)) {
-    // If this block has allocatable physical registers live-in, check that
-    // it is an entry block or landing pad.
+  // If this block has allocatable physical registers live-in, check that it
+  // is an entry block, a landing pad, or a successor of an INLINEASM_BR, which
+  // reads the asm's outputs from the registers that the asm defines them in.
+  // Finding the asm walks the predecessors, so do it once per block.
+  if (MRI->tracksLiveness() && hasPHIs(*MF) && !MBB->isEHPad() &&
+      MBB->getIterator() != MBB->getParent()->begin() &&
+      any_of(MBB->liveins(),
+             [this](const MachineBasicBlock::RegisterMaskPair &LI) {
+               return isAllocatable(LI.PhysReg);
+             }) &&
+      !MBB->isInlineAsmBrSuccessor()) {
     for (const auto &LI : MBB->liveins()) {
-      if (isAllocatable(LI.PhysReg) && !MBB->isEHPad() &&
-          MBB->getIterator() != MBB->getParent()->begin() &&
-          !MBB->isInlineAsmBrIndirectTarget()) {
+      if (isAllocatable(LI.PhysReg)) {
         report("MBB has allocatable live-in, but isn't entry, landing-pad, or "
-               "inlineasm-br-indirect-target.",
+               "INLINEASM_BR successor.",
                MBB);
         report_context(LI.PhysReg);
       }

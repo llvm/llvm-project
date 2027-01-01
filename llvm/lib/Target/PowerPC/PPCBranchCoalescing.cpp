@@ -269,7 +269,14 @@ bool PPCBranchCoalescing::canCoalesceBranch(CoalescingCandidateInfo &Cand) {
     return false;
   }
 
-  if (Cand.BranchBlock->mayHaveInlineAsmBr()) {
+  // Merging erases the second candidate's branch block and fall-through block,
+  // either of which may be an asm goto's label. The second candidate's branch
+  // block is the first one's branch target, so each of them is a successor of
+  // one candidate's branch block.
+  if (Cand.BranchBlock->getInlineAsmBr() ||
+      any_of(Cand.BranchBlock->successors(), [](const MachineBasicBlock *Succ) {
+        return Succ->isInlineAsmBrIndirectTarget();
+      })) {
     LLVM_DEBUG(dbgs() << "Inline Asm Br - skip\n");
     return false;
   }

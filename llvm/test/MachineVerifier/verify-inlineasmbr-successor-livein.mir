@@ -1,0 +1,68 @@
+# RUN: not --crash llc -mtriple=x86_64-- -run-pass=none -verify-machineinstrs -o /dev/null %s 2>&1 | FileCheck %s --implicit-check-not="Bad machine code"
+# REQUIRES: x86-registered-target
+
+# Before PHI elimination, only an entry block, a landing pad, or a successor
+# of an INLINEASM_BR may have an allocatable physical register live-in. Each
+# successor of the asm, the default destination included, reads the asm's
+# outputs from the registers that the asm defines them in, so both of
+# @test_livein_into_asm_successors's are fine. A block that a plain branch
+# reaches isn't.
+
+# CHECK: *** Bad machine code: MBB has allocatable live-in, but isn't entry, landing-pad, or INLINEASM_BR successor. ***
+# CHECK-NEXT: - function:    test_livein_after_plain_branch
+# CHECK-NEXT: - basic block: %bb.1
+
+---
+name:            test_livein_into_asm_successors
+body:             |
+  bb.0:
+    successors: %bb.1, %bb.2
+
+    INLINEASM_BR &"", attdialect, regdef:GR32, def $eax, imm, %bb.2
+    JMP_1 %bb.1
+
+  bb.1:
+    liveins: $eax
+
+    %1:gr32 = COPY $eax
+    JMP_1 %bb.3
+
+  bb.2 (machine-block-address-taken, inlineasm-br-indirect-target):
+    liveins: $eax
+
+    %2:gr32 = COPY $eax
+    JMP_1 %bb.3
+
+  bb.3:
+    %3:gr32 = PHI %1, %bb.1, %2, %bb.2
+    $eax = COPY %3
+    RET 0, $eax
+...
+---
+name:            test_livein_after_plain_branch
+body:             |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $edi
+
+    %0:gr32 = COPY $edi
+    $eax = MOV32ri 1
+    TEST32rr %0, %0, implicit-def $eflags
+    JCC_1 %bb.2, 4, implicit $eflags
+    JMP_1 %bb.1
+
+  bb.1:
+    liveins: $eax
+
+    %1:gr32 = COPY $eax
+    JMP_1 %bb.3
+
+  bb.2:
+    %2:gr32 = MOV32ri 2
+    JMP_1 %bb.3
+
+  bb.3:
+    %3:gr32 = PHI %1, %bb.1, %2, %bb.2
+    $eax = COPY %3
+    RET 0, $eax
+...

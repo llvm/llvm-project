@@ -21394,18 +21394,23 @@ static bool isCopyFromRegOfInlineAsm(const SDNode *N) {
   return false;
 }
 
-/// Return true if \p Reg is a copy of a physical register that's live into
-/// the copy's block, which is how a callbr's indirect target reads the asm's
-/// outputs at its top. Neither the block nor the copy's place in it is
+/// Return true if \p Reg is a register that an INLINEASM_BR defines, a copy
+/// of all or part of one, or a copy of a physical register that's live into
+/// the copy's block, which is how a callbr's successors read the asm's
+/// outputs at their tops. Neither the block nor the copy's place in it is
 /// checked, since this only keeps an assert from firing on such a read.
 [[maybe_unused]]
 static bool isCallBrOutputRead(Register Reg, const MachineRegisterInfo &MRI) {
   const MachineInstr *Def = MRI.getVRegDef(Reg);
-  if (!Def || !Def->isCopy())
-    return false;
+  if (Def && Def->isCopy()) {
+    Register Src = Def->getOperand(1).getReg();
+    if (Src.isPhysical())
+      return Def->getParent()->isLiveIn(Src);
 
-  Register Src = Def->getOperand(1).getReg();
-  return Src.isPhysical() && Def->getParent()->isLiveIn(Src);
+    Def = MRI.getVRegDef(Src);
+  }
+
+  return Def && Def->getOpcode() == TargetOpcode::INLINEASM_BR;
 }
 
 bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,

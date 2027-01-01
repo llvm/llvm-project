@@ -597,6 +597,38 @@ void SelectionDAGISel::initializeAnalysisResults(MachineFunctionPass &MFP) {
   HwMode = Subtarget.getHwMode();
 }
 
+/// Clear the dead flag on each register that an INLINEASM_BR defines and one of
+/// its successors reads as a live-in.
+///
+/// A callbr's successors read the asm's outputs from the registers that the
+/// INLINEASM_BR defines them in, since nothing may follow it in its block once
+/// it's a terminator. An x86 flag output, for example, is read from EFLAGS,
+/// which the asm defines only as a clobber. InstrEmitter marks a clobber dead
+/// unless a copy glued to the asm reads it, and the successors that make the
+/// register live-in are selected after the asm's block, so the flag is fixed
+/// up here.
+static void keepInlineAsmBrDefsLiveOut(MachineFunction &MF,
+                                       const TargetRegisterInfo &TRI) {
+  for (MachineBasicBlock &MBB : MF) {
+    MachineInstr *AsmBr = MBB.getInlineAsmBr();
+    if (!AsmBr)
+      continue;
+
+    for (MachineOperand &MO : AsmBr->all_defs()) {
+      if (!MO.isDead() || !MO.getReg().isPhysical())
+        continue;
+
+      Register Reg = MO.getReg();
+      if (any_of(MBB.successors(), [&](const MachineBasicBlock *Succ) {
+            return any_of(Succ->liveins(), [&](const auto &LI) {
+              return TRI.regsOverlap(LI.PhysReg, Reg);
+            });
+          }))
+        MO.setIsDead(false);
+    }
+  }
+}
+
 bool SelectionDAGISel::runOnMachineFunction(MachineFunction &mf) {
   SwiftError->setFunction(mf);
   const Function &Fn = mf.getFunction();
@@ -643,6 +675,8 @@ bool SelectionDAGISel::runOnMachineFunction(MachineFunction &mf) {
     DiagnosticInfoISelFallback DiagFallback(Fn);
     Fn.getContext().diagnose(DiagFallback);
   }
+
+  keepInlineAsmBrDefsLiveOut(*MF, *MF->getSubtarget().getRegisterInfo());
 
   // Replace forward-declared registers with the registers containing
   // the desired value.

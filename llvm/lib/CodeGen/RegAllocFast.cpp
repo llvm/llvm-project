@@ -450,11 +450,14 @@ private:
   bool mayLiveOut(Register VirtReg);
   bool mayLiveIn(Register VirtReg);
 
-  bool mayBeSpillFromInlineAsmBr(const MachineInstr &MI) const;
-
-  /// Stores that foldInlineAsmReg() inserted, which can look like the spills
-  /// of an INLINEASM_BR's outputs (see mayBeSpillFromInlineAsmBr()).
-  SmallPtrSet<const MachineInstr *, 4> InlineAsmFoldStores;
+  /// The stores that defineVirtReg() put at the tops of an INLINEASM_BR's
+  /// indirect targets for the asm's defs. The reloads at the top of such a
+  /// block have to follow them, or they read the stack slots before the asm's
+  /// outputs are there. Recognizing the stores by their shape isn't enough: a
+  /// target may store a register pair with an instruction that
+  /// isStoreToStackSlot() doesn't know, or that names the pair's halves rather
+  /// than the register that's live into the block.
+  SmallPtrSet<const MachineInstr *, 4> InlineAsmBrDefStores;
 
   MachineInstr &foldInlineAsmOperands(MachineInstr &MI);
   bool tiedUseNeedsOwnReg(const MachineInstr &MI, unsigned UseIdx) const;
@@ -579,22 +582,6 @@ static bool dominates(InstrPosIndexes &PosIndexes, const MachineInstr &A,
   if (LLVM_UNLIKELY(PosIndexes.getIndex(B, IndexB)))
     PosIndexes.getIndex(A, IndexA);
   return IndexA < IndexB;
-}
-
-/// Returns true if \p MI is a spill of a live-in physical register in a block
-/// targeted by an INLINEASM_BR. Such spills must precede reloads of live-in
-/// virtual registers, so that we do not reload from an uninitialized stack
-/// slot.
-bool RegAllocFastImpl::mayBeSpillFromInlineAsmBr(const MachineInstr &MI) const {
-  int FI;
-  auto *MBB = MI.getParent();
-  if (MBB->isInlineAsmBrIndirectTarget() &&
-      !InlineAsmFoldStores.contains(&MI) && TII->isStoreToStackSlot(MI, FI) &&
-      MFI->isSpillSlotObjectIndex(FI))
-    for (const auto &Op : MI.operands())
-      if (Op.isReg() && Op.getReg().isValid() && MBB->isLiveIn(Op.getReg()))
-        return true;
-  return false;
 }
 
 /// Returns false if \p VirtReg is known to not live out of the current block.
@@ -782,8 +769,9 @@ MachineBasicBlock::iterator RegAllocFastImpl::getMBBBeginInsertionPoint(
       continue;
     }
 
-    // Skip prologues and inlineasm_br spills to place reloads afterwards.
-    if (!TII->isBasicBlockPrologue(*I) && !mayBeSpillFromInlineAsmBr(*I))
+    // Skip prologues and the stores of INLINEASM_BR defs to place reloads
+    // afterwards.
+    if (!TII->isBasicBlockPrologue(*I) && !InlineAsmBrDefStores.contains(&*I))
       break;
 
     // However if a prolog instruction reads a register that needs to be
@@ -802,9 +790,10 @@ MachineBasicBlock::iterator RegAllocFastImpl::getMBBBeginInsertionPoint(
 /// Reload all currently assigned virtual registers, including one in a
 /// register that's live into the block. Nothing in the block reads such a
 /// live-in, or the read would have displaced the virtual register, so the
-/// live-in's value is dead. An asm goto's register output can be live into an
-/// indirect target that doesn't read it, and machine DCE leaves a landing
-/// pad's exception pointer live in after deleting the only COPY out of it.
+/// live-in's value is dead. ISel makes an asm goto's output in a physical
+/// register live into each successor that uses it, and machine DCE leaves it
+/// live in after deleting the only COPY out of it, as it does a landing pad's
+/// exception pointer.
 void RegAllocFastImpl::reloadAtBegin(MachineBasicBlock &MBB) {
   if (LiveVirtRegs.empty())
     return;
@@ -870,7 +859,7 @@ bool RegAllocFastImpl::displacePhysReg(MachineInstr &MI, MCRegister PhysReg) {
       assert(LRI != LiveVirtRegs.end() && "datastructures in sync");
       MachineBasicBlock::iterator ReloadBefore =
           std::next((MachineBasicBlock::iterator)MI.getIterator());
-      while (mayBeSpillFromInlineAsmBr(*ReloadBefore))
+      while (InlineAsmBrDefStores.contains(&*ReloadBefore))
         ++ReloadBefore;
       reload(ReloadBefore, VirtReg, LRI->PhysReg);
 
@@ -1288,8 +1277,14 @@ void RegAllocFastImpl::defineVirtReg(MachineInstr &MI, MachineOperand &MO,
         for (MachineOperand &MO : MI.operands()) {
           if (MO.isMBB()) {
             MachineBasicBlock *Succ = MO.getMBB();
-            TII->storeRegToStackSlot(*Succ, Succ->begin(), PhysReg, Kill, FI,
-                                     &RC, VirtReg);
+            MachineBasicBlock::iterator OldBegin = Succ->begin();
+            TII->storeRegToStackSlot(*Succ, OldBegin, PhysReg, Kill, FI, &RC,
+                                     VirtReg);
+
+            // Remember the store, so that Succ's reloads go after it.
+            for (MachineInstr &Store : make_range(Succ->begin(), OldBegin))
+              InlineAsmBrDefStores.insert(&Store);
+
             ++NumStores;
             Succ->addLiveIn(PhysReg);
           }
@@ -2560,12 +2555,8 @@ void RegAllocFastImpl::foldInlineAsmReg(MachineInstr *&MI, Register Reg) {
     // spill of Reg's old value. The walk visits the store next, and gives the
     // input a register there.
     MachineBasicBlock::iterator StorePos = NewMI->getIterator();
-    MachineInstrSpan MIS(StorePos, &MBB);
     TII->storeRegToStackSlot(MBB, StorePos, ReadReg, /*isKill=*/false, FI, RC,
                              ReadReg);
-    for (MachineInstr &Store : make_range(MIS.begin(), StorePos))
-      InlineAsmFoldStores.insert(&Store);
-
     ++NumStores;
   }
 }
@@ -2779,7 +2770,7 @@ bool RegAllocFastImpl::runOnMachineFunction(MachineFunction &MF,
 
   StackSlotForVirtReg.clear();
   LiveDbgValueMap.clear();
-  InlineAsmFoldStores.clear();
+  InlineAsmBrDefStores.clear();
   return true;
 }
 

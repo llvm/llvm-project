@@ -404,9 +404,8 @@ define i32 @test_indirect_flag_output(ptr %p) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    cmpl $0, %eax
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    sete %al
 ; CHECK-NEXT:  # %bb.1: # %a
-; CHECK-NEXT:    movb %al, (%rdi)
+; CHECK-NEXT:    sete (%rdi)
 ; CHECK-NEXT:    xorl %eax, %eax
 ; CHECK-NEXT:    retq
 ; CHECK-NEXT:  .LBB17_2: # Inline asm indirect target
@@ -430,8 +429,7 @@ define void @test_indirect_flag_output_no_indirect_dests(ptr %p) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    cmpl $0, %eax
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    sete %al
-; CHECK-NEXT:    movb %al, (%rdi)
+; CHECK-NEXT:    sete (%rdi)
 ; CHECK-NEXT:    retq
 entry:
   callbr void asm "cmpl $$0, %eax", "=*{@ccz},~{flags}"(ptr elementtype(i8) %p)

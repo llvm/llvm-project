@@ -304,12 +304,17 @@ LLVM_DUMP_METHOD void MachineBasicBlock::dump() const {
 }
 #endif
 
-bool MachineBasicBlock::mayHaveInlineAsmBr() const {
-  for (const MachineBasicBlock *Succ : successors()) {
-    if (Succ->isInlineAsmBrIndirectTarget())
-      return true;
-  }
-  return false;
+const MachineInstr *MachineBasicBlock::getInlineAsmBr() const {
+  for (const auto &MI : instrs())
+    if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
+      return &MI;
+  return nullptr;
+}
+
+bool MachineBasicBlock::isInlineAsmBrSuccessor() const {
+  return llvm::any_of(predecessors(), [](const MachineBasicBlock *MBB) {
+    return MBB->getInlineAsmBr() != nullptr;
+  });
 }
 
 bool MachineBasicBlock::hasInlineAsmBrTo(const MachineBasicBlock *Succ) const {
@@ -325,7 +330,7 @@ bool MachineBasicBlock::hasInlineAsmBrTo(const MachineBasicBlock *Succ) const {
 }
 
 bool MachineBasicBlock::isLegalToHoistInto() const {
-  if (isReturnBlock() || hasEHPadSuccessor() || mayHaveInlineAsmBr())
+  if (isReturnBlock() || hasEHPadSuccessor() || getInlineAsmBr())
     return false;
   return true;
 }
@@ -721,10 +726,10 @@ MachineBasicBlock::addLiveIn(MCRegister PhysReg, const TargetRegisterClass *RC) 
   assert(getParent() && "MBB must be inserted in function");
   assert(PhysReg.isPhysical() && "Expected physreg");
   assert(RC && "Register class is required");
-  assert((isEHPad() || isInlineAsmBrIndirectTarget() ||
+  assert((isEHPad() || isInlineAsmBrSuccessor() ||
           this == &getParent()->front()) &&
-         "Only the entry block, landing pads, and INLINEASM_BR indirect "
-         "targets can have physreg live ins");
+         "Only the entry block, landing pads, and INLINEASM_BR successors can "
+         "have physreg live ins");
 
   bool LiveIn = isLiveIn(PhysReg);
   iterator I = SkipPHIsAndLabels(begin()), E = end();

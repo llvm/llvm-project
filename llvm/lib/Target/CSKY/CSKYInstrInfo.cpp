@@ -345,6 +345,7 @@ Register CSKYInstrInfo::isLoadFromStackSlot(const MachineInstr &MI,
   case CSKY::LD32H:
   case CSKY::LD32HS:
   case CSKY::LD32W:
+  case CSKY::LD32D:
   case CSKY::FLD_S:
   case CSKY::FLD_D:
   case CSKY::f2FLD_S:
@@ -373,6 +374,7 @@ Register CSKYInstrInfo::isStoreToStackSlot(const MachineInstr &MI,
   case CSKY::ST32B:
   case CSKY::ST32H:
   case CSKY::ST32W:
+  case CSKY::ST32D:
   case CSKY::FST_S:
   case CSKY::FST_D:
   case CSKY::f2FST_S:
@@ -408,6 +410,8 @@ void CSKYInstrInfo::storeRegToStackSlot(MachineBasicBlock &MBB,
 
   if (CSKY::GPRRegClass.hasSubClassEq(RC)) {
     Opcode = CSKY::ST32W; // Optimize for 16bit
+  } else if (CSKY::GPRPairRegClass.hasSubClassEq(RC)) {
+    Opcode = CSKY::ST32D;
   } else if (CSKY::CARRYRegClass.hasSubClassEq(RC)) {
     Opcode = CSKY::SPILL_CARRY;
     CFI->setSpillsCR();
@@ -452,6 +456,8 @@ void CSKYInstrInfo::loadRegFromStackSlot(MachineBasicBlock &MBB,
 
   if (CSKY::GPRRegClass.hasSubClassEq(RC)) {
     Opcode = CSKY::LD32W;
+  } else if (CSKY::GPRPairRegClass.hasSubClassEq(RC)) {
+    Opcode = CSKY::LD32D;
   } else if (CSKY::CARRYRegClass.hasSubClassEq(RC)) {
     Opcode = CSKY::RESTORE_CARRY;
     CFI->setSpillsCR();

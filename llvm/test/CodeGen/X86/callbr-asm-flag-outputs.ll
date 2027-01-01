@@ -2,28 +2,25 @@
 ; RUN: llc -mtriple=x86_64-linux-gnu -O0 < %s | FileCheck %s --check-prefix=O0
 ; RUN: llc -mtriple=x86_64-linux-gnu < %s | FileCheck %s --check-prefix=O2
 
-; An asm goto's indirect target reads the asm's flag outputs from the EFLAGS
-; that live into it from the asm. Nothing after the asm in its block runs on
-; the way there, so the indirect target can't use a flag read or an EFLAGS
-; copy from there, and it has to read EFLAGS before anything clobbers it.
+; Each successor of an asm goto, the default destination included, reads the
+; asm's flag outputs from the EFLAGS that live into it from the asm, so it has
+; to read EFLAGS before anything clobbers it. ISel emits nothing after the asm,
+; so there's no flag read or EFLAGS copy there for the successors to share.
 ;
-; Each opt level hits problems that the other doesn't. At -O0, the fallthrough
-; path copies EFLAGS after the asm, and every output is exported. At -O2,
-; MachineCSE runs, and the scheduler can move a clobber ahead of a flag read.
+; Each opt level hits problems that the other doesn't. At -O0, every output is
+; exported. At -O2, MachineCSE runs, and the scheduler can move a clobber ahead
+; of a flag read.
 
 ; A flag output that both paths out of an asm goto read (#60827). EFLAGS is
-; live into the indirect target, which computes its own sete: the one after
-; the asm doesn't run when the asm branches there.
+; live into both successors, and each computes its own sete.
 define i8 @test_flag_output_on_both_paths() {
 ; O0-LABEL: test_flag_output_on_both_paths:
 ; O0:       # %bb.0: # %entry
 ; O0-NEXT:    #APP
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    sete %al
-; O0-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; O0-NEXT:    jmp .LBB0_1
 ; O0-NEXT:  .LBB0_1: # %ft
-; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %al # 1-byte Reload
+; O0-NEXT:    sete %al
 ; O0-NEXT:    retq
 ; O0-NEXT:  .LBB0_2: # Inline asm indirect target
 ; O0-NEXT:    # %ind
@@ -36,8 +33,8 @@ define i8 @test_flag_output_on_both_paths() {
 ; O2:       # %bb.0: # %entry
 ; O2-NEXT:    #APP
 ; O2-NEXT:    #NO_APP
-; O2-NEXT:    sete %al
 ; O2-NEXT:  # %bb.1: # %ft
+; O2-NEXT:    sete %al
 ; O2-NEXT:    retq
 ; O2-NEXT:  .LBB0_2: # Inline asm indirect target
 ; O2-NEXT:    # %ind
@@ -57,22 +54,16 @@ ind:
   ret i8 %s
 }
 
-; Two flag outputs, which the asm's fallthrough path reads through an EFLAGS
-; copy. That copy is after the asm, so the indirect target can't use it and
-; reads EFLAGS itself.
+; Two flag outputs, which each successor reads from the EFLAGS live into it.
 define i8 @test_two_flag_outputs() {
 ; O0-LABEL: test_two_flag_outputs:
 ; O0:       # %bb.0: # %entry
 ; O0-NEXT:    #APP
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    sete %al
-; O0-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; O0-NEXT:    setb %al
-; O0-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; O0-NEXT:    jmp .LBB1_1
 ; O0-NEXT:  .LBB1_1: # %ft
-; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %cl # 1-byte Reload
-; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %al # 1-byte Reload
+; O0-NEXT:    setb %cl
+; O0-NEXT:    sete %al
 ; O0-NEXT:    addb %cl, %al
 ; O0-NEXT:    retq
 ; O0-NEXT:  .LBB1_2: # Inline asm indirect target
@@ -87,10 +78,9 @@ define i8 @test_two_flag_outputs() {
 ; O2:       # %bb.0: # %entry
 ; O2-NEXT:    #APP
 ; O2-NEXT:    #NO_APP
-; O2-NEXT:    sete %al
-; O2-NEXT:    setb %cl
 ; O2-NEXT:  # %bb.1: # %ft
-; O2-NEXT:    addb %cl, %al
+; O2-NEXT:    sete %al
+; O2-NEXT:    adcb $0, %al
 ; O2-NEXT:    retq
 ; O2-NEXT:  .LBB1_2: # Inline asm indirect target
 ; O2-NEXT:    # %ind
@@ -119,16 +109,13 @@ ind:
 define i64 @test_flag_and_tied_outputs(i64 %x) {
 ; O0-LABEL: test_flag_and_tied_outputs:
 ; O0:       # %bb.0: # %entry
-; O0-NEXT:    movq %rdi, %rax
 ; O0-NEXT:    #APP
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    sete %cl
-; O0-NEXT:    movb %cl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; O0-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; O0-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    jmp .LBB2_1
 ; O0-NEXT:  .LBB2_1: # %ft
 ; O0-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
-; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %al # 1-byte Reload
+; O0-NEXT:    sete %al
 ; O0-NEXT:    movzbl %al, %eax
 ; O0-NEXT:    # kill: def $rax killed $eax
 ; O0-NEXT:    addq %rcx, %rax
@@ -136,6 +123,7 @@ define i64 @test_flag_and_tied_outputs(i64 %x) {
 ; O0-NEXT:  .LBB2_2: # Inline asm indirect target
 ; O0-NEXT:    # %ind
 ; O0-NEXT:    # Label of block must be emitted
+; O0-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    sete %al
 ; O0-NEXT:    # implicit-def: $rcx
 ; O0-NEXT:    movzbl %al, %eax
@@ -144,12 +132,11 @@ define i64 @test_flag_and_tied_outputs(i64 %x) {
 ;
 ; O2-LABEL: test_flag_and_tied_outputs:
 ; O2:       # %bb.0: # %entry
-; O2-NEXT:    xorl %eax, %eax
 ; O2-NEXT:    #APP
 ; O2-NEXT:    #NO_APP
-; O2-NEXT:    sete %cl
 ; O2-NEXT:  # %bb.1: # %ft
-; O2-NEXT:    movb %cl, %al
+; O2-NEXT:    sete %al
+; O2-NEXT:    movzbl %al, %eax
 ; O2-NEXT:    addq %rdi, %rax
 ; O2-NEXT:    retq
 ; O2-NEXT:  .LBB2_2: # Inline asm indirect target
@@ -179,19 +166,13 @@ ind:
 define i8 @test_two_flags_and_tied_outputs(i64 %x) {
 ; O0-LABEL: test_two_flags_and_tied_outputs:
 ; O0:       # %bb.0: # %entry
-; O0-NEXT:    movq %rdi, %rax
 ; O0-NEXT:    #APP
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    sete %cl
-; O0-NEXT:    movb %cl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; O0-NEXT:    setb %cl
-; O0-NEXT:    movb %cl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; O0-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    jmp .LBB3_1
 ; O0-NEXT:  .LBB3_1: # %ft
-; O0-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
-; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %cl # 1-byte Reload
-; O0-NEXT:    movb {{[-0-9]+}}(%r{{[sb]}}p), %al # 1-byte Reload
+; O0-NEXT:    setb %cl
+; O0-NEXT:    sete %al
+; O0-NEXT:    # implicit-def: $rdx
 ; O0-NEXT:    addb %cl, %al
 ; O0-NEXT:    retq
 ; O0-NEXT:  .LBB3_2: # Inline asm indirect target
@@ -207,10 +188,9 @@ define i8 @test_two_flags_and_tied_outputs(i64 %x) {
 ; O2:       # %bb.0: # %entry
 ; O2-NEXT:    #APP
 ; O2-NEXT:    #NO_APP
-; O2-NEXT:    sete %al
-; O2-NEXT:    setb %cl
 ; O2-NEXT:  # %bb.1: # %ft
-; O2-NEXT:    addb %cl, %al
+; O2-NEXT:    sete %al
+; O2-NEXT:    adcb $0, %al
 ; O2-NEXT:    retq
 ; O2-NEXT:  .LBB3_2: # Inline asm indirect target
 ; O2-NEXT:    # %ind
@@ -245,7 +225,6 @@ define i32 @test_flag_output_read_after_clobber(i32 %x, i32 %y) {
 ; O0-NEXT:    movl %esi, {{[-0-9]+}}(%r{{[sb]}}p) # 4-byte Spill
 ; O0-NEXT:    #APP
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    setb %al
 ; O0-NEXT:    jmp .LBB4_1
 ; O0-NEXT:  .LBB4_1: # %ft
 ; O0-NEXT:    xorl %eax, %eax
@@ -292,29 +271,23 @@ ind:
 }
 
 ; The indirect target doesn't use the flag output, so EFLAGS isn't live into
-; it. The fallthrough path clobbers EFLAGS after the asm, which an EFLAGS
-; live-in would contradict.
+; it, and only the default destination reads EFLAGS.
 define i64 @test_unused_flag_output(i64 %x) {
 ; O0-LABEL: test_unused_flag_output:
 ; O0:       # %bb.0: # %entry
-; O0-NEXT:    movq %rdi, %rax
 ; O0-NEXT:    #APP
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; O0-NEXT:    sete %cl
-; O0-NEXT:    movzbl %cl, %ecx
-; O0-NEXT:    # kill: def $rcx killed $ecx
-; O0-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; O0-NEXT:    xorl %ecx, %ecx
-; O0-NEXT:    # kill: def $rcx killed $ecx
+; O0-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    jmp .LBB5_1
 ; O0-NEXT:  .LBB5_1: # %ft
-; O0-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
+; O0-NEXT:    sete %al
+; O0-NEXT:    movzbl %al, %eax
+; O0-NEXT:    # kill: def $rax killed $eax
 ; O0-NEXT:    retq
 ; O0-NEXT:  .LBB5_2: # Inline asm indirect target
 ; O0-NEXT:    # %ind
 ; O0-NEXT:    # Label of block must be emitted
-; O0-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; O0-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; O0-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; O0-NEXT:    # implicit-def: $rcx
 ; O0-NEXT:    # implicit-def: $rcx
@@ -322,12 +295,11 @@ define i64 @test_unused_flag_output(i64 %x) {
 ;
 ; O2-LABEL: test_unused_flag_output:
 ; O2:       # %bb.0: # %entry
-; O2-NEXT:    xorl %eax, %eax
 ; O2-NEXT:    #APP
 ; O2-NEXT:    #NO_APP
-; O2-NEXT:    sete %cl
 ; O2-NEXT:  # %bb.1: # %ft
-; O2-NEXT:    movb %cl, %al
+; O2-NEXT:    sete %al
+; O2-NEXT:    movzbl %al, %eax
 ; O2-NEXT:    retq
 ; O2-NEXT:  .LBB5_2: # Inline asm indirect target
 ; O2-NEXT:    # %ind

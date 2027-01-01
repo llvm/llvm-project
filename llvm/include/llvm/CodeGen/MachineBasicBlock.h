@@ -729,10 +729,16 @@ public:
   /// Returns the MCSymbol marking the end of this basic block.
   LLVM_ABI MCSymbol *getEndSymbol() const;
 
-  /// Returns true if this block may have an INLINEASM_BR (overestimate, by
-  /// checking if any of the successors are indirect targets of any inlineasm_br
-  /// in the function).
-  LLVM_ABI bool mayHaveInlineAsmBr() const;
+  /// Returns this block's INLINEASM_BR, or nullptr if it has none.
+  LLVM_ABI const MachineInstr *getInlineAsmBr() const;
+  MachineInstr *getInlineAsmBr() {
+    return const_cast<MachineInstr *>(
+        static_cast<const MachineBasicBlock *>(this)->getInlineAsmBr());
+  }
+
+  /// Returns true if this block is a successor of an INLINEASM_BR: the asm's
+  /// default destination or one of its indirect targets.
+  LLVM_ABI bool isInlineAsmBrSuccessor() const;
 
   /// Returns true if an INLINEASM_BR in this block can go to \p Succ. A pass
   /// that moves this block's edge to \p Succ has to keep it for the asm then.

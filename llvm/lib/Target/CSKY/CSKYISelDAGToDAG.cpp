@@ -14,6 +14,7 @@
 #include "CSKYSubtarget.h"
 #include "CSKYTargetMachine.h"
 #include "MCTargetDesc/CSKYMCTargetDesc.h"
+#include "llvm/CodeGen/FunctionLoweringInfo.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
@@ -208,25 +209,33 @@ bool CSKYDAGToDAGISel::selectInlineAsm(SDNode *N) {
 
       Register GPVR = MRI.createVirtualRegister(&CSKY::GPRPairRegClass);
       PairedReg = CurDAG->getRegister(GPVR, MVT::i64);
-      SDValue Chain = SDValue(N, 0);
 
-      SDNode *GU = N->getGluedUser();
-      SDValue RegCopy =
-          CurDAG->getCopyFromReg(Chain, dl, GPVR, MVT::i64, Chain.getValue(1));
+      // Nothing after an INLINEASM_BR reads its outputs; its successors do. So
+      // have each of them copy the halves.
+      if (N->getOpcode() == ISD::INLINEASM_BR) {
+        FuncInfo->InlineAsmBrOutputSubRegs[Reg0] = {GPVR, CSKY::sub32_0};
+        FuncInfo->InlineAsmBrOutputSubRegs[Reg1] = {GPVR, CSKY::sub32_32};
+      } else {
+        SDValue Chain = SDValue(N, 0);
 
-      // Extract values from a GPRPair reg and copy to the original GPR reg.
-      SDValue Sub0 =
-          CurDAG->getTargetExtractSubreg(CSKY::sub32_0, dl, MVT::i32, RegCopy);
-      SDValue Sub1 =
-          CurDAG->getTargetExtractSubreg(CSKY::sub32_32, dl, MVT::i32, RegCopy);
-      SDValue T0 =
-          CurDAG->getCopyToReg(Sub0, dl, Reg0, Sub0, RegCopy.getValue(1));
-      SDValue T1 = CurDAG->getCopyToReg(Sub1, dl, Reg1, Sub1, T0.getValue(1));
+        SDNode *GU = N->getGluedUser();
+        SDValue RegCopy = CurDAG->getCopyFromReg(Chain, dl, GPVR, MVT::i64,
+                                                 Chain.getValue(1));
 
-      // Update the original glue user.
-      std::vector<SDValue> Ops(GU->op_begin(), GU->op_end() - 1);
-      Ops.push_back(T1.getValue(1));
-      CurDAG->UpdateNodeOperands(GU, Ops);
+        // Extract values from a GPRPair reg and copy to the original GPR reg.
+        SDValue Sub0 = CurDAG->getTargetExtractSubreg(CSKY::sub32_0, dl,
+                                                      MVT::i32, RegCopy);
+        SDValue Sub1 = CurDAG->getTargetExtractSubreg(CSKY::sub32_32, dl,
+                                                      MVT::i32, RegCopy);
+        SDValue T0 =
+            CurDAG->getCopyToReg(Sub0, dl, Reg0, Sub0, RegCopy.getValue(1));
+        SDValue T1 = CurDAG->getCopyToReg(Sub1, dl, Reg1, Sub1, T0.getValue(1));
+
+        // Update the original glue user.
+        std::vector<SDValue> Ops(GU->op_begin(), GU->op_end() - 1);
+        Ops.push_back(T1.getValue(1));
+        CurDAG->UpdateNodeOperands(GU, Ops);
+      }
     } else {
       // For Kind  == InlineAsm::Kind::RegUse, we first copy two GPRs into a
       // GPRPair and then pass the GPRPair to the inline asm.
