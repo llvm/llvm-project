@@ -280,9 +280,11 @@ void DeviceTy::unloadProgram(
             SIt->HDTT->TgtPtrBegin == uintptr_t(HostVar) &&
             SIt->HDTT->HstPtrName == HostEntry.SymbolName) {
           HostDataToTargetTy *Storage = SIt->HDTT;
+          getMappingInfo().adjustDeviceBoundEntries(HDTTMap, Storage, -1);
           HDTTMap->erase(SIt);
+          if (Storage->ownsMapNotification())
+            notifyDataUnmapped(HostVar);
           delete Storage;
-          notifyDataUnmapped(HostVar);
         }
       }
       auto It = HDTTMap->find(HostEntry.Address);
@@ -299,9 +301,11 @@ void DeviceTy::unloadProgram(
           HDTT->TgtPtrBegin != uintptr_t(Entry.Address))
         continue;
       void *Event = HDTT->getEvent();
+      getMappingInfo().adjustDeviceBoundEntries(HDTTMap, HDTT, -1);
       HDTTMap->erase(It);
+      if (HDTT->ownsMapNotification())
+        notifyDataUnmapped(HostEntry.Address);
       delete HDTT;
-      notifyDataUnmapped(HostEntry.Address);
       if (Event)
         destroyEvent(Event);
     }

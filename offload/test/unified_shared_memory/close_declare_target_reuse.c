@@ -72,10 +72,7 @@ int main(void) {
 
   void *after_map = omp_get_mapped_ptr(&declare_target_arr[1], dev);
 
-  // FIXME: PLAIN expects "1 1". A mapping on the unified-shared-memory host path
-  // is not recorded yet, so a query about the ordinary variable finds nothing; the
-  // change that records it comes later in this series.
-  // PLAIN: present after mapping: 1 0
+  // PLAIN: present after mapping: 1 1
   // CLOSE: present after mapping: 1 1
   printf("present after mapping: %d %d\n", present(&declare_target_arr[1]),
          present(&ordinary_arr[1]));

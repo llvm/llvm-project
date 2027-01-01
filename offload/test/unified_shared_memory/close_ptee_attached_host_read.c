@@ -75,10 +75,8 @@ int main() {
     printf("inside: p2 %s &arr[0]\n", p2 == &arr[0] ? "==" : "!=");
   }
 
-  // FIXME: p2 should also reach the device buffer, i.e. "p2 != &arr[0]". Today p2
-  // keeps the original storage and so designates the pointee there. A later change
-  // in this series gives p2 storage of its own.
-  // CHECK: in tgt: p1 != &arr[0], p2 == &arr[0]
+  // Both pointers were given storage of their own, so both reach the device buffer.
+  // CHECK: in tgt: p1 != &arr[0], p2 != &arr[0]
   printf(
       "in tgt: p1 %s &arr[0], p2 %s &arr[0]\n",
       p1_device == &arr[0] ? "==" : "!=", p2_device == &arr[0] ? "==" : "!=");

@@ -102,24 +102,15 @@ int main() {
   // by the enclosing region and may already have been handed to the program. So
   // p, whose mapping this construct did create, is given device storage of its
   // own (&p differs), and the attachment writes into that.
-  // FIXME: expected "p_device != p_host" and "paddr_device != &p_host": p is newly
-  // mapped here and the enclosing close pointee is device-resident, so p should be
-  // attached to it and given storage of its own. A later change in this series
-  // does that.
-  // V3: In tgt: p_device == p_host
-  // V3: In tgt: paddr_device == &p_host
+  // p is newly mapped here and the enclosing close pointee is device-resident, so p
+  // is attached to it and given storage of its own.
+  // V3: In tgt: p_device != p_host
+  // V3: In tgt: paddr_device != &p_host
 
   // The host pointer must be intact afterwards and the kernel's write must be
   // visible on the host.
   // ALL: After tgt: p == p_host
 
-  // The kernel writes through p. Where p reaches a close allocation that nothing
-  // copies back, the write is lost.
-  //
-  // FIXME: expected 111 in every variation. V1 and V3 lose it today, for the
-  // reason above; a later change in this series keeps the pointee on the host path
-  // or attaches p properly, after which all three agree.
-  // V1: p[0] = 0
-  // V2: p[0] = 111
-  // V3: p[0] = 0
+  // The kernel's write through p is visible on the host in every variation.
+  // ALL: p[0] = 111
 }
