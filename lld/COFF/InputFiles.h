@@ -66,6 +66,18 @@ class SymbolTable;
 class Undefined;
 class TpiSource;
 
+// Look up the symbol names of an input file with SymbolTable::intern(). The
+// result has an entry for each external symbol of an object file, or for each
+// symbol of an archive, in the order of the file's symbol table. Passed to
+// setInternedSymbols(), the entries save parse() these lookups.
+// These read nothing but the file and may run on several threads at once while
+// the symbol table is concurrent. The result is empty if the file's symbol
+// table cannot be read; the error is left for parse() to report.
+std::vector<Symbol *> internSymbolNames(SymbolTable &symtab,
+                                        const COFFObjectFile &obj);
+std::vector<Symbol *> internSymbolNames(SymbolTable &symtab,
+                                        const Archive &archive);
+
 // The root class of input files.
 class InputFile {
 public:
@@ -128,9 +140,15 @@ public:
   // which ensures that we don't load the same member more than once.
   void addMember(const Archive::Symbol &sym);
 
+  // Takes what internSymbolNames() returned for this file and its symbol table.
+  void setInternedSymbols(std::vector<Symbol *> syms) {
+    internedSymbols = std::move(syms);
+  }
+
 private:
   std::unique_ptr<Archive> file;
   llvm::DenseSet<uint64_t> seen;
+  std::vector<Symbol *> internedSymbols;
 };
 
 // .obj or .o file. This may be a member of an archive file.
@@ -162,6 +180,11 @@ public:
   ArrayRef<Symbol *> getSymbols() { return symbols; }
 
   MutableArrayRef<Symbol *> getMutableSymbols() { return symbols; }
+
+  // Takes what internSymbolNames() returned for this file and its symbol table.
+  void setInternedSymbols(std::vector<Symbol *> syms) {
+    internedSymbols = std::move(syms);
+  }
 
   ArrayRef<uint8_t> getDebugSection(StringRef secName);
 
@@ -280,13 +303,19 @@ private:
                         bool &prevailing, DefinedRegular *leader,
                         const llvm::object::coff_aux_section_definition *def);
 
+  // The functions below take `interned`: the symbol table's entry for the
+  // name of `sym` if internSymbolNames() has looked it up, null otherwise.
   std::optional<Symbol *>
   createDefined(COFFSymbolRef sym,
                 std::vector<const llvm::object::coff_aux_section_definition *>
                     &comdatDefs,
-                bool &prevailingComdat);
-  Symbol *createRegular(COFFSymbolRef sym);
-  Symbol *createUndefined(COFFSymbolRef sym, bool overrideLazy);
+                bool &prevailingComdat, Symbol *interned);
+  Symbol *createRegular(COFFSymbolRef sym, Symbol *interned);
+  Symbol *createUndefined(COFFSymbolRef sym, bool overrideLazy,
+                          Symbol *interned);
+  // Returns the name of `sym`. The symbol table's entry has it at hand; the
+  // object file's string table is read only if there is no entry.
+  StringRef getSymbolName(COFFSymbolRef sym, Symbol *interned);
 
   std::unique_ptr<COFFObjectFile> coffObj;
 
@@ -318,6 +347,10 @@ private:
   // index. Nonexistent indices (which are occupied by auxiliary
   // symbols in the real symbol table) are filled with null pointers.
   std::vector<Symbol *> symbols;
+
+  // What setInternedSymbols() was given. Some entries may still be
+  // placeholders. initializeSymbols() uses them up.
+  std::vector<Symbol *> internedSymbols;
 
   // This vector contains the same chunks as Chunks, but they are
   // indexed such that you can get a SectionChunk by section index.

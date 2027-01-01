@@ -16,7 +16,9 @@
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/PerThreadBumpPtrAllocator.h"
 #include "llvm/Support/raw_ostream.h"
+#include <mutex>
 
 namespace llvm {
 struct LTOCodeGenerator;
@@ -83,6 +85,23 @@ public:
   Symbol *find(StringRef name) const;
   Symbol *findUnderscore(StringRef name) const;
 
+  // Returns the symbol for `name`, creating a placeholder if there is none.
+  // A placeholder is not in the symbol table: find() and forEachSymbol() do
+  // not see it until an add*() call for the name replaces it. `name` is not
+  // copied and has to outlive the symbol table.
+  //
+  // Several threads may call this between setConcurrent(true) and
+  // setConcurrent(false). A symbol created then comes from an arena of the
+  // calling thread that the symbol table owns, so it lives as long as the
+  // symbol table, whichever thread created it.
+  Symbol *intern(llvm::CachedHashStringRef name);
+
+  // Call with true before several threads call intern(), and with false once
+  // they have finished. In between, intern() is the only function of the
+  // symbol table that may be called. The first call with true splits the name
+  // map into shards; a link that never calls it with true keeps a single map.
+  void setConcurrent(bool v);
+
   void addUndefinedGlob(StringRef arg);
 
   // Occasionally we have to resolve an undefined symbol to its
@@ -121,21 +140,32 @@ public:
   Symbol *addSynthetic(StringRef n, Chunk *c);
   Symbol *addAbsolute(StringRef n, uint64_t va);
 
-  Symbol *addUndefined(StringRef name, InputFile *f, bool overrideLazy);
-  void addLazyArchive(ArchiveFile *f, const Archive::Symbol &sym);
+  // The functions below that take `interned` skip the lookup of the name if
+  // the caller passes what intern() of this symbol table returned for it.
+  Symbol *addUndefined(StringRef name, InputFile *f, bool overrideLazy,
+                       Symbol *interned = nullptr);
+  // A pointer in the place of a bool would silently be converted to true.
+  Symbol *addUndefined(StringRef name, InputFile *f, Symbol *interned) = delete;
+  void addLazyArchive(ArchiveFile *f, const Archive::Symbol &sym,
+                      Symbol *interned = nullptr);
   void addLazyObject(InputFile *f, StringRef n);
   void addLazyDLLSymbol(DLLFile *f, DLLFile::Symbol *sym, StringRef n);
   Symbol *addAbsolute(StringRef n, COFFSymbolRef s);
   Symbol *addRegular(InputFile *f, StringRef n,
                      const llvm::object::coff_symbol_generic *s = nullptr,
                      SectionChunk *c = nullptr, uint32_t sectionOffset = 0,
-                     bool isWeak = false);
+                     bool isWeak = false, Symbol *interned = nullptr);
+  Symbol *addRegular(InputFile *f, StringRef n,
+                     const llvm::object::coff_symbol_generic *s,
+                     SectionChunk *c, uint32_t sectionOffset,
+                     Symbol *interned) = delete;
   std::pair<DefinedRegular *, bool>
   addComdat(InputFile *f, StringRef n,
-            const llvm::object::coff_symbol_generic *s = nullptr);
+            const llvm::object::coff_symbol_generic *s = nullptr,
+            Symbol *interned = nullptr);
   Symbol *addCommon(InputFile *f, StringRef n, uint64_t size,
                     const llvm::object::coff_symbol_generic *s = nullptr,
-                    CommonChunk *c = nullptr);
+                    CommonChunk *c = nullptr, Symbol *interned = nullptr);
   DefinedImportData *addImportData(StringRef n, ImportFile *f,
                                    Chunk *&location);
   Defined *addImportThunk(StringRef name, DefinedImportData *s,
@@ -212,13 +242,48 @@ private:
   Defined *impSymbol(StringRef name);
   /// Inserts symbol if not already present.
   std::pair<Symbol *, bool> insert(StringRef name);
-  /// Same as insert(Name), but also sets isUsedInRegularObj.
-  std::pair<Symbol *, bool> insert(StringRef name, InputFile *f);
+  /// Same as insert(Name), but also sets isUsedInRegularObj. `interned`, if
+  /// not null, is what intern() of this symbol table returned for `name`; the
+  /// name is then not looked up.
+  std::pair<Symbol *, bool> insert(StringRef name, InputFile *f,
+                                   Symbol *interned = nullptr);
+  /// Adds a symbol that intern() returned to the symbol table if it is still a
+  /// placeholder. The caller then has to replace it before the next insert().
+  std::pair<Symbol *, bool> insert(Symbol *sym);
 
   bool findUnderscoreMangle(StringRef sym);
   std::vector<Symbol *> getSymsWithPrefix(StringRef prefix);
 
+  // The map from symbol name to symbol. One thread is fastest with a single
+  // map, so this one is used until setConcurrent(true) is called for the first
+  // time. Its entries then move to `shards`.
   llvm::DenseMap<llvm::CachedHashStringRef, Symbol *> symMap;
+
+  // Shard by the high bits of the hash so that intern() can run on several
+  // threads. DenseMap picks buckets by the low bits. `mu` is locked only
+  // while `concurrent` is true.
+  struct Shard {
+    llvm::DenseMap<llvm::CachedHashStringRef, Symbol *> map;
+    std::mutex mu;
+    std::unique_lock<std::mutex> getLock(bool concurrent) {
+      return concurrent ? std::unique_lock<std::mutex>(mu)
+                        : std::unique_lock<std::mutex>();
+    }
+  };
+  // There are 1 << shardBits shards. With a quarter as many, 64 threads that
+  // intern the names of a large link wait for a lock about twice as often.
+  static constexpr unsigned shardBits = 10;
+  static size_t shardIndex(llvm::CachedHashStringRef key) {
+    return key.hash() >> (32 - shardBits);
+  }
+  // Null until the map is split.
+  std::unique_ptr<Shard[]> shards;
+  bool concurrent = false;
+  // The symbols that intern() creates while `concurrent` is true. Every
+  // calling thread has an arena of its own, so only a thread's first
+  // allocation takes a lock, and all arenas are freed with the symbol table.
+  llvm::parallel::PerThreadBumpPtrAllocator concurrentAlloc;
+
   llvm::SmallVector<Symbol *, 0> symVector;
   std::unique_ptr<BitcodeCompiler> lto;
   std::vector<std::pair<Symbol *, Symbol *>> entryThunks;

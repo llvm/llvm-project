@@ -7,7 +7,7 @@ RUN: llvm-mc -filetype=obj -triple=arm64ec-windows %S/Inputs/loadconfig-arm64ec.
 
 RUN: lld-link -machine:arm64ec -dll -noentry -out:import.dll loadconfig-arm64ec.obj dll.obj \
 RUN:          -export:func -export:func2=func -export:func3=func -export:func4=func \
-RUN:          -export:data,DATA -noimplib
+RUN:          -export:a_function_with_a_long_name=func -export:data,DATA -noimplib
 
 RUN: lld-link -machine:arm64ec -dll -noentry -out:out.dll loadconfig-arm64ec.obj test.obj import.dll \
 RUN:          -lldmingw -exclude-all-symbols -auto-import:no
@@ -23,6 +23,21 @@ IMPORTS-NEXT:   Symbol: func2 (0)
 IMPORTS-NEXT:   Symbol: func3 (0)
 IMPORTS-NEXT:   Symbol: func4 (0)
 IMPORTS-NEXT: }
+
+Check that the DLL can come before the object that uses a mangled name. The
+name is longer than the inline buffer of a std::string.
+
+RUN: llvm-mc -filetype=obj -triple=arm64ec-windows test2.s -o test2.obj
+RUN: lld-link -machine:arm64ec -dll -noentry -out:out2.dll loadconfig-arm64ec.obj import.dll test2.obj \
+RUN:          -lldmingw -exclude-all-symbols -auto-import:no
+
+RUN: llvm-readobj --coff-imports out2.dll | FileCheck --check-prefix=IMPORTS2 %s
+IMPORTS2:      Import {
+IMPORTS2-NEXT:   Name: import.dll
+IMPORTS2-NEXT:   ImportLookupTableRVA:
+IMPORTS2-NEXT:   ImportAddressTableRVA:
+IMPORTS2-NEXT:   Symbol: a_function_with_a_long_name (0)
+IMPORTS2-NEXT: }
 
 #--- test.s
     .weak_anti_dep func
@@ -42,6 +57,17 @@ IMPORTS-NEXT: }
 thunk:
     ret
 
+    .globl __icall_helper_arm64ec
+    .p2align 2, 0x0
+__icall_helper_arm64ec:
+    mov w0, #0
+    ret
+
+#--- test2.s
+    .section .test, "r"
+    .rva "#a_function_with_a_long_name"
+
+    .text
     .globl __icall_helper_arm64ec
     .p2align 2, 0x0
 __icall_helper_arm64ec:

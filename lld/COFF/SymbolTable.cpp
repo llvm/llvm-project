@@ -456,6 +456,8 @@ void SymbolTable::resolveRemainingUndefines(std::vector<Undefined *> &aliases) {
   DenseMap<Symbol *, Symbol *> localImports;
 
   for (Symbol *sym : symVector) {
+    // Every caller of insert() has replaced its placeholder by now.
+    assert(!sym->isPlaceholder() && "placeholder in the symbol table");
     auto *undef = dyn_cast<Undefined>(sym);
     if (!undef)
       continue;
@@ -521,25 +523,68 @@ void SymbolTable::resolveRemainingUndefines(std::vector<Undefined *> &aliases) {
       false);
 }
 
-std::pair<Symbol *, bool> SymbolTable::insert(StringRef name) {
+void SymbolTable::setConcurrent(bool v) {
+  if (v && !shards) {
+    // Split the map. The symbols stay where they are.
+    shards = std::make_unique<Shard[]>(size_t(1) << shardBits);
+    for (const auto &kv : symMap)
+      shards[shardIndex(kv.first)].map.insert(kv);
+    // Free the buckets of the single map.
+    decltype(symMap)().swap(symMap);
+  }
+  concurrent = v;
+}
+
+Symbol *SymbolTable::intern(CachedHashStringRef name) {
+  // The arena of the linker context is not thread-safe, so while workers
+  // intern, a symbol comes from concurrentAlloc. Its memory is
+  // value-initialized first, as make<>() does it. Without that, the
+  // placeholder's constructor, which sets bit-fields, would read each new
+  // page before writing to it, and that takes a second page fault per page
+  // while the shard is locked.
+  auto alloc = [&]() -> SymbolUnion * {
+    if (!concurrent)
+      return make<SymbolUnion>();
+    return new (concurrentAlloc.Allocate<SymbolUnion>()) SymbolUnion();
+  };
+  if (!shards) {
+    Symbol *&sym = symMap[name];
+    if (!sym)
+      sym = new (alloc()) Symbol(Symbol::PlaceholderKind, name.val());
+    return sym;
+  }
+  Shard &shard = shards[shardIndex(name)];
+  auto l = shard.getLock(concurrent);
+  Symbol *&sym = shard.map[name];
+  if (!sym)
+    sym = new (alloc()) Symbol(Symbol::PlaceholderKind, name.val());
+  return sym;
+}
+
+std::pair<Symbol *, bool> SymbolTable::insert(Symbol *sym) {
+  assert(!concurrent && "insert() must not run while workers intern symbols");
+  assert((symVector.empty() || !symVector.back()->isPlaceholder()) &&
+         "the previous caller of insert() did not replace its placeholder");
   bool inserted = false;
-  Symbol *&sym = symMap[CachedHashStringRef(name)];
-  if (!sym) {
-    sym = reinterpret_cast<Symbol *>(make<SymbolUnion>());
-    sym->isUsedInRegularObj = false;
-    sym->pendingArchiveLoad = false;
-    sym->canInline = true;
+  if (sym->isPlaceholder()) {
     inserted = true;
     symVector.push_back(sym);
 
-    if (isEC() && name.starts_with("EXP+"))
+    if (isEC() && sym->getRawName().starts_with("EXP+"))
       expSymbols.push_back(sym);
   }
   return {sym, inserted};
 }
 
-std::pair<Symbol *, bool> SymbolTable::insert(StringRef name, InputFile *file) {
-  std::pair<Symbol *, bool> result = insert(name);
+std::pair<Symbol *, bool> SymbolTable::insert(StringRef name) {
+  return insert(intern(CachedHashStringRef(name)));
+}
+
+std::pair<Symbol *, bool> SymbolTable::insert(StringRef name, InputFile *file,
+                                              Symbol *interned) {
+  assert((!interned || interned->getRawName() == name) &&
+         "the interned symbol is for another name");
+  std::pair<Symbol *, bool> result = interned ? insert(interned) : insert(name);
   if (!file || !isa<BitcodeFile>(file))
     result.first->isUsedInRegularObj = true;
   return result;
@@ -683,8 +728,8 @@ void SymbolTable::initializeSameAddressThunks() {
 }
 
 Symbol *SymbolTable::addUndefined(StringRef name, InputFile *f,
-                                  bool overrideLazy) {
-  auto [s, wasInserted] = insert(name, f);
+                                  bool overrideLazy, Symbol *interned) {
+  auto [s, wasInserted] = insert(name, f, interned);
   if (wasInserted || (s->isLazy() && overrideLazy)) {
     replaceSymbol<Undefined>(s, name);
     return s;
@@ -762,11 +807,14 @@ bool checkLazyECPair(SymbolTable *symtab, StringRef name, InputFile *f) {
   return lazy && lazy->file == f;
 }
 
-void SymbolTable::addLazyArchive(ArchiveFile *f, const Archive::Symbol &sym) {
+void SymbolTable::addLazyArchive(ArchiveFile *f, const Archive::Symbol &sym,
+                                 Symbol *interned) {
   StringRef name = sym.getName();
   if (isEC() && !checkLazyECPair<LazyArchive>(this, name, f))
     return;
-  auto [s, wasInserted] = insert(name);
+  assert((!interned || interned->getRawName() == name) &&
+         "the interned symbol is for another name");
+  auto [s, wasInserted] = interned ? insert(interned) : insert(name);
   if (wasInserted) {
     replaceSymbol<LazyArchive>(s, f, sym);
     return;
@@ -909,8 +957,9 @@ Symbol *SymbolTable::addSynthetic(StringRef n, Chunk *c) {
 
 Symbol *SymbolTable::addRegular(InputFile *f, StringRef n,
                                 const coff_symbol_generic *sym, SectionChunk *c,
-                                uint32_t sectionOffset, bool isWeak) {
-  auto [s, wasInserted] = insert(n, f);
+                                uint32_t sectionOffset, bool isWeak,
+                                Symbol *interned) {
+  auto [s, wasInserted] = insert(n, f, interned);
   if (wasInserted || !isa<DefinedRegular>(s) || s->isWeak)
     replaceSymbol<DefinedRegular>(s, f, n, /*IsCOMDAT*/ false,
                                   /*IsExternal*/ true, sym, c, isWeak);
@@ -921,8 +970,8 @@ Symbol *SymbolTable::addRegular(InputFile *f, StringRef n,
 
 std::pair<DefinedRegular *, bool>
 SymbolTable::addComdat(InputFile *f, StringRef n,
-                       const coff_symbol_generic *sym) {
-  auto [s, wasInserted] = insert(n, f);
+                       const coff_symbol_generic *sym, Symbol *interned) {
+  auto [s, wasInserted] = insert(n, f, interned);
   if (wasInserted || !isa<DefinedRegular>(s)) {
     replaceSymbol<DefinedRegular>(s, f, n, /*IsCOMDAT*/ true,
                                   /*IsExternal*/ true, sym, nullptr);
@@ -935,8 +984,9 @@ SymbolTable::addComdat(InputFile *f, StringRef n,
 }
 
 Symbol *SymbolTable::addCommon(InputFile *f, StringRef n, uint64_t size,
-                               const coff_symbol_generic *sym, CommonChunk *c) {
-  auto [s, wasInserted] = insert(n, f);
+                               const coff_symbol_generic *sym, CommonChunk *c,
+                               Symbol *interned) {
+  auto [s, wasInserted] = insert(n, f, interned);
   if (wasInserted || !isa<DefinedCOFF>(s))
     replaceSymbol<DefinedCommon>(s, f, n, size, sym, c);
   else if (auto *dc = dyn_cast<DefinedCommon>(s))
@@ -987,7 +1037,11 @@ void SymbolTable::addLibcall(StringRef name) {
 }
 
 Symbol *SymbolTable::find(StringRef name) const {
-  return symMap.lookup(CachedHashStringRef(name));
+  assert(!concurrent && "find() must not run while workers intern symbols");
+  CachedHashStringRef key(name);
+  Symbol *sym =
+      shards ? shards[shardIndex(key)].map.lookup(key) : symMap.lookup(key);
+  return sym && !sym->isPlaceholder() ? sym : nullptr;
 }
 
 Symbol *SymbolTable::findUnderscore(StringRef name) const {

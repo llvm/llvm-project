@@ -101,6 +101,7 @@ public:
   Timer inputQueueTimer;
   Timer inputFileTimer;
   Timer openBuffersTimer;
+  Timer internSymbolsTimer;
   Timer parseArchivesTimer;
   Timer parseObjSectionsTimer;
   Timer resolveSymbolsTimer;

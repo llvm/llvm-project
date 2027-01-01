@@ -155,6 +155,56 @@ ArchiveFile::ArchiveFile(COFFLinkerContext &ctx, MemoryBufferRef m,
   file.swap(f);
 }
 
+std::vector<Symbol *> lld::coff::internSymbolNames(SymbolTable &symtab,
+                                                   const Archive &archive) {
+  // Leave a file that claims to have more symbols than it has room for to
+  // ArchiveFile::parse(). A symbol takes at least one byte of the table.
+  uint32_t numSymbols = archive.getNumberOfSymbols();
+  if (numSymbols > archive.getSymbolTable().size())
+    return {};
+  std::vector<Symbol *> syms;
+  syms.reserve(numSymbols);
+  for (const Archive::Symbol &sym : archive.symbols())
+    syms.push_back(symtab.intern(CachedHashStringRef(sym.getName())));
+  return syms;
+}
+
+// The symbols whose names internSymbolNames() looks up, and for which
+// ObjFile::initializeSymbols() therefore takes an entry: the external ones,
+// except absolute symbols, because SymbolTable::addAbsolute() takes no entry.
+static bool hasInternedName(COFFSymbolRef sym) {
+  return (sym.isExternal() || sym.isWeakExternal()) && !sym.isAbsolute();
+}
+
+std::vector<Symbol *> lld::coff::internSymbolNames(SymbolTable &symtab,
+                                                   const COFFObjectFile &obj) {
+  // Leave a file that claims to have more symbols than it has room for to
+  // ObjFile::parse().
+  uint32_t numSymbols = obj.getNumberOfSymbols();
+  if (obj.getPointerToSymbolTable() +
+          uint64_t(numSymbols) * obj.getSymbolTableEntrySize() >
+      obj.getData().size())
+    return {};
+  std::vector<Symbol *> syms;
+  for (uint32_t i = 0; i < numSymbols; ++i) {
+    Expected<COFFSymbolRef> sym = obj.getSymbol(i);
+    if (!sym) {
+      consumeError(sym.takeError());
+      return {};
+    }
+    if (hasInternedName(*sym)) {
+      Expected<StringRef> name = obj.getSymbolName(*sym);
+      if (!name) {
+        consumeError(name.takeError());
+        return {};
+      }
+      syms.push_back(symtab.intern(CachedHashStringRef(*name)));
+    }
+    i += sym->getNumberOfAuxSymbols();
+  }
+  return syms;
+}
+
 void ArchiveFile::parse() {
   ScopedTimer t(symtab.ctx.parseArchivesTimer);
   COFFLinkerContext &ctx = symtab.ctx;
@@ -222,8 +272,16 @@ void ArchiveFile::parse() {
     impMangledDllMain = uniqueSaver().save("__imp_" + mangledDllMain);
   }
 
-  // Read the symbol table to construct Lazy objects.
+  // Read the symbol table to construct Lazy objects. internedSymbols, if set,
+  // has ctx.symtab's entry for each name, in the same order. They are of no
+  // use if the symbols go to the other symbol table of an ARM64X link.
+  if (archiveSymtab != &symtab)
+    internedSymbols.clear();
+  size_t symIndex = 0;
   for (const Archive::Symbol &sym : file->symbols()) {
+    Symbol *interned =
+        symIndex < internedSymbols.size() ? internedSymbols[symIndex] : nullptr;
+    ++symIndex;
     // If an import library provides the DllMain symbol, skip importing it, as
     // we should be using our own DllMain, not another DLL's DllMain.
     if (!mangledDllMain.empty() && (sym.getName() == mangledDllMain ||
@@ -231,8 +289,9 @@ void ArchiveFile::parse() {
       if (skipDllMain || fixupDllMain(ctx, file.get(), sym, skipDllMain))
         continue;
     }
-    archiveSymtab->addLazyArchive(this, sym);
+    archiveSymtab->addLazyArchive(this, sym, interned);
   }
+  decltype(internedSymbols)().swap(internedSymbols);
 }
 
 // Returns a buffer pointing to a member file containing a given symbol.
@@ -567,13 +626,21 @@ void ObjFile::maybeAssociateSEHForMingw(
   }
 }
 
-Symbol *ObjFile::createRegular(COFFSymbolRef sym) {
+StringRef ObjFile::getSymbolName(COFFSymbolRef sym, Symbol *interned) {
+  if (!interned)
+    return check(coffObj->getSymbolName(sym));
+  assert(interned->getRawName() == check(coffObj->getSymbolName(sym)) &&
+         "the interned symbol is for another name");
+  return interned->getRawName();
+}
+
+Symbol *ObjFile::createRegular(COFFSymbolRef sym, Symbol *interned) {
   SectionChunk *sc = sparseChunks[sym.getSectionNumber()];
   if (sym.isExternal()) {
-    StringRef name = check(coffObj->getSymbolName(sym));
+    StringRef name = getSymbolName(sym, interned);
     if (sc)
-      return symtab.addRegular(this, name, sym.getGeneric(), sc,
-                               sym.getValue());
+      return symtab.addRegular(this, name, sym.getGeneric(), sc, sym.getValue(),
+                               /*isWeak=*/false, interned);
     // For MinGW symbols named .weak.* that point to a discarded section,
     // don't create an Undefined symbol. If nothing ever refers to the symbol,
     // everything should be fine. If something actually refers to the symbol
@@ -581,7 +648,7 @@ Symbol *ObjFile::createRegular(COFFSymbolRef sym) {
     // references at the end.
     if (symtab.ctx.config.mingw && name.starts_with(".weak."))
       return nullptr;
-    return symtab.addUndefined(name, this, false);
+    return symtab.addUndefined(name, this, false, interned);
   }
   if (sc) {
     const coff_symbol_generic *symGen = sym.getGeneric();
@@ -599,6 +666,16 @@ Symbol *ObjFile::createRegular(COFFSymbolRef sym) {
 void ObjFile::initializeSymbols() {
   uint32_t numSymbols = coffObj->getNumberOfSymbols();
   symbols.resize(numSymbols);
+  assert((internedSymbols.empty() || &symtab == &symtab.ctx.symtab) &&
+         "symbol names were interned in another symbol table");
+  // internedSymbols has an entry for each symbol that hasInternedName(), in the
+  // order of the symbol table. The loop below takes them one by one.
+  size_t numTaken = 0;
+  auto takeInterned = [&](COFFSymbolRef sym) -> Symbol * {
+    if (internedSymbols.empty() || !hasInternedName(sym))
+      return nullptr;
+    return internedSymbols[numTaken++];
+  };
 
   SmallVector<std::pair<Symbol *, const coff_aux_weak_external *>, 8>
       weakAliases;
@@ -612,9 +689,10 @@ void ObjFile::initializeSymbols() {
 
   for (uint32_t i = 0; i < numSymbols; ++i) {
     COFFSymbolRef coffSym = check(coffObj->getSymbol(i));
+    Symbol *interned = takeInterned(coffSym);
     bool prevailingComdat;
     if (coffSym.isUndefined()) {
-      symbols[i] = createUndefined(coffSym, false);
+      symbols[i] = createUndefined(coffSym, false, interned);
     } else if (coffSym.isWeakExternal()) {
       auto aux = coffSym.getAux<coff_aux_weak_external>();
       bool overrideLazy = true;
@@ -641,10 +719,10 @@ void ObjFile::initializeSymbols() {
           overrideLazy = false;
         }
       }
-      symbols[i] = createUndefined(coffSym, overrideLazy);
+      symbols[i] = createUndefined(coffSym, overrideLazy, interned);
       weakAliases.emplace_back(symbols[i], aux);
-    } else if (std::optional<Symbol *> optSym =
-                   createDefined(coffSym, comdatDefs, prevailingComdat)) {
+    } else if (std::optional<Symbol *> optSym = createDefined(
+                   coffSym, comdatDefs, prevailingComdat, interned)) {
       symbols[i] = *optSym;
       if (ctx.config.mingw && prevailingComdat)
         recordPrevailingSymbolForMingw(coffSym, prevailingSectionMap);
@@ -657,10 +735,14 @@ void ObjFile::initializeSymbols() {
       // In both of these cases, we can expect the section to be resolved by
       // the time we finish visiting the remaining symbols in the symbol
       // table. So we postpone the handling of this symbol until that time.
+      // Its interned entry, if any, is not kept: createRegular() looks the name
+      // up then.
       pendingIndexes.push_back(i);
     }
     i += coffSym.getNumberOfAuxSymbols();
   }
+  assert((internedSymbols.empty() || numTaken == internedSymbols.size()) &&
+         "not every interned symbol was taken");
 
   for (uint32_t i : pendingIndexes) {
     COFFSymbolRef sym = check(coffObj->getSymbol(i));
@@ -676,7 +758,7 @@ void ObjFile::initializeSymbols() {
                << " without leader and unassociated, discarding";
       continue;
     }
-    symbols[i] = createRegular(sym);
+    symbols[i] = createRegular(sym, /*interned=*/nullptr);
   }
 
   for (auto &kv : weakAliases) {
@@ -687,13 +769,16 @@ void ObjFile::initializeSymbols() {
                              IMAGE_WEAK_EXTERN_ANTI_DEPENDENCY);
   }
 
-  // Free the memory used by sparseChunks now that symbol loading is finished.
+  // Free the memory used by sparseChunks and internedSymbols now that symbol
+  // loading is finished.
   decltype(sparseChunks)().swap(sparseChunks);
+  decltype(internedSymbols)().swap(internedSymbols);
 }
 
-Symbol *ObjFile::createUndefined(COFFSymbolRef sym, bool overrideLazy) {
-  StringRef name = check(coffObj->getSymbolName(sym));
-  Symbol *s = symtab.addUndefined(name, this, overrideLazy);
+Symbol *ObjFile::createUndefined(COFFSymbolRef sym, bool overrideLazy,
+                                 Symbol *interned) {
+  StringRef name = getSymbolName(sym, interned);
+  Symbol *s = symtab.addUndefined(name, this, overrideLazy, interned);
 
   // Add an anti-dependency alias for undefined AMD64 symbols on the ARM64EC
   // target.
@@ -848,15 +933,15 @@ void ObjFile::handleComdatSelection(
 std::optional<Symbol *> ObjFile::createDefined(
     COFFSymbolRef sym,
     std::vector<const coff_aux_section_definition *> &comdatDefs,
-    bool &prevailing) {
+    bool &prevailing, Symbol *interned) {
   prevailing = false;
-  auto getName = [&]() { return check(coffObj->getSymbolName(sym)); };
+  auto getName = [&]() { return getSymbolName(sym, interned); };
 
   if (sym.isCommon()) {
     auto *c = make<CommonChunk>(sym);
     chunks.push_back(c);
     return symtab.addCommon(this, getName(), sym.getValue(), sym.getGeneric(),
-                            c);
+                            c, interned);
   }
 
   COFFLinkerContext &ctx = symtab.ctx;
@@ -933,7 +1018,7 @@ std::optional<Symbol *> ObjFile::createDefined(
 
     if (sym.isExternal()) {
       std::tie(leader, prevailing) =
-          symtab.addComdat(this, getName(), sym.getGeneric());
+          symtab.addComdat(this, getName(), sym.getGeneric(), interned);
     } else {
       leader = make<DefinedRegular>(this, /*Name*/ "", /*IsCOMDAT*/ false,
                                     /*IsExternal*/ false, sym.getGeneric());
@@ -977,7 +1062,7 @@ std::optional<Symbol *> ObjFile::createDefined(
     return std::nullopt;
   }
 
-  return createRegular(sym);
+  return createRegular(sym, interned);
 }
 
 MachineTypes ObjFile::getMachineType() const {
@@ -1478,7 +1563,7 @@ void BitcodeFile::parse() {
 void BitcodeFile::parseLazy() {
   for (const lto::InputFile::Symbol &sym : obj->symbols())
     if (!sym.isUndefined()) {
-      symtab.addLazyObject(this, sym.getName());
+      symtab.addLazyObject(this, saver().save(sym.getName()));
       if (!lazy)
         return;
     }
@@ -1560,7 +1645,7 @@ void DLLFile::parse() {
         std::optional<std::string> mangledName =
             getArm64ECMangledFunctionName(symbolName);
         if (mangledName)
-          symtab.addLazyDLLSymbol(this, s, *mangledName);
+          symtab.addLazyDLLSymbol(this, s, saver().save(*mangledName));
       }
     }
   }
