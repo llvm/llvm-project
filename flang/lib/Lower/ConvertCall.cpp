@@ -1430,6 +1430,29 @@ struct PreparedDummyArgument {
   llvm::SmallVector<CallCleanUp, 2> cleanups;
 };
 
+/// The !DIR$ ALIGN alignment of the variable that an actual argument
+/// designates directly (the variable itself or a section of it, not a
+/// component), if any. A construct association with the whole variable
+/// designates it too.
+static std::optional<std::int64_t>
+getActualAlignment(const Fortran::evaluate::ActualArgument *actual) {
+  if (!actual)
+    return std::nullopt;
+  // A section may end in a substring range or a complex part.
+  std::optional<Fortran::evaluate::DataRef> dataRef =
+      Fortran::evaluate::ExtractDataRef(*actual, /*intoSubstring=*/true,
+                                        /*intoComplexPart=*/true);
+  if (!dataRef)
+    return std::nullopt;
+  const Fortran::semantics::Symbol &first = dataRef->GetFirstSymbol();
+  if (&first != &dataRef->GetLastSymbol())
+    return std::nullopt;
+  if (std::optional<std::uint64_t> alignment = Fortran::semantics::GetAlignment(
+          Fortran::semantics::ResolveAssociations(first)))
+    return static_cast<std::int64_t>(*alignment);
+  return std::nullopt;
+}
+
 /// Structure to help conditionally preparing a dummy argument based
 /// on the actual argument presence.
 /// It helps "wrapping" the dummy and the clean-up information in
@@ -1717,12 +1740,18 @@ static PreparedDummyArgument preparePresentUserCallActualArgument(
 
   // Helpers to generate hlfir.copy_in operation and register the related
   // hlfir.copy_out creation.
+  // A copy-in buffer stands in for the actual argument: a !DIR$ ALIGN
+  // alignment on the variable it designates carries over to the buffer.
+  const std::optional<std::int64_t> actualAlignment =
+      getActualAlignment(arg.entity);
   auto genCopyIn = [&](hlfir::Entity var, bool doCopyOut) -> hlfir::Entity {
     assert(mlir::dyn_cast<fir::BaseBoxType>(var.getType()) &&
            "expect non simply contiguous variables to be boxes");
     mlir::Value tempBox = builder.createTemporary(loc, var.getType());
     auto copyIn = hlfir::CopyInOp::create(builder, loc, var, tempBox,
                                           /*var_is_present=*/mlir::Value{});
+    if (actualAlignment)
+      copyIn.setAlignment(*actualAlignment);
     // Register the copy-out after the call.
     preparedDummy.pushCopyInCleanUp(
         copyIn.getTempBox(), copyIn.getWasCopied(), copyIn.getMustFree(),

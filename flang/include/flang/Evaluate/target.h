@@ -128,6 +128,11 @@ public:
     isOSWindows_ = isOSWindows;
   };
 
+  bool isOSBinFormatCOFF() const { return isOSBinFormatCOFF_; }
+  void set_isOSBinFormatCOFF(bool isOSBinFormatCOFF = false) {
+    isOSBinFormatCOFF_ = isOSBinFormatCOFF;
+  }
+
   IeeeFeatures &ieeeFeatures() { return ieeeFeatures_; }
   const IeeeFeatures &ieeeFeatures() const { return ieeeFeatures_; }
 
@@ -144,6 +149,7 @@ private:
   bool isPPC_{false};
   bool isSPARC_{false};
   bool isOSWindows_{false};
+  bool isOSBinFormatCOFF_{false};
   bool haltingSupportIsUnknownAtCompileTime_{false};
   bool areSubnormalsFlushedToZero_{false};
   bool hasSubnormalFlushingControl_[maxKind + 1]{};
