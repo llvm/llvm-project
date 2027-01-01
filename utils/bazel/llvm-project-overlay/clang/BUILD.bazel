@@ -2886,15 +2886,14 @@ gentbl_cc_library(
     deps = ["//llvm:OptParserTdFiles"],
 )
 
-cc_binary(
-    name = "clang-linker-wrapper",
+cc_library(
+    name = "clang-linker-wrapper-lib",
     srcs = [
         "tools/clang-linker-wrapper/ClangLinkerWrapper.cpp",
     ],
     copts = [
         "-I$(GENDIR)/$(WORKSPACE_ROOT)/clang/tools/clang-linker-wrapper",
     ],
-    stamp = 0,
     toolchains = [":workspace_root"],
     deps = [
         ":basic",
@@ -2918,6 +2917,12 @@ cc_binary(
         "//llvm:TargetParser",
         "//llvm:TransformUtils",
     ],
+)
+
+llvm_driver_cc_binary(
+    name = "clang-linker-wrapper",
+    stamp = 0,
+    deps = [":clang-linker-wrapper-lib"],
 )
 
 cc_binary(

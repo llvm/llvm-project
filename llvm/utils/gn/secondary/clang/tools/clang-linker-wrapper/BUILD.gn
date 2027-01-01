@@ -1,11 +1,12 @@
 import("//llvm/utils/TableGen/tablegen.gni")
+import("//llvm/utils/gn/build/driver_executable.gni")
 
 tablegen("LinkerWrapperOpts") {
   args = [ "-gen-opt-parser-defs" ]
   td_file = "LinkerWrapperOpts.td"
 }
 
-executable("clang-linker-wrapper") {
+driver_executable("clang-linker-wrapper") {
   configs += [ "//llvm/utils/gn/build:clang_code" ]
   deps = [
     ":LinkerWrapperOpts",
