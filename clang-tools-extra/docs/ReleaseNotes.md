@@ -229,6 +229,12 @@ infrastructure are described first, followed by tool-specific sections.
 
 #### New check aliases
 
+- Renamed {doc}`google-build-using-namespace
+  <clang-tidy/checks/google/build-using-namespace>` to
+  {doc}`misc-using-namespace-directive
+  <clang-tidy/checks/misc/using-namespace-directive>`
+  keeping initial check as an alias to the new one.
+
 #### Changes in existing checks
 
 - Improved {doc}`bugprone-argument-comment

@@ -10,6 +10,7 @@
 #include "../ClangTidyModule.h"
 #include "../misc/AnonymousNamespaceInHeaderCheck.h"
 #include "../misc/ExplicitConstructorCheck.h"
+#include "../misc/UsingNamespaceDirectiveCheck.h"
 #include "../modernize/AvoidCStyleCastCheck.h"
 #include "../readability/BracesAroundStatementsCheck.h"
 #include "../readability/FunctionSizeCheck.h"
@@ -27,7 +28,6 @@
 #include "OverloadedUnaryAndCheck.h"
 #include "TodoCommentCheck.h"
 #include "UpgradeGoogletestCaseCheck.h"
-#include "UsingNamespaceDirectiveCheck.h"
 
 using namespace clang::ast_matchers;
 
@@ -42,7 +42,7 @@ public:
         "google-build-explicit-make-pair");
     CheckFactories.registerCheck<misc::AnonymousNamespaceInHeaderCheck>(
         "google-build-namespaces");
-    CheckFactories.registerCheck<build::UsingNamespaceDirectiveCheck>(
+    CheckFactories.registerCheck<misc::UsingNamespaceDirectiveCheck>(
         "google-build-using-namespace");
     CheckFactories.registerCheck<DefaultArgumentsCheck>(
         "google-default-arguments");

@@ -3,17 +3,11 @@
 
 # google-build-using-namespace
 
-Finds `using namespace` directives.
+The `google-build-using-namespace` check is an alias, please see
+{doc}`misc-using-namespace-directive <../misc/using-namespace-directive>`
+for more information.
 
-The check implements the following rule of the
-[Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html#Namespaces):
-
-> You may not use a using-directive to make all names from a namespace
-> available.
-
-```cpp
-// Forbidden -- This pollutes the namespace.
-using namespace foo;
-```
+This check corresponds to the Google C++ Style Guide section
+[Namespaces](https://google.github.io/styleguide/cppguide.html#Namespaces).
 
 Corresponding cpplint.py check name: `build/namespaces`.
