@@ -1552,8 +1552,12 @@ GDBRemoteCommunicationServerLLGS::Handle_qProcessInfo(
     return SendErrorResponse(1);
 
   ProcessInstanceInfo proc_info;
-  if (!Host::GetProcessInfo(pid, proc_info))
+  if (m_connection_accelerator_plugin) {
+    proc_info.SetProcessID(pid);
+    proc_info.SetArchitecture(m_current_process->GetArchitecture());
+  } else if (!Host::GetProcessInfo(pid, proc_info)) {
     return SendErrorResponse(1);
+  }
 
   StreamString response;
   CreateProcessInfoResponse_DebugServerStyle(proc_info, response);

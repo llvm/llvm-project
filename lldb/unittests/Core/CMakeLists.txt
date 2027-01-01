@@ -37,6 +37,7 @@ add_lldb_unittest(LLDBCoreTests
     lldbPluginRustLanguage
     lldbPluginSymbolFileSymtab
     lldbSymbol
+    lldbTarget
     lldbUtilityHelpers
     lldbHostHelpers
     LLVMTestingSupport
