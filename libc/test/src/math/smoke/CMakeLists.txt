@@ -5850,6 +5850,18 @@ add_fp_unittest(
     libc.src.__support.math.pow_double_eval_fast
 )
 
+add_fp_unittest(
+  powbf16_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    powbf16_test.cpp
+  DEPENDS
+    libc.src.math.powbf16
+    libc.src.__support.CPP.limits
+    libc.src.__support.FPUtil.fp_bits
+)
+
 # TODO: Re-enable the test for GPU.
 if(NOT LIBC_TARGET_OS_IS_GPU)
   add_fp_unittest(

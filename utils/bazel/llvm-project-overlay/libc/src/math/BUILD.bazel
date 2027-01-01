@@ -2886,6 +2886,14 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "powbf16",
+    additional_deps = [
+        "//libc/hdr:stdint_proxy",
+        "//libc/src/__support/math:powbf16",
+    ],
+)
+
+libc_math_function(
     name = "powf",
     additional_deps = [
         "//libc/src/__support/math:powf",
