@@ -6922,8 +6922,8 @@ libc_support_library(
 )
 
 libc_support_library(
-    name = "tgammaf",
-    hdrs = ["tgammaf.h"],
+    name = "tgammaf_double_eval",
+    hdrs = ["tgammaf_double_eval.h"],
     deps = [
         "//libc/hdr:errno_macros",
         "//libc/hdr:fenv_macros",
@@ -6934,6 +6934,17 @@ libc_support_library(
         "//libc/src/__support/FPUtil:is_integer",
         "//libc/src/__support/FPUtil:nearest_integer_operations",
         "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "tgammaf",
+    hdrs = ["tgammaf.h"],
+    deps = [
+        ":tgammaf_double_eval",
+        "//libc/src/__support:common",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
     ],

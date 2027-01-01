@@ -7008,9 +7008,9 @@ add_header_library(
 )
 
 add_header_library(
-  tgammaf
+  tgammaf_double_eval
   HDRS
-    tgammaf.h
+    tgammaf_double_eval.h
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
@@ -7021,6 +7021,17 @@ add_header_library(
     libc.src.__support.FPUtil.is_integer
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
+  tgammaf
+  HDRS
+    tgammaf.h
+  DEPENDS
+    .tgammaf_double_eval
+    libc.src.__support.common
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
 )
