@@ -716,6 +716,11 @@ void Preprocessor::Directive(const TokenSequence &dir, Prescanner &prescanner) {
     definitions_.erase(nameToken);
     if (++j < tokens && dir.TokenAt(j).OnlyNonBlank() == '(') {
       j = dir.SkipBlanks(j + 1);
+      if (j == tokens) {
+        prescanner.Say(dir.GetTokenProvenanceRange(tokens - 1),
+            "#define: malformed argument list"_err_en_US);
+        return;
+      }
       std::vector<std::string> argName;
       bool isVariadic{false};
       if (dir.TokenAt(j).OnlyNonBlank() != ')') {
