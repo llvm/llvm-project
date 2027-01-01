@@ -120,7 +120,7 @@ Rematerializer::rematerializeToPos(RegisterIdx RootIdx, unsigned UseRegion,
 
 void Rematerializer::transferUser(RegisterIdx FromRegIdx, RegisterIdx ToRegIdx,
                                   unsigned UserRegion, MachineInstr &UserMI) {
-  transferUserImpl(FromRegIdx, ToRegIdx, UserMI);
+  transferUserImpl(FromRegIdx, ToRegIdx, UserRegion, UserMI);
 
   Regs[ToRegIdx].addUser(&UserMI, UserRegion);
   extendToNewUsers(ToRegIdx, &UserMI);
@@ -140,7 +140,7 @@ void Rematerializer::transferRegionUsers(RegisterIdx FromRegIdx,
   const SmallDenseSet<MachineInstr *, 4> &RegionUsers = UsesIt->getSecond();
   SmallVector<MachineInstr *, 4> NewUsers;
   for (MachineInstr *UserMI : RegionUsers) {
-    transferUserImpl(FromRegIdx, ToRegIdx, *UserMI);
+    transferUserImpl(FromRegIdx, ToRegIdx, UseRegion, *UserMI);
     NewUsers.push_back(UserMI);
   }
 
@@ -157,7 +157,7 @@ void Rematerializer::transferAllUsers(RegisterIdx FromRegIdx,
   SmallVector<MachineInstr *, 4> NewUsers;
   for (const auto &[UseRegion, RegionUsers] : FromReg.Uses) {
     for (MachineInstr *UserMI : RegionUsers) {
-      transferUserImpl(FromRegIdx, ToRegIdx, *UserMI);
+      transferUserImpl(FromRegIdx, ToRegIdx, UseRegion, *UserMI);
       NewUsers.push_back(UserMI);
     }
     Regs[ToRegIdx].addUsers(RegionUsers, UseRegion);
@@ -169,12 +169,13 @@ void Rematerializer::transferAllUsers(RegisterIdx FromRegIdx,
 }
 
 void Rematerializer::transferUserImpl(RegisterIdx FromRegIdx,
-                                      RegisterIdx ToRegIdx,
+                                      RegisterIdx ToRegIdx, unsigned UseRegion,
                                       MachineInstr &UserMI) {
   assert(FromRegIdx != ToRegIdx && "identical registers");
   assert(getOriginOrSelf(FromRegIdx) == getOriginOrSelf(ToRegIdx) &&
          "unrelated registers");
 
+  noteUserWillBeTransferred(FromRegIdx, ToRegIdx, UseRegion, UserMI);
   LLVM_DEBUG(dbgs() << "User transfer from " << printID(FromRegIdx) << " to "
                     << printID(ToRegIdx) << ": " << printUser(&UserMI) << '\n');
 
@@ -734,23 +735,21 @@ void Rematerializer::recreateReg(
   assert(!getReg(RegIdx).isAlive() && "register is still alive");
   Reg &OriginReg = Regs[RegIdx];
 
-  // Re-establish the link between origin and rematerialization if necessary.
-  const bool RecreateOriginalReg = isOriginalRegister(RegIdx);
-  if (!RecreateOriginalReg)
-    Rematerializations[getOriginOf(RegIdx)].insert(RegIdx);
-
   // Rematerialize from one of the existing rematerializations or from the
   // origin. We expect at least one to exist, otherwise it would mean the value
   // held by the original register is no longer available anywhere in the MF.
-  RegisterIdx ModelRegIdx;
-  if (RecreateOriginalReg) {
-    assert(Rematerializations.contains(RegIdx) && "expected remats");
-    ModelRegIdx = *Rematerializations.at(RegIdx).begin();
-  } else {
-    assert(getReg(getOriginOf(RegIdx)).isAlive() && "expected alive origin");
-    ModelRegIdx = getOriginOf(RegIdx);
-  }
+  auto Remats = Rematerializations.find(getOriginOrSelf(RegIdx));
+  RegisterIdx ModelRegIdx = Remats == Rematerializations.end()
+                                ? getOriginOf(RegIdx)
+                                : *Remats->getSecond().begin();
   const Reg &ModelReg = getReg(ModelRegIdx);
+  assert(ModelReg.isAlive() && "register should still exist");
+
+  // Re-establish the link between origin and rematerialization if necessary. Do
+  // after finding a model register otherwise we might incorrectly pick the
+  // register we are re-creating.
+  if (isRematerializedRegister(RegIdx))
+    Rematerializations[getOriginOf(RegIdx)].insert(RegIdx);
 
   for (auto [DefMI, InsertPos] : zip_equal(ModelReg.Defs, Positions)) {
     TII.reMaterialize(*Regions[OriginReg.DefRegion].MBB, InsertPos, DefReg, 0,
@@ -1127,68 +1126,45 @@ Printable Rematerializer::printUser(const MachineInstr *MI,
   });
 }
 
-void Rollbacker::rematerializerNoteRegCreated(const Rematerializer &Remater,
-                                              RegisterIdx RegIdx) {
-  if (RollingBack)
-    return;
-  assert(Remater.isRematerializedRegister(RegIdx) && "only remats are created");
-  Rematerializations[Remater.getOriginOf(RegIdx)].insert(RegIdx);
-}
-
 void Rollbacker::rematerializerNoteRegWillBeDeleted(
     const Rematerializer &Remater, RegisterIdx RegIdx) {
   if (RollingBack)
     return;
+  Events.push_back(Event::Deletion);
 
   const Rematerializer::Reg &Reg = Remater.getReg(RegIdx);
   MachineBasicBlock *ParentMBB = Reg.getFirstDef()->getParent();
   MachineBasicBlock::iterator LastValidPos;
 
-  auto GetNextValidPosAfterDef =
-      [&](unsigned DefIdx) -> MachineBasicBlock::iterator {
-    const MachineInstr *NextDef =
-        DefIdx + 1 < Reg.Defs.size() ? Reg.Defs[DefIdx + 1] : nullptr;
-    MachineBasicBlock::iterator ValidPos =
-        std::next(Reg.Defs[DefIdx]->getIterator());
-
-    while (ValidPos != ParentMBB->end()) {
-      // When there are no valid insert positions between the current and next
-      // definition of the register about to be deleted, the first valid insert
-      // position for the current definition is the same as for the next
-      // definition.
-      const MachineInstr &CandMI = *ValidPos;
-      if (NextDef && &CandMI == NextDef)
-        return LastValidPos;
-      if (!isRollbackableMI(CandMI, Remater))
-        break;
-
-      // Move to the next candidate position.
-      ValidPos = std::next(ValidPos);
-    }
-
-    LastValidPos = ValidPos;
-    return ValidPos;
-  };
-
-  if (Remater.isRematerializedRegister(RegIdx)) {
-    // Rematerializations will not be re-created. Previously deleted registers
-    // that reference this register's defining instructions as their re-creation
-    // position should instead be re-created at a valid position after the
-    // deleted MIs.
-    for (unsigned I = Reg.Defs.size(); I > 0; --I)
-      invalidatePosition(Reg.Defs[I - 1], GetNextValidPosAfterDef(I - 1));
-    return;
-  }
-
-  // Original registers can be re-created. Add a re-creation position for each
-  // definition of the rematerializable register.
+  // All deleted registers, original or rematerialized, are re-created on
+  // rollback. Add a re-creation position for each definition of the register.
   DeadRegs.push_back(DeadReg(RegIdx, Remater));
   for (unsigned I = Reg.Defs.size(); I > 0; --I) {
-    const InsertBeforePos InsertPos =
-        makePos(GetNextValidPosAfterDef(I - 1), ParentMBB);
-    PosToIdx[InsertPos].insert(Positions.size());
-    Positions.push_back(InsertPos);
+    MachineInstr *DefMI = Reg.Defs[I - 1];
+    MachineBasicBlock::iterator ValidPos = std::next(DefMI->getIterator());
+
+    // When the register's next definition (if it exists) directly follows this
+    // one, use the former's own re-creation position.
+    if (ValidPos != ParentMBB->end() && I < Reg.Defs.size() &&
+        &*ValidPos == Reg.Defs[I]) {
+      ValidPos = LastValidPos;
+    } else {
+      LastValidPos = ValidPos;
+    }
+    InsertBeforePos RecreatePos = ValidPos == ParentMBB->end()
+                                      ? InsertBeforePos(ParentMBB)
+                                      : InsertBeforePos(&*ValidPos);
+    DeadDefs.push_back({DefMI, RecreatePos});
   }
+}
+
+void Rollbacker::rematerializerNoteUserWillBeTransferred(
+    const Rematerializer &Remater, RegisterIdx FromRegIdx, RegisterIdx ToRegIdx,
+    unsigned UseRegion, MachineInstr &UseMI) {
+  if (RollingBack)
+    return;
+  Events.push_back(Event::Transfer);
+  Transfers.push_back({FromRegIdx, ToRegIdx, UseRegion, &UseMI});
 }
 
 void Rollbacker::rollback(Rematerializer &Remater) {
@@ -1197,83 +1173,67 @@ void Rollbacker::rollback(Rematerializer &Remater) {
   // As we re-create registers, map deleted definitions to re-created ones. This
   // allows to replace invalid re-creation positions that reference deleted
   // definitions to valid new positions while restoring original MI order.
-  DenseMap<MachineInstr *, MachineInstr *> Replacements;
-  unsigned PositionIndex = Positions.size();
+  DenseMap<MachineInstr *, MachineInstr *> RecreatedDefs;
+  unsigned DeadRegIdx = DeadRegs.size(), PositionIdx = DeadDefs.size(),
+           TransferIdx = Transfers.size();
 
-  // Re-create deleted registers in reverse order of deletion. Related registers
-  // are deleted in reverse def-use order so this ensures we re-create registers
-  // in def-use order. This also ensures that re-creation positions that became
-  // invalid due to later MI deletions can be corrected as we go.
-  for (const DeadReg &Reg : reverse(DeadRegs)) {
-    assert(!Remater.getReg(Reg.Idx).isAlive() && "register should be dead");
+  // Undo all recorded events in reverse order, so that each event is undone in
+  // the same MIR state as right after it happened. Recorded re-creation
+  // positions and transferred users are therefore always valid once mapped
+  // through RecreatedDefs. Related registers are deleted in reverse def-use
+  // order so this re-creates registers in def-use order. Rematerializations
+  // created while recording are deleted when their last user is transferred
+  // back.
+  for (const Event &E : reverse(Events)) {
+    switch (E) {
+    case Event::Deletion: {
+      const DeadReg &Reg = DeadRegs[--DeadRegIdx];
+      const Rematerializer::Reg &RecreateReg = Remater.getReg(Reg.Idx);
+      assert(!RecreateReg.isAlive() && "register should be dead");
 
-    // Determine re-creation positions for all the deleted register's defs.
-    SmallVector<MachineBasicBlock::iterator, 1> InsertPositions;
-    for (unsigned I = 0, E = Reg.Defs.size(); I < E; ++I) {
-      InsertBeforePos Pos = Positions[--PositionIndex];
-      if (auto *MBB = dyn_cast<MachineBasicBlock *>(Pos)) {
-        InsertPositions.push_back(MBB->end());
-      } else {
-        auto *MI = cast<MachineInstr *>(Pos);
-        MachineInstr *InsertBeforeMI = Replacements.lookup_or(MI, MI);
-        InsertPositions.push_back(InsertBeforeMI->getIterator());
+      // Determine re-creation positions for all the deleted register's defs and
+      // re-create the register.
+      SmallVector<MachineBasicBlock::iterator, 4> InsertPositions;
+      SmallVector<MachineInstr *, 4> OldDefs;
+      for (unsigned _ : seq(Reg.NumDefs)) {
+        const auto &[OldDef, InsertPos] = DeadDefs[--PositionIdx];
+        OldDefs.push_back(OldDef);
+        if (auto *MBB = dyn_cast<MachineBasicBlock *>(InsertPos)) {
+          InsertPositions.push_back(MBB->end());
+        } else {
+          MachineInstr *MI = cast<MachineInstr *>(InsertPos);
+          MI = RecreatedDefs.lookup_or(MI, MI);
+          InsertPositions.push_back(MI->getIterator());
+        }
       }
+      Remater.recreateReg(Reg.Idx, InsertPositions, Reg.DefReg);
+
+      // MachineInstr addresses are recycled, so the same address may have
+      // been deleted multiple times while recording. Since events are undone
+      // in reverse order, when a position or user recorded at some point is
+      // looked up, the entry for its address comes from the first deletion of
+      // that address after that point, i.e., from the deletion of the
+      // instruction that was at that address when the position or user was
+      // recorded.
+      for (const auto &[OldDef, NewDef] : zip_equal(OldDefs, RecreateReg.Defs))
+        RecreatedDefs[OldDef] = NewDef;
+      break;
     }
-
-    Remater.recreateReg(Reg.Idx, InsertPositions, Reg.DefReg);
-
-    const Rematerializer::Reg &RecreateReg = Remater.getReg(Reg.Idx);
-    for (const auto [OldDef, NewDef] : zip_equal(Reg.Defs, RecreateReg.Defs)) {
-      assert(!Replacements.contains(OldDef) && "duplicate deleted MI");
-      Replacements[OldDef] = NewDef;
+    case Event::Transfer: {
+      const auto &[FromRegIdx, ToRegIdx, UseRegion, UseMI] =
+          Transfers[--TransferIdx];
+      // Transfer in the other direction. Both registers are guaranteed to
+      // exist: they were either never deleted or were re-created already.
+      Remater.transferUser(ToRegIdx, FromRegIdx, UseRegion,
+                           *RecreatedDefs.lookup_or(UseMI, UseMI));
+      break;
     }
-  }
-
-  // Rollback rematerializations.
-  for (const auto &[RegIdx, RematsOf] : Rematerializations) {
-    for (RegisterIdx RematRegIdx : RematsOf) {
-      // It is possible that rematerializations were deleted. Their users would
-      // have been transfered to some other rematerialization so we can safely
-      // ignore them. Original registers that were deleted were just re-created
-      // so we do not need to check for that.
-      if (Remater.getReg(RematRegIdx).isAlive())
-        Remater.transferAllUsers(RematRegIdx, RegIdx);
     }
   }
 
   DeadRegs.clear();
-  Positions.clear();
-  PosToIdx.clear();
-  Rematerializations.clear();
+  Transfers.clear();
+  Events.clear();
+  DeadDefs.clear();
   RollingBack = false;
-}
-
-bool Rollbacker::isRollbackableMI(const MachineInstr &MI,
-                                  const Rematerializer &Remater) const {
-  RegisterIdx RegIdx = Remater.getDefRegIdx(MI);
-  if (RegIdx == Rematerializer::NoReg ||
-      !Remater.isRematerializedRegister(RegIdx))
-    return false;
-  // It is possible that the MI defines a rematerializable register that was not
-  // recorded if the rollbacker was attached to the rematerializer after the
-  // rematerialization happened. In such cases the MI won't be rolled back.
-  auto RematsOf = Rematerializations.find(Remater.getOriginOf(RegIdx));
-  if (RematsOf == Rematerializations.end())
-    return false;
-  return RematsOf->getSecond().contains(RegIdx);
-}
-
-void Rollbacker::invalidatePosition(MachineInstr *MI,
-                                    MachineBasicBlock::iterator It) {
-  const InsertBeforePos MIPos = InsertBeforePos(MI),
-                        NewPos = makePos(It, MI->getParent());
-  auto MIIndices = PosToIdx.find(MIPos);
-  if (MIIndices == PosToIdx.end())
-    return;
-  const SmallDenseSet<unsigned, 1> &InvalIndices = MIIndices->getSecond();
-  assert(!InvalIndices.empty() && "no index hold position");
-  for (unsigned I : InvalIndices)
-    Positions[I] = NewPos;
-  PosToIdx.try_emplace(NewPos).first->getSecond().insert_range(InvalIndices);
-  PosToIdx.erase(MIPos);
 }

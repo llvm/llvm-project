@@ -1,4 +1,4 @@
-// RUN: not llvm-tblgen -gen-register-info -I %p/../../include %s -o /dev/null 2>&1 | FileCheck %s
+// RUN: not llvm-tblgen -gen-register-info -I %llvm_include %s -o /dev/null 2>&1 | FileCheck %s
 include "llvm/Target/Target.td"
 
 class MyReg<string n> : Register<n> { let Namespace = "Test"; }

@@ -112,6 +112,17 @@ void test() {
     commonIter1 = commonSent2;
 
     assert(commonIter1 == commonSent2);
+
+    // Switch alternatives when assigning from a different common_iterator specialization.
+    auto& iterResult = (commonIter1 = commonIter2);
+    assert(&iterResult == &commonIter1);
+    assert(commonIter1 != commonSent2);
+    assert(*commonIter1 == 2);
+
+    auto& sentResult = (commonIter1 = commonSent2);
+    assert(&sentResult == &commonIter1);
+    assert(commonIter1 != commonIter2);
+    assert(commonIter1 == std::next(commonIter2, 6));
   }
 #ifndef TEST_HAS_NO_EXCEPTIONS
   {

@@ -14,6 +14,7 @@
 #ifndef LLVM_LIB_TARGET_POWERPC_PPC_H
 #define LLVM_LIB_TARGET_POWERPC_PPC_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/Support/CodeGen.h"
@@ -67,7 +68,15 @@ class ModulePass;
 
   FunctionPass *createPPCVSXWACCCopyLegacyPass();
   FunctionPass *createPPCVSXFMAMutatePass();
-  FunctionPass *createPPCVSXSwapRemovalPass();
+
+  class PPCVSXSwapRemovalPass
+      : public OptionalPassInfoMixin<PPCVSXSwapRemovalPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCVSXSwapRemovalLegacyPass();
   FunctionPass *createPPCReduceCRLogicalsPass();
   FunctionPass *createPPCMIPeepholePass();
 
@@ -119,11 +128,22 @@ class ModulePass;
   public:
     PreservedAnalyses run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM);
+
+    MachineFunctionProperties getRequiredProperties() const {
+      return MachineFunctionProperties().setNoVRegs();
+    }
   };
 
   FunctionPass *createPPCExpandAtomicPseudoLegacyPass();
   FunctionPass *createPPCCTRLoopsPass();
-  ModulePass *createPPCPrepareIFuncsOnAIXPass();
+
+  class PPCPrepareIFuncsOnAIXPass
+      : public RequiredPassInfoMixin<PPCPrepareIFuncsOnAIXPass> {
+  public:
+    PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
+  };
+
+  ModulePass *createPPCPrepareIFuncsOnAIXLegacyPass();
   void LowerPPCMachineInstrToMCInst(const MachineInstr *MI, MCInst &OutMI,
                                     AsmPrinter &AP);
   bool LowerPPCMachineOperandToMCOperand(unsigned MIOpcode,
@@ -138,7 +158,7 @@ class ModulePass;
   void initializePPCEarlyReturnLegacyPass(PassRegistry &);
   void initializePPCVSXWACCCopyLegacyPass(PassRegistry &);
   void initializePPCVSXFMAMutatePass(PassRegistry&);
-  void initializePPCVSXSwapRemovalPass(PassRegistry&);
+  void initializePPCVSXSwapRemovalLegacyPass(PassRegistry &);
   void initializePPCReduceCRLogicalsPass(PassRegistry&);
   void initializePPCBranchSelectorLegacyPass(PassRegistry &);
   void initializePPCBranchCoalescingPass(PassRegistry&);
@@ -149,14 +169,23 @@ class ModulePass;
   void initializePPCExpandAtomicPseudoLegacyPass(PassRegistry &);
   void initializePPCCTRLoopsPass(PassRegistry &);
   void initializePPCDAGToDAGISelLegacyPass(PassRegistry &);
-  void initializePPCPrepareIFuncsOnAIXPass(PassRegistry &);
+  void initializePPCPrepareIFuncsOnAIXLegacyPass(PassRegistry &);
   void initializePPCLinuxAsmPrinterPass(PassRegistry &);
   void initializePPCAIXAsmPrinterPass(PassRegistry &);
 
   extern char &PPCVSXFMAMutateID;
 
-  ModulePass *createPPCLowerMASSVEntriesPass();
-  void initializePPCLowerMASSVEntriesPass(PassRegistry &);
+  class PPCLowerMASSVEntriesPass
+      : public RequiredPassInfoMixin<PPCLowerMASSVEntriesPass> {
+    const PPCTargetMachine &TM;
+
+  public:
+    PPCLowerMASSVEntriesPass(const PPCTargetMachine &TM) : TM(TM) {}
+    PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
+  };
+
+  ModulePass *createPPCLowerMASSVEntriesLegacyPass();
+  void initializePPCLowerMASSVEntriesLegacyPass(PassRegistry &);
   extern char &PPCLowerMASSVEntriesID;
 
   class PPCGenScalarMASSEntriesPass

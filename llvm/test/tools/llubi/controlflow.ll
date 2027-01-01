@@ -234,6 +234,8 @@ exit:
 ; CHECK-NEXT:   invoke void asm sideeffect "", ""()
 ; CHECK-NEXT:           to label %next3 unwind label %cleanup jump to %next3
 ; CHECK-NEXT:   callbr void asm sideeffect "", ""()
+; CHECK-NEXT:           to label %next4 []
+; CHECK-NEXT:   callbr void asm sideeffect "", ""()
 ; CHECK-NEXT:           to label %next4 [] jump to %next4
 ; CHECK-NEXT: Entering function: get_n
 ; CHECK-NEXT:   i32 %x = i32 0

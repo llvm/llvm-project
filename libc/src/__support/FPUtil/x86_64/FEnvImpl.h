@@ -40,6 +40,8 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace fputil {
 
+namespace internal {
+
 LIBC_INLINE static int clear_except(int excepts) {
   uint16_t x86_excepts = internal::get_status_value_from_except(excepts);
   sse::clear_except(x86_excepts);
@@ -249,6 +251,7 @@ LIBC_INLINE static int set_env(const fenv_t *env) {
   return 0;
 }
 
+} // namespace internal
 } // namespace fputil
 } // namespace LIBC_NAMESPACE_DECL
 

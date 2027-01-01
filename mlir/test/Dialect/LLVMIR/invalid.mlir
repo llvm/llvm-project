@@ -3007,6 +3007,79 @@ llvm.func @tbaa_struct_decreasing_memcpy_inline(%arg0: !llvm.ptr, %arg1: !llvm.p
 
 // -----
 
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.tanh %x f32 -> f16
+  llvm.return
+}
+
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.sin %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.cos %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.rcp %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.exp %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.exp2 %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.log %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.sqrt %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.rsq %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
 llvm.func @matrix_multiply_invalid_lhs_shape(%lhs: vector<5xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
   // expected-error@+1 {{op expected LHS to have 6 elements to hold a 2x3 matrix, but got 5}}
   %0 = llvm.intr.matrix.multiply %lhs, %rhs,
@@ -3110,4 +3183,18 @@ llvm.func @matrix_column_major_store_invalid_stride(%m: vector<48xf32>, %ptr: !l
     is_volatile = false, rows = 3, columns = 16 :
     vector<48xf32> to !llvm.ptr stride i128
   llvm.return
+}
+
+// -----
+
+module {
+  // expected-error@below {{integer module flag value for key '"unsigned"' must have a signless integer type}}
+  llvm.module_flags [#llvm.mlir.module_flag<error, "unsigned", 4 : ui32>]
+}
+
+// -----
+
+module {
+  // expected-error@below {{integer module flag value for key '"index"' must have a signless integer type}}
+  llvm.module_flags [#llvm.mlir.module_flag<error, "index", 4 : index>]
 }
