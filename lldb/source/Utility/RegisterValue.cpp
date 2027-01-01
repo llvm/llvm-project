@@ -713,6 +713,10 @@ const void *RegisterValue::GetBytes() const {
   case eTypeDouble:
   case eTypeLongDouble:
     m_scalar.GetBytes(buffer.bytes);
+    // The scalar of an 8 or 16-bit value is 32 bits wide. On big-endian hosts
+    // the value is in the last bytes.
+    if (endian::InlHostByteOrder() == eByteOrderBig)
+      return buffer.bytes.data() + m_scalar.GetByteSize() - GetByteSize();
     return buffer.bytes.data();
   case eTypeBytes:
     return buffer.bytes.data();
