@@ -91,9 +91,12 @@ TEST(InstSizes, INLINEASM_BR) {
   std::unique_ptr<TargetMachine> TM = createTargetMachine();
   std::unique_ptr<LoongArchInstrInfo> II = createInstrInfo(TM.get());
 
+  // The asm falls through to its default destination, which has to follow it.
   runChecks(TM.get(), II.get(), "",
             // clang-format off
-            "  INLINEASM_BR &nop, sideeffect attdialect, imm, %jump-table.0\n",
+            "  INLINEASM_BR &nop, sideeffect attdialect, imm, %jump-table.0\n"
+            "\n"
+            "  bb.1:\n",
             // clang-format on
             [](LoongArchInstrInfo &II, MachineFunction &MF) {
               auto I = MF.begin()->begin();
