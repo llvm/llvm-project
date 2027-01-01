@@ -733,18 +733,11 @@ define void @affine_phis_constant_offset(ptr addrspace(1) %out, i32 %n) {
 ; GCN-NEXT:  [[ENTRY:.*]]:
 ; GCN-NEXT:    br label %[[LOOP:.*]]
 ; GCN:       [[LOOP]]:
-; GCN-NEXT:    [[TMP0:%.*]] = phi <2 x i32> [ <i32 0, i32 1>, %[[ENTRY]] ], [ [[TMP4:%.*]], %[[LOOP]] ]
-; GCN-NEXT:    [[TMP1:%.*]] = sitofp <2 x i32> [[TMP0]] to <2 x float>
-; GCN-NEXT:    [[F0:%.*]] = extractelement <2 x float> [[TMP1]], i64 0
-; GCN-NEXT:    [[E0:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[F0]])
-; GCN-NEXT:    [[F1:%.*]] = extractelement <2 x float> [[TMP1]], i64 1
-; GCN-NEXT:    [[E1:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[F1]])
-; GCN-NEXT:    [[P1:%.*]] = getelementptr float, ptr addrspace(1) [[OUT]], i32 1
-; GCN-NEXT:    store float [[E0]], ptr addrspace(1) [[OUT]], align 4
-; GCN-NEXT:    store float [[E1]], ptr addrspace(1) [[P1]], align 4
-; GCN-NEXT:    [[TMP4]] = add <2 x i32> [[TMP0]], splat (i32 64)
-; GCN-NEXT:    [[N0:%.*]] = extractelement <2 x i32> [[TMP4]], i64 0
-; GCN-NEXT:    [[C:%.*]] = icmp slt i32 [[N0]], [[N]]
+; GCN-NEXT:    [[TMP0:%.*]] = phi <2 x i32> [ <i32 0, i32 1>, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
+; GCN-NEXT:    store <2 x i32> [[TMP0]], ptr addrspace(1) [[OUT]], align 4
+; GCN-NEXT:    [[TMP1]] = add <2 x i32> [[TMP0]], splat (i32 64)
+; GCN-NEXT:    [[TMP2:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
+; GCN-NEXT:    [[C:%.*]] = icmp slt i32 [[TMP2]], [[N]]
 ; GCN-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; GCN:       [[EXIT]]:
 ; GCN-NEXT:    ret void
@@ -754,13 +747,9 @@ entry:
 loop:
   %i0 = phi i32 [ 0, %entry ], [ %n0, %loop ]
   %i1 = phi i32 [ 1, %entry ], [ %n1, %loop ]
-  %f0 = sitofp i32 %i0 to float
-  %f1 = sitofp i32 %i1 to float
-  %e0 = call float @llvm.amdgcn.exp2.f32(float %f0)
-  %e1 = call float @llvm.amdgcn.exp2.f32(float %f1)
-  %p1 = getelementptr float, ptr addrspace(1) %out, i32 1
-  store float %e0, ptr addrspace(1) %out
-  store float %e1, ptr addrspace(1) %p1
+  %p1 = getelementptr i32, ptr addrspace(1) %out, i32 1
+  store i32 %i0, ptr addrspace(1) %out
+  store i32 %i1, ptr addrspace(1) %p1
   %n0 = add i32 %i0, 64
   %n1 = add i32 %i1, 64
   %c = icmp slt i32 %n0, %n
@@ -822,18 +811,11 @@ define void @affine_phis_unknown_offset(ptr addrspace(1) %out, i32 %n, i32 %s0, 
 ; GCN-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> [[TMP0]], i32 [[S1]], i64 1
 ; GCN-NEXT:    br label %[[LOOP:.*]]
 ; GCN:       [[LOOP]]:
-; GCN-NEXT:    [[TMP2:%.*]] = phi <2 x i32> [ [[TMP1]], %[[ENTRY]] ], [ [[TMP6:%.*]], %[[LOOP]] ]
-; GCN-NEXT:    [[TMP3:%.*]] = sitofp <2 x i32> [[TMP2]] to <2 x float>
-; GCN-NEXT:    [[TMP4:%.*]] = extractelement <2 x float> [[TMP3]], i64 0
-; GCN-NEXT:    [[E0:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[TMP4]])
-; GCN-NEXT:    [[TMP5:%.*]] = extractelement <2 x float> [[TMP3]], i64 1
-; GCN-NEXT:    [[E1:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[TMP5]])
-; GCN-NEXT:    [[P1:%.*]] = getelementptr float, ptr addrspace(1) [[OUT]], i32 1
-; GCN-NEXT:    store float [[E0]], ptr addrspace(1) [[OUT]], align 4
-; GCN-NEXT:    store float [[E1]], ptr addrspace(1) [[P1]], align 4
-; GCN-NEXT:    [[TMP6]] = add <2 x i32> [[TMP2]], splat (i32 64)
-; GCN-NEXT:    [[TMP7:%.*]] = extractelement <2 x i32> [[TMP6]], i64 0
-; GCN-NEXT:    [[C:%.*]] = icmp slt i32 [[TMP7]], [[N]]
+; GCN-NEXT:    [[TMP2:%.*]] = phi <2 x i32> [ [[TMP1]], %[[ENTRY]] ], [ [[TMP3:%.*]], %[[LOOP]] ]
+; GCN-NEXT:    store <2 x i32> [[TMP2]], ptr addrspace(1) [[OUT]], align 4
+; GCN-NEXT:    [[TMP3]] = add <2 x i32> [[TMP2]], splat (i32 64)
+; GCN-NEXT:    [[TMP4:%.*]] = extractelement <2 x i32> [[TMP3]], i64 0
+; GCN-NEXT:    [[C:%.*]] = icmp slt i32 [[TMP4]], [[N]]
 ; GCN-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; GCN:       [[EXIT]]:
 ; GCN-NEXT:    ret void
@@ -843,13 +825,87 @@ entry:
 loop:
   %i0 = phi i32 [ %s0, %entry ], [ %n0, %loop ]
   %i1 = phi i32 [ %s1, %entry ], [ %n1, %loop ]
-  %f0 = sitofp i32 %i0 to float
-  %f1 = sitofp i32 %i1 to float
-  %e0 = call float @llvm.amdgcn.exp2.f32(float %f0)
-  %e1 = call float @llvm.amdgcn.exp2.f32(float %f1)
-  %p1 = getelementptr float, ptr addrspace(1) %out, i32 1
-  store float %e0, ptr addrspace(1) %out
-  store float %e1, ptr addrspace(1) %p1
+  %p1 = getelementptr i32, ptr addrspace(1) %out, i32 1
+  store i32 %i0, ptr addrspace(1) %out
+  store i32 %i1, ptr addrspace(1) %p1
+  %n0 = add i32 %i0, 64
+  %n1 = add i32 %i1, 64
+  %c = icmp slt i32 %n0, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  ret void
+}
+
+; Non-innermost loop: LSR skips outer loops, so no benefit is lost.
+define void @affine_phis_outer_loop(ptr addrspace(1) %out, i32 %n, i32 %m) {
+; GCN-LABEL: define void @affine_phis_outer_loop(
+; GCN-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]], i32 [[M:%.*]]) {
+; GCN-NEXT:  [[ENTRY:.*]]:
+; GCN-NEXT:    br label %[[OUTER:.*]]
+; GCN:       [[OUTER]]:
+; GCN-NEXT:    [[TMP0:%.*]] = phi <2 x i32> [ <i32 0, i32 1>, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[OUTER_LATCH:.*]] ]
+; GCN-NEXT:    br label %[[INNER:.*]]
+; GCN:       [[INNER]]:
+; GCN-NEXT:    [[J:%.*]] = phi i32 [ 0, %[[OUTER]] ], [ [[JN:%.*]], %[[INNER]] ]
+; GCN-NEXT:    [[JN]] = add i32 [[J]], 1
+; GCN-NEXT:    [[IC:%.*]] = icmp slt i32 [[JN]], [[M]]
+; GCN-NEXT:    br i1 [[IC]], label %[[INNER]], label %[[OUTER_LATCH]]
+; GCN:       [[OUTER_LATCH]]:
+; GCN-NEXT:    store <2 x i32> [[TMP0]], ptr addrspace(1) [[OUT]], align 4
+; GCN-NEXT:    [[TMP1]] = add <2 x i32> [[TMP0]], splat (i32 64)
+; GCN-NEXT:    [[TMP2:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
+; GCN-NEXT:    [[OC:%.*]] = icmp slt i32 [[TMP2]], [[N]]
+; GCN-NEXT:    br i1 [[OC]], label %[[OUTER]], label %[[EXIT:.*]]
+; GCN:       [[EXIT]]:
+; GCN-NEXT:    ret void
+;
+entry:
+  br label %outer
+outer:
+  %i0 = phi i32 [ 0, %entry ], [ %n0, %outer.latch ]
+  %i1 = phi i32 [ 1, %entry ], [ %n1, %outer.latch ]
+  br label %inner
+inner:
+  %j = phi i32 [ 0, %outer ], [ %jn, %inner ]
+  %jn = add i32 %j, 1
+  %ic = icmp slt i32 %jn, %m
+  br i1 %ic, label %inner, label %outer.latch
+outer.latch:
+  %p1 = getelementptr i32, ptr addrspace(1) %out, i32 1
+  store i32 %i0, ptr addrspace(1) %out
+  store i32 %i1, ptr addrspace(1) %p1
+  %n0 = add i32 %i0, 64
+  %n1 = add i32 %i1, 64
+  %oc = icmp slt i32 %n0, %n
+  br i1 %oc, label %outer, label %exit
+exit:
+  ret void
+}
+
+; Distinct PHIs with identical recurrence (offset 0) still lose LSR benefit.
+define void @affine_phis_zero_offset(ptr addrspace(1) %out, i32 %n) {
+; GCN-LABEL: define void @affine_phis_zero_offset(
+; GCN-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]]) {
+; GCN-NEXT:  [[ENTRY:.*]]:
+; GCN-NEXT:    br label %[[LOOP:.*]]
+; GCN:       [[LOOP]]:
+; GCN-NEXT:    [[TMP0:%.*]] = phi <2 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
+; GCN-NEXT:    store <2 x i32> [[TMP0]], ptr addrspace(1) [[OUT]], align 4
+; GCN-NEXT:    [[TMP1]] = add <2 x i32> [[TMP0]], splat (i32 64)
+; GCN-NEXT:    [[TMP2:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
+; GCN-NEXT:    [[C:%.*]] = icmp slt i32 [[TMP2]], [[N]]
+; GCN-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; GCN:       [[EXIT]]:
+; GCN-NEXT:    ret void
+;
+entry:
+  br label %loop
+loop:
+  %i0 = phi i32 [ 0, %entry ], [ %n0, %loop ]
+  %i1 = phi i32 [ 0, %entry ], [ %n1, %loop ]
+  %p1 = getelementptr i32, ptr addrspace(1) %out, i32 1
+  store i32 %i0, ptr addrspace(1) %out
+  store i32 %i1, ptr addrspace(1) %p1
   %n0 = add i32 %i0, 64
   %n1 = add i32 %i1, 64
   %c = icmp slt i32 %n0, %n
