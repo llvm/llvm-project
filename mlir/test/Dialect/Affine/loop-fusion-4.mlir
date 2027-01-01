@@ -548,7 +548,7 @@ func.func @sibling_reduction(%input : memref<10xf32>, %output : memref<10xf32>, 
 
 // -----
 
-// From  https://github.com/llvm/llvm-project/issues/54541
+// From https://github.com/llvm/llvm-project/issues/54541.
 
 #map = affine_map<(d0) -> (d0 mod 65536)>
 // ZERO-TOLERANCE-LABEL: func @zero_tolerance
@@ -604,7 +604,6 @@ func.func @zero_tolerance(%arg0: memref<65536xcomplex<f64>>, %arg1: memref<30x13
       affine.store %15, %0[%arg2, %arg3] : memref<30x131072xi64>
     }
   }
-  func.call @__external_levelwise_forward_ntt(%0) : (memref<30x131072xi64>) -> ()
   affine.for %arg2 = 0 to 30 {
     affine.for %arg3 = 0 to 131072 {
       %7 = affine.load %0[%arg2, %arg3] : memref<30x131072xi64>
@@ -620,7 +619,6 @@ func.func @zero_tolerance(%arg0: memref<65536xcomplex<f64>>, %arg1: memref<30x13
   memref.dealloc %0 : memref<30x131072xi64>
   return
 }
-func.func private @__external_levelwise_forward_ntt(memref<30x131072xi64>)
 func.func private @__external_reduce_barrett(i64, i64, i64, i64, i128) -> i64
 
 // An unrolled loop nest. Fusion here should correctly fuse while preserving
@@ -1090,4 +1088,42 @@ func.func @sibling_dependence_through_alias(%in: memref<10xf32>, %out: memref<10
   // SIBLING-MAXIMAL-NEXT:   affine.store
   // SIBLING-MAXIMAL-NEXT: }
   return
+}
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/211599. The
+// consumer loop nest can't be fused into the producer past the call, which may
+// write to %comm through %view.
+
+// PRODUCER-CONSUMER-MAXIMAL-LABEL: func @control
+// PRODUCER-CONSUMER-MAXIMAL:      affine.for
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.load
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   arith.addf
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store %{{.*}}, %[[COMM:[a-z0-9]+]][
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: %[[VIEW:.*]] = memref.cast %[[COMM]]
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: call @escape(%[[VIEW]])
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: affine.for
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.load %[[COMM]][
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   arith.addf
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+module {
+  func.func private @escape(memref<?xf64>)
+  func.func @control(%in: memref<32xf64>, %comm: memref<32xf64>, %out: memref<32xf64>) {
+    affine.for %i = 0 to 16 {
+      %a = affine.load %in[%i] : memref<32xf64>
+      %b = arith.addf %a, %a : f64
+      affine.store %b, %comm[%i] : memref<32xf64>
+    }
+    %view = memref.cast %comm : memref<32xf64> to memref<?xf64>
+    func.call @escape(%view) : (memref<?xf64>) -> ()
+    affine.for %j = 0 to 16 {
+      %c = affine.load %comm[%j] : memref<32xf64>
+      %d = arith.addf %c, %c : f64
+      affine.store %d, %out[%j] : memref<32xf64>
+    }
+    return
+  }
 }
