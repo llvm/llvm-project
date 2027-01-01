@@ -1,8 +1,12 @@
 # REQUIRES: x86
-# RUN: yaml2obj %s -o %t.o
-# RUN: not %lld -o %t %t.o 2>&1 | FileCheck %s -DFILE=%t.o
+# RUN: yaml2obj %s -o %t.o && cp %t.o %t2.o && cp %t.o %t3.o && cp %t.o %t4.o
+# RUN: not %lld -o %t %t.o %t2.o %t3.o %t4.o 2>&1 | FileCheck %s -DFILE=%t
 #
-# CHECK: error: UNSIGNED relocation has invalid width of 2 bytes at offset 1 of __TEXT,__text in [[FILE]]
+## Relocations are parsed in parallel. The errors are reported in file order.
+# CHECK:      error: UNSIGNED relocation has invalid width of 2 bytes at offset 1 of __TEXT,__text in [[FILE]].o
+# CHECK-NEXT: error: UNSIGNED relocation has invalid width of 2 bytes at offset 1 of __TEXT,__text in [[FILE]]2.o
+# CHECK-NEXT: error: UNSIGNED relocation has invalid width of 2 bytes at offset 1 of __TEXT,__text in [[FILE]]3.o
+# CHECK-NEXT: error: UNSIGNED relocation has invalid width of 2 bytes at offset 1 of __TEXT,__text in [[FILE]]4.o
 
 !mach-o
 IsLittleEndian:  true

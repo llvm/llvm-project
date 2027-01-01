@@ -25,7 +25,7 @@ void parallelForEachFineGrained(Range &&range, Fn fn) {
 
 // Like parallelForFineGrained, but run up to numShards workers and pass the
 // worker's shard index, which is less than numShards, as the first argument for
-// fn.
+// fn. Diagnostics from fn are reported in index order after the loop.
 void parallelForSharded(size_t numShards, size_t end,
                         llvm::function_ref<void(size_t, size_t)> fn);
 } // namespace lld
