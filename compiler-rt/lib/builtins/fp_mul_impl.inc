@@ -29,12 +29,9 @@ static __inline fp_t __mulXf3__(fp_t a, fp_t b) {
     const rep_t aAbs = toRep(a) & absMask;
     const rep_t bAbs = toRep(b) & absMask;
 
-    // NaN * anything = qNaN
-    if (aAbs > infRep)
-      return fromRep(toRep(a) | quietBit);
-    // anything * NaN = qNaN
-    if (bAbs > infRep)
-      return fromRep(toRep(b) | quietBit);
+    // NaN * anything = qNaN, anything * NaN = qNaN
+    if (aAbs > infRep || bAbs > infRep)
+      return fromRep(nanResult(toRep(a), toRep(b)));
 
     if (aAbs == infRep) {
       // infinity * non-zero = +/- infinity
