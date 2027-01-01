@@ -370,60 +370,60 @@ define void @interleave_intrinsic_128_i8(<16 x i8> %v0, <16 x i8> %v1, <16 x i8>
 define void @interleave_intrinsic_256_i8(<32 x i8> %v0, <32 x i8> %v1, <32 x i8> %v2, <32 x i8> %v3, <32 x i8> %v4, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_i8:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    mov v23.16b, v6.16b
-; NEON-NEXT:    mov v19.16b, v7.16b
+; NEON-NEXT:    mov v19.16b, v6.16b
+; NEON-NEXT:    mov v23.16b, v7.16b
 ; NEON-NEXT:    adrp x8, .LCPI2_0
-; NEON-NEXT:    mov v22.16b, v4.16b
-; NEON-NEXT:    mov v18.16b, v5.16b
+; NEON-NEXT:    mov v18.16b, v4.16b
+; NEON-NEXT:    mov v22.16b, v5.16b
 ; NEON-NEXT:    adrp x9, .LCPI2_3
-; NEON-NEXT:    mov v21.16b, v2.16b
+; NEON-NEXT:    mov v17.16b, v2.16b
 ; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI2_0]
 ; NEON-NEXT:    adrp x8, .LCPI2_2
-; NEON-NEXT:    mov v17.16b, v3.16b
+; NEON-NEXT:    mov v21.16b, v3.16b
 ; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI2_2]
 ; NEON-NEXT:    adrp x8, .LCPI2_8
 ; NEON-NEXT:    ldr q4, [x9, :lo12:.LCPI2_3]
 ; NEON-NEXT:    adrp x9, .LCPI2_4
 ; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI2_8]
 ; NEON-NEXT:    adrp x8, .LCPI2_6
-; NEON-NEXT:    mov v16.16b, v1.16b
-; NEON-NEXT:    mov v20.16b, v0.16b
+; NEON-NEXT:    mov v20.16b, v1.16b
+; NEON-NEXT:    mov v16.16b, v0.16b
 ; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI2_6]
 ; NEON-NEXT:    adrp x8, .LCPI2_7
 ; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI2_4]
 ; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI2_7]
 ; NEON-NEXT:    adrp x8, .LCPI2_9
-; NEON-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v5.16b
-; NEON-NEXT:    tbl v25.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
+; NEON-NEXT:    tbl v24.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v5.16b
+; NEON-NEXT:    tbl v25.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v6.16b
 ; NEON-NEXT:    ldr q28, [x8, :lo12:.LCPI2_9]
-; NEON-NEXT:    tbl v29.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v29.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v1.16b
 ; NEON-NEXT:    adrp x8, .LCPI2_5
-; NEON-NEXT:    tbl v30.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
-; NEON-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
-; NEON-NEXT:    tbl v0.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v5.16b
-; NEON-NEXT:    tbl v6.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v6.16b
-; NEON-NEXT:    tbl v1.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v1.16b
-; NEON-NEXT:    tbl v3.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v3.16b
-; NEON-NEXT:    tbl v2.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v2.16b
+; NEON-NEXT:    tbl v30.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v2.16b
+; NEON-NEXT:    tbl v20.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v3.16b
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v5.16b
+; NEON-NEXT:    tbl v6.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v3.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
 ; NEON-NEXT:    ldp q27, q26, [sp]
-; NEON-NEXT:    ldr q17, [x8, :lo12:.LCPI2_5]
+; NEON-NEXT:    ldr q21, [x8, :lo12:.LCPI2_5]
 ; NEON-NEXT:    adrp x8, .LCPI2_1
 ; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI2_1]
 ; NEON-NEXT:    tbx v24.16b, { v26.16b }, v28.16b
 ; NEON-NEXT:    tbx v25.16b, { v26.16b }, v7.16b
-; NEON-NEXT:    tbx v29.16b, { v26.16b }, v17.16b
-; NEON-NEXT:    tbx v16.16b, { v26.16b }, v4.16b
+; NEON-NEXT:    tbx v29.16b, { v26.16b }, v21.16b
+; NEON-NEXT:    tbx v20.16b, { v26.16b }, v4.16b
 ; NEON-NEXT:    tbx v30.16b, { v26.16b }, v5.16b
 ; NEON-NEXT:    tbx v0.16b, { v27.16b }, v28.16b
 ; NEON-NEXT:    tbx v6.16b, { v27.16b }, v7.16b
-; NEON-NEXT:    tbx v1.16b, { v27.16b }, v17.16b
+; NEON-NEXT:    tbx v1.16b, { v27.16b }, v21.16b
 ; NEON-NEXT:    tbx v3.16b, { v27.16b }, v4.16b
 ; NEON-NEXT:    tbx v2.16b, { v27.16b }, v5.16b
 ; NEON-NEXT:    stp q25, q24, [x0, #128]
 ; NEON-NEXT:    stp q0, q30, [x0, #64]
 ; NEON-NEXT:    stp q1, q6, [x0, #32]
 ; NEON-NEXT:    stp q2, q3, [x0]
-; NEON-NEXT:    stp q16, q29, [x0, #96]
+; NEON-NEXT:    stp q20, q29, [x0, #96]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_256_i8:
@@ -1053,60 +1053,60 @@ define void @interleave_intrinsic_128_i16(<8 x i16> %v0, <8 x i16> %v1, <8 x i16
 define void @interleave_intrinsic_256_i16(<16 x i16> %v0, <16 x i16> %v1, <16 x i16> %v2, <16 x i16> %v3, <16 x i16> %v4, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_i16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    mov v23.16b, v6.16b
-; NEON-NEXT:    mov v19.16b, v7.16b
+; NEON-NEXT:    mov v19.16b, v6.16b
+; NEON-NEXT:    mov v23.16b, v7.16b
 ; NEON-NEXT:    adrp x8, .LCPI5_0
-; NEON-NEXT:    mov v22.16b, v4.16b
-; NEON-NEXT:    mov v18.16b, v5.16b
+; NEON-NEXT:    mov v18.16b, v4.16b
+; NEON-NEXT:    mov v22.16b, v5.16b
 ; NEON-NEXT:    adrp x9, .LCPI5_3
-; NEON-NEXT:    mov v21.16b, v2.16b
+; NEON-NEXT:    mov v17.16b, v2.16b
 ; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI5_0]
 ; NEON-NEXT:    adrp x8, .LCPI5_2
-; NEON-NEXT:    mov v17.16b, v3.16b
+; NEON-NEXT:    mov v21.16b, v3.16b
 ; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI5_2]
 ; NEON-NEXT:    adrp x8, .LCPI5_8
 ; NEON-NEXT:    ldr q4, [x9, :lo12:.LCPI5_3]
 ; NEON-NEXT:    adrp x9, .LCPI5_4
 ; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI5_8]
 ; NEON-NEXT:    adrp x8, .LCPI5_6
-; NEON-NEXT:    mov v16.16b, v1.16b
-; NEON-NEXT:    mov v20.16b, v0.16b
+; NEON-NEXT:    mov v20.16b, v1.16b
+; NEON-NEXT:    mov v16.16b, v0.16b
 ; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI5_6]
 ; NEON-NEXT:    adrp x8, .LCPI5_7
 ; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI5_4]
 ; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI5_7]
 ; NEON-NEXT:    adrp x8, .LCPI5_9
-; NEON-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v5.16b
-; NEON-NEXT:    tbl v25.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
+; NEON-NEXT:    tbl v24.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v5.16b
+; NEON-NEXT:    tbl v25.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v6.16b
 ; NEON-NEXT:    ldr q28, [x8, :lo12:.LCPI5_9]
-; NEON-NEXT:    tbl v29.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v29.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v1.16b
 ; NEON-NEXT:    adrp x8, .LCPI5_5
-; NEON-NEXT:    tbl v30.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
-; NEON-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
-; NEON-NEXT:    tbl v0.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v5.16b
-; NEON-NEXT:    tbl v6.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v6.16b
-; NEON-NEXT:    tbl v1.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v1.16b
-; NEON-NEXT:    tbl v3.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v3.16b
-; NEON-NEXT:    tbl v2.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v2.16b
+; NEON-NEXT:    tbl v30.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v2.16b
+; NEON-NEXT:    tbl v20.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v3.16b
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v5.16b
+; NEON-NEXT:    tbl v6.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v3.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
 ; NEON-NEXT:    ldp q27, q26, [sp]
-; NEON-NEXT:    ldr q17, [x8, :lo12:.LCPI5_5]
+; NEON-NEXT:    ldr q21, [x8, :lo12:.LCPI5_5]
 ; NEON-NEXT:    adrp x8, .LCPI5_1
 ; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI5_1]
 ; NEON-NEXT:    tbx v24.16b, { v26.16b }, v28.16b
 ; NEON-NEXT:    tbx v25.16b, { v26.16b }, v7.16b
-; NEON-NEXT:    tbx v29.16b, { v26.16b }, v17.16b
-; NEON-NEXT:    tbx v16.16b, { v26.16b }, v4.16b
+; NEON-NEXT:    tbx v29.16b, { v26.16b }, v21.16b
+; NEON-NEXT:    tbx v20.16b, { v26.16b }, v4.16b
 ; NEON-NEXT:    tbx v30.16b, { v26.16b }, v5.16b
 ; NEON-NEXT:    tbx v0.16b, { v27.16b }, v28.16b
 ; NEON-NEXT:    tbx v6.16b, { v27.16b }, v7.16b
-; NEON-NEXT:    tbx v1.16b, { v27.16b }, v17.16b
+; NEON-NEXT:    tbx v1.16b, { v27.16b }, v21.16b
 ; NEON-NEXT:    tbx v3.16b, { v27.16b }, v4.16b
 ; NEON-NEXT:    tbx v2.16b, { v27.16b }, v5.16b
 ; NEON-NEXT:    stp q25, q24, [x0, #128]
 ; NEON-NEXT:    stp q0, q30, [x0, #64]
 ; NEON-NEXT:    stp q1, q6, [x0, #32]
 ; NEON-NEXT:    stp q2, q3, [x0]
-; NEON-NEXT:    stp q16, q29, [x0, #96]
+; NEON-NEXT:    stp q20, q29, [x0, #96]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_256_i16:
@@ -1753,60 +1753,60 @@ define void @interleave_intrinsic_128_bf16(<8 x bfloat> %v0, <8 x bfloat> %v1, <
 define void @interleave_intrinsic_256_f16(<16 x half> %v0, <16 x half> %v1, <16 x half> %v2, <16 x half> %v3, <16 x half> %v4, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_f16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    mov v23.16b, v6.16b
-; NEON-NEXT:    mov v19.16b, v7.16b
+; NEON-NEXT:    mov v19.16b, v6.16b
+; NEON-NEXT:    mov v23.16b, v7.16b
 ; NEON-NEXT:    adrp x8, .LCPI10_0
-; NEON-NEXT:    mov v22.16b, v4.16b
-; NEON-NEXT:    mov v18.16b, v5.16b
+; NEON-NEXT:    mov v18.16b, v4.16b
+; NEON-NEXT:    mov v22.16b, v5.16b
 ; NEON-NEXT:    adrp x9, .LCPI10_3
-; NEON-NEXT:    mov v21.16b, v2.16b
+; NEON-NEXT:    mov v17.16b, v2.16b
 ; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI10_0]
 ; NEON-NEXT:    adrp x8, .LCPI10_2
-; NEON-NEXT:    mov v17.16b, v3.16b
+; NEON-NEXT:    mov v21.16b, v3.16b
 ; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI10_2]
 ; NEON-NEXT:    adrp x8, .LCPI10_8
 ; NEON-NEXT:    ldr q4, [x9, :lo12:.LCPI10_3]
 ; NEON-NEXT:    adrp x9, .LCPI10_4
 ; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI10_8]
 ; NEON-NEXT:    adrp x8, .LCPI10_6
-; NEON-NEXT:    mov v16.16b, v1.16b
-; NEON-NEXT:    mov v20.16b, v0.16b
+; NEON-NEXT:    mov v20.16b, v1.16b
+; NEON-NEXT:    mov v16.16b, v0.16b
 ; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI10_6]
 ; NEON-NEXT:    adrp x8, .LCPI10_7
 ; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI10_4]
 ; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI10_7]
 ; NEON-NEXT:    adrp x8, .LCPI10_9
-; NEON-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v5.16b
-; NEON-NEXT:    tbl v25.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
+; NEON-NEXT:    tbl v24.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v5.16b
+; NEON-NEXT:    tbl v25.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v6.16b
 ; NEON-NEXT:    ldr q28, [x8, :lo12:.LCPI10_9]
-; NEON-NEXT:    tbl v29.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v29.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v1.16b
 ; NEON-NEXT:    adrp x8, .LCPI10_5
-; NEON-NEXT:    tbl v30.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
-; NEON-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
-; NEON-NEXT:    tbl v0.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v5.16b
-; NEON-NEXT:    tbl v6.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v6.16b
-; NEON-NEXT:    tbl v1.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v1.16b
-; NEON-NEXT:    tbl v3.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v3.16b
-; NEON-NEXT:    tbl v2.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v2.16b
+; NEON-NEXT:    tbl v30.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v2.16b
+; NEON-NEXT:    tbl v20.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v3.16b
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v5.16b
+; NEON-NEXT:    tbl v6.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v3.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
 ; NEON-NEXT:    ldp q27, q26, [sp]
-; NEON-NEXT:    ldr q17, [x8, :lo12:.LCPI10_5]
+; NEON-NEXT:    ldr q21, [x8, :lo12:.LCPI10_5]
 ; NEON-NEXT:    adrp x8, .LCPI10_1
 ; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI10_1]
 ; NEON-NEXT:    tbx v24.16b, { v26.16b }, v28.16b
 ; NEON-NEXT:    tbx v25.16b, { v26.16b }, v7.16b
-; NEON-NEXT:    tbx v29.16b, { v26.16b }, v17.16b
-; NEON-NEXT:    tbx v16.16b, { v26.16b }, v4.16b
+; NEON-NEXT:    tbx v29.16b, { v26.16b }, v21.16b
+; NEON-NEXT:    tbx v20.16b, { v26.16b }, v4.16b
 ; NEON-NEXT:    tbx v30.16b, { v26.16b }, v5.16b
 ; NEON-NEXT:    tbx v0.16b, { v27.16b }, v28.16b
 ; NEON-NEXT:    tbx v6.16b, { v27.16b }, v7.16b
-; NEON-NEXT:    tbx v1.16b, { v27.16b }, v17.16b
+; NEON-NEXT:    tbx v1.16b, { v27.16b }, v21.16b
 ; NEON-NEXT:    tbx v3.16b, { v27.16b }, v4.16b
 ; NEON-NEXT:    tbx v2.16b, { v27.16b }, v5.16b
 ; NEON-NEXT:    stp q25, q24, [x0, #128]
 ; NEON-NEXT:    stp q0, q30, [x0, #64]
 ; NEON-NEXT:    stp q1, q6, [x0, #32]
 ; NEON-NEXT:    stp q2, q3, [x0]
-; NEON-NEXT:    stp q16, q29, [x0, #96]
+; NEON-NEXT:    stp q20, q29, [x0, #96]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_256_f16:
@@ -2027,60 +2027,60 @@ define void @interleave_intrinsic_256_f16(<16 x half> %v0, <16 x half> %v1, <16 
 define void @interleave_intrinsic_256_bf16(<16 x bfloat> %v0, <16 x bfloat> %v1, <16 x bfloat> %v2, <16 x bfloat> %v3, <16 x bfloat> %v4, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_256_bf16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    mov v23.16b, v6.16b
-; NEON-NEXT:    mov v19.16b, v7.16b
+; NEON-NEXT:    mov v19.16b, v6.16b
+; NEON-NEXT:    mov v23.16b, v7.16b
 ; NEON-NEXT:    adrp x8, .LCPI11_0
-; NEON-NEXT:    mov v22.16b, v4.16b
-; NEON-NEXT:    mov v18.16b, v5.16b
+; NEON-NEXT:    mov v18.16b, v4.16b
+; NEON-NEXT:    mov v22.16b, v5.16b
 ; NEON-NEXT:    adrp x9, .LCPI11_3
-; NEON-NEXT:    mov v21.16b, v2.16b
+; NEON-NEXT:    mov v17.16b, v2.16b
 ; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI11_0]
 ; NEON-NEXT:    adrp x8, .LCPI11_2
-; NEON-NEXT:    mov v17.16b, v3.16b
+; NEON-NEXT:    mov v21.16b, v3.16b
 ; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI11_2]
 ; NEON-NEXT:    adrp x8, .LCPI11_8
 ; NEON-NEXT:    ldr q4, [x9, :lo12:.LCPI11_3]
 ; NEON-NEXT:    adrp x9, .LCPI11_4
 ; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI11_8]
 ; NEON-NEXT:    adrp x8, .LCPI11_6
-; NEON-NEXT:    mov v16.16b, v1.16b
-; NEON-NEXT:    mov v20.16b, v0.16b
+; NEON-NEXT:    mov v20.16b, v1.16b
+; NEON-NEXT:    mov v16.16b, v0.16b
 ; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI11_6]
 ; NEON-NEXT:    adrp x8, .LCPI11_7
 ; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI11_4]
 ; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI11_7]
 ; NEON-NEXT:    adrp x8, .LCPI11_9
-; NEON-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v5.16b
-; NEON-NEXT:    tbl v25.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
+; NEON-NEXT:    tbl v24.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v5.16b
+; NEON-NEXT:    tbl v25.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v6.16b
 ; NEON-NEXT:    ldr q28, [x8, :lo12:.LCPI11_9]
-; NEON-NEXT:    tbl v29.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v29.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v1.16b
 ; NEON-NEXT:    adrp x8, .LCPI11_5
-; NEON-NEXT:    tbl v30.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
-; NEON-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
-; NEON-NEXT:    tbl v0.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v5.16b
-; NEON-NEXT:    tbl v6.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v6.16b
-; NEON-NEXT:    tbl v1.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v1.16b
-; NEON-NEXT:    tbl v3.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v3.16b
-; NEON-NEXT:    tbl v2.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v2.16b
+; NEON-NEXT:    tbl v30.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v2.16b
+; NEON-NEXT:    tbl v20.16b, { v20.16b, v21.16b, v22.16b, v23.16b }, v3.16b
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v5.16b
+; NEON-NEXT:    tbl v6.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v3.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
 ; NEON-NEXT:    ldp q27, q26, [sp]
-; NEON-NEXT:    ldr q17, [x8, :lo12:.LCPI11_5]
+; NEON-NEXT:    ldr q21, [x8, :lo12:.LCPI11_5]
 ; NEON-NEXT:    adrp x8, .LCPI11_1
 ; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI11_1]
 ; NEON-NEXT:    tbx v24.16b, { v26.16b }, v28.16b
 ; NEON-NEXT:    tbx v25.16b, { v26.16b }, v7.16b
-; NEON-NEXT:    tbx v29.16b, { v26.16b }, v17.16b
-; NEON-NEXT:    tbx v16.16b, { v26.16b }, v4.16b
+; NEON-NEXT:    tbx v29.16b, { v26.16b }, v21.16b
+; NEON-NEXT:    tbx v20.16b, { v26.16b }, v4.16b
 ; NEON-NEXT:    tbx v30.16b, { v26.16b }, v5.16b
 ; NEON-NEXT:    tbx v0.16b, { v27.16b }, v28.16b
 ; NEON-NEXT:    tbx v6.16b, { v27.16b }, v7.16b
-; NEON-NEXT:    tbx v1.16b, { v27.16b }, v17.16b
+; NEON-NEXT:    tbx v1.16b, { v27.16b }, v21.16b
 ; NEON-NEXT:    tbx v3.16b, { v27.16b }, v4.16b
 ; NEON-NEXT:    tbx v2.16b, { v27.16b }, v5.16b
 ; NEON-NEXT:    stp q25, q24, [x0, #128]
 ; NEON-NEXT:    stp q0, q30, [x0, #64]
 ; NEON-NEXT:    stp q1, q6, [x0, #32]
 ; NEON-NEXT:    stp q2, q3, [x0]
-; NEON-NEXT:    stp q16, q29, [x0, #96]
+; NEON-NEXT:    stp q20, q29, [x0, #96]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_256_bf16:
@@ -3333,22 +3333,22 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_i8:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    adrp x8, .LCPI24_0
-; NEON-NEXT:    ldp q3, q4, [x0, #48]
-; NEON-NEXT:    ldp q19, q5, [x0, #128]
-; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI24_0]
+; NEON-NEXT:    ldp q3, q16, [x0, #48]
+; NEON-NEXT:    ldp q7, q17, [x0, #128]
+; NEON-NEXT:    ldr q18, [x8, :lo12:.LCPI24_0]
 ; NEON-NEXT:    ldp q1, q2, [x0, #16]
 ; NEON-NEXT:    adrp x8, .LCPI24_8
-; NEON-NEXT:    ldp q17, q18, [x0, #96]
-; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI24_8]
+; NEON-NEXT:    ldp q5, q6, [x0, #96]
+; NEON-NEXT:    ldr q19, [x8, :lo12:.LCPI24_8]
 ; NEON-NEXT:    adrp x8, .LCPI24_2
 ; NEON-NEXT:    ldr q0, [x0]
-; NEON-NEXT:    ldr q16, [x0, #80]
+; NEON-NEXT:    ldr q4, [x0, #80]
 ; NEON-NEXT:    ldr q20, [x8, :lo12:.LCPI24_2]
 ; NEON-NEXT:    adrp x8, .LCPI24_6
 ; NEON-NEXT:    ldr q21, [x8, :lo12:.LCPI24_6]
 ; NEON-NEXT:    adrp x8, .LCPI24_4
-; NEON-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
-; NEON-NEXT:    tbl v7.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v7.16b
+; NEON-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; NEON-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
 ; NEON-NEXT:    ldr q23, [x8, :lo12:.LCPI24_4]
 ; NEON-NEXT:    adrp x8, .LCPI24_9
 ; NEON-NEXT:    ldr q24, [x8, :lo12:.LCPI24_9]
@@ -3356,33 +3356,33 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; NEON-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
 ; NEON-NEXT:    ldr q26, [x8, :lo12:.LCPI24_5]
 ; NEON-NEXT:    adrp x8, .LCPI24_7
-; NEON-NEXT:    tbl v21.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v21.16b
+; NEON-NEXT:    tbl v21.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
 ; NEON-NEXT:    ldr q27, [x8, :lo12:.LCPI24_7]
 ; NEON-NEXT:    tbl v28.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v23.16b
-; NEON-NEXT:    tbx v22.16b, { v4.16b }, v24.16b
+; NEON-NEXT:    tbx v22.16b, { v16.16b }, v24.16b
 ; NEON-NEXT:    adrp x8, .LCPI24_3
-; NEON-NEXT:    tbl v23.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v23.16b
-; NEON-NEXT:    tbx v7.16b, { v5.16b }, v24.16b
-; NEON-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v20.16b
+; NEON-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v23.16b
+; NEON-NEXT:    tbx v19.16b, { v17.16b }, v24.16b
+; NEON-NEXT:    tbl v24.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; NEON-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; NEON-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
-; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
-; NEON-NEXT:    ldr q17, [x8, :lo12:.LCPI24_3]
+; NEON-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI24_3]
 ; NEON-NEXT:    adrp x8, .LCPI24_1
 ; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI24_1]
-; NEON-NEXT:    tbx v25.16b, { v4.16b }, v27.16b
-; NEON-NEXT:    tbx v21.16b, { v5.16b }, v27.16b
-; NEON-NEXT:    tbx v28.16b, { v4.16b }, v26.16b
-; NEON-NEXT:    tbx v23.16b, { v5.16b }, v26.16b
-; NEON-NEXT:    stp q22, q7, [x1]
-; NEON-NEXT:    tbx v20.16b, { v4.16b }, v17.16b
-; NEON-NEXT:    tbx v24.16b, { v5.16b }, v17.16b
-; NEON-NEXT:    tbx v16.16b, { v5.16b }, v1.16b
-; NEON-NEXT:    tbx v0.16b, { v4.16b }, v1.16b
+; NEON-NEXT:    tbx v25.16b, { v16.16b }, v27.16b
+; NEON-NEXT:    tbx v21.16b, { v17.16b }, v27.16b
+; NEON-NEXT:    tbx v28.16b, { v16.16b }, v26.16b
+; NEON-NEXT:    tbx v23.16b, { v17.16b }, v26.16b
+; NEON-NEXT:    stp q22, q19, [x1]
+; NEON-NEXT:    tbx v20.16b, { v16.16b }, v5.16b
+; NEON-NEXT:    tbx v24.16b, { v17.16b }, v5.16b
+; NEON-NEXT:    tbx v4.16b, { v17.16b }, v1.16b
+; NEON-NEXT:    tbx v0.16b, { v16.16b }, v1.16b
 ; NEON-NEXT:    stp q25, q21, [x1, #32]
 ; NEON-NEXT:    stp q28, q23, [x1, #64]
 ; NEON-NEXT:    stp q20, q24, [x1, #96]
-; NEON-NEXT:    stp q0, q16, [x1, #128]
+; NEON-NEXT:    stp q0, q4, [x1, #128]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_256_i8:
@@ -4033,22 +4033,22 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_i16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    adrp x8, .LCPI27_0
-; NEON-NEXT:    ldp q3, q4, [x0, #48]
-; NEON-NEXT:    ldp q19, q5, [x0, #128]
-; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI27_0]
+; NEON-NEXT:    ldp q3, q16, [x0, #48]
+; NEON-NEXT:    ldp q7, q17, [x0, #128]
+; NEON-NEXT:    ldr q18, [x8, :lo12:.LCPI27_0]
 ; NEON-NEXT:    ldp q1, q2, [x0, #16]
 ; NEON-NEXT:    adrp x8, .LCPI27_8
-; NEON-NEXT:    ldp q17, q18, [x0, #96]
-; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI27_8]
+; NEON-NEXT:    ldp q5, q6, [x0, #96]
+; NEON-NEXT:    ldr q19, [x8, :lo12:.LCPI27_8]
 ; NEON-NEXT:    adrp x8, .LCPI27_2
 ; NEON-NEXT:    ldr q0, [x0]
-; NEON-NEXT:    ldr q16, [x0, #80]
+; NEON-NEXT:    ldr q4, [x0, #80]
 ; NEON-NEXT:    ldr q20, [x8, :lo12:.LCPI27_2]
 ; NEON-NEXT:    adrp x8, .LCPI27_6
 ; NEON-NEXT:    ldr q21, [x8, :lo12:.LCPI27_6]
 ; NEON-NEXT:    adrp x8, .LCPI27_4
-; NEON-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
-; NEON-NEXT:    tbl v7.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v7.16b
+; NEON-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; NEON-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
 ; NEON-NEXT:    ldr q23, [x8, :lo12:.LCPI27_4]
 ; NEON-NEXT:    adrp x8, .LCPI27_9
 ; NEON-NEXT:    ldr q24, [x8, :lo12:.LCPI27_9]
@@ -4056,33 +4056,33 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; NEON-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
 ; NEON-NEXT:    ldr q26, [x8, :lo12:.LCPI27_5]
 ; NEON-NEXT:    adrp x8, .LCPI27_7
-; NEON-NEXT:    tbl v21.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v21.16b
+; NEON-NEXT:    tbl v21.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
 ; NEON-NEXT:    ldr q27, [x8, :lo12:.LCPI27_7]
 ; NEON-NEXT:    tbl v28.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v23.16b
-; NEON-NEXT:    tbx v22.16b, { v4.16b }, v24.16b
+; NEON-NEXT:    tbx v22.16b, { v16.16b }, v24.16b
 ; NEON-NEXT:    adrp x8, .LCPI27_3
-; NEON-NEXT:    tbl v23.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v23.16b
-; NEON-NEXT:    tbx v7.16b, { v5.16b }, v24.16b
-; NEON-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v20.16b
+; NEON-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v23.16b
+; NEON-NEXT:    tbx v19.16b, { v17.16b }, v24.16b
+; NEON-NEXT:    tbl v24.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; NEON-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; NEON-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
-; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
-; NEON-NEXT:    ldr q17, [x8, :lo12:.LCPI27_3]
+; NEON-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI27_3]
 ; NEON-NEXT:    adrp x8, .LCPI27_1
 ; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI27_1]
-; NEON-NEXT:    tbx v25.16b, { v4.16b }, v27.16b
-; NEON-NEXT:    tbx v21.16b, { v5.16b }, v27.16b
-; NEON-NEXT:    tbx v28.16b, { v4.16b }, v26.16b
-; NEON-NEXT:    tbx v23.16b, { v5.16b }, v26.16b
-; NEON-NEXT:    stp q22, q7, [x1]
-; NEON-NEXT:    tbx v20.16b, { v4.16b }, v17.16b
-; NEON-NEXT:    tbx v24.16b, { v5.16b }, v17.16b
-; NEON-NEXT:    tbx v16.16b, { v5.16b }, v1.16b
-; NEON-NEXT:    tbx v0.16b, { v4.16b }, v1.16b
+; NEON-NEXT:    tbx v25.16b, { v16.16b }, v27.16b
+; NEON-NEXT:    tbx v21.16b, { v17.16b }, v27.16b
+; NEON-NEXT:    tbx v28.16b, { v16.16b }, v26.16b
+; NEON-NEXT:    tbx v23.16b, { v17.16b }, v26.16b
+; NEON-NEXT:    stp q22, q19, [x1]
+; NEON-NEXT:    tbx v20.16b, { v16.16b }, v5.16b
+; NEON-NEXT:    tbx v24.16b, { v17.16b }, v5.16b
+; NEON-NEXT:    tbx v4.16b, { v17.16b }, v1.16b
+; NEON-NEXT:    tbx v0.16b, { v16.16b }, v1.16b
 ; NEON-NEXT:    stp q25, q21, [x1, #32]
 ; NEON-NEXT:    stp q28, q23, [x1, #64]
 ; NEON-NEXT:    stp q20, q24, [x1, #96]
-; NEON-NEXT:    stp q0, q16, [x1, #128]
+; NEON-NEXT:    stp q0, q4, [x1, #128]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_256_i16:
@@ -4779,22 +4779,22 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_f16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    adrp x8, .LCPI32_0
-; NEON-NEXT:    ldp q3, q4, [x0, #48]
-; NEON-NEXT:    ldp q19, q5, [x0, #128]
-; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI32_0]
+; NEON-NEXT:    ldp q3, q16, [x0, #48]
+; NEON-NEXT:    ldp q7, q17, [x0, #128]
+; NEON-NEXT:    ldr q18, [x8, :lo12:.LCPI32_0]
 ; NEON-NEXT:    ldp q1, q2, [x0, #16]
 ; NEON-NEXT:    adrp x8, .LCPI32_8
-; NEON-NEXT:    ldp q17, q18, [x0, #96]
-; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI32_8]
+; NEON-NEXT:    ldp q5, q6, [x0, #96]
+; NEON-NEXT:    ldr q19, [x8, :lo12:.LCPI32_8]
 ; NEON-NEXT:    adrp x8, .LCPI32_2
 ; NEON-NEXT:    ldr q0, [x0]
-; NEON-NEXT:    ldr q16, [x0, #80]
+; NEON-NEXT:    ldr q4, [x0, #80]
 ; NEON-NEXT:    ldr q20, [x8, :lo12:.LCPI32_2]
 ; NEON-NEXT:    adrp x8, .LCPI32_6
 ; NEON-NEXT:    ldr q21, [x8, :lo12:.LCPI32_6]
 ; NEON-NEXT:    adrp x8, .LCPI32_4
-; NEON-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
-; NEON-NEXT:    tbl v7.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v7.16b
+; NEON-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; NEON-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
 ; NEON-NEXT:    ldr q23, [x8, :lo12:.LCPI32_4]
 ; NEON-NEXT:    adrp x8, .LCPI32_9
 ; NEON-NEXT:    ldr q24, [x8, :lo12:.LCPI32_9]
@@ -4802,33 +4802,33 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; NEON-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
 ; NEON-NEXT:    ldr q26, [x8, :lo12:.LCPI32_5]
 ; NEON-NEXT:    adrp x8, .LCPI32_7
-; NEON-NEXT:    tbl v21.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v21.16b
+; NEON-NEXT:    tbl v21.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
 ; NEON-NEXT:    ldr q27, [x8, :lo12:.LCPI32_7]
 ; NEON-NEXT:    tbl v28.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v23.16b
-; NEON-NEXT:    tbx v22.16b, { v4.16b }, v24.16b
+; NEON-NEXT:    tbx v22.16b, { v16.16b }, v24.16b
 ; NEON-NEXT:    adrp x8, .LCPI32_3
-; NEON-NEXT:    tbl v23.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v23.16b
-; NEON-NEXT:    tbx v7.16b, { v5.16b }, v24.16b
-; NEON-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v20.16b
+; NEON-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v23.16b
+; NEON-NEXT:    tbx v19.16b, { v17.16b }, v24.16b
+; NEON-NEXT:    tbl v24.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; NEON-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; NEON-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
-; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
-; NEON-NEXT:    ldr q17, [x8, :lo12:.LCPI32_3]
+; NEON-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI32_3]
 ; NEON-NEXT:    adrp x8, .LCPI32_1
 ; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI32_1]
-; NEON-NEXT:    tbx v25.16b, { v4.16b }, v27.16b
-; NEON-NEXT:    tbx v21.16b, { v5.16b }, v27.16b
-; NEON-NEXT:    tbx v28.16b, { v4.16b }, v26.16b
-; NEON-NEXT:    tbx v23.16b, { v5.16b }, v26.16b
-; NEON-NEXT:    stp q22, q7, [x1]
-; NEON-NEXT:    tbx v20.16b, { v4.16b }, v17.16b
-; NEON-NEXT:    tbx v24.16b, { v5.16b }, v17.16b
-; NEON-NEXT:    tbx v16.16b, { v5.16b }, v1.16b
-; NEON-NEXT:    tbx v0.16b, { v4.16b }, v1.16b
+; NEON-NEXT:    tbx v25.16b, { v16.16b }, v27.16b
+; NEON-NEXT:    tbx v21.16b, { v17.16b }, v27.16b
+; NEON-NEXT:    tbx v28.16b, { v16.16b }, v26.16b
+; NEON-NEXT:    tbx v23.16b, { v17.16b }, v26.16b
+; NEON-NEXT:    stp q22, q19, [x1]
+; NEON-NEXT:    tbx v20.16b, { v16.16b }, v5.16b
+; NEON-NEXT:    tbx v24.16b, { v17.16b }, v5.16b
+; NEON-NEXT:    tbx v4.16b, { v17.16b }, v1.16b
+; NEON-NEXT:    tbx v0.16b, { v16.16b }, v1.16b
 ; NEON-NEXT:    stp q25, q21, [x1, #32]
 ; NEON-NEXT:    stp q28, q23, [x1, #64]
 ; NEON-NEXT:    stp q20, q24, [x1, #96]
-; NEON-NEXT:    stp q0, q16, [x1, #128]
+; NEON-NEXT:    stp q0, q4, [x1, #128]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_256_f16:
@@ -5047,22 +5047,22 @@ define void @deinterleave_intrinsic_256_bf16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_256_bf16:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    adrp x8, .LCPI33_0
-; NEON-NEXT:    ldp q3, q4, [x0, #48]
-; NEON-NEXT:    ldp q19, q5, [x0, #128]
-; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI33_0]
+; NEON-NEXT:    ldp q3, q16, [x0, #48]
+; NEON-NEXT:    ldp q7, q17, [x0, #128]
+; NEON-NEXT:    ldr q18, [x8, :lo12:.LCPI33_0]
 ; NEON-NEXT:    ldp q1, q2, [x0, #16]
 ; NEON-NEXT:    adrp x8, .LCPI33_8
-; NEON-NEXT:    ldp q17, q18, [x0, #96]
-; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI33_8]
+; NEON-NEXT:    ldp q5, q6, [x0, #96]
+; NEON-NEXT:    ldr q19, [x8, :lo12:.LCPI33_8]
 ; NEON-NEXT:    adrp x8, .LCPI33_2
 ; NEON-NEXT:    ldr q0, [x0]
-; NEON-NEXT:    ldr q16, [x0, #80]
+; NEON-NEXT:    ldr q4, [x0, #80]
 ; NEON-NEXT:    ldr q20, [x8, :lo12:.LCPI33_2]
 ; NEON-NEXT:    adrp x8, .LCPI33_6
 ; NEON-NEXT:    ldr q21, [x8, :lo12:.LCPI33_6]
 ; NEON-NEXT:    adrp x8, .LCPI33_4
-; NEON-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
-; NEON-NEXT:    tbl v7.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v7.16b
+; NEON-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; NEON-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
 ; NEON-NEXT:    ldr q23, [x8, :lo12:.LCPI33_4]
 ; NEON-NEXT:    adrp x8, .LCPI33_9
 ; NEON-NEXT:    ldr q24, [x8, :lo12:.LCPI33_9]
@@ -5070,33 +5070,33 @@ define void @deinterleave_intrinsic_256_bf16(ptr %src, ptr %dst) {
 ; NEON-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
 ; NEON-NEXT:    ldr q26, [x8, :lo12:.LCPI33_5]
 ; NEON-NEXT:    adrp x8, .LCPI33_7
-; NEON-NEXT:    tbl v21.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v21.16b
+; NEON-NEXT:    tbl v21.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
 ; NEON-NEXT:    ldr q27, [x8, :lo12:.LCPI33_7]
 ; NEON-NEXT:    tbl v28.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v23.16b
-; NEON-NEXT:    tbx v22.16b, { v4.16b }, v24.16b
+; NEON-NEXT:    tbx v22.16b, { v16.16b }, v24.16b
 ; NEON-NEXT:    adrp x8, .LCPI33_3
-; NEON-NEXT:    tbl v23.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v23.16b
-; NEON-NEXT:    tbx v7.16b, { v5.16b }, v24.16b
-; NEON-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v20.16b
+; NEON-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v23.16b
+; NEON-NEXT:    tbx v19.16b, { v17.16b }, v24.16b
+; NEON-NEXT:    tbl v24.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; NEON-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; NEON-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
-; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
-; NEON-NEXT:    ldr q17, [x8, :lo12:.LCPI33_3]
+; NEON-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI33_3]
 ; NEON-NEXT:    adrp x8, .LCPI33_1
 ; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI33_1]
-; NEON-NEXT:    tbx v25.16b, { v4.16b }, v27.16b
-; NEON-NEXT:    tbx v21.16b, { v5.16b }, v27.16b
-; NEON-NEXT:    tbx v28.16b, { v4.16b }, v26.16b
-; NEON-NEXT:    tbx v23.16b, { v5.16b }, v26.16b
-; NEON-NEXT:    stp q22, q7, [x1]
-; NEON-NEXT:    tbx v20.16b, { v4.16b }, v17.16b
-; NEON-NEXT:    tbx v24.16b, { v5.16b }, v17.16b
-; NEON-NEXT:    tbx v16.16b, { v5.16b }, v1.16b
-; NEON-NEXT:    tbx v0.16b, { v4.16b }, v1.16b
+; NEON-NEXT:    tbx v25.16b, { v16.16b }, v27.16b
+; NEON-NEXT:    tbx v21.16b, { v17.16b }, v27.16b
+; NEON-NEXT:    tbx v28.16b, { v16.16b }, v26.16b
+; NEON-NEXT:    tbx v23.16b, { v17.16b }, v26.16b
+; NEON-NEXT:    stp q22, q19, [x1]
+; NEON-NEXT:    tbx v20.16b, { v16.16b }, v5.16b
+; NEON-NEXT:    tbx v24.16b, { v17.16b }, v5.16b
+; NEON-NEXT:    tbx v4.16b, { v17.16b }, v1.16b
+; NEON-NEXT:    tbx v0.16b, { v16.16b }, v1.16b
 ; NEON-NEXT:    stp q25, q21, [x1, #32]
 ; NEON-NEXT:    stp q28, q23, [x1, #64]
 ; NEON-NEXT:    stp q20, q24, [x1, #96]
-; NEON-NEXT:    stp q0, q16, [x1, #128]
+; NEON-NEXT:    stp q0, q4, [x1, #128]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_256_bf16:

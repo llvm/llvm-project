@@ -716,18 +716,18 @@ define void @interleave5_v32i8(ptr %src, ptr %dst) {
 ; CHECK-LABEL: interleave5_v32i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI16_0
-; CHECK-NEXT:    ldp q0, q4, [x0]
-; CHECK-NEXT:    ldp q1, q5, [x0, #32]
+; CHECK-NEXT:    ldp q4, q0, [x0]
+; CHECK-NEXT:    ldp q5, q1, [x0, #32]
 ; CHECK-NEXT:    adrp x9, .LCPI16_8
 ; CHECK-NEXT:    ldr q18, [x8, :lo12:.LCPI16_0]
 ; CHECK-NEXT:    adrp x8, .LCPI16_2
 ; CHECK-NEXT:    ldr q19, [x9, :lo12:.LCPI16_8]
-; CHECK-NEXT:    ldp q2, q6, [x0, #64]
+; CHECK-NEXT:    ldp q6, q2, [x0, #64]
 ; CHECK-NEXT:    adrp x9, .LCPI16_6
 ; CHECK-NEXT:    ldr q20, [x8, :lo12:.LCPI16_2]
 ; CHECK-NEXT:    adrp x8, .LCPI16_4
 ; CHECK-NEXT:    ldr q21, [x9, :lo12:.LCPI16_6]
-; CHECK-NEXT:    ldp q3, q7, [x0, #96]
+; CHECK-NEXT:    ldp q7, q3, [x0, #96]
 ; CHECK-NEXT:    ldr q22, [x8, :lo12:.LCPI16_4]
 ; CHECK-NEXT:    adrp x8, .LCPI16_3
 ; CHECK-NEXT:    ldp q16, q17, [x0, #128]
@@ -735,36 +735,36 @@ define void @interleave5_v32i8(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    adrp x8, .LCPI16_9
 ; CHECK-NEXT:    ldr q26, [x8, :lo12:.LCPI16_9]
 ; CHECK-NEXT:    adrp x8, .LCPI16_7
-; CHECK-NEXT:    tbl v23.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
-; CHECK-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
-; CHECK-NEXT:    tbl v27.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v22.16b
+; CHECK-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
+; CHECK-NEXT:    tbl v25.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
+; CHECK-NEXT:    tbl v27.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v22.16b
 ; CHECK-NEXT:    ldr q28, [x8, :lo12:.LCPI16_7]
 ; CHECK-NEXT:    adrp x8, .LCPI16_5
-; CHECK-NEXT:    tbl v29.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
-; CHECK-NEXT:    tbl v1.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
-; CHECK-NEXT:    tbl v3.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
-; CHECK-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v22.16b
-; CHECK-NEXT:    tbl v20.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
+; CHECK-NEXT:    tbl v29.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; CHECK-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; CHECK-NEXT:    tbl v5.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; CHECK-NEXT:    tbl v7.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
+; CHECK-NEXT:    tbl v19.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v22.16b
+; CHECK-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
+; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
 ; CHECK-NEXT:    ldr q30, [x8, :lo12:.LCPI16_5]
 ; CHECK-NEXT:    adrp x8, .LCPI16_1
 ; CHECK-NEXT:    tbx v23.16b, { v16.16b }, v26.16b
 ; CHECK-NEXT:    tbx v25.16b, { v16.16b }, v28.16b
-; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI16_1]
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI16_1]
 ; CHECK-NEXT:    tbx v27.16b, { v16.16b }, v30.16b
 ; CHECK-NEXT:    tbx v29.16b, { v16.16b }, v24.16b
-; CHECK-NEXT:    tbx v1.16b, { v17.16b }, v26.16b
-; CHECK-NEXT:    tbx v3.16b, { v17.16b }, v28.16b
+; CHECK-NEXT:    tbx v5.16b, { v17.16b }, v26.16b
+; CHECK-NEXT:    tbx v7.16b, { v17.16b }, v28.16b
 ; CHECK-NEXT:    tbx v19.16b, { v17.16b }, v30.16b
-; CHECK-NEXT:    tbx v0.16b, { v16.16b }, v2.16b
+; CHECK-NEXT:    tbx v4.16b, { v16.16b }, v6.16b
 ; CHECK-NEXT:    tbx v20.16b, { v17.16b }, v24.16b
-; CHECK-NEXT:    tbx v4.16b, { v17.16b }, v2.16b
+; CHECK-NEXT:    tbx v0.16b, { v17.16b }, v6.16b
 ; CHECK-NEXT:    stp q23, q25, [x1]
 ; CHECK-NEXT:    stp q27, q29, [x1, #32]
-; CHECK-NEXT:    stp q3, q19, [x1, #96]
-; CHECK-NEXT:    stp q0, q1, [x1, #64]
-; CHECK-NEXT:    stp q20, q4, [x1, #128]
+; CHECK-NEXT:    stp q7, q19, [x1, #96]
+; CHECK-NEXT:    stp q4, q5, [x1, #64]
+; CHECK-NEXT:    stp q20, q0, [x1, #128]
 ; CHECK-NEXT:    ret
   %p1 = getelementptr i8, ptr %src, i64 32
   %p2 = getelementptr i8, ptr %src, i64 64
@@ -784,22 +784,22 @@ define void @deinterleave5_v32i8(ptr %src, ptr %dst) {
 ; CHECK-LABEL: deinterleave5_v32i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI17_0
-; CHECK-NEXT:    ldp q3, q4, [x0, #48]
-; CHECK-NEXT:    ldp q19, q5, [x0, #128]
-; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI17_0]
+; CHECK-NEXT:    ldp q3, q16, [x0, #48]
+; CHECK-NEXT:    ldp q7, q17, [x0, #128]
+; CHECK-NEXT:    ldr q18, [x8, :lo12:.LCPI17_0]
 ; CHECK-NEXT:    ldp q1, q2, [x0, #16]
 ; CHECK-NEXT:    adrp x8, .LCPI17_8
-; CHECK-NEXT:    ldp q17, q18, [x0, #96]
-; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI17_8]
+; CHECK-NEXT:    ldp q5, q6, [x0, #96]
+; CHECK-NEXT:    ldr q19, [x8, :lo12:.LCPI17_8]
 ; CHECK-NEXT:    adrp x8, .LCPI17_2
 ; CHECK-NEXT:    ldr q0, [x0]
-; CHECK-NEXT:    ldr q16, [x0, #80]
+; CHECK-NEXT:    ldr q4, [x0, #80]
 ; CHECK-NEXT:    ldr q20, [x8, :lo12:.LCPI17_2]
 ; CHECK-NEXT:    adrp x8, .LCPI17_6
 ; CHECK-NEXT:    ldr q21, [x8, :lo12:.LCPI17_6]
 ; CHECK-NEXT:    adrp x8, .LCPI17_4
-; CHECK-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
-; CHECK-NEXT:    tbl v7.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v7.16b
+; CHECK-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; CHECK-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
 ; CHECK-NEXT:    ldr q23, [x8, :lo12:.LCPI17_4]
 ; CHECK-NEXT:    adrp x8, .LCPI17_9
 ; CHECK-NEXT:    ldr q24, [x8, :lo12:.LCPI17_9]
@@ -807,33 +807,33 @@ define void @deinterleave5_v32i8(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
 ; CHECK-NEXT:    ldr q26, [x8, :lo12:.LCPI17_5]
 ; CHECK-NEXT:    adrp x8, .LCPI17_7
-; CHECK-NEXT:    tbl v21.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v21.16b
+; CHECK-NEXT:    tbl v21.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
 ; CHECK-NEXT:    ldr q27, [x8, :lo12:.LCPI17_7]
 ; CHECK-NEXT:    tbl v28.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v23.16b
-; CHECK-NEXT:    tbx v22.16b, { v4.16b }, v24.16b
+; CHECK-NEXT:    tbx v22.16b, { v16.16b }, v24.16b
 ; CHECK-NEXT:    adrp x8, .LCPI17_3
-; CHECK-NEXT:    tbl v23.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v23.16b
-; CHECK-NEXT:    tbx v7.16b, { v5.16b }, v24.16b
-; CHECK-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v20.16b
+; CHECK-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v23.16b
+; CHECK-NEXT:    tbx v19.16b, { v17.16b }, v24.16b
+; CHECK-NEXT:    tbl v24.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; CHECK-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; CHECK-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
-; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
-; CHECK-NEXT:    ldr q17, [x8, :lo12:.LCPI17_3]
+; CHECK-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI17_3]
 ; CHECK-NEXT:    adrp x8, .LCPI17_1
 ; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI17_1]
-; CHECK-NEXT:    tbx v25.16b, { v4.16b }, v27.16b
-; CHECK-NEXT:    tbx v21.16b, { v5.16b }, v27.16b
-; CHECK-NEXT:    tbx v28.16b, { v4.16b }, v26.16b
-; CHECK-NEXT:    tbx v23.16b, { v5.16b }, v26.16b
-; CHECK-NEXT:    stp q22, q7, [x1]
-; CHECK-NEXT:    tbx v20.16b, { v4.16b }, v17.16b
-; CHECK-NEXT:    tbx v24.16b, { v5.16b }, v17.16b
-; CHECK-NEXT:    tbx v16.16b, { v5.16b }, v1.16b
-; CHECK-NEXT:    tbx v0.16b, { v4.16b }, v1.16b
+; CHECK-NEXT:    tbx v25.16b, { v16.16b }, v27.16b
+; CHECK-NEXT:    tbx v21.16b, { v17.16b }, v27.16b
+; CHECK-NEXT:    tbx v28.16b, { v16.16b }, v26.16b
+; CHECK-NEXT:    tbx v23.16b, { v17.16b }, v26.16b
+; CHECK-NEXT:    stp q22, q19, [x1]
+; CHECK-NEXT:    tbx v20.16b, { v16.16b }, v5.16b
+; CHECK-NEXT:    tbx v24.16b, { v17.16b }, v5.16b
+; CHECK-NEXT:    tbx v4.16b, { v17.16b }, v1.16b
+; CHECK-NEXT:    tbx v0.16b, { v16.16b }, v1.16b
 ; CHECK-NEXT:    stp q25, q21, [x1, #32]
 ; CHECK-NEXT:    stp q28, q23, [x1, #64]
 ; CHECK-NEXT:    stp q20, q24, [x1, #96]
-; CHECK-NEXT:    stp q0, q16, [x1, #128]
+; CHECK-NEXT:    stp q0, q4, [x1, #128]
 ; CHECK-NEXT:    ret
   %wide = load <160 x i8>, ptr %src, align 32
   %parts = call { <32 x i8>, <32 x i8>, <32 x i8>, <32 x i8>, <32 x i8> } @llvm.vector.deinterleave5.v160i8(<160 x i8> %wide)
@@ -858,18 +858,18 @@ define void @interleave5_v16i16(ptr %src, ptr %dst) {
 ; CHECK-LABEL: interleave5_v16i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI18_0
-; CHECK-NEXT:    ldp q0, q4, [x0]
-; CHECK-NEXT:    ldp q1, q5, [x0, #32]
+; CHECK-NEXT:    ldp q4, q0, [x0]
+; CHECK-NEXT:    ldp q5, q1, [x0, #32]
 ; CHECK-NEXT:    adrp x9, .LCPI18_8
 ; CHECK-NEXT:    ldr q18, [x8, :lo12:.LCPI18_0]
 ; CHECK-NEXT:    adrp x8, .LCPI18_2
 ; CHECK-NEXT:    ldr q19, [x9, :lo12:.LCPI18_8]
-; CHECK-NEXT:    ldp q2, q6, [x0, #64]
+; CHECK-NEXT:    ldp q6, q2, [x0, #64]
 ; CHECK-NEXT:    adrp x9, .LCPI18_6
 ; CHECK-NEXT:    ldr q20, [x8, :lo12:.LCPI18_2]
 ; CHECK-NEXT:    adrp x8, .LCPI18_4
 ; CHECK-NEXT:    ldr q21, [x9, :lo12:.LCPI18_6]
-; CHECK-NEXT:    ldp q3, q7, [x0, #96]
+; CHECK-NEXT:    ldp q7, q3, [x0, #96]
 ; CHECK-NEXT:    ldr q22, [x8, :lo12:.LCPI18_4]
 ; CHECK-NEXT:    adrp x8, .LCPI18_3
 ; CHECK-NEXT:    ldp q16, q17, [x0, #128]
@@ -877,36 +877,36 @@ define void @interleave5_v16i16(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    adrp x8, .LCPI18_9
 ; CHECK-NEXT:    ldr q26, [x8, :lo12:.LCPI18_9]
 ; CHECK-NEXT:    adrp x8, .LCPI18_7
-; CHECK-NEXT:    tbl v23.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
-; CHECK-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
-; CHECK-NEXT:    tbl v27.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v22.16b
+; CHECK-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
+; CHECK-NEXT:    tbl v25.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
+; CHECK-NEXT:    tbl v27.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v22.16b
 ; CHECK-NEXT:    ldr q28, [x8, :lo12:.LCPI18_7]
 ; CHECK-NEXT:    adrp x8, .LCPI18_5
-; CHECK-NEXT:    tbl v29.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
-; CHECK-NEXT:    tbl v1.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
-; CHECK-NEXT:    tbl v3.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
-; CHECK-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v22.16b
-; CHECK-NEXT:    tbl v20.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
+; CHECK-NEXT:    tbl v29.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; CHECK-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; CHECK-NEXT:    tbl v5.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; CHECK-NEXT:    tbl v7.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
+; CHECK-NEXT:    tbl v19.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v22.16b
+; CHECK-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
+; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
 ; CHECK-NEXT:    ldr q30, [x8, :lo12:.LCPI18_5]
 ; CHECK-NEXT:    adrp x8, .LCPI18_1
 ; CHECK-NEXT:    tbx v23.16b, { v16.16b }, v26.16b
 ; CHECK-NEXT:    tbx v25.16b, { v16.16b }, v28.16b
-; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI18_1]
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI18_1]
 ; CHECK-NEXT:    tbx v27.16b, { v16.16b }, v30.16b
 ; CHECK-NEXT:    tbx v29.16b, { v16.16b }, v24.16b
-; CHECK-NEXT:    tbx v1.16b, { v17.16b }, v26.16b
-; CHECK-NEXT:    tbx v3.16b, { v17.16b }, v28.16b
+; CHECK-NEXT:    tbx v5.16b, { v17.16b }, v26.16b
+; CHECK-NEXT:    tbx v7.16b, { v17.16b }, v28.16b
 ; CHECK-NEXT:    tbx v19.16b, { v17.16b }, v30.16b
-; CHECK-NEXT:    tbx v0.16b, { v16.16b }, v2.16b
+; CHECK-NEXT:    tbx v4.16b, { v16.16b }, v6.16b
 ; CHECK-NEXT:    tbx v20.16b, { v17.16b }, v24.16b
-; CHECK-NEXT:    tbx v4.16b, { v17.16b }, v2.16b
+; CHECK-NEXT:    tbx v0.16b, { v17.16b }, v6.16b
 ; CHECK-NEXT:    stp q23, q25, [x1]
 ; CHECK-NEXT:    stp q27, q29, [x1, #32]
-; CHECK-NEXT:    stp q3, q19, [x1, #96]
-; CHECK-NEXT:    stp q0, q1, [x1, #64]
-; CHECK-NEXT:    stp q20, q4, [x1, #128]
+; CHECK-NEXT:    stp q7, q19, [x1, #96]
+; CHECK-NEXT:    stp q4, q5, [x1, #64]
+; CHECK-NEXT:    stp q20, q0, [x1, #128]
 ; CHECK-NEXT:    ret
   %p1 = getelementptr i8, ptr %src, i64 32
   %p2 = getelementptr i8, ptr %src, i64 64
@@ -926,22 +926,22 @@ define void @deinterleave5_v16i16(ptr %src, ptr %dst) {
 ; CHECK-LABEL: deinterleave5_v16i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI19_0
-; CHECK-NEXT:    ldp q3, q4, [x0, #48]
-; CHECK-NEXT:    ldp q19, q5, [x0, #128]
-; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI19_0]
+; CHECK-NEXT:    ldp q3, q16, [x0, #48]
+; CHECK-NEXT:    ldp q7, q17, [x0, #128]
+; CHECK-NEXT:    ldr q18, [x8, :lo12:.LCPI19_0]
 ; CHECK-NEXT:    ldp q1, q2, [x0, #16]
 ; CHECK-NEXT:    adrp x8, .LCPI19_8
-; CHECK-NEXT:    ldp q17, q18, [x0, #96]
-; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI19_8]
+; CHECK-NEXT:    ldp q5, q6, [x0, #96]
+; CHECK-NEXT:    ldr q19, [x8, :lo12:.LCPI19_8]
 ; CHECK-NEXT:    adrp x8, .LCPI19_2
 ; CHECK-NEXT:    ldr q0, [x0]
-; CHECK-NEXT:    ldr q16, [x0, #80]
+; CHECK-NEXT:    ldr q4, [x0, #80]
 ; CHECK-NEXT:    ldr q20, [x8, :lo12:.LCPI19_2]
 ; CHECK-NEXT:    adrp x8, .LCPI19_6
 ; CHECK-NEXT:    ldr q21, [x8, :lo12:.LCPI19_6]
 ; CHECK-NEXT:    adrp x8, .LCPI19_4
-; CHECK-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
-; CHECK-NEXT:    tbl v7.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v7.16b
+; CHECK-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; CHECK-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
 ; CHECK-NEXT:    ldr q23, [x8, :lo12:.LCPI19_4]
 ; CHECK-NEXT:    adrp x8, .LCPI19_9
 ; CHECK-NEXT:    ldr q24, [x8, :lo12:.LCPI19_9]
@@ -949,33 +949,33 @@ define void @deinterleave5_v16i16(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
 ; CHECK-NEXT:    ldr q26, [x8, :lo12:.LCPI19_5]
 ; CHECK-NEXT:    adrp x8, .LCPI19_7
-; CHECK-NEXT:    tbl v21.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v21.16b
+; CHECK-NEXT:    tbl v21.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
 ; CHECK-NEXT:    ldr q27, [x8, :lo12:.LCPI19_7]
 ; CHECK-NEXT:    tbl v28.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v23.16b
-; CHECK-NEXT:    tbx v22.16b, { v4.16b }, v24.16b
+; CHECK-NEXT:    tbx v22.16b, { v16.16b }, v24.16b
 ; CHECK-NEXT:    adrp x8, .LCPI19_3
-; CHECK-NEXT:    tbl v23.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v23.16b
-; CHECK-NEXT:    tbx v7.16b, { v5.16b }, v24.16b
-; CHECK-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v20.16b
+; CHECK-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v23.16b
+; CHECK-NEXT:    tbx v19.16b, { v17.16b }, v24.16b
+; CHECK-NEXT:    tbl v24.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; CHECK-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; CHECK-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
-; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
-; CHECK-NEXT:    ldr q17, [x8, :lo12:.LCPI19_3]
+; CHECK-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI19_3]
 ; CHECK-NEXT:    adrp x8, .LCPI19_1
 ; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI19_1]
-; CHECK-NEXT:    tbx v25.16b, { v4.16b }, v27.16b
-; CHECK-NEXT:    tbx v21.16b, { v5.16b }, v27.16b
-; CHECK-NEXT:    tbx v28.16b, { v4.16b }, v26.16b
-; CHECK-NEXT:    tbx v23.16b, { v5.16b }, v26.16b
-; CHECK-NEXT:    stp q22, q7, [x1]
-; CHECK-NEXT:    tbx v20.16b, { v4.16b }, v17.16b
-; CHECK-NEXT:    tbx v24.16b, { v5.16b }, v17.16b
-; CHECK-NEXT:    tbx v16.16b, { v5.16b }, v1.16b
-; CHECK-NEXT:    tbx v0.16b, { v4.16b }, v1.16b
+; CHECK-NEXT:    tbx v25.16b, { v16.16b }, v27.16b
+; CHECK-NEXT:    tbx v21.16b, { v17.16b }, v27.16b
+; CHECK-NEXT:    tbx v28.16b, { v16.16b }, v26.16b
+; CHECK-NEXT:    tbx v23.16b, { v17.16b }, v26.16b
+; CHECK-NEXT:    stp q22, q19, [x1]
+; CHECK-NEXT:    tbx v20.16b, { v16.16b }, v5.16b
+; CHECK-NEXT:    tbx v24.16b, { v17.16b }, v5.16b
+; CHECK-NEXT:    tbx v4.16b, { v17.16b }, v1.16b
+; CHECK-NEXT:    tbx v0.16b, { v16.16b }, v1.16b
 ; CHECK-NEXT:    stp q25, q21, [x1, #32]
 ; CHECK-NEXT:    stp q28, q23, [x1, #64]
 ; CHECK-NEXT:    stp q20, q24, [x1, #96]
-; CHECK-NEXT:    stp q0, q16, [x1, #128]
+; CHECK-NEXT:    stp q0, q4, [x1, #128]
 ; CHECK-NEXT:    ret
   %wide = load <80 x i16>, ptr %src, align 32
   %parts = call { <16 x i16>, <16 x i16>, <16 x i16>, <16 x i16>, <16 x i16> } @llvm.vector.deinterleave5.v80i16(<80 x i16> %wide)
@@ -1000,18 +1000,18 @@ define void @interleave5_v16f16(ptr %src, ptr %dst) {
 ; CHECK-LABEL: interleave5_v16f16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI20_0
-; CHECK-NEXT:    ldp q0, q4, [x0]
-; CHECK-NEXT:    ldp q1, q5, [x0, #32]
+; CHECK-NEXT:    ldp q4, q0, [x0]
+; CHECK-NEXT:    ldp q5, q1, [x0, #32]
 ; CHECK-NEXT:    adrp x9, .LCPI20_8
 ; CHECK-NEXT:    ldr q18, [x8, :lo12:.LCPI20_0]
 ; CHECK-NEXT:    adrp x8, .LCPI20_2
 ; CHECK-NEXT:    ldr q19, [x9, :lo12:.LCPI20_8]
-; CHECK-NEXT:    ldp q2, q6, [x0, #64]
+; CHECK-NEXT:    ldp q6, q2, [x0, #64]
 ; CHECK-NEXT:    adrp x9, .LCPI20_6
 ; CHECK-NEXT:    ldr q20, [x8, :lo12:.LCPI20_2]
 ; CHECK-NEXT:    adrp x8, .LCPI20_4
 ; CHECK-NEXT:    ldr q21, [x9, :lo12:.LCPI20_6]
-; CHECK-NEXT:    ldp q3, q7, [x0, #96]
+; CHECK-NEXT:    ldp q7, q3, [x0, #96]
 ; CHECK-NEXT:    ldr q22, [x8, :lo12:.LCPI20_4]
 ; CHECK-NEXT:    adrp x8, .LCPI20_3
 ; CHECK-NEXT:    ldp q16, q17, [x0, #128]
@@ -1019,36 +1019,36 @@ define void @interleave5_v16f16(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    adrp x8, .LCPI20_9
 ; CHECK-NEXT:    ldr q26, [x8, :lo12:.LCPI20_9]
 ; CHECK-NEXT:    adrp x8, .LCPI20_7
-; CHECK-NEXT:    tbl v23.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
-; CHECK-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
-; CHECK-NEXT:    tbl v27.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v22.16b
+; CHECK-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
+; CHECK-NEXT:    tbl v25.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
+; CHECK-NEXT:    tbl v27.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v22.16b
 ; CHECK-NEXT:    ldr q28, [x8, :lo12:.LCPI20_7]
 ; CHECK-NEXT:    adrp x8, .LCPI20_5
-; CHECK-NEXT:    tbl v29.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
-; CHECK-NEXT:    tbl v1.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
-; CHECK-NEXT:    tbl v3.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
-; CHECK-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v22.16b
-; CHECK-NEXT:    tbl v20.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
+; CHECK-NEXT:    tbl v29.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; CHECK-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; CHECK-NEXT:    tbl v5.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; CHECK-NEXT:    tbl v7.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
+; CHECK-NEXT:    tbl v19.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v22.16b
+; CHECK-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
+; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
 ; CHECK-NEXT:    ldr q30, [x8, :lo12:.LCPI20_5]
 ; CHECK-NEXT:    adrp x8, .LCPI20_1
 ; CHECK-NEXT:    tbx v23.16b, { v16.16b }, v26.16b
 ; CHECK-NEXT:    tbx v25.16b, { v16.16b }, v28.16b
-; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI20_1]
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI20_1]
 ; CHECK-NEXT:    tbx v27.16b, { v16.16b }, v30.16b
 ; CHECK-NEXT:    tbx v29.16b, { v16.16b }, v24.16b
-; CHECK-NEXT:    tbx v1.16b, { v17.16b }, v26.16b
-; CHECK-NEXT:    tbx v3.16b, { v17.16b }, v28.16b
+; CHECK-NEXT:    tbx v5.16b, { v17.16b }, v26.16b
+; CHECK-NEXT:    tbx v7.16b, { v17.16b }, v28.16b
 ; CHECK-NEXT:    tbx v19.16b, { v17.16b }, v30.16b
-; CHECK-NEXT:    tbx v0.16b, { v16.16b }, v2.16b
+; CHECK-NEXT:    tbx v4.16b, { v16.16b }, v6.16b
 ; CHECK-NEXT:    tbx v20.16b, { v17.16b }, v24.16b
-; CHECK-NEXT:    tbx v4.16b, { v17.16b }, v2.16b
+; CHECK-NEXT:    tbx v0.16b, { v17.16b }, v6.16b
 ; CHECK-NEXT:    stp q23, q25, [x1]
 ; CHECK-NEXT:    stp q27, q29, [x1, #32]
-; CHECK-NEXT:    stp q3, q19, [x1, #96]
-; CHECK-NEXT:    stp q0, q1, [x1, #64]
-; CHECK-NEXT:    stp q20, q4, [x1, #128]
+; CHECK-NEXT:    stp q7, q19, [x1, #96]
+; CHECK-NEXT:    stp q4, q5, [x1, #64]
+; CHECK-NEXT:    stp q20, q0, [x1, #128]
 ; CHECK-NEXT:    ret
   %p1 = getelementptr i8, ptr %src, i64 32
   %p2 = getelementptr i8, ptr %src, i64 64
@@ -1068,22 +1068,22 @@ define void @deinterleave5_v16f16(ptr %src, ptr %dst) {
 ; CHECK-LABEL: deinterleave5_v16f16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI21_0
-; CHECK-NEXT:    ldp q3, q4, [x0, #48]
-; CHECK-NEXT:    ldp q19, q5, [x0, #128]
-; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI21_0]
+; CHECK-NEXT:    ldp q3, q16, [x0, #48]
+; CHECK-NEXT:    ldp q7, q17, [x0, #128]
+; CHECK-NEXT:    ldr q18, [x8, :lo12:.LCPI21_0]
 ; CHECK-NEXT:    ldp q1, q2, [x0, #16]
 ; CHECK-NEXT:    adrp x8, .LCPI21_8
-; CHECK-NEXT:    ldp q17, q18, [x0, #96]
-; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI21_8]
+; CHECK-NEXT:    ldp q5, q6, [x0, #96]
+; CHECK-NEXT:    ldr q19, [x8, :lo12:.LCPI21_8]
 ; CHECK-NEXT:    adrp x8, .LCPI21_2
 ; CHECK-NEXT:    ldr q0, [x0]
-; CHECK-NEXT:    ldr q16, [x0, #80]
+; CHECK-NEXT:    ldr q4, [x0, #80]
 ; CHECK-NEXT:    ldr q20, [x8, :lo12:.LCPI21_2]
 ; CHECK-NEXT:    adrp x8, .LCPI21_6
 ; CHECK-NEXT:    ldr q21, [x8, :lo12:.LCPI21_6]
 ; CHECK-NEXT:    adrp x8, .LCPI21_4
-; CHECK-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
-; CHECK-NEXT:    tbl v7.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v7.16b
+; CHECK-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; CHECK-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
 ; CHECK-NEXT:    ldr q23, [x8, :lo12:.LCPI21_4]
 ; CHECK-NEXT:    adrp x8, .LCPI21_9
 ; CHECK-NEXT:    ldr q24, [x8, :lo12:.LCPI21_9]
@@ -1091,33 +1091,33 @@ define void @deinterleave5_v16f16(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
 ; CHECK-NEXT:    ldr q26, [x8, :lo12:.LCPI21_5]
 ; CHECK-NEXT:    adrp x8, .LCPI21_7
-; CHECK-NEXT:    tbl v21.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v21.16b
+; CHECK-NEXT:    tbl v21.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
 ; CHECK-NEXT:    ldr q27, [x8, :lo12:.LCPI21_7]
 ; CHECK-NEXT:    tbl v28.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v23.16b
-; CHECK-NEXT:    tbx v22.16b, { v4.16b }, v24.16b
+; CHECK-NEXT:    tbx v22.16b, { v16.16b }, v24.16b
 ; CHECK-NEXT:    adrp x8, .LCPI21_3
-; CHECK-NEXT:    tbl v23.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v23.16b
-; CHECK-NEXT:    tbx v7.16b, { v5.16b }, v24.16b
-; CHECK-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v20.16b
+; CHECK-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v23.16b
+; CHECK-NEXT:    tbx v19.16b, { v17.16b }, v24.16b
+; CHECK-NEXT:    tbl v24.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; CHECK-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; CHECK-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
-; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
-; CHECK-NEXT:    ldr q17, [x8, :lo12:.LCPI21_3]
+; CHECK-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI21_3]
 ; CHECK-NEXT:    adrp x8, .LCPI21_1
 ; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI21_1]
-; CHECK-NEXT:    tbx v25.16b, { v4.16b }, v27.16b
-; CHECK-NEXT:    tbx v21.16b, { v5.16b }, v27.16b
-; CHECK-NEXT:    tbx v28.16b, { v4.16b }, v26.16b
-; CHECK-NEXT:    tbx v23.16b, { v5.16b }, v26.16b
-; CHECK-NEXT:    stp q22, q7, [x1]
-; CHECK-NEXT:    tbx v20.16b, { v4.16b }, v17.16b
-; CHECK-NEXT:    tbx v24.16b, { v5.16b }, v17.16b
-; CHECK-NEXT:    tbx v16.16b, { v5.16b }, v1.16b
-; CHECK-NEXT:    tbx v0.16b, { v4.16b }, v1.16b
+; CHECK-NEXT:    tbx v25.16b, { v16.16b }, v27.16b
+; CHECK-NEXT:    tbx v21.16b, { v17.16b }, v27.16b
+; CHECK-NEXT:    tbx v28.16b, { v16.16b }, v26.16b
+; CHECK-NEXT:    tbx v23.16b, { v17.16b }, v26.16b
+; CHECK-NEXT:    stp q22, q19, [x1]
+; CHECK-NEXT:    tbx v20.16b, { v16.16b }, v5.16b
+; CHECK-NEXT:    tbx v24.16b, { v17.16b }, v5.16b
+; CHECK-NEXT:    tbx v4.16b, { v17.16b }, v1.16b
+; CHECK-NEXT:    tbx v0.16b, { v16.16b }, v1.16b
 ; CHECK-NEXT:    stp q25, q21, [x1, #32]
 ; CHECK-NEXT:    stp q28, q23, [x1, #64]
 ; CHECK-NEXT:    stp q20, q24, [x1, #96]
-; CHECK-NEXT:    stp q0, q16, [x1, #128]
+; CHECK-NEXT:    stp q0, q4, [x1, #128]
 ; CHECK-NEXT:    ret
   %wide = load <80 x half>, ptr %src, align 32
   %parts = call { <16 x half>, <16 x half>, <16 x half>, <16 x half>, <16 x half> } @llvm.vector.deinterleave5.v80f16(<80 x half> %wide)
@@ -1142,18 +1142,18 @@ define void @interleave5_v16bf16(ptr %src, ptr %dst) {
 ; CHECK-LABEL: interleave5_v16bf16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI22_0
-; CHECK-NEXT:    ldp q0, q4, [x0]
-; CHECK-NEXT:    ldp q1, q5, [x0, #32]
+; CHECK-NEXT:    ldp q4, q0, [x0]
+; CHECK-NEXT:    ldp q5, q1, [x0, #32]
 ; CHECK-NEXT:    adrp x9, .LCPI22_8
 ; CHECK-NEXT:    ldr q18, [x8, :lo12:.LCPI22_0]
 ; CHECK-NEXT:    adrp x8, .LCPI22_2
 ; CHECK-NEXT:    ldr q19, [x9, :lo12:.LCPI22_8]
-; CHECK-NEXT:    ldp q2, q6, [x0, #64]
+; CHECK-NEXT:    ldp q6, q2, [x0, #64]
 ; CHECK-NEXT:    adrp x9, .LCPI22_6
 ; CHECK-NEXT:    ldr q20, [x8, :lo12:.LCPI22_2]
 ; CHECK-NEXT:    adrp x8, .LCPI22_4
 ; CHECK-NEXT:    ldr q21, [x9, :lo12:.LCPI22_6]
-; CHECK-NEXT:    ldp q3, q7, [x0, #96]
+; CHECK-NEXT:    ldp q7, q3, [x0, #96]
 ; CHECK-NEXT:    ldr q22, [x8, :lo12:.LCPI22_4]
 ; CHECK-NEXT:    adrp x8, .LCPI22_3
 ; CHECK-NEXT:    ldp q16, q17, [x0, #128]
@@ -1161,36 +1161,36 @@ define void @interleave5_v16bf16(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    adrp x8, .LCPI22_9
 ; CHECK-NEXT:    ldr q26, [x8, :lo12:.LCPI22_9]
 ; CHECK-NEXT:    adrp x8, .LCPI22_7
-; CHECK-NEXT:    tbl v23.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
-; CHECK-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
-; CHECK-NEXT:    tbl v27.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v22.16b
+; CHECK-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
+; CHECK-NEXT:    tbl v25.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
+; CHECK-NEXT:    tbl v27.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v22.16b
 ; CHECK-NEXT:    ldr q28, [x8, :lo12:.LCPI22_7]
 ; CHECK-NEXT:    adrp x8, .LCPI22_5
-; CHECK-NEXT:    tbl v29.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
-; CHECK-NEXT:    tbl v1.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
-; CHECK-NEXT:    tbl v3.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
-; CHECK-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v22.16b
-; CHECK-NEXT:    tbl v20.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
+; CHECK-NEXT:    tbl v29.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; CHECK-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; CHECK-NEXT:    tbl v5.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; CHECK-NEXT:    tbl v7.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
+; CHECK-NEXT:    tbl v19.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v22.16b
+; CHECK-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
+; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
 ; CHECK-NEXT:    ldr q30, [x8, :lo12:.LCPI22_5]
 ; CHECK-NEXT:    adrp x8, .LCPI22_1
 ; CHECK-NEXT:    tbx v23.16b, { v16.16b }, v26.16b
 ; CHECK-NEXT:    tbx v25.16b, { v16.16b }, v28.16b
-; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI22_1]
+; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI22_1]
 ; CHECK-NEXT:    tbx v27.16b, { v16.16b }, v30.16b
 ; CHECK-NEXT:    tbx v29.16b, { v16.16b }, v24.16b
-; CHECK-NEXT:    tbx v1.16b, { v17.16b }, v26.16b
-; CHECK-NEXT:    tbx v3.16b, { v17.16b }, v28.16b
+; CHECK-NEXT:    tbx v5.16b, { v17.16b }, v26.16b
+; CHECK-NEXT:    tbx v7.16b, { v17.16b }, v28.16b
 ; CHECK-NEXT:    tbx v19.16b, { v17.16b }, v30.16b
-; CHECK-NEXT:    tbx v0.16b, { v16.16b }, v2.16b
+; CHECK-NEXT:    tbx v4.16b, { v16.16b }, v6.16b
 ; CHECK-NEXT:    tbx v20.16b, { v17.16b }, v24.16b
-; CHECK-NEXT:    tbx v4.16b, { v17.16b }, v2.16b
+; CHECK-NEXT:    tbx v0.16b, { v17.16b }, v6.16b
 ; CHECK-NEXT:    stp q23, q25, [x1]
 ; CHECK-NEXT:    stp q27, q29, [x1, #32]
-; CHECK-NEXT:    stp q3, q19, [x1, #96]
-; CHECK-NEXT:    stp q0, q1, [x1, #64]
-; CHECK-NEXT:    stp q20, q4, [x1, #128]
+; CHECK-NEXT:    stp q7, q19, [x1, #96]
+; CHECK-NEXT:    stp q4, q5, [x1, #64]
+; CHECK-NEXT:    stp q20, q0, [x1, #128]
 ; CHECK-NEXT:    ret
   %p1 = getelementptr i8, ptr %src, i64 32
   %p2 = getelementptr i8, ptr %src, i64 64
@@ -1210,22 +1210,22 @@ define void @deinterleave5_v16bf16(ptr %src, ptr %dst) {
 ; CHECK-LABEL: deinterleave5_v16bf16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI23_0
-; CHECK-NEXT:    ldp q3, q4, [x0, #48]
-; CHECK-NEXT:    ldp q19, q5, [x0, #128]
-; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI23_0]
+; CHECK-NEXT:    ldp q3, q16, [x0, #48]
+; CHECK-NEXT:    ldp q7, q17, [x0, #128]
+; CHECK-NEXT:    ldr q18, [x8, :lo12:.LCPI23_0]
 ; CHECK-NEXT:    ldp q1, q2, [x0, #16]
 ; CHECK-NEXT:    adrp x8, .LCPI23_8
-; CHECK-NEXT:    ldp q17, q18, [x0, #96]
-; CHECK-NEXT:    ldr q7, [x8, :lo12:.LCPI23_8]
+; CHECK-NEXT:    ldp q5, q6, [x0, #96]
+; CHECK-NEXT:    ldr q19, [x8, :lo12:.LCPI23_8]
 ; CHECK-NEXT:    adrp x8, .LCPI23_2
 ; CHECK-NEXT:    ldr q0, [x0]
-; CHECK-NEXT:    ldr q16, [x0, #80]
+; CHECK-NEXT:    ldr q4, [x0, #80]
 ; CHECK-NEXT:    ldr q20, [x8, :lo12:.LCPI23_2]
 ; CHECK-NEXT:    adrp x8, .LCPI23_6
 ; CHECK-NEXT:    ldr q21, [x8, :lo12:.LCPI23_6]
 ; CHECK-NEXT:    adrp x8, .LCPI23_4
-; CHECK-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
-; CHECK-NEXT:    tbl v7.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v7.16b
+; CHECK-NEXT:    tbl v22.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v19.16b
+; CHECK-NEXT:    tbl v19.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v19.16b
 ; CHECK-NEXT:    ldr q23, [x8, :lo12:.LCPI23_4]
 ; CHECK-NEXT:    adrp x8, .LCPI23_9
 ; CHECK-NEXT:    ldr q24, [x8, :lo12:.LCPI23_9]
@@ -1233,33 +1233,33 @@ define void @deinterleave5_v16bf16(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    tbl v25.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v21.16b
 ; CHECK-NEXT:    ldr q26, [x8, :lo12:.LCPI23_5]
 ; CHECK-NEXT:    adrp x8, .LCPI23_7
-; CHECK-NEXT:    tbl v21.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v21.16b
+; CHECK-NEXT:    tbl v21.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v21.16b
 ; CHECK-NEXT:    ldr q27, [x8, :lo12:.LCPI23_7]
 ; CHECK-NEXT:    tbl v28.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v23.16b
-; CHECK-NEXT:    tbx v22.16b, { v4.16b }, v24.16b
+; CHECK-NEXT:    tbx v22.16b, { v16.16b }, v24.16b
 ; CHECK-NEXT:    adrp x8, .LCPI23_3
-; CHECK-NEXT:    tbl v23.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v23.16b
-; CHECK-NEXT:    tbx v7.16b, { v5.16b }, v24.16b
-; CHECK-NEXT:    tbl v24.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v20.16b
+; CHECK-NEXT:    tbl v23.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v23.16b
+; CHECK-NEXT:    tbx v19.16b, { v17.16b }, v24.16b
+; CHECK-NEXT:    tbl v24.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v20.16b
 ; CHECK-NEXT:    tbl v20.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v20.16b
-; CHECK-NEXT:    tbl v16.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v6.16b
-; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
-; CHECK-NEXT:    ldr q17, [x8, :lo12:.LCPI23_3]
+; CHECK-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v18.16b
+; CHECK-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v18.16b
+; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI23_3]
 ; CHECK-NEXT:    adrp x8, .LCPI23_1
 ; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI23_1]
-; CHECK-NEXT:    tbx v25.16b, { v4.16b }, v27.16b
-; CHECK-NEXT:    tbx v21.16b, { v5.16b }, v27.16b
-; CHECK-NEXT:    tbx v28.16b, { v4.16b }, v26.16b
-; CHECK-NEXT:    tbx v23.16b, { v5.16b }, v26.16b
-; CHECK-NEXT:    stp q22, q7, [x1]
-; CHECK-NEXT:    tbx v20.16b, { v4.16b }, v17.16b
-; CHECK-NEXT:    tbx v24.16b, { v5.16b }, v17.16b
-; CHECK-NEXT:    tbx v16.16b, { v5.16b }, v1.16b
-; CHECK-NEXT:    tbx v0.16b, { v4.16b }, v1.16b
+; CHECK-NEXT:    tbx v25.16b, { v16.16b }, v27.16b
+; CHECK-NEXT:    tbx v21.16b, { v17.16b }, v27.16b
+; CHECK-NEXT:    tbx v28.16b, { v16.16b }, v26.16b
+; CHECK-NEXT:    tbx v23.16b, { v17.16b }, v26.16b
+; CHECK-NEXT:    stp q22, q19, [x1]
+; CHECK-NEXT:    tbx v20.16b, { v16.16b }, v5.16b
+; CHECK-NEXT:    tbx v24.16b, { v17.16b }, v5.16b
+; CHECK-NEXT:    tbx v4.16b, { v17.16b }, v1.16b
+; CHECK-NEXT:    tbx v0.16b, { v16.16b }, v1.16b
 ; CHECK-NEXT:    stp q25, q21, [x1, #32]
 ; CHECK-NEXT:    stp q28, q23, [x1, #64]
 ; CHECK-NEXT:    stp q20, q24, [x1, #96]
-; CHECK-NEXT:    stp q0, q16, [x1, #128]
+; CHECK-NEXT:    stp q0, q4, [x1, #128]
 ; CHECK-NEXT:    ret
   %wide = load <80 x bfloat>, ptr %src, align 32
   %parts = call { <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat>, <16 x bfloat> } @llvm.vector.deinterleave5.v80bf16(<80 x bfloat> %wide)

@@ -7,15 +7,15 @@
 ; Using -amgpu-schedule-relaxed-occupancy allows scheduler to produce better ILP by further relaxing occupancy target
 
 ; CHECK-LABEL: {{^}}load_fma_store:
-; OCC:    NumVgprs: 24
+; OCC:    NumVgprs: 26
 ; OCC-GCNTRACKER:    NumVgprs: 26
 ; RELAX:    NumVgprs: 64
 ; RELAX-GCNTRACKER:    NumVgprs: 64
-; OCC: NumVGPRsForWavesPerEU: 24
+; OCC: NumVGPRsForWavesPerEU: 26
 ; OCC-GCNTRACKER: NumVGPRsForWavesPerEU: 26
 ; RELAX: NumVGPRsForWavesPerEU: 64
 ; RELAX-GCNTRACKER: NumVGPRsForWavesPerEU: 64
-; OCC:    Occupancy: 10
+; OCC:    Occupancy: 9
 ; OCC-GCNTRACKER:    Occupancy: 9
 ; RELAX: Occupancy: 4
 ; RELAX-GCNTRACKER: Occupancy: 4

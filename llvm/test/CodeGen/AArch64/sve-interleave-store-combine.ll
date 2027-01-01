@@ -216,27 +216,27 @@ define void @interleave_wide_nxi64_factor3(ptr %output, ptr %input0, ptr %input1
 define void @interleave_wide_nxi8_factor4(ptr %output, ptr %input0, ptr %input1, ptr %input2, ptr %input3) #0 {
 ; CHECK-LABEL: interleave_wide_nxi8_factor4:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldr z0, [x1, #3, mul vl]
-; CHECK-NEXT:    ldr z4, [x1]
+; CHECK-NEXT:    ldr z4, [x1, #3, mul vl]
+; CHECK-NEXT:    ldr z0, [x1]
 ; CHECK-NEXT:    ptrue p0.b
 ; CHECK-NEXT:    ldr z16, [x1, #1, mul vl]
 ; CHECK-NEXT:    ldr z20, [x1, #2, mul vl]
-; CHECK-NEXT:    ldr z1, [x2, #3, mul vl]
-; CHECK-NEXT:    ldr z5, [x2]
+; CHECK-NEXT:    ldr z5, [x2, #3, mul vl]
+; CHECK-NEXT:    ldr z1, [x2]
 ; CHECK-NEXT:    ldr z17, [x2, #1, mul vl]
 ; CHECK-NEXT:    ldr z21, [x2, #2, mul vl]
-; CHECK-NEXT:    ldr z2, [x3, #3, mul vl]
-; CHECK-NEXT:    ldr z6, [x3]
+; CHECK-NEXT:    ldr z6, [x3, #3, mul vl]
+; CHECK-NEXT:    ldr z2, [x3]
 ; CHECK-NEXT:    ldr z18, [x3, #1, mul vl]
 ; CHECK-NEXT:    ldr z22, [x3, #2, mul vl]
-; CHECK-NEXT:    ldr z3, [x4, #3, mul vl]
-; CHECK-NEXT:    ldr z7, [x4]
+; CHECK-NEXT:    ldr z7, [x4, #3, mul vl]
+; CHECK-NEXT:    ldr z3, [x4]
 ; CHECK-NEXT:    ldr z19, [x4, #1, mul vl]
 ; CHECK-NEXT:    ldr z23, [x4, #2, mul vl]
-; CHECK-NEXT:    st4b { z0.b - z3.b }, p0, [x0, #12, mul vl]
+; CHECK-NEXT:    st4b { z4.b - z7.b }, p0, [x0, #12, mul vl]
 ; CHECK-NEXT:    st4b { z20.b - z23.b }, p0, [x0, #8, mul vl]
 ; CHECK-NEXT:    st4b { z16.b - z19.b }, p0, [x0, #4, mul vl]
-; CHECK-NEXT:    st4b { z4.b - z7.b }, p0, [x0]
+; CHECK-NEXT:    st4b { z0.b - z3.b }, p0, [x0]
 ; CHECK-NEXT:    ret
   %v0 = load <vscale x 64 x i8>, ptr %input0, align 1
   %v1 = load <vscale x 64 x i8>, ptr %input1, align 1
@@ -250,27 +250,27 @@ define void @interleave_wide_nxi8_factor4(ptr %output, ptr %input0, ptr %input1,
 define void @interleave_wide_nxi16_factor4(ptr %output, ptr %input0, ptr %input1, ptr %input2, ptr %input3) #0 {
 ; CHECK-LABEL: interleave_wide_nxi16_factor4:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldr z0, [x1, #3, mul vl]
-; CHECK-NEXT:    ldr z4, [x1]
+; CHECK-NEXT:    ldr z4, [x1, #3, mul vl]
+; CHECK-NEXT:    ldr z0, [x1]
 ; CHECK-NEXT:    ptrue p0.h
 ; CHECK-NEXT:    ldr z16, [x1, #1, mul vl]
 ; CHECK-NEXT:    ldr z20, [x1, #2, mul vl]
-; CHECK-NEXT:    ldr z1, [x2, #3, mul vl]
-; CHECK-NEXT:    ldr z5, [x2]
+; CHECK-NEXT:    ldr z5, [x2, #3, mul vl]
+; CHECK-NEXT:    ldr z1, [x2]
 ; CHECK-NEXT:    ldr z17, [x2, #1, mul vl]
 ; CHECK-NEXT:    ldr z21, [x2, #2, mul vl]
-; CHECK-NEXT:    ldr z2, [x3, #3, mul vl]
-; CHECK-NEXT:    ldr z6, [x3]
+; CHECK-NEXT:    ldr z6, [x3, #3, mul vl]
+; CHECK-NEXT:    ldr z2, [x3]
 ; CHECK-NEXT:    ldr z18, [x3, #1, mul vl]
 ; CHECK-NEXT:    ldr z22, [x3, #2, mul vl]
-; CHECK-NEXT:    ldr z3, [x4, #3, mul vl]
-; CHECK-NEXT:    ldr z7, [x4]
+; CHECK-NEXT:    ldr z7, [x4, #3, mul vl]
+; CHECK-NEXT:    ldr z3, [x4]
 ; CHECK-NEXT:    ldr z19, [x4, #1, mul vl]
 ; CHECK-NEXT:    ldr z23, [x4, #2, mul vl]
-; CHECK-NEXT:    st4h { z0.h - z3.h }, p0, [x0, #12, mul vl]
+; CHECK-NEXT:    st4h { z4.h - z7.h }, p0, [x0, #12, mul vl]
 ; CHECK-NEXT:    st4h { z20.h - z23.h }, p0, [x0, #8, mul vl]
 ; CHECK-NEXT:    st4h { z16.h - z19.h }, p0, [x0, #4, mul vl]
-; CHECK-NEXT:    st4h { z4.h - z7.h }, p0, [x0]
+; CHECK-NEXT:    st4h { z0.h - z3.h }, p0, [x0]
 ; CHECK-NEXT:    ret
   %v0 = load <vscale x 32 x i16>, ptr %input0, align 1
   %v1 = load <vscale x 32 x i16>, ptr %input1, align 1
@@ -284,27 +284,27 @@ define void @interleave_wide_nxi16_factor4(ptr %output, ptr %input0, ptr %input1
 define void @interleave_wide_nxi32_factor4(ptr %output, ptr %input0, ptr %input1, ptr %input2, ptr %input3) #0 {
 ; CHECK-LABEL: interleave_wide_nxi32_factor4:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldr z0, [x1, #3, mul vl]
-; CHECK-NEXT:    ldr z4, [x1]
+; CHECK-NEXT:    ldr z4, [x1, #3, mul vl]
+; CHECK-NEXT:    ldr z0, [x1]
 ; CHECK-NEXT:    ptrue p0.s
 ; CHECK-NEXT:    ldr z16, [x1, #1, mul vl]
 ; CHECK-NEXT:    ldr z20, [x1, #2, mul vl]
-; CHECK-NEXT:    ldr z1, [x2, #3, mul vl]
-; CHECK-NEXT:    ldr z5, [x2]
+; CHECK-NEXT:    ldr z5, [x2, #3, mul vl]
+; CHECK-NEXT:    ldr z1, [x2]
 ; CHECK-NEXT:    ldr z17, [x2, #1, mul vl]
 ; CHECK-NEXT:    ldr z21, [x2, #2, mul vl]
-; CHECK-NEXT:    ldr z2, [x3, #3, mul vl]
-; CHECK-NEXT:    ldr z6, [x3]
+; CHECK-NEXT:    ldr z6, [x3, #3, mul vl]
+; CHECK-NEXT:    ldr z2, [x3]
 ; CHECK-NEXT:    ldr z18, [x3, #1, mul vl]
 ; CHECK-NEXT:    ldr z22, [x3, #2, mul vl]
-; CHECK-NEXT:    ldr z3, [x4, #3, mul vl]
-; CHECK-NEXT:    ldr z7, [x4]
+; CHECK-NEXT:    ldr z7, [x4, #3, mul vl]
+; CHECK-NEXT:    ldr z3, [x4]
 ; CHECK-NEXT:    ldr z19, [x4, #1, mul vl]
 ; CHECK-NEXT:    ldr z23, [x4, #2, mul vl]
-; CHECK-NEXT:    st4w { z0.s - z3.s }, p0, [x0, #12, mul vl]
+; CHECK-NEXT:    st4w { z4.s - z7.s }, p0, [x0, #12, mul vl]
 ; CHECK-NEXT:    st4w { z20.s - z23.s }, p0, [x0, #8, mul vl]
 ; CHECK-NEXT:    st4w { z16.s - z19.s }, p0, [x0, #4, mul vl]
-; CHECK-NEXT:    st4w { z4.s - z7.s }, p0, [x0]
+; CHECK-NEXT:    st4w { z0.s - z3.s }, p0, [x0]
 ; CHECK-NEXT:    ret
   %v0 = load <vscale x 16 x i32>, ptr %input0, align 1
   %v1 = load <vscale x 16 x i32>, ptr %input1, align 1
@@ -318,27 +318,27 @@ define void @interleave_wide_nxi32_factor4(ptr %output, ptr %input0, ptr %input1
 define void @interleave_wide_nxi64_factor4(ptr %output, ptr %input0, ptr %input1, ptr %input2, ptr %input3) #0 {
 ; CHECK-LABEL: interleave_wide_nxi64_factor4:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldr z0, [x1, #3, mul vl]
-; CHECK-NEXT:    ldr z4, [x1]
+; CHECK-NEXT:    ldr z4, [x1, #3, mul vl]
+; CHECK-NEXT:    ldr z0, [x1]
 ; CHECK-NEXT:    ptrue p0.d
 ; CHECK-NEXT:    ldr z16, [x1, #1, mul vl]
 ; CHECK-NEXT:    ldr z20, [x1, #2, mul vl]
-; CHECK-NEXT:    ldr z1, [x2, #3, mul vl]
-; CHECK-NEXT:    ldr z5, [x2]
+; CHECK-NEXT:    ldr z5, [x2, #3, mul vl]
+; CHECK-NEXT:    ldr z1, [x2]
 ; CHECK-NEXT:    ldr z17, [x2, #1, mul vl]
 ; CHECK-NEXT:    ldr z21, [x2, #2, mul vl]
-; CHECK-NEXT:    ldr z2, [x3, #3, mul vl]
-; CHECK-NEXT:    ldr z6, [x3]
+; CHECK-NEXT:    ldr z6, [x3, #3, mul vl]
+; CHECK-NEXT:    ldr z2, [x3]
 ; CHECK-NEXT:    ldr z18, [x3, #1, mul vl]
 ; CHECK-NEXT:    ldr z22, [x3, #2, mul vl]
-; CHECK-NEXT:    ldr z3, [x4, #3, mul vl]
-; CHECK-NEXT:    ldr z7, [x4]
+; CHECK-NEXT:    ldr z7, [x4, #3, mul vl]
+; CHECK-NEXT:    ldr z3, [x4]
 ; CHECK-NEXT:    ldr z19, [x4, #1, mul vl]
 ; CHECK-NEXT:    ldr z23, [x4, #2, mul vl]
-; CHECK-NEXT:    st4d { z0.d - z3.d }, p0, [x0, #12, mul vl]
+; CHECK-NEXT:    st4d { z4.d - z7.d }, p0, [x0, #12, mul vl]
 ; CHECK-NEXT:    st4d { z20.d - z23.d }, p0, [x0, #8, mul vl]
 ; CHECK-NEXT:    st4d { z16.d - z19.d }, p0, [x0, #4, mul vl]
-; CHECK-NEXT:    st4d { z4.d - z7.d }, p0, [x0]
+; CHECK-NEXT:    st4d { z0.d - z3.d }, p0, [x0]
 ; CHECK-NEXT:    ret
   %v0 = load <vscale x 8 x i64>, ptr %input0, align 1
   %v1 = load <vscale x 8 x i64>, ptr %input1, align 1
@@ -381,27 +381,27 @@ define void @interleave_wide_nxf32_factor3(ptr %output, ptr %input0, ptr %input1
 define void @interleave_wide_nxf64_factor4(ptr %output, ptr %input0, ptr %input1, ptr %input2, ptr %input3) #0 {
 ; CHECK-LABEL: interleave_wide_nxf64_factor4:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldr z0, [x1, #3, mul vl]
-; CHECK-NEXT:    ldr z4, [x1]
+; CHECK-NEXT:    ldr z4, [x1, #3, mul vl]
+; CHECK-NEXT:    ldr z0, [x1]
 ; CHECK-NEXT:    ptrue p0.d
 ; CHECK-NEXT:    ldr z16, [x1, #1, mul vl]
 ; CHECK-NEXT:    ldr z20, [x1, #2, mul vl]
-; CHECK-NEXT:    ldr z1, [x2, #3, mul vl]
-; CHECK-NEXT:    ldr z5, [x2]
+; CHECK-NEXT:    ldr z5, [x2, #3, mul vl]
+; CHECK-NEXT:    ldr z1, [x2]
 ; CHECK-NEXT:    ldr z17, [x2, #1, mul vl]
 ; CHECK-NEXT:    ldr z21, [x2, #2, mul vl]
-; CHECK-NEXT:    ldr z2, [x3, #3, mul vl]
-; CHECK-NEXT:    ldr z6, [x3]
+; CHECK-NEXT:    ldr z6, [x3, #3, mul vl]
+; CHECK-NEXT:    ldr z2, [x3]
 ; CHECK-NEXT:    ldr z18, [x3, #1, mul vl]
 ; CHECK-NEXT:    ldr z22, [x3, #2, mul vl]
-; CHECK-NEXT:    ldr z3, [x4, #3, mul vl]
-; CHECK-NEXT:    ldr z7, [x4]
+; CHECK-NEXT:    ldr z7, [x4, #3, mul vl]
+; CHECK-NEXT:    ldr z3, [x4]
 ; CHECK-NEXT:    ldr z19, [x4, #1, mul vl]
 ; CHECK-NEXT:    ldr z23, [x4, #2, mul vl]
-; CHECK-NEXT:    st4d { z0.d - z3.d }, p0, [x0, #12, mul vl]
+; CHECK-NEXT:    st4d { z4.d - z7.d }, p0, [x0, #12, mul vl]
 ; CHECK-NEXT:    st4d { z20.d - z23.d }, p0, [x0, #8, mul vl]
 ; CHECK-NEXT:    st4d { z16.d - z19.d }, p0, [x0, #4, mul vl]
-; CHECK-NEXT:    st4d { z4.d - z7.d }, p0, [x0]
+; CHECK-NEXT:    st4d { z0.d - z3.d }, p0, [x0]
 ; CHECK-NEXT:    ret
   %v0 = load <vscale x 8 x double>, ptr %input0, align 1
   %v1 = load <vscale x 8 x double>, ptr %input1, align 1
