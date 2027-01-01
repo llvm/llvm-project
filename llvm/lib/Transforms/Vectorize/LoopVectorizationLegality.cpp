@@ -1702,19 +1702,23 @@ static bool matchUncountableExitCondition(Value *Cond, Value *&Ptr,
       Cond, m_c_Cmp(m_Instruction(Load, m_Load(m_Value(Ptr))), m_Value(Other)));
 }
 
-/// Matches an exit condition formed by comparing the current value of an
-/// affine add recurrence in the given loop with a stride of 1 against a
-/// loop-invariant term.
+/// Matches an exit condition formed by comparing an affine add recurrence in
+/// the given loop with a stride of 1 against a loop-invariant term. The
+/// recurrence may be either the pre- or post-incremented induction variable.
 static bool matchCountableExitCondition(Value *Cond, ScalarEvolution &SE,
                                         Loop *TheLoop) {
   using namespace llvm::SCEVPatternMatch;
-  Value *IVUpdate, *Limit;
-  return match(Cond, m_c_ICmp(m_Value(IVUpdate, m_Add(m_Value(), m_Value())),
-                              m_Value(Limit))) &&
-         TheLoop->isLoopInvariant(Limit) &&
-         SCEVPatternMatch::match(SE.getSCEV(IVUpdate),
-                                 m_scev_AffineAddRec(m_SCEV(), m_scev_One(),
-                                                     m_SpecificLoop(TheLoop)));
+  Value *LHS, *RHS;
+  if (!match(Cond, m_ICmp(m_Value(LHS), m_Value(RHS))))
+    return false;
+
+  auto IsCountableIVCompare = [&](Value *IV, Value *Limit) {
+    return TheLoop->isLoopInvariant(Limit) &&
+           SCEVPatternMatch::match(
+               SE.getSCEV(IV), m_scev_AffineAddRec(m_SCEV(), m_scev_One(),
+                                                   m_SpecificLoop(TheLoop)));
+  };
+  return IsCountableIVCompare(LHS, RHS) || IsCountableIVCompare(RHS, LHS);
 }
 
 /// Matches a combined exit condition consisting of an uncountable condition and
