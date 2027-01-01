@@ -777,7 +777,8 @@ static bool shouldImport(Symbol *sym) {
 
   // In PIC mode we only need to import functions when they are called directly.
   // Indirect usage all goes via GOT imports.
-  if (ctx.isPic) {
+  // With --emit-relocs the symbol table still needs a function index.
+  if (ctx.isPic && !ctx.arg.emitRelocs) {
     if (auto *f = dyn_cast<UndefinedFunction>(sym))
       if (!f->isCalledDirectly)
         return false;
