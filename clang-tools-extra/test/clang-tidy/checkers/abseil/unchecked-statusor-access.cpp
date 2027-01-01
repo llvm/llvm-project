@@ -10,6 +10,7 @@ class Status {
 public:
   bool ok() const;
 };
+} // namespace lts
 
 inline namespace internal_statusor {
 template <typename T>
@@ -18,6 +19,7 @@ struct OperatorBase {
 };
 } // namespace internal_statusor
 
+inline namespace lts {
 template <typename T>
 class StatusOr : public internal_statusor::OperatorBase<T> {
 public:
