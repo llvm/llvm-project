@@ -113,7 +113,9 @@ failures that prevent Clang from compiling the code) are reported with the
 check name ``clang-diagnostic-error``. These represent fundamental compilation
 failures that must be fixed before :program:`clang-tidy` can perform its
 analysis. Unlike other diagnostics, ``clang-diagnostic-error`` cannot be
-disabled, as :program:`clang-tidy` requires valid code to function.
+disabled, as :program:`clang-tidy` requires valid code to function. Pass
+``--allow-compilation-errors`` (implied by ``--fix-errors``) to run the
+checks anyway.
 
 The ``-fix`` flag instructs :program:`clang-tidy` to fix found errors if
 supported by corresponding checks.
@@ -135,6 +137,11 @@ An overview of all the command-line options:
 
   clang-tidy options:
 
+    --allow-compilation-errors       - Run checks even if compilation errors were
+                                       found. Running checks on code with compilation
+                                       errors may result in incorrect diagnostics or
+                                       crashes.
+                                       This flag is implied by '--fix-errors'.
     --allow-no-checks                - Allow empty enabled checks. This suppresses
                                        the "no checks enabled" error when disabling
                                        all of the checks.
@@ -202,6 +209,8 @@ An overview of all the command-line options:
                                        errors were found. If compiler errors have
                                        attached fix-its, clang-tidy will apply them as
                                        well.
+                                       Specifying this flag will implicitly enable the
+                                       '--allow-compilation-errors' flag.
     --fix-notes                      - If a warning has no fix, but a single fix can
                                        be found through an associated diagnostic note,
                                        apply the fix.

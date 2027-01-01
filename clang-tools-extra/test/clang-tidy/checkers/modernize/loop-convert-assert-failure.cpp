@@ -1,4 +1,4 @@
-// RUN: not clang-tidy %s -checks=-*,modernize-loop-convert --
+// RUN: not clang-tidy %s -checks=-*,modernize-loop-convert --allow-compilation-errors --
 
 // Note: this test expects no assert failure happened in clang-tidy.
 

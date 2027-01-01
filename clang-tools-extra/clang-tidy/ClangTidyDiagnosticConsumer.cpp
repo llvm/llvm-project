@@ -253,6 +253,13 @@ void ClangTidyContext::setCurrentFile(StringRef File) {
     this->configurationDiag("Invalid implementation file extensions");
 }
 
+void ClangTidyContext::markCurrentFileSkipped() {
+  SmallString<256> AbsolutePath(CurrentFile);
+  llvm::sys::path::make_absolute(CurrentBuildDirectory, AbsolutePath);
+  if (SkippedFiles.empty() || SkippedFiles.back() != AbsolutePath.str())
+    SkippedFiles.emplace_back(AbsolutePath.str());
+}
+
 void ClangTidyContext::setASTContext(ASTContext *Context) {
   DiagEngine->SetArgToStringFn(&FormatASTNodeDiagnosticArgument, Context);
   LangOpts = Context->getLangOpts();

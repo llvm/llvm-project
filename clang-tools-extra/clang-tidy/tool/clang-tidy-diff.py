@@ -255,6 +255,11 @@ def main():
         help="Allow empty enabled checks.",
     )
     parser.add_argument(
+        "-allow-compilation-errors",
+        action="store_true",
+        help="Run checks on files with compilation errors.",
+    )
+    parser.add_argument(
         "-only-check-in-db",
         dest="skip_non_compiling",
         default=False,
@@ -382,6 +387,8 @@ def main():
         common_clang_tidy_args.append("--use-color")
     if args.allow_no_checks:
         common_clang_tidy_args.append("--allow-no-checks")
+    if args.allow_compilation_errors:
+        common_clang_tidy_args.append("--allow-compilation-errors")
     for arg in args.extra_arg:
         common_clang_tidy_args.append("-extra-arg=%s" % arg)
     for arg in args.extra_arg_before:
