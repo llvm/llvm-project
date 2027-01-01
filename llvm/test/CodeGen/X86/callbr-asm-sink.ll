@@ -3,14 +3,14 @@
 
 ;; Verify that the machine instructions generated from the first
 ;; getelementptr don't get sunk below the callbr. (Reduced from a bug
-;; report.)
+;; report.) The asm reads its operand through an addressing mode, so only
+;; the indirect target uses them, and MachineSink moves them there.
 
 %struct1 = type { ptr, i32 }
 
 define void @klist_dec_and_del(ptr) {
 ; CHECK-LABEL: klist_dec_and_del:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    leaq 8(%rdi), %rax
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    # 8(%rdi) .LBB0_1
 ; CHECK-NEXT:    #NO_APP
@@ -18,7 +18,8 @@ define void @klist_dec_and_del(ptr) {
 ; CHECK-NEXT:    retq
 ; CHECK-NEXT:  .LBB0_1: # Inline asm indirect target
 ; CHECK-NEXT:    # Label of block must be emitted
-; CHECK-NEXT:    movq $0, -8(%rax)
+; CHECK-NEXT:    addq $8, %rdi
+; CHECK-NEXT:    movq $0, -8(%rdi)
 ; CHECK-NEXT:    retq
   %2 = getelementptr inbounds %struct1, ptr %0, i64 0, i32 1
   callbr void asm sideeffect "# $0 $1", "*m,!i,~{memory},~{dirflag},~{fpsr},~{flags}"(ptr elementtype(i32) %2)
@@ -32,4 +33,34 @@ define void @klist_dec_and_del(ptr) {
 
 6:
   ret void
+}
+
+;; The multiply is used only in the indirect target, so MachineSink moves it
+;; there. Every instruction in the asm's block comes before the asm, which is
+;; a terminator, so the indirect path computes it too.
+define i32 @test_sink_into_indirect_target(i32 %a, i32 %b) {
+; CHECK-LABEL: test_sink_into_indirect_target:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    # .LBB1_2
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %fallthrough
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    retq
+; CHECK-NEXT:  .LBB1_2: # Inline asm indirect target
+; CHECK-NEXT:    # %indirect
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    imull %esi, %edi
+; CHECK-NEXT:    movl %edi, %eax
+; CHECK-NEXT:    retq
+entry:
+  %m = mul i32 %a, %b
+  callbr void asm sideeffect "# $0", "!i,~{dirflag},~{fpsr},~{flags}"()
+          to label %fallthrough [label %indirect]
+
+fallthrough:
+  ret i32 0
+
+indirect:
+  ret i32 %m
 }
