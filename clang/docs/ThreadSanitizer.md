@@ -206,6 +206,12 @@ src:file_with_tricky_code.cc
   $ gdb -ex 'set disable-randomization off' --args ./a.out
   ```
 
+- On FreeBSD, a statically initialized `pthread_cond_t`, including
+  `std::condition_variable`, is allocated with `calloc` on its first use. If
+  that first use is inside a signal handler, ThreadSanitizer reports a
+  signal-unsafe call. Use the condition variable once outside the handler, or
+  add the suppression `signal:cond_init`.
+
 ## Security Considerations
 
 ThreadSanitizer is a bug detection tool and its runtime is not meant to be
