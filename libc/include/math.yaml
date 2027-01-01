@@ -2774,6 +2774,12 @@ functions:
     arguments:
       - type: _Float16
     guard: LIBC_TYPES_HAS_FLOAT16
+  - name: tgammaf
+    standards:
+      - stdc
+    return_type: float
+    arguments:
+      - type: float
   - name: totalorder
     standards:
       - stdc
