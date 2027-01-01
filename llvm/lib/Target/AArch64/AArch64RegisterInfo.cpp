@@ -446,6 +446,17 @@ AArch64RegisterInfo::getStrictlyReservedRegs(const MachineFunction &MF) const {
   if (hasBasePointer(MF))
     markSuperRegs(Reserved, AArch64::W19);
 
+  // X19 is the frame base pointer register. A caller that needs a base pointer
+  // keeps it in X19 for the whole function and cannot spill it around a call:
+  // the register is reserved here, so it has no live range and the register
+  // allocator never sees the call clobber it. Every convention that might be
+  // called from such a function therefore has to leave X19 alone.
+  // preserve_none preserves no general register, so reserve X19 in
+  // preserve_none functions instead; CC_AArch64_Preserve_None already refuses
+  // to pass arguments in X19 for the same reason.
+  if (MF.getFunction().getCallingConv() == CallingConv::PreserveNone)
+    markSuperRegs(Reserved, AArch64::W19);
+
   // SLH uses register W16/X16 as the taint register.
   if (MF.getFunction().hasFnAttribute(Attribute::SpeculativeLoadHardening))
     markSuperRegs(Reserved, AArch64::W16);
