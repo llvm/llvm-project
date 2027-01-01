@@ -3399,6 +3399,11 @@ bool RISCVFrameLowering::canUseAsEpilogue(const MachineBasicBlock &MBB) const {
   if (!RVFI->useSaveRestoreLibCalls(*MF))
     return true;
 
+  // The __riscv_restore libcall is a tail call that goes in front of the
+  // block's terminators, so an asm goto among them would never run.
+  if (MBB.getInlineAsmBr())
+    return false;
+
   // Using the __riscv_restore libcalls to restore CSRs requires a tail call.
   // This means if we still need to continue executing code within this function
   // the restore cannot take place in this basic block.
