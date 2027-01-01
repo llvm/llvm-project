@@ -14,6 +14,7 @@
 #include "clang/CodeGenUtils/TargetUtils.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/LLVMContext.h"
+#include "llvm/Support/SPIRVAddrSpace.h"
 
 #include <stdint.h>
 #include <utility>
@@ -165,6 +166,12 @@ ABIArgInfo SPIRVABIInfo::classifyKernelArgumentType(QualType Ty) const {
     LTy = llvm::PointerType::get(PtrTy->getContext(), GlobalAS);
     return ABIArgInfo::getDirect(LTy, 0, nullptr, false);
   }
+
+  // OpenCL does not list CodeSectionINTEL among the storage classes that kernel
+  // arguments may point to. Functions are there on spirv64-intel, so pass
+  // pointers to it as integers.
+  if (PtrTy && PtrTy->getAddressSpace() == llvm::SPIRVAS::CodeSectionINTEL)
+    return ABIArgInfo::getDirect(getDataLayout().getIntPtrType(PtrTy));
 
   if (getContext().getLangOpts().isTargetDevice() &&
       isAggregateTypeForABI(Ty)) {
