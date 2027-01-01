@@ -109,6 +109,7 @@ private:
   void expandAtomicStoreToXChg(StoreInst *SI);
   bool tryExpandAtomicRMW(AtomicRMWInst *AI);
   void expandElementwiseAtomicRMW(AtomicRMWInst *AI);
+  AtomicRMWInst *scalarizeSingleLaneAtomicRMW(AtomicRMWInst *AI);
   void expandAtomicSubToAdd(AtomicRMWInst *AI);
   AtomicRMWInst *convertAtomicXchgToIntegerType(AtomicRMWInst *RMWI);
   Value *
@@ -948,12 +949,47 @@ void AtomicExpandImpl::expandAtomicSubToAdd(AtomicRMWInst *AI) {
   processAtomicInstr(AI);
 }
 
+/// Rewrite a single-lane vector atomicrmw as a scalar one. Returns AI unchanged
+/// if it is not a single-lane vector.
+AtomicRMWInst *
+AtomicExpandImpl::scalarizeSingleLaneAtomicRMW(AtomicRMWInst *AI) {
+  auto *VecTy = dyn_cast<FixedVectorType>(AI->getType());
+  if (!VecTy || VecTy->getNumElements() != 1)
+    return AI;
+
+  ReplacementIRBuilder Builder(AI, *DL);
+  Value *Val = Builder.CreateExtractElement(AI->getValOperand(), uint64_t(0));
+  AtomicRMWInst *NewAI = Builder.CreateAtomicRMW(
+      AI->getOperation(), AI->getPointerOperand(), Val, AI->getAlign(),
+      AI->getOrdering(), AI->getSyncScopeID());
+  NewAI->setVolatile(AI->isVolatile());
+  copyMetadataForAtomic(*NewAI, *AI);
+  AI->replaceAllUsesWith(
+      Builder.CreateInsertElement(PoisonValue::get(VecTy), NewAI, uint64_t(0)));
+  AI->eraseFromParent();
+  return NewAI;
+}
+
 bool AtomicExpandImpl::tryExpandAtomicRMW(AtomicRMWInst *AI) {
   LLVMContext &Ctx = AI->getModule()->getContext();
   TargetLowering::AtomicExpansionKind Kind = TLI->shouldExpandAtomicRMWInIR(AI);
+  // The target hooks that emit LL/SC and masked intrinsics only handle scalars.
+  if (Kind == TargetLoweringBase::AtomicExpansionKind::LLSC ||
+      Kind == TargetLoweringBase::AtomicExpansionKind::MaskedIntrinsic)
+    AI = scalarizeSingleLaneAtomicRMW(AI);
+
   switch (Kind) {
-  case TargetLoweringBase::AtomicExpansionKind::None:
-    return false;
+  case TargetLoweringBase::AtomicExpansionKind::None: {
+    // Type legalization scalarizes single-lane vectors on most targets. Do it
+    // here for targets that widen them or treat them as legal instead.
+    auto *VecTy = dyn_cast<FixedVectorType>(AI->getType());
+    if (!VecTy || VecTy->getNumElements() != 1 ||
+        TLI->getTypeAction(Ctx, TLI->getValueType(*DL, VecTy)) ==
+            TargetLoweringBase::TypeScalarizeVector)
+      return false;
+    tryExpandAtomicRMW(scalarizeSingleLaneAtomicRMW(AI));
+    return true;
+  }
   case TargetLoweringBase::AtomicExpansionKind::LLSC: {
     unsigned MinCASSize = TLI->getMinCmpXchgSizeInBits() / 8;
     unsigned ValueSize = getTypeStoreSize(AI);

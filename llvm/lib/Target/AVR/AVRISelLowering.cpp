@@ -2464,6 +2464,10 @@ MachineBasicBlock *AVRTargetLowering::insertAtomicCmpSwap(MachineInstr &MI,
 
 TargetLowering::AtomicExpansionKind
 AVRTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  if (isMultiLaneElementwiseRMW(RMW))
+    return AtomicExpansionKind::Expand;
+
   switch (RMW->getOperation()) {
   case AtomicRMWInst::Add:
   case AtomicRMWInst::Sub:

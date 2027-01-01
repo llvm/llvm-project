@@ -1360,6 +1360,10 @@ SystemZTargetLowering::shouldCastAtomicStoreInIR(StoreInst *SI) const {
 TargetLowering::AtomicExpansionKind
 SystemZTargetLowering::shouldExpandAtomicRMWInIR(
     const AtomicRMWInst *RMW) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  if (isMultiLaneElementwiseRMW(RMW))
+    return AtomicExpansionKind::Expand;
+
   // Don't expand subword operations as they require special treatment.
   if (RMW->getType()->isIntegerTy(8) || RMW->getType()->isIntegerTy(16))
     return AtomicExpansionKind::None;

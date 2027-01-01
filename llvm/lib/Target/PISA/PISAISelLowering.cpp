@@ -526,6 +526,10 @@ void PISATargetLowering::computeKnownBitsForTargetInstr(
 
 TargetLowering::AtomicExpansionKind
 PISATargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
+  // Split elementwise operations that do not fit in a single atomic access.
+  if (isOversizedElementwiseRMW(RMW))
+    return AtomicExpansionKind::Expand;
+
   return computeRMWExpansion(RMW);
 }
 

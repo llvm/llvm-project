@@ -451,6 +451,10 @@ WebAssemblyTargetLowering::WebAssemblyTargetLowering(
 TargetLowering::AtomicExpansionKind
 WebAssemblyTargetLowering::shouldExpandAtomicRMWInIR(
     const AtomicRMWInst *AI) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  if (isMultiLaneElementwiseRMW(AI))
+    return AtomicExpansionKind::Expand;
+
   // We have wasm instructions for these
   switch (AI->getOperation()) {
   case AtomicRMWInst::Add:

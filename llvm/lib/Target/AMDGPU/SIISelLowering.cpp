@@ -21753,6 +21753,10 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
   if (AS == AMDGPUAS::VGPR)
     return AtomicExpansionKind::NotAtomic;
 
+  // Split elementwise operations that do not fit in a single atomic access.
+  if (isOversizedElementwiseRMW(RMW))
+    return AtomicExpansionKind::Expand;
+
   // 64-bit flat atomics that dynamically reside in private memory will silently
   // be dropped.
   //

@@ -21067,6 +21067,10 @@ bool PPCTargetLowering::shouldInlineQuadwordAtomics() const {
 
 TargetLowering::AtomicExpansionKind
 PPCTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  if (isMultiLaneElementwiseRMW(AI))
+    return AtomicExpansionKind::Expand;
+
   unsigned Size = AI->getType()->getPrimitiveSizeInBits();
   if (shouldInlineQuadwordAtomics() && Size == 128)
     return AtomicExpansionKind::MaskedIntrinsic;

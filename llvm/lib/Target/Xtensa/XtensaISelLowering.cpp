@@ -1550,6 +1550,10 @@ SDValue XtensaTargetLowering::LowerOperation(SDValue Op,
 
 TargetLowering::AtomicExpansionKind
 XtensaTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const {
+  // There are no vector atomics, so split elementwise operations into lanes.
+  if (isMultiLaneElementwiseRMW(AI))
+    return AtomicExpansionKind::Expand;
+
   return AtomicExpansionKind::CmpXChg;
 }
 
