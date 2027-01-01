@@ -27,6 +27,7 @@
 #include "ScalarOptions.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -109,6 +110,7 @@ class IndVarSimplify {
   bool rewriteNonIntegerIVs(Loop *L);
 
   bool simplifyAndExtend(Loop *L, SCEVExpander &Rewriter, LoopInfo *LI);
+  bool simplifyBackedgeSelects(Loop *L);
   /// Try to improve our exit conditions by converting condition from signed
   /// to unsigned or rotating computation out of the loop.
   /// (See inline comment about why this is duplicated from simplifyAndExtend)
@@ -720,6 +722,65 @@ bool IndVarSimplify::simplifyAndExtend(Loop *L,
       }
     }
   }
+  return Changed;
+}
+
+/// Simplify header PHI backedge values that are selects whose condition is
+/// known to hold (or not hold) along the loop backedge.
+bool IndVarSimplify::simplifyBackedgeSelects(Loop *L) {
+  BasicBlock *Latch = L->getLoopLatch();
+  assert(Latch && "Must be in simplified form");
+
+  SmallDenseMap<ICmpInst *, std::optional<bool>, 4> CondCache;
+  auto EvaluateOnBackedge = [&](ICmpInst *ICmp) -> std::optional<bool> {
+    auto [It, Inserted] = CondCache.try_emplace(ICmp, std::nullopt);
+    if (!Inserted)
+      return It->second;
+
+    if (!SE->isSCEVable(ICmp->getOperand(0)->getType()))
+      return std::nullopt;
+    // Skip comparisons defined in a nested loop (which can still reach a header
+    // PHI when an inner loop exits directly to L's header).
+    const Loop *ICmpLoop = LI->getLoopFor(ICmp->getParent());
+    if (ICmpLoop && !ICmpLoop->contains(L))
+      return std::nullopt;
+
+    const SCEV *LHS = SE->getSCEVAtScope(ICmp->getOperand(0), L);
+    const SCEV *RHS = SE->getSCEVAtScope(ICmp->getOperand(1), L);
+    CmpPredicate Pred = ICmp->getCmpPredicate();
+    if (SE->isLoopBackedgeGuardedByCond(L, Pred, LHS, RHS))
+      It->second = true;
+    else if (SE->isLoopBackedgeGuardedByCond(
+                 L, ICmpInst::getInverseCmpPredicate(Pred), LHS, RHS))
+      It->second = false;
+    return It->second;
+  };
+
+  bool Changed = false;
+  for (PHINode &PN : L->getHeader()->phis()) {
+    int LatchIdx = PN.getBasicBlockIndex(Latch);
+    auto *SI = dyn_cast<SelectInst>(PN.getIncomingValue(LatchIdx));
+    if (!SI)
+      continue;
+    auto *ICmp = dyn_cast<ICmpInst>(SI->getCondition());
+    if (!ICmp)
+      continue;
+
+    std::optional<bool> Known = EvaluateOnBackedge(ICmp);
+    if (!Known)
+      continue;
+
+    Value *Replacement = *Known ? SI->getTrueValue() : SI->getFalseValue();
+    PN.setIncomingValue(LatchIdx, Replacement);
+    Changed = true;
+    if (SI->use_empty())
+      DeadInsts.emplace_back(SI);
+  }
+
+  // Rewritten PHIs may now be recognizable recurrences, which can make
+  // previously uncomputable exit counts computable.
+  if (Changed)
+    SE->forgetLoop(L);
   return Changed;
 }
 
@@ -2060,6 +2121,10 @@ bool IndVarSimplify::run(Loop *L) {
   // set no-wrap flags before normalizing sign/zero extension.
   Rewriter.disableCanonicalMode();
   Changed |= simplifyAndExtend(L, Rewriter, LI);
+
+  // Simplify header PHI backedge selects whose condition is implied by the
+  // loop backedge guard (before LFTR may rewrite the latch test).
+  Changed |= simplifyBackedgeSelects(L);
 
   // Check to see if we can compute the final value of any expressions
   // that are recurrent in the loop, and substitute the exit values from the
