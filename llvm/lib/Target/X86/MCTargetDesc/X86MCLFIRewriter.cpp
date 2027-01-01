@@ -88,6 +88,16 @@ static bool isWriteSegmentBase(unsigned Opcode) {
   case X86::WRFSBASE64:
   case X86::WRGSBASE:
   case X86::WRGSBASE64:
+  case X86::POPFS16:
+  case X86::POPFS64:
+  case X86::POPGS16:
+  case X86::POPGS64:
+  case X86::LFS16rm:
+  case X86::LFS32rm:
+  case X86::LFS64rm:
+  case X86::LGS16rm:
+  case X86::LGS32rm:
+  case X86::LGS64rm:
     return true;
   default:
     return false;
