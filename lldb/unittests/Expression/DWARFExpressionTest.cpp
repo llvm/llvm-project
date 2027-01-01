@@ -1046,6 +1046,18 @@ TEST(DWARFExpression, DW_OP_piece) {
   EXPECT_THAT_EXPECTED(
       Evaluate({{DW_OP_lit2, DW_OP_stack_value, DW_OP_piece, 40}}),
       ExpectHostAddress(expected_host_buffer));
+
+  // The size of a big-endian piece does not have to be a word size either.
+  uint8_t big_endian_expr[] = {DW_OP_const4u, 0x00,        0x11, 0x22,
+                               0x33,          DW_OP_piece, 3};
+  DataExtractor big_endian_extractor(big_endian_expr, sizeof(big_endian_expr),
+                                     lldb::eByteOrderBig, /*addr_size=*/4);
+  EXPECT_THAT_EXPECTED(
+      DWARFExpression::Evaluate(
+          /*exe_ctx=*/nullptr, /*reg_ctx=*/nullptr, /*module_sp=*/{},
+          big_endian_extractor, /*dwarf_cu=*/nullptr, lldb::eRegisterKindLLDB,
+          /*initial_value_ptr=*/nullptr, /*object_address_ptr=*/nullptr),
+      ExpectHostAddress({0x11, 0x22, 0x33}));
 }
 
 TEST(DWARFExpression, DW_OP_bit_piece) {
