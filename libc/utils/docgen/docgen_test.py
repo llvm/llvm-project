@@ -313,7 +313,8 @@ class DocgenTest(unittest.TestCase):
         ev = math_hdr.evaluate_family("atan2", math_hdr.api["families"]["atan2"])
         self.assertTrue(ev["implemented"])
         self.assertTrue(ev["variants"]["float"]["implemented"])
-        self.assertEqual(ev["variants"]["double"]["accuracy"], "1 ULP")
+        self.assertEqual(ev["variants"]["double"]["accuracy"], "")
+        self.assertEqual(ev["variants"]["float128"]["accuracy"], "1 ULP")
         self.assertFalse(ev["variants"]["double_double"]["implemented"])
 
         buf = io.StringIO()
@@ -324,7 +325,8 @@ class DocgenTest(unittest.TestCase):
         self.assertIn("## Basic Operations", math_out)
         self.assertIn("## Higher Math Functions", math_out)
         self.assertNotIn("## GPU Conformance", math_out)
-        self.assertIn('title="atan2: Implemented (1 ULP)">1 ULP</span>', math_out)
+        self.assertIn('title="atan2: Implemented"', math_out)
+        self.assertIn('title="atan2f128: Implemented (1 ULP)">1 ULP</span>', math_out)
         self.assertIn('title="log_bf16: Implemented"', math_out)
         self.assertIn(
             'class="hc-status-na" title="Not applicable">N/A</span>', math_out

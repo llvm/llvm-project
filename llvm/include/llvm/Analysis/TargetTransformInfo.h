@@ -847,7 +847,7 @@ public:
   LLVM_ABI std::optional<Value *> simplifyDemandedVectorEltsIntrinsic(
       InstCombiner &IC, IntrinsicInst &II, APInt DemandedElts, APInt &UndefElts,
       APInt &UndefElts2, APInt &UndefElts3,
-      std::function<void(Instruction *, unsigned, APInt, APInt &)>
+      std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
           SimplifyAndSetOp) const;
   /// @}
 
@@ -1255,8 +1255,11 @@ public:
   /// Should the Select Optimization pass treat the given instruction like a
   /// select, potentially converting it to a conditional branch. This can
   /// include select-like instructions like or(zext(c), x) that can be converted
-  /// to selects.
-  LLVM_ABI bool shouldTreatInstructionLikeSelect(const Instruction *I) const;
+  /// to selects. \p IsLeader is false if \p I would join a group of selects
+  /// with the same condition, that is, a branch is created anyway if the
+  /// group is converted.
+  LLVM_ABI bool shouldTreatInstructionLikeSelect(const Instruction *I,
+                                                 bool IsLeader = true) const;
 
   /// Enable matching of interleaved access groups.
   LLVM_ABI bool enableInterleavedAccessVectorization() const;

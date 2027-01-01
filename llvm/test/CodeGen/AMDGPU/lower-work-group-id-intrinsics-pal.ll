@@ -7,11 +7,6 @@
 ; RUN: llc -mtriple=amdgpu12.00-amd-amdpal -global-isel=1 < %s | FileCheck -check-prefixes=GFX12,GFX12-GISEL %s
 
 define amdgpu_cs void @_amdgpu_cs_main() {
-; GFX9-LABEL: _amdgpu_cs_main:
-; GFX9:       ; %bb.0: ; %.entry
-; GFX9-NEXT:    buffer_store_dwordx3 v[0:2], off, s[0:3], 0
-; GFX9-NEXT:    s_endpgm
-;
 ; GFX9-SDAG-LABEL: _amdgpu_cs_main:
 ; GFX9-SDAG:       ; %bb.0: ; %.entry
 ; GFX9-SDAG-NEXT:    buffer_store_dwordx3 v[0:2], off, s[0:3], 0

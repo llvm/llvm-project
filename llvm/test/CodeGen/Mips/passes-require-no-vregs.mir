@@ -1,0 +1,24 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=mips -passes=mips-expand-pseudo -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=mips -run-pass=mips-mulmul-bug-fix -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=mips -passes=mips-mul-mul-bug-fix -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=mips -run-pass=mips-micromips-reduce-size -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=mips -passes=mips-micromips-size-reduce -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=mips -run-pass=mips-branch-expansion -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=mips -passes=mips-branch-expansion -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=mips -passes=mips-constant-islands -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
+# CHECK-NEXT: Required properties: NoVRegs
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            has_vregs
+body:             |
+  bb.0:
+    liveins: $r4
+    %0:gpr32 = COPY $r4
+...

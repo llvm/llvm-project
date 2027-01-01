@@ -15,6 +15,7 @@
 #include "XtensaInstrInfo.h"
 #include "XtensaMachineFunctionInfo.h"
 #include "XtensaSubtarget.h"
+#include "llvm/ADT/iterator_range.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
@@ -216,6 +217,11 @@ void XtensaFrameLowering::emitPrologue(MachineFunction &MF,
     }
   }
 
+  // Mark all the instructions added to the prologue as frame setup, so the
+  // scavenger doesn't place emergency spills above them.
+  for (MachineInstr &MI : make_range(MBB.begin(), MBBI))
+    MI.setFlag(MachineInstr::FrameSetup);
+
   if (StackSize != PrevStackSize) {
     MFI.setStackSize(StackSize);
 
@@ -335,6 +341,24 @@ bool XtensaFrameLowering::restoreCalleeSavedRegisters(
   if (STI.isWindowedABI())
     return true;
   return TargetFrameLowering::restoreCalleeSavedRegisters(MBB, MI, CSI, TRI);
+}
+
+// Reserve the outgoing argument area in the prologue when there are no
+// variable-sized objects and the call frame is at most 1020 bytes. This limit
+// makes sure the emergency spill slot always stays within reach of L32I and
+// S32I.
+bool XtensaFrameLowering::hasReservedCallFrame(
+    const MachineFunction &MF) const {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+
+  // TODO: Without a frame pointer, keep reserving any call frame size as
+  // before. But actually, a call frame larger than 1020 bytes should force a
+  // frame pointer, similar to PR #182124. After that is fixed, this check can
+  // be removed.
+  if (!hasFP(MF))
+    return true;
+
+  return !MFI.hasVarSizedObjects() && MFI.getMaxCallFrameSize() <= 1020;
 }
 
 // Eliminate ADJCALLSTACKDOWN, ADJCALLSTACKUP pseudo instructions

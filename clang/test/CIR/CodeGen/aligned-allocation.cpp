@@ -1,4 +1,5 @@
-// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
+// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -mmlir -mlir-print-ir-before=cir-cxxabi-lowering %s -o %t.cir 2> %t-before.cir
+// RUN: FileCheck --check-prefix=CIR-BEFORE --input-file=%t-before.cir %s
 // RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
 // RUN: FileCheck --check-prefix=LLVM --input-file=%t-cir.ll %s
@@ -13,6 +14,11 @@ void f() {
   Big *p = new Big;
   delete p;
 }
+
+// A non-array allocation is a call to the allocation function.
+// CIR-BEFORE-LABEL: cir.func{{.*}}@_Z1fv
+// CIR-BEFORE-NOT:     cir.new_array
+// CIR-BEFORE:         cir.call @_ZnwmSt11align_val_t(
 
 // CIR-LABEL: cir.func{{.*}}@_Z1fv
 // CIR:         %[[SIZE_NEW:[0-9]+]] = cir.const #cir.int<96> : !u64i
@@ -32,6 +38,13 @@ void g() {
   Big *p = new Big[3];
   delete[] p;
 }
+
+// The allocation of an array is cir.new_array, which has the callee, the
+// operands, and the attributes that the call to the allocation function has.
+// CIR-BEFORE-LABEL: cir.func{{.*}}@_Z1gv
+// CIR-BEFORE:         %[[SIZE:.*]] = cir.const #cir.int<288> : !u64i
+// CIR-BEFORE:         %[[ALIGN:.*]] = cir.const #cir.int<32> : !u64i
+// CIR-BEFORE:         cir.new_array @_ZnamSt11align_val_t(%[[SIZE]], %[[ALIGN]]) : (!u64i, !u64i) -> !cir.ptr<!void> <memory_effects = {{.*}}, arg_attrs = [{llvm.noundef}, {llvm.allocalign, llvm.noundef}], res_attrs = [{llvm.align = 32 : i64, llvm.noalias, llvm.nonnull, llvm.noundef}]> {allocsize = array<i32: 0>, builtin}
 
 // CIR-LABEL: cir.func{{.*}}@_Z1gv
 // CIR:         cir.call @_ZnamSt11align_val_t({{.*}}){{.*}}: (!u64i {llvm.noundef}, !u64i {llvm.allocalign, llvm.noundef}) -> (!cir.ptr<!void> {llvm.align = 32 : i64, llvm.noalias, llvm.nonnull, llvm.noundef})

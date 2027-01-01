@@ -67,6 +67,7 @@ enum SpecialTypeKind {
   STK_Padding,
   STK_ExplictLayoutType,
   STK_UntypedPointer,
+  STK_EncodedFloat,
   STK_Last = -1
 };
 
@@ -164,6 +165,19 @@ inline IRHandle irhandle_padding(unsigned Width) {
 inline IRHandle irhandle_untyped_pointer(unsigned AddressSpace) {
   return std::make_tuple(nullptr, AddressSpace,
                          SpecialTypeKind::STK_UntypedPointer);
+}
+
+// A scalar is keyed by its width and encoding, a vector by its scalar type and
+// number of components.
+inline IRHandle irhandle_encoded_float(unsigned Width, unsigned Encoding) {
+  return std::make_tuple(nullptr, (Width << 16) | Encoding,
+                         SpecialTypeKind::STK_EncodedFloat);
+}
+
+inline IRHandle irhandle_encoded_float_vector(const MachineInstr *ScalarType,
+                                              unsigned NumElements) {
+  return std::make_tuple(ScalarType, NumElements,
+                         SpecialTypeKind::STK_EncodedFloat);
 }
 
 inline IRHandle irhandle_explict_layout_type(const Type *Ty) {

@@ -8,7 +8,9 @@
 
 #include "clang/CodeGenUtils/ItaniumCXXABIUtils.h"
 #include "clang/AST/CXXInheritance.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/AST/RecordLayout.h"
+#include "clang/CodeGenUtils/ClassUtils.h"
 
 namespace clang::CodeGenUtils {
 
@@ -335,6 +337,86 @@ bool isStandardLibraryRTTIDescriptor(QualType Ty) {
     return typeInfoIsInStandardLibrary(PointerTy);
 
   return false;
+}
+
+// Returns true if Base is known to be a direct base class of Derived at offset
+// 0 for any access made through Derived*. This may conservatively return false
+// in some cases even if Base will be at offset 0.
+static bool isZeroOffsetBaseClass(const ASTContext &Ctx,
+                                  const CXXRecordDecl *Base,
+                                  const CXXRecordDecl *Derived) {
+  const ASTRecordLayout &Layout = Ctx.getASTRecordLayout(Derived);
+  return !Layout.isPrimaryBaseVirtual() &&
+         declaresSameEntity(Base, Layout.getPrimaryBase());
+}
+
+// Returns true if a CFI check would be emitted for Base, but not for Derived.
+// This can happen when Base and Derived have different LTO visibilities.
+static bool mayLoseCFICheckForDerived(const CXXRecordDecl *Base,
+                                      const CXXRecordDecl *Derived,
+                                      const SanitizerSet &SanOpts,
+                                      const CodeGenOptions &CGOpts,
+                                      const llvm::Triple &Triple) {
+  return SanOpts.has(SanitizerKind::CFIVCall) && !CGOpts.SanitizeCfiCrossDso &&
+         hasHiddenLTOVisibility(Base, CGOpts, Triple) &&
+         !hasHiddenLTOVisibility(Derived, CGOpts, Triple);
+}
+
+const CXXRecordDecl *getVCallTypeTestClass(const ASTContext &Ctx,
+                                           const CXXMethodDecl *MD,
+                                           const CallExpr *CE,
+                                           const SanitizerSet &SanOpts,
+                                           const CodeGenOptions &CGOpts,
+                                           const llvm::Triple &Triple) {
+  const CXXRecordDecl *DeclClass = MD->getParent();
+  if (!CE)
+    return DeclClass;
+
+  const Expr *ObjectExpr = nullptr;
+  if (const auto *MemberCall = dyn_cast<CXXMemberCallExpr>(CE))
+    ObjectExpr = MemberCall->getImplicitObjectArgument();
+  else if (const auto *OperatorCall = dyn_cast<CXXOperatorCallExpr>(CE))
+    ObjectExpr = OperatorCall->getArg(0);
+
+  if (!ObjectExpr)
+    return DeclClass;
+
+  // Virtual calls are emitted with a derived-to-base cast for the object
+  // argument to the class type that declares the function. If we want to
+  // use a type that is not just the declaring class, we have to look through
+  // this cast.
+  const auto *CastExpr = dyn_cast<ImplicitCastExpr>(ObjectExpr->IgnoreParens());
+  if (!CastExpr ||
+      CastExpr->getCastKind() != CastKind::CK_UncheckedDerivedToBase)
+    return DeclClass;
+
+  QualType CallerTy = CastExpr->getSubExpr()->getType();
+  if (CallerTy->isPointerType())
+    CallerTy = CallerTy->getPointeeType();
+
+  const auto *CallerClass = CallerTy->getAsCXXRecordDecl();
+  if (!CallerClass)
+    return DeclClass;
+
+  // Find the most derived type of the declaring class in the cast path that
+  // still shares its vptrs. The last entry in the path will always be the
+  // class declaring the virtual function.
+  const CXXRecordDecl *TypeTestClass = DeclClass;
+  for (const CXXBaseSpecifier *Base :
+       llvm::drop_begin(llvm::reverse(CastExpr->path()))) {
+    const CXXRecordDecl *RD = Base->getType()->getAsCXXRecordDecl();
+    if (!isZeroOffsetBaseClass(Ctx, TypeTestClass, RD) ||
+        mayLoseCFICheckForDerived(TypeTestClass, RD, SanOpts, CGOpts, Triple))
+      return TypeTestClass;
+    TypeTestClass = RD;
+  }
+
+  if (isZeroOffsetBaseClass(Ctx, TypeTestClass, CallerClass) &&
+      !mayLoseCFICheckForDerived(TypeTestClass, CallerClass, SanOpts, CGOpts,
+                                 Triple))
+    TypeTestClass = CallerClass;
+
+  return TypeTestClass;
 }
 
 } // namespace clang::CodeGenUtils

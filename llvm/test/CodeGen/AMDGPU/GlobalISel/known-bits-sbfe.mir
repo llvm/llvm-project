@@ -251,3 +251,63 @@ body: |
     %bfe:sgpr_64(s64) = S_BFE_I64 %cst, 1048608, implicit-def $scc
     $sgpr0_sgpr1 = COPY %bfe
 ...
+---
+name: test_s_bfe_u64_width_64
+body: |
+  bb.0:
+  ; The width is in bits [22:16], so it is 64 here, not 0.
+  ; CHECK-LABEL: name: @test_s_bfe_u64_width_64
+  ; CHECK-NEXT: %cst:sgpr_64 KnownBits:0000000000000000000000000000000000000000000000001111111111111111 SignBits:48 IsKnownNeverZero:1
+  ; CHECK-NEXT: %bfe:sgpr_64 KnownBits:???????????????????????????????????????????????????????????????? SignBits:1 IsKnownNeverZero:0
+    %cst:sgpr_64(s64) = G_CONSTANT i64 65535
+    %bfe:sgpr_64(s64) = S_BFE_U64 %cst, 4194304, implicit-def $scc
+    $sgpr0_sgpr1 = COPY %bfe
+...
+---
+name: test_s_bfe_u32_past_end
+body: |
+  bb.0:
+  ; Extract [20:40), which ends at bit 32.
+  ; CHECK-LABEL: name: @test_s_bfe_u32_past_end
+  ; CHECK-NEXT: %cst:sgpr_32 KnownBits:10000000010111111111111111111111 SignBits:1 IsKnownNeverZero:1
+  ; CHECK-NEXT: %bfe:sgpr_32 KnownBits:00000000000000000000100000000101 SignBits:20 IsKnownNeverZero:1
+    %cst:sgpr_32(s32) = G_CONSTANT i32 -2141192193
+    %bfe:sgpr_32(s32) = S_BFE_U32 %cst, 1310740, implicit-def $scc
+    $sgpr0 = COPY %bfe
+...
+---
+name: test_s_bfe_i32_past_end
+body: |
+  bb.0:
+  ; Extract [20:40), which ends at bit 32.
+  ; CHECK-LABEL: name: @test_s_bfe_i32_past_end
+  ; CHECK-NEXT: %cst:sgpr_32 KnownBits:10000000010111111111111111111111 SignBits:1 IsKnownNeverZero:1
+  ; CHECK-NEXT: %bfe:sgpr_32 KnownBits:11111111111111111111100000000101 SignBits:21 IsKnownNeverZero:1
+    %cst:sgpr_32(s32) = G_CONSTANT i32 -2141192193
+    %bfe:sgpr_32(s32) = S_BFE_I32 %cst, 1310740, implicit-def $scc
+    $sgpr0 = COPY %bfe
+...
+---
+name: test_s_bfe_u64_past_end
+body: |
+  bb.0:
+  ; Extract [52:72), which ends at bit 64.
+  ; CHECK-LABEL: name: @test_s_bfe_u64_past_end
+  ; CHECK-NEXT: %cst:sgpr_64 KnownBits:1000000001011111111111111111111111111111111111111111111111111111 SignBits:1 IsKnownNeverZero:1
+  ; CHECK-NEXT: %bfe:sgpr_64 KnownBits:0000000000000000000000000000000000000000000000000000100000000101 SignBits:52 IsKnownNeverZero:1
+    %cst:sgpr_64(s64) = G_CONSTANT i64 -9196350439090552833
+    %bfe:sgpr_64(s64) = S_BFE_U64 %cst, 1310772, implicit-def $scc
+    $sgpr0_sgpr1 = COPY %bfe
+...
+---
+name: test_s_bfe_i64_past_end
+body: |
+  bb.0:
+  ; Extract [52:72), which ends at bit 64.
+  ; CHECK-LABEL: name: @test_s_bfe_i64_past_end
+  ; CHECK-NEXT: %cst:sgpr_64 KnownBits:1000000001011111111111111111111111111111111111111111111111111111 SignBits:1 IsKnownNeverZero:1
+  ; CHECK-NEXT: %bfe:sgpr_64 KnownBits:1111111111111111111111111111111111111111111111111111100000000101 SignBits:53 IsKnownNeverZero:1
+    %cst:sgpr_64(s64) = G_CONSTANT i64 -9196350439090552833
+    %bfe:sgpr_64(s64) = S_BFE_I64 %cst, 1310772, implicit-def $scc
+    $sgpr0_sgpr1 = COPY %bfe
+...

@@ -793,7 +793,7 @@ void test_array_new_with_ctor_init() {
 // LLVM: define{{.*}} void @_Z29test_array_new_with_ctor_initv
 // LLVM:   %[[P_ADDR:.*]] = alloca ptr, align 8
 // LLVM:   %[[RAW_PTR:.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 3)
-// LLVM:   %[[BEGIN:.*]] = getelementptr i8, ptr %[[RAW_PTR]], i64 0
+// LLVM:   %[[BEGIN:.*]] = getelementptr inbounds i8, ptr %[[RAW_PTR]], i64 0
 // LLVM:   %[[ARRAY_END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 3
 // LLVM:   %[[IDX_ADDR:.*]] = alloca ptr, align 8
 // LLVM:   store ptr %[[BEGIN]], ptr %[[IDX_ADDR]], align 8
@@ -913,7 +913,7 @@ void test_const_array_new_value_init() {
 //
 // LLVM: define{{.*}} void @_Z31test_const_array_new_value_initv
 // LLVM:   %[[RAW:.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 3)
-// LLVM:   %[[BEGIN:.*]] = getelementptr i8, ptr %[[RAW]], i64 0
+// LLVM:   %[[BEGIN:.*]] = getelementptr inbounds i8, ptr %[[RAW]], i64 0
 // LLVM:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 3
 // LLVM:   store ptr %[[BEGIN]], ptr %[[IDX:.*]], align 8
 // LLVM:   br label %[[BODY:.*]]
@@ -1037,7 +1037,7 @@ void test_multidim_array_new_with_ctor() {
 
 // LLVM: define{{.*}} void @_Z33test_multidim_array_new_with_ctorv
 // LLVM:   %[[RAW:.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 6)
-// LLVM:   %[[BEGIN:.*]] = getelementptr i8, ptr %[[RAW]], i64 0
+// LLVM:   %[[BEGIN:.*]] = getelementptr inbounds i8, ptr %[[RAW]], i64 0
 // LLVM:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 6
 // LLVM:   store ptr %[[BEGIN]], ptr %[[IDX:.*]], align 8
 // LLVM:   br label %[[BODY:.*]]
@@ -1199,7 +1199,7 @@ void test_array_new_with_ctor_partial_init_list() {
 // LLVM:   %[[SECOND:.*]] = getelementptr inbounds i8, ptr %[[RAW_PTR]], i64 1
 // LLVM:   call void @_ZN1GC1Ei(ptr noundef nonnull align 1 dereferenceable(1) %[[SECOND]], i32 noundef 2)
 // LLVM:   %[[THIRD:.*]] = getelementptr inbounds i8, ptr %[[SECOND]], i64 1
-// LLVM:   %[[ARRAY_BEGIN:.*]] = getelementptr i8, ptr %[[THIRD]], i64 0
+// LLVM:   %[[ARRAY_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[THIRD]], i64 0
 // LLVM:   %[[ARRAY_END:.*]] = getelementptr inbounds i8, ptr %[[ARRAY_BEGIN]], i64 6
 // LLVM:   %[[IDX_ADDR:.*]] = alloca ptr, align 8
 // LLVM:   store ptr %[[ARRAY_BEGIN]], ptr %[[IDX_ADDR]], align 8

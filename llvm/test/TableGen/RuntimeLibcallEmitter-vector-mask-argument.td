@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
 
@@ -27,7 +27,7 @@ def TheSystemLibrary : SystemRuntimeLibrary<AlwaysAvailable, ["lib"]>;
 // CHECK-NEXT:   POW_NXV2F64 = 5,
 // CHECK-NEXT:   POW_V2F64 = 6,
 
-// CHECK:      const RTLIB::Libcall llvm::RTLIB::RuntimeLibcallsInfo::ImplToLibcall[RTLIB::NumLibcallImpls] = {
+// CHECK:      const RTLIB::Libcall llvm::RTLIB::RuntimeLibcallsInfo::ImplToLibcall[RTLIB::NumRuntimeSymbols] = {
 // CHECK-NEXT:   RTLIB::UNKNOWN_LIBCALL, // RTLIB::Unsupported
 // CHECK-NEXT:   RTLIB::POW_NXV2F64, // RTLIB::impl_Sleef_powdx_u10rvvm2
 // CHECK-NEXT:   RTLIB::POW_V2F64, // RTLIB::impl__ZGVnN2vv_pow
