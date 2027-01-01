@@ -1054,6 +1054,18 @@ bool M68kDAGToDAGISel::SelectPCIBD(SDNode *Parent, SDValue N, SDValue &Disp,
 }
 bool M68kDAGToDAGISel::SelectARI(SDNode *Parent, SDValue N, SDValue &Base) {
   LLVM_DEBUG(dbgs() << "Selecting AddrType::ARI: ");
+
+  // Nothing can be written to a PC-relative address, so no other mode takes the
+  // address of a symbol with an offset. Compute it in a register.
+  if (Parent && Parent->getOpcode() != ISD::LOAD) {
+    M68kISelAddressMode PCRel(M68kISelAddressMode::AddrType::PCD);
+    if (matchAddress(N, PCRel) && PCRel.isPCRelative()) {
+      Base = N;
+      LLVM_DEBUG(dbgs() << "SUCCESS, PC relative address in a register\n");
+      return true;
+    }
+  }
+
   M68kISelAddressMode AM(M68kISelAddressMode::AddrType::ARI);
 
   if (!matchAddress(N, AM)) {
