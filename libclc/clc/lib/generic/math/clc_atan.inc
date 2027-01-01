@@ -17,7 +17,7 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_FLOATN __clc_atan(__CLC_FLOATN x) {
 
   __CLC_FLOATN a = __clc_atan_reduced(v);
 
-  __CLC_FLOATN y = __clc_mad(0x1.ddcb02p-1f, 0x1.aee9d6p+0f, -a);
+  __CLC_FLOATN y = __clc_fma(0x1.ddcb02p-1f, 0x1.aee9d6p+0f, -a);
   a = g ? y : a;
 
   return __clc_copysign(a, x);
@@ -41,18 +41,25 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_DOUBLEN __clc_atan(__CLC_DOUBLEN x) {
 #elif __CLC_FPSIZE == 16
 
 _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_HALFN __clc_atan(__CLC_HALFN x) {
-  __CLC_HALFN v = __clc_fabs(x);
-  __CLC_SHORTN g = v > 1.0h;
+  // Evaluate in float so that only the final conversion rounds to half
+  __CLC_FLOATN v = __clc_fabs(__CLC_CONVERT_FLOATN(x));
+  __CLC_INTN g = v > 1.0f;
 
-  __CLC_HALFN vi = __clc_recip_fast(v);
+  __CLC_FLOATN vi = __clc_recip_fast(v);
   v = g ? vi : v;
 
-  __CLC_HALFN a = __clc_atan_reduced(v);
+  __CLC_FLOATN vv = v * v;
+  __CLC_FLOATN p =
+      __clc_mad(vv,
+                __clc_mad(vv, __clc_mad(vv, 0x1.96fbc8p-6f, -0x1.816ce6p-4f),
+                          0x1.7e9874p-3f),
+                -0x1.541a14p-2f);
+  __CLC_FLOATN a = __clc_mad(vv, v * p, v);
 
-  __CLC_HALFN y = __clc_fma(0x1.ea8p-1h, 0x1.a3cp+0h, -a);
+  __CLC_FLOATN y = 0x1.921fb6p+0f - a;
   a = g ? y : a;
 
-  return __clc_copysign(a, x);
+  return __clc_copysign(__CLC_CONVERT_HALFN(a), x);
 }
 
 #endif
