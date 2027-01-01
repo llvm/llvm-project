@@ -810,3 +810,18 @@ add_fp_unittest(
   LINK_LIBRARIES
     -lpthread
 )
+
+add_fp_unittest(
+  tgammaf_test
+  NEED_MPFR
+  SUITE
+    libc-math-exhaustive-tests
+  SRCS
+    tgammaf_test.cpp
+  DEPENDS
+    .exhaustive_test
+    libc.src.math.tgammaf
+    libc.src.__support.FPUtil.fp_bits
+  LINK_LIBRARIES
+    -lpthread
+)

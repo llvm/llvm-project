@@ -282,6 +282,20 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  tgammaf_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    tgammaf_test.cpp
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.is_integer
+    libc.src.math.tgammaf
+)
+
+add_fp_unittest(
   lgammaf16_test
   NEED_MPFR
   SUITE
