@@ -34,6 +34,7 @@
 #include "llvm/BinaryFormat/COFF.h"
 #include "llvm/Object/COFFImportFile.h"
 #include "llvm/Support/CRC.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FormatAdapters.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -376,9 +377,9 @@ bool ObjectFilePECOFF::SaveCore(const lldb::ProcessSP &process_sp,
 }
 
 bool ObjectFilePECOFF::MagicBytesMatch(DataExtractorSP extractor_sp) {
-  lldb::offset_t offset = 0;
-  uint16_t magic = extractor_sp->GetU16(&offset);
-  return magic == IMAGE_DOS_SIGNATURE;
+  // The signature is little-endian, whatever the byte order of the extractor.
+  const uint8_t *magic = extractor_sp->PeekData(0, sizeof(uint16_t));
+  return magic && llvm::support::endian::read16le(magic) == IMAGE_DOS_SIGNATURE;
 }
 
 lldb::SymbolType ObjectFilePECOFF::MapSymbolType(uint16_t coff_symbol_type) {
@@ -712,6 +713,7 @@ DataExtractor ObjectFilePECOFF::ReadImageData(uint32_t offset, size_t size) {
     if (bytes_read == size) {
       DataBufferSP buffer_sp(data_up.release());
       data.SetData(buffer_sp, 0, buffer_sp->GetByteSize());
+      data.SetByteOrder(GetByteOrder());
     }
   }
   return data;
