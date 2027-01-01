@@ -236,13 +236,14 @@ define i32 @eq_or_with_dom_abs_min_poison_non_pow2(i32 %x) nounwind {
 ; X64-NEXT:    negl %ecx
 ; X64-NEXT:    cmovsl %edi, %ecx
 ; X64-NEXT:    xorl $12312, %ecx # imm = 0x3018
+; X64-NEXT:    xorl %edx, %edx
 ; X64-NEXT:    cmpl $123, %edi
-; X64-NEXT:    sete %al
-; X64-NEXT:    cmpl $-123, %edi
 ; X64-NEXT:    sete %dl
-; X64-NEXT:    orb %al, %dl
+; X64-NEXT:    xorl %eax, %eax
+; X64-NEXT:    cmpl $-123, %edi
+; X64-NEXT:    sete %al
+; X64-NEXT:    orl %edx, %eax
 ; X64-NEXT:    cmpl $2345, %ecx # imm = 0x929
-; X64-NEXT:    movzbl %dl, %eax
 ; X64-NEXT:    cmovael %ecx, %eax
 ; X64-NEXT:    retq
   %absx = call i32 @llvm.abs.i32(i32 %x, i1 true)

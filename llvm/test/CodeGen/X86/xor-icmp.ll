@@ -150,12 +150,13 @@ define zeroext i1 @xor_not_cmps_extra_use(i32 %x, i32 %y, ptr %p) nounwind {
 ;
 ; X64-LABEL: xor_not_cmps_extra_use:
 ; X64:       # %bb.0:
+; X64-NEXT:    xorl %ecx, %ecx
 ; X64-NEXT:    cmpl $42, %edi
-; X64-NEXT:    setne %al
+; X64-NEXT:    setne %cl
+; X64-NEXT:    xorl %eax, %eax
 ; X64-NEXT:    cmpl $235, %esi
-; X64-NEXT:    sete %cl
-; X64-NEXT:    xorb %al, %cl
-; X64-NEXT:    movzbl %cl, %eax
+; X64-NEXT:    sete %al
+; X64-NEXT:    xorl %ecx, %eax
 ; X64-NEXT:    movl %eax, (%rdx)
 ; X64-NEXT:    xorb $1, %al
 ; X64-NEXT:    # kill: def $al killed $al killed $eax

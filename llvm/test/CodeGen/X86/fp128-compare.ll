@@ -132,15 +132,17 @@ define i32 @TestComp128UEQ(fp128 %d1, fp128 %d2) {
 ; CHECK-NEXT:    movaps %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
 ; CHECK-NEXT:    movaps %xmm0, (%rsp) # 16-byte Spill
 ; CHECK-NEXT:    callq __eqtf2@PLT
+; CHECK-NEXT:    xorl %ebx, %ebx
 ; CHECK-NEXT:    testl %eax, %eax
 ; CHECK-NEXT:    sete %bl
 ; CHECK-NEXT:    movaps (%rsp), %xmm0 # 16-byte Reload
 ; CHECK-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
 ; CHECK-NEXT:    callq __unordtf2@PLT
+; CHECK-NEXT:    xorl %ecx, %ecx
 ; CHECK-NEXT:    testl %eax, %eax
-; CHECK-NEXT:    setne %al
-; CHECK-NEXT:    orb %bl, %al
-; CHECK-NEXT:    movzbl %al, %eax
+; CHECK-NEXT:    setne %cl
+; CHECK-NEXT:    orl %ebx, %ecx
+; CHECK-NEXT:    movl %ecx, %eax
 ; CHECK-NEXT:    addq $32, %rsp
 ; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    popq %rbx
@@ -163,15 +165,17 @@ define i32 @TestComp128ONE(fp128 %d1, fp128 %d2) {
 ; CHECK-NEXT:    movaps %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
 ; CHECK-NEXT:    movaps %xmm0, (%rsp) # 16-byte Spill
 ; CHECK-NEXT:    callq __eqtf2@PLT
+; CHECK-NEXT:    xorl %ebx, %ebx
 ; CHECK-NEXT:    testl %eax, %eax
 ; CHECK-NEXT:    setne %bl
 ; CHECK-NEXT:    movaps (%rsp), %xmm0 # 16-byte Reload
 ; CHECK-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
 ; CHECK-NEXT:    callq __unordtf2@PLT
+; CHECK-NEXT:    xorl %ecx, %ecx
 ; CHECK-NEXT:    testl %eax, %eax
-; CHECK-NEXT:    sete %al
-; CHECK-NEXT:    andb %bl, %al
-; CHECK-NEXT:    movzbl %al, %eax
+; CHECK-NEXT:    sete %cl
+; CHECK-NEXT:    andl %ebx, %ecx
+; CHECK-NEXT:    movl %ecx, %eax
 ; CHECK-NEXT:    addq $32, %rsp
 ; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    popq %rbx
