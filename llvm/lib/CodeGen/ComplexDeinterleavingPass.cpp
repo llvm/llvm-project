@@ -1264,6 +1264,17 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
         break;
       case Instruction::FMul:
       case Instruction::Mul: {
+        // A product collected here is later fused with an addition into a
+        // single `fcmla` instruction, i.e. it is contracted. Bail out if the
+        // multiplication does not allow that. Accumulations without any
+        // product are lowered to `fcadd`, which fuses nothing.
+        if (I->getOpcode() == Instruction::FMul &&
+            !I->getFastMathFlags().allowContract()) {
+          LLVM_DEBUG(dbgs() << "The product does not allow contraction: " << *I
+                            << "\n");
+          return false;
+        }
+
         Value *A, *B;
         if (isNeg(I->getOperand(0))) {
           A = getNegOperand(I->getOperand(0));
