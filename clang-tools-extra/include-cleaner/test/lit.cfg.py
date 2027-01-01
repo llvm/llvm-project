@@ -6,7 +6,7 @@ lit.llvm.initialize(lit_config, config)
 lit.llvm.llvm_config.use_default_substitutions()
 
 config.name = "ClangIncludeCleaner"
-config.suffixes = [".test", ".c", ".cpp"]
+config.suffixes = [".test", ".c", ".cpp", ".m"]
 config.excludes = ["Inputs"]
 config.test_format = lit.formats.ShTest()
 config.test_source_root = config.clang_include_cleaner_source_dir + "/test"

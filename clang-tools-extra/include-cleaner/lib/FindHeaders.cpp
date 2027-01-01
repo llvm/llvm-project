@@ -16,12 +16,14 @@
 #include "clang/AST/DeclCXX.h"
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/FileEntry.h"
+#include "clang/Basic/FileManager.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Tooling/Inclusions/StandardLibrary.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Casting.h"
@@ -93,6 +95,30 @@ Hints isPublicHeader(const FileEntry *FE, const PragmaIncludes &PI) {
   if (PI.isPrivate(FE) || !PI.isSelfContained(FE))
     return Hints::None;
   return Hints::PublicHeader;
+}
+
+std::optional<FileEntryRef> getFrameworkUmbrellaFile(llvm::StringRef Path,
+                                                     FileManager &FM) {
+  llvm::StringRef Current = Path;
+  llvm::StringRef HeadersDir;
+  while (!Current.empty()) {
+    auto Ext = llvm::sys::path::extension(Current);
+    if (Ext == ".framework") {
+      if (!HeadersDir.empty()) {
+        llvm::StringRef FrameworkName = llvm::sys::path::stem(Current);
+        llvm::SmallString<128> UmbrellaPath = HeadersDir;
+        llvm::sys::path::append(UmbrellaPath, (FrameworkName + ".h").str());
+        if (auto FE = FM.getOptionalFileRef(UmbrellaPath))
+          return *FE;
+      }
+      break;
+    }
+    auto Component = llvm::sys::path::filename(Current);
+    if (Component == "Headers" || Component == "PrivateHeaders")
+      HeadersDir = Current;
+    Current = llvm::sys::path::parent_path(Current);
+  }
+  return std::nullopt;
 }
 
 llvm::SmallVector<Hinted<Header>>
@@ -193,14 +219,28 @@ llvm::SmallVector<Hinted<Header>> findHeaders(const SymbolLocation &Loc,
     OptionalFileEntryRef FE = SM.getFileEntryRefForID(FID);
     if (!FE)
       return {};
-    if (!PI)
+    if (!PI) {
+      if (auto Umbrella =
+              getFrameworkUmbrellaFile(FE->getName(), SM.getFileManager());
+          Umbrella && *Umbrella != *FE)
+        return {{*Umbrella, Hints::PublicHeader | Hints::PreferredHeader},
+                {*FE, Hints::OriginHeader}};
       return {{*FE, Hints::PublicHeader | Hints::OriginHeader}};
+    }
     bool IsOrigin = true;
     std::queue<FileEntryRef> Exporters;
     while (FE) {
-      Results.emplace_back(*FE,
-                           isPublicHeader(*FE, *PI) |
-                               (IsOrigin ? Hints::OriginHeader : Hints::None));
+      if (auto Umbrella =
+              getFrameworkUmbrellaFile(FE->getName(), SM.getFileManager());
+          Umbrella && *Umbrella != *FE) {
+        Results.emplace_back(*Umbrella,
+                             Hints::PublicHeader | Hints::PreferredHeader);
+        Results.emplace_back(*FE, IsOrigin ? Hints::OriginHeader : Hints::None);
+      } else {
+        Results.emplace_back(
+            *FE, isPublicHeader(*FE, *PI) |
+                     (IsOrigin ? Hints::OriginHeader : Hints::None));
+      }
       for (FileEntryRef Export : PI->getExporters(*FE, SM.getFileManager()))
         Exporters.push(Export);
 
