@@ -1,16 +1,17 @@
-//===- PseudoProbeEncoding.h - Pseudo Probe Encoding Support ----*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-//
-// Pseudo probe encoding types, flags, and DWARF discriminator manipulation
-// routines. These live in Support because they are shared across MC
-// (MCPseudoProbe), IR (PseudoProbe), ProfileData, llvm-profgen, and BOLT
-// without requiring MC or ProfileData to depend on llvm/IR.
-//
+///
+/// \file
+/// Pseudo probe encoding types, flags, and DWARF discriminator manipulation
+/// routines. These live in Support because they are shared across MC
+/// (MCPseudoProbe), IR (PseudoProbe), ProfileData, llvm-profgen, and BOLT
+/// without requiring MC or ProfileData to depend on llvm/IR.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_SUPPORT_PSEUDOPROBEENCODING_H
