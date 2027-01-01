@@ -57,18 +57,14 @@ define amdgpu_kernel void @repro(i32 %in) {
 ; CHECK-NEXT:    buffer_load_dword v0, off, s[68:71], 0 offset:256
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    s_mov_b64 exec, s[2:3]
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    ; VGPR clobbers
+; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_cmp_lg_u32 s0, 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; VGPR clobbers
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; VGPR clobbers
-; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    s_cbranch_scc0 .LBB0_2
-; CHECK-NEXT:  ; %bb.1: ; %exit
-; CHECK-NEXT:    s_endpgm
-; CHECK-NEXT:  .LBB0_2: ; %use
 ; CHECK-NEXT:    s_mov_b64 s[34:35], exec
 ; CHECK-NEXT:    s_mov_b64 exec, 0xffffffff
 ; CHECK-NEXT:    buffer_store_dword v0, off, s[68:71], 0 offset:256
@@ -108,6 +104,10 @@ define amdgpu_kernel void @repro(i32 %in) {
 ; CHECK-NEXT:    buffer_load_dword v0, off, s[68:71], 0 offset:256
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    s_mov_b64 exec, s[34:35]
+; CHECK-NEXT:    s_cbranch_scc0 .LBB0_2
+; CHECK-NEXT:  ; %bb.1: ; %exit
+; CHECK-NEXT:    s_endpgm
+; CHECK-NEXT:  .LBB0_2: ; %use
 ; CHECK-NEXT:    s_mov_b64 s[34:35], exec
 ; CHECK-NEXT:    s_mov_b64 exec, 0xffffffff
 ; CHECK-NEXT:    buffer_store_dword v0, off, s[68:71], 0 offset:256
