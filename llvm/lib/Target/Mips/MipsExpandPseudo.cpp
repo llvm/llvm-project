@@ -22,6 +22,7 @@
 #include "MipsInstrInfo.h"
 #include "MipsSubtarget.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -1133,6 +1134,7 @@ bool MipsExpandPseudoLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MipsExpandPseudoPass::run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return expandPseudosInMF(MF) ? getMachineFunctionPassPreservedAnalyses()
                                : PreservedAnalyses::all();
 }

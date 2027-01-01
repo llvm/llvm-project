@@ -602,6 +602,21 @@ struct LLVMTypeRestorer {
 };
 } // namespace
 
+// As keyed by createConstInt and createConstFP.
+static const Constant *getScalarConstant(const MachineInstr &MI, Type *Ty) {
+  unsigned Opc = MI.getOpcode();
+  if (Opc == SPIRV::OpConstantNull &&
+      (Ty->isIntegerTy() || Ty->isFloatingPointTy()))
+    return Constant::getNullValue(Ty);
+  unsigned Bits = Ty->getScalarSizeInBits();
+  if (Opc == SPIRV::OpConstantI && Ty->isIntegerTy())
+    return ConstantInt::get(Ty, decodeNumImm(MI).zextOrTrunc(Bits));
+  if (Opc == SPIRV::OpConstantF && Ty->isFloatingPointTy())
+    return ConstantFP::get(
+        Ty, APFloat(Ty->getFltSemantics(), decodeNumImm(MI).zextOrTrunc(Bits)));
+  return nullptr;
+}
+
 void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
   LLVMTypeRestorer Restorer(MF);
   for (const MachineInstr *MI : getTypeDecls(MF)) {
@@ -733,6 +748,19 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
       }
     }
   }
+
+  if (MF.empty())
+    return;
+  // Only entry block constants dominate all uses, keep the earliest.
+  const SPIRVInstrInfo &TII = *MF.getSubtarget<SPIRVSubtarget>().getInstrInfo();
+  for (const MachineInstr &MI : MF.front()) {
+    if (!MI.getNumDefs() || !TII.isConstantInstr(MI))
+      continue;
+    Type *Ty = Restorer.getOperandType(MI.getOperand(1));
+    const Constant *C = Ty ? getScalarConstant(MI, Ty) : nullptr;
+    if (C && !find(C, &MF).isValid())
+      add(C, &MI);
+  }
 }
 
 SmallVector<std::pair<Register, Register>>
@@ -846,6 +874,8 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOpTypeVectorImpl(
           "extension",
           DebugLoc(), DS_Error));
     }
+    // OpTypeVectorIdEXT requires a scalar Component Type.
+    IsLongVectorEXT = false;
   } else {
     [[maybe_unused]] auto EleOpc = ElemType->getOpcode();
     assert((EleOpc == SPIRV::OpTypeInt || EleOpc == SPIRV::OpTypeFloat ||
@@ -2555,6 +2585,37 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVFloatType(
   return getOrCreateSPIRVType(BitWidth, I, TII, SPIRV::OpTypeFloat, LLVMTy);
 }
 
+SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVEncodedFloatType(
+    SPIRVTypeInst IntType, SPIRV::FPEncoding::FPEncoding Encoding,
+    MachineInstr &I, const SPIRVInstrInfo &TII) {
+  SPIRVTypeInst IntScalarType = getScalarOrVectorComponentType(IntType);
+  assert(IntScalarType && IntScalarType->getOpcode() == SPIRV::OpTypeInt &&
+         "Expected an integer scalar or vector type");
+  unsigned BitWidth = IntScalarType->getOperand(1).getImm();
+  MachineBasicBlock &DepMBB = I.getMF()->front();
+  MachineIRBuilder MIRBuilder(DepMBB, DepMBB.getFirstNonPHI());
+
+  auto ScalarKey = SPIRV::irhandle_encoded_float(BitWidth, Encoding);
+  const MachineInstr *ScalarMI = findMI(ScalarKey, CurMF);
+  if (!ScalarMI) {
+    ScalarMI = getOpTypeFloat(BitWidth, MIRBuilder, Encoding);
+    add(ScalarKey, ScalarMI);
+    finishCreatingSPIRVType(getTypeForSPIRVType(IntScalarType), ScalarMI);
+  }
+  if (IntType == IntScalarType)
+    return ScalarMI;
+
+  unsigned NumElements = getScalarOrVectorComponentCount(IntType);
+  auto VectorKey = SPIRV::irhandle_encoded_float_vector(ScalarMI, NumElements);
+  if (const MachineInstr *MI = findMI(VectorKey, CurMF))
+    return MI;
+  SPIRVTypeInst VectorType =
+      getOpTypeVectorImpl(NumElements, ScalarMI, MIRBuilder,
+                          IntType->getOpcode() == SPIRV::OpTypeVectorIdEXT);
+  add(VectorKey, VectorType);
+  return finishCreatingSPIRVType(getTypeForSPIRVType(IntType), VectorType);
+}
+
 SPIRVTypeInst
 SPIRVGlobalRegistry::getOrCreateSPIRVBoolType(MachineIRBuilder &MIRBuilder,
                                               bool EmitIR) {
@@ -2628,9 +2689,10 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
     const Type *BaseType, MachineIRBuilder &MIRBuilder,
     SPIRV::StorageClass::StorageClass SC, bool ForceTyped, bool EmitIR) {
+  const SPIRVSubtarget &ST =
+      cast<SPIRVSubtarget>(MIRBuilder.getMF().getSubtarget());
   if (BaseType->isFunctionTy() &&
-      !cast<SPIRVSubtarget>(MIRBuilder.getMF().getSubtarget())
-           .canUseExtension(SPIRV::Extension::SPV_INTEL_function_pointers)) {
+      !ST.canUseExtension(SPIRV::Extension::SPV_INTEL_function_pointers)) {
     const Function &F = MIRBuilder.getMF().getFunction();
     F.getContext().diagnose(
         DiagnosticInfoUnsupported(F,
@@ -2638,6 +2700,9 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
                                   "SPV_INTEL_function_pointers extension",
                                   DebugLoc(), DS_Error));
   }
+  if (Type *ArrTy = getLegalizedVectorPointeeType(
+          BaseType, MIRBuilder.getMF().getDataLayout(), ST))
+    BaseType = ArrTy;
   SPIRVTypeInst SpirvBaseType = getOrCreateSPIRVType(
       BaseType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
       storageClassRequiresExplictLayout(SC), EmitIR);
@@ -2662,6 +2727,8 @@ SPIRVTypeInst SPIRVGlobalRegistry::changePointerStorageClass(
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
     SPIRVTypeInst BaseType, MachineIRBuilder &MIRBuilder,
     SPIRV::StorageClass::StorageClass SC, bool EmitIR) {
+  if (hasSignedIntegers(BaseType))
+    return getOrCreateSPIRVPointerTypeInternal(BaseType, MIRBuilder, SC);
   const Type *LLVMType = getTypeForSPIRVType(BaseType);
   assert(!storageClassRequiresExplictLayout(SC));
   SPIRVTypeInst R = getOrCreateSPIRVPointerType(LLVMType, MIRBuilder, SC,
@@ -2684,8 +2751,11 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerTypeInternal(
 
   const Type *PointerElementType = getTypeForSPIRVType(BaseType);
   unsigned AddressSpace = storageClassToAddressSpace(SC);
-  if (const MachineInstr *MI = findMI(PointerElementType, AddressSpace, CurMF))
-    return MI;
+  const bool Cacheable = !hasSignedIntegers(BaseType);
+  if (Cacheable)
+    if (const MachineInstr *MI =
+            findMI(PointerElementType, AddressSpace, CurMF))
+      return MI;
   Type *Ty = TypedPointerType::get(const_cast<Type *>(PointerElementType),
                                    AddressSpace);
   const MachineInstr *NewMI = createConstOrTypeAtFunctionEntry(
@@ -2697,8 +2767,44 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerTypeInternal(
             .addImm(static_cast<uint32_t>(SC))
             .addUse(getSPIRVTypeID(BaseType));
       });
-  add(PointerElementType, AddressSpace, NewMI);
+  if (Cacheable)
+    add(PointerElementType, AddressSpace, NewMI);
   return finishCreatingSPIRVType(Ty, NewMI);
+}
+
+bool SPIRVGlobalRegistry::hasSignedIntegers(SPIRVTypeInst Ty) const {
+  while (Ty->getOpcode() == SPIRV::OpTypeArray)
+    Ty = getSPIRVTypeForVReg(Ty->getOperand(1).getReg());
+  return isScalarOrVectorSigned(Ty);
+}
+
+SPIRVTypeInst
+SPIRVGlobalRegistry::getSignedSPIRVType(const Type *Ty,
+                                        MachineIRBuilder &MIRBuilder) {
+  // Not cached, like pointers to it: the cache is keyed by LLVM type, which is
+  // the same for signed and unsigned integers. SPIRVModuleAnalysis merges the
+  // duplicates.
+  if (auto *VT = dyn_cast<FixedVectorType>(Ty); VT && VT->getNumElements() == 1)
+    return getSignedSPIRVType(VT->getElementType(), MIRBuilder);
+  SPIRVTypeInst SpirvTy;
+  if (auto *VT = dyn_cast<FixedVectorType>(Ty)) {
+    SPIRVTypeInst El = getSignedSPIRVType(VT->getElementType(), MIRBuilder);
+    const auto &STI = MIRBuilder.getMF().getSubtarget<SPIRVSubtarget>();
+    SpirvTy = isLongVectorEXT(VT, STI.isKernel()) &&
+                      STI.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector)
+                  ? getOpTypeVectorIdEXT(VT->getNumElements(), El, MIRBuilder)
+                  : getOpTypeVector(VT->getNumElements(), El, MIRBuilder);
+  } else if (auto *AT = dyn_cast<ArrayType>(Ty)) {
+    SpirvTy =
+        getOpTypeArray(AT->getNumElements(),
+                       getSignedSPIRVType(AT->getElementType(), MIRBuilder),
+                       MIRBuilder, /*ExplicitLayoutRequired=*/false,
+                       /*EmitIR=*/true);
+  } else {
+    SpirvTy = getOpTypeInt(Ty->getIntegerBitWidth(), MIRBuilder,
+                           /*IsSigned=*/true);
+  }
+  return finishCreatingSPIRVType(Ty, SpirvTy);
 }
 
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVUntypedPointerType(
@@ -2781,9 +2887,16 @@ SPIRVGlobalRegistry::getRegClass(SPIRVTypeInst SpvType) const {
 }
 
 static LLT getFloatRegType(SPIRVTypeInst FloatType) {
-  if (FloatType->getNumOperands() == 3 &&
-      FloatType->getOperand(2).getImm() == SPIRV::FPEncoding::BFloat16KHR)
-    return LLT::bfloat16();
+  if (FloatType->getNumOperands() == 3) {
+    switch (FloatType->getOperand(2).getImm()) {
+    case SPIRV::FPEncoding::BFloat16KHR:
+      return LLT::bfloat16();
+    case SPIRV::FPEncoding::Float8E4M3EXT:
+      return LLT::floatingPoint(APFloat::S_Float8E4M3FN);
+    case SPIRV::FPEncoding::Float8E5M2EXT:
+      return LLT::floatingPoint(APFloat::S_Float8E5M2);
+    }
+  }
   return LLT::floatIEEE(FloatType->getOperand(1).getImm());
 }
 

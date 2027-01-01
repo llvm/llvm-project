@@ -83,22 +83,19 @@ ret1:
   ret i32 1
 }
 
-define i32 @freeze_i8_load_loop(ptr %p, ptr %out, i32 %n) {
+define i32 @freeze_i8_load_loop(ptr %p, i32 %n) {
 ; CHECK-LABEL: freeze_i8_load_loop:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    cmpwi 5, 1
-; CHECK-NEXT:    lbz 6, 0(3)
-; CHECK-NEXT:    li 3, 1
-; CHECK-NEXT:    addi 4, 4, -4
-; CHECK-NEXT:    iselgt 3, 5, 3
-; CHECK-NEXT:    clrldi 3, 3, 32
-; CHECK-NEXT:    mtctr 3
-; CHECK-NEXT:    li 3, 0
+; CHECK-NEXT:    cmpwi 4, 1
+; CHECK-NEXT:    li 5, 1
+; CHECK-NEXT:    lbz 3, 0(3)
+; CHECK-NEXT:    iselgt 4, 4, 5
+; CHECK-NEXT:    mullw 3, 4, 3
+; CHECK-NEXT:    clrldi 4, 4, 32
+; CHECK-NEXT:    mtctr 4
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  .LBB1_1: # %loop
 ; CHECK-NEXT:    #
-; CHECK-NEXT:    add 3, 3, 6
-; CHECK-NEXT:    stwu 3, 4(4)
 ; CHECK-NEXT:    bdnz .LBB1_1
 ; CHECK-NEXT:  # %bb.2: # %exit
 ; CHECK-NEXT:    blr
@@ -111,8 +108,6 @@ loop:
   %acc = phi i32 [ 0, %0 ], [ %sum, %loop ]
   %i = phi i32 [ 0, %0 ], [ %inc, %loop ]
   %sum = add i32 %acc, %zext
-  %gep = getelementptr i32, ptr %out, i32 %i
-  store i32 %sum, ptr %gep
   %inc = add i32 %i, 1
   %cmp = icmp slt i32 %inc, %n
   br i1 %cmp, label %loop, label %exit

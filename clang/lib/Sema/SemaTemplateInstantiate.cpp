@@ -1811,6 +1811,10 @@ namespace {
                          [](const auto &TA) { return TA.isDependent(); }))
           return CXXRecordDecl::LambdaDependencyKind::LDK_AlwaysDependent;
       }
+      if (isa_and_present<CXXExpansionStmtDecl>(
+              LSI->Lambda->getLambdaContextDecl())) {
+        return CXXRecordDecl::LambdaDependencyKind::LDK_AlwaysDependent;
+      }
       return inherited::ComputeLambdaDependency(LSI);
     }
 
@@ -2763,23 +2767,17 @@ QualType TemplateInstantiator::TransformSubstBuiltinTemplatePackType(
 static concepts::Requirement::SubstitutionDiagnostic *
 createSubstDiag(Sema &S, TemplateDeductionInfo &Info,
                 Sema::EntityPrinter Printer) {
-  SmallString<128> Message;
-  SourceLocation ErrorLoc;
-  if (Info.hasSFINAEDiagnostic()) {
-    PartialDiagnosticAt PDA(SourceLocation(),
-                            PartialDiagnostic::NullDiagnostic{});
-    Info.takeSFINAEDiagnostic(PDA);
-    PDA.second.EmitToString(S.getDiagnostics(), Message);
-    ErrorLoc = PDA.first;
-  } else {
-    ErrorLoc = Info.getLocation();
-  }
+  if (!Info.hasSFINAEDiagnostic())
+    return S.createSubstDiagAt(Info.getLocation(), Printer);
+  PartialDiagnosticAt PDA(SourceLocation(),
+                          PartialDiagnostic::NullDiagnostic{});
+  Info.takeSFINAEDiagnostic(PDA);
   SmallString<128> Entity;
   llvm::raw_svector_ostream OS(Entity);
   Printer(OS);
   const ASTContext &C = S.Context;
   return new (C) concepts::Requirement::SubstitutionDiagnostic{
-      C.backupStr(Entity), ErrorLoc, C.backupStr(Message)};
+      C.backupStr(Entity), storePartialDiagnostic(C, std::move(PDA))};
 }
 
 concepts::Requirement::SubstitutionDiagnostic *
@@ -2790,7 +2788,7 @@ Sema::createSubstDiagAt(SourceLocation Location, EntityPrinter Printer) {
   const ASTContext &C = Context;
   return new (C) concepts::Requirement::SubstitutionDiagnostic{
       /*SubstitutedEntity=*/C.backupStr(Entity),
-      /*DiagLoc=*/Location, /*DiagMessage=*/StringRef()};
+      /*Diag=*/new (C) ConstraintSubstitutionDiagnostic{Location, StringRef()}};
 }
 
 ExprResult TemplateInstantiator::TransformRequiresTypeParams(

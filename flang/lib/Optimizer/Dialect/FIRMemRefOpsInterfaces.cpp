@@ -6,14 +6,15 @@
 //
 //===----------------------------------------------------------------------===//
 /// \file
-/// External models of FortranObjectViewOpInterface for memref casts, so that
+/// External models of FortranObjectViewOpInterface for memref views, so that
 /// FIR alias analysis can look through them, and of
 /// FortranObjectLoadOpInterface and FortranObjectStoreOpInterface for
 /// memref.load and memref.store, so that it can tell which values they read
 /// and store. fir-to-memref creates memref.reinterpret_cast, memref.load and
-/// memref.store, and canonicalization can also introduce memref.cast.
+/// memref.store; canonicalization can introduce memref.cast; and alignment
+/// annotations introduce memref.assume_alignment.
 ///
-/// We assume the result of a cast stays within the object of the source, as we
+/// We assume the result of a view stays within the object of the source, as we
 /// do elsewhere in FIR alias analysis.
 //===----------------------------------------------------------------------===//
 
@@ -38,6 +39,14 @@ struct MemRefViewModel
   std::optional<std::int64_t> getViewOffset(mlir::Operation *op,
                                             mlir::OpResult resultView) const;
 };
+
+template <>
+std::optional<std::int64_t>
+MemRefViewModel<mlir::memref::AssumeAlignmentOp>::getViewOffset(
+    mlir::Operation *, mlir::OpResult) const {
+  // Address is the same as the source.
+  return 0;
+}
 
 template <>
 std::optional<std::int64_t>
@@ -101,6 +110,8 @@ void fir::registerMemRefFortranObjectExternalModels(
     mlir::DialectRegistry &registry) {
   registry.addExtension(
       +[](mlir::MLIRContext *ctx, mlir::memref::MemRefDialect *dialect) {
+        mlir::memref::AssumeAlignmentOp::attachInterface<
+            MemRefViewModel<mlir::memref::AssumeAlignmentOp>>(*ctx);
         mlir::memref::CastOp::attachInterface<
             MemRefViewModel<mlir::memref::CastOp>>(*ctx);
         mlir::memref::ReinterpretCastOp::attachInterface<

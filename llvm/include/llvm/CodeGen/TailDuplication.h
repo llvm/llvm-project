@@ -31,6 +31,10 @@ public:
   MachineFunctionProperties getClearedProperties() const {
     return MachineFunctionProperties().setNoPHIs();
   }
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class TailDuplicatePass
