@@ -2,11 +2,11 @@
 
 ; DAGCombiner::visitADDLike folds
 ;   add(mul(add(A, CA), CM), CB) -> add(mul(A, CM), CM*CA+CB)
-; and its "intermediate add" variant into a new MUL node. That node used to get
-; its debug location from CB. CB is a ConstantSDNode, which is usually shared
-; with other users (here CM == CB is literally the same node) and therefore has
-; no meaningful source location of its own, so the multiply ended up without a
-; location. It must inherit the location of the MUL node it replaces.
+; and its "intermediate add" variant into a new MUL node. The new nodes now
+; inherit the location of the MUL node they replace. They used to take it from
+; CB, a ConstantSDNode that is often shared with other users (here CM == CB is
+; literally the same node) and therefore has no meaningful location of its own,
+; which left the multiply without a location.
 ;
 ; The checks of these two functions are written by hand: the .loc directives of
 ; this IR are emitted before .cfi_startproc, which the x86 matcher of
@@ -15,10 +15,10 @@
 define i64 @case1(i64 %a) !dbg !10 {
 ; CHECK-LABEL: case1:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    .loc 0 7 3 prologue_end
 ; CHECK-NEXT:    leaq (%rdi,%rdi,2), %rax
 ; CHECK-NEXT:    shlq $4, %rax
-; CHECK-NEXT:  .Ltmp0:
-; CHECK-NEXT:    .loc 0 8 3 prologue_end
+; CHECK-NEXT:    .loc 0 8 3
 ; CHECK-NEXT:    addq $2352, %rax
 ; CHECK-NEXT:    .loc 0 9 3
 ; CHECK-NEXT:    retq
@@ -33,10 +33,10 @@ define i64 @case1(i64 %a) !dbg !10 {
 define i64 @case2(i64 %a, i64 %b) !dbg !11 {
 ; CHECK-LABEL: case2:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    .loc 0 14 3 prologue_end
 ; CHECK-NEXT:    leaq (%rdi,%rdi,2), %rax
 ; CHECK-NEXT:    shlq $4, %rax
-; CHECK-NEXT:  .Ltmp2:
-; CHECK-NEXT:    .loc 0 16 3 prologue_end
+; CHECK-NEXT:    .loc 0 16 3
 ; CHECK-NEXT:    leaq 2352(%rax,%rsi), %rax
 ; CHECK-NEXT:    .loc 0 17 3
 ; CHECK-NEXT:    retq

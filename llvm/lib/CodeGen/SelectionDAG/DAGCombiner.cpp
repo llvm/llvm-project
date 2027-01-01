@@ -3168,7 +3168,7 @@ SDValue DAGCombiner::visitADDLike(SDNode *N) {
               N0.getOperand(0)->getFlags().hasNoSignedWrap())
             Flags |= SDNodeFlags::NoSignedWrap;
         }
-        SDValue Mul = DAG.getNode(ISD::MUL, SDLoc(N1), VT, A,
+        SDValue Mul = DAG.getNode(ISD::MUL, SDLoc(N0), VT, A,
                                   DAG.getConstant(CM, DL, VT), Flags);
         return DAG.getNode(
             ISD::ADD, DL, VT, Mul,
@@ -3197,9 +3197,9 @@ SDValue DAGCombiner::visitADDLike(SDNode *N) {
               OMul.getOperand(0)->getFlags().hasNoSignedWrap())
             Flags |= SDNodeFlags::NoSignedWrap;
         }
-        SDValue Mul = DAG.getNode(ISD::MUL, SDLoc(N1), VT, A,
+        SDValue Mul = DAG.getNode(ISD::MUL, SDLoc(OMul), VT, A,
                                   DAG.getConstant(CM, DL, VT), Flags);
-        SDValue Add = DAG.getNode(ISD::ADD, SDLoc(N1), VT, Mul, B, Flags);
+        SDValue Add = DAG.getNode(ISD::ADD, SDLoc(N0), VT, Mul, B, Flags);
         return DAG.getNode(
             ISD::ADD, DL, VT, Add,
             DAG.getConstant(CA * CM + CB->getAPIntValue(), DL, VT), Flags);

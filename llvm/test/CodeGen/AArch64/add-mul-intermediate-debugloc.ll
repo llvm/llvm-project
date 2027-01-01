@@ -16,9 +16,10 @@ define i64 @f(i64 %a, i64 %b) !dbg !10 {
 ; CHECK-NEXT:    .cfi_startproc
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    mov w8, #48 // =0x30
-; CHECK-NEXT:    madd x8, x0, x8, x1
 ; CHECK-NEXT:  .Ltmp0:
-; CHECK-NEXT:    .loc 0 9 3 prologue_end // add-mul-intermediate-debugloc.c:9:3
+; CHECK-NEXT:    .loc 0 8 3 prologue_end // add-mul-intermediate-debugloc.c:8:3
+; CHECK-NEXT:    madd x8, x0, x8, x1
+; CHECK-NEXT:    .loc 0 9 3 // add-mul-intermediate-debugloc.c:9:3
 ; CHECK-NEXT:    add x0, x8, #2352
 ; CHECK-NEXT:    .loc 0 10 3 // add-mul-intermediate-debugloc.c:10:3
 ; CHECK-NEXT:    ret
