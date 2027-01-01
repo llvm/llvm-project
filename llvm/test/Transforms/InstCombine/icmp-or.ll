@@ -2,6 +2,7 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
 declare void @use(i8)
+declare void @use.i64(i64)
 
 define i1 @set_low_bit_mask_eq(i8 %x) {
 ; CHECK-LABEL: @set_low_bit_mask_eq(
@@ -956,6 +957,50 @@ define i1 @icmp_or_xor_with_sub_3_6(i64 %x1, i64 %y1, i64 %x2, i64 %y2, i64 %x3,
   ret i1 %cmp
 }
 
+
+; negative test - an inner `or` with another use is not expanded
+
+define i1 @icmp_or_xor_multiuse_inner_or(i64 %x1, i64 %y1, i64 %x2, i64 %y2, i64 %x3, i64 %y3) {
+; CHECK-LABEL: @icmp_or_xor_multiuse_inner_or(
+; CHECK-NEXT:    [[XOR1:%.*]] = xor i64 [[X1:%.*]], [[Y1:%.*]]
+; CHECK-NEXT:    [[XOR2:%.*]] = xor i64 [[X2:%.*]], [[Y2:%.*]]
+; CHECK-NEXT:    [[XOR3:%.*]] = xor i64 [[X3:%.*]], [[Y3:%.*]]
+; CHECK-NEXT:    [[OR1:%.*]] = or i64 [[XOR1]], [[XOR2]]
+; CHECK-NEXT:    call void @use.i64(i64 [[OR1]])
+; CHECK-NEXT:    [[OR2:%.*]] = or i64 [[OR1]], [[XOR3]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i64 [[OR2]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %xor1 = xor i64 %x1, %y1
+  %xor2 = xor i64 %x2, %y2
+  %xor3 = xor i64 %x3, %y3
+  %or1 = or i64 %xor1, %xor2
+  call void @use.i64(i64 %or1)
+  %or2 = or i64 %or1, %xor3
+  %cmp = icmp eq i64 %or2, 0
+  ret i1 %cmp
+}
+
+define i1 @icmp_or_sub_multiuse_inner_or_ne(i64 %x1, i64 %y1, i64 %x2, i64 %y2, i64 %x3, i64 %y3) {
+; CHECK-LABEL: @icmp_or_sub_multiuse_inner_or_ne(
+; CHECK-NEXT:    [[SUB1:%.*]] = sub i64 [[X1:%.*]], [[Y1:%.*]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub i64 [[X2:%.*]], [[Y2:%.*]]
+; CHECK-NEXT:    [[SUB3:%.*]] = sub i64 [[X3:%.*]], [[Y3:%.*]]
+; CHECK-NEXT:    [[OR1:%.*]] = or i64 [[SUB1]], [[SUB2]]
+; CHECK-NEXT:    call void @use.i64(i64 [[OR1]])
+; CHECK-NEXT:    [[OR2:%.*]] = or i64 [[SUB3]], [[OR1]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i64 [[OR2]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub1 = sub i64 %x1, %y1
+  %sub2 = sub i64 %x2, %y2
+  %sub3 = sub i64 %x3, %y3
+  %or1 = or i64 %sub1, %sub2
+  call void @use.i64(i64 %or1)
+  %or2 = or i64 %sub3, %or1
+  %cmp = icmp ne i64 %or2, 0
+  ret i1 %cmp
+}
 
 define i1 @or_disjoint_with_constants(i8 %x) {
 ; CHECK-LABEL: @or_disjoint_with_constants(

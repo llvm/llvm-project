@@ -2062,8 +2062,10 @@ static Value *foldICmpOrXorSubChain(ICmpInst &Cmp, BinaryOperator *Or,
     Value *CurrentValue = WorkList.pop_back_val();
     Value *OrOperatorLhs, *OrOperatorRhs;
 
-    if (!match(CurrentValue,
-               m_Or(m_Value(OrOperatorLhs), m_Value(OrOperatorRhs)))) {
+    // Every `or` in the tree must have one use. A shared `or` would be expanded
+    // once for each path to it, which is exponential in the length of a chain.
+    if (!match(CurrentValue, m_OneUse(m_Or(m_Value(OrOperatorLhs),
+                                           m_Value(OrOperatorRhs))))) {
       return nullptr;
     }
 
