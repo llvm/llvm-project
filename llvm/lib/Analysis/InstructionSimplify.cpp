@@ -1811,7 +1811,8 @@ static Value *simplifyOrOfICmps(ICmpInst *Op0, ICmpInst *Op1,
 /// Test if a pair of compares with a shared operand and 2 constants has an
 /// empty set intersection, full set union, or if one compare is a superset of
 /// the other.
-static Value *simplifyAndOrOfFCmpsWithConstants(FCmpInst *Cmp0, FCmpInst *Cmp1,
+static Value *simplifyAndOrOfFCmpsWithConstants(const SimplifyQuery &Q,
+                                                FCmpInst *Cmp0, FCmpInst *Cmp1,
                                                 bool IsAnd) {
   // Look for this pattern: {and/or} (fcmp X, C0), (fcmp X, C1)).
   if (Cmp0->getOperand(0) != Cmp1->getOperand(0))
@@ -1820,6 +1821,12 @@ static Value *simplifyAndOrOfFCmpsWithConstants(FCmpInst *Cmp0, FCmpInst *Cmp1,
   const APFloat *C0, *C1;
   if (!match(Cmp0->getOperand(1), m_APFloat(C0)) ||
       !match(Cmp1->getOperand(1), m_APFloat(C1)))
+    return nullptr;
+
+  // A denormal constant may compare like zero if input denormals are flushed.
+  const Function *F = Q.getFunction();
+  if ((C0->isDenormal() || C1->isDenormal()) &&
+      (!F || F->getDenormalMode(C0->getSemantics()).inputsMayBeZero()))
     return nullptr;
 
   auto Range0 = ConstantFPRange::makeExactFCmpRegion(
@@ -1886,7 +1893,7 @@ static Value *simplifyAndOrOfFCmps(const SimplifyQuery &Q, FCmpInst *LHS,
                  : ConstantInt::getBool(LHS->getType(), !IsAnd);
   }
 
-  if (auto *V = simplifyAndOrOfFCmpsWithConstants(LHS, RHS, IsAnd))
+  if (auto *V = simplifyAndOrOfFCmpsWithConstants(Q, LHS, RHS, IsAnd))
     return V;
 
   return nullptr;
