@@ -21,6 +21,7 @@ add_flang_library(FlangOpenMPTransforms
   FIRDialect
   FIRDialectSupport
   FIRSupport
+  FIRTransforms
   FortranSupport
   HLFIRDialect
   FortranUtils
