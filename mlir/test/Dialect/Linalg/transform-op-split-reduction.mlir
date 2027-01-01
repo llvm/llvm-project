@@ -713,3 +713,82 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+// -----
+
+func.func @generic_split_dynamic_output(
+    %in: tensor<?x8xi32>, %init: tensor<?xi32>) -> tensor<?xi32> {
+  %0 = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>,
+                     affine_map<(d0, d1) -> (d0)>],
+    iterator_types = ["parallel", "reduction"]
+  } ins(%in : tensor<?x8xi32>) outs(%init : tensor<?xi32>) {
+  ^bb0(%a: i32, %b: i32):
+    %m = arith.minui %a, %b : i32
+    linalg.yield %m : i32
+  } -> tensor<?xi32>
+  return %0 : tensor<?xi32>
+}
+
+// CHECK-LABEL: func.func @generic_split_dynamic_output(
+//  CHECK-SAME:   %{{.*}}, %[[INIT:.*]]: tensor<?xi32>
+//       CHECK:   %[[D:.*]] = tensor.dim %[[INIT]], %{{.*}} : tensor<?xi32>
+//       CHECK:   %[[T:.*]] = tensor.empty(%[[D]]) : tensor<?x4xi32>
+//       CHECK:   %[[F:.*]] = linalg.fill {{.*}} outs(%[[T]] : tensor<?x4xi32>)
+//       CHECK:   %[[P:.*]] = linalg.generic {{.*}} outs(%[[F]] : tensor<?x4xi32>)
+//       CHECK:   %[[R:.*]] = linalg.generic {{.*}} ins(%[[P]] : tensor<?x4xi32>) outs(%[[INIT]] : tensor<?xi32>)
+//       CHECK:   return %[[R]] : tensor<?xi32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %g = transform.structured.match ops{["linalg.generic"]} in %root : (!transform.any_op) -> !transform.any_op
+    %r:4 = transform.structured.split_reduction %g <split_factor = 4, insert_split_dimension = 1>
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+
+// -----
+
+func.func @generic_split_multi_dynamic_alloc(
+    %in: tensor<2x8x3xf32>, %init: tensor<?x?xf32>) -> tensor<?x?xf32> {
+  %0 = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1, d2) -> (d0, d1, d2)>,
+                     affine_map<(d0, d1, d2) -> (d2, d0)>],
+    iterator_types = ["parallel", "reduction", "parallel"]
+  } ins(%in : tensor<2x8x3xf32>) outs(%init : tensor<?x?xf32>) {
+  ^bb0(%a: f32, %b: f32):
+    %s = arith.addf %a, %b : f32
+    linalg.yield %s : f32
+  } -> tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
+}
+
+//  CHECK-DAG: #[[$SPLIT_IN:.*]] = affine_map<(d0, d1, d2, d3) -> (d0, d1, d2, d3)>
+//  CHECK-DAG: #[[$SPLIT_OUT:.*]] = affine_map<(d0, d1, d2, d3) -> (d3, d1, d0)>
+//  CHECK-DAG: #[[$COMBINE_IN:.*]] = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
+//  CHECK-DAG: #[[$COMBINE_OUT:.*]] = affine_map<(d0, d1, d2) -> (d0, d2)>
+// CHECK-LABEL: func.func @generic_split_multi_dynamic_alloc(
+//  CHECK-SAME:   %{{.*}}, %[[INIT:.*]]: tensor<?x?xf32>
+//   CHECK-DAG:   %[[C0:.*]] = arith.constant 0 : index
+//   CHECK-DAG:   %[[C1:.*]] = arith.constant 1 : index
+//   CHECK-DAG:   %[[D0:.*]] = tensor.dim %[[INIT]], %[[C0]] : tensor<?x?xf32>
+//   CHECK-DAG:   %[[D1:.*]] = tensor.dim %[[INIT]], %[[C1]] : tensor<?x?xf32>
+//       CHECK:   %[[T:.*]] = bufferization.alloc_tensor(%[[D0]], %[[D1]]) : tensor<?x4x?xf32>
+//       CHECK:   %[[F:.*]] = linalg.fill {{.*}} outs(%[[T]] : tensor<?x4x?xf32>)
+//       CHECK:   %[[P:.*]] = linalg.generic {indexing_maps = [#[[$SPLIT_IN]], #[[$SPLIT_OUT]]]
+//  CHECK-SAME:     iterator_types = ["parallel", "parallel", "reduction", "parallel"]
+//  CHECK-SAME:     outs(%[[F]] : tensor<?x4x?xf32>)
+//       CHECK:   %[[R:.*]] = linalg.generic {indexing_maps = [#[[$COMBINE_IN]], #[[$COMBINE_OUT]]]
+//  CHECK-SAME:     iterator_types = ["parallel", "reduction", "parallel"]
+//  CHECK-SAME:     ins(%[[P]] : tensor<?x4x?xf32>) outs(%[[INIT]] : tensor<?x?xf32>)
+//       CHECK:   return %[[R]] : tensor<?x?xf32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %g = transform.structured.match ops{["linalg.generic"]} in %root : (!transform.any_op) -> !transform.any_op
+    %r:4 = transform.structured.split_reduction %g <split_factor = 4, insert_split_dimension = 1, use_alloc>
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
