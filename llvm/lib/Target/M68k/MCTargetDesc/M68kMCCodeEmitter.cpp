@@ -59,6 +59,10 @@ class M68kMCCodeEmitter : public MCCodeEmitter {
                       APInt &Value, SmallVectorImpl<MCFixup> &Fixups,
                       const MCSubtargetInfo &STI) const;
 
+  void encodePCRelBaseDisp(const MCInst &MI, unsigned OpIdx, unsigned InsertPos,
+                           APInt &Value, SmallVectorImpl<MCFixup> &Fixups,
+                           const MCSubtargetInfo &STI) const;
+
   void encodeFPSYSSelect(const MCInst &MI, unsigned OpIdx, unsigned InsertPos,
                          APInt &Value, SmallVectorImpl<MCFixup> &Fixups,
                          const MCSubtargetInfo &STI) const;
@@ -189,6 +193,21 @@ void M68kMCCodeEmitter::encodePCRelImm(const MCInst &MI, unsigned OpIdx,
     addFixup(Fixups, InsertByte, Expr, MCFixup::getDataKindForSize(Size / 8),
              true);
   }
+}
+
+// The 32-bit base displacement of a full extension word. The PC of the
+// addressing mode is the address of the extension word, two bytes before it.
+void M68kMCCodeEmitter::encodePCRelBaseDisp(const MCInst &MI, unsigned OpIdx,
+                                            unsigned InsertPos, APInt &Value,
+                                            SmallVectorImpl<MCFixup> &Fixups,
+                                            const MCSubtargetInfo &STI) const {
+  encodePCRelImm<32>(MI, OpIdx, InsertPos, Value, Fixups, STI);
+  if (!MI.getOperand(OpIdx).isExpr())
+    return;
+  const MCFixup &F = Fixups.back();
+  const MCExpr *Expr = MCBinaryExpr::createAdd(
+      F.getValue(), MCConstantExpr::create(2, Ctx), Ctx);
+  Fixups.back() = MCFixup::create(F.getOffset(), Expr, F.getKind(), true);
 }
 
 void M68kMCCodeEmitter::encodeFPSYSSelect(const MCInst &MI, unsigned OpIdx,
