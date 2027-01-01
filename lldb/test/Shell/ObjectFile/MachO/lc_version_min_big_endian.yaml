@@ -1,0 +1,33 @@
+# RUN: yaml2obj %s -o %t.out
+# RUN: lldb-test object-file %t.out | FileCheck %s
+
+# Test that the deployment target is parsed from the load commands of a
+# big-endian file.
+# CHECK: Architecture: powerpc-apple-macosx10.5.0
+--- !mach-o
+IsLittleEndian:  false
+FileHeader:
+  magic:           0xFEEDFACE
+  cputype:         0x00000012
+  cpusubtype:      0x00000000
+  filetype:        0x00000002
+  ncmds:           2
+  sizeofcmds:      72
+  flags:           0x00000000
+LoadCommands:
+  - cmd:             LC_SEGMENT
+    cmdsize:         56
+    segname:         __TEXT
+    vmaddr:          4096
+    vmsize:          4096
+    fileoff:         0
+    filesize:        0
+    maxprot:         5
+    initprot:        5
+    nsects:          0
+    flags:           0
+  - cmd:             LC_VERSION_MIN_MACOSX
+    cmdsize:         16
+    version:         656640
+    sdk:             656640
+...
