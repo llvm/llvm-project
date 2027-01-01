@@ -1,9 +1,13 @@
 ; REQUIRES: asserts
-; RUN: llc < %s -mtriple=i686-- -mcpu=yonah -stats 2>&1 | \
-; RUN:   not grep "Number of register spills"
+; RUN: llc < %s -mtriple=i686-- -mcpu=yonah -stats 2>&1 | FileCheck %s
+
+; CHECK-NOT: Number of register spills
+
 ; END.
 
 
+; CHECK-LABEL: foo:
+; CHECK-NOT: Number of register spills
 define i32 @foo(ptr %a, ptr %b, ptr %c, ptr %d) {
 	%tmp44 = load <4 x float>, ptr %a		; <<4 x float>> [#uses=9]
 	%tmp46 = load <4 x float>, ptr %b		; <<4 x float>> [#uses=1]

@@ -5709,9 +5709,10 @@ Instruction *InstCombinerImpl::foldICmpBinOp(ICmpInst &I,
     // icmp slt Op0, (C + 1) -> icmp sle Op0, C
     // icmp uge Op0, (C + 1) -> icmp ugt Op0, C
     // icmp ult Op0, (C + 1) -> icmp ule Op0, C
-    if (C && NoOp1WrapProblem &&
-        ShareCommonDivisor(Op0, C, D,
-                           ICmpInst::isGT(Pred) || ICmpInst::isLE(Pred)))
+    IsNegative = ICmpInst::isGT(Pred) || ICmpInst::isLE(Pred);
+    IsAddOrSignedPred = !IsNegative || ICmpInst::isSigned(Pred);
+    if (C && NoOp1WrapProblem && IsAddOrSignedPred &&
+        ShareCommonDivisor(Op0, C, D, IsNegative))
       return new ICmpInst(ICmpInst::getFlippedStrictnessPredicate(Pred), Op0,
                           C);
   }
@@ -8957,7 +8958,7 @@ static Instruction *foldFabsWithFcmpZero(FCmpInst &I, InstCombinerImpl &IC) {
     return nullptr;
 
   if (!C->isPosZero()) {
-    if (!C->isSmallestNormalized())
+    if (C->isNegative() || !C->isSmallestNormalized())
       return nullptr;
 
     const Function *F = I.getFunction();
@@ -9226,7 +9227,10 @@ static Instruction *foldFCmpFAbsFSubIntToFP(FCmpInst &I, InstCombinerImpl &IC) {
     return nullptr;
 
   const APFloat *C;
-  if (!match(I.getOperand(1), PatternMatch::m_FiniteNonZero(C)))
+  // The threshold must be positive: fabs(..) is never below a negative C, so
+  // e.g. 'fcmp oge fabs(..), -1.0' is always true, not 'a != b'.
+  if (!match(I.getOperand(1), PatternMatch::m_FiniteNonZero(C)) ||
+      C->isNegative())
     return nullptr;
 
   FCmpInst::Predicate Pred = I.getPredicate();
@@ -9379,6 +9383,75 @@ static bool isMinMaxCmpSelectEliminable(SelectPatternFlavor Flavor, Value *A,
   APFloat::opStatus Status =
       APF->convertToInteger(ConvertedInt, APFloat::rmTowardZero, &IsExact);
   return Status == APFloat::opOK && IsExact && ConvertedInt == IntBoundary;
+}
+
+static bool canNarrowFCmpConstant(const APFloat &C, const APFloat &TruncC,
+                                  bool TruncLosesInfo) {
+  if (TruncLosesInfo || TruncC.isDenormal())
+    return false;
+
+  // Converting from ppc_fp128 only considers the high double. Check that
+  // extending the candidate also recovers the low double.
+  if (&C.getSemantics() != &APFloat::PPCDoubleDouble())
+    return true;
+
+  APFloat ExtC = TruncC;
+  bool ExtLosesInfo;
+  ExtC.convert(C.getSemantics(), APFloat::rmNearestTiesToEven, &ExtLosesInfo);
+  return !ExtLosesInfo && ExtC == C;
+}
+
+/// Fold fcmp pred (fsub X, X), C and fcmp pred (fadd (fsub X, X), C1), C2.
+/// Since (fsub X, X) is +0.0 when X is finite and qNaN otherwise, the compare
+/// folds to either a constant or an is.fpclass check on X.
+static Instruction *foldFCmpFSubSelf(FCmpInst &I, Instruction *LHSI,
+                                     Constant *RHSC, InstCombinerImpl &IC) {
+  Value *X = nullptr;
+  Constant *FiniteVal = nullptr;
+  Type *Ty = LHSI->getType();
+
+  if (match(LHSI, m_FSub(m_Value(X), m_Deferred(X)))) {
+    FiniteVal = ConstantFP::getZero(Ty);
+  } else {
+    Constant *C1 = nullptr;
+    if (match(LHSI,
+              m_FAdd(m_FSub(m_Value(X), m_Deferred(X)), m_ImmConstant(C1)))) {
+      FiniteVal =
+          ConstantFoldFPInstOperands(Instruction::FAdd, ConstantFP::getZero(Ty),
+                                     C1, IC.getDataLayout(), LHSI);
+    }
+  }
+
+  if (!FiniteVal)
+    return nullptr;
+
+  FCmpInst::Predicate Pred = I.getPredicate();
+  Constant *FiniteCmp = ConstantFoldCompareInstOperands(
+      Pred, FiniteVal, RHSC, IC.getDataLayout(), &IC.getTargetLibraryInfo(),
+      I.getFunction());
+  if (!FiniteCmp)
+    return nullptr;
+
+  bool TrueIfFinite;
+  if (match(FiniteCmp, m_One()))
+    TrueIfFinite = true;
+  else if (match(FiniteCmp, m_Zero()))
+    TrueIfFinite = false;
+  else
+    return nullptr;
+
+  bool TrueIfNonFinite = FCmpInst::isUnordered(Pred);
+  if (TrueIfFinite == TrueIfNonFinite || I.hasNoNaNs())
+    return IC.replaceInstUsesWith(
+        I, ConstantInt::getBool(I.getType(), TrueIfFinite));
+
+  if (!LHSI->hasOneUse())
+    return nullptr;
+
+  FPClassTest Mask = TrueIfFinite ? fcFinite : (fcInf | fcNan);
+  Value *IsClass = IC.Builder.CreateIntrinsic(Intrinsic::is_fpclass, {Ty},
+                                              {X, IC.Builder.getInt32(Mask)});
+  return IC.replaceInstUsesWith(I, IsClass);
 }
 
 Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
@@ -9560,7 +9633,13 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       if (Instruction *NV = FoldOpIntoSelect(I, cast<SelectInst>(LHSI)))
         return NV;
       break;
+    case Instruction::FAdd:
+      if (Instruction *NV = foldFCmpFSubSelf(I, LHSI, RHSC, *this))
+        return NV;
+      break;
     case Instruction::FSub:
+      if (Instruction *NV = foldFCmpFSubSelf(I, LHSI, RHSC, *this))
+        return NV;
       if (LHSI->hasOneUse())
         if (Instruction *NV = foldFCmpFSubIntoFCmp(I, LHSI, RHSC, *this))
           return NV;
@@ -9628,7 +9707,12 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       X->getType() == Y->getType())
     return new FCmpInst(Pred, X, Y, "", &I);
 
-  if (match(Op0, m_FPExt(m_Value(X)))) {
+  // Removing an fpext requires it to preserve the values being compared.
+  // For example, extending x86_fp80 to ppc_fp128 can overflow to infinity.
+  if (match(Op0, m_FPExt(m_Value(X))) &&
+      APFloat::isLosslesslyConvertibleTo(
+          X->getType()->getScalarType()->getFltSemantics(),
+          OpType->getScalarType()->getFltSemantics(), /*IgnoreNaNs=*/true)) {
     // fcmp (fpext X), (fpext Y) -> fcmp X, Y
     if (match(Op1, m_FPExt(m_Value(Y))) && X->getType() == Y->getType())
       return new FCmpInst(Pred, X, Y, "", &I);
@@ -9666,12 +9750,7 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       }
 
       // fcmp (fpext X), C -> fcmp X, (fptrunc C) if fptrunc is lossless
-      // Avoid lossy conversions and denormals.
-      // Zero is a special case that's OK to convert.
-      APFloat Fabs = TruncC;
-      Fabs.clearSign();
-      if (!Lossy &&
-          (Fabs.isZero() || !(Fabs < APFloat::getSmallestNormalized(FPSem)))) {
+      if (canNarrowFCmpConstant(*C, TruncC, Lossy)) {
         Constant *NewC = ConstantFP::get(X->getType(), TruncC);
         return new FCmpInst(Pred, X, NewC, "", &I);
       }

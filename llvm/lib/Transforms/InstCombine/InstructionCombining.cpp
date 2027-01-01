@@ -167,7 +167,7 @@ std::optional<Value *> InstCombiner::targetSimplifyDemandedUseBitsIntrinsic(
 std::optional<Value *> InstCombiner::targetSimplifyDemandedVectorEltsIntrinsic(
     IntrinsicInst &II, APInt DemandedElts, APInt &PoisonElts,
     APInt &PoisonElts2, APInt &PoisonElts3,
-    std::function<void(Instruction *, unsigned, APInt, APInt &)>
+    std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
         SimplifyAndSetOp) {
   // Handle target specific intrinsics
   if (II.getCalledFunction()->isTargetIntrinsic()) {
@@ -1812,6 +1812,11 @@ Instruction *InstCombinerImpl::foldFBinOpOfIntCasts(BinaryOperator &BO) {
 
   if (!match(BO.getOperand(1), m_Constant(Op1FpC)) &&
       !match(BO.getOperand(1), m_IToFP(m_Value(IntOps[1]))))
+    return nullptr;
+
+  // If no operand cast goes away, the fold only adds an instruction.
+  if (!BO.getOperand(0)->hasOneUser() &&
+      (Op1FpC || !BO.getOperand(1)->hasOneUser()))
     return nullptr;
 
   // Cache KnownBits a bit to potentially save some analysis.
@@ -5956,6 +5961,7 @@ void InstCombinerImpl::tryToSinkInstructionDbgVariableRecords(
 }
 
 bool InstCombinerImpl::run() {
+  DebugCounters &DC = F.getContext().getDebugCounters();
   while (!Worklist.isEmpty()) {
     // Walk deferred instructions in reverse order, and push them to the
     // worklist, which means they'll end up popped from the worklist in-order.
@@ -5983,7 +5989,7 @@ bool InstCombinerImpl::run() {
       continue;
     }
 
-    if (!DebugCounter::shouldExecute(VisitCounter))
+    if (!DC.shouldExecute(VisitCounter))
       continue;
 
     // See if we can trivially sink this instruction to its user if we can

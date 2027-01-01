@@ -2197,6 +2197,10 @@ struct ARMPreAllocLoadStoreOptLegacy : public MachineFunctionPass {
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 char ARMPreAllocLoadStoreOptLegacy::ID = 0;
@@ -3350,6 +3354,7 @@ ARMLoadStoreOptPass::run(MachineFunction &MF,
 PreservedAnalyses
 ARMPreAllocLoadStoreOptPass::run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ARMPreAllocLoadStoreOpt Impl;
   AliasAnalysis *AA =
       &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)

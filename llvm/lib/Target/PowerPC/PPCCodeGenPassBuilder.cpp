@@ -78,7 +78,8 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.
-  // TODO(XFabian): Add PPCLowerMASSVEntriesPass
+  flushFPMsToMPM(PMW);
+  addModulePass(PPCLowerMASSVEntriesPass(getTM()), PMW);
 
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
@@ -107,7 +108,8 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   }
 
   if (getTM().getTargetTriple().isOSAIX()) {
-    // TODO(XFabian): Add PPCPrepareIFuncsOnAIXPass
+    flushFPMsToMPM(PMW);
+    addModulePass(PPCPrepareIFuncsOnAIXPass(), PMW);
   }
 
   Base::addIRPasses(PMW);
@@ -196,9 +198,8 @@ void PPCCodeGenPassBuilder::addMachineSSAOptimization(PassManagerWrapper &PMW) {
   // For little endian, remove where possible the vector swap instructions
   // introduced at code generation to normalize vector element order.
   if (getTM().getTargetTriple().getArch() == Triple::ppc64le &&
-      CLOpts.vsx_swap_removal) {
-    // TODO(XFabian): Add PPCVSXSwapRemovalPass
-  }
+      CLOpts.vsx_swap_removal)
+    addMachineFunctionPass(PPCVSXSwapRemovalPass(), PMW);
   // Reduce the number of cr-logical ops.
   if (CLOpts.reduce_cr_logicals && getOptLevel() != CodeGenOptLevel::None) {
     // TODO(XFabian): Add PPCReduceCRLogicalsPass
