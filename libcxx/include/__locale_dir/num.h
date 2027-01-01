@@ -188,16 +188,26 @@ struct __num_get : protected __num_get_base {
       unsigned*& __g_end,
       _CharT* __atoms);
 
+#  if _LIBCPP_HAS_ALGORITHM_VECTOR_UTILS
+  template <class _Tp>
+  _LIBCPP_HIDE_FROM_ABI static ptrdiff_t __atoms_offset_vectorized(const _Tp* __atoms, _Tp __val) {
+    if constexpr (std::__altivec_has_element_wise_compare) {
+      using __vec   = __simd_vector<_Tp, 32>;
+      __vec __cmp   = std::__partial_load<__vec, __int_chr_cnt>(__atoms);
+      auto __res    = std::__simd_compare_eq(__vec(__val), __cmp);
+      if (std::__none_of(__res))
+        return __int_chr_cnt;
+      return std::min(__int_chr_cnt, std::__find_first_set(__res));
+    }
+    return std::find(__atoms, __atoms + __int_chr_cnt, __val) - __atoms;
+  }
+#  endif
+
   _LIBCPP_HIDE_FROM_ABI static ptrdiff_t __atoms_offset(const _CharT* __atoms, _CharT __val) {
     // TODO: Remove the manual vectorization once https://llvm.org/PR168551 is resolved
 #  if _LIBCPP_HAS_ALGORITHM_VECTOR_UTILS
     if constexpr (is_same<_CharT, char>::value) {
-      using __vec   = __simd_vector<char, 32>;
-      __vec __cmp   = std::__partial_load<__vec, __int_chr_cnt>(__atoms);
-      auto __res    = __vec(__val) == __cmp;
-      if (std::__none_of(__res))
-        return __int_chr_cnt;
-      return std::min(__int_chr_cnt, std::__find_first_set(__res));
+      return __atoms_offset_vectorized(__atoms, __val);
     }
 #  endif
     return std::find(__atoms, __atoms + __int_chr_cnt, __val) - __atoms;
