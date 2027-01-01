@@ -138,9 +138,20 @@ struct InstInfo {
 struct BlockInfo {
   SmallVector<InstInfo> Insts;
   ZAState FixedEntryState{ZAState::ANY};
+  // The state the block has to leave ZA in. An INLINEASM_BR can jump to its
+  // indirect targets from the middle of its block, so a state change after it
+  // would only happen on the fallthrough path. A block whose INLINEASM_BR needs
+  // ZA in a given state leaves ZA in that state, and the blocks the asm goes to
+  // change the state at their tops if they need another; see
+  // assignBundleZAStates().
+  ZAState FixedExitState{ZAState::ANY};
   ZAState DesiredIncomingState{ZAState::ANY};
   LiveRegs PhysLiveRegsAtEntry = LiveRegs::None;
   LiveRegs PhysLiveRegsAtExit = LiveRegs::None;
+  // Where the block changes ZA to the state that it leaves ZA in: in front of
+  // its first terminator, or in front of its INLINEASM_BR, after which the
+  // indirect paths wouldn't run the change.
+  MachineBasicBlock::iterator ExitInsertPt;
 };
 
 /// Contains the needed ZA state information for all blocks within a function.
@@ -467,6 +478,7 @@ FunctionInfo MachineSMEABI::collectNeededZAStates(SMEAttrs SMEFnAttrs) {
 
     Block.PhysLiveRegsAtExit = getPhysLiveRegs(LiveUnits);
     auto FirstTerminatorInsertPt = MBB.getFirstTerminator();
+    Block.ExitInsertPt = FirstTerminatorInsertPt;
     auto FirstNonPhiInsertPt = MBB.getFirstNonPHI();
     for (MachineInstr &MI : reverse(MBB)) {
       if (MI.isDebugInstr())
@@ -491,6 +503,20 @@ FunctionInfo MachineSMEABI::collectNeededZAStates(SMEAttrs SMEFnAttrs) {
         Block.PhysLiveRegsAtExit = PhysLiveRegs;
       if (MBBI == FirstNonPhiInsertPt)
         Block.PhysLiveRegsAtEntry = PhysLiveRegs;
+
+      // An INLINEASM_BR can jump to its indirect targets from the middle of
+      // its block, so the block's last state change goes in front of it, and
+      // if the asm needs ZA in a given state, the block leaves ZA in that
+      // state. What ISel puts after the asm in its block, the copies of its
+      // outputs and the branch to its default destination, needs none.
+      if (MI.getOpcode() == TargetOpcode::INLINEASM_BR) {
+        assert(Block.Insts.empty() &&
+               "Nothing after an INLINEASM_BR may need a ZA state");
+        Block.ExitInsertPt = MBBI;
+        Block.PhysLiveRegsAtExit = PhysLiveRegs;
+        Block.FixedExitState = NeededState;
+      }
+
       if (NeededState != ZAState::ANY)
         Block.Insts.push_back({NeededState, InsertPt, PhysLiveRegs});
     }
@@ -518,6 +544,15 @@ MachineSMEABI::assignBundleZAStates(const EdgeBundles &Bundles,
     std::optional<ZAState> BundleState;
     for (unsigned BlockID : Bundles.getBlocks(I)) {
       const BlockInfo &Block = FnInfo.Blocks[BlockID];
+      // A block that has to leave ZA in a given state fixes the state of the
+      // bundle out of it, and the blocks the bundle goes to change the state at
+      // their tops if they need another.
+      if (Block.FixedExitState != ZAState::ANY &&
+          Bundles.getBundle(BlockID, /*Out=*/true) == I) {
+        BundleState = Block.FixedExitState;
+        break;
+      }
+
       // Check if the block is an incoming block in the bundle. Note: We skip
       // Block.FixedEntryState != ANY to ignore EH pads (which are only
       // reachable via exceptions).
@@ -553,7 +588,7 @@ MachineSMEABI::findStateChangeInsertionPoint(
     InsertPt = Inst->InsertPt;
     PhysLiveRegs = Inst->PhysLiveRegs;
   } else {
-    InsertPt = MBB.getFirstTerminator();
+    InsertPt = Block.ExitInsertPt;
     PhysLiveRegs = Block.PhysLiveRegsAtExit;
   }
 
@@ -624,6 +659,8 @@ void MachineSMEABI::insertStateChanges(EmitContext &Context,
     ZAState OutState =
         BundleStates[Bundles.getBundle(MBB.getNumber(), /*Out=*/true)];
     if (CurrentState != OutState) {
+      assert(Block.FixedExitState == ZAState::ANY &&
+             "Changing the ZA state after the end of a block's last change");
       auto [InsertPt, PhysLiveRegs] =
           findStateChangeInsertionPoint(MBB, Block, Block.Insts.end());
       emitStateChange(Context, MBB, InsertPt, CurrentState, OutState,
