@@ -25,6 +25,7 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
 #include "llvm/CodeGen/MachineBlockHashInfo.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DiagnosticInfo.h"
@@ -34,11 +35,13 @@
 #include "llvm/ProfileData/SampleProf.h"
 #include "llvm/ProfileData/SampleProfReader.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Transforms/Utils/SampleProfileInference.h"
 
 using namespace llvm;
 
-#define DEBUG_TYPE "machine-block-match-infer"
+#define DEBUG_TYPE "bb-matching-and-inference"
 
 /// The object is used to identify and match basic blocks given their hashes.
 class StaleMatcher {
@@ -80,16 +83,16 @@ private:
   DenseMap<uint16_t, std::vector<HashBlockPairType>> OpHashToBlocks;
 };
 
-INITIALIZE_PASS_BEGIN(BasicBlockMatchingAndInference,
-                      "machine-block-match-infer",
+INITIALIZE_PASS_BEGIN(BasicBlockMatchingAndInferenceLegacy, DEBUG_TYPE,
                       "Machine Block Matching and Inference Analysis", true,
                       true)
 INITIALIZE_PASS_DEPENDENCY(MachineBlockHashInfo)
 INITIALIZE_PASS_DEPENDENCY(BasicBlockSectionsProfileReaderWrapperPass)
-INITIALIZE_PASS_END(BasicBlockMatchingAndInference, "machine-block-match-infer",
+INITIALIZE_PASS_END(BasicBlockMatchingAndInferenceLegacy, DEBUG_TYPE,
                     "Machine Block Matching and Inference Analysis", true, true)
 
-char BasicBlockMatchingAndInference::ID = 0;
+char BasicBlockMatchingAndInferenceLegacy::ID = 0;
+AnalysisKey BasicBlockMatchingAndInferenceAnalysis::Key;
 
 namespace {
 /// Looks up the sampled weights of the instructions of one machine function in
@@ -146,57 +149,38 @@ private:
 };
 } // namespace
 
-BasicBlockMatchingAndInference::BasicBlockMatchingAndInference()
-    : MachineFunctionPass(ID) {}
+using WeightInfo = BasicBlockMatchingAndInferenceResult::WeightInfo;
+using BlockWeightMap = BasicBlockMatchingAndInferenceResult::BlockWeightMap;
+using EdgeWeightMap = BasicBlockMatchingAndInferenceResult::EdgeWeightMap;
+using BlockEdgeMap = DenseMap<const MachineBasicBlock *,
+                              SmallVector<const MachineBasicBlock *, 8>>;
 
-BasicBlockMatchingAndInference::~BasicBlockMatchingAndInference() = default;
-
-void BasicBlockMatchingAndInference::getAnalysisUsage(AnalysisUsage &AU) const {
-  AU.addRequired<MachineBlockHashInfo>();
-  AU.addRequired<BasicBlockSectionsProfileReaderWrapperPass>();
-  AU.setPreservesAll();
-  MachineFunctionPass::getAnalysisUsage(AU);
-}
-
-std::optional<BasicBlockMatchingAndInference::WeightInfo>
-BasicBlockMatchingAndInference::getWeightInfo(StringRef FuncName) const {
-  auto It = ProgramWeightInfo.find(FuncName);
-  if (It == ProgramWeightInfo.end()) {
-    return std::nullopt;
-  }
-  return It->second;
-}
-
-BasicBlockMatchingAndInference::WeightInfo
-BasicBlockMatchingAndInference::initWeightInfoByMatching(MachineFunction &MF) {
+static WeightInfo
+initWeightInfoByMatching(MachineFunction &MF, const CFGProfile &CFG,
+                         const MachineBlockHashInfoResult &MBHI) {
   std::vector<MachineBasicBlock *> Blocks;
   std::vector<BlendedBlockHash> Hashes;
-  auto BSPR = &getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>();
-  auto MBHI = &getAnalysis<MachineBlockHashInfo>();
   for (auto &Block : MF) {
     Blocks.push_back(&Block);
-    Hashes.push_back(BlendedBlockHash(MBHI->getMBBHash(Block)));
+    Hashes.push_back(BlendedBlockHash(MBHI.getMBBHash(Block)));
   }
   StaleMatcher Matcher;
   Matcher.init(Blocks, Hashes);
-  BasicBlockMatchingAndInference::WeightInfo MatchWeight;
-  const CFGProfile *CFG = BSPR->getFunctionCFGProfile(MF.getName());
-  if (CFG == nullptr)
-    return MatchWeight;
-  for (auto &BlockCount : CFG->NodeCounts) {
-    if (CFG->BBHashes.count(BlockCount.first.BaseID)) {
-      auto Hash = CFG->BBHashes.lookup(BlockCount.first.BaseID);
+  WeightInfo MatchWeight;
+  for (auto &BlockCount : CFG.NodeCounts) {
+    if (CFG.BBHashes.count(BlockCount.first.BaseID)) {
+      auto Hash = CFG.BBHashes.lookup(BlockCount.first.BaseID);
       MachineBasicBlock *Block = Matcher.matchBlock(BlendedBlockHash(Hash));
       // When a basic block has clone copies, sum their counts.
       if (Block != nullptr)
         MatchWeight.BlockWeights[Block] += BlockCount.second;
     }
   }
-  for (auto &PredItem : CFG->EdgeCounts) {
+  for (auto &PredItem : CFG.EdgeCounts) {
     auto PredID = PredItem.first.BaseID;
-    if (!CFG->BBHashes.count(PredID))
+    if (!CFG.BBHashes.count(PredID))
       continue;
-    auto PredHash = CFG->BBHashes.lookup(PredID);
+    auto PredHash = CFG.BBHashes.lookup(PredID);
     MachineBasicBlock *PredBlock =
         Matcher.matchBlock(BlendedBlockHash(PredHash));
     if (PredBlock == nullptr)
@@ -204,8 +188,8 @@ BasicBlockMatchingAndInference::initWeightInfoByMatching(MachineFunction &MF) {
     for (auto &SuccItem : PredItem.second) {
       auto SuccID = SuccItem.first.BaseID;
       auto EdgeWeight = SuccItem.second;
-      if (CFG->BBHashes.count(SuccID)) {
-        auto SuccHash = CFG->BBHashes.lookup(SuccID);
+      if (CFG.BBHashes.count(SuccID)) {
+        auto SuccHash = CFG.BBHashes.lookup(SuccID);
         MachineBasicBlock *SuccBlock =
             Matcher.matchBlock(BlendedBlockHash(SuccHash));
         // When an edge has clone copies, sum their counts.
@@ -218,9 +202,8 @@ BasicBlockMatchingAndInference::initWeightInfoByMatching(MachineFunction &MF) {
   return MatchWeight;
 }
 
-BasicBlockMatchingAndInference::WeightInfo
-BasicBlockMatchingAndInference::initWeightInfoByBBID(MachineFunction &MF,
-                                                     const CFGProfile &CFG) {
+static WeightInfo initWeightInfoByBBID(MachineFunction &MF,
+                                       const CFGProfile &CFG) {
   // Match blocks by their full UniqueBBID (including CloneID). If a cloned
   // block in the profile does not exist in MF (e.g., because its cloning path
   // was rejected), fall back to the original block so its counts are
@@ -266,7 +249,7 @@ BasicBlockMatchingAndInference::initWeightInfoByBBID(MachineFunction &MF,
       MatchedMBBs.insert(&MBB);
   }
 
-  BasicBlockMatchingAndInference::WeightInfo MatchWeight;
+  WeightInfo MatchWeight;
   for (const auto &[BBID, BlockCount] : CFG.NodeCounts) {
     MachineBasicBlock *MBB = FindMBB(BBID);
     if (MBB && MatchedMBBs.count(MBB))
@@ -286,9 +269,8 @@ BasicBlockMatchingAndInference::initWeightInfoByBBID(MachineFunction &MF,
   return MatchWeight;
 }
 
-void BasicBlockMatchingAndInference::generateWeightInfoByInference(
-    MachineFunction &MF,
-    BasicBlockMatchingAndInference::WeightInfo &MatchWeight) {
+static WeightInfo generateWeightInfoByInference(MachineFunction &MF,
+                                                WeightInfo &MatchWeight) {
   BlockEdgeMap Successors;
   for (auto &Block : MF) {
     for (auto *Succ : Block.successors())
@@ -299,80 +281,12 @@ void BasicBlockMatchingAndInference::generateWeightInfoByInference(
   BlockWeightMap BlockWeights;
   EdgeWeightMap EdgeWeights;
   SPI.apply(BlockWeights, EdgeWeights);
-  ProgramWeightInfo.try_emplace(
-      MF.getName(), BasicBlockMatchingAndInference::WeightInfo{
-                        std::move(BlockWeights), std::move(EdgeWeights)});
+  return WeightInfo{std::move(BlockWeights), std::move(EdgeWeights)};
 }
 
-bool BasicBlockMatchingAndInference::doInitialization(Module &M) {
-  const CodeGenOptions &Opts = getCodeGenOptions(M);
-  StringRef ProfileFile = Opts.sample_profile_supplement;
-  // Only the weights matched by BBIDs are supplemented.
-  if (ProfileFile.empty() || !Opts.propeller_match_bbid)
-    return false;
-  LLVMContext &Ctx = M.getContext();
-  if (ProfileSummaryInfo(M).hasSampleProfile() ||
-      !Opts.fs_profile_file.empty()) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Supplemental sample profiles are not supported with SampleFDO",
-        DS_Warning));
-    return false;
-  }
-  auto ReaderOrErr = SampleProfileReader::create(
-      ProfileFile, Ctx, Ctx.getVirtualFileSystem(),
-      EnableFSDiscriminator ? FSDiscriminatorPass::PassLast
-                            : FSDiscriminatorPass::Base,
-      Opts.sample_profile_supplement_remapping_file);
-  if (std::error_code EC = ReaderOrErr.getError()) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Could not open supplemental sample profile: " + EC.message()));
-    return false;
-  }
-  std::unique_ptr<SampleProfileReader> Reader = std::move(*ReaderOrErr);
-  Reader->setModule(&M);
-  if (Reader->read() != sampleprof_error::success) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile, "Could not read supplemental sample profile"));
-    return false;
-  }
-  if (Reader->profileIsProbeBased()) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Pseudo probe based supplemental sample profiles are not supported",
-        DS_Warning));
-    return false;
-  }
-  if (Reader->profileIsCS()) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Context-sensitive supplemental sample profiles are not supported",
-        DS_Warning));
-    return false;
-  }
-  if (Reader->profileIsFS() && !EnableFSDiscriminator) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Flow-sensitive supplemental sample profiles require "
-        "-enable-fs-discriminator",
-        DS_Warning));
-    return false;
-  }
-  if (!Reader->profileIsFS() && EnableFSDiscriminator) {
-    Ctx.diagnose(DiagnosticInfoSampleProfile(
-        ProfileFile,
-        "Non-flow-sensitive supplemental sample profiles are not supported "
-        "with -enable-fs-discriminator",
-        DS_Warning));
-    return false;
-  }
-  SampleReader = std::move(Reader);
-  return false;
-}
-
-void BasicBlockMatchingAndInference::supplementWithSampleProfile(
-    MachineFunction &MF, WeightInfo &MatchWeight) {
+static void
+supplementWithSampleProfile(MachineFunction &MF, WeightInfo &MatchWeight,
+                            sampleprof::SampleProfileReader *SampleReader) {
   if (!SampleReader)
     return;
   const DISubprogram *Subprogram = MF.getFunction().getSubprogram();
@@ -416,39 +330,82 @@ void BasicBlockMatchingAndInference::supplementWithSampleProfile(
   }
 }
 
-bool BasicBlockMatchingAndInference::doFinalization(Module &M) {
-  // The profile is read for each module.
-  SampleReader.reset();
-  return false;
-}
-
-bool BasicBlockMatchingAndInference::runOnMachineFunction(MachineFunction &MF) {
+static BasicBlockMatchingAndInferenceResult computeMatchingAndInference(
+    MachineFunction &MF, const BasicBlockSectionsProfileReader &BSPR,
+    function_ref<const MachineBlockHashInfoResult &()> GetMBHI) {
   if (MF.empty())
-    return false;
-  auto *BSPR = &getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>();
-  const CFGProfile *CFG = BSPR->getFunctionCFGProfile(MF.getName());
+    return BasicBlockMatchingAndInferenceResult();
+  const CFGProfile *CFG = BSPR.getFunctionCFGProfile(MF.getName());
   if (CFG == nullptr || (CFG->NodeCounts.empty() && CFG->EdgeCounts.empty()))
-    return false;
+    return BasicBlockMatchingAndInferenceResult();
 
   const CodeGenOptions &Opts = getCodeGenOptions(MF);
-  BasicBlockMatchingAndInference::WeightInfo MatchWeight;
+  WeightInfo MatchWeight;
   if (Opts.propeller_match_bbid) {
     MatchWeight = initWeightInfoByBBID(MF, *CFG);
-    supplementWithSampleProfile(MF, MatchWeight);
+    supplementWithSampleProfile(MF, MatchWeight, BSPR.getSampleProfileReader());
   } else {
-    MatchWeight = initWeightInfoByMatching(MF);
+    MatchWeight = initWeightInfoByMatching(MF, *CFG, GetMBHI());
     // If the ratio of the number of MBBs in matching to the total number of
     // MBBs in the function is less than the threshold value, the processing
     // should be abandoned.
     if (static_cast<float>(MatchWeight.BlockWeights.size()) / MF.size() <
         Opts.propeller_infer_threshold) {
-      return false;
+      return BasicBlockMatchingAndInferenceResult();
     }
   }
-  generateWeightInfoByInference(MF, MatchWeight);
+  return BasicBlockMatchingAndInferenceResult(
+      generateWeightInfoByInference(MF, MatchWeight));
+}
+
+BasicBlockMatchingAndInferenceLegacy::BasicBlockMatchingAndInferenceLegacy()
+    : MachineFunctionPass(ID) {}
+
+void BasicBlockMatchingAndInferenceLegacy::getAnalysisUsage(
+    AnalysisUsage &AU) const {
+  AU.addRequired<MachineBlockHashInfo>();
+  AU.addRequired<BasicBlockSectionsProfileReaderWrapperPass>();
+  AU.setPreservesAll();
+  MachineFunctionPass::getAnalysisUsage(AU);
+}
+
+const BasicBlockMatchingAndInferenceResult &
+BasicBlockMatchingAndInferenceLegacy::getResult(StringRef FuncName) const {
+  static const BasicBlockMatchingAndInferenceResult EmptyResult;
+  auto It = ProgramResults.find(FuncName);
+  if (It == ProgramResults.end())
+    return EmptyResult;
+  return It->second;
+}
+
+bool BasicBlockMatchingAndInferenceLegacy::runOnMachineFunction(
+    MachineFunction &MF) {
+  const BasicBlockSectionsProfileReader &BSPR =
+      getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>().getBBSPR();
+  auto GetMBHI = [this]() -> const MachineBlockHashInfoResult & {
+    return getAnalysis<MachineBlockHashInfo>().getMBHI();
+  };
+  ProgramResults[MF.getName()] = computeMatchingAndInference(MF, BSPR, GetMBHI);
   return false;
 }
 
-MachineFunctionPass *llvm::createBasicBlockMatchingAndInferencePass() {
-  return new BasicBlockMatchingAndInference();
+MachineFunctionPass *llvm::createBasicBlockMatchingAndInferenceLegacyPass() {
+  return new BasicBlockMatchingAndInferenceLegacy();
+}
+
+BasicBlockMatchingAndInferenceResult
+BasicBlockMatchingAndInferenceAnalysis::run(
+    MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  ModuleAnalysisManagerMachineFunctionProxy::Result &MAMProxy =
+      MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF);
+  const BasicBlockSectionsProfileReader *BSPR =
+      MAMProxy.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
+          *MF.getFunction().getParent());
+  if (!BSPR)
+    reportFatalUsageError("this pass requires the bb-sections-profile-reader "
+                          "module analysis to be available");
+  auto GetMBHI = [&MF, &MFAM]() -> const MachineBlockHashInfoResult & {
+    return MFAM.getResult<MachineBlockHashInfoAnalysis>(MF);
+  };
+  return computeMatchingAndInference(MF, *BSPR, GetMBHI);
 }

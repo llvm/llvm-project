@@ -1577,8 +1577,10 @@ Error CUDAKernelTy::launchImpl(GenericDeviceTy &GenericDevice,
 
   // If we are running an RPC server we want to wake up the server thread
   // whenever there is a kernel running and let it sleep otherwise.
-  if (GenericDevice.getRPCServer())
-    GenericDevice.Plugin.getRPCServer().Thread->notify();
+  // Read once: an image loaded during the launch may set the server.
+  RPCServerTy *RPCServer = GenericDevice.getRPCServer();
+  if (RPCServer)
+    RPCServer->Thread->notify();
 
   // In case we require more memory than the current limit.
   if (DynBlockMemSize >= MaxDynBlockMemSize) {
@@ -1605,7 +1607,7 @@ Error CUDAKernelTy::launchImpl(GenericDeviceTy &GenericDevice,
                                   /*extra=*/nullptr);
 
   // Register a callback to indicate when the kernel is complete.
-  if (GenericDevice.getRPCServer())
+  if (RPCServer)
     cuLaunchHostFunc(
         Stream,
         [](void *Data) {

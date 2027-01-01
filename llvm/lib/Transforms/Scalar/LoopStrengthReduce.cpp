@@ -7137,8 +7137,8 @@ static void DbgGatherSalvagableDVI(
         if (DbgVal.isKillLocation())
           continue;
 
-        // Non-instructions cannot be erased by LSR, and allocas are always SCEVUnknown
-        // so they cannot be salvaged if erased.
+        // Non-instructions cannot be erased by LSR, and allocas are always
+        // SCEVUnknown so they cannot be salvaged if erased.
         if (llvm::none_of(DbgVal.location_ops(), [](Value *LocOp) {
               return isa_and_nonnull<Instruction>(LocOp) &&
                      !isa<AllocaInst>(LocOp);

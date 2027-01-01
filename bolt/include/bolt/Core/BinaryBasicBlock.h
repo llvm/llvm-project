@@ -534,6 +534,10 @@ public:
     return RII == Instructions.rend() ? nullptr : &*RII;
   }
 
+  /// Erase any leading CFI instructions and update the block's entry CFI state
+  /// accordingly.
+  void eraseLeadingCFIInstrs();
+
   /// Set CFI state at entry to this basic block.
   void setCFIState(int32_t NewCFIState) {
     assert((CFIState == -1 || NewCFIState == CFIState) &&

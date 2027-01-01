@@ -983,10 +983,9 @@ StringRef OperationName::getDialectNamespace() const {
   return getStringRef().split('.').first;
 }
 
-LogicalResult
-OperationName::UnregisteredOpModel::foldHook(Operation *, ArrayRef<Attribute>,
-                                             SmallVectorImpl<OpFoldResult> &) {
-  return failure();
+OperationName::FoldHookFn
+OperationName::UnregisteredOpModel::getFoldHookFn() const {
+  return nullptr;
 }
 void OperationName::UnregisteredOpModel::getCanonicalizationPatterns(
     RewritePatternSet &, MLIRContext *) {}

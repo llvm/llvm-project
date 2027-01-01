@@ -6,7 +6,9 @@
 ; RUN: not llc -O0 -mtriple=spirv-unknown-vulkan1.3-library %t/vector.ll -o /dev/null 2>&1 | FileCheck %s --check-prefix=INVALID
 ; RUN: llc -O0 -mtriple=spirv-unknown-vulkan1.3-library --spirv-ext=+SPV_EXT_shader_image_int64 %t/legal.ll -o - | FileCheck %s --check-prefix=LEGAL
 ; RUN: llc -O0 -mtriple=spirv64-unknown-unknown %t/opencl.ll -o - | FileCheck %s --check-prefix=OPENCL
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %t/opencl.ll -o - -filetype=obj | spirv-val %}
 ; RUN: llc -O0 -mtriple=spirv-unknown-unknown-library %t/f16.ll -o - | FileCheck %s --check-prefix=GENERIC
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-unknown-library %t/f16.ll -o - -filetype=obj | spirv-val %}
 
 ; Vulkan requires the Sampled Type of every image, sampled or storage, to be a
 ; scalar 32-bit float, 32-bit integer or 64-bit integer.

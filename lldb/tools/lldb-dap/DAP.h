@@ -25,6 +25,7 @@
 #include "lldb/API/SBCommandInterpreter.h"
 #include "lldb/API/SBDebugger.h"
 #include "lldb/API/SBError.h"
+#include "lldb/API/SBExecutionContext.h"
 #include "lldb/API/SBFile.h"
 #include "lldb/API/SBFormat.h"
 #include "lldb/API/SBFrame.h"
@@ -307,11 +308,15 @@ struct DAP final : public DAPTransport::MessageHandler {
   std::optional<protocol::Source>
   ResolveAssemblySource(lldb::SBAddress address);
 
+  /// Run a list of LLDB commands in the LLDB command interpreter using the
+  /// provided context.
+  ///
   /// \return
-  ///   \b false if a fatal error was found while executing these commands,
-  ///   according to the rules of \a LLDBUtils::RunLLDBCommands.
-  bool RunLLDBCommands(llvm::StringRef prefix,
-                       llvm::ArrayRef<protocol::String> commands);
+  ///   The error of the command that stopped the list, prefixed with \a name.
+  llvm::Error RunLLDBCommands(llvm::StringRef name,
+                              llvm::ArrayRef<protocol::String> commands,
+                              const lldb::SBExecutionContext &context,
+                              bool stop_on_error);
 
   llvm::Error
   RunAttachCommands(llvm::ArrayRef<protocol::String> attach_commands);
@@ -321,7 +326,7 @@ struct DAP final : public DAPTransport::MessageHandler {
   llvm::Error RunInitCommands();
   llvm::Error RunPreRunCommands();
   void RunPostRunCommands();
-  void RunStopCommands();
+  void RunStopCommands(lldb::SBThread &thread);
   void RunExitCommands();
   void RunTerminateCommands();
 
