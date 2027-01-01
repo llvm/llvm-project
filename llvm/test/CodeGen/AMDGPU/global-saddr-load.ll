@@ -4995,26 +4995,25 @@ define amdgpu_ps void @load_temporal_divergent_addr(ptr addrspace(1) inreg %base
 ;
 ; GFX12-GISEL-LABEL: load_temporal_divergent_addr:
 ; GFX12-GISEL:       ; %bb.0: ; %entry
-; GFX12-GISEL-NEXT:    s_add_co_u32 s4, s0, -4
-; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s5, s1, -1
-; GFX12-GISEL-NEXT:    s_mov_b64 s[2:3], 0
+; GFX12-GISEL-NEXT:    s_add_co_u32 s2, s0, -4
+; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s3, s1, -1
+; GFX12-GISEL-NEXT:    s_mov_b64 s[0:1], 0
 ; GFX12-GISEL-NEXT:  .LBB134_1: ; %loop
 ; GFX12-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_mov_b64 s[0:1], s[4:5]
-; GFX12-GISEL-NEXT:    s_load_b32 s4, s[4:5], 0x4
+; GFX12-GISEL-NEXT:    s_load_b32 s4, s[2:3], 0x4
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v4, s3
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v3, s2
+; GFX12-GISEL-NEXT:    s_add_co_u32 s2, s2, 4
+; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s3, s3, 0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v0
-; GFX12-GISEL-NEXT:    s_add_co_u32 s4, s0, 4
-; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s5, s1, 0
-; GFX12-GISEL-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX12-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX12-GISEL-NEXT:    s_and_not1_b64 exec, exec, s[2:3]
+; GFX12-GISEL-NEXT:    s_and_not1_b64 exec, exec, s[0:1]
 ; GFX12-GISEL-NEXT:    s_cbranch_execnz .LBB134_1
 ; GFX12-GISEL-NEXT:  ; %bb.2: ; %exit
-; GFX12-GISEL-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 0
-; GFX12-GISEL-NEXT:    global_load_b32 v0, v0, s[0:1] offset:8
+; GFX12-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b32 v0, v[3:4], off offset:8
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-GISEL-NEXT:    global_store_b32 v[1:2], v0, off
 ; GFX12-GISEL-NEXT:    s_endpgm

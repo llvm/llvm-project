@@ -16,6 +16,7 @@
 
 #include "GISelWorkList.h"
 #include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/Register.h"
 #include "llvm/CodeGenTypes/LowLevelType.h"
@@ -253,6 +254,12 @@ struct DefinitionAndSourceRegister {
 /// Also walks through hints such as G_ASSERT_ZEXT.
 LLVM_ABI std::optional<DefinitionAndSourceRegister>
 getDefSrcRegIgnoringCopies(Register Reg, const MachineRegisterInfo &MRI);
+
+/// Same as above, but \p IsCopy decides which instructions are looked through
+/// as copies.
+LLVM_ABI std::optional<DefinitionAndSourceRegister>
+getDefSrcRegIgnoringCopies(Register Reg, const MachineRegisterInfo &MRI,
+                           function_ref<bool(const MachineInstr &)> IsCopy);
 
 /// Find the def instruction for \p Reg, folding away any trivial copies. May
 /// return nullptr if \p Reg is not a generic virtual register.

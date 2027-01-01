@@ -494,6 +494,13 @@ llvm::getConstantFPVRegVal(Register VReg, const MachineRegisterInfo &MRI) {
 
 std::optional<DefinitionAndSourceRegister>
 llvm::getDefSrcRegIgnoringCopies(Register Reg, const MachineRegisterInfo &MRI) {
+  return getDefSrcRegIgnoringCopies(
+      Reg, MRI, [](const MachineInstr &MI) { return MI.isCopy(); });
+}
+
+std::optional<DefinitionAndSourceRegister> llvm::getDefSrcRegIgnoringCopies(
+    Register Reg, const MachineRegisterInfo &MRI,
+    function_ref<bool(const MachineInstr &)> IsCopy) {
   Register DefSrcReg = Reg;
   // This assumes that the code is in SSA form, so there should only be one
   // definition.
@@ -505,15 +512,14 @@ llvm::getDefSrcRegIgnoringCopies(Register Reg, const MachineRegisterInfo &MRI) {
   auto DstTy = MRI.getType(DefOpnd.getReg());
   if (!DstTy.isValid())
     return std::nullopt;
-  unsigned Opc = DefMI->getOpcode();
-  while (Opc == TargetOpcode::COPY || isPreISelGenericOptimizationHint(Opc)) {
+  while (IsCopy(*DefMI) ||
+         isPreISelGenericOptimizationHint(DefMI->getOpcode())) {
     Register SrcReg = DefMI->getOperand(1).getReg();
     auto SrcTy = MRI.getType(SrcReg);
     if (!SrcTy.isValid())
       break;
     DefMI = MRI.getVRegDef(SrcReg);
     DefSrcReg = SrcReg;
-    Opc = DefMI->getOpcode();
   }
   return DefinitionAndSourceRegister{DefMI, DefSrcReg};
 }
