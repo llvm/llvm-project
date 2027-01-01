@@ -20,6 +20,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <cstdio>
@@ -211,7 +212,16 @@ bool ValueObjectChild::UpdateValue() {
         // try to extract the child value from the parent's scalar value
         {
           Scalar scalar(m_value.GetScalar());
-          scalar.ExtractBitfield(8 * m_byte_size, 8 * m_byte_offset);
+          uint64_t byte_offset = m_byte_offset;
+          // The first byte of a big-endian value is the most significant one.
+          if (ExecutionContext(GetExecutionContextRef()).GetByteOrder() ==
+              lldb::eByteOrderBig) {
+            std::optional<uint64_t> parent_size =
+                llvm::expectedToOptional(parent->GetByteSize());
+            if (parent_size && byte_offset + m_byte_size <= *parent_size)
+              byte_offset = *parent_size - byte_offset - m_byte_size;
+          }
+          scalar.ExtractBitfield(8 * m_byte_size, 8 * byte_offset);
           m_value.GetScalar() = scalar;
         }
         break;
