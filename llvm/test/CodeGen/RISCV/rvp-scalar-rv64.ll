@@ -2026,8 +2026,7 @@ define i64 @maccsu_w00_ashr(i64 %acc, i32 %a, i32 %b) nounwind {
 define i64 @maccu_w01_ashr(i64 %acc, i32 %a, i64 %b) nounwind {
 ; CHECK-LABEL: maccu_w01_ashr:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    sext.w a1, a1
-; CHECK-NEXT:    srli a1, a1, 3
+; CHECK-NEXT:    sraiw a1, a1, 3
 ; CHECK-NEXT:    maccu.w01 a0, a1, a2
 ; CHECK-NEXT:    ret
   %s = ashr i32 %a, 3

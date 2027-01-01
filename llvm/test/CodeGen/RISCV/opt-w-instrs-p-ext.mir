@@ -389,11 +389,10 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $x10
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $x11
-    ; CHECK-NEXT: [[ADDIW:%[0-9]+]]:gpr = ADDIW [[COPY]], 0
-    ; CHECK-NEXT: [[MUL_W01_:%[0-9]+]]:gpr = MUL_W01 [[ADDIW]], [[COPY1]]
-    ; CHECK-NEXT: [[MULU_W01_:%[0-9]+]]:gpr = MULU_W01 [[ADDIW]], [[COPY1]]
-    ; CHECK-NEXT: [[MACC_W01_:%[0-9]+]]:gpr = MACC_W01 [[MUL_W01_]], [[ADDIW]], [[COPY1]]
-    ; CHECK-NEXT: [[MACCU_W01_:%[0-9]+]]:gpr = MACCU_W01 [[MULU_W01_]], [[ADDIW]], [[COPY1]]
+    ; CHECK-NEXT: [[MUL_W01_:%[0-9]+]]:gpr = MUL_W01 [[COPY]], [[COPY1]]
+    ; CHECK-NEXT: [[MULU_W01_:%[0-9]+]]:gpr = MULU_W01 [[COPY]], [[COPY1]]
+    ; CHECK-NEXT: [[MACC_W01_:%[0-9]+]]:gpr = MACC_W01 [[MUL_W01_]], [[COPY]], [[COPY1]]
+    ; CHECK-NEXT: [[MACCU_W01_:%[0-9]+]]:gpr = MACCU_W01 [[MULU_W01_]], [[COPY]], [[COPY1]]
     ; CHECK-NEXT: $x10 = COPY [[MACC_W01_]]
     ; CHECK-NEXT: $x11 = COPY [[MACCU_W01_]]
     ; CHECK-NEXT: PseudoRET
@@ -419,8 +418,7 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $x10
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $x11
-    ; CHECK-NEXT: [[ADDIW:%[0-9]+]]:gpr = ADDIW [[COPY]], 0
-    ; CHECK-NEXT: [[PPAIREO_W:%[0-9]+]]:gpr = PPAIREO_W [[ADDIW]], [[COPY1]]
+    ; CHECK-NEXT: [[PPAIREO_W:%[0-9]+]]:gpr = PPAIREO_W [[COPY]], [[COPY1]]
     ; CHECK-NEXT: $x10 = COPY [[PPAIREO_W]]
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $x10

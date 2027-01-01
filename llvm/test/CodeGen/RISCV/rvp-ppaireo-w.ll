@@ -48,8 +48,7 @@ define i64 @insert_hi_v8i8(i64 %v, i32 %s) {
 define i64 @insert_lo_ashr(i64 %v, i32 %s) {
 ; CHECK-LABEL: insert_lo_ashr:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    sext.w a1, a1
-; CHECK-NEXT:    srli a1, a1, 3
+; CHECK-NEXT:    sraiw a1, a1, 3
 ; CHECK-NEXT:    ppaireo.w a0, a1, a0
 ; CHECK-NEXT:    ret
   %shift = ashr i32 %s, 3
