@@ -875,7 +875,8 @@ def : InstRW<[GenericWriteFPUMoveGPRFPU], (instrs BuildPairF64,
 
 // swc1, swxc1
 def : InstRW<[GenericWriteFPUStore], (instrs SDC1, SDC164, SDXC1, SDXC164,
-                                      SUXC1, SUXC164, SWC1, SWXC1)>;
+                                      SUXC1, SUXC164, SWC1, SWXC1,
+                                      STORE_AFGR64)>;
 
 def : InstRW<[GenericWriteFPUMoveFP], (instrs FMOV_D32, FMOV_D64, FMOV_S)>;
 
@@ -893,7 +894,8 @@ def : InstRW<[GenericWriteFPUMoveFP], (instrs MOVT_I64, MOVF_I64, MOVZ_I64_S,
 
 // l[dw]x?c1
 def : InstRW<[GenericWriteFPULoad], (instrs LDC1, LDC164, LDXC1, LDXC164,
-                                     LUXC1, LUXC164, LWC1, LWXC1)>;
+                                     LUXC1, LUXC164, LWC1, LWXC1,
+                                     LOAD_AFGR64)>;
 
 // MIPSR6
 // ======
