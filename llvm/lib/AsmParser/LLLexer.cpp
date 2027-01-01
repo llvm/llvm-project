@@ -1001,6 +1001,7 @@ lltok::Kind LLLexer::LexIdentifier() {
   INSTKEYWORD(atomicrmw,   AtomicRMW);
   INSTKEYWORD(fence,       Fence);
   INSTKEYWORD(getelementptr, GetElementPtr);
+  INSTKEYWORD(ptradd, GetElementPtr);
 
   INSTKEYWORD(extractelement, ExtractElement);
   INSTKEYWORD(insertelement,  InsertElement);
