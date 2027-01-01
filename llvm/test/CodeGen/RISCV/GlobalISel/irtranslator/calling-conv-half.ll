@@ -35,7 +35,9 @@ define half @callee_half_in_regs(half %x) nounwind {
   ; RV32IF-NEXT:   [[BITCAST1:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC]](i16)
   ; RV32IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV32IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV32IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV32IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -69,7 +71,9 @@ define half @callee_half_in_regs(half %x) nounwind {
   ; RV64IF-NEXT:   [[BITCAST1:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC]](i16)
   ; RV64IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV64IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV64IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV64IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -116,7 +120,9 @@ define half @caller_half_in_regs(half %x) nounwind {
   ; RV32IF-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; RV32IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV32IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV32IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV32IF-NEXT:   PseudoCALL target-flags(riscv-call) @caller_half_in_regs, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $f10_f, implicit-def $f10_f
   ; RV32IF-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
@@ -126,7 +132,8 @@ define half @caller_half_in_regs(half %x) nounwind {
   ; RV32IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC1]](i16)
   ; RV32IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST5]](f16)
   ; RV32IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST6]](i16)
-  ; RV32IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT1]](i32)
+  ; RV32IF-NEXT:   [[OR1:%[0-9]+]]:_(i32) = G_OR [[ANYEXT1]], [[C]]
+  ; RV32IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[OR1]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST7]](f32)
   ; RV32IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -175,7 +182,9 @@ define half @caller_half_in_regs(half %x) nounwind {
   ; RV64IF-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; RV64IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV64IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV64IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV64IF-NEXT:   PseudoCALL target-flags(riscv-call) @caller_half_in_regs, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $f10_f, implicit-def $f10_f
   ; RV64IF-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
@@ -185,7 +194,8 @@ define half @caller_half_in_regs(half %x) nounwind {
   ; RV64IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC1]](i16)
   ; RV64IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST5]](f16)
   ; RV64IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST6]](i16)
-  ; RV64IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT1]](i32)
+  ; RV64IF-NEXT:   [[OR1:%[0-9]+]]:_(i32) = G_OR [[ANYEXT1]], [[C]]
+  ; RV64IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[OR1]](i32)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST7]](f32)
   ; RV64IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -230,7 +240,9 @@ define half @callee_half_mixed_with_int(i32 %x0, half %x) nounwind {
   ; RV32IF-NEXT:   [[BITCAST1:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC]](i16)
   ; RV32IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV32IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV32IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV32IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -269,7 +281,9 @@ define half @callee_half_mixed_with_int(i32 %x0, half %x) nounwind {
   ; RV64IF-NEXT:   [[BITCAST1:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC1]](i16)
   ; RV64IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV64IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV64IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV64IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -321,7 +335,9 @@ define half @caller_half_mixed_with_int(half %x, i32 %x0) nounwind {
   ; RV32IF-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; RV32IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV32IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV32IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV32IF-NEXT:   $x10 = COPY [[COPY1]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV32IF-NEXT:   PseudoCALL target-flags(riscv-call) @callee_half_mixed_with_int, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $x10, implicit $f10_f, implicit-def $f10_f
@@ -332,7 +348,8 @@ define half @caller_half_mixed_with_int(half %x, i32 %x0) nounwind {
   ; RV32IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC1]](i16)
   ; RV32IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST5]](f16)
   ; RV32IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST6]](i16)
-  ; RV32IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT1]](i32)
+  ; RV32IF-NEXT:   [[OR1:%[0-9]+]]:_(i32) = G_OR [[ANYEXT1]], [[C]]
+  ; RV32IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[OR1]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST7]](f32)
   ; RV32IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -387,11 +404,13 @@ define half @caller_half_mixed_with_int(half %x, i32 %x0) nounwind {
   ; RV64IF-NEXT:   [[COPY1:%[0-9]+]]:_(i64) = COPY $x10
   ; RV64IF-NEXT:   [[TRUNC1:%[0-9]+]]:_(i32) = G_TRUNC [[COPY1]](i64)
   ; RV64IF-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
-  ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[TRUNC1]](i32)
   ; RV64IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
-  ; RV64IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT1]](i32)
-  ; RV64IF-NEXT:   $x10 = COPY [[ANYEXT]](i64)
+  ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
+  ; RV64IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV64IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
+  ; RV64IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i64) = G_ANYEXT [[TRUNC1]](i32)
+  ; RV64IF-NEXT:   $x10 = COPY [[ANYEXT1]](i64)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV64IF-NEXT:   PseudoCALL target-flags(riscv-call) @callee_half_mixed_with_int, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $x10, implicit $f10_f, implicit-def $f10_f
   ; RV64IF-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
@@ -401,7 +420,8 @@ define half @caller_half_mixed_with_int(half %x, i32 %x0) nounwind {
   ; RV64IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC2]](i16)
   ; RV64IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST5]](f16)
   ; RV64IF-NEXT:   [[ANYEXT2:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST6]](i16)
-  ; RV64IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT2]](i32)
+  ; RV64IF-NEXT:   [[OR1:%[0-9]+]]:_(i32) = G_OR [[ANYEXT2]], [[C]]
+  ; RV64IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[OR1]](i32)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST7]](f32)
   ; RV64IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -465,7 +485,9 @@ define half @callee_half_return_stack1(i32 %v1, i32 %v2, i32 %v3, i32 %v4, i32 %
   ; RV32IF-NEXT:   [[BITCAST1:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC]](i16)
   ; RV32IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV32IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV32IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV32IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -540,7 +562,9 @@ define half @callee_half_return_stack1(i32 %v1, i32 %v2, i32 %v3, i32 %v4, i32 %
   ; RV64IF-NEXT:   [[BITCAST1:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC8]](i16)
   ; RV64IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV64IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV64IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV64IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -630,7 +654,9 @@ define half @caller_half_return_stack1(i32 %v1, half %x) nounwind {
   ; RV32IF-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; RV32IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV32IF-NEXT:   [[C7:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV32IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C7]]
+  ; RV32IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV32IF-NEXT:   $x10 = COPY [[C]](i32)
   ; RV32IF-NEXT:   $x11 = COPY [[C1]](i32)
   ; RV32IF-NEXT:   $x12 = COPY [[C2]](i32)
@@ -648,7 +674,8 @@ define half @caller_half_return_stack1(i32 %v1, half %x) nounwind {
   ; RV32IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC1]](i16)
   ; RV32IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST5]](f16)
   ; RV32IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST6]](i16)
-  ; RV32IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT1]](i32)
+  ; RV32IF-NEXT:   [[OR1:%[0-9]+]]:_(i32) = G_OR [[ANYEXT1]], [[C7]]
+  ; RV32IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[OR1]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST7]](f32)
   ; RV32IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -748,25 +775,27 @@ define half @caller_half_return_stack1(i32 %v1, half %x) nounwind {
   ; RV64IF-NEXT:   [[C5:%[0-9]+]]:_(i32) = G_CONSTANT i32 7
   ; RV64IF-NEXT:   [[C6:%[0-9]+]]:_(i32) = G_CONSTANT i32 8
   ; RV64IF-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
-  ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[C]](i32)
-  ; RV64IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i64) = G_ANYEXT [[C1]](i32)
-  ; RV64IF-NEXT:   [[ANYEXT2:%[0-9]+]]:_(i64) = G_ANYEXT [[C2]](i32)
-  ; RV64IF-NEXT:   [[ANYEXT3:%[0-9]+]]:_(i64) = G_ANYEXT [[TRUNC]](i32)
-  ; RV64IF-NEXT:   [[ANYEXT4:%[0-9]+]]:_(i64) = G_ANYEXT [[C3]](i32)
-  ; RV64IF-NEXT:   [[ANYEXT5:%[0-9]+]]:_(i64) = G_ANYEXT [[C4]](i32)
-  ; RV64IF-NEXT:   [[ANYEXT6:%[0-9]+]]:_(i64) = G_ANYEXT [[C5]](i32)
-  ; RV64IF-NEXT:   [[ANYEXT7:%[0-9]+]]:_(i64) = G_ANYEXT [[C6]](i32)
   ; RV64IF-NEXT:   [[BITCAST2:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
-  ; RV64IF-NEXT:   [[ANYEXT8:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
-  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT8]](i32)
-  ; RV64IF-NEXT:   $x10 = COPY [[ANYEXT]](i64)
-  ; RV64IF-NEXT:   $x11 = COPY [[ANYEXT1]](i64)
-  ; RV64IF-NEXT:   $x12 = COPY [[ANYEXT2]](i64)
-  ; RV64IF-NEXT:   $x13 = COPY [[ANYEXT3]](i64)
-  ; RV64IF-NEXT:   $x14 = COPY [[ANYEXT4]](i64)
-  ; RV64IF-NEXT:   $x15 = COPY [[ANYEXT5]](i64)
-  ; RV64IF-NEXT:   $x16 = COPY [[ANYEXT6]](i64)
-  ; RV64IF-NEXT:   $x17 = COPY [[ANYEXT7]](i64)
+  ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST2]](i16)
+  ; RV64IF-NEXT:   [[C7:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV64IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C7]]
+  ; RV64IF-NEXT:   [[BITCAST3:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
+  ; RV64IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i64) = G_ANYEXT [[C]](i32)
+  ; RV64IF-NEXT:   [[ANYEXT2:%[0-9]+]]:_(i64) = G_ANYEXT [[C1]](i32)
+  ; RV64IF-NEXT:   [[ANYEXT3:%[0-9]+]]:_(i64) = G_ANYEXT [[C2]](i32)
+  ; RV64IF-NEXT:   [[ANYEXT4:%[0-9]+]]:_(i64) = G_ANYEXT [[TRUNC]](i32)
+  ; RV64IF-NEXT:   [[ANYEXT5:%[0-9]+]]:_(i64) = G_ANYEXT [[C3]](i32)
+  ; RV64IF-NEXT:   [[ANYEXT6:%[0-9]+]]:_(i64) = G_ANYEXT [[C4]](i32)
+  ; RV64IF-NEXT:   [[ANYEXT7:%[0-9]+]]:_(i64) = G_ANYEXT [[C5]](i32)
+  ; RV64IF-NEXT:   [[ANYEXT8:%[0-9]+]]:_(i64) = G_ANYEXT [[C6]](i32)
+  ; RV64IF-NEXT:   $x10 = COPY [[ANYEXT1]](i64)
+  ; RV64IF-NEXT:   $x11 = COPY [[ANYEXT2]](i64)
+  ; RV64IF-NEXT:   $x12 = COPY [[ANYEXT3]](i64)
+  ; RV64IF-NEXT:   $x13 = COPY [[ANYEXT4]](i64)
+  ; RV64IF-NEXT:   $x14 = COPY [[ANYEXT5]](i64)
+  ; RV64IF-NEXT:   $x15 = COPY [[ANYEXT6]](i64)
+  ; RV64IF-NEXT:   $x16 = COPY [[ANYEXT7]](i64)
+  ; RV64IF-NEXT:   $x17 = COPY [[ANYEXT8]](i64)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST3]](f32)
   ; RV64IF-NEXT:   PseudoCALL target-flags(riscv-call) @callee_half_return_stack1, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $x10, implicit $x11, implicit $x12, implicit $x13, implicit $x14, implicit $x15, implicit $x16, implicit $x17, implicit $f10_f, implicit-def $f10_f
   ; RV64IF-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
@@ -776,7 +805,8 @@ define half @caller_half_return_stack1(i32 %v1, half %x) nounwind {
   ; RV64IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC2]](i16)
   ; RV64IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST5]](f16)
   ; RV64IF-NEXT:   [[ANYEXT9:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST6]](i16)
-  ; RV64IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT9]](i32)
+  ; RV64IF-NEXT:   [[OR1:%[0-9]+]]:_(i32) = G_OR [[ANYEXT9]], [[C7]]
+  ; RV64IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(f32) = G_BITCAST [[OR1]](i32)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST7]](f32)
   ; RV64IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -900,7 +930,9 @@ define half @callee_half_return_stack2(half %v1, half %v2, half %v3, half %v4, h
   ; RV32IF-NEXT:   [[BITCAST16:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC8]](i16)
   ; RV32IF-NEXT:   [[BITCAST17:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST16]](f16)
   ; RV32IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST17]](i16)
-  ; RV32IF-NEXT:   [[BITCAST18:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV32IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV32IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV32IF-NEXT:   [[BITCAST18:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST18]](f32)
   ; RV32IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -1000,7 +1032,9 @@ define half @callee_half_return_stack2(half %v1, half %v2, half %v3, half %v4, h
   ; RV64IF-NEXT:   [[BITCAST16:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC8]](i16)
   ; RV64IF-NEXT:   [[BITCAST17:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST16]](f16)
   ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST17]](i16)
-  ; RV64IF-NEXT:   [[BITCAST18:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
+  ; RV64IF-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV64IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C]]
+  ; RV64IF-NEXT:   [[BITCAST18:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST18]](f32)
   ; RV64IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -1095,31 +1129,41 @@ define half @caller_half_return_stack2(half %x, half %y) nounwind {
   ; RV32IF-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; RV32IF-NEXT:   [[BITCAST4:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST4]](i16)
-  ; RV32IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
-  ; RV32IF-NEXT:   [[C2:%[0-9]+]]:_(i16) = G_CONSTANT i16 15360
-  ; RV32IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[C2]](i16)
-  ; RV32IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT1]](i32)
+  ; RV32IF-NEXT:   [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV32IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
+  ; RV32IF-NEXT:   [[C3:%[0-9]+]]:_(i16) = G_CONSTANT i16 15360
+  ; RV32IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[C3]](i16)
+  ; RV32IF-NEXT:   [[OR1:%[0-9]+]]:_(i32) = G_OR [[ANYEXT1]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(f32) = G_BITCAST [[OR1]](i32)
   ; RV32IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT2:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST7]](i16)
-  ; RV32IF-NEXT:   [[BITCAST8:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT2]](i32)
-  ; RV32IF-NEXT:   [[C3:%[0-9]+]]:_(i16) = G_CONSTANT i16 16896
-  ; RV32IF-NEXT:   [[ANYEXT3:%[0-9]+]]:_(i32) = G_ANYEXT [[C3]](i16)
-  ; RV32IF-NEXT:   [[BITCAST9:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT3]](i32)
+  ; RV32IF-NEXT:   [[OR2:%[0-9]+]]:_(i32) = G_OR [[ANYEXT2]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST8:%[0-9]+]]:_(f32) = G_BITCAST [[OR2]](i32)
+  ; RV32IF-NEXT:   [[C4:%[0-9]+]]:_(i16) = G_CONSTANT i16 16896
+  ; RV32IF-NEXT:   [[ANYEXT3:%[0-9]+]]:_(i32) = G_ANYEXT [[C4]](i16)
+  ; RV32IF-NEXT:   [[OR3:%[0-9]+]]:_(i32) = G_OR [[ANYEXT3]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST9:%[0-9]+]]:_(f32) = G_BITCAST [[OR3]](i32)
   ; RV32IF-NEXT:   [[BITCAST10:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT4:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST10]](i16)
-  ; RV32IF-NEXT:   [[BITCAST11:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT4]](i32)
+  ; RV32IF-NEXT:   [[OR4:%[0-9]+]]:_(i32) = G_OR [[ANYEXT4]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST11:%[0-9]+]]:_(f32) = G_BITCAST [[OR4]](i32)
   ; RV32IF-NEXT:   [[BITCAST12:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST3]](f16)
   ; RV32IF-NEXT:   [[ANYEXT5:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST12]](i16)
-  ; RV32IF-NEXT:   [[BITCAST13:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT5]](i32)
+  ; RV32IF-NEXT:   [[OR5:%[0-9]+]]:_(i32) = G_OR [[ANYEXT5]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST13:%[0-9]+]]:_(f32) = G_BITCAST [[OR5]](i32)
   ; RV32IF-NEXT:   [[BITCAST14:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST3]](f16)
   ; RV32IF-NEXT:   [[ANYEXT6:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST14]](i16)
-  ; RV32IF-NEXT:   [[BITCAST15:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT6]](i32)
+  ; RV32IF-NEXT:   [[OR6:%[0-9]+]]:_(i32) = G_OR [[ANYEXT6]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST15:%[0-9]+]]:_(f32) = G_BITCAST [[OR6]](i32)
   ; RV32IF-NEXT:   [[BITCAST16:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST3]](f16)
   ; RV32IF-NEXT:   [[ANYEXT7:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST16]](i16)
-  ; RV32IF-NEXT:   [[BITCAST17:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT7]](i32)
+  ; RV32IF-NEXT:   [[OR7:%[0-9]+]]:_(i32) = G_OR [[ANYEXT7]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST17:%[0-9]+]]:_(f32) = G_BITCAST [[OR7]](i32)
   ; RV32IF-NEXT:   [[BITCAST18:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV32IF-NEXT:   [[ANYEXT8:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST18]](i16)
-  ; RV32IF-NEXT:   [[BITCAST19:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT8]](i32)
+  ; RV32IF-NEXT:   [[OR8:%[0-9]+]]:_(i32) = G_OR [[ANYEXT8]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST19:%[0-9]+]]:_(f32) = G_BITCAST [[OR8]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST5]](f32)
   ; RV32IF-NEXT:   $f11_f = COPY [[BITCAST6]](f32)
   ; RV32IF-NEXT:   $f12_f = COPY [[BITCAST8]](f32)
@@ -1138,7 +1182,8 @@ define half @caller_half_return_stack2(half %x, half %y) nounwind {
   ; RV32IF-NEXT:   [[BITCAST22:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC2]](i16)
   ; RV32IF-NEXT:   [[BITCAST23:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST22]](f16)
   ; RV32IF-NEXT:   [[ANYEXT9:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST23]](i16)
-  ; RV32IF-NEXT:   [[BITCAST24:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT9]](i32)
+  ; RV32IF-NEXT:   [[OR9:%[0-9]+]]:_(i32) = G_OR [[ANYEXT9]], [[C2]]
+  ; RV32IF-NEXT:   [[BITCAST24:%[0-9]+]]:_(f32) = G_BITCAST [[OR9]](i32)
   ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST24]](f32)
   ; RV32IF-NEXT:   PseudoRET implicit $f10_f
   ;
@@ -1238,28 +1283,41 @@ define half @caller_half_return_stack2(half %x, half %y) nounwind {
   ; RV64IF-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; RV64IF-NEXT:   [[BITCAST4:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV64IF-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST4]](i16)
-  ; RV64IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT]](i32)
-  ; RV64IF-NEXT:   [[C2:%[0-9]+]]:_(i16) = G_CONSTANT i16 15360
-  ; RV64IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[C2]](i16)
-  ; RV64IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT1]](i32)
+  ; RV64IF-NEXT:   [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 -65536
+  ; RV64IF-NEXT:   [[OR:%[0-9]+]]:_(i32) = G_OR [[ANYEXT]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST5:%[0-9]+]]:_(f32) = G_BITCAST [[OR]](i32)
+  ; RV64IF-NEXT:   [[C3:%[0-9]+]]:_(i16) = G_CONSTANT i16 15360
+  ; RV64IF-NEXT:   [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[C3]](i16)
+  ; RV64IF-NEXT:   [[OR1:%[0-9]+]]:_(i32) = G_OR [[ANYEXT1]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST6:%[0-9]+]]:_(f32) = G_BITCAST [[OR1]](i32)
   ; RV64IF-NEXT:   [[BITCAST7:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV64IF-NEXT:   [[ANYEXT2:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST7]](i16)
-  ; RV64IF-NEXT:   [[BITCAST8:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT2]](i32)
-  ; RV64IF-NEXT:   [[C3:%[0-9]+]]:_(i16) = G_CONSTANT i16 16896
-  ; RV64IF-NEXT:   [[ANYEXT3:%[0-9]+]]:_(i32) = G_ANYEXT [[C3]](i16)
-  ; RV64IF-NEXT:   [[BITCAST9:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT3]](i32)
+  ; RV64IF-NEXT:   [[OR2:%[0-9]+]]:_(i32) = G_OR [[ANYEXT2]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST8:%[0-9]+]]:_(f32) = G_BITCAST [[OR2]](i32)
+  ; RV64IF-NEXT:   [[C4:%[0-9]+]]:_(i16) = G_CONSTANT i16 16896
+  ; RV64IF-NEXT:   [[ANYEXT3:%[0-9]+]]:_(i32) = G_ANYEXT [[C4]](i16)
+  ; RV64IF-NEXT:   [[OR3:%[0-9]+]]:_(i32) = G_OR [[ANYEXT3]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST9:%[0-9]+]]:_(f32) = G_BITCAST [[OR3]](i32)
   ; RV64IF-NEXT:   [[BITCAST10:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
   ; RV64IF-NEXT:   [[ANYEXT4:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST10]](i16)
-  ; RV64IF-NEXT:   [[BITCAST11:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT4]](i32)
+  ; RV64IF-NEXT:   [[OR4:%[0-9]+]]:_(i32) = G_OR [[ANYEXT4]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST11:%[0-9]+]]:_(f32) = G_BITCAST [[OR4]](i32)
   ; RV64IF-NEXT:   [[BITCAST12:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST3]](f16)
   ; RV64IF-NEXT:   [[ANYEXT5:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST12]](i16)
-  ; RV64IF-NEXT:   [[BITCAST13:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT5]](i32)
+  ; RV64IF-NEXT:   [[OR5:%[0-9]+]]:_(i32) = G_OR [[ANYEXT5]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST13:%[0-9]+]]:_(f32) = G_BITCAST [[OR5]](i32)
   ; RV64IF-NEXT:   [[BITCAST14:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST3]](f16)
   ; RV64IF-NEXT:   [[ANYEXT6:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST14]](i16)
-  ; RV64IF-NEXT:   [[BITCAST15:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT6]](i32)
+  ; RV64IF-NEXT:   [[OR6:%[0-9]+]]:_(i32) = G_OR [[ANYEXT6]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST15:%[0-9]+]]:_(f32) = G_BITCAST [[OR6]](i32)
   ; RV64IF-NEXT:   [[BITCAST16:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST3]](f16)
   ; RV64IF-NEXT:   [[ANYEXT7:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST16]](i16)
-  ; RV64IF-NEXT:   [[BITCAST17:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT7]](i32)
+  ; RV64IF-NEXT:   [[OR7:%[0-9]+]]:_(i32) = G_OR [[ANYEXT7]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST17:%[0-9]+]]:_(f32) = G_BITCAST [[OR7]](i32)
+  ; RV64IF-NEXT:   [[BITCAST18:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
+  ; RV64IF-NEXT:   [[ANYEXT8:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST18]](i16)
+  ; RV64IF-NEXT:   [[OR8:%[0-9]+]]:_(i32) = G_OR [[ANYEXT8]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST19:%[0-9]+]]:_(f32) = G_BITCAST [[OR8]](i32)
   ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST5]](f32)
   ; RV64IF-NEXT:   $f11_f = COPY [[BITCAST6]](f32)
   ; RV64IF-NEXT:   $f12_f = COPY [[BITCAST8]](f32)
@@ -1268,19 +1326,20 @@ define half @caller_half_return_stack2(half %x, half %y) nounwind {
   ; RV64IF-NEXT:   $f15_f = COPY [[BITCAST13]](f32)
   ; RV64IF-NEXT:   $f16_f = COPY [[BITCAST15]](f32)
   ; RV64IF-NEXT:   $f17_f = COPY [[BITCAST17]](f32)
-  ; RV64IF-NEXT:   [[BITCAST18:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST1]](f16)
-  ; RV64IF-NEXT:   [[ANYEXT8:%[0-9]+]]:_(i64) = G_ANYEXT [[BITCAST18]](i16)
-  ; RV64IF-NEXT:   $x10 = COPY [[ANYEXT8]](i64)
+  ; RV64IF-NEXT:   [[BITCAST20:%[0-9]+]]:_(i32) = G_BITCAST [[BITCAST19]](f32)
+  ; RV64IF-NEXT:   [[ANYEXT9:%[0-9]+]]:_(i64) = G_ANYEXT [[BITCAST20]](i32)
+  ; RV64IF-NEXT:   $x10 = COPY [[ANYEXT9]](i64)
   ; RV64IF-NEXT:   PseudoCALL target-flags(riscv-call) @callee_half_return_stack2, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $f10_f, implicit $f11_f, implicit $f12_f, implicit $f13_f, implicit $f14_f, implicit $f15_f, implicit $f16_f, implicit $f17_f, implicit $x10, implicit-def $f10_f
   ; RV64IF-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; RV64IF-NEXT:   [[COPY2:%[0-9]+]]:_(f32) = COPY $f10_f
-  ; RV64IF-NEXT:   [[BITCAST19:%[0-9]+]]:_(i32) = G_BITCAST [[COPY2]](f32)
-  ; RV64IF-NEXT:   [[TRUNC2:%[0-9]+]]:_(i16) = G_TRUNC [[BITCAST19]](i32)
-  ; RV64IF-NEXT:   [[BITCAST20:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC2]](i16)
-  ; RV64IF-NEXT:   [[BITCAST21:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST20]](f16)
-  ; RV64IF-NEXT:   [[ANYEXT9:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST21]](i16)
-  ; RV64IF-NEXT:   [[BITCAST22:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT9]](i32)
-  ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST22]](f32)
+  ; RV64IF-NEXT:   [[BITCAST21:%[0-9]+]]:_(i32) = G_BITCAST [[COPY2]](f32)
+  ; RV64IF-NEXT:   [[TRUNC2:%[0-9]+]]:_(i16) = G_TRUNC [[BITCAST21]](i32)
+  ; RV64IF-NEXT:   [[BITCAST22:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC2]](i16)
+  ; RV64IF-NEXT:   [[BITCAST23:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST22]](f16)
+  ; RV64IF-NEXT:   [[ANYEXT10:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST23]](i16)
+  ; RV64IF-NEXT:   [[OR9:%[0-9]+]]:_(i32) = G_OR [[ANYEXT10]], [[C2]]
+  ; RV64IF-NEXT:   [[BITCAST24:%[0-9]+]]:_(f32) = G_BITCAST [[OR9]](i32)
+  ; RV64IF-NEXT:   $f10_f = COPY [[BITCAST24]](f32)
   ; RV64IF-NEXT:   PseudoRET implicit $f10_f
   ;
   ; RV64IZFH-LABEL: name: caller_half_return_stack2
