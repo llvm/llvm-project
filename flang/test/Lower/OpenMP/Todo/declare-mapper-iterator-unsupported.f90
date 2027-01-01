@@ -49,6 +49,13 @@
 ! RUN:   -o - %t/allocatable-member.f90 2>&1 | \
 ! RUN:   FileCheck %t/allocatable-member.f90
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
+! RUN:   -fopenmp-version=52 -o - %t/allocatable-member.f90 2>&1 | \
+! RUN:   FileCheck %t/allocatable-member.f90
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
+! RUN:   -fopenmp-version=52 -fopenmp-is-target-device \
+! RUN:   -o - %t/allocatable-member.f90 2>&1 | \
+! RUN:   FileCheck %t/allocatable-member.f90
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
 ! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
 ! RUN:   -o - %t/pointer-parent.f90 2>&1 | \
 ! RUN:   FileCheck %t/pointer-parent.f90
@@ -56,6 +63,10 @@
 ! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
 ! RUN:   -o - %t/character-member.f90 2>&1 | \
 ! RUN:   FileCheck %t/character-member.f90
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
+! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
+! RUN:   -o - %t/polymorphic-component.f90 2>&1 | \
+! RUN:   FileCheck %t/polymorphic-component.f90
 
 ! Unsupported iterator locators inside declare mapper.
 
@@ -268,10 +279,11 @@ module declare_mapper_iterator_later_clause_external
 end module
 
 !--- allocatable-member.f90
-! The iterated map entry carries only the element's data address; the
-! descriptor and an attach entry for the component are not emitted yet.
+! Every iteration maps elements of the same array v%b, which OpenMP does not
+! allow for more than one iteration (the list item instances would have the
+! same containing array). In any compilation mode.
 ! CHECK: not yet implemented: iterator modifier with ALLOCATABLE or POINTER
-! CHECK-SAME: component in declare mapper
+! CHECK-SAME: component not selected by the iterator in declare mapper
 
 subroutine declare_mapper_iterator_allocatable_member
   type :: t
@@ -284,7 +296,7 @@ end subroutine
 !--- pointer-parent.f90
 ! A POINTER higher up the component path also needs an attach entry.
 ! CHECK: not yet implemented: iterator modifier with ALLOCATABLE or POINTER
-! CHECK-SAME: component in declare mapper
+! CHECK-SAME: parent component in declare mapper
 
 subroutine declare_mapper_iterator_pointer_parent
   type :: inner
@@ -309,4 +321,24 @@ subroutine declare_mapper_iterator_character_member
   end type
 
   !$omp declare mapper(m: t :: v) map(iterator(i=1:4), tofrom: v%c(i))
+end subroutine
+
+!--- polymorphic-component.f90
+! The elements would be mapped with the size of the declared type, leaving out
+! the components an extension of it adds.
+! CHECK: not yet implemented: iterator modifier with polymorphic component in
+! CHECK-SAME: declare mapper
+
+subroutine declare_mapper_iterator_polymorphic_component
+  type :: e
+    integer :: k
+  end type
+  type :: inner
+    class(e), allocatable :: c(:)
+  end type
+  type :: t
+    type(inner) :: s(4)
+  end type
+
+  !$omp declare mapper(m: t :: v) map(iterator(i=1:4), tofrom: v%s(i)%c(1:2))
 end subroutine
