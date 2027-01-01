@@ -993,7 +993,7 @@ Module *Preprocessor::getModuleForLocation(SourceLocation Loc,
   // to the current module, if there is one.
   return getLangOpts().CurrentModule.empty()
              ? nullptr
-             : HeaderInfo.lookupModule(getLangOpts().CurrentModule, Loc);
+             : HeaderInfo.lookupModule(getLangOpts().CurrentModule);
 }
 
 OptionalFileEntryRef
@@ -1506,7 +1506,7 @@ void Preprocessor::HandleDirective(Token &Result) {
 
     case tok::pp___public_macro:
       if (getLangOpts().Modules || getLangOpts().ModulesLocalVisibility)
-        return HandleMacroPublicDirective(Result);
+        return HandleMacroPublicDirective();
       break;
 
     case tok::pp___private_macro:
@@ -1877,7 +1877,7 @@ void Preprocessor::HandleIdentSCCSDirective(Token &Tok) {
 }
 
 /// Handle a #public directive.
-void Preprocessor::HandleMacroPublicDirective(Token &Tok) {
+void Preprocessor::HandleMacroPublicDirective() {
   Token MacroNameTok;
   ReadMacroName(MacroNameTok, MU_Undef);
 
@@ -2014,8 +2014,7 @@ void Preprocessor::EnterAnnotationToken(SourceRange Range,
 /// was implicitly treated as a module import.
 static void diagnoseAutoModuleImport(Preprocessor &PP, SourceLocation HashLoc,
                                      Token &IncludeTok,
-                                     ArrayRef<IdentifierLoc> Path,
-                                     SourceLocation PathEnd) {
+                                     ArrayRef<IdentifierLoc> Path) {
   SmallString<128> PathString;
   for (size_t I = 0, N = Path.size(); I != N; ++I) {
     if (I)
@@ -2514,7 +2513,7 @@ Preprocessor::ImportAction Preprocessor::HandleHeaderIncludeOrImport(
 
     // Warn that we're replacing the include/import with a module import.
     if (!IsImportDecl)
-      diagnoseAutoModuleImport(*this, StartLoc, IncludeTok, Path, CharEnd);
+      diagnoseAutoModuleImport(*this, StartLoc, IncludeTok, Path);
 
     if (PPOpts.DependencyScanningModuleMapImports &&
         ModuleToImport->Kind == Module::ModuleMapModule) {
@@ -3057,6 +3056,25 @@ static bool isConfigurationPattern(Token &MacroName, MacroInfo *MI,
          Replacement.empty();
 }
 
+static void diagnoseInvalidStringification(Preprocessor &PP, const Token &Hash,
+                                           const Token &Tok) {
+  PP.Diag(Tok, diag::err_pp_stringize_not_parameter) << Hash.is(tok::hashat);
+
+  if (Hash.isNot(tok::hash))
+    return;
+
+  // A leading escaped newline can be part of the '#' token itself.
+  SourceLocation HashLoc = PP.AdvanceToTokenCharacter(Hash.getLocation(), 0);
+  const SourceManager &SM = PP.getSourceManager();
+  auto [FID, Offset] = SM.getDecomposedSpellingLoc(HashLoc);
+  StringRef Prefix = SM.getBufferData(FID).take_front(Offset).rtrim();
+  if (!Prefix.ends_with('\\') || !Lexer::getEscapedNewLineSize(Prefix.end()))
+    return;
+
+  PP.Diag(SM.getLocForStartOfFile(FID).getLocWithOffset(Prefix.size() - 1),
+          diag::note_pp_macro_continuation);
+}
+
 // ReadOptionalMacroParameterListAndBody - This consumes all (i.e. the
 // entire line) of the macro's tokens and adds them to MacroInfo, and while
 // doing so performs certain validity checks including (but not limited to):
@@ -3262,8 +3280,7 @@ MacroInfo *Preprocessor::ReadOptionalMacroParameterListAndBody(
           Tokens.push_back(LastTok);
           continue;
         } else {
-          Diag(Tok, diag::err_pp_stringize_not_parameter)
-            << LastTok.is(tok::hashat);
+          diagnoseInvalidStringification(*this, LastTok, Tok);
           return nullptr;
         }
       }

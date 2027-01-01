@@ -487,6 +487,22 @@ template KernelEnvironmentOp
 KernelEnvironmentOp::createAndPopulate<SerialOp>(SerialOp, DeviceType,
                                                  OpBuilder &);
 
+LogicalResult AllocOp::verify() {
+  if (getAsyncOnly() && getAsyncOperand())
+    return emitError("async-only cannot appear with async operand");
+  if ((*this)->getParentOfType<ComputeRegionOp>())
+    return emitError("must not be nested within an acc.compute_region");
+  return success();
+}
+
+LogicalResult FreeOp::verify() {
+  if (getAsyncOnly() && getAsyncOperand())
+    return emitError("async-only cannot appear with async operand");
+  if ((*this)->getParentOfType<ComputeRegionOp>())
+    return emitError("must not be nested within an acc.compute_region");
+  return success();
+}
+
 LogicalResult KernelEnvironmentOp::verify() {
   if (getAsyncOnly() && getAsyncOperand())
     return emitError("async-only cannot appear with async operand");
@@ -495,6 +511,45 @@ LogicalResult KernelEnvironmentOp::verify() {
   if ((*this)->getParentOfType<KernelEnvironmentOp>())
     return emitError(
         "must not be nested within another acc.kernel_environment");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// MappedValueOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult MappedValueOp::verify() {
+  auto environment = (*this)->getParentOfType<KernelEnvironmentOp>();
+  if (!environment)
+    return emitError("must be nested within an acc.kernel_environment");
+  Operation *mapOp = getVar().getDefiningOp();
+  if (!isDataEntryOp(mapOp))
+    return emitError("var must be defined by a data entry operation");
+  if (environment->isAncestor(mapOp))
+    return emitError(
+        "var must be defined outside the enclosing acc.kernel_environment");
+  auto mapInfo = dyn_cast<MapInfoOp>(mapOp);
+  if (isa<DevicePtrOp>(mapOp) ||
+      (mapInfo && bitEnumContainsAny(mapInfo.getMapFlags(), MapFlags::devptr)))
+    return emitError("var must not be a deviceptr operand");
+  if (Value lookupOnly = getLookupOnly()) {
+    if (llvm::is_contained(environment.getDataClauseOperands(), getVar()))
+      return emitError("lookup_only requires a var that is not a data operand "
+                       "of the enclosing acc.kernel_environment");
+    if (environment->isAncestor(lookupOnly.getParentRegion()->getParentOp()))
+      return emitError("lookup_only must be defined outside the enclosing "
+                       "acc.kernel_environment");
+  }
+  return success();
+}
+
+LogicalResult MappedValueOp::canonicalize(MappedValueOp op,
+                                          PatternRewriter &rewriter) {
+  // The operation writes only its own buffer, which an unused result leaves
+  // unread.
+  if (!op->use_empty())
+    return failure();
+  rewriter.eraseOp(op);
   return success();
 }
 
@@ -582,6 +637,36 @@ ReductionCombineRegionOp::getSuccessorInputs(RegionSuccessor successor) {
 }
 
 LogicalResult ReductionCombineRegionOp::verify() {
+  Block &block = getRegion().front();
+  if (auto yieldOp = dyn_cast<acc::YieldOp>(block.getTerminator())) {
+    if (yieldOp.getNumOperands() != 0)
+      return emitOpError("region must be terminated by acc.yield with no "
+                         "operands");
+  }
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// ReductionDestroyOp
+//===----------------------------------------------------------------------===//
+
+void ReductionDestroyOp::getSuccessorRegions(
+    RegionBranchPoint point, SmallVectorImpl<RegionSuccessor> &regions) {
+  getSingleRegionOpSuccessorRegions(getOperation(), getRegion(), point,
+                                    regions);
+}
+
+void ReductionDestroyOp::getRegionInvocationBounds(
+    ArrayRef<Attribute> operands,
+    SmallVectorImpl<InvocationBounds> &invocationBounds) {
+  invocationBounds.emplace_back(1, 1);
+}
+
+ValueRange ReductionDestroyOp::getSuccessorInputs(RegionSuccessor successor) {
+  return getSingleRegionSuccessorInputs(getOperation(), successor);
+}
+
+LogicalResult ReductionDestroyOp::verify() {
   Block &block = getRegion().front();
   if (auto yieldOp = dyn_cast<acc::YieldOp>(block.getTerminator())) {
     if (yieldOp.getNumOperands() != 0)
@@ -1009,6 +1094,27 @@ LogicalResult PredicateRegionOp::verify() {
     return emitOpError("region cannot have any arguments");
   if (!getOperation()->getParentOfType<ComputeRegionOp>())
     return emitOpError("must be nested within an acc.compute_region operation");
+
+  auto yieldOp = dyn_cast<YieldOp>(getRegion().front().getTerminator());
+  if (!yieldOp)
+    return emitOpError("expected acc.yield terminator");
+  if (yieldOp.getNumOperands() != getNumResults())
+    return emitOpError("yielded operand count (")
+           << yieldOp.getNumOperands() << ") must match result count ("
+           << getNumResults() << ")";
+  for (auto [idx, pair] :
+       llvm::enumerate(llvm::zip(yieldOp.getOperands(), getResultTypes()))) {
+    Value yielded = std::get<0>(pair);
+    Type resTy = std::get<1>(pair);
+    if (yielded.getType() != resTy)
+      return emitOpError("yielded operand #")
+             << idx << " type (" << yielded.getType()
+             << ") must match result type (" << resTy << ")";
+    Operation *defOp = yielded.getDefiningOp();
+    if (!defOp || !getRegion().isAncestor(defOp->getParentRegion()))
+      return emitOpError("yielded operand #")
+             << idx << " must be defined within the predicate region";
+  }
   return success();
 }
 

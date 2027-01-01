@@ -14,6 +14,7 @@
 #include "LanaiTargetMachine.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -285,6 +286,7 @@ bool LanaiDelaySlotFillerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 LanaiDelaySlotFillerPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   FillerImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

@@ -30,8 +30,7 @@ except ImportError:
 # A copy of ShellEnvironment.ByteWriter, which can't be imported when this file
 # runs as a standalone script.
 class ByteWriter(Protocol):
-    def write(self, data: bytes) -> object:
-        ...
+    def write(self, data: bytes) -> object: ...
 
 
 class DiffFlags:
@@ -381,6 +380,7 @@ def run(
 def main(argv: list[str]) -> None:
     out = getattr(sys.stdout, "buffer", sys.stdout)
     sys.exit(run(argv, sys.stdin.buffer, out, sys.stderr.buffer, os.getcwd()))
+
 
 if __name__ == "__main__":
     main(sys.argv)

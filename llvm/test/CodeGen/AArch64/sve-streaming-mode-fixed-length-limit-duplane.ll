@@ -80,8 +80,8 @@ define <4 x i32> @test(ptr %arg1, ptr %arg2) {
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
 ; NONEON-NOSVE-NEXT:    str w8, [sp, #128]
 ; NONEON-NOSVE-NEXT:    ldp q3, q1, [sp, #112]
-; NONEON-NOSVE-NEXT:    stp q1, q2, [x0, #32]
 ; NONEON-NOSVE-NEXT:    stp q4, q3, [x0]
+; NONEON-NOSVE-NEXT:    stp q1, q2, [x0, #32]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #144
 ; NONEON-NOSVE-NEXT:    ret
 entry:
@@ -173,8 +173,8 @@ define <2 x i32> @test2(ptr %arg1, ptr %arg2) {
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
 ; NONEON-NOSVE-NEXT:    str w8, [sp, #128]
 ; NONEON-NOSVE-NEXT:    ldp q3, q1, [sp, #112]
-; NONEON-NOSVE-NEXT:    stp q1, q2, [x0, #32]
 ; NONEON-NOSVE-NEXT:    stp q4, q3, [x0]
+; NONEON-NOSVE-NEXT:    stp q1, q2, [x0, #32]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #144
 ; NONEON-NOSVE-NEXT:    ret
 entry:

@@ -293,6 +293,11 @@ const FormatToken *LeftRightQualifierAlignmentFixer::analyzeRight(
   if (TypeToken->isPossibleMacro())
     return Tok;
 
+  // Do not move qualifiers past a constructor, destructor, or conversion
+  // operator name, e.g. `constexpr S()` -> `S constexpr()`, which is invalid.
+  if (TypeToken->isOneOf(TT_CtorDtorDeclName, tok::kw_operator))
+    return Tok;
+
   // The case `const long long int volatile` -> `long long int const volatile`
   // The case `long const long int volatile` -> `long long int const volatile`
   // The case `long long volatile int const` -> `long long int const volatile`
@@ -361,17 +366,23 @@ const FormatToken *LeftRightQualifierAlignmentFixer::analyzeRight(
     // The case  `const ::template Foo` -> `::template Foo const`
     // The case  `const T::template Foo` -> `T::template Foo const`
     const FormatToken *Next = nullptr;
-    while ((Next = TypeToken->getNextNonComment()) &&
-           (Next->is(TT_TemplateOpener) ||
-            Next->startsSequence(tok::coloncolon, tok::identifier) ||
-            Next->startsSequence(tok::coloncolon, tok::kw_template,
-                                 tok::identifier))) {
+    while (
+        (Next = TypeToken->getNextNonComment()) &&
+        (Next->is(TT_TemplateOpener) ||
+         Next->startsSequence(tok::coloncolon, tok::identifier) ||
+         Next->startsSequence(tok::coloncolon, tok::kw_template,
+                              tok::identifier) ||
+         Next->startsSequence(tok::coloncolon, tok::tilde, tok::identifier) ||
+         Next->startsSequence(tok::coloncolon, tok::kw_operator))) {
       if (Next->is(TT_TemplateOpener)) {
         assert(Next->MatchingParen && "Missing template closer");
         TypeToken = Next->MatchingParen;
       } else if (Next->startsSequence(tok::coloncolon, tok::identifier)) {
         TypeToken = Next->getNextNonComment();
+      } else if (Next->startsSequence(tok::coloncolon, tok::kw_operator)) {
+        TypeToken = Next->getNextNonComment();
       } else {
+        // `::template identifier` or `::~identifier`
         TypeToken = Next->getNextNonComment()->getNextNonComment();
       }
     }
@@ -384,6 +395,12 @@ const FormatToken *LeftRightQualifierAlignmentFixer::analyzeRight(
       // The case `volatile Foo::iter const` -> `Foo::iter const volatile`
       TypeToken = TypeToken->getNextNonComment();
     }
+
+    // A qualified constructor, destructor, or conversion operator name, e.g.
+    // `S::S`, is not a type and moving a qualifier after it would produce
+    // invalid code.
+    if (TypeToken->isOneOf(TT_CtorDtorDeclName, tok::kw_operator))
+      return Tok;
 
     insertQualifierAfter(SourceMgr, Fixes, TypeToken, Qualifier);
     // Remove token and following whitespace.
