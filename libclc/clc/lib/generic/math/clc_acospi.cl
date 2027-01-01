@@ -6,11 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "clc/clc_convert.h"
 #include "clc/internal/clc.h"
 #include "clc/math/clc_ep.h"
 #include "clc/math/clc_fabs.h"
 #include "clc/math/clc_fma.h"
 #include "clc/math/clc_mad.h"
+#include "clc/math/clc_rsqrt_fast.h"
 #include "clc/math/clc_sqrt_fast.h"
 #include "clc/math/math.h"
 
