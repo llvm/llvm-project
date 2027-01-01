@@ -69,6 +69,10 @@ bool TargetSubtargetInfo::enablePostRAMachineScheduler() const {
   return enableMachineScheduler() && enablePostRAScheduler();
 }
 
+bool TargetSubtargetInfo::avoidLoadRedefsWhenBreakingAntiDeps() const {
+  return !getSchedModel().isOutOfOrder();
+}
+
 bool TargetSubtargetInfo::enableSSAMachineScheduler() const { return false; }
 
 bool TargetSubtargetInfo::useAA() const {
