@@ -1323,6 +1323,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Type *EltTy = VTy->getScalarType();
       const fltSemantics &FltSem = EltTy->getFltSemantics();
       DenormalMode Mode = F.getDenormalMode(FltSem);
+      const bool HasNSZ = FMF.noSignedZeros();
 
       FPClassTest SrcDemandedMask = fcNone;
       if (DemandedMask & fcNan)
@@ -1350,6 +1351,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       if (DemandedMask & fcNegZero)
         SrcDemandedMask |= fcNegFinite;
 
+      // TODO: Handle NSZ
+
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(CI, 0, SrcDemandedMask, KnownSrc, SQ,
                                   Depth + 1))
@@ -1358,7 +1361,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       KnownBits KnownExpBits =
           ::computeKnownBits(CI->getArgOperand(1), SQ, Depth + 1);
 
-      Known = KnownFPClass::ldexp(KnownSrc, KnownExpBits, FltSem, Mode);
+      Known = KnownFPClass::ldexp(KnownSrc, KnownExpBits, FltSem, Mode, HasNSZ);
       Known.knownNot(~DemandedMask);
 
       return simplifyDemandedFPClassResult(CI, FMF, DemandedMask, Known,
@@ -1436,19 +1439,21 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           !Mode.inputsMayBeZero())
         return ConstantFP::get(VTy, 1.0);
 
+      const bool HasNSZ = FMF.noSignedZeros();
+
       switch (IID) {
       case Intrinsic::trunc:
-        Known = KnownFPClass::trunc(KnownSrc, Mode);
+        Known = KnownFPClass::trunc(KnownSrc, Mode, HasNSZ);
         break;
       case Intrinsic::floor:
-        Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode);
+        Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
         break;
       case Intrinsic::ceil:
-        Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode);
+        Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
         break;
       default:
-        Known =
-            KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode);
+        Known = KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode,
+                                              HasNSZ);
         break;
       }
 
