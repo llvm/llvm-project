@@ -202,6 +202,47 @@ static bool splitCriticalEdges(CallBrInst *CBR, DominatorTree *DT) {
   return Changed;
 }
 
+/// Remap the debug records that describe \p CBR's output, given \p LandingPads,
+/// the landingpads in its indirect destinations, and \p JoinValues, the values
+/// that updateSSA() gave its uses at joins. Returns true if any record changed.
+///
+/// Debug records aren't uses, so SSAUpdater doesn't rewrite them. As with a
+/// use, one that the edge to the default destination dominates keeps the
+/// callbr's value. Elsewhere, the callbr's value is that of the copies after
+/// the asm, which the indirect paths never run. One in a block that a
+/// landingpad dominates reads it, and one at a join reads the value that a use
+/// in its block was given. Without such a use, it would need a PHI of its own,
+/// and adding one for debug info alone would let -g change codegen, so its
+/// location is killed instead.
+static bool
+remapDbgRecords(CallBrInst *CBR, ArrayRef<CallInst *> LandingPads,
+                const SmallDenseMap<const BasicBlock *, Value *, 4> &JoinValues,
+                const DominatorTree &DT) {
+  BasicBlockEdge DefaultEdge(CBR->getParent(), CBR->getDefaultDest());
+  SmallVector<DbgVariableRecord *, 4> DVRs;
+  findDbgUsers(CBR, DVRs);
+
+  bool Changed = false;
+  for (DbgVariableRecord *DVR : DVRs) {
+    const BasicBlock *BB = DVR->getParent();
+    if (DT.dominates(DefaultEdge, BB))
+      continue;
+
+    Value *V = findDominatingLandingPad(LandingPads, BB, DT);
+    if (!V)
+      V = JoinValues.lookup(BB);
+
+    if (V)
+      DVR->replaceVariableLocationOp(CBR, V);
+    else
+      DVR->setKillLocation();
+
+    Changed = true;
+  }
+
+  return Changed;
+}
+
 /// Create a separate SSA definition in each indirect target (via
 /// llvm.callbr.landingpad). This may require splitting critical edges so we
 /// have a location to place the intrinsic. Then remap users of the original
@@ -249,36 +290,17 @@ static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
   for (CallInst *Intrinsic : LandingPads)
     updateSSA(DT, CBR, Intrinsic, SSAUpdate, JoinValues);
 
-  // Debug records aren't uses, so they're remapped here. As with a use, one
-  // that the edge to the default destination dominates keeps the callbr's
-  // value. Elsewhere, the callbr's value is that of the copies after the asm,
-  // which the indirect paths never run. One in a block that a landingpad
-  // dominates reads it, and one at a join reads the value that a use in its
-  // block was given. Without such a use, it would need a PHI of its own, and
-  // adding one for debug info alone would let -g change codegen, so its
-  // location is killed instead.
-  BasicBlockEdge DefaultEdge(CBR->getParent(), CBR->getDefaultDest());
-  SmallVector<DbgVariableRecord *, 4> DVRs;
-  findDbgUsers(CBR, DVRs);
-  for (DbgVariableRecord *DVR : DVRs) {
-    const BasicBlock *BB = DVR->getParent();
-    if (DT.dominates(DefaultEdge, BB))
-      continue;
-
-    Value *V = findDominatingLandingPad(LandingPads, BB, DT);
-    if (!V)
-      V = JoinValues.lookup(BB);
-
-    if (V)
-      DVR->replaceVariableLocationOp(CBR, V);
-    else
-      DVR->setKillLocation();
-  }
-
+  remapDbgRecords(CBR, LandingPads, JoinValues, DT);
   return Changed;
 }
 
 static bool processCallBrInst(Function &F, CallBrInst *CBR, DominatorTree *DT) {
+  // A callbr whose output only debug records read gets no landingpads, since
+  // adding them for debug info alone would let -g change codegen. Its records
+  // still need remapping, which kills those that the indirect paths reach.
+  if (CBR->use_empty())
+    return remapDbgRecords(CBR, {}, {}, *DT);
+
   bool Changed = false;
 
   Changed |= splitCriticalEdges(CBR, DT);
@@ -307,8 +329,8 @@ static bool eraseLandingPads(CallBrInst *CBR) {
   return !LandingPads.empty();
 }
 
-/// Return the callbrs whose outputs need landingpads. Sets \p Changed if
-/// landingpads were erased along the way.
+/// Return the callbrs whose outputs need landingpads, or whose debug records
+/// need remapping. Sets \p Changed if landingpads were erased along the way.
 static SmallVector<CallBrInst *, 2> findCallBrs(Function &F, bool &Changed) {
   SmallVector<CallBrInst *, 2> CBRs;
   for (BasicBlock &BB : F) {
@@ -317,9 +339,10 @@ static SmallVector<CallBrInst *, 2> findCallBrs(Function &F, bool &Changed) {
       continue;
 
     // Erase the old landingpads first, so that a callbr whose output only
-    // they used counts as unused.
+    // they used counts as unused. A debug record refers to the output through
+    // metadata rather than a use.
     Changed |= eraseLandingPads(CBR);
-    if (!CBR->use_empty())
+    if (!CBR->use_empty() || CBR->isUsedByMetadata())
       CBRs.push_back(CBR);
   }
 
