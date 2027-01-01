@@ -13622,16 +13622,16 @@ defm VCVTTSH2USI64Z: avx512_cvt_s_all<0x78, "vcvttsh2usi", f16x_info, i64x_info,
                         "{q}", HasFP16>, T_MAP5, XS, REX_W, EVEX_CD8<16, CD8VT1>;
 
 let Predicates = [HasFP16] in {
-  def : Pat<(i16 (lrint FR16:$src)), (EXTRACT_SUBREG (VCVTTSH2SIZrr FR16:$src), sub_16bit)>;
-  def : Pat<(i32 (lrint FR16:$src)), (VCVTTSH2SIZrr FR16:$src)>;
-  def : Pat<(i32 (lrint (loadf16 addr:$src))), (VCVTTSH2SIZrm addr:$src)>;
+  def : Pat<(i16 (lrint FR16:$src)), (EXTRACT_SUBREG (VCVTSH2SIZrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X)), sub_16bit)>;
+  def : Pat<(i32 (lrint FR16:$src)), (VCVTSH2SIZrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X))>;
+  def : Pat<(i32 (lrint (loadf16 addr:$src))), (VCVTSH2SIZrm_Int addr:$src)>;
 }
 
 let Predicates = [HasFP16, In64BitMode] in {
-  def : Pat<(i64 (lrint FR16:$src)), (VCVTTSH2SI64Zrr FR16:$src)>;
-  def : Pat<(i64 (lrint (loadf16 addr:$src))), (VCVTTSH2SI64Zrm addr:$src)>;
-  def : Pat<(i64 (llrint FR16:$src)), (VCVTTSH2SI64Zrr FR16:$src)>;
-  def : Pat<(i64 (llrint (loadf16 addr:$src))), (VCVTTSH2SI64Zrm addr:$src)>;
+  def : Pat<(i64 (lrint FR16:$src)), (VCVTSH2SI64Zrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X))>;
+  def : Pat<(i64 (lrint (loadf16 addr:$src))), (VCVTSH2SI64Zrm_Int addr:$src)>;
+  def : Pat<(i64 (llrint FR16:$src)), (VCVTSH2SI64Zrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X))>;
+  def : Pat<(i64 (llrint (loadf16 addr:$src))), (VCVTSH2SI64Zrm_Int addr:$src)>;
 }
 
 let Predicates = [HasFP16] in {

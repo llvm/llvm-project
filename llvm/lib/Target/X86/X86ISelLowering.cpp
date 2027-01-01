@@ -21293,24 +21293,22 @@ static SDValue lowerUINT_TO_FP_vXi32(SDValue Op, const SDLoc &DL,
   return DAG.getNode(ISD::FADD, DL, VecFloatVT, LowBitcast, FHigh);
 }
 
-static SDValue lowerUINT_TO_FP_vec(SDValue Op, const SDLoc &dl, SelectionDAG &DAG,
+static SDValue lowerUINT_TO_FP_vec(SDValue Op, const SDLoc &dl,
+                                   SelectionDAG &DAG,
                                    const X86Subtarget &Subtarget) {
   unsigned OpNo = Op.getNode()->isStrictFPOpcode() ? 1 : 0;
-  SDValue N0 = Op.getOperand(OpNo);
-  MVT SrcVT = N0.getSimpleValueType();
+  EVT SrcVT = Op.getOperand(OpNo).getValueType();
 
-  switch (SrcVT.SimpleTy) {
-  default:
-    llvm_unreachable("Custom UINT_TO_FP is not supported!");
-  case MVT::v2i32:
+  if (SrcVT == MVT::v2i32)
     return lowerUINT_TO_FP_v2i32(Op, dl, DAG, Subtarget);
-  case MVT::v4i32:
-  case MVT::v8i32:
+
+  if (SrcVT == MVT::v4i32 || SrcVT == MVT::v8i32)
     return lowerUINT_TO_FP_vXi32(Op, dl, DAG, Subtarget);
-  case MVT::v2i64:
-  case MVT::v4i64:
+
+  if (SrcVT == MVT::v2i64 || SrcVT == MVT::v4i64)
     return lowerINT_TO_FP_vXi64(Op, dl, DAG, Subtarget);
-  }
+
+  return SDValue();
 }
 
 SDValue X86TargetLowering::LowerUINT_TO_FP(SDValue Op,
@@ -25048,6 +25046,9 @@ static SDValue LowerVSETCC(SDValue Op, const X86Subtarget &Subtarget,
              (Num == 32 && (EltVT == MVT::f16 || EltVT == MVT::bf16)));
 #endif
       Opc = IsStrict ? X86ISD::STRICT_CMPM : X86ISD::CMPM;
+    } else if (EltVT == MVT::bf16 || EltVT == MVT::f16) {
+      // TODO: Improve vXbf16/vXf16 handling.
+      return SDValue();
     } else {
       Opc = IsStrict ? X86ISD::STRICT_CMPP : X86ISD::CMPP;
       // The SSE/AVX packed FP comparison nodes are defined with a
@@ -36607,6 +36608,8 @@ void X86TargetLowering::ReplaceNodeResults(SDNode *N,
     if (N->getValueType(0) == MVT::v2i32) {
       SDValue Src = N->getOperand(0);
       if (Subtarget.hasFP16() && Src.getValueType() == MVT::v2f16) {
+        if (!Subtarget.hasVLX())
+          return;
         Src = DAG.getNode(ISD::CONCAT_VECTORS, dl, MVT::v4f16, Src,
                           DAG.getUNDEF(MVT::v2f16));
         Src = DAG.getNode(ISD::CONCAT_VECTORS, dl, MVT::v8f16, Src,
@@ -57288,7 +57291,8 @@ static SDValue combineLRINT_LLRINT(SDNode *N, SelectionDAG &DAG,
   if (!TLI.isTypeLegal(VT))
     return SDValue();
 
-  if ((SrcVT.getScalarType() == MVT::f16 && !Subtarget.hasFP16()) ||
+  if ((SrcVT.getScalarType() == MVT::f16 &&
+       !(Subtarget.hasFP16() && Subtarget.hasVLX())) ||
       (SrcVT.getScalarType() == MVT::f32 && !Subtarget.hasDQI()))
     return SDValue();
 

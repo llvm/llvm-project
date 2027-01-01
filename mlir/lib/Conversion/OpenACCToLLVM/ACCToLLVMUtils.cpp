@@ -27,33 +27,6 @@
 using namespace mlir;
 using namespace mlir::acc;
 
-Location acc::unfuseLoc(Location loc) {
-  while (auto fusedLoc = dyn_cast<FusedLoc>(loc))
-    loc = fusedLoc.getLocations().back();
-  return loc;
-}
-
-std::optional<FileLineColLoc>
-acc::getFileLineColLoc(Location loc, bool errorOnInvalidLocation) {
-  Location unfusedLoc = unfuseLoc(loc);
-
-  if (auto fileLoc = dyn_cast<FileLineColLoc>(unfusedLoc))
-    return fileLoc;
-
-  if (auto callSiteLoc = dyn_cast<CallSiteLoc>(unfusedLoc)) {
-    if (auto calleeFileLoc = getFileLineColLoc(callSiteLoc.getCallee(), false))
-      return calleeFileLoc;
-    if (auto callerFileLoc =
-            getFileLineColLoc(callSiteLoc.getCaller(), errorOnInvalidLocation))
-      return callerFileLoc;
-  }
-
-  if (errorOnInvalidLocation)
-    llvm_unreachable(
-        "cannot get file:line information: invalid Location information");
-  return std::nullopt;
-}
-
 StringRef acc::getParentFunctionName(Operation *op) {
   if (!op)
     return "";

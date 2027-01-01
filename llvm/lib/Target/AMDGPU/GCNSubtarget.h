@@ -15,9 +15,9 @@
 #define LLVM_LIB_TARGET_AMDGPU_GCNSUBTARGET_H
 
 #include "AMDGPUCallLowering.h"
+#include "AMDGPUFrameLowering.h"
 #include "AMDGPURegisterBankInfo.h"
 #include "AMDGPUSubtarget.h"
-#include "SIFrameLowering.h"
 #include "SIISelLowering.h"
 #include "SIInstrInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
@@ -104,7 +104,7 @@ protected:
 private:
   SIInstrInfo InstrInfo;
   SITargetLowering TLInfo;
-  SIFrameLowering FrameLowering;
+  AMDGPUFrameLowering FrameLowering;
 
   /// Get the register that represents the actual dependency between the
   /// definition and the use. The definition might only affect a subregister
@@ -134,7 +134,7 @@ public:
 
   const SIInstrInfo *getInstrInfo() const override { return &InstrInfo; }
 
-  const SIFrameLowering *getFrameLowering() const override {
+  const AMDGPUFrameLowering *getFrameLowering() const override {
     return &FrameLowering;
   }
 

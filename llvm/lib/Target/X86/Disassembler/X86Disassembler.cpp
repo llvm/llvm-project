@@ -328,7 +328,9 @@ static int readPrefixes(struct InternalInstruction *insn) {
   }
 
   insn->vectorExtensionType = TYPE_NO_VEX_XOP;
-
+  bool HasREX = insn->rexPrefix != 0;
+  bool IsUDBeforeVEX =
+      HasREX || insn->hasOpSize || insn->repeatPrefix || insn->hasLockPrefix;
   if (byte == 0x62) {
     uint8_t byte1, byte2;
     if (consume(insn, byte1)) {
@@ -502,7 +504,12 @@ static int readPrefixes(struct InternalInstruction *insn) {
                                 insn->rex2ExtensionPrefix[1]));
   } else
     --insn->readerCursor;
-
+  // 66, F2, F3, F0 and REX are #UD before VEX, EVEX and XOP.
+  if (insn->vectorExtensionType != TYPE_NO_VEX_XOP && IsUDBeforeVEX)
+    return -1;
+  // REX immediately before REX2 is #UD.
+  if (insn->rex2ExtensionPrefix[0] == 0xd5 && HasREX)
+    return -1;
   if (insn->mode == MODE_16BIT) {
     insn->registerSize = (insn->hasOpSize ? 4 : 2);
     insn->addressSize = (insn->hasAdSize ? 4 : 2);
@@ -1278,9 +1285,17 @@ static int getInstructionID(struct InternalInstruction *insn,
   }
 
   // Absolute jump and pushp/popp need special handling
-  if (insn->rex2ExtensionPrefix[0] == 0xd5 && insn->opcodeType == ONEBYTE &&
-      (insn->opcode == 0xA1 || (insn->opcode & 0xf0) == 0x50))
-    attrMask |= ATTR_REX2;
+  if (insn->rex2ExtensionPrefix[0] == 0xd5 && insn->opcodeType == ONEBYTE) {
+    if (insn->opcode == 0xA1) {
+      // JMPABS is #UD with a 66, 67, F0, F2 or F3 prefix, or with REX2.W=1.
+      if (insn->hasOpSize || insn->hasAdSize || insn->hasLockPrefix ||
+          insn->repeatPrefix || wFromREX2(insn->rex2ExtensionPrefix[1]))
+        return -1;
+      attrMask |= ATTR_REX2;
+    } else if ((insn->opcode & 0xf0) == 0x50) {
+      attrMask |= ATTR_REX2;
+    }
+  }
 
   if (insn->mode == MODE_16BIT) {
     // JCXZ/JECXZ need special handling for 16-bit mode because the meaning

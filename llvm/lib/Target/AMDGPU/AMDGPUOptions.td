@@ -420,7 +420,7 @@ defm : BoolField<"amdgpu-enable-merge-m0", "true",
 defm : ValueField<"amdgpu-max-memory-clause", "unsigned", "15",
   "Maximum length of a memory clause, instructions">;
 
-// SIFrameLowering.cpp
+// AMDGPUFrameLowering.cpp
 defm : BoolField<"amdgpu-spill-vgpr-to-agpr", "true",
   "Enable spilling VGPRs to AGPRs">;
 

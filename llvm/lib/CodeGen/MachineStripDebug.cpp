@@ -133,7 +133,6 @@ PreservedAnalyses StripDebugMachineModulePass::run(Module &M,
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
-  PA.preserve<MachineModuleAnalysis>();
   PA.preserve<FunctionAnalysisManagerModuleProxy>();
   PA.preserveSet<CFGAnalyses>();
   return PA;

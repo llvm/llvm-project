@@ -4569,6 +4569,20 @@ TEST_F(FormatTestComments, SpaceAtLineCommentBegin) {
   verifyFormat(Code4, Code, Style);
 }
 
+TEST_F(FormatTestComments, SpaceAddedToLineCommentPrefixExceedsColumnLimit) {
+  auto Style = getLLVMStyleWithColumns(40);
+  verifyFormat("int a = bbbbbbbbbbbb; // ccccccccccccccc",
+               "int a = bbbbbbbbbbbb; //ccccccccccccccc", Style);
+  verifyFormat("int a =\n"
+               "    bbbbbbbbbbbb; // cccccccccccccccc",
+               "int a = bbbbbbbbbbbb; //cccccccccccccccc", Style);
+
+  // No space is added, so the line still fits.
+  verifyFormat("int a = bbbbbbbbbbbb; //-ccccccccccccccc", Style);
+  Style.ReflowComments = FormatStyle::RCS_Never;
+  verifyFormat("int a = bbbbbbbbbbbb; //cccccccccccccccc", Style);
+}
+
 TEST_F(FormatTestComments, SplitCommentIntroducers) {
   verifyFormat("//\n"
                "/\\\n"
