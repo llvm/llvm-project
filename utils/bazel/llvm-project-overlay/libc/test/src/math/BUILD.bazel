@@ -12,7 +12,15 @@ exports_files(["libc_math_test_rules.bzl"])
 
 licenses(["notice"])
 
-math_mpfr_test(name = "acos")
+math_mpfr_test(
+    name = "acos",
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:acos_double_eval",
+        "//libc/src/__support/math:acos_double_eval_fast",
+    ],
+)
 
 math_mpfr_test(
     name = "acosbf16",
@@ -27,7 +35,15 @@ math_mpfr_test(name = "acoshf")
 
 math_mpfr_test(name = "acospif")
 
-math_mpfr_test(name = "asin")
+math_mpfr_test(
+    name = "asin",
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:asin_double_eval",
+        "//libc/src/__support/math:asin_double_eval_fast",
+    ],
+)
 
 math_mpfr_test(
     name = "acoshbf16",
@@ -49,7 +65,15 @@ math_mpfr_test(name = "asinhf")
 
 math_mpfr_test(name = "asinpif")
 
-math_mpfr_test(name = "atan2")
+math_mpfr_test(
+    name = "atan2",
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:atan2_double_eval",
+        "//libc/src/__support/math:atan2_double_eval_fast",
+    ],
+)
 
 math_mpfr_test(name = "atan2f")
 
@@ -66,6 +90,7 @@ math_mpfr_test(
         "//libc/src/__support:common",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:atan_double_eval",
+        "//libc/src/__support/math:atan_double_eval_fast",
     ],
 )
 

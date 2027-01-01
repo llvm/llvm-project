@@ -332,7 +332,7 @@ def Zn4FPCLM01 : ProcResGroup<[Zn4FPCLM0, Zn4FPCLM1]>;
 // Agner, 21.8 Register renaming and out-of-order schedulers
 // The floating point register file has 192 vector registers
 // of 512b each in zen4.
-def Zn4FpPRF : RegisterFile<192, [VR64, VR128, VR256, VR512], [1, 1, 1, 1], [0, 1, 1],
+def Zn4FpPRF : RegisterFile<192, [VR64, VR128, VR256, VR512], [1, 1, 1, 1], [0, 1, 1, 1],
                             6,  // Max moves that can be eliminated per cycle.
                             0>; // Restrict move elimination to zero regs.
 
@@ -1534,6 +1534,42 @@ def : IsOptimizableRegisterMove<[
     VMOVUPDYrr, VMOVUPDYrr_REV,
     VMOVDQAYrr, VMOVDQAYrr_REV,
     VMOVDQUYrr, VMOVDQUYrr_REV,
+
+    // AVX-512 XMM variants.
+    VMOVAPSZ128rr, VMOVAPSZ128rr_REV,
+    VMOVUPSZ128rr, VMOVUPSZ128rr_REV,
+    VMOVAPDZ128rr, VMOVAPDZ128rr_REV,
+    VMOVUPDZ128rr, VMOVUPDZ128rr_REV,
+    VMOVDQA32Z128rr, VMOVDQA32Z128rr_REV,
+    VMOVDQA64Z128rr, VMOVDQA64Z128rr_REV,
+    VMOVDQU8Z128rr, VMOVDQU8Z128rr_REV,
+    VMOVDQU16Z128rr, VMOVDQU16Z128rr_REV,
+    VMOVDQU32Z128rr, VMOVDQU32Z128rr_REV,
+    VMOVDQU64Z128rr, VMOVDQU64Z128rr_REV,
+
+    // AVX-512 YMM variants.
+    VMOVAPSZ256rr, VMOVAPSZ256rr_REV,
+    VMOVUPSZ256rr, VMOVUPSZ256rr_REV,
+    VMOVAPDZ256rr, VMOVAPDZ256rr_REV,
+    VMOVUPDZ256rr, VMOVUPDZ256rr_REV,
+    VMOVDQA32Z256rr, VMOVDQA32Z256rr_REV,
+    VMOVDQA64Z256rr, VMOVDQA64Z256rr_REV,
+    VMOVDQU8Z256rr, VMOVDQU8Z256rr_REV,
+    VMOVDQU16Z256rr, VMOVDQU16Z256rr_REV,
+    VMOVDQU32Z256rr, VMOVDQU32Z256rr_REV,
+    VMOVDQU64Z256rr, VMOVDQU64Z256rr_REV,
+
+    // AVX-512 ZMM variants.
+    VMOVAPSZrr, VMOVAPSZrr_REV,
+    VMOVUPSZrr, VMOVUPSZrr_REV,
+    VMOVAPDZrr, VMOVAPDZrr_REV,
+    VMOVUPDZrr, VMOVUPDZrr_REV,
+    VMOVDQA32Zrr, VMOVDQA32Zrr_REV,
+    VMOVDQA64Zrr, VMOVDQA64Zrr_REV,
+    VMOVDQU8Zrr, VMOVDQU8Zrr_REV,
+    VMOVDQU16Zrr, VMOVDQU16Zrr_REV,
+    VMOVDQU32Zrr, VMOVDQU32Zrr_REV,
+    VMOVDQU64Zrr, VMOVDQU64Zrr_REV,
   ], TruePred >
 ]>;
 

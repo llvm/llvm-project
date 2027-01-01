@@ -1,6 +1,6 @@
 ; RUN: opt < %s -loop-reduce -S | grep phi | count 1
 
-define void @foo(i32 %n) {
+define void @foo(i32 %n, ptr %p) {
 entry:
   br label %loop
 
@@ -12,6 +12,7 @@ loop:
   %j.x = add i32 %j, 1
   %j.y = mul i32 %j.x, 2
 
+  store i32 %i, ptr %p
   %i.next = add i32 %i, 1
   %c = icmp ne i32 %i.next, %n
   br i1 %c, label %loop, label %exit

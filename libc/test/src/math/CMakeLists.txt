@@ -3038,6 +3038,12 @@ add_fp_unittest(
   SRCS
     asin_test.cpp
   DEPENDS
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.asin_double_eval
+    libc.src.__support.math.asin_double_eval_fast
     libc.src.math.asin
 )
 
@@ -3132,6 +3138,12 @@ add_fp_unittest(
   SRCS
     acos_test.cpp
   DEPENDS
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.acos_double_eval
+    libc.src.__support.math.acos_double_eval_fast
     libc.src.math.acos
 )
 
@@ -3194,6 +3206,7 @@ add_fp_unittest(
     libc.src.__support.macros.attributes
     libc.src.__support.macros.optimization
     libc.src.__support.math.atan_double_eval
+    libc.src.__support.math.atan_double_eval_fast
 )
 
 add_fp_unittest(
@@ -3399,6 +3412,11 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.atan2
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.atan2_double_eval
+    libc.src.__support.math.atan2_double_eval_fast
 )
 
 add_fp_unittest(

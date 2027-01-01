@@ -2847,9 +2847,11 @@ private:
     using VecTreeTy = SmallVector<std::unique_ptr<TreeEntry>, 8>;
     TreeEntry(VecTreeTy &Container) : Container(Container) {}
 
-    /// \returns Common mask for reorder indices and reused scalars.
-    SmallVector<int> getCommonMask() const {
-      if (State == TreeEntry::SplitVectorize)
+    /// \returns Common mask for reorder indices and reused scalars. A split
+    /// vectorize node has no such mask, unless \p IsGathered is set, i.e. it is
+    /// emitted as a gather/buildvector.
+    SmallVector<int> getCommonMask(bool IsGathered = false) const {
+      if (State == TreeEntry::SplitVectorize && !IsGathered)
         return {};
       SmallVector<int> Mask;
       inversePermutation(ReorderIndices, Mask);
@@ -23759,7 +23761,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         std::iota(std::next(Mask.begin(), MaskBase),
                   std::next(Mask.begin(), MaskBase + VL.size()), 0);
       } else {
-        SmallVector<int> CommonMask = TE->getCommonMask();
+        SmallVector<int> CommonMask = TE->getCommonMask(/*IsGathered=*/true);
         copy(CommonMask, Mask.begin());
       }
       // Clear undef scalars.
@@ -25764,7 +25766,7 @@ ResTy BoUpSLP::processBuildVector(
       // Match against the expanded vector of the gather node, so that poison
       // lanes of the matched entry cannot wildcard-match its real scalars.
       auto IsFullVectorMatch = [&](const TreeEntry *FrontTE) {
-        SmallVector<int> CommonMask = E->getCommonMask();
+        SmallVector<int> CommonMask = E->getCommonMask(/*IsGathered=*/true);
         SmallVector<Value *> Expanded(E->getVectorFactor());
         for (unsigned I : seq<unsigned>(E->getVectorFactor()))
           Expanded[I] = CommonMask.empty() ? E->Scalars[I]
@@ -25813,7 +25815,8 @@ ResTy BoUpSLP::processBuildVector(
           Res = ShuffleBuilder.finalize({}, {}, {});
         } else {
           ShuffleBuilder.add(*FrontTE, Mask);
-          Res = ShuffleBuilder.finalize(E->getCommonMask(), {}, {});
+          Res = ShuffleBuilder.finalize(E->getCommonMask(/*IsGathered=*/true),
+                                        {}, {});
         }
         return Res;
       }
