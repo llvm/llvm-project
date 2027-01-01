@@ -2826,7 +2826,8 @@ void MachineBlockPlacement::buildCFGChains() {
     while (true) {
       Cond.clear();
       MachineBasicBlock *TBB = nullptr, *FBB = nullptr; // For analyzeBranch.
-      if (!TII->analyzeBranch(*BB, TBB, FBB, Cond) || !FI->canFallThrough())
+      if (BB->getInlineAsmBr() || !TII->analyzeBranch(*BB, TBB, FBB, Cond) ||
+          !FI->canFallThrough())
         break;
 
       MachineFunction::iterator NextFI = std::next(FI);
@@ -2931,7 +2932,8 @@ void MachineBlockPlacement::buildCFGChains() {
       // Given the exact block placement we chose, we may actually not _need_ to
       // be able to edit PrevBB's terminator sequence, but not being _able_ to
       // do that at this point is a bug.
-      assert((!TII->analyzeBranch(*PrevBB, TBB, FBB, Cond) ||
+      assert((PrevBB->getInlineAsmBr() ||
+              !TII->analyzeBranch(*PrevBB, TBB, FBB, Cond) ||
               !PrevBB->canFallThrough()) &&
              "Unexpected block with un-analyzable fallthrough!");
       Cond.clear();
@@ -2995,6 +2997,15 @@ void MachineBlockPlacement::optimizeBranches() {
   // a fallthrough when it occurs after predicated terminators.
   for (MachineBasicBlock *ChainBB : FunctionChain) {
     Cond.clear();
+    // analyzeBranch() can't describe an INLINEASM_BR, but updateTerminator()
+    // can remove the branch after the asm if its destination is next. Nothing
+    // else has done that for size-optimized ext-TSP layout that didn't change
+    // the order.
+    if (ChainBB->getInlineAsmBr()) {
+      ChainBB->updateTerminator(/*PreviousLayoutSuccessor=*/nullptr);
+      continue;
+    }
+
     MachineBasicBlock *TBB = nullptr, *FBB = nullptr;
     if (TII->analyzeBranch(*ChainBB, TBB, FBB, Cond, /*AllowModify*/ true))
       continue;
@@ -3601,7 +3612,14 @@ void MachineBlockPlacement::applyExtTsp(bool OptForSize) {
     if (OptForSize) {
       Cond.clear();
       MachineBasicBlock *TBB = nullptr, *FBB = nullptr; // For analyzeBranch.
-      if (TII->analyzeBranch(MBB, TBB, FBB, Cond))
+
+      // analyzeBranch() can't describe an INLINEASM_BR. The only jump that
+      // layout can remove there is the one to the asm's default destination;
+      // the asm itself jumps to its indirect targets. getFallThrough() below
+      // finds the default destination when the asm falls through to it.
+      if (MBB.getInlineAsmBr())
+        TBB = MBB.getInlineAsmBrBranchDest();
+      else if (TII->analyzeBranch(MBB, TBB, FBB, Cond))
         continue;
 
       const MachineBasicBlock *FTB = MBB.getFallThrough();
