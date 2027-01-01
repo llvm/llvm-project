@@ -330,6 +330,10 @@ bool ShrinkWrapImpl::useOrDefCSROrFI(const MachineInstr &MI, RegScavenger *RS,
     return true;
   }
   const MachineFunction *MF = MI.getParent()->getParent();
+  if (MF->getSubtarget().getFrameLowering()->mayUseStackFrame(MI)) {
+    LLVM_DEBUG(dbgs() << "Instruction may use the stack frame: " << MI << '\n');
+    return true;
+  }
   const TargetRegisterInfo *TRI = MF->getSubtarget().getRegisterInfo();
   for (const MachineOperand &MO : MI.operands()) {
     bool UseOrDefCSR = false;
