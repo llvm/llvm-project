@@ -129,6 +129,9 @@ _LIBCPP_CONSTEXPR_SINCE_CXX26 inline size_t __next_prime_impl(size_t __n) {
             break;
           }
         }
+        if (__goto_next) {
+          break;
+        }
 
         // This will loop __i to the next "plane" of potential primes
         if (!__goto_next)
