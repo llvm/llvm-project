@@ -1,0 +1,794 @@
+# RUN: llvm-mc --disassemble %s -triple=x86_64 -mattr=+avx10.3 | FileCheck %s --check-prefixes=ATT
+# RUN: llvm-mc --disassemble %s -triple=x86_64 -mattr=+avx10.3 -x86-asm-syntax=intel --output-asm-variant=1 | FileCheck %s --check-prefixes=INTEL
+
+# ATT:   vcvt2bf162bf4s %xmm28, %xmm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, xmm29, xmm28
+0x62,0x05,0x97,0x00,0x76,0xf4
+
+# ATT:   vcvt2bf162bf4s %ymm28, %ymm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, ymm29, ymm28
+0x62,0x05,0x97,0x20,0x76,0xf4
+
+# ATT:   vcvt2bf162bf4s %zmm28, %zmm29, %ymm30
+# INTEL: vcvt2bf162bf4s ymm30, zmm29, zmm28
+0x62,0x05,0x97,0x40,0x76,0xf4
+
+# ATT:   vcvt2bf162bf4s  268435456(%rbp,%r14,8), %xmm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, xmm29, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x97,0x00,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2bf162bf4s  (%r9){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, xmm29, word ptr [r9]{1to8}
+0x62,0x45,0x97,0x10,0x76,0x31
+
+# ATT:   vcvt2bf162bf4s  2032(%rcx), %xmm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, xmm29, xmmword ptr [rcx + 2032]
+0x62,0x65,0x97,0x00,0x76,0x71,0x7f
+
+# ATT:   vcvt2bf162bf4s  -256(%rdx){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, xmm29, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x97,0x10,0x76,0x72,0x80
+
+# ATT:   vcvt2bf162bf4s  268435456(%rbp,%r14,8), %ymm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, ymm29, ymmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x97,0x20,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2bf162bf4s  (%r9){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, ymm29, word ptr [r9]{1to16}
+0x62,0x45,0x97,0x30,0x76,0x31
+
+# ATT:   vcvt2bf162bf4s  4064(%rcx), %ymm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, ymm29, ymmword ptr [rcx + 4064]
+0x62,0x65,0x97,0x20,0x76,0x71,0x7f
+
+# ATT:   vcvt2bf162bf4s  -256(%rdx){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2bf162bf4s xmm30, ymm29, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x97,0x30,0x76,0x72,0x80
+
+# ATT:   vcvt2bf162bf4s  268435456(%rbp,%r14,8), %zmm29, %ymm30
+# INTEL: vcvt2bf162bf4s ymm30, zmm29, zmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x97,0x40,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2bf162bf4s  (%r9){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2bf162bf4s ymm30, zmm29, word ptr [r9]{1to32}
+0x62,0x45,0x97,0x50,0x76,0x31
+
+# ATT:   vcvt2bf162bf4s  8128(%rcx), %zmm29, %ymm30
+# INTEL: vcvt2bf162bf4s ymm30, zmm29, zmmword ptr [rcx + 8128]
+0x62,0x65,0x97,0x40,0x76,0x71,0x7f
+
+# ATT:   vcvt2bf162bf4s  -256(%rdx){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2bf162bf4s ymm30, zmm29, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x97,0x50,0x76,0x72,0x80
+
+# ATT:   vcvt2bf162sns %xmm28, %xmm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, xmm29, xmm28
+0x62,0x05,0x97,0x00,0x77,0xf4
+
+# ATT:   vcvt2bf162sns %ymm28, %ymm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, ymm29, ymm28
+0x62,0x05,0x97,0x20,0x77,0xf4
+
+# ATT:   vcvt2bf162sns %zmm28, %zmm29, %ymm30
+# INTEL: vcvt2bf162sns ymm30, zmm29, zmm28
+0x62,0x05,0x97,0x40,0x77,0xf4
+
+# ATT:   vcvt2bf162sns  268435456(%rbp,%r14,8), %xmm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, xmm29, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x97,0x00,0x77,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2bf162sns  (%r9){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, xmm29, word ptr [r9]{1to8}
+0x62,0x45,0x97,0x10,0x77,0x31
+
+# ATT:   vcvt2bf162sns  2032(%rcx), %xmm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, xmm29, xmmword ptr [rcx + 2032]
+0x62,0x65,0x97,0x00,0x77,0x71,0x7f
+
+# ATT:   vcvt2bf162sns  -256(%rdx){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, xmm29, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x97,0x10,0x77,0x72,0x80
+
+# ATT:   vcvt2bf162sns  268435456(%rbp,%r14,8), %ymm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, ymm29, ymmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x97,0x20,0x77,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2bf162sns  (%r9){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, ymm29, word ptr [r9]{1to16}
+0x62,0x45,0x97,0x30,0x77,0x31
+
+# ATT:   vcvt2bf162sns  4064(%rcx), %ymm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, ymm29, ymmword ptr [rcx + 4064]
+0x62,0x65,0x97,0x20,0x77,0x71,0x7f
+
+# ATT:   vcvt2bf162sns  -256(%rdx){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2bf162sns xmm30, ymm29, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x97,0x30,0x77,0x72,0x80
+
+# ATT:   vcvt2bf162sns  268435456(%rbp,%r14,8), %zmm29, %ymm30
+# INTEL: vcvt2bf162sns ymm30, zmm29, zmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x97,0x40,0x77,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2bf162sns  (%r9){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2bf162sns ymm30, zmm29, word ptr [r9]{1to32}
+0x62,0x45,0x97,0x50,0x77,0x31
+
+# ATT:   vcvt2bf162sns  8128(%rcx), %zmm29, %ymm30
+# INTEL: vcvt2bf162sns ymm30, zmm29, zmmword ptr [rcx + 8128]
+0x62,0x65,0x97,0x40,0x77,0x71,0x7f
+
+# ATT:   vcvt2bf162sns  -256(%rdx){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2bf162sns ymm30, zmm29, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x97,0x50,0x77,0x72,0x80
+
+# ATT:   vcvt2bf162uns %xmm28, %xmm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, xmm29, xmm28
+0x62,0x05,0x97,0x00,0x75,0xf4
+
+# ATT:   vcvt2bf162uns %ymm28, %ymm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, ymm29, ymm28
+0x62,0x05,0x97,0x20,0x75,0xf4
+
+# ATT:   vcvt2bf162uns %zmm28, %zmm29, %ymm30
+# INTEL: vcvt2bf162uns ymm30, zmm29, zmm28
+0x62,0x05,0x97,0x40,0x75,0xf4
+
+# ATT:   vcvt2bf162uns  268435456(%rbp,%r14,8), %xmm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, xmm29, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x97,0x00,0x75,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2bf162uns  (%r9){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, xmm29, word ptr [r9]{1to8}
+0x62,0x45,0x97,0x10,0x75,0x31
+
+# ATT:   vcvt2bf162uns  2032(%rcx), %xmm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, xmm29, xmmword ptr [rcx + 2032]
+0x62,0x65,0x97,0x00,0x75,0x71,0x7f
+
+# ATT:   vcvt2bf162uns  -256(%rdx){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, xmm29, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x97,0x10,0x75,0x72,0x80
+
+# ATT:   vcvt2bf162uns  268435456(%rbp,%r14,8), %ymm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, ymm29, ymmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x97,0x20,0x75,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2bf162uns  (%r9){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, ymm29, word ptr [r9]{1to16}
+0x62,0x45,0x97,0x30,0x75,0x31
+
+# ATT:   vcvt2bf162uns  4064(%rcx), %ymm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, ymm29, ymmword ptr [rcx + 4064]
+0x62,0x65,0x97,0x20,0x75,0x71,0x7f
+
+# ATT:   vcvt2bf162uns  -256(%rdx){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2bf162uns xmm30, ymm29, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x97,0x30,0x75,0x72,0x80
+
+# ATT:   vcvt2bf162uns  268435456(%rbp,%r14,8), %zmm29, %ymm30
+# INTEL: vcvt2bf162uns ymm30, zmm29, zmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x97,0x40,0x75,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2bf162uns  (%r9){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2bf162uns ymm30, zmm29, word ptr [r9]{1to32}
+0x62,0x45,0x97,0x50,0x75,0x31
+
+# ATT:   vcvt2bf162uns  8128(%rcx), %zmm29, %ymm30
+# INTEL: vcvt2bf162uns ymm30, zmm29, zmmword ptr [rcx + 8128]
+0x62,0x65,0x97,0x40,0x75,0x71,0x7f
+
+# ATT:   vcvt2bf162uns  -256(%rdx){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2bf162uns ymm30, zmm29, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x97,0x50,0x75,0x72,0x80
+
+# ATT:   vcvt2ph2bf4s %xmm28, %xmm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, xmm29, xmm28
+0x62,0x05,0x17,0x00,0x76,0xf4
+
+# ATT:   vcvt2ph2bf4s %ymm28, %ymm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, ymm29, ymm28
+0x62,0x05,0x17,0x20,0x76,0xf4
+
+# ATT:   vcvt2ph2bf4s %zmm28, %zmm29, %ymm30
+# INTEL: vcvt2ph2bf4s ymm30, zmm29, zmm28
+0x62,0x05,0x17,0x40,0x76,0xf4
+
+# ATT:   vcvt2ph2bf4s  268435456(%rbp,%r14,8), %xmm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, xmm29, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x17,0x00,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2ph2bf4s  (%r9){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, xmm29, word ptr [r9]{1to8}
+0x62,0x45,0x17,0x10,0x76,0x31
+
+# ATT:   vcvt2ph2bf4s  2032(%rcx), %xmm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, xmm29, xmmword ptr [rcx + 2032]
+0x62,0x65,0x17,0x00,0x76,0x71,0x7f
+
+# ATT:   vcvt2ph2bf4s  -256(%rdx){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, xmm29, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x17,0x10,0x76,0x72,0x80
+
+# ATT:   vcvt2ph2bf4s  268435456(%rbp,%r14,8), %ymm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, ymm29, ymmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x17,0x20,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2ph2bf4s  (%r9){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, ymm29, word ptr [r9]{1to16}
+0x62,0x45,0x17,0x30,0x76,0x31
+
+# ATT:   vcvt2ph2bf4s  4064(%rcx), %ymm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, ymm29, ymmword ptr [rcx + 4064]
+0x62,0x65,0x17,0x20,0x76,0x71,0x7f
+
+# ATT:   vcvt2ph2bf4s  -256(%rdx){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2ph2bf4s xmm30, ymm29, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x17,0x30,0x76,0x72,0x80
+
+# ATT:   vcvt2ph2bf4s  268435456(%rbp,%r14,8), %zmm29, %ymm30
+# INTEL: vcvt2ph2bf4s ymm30, zmm29, zmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x17,0x40,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2ph2bf4s  (%r9){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2ph2bf4s ymm30, zmm29, word ptr [r9]{1to32}
+0x62,0x45,0x17,0x50,0x76,0x31
+
+# ATT:   vcvt2ph2bf4s  8128(%rcx), %zmm29, %ymm30
+# INTEL: vcvt2ph2bf4s ymm30, zmm29, zmmword ptr [rcx + 8128]
+0x62,0x65,0x17,0x40,0x76,0x71,0x7f
+
+# ATT:   vcvt2ph2bf4s  -256(%rdx){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2ph2bf4s ymm30, zmm29, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x17,0x50,0x76,0x72,0x80
+
+# ATT:   vcvt2ph2sns %xmm28, %xmm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, xmm29, xmm28
+0x62,0x05,0x17,0x00,0x77,0xf4
+
+# ATT:   vcvt2ph2sns %ymm28, %ymm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, ymm29, ymm28
+0x62,0x05,0x17,0x20,0x77,0xf4
+
+# ATT:   vcvt2ph2sns %zmm28, %zmm29, %ymm30
+# INTEL: vcvt2ph2sns ymm30, zmm29, zmm28
+0x62,0x05,0x17,0x40,0x77,0xf4
+
+# ATT:   vcvt2ph2sns  268435456(%rbp,%r14,8), %xmm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, xmm29, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x17,0x00,0x77,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2ph2sns  (%r9){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, xmm29, word ptr [r9]{1to8}
+0x62,0x45,0x17,0x10,0x77,0x31
+
+# ATT:   vcvt2ph2sns  2032(%rcx), %xmm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, xmm29, xmmword ptr [rcx + 2032]
+0x62,0x65,0x17,0x00,0x77,0x71,0x7f
+
+# ATT:   vcvt2ph2sns  -256(%rdx){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, xmm29, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x17,0x10,0x77,0x72,0x80
+
+# ATT:   vcvt2ph2sns  268435456(%rbp,%r14,8), %ymm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, ymm29, ymmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x17,0x20,0x77,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2ph2sns  (%r9){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, ymm29, word ptr [r9]{1to16}
+0x62,0x45,0x17,0x30,0x77,0x31
+
+# ATT:   vcvt2ph2sns  4064(%rcx), %ymm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, ymm29, ymmword ptr [rcx + 4064]
+0x62,0x65,0x17,0x20,0x77,0x71,0x7f
+
+# ATT:   vcvt2ph2sns  -256(%rdx){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2ph2sns xmm30, ymm29, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x17,0x30,0x77,0x72,0x80
+
+# ATT:   vcvt2ph2sns  268435456(%rbp,%r14,8), %zmm29, %ymm30
+# INTEL: vcvt2ph2sns ymm30, zmm29, zmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x17,0x40,0x77,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2ph2sns  (%r9){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2ph2sns ymm30, zmm29, word ptr [r9]{1to32}
+0x62,0x45,0x17,0x50,0x77,0x31
+
+# ATT:   vcvt2ph2sns  8128(%rcx), %zmm29, %ymm30
+# INTEL: vcvt2ph2sns ymm30, zmm29, zmmword ptr [rcx + 8128]
+0x62,0x65,0x17,0x40,0x77,0x71,0x7f
+
+# ATT:   vcvt2ph2sns  -256(%rdx){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2ph2sns ymm30, zmm29, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x17,0x50,0x77,0x72,0x80
+
+# ATT:   vcvt2ph2uns %xmm28, %xmm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, xmm29, xmm28
+0x62,0x05,0x17,0x00,0x75,0xf4
+
+# ATT:   vcvt2ph2uns %ymm28, %ymm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, ymm29, ymm28
+0x62,0x05,0x17,0x20,0x75,0xf4
+
+# ATT:   vcvt2ph2uns %zmm28, %zmm29, %ymm30
+# INTEL: vcvt2ph2uns ymm30, zmm29, zmm28
+0x62,0x05,0x17,0x40,0x75,0xf4
+
+# ATT:   vcvt2ph2uns  268435456(%rbp,%r14,8), %xmm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, xmm29, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x17,0x00,0x75,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2ph2uns  (%r9){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, xmm29, word ptr [r9]{1to8}
+0x62,0x45,0x17,0x10,0x75,0x31
+
+# ATT:   vcvt2ph2uns  2032(%rcx), %xmm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, xmm29, xmmword ptr [rcx + 2032]
+0x62,0x65,0x17,0x00,0x75,0x71,0x7f
+
+# ATT:   vcvt2ph2uns  -256(%rdx){1to8}, %xmm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, xmm29, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x17,0x10,0x75,0x72,0x80
+
+# ATT:   vcvt2ph2uns  268435456(%rbp,%r14,8), %ymm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, ymm29, ymmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x17,0x20,0x75,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2ph2uns  (%r9){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, ymm29, word ptr [r9]{1to16}
+0x62,0x45,0x17,0x30,0x75,0x31
+
+# ATT:   vcvt2ph2uns  4064(%rcx), %ymm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, ymm29, ymmword ptr [rcx + 4064]
+0x62,0x65,0x17,0x20,0x75,0x71,0x7f
+
+# ATT:   vcvt2ph2uns  -256(%rdx){1to16}, %ymm29, %xmm30
+# INTEL: vcvt2ph2uns xmm30, ymm29, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x17,0x30,0x75,0x72,0x80
+
+# ATT:   vcvt2ph2uns  268435456(%rbp,%r14,8), %zmm29, %ymm30
+# INTEL: vcvt2ph2uns ymm30, zmm29, zmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x17,0x40,0x75,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvt2ph2uns  (%r9){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2ph2uns ymm30, zmm29, word ptr [r9]{1to32}
+0x62,0x45,0x17,0x50,0x75,0x31
+
+# ATT:   vcvt2ph2uns  8128(%rcx), %zmm29, %ymm30
+# INTEL: vcvt2ph2uns ymm30, zmm29, zmmword ptr [rcx + 8128]
+0x62,0x65,0x17,0x40,0x75,0x71,0x7f
+
+# ATT:   vcvt2ph2uns  -256(%rdx){1to32}, %zmm29, %ymm30
+# INTEL: vcvt2ph2uns ymm30, zmm29, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x17,0x50,0x75,0x72,0x80
+
+# ATT:   vcvtbf162bf4s %xmm29, %xmm30
+# INTEL: vcvtbf162bf4s xmm30, xmm29
+0x62,0x05,0xfe,0x08,0x76,0xf5
+
+# ATT:   vcvtbf162bf4s %ymm29, %xmm30
+# INTEL: vcvtbf162bf4s xmm30, ymm29
+0x62,0x05,0xfe,0x28,0x76,0xf5
+
+# ATT:   vcvtbf162bf4s %zmm29, %xmm30
+# INTEL: vcvtbf162bf4s xmm30, zmm29
+0x62,0x05,0xfe,0x48,0x76,0xf5
+
+# ATT:   vcvtbf162bf4sx  268435456(%rbp,%r14,8), %xmm30
+# INTEL: vcvtbf162bf4s xmm30, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0xfe,0x08,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtbf162bf4s  (%r9){1to8}, %xmm30
+# INTEL: vcvtbf162bf4s xmm30, word ptr [r9]{1to8}
+0x62,0x45,0xfe,0x18,0x76,0x31
+
+# ATT:   vcvtbf162bf4sx  2032(%rcx), %xmm30
+# INTEL: vcvtbf162bf4s xmm30, xmmword ptr [rcx + 2032]
+0x62,0x65,0xfe,0x08,0x76,0x71,0x7f
+
+# ATT:   vcvtbf162bf4s  -256(%rdx){1to8}, %xmm30
+# INTEL: vcvtbf162bf4s xmm30, word ptr [rdx - 256]{1to8}
+0x62,0x65,0xfe,0x18,0x76,0x72,0x80
+
+# ATT:   vcvtbf162bf4s  (%r9){1to16}, %xmm30
+# INTEL: vcvtbf162bf4s xmm30, word ptr [r9]{1to16}
+0x62,0x45,0xfe,0x38,0x76,0x31
+
+# ATT:   vcvtbf162bf4sy  4064(%rcx), %xmm30
+# INTEL: vcvtbf162bf4s xmm30, ymmword ptr [rcx + 4064]
+0x62,0x65,0xfe,0x28,0x76,0x71,0x7f
+
+# ATT:   vcvtbf162bf4s  -256(%rdx){1to16}, %xmm30
+# INTEL: vcvtbf162bf4s xmm30, word ptr [rdx - 256]{1to16}
+0x62,0x65,0xfe,0x38,0x76,0x72,0x80
+
+# ATT:   vcvtbf162bf4s  (%r9){1to32}, %xmm30
+# INTEL: vcvtbf162bf4s xmm30, word ptr [r9]{1to32}
+0x62,0x45,0xfe,0x58,0x76,0x31
+
+# ATT:   vcvtbf162bf4sz  8128(%rcx), %xmm30
+# INTEL: vcvtbf162bf4s xmm30, zmmword ptr [rcx + 8128]
+0x62,0x65,0xfe,0x48,0x76,0x71,0x7f
+
+# ATT:   vcvtbf162bf4s  -256(%rdx){1to32}, %xmm30
+# INTEL: vcvtbf162bf4s xmm30, word ptr [rdx - 256]{1to32}
+0x62,0x65,0xfe,0x58,0x76,0x72,0x80
+
+# ATT:   vcvtbf162sns %xmm29, %xmm30
+# INTEL: vcvtbf162sns xmm30, xmm29
+0x62,0x05,0xfe,0x08,0x77,0xf5
+
+# ATT:   vcvtbf162sns %ymm29, %xmm30
+# INTEL: vcvtbf162sns xmm30, ymm29
+0x62,0x05,0xfe,0x28,0x77,0xf5
+
+# ATT:   vcvtbf162sns %zmm29, %xmm30
+# INTEL: vcvtbf162sns xmm30, zmm29
+0x62,0x05,0xfe,0x48,0x77,0xf5
+
+# ATT:   vcvtbf162snsx  268435456(%rbp,%r14,8), %xmm30
+# INTEL: vcvtbf162sns xmm30, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0xfe,0x08,0x77,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtbf162sns  (%r9){1to8}, %xmm30
+# INTEL: vcvtbf162sns xmm30, word ptr [r9]{1to8}
+0x62,0x45,0xfe,0x18,0x77,0x31
+
+# ATT:   vcvtbf162snsx  2032(%rcx), %xmm30
+# INTEL: vcvtbf162sns xmm30, xmmword ptr [rcx + 2032]
+0x62,0x65,0xfe,0x08,0x77,0x71,0x7f
+
+# ATT:   vcvtbf162sns  -256(%rdx){1to8}, %xmm30
+# INTEL: vcvtbf162sns xmm30, word ptr [rdx - 256]{1to8}
+0x62,0x65,0xfe,0x18,0x77,0x72,0x80
+
+# ATT:   vcvtbf162sns  (%r9){1to16}, %xmm30
+# INTEL: vcvtbf162sns xmm30, word ptr [r9]{1to16}
+0x62,0x45,0xfe,0x38,0x77,0x31
+
+# ATT:   vcvtbf162snsy  4064(%rcx), %xmm30
+# INTEL: vcvtbf162sns xmm30, ymmword ptr [rcx + 4064]
+0x62,0x65,0xfe,0x28,0x77,0x71,0x7f
+
+# ATT:   vcvtbf162sns  -256(%rdx){1to16}, %xmm30
+# INTEL: vcvtbf162sns xmm30, word ptr [rdx - 256]{1to16}
+0x62,0x65,0xfe,0x38,0x77,0x72,0x80
+
+# ATT:   vcvtbf162sns  (%r9){1to32}, %xmm30
+# INTEL: vcvtbf162sns xmm30, word ptr [r9]{1to32}
+0x62,0x45,0xfe,0x58,0x77,0x31
+
+# ATT:   vcvtbf162snsz  8128(%rcx), %xmm30
+# INTEL: vcvtbf162sns xmm30, zmmword ptr [rcx + 8128]
+0x62,0x65,0xfe,0x48,0x77,0x71,0x7f
+
+# ATT:   vcvtbf162sns  -256(%rdx){1to32}, %xmm30
+# INTEL: vcvtbf162sns xmm30, word ptr [rdx - 256]{1to32}
+0x62,0x65,0xfe,0x58,0x77,0x72,0x80
+
+# ATT:   vcvtbf162uns %xmm29, %xmm30
+# INTEL: vcvtbf162uns xmm30, xmm29
+0x62,0x05,0xfe,0x08,0x75,0xf5
+
+# ATT:   vcvtbf162uns %ymm29, %xmm30
+# INTEL: vcvtbf162uns xmm30, ymm29
+0x62,0x05,0xfe,0x28,0x75,0xf5
+
+# ATT:   vcvtbf162uns %zmm29, %xmm30
+# INTEL: vcvtbf162uns xmm30, zmm29
+0x62,0x05,0xfe,0x48,0x75,0xf5
+
+# ATT:   vcvtbf162unsx  268435456(%rbp,%r14,8), %xmm30
+# INTEL: vcvtbf162uns xmm30, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0xfe,0x08,0x75,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtbf162uns  (%r9){1to8}, %xmm30
+# INTEL: vcvtbf162uns xmm30, word ptr [r9]{1to8}
+0x62,0x45,0xfe,0x18,0x75,0x31
+
+# ATT:   vcvtbf162unsx  2032(%rcx), %xmm30
+# INTEL: vcvtbf162uns xmm30, xmmword ptr [rcx + 2032]
+0x62,0x65,0xfe,0x08,0x75,0x71,0x7f
+
+# ATT:   vcvtbf162uns  -256(%rdx){1to8}, %xmm30
+# INTEL: vcvtbf162uns xmm30, word ptr [rdx - 256]{1to8}
+0x62,0x65,0xfe,0x18,0x75,0x72,0x80
+
+# ATT:   vcvtbf162uns  (%r9){1to16}, %xmm30
+# INTEL: vcvtbf162uns xmm30, word ptr [r9]{1to16}
+0x62,0x45,0xfe,0x38,0x75,0x31
+
+# ATT:   vcvtbf162unsy  4064(%rcx), %xmm30
+# INTEL: vcvtbf162uns xmm30, ymmword ptr [rcx + 4064]
+0x62,0x65,0xfe,0x28,0x75,0x71,0x7f
+
+# ATT:   vcvtbf162uns  -256(%rdx){1to16}, %xmm30
+# INTEL: vcvtbf162uns xmm30, word ptr [rdx - 256]{1to16}
+0x62,0x65,0xfe,0x38,0x75,0x72,0x80
+
+# ATT:   vcvtbf162uns  (%r9){1to32}, %xmm30
+# INTEL: vcvtbf162uns xmm30, word ptr [r9]{1to32}
+0x62,0x45,0xfe,0x58,0x75,0x31
+
+# ATT:   vcvtbf162unsz  8128(%rcx), %xmm30
+# INTEL: vcvtbf162uns xmm30, zmmword ptr [rcx + 8128]
+0x62,0x65,0xfe,0x48,0x75,0x71,0x7f
+
+# ATT:   vcvtbf162uns  -256(%rdx){1to32}, %xmm30
+# INTEL: vcvtbf162uns xmm30, word ptr [rdx - 256]{1to32}
+0x62,0x65,0xfe,0x58,0x75,0x72,0x80
+
+# ATT:   vcvtbiasbf162bf4s %xmm28, %xmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, xmm29, xmm28
+0x62,0x05,0x94,0x00,0x76,0xf4
+
+# ATT:   vcvtbiasbf162bf4s %ymm28, %ymm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, ymm29, ymm28
+0x62,0x05,0x94,0x20,0x76,0xf4
+
+# ATT:   vcvtbiasbf162bf4s %zmm28, %zmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, zmm29, zmm28
+0x62,0x05,0x94,0x40,0x76,0xf4
+
+# ATT:   vcvtbiasbf162bf4s  268435456(%rbp,%r14,8), %xmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, xmm29, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x94,0x00,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtbiasbf162bf4s  (%r9){1to8}, %xmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, xmm29, word ptr [r9]{1to8}
+0x62,0x45,0x94,0x10,0x76,0x31
+
+# ATT:   vcvtbiasbf162bf4s  2032(%rcx), %xmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, xmm29, xmmword ptr [rcx + 2032]
+0x62,0x65,0x94,0x00,0x76,0x71,0x7f
+
+# ATT:   vcvtbiasbf162bf4s  -256(%rdx){1to8}, %xmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, xmm29, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x94,0x10,0x76,0x72,0x80
+
+# ATT:   vcvtbiasbf162bf4s  268435456(%rbp,%r14,8), %ymm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, ymm29, ymmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x94,0x20,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtbiasbf162bf4s  (%r9){1to16}, %ymm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, ymm29, word ptr [r9]{1to16}
+0x62,0x45,0x94,0x30,0x76,0x31
+
+# ATT:   vcvtbiasbf162bf4s  4064(%rcx), %ymm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, ymm29, ymmword ptr [rcx + 4064]
+0x62,0x65,0x94,0x20,0x76,0x71,0x7f
+
+# ATT:   vcvtbiasbf162bf4s  -256(%rdx){1to16}, %ymm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, ymm29, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x94,0x30,0x76,0x72,0x80
+
+# ATT:   vcvtbiasbf162bf4s  268435456(%rbp,%r14,8), %zmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, zmm29, zmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x94,0x40,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtbiasbf162bf4s  (%r9){1to32}, %zmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, zmm29, word ptr [r9]{1to32}
+0x62,0x45,0x94,0x50,0x76,0x31
+
+# ATT:   vcvtbiasbf162bf4s  8128(%rcx), %zmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, zmm29, zmmword ptr [rcx + 8128]
+0x62,0x65,0x94,0x40,0x76,0x71,0x7f
+
+# ATT:   vcvtbiasbf162bf4s  -256(%rdx){1to32}, %zmm29, %xmm30
+# INTEL: vcvtbiasbf162bf4s xmm30, zmm29, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x94,0x50,0x76,0x72,0x80
+
+# ATT:   vcvtbiasph2bf4s %xmm28, %xmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, xmm29, xmm28
+0x62,0x05,0x14,0x00,0x76,0xf4
+
+# ATT:   vcvtbiasph2bf4s %ymm28, %ymm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, ymm29, ymm28
+0x62,0x05,0x14,0x20,0x76,0xf4
+
+# ATT:   vcvtbiasph2bf4s %zmm28, %zmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, zmm29, zmm28
+0x62,0x05,0x14,0x40,0x76,0xf4
+
+# ATT:   vcvtbiasph2bf4s  268435456(%rbp,%r14,8), %xmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, xmm29, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x14,0x00,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtbiasph2bf4s  (%r9){1to8}, %xmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, xmm29, word ptr [r9]{1to8}
+0x62,0x45,0x14,0x10,0x76,0x31
+
+# ATT:   vcvtbiasph2bf4s  2032(%rcx), %xmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, xmm29, xmmword ptr [rcx + 2032]
+0x62,0x65,0x14,0x00,0x76,0x71,0x7f
+
+# ATT:   vcvtbiasph2bf4s  -256(%rdx){1to8}, %xmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, xmm29, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x14,0x10,0x76,0x72,0x80
+
+# ATT:   vcvtbiasph2bf4s  268435456(%rbp,%r14,8), %ymm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, ymm29, ymmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x14,0x20,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtbiasph2bf4s  (%r9){1to16}, %ymm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, ymm29, word ptr [r9]{1to16}
+0x62,0x45,0x14,0x30,0x76,0x31
+
+# ATT:   vcvtbiasph2bf4s  4064(%rcx), %ymm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, ymm29, ymmword ptr [rcx + 4064]
+0x62,0x65,0x14,0x20,0x76,0x71,0x7f
+
+# ATT:   vcvtbiasph2bf4s  -256(%rdx){1to16}, %ymm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, ymm29, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x14,0x30,0x76,0x72,0x80
+
+# ATT:   vcvtbiasph2bf4s  268435456(%rbp,%r14,8), %zmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, zmm29, zmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x14,0x40,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtbiasph2bf4s  (%r9){1to32}, %zmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, zmm29, word ptr [r9]{1to32}
+0x62,0x45,0x14,0x50,0x76,0x31
+
+# ATT:   vcvtbiasph2bf4s  8128(%rcx), %zmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, zmm29, zmmword ptr [rcx + 8128]
+0x62,0x65,0x14,0x40,0x76,0x71,0x7f
+
+# ATT:   vcvtbiasph2bf4s  -256(%rdx){1to32}, %zmm29, %xmm30
+# INTEL: vcvtbiasph2bf4s xmm30, zmm29, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x14,0x50,0x76,0x72,0x80
+
+# ATT:   vcvtph2bf4s %xmm29, %xmm30
+# INTEL: vcvtph2bf4s xmm30, xmm29
+0x62,0x05,0x7e,0x08,0x76,0xf5
+
+# ATT:   vcvtph2bf4s %ymm29, %xmm30
+# INTEL: vcvtph2bf4s xmm30, ymm29
+0x62,0x05,0x7e,0x28,0x76,0xf5
+
+# ATT:   vcvtph2bf4s %zmm29, %xmm30
+# INTEL: vcvtph2bf4s xmm30, zmm29
+0x62,0x05,0x7e,0x48,0x76,0xf5
+
+# ATT:   vcvtph2bf4sx  268435456(%rbp,%r14,8), %xmm30
+# INTEL: vcvtph2bf4s xmm30, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x7e,0x08,0x76,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtph2bf4s  (%r9){1to8}, %xmm30
+# INTEL: vcvtph2bf4s xmm30, word ptr [r9]{1to8}
+0x62,0x45,0x7e,0x18,0x76,0x31
+
+# ATT:   vcvtph2bf4sx  2032(%rcx), %xmm30
+# INTEL: vcvtph2bf4s xmm30, xmmword ptr [rcx + 2032]
+0x62,0x65,0x7e,0x08,0x76,0x71,0x7f
+
+# ATT:   vcvtph2bf4s  -256(%rdx){1to8}, %xmm30
+# INTEL: vcvtph2bf4s xmm30, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x7e,0x18,0x76,0x72,0x80
+
+# ATT:   vcvtph2bf4s  (%r9){1to16}, %xmm30
+# INTEL: vcvtph2bf4s xmm30, word ptr [r9]{1to16}
+0x62,0x45,0x7e,0x38,0x76,0x31
+
+# ATT:   vcvtph2bf4sy  4064(%rcx), %xmm30
+# INTEL: vcvtph2bf4s xmm30, ymmword ptr [rcx + 4064]
+0x62,0x65,0x7e,0x28,0x76,0x71,0x7f
+
+# ATT:   vcvtph2bf4s  -256(%rdx){1to16}, %xmm30
+# INTEL: vcvtph2bf4s xmm30, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x7e,0x38,0x76,0x72,0x80
+
+# ATT:   vcvtph2bf4s  (%r9){1to32}, %xmm30
+# INTEL: vcvtph2bf4s xmm30, word ptr [r9]{1to32}
+0x62,0x45,0x7e,0x58,0x76,0x31
+
+# ATT:   vcvtph2bf4sz  8128(%rcx), %xmm30
+# INTEL: vcvtph2bf4s xmm30, zmmword ptr [rcx + 8128]
+0x62,0x65,0x7e,0x48,0x76,0x71,0x7f
+
+# ATT:   vcvtph2bf4s  -256(%rdx){1to32}, %xmm30
+# INTEL: vcvtph2bf4s xmm30, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x7e,0x58,0x76,0x72,0x80
+
+# ATT:   vcvtph2sns %xmm29, %xmm30
+# INTEL: vcvtph2sns xmm30, xmm29
+0x62,0x05,0x7e,0x08,0x77,0xf5
+
+# ATT:   vcvtph2sns %ymm29, %xmm30
+# INTEL: vcvtph2sns xmm30, ymm29
+0x62,0x05,0x7e,0x28,0x77,0xf5
+
+# ATT:   vcvtph2sns %zmm29, %xmm30
+# INTEL: vcvtph2sns xmm30, zmm29
+0x62,0x05,0x7e,0x48,0x77,0xf5
+
+# ATT:   vcvtph2snsx  268435456(%rbp,%r14,8), %xmm30
+# INTEL: vcvtph2sns xmm30, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x7e,0x08,0x77,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtph2sns  (%r9){1to8}, %xmm30
+# INTEL: vcvtph2sns xmm30, word ptr [r9]{1to8}
+0x62,0x45,0x7e,0x18,0x77,0x31
+
+# ATT:   vcvtph2snsx  2032(%rcx), %xmm30
+# INTEL: vcvtph2sns xmm30, xmmword ptr [rcx + 2032]
+0x62,0x65,0x7e,0x08,0x77,0x71,0x7f
+
+# ATT:   vcvtph2sns  -256(%rdx){1to8}, %xmm30
+# INTEL: vcvtph2sns xmm30, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x7e,0x18,0x77,0x72,0x80
+
+# ATT:   vcvtph2sns  (%r9){1to16}, %xmm30
+# INTEL: vcvtph2sns xmm30, word ptr [r9]{1to16}
+0x62,0x45,0x7e,0x38,0x77,0x31
+
+# ATT:   vcvtph2snsy  4064(%rcx), %xmm30
+# INTEL: vcvtph2sns xmm30, ymmword ptr [rcx + 4064]
+0x62,0x65,0x7e,0x28,0x77,0x71,0x7f
+
+# ATT:   vcvtph2sns  -256(%rdx){1to16}, %xmm30
+# INTEL: vcvtph2sns xmm30, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x7e,0x38,0x77,0x72,0x80
+
+# ATT:   vcvtph2sns  (%r9){1to32}, %xmm30
+# INTEL: vcvtph2sns xmm30, word ptr [r9]{1to32}
+0x62,0x45,0x7e,0x58,0x77,0x31
+
+# ATT:   vcvtph2snsz  8128(%rcx), %xmm30
+# INTEL: vcvtph2sns xmm30, zmmword ptr [rcx + 8128]
+0x62,0x65,0x7e,0x48,0x77,0x71,0x7f
+
+# ATT:   vcvtph2sns  -256(%rdx){1to32}, %xmm30
+# INTEL: vcvtph2sns xmm30, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x7e,0x58,0x77,0x72,0x80
+
+# ATT:   vcvtph2uns %xmm29, %xmm30
+# INTEL: vcvtph2uns xmm30, xmm29
+0x62,0x05,0x7e,0x08,0x75,0xf5
+
+# ATT:   vcvtph2uns %ymm29, %xmm30
+# INTEL: vcvtph2uns xmm30, ymm29
+0x62,0x05,0x7e,0x28,0x75,0xf5
+
+# ATT:   vcvtph2uns %zmm29, %xmm30
+# INTEL: vcvtph2uns xmm30, zmm29
+0x62,0x05,0x7e,0x48,0x75,0xf5
+
+# ATT:   vcvtph2unsx  268435456(%rbp,%r14,8), %xmm30
+# INTEL: vcvtph2uns xmm30, xmmword ptr [rbp + 8*r14 + 268435456]
+0x62,0x25,0x7e,0x08,0x75,0xb4,0xf5,0x00,0x00,0x00,0x10
+
+# ATT:   vcvtph2uns  (%r9){1to8}, %xmm30
+# INTEL: vcvtph2uns xmm30, word ptr [r9]{1to8}
+0x62,0x45,0x7e,0x18,0x75,0x31
+
+# ATT:   vcvtph2unsx  2032(%rcx), %xmm30
+# INTEL: vcvtph2uns xmm30, xmmword ptr [rcx + 2032]
+0x62,0x65,0x7e,0x08,0x75,0x71,0x7f
+
+# ATT:   vcvtph2uns  -256(%rdx){1to8}, %xmm30
+# INTEL: vcvtph2uns xmm30, word ptr [rdx - 256]{1to8}
+0x62,0x65,0x7e,0x18,0x75,0x72,0x80
+
+# ATT:   vcvtph2uns  (%r9){1to16}, %xmm30
+# INTEL: vcvtph2uns xmm30, word ptr [r9]{1to16}
+0x62,0x45,0x7e,0x38,0x75,0x31
+
+# ATT:   vcvtph2unsy  4064(%rcx), %xmm30
+# INTEL: vcvtph2uns xmm30, ymmword ptr [rcx + 4064]
+0x62,0x65,0x7e,0x28,0x75,0x71,0x7f
+
+# ATT:   vcvtph2uns  -256(%rdx){1to16}, %xmm30
+# INTEL: vcvtph2uns xmm30, word ptr [rdx - 256]{1to16}
+0x62,0x65,0x7e,0x38,0x75,0x72,0x80
+
+# ATT:   vcvtph2uns  (%r9){1to32}, %xmm30
+# INTEL: vcvtph2uns xmm30, word ptr [r9]{1to32}
+0x62,0x45,0x7e,0x58,0x75,0x31
+
+# ATT:   vcvtph2unsz  8128(%rcx), %xmm30
+# INTEL: vcvtph2uns xmm30, zmmword ptr [rcx + 8128]
+0x62,0x65,0x7e,0x48,0x75,0x71,0x7f
+
+# ATT:   vcvtph2uns  -256(%rdx){1to32}, %xmm30
+# INTEL: vcvtph2uns xmm30, word ptr [rdx - 256]{1to32}
+0x62,0x65,0x7e,0x58,0x75,0x72,0x80
