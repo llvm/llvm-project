@@ -2,6 +2,26 @@
 
 // RUN: fir-opt --split-input-file --fir-to-llvm-ir="target=x86_64-unknown-linux-gnu" --verify-diagnostics %s
 
+// Invalid coordinates must not be flattened into a different valid element.
+fir.global @out_of_bounds_insert : !fir.array<4x3xi32> {
+  %zero = fir.zero_bits !fir.array<4x3xi32>
+  %one = arith.constant 1 : i32
+  // expected-error@+1{{position out of bounds: 5}}
+  %0 = fir.insert_value %zero, %one, [5 : index, 0 : index] : (!fir.array<4x3xi32>, i32) -> !fir.array<4x3xi32>
+  fir.has_value %0 : !fir.array<4x3xi32>
+}
+
+// -----
+
+fir.global @negative_insert : !fir.array<4x3xi32> {
+  %zero = fir.zero_bits !fir.array<4x3xi32>
+  %one = arith.constant 1 : i32
+  // expected-error@+1{{position out of bounds: -1}}
+  %0 = fir.insert_value %zero, %one, [-1 : index, 1 : index] : (!fir.array<4x3xi32>, i32) -> !fir.array<4x3xi32>
+  fir.has_value %0 : !fir.array<4x3xi32>
+}
+
+// -----
 
 // Test `fir.slice` conversion failure because the op has uses.
 
