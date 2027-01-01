@@ -110,3 +110,94 @@ f:
   %d2 = call { float, float, float, float } @llvm.nvvm.mma.sp.ordered.metadata.block.scale.m16n8k128.row.col.mxf4.f32.e2m1.e2m1.f32.ue8m0(i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %b0, i32 %b1, i32 %b2, i32 %b3, float 0.0, float 0.0, float 0.0, float 0.0, i32 %meta, i32 0, i32 %sa, i16 0, i16 0, i32 %sb, i16 0, i16 0)
   ret { float, float, float, float } %d2
 }
+
+define { i32, i32 } @wmma_load(i1 %c, ptr addrspace(3) %p) {
+; CHECK-LABEL: define { i32, i32 } @wmma_load(
+; CHECK-SAME: i1 [[C:%.*]], ptr addrspace(3) [[P:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br i1 [[C]], label %[[T:.*]], label %[[F:.*]]
+; CHECK:       [[COMMON_RET:.*]]:
+; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi { i32, i32 } [ [[D1:%.*]], %[[T]] ], [ [[D2:%.*]], %[[F]] ]
+; CHECK-NEXT:    ret { i32, i32 } [[COMMON_RET_OP]]
+; CHECK:       [[T]]:
+; CHECK-NEXT:    [[D1]] = call { i32, i32 } @llvm.nvvm.wmma.m16n16k16.load.a.row.stride.s8.p3(ptr addrspace(3) [[P]], i32 16)
+; CHECK-NEXT:    br label %[[COMMON_RET]]
+; CHECK:       [[F]]:
+; CHECK-NEXT:    [[D2]] = call { i32, i32 } @llvm.nvvm.wmma.m16n16k16.load.a.row.stride.s8.p3(ptr addrspace(3) [[P]], i32 16)
+; CHECK-NEXT:    br label %[[COMMON_RET]]
+;
+entry:
+  br i1 %c, label %t, label %f
+
+t:
+  %d1 = call { i32, i32 } @llvm.nvvm.wmma.m16n16k16.load.a.row.stride.s8.p3(ptr addrspace(3) %p, i32 16)
+  ret { i32, i32 } %d1
+
+f:
+  %d2 = call { i32, i32 } @llvm.nvvm.wmma.m16n16k16.load.a.row.stride.s8.p3(ptr addrspace(3) %p, i32 16)
+  ret { i32, i32 } %d2
+}
+
+define void @wmma_store(i1 %c, ptr addrspace(3) %p, i32 %d) {
+; CHECK-LABEL: define void @wmma_store(
+; CHECK-SAME: i1 [[C:%.*]], ptr addrspace(3) [[P:%.*]], i32 [[D:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br i1 [[C]], label %[[T:.*]], label %[[F:.*]]
+; CHECK:       [[COMMON_RET:.*]]:
+; CHECK-NEXT:    ret void
+; CHECK:       [[T]]:
+; CHECK-NEXT:    call void @llvm.nvvm.wmma.m16n16k16.store.d.row.stride.s32.p3(ptr addrspace(3) [[P]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 16)
+; CHECK-NEXT:    br label %[[COMMON_RET]]
+; CHECK:       [[F]]:
+; CHECK-NEXT:    call void @llvm.nvvm.wmma.m16n16k16.store.d.row.stride.s32.p3(ptr addrspace(3) [[P]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 16)
+; CHECK-NEXT:    br label %[[COMMON_RET]]
+;
+entry:
+  br i1 %c, label %t, label %f
+
+t:
+  call void @llvm.nvvm.wmma.m16n16k16.store.d.row.stride.s32.p3(ptr addrspace(3) %p, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 16)
+  ret void
+
+f:
+  call void @llvm.nvvm.wmma.m16n16k16.store.d.row.stride.s32.p3(ptr addrspace(3) %p, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 16)
+  ret void
+}
+
+; The store would be duplicated into the arms of a combined branch, and then be
+; executed by a part of the warp at a time.
+define void @wmma_store_between_branches(i1 %c, ptr addrspace(3) %p, ptr addrspace(3) %q, i32 %d) {
+; CHECK-LABEL: define void @wmma_store_between_branches(
+; CHECK-SAME: i1 [[C:%.*]], ptr addrspace(3) [[P:%.*]], ptr addrspace(3) [[Q:%.*]], i32 [[D:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br i1 [[C]], label %[[T1:.*]], label %[[M:.*]]
+; CHECK:       [[T1]]:
+; CHECK-NEXT:    store volatile i32 1, ptr addrspace(3) [[Q]], align 4
+; CHECK-NEXT:    br label %[[M]]
+; CHECK:       [[M]]:
+; CHECK-NEXT:    call void @llvm.nvvm.wmma.m16n16k16.store.d.row.stride.s32.p3(ptr addrspace(3) [[P]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 [[D]], i32 16)
+; CHECK-NEXT:    br i1 [[C]], label %[[T2:.*]], label %[[EXIT:.*]]
+; CHECK:       [[T2]]:
+; CHECK-NEXT:    store volatile i32 2, ptr addrspace(3) [[Q]], align 4
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %c, label %t1, label %m
+
+t1:
+  store volatile i32 1, ptr addrspace(3) %q
+  br label %m
+
+m:
+  call void @llvm.nvvm.wmma.m16n16k16.store.d.row.stride.s32.p3(ptr addrspace(3) %p, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 %d, i32 16)
+  br i1 %c, label %t2, label %exit
+
+t2:
+  store volatile i32 2, ptr addrspace(3) %q
+  br label %exit
+
+exit:
+  ret void
+}
