@@ -21,6 +21,7 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 
 #define GEN_PASS_DEF_RAISESCFTOAFFINEPASS
@@ -29,7 +30,6 @@
 using namespace mlir;
 
 namespace {
-
 //===----------------------------------------------------------------------===//
 // SCFToAffinePass
 //===----------------------------------------------------------------------===//
@@ -112,12 +112,46 @@ static bool areValidAffineMapOperands(AffineMap map, ValueRange operands,
          });
 }
 
+/// Returns true if raising `op` to `affine.for` would cause its induction
+/// variable (directly or through dim-preserving affine index ops) to be used in
+/// a symbol position where a dimensional operand is disallowed.
+static bool hasIVUsedAsAffineSymbol(scf::ForOp op, Region *scope) {
+  SmallVector<Value> worklist = {op.getInductionVar()};
+  SmallPtrSet<Value, 8> visited = {op.getInductionVar()};
+  while (!worklist.empty()) {
+    Value val = worklist.pop_back_val();
+    for (OpOperand &use : val.getUses()) {
+      Operation *user = use.getOwner();
+      if (auto applyOp = dyn_cast<affine::AffineApplyOp>(user)) {
+        // A dim operand cannot be used as a symbol in the same AffineScope.
+        bool isSymbol =
+            use.getOperandNumber() >= applyOp.getAffineMap().getNumDims();
+        if (isSymbol && affine::getAffineScope(applyOp) == scope)
+          return true;
+      }
+
+      // Propagate through ops whose results may become valid dimensions in
+      // `affine::isValidDim` once their operands become valid dimensions.
+      if (isa<affine::AffineApplyOp, affine::AffineDelinearizeIndexOp,
+              affine::AffineLinearizeIndexOp>(user)) {
+        for (Value res : user->getResults())
+          if (visited.insert(res).second)
+            worklist.push_back(res);
+      }
+    }
+  }
+  return false;
+}
+
 bool indexBoundsRaisable(scf::ForOp op) {
   Value lb = op.getLowerBound();
   Value ub = op.getUpperBound();
   IntegerAttr constAttr;
   Region *scope = affine::getAffineScope(op);
   if (!scope)
+    return false;
+
+  if (hasIVUsedAsAffineSymbol(op, scope))
     return false;
 
   // The asymmetry between lb and ub comes from the fact that the step
@@ -374,7 +408,6 @@ void SCFToAffinePass::runOnOperation() {
 
   (void)applyPatternsGreedily(getOperation(), std::move(patterns));
 }
-
 } // namespace
 
 //===----------------------------------------------------------------------===//

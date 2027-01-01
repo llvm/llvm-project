@@ -368,3 +368,60 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
     return
   }
 }
+
+// -----
+
+// CHECK-LABEL: @apply_symbol_iv_not_raised
+// CHECK:         scf.for %[[I:.*]] = %{{.*}} to %{{.*}} step %{{.*}} {
+// CHECK:           affine.apply
+// CHECK:           affine.apply
+// CHECK-NOT:     affine.for
+
+func.func @apply_symbol_iv_not_raised(%n: index, %out: memref<?xindex>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  scf.for %i = %c0 to %n step %c1 {
+    %a = affine.apply affine_map<(d0) -> (d0 + 1)>(%i)
+    %val = affine.apply affine_map<(d0)[s0] -> (d0 * s0)>(%i)[%a]
+    memref.store %val, %out[%i] : memref<?xindex>
+  }
+  return
+}
+
+// -----
+
+// CHECK-LABEL: @delinearize_symbol_iv_not_raised
+// CHECK:         scf.for %[[I:.*]] = %{{.*}} to %{{.*}} step %{{.*}} {
+// CHECK:           affine.delinearize_index
+// CHECK:           affine.apply
+// CHECK-NOT:     affine.for
+
+func.func @delinearize_symbol_iv_not_raised(%n: index, %out: memref<?xindex>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  scf.for %i = %c0 to %n step %c1 {
+    %r, %c = affine.delinearize_index %i into (4, 4) : index, index
+    %val = affine.apply affine_map<(d0)[s0] -> (d0 * s0)>(%r)[%c]
+    memref.store %val, %out[%i] : memref<?xindex>
+  }
+  return
+}
+
+// -----
+
+// CHECK-LABEL: @linearize_symbol_iv_not_raised
+// CHECK:         scf.for %[[I:.*]] = %{{.*}} to %{{.*}} step %{{.*}} {
+// CHECK:           affine.linearize_index
+// CHECK:           affine.apply
+// CHECK-NOT:     affine.for
+
+func.func @linearize_symbol_iv_not_raised(%n: index, %out: memref<?xindex>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  scf.for %i = %c0 to %n step %c1 {
+    %idx = affine.linearize_index [%i, %c0] by (4, 4) : index
+    %val = affine.apply affine_map<(d0)[s0] -> (d0 * s0)>(%i)[%idx]
+    memref.store %val, %out[%i] : memref<?xindex>
+  }
+  return
+}
