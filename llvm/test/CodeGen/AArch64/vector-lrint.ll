@@ -805,8 +805,7 @@ declare <32 x iXLen> @llvm.lrint.v32iXLen.v32f16(<32 x half>)
 define <1 x iXLen> @lrint_v1f32(<1 x float> %x) nounwind {
 ; CHECK-i32-SD-LABEL: lrint_v1f32:
 ; CHECK-i32-SD:       // %bb.0:
-; CHECK-i32-SD-NEXT:    frintx v0.2s, v0.2s
-; CHECK-i32-SD-NEXT:    fcvtzs v0.2s, v0.2s
+; CHECK-i32-SD-NEXT:    fcvtns v0.2s, v0.2s
 ; CHECK-i32-SD-NEXT:    ret
 ;
 ; CHECK-i64-SD-LABEL: lrint_v1f32:
@@ -834,8 +833,7 @@ declare <1 x iXLen> @llvm.lrint.v1iXLen.v1f32(<1 x float>)
 define <2 x iXLen> @lrint_v2f32(<2 x float> %x) nounwind {
 ; CHECK-i32-LABEL: lrint_v2f32:
 ; CHECK-i32:       // %bb.0:
-; CHECK-i32-NEXT:    frintx v0.2s, v0.2s
-; CHECK-i32-NEXT:    fcvtzs v0.2s, v0.2s
+; CHECK-i32-NEXT:    fcvtns v0.2s, v0.2s
 ; CHECK-i32-NEXT:    ret
 ;
 ; CHECK-i64-LABEL: lrint_v2f32:
@@ -852,8 +850,7 @@ declare <2 x iXLen> @llvm.lrint.v2iXLen.v2f32(<2 x float>)
 define <4 x iXLen> @lrint_v4f32(<4 x float> %x) nounwind {
 ; CHECK-i32-LABEL: lrint_v4f32:
 ; CHECK-i32:       // %bb.0:
-; CHECK-i32-NEXT:    frintx v0.4s, v0.4s
-; CHECK-i32-NEXT:    fcvtzs v0.4s, v0.4s
+; CHECK-i32-NEXT:    fcvtns v0.4s, v0.4s
 ; CHECK-i32-NEXT:    ret
 ;
 ; CHECK-i64-SD-LABEL: lrint_v4f32:
@@ -883,10 +880,8 @@ declare <4 x iXLen> @llvm.lrint.v4iXLen.v4f32(<4 x float>)
 define <8 x iXLen> @lrint_v8f32(<8 x float> %x) nounwind {
 ; CHECK-i32-LABEL: lrint_v8f32:
 ; CHECK-i32:       // %bb.0:
-; CHECK-i32-NEXT:    frintx v0.4s, v0.4s
-; CHECK-i32-NEXT:    frintx v1.4s, v1.4s
-; CHECK-i32-NEXT:    fcvtzs v0.4s, v0.4s
-; CHECK-i32-NEXT:    fcvtzs v1.4s, v1.4s
+; CHECK-i32-NEXT:    fcvtns v0.4s, v0.4s
+; CHECK-i32-NEXT:    fcvtns v1.4s, v1.4s
 ; CHECK-i32-NEXT:    ret
 ;
 ; CHECK-i64-SD-LABEL: lrint_v8f32:
@@ -928,14 +923,10 @@ declare <8 x iXLen> @llvm.lrint.v8iXLen.v8f32(<8 x float>)
 define <16 x iXLen> @lrint_v16f32(<16 x float> %x) nounwind {
 ; CHECK-i32-LABEL: lrint_v16f32:
 ; CHECK-i32:       // %bb.0:
-; CHECK-i32-NEXT:    frintx v0.4s, v0.4s
-; CHECK-i32-NEXT:    frintx v1.4s, v1.4s
-; CHECK-i32-NEXT:    frintx v2.4s, v2.4s
-; CHECK-i32-NEXT:    frintx v3.4s, v3.4s
-; CHECK-i32-NEXT:    fcvtzs v0.4s, v0.4s
-; CHECK-i32-NEXT:    fcvtzs v1.4s, v1.4s
-; CHECK-i32-NEXT:    fcvtzs v2.4s, v2.4s
-; CHECK-i32-NEXT:    fcvtzs v3.4s, v3.4s
+; CHECK-i32-NEXT:    fcvtns v0.4s, v0.4s
+; CHECK-i32-NEXT:    fcvtns v1.4s, v1.4s
+; CHECK-i32-NEXT:    fcvtns v2.4s, v2.4s
+; CHECK-i32-NEXT:    fcvtns v3.4s, v3.4s
 ; CHECK-i32-NEXT:    ret
 ;
 ; CHECK-i64-SD-LABEL: lrint_v16f32:
@@ -1001,22 +992,14 @@ declare <16 x iXLen> @llvm.lrint.v16iXLen.v16f32(<16 x float>)
 define <32 x iXLen> @lrint_v32f32(<32 x float> %x) nounwind {
 ; CHECK-i32-LABEL: lrint_v32f32:
 ; CHECK-i32:       // %bb.0:
-; CHECK-i32-NEXT:    frintx v0.4s, v0.4s
-; CHECK-i32-NEXT:    frintx v1.4s, v1.4s
-; CHECK-i32-NEXT:    frintx v2.4s, v2.4s
-; CHECK-i32-NEXT:    frintx v3.4s, v3.4s
-; CHECK-i32-NEXT:    frintx v4.4s, v4.4s
-; CHECK-i32-NEXT:    frintx v5.4s, v5.4s
-; CHECK-i32-NEXT:    frintx v6.4s, v6.4s
-; CHECK-i32-NEXT:    frintx v7.4s, v7.4s
-; CHECK-i32-NEXT:    fcvtzs v0.4s, v0.4s
-; CHECK-i32-NEXT:    fcvtzs v1.4s, v1.4s
-; CHECK-i32-NEXT:    fcvtzs v2.4s, v2.4s
-; CHECK-i32-NEXT:    fcvtzs v3.4s, v3.4s
-; CHECK-i32-NEXT:    fcvtzs v4.4s, v4.4s
-; CHECK-i32-NEXT:    fcvtzs v5.4s, v5.4s
-; CHECK-i32-NEXT:    fcvtzs v6.4s, v6.4s
-; CHECK-i32-NEXT:    fcvtzs v7.4s, v7.4s
+; CHECK-i32-NEXT:    fcvtns v0.4s, v0.4s
+; CHECK-i32-NEXT:    fcvtns v1.4s, v1.4s
+; CHECK-i32-NEXT:    fcvtns v2.4s, v2.4s
+; CHECK-i32-NEXT:    fcvtns v3.4s, v3.4s
+; CHECK-i32-NEXT:    fcvtns v4.4s, v4.4s
+; CHECK-i32-NEXT:    fcvtns v5.4s, v5.4s
+; CHECK-i32-NEXT:    fcvtns v6.4s, v6.4s
+; CHECK-i32-NEXT:    fcvtns v7.4s, v7.4s
 ; CHECK-i32-NEXT:    ret
 ;
 ; CHECK-i64-SD-LABEL: lrint_v32f32:
@@ -1162,15 +1145,13 @@ declare <1 x iXLen> @llvm.lrint.v1iXLen.v1f64(<1 x double>)
 define <2 x iXLen> @lrint_v2f64(<2 x double> %x) nounwind {
 ; CHECK-i32-LABEL: lrint_v2f64:
 ; CHECK-i32:       // %bb.0:
-; CHECK-i32-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i32-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-i32-NEXT:    fcvtns v0.2d, v0.2d
 ; CHECK-i32-NEXT:    xtn v0.2s, v0.2d
 ; CHECK-i32-NEXT:    ret
 ;
 ; CHECK-i64-LABEL: lrint_v2f64:
 ; CHECK-i64:       // %bb.0:
-; CHECK-i64-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i64-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-i64-NEXT:    fcvtns v0.2d, v0.2d
 ; CHECK-i64-NEXT:    ret
   %a = call <2 x iXLen> @llvm.lrint.v2iXLen.v2f64(<2 x double> %x)
   ret <2 x iXLen> %a
@@ -1180,27 +1161,21 @@ declare <2 x iXLen> @llvm.lrint.v2iXLen.v2f64(<2 x double>)
 define <4 x iXLen> @lrint_v4f64(<4 x double> %x) nounwind {
 ; CHECK-i32-SD-LABEL: lrint_v4f64:
 ; CHECK-i32-SD:       // %bb.0:
-; CHECK-i32-SD-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i32-SD-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-i32-SD-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i32-SD-NEXT:    fcvtns v0.2d, v0.2d
 ; CHECK-i32-SD-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
 ; CHECK-i32-SD-NEXT:    ret
 ;
 ; CHECK-i64-LABEL: lrint_v4f64:
 ; CHECK-i64:       // %bb.0:
-; CHECK-i64-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i64-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i64-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i64-NEXT:    fcvtzs v1.2d, v1.2d
+; CHECK-i64-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i64-NEXT:    fcvtns v1.2d, v1.2d
 ; CHECK-i64-NEXT:    ret
 ;
 ; CHECK-i32-GI-LABEL: lrint_v4f64:
 ; CHECK-i32-GI:       // %bb.0:
-; CHECK-i32-GI-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i32-GI-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v1.2d, v1.2d
+; CHECK-i32-GI-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i32-GI-NEXT:    fcvtns v1.2d, v1.2d
 ; CHECK-i32-GI-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
 ; CHECK-i32-GI-NEXT:    ret
   %a = call <4 x iXLen> @llvm.lrint.v4iXLen.v4f64(<4 x double> %x)
@@ -1211,40 +1186,28 @@ declare <4 x iXLen> @llvm.lrint.v4iXLen.v4f64(<4 x double>)
 define <8 x iXLen> @lrint_v8f64(<8 x double> %x) nounwind {
 ; CHECK-i32-SD-LABEL: lrint_v8f64:
 ; CHECK-i32-SD:       // %bb.0:
-; CHECK-i32-SD-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i32-SD-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i32-SD-NEXT:    frintx v3.2d, v3.2d
-; CHECK-i32-SD-NEXT:    frintx v2.2d, v2.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v3.2d, v3.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v2.2d, v2.2d
+; CHECK-i32-SD-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i32-SD-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i32-SD-NEXT:    fcvtns v3.2d, v3.2d
+; CHECK-i32-SD-NEXT:    fcvtns v2.2d, v2.2d
 ; CHECK-i32-SD-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
 ; CHECK-i32-SD-NEXT:    uzp1 v1.4s, v2.4s, v3.4s
 ; CHECK-i32-SD-NEXT:    ret
 ;
 ; CHECK-i64-LABEL: lrint_v8f64:
 ; CHECK-i64:       // %bb.0:
-; CHECK-i64-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i64-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i64-NEXT:    frintx v2.2d, v2.2d
-; CHECK-i64-NEXT:    frintx v3.2d, v3.2d
-; CHECK-i64-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i64-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i64-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i64-NEXT:    fcvtzs v3.2d, v3.2d
+; CHECK-i64-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i64-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i64-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i64-NEXT:    fcvtns v3.2d, v3.2d
 ; CHECK-i64-NEXT:    ret
 ;
 ; CHECK-i32-GI-LABEL: lrint_v8f64:
 ; CHECK-i32-GI:       // %bb.0:
-; CHECK-i32-GI-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i32-GI-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i32-GI-NEXT:    frintx v2.2d, v2.2d
-; CHECK-i32-GI-NEXT:    frintx v3.2d, v3.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v3.2d, v3.2d
+; CHECK-i32-GI-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i32-GI-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i32-GI-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i32-GI-NEXT:    fcvtns v3.2d, v3.2d
 ; CHECK-i32-GI-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
 ; CHECK-i32-GI-NEXT:    uzp1 v1.4s, v2.4s, v3.4s
 ; CHECK-i32-GI-NEXT:    ret
@@ -1256,22 +1219,14 @@ declare <8 x iXLen> @llvm.lrint.v8iXLen.v8f64(<8 x double>)
 define <16 x iXLen> @lrint_v16f64(<16 x double> %x) nounwind {
 ; CHECK-i32-SD-LABEL: lrint_v16f64:
 ; CHECK-i32-SD:       // %bb.0:
-; CHECK-i32-SD-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i32-SD-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i32-SD-NEXT:    frintx v3.2d, v3.2d
-; CHECK-i32-SD-NEXT:    frintx v2.2d, v2.2d
-; CHECK-i32-SD-NEXT:    frintx v5.2d, v5.2d
-; CHECK-i32-SD-NEXT:    frintx v4.2d, v4.2d
-; CHECK-i32-SD-NEXT:    frintx v7.2d, v7.2d
-; CHECK-i32-SD-NEXT:    frintx v6.2d, v6.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v3.2d, v3.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v5.2d, v5.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v4.2d, v4.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v7.2d, v7.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v6.2d, v6.2d
+; CHECK-i32-SD-NEXT:    fcvtns v3.2d, v3.2d
+; CHECK-i32-SD-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i32-SD-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i32-SD-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i32-SD-NEXT:    fcvtns v5.2d, v5.2d
+; CHECK-i32-SD-NEXT:    fcvtns v4.2d, v4.2d
+; CHECK-i32-SD-NEXT:    fcvtns v7.2d, v7.2d
+; CHECK-i32-SD-NEXT:    fcvtns v6.2d, v6.2d
 ; CHECK-i32-SD-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
 ; CHECK-i32-SD-NEXT:    uzp1 v1.4s, v2.4s, v3.4s
 ; CHECK-i32-SD-NEXT:    uzp1 v2.4s, v4.4s, v5.4s
@@ -1280,42 +1235,26 @@ define <16 x iXLen> @lrint_v16f64(<16 x double> %x) nounwind {
 ;
 ; CHECK-i64-LABEL: lrint_v16f64:
 ; CHECK-i64:       // %bb.0:
-; CHECK-i64-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i64-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i64-NEXT:    frintx v2.2d, v2.2d
-; CHECK-i64-NEXT:    frintx v3.2d, v3.2d
-; CHECK-i64-NEXT:    frintx v4.2d, v4.2d
-; CHECK-i64-NEXT:    frintx v5.2d, v5.2d
-; CHECK-i64-NEXT:    frintx v6.2d, v6.2d
-; CHECK-i64-NEXT:    frintx v7.2d, v7.2d
-; CHECK-i64-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i64-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i64-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i64-NEXT:    fcvtzs v3.2d, v3.2d
-; CHECK-i64-NEXT:    fcvtzs v4.2d, v4.2d
-; CHECK-i64-NEXT:    fcvtzs v5.2d, v5.2d
-; CHECK-i64-NEXT:    fcvtzs v6.2d, v6.2d
-; CHECK-i64-NEXT:    fcvtzs v7.2d, v7.2d
+; CHECK-i64-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i64-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i64-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i64-NEXT:    fcvtns v3.2d, v3.2d
+; CHECK-i64-NEXT:    fcvtns v4.2d, v4.2d
+; CHECK-i64-NEXT:    fcvtns v5.2d, v5.2d
+; CHECK-i64-NEXT:    fcvtns v6.2d, v6.2d
+; CHECK-i64-NEXT:    fcvtns v7.2d, v7.2d
 ; CHECK-i64-NEXT:    ret
 ;
 ; CHECK-i32-GI-LABEL: lrint_v16f64:
 ; CHECK-i32-GI:       // %bb.0:
-; CHECK-i32-GI-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i32-GI-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i32-GI-NEXT:    frintx v2.2d, v2.2d
-; CHECK-i32-GI-NEXT:    frintx v3.2d, v3.2d
-; CHECK-i32-GI-NEXT:    frintx v4.2d, v4.2d
-; CHECK-i32-GI-NEXT:    frintx v5.2d, v5.2d
-; CHECK-i32-GI-NEXT:    frintx v6.2d, v6.2d
-; CHECK-i32-GI-NEXT:    frintx v7.2d, v7.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v3.2d, v3.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v4.2d, v4.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v5.2d, v5.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v6.2d, v6.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v7.2d, v7.2d
+; CHECK-i32-GI-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i32-GI-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i32-GI-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i32-GI-NEXT:    fcvtns v3.2d, v3.2d
+; CHECK-i32-GI-NEXT:    fcvtns v4.2d, v4.2d
+; CHECK-i32-GI-NEXT:    fcvtns v5.2d, v5.2d
+; CHECK-i32-GI-NEXT:    fcvtns v6.2d, v6.2d
+; CHECK-i32-GI-NEXT:    fcvtns v7.2d, v7.2d
 ; CHECK-i32-GI-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
 ; CHECK-i32-GI-NEXT:    uzp1 v1.4s, v2.4s, v3.4s
 ; CHECK-i32-GI-NEXT:    uzp1 v2.4s, v4.4s, v5.4s
@@ -1330,47 +1269,31 @@ define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-i32-SD-LABEL: lrint_v32f64:
 ; CHECK-i32-SD:       // %bb.0:
 ; CHECK-i32-SD-NEXT:    ldp q16, q17, [sp, #96]
-; CHECK-i32-SD-NEXT:    frintx v3.2d, v3.2d
+; CHECK-i32-SD-NEXT:    fcvtns v1.2d, v1.2d
 ; CHECK-i32-SD-NEXT:    ldp q18, q19, [sp, #64]
-; CHECK-i32-SD-NEXT:    frintx v1.2d, v1.2d
+; CHECK-i32-SD-NEXT:    fcvtns v0.2d, v0.2d
 ; CHECK-i32-SD-NEXT:    ldp q20, q21, [sp, #32]
-; CHECK-i32-SD-NEXT:    frintx v0.2d, v0.2d
+; CHECK-i32-SD-NEXT:    fcvtns v3.2d, v3.2d
 ; CHECK-i32-SD-NEXT:    ldp q22, q23, [sp]
-; CHECK-i32-SD-NEXT:    frintx v2.2d, v2.2d
-; CHECK-i32-SD-NEXT:    frintx v5.2d, v5.2d
-; CHECK-i32-SD-NEXT:    frintx v4.2d, v4.2d
-; CHECK-i32-SD-NEXT:    frintx v7.2d, v7.2d
-; CHECK-i32-SD-NEXT:    frintx v6.2d, v6.2d
-; CHECK-i32-SD-NEXT:    frintx v21.2d, v21.2d
-; CHECK-i32-SD-NEXT:    frintx v20.2d, v20.2d
-; CHECK-i32-SD-NEXT:    frintx v23.2d, v23.2d
-; CHECK-i32-SD-NEXT:    frintx v22.2d, v22.2d
-; CHECK-i32-SD-NEXT:    frintx v19.2d, v19.2d
-; CHECK-i32-SD-NEXT:    frintx v18.2d, v18.2d
-; CHECK-i32-SD-NEXT:    frintx v17.2d, v17.2d
-; CHECK-i32-SD-NEXT:    frintx v16.2d, v16.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v3.2d, v3.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v5.2d, v5.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v4.2d, v4.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v7.2d, v7.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v6.2d, v6.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v23.2d, v23.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v22.2d, v22.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v21.2d, v21.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v20.2d, v20.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v19.2d, v19.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v18.2d, v18.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v17.2d, v17.2d
-; CHECK-i32-SD-NEXT:    fcvtzs v16.2d, v16.2d
+; CHECK-i32-SD-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i32-SD-NEXT:    fcvtns v5.2d, v5.2d
+; CHECK-i32-SD-NEXT:    fcvtns v4.2d, v4.2d
+; CHECK-i32-SD-NEXT:    fcvtns v7.2d, v7.2d
+; CHECK-i32-SD-NEXT:    fcvtns v6.2d, v6.2d
+; CHECK-i32-SD-NEXT:    fcvtns v21.2d, v21.2d
+; CHECK-i32-SD-NEXT:    fcvtns v20.2d, v20.2d
+; CHECK-i32-SD-NEXT:    fcvtns v23.2d, v23.2d
+; CHECK-i32-SD-NEXT:    fcvtns v22.2d, v22.2d
+; CHECK-i32-SD-NEXT:    fcvtns v19.2d, v19.2d
+; CHECK-i32-SD-NEXT:    fcvtns v18.2d, v18.2d
+; CHECK-i32-SD-NEXT:    fcvtns v17.2d, v17.2d
+; CHECK-i32-SD-NEXT:    fcvtns v16.2d, v16.2d
 ; CHECK-i32-SD-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
 ; CHECK-i32-SD-NEXT:    uzp1 v1.4s, v2.4s, v3.4s
 ; CHECK-i32-SD-NEXT:    uzp1 v2.4s, v4.4s, v5.4s
 ; CHECK-i32-SD-NEXT:    uzp1 v3.4s, v6.4s, v7.4s
-; CHECK-i32-SD-NEXT:    uzp1 v4.4s, v22.4s, v23.4s
 ; CHECK-i32-SD-NEXT:    uzp1 v5.4s, v20.4s, v21.4s
+; CHECK-i32-SD-NEXT:    uzp1 v4.4s, v22.4s, v23.4s
 ; CHECK-i32-SD-NEXT:    uzp1 v6.4s, v18.4s, v19.4s
 ; CHECK-i32-SD-NEXT:    uzp1 v7.4s, v16.4s, v17.4s
 ; CHECK-i32-SD-NEXT:    ret
@@ -1378,89 +1301,58 @@ define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-i64-SD-LABEL: lrint_v32f64:
 ; CHECK-i64-SD:       // %bb.0:
 ; CHECK-i64-SD-NEXT:    ldp q17, q16, [sp, #96]
-; CHECK-i64-SD-NEXT:    frintx v7.2d, v7.2d
+; CHECK-i64-SD-NEXT:    fcvtns v7.2d, v7.2d
 ; CHECK-i64-SD-NEXT:    ldp q19, q18, [sp, #64]
-; CHECK-i64-SD-NEXT:    frintx v6.2d, v6.2d
+; CHECK-i64-SD-NEXT:    fcvtns v6.2d, v6.2d
 ; CHECK-i64-SD-NEXT:    ldp q21, q20, [sp, #32]
-; CHECK-i64-SD-NEXT:    frintx v5.2d, v5.2d
-; CHECK-i64-SD-NEXT:    frintx v16.2d, v16.2d
-; CHECK-i64-SD-NEXT:    frintx v17.2d, v17.2d
-; CHECK-i64-SD-NEXT:    frintx v4.2d, v4.2d
-; CHECK-i64-SD-NEXT:    frintx v18.2d, v18.2d
-; CHECK-i64-SD-NEXT:    frintx v19.2d, v19.2d
-; CHECK-i64-SD-NEXT:    frintx v3.2d, v3.2d
-; CHECK-i64-SD-NEXT:    ldp q23, q22, [sp]
-; CHECK-i64-SD-NEXT:    frintx v20.2d, v20.2d
-; CHECK-i64-SD-NEXT:    frintx v21.2d, v21.2d
-; CHECK-i64-SD-NEXT:    frintx v2.2d, v2.2d
-; CHECK-i64-SD-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v16.2d, v16.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v17.2d, v17.2d
-; CHECK-i64-SD-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i64-SD-NEXT:    frintx v22.2d, v22.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v18.2d, v18.2d
-; CHECK-i64-SD-NEXT:    frintx v23.2d, v23.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v19.2d, v19.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v20.2d, v20.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v7.2d, v7.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v6.2d, v6.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v5.2d, v5.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v4.2d, v4.2d
-; CHECK-i64-SD-NEXT:    stp q17, q16, [x8, #224]
-; CHECK-i64-SD-NEXT:    fcvtzs v16.2d, v21.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v3.2d, v3.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v17.2d, v22.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i64-SD-NEXT:    stp q19, q18, [x8, #192]
-; CHECK-i64-SD-NEXT:    fcvtzs v18.2d, v23.2d
-; CHECK-i64-SD-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i64-SD-NEXT:    stp q4, q5, [x8, #64]
-; CHECK-i64-SD-NEXT:    stp q6, q7, [x8, #96]
-; CHECK-i64-SD-NEXT:    stp q2, q3, [x8, #32]
-; CHECK-i64-SD-NEXT:    stp q0, q1, [x8]
-; CHECK-i64-SD-NEXT:    stp q18, q17, [x8, #128]
-; CHECK-i64-SD-NEXT:    stp q16, q20, [x8, #160]
+; CHECK-i64-SD-NEXT:    fcvtns v5.2d, v5.2d
+; CHECK-i64-SD-NEXT:    fcvtns v16.2d, v16.2d
+; CHECK-i64-SD-NEXT:    fcvtns v17.2d, v17.2d
+; CHECK-i64-SD-NEXT:    fcvtns v4.2d, v4.2d
+; CHECK-i64-SD-NEXT:    fcvtns v18.2d, v18.2d
+; CHECK-i64-SD-NEXT:    fcvtns v19.2d, v19.2d
+; CHECK-i64-SD-NEXT:    fcvtns v3.2d, v3.2d
+; CHECK-i64-SD-NEXT:    fcvtns v20.2d, v20.2d
+; CHECK-i64-SD-NEXT:    fcvtns v21.2d, v21.2d
+; CHECK-i64-SD-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i64-SD-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i64-SD-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i64-SD-NEXT:    stp q5, q6, [x8, #80]
+; CHECK-i64-SD-NEXT:    str q16, [x8, #240]
+; CHECK-i64-SD-NEXT:    ldp q22, q16, [sp]
+; CHECK-i64-SD-NEXT:    stp q3, q4, [x8, #48]
+; CHECK-i64-SD-NEXT:    stp q20, q19, [x8, #176]
+; CHECK-i64-SD-NEXT:    fcvtns v16.2d, v16.2d
+; CHECK-i64-SD-NEXT:    stp q1, q2, [x8, #16]
+; CHECK-i64-SD-NEXT:    stp q18, q17, [x8, #208]
+; CHECK-i64-SD-NEXT:    fcvtns v17.2d, v22.2d
+; CHECK-i64-SD-NEXT:    str q0, [x8]
+; CHECK-i64-SD-NEXT:    stp q16, q21, [x8, #144]
+; CHECK-i64-SD-NEXT:    stp q7, q17, [x8, #112]
 ; CHECK-i64-SD-NEXT:    ret
 ;
 ; CHECK-i32-GI-LABEL: lrint_v32f64:
 ; CHECK-i32-GI:       // %bb.0:
 ; CHECK-i32-GI-NEXT:    ldp q16, q17, [sp]
-; CHECK-i32-GI-NEXT:    frintx v0.2d, v0.2d
+; CHECK-i32-GI-NEXT:    fcvtns v0.2d, v0.2d
 ; CHECK-i32-GI-NEXT:    ldp q18, q19, [sp, #32]
-; CHECK-i32-GI-NEXT:    frintx v1.2d, v1.2d
+; CHECK-i32-GI-NEXT:    fcvtns v1.2d, v1.2d
 ; CHECK-i32-GI-NEXT:    ldp q20, q21, [sp, #64]
-; CHECK-i32-GI-NEXT:    frintx v2.2d, v2.2d
+; CHECK-i32-GI-NEXT:    fcvtns v2.2d, v2.2d
 ; CHECK-i32-GI-NEXT:    ldp q22, q23, [sp, #96]
-; CHECK-i32-GI-NEXT:    frintx v3.2d, v3.2d
-; CHECK-i32-GI-NEXT:    frintx v4.2d, v4.2d
-; CHECK-i32-GI-NEXT:    frintx v5.2d, v5.2d
-; CHECK-i32-GI-NEXT:    frintx v6.2d, v6.2d
-; CHECK-i32-GI-NEXT:    frintx v7.2d, v7.2d
-; CHECK-i32-GI-NEXT:    frintx v16.2d, v16.2d
-; CHECK-i32-GI-NEXT:    frintx v17.2d, v17.2d
-; CHECK-i32-GI-NEXT:    frintx v18.2d, v18.2d
-; CHECK-i32-GI-NEXT:    frintx v19.2d, v19.2d
-; CHECK-i32-GI-NEXT:    frintx v20.2d, v20.2d
-; CHECK-i32-GI-NEXT:    frintx v21.2d, v21.2d
-; CHECK-i32-GI-NEXT:    frintx v22.2d, v22.2d
-; CHECK-i32-GI-NEXT:    frintx v23.2d, v23.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v3.2d, v3.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v4.2d, v4.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v5.2d, v5.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v6.2d, v6.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v7.2d, v7.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v16.2d, v16.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v17.2d, v17.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v18.2d, v18.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v19.2d, v19.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v20.2d, v20.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v21.2d, v21.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v22.2d, v22.2d
-; CHECK-i32-GI-NEXT:    fcvtzs v23.2d, v23.2d
+; CHECK-i32-GI-NEXT:    fcvtns v3.2d, v3.2d
+; CHECK-i32-GI-NEXT:    fcvtns v4.2d, v4.2d
+; CHECK-i32-GI-NEXT:    fcvtns v5.2d, v5.2d
+; CHECK-i32-GI-NEXT:    fcvtns v6.2d, v6.2d
+; CHECK-i32-GI-NEXT:    fcvtns v7.2d, v7.2d
+; CHECK-i32-GI-NEXT:    fcvtns v16.2d, v16.2d
+; CHECK-i32-GI-NEXT:    fcvtns v17.2d, v17.2d
+; CHECK-i32-GI-NEXT:    fcvtns v18.2d, v18.2d
+; CHECK-i32-GI-NEXT:    fcvtns v19.2d, v19.2d
+; CHECK-i32-GI-NEXT:    fcvtns v20.2d, v20.2d
+; CHECK-i32-GI-NEXT:    fcvtns v21.2d, v21.2d
+; CHECK-i32-GI-NEXT:    fcvtns v22.2d, v22.2d
+; CHECK-i32-GI-NEXT:    fcvtns v23.2d, v23.2d
 ; CHECK-i32-GI-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
 ; CHECK-i32-GI-NEXT:    uzp1 v1.4s, v2.4s, v3.4s
 ; CHECK-i32-GI-NEXT:    uzp1 v2.4s, v4.4s, v5.4s
@@ -1473,50 +1365,35 @@ define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ;
 ; CHECK-i64-GI-LABEL: lrint_v32f64:
 ; CHECK-i64-GI:       // %bb.0:
-; CHECK-i64-GI-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i64-GI-NEXT:    frintx v1.2d, v1.2d
-; CHECK-i64-GI-NEXT:    frintx v2.2d, v2.2d
-; CHECK-i64-GI-NEXT:    frintx v3.2d, v3.2d
-; CHECK-i64-GI-NEXT:    ldp q16, q17, [sp]
-; CHECK-i64-GI-NEXT:    frintx v4.2d, v4.2d
-; CHECK-i64-GI-NEXT:    frintx v5.2d, v5.2d
-; CHECK-i64-GI-NEXT:    frintx v6.2d, v6.2d
-; CHECK-i64-GI-NEXT:    frintx v7.2d, v7.2d
-; CHECK-i64-GI-NEXT:    ldp q18, q19, [sp, #32]
-; CHECK-i64-GI-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v3.2d, v3.2d
-; CHECK-i64-GI-NEXT:    ldp q20, q21, [sp, #64]
-; CHECK-i64-GI-NEXT:    frintx v16.2d, v16.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v4.2d, v4.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v5.2d, v5.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v6.2d, v6.2d
-; CHECK-i64-GI-NEXT:    ldp q22, q23, [sp, #96]
+; CHECK-i64-GI-NEXT:    fcvtns v0.2d, v0.2d
+; CHECK-i64-GI-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i64-GI-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i64-GI-NEXT:    fcvtns v3.2d, v3.2d
+; CHECK-i64-GI-NEXT:    fcvtns v4.2d, v4.2d
 ; CHECK-i64-GI-NEXT:    stp q0, q1, [x8]
-; CHECK-i64-GI-NEXT:    frintx v0.2d, v17.2d
-; CHECK-i64-GI-NEXT:    frintx v1.2d, v18.2d
-; CHECK-i64-GI-NEXT:    stp q2, q3, [x8, #32]
-; CHECK-i64-GI-NEXT:    frintx v2.2d, v19.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v7.2d, v7.2d
-; CHECK-i64-GI-NEXT:    frintx v3.2d, v20.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v16.2d, v16.2d
-; CHECK-i64-GI-NEXT:    stp q4, q5, [x8, #64]
-; CHECK-i64-GI-NEXT:    frintx v4.2d, v21.2d
-; CHECK-i64-GI-NEXT:    frintx v5.2d, v22.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v1.2d, v1.2d
-; CHECK-i64-GI-NEXT:    stp q6, q7, [x8, #96]
-; CHECK-i64-GI-NEXT:    frintx v6.2d, v23.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v2.2d, v2.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v3.2d, v3.2d
-; CHECK-i64-GI-NEXT:    fcvtzs v4.2d, v4.2d
-; CHECK-i64-GI-NEXT:    stp q16, q0, [x8, #128]
-; CHECK-i64-GI-NEXT:    fcvtzs v0.2d, v5.2d
-; CHECK-i64-GI-NEXT:    stp q1, q2, [x8, #160]
-; CHECK-i64-GI-NEXT:    fcvtzs v1.2d, v6.2d
-; CHECK-i64-GI-NEXT:    stp q3, q4, [x8, #192]
-; CHECK-i64-GI-NEXT:    stp q0, q1, [x8, #224]
+; CHECK-i64-GI-NEXT:    fcvtns v0.2d, v5.2d
+; CHECK-i64-GI-NEXT:    fcvtns v1.2d, v6.2d
+; CHECK-i64-GI-NEXT:    str q2, [x8, #32]
+; CHECK-i64-GI-NEXT:    ldp q2, q5, [sp]
+; CHECK-i64-GI-NEXT:    fcvtns v6.2d, v7.2d
+; CHECK-i64-GI-NEXT:    stp q3, q4, [x8, #48]
+; CHECK-i64-GI-NEXT:    ldp q3, q4, [sp, #32]
+; CHECK-i64-GI-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i64-GI-NEXT:    fcvtns v5.2d, v5.2d
+; CHECK-i64-GI-NEXT:    stp q0, q1, [x8, #80]
+; CHECK-i64-GI-NEXT:    fcvtns v0.2d, v3.2d
+; CHECK-i64-GI-NEXT:    ldp q1, q3, [sp, #64]
+; CHECK-i64-GI-NEXT:    fcvtns v4.2d, v4.2d
+; CHECK-i64-GI-NEXT:    stp q6, q2, [x8, #112]
+; CHECK-i64-GI-NEXT:    ldp q2, q6, [sp, #96]
+; CHECK-i64-GI-NEXT:    fcvtns v1.2d, v1.2d
+; CHECK-i64-GI-NEXT:    fcvtns v3.2d, v3.2d
+; CHECK-i64-GI-NEXT:    stp q5, q0, [x8, #144]
+; CHECK-i64-GI-NEXT:    fcvtns v2.2d, v2.2d
+; CHECK-i64-GI-NEXT:    fcvtns v0.2d, v6.2d
+; CHECK-i64-GI-NEXT:    stp q4, q1, [x8, #176]
+; CHECK-i64-GI-NEXT:    stp q3, q2, [x8, #208]
+; CHECK-i64-GI-NEXT:    str q0, [x8, #240]
 ; CHECK-i64-GI-NEXT:    ret
   %a = call <32 x iXLen> @llvm.lrint.v32iXLen.v16f64(<32 x double> %x)
   ret <32 x iXLen> %a
