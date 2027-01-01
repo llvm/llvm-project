@@ -58,18 +58,17 @@ gpu.module @test_elementwise_ops {
   }
 
   // CHECK-LABEL: ternary_ops
-  gpu.func @ternary_ops(%a: memref<24x32xf32>, %b: memref<24x32xf32>, %c: memref<24x32xi1>) {
+  gpu.func @ternary_ops(%a: memref<24x32xf32>, %b: memref<24x32xf32>) {
     %tdesc_a = xegpu.create_nd_tdesc %a : memref<24x32xf32> -> !xegpu.tensor_desc<24x32xf32>
     %tdesc_b = xegpu.create_nd_tdesc %b : memref<24x32xf32> -> !xegpu.tensor_desc<24x32xf32>
-    %tdesc_c = xegpu.create_nd_tdesc %c : memref<24x32xi1> -> !xegpu.tensor_desc<24x32xi1>
     %load_a = xegpu.load_nd %tdesc_a[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [12, 8], lane_layout = [2, 8], lane_data = [1, 1]>}>
       : !xegpu.tensor_desc<24x32xf32> -> vector<24x32xf32>
     %load_b = xegpu.load_nd %tdesc_b[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [12, 8], lane_layout = [2, 8], lane_data = [1, 1]>}>
       : !xegpu.tensor_desc<24x32xf32> -> vector<24x32xf32>
-    %load_c = xegpu.load_nd %tdesc_c[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [12, 8], lane_layout = [2, 8], lane_data = [1, 1]>}>
-      : !xegpu.tensor_desc<24x32xi1> -> vector<24x32xi1>
+    // CHECK: arith.cmpf ogt, {{.*}}, {{.*}} : vector<12x8xf32>
+    %cond = arith.cmpf ogt, %load_a, %load_b : vector<24x32xf32>
     // CHECK: arith.select {{.*}}, {{.*}}, {{.*}} : vector<12x8xi1>, vector<12x8xf32>
-    %select = arith.select %load_c, %load_a, %load_b
+    %select = arith.select %cond, %load_a, %load_b
       : vector<24x32xi1>, vector<24x32xf32>
     // CHECK: math.fma  {{.*}}, {{.*}}, {{.*}} : vector<12x8xf32>
     %fma = math.fma %load_a, %load_b, %select
