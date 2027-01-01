@@ -3434,8 +3434,8 @@ DeclContext *ASTDeclReader::getPrimaryContextForMerging(ASTReader &Reader,
   return nullptr;
 }
 
-/// If D is a friend declared in an instantiation of a class template, return the
-/// canonical declaration of that class.
+/// If D is a friend declared in an instantiation of a class template, return
+/// the canonical declaration of that class.
 static const Decl *getInstantiatedFriendClassForMerging(const NamedDecl *D) {
   if (D->getFriendObjectKind() == Decl::FOK_None ||
       !D->getDeclContext()->getRedeclContext()->isFileContext())

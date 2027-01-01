@@ -193,8 +193,9 @@ inline void CXXRecordDecl::pushFriendDecl(FriendDecl *FD) {
 /// Determine whether \p D is a function (not a function template) that was
 /// first declared as a friend in an instantiation of a class template, and that
 /// has a parameter whose type is that class, or a reference or pointer to it.
-/// It doesn't matter whether the instantiation is implicit or explicit: one that
-/// was implicit when an AST file was written can be made explicit afterwards.
+/// It doesn't matter whether the instantiation is implicit or explicit: one
+/// that was implicit when an AST file was written can be made explicit
+/// afterwards.
 ///
 /// Ordinary name lookup can't find such a friend unless it's redeclared
 /// outside the class, and argument-dependent lookup finds it through the
