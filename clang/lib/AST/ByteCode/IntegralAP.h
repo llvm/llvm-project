@@ -17,6 +17,7 @@
 #include "clang/AST/ComparisonCategories.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Support/SwapByteOrder.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cstddef>
 #include <cstdint>
@@ -206,8 +207,18 @@ public:
 
   static void bitcastFromMemory(const std::byte *Src, unsigned BitWidth,
                                 IntegralAP *Result) {
-    APInt V(BitWidth, static_cast<uint64_t>(0), Signed);
-    llvm::LoadIntFromMemory(V, (const uint8_t *)Src, BitWidth / 8);
+    assert(BitWidth <= Result->bitWidth() && Result->bitWidth() % 8 == 0);
+    // copyBits packs the field into the low bits, zeroing any unused bits
+    // in a partial byte. On big-endian hosts these bytes come last.
+    unsigned NumBytes = llvm::divideCeil(BitWidth, 8);
+    if (llvm::sys::IsBigEndianHost)
+      Src += Result->bitWidth() / 8 - NumBytes;
+
+    APInt V(Result->bitWidth(), 0);
+    llvm::LoadIntFromMemory(V, reinterpret_cast<const uint8_t *>(Src),
+                            NumBytes);
+    if (Signed && BitWidth && V[BitWidth - 1])
+      V.setBitsFrom(BitWidth);
     Result->copy(V);
   }
 

@@ -538,13 +538,13 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
           P.deref<IntegralAP<true>>() =
               S.allocAP<IntegralAP<true>>(FullBitWidth.getQuantity());
           IntegralAP<true>::bitcastFromMemory(Memory.get(),
-                                              FullBitWidth.getQuantity(),
+                                              BitWidth.getQuantity(),
                                               &P.deref<IntegralAP<true>>());
         } else if (T == PT_IntAP) {
           P.deref<IntegralAP<false>>() =
               S.allocAP<IntegralAP<false>>(FullBitWidth.getQuantity());
           IntegralAP<false>::bitcastFromMemory(Memory.get(),
-                                               FullBitWidth.getQuantity(),
+                                               BitWidth.getQuantity(),
                                                &P.deref<IntegralAP<false>>());
         } else {
           BITCAST_TYPE_SWITCH_FIXED_SIZE(T, {

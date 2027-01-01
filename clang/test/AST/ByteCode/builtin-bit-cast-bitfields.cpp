@@ -303,6 +303,19 @@ static_assert(check_round_trip<bool32>(static_cast<int>(0xCAFEBABE)), "");
 
 #ifdef __SIZEOF_INT128__
 static_assert(check_round_trip<bool128>(static_cast<__int128_t>(0xCAFEBABE0C05FEFEULL)), "");
+
+static_assert(bit_cast<bits<7, __int128_t>>(__int128_t(-1)) == -1);
+constexpr auto signBit = __uint128_t(1) << (LITTLE_END ? 6 : 127);
+static_assert(bit_cast<bits<7, __int128_t>>(signBit) == -64);
+static_assert(bit_cast<bits<7, __int128_t>>(__int128_t(1)) == (LITTLE_END ? 1 : 0));
+
+struct WideBitFields {
+  __int128_t a : 72;
+  __uint128_t b : 56;
+};
+constexpr auto wide = bit_cast<WideBitFields>(__int128_t(-1));
+static_assert(wide.a == -1);
+static_assert(wide.b == (1ULL << 56) - 1);
 #endif
 
 static_assert(bit_cast<bits<8, uint16_t, 7>, uint16_t>(0xcafe) == (LITTLE_END ? 0x95 : 0x7f));
