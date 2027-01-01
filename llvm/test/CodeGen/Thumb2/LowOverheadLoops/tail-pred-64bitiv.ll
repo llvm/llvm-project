@@ -7,18 +7,15 @@ define void @test(ptr %pDst, i64 %var_13, i32 %0) {
 ; CHECK-NEXT:    .save {r4, r5, r6, r7, r8, r9, lr}
 ; CHECK-NEXT:    push.w {r4, r5, r6, r7, r8, r9, lr}
 ; CHECK-NEXT:    ldr r1, [sp, #28]
-; CHECK-NEXT:    wls lr, r1, .LBB0_3
-; CHECK-NEXT:  .LBB0_1: @ %for.body
-; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    le lr, .LBB0_1
-; CHECK-NEXT:  @ %bb.2: @ %exit
+; CHECK-NEXT:    cbz r1, .LBB0_2
+; CHECK-NEXT:  @ %bb.1: @ %for.body.preheader
 ; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, r9, pc}
-; CHECK-NEXT:  .LBB0_3: @ %vector.body.preheader
+; CHECK-NEXT:  .LBB0_2: @ %vector.body.preheader
 ; CHECK-NEXT:    vldr s0, .LCPI0_0
 ; CHECK-NEXT:    mov.w r12, #0
 ; CHECK-NEXT:    vmov.i32 q1, #0x0
 ; CHECK-NEXT:    mov.w lr, #0
-; CHECK-NEXT:  .LBB0_4: @ %vector.body
+; CHECK-NEXT:  .LBB0_3: @ %vector.body
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    adds.w r1, r12, #1
 ; CHECK-NEXT:    vmov.f32 s1, s0
@@ -122,9 +119,9 @@ define void @test(ptr %pDst, i64 %var_13, i32 %0) {
 ; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpst
 ; CHECK-NEXT:    vstrht.16 q1, [r0]
-; CHECK-NEXT:    b .LBB0_4
+; CHECK-NEXT:    b .LBB0_3
 ; CHECK-NEXT:    .p2align 2
-; CHECK-NEXT:  @ %bb.5:
+; CHECK-NEXT:  @ %bb.4:
 ; CHECK-NEXT:  .LCPI0_0:
 ; CHECK-NEXT:    .long 0x00000000 @ float 0
 entry:

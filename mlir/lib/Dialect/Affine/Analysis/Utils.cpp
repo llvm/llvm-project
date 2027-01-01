@@ -809,6 +809,9 @@ void MemRefDependenceGraph::clearNodeLoadAndStores(unsigned id) {
   Node *node = getNode(id);
   node->loads.clear();
   node->stores.clear();
+  node->memrefLoads.clear();
+  node->memrefStores.clear();
+  node->memrefFrees.clear();
 }
 
 // Calls 'callback' for each input edge incident to node 'id' which carries a

@@ -233,7 +233,9 @@ void VPlanTransforms::materializeHeaderMaskAndLastActiveLane(
     return;
 
   // Lane i of the header mask is active iff CanonicalIV + i <= BTC. After the
-  // last vector iteration, the last active lane is BTC - CanonicalIV.
+  // last vector iteration, the last active lane is BTC - CanonicalIV. If the
+  // loop exits early due to NaNs (see handleMaxMinNumReductions), the scalar
+  // loop computes the live-outs.
   // TODO: Use umin(BTC - CanonicalIV, VFxUF - 1) for users in the loop.
   VPValue *BTC = nullptr;
   for (VPUser *U : to_vector(HeaderMask->users())) {
@@ -242,8 +244,13 @@ void VPlanTransforms::materializeHeaderMaskAndLastActiveLane(
     auto *LastActiveLane = cast<VPInstruction>(U);
     assert(LastActiveLane->getParent() == Plan.getMiddleBlock() &&
            match(LoopRegion->getExitingBasicBlock()->getTerminator(),
-                 m_BranchOnCount()) &&
-           "expected LastActiveLane only after the last vector iteration");
+                 m_CombineOr(m_BranchOnCount(),
+                             m_BranchOnCond(m_BinaryOr(
+                                 m_AnyOf(),
+                                 m_SpecificICmp(CmpInst::ICMP_EQ, m_VPValue(),
+                                                m_VPValue()))))) &&
+           "expected LastActiveLane only after the last vector iteration or a "
+           "NaN exit");
     if (!BTC)
       BTC = createScalarBTC(Plan);
     DebugLoc DL = LastActiveLane->getDebugLoc();
