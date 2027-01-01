@@ -255,6 +255,12 @@ features cannot lower the translation-unit ABI level;
   requirements needed to encounter this change are extremely unlikely to exist
   in any real world code.
 
+- Fixed Microsoft calling convention for returning HVAs and HFAs from
+  `__vectorcall` functions on x86 and x86-64. Such types are now returned in
+  vector registers even if they are not C++14 aggregates (for example, if they
+  have base classes, non-public data members, or user-provided constructors),
+  and also from instance methods, matching MSVC. (#GH63417)
+
 ### AST Dumping Potentially Breaking Changes
 
 - The AST printer (`-ast-print`) now prints a floating-point literal as the
