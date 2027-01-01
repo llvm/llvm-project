@@ -562,7 +562,7 @@ def VOP_MAC_F16_t16 : VOP_MAC <f16> {
   let IsTrue16 = 1;
   let IsRealTrue16 = 1;
   let HasOpSel = 1;
-  let DstRC = VOPDstOperand_t16Lo128;
+  let DstRC = VOPDstOperand_t16Lo128<f16>;
   let Src0RC32 = getVOPSrc0ForVT<Src0VT, 1/*IsTrue16*/, 0/*IsFake16*/>.ret;
   let Src1RC32 = getVregSrcForVT<Src1VT, 1/*IsTrue16*/, 0/*IsFake16*/>.ret;
   let Ins32 = (ins Src0RC32:$src0, Src1RC32:$src1, getVregSrcForVT<Src2VT, 1/*IsTrue16*/, 0/*IsFake16*/>.ret:$src2);
@@ -635,6 +635,7 @@ def VOP_MAC_F64 : VOP_MAC <f64>;
 
 class VOP_DOT_ACC<ValueType vt0, ValueType vt1> : VOP_MAC<vt0, vt1> {
   let HasClamp = 0;
+  let HasOMod = 0;
   let HasExtSDWA = 0;
   let HasOpSel = 0;
   let IsPacked = 0;
@@ -643,13 +644,11 @@ class VOP_DOT_ACC<ValueType vt0, ValueType vt1> : VOP_MAC<vt0, vt1> {
 def VOP_DOT_ACC_F32_V2F16 : VOP_DOT_ACC<f32, v2f16> {
   let Src0ModDPP = FPVRegInputMods;
   let Src1ModDPP = FPVRegInputMods;
-  let HasClamp = 1;
 }
 
 def VOP_DOT_ACC_F32_V2BF16 : VOP_DOT_ACC<f32, v2bf16> {
   let Src0ModDPP = FPVRegInputMods;
   let Src1ModDPP = FPVRegInputMods;
-  let HasClamp = 1;
 }
 
 def VOP_DOT_ACC_I32_I32   : VOP_DOT_ACC<i32, i32> {
@@ -1283,15 +1282,23 @@ let SubtargetPredicate = HasDLInsts in {
 let isReMaterializable = 1 in
 defm V_XNOR_B32 : VOP2Inst <"v_xnor_b32", VOP_I32_I32_I32, xnor>;
 
-def : GCNPat<
-  (i32 (DivergentUnaryFrag<not> (xor_oneuse i32:$src0, i32:$src1))),
-  (i32 (V_XNOR_B32_e64 $src0, $src1))
->;
+multiclass XNor_Pats<ValueType vt, SDPatternOperator not_op> {
+  def : GCNPat<
+    (vt (DivergentUnaryFrag<not_op> (xor_oneuse vt:$src0, vt:$src1))),
+    (V_XNOR_B32_e64 VSrc_b32:$src0, VSrc_b32:$src1)
+  >;
 
-def : GCNPat<
-  (i32 (DivergentBinFrag<xor_oneuse> (not i32:$src0), i32:$src1)),
-  (i32 (V_XNOR_B32_e64 $src0, $src1))
->;
+  def : GCNPat<
+    (vt (DivergentBinFrag<xor_oneuse> (not_op vt:$src0), vt:$src1)),
+    (V_XNOR_B32_e64 VSrc_b32:$src0, VSrc_b32:$src1)
+  >;
+}
+
+defm : XNor_Pats<i32, not>;
+
+let GISelShouldIgnore = 1 in
+defm : XNor_Pats<i32, not_splat>;
+defm : XNor_Pats<v2i16, not>;
 
 def : GCNPat<
   (i64 (DivergentUnaryFrag<not> (xor_oneuse i64:$src0, i64:$src1))),
@@ -2679,6 +2686,16 @@ multiclass VOP2_Real_e64_vi <bits<10> op> {
     VOP3e_vi <op, !cast<VOP3_Pseudo>(NAME#"_e64").Pfl>;
 }
 
+// The hardware ignores clamp and omod, so accept any value when decoding.
+multiclass VOP2_Real_e64_ignore_clamp_omod_vi <bits<10> op> {
+  def _e64_vi :
+    VOP3_Real<!cast<VOP3_Pseudo>(NAME#"_e64"), SIEncodingFamily.VI>,
+    VOP3e_vi <op, !cast<VOP3_Pseudo>(NAME#"_e64").Pfl> {
+      let Inst{15} = ?;
+      let Inst{60-59} = ?;
+    }
+}
+
 multiclass VOP2_Real_e64only_vi <bits<10> op> {
   def _e64_vi :
     VOP3_Real<!cast<VOP3_Pseudo>(NAME#"_e64"), SIEncodingFamily.VI>,
@@ -2941,6 +2958,13 @@ multiclass VOP2_Real_DOT_ACC_gfx9<bits<6> op> : Base_VOP2_Real_e32e64_vi<op> {
   def _dpp_vi : VOP2_DPP<op, !cast<VOP2_DPP_Pseudo>(NAME#"_dpp")>;
 }
 
+multiclass VOP2_Real_FDOT_ACC_gfx9<bits<6> op> :
+  VOP2_Real_e32_vi<op>,
+  VOP2_Real_e64_ignore_clamp_omod_vi<{0, 1, 0, 0, op{5-0}}> {
+  let SubtargetPredicate = isGFX9Only in
+  def _dpp_vi : VOP2_DPP<op, !cast<VOP2_DPP_Pseudo>(NAME#"_dpp")>;
+}
+
 multiclass VOP2_Real_DOT_ACC_gfx10<bits<6> op> :
   VOP2_Real_e32_gfx10<op>,
   VOP2_Real_dpp_gfx10<op>,
@@ -2953,7 +2977,7 @@ multiclass VOP2Only_Real_DOT_ACC_gfx10<bits<6> op> : VOP2_Real_dpp_gfx10<op>,
 }
 
 let OtherPredicates = [HasDot5Insts] in {
-  defm V_DOT2C_F32_F16 : VOP2_Real_DOT_ACC_gfx9<0x37>;
+  defm V_DOT2C_F32_F16 : VOP2_Real_FDOT_ACC_gfx9<0x37>;
   // NB: Opcode conflicts with V_DOT8C_I32_I4
   // This opcode exists in gfx 10.1* only
   defm V_DOT2C_F32_F16 : VOP2Only_Real_DOT_ACC_gfx10<0x02>;
@@ -2979,5 +3003,5 @@ let SubtargetPredicate = HasDot3Insts in {
 
 let OtherPredicates = [HasDot13Insts] in {
   let DecoderNamespace = "GFX950" in
-  defm V_DOT2C_F32_BF16 : VOP2_Real_DOT_ACC_gfx9<0x16>;
+  defm V_DOT2C_F32_BF16 : VOP2_Real_FDOT_ACC_gfx9<0x16>;
 }

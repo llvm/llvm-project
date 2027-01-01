@@ -34,7 +34,7 @@ namespace {
 // arguments spill onto the stack (e.g. arg6 on x86_64), reading past the
 // caller-supplied arguments may touch the caller's stack redzone under
 // ASan/HWASan/TSan, so disable OOB sanitizer checks for the va_arg reads.
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE long next_syscall_arg(va_list *vlist) {
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS long next_syscall_arg(va_list *vlist) {
   return va_arg(*vlist, long);
 }
 

@@ -49,7 +49,7 @@ IncrementalHIPDeviceParser::IncrementalHIPDeviceParser(
       DeviceCI(DeviceInstance) {
   if (Err)
     return;
-  if (!llvm::Triple(TargetOpts.Triple).isAMDGCN()) {
+  if (!llvm::Triple(TargetOpts.Triple).isAMDGPU()) {
     Err = llvm::joinErrors(
         std::move(Err),
         llvm::make_error<llvm::StringError>(

@@ -2,12 +2,9 @@
 # RUN: llc -run-pass=aarch64-prelegalizer-combiner -global-isel %s -o - \
 # RUN:                                                                | FileCheck --check-prefix=ENABLED %s
 # RUN: llc -run-pass=aarch64-prelegalizer-combiner -global-isel %s -o - \
-# RUN:     --aarch64prelegalizercombiner-disable-rule=copy_prop | FileCheck --check-prefix=DISABLED %s
+# RUN:     --aarch64prelegalizercombiner-only-enable-rule="" | FileCheck --check-prefix=DISABLED %s
 # RUN: llc -run-pass=aarch64-prelegalizer-combiner -global-isel %s -o - \
-# RUN:     --aarch64prelegalizercombiner-disable-rule="*" | FileCheck --check-prefix=DISABLED %s
-# RUN: llc -run-pass=aarch64-prelegalizer-combiner -global-isel %s -o - \
-# RUN:     --aarch64prelegalizercombiner-disable-rule="*,!copy_prop" \
-# RUN:    | FileCheck --check-prefix=ENABLED %s
+# RUN:     --aarch64prelegalizercombiner-only-enable-rule="*,!copy_prop" | FileCheck --check-prefix=DISABLED %s
 # RUN: llc -run-pass=aarch64-prelegalizer-combiner -global-isel %s -o - \
 # RUN:     --aarch64prelegalizercombiner-only-enable-rule="copy_prop" \
 # RUN:    | FileCheck --check-prefix=ENABLED %s

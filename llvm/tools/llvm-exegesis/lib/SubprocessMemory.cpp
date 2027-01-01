@@ -19,6 +19,11 @@
 #ifndef MFD_CLOEXEC
 #include <linux/memfd.h>
 #endif
+// Older libc headers may lack SYS_memfd_create even when the kernel headers
+// provide __NR_memfd_create.
+#ifndef SYS_memfd_create
+#define SYS_memfd_create __NR_memfd_create
+#endif
 #endif
 
 namespace llvm {

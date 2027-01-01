@@ -304,9 +304,50 @@ multiclass MadFmaMixFP32Pats<SDPatternOperator fma_like,
               DSTCLAMP.NONE)>;
 }
 
-// The mix instructions round the f32 result again when they write the f16 or
-// bf16 destination, so these folds match a separate convert exactly.
-multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
+// The v_fma_mix{lo,hi} instructions round the exact result of the operation
+// directly to the 16-bit destination type. Folding an fpround of an f32
+// operation into them removes the intermediate rounding to f32, which can give
+// a different result, so it is only allowed when both nodes may be contracted.
+//
+// The v_mad_mix{lo,hi}_f16 instructions round the product to f32, like
+// v_mad_f32, and then round the sum directly to f16. For a multiply (with
+// -0.0 as the addend) that is exactly fpround (fmul ...), but for an add (with
+// 1.0 as a multiplicand) or a multiply-add, the sum is only rounded once.
+def fpround_contract : ContractablePatFrag<(ops node:$a), (fpround node:$a)>;
+def fma_contract : ContractablePatFrag<(ops node:$a, node:$b, node:$c),
+                                       (fma node:$a, node:$b, node:$c)>;
+def fmad_contract : ContractablePatFrag<(ops node:$a, node:$b, node:$c),
+                                        (fmad node:$a, node:$b, node:$c)>;
+
+def fpround_fma_contract : PatFrag<(ops node:$a, node:$b, node:$c),
+  (fpround_contract (fma_contract node:$a, node:$b, node:$c))>;
+def fpround_fmad_contract : PatFrag<(ops node:$a, node:$b, node:$c),
+  (fpround_contract (fmad_contract node:$a, node:$b, node:$c))>;
+def fpround_fmul_contract : PatFrag<(ops node:$a, node:$b),
+  (fpround_contract (fmul_contract node:$a, node:$b))>;
+def fpround_fadd_contract : PatFrag<(ops node:$a, node:$b),
+  (fpround_contract (fadd_contract node:$a, node:$b))>;
+def fpround_fsub_contract : PatFrag<(ops node:$a, node:$b),
+  (fpround_contract (fsub_contract node:$a, node:$b))>;
+
+def fpround_fmul : PatFrag<(ops node:$a, node:$b),
+  (fpround (fmul node:$a, node:$b))>;
+
+// AMDGPUfmul_mix_f16 rounds once, exactly like v_fma_mix{lo,hi}_f16 but not
+// v_mad_mix{lo,hi}_f16.
+def fmul_mix_f16 : PatFrags<(ops node:$a, node:$b),
+  [(fpround_fmul_contract node:$a, node:$b),
+   (AMDGPUfmul_mix_f16 node:$a, node:$b)]>;
+// AMDGPUfadd_mix_f16 rounds once, exactly like both v_fma_mix{lo,hi}_f16 and
+// v_mad_mix{lo,hi}_f16.
+def fadd_mix_f16 : PatFrags<(ops node:$a, node:$b),
+  [(fpround_fadd_contract node:$a, node:$b),
+   (AMDGPUfadd_mix_f16 node:$a, node:$b)]>;
+
+multiclass MadFmaMixFP16Pats<SDPatternOperator round_fma,
+                             SDPatternOperator round_fmul,
+                             SDPatternOperator round_fadd,
+                             SDPatternOperator round_fsub,
                              Instruction mixlo_inst,
                              Instruction mixhi_inst,
                              ValueType VT = f16,
@@ -315,14 +356,18 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
   defvar VOP3PMadMixModsNegPat = !if (!eq(VT, bf16), VOP3PMadMixBF16ModsNeg, VOP3PMadMixModsNeg);
   defvar OneImm = !if (!eq(VT, bf16), CONST.BF16_ONE, CONST.FP16_ONE);
   defvar ImmMods = !if (!eq(VT, bf16), !or(SRCMODS.OP_SEL_0, SRCMODS.OP_SEL_1), SRCMODS.OP_SEL_1);
+  // Prefer v_fma_mixhi to v_fma_mixlo + v_pack_b32_f16 (PackB32Pat). Matching
+  // fpround (fmul/fadd ...) is complex enough for that, but matching the
+  // smaller AMDGPUfmul_mix_f16/AMDGPUfadd_mix_f16 is not.
+  defvar MixHiComplexity = 4;
   def : GCNPat <
     (AMDGPUclamp (build_vector
-      (VT (fpround (fma_like (f32 (VOP3PMadMixModsPat VT:$lo_src0, i32:$lo_src0_modifiers)),
-                        (f32 (VOP3PMadMixModsPat VT:$lo_src1, i32:$lo_src1_modifiers)),
-                        (f32 (VOP3PMadMixModsPat VT:$lo_src2, i32:$lo_src2_modifiers))))),
-      (VT (fpround (fma_like (f32 (VOP3PMadMixModsPat VT:$hi_src0, i32:$hi_src0_modifiers)),
-                        (f32 (VOP3PMadMixModsPat VT:$hi_src1, i32:$hi_src1_modifiers)),
-                        (f32 (VOP3PMadMixModsPat VT:$hi_src2, i32:$hi_src2_modifiers))))))),
+      (VT (round_fma (f32 (VOP3PMadMixModsPat VT:$lo_src0, i32:$lo_src0_modifiers)),
+                     (f32 (VOP3PMadMixModsPat VT:$lo_src1, i32:$lo_src1_modifiers)),
+                     (f32 (VOP3PMadMixModsPat VT:$lo_src2, i32:$lo_src2_modifiers)))),
+      (VT (round_fma (f32 (VOP3PMadMixModsPat VT:$hi_src0, i32:$hi_src0_modifiers)),
+                     (f32 (VOP3PMadMixModsPat VT:$hi_src1, i32:$hi_src1_modifiers)),
+                     (f32 (VOP3PMadMixModsPat VT:$hi_src2, i32:$hi_src2_modifiers)))))),
     (vecVT (mixhi_inst $hi_src0_modifiers, $hi_src0,
                        $hi_src1_modifiers, $hi_src1,
                        $hi_src2_modifiers, $hi_src2,
@@ -335,8 +380,8 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
   >;
 
   def : GCNPat <
-    (VT (fpround (fmul (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
-                       (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers))))),
+    (VT (round_fmul (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
+                    (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers)))),
     (mixlo_inst $src0_modifiers, $src0,
                 $src1_modifiers, $src1,
                 (i32 SRCMODS.NEG), (i32 0),
@@ -344,9 +389,10 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
                 (i32 (IMPLICIT_DEF)))
   >;
 
+  let AddedComplexity = MixHiComplexity in
   def : GCNPat <
-    (build_vector VT:$elt0, (VT (fpround (fmul (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
-                                          (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers)))))),
+    (build_vector VT:$elt0, (VT (round_fmul (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
+                                            (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers))))),
     (vecVT (mixhi_inst $src0_modifiers, $src0,
                        $src1_modifiers, $src1,
                        (i32 SRCMODS.NEG), (i32 0),
@@ -356,8 +402,8 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
 
   // (fadd x, y) -> (fma x, 1.0, y)
   def : GCNPat <
-    (VT (fpround (fadd (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
-                       (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers))))),
+    (VT (round_fadd (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
+                    (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers)))),
     (mixlo_inst $src0_modifiers, $src0,
                 (i32 ImmMods), (i32 OneImm),
                 $src1_modifiers, $src1,
@@ -365,9 +411,10 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
                 (i32 (IMPLICIT_DEF)))
   >;
 
+  let AddedComplexity = MixHiComplexity in
   def : GCNPat <
-    (build_vector VT:$elt0, (VT (fpround (fadd (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
-                                          (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers)))))),
+    (build_vector VT:$elt0, (VT (round_fadd (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
+                                            (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers))))),
     (vecVT (mixhi_inst $src0_modifiers, $src0,
                        (i32 ImmMods), (i32 OneImm),
                        $src1_modifiers, $src1,
@@ -377,8 +424,8 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
 
   // (fsub x, y) -> (fma (-y), 1.0, x)
   def : GCNPat <
-    (VT (fpround (fsub (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
-                       (f32 (VOP3PMadMixModsNegPat f32:$src1, i32:$src1_modifiers))))),
+    (VT (round_fsub (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
+                    (f32 (VOP3PMadMixModsNegPat f32:$src1, i32:$src1_modifiers)))),
     (mixlo_inst $src1_modifiers, $src1,
                 (i32 ImmMods), (i32 OneImm),
                 $src0_modifiers, $src0,
@@ -387,8 +434,8 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
   >;
 
   def : GCNPat <
-    (build_vector VT:$elt0, (VT (fpround (fsub (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
-                                          (f32 (VOP3PMadMixModsNegPat f32:$src1, i32:$src1_modifiers)))))),
+    (build_vector VT:$elt0, (VT (round_fsub (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
+                                            (f32 (VOP3PMadMixModsNegPat f32:$src1, i32:$src1_modifiers))))),
     (vecVT (mixhi_inst $src1_modifiers, $src1,
                        (i32 ImmMods), (i32 OneImm),
                        $src0_modifiers, $src0,
@@ -397,9 +444,9 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
   >;
 
   def : GCNPat <
-    (VT (fpround (fma_like (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
-                           (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
-                           (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers))))),
+    (VT (round_fma (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
+                   (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
+                   (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers)))),
     (mixlo_inst $src0_modifiers, $src0,
                 $src1_modifiers, $src1,
                 $src2_modifiers, $src2,
@@ -411,9 +458,9 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
   // because dealing with the write to high half of the register is
   // difficult.
   def : GCNPat <
-    (build_vector VT:$elt0, (VT (fpround (fma_like (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
-                                                   (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
-                                                   (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers)))))),
+    (build_vector VT:$elt0, (VT (round_fma (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
+                                           (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
+                                           (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers))))),
     (vecVT (mixhi_inst $src0_modifiers, $src0,
                        $src1_modifiers, $src1,
                        $src2_modifiers, $src2,
@@ -424,9 +471,9 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
   def : GCNPat <
     (build_vector
       VT:$elt0,
-      (AMDGPUclamp (VT (fpround (fma_like (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
-                                     (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
-                                     (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers))))))),
+      (AMDGPUclamp (VT (round_fma (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
+                                  (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
+                                  (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers)))))),
     (vecVT (mixhi_inst $src0_modifiers, $src0,
                        $src1_modifiers, $src1,
                        $src2_modifiers, $src2,
@@ -435,7 +482,10 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
   >;
 }
 
-multiclass MadFmaMixFP16Pats_t16<SDPatternOperator fma_like,
+multiclass MadFmaMixFP16Pats_t16<SDPatternOperator round_fma,
+                                 SDPatternOperator round_fmul,
+                                 SDPatternOperator round_fadd,
+                                 SDPatternOperator round_fsub,
                                  Instruction mix_inst_16,
                                  ValueType VT = f16,
                                  ValueType vecVT = v2f16> {
@@ -444,8 +494,8 @@ multiclass MadFmaMixFP16Pats_t16<SDPatternOperator fma_like,
   defvar OneImm = !if (!eq(VT, bf16), CONST.BF16_ONE, CONST.FP16_ONE);
   defvar ImmMods = !if (!eq(VT, bf16), !or(SRCMODS.OP_SEL_0, SRCMODS.OP_SEL_1), SRCMODS.OP_SEL_1);
   def : GCNPat <
-    (VT (fpround (fmul (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
-                       (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers))))),
+    (VT (round_fmul (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
+                    (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers)))),
     (mix_inst_16 $src0_modifiers, $src0,
                  $src1_modifiers, $src1,
                  (i32 SRCMODS.NEG), (i32 0),
@@ -454,8 +504,8 @@ multiclass MadFmaMixFP16Pats_t16<SDPatternOperator fma_like,
 
   // (fadd x, y) -> (fma x, 1.0, y)
   def : GCNPat <
-    (VT (fpround (fadd (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
-                       (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers))))),
+    (VT (round_fadd (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
+                    (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers)))),
     (mix_inst_16 $src0_modifiers, $src0,
                  (i32 ImmMods), (i32 OneImm),
                  $src1_modifiers, $src1,
@@ -464,8 +514,8 @@ multiclass MadFmaMixFP16Pats_t16<SDPatternOperator fma_like,
 
   // (fsub x, y) -> (fma (-y), 1.0, x)
   def : GCNPat <
-    (VT (fpround (fsub (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
-                       (f32 (VOP3PMadMixModsNegPat f32:$src1, i32:$src1_modifiers))))),
+    (VT (round_fsub (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
+                    (f32 (VOP3PMadMixModsNegPat f32:$src1, i32:$src1_modifiers)))),
     (mix_inst_16 $src1_modifiers, $src1,
                  (i32 ImmMods), (i32 OneImm),
                  $src0_modifiers, $src0,
@@ -473,9 +523,9 @@ multiclass MadFmaMixFP16Pats_t16<SDPatternOperator fma_like,
   >;
 
   def : GCNPat <
-    (VT (fpround (fma_like (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
-                           (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
-                           (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers))))),
+    (VT (round_fma (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
+                   (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
+                   (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers)))),
     (mix_inst_16 $src0_modifiers, $src0,
                  $src1_modifiers, $src1,
                  $src2_modifiers, $src2,
@@ -484,9 +534,9 @@ multiclass MadFmaMixFP16Pats_t16<SDPatternOperator fma_like,
 
 
   def : GCNPat <
-    (AMDGPUclamp (VT (fpround (fma_like (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
-                                        (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
-                                        (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers)))))),
+    (AMDGPUclamp (VT (round_fma (f32 (VOP3PMadMixModsPat VT:$src0, i32:$src0_modifiers)),
+                                (f32 (VOP3PMadMixModsPat VT:$src1, i32:$src1_modifiers)),
+                                (f32 (VOP3PMadMixModsPat VT:$src2, i32:$src2_modifiers))))),
     (mix_inst_16 $src0_modifiers, $src0,
                  $src1_modifiers, $src1,
                  $src2_modifiers, $src2,
@@ -495,12 +545,12 @@ multiclass MadFmaMixFP16Pats_t16<SDPatternOperator fma_like,
 
   def : GCNPat <
     (AMDGPUclamp (build_vector
-      (VT (fpround (fma_like (f32 (VOP3PMadMixModsPat VT:$lo_src0, i32:$lo_src0_modifiers)),
-                        (f32 (VOP3PMadMixModsPat VT:$lo_src1, i32:$lo_src1_modifiers)),
-                        (f32 (VOP3PMadMixModsPat VT:$lo_src2, i32:$lo_src2_modifiers))))),
-      (VT (fpround (fma_like (f32 (VOP3PMadMixModsPat VT:$hi_src0, i32:$hi_src0_modifiers)),
-                        (f32 (VOP3PMadMixModsPat VT:$hi_src1, i32:$hi_src1_modifiers)),
-                        (f32 (VOP3PMadMixModsPat VT:$hi_src2, i32:$hi_src2_modifiers))))))),
+      (VT (round_fma (f32 (VOP3PMadMixModsPat VT:$lo_src0, i32:$lo_src0_modifiers)),
+                     (f32 (VOP3PMadMixModsPat VT:$lo_src1, i32:$lo_src1_modifiers)),
+                     (f32 (VOP3PMadMixModsPat VT:$lo_src2, i32:$lo_src2_modifiers)))),
+      (VT (round_fma (f32 (VOP3PMadMixModsPat VT:$hi_src0, i32:$hi_src0_modifiers)),
+                     (f32 (VOP3PMadMixModsPat VT:$hi_src1, i32:$hi_src1_modifiers)),
+                     (f32 (VOP3PMadMixModsPat VT:$hi_src2, i32:$hi_src2_modifiers)))))),
     (vecVT (REG_SEQUENCE VGPR_32, (mix_inst_16 $lo_src0_modifiers, $lo_src0,
                                         $lo_src1_modifiers, $lo_src1,
                                         $lo_src2_modifiers, $lo_src2,
@@ -581,7 +631,9 @@ defm V_MAD_MIXHI_F16 : VOP3_VOP3PInst<"v_mad_mixhi_f16", VOP3P_Mix_Profile<VOP_F
 defm : MadFmaMixFP32Pats<fmad, V_MAD_MIX_F32>;
 
 let OtherPredicates = [NoFP32Denormals, NoFP16Denormals] in
-defm : MadFmaMixFP16Pats<fmad, V_MAD_MIXLO_F16, V_MAD_MIXHI_F16>;
+defm : MadFmaMixFP16Pats<fpround_fmad_contract, fpround_fmul, fadd_mix_f16,
+                         fpround_fsub_contract,
+                         V_MAD_MIXLO_F16, V_MAD_MIXHI_F16>;
 } // OtherPredicates = [NoFP32Denormals]
 } // End SubtargetPredicate = HasMadMixInsts
 
@@ -612,9 +664,13 @@ defm V_FMA_MIX_F16_t16 : VOP3_VOP3PInst_t16<"v_fma_mix_f16_t16", VOP3P_Mix_Profi
 defm : MadFmaMixFP32Pats<fma, V_FMA_MIX_F32>;
 
 let True16Predicate = NotUseRealTrue16Insts in
-defm : MadFmaMixFP16Pats<fma, V_FMA_MIXLO_F16, V_FMA_MIXHI_F16>;
+defm : MadFmaMixFP16Pats<fpround_fma_contract, fmul_mix_f16,
+                         fadd_mix_f16, fpround_fsub_contract,
+                         V_FMA_MIXLO_F16, V_FMA_MIXHI_F16>;
 let True16Predicate = UseRealTrue16Insts in
-defm : MadFmaMixFP16Pats_t16<fma, V_FMA_MIX_F16_t16>;
+defm : MadFmaMixFP16Pats_t16<fpround_fma_contract, fmul_mix_f16,
+                             fadd_mix_f16, fpround_fsub_contract,
+                             V_FMA_MIX_F16_t16>;
 }
 
 let SubtargetPredicate = HasFmaMixBF16Insts in {
@@ -637,9 +693,13 @@ defm V_FMA_MIX_BF16_t16 : VOP3_VOP3PInst_t16<"v_fma_mix_bf16_t16", VOP3P_Mix_Pro
 
 defm : MadFmaMixFP32Pats<fma, V_FMA_MIX_F32_BF16, bf16>;
 let True16Predicate = NotUseRealTrue16Insts in
-defm : MadFmaMixFP16Pats<fma, V_FMA_MIXLO_BF16, V_FMA_MIXHI_BF16, bf16, v2bf16>;
+defm : MadFmaMixFP16Pats<fpround_fma_contract, fpround_fmul_contract,
+                         fpround_fadd_contract, fpround_fsub_contract,
+                         V_FMA_MIXLO_BF16, V_FMA_MIXHI_BF16, bf16, v2bf16>;
 let True16Predicate = UseRealTrue16Insts in
-defm : MadFmaMixFP16Pats_t16<fma, V_FMA_MIX_BF16_t16, bf16, v2bf16>;
+defm : MadFmaMixFP16Pats_t16<fpround_fma_contract, fpround_fmul_contract,
+                             fpround_fadd_contract, fpround_fsub_contract,
+                             V_FMA_MIX_BF16_t16, bf16, v2bf16>;
 } // End SubtargetPredicate = HasFmaMixBF16Insts
 
 def PK_ADD_MINMAX_Profile : VOP3P_Profile<VOP_V2I16_V2I16_V2I16_V2I16, VOP3_PACKED> {
@@ -977,43 +1037,45 @@ foreach Type = ["U", "I"] in
     (!cast<VOP3P_Pseudo>("V_DOT4_"#Type#"32_"#Type#8) SRCMODS.OP_SEL_1, $src0,
       SRCMODS.OP_SEL_1, $src1, SRCMODS.OP_SEL_1, $src2, DSTCLAMP.ENABLE)>;
 
-foreach Type = ["U", "I"] in
-  let Predicates = !cast<VOP_Pseudo>("V_DOT8_"#Type#"32_"#Type#4).Predicates in
-  def : GCNPat <
-    !cast<dag>(!foldl((add_oneuse i32:$src2, (!cast<PatFrag>("Mul"#Type#"0_4bit") i32:$src0, i32:$src1)),
-                      [1, 2, 3, 4, 5, 6, 7], lhs, y,
-                      (NonACAdd_oneuse lhs, (!cast<PatFrag>("Mul"#Type#y#"_4bit") i32:$src0, i32:$src1)))),
-    (!cast<VOP3P_Pseudo>("V_DOT8_"#Type#"32_"#Type#4) SRCMODS.OP_SEL_1, $src0,
-      SRCMODS.OP_SEL_1, $src1, SRCMODS.OP_SEL_1, $src2, DSTCLAMP.NONE)>;
+// Match src2 + src0[0] * src1[0], then add the other products in Order.
+class Dot8Pat<VOP3P_Pseudo Inst, string Type, int SrcMods, list<int> Order> : GCNPat <
+  !cast<dag>(!foldl((add_oneuse i32:$src2, (!cast<PatFrag>("Mul"#Type#"0_4bit") i32:$src0, i32:$src1)),
+                    Order, lhs, y,
+                    (NonACAdd_oneuse lhs, (!cast<PatFrag>("Mul"#Type#y#"_4bit") i32:$src0, i32:$src1)))),
+  (Inst SrcMods, $src0, SrcMods, $src1, SRCMODS.OP_SEL_1, $src2, DSTCLAMP.NONE)>;
 
-// Different variants of dot8 code-gen dag patterns are not generated through table-gen due to a huge increase
-// in the compile time. Directly handle the pattern generated by the FE here.
-foreach Type = ["U", "I"] in
-  let Predicates = !cast<VOP_Pseudo>("V_DOT8_"#Type#"32_"#Type#4).Predicates in
-  def : GCNPat <
-    !cast<dag>(!foldl((add_oneuse i32:$src2, (!cast<PatFrag>("Mul"#Type#"0_4bit") i32:$src0, i32:$src1)),
-                      [7, 1, 2, 3, 4, 5, 6], lhs, y,
-                      (NonACAdd_oneuse lhs, (!cast<PatFrag>("Mul"#Type#y#"_4bit") i32:$src0, i32:$src1)))),
-    (!cast<VOP3P_Pseudo>("V_DOT8_"#Type#"32_"#Type#4) (i32 8), $src0, (i32 8), $src1, (i32 8), $src2, (i1 0))>;
+// Different variants of dot8 patterns are not generated through TableGen due to
+// a huge increase in the compile time. The second order is generated by the FE.
+foreach Order = [[1, 2, 3, 4, 5, 6, 7], [7, 1, 2, 3, 4, 5, 6]] in {
+  let Predicates = [HasDot7Insts] in
+  def : Dot8Pat<V_DOT8_U32_U4, "U", SRCMODS.OP_SEL_1, Order>;
 
-def ADst_32   : VOPDstOperand<AGPR_32>;
-def ADst_64   : VOPDstOperand<AReg_64_AlignTarget>;
-def ADst_128  : VOPDstOperand<AReg_128_AlignTarget>;
-def ADst_256  : VOPDstOperand<AReg_256_AlignTarget>;
-def ADst_512  : VOPDstOperand<AReg_512_AlignTarget>;
-def ADst_1024 : VOPDstOperand<AReg_1024_AlignTarget>;
-def VDst_64   : VOPDstOperand<VReg_64_AlignTarget>;
-def VDst_128  : VOPDstOperand<VReg_128_AlignTarget>;
-def VDst_256  : VOPDstOperand<VReg_256_AlignTarget>;
-def VDst_512  : VOPDstOperand<VReg_512_AlignTarget>;
-def VDst_1024 : VOPDstOperand<VReg_1024_AlignTarget>;
+  let Predicates = [HasDot1Insts] in
+  def : Dot8Pat<V_DOT8_I32_I4, "I", SRCMODS.OP_SEL_1, Order>;
+
+  // Set neg_lo to treat the iu4 sources as signed.
+  let Predicates = [HasDot8Insts] in
+  def : Dot8Pat<V_DOT8_I32_IU4, "I", !or(SRCMODS.OP_SEL_1, SRCMODS.NEG), Order>;
+}
+
+def ADst_i32 : VOPDstOperand<AGPR_32, i32>;
+
+foreach VT = [i64, f64,
+              v4i16,  v4f16,  v4bf16,  v4i32,  v4f32,  v4f64,
+              v8i16,  v8f16,  v8bf16,  v8i32,  v8f32,  v8f64,
+              v16i16, v16f16, v16bf16, v16i32, v16f32, v16f64,
+              v32i16, v32f16, v32bf16, v32i32, v32f32] in {
+  def ADst_#VT.LLVMName            : VOPDstOperand<!cast<RegisterClassLike>("AReg_"#VT.Size#"_AlignTarget"), VT>;
+  def VDst_#VT.LLVMName            : VOPDstOperand<!cast<RegisterClassLike>("VReg_"#VT.Size#"_AlignTarget"), VT>;
+  def AVDst_#VT.LLVMName#"_Align2" : AVDstOperand<!cast<RegisterClassLike>("AV_"#VT.Size#"_Align2"), VT>;
+}
 
 def VOPProfileAccRead : VOP3P_Profile<VOP_I32_I32, VOP3_MAI> {
   let Src0RC64 = ARegSrc_32;
 }
 
 def VOPProfileAccWrite : VOP3P_Profile<VOP_I32_I32, VOP3_MAI> {
-  let DstRC = ADst_32;
+  let DstRC = ADst_i32;
   let Src0RC64 = VCSrc_b32;
 }
 
@@ -1055,166 +1117,166 @@ class VOPProfileSMFMAC<VOPProfile P, RegisterOperand _DstRC,
   let IsSMFMAC = true;
 }
 
-def VOPProfileMAI_F32_F32_X4    : VOPProfileMAI<VOP_V4F32_F32_F32_V4F32,       AISrc_128_f32,  ADst_128>;
-def VOPProfileMAI_F32_F32_X16   : VOPProfileMAI<VOP_V16F32_F32_F32_V16F32,     AISrc_512_f32,  ADst_512>;
-def VOPProfileMAI_F32_F32_X32   : VOPProfileMAI<VOP_V32F32_F32_F32_V32F32,     AISrc_1024_f32, ADst_1024>;
-def VOPProfileMAI_I32_I32_X4    : VOPProfileMAI<VOP_V4I32_I32_I32_V4I32,       AISrc_128_b32,  ADst_128>;
-def VOPProfileMAI_I32_I32_X16   : VOPProfileMAI<VOP_V16I32_I32_I32_V16I32,     AISrc_512_b32,  ADst_512>;
-def VOPProfileMAI_I32_I32_X32   : VOPProfileMAI<VOP_V32I32_I32_I32_V32I32,     AISrc_1024_b32, ADst_1024>;
-def VOPProfileMAI_F32_V2I16_X4  : VOPProfileMAI<VOP_V4F32_V2I16_V2I16_V4F32,   AISrc_128_b32,  ADst_128>;
-def VOPProfileMAI_F32_V2I16_X16 : VOPProfileMAI<VOP_V16F32_V2I16_V2I16_V16F32, AISrc_512_b32,  ADst_512>;
-def VOPProfileMAI_F32_V2I16_X32 : VOPProfileMAI<VOP_V32F32_V2I16_V2I16_V32F32, AISrc_1024_b32, ADst_1024>;
-def VOPProfileMAI_F32_V4F16_X4  : VOPProfileMAI<VOP_V4F32_V4F16_V4F16_V4F32,   AISrc_128_b32,  ADst_128,  AVSrc_64>;
-def VOPProfileMAI_F32_V4F16_X16 : VOPProfileMAI<VOP_V16F32_V4F16_V4F16_V16F32, AISrc_512_b32,  ADst_512,  AVSrc_64>;
-def VOPProfileMAI_F32_V4F16_X32 : VOPProfileMAI<VOP_V32F32_V4F16_V4F16_V32F32, AISrc_1024_b32, ADst_1024, AVSrc_64>;
-def VOPProfileMAI_F32_V4I16_X4  : VOPProfileMAI<VOP_V4F32_V4I16_V4I16_V4F32,   AISrc_128_b32,  ADst_128,  AVSrc_64>;
-def VOPProfileMAI_F32_V4I16_X16 : VOPProfileMAI<VOP_V16F32_V4I16_V4I16_V16F32, AISrc_512_b32,  ADst_512,  AVSrc_64>;
-def VOPProfileMAI_F32_V4I16_X32 : VOPProfileMAI<VOP_V32F32_V4I16_V4I16_V32F32, AISrc_1024_b32, ADst_1024, AVSrc_64>;
-def VOPProfileMAI_F64_16X16X4F64 : VOPProfileMAI<VOP_V4F64_F64_F64_V4F64,      AISrc_256_f64,  ADst_256,  AVSrc_64>;
-def VOPProfileMAI_F64_4X4X4F64   : VOPProfileMAI<VOP_F64_F64_F64_F64,          AISrc_64_f64,   ADst_64,   AVSrc_64>;
-def VOPProfileMAI_I32_I64_X16   : VOPProfileMAI<VOP_V4I32_I64_I64_V4I32,       AISrc_128_b32,  ADst_128,  AVSrc_64>;
-def VOPProfileMAI_I32_I64_X32   : VOPProfileMAI<VOP_V16I32_I64_I64_V16I32,     AISrc_512_b32,  ADst_512,  AVSrc_64>;
-def VOPProfileMAI_F32_V2F32_X16 : VOPProfileMAI<VOP_V4F32_V2F32_V2F32_V4F32,   AISrc_128_b32,  ADst_128,  AVSrc_64>;
-def VOPProfileMAI_F32_V2F32_X32 : VOPProfileMAI<VOP_V16F32_V2F32_V2F32_V16F32, AISrc_512_b32,  ADst_512,  AVSrc_64>;
-def VOPProfileMAI_F32_I64_X32   : VOPProfileMAI<VOP_V4F32_I64_I64_V4F32,       AISrc_128_b32,  ADst_128,  AVSrc_64>;
-def VOPProfileMAI_F32_I64_X16   : VOPProfileMAI<VOP_V16F32_I64_I64_V16F32,     AISrc_512_b32,  ADst_512,  AVSrc_64>;
+def VOPProfileMAI_F32_F32_X4    : VOPProfileMAI<VOP_V4F32_F32_F32_V4F32,       AISrc_128_f32,  ADst_v4f32>;
+def VOPProfileMAI_F32_F32_X16   : VOPProfileMAI<VOP_V16F32_F32_F32_V16F32,     AISrc_512_f32,  ADst_v16f32>;
+def VOPProfileMAI_F32_F32_X32   : VOPProfileMAI<VOP_V32F32_F32_F32_V32F32,     AISrc_1024_f32, ADst_v32f32>;
+def VOPProfileMAI_I32_I32_X4    : VOPProfileMAI<VOP_V4I32_I32_I32_V4I32,       AISrc_128_b32,  ADst_v4i32>;
+def VOPProfileMAI_I32_I32_X16   : VOPProfileMAI<VOP_V16I32_I32_I32_V16I32,     AISrc_512_b32,  ADst_v16i32>;
+def VOPProfileMAI_I32_I32_X32   : VOPProfileMAI<VOP_V32I32_I32_I32_V32I32,     AISrc_1024_b32, ADst_v32i32>;
+def VOPProfileMAI_F32_V2I16_X4  : VOPProfileMAI<VOP_V4F32_V2I16_V2I16_V4F32,   AISrc_128_b32,  ADst_v4f32>;
+def VOPProfileMAI_F32_V2I16_X16 : VOPProfileMAI<VOP_V16F32_V2I16_V2I16_V16F32, AISrc_512_b32,  ADst_v16f32>;
+def VOPProfileMAI_F32_V2I16_X32 : VOPProfileMAI<VOP_V32F32_V2I16_V2I16_V32F32, AISrc_1024_b32, ADst_v32f32>;
+def VOPProfileMAI_F32_V4F16_X4  : VOPProfileMAI<VOP_V4F32_V4F16_V4F16_V4F32,   AISrc_128_b32,  ADst_v4f32,   AVSrc_64>;
+def VOPProfileMAI_F32_V4F16_X16 : VOPProfileMAI<VOP_V16F32_V4F16_V4F16_V16F32, AISrc_512_b32,  ADst_v16f32,  AVSrc_64>;
+def VOPProfileMAI_F32_V4F16_X32 : VOPProfileMAI<VOP_V32F32_V4F16_V4F16_V32F32, AISrc_1024_b32, ADst_v32f32,  AVSrc_64>;
+def VOPProfileMAI_F32_V4I16_X4  : VOPProfileMAI<VOP_V4F32_V4I16_V4I16_V4F32,   AISrc_128_b32,  ADst_v4f32,   AVSrc_64>;
+def VOPProfileMAI_F32_V4I16_X16 : VOPProfileMAI<VOP_V16F32_V4I16_V4I16_V16F32, AISrc_512_b32,  ADst_v16f32,  AVSrc_64>;
+def VOPProfileMAI_F32_V4I16_X32 : VOPProfileMAI<VOP_V32F32_V4I16_V4I16_V32F32, AISrc_1024_b32, ADst_v32f32,  AVSrc_64>;
+def VOPProfileMAI_F64_16X16X4F64 : VOPProfileMAI<VOP_V4F64_F64_F64_V4F64,      AISrc_256_f64,  ADst_v4f64,   AVSrc_64>;
+def VOPProfileMAI_F64_4X4X4F64   : VOPProfileMAI<VOP_F64_F64_F64_F64,          AISrc_64_f64,   ADst_f64,     AVSrc_64>;
+def VOPProfileMAI_I32_I64_X16   : VOPProfileMAI<VOP_V4I32_I64_I64_V4I32,       AISrc_128_b32,  ADst_v4i32,   AVSrc_64>;
+def VOPProfileMAI_I32_I64_X32   : VOPProfileMAI<VOP_V16I32_I64_I64_V16I32,     AISrc_512_b32,  ADst_v16i32,  AVSrc_64>;
+def VOPProfileMAI_F32_V2F32_X16 : VOPProfileMAI<VOP_V4F32_V2F32_V2F32_V4F32,   AISrc_128_b32,  ADst_v4f32,   AVSrc_64>;
+def VOPProfileMAI_F32_V2F32_X32 : VOPProfileMAI<VOP_V16F32_V2F32_V2F32_V16F32, AISrc_512_b32,  ADst_v16f32,  AVSrc_64>;
+def VOPProfileMAI_F32_I64_X32   : VOPProfileMAI<VOP_V4F32_I64_I64_V4F32,       AISrc_128_b32,  ADst_v4f32,   AVSrc_64>;
+def VOPProfileMAI_F32_I64_X16   : VOPProfileMAI<VOP_V16F32_I64_I64_V16F32,     AISrc_512_b32,  ADst_v16f32,  AVSrc_64>;
 
-def VOPProfileMAI_F32_F32_X4_VCD     : VOPProfileMAI<VOP_V4F32_F32_F32_V4F32,       VISrc_128_f32,  VDst_128>;
-def VOPProfileMAI_F32_F32_X16_VCD    : VOPProfileMAI<VOP_V16F32_F32_F32_V16F32,     VISrc_512_f32,  VDst_512>;
-def VOPProfileMAI_F32_F32_X32_VCD    : VOPProfileMAI<VOP_V32F32_F32_F32_V32F32,     VISrc_1024_f32, VDst_1024>;
-def VOPProfileMAI_I32_I32_X4_VCD     : VOPProfileMAI<VOP_V4I32_I32_I32_V4I32,       VISrc_128_b32,  VDst_128>;
-def VOPProfileMAI_I32_I32_X16_VCD    : VOPProfileMAI<VOP_V16I32_I32_I32_V16I32,     VISrc_512_b32,  VDst_512>;
-def VOPProfileMAI_I32_I32_X32_VCD    : VOPProfileMAI<VOP_V32I32_I32_I32_V32I32,     VISrc_1024_b32, VDst_1024>;
-def VOPProfileMAI_F32_V2I16_X4_VCD   : VOPProfileMAI<VOP_V4F32_V2I16_V2I16_V4F32,   VISrc_128_b32,  VDst_128>;
-def VOPProfileMAI_F32_V2I16_X16_VCD  : VOPProfileMAI<VOP_V16F32_V2I16_V2I16_V16F32, VISrc_512_b32,  VDst_512>;
-def VOPProfileMAI_F32_V2I16_X32_VCD  : VOPProfileMAI<VOP_V32F32_V2I16_V2I16_V32F32, VISrc_1024_b32, VDst_1024>;
-def VOPProfileMAI_F32_V4F16_X4_VCD   : VOPProfileMAI<VOP_V4F32_V4F16_V4F16_V4F32,   VISrc_128_b32,  VDst_128,  AVSrc_64>;
-def VOPProfileMAI_F32_V4F16_X16_VCD  : VOPProfileMAI<VOP_V16F32_V4F16_V4F16_V16F32, VISrc_512_b32,  VDst_512,  AVSrc_64>;
-def VOPProfileMAI_F32_V4F16_X32_VCD  : VOPProfileMAI<VOP_V32F32_V4F16_V4F16_V32F32, VISrc_1024_b32, VDst_1024, AVSrc_64>;
-def VOPProfileMAI_F32_V4I16_X4_VCD   : VOPProfileMAI<VOP_V4F32_V4I16_V4I16_V4F32,   VISrc_128_b32,  VDst_128,  AVSrc_64>;
-def VOPProfileMAI_F32_V4I16_X16_VCD  : VOPProfileMAI<VOP_V16F32_V4I16_V4I16_V16F32, VISrc_512_b32,  VDst_512,  AVSrc_64>;
-def VOPProfileMAI_F32_V4I16_X32_VCD  : VOPProfileMAI<VOP_V32F32_V4I16_V4I16_V32F32, VISrc_1024_b32, VDst_1024, AVSrc_64>;
-def VOPProfileMAI_F64_16X16X4F64_VCD : VOPProfileMAI<VOP_V4F64_F64_F64_V4F64,       VISrc_256_f64,  VDst_256,  AVSrc_64>;
-def VOPProfileMAI_F64_4X4X4F64_VCD   : VOPProfileMAI<VOP_F64_F64_F64_F64,           VISrc_64_f64,   VDst_64,   AVSrc_64>;
-def VOPProfileMAI_I32_I64_X16_VCD    : VOPProfileMAI<VOP_V4I32_I64_I64_V4I32,       VISrc_128_b32,  VDst_128,  AVSrc_64>;
-def VOPProfileMAI_I32_I64_X32_VCD    : VOPProfileMAI<VOP_V16I32_I64_I64_V16I32,     VISrc_512_b32,  VDst_512,  AVSrc_64>;
-def VOPProfileMAI_F32_V2F32_X16_VCD  : VOPProfileMAI<VOP_V4F32_V2F32_V2F32_V4F32,   VISrc_128_b32,  VDst_128,  AVSrc_64>;
-def VOPProfileMAI_F32_V2F32_X32_VCD  : VOPProfileMAI<VOP_V16F32_V2F32_V2F32_V16F32, VISrc_512_b32,  VDst_512,  AVSrc_64>;
-def VOPProfileMAI_F32_I64_X32_VCD    : VOPProfileMAI<VOP_V4F32_I64_I64_V4F32,       VISrc_128_b32,  VDst_128,  AVSrc_64>;
-def VOPProfileMAI_F32_I64_X16_VCD    : VOPProfileMAI<VOP_V16F32_I64_I64_V16F32,     VISrc_512_b32,  VDst_512,  AVSrc_64>;
+def VOPProfileMAI_F32_F32_X4_VCD     : VOPProfileMAI<VOP_V4F32_F32_F32_V4F32,       VISrc_128_f32,  VDst_v4f32>;
+def VOPProfileMAI_F32_F32_X16_VCD    : VOPProfileMAI<VOP_V16F32_F32_F32_V16F32,     VISrc_512_f32,  VDst_v16f32>;
+def VOPProfileMAI_F32_F32_X32_VCD    : VOPProfileMAI<VOP_V32F32_F32_F32_V32F32,     VISrc_1024_f32, VDst_v32f32>;
+def VOPProfileMAI_I32_I32_X4_VCD     : VOPProfileMAI<VOP_V4I32_I32_I32_V4I32,       VISrc_128_b32,  VDst_v4i32>;
+def VOPProfileMAI_I32_I32_X16_VCD    : VOPProfileMAI<VOP_V16I32_I32_I32_V16I32,     VISrc_512_b32,  VDst_v16i32>;
+def VOPProfileMAI_I32_I32_X32_VCD    : VOPProfileMAI<VOP_V32I32_I32_I32_V32I32,     VISrc_1024_b32, VDst_v32i32>;
+def VOPProfileMAI_F32_V2I16_X4_VCD   : VOPProfileMAI<VOP_V4F32_V2I16_V2I16_V4F32,   VISrc_128_b32,  VDst_v4f32>;
+def VOPProfileMAI_F32_V2I16_X16_VCD  : VOPProfileMAI<VOP_V16F32_V2I16_V2I16_V16F32, VISrc_512_b32,  VDst_v16f32>;
+def VOPProfileMAI_F32_V2I16_X32_VCD  : VOPProfileMAI<VOP_V32F32_V2I16_V2I16_V32F32, VISrc_1024_b32, VDst_v32f32>;
+def VOPProfileMAI_F32_V4F16_X4_VCD   : VOPProfileMAI<VOP_V4F32_V4F16_V4F16_V4F32,   VISrc_128_b32,  VDst_v4f32,   AVSrc_64>;
+def VOPProfileMAI_F32_V4F16_X16_VCD  : VOPProfileMAI<VOP_V16F32_V4F16_V4F16_V16F32, VISrc_512_b32,  VDst_v16f32,  AVSrc_64>;
+def VOPProfileMAI_F32_V4F16_X32_VCD  : VOPProfileMAI<VOP_V32F32_V4F16_V4F16_V32F32, VISrc_1024_b32, VDst_v32f32,  AVSrc_64>;
+def VOPProfileMAI_F32_V4I16_X4_VCD   : VOPProfileMAI<VOP_V4F32_V4I16_V4I16_V4F32,   VISrc_128_b32,  VDst_v4f32,   AVSrc_64>;
+def VOPProfileMAI_F32_V4I16_X16_VCD  : VOPProfileMAI<VOP_V16F32_V4I16_V4I16_V16F32, VISrc_512_b32,  VDst_v16f32,  AVSrc_64>;
+def VOPProfileMAI_F32_V4I16_X32_VCD  : VOPProfileMAI<VOP_V32F32_V4I16_V4I16_V32F32, VISrc_1024_b32, VDst_v32f32,  AVSrc_64>;
+def VOPProfileMAI_F64_16X16X4F64_VCD : VOPProfileMAI<VOP_V4F64_F64_F64_V4F64,       VISrc_256_f64,  VDst_v4f64,   AVSrc_64>;
+def VOPProfileMAI_F64_4X4X4F64_VCD   : VOPProfileMAI<VOP_F64_F64_F64_F64,           VISrc_64_f64,   VDst_f64,     AVSrc_64>;
+def VOPProfileMAI_I32_I64_X16_VCD    : VOPProfileMAI<VOP_V4I32_I64_I64_V4I32,       VISrc_128_b32,  VDst_v4i32,   AVSrc_64>;
+def VOPProfileMAI_I32_I64_X32_VCD    : VOPProfileMAI<VOP_V16I32_I64_I64_V16I32,     VISrc_512_b32,  VDst_v16i32,  AVSrc_64>;
+def VOPProfileMAI_F32_V2F32_X16_VCD  : VOPProfileMAI<VOP_V4F32_V2F32_V2F32_V4F32,   VISrc_128_b32,  VDst_v4f32,   AVSrc_64>;
+def VOPProfileMAI_F32_V2F32_X32_VCD  : VOPProfileMAI<VOP_V16F32_V2F32_V2F32_V16F32, VISrc_512_b32,  VDst_v16f32,  AVSrc_64>;
+def VOPProfileMAI_F32_I64_X32_VCD    : VOPProfileMAI<VOP_V4F32_I64_I64_V4F32,       VISrc_128_b32,  VDst_v4f32,   AVSrc_64>;
+def VOPProfileMAI_F32_I64_X16_VCD    : VOPProfileMAI<VOP_V16F32_I64_I64_V16F32,     VISrc_512_b32,  VDst_v16f32,  AVSrc_64>;
 
-def VOPProfileSMFMAC_F32_16X16X32_F16 : VOPProfileSMFMAC<VOP_V4F32_V4F16_V8F16_I32,  AVDst_128_Align2, AVSrc_64_Align2, AVSrc_128_Align2>;
-def VOPProfileSMFMAC_F32_16X16X64_F16 : VOPProfileSMFMAC<VOP_V4F32_V8F16_V16F16_I32, AVDst_128_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
-def VOPProfileSMFMAC_F32_32X32X32_F16 : VOPProfileSMFMAC<VOP_V16F32_V8F16_V16F16_I32, AVDst_512_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
-def VOPProfileSMFMAC_F32_16X16X64_BF16 : VOPProfileSMFMAC<VOP_V4F32_V8BF16_V16BF16_I32,  AVDst_128_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
-def VOPProfileSMFMAC_F32_32X32X32_BF16 : VOPProfileSMFMAC<VOP_V16F32_V8BF16_V16BF16_I32, AVDst_512_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
-def VOPProfileSMFMAC_F32_32X32X16_F16 : VOPProfileSMFMAC<VOP_V16F32_V4F16_V8F16_I32, AVDst_512_Align2, AVSrc_64_Align2, AVSrc_128_Align2>;
-def VOPProfileSMFMAC_F32_16X16X32_I16 : VOPProfileSMFMAC<VOP_V4F32_V4I16_V8I16_I32,  AVDst_128_Align2, AVSrc_64_Align2, AVSrc_128_Align2>;
-def VOPProfileSMFMAC_F32_32X32X16_I16 : VOPProfileSMFMAC<VOP_V16F32_V4I16_V8I16_I32, AVDst_512_Align2, AVSrc_64_Align2, AVSrc_128_Align2>;
-def VOPProfileSMFMAC_I32_16X16X64_I8  : VOPProfileSMFMAC<VOP_V4I32_V2I32_V4I32_I32,  AVDst_128_Align2, AVSrc_64_Align2, AVSrc_128_Align2>;
-def VOPProfileSMFMAC_I32_32X32X32_I8  : VOPProfileSMFMAC<VOP_V16I32_V2I32_V4I32_I32, AVDst_512_Align2, AVSrc_64_Align2, AVSrc_128_Align2>;
-def VOPProfileSMFMAC_F32_16X16X64_F8  : VOPProfileSMFMAC<VOP_V4F32_V2I32_V4I32_I32,  AVDst_128_Align2, AVSrc_64_Align2, AVSrc_128_Align2>;
-def VOPProfileSMFMAC_F32_32X32X32_F8  : VOPProfileSMFMAC<VOP_V16F32_V2I32_V4I32_I32, AVDst_512_Align2, AVSrc_64_Align2, AVSrc_128_Align2>;
-def VOPProfileSMFMAC_I32_16X16X128_I8 : VOPProfileSMFMAC<VOP_V4I32_V4I32_V8I32_I32, AVDst_128_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
-def VOPProfileSMFMAC_I32_32X32X64_I8 : VOPProfileSMFMAC<VOP_V16I32_V4I32_V8I32_I32, AVDst_512_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
+def VOPProfileSMFMAC_F32_16X16X32_F16  : VOPProfileSMFMAC<VOP_V4F32_V4F16_V8F16_I32,     AVDst_v4f32_Align2,  AVSrc_64_Align2,  AVSrc_128_Align2>;
+def VOPProfileSMFMAC_F32_16X16X64_F16  : VOPProfileSMFMAC<VOP_V4F32_V8F16_V16F16_I32,    AVDst_v4f32_Align2,  AVSrc_128_Align2, AVSrc_256_Align2>;
+def VOPProfileSMFMAC_F32_32X32X32_F16  : VOPProfileSMFMAC<VOP_V16F32_V8F16_V16F16_I32,   AVDst_v16f32_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
+def VOPProfileSMFMAC_F32_16X16X64_BF16 : VOPProfileSMFMAC<VOP_V4F32_V8BF16_V16BF16_I32,  AVDst_v4f32_Align2,  AVSrc_128_Align2, AVSrc_256_Align2>;
+def VOPProfileSMFMAC_F32_32X32X32_BF16 : VOPProfileSMFMAC<VOP_V16F32_V8BF16_V16BF16_I32, AVDst_v16f32_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
+def VOPProfileSMFMAC_F32_32X32X16_F16  : VOPProfileSMFMAC<VOP_V16F32_V4F16_V8F16_I32,    AVDst_v16f32_Align2, AVSrc_64_Align2,  AVSrc_128_Align2>;
+def VOPProfileSMFMAC_F32_16X16X32_I16  : VOPProfileSMFMAC<VOP_V4F32_V4I16_V8I16_I32,     AVDst_v4f32_Align2,  AVSrc_64_Align2,  AVSrc_128_Align2>;
+def VOPProfileSMFMAC_F32_32X32X16_I16  : VOPProfileSMFMAC<VOP_V16F32_V4I16_V8I16_I32,    AVDst_v16f32_Align2, AVSrc_64_Align2,  AVSrc_128_Align2>;
+def VOPProfileSMFMAC_I32_16X16X64_I8   : VOPProfileSMFMAC<VOP_V4I32_V2I32_V4I32_I32,     AVDst_v4i32_Align2,  AVSrc_64_Align2,  AVSrc_128_Align2>;
+def VOPProfileSMFMAC_I32_32X32X32_I8   : VOPProfileSMFMAC<VOP_V16I32_V2I32_V4I32_I32,    AVDst_v16i32_Align2, AVSrc_64_Align2,  AVSrc_128_Align2>;
+def VOPProfileSMFMAC_F32_16X16X64_F8   : VOPProfileSMFMAC<VOP_V4F32_V2I32_V4I32_I32,     AVDst_v4f32_Align2,  AVSrc_64_Align2,  AVSrc_128_Align2>;
+def VOPProfileSMFMAC_F32_32X32X32_F8   : VOPProfileSMFMAC<VOP_V16F32_V2I32_V4I32_I32,    AVDst_v16f32_Align2, AVSrc_64_Align2,  AVSrc_128_Align2>;
+def VOPProfileSMFMAC_I32_16X16X128_I8  : VOPProfileSMFMAC<VOP_V4I32_V4I32_V8I32_I32,     AVDst_v4i32_Align2,  AVSrc_128_Align2, AVSrc_256_Align2>;
+def VOPProfileSMFMAC_I32_32X32X64_I8   : VOPProfileSMFMAC<VOP_V16I32_V4I32_V8I32_I32,    AVDst_v16i32_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
 
-def VOPProfileSMFMAC_F32_16X16X128_F8  : VOPProfileSMFMAC<VOP_V4F32_V4I32_V8I32_I32,  AVDst_128_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
-def VOPProfileSMFMAC_F32_32X32X64_F8  : VOPProfileSMFMAC<VOP_V16F32_V4I32_V8I32_I32,  AVDst_512_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
+def VOPProfileSMFMAC_F32_16X16X128_F8  : VOPProfileSMFMAC<VOP_V4F32_V4I32_V8I32_I32,  AVDst_v4f32_Align2,  AVSrc_128_Align2, AVSrc_256_Align2>;
+def VOPProfileSMFMAC_F32_32X32X64_F8   : VOPProfileSMFMAC<VOP_V16F32_V4I32_V8I32_I32, AVDst_v16f32_Align2, AVSrc_128_Align2, AVSrc_256_Align2>;
 
-def VOPProfileMAI_F32_V8F16_X32     : VOPProfileMAI<VOP_V4F32_V8F16_V8F16_V4F32,       AISrc_128_f32,  ADst_128, AVSrc_128>;
-def VOPProfileMAI_F32_V8F16_X32_VCD : VOPProfileMAI<VOP_V4F32_V8F16_V8F16_V4F32,       VISrc_128_f32,  VDst_128, AVSrc_128>;
-def VOPProfileMAI_F32_V8F16_X16     : VOPProfileMAI<VOP_V16F32_V8F16_V8F16_V16F32,     AISrc_512_f32,  ADst_512, AVSrc_128>;
-def VOPProfileMAI_F32_V8F16_X16_VCD : VOPProfileMAI<VOP_V16F32_V8F16_V8F16_V16F32,     VISrc_512_f32,  VDst_512, AVSrc_128>;
+def VOPProfileMAI_F32_V8F16_X32     : VOPProfileMAI<VOP_V4F32_V8F16_V8F16_V4F32,       AISrc_128_f32,  ADst_v4f32, AVSrc_128>;
+def VOPProfileMAI_F32_V8F16_X32_VCD : VOPProfileMAI<VOP_V4F32_V8F16_V8F16_V4F32,       VISrc_128_f32,  VDst_v4f32, AVSrc_128>;
+def VOPProfileMAI_F32_V8F16_X16     : VOPProfileMAI<VOP_V16F32_V8F16_V8F16_V16F32,     AISrc_512_f32,  ADst_v16f32, AVSrc_128>;
+def VOPProfileMAI_F32_V8F16_X16_VCD : VOPProfileMAI<VOP_V16F32_V8F16_V8F16_V16F32,     VISrc_512_f32,  VDst_v16f32, AVSrc_128>;
 
-def VOPProfileMAI_F32_V8BF16_X16     : VOPProfileMAI<VOP_V16F32_V8BF16_V8BF16_V16F32,     AISrc_512_f32,  ADst_512, AVSrc_128>;
-def VOPProfileMAI_F32_V8BF16_X16_VCD : VOPProfileMAI<VOP_V16F32_V8BF16_V8BF16_V16F32,     VISrc_512_f32,  VDst_512, AVSrc_128>;
+def VOPProfileMAI_F32_V8BF16_X16     : VOPProfileMAI<VOP_V16F32_V8BF16_V8BF16_V16F32,     AISrc_512_f32,  ADst_v16f32, AVSrc_128>;
+def VOPProfileMAI_F32_V8BF16_X16_VCD : VOPProfileMAI<VOP_V16F32_V8BF16_V8BF16_V16F32,     VISrc_512_f32,  VDst_v16f32, AVSrc_128>;
 
-def VOPProfileMAI_F32_V8BF16_X4     : VOPProfileMAI<VOP_V4F32_V8BF16_V8BF16_V4F32,     AISrc_128_f32,  ADst_128, AVSrc_128>;
-def VOPProfileMAI_F32_V8BF16_X4_VCD : VOPProfileMAI<VOP_V4F32_V8BF16_V8BF16_V4F32,     VISrc_128_f32,  VDst_128, AVSrc_128>;
+def VOPProfileMAI_F32_V8BF16_X4     : VOPProfileMAI<VOP_V4F32_V8BF16_V8BF16_V4F32,     AISrc_128_f32,  ADst_v4f32, AVSrc_128>;
+def VOPProfileMAI_F32_V8BF16_X4_VCD : VOPProfileMAI<VOP_V4F32_V8BF16_V8BF16_V4F32,     VISrc_128_f32,  VDst_v4f32, AVSrc_128>;
 
 
 let HasAbid = false in {
 // For f32_16x16x128_f8f6f4 - f8 x f8 case
-def VOPProfileMAI_F32_V8I32_V8I32_X128     : VOPProfileMAI<VOP_V4F32_V8I32_V8I32_V4F32,    AISrc_128_f32,  ADst_128, AVSrc_256>;
-def VOPProfileMAI_F32_V8I32_V8I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V8I32_V8I32_V4F32,    VISrc_128_f32,  VDst_128, AVSrc_256>;
+def VOPProfileMAI_F32_V8I32_V8I32_X128     : VOPProfileMAI<VOP_V4F32_V8I32_V8I32_V4F32,    AISrc_128_f32,  ADst_v4f32, AVSrc_256>;
+def VOPProfileMAI_F32_V8I32_V8I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V8I32_V8I32_V4F32,    VISrc_128_f32,  VDst_v4f32, AVSrc_256>;
 
 // For f32_16x16x128_f8f6f4 - f8 x f6 case
-def VOPProfileMAI_F32_V8I32_V6I32_X128     : VOPProfileMAI<VOP_V4F32_V8I32_V6I32_V4F32,    AISrc_128_f32,  ADst_128, AVSrc_256, AVSrc_192>;
-def VOPProfileMAI_F32_V8I32_V6I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V8I32_V6I32_V4F32,    VISrc_128_f32,  VDst_128, AVSrc_256, AVSrc_192>;
+def VOPProfileMAI_F32_V8I32_V6I32_X128     : VOPProfileMAI<VOP_V4F32_V8I32_V6I32_V4F32,    AISrc_128_f32,  ADst_v4f32, AVSrc_256, AVSrc_192>;
+def VOPProfileMAI_F32_V8I32_V6I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V8I32_V6I32_V4F32,    VISrc_128_f32,  VDst_v4f32, AVSrc_256, AVSrc_192>;
 
 // For f32_16x16x128_f8f6f4 - f6 x f8 case
-def VOPProfileMAI_F32_V6I32_V8I32_X128     : VOPProfileMAI<VOP_V4F32_V6I32_V8I32_V4F32,    AISrc_128_f32,  ADst_128, AVSrc_192, AVSrc_256>;
-def VOPProfileMAI_F32_V6I32_V8I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V6I32_V8I32_V4F32,    VISrc_128_f32,  VDst_128, AVSrc_192, AVSrc_256>;
+def VOPProfileMAI_F32_V6I32_V8I32_X128     : VOPProfileMAI<VOP_V4F32_V6I32_V8I32_V4F32,    AISrc_128_f32,  ADst_v4f32, AVSrc_192, AVSrc_256>;
+def VOPProfileMAI_F32_V6I32_V8I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V6I32_V8I32_V4F32,    VISrc_128_f32,  VDst_v4f32, AVSrc_192, AVSrc_256>;
 
 // For f32_16x16x128_f8f6f4 - f6 x f6 case
-def VOPProfileMAI_F32_V6I32_V6I32_X128     : VOPProfileMAI<VOP_V4F32_V6I32_V6I32_V4F32,    AISrc_128_f32,  ADst_128, AVSrc_192, AVSrc_192>;
-def VOPProfileMAI_F32_V6I32_V6I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V6I32_V6I32_V4F32,    VISrc_128_f32,  VDst_128, AVSrc_192, AVSrc_192>;
+def VOPProfileMAI_F32_V6I32_V6I32_X128     : VOPProfileMAI<VOP_V4F32_V6I32_V6I32_V4F32,    AISrc_128_f32,  ADst_v4f32, AVSrc_192, AVSrc_192>;
+def VOPProfileMAI_F32_V6I32_V6I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V6I32_V6I32_V4F32,    VISrc_128_f32,  VDst_v4f32, AVSrc_192, AVSrc_192>;
 
 // For f32_16x16x128_f8f6f4 - f6 x f4 case
-def VOPProfileMAI_F32_V6I32_V4I32_X128     : VOPProfileMAI<VOP_V4F32_V6I32_V4I32_V4F32,    AISrc_128_f32,  ADst_128, AVSrc_192, AVSrc_128>;
-def VOPProfileMAI_F32_V6I32_V4I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V6I32_V4I32_V4F32,    VISrc_128_f32,  VDst_128, AVSrc_192, AVSrc_128>;
+def VOPProfileMAI_F32_V6I32_V4I32_X128     : VOPProfileMAI<VOP_V4F32_V6I32_V4I32_V4F32,    AISrc_128_f32,  ADst_v4f32, AVSrc_192, AVSrc_128>;
+def VOPProfileMAI_F32_V6I32_V4I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V6I32_V4I32_V4F32,    VISrc_128_f32,  VDst_v4f32, AVSrc_192, AVSrc_128>;
 
 // For f32_16x16x128_f8f6f4 - f4 x f6 case
-def VOPProfileMAI_F32_V4I32_V6I32_X128     : VOPProfileMAI<VOP_V4F32_V4I32_V6I32_V4F32,    AISrc_128_f32,  ADst_128, AVSrc_128, AVSrc_192>;
-def VOPProfileMAI_F32_V4I32_V6I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V4I32_V6I32_V4F32,    VISrc_128_f32,  VDst_128, AVSrc_128, AVSrc_192>;
+def VOPProfileMAI_F32_V4I32_V6I32_X128     : VOPProfileMAI<VOP_V4F32_V4I32_V6I32_V4F32,    AISrc_128_f32,  ADst_v4f32, AVSrc_128, AVSrc_192>;
+def VOPProfileMAI_F32_V4I32_V6I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V4I32_V6I32_V4F32,    VISrc_128_f32,  VDst_v4f32, AVSrc_128, AVSrc_192>;
 
 // For f32_16x16x128_f8f6f4 - f8 x f4 case
-def VOPProfileMAI_F32_V8I32_V4I32_X128     : VOPProfileMAI<VOP_V4F32_V8I32_V4I32_V4F32,    AISrc_128_f32,  ADst_128, AVSrc_256, AVSrc_128>;
-def VOPProfileMAI_F32_V8I32_V4I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V8I32_V4I32_V4F32,    VISrc_128_f32,  VDst_128, AVSrc_256, AVSrc_128>;
+def VOPProfileMAI_F32_V8I32_V4I32_X128     : VOPProfileMAI<VOP_V4F32_V8I32_V4I32_V4F32,    AISrc_128_f32,  ADst_v4f32, AVSrc_256, AVSrc_128>;
+def VOPProfileMAI_F32_V8I32_V4I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V8I32_V4I32_V4F32,    VISrc_128_f32,  VDst_v4f32, AVSrc_256, AVSrc_128>;
 
 // For f32_16x16x128_f8f6f4 - f4 x f8 case
-def VOPProfileMAI_F32_V4I32_V8I32_X128     : VOPProfileMAI<VOP_V4F32_V4I32_V8I32_V4F32,    AISrc_128_f32,  ADst_128, AVSrc_128, AVSrc_256>;
-def VOPProfileMAI_F32_V4I32_V8I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V4I32_V8I32_V4F32,    VISrc_128_f32,  VDst_128, AVSrc_128, AVSrc_256>;
+def VOPProfileMAI_F32_V4I32_V8I32_X128     : VOPProfileMAI<VOP_V4F32_V4I32_V8I32_V4F32,    AISrc_128_f32,  ADst_v4f32, AVSrc_128, AVSrc_256>;
+def VOPProfileMAI_F32_V4I32_V8I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V4I32_V8I32_V4F32,    VISrc_128_f32,  VDst_v4f32, AVSrc_128, AVSrc_256>;
 
 // For f32_16x16x128_f8f6f4 - f4 x f4 case
-def VOPProfileMAI_F32_V4I32_V4I32_X128     : VOPProfileMAI<VOP_V4F32_V4I32_V4I32_V4F32,    AISrc_128_f32,  ADst_128, AVSrc_128, AVSrc_128>;
-def VOPProfileMAI_F32_V4I32_V4I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V4I32_V4I32_V4F32,    VISrc_128_f32,  VDst_128, AVSrc_128, AVSrc_128>;
+def VOPProfileMAI_F32_V4I32_V4I32_X128     : VOPProfileMAI<VOP_V4F32_V4I32_V4I32_V4F32,    AISrc_128_f32,  ADst_v4f32, AVSrc_128, AVSrc_128>;
+def VOPProfileMAI_F32_V4I32_V4I32_X128_VCD : VOPProfileMAI<VOP_V4F32_V4I32_V4I32_V4F32,    VISrc_128_f32,  VDst_v4f32, AVSrc_128, AVSrc_128>;
 
 // For f32_32x32x64_f8f6f4 - f8 x f8 case
-def VOPProfileMAI_F32_V8I32_V8I32_X512     : VOPProfileMAI<VOP_V16F32_V8I32_V8I32_V16F32,    AISrc_512_f32,  ADst_512, AVSrc_256>;
-def VOPProfileMAI_F32_V8I32_V8I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V8I32_V8I32_V16F32,    VISrc_512_f32,  VDst_512, AVSrc_256>;
+def VOPProfileMAI_F32_V8I32_V8I32_X512     : VOPProfileMAI<VOP_V16F32_V8I32_V8I32_V16F32,    AISrc_512_f32,  ADst_v16f32, AVSrc_256>;
+def VOPProfileMAI_F32_V8I32_V8I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V8I32_V8I32_V16F32,    VISrc_512_f32,  VDst_v16f32, AVSrc_256>;
 
 // For f32_32x32x64_f8f6f4 - f8 x f6 case
-def VOPProfileMAI_F32_V8I32_V6I32_X512     : VOPProfileMAI<VOP_V16F32_V8I32_V6I32_V16F32,    AISrc_512_f32,  ADst_512, AVSrc_256, AVSrc_192>;
-def VOPProfileMAI_F32_V8I32_V6I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V8I32_V6I32_V16F32,    VISrc_512_f32,  VDst_512, AVSrc_256, AVSrc_192>;
+def VOPProfileMAI_F32_V8I32_V6I32_X512     : VOPProfileMAI<VOP_V16F32_V8I32_V6I32_V16F32,    AISrc_512_f32,  ADst_v16f32, AVSrc_256, AVSrc_192>;
+def VOPProfileMAI_F32_V8I32_V6I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V8I32_V6I32_V16F32,    VISrc_512_f32,  VDst_v16f32, AVSrc_256, AVSrc_192>;
 
 // For f32_32x32x64_f8f6f4 - f8 x f4 case
-def VOPProfileMAI_F32_V8I32_V4I32_X512     : VOPProfileMAI<VOP_V16F32_V8I32_V4I32_V16F32,    AISrc_512_f32,  ADst_512, AVSrc_256, AVSrc_128>;
-def VOPProfileMAI_F32_V8I32_V4I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V8I32_V4I32_V16F32,    VISrc_512_f32,  VDst_512, AVSrc_256, AVSrc_128>;
+def VOPProfileMAI_F32_V8I32_V4I32_X512     : VOPProfileMAI<VOP_V16F32_V8I32_V4I32_V16F32,    AISrc_512_f32,  ADst_v16f32, AVSrc_256, AVSrc_128>;
+def VOPProfileMAI_F32_V8I32_V4I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V8I32_V4I32_V16F32,    VISrc_512_f32,  VDst_v16f32, AVSrc_256, AVSrc_128>;
 
 // For f32_32x32x64_f8f6f4 - f4 x f8 case
-def VOPProfileMAI_F32_V4I32_V8I32_X512     : VOPProfileMAI<VOP_V16F32_V4I32_V8I32_V16F32,    AISrc_512_f32,  ADst_512, AVSrc_128, AVSrc_256>;
-def VOPProfileMAI_F32_V4I32_V8I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V4I32_V8I32_V16F32,    VISrc_512_f32,  VDst_512, AVSrc_128, AVSrc_256>;
+def VOPProfileMAI_F32_V4I32_V8I32_X512     : VOPProfileMAI<VOP_V16F32_V4I32_V8I32_V16F32,    AISrc_512_f32,  ADst_v16f32, AVSrc_128, AVSrc_256>;
+def VOPProfileMAI_F32_V4I32_V8I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V4I32_V8I32_V16F32,    VISrc_512_f32,  VDst_v16f32, AVSrc_128, AVSrc_256>;
 
 // For f32_32x32x64_f8f6f4 - f6 x f8 case
-def VOPProfileMAI_F32_V6I32_V8I32_X512     : VOPProfileMAI<VOP_V16F32_V6I32_V8I32_V16F32,    AISrc_512_f32,  ADst_512, AVSrc_192, AVSrc_256>;
-def VOPProfileMAI_F32_V6I32_V8I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V6I32_V8I32_V16F32,    VISrc_512_f32,  VDst_512, AVSrc_192, AVSrc_256>;
+def VOPProfileMAI_F32_V6I32_V8I32_X512     : VOPProfileMAI<VOP_V16F32_V6I32_V8I32_V16F32,    AISrc_512_f32,  ADst_v16f32, AVSrc_192, AVSrc_256>;
+def VOPProfileMAI_F32_V6I32_V8I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V6I32_V8I32_V16F32,    VISrc_512_f32,  VDst_v16f32, AVSrc_192, AVSrc_256>;
 
 // For f32_32x32x64_f8f6f4 - f6 x f6 case
-def VOPProfileMAI_F32_V6I32_V6I32_X512     : VOPProfileMAI<VOP_V16F32_V6I32_V6I32_V16F32,    AISrc_512_f32,  ADst_512, AVSrc_192, AVSrc_192>;
-def VOPProfileMAI_F32_V6I32_V6I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V6I32_V6I32_V16F32,    VISrc_512_f32,  VDst_512, AVSrc_192, AVSrc_192>;
+def VOPProfileMAI_F32_V6I32_V6I32_X512     : VOPProfileMAI<VOP_V16F32_V6I32_V6I32_V16F32,    AISrc_512_f32,  ADst_v16f32, AVSrc_192, AVSrc_192>;
+def VOPProfileMAI_F32_V6I32_V6I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V6I32_V6I32_V16F32,    VISrc_512_f32,  VDst_v16f32, AVSrc_192, AVSrc_192>;
 
 // For f32_32x32x64_f8f6f4 - f6 x f4 case
-def VOPProfileMAI_F32_V6I32_V4I32_X512     : VOPProfileMAI<VOP_V16F32_V6I32_V4I32_V16F32,    AISrc_512_f32,  ADst_512, AVSrc_192, AVSrc_128>;
-def VOPProfileMAI_F32_V6I32_V4I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V6I32_V4I32_V16F32,    VISrc_512_f32,  VDst_512, AVSrc_192, AVSrc_128>;
+def VOPProfileMAI_F32_V6I32_V4I32_X512     : VOPProfileMAI<VOP_V16F32_V6I32_V4I32_V16F32,    AISrc_512_f32,  ADst_v16f32, AVSrc_192, AVSrc_128>;
+def VOPProfileMAI_F32_V6I32_V4I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V6I32_V4I32_V16F32,    VISrc_512_f32,  VDst_v16f32, AVSrc_192, AVSrc_128>;
 
 // For f32_32x32x64_f8f6f4 - f4 x f6 case
-def VOPProfileMAI_F32_V4I32_V6I32_X512     : VOPProfileMAI<VOP_V16F32_V4I32_V6I32_V16F32,    AISrc_512_f32,  ADst_512, AVSrc_128, AVSrc_192>;
-def VOPProfileMAI_F32_V4I32_V6I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V4I32_V6I32_V16F32,    VISrc_512_f32,  VDst_512, AVSrc_128, AVSrc_192>;
+def VOPProfileMAI_F32_V4I32_V6I32_X512     : VOPProfileMAI<VOP_V16F32_V4I32_V6I32_V16F32,    AISrc_512_f32,  ADst_v16f32, AVSrc_128, AVSrc_192>;
+def VOPProfileMAI_F32_V4I32_V6I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V4I32_V6I32_V16F32,    VISrc_512_f32,  VDst_v16f32, AVSrc_128, AVSrc_192>;
 
 // For f32_32x32x64_f8f6f4 - f4 x f4 case
-def VOPProfileMAI_F32_V4I32_V4I32_X512     : VOPProfileMAI<VOP_V16F32_V4I32_V4I32_V16F32,    AISrc_512_f32,  ADst_512, AVSrc_128, AVSrc_128>;
-def VOPProfileMAI_F32_V4I32_V4I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V4I32_V4I32_V16F32,    VISrc_512_f32,  VDst_512, AVSrc_128, AVSrc_128>;
+def VOPProfileMAI_F32_V4I32_V4I32_X512     : VOPProfileMAI<VOP_V16F32_V4I32_V4I32_V16F32,    AISrc_512_f32,  ADst_v16f32, AVSrc_128, AVSrc_128>;
+def VOPProfileMAI_F32_V4I32_V4I32_X512_VCD : VOPProfileMAI<VOP_V16F32_V4I32_V4I32_V16F32,    VISrc_512_f32,  VDst_v16f32, AVSrc_128, AVSrc_128>;
 }
 
 
 // For i32_16x16x64_i8
-def VOPProfileMAI_I32_V4I32_X128     : VOPProfileMAI<VOP_V4I32_V4I32_V4I32_V4I32,    AISrc_128_f32,  ADst_128, AVSrc_128>;
-def VOPProfileMAI_I32_V4I32_X128_VCD : VOPProfileMAI<VOP_V4I32_V4I32_V4I32_V4I32,    VISrc_128_f32,  VDst_128, AVSrc_128>;
+def VOPProfileMAI_I32_V4I32_X128     : VOPProfileMAI<VOP_V4I32_V4I32_V4I32_V4I32,    AISrc_128_f32,  ADst_v4i32, AVSrc_128>;
+def VOPProfileMAI_I32_V4I32_X128_VCD : VOPProfileMAI<VOP_V4I32_V4I32_V4I32_V4I32,    VISrc_128_f32,  VDst_v4i32, AVSrc_128>;
 
 // For i32_32x32x32_i8
-def VOPProfileMAI_I32_V4I32_X16     : VOPProfileMAI<VOP_V16I32_V4I32_V4I32_V16I32,    AISrc_512_b32,  ADst_512, AVSrc_128>;
-def VOPProfileMAI_I32_V4I32_X16_VCD : VOPProfileMAI<VOP_V16I32_V4I32_V4I32_V16I32,    VISrc_512_b32,  VDst_512, AVSrc_128>;
+def VOPProfileMAI_I32_V4I32_X16     : VOPProfileMAI<VOP_V16I32_V4I32_V4I32_V16I32,    AISrc_512_b32,  ADst_v16i32, AVSrc_128>;
+def VOPProfileMAI_I32_V4I32_X16_VCD : VOPProfileMAI<VOP_V16I32_V4I32_V4I32_V16I32,    VISrc_512_b32,  VDst_v16i32, AVSrc_128>;
 
 
 class MFMATable <bit is_mac, string Kind, string Name,
@@ -1667,7 +1729,7 @@ def : AMDGPUMnemonicAlias<"v_accvgpr_read",  "v_accvgpr_read_b32">;
 def : AMDGPUMnemonicAlias<"v_accvgpr_write", "v_accvgpr_write_b32">;
 
 class VOPProfileWMMA<VOPProfile P, string Suffix, RegisterOperand _Src01RC64, bit _HasClamp, bit _HasOpSel> : VOP3P_Profile<P> {
-  let DstRC = !if(!eq(Suffix, "_w32"), VDst_256, VDst_128);
+  let DstRC = !cast<VOPDstOperand>("VDst_" # P.ArgVT[0].LLVMName);
   let Src0RC64 = _Src01RC64;
   let Src1RC64 = _Src01RC64;
   let Src2RC64 = !if(!eq(Suffix, "_w32"), VISrc_256_f64, VISrc_128_f32);
@@ -1870,7 +1932,7 @@ class VOP3PWMMA_Profile<list<ValueType> ArgTy, bit _IsSWMMAC, int _IndexType,
   bit HasSrc1Mods = !or(NegLo1, NegHi1);
   bit HasSrc2Mods = !and(!not(IsIU), !not(IsSWMMAC));
 
-  let DstRC = !cast<RegisterOperand>("VDst_"#ArgTy[0].Size);
+  let DstRC = !cast<RegisterOperand>("VDst_"#ArgTy[0].LLVMName);
   let Src0RC64 = !cast<RegisterOperand>("VRegSrc_"#ArgTy[1].Size);
   let Src1RC64 = !cast<RegisterOperand>("VRegSrc_"#ArgTy[2].Size);
   let Src2RC64 = !if(IsSWMMAC, DstRC,
@@ -2366,9 +2428,11 @@ let WaveSizePredicate = isWave32 in {
     } // End SubtargetPredicate = HasSWMMACGfx1250Insts
   } // End is_wmma_xdl = 1.
 
-  let SubtargetPredicate = isGFX125xOnly in {
+  let SubtargetPredicate = HasWMMA16x16x4F32Insts in {
     defm V_WMMA_F32_16X16X4_F32_w32       : WMMAInstGFX12<"v_wmma_f32_16x16x4_f32",       F32_F32_WMMA_w32, "_w32">;
+  } // End SubtargetPredicate = HasWMMA16x16x4F32Insts
 
+  let SubtargetPredicate = isGFX125xOnly in {
     let isConvergent = 1 in {
       defm V_WMMA_LD_SCALE_PAIRED_B32   : VOP3PInst<"v_wmma_ld_scale_paired_b32",   VOP_WMMA_LD_SCALE<i32, VCSrc_b32_Lo256>>;
       defm V_WMMA_LD_SCALE16_PAIRED_B64 : VOP3PInst<"v_wmma_ld_scale16_paired_b64", VOP_WMMA_LD_SCALE<i64, VCSrc_b64_Lo256>>;
@@ -2510,9 +2574,9 @@ let WaveSizePredicate = isWave64, SubtargetPredicate = HasSWMMACGfx1200Insts in 
 }
 
 let WaveSizePredicate = isWave32 in {
-let SubtargetPredicate = isGFX125xOnly in {
+let SubtargetPredicate = HasWMMA16x16x4F32Insts in {
   defm : WMMAPat<"V_WMMA_F32_16X16X4_F32_w32",          int_amdgcn_wmma_f32_16x16x4_f32,          F32_F32_WMMA_w32>;
-} // End SubtargetPredicate = isGFX125xOnly
+} // End SubtargetPredicate = HasWMMA16x16x4F32Insts
 
 let SubtargetPredicate = HasWMMAN16Insts in {
   defm : WMMAPat<"V_WMMA_F32_16X16X32_BF16_w32",        int_amdgcn_wmma_f32_16x16x32_bf16,        F32_BF16X32_WMMA_w32>;

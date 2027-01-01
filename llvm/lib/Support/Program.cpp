@@ -96,6 +96,46 @@ void sys::printArg(raw_ostream &OS, StringRef Arg, bool Quote) {
   OS << '"';
 }
 
+static bool argNeedsQuotes(StringRef Arg) {
+  if (Arg.empty())
+    return true;
+  return StringRef::npos != Arg.find_first_of("\t\r \"&\'()*<>\\`^|\n");
+}
+
+void sys::printWindowsArg(raw_ostream &OS, StringRef Arg) {
+  if (!argNeedsQuotes(Arg)) {
+    OS << Arg;
+    return;
+  }
+
+  OS << '"';
+  while (!Arg.empty()) {
+    size_t FirstNonBackslash = Arg.find_first_not_of('\\');
+    if (FirstNonBackslash == StringRef::npos) {
+      // The entire remainder of the argument is backslashes.  Escape all of
+      // them and just early out.
+      OS << Arg << Arg;
+      break;
+    }
+
+    StringRef Backslashes = Arg.take_front(FirstNonBackslash);
+    if (Arg[FirstNonBackslash] == '\"') {
+      // This is an embedded quote.  Escape all preceding backslashes, then
+      // add one additional backslash to escape the quote.
+      OS << Backslashes << Backslashes << "\\\"";
+    } else {
+      // This is just a normal character.  Don't escape any of the preceding
+      // backslashes, just append them as they are and then append the
+      // character.
+      OS << Backslashes << Arg[FirstNonBackslash];
+    }
+
+    // Drop all the backslashes, plus the following character.
+    Arg = Arg.drop_front(FirstNonBackslash + 1);
+  }
+  OS << '"';
+}
+
 // Include the platform-specific parts of this class.
 #ifdef LLVM_ON_UNIX
 #include "Unix/Program.inc"

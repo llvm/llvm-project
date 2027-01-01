@@ -1281,6 +1281,8 @@ static mlir::Value genScalarCombiner(fir::FirOpBuilder &builder,
   }
 
   if (op == mlir::acc::ReductionOperator::AccMin ||
+      op == mlir::acc::ReductionOperator::AccMinS ||
+      op == mlir::acc::ReductionOperator::AccMinU ||
       op == mlir::acc::ReductionOperator::AccMinimumf ||
       op == mlir::acc::ReductionOperator::AccMinnumf) {
     Fortran::common::FPMaxminBehavior savedMode = builder.getFPMaxminBehavior();
@@ -1296,6 +1298,8 @@ static mlir::Value genScalarCombiner(fir::FirOpBuilder &builder,
   }
 
   if (op == mlir::acc::ReductionOperator::AccMax ||
+      op == mlir::acc::ReductionOperator::AccMaxS ||
+      op == mlir::acc::ReductionOperator::AccMaxU ||
       op == mlir::acc::ReductionOperator::AccMaximumf ||
       op == mlir::acc::ReductionOperator::AccMaxnumf) {
     Fortran::common::FPMaxminBehavior savedMode = builder.getFPMaxminBehavior();
@@ -1338,11 +1342,8 @@ static bool useAccReductionCombineOp(mlir::Type elementType,
                                      mlir::acc::ReductionOperator op) {
   if (useAccReductionCombineAll)
     return true;
-  // LOGICAL operators do not have mlir operators and requires FIR specific
-  // logic to interpret the TRUE and FALSE values from the storage (implemented
-  // in fir.convert to i1).
-  if (!llvm::isa<mlir::IntegerType, mlir::FloatType, mlir::ComplexType>(
-          elementType))
+  if (!llvm::isa<mlir::IntegerType, mlir::FloatType, mlir::ComplexType,
+                 fir::LogicalType>(elementType))
     return false;
   // MIN/MAX for floating point can have different edge-case behaviors (NANs).
   // Currently the mlir operator does not match the behavior implemented by
@@ -1726,11 +1727,7 @@ mlir::Value OpenACCPointerLikeModel<Ty>::genLoad(
   mlir::Type pointeeTy = fir::dyn_cast_ptrEleTy(pointer);
   assert(pointeeTy && "expected pointee type to be extractable");
 
-  // Box types contain both a descriptor and referenced data. The genLoad API
-  // handles simple loads and cannot properly manage both parts.
-  if (fir::isa_box_type(pointeeTy))
-    return {};
-
+  // A box pointee loads only the descriptor, not the data it describes.
   // Unlimited polymorphic (class(*)) cannot be handled because type is unknown.
   if (fir::isUnlimitedPolymorphicType(pointeeTy))
     return {};
@@ -1779,11 +1776,7 @@ bool OpenACCPointerLikeModel<Ty>::genStore(
   mlir::Type pointeeTy = fir::dyn_cast_ptrEleTy(pointer);
   assert(pointeeTy && "expected pointee type to be extractable");
 
-  // Box types contain both a descriptor and referenced data. The genStore API
-  // handles simple stores and cannot properly manage both parts.
-  if (fir::isa_box_type(pointeeTy))
-    return false;
-
+  // A box pointee stores only the descriptor, not the data it describes.
   // Unlimited polymorphic (class(*)) cannot be handled because type is unknown.
   if (fir::isUnlimitedPolymorphicType(pointeeTy))
     return false;

@@ -492,16 +492,19 @@ bool ModuleLinker::run() {
     ReplacedDstComdats.insert(DstC);
   }
 
-  // Alias have to go first, since we are not able to find their comdats
-  // otherwise.
-  for (GlobalAlias &GV : llvm::make_early_inc_range(DstM.aliases()))
-    dropReplacedComdat(GV, ReplacedDstComdats);
+  // Avoid walking the whole destination module when there is nothing to drop.
+  if (!ReplacedDstComdats.empty()) {
+    // Alias have to go first, since we are not able to find their comdats
+    // otherwise.
+    for (GlobalAlias &GV : llvm::make_early_inc_range(DstM.aliases()))
+      dropReplacedComdat(GV, ReplacedDstComdats);
 
-  for (GlobalVariable &GV : llvm::make_early_inc_range(DstM.globals()))
-    dropReplacedComdat(GV, ReplacedDstComdats);
+    for (GlobalVariable &GV : llvm::make_early_inc_range(DstM.globals()))
+      dropReplacedComdat(GV, ReplacedDstComdats);
 
-  for (Function &GV : llvm::make_early_inc_range(DstM))
-    dropReplacedComdat(GV, ReplacedDstComdats);
+    for (Function &GV : llvm::make_early_inc_range(DstM))
+      dropReplacedComdat(GV, ReplacedDstComdats);
+  }
 
   if (!NonPrevailingComdats.empty()) {
     DenseSet<GlobalObject *> AliasedGlobals;

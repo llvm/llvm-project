@@ -204,11 +204,9 @@ add_llvm_component_library(LLVMSupport
   DataExtractor.cpp
   Debug.cpp
   DebugCounter.cpp
-  DeltaAlgorithm.cpp
   DeltaTree.cpp
   DenseMap.cpp
   DivisionByConstantInfo.cpp
-  DAGDeltaAlgorithm.cpp
   DJB.cpp
   DXILABI.cpp
   DynamicAPInt.cpp
@@ -264,6 +262,7 @@ add_llvm_component_library(LLVMSupport
   PrefixMapper.cpp
   PrettyStackTrace.cpp
   RandomNumberGenerator.cpp
+  RedirectingFileSystem.cpp
   IntegerInclusiveInterval.cpp
   Regex.cpp
   RewriteBuffer.cpp
@@ -288,8 +287,7 @@ add_llvm_component_library(LLVMSupport
   StringMap.cpp
   StringSaver.cpp
   StringRef.cpp
-  SuffixTreeNode.cpp
-  SuffixTree.cpp
+  SuffixArray.cpp
   SystemUtils.cpp
   TarWriter.cpp
   TextEncoding.cpp

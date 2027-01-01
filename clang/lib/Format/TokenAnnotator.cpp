@@ -232,8 +232,10 @@ private:
         next();
         continue;
       }
-      if (CurrentToken->isOneOf(tok::r_paren, tok::r_square, tok::r_brace))
+      if (CurrentToken->isOneOf(tok::r_paren, tok::r_square, tok::r_brace) ||
+          (CurrentToken->is(tok::colon) && ParentContext.InConditional)) {
         return false;
+      }
       const auto &Prev = *CurrentToken->Previous;
       // If a && or || is found and interpreted as a binary operator, this set
       // of angles is likely part of something like "a < b && c > d". If the
@@ -508,8 +510,10 @@ private:
           //   auto my_lambda = MACRO((Type *type, int i) { .. body .. });
           for (FormatToken *Tok = &OpeningParen; Tok != CurrentToken;
                Tok = Tok->Next) {
-            if (Tok->is(TT_BinaryOperator) && Tok->isPointerOrReference())
+            if (Tok->is(TT_BinaryOperator) && !Tok->isTypeFinalized() &&
+                Tok->isPointerOrReference()) {
               Tok->setType(TT_PointerOrReference);
+            }
           }
         }
 
@@ -1290,21 +1294,26 @@ private:
   }
 
   bool parseConditional() {
+    const bool WasInConditional = Contexts.back().InConditional;
+    Contexts.back().InConditional = true;
+    bool Result = false;
     while (CurrentToken) {
       if (CurrentToken->is(tok::colon) && CurrentToken->is(TT_Unknown)) {
         CurrentToken->setType(TT_ConditionalExpr);
         next();
-        return true;
+        Result = true;
+        break;
       }
       // An unmatched `}` belongs to an enclosing parseBrace call, consuming it
       // here would pop that call's Scopes frame and trigger its assertion.
       // Return early instead.
       if (CurrentToken->is(tok::r_brace))
-        return false;
+        break;
       if (!consumeToken())
-        return false;
+        break;
     }
-    return false;
+    Contexts.back().InConditional = WasInConditional;
+    return Result;
   }
 
   bool parseTemplateDeclaration() {
@@ -2179,6 +2188,7 @@ private:
     FormatToken *FirstStartOfName = nullptr;
     bool CanBeExpression = true;
     bool CaretFound = false;
+    bool InConditional = false;
     bool InCpp11AttributeSpecifier = false;
     bool InCSharpAttributeSpecifier = false;
     bool InStaticAssertFirstArgument = false;
@@ -4662,8 +4672,9 @@ unsigned TokenAnnotator::splitPenalty(const AnnotatedLine &Line,
   if (Left.is(tok::l_paren) && InFunctionDecl && Style.AlignAfterOpenBracket)
     return 100;
   if (Left.is(tok::l_paren) && Left.Previous &&
-      (Left.Previous->isOneOf(tok::kw_for, tok::kw__Generic) ||
-       Left.Previous->isIf())) {
+      ((Left.Previous->is(tok::kw_for) && !Style.BreakAfterOpenBracketLoop) ||
+       Left.Previous->is(tok::kw__Generic) ||
+       (Left.Previous->isIf() && !Style.BreakAfterOpenBracketIf))) {
     return 1000;
   }
   if (Left.is(tok::equal) && InFunctionDecl)
@@ -6553,8 +6564,10 @@ bool TokenAnnotator::canBreakBefore(const AnnotatedLine &Line,
             !(Right.Next &&
               Right.Next->isOneOf(TT_FunctionDeclarationName, tok::kw_const)));
   }
-  if (Left.is(tok::hashhash) || Right.is(tok::hashhash))
+  if (Left.is(tok::hashhash) ||
+      (Right.is(tok::hashhash) && Left.isNot(tok::comma))) {
     return false;
+  }
   if (Right.isOneOf(TT_StartOfName, TT_FunctionDeclarationName,
                     TT_ClassHeadName, TT_QtProperty, tok::kw_operator)) {
     return true;

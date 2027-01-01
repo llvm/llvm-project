@@ -3426,6 +3426,10 @@ static void GenerateHeaderSearchArgs(const HeaderSearchOptions &Opts,
   for (const auto &Path : Opts.PrebuiltModulePaths)
     GenerateArg(Consumer, OPT_fprebuilt_module_path, Path);
 
+  for (const auto &[From, To] : Opts.ModuleSerializationPrefixMap)
+    GenerateArg(Consumer, OPT_fmodule_serialization_prefix_map_EQ,
+                From + "=" + To);
+
   for (const auto &Macro : Opts.ModulesIgnoreMacros)
     GenerateArg(Consumer, OPT_fmodules_ignore_macro, Macro.val());
 
@@ -3549,6 +3553,12 @@ static bool ParseHeaderSearchArgs(HeaderSearchOptions &Opts, ArgList &Args,
   }
   for (const auto *A : Args.filtered(OPT_fprebuilt_module_path))
     Opts.AddPrebuiltModulePath(A->getValue());
+
+  for (StringRef Arg :
+       Args.getAllArgValues(OPT_fmodule_serialization_prefix_map_EQ)) {
+    auto [From, To] = Arg.split('=');
+    Opts.ModuleSerializationPrefixMap.emplace_back(From.str(), To.str());
+  }
 
   for (const auto *A : Args.filtered(OPT_fmodules_ignore_macro)) {
     StringRef MacroDef = A->getValue();
@@ -4501,7 +4511,7 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
             TT.getArch() == llvm::Triple::systemz ||
             TT.getArch() == llvm::Triple::loongarch64 ||
             TT.getArch() == llvm::Triple::nvptx ||
-            TT.getArch() == llvm::Triple::nvptx64 || TT.isAMDGCN() ||
+            TT.getArch() == llvm::Triple::nvptx64 || TT.isAMDGPU() ||
             TT.getArch() == llvm::Triple::x86 ||
             TT.getArch() == llvm::Triple::x86_64))
         Diags.Report(diag::err_drv_invalid_omp_target) << A->getValue(i);
@@ -4515,7 +4525,7 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
 
   // Set CUDA mode for OpenMP target NVPTX/AMDGCN if specified in options
   Opts.OpenMPCUDAMode = Opts.OpenMPIsTargetDevice &&
-                        (T.isNVPTX() || T.isAMDGCN()) &&
+                        (T.isNVPTX() || T.isAMDGPU()) &&
                         Args.hasArg(options::OPT_fopenmp_cuda_mode);
 
   // OpenACC Configuration.
@@ -5600,6 +5610,7 @@ void CowCompilerInvocation::visitMutPaths(
   // Codegen options.
   RETURN_IF(CodeGenOpts, CodeGenOpts->DebugCompilationDir);
   RETURN_IF(CodeGenOpts, CodeGenOpts->CoverageCompilationDir);
+  RETURN_IF(CodeGenOpts, CodeGenOpts->SanitizeCompilationDir);
 
   // Sanitizer options.
   RETURN_IF_MANY(LangOpts, LangOpts->NoSanitizeFiles);
@@ -5666,6 +5677,7 @@ void CompilerInvocation::clearImplicitModuleBuildOptions() {
   getHeaderSearchOpts().ModulesValidateOncePerBuildSession = false;
   getHeaderSearchOpts().ModulesValidateDirectoryDependencies = false;
   getHeaderSearchOpts().BuildSessionTimestamp = 0;
+  getHeaderSearchOpts().ImplicitModulesValidationKeys.clear();
   // The specific values we canonicalize to for pruning don't affect behaviour,
   /// so use the default values so they may be dropped from the command-line.
   getHeaderSearchOpts().ModuleCachePruneInterval = 7 * 24 * 60 * 60;
