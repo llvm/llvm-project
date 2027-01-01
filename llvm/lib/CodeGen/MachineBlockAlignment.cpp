@@ -76,6 +76,20 @@ bool BBSectionsBlockAlignmentProfile::isEdgeColdRelativeToDest(
   return BranchProbability::getBranchProbability(Count, DstCount) <= ColdProb;
 }
 
+/// Returns true if \p MBB can be entered by falling through from its layout
+/// predecessor \p LayoutPred. A layout predecessor ending in an indirect branch
+/// (e.g. indirectbr or a jump table) can list \p MBB as a successor without
+/// falling through to it.
+static bool hasFallThroughFrom(MachineBasicBlock &LayoutPred,
+                               const MachineBasicBlock &MBB) {
+  if (!LayoutPred.isSuccessor(&MBB))
+    return false;
+  MachineBasicBlock::iterator Term = LayoutPred.getLastNonDebugInstr();
+  if (Term != LayoutPred.end() && Term->isIndirectBranch())
+    return LayoutPred.canFallThrough();
+  return true;
+}
+
 /// Assigns loop alignments to the blocks of \p MF after block layout is
 /// finalized, using \p Prof for profile queries, and applies the
 /// `-align-all-blocks` and `-align-all-nofallthru-blocks` overrides.
@@ -170,7 +184,7 @@ static void alignMachineBlocksImpl(MachineFunction &MF,
     // Force alignment if all the predecessors are jumps. We already checked
     // that the block isn't cold above. A block that begins a section never
     // has a fall-through predecessor, as the linker may reorder sections.
-    if (BB.isBeginSection() || !LayoutPred->isSuccessor(&BB)) {
+    if (BB.isBeginSection() || !hasFallThroughFrom(*LayoutPred, BB)) {
       BB.setAlignment(LoopAlign);
       DetermineMaxAlignmentPadding();
       continue;
@@ -203,7 +217,7 @@ static void alignMachineBlocksImpl(MachineFunction &MF,
     // fall-through predecessor, as the linker may reorder sections.
     for (auto MBI = std::next(MF.begin()), MBE = MF.end(); MBI != MBE; ++MBI) {
       auto LayoutPred = std::prev(MBI);
-      if (MBI->isBeginSection() || !LayoutPred->isSuccessor(&*MBI)) {
+      if (MBI->isBeginSection() || !hasFallThroughFrom(*LayoutPred, *MBI)) {
         if (HasMaxBytesOverride)
           MBI->setAlignment(Align::fromLog2(Opts.align_all_nofallthru_blocks),
                             *Opts.max_bytes_for_alignment);
