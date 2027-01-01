@@ -230,6 +230,8 @@ TEST(LlvmLibcSharedMathTest, AllFloat) {
   EXPECT_FP_EQ(0.0f, LIBC_NAMESPACE::shared::tanf(0.0f));
   EXPECT_FP_EQ(0.0f, LIBC_NAMESPACE::shared::tanhf(0.0f));
   EXPECT_FP_EQ(0.0f, LIBC_NAMESPACE::shared::tanpif(0.0f));
+  EXPECT_FP_EQ(FPBits::inf().get_val(),
+               LIBC_NAMESPACE::shared::tgammaf(FPBits::inf().get_val()));
 
   float canonicalizef_cx = 0.0f;
   float canonicalizef_x = 0.0f;
