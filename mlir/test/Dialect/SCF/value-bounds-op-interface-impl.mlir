@@ -442,3 +442,22 @@ func.func @scf_for_unsigned_induction_var() {
   }
   return
 }
+
+// -----
+
+// CHECK-LABEL: func @scf_for_i32_bounds(
+// CHECK-SAME: %[[INIT:.*]]: index
+//       CHECK: "test.some_use"(%[[INIT]])
+func.func @scf_for_i32_bounds(%init: index) {
+  %c0i = arith.constant 0 : i32
+  %c1i = arith.constant 1 : i32
+
+  %result = scf.for %iv = %c0i to %c1i step %c1i
+      iter_args(%arg = %init) -> index : i32 {
+    scf.yield %arg : index
+  }
+
+  %bound = "test.reify_bound"(%result) {type = "EQ"} : (index) -> index
+  "test.some_use"(%bound) : (index) -> ()
+  return
+}
