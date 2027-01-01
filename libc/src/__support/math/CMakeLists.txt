@@ -7008,6 +7008,24 @@ add_header_library(
 )
 
 add_header_library(
+  tgammaf
+  HDRS
+    tgammaf.h
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.is_integer
+    libc.src.__support.FPUtil.nearest_integer_operations
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
   totalorder
   HDRS
     totalorder.h
