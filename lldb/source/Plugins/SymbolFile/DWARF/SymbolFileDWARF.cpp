@@ -91,6 +91,7 @@
 #include "llvm/Support/FormatVariadic.h"
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -3869,6 +3870,7 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
   bool is_external = false;
   bool is_artificial = false;
   std::optional<uint64_t> tag_offset = std::nullopt;
+  lldb::addr_space_t address_class = LLDB_DEFAULT_ADDRESS_SPACE_ID;
   DWARFFormValue const_value_form, location_form;
   Variable::RangeList scope_ranges;
 
@@ -3881,6 +3883,10 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
     switch (attr) {
     case DW_AT_LLVM_tag_offset:
       tag_offset = form_value.Unsigned();
+      break;
+    case DW_AT_address_class:
+      if (tag == DW_TAG_variable || tag == DW_TAG_formal_parameter)
+        address_class = form_value.Unsigned();
       break;
     case DW_AT_decl_file:
       decl.SetFile(
@@ -4108,8 +4114,28 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
     return nullptr;
   }
 
-  auto type_sp = std::make_shared<SymbolFileType>(
-      *this, type_die_form.Reference().GetID());
+  lldb::user_id_t type_uid = type_die_form.Reference().GetID();
+  SymbolFileTypeSP type_sp;
+  if (address_class != LLDB_DEFAULT_ADDRESS_SPACE_ID &&
+      type_uid != LLDB_INVALID_UID) {
+    if (address_class > std::numeric_limits<Type::Payload>::max()) {
+      GetObjectFile()->GetModule()->ReportError(
+          "[{0:x16}]: invalid DW_AT_address_class {1:x}", die.GetOffset(),
+          address_class);
+    } else {
+      auto payload = static_cast<Type::Payload>(address_class);
+      TypeSP &wrapped_type_sp = m_address_space_types[{type_uid, payload}];
+      if (!wrapped_type_sp) {
+        wrapped_type_sp =
+            MakeType(LLDB_INVALID_UID, "", std::nullopt, nullptr, type_uid,
+                     Type::eEncodingIsAddressSpaceUID, Declaration(),
+                     CompilerType(), Type::ResolveState::Unresolved, payload);
+      }
+      type_sp = std::make_shared<SymbolFileType>(*this, wrapped_type_sp);
+    }
+  }
+  if (!type_sp)
+    type_sp = std::make_shared<SymbolFileType>(*this, type_uid);
 
   bool use_type_size_for_value =
       location_is_const_value_data &&

@@ -27,6 +27,7 @@
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Utility/DataExtractor.h"
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Scalar.h"
 #include "lldb/Utility/Status.h"
@@ -264,6 +265,33 @@ bool ValueObjectVariable::UpdateValue() {
         // If we have a file address, convert it to a load address if we can.
         if (value_type == Value::ValueType::FileAddress && process_is_alive)
           m_value.ConvertToLoadAddress(GetModule().get(), target);
+
+        // Map non-default address-space variable locations to a flat load
+        // address so reads, child offsets, and AddressOf() use the aperture.
+        if (m_value.GetValueType() == Value::ValueType::LoadAddress &&
+            process) {
+          lldb::addr_space_t address_space =
+              compiler_type.GetTargetAddressSpace().value_or(
+                  LLDB_DEFAULT_ADDRESS_SPACE_ID);
+          if (address_space != LLDB_DEFAULT_ADDRESS_SPACE_ID) {
+            lldb::addr_t addr =
+                m_value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS);
+            llvm::Expected<ProcessAddress> load_addr =
+                process->PointerToLoadAddress(addr, address_space);
+            if (!load_addr) {
+              m_error = Status::FromError(load_addr.takeError());
+              break;
+            }
+            if (!load_addr->IsInDefaultAddressSpace()) {
+              m_error = Status::FromErrorStringWithFormatv(
+                  "variable in address space {0} has no flat aperture",
+                  address_space);
+              break;
+            }
+            m_value.GetScalar() = load_addr->GetValue();
+            m_resolved_value = m_value;
+          }
+        }
 
         if (!CanProvideValue()) {
           // this value object represents an aggregate type whose children have
