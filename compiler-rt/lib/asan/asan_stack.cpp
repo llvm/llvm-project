@@ -29,7 +29,8 @@ u32 GetMallocContextSize() {
 // Unwinding flag for threads with no AsanThread. Other platforms may have no
 // TLS set up in such a thread (Windows) or allocate it with malloc (Darwin,
 // Android's emulated TLS).
-#if (SANITIZER_LINUX && !SANITIZER_ANDROID) || SANITIZER_FUCHSIA
+#if (SANITIZER_LINUX && !SANITIZER_ANDROID) || SANITIZER_FUCHSIA || \
+    SANITIZER_NETBSD
 static THREADLOCAL bool unwinding_tls;
 
 static bool GetTLSUnwinding() { return unwinding_tls; }
@@ -37,7 +38,8 @@ static void SetTLSUnwinding(bool b) { unwinding_tls = b; }
 #else
 static bool GetTLSUnwinding() { return false; }
 static void SetTLSUnwinding(bool) {}
-#endif  // (SANITIZER_LINUX && !SANITIZER_ANDROID) || SANITIZER_FUCHSIA
+#endif  // (SANITIZER_LINUX && !SANITIZER_ANDROID) || SANITIZER_FUCHSIA ||
+        // SANITIZER_NETBSD
 
 namespace {
 
