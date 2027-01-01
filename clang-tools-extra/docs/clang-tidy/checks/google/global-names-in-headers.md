@@ -3,8 +3,9 @@
 
 # google-global-names-in-headers
 
-Flag global namespace pollution in header files. Right now it only triggers on
-`using` declarations and directives.
+The `google-global-names-in-headers` check is an alias, please see
+{doc}`misc-global-using-in-header <../misc/global-using-in-header>`
+for more information.
 
-The relevant style guide section is
-<https://google.github.io/styleguide/cppguide.html#Namespaces>.
+This check corresponds to the Google C++ Style Guide section
+[Namespaces](https://google.github.io/styleguide/cppguide.html#Namespaces).

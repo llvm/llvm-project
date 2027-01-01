@@ -236,7 +236,6 @@ readability/*
 | {doc}`google-build-explicit-make-pair <google/build-explicit-make-pair>` |  |
 | {doc}`google-build-using-namespace <google/build-using-namespace>` |  |
 | {doc}`google-default-arguments <google/default-arguments>` |  |
-| {doc}`google-global-names-in-headers <google/global-names-in-headers>` |  |
 | {doc}`google-objc-avoid-nsobject-new <google/objc-avoid-nsobject-new>` |  |
 | {doc}`google-objc-avoid-throwing-exception <google/objc-avoid-throwing-exception>` |  |
 | {doc}`google-objc-function-naming <google/objc-function-naming>` |  |
@@ -271,6 +270,7 @@ readability/*
 | {doc}`misc-coroutine-hostile-raii <misc/coroutine-hostile-raii>` |  |
 | {doc}`misc-definitions-in-headers <misc/definitions-in-headers>` | Yes |
 | {doc}`misc-explicit-constructor <misc/explicit-constructor>` | Yes |
+| {doc}`misc-global-using-in-header <misc/global-using-in-header>` |  |
 | {doc}`misc-header-include-cycle <misc/header-include-cycle>` |  |
 | {doc}`misc-include-cleaner <misc/include-cleaner>` | Yes |
 | {doc}`misc-misleading-bidirectional <misc/misleading-bidirectional>` |  |
@@ -634,6 +634,7 @@ readability/*
 | {doc}`fuchsia-virtual-inheritance <fuchsia/virtual-inheritance>` | {doc}`misc-virtual-inheritance <misc/virtual-inheritance>` |  |
 | {doc}`google-build-namespaces <google/build-namespaces>` | {doc}`misc-anonymous-namespace-in-header <misc/anonymous-namespace-in-header>` |  |
 | {doc}`google-explicit-constructor <google/explicit-constructor>` | {doc}`misc-explicit-constructor <misc/explicit-constructor>` | Yes |
+| {doc}`google-global-names-in-headers <google/global-names-in-headers>` | {doc}`misc-global-using-in-header <misc/global-using-in-header>` |  |
 | {doc}`google-readability-braces-around-statements <google/readability-braces-around-statements>` | {doc}`readability-braces-around-statements <readability/braces-around-statements>` | Yes |
 | {doc}`google-readability-casting <google/readability-casting>` | {doc}`modernize-avoid-c-style-cast <modernize/avoid-c-style-cast>` | Yes |
 | {doc}`google-readability-function-size <google/readability-function-size>` | {doc}`readability-function-size <readability/function-size>` |  |
