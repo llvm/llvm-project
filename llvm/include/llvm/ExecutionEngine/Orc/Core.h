@@ -163,7 +163,7 @@ using RegisterDependenciesFunction =
 
 /// This can be used as the value for a RegisterDependenciesFunction if there
 /// are no dependants to register with.
-LLVM_ABI extern RegisterDependenciesFunction NoDependenciesToRegister;
+constexpr std::nullptr_t NoDependenciesToRegister = nullptr;
 
 class LLVM_ABI ResourceTrackerDefunct
     : public ErrorInfo<ResourceTrackerDefunct> {
