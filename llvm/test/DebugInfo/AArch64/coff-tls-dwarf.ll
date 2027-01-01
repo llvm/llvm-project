@@ -1,4 +1,5 @@
 ; RUN: llc -mtriple=aarch64-pc-windows-msvc -O0 -filetype=asm < %s | FileCheck --check-prefixes=CHECK %s
+; RUN: llc -mtriple=aarch64-pc-windows-msvc -O0 -filetype=obj < %s | llvm-readobj -r - | FileCheck --check-prefixes=OBJ %s
 
 ; CHECK: 	.section	.debug_info
 
@@ -6,25 +7,31 @@
 ; CHECK: 	.byte	6                               // DW_AT_location
 ; DW_OP_const4u
 ; CHECK-NEXT: 	.byte	12
-; CHECK-NEXT: 	.word	:SECREL32:tls1
+; CHECK-NEXT: 	.secrel32	tls1
 ; DW_OP_GNU_push_tls_address
 ; CHECK-NEXT: 	.byte	224
-
-; CHECK: // Abbrev {{.*}} DW_TAG_variable
-; CHECK: 	.byte	6                               // DW_AT_location
-; DW_OP_const4u
-; CHECK: 	.byte	12
-; CHECK-NEXT: 	.word	:SECREL32:tls2
-; DW_OP_GNU_push_tls_address
-; CHECK: 	.byte	224
 
 ; CHECK: // Abbrev {{.*}} DW_TAG_variable
 ; CHECK: 	.byte	6                               // DW_AT_location
 ; DW_OP_const4u
 ; CHECK-NEXT: 	.byte	12
-; CHECK-NEXT: 	.word	:SECREL32:tls3
+; CHECK-NEXT: 	.secrel32	tls2
 ; DW_OP_GNU_push_tls_address
 ; CHECK-NEXT: 	.byte	224
+
+; CHECK: // Abbrev {{.*}} DW_TAG_variable
+; CHECK: 	.byte	6                               // DW_AT_location
+; DW_OP_const4u
+; CHECK-NEXT: 	.byte	12
+; CHECK-NEXT: 	.secrel32	tls3
+; DW_OP_GNU_push_tls_address
+; CHECK-NEXT: 	.byte	224
+
+; OBJ: Section ({{.*}}) .debug_info {
+; OBJ:   IMAGE_REL_ARM64_SECREL tls1
+; OBJ:   IMAGE_REL_ARM64_SECREL tls2
+; OBJ:   IMAGE_REL_ARM64_SECREL tls3
+; OBJ: }
 
 source_filename = "test/DebugInfo/AArch64/tls.ll"
 

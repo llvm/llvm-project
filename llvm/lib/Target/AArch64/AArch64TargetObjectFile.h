@@ -77,12 +77,7 @@ public:
 };
 
 /// This implementation is used for AArch64 COFF targets.
-class AArch64_COFFTargetObjectFile : public TargetLoweringObjectFileCOFF {
-public:
-  AArch64_COFFTargetObjectFile() = default;
-
-  const MCExpr *getDebugThreadLocalSymbol(const MCSymbol *Sym) const override;
-};
+class AArch64_COFFTargetObjectFile : public TargetLoweringObjectFileCOFF {};
 
 } // end namespace llvm
 

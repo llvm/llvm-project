@@ -1,5 +1,9 @@
 ; RUN: llc -mtriple=x86_64-pc-windows-msvc -O0 -filetype=asm < %s | FileCheck --check-prefixes=CHECK,X86-64 %s
 ; RUN: llc -mtriple=i686-pc-windows-msvc -O0 -filetype=asm < %s | FileCheck --check-prefixes=CHECK,I686 %s
+; RUN: llc -mtriple=x86_64-pc-windows-msvc -O0 -filetype=obj < %s | llvm-readobj -r - | FileCheck --check-prefixes=OBJ-X86-64 %s
+; RUN: llc -mtriple=i686-pc-windows-msvc -O0 -filetype=obj < %s | llvm-readobj -r - | FileCheck --check-prefixes=OBJ-I686 %s
+; RUN: llc -mtriple=x86_64-pc-windows-msvc -O0 -filetype=asm -split-dwarf-file=foo.dwo < %s | FileCheck --check-prefixes=SPLIT-X86-64 %s
+; RUN: llc -mtriple=i686-pc-windows-msvc -O0 -filetype=asm -split-dwarf-file=foo.dwo < %s | FileCheck --check-prefixes=SPLIT-I686 %s
 
 ; CHECK: 	.section	.debug_info
 
@@ -7,28 +11,53 @@
 ; CHECK: 	.byte	6                               # DW_AT_location
 ; DW_OP_const4u
 ; CHECK-NEXT: 	.byte	12
-; X86-64-NEXT: 	.long	tls1@SECREL32
-; I686-NEXT:  	.long	_tls1@SECREL32
+; X86-64-NEXT: 	.secrel32	tls1
+; I686-NEXT:  	.secrel32	_tls1
 ; DW_OP_GNU_push_tls_address
 ; CHECK-NEXT: 	.byte	224
-
-; CHECK: # Abbrev {{.*}} DW_TAG_variable
-; CHECK: 	.byte	6                               # DW_AT_location
-; DW_OP_const4u
-; CHECK: 	.byte	12
-; X86-64-NEXT: 	.long	tls2@SECREL32
-; I686-NEXT:  	.long	_tls2@SECREL32
-; DW_OP_GNU_push_tls_address
-; CHECK: 	.byte	224
 
 ; CHECK: # Abbrev {{.*}} DW_TAG_variable
 ; CHECK: 	.byte	6                               # DW_AT_location
 ; DW_OP_const4u
 ; CHECK-NEXT: 	.byte	12
-; X86-64-NEXT: 	.long	tls3@SECREL32
-; I686-NEXT:  	.long	_tls3@SECREL32
+; X86-64-NEXT: 	.secrel32	tls2
+; I686-NEXT:  	.secrel32	_tls2
 ; DW_OP_GNU_push_tls_address
 ; CHECK-NEXT: 	.byte	224
+
+; CHECK: # Abbrev {{.*}} DW_TAG_variable
+; CHECK: 	.byte	6                               # DW_AT_location
+; DW_OP_const4u
+; CHECK-NEXT: 	.byte	12
+; X86-64-NEXT: 	.secrel32	tls3
+; I686-NEXT:  	.secrel32	_tls3
+; DW_OP_GNU_push_tls_address
+; CHECK-NEXT: 	.byte	224
+
+; OBJ-X86-64: Section ({{.*}}) .debug_info {
+; OBJ-X86-64:   IMAGE_REL_AMD64_SECREL tls1
+; OBJ-X86-64:   IMAGE_REL_AMD64_SECREL tls2
+; OBJ-X86-64:   IMAGE_REL_AMD64_SECREL tls3
+; OBJ-X86-64: }
+
+; OBJ-I686: Section ({{.*}}) .debug_info {
+; OBJ-I686:   IMAGE_REL_I386_SECREL _tls1
+; OBJ-I686:   IMAGE_REL_I386_SECREL _tls2
+; OBJ-I686:   IMAGE_REL_I386_SECREL _tls3
+; OBJ-I686: }
+
+; SPLIT-X86-64: .section .debug_addr,"dr"
+; SPLIT-X86-64: .secrel32 tls1
+; SPLIT-X86-64-NEXT: .zero 4
+; SPLIT-X86-64-NEXT: .secrel32 tls2
+; SPLIT-X86-64-NEXT: .zero 4
+; SPLIT-X86-64-NEXT: .secrel32 tls3
+; SPLIT-X86-64-NEXT: .zero 4
+
+; SPLIT-I686: .section .debug_addr,"dr"
+; SPLIT-I686: .secrel32 _tls1
+; SPLIT-I686-NEXT: .secrel32 _tls2
+; SPLIT-I686-NEXT: .secrel32 _tls3
 
 source_filename = "test/DebugInfo/X86/tls.ll"
 

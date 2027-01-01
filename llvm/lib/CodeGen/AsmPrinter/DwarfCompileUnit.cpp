@@ -273,7 +273,7 @@ void DwarfCompileUnit::addLocationAttribute(
       const MCSymbol *Sym = Asm->getSymbol(Global);
       // 16-bit platforms like MSP430 and AVR take this path, so sink this
       // assert to platforms that use it.
-      auto GetPointerSizedFormAndOp = [this, Global]() {
+      auto GetPointerSizedFormAndOp = [this]() {
         unsigned PointerSize = Asm->MAI.getCodePointerSize();
         assert((PointerSize == 4 || PointerSize == 8) &&
                "Add support for other sizes if necessary");
@@ -281,13 +281,7 @@ void DwarfCompileUnit::addLocationAttribute(
           dwarf::Form Form;
           dwarf::LocationAtom Op;
         };
-
-        bool UseFourByteConst =
-            PointerSize == 4 ||
-            (Global->isThreadLocal() &&
-             !Asm->getObjFileLowering().support64bitDebugThreadLocalLocation());
-
-        return UseFourByteConst
+        return PointerSize == 4
                    ? FormAndOp{dwarf::DW_FORM_data4, dwarf::DW_OP_const4u}
                    : FormAndOp{dwarf::DW_FORM_data8, dwarf::DW_OP_const8u};
       };
@@ -307,13 +301,20 @@ void DwarfCompileUnit::addLocationAttribute(
           // FIXME: Make this work with -gsplit-dwarf.
           // Based on GCC's support for TLS:
           if (!DD->useSplitDwarf()) {
-            auto FormAndOp = GetPointerSizedFormAndOp();
-            // 1) Start with a constNu of the appropriate pointer size
-            addUInt(*Loc, dwarf::DW_FORM_data1, FormAndOp.Op);
-            // 2) containing the (relocated) offset of the TLS variable
-            //    within the module's TLS block.
-            addExpr(*Loc, FormAndOp.Form,
-                    Asm->getObjFileLowering().getDebugThreadLocalSymbol(Sym));
+            if (Asm->MAI.needsDwarfSectionOffsetDirective()) {
+              // COFF only supports 32-bit section-relative relocations, so
+              // encode the TLS offset as a 4-byte constant using .secrel32.
+              addUInt(*Loc, dwarf::DW_FORM_data1, dwarf::DW_OP_const4u);
+              addLabel(*Loc, dwarf::DW_FORM_data4, Sym);
+            } else {
+              auto FormAndOp = GetPointerSizedFormAndOp();
+              // 1) Start with a constNu of the appropriate pointer size
+              addUInt(*Loc, dwarf::DW_FORM_data1, FormAndOp.Op);
+              // 2) containing the (relocated) offset of the TLS variable
+              //    within the module's TLS block.
+              addExpr(*Loc, FormAndOp.Form,
+                      Asm->getObjFileLowering().getDebugThreadLocalSymbol(Sym));
+            }
           } else {
             addUInt(*Loc, dwarf::DW_FORM_data1, dwarf::DW_OP_GNU_const_index);
             addUInt(*Loc, dwarf::DW_FORM_udata,
