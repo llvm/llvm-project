@@ -7,9 +7,9 @@ subroutine f(x)
   implicit none
   integer :: x
 
-!ERROR: CRITICAL construct name 'g' conflicts with a previous declaration
+!ERROR: CRITICAL construct name 'g' conflicts with a previous declaration [-Werror]
   !$omp critical(g)
   x = 0
-!ERROR: CRITICAL construct name 'g' conflicts with a previous declaration
+!ERROR: CRITICAL construct name 'g' conflicts with a previous declaration [-Werror]
   !$omp end critical(g)
 end

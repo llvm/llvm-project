@@ -1041,8 +1041,11 @@ def SBWriteResGroup99 : SchedWriteRes<[SBPort4,SBPort23,SBPort05,SBPort015]> {
   let NumMicroOps = 4;
   let ReleaseAtCycles = [1,2,2,1];
 }
-def: InstRW<[SBWriteResGroup99, ReadAfterLd], (instrs ADC8mr, ADC16mr, ADC32mr, ADC64mr,
-                                                      SBB8mr, SBB16mr, SBB32mr, SBB64mr)>;
+def: InstRW<[SBWriteResGroup99,
+             ReadDefault, ReadDefault, ReadDefault, ReadDefault, ReadDefault,
+             ReadAfterLd, ReadAfterLd],
+            (instrs ADC8mr, ADC16mr, ADC32mr, ADC64mr,
+                    SBB8mr, SBB16mr, SBB32mr, SBB64mr)>;
 
 def SBWriteResGroup100 : SchedWriteRes<[SBPort4,SBPort5,SBPort23,SBPort05,SBPort015]> {
   let Latency = 9;

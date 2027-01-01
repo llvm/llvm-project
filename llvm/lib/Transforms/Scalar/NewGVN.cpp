@@ -140,8 +140,6 @@ STATISTIC(NumGVNDeadStores, "Number of redundant/dead stores eliminated");
 STATISTIC(NumGVNPHIOfOpsCreated, "Number of PHI of ops created");
 STATISTIC(NumGVNPHIOfOpsEliminations,
           "Number of things eliminated using PHI of ops");
-DEBUG_COUNTER(VNCounter, "newgvn-vn",
-              "Controls which instructions are value numbered");
 DEBUG_COUNTER(PHIOfOpsCounter, "newgvn-phi",
               "Controls which instructions we create phi of ops for");
 
@@ -883,10 +881,6 @@ private:
 
   bool isCycleFree(const Instruction *) const;
   bool isBackedge(BasicBlock *From, BasicBlock *To) const;
-
-  // Debug counter info.  When verifying, we have to reset the value numbering
-  // debug counter to the same state it started in to get the same results.
-  DebugCounter::CounterState StartingVNCounter;
 };
 
 } // end anonymous namespace
@@ -2722,7 +2716,7 @@ NewGVN::makePossiblePHIOfOps(Instruction *I,
   SmallVector<Value *, 4> Ops(I->operand_values());
   BasicBlock *SamePHIBlock = nullptr;
   PHINode *OpPHI = nullptr;
-  if (!DebugCounter::shouldExecute(PHIOfOpsCounter))
+  if (!F.getContext().getDebugCounters().shouldExecute(PHIOfOpsCounter))
     return nullptr;
   for (auto *Op : Ops) {
     if (!isa<PHINode>(Op)) {
@@ -3092,26 +3086,21 @@ void NewGVN::valueNumberInstruction(Instruction *I) {
   if (!I->isTerminator()) {
     const Expression *Symbolized = nullptr;
     SmallPtrSet<Value *, 2> Visited;
-    if (DebugCounter::shouldExecute(VNCounter)) {
-      auto Res = performSymbolicEvaluation(I, Visited);
-      Symbolized = Res.Expr;
-      addAdditionalUsers(Res, I);
+    auto Res = performSymbolicEvaluation(I, Visited);
+    Symbolized = Res.Expr;
+    addAdditionalUsers(Res, I);
 
-      // Make a phi of ops if necessary
-      if (Symbolized && !isa<ConstantExpression>(Symbolized) &&
-          !isa<VariableExpression>(Symbolized) && PHINodeUses.count(I)) {
-        auto *PHIE = makePossiblePHIOfOps(I, Visited);
-        // If we created a phi of ops, use it.
-        // If we couldn't create one, make sure we don't leave one lying around
-        if (PHIE) {
-          Symbolized = PHIE;
-        } else if (auto *Op = RealToTemp.lookup(I)) {
-          removePhiOfOps(I, Op);
-        }
+    // Make a phi of ops if necessary
+    if (Symbolized && !isa<ConstantExpression>(Symbolized) &&
+        !isa<VariableExpression>(Symbolized) && PHINodeUses.count(I)) {
+      auto *PHIE = makePossiblePHIOfOps(I, Visited);
+      // If we created a phi of ops, use it.
+      // If we couldn't create one, make sure we don't leave one lying around
+      if (PHIE) {
+        Symbolized = PHIE;
+      } else if (auto *Op = RealToTemp.lookup(I)) {
+        removePhiOfOps(I, Op);
       }
-    } else {
-      // Mark the instruction as unused so we don't value number it again.
-      InstrDFS[I] = 0;
     }
     // If we couldn't come up with a symbolic expression, use the unknown
     // expression
@@ -3270,8 +3259,6 @@ void NewGVN::verifyMemoryCongruency() const {
 void NewGVN::verifyIterationSettled(Function &F) {
 #ifndef NDEBUG
   LLVM_DEBUG(dbgs() << "Beginning iteration verification\n");
-  if (DebugCounter::isCounterSet(VNCounter))
-    DebugCounter::setCounterState(VNCounter, StartingVNCounter);
 
   // Note that we have to store the actual classes, as we may change existing
   // classes during iteration.  This is because our memory iteration propagation
@@ -3418,8 +3405,6 @@ void NewGVN::iterateTouchedInstructions() {
 
 // This is the main transformation entry point.
 bool NewGVN::runGVN() {
-  if (DebugCounter::isCounterSet(VNCounter))
-    StartingVNCounter = DebugCounter::getCounterState(VNCounter);
   bool Changed = false;
   NumFuncArgs = F.arg_size();
   MSSAWalker = MSSA->getWalker();

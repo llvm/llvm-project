@@ -1873,3 +1873,49 @@ TEST_F(OpenACCUtilsTest, isValidValueUseRoutineArgument) {
   EXPECT_TRUE(
       isValidValueUse(entryBlock->getArgument(0), serialOp.getRegion()));
 }
+
+//===----------------------------------------------------------------------===//
+// getOrCreateFirstprivateRecipe Tests
+//===----------------------------------------------------------------------===//
+
+TEST_F(OpenACCUtilsTest, getOrCreateFirstprivateRecipeReuses) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  OpBuilder::InsertionGuard guard(b);
+  b.setInsertionPointToStart(module->getBody());
+  auto funcOp = func::FuncOp::create(b, loc, "f", b.getFunctionType({}, {}));
+  Block *funcBlock = funcOp.addEntryBlock();
+  b.setInsertionPointToStart(funcBlock);
+  auto memTy = MemRefType::get({4}, b.getF32Type());
+  Value alloca = memref::AllocaOp::create(b, loc, memTy);
+
+  auto created =
+      getOrCreateFirstprivateRecipe(b, loc, *module, "fp_memref", alloca, "v");
+  ASSERT_TRUE(created);
+  EXPECT_EQ(created->getSymName(), "fp_memref");
+  EXPECT_FALSE(created->getInitRegion().empty());
+  EXPECT_FALSE(created->getCopyRegion().empty());
+  // Creation must not leave the builder inside the recipe.
+  EXPECT_EQ(b.getInsertionBlock(), funcBlock);
+
+  auto reused =
+      getOrCreateFirstprivateRecipe(b, loc, *module, "fp_memref", alloca, "v");
+  ASSERT_TRUE(reused);
+  EXPECT_EQ(reused->getOperation(), created->getOperation());
+
+  unsigned count = 0;
+  module->walk([&](FirstprivateRecipeOp) { ++count; });
+  EXPECT_EQ(count, 1u);
+}
+
+TEST_F(OpenACCUtilsTest, getOrCreateFirstprivateRecipeUnsupportedType) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  OpBuilder::InsertionGuard guard(b);
+  b.setInsertionPointToStart(module->getBody());
+  Value value = arith::ConstantOp::create(b, loc, b.getI32IntegerAttr(1));
+
+  auto recipe = getOrCreateFirstprivateRecipe(b, loc, *module, "fp_i32", value);
+  EXPECT_FALSE(recipe);
+  unsigned count = 0;
+  module->walk([&](FirstprivateRecipeOp) { ++count; });
+  EXPECT_EQ(count, 0u);
+}

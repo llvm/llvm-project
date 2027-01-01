@@ -3009,6 +3009,10 @@ static Error addSelfRelocations(LinkGraph &G) {
   return Error::success();
 }
 
+static Error materializeEntryPoint(Session &S) {
+  return S.ES.lookup(S.JDSearchOrder, S.ES.intern(EntryPointName)).takeError();
+}
+
 // Controller-interface descriptor for the ORC runtime's run-program wrapper.
 namespace llvm::orc::run_program_sps_ci {
 struct RunProgram {
@@ -3018,10 +3022,6 @@ struct RunProgram {
                          shared::SPSSequence<shared::SPSString>);
 };
 } // namespace llvm::orc::run_program_sps_ci
-
-static Error materializeEntryPoint(Session &S) {
-  return S.ES.lookup(S.JDSearchOrder, S.ES.intern(EntryPointName)).takeError();
-}
 
 static Expected<int> runWithOldOrcRuntime(Session &S) {
   orc::Mangler Mangle(S.ES.getTargetTriple());

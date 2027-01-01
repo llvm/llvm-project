@@ -2005,7 +2005,8 @@ mlir::LogicalResult CIRToLLVMCastOpLowering::matchAndRewrite(
       return emitTypeConversionError(castOp, ptrTy.getPointee());
     llvm::SmallVector<mlir::LLVM::GEPArg> offset{0};
     rewriter.replaceOpWithNewOp<mlir::LLVM::GEPOp>(
-        castOp, targetType, elementTy, sourceValue, offset);
+        castOp, targetType, elementTy, sourceValue, offset,
+        mlir::LLVM::GEPNoWrapFlags::inbounds);
     break;
   }
   case cir::CastKind::int_to_bool: {
@@ -7549,8 +7550,11 @@ mlir::LogicalResult CIRToLLVMSetBitfieldOpLowering::matchAndRewrite(
         rewriter, op.getLoc(), intType, adaptor.getAddr(),
         op.getAlignment().value_or(0), op.getIsVolatile());
 
-    srcVal =
-        createAnd(rewriter, srcVal, llvm::APInt::getLowBitsSet(srcWidth, size));
+    mlir::Type destTy = op->getResultTypes().front();
+    if (!hasBooleanRepresentation(destTy))
+      srcVal = createAnd(rewriter, srcVal,
+                         llvm::APInt::getLowBitsSet(srcWidth, size));
+
     resultVal = srcVal;
     srcVal = createShL(rewriter, srcVal, offset);
 

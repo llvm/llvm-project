@@ -10,7 +10,7 @@
 
 subroutine f00
   integer :: foo
-  !WARNING: The declarative form of the METADIRECTIVE directive is not implemented yet and will be ignored [-Wopenmp-usage]
+  !WARNING: The declarative form of the METADIRECTIVE directive is not implemented yet and will be ignored [-Werror,-Wopenmp-usage]
   !$omp metadirective when(user={condition(.false.)}: &
   !$omp &  declare_reduction(foo : integer) combiner(omp_out = omp_in))
 end

@@ -347,12 +347,6 @@ define amdgpu_ps void @prefetch_data_sgpr_vgpr_offset_global(ptr addrspace(1) in
 ; SPREFETCH-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
 ; SPREFETCH-GISEL-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
 ; SPREFETCH-GISEL-NEXT:    s_endpgm
-; GFX12-LABEL: prefetch_data_sgpr_vgpr_offset_global:
-; GFX12:       ; %bb.0: ; %entry
-; GFX12-NEXT:    s_endpgm
-; GFX11-LABEL: prefetch_data_sgpr_vgpr_offset_global:
-; GFX11:       ; %bb.0: ; %entry
-; GFX11-NEXT:    s_endpgm
 entry:
   %gep = getelementptr i8, ptr addrspace(1) %ptr, i32 %offset
   tail call void @llvm.prefetch.p1(ptr addrspace(1) %gep, i32 0, i32 0, i32 1)
@@ -410,12 +404,6 @@ define amdgpu_ps void @prefetch_data_sgpr_vgpr_offset_flat(ptr inreg %ptr, i32 %
 ; SPREFETCH-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
 ; SPREFETCH-GISEL-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
 ; SPREFETCH-GISEL-NEXT:    s_endpgm
-; GFX12-LABEL: prefetch_data_sgpr_vgpr_offset_flat:
-; GFX12:       ; %bb.0: ; %entry
-; GFX12-NEXT:    s_endpgm
-; GFX11-LABEL: prefetch_data_sgpr_vgpr_offset_flat:
-; GFX11:       ; %bb.0: ; %entry
-; GFX11-NEXT:    s_endpgm
 entry:
   %gep1 = getelementptr i8, ptr %ptr, i32 %offset
   %gep2 = getelementptr i8, ptr %gep1, i32 128
