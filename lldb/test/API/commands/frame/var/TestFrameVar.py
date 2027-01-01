@@ -190,7 +190,7 @@ class TestFrameVar(TestBase):
         ]
         self.check_frame_variable_errors(thread, error_strings)
 
-    @skipUnlessPlatform(["linux", "freebsd"])
+    @skipUnlessPlatform(["linux", "freebsd", "netbsd", "openbsd"])
     @add_test_categories(["dwo"])
     def test_fission_missing_dwo(self):
         """
@@ -219,7 +219,7 @@ class TestFrameVar(TestBase):
         ]
         self.check_frame_variable_errors(thread, error_strings)
 
-    @skipUnlessPlatform(["linux", "freebsd"])
+    @skipUnlessPlatform(["linux", "freebsd", "netbsd", "openbsd"])
     @add_test_categories(["dwo"])
     def test_fission_invalid_dwo_objectfile(self):
         """

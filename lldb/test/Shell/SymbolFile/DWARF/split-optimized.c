@@ -1,7 +1,6 @@
 // Test that optimized flag is properly included in DWARF.
 
-// -gsplit-dwarf is supported only on Linux.
-// REQUIRES: system-linux
+// REQUIRES: system-linux || system-netbsd || system-openbsd
 
 // This test uses lldb's embedded python interpreter
 // REQUIRES: python

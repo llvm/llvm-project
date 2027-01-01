@@ -2,8 +2,7 @@
 # DW_AT_dwo_name when it can't find a DWO and the DW_AT_comp_dir and
 # DW_AT_dwo_name are relative.
 
-# -gsplit-dwarf is supported only on Linux.
-# REQUIRES: system-linux
+# REQUIRES: system-linux || system-netbsd || system-openbsd
 
 # Test the error message with a relative DW_AT_comp_dir and DW_AT_dwo_name.
 # Creating and compiling to %t.compdir makes it easy to remove the dwo files.
