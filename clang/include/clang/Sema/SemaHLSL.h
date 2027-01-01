@@ -143,6 +143,8 @@ public:
 
   bool canHaveOverloadedBinOp(QualType Ty, BinaryOperatorKind Opc);
 
+  bool CheckOverloadedOperatorDeclaration(FunctionDecl *FD);
+
   QualType handleVectorBinOpConversion(ExprResult &LHS, ExprResult &RHS,
                                        QualType LHSType, QualType RHSType,
                                        bool IsCompAssign);

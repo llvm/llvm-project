@@ -6897,6 +6897,29 @@ bool SemaHLSL::canHaveOverloadedBinOp(QualType LHSTy, BinaryOperatorKind Opc) {
   return RD->isHLSLBuiltinRecord() || Opc != BO_Assign;
 }
 
+bool SemaHLSL::CheckOverloadedOperatorDeclaration(FunctionDecl *FD) {
+  if (FD->isImplicit() || FD->getLocation().isInvalid())
+    return false;
+
+  OverloadedOperatorKind Op = FD->getOverloadedOperator();
+  if (Op == OO_Equal || isCompoundAssignmentOperator(Op) ||
+      Op == OO_LessLessEqual || Op == OO_GreaterGreaterEqual ||
+      Op == OO_PlusPlus || Op == OO_MinusMinus || Op == OO_LessLess ||
+      Op == OO_GreaterGreater)
+    return Diag(FD->getLocation(), diag::err_hlsl_operator_overload)
+           << FD->getDeclName() << /*NonMember=*/false;
+
+  const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+  if (!MD)
+    return Diag(FD->getLocation(), diag::err_hlsl_operator_overload)
+           << FD->getDeclName() << /*NonMember=*/true;
+
+  if (MD->isStatic())
+    return Diag(FD->getLocation(), diag::err_operator_overload_static) << FD;
+
+  return false;
+}
+
 // Walks though the global variable declaration, collects all resource binding
 // requirements and adds them to Bindings
 void SemaHLSL::collectResourceBindingsOnVarDecl(VarDecl *VD) {
