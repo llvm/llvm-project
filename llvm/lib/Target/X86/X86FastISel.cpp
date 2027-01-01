@@ -249,16 +249,29 @@ getX86SSEConditionCode(CmpInst::Predicate Predicate) {
 }
 
 /// Adds a complex addressing mode to the given machine instr builder.
-/// Note, this will constrain the index register.  If its not possible to
-/// constrain the given index register, then a new one will be created.  The
-/// IndexReg field of the addressing mode will be updated to match in this case.
+/// Note, this will constrain the base and index registers.  If its not possible
+/// to constrain the given base or index register, then a new one will be
+/// created.  The Base.Reg or IndexReg field of the addressing mode will be
+/// updated to match in this case.
 const MachineInstrBuilder &
 X86FastISel::addFullAddress(const MachineInstrBuilder &MIB,
                             X86AddressMode &AM) {
+  // The address follows the defs.
+  const MCInstrDesc &Desc = MIB->getDesc();
+  unsigned MemOpNo = Desc.getNumDefs();
+
+  // MIB is already in the block, so insert any COPY before it.
+  MachineBasicBlock::iterator SavedInsertPt = FuncInfo.InsertPt;
+  FuncInfo.InsertPt = MIB.getInstr();
   // First constrain the index register.  It needs to be a GR64_NOSP.
-  AM.IndexReg = constrainOperandRegClass(MIB->getDesc(), AM.IndexReg,
-                                         MIB->getNumOperands() +
-                                         X86::AddrIndexReg);
+  AM.IndexReg =
+      constrainOperandRegClass(Desc, AM.IndexReg, MemOpNo + X86::AddrIndexReg);
+  // Then the base register, e.g. to GR64_NOREX2 if the instruction cannot
+  // encode EGPRs.
+  if (AM.BaseType == X86AddressMode::RegBase)
+    AM.Base.Reg =
+        constrainOperandRegClass(Desc, AM.Base.Reg, MemOpNo + X86::AddrBaseReg);
+  FuncInfo.InsertPt = SavedInsertPt;
   return ::addFullAddress(MIB, AM);
 }
 
@@ -3996,10 +4009,18 @@ Register X86FastISel::X86MaterializeFP(const ConstantFP *CFP, MVT VT) {
     BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD, TII.get(X86::MOV64ri),
             AddrReg)
       .addConstantPoolIndex(CPI, 0, OpFlag);
+    // x32 addresses use 32-bit registers.
+    if (Subtarget->isTarget64BitILP32()) {
+      AddrReg = fastEmitInst_extractsubreg(MVT::i32, AddrReg, X86::sub_32bit);
+      if (PICBase)
+        PICBase = fastEmitInst_extractsubreg(MVT::i32, PICBase, X86::sub_32bit);
+    }
     MachineInstrBuilder MIB = BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD,
                                       TII.get(Opc), ResultReg);
-    addRegReg(MIB, AddrReg, false, X86::NoSubRegister, PICBase, false,
-              X86::NoSubRegister);
+    X86AddressMode AM;
+    AM.Base.Reg = AddrReg;
+    AM.IndexReg = PICBase;
+    addFullAddress(MIB, AM);
     MachineMemOperand *MMO = FuncInfo.MF->getMachineMemOperand(
         MachinePointerInfo::getConstantPool(*FuncInfo.MF),
         MachineMemOperand::MOLoad, DL.getPointerSize(), Alignment);
