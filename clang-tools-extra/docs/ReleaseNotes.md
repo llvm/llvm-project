@@ -333,6 +333,10 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Improved {doc}`llvm-header-guard
+  <clang-tidy/checks/llvm/header-guard>` check by no longer requiring a header
+  guard in precompiled headers named `pch.h`.
+
 - Fixed a crash in {doc}`llvmlibc-callee-namespace
   <clang-tidy/checks/llvmlibc/callee-namespace>` when referencing implicitly
   declared global allocation or deallocation functions without a source location.
