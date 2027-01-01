@@ -5279,7 +5279,8 @@ calcNextStatus(std::pair<Register, SrcStatus> Curr,
     return std::optional<std::pair<Register, SrcStatus>>(
         {MI->getOperand(1).getReg(), Curr.second});
   case AMDGPU::COPY:
-    if (MI->getOperand(1).getReg().isPhysical())
+    if (MI->getOperand(1).getReg().isPhysical() ||
+        AMDGPU::isTemporalDivergenceCopy(*MI))
       return std::nullopt;
     return std::optional<std::pair<Register, SrcStatus>>(
         {MI->getOperand(1).getReg(), Curr.second});

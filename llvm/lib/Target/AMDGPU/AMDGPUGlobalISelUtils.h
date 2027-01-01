@@ -34,6 +34,14 @@ getBaseWithConstantOffset(MachineRegisterInfo &MRI, Register Reg,
                           GISelValueTracking *ValueTracking = nullptr,
                           bool CheckNUW = false);
 
+// Temporal divergence copy: COPY to vgpr with implicit use of $exec inside of
+// the cycle
+// Note: uniformity analysis does not consider that registers with vgpr def
+// are divergent (you can have uniform value in vgpr).
+// - TODO: implicit use of $exec could be implemented as indicator that
+//   instruction is divergent
+bool isTemporalDivergenceCopy(const MachineInstr &MI);
+
 // Currently finds S32/S64 lane masks that can be declared as divergent by
 // uniformity analysis (all are phis at the moment).
 // These are defined as i32/i64 in some IR intrinsics (not as i1).
