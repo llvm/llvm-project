@@ -1440,6 +1440,9 @@ void CodeGenModule::Release() {
   if (CodeGenOpts.CodeViewGHash) {
     getModule().addModuleFlag(llvm::Module::Warning, "CodeViewGHash", 1);
   }
+  if (CodeGenOpts.CodeViewAliasRecords) {
+    getModule().addModuleFlag(llvm::Module::Max, "CodeViewAliasRecords", 1);
+  }
   if (CodeGenOpts.ControlFlowGuard) {
     // Function ID tables and checks for Control Flow Guard.
     getModule().addModuleFlag(
