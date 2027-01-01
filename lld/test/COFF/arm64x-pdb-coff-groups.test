@@ -1,0 +1,50 @@
+REQUIRES: aarch64, x86
+RUN: split-file %s %t.dir && cd %t.dir
+RUN: llvm-mc -triple=aarch64-windows -filetype=obj arm64.s -o arm64.obj
+RUN: llvm-mc -triple=x86_64-windows -filetype=obj amd64.s -o amd64.obj
+RUN: llvm-mc -triple=aarch64-windows -filetype=obj %S/Inputs/loadconfig-arm64.s -o cfg-arm64.obj
+RUN: llvm-mc -triple=arm64ec-windows -filetype=obj %S/Inputs/loadconfig-arm64ec.s -o cfg-ec.obj
+RUN: lld-link -machine:arm64x -dll -noentry -debug -opt:noref -opt:noicf \
+RUN:   -out:out.dll -pdb:out.pdb arm64.obj amd64.obj cfg-arm64.obj cfg-ec.obj
+RUN: llvm-pdbutil dump --symbols out.pdb | FileCheck %s
+
+# The ARM64 .text$z chunk sits between the two .text$a contributions after
+# sorting the code ranges. Splitting .CRT by architecture does the same
+# thing to .CRT$A and .CRT$Z, without page alignment between the ranges.
+CHECK:      S_COFFGROUP {{.*}} `.text$a`
+CHECK-NEXT: length = 8, addr = 0001:0000
+CHECK:      S_COFFGROUP {{.*}} `.text$z`
+CHECK-NEXT: length = 8, addr = 0001:0008
+CHECK:      S_COFFGROUP {{.*}} `.text$a`
+CHECK-NEXT: length = 6, addr = 0001:4096
+CHECK-NOT:  S_COFFGROUP {{.*}} `.text$
+CHECK:      S_COFFGROUP {{.*}} `.CRT$A`
+CHECK-NEXT: length = 8, addr = [[CRT:[0-9]+]]:0000
+CHECK:      S_COFFGROUP {{.*}} `.CRT$Z`
+CHECK-NEXT: length = 8, addr = [[CRT]]:0008
+CHECK:      S_COFFGROUP {{.*}} `.CRT$A`
+CHECK-NEXT: length = 8, addr = [[CRT]]:0016
+CHECK-NOT:  S_COFFGROUP {{.*}} `.CRT$
+
+#--- arm64.s
+        .section .text$a,"xr"
+        mov     w0, #1
+        ret
+
+        .section .text$z,"xr"
+        mov     w0, #3
+        ret
+
+        .section .CRT$A,"dr"
+        .xword  1
+
+        .section .CRT$Z,"dr"
+        .xword  3
+
+#--- amd64.s
+        .section .text$a,"xr"
+        movl    $17, %eax
+        retq
+
+        .section .CRT$A,"dr"
+        .quad   17
