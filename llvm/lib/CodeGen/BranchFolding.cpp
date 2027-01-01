@@ -1712,6 +1712,16 @@ ReoptimizeBlock:
       // falls through into MBB and we can't understand the prior block's branch
       // condition.
       if (MBB->empty()) {
+        // An INLINEASM_BR block can't be analyzed, but when it falls through
+        // into MBB, it does so along its default edge, which an unconditional
+        // branch can take just as well. Add one, so that the prior block no
+        // longer falls through and its edge is retargeted below like any
+        // other. Block placement removes the branch again if it can.
+        if (PriorUnAnalyzable && PrevBB.getInlineAsmBr() &&
+            PrevBB.isSuccessor(MBB) && PrevBB.canFallThrough())
+          TII->insertBranch(PrevBB, MBB, nullptr, {},
+                            PrevBB.findBranchDebugLoc());
+
         bool PredHasNoFallThrough = !PrevBB.canFallThrough();
         if (PredHasNoFallThrough || !PriorUnAnalyzable ||
             !PrevBB.isSuccessor(MBB)) {
