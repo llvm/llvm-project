@@ -2108,7 +2108,8 @@ std::optional<SpecificCall> IntrinsicInterface::Match(
     }
     if (d.flags.test(ArgFlag::notAssumedSize)) {
       if (auto named{ExtractNamedEntity(*arg)}) {
-        if (semantics::IsAssumedSizeArray(named->GetLastSymbol())) {
+        if (semantics::IsAssumedSizeArray(
+                ResolveAssociations(named->GetLastSymbol().GetUltimate()))) {
           messages.Say(arg->sourceLocation(),
               "The '%s=' argument to the intrinsic procedure '%s' may not be assumed-size"_err_en_US,
               d.keyword, name);
