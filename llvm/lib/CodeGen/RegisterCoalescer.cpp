@@ -1082,9 +1082,9 @@ bool RegisterCoalescer::removePartialRedundancy(const CoalescerPair &CP,
     return false;
 
   MachineBasicBlock &MBB = *CopyMI.getParent();
-  // If this block is the target of an invoke/inlineasm_br, moving the copy into
-  // the predecessor is tricker, and we don't handle it.
-  if (MBB.isEHPad() || MBB.isInlineAsmBrIndirectTarget())
+  // If this block is the target of an invoke, moving the copy into the
+  // predecessor is trickier, and we don't handle it.
+  if (MBB.isEHPad())
     return false;
 
   if (MBB.pred_size() != 2)
@@ -1169,6 +1169,18 @@ bool RegisterCoalescer::removePartialRedundancy(const CoalescerPair &CP,
       SlotIndex InsPosIdx = LIS->getInstructionIndex(*InsPos).getRegSlot(true);
       if (IntB.overlaps(InsPosIdx, LIS->getMBBEndIdx(CopyLeftBB)))
         return false;
+
+      // The new copy reads A before the terminators, so none of them may
+      // define A's value leaving the predecessor. An INLINEASM_BR defines the
+      // asm's outputs, but one whose outputs are used may not have a successor
+      // with another predecessor, and MBB has two.
+#ifndef NDEBUG
+      const MachineInstr *LeftDefMI = LIS->getInstructionFromIndex(
+          IntA.getVNInfoBefore(LIS->getMBBEndIdx(CopyLeftBB))->def);
+      assert((!LeftDefMI || LeftDefMI->getParent() != CopyLeftBB ||
+              !LeftDefMI->isTerminator()) &&
+             "Moving a copy before the def of its source");
+#endif
     }
 
     LLVM_DEBUG(dbgs() << "\tremovePartialRedundancy: Move the copy to "
