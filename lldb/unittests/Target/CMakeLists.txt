@@ -13,6 +13,7 @@ add_lldb_unittest(TargetTests
   ProcessLanguageRuntimeTest.cpp
   ProcessPropertiesTest.cpp
   ReExportedSymbolTest.cpp
+  RegisterContextTest.cpp
   RegisterTypeBuilderClangTest.cpp
   RemoteAwarePlatformTest.cpp
   ScratchTypeSystemTest.cpp

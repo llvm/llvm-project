@@ -20,6 +20,9 @@
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Scalar.h"
 
+#include <utility>
+#include <vector>
+
 using namespace lldb;
 using namespace lldb_private;
 
@@ -236,8 +239,9 @@ bool RegisterContext::CopyFromRegisterContext(lldb::RegisterContextSP context) {
   if (num_register_sets != GetRegisterSetCount())
     return false;
 
-  RegisterContextSP frame_zero_context = m_thread.GetRegisterContext();
-
+  // Read all the registers before writing any. The registers of an older frame
+  // can depend on the ones of frame 0, which the writes change.
+  std::vector<std::pair<const RegisterInfo *, RegisterValue>> reg_values;
   for (uint32_t set_idx = 0; set_idx < num_register_sets; ++set_idx) {
     const RegisterSet *const reg_set = GetRegisterSet(set_idx);
 
@@ -250,14 +254,14 @@ bool RegisterContext::CopyFromRegisterContext(lldb::RegisterContextSP context) {
       RegisterValue reg_value;
 
       // If we can reconstruct the register from the frame we are copying from,
-      // then do so, otherwise use the value from frame 0.
-      if (context->ReadRegister(reg_info, reg_value)) {
-        WriteRegister(reg_info, reg_value);
-      } else if (frame_zero_context->ReadRegister(reg_info, reg_value)) {
-        WriteRegister(reg_info, reg_value);
-      }
+      // then do so, otherwise leave the register as it is.
+      if (context->ReadRegister(reg_info, reg_value))
+        reg_values.emplace_back(reg_info, reg_value);
     }
   }
+
+  for (const auto &[reg_info, reg_value] : reg_values)
+    WriteRegister(reg_info, reg_value);
   return true;
 }
 
