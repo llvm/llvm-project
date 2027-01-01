@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "AnalysisVerifier.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
@@ -89,6 +90,20 @@ static cl::opt<bool> FuseFMulAdd("fuse-fmuladd",
                                  cl::desc("Fuse llvm.fmuladd.* intrinsic"),
                                  cl::init(true), cl::cat(InterpreterCategory));
 
+enum class VerifyAnalysisKind {
+  KnownBits,
+  All,
+};
+
+static cl::list<VerifyAnalysisKind> VerifyAnalyses(
+    "verify-analysis", cl::CommaSeparated,
+    cl::desc("Verify static analysis results against runtime values:"),
+    cl::values(clEnumValN(VerifyAnalysisKind::KnownBits, "knownbits",
+                          "Verify ValueTracking computeKnownBits() results."),
+               clEnumValN(VerifyAnalysisKind::All, "all",
+                          "Enable all available analysis verifiers.")),
+    cl::cat(InterpreterCategory));
+
 static cl::opt<bool> NoVerify("disable-verify",
                               cl::desc("Do not run the IR verifier"),
                               cl::init(false), cl::cat(InterpreterCategory));
@@ -124,6 +139,13 @@ cl::opt<ubi::NaNPropagationBehavior> NaNPropagationBehavior(
     cl::init(ubi::NaNPropagationBehavior::NonDeterministic));
 
 class NoopEventHandler : public ubi::EventHandler {
+protected:
+  ubi::AnalysisVerifier *Verifier = nullptr;
+
+public:
+  explicit NoopEventHandler(ubi::AnalysisVerifier *Verifier = nullptr)
+      : Verifier(Verifier) {}
+
   void onImmediateUB(StringRef Msg) override {
     errs() << "Immediate UB detected: " << Msg << '\n';
   }
@@ -133,13 +155,41 @@ class NoopEventHandler : public ubi::EventHandler {
   void onUnrecognizedInstruction(Instruction &I) override {
     errs() << "Unrecognized instruction: " << I << '\n';
   }
+
+  bool onFunctionEntry(Function &F, ArrayRef<ubi::AnyValue> Args,
+                       CallBase *CallSite, ubi::ExecutorBase &Exec) override {
+    if (Verifier)
+      Verifier->onFunctionEntry(F, Args, CallSite);
+    return true;
+  }
+
+  bool onInstructionExecuted(Instruction &I,
+                             const ubi::AnyValue &Result) override {
+    if (Verifier)
+      Verifier->onInstructionExecuted(I, Result);
+    return true;
+  }
+
+  bool onFunctionExit(Function &F, const ubi::AnyValue &RetVal,
+                      ubi::ExecutorBase &Exec) override {
+    if (Verifier)
+      Verifier->onFunctionExit(F, RetVal);
+    return true;
+  }
+
+  void onProgramExit(const ubi::ProgramExitInfo &Info) override {
+    if (Verifier)
+      Verifier->onProgramExit(Info);
+  }
 };
 
 class VerboseEventHandler : public NoopEventHandler {
   ubi::AnyValuePrinter OS;
 
 public:
-  VerboseEventHandler(ubi::Context &Ctx) : OS(Ctx, errs()) {}
+  VerboseEventHandler(ubi::Context &Ctx,
+                      ubi::AnalysisVerifier *Verifier = nullptr)
+      : NoopEventHandler(Verifier), OS(Ctx, errs()) {}
 
   bool onInstructionExecuted(Instruction &I,
                              const ubi::AnyValue &Result) override {
@@ -149,7 +199,7 @@ public:
       OS << I << " => " << Result << '\n';
     }
 
-    return true;
+    return NoopEventHandler::onInstructionExecuted(I, Result);
   }
 
   bool onBBJump(Instruction &I, BasicBlock &To) override {
@@ -169,16 +219,17 @@ public:
       else
         OS << "  " << *F.getArg(Idx) << " = " << Arg << '\n';
     }
-    return true;
+    return NoopEventHandler::onFunctionEntry(F, Args, CallSite, Exec);
   }
 
   bool onFunctionExit(Function &F, const ubi::AnyValue &RetVal,
                       ubi::ExecutorBase &Exec) override {
     OS << "Exiting function: " << F.getName() << '\n';
-    return true;
+    return NoopEventHandler::onFunctionExit(F, RetVal, Exec);
   }
 
   void onProgramExit(const ubi::ProgramExitInfo &Info) override {
+    NoopEventHandler::onProgramExit(Info);
     switch (Info.Kind) {
     case ubi::ProgramExitInfo::ProgramExitKind::Returned:
       return;
@@ -329,11 +380,27 @@ int main(int argc, char **argv) {
       Args.push_back(ubi::AnyValue::getNullValue(Ctx, Arg.getType()));
   }
 
-  NoopEventHandler NoopHandler;
-  VerboseEventHandler VerboseHandler(Ctx);
+  std::optional<ubi::AnalysisVerifier> Verifier;
+  if (!VerifyAnalyses.empty()) {
+    Verifier.emplace(Ctx);
+    if (is_contained(VerifyAnalyses, VerifyAnalysisKind::All) ||
+        is_contained(VerifyAnalyses, VerifyAnalysisKind::KnownBits))
+      Verifier->addCheck(ubi::createKnownBitsCheck());
+  }
+
+  ubi::AnalysisVerifier *VerifierPtr = Verifier ? &*Verifier : nullptr;
+  NoopEventHandler NoopHandler(VerifierPtr);
+  VerboseEventHandler VerboseHandler(Ctx, VerifierPtr);
+  ubi::EventHandler &ActiveHandler = Verbose ? VerboseHandler : NoopHandler;
+
   ubi::AnyValue RetVal;
-  ubi::ProgramExitInfo ExitInfo = Ctx.runFunction(
-      *EntryFn, Args, RetVal, Verbose ? VerboseHandler : NoopHandler);
+  ubi::ProgramExitInfo ExitInfo =
+      Ctx.runFunction(*EntryFn, Args, RetVal, ActiveHandler);
+  if (Verifier && Verifier->hasViolations()) {
+    Verifier->printViolations(errs());
+    WithColor::error() << "Analysis verification failed.\n";
+    return 1;
+  }
   switch (ExitInfo.Kind) {
   case ubi::ProgramExitInfo::ProgramExitKind::Failed:
     WithColor::error() << "Execution of function '" << EntryFunc

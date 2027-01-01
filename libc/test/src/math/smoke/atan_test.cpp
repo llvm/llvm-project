@@ -18,12 +18,21 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/atan_double_eval.h"
+#include "src/__support/math/atan_double_eval_fast.h"
 #include "src/math/atan.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
 
 LIBC_NOINLINE double atan_double_eval(double x) {
   return LIBC_NAMESPACE::math::double_eval::atan(x);
+}
+
+LIBC_NOINLINE double atan_double_eval_fast(double x) {
+  return LIBC_NAMESPACE::math::double_eval_fast::atan(x);
+}
+
+LIBC_NOINLINE double atan_double_eval_small(double x) {
+  return LIBC_NAMESPACE::math::double_eval_small::atan(x);
 }
 
 class AtanTest : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -158,6 +167,8 @@ public:
 
 LIST_ATAN_TESTS(Default, LIBC_NAMESPACE::atan);
 LIST_ATAN_TESTS(DoubleEval, atan_double_eval);
+LIST_ATAN_TESTS(DoubleEvalFast, atan_double_eval_fast);
+LIST_ATAN_TESTS(DoubleEvalSmall, atan_double_eval_small);
 
 #if !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) &&                              \
     !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)

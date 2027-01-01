@@ -563,31 +563,50 @@ define amdgpu_kernel void @uniform_loop(ptr addrspace(1) %out, i32 %a) {
 ; SI-LABEL: uniform_loop:
 ; SI:       ; %bb.0: ; %entry
 ; SI-NEXT:    s_load_dword s0, s[4:5], 0xb
+; SI-NEXT:    s_waitcnt lgkmcnt(0)
+; SI-NEXT:    s_sub_i32 s1, 0, s0
+; SI-NEXT:    s_mov_b32 s0, -1
 ; SI-NEXT:  .LBB10_1: ; %loop
 ; SI-NEXT:    ; =>This Inner Loop Header: Depth=1
-; SI-NEXT:    s_waitcnt lgkmcnt(0)
-; SI-NEXT:    s_add_i32 s0, s0, -1
-; SI-NEXT:    s_cmp_lg_u32 s0, 0
+; SI-NEXT:    s_add_i32 s0, s0, 1
+; SI-NEXT:    s_add_i32 s2, s1, s0
+; SI-NEXT:    s_cmp_lg_u32 s2, -1
 ; SI-NEXT:    s_cbranch_scc1 .LBB10_1
 ; SI-NEXT:  ; %bb.2: ; %done
+; SI-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0x9
+; SI-NEXT:    s_mov_b32 s7, 0xf000
+; SI-NEXT:    s_mov_b32 s6, -1
+; SI-NEXT:    v_mov_b32_e32 v0, s0
+; SI-NEXT:    s_waitcnt lgkmcnt(0)
+; SI-NEXT:    buffer_store_dword v0, off, s[4:7], 0
 ; SI-NEXT:    s_endpgm
 ;
 ; VI-LABEL: uniform_loop:
 ; VI:       ; %bb.0: ; %entry
 ; VI-NEXT:    s_load_dword s0, s[4:5], 0x2c
+; VI-NEXT:    s_waitcnt lgkmcnt(0)
+; VI-NEXT:    s_sub_i32 s1, 0, s0
+; VI-NEXT:    s_mov_b32 s0, -1
 ; VI-NEXT:  .LBB10_1: ; %loop
 ; VI-NEXT:    ; =>This Inner Loop Header: Depth=1
-; VI-NEXT:    s_waitcnt lgkmcnt(0)
-; VI-NEXT:    s_add_i32 s0, s0, -1
-; VI-NEXT:    s_cmp_lg_u32 s0, 0
+; VI-NEXT:    s_add_i32 s0, s0, 1
+; VI-NEXT:    s_add_i32 s2, s1, s0
+; VI-NEXT:    s_cmp_lg_u32 s2, -1
 ; VI-NEXT:    s_cbranch_scc1 .LBB10_1
 ; VI-NEXT:  ; %bb.2: ; %done
+; VI-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0x24
+; VI-NEXT:    s_mov_b32 s7, 0xf000
+; VI-NEXT:    s_mov_b32 s6, -1
+; VI-NEXT:    v_mov_b32_e32 v0, s0
+; VI-NEXT:    s_waitcnt lgkmcnt(0)
+; VI-NEXT:    buffer_store_dword v0, off, s[4:7], 0
 ; VI-NEXT:    s_endpgm
 entry:
   br label %loop
 
 loop:
   %i = phi i32 [0, %entry], [%i.i, %loop]
+  store i32 %i, ptr addrspace(1) %out
   %i.i = add i32 %i, 1
   %cmp = icmp eq i32 %a, %i.i
   br i1 %cmp, label %done, label %loop
