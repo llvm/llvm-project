@@ -1242,6 +1242,27 @@ LTO::addRegularLTO(InputFile &Input, ArrayRef<SymbolResolution> InputRes,
 Error LTO::linkRegularLTO(RegularLTOState::AddedModule Mod,
                           bool LivenessFromIndex) {
   llvm::TimeTraceScope timeScope("LTO link regular LTO");
+
+  // For COFF, a COMDAT that has a member must have a definition of its key.
+  // The key is the global value that has the name of the COMDAT. The loop
+  // below does not link a value that is dead in the index. The combined module
+  // can get other members of the COMDAT of this value. For example, the IR
+  // mover links a member with local linkage that a linked value refers to.
+  //
+  // Thus record the name of each COMDAT that has a dead key. The IR mover can
+  // link a dead key, if the key has local linkage and a linked value refers to
+  // it. The index has no edge for some references, for example a reference
+  // from metadata. Thus the code after the link examines the combined module.
+  SmallVector<std::string, 0> DeadKeyComdats;
+  if (LivenessFromIndex && Mod.M->getTargetTriple().isOSBinFormatCOFF()) {
+    for (auto &Entry : Mod.M->getComdatSymbolTable()) {
+      const GlobalValue *Key = Mod.M->getNamedValue(Entry.getKey());
+      if (Key && !Key->isDeclaration() &&
+          !ThinLTO.CombinedIndex.isGUIDLive(Key->getGUIDOrFallback()))
+        DeadKeyComdats.push_back(Entry.getKey().str());
+    }
+  }
+
   std::vector<GlobalValue *> Keep;
   for (GlobalValue *GV : Mod.Keep) {
     if (LivenessFromIndex) {
@@ -1275,8 +1296,27 @@ Error LTO::linkRegularLTO(RegularLTOState::AddedModule Mod,
     Keep.push_back(GV);
   }
 
-  return RegularLTO.Mover->move(std::move(Mod.M), Keep, nullptr,
-                                /* IsPerformingImport */ false);
+  if (Error Err = RegularLTO.Mover->move(std::move(Mod.M), Keep, nullptr,
+                                         /* IsPerformingImport */ false))
+    return Err;
+
+  // If the combined module has no definition of a recorded key, remove the
+  // COMDAT from all its members. The members do not use the COMDAT for
+  // deduplication, because COMDAT resolution and symbol resolution occur
+  // before LTO. Without the COMDAT, the members are not associative to the
+  // key. Thus the linker can discard or fold a member independently of the
+  // other members.
+  const Module &Combined = *RegularLTO.CombinedModule;
+  for (const std::string &Name : DeadKeyComdats) {
+    auto It = Combined.getComdatSymbolTable().find(Name);
+    if (It == Combined.getComdatSymbolTable().end())
+      continue;
+    const GlobalValue *Key = Combined.getNamedValue(Name);
+    if (!Key || Key->isDeclarationForLinker())
+      for (GlobalObject *GO : to_vector(It->second.getUsers()))
+        GO->setComdat(nullptr);
+  }
+  return Error::success();
 }
 
 // Add a ThinLTO module to the link.
