@@ -2410,7 +2410,10 @@ function(add_unittest test_suite test_name)
     set(LLVM_REQUIRES_RTTI OFF)
   endif()
 
-  list(APPEND LLVM_LINK_COMPONENTS Support) # gtest needs it for raw_ostream
+  # llvm_gtest needs Support for raw_ostream; runtimes_gtest builds without it.
+  if(NOT TARGET runtimes_gtest)
+    list(APPEND LLVM_LINK_COMPONENTS Support)
+  endif()
   add_llvm_executable(${test_name} IGNORE_EXTERNALIZE_DEBUGINFO NO_INSTALL_RPATH ${ARGN})
   get_subproject_title(subproject_title)
   set_target_properties(${test_name} PROPERTIES FOLDER "${subproject_title}/Tests/Unit")

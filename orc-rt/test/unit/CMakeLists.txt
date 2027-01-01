@@ -1,11 +1,51 @@
 add_custom_target(OrcRTUnitTests)
 set_target_properties(OrcRTUnitTests PROPERTIES FOLDER "orc-rt/Tests")
 
-if (NOT TARGET llvm_gtest)
-  message(WARNING "orc-rt unittests disabled due to GTest being unavailable; "
-                  "Try LLVM_INSTALL_GTEST=ON for the LLVM build")
-  return ()
-endif ()
+# Make the targets default_gtest and default_gtest_main available.
+if (COMMAND build_gtest)
+  build_gtest()
+elseif (NOT TARGET default_gtest)
+  option(ORC_RT_USE_EXTERNAL_GTEST
+    "Use a pre-installed external GTest found via find_package(GTest) in standalone builds."
+    OFF)
+  set(ORC_RT_GTEST_SOURCE_DIR "${ORC_RT_SOURCE_DIR}/../third-party/unittest" CACHE PATH
+    "GTest/GMock source directory for standalone orc-rt unit tests.")
+
+  if (ORC_RT_USE_EXTERNAL_GTEST OR RUNTIMES_USE_EXTERNAL_GTEST OR
+      NOT EXISTS "${ORC_RT_GTEST_SOURCE_DIR}/googletest/src/gtest-all.cc")
+    find_package(GTest REQUIRED)
+    add_library(orc-rt-gtest INTERFACE)
+    target_link_libraries(orc-rt-gtest INTERFACE GTest::gtest)
+    if (TARGET GTest::gmock)
+      target_link_libraries(orc-rt-gtest INTERFACE GTest::gmock)
+    endif()
+    add_library(default_gtest ALIAS orc-rt-gtest)
+    add_library(default_gtest_main ALIAS GTest::gtest_main)
+  else()
+    find_package(Threads REQUIRED)
+    add_library(orc-rt-gtest STATIC
+      "${ORC_RT_GTEST_SOURCE_DIR}/googletest/src/gtest-all.cc"
+      "${ORC_RT_GTEST_SOURCE_DIR}/googlemock/src/gmock-all.cc"
+    )
+    target_compile_definitions(orc-rt-gtest PUBLIC GTEST_NO_LLVM_SUPPORT=1)
+    target_include_directories(orc-rt-gtest
+      SYSTEM PUBLIC
+        "${ORC_RT_GTEST_SOURCE_DIR}/googletest/include"
+        "${ORC_RT_GTEST_SOURCE_DIR}/googlemock/include"
+      PRIVATE
+        "${ORC_RT_GTEST_SOURCE_DIR}/googletest"
+        "${ORC_RT_GTEST_SOURCE_DIR}/googlemock"
+    )
+    target_link_libraries(orc-rt-gtest PUBLIC Threads::Threads)
+    add_library(orc-rt-gtest-main STATIC
+      "${ORC_RT_GTEST_SOURCE_DIR}/googletest/src/gtest_main.cc"
+    )
+    target_link_libraries(orc-rt-gtest-main PUBLIC orc-rt-gtest)
+    add_library(default_gtest ALIAS orc-rt-gtest)
+    add_library(default_gtest_main ALIAS orc-rt-gtest-main)
+  endif()
+endif()
+
 # add_unittest from llvm toggles exceptions/rtti on windows so match
 # the libs settings
 set(LLVM_REQUIRES_RTTI ${ORC_RT_ENABLE_RTTI})
@@ -15,8 +55,16 @@ set(LLVM_REQUIRES_EH ${ORC_RT_ENABLE_EXCEPTIONS})
 # libraries the suite links and must come last.
 function(add_orc_rt_unittest test_name)
   cmake_parse_arguments(ARG "" "" "LINK_LIBS" ${ARGN})
-  add_unittest(OrcRTUnitTests ${test_name} ${ARG_UNPARSED_ARGUMENTS}
-    DISABLE_LLVM_LINK_LLVM_DYLIB)
+  if (COMMAND add_unittest)
+    add_unittest(OrcRTUnitTests ${test_name} ${ARG_UNPARSED_ARGUMENTS}
+      DISABLE_LLVM_LINK_LLVM_DYLIB)
+  else()
+    add_executable(${test_name} ${ARG_UNPARSED_ARGUMENTS})
+    set_target_properties(${test_name} PROPERTIES FOLDER "orc-rt/Tests/Unit")
+    target_link_libraries(${test_name} PRIVATE default_gtest_main default_gtest)
+    add_dependencies(OrcRTUnitTests ${test_name})
+    add_test(NAME ${test_name} COMMAND ${test_name})
+  endif()
   target_compile_options(${test_name} PRIVATE ${ORC_RT_COMPILE_FLAGS})
 
   # Shared test helpers (CommonTestUtils.h, DirectCaller.h, ...) live at the
