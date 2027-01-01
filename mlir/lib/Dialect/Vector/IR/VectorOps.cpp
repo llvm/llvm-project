@@ -5429,7 +5429,7 @@ ParseResult TransferReadOp::parse(OpAsmParser &parser, OperationState &result) {
   } else if (auto mapAttr = llvm::dyn_cast<AffineMapAttr>(permMapAttr)) {
     permMap = mapAttr.getValue();
   } else {
-    return parser.emitError(parser.getNameLoc(),
+    return parser.emitError(typesLoc,
                             "expected 'permutation_map' to be an affine map");
   }
   auto inBoundsAttrName = TransferReadOp::getInBoundsAttrName(result.name);
@@ -5936,7 +5936,7 @@ ParseResult TransferWriteOp::parse(OpAsmParser &parser,
   } else if (auto mapAttr = llvm::dyn_cast<AffineMapAttr>(permMapAttr)) {
     permMap = mapAttr.getValue();
   } else {
-    return parser.emitError(parser.getNameLoc(),
+    return parser.emitError(typesLoc,
                             "expected 'permutation_map' to be an affine map");
   }
   auto inBoundsAttrName = TransferWriteOp::getInBoundsAttrName(result.name);
