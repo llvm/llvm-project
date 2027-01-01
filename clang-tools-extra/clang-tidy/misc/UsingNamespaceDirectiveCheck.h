@@ -6,31 +6,17 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_GOOGLE_USINGNAMESPACEDIRECTIVECHECK_H
-#define LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_GOOGLE_USINGNAMESPACEDIRECTIVECHECK_H
+#ifndef LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_MISC_USINGNAMESPACEDIRECTIVECHECK_H
+#define LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_MISC_USINGNAMESPACEDIRECTIVECHECK_H
 
 #include "../ClangTidyCheck.h"
 
-namespace clang::tidy::google::build {
+namespace clang::tidy::misc {
 
-/// Finds using namespace directives.
-///
-/// https://google.github.io/styleguide/cppguide.html#Namespaces
-///
-/// The check implements the following rule of the Google C++ Style Guide:
-///
-///   You may not use a using-directive to make all names from a namespace
-///   available.
-///
-///   \code
-///     // Forbidden -- This pollutes the namespace.
-///     using namespace foo;
-///   \endcode
-///
-/// Corresponding cpplint.py check name: `build/namespaces`.
+/// Finds `using namespace` directives.
 ///
 /// For the user-facing documentation see:
-/// https://clang.llvm.org/extra/clang-tidy/checks/google/build-using-namespace.html
+/// https://clang.llvm.org/extra/clang-tidy/checks/misc/using-namespace-directive.html
 class UsingNamespaceDirectiveCheck : public ClangTidyCheck {
 public:
   UsingNamespaceDirectiveCheck(StringRef Name, ClangTidyContext *Context)
@@ -45,6 +31,6 @@ private:
   static bool isStdLiteralsNamespace(const NamespaceDecl *NS);
 };
 
-} // namespace clang::tidy::google::build
+} // namespace clang::tidy::misc
 
-#endif // LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_GOOGLE_USINGNAMESPACEDIRECTIVECHECK_H
+#endif // LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_MISC_USINGNAMESPACEDIRECTIVECHECK_H

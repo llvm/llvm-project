@@ -235,7 +235,6 @@ readability/*
 | {doc}`fuchsia-trailing-return <fuchsia/trailing-return>` |  |
 | {doc}`fuchsia-virtual-inheritance <fuchsia/virtual-inheritance>` |  |
 | {doc}`google-build-explicit-make-pair <google/build-explicit-make-pair>` |  |
-| {doc}`google-build-using-namespace <google/build-using-namespace>` |  |
 | {doc}`google-default-arguments <google/default-arguments>` |  |
 | {doc}`google-global-names-in-headers <google/global-names-in-headers>` |  |
 | {doc}`google-objc-avoid-nsobject-new <google/objc-avoid-nsobject-new>` |  |
@@ -296,6 +295,7 @@ readability/*
 | {doc}`misc-unused-using-decls <misc/unused-using-decls>` | Yes |
 | {doc}`misc-use-anonymous-namespace <misc/use-anonymous-namespace>` |  |
 | {doc}`misc-use-internal-linkage <misc/use-internal-linkage>` | Yes |
+| {doc}`misc-using-namespace-directive <misc/using-namespace-directive>` |  |
 | {doc}`modernize-avoid-bind <modernize/avoid-bind>` | Yes |
 | {doc}`modernize-avoid-c-arrays <modernize/avoid-c-arrays>` |  |
 | {doc}`modernize-avoid-c-style-cast <modernize/avoid-c-style-cast>` | Yes |
@@ -632,6 +632,7 @@ readability/*
 | {doc}`fuchsia-header-anon-namespaces <fuchsia/header-anon-namespaces>` | {doc}`misc-anonymous-namespace-in-header <misc/anonymous-namespace-in-header>` |  |
 | {doc}`fuchsia-multiple-inheritance <fuchsia/multiple-inheritance>` | {doc}`misc-multiple-inheritance <misc/multiple-inheritance>` |  |
 | {doc}`google-build-namespaces <google/build-namespaces>` | {doc}`misc-anonymous-namespace-in-header <misc/anonymous-namespace-in-header>` |  |
+| {doc}`google-build-using-namespace <google/build-using-namespace>` | {doc}`misc-using-namespace-directive <misc/using-namespace-directive>` |  |
 | {doc}`google-explicit-constructor <google/explicit-constructor>` | {doc}`misc-explicit-constructor <misc/explicit-constructor>` | Yes |
 | {doc}`google-readability-braces-around-statements <google/readability-braces-around-statements>` | {doc}`readability-braces-around-statements <readability/braces-around-statements>` | Yes |
 | {doc}`google-readability-casting <google/readability-casting>` | {doc}`modernize-avoid-c-style-cast <modernize/avoid-c-style-cast>` | Yes |
