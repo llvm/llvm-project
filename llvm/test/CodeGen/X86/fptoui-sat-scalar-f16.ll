@@ -6,26 +6,16 @@
 ; X86-AVX10-LABEL: test_unsigned_i32_f16:
 ; X86-AVX10:       # %bb.0:
 ; X86-AVX10-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %eax
-; X86-AVX10-NEXT:    xorl %ecx, %ecx
 ; X86-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovael %eax, %ecx
-; X86-AVX10-NEXT:    vucomish {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
-; X86-AVX10-NEXT:    movl $-1, %eax
-; X86-AVX10-NEXT:    cmovbel %ecx, %eax
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %eax
 ; X86-AVX10-NEXT:    retl
 ;
 ; X64-AVX10-LABEL: test_unsigned_i32_f16:
 ; X64-AVX10:       # %bb.0:
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %rax
-; X64-AVX10-NEXT:    xorl %ecx, %ecx
 ; X64-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovael %eax, %ecx
-; X64-AVX10-NEXT:    vucomish {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; X64-AVX10-NEXT:    movl $-1, %eax
-; X64-AVX10-NEXT:    cmovbel %ecx, %eax
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %eax
 ; X64-AVX10-NEXT:    retq
     %x = call i32 @llvm.fptoui.sat.i32.f16(half %f)
     ret i32 %x
@@ -54,14 +44,9 @@
 ;
 ; X64-AVX10-LABEL: test_unsigned_i64_f16:
 ; X64-AVX10:       # %bb.0:
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rax
-; X64-AVX10-NEXT:    xorl %ecx, %ecx
 ; X64-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovaeq %rax, %rcx
-; X64-AVX10-NEXT:    vucomish {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; X64-AVX10-NEXT:    movq $-1, %rax
-; X64-AVX10-NEXT:    cmovbeq %rcx, %rax
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rax
 ; X64-AVX10-NEXT:    retq
     %x = call i64 @llvm.fptoui.sat.i64.f16(half %f)
     ret i64 %x

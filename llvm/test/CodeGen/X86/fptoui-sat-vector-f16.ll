@@ -7,508 +7,302 @@
 define <16 x i32> @test_unsigned_v16i32_v16f16(<16 x half> %f) nounwind {
 ; X64-AVX512-LABEL: test_unsigned_v16i32_v16f16:
 ; X64-AVX512:       # %bb.0:
-; X64-AVX512-NEXT:    vextracti128 $1, %ymm0, %xmm3
-; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %edx
-; X64-AVX512-NEXT:    xorl %eax, %eax
+; X64-AVX512-NEXT:    vextracti128 $1, %ymm0, %xmm2
+; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm2[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm3
 ; X64-AVX512-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm4
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vmovss {{.*#+}} xmm2 = [4.29496704E+9,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    movl $-1, %ecx
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm4 = xmm3[1,0]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm4
-; X64-AVX512-NEXT:    cmovbl %eax, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmoval %ecx, %esi
-; X64-AVX512-NEXT:    vmovd %esi, %xmm4
-; X64-AVX512-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm5
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm5
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vpsrld $16, %xmm3, %xmm5
-; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm5
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm5
-; X64-AVX512-NEXT:    cmovbl %eax, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmoval %ecx, %esi
-; X64-AVX512-NEXT:    vmovd %esi, %xmm5
-; X64-AVX512-NEXT:    vpinsrd $1, %edx, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm3[1,1,3,3]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vcvttss2usi %xmm6, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm6
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm6
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $2, %edx, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vpsrlq $48, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %eax
+; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm3 = xmm2[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
-; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm3
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm3
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $3, %edx, %xmm5, %xmm3
-; X64-AVX512-NEXT:    vinserti128 $1, %xmm4, %ymm3, %ymm3
-; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %ecx
+; X64-AVX512-NEXT:    vmovd %ecx, %xmm3
+; X64-AVX512-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm4 = xmm2[3,3,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm4
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %eax
+; X64-AVX512-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm2[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm4
-; X64-AVX512-NEXT:    cmovbl %eax, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmoval %ecx, %esi
-; X64-AVX512-NEXT:    vmovd %esi, %xmm4
-; X64-AVX512-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm5 = xmm0[3,3,3,3]
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %eax
+; X64-AVX512-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vpsrld $16, %xmm2, %xmm4
+; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %eax
+; X64-AVX512-NEXT:    vcvtph2ps %xmm2, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %ecx
+; X64-AVX512-NEXT:    vmovd %ecx, %xmm4
+; X64-AVX512-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm2[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm5
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %eax
+; X64-AVX512-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vpsrlq $48, %xmm2, %xmm2
+; X64-AVX512-NEXT:    vcvtph2ps %xmm2, %xmm2
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm2, %xmm2
+; X64-AVX512-NEXT:    vcvttss2usi %xmm2, %eax
+; X64-AVX512-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm2
+; X64-AVX512-NEXT:    vinserti128 $1, %xmm3, %ymm2, %ymm2
+; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %eax
+; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm3 = xmm0[1,0]
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %ecx
+; X64-AVX512-NEXT:    vmovd %ecx, %xmm3
+; X64-AVX512-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
+; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %eax
+; X64-AVX512-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %eax
+; X64-AVX512-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm4
+; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %eax
+; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %ecx
+; X64-AVX512-NEXT:    vmovd %ecx, %xmm4
+; X64-AVX512-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm5
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm5
-; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm5
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm5
-; X64-AVX512-NEXT:    cmovbl %eax, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmoval %ecx, %esi
-; X64-AVX512-NEXT:    vmovd %esi, %xmm5
-; X64-AVX512-NEXT:    vpinsrd $1, %edx, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm0[1,1,3,3]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vcvttss2usi %xmm6, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm6
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm6
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $2, %edx, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %eax
+; X64-AVX512-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm0, %xmm0
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
-; X64-AVX512-NEXT:    vcvttss2usi %xmm0, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm1, %xmm0
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm0
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $3, %edx, %xmm5, %xmm0
-; X64-AVX512-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
-; X64-AVX512-NEXT:    vinserti64x4 $1, %ymm3, %zmm0, %zmm0
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm0, %xmm0
+; X64-AVX512-NEXT:    vcvttss2usi %xmm0, %eax
+; X64-AVX512-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm0
+; X64-AVX512-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
+; X64-AVX512-NEXT:    vinserti64x4 $1, %ymm2, %zmm0, %zmm0
 ; X64-AVX512-NEXT:    retq
 ;
 ; X64-AVX512FP16-LABEL: test_unsigned_v16i32_v16f16:
 ; X64-AVX512FP16:       # %bb.0:
-; X64-AVX512FP16-NEXT:    vextracti128 $1, %ymm0, %xmm3
-; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX512FP16-NEXT:    xorl %eax, %eax
-; X64-AVX512FP16-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    movl $-1, %ecx
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vshufpd {{.*#+}} xmm4 = xmm3[1,0]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm4, %rsi
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %esi
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %esi
-; X64-AVX512FP16-NEXT:    vmovd %esi, %xmm4
-; X64-AVX512FP16-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X64-AVX512FP16-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
-; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm4
-; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm3, %xmm5
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm3, %rsi
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm3
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %esi
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm3
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %esi
-; X64-AVX512FP16-NEXT:    vmovd %esi, %xmm5
-; X64-AVX512FP16-NEXT:    vpinsrd $1, %edx, %xmm5, %xmm5
-; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm3[1,1,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm6, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $2, %edx, %xmm5, %xmm5
-; X64-AVX512FP16-NEXT:    vpsrlq $48, %xmm3, %xmm3
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm3, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm3
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm3
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $3, %edx, %xmm5, %xmm3
-; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm4, %ymm3, %ymm3
-; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm4, %rsi
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %esi
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %esi
-; X64-AVX512FP16-NEXT:    vmovd %esi, %xmm4
-; X64-AVX512FP16-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X64-AVX512FP16-NEXT:    vshufps {{.*#+}} xmm5 = xmm0[3,3,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
-; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm4
-; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm0, %xmm5
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm0, %rsi
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %esi
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %esi
-; X64-AVX512FP16-NEXT:    vmovd %esi, %xmm5
-; X64-AVX512FP16-NEXT:    vpinsrd $1, %edx, %xmm5, %xmm5
-; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm0[1,1,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm6, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $2, %edx, %xmm5, %xmm5
+; X64-AVX512FP16-NEXT:    vextracti128 $1, %ymm0, %xmm1
+; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm2 = xmm1[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512FP16-NEXT:    vxorps %xmm3, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm2, %eax
+; X64-AVX512FP16-NEXT:    vshufpd {{.*#+}} xmm2 = xmm1[1,0]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm2, %ecx
+; X64-AVX512FP16-NEXT:    vmovd %ecx, %xmm2
+; X64-AVX512FP16-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vshufps {{.*#+}} xmm4 = xmm1[3,3,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $2, %eax, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm1[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $3, %eax, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm1, %xmm4
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm1, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %ecx
+; X64-AVX512FP16-NEXT:    vmovd %ecx, %xmm4
+; X64-AVX512FP16-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm1[1,1,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm5, %xmm5
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm5, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vpsrlq $48, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm1, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm1
+; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm2, %ymm1, %ymm1
+; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm2 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm2, %eax
+; X64-AVX512FP16-NEXT:    vshufpd {{.*#+}} xmm2 = xmm0[1,0]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm2, %ecx
+; X64-AVX512FP16-NEXT:    vmovd %ecx, %xmm2
+; X64-AVX512FP16-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $2, %eax, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $3, %eax, %xmm2, %xmm2
+; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm0, %xmm4
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm0, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %ecx
+; X64-AVX512FP16-NEXT:    vmovd %ecx, %xmm4
+; X64-AVX512FP16-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm5, %xmm5
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm5, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
 ; X64-AVX512FP16-NEXT:    vpsrlq $48, %xmm0, %xmm0
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm0, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $3, %edx, %xmm5, %xmm0
-; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
-; X64-AVX512FP16-NEXT:    vinserti64x4 $1, %ymm3, %zmm0, %zmm0
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm3, %xmm0, %xmm0
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm0
+; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
+; X64-AVX512FP16-NEXT:    vinserti64x4 $1, %ymm1, %zmm0, %zmm0
 ; X64-AVX512FP16-NEXT:    retq
 ;
 ; X86-AVX10-LABEL: test_unsigned_v16i32_v16f16:
 ; X86-AVX10:       # %bb.0:
-; X86-AVX10-NEXT:    pushl %esi
-; X86-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm3
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %edx
-; X86-AVX10-NEXT:    xorl %eax, %eax
+; X86-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm2
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm2[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X86-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    movl $-1, %ecx
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm3[1,0]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm4
-; X86-AVX10-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm5
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm5
-; X86-AVX10-NEXT:    vpinsrd $1, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm3[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $2, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vpsrlq $48, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $3, %edx, %xmm5, %xmm3
-; X86-AVX10-NEXT:    vinserti128 $1, %xmm4, %ymm3, %ymm3
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm4
-; X86-AVX10-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm0[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm5
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm5
-; X86-AVX10-NEXT:    vpinsrd $1, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm0[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $2, %edx, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
+; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm3 = xmm2[1,0]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %ecx
+; X86-AVX10-NEXT:    vmovd %ecx, %xmm3
+; X86-AVX10-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm2[3,3,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm2[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrld $16, %xmm2, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm4
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %ecx
+; X86-AVX10-NEXT:    vmovd %ecx, %xmm4
+; X86-AVX10-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm2[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpsrlq $48, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm2, %eax
+; X86-AVX10-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm2
+; X86-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm2, %ymm2
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
+; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm3 = xmm0[1,0]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %ecx
+; X86-AVX10-NEXT:    vmovd %ecx, %xmm3
+; X86-AVX10-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm4
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %ecx
+; X86-AVX10-NEXT:    vmovd %ecx, %xmm4
+; X86-AVX10-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
 ; X86-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm0
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $3, %edx, %xmm5, %xmm0
-; X86-AVX10-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
-; X86-AVX10-NEXT:    vinserti64x4 $1, %ymm3, %zmm0, %zmm0
-; X86-AVX10-NEXT:    popl %esi
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %eax
+; X86-AVX10-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm0
+; X86-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
+; X86-AVX10-NEXT:    vinserti64x4 $1, %ymm2, %zmm0, %zmm0
 ; X86-AVX10-NEXT:    retl
 ;
 ; X64-AVX10-LABEL: test_unsigned_v16i32_v16f16:
 ; X64-AVX10:       # %bb.0:
-; X64-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm3
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX10-NEXT:    xorl %eax, %eax
-; X64-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    movl $-1, %ecx
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm3[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %rsi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm4
-; X64-AVX10-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm5
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm3, %rsi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm5
-; X64-AVX10-NEXT:    vpinsrd $1, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm3[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $2, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vpsrlq $48, %xmm3, %xmm3
-; X64-AVX10-NEXT:    vcvttsh2si %xmm3, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $3, %edx, %xmm5, %xmm3
-; X64-AVX10-NEXT:    vinserti128 $1, %xmm4, %ymm3, %ymm3
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %rsi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm4
-; X64-AVX10-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm0[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm5
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %rsi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm5
-; X64-AVX10-NEXT:    vpinsrd $1, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm0[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $2, %edx, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm1
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm2 = xmm1[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vxorps %xmm3, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm2, %eax
+; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm2 = xmm1[1,0]
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm2, %ecx
+; X64-AVX10-NEXT:    vmovd %ecx, %xmm2
+; X64-AVX10-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm1[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrd $2, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm1[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrd $3, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vpsrld $16, %xmm1, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm1, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %ecx
+; X64-AVX10-NEXT:    vmovd %ecx, %xmm4
+; X64-AVX10-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm1[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpsrlq $48, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %eax
+; X64-AVX10-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm1
+; X64-AVX10-NEXT:    vinserti128 $1, %xmm2, %ymm1, %ymm1
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm2 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm2, %eax
+; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm2 = xmm0[1,0]
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm2, %ecx
+; X64-AVX10-NEXT:    vmovd %ecx, %xmm2
+; X64-AVX10-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrd $2, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrd $3, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm0, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %ecx
+; X64-AVX10-NEXT:    vmovd %ecx, %xmm4
+; X64-AVX10-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
 ; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm0
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $3, %edx, %xmm5, %xmm0
-; X64-AVX10-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
-; X64-AVX10-NEXT:    vinserti64x4 $1, %ymm3, %zmm0, %zmm0
+; X64-AVX10-NEXT:    vmaxsh %xmm3, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %eax
+; X64-AVX10-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm0
+; X64-AVX10-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
+; X64-AVX10-NEXT:    vinserti64x4 $1, %ymm1, %zmm0, %zmm0
 ; X64-AVX10-NEXT:    retq
  %x = call <16 x i32> @llvm.fptoui.sat.v16i32.v16f16(<16 x half> %f)
   ret <16 x i32> %x
@@ -517,47 +311,29 @@ define <2 x i64> @test_unsigned_v2i64_v2f16(<2 x half> %f) nounwind {
 ; X64-AVX512-LABEL: test_unsigned_v2i64_v2f16:
 ; X64-AVX512:       # %bb.0:
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm1
-; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %rax
-; X64-AVX512-NEXT:    xorl %ecx, %ecx
 ; X64-AVX512-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm1
-; X64-AVX512-NEXT:    cmovbq %rcx, %rax
-; X64-AVX512-NEXT:    vmovss {{.*#+}} xmm3 = [1.8446743E+19,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm1
-; X64-AVX512-NEXT:    movq $-1, %rdx
-; X64-AVX512-NEXT:    cmovaq %rdx, %rax
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %rax
 ; X64-AVX512-NEXT:    vmovq %rax, %xmm1
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm0
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm0, %xmm0
 ; X64-AVX512-NEXT:    vcvttss2usi %xmm0, %rax
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm0
-; X64-AVX512-NEXT:    cmovbq %rcx, %rax
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm0
-; X64-AVX512-NEXT:    cmovaq %rdx, %rax
 ; X64-AVX512-NEXT:    vmovq %rax, %xmm0
 ; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm1[0],xmm0[0]
 ; X64-AVX512-NEXT:    retq
 ;
 ; X64-AVX512FP16-LABEL: test_unsigned_v2i64_v2f16:
 ; X64-AVX512FP16:       # %bb.0:
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %rax
-; X64-AVX512FP16-NEXT:    xorl %ecx, %ecx
 ; X64-AVX512FP16-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbq %rcx, %rax
-; X64-AVX512FP16-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    movq $-1, %rdx
-; X64-AVX512FP16-NEXT:    cmovaq %rdx, %rax
-; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm3
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm1, %xmm0, %xmm2
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm2, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm2
 ; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm0, %xmm0
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
 ; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbq %rcx, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmovaq %rdx, %rax
 ; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm0
-; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm3[0],xmm0[0]
+; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm2[0],xmm0[0]
 ; X64-AVX512FP16-NEXT:    retq
 ;
 ; X86-AVX10-LABEL: test_unsigned_v2i64_v2f16:
@@ -600,24 +376,15 @@ define <2 x i64> @test_unsigned_v2i64_v2f16(<2 x half> %f) nounwind {
 ;
 ; X64-AVX10-LABEL: test_unsigned_v2i64_v2f16:
 ; X64-AVX10:       # %bb.0:
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rax
-; X64-AVX10-NEXT:    xorl %ecx, %ecx
 ; X64-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovbq %rcx, %rax
-; X64-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    movq $-1, %rdx
-; X64-AVX10-NEXT:    cmovaq %rdx, %rax
-; X64-AVX10-NEXT:    vmovq %rax, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm2
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm2, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm2
 ; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
 ; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rax
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovbq %rcx, %rax
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovaq %rdx, %rax
 ; X64-AVX10-NEXT:    vmovq %rax, %xmm0
-; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm3[0],xmm0[0]
+; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm2[0],xmm0[0]
 ; X64-AVX10-NEXT:    retq
  %x = call <2 x i64> @llvm.fptoui.sat.v2i64.v2f16(<2 x half> %f)
   ret <2 x i64> %x
@@ -627,145 +394,83 @@ define <4 x i32> @test_unsigned_v4i32_v4f16(<4 x half> %f) nounwind {
 ; X64-AVX512:       # %bb.0:
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm1
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm1
-; X64-AVX512-NEXT:    vcvttss2usi %xmm1, [[R0:%e[a-z]+]]
-; X64-AVX512-NEXT:    xorl [[ZERO:%e[a-z]+]], [[ZERO]]
 ; X64-AVX512-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm1
-; X64-AVX512-NEXT:    cmovbl [[ZERO]], [[R0]]
-; X64-AVX512-NEXT:    vmovss {{.*#+}} xmm3 = [4.29496704E+9,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm1
-; X64-AVX512-NEXT:    movl $-1, [[SAT:%e[a-z]+]]
-; X64-AVX512-NEXT:    cmoval [[SAT]], [[R0]]
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %eax
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm1
-; X64-AVX512-NEXT:    vcvttss2usi %xmm1, [[R2:%e[a-z]+]]
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm1
-; X64-AVX512-NEXT:    cmovbl [[ZERO]], [[R2]]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm1
-; X64-AVX512-NEXT:    cmoval [[SAT]], [[R2]]
-; X64-AVX512-NEXT:    vmovd [[R2]], %xmm1
-; X64-AVX512-NEXT:    vpinsrd $1, [[R0]], %xmm1, %xmm1
-; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbl [[ZERO]], [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmoval [[SAT]], [[R0]]
-; X64-AVX512-NEXT:    vpinsrd $2, [[R0]], %xmm1, %xmm1
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %ecx
+; X64-AVX512-NEXT:    vmovd %ecx, %xmm1
+; X64-AVX512-NEXT:    vpinsrd $1, %eax, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %eax
+; X64-AVX512-NEXT:    vpinsrd $2, %eax, %xmm1, %xmm1
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm0, %xmm0
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
-; X64-AVX512-NEXT:    vcvttss2usi %xmm0, [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm0
-; X64-AVX512-NEXT:    cmovbl [[ZERO]], [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm0
-; X64-AVX512-NEXT:    cmoval [[SAT]], [[R0]]
-; X64-AVX512-NEXT:    vpinsrd $3, [[R0]], %xmm1, %xmm0
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm0, %xmm0
+; X64-AVX512-NEXT:    vcvttss2usi %xmm0, %eax
+; X64-AVX512-NEXT:    vpinsrd $3, %eax, %xmm1, %xmm0
 ; X64-AVX512-NEXT:    retq
 ;
 ; X64-AVX512FP16-LABEL: test_unsigned_v4i32_v4f16:
 ; X64-AVX512FP16:       # %bb.0:
 ; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm0, %xmm1
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm1, %rax
-; X64-AVX512FP16-NEXT:    xorl %ecx, %ecx
 ; X64-AVX512FP16-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX512FP16-NEXT:    cmovbl %ecx, %eax
-; X64-AVX512FP16-NEXT:    vmovsh {{.*#+}} xmm3 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX512FP16-NEXT:    movl $-1, %edx
-; X64-AVX512FP16-NEXT:    cmoval %edx, %eax
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm0, %rsi
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbl %ecx, %esi
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX512FP16-NEXT:    cmoval %edx, %esi
-; X64-AVX512FP16-NEXT:    vmovd %esi, %xmm1
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm1, %eax
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm0, %xmm1
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm1, %ecx
+; X64-AVX512FP16-NEXT:    vmovd %ecx, %xmm1
 ; X64-AVX512FP16-NEXT:    vpinsrd $1, %eax, %xmm1, %xmm1
-; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm4, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbl %ecx, %eax
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX512FP16-NEXT:    cmoval %edx, %eax
+; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %eax
 ; X64-AVX512FP16-NEXT:    vpinsrd $2, %eax, %xmm1, %xmm1
 ; X64-AVX512FP16-NEXT:    vpsrlq $48, %xmm0, %xmm0
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm0, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbl %ecx, %eax
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX512FP16-NEXT:    cmoval %edx, %eax
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm0, %xmm0
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %eax
 ; X64-AVX512FP16-NEXT:    vpinsrd $3, %eax, %xmm1, %xmm0
 ; X64-AVX512FP16-NEXT:    retq
 ;
 ; X86-AVX10-LABEL: test_unsigned_v4i32_v4f16:
 ; X86-AVX10:       # %bb.0:
-; X86-AVX10-NEXT:    pushl %esi
-; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm3
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %edx
-; X86-AVX10-NEXT:    xorl %eax, %eax
-; X86-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    movl $-1, %ecx
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm3
-; X86-AVX10-NEXT:    vpinsrd $1, %edx, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $2, %edx, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm1
+; X86-AVX10-NEXT:    vxorps %xmm2, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm1, %eax
+; X86-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm1
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm1, %ecx
+; X86-AVX10-NEXT:    vmovd %ecx, %xmm1
+; X86-AVX10-NEXT:    vpinsrd $1, %eax, %xmm1, %xmm1
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrd $2, %eax, %xmm1, %xmm1
 ; X86-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm0
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $3, %edx, %xmm3, %xmm0
-; X86-AVX10-NEXT:    popl %esi
+; X86-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm0
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %eax
+; X86-AVX10-NEXT:    vpinsrd $3, %eax, %xmm1, %xmm0
 ; X86-AVX10-NEXT:    retl
 ;
 ; X64-AVX10-LABEL: test_unsigned_v4i32_v4f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm1
-; X64-AVX10-NEXT:    vcvttsh2si %xmm1, %rax
-; X64-AVX10-NEXT:    xorl %ecx, %ecx
 ; X64-AVX10-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX10-NEXT:    cmovbl %ecx, %eax
-; X64-AVX10-NEXT:    vmovsh {{.*#+}} xmm3 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX10-NEXT:    movl $-1, %edx
-; X64-AVX10-NEXT:    cmoval %edx, %eax
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %rsi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbl %ecx, %esi
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmoval %edx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm1
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %eax
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm1
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %ecx
+; X64-AVX10-NEXT:    vmovd %ecx, %xmm1
 ; X64-AVX10-NEXT:    vpinsrd $1, %eax, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %rax
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbl %ecx, %eax
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmoval %edx, %eax
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
 ; X64-AVX10-NEXT:    vpinsrd $2, %eax, %xmm1, %xmm1
 ; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm0
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %rax
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbl %ecx, %eax
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmoval %edx, %eax
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %eax
 ; X64-AVX10-NEXT:    vpinsrd $3, %eax, %xmm1, %xmm0
 ; X64-AVX10-NEXT:    retq
  %x = call <4 x i32> @llvm.fptoui.sat.v4i32.v4f16(<4 x half> %f)
@@ -776,79 +481,49 @@ define <4 x i64> @test_unsigned_v4i64_v4f16(<4 x half> %f) nounwind {
 ; X64-AVX512:       # %bb.0:
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm0, %xmm1
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm1
-; X64-AVX512-NEXT:    vcvttss2usi %xmm1, [[R0:%r[a-z]+]]
-; X64-AVX512-NEXT:    xorl %ecx, %ecx
 ; X64-AVX512-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm1
-; X64-AVX512-NEXT:    cmovbq %rcx, [[R0]]
-; X64-AVX512-NEXT:    vmovss {{.*#+}} xmm3 = [1.8446743E+19,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm1
-; X64-AVX512-NEXT:    movq $-1, [[R1:%r[a-z]+]]
-; X64-AVX512-NEXT:    cmovaq [[R1]], [[R0]]
-; X64-AVX512-NEXT:    vmovq [[R0]], %xmm1
-; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbq %rcx, [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmovaq [[R1]], [[R0]]
-; X64-AVX512-NEXT:    vmovq [[R0]], %xmm4
-; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm4[0],xmm1[0]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbq %rcx, [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmovaq [[R1]], [[R0]]
-; X64-AVX512-NEXT:    vmovq [[R0]], %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm1
+; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm3
+; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm3[0],xmm1[0]
+; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm3
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm0
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
-; X64-AVX512-NEXT:    vcvttss2usi %xmm0, [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm0
-; X64-AVX512-NEXT:    cmovbq %rcx, [[R0]]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm0
-; X64-AVX512-NEXT:    cmovaq [[R1]], [[R0]]
-; X64-AVX512-NEXT:    vmovq [[R0]], %xmm0
-; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm4[0],xmm0[0]
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm0, %xmm0
+; X64-AVX512-NEXT:    vcvttss2usi %xmm0, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm0
+; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm3[0],xmm0[0]
 ; X64-AVX512-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; X64-AVX512-NEXT:    retq
 ;
 ; X64-AVX512FP16-LABEL: test_unsigned_v4i64_v4f16:
 ; X64-AVX512FP16:       # %bb.0:
 ; X64-AVX512FP16-NEXT:    vpsrlq $48, %xmm0, %xmm1
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm1, %rax
-; X64-AVX512FP16-NEXT:    xorl %ecx, %ecx
 ; X64-AVX512FP16-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX512FP16-NEXT:    cmovbq %rcx, %rax
-; X64-AVX512FP16-NEXT:    vmovsh {{.*#+}} xmm3 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX512FP16-NEXT:    movq $-1, %rdx
-; X64-AVX512FP16-NEXT:    cmovaq %rdx, %rax
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm1, %rax
 ; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm1
-; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbq %rcx, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX512FP16-NEXT:    cmovaq %rdx, %rax
-; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm4
-; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm4[0],xmm1[0]
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbq %rcx, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX512FP16-NEXT:    cmovaq %rdx, %rax
-; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm4
+; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm3
+; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm3[0],xmm1[0]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm0, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm3
 ; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm0, %xmm0
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm0, %xmm0
 ; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbq %rcx, %rax
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX512FP16-NEXT:    cmovaq %rdx, %rax
 ; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm0
-; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm4[0],xmm0[0]
+; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm3[0],xmm0[0]
 ; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; X64-AVX512FP16-NEXT:    retq
 ;
@@ -922,38 +597,23 @@ define <4 x i64> @test_unsigned_v4i64_v4f16(<4 x half> %f) nounwind {
 ; X64-AVX10-LABEL: test_unsigned_v4i64_v4f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm1
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %rax
-; X64-AVX10-NEXT:    xorl %ecx, %ecx
 ; X64-AVX10-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX10-NEXT:    cmovbq %rcx, %rax
-; X64-AVX10-NEXT:    vmovsh {{.*#+}} xmm3 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX10-NEXT:    movq $-1, %rdx
-; X64-AVX10-NEXT:    cmovaq %rdx, %rax
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %rax
 ; X64-AVX10-NEXT:    vmovq %rax, %xmm1
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %rax
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbq %rcx, %rax
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmovaq %rdx, %rax
-; X64-AVX10-NEXT:    vmovq %rax, %xmm4
-; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm4[0],xmm1[0]
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rax
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbq %rcx, %rax
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmovaq %rdx, %rax
-; X64-AVX10-NEXT:    vmovq %rax, %xmm4
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm3
+; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm3[0],xmm1[0]
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm3
 ; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm0
 ; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rax
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbq %rcx, %rax
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmovaq %rdx, %rax
 ; X64-AVX10-NEXT:    vmovq %rax, %xmm0
-; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm4[0],xmm0[0]
+; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm3[0],xmm0[0]
 ; X64-AVX10-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; X64-AVX10-NEXT:    retq
  %x = call <4 x i64> @llvm.fptoui.sat.v4i64.v4f16(<4 x half> %f)
@@ -964,265 +624,155 @@ define <8 x i32> @test_unsigned_v8i32_v8f16(<8 x half> %f) nounwind {
 ; X64-AVX512:       # %bb.0:
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm1
-; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %edx
-; X64-AVX512-NEXT:    xorl %eax, %eax
 ; X64-AVX512-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm1
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vmovss {{.*#+}} xmm3 = [4.29496704E+9,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm1
-; X64-AVX512-NEXT:    movl $-1, %ecx
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %eax
 ; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm1 = xmm0[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm1
-; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm1
-; X64-AVX512-NEXT:    cmovbl %eax, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm1
-; X64-AVX512-NEXT:    cmoval %ecx, %esi
-; X64-AVX512-NEXT:    vmovd %esi, %xmm1
-; X64-AVX512-NEXT:    vpinsrd $1, %edx, %xmm1, %xmm1
-; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %ecx
+; X64-AVX512-NEXT:    vmovd %ecx, %xmm1
+; X64-AVX512-NEXT:    vpinsrd $1, %eax, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm3 = xmm0[3,3,3,3]
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %eax
+; X64-AVX512-NEXT:    vpinsrd $2, %eax, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %eax
+; X64-AVX512-NEXT:    vpinsrd $3, %eax, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm3
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %eax
+; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %ecx
+; X64-AVX512-NEXT:    vmovd %ecx, %xmm3
+; X64-AVX512-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $2, %edx, %xmm1, %xmm1
-; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $3, %edx, %xmm1, %xmm1
-; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm4
-; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbl %eax, %esi
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmoval %ecx, %esi
-; X64-AVX512-NEXT:    vmovd %esi, %xmm4
-; X64-AVX512-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm5
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %eax
+; X64-AVX512-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm0, %xmm0
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
-; X64-AVX512-NEXT:    vcvttss2usi %xmm0, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm0
-; X64-AVX512-NEXT:    cmovbl %eax, %edx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm0
-; X64-AVX512-NEXT:    cmoval %ecx, %edx
-; X64-AVX512-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm0
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm0, %xmm0
+; X64-AVX512-NEXT:    vcvttss2usi %xmm0, %eax
+; X64-AVX512-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm0
 ; X64-AVX512-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; X64-AVX512-NEXT:    retq
 ;
 ; X64-AVX512FP16-LABEL: test_unsigned_v8i32_v8f16:
 ; X64-AVX512FP16:       # %bb.0:
 ; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm1, %rdx
-; X64-AVX512FP16-NEXT:    xorl %eax, %eax
 ; X64-AVX512FP16-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vmovsh {{.*#+}} xmm3 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX512FP16-NEXT:    movl $-1, %ecx
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm1, %eax
 ; X64-AVX512FP16-NEXT:    vshufpd {{.*#+}} xmm1 = xmm0[1,0]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm1, %rsi
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %esi
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %esi
-; X64-AVX512FP16-NEXT:    vmovd %esi, %xmm1
-; X64-AVX512FP16-NEXT:    vpinsrd $1, %edx, %xmm1, %xmm1
-; X64-AVX512FP16-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $2, %edx, %xmm1, %xmm1
-; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $3, %edx, %xmm1, %xmm1
-; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm0, %xmm4
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm0, %rsi
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %esi
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %esi
-; X64-AVX512FP16-NEXT:    vmovd %esi, %xmm4
-; X64-AVX512FP16-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm5
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm1, %ecx
+; X64-AVX512FP16-NEXT:    vmovd %ecx, %xmm1
+; X64-AVX512FP16-NEXT:    vpinsrd $1, %eax, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vshufps {{.*#+}} xmm3 = xmm0[3,3,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $2, %eax, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $3, %eax, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm0, %xmm3
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %eax
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm0, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %ecx
+; X64-AVX512FP16-NEXT:    vmovd %ecx, %xmm3
+; X64-AVX512FP16-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
 ; X64-AVX512FP16-NEXT:    vpsrlq $48, %xmm0, %xmm0
-; X64-AVX512FP16-NEXT:    vcvttsh2si %xmm0, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbl %eax, %edx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX512FP16-NEXT:    cmoval %ecx, %edx
-; X64-AVX512FP16-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm0
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm0, %xmm0
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %eax
+; X64-AVX512FP16-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm0
 ; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; X64-AVX512FP16-NEXT:    retq
 ;
 ; X86-AVX10-LABEL: test_unsigned_v8i32_v8f16:
 ; X86-AVX10:       # %bb.0:
-; X86-AVX10-NEXT:    pushl %esi
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %edx
-; X86-AVX10-NEXT:    xorl %eax, %eax
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm2 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X86-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    movl $-1, %ecx
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm3 = xmm0[1,0]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm3
-; X86-AVX10-NEXT:    vpinsrd $1, %edx, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $2, %edx, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $3, %edx, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm4
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm4
-; X86-AVX10-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm2, %eax
+; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm2 = xmm0[1,0]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm2, %ecx
+; X86-AVX10-NEXT:    vmovd %ecx, %xmm2
+; X86-AVX10-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm3 = xmm0[3,3,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrd $2, %eax, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrd $3, %eax, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm3
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm3
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm3, %ecx
+; X86-AVX10-NEXT:    vmovd %ecx, %xmm3
+; X86-AVX10-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
 ; X86-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm0
-; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm0
-; X86-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
-; X86-AVX10-NEXT:    popl %esi
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X86-AVX10-NEXT:    vcvttsh2usi %xmm0, %eax
+; X86-AVX10-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm0
+; X86-AVX10-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
 ; X86-AVX10-NEXT:    retl
 ;
 ; X64-AVX10-LABEL: test_unsigned_v8i32_v8f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm1, %rdx
-; X64-AVX10-NEXT:    xorl %eax, %eax
 ; X64-AVX10-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vmovsh {{.*#+}} xmm3 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX10-NEXT:    movl $-1, %ecx
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %eax
 ; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm1 = xmm0[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm1, %rsi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm1
-; X64-AVX10-NEXT:    vpinsrd $1, %edx, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $2, %edx, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $3, %edx, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm4
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %rsi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm4
-; X64-AVX10-NEXT:    vpinsrd $1, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $2, %edx, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %ecx
+; X64-AVX10-NEXT:    vmovd %ecx, %xmm1
+; X64-AVX10-NEXT:    vpinsrd $1, %eax, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm3 = xmm0[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
+; X64-AVX10-NEXT:    vpinsrd $2, %eax, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
+; X64-AVX10-NEXT:    vpinsrd $3, %eax, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %eax
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %ecx
+; X64-AVX10-NEXT:    vmovd %ecx, %xmm3
+; X64-AVX10-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
 ; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm0
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrd $3, %edx, %xmm4, %xmm0
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %eax
+; X64-AVX10-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm0
 ; X64-AVX10-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; X64-AVX10-NEXT:    retq
  %x = call <8 x i32> @llvm.fptoui.sat.v8i32.v8f16(<8 x half> %f)
@@ -1234,147 +784,93 @@ define <8 x i64> @test_unsigned_v8i64_v8f16(<8 x half> %f) nounwind {
 ; X64-AVX512:       # %bb.0:
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm1
-; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %rdx
-; X64-AVX512-NEXT:    xorl %eax, %eax
 ; X64-AVX512-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm1
-; X64-AVX512-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512-NEXT:    vmovss {{.*#+}} xmm3 = [1.8446743E+19,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm1
-; X64-AVX512-NEXT:    movq $-1, %rcx
-; X64-AVX512-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512-NEXT:    vmovq %rdx, %xmm1
-; X64-AVX512-NEXT:    vpshufd {{.*#+}} xmm4 = xmm0[3,3,3,3]
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vcvttss2usi %xmm1, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm1
+; X64-AVX512-NEXT:    vpshufd {{.*#+}} xmm3 = xmm0[3,3,3,3]
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm3
+; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm3[0],xmm1[0]
+; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm3
+; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512-NEXT:    vmovq %rdx, %xmm4
-; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm4[0],xmm1[0]
-; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm4
+; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm3 = xmm4[0],xmm3[0]
+; X64-AVX512-NEXT:    vinserti128 $1, %xmm1, %ymm3, %ymm1
+; X64-AVX512-NEXT:    vpsrlq $48, %xmm0, %xmm3
+; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vcvttss2usi %xmm3, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm3
+; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512-NEXT:    vmovq %rdx, %xmm4
-; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm5 = xmm0[1,0]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm5
-; X64-AVX512-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512-NEXT:    vmovq %rdx, %xmm5
-; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm4 = xmm5[0],xmm4[0]
-; X64-AVX512-NEXT:    vinserti128 $1, %xmm1, %ymm4, %ymm1
-; X64-AVX512-NEXT:    vpsrlq $48, %xmm0, %xmm4
-; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm4
-; X64-AVX512-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm4
-; X64-AVX512-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512-NEXT:    vmovq %rdx, %xmm4
-; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm5
-; X64-AVX512-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512-NEXT:    vmovq %rdx, %xmm5
-; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm4 = xmm5[0],xmm4[0]
-; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm5
-; X64-AVX512-NEXT:    vcvttss2usi %xmm5, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm5
-; X64-AVX512-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm5
-; X64-AVX512-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512-NEXT:    vmovq %rdx, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm4
+; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm3 = xmm4[0],xmm3[0]
+; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vcvttss2usi %xmm4, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm4
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm0
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
-; X64-AVX512-NEXT:    vcvttss2usi %xmm0, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm2, %xmm0
-; X64-AVX512-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512-NEXT:    vucomiss %xmm3, %xmm0
-; X64-AVX512-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512-NEXT:    vmovq %rdx, %xmm0
-; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm5[0],xmm0[0]
-; X64-AVX512-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm0, %xmm0
+; X64-AVX512-NEXT:    vcvttss2usi %xmm0, %rax
+; X64-AVX512-NEXT:    vmovq %rax, %xmm0
+; X64-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm4[0],xmm0[0]
+; X64-AVX512-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
 ; X64-AVX512-NEXT:    vinserti64x4 $1, %ymm1, %zmm0, %zmm0
 ; X64-AVX512-NEXT:    retq
 ;
 ; X64-AVX512FP16-LABEL: test_unsigned_v8i64_v8f16:
 ; X64-AVX512FP16:       # %bb.0:
 ; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm1, %rdx
-; X64-AVX512FP16-NEXT:    xorl %eax, %eax
 ; X64-AVX512FP16-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX512FP16-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512FP16-NEXT:    vmovsh {{.*#+}} xmm3 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX512FP16-NEXT:    movq $-1, %rcx
-; X64-AVX512FP16-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512FP16-NEXT:    vmovq %rdx, %xmm1
-; X64-AVX512FP16-NEXT:    vpshufd {{.*#+}} xmm4 = xmm0[3,3,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX512FP16-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512FP16-NEXT:    vmovq %rdx, %xmm4
-; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm4[0],xmm1[0]
-; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX512FP16-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512FP16-NEXT:    vmovq %rdx, %xmm4
-; X64-AVX512FP16-NEXT:    vshufpd {{.*#+}} xmm5 = xmm0[1,0]
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm5, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX512FP16-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm5
-; X64-AVX512FP16-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512FP16-NEXT:    vmovq %rdx, %xmm5
-; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm4 = xmm5[0],xmm4[0]
-; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm1, %ymm4, %ymm1
-; X64-AVX512FP16-NEXT:    vpsrlq $48, %xmm0, %xmm4
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX512FP16-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX512FP16-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512FP16-NEXT:    vmovq %rdx, %xmm4
-; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm5, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX512FP16-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm5
-; X64-AVX512FP16-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512FP16-NEXT:    vmovq %rdx, %xmm5
-; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm4 = xmm5[0],xmm4[0]
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX512FP16-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512FP16-NEXT:    vmovq %rdx, %xmm5
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm1, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm1
+; X64-AVX512FP16-NEXT:    vpshufd {{.*#+}} xmm3 = xmm0[3,3,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm3
+; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm3[0],xmm1[0]
+; X64-AVX512FP16-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm3
+; X64-AVX512FP16-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm4
+; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm3 = xmm4[0],xmm3[0]
+; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm1, %ymm3, %ymm1
+; X64-AVX512FP16-NEXT:    vpsrlq $48, %xmm0, %xmm3
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm3
+; X64-AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm4, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm4
+; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm3 = xmm4[0],xmm3[0]
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm0, %xmm4
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm4, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm4
 ; X64-AVX512FP16-NEXT:    vpsrld $16, %xmm0, %xmm0
-; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX512FP16-NEXT:    cmovbq %rax, %rdx
-; X64-AVX512FP16-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX512FP16-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX512FP16-NEXT:    vmovq %rdx, %xmm0
-; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm5[0],xmm0[0]
-; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
+; X64-AVX512FP16-NEXT:    vmaxsh %xmm2, %xmm0, %xmm0
+; X64-AVX512FP16-NEXT:    vcvttsh2usi %xmm0, %rax
+; X64-AVX512FP16-NEXT:    vmovq %rax, %xmm0
+; X64-AVX512FP16-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm4[0],xmm0[0]
+; X64-AVX512FP16-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
 ; X64-AVX512FP16-NEXT:    vinserti64x4 $1, %ymm1, %zmm0, %zmm0
 ; X64-AVX512FP16-NEXT:    retq
 ;
@@ -1506,70 +1002,43 @@ define <8 x i64> @test_unsigned_v8i64_v8f16(<8 x half> %f) nounwind {
 ; X64-AVX10-LABEL: test_unsigned_v8i64_v8f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %rdx
-; X64-AVX10-NEXT:    xorl %eax, %eax
 ; X64-AVX10-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX10-NEXT:    cmovbq %rax, %rdx
-; X64-AVX10-NEXT:    vmovsh {{.*#+}} xmm3 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX10-NEXT:    movq $-1, %rcx
-; X64-AVX10-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX10-NEXT:    vmovq %rdx, %xmm1
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbq %rax, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX10-NEXT:    vmovq %rdx, %xmm4
-; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm4[0],xmm1[0]
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbq %rax, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX10-NEXT:    vmovq %rdx, %xmm4
-; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm0[1,0]
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm5, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmovbq %rax, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm5
-; X64-AVX10-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX10-NEXT:    vmovq %rdx, %xmm5
-; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm4 = xmm5[0],xmm4[0]
-; X64-AVX10-NEXT:    vinserti128 $1, %xmm1, %ymm4, %ymm1
-; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm4
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbq %rax, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX10-NEXT:    vmovq %rdx, %xmm4
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm5, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmovbq %rax, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm5
-; X64-AVX10-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX10-NEXT:    vmovq %rdx, %xmm5
-; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm4 = xmm5[0],xmm4[0]
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbq %rax, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX10-NEXT:    vmovq %rdx, %xmm5
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm1
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm3 = xmm0[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm3
+; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm3[0],xmm1[0]
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm3
+; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm4
+; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm3 = xmm4[0],xmm3[0]
+; X64-AVX10-NEXT:    vinserti128 $1, %xmm1, %ymm3, %ymm1
+; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm3
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm4
+; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm3 = xmm4[0],xmm3[0]
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm4
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm4, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm4
 ; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm0
-; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbq %rax, %rdx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmovaq %rcx, %rdx
-; X64-AVX10-NEXT:    vmovq %rdx, %xmm0
-; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm5[0],xmm0[0]
-; X64-AVX10-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
+; X64-AVX10-NEXT:    vmaxsh %xmm2, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rax
+; X64-AVX10-NEXT:    vmovq %rax, %xmm0
+; X64-AVX10-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm4[0],xmm0[0]
+; X64-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
 ; X64-AVX10-NEXT:    vinserti64x4 $1, %ymm1, %zmm0, %zmm0
 ; X64-AVX10-NEXT:    retq
  %x = call <8 x i64> @llvm.fptoui.sat.v8i64.v8f16(<8 x half> %f)
@@ -1582,50 +1051,50 @@ define <8 x i16> @test_unsigned_v8i16_v8f16(<8 x half> %f) nounwind {
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm1
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm1
 ; X64-AVX512-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm2, %xmm1
 ; X64-AVX512-NEXT:    vmovss {{.*#+}} xmm3 = [6.5535E+4,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512-NEXT:    vminss %xmm3, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vminss %xmm1, %xmm3, %xmm1
 ; X64-AVX512-NEXT:    vcvttss2si %xmm1, %eax
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm1
-; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm1
-; X64-AVX512-NEXT:    vminss %xmm3, %xmm1, %xmm1
+; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm2, %xmm1
+; X64-AVX512-NEXT:    vminss %xmm1, %xmm3, %xmm1
 ; X64-AVX512-NEXT:    vcvttss2si %xmm1, %ecx
 ; X64-AVX512-NEXT:    vmovd %ecx, %xmm1
 ; X64-AVX512-NEXT:    vpinsrw $1, %eax, %xmm1, %xmm1
 ; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm3, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm2, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm3, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vpinsrw $2, %eax, %xmm1, %xmm1
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm0, %xmm4
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm3, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm2, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm3, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vpinsrw $3, %eax, %xmm1, %xmm1
 ; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm3, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm2, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm3, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vpinsrw $4, %eax, %xmm1, %xmm1
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm3, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm2, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm3, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vpinsrw $5, %eax, %xmm1, %xmm1
 ; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm3, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm2, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm3, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vpinsrw $6, %eax, %xmm1, %xmm1
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
-; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm0, %xmm0
-; X64-AVX512-NEXT:    vminss %xmm3, %xmm0, %xmm0
+; X64-AVX512-NEXT:    vmaxss %xmm0, %xmm2, %xmm0
+; X64-AVX512-NEXT:    vminss %xmm0, %xmm3, %xmm0
 ; X64-AVX512-NEXT:    vcvttss2si %xmm0, %eax
 ; X64-AVX512-NEXT:    vpinsrw $7, %eax, %xmm1, %xmm0
 ; X64-AVX512-NEXT:    retq
@@ -1695,130 +1164,84 @@ define <8 x i16> @test_unsigned_v8i16_v8f16(<8 x half> %f) nounwind {
 ;
 ; X86-AVX10-LABEL: test_unsigned_v8i16_v8f16:
 ; X86-AVX10:       # %bb.0:
-; X86-AVX10-NEXT:    pushl %esi
-; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm3
-; X86-AVX10-NEXT:    vcvttsh2si %xmm3, %edx
-; X86-AVX10-NEXT:    xorl %eax, %eax
 ; X86-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    movl $65535, %ecx # imm = 0xFFFF
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2si %xmm0, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm3
-; X86-AVX10-NEXT:    vpinsrw $1, %edx, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $2, %edx, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm4
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $3, %edx, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $4, %edx, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $5, %edx, %xmm3, %xmm3
-; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $6, %edx, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm2
+; X86-AVX10-NEXT:    vcvttph2uw %xmm2, %xmm2
+; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm3
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm2 = xmm2[0],xmm3[0],xmm2[1],xmm3[1],xmm2[2],xmm3[2],xmm2[3],xmm3[3]
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vmovw %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrw $2, %eax, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm3
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vmovw %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrw $3, %eax, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm3 = xmm0[1,0]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vmovw %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrw $4, %eax, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vmovw %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrw $5, %eax, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm3 = xmm0[3,3,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vmovw %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrw $6, %eax, %xmm2, %xmm2
 ; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm0, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $7, %edx, %xmm3, %xmm0
-; X86-AVX10-NEXT:    popl %esi
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X86-AVX10-NEXT:    vcvttph2uw %xmm0, %xmm0
+; X86-AVX10-NEXT:    vmovw %xmm0, %eax
+; X86-AVX10-NEXT:    vpinsrw $7, %eax, %xmm2, %xmm0
 ; X86-AVX10-NEXT:    retl
 ;
 ; X64-AVX10-LABEL: test_unsigned_v8i16_v8f16:
 ; X64-AVX10:       # %bb.0:
-; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm1
-; X64-AVX10-NEXT:    vcvttsh2si %xmm1, %edx
-; X64-AVX10-NEXT:    xorl %eax, %eax
-; X64-AVX10-NEXT:    vxorps %xmm2, %xmm2, %xmm2
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm1
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vmovsh {{.*#+}} xmm3 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm1
-; X64-AVX10-NEXT:    movl $65535, %ecx # imm = 0xFFFF
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm1
-; X64-AVX10-NEXT:    vpinsrw $1, %edx, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $2, %edx, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm4
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $3, %edx, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $4, %edx, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $5, %edx, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $6, %edx, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm2
+; X64-AVX10-NEXT:    vcvttph2uw %xmm2, %xmm2
+; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm2 = xmm2[0],xmm3[0],xmm2[1],xmm3[1],xmm2[2],xmm3[2],xmm2[3],xmm3[3]
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vmovw %xmm3, %eax
+; X64-AVX10-NEXT:    vpinsrw $2, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vmovw %xmm3, %eax
+; X64-AVX10-NEXT:    vpinsrw $3, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm3 = xmm0[1,0]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vmovw %xmm3, %eax
+; X64-AVX10-NEXT:    vpinsrw $4, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vmovw %xmm3, %eax
+; X64-AVX10-NEXT:    vpinsrw $5, %eax, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm3 = xmm0[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vmovw %xmm3, %eax
+; X64-AVX10-NEXT:    vpinsrw $6, %eax, %xmm2, %xmm2
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm3, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $7, %edx, %xmm1, %xmm0
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vcvttph2uw %xmm0, %xmm0
+; X64-AVX10-NEXT:    vmovw %xmm0, %eax
+; X64-AVX10-NEXT:    vpinsrw $7, %eax, %xmm2, %xmm0
 ; X64-AVX10-NEXT:    retq
   %x = call <8 x i16> @llvm.fptoui.sat.v8i16.v8f16(<8 x half> %f)
   ret <8 x i16> %x
@@ -1831,97 +1254,97 @@ define <16 x i16> @test_unsigned_v16i16_v16f16(<16 x half> %f) nounwind {
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm3, %xmm1
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm2
 ; X64-AVX512-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm2, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm4
 ; X64-AVX512-NEXT:    vmovss {{.*#+}} xmm2 = [6.5535E+4,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm2, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm1, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm2, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %ecx
 ; X64-AVX512-NEXT:    vmovd %ecx, %xmm4
 ; X64-AVX512-NEXT:    vpinsrw $1, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm3[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $2, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm3, %xmm5
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $3, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm5 = xmm3[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $4, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $5, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $6, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm3, %xmm3
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm3, %xmm1, %xmm3
+; X64-AVX512-NEXT:    vminss %xmm3, %xmm2, %xmm3
 ; X64-AVX512-NEXT:    vcvttss2si %xmm3, %eax
 ; X64-AVX512-NEXT:    vpinsrw $7, %eax, %xmm4, %xmm3
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm4
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm1, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm2, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm1, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm2, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %ecx
 ; X64-AVX512-NEXT:    vmovd %ecx, %xmm4
 ; X64-AVX512-NEXT:    vpinsrw $1, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $2, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm0, %xmm5
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $3, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm5 = xmm0[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $4, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $5, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm5 = xmm0[3,3,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $6, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm0, %xmm0
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm0, %xmm0
+; X64-AVX512-NEXT:    vmaxss %xmm0, %xmm1, %xmm0
+; X64-AVX512-NEXT:    vminss %xmm0, %xmm2, %xmm0
 ; X64-AVX512-NEXT:    vcvttss2si %xmm0, %eax
 ; X64-AVX512-NEXT:    vpinsrw $7, %eax, %xmm4, %xmm0
 ; X64-AVX512-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
@@ -2049,244 +1472,160 @@ define <16 x i16> @test_unsigned_v16i16_v16f16(<16 x half> %f) nounwind {
 ;
 ; X86-AVX10-LABEL: test_unsigned_v16i16_v16f16:
 ; X86-AVX10:       # %bb.0:
-; X86-AVX10-NEXT:    pushl %esi
-; X86-AVX10-NEXT:    vextracti128 $1, %ymm0, %xmm3
-; X86-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm4
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    xorl %eax, %eax
+; X86-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm2
 ; X86-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    movl $65535, %ecx # imm = 0xFFFF
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2si %xmm3, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm4
-; X86-AVX10-NEXT:    vpinsrw $1, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm3[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $2, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vpsrlq $48, %xmm3, %xmm5
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $3, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm3[1,0]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $4, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $5, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $6, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm3, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $7, %edx, %xmm4, %xmm3
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrld $16, %xmm2, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1],xmm3[2],xmm4[2],xmm3[3],xmm4[3]
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm2[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $2, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrlq $48, %xmm2, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $3, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm2[1,0]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $4, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm2[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $5, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm2[3,3,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $6, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm2 = xmm2[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vcvttph2uw %xmm2, %xmm2
+; X86-AVX10-NEXT:    vmovw %xmm2, %eax
+; X86-AVX10-NEXT:    vpinsrw $7, %eax, %xmm3, %xmm2
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
 ; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm4
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2si %xmm0, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm4
-; X86-AVX10-NEXT:    vpinsrw $1, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $2, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm5
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $3, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm0[1,0]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $4, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $5, %edx, %xmm4, %xmm4
-; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm0[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $6, %edx, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1],xmm3[2],xmm4[2],xmm3[3],xmm4[3]
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $2, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $3, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $4, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $5, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $6, %eax, %xmm3, %xmm3
 ; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm0, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $7, %edx, %xmm4, %xmm0
-; X86-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
-; X86-AVX10-NEXT:    popl %esi
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X86-AVX10-NEXT:    vcvttph2uw %xmm0, %xmm0
+; X86-AVX10-NEXT:    vmovw %xmm0, %eax
+; X86-AVX10-NEXT:    vpinsrw $7, %eax, %xmm3, %xmm0
+; X86-AVX10-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
 ; X86-AVX10-NEXT:    retl
 ;
 ; X64-AVX10-LABEL: test_unsigned_v16i16_v16f16:
 ; X64-AVX10:       # %bb.0:
-; X64-AVX10-NEXT:    vextracti128 $1, %ymm0, %xmm3
-; X64-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm4
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    xorl %eax, %eax
+; X64-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm2
 ; X64-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    movl $65535, %ecx # imm = 0xFFFF
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm3, %esi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm4
-; X64-AVX10-NEXT:    vpinsrw $1, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm3[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $2, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vpsrlq $48, %xmm3, %xmm5
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $3, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm3[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $4, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $5, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $6, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm3, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $7, %edx, %xmm4, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrld $16, %xmm2, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1],xmm3[2],xmm4[2],xmm3[3],xmm4[3]
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm2[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $2, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrlq $48, %xmm2, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $3, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm2[1,0]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $4, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm2[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $5, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm2[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $6, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm2 = xmm2[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vcvttph2uw %xmm2, %xmm2
+; X64-AVX10-NEXT:    vmovw %xmm2, %eax
+; X64-AVX10-NEXT:    vpinsrw $7, %eax, %xmm3, %xmm2
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
 ; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm4
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %esi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm4
-; X64-AVX10-NEXT:    vpinsrw $1, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $2, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm5
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $3, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm0[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $4, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $5, %edx, %xmm4, %xmm4
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm0[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $6, %edx, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1],xmm3[2],xmm4[2],xmm3[3],xmm4[3]
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $2, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $3, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm0[1,0]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $4, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $5, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $6, %eax, %xmm3, %xmm3
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $7, %edx, %xmm4, %xmm0
-; X64-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vcvttph2uw %xmm0, %xmm0
+; X64-AVX10-NEXT:    vmovw %xmm0, %eax
+; X64-AVX10-NEXT:    vpinsrw $7, %eax, %xmm3, %xmm0
+; X64-AVX10-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
 ; X64-AVX10-NEXT:    retq
   %x = call <16 x i16> @llvm.fptoui.sat.v16i16.v16f16(<16 x half> %f)
   ret <16 x i16> %x
@@ -2299,194 +1638,194 @@ define <32 x i16> @test_unsigned_v32i16_v32f16(<32 x half> %f) nounwind {
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm3, %xmm1
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm1, %xmm2
 ; X64-AVX512-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm2, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm2, %xmm1, %xmm4
 ; X64-AVX512-NEXT:    vmovss {{.*#+}} xmm2 = [6.5535E+4,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm2, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm1, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm2, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %ecx
 ; X64-AVX512-NEXT:    vmovd %ecx, %xmm4
 ; X64-AVX512-NEXT:    vpinsrw $1, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm3[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $2, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm3, %xmm5
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $3, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm5 = xmm3[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $4, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $5, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vpinsrw $6, %eax, %xmm4, %xmm4
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm3, %xmm3
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm3, %xmm3
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm3, %xmm3
+; X64-AVX512-NEXT:    vmaxss %xmm3, %xmm1, %xmm3
+; X64-AVX512-NEXT:    vminss %xmm3, %xmm2, %xmm3
 ; X64-AVX512-NEXT:    vcvttss2si %xmm3, %eax
 ; X64-AVX512-NEXT:    vpinsrw $7, %eax, %xmm4, %xmm3
 ; X64-AVX512-NEXT:    vextracti32x4 $2, %zmm0, %xmm4
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm4, %xmm5
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %ecx
 ; X64-AVX512-NEXT:    vmovd %ecx, %xmm5
 ; X64-AVX512-NEXT:    vpinsrw $1, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm4[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $2, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm4, %xmm6
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $3, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm6 = xmm4[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $4, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm4[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $5, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm6 = xmm4[3,3,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $6, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm4[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm1, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm2, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vpinsrw $7, %eax, %xmm5, %xmm4
 ; X64-AVX512-NEXT:    vinserti128 $1, %xmm3, %ymm4, %ymm3
 ; X64-AVX512-NEXT:    vextracti128 $1, %ymm0, %xmm4
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm4, %xmm5
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %ecx
 ; X64-AVX512-NEXT:    vmovd %ecx, %xmm5
 ; X64-AVX512-NEXT:    vpinsrw $1, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm4[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $2, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm4, %xmm6
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $3, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm6 = xmm4[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $4, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm4[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $5, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm6 = xmm4[3,3,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $6, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm4[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm4, %xmm4
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm4, %xmm4
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm4, %xmm4
+; X64-AVX512-NEXT:    vmaxss %xmm4, %xmm1, %xmm4
+; X64-AVX512-NEXT:    vminss %xmm4, %xmm2, %xmm4
 ; X64-AVX512-NEXT:    vcvttss2si %xmm4, %eax
 ; X64-AVX512-NEXT:    vpinsrw $7, %eax, %xmm5, %xmm4
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm0, %xmm5
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm5, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %eax
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm5
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm5, %xmm5
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm5, %xmm5
+; X64-AVX512-NEXT:    vmaxss %xmm5, %xmm1, %xmm5
+; X64-AVX512-NEXT:    vminss %xmm5, %xmm2, %xmm5
 ; X64-AVX512-NEXT:    vcvttss2si %xmm5, %ecx
 ; X64-AVX512-NEXT:    vmovd %ecx, %xmm5
 ; X64-AVX512-NEXT:    vpinsrw $1, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm0[1,1,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $2, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vpsrlq $48, %xmm0, %xmm6
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $3, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vshufpd {{.*#+}} xmm6 = xmm0[1,0]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $4, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $5, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vshufps {{.*#+}} xmm6 = xmm0[3,3,3,3]
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm6, %xmm6
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm6, %xmm6
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm6, %xmm6
+; X64-AVX512-NEXT:    vmaxss %xmm6, %xmm1, %xmm6
+; X64-AVX512-NEXT:    vminss %xmm6, %xmm2, %xmm6
 ; X64-AVX512-NEXT:    vcvttss2si %xmm6, %eax
 ; X64-AVX512-NEXT:    vpinsrw $6, %eax, %xmm5, %xmm5
 ; X64-AVX512-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
-; X64-AVX512-NEXT:    vmaxss %xmm1, %xmm0, %xmm0
-; X64-AVX512-NEXT:    vminss %xmm2, %xmm0, %xmm0
+; X64-AVX512-NEXT:    vmaxss %xmm0, %xmm1, %xmm0
+; X64-AVX512-NEXT:    vminss %xmm0, %xmm2, %xmm0
 ; X64-AVX512-NEXT:    vcvttss2si %xmm0, %eax
 ; X64-AVX512-NEXT:    vpinsrw $7, %eax, %xmm5, %xmm0
 ; X64-AVX512-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
@@ -2729,472 +2068,312 @@ define <32 x i16> @test_unsigned_v32i16_v32f16(<32 x half> %f) nounwind {
 ;
 ; X86-AVX10-LABEL: test_unsigned_v32i16_v32f16:
 ; X86-AVX10:       # %bb.0:
-; X86-AVX10-NEXT:    pushl %esi
-; X86-AVX10-NEXT:    vextracti32x4 $3, %zmm0, %xmm3
-; X86-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm4
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    xorl %eax, %eax
+; X86-AVX10-NEXT:    vextractf32x4 $3, %zmm0, %xmm2
 ; X86-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    movl $65535, %ecx # imm = 0xFFFF
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2si %xmm3, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm4
-; X86-AVX10-NEXT:    vpinsrw $1, %edx, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrld $16, %xmm2, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1],xmm3[2],xmm4[2],xmm3[3],xmm4[3]
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm2[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $2, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrlq $48, %xmm2, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $3, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm2[1,0]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $4, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm2[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $5, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm2[3,3,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmovw %xmm4, %eax
+; X86-AVX10-NEXT:    vpinsrw $6, %eax, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm2 = xmm2[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm2
+; X86-AVX10-NEXT:    vcvttph2uw %xmm2, %xmm2
+; X86-AVX10-NEXT:    vmovw %xmm2, %eax
+; X86-AVX10-NEXT:    vpinsrw $7, %eax, %xmm3, %xmm2
+; X86-AVX10-NEXT:    vextractf32x4 $2, %zmm0, %xmm3
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm5
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm4 = xmm4[0],xmm5[0],xmm4[1],xmm5[1],xmm4[2],xmm5[2],xmm4[3],xmm5[3]
 ; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm3[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $2, %edx, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $2, %eax, %xmm4, %xmm4
 ; X86-AVX10-NEXT:    vpsrlq $48, %xmm3, %xmm5
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $3, %edx, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $3, %eax, %xmm4, %xmm4
 ; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm3[1,0]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $4, %edx, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $4, %eax, %xmm4, %xmm4
 ; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $5, %edx, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $5, %eax, %xmm4, %xmm4
 ; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $6, %edx, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $6, %eax, %xmm4, %xmm4
 ; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm3, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $7, %edx, %xmm4, %xmm3
-; X86-AVX10-NEXT:    vextracti32x4 $2, %zmm0, %xmm4
-; X86-AVX10-NEXT:    vpsrld $16, %xmm4, %xmm5
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm5
-; X86-AVX10-NEXT:    vpinsrw $1, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm4[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $2, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vpsrlq $48, %xmm4, %xmm6
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $3, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm6 = xmm4[1,0]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $4, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm4[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $5, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm6 = xmm4[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $6, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm4[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $7, %edx, %xmm5, %xmm4
-; X86-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm4, %ymm3
-; X86-AVX10-NEXT:    vextracti128 $1, %ymm0, %xmm4
-; X86-AVX10-NEXT:    vpsrld $16, %xmm4, %xmm5
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm5
-; X86-AVX10-NEXT:    vpinsrw $1, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm4[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $2, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vpsrlq $48, %xmm4, %xmm6
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $3, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm6 = xmm4[1,0]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $4, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm4[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $5, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm6 = xmm4[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $6, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm4[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $7, %edx, %xmm5, %xmm4
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vmovw %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrw $7, %eax, %xmm4, %xmm3
+; X86-AVX10-NEXT:    vinserti128 $1, %xmm2, %ymm3, %ymm2
+; X86-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm3
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm5
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm4 = xmm4[0],xmm5[0],xmm4[1],xmm5[1],xmm4[2],xmm5[2],xmm4[3],xmm5[3]
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm3[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $2, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpsrlq $48, %xmm3, %xmm5
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $3, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm3[1,0]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $4, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $5, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $6, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X86-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X86-AVX10-NEXT:    vmovw %xmm3, %eax
+; X86-AVX10-NEXT:    vpinsrw $7, %eax, %xmm4, %xmm3
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm4
+; X86-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
 ; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm5
-; X86-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vcvttsh2si %xmm0, %esi
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %esi
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %esi
-; X86-AVX10-NEXT:    vmovd %esi, %xmm5
-; X86-AVX10-NEXT:    vpinsrw $1, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm0[1,1,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $2, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm6
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $3, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm6 = xmm0[1,0]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $4, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $5, %edx, %xmm5, %xmm5
-; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm6 = xmm0[3,3,3,3]
-; X86-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $6, %edx, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm4 = xmm4[0],xmm5[0],xmm4[1],xmm5[1],xmm4[2],xmm5[2],xmm4[3],xmm5[3]
+; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $2, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm5
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $3, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm0[1,0]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $4, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $5, %eax, %xmm4, %xmm4
+; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm0[3,3,3,3]
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X86-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X86-AVX10-NEXT:    vmovw %xmm5, %eax
+; X86-AVX10-NEXT:    vpinsrw $6, %eax, %xmm4, %xmm4
 ; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X86-AVX10-NEXT:    vcvttsh2si %xmm0, %edx
-; X86-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X86-AVX10-NEXT:    cmovbl %eax, %edx
-; X86-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X86-AVX10-NEXT:    cmoval %ecx, %edx
-; X86-AVX10-NEXT:    vpinsrw $7, %edx, %xmm5, %xmm0
-; X86-AVX10-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
-; X86-AVX10-NEXT:    vinserti64x4 $1, %ymm3, %zmm0, %zmm0
-; X86-AVX10-NEXT:    popl %esi
+; X86-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X86-AVX10-NEXT:    vcvttph2uw %xmm0, %xmm0
+; X86-AVX10-NEXT:    vmovw %xmm0, %eax
+; X86-AVX10-NEXT:    vpinsrw $7, %eax, %xmm4, %xmm0
+; X86-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
+; X86-AVX10-NEXT:    vinserti64x4 $1, %ymm2, %zmm0, %zmm0
 ; X86-AVX10-NEXT:    retl
 ;
 ; X64-AVX10-LABEL: test_unsigned_v32i16_v32f16:
 ; X64-AVX10:       # %bb.0:
-; X64-AVX10-NEXT:    vextracti32x4 $3, %zmm0, %xmm3
-; X64-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm4
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    xorl %eax, %eax
+; X64-AVX10-NEXT:    vextractf32x4 $3, %zmm0, %xmm2
 ; X64-AVX10-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vmovsh {{.*#+}} xmm2 = [6.5504E+4,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    movl $65535, %ecx # imm = 0xFFFF
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm3, %esi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm4
-; X64-AVX10-NEXT:    vpinsrw $1, %edx, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrld $16, %xmm2, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1],xmm3[2],xmm4[2],xmm3[3],xmm4[3]
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm2[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $2, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrlq $48, %xmm2, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $3, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm4 = xmm2[1,0]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $4, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm2[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $5, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm4 = xmm2[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmovw %xmm4, %eax
+; X64-AVX10-NEXT:    vpinsrw $6, %eax, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm2 = xmm2[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm2, %xmm2
+; X64-AVX10-NEXT:    vcvttph2uw %xmm2, %xmm2
+; X64-AVX10-NEXT:    vmovw %xmm2, %eax
+; X64-AVX10-NEXT:    vpinsrw $7, %eax, %xmm3, %xmm2
+; X64-AVX10-NEXT:    vextractf32x4 $2, %zmm0, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm5
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm4 = xmm4[0],xmm5[0],xmm4[1],xmm5[1],xmm4[2],xmm5[2],xmm4[3],xmm5[3]
 ; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm3[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $2, %edx, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $2, %eax, %xmm4, %xmm4
 ; X64-AVX10-NEXT:    vpsrlq $48, %xmm3, %xmm5
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $3, %edx, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $3, %eax, %xmm4, %xmm4
 ; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm3[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $4, %edx, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $4, %eax, %xmm4, %xmm4
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $5, %edx, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $5, %eax, %xmm4, %xmm4
 ; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $6, %edx, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $6, %eax, %xmm4, %xmm4
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm3, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm3
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm3
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $7, %edx, %xmm4, %xmm3
-; X64-AVX10-NEXT:    vextracti32x4 $2, %zmm0, %xmm4
-; X64-AVX10-NEXT:    vpsrld $16, %xmm4, %xmm5
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %esi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm5
-; X64-AVX10-NEXT:    vpinsrw $1, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm4[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $2, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vpsrlq $48, %xmm4, %xmm6
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $3, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm6 = xmm4[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $4, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm4[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $5, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm6 = xmm4[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $6, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm4[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $7, %edx, %xmm5, %xmm4
-; X64-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm4, %ymm3
-; X64-AVX10-NEXT:    vextracti128 $1, %ymm0, %xmm4
-; X64-AVX10-NEXT:    vpsrld $16, %xmm4, %xmm5
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %esi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm5
-; X64-AVX10-NEXT:    vpinsrw $1, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm4[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $2, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vpsrlq $48, %xmm4, %xmm6
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $3, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm6 = xmm4[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $4, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm4[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $5, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm6 = xmm4[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $6, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm4[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm4, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm4
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm4
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $7, %edx, %xmm5, %xmm4
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vmovw %xmm3, %eax
+; X64-AVX10-NEXT:    vpinsrw $7, %eax, %xmm4, %xmm3
+; X64-AVX10-NEXT:    vinserti128 $1, %xmm2, %ymm3, %ymm2
+; X64-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpsrld $16, %xmm3, %xmm5
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm4 = xmm4[0],xmm5[0],xmm4[1],xmm5[1],xmm4[2],xmm5[2],xmm4[3],xmm5[3]
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm3[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $2, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpsrlq $48, %xmm3, %xmm5
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $3, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm3[1,0]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $4, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $5, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm3[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $6, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm3[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm3, %xmm3
+; X64-AVX10-NEXT:    vcvttph2uw %xmm3, %xmm3
+; X64-AVX10-NEXT:    vmovw %xmm3, %eax
+; X64-AVX10-NEXT:    vpinsrw $7, %eax, %xmm4, %xmm3
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm4
+; X64-AVX10-NEXT:    vcvttph2uw %xmm4, %xmm4
 ; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm5
-; X64-AVX10-NEXT:    vcvttsh2si %xmm5, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm5
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm5
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %esi
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %esi
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %esi
-; X64-AVX10-NEXT:    vmovd %esi, %xmm5
-; X64-AVX10-NEXT:    vpinsrw $1, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm6 = xmm0[1,1,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $2, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm6
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $3, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm6 = xmm0[1,0]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $4, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $5, %edx, %xmm5, %xmm5
-; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm6 = xmm0[3,3,3,3]
-; X64-AVX10-NEXT:    vcvttsh2si %xmm6, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm6
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm6
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $6, %edx, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vpunpcklwd {{.*#+}} xmm4 = xmm4[0],xmm5[0],xmm4[1],xmm5[1],xmm4[2],xmm5[2],xmm4[3],xmm5[3]
+; X64-AVX10-NEXT:    vmovshdup {{.*#+}} xmm5 = xmm0[1,1,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $2, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm5
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $3, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vshufpd {{.*#+}} xmm5 = xmm0[1,0]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $4, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $5, %eax, %xmm4, %xmm4
+; X64-AVX10-NEXT:    vshufps {{.*#+}} xmm5 = xmm0[3,3,3,3]
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm5, %xmm5
+; X64-AVX10-NEXT:    vcvttph2uw %xmm5, %xmm5
+; X64-AVX10-NEXT:    vmovw %xmm5, %eax
+; X64-AVX10-NEXT:    vpinsrw $6, %eax, %xmm4, %xmm4
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX10-NEXT:    vcvttsh2si %xmm0, %edx
-; X64-AVX10-NEXT:    vucomish %xmm1, %xmm0
-; X64-AVX10-NEXT:    cmovbl %eax, %edx
-; X64-AVX10-NEXT:    vucomish %xmm2, %xmm0
-; X64-AVX10-NEXT:    cmoval %ecx, %edx
-; X64-AVX10-NEXT:    vpinsrw $7, %edx, %xmm5, %xmm0
-; X64-AVX10-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
-; X64-AVX10-NEXT:    vinserti64x4 $1, %ymm3, %zmm0, %zmm0
+; X64-AVX10-NEXT:    vmaxsh %xmm1, %xmm0, %xmm0
+; X64-AVX10-NEXT:    vcvttph2uw %xmm0, %xmm0
+; X64-AVX10-NEXT:    vmovw %xmm0, %eax
+; X64-AVX10-NEXT:    vpinsrw $7, %eax, %xmm4, %xmm0
+; X64-AVX10-NEXT:    vinserti128 $1, %xmm3, %ymm0, %ymm0
+; X64-AVX10-NEXT:    vinserti64x4 $1, %ymm2, %zmm0, %zmm0
 ; X64-AVX10-NEXT:    retq
   %x = call <32 x i16> @llvm.fptoui.sat.v32i16.v32f16(<32 x half> %f)
   ret <32 x i16> %x
