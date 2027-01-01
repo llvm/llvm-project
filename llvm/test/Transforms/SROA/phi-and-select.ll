@@ -882,7 +882,7 @@ define i8 @volatile_select(ptr %p, i1 %b) {
 
 define void @neg_select_store_own_address(i1 %cond) {
 ; CHECK-LABEL: @neg_select_store_own_address(
-; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca ptr, align 8
+; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca [2 x ptr], align 8
 ; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND:%.*]], ptr [[A_SROA_0]], ptr null
 ; CHECK-NEXT:    [[SEL_VAL:%.*]] = select i1 [[COND]], ptr [[SEL]], ptr null
 ; CHECK-NEXT:    store ptr [[SEL_VAL]], ptr [[SEL]], align 8

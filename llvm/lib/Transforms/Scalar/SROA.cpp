@@ -1354,7 +1354,9 @@ private:
       }
 
       for (Instruction *U : I->users())
-        if (Visited.insert(U).second)
+        // A store can use the pointer as both its value and its address, so
+        // check it once per used value.
+        if (Visited.insert(U).second || isa<StoreInst>(U))
           Uses.push_back(std::make_pair(I, U));
     } while (!Uses.empty());
 
