@@ -1941,6 +1941,51 @@ TEST_F(AlignmentTest, ConsecutiveDeclarations) {
                Alignment);
 }
 
+TEST_F(AlignmentTest, ConsecutiveVariableDeclarations) {
+  FormatStyle Style = getLLVMStyleWithColumns(25);
+  Style.AlignConsecutiveDeclarations.Enabled = true;
+
+  verifyFormat("unsigned int f1(void);\n"
+               "void         f2(void);\n"
+               "int          i;",
+               Style);
+  verifyFormat("void f(int         a,\n"
+               "       const char *b) {\n"
+               "  unsigned i;\n"
+               "  int     *p;\n"
+               "}",
+               Style);
+
+  Style.AlignConsecutiveDeclarations.AlignVariableDeclarations = false;
+  verifyFormat("unsigned int f1(void);\n"
+               "void         f2(void);\n"
+               "int i;",
+               Style);
+  verifyFormat("void f(int         a,\n"
+               "       const char *b) {\n"
+               "  unsigned i;\n"
+               "  int *p;\n"
+               "}",
+               Style);
+  verifyFormat("struct S {\n"
+               "  unsigned i;\n"
+               "  int *p;\n"
+               "};",
+               Style);
+
+  Style.AlignConsecutiveDeclarations.AlignFunctionDeclarations = false;
+  verifyFormat("unsigned int f1(void);\n"
+               "void f2(void);\n"
+               "int i;",
+               Style);
+  verifyFormat("void f(int         a,\n"
+               "       const char *b) {\n"
+               "  unsigned i;\n"
+               "  int *p;\n"
+               "}",
+               Style);
+}
+
 TEST_F(AlignmentTest, ConsecutiveDeclarationsAcrossEmptyLinesAndComments) {
   FormatStyle Alignment = getLLVMStyle();
   Alignment.AlignConsecutiveDeclarations.Enabled = true;
@@ -2389,6 +2434,7 @@ TEST_F(AlignmentTest, AlignWithLineBreaks) {
                  /*AcrossComments=*/false, /*AlignCompound=*/false,
                  /*AlignFunctionDeclarations=*/false,
                  /*AlignFunctionPointers=*/false,
+                 /*AlignVariableDeclarations=*/false,
                  /*EnumAssignments=*/false, /*PadOperators=*/true}));
   EXPECT_EQ(Style.AlignConsecutiveDeclarations,
             FormatStyle::AlignConsecutiveStyle(
@@ -2396,6 +2442,7 @@ TEST_F(AlignmentTest, AlignWithLineBreaks) {
                  /*AcrossComments=*/false, /*AlignCompound=*/false,
                  /*AlignFunctionDeclarations=*/true,
                  /*AlignFunctionPointers=*/false,
+                 /*AlignVariableDeclarations=*/true,
                  /*EnumAssignments=*/false, /*PadOperators=*/false}));
   verifyFormat("void foo() {\n"
                "  int myVar = 5;\n"

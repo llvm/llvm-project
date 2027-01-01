@@ -925,6 +925,24 @@ void WhitespaceManager::alignConsecutiveTableGenDefinitions() {
                          TT_InheritanceColon);
 }
 
+// Whether \p Tok is directly inside the parameter list of a function
+// declaration or definition.
+static bool isInFunctionDeclarationParameters(const FormatToken &Tok) {
+  for (const FormatToken *Prev = Tok.Previous; Prev; Prev = Prev->Previous) {
+    if (Prev->isOneOf(tok::r_paren, tok::r_square, tok::r_brace,
+                      TT_TemplateCloser) &&
+        Prev->MatchingParen) {
+      Prev = Prev->MatchingParen;
+      continue;
+    }
+    if (Prev->is(tok::l_paren))
+      return Prev->is(TT_FunctionDeclarationLParen);
+    if (Prev->isOneOf(tok::l_brace, tok::l_square, tok::semi))
+      return false;
+  }
+  return false;
+}
+
 void WhitespaceManager::alignConsecutiveDeclarations() {
   if (!Style.AlignConsecutiveDeclarations.Enabled)
     return;
@@ -941,6 +959,10 @@ void WhitespaceManager::alignConsecutiveDeclarations() {
         if (C.Tok->Previous &&
             C.Tok->Previous->is(TT_StatementAttributeLikeMacro))
           return false;
+        if (!Style.AlignConsecutiveDeclarations.AlignVariableDeclarations &&
+            !isInFunctionDeclarationParameters(*C.Tok)) {
+          return false;
+        }
         // Check if there is a subsequent name that starts the same declaration.
         for (FormatToken *Next = C.Tok->Next; Next; Next = Next->Next) {
           if (Next->is(tok::comment))
