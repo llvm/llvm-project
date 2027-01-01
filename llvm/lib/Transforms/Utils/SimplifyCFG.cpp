@@ -4808,10 +4808,14 @@ static bool SimplifyCondBranchToCondBranch(CondBrInst *PBI, CondBrInst *BI,
   // without predication/cmovs, this is a big pessimization.
 
   BasicBlock *CommonDest = PBI->getSuccessor(PBIOp);
-  unsigned NumPhis = 0;
-  for (BasicBlock::iterator II = CommonDest->begin(); isa<PHINode>(II);
-       ++II, ++NumPhis) {
-    if (NumPhis > 2) // Disable this xform.
+  unsigned NumSelects = 0;
+  for (const PHINode &PN : CommonDest->phis()) {
+    // Limit new folds to avoid quadratic PHI updates on long branch chains.
+    if (PN.getIncomingValueForBlock(BB) !=
+            PN.getIncomingValueForBlock(PBI->getParent()) ||
+        PN.getNumIncomingValues() > 64)
+      ++NumSelects;
+    if (NumSelects > 3) // Disable this xform.
       return false;
   }
 
