@@ -1,5 +1,8 @@
 // RUN: llvm-mc -triple x86_64_lfi %s | FileCheck %s
 
+// When adding or deleting test cases,
+// keep them in sync with those in memory-no-gs.s.
+
 movq (%rax), %rdi
 // CHECK: movq %gs:(%eax), %rdi
 
@@ -160,6 +163,18 @@ pushq (%rax)
 
 popq (%rax)
 // CHECK: popq %gs:(%eax)
+
+popq (%rsp)
+// CHECK: popq (%rsp)
+
+popw (%rsp)
+// CHECK: popw (%rsp)
+
+popq (%rsp, %rax)
+// CHECK: popq %gs:(%esp,%eax)
+
+popw (%rsp, %rcx)
+// CHECK: popw %gs:(%esp,%ecx)
 
 btq $3, (%rdi)
 // CHECK: btq $3, %gs:(%edi)

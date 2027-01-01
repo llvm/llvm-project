@@ -41,6 +41,9 @@ foreach i = {16-31} in
 def FeatureReserveEDI : SubtargetFeature<"reserve-edi", "ReservedRReg[X86::EDI]", "true",
                                          "Reserve EDI, making it unavailable as a GPR">;
 
+def FeatureNoLFIGS : SubtargetFeature<"no-lfi-gs", "NoLFIGS", "true",
+                                      "Do not use GS in Lightweight Fault Isolation">;
+
 def FeatureX87     : SubtargetFeature<"x87","HasX87", "true",
                                       "Enable X87 float instructions">;
 
