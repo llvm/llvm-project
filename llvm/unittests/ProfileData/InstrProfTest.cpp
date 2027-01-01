@@ -2091,9 +2091,12 @@ TEST(SymtabTest, instr_prof_symtab_compression_test) {
                           FuncNameStrings2),
                       Succeeded());
 
-    for (int Padding = 0; Padding < 2; Padding++) {
-      // Join with paddings :
-      std::string FuncNameStrings = FuncNameStrings1;
+    for (int Padding = 0; Padding < 4; Padding++) {
+      // Join with paddings. The linker may also pad before the first blob,
+      // e.g. MSVC link.exe on ARM64 aligns the first .lprfn$M contribution
+      // after the 1-byte section start sentinel.
+      std::string FuncNameStrings(Padding, '\0');
+      FuncNameStrings += FuncNameStrings1;
       for (int P = 0; P < Padding; P++) {
         FuncNameStrings.push_back('\0');
       }
@@ -2121,6 +2124,37 @@ TEST(SymtabTest, instr_prof_symtab_compression_test) {
               Symtab.getFuncOrVarName(IndexedInstrProf::ComputeHash(N[J]));
           ASSERT_EQ(StringRef(N[J]), R);
         }
+      }
+    }
+  }
+}
+
+TEST(SymtabTest, padded_function_and_vtable_names) {
+  for (bool Compress : {false, true}) {
+    std::string Functions;
+    std::string VTables;
+    ASSERT_THAT_ERROR(collectGlobalObjectNameStrings(
+                          {"function"},
+                          Compress && compression::zlib::isAvailable(),
+                          Functions),
+                      Succeeded());
+    ASSERT_THAT_ERROR(
+        collectGlobalObjectNameStrings(
+            {"vtable"}, Compress && compression::zlib::isAvailable(), VTables),
+        Succeeded());
+    for (unsigned FunctionPadding = 0; FunctionPadding < 4; ++FunctionPadding) {
+      for (unsigned VTablePadding = 0; VTablePadding < 4; ++VTablePadding) {
+        std::string PaddedFunctions =
+            std::string(FunctionPadding, '\0') + Functions;
+        std::string PaddedVTables = std::string(VTablePadding, '\0') + VTables;
+        InstrProfSymtab Symtab;
+        ASSERT_THAT_ERROR(
+            Symtab.create(StringRef(PaddedFunctions), StringRef(PaddedVTables)),
+            Succeeded());
+        EXPECT_EQ(
+            Symtab.getFuncOrVarName(IndexedInstrProf::ComputeHash("function")),
+            "function");
+        EXPECT_TRUE(Symtab.getVTableNames().contains("vtable"));
       }
     }
   }

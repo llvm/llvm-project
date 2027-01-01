@@ -170,6 +170,31 @@ TEST(MemProf, DataAccessProfile) {
                                   Field(&SourceLocationRef::Line, 2)))))));
   }
 }
+
+// A string table holding only an empty file name is encoded as a blob whose
+// uncompressed length is 0, i.e. it starts with a zero byte that must not be
+// mistaken for padding.
+TEST(MemProf, DataAccessProfileEmptyFileName) {
+  DataAccessProfData Data;
+  ASSERT_FALSE(Data.setDataAccessProfile((uint64_t)135246, 1000,
+                                         {SourceLocation{"", 7}}));
+  ASSERT_THAT(Data.getStrings(), ElementsAre(""));
+
+  std::string SerializedData;
+  raw_string_ostream OS(SerializedData);
+  ASSERT_FALSE(Data.serialize(OS));
+
+  DataAccessProfData DeserializedData;
+  const unsigned char *P =
+      reinterpret_cast<const unsigned char *>(SerializedData.data());
+  ASSERT_FALSE(DeserializedData.deserialize(P));
+  EXPECT_THAT(DeserializedData.getStrings(), ElementsAre(""));
+  EXPECT_THAT(
+      DeserializedData.getProfileRecord((uint64_t)135246),
+      ValueIs(Field(&DataAccessProfRecord::Locations,
+                    ElementsAre(AllOf(Field(&SourceLocation::FileName, ""),
+                                      Field(&SourceLocation::Line, 7))))));
+}
 } // namespace
 } // namespace memprof
 } // namespace llvm
