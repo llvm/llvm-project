@@ -722,6 +722,20 @@ void MachineConstPropagator::visitBranchesFrom(const MachineInstr &BrI) {
     InstrExec.insert(&MI);
     LLVM_DEBUG(dbgs() << "Visiting " << (EvalOk ? "BR" : "br") << "("
                       << printMBBReference(B) << "): " << MI);
+
+    // An INLINEASM_BR is a branch that defines the asm's outputs. Only the
+    // targets of a branch are evaluated, and the asm can put any value in the
+    // outputs anyway, so they're bottom, like the defs of a non-branch that
+    // can't be evaluated. A register without a cell is top, which a phi
+    // ignores.
+    for (const MachineOperand &MO : MI.all_defs()) {
+      Register R = MO.getReg();
+      if (R.isVirtual() && !Cells.get(R).isBottom()) {
+        Cells.update(R, Bottom);
+        visitUsesOf(R);
+      }
+    }
+
     // Do not evaluate subsequent branches if the evaluation of any of the
     // previous branches failed. Keep iterating over the branches only
     // to mark them as executable.
@@ -732,9 +746,6 @@ void MachineConstPropagator::visitBranchesFrom(const MachineInstr &BrI) {
       break;
     ++It;
   }
-
-  if (B.getInlineAsmBr())
-    EvalOk = false;
 
   if (EvalOk) {
     // Need to add all CFG successors that lead to EH landing pads.
@@ -795,6 +806,9 @@ bool MachineConstPropagator::computeBlockSuccessors(const MachineBasicBlock *MB,
 
   MachineBasicBlock::const_iterator FirstBr = MB->end();
   for (const MachineInstr &MI : *MB) {
+    // An INLINEASM_BR's targets can't be evaluated, and its block keeps all of
+    // its successors even if it isn't executed, since rewrite() leaves the asm
+    // in place.
     if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
       return false;
     if (MI.isDebugInstr())
@@ -1021,8 +1035,13 @@ bool MachineConstPropagator::rewrite(MachineFunction &MF) {
   // If a branch was not executable, it will not get rewritten, but should
   // be removed (or replaced with something equivalent to a A2_nop). We can't
   // erase instructions during rewriting, so this needs to be delayed until
-  // now.
+  // now. An INLINEASM_BR is a branch too, but it's the asm itself, which may
+  // define registers that other blocks read, and computeBlockSuccessors()
+  // left the block all of its successors, so leave the block's branches
+  // alone.
   for (MachineBasicBlock &B : MF) {
+    if (B.getInlineAsmBr())
+      continue;
     for (MachineInstr &MI : llvm::make_early_inc_range(B))
       if (MI.isBranch() && !InstrExec.count(&MI))
         B.erase(&MI);

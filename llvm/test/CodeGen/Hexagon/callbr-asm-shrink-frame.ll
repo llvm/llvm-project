@@ -62,12 +62,12 @@ define i32 @test_clobber_csr_cond(i32 %x, i1 %c) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    } :mem_noshuf // 8-byte Folded Reload
 ; CHECK-NEXT:  .LBB1_1: // %asm
-; CHECK-NEXT:    //# InlineAsm Start
-; CHECK-NEXT:    // asm goto .LBB1_3
-; CHECK-NEXT:    //# InlineAsm End
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r0 = r1
 ; CHECK-NEXT:    }
+; CHECK-NEXT:    //# InlineAsm Start
+; CHECK-NEXT:    // asm goto .LBB1_3
+; CHECK-NEXT:    //# InlineAsm End
 ; CHECK-NEXT:  .LBB1_2: // %common.ret
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r29 = add(r29,#8)

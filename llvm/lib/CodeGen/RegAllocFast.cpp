@@ -1269,9 +1269,8 @@ void RegAllocFastImpl::defineVirtReg(MachineInstr &MI, MachineOperand &MO,
         spill(std::next(MI.getIterator()), VirtReg, PhysReg, Kill, LRI->LiveOut,
               /*Renamable=*/LRI->Folded && !LRI->Error);
       } else {
-        // Once INLINEASM_BR is a terminator, nothing may follow it in its
-        // block, so store its def at the top of each successor instead, where
-        // the register is live-in.
+        // Nothing may follow an INLINEASM_BR in its block, so store its def at
+        // the top of each successor instead, where the register is live-in.
         // The store there must see only this def, so the successor can't have
         // another predecessor. InlineAsmPrepare splits those edges in IR.
         int FI = getStackSpaceFor(VirtReg);

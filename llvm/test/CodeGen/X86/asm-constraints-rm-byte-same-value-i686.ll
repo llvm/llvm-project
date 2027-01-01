@@ -51,7 +51,7 @@
 ; The operand that keeps a register may be an output of the value, a "+r" or
 ; an "=r" that the coalescer joins into the next iteration's byte operand. Its
 ; register is stored to the slot after the asm, and loaded before it only if
-; the asm reads it:
+; the asm reads it. An asm goto stores it at the top of each successor:
 ;
 ;   int test_byte_rm_and_plus_r_same_value(int a) {
 ;     asm volatile("# %0 %1" : "+r"(a) : "rm"((char)a)
@@ -73,12 +73,6 @@
 ;   out:
 ;     return -a;
 ;   }
-;
-; FIXME: Until INLINEASM_BR is a terminator, the spiller stores the register
-; of an asm goto's output right after the asm in its block, as it does for any
-; spilled callbr output. The indirect path skips that store, so %out in
-; test_byte_rm_and_plus_r_same_value_goto negates the value that the asm read
-; rather than the one it wrote.
 
 define void @test_byte_rm_same_value(i32 noundef %a) nounwind {
 ; CHECK-LABEL: test_byte_rm_same_value:
@@ -363,77 +357,31 @@ exit:
 }
 
 define i32 @test_byte_rm_and_plus_r_same_value_goto(i32 noundef %a) nounwind {
-; GREEDY-LABEL: test_byte_rm_and_plus_r_same_value_goto:
-; GREEDY:       # %bb.0: # %entry
-; GREEDY-NEXT:    pushl %ebx
-; GREEDY-NEXT:    pushl %esi
-; GREEDY-NEXT:    pushl %eax
-; GREEDY-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; GREEDY-NEXT:    movl %eax, (%esp) # 4-byte Spill
-; GREEDY-NEXT:    movl (%esp), %esi # 4-byte Reload
-; GREEDY-NEXT:    #APP # 4-byte Folded Reload
-; GREEDY-NEXT:    # %esi (%esp) .LBB7_1
-; GREEDY-NEXT:    #NO_APP
-; GREEDY-NEXT:    movl %esi, (%esp) # 4-byte Spill
-; GREEDY-NEXT:    movl (%esp), %eax # 4-byte Reload
-; GREEDY-NEXT:  .LBB7_2: # %return
-; GREEDY-NEXT:    addl $4, %esp
-; GREEDY-NEXT:    popl %esi
-; GREEDY-NEXT:    popl %ebx
-; GREEDY-NEXT:    retl
-; GREEDY-NEXT:  .LBB7_1: # Inline asm indirect target
-; GREEDY-NEXT:    # %out
-; GREEDY-NEXT:    # Label of block must be emitted
-; GREEDY-NEXT:    negl %eax
-; GREEDY-NEXT:    jmp .LBB7_2
-;
-; BASIC-LABEL: test_byte_rm_and_plus_r_same_value_goto:
-; BASIC:       # %bb.0: # %entry
-; BASIC-NEXT:    pushl %ebx
-; BASIC-NEXT:    pushl %esi
-; BASIC-NEXT:    pushl %eax
-; BASIC-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; BASIC-NEXT:    movl %eax, (%esp) # 4-byte Spill
-; BASIC-NEXT:    movl (%esp), %esi # 4-byte Reload
-; BASIC-NEXT:    #APP # 4-byte Folded Reload
-; BASIC-NEXT:    # %esi (%esp) .LBB7_1
-; BASIC-NEXT:    #NO_APP
-; BASIC-NEXT:    movl %esi, (%esp) # 4-byte Spill
-; BASIC-NEXT:  .LBB7_2: # %return
-; BASIC-NEXT:    movl (%esp), %eax # 4-byte Reload
-; BASIC-NEXT:    addl $4, %esp
-; BASIC-NEXT:    popl %esi
-; BASIC-NEXT:    popl %ebx
-; BASIC-NEXT:    retl
-; BASIC-NEXT:  .LBB7_1: # Inline asm indirect target
-; BASIC-NEXT:    # %out
-; BASIC-NEXT:    # Label of block must be emitted
-; BASIC-NEXT:    negl (%esp) # 4-byte Folded Spill
-; BASIC-NEXT:    jmp .LBB7_2
-;
-; PBQP-LABEL: test_byte_rm_and_plus_r_same_value_goto:
-; PBQP:       # %bb.0: # %entry
-; PBQP-NEXT:    pushl %ebx
-; PBQP-NEXT:    pushl %esi
-; PBQP-NEXT:    pushl %eax
-; PBQP-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; PBQP-NEXT:    movl %eax, (%esp) # 4-byte Spill
-; PBQP-NEXT:    movl (%esp), %esi # 4-byte Reload
-; PBQP-NEXT:    #APP # 4-byte Folded Reload
-; PBQP-NEXT:    # %esi (%esp) .LBB7_1
-; PBQP-NEXT:    #NO_APP
-; PBQP-NEXT:    movl %esi, (%esp) # 4-byte Spill
-; PBQP-NEXT:  .LBB7_2: # %return
-; PBQP-NEXT:    movl (%esp), %eax # 4-byte Reload
-; PBQP-NEXT:    addl $4, %esp
-; PBQP-NEXT:    popl %esi
-; PBQP-NEXT:    popl %ebx
-; PBQP-NEXT:    retl
-; PBQP-NEXT:  .LBB7_1: # Inline asm indirect target
-; PBQP-NEXT:    # %out
-; PBQP-NEXT:    # Label of block must be emitted
-; PBQP-NEXT:    negl (%esp) # 4-byte Folded Spill
-; PBQP-NEXT:    jmp .LBB7_2
+; CHECK-LABEL: test_byte_rm_and_plus_r_same_value_goto:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pushl %ebx
+; CHECK-NEXT:    pushl %esi
+; CHECK-NEXT:    pushl %eax
+; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; CHECK-NEXT:    movl %eax, (%esp) # 4-byte Spill
+; CHECK-NEXT:    movl (%esp), %esi # 4-byte Reload
+; CHECK-NEXT:    #APP # 4-byte Folded Reload
+; CHECK-NEXT:    # %esi (%esp) .LBB7_2
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %entry.return_crit_edge
+; CHECK-NEXT:    movl %esi, (%esp) # 4-byte Spill
+; CHECK-NEXT:  .LBB7_3: # %return
+; CHECK-NEXT:    movl (%esp), %eax # 4-byte Reload
+; CHECK-NEXT:    addl $4, %esp
+; CHECK-NEXT:    popl %esi
+; CHECK-NEXT:    popl %ebx
+; CHECK-NEXT:    retl
+; CHECK-NEXT:  .LBB7_2: # Inline asm indirect target
+; CHECK-NEXT:    # %out
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    movl %esi, (%esp) # 4-byte Spill
+; CHECK-NEXT:    negl (%esp) # 4-byte Folded Spill
+; CHECK-NEXT:    jmp .LBB7_3
 entry:
   %conv = trunc i32 %a to i8
   %0 = callbr i32 asm "# $0 $1 ${3:l}", "=r,rm,0,!i,~{eax},~{ebx},~{ecx},~{edx},~{dirflag},~{fpsr},~{flags}"(i8 %conv, i32 %a)

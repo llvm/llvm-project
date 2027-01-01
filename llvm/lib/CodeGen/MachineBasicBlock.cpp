@@ -305,10 +305,46 @@ LLVM_DUMP_METHOD void MachineBasicBlock::dump() const {
 #endif
 
 const MachineInstr *MachineBasicBlock::getInlineAsmBr() const {
-  for (const auto &MI : instrs())
+  for (const auto &MI : terminators())
     if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
       return &MI;
   return nullptr;
+}
+
+/// Return the instruction after \p MI in its block, ignoring debug
+/// instructions, or nullptr if \p MI comes last. After an INLINEASM_BR, the
+/// verifier allows only an unconditional branch to the asm's default
+/// destination there; with none, the asm falls through to it.
+static const MachineInstr *getNextNonDebugInstr(const MachineInstr &MI) {
+  const MachineBasicBlock &MBB = *MI.getParent();
+  MachineBasicBlock::const_iterator I =
+      next_nodbg(MachineBasicBlock::const_iterator(MI), MBB.end());
+  return I == MBB.end() ? nullptr : &*I;
+}
+
+static MachineInstr *getNextNonDebugInstr(MachineInstr &MI) {
+  return const_cast<MachineInstr *>(
+      getNextNonDebugInstr(static_cast<const MachineInstr &>(MI)));
+}
+
+/// Return the block that \p Br, an unconditional branch, goes to. Not every
+/// target implements TargetInstrInfo::getBranchDestBlock(), but an
+/// unconditional branch names its destination as its only block operand.
+static MachineBasicBlock *getUncondBranchDest(const MachineInstr &Br) {
+  for (const MachineOperand &MO : Br.operands())
+    if (MO.isMBB())
+      return MO.getMBB();
+
+  return nullptr;
+}
+
+MachineBasicBlock *MachineBasicBlock::getInlineAsmBrBranchDest() const {
+  const MachineInstr *AsmBr = getInlineAsmBr();
+  if (!AsmBr)
+    return nullptr;
+
+  const MachineInstr *Br = getNextNonDebugInstr(*AsmBr);
+  return Br ? getUncondBranchDest(*Br) : nullptr;
 }
 
 bool MachineBasicBlock::isInlineAsmBrSuccessor() const {
@@ -318,9 +354,9 @@ bool MachineBasicBlock::isInlineAsmBrSuccessor() const {
 }
 
 bool MachineBasicBlock::hasInlineAsmBrTo(const MachineBasicBlock *Succ) const {
-  if (!Succ->isInlineAsmBrIndirectTarget())
-    return false;
-
+  // Look only at the asm's labels, not at whether Succ is marked as an
+  // indirect target: SplitCriticalEdge() asks about the block that it makes
+  // before it marks it.
   return any_of(instrs(), [Succ](const MachineInstr &MI) {
     return MI.getOpcode() == TargetOpcode::INLINEASM_BR &&
            any_of(MI.operands(), [Succ](const MachineOperand &MO) {
@@ -330,6 +366,9 @@ bool MachineBasicBlock::hasInlineAsmBrTo(const MachineBasicBlock *Succ) const {
 }
 
 bool MachineBasicBlock::isLegalToHoistInto() const {
+  // A hoisted instruction goes before the block's first terminator. In a block
+  // with an INLINEASM_BR, that's above the asm, which may define the registers
+  // the instruction reads.
   if (isReturnBlock() || hasEHPadSuccessor() || getInlineAsmBr())
     return false;
   return true;
@@ -785,15 +824,31 @@ void MachineBasicBlock::updateTerminator(
   MachineBasicBlock *TBB = nullptr, *FBB = nullptr;
   SmallVector<MachineOperand, 4> Cond;
   DebugLoc DL = findBranchDebugLoc();
-  bool B = TII->analyzeBranch(*this, TBB, FBB, Cond);
-  (void) B;
-  assert(!B && "UpdateTerminators requires analyzable predecessors!");
+
+  // analyzeBranch() can't describe an INLINEASM_BR, but the asm either falls
+  // through to its default destination or is followed by an unconditional
+  // branch to it, as an analyzable block with no condition does.
+  MachineInstr *AsmBr = getInlineAsmBr();
+  if (AsmBr) {
+    TBB = getInlineAsmBrBranchDest();
+  } else {
+    bool B = TII->analyzeBranch(*this, TBB, FBB, Cond);
+    (void)B;
+    assert(!B && "UpdateTerminators requires analyzable predecessors!");
+  }
+
   if (Cond.empty()) {
     if (TBB) {
       // The block has an unconditional branch. If its successor is now its
-      // layout successor, delete the branch.
-      if (isLayoutSuccessor(TBB))
-        TII->removeBranch(*this);
+      // layout successor, delete the branch. After an INLINEASM_BR, delete it
+      // here: removeBranch() is only for a block that analyzeBranch()
+      // understands.
+      if (isLayoutSuccessor(TBB)) {
+        if (AsmBr)
+          getNextNonDebugInstr(*AsmBr)->eraseFromParent();
+        else
+          TII->removeBranch(*this);
+      }
     } else {
       // The block has an unconditional fallthrough, or the end of the block is
       // unreachable.
@@ -1276,10 +1331,18 @@ MachineBasicBlock::SplitCriticalEdge(MachineBasicBlock *Succ,
   else if (Analyses.SI)
     Analyses.SI->insertMBBInMaps(NMBB);
 
+  // updateTerminator() changes only the branches after an INLINEASM_BR, and
+  // ReplaceUsesOfBlockWith() only the asm's labels, so the asm's own registers
+  // keep their live intervals. Leave the asm out of the repair, which takes
+  // every def for one at the register slot, and so would give an early-clobber
+  // or dead output a second, overlapping value.
+  MachineInstr *AsmBr = getInlineAsmBr();
   SmallVector<Register, 4> UsedRegs;
   if (LIS) {
     for (MachineInstr &MI :
-         llvm::make_range(getFirstInstrTerminator(), instr_end())) {
+         llvm::make_range(AsmBr ? std::next(AsmBr->getIterator())
+                                : getFirstInstrTerminator(),
+                          instr_end())) {
       for (const MachineOperand &MO : MI.operands()) {
         if (!MO.isReg() || MO.getReg() == 0)
           continue;
@@ -1292,6 +1355,18 @@ MachineBasicBlock::SplitCriticalEdge(MachineBasicBlock *Succ,
   }
 
   ReplaceUsesOfBlockWith(Succ, NMBB);
+
+  // If this block's asm had Succ as a label, NMBB is its label now. It takes
+  // over as the indirect target, whose label must be emitted and which passes
+  // must not delete. Succ remains one only if another asm still jumps to it.
+  if (hasInlineAsmBrTo(NMBB)) {
+    NMBB->setIsInlineAsmBrIndirectTarget();
+    NMBB->setLabelMustBeEmitted();
+    if (none_of(Succ->predecessors(), [Succ](const MachineBasicBlock *Pred) {
+          return Pred->hasInlineAsmBrTo(Succ);
+        }))
+      Succ->setIsInlineAsmBrIndirectTarget(false);
+  }
 
   // Since we replaced all uses of Succ with NMBB, that should also be treated
   // as the fallthrough successor
@@ -1402,7 +1477,11 @@ MachineBasicBlock::SplitCriticalEdge(MachineBasicBlock *Succ,
 
     // Update all intervals for registers whose uses may have been modified by
     // updateTerminator().
-    LIS->repairIntervalsInRange(this, getFirstTerminator(), end(), UsedRegs);
+    LIS->repairIntervalsInRange(
+        this,
+        AsmBr ? std::next(MachineBasicBlock::iterator(AsmBr))
+              : getFirstTerminator(),
+        end(), UsedRegs);
 
     // repairIntervalsInRange() does not update physregs; clear their ranges
     // since updateTerminator() may have replaced defs.
@@ -1452,11 +1531,6 @@ bool MachineBasicBlock::canSplitCriticalEdge(const MachineBasicBlock *Succ,
   if (Succ->isEHPad())
     return false;
 
-  // Splitting the critical edge to a callbr's indirect block isn't advised.
-  // Don't do it in this generic function.
-  if (Succ->isInlineAsmBrIndirectTarget())
-    return false;
-
   const MachineFunction *MF = getParent();
   // Performance might be harmed on HW that implements branching using exec mask
   // where both sides of the branches are always executed.
@@ -1476,6 +1550,23 @@ bool MachineBasicBlock::canSplitCriticalEdge(const MachineBasicBlock *Succ,
   int JTI = findJumpTableIndex(*this);
   if (JTI >= 0 && !jumpTableHasOtherUses(*MF, *this, JTI))
     return true;
+
+  // An INLINEASM_BR can't be analyzed, but SplitCriticalEdge() can retarget
+  // whichever of the asm's labels and the branch after it name Succ, and
+  // updateTerminator() can handle the asm's fallthrough, as long as that
+  // branch is all that follows the asm.
+  if (const MachineInstr *AsmBr = getInlineAsmBr()) {
+    const MachineInstr *Br = getNextNonDebugInstr(*AsmBr);
+    if (Br && (!Br->isUnconditionalBranch() || !getUncondBranchDest(*Br) ||
+               getNextNonDebugInstr(*Br)))
+      return false;
+
+    // Before register allocation, a physical register live into a successor
+    // holds one of the asm's outputs, which the successor copies to a virtual
+    // register at its top. As with a landing pad, a block on the edge would
+    // have to leave it alone.
+    return MF->getProperties().hasNoVRegs() || Succ->livein_empty();
+  }
 
   // We may need to update this's terminator, but we can't do that if
   // analyzeBranch fails.

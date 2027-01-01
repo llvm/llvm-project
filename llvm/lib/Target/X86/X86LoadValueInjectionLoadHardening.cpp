@@ -152,6 +152,9 @@ private:
   trimMitigatedEdges(std::unique_ptr<MachineGadgetGraph> Graph) const;
   int insertFences(MachineFunction &MF, MachineGadgetGraph &G,
                    EdgeSet &CutEdges /* in, out */) const;
+  bool insertFence(MachineBasicBlock &MBB,
+                   MachineBasicBlock::iterator InsertionPt,
+                   const MachineInstr *Prev) const;
   bool instrUsesRegToAccessMemory(const MachineInstr &I, Register Reg) const;
   bool instrUsesRegToBranch(const MachineInstr &I, Register Reg) const;
   inline bool isFence(const MachineInstr *MI) const {
@@ -702,6 +705,15 @@ int X86LoadValueInjectionLoadHardeningImpl::insertFences(
           MBB = &MF.front();
           InsertionPt = MBB->begin();
           Prev = nullptr;
+        } else if (MI->getOpcode() == TargetOpcode::INLINEASM_BR &&
+                   MI->mayLoad()) {
+          // An LFENCE in front of an asm goto would come before what the asm
+          // loads, so put it in front of the edge's destination instead, which
+          // runs after the asm on that path.
+          MachineInstr *DestMI = E.getDest()->getValue();
+          MBB = DestMI->getParent();
+          InsertionPt = DestMI;
+          Prev = DestMI->getPrevNode();
         } else if (MI->isBranch()) { // insert the LFENCE before the branch
           MBB = MI->getParent();
           InsertionPt = MI;
@@ -719,16 +731,25 @@ int X86LoadValueInjectionLoadHardeningImpl::insertFences(
                      ? (MBB->empty() ? nullptr : &MBB->back())
                      : InsertionPt->getPrevNode();
         }
-        // Ensure this insertion is not redundant (two LFENCEs in sequence).
-        if ((InsertionPt == MBB->end() || !isFence(&*InsertionPt)) &&
-            (!Prev || !isFence(Prev))) {
-          BuildMI(*MBB, InsertionPt, DebugLoc(), TII->get(X86::LFENCE));
-          ++FencesInserted;
-        }
+        FencesInserted += insertFence(*MBB, InsertionPt, Prev);
       }
     }
   }
   return FencesInserted;
+}
+
+/// Insert an LFENCE at \p InsertionPt in \p MBB, where \p Prev is the
+/// instruction in front of it, and return whether it did. Two LFENCEs in
+/// sequence would be redundant, so it doesn't insert one next to another.
+bool X86LoadValueInjectionLoadHardeningImpl::insertFence(
+    MachineBasicBlock &MBB, MachineBasicBlock::iterator InsertionPt,
+    const MachineInstr *Prev) const {
+  if ((InsertionPt != MBB.end() && isFence(&*InsertionPt)) ||
+      (Prev && isFence(Prev)))
+    return false;
+
+  BuildMI(MBB, InsertionPt, DebugLoc(), TII->get(X86::LFENCE));
+  return true;
 }
 
 bool X86LoadValueInjectionLoadHardeningImpl::instrUsesRegToAccessMemory(

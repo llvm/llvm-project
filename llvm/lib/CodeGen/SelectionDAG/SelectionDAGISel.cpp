@@ -601,12 +601,11 @@ void SelectionDAGISel::initializeAnalysisResults(MachineFunctionPass &MFP) {
 /// its successors reads as a live-in.
 ///
 /// A callbr's successors read the asm's outputs from the registers that the
-/// INLINEASM_BR defines them in, since nothing may follow it in its block once
-/// it's a terminator. An x86 flag output, for example, is read from EFLAGS,
-/// which the asm defines only as a clobber. InstrEmitter marks a clobber dead
-/// unless a copy glued to the asm reads it, and the successors that make the
-/// register live-in are selected after the asm's block, so the flag is fixed
-/// up here.
+/// INLINEASM_BR defines them in, since nothing may follow it in its block. An
+/// x86 flag output, for example, is read from EFLAGS, which the asm defines
+/// only as a clobber. InstrEmitter marks a clobber dead unless a copy glued to
+/// the asm reads it, and the successors that make the register live-in are
+/// selected after the asm's block, so the flag is fixed up here.
 static void keepInlineAsmBrDefsLiveOut(MachineFunction &MF,
                                        const TargetRegisterInfo &TRI) {
   for (MachineBasicBlock &MBB : MF) {

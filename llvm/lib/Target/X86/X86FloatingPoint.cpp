@@ -32,12 +32,16 @@
 #include "llvm/CodeGen/EdgeBundles.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
+#include "llvm/CodeGen/MachineDomTreeUpdater.h"
+#include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
+#include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/Passes.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/Config/llvm-config.h"
@@ -296,10 +300,13 @@ public:
 
 private:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.setPreservesCFG();
+    // Splitting the edges out of an INLINEASM_BR changes the CFG, but keeps the
+    // loop info and the dominator tree up to date, and the register class info
+    // doesn't depend on the CFG.
     AU.addRequired<EdgeBundlesWrapperLegacy>();
     AU.addPreservedID(MachineLoopInfoID);
     AU.addPreservedID(MachineDominatorsID);
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
@@ -334,6 +341,19 @@ static unsigned getFPReg(const MachineOperand &MO) {
   return Reg - X86::FP0;
 }
 
+/// Return true if \p MI has an x87 register operand, as an FP register before
+/// this pass rewrites it or as an ST register after. An inline asm without one
+/// leaves the stack as it finds it.
+static bool hasX87Operand(const MachineInstr &MI) {
+  static_assert(X86::FP7 - X86::FP0 == 7, "sequential FP regnumbers");
+  static_assert(X86::ST7 - X86::ST0 == 7, "sequential ST regnumbers");
+  return any_of(MI.operands(), [](const MachineOperand &MO) {
+    return MO.isReg() &&
+           ((MO.getReg() >= X86::FP0 && MO.getReg() <= X86::FP7) ||
+            (MO.getReg() >= X86::ST0 && MO.getReg() <= X86::ST7));
+  });
+}
+
 bool FPS::shouldRun(MachineFunction &MF) {
   // We only need to run this pass if there are any FP registers used in this
   // function.  If it is all integer, there is nothing for us to do!
@@ -346,6 +366,38 @@ bool FPS::shouldRun(MachineFunction &MF) {
     }
 
   return false;
+}
+
+/// Split the edges from each block that ends in an INLINEASM_BR with x87
+/// operands to the successors that other blocks reach too. Such an asm changes
+/// the stack, and nothing can follow it in its block, so the code that pops the
+/// values it leaves dead, or otherwise makes its stack what a successor
+/// expects, goes at the top of the successor, where no other predecessor may
+/// run it; see FPS::finishBlockStack(). An asm without x87 operands leaves the
+/// stack as it finds it, so that code can go before the asm instead. Returns
+/// true if any edge was split, which keeps \p MDT and \p MLI up to date.
+static bool splitInlineAsmBrEdges(MachineFunction &MF,
+                                  MachineDominatorTree *MDT,
+                                  MachineLoopInfo *MLI) {
+  SmallVector<MachineBasicBlock *, 4> AsmBlocks;
+  for (MachineBasicBlock &MBB : MF) {
+    const MachineInstr *AsmBr = MBB.getInlineAsmBr();
+    if (AsmBr && hasX87Operand(*AsmBr))
+      AsmBlocks.push_back(&MBB);
+  }
+
+  MachineDomTreeUpdater MDTU(MDT, MachineDomTreeUpdater::UpdateStrategy::Lazy);
+  bool Changed = false;
+  for (MachineBasicBlock *MBB : AsmBlocks) {
+    SmallVector<MachineBasicBlock *, 4> Succs(MBB->successors());
+    for (MachineBasicBlock *Succ : Succs)
+      if (Succ->pred_size() > 1 &&
+          MBB->SplitCriticalEdge(Succ, {/*LIS=*/nullptr, /*SI=*/nullptr, MLI},
+                                 &MDTU))
+        Changed = true;
+  }
+
+  return Changed;
 }
 
 /// runOnMachineFunction - Loop over all of the basic blocks, transforming FP
@@ -478,11 +530,13 @@ bool FPS::processBasicBlock(MachineFunction &MF, MachineBasicBlock &BB) {
     LLVM_DEBUG(dbgs() << "\nFPInst:\t" << MI);
 
     // Get dead variables list now because the MI pointer may be deleted as part
-    // of processing!
+    // of processing! An INLINEASM_BR ends its block, so its dead defs stay on
+    // the stack for its successors to pop; see finishBlockStack().
     SmallVector<Register, 8> DeadRegs;
-    for (const MachineOperand &MO : MI.operands())
-      if (MO.isReg() && MO.isDead())
-        DeadRegs.push_back(MO.getReg());
+    if (MI.getOpcode() != TargetOpcode::INLINEASM_BR)
+      for (const MachineOperand &MO : MI.operands())
+        if (MO.isReg() && MO.isDead())
+          DeadRegs.push_back(MO.getReg());
 
     switch (FPInstClass) {
     case X86II::ZeroArgFP:
@@ -559,7 +613,11 @@ void FPS::setupBlockStack() {
   const LiveBundle &Bundle =
       LiveBundles[Bundles->getBundle(MBB->getNumber(), false)];
 
-  if (!Bundle.Mask) {
+  // The bundle after an INLINEASM_BR holds just what the asm left on the
+  // stack, which may lack some of MBB's live-ins; see finishBlockStack().
+  unsigned Mask =
+      calcLiveInMask(MBB, /*RemoveFPs=*/true) & LiveInMasks[MBB->getNumber()];
+  if (!Bundle.Mask && !Mask) {
     LLVM_DEBUG(dbgs() << "Block has no FP live-ins.\n");
     return;
   }
@@ -574,16 +632,16 @@ void FPS::setupBlockStack() {
     pushReg(Bundle.FixStack[i - 1]);
   }
 
-  // Kill off unwanted live-ins. This can happen with a critical edge, or with a
-  // register in MBB's live-in list that isn't live into MBB. Nothing takes a
-  // register out of the list when the instruction that read it is deleted, but
-  // its value is still on the stack, and has to be popped before an
-  // instruction that writes the register pushes the new value over it, or a
-  // call expects the stack to be empty.
+  // Kill off unwanted live-ins. This can happen with a critical edge, after an
+  // INLINEASM_BR, which leaves the inputs it kills and its dead outputs on the
+  // stack, or with a register in MBB's live-in list that isn't live into MBB.
+  // Nothing takes a register out of the list when the instruction that read it
+  // is deleted, but its value is still on the stack, and has to be popped
+  // before an instruction that writes the register pushes the new value over
+  // it, or a call expects the stack to be empty. After an INLINEASM_BR, this
+  // also loads a zero for each live-in that the asm didn't leave.
   // FIXME: We could keep these live registers around as zombies. They may need
   // to be revived at the end of a short block. It might save a few instrs.
-  unsigned Mask =
-      calcLiveInMask(MBB, /*RemoveFPs=*/true) & LiveInMasks[MBB->getNumber()];
   adjustLiveRegs(Mask, MBB->begin());
   LLVM_DEBUG(MBB->dump());
 }
@@ -603,10 +661,36 @@ void FPS::finishBlockStack() {
   // Get MBB's live-out bundle.
   unsigned BundleIdx = Bundles->getBundle(MBB->getNumber(), true);
   LiveBundle &Bundle = LiveBundles[BundleIdx];
+  MachineBasicBlock::iterator Term = MBB->getFirstTerminator();
+
+  // An INLINEASM_BR with x87 operands changes the stack, and nothing can follow
+  // it in its block, so there's no room to pop the values it leaves dead, or to
+  // make the stack match the successors in any other way. Fix the bundle to the
+  // stack as the asm leaves it, dead values and all, and have each successor
+  // make it match its own live-ins at its top; see setupBlockStack().
+  // splitInlineAsmBrEdges() made this block the only predecessor of each
+  // successor, so no other block shares the bundle.
+  if (Term != MBB->end() && Term->getOpcode() == TargetOpcode::INLINEASM_BR &&
+      hasX87Operand(*Term)) {
+    assert(all_of(MBB->successors(),
+                  [](const MachineBasicBlock *Succ) {
+                    return Succ->pred_size() == 1;
+                  }) &&
+           "INLINEASM_BR successor has another predecessor");
+    LLVM_DEBUG(dbgs() << "LB#" << BundleIdx
+                      << ": Fixing stack order after INLINEASM_BR.\n");
+    Bundle.Mask = 0;
+    Bundle.FixCount = StackTop;
+    for (unsigned I = 0; I != StackTop; ++I) {
+      Bundle.FixStack[I] = getStackEntry(I);
+      Bundle.Mask |= 1u << Bundle.FixStack[I];
+    }
+
+    return;
+  }
 
   // We may need to kill and define some registers to match successors.
   // FIXME: This can probably be combined with the shuffle below.
-  MachineBasicBlock::iterator Term = MBB->getFirstTerminator();
   adjustLiveRegs(Bundle.Mask, Term);
 
   if (!Bundle.Mask) {
@@ -1804,6 +1888,12 @@ void FPS::handleSpecialFP(MachineBasicBlock::iterator &Inst) {
     //
     // Note: this might be a non-optimal pop sequence.  We might be able to do
     // better by trying to pop in stack order or something.
+    //
+    // An INLINEASM_BR ends its block, though, so it leaves them on the stack
+    // for its successors to pop; see finishBlockStack().
+    if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
+      return;
+
     while (FPKills) {
       unsigned FPReg = llvm::countr_zero(FPKills);
       if (isLive(FPReg))
@@ -1895,9 +1985,17 @@ bool X86FPStackifierLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (!Impl.shouldRun(MF))
     return false;
 
+  auto *MDTWrapper = getAnalysisIfAvailable<MachineDominatorTreeWrapperPass>();
+  auto *MLIWrapper = getAnalysisIfAvailable<MachineLoopInfoWrapperPass>();
+  bool SplitEdges = splitInlineAsmBrEdges(
+      MF, MDTWrapper ? &MDTWrapper->getDomTree() : nullptr,
+      MLIWrapper ? &MLIWrapper->getLI() : nullptr);
   EdgeBundles *Bundles =
       &getAnalysis<EdgeBundlesWrapperLegacy>().getEdgeBundles();
-  return FPS().run(MF, Bundles);
+  if (SplitEdges)
+    Bundles->recalculate();
+
+  return FPS().run(MF, Bundles) || SplitEdges;
 }
 
 PreservedAnalyses
@@ -1908,9 +2006,23 @@ X86FPStackifierPass::run(MachineFunction &MF,
   if (!Impl.shouldRun(MF))
     return PreservedAnalyses::all();
 
+  bool SplitEdges = splitInlineAsmBrEdges(
+      MF, MFAM.getCachedResult<MachineDominatorTreeAnalysis>(MF),
+      MFAM.getCachedResult<MachineLoopAnalysis>(MF));
   EdgeBundles *Bundles = &MFAM.getResult<EdgeBundlesAnalysis>(MF);
+  if (SplitEdges)
+    Bundles->recalculate();
+
   bool Changed = Impl.run(MF, Bundles);
-  if (!Changed)
+  if (!Changed && !SplitEdges)
     return PreservedAnalyses::all();
-  return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();
+
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  if (!SplitEdges)
+    return PA.preserveSet<CFGAnalyses>();
+
+  // splitInlineAsmBrEdges() kept these up to date.
+  PA.preserve<MachineDominatorTreeAnalysis>();
+  PA.preserve<MachineLoopAnalysis>();
+  return PA;
 }

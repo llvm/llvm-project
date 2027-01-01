@@ -4884,6 +4884,12 @@ void X86FrameLowering::spillFPBP(MachineFunction &MF) const {
     bool InsideEHLabels = false;
     auto MI = MBB.rbegin(), ME = MBB.rend();
     auto TermMI = MBB.getFirstTerminator();
+
+    // Start the scan at an INLINEASM_BR rather than in front of the
+    // terminators, since it can clobber FP or BP like any other inline asm.
+    if (MachineInstr *AsmBr = MBB.getInlineAsmBr())
+      TermMI = std::next(AsmBr->getIterator());
+
     if (TermMI == MBB.begin())
       continue;
     MI = *(std::prev(TermMI));

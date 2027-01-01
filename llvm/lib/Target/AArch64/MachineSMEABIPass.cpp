@@ -138,6 +138,11 @@ struct InstInfo {
 struct BlockInfo {
   SmallVector<InstInfo> Insts;
   ZAState FixedEntryState{ZAState::ANY};
+  // The state the block has to leave ZA in. A block that ends in an
+  // INLINEASM_BR that needs a state has nowhere to change the state after the
+  // asm, since nothing can follow the asm in its block, so it leaves ZA in the
+  // state the asm needs; see assignBundleZAStates().
+  ZAState FixedExitState{ZAState::ANY};
   ZAState DesiredIncomingState{ZAState::ANY};
   LiveRegs PhysLiveRegsAtEntry = LiveRegs::None;
   LiveRegs PhysLiveRegsAtExit = LiveRegs::None;
@@ -491,6 +496,8 @@ FunctionInfo MachineSMEABI::collectNeededZAStates(SMEAttrs SMEFnAttrs) {
         Block.PhysLiveRegsAtExit = PhysLiveRegs;
       if (MBBI == FirstNonPhiInsertPt)
         Block.PhysLiveRegsAtEntry = PhysLiveRegs;
+      if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
+        Block.FixedExitState = NeededState;
       if (NeededState != ZAState::ANY)
         Block.Insts.push_back({NeededState, InsertPt, PhysLiveRegs});
     }
@@ -518,6 +525,15 @@ MachineSMEABI::assignBundleZAStates(const EdgeBundles &Bundles,
     std::optional<ZAState> BundleState;
     for (unsigned BlockID : Bundles.getBlocks(I)) {
       const BlockInfo &Block = FnInfo.Blocks[BlockID];
+      // A block that has to leave ZA in a given state fixes the state of the
+      // bundle out of it, and the blocks the bundle goes to change the state at
+      // their tops if they need another.
+      if (Block.FixedExitState != ZAState::ANY &&
+          Bundles.getBundle(BlockID, /*Out=*/true) == I) {
+        BundleState = Block.FixedExitState;
+        break;
+      }
+
       // Check if the block is an incoming block in the bundle. Note: We skip
       // Block.FixedEntryState != ANY to ignore EH pads (which are only
       // reachable via exceptions).
@@ -624,6 +640,8 @@ void MachineSMEABI::insertStateChanges(EmitContext &Context,
     ZAState OutState =
         BundleStates[Bundles.getBundle(MBB.getNumber(), /*Out=*/true)];
     if (CurrentState != OutState) {
+      assert(Block.FixedExitState == ZAState::ANY &&
+             "Changing the ZA state after the end of a block's last change");
       auto [InsertPt, PhysLiveRegs] =
           findStateChangeInsertionPoint(MBB, Block, Block.Insts.end());
       emitStateChange(Context, MBB, InsertPt, CurrentState, OutState,

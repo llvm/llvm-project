@@ -736,6 +736,11 @@ public:
         static_cast<const MachineBasicBlock *>(this)->getInlineAsmBr());
   }
 
+  /// Returns the destination of the unconditional branch after this block's
+  /// INLINEASM_BR, which is the asm's default destination. Returns nullptr if
+  /// the asm falls through to it, or if the block has no INLINEASM_BR.
+  LLVM_ABI MachineBasicBlock *getInlineAsmBrBranchDest() const;
+
   /// Returns true if this block is a successor of an INLINEASM_BR: the asm's
   /// default destination or one of its indirect targets.
   LLVM_ABI bool isInlineAsmBrSuccessor() const;

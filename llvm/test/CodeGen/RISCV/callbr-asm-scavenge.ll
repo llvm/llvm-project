@@ -56,8 +56,8 @@ define i32 @test_far_frame_index(i32 %x) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    # 908(s0) t2 t0 s1 t1 ra a2 a4 a5 a3 a1 a0 .LBB0_3
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    lw s0, 0(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:  # %bb.1: # %asm.fallthrough
+; CHECK-NEXT:    lw s0, 0(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    add t2, t2, s0
 ; CHECK-NEXT:    add t0, t0, s1
 ; CHECK-NEXT:    add t1, t1, ra

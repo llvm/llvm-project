@@ -507,37 +507,57 @@ body: |
   ; GCN-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3, $sgpr0
   ; GCN-NEXT: {{  $}}
   ; GCN-NEXT: bb.1:
-  ; GCN-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; GCN-NEXT:   successors: %bb.3(0x40000000), %bb.2(0x40000000)
   ; GCN-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3, $sgpr0
   ; GCN-NEXT: {{  $}}
   ; GCN-NEXT:   INLINEASM_BR &"s_cbranch_scc1 ${0:l}", sideeffect attdialect, imm, %bb.2
+  ; GCN-NEXT:   S_BRANCH %bb.3
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT: bb.2 (machine-block-address-taken, inlineasm-br-indirect-target):
+  ; GCN-NEXT:   S_ENDPGM 0
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT: bb.3:
+  ; GCN-NEXT:   successors: %bb.4(0x80000000)
+  ; GCN-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3, $sgpr0
+  ; GCN-NEXT: {{  $}}
   ; GCN-NEXT:   $sgpr1 = S_MOV_B32 0
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT: bb.4 (align 8):
+  ; GCN-NEXT:   successors: %bb.1(0x80000000)
+  ; GCN-NEXT:   liveins: $sgpr0, $vgpr1, $vgpr2, $vgpr3, $vgpr0
+  ; GCN-NEXT: {{  $}}
   ; GCN-NEXT:   $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
   ; GCN-NEXT:   $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
   ; GCN-NEXT:   $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
   ; GCN-NEXT:   $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
   ; GCN-NEXT:   S_BRANCH %bb.1
-  ; GCN-NEXT: {{  $}}
-  ; GCN-NEXT: bb.2 (machine-block-address-taken, inlineasm-br-indirect-target):
-  ; GCN-NEXT:   S_ENDPGM 0
   bb.0:
     successors: %bb.1
     liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3, $sgpr0
 
   bb.1:
-    successors: %bb.1, %bb.2
+    successors: %bb.3, %bb.2
     liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3, $sgpr0
 
     INLINEASM_BR &"s_cbranch_scc1 ${0:l}", 1 /* sideeffect attdialect */, 13 /* imm */, %bb.2
+    S_BRANCH %bb.3
+
+  bb.2 (machine-block-address-taken, inlineasm-br-indirect-target):
+    S_ENDPGM 0
+
+  ; Nothing can follow the INLINEASM_BR in its block, so the run after the asm
+  ; is on its default edge, in a block of its own, which the pass aligns like
+  ; any other.
+  bb.3:
+    successors: %bb.1
+    liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3, $sgpr0
+
     $sgpr1 = S_MOV_B32 0
     $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
     $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
     $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
     $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
     S_BRANCH %bb.1
-
-  bb.2 (machine-block-address-taken, inlineasm-br-indirect-target):
-    S_ENDPGM 0
 ...
 ---
 name: align_32_max_4_kept_before_run

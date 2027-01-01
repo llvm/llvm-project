@@ -62,6 +62,7 @@ define void @test_no_indirect_targets(ptr %p) {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %a
 ; CHECK-NEXT:    movl %eax, (%rdi)
 ; CHECK-NEXT:    retq
 entry:
@@ -202,6 +203,7 @@ define void @test_indirect_q_output_no_indirect_dests(ptr %p) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    # %eax
 ; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %a
 ; CHECK-NEXT:    movl %eax, (%rdi)
 ; CHECK-NEXT:    retq
 entry:
@@ -373,6 +375,7 @@ define void @test_tied_rm_output_no_indirect_dests(ptr %p, i32 %x) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    # %esi
 ; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %a
 ; CHECK-NEXT:    movl %esi, (%rdi)
 ; CHECK-NEXT:    retq
 entry:
@@ -388,6 +391,7 @@ define void @test_x_output_no_indirect_dests(ptr %p) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    # %eax
 ; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %a
 ; CHECK-NEXT:    movl %eax, (%rdi)
 ; CHECK-NEXT:    retq
 entry:
@@ -429,6 +433,7 @@ define void @test_indirect_flag_output_no_indirect_dests(ptr %p) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    cmpl $0, %eax
 ; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %a
 ; CHECK-NEXT:    sete (%rdi)
 ; CHECK-NEXT:    retq
 entry:

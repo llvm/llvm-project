@@ -277,7 +277,7 @@ public:
   /// A direct output of a callbr's asm, and the registers that its
   /// INLINEASM_BR defines it in (see RegsForValue). Every successor reads the
   /// output from these registers in its 'llvm.callbr.landingpad', since
-  /// nothing may follow the INLINEASM_BR in its block once it's a terminator.
+  /// nothing may follow the INLINEASM_BR in its block.
   struct CallBrOutput {
     TargetLowering::AsmOperandInfo OpInfo;
     SmallVector<Register, 4> Regs;

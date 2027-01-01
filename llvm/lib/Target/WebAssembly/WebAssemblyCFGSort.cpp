@@ -76,7 +76,11 @@ static void maybeUpdateTerminator(MachineBasicBlock *MBB) {
 #ifndef NDEBUG
     AnyBarrier |= Term.isBarrier();
 #endif
-    AllAnalyzable &= Term.isBranch() && !Term.isIndirectBranch();
+    // analyzeBranch() can't describe an INLINEASM_BR, but updateTerminator()
+    // handles one itself, as the asm either falls through to its default
+    // destination or is followed by an unconditional branch to it.
+    AllAnalyzable &= Term.getOpcode() == TargetOpcode::INLINEASM_BR ||
+                     (Term.isBranch() && !Term.isIndirectBranch());
   }
   assert((AnyBarrier || AllAnalyzable) &&
          "analyzeBranch needs to analyze any block with a fallthrough");

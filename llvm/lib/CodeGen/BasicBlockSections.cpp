@@ -275,10 +275,12 @@ updateBranches(MachineFunction &MF,
       continue;
 
     // It might be possible to optimize branches by flipping the branch
-    // condition.
+    // condition. analyzeBranch() can't describe an INLINEASM_BR, but
+    // updateTerminator() handles one itself, removing a branch after the asm
+    // to what is now the layout successor.
     Cond.clear();
     MachineBasicBlock *TBB = nullptr, *FBB = nullptr; // For analyzeBranch.
-    if (TII->analyzeBranch(MBB, TBB, FBB, Cond))
+    if (!MBB.getInlineAsmBr() && TII->analyzeBranch(MBB, TBB, FBB, Cond))
       continue;
     MBB.updateTerminator(FTMBB);
   }

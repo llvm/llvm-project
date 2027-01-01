@@ -30,6 +30,7 @@ add_llvm_unittest(CodeGenTests
   DroppedVariableStatsMIRTest.cpp
   DwarfStringPoolEntryRefTest.cpp
   GCMetadata.cpp
+  InlineAsmBrBranchTest.cpp
   InstrRefLDVTest.cpp
   LiveRegUnitsTest.cpp
   LowLevelTypeTest.cpp

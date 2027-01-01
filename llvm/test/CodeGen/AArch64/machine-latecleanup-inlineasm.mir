@@ -136,7 +136,7 @@ machineFunctionInfo:
 body:             |
   ; CHECK-LABEL: name: zot
   ; CHECK: bb.0.bb:
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.5(0x80000000), %bb.1(0x00000000)
   ; CHECK-NEXT:   liveins: $w4, $x0, $x1, $x2, $x3, $x5, $lr, $x27, $x28, $x25, $x26, $x23, $x24, $x21, $x22, $x19, $x20
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   early-clobber $sp = frame-setup STPXpre killed $fp, killed $lr, $sp, -12 :: (store (s64) into %stack.11), (store (s64) into %stack.10)
@@ -153,8 +153,7 @@ body:             |
   ; CHECK-NEXT:   renamable $x23 = COPY $x1
   ; CHECK-NEXT:   renamable $x24 = COPY $x0
   ; CHECK-NEXT:   INLINEASM_BR &"b $0", sideeffect attdialect, imm, %bb.1
-  ; CHECK-NEXT:   renamable $x8 = MOVi64imm 29273397577910035
-  ; CHECK-NEXT:   B %bb.2
+  ; CHECK-NEXT:   B %bb.5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.bb8 (machine-block-address-taken, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   successors: %bb.2(0x80000000)
@@ -195,8 +194,15 @@ body:             |
   ; CHECK-NEXT:   STRXui $xzr, renamable $x23, 0 :: (store (s64) into %ir.arg1)
   ; CHECK-NEXT:   STRXui renamable $x27, killed renamable $x8, 0 :: (volatile store (s64) into `ptr null`)
   ; CHECK-NEXT:   B %bb.3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.5:
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT:   liveins: $w20, $x19, $x21, $x22, $x23, $x24
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $x8 = MOVi64imm 29273397577910035
+  ; CHECK-NEXT:   B %bb.2
   bb.0.bb:
-    successors: %bb.2(0x80000000), %bb.1(0x00000000)
+    successors: %bb.5(0x80000000), %bb.1(0x00000000)
     liveins: $w4, $x0, $x1, $x2, $x3, $x5, $lr, $x27, $x28, $x25, $x26, $x23, $x24, $x21, $x22, $x19, $x20
 
     early-clobber $sp = frame-setup STPXpre killed $fp, killed $lr, $sp, -12 :: (store (s64) into %stack.11), (store (s64) into %stack.10)
@@ -213,8 +219,7 @@ body:             |
     renamable $x23 = COPY $x1
     renamable $x24 = COPY $x0
     INLINEASM_BR &"b $0", sideeffect attdialect, imm, %bb.1
-    renamable $x8 = MOVi64imm 29273397577910035
-    B %bb.2
+    B %bb.5
 
   bb.1.bb8 (machine-block-address-taken, inlineasm-br-indirect-target):
     successors: %bb.2(0x80000000)
@@ -255,5 +260,14 @@ body:             |
     STRXui $xzr, renamable $x23, 0 :: (store (s64) into %ir.arg1)
     STRXui renamable $x27, killed renamable $x8, 0 :: (volatile store (s64) into `ptr null`)
     B %bb.3
+
+  ; The default edge of the first asm, split so that the constant can be
+  ; materialized on it: nothing can follow the INLINEASM_BR in its block.
+  bb.5:
+    successors: %bb.2(0x80000000)
+    liveins: $w20, $x19, $x21, $x22, $x23, $x24
+
+    renamable $x8 = MOVi64imm 29273397577910035
+    B %bb.2
 
 ...

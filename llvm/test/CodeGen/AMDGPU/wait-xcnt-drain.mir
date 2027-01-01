@@ -459,3 +459,52 @@ body: |
     $vgpr2 = V_LSHLREV_B32_e64 16, $vgpr3, implicit $exec
     S_ENDPGM 0
 ...
+
+---
+# An asm goto's asm is opaque, and it may not branch at all, so it doesn't
+# drain XCNT in either successor.
+name: test_no_drain_inlineasm_br
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  ; GCN-LABEL: name: test_no_drain_inlineasm_br
+  ; GCN: bb.0:
+  ; GCN-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; GCN-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT:   S_SETREG_IMM32_B32 1, 1601, implicit-def $mode, implicit $mode
+  ; GCN-NEXT:   $sgpr64_sgpr65 = S_MOV_B64 0
+  ; GCN-NEXT:   V_NOP_e32 implicit $exec
+  ; GCN-NEXT:   GLOBAL_PREFETCH_B8_SADDR $sgpr64_sgpr65, undef $vgpr0, 0, 8, implicit $exec
+  ; GCN-NEXT:   GLOBAL_STORE_DWORD killed $vgpr0_vgpr1, $vgpr2, 0, 0, implicit $exec
+  ; GCN-NEXT:   INLINEASM_BR &"", sideeffect attdialect, imm, %bb.2
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT: bb.1:
+  ; GCN-NEXT:   liveins: $vgpr3
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT:   S_WAIT_XCNT 0
+  ; GCN-NEXT:   $vgpr2 = V_LSHLREV_B32_e64 16, $vgpr3, implicit $exec
+  ; GCN-NEXT:   S_ENDPGM 0
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT: bb.2 (inlineasm-br-indirect-target):
+  ; GCN-NEXT:   liveins: $vgpr3
+  ; GCN-NEXT: {{  $}}
+  ; GCN-NEXT:   S_WAIT_XCNT 0
+  ; GCN-NEXT:   $vgpr2 = V_LSHLREV_B32_e64 32, $vgpr3, implicit $exec
+  ; GCN-NEXT:   S_ENDPGM 0
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3
+    GLOBAL_STORE_DWORD killed $vgpr0_vgpr1, $vgpr2, 0, 0, implicit $exec
+    INLINEASM_BR &"", sideeffect attdialect, imm, %bb.2
+
+  bb.1:
+    liveins: $vgpr3
+    $vgpr2 = V_LSHLREV_B32_e64 16, $vgpr3, implicit $exec
+    S_ENDPGM 0
+
+  bb.2 (inlineasm-br-indirect-target):
+    liveins: $vgpr3
+    $vgpr2 = V_LSHLREV_B32_e64 32, $vgpr3, implicit $exec
+    S_ENDPGM 0
+...

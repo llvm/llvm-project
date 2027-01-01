@@ -297,3 +297,80 @@ entry:
 }
 
 !2 = !{i32 233}
+
+; The asm reads memory through its "m" operand, so it gets an lfence, as any
+; other inline asm that loads does, even with branch lfences omitted.
+define i32 @test_asm_goto_load(ptr %p) {
+; CHECK-LABEL: test_asm_goto_load:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    lfence
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    jmp .LBB4_2
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %fall
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    retq
+; CHECK-NEXT:  .LBB4_2: # Inline asm indirect target
+; CHECK-NEXT:    # %ind
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    movl $1, %eax
+; CHECK-NEXT:    retq
+;
+; X86-ONE-LFENCE-LABEL: test_asm_goto_load:
+; X86-ONE-LFENCE:       # %bb.0: # %entry
+; X86-ONE-LFENCE-NEXT:    lfence
+; X86-ONE-LFENCE-NEXT:    #APP
+; X86-ONE-LFENCE-NEXT:    movl (%rdi), %eax
+; X86-ONE-LFENCE-NEXT:    jmp .LBB4_2
+; X86-ONE-LFENCE-NEXT:    #NO_APP
+; X86-ONE-LFENCE-NEXT:  # %bb.1: # %fall
+; X86-ONE-LFENCE-NEXT:    xorl %eax, %eax
+; X86-ONE-LFENCE-NEXT:    retq
+; X86-ONE-LFENCE-NEXT:  .LBB4_2: # Inline asm indirect target
+; X86-ONE-LFENCE-NEXT:    # %ind
+; X86-ONE-LFENCE-NEXT:    # Label of block must be emitted
+; X86-ONE-LFENCE-NEXT:    movl $1, %eax
+; X86-ONE-LFENCE-NEXT:    retq
+;
+; X86-OMIT-BR-LABEL: test_asm_goto_load:
+; X86-OMIT-BR:       # %bb.0: # %entry
+; X86-OMIT-BR-NEXT:    lfence
+; X86-OMIT-BR-NEXT:    #APP
+; X86-OMIT-BR-NEXT:    movl (%rdi), %eax
+; X86-OMIT-BR-NEXT:    jmp .LBB4_2
+; X86-OMIT-BR-NEXT:    #NO_APP
+; X86-OMIT-BR-NEXT:  # %bb.1: # %fall
+; X86-OMIT-BR-NEXT:    xorl %eax, %eax
+; X86-OMIT-BR-NEXT:    retq
+; X86-OMIT-BR-NEXT:  .LBB4_2: # Inline asm indirect target
+; X86-OMIT-BR-NEXT:    # %ind
+; X86-OMIT-BR-NEXT:    # Label of block must be emitted
+; X86-OMIT-BR-NEXT:    movl $1, %eax
+; X86-OMIT-BR-NEXT:    retq
+;
+; X86-NON-CONST-LABEL: test_asm_goto_load:
+; X86-NON-CONST:       # %bb.0: # %entry
+; X86-NON-CONST-NEXT:    lfence
+; X86-NON-CONST-NEXT:    #APP
+; X86-NON-CONST-NEXT:    movl (%rdi), %eax
+; X86-NON-CONST-NEXT:    jmp .LBB4_2
+; X86-NON-CONST-NEXT:    #NO_APP
+; X86-NON-CONST-NEXT:  # %bb.1: # %fall
+; X86-NON-CONST-NEXT:    xorl %eax, %eax
+; X86-NON-CONST-NEXT:    retq
+; X86-NON-CONST-NEXT:  .LBB4_2: # Inline asm indirect target
+; X86-NON-CONST-NEXT:    # %ind
+; X86-NON-CONST-NEXT:    # Label of block must be emitted
+; X86-NON-CONST-NEXT:    movl $1, %eax
+; X86-NON-CONST-NEXT:    retq
+entry:
+  callbr void asm sideeffect "movl $0, %eax; jmp ${1:l}", "*m,!i,~{eax}"(ptr elementtype(i32) %p)
+          to label %fall [label %ind]
+
+fall:
+  ret i32 0
+
+ind:
+  ret i32 1
+}
