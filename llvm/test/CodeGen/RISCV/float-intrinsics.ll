@@ -1794,54 +1794,18 @@ define i1 @fpclass(float %x) {
 ;
 ; RV32I-LABEL: fpclass:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    lui a1, 2048
-; RV32I-NEXT:    lui a2, 522240
-; RV32I-NEXT:    slli a3, a0, 1
-; RV32I-NEXT:    addi a1, a1, -1
-; RV32I-NEXT:    srli a4, a3, 1
-; RV32I-NEXT:    srli a0, a0, 31
-; RV32I-NEXT:    addi a5, a4, -1
-; RV32I-NEXT:    sltu a1, a5, a1
-; RV32I-NEXT:    xor a5, a4, a2
-; RV32I-NEXT:    seqz a3, a3
-; RV32I-NEXT:    seqz a5, a5
-; RV32I-NEXT:    or a3, a3, a5
-; RV32I-NEXT:    lui a5, 1046528
-; RV32I-NEXT:    and a1, a1, a0
-; RV32I-NEXT:    add a5, a4, a5
-; RV32I-NEXT:    or a1, a3, a1
-; RV32I-NEXT:    srli a5, a5, 24
-; RV32I-NEXT:    slt a2, a2, a4
-; RV32I-NEXT:    sltiu a3, a5, 127
-; RV32I-NEXT:    or a1, a1, a2
-; RV32I-NEXT:    and a0, a3, a0
-; RV32I-NEXT:    or a0, a1, a0
+; RV32I-NEXT:    lui a1, 522240
+; RV32I-NEXT:    addi a0, a0, -1
+; RV32I-NEXT:    addi a1, a1, -2
+; RV32I-NEXT:    sltu a0, a1, a0
 ; RV32I-NEXT:    ret
 ;
 ; RV64I-LABEL: fpclass:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    lui a1, 2048
-; RV64I-NEXT:    lui a2, 522240
-; RV64I-NEXT:    slli a3, a0, 33
-; RV64I-NEXT:    addi a1, a1, -1
-; RV64I-NEXT:    srli a4, a3, 33
-; RV64I-NEXT:    srliw a0, a0, 31
-; RV64I-NEXT:    addi a5, a4, -1
-; RV64I-NEXT:    sltu a1, a5, a1
-; RV64I-NEXT:    xor a5, a4, a2
-; RV64I-NEXT:    seqz a3, a3
-; RV64I-NEXT:    seqz a5, a5
-; RV64I-NEXT:    or a3, a3, a5
-; RV64I-NEXT:    lui a5, 1046528
-; RV64I-NEXT:    and a1, a1, a0
-; RV64I-NEXT:    add a5, a4, a5
-; RV64I-NEXT:    or a1, a3, a1
-; RV64I-NEXT:    srliw a3, a5, 24
-; RV64I-NEXT:    slt a2, a2, a4
-; RV64I-NEXT:    sltiu a3, a3, 127
-; RV64I-NEXT:    or a1, a1, a2
-; RV64I-NEXT:    and a0, a3, a0
-; RV64I-NEXT:    or a0, a1, a0
+; RV64I-NEXT:    lui a1, 522240
+; RV64I-NEXT:    addiw a0, a0, -1
+; RV64I-NEXT:    addi a1, a1, -2
+; RV64I-NEXT:    sltu a0, a1, a0
 ; RV64I-NEXT:    ret
   %cmp = call i1 @llvm.is.fpclass.f32(float %x, i32 639)
   ret i1 %cmp

@@ -179,6 +179,8 @@ llvm::findSplitPointForStackProtector(MachineBasicBlock *BB,
 }
 
 FPClassTest llvm::invertFPClassTestIfSimpler(FPClassTest Test, bool UseFCmp) {
+  constexpr FPClassTest Pos = fcPosSubnormal | fcPosNormal;
+  constexpr FPClassTest Neg = fcNegSubnormal | fcNegNormal;
   FPClassTest InvertedTest = ~Test;
 
   // Pick the direction with fewer tests
@@ -202,16 +204,31 @@ FPClassTest llvm::invertFPClassTestIfSimpler(FPClassTest Test, bool UseFCmp) {
   case fcFinite:
   case fcPosFinite:
   case fcNegFinite:
-  case fcZero | fcNan:
+  case fcSubnormal | fcNormal:
+  case Pos:
+  case Neg:
+  case Pos | fcPosInf:
+  case Neg | fcNegInf:
   case fcSubnormal | fcZero:
   case fcSubnormal | fcZero | fcNan:
     return InvertedTest;
+  case fcSubnormal | fcNormal | fcInf:
+    // On the integer path, (fcSubnormal | fcNormal | fcInf) is a single range
+    // check unsigned(abs(V) - 1) < inf, whereas its complement (fcZero | fcNan)
+    // is a single unordered fcmp against 0.0 when using FP compares.
+    return UseFCmp ? fcNone : InvertedTest;
+  case fcZero | fcNan:
   case fcInf | fcNan:
   case fcPosInf | fcNan:
   case fcNegInf | fcNan:
-    // If we're trying to use fcmp, we can take advantage of the nan check
-    // behavior of the compare (but this is more instructions in the integer
-    // expansion).
+  case Pos | fcNan:
+  case Neg | fcNan:
+  case fcZero | Pos:
+  case fcZero | Pos | fcNan:
+  case fcZero | Neg:
+  case fcZero | Neg | fcNan:
+    // FP compares can include both signed zeros or both NaNs at no extra
+    // cost. The integer expansion would need separate tests.
     return UseFCmp ? InvertedTest : fcNone;
   default:
     return fcNone;
