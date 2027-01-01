@@ -2,11 +2,10 @@
 // RUN: %libomptarget-run-generic 2>&1 \
 // RUN: | %fcheck-generic
 
-// FIXME: This is currently broken on all GPU targets
+// FIXME: This is currently broken on AMD and NVIDIA GPUs
 // UNSUPPORTED: amdgcn-amd-amdhsa
 // UNSUPPORTED: nvptx64-nvidia-cuda
 // UNSUPPORTED: nvptx64-nvidia-cuda-LTO
-// UNSUPPORTED: intelgpu
 
 #include <stdio.h>
 #include <stdlib.h>
