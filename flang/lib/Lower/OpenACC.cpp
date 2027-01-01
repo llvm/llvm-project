@@ -96,20 +96,21 @@ static constexpr std::int64_t starCst = -1;
 static unsigned routineCounter = 0;
 static constexpr llvm::StringRef accRoutinePrefix = "acc_routine_";
 
+static Fortran::parser::CharBlock
+getOperandSource(const Fortran::parser::AccObject &accObject) {
+  return Fortran::common::visit(
+      Fortran::common::visitors{
+          [](const Fortran::parser::Designator &designator) {
+            return designator.source;
+          },
+          [](const Fortran::parser::Name &name) { return name.source; }},
+      accObject.u);
+}
+
 static mlir::Location
 genOperandLocation(Fortran::lower::AbstractConverter &converter,
                    const Fortran::parser::AccObject &accObject) {
-  mlir::Location loc = converter.genUnknownLocation();
-  Fortran::common::visit(
-      Fortran::common::visitors{
-          [&](const Fortran::parser::Designator &designator) {
-            loc = converter.genLocation(designator.source);
-          },
-          [&](const Fortran::parser::Name &name) {
-            loc = converter.genLocation(name.source);
-          }},
-      accObject.u);
-  return loc;
+  return converter.genLocation(getOperandSource(accObject));
 }
 
 static void addOperands(llvm::SmallVectorImpl<mlir::Value> &operands,
@@ -950,6 +951,9 @@ static void genDataOperandOperations(
 
     bool isPrivate = std::is_same_v<Op, mlir::acc::PrivateOp> ||
                      std::is_same_v<Op, mlir::acc::FirstprivateOp>;
+    if (isPrivate)
+      Fortran::lower::warnAlignmentIgnoredForPrivateCopy(
+          converter, symbol, getOperandSource(accObject));
 
     fir::factory::AddrAndBoundsInfo info =
         Fortran::lower::gatherDataOperandAddrAndBounds<
@@ -1351,6 +1355,8 @@ genReductions(const Fortran::parser::AccObjectListWithReduction &objectList,
     std::stringstream asFortran;
     mlir::Location operandLocation = genOperandLocation(converter, accObject);
     Fortran::semantics::Symbol &symbol = getSymbolFromAccObject(accObject);
+    Fortran::lower::warnAlignmentIgnoredForPrivateCopy(
+        converter, symbol, getOperandSource(accObject));
     Fortran::semantics::MaybeExpr designator = Fortran::common::visit(
         [&](auto &&s) { return ea.Analyze(s); }, accObject.u);
     if (Fortran::semantics::MaybeExpr wholeArray =
@@ -1966,6 +1972,8 @@ static void processDoConcurrentLocalitySpecs(
         const Fortran::semantics::Symbol &sym = name.symbol->GetUltimate();
         mlir::Value symAddr = converter.getSymbolAddress(sym);
         assert(symAddr && "expected symbol to have an address");
+        Fortran::lower::warnAlignmentIgnoredForPrivateCopy(converter, sym,
+                                                           name.source);
 
         mlir::Type reductionTy = fir::unwrapRefType(symAddr.getType());
         if (auto seqTy = mlir::dyn_cast<fir::SequenceType>(reductionTy))
@@ -2005,6 +2013,8 @@ static void processDoConcurrentLocalitySpecs(
             name.symbol->GetUltimate();
         mlir::Value symAddr = converter.getSymbolAddress(ultimateSym);
         assert(symAddr && "expected symbol to have an address");
+        Fortran::lower::warnAlignmentIgnoredForPrivateCopy(
+            converter, ultimateSym, name.source);
 
         llvm::SmallVector<mlir::Value> bounds;
         std::stringstream asFortran;
@@ -2034,6 +2044,8 @@ static void processDoConcurrentLocalitySpecs(
             name.symbol->GetUltimate();
         mlir::Value symAddr = converter.getSymbolAddress(ultimateSym);
         assert(symAddr && "expected symbol to have an address");
+        Fortran::lower::warnAlignmentIgnoredForPrivateCopy(
+            converter, ultimateSym, name.source);
 
         llvm::SmallVector<mlir::Value> bounds;
         std::stringstream asFortran;

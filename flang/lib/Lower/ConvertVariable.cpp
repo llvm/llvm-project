@@ -3815,3 +3815,18 @@ void Fortran::lower::genUnpackArray(
   fir::UnpackArrayOp::create(builder, loc, temp, original, stackAlloc, noCopy,
                              getSafeRepackAttrs(converter));
 }
+
+void Fortran::lower::warnAlignmentIgnoredForPrivateCopy(
+    Fortran::lower::AbstractConverter &converter,
+    const Fortran::semantics::Symbol &sym, Fortran::parser::CharBlock source) {
+  if (!Fortran::semantics::GetAlignment(sym))
+    return;
+  using Fortran::parser::literals::operator""_warn_en_US;
+  converter.getLoweringMessages().Warn(
+      /*isInModuleFile=*/false,
+      converter.getFoldingContext().languageFeatures(),
+      Fortran::common::UsageWarning::IgnoredDirective,
+      source.empty() ? sym.name() : source,
+      "!DIR$ ALIGN is ignored for the private copy of '%s'"_warn_en_US,
+      sym.name());
+}

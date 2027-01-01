@@ -585,6 +585,9 @@ private:
       declareVariantConstructSets_;
   // Tracks the procedures that appear as a base in DECLARE VARIANT.
   std::set<const Symbol *> declareVariantBases_;
+  // The THREADPRIVATE variables that have been warned about because they
+  // have a !DIR$ ALIGN alignment.
+  std::set<const Symbol *> alignedThreadprivateVars_;
 
   int allocateDirectiveLevel_{0};
   parser::CharBlock visitedAtomicSource_;
