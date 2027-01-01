@@ -1,8 +1,11 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -emit-llvm -disable-llvm-passes -o - %s | llvm-cxxfilt | FileCheck %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -DWITH_VALUE=1 -emit-llvm -disable-llvm-passes -o - %s | llvm-cxxfilt | FileCheck %s --check-prefixes=CHECK,CHECK-WITH-VALUE
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -DWITH_VALUE=0 -emit-llvm -disable-llvm-passes -o - %s | llvm-cxxfilt | FileCheck %s
 
 struct A {
   RWBuffer<float> Buf;
+#if WITH_VALUE
   float f;
+#endif
 };
 
 A a[2] : register(u0);
@@ -15,7 +18,7 @@ B b : register(u2);
 
 // CHECK-LABEL: define hidden void @copy_array_base()()
 // CHECK: store ptr @a.1.Buf, ptr
-// CHECK: load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @a, i32 16)
+// CHECK-WITH-VALUE: load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @a, i32 16)
 // CHECK: ret void
 void copy_array_base() {
   A local = ((a))[(1)];
@@ -23,7 +26,7 @@ void copy_array_base() {
 
 // CHECK-LABEL: define hidden void @copy_element()()
 // CHECK: store ptr @a.0.Buf, ptr
-// CHECK: load float, ptr addrspace(2) @a
+// CHECK-WITH-VALUE: load float, ptr addrspace(2) @a
 // CHECK: ret void
 void copy_element() {
   A local = ((a[0]));
@@ -39,7 +42,7 @@ void access_nested_member() {
 
 // CHECK-LABEL: define hidden void @copy_nested_member()()
 // CHECK: store ptr @b.Members.1.Buf, ptr
-// CHECK: load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @b, i32 16)
+// CHECK-WITH-VALUE: load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @b, i32 16)
 // CHECK: ret void
 void copy_nested_member() {
   A local = ((((b).Members)[1]));
