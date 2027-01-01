@@ -253,6 +253,8 @@ private:
   void insertSpillBefore(Register NewVReg, const MachineInstr &Def,
                          MachineBasicBlock &MBB,
                          MachineBasicBlock::iterator SpillBefore);
+  void insertSpillsInSuccessors(Register NewVReg, const MachineInstr &Def,
+                                const LiveInterval &OldLI);
 
   void spillAroundUses(Register Reg);
   void spillAll();
@@ -1668,6 +1670,33 @@ void InlineSpiller::insertSpillBefore(Register NewVReg, const MachineInstr &Def,
     HSpiller.addToMergeableSpills(*Spill, StackSlot, Original);
 }
 
+/// Store \p NewVReg, which the INLINEASM_BR \p Def defines, at the top of each
+/// successor that \p OldLI, the spilled register, is live into. Nothing may
+/// follow a terminator in its block. Such a successor must have no other
+/// predecessor, so that its store sees only this def. InlineAsmPrepare splits
+/// a callbr's other edges in IR. A successor that OldLI isn't live into gets no
+/// store: nothing there reads the slot, and spill hoisting expects the spilled
+/// value to be live at each spill.
+void InlineSpiller::insertSpillsInSuccessors(Register NewVReg,
+                                             const MachineInstr &Def,
+                                             const LiveInterval &OldLI) {
+  for (MachineBasicBlock *Succ : Def.getParent()->successors()) {
+    if (!LIS.isLiveInToMBB(OldLI, Succ))
+      continue;
+
+    assert(Succ->pred_size() == 1 &&
+           "INLINEASM_BR def live into a block with other predecessors");
+    insertSpillBefore(NewVReg, Def, *Succ,
+                      Succ->SkipPHIsLabelsAndDebug(Succ->begin()));
+  }
+
+  // Only branches lie between the def and the stores, so spilling NewVReg
+  // again can't free a register anywhere: like a reload's register, it has to
+  // get one. The spill weight can't tell, since NewVReg crosses the edges into
+  // the successors.
+  LIS.getInterval(NewVReg).markNotSpillable();
+}
+
 /// spillAroundUses - insert spill code around each use of Reg.
 void InlineSpiller::spillAroundUses(Register Reg) {
   LLVM_DEBUG(dbgs() << "spillAroundUses " << printReg(Reg) << '\n');
@@ -1768,9 +1797,15 @@ void InlineSpiller::spillAroundUses(Register Reg) {
     LLVM_DEBUG(dbgs() << "\trewrite: " << Idx << '\t' << *UseMI << '\n');
 
     // FIXME: Use a second vreg if instruction has no tied ops.
-    if (RI.Writes)
-      if (hasLiveDef)
+    if (RI.Writes && hasLiveDef) {
+      // Only an INLINEASM_BR's successors are sure to have no other
+      // predecessor, so the def of any other terminator still asserts.
+      if (UseMI->isTerminator() &&
+          UseMI->getOpcode() == TargetOpcode::INLINEASM_BR)
+        insertSpillsInSuccessors(NewVReg, *UseMI, OldLI);
+      else
         insertSpill(NewVReg, UseMI);
+    }
   }
 }
 
