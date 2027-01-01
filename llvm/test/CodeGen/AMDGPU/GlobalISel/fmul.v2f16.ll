@@ -828,3 +828,78 @@ define <8 x half> @v_fmul_v8f16_fneg_lhs_fneg_rhs(<8 x half> %a, <8 x half> %b) 
   %mul = fmul <8 x half> %neg.a, %neg.b
   ret <8 x half> %mul
 }
+
+define amdgpu_ps void @v_fmul_v2f16_temporal_divergent(<2 x half> inreg %a, i32 %n, <2 x half> %b, ptr addrspace(1) %out) {
+; GFX9-LABEL: v_fmul_v2f16_temporal_divergent:
+; GFX9:       ; %bb.0: ; %entry
+; GFX9-NEXT:    s_mov_b32 s5, 0
+; GFX9-NEXT:    s_mov_b32 s1, 0
+; GFX9-NEXT:    s_mov_b64 s[2:3], 0
+; GFX9-NEXT:  .LBB23_1: ; %loop
+; GFX9-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX9-NEXT:    v_mov_b32_e32 v4, s5
+; GFX9-NEXT:    s_add_i32 s1, s1, 1
+; GFX9-NEXT:    v_pk_mul_f16 v4, v4, s0
+; GFX9-NEXT:    v_cmp_ge_u32_e32 vcc, s1, v0
+; GFX9-NEXT:    s_mov_b32 s4, s5
+; GFX9-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX9-NEXT:    v_readfirstlane_b32 s5, v4
+; GFX9-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX9-NEXT:    s_cbranch_execnz .LBB23_1
+; GFX9-NEXT:  ; %bb.2: ; %exit
+; GFX9-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX9-NEXT:    v_pk_mul_f16 v0, s4, v1
+; GFX9-NEXT:    global_store_dword v[2:3], v0, off
+; GFX9-NEXT:    s_endpgm
+;
+; GFX8-LABEL: v_fmul_v2f16_temporal_divergent:
+; GFX8:       ; %bb.0: ; %entry
+; GFX8-NEXT:    s_bfe_u32 s2, 0, 0x100000
+; GFX8-NEXT:    s_lshl_b32 s3, s2, 16
+; GFX8-NEXT:    s_mov_b32 s1, 0
+; GFX8-NEXT:    s_or_b32 s5, s2, s3
+; GFX8-NEXT:    s_mov_b64 s[2:3], 0
+; GFX8-NEXT:    s_lshr_b32 s4, s0, 16
+; GFX8-NEXT:  .LBB23_1: ; %loop
+; GFX8-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX8-NEXT:    v_mov_b32_e32 v4, s5
+; GFX8-NEXT:    s_lshr_b32 s5, s5, 16
+; GFX8-NEXT:    v_mul_f16_e32 v5, s0, v4
+; GFX8-NEXT:    v_readfirstlane_b32 s6, v5
+; GFX8-NEXT:    v_mov_b32_e32 v5, s5
+; GFX8-NEXT:    v_mul_f16_e32 v5, s4, v5
+; GFX8-NEXT:    v_readfirstlane_b32 s5, v5
+; GFX8-NEXT:    s_bfe_u32 s5, s5, 0x100000
+; GFX8-NEXT:    s_add_i32 s1, s1, 1
+; GFX8-NEXT:    s_bfe_u32 s6, s6, 0x100000
+; GFX8-NEXT:    s_lshl_b32 s5, s5, 16
+; GFX8-NEXT:    v_cmp_ge_u32_e32 vcc, s1, v0
+; GFX8-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX8-NEXT:    s_or_b32 s5, s6, s5
+; GFX8-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX8-NEXT:    s_cbranch_execnz .LBB23_1
+; GFX8-NEXT:  ; %bb.2: ; %exit
+; GFX8-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX8-NEXT:    v_mul_f16_e32 v0, v4, v1
+; GFX8-NEXT:    v_mul_f16_sdwa v1, v4, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_1 src1_sel:WORD_1
+; GFX8-NEXT:    v_mov_b32_e32 v4, 16
+; GFX8-NEXT:    v_lshlrev_b32_sdwa v1, v4, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
+; GFX8-NEXT:    v_or_b32_sdwa v0, v0, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; GFX8-NEXT:    flat_store_dword v[2:3], v0
+; GFX8-NEXT:    s_endpgm
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %sum = phi <2 x half> [ zeroinitializer, %entry ], [ %sum.next, %loop ]
+  %sum.next = fmul <2 x half> %sum, %a
+  %i.next = add i32 %i, 1
+  %done = icmp uge i32 %i.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  %res = fmul <2 x half> %sum, %b
+  store <2 x half> %res, ptr addrspace(1) %out
+  ret void
+}
