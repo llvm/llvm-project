@@ -189,19 +189,20 @@ void NativeProcessNetBSD::MonitorSIGSTOP(lldb::pid_t pid) {
   const auto siginfo_err =
       PtraceWrapper(PT_GET_SIGINFO, pid, &info, sizeof(info));
 
-  // Get details on the signal raised.
-  if (siginfo_err.Success()) {
-    // Handle SIGSTOP from LLGS (LLDB GDB Server)
-    if (info.psi_siginfo.si_code == SI_USER &&
-        info.psi_siginfo.si_pid == ::getpid()) {
-      /* Stop Tracking all Threads attached to Process */
-      for (const auto &thread : m_threads) {
-        static_cast<NativeThreadNetBSD &>(*thread).SetStoppedBySignal(
-            SIGSTOP, &info.psi_siginfo);
-      }
+  // Handle SIGSTOP from LLGS (LLDB GDB Server)
+  if (siginfo_err.Success() && info.psi_siginfo.si_code == SI_USER &&
+      info.psi_siginfo.si_pid == ::getpid()) {
+    /* Stop Tracking all Threads attached to Process */
+    for (const auto &thread : m_threads) {
+      static_cast<NativeThreadNetBSD &>(*thread).SetStoppedBySignal(
+          SIGSTOP, &info.psi_siginfo);
     }
     SetState(StateType::eStateStopped, true);
+    return;
   }
+
+  // Report any other SIGSTOP like any other signal.
+  MonitorSignal(pid, SIGSTOP);
 }
 
 void NativeProcessNetBSD::MonitorSIGTRAP(lldb::pid_t pid) {
