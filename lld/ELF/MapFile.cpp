@@ -36,7 +36,7 @@ using namespace llvm::object;
 using namespace lld;
 using namespace lld::elf;
 
-using SymbolMapTy = DenseMap<const SectionBase *,
+using SymbolMapTy = DenseMap<const InputSection *,
                              SmallVector<std::pair<Defined *, uint64_t>, 0>>;
 
 static constexpr char indent8[] = "        ";          // 8 spaces
@@ -97,7 +97,7 @@ getSymbolStrings(Ctx &ctx, ArrayRef<Defined *> syms) {
     raw_string_ostream os(strs[i]);
     OutputSection *osec = syms[i]->getOutputSection();
     uint64_t vma = syms[i]->getVA(ctx);
-    uint64_t lma = osec ? osec->getLMA() + vma - osec->getVA(0) : 0;
+    uint64_t lma = osec ? osec->getLMA() + vma - osec->addr : 0;
     writeHeader(ctx, os, vma, lma, syms[i]->getSize(), 1);
     os << indent16 << toStr(ctx, *syms[i]);
   });
@@ -115,34 +115,40 @@ getSymbolStrings(Ctx &ctx, ArrayRef<Defined *> syms) {
 // both in input file and output file. Such pieces are squashed before
 // being displayed to make output compact.
 static void printEhFrame(Ctx &ctx, raw_ostream &os, const EhFrameSection *sec) {
-  std::vector<EhSectionPiece> pieces;
-
-  auto add = [&](const EhSectionPiece &p) {
+  struct Piece {
+    const EhInputSection *sec;
+    uint64_t inputOff, outputOff, size;
+  };
+  SmallVector<Piece, 0> pieces;
+  auto add = [&](const EhInputSection *s, const EhSectionPiece &p) {
+    if (p.outputOff == -1)
+      return;
     // If P is adjacent to Last, squash the two.
     if (!pieces.empty()) {
-      EhSectionPiece &last = pieces.back();
-      if (last.sec == p.sec && last.inputOff + last.size == p.inputOff &&
-          last.outputOff + last.size == (unsigned)p.outputOff) {
+      Piece &last = pieces.back();
+      if (last.sec == s && last.inputOff + last.size == p.inputOff &&
+          last.outputOff + last.size == uint64_t(p.outputOff)) {
         last.size += p.size;
         return;
       }
     }
-    pieces.push_back(p);
+    pieces.push_back({s, p.inputOff, uint64_t(p.outputOff), p.size});
   };
 
-  // Gather section pieces.
-  for (const CieRecord *rec : sec->getCieRecords()) {
-    add(*rec->cie);
-    for (const EhSectionPiece *fde : rec->fdes)
-      add(*fde);
-  }
+  // Gather section pieces in output order.
+  for (const EhInputSection *s : sec->sections)
+    for (const EhSectionPiece &cie : s->cies)
+      add(s, cie);
+  for (const EhInputSection *s : sec->sections)
+    for (const EhSectionPiece &fde : s->fdes)
+      add(s, fde);
 
   // Print out section pieces.
   const OutputSection *osec = sec->getOutputSection();
-  for (EhSectionPiece &p : pieces) {
+  for (const Piece &p : pieces) {
     writeHeader(ctx, os, osec->addr + p.outputOff, osec->getLMA() + p.outputOff,
                 p.size, 1);
-    os << indent8 << toStr(ctx, p.sec->file) << ":(" << p.sec->name << "+0x"
+    os << indent8 << toStr(ctx, p.sec->file) << ":(" << p.sec->name() << "+0x"
        << Twine::utohexstr(p.inputOff) + ")\n";
   }
 }
@@ -163,7 +169,7 @@ static void writeMapFile(Ctx &ctx, raw_fd_ostream &os) {
     if (auto *assign = dyn_cast<SymbolAssignment>(cmd)) {
       if (assign->provide && !assign->sym)
         continue;
-      uint64_t lma = osec ? osec->getLMA() + assign->addr - osec->getVA(0) : 0;
+      uint64_t lma = osec ? osec->getLMA() + assign->addr - osec->addr : 0;
       writeHeader(ctx, os, assign->addr, lma, assign->size, 1);
       os << assign->commandString << '\n';
       continue;
@@ -186,7 +192,7 @@ static void writeMapFile(Ctx &ctx, raw_fd_ostream &os) {
           }
 
           writeHeader(ctx, os, isec->getVA(), osec->getLMA() + isec->outSecOff,
-                      isec->getSize(), isec->addralign);
+                      isec->getSize(), isec->addralign());
           os << indent8 << toStr(ctx, isec) << '\n';
           for (Symbol *sym : llvm::make_first_range(sectionSyms[isec]))
             os << symStr[sym] << '\n';
@@ -205,8 +211,8 @@ static void writeMapFile(Ctx &ctx, raw_fd_ostream &os) {
         if (assign->provide && !assign->sym)
           continue;
         writeHeader(ctx, os, assign->addr,
-                    osec->getLMA() + assign->addr - osec->getVA(0),
-                    assign->size, 1);
+                    osec->getLMA() + assign->addr - osec->addr, assign->size,
+                    1);
         os << indent8 << assign->commandString << '\n';
         continue;
       }

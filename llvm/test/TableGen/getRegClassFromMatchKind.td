@@ -1,8 +1,8 @@
-// RUN: llvm-tblgen -gen-asm-matcher -I %p/../../include %s | FileCheck %s --check-prefixes=CHECK,UNIQUE
-// RUN: llvm-tblgen -gen-register-info -I %p/../../include %s -o %t.inc
+// RUN: llvm-tblgen -gen-asm-matcher -I %llvm_include %s | FileCheck %s --check-prefixes=CHECK,UNIQUE
+// RUN: llvm-tblgen -gen-register-info -I %llvm_include %s -o %t.inc
 // RUN: FileCheck %s --check-prefix=REGINFO-ENUM --input-file=%tEnums.inc
 // RUN: FileCheck %s --check-prefix=REGINFO-DESC --input-file=%tMCDesc.inc
-// RUN: llvm-tblgen -gen-asm-matcher -I %p/../../include %s -DAMBIGUOUS | FileCheck %s --check-prefixes=CHECK
+// RUN: llvm-tblgen -gen-asm-matcher -I %llvm_include %s -DAMBIGUOUS | FileCheck %s --check-prefixes=CHECK
 
 /// This test verifies that TableGen's AsmMatcherEmitter correctly generates
 /// the target-independent `getRegClassFromMatchKind` mapping function.
@@ -164,7 +164,7 @@ def qux2 : Instruction {
 // REGINFO-ENUM-EMPTY:
 // REGINFO-ENUM-NEXT: };
 
-// REGINFO-DESC: extern const MCRegisterClassStorage<3, 4, 3, 3, 1, 0> ArchMCRegisterClassStorage = {
+// REGINFO-DESC: inline constexpr MCRegisterClassStorage<3, 4, 3, 3, 0, 1, 0> ArchMCRegisterClassStorage = {
 // REGINFO-DESC:   Arch::RegClassRegClassID,
 // REGINFO-DESC:   Arch::RegClass2RegClassID,
 // REGINFO-DESC:   Arch::RegClass3RegClassID,

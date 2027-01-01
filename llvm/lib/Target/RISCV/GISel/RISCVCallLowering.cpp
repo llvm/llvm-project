@@ -37,12 +37,12 @@ struct RISCVOutgoingValueHandler : public CallLowering::OutgoingValueHandler {
                            ISD::ArgFlagsTy Flags) override {
     MachineFunction &MF = MIRBuilder.getMF();
     LLT p0 = LLT::pointer(0, Subtarget.getXLen());
-    LLT sXLen = LLT::scalar(Subtarget.getXLen());
+    LLT iXLen = LLT::integer(Subtarget.getXLen());
 
     if (!SPReg)
       SPReg = MIRBuilder.buildCopy(p0, Register(RISCV::X2)).getReg(0);
 
-    auto OffsetReg = MIRBuilder.buildConstant(sXLen, Offset);
+    auto OffsetReg = MIRBuilder.buildConstant(iXLen, Offset);
 
     auto AddrReg = MIRBuilder.buildPtrAdd(p0, SPReg, OffsetReg);
 
@@ -69,6 +69,12 @@ struct RISCVOutgoingValueHandler : public CallLowering::OutgoingValueHandler {
                         const CCValAssign &VA,
                         ISD::ArgFlagsTy Flags = {}) override {
     Register ExtReg = extendRegister(ValVReg, VA);
+    // Floating point values passed in GPRs must be bitcast to integer.
+    // FIXME: Should this be in extendRegister?
+    LLT ExtTy = MRI.getType(ExtReg);
+    if (ExtTy.isFloat() && LLT(VA.getLocVT()).isInteger())
+      ExtReg =
+          MIRBuilder.buildBitcast(ExtTy.changeToInteger(), ExtReg).getReg(0);
     MIRBuilder.buildCopy(PhysReg, ExtReg);
     MIB.addUse(PhysReg, RegState::Implicit);
   }
@@ -88,8 +94,13 @@ struct RISCVOutgoingValueHandler : public CallLowering::OutgoingValueHandler {
       std::function<void()> AssignFunc;
       if (NarrowValWideLoc) {
         AssignFunc = [=]() {
-          auto Trunc = MIRBuilder.buildAnyExt(LLT(VA.getLocVT()), Arg.Regs[0]);
-          MIRBuilder.buildCopy(PhysReg, Trunc);
+          Register Src = Arg.Regs[0];
+          LLT SrcTy = MRI.getType(Src);
+          if (SrcTy.isFloat())
+            Src =
+                MIRBuilder.buildBitcast(SrcTy.changeToInteger(), Src).getReg(0);
+          auto Ext = MIRBuilder.buildAnyExt(LLT(VA.getLocVT()), Src);
+          MIRBuilder.buildCopy(PhysReg, Ext);
           MIB.addUse(PhysReg, RegState::Implicit);
         };
       } else if (FixedLenVecInScalableVec) {
@@ -125,8 +136,8 @@ struct RISCVOutgoingValueHandler : public CallLowering::OutgoingValueHandler {
            VA.getValVT() == MVT::f64 && VAHi.getValVT() == MVT::f64 &&
            "unexpected custom value");
 
-    Register NewRegs[] = {MRI.createGenericVirtualRegister(LLT::scalar(32)),
-                          MRI.createGenericVirtualRegister(LLT::scalar(32))};
+    Register NewRegs[] = {MRI.createGenericVirtualRegister(LLT::integer(32)),
+                          MRI.createGenericVirtualRegister(LLT::integer(32))};
     MIRBuilder.buildUnmerge(NewRegs, Arg.Regs[0]);
 
     if (VAHi.isMemLoc()) {
@@ -213,9 +224,16 @@ struct RISCVIncomingValueHandler : public CallLowering::IncomingValueHandler {
       LLT LocTy(VA.getLocVT());
       auto Copy = MIRBuilder.buildCopy(LocTy, PhysReg);
 
-      if (NarrowValWideLoc)
-        MIRBuilder.buildTrunc(Arg.Regs[0], Copy.getReg(0));
-      else if (FixedLenVecInScalableVec)
+      if (NarrowValWideLoc) {
+        LLT ValTy = MRI.getType(Arg.Regs[0]);
+        if (ValTy.isFloat()) {
+          auto Trunc =
+              MIRBuilder.buildTrunc(ValTy.changeToInteger(), Copy.getReg(0));
+          MIRBuilder.buildBitcast(Arg.Regs[0], Trunc);
+        } else {
+          MIRBuilder.buildTrunc(Arg.Regs[0], Copy.getReg(0));
+        }
+      } else if (FixedLenVecInScalableVec)
         MIRBuilder.buildExtractSubvector(Arg.Regs[0], Copy.getReg(0), 0);
       else
         llvm_unreachable(
@@ -235,8 +253,8 @@ struct RISCVIncomingValueHandler : public CallLowering::IncomingValueHandler {
            VA.getValVT() == MVT::f64 && VAHi.getValVT() == MVT::f64 &&
            "unexpected custom value");
 
-    Register NewRegs[] = {MRI.createGenericVirtualRegister(LLT::scalar(32)),
-                          MRI.createGenericVirtualRegister(LLT::scalar(32))};
+    Register NewRegs[] = {MRI.createGenericVirtualRegister(LLT::integer(32)),
+                          MRI.createGenericVirtualRegister(LLT::integer(32))};
 
     if (VAHi.isMemLoc()) {
       LLT MemTy(VAHi.getLocVT());
@@ -323,6 +341,8 @@ static bool isSupportedArgumentType(Type *T, const RISCVSubtarget &Subtarget,
     return true;
   if (T->isHalfTy() || T->isFloatTy() || T->isDoubleTy() || T->isFP128Ty())
     return true;
+  if (T->isBFloatTy() && Subtarget.hasStdExtZfbfmin())
+    return true;
   if (T->isPointerTy())
     return true;
   if (T->isArrayTy())
@@ -403,6 +423,12 @@ bool RISCVCallLowering::lowerReturn(MachineIRBuilder &MIRBuilder,
         !handleAssignments(Handler, SplitRetInfos, CCInfo, RetLocs, MIRBuilder))
       return false;
 
+    // A preserve_mostcc function does not preserve its return registers, as
+    // restoring them in the epilogue would clobber the return value.
+    if (CC == CallingConv::PreserveMost)
+      for (CCValAssign &VA : RetLocs)
+        MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+
     if (any_of(RetLocs, [](CCValAssign &VA) {
           return VA.getLocVT().isScalableVector();
         }))
@@ -463,17 +489,17 @@ void RISCVCallLowering::saveVarArgRegisters(
 
     const LLT p0 = LLT::pointer(MF.getDataLayout().getAllocaAddrSpace(),
                                 Subtarget.getXLen());
-    const LLT sXLen = LLT::scalar(Subtarget.getXLen());
+    const LLT iXLen = LLT::integer(Subtarget.getXLen());
 
     auto FIN = MIRBuilder.buildFrameIndex(p0, FI);
     auto Offset = MIRBuilder.buildConstant(
-        MRI.createGenericVirtualRegister(sXLen), XLenInBytes);
+        MRI.createGenericVirtualRegister(iXLen), XLenInBytes);
 
     // Copy the integer registers that may have been used for passing varargs
     // to the vararg save area.
     const MVT XLenVT = Subtarget.getXLenVT();
     for (unsigned I = Idx; I < ArgRegs.size(); ++I) {
-      const Register VReg = MRI.createGenericVirtualRegister(sXLen);
+      const Register VReg = MRI.createGenericVirtualRegister(iXLen);
       Handler.assignValueToReg(
           VReg, ArgRegs[I],
           CCValAssign::getReg(I + MF.getFunction().getNumOperands(), XLenVT,
@@ -590,6 +616,12 @@ bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
 
   const RISCVSubtarget &Subtarget =
       MIRBuilder.getMF().getSubtarget<RISCVSubtarget>();
+
+  if (Info.Callee.isGlobal())
+    checkRISCVStateCall(MF.getFunction(), Info.Callee.getGlobal());
+  else if (Info.Callee.isSymbol())
+    checkRISCVStateCall(MF.getFunction(), Info.Callee.getSymbolName());
+
   for (auto &AInfo : Info.OrigArgs) {
     if (!isSupportedArgumentType(AInfo.Ty, Subtarget))
       return false;
@@ -624,8 +656,28 @@ bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
           .buildInstrNoInsert(Info.Callee.isReg() ? RISCV::PseudoCALLIndirect
                                                   : RISCV::PseudoCALL)
           .add(Info.Callee);
+  if (Info.NoMerge)
+    Call.setMIFlag(MachineInstr::MIFlag::NoMerge);
+  if (Info.CFIType)
+    Call->setCFIType(MF, Info.CFIType->getZExtValue());
   const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
-  Call.addRegMask(TRI->getCallPreservedMask(MF, Info.CallConv));
+  const uint32_t *Mask = TRI->getCallPreservedMask(MF, Info.CallConv);
+  // A preserve_mostcc callee does not preserve its return registers.
+  if (CC == CallingConv::PreserveMost && Info.CanLowerReturn &&
+      !Info.OrigRet.Ty->isVoidTy()) {
+    SmallVector<ArgInfo, 4> SplitRetInfos;
+    SmallVector<CCValAssign, 16> RetLocs;
+    CCState RetCCInfo(CC, Info.IsVarArg, MF, RetLocs,
+                      MF.getFunction().getContext());
+    IncomingValueAssigner RetAssigner(RetCC_RISCV);
+    splitToValueTypes(Info.OrigRet, SplitRetInfos, DL, CC);
+    if (!determineAssignments(RetAssigner, SplitRetInfos, RetCCInfo))
+      return false;
+
+    if (!RetLocs.empty())
+      Mask = getPreserveMostCallPreservedMask(MF, RetLocs);
+  }
+  Call.addRegMask(Mask).setOperandDead(2); // $x1 (ra)
 
   OutgoingValueAssigner ArgAssigner(CC_RISCV);
   RISCVOutgoingValueHandler ArgHandler(MIRBuilder, MF.getRegInfo(), Call);

@@ -21,6 +21,7 @@
 #include "flang/Runtime/io-api.h"
 #include "flang/Runtime/iostat-consts.h"
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -347,13 +348,29 @@ cleanup:
 #endif
 
 // CHDIR(DIR)
-int RTNAME(Chdir)(const char *name) {
+int RTNAME(Chdir)(const char *name, std::int64_t nameLength,
+    const char *sourceFile, int line) {
+  if (!name || nameLength < 0) {
+    return EINVAL;
+  }
+
+  Terminator terminator{sourceFile, line};
+  auto pathLength{TrimTrailingSpaces(name, nameLength)};
+  auto path{SaveDefaultCharacter(name, pathLength, terminator)};
+
+  int status{0};
+
 // chdir alias seems to be deprecated on Windows.
 #ifndef _WIN32
-  return chdir(name);
+  if (chdir(path.get()) != 0) {
+    status = errno;
+  }
 #else
-  return _chdir(name);
+  if (_chdir(path.get()) != 0) {
+    status = errno;
+  }
 #endif
+  return status;
 }
 
 int FORTRAN_PROCEDURE_NAME(hostnm)(char *hn, int length) {
@@ -505,8 +522,8 @@ int RTNAME(Irand)(int *i) {
 // RAND(I)
 float RTNAME(Rand)(int *i, const char *sourceFile, int line) {
   unsigned mask = 0;
-  constexpr int radix = std::numeric_limits<float>::radix;
-  constexpr int digits = std::numeric_limits<float>::digits;
+  constexpr int radix = common::numeric_limits<float>::radix;
+  constexpr int digits = common::numeric_limits<float>::digits;
   if constexpr (radix == 2) {
     mask = ~(unsigned)0u << (32 - digits + 1);
   } else {

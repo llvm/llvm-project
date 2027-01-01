@@ -13,12 +13,14 @@ add_flangrt_unittest(RuntimeTests
   Assign.cpp
   BufferTest.cpp
   CharacterTest.cpp
+  ChdirTest.cpp
   ChildIO.cpp
   CommandTest.cpp
   Complex.cpp
   CrashHandlerFixture.cpp
   Derived.cpp
   Descriptor.cpp
+  EnvironmentTest.cpp
   Exceptions.cpp
   ExternalIOTest.cpp
   Format.cpp

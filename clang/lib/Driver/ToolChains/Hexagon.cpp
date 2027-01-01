@@ -14,8 +14,8 @@
 #include "clang/Driver/MultilibBuilder.h"
 #include "clang/Driver/SanitizerArgs.h"
 #include "clang/Options/Options.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Option/ArgList.h"
-#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
 
@@ -188,6 +188,16 @@ void hexagon::getHexagonTargetFeatures(const Driver &D,
 
   handleHVXTargetFeatures(D, Args, Features, Cpu, HasHVX);
 
+  // HLX is available on v85 and later.
+  if (Arg *A = Args.getLastArg(options::OPT_mhexagon_hlx,
+                               options::OPT_mno_hexagon_hlx)) {
+    unsigned CpuVer = 0;
+    // getAsInteger returns 'true' on error.
+    if (Cpu.substr(1).getAsInteger(10, CpuVer) || CpuVer < 85)
+      D.Diag(diag::err_drv_unsupported_opt_for_target)
+          << A->getSpelling() << Cpu;
+  }
+
   if (HexagonToolChain::isAutoHVXEnabled(Args) && !HasHVX)
     D.Diag(diag::warn_drv_needs_hvx) << "auto-vectorization";
 }
@@ -231,11 +241,19 @@ void hexagon::Assembler::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-fsyntax-only");
   }
 
-  if (Arg *A = Args.getLastArg(options::OPT_mhexagon_hvx_ieee_fp,
-                               options::OPT_mno_hexagon_hvx_ieee_fp)) {
-    if (A->getOption().matches(options::OPT_mhexagon_hvx_ieee_fp))
-      CmdArgs.push_back("-mhvx-ieee-fp");
-  }
+  // Forward the target features (e.g. HVX, HVX length, HVX qfloat/ieee-fp) to
+  // the external assembler so that its behavior matches the integrated
+  // assembler. getHexagonTargetFeatures() computes the same feature list that
+  // the compiler and integrated assembler use, and llvm-mc consumes it via
+  // -mattr=.
+  std::vector<StringRef> Features;
+  hexagon::getHexagonTargetFeatures(D, HTC.getTriple(), Args, Features);
+  // Keep only the last selection for each feature, matching Clang's target
+  // feature emission instead of forwarding redundant entries to llvm-mc.
+  auto UnifiedFeatures = unifyTargetFeatures(Features);
+  if (!UnifiedFeatures.empty())
+    CmdArgs.push_back(
+        Args.MakeArgString("-mattr=" + llvm::join(UnifiedFeatures, ",")));
 
   if (auto G = toolchains::HexagonToolChain::getSmallDataThreshold(Args)) {
     CmdArgs.push_back(Args.MakeArgString("-gpsize=" + Twine(*G)));
@@ -302,7 +320,9 @@ constructHexagonLinkArgs(Compilation &C, const JobAction &JA,
   bool IncDefLibs = !Args.hasArg(options::OPT_nodefaultlibs);
   bool UseLLD = false;
   const char *Exec = Args.MakeArgString(HTC.GetLinkerPath(&UseLLD));
-  UseLLD = UseLLD || llvm::sys::path::filename(Exec).ends_with("ld.lld") ||
+  StringRef LinkerName = llvm::sys::path::filename(Exec);
+  UseLLD = UseLLD || LinkerName.starts_with("ld.lld") ||
+           LinkerName.ends_with("ld.lld") ||
            llvm::sys::path::stem(Exec).ends_with("ld.lld");
   bool UseShared = IsShared && !IsStatic;
   StringRef CpuVer = toolchains::HexagonToolChain::GetTargetCPUVersion(Args);
@@ -405,6 +425,11 @@ constructHexagonLinkArgs(Compilation &C, const JobAction &JA,
 
       if (!Args.hasArg(options::OPT_nolibc))
         CmdArgs.push_back("-lc");
+      // TODO: Linux (musl) ignores --rtlib and links
+      // -lclang_rt.builtins-hexagon, which does not match the packaged
+      // libclang_rt.builtins.a in <resource-dir>/lib/hexagon/<variant>. Use the
+      // same runtime selection and name as the other Hexagon targets, and
+      // update hexagon-toolchain-linux.c.
       CmdArgs.push_back("-lclang_rt.builtins-hexagon");
     }
     if (D.CCCIsCXX()) {
@@ -518,14 +543,7 @@ constructHexagonLinkArgs(Compilation &C, const JobAction &JA,
       if (!Args.hasArg(options::OPT_nolibc))
         CmdArgs.push_back("-lc");
     }
-    if (HTC.GetCStdlibType(Args) == ToolChain::CST_Picolibc) {
-      if (HTC.GetRuntimeLibType(Args) == ToolChain::RLT_CompilerRT)
-        CmdArgs.push_back("-lclang_rt.builtins");
-      else
-        CmdArgs.push_back("-lgcc");
-    } else {
-      CmdArgs.push_back("-lgcc");
-    }
+    tools::AddRunTimeLibs(HTC, D, CmdArgs, Args);
 
     CmdArgs.push_back("--end-group");
   }
@@ -678,6 +696,26 @@ std::string HexagonToolChain::getCompilerRTPath() const {
   return std::string(Dir);
 }
 
+// <cpu>[-G0][-pic], the directory name for the packaged Hexagon builtins.
+std::string HexagonToolChain::getHexagonLibraryVariant(const ArgList &Args) {
+  // Assume G0 with -shared.
+  bool HasG0 = Args.hasArg(options::OPT_shared);
+  if (auto G = getSmallDataThreshold(Args))
+    HasG0 = *G == 0;
+
+  // -shared also implies -pic.
+  bool HasPICOrShared =
+      Args.hasArg(options::OPT_fpic, options::OPT_fPIC, options::OPT_shared);
+  // Base case (no G0/pic): v68. G0: v68-G0, plus -pic if PIC or shared.
+  std::string Variant = GetTargetCPUVersion(Args).str();
+  if (HasG0) {
+    Variant += "-G0";
+    if (HasPICOrShared)
+      Variant += "-pic";
+  }
+  return Variant;
+}
+
 void HexagonToolChain::getHexagonLibraryPaths(const ArgList &Args,
       ToolChain::path_list &LibPaths) const {
   const Driver &D = getDriver();
@@ -707,22 +745,14 @@ void HexagonToolChain::getHexagonLibraryPaths(const ArgList &Args,
 
   bool IsPicolibc = GetCStdlibType(Args) == ToolChain::CST_Picolibc;
   const std::string CpuVer = GetTargetCPUVersion(Args).str();
+  const std::string LibraryVariant = getHexagonLibraryVariant(Args);
+
   for (auto &Dir : RootDirs) {
     std::string LibDir = Dir + "/lib";
     std::string LibDirCpu = LibDir + '/' + CpuVer;
     if (IsPicolibc) {
       // Flat layout: push only the single most-specific variant dir, then lib.
-      // Base case (no G0/pic): lib/v68, lib.
-      // -shared also implies -pic for Picolibc library search paths.
-      bool HasPICOrShared = HasPIC || Args.hasArg(options::OPT_shared);
-      if (HasG0) {
-        std::string Variant = CpuVer + "-G0";
-        if (HasPICOrShared)
-          Variant += "-pic";
-        LibPaths.push_back(LibDir + "/" + Variant);
-      } else {
-        LibPaths.push_back(LibDirCpu);
-      }
+      LibPaths.push_back(LibDir + "/" + LibraryVariant);
     } else {
       // Nested layout (non-Picolibc): lib/v68/G0/pic, lib/v68/G0
       if (HasG0) {
@@ -746,6 +776,15 @@ HexagonToolChain::HexagonToolChain(const Driver &D, const llvm::Triple &Triple,
   // support 'linux' we'll need to fix this up
   LibPaths.clear();
   getHexagonLibraryPaths(Args, LibPaths);
+
+  // Packaged builtins live in <resource-dir>/lib/hexagon/<variant>. Like
+  // BareMetal's multilib directories, this is a runtime library path, so
+  // getCompilerRT finds libclang_rt.builtins.a there.
+  SmallString<128> RuntimeLibDir(D.ResourceDir);
+  llvm::sys::path::append(RuntimeLibDir, "lib", "hexagon",
+                          getHexagonLibraryVariant(Args));
+  getLibraryPaths().insert(getLibraryPaths().begin(),
+                           std::string(RuntimeLibDir));
 
   if (getTriple().isMusl()) {
     Multilibs.push_back(Multilib());
@@ -802,7 +841,9 @@ void HexagonToolChain::AddCXXStdlibLibArgs(const ArgList &Args,
     if (Args.hasArg(options::OPT_fexperimental_library))
       CmdArgs.push_back("-lc++experimental");
     CmdArgs.push_back("-lc++abi");
-    if (UNW != ToolChain::UNW_None)
+    // Bare-metal links get the unwinder from AddRunTimeLibs, inside the link
+    // group, so only Linux adds it here.
+    if (UNW != ToolChain::UNW_None && getTriple().isOSLinux())
       CmdArgs.push_back("-lunwind");
     break;
 
@@ -917,6 +958,20 @@ void HexagonToolChain::addClangTargetOptions(const ArgList &DriverArgs,
     CC1Args.push_back("-mllvm");
     CC1Args.push_back("-hexagon-autohvx");
   }
+
+  if (Arg *A = DriverArgs.getLastArg(options::OPT_fhlx_vector_stack_limit_EQ)) {
+    unsigned Limit;
+    if (!DriverArgs.hasFlag(options::OPT_mhexagon_hlx,
+                            options::OPT_mno_hexagon_hlx, false)) {
+      getDriver().Diag(diag::err_drv_needs_hlx) << A->getSpelling();
+    } else if (StringRef(A->getValue()).getAsInteger(10, Limit)) {
+      getDriver().Diag(diag::err_drv_invalid_value)
+          << A->getAsString(DriverArgs) << A->getValue();
+    } else {
+      CC1Args.push_back(
+          DriverArgs.MakeArgString("-fhlx-vector-stack-limit=" + Twine(Limit)));
+    }
+  }
 }
 
 void HexagonToolChain::AddClangSystemIncludeArgs(const ArgList &DriverArgs,
@@ -971,6 +1026,9 @@ HexagonToolChain::GetRuntimeLibType(const ArgList &Args) const {
       return ToolChain::GetRuntimeLibType(Args);
     return ToolChain::RLT_CompilerRT;
   }
+  // Bare-metal links default to libgcc whatever CLANG_DEFAULT_RTLIB says.
+  if (!getTriple().isOSLinux() && !Args.getLastArg(options::OPT_rtlib_EQ))
+    return ToolChain::RLT_Libgcc;
   return ToolChain::GetRuntimeLibType(Args);
 }
 
@@ -981,6 +1039,10 @@ HexagonToolChain::GetUnwindLibType(const ArgList &Args) const {
       return ToolChain::GetUnwindLibType(Args);
     return ToolChain::UNW_CompilerRT;
   }
+  // Bare-metal Hexagon ships libgcc.a but not libgcc_s, so don't use the
+  // libgcc unwinder unless it is requested explicitly.
+  if (!getTriple().isOSLinux() && !Args.getLastArg(options::OPT_unwindlib_EQ))
+    return ToolChain::UNW_None;
   return ToolChain::GetUnwindLibType(Args);
 }
 

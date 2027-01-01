@@ -14,10 +14,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/LoopDeletion.h"
+#include "ScalarOptions.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/InstructionSimplify.h"
+#include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/LoopIterator.h"
 #include "llvm/Analysis/LoopPass.h"
 #include "llvm/Analysis/MemorySSA.h"
@@ -37,11 +39,6 @@ STATISTIC(NumDeleted, "Number of loops deleted");
 STATISTIC(NumBackedgesBroken,
           "Number of loops for which we managed to break the backedge");
 
-static cl::opt<bool> EnableSymbolicExecution(
-    "loop-deletion-enable-symbolic-execution", cl::Hidden, cl::init(true),
-    cl::desc("Break backedge through symbolic execution of 1st iteration "
-             "attempting to prove that the backedge is never taken"));
-
 enum class LoopDeletionResult {
   Unmodified,
   Modified,
@@ -54,91 +51,6 @@ static LoopDeletionResult merge(LoopDeletionResult A, LoopDeletionResult B) {
   if (A == LoopDeletionResult::Modified || B == LoopDeletionResult::Modified)
     return LoopDeletionResult::Modified;
   return LoopDeletionResult::Unmodified;
-}
-
-/// Determines if a loop is dead.
-///
-/// This assumes that we've already checked for unique exit and exiting blocks,
-/// and that the code is in LCSSA form.
-static bool isLoopDead(Loop *L, ScalarEvolution &SE,
-                       SmallVectorImpl<BasicBlock *> &ExitingBlocks,
-                       BasicBlock *ExitBlock, bool &Changed,
-                       BasicBlock *Preheader, LoopInfo &LI) {
-  // Make sure that all PHI entries coming from the loop are loop invariant.
-  // Because the code is in LCSSA form, any values used outside of the loop
-  // must pass through a PHI in the exit block, meaning that this check is
-  // sufficient to guarantee that no loop-variant values are used outside
-  // of the loop.
-  bool AllEntriesInvariant = true;
-  bool AllOutgoingValuesSame = true;
-  if (ExitBlock) {
-    for (PHINode &P : ExitBlock->phis()) {
-      Value *incoming = P.getIncomingValueForBlock(ExitingBlocks[0]);
-
-      // Make sure all exiting blocks produce the same incoming value for the
-      // block. If there are different incoming values for different exiting
-      // blocks, then it is impossible to statically determine which value
-      // should be used.
-      AllOutgoingValuesSame =
-          all_of(ArrayRef(ExitingBlocks).slice(1), [&](BasicBlock *BB) {
-            return incoming == P.getIncomingValueForBlock(BB);
-          });
-
-      if (!AllOutgoingValuesSame)
-        break;
-
-      if (Instruction *I = dyn_cast<Instruction>(incoming)) {
-        if (!L->makeLoopInvariant(I, Changed, Preheader->getTerminator(),
-                                  /*MSSAU=*/nullptr, &SE)) {
-          AllEntriesInvariant = false;
-          break;
-        }
-      }
-    }
-  }
-
-  if (!AllEntriesInvariant || !AllOutgoingValuesSame)
-    return false;
-
-  // Make sure that no instructions in the block have potential side-effects.
-  // This includes instructions that could write to memory, and loads that are
-  // marked volatile.
-  for (const auto &I : L->blocks())
-    if (any_of(*I, [](Instruction &I) {
-          return I.mayHaveSideEffects() && !I.isDroppable();
-        }))
-      return false;
-
-  // The loop or any of its sub-loops looping infinitely is legal. The loop can
-  // only be considered dead if either
-  // a. the function is mustprogress.
-  // b. all (sub-)loops are mustprogress or have a known trip-count.
-  if (L->getHeader()->getParent()->mustProgress())
-    return true;
-
-  LoopBlocksRPO RPOT(L);
-  RPOT.perform(&LI);
-  // If the loop contains an irreducible cycle, it may loop infinitely.
-  if (containsIrreducibleCFG<const BasicBlock *>(RPOT, LI))
-    return false;
-
-  SmallVector<Loop *, 8> WorkList;
-  WorkList.push_back(L);
-  while (!WorkList.empty()) {
-    Loop *Current = WorkList.pop_back_val();
-    if (hasMustProgress(Current))
-      continue;
-
-    const SCEV *S = SE.getConstantMaxBackedgeTakenCount(Current);
-    if (isa<SCEVCouldNotCompute>(S)) {
-      LLVM_DEBUG(
-          dbgs() << "Could not compute SCEV MaxBackedgeTakenCount and was "
-                    "not required to make progress.\n");
-      return false;
-    }
-    WorkList.append(Current->begin(), Current->end());
-  }
-  return true;
 }
 
 /// This function returns true if there is no viable path from the
@@ -216,7 +128,7 @@ getValueOnFirstIteration(Value *V, DenseMap<Value *, Value *> &FirstIterValue,
 static bool canProveExitOnFirstIteration(Loop *L, DominatorTree &DT,
                                          LoopInfo &LI) {
   // Disabled by option.
-  if (!EnableSymbolicExecution)
+  if (!getScalarOptions(*L).loop_deletion_enable_symbolic_execution)
     return false;
 
   BasicBlock *Predecessor = L->getLoopPredecessor();
@@ -440,24 +352,14 @@ static LoopDeletionResult deleteLoopIfDead(Loop *L, DominatorTree &DT,
   assert(L->isLCSSAForm(DT) && "Expected LCSSA!");
 
   // We can only remove the loop if there is a preheader that we can branch from
-  // after removing it. Also, if LoopSimplify form is not available, stay out
-  // of trouble.
+  // after removing it, dedicated exits, and at most one non-EHPad exit block.
+  if (!hasDeletableLoopExits(L, LI)) {
+    LLVM_DEBUG(dbgs() << "Loop does not have deletable exit structure.\n");
+    return LoopDeletionResult::Unmodified;
+  }
+
   BasicBlock *Preheader = L->getLoopPreheader();
-  if (!Preheader || !L->hasDedicatedExits()) {
-    LLVM_DEBUG(
-        dbgs()
-        << "Deletion requires Loop with preheader and dedicated exits.\n");
-    return LoopDeletionResult::Unmodified;
-  }
-
   BasicBlock *ExitBlock = L->getUniqueExitBlock();
-
-  // We can't directly branch to an EH pad. Don't bother handling this edge
-  // case.
-  if (ExitBlock && ExitBlock->isEHPad()) {
-    LLVM_DEBUG(dbgs() << "Cannot delete loop exiting to EH pad.\n");
-    return LoopDeletionResult::Unmodified;
-  }
 
   if (ExitBlock && isLoopNeverExecuted(L)) {
     LLVM_DEBUG(dbgs() << "Loop is proven to never execute, delete it!\n");
@@ -483,15 +385,6 @@ static LoopDeletionResult deleteLoopIfDead(Loop *L, DominatorTree &DT,
   // in the loop are invariant.
   SmallVector<BasicBlock *, 4> ExitingBlocks;
   L->getExitingBlocks(ExitingBlocks);
-
-  // We require that the loop has at most one exit block. Otherwise, we'd be in
-  // the situation of needing to be able to solve statically which exit block
-  // will be branched to, or trying to preserve the branching logic in a loop
-  // invariant manner.
-  if (!ExitBlock && !LI.hasNoExitBlocks(*L)) {
-    LLVM_DEBUG(dbgs() << "Deletion requires at most one exit block.\n");
-    return LoopDeletionResult::Unmodified;
-  }
 
   // Finally, we have to check that the loop really is dead.
   bool Changed = false;

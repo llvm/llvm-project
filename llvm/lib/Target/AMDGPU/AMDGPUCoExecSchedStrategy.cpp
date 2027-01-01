@@ -21,23 +21,6 @@ using namespace llvm;
 using namespace llvm::AMDGPU;
 
 #define DEBUG_TYPE "machine-scheduler"
-namespace {
-enum class CarriedLatency { Off, Fence, All };
-} // namespace
-
-static cl::opt<CarriedLatency> BlockCarriedLatency(
-    "amdgpu-block-carried-latency", cl::Hidden, cl::init(CarriedLatency::Off),
-    cl::desc("Estimate block-carried latency and include it in the effective "
-             "candidate stall cost."),
-    cl::values(
-        clEnumValN(CarriedLatency::Off, "off",
-                   "Disabled - do not pad latency."),
-        clEnumValN(CarriedLatency::Fence, "fence",
-                   "Only pad latency for memory fence (e.g. those surrounding "
-                   "barrier_signal/wait)."),
-        clEnumValN(
-            CarriedLatency::All, "all",
-            "Pad latency for any SU with an incoming ds_load dependency.")));
 
 // Default VGPR threshold percent for coexec scheduler.
 static constexpr unsigned DefaultCoExecVGPRThresholdPercent = 100;
@@ -65,26 +48,15 @@ static SUnit *pickOnlyChoice(SchedBoundary &Zone) {
   return OnlyChoice;
 }
 
-/// Apply \p ExtraBits to every slot in \p Info starting with \p StartIndex
-/// Used by MFMA co-exec rules, because MFMA co-exec slots are incremental, i.e.
-/// for every slot N it supports all instructions which were supported by the
-/// previous slot N-1 and may support something extra.
-static void allowCoExec(llvm::AMDGPU::CoExecInfo &Info,
-                        llvm::AMDGPU::CoExecMaskT ExtraBits,
-                        unsigned StartIndex) {
-  for (unsigned Index = StartIndex; Index < Info.TotalWindow; ++Index)
-    Info.Slots[Index].Mask |= ExtraBits;
-}
-
-/// Get co-execution info for a gfx950 MFMA instruction.
-/// The occupancy (cycles until the next MFMA may issue) is expressed as the
-/// first stage carrying the WMMA bit.
-llvm::AMDGPU::CoExecInfo llvm::AMDGPU::getMFMACoExecInfo(unsigned Opcode) {
-  using namespace llvm;
-  using namespace llvm::AMDGPU;
+/// Build MFMA co-exec rules from the first stage at which SALU, memory (DS and
+/// VMEM), VALU, the next MFMA and packed F32 VALU may issue. MFMA slots are
+/// cumulative: each slot allows what the previous one did and possibly more.
+static CoExecInfo buildMFMACoExecInfo(unsigned SALU, unsigned Mem,
+                                      unsigned VALU, unsigned MFMA,
+                                      unsigned PkF32, unsigned Window) {
+  assert(Window <= MaxCoExecStages && "co-execution window is too long");
   CoExecInfo Res;
-  for (unsigned I = 0; I < MaxCoExecStages; ++I)
-    Res.Slots[I].Mask = CoExecMask::None;
+  Res.TotalWindow = Window;
 
   // TODO: Implement proper patterns support (for debugging purposes).
   // Existing pattern letters are WMMA-specific and will probably be confusing
@@ -93,299 +65,107 @@ llvm::AMDGPU::CoExecInfo llvm::AMDGPU::getMFMACoExecInfo(unsigned Opcode) {
   // needed by printing specific slots in full instead of a key for them.
   Res.Pattern = "undefinedundefinedundefinedundefined";
 
-  switch (Opcode) {
-  // 4-cycle occupancy, 8-cycle window.
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f4_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f4_vgprcd_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f4_gfx940_acd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f4_gfx940_vcd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f6_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f6_vgprcd_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f6_gfx940_acd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f6_gfx940_vcd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f4_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f4_vgprcd_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f4_gfx940_acd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f4_gfx940_vcd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f6_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f6_vgprcd_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f6_gfx940_acd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f6_gfx940_vcd:
-  case V_MFMA_F32_16X16X32_BF16_e64:
-  case V_MFMA_F32_16X16X32_BF16_vgprcd_e64:
-  case V_MFMA_F32_16X16X32_BF16_gfx940_acd:
-  case V_MFMA_F32_16X16X32_BF16_gfx940_vcd:
-  case V_MFMA_I32_16X16X64_I8_e64:
-  case V_MFMA_I32_16X16X64_I8_vgprcd_e64:
-  case V_MFMA_I32_16X16X64_I8_gfx940_acd:
-  case V_MFMA_I32_16X16X64_I8_gfx940_vcd:
-  case V_MFMA_F32_16X16X32_F16_e64:
-  case V_MFMA_F32_16X16X32_F16_vgprcd_e64:
-  case V_MFMA_F32_16X16X32_F16_gfx940_acd:
-  case V_MFMA_F32_16X16X32_F16_gfx940_vcd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f4_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f4_vgprcd_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f4_gfx940_acd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f4_gfx940_vcd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f6_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f6_vgprcd_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f6_gfx940_acd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f6_gfx940_vcd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f4_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f4_vgprcd_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f4_gfx940_acd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f4_gfx940_vcd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f6_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f6_vgprcd_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f6_gfx940_acd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f6_gfx940_vcd:
-    // GFX9 Shader Programming Guide lists those SMFMAC separately, but for
-    // intended purposes here all those instructions are the same. This comment
-    // is to simplify reverse mapping to the SPG.
-  case V_SMFMAC_F32_16X16X64_BF16_e64:
-  case V_SMFMAC_F32_16X16X64_BF16_gfx940:
-  case V_SMFMAC_I32_16X16X128_I8_e64:
-  case V_SMFMAC_I32_16X16X128_I8_gfx940:
-  case V_SMFMAC_F32_16X16X128_BF8_BF8_e64:
-  case V_SMFMAC_F32_16X16X128_BF8_BF8_gfx940:
-  case V_SMFMAC_F32_16X16X128_BF8_FP8_e64:
-  case V_SMFMAC_F32_16X16X128_BF8_FP8_gfx940:
-  case V_SMFMAC_F32_16X16X128_FP8_BF8_e64:
-  case V_SMFMAC_F32_16X16X128_FP8_BF8_gfx940:
-  case V_SMFMAC_F32_16X16X128_FP8_FP8_e64:
-  case V_SMFMAC_F32_16X16X128_FP8_FP8_gfx940:
-  case V_SMFMAC_F32_16X16X64_F16_e64:
-  case V_SMFMAC_F32_16X16X64_F16_gfx940:
-    Res.TotalWindow = 8;
-    allowCoExec(Res, CoExecMask::SALU, 1);
-    allowCoExec(Res, CoExecMask::DS | CoExecMask::VALU | CoExecMask::VMEM, 2);
-    allowCoExec(Res, CoExecMask::WMMA, 4);
-    return Res;
+  for (unsigned I = 0; I < Window; ++I) {
+    CoExecMaskT Mask = CoExecMask::None;
+    if (I >= SALU)
+      Mask |= CoExecMask::SALU;
+    if (I >= Mem)
+      Mask |= CoExecMask::DS | CoExecMask::VMEM;
+    if (I >= VALU)
+      Mask |= CoExecMask::VALU | CoExecMask::TRANS;
+    if (I >= MFMA)
+      Mask |= CoExecMask::WMMA;
+    if (I >= PkF32)
+      Mask |= CoExecMask::PK_F32;
+    Res.Slots[I].Mask = Mask;
+  }
+  return Res;
+}
 
-  // 8-cycle occupancy, 12-cycle window.
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f8_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f8_vgprcd_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f8_gfx940_acd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f4_f8_gfx940_vcd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f8_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f8_vgprcd_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f8_gfx940_acd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f6_f8_gfx940_vcd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f4_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f4_vgprcd_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f4_gfx940_acd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f4_gfx940_vcd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f6_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f6_vgprcd_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f6_gfx940_acd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f6_gfx940_vcd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f8_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f8_vgprcd_e64:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f8_gfx940_acd:
-  case V_MFMA_F32_16X16X128_F8F6F4_f8_f8_gfx940_vcd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f8_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f8_vgprcd_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f8_gfx940_acd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f4_f8_gfx940_vcd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f8_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f8_vgprcd_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f8_gfx940_acd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f6_f8_gfx940_vcd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f4_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f4_vgprcd_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f4_gfx940_acd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f4_gfx940_vcd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f6_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f6_vgprcd_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f6_gfx940_acd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f6_gfx940_vcd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f8_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f8_vgprcd_e64:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f8_gfx940_acd:
-  case V_MFMA_SCALE_F32_16X16X128_F8F6F4_f8_f8_gfx940_vcd:
-    Res.TotalWindow = 12;
-    allowCoExec(Res, CoExecMask::SALU, 1);
-    allowCoExec(Res, CoExecMask::DS | CoExecMask::VMEM, 2);
-    allowCoExec(Res, CoExecMask::VALU, 3);
-    allowCoExec(Res, CoExecMask::WMMA, 8);
-    return Res;
+/// Get co-execution info for an MFMA instruction.
+CoExecInfo llvm::AMDGPU::getMFMACoExecInfo(unsigned Opcode,
+                                           const GCNSubtarget &ST) {
+  const MAIInstInfo *Info = getMAIInstInfoHelper(Opcode);
+  MFMAVariant Variant = Info ? Info->Variant : MFMAVariant::Unknown;
 
-  // 4-cycle occupancy, 8-cycle window.
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f4_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f4_mac_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f4_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f4_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f4_gfx940_acd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f4_gfx940_vcd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f6_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f6_mac_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f6_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f6_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f6_gfx940_acd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f6_gfx940_vcd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f4_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f4_mac_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f4_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f4_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f4_gfx940_acd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f4_gfx940_vcd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f6_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f6_mac_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f6_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f6_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f6_gfx940_acd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f6_gfx940_vcd:
-  case V_MFMA_F32_32X32X16_BF16_e64:
-  case V_MFMA_F32_32X32X16_BF16_mac_e64:
-  case V_MFMA_F32_32X32X16_BF16_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X16_BF16_vgprcd_e64:
-  case V_MFMA_F32_32X32X16_BF16_gfx940_acd:
-  case V_MFMA_F32_32X32X16_BF16_gfx940_vcd:
-  case V_MFMA_I32_32X32X32_I8_e64:
-  case V_MFMA_I32_32X32X32_I8_mac_e64:
-  case V_MFMA_I32_32X32X32_I8_mac_vgprcd_e64:
-  case V_MFMA_I32_32X32X32_I8_vgprcd_e64:
-  case V_MFMA_I32_32X32X32_I8_gfx940_acd:
-  case V_MFMA_I32_32X32X32_I8_gfx940_vcd:
-  case V_MFMA_F32_32X32X16_F16_e64:
-  case V_MFMA_F32_32X32X16_F16_mac_e64:
-  case V_MFMA_F32_32X32X16_F16_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X16_F16_vgprcd_e64:
-  case V_MFMA_F32_32X32X16_F16_gfx940_acd:
-  case V_MFMA_F32_32X32X16_F16_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f4_gfx940_acd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f4_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f6_gfx940_acd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f6_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f4_gfx940_acd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f4_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f6_gfx940_acd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f6_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f4_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f6_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f4_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f6_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f4_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f6_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f4_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f6_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f4_mac_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f6_mac_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f4_mac_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f6_mac_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f4_mac_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f6_mac_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f4_mac_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f6_mac_vgprcd_e64:
-    Res.TotalWindow = 8;
-    allowCoExec(Res, CoExecMask::SALU, 1);
-    allowCoExec(Res, CoExecMask::DS | CoExecMask::VALU | CoExecMask::VMEM, 2);
-    allowCoExec(Res, CoExecMask::WMMA, 4);
-    return Res;
-
-  // 16-cycle occupancy, 20-cycle window.
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f8_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f8_mac_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f8_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f8_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f8_gfx940_acd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f4_f8_gfx940_vcd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f8_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f8_mac_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f8_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f8_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f8_gfx940_acd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f6_f8_gfx940_vcd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f4_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f4_mac_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f4_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f4_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f4_gfx940_acd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f4_gfx940_vcd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f6_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f6_mac_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f6_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f6_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f6_gfx940_acd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f6_gfx940_vcd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f8_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f8_mac_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f8_mac_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f8_vgprcd_e64:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f8_gfx940_acd:
-  case V_MFMA_F32_32X32X64_F8F6F4_f8_f8_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f8_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f8_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f4_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f6_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f8_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f8_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f8_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f4_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f6_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f8_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f8_mac_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f8_mac_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f4_mac_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f6_mac_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f8_mac_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f8_mac_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f8_mac_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f4_mac_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f6_mac_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f8_mac_vgprcd_e64:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f8_gfx940_acd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f4_f8_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f8_gfx940_acd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f6_f8_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f4_gfx940_acd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f4_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f6_gfx940_acd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f6_gfx940_vcd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f8_gfx940_acd:
-  case V_MFMA_SCALE_F32_32X32X64_F8F6F4_f8_f8_gfx940_vcd:
-    Res.TotalWindow = 20;
-    allowCoExec(Res, CoExecMask::SALU, 1);
-    allowCoExec(Res, CoExecMask::DS | CoExecMask::VMEM, 2);
-    allowCoExec(Res, CoExecMask::VALU, 3);
-    allowCoExec(Res, CoExecMask::WMMA, 16);
-    return Res;
-
-  // 9-cycle occupancy, 12-cycle window.
-  case V_SMFMAC_F32_32X32X32_BF16_e64:
-  case V_SMFMAC_F32_32X32X32_BF16_gfx940:
-  case V_SMFMAC_I32_32X32X64_I8_e64:
-  case V_SMFMAC_I32_32X32X64_I8_gfx940:
-  case V_SMFMAC_F32_32X32X64_BF8_BF8_e64:
-  case V_SMFMAC_F32_32X32X64_BF8_BF8_gfx940:
-  case V_SMFMAC_F32_32X32X64_BF8_FP8_e64:
-  case V_SMFMAC_F32_32X32X64_BF8_FP8_gfx940:
-  case V_SMFMAC_F32_32X32X64_FP8_BF8_e64:
-  case V_SMFMAC_F32_32X32X64_FP8_BF8_gfx940:
-  case V_SMFMAC_F32_32X32X64_FP8_FP8_e64:
-  case V_SMFMAC_F32_32X32X64_FP8_FP8_gfx940:
-  case V_SMFMAC_F32_32X32X32_F16_e64:
-  case V_SMFMAC_F32_32X32X32_F16_gfx940:
-    Res.TotalWindow = 12;
-    allowCoExec(Res, CoExecMask::SALU, 1);
-    allowCoExec(Res, CoExecMask::DS | CoExecMask::VALU | CoExecMask::VMEM, 4);
-    allowCoExec(Res, CoExecMask::WMMA, 9);
-    return Res;
-
-  // 18-cycle occupancy, 19-cycle window.
-  case V_MFMA_F64_16X16X4F64_e64:
-  case V_MFMA_F64_16X16X4F64_mac_e64:
-  case V_MFMA_F64_16X16X4F64_mac_vgprcd_e64:
-  case V_MFMA_F64_16X16X4F64_vgprcd_e64:
-    Res.TotalWindow = 19;
-    allowCoExec(Res, CoExecMask::DS | CoExecMask::SALU | CoExecMask::VMEM, 0);
-    allowCoExec(Res, CoExecMask::WMMA | CoExecMask::VALU, 18);
-    return Res;
-
-  default:
-    // Default fallback: permissive 8-cycle pattern
+  switch (Variant) {
+  case MFMAVariant::XDL2x_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/4,
+                               /*PkF32=*/7, /*Window=*/8);
+  }
+  case MFMAVariant::XDL2x_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/8,
+                               /*PkF32=*/11, /*Window=*/12);
+  }
+  case MFMAVariant::XDL2x_F8_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/3, /*MFMA=*/8,
+                               /*PkF32=*/11, /*Window=*/12);
+  }
+  case MFMAVariant::XDL2x_F8_16Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/3, /*MFMA=*/16,
+                               /*PkF32=*/19, /*Window=*/20);
+  }
+  case MFMAVariant::SMFMAC2x_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/3, /*MFMA=*/4,
+                               /*PkF32=*/7, /*Window=*/8);
+  }
+  case MFMAVariant::SMFMAC2x_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/3, /*VALU=*/3, /*MFMA=*/8,
+                               /*PkF32=*/11, /*Window=*/12);
+  }
+  case MFMAVariant::XDL_2Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/2,
+                               /*PkF32=*/4, /*Window=*/5);
+  }
+  case MFMAVariant::XDL_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/4,
+                               /*PkF32=*/6, /*Window=*/7);
+  }
+  case MFMAVariant::XDL_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/8,
+                               /*PkF32=*/10, /*Window=*/11);
+  }
+  case MFMAVariant::XDL_16Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/16,
+                               /*PkF32=*/18, /*Window=*/19);
+  }
+  case MFMAVariant::SMFMAC_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/4,
+                               /*PkF32=*/6, /*Window=*/7);
+  }
+  case MFMAVariant::SMFMAC_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/8,
+                               /*PkF32=*/10, /*Window=*/11);
+  }
+  case MFMAVariant::SGEMM_2Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/4, /*MFMA=*/2,
+                               /*PkF32=*/4, /*Window=*/5);
+  }
+  case MFMAVariant::SGEMM_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/10, /*MFMA=*/8,
+                               /*PkF32=*/10, /*Window=*/11);
+  }
+  case MFMAVariant::SGEMM_16Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/18, /*MFMA=*/16,
+                               /*PkF32=*/18, /*Window=*/19);
+  }
+  case MFMAVariant::DGEMM_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/6, /*MFMA=*/4,
+                               /*PkF32=*/6, /*Window=*/7);
+  }
+  case MFMAVariant::DGEMM_16x16x4: {
+    if (ST.hasGFX950Insts()) {
+      return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/18,
+                                 /*MFMA=*/16, /*PkF32=*/18, /*Window=*/19);
+    }
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/10, /*MFMA=*/8,
+                               /*PkF32=*/10, /*Window=*/11);
+  }
+  case MFMAVariant::Unknown:
+    // No co-execution model: permissive 9-cycle window.
     return CoExecInfo::build(0, 9, "AAAAAAAAA");
   }
+  llvm_unreachable("unknown MFMA variant");
 }
 
 InstructionFlavor llvm::AMDGPU::classifyFlavor(const MachineInstr &MI,
@@ -396,8 +176,7 @@ InstructionFlavor llvm::AMDGPU::classifyFlavor(const MachineInstr &MI,
   unsigned Opc = MI.getOpcode();
 
   // Check for specific opcodes first.
-  if (Opc == AMDGPU::ATOMIC_FENCE || Opc == AMDGPU::S_WAIT_ASYNCCNT ||
-      Opc == AMDGPU::S_WAIT_TENSORCNT || Opc == AMDGPU::S_BARRIER_WAIT ||
+  if (Opc == AMDGPU::ATOMIC_FENCE || Opc == AMDGPU::S_BARRIER_WAIT ||
       Opc == AMDGPU::S_BARRIER_SIGNAL_IMM || SII.isWaitcnt(Opc))
     return InstructionFlavor::Fence;
 
@@ -418,6 +197,18 @@ InstructionFlavor llvm::AMDGPU::classifyFlavor(const MachineInstr &MI,
 
   if (SII.isTRANS(MI))
     return InstructionFlavor::TRANS;
+
+  if (SII.getSubtarget().hasPackedFP32Ops()) {
+    switch (Opc) {
+    case AMDGPU::V_PK_ADD_F32:
+    case AMDGPU::V_PK_FMA_F32:
+    case AMDGPU::V_PK_MOV_B32:
+    case AMDGPU::V_PK_MUL_F32:
+      return InstructionFlavor::PackedF32VALU;
+    default:
+      break;
+    }
+  }
 
   if (SII.isVALU(MI, /*AllowLDSDMA=*/false)) {
     if (SII.getBlockingCycles(MI) > 1)
@@ -539,7 +330,7 @@ void HardwareUnitInfo::finalizeCycles() {
 
   // We estimate the amount of cycles it takes to free up a slot in the buffer
   // as the average cycles per SU.
-  BufferCycles = TotalCycles / AllSUs.size();
+  BufferCycles = static_cast<unsigned>(TotalCycles / AllSUs.size());
   // A single-entry buffer does not reduce TotalCycles.
   if (BufferSize == 1)
     return;
@@ -571,10 +362,6 @@ CandidateHeuristics::getHWUIFromFlavor(InstructionFlavor Flavor) {
 
 unsigned CandidateHeuristics::getMaxBlockingCycles(const MCSchedClassDesc *SC,
                                                    const MachineInstr *MI) {
-  // Loads and stores are not pipelined.
-  if (MI->mayLoadOrStore())
-    return SchedModel->computeInstrLatency(MI, false);
-
   unsigned ReleaseAtCycle = 0;
   for (TargetSchedModel::ProcResIter PI = SchedModel->getWriteProcResBegin(SC),
                                      PE = SchedModel->getWriteProcResEnd(SC);
@@ -586,31 +373,27 @@ unsigned CandidateHeuristics::getMaxBlockingCycles(const MCSchedClassDesc *SC,
   return ReleaseAtCycle;
 }
 
-unsigned CandidateHeuristics::getHWUICyclesForSU(SUnit *SU) {
-  assert(SchedModel && SchedModel->hasInstrSchedModel());
-  MachineInstr *MI = SU->getInstr();
-  if (SII->isDS(*MI))
-    return SchedModel->computeInstrLatency(MI);
-  return getMaxBlockingCycles(DAG->getSchedClass(SU), MI);
-}
-
 unsigned CandidateHeuristics::getHWUICyclesForMI(MachineInstr *MI) {
   assert(SchedModel && SchedModel->hasInstrSchedModel());
+  if (MI->mayLoadOrStore())
+    return SchedModel->computeInstrLatency(MI, false);
   return getMaxBlockingCycles(SchedModel->resolveSchedClass(MI), MI);
 }
 
 void CandidateHeuristics::updateForScheduling(SUnit *SU) {
-  HardwareUnitInfo *HWUI =
-      getHWUIFromFlavor(classifyFlavor(*SU->getInstr(), *SII));
+  MachineInstr *MI = SU->getInstr();
+  HardwareUnitInfo *HWUI = getHWUIFromFlavor(classifyFlavor(*MI, *SII));
   assert(HWUI);
-  HWUI->markScheduled(SU, getHWUICyclesForSU(SU));
+  HWUI->markScheduled(SU, getHWUICyclesForMI(MI));
 }
 
 void CandidateHeuristics::initialize(ScheduleDAGMI *SchedDAG,
                                      const TargetSchedModel *TargetSchedModel,
-                                     const TargetRegisterInfo *TRI) {
+                                     const TargetRegisterInfo *TRI,
+                                     const MachineLoopInfo *LoopInfo) {
   DAG = SchedDAG;
   SchedModel = TargetSchedModel;
+  MLI = LoopInfo;
   assert(SchedModel && SchedModel->hasInstrSchedModel());
 
   SRI = static_cast<const SIRegisterInfo *>(TRI);
@@ -636,7 +419,7 @@ void CandidateHeuristics::initialize(ScheduleDAGMI *SchedDAG,
 }
 
 unsigned CandidateHeuristics::getCarriedLatency(SUnit *SU) {
-  if (BlockCarriedLatency == CarriedLatency::Off)
+  if (RegionCarriedLatency == CarriedLatency::Off)
     return 0;
 
   MachineInstr *MI = SU->getInstr();
@@ -661,7 +444,7 @@ unsigned CandidateHeuristics::getCarriedLatency(SUnit *SU) {
     }
   }
 
-  if (BlockCarriedLatency == CarriedLatency::Fence)
+  if (RegionCarriedLatency == CarriedLatency::Fence)
     return CarriedLatency;
 
   for (MachineOperand &Op : MI->all_uses()) {
@@ -716,13 +499,75 @@ unsigned CandidateHeuristics::getCarriedLatency(SUnit *SU) {
 
 void CandidateHeuristics::collectRegionSummary() {
   CarriedLatencies.clear();
+  RegionCarriedLatency = CarriedLatency::Off;
+
   if (!SchedModel || !SchedModel->hasInstrSchedModel())
     return;
+
+  // In some cases, we may end up with loads at the end of a predecssor block.
+  // In these cases, it is preferable to defer scheduling a fence which
+  // corresponds with a waitcnt for those loads until the latency of the load
+  // has cleared. Unfortunately, there is no reliable way to determine whether
+  // or not a predecessor block will end up scheduling loads at the end. Here,
+  // we inspect the dependency structure to define a rough heuristic: if we
+  // must schedule  ds_loads after wmma, then we carry the latency of ds_loads
+  // to successor block fences. Currently this only checks for the loop-carried
+  // case, as this will generally have the largest impact on performance.
+  // TODO: 1. extend to different memory instructions, 2. teach carried
+  // latencies about fence legalization.
+  auto mustHaveDSAfter = [this]() {
+    if (!DAG->SUnits.size())
+      return false;
+
+    MachineBasicBlock *MBB = DAG->begin()->getParent();
+    MachineLoop *Loop = MLI->getLoopFor(MBB);
+    if (!Loop || Loop->getNumBlocks() != 1)
+      return false;
+
+    SmallVector<SUnit *, 16> RegionWMMAs;
+
+    for (auto &SU : DAG->SUnits) {
+      if (!SU.getInstr())
+        continue;
+      MachineInstr *MI = SU.getInstr();
+      const InstructionFlavor Flavor = classifyFlavor(*MI, *SII);
+      if (Flavor == InstructionFlavor::WMMA)
+        RegionWMMAs.push_back(&SU);
+    }
+
+    bool MustHaveDSAfter = RegionWMMAs.size();
+
+    for (SUnit *SU : RegionWMMAs) {
+      bool HasDSSucc = false;
+      for (auto &Succ : SU->Succs) {
+        if (!Succ.getSUnit()->getInstr())
+          continue;
+        if (classifyFlavor(*Succ.getSUnit()->getInstr(), *SII) ==
+            InstructionFlavor::DS) {
+          HasDSSucc = true;
+          break;
+        }
+      }
+
+      if (!HasDSSucc) {
+        MustHaveDSAfter = false;
+        break;
+      }
+    }
+
+    return MustHaveDSAfter;
+  };
+
+  std::optional<CarriedLatency> BlockCarriedLatency =
+      DAG->MF.getSubtarget<GCNSubtarget>().getCLOpts().block_carried_latency;
+  RegionCarriedLatency = BlockCarriedLatency ? *BlockCarriedLatency
+                         : mustHaveDSAfter() ? CarriedLatency::Fence
+                                             : CarriedLatency::Off;
 
   for (auto &SU : DAG->SUnits) {
     MachineInstr *MI = SU.getInstr();
     const InstructionFlavor Flavor = classifyFlavor(*MI, *SII);
-    HWUInfo[static_cast<int>(Flavor)].insert(&SU, getHWUICyclesForSU(&SU));
+    HWUInfo[static_cast<int>(Flavor)].insert(&SU, getHWUICyclesForMI(MI));
     unsigned CarriedLatency = getCarriedLatency(&SU);
     if (CarriedLatency)
       CarriedLatencies[MI] = CarriedLatency;
@@ -852,7 +697,7 @@ CandidateHeuristics::getStallCosts(SUnit *SU, SchedBoundary &Zone) {
       return 0;
 
     unsigned FenceStallFinish =
-        LastProducerCycle + getHWUICyclesForSU(LastProducer);
+        LastProducerCycle + getHWUICyclesForMI(LastProducer->getInstr());
     return FenceStallFinish <= CurrCycle ? 0 : FenceStallFinish - CurrCycle;
   };
 
@@ -1083,8 +928,8 @@ void AMDGPUCoExecSchedStrategy::initPolicy(MachineBasicBlock::iterator Begin,
                                            MachineBasicBlock::iterator End,
                                            unsigned NumRegionInstrs) {
   GCNSchedStrategy::initPolicy(Begin, End, NumRegionInstrs);
-  if (PreRADirection == MISched::BottomUp ||
-      PreRADirection == MISched::Bidirectional)
+  MISched::Direction Direction = getPreRADirection(*Context->MF);
+  if (Direction == MISched::BottomUp || Direction == MISched::Bidirectional)
     report_fatal_error("CoExecSchedStrategy only support TopDown scheduling.");
   RegionPolicy.OnlyTopDown = true;
   RegionPolicy.OnlyBottomUp = false;
@@ -1098,7 +943,7 @@ void AMDGPUCoExecSchedStrategy::initialize(ScheduleDAGMI *DAG) {
   RegionPolicy.OnlyBottomUp = false;
 
   GCNSchedStrategy::initialize(DAG);
-  Heurs.initialize(DAG, SchedModel, TRI);
+  Heurs.initialize(DAG, SchedModel, TRI, Context->MLI);
 
   // Replace the default hazard recognizer with our PreRA one so that pre-RA
   // scheduling accounts for WMMA co-execution slot constraints. This must
@@ -1192,8 +1037,8 @@ void AMDGPUCoExecSchedStrategy::pickNodeFromQueue(
       AGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
     } else {
       SGPRPressure = DownwardTracker.getPressure().getSGPRNum();
-      VGPRPressure = DownwardTracker.getPressure().getArchVGPRNum();
-      AGPRPressure = DownwardTracker.getPressure().getAGPRNum();
+      std::tie(VGPRPressure, AGPRPressure) =
+          getBankedPressure(DownwardTracker.getPressure());
     }
   }
 

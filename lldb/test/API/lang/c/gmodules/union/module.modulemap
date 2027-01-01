@@ -1,0 +1,4 @@
+module Unions {
+  header "unions.h"
+  export *
+}

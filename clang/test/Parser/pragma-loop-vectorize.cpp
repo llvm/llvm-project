@@ -9,3 +9,15 @@ void sum_vector(unsigned int A[], unsigned int B[], unsigned int sum[]) {
     sum[k] = A[k] + 3 * B[k];
   }
 }
+
+void missing_second_argument() {
+#pragma clang loop vectorize_width(4,) // expected-error {{vectorize_width loop hint malformed}}
+  for (;;) {}
+}
+
+void undeclared_width_with_trailing_comma() {
+  // expected-error@+2 {{use of undeclared identifier 'undeclared'}}
+  // expected-error@+1 {{vectorize_width loop hint malformed}}
+#pragma clang loop vectorize_width(undeclared,)
+  for (;;) {}
+}

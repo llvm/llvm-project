@@ -136,10 +136,10 @@ class SCEVExpander : public SCEVUseVisitor<SCEVExpander, Value *> {
   /// "expanded" form.
   bool LSRMode;
 
-  /// When true, rewrite any divisors of UDiv expressions that may be 0 to
+  /// When true, rewrite any divisors of UDiv/URem expressions that may be 0 to
   /// umax(Divisor, 1) to avoid introducing UB. If the divisor may be poison,
   /// freeze it first.
-  bool SafeUDivMode = false;
+  bool SafeDivisorMode;
 
   typedef IRBuilder<InstSimplifyFolder, IRBuilderCallbackInserter> BuilderType;
   BuilderType Builder;
@@ -151,7 +151,6 @@ class SCEVExpander : public SCEVUseVisitor<SCEVExpander, Value *> {
   // expansion.
   class SCEVInsertPointGuard {
     IRBuilderBase &Builder;
-    AssertingVH<BasicBlock> Block;
     BasicBlock::iterator Point;
     DebugLoc DbgLoc;
     SCEVExpander *SE;
@@ -161,7 +160,7 @@ class SCEVExpander : public SCEVUseVisitor<SCEVExpander, Value *> {
 
   public:
     SCEVInsertPointGuard(IRBuilderBase &B, SCEVExpander *SE)
-        : Builder(B), Block(B.GetInsertBlock()), Point(B.GetInsertPoint()),
+        : Builder(B), Point(B.GetInsertPoint()),
           DbgLoc(B.getCurrentDebugLocation()), SE(SE) {
       SE->InsertPointGuards.push_back(this);
     }
@@ -172,7 +171,7 @@ class SCEVExpander : public SCEVUseVisitor<SCEVExpander, Value *> {
       // ScalarEvolutionExpander.
       assert(SE->InsertPointGuards.back() == this);
       SE->InsertPointGuards.pop_back();
-      Builder.restoreIP(IRBuilderBase::InsertPoint(Block, Point));
+      Builder.restoreIP(Point);
       Builder.SetCurrentDebugLocation(DbgLoc);
     }
 
@@ -192,12 +191,16 @@ class SCEVExpander : public SCEVUseVisitor<SCEVExpander, Value *> {
 
 public:
   /// Construct a SCEVExpander in "canonical" mode.
+  /// If \p SafeDivisorMode is true, UDiv/URem expressions are expanded such
+  /// that they cannot cause UB, by rewriting divisors that may be zero or
+  /// poison to umax(freeze(Divisor), 1).
   explicit SCEVExpander(ScalarEvolution &SE, const char *Name,
-                        bool PreserveLCSSA = true)
+                        bool PreserveLCSSA = true, bool SafeDivisorMode = false)
       : SE(SE), DL(SE.getDataLayout()), IVName(Name),
         PreserveLCSSA(PreserveLCSSA), IVIncInsertLoop(nullptr),
         IVIncInsertPos(nullptr), CanonicalMode(true), LSRMode(false),
-        Builder(SE.getContext(), InstSimplifyFolder(DL),
+        SafeDivisorMode(SafeDivisorMode),
+        Builder(SE.getModule(), InstSimplifyFolder(DL),
                 IRBuilderCallbackInserter(
                     [this](Instruction *I) { rememberInstruction(I); })) {
 #if LLVM_ENABLE_ABI_BREAKING_CHECKS
@@ -333,6 +336,14 @@ public:
   findReusableCastForPtrToAddr(Value *PtrOp, Type *Ty, const DataLayout &DL,
                                function_ref<bool(const CastInst *)> Dominates);
 
+  /// Find a phi in the exit block of \p S's loop, which must dominate
+  /// \p InsertBB, such that \p S can be expanded in \p InsertBB as the phi
+  /// plus a simple difference. Returns the phi and the difference, or
+  /// {nullptr, nullptr}.
+  LLVM_ABI static std::pair<PHINode *, const SCEV *>
+  findReusableLCSSAPhi(ScalarEvolution &SE, SCEVUseT<const SCEVAddRecExpr *> S,
+                       const BasicBlock *InsertBB);
+
   /// Insert code to directly compute the specified SCEV expression into the
   /// program.  The code is inserted into the specified block.
   LLVM_ABI Value *expandCodeFor(SCEVUse SH, Type *Ty, BasicBlock::iterator I);
@@ -349,8 +360,10 @@ public:
   /// Generates a code sequence that evaluates this predicate.  The inserted
   /// instructions will be at position \p Loc.  The result will be of type i1
   /// and will have a value of 0 when the predicate is false and 1 otherwise.
+  /// If \p NeedsFreeze is true, then individual predicates will be frozen (if
+  /// \p Pred is a union, the members of the union will be frozen).
   LLVM_ABI Value *expandCodeForPredicate(const SCEVPredicate *Pred,
-                                         Instruction *Loc);
+                                         Instruction *Loc, bool NeedsFreeze);
 
   /// A specialized variant of expandCodeForPredicate, handling the case when
   /// we are expanding code for a SCEVComparePredicate.
@@ -367,9 +380,10 @@ public:
                                       Instruction *Loc);
 
   /// A specialized variant of expandCodeForPredicate, handling the case when
-  /// we are expanding code for a SCEVUnionPredicate.
+  /// we are expanding code for a SCEVUnionPredicate. If \p NeedsFreeze is true,
+  /// then each member of the union will be frozen.
   LLVM_ABI Value *expandUnionPredicate(const SCEVUnionPredicate *Pred,
-                                       Instruction *Loc);
+                                       Instruction *Loc, bool NeedsFreeze);
 
   /// Set the current IV increment loop and position.
   void setIVIncInsertPos(const Loop *L, Instruction *Pos) {
@@ -412,9 +426,7 @@ public:
     Builder.SetInsertPoint(IP);
   }
 
-  void setInsertPoint(BasicBlock::iterator IP) {
-    Builder.SetInsertPoint(IP->getParent(), IP);
-  }
+  void setInsertPoint(BasicBlock::iterator IP) { Builder.SetInsertPoint(IP); }
 
   /// Clear the current insertion point. This is useful if the instruction
   /// that had been serving as the insertion point may have been deleted.
@@ -540,6 +552,10 @@ private:
   Value *visitMulExpr(SCEVUseT<const SCEVMulExpr *> S);
 
   Value *visitUDivExpr(SCEVUseT<const SCEVUDivExpr *> S);
+
+  /// Expand udiv/urem \p Divisor, as umax(freeze(Divisor), 1) in
+  /// SafeDivisorMode.
+  Value *expandDivisor(const SCEV *Divisor);
 
   Value *visitAddRecExpr(SCEVUseT<const SCEVAddRecExpr *> S);
 

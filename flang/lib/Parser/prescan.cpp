@@ -1282,7 +1282,7 @@ static bool IsAtProcess(const char *p) {
 
 bool Prescanner::IsFixedFormCommentLine(const char *start) const {
   const char *p{start};
-  // The @process directive must start in column 1.
+  // The @process directive can start in column 1.
   if (*p == '@' && IsAtProcess(p)) {
     return true;
   }
@@ -1310,6 +1310,10 @@ bool Prescanner::IsFixedFormCommentLine(const char *start) const {
   if (*p == '!' && !inCharLiteral_ && (anyTabs || p != start + 5)) {
     return true;
   }
+  // The @process directive can start after column 6.
+  if (*p == '@' && (anyTabs || p >= start + 6) && IsAtProcess(p)) {
+    return true;
+  }
   return *p == '\n';
 }
 
@@ -1328,8 +1332,13 @@ std::optional<std::size_t> Prescanner::IsIncludeLine(const char *start) const {
   if (!expandIncludeLines_) {
     return std::nullopt;
   }
+  return IsIncludeLineText(start, inFixedForm_);
+}
+
+std::optional<std::size_t> Prescanner::IsIncludeLineText(
+    const char *start, bool inFixedForm) {
   const char *p{SkipWhiteSpace(start)};
-  if (*p == '0' && inFixedForm_ && p == start + 5) {
+  if (*p == '0' && inFixedForm && p == start + 5) {
     // Accept "     0INCLUDE" in fixed form.
     p = SkipWhiteSpace(p + 1);
   }

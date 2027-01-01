@@ -28,10 +28,12 @@ class SymbolTable;
 namespace acc {
 class OpenACCSupport;
 } // namespace acc
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTACCTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Configure conversion legality for OpenACC executable directives lowered to
 /// runtime calls.
 void configureACCExecutableDirectiveConversionLegality(
@@ -56,10 +58,11 @@ using ACCAtomicLoadAddressCallback = std::function<Value(Operation *)>;
 void configureACCAtomicConversionLegality(ConversionTarget &target);
 
 /// Populate patterns that lower OpenACC atomic operations to LLVM dialect.
-void populateACCAtomicPatterns(
-    const LLVMTypeConverter &converter, RewritePatternSet &patterns,
-    acc::OpenACCSupport &accSupport,
-    ACCAtomicLoadAddressCallback getLoadAddress = {});
+void populateACCAtomicPatterns(const LLVMTypeConverter &converter,
+                               RewritePatternSet &patterns,
+                               acc::OpenACCSupport &accSupport,
+                               ACCAtomicLoadAddressCallback getLoadAddress = {},
+                               StringRef syncScope = {});
 
 /// Configure conversion legality for OpenACC data directives.
 void configureACCDataDirectiveConversionLegality(ConversionTarget &target);
@@ -90,6 +93,36 @@ void populateACCHostDataPatterns(LLVMTypeConverter &converter,
                                  SymbolTable &symbolTable,
                                  const acc::ACCRuntimeCallConfig &config = {});
 
+/// Configure conversion legality for `acc.kernel_environment`. The
+/// `gpu.launch_func` operations it contains are lowered together with it.
+void configureACCKernelLaunchConversionLegality(ConversionTarget &target);
+
+/// Populate patterns that lower an `acc.kernel_environment` and all
+/// `gpu.launch_func` operations in its body together. The environment becomes
+/// an implicit data region and each launch becomes `__tgt_acc_kernel`. The
+/// async and wait clauses are taken from the ones that apply to
+/// \p clauseDeviceType. The runtime calls are made for the default device type.
+void populateACCKernelLaunchPatterns(
+    LLVMTypeConverter &converter, RewritePatternSet &patterns,
+    acc::OpenACCSupport &accSupport, Region &globalSymbolRegion,
+    SymbolTable &symbolTable, const acc::ACCRuntimeCallConfig &config = {},
+    acc::DeviceType clauseDeviceType = acc::DeviceType::None);
+
+/// Configure conversion legality for `acc.alloc` and `acc.free`.
+void configureACCAllocConversionLegality(ConversionTarget &target);
+
+/// Populate patterns that lower `acc.alloc` to `__tgt_acc_alloc` and
+/// `acc.free` to `__tgt_acc_free`. For type-based allocations, the element
+/// size is queried via `accSupport.getTypeSizeAndAlignment` and multiplied by
+/// any count operands; for size-based allocations, the byte count operand is
+/// used directly. The async clause is lowered as the runtime queue, and the
+/// runtime calls are made for the default device type.
+void populateACCAllocPatterns(
+    const LLVMTypeConverter &converter, RewritePatternSet &patterns,
+    acc::OpenACCSupport &accSupport, Region &globalSymbolRegion,
+    SymbolTable &symbolTable,
+    const acc::ACCRuntimeCallConfig &runtimeConfig = {});
+
 /// Populate the patterns that remove OpenACC data clause operations once the
 /// constructs holding them have turned their mappings into runtime calls. A
 /// data entry operation is replaced by the address of the object it named, and
@@ -103,7 +136,6 @@ void populateACCDataClauseOpPatterns(
     LLVMTypeConverter &converter, RewritePatternSet &patterns,
     acc::OpenACCSupport &accSupport, Region &globalSymbolRegion,
     SymbolTable &symbolTable, const acc::ACCRuntimeCallConfig &config = {});
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_OPENACCTOLLVM_ACCTOLLVM_H

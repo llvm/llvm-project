@@ -9,6 +9,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_AARCH64_FENV_DARWIN_IMPL_H
 #define LLVM_LIBC_SRC___SUPPORT_FPUTIL_AARCH64_FENV_DARWIN_IMPL_H
 
+#include "src/__support/CPP/type_traits.h"
 #include "src/__support/macros/attributes.h" // LIBC_INLINE
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/architectures.h"
@@ -175,6 +176,8 @@ struct FEnv {
   }
 };
 
+namespace internal {
+
 LIBC_INLINE int enable_except(int excepts) {
   uint32_t new_excepts =
       FEnv::exception_value_from_macro(static_cast<uint32_t>(excepts));
@@ -236,12 +239,12 @@ LIBC_INLINE int raise_except(int excepts) {
   float large_value = FPBits<float>::max_normal().get_val();
   float small_value = FPBits<float>::min_normal().get_val();
   auto divfunc = [](float a, float b) {
-    __asm__ __volatile__("ldr  s0, %0\n\t"
-                         "ldr  s1, %1\n\t"
-                         "fdiv s0, s0, s1\n\t"
-                         : // No outputs
-                         : "m"(a), "m"(b)
-                         : "s0", "s1" /* s0 and s1 are clobbered */);
+    asm volatile("ldr  s0, %0\n\t"
+                 "ldr  s1, %1\n\t"
+                 "fdiv s0, s0, s1\n\t"
+                 : // No outputs
+                 : "m"(a), "m"(b)
+                 : "s0", "s1" /* s0 and s1 are clobbered */);
   };
 
   uint32_t to_raise =
@@ -290,20 +293,24 @@ LIBC_INLINE int raise_except(int excepts) {
   return result;
 }
 
-LIBC_INLINE int get_round() {
-  uint32_t rounding_mode =
-      (FEnv::get_control_word() >> FEnv::ROUNDING_CONTROL_BIT_POSITION) & 0x3;
-  switch (rounding_mode) {
-  case FEnv::TONEAREST:
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT int get_round() {
+  if (cpp::is_constant_evaluated()) {
     return FE_TONEAREST;
-  case FEnv::DOWNWARD:
-    return FE_DOWNWARD;
-  case FEnv::UPWARD:
-    return FE_UPWARD;
-  case FEnv::TOWARDZERO:
-    return FE_TOWARDZERO;
-  default:
-    return -1; // Error value.
+  } else {
+    uint32_t rounding_mode =
+        (FEnv::get_control_word() >> FEnv::ROUNDING_CONTROL_BIT_POSITION) & 0x3;
+    switch (rounding_mode) {
+    case FEnv::TONEAREST:
+      return FE_TONEAREST;
+    case FEnv::DOWNWARD:
+      return FE_DOWNWARD;
+    case FEnv::UPWARD:
+      return FE_UPWARD;
+    case FEnv::TOWARDZERO:
+      return FE_TOWARDZERO;
+    default:
+      return -1; // Error value.
+    }
   }
 }
 
@@ -355,6 +362,7 @@ LIBC_INLINE int set_env(const fenv_t *envp) {
   return 0;
 }
 
+} // namespace internal
 } // namespace fputil
 } // namespace LIBC_NAMESPACE_DECL
 

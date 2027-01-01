@@ -10,10 +10,11 @@ class TestRedefinitionsInInlines(TestBase):
     # https://github.com/llvm/llvm-project/issues/28219
     @skipIf(compiler="clang", compiler_version=["<", "3.5"])
     @skipIfWasm  # no expression evaluation
+    @expectedFailureAll(debug_info=["pdb"], bugnumber="llvm.org/pr149498")
     def test(self):
         self.source = "main.c"
         self.build()
-        (target, process, thread, bp1) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bp1 = lldbutil.run_to_source_breakpoint(
             self, "first breakpoint", lldb.SBFileSpec(self.source, False)
         )
 

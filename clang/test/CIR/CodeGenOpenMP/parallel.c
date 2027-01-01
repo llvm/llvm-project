@@ -1,4 +1,4 @@
-// RUN: not %clang_cc1 -fopenmp -triple x86_64-linux-gnu -emit-cir -fclangir %s -o - | FileCheck %s
+// RUN: %clang_cc1 -fopenmp -triple x86_64-linux-gnu -emit-cir -fclangir %s -o - | FileCheck %s
 
 void before(int);
 void during(int);
@@ -36,10 +36,7 @@ void parallel_with_operations() {
   int a, b;
   // CHECK-NEXT: cir.alloca "a"
   // CHECK-NEXT: cir.alloca "b"
-  // TODO(OMP): At the moment this results in 3 NYI diagnostics, 1 each for the
-  // clauses + 1 for the CapturedStmt. When those are implemented, the check
-  // lines will need updating.
-#pragma omp parallel shared(a) firstprivate(b)
+#pragma omp parallel
   {
    a = a + 1;
    b = b + 1;
@@ -98,9 +95,7 @@ void if_parallel() {
 
   #pragma omp parallel if (1)
   {}
-  // CHECK: %[[ONE_CONST:.*]] = cir.const #cir.int<1>
-  // CHECK-NEXT: %[[ONE_BOOL:.*]] = cir.cast int_to_bool %[[ONE_CONST]]
-  // CHECK-NEXT: %[[ONE_U1:.*]] = cir.cast bool_to_int %[[ONE_BOOL]]
+  // CHECK: %[[ONE_U1:.*]] = cir.const #cir.int<1> : !cir.int<u, 1>
   // CHECK-NEXT: %[[ONE_I1:.*]] = cir.builtin_int_cast %[[ONE_U1]]
   // CHECK-NEXT: omp.parallel if(%[[ONE_I1]]) {
   // CHECK-NEXT: omp.terminator
@@ -176,6 +171,23 @@ void num_threads_parallel() {
   // CHECK-NEXT: %[[NUM_THREADS_PTR:.*]] = cir.load align(4) %[[NUM_THREADS_ADDR]]
   // CHECK-NEXT: %[[NUM_THREADS_I32:.*]] = cir.builtin_int_cast %[[NUM_THREADS_PTR]]
   // CHECK-NEXT: omp.parallel num_threads(%[[NUM_THREADS_I32]] : i32) {
+  // CHECK-NEXT: omp.terminator
+  // CHECK-NEXT: }
+}
+
+void shared_parallel() {
+  // CHECK: cir.func{{.*}}@shared_parallel
+  int a;
+  // CHECK-NEXT: %[[A_ADDR:.*]] = cir.alloca "a"
+#pragma omp parallel shared(a)
+  {
+    a = a + 1;
+  }
+  // CHECK-NEXT: omp.parallel {
+  // CHECK-NEXT: %[[A_LOAD:.*]] = cir.load align(4) %[[A_ADDR]]
+  // CHECK-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
+  // CHECK-NEXT: %[[ADD:.*]] = cir.add nsw %[[A_LOAD]], %[[ONE]] : !s32i
+  // CHECK-NEXT: cir.store align(4) %[[ADD]], %[[A_ADDR]] : !s32i, !cir.ptr<!s32i>
   // CHECK-NEXT: omp.terminator
   // CHECK-NEXT: }
 }

@@ -132,6 +132,12 @@ class ModuleManager {
   /// The visitation order.
   SmallVector<ModuleFile *, 4> VisitOrder;
 
+  /// Maps ModuleFile::Index to its position in VisitOrder.
+  SmallVector<unsigned, 4> VisitRank;
+
+  /// Recompute VisitOrder and VisitRank if the module chain changed.
+  void ensureVisitOrder();
+
   /// The list of module files that both we and the global module index
   /// know about.
   ///
@@ -311,6 +317,12 @@ public:
   /// manager that is *not* in this set can be skipped.
   void visit(llvm::function_ref<bool(ModuleFile &M)> Visitor,
              llvm::SmallPtrSetImpl<ModuleFile *> *ModuleFilesHit = nullptr);
+
+  /// Visit only the module files in \p Candidates in the same topological
+  /// order and dependency-pruning semantics as \c visit(). Sorts and
+  /// deduplicates \p Candidates in place.
+  void visitSubset(llvm::SmallVectorImpl<ModuleFile *> &Candidates,
+                   llvm::function_ref<bool(ModuleFile &M)> Visitor);
 
   /// View the graphviz representation of the module graph.
   void viewGraph();

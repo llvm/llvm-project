@@ -930,12 +930,12 @@ define <vscale x 128 x i1> @test_vp_splice_nxv128i1(<vscale x 128 x i1> %va, <vs
 ; NOVLDEP-NEXT:    vmv.v.i v16, 0
 ; NOVLDEP-NEXT:    vmerge.vim v24, v16, 1, v0
 ; NOVLDEP-NEXT:    vmv1r.v v0, v8
-; NOVLDEP-NEXT:    csrr a3, vlenb
-; NOVLDEP-NEXT:    slli a2, a3, 3
-; NOVLDEP-NEXT:    mv a4, a0
+; NOVLDEP-NEXT:    csrr a4, vlenb
+; NOVLDEP-NEXT:    slli a2, a4, 3
+; NOVLDEP-NEXT:    mv a3, a0
 ; NOVLDEP-NEXT:    bltu a0, a2, .LBB21_2
 ; NOVLDEP-NEXT:  # %bb.1:
-; NOVLDEP-NEXT:    mv a4, a2
+; NOVLDEP-NEXT:    mv a3, a2
 ; NOVLDEP-NEXT:  .LBB21_2:
 ; NOVLDEP-NEXT:    addi sp, sp, -80
 ; NOVLDEP-NEXT:    .cfi_def_cfa_offset 80
@@ -956,30 +956,30 @@ define <vscale x 128 x i1> @test_vp_splice_nxv128i1(<vscale x 128 x i1> %va, <vs
 ; NOVLDEP-NEXT:    vsetvli zero, a6, e8, m8, ta, ma
 ; NOVLDEP-NEXT:    vmerge.vim v8, v16, 1, v0
 ; NOVLDEP-NEXT:    addi a5, sp, 64
-; NOVLDEP-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
+; NOVLDEP-NEXT:    vsetvli zero, a3, e8, m8, ta, ma
 ; NOVLDEP-NEXT:    vse8.v v24, (a5)
-; NOVLDEP-NEXT:    sub a4, a1, a2
+; NOVLDEP-NEXT:    sub a3, a1, a2
 ; NOVLDEP-NEXT:    vmv1r.v v0, v6
-; NOVLDEP-NEXT:    sltu a7, a1, a4
+; NOVLDEP-NEXT:    sltu a7, a1, a3
 ; NOVLDEP-NEXT:    addi a7, a7, -1
-; NOVLDEP-NEXT:    and a4, a7, a4
-; NOVLDEP-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
+; NOVLDEP-NEXT:    and a3, a7, a3
+; NOVLDEP-NEXT:    vsetvli zero, a3, e8, m8, ta, ma
 ; NOVLDEP-NEXT:    vmerge.vim v24, v16, 1, v0
 ; NOVLDEP-NEXT:    add a7, a5, a2
-; NOVLDEP-NEXT:    slli a3, a3, 4
+; NOVLDEP-NEXT:    slli a4, a4, 4
 ; NOVLDEP-NEXT:    vsetvli zero, a6, e8, m8, ta, ma
 ; NOVLDEP-NEXT:    vse8.v v8, (a7)
-; NOVLDEP-NEXT:    bltu a0, a3, .LBB21_4
+; NOVLDEP-NEXT:    bltu a0, a4, .LBB21_4
 ; NOVLDEP-NEXT:  # %bb.3:
-; NOVLDEP-NEXT:    mv a0, a3
+; NOVLDEP-NEXT:    mv a0, a4
 ; NOVLDEP-NEXT:  .LBB21_4:
 ; NOVLDEP-NEXT:    vmv1r.v v0, v7
-; NOVLDEP-NEXT:    vsetvli a3, zero, e8, m8, ta, ma
+; NOVLDEP-NEXT:    vsetvli a4, zero, e8, m8, ta, ma
 ; NOVLDEP-NEXT:    vmerge.vim v8, v16, 1, v0
 ; NOVLDEP-NEXT:    add a0, a5, a0
-; NOVLDEP-NEXT:    add a3, a0, a2
-; NOVLDEP-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
-; NOVLDEP-NEXT:    vse8.v v24, (a3)
+; NOVLDEP-NEXT:    add a4, a0, a2
+; NOVLDEP-NEXT:    vsetvli zero, a3, e8, m8, ta, ma
+; NOVLDEP-NEXT:    vse8.v v24, (a4)
 ; NOVLDEP-NEXT:    bltu a1, a2, .LBB21_6
 ; NOVLDEP-NEXT:  # %bb.5:
 ; NOVLDEP-NEXT:    mv a1, a2
@@ -988,7 +988,7 @@ define <vscale x 128 x i1> @test_vp_splice_nxv128i1(<vscale x 128 x i1> %va, <vs
 ; NOVLDEP-NEXT:    vse8.v v8, (a0)
 ; NOVLDEP-NEXT:    addi a0, sp, 69
 ; NOVLDEP-NEXT:    add a2, a0, a2
-; NOVLDEP-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
+; NOVLDEP-NEXT:    vsetvli zero, a3, e8, m8, ta, ma
 ; NOVLDEP-NEXT:    vle8.v v8, (a2)
 ; NOVLDEP-NEXT:    vsetvli a2, zero, e8, m8, ta, ma
 ; NOVLDEP-NEXT:    vand.vi v16, v8, 1
@@ -1016,12 +1016,12 @@ define <vscale x 128 x i1> @test_vp_splice_nxv128i1(<vscale x 128 x i1> %va, <vs
 ; VLDEP-NEXT:    vmv.v.i v16, 0
 ; VLDEP-NEXT:    vmerge.vim v24, v16, 1, v0
 ; VLDEP-NEXT:    vmv1r.v v0, v8
-; VLDEP-NEXT:    csrr a3, vlenb
-; VLDEP-NEXT:    slli a2, a3, 3
-; VLDEP-NEXT:    mv a4, a0
+; VLDEP-NEXT:    csrr a4, vlenb
+; VLDEP-NEXT:    slli a2, a4, 3
+; VLDEP-NEXT:    mv a3, a0
 ; VLDEP-NEXT:    bltu a0, a2, .LBB21_2
 ; VLDEP-NEXT:  # %bb.1:
-; VLDEP-NEXT:    mv a4, a2
+; VLDEP-NEXT:    mv a3, a2
 ; VLDEP-NEXT:  .LBB21_2:
 ; VLDEP-NEXT:    addi sp, sp, -80
 ; VLDEP-NEXT:    .cfi_def_cfa_offset 80
@@ -1042,30 +1042,30 @@ define <vscale x 128 x i1> @test_vp_splice_nxv128i1(<vscale x 128 x i1> %va, <vs
 ; VLDEP-NEXT:    vsetvli zero, a6, e8, m8, ta, ma
 ; VLDEP-NEXT:    vmerge.vim v8, v16, 1, v0
 ; VLDEP-NEXT:    addi a5, sp, 64
-; VLDEP-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
+; VLDEP-NEXT:    vsetvli zero, a3, e8, m8, ta, ma
 ; VLDEP-NEXT:    vse8.v v24, (a5)
-; VLDEP-NEXT:    sub a4, a1, a2
+; VLDEP-NEXT:    sub a3, a1, a2
 ; VLDEP-NEXT:    vmv1r.v v0, v6
-; VLDEP-NEXT:    sltu a7, a1, a4
+; VLDEP-NEXT:    sltu a7, a1, a3
 ; VLDEP-NEXT:    addi a7, a7, -1
-; VLDEP-NEXT:    and a4, a7, a4
-; VLDEP-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
+; VLDEP-NEXT:    and a3, a7, a3
+; VLDEP-NEXT:    vsetvli zero, a3, e8, m8, ta, ma
 ; VLDEP-NEXT:    vmerge.vim v24, v16, 1, v0
 ; VLDEP-NEXT:    add a7, a5, a2
-; VLDEP-NEXT:    slli a3, a3, 4
+; VLDEP-NEXT:    slli a4, a4, 4
 ; VLDEP-NEXT:    vsetvli zero, a6, e8, m8, ta, ma
 ; VLDEP-NEXT:    vse8.v v8, (a7)
-; VLDEP-NEXT:    bltu a0, a3, .LBB21_4
+; VLDEP-NEXT:    bltu a0, a4, .LBB21_4
 ; VLDEP-NEXT:  # %bb.3:
-; VLDEP-NEXT:    mv a0, a3
+; VLDEP-NEXT:    mv a0, a4
 ; VLDEP-NEXT:  .LBB21_4:
 ; VLDEP-NEXT:    vmv1r.v v0, v7
-; VLDEP-NEXT:    vsetvli a3, zero, e8, m8, ta, ma
+; VLDEP-NEXT:    vsetvli a4, zero, e8, m8, ta, ma
 ; VLDEP-NEXT:    vmerge.vim v8, v16, 1, v0
 ; VLDEP-NEXT:    add a0, a5, a0
-; VLDEP-NEXT:    add a3, a0, a2
-; VLDEP-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
-; VLDEP-NEXT:    vse8.v v24, (a3)
+; VLDEP-NEXT:    add a4, a0, a2
+; VLDEP-NEXT:    vsetvli zero, a3, e8, m8, ta, ma
+; VLDEP-NEXT:    vse8.v v24, (a4)
 ; VLDEP-NEXT:    bltu a1, a2, .LBB21_6
 ; VLDEP-NEXT:  # %bb.5:
 ; VLDEP-NEXT:    mv a1, a2
@@ -1074,7 +1074,7 @@ define <vscale x 128 x i1> @test_vp_splice_nxv128i1(<vscale x 128 x i1> %va, <vs
 ; VLDEP-NEXT:    vse8.v v8, (a0)
 ; VLDEP-NEXT:    addi a0, sp, 69
 ; VLDEP-NEXT:    add a2, a0, a2
-; VLDEP-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
+; VLDEP-NEXT:    vsetvli zero, a3, e8, m8, ta, ma
 ; VLDEP-NEXT:    vle8.v v8, (a2)
 ; VLDEP-NEXT:    vsetvli a2, zero, e8, m8, ta, ma
 ; VLDEP-NEXT:    vand.vi v16, v8, 1

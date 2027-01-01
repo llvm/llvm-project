@@ -14,6 +14,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/Analysis/ScalarEvolution.h"
+#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
@@ -88,13 +89,16 @@ enum class LegalityResultID {
 /// The reason for vectorizing or not vectorizing.
 enum class ResultReason {
   NotInstructions,
+  UnsupportedOpcodes,
   DiffOpcodes,
   DiffTypes,
   DiffMathFlags,
   DiffWrapFlags,
   DiffBBs,
   RepeatedInstrs,
+  AtomicOrVolatile,
   NotConsecutive,
+  AlignmentNotSupported,
   CantSchedule,
   Unimplemented,
   Infeasible,
@@ -123,6 +127,8 @@ struct ToStr {
     switch (Reason) {
     case ResultReason::NotInstructions:
       return "NotInstructions";
+    case ResultReason::UnsupportedOpcodes:
+      return "UnsupportedOpcodes";
     case ResultReason::DiffOpcodes:
       return "DiffOpcodes";
     case ResultReason::DiffTypes:
@@ -135,8 +141,12 @@ struct ToStr {
       return "DiffBBs";
     case ResultReason::RepeatedInstrs:
       return "RepeatedInstrs";
+    case ResultReason::AtomicOrVolatile:
+      return "AtomicOrVolatile";
     case ResultReason::NotConsecutive:
       return "NotConsecutive";
+    case ResultReason::AlignmentNotSupported:
+      return "AlignmentNotSupported";
     case ResultReason::CantSchedule:
       return "CantSchedule";
     case ResultReason::Unimplemented:
@@ -326,6 +336,7 @@ class LegalityAnalysis {
 
   ScalarEvolution &SE;
   const DataLayout &DL;
+  TargetTransformInfo &TTI;
   InstrMaps &IMaps;
 
   /// Finds how we can collect the values in \p Bndl from the vectorized or
@@ -335,14 +346,21 @@ class LegalityAnalysis {
 
 public:
   LegalityAnalysis(AAResults &AA, ScalarEvolution &SE, const DataLayout &DL,
-                   Context &Ctx, InstrMaps &IMaps, SchedDirection Dir)
-      : Sched(AA, Ctx, Dir), SE(SE), DL(DL), IMaps(IMaps) {}
+                   TargetTransformInfo &TTI, Context &Ctx, InstrMaps &IMaps,
+                   SchedDirection Dir)
+      : Sched(AA, Ctx, Dir), SE(SE), DL(DL), TTI(TTI), IMaps(IMaps) {}
   /// A LegalityResult factory.
   template <typename ResultT, typename... ArgsT>
   ResultT &createLegalityResult(ArgsT &&...Args) {
     ResultPool.push_back(
         std::unique_ptr<ResultT>(new ResultT(std::move(Args)...)));
     return cast<ResultT>(*ResultPool.back());
+  }
+
+  /// \returns true if \p Values are all instructions.
+  template <typename ValueT>
+  static bool allInstructions(BndlRef<ValueT *> Values) {
+    return all_of(Values, [](auto *V) { return isa<Instruction>(V); });
   }
 
   /// \returns true if \p Instrs are in different blocks.
@@ -360,12 +378,24 @@ public:
     return Unique.size() == Values.size();
   }
 
+  /// \returns true if any of the loads or stores in \p Bndl is atomic or
+  /// volatile.
+  LLVM_ABI static bool anyAtomicOrVolatile(BndlRef<Value *> Bndl);
+
+  /// \returns true if the alignment of the vector composed of \p Values has
+  /// alignment that is supported by the target.
+  template <typename ValueT>
+  LLVM_ABI bool isAlignmentSupported(BndlRef<ValueT *> Values) const;
+
   /// Checks if it's legal to vectorize the instructions in \p Bndl.
   /// \Returns a LegalityResult object owned by LegalityAnalysis.
   /// \p SkipScheduling skips the scheduler check and is only meant for testing.
   // TODO: Try to remove the SkipScheduling argument by refactoring the tests.
   LLVM_ABI const LegalityResult &canVectorize(BndlRef<Value *> Bndl,
                                               bool SkipScheduling = false);
+  /// Similar to canVectorize() but specific to LoadStoreVec.
+  // TODO: Try to unify with canVectorize().
+  LLVM_ABI const LegalityResult &canVectorizeLSV(BndlRef<Value *> Bndl);
   /// \Returns a Pack with reason 'ForcePackForDebugging'.
   const LegalityResult &getForcedPackForDebugging() {
     return createLegalityResult<Pack>(ResultReason::ForcePackForDebugging);

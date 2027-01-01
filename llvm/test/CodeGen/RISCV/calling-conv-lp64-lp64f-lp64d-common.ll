@@ -133,11 +133,11 @@ define i64 @caller_large_scalars() nounwind {
 ; RV64I:       # %bb.0:
 ; RV64I-NEXT:    addi sp, sp, -80
 ; RV64I-NEXT:    sd ra, 72(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    li a0, 2
-; RV64I-NEXT:    sd a0, 0(sp)
-; RV64I-NEXT:    sd zero, 8(sp)
 ; RV64I-NEXT:    sd zero, 16(sp)
 ; RV64I-NEXT:    sd zero, 24(sp)
+; RV64I-NEXT:    li a0, 2
+; RV64I-NEXT:    sd zero, 8(sp)
+; RV64I-NEXT:    sd a0, 0(sp)
 ; RV64I-NEXT:    li a2, 1
 ; RV64I-NEXT:    addi a0, sp, 32
 ; RV64I-NEXT:    mv a1, sp
@@ -190,13 +190,13 @@ define i64 @caller_large_scalars_exhausted_regs() nounwind {
 ; RV64I-NEXT:    sd ra, 88(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    addi a0, sp, 16
 ; RV64I-NEXT:    li a1, 9
-; RV64I-NEXT:    li a2, 10
 ; RV64I-NEXT:    sd a1, 0(sp)
 ; RV64I-NEXT:    sd a0, 8(sp)
-; RV64I-NEXT:    sd a2, 16(sp)
-; RV64I-NEXT:    sd zero, 24(sp)
 ; RV64I-NEXT:    sd zero, 32(sp)
 ; RV64I-NEXT:    sd zero, 40(sp)
+; RV64I-NEXT:    li a0, 10
+; RV64I-NEXT:    sd zero, 24(sp)
+; RV64I-NEXT:    sd a0, 16(sp)
 ; RV64I-NEXT:    li t0, 8
 ; RV64I-NEXT:    li a0, 1
 ; RV64I-NEXT:    li a1, 2

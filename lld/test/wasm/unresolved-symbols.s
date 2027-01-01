@@ -89,6 +89,23 @@
 # ERRNOPIC: relocation R_WASM_MEMORY_ADDR_SLEB cannot be used against symbol `undef_data`; recompile with -fPIC
 # ERRNOPIC: relocation R_WASM_TABLE_INDEX_SLEB cannot be used against symbol `undef_func`; recompile with -fPIC
 
+## PIC output should use a stub function as well.
+# RUN: wasm-ld -shared %t/secondary.o -o %t6.wasm --unresolved-symbols=ignore-all
+# RUN: obj2yaml %t6.wasm | FileCheck -check-prefix=PIC-IGNORE %s
+# RUN: wasm-ld -shared %t/secondary.o -o %t6.wasm --warn-unresolved-symbols 2>&1 | \
+# RUN:   FileCheck -check-prefix=PIC-WARN %s
+# RUN: obj2yaml %t6.wasm | FileCheck -check-prefix=PIC-IGNORE %s
+# PIC-WARN: warning: {{.*}}secondary.o: undefined symbol: undef_func
+
+# PIC-IGNORE-NOT:      Field:           undef_func
+#      PIC-IGNORE:    FunctionNames:
+# PIC-IGNORE-NEXT:      - Index:           0
+# PIC-IGNORE-NEXT:        Name:            __wasm_call_ctors
+# PIC-IGNORE-NEXT:      - Index:           1
+# PIC-IGNORE-NEXT:        Name:            undefined_stub
+# PIC-IGNORE-NEXT:      - Index:           2
+# PIC-IGNORE-NEXT:        Name:            foo
+
 #--- main.s
 
 .functype undef_func () -> ()

@@ -21,6 +21,7 @@
 #include "clang/Analysis/CFG.h"
 #include "clang/Analysis/ProgramPoint.h"
 #include "clang/Basic/LLVM.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/StaticAnalyzer/Core/AnalyzerOptions.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/BlockCounter.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/EntryPointStats.h"
@@ -114,7 +115,7 @@ bool CoreEngine::ExecuteWorkList(const StackFrame *SF, unsigned MaxSteps,
       InitState = ExprEng.getInitialState(SF);
 
     bool IsNew;
-    ExplodedNode *Node = G.getNode(StartLoc, InitState, false, &IsNew);
+    ExplodedNode *Node = G.getNode(StartLoc, InitState.get(), false, &IsNew);
     assert(IsNew);
     G.designateAsRoot(Node);
 
@@ -560,8 +561,8 @@ void CoreEngine::HandleVirtualBaseBranch(const CFGBlock *B,
 }
 
 ExplodedNode *CoreEngine::makeNode(const ProgramPoint &Loc,
-                                   ProgramStateRef State, ExplodedNode *Pred,
-                                   bool MarkAsSink) const {
+                                   const ProgramState *State,
+                                   ExplodedNode *Pred, bool MarkAsSink) const {
   bool IsPO = State->isPosteriorlyOverconstrained();
 
   bool IsNew;
@@ -646,12 +647,6 @@ CoreEngine::getCompletedIterationCount(const CFGBlock *B,
 void CoreEngine::enqueue(ExplodedNodeSet &Set) {
   for (const auto I : Set)
     WList->enqueue(I);
-}
-
-void CoreEngine::enqueueStmtNodes(ExplodedNodeSet &Set, const CFGBlock *Block,
-                                  unsigned Idx) {
-  for (const auto I : Set)
-    enqueueStmtNode(I, Block, Idx);
 }
 
 void CoreEngine::enqueueEndOfFunction(ExplodedNodeSet &Set, const ReturnStmt *RS) {

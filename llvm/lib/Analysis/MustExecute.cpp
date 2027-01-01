@@ -8,6 +8,7 @@
 
 #include "llvm/Analysis/MustExecute.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/InstructionSimplify.h"
@@ -157,7 +158,7 @@ static bool CanProveNotTakenFirstIteration(const BasicBlock *ExitBlock,
   if (!Predecessor)
     return false;
 
-  auto DL = ExitBlock->getModule()->getDataLayout();
+  auto DL = ExitBlock->getDataLayout();
   auto *IVStart = LHS->getIncomingValueForBlock(Predecessor);
   auto *SimpleValOrNull = simplifyCmpInst(
       Pred, IVStart, RHS, {DL, /*TLI*/ nullptr, DT, /*AC*/ nullptr, BI});
@@ -294,7 +295,7 @@ bool SimpleLoopSafetyInfo::isGuaranteedToExecute(
     // exit.  At the moment, we use a (cheap) hack for the common case where
     // the instruction of interest is the first one in the block.
     return !HeaderMayThrow ||
-           &*Inst.getParent()->getFirstNonPHIOrDbg() == &Inst;
+           &*Inst.getParent()->getFirstNonPHIOrPseudoProbe() == &Inst;
 
   // If there is a path from header to exit or latch that doesn't lead to our
   // instruction's block, return false.
@@ -725,10 +726,160 @@ MustBeExecutedContextExplorer::getMustBeExecutedPrevInstruction(
   return nullptr;
 }
 
+const Instruction *
+MustBeExecutedContextExplorer::getForwardStop(const Instruction *PP) {
+  const BasicBlock *BB = PP->getParent();
+  auto [It, Inserted] = NonTransferringMap.try_emplace(BB);
+  if (Inserted) {
+    for (const Instruction &I : *BB) {
+      if (!isGuaranteedToTransferExecutionToSuccessor(&I))
+        It->second.push_back(&I);
+    }
+  }
+  ArrayRef<const Instruction *> NonTransferring = It->second;
+  auto Stop = llvm::lower_bound(NonTransferring, PP,
+                                [](const Instruction *A, const Instruction *B) {
+                                  return A->comesBefore(B);
+                                });
+  return Stop == NonTransferring.end() ? nullptr : *Stop;
+}
+
+const BasicBlock *
+MustBeExecutedContextExplorer::getForwardNextBlock(const BasicBlock *BB) {
+  auto [It, Inserted] = ForwardNextBlockMap.try_emplace(BB);
+  if (Inserted) {
+    const Instruction *Term = BB->getTerminator();
+    if (Term->getNumSuccessors() == 1)
+      It->second = Term->getSuccessor(0);
+    else if (Term->getNumSuccessors() > 1)
+      It->second = findForwardJoinPoint(BB);
+  }
+  return It->second;
+}
+
+const BasicBlock *
+MustBeExecutedContextExplorer::getBackwardNextBlock(const BasicBlock *BB) {
+  auto [It, Inserted] = BackwardNextBlockMap.try_emplace(BB);
+  if (Inserted)
+    It->second = findBackwardJoinPoint(BB);
+  return It->second;
+}
+
+const MustBeExecutedContextExplorer::ForwardContextTy &
+MustBeExecutedContextExplorer::getForwardContext(const BasicBlock *BB) {
+  auto &Context = ForwardContextMap[BB];
+  if (!Context) {
+    Context = std::make_unique<ForwardContextTy>();
+    for (const BasicBlock *CurBB = getForwardNextBlock(BB); CurBB;) {
+      const Instruction *Stop = getForwardStop(&CurBB->front());
+      if (!Context->try_emplace(CurBB, Stop).second)
+        break;
+      CurBB = Stop ? nullptr : getForwardNextBlock(CurBB);
+    }
+  }
+  return *Context;
+}
+
+const MustBeExecutedContextExplorer::BackwardContextTy &
+MustBeExecutedContextExplorer::getBackwardContext(const BasicBlock *BB) {
+  auto &Context = BackwardContextMap[BB];
+  if (!Context) {
+    Context = std::make_unique<BackwardContextTy>();
+    for (const BasicBlock *CurBB = getBackwardNextBlock(BB);
+         CurBB && Context->insert(CurBB);)
+      CurBB = getBackwardNextBlock(CurBB);
+  }
+  return *Context;
+}
+
+MustBeExecutedContextExplorer::Context
+MustBeExecutedContextExplorer::getContext(const Instruction *PP) {
+  Context Ctx(PP, ExploreCFGForward, ExploreCFGBackward);
+  const BasicBlock *PPBB = PP->getParent();
+  if (ExploreCFGForward) {
+    // Forward, the context contains the instructions up to the first one that
+    // might not transfer execution. If there is none, it continues in the
+    // forward context of the next block.
+    Ctx.ForwardStop = getForwardStop(PP);
+    if (!Ctx.ForwardStop && ExploreInterBlock)
+      Ctx.ForwardBlocks = &getForwardContext(PPBB);
+  }
+  // Backward, the context contains all prior instructions in the block and the
+  // backward context of the backward join point.
+  if (ExploreCFGBackward && ExploreInterBlock)
+    Ctx.BackwardBlocks = &getBackwardContext(PPBB);
+  return Ctx;
+}
+
+bool MustBeExecutedContextExplorer::isInContextOf(const Instruction *I,
+                                                  const Instruction *PP) {
+  return getContext(PP).contains(I);
+}
+
+bool MustBeExecutedContextExplorer::Context::contains(
+    const Instruction *I) const {
+  if (I == PP)
+    return true;
+  const BasicBlock *IBB = I->getParent();
+  const BasicBlock *PPBB = PP->getParent();
+  if (IBB->getParent() != PPBB->getParent())
+    return false;
+
+  if (Forward) {
+    if (IBB == PPBB && PP->comesBefore(I) &&
+        (!ForwardStop || !ForwardStop->comesBefore(I)))
+      return true;
+    if (ForwardBlocks) {
+      auto It = ForwardBlocks->find(IBB);
+      if (It != ForwardBlocks->end() &&
+          (!It->second || !It->second->comesBefore(I)))
+        return true;
+    }
+  }
+
+  if (Backward) {
+    if (IBB == PPBB && I->comesBefore(PP))
+      return true;
+    if (BackwardBlocks && BackwardBlocks->contains(IBB))
+      return true;
+  }
+  return false;
+}
+
+bool MustBeExecutedContextExplorer::Context::checkForAllTerminators(
+    function_ref<bool(const Instruction *)> Pred) const {
+  // Only the block of the program point and the blocks of the forward and
+  // backward contexts can have terminators in the context.
+  SmallPtrSet<const BasicBlock *, 16> Visited;
+  auto CheckBlock = [&](const BasicBlock *BB) {
+    if (!Visited.insert(BB).second)
+      return true;
+    const Instruction *Term = BB->getTerminator();
+    return !contains(Term) || Pred(Term);
+  };
+  if (!CheckBlock(PP->getParent()))
+    return false;
+  if (ForwardBlocks) {
+    for (const auto &[BB, Stop] : *ForwardBlocks) {
+      if (!CheckBlock(BB))
+        return false;
+    }
+  }
+  if (BackwardBlocks) {
+    for (const BasicBlock *BB : *BackwardBlocks) {
+      if (!CheckBlock(BB))
+        return false;
+    }
+  }
+  return true;
+}
+
 MustBeExecutedIterator::MustBeExecutedIterator(
     MustBeExecutedContextExplorer &Explorer, const Instruction *I)
-    : Explorer(Explorer), CurInst(I) {
-  reset(I);
+    : Explorer(Explorer), CurInst(I), Head(nullptr), Tail(nullptr) {
+  // The end iterator, without an instruction, never explores anything.
+  if (I)
+    reset(I);
 }
 
 void MustBeExecutedIterator::reset(const Instruction *I) {

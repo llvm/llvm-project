@@ -26,6 +26,7 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -40,7 +41,6 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Function.h"
 #include "llvm/MC/MCDwarf.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include <cassert>
@@ -51,11 +51,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "x86-cf-opt"
-
-static cl::opt<bool>
-    NoX86CFOpt("no-x86-call-frame-opt",
-               cl::desc("Avoid optimizing x86 call frames for size"),
-               cl::init(false), cl::Hidden);
 
 namespace {
 
@@ -130,6 +125,10 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
+
   static char ID;
 
 private:
@@ -145,7 +144,7 @@ INITIALIZE_PASS(X86CallFrameOptimizationLegacy, DEBUG_TYPE,
 // Also returns false in cases where it's potentially legal, but
 // we don't even want to try.
 bool X86CallFrameOptimizationImpl::isLegal(MachineFunction &MF) {
-  if (NoX86CFOpt.getValue())
+  if (STI->getCLOpts().no_x86_call_frame_opt)
     return false;
 
   // We can't encode multiple DW_CFA_GNU_args_size or DW_CFA_def_cfa_offset
@@ -476,7 +475,8 @@ void X86CallFrameOptimizationImpl::collectCallInfo(
     return;
 
   Context.Call = &*I;
-  if ((++I)->getOpcode() != TII->getCallFrameDestroyOpcode())
+  I = next_nodbg(I, MBB.end(), /*SkipPseudoOp=*/false);
+  if (I->getOpcode() != TII->getCallFrameDestroyOpcode())
     return;
 
   // Now, go through the vector, and see that we don't have any gaps,
@@ -653,6 +653,7 @@ bool X86CallFrameOptimizationLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86CallFrameOptimizationPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86CallFrameOptimizationImpl Impl;
   bool Changed = Impl.runOnMachineFunction(MF);
   return Changed ? getMachineFunctionPassPreservedAnalyses()

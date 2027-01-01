@@ -24,6 +24,7 @@
 #include "flang/Lower/StatementContext.h"
 #include "flang/Optimizer/Builder/CUFCommon.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
+#include "flang/Optimizer/Builder/MutableBox.h"
 #include "flang/Optimizer/Builder/Runtime/RTBuilder.h"
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/Dialect/CUF/CUFOps.h"
@@ -373,7 +374,10 @@ private:
       return unwrapSymbol(getAllocObj());
     }
     const std::list<Fortran::parser::AllocateShapeSpec> &getShapeSpecs() const {
-      return std::get<std::list<Fortran::parser::AllocateShapeSpec>>(alloc.t);
+      // Semantics does not yet accept an AllocateShapeBoundsSpec, so only
+      // an allocate-shape-spec-list can appear here.
+      return std::get<std::list<Fortran::parser::AllocateShapeSpec>>(
+          std::get<Fortran::parser::AllocateShapeSpecListOrBounds>(alloc.t).u);
     }
   };
 
@@ -476,6 +480,22 @@ private:
       } else {
         extents.emplace_back(ub);
       }
+    }
+    // F2023 9.7.1.3: ALLOCATE of an already allocated allocatable is an error.
+    if (converter.getLoweringOptions().getCheckAlreadyAllocated()) {
+      // For `x%c`, the allocation symbol is the component `c`, so report it as
+      // a component rather than as an object. Symbol names cannot contain
+      // `%`, so there is no need to escape them for the fir.assert message.
+      const Fortran::semantics::Symbol &sym = alloc.getSymbol();
+      llvm::StringRef kind =
+          sym.owner().IsDerivedType() ? "component" : "object";
+      fir::AssertOp::create(
+          builder, loc,
+          fir::factory::genIsNotAllocatedOrAssociatedTest(builder, loc, box),
+          fir::RuntimeCheckKind::status,
+          "The " + kind.str() + " '" + sym.name().ToString() +
+              "' is already allocated",
+          mlir::ValueRange{}, mlir::ValueRange{});
     }
     fir::factory::genInlinedAllocation(builder, loc, box, lbounds, extents,
                                        lenParams, mangleAlloc(alloc),
@@ -735,6 +755,9 @@ private:
       if (Fortran::semantics::IsCUDADevice(*sym))
         sourceIsDevice = true;
 
+    const bool useDataTransfer =
+        isSource && isCUDAArrayWithHostScalarSource(alloc, box);
+
     // Generate a sequence of runtime calls.
     errorManager.genStatCheck(builder, loc);
     genAllocateObjectInit(box, allocatorIdx);
@@ -757,7 +780,8 @@ private:
           alloc.getCoarraySpec(), errorManager.errMsgAddr,
           errorManager.hasStatSpec());
     } else if (isCudaAllocate || sourceIsDevice) {
-      stat = genCudaAllocate(builder, loc, box, errorManager, *cudaSymForAlloc);
+      stat = genCudaAllocate(builder, loc, box, errorManager, *cudaSymForAlloc,
+                             /*initFromSource=*/!useDataTransfer);
     } else {
       if (isSource)
         stat = genRuntimeAllocateSource(builder, loc, box, exv, errorManager);
@@ -767,7 +791,64 @@ private:
     }
     fir::factory::syncMutableBoxFromIRBox(builder, loc, box);
     postAllocationAction(alloc, box);
+    if (useDataTransfer)
+      genScalarSourceDataTransfer(box, stat);
     errorManager.assignStat(builder, loc, stat);
+  }
+
+  /// Return true if the allocate object is a device, managed or unified array
+  /// of numeric or logical type and the source is a scalar that the host can
+  /// read. The initialization is then a data transfer that is generated
+  /// separately from the allocation, so that it can be optimized like the
+  /// assignment of a scalar to the array.
+  bool isCUDAArrayWithHostScalarSource(const Allocation &alloc,
+                                       const fir::MutableBoxValue &box) {
+    const Fortran::semantics::Symbol &sym = alloc.getSymbol();
+    if (box.rank() == 0 || sourceExpr->Rank() != 0 || alloc.hasCoarraySpec() ||
+        !(Fortran::semantics::IsCUDADevice(sym) ||
+          Fortran::evaluate::IsCUDAManagedOrUnifiedSymbol(sym)) ||
+        cuf::isCUDADeviceContext(builder.getRegion()))
+      return false;
+    // Character and derived type sources need more than a copy of the value.
+    auto sourceBoxTy =
+        mlir::dyn_cast<fir::BaseBoxType>(fir::getBase(sourceExv).getType());
+    if (!fir::isa_trivial(box.getEleTy()) || !sourceBoxTy ||
+        sourceBoxTy.unwrapInnerType() != box.getEleTy())
+      return false;
+    return llvm::none_of(
+        Fortran::evaluate::CollectEffectiveCudaSymbols(*sourceExpr),
+        [](const Fortran::semantics::Symbol &sym) {
+          return Fortran::evaluate::IsCUDADeviceOnlySymbol(sym);
+        });
+  }
+
+  /// Initialize the array \p box from the scalar source if the allocation
+  /// succeeded.
+  void genScalarSourceDataTransfer(const fir::MutableBoxValue &box,
+                                   mlir::Value stat) {
+    auto genTransfer = [&]() {
+      mlir::Value source =
+          fir::BoxAddrOp::create(builder, loc, fir::getBase(sourceExv));
+      source = builder.createConvert(loc, builder.getRefType(box.getEleTy()),
+                                     source);
+      // The array must be initialized when the ALLOCATE statement completes.
+      // The attribute requests a synchronous transfer, so set it for device
+      // data as well.
+      cuf::DataTransferOp::create(
+          builder, loc, source, box.getAddr(), /*shape=*/mlir::Value{},
+          cuf::DataTransferKindAttr::get(builder.getContext(),
+                                         cuf::DataTransferKind::HostDevice),
+          /*hasManagedOrUnifedSymbols=*/builder.getUnitAttr());
+    };
+    // Without STAT=, a failed allocation terminates the program.
+    if (!errorManager.hasStatSpec()) {
+      genTransfer();
+      return;
+    }
+    mlir::Value zero = builder.createIntegerConstant(loc, stat.getType(), 0);
+    mlir::Value success = mlir::arith::CmpIOp::create(
+        builder, loc, mlir::arith::CmpIPredicate::eq, stat, zero);
+    builder.genIfThen(loc, success).genThen(genTransfer).end();
   }
 
   /// Generate call to PointerNullifyDerived or AllocatableInitDerived
@@ -874,7 +955,8 @@ private:
   mlir::Value genCudaAllocate(fir::FirOpBuilder &builder, mlir::Location loc,
                               const fir::MutableBoxValue &box,
                               ErrorManager &errorManager,
-                              const Fortran::semantics::Symbol &sym) {
+                              const Fortran::semantics::Symbol &sym,
+                              bool initFromSource = true) {
     Fortran::lower::StatementContext stmtCtx;
     cuf::DataAttributeAttr cudaAttr =
         Fortran::lower::translateSymbolCUFDataAttribute(builder.getContext(),
@@ -888,7 +970,8 @@ private:
         pinnedExpr
             ? fir::getBase(converter.genExprAddr(loc, *pinnedExpr, stmtCtx))
             : nullptr;
-    mlir::Value source = sourceExpr ? fir::getBase(sourceExv) : nullptr;
+    mlir::Value source =
+        sourceExpr && initFromSource ? fir::getBase(sourceExv) : nullptr;
 
     // Keep return type the same as a standard AllocatableAllocate call.
     mlir::Type retTy = fir::runtime::getModel<int>()(builder.getContext());
@@ -1173,12 +1256,12 @@ void Fortran::lower::associateMutableBox(
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
   if (Fortran::evaluate::UnwrapExpr<Fortran::evaluate::NullPointer>(source)) {
     fir::factory::disassociateMutableBox(builder, loc, box);
-    cuf::genPointerSync(box.getAddr(), builder);
+    cuf::genPointerSync(loc, box.getAddr(), builder);
     return;
   }
   fir::ExtendedValue rhs = converter.genExprAddr(loc, source, stmtCtx);
   fir::factory::associateMutableBox(builder, loc, box, rhs, lbounds);
-  cuf::genPointerSync(box.getAddr(), builder);
+  cuf::genPointerSync(loc, box.getAddr(), builder);
 }
 
 bool Fortran::lower::isWholeAllocatable(const Fortran::lower::SomeExpr &expr) {

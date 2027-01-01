@@ -14,8 +14,8 @@
 // per-translation-unit device-code splitting. This matches classic CodeGen's
 // SetSYCLKernelAttributes and addSYCLModuleIdAttr.
 
-template <typename KernelName, typename... Ts>
-void sycl_kernel_launch(const char *, Ts...) {}
+template <typename KernelInfo, typename... Ts>
+void sycl_kernel_launch(Ts...) {}
 
 template <typename KernelName, typename KernelType>
 [[clang::sycl_kernel_entry_point(KernelName)]]
@@ -44,4 +44,4 @@ void test(int *p) {
 // caller must not carry mustprogress; norecurse and sycl-module-id remain. The
 // exact attribute set (which omits mustprogress) is verified here.
 // LLVM-NOMP: define spir_kernel void @_ZTS2KN({{.*}}) #[[KATTR:[0-9]+]]
-// LLVM-NOMP: attributes #[[KATTR]] = { convergent noinline norecurse "sycl-module-id"="{{.*}}kernel-caller-attributes.cpp" }
+// LLVM-NOMP: attributes #[[KATTR]] = { convergent noinline norecurse nounwind optnone "no-trapping-math"="true" "stack-protector-buffer-size"="8" "sycl-module-id"="{{.*}}kernel-caller-attributes.cpp" }

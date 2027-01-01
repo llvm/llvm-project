@@ -247,6 +247,43 @@ TEST_F(AArch64GISelMITest, LowerBitCountingCTTZ1) {
   EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
 }
 
+// The leftover high bits of a big-endian access are at the base address.
+TEST_F(AArch64GISelMITest, NarrowScalarLoadLeftoverBigEndian) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  std::string Layout = ModuleMMIPair.first->getDataLayoutStr();
+  Layout[0] = 'E';
+  ModuleMMIPair.first->setDataLayout(Layout);
+
+  DefineLegalizerInfo(A, {});
+
+  LLT I96 = LLT::integer(96);
+  auto Ptr = B.buildIntToPtr(LLT::pointer(0, 64), Copies[0]);
+  auto *MMO = MF->getMachineMemOperand(
+      MachinePointerInfo(), MachineMemOperand::MOLoad, I96, Align(16));
+  auto Load = B.buildLoad(I96, Ptr, *MMO);
+
+  AInfo Info(MF->getSubtarget());
+  DummyGISelObserver Observer;
+  LegalizerHelper Helper(*MF, Info, Observer, B);
+  EXPECT_EQ(LegalizerHelper::LegalizeResult::Legalized,
+            Helper.narrowScalar(*Load, 0, LLT::integer(64)));
+
+  const auto *CheckStr = R"(
+  CHECK: [[PTR:%[0-9]+]]:_(p0) = G_INTTOPTR
+  CHECK: [[OFFSET:%[0-9]+]]:_(i64) = G_CONSTANT i64 4
+  CHECK: [[LO_PTR:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD [[PTR]]:_, [[OFFSET]]:_(i64)
+  CHECK: [[LO:%[0-9]+]]:_(i64) = G_LOAD [[LO_PTR]]:_(p0) :: (load (i64) from unknown-address + 4, align 4)
+  CHECK: [[HI:%[0-9]+]]:_(i32) = G_LOAD [[PTR]]:_(p0) :: (load (i32), align 16)
+  CHECK: [[LO0:%[0-9]+]]:_(i32), [[LO1:%[0-9]+]]:_(i32) = G_UNMERGE_VALUES [[LO]]:_(i64)
+  CHECK: G_MERGE_VALUES [[LO0]]:_(i32), [[LO1]]:_(i32), [[HI]]:_(i32)
+  )";
+
+  EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
+}
+
 // CTLZ scalar narrowing
 TEST_F(AArch64GISelMITest, NarrowScalarCTLZ) {
   setUp();
@@ -1470,6 +1507,50 @@ TEST_F(AArch64GISelMITest, MoreElementsAnd) {
   EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
 }
 
+TEST_F(AArch64GISelMITest, NarrowScalarPhiInvokeResult) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  LLT S64 = LLT::integer(64);
+  LLT S128 = LLT::integer(128);
+  LegalizerInfo LI;
+  DummyGISelObserver Observer;
+  LegalizerHelper Helper(*MF, LI, Observer, B);
+
+  MachineBasicBlock *EndMBB = MF->CreateMachineBasicBlock();
+  MF->insert(MF->end(), EndMBB);
+  EntryMBB->addSuccessor(EndMBB);
+
+  B.buildInstr(TargetOpcode::G_INVOKE_REGION_START);
+  auto Val = B.buildUndef(S128);
+  B.buildBr(*EndMBB);
+
+  B.setMBB(*EndMBB);
+  auto Phi = B.buildInstr(TargetOpcode::G_PHI)
+                 .addDef(MRI->createGenericVirtualRegister(S128))
+                 .addUse(Val.getReg(0))
+                 .addMBB(EntryMBB);
+
+  // Inspect the helper output before artifact combining can hide a misplaced
+  // unmerge of the incoming value.
+  B.setInstr(*Phi);
+  EXPECT_EQ(LegalizerHelper::LegalizeResult::Legalized,
+            Helper.narrowScalar(*Phi, 0, S64));
+
+  auto CheckStr = R"(
+  CHECK: G_INVOKE_REGION_START
+  CHECK-NEXT: [[VAL:%[0-9]+]]:_(i128) = G_IMPLICIT_DEF
+  CHECK-NEXT: [[LO:%[0-9]+]]:_(i64), [[HI:%[0-9]+]]:_(i64) = G_UNMERGE_VALUES [[VAL]]:_(i128)
+  CHECK-NEXT: G_BR
+  CHECK: [[PHI_LO:%[0-9]+]]:_(i64) = G_PHI [[LO]]:_(i64), %bb.0
+  CHECK-NEXT: [[PHI_HI:%[0-9]+]]:_(i64) = G_PHI [[HI]]:_(i64), %bb.0
+  CHECK-NEXT: G_MERGE_VALUES [[PHI_LO]]:_(i64), [[PHI_HI]]:_(i64)
+  )";
+
+  EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
+}
+
 TEST_F(AArch64GISelMITest, FewerElementsPhi) {
   setUp();
   if (!TM)
@@ -1509,6 +1590,9 @@ TEST_F(AArch64GISelMITest, FewerElementsPhi) {
 
 
   B.setMBB(*MidMBB);
+  // Model an incoming value defined inside an invoke region. Check its split
+  // before artifact combining can hide an insertion before the definition.
+  B.buildInstr(TargetOpcode::G_INVOKE_REGION_START);
   auto MidVal = B.buildUndef(PhiTy);
   auto MidOtherVal = B.buildConstant(s64, 345);
   B.buildBr(*EndMBB);
@@ -1544,8 +1628,9 @@ TEST_F(AArch64GISelMITest, FewerElementsPhi) {
   CHECK: [[INITVAL_E23:%[0-9]+]]:_(<2 x i32>) = G_BUILD_VECTOR [[INITVAL_E2]]:_(i32), [[INITVAL_E3]]:_(i32)
   CHECK: G_BRCOND
 
-  CHECK: [[MIDVAL:%[0-9]+]]:_(<5 x i32>) = G_IMPLICIT_DEF
-  CHECK: [[MIDVAL_E0:%[0-9]+]]:_(i32), [[MIDVAL_E1:%[0-9]+]]:_(i32), [[MIDVAL_E2:%[0-9]+]]:_(i32), [[MIDVAL_E3:%[0-9]+]]:_(i32), [[MIDVAL_E4:%[0-9]+]]:_(i32) = G_UNMERGE_VALUES [[MIDVAL]]:_(<5 x i32>)
+  CHECK: G_INVOKE_REGION_START
+  CHECK-NEXT: [[MIDVAL:%[0-9]+]]:_(<5 x i32>) = G_IMPLICIT_DEF
+  CHECK-NEXT: [[MIDVAL_E0:%[0-9]+]]:_(i32), [[MIDVAL_E1:%[0-9]+]]:_(i32), [[MIDVAL_E2:%[0-9]+]]:_(i32), [[MIDVAL_E3:%[0-9]+]]:_(i32), [[MIDVAL_E4:%[0-9]+]]:_(i32) = G_UNMERGE_VALUES [[MIDVAL]]:_(<5 x i32>)
   CHECK: [[MIDVAL_E01:%[0-9]+]]:_(<2 x i32>) = G_BUILD_VECTOR [[MIDVAL_E0]]:_(i32), [[MIDVAL_E1]]:_(i32)
   CHECK: [[MIDVAL_E23:%[0-9]+]]:_(<2 x i32>) = G_BUILD_VECTOR [[MIDVAL_E2]]:_(i32), [[MIDVAL_E3]]:_(i32)
   CHECK: G_BR

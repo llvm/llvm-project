@@ -19,10 +19,8 @@
 #include <queue>
 #include <vector>
 
-namespace mlir {
 #define GEN_PASS_DEF_OUTLINESHAPECOMPUTATIONPASS
 #include "mlir/Dialect/Shape/Transforms/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "outline-shape-computation"
 

@@ -205,6 +205,34 @@ define i5 @shl1_nsw_nsw_increment(i5 %x, i5 %y) {
   ret i5 %m
 }
 
+; In i2, (1 << 0) + 1 wraps to -2, so nsw must not be propagated.
+; The loop hides that %c is 1 until after the mul is visited.
+
+define i2 @shl1_nsw_nsw_increment_i2(i2 noundef %x0, i2 %z, i1 %b) {
+; CHECK-LABEL: @shl1_nsw_nsw_increment_i2(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[MULSHL:%.*]] = shl i2 [[X0:%.*]], [[Z:%.*]]
+; CHECK-NEXT:    [[M1:%.*]] = add i2 [[MULSHL]], [[X0]]
+; CHECK-NEXT:    ret i2 [[M1]]
+;
+entry:
+  br label %loop
+loop:
+  %c = phi i2 [ 1, %entry ], [ %cn, %loop ]
+  %x = mul i2 %x0, %c
+  %pow2z = shl nsw i2 %c, %z
+  %z1 = add i2 %pow2z, 1
+  %m = mul nsw i2 %x, %z1
+  %cn = or i2 %c, %c
+  br i1 %b, label %loop, label %exit
+exit:
+  ret i2 %m
+}
+
 define i5 @shl1_nsw_nsw_increment_commute(i5 %x, i5 %y) {
 ; CHECK-LABEL: @shl1_nsw_nsw_increment_commute(
 ; CHECK-NEXT:    [[Y_FR:%.*]] = freeze i5 [[Y:%.*]]
@@ -2238,14 +2266,14 @@ define i16 @mul_udiv_zext_uneq(i8 %x) {
 
 
 ; (shl  X, C1) * (select cond, C2, C3) --> X * (select cond, C2<<C1, C3<<C1)
-define i16 @shl_select_mul(i16 %x, i1 %cond) {
+define i16 @shl_select_mul(i16 %x, i1 %cond) !prof !0 {
 ; CHECK-LABEL: @shl_select_mul(
-; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[COND:%.*]], i16 20, i16 12
+; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[COND:%.*]], i16 20, i16 12, !prof [[PROF2:![0-9]+]]
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i16 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i16 [[MUL]]
 ;
   %shl = shl  i16 %x, 2
-  %sel = select i1 %cond, i16 5, i16 3
+  %sel = select i1 %cond, i16 5, i16 3, !prof !1
   %mul = mul  i16 %shl, %sel
   ret i16 %mul
 }
@@ -2520,6 +2548,7 @@ define i1 @neg_mul_add_one_i1(i1 %x, i1 %y) {
 }
 
 !0 = !{!"function_entry_count", i64 1000}
+!1 = !{!"branch_weights", i32 2, i32 3}
 ;.
 ; CHECK: attributes #[[ATTR0:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
 ; CHECK: attributes #[[ATTR1:[0-9]+]] = { nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
@@ -2527,4 +2556,5 @@ define i1 @neg_mul_add_one_i1(i1 %x, i1 %y) {
 ;.
 ; CHECK: [[META0:![0-9]+]] = !{!"function_entry_count", i64 1000}
 ; CHECK: [[PROF1]] = !{!"unknown", !"instcombine"}
+; CHECK: [[PROF2]] = !{!"branch_weights", i32 2, i32 3}
 ;.
