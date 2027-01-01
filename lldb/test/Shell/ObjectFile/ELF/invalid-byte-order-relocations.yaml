@@ -1,0 +1,43 @@
+## Test that relocations are not applied if the byte order in the ELF header is
+## invalid. LLDB reads such a file in the opposite byte order of the host, so
+## use a file with that byte order and then clear it in the header.
+
+# RUN: yaml2obj -DDATA=ELFDATA2LSB %s -o %t.little
+# RUN: yaml2obj -DDATA=ELFDATA2MSB %s -o %t.big
+# RUN: %python -c "import sys; \
+# RUN:   other = 'big' if sys.byteorder == 'little' else 'little'; \
+# RUN:   data = bytearray(open(sys.argv[1] + '.' + other, 'rb').read()); \
+# RUN:   data[5] = 0; \
+# RUN:   open(sys.argv[1], 'wb').write(data)" %t
+# RUN: lldb-test object-file --contents %t | FileCheck %s
+
+# CHECK:      Name: .debug_info
+# CHECK:      Data:  (
+# CHECK-NEXT:     0000: 99999999
+# CHECK-NEXT: )
+
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            [[DATA]]
+  Type:            ET_REL
+  Machine:         EM_AARCH64
+Sections:
+  - Name:            .debug_str
+    Type:            SHT_PROGBITS
+  - Name:            .debug_info
+    Type:            SHT_PROGBITS
+    Content:         99999999
+  - Name:            .rela.debug_info
+    Type:            SHT_RELA
+    Info:            .debug_info
+    Relocations:
+      - Offset:          0x0
+        Symbol:          .debug_str
+        Type:            R_AARCH64_ABS32
+        Addend:          0x1234
+Symbols:
+  - Name:            .debug_str
+    Type:            STT_SECTION
+    Section:         .debug_str
+...
