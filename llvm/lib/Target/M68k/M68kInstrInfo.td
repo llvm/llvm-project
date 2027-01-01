@@ -122,6 +122,8 @@ def MxWrapper   : SDNode<"M68kISD::Wrapper",   MxSDT_Wrapper>;
 // Special wrapper used under M68k PIC mode for PC
 // relative displacements.
 def MxWrapperPC : SDNode<"M68kISD::WrapperPC", MxSDT_Wrapper>;
+// The same with a 32-bit displacement.
+def MxWrapperPCL : SDNode<"M68kISD::WrapperPCL", MxSDT_Wrapper>;
 
 // Arithmetic operations with CCR results.
 def MxAdd  : SDNode<"M68kISD::ADD",  MxSDT_BiArithCCROut, [SDNPCommutative]>;

@@ -447,7 +447,7 @@ define i64 @atomicrmw_xor_i64(i64 %val, ptr %ptr) {
 ; ATOMIC-PIC-NEXT:    move.l (32,%sp), %d0
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    move.l #3, (12,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_fetch_xor_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_fetch_xor_8@PLT
 ; ATOMIC-PIC-NEXT:    adda.l #20, %sp
 ; ATOMIC-PIC-NEXT:    rts
   %old = atomicrmw xor ptr %ptr, i64 %val release
@@ -1103,7 +1103,7 @@ define i64 @atomicrmw_max_i64(i64 %val, ptr %ptr) {
 ; ATOMIC-PIC-NEXT:    clr.l (4,%sp)
 ; ATOMIC-PIC-NEXT:    move.l (60,%sp), %d4
 ; ATOMIC-PIC-NEXT:    move.l (56,%sp), %d5
-; ATOMIC-PIC-NEXT:    jsr (__atomic_load_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_load_8@PLT
 ; ATOMIC-PIC-NEXT:    lea (24,%sp), %a2
 ; ATOMIC-PIC-NEXT:    bra .LBB7_1
 ; ATOMIC-PIC-NEXT:  .LBB7_3: ; %atomicrmw.start
@@ -1112,7 +1112,7 @@ define i64 @atomicrmw_max_i64(i64 %val, ptr %ptr) {
 ; ATOMIC-PIC-NEXT:    move.l %d0, (8,%sp)
 ; ATOMIC-PIC-NEXT:    move.l #5, (20,%sp)
 ; ATOMIC-PIC-NEXT:    move.l #5, (16,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_compare_exchange_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_compare_exchange_8@PLT
 ; ATOMIC-PIC-NEXT:    move.b %d0, %d2
 ; ATOMIC-PIC-NEXT:    move.l (28,%sp), %d1
 ; ATOMIC-PIC-NEXT:    move.l (24,%sp), %d0

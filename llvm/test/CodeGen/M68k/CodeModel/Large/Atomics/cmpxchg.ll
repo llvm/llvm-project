@@ -320,7 +320,7 @@ define i64 @cmpxchg_i64_seqcst_seqcst(i64 %cmp, i64 %new, ptr %mem) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    move.l #5, (20,%sp)
 ; ATOMIC-PIC-NEXT:    move.l #5, (16,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_compare_exchange_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_compare_exchange_8@PLT
 ; ATOMIC-PIC-NEXT:    move.l (28,%sp), %d1
 ; ATOMIC-PIC-NEXT:    move.l (24,%sp), %d0
 ; ATOMIC-PIC-NEXT:    adda.l #36, %sp

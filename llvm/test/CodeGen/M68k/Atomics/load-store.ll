@@ -698,7 +698,7 @@ define void @test0() nounwind {
 ; ATOMIC-LABEL: test0:
 ; ATOMIC:       ; %bb.0: ; %entry
 ; ATOMIC-NEXT:    moveq #0, %d0
-; ATOMIC-NEXT:    lea (dst,%pc), %a0
+; ATOMIC-NEXT:    move.l #dst, %a0
 ; ATOMIC-NEXT:    move.l %d0, (%a0)
 ; ATOMIC-NEXT:    rts
 entry:

@@ -156,6 +156,7 @@ private:
                            const CCValAssign &VA, ISD::ArgFlagsTy Flags) const;
 
   SDValue LowerXALUO(SDValue Op, SelectionDAG &DAG) const;
+  unsigned getPCRelWrapperKind() const;
   SDValue LowerToBTST(SDValue And, ISD::CondCode CC, const SDLoc &DL,
                       SelectionDAG &DAG) const;
   SDValue LowerSETCC(SDValue Op, SelectionDAG &DAG) const;

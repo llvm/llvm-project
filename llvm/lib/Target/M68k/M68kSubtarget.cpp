@@ -111,10 +111,14 @@ M68kSubtarget &M68kSubtarget::initializeSubtargetDependencies(
 //===----------------------------------------------------------------------===//
 // Code Model
 //
+// On a 68020 or later the code model does not matter: PC-relative calls and
+// addresses have 32 bits in position-independent code, and static code uses
+// absolute addresses. The rest of this comment is about older CPUs.
+//
 // Key assumptions:
 //  - Whenever possible we use pc-rel encoding since it is smaller(16 bit) than
 //    absolute(32 bit).
-//  - GOT is reachable within 16 bit offset for both Small and Medium models.
+//  - GOT is reachable within 16 bit offset.
 //  - Code section is reachable within 16 bit offset for both models.
 //
 //  ---------------------+-------------------------+--------------------------
@@ -170,6 +174,8 @@ M68kSubtarget &M68kSubtarget::initializeSubtargetDependencies(
 unsigned char M68kSubtarget::classifyBlockAddressReference() const {
   if (isPositionIndependent())
     return M68kII::MO_PC_RELATIVE_ADDRESS;
+  if (atLeastM68020())
+    return M68kII::MO_ABSOLUTE_ADDRESS;
 
   switch (TM.getCodeModel()) {
   default:
@@ -189,6 +195,8 @@ M68kSubtarget::classifyLocalReference(const GlobalValue *GV) const {
   // R_68K_GOTOFF* give the offset of its GOT entry.
   if (isPositionIndependent())
     return M68kII::MO_PC_RELATIVE_ADDRESS;
+  if (atLeastM68020())
+    return M68kII::MO_ABSOLUTE_ADDRESS;
 
   switch (TM.getCodeModel()) {
   default:
@@ -197,10 +205,6 @@ M68kSubtarget::classifyLocalReference(const GlobalValue *GV) const {
   case CodeModel::Kernel:
     return M68kII::MO_PC_RELATIVE_ADDRESS;
   case CodeModel::Medium:
-    // On M68020 and better we can fit big any data offset into dips field.
-    if (atLeastM68020())
-      return M68kII::MO_PC_RELATIVE_ADDRESS;
-    return M68kII::MO_ABSOLUTE_ADDRESS;
   case CodeModel::Large:
     return M68kII::MO_ABSOLUTE_ADDRESS;
   }
