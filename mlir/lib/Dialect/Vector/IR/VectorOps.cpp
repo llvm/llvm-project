@@ -1976,24 +1976,27 @@ static Value foldExtractFromShuffle(ExtractOp extractOp) {
   if (!shuffleOp)
     return Value();
 
-  // TODO: 0-D or multi-dimensional vectors not supported yet.
-  if (shuffleOp.getResultVectorType().getRank() != 1)
-    return Value();
-
-  int64_t inputVecSize = shuffleOp.getV1().getType().getShape()[0];
   auto shuffleMask = shuffleOp.getMask();
   int64_t extractIdx = extractOp.getStaticPosition()[0];
   int64_t shuffleIdx = shuffleMask[extractIdx];
+  if (shuffleIdx == ShuffleOp::kPoisonIndex)
+    return Value();
 
-  // Find the shuffled vector to extract from based on the shuffle index.
+  int64_t v1Rank = shuffleOp.getV1VectorType().getRank();
+  int64_t inputVecSize =
+      v1Rank == 0 ? 1 : shuffleOp.getV1VectorType().getDimSize(0);
+  SmallVector<int64_t> newPositions =
+      llvm::to_vector(extractOp.getStaticPosition());
   if (shuffleIdx < inputVecSize) {
     extractOp.setOperand(0, shuffleOp.getV1());
-    extractOp.setStaticPosition({shuffleIdx});
+    newPositions[0] = shuffleIdx;
   } else {
     extractOp.setOperand(0, shuffleOp.getV2());
-    extractOp.setStaticPosition({shuffleIdx - inputVecSize});
+    newPositions[0] = shuffleIdx - inputVecSize;
   }
-
+  if (v1Rank == 0)
+    newPositions.clear();
+  extractOp.setStaticPosition(newPositions);
   return extractOp.getResult();
 }
 
