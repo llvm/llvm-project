@@ -19,6 +19,10 @@ defm : BoolField<"bpf-serialize-icmp", "true",
 def : AliasOf<"bpf-disable-avoid-speculation", "bpf-avoid-speculation=false">;
 def : AliasOf<"bpf-disable-serialize-icmp", "bpf-serialize-icmp=false">;
 
+// BPFMIForwardReloads.cpp
+defm : BoolField<"bpf-forward-reloads", "true",
+  "Forward spilled values from registers to reloads">;
+
 // BPFISelLowering.cpp
 defm : BoolField<"bpf-allows-libcalls", "false",
   "Allow libcalls instead of rejecting unsupported built-in functions">;
