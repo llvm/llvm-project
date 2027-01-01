@@ -2825,4 +2825,40 @@ TEST_F(ScalarEvolutionsTest, FoldAwayZExtAndSExtWithUseWrapFlags) {
     EXPECT_EQ(ZExtToI9, I9AddRec);
   });
 }
+
+TEST_F(ScalarEvolutionsTest,
+       PredicatedSymbolicMaxPopulatesPredicatesWhenCached) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseAssemblyString(
+      "define void @f(i8 %start, i32 %limit) {\n"
+      "entry:\n"
+      "  br label %loop\n"
+      "loop:\n"
+      "  %i = phi i8 [ %start, %entry ], [ %i.next, %loop ]\n"
+      "  %ext = zext i8 %i to i32\n"
+      "  %i.next = add i8 %i, 1\n"
+      "  %cond = icmp ult i32 %ext, %limit\n"
+      "  br i1 %cond, label %loop, label %exit\n"
+      "exit:\n"
+      "  ret void\n"
+      "}\n",
+      Err, C);
+  ASSERT_TRUE(M);
+
+  runWithSE(*M, "f", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    Loop *L = LI.getLoopFor(&*std::next(F.begin()));
+    ASSERT_TRUE(L);
+
+    SmallVector<const SCEVPredicate *, 4> Preds1, Preds2;
+    const SCEV *SymMax1 =
+        SE.getPredicatedSymbolicMaxBackedgeTakenCount(L, Preds1);
+    const SCEV *SymMax2 =
+        SE.getPredicatedSymbolicMaxBackedgeTakenCount(L, Preds2);
+    EXPECT_FALSE(isa<SCEVCouldNotCompute>(SymMax1));
+    EXPECT_EQ(SymMax1, SymMax2);
+    EXPECT_FALSE(Preds1.empty());
+    EXPECT_EQ(Preds1, Preds2);
+  });
+}
 }  // end namespace llvm
