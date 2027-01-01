@@ -34,6 +34,7 @@ add_llvm_library(LLVMBOLTPasses
   RegAnalysis.cpp
   RegReAssign.cpp
   RISCVLongJmpPass.cpp
+  RISCVZicondConversion.cpp
   ReorderAlgorithm.cpp
   ReorderFunctions.cpp
   ReorderData.cpp

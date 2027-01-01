@@ -98,6 +98,70 @@ public:
     }
   }
 
+  std::optional<MCInst> createConditionalZero(const MCInst &Branch,
+                                              const MCInst &Zero,
+                                              const MCInst *Move,
+                                              bool ZeroOnTaken) const override {
+    if (!isRV64() || !STI->hasFeature(RISCV::FeatureStdExtZicond) ||
+        !isCleanReg(Zero))
+      return std::nullopt;
+
+    MCRegister Cond;
+    bool TakenOnZero;
+    switch (Branch.getOpcode()) {
+    case RISCV::BEQ:
+    case RISCV::BNE: {
+      const MCRegister LHS = Branch.getOperand(0).getReg();
+      const MCRegister RHS = Branch.getOperand(1).getReg();
+      if (LHS != RISCV::X0 && RHS != RISCV::X0)
+        return std::nullopt;
+      Cond = LHS == RISCV::X0 ? RHS : LHS;
+      TakenOnZero = Branch.getOpcode() == RISCV::BEQ;
+      break;
+    }
+    case RISCV::C_BEQZ:
+    case RISCV::C_BNEZ:
+      Cond = Branch.getOperand(0).getReg();
+      TakenOnZero = Branch.getOpcode() == RISCV::C_BEQZ;
+      break;
+    default:
+      return std::nullopt;
+    }
+
+    // Leave the link, stack, global, thread and frame pointers alone.
+    const MCRegister Dst = Zero.getOperand(0).getReg();
+    if (Dst <= RISCV::X4 || Dst == RISCV::X8 || Dst > RISCV::X31)
+      return std::nullopt;
+
+    MCRegister Src = Dst;
+    if (Move) {
+      switch (Move->getOpcode()) {
+      case RISCV::ADDI:
+        if (!Move->getOperand(2).isImm() || Move->getOperand(2).getImm() != 0)
+          return std::nullopt;
+        break;
+      case RISCV::C_MV:
+        break;
+      default:
+        return std::nullopt;
+      }
+      if (Move->getOperand(0).getReg() != Dst)
+        return std::nullopt;
+      Src = Move->getOperand(1).getReg();
+      if (Src == RISCV::X0)
+        return std::nullopt;
+    }
+
+    const bool ClearOnZero = ZeroOnTaken == TakenOnZero;
+    MCInst Result =
+        MCInstBuilder(ClearOnZero ? RISCV::CZERO_EQZ : RISCV::CZERO_NEZ)
+            .addReg(Dst)
+            .addReg(Src)
+            .addReg(Cond);
+    Result.setLoc(Zero.getLoc());
+    return Result;
+  }
+
   BitVector getRegsUsedAsParams() const override {
     BitVector Regs(RegInfo->getNumRegs(), false);
     for (MCPhysReg Reg = RISCV::X10; Reg <= RISCV::X17; ++Reg)
