@@ -1044,6 +1044,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### Bug Fixes to Compiler Builtins
 
+- Fixed wrong upper elements when constant-evaluating masked scalar x86
+  intrinsics such as `_mm_mask_add_ss`. (#GH257952)
 - Masked vector memory builtins now reject pointer arguments such as `void *`
   and `int **` whose pointee types are not valid extended-vector element
   types. (#GH246852)

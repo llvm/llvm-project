@@ -12971,7 +12971,7 @@ bool VectorExprEvaluator::VisitCallExpr(const CallExpr *E) {
     Res.reserve(Len);
     Res.push_back(TakeA0 ? AVal.getVectorElt(0) : WVal.getVectorElt(0));
     for (unsigned I = 1; I < Len; ++I)
-      Res.push_back(WVal.getVectorElt(I));
+      Res.push_back(AVal.getVectorElt(I));
     APValue V(Res.data(), Res.size());
     return Success(V, E);
   };

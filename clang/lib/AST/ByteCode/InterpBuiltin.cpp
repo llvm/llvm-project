@@ -3466,10 +3466,9 @@ static bool interp__builtin_ia32_select_scalar(InterpState &S,
 
   bool TakeA0 = U.getZExtValue() & 1ULL;
 
-  for (unsigned I = TakeA0; I != N; ++I)
-    Dst.elem<Floating>(I) = W.elem<Floating>(I);
-  if (TakeA0)
-    Dst.elem<Floating>(0) = A.elem<Floating>(0);
+  Dst.elem<Floating>(0) = TakeA0 ? A.elem<Floating>(0) : W.elem<Floating>(0);
+  for (unsigned I = 1; I != N; ++I)
+    Dst.elem<Floating>(I) = A.elem<Floating>(I);
 
   Dst.initializeAllElements();
   return true;
