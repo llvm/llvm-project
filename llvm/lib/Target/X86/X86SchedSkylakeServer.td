@@ -76,6 +76,88 @@ def SKXPortAny : ProcResGroup<[SKXPort0, SKXPort1, SKXPort2, SKXPort3, SKXPort4,
 // in-flight micro-ops can be tracked.
 def SKXRCU : RetireControlUnit<0, 8>;
 
+// Skylake has a 180-entry integer PRF and a 168-entry vector/FP PRF, and can
+// eliminate up to 4 register-to-register moves per cycle at rename.
+def SKXIntegerPRF : RegisterFile<180, [GR64, CCR], [1, 1], [1, 0],
+                                 4,  // Max moves that can be eliminated per cycle.
+                                 0>; // Restrict move elimination to zero regs.
+
+def SKXFpPRF : RegisterFile<168, [VR64, VR128, VR256, VR512], [1, 1, 1, 1],
+                            [0, 1, 1, 1],
+                            4,  // Max moves that can be eliminated per cycle.
+                            0>; // Restrict move elimination to zero regs.
+
+def : IsOptimizableRegisterMove<[
+  InstructionEquivalenceClass<[
+    // GPR variants.
+    MOV32rr, MOV32rr_REV,
+    MOV64rr, MOV64rr_REV,
+
+    // MMX variants.
+    // MMX moves are *NOT* eliminated.
+
+    // SSE variants.
+    MOVAPSrr, MOVAPSrr_REV,
+    MOVUPSrr, MOVUPSrr_REV,
+    MOVAPDrr, MOVAPDrr_REV,
+    MOVUPDrr, MOVUPDrr_REV,
+    MOVDQArr, MOVDQArr_REV,
+    MOVDQUrr, MOVDQUrr_REV,
+
+    // AVX variants.
+    VMOVAPSrr, VMOVAPSrr_REV,
+    VMOVUPSrr, VMOVUPSrr_REV,
+    VMOVAPDrr, VMOVAPDrr_REV,
+    VMOVUPDrr, VMOVUPDrr_REV,
+    VMOVDQArr, VMOVDQArr_REV,
+    VMOVDQUrr, VMOVDQUrr_REV,
+
+    // AVX YMM variants.
+    VMOVAPSYrr, VMOVAPSYrr_REV,
+    VMOVUPSYrr, VMOVUPSYrr_REV,
+    VMOVAPDYrr, VMOVAPDYrr_REV,
+    VMOVUPDYrr, VMOVUPDYrr_REV,
+    VMOVDQAYrr, VMOVDQAYrr_REV,
+    VMOVDQUYrr, VMOVDQUYrr_REV,
+
+    // AVX-512 XMM variants.
+    VMOVAPSZ128rr, VMOVAPSZ128rr_REV,
+    VMOVUPSZ128rr, VMOVUPSZ128rr_REV,
+    VMOVAPDZ128rr, VMOVAPDZ128rr_REV,
+    VMOVUPDZ128rr, VMOVUPDZ128rr_REV,
+    VMOVDQA32Z128rr, VMOVDQA32Z128rr_REV,
+    VMOVDQA64Z128rr, VMOVDQA64Z128rr_REV,
+    VMOVDQU8Z128rr, VMOVDQU8Z128rr_REV,
+    VMOVDQU16Z128rr, VMOVDQU16Z128rr_REV,
+    VMOVDQU32Z128rr, VMOVDQU32Z128rr_REV,
+    VMOVDQU64Z128rr, VMOVDQU64Z128rr_REV,
+
+    // AVX-512 YMM variants.
+    VMOVAPSZ256rr, VMOVAPSZ256rr_REV,
+    VMOVUPSZ256rr, VMOVUPSZ256rr_REV,
+    VMOVAPDZ256rr, VMOVAPDZ256rr_REV,
+    VMOVUPDZ256rr, VMOVUPDZ256rr_REV,
+    VMOVDQA32Z256rr, VMOVDQA32Z256rr_REV,
+    VMOVDQA64Z256rr, VMOVDQA64Z256rr_REV,
+    VMOVDQU8Z256rr, VMOVDQU8Z256rr_REV,
+    VMOVDQU16Z256rr, VMOVDQU16Z256rr_REV,
+    VMOVDQU32Z256rr, VMOVDQU32Z256rr_REV,
+    VMOVDQU64Z256rr, VMOVDQU64Z256rr_REV,
+
+    // AVX-512 ZMM variants.
+    VMOVAPSZrr, VMOVAPSZrr_REV,
+    VMOVUPSZrr, VMOVUPSZrr_REV,
+    VMOVAPDZrr, VMOVAPDZrr_REV,
+    VMOVUPDZrr, VMOVUPDZrr_REV,
+    VMOVDQA32Zrr, VMOVDQA32Zrr_REV,
+    VMOVDQA64Zrr, VMOVDQA64Zrr_REV,
+    VMOVDQU8Zrr, VMOVDQU8Zrr_REV,
+    VMOVDQU16Zrr, VMOVDQU16Zrr_REV,
+    VMOVDQU32Zrr, VMOVDQU32Zrr_REV,
+    VMOVDQU64Zrr, VMOVDQU64Zrr_REV,
+  ], TruePred >
+]>;
+
 // Integer loads are 5 cycles, so ReadAfterLd registers needn't be available until 5
 // cycles after the memory operand.
 def : ReadAdvance<ReadAfterLd, 5>;
