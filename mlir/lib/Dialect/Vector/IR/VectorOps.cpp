@@ -5625,8 +5625,7 @@ static LogicalResult foldTransferFullMask(TransferOp op) {
 template <typename TransferOp>
 static LogicalResult foldSize1TransferPermutationMap(TransferOp op) {
   VectorType vecType = op.getVectorType();
-  if (vecType.getRank() != 1 || vecType.getShape()[0] != 1 ||
-      vecType.isScalable())
+  if (vecType.getRank() != 1 || !isNonScalableUnitDim(vecType, 0))
     return failure();
 
   AffineMap map = op.getPermutationMap();
@@ -7068,14 +7067,9 @@ bool ShapeCastOp::isBroadcastLike() {
 static bool isOrderPreserving(TransposeOp transpose) {
   ArrayRef<int64_t> permutation = transpose.getPermutation();
   VectorType sourceType = transpose.getSourceVectorType();
-  ArrayRef<int64_t> inShape = sourceType.getShape();
-  ArrayRef<bool> inDimIsScalable = sourceType.getScalableDims();
-  auto isNonScalableUnitDim = [&](int64_t dim) {
-    return inShape[dim] == 1 && !inDimIsScalable[dim];
-  };
   int64_t current = 0;
   for (auto p : permutation) {
-    if (!isNonScalableUnitDim(p)) {
+    if (!isNonScalableUnitDim(sourceType, p)) {
       if (p < current) {
         return false;
       }
@@ -7378,10 +7372,8 @@ public:
       int64_t srcRank = srcVectorType.getRank();
       int64_t oldBcRank = oldBcVectorType.getRank();
       int64_t resRank = resVectorType.getRank();
-      ArrayRef<int64_t> srcShape = srcVectorType.getShape();
       ArrayRef<int64_t> oldBcShape = oldBcVectorType.getShape();
       ArrayRef<int64_t> resShape = resVectorType.getShape();
-      ArrayRef<bool> srcScalable = srcVectorType.getScalableDims();
       ArrayRef<bool> oldBcScalable = oldBcVectorType.getScalableDims();
       ArrayRef<bool> resScalable = resVectorType.getScalableDims();
 
@@ -7395,7 +7387,7 @@ public:
         int64_t oldBcDim = oldBcRank - 1 - i;
         int64_t resDim = resRank - 1 - i;
 
-        bool isUnitDim = srcShape[srcDim] == 1 && !srcScalable[srcDim];
+        bool isUnitDim = isNonScalableUnitDim(srcVectorType, srcDim);
         if (!isUnitDim && (oldBcStride != resStride ||
                            isOldBcStrideScalable != isResStrideScalable)) {
           return failure();
@@ -7934,21 +7926,15 @@ public:
     }
 
     ArrayRef<int64_t> permutation = transpose.getPermutation();
-    ArrayRef<int64_t> inputShape = inputType.getShape();
-    ArrayRef<bool> inputDimIsScalable = inputType.getScalableDims();
     int64_t inputRank = inputType.getRank();
     int64_t outputRank = transpose.getType().getRank();
     int64_t deltaRank = outputRank - inputRank;
 
-    auto isNonScalableUnitDim = [&](int64_t dim) {
-      return inputShape[dim] == 1 && !inputDimIsScalable[dim];
-    };
-
     int low = 0;
     for (int inputIndex = 0; inputIndex < inputRank; ++inputIndex) {
-      bool notOne = !isNonScalableUnitDim(inputIndex);
+      bool notOne = !isNonScalableUnitDim(inputType, inputIndex);
       bool prevNotOne =
-          (inputIndex != 0 && !isNonScalableUnitDim(inputIndex - 1));
+          (inputIndex != 0 && !isNonScalableUnitDim(inputType, inputIndex - 1));
       bool groupEndFound = notOne || prevNotOne;
       if (groupEndFound) {
         int high = inputIndex + deltaRank;

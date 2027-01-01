@@ -79,6 +79,12 @@ isBroadcastableTo(Type srcType, VectorType dstVectorType,
 /// is a non-scalable vector with a single element.
 bool isValidLoadStoreMemRefLayout(VectorType vecTy, MemRefType memRefTy);
 
+/// Returns true if dimension `dim` of `type` is a non-scalable unit dimension.
+/// A scalable `[1]` has runtime size `vscale`, so it is not a unit dimension.
+inline bool isNonScalableUnitDim(VectorType type, int64_t dim) {
+  return type.getDimSize(dim) == 1 && !type.getScalableDims()[dim];
+}
+
 /// Collect a set of vector-to-vector canonicalization patterns.
 void populateVectorToVectorCanonicalizationPatterns(RewritePatternSet &patterns,
                                                     PatternBenefit benefit = 1);

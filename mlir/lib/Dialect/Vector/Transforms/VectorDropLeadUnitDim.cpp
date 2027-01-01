@@ -392,7 +392,7 @@ mlir::vector::castAwayContractionLeadingOneDim(vector::ContractionOp contractOp,
     return failure();
   if (oldAccType.getRank() < 1)
     return failure();
-  if (oldAccType.getShape()[0] != 1 || oldAccType.getScalableDims()[0])
+  if (!isNonScalableUnitDim(oldAccType, 0))
     return failure();
 
   auto oldIndexingMaps = contractOp.getIndexingMapsArray();
@@ -608,12 +608,10 @@ public:
 static Value dropLeadingOneDimsFromOperand(OpBuilder &b, Location loc,
                                            Value operand, int64_t nDropped) {
   auto oldType = cast<VectorType>(operand.getType());
-  ArrayRef<int64_t> leadingShape = oldType.getShape().take_front(nDropped);
-  ArrayRef<bool> leadingScalable =
-      oldType.getScalableDims().take_front(nDropped);
   bool extractable =
-      llvm::all_of(leadingShape, [](int64_t d) { return d == 1; }) &&
-      llvm::none_of(leadingScalable, [](bool s) { return s; });
+      llvm::all_of(llvm::seq<int64_t>(nDropped), [&](int64_t dim) {
+        return isNonScalableUnitDim(oldType, dim);
+      });
   if (extractable)
     return vector::ExtractOp::create(b, loc, operand, splatZero(nDropped));
   VectorType newType = VectorType::get(
