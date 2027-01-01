@@ -2027,10 +2027,16 @@ Value *ScalarExprEmitter::VisitShuffleVectorExpr(ShuffleVectorExpr *E) {
 
     auto *MTy = cast<llvm::FixedVectorType>(Mask->getType());
 
-    // Mask off the high bits of each shuffle index.
-    Value *MaskBits =
-        llvm::ConstantInt::get(MTy, llvm::NextPowerOf2(LHSElts - 1) - 1);
-    Mask = Builder.CreateAnd(Mask, MaskBits, "mask");
+    // Mask off the high bits of each shuffle index. If the mask element type
+    // is narrower than the number of bits needed for the indices, every mask
+    // value is already in range and the AND would be a no-op.
+    unsigned MaskWidth = MTy->getScalarSizeInBits();
+    unsigned IdxBits = llvm::Log2_64_Ceil(LHSElts);
+    if (IdxBits < MaskWidth) {
+      llvm::APInt MaskVal = llvm::APInt::getLowBitsSet(MaskWidth, IdxBits);
+      Mask = Builder.CreateAnd(
+          Mask, llvm::ConstantInt::get(MTy, MaskVal), "mask");
+    }
 
     return Builder.CreateIntrinsic(llvm::Intrinsic::vector_shuffle, {LTy, MTy},
                                    {LHS, Mask});
