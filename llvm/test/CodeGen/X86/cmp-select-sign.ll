@@ -221,9 +221,9 @@ define <7 x i8> @sign_7xi8(<7 x i8> %a) {
 ; CHECK-AVX512-NEXT:    vpinsrb $4, %r9d, %xmm0, %xmm0
 ; CHECK-AVX512-NEXT:    vpinsrb $5, {{[0-9]+}}(%rsp), %xmm0, %xmm0
 ; CHECK-AVX512-NEXT:    vpinsrb $6, {{[0-9]+}}(%rsp), %xmm0, %xmm0
-; CHECK-AVX512-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; CHECK-AVX512-NEXT:    vpcmpgtb %xmm0, %xmm1, %xmm0
-; CHECK-AVX512-NEXT:    vpord {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm0
+; CHECK-AVX512-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; CHECK-AVX512-NEXT:    vpcmpgtb %xmm1, %xmm0, %xmm0
+; CHECK-AVX512-NEXT:    vpternlogq {{.*#+}} xmm0 = mem | (xmm0 ^ xmm1)
 ; CHECK-AVX512-NEXT:    vpextrb $6, %xmm0, 6(%rdi)
 ; CHECK-AVX512-NEXT:    vpextrw $2, %xmm0, 4(%rdi)
 ; CHECK-AVX512-NEXT:    vmovd %xmm0, (%rdi)

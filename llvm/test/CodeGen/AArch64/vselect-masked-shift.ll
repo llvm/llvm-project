@@ -178,9 +178,10 @@ define <1 x i128> @neg_masked_shl_v1i128(<1 x i128> %x, <1 x i128> %amt) {
 ; CHECK-NEXT:    cmp x8, #128
 ; CHECK-NEXT:    lsr x9, x9, x10
 ; CHECK-NEXT:    lsl x10, x0, x2
-; CHECK-NEXT:    orr x9, x11, x9
-; CHECK-NEXT:    csel x0, x10, xzr, lo
-; CHECK-NEXT:    csel x1, x9, xzr, lo
+; CHECK-NEXT:    orr x8, x11, x9
+; CHECK-NEXT:    csetm x9, lo
+; CHECK-NEXT:    and x0, x9, x10
+; CHECK-NEXT:    and x1, x9, x8
 ; CHECK-NEXT:    ret
 entry:
   %m = and <1 x i128> %amt, splat (i128 63)
