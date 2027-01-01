@@ -13,6 +13,7 @@
 
 #include "mlir/Dialect/Affine/Analysis/Utils.h"
 
+#include "mlir/Analysis/AliasAnalysis.h"
 #include "mlir/Analysis/Presburger/PresburgerRelation.h"
 #include "mlir/Dialect/Affine/Analysis/AffineAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/LoopAnalysis.h"
@@ -37,6 +38,14 @@ using namespace presburger;
 using llvm::SmallDenseMap;
 
 using Node = MemRefDependenceGraph::Node;
+
+/// Returns true if `node` has an operation reading `memref`.
+static bool hasLoad(const Node &node, Value memref) {
+  return node.getLoadOpCount(memref) > 0 ||
+         llvm::any_of(node.memrefLoads, [&](Operation *loadOp) {
+           return hasEffect<MemoryEffects::Read>(loadOp, memref);
+         });
+}
 
 // LoopNestStateCollector walks loop nests and collects load and store
 // operations, and whether or not a region holding op other than ForOp and IfOp
@@ -344,7 +353,8 @@ static bool mayDependence(const Node &srcNode, const Node &dstNode,
   return false;
 }
 
-bool MemRefDependenceGraph::init(bool fullAffineDependences) {
+bool MemRefDependenceGraph::init(AliasAnalysis &aliasAnalysis,
+                                 bool fullAffineDependences) {
   LDBG() << "--- Initializing MDG ---";
   // Map from a memref to the set of ids of the nodes that have ops accessing
   // the memref.
@@ -452,6 +462,43 @@ bool MemRefDependenceGraph::init(bool fullAffineDependences) {
           if (!fullAffineDependences ||
               mayDependence(*srcNode, *dstNode, srcMemRef))
             addEdge(srcId, dstId, srcMemRef);
+        }
+      }
+    }
+  }
+
+  // Find the pairs of distinct memrefs accessed in the block that must or
+  // partially alias.
+  SmallVector<Value> memrefs =
+      llvm::to_vector(llvm::make_first_range(memrefAccesses));
+  for (unsigned i = 0, e = memrefs.size(); i < e; ++i) {
+    for (unsigned j = i + 1; j < e; ++j) {
+      AliasResult aliasResult = aliasAnalysis.alias(memrefs[i], memrefs[j]);
+      if (!aliasResult.isMust() && !aliasResult.isPartial())
+        continue;
+      memrefAliases[memrefs[i]].push_back(memrefs[j]);
+      memrefAliases[memrefs[j]].push_back(memrefs[i]);
+    }
+  }
+
+  // Add edges between nodes accessing two distinct memref values that alias,
+  // where at least one of the two nodes writes to or frees the memref it
+  // accesses. Affine dependence analysis doesn't apply across distinct memrefs,
+  // so such an edge is added conservatively. It goes from the node earlier in
+  // the block to the later one and is for the memref the earlier node accesses.
+  for (const auto &[memref, aliases] : memrefAliases) {
+    for (unsigned srcId : memrefAccesses.at(memref)) {
+      Node *srcNode = getNode(srcId);
+      bool srcHasStoreOrFree =
+          srcNode->hasStore(memref) || srcNode->hasFree(memref);
+      for (Value alias : aliases) {
+        for (unsigned dstId : memrefAccesses.at(alias)) {
+          Node *dstNode = getNode(dstId);
+          if (!srcNode->op->isBeforeInBlock(dstNode->op))
+            continue;
+          if (srcHasStoreOrFree || dstNode->hasStore(alias) ||
+              dstNode->hasFree(alias))
+            addEdge(srcId, dstId, memref);
         }
       }
     }
@@ -611,18 +658,43 @@ bool MemRefDependenceGraph::hasDependencePath(unsigned srcId,
   return false;
 }
 
+bool MemRefDependenceGraph::hasDependenceThroughAliases(unsigned srcId,
+                                                        unsigned dstId) const {
+  const Node *srcNode = getNode(srcId);
+  const Node *dstNode = getNode(dstId);
+  // Look for a memref accessed by the src node and an alias of it accessed by
+  // the dst node, where at least one of the two accesses is a write or a free.
+  for (const auto &[memref, aliases] : memrefAliases) {
+    bool srcHasStoreOrFree =
+        srcNode->hasStore(memref) || srcNode->hasFree(memref);
+    if (!srcHasStoreOrFree && !hasLoad(*srcNode, memref))
+      continue;
+    for (Value alias : aliases) {
+      if (dstNode->hasStore(alias) || dstNode->hasFree(alias) ||
+          (srcHasStoreOrFree && hasLoad(*dstNode, alias)))
+        return true;
+    }
+  }
+  return false;
+}
+
 // Returns the input edge count for node 'id' and 'memref' from src nodes
-// which access 'memref' with a store operation.
+// which store to 'memref' or to a memref that aliases 'memref'.
 unsigned MemRefDependenceGraph::getIncomingMemRefAccesses(unsigned id,
                                                           Value memref) const {
+  auto aliasesIt = memrefAliases.find(memref);
+  ArrayRef<Value> aliases;
+  if (aliasesIt != memrefAliases.end())
+    aliases = aliasesIt->second;
   unsigned inEdgeCount = 0;
   for (const Edge &inEdge : inEdges.lookup(id)) {
-    if (inEdge.value == memref) {
-      const Node *srcNode = getNode(inEdge.id);
-      // Only count in edges from 'srcNode' if 'srcNode' accesses 'memref'
-      if (srcNode->getStoreOpCount(memref) > 0)
-        ++inEdgeCount;
-    }
+    if (inEdge.value != memref && !llvm::is_contained(aliases, inEdge.value))
+      continue;
+    // Only count in edges from 'srcNode' if 'srcNode' stores to the memref of
+    // the edge, which is the memref 'srcNode' accesses.
+    const Node *srcNode = getNode(inEdge.id);
+    if (srcNode->getStoreOpCount(inEdge.value) > 0)
+      ++inEdgeCount;
   }
   return inEdgeCount;
 }
