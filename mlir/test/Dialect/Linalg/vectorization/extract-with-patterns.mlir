@@ -173,6 +173,58 @@ func.func @vectorize_nd_tensor_extract_with_maxsi_contiguous(%arg0: tensor<80x16
 
 // -----
 
+// Chained `addi` + `subi` with loop-invariant offsets preserves unit stride
+// (+1) and lowers to a contiguous `vector.transfer_read`.
+#map = affine_map<(d0) -> (d0)>
+func.func @vectorize_tensor_extract_subi_invariant_rhs_contiguous(
+    %src: tensor<128xf32>, %init: tensor<4xf32>, %base: index, %offset: index) -> tensor<4xf32> {
+  %res = linalg.generic {
+    indexing_maps = [#map],
+    iterator_types = ["parallel"]
+  } outs(%init : tensor<4xf32>) {
+  ^bb0(%out: f32):
+    %idx = linalg.index 0 : index
+    %added = arith.addi %idx, %base : index
+    %shifted = arith.subi %added, %offset : index
+    %val = tensor.extract %src[%shifted] : tensor<128xf32>
+    linalg.yield %val : f32
+  } -> tensor<4xf32>
+  return %res : tensor<4xf32>
+}
+// CHECK-LABEL: func.func @vectorize_tensor_extract_subi_invariant_rhs_contiguous
+// CHECK-SAME:    %[[SRC:.*]]: tensor<128xf32>, %{{.*}}: tensor<4xf32>, %[[BASE:.*]]: index, %[[OFFSET:.*]]: index
+// CHECK:         %[[SHIFTED:.*]] = arith.subi %[[BASE]], %[[OFFSET]] : index
+// CHECK:         %[[READ:.*]] = vector.transfer_read %[[SRC]][%[[SHIFTED]]], %{{.*}} : tensor<128xf32>, vector<4xf32>
+// CHECK:         vector.transfer_write %[[READ]],
+
+// -----
+
+// Adding a trailing non-unit `linalg.index` (LHS) and a unit-dim
+// `linalg.index` (RHS) preserves unit stride (+1) regardless of operand order.
+#map = affine_map<(d0, d1) -> (d0, d1)>
+func.func @vectorize_tensor_extract_addi_trailing_and_unit_index_contiguous(
+    %src: tensor<128xf32>, %init: tensor<1x4xf32>) -> tensor<1x4xf32> {
+  %res = linalg.generic {
+    indexing_maps = [#map],
+    iterator_types = ["parallel", "parallel"]
+  } outs(%init : tensor<1x4xf32>) {
+  ^bb0(%out: f32):
+    %idx0 = linalg.index 0 : index
+    %idx1 = linalg.index 1 : index
+    %sum = arith.addi %idx1, %idx0 : index
+    %val = tensor.extract %src[%sum] : tensor<128xf32>
+    linalg.yield %val : f32
+  } -> tensor<1x4xf32>
+  return %res : tensor<1x4xf32>
+}
+// CHECK-LABEL: func.func @vectorize_tensor_extract_addi_trailing_and_unit_index_contiguous
+// CHECK-SAME:    %[[SRC:.*]]: tensor<128xf32>
+// CHECK:         %[[READ:.*]] = vector.transfer_read %[[SRC]][%{{.*}}], %{{.*}} : tensor<128xf32>, vector<4xf32>
+// CHECK:         %[[BCAST:.*]] = vector.broadcast %[[READ]] : vector<4xf32> to vector<1x4xf32>
+// CHECK:         vector.transfer_write %[[BCAST]],
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // Gather load
 //===----------------------------------------------------------------------===//
@@ -521,6 +573,85 @@ func.func @vectorize_reverse_like_tensor_extract(%arg0: tensor<1x2x3xf32>, %arg1
 // CHECK:        %[[T3:.+]] = vector.broadcast %[[T2]] : vector<3xindex> to vector<1x1x3xindex>
 // CHECK:        %[[GATHER:.*]] = vector.gather %[[ARG0]][%[[C0]], %[[C0]], %[[C0]]] [%[[T3]]], %[[MASK]], %[[PASSTHRU]]
 // CHECK:        vector.transfer_write %[[GATHER]]
+
+// -----
+
+// Subtracting a loop-varying RHS (`index * 2`) from a contiguous LHS does not
+// preserve unit stride (+1) and must fall back to `vector.gather`.
+#map = affine_map<(d0) -> (d0)>
+func.func @vectorize_tensor_extract_subi_non_invariant_rhs_gather(
+    %src: tensor<128xf32>, %init: tensor<4xf32>) -> tensor<4xf32> {
+  %c2 = arith.constant 2 : index
+  %c10 = arith.constant 10 : index
+  %res = linalg.generic {
+    indexing_maps = [#map],
+    iterator_types = ["parallel"]
+  } outs(%init : tensor<4xf32>) {
+  ^bb0(%out: f32):
+    %idx = linalg.index 0 : index
+    %base = arith.addi %idx, %c10 : index
+    %twice = arith.muli %idx, %c2 : index
+    %neg_stride = arith.subi %base, %twice : index
+    %val = tensor.extract %src[%neg_stride] : tensor<128xf32>
+    linalg.yield %val : f32
+  } -> tensor<4xf32>
+  return %res : tensor<4xf32>
+}
+// CHECK-LABEL: func.func @vectorize_tensor_extract_subi_non_invariant_rhs_gather
+// CHECK-SAME:    %[[SRC:.*]]: tensor<128xf32>
+// CHECK:         %[[INDICES:.*]] = arith.constant dense<[10, 9, 8, 7]> : vector<4xindex>
+// CHECK:         %[[GATHER:.*]] = vector.gather %[[SRC]][%{{.*}}] [%[[INDICES]]],
+// CHECK:         vector.transfer_write %[[GATHER]],
+
+// -----
+
+// Adding `idx + idx` has stride 2 and must fall back to `vector.gather`.
+#map = affine_map<(d0) -> (d0)>
+func.func @vectorize_tensor_extract_addi_stride2_gather(
+    %src: tensor<128xf32>, %init: tensor<4xf32>) -> tensor<4xf32> {
+  %res = linalg.generic {
+    indexing_maps = [#map],
+    iterator_types = ["parallel"]
+  } outs(%init : tensor<4xf32>) {
+  ^bb0(%out: f32):
+    %idx = linalg.index 0 : index
+    %stride2 = arith.addi %idx, %idx : index
+    %val = tensor.extract %src[%stride2] : tensor<128xf32>
+    linalg.yield %val : f32
+  } -> tensor<4xf32>
+  return %res : tensor<4xf32>
+}
+// CHECK-LABEL: func.func @vectorize_tensor_extract_addi_stride2_gather
+// CHECK-SAME:    %[[SRC:.*]]: tensor<128xf32>
+// CHECK:         %[[INDICES:.*]] = arith.constant dense<[0, 2, 4, 6]> : vector<4xindex>
+// CHECK:         %[[GATHER:.*]] = vector.gather %[[SRC]][%{{.*}}] [%[[INDICES]]],
+// CHECK:         vector.transfer_write %[[GATHER]],
+
+// -----
+
+// Adding `idx + block_arg` is non-contiguous and must fall back to
+// `vector.gather`.
+#map = affine_map<(d0) -> (d0)>
+func.func @vectorize_tensor_extract_addi_block_arg_gather(
+    %src: tensor<128xf32>, %idx_tensor: tensor<4xindex>, %init: tensor<4xf32>) -> tensor<4xf32> {
+  %res = linalg.generic {
+    indexing_maps = [#map, #map],
+    iterator_types = ["parallel"]
+  } ins(%idx_tensor : tensor<4xindex>) outs(%init : tensor<4xf32>) {
+  ^bb0(%dyn_off: index, %out: f32):
+    %idx = linalg.index 0 : index
+    %var_idx = arith.addi %idx, %dyn_off : index
+    %val = tensor.extract %src[%var_idx] : tensor<128xf32>
+    linalg.yield %val : f32
+  } -> tensor<4xf32>
+  return %res : tensor<4xf32>
+}
+// CHECK-LABEL: func.func @vectorize_tensor_extract_addi_block_arg_gather
+// CHECK-SAME:    %[[SRC:.*]]: tensor<128xf32>, %[[IDX_TENSOR:.*]]: tensor<4xindex>
+// CHECK:         %[[DYN_OFF:.*]] = vector.transfer_read %[[IDX_TENSOR]][%{{.*}}],
+// CHECK:         %[[INDICES:.*]] = arith.addi %[[DYN_OFF]], %{{.*}} : vector<4xindex>
+// CHECK:         %[[GATHER:.*]] = vector.gather %[[SRC]][%{{.*}}] [%[[INDICES]]],
+// CHECK:         vector.transfer_write %[[GATHER]],
 
 //===----------------------------------------------------------------------===//
 // Scalar load + broadcast

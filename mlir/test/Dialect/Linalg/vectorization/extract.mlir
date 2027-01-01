@@ -526,3 +526,94 @@ module attributes {transform.with_named_sequence} {
      transform.yield
    }
 }
+
+// -----
+
+// An outer `linalg.index` used inside a nested `linalg.generic` is
+// loop-invariant for the inner op and must be vectorized as a scalar broadcast
+// (here `dim >= innerRank`, which must not index into the inner loop ranges).
+
+func.func @scalar_broadcast_outer_index(
+    %src: tensor<?xf32>,
+    %outer_init: tensor<2x2xf32>,
+    %inner_init: tensor<4xf32>) -> tensor<2x2xf32> {
+  %c0 = arith.constant 0 : index
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+    iterator_types = ["parallel", "parallel"]
+  } outs(%outer_init : tensor<2x2xf32>) {
+  ^bb0(%outer_out: f32):
+    %outer_idx = linalg.index 1 : index
+    %inner = linalg.generic {
+      indexing_maps = [affine_map<(d0) -> (d0)>],
+      iterator_types = ["parallel"]
+    } outs(%inner_init : tensor<4xf32>) {
+    ^bb0(%inner_out: f32):
+      %val = tensor.extract %src[%outer_idx] : tensor<?xf32>
+      linalg.yield %val : f32
+    } -> tensor<4xf32>
+    %elem = tensor.extract %inner[%c0] : tensor<4xf32>
+    linalg.yield %elem : f32
+  } -> tensor<2x2xf32>
+  return %res : tensor<2x2xf32>
+}
+
+// CHECK-LABEL: func.func @scalar_broadcast_outer_index
+// CHECK-SAME:    %[[SRC:.*]]: tensor<?xf32>
+// CHECK:         %[[OUTER_IDX:.*]] = linalg.index 1 : index
+// CHECK:         vector.mask %{{.*}} { vector.transfer_read %[[SRC]][%[[OUTER_IDX]]], %{{.*}} : tensor<?xf32>, vector<4xf32> } : vector<1xi1> -> vector<4xf32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %generics = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     %inner, %outer = transform.split_handle %generics : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+     transform.structured.vectorize %inner vectorize_nd_extract : !transform.any_op
+     transform.yield
+   }
+}
+
+// -----
+
+// Same nested `linalg.generic` pattern when the outer `linalg.index` dimension
+// overlaps the inner op's rank (`dim < innerRank`); it is still loop-invariant
+// for the inner op and must vectorize as a scalar broadcast, not a contiguous
+// load.
+
+func.func @scalar_broadcast_outer_index_overlapping_dim(
+    %src: tensor<?xf32>,
+    %outer_init: tensor<2x2xf32>,
+    %inner_init: tensor<4xf32>) -> tensor<2x2xf32> {
+  %c0 = arith.constant 0 : index
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+    iterator_types = ["parallel", "parallel"]
+  } outs(%outer_init : tensor<2x2xf32>) {
+  ^bb0(%outer_out: f32):
+    %outer_idx = linalg.index 0 : index
+    %inner = linalg.generic {
+      indexing_maps = [affine_map<(d0) -> (d0)>],
+      iterator_types = ["parallel"]
+    } outs(%inner_init : tensor<4xf32>) {
+    ^bb0(%inner_out: f32):
+      %val = tensor.extract %src[%outer_idx] : tensor<?xf32>
+      linalg.yield %val : f32
+    } -> tensor<4xf32>
+    %elem = tensor.extract %inner[%c0] : tensor<4xf32>
+    linalg.yield %elem : f32
+  } -> tensor<2x2xf32>
+  return %res : tensor<2x2xf32>
+}
+
+// CHECK-LABEL: func.func @scalar_broadcast_outer_index_overlapping_dim
+// CHECK-SAME:    %[[SRC:.*]]: tensor<?xf32>
+// CHECK:         %[[OUTER_IDX:.*]] = linalg.index 0 : index
+// CHECK:         vector.mask %{{.*}} { vector.transfer_read %[[SRC]][%[[OUTER_IDX]]], %{{.*}} : tensor<?xf32>, vector<4xf32> } : vector<1xi1> -> vector<4xf32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %generics = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     %inner, %outer = transform.split_handle %generics : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+     transform.structured.vectorize %inner vectorize_nd_extract : !transform.any_op
+     transform.yield
+   }
+}
