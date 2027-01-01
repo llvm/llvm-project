@@ -20,6 +20,7 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/erf_double_eval.h"
+#include "src/__support/math/erf_double_eval_fast.h"
 #include "src/__support/sign.h"
 #include "src/math/erf.h"
 #include "test/UnitTest/FPMatcher.h"
@@ -27,6 +28,10 @@
 
 LIBC_NOINLINE double erf_double_eval(double x) {
   return LIBC_NAMESPACE::math::double_eval::erf(x);
+}
+
+LIBC_NOINLINE double erf_double_eval_fast(double x) {
+  return LIBC_NAMESPACE::math::double_eval_fast::erf(x);
 }
 
 class ErfTest : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -235,5 +240,12 @@ public:
   LIST_ERF_FTZ_DAZ_TESTS(suffix, func)                                         \
   static_assert(true, "Require semicolon.")
 
-LIST_ERF_TESTS(Default, LIBC_NAMESPACE::erf, /*check_cr=*/true);
+#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+#define DEFAULT_IS_CR false
+#else
+#define DEFAULT_IS_CR true
+#endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+
+LIST_ERF_TESTS(Default, LIBC_NAMESPACE::erf, /*check_cr=*/DEFAULT_IS_CR);
 LIST_ERF_TESTS(DoubleEval, erf_double_eval, /*check_cr=*/true);
+LIST_ERF_TESTS(DoubleEvalFast, erf_double_eval_fast, /*check_cr=*/false);

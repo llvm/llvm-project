@@ -16,13 +16,19 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/erf_double_eval.h"
+#include "src/__support/math/erf_double_eval_fast.h"
 #include "src/math/erf.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
 #include "utils/MPFRWrapper/MPFRUtils.h"
 
+#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+#define ULP_TOLERANCE 1.0
+#define DIR_ULP_TOLERANCE 2.0
+#else
 #define ULP_TOLERANCE 0.5
 #define DIR_ULP_TOLERANCE 0.5
+#endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
 #ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 #define ALL_ROUNDING false
@@ -35,6 +41,10 @@ using LIBC_NAMESPACE::testing::tlog;
 
 LIBC_NOINLINE double erf_double_eval(double x) {
   return LIBC_NAMESPACE::math::double_eval::erf(x);
+}
+
+LIBC_NOINLINE double erf_double_eval_fast(double x) {
+  return LIBC_NAMESPACE::math::double_eval_fast::erf(x);
 }
 
 class ErfTest : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -63,6 +73,9 @@ public:
         0x3c20'0000'0000'0001ULL, // SMALL_CR_BOUND + 1 ulp
         0x3c28'430f'efa1'5ceaULL, // 0x1.8430fefa15ceap-61
         0x3da5'1f31'82ed'b17aULL, // 0x1.51f3182edb17ap-36 (114-bit input)
+        0x3e3f'ffff'ffff'ffffULL, // SMALL_FAST_BOUND - 1 ulp
+        0x3e40'0000'0000'0000ULL, // 0x1.0p-27 (SMALL_FAST_BOUND)
+        0x3e40'0000'0000'0001ULL, // SMALL_FAST_BOUND + 1 ulp
         0x3f9f'ffff'ffff'ffffULL, // 0x1.fffffffffffffp-6 (< 1/32)
         0x3fa0'0000'0000'0000ULL, // 0x1.0p-5 (1/32)
         0x3fa0'0000'0000'0001ULL, // 1/32 + 1 ulp
@@ -198,4 +211,8 @@ LIST_ERF_TESTS(Default, LIBC_NAMESPACE::erf,
 LIST_ERF_TESTS(DoubleEval, erf_double_eval,
                /*ulp_tolerance=*/0.5,
                /*dir_ulp_tolerance=*/0.5,
+               /*all_rounding=*/ALL_ROUNDING);
+LIST_ERF_TESTS(DoubleEvalFast, erf_double_eval_fast,
+               /*ulp_tolerance=*/1.0,
+               /*dir_ulp_tolerance=*/2.0,
                /*all_rounding=*/ALL_ROUNDING);
