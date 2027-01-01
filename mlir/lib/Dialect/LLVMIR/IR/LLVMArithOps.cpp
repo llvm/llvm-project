@@ -189,6 +189,13 @@ OpFoldResult LLVM::OrOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 // UDivOp
 //===----------------------------------------------------------------------===//
+
+OpFoldResult UDivOp::fold(FoldAdaptor adaptor) {
+  if (matchPattern(adaptor.getRhs(), m_One()))
+    return getLhs();
+  return {};
+}
+
 Speculation::Speculatability UDivOp::getSpeculatability() {
   // X / 0 => UB
   Value divisor = getRhs();
@@ -222,6 +229,12 @@ static Speculation::Speculatability getSignedDivSpeculatability(Value dividend,
   return Speculation::NotSpeculatable;
 }
 
+OpFoldResult SDivOp::fold(FoldAdaptor adaptor) {
+  if (matchPattern(adaptor.getRhs(), m_One()))
+    return getLhs();
+  return {};
+}
+
 Speculation::Speculatability SDivOp::getSpeculatability() {
   return getSignedDivSpeculatability(getLhs(), getRhs());
 }
@@ -229,6 +242,12 @@ Speculation::Speculatability SDivOp::getSpeculatability() {
 //===----------------------------------------------------------------------===//
 // URemOp
 //===----------------------------------------------------------------------===//
+
+OpFoldResult URemOp::fold(FoldAdaptor adaptor) {
+  if (matchPattern(adaptor.getRhs(), m_One()))
+    return Builder(getContext()).getZeroAttr(getType());
+  return {};
+}
 
 Speculation::Speculatability URemOp::getSpeculatability() {
   // urem(x, 0) => UB
@@ -242,6 +261,12 @@ Speculation::Speculatability URemOp::getSpeculatability() {
 //===----------------------------------------------------------------------===//
 // SRemOp
 //===----------------------------------------------------------------------===//
+
+OpFoldResult SRemOp::fold(FoldAdaptor adaptor) {
+  if (matchPattern(adaptor.getRhs(), m_One()))
+    return Builder(getContext()).getZeroAttr(getType());
+  return {};
+}
 
 Speculation::Speculatability SRemOp::getSpeculatability() {
   return getSignedDivSpeculatability(getLhs(), getRhs());
