@@ -942,3 +942,26 @@ func.func @f(%v: f32) {
   }
   return
 }
+
+// -----
+
+// Exercises fix for crash reported at https://github.com/llvm/llvm-project/issues/231874.
+// No private memref is created for %A since the consumer has a non-affine user
+// of it.
+
+// PRODUCER-CONSUMER-MAXIMAL-LABEL: func @f(%{{.*}}: memref<4xf32>, %{{.*}}: f32)
+// PRODUCER-CONSUMER-MAXIMAL-NOT:     memref.alloc
+// PRODUCER-CONSUMER-MAXIMAL:         memref.cast
+#map = affine_map<() -> (1, 0)>
+module {
+ func.func @f(%A: memref<4xf32>, %v: f32) {
+  affine.for %i = max #map() to 4 step 5 {
+   affine.store %v, %A[%i] : memref<4xf32>
+  }
+  affine.for %j = 3 to 4 step 5 {
+   %cast = memref.cast %A : memref<4xf32> to memref<?xf32>
+   %y = affine.load %A[%j] : memref<4xf32>
+  }
+  return
+ }
+}
