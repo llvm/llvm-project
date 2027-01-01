@@ -11,6 +11,7 @@
 
 #include "DWARFDataExtractor.h"
 #include "lldb/Core/dwarf.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/DebugInfo/DWARF/DWARFFormValue.h"
 #include <optional>
 
@@ -65,6 +66,7 @@ public:
   void SetSigned(int64_t sval) { m_value.sval = sval; }
   const char *AsCString() const;
   dw_addr_t Address() const;
+  std::optional<llvm::APInt> AsAPInt() const;
   bool IsValid() const { return m_form != 0; }
   bool SkipValue(const DWARFDataExtractor &debug_info_data,
                  lldb::offset_t *offset_ptr) const;
