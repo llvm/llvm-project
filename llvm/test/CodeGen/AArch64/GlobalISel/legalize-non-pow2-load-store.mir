@@ -207,30 +207,17 @@ body:             |
     ; BE-NEXT: [[DEF:%[0-9]+]]:_(i64) = G_IMPLICIT_DEF
     ; BE-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 -1
     ; BE-NEXT: [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 1073741823
-    ; BE-NEXT: [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
     ; BE-NEXT: [[AND:%[0-9]+]]:_(i64) = G_AND [[DEF]], [[C]]
     ; BE-NEXT: [[AND1:%[0-9]+]]:_(i64) = G_AND [[DEF]], [[C]]
     ; BE-NEXT: [[AND2:%[0-9]+]]:_(i64) = G_AND [[DEF]], [[C1]]
-    ; BE-NEXT: [[OR:%[0-9]+]]:_(i64) = G_OR [[C2]], [[C2]]
-    ; BE-NEXT: [[OR1:%[0-9]+]]:_(i64) = G_OR [[C2]], [[OR]]
-    ; BE-NEXT: [[OR2:%[0-9]+]]:_(i64) = G_OR [[C2]], [[C2]]
-    ; BE-NEXT: [[OR3:%[0-9]+]]:_(i64) = G_OR [[AND]], [[C2]]
-    ; BE-NEXT: [[OR4:%[0-9]+]]:_(i64) = G_OR [[OR2]], [[AND1]]
-    ; BE-NEXT: [[OR5:%[0-9]+]]:_(i64) = G_OR [[C2]], [[OR1]]
-    ; BE-NEXT: [[OR6:%[0-9]+]]:_(i64) = G_OR [[OR3]], [[C2]]
-    ; BE-NEXT: [[OR7:%[0-9]+]]:_(i64) = G_OR [[OR4]], [[C2]]
-    ; BE-NEXT: [[OR8:%[0-9]+]]:_(i64) = G_OR [[OR5]], [[AND2]]
-    ; BE-NEXT: [[OR9:%[0-9]+]]:_(i64) = G_OR [[OR6]], [[C2]]
-    ; BE-NEXT: [[OR10:%[0-9]+]]:_(i64) = G_OR [[OR7]], [[C2]]
-    ; BE-NEXT: [[OR11:%[0-9]+]]:_(i64) = G_OR [[OR8]], [[C2]]
-    ; BE-NEXT: [[COPY:%[0-9]+]]:_(i64) = COPY [[OR9]](i64)
-    ; BE-NEXT: [[COPY1:%[0-9]+]]:_(i64) = COPY [[OR10]](i64)
-    ; BE-NEXT: [[EXTRACT:%[0-9]+]]:_(i32) = G_EXTRACT [[OR11]](i64), 0
-    ; BE-NEXT: [[C3:%[0-9]+]]:_(i64) = G_CONSTANT i64 12
-    ; BE-NEXT: [[PTR_ADD:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD %ptr, [[C3]](i64)
+    ; BE-NEXT: [[COPY:%[0-9]+]]:_(i64) = COPY [[AND]](i64)
+    ; BE-NEXT: [[COPY1:%[0-9]+]]:_(i64) = COPY [[AND1]](i64)
+    ; BE-NEXT: [[EXTRACT:%[0-9]+]]:_(i32) = G_EXTRACT [[AND2]](i64), 0
+    ; BE-NEXT: [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 12
+    ; BE-NEXT: [[PTR_ADD:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD %ptr, [[C2]](i64)
     ; BE-NEXT: G_STORE [[COPY]](i64), [[PTR_ADD]](p0) :: (store (i64) into unknown-address + 12, align 4)
-    ; BE-NEXT: [[C4:%[0-9]+]]:_(i64) = G_CONSTANT i64 4
-    ; BE-NEXT: [[PTR_ADD1:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD %ptr, [[C4]](i64)
+    ; BE-NEXT: [[C3:%[0-9]+]]:_(i64) = G_CONSTANT i64 4
+    ; BE-NEXT: [[PTR_ADD1:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD %ptr, [[C3]](i64)
     ; BE-NEXT: G_STORE [[COPY1]](i64), [[PTR_ADD1]](p0) :: (store (i64) into unknown-address + 4, align 4)
     ; BE-NEXT: G_STORE [[EXTRACT]](i32), %ptr(p0) :: (store (i32), align 8)
     ; BE-NEXT: RET_ReallyLR
@@ -274,30 +261,17 @@ body:             |
     ; BE-NEXT: [[DEF:%[0-9]+]]:_(i64) = G_IMPLICIT_DEF
     ; BE-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 -1
     ; BE-NEXT: [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 16383
-    ; BE-NEXT: [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
     ; BE-NEXT: [[AND:%[0-9]+]]:_(i64) = G_AND [[DEF]], [[C]]
     ; BE-NEXT: [[AND1:%[0-9]+]]:_(i64) = G_AND [[DEF]], [[C]]
     ; BE-NEXT: [[AND2:%[0-9]+]]:_(i64) = G_AND [[DEF]], [[C1]]
-    ; BE-NEXT: [[OR:%[0-9]+]]:_(i64) = G_OR [[C2]], [[C2]]
-    ; BE-NEXT: [[OR1:%[0-9]+]]:_(i64) = G_OR [[C2]], [[OR]]
-    ; BE-NEXT: [[OR2:%[0-9]+]]:_(i64) = G_OR [[C2]], [[C2]]
-    ; BE-NEXT: [[OR3:%[0-9]+]]:_(i64) = G_OR [[AND]], [[C2]]
-    ; BE-NEXT: [[OR4:%[0-9]+]]:_(i64) = G_OR [[OR2]], [[AND1]]
-    ; BE-NEXT: [[OR5:%[0-9]+]]:_(i64) = G_OR [[C2]], [[OR1]]
-    ; BE-NEXT: [[OR6:%[0-9]+]]:_(i64) = G_OR [[OR3]], [[C2]]
-    ; BE-NEXT: [[OR7:%[0-9]+]]:_(i64) = G_OR [[OR4]], [[C2]]
-    ; BE-NEXT: [[OR8:%[0-9]+]]:_(i64) = G_OR [[OR5]], [[AND2]]
-    ; BE-NEXT: [[OR9:%[0-9]+]]:_(i64) = G_OR [[OR6]], [[C2]]
-    ; BE-NEXT: [[OR10:%[0-9]+]]:_(i64) = G_OR [[OR7]], [[C2]]
-    ; BE-NEXT: [[OR11:%[0-9]+]]:_(i64) = G_OR [[OR8]], [[C2]]
-    ; BE-NEXT: [[COPY:%[0-9]+]]:_(i64) = COPY [[OR9]](i64)
-    ; BE-NEXT: [[COPY1:%[0-9]+]]:_(i64) = COPY [[OR10]](i64)
-    ; BE-NEXT: [[EXTRACT:%[0-9]+]]:_(i16) = G_EXTRACT [[OR11]](i64), 0
-    ; BE-NEXT: [[C3:%[0-9]+]]:_(i64) = G_CONSTANT i64 10
-    ; BE-NEXT: [[PTR_ADD:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD %ptr, [[C3]](i64)
+    ; BE-NEXT: [[COPY:%[0-9]+]]:_(i64) = COPY [[AND]](i64)
+    ; BE-NEXT: [[COPY1:%[0-9]+]]:_(i64) = COPY [[AND1]](i64)
+    ; BE-NEXT: [[EXTRACT:%[0-9]+]]:_(i16) = G_EXTRACT [[AND2]](i64), 0
+    ; BE-NEXT: [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 10
+    ; BE-NEXT: [[PTR_ADD:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD %ptr, [[C2]](i64)
     ; BE-NEXT: G_STORE [[COPY]](i64), [[PTR_ADD]](p0) :: (store (i64) into unknown-address + 10, align 2)
-    ; BE-NEXT: [[C4:%[0-9]+]]:_(i64) = G_CONSTANT i64 2
-    ; BE-NEXT: [[PTR_ADD1:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD %ptr, [[C4]](i64)
+    ; BE-NEXT: [[C3:%[0-9]+]]:_(i64) = G_CONSTANT i64 2
+    ; BE-NEXT: [[PTR_ADD1:%[0-9]+]]:_(p0) = nuw inbounds G_PTR_ADD %ptr, [[C3]](i64)
     ; BE-NEXT: G_STORE [[COPY1]](i64), [[PTR_ADD1]](p0) :: (store (i64) into unknown-address + 2, align 2)
     ; BE-NEXT: G_STORE [[EXTRACT]](i16), %ptr(p0) :: (store (i16), align 8)
     ; BE-NEXT: RET_ReallyLR
