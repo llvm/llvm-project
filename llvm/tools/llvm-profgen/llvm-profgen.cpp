@@ -203,9 +203,9 @@ static Error run(const cl::LibraryOptionsContext &LibraryOptions) {
     std::unique_ptr<ProfileGeneratorBase> Generator =
         ProfileGeneratorBase::create(Binary.get(), Reader->getProfiles(),
                                      Reader->profileIsCS());
-    Generator->generateProfile();
-    Generator->write();
-    return Error::success();
+    if (Error E = Generator->generateProfile())
+      return E;
+    return Generator->write();
   }
 
   std::optional<uint32_t> PIDFilter;
@@ -257,9 +257,9 @@ static Error run(const cl::LibraryOptionsContext &LibraryOptions) {
 
   std::unique_ptr<ProfileGeneratorBase> Generator =
       ProfileGeneratorBase::create(Binary.get(), Counters, ProfileIsCS);
-  Generator->generateProfile();
-  Generator->write();
-  return Error::success();
+  if (Error E = Generator->generateProfile())
+    return E;
+  return Generator->write();
 }
 
 } // end namespace llvm

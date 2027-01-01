@@ -103,7 +103,7 @@ void VirtualUnwinder::unwindCall(UnwindState &State) {
   State.InstPtr.update(Source);
 }
 
-void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
+Error VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
   InstructionPointer &IP = State.InstPtr;
   uint64_t Target = State.getCurrentLBRTarget();
   uint64_t End = IP.Address;
@@ -114,7 +114,7 @@ void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
     // address then return back.  The call frame under the external frame
     // remains valid and can be unwound later, just skip recording this range.
     NumPairedExtAddr++;
-    return;
+    return Error::success();
   }
 
   if (End == ExternalAddr || Target == ExternalAddr) {
@@ -124,13 +124,13 @@ void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
     // state to invalid.
     NumUnpairedExtAddr++;
     State.setInvalid();
-    return;
+    return Error::success();
   }
 
   if (!isValidFallThroughRange(Target, End, Binary)) {
     // Skip unwinding the rest of LBR trace when a bogus range is seen.
     State.setInvalid();
-    return;
+    return Error::success();
   }
 
   if (Binary->usePseudoProbes()) {
@@ -159,8 +159,10 @@ void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
       uint64_t PrevIP = IP.Address;
       IP.backward();
       // Break into segments for implicit call/return due to inlining
-      bool SameInlinee = Binary->inlineContextEqual(PrevIP, IP.Address);
-      if (!SameInlinee) {
+      auto SameInlineeOrErr = Binary->inlineContextEqual(PrevIP, IP.Address);
+      if (!SameInlineeOrErr)
+        return SameInlineeOrErr.takeError();
+      if (!*SameInlineeOrErr) {
         State.switchToFrame(PrevIP);
         State.CurrentLeafFrame->recordRangeCount(PrevIP, End, Repeat);
         End = IP.Address;
@@ -171,6 +173,7 @@ void VirtualUnwinder::unwindLinear(UnwindState &State, uint64_t Repeat) {
     State.switchToFrame(IP.Address);
     State.CurrentLeafFrame->recordRangeCount(IP.Address, End, Repeat);
   }
+  return Error::success();
 }
 
 void VirtualUnwinder::unwindReturn(UnwindState &State) {
@@ -190,14 +193,17 @@ void VirtualUnwinder::unwindBranch(UnwindState &State) {
   State.InstPtr.update(Source);
 }
 
-std::shared_ptr<StringBasedCtxKey> FrameStack::getContextKey() {
+Expected<std::shared_ptr<StringBasedCtxKey>> FrameStack::getContextKey() {
   std::shared_ptr<StringBasedCtxKey> KeyStr =
       std::make_shared<StringBasedCtxKey>();
-  KeyStr->Context = Binary->getExpandedContext(Stack, KeyStr->WasLeafInlined);
+  auto ContextOrErr = Binary->getExpandedContext(Stack, KeyStr->WasLeafInlined);
+  if (!ContextOrErr)
+    return ContextOrErr.takeError();
+  KeyStr->Context = std::move(*ContextOrErr);
   return KeyStr;
 }
 
-std::shared_ptr<AddrBasedCtxKey> AddressStack::getContextKey() {
+Expected<std::shared_ptr<AddrBasedCtxKey>> AddressStack::getContextKey() {
   std::shared_ptr<AddrBasedCtxKey> KeyStr = std::make_shared<AddrBasedCtxKey>();
   KeyStr->Context = Stack;
   CSProfileGenerator::compressRecursionContext<uint64_t>(KeyStr->Context);
@@ -218,14 +224,17 @@ std::shared_ptr<AddrBasedCtxKey> AddressStack::getContextKey() {
 }
 
 template <typename T>
-void VirtualUnwinder::collectSamplesFromFrame(UnwindState::ProfiledFrame *Cur,
-                                              T &Stack) {
+Error VirtualUnwinder::collectSamplesFromFrame(UnwindState::ProfiledFrame *Cur,
+                                               T &Stack) {
   if (Cur->RangeSamples.empty() && Cur->BranchSamples.empty())
-    return;
+    return Error::success();
 
-  std::shared_ptr<ContextKey> Key = Stack.getContextKey();
+  auto KeyOrErr = Stack.getContextKey();
+  if (!KeyOrErr)
+    return KeyOrErr.takeError();
+  std::shared_ptr<ContextKey> Key = std::move(*KeyOrErr);
   if (Key == nullptr)
-    return;
+    return Error::success();
   auto Ret = CtxCounterMap->try_emplace(Hashable<ContextKey>(Key));
   SampleCounter &SCounter = Ret.first->second;
   for (auto &I : Cur->RangeSamples)
@@ -233,10 +242,11 @@ void VirtualUnwinder::collectSamplesFromFrame(UnwindState::ProfiledFrame *Cur,
 
   for (auto &I : Cur->BranchSamples)
     SCounter.recordBranchCount(std::get<0>(I), std::get<1>(I), std::get<2>(I));
+  return Error::success();
 }
 
 template <typename T>
-void VirtualUnwinder::collectSamplesFromFrameTrie(
+Error VirtualUnwinder::collectSamplesFromFrameTrie(
     UnwindState::ProfiledFrame *Cur, T &Stack) {
   if (!Cur->isDummyRoot()) {
     // Truncate the context for external frame since this isn't a real call
@@ -245,9 +255,12 @@ void VirtualUnwinder::collectSamplesFromFrameTrie(
       // Process truncated context
       // Start a new traversal ignoring its bottom context
       T EmptyStack(Binary);
-      collectSamplesFromFrame(Cur, EmptyStack);
+      if (Error E = collectSamplesFromFrame(Cur, EmptyStack))
+        return E;
       for (const auto &Item : Cur->Children) {
-        collectSamplesFromFrameTrie(Item.second.get(), EmptyStack);
+        if (Error E =
+                collectSamplesFromFrameTrie(Item.second.get(), EmptyStack))
+          return E;
       }
 
       // Keep note of untracked call site and deduplicate them
@@ -255,28 +268,30 @@ void VirtualUnwinder::collectSamplesFromFrameTrie(
       if (!Cur->isLeafFrame())
         UntrackedCallsites.insert(Cur->Address);
 
-      return;
+      return Error::success();
     }
   }
 
-  collectSamplesFromFrame(Cur, Stack);
+  if (Error E = collectSamplesFromFrame(Cur, Stack))
+    return E;
   // Process children frame
   for (const auto &Item : Cur->Children) {
-    collectSamplesFromFrameTrie(Item.second.get(), Stack);
+    if (Error E = collectSamplesFromFrameTrie(Item.second.get(), Stack))
+      return E;
   }
   // Recover the call stack
   Stack.popFrame();
+  return Error::success();
 }
 
-void VirtualUnwinder::collectSamplesFromFrameTrie(
+Error VirtualUnwinder::collectSamplesFromFrameTrie(
     UnwindState::ProfiledFrame *Cur) {
   if (Binary->usePseudoProbes()) {
     AddressStack Stack(Binary);
-    collectSamplesFromFrameTrie<AddressStack>(Cur, Stack);
-  } else {
-    FrameStack Stack(Binary);
-    collectSamplesFromFrameTrie<FrameStack>(Cur, Stack);
+    return collectSamplesFromFrameTrie<AddressStack>(Cur, Stack);
   }
+  FrameStack Stack(Binary);
+  return collectSamplesFromFrameTrie<FrameStack>(Cur, Stack);
 }
 
 void VirtualUnwinder::recordBranchCount(const LBREntry &Branch,
@@ -303,7 +318,7 @@ void VirtualUnwinder::recordBranchCount(const LBREntry &Branch,
   }
 }
 
-bool VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
+Error VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
   // Capture initial state as starting point for unwinding.
   UnwindState State(Sample, Binary);
 
@@ -318,7 +333,8 @@ bool VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
     if (!State.IsLastLBR()) {
       // Unwind implicit calls/returns from inlining, along the linear path,
       // break into smaller sub section each with its own calling context.
-      unwindLinear(State, Repeat);
+      if (Error E = unwindLinear(State, Repeat))
+        return E;
     }
 
     // Save the LBR branch before it gets unwound.
@@ -350,9 +366,7 @@ bool VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
     recordBranchCount(Branch, State, Repeat);
   }
   // As samples are aggregated on trie, record them into counter map
-  collectSamplesFromFrameTrie(State.getDummyRootPtr());
-
-  return true;
+  return collectSamplesFromFrameTrie(State.getDummyRootPtr());
 }
 
 Expected<std::unique_ptr<PerfReaderBase>>
@@ -454,8 +468,11 @@ Error PerfReaderBase::parseDataAccessPerfTraces(
       // Out of all the memory access events, the vtable accesses are used to
       // construct type profiles. We assume that this is under the Itanium
       // C++ ABI so we can use `_ZTV` prefix to identify vtable.
-      StringRef DataSymbol = Binary->symbolizeDataAddress(
+      auto DataSymbolOrErr = Binary->symbolizeDataAddress(
           Binary->CanonicalizeNonTextAddress(DataAddress));
+      if (!DataSymbolOrErr)
+        return DataSymbolOrErr.takeError();
+      StringRef DataSymbol = *DataSymbolOrErr;
       if (DataSymbol.starts_with("_ZTV")) {
         uint64_t IP = 0;
         Fields[2].getAsInteger(16, IP);
@@ -690,13 +707,14 @@ static std::string getContextKeyStr(ContextKey *K,
   }
 }
 
-void HybridPerfReader::unwindSamples() {
+Error HybridPerfReader::unwindSamples() {
   NamedRegionTimer T("unwind", "Unwind samples", TimerGroupName, TimerGroupDesc,
                      TimeProfGen);
   VirtualUnwinder Unwinder(&SampleCounters, Binary);
   for (const auto &Item : AggregatedSamples) {
     const PerfSample *Sample = Item.first.getPtr();
-    Unwinder.unwind(Sample, Item.second);
+    if (Error E = Unwinder.unwind(Sample, Item.second))
+      return E;
   }
 
   // Warn about untracked frames due to missing probes.
@@ -742,6 +760,7 @@ void HybridPerfReader::unwindSamples() {
     WithColor::warning() << "Bogus trace rate exceeds 1%: the profile has high "
                             "sample skid and may not be suitable for "
                             "optimization.\n";
+  return Error::success();
 }
 
 /// Parse a hex address from \p Str.
@@ -1446,10 +1465,8 @@ PerfScriptReader::checkPerfScriptType(StringRef FileName) {
 
 Error HybridPerfReader::generateUnsymbolizedProfile() {
   ProfileIsCS = !IgnoreStackSamples;
-  if (ProfileIsCS) {
-    unwindSamples();
-    return Error::success();
-  }
+  if (ProfileIsCS)
+    return unwindSamples();
   return PerfScriptReader::generateUnsymbolizedProfile();
 }
 
