@@ -1744,7 +1744,12 @@ TEST(TripleTest, DefaultLongDoubleFormat) {
             Triple("powerpcle-unknown-linux-gnu").getDefaultLongDoubleFormat());
   EXPECT_EQ(LongDoubleFormat::PPCDoubleDouble,
             Triple("powerpcle-unknown-linux").getDefaultLongDoubleFormat());
-  // ... except on AIX, FreeBSD, OpenBSD, SPE, and Musl, which use IEEE double.
+  // ... except on ppc64le FreeBSD 16+, which uses IEEE quad...
+  EXPECT_EQ(
+      LongDoubleFormat::IEEEquad,
+      Triple("powerpc64le-unknown-freebsd16.0").getDefaultLongDoubleFormat());
+  // ... and on AIX, other FreeBSDs, OpenBSD, SPE, and Musl, which use IEEE
+  // double.
   EXPECT_EQ(LongDoubleFormat::IEEEdouble,
             Triple("powerpc-ibm-aix").getDefaultLongDoubleFormat());
   EXPECT_EQ(LongDoubleFormat::IEEEdouble,
