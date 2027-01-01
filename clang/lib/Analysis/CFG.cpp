@@ -1511,6 +1511,8 @@ bool CFGBuilder::alwaysAdd(const Stmt *stmt) {
   return true;
 }
 
+// FIXME: Add support for dependent-sized array types in C++?
+// Does it even make sense to build a CFG for an uninstantiated template?
 CFGBlock *CFGBuilder::addVLASizeExprs(const Type *Ty) {
   CFGBlock *LastBlock = nullptr;
   while (Ty) {
