@@ -1963,6 +1963,9 @@ Clause makeClause(const parser::OmpClause &cls,
               llvm_unreachable("Unexpected alternative");
             }
           },
+          [](const parser::OmpClause::OmpxUntrackedSelfMaps &) -> Clause {
+            llvm_unreachable("Clang-only clause cannot be parsed by Flang");
+          },
           [&](auto &&s) {
             return makeClause(cls.Id(), clause::make(s, semaCtx), cls.source);
           },

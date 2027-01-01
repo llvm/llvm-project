@@ -12020,6 +12020,9 @@ OMPClause *OMPClauseReader::readClause() {
   case llvm::omp::OMPC_self_maps:
     C = new (Context) OMPSelfMapsClause();
     break;
+  case llvm::omp::OMPC_ompx_untracked_self_maps:
+    C = new (Context) OMPXUntrackedSelfMapsClause();
+    break;
   case llvm::omp::OMPC_at:
     C = new (Context) OMPAtClause();
     break;
@@ -12587,6 +12590,9 @@ void OMPClauseReader::VisitOMPAtomicDefaultMemOrderClause(
 }
 
 void OMPClauseReader::VisitOMPSelfMapsClause(OMPSelfMapsClause *) {}
+
+void OMPClauseReader::VisitOMPXUntrackedSelfMapsClause(
+    OMPXUntrackedSelfMapsClause *) {}
 
 void OMPClauseReader::VisitOMPAtClause(OMPAtClause *C) {
   C->setAtKind(static_cast<OpenMPAtClauseKind>(Record.readInt()));

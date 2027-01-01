@@ -11716,6 +11716,13 @@ TreeTransform<Derived>::TransformOMPSelfMapsClause(OMPSelfMapsClause *C) {
 }
 
 template <typename Derived>
+OMPClause *TreeTransform<Derived>::TransformOMPXUntrackedSelfMapsClause(
+    OMPXUntrackedSelfMapsClause *C) {
+  llvm_unreachable(
+      "ompx_untracked_self_maps clause cannot appear in dependent context");
+}
+
+template <typename Derived>
 OMPClause *TreeTransform<Derived>::TransformOMPAtClause(OMPAtClause *C) {
   return getDerived().RebuildOMPAtClause(C->getAtKind(), C->getAtKindKwLoc(),
                                          C->getBeginLoc(), C->getLParenLoc(),
