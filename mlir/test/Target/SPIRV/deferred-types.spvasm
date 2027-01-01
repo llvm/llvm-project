@@ -1,0 +1,72 @@
+; REQUIRES: spirv-tools
+; RUN: spirv-as --target-env spv1.3 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s
+
+; Test the ability of the deserializer to deal with forward pointers used by non-struct types.
+;
+; Forward pointers are used to represent self-referential structs, e.g., `struct A { A* self }`.
+; Their use is heavily restricted: an OpTypeForwardPointer must have a corresponding OpTypePointer that points to a struct.
+; If a struct has unresolved members, they must be later defined by an OpTypePointer that points to an OpTypeStruct.
+; SPIR-V with a self-referential struct will typically look like this:
+; ```
+;              OpTypeForwardPointer %2 PhysicalStorageBuffer    ; declare forward ptr
+;        ...                                                    ; (remember this ... for later)
+;         %3 = OpTypeStruct %2                                  ; declare self-referential struct
+;        ...                                                    ; (and this one!)
+;         %4 = OpTypePointer PhysicalStorageBuffer %3           ; resolve the pointer definition
+; ```
+; The issue arises with instructions in the `...` regions.
+; It is valid SPIR-V for other types, e.g., an array, to use the forward pointer in the `...` regions.
+; These types pose an additional challenge to the deserializer as they reference a pointer that has not been declared yet.
+
+; CHECK: spirv.GlobalVariable @array_var
+; CHECK-SAME: !spirv.array<4 x !spirv.ptr<!spirv.struct<ForwardNode, (!spirv.ptr<!spirv.struct<ForwardNode
+; CHECK: spirv.GlobalVariable @rtarray_var
+; CHECK-SAME: spirv.rtarray<!spirv.ptr<!spirv.struct<ForwardNode, (!spirv.ptr<!spirv.struct<ForwardNode
+; CHECK: spirv.GlobalVariable @forward_chain_var
+; CHECK-SAME: !spirv.ptr<!spirv.ptr<!spirv.ptr<!spirv.ptr<!spirv.struct<ForwardNode, (!spirv.ptr<!spirv.struct<ForwardNode
+; CHECK: spirv.GlobalVariable @unnamed_struct_var
+; CHECK-SAME: !spirv.ptr<!spirv.struct<(!spirv.rtarray<!spirv.ptr<!spirv.struct<ForwardNode, (!spirv.ptr<!spirv.struct<ForwardNode
+; CHECK: spirv.func @main({{%.+}}: !spirv.ptr<!spirv.struct<ForwardNode, (!spirv.ptr<!spirv.struct<ForwardNode
+
+               OpCapability Shader
+               OpCapability PhysicalStorageBufferAddresses
+               OpExtension "SPV_KHR_physical_storage_buffer"
+               OpMemoryModel PhysicalStorageBuffer64 GLSL450
+               OpEntryPoint GLCompute %17 "main"
+               OpExecutionMode %17 LocalSize 1 1 1
+               OpName %3 "ForwardNode"
+               OpName %14 "array_var"
+               OpName %15 "rtarray_var"
+               OpName %16 "forward_chain_var"
+               OpName %23 "unnamed_struct_var"
+         %1 = OpTypeVoid
+         %9 = OpTypeInt 32 0
+        %10 = OpConstant %9 4
+               OpTypeForwardPointer %2 PhysicalStorageBuffer   ; declare fwd ptr
+         %3 = OpTypeStruct %2                                  ; type: struct<ptr<self>>
+         %4 = OpTypePointer PushConstant %2                    ; type: ptr<fwd ptr>
+         %5 = OpTypePointer PushConstant %4                    ; type: ptr<ptr<fwd ptr>>
+         %6 = OpTypeArray %2 %10                               ; type: array<fwd ptr>
+         %7 = OpTypeRuntimeArray %2                            ; type: rt_array<fwd ptr>
+         %8 = OpTypeFunction %1 %2 %2                          ; type: func(fwd ptr, fwd ptr) -> void
+        %21 = OpTypeStruct %7                                 ; type: unnamed struct<rt_array<fwd ptr>>
+         %2 = OpTypePointer PhysicalStorageBuffer %3           ; resolve fwd ptr
+        %22 = OpTypePointer Uniform %21                        ; type: ptr<unnamed struct<rt_array<fwd ptr>>>
+        %11 = OpTypePointer Uniform %6
+        %12 = OpTypePointer Uniform %7
+        %13 = OpTypePointer Uniform %5
+              OpDecorate %14 AliasedPointer
+              OpDecorate %15 AliasedPointer
+              OpDecorate %16 AliasedPointer
+        %14 = OpVariable %11 Uniform                           ; global: array<fwd ptr>
+        %15 = OpVariable %12 Uniform                           ; global: rt_array<fwd ptr>
+        %16 = OpVariable %13 Uniform                           ; global: ptr<ptr<fwd ptr>>
+        %23 = OpVariable %22 Uniform                           ; global: unnamed struct<rt_array<fwd ptr>>
+              OpDecorate %18 Aliased
+              OpDecorate %19 Restrict
+        %17 = OpFunction %1 None %8                            ; declare func(fwd ptr, fwd ptr) -> void
+        %18 = OpFunctionParameter %2
+        %19 = OpFunctionParameter %2
+        %20 = OpLabel
+               OpReturn
+               OpFunctionEnd
