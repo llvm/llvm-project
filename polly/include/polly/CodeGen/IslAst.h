@@ -23,7 +23,9 @@
 
 #include "polly/DependenceInfo.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "isl/ctx.h"
+#include <cstdint>
 
 namespace polly {
 using llvm::raw_ostream;
@@ -69,6 +71,19 @@ private:
 class IslAstInfo {
 public:
   using MemoryAccessSet = SmallPtrSet<MemoryAccess *, 4>;
+
+  /// One dimension of a loop nest before flattening its iteration space.
+  struct CollapsedLoop {
+    isl::ast_node_for Node;
+    int64_t LowerBound;
+    int64_t Stride;
+    uint64_t TripCount;
+  };
+
+  struct CollapsedLoopNest {
+    llvm::SmallVector<CollapsedLoop> Loops;
+    uint64_t TripCount = 1;
+  };
 
   /// Payload information used to annotate an AST node.
   struct IslAstUserPayload {
@@ -123,6 +138,11 @@ public:
   isl::ast_expr getRunCondition();
 
   void print(raw_ostream &O);
+
+  /// Find the parallel loop prefix to collapse for the requested thread count.
+  /// Return an empty nest if fewer than two loops can be combined.
+  static CollapsedLoopNest getLoopsToCollapse(isl::ast_node Node,
+                                              unsigned IndexBits);
 
   /// @name Extract information attached to an isl ast (for) node.
   ///

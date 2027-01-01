@@ -27,7 +27,9 @@
 #include "polly/Support/VirtualInstruction.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -618,10 +620,25 @@ void IslNodeBuilder::createForParallel(__isl_take isl_ast_node *For) {
       fitsInTy(ValueInc, IntPtrTy))
     MaxType = IntPtrTy;
 
-  // Coerce each bound to MaxType, using trunc when MaxType was narrowed.
-  ValueLB = castToType(Builder, ValueLB, MaxType);
-  ValueUB = castToType(Builder, ValueUB, MaxType);
-  ValueInc = castToType(Builder, ValueInc, MaxType);
+  IslAstInfo::CollapsedLoopNest Collapse = IslAstInfo::getLoopsToCollapse(
+      isl::manage_copy(For), DL.getPointerSizeInBits());
+  if (Collapse.Loops.empty()) {
+    // Coerce each bound to MaxType, using trunc when MaxType was narrowed.
+    ValueLB = castToType(Builder, ValueLB, MaxType);
+    ValueUB = castToType(Builder, ValueUB, MaxType);
+    ValueInc = castToType(Builder, ValueInc, MaxType);
+  } else {
+    // Collapse the loop by removing the old body and replace it with the body
+    // of the innermost loop in the collapsed nest. The induction variables of
+    // the loop nest will be replaced with a single induction variable that is
+    // later used to recompute the original induction variables. The order of
+    // operations is preserved.
+    isl_ast_node_free(Body);
+    Body = Collapse.Loops.back().Node.body().release();
+    ValueLB = ConstantInt::get(MaxType, 0);
+    ValueUB = ConstantInt::get(MaxType, Collapse.TripCount - 1);
+    ValueInc = ConstantInt::get(MaxType, 1);
+  }
 
   BasicBlock::iterator LoopBody;
 
@@ -727,6 +744,25 @@ void IslNodeBuilder::createForParallel(__isl_take isl_ast_node *For) {
     assert(NewVal);
   }
   IDToValue[IteratorID] = IV;
+
+  // Decode the flat index from innermost to outermost. The remaining quotient
+  // already gives the outermost coordinate.
+  Value *Index = IV;
+  for (const auto &Loop : llvm::reverse(Collapse.Loops)) {
+    Value *Coordinate = Index;
+    if (&Loop != &Collapse.Loops.front()) {
+      Constant *Count = ConstantInt::get(IV->getType(), Loop.TripCount);
+      Coordinate = Builder.CreateURem(Index, Count, "polly.collapse.rem");
+      Index = Builder.CreateUDiv(Index, Count, "polly.collapse.div");
+    }
+    // Apply the stride and lower bound in 64 bits. The reconstructed iterator
+    // can require more bits than the OpenMP counter.
+    Coordinate = Builder.CreateZExt(Coordinate, Builder.getInt64Ty());
+    Coordinate = Builder.CreateMul(Coordinate, Builder.getInt64(Loop.Stride));
+    Coordinate = Builder.CreateAdd(
+        Coordinate, Builder.getInt64(Loop.LowerBound), "polly.collapse.iv");
+    IDToValue[Loop.Node.iterator().get_id().get()] = Coordinate;
+  }
 
   // Also update OutsideLoopIterations to use values from the subfunction.
   // SCEVExpander may fold identity operations (e.g. x+0 -> x), returning the
