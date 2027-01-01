@@ -16,9 +16,14 @@
   .section .custom_section.also_excluded,"e",@
   .int8 3
 
+# Excluded sections can be part of a COMDAT group.
+  .section .grouped,"Ge",@,group,comdat
+  .int8 4
+
 # ASM:      .section .excluded,"e",@
 # ASM:      .section .custom_section.kept,"",@
 # ASM:      .section .custom_section.also_excluded,"e",@
+# ASM:      .section .grouped,"Ge",@,group,comdat
 
 # CHECK:      Sections:
 # CHECK-NEXT:   - Type:            IMPORT
@@ -32,13 +37,23 @@
 # CHECK-NEXT:     Name:            also_excluded
 # CHECK-NEXT:     Payload:         '03'
 # CHECK-NEXT:   - Type:            CUSTOM
+# CHECK-NEXT:     Name:            .grouped
+# CHECK-NEXT:     Payload:         '04'
+# CHECK-NEXT:   - Type:            CUSTOM
 # CHECK-NEXT:     Name:            linking
 # CHECK-NEXT:     Version:         2
 # CHECK-NEXT:     TargetArch:      wasm32
+# CHECK-NEXT:     Comdats:
+# CHECK-NEXT:       - Name:            group
+# CHECK-NEXT:         Entries:
+# CHECK-NEXT:           - Kind:            SECTION
+# CHECK-NEXT:             Index:           4
 # CHECK-NEXT:     CustomSectionInfo:
 # CHECK-NEXT:       - Index:           1
 # CHECK-NEXT:         Flags:           [ EXCLUDE ]
 # CHECK-NEXT:       - Index:           3
+# CHECK-NEXT:         Flags:           [ EXCLUDE ]
+# CHECK-NEXT:       - Index:           4
 # CHECK-NEXT:         Flags:           [ EXCLUDE ]
 
 # READOBJ:      Name: .excluded
