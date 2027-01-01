@@ -33,6 +33,7 @@ class MipsMCCodeEmitter : public MCCodeEmitter {
   bool IsLittleEndian;
 
   bool isMicroMips(const MCSubtargetInfo &STI) const;
+  bool isMips16(const MCSubtargetInfo &STI) const;
   bool isMips32r6(const MCSubtargetInfo &STI) const;
   bool isNanoMips(const MCSubtargetInfo &STI) const;
 
