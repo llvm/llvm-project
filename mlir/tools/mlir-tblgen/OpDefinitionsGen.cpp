@@ -991,8 +991,8 @@ static void genPropertyVerifier(
     std::string rawCondition = predicate.getCondition();
     if (rawCondition == "true")
       continue;
-    bool needsOp = StringRef(rawCondition).contains("$_op");
-    if (needsOp && !emitHelper.isEmittingForOp())
+    if (!emitHelper.isEmittingForOp() &&
+        StringRef(rawCondition).contains("$_op"))
       continue;
 
     auto scope = body.scope("{\n", "}\n", /*indent=*/true);

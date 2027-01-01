@@ -146,3 +146,18 @@ test.op_with_property_predicates <{
   non_empty_constrained = [6 : i64],
   non_empty_optional = [[]],
   unconstrained = 8 : i64}>
+
+// -----
+
+func.func @operand_index_prop_pass(%arg0: i32, %arg1: i32) {
+  "test.operand_index_prop"(%arg0, %arg1) <{index = 1 : i64}> : (i32, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @operand_index_prop_fail(%arg0: i32, %arg1: i32) {
+  // expected-error @+1 {{'test.operand_index_prop' op property 'index' failed to satisfy constraint: value less than the number of operands}}
+  "test.operand_index_prop"(%arg0, %arg1) <{index = 2 : i64}> : (i32, i32) -> ()
+  return
+}
