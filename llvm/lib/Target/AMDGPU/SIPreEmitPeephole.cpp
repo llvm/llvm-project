@@ -19,6 +19,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "AMDGPUCoExecInfo.h"
 #include "GCNHazardRecognizer.h"
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
@@ -74,8 +75,7 @@ private:
   // Creates a list of packed instructions following an MFMA that are suitable
   // for unpacking.
   void collectUnpackingCandidates(MachineInstr &BeginMI,
-                                  SetVector<MachineInstr *> &InstrsToUnpack,
-                                  uint16_t NumMFMACycles);
+                                  SetVector<MachineInstr *> &InstrsToUnpack);
   // v_pk_fma_f32 v[0:1], v[0:1], v[2:3], v[2:3] op_sel:[1,1,1]
   // op_sel_hi:[0,0,0]
   // ==>
@@ -815,15 +815,21 @@ void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
 }
 
 void SIPreEmitPeephole::collectUnpackingCandidates(
-    MachineInstr &BeginMI, SetVector<MachineInstr *> &InstrsToUnpack,
-    uint16_t NumMFMACycles) {
+    MachineInstr &BeginMI, SetVector<MachineInstr *> &InstrsToUnpack) {
   auto *BB = BeginMI.getParent();
   auto E = BB->end();
-  int TotalCyclesBetweenCandidates = 0;
+  const AMDGPU::CoExecInfo Info =
+      AMDGPU::getMFMACoExecInfo(BeginMI.getOpcode(), TII->getSubtarget());
+  unsigned Cycle = 1;
+  if (Info.canCoExec(AMDGPU::CoExecMask::PK_F32, Cycle))
+    return;
+  // Modeled MFMAs first allow packed F32 in the last slot.
+  const unsigned PackedCycle = Info.TotalWindow - 1;
   const TargetSchedModel &SchedModel = TII->getSchedModel();
   Register MFMADef = BeginMI.getOperand(0).getReg();
 
-  for (auto I = std::next(BeginMI.getIterator()); I != E; ++I) {
+  for (auto I = std::next(BeginMI.getIterator()); I != E && Cycle < PackedCycle;
+       ++I) {
     MachineInstr &Instr = *I;
     uint32_t UnpackedOpCode = mapToUnpackedOpcode(Instr);
     bool IsUnpackable =
@@ -836,14 +842,6 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
          Instr.modifiesRegister(AMDGPU::EXEC, TRI)))
       return;
 
-    const MCSchedClassDesc *InstrSchedClassDesc =
-        SchedModel.resolveSchedClass(&Instr);
-    uint16_t Latency =
-        SchedModel.getWriteProcResBegin(InstrSchedClassDesc)->ReleaseAtCycle;
-    TotalCyclesBetweenCandidates += Latency;
-
-    if (TotalCyclesBetweenCandidates >= NumMFMACycles - 1)
-      return;
     // Identify register dependencies between those used by the MFMA
     // instruction and the following packed instructions. Also checks for
     // transitive dependencies between the MFMA def and candidate instruction
@@ -855,20 +853,26 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
       if (TRI->regsOverlap(MFMADef, InstrMO.getReg()))
         return;
     }
-    if (!IsUnpackable)
+    if (!IsUnpackable) {
+      Cycle += Info.getStallCycles(
+          GCNHazardRecognizer::getCoExecMaskForMI(Instr, *TII), Cycle);
+      const MCSchedClassDesc *SC = SchedModel.resolveSchedClass(&Instr);
+      auto *Resource = SchedModel.getWriteProcResBegin(SC);
+      unsigned IssueCycles = Resource != SchedModel.getWriteProcResEnd(SC)
+                                 ? Resource->ReleaseAtCycle
+                                 : 0;
+      Cycle += std::max(IssueCycles, SIInstrInfo::getNumWaitStates(Instr));
       continue;
+    }
 
     if (canUnpackingClobberRegister(Instr))
       return;
-    // If it's a packed instruction, adjust latency: remove the packed
-    // latency, add latency of two unpacked instructions (currently estimated
-    // as 2 cycles).
-    TotalCyclesBetweenCandidates -= Latency;
-    // TODO: improve latency handling based on instruction modeling.
-    TotalCyclesBetweenCandidates += 2;
-    // Subtract 1 to account for MFMA issue latency.
-    if (TotalCyclesBetweenCandidates < NumMFMACycles - 1)
-      InstrsToUnpack.insert(&Instr);
+    // MFMA slots are cumulative, so the two VALUs can issue back to back.
+    Cycle += Info.getStallCycles(AMDGPU::CoExecMask::VALU, Cycle);
+    if (Cycle + 1 >= PackedCycle)
+      return;
+    InstrsToUnpack.insert(&Instr);
+    Cycle += 2;
   }
 }
 
@@ -1311,16 +1315,11 @@ bool SIPreEmitPeephole::run(MachineFunction &MF, MachineLoopInfo *LoopInfo) {
   for (MachineBasicBlock &MBB : MF) {
     // Unpack packed instructions overlapped by MFMAs. This allows the
     // compiler to co-issue unpacked instructions with MFMA
-    const TargetSchedModel &SchedModel = TII->getSchedModel();
     SetVector<MachineInstr *> InstrsToUnpack;
     for (auto &MI : make_early_inc_range(MBB.instrs())) {
       if (!SIInstrInfo::isMFMA(MI))
         continue;
-      const MCSchedClassDesc *SchedClassDesc =
-          SchedModel.resolveSchedClass(&MI);
-      uint16_t NumMFMACycles =
-          SchedModel.getWriteProcResBegin(SchedClassDesc)->ReleaseAtCycle;
-      collectUnpackingCandidates(MI, InstrsToUnpack, NumMFMACycles);
+      collectUnpackingCandidates(MI, InstrsToUnpack);
     }
     for (MachineInstr *MI : InstrsToUnpack) {
       performF32Unpacking(*MI);

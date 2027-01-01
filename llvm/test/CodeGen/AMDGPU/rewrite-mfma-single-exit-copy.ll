@@ -304,12 +304,15 @@ define amdgpu_kernel void @single_exit_copy(
 ; CHECK-NEXT:    s_nop 1
 ; CHECK-NEXT:    v_mfma_f32_16x16x32_f16 a[0:3], a[4:7], a[8:11], a[0:3]
 ; CHECK-NEXT:    s_add_i32 s1, s1, 1
-; CHECK-NEXT:    v_pk_add_f32 v[254:255], v[254:255], v[254:255]
-; CHECK-NEXT:    v_pk_add_f32 v[252:253], v[252:253], v[252:253]
+; CHECK-NEXT:    v_add_f32_e64 v254, v254, v254
+; CHECK-NEXT:    v_add_f32_e64 v255, v255, v255
+; CHECK-NEXT:    v_add_f32_e64 v252, v252, v252
+; CHECK-NEXT:    v_add_f32_e64 v253, v253, v253
 ; CHECK-NEXT:    v_mfma_f32_16x16x32_f16 a[0:3], a[4:7], a[8:11], a[0:3]
 ; CHECK-NEXT:    v_add_f32_e64 v250, v250, v250
 ; CHECK-NEXT:    v_add_f32_e64 v251, v251, v251
-; CHECK-NEXT:    v_pk_add_f32 v[248:249], v[248:249], v[248:249]
+; CHECK-NEXT:    v_add_f32_e64 v248, v248, v248
+; CHECK-NEXT:    v_add_f32_e64 v249, v249, v249
 ; CHECK-NEXT:    v_pk_add_f32 v[246:247], v[246:247], v[246:247]
 ; CHECK-NEXT:    v_mfma_f32_16x16x32_f16 a[0:3], a[4:7], a[8:11], a[0:3]
 ; CHECK-NEXT:    .p2align 3
@@ -317,7 +320,8 @@ define amdgpu_kernel void @single_exit_copy(
 ; CHECK-NEXT:    ; in Loop: Header=BB0_1 Depth=1
 ; CHECK-NEXT:    v_add_f32_e64 v244, v244, v244
 ; CHECK-NEXT:    v_add_f32_e64 v245, v245, v245
-; CHECK-NEXT:    v_pk_add_f32 v[242:243], v[242:243], v[242:243]
+; CHECK-NEXT:    v_add_f32_e64 v242, v242, v242
+; CHECK-NEXT:    v_add_f32_e64 v243, v243, v243
 ; CHECK-NEXT:    v_pk_add_f32 v[240:241], v[240:241], v[240:241]
 ; CHECK-NEXT:    v_pk_add_f32 v[238:239], v[238:239], v[238:239]
 ; CHECK-NEXT:    v_pk_add_f32 v[236:237], v[236:237], v[236:237]
