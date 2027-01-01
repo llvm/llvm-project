@@ -1398,7 +1398,11 @@ bool Preprocessor::IsIfPredicateTrue(const TokenSequence &directive,
   if (replaced.HasBlanks()) {
     replaced.RemoveBlanks();
   }
-  if (replaced.empty()) {
+  if (expr.empty()) {
+    prescanner.Say(
+        directive.GetProvenanceRange(), "empty expression"_err_en_US);
+    return false;
+  } else if (replaced.empty()) {
     prescanner.Say(expr.GetProvenanceRange(), "empty expression"_err_en_US);
     return false;
   }
