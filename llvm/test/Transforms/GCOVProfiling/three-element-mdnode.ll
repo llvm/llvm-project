@@ -2,9 +2,13 @@
 ; RUN: echo '!10 = !{!"%/t/aaa.gcno", !"%/t/bbb.gcda", !0}' > %t/1
 ; RUN: cat %s %t/1 > %t/2
 ; RUN: opt -passes=insert-gcov-profiling -S -o %t/3 < %t/2
-; RUN: grep _Z3foov %t/aaa.gcno
-; RUN: grep bbb.gcda %t/3
+; RUN: FileCheck --check-prefix=GCNO %s < %t/aaa.gcno
+; RUN: FileCheck %s < %t/3
 ; RUN: rm %t/aaa.gcno
+
+; GCNO: _Z3foov
+
+; CHECK: bbb.gcda
 
 define void @_Z3foov() !dbg !5 {
 entry:

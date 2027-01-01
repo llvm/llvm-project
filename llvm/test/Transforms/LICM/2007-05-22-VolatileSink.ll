@@ -1,8 +1,10 @@
-; RUN: opt < %s -passes=licm -S | grep "store volatile"
+; RUN: opt < %s -passes=licm -S | FileCheck %s
 ; PR1435
 target datalayout = "e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-f32:32:32-f64:32:64-v64:64:64-v128:128:128-a0:0:64"
 target triple = "i686-apple-darwin8"
 
+; CHECK-LABEL: define{{.*}} @Transpose(
+; CHECK: store volatile i32 %tmp18, ptr %DataOut, align 4
 define void @Transpose(ptr %DataIn, ptr %DataOut) {
 entry:
 	%buffer = alloca [64 x i32], align 16		; <ptr> [#uses=2]

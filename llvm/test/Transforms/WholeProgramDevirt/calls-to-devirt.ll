@@ -3,7 +3,7 @@
 ; RUN:   -pass-remarks=wholeprogramdevirt \
 ; RUN:   -wholeprogramdevirt-read-summary=%S/Inputs/import-single-impl.yaml \
 ; RUN:   -debug-counter-print-queries < %s  2>&1 \
-; RUN:   | grep "remark" | count 3
+; RUN:   | FileCheck --check-prefix=CHECK-ALL %s
 ; Devirt calls debug counter is set to 1. Expect one remark messages.
 ; RUN: opt -S -passes=wholeprogramdevirt -wholeprogramdevirt-summary-action=import \
 ; RUN:   -pass-remarks=wholeprogramdevirt -debug-counter=calls-to-devirt=0 \
@@ -16,6 +16,9 @@
 ; RUN:   -wholeprogramdevirt-read-summary=%S/Inputs/import-single-impl.yaml \
 ; RUN:   -debug-counter-print-queries < %s 2>&1  \
 ; RUN:   | FileCheck -implicit-check-not="remark" --check-prefix=CHECK-NONE %s
+
+; CHECK-ALL-COUNT-3: remark
+; CHECK-ALL-NOT: remark
 
 ; CHECK-SINGLE: DebugCounter calls-to-devirt=0 execute
 ; CHECK-SINGLE: remark

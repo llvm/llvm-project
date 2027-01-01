@@ -1,5 +1,7 @@
-; RUN: opt < %s -passes=loop-unroll -S | grep bb72.2
+; RUN: opt < %s -passes=loop-unroll -S | FileCheck %s
 
+; CHECK-LABEL: define{{.*}} @vorbis_encode_noisebias_setup(
+; CHECK: bb72.2
 define void @vorbis_encode_noisebias_setup() {
 entry:
 	br label %cond_true.outer

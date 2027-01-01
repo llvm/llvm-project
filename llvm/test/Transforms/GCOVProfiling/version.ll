@@ -5,16 +5,20 @@
 ; RUN: cat %t/little.txt %s %t/version.txt > %t/2
 
 ; RUN: opt -passes=insert-gcov-profiling -disable-output < %t/2
-; RUN: head -c8 %t/version.gcno | grep '^oncg.11B'
+; RUN: head -c8 %t/version.gcno | FileCheck --check-prefix=LE-11 %s
 ; RUN: rm %t/version.gcno
 ; RUN: not opt -passes=insert-gcov-profiling -default-gcov-version=asdfasdf -disable-output < %t/2
 ; RUN: opt -passes=insert-gcov-profiling -default-gcov-version='B21*' -disable-output < %t/2
-; RUN: head -c8 %t/version.gcno | grep '^oncg.12B'
+; RUN: head -c8 %t/version.gcno | FileCheck --check-prefix=LE-12 %s
 ; RUN: rm %t/version.gcno
 
 ; RUN: cat %t/big.txt %s %t/version.txt > %t/big.ll
 ; RUN: opt -passes=insert-gcov-profiling -disable-output < %t/big.ll
-; RUN: head -c8 %t/version.gcno | grep '^gcnoB11.'
+; RUN: head -c8 %t/version.gcno | FileCheck --check-prefix=BE-11 %s
+
+; LE-11: {{^}}oncg{{.}}11B
+; LE-12: {{^}}oncg{{.}}12B
+; BE-11: {{^}}gcnoB11{{.}}
 
 define void @test() !dbg !5 {
   ret void, !dbg !8

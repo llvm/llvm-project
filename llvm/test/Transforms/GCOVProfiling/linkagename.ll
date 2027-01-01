@@ -4,7 +4,9 @@
 
 ; RUN: rm -f %t/linkagename.gcno
 ; RUN: opt -passes=insert-gcov-profiling -disable-output < %t/2
-; RUN: grep _Z3foov %t/linkagename.gcno
+; RUN: FileCheck %s < %t/linkagename.gcno
+
+; CHECK: _Z3foov
 
 define void @_Z3foov() !dbg !5 {
 entry:

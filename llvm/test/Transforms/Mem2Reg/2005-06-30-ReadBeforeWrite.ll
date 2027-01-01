@@ -1,7 +1,9 @@
-; RUN: opt < %s -passes='mem2reg,instcombine' -S | grep store
+; RUN: opt < %s -passes='mem2reg,instcombine' -S | FileCheck %s
 ; PR590
 
 
+; CHECK-LABEL: define{{.*}} @zero(
+; CHECK: store i8 0, ptr %tmp.12, align 1
 define void @zero(ptr %p, i32 %n) {
 entry:
 	%p_addr = alloca ptr		; <ptr> [#uses=2]
