@@ -53,6 +53,17 @@ CMake docs or execute ``cmake --help-variable VARIABLE_NAME``.
 **CMAKE_CXX_COMPILER**:STRING
   The C++ compiler to use when building and testing orc-rt.
 
+**RUNTIMES_GTEST_SOURCE_DIR**:PATH
+  GTest and GMock sources that the unit tests build for the runtime's target,
+  laid out as LLVM's ``third-party/unittest``, which is the default. The unit
+  tests need no GTest from the LLVM build, and the other runtimes share the
+  setting.
+
+**RUNTIMES_USE_EXTERNAL_GTEST**:BOOL
+  When ``ON``, locate a pre-installed GTest/GMock via ``find_package(GTest)``
+  (controlled by ``GTest_DIR`` or ``CMAKE_PREFIX_PATH``) instead of building
+  from ``RUNTIMES_GTEST_SOURCE_DIR``.
+
 ## orc-rt specific options
 
 * option:: ORC_RT_ENABLE_ASSERTIONS:BOOL

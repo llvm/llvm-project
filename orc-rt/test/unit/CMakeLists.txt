@@ -1,11 +1,9 @@
 add_custom_target(OrcRTUnitTests)
 set_target_properties(OrcRTUnitTests PROPERTIES FOLDER "orc-rt/Tests")
 
-if (NOT TARGET llvm_gtest)
-  message(WARNING "orc-rt unittests disabled due to GTest being unavailable; "
-                  "Try LLVM_INSTALL_GTEST=ON for the LLVM build")
-  return ()
-endif ()
+# Make the targets default_gtest and default_gtest_main available.
+build_gtest()
+
 # add_unittest from llvm toggles exceptions/rtti on windows so match
 # the libs settings
 set(LLVM_REQUIRES_RTTI ${ORC_RT_ENABLE_RTTI})

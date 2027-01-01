@@ -331,6 +331,12 @@ endif()
 # This can be used to detect whether we're in the runtimes build.
 set(LLVM_RUNTIMES_BUILD ON)
 
+set(RUNTIMES_GTEST_SOURCE_DIR "${LLVM_THIRD_PARTY_DIR}/unittest" CACHE PATH
+  "GTest and GMock sources for the runtimes' unit tests, laid out as LLVM's third-party/unittest")
+option(RUNTIMES_USE_EXTERNAL_GTEST
+  "Use a pre-installed external GTest found via find_package(GTest) instead of building from RUNTIMES_GTEST_SOURCE_DIR"
+  OFF)
+
 # Make GTest available to all runtimes
 # The runtime must call make_gtest_target() for it to become available. This is
 # to avoid build failures when gtest is not actually needed. In particular,
@@ -342,7 +348,25 @@ function(build_gtest)
     return()
   endif()
 
-  add_subdirectory("${LLVM_THIRD_PARTY_DIR}/unittest" "${CMAKE_BINARY_DIR}/third-party/runtimes_gtest")
+  if(RUNTIMES_USE_EXTERNAL_GTEST)
+    find_package(GTest REQUIRED)
+    add_library(runtimes_gtest INTERFACE)
+    target_link_libraries(runtimes_gtest INTERFACE GTest::gtest)
+    if(TARGET GTest::gmock)
+      target_link_libraries(runtimes_gtest INTERFACE GTest::gmock)
+    endif()
+    if(CXX_SUPPORTS_SUGGEST_OVERRIDE_FLAG)
+      target_compile_options(runtimes_gtest INTERFACE "-Wno-suggest-override")
+    endif()
+    add_library(default_gtest ALIAS runtimes_gtest)
+    add_library(default_gtest_main ALIAS GTest::gtest_main)
+    return()
+  endif()
+
+  # SYSTEM, so that a runtime's tests see GTest's headers as system headers, as
+  # they would an imported llvm_gtest's.
+  add_subdirectory("${RUNTIMES_GTEST_SOURCE_DIR}"
+                   "${CMAKE_BINARY_DIR}/third-party/runtimes_gtest" SYSTEM)
 endfunction()
 
 foreach(entry ${runtimes})
