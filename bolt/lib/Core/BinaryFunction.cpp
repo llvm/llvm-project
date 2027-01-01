@@ -20,6 +20,7 @@
 #include "bolt/Utils/NameResolver.h"
 #include "bolt/Utils/NameShortener.h"
 #include "bolt/Utils/Utils.h"
+#include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
@@ -67,6 +68,7 @@ extern cl::opt<bool> Instrument;
 extern cl::list<std::string> PrintOnly;
 extern cl::opt<std::string> PrintOnlyFile;
 extern cl::opt<bool> StrictMode;
+extern cl::opt<bool> TerminalTrap;
 extern cl::opt<bool> UpdateDebugSections;
 extern cl::opt<unsigned> Verbosity;
 
@@ -1311,6 +1313,103 @@ bool BinaryFunction::keepOffsetForInstruction(const MCInst &Inst,
   return isDebugScopeBoundaryOffset(Offset);
 }
 
+// A gap can be crossed only through NOPs. If it ends execution with a
+// breakpoint, preserve that instruction instead of jumping over it.
+enum class PaddingKind { Nops, Trap, Unknown };
+
+static PaddingKind classifyPadding(BinaryFunction &BF, ArrayRef<uint8_t> Data,
+                                   MCInst *Trap = nullptr) {
+  BinaryContext &BC = BF.getBinaryContext();
+  for (uint64_t Offset = BF.getSize(); Offset < Data.size();) {
+    MCInst Inst;
+    uint64_t Size = 0;
+    if (BC.DisAsm->getInstruction(Inst, Size, Data.slice(Offset),
+                                  BF.getAddress() + Offset,
+                                  nulls()) != MCDisassembler::Success ||
+        !Size)
+      return PaddingKind::Unknown;
+    if (BC.MIB->isBreakpoint(Inst)) {
+      // A signal handler can resume in the gap. Keep the entire gap intact.
+      if (!opts::TerminalTrap)
+        return PaddingKind::Unknown;
+      if (Trap)
+        *Trap = std::move(Inst);
+      return PaddingKind::Trap;
+    }
+    if (!BC.MIB->isNoop(Inst))
+      return PaddingKind::Unknown;
+    Offset += Size;
+  }
+  return PaddingKind::Nops;
+}
+
+static bool isNoReturnPLTCall(StringRef Name) {
+  return Name == "__cxa_throw@PLT" || Name == "_Unwind_Resume@PLT" ||
+         Name == "__cxa_rethrow@PLT" || Name == "exit@PLT" ||
+         Name == "abort@PLT" || Name == "__stack_chk_fail@PLT";
+}
+
+static const MCSymbol *getCallTarget(const BinaryContext &BC,
+                                     const MCInst &Inst, const MCInst *Prev) {
+  const MCPlusBuilder &MIB = *BC.MIB;
+  if (!MIB.isCall(Inst) || MIB.isTailCall(Inst) ||
+      MIB.getConditionalTailCall(Inst))
+    return nullptr;
+  if (!MIB.isIndirectCall(Inst))
+    return MIB.getTargetSymbol(Inst);
+  // For an AUIPC/JALR call the relocation is on the first instruction.
+  if (BC.isRISCV() && Prev && MIB.isRISCVCall(*Prev, Inst))
+    return MIB.getTargetSymbol(*Prev);
+  return nullptr;
+}
+
+static bool isNoReturnCallee(BinaryContext &BC, const MCSymbol *Symbol) {
+  if (!Symbol)
+    return false;
+  if (isNoReturnPLTCall(Symbol->getName()))
+    return true;
+
+  const BinaryFunction *Callee = BC.getFunctionForSymbol(Symbol);
+  if (!Callee || Callee->getSymbol() != Symbol || Callee->isPseudo() ||
+      !Callee->getSize())
+    return false;
+  // A function consisting of a single trap cannot return. Inspect input
+  // bytes since another worker may be building the callee's CFG.
+  const MCPlusBuilder &MIB = *BC.MIB;
+  const auto Data = Callee->getData();
+  MCInst Trap;
+  uint64_t Size = 0;
+  return Data &&
+         BC.DisAsm->getInstruction(Trap, Size, *Data, Callee->getAddress(),
+                                   nulls()) == MCDisassembler::Success &&
+         Size == Callee->getSize() && opts::TerminalTrap &&
+         (MIB.isBreakpoint(Trap) ||
+          (BC.MII->get(Trap.getOpcode()).isTrap() && MIB.isTerminator(Trap)));
+}
+
+// A normal call may return to the following symbol, even through the PLT.
+static bool canFallThrough(const MCPlusBuilder &MIB, const MCInst &Inst) {
+  if (MIB.getConditionalTailCall(Inst) || MIB.isConditionalBranch(Inst))
+    return true;
+  if (MIB.isBreakpoint(Inst))
+    return !opts::TerminalTrap;
+  return !MIB.isTailCall(Inst) && !MIB.isTerminator(Inst);
+}
+
+static BinaryFunction *getFallThroughTarget(BinaryFunction &BF) {
+  BinaryContext &BC = BF.getBinaryContext();
+  if (!BC.isELF() || !BC.HasRelocations || BF.isPseudo() || !BF.getSize() ||
+      BF.isInConstantIsland(BF.getAddress() + BF.getSize() - 1))
+    return nullptr;
+
+  BinaryFunction *Next =
+      BC.getBinaryFunctionAtAddress(BF.getAddress() + BF.getMaxSize());
+  if (!Next || Next == &BF || Next->isPseudo() ||
+      Next->getOriginSection() != BF.getOriginSection())
+    return nullptr;
+  return Next;
+}
+
 Error BinaryFunction::disassemble() {
   NamedRegionTimer T("disassemble", "Disassemble function", "buildfuncs",
                      "Build Binary Functions", opts::TimeBuild);
@@ -1330,7 +1429,8 @@ Error BinaryFunction::disassemble() {
   Labels[0] = Ctx->createNamedTempSymbol("BB0");
 
   uint64_t Size = 0; // instruction size
-  for (uint64_t Offset = 0; Offset < getSize(); Offset += Size) {
+  uint64_t Offset = 0;
+  for (; Offset < getSize(); Offset += Size) {
     MCInst Instruction;
     const uint64_t AbsoluteInstrAddr = getAddress() + Offset;
 
@@ -1441,6 +1541,12 @@ Error BinaryFunction::disassemble() {
           if (containsAddress(TargetAddress)) {
             TargetSymbol = getOrCreateLocalLabel(TargetAddress);
           } else {
+            // A branch to the first alignment NOP shares the implicit
+            // continuation. Keep its taken path when moving the function.
+            if (!IsCall && TargetAddress == getAddress() + getSize() &&
+                getSize() < getMaxSize() && getFallThroughTarget(*this) &&
+                classifyPadding(*this, FunctionData) == PaddingKind::Nops)
+              TargetAddress = getAddress() + getMaxSize();
             if (TargetAddress == getAddress() + getSize() &&
                 (!BC.getSectionForAddress(TargetAddress) ||
                  (TargetAddress < getAddress() + getMaxSize() &&
@@ -1532,7 +1638,7 @@ add_instruction:
     }
 
     addInstruction(Offset, std::move(Instruction));
-  }
+}
 
   // Scope-boundary markers are only consulted while assigning offsets above.
   DebugScopeBoundaryOffsets.clear();
@@ -1542,6 +1648,22 @@ add_instruction:
 
   if (uint64_t Offset = getFirstInstructionOffset())
     Labels[Offset] = BC.Ctx->createNamedTempSymbol();
+
+  // Keep the original bytes if the continuation crosses an incomplete
+  // instruction or padding with side effects. In strict mode we cannot leave
+  // code in place, so let CFG construction diagnose a reachable boundary.
+  if (IsSimple && !opts::processAllFunctions() && !Instructions.empty() &&
+      (Offset != getSize() || getSize() < getMaxSize()) &&
+      getFallThroughTarget(*this)) {
+    auto I = Instructions.rbegin();
+    while (I != Instructions.rend() && MIB->isNoop(I->second) &&
+           !Labels.count(I->first) && !hasInternalReferenceAt(I->first))
+      ++I;
+    if ((I == Instructions.rend() || canFallThrough(*MIB, I->second)) &&
+        (Offset != getSize() ||
+         classifyPadding(*this, FunctionData) == PaddingKind::Unknown))
+      setIgnored();
+  }
 
   if (!IsSimple) {
     clearList(Instructions);
@@ -1618,6 +1740,11 @@ bool BinaryFunction::scanExternalRefs() {
   uint64_t Size = 0; // instruction size
   MCInst Instruction;
   MCInst PrevInstruction;
+  const bool CheckFallThrough =
+      BC.isELF() && BC.HasRelocations && !BC.shouldEmit(*this);
+  uint64_t LastLocalTarget = 0;
+  bool CanFallThrough = true;
+  const MCSymbol *LastCallee = nullptr;
   for (uint64_t Offset = 0; Offset < getSize(); Offset += Size) {
     // Check for data inside code and ignore it
     if (const size_t DataInCodeSize = getSizeOfDataInCodeAt(Offset)) {
@@ -1628,7 +1755,8 @@ bool BinaryFunction::scanExternalRefs() {
     const uint64_t AbsoluteInstrAddr = getAddress() + Offset;
     PrevInstruction = Instruction;
     if (!DisAsm->getInstruction(Instruction, Size, FunctionData.slice(Offset),
-                                AbsoluteInstrAddr, nulls())) {
+                                AbsoluteInstrAddr, nulls()) ||
+        (CheckFallThrough && Size > getSize() - Offset)) {
       if (opts::Verbosity >= 1 && !isZeroPaddingAt(Offset)) {
         BC.errs()
             << "BOLT-WARNING: unable to disassemble instruction at offset 0x"
@@ -1639,6 +1767,17 @@ bool BinaryFunction::scanExternalRefs() {
       Success = false;
       DisassemblyFailed = true;
       break;
+    }
+
+    // A branch or secondary entry can reach a NOP after a terminator.
+    if (CheckFallThrough) {
+      if (!BC.MIB->isNoop(Instruction) ||
+          AbsoluteInstrAddr == LastLocalTarget || Labels.count(Offset) ||
+          hasInternalReferenceAt(Offset)) {
+        CanFallThrough = canFallThrough(*BC.MIB, Instruction);
+        LastCallee =
+            getCallTarget(BC, Instruction, Offset ? &PrevInstruction : nullptr);
+      }
     }
 
     // Return true if we can skip handling the Target function reference.
@@ -1683,6 +1822,8 @@ bool BinaryFunction::scanExternalRefs() {
       BinaryFunction *TargetFunction =
           BC.getBinaryFunctionContainingAddress(TargetAddress);
 
+      if (CheckFallThrough && TargetFunction == this)
+        LastLocalTarget = std::max(LastLocalTarget, TargetAddress);
       if (!TargetFunction || ignoreFunctionRef(*TargetFunction))
         continue;
 
@@ -1690,7 +1831,9 @@ bool BinaryFunction::scanExternalRefs() {
       // reference.
       BranchTargetSymbol =
           BC.handleExternalBranchTarget(TargetAddress, *this, *TargetFunction);
-      if (!BranchTargetSymbol) {
+      // RISC-V cannot patch a branch in place if the target moves out of
+      // range. Keep the original destination instead.
+      if (!BranchTargetSymbol || (BC.HasRelocations && BC.isRISCV())) {
         InvalidTargets.insert(TargetFunction);
         continue;
       }
@@ -1718,6 +1861,22 @@ bool BinaryFunction::scanExternalRefs() {
       }
       if (RefSymbols.empty())
         continue;
+    }
+
+    // RISC-V cannot patch these references in place. A linker-defined
+    // symbol has no function we can keep at its original address.
+    if (BC.isRISCV()) {
+      for (const MCSymbol *Symbol : RefSymbols) {
+        if (BinaryFunction *Target = BC.getFunctionForSymbol(Symbol)) {
+          InvalidTargets.insert(Target);
+          continue;
+        }
+        BC.errs() << "BOLT-ERROR: cannot update reference to "
+                  << Symbol->getName() << " in skipped RISC-V function "
+                  << *this << '\n';
+        exit(1);
+      }
+      continue;
     }
 
     // For AArch64, we need to undo relaxation done by the linker if the target
@@ -1845,10 +2004,11 @@ bool BinaryFunction::scanExternalRefs() {
         continue;
 
       if (BC.getRelocationHandler().getSizeForType(Rel->Type) < 4) {
-        // If the instruction uses a short form, then we might not be able
-        // to handle the rewrite without relaxation, and hence cannot reliably
-        // create an external reference relocation.
-        Success = false;
+        // The short form cannot be relaxed in place.
+        if (BinaryFunction *Target = BC.getFunctionForSymbol(Rel->Symbol))
+          InvalidTargets.insert(Target);
+        else
+          Success = false;
         continue;
       }
 
@@ -1871,6 +2031,16 @@ bool BinaryFunction::scanExternalRefs() {
     }
     if (!Success)
       break;
+  }
+
+  // A failed scan cannot rule out a path through the undecoded suffix.
+  if (CheckFallThrough && (!Success || CanFallThrough)) {
+    BinaryFunction *Next = getFallThroughTarget(*this);
+    if (Next && BC.shouldEmit(*Next) &&
+        (!Success ||
+         (!isNoReturnCallee(BC, LastCallee) &&
+          classifyPadding(*this, FunctionData) != PaddingKind::Trap)))
+      InvalidTargets.insert(Next);
   }
 
   // Add relocations unless disassembly failed for this function.
@@ -1904,11 +2074,13 @@ bool BinaryFunction::scanExternalRefs() {
   if (opts::Verbosity >= 1 && !Success)
     BC.outs() << "BOLT-INFO: failed to scan refs for  " << *this << '\n';
 
-  // Apply target state only after the complete source has been scanned. The
-  // source is either already ignored or is marked ignored by the caller.
-  for (BinaryFunction *Target : InvalidTargets)
-    if (!Target->isIgnored())
-      Target->setIgnored();
+  if (BC.PendingIgnoredFunctions)
+    BC.PendingIgnoredFunctions->append(InvalidTargets.begin(),
+                                       InvalidTargets.end());
+  else
+    for (BinaryFunction *Target : InvalidTargets)
+      if (!Target->isIgnored())
+        Target->setIgnored();
 
   return Success;
 }
@@ -1946,6 +2118,18 @@ bool BinaryFunction::validateInternalBranches() {
 void BinaryFunction::postProcessEntryPoints() {
   if (!isSimple())
     return;
+
+  // A local label in alignment padding may have been promoted to a
+  // function. Keep a NOP-only entry with a successor that will not move.
+  if (!Instructions.empty() && llvm::all_of(Instructions, [&](const auto &I) {
+        return BC.MIB->isNoop(I.second);
+      })) {
+    BinaryFunction *Next = getFallThroughTarget(*this);
+    if (Next && !BC.shouldEmit(*Next)) {
+      setIgnored();
+      return;
+    }
+  }
 
   for (auto &KV : Labels) {
     MCSymbol *Label = KV.second;
@@ -2284,6 +2468,91 @@ void BinaryFunction::recomputeLandingPads() {
   }
 }
 
+// The last block has no in-function layout successor. Represent its
+// continuation by the same symbolic jump as an explicit external branch.
+static Error materializeFallThrough(BinaryFunction &BF, BinaryBasicBlock &BB,
+                                    uint64_t LastOffset,
+                                    MCPlusBuilder::AllocatorIdTy AllocatorId) {
+  const auto Last = BB.getLastNonPseudo();
+  if (Last == BB.rend() ||
+      (!BB.pred_size() && !BB.isEntryPoint() && !BB.isLandingPad()))
+    return Error::success();
+
+  BinaryFunction *Target = getFallThroughTarget(BF);
+  if (!Target)
+    return Error::success();
+
+  BinaryContext &BC = BF.getBinaryContext();
+  MCPlusBuilder &MIB = *BC.MIB;
+  auto LastInst = Last;
+  while (LastInst != BB.rend() &&
+         (MIB.isPseudo(*LastInst) || MIB.isNoop(*LastInst)))
+    ++LastInst;
+  if (LastInst != BB.rend() && !canFallThrough(MIB, *LastInst))
+    return Error::success();
+
+  auto Fail = [&](StringRef Reason) -> Error {
+    // Dead cycles have predecessors but no path from a function entry.
+    if (!BF.hasUnknownControlFlow() &&
+        llvm::none_of(inverse_depth_first(&BB), [](const BinaryBasicBlock *B) {
+          return B->isEntryPoint() || B->isLandingPad();
+        }))
+      return Error::success();
+    return createFatalBOLTError("cannot preserve fall-through from " +
+                                BF.getPrintName() + " to " +
+                                Target->getPrintName() + ": " + Reason);
+  };
+  const auto Data = BF.getData();
+  if (!Data || Data->size() < BF.getMaxSize() || LastOffset >= BF.getSize())
+    return Fail("invalid function boundary");
+
+  MCInst ExitInst;
+  {
+    auto Lock = BC.scopeLock();
+    if (LastInst != BB.rend() && MIB.isCall(*LastInst)) {
+      const auto Prev = std::next(LastInst);
+      const MCSymbol *Callee =
+          getCallTarget(BC, *LastInst, Prev == BB.rend() ? nullptr : &*Prev);
+      if (isNoReturnCallee(BC, Callee))
+        return Error::success();
+    }
+    // The disassembler may have stopped before the end of the symbol.
+    uint64_t Size = 0;
+    MCInst Inst;
+    if (BC.DisAsm->getInstruction(Inst, Size, Data->slice(LastOffset),
+                                  BF.getAddress() + LastOffset,
+                                  nulls()) != MCDisassembler::Success ||
+        LastOffset + Size != BF.getSize())
+      return Fail("incomplete instruction at function boundary");
+    switch (classifyPadding(BF, *Data, &ExitInst)) {
+    case PaddingKind::Unknown:
+      return Fail("non-NOP padding");
+    case PaddingKind::Trap:
+      break;
+    case PaddingKind::Nops:
+      MIB.createUncondBranch(ExitInst, Target->getSymbol(), BC.Ctx.get());
+      if (!MIB.convertJmpToTailCall(ExitInst))
+        return Fail("unsupported external branch");
+      MIB.addAnnotation(ExitInst, "InterproceduralFallThrough", true,
+                        AllocatorId);
+      break;
+    }
+  }
+
+  if (!MIB.isConditionalBranch(*Last) && !MIB.getConditionalTailCall(*Last)) {
+    BB.addInstruction(std::move(ExitInst));
+    return Error::success();
+  }
+
+  // Keep the taken edge first and give the untaken path a local successor.
+  BinaryBasicBlock *Exit = BF.addBasicBlock();
+  Exit->setOffset(BB.getInputOffset());
+  Exit->setCFIState(BB.getCFIStateAtExit());
+  Exit->addInstruction(std::move(ExitInst));
+  BB.addSuccessor(Exit);
+  return Error::success();
+}
+
 Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
   auto &MIB = BC.MIB;
 
@@ -2537,6 +2806,8 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
 
   normalizeCFIState();
 
+  const uint64_t LastOffset = Instructions.rbegin()->first;
+
   // Clean-up memory taken by intermediate structures.
   //
   // NB: don't clear Labels list as we may need them if we mark the function
@@ -2547,6 +2818,14 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
 
   // Update the state.
   CurrentState = State::CFG;
+
+  // The loop above consumes a pending fall-through only when another
+  // block follows. Resolve the one left at the function boundary.
+  if (IsPrevFT) {
+    if (Error E =
+            materializeFallThrough(*this, *PrevBB, LastOffset, AllocatorId))
+      return E;
+  }
 
   // Make any necessary adjustments for indirect branches.
   bool ValidCFG = postProcessIndirectBranches(AllocatorId);
@@ -3374,6 +3653,26 @@ void BinaryFunction::setIgnored() {
     return;
 
   resetState();
+
+  // An incoming fall-through can force a trapped function to stay in place.
+  // Its original entries must trap too. No original instructions are reached.
+  if (TrapsOnEntry && BC.HasRelocations && BC.isX86()) {
+    MCInst Trap;
+    BC.MIB->createTrap(Trap);
+    const uint64_t TrapSize = BC.computeInstructionSize(Trap);
+    uint64_t End = 0;
+    forEachEntryPoint([&](uint64_t Offset, const MCSymbol *) {
+      if (Offset < End || Offset + TrapSize > getSize()) {
+        BC.errs() << "BOLT-ERROR: no room for an entry trap in " << *this
+                  << '\n';
+        exit(1);
+      }
+      BC.createInstructionPatch(getAddress() + Offset, {Trap});
+      End = Offset + TrapSize;
+      return true;
+    });
+    return;
+  }
 
   // Fix external references in the original function body.
   if (BC.HasRelocations) {
@@ -4405,10 +4704,7 @@ void BinaryFunction::deleteConservativeEdges() {
     if (!CalleeSymbol)
       continue;
 
-    StringRef CalleeName = CalleeSymbol->getName();
-    if (CalleeName != "__cxa_throw@PLT" && CalleeName != "_Unwind_Resume@PLT" &&
-        CalleeName != "__cxa_rethrow@PLT" && CalleeName != "exit@PLT" &&
-        CalleeName != "abort@PLT")
+    if (!isNoReturnPLTCall(CalleeSymbol->getName()))
       continue;
 
     BB->removeAllSuccessors();

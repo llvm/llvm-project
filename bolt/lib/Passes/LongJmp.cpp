@@ -109,8 +109,10 @@ static BinaryBasicBlock *getBBAtHotColdSplitPoint(BinaryFunction &Func) {
 }
 
 static bool mayNeedStub(const BinaryContext &BC, const MCInst &Inst) {
+  // A fall-through can carry live values in both ABI scratch registers.
   return (BC.MIB->isBranch(Inst) || BC.MIB->isCall(Inst)) &&
-         !BC.MIB->isIndirectBranch(Inst) && !BC.MIB->isIndirectCall(Inst);
+         !BC.MIB->isIndirectBranch(Inst) && !BC.MIB->isIndirectCall(Inst) &&
+         !BC.MIB->hasAnnotation(Inst, "InterproceduralFallThrough");
 }
 
 std::pair<std::unique_ptr<BinaryBasicBlock>, MCSymbol *>
@@ -1520,7 +1522,12 @@ void ClusteredRelaxation::collectOutOfRangeReferences() {
         const OutOfRangeRef Reference{&Inst,          TargetSymbol,
                                       SourceOffset,   Target.Offset,
                                       Source.Cluster, Target.Cluster};
-        if (IsUncondBranch) {
+        // A direct branch chain preserves IP0 and IP1. For skipped targets
+        // keep the original B and let the linker check its displacement.
+        if (IsUncondBranch ||
+            BC.MIB->hasAnnotation(Inst, "InterproceduralFallThrough")) {
+          if (!Found && !IsUncondBranch)
+            continue;
           if (!Found) {
             BC.errs() << "BOLT-WARNING: cannot relax unconditional branch from "
                       << BF->getPrintName() << " to out-of-layout target "

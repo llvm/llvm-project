@@ -983,6 +983,10 @@ public:
   /// and are referenced from BinaryFunction.
   std::list<std::pair<BinaryFunction *, uint64_t>> InterproceduralReferences;
 
+  /// Functions that must stay in place because a reference from skipped
+  /// code cannot be rewritten. Drained after disassembly, before CFGs.
+  std::optional<SmallVector<BinaryFunction *, 0>> PendingIgnoredFunctions;
+
   /// Invalid external branch targets discovered during validation.
   DenseSet<std::pair<BinaryFunction *, uint64_t>>
       InvalidInterproceduralReferences;

@@ -69,6 +69,7 @@
 #include <algorithm>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <optional>
 #include <system_error>
@@ -4112,6 +4113,7 @@ void RewriteInstance::processProfileData() {
 void RewriteInstance::disassembleFunctions() {
   NamedRegionTimer T("disassembleFunctions", "disassemble functions",
                      TimerGroupName, TimerGroupDesc, opts::TimeRewrite);
+  auto &Pending = BC->PendingIgnoredFunctions.emplace();
   for (auto &BFI : BC->getBinaryFunctions()) {
     BinaryFunction &Function = BFI.second;
 
@@ -4158,9 +4160,9 @@ void RewriteInstance::disassembleFunctions() {
       if (opts::Verbosity >= 1)
         BC->outs() << "BOLT-INFO: could not disassemble function " << Function
                    << ". Will ignore.\n";
-      // Forcefully ignore the function.
-      Function.scanExternalRefs();
+      // Scan the original bytes as code that will stay in place.
       Function.setIgnored();
+      Function.scanExternalRefs();
     });
 
     if (DisasmFailed)
@@ -4169,6 +4171,15 @@ void RewriteInstance::disassembleFunctions() {
     if (opts::PrintAll || opts::PrintDisasm)
       Function.print(BC->outs(), "after disassembly");
   }
+
+  // Rescanning a function can pin more targets. Process them iteratively
+  // so long chains of branches or fall-throughs do not exhaust the stack.
+  while (!Pending.empty()) {
+    BinaryFunction *Target = Pending.pop_back_val();
+    if (BC->shouldEmit(*Target))
+      Target->setIgnored();
+  }
+  BC->PendingIgnoredFunctions.reset();
 
   BC->processInterproceduralReferences();
   BC->populateJumpTables();
@@ -4248,18 +4259,20 @@ void RewriteInstance::buildFunctionsCFG() {
                      "Build Binary Functions", opts::TimeBuild);
 
   // Create annotation indices to allow lock-free execution
+  BC->MIB->getOrCreateAnnotationIndex("InterproceduralFallThrough");
   BC->MIB->getOrCreateAnnotationIndex("JTIndexReg");
   BC->MIB->getOrCreateAnnotationIndex("NOP");
 
+  std::multimap<uint64_t, BOLTError> Errors;
   ParallelUtilities::WorkFuncWithAllocTy WorkFun =
       [&](BinaryFunction &BF, MCPlusBuilder::AllocatorIdTy AllocId) {
         bool HadErrors{false};
         handleAllErrors(BF.buildCFG(AllocId), [&](const BOLTError &E) {
-          if (!E.getMessage().empty())
-            E.log(BC->errs());
-          if (E.isFatal())
-            exit(1);
           HadErrors = true;
+          if (E.isFatal() || !E.getMessage().empty()) {
+            auto Lock = BC->scopeLock();
+            Errors.emplace(BF.getAddress(), E);
+          }
         });
 
         if (HadErrors)
@@ -4279,6 +4292,17 @@ void RewriteInstance::buildFunctionsCFG() {
       *BC, ParallelUtilities::SchedulingPolicy::SP_INST_LINEAR, WorkFun,
       SkipPredicate, "disassembleFunctions-buildCFG",
       /*ForceSequential*/ opts::SequentialDisassembly || opts::PrintAll);
+
+  // Report errors in input address order after all workers have finished.
+  bool HadFatalError = false;
+  for (const auto &Entry : Errors) {
+    const BOLTError &E = Entry.second;
+    if (!E.getMessage().empty())
+      E.log(BC->errs());
+    HadFatalError |= E.isFatal();
+  }
+  if (HadFatalError)
+    exit(1);
 
   BC->postProcessSymbolTable();
 }
