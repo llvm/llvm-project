@@ -254,16 +254,12 @@ define i64 @test_fptoui_i64(ptr %p) nounwind {
 ; SPARC64-NEXT:    fstox %f0, %f2
 ; SPARC64-NEXT:    std %f2, [%fp+2039]
 ; SPARC64-NEXT:    ldx [%fp+2031], %i0
-; SPARC64-NEXT:    sethi 0, %i1
-; SPARC64-NEXT:    or %i1, 0, %i1
-; SPARC64-NEXT:    sethi 2097152, %i2
-; SPARC64-NEXT:    or %i2, 0, %i2
-; SPARC64-NEXT:    sllx %i2, 32, %i2
-; SPARC64-NEXT:    ldx [%fp+2039], %i3
-; SPARC64-NEXT:    or %i2, %i1, %i1
+; SPARC64-NEXT:    sethi 2097152, %i1
+; SPARC64-NEXT:    ldx [%fp+2039], %i2
+; SPARC64-NEXT:    sllx %i1, 32, %i1
 ; SPARC64-NEXT:    xor %i0, %i1, %i0
 ; SPARC64-NEXT:    fcmps %fcc0, %f0, %f1
-; SPARC64-NEXT:    movl %fcc0, %i3, %i0
+; SPARC64-NEXT:    movl %fcc0, %i2, %i0
 ; SPARC64-NEXT:    ret
 ; SPARC64-NEXT:    restore
   %a = load half, ptr %p, align 2

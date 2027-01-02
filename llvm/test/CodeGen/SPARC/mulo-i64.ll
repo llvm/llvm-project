@@ -142,12 +142,8 @@ define i1 @umulo_pow2(i64 %a, ptr %p) nounwind {
 ; V9-LABEL: umulo_pow2:
 ; V9:       ! %bb.0:
 ; V9-NEXT:    mov %g0, %o2
-; V9-NEXT:    sethi 4194303, %o3
-; V9-NEXT:    or %o3, 1023, %o3
-; V9-NEXT:    sethi 262143, %o4
-; V9-NEXT:    or %o4, 1023, %o4
-; V9-NEXT:    sllx %o4, 32, %o4
-; V9-NEXT:    or %o4, %o3, %o3
+; V9-NEXT:    mov -16, %o3
+; V9-NEXT:    srlx %o3, 4, %o3
 ; V9-NEXT:    and %o0, %o3, %o3
 ; V9-NEXT:    cmp %o3, %o0
 ; V9-NEXT:    movne %xcc, 1, %o2
@@ -159,12 +155,8 @@ define i1 @umulo_pow2(i64 %a, ptr %p) nounwind {
 ; VIS3-LABEL: umulo_pow2:
 ; VIS3:       ! %bb.0:
 ; VIS3-NEXT:    mov %g0, %o2
-; VIS3-NEXT:    sethi 4194303, %o3
-; VIS3-NEXT:    or %o3, 1023, %o3
-; VIS3-NEXT:    sethi 262143, %o4
-; VIS3-NEXT:    or %o4, 1023, %o4
-; VIS3-NEXT:    sllx %o4, 32, %o4
-; VIS3-NEXT:    or %o4, %o3, %o3
+; VIS3-NEXT:    mov -16, %o3
+; VIS3-NEXT:    srlx %o3, 4, %o3
 ; VIS3-NEXT:    and %o0, %o3, %o3
 ; VIS3-NEXT:    cmp %o3, %o0
 ; VIS3-NEXT:    movne %xcc, 1, %o2

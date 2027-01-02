@@ -26,12 +26,9 @@ define void @variable_alloca_with_overalignment(i32 %num) nounwind {
 ; CHECK64-NEXT:    add %o0, -2175, %sp
 ; CHECK64-NEXT:    srl %i0, 0, %i0
 ; CHECK64-NEXT:    add %i0, 15, %i0
-; CHECK64-NEXT:    sethi 4194303, %i1
-; CHECK64-NEXT:    or %i1, 1008, %i1
-; CHECK64-NEXT:    sethi 0, %i2
-; CHECK64-NEXT:    or %i2, 1, %i2
-; CHECK64-NEXT:    sllx %i2, 32, %i2
-; CHECK64-NEXT:    or %i2, %i1, %i1
+; CHECK64-NEXT:    sethi 524287, %i1
+; CHECK64-NEXT:    or %i1, 1023, %i1
+; CHECK64-NEXT:    sllx %i1, 4, %i1
 ; CHECK64-NEXT:    and %i0, %i1, %i0
 ; CHECK64-NEXT:    sub %sp, %i0, %i0
 ; CHECK64-NEXT:    add %i0, 2175, %o1
@@ -68,12 +65,9 @@ define void @variable_alloca_with_overalignment_2(i32 %num) nounwind {
 ; CHECK64-NEXT:    save %sp, -128, %sp
 ; CHECK64-NEXT:    srl %i0, 0, %i0
 ; CHECK64-NEXT:    add %i0, 15, %i0
-; CHECK64-NEXT:    sethi 4194303, %i1
-; CHECK64-NEXT:    or %i1, 1008, %i1
-; CHECK64-NEXT:    sethi 0, %i2
-; CHECK64-NEXT:    or %i2, 1, %i2
-; CHECK64-NEXT:    sllx %i2, 32, %i2
-; CHECK64-NEXT:    or %i2, %i1, %i1
+; CHECK64-NEXT:    sethi 524287, %i1
+; CHECK64-NEXT:    or %i1, 1023, %i1
+; CHECK64-NEXT:    sllx %i1, 4, %i1
 ; CHECK64-NEXT:    and %i0, %i1, %i0
 ; CHECK64-NEXT:    sub %sp, %i0, %i0
 ; CHECK64-NEXT:    add %i0, 2175, %i0
