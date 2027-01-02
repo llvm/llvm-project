@@ -13,6 +13,12 @@ int test_omp_device_uid(int device_num) {
     return 0;
   }
 
+  // libomp uses the same host UID with and without libomptarget.
+  if (device_num == omp_get_initial_device() && strcmp(device_uid, "HOST")) {
+    printf("FAIL for initial device: expected UID HOST, got %s\n", device_uid);
+    return 0;
+  }
+
   int device_num_from_uid = omp_get_device_from_uid(device_uid);
   if (device_num_from_uid != device_num) {
     printf(
@@ -59,6 +65,31 @@ int test_omp_device_uid(int device_num) {
 int main() {
   int num_devices = omp_get_num_devices();
   int num_failed = 0;
+  // Check the reverse lookup independently of omp_get_uid_from_device(), so a
+  // missing host UID does not prevent testing this direction as well.
+  if (omp_get_device_from_uid("HOST") != omp_get_initial_device()) {
+    printf("FAIL: UID HOST did not resolve to the initial device\n");
+    num_failed++;
+  }
+  if (omp_get_uid_from_device(omp_invalid_device) != NULL) {
+    printf("FAIL: omp_invalid_device did not resolve to NULL\n");
+    num_failed++;
+  }
+  if (omp_get_device_from_uid("__libomp_nonexistent_uid__") !=
+      omp_invalid_device) {
+    printf("FAIL: unknown UID did not resolve to omp_invalid_device\n");
+    num_failed++;
+  }
+  if (omp_get_device_from_uid(NULL) != omp_invalid_device) {
+    printf("FAIL: NULL UID did not resolve to omp_invalid_device\n");
+    num_failed++;
+  }
+  // The host alias is negative but must still identify the initial device.
+  const char *initial_uid = omp_get_uid_from_device(omp_initial_device);
+  if (initial_uid == NULL || strcmp(initial_uid, "HOST")) {
+    printf("FAIL: omp_initial_device did not resolve to UID HOST\n");
+    num_failed++;
+  }
   // (also test initial device aka num_devices)
   for (int i = 0; i < num_devices + 1; i++) {
     if (!test_omp_device_uid(i)) {
