@@ -710,6 +710,16 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
     member function or a friend, where no capability matches it. The pointer to
     member `&S::mu` in C++ still matches the `mu` of any object.
 
+- Thread safety analysis now supports Objective-C methods, Objective-C
+  interfaces (`capability`, `shared_capability`, `lockable`, and
+  `reentrant_capability`), and guarded instance variables (`requires_capability`,
+  `acquire_capability`, `release_capability`, `try_acquire_capability`,
+  `assert_capability`, `locks_excluded`, `lock_returned`, and
+  `no_thread_safety_analysis` on Objective-C methods and their parameters, as
+  well as `guarded_by`, `pt_guarded_by`, `guarded_var`, and `pt_guarded_var` on
+  ivars), including late-parsed `self`, ivar, property, and parameter references
+  in Objective-C method and parameter attributes. (#GH38240, #GH203038)
+
 ### Improvements to Clang's diagnostics
 
 - The `translation unit is too large for Clang to process: ran out of source

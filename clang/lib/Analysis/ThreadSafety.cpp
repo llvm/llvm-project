@@ -19,8 +19,10 @@
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclGroup.h"
+#include "clang/AST/DeclObjC.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/ExprObjC.h"
 #include "clang/AST/OperationKinds.h"
 #include "clang/AST/Stmt.h"
 #include "clang/AST/StmtVisitor.h"
@@ -47,6 +49,7 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TrailingObjects.h"
 #include "llvm/Support/raw_ostream.h"
+#include <algorithm>
 #include <cassert>
 #include <functional>
 #include <iterator>
@@ -73,6 +76,40 @@ ThreadSafetyHandler::~ThreadSafetyHandler() = default;
 static bool isCallbackParam(const ParmVarDecl *Param) {
   QualType T = Param->getType().getNonReferenceType();
   return T->isFunctionPointerType() || T->isFunctionType();
+}
+
+/// Collect the declarations that may carry thread-safety attributes for \p D.
+/// Objective-C method and parameter attributes are not merged across
+/// @interface, class extensions, and @implementation by Sema.
+static void
+getThreadSafetyAttrDecls(const NamedDecl *D,
+                         SmallVectorImpl<const NamedDecl *> &Decls) {
+  if (const auto *MD = dyn_cast<ObjCMethodDecl>(D)) {
+    SmallVector<const ObjCMethodDecl *, 4> MethodDecls;
+    threadSafety::getObjCMethodAttrDecls(MD, MethodDecls);
+    Decls.append(MethodDecls.begin(), MethodDecls.end());
+    return;
+  }
+  if (const auto *PVD = dyn_cast<ParmVarDecl>(D)) {
+    if (const auto *OwnerMD = dyn_cast<ObjCMethodDecl>(PVD->getDeclContext())) {
+      unsigned ParamIdx = PVD->getFunctionScopeIndex();
+      SmallVector<const ObjCMethodDecl *, 4> OwnerDecls;
+      threadSafety::getObjCMethodAttrDecls(OwnerMD, OwnerDecls);
+      for (const ObjCMethodDecl *AttrMD : OwnerDecls)
+        if (ParamIdx < AttrMD->param_size())
+          Decls.push_back(AttrMD->getParamDecl(ParamIdx));
+    }
+    if (!Decls.empty())
+      return;
+  }
+  Decls.push_back(D);
+}
+
+template <typename AttrT> static bool hasThreadSafetyAttr(const NamedDecl *D) {
+  SmallVector<const NamedDecl *, 4> Decls;
+  getThreadSafetyAttrDecls(D, Decls);
+  return llvm::any_of(Decls,
+                      [](const NamedDecl *AD) { return AD->hasAttr<AttrT>(); });
 }
 
 /// Issue a warning about an invalid lock expression
@@ -652,6 +689,11 @@ public:
   void VisitDeclStmt(const DeclStmt *S);
   void VisitBinaryOperator(const BinaryOperator *BO);
   void VisitCallExpr(const CallExpr *CE);
+  void VisitObjCMessageExpr(const ObjCMessageExpr *ME);
+
+private:
+  void invalidateEscapedArgs(ArrayRef<ParmVarDecl *> Params,
+                             ArrayRef<const Expr *> Args, const Stmt *CallStmt);
 };
 
 } // namespace
@@ -664,9 +706,12 @@ void VarMapBuilder::VisitDeclStmt(const DeclStmt *S) {
     if (const auto *VD = dyn_cast_or_null<VarDecl>(D)) {
       const Expr *E = VD->getInit();
 
-      // Add local variables with trivial type to the variable map
+      // Add local variables with trivial type (and non-weak Objective-C object
+      // pointers, which are non-trivial under ARC) to the variable map.
       QualType T = VD->getType();
-      if (T.isTrivialType(VD->getASTContext())) {
+      if (T.isTrivialType(VD->getASTContext()) ||
+          (T->isObjCObjectPointerType() &&
+           T.getObjCLifetime() != Qualifiers::OCL_Weak)) {
         Ctx = VMap->addDefinition(VD, E, Ctx);
         modifiedCtx = true;
       }
@@ -697,6 +742,43 @@ void VarMapBuilder::VisitBinaryOperator(const BinaryOperator *BO) {
   }
 }
 
+void VarMapBuilder::invalidateEscapedArgs(ArrayRef<ParmVarDecl *> Params,
+                                          ArrayRef<const Expr *> Args,
+                                          const Stmt *CallStmt) {
+  // Invalidate local variable definitions that are passed by non-const
+  // reference or non-const pointer.
+  for (auto [PVD, RawArg] : llvm::zip(Params, Args)) {
+    const Expr *Arg = RawArg->IgnoreParenImpCasts();
+    QualType ParamType = PVD->getType();
+
+    // Potential reassignment if passed by non-const reference / pointer.
+    const ValueDecl *VDec = nullptr;
+    if (ParamType->isReferenceType() &&
+        !ParamType->getPointeeType().isConstQualified()) {
+      if (const auto *DRE = dyn_cast<DeclRefExpr>(Arg))
+        VDec = DRE->getDecl();
+    } else if (ParamType->isPointerType() &&
+               !ParamType->getPointeeType().isConstQualified()) {
+      Arg = Arg->IgnoreParenCasts();
+      if (const auto *ICRE = dyn_cast<ObjCIndirectCopyRestoreExpr>(Arg))
+        Arg = ICRE->getSubExpr()->IgnoreParenCasts();
+      if (const auto *UO = dyn_cast<UnaryOperator>(Arg)) {
+        if (UO->getOpcode() == UO_AddrOf) {
+          const Expr *SubE = UO->getSubExpr()->IgnoreParenCasts();
+          if (const auto *DRE = dyn_cast<DeclRefExpr>(SubE))
+            VDec = DRE->getDecl();
+        }
+      }
+    }
+
+    if (VDec)
+      Ctx = VMap->clearDefinition(VDec, Ctx);
+  }
+  // Save the context after the call where escaped variables' definitions (if
+  // they exist) are cleared.
+  VMap->saveContext(CallStmt, Ctx);
+}
+
 // Invalidates local variable definitions if variable escaped.
 void VarMapBuilder::VisitCallExpr(const CallExpr *CE) {
   const FunctionDecl *FD = CE->getDirectCallee();
@@ -712,40 +794,17 @@ void VarMapBuilder::VisitCallExpr(const CallExpr *CE) {
       return;
   }
 
-  // Invalidate local variable definitions that are passed by non-const
-  // reference or non-const pointer.
-  for (unsigned Idx = 0; Idx < CE->getNumArgs(); ++Idx) {
-    if (Idx >= FD->getNumParams())
-      break;
+  invalidateEscapedArgs(FD->parameters(), {CE->getArgs(), CE->getNumArgs()},
+                        CE);
+}
 
-    const Expr *Arg = CE->getArg(Idx)->IgnoreParenImpCasts();
-    const ParmVarDecl *PVD = FD->getParamDecl(Idx);
-    QualType ParamType = PVD->getType();
+void VarMapBuilder::VisitObjCMessageExpr(const ObjCMessageExpr *ME) {
+  const ObjCMethodDecl *MD = ME->getMethodDecl();
+  if (!MD)
+    return;
 
-    // Potential reassignment if passed by non-const reference / pointer.
-    const ValueDecl *VDec = nullptr;
-    if (ParamType->isReferenceType() &&
-        !ParamType->getPointeeType().isConstQualified()) {
-      if (const auto *DRE = dyn_cast<DeclRefExpr>(Arg))
-        VDec = DRE->getDecl();
-    } else if (ParamType->isPointerType() &&
-               !ParamType->getPointeeType().isConstQualified()) {
-      Arg = Arg->IgnoreParenCasts();
-      if (const auto *UO = dyn_cast<UnaryOperator>(Arg)) {
-        if (UO->getOpcode() == UO_AddrOf) {
-          const Expr *SubE = UO->getSubExpr()->IgnoreParenCasts();
-          if (const auto *DRE = dyn_cast<DeclRefExpr>(SubE))
-            VDec = DRE->getDecl();
-        }
-      }
-    }
-
-    if (VDec)
-      Ctx = VMap->clearDefinition(VDec, Ctx);
-  }
-  // Save the context after the call where escaped variables' definitions (if
-  // they exist) are cleared.
-  VMap->saveContext(CE, Ctx);
+  invalidateEscapedArgs(MD->parameters(), {ME->getArgs(), ME->getNumArgs()},
+                        ME);
 }
 
 // Computes the intersection of two contexts.  The intersection is the
@@ -1238,7 +1297,8 @@ class ThreadSafetyAnalyzer {
   threadSafety::SExprBuilder SxBuilder;
 
   ThreadSafetyHandler &Handler;
-  const FunctionDecl *CurrentFunction;
+  const FunctionDecl *CurrentFunction = nullptr;
+  const ObjCMethodDecl *CurrentMethod = nullptr;
   LocalVariableMap LocalVarMap;
   // Maps constructed objects to `this` placeholder prior to initialization.
   llvm::SmallDenseMap<const Expr *, til::LiteralPtr *> ConstructedObjects;
@@ -1260,19 +1320,20 @@ public:
 
   template <typename AttrType>
   void getMutexIDs(CapExprSet &Mtxs, AttrType *Attr, const Expr *Exp,
-                   const NamedDecl *D, til::SExpr *Self = nullptr);
+                   const NamedDecl *D, til::SExpr *Self = nullptr,
+                   bool *WarnedInvalid = nullptr);
 
   template <class AttrType>
   void getMutexIDs(CapExprSet &Mtxs, AttrType *Attr, const Expr *Exp,
-                   const NamedDecl *D,
-                   const CFGBlock *PredBlock, const CFGBlock *CurrBlock,
-                   Expr *BrE, bool Neg);
+                   const NamedDecl *D, const CFGBlock *PredBlock,
+                   const CFGBlock *CurrBlock, Expr *BrE, bool Neg,
+                   bool *WarnedInvalid = nullptr);
 
-  const CallExpr* getTrylockCallExpr(const Stmt *Cond, LocalVarContext C,
-                                     bool &Negate);
+  const Expr *getTrylockCallExpr(const Stmt *Cond, LocalVarContext C,
+                                 bool &Negate);
 
   using TerminatorTrylockCall =
-      std::tuple<const CallExpr *, const NamedDecl *,
+      std::tuple<const Expr *, const NamedDecl *,
                  std::optional<llvm::scope_exit<std::function<void()>>>>;
 
   TerminatorTrylockCall getTerminatorTrylockCall(const CFGBlock *Block,
@@ -1299,6 +1360,9 @@ public:
 
   void runAnalysis(AnalysisDeclContext &AC);
 
+  void warnIfCapabilityNotHeld(const FactSet &FSet, const NamedDecl *D,
+                               AccessKind AK, const CapabilityExpr &Cp,
+                               ProtectedOperationKind POK, SourceLocation Loc);
   void warnIfMutexNotHeld(const FactSet &FSet, const NamedDecl *D,
                           const Expr *Exp, AccessKind AK, Expr *MutexExp,
                           ProtectedOperationKind POK, til::SExpr *Self,
@@ -1308,6 +1372,8 @@ public:
                                     llvm::ArrayRef<Expr *> Args,
                                     ProtectedOperationKind POK,
                                     SourceLocation Loc);
+  void warnIfCapabilityHeld(const FactSet &FSet, const NamedDecl *D,
+                            const CapabilityExpr &Cp, SourceLocation Loc);
   void warnIfMutexHeld(const FactSet &FSet, const NamedDecl *D, const Expr *Exp,
                        Expr *MutexExp, til::SExpr *Self, SourceLocation Loc);
 
@@ -1438,7 +1504,8 @@ void BeforeSet::checkBeforeAfter(const ValueDecl* StartVd,
     Info->Visited = 0;
 }
 
-/// Gets the value decl pointer from DeclRefExprs or MemberExprs.
+/// Gets the value decl pointer from DeclRefExprs, MemberExprs, or
+/// ObjCIvarRefExprs.
 static const ValueDecl *getValueDecl(const Expr *Exp) {
   if (const auto *CE = dyn_cast<ImplicitCastExpr>(Exp))
     return getValueDecl(CE->getSubExpr());
@@ -1449,6 +1516,9 @@ static const ValueDecl *getValueDecl(const Expr *Exp) {
   if (const auto *ME = dyn_cast<MemberExpr>(Exp))
     return ME->getMemberDecl();
 
+  if (const auto *IVRE = dyn_cast<ObjCIvarRefExpr>(Exp))
+    return IVRE->getDecl();
+
   return nullptr;
 }
 
@@ -1457,7 +1527,7 @@ bool ThreadSafetyAnalyzer::inCurrentScope(const CapabilityExpr &CapE) {
   assert(SExp && "Null expressions should be ignored");
 
   if (const auto *LP = dyn_cast<til::LiteralPtr>(SExp)) {
-    const ValueDecl *VD = LP->clangDecl();
+    const auto *VD = dyn_cast_or_null<ValueDecl>(LP->clangDecl());
     // Variables defined in a function are always inaccessible.
     if (!VD || !VD->isDefinedOutsideFunctionOrMethod())
       return false;
@@ -1470,10 +1540,21 @@ bool ThreadSafetyAnalyzer::inCurrentScope(const CapabilityExpr &CapE) {
 
   // Members are in scope from methods of the same class.
   if (const auto *P = dyn_cast<til::Project>(SExp)) {
+    if (CurrentMethod) {
+      if (const auto *IVD = dyn_cast_or_null<ObjCIvarDecl>(P->clangDecl())) {
+        const ObjCInterfaceDecl *Owner = IVD->getContainingInterface();
+        for (const ObjCInterfaceDecl *ID = CurrentMethod->getClassInterface();
+             ID; ID = ID->getSuperClass()) {
+          if (declaresSameEntity(Owner, ID))
+            return true;
+        }
+        return false;
+      }
+    }
     if (!isa_and_nonnull<CXXMethodDecl>(CurrentFunction))
       return false;
-    const ValueDecl *VD = P->clangDecl();
-    return VD->getDeclContext() == CurrentFunction->getDeclContext();
+    const auto *VD = dyn_cast_or_null<ValueDecl>(P->clangDecl());
+    return VD && VD->getDeclContext() == CurrentFunction->getDeclContext();
   }
 
   return false;
@@ -1547,12 +1628,16 @@ void ThreadSafetyAnalyzer::removeLock(FactSet &FSet, const CapabilityExpr &Cp,
 template <typename AttrType>
 void ThreadSafetyAnalyzer::getMutexIDs(CapExprSet &Mtxs, AttrType *Attr,
                                        const Expr *Exp, const NamedDecl *D,
-                                       til::SExpr *Self) {
+                                       til::SExpr *Self, bool *WarnedInvalid) {
   if (Attr->args_size() == 0) {
     // The mutex held is the "this" object.
     CapabilityExpr Cp = SxBuilder.translateAttrExpr(nullptr, D, Exp, Self);
     if (Cp.isInvalid()) {
-      warnInvalidLock(Handler, nullptr, D, Exp, Cp.getKind());
+      if (!WarnedInvalid || !*WarnedInvalid) {
+        warnInvalidLock(Handler, nullptr, D, Exp, Cp.getKind());
+        if (WarnedInvalid)
+          *WarnedInvalid = true;
+      }
       return;
     }
     //else
@@ -1564,13 +1649,35 @@ void ThreadSafetyAnalyzer::getMutexIDs(CapExprSet &Mtxs, AttrType *Attr,
   for (const auto *Arg : Attr->args()) {
     CapabilityExpr Cp = SxBuilder.translateAttrExpr(Arg, D, Exp, Self);
     if (Cp.isInvalid()) {
-      warnInvalidLock(Handler, nullptr, D, Exp, Cp.getKind());
+      if (!WarnedInvalid || !*WarnedInvalid) {
+        warnInvalidLock(Handler, nullptr, D, Exp, Cp.getKind());
+        if (WarnedInvalid)
+          *WarnedInvalid = true;
+      }
       continue;
     }
     //else
     if (!Cp.shouldIgnore())
       Mtxs.push_back_nodup(Cp);
   }
+}
+
+static bool getStaticBooleanValue(Expr *E, bool &TCond) {
+  E = E->IgnoreParenCasts();
+  if (isa<CXXNullPtrLiteralExpr>(E) || isa<GNUNullExpr>(E)) {
+    TCond = false;
+    return true;
+  } else if (const auto *BLE = dyn_cast<CXXBoolLiteralExpr>(E)) {
+    TCond = BLE->getValue();
+    return true;
+  } else if (const auto *OBLE = dyn_cast<ObjCBoolLiteralExpr>(E)) {
+    TCond = OBLE->getValue();
+    return true;
+  } else if (const auto *ILE = dyn_cast<IntegerLiteral>(E)) {
+    TCond = ILE->getValue().getBoolValue();
+    return true;
+  }
+  return false;
 }
 
 /// Extract the list of mutexIDs from a trylock attribute.  If the
@@ -1580,14 +1687,12 @@ template <class AttrType>
 void ThreadSafetyAnalyzer::getMutexIDs(CapExprSet &Mtxs, AttrType *Attr,
                                        const Expr *Exp, const NamedDecl *D,
                                        const CFGBlock *PredBlock,
-                                       const CFGBlock *CurrBlock,
-                                       Expr *BrE, bool Neg) {
+                                       const CFGBlock *CurrBlock, Expr *BrE,
+                                       bool Neg, bool *WarnedInvalid) {
   // Find out which branch has the lock
   bool branch = false;
-  if (const auto *BLE = dyn_cast_or_null<CXXBoolLiteralExpr>(BrE))
-    branch = BLE->getValue();
-  else if (const auto *ILE = dyn_cast_or_null<IntegerLiteral>(BrE))
-    branch = ILE->getValue().getBoolValue();
+  if (BrE)
+    getStaticBooleanValue(BrE, branch);
 
   int branchnum = branch ? 0 : 1;
   if (Neg)
@@ -1598,31 +1703,16 @@ void ThreadSafetyAnalyzer::getMutexIDs(CapExprSet &Mtxs, AttrType *Attr,
   for (CFGBlock::const_succ_iterator SI = PredBlock->succ_begin(),
        SE = PredBlock->succ_end(); SI != SE && i < 2; ++SI, ++i) {
     if (*SI == CurrBlock && i == branchnum)
-      getMutexIDs(Mtxs, Attr, Exp, D);
+      getMutexIDs(Mtxs, Attr, Exp, D, /*Self=*/nullptr, WarnedInvalid);
   }
-}
-
-static bool getStaticBooleanValue(Expr *E, bool &TCond) {
-  if (isa<CXXNullPtrLiteralExpr>(E) || isa<GNUNullExpr>(E)) {
-    TCond = false;
-    return true;
-  } else if (const auto *BLE = dyn_cast<CXXBoolLiteralExpr>(E)) {
-    TCond = BLE->getValue();
-    return true;
-  } else if (const auto *ILE = dyn_cast<IntegerLiteral>(E)) {
-    TCond = ILE->getValue().getBoolValue();
-    return true;
-  } else if (auto *CE = dyn_cast<ImplicitCastExpr>(E))
-    return getStaticBooleanValue(CE->getSubExpr(), TCond);
-  return false;
 }
 
 // If Cond can be traced back to a function call, return the call expression.
 // The negate variable should be called with false, and will be set to true
 // if the function call is negated, e.g. if (!mu.tryLock(...))
-const CallExpr* ThreadSafetyAnalyzer::getTrylockCallExpr(const Stmt *Cond,
-                                                         LocalVarContext C,
-                                                         bool &Negate) {
+const Expr *ThreadSafetyAnalyzer::getTrylockCallExpr(const Stmt *Cond,
+                                                     LocalVarContext C,
+                                                     bool &Negate) {
   if (!Cond)
     return nullptr;
 
@@ -1630,8 +1720,13 @@ const CallExpr* ThreadSafetyAnalyzer::getTrylockCallExpr(const Stmt *Cond,
     if (CallExp->getBuiltinCallee() == Builtin::BI__builtin_expect)
       return getTrylockCallExpr(CallExp->getArg(0), C, Negate);
     return CallExp;
-  }
-  else if (const auto *PE = dyn_cast<ParenExpr>(Cond))
+  } else if (const auto *ME = dyn_cast<ObjCMessageExpr>(Cond)) {
+    return ME;
+  } else if (const auto *POE = dyn_cast<PseudoObjectExpr>(Cond)) {
+    return getTrylockCallExpr(POE->getResultExpr(), C, Negate);
+  } else if (const auto *OVE = dyn_cast<OpaqueValueExpr>(Cond)) {
+    return getTrylockCallExpr(OVE->getSourceExpr(), C, Negate);
+  } else if (const auto *PE = dyn_cast<ParenExpr>(Cond))
     return getTrylockCallExpr(PE->getSubExpr(), C, Negate);
   else if (const auto *CE = dyn_cast<ImplicitCastExpr>(Cond))
     return getTrylockCallExpr(CE->getSubExpr(), C, Negate);
@@ -1729,8 +1824,13 @@ ThreadSafetyAnalyzer::getTerminatorTrylockCall(const CFGBlock *Block,
   if (!Exp)
     return {};
 
-  auto *FunDecl = dyn_cast_or_null<NamedDecl>(Exp->getCalleeDecl());
-  if (!FunDecl || !FunDecl->hasAttr<TryAcquireCapabilityAttr>())
+  const NamedDecl *FunDecl = nullptr;
+  if (const auto *CE = dyn_cast<CallExpr>(Exp))
+    FunDecl = dyn_cast_or_null<NamedDecl>(CE->getCalleeDecl());
+  else if (const auto *ME = dyn_cast<ObjCMessageExpr>(Exp))
+    FunDecl = ME->getMethodDecl();
+
+  if (!FunDecl || !hasThreadSafetyAttr<TryAcquireCapabilityAttr>(FunDecl))
     return {};
 
   return {Exp, FunDecl, std::move(Cleanup)};
@@ -1754,10 +1854,14 @@ void ThreadSafetyAnalyzer::getEdgeLockset(FactSet &Result,
   CapExprSet SharedLocksToAdd;
 
   // If the condition is a call to a Trylock function, then grab the attributes
-  for (const auto *Attr : FunDecl->specific_attrs<TryAcquireCapabilityAttr>())
-    getMutexIDs(Attr->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, Attr,
-                Exp, FunDecl, PredBlock, CurrBlock, Attr->getSuccessValue(),
-                Negate);
+  SmallVector<const NamedDecl *, 4> TryDecls;
+  getThreadSafetyAttrDecls(FunDecl, TryDecls);
+  bool WarnedInvalid = false;
+  for (const NamedDecl *AttrD : TryDecls)
+    for (const auto *Attr : AttrD->specific_attrs<TryAcquireCapabilityAttr>())
+      getMutexIDs(Attr->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd,
+                  Attr, Exp, AttrD, PredBlock, CurrBlock,
+                  Attr->getSuccessValue(), Negate, &WarnedInvalid);
 
   // Add and remove locks.
   SourceLocation Loc = Exp->getExprLoc();
@@ -1779,8 +1883,12 @@ void ThreadSafetyAnalyzer::getTerminatorTrylockCaps(const CFGBlock *Block,
   if (!Exp)
     return;
 
-  for (const auto *Attr : FunDecl->specific_attrs<TryAcquireCapabilityAttr>())
-    getMutexIDs(Caps, Attr, Exp, FunDecl);
+  SmallVector<const NamedDecl *, 4> TryDecls;
+  getThreadSafetyAttrDecls(FunDecl, TryDecls);
+  bool WarnedInvalid = false;
+  for (const NamedDecl *AttrD : TryDecls)
+    for (const auto *Attr : AttrD->specific_attrs<TryAcquireCapabilityAttr>())
+      getMutexIDs(Caps, Attr, Exp, AttrD, /*Self=*/nullptr, &WarnedInvalid);
 }
 
 namespace {
@@ -1907,9 +2015,8 @@ class BuildLockset : public ConstStmtVisitor<BuildLockset> {
   void handleCall(const Expr *Exp, const NamedDecl *D,
                   til::SExpr *Self = nullptr,
                   SourceLocation Loc = SourceLocation());
-  void examineArguments(const FunctionDecl *FD,
-                        CallExpr::const_arg_iterator ArgBegin,
-                        CallExpr::const_arg_iterator ArgEnd,
+  void examineArguments(const NamedDecl *D, ArrayRef<ParmVarDecl *> Params,
+                        ArrayRef<const Expr *> Args,
                         bool SkipFirstParam = false);
 
 public:
@@ -1930,6 +2037,7 @@ public:
   void VisitCastExpr(const CastExpr *CE);
   void VisitCallExpr(const CallExpr *Exp);
   void VisitCXXConstructExpr(const CXXConstructExpr *Exp);
+  void VisitObjCMessageExpr(const ObjCMessageExpr *Exp);
   void VisitDeclStmt(const DeclStmt *S);
   void VisitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *Exp);
   void VisitReturnStmt(const ReturnStmt *S);
@@ -1939,19 +2047,10 @@ public:
 
 /// Warn if the LSet does not contain a lock sufficient to protect access
 /// of at least the passed in AccessKind.
-void ThreadSafetyAnalyzer::warnIfMutexNotHeld(
-    const FactSet &FSet, const NamedDecl *D, const Expr *Exp, AccessKind AK,
-    Expr *MutexExp, ProtectedOperationKind POK, til::SExpr *Self,
-    SourceLocation Loc) {
+void ThreadSafetyAnalyzer::warnIfCapabilityNotHeld(
+    const FactSet &FSet, const NamedDecl *D, AccessKind AK,
+    const CapabilityExpr &Cp, ProtectedOperationKind POK, SourceLocation Loc) {
   LockKind LK = getLockKindFromAccessKind(AK);
-  CapabilityExpr Cp = SxBuilder.translateAttrExpr(MutexExp, D, Exp, Self);
-  if (Cp.isInvalid()) {
-    warnInvalidLock(Handler, MutexExp, D, Exp, Cp.getKind());
-    return;
-  } else if (Cp.shouldIgnore()) {
-    return;
-  }
-
   if (Cp.negative()) {
     // Negative capabilities act like locks excluded
     const FactEntry *LDat = FSet.findLock(FactMan, !Cp);
@@ -1982,7 +2081,7 @@ void ThreadSafetyAnalyzer::warnIfMutexNotHeld(
     if (LDat) {
       // Warn that there's no precise match.
       std::string PartMatchStr = LDat->toString();
-      StringRef   PartMatchName(PartMatchStr);
+      StringRef PartMatchName(PartMatchStr);
       Handler.handleMutexNotHeld(Cp.getKind(), D, POK, Cp.toString(), LK, Loc,
                                  &PartMatchName);
     } else {
@@ -1995,6 +2094,20 @@ void ThreadSafetyAnalyzer::warnIfMutexNotHeld(
   if (NoError && LDat && !LDat->isAtLeast(LK)) {
     Handler.handleMutexNotHeld(Cp.getKind(), D, POK, Cp.toString(), LK, Loc);
   }
+}
+
+void ThreadSafetyAnalyzer::warnIfMutexNotHeld(
+    const FactSet &FSet, const NamedDecl *D, const Expr *Exp, AccessKind AK,
+    Expr *MutexExp, ProtectedOperationKind POK, til::SExpr *Self,
+    SourceLocation Loc) {
+  CapabilityExpr Cp = SxBuilder.translateAttrExpr(MutexExp, D, Exp, Self);
+  if (Cp.isInvalid()) {
+    warnInvalidLock(Handler, MutexExp, D, Exp, Cp.getKind());
+    return;
+  }
+  if (Cp.shouldIgnore())
+    return;
+  warnIfCapabilityNotHeld(FSet, D, AK, Cp, POK, Loc);
 }
 
 void ThreadSafetyAnalyzer::warnIfAnyMutexNotHeldForRead(
@@ -2030,6 +2143,17 @@ void ThreadSafetyAnalyzer::warnIfAnyMutexNotHeldForRead(
 }
 
 /// Warn if the LSet contains the given lock.
+void ThreadSafetyAnalyzer::warnIfCapabilityHeld(const FactSet &FSet,
+                                                const NamedDecl *D,
+                                                const CapabilityExpr &Cp,
+                                                SourceLocation Loc) {
+  const FactEntry *LDat = FSet.findLock(FactMan, Cp);
+  if (LDat) {
+    Handler.handleFunExcludesLock(Cp.getKind(), D->getNameAsString(),
+                                  Cp.toString(), Loc);
+  }
+}
+
 void ThreadSafetyAnalyzer::warnIfMutexHeld(const FactSet &FSet,
                                            const NamedDecl *D, const Expr *Exp,
                                            Expr *MutexExp, til::SExpr *Self,
@@ -2038,15 +2162,10 @@ void ThreadSafetyAnalyzer::warnIfMutexHeld(const FactSet &FSet,
   if (Cp.isInvalid()) {
     warnInvalidLock(Handler, MutexExp, D, Exp, Cp.getKind());
     return;
-  } else if (Cp.shouldIgnore()) {
+  }
+  if (Cp.shouldIgnore())
     return;
-  }
-
-  const FactEntry *LDat = FSet.findLock(FactMan, Cp);
-  if (LDat) {
-    Handler.handleFunExcludesLock(Cp.getKind(), D->getNameAsString(),
-                                  Cp.toString(), Loc);
-  }
+  warnIfCapabilityHeld(FSet, D, Cp, Loc);
 }
 
 /// Checks guarded_by and pt_guarded_by attributes.
@@ -2105,6 +2224,13 @@ void ThreadSafetyAnalyzer::checkAccess(const FactSet &FSet, const Expr *Exp,
       checkPtAccess(FSet, ME->getBase(), AK, POK);
     else
       checkAccess(FSet, ME->getBase(), AK, POK);
+  }
+
+  if (const auto *IVRE = dyn_cast<ObjCIvarRefExpr>(Exp)) {
+    if (IVRE->isArrow())
+      checkPtAccess(FSet, IVRE->getBase(), AK, POK);
+    else
+      checkAccess(FSet, IVRE->getBase(), AK, POK);
   }
 
   const ValueDecl *D = getValueDecl(Exp);
@@ -2235,15 +2361,23 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
   auto PreContextForThisScope =
       LVarCtx.switchToContextForScope(DualLocalVarContext::Pre);
   CapExprSet ExclusiveLocksToAdd, SharedLocksToAdd;
+  CapExprSet ExclusiveLocksAsserted, SharedLocksAsserted;
   CapExprSet ExclusiveLocksToRemove, SharedLocksToRemove, GenericLocksToRemove;
   CapExprSet ScopedReqsAndExcludes;
+  SmallVector<std::pair<CapabilityExpr, AccessKind>, 4> SeenRequires;
+  CapExprSet SeenExcludes;
+
+  SmallVector<const NamedDecl *, 4> AttrDecls;
+  getThreadSafetyAttrDecls(D, AttrDecls);
+  bool AnyHasAttrs = llvm::any_of(
+      AttrDecls, [](const NamedDecl *AD) { return AD->hasAttrs(); });
 
   // Figure out if we're constructing an object of scoped lockable class
   CapabilityExpr Scp;
   if (Exp) {
     assert(!Self);
     const auto *TagT = Exp->getType()->getAs<TagType>();
-    if (D->hasAttrs() && TagT && Exp->isPRValue()) {
+    if (AnyHasAttrs && TagT && Exp->isPRValue()) {
       til::LiteralPtr *Placeholder =
           Analyzer->SxBuilder.createThisPlaceholder();
       [[maybe_unused]] auto inserted =
@@ -2259,8 +2393,66 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
     Loc = Exp->getExprLoc();
   }
 
-  for(const Attr *At : D->attrs()) {
-    switch (At->getKind()) {
+  // Deduplicate repeated capability requirements/exclusions across Objective-C
+  // method declarations (interface, class extensions, implementation).
+  auto HandleRequires =
+      [&](const RequiresCapabilityAttr *A, const NamedDecl *AttrD,
+          SmallVectorImpl<std::pair<CapabilityExpr, AccessKind>> &Seen,
+          bool &Warned, CapExprSet *RecordTo) {
+        AccessKind AK = A->isShared() ? AK_Read : AK_Written;
+        for (auto *Arg : A->args()) {
+          CapabilityExpr Cp =
+              Analyzer->SxBuilder.translateAttrExpr(Arg, AttrD, Exp, Self);
+          if (Cp.shouldIgnore())
+            continue;
+          if (Cp.isInvalid()) {
+            if (!Warned) {
+              warnInvalidLock(Analyzer->Handler, Arg, AttrD, Exp, Cp.getKind());
+              Warned = true;
+            }
+            continue;
+          }
+          if (llvm::any_of(Seen, [&](const auto &E) {
+                return E.second == AK && E.first.equals(Cp);
+              }))
+            continue;
+          Seen.emplace_back(Cp, AK);
+          Analyzer->warnIfCapabilityNotHeld(FSet, AttrD, AK, Cp,
+                                            POK_FunctionCall, Loc);
+          if (RecordTo)
+            RecordTo->push_back_nodup(Cp);
+        }
+      };
+
+  auto HandleExcludes = [&](const LocksExcludedAttr *A, const NamedDecl *AttrD,
+                            CapExprSet &Seen, bool &Warned,
+                            CapExprSet *RecordTo) {
+    for (auto *Arg : A->args()) {
+      CapabilityExpr Cp =
+          Analyzer->SxBuilder.translateAttrExpr(Arg, AttrD, Exp, Self);
+      if (Cp.shouldIgnore())
+        continue;
+      if (Cp.isInvalid()) {
+        if (!Warned) {
+          warnInvalidLock(Analyzer->Handler, Arg, AttrD, Exp, Cp.getKind());
+          Warned = true;
+        }
+        continue;
+      }
+      if (llvm::any_of(Seen,
+                       [&](const CapabilityExpr &E) { return Cp.equals(E); }))
+        continue;
+      Seen.push_back(Cp);
+      Analyzer->warnIfCapabilityHeld(FSet, AttrD, Cp, Loc);
+      if (RecordTo)
+        RecordTo->push_back_nodup(Cp);
+    }
+  };
+
+  bool WarnedInvalid = false;
+  for (const NamedDecl *AttrD : AttrDecls) {
+    for (const Attr *At : AttrD->attrs()) {
+      switch (At->getKind()) {
       // When we encounter a lock function, we need to add the lock to our
       // lockset.
       case attr::AcquireCapability: {
@@ -2269,7 +2461,7 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
         const auto *A = cast<AcquireCapabilityAttr>(At);
         Analyzer->getMutexIDs(A->isShared() ? SharedLocksToAdd
                                             : ExclusiveLocksToAdd,
-                              A, Exp, D, Self);
+                              A, Exp, AttrD, Self, &WarnedInvalid);
         break;
       }
 
@@ -2280,13 +2472,9 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
         auto PostContextForThisScope =
             LVarCtx.switchToContextForScope(DualLocalVarContext::Post);
         const auto *A = cast<AssertCapabilityAttr>(At);
-        CapExprSet AssertLocks;
-        Analyzer->getMutexIDs(AssertLocks, A, Exp, D, Self);
-        for (const auto &AssertLock : AssertLocks)
-          Analyzer->addLock(
-              FSet, Analyzer->FactMan.createFact<LockableFactEntry>(
-                        AssertLock, A->isShared() ? LK_Shared : LK_Exclusive,
-                        Loc, FactEntry::Asserted));
+        Analyzer->getMutexIDs(A->isShared() ? SharedLocksAsserted
+                                            : ExclusiveLocksAsserted,
+                              A, Exp, AttrD, Self, &WarnedInvalid);
         break;
       }
 
@@ -2295,103 +2483,127 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
       case attr::ReleaseCapability: {
         const auto *A = cast<ReleaseCapabilityAttr>(At);
         if (A->isGeneric())
-          Analyzer->getMutexIDs(GenericLocksToRemove, A, Exp, D, Self);
+          Analyzer->getMutexIDs(GenericLocksToRemove, A, Exp, AttrD, Self,
+                                &WarnedInvalid);
         else if (A->isShared())
-          Analyzer->getMutexIDs(SharedLocksToRemove, A, Exp, D, Self);
+          Analyzer->getMutexIDs(SharedLocksToRemove, A, Exp, AttrD, Self,
+                                &WarnedInvalid);
         else
-          Analyzer->getMutexIDs(ExclusiveLocksToRemove, A, Exp, D, Self);
+          Analyzer->getMutexIDs(ExclusiveLocksToRemove, A, Exp, AttrD, Self,
+                                &WarnedInvalid);
         break;
       }
 
-      case attr::RequiresCapability: {
-        const auto *A = cast<RequiresCapabilityAttr>(At);
-        for (auto *Arg : A->args()) {
-          Analyzer->warnIfMutexNotHeld(FSet, D, Exp,
-                                       A->isShared() ? AK_Read : AK_Written,
-                                       Arg, POK_FunctionCall, Self, Loc);
-          // use for adopting a lock
-          if (!Scp.shouldIgnore())
-            Analyzer->getMutexIDs(ScopedReqsAndExcludes, A, Exp, D, Self);
-        }
+      case attr::RequiresCapability:
+        HandleRequires(cast<RequiresCapabilityAttr>(At), AttrD, SeenRequires,
+                       WarnedInvalid,
+                       Scp.shouldIgnore() ? nullptr : &ScopedReqsAndExcludes);
         break;
-      }
 
-      case attr::LocksExcluded: {
-        const auto *A = cast<LocksExcludedAttr>(At);
-        for (auto *Arg : A->args()) {
-          Analyzer->warnIfMutexHeld(FSet, D, Exp, Arg, Self, Loc);
-          // use for deferring a lock
-          if (!Scp.shouldIgnore())
-            Analyzer->getMutexIDs(ScopedReqsAndExcludes, A, Exp, D, Self);
-        }
+      case attr::LocksExcluded:
+        HandleExcludes(cast<LocksExcludedAttr>(At), AttrD, SeenExcludes,
+                       WarnedInvalid,
+                       Scp.shouldIgnore() ? nullptr : &ScopedReqsAndExcludes);
         break;
-      }
 
       // Ignore attributes unrelated to thread-safety
       default:
         break;
+      }
     }
   }
+  for (const auto &AssertLock : ExclusiveLocksAsserted)
+    Analyzer->addLock(FSet,
+                      Analyzer->FactMan.createFact<LockableFactEntry>(
+                          AssertLock, LK_Exclusive, Loc, FactEntry::Asserted));
+  for (const auto &AssertLock : SharedLocksAsserted)
+    Analyzer->addLock(FSet,
+                      Analyzer->FactMan.createFact<LockableFactEntry>(
+                          AssertLock, LK_Shared, Loc, FactEntry::Asserted));
 
-  std::optional<CallExpr::const_arg_range> Args;
-  if (Exp) {
+  bool HasArgs = (Exp != nullptr);
+  ArrayRef<const Expr *> Args;
+  if (HasArgs) {
     if (const auto *CE = dyn_cast<CallExpr>(Exp))
-      Args = CE->arguments();
+      Args = {CE->getArgs(), CE->getNumArgs()};
     else if (const auto *CE = dyn_cast<CXXConstructExpr>(Exp))
-      Args = CE->arguments();
+      Args = {CE->getArgs(), CE->getNumArgs()};
+    else if (const auto *ME = dyn_cast<ObjCMessageExpr>(Exp))
+      Args = {ME->getArgs(), ME->getNumArgs()};
     else
       llvm_unreachable("Unknown call kind");
   }
-  const auto *CalledFunction = dyn_cast<FunctionDecl>(D);
-  if (CalledFunction && Args.has_value()) {
-    for (auto [Param, Arg] : zip(CalledFunction->parameters(), *Args)) {
+  ArrayRef<ParmVarDecl *> Params;
+  if (const auto *CalledFunction = dyn_cast<FunctionDecl>(D))
+    Params = CalledFunction->parameters();
+  else if (const auto *CalledMethod = dyn_cast<ObjCMethodDecl>(D))
+    Params = CalledMethod->parameters();
+  if (HasArgs && !Params.empty()) {
+    for (unsigned I = 0, E = std::min(Params.size(), Args.size()); I != E;
+         ++I) {
+      const ParmVarDecl *Param = Params[I];
+      const Expr *Arg = Args[I];
       if (isCallbackParam(Param))
         continue;
       CapExprSet DeclaredLocks;
-      for (const Attr *At : Param->attrs()) {
-        switch (At->getKind()) {
-        case attr::AcquireCapability: {
-          const auto *A = cast<AcquireCapabilityAttr>(At);
-          Analyzer->getMutexIDs(A->isShared() ? SharedLocksToAdd
-                                              : ExclusiveLocksToAdd,
-                                A, Exp, D, Self);
-          Analyzer->getMutexIDs(DeclaredLocks, A, Exp, D, Self);
-          break;
-        }
+      SmallVector<std::pair<CapabilityExpr, AccessKind>, 4> SeenParamRequires;
+      CapExprSet SeenParamExcludes;
+      bool WarnedParamInvalid = false;
+      auto ProcessCallParamAttrs = [&](const NamedDecl *AttrD,
+                                       const ParmVarDecl *AttrParam) {
+        for (const Attr *At : AttrParam->attrs()) {
+          switch (At->getKind()) {
+          case attr::AcquireCapability: {
+            const auto *A = cast<AcquireCapabilityAttr>(At);
+            Analyzer->getMutexIDs(A->isShared() ? SharedLocksToAdd
+                                                : ExclusiveLocksToAdd,
+                                  A, Exp, AttrD, Self, &WarnedParamInvalid);
+            Analyzer->getMutexIDs(DeclaredLocks, A, Exp, AttrD, Self,
+                                  &WarnedParamInvalid);
+            break;
+          }
 
-        case attr::ReleaseCapability: {
-          const auto *A = cast<ReleaseCapabilityAttr>(At);
-          if (A->isGeneric())
-            Analyzer->getMutexIDs(GenericLocksToRemove, A, Exp, D, Self);
-          else if (A->isShared())
-            Analyzer->getMutexIDs(SharedLocksToRemove, A, Exp, D, Self);
-          else
-            Analyzer->getMutexIDs(ExclusiveLocksToRemove, A, Exp, D, Self);
-          Analyzer->getMutexIDs(DeclaredLocks, A, Exp, D, Self);
-          break;
-        }
+          case attr::ReleaseCapability: {
+            const auto *A = cast<ReleaseCapabilityAttr>(At);
+            if (A->isGeneric())
+              Analyzer->getMutexIDs(GenericLocksToRemove, A, Exp, AttrD, Self,
+                                    &WarnedParamInvalid);
+            else if (A->isShared())
+              Analyzer->getMutexIDs(SharedLocksToRemove, A, Exp, AttrD, Self,
+                                    &WarnedParamInvalid);
+            else
+              Analyzer->getMutexIDs(ExclusiveLocksToRemove, A, Exp, AttrD, Self,
+                                    &WarnedParamInvalid);
+            Analyzer->getMutexIDs(DeclaredLocks, A, Exp, AttrD, Self,
+                                  &WarnedParamInvalid);
+            break;
+          }
 
-        case attr::RequiresCapability: {
-          const auto *A = cast<RequiresCapabilityAttr>(At);
-          for (auto *Arg : A->args())
-            Analyzer->warnIfMutexNotHeld(FSet, D, Exp,
-                                         A->isShared() ? AK_Read : AK_Written,
-                                         Arg, POK_FunctionCall, Self, Loc);
-          Analyzer->getMutexIDs(DeclaredLocks, A, Exp, D, Self);
-          break;
-        }
+          case attr::RequiresCapability:
+            HandleRequires(cast<RequiresCapabilityAttr>(At), AttrD,
+                           SeenParamRequires, WarnedParamInvalid,
+                           &DeclaredLocks);
+            break;
 
-        case attr::LocksExcluded: {
-          const auto *A = cast<LocksExcludedAttr>(At);
-          for (auto *Arg : A->args())
-            Analyzer->warnIfMutexHeld(FSet, D, Exp, Arg, Self, Loc);
-          Analyzer->getMutexIDs(DeclaredLocks, A, Exp, D, Self);
-          break;
-        }
+          case attr::LocksExcluded:
+            HandleExcludes(cast<LocksExcludedAttr>(At), AttrD,
+                           SeenParamExcludes, WarnedParamInvalid,
+                           &DeclaredLocks);
+            break;
 
-        default:
-          break;
+          default:
+            break;
+          }
         }
+      };
+      if (isa<ObjCMethodDecl>(D)) {
+        for (const NamedDecl *AttrD : AttrDecls) {
+          const auto *AttrMD = cast<ObjCMethodDecl>(AttrD);
+          if (I < AttrMD->param_size())
+            ProcessCallParamAttrs(AttrMD, AttrMD->getParamDecl(I));
+        }
+      } else {
+        ProcessCallParamAttrs(D, Param);
       }
       if (DeclaredLocks.empty())
         continue;
@@ -2507,12 +2719,12 @@ void BuildLockset::VisitCastExpr(const CastExpr *CE) {
   checkAccess(CE->getSubExpr(), AK_Read);
 }
 
-void BuildLockset::examineArguments(const FunctionDecl *FD,
-                                    CallExpr::const_arg_iterator ArgBegin,
-                                    CallExpr::const_arg_iterator ArgEnd,
+void BuildLockset::examineArguments(const NamedDecl *D,
+                                    ArrayRef<ParmVarDecl *> Params,
+                                    ArrayRef<const Expr *> Args,
                                     bool SkipFirstParam) {
-  // Currently we can't do anything if we don't know the function declaration.
-  if (!FD)
+  // Currently we can't do anything if we don't know the callee declaration.
+  if (!D)
     return;
 
   // NO_THREAD_SAFETY_ANALYSIS does double duty here.  Normally it
@@ -2520,26 +2732,30 @@ void BuildLockset::examineArguments(const FunctionDecl *FD,
   // use it to turn off checking in arguments to the function.  This
   // could result in some false negatives, but the alternative is to
   // create yet another attribute.
-  if (FD->hasAttr<NoThreadSafetyAnalysisAttr>())
+  if (hasThreadSafetyAttr<NoThreadSafetyAnalysisAttr>(D))
     return;
 
-  const ArrayRef<ParmVarDecl *> Params = FD->parameters();
-  auto Param = Params.begin();
-  if (SkipFirstParam)
-    ++Param;
+  if (SkipFirstParam && !Params.empty())
+    Params = Params.drop_front();
 
-  // There can be default arguments, so we stop when one iterator is at end().
-  for (auto Arg = ArgBegin; Param != Params.end() && Arg != ArgEnd;
-       ++Param, ++Arg) {
-    QualType Qt = (*Param)->getType();
+  // There can be default arguments, so we stop when one range ends.
+  for (auto [Param, Arg] : llvm::zip(Params, Args)) {
+    QualType Qt = Param->getType();
     if (Qt->isReferenceType())
-      checkAccess(*Arg, AK_Read, POK_PassByRef);
-    else if (Qt->isPointerType())
-      checkPtAccess(*Arg, AK_Read, POK_PassPointer);
+      checkAccess(Arg, AK_Read, POK_PassByRef);
+    else if (Qt->isAnyPointerType())
+      checkPtAccess(Arg, AK_Read, POK_PassPointer);
   }
 }
 
 void BuildLockset::VisitCallExpr(const CallExpr *Exp) {
+  auto ExamineFDArgs = [&](const FunctionDecl *FD,
+                           ArrayRef<const Expr *> CallArgs,
+                           bool SkipFirstParam = false) {
+    if (FD)
+      examineArguments(FD, FD->parameters(), CallArgs, SkipFirstParam);
+  };
+
   if (const auto *CE = dyn_cast<CXXMemberCallExpr>(Exp)) {
     const auto *ME = dyn_cast<MemberExpr>(CE->getCallee());
     // ME can be null when calling a method pointer
@@ -2555,7 +2771,7 @@ void BuildLockset::VisitCallExpr(const CallExpr *Exp) {
       }
     }
 
-    examineArguments(CE->getDirectCallee(), CE->arg_begin(), CE->arg_end());
+    ExamineFDArgs(CE->getDirectCallee(), {CE->getArgs(), CE->getNumArgs()});
   } else if (const auto *OE = dyn_cast<CXXOperatorCallExpr>(Exp)) {
     OverloadedOperatorKind OEop = OE->getOperator();
     switch (OEop) {
@@ -2593,13 +2809,14 @@ void BuildLockset::VisitCallExpr(const CallExpr *Exp) {
         // argument is the implicit self argument, and doesn't appear in the
         // FunctionDecl, but for non-methods it does.
         const FunctionDecl *FD = OE->getDirectCallee();
-        examineArguments(FD, std::next(OE->arg_begin()), OE->arg_end(),
-                         /*SkipFirstParam*/ !isa<CXXMethodDecl>(FD));
+        ArrayRef<const Expr *> CallArgs(OE->getArgs(), OE->getNumArgs());
+        ExamineFDArgs(FD, CallArgs.drop_front(),
+                      /*SkipFirstParam*/ !isa<CXXMethodDecl>(FD));
         break;
       }
     }
   } else {
-    examineArguments(Exp->getDirectCallee(), Exp->arg_begin(), Exp->arg_end());
+    ExamineFDArgs(Exp->getDirectCallee(), {Exp->getArgs(), Exp->getNumArgs()});
   }
 
   auto *D = dyn_cast_or_null<NamedDecl>(Exp->getCalleeDecl());
@@ -2617,14 +2834,34 @@ void BuildLockset::VisitCXXConstructExpr(const CXXConstructExpr *Exp) {
   if (D && D->isCopyConstructor()) {
     const Expr* Source = Exp->getArg(0);
     checkAccess(Source, AK_Read);
-  } else {
-    examineArguments(D, Exp->arg_begin(), Exp->arg_end());
+  } else if (D) {
+    examineArguments(D, D->parameters(), {Exp->getArgs(), Exp->getNumArgs()});
   }
   if (D && D->hasAttrs())
     handleCall(Exp, D);
 }
 
+void BuildLockset::VisitObjCMessageExpr(const ObjCMessageExpr *Exp) {
+  if (const Expr *Recv = Exp->getInstanceReceiver())
+    checkPtAccess(Recv, AK_Read);
+
+  if (const ObjCMethodDecl *MD = Exp->getMethodDecl()) {
+    examineArguments(MD, MD->parameters(), {Exp->getArgs(), Exp->getNumArgs()});
+    handleCall(Exp, MD);
+  } else {
+    updateLocalVarMapCtx(Exp);
+  }
+}
+
 static const Expr *UnpackConstruction(const Expr *E) {
+  if (!E)
+    return nullptr;
+  if (const auto *POE = dyn_cast<PseudoObjectExpr>(E))
+    if (const Expr *Res = POE->getResultExpr())
+      E = Res->IgnoreParens();
+  if (const auto *OVE = dyn_cast<OpaqueValueExpr>(E))
+    if (const Expr *Src = OVE->getSourceExpr())
+      E = Src->IgnoreParens();
   if (auto *CE = dyn_cast<CastExpr>(E))
     if (CE->getCastKind() == CK_NoOp)
       E = CE->getSubExpr()->IgnoreParens();
@@ -2673,7 +2910,8 @@ void BuildLockset::VisitMaterializeTemporaryExpr(
 }
 
 void BuildLockset::VisitReturnStmt(const ReturnStmt *S) {
-  if (Analyzer->CurrentFunction == nullptr)
+  if (Analyzer->CurrentFunction == nullptr &&
+      Analyzer->CurrentMethod == nullptr)
     return;
   const Expr *RetVal = S->getRetValue();
   if (!RetVal)
@@ -2682,13 +2920,15 @@ void BuildLockset::VisitReturnStmt(const ReturnStmt *S) {
   // If returning by reference or pointer, check that the function requires the
   // appropriate capabilities.
   const QualType ReturnType =
-      Analyzer->CurrentFunction->getReturnType().getCanonicalType();
+      (Analyzer->CurrentFunction ? Analyzer->CurrentFunction->getReturnType()
+                                 : Analyzer->CurrentMethod->getReturnType())
+          .getCanonicalType();
   if (ReturnType->isLValueReferenceType()) {
     Analyzer->checkAccess(
         FunctionExitFSet, RetVal,
         ReturnType->getPointeeType().isConstQualified() ? AK_Read : AK_Written,
         POK_ReturnByRef);
-  } else if (ReturnType->isPointerType()) {
+  } else if (ReturnType->isAnyPointerType()) {
     Analyzer->checkPtAccess(
         FunctionExitFSet, RetVal,
         ReturnType->getPointeeType().isConstQualified() ? AK_Read : AK_Written,
@@ -2860,9 +3100,16 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
   CFG *CFGraph = walker.getGraph();
   const NamedDecl *D = walker.getDecl();
   CurrentFunction = dyn_cast<FunctionDecl>(D);
+  CurrentMethod = dyn_cast<ObjCMethodDecl>(D);
+  SxBuilder.setCurrentSelfDecl(CurrentMethod ? CurrentMethod->getSelfDecl()
+                                             : nullptr);
 
-  if (D->hasAttr<NoThreadSafetyAnalysisAttr>())
+  if (hasThreadSafetyAttr<NoThreadSafetyAnalysisAttr>(D))
     return;
+
+  SmallVector<const ObjCMethodDecl *, 4> MethodDecls;
+  if (CurrentMethod)
+    threadSafety::getObjCMethodAttrDecls(CurrentMethod, MethodDecls);
 
   // FIXME: Do something a bit more intelligent inside constructor and
   // destructor code.  Constructors and destructors must assume unique access
@@ -2872,6 +3119,11 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
     return;  // Don't check inside constructors.
   if (isa<CXXDestructorDecl>(D))
     return;  // Don't check inside destructors.
+  if (CurrentMethod) {
+    ObjCMethodFamily MF = CurrentMethod->getMethodFamily();
+    if (MF == OMF_init || MF == OMF_dealloc || MF == OMF_finalize)
+      return; // Don't check inside init/dealloc/finalize methods.
+  }
 
   Handler.enterFunction(CurrentFunction);
 
@@ -2911,60 +3163,80 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
     CapExprSet SharedLocksToAdd;
 
     SourceLocation Loc = D->getLocation();
-    for (const auto *Attr : D->attrs()) {
-      Loc = Attr->getLocation();
-      if (const auto *A = dyn_cast<RequiresCapabilityAttr>(Attr)) {
-        getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
-                    nullptr, D);
-      } else if (const auto *A = dyn_cast<ReleaseCapabilityAttr>(Attr)) {
-        // UNLOCK_FUNCTION() is used to hide the underlying lock implementation.
-        // We must ignore such methods.
-        if (A->args_size() == 0)
-          return;
-        getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
-                    nullptr, D);
-        getMutexIDs(LocksReleased, A, nullptr, D);
-      } else if (const auto *A = dyn_cast<AcquireCapabilityAttr>(Attr)) {
-        if (A->args_size() == 0)
-          return;
-        getMutexIDs(A->isShared() ? SharedLocksAcquired
-                                  : ExclusiveLocksAcquired,
-                    A, nullptr, D);
-      } else if (isa<TryAcquireCapabilityAttr>(Attr)) {
-        // Don't try to check trylock functions for now.
-        return;
+    auto ProcessEntryAttrs = [&](const NamedDecl *AttrD) -> bool {
+      for (const auto *Attr : AttrD->attrs()) {
+        Loc = Attr->getLocation();
+        if (const auto *A = dyn_cast<RequiresCapabilityAttr>(Attr)) {
+          getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
+                      nullptr, AttrD);
+        } else if (const auto *A = dyn_cast<ReleaseCapabilityAttr>(Attr)) {
+          // UNLOCK_FUNCTION() is used to hide the underlying lock
+          // implementation. We must ignore such methods.
+          if (A->args_size() == 0)
+            return true;
+          getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
+                      nullptr, AttrD);
+          getMutexIDs(LocksReleased, A, nullptr, AttrD);
+        } else if (const auto *A = dyn_cast<AcquireCapabilityAttr>(Attr)) {
+          if (A->args_size() == 0)
+            return true;
+          getMutexIDs(A->isShared() ? SharedLocksAcquired
+                                    : ExclusiveLocksAcquired,
+                      A, nullptr, AttrD);
+        } else if (isa<TryAcquireCapabilityAttr>(Attr)) {
+          // Don't try to check trylock functions for now.
+          return true;
+        }
       }
+      return false;
+    };
+    if (CurrentMethod) {
+      for (const ObjCMethodDecl *AttrMD : MethodDecls)
+        if (ProcessEntryAttrs(AttrMD))
+          return;
+    } else if (ProcessEntryAttrs(D)) {
+      return;
     }
     ArrayRef<ParmVarDecl *> Params;
     if (CurrentFunction)
       Params = CurrentFunction->getCanonicalDecl()->parameters();
-    else if (auto CurrentMethod = dyn_cast<ObjCMethodDecl>(D))
+    else if (CurrentMethod)
       Params = CurrentMethod->getCanonicalDecl()->parameters();
     else
       llvm_unreachable("Unknown function kind");
-    for (const ParmVarDecl *Param : Params) {
+    for (unsigned I = 0, E = Params.size(); I != E; ++I) {
+      const ParmVarDecl *Param = Params[I];
       if (isCallbackParam(Param))
         continue;
       CapExprSet UnderlyingLocks;
-      for (const auto *Attr : Param->attrs()) {
-        Loc = Attr->getLocation();
-        if (const auto *A = dyn_cast<ReleaseCapabilityAttr>(Attr)) {
-          getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
-                      nullptr, Param);
-          getMutexIDs(LocksReleased, A, nullptr, Param);
-          getMutexIDs(UnderlyingLocks, A, nullptr, Param);
-        } else if (const auto *A = dyn_cast<RequiresCapabilityAttr>(Attr)) {
-          getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
-                      nullptr, Param);
-          getMutexIDs(UnderlyingLocks, A, nullptr, Param);
-        } else if (const auto *A = dyn_cast<AcquireCapabilityAttr>(Attr)) {
-          getMutexIDs(A->isShared() ? SharedLocksAcquired
-                                    : ExclusiveLocksAcquired,
-                      A, nullptr, Param);
-          getMutexIDs(UnderlyingLocks, A, nullptr, Param);
-        } else if (const auto *A = dyn_cast<LocksExcludedAttr>(Attr)) {
-          getMutexIDs(UnderlyingLocks, A, nullptr, Param);
+      auto ProcessParamAttrs = [&](const ParmVarDecl *AttrParam) {
+        for (const auto *Attr : AttrParam->attrs()) {
+          Loc = Attr->getLocation();
+          if (const auto *A = dyn_cast<ReleaseCapabilityAttr>(Attr)) {
+            getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd,
+                        A, nullptr, AttrParam);
+            getMutexIDs(LocksReleased, A, nullptr, AttrParam);
+            getMutexIDs(UnderlyingLocks, A, nullptr, AttrParam);
+          } else if (const auto *A = dyn_cast<RequiresCapabilityAttr>(Attr)) {
+            getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd,
+                        A, nullptr, AttrParam);
+            getMutexIDs(UnderlyingLocks, A, nullptr, AttrParam);
+          } else if (const auto *A = dyn_cast<AcquireCapabilityAttr>(Attr)) {
+            getMutexIDs(A->isShared() ? SharedLocksAcquired
+                                      : ExclusiveLocksAcquired,
+                        A, nullptr, AttrParam);
+            getMutexIDs(UnderlyingLocks, A, nullptr, AttrParam);
+          } else if (const auto *A = dyn_cast<LocksExcludedAttr>(Attr)) {
+            getMutexIDs(UnderlyingLocks, A, nullptr, AttrParam);
+          }
         }
+      };
+      if (CurrentMethod) {
+        for (const ObjCMethodDecl *AttrMD : MethodDecls)
+          if (I < AttrMD->param_size())
+            ProcessParamAttrs(AttrMD->getParamDecl(I));
+      } else {
+        ProcessParamAttrs(Param);
       }
       if (UnderlyingLocks.empty())
         continue;

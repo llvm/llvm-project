@@ -2992,6 +2992,49 @@ ExprResult Sema::ActOnIdExpression(Scope *S, CXXScopeSpec &SS,
 
       if (Expr *Ex = E.getAs<Expr>())
         return Ex;
+    } else if (isAttrContext() && II && !SS.isSet()) {
+      // Inside an attribute on an Objective-C container (e.g., an ivar in a
+      // class extension, @implementation, or subclass), allow unqualified
+      // lookup of ivars declared on the interface, its extensions, or its
+      // superclasses.
+      bool LookForIvar = R.empty();
+      if (!LookForIvar && R.isSingleResult()) {
+        const NamedDecl *Found = R.getFoundDecl();
+        LookForIvar = Found->getDeclContext()->isFileContext() &&
+                      isa<VarDecl>(Found) && !isa<ParmVarDecl>(Found);
+      }
+      if (LookForIvar) {
+        ObjCInterfaceDecl *IFace = nullptr;
+        for (DeclContext *DC = CurContext; DC; DC = DC->getLexicalParent()) {
+          if (auto *ID = dyn_cast<ObjCInterfaceDecl>(DC)) {
+            IFace = ID;
+            break;
+          }
+          if (auto *CD = dyn_cast<ObjCCategoryDecl>(DC)) {
+            if (CD->IsClassExtension())
+              IFace = CD->getClassInterface();
+            break;
+          }
+          if (auto *Impl = dyn_cast<ObjCImplementationDecl>(DC)) {
+            IFace = Impl->getClassInterface();
+            break;
+          }
+          if (isa<FunctionDecl>(DC) || isa<BlockDecl>(DC))
+            break;
+        }
+        if (IFace) {
+          ObjCInterfaceDecl *ClassDeclared = nullptr;
+          if (ObjCIvarDecl *IV =
+                  IFace->lookupInstanceVariable(II, ClassDeclared)) {
+            if (IV->getAccessControl() == ObjCIvarDecl::Private &&
+                !declaresSameEntity(ClassDeclared, IFace) &&
+                !getLangOpts().DebuggerSupport)
+              Diag(NameLoc, diag::err_private_ivar_access) << IV->getDeclName();
+            R.clear();
+            R.addDecl(IV);
+          }
+        }
+      }
     }
   }
 
