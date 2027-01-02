@@ -2007,6 +2007,13 @@ static Value foldExtractFromShapeCast(ExtractOp extractOp) {
   if (!shapeCastOp)
     return Value();
 
+  // Bail out if either the shape_cast source or result is scalable: trailing
+  // dimension matching and static stride linearization/delinearization do not
+  // account for runtime vscale extents.
+  if (shapeCastOp.getSourceVectorType().isScalable() ||
+      extractOp.getSourceVectorType().isScalable())
+    return Value();
+
   // Get the nth dimension size starting from lowest dimension.
   auto getDimReverse = [](VectorType type, int64_t n) {
     return type.getShape().take_back(n + 1).front();
