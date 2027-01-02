@@ -2284,8 +2284,10 @@ bool CombineRuleBuilder::emitCodeGenInstructionMatchPattern(
   // If this is an intrinsic, check the intrinsic ID.
   if (P.isIntrinsic()) {
     // The IntrinsicID's operand is the first operand after the defs.
-    OperandMatcher &OM = IM.addOperand(P.getNumInstDefs(), "$intrinsic_id",
-                                       AllocatedTemporariesBaseID++);
+    OperandMatcher &OM =
+        IM.addOperand(P.getNumInstDefs(), "", AllocatedTemporariesBaseID++);
+    assert(!OM.isSameAsAnotherOperand() &&
+           "Intrinsic ID operand must not be tied to another operand");
     OM.addPredicate<IntrinsicIDOperandMatcher>(P.getIntrinsic());
   }
 
