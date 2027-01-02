@@ -93,6 +93,7 @@ libc_function(
     hdrs = ["memset.h"],
     deps = [
         "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:null_check",
         "//libc/src/string/memory_utils",
@@ -105,6 +106,7 @@ libc_function(
     hdrs = ["memset_explicit.h"],
     deps = [
         "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:null_check",
         "//libc/src/string/memory_utils",
