@@ -248,8 +248,10 @@ def FNSMULD  : F3_3<0b10, 0b110100, 0b001111001,
                     "fnsmuld $rs1, $rs2, $rd", []>;
 } // Uses = [FSR], mayRaiseFPException = 1
 
+let Predicates = [HasVIS3B] in {
 def FPADD64   : VISInst<0b001000010, "fpadd64">;
 def FPSUB64   : VISInst<0b001000110, "fpsub64">;
+}
 
 def FPADDS16  : VISInst<0b001011000, "fpadds16">;
 def FPADDS16S : VISInst<0b001011001, "fpadds16s", FPRegs>;
@@ -260,10 +262,12 @@ def FPSUBS16S : VISInst<0b001011101, "fpsubs16s", FPRegs>;
 def FPSUBS32  : VISInst<0b001011110, "fpsubs32">;
 def FPSUBS32S : VISInst<0b001011111, "fpsubs32s", FPRegs>;
 
+let Predicates = [HasVIS3B] in {
 def FPCMPULE8 : VISInstID<0b100100000, "fpcmpule8">;
 def FPCMPUNE8 : VISInstID<0b100100010, "fpcmpune8">;
 def FPCMPUGT8 : VISInstID<0b100101000, "fpcmpugt8">;
 def FPCMPUEQ8 : VISInstID<0b100101010, "fpcmpueq8">;
+}
 
 def FSLL16    : VISInst<0b000100001, "fsll16">;
 def FSRL16    : VISInst<0b000100011, "fsrl16">;

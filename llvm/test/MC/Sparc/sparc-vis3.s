@@ -1,4 +1,5 @@
 ! RUN: not llvm-mc %s -triple=sparcv9 -show-encoding 2>&1 | FileCheck %s --check-prefixes=NO-VIS3 --implicit-check-not=error:
+! RUN: not llvm-mc %s -triple=sparcv9 -mattr=+vis3b -show-encoding 2>&1 | FileCheck %s --check-prefixes=NO-VIS3 --implicit-check-not=error:
 ! RUN: llvm-mc %s -triple=sparcv9 -mattr=+vis3 -show-encoding | FileCheck %s --check-prefixes=VIS3
 
 !! VIS 3 instructions.
@@ -70,10 +71,6 @@ fnmuld %f0, %f2, %f4
 fnsmuld %f1, %f3, %f4
 
 ! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpadd64 %f0, %f2, %f4                   ! encoding: [0x89,0xb0,0x08,0x42]
-fpadd64 %f0, %f2, %f4
-
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
 ! VIS3: fsll16 %f0, %f2, %f4                    ! encoding: [0x89,0xb0,0x04,0x22]
 fsll16 %f0, %f2, %f4
 ! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
@@ -138,12 +135,6 @@ xmulxhi %o0, %o1, %o2
 !! The rest of the VIS 3 instructions, with the other names GNU as accepts.
 
 ! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: ldx [%g3], %efsr ! encoding: [0xc7,0x08,0xc0,0x00]
-ldx [%g3], %efsr
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpsub64 %f56, %f58, %f60 ! encoding: [0xbb,0xb6,0x48,0xdb]
-fpsub64 %f56, %f58, %f60
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
 ! VIS3: fpadds16 %f58, %f60, %f62 ! encoding: [0xbf,0xb6,0xcb,0x1d]
 fpadds16 %f58, %f60, %f62
 ! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
@@ -167,39 +158,3 @@ fpsubs32 %f12, %f14, %f16
 ! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
 ! VIS3: fpsubs32s %f14, %f16, %f18 ! encoding: [0xa5,0xb3,0x8b,0xf0]
 fpsubs32s %f14, %f16, %f18
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpule8 %f16, %f18, %g1 ! encoding: [0x83,0xb4,0x24,0x12]
-fucmple8 %f16, %f18, %g1
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpune8 %f18, %f20, %g2 ! encoding: [0x85,0xb4,0xa4,0x54]
-fucmpne8 %f18, %f20, %g2
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpugt8 %f20, %f22, %g3 ! encoding: [0x87,0xb5,0x25,0x16]
-fucmpgt8 %f20, %f22, %g3
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpueq8 %f22, %f24, %g4 ! encoding: [0x89,0xb5,0xa5,0x58]
-fucmpeq8 %f22, %f24, %g4
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpule8 %f16, %f18, %g1 ! encoding: [0x83,0xb4,0x24,0x12]
-fpcmpule8 %f16, %f18, %g1
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpune8 %f18, %f20, %g2 ! encoding: [0x85,0xb4,0xa4,0x54]
-fpcmpune8 %f18, %f20, %g2
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpugt8 %f20, %f22, %g3 ! encoding: [0x87,0xb5,0x25,0x16]
-fpcmpugt8 %f20, %f22, %g3
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpueq8 %f22, %f24, %g4 ! encoding: [0x89,0xb5,0xa5,0x58]
-fpcmpueq8 %f22, %f24, %g4
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpune8 %f18, %f20, %g2 ! encoding: [0x85,0xb4,0xa4,0x54]
-fpcmpne8 %f18, %f20, %g2
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: fpcmpueq8 %f22, %f24, %g4 ! encoding: [0x89,0xb5,0xa5,0x58]
-fpcmpeq8 %f22, %f24, %g4
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: ldx [%g3+%g1], %efsr ! encoding: [0xc7,0x08,0xc0,0x01]
-ldx [%g3+%g1], %efsr
-! NO-VIS3: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! VIS3: ldx [%g3+8], %efsr ! encoding: [0xc7,0x08,0xe0,0x08]
-ldx [%g3+8], %efsr
