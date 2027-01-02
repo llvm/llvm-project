@@ -241,9 +241,7 @@ private:
   bool isReplaceable(const MachineInstr &First, const MachineInstr &Last,
                      int64_t &AddrDispShift) const;
 
-  /// Find all LEA instructions in the basic block. Also, assign position
-  /// numbers to all instructions in the basic block to speed up calculation of
-  /// distance between them.
+  /// Find all LEA instructions in the basic block.
   void findLEAs(const MachineBasicBlock &MBB, MemOpMap &LEAs);
 
   /// Removes redundant address calculations.
@@ -459,18 +457,9 @@ bool X86OptimizeLEAsImpl::isReplaceable(const MachineInstr &First,
 
 void X86OptimizeLEAsImpl::findLEAs(const MachineBasicBlock &MBB,
                                    MemOpMap &LEAs) {
-  unsigned Pos = 0;
-  for (auto &MI : MBB) {
-    // Assign the position number to the instruction. Note that we are going to
-    // move some instructions during the optimization however there will never
-    // be a need to move two instructions before any selected instruction. So to
-    // avoid multiple positions' updates during moves we just increase position
-    // counter by two leaving a free space for instructions which will be moved.
-    InstrPos[&MI] = Pos += 2;
-
+  for (auto &MI : MBB)
     if (isLEA(MI))
       LEAs[getMemOpKey(MI, 1)].push_back(const_cast<MachineInstr *>(&MI));
-  }
 }
 
 // Try to find load and store instructions which recalculate addresses already
@@ -481,6 +470,16 @@ bool X86OptimizeLEAsImpl::removeRedundantAddrCalc(MemOpMap &LEAs) {
 
   assert(!LEAs.empty());
   MachineBasicBlock *MBB = (*LEAs.begin()->second.begin())->getParent();
+
+  // Assign the position number to the instruction. Note that we are going to
+  // move some instructions during the optimization however there will never
+  // be a need to move two instructions before any selected instruction. So to
+  // avoid multiple positions' updates during moves we just increase position
+  // counter by two leaving a free space for instructions which will be moved.
+  InstrPos.clear();
+  unsigned Pos = 0;
+  for (MachineInstr &MI : *MBB)
+    InstrPos[&MI] = Pos += 2;
 
   // Process all instructions in basic block.
   for (MachineInstr &MI : llvm::make_early_inc_range(*MBB)) {
@@ -613,9 +612,6 @@ bool X86OptimizeLEAsImpl::removeRedundantLEAs(MemOpMap &LEAs) {
 
         // LEAs should be in occurrence order in the list, so we can freely
         // replace later LEAs with earlier ones.
-        assert(calcInstrDist(First, Last) > 0 &&
-               "LEAs must be in occurrence order in the list");
-
         // Check that the Last LEA instruction can be replaced by the First.
         if (!isReplaceable(First, Last, AddrDispShift)) {
           ++I2;
@@ -695,7 +691,6 @@ bool X86OptimizeLEAsImpl::runOnMachineFunction(
   // Process all basic blocks.
   for (auto &MBB : MF) {
     MemOpMap LEAs;
-    InstrPos.clear();
 
     // Find all LEA instructions in basic block.
     findLEAs(MBB, LEAs);
