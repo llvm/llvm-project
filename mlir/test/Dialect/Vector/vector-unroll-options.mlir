@@ -84,6 +84,19 @@ func.func @vector_reduction_with_acc(%v : vector<8xf32>, %acc : f32) -> f32 {
 
 // -----
 
+// TargetShape is [2]
+// Not supported: the target shape would split the scalable dim.
+func.func @negative_vector_reduction_scalable_split(%v : vector<[8]xf32>) -> f32 {
+  %0 = vector.reduction <add>, %v : vector<[8]xf32> into f32
+  return %0 : f32
+}
+// CHECK-LABEL: func @negative_vector_reduction_scalable_split(
+//  CHECK-SAME:     %[[V:.*]]: vector<[8]xf32>
+//       CHECK:   %[[R:.*]] = vector.reduction <add>, %[[V]] : vector<[8]xf32> into f32
+//  CHECK-NEXT:   return %[[R]] : f32
+
+// -----
+
 func.func @vector_transpose(%v : vector<2x4x3x8xf32>) -> vector<2x3x8x4xf32> {
   %t = vector.transpose %v, [0, 2, 3, 1] : vector<2x4x3x8xf32> to vector<2x3x8x4xf32>
   return %t : vector<2x3x8x4xf32>
@@ -115,6 +128,51 @@ func.func @vector_transpose(%v : vector<2x4x3x8xf32>) -> vector<2x3x8x4xf32> {
 //       CHECK:   %[[T7:.*]] = vector.transpose %[[E7]], [0, 2, 3, 1] : vector<1x2x3x4xf32> to vector<1x3x4x2xf32>
 //       CHECK:   %[[V7:.*]] = vector.insert_strided_slice %[[T7]], %[[V6]] offsets = [1, 0, 4, 2], strides = [1, 1, 1, 1] : vector<1x3x4x2xf32> into vector<2x3x8x4xf32>
 //       CHECK:   return %[[V7]] : vector<2x3x8x4xf32>
+
+// -----
+
+// TargetShape is [1x3x4x2]
+// The target shape keeps the scalable dim whole, so the tiles stay scalable.
+func.func @vector_transpose_scalable(%v : vector<2x2x3x[4]xf32>) -> vector<2x3x[4]x2xf32> {
+  %t = vector.transpose %v, [0, 2, 3, 1] : vector<2x2x3x[4]xf32> to vector<2x3x[4]x2xf32>
+  return %t : vector<2x3x[4]x2xf32>
+}
+// CHECK-LABEL: func @vector_transpose_scalable(
+//  CHECK-SAME:     %[[V:.*]]: vector<2x2x3x[4]xf32>
+//       CHECK:   %[[VI:.*]] = arith.constant dense<0.000000e+00> : vector<2x3x[4]x2xf32>
+//       CHECK:   %[[E0:.*]] = vector.extract_strided_slice %[[V]] offsets = [0, 0, 0, 0], sizes = [1, 2, 3, 4], strides = [1, 1, 1, 1] : vector<2x2x3x[4]xf32> to vector<1x2x3x[4]xf32>
+//       CHECK:   %[[T0:.*]] = vector.transpose %[[E0]], [0, 2, 3, 1] : vector<1x2x3x[4]xf32> to vector<1x3x[4]x2xf32>
+//       CHECK:   %[[V0:.*]] = vector.insert_strided_slice %[[T0]], %[[VI]] offsets = [0, 0, 0, 0], strides = [1, 1, 1, 1] : vector<1x3x[4]x2xf32> into vector<2x3x[4]x2xf32>
+//       CHECK:   %[[E1:.*]] = vector.extract_strided_slice %[[V]] offsets = [1, 0, 0, 0], sizes = [1, 2, 3, 4], strides = [1, 1, 1, 1] : vector<2x2x3x[4]xf32> to vector<1x2x3x[4]xf32>
+//       CHECK:   %[[T1:.*]] = vector.transpose %[[E1]], [0, 2, 3, 1] : vector<1x2x3x[4]xf32> to vector<1x3x[4]x2xf32>
+//       CHECK:   %[[V1:.*]] = vector.insert_strided_slice %[[T1]], %[[V0]] offsets = [1, 0, 0, 0], strides = [1, 1, 1, 1] : vector<1x3x[4]x2xf32> into vector<2x3x[4]x2xf32>
+//       CHECK:   return %[[V1]] : vector<2x3x[4]x2xf32>
+
+// -----
+
+// TargetShape is [1x3x4x2]
+// Not supported: the target shape would split the scalable dim.
+func.func @negative_vector_transpose_scalable_split(%v : vector<2x4x3x[8]xf32>) -> vector<2x3x[8]x4xf32> {
+  %t = vector.transpose %v, [0, 2, 3, 1] : vector<2x4x3x[8]xf32> to vector<2x3x[8]x4xf32>
+  return %t : vector<2x3x[8]x4xf32>
+}
+// CHECK-LABEL: func @negative_vector_transpose_scalable_split(
+//  CHECK-SAME:     %[[V:.*]]: vector<2x4x3x[8]xf32>
+//       CHECK:   %[[T:.*]] = vector.transpose %[[V]], [0, 2, 3, 1] : vector<2x4x3x[8]xf32> to vector<2x3x[8]x4xf32>
+//  CHECK-NEXT:   return %[[T]]
+
+// -----
+
+// TargetShape is [1x3x4x2]
+// Not supported: the target shape has a lower rank than the vector.
+func.func @negative_vector_transpose_rank_mismatch(%v : vector<2x2x4x3x8xf32>) -> vector<2x2x3x8x4xf32> {
+  %t = vector.transpose %v, [0, 1, 3, 4, 2] : vector<2x2x4x3x8xf32> to vector<2x2x3x8x4xf32>
+  return %t : vector<2x2x3x8x4xf32>
+}
+// CHECK-LABEL: func @negative_vector_transpose_rank_mismatch(
+//  CHECK-SAME:     %[[V:.*]]: vector<2x2x4x3x8xf32>
+//       CHECK:   %[[T:.*]] = vector.transpose %[[V]], [0, 1, 3, 4, 2] : vector<2x2x4x3x8xf32> to vector<2x2x3x8x4xf32>
+//  CHECK-NEXT:   return %[[T]]
 
 // -----
 
@@ -244,6 +302,74 @@ func.func @vector_store_2D(%mem: memref<4x4xf16>, %v: vector<4x4xf16>) {
   // CHECK: vector.store %[[V2]], %[[ARG0]][%[[C2]], %[[C0]]] : memref<4x4xf16>, vector<2x2xf16>
   // CHECK: %[[V3:.*]] = vector.extract_strided_slice %[[ARG1]] offsets = [2, 2], sizes = [2, 2], strides = [1, 1] : vector<4x4xf16> to vector<2x2xf16>
   // CHECK: vector.store %[[V3]], %[[ARG0]][%[[C2]], %[[C2]]] : memref<4x4xf16>, vector<2x2xf16>
+
+// -----
+
+// TargetShape is [2x2]
+// The target shape keeps the scalable dim whole, so the tiles stay scalable.
+func.func @vector_store_2D_scalable(%mem: memref<4x?xf16>, %v: vector<4x[2]xf16>) {
+  %c0 = arith.constant 0 : index
+  vector.store %v, %mem[%c0, %c0] : memref<4x?xf16>, vector<4x[2]xf16>
+  return
+}
+
+// CHECK-LABEL: func.func @vector_store_2D_scalable(
+// CHECK-SAME:  %[[ARG0:.*]]: memref<4x?xf16>, %[[ARG1:.*]]: vector<4x[2]xf16>) {
+  // CHECK: %[[C2:.*]] = arith.constant 2 : index
+  // CHECK: %[[C0:.*]] = arith.constant 0 : index
+  // CHECK: %[[V0:.*]] = vector.extract_strided_slice %[[ARG1]] offsets = [0, 0], sizes = [2, 2], strides = [1, 1] : vector<4x[2]xf16> to vector<2x[2]xf16>
+  // CHECK: vector.store %[[V0]], %[[ARG0]][%[[C0]], %[[C0]]] : memref<4x?xf16>, vector<2x[2]xf16>
+  // CHECK: %[[V1:.*]] = vector.extract_strided_slice %[[ARG1]] offsets = [2, 0], sizes = [2, 2], strides = [1, 1] : vector<4x[2]xf16> to vector<2x[2]xf16>
+  // CHECK: vector.store %[[V1]], %[[ARG0]][%[[C2]], %[[C0]]] : memref<4x?xf16>, vector<2x[2]xf16>
+
+// -----
+
+// TargetShape is [2x2]
+// Same as above, but the scalable dim is the leading one.
+func.func @vector_store_2D_scalable_leading(%mem: memref<?x4xf16>, %v: vector<[2]x4xf16>) {
+  %c0 = arith.constant 0 : index
+  vector.store %v, %mem[%c0, %c0] : memref<?x4xf16>, vector<[2]x4xf16>
+  return
+}
+
+// CHECK-LABEL: func.func @vector_store_2D_scalable_leading(
+// CHECK-SAME:  %[[ARG0:.*]]: memref<?x4xf16>, %[[ARG1:.*]]: vector<[2]x4xf16>) {
+  // CHECK: %[[C2:.*]] = arith.constant 2 : index
+  // CHECK: %[[C0:.*]] = arith.constant 0 : index
+  // CHECK: %[[V0:.*]] = vector.extract_strided_slice %[[ARG1]] offsets = [0, 0], sizes = [2, 2], strides = [1, 1] : vector<[2]x4xf16> to vector<[2]x2xf16>
+  // CHECK: vector.store %[[V0]], %[[ARG0]][%[[C0]], %[[C0]]] : memref<?x4xf16>, vector<[2]x2xf16>
+  // CHECK: %[[V1:.*]] = vector.extract_strided_slice %[[ARG1]] offsets = [0, 2], sizes = [2, 2], strides = [1, 1] : vector<[2]x4xf16> to vector<[2]x2xf16>
+  // CHECK: vector.store %[[V1]], %[[ARG0]][%[[C0]], %[[C2]]] : memref<?x4xf16>, vector<[2]x2xf16>
+
+// -----
+
+// TargetShape is [2x2]
+// Not supported: the target shape would split the scalable dim.
+func.func @negative_vector_store_2D_scalable_split(%mem: memref<4x?xf16>, %v: vector<4x[4]xf16>) {
+  %c0 = arith.constant 0 : index
+  vector.store %v, %mem[%c0, %c0] : memref<4x?xf16>, vector<4x[4]xf16>
+  return
+}
+
+// CHECK-LABEL: func.func @negative_vector_store_2D_scalable_split(
+// CHECK-SAME:  %[[ARG0:.*]]: memref<4x?xf16>, %[[ARG1:.*]]: vector<4x[4]xf16>) {
+  // CHECK: vector.store %[[ARG1]], %[[ARG0]]{{.*}} : memref<4x?xf16>, vector<4x[4]xf16>
+  // CHECK-NEXT: return
+
+// -----
+
+// TargetShape is [2x2]
+// Not supported: the target shape has a lower rank than the vector.
+func.func @negative_vector_store_rank_mismatch(%mem: memref<2x4x4xf16>, %v: vector<2x4x4xf16>) {
+  %c0 = arith.constant 0 : index
+  vector.store %v, %mem[%c0, %c0, %c0] : memref<2x4x4xf16>, vector<2x4x4xf16>
+  return
+}
+
+// CHECK-LABEL: func.func @negative_vector_store_rank_mismatch(
+// CHECK-SAME:  %[[ARG0:.*]]: memref<2x4x4xf16>, %[[ARG1:.*]]: vector<2x4x4xf16>) {
+  // CHECK: vector.store %[[ARG1]], %[[ARG0]]{{.*}} : memref<2x4x4xf16>, vector<2x4x4xf16>
+  // CHECK-NEXT: return
 
 // -----
 

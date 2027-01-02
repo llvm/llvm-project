@@ -807,6 +807,10 @@ struct UnrollReductionPattern : public OpRewritePattern<vector::ReductionOp> {
         getTargetShape(options, iface);
     if (!targetShape)
       return failure();
+    if (failed(checkSupportedScalableUnrolling(
+            reductionOp, reductionOp.getSourceVectorType(), *targetShape,
+            rewriter)))
+      return failure();
     SmallVector<int64_t> originalSize =
         *reductionOp.getIterationShapeToUnroll();
 
@@ -862,6 +866,14 @@ struct UnrollTransposePattern : public OpRewritePattern<vector::TransposeOp> {
     if (!targetShape)
       return failure();
     auto originalVectorType = transposeOp.getResultVectorType();
+    if (originalVectorType.getRank() !=
+        static_cast<int64_t>(targetShape->size()))
+      return rewriter.notifyMatchFailure(
+          transposeOp, "expected vector rank to match target shape rank");
+    if (failed(checkSupportedScalableUnrolling(
+            transposeOp, originalVectorType, *targetShape, rewriter,
+            /*allowNonTrailingScalable=*/true)))
+      return failure();
     SmallVector<int64_t> strides(targetShape->size(), 1);
     Location loc = transposeOp.getLoc();
     ArrayRef<int64_t> originalSize = originalVectorType.getShape();
@@ -1042,6 +1054,13 @@ struct UnrollStorePattern : public OpRewritePattern<vector::StoreOp> {
     auto iface = cast<VectorUnrollOpInterface>(*storeOp);
     auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
+      return failure();
+    if (vecType.getRank() != static_cast<int64_t>(targetShape->size()))
+      return rewriter.notifyMatchFailure(
+          storeOp, "expected vector rank to match target shape rank");
+    if (failed(checkSupportedScalableUnrolling(
+            storeOp, vecType, *targetShape, rewriter,
+            /*allowNonTrailingScalable=*/true)))
       return failure();
 
     Location loc = storeOp.getLoc();
