@@ -114,6 +114,7 @@ public:
 
 private:
   CommonOptionsParser OptionsParser;
+  std::string SourcePaths;
   std::map<std::string, std::string> VFS;
 };
 
