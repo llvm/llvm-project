@@ -1229,6 +1229,16 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  erf
+  SRCS
+    erf.cpp
+  HDRS
+    ../erf.h
+  DEPENDS
+    libc.src.__support.math.erf
+)
+
+add_entrypoint_object(
   erff
   SRCS
     erff.cpp

@@ -3311,6 +3311,22 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  erf_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    erf_test.cpp
+  DEPENDS
+    libc.src.math.erf
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.erf_double_eval
+)
+
+add_fp_unittest(
   erff_test
   NEED_MPFR
   SUITE

@@ -1,9 +1,14 @@
-//===-- Floating point math functions ---------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Shared floating-point math functions.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SHARED_MATH_H
@@ -105,6 +110,7 @@
 #include "math/dsqrtl.h"
 #include "math/dsubf128.h"
 #include "math/dsubl.h"
+#include "math/erf.h"
 #include "math/erfcf16.h"
 #include "math/erff.h"
 #include "math/erff16.h"

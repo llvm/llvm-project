@@ -625,6 +625,7 @@ alias(
         "dsqrtf128",
         "dsubl",
         "dsubf128",
+        "erf",
         "erff",
         "erff16",
         "erfcf16",

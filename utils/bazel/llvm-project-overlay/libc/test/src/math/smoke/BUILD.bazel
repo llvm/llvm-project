@@ -679,6 +679,16 @@ math_test(
     hdrs = ["SubTest.h"],
 )
 
+math_test(
+    name = "erf",
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support:sign",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:erf_double_eval",
+    ],
+)
+
 math_test(name = "erff")
 
 math_test(name = "erfcf16")
