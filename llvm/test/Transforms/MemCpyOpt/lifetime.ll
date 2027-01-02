@@ -117,3 +117,18 @@ define i32 @call_slot_clobber_before_lifetime_start() {
   %v = load i32, ptr %dst
   ret i32 %v
 }
+
+define void @memcpy_from_dead_alloca(ptr noalias writable align 8 dereferenceable(16) %dst) {
+; CHECK-LABEL: @memcpy_from_dead_alloca(
+; CHECK-NEXT:    [[TMP:%.*]] = alloca [16 x i8], align 8
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[TMP]])
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[TMP]])
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[DST:%.*]], ptr align 8 [[TMP]], i64 16, i1 false)
+; CHECK-NEXT:    ret void
+;
+  %tmp = alloca [16 x i8], align 8
+  call void @llvm.lifetime.start.p0(ptr %tmp)
+  call void @llvm.lifetime.end.p0(ptr %tmp)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst, ptr align 8 %tmp, i64 16, i1 false)
+  ret void
+}
