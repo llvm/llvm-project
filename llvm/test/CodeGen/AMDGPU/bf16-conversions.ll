@@ -670,8 +670,662 @@ entry:
   ret void
 }
 
+define <8 x bfloat> @fptrunc_v8f32_to_v8bf16(<8 x float> %a) {
+; GFX-942-LABEL: fptrunc_v8f32_to_v8bf16:
+; GFX-942:       ; %bb.0:
+; GFX-942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-942-NEXT:    v_bfe_u32 v8, v6, 16, 1
+; GFX-942-NEXT:    s_movk_i32 s0, 0x7fff
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v6, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v6
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v6, v6
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v6, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v7, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v7, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v7
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v7, v7
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v7, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v4, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v4, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v4
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v4, v4
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v4, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v5, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v5, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v5
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v5, v5
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v5, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v2, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v2, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v2
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v2, v2
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v2, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v3, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v3, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v3
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v3, v3
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v3, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v0, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v0, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v0
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v0, v0
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v0, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v1, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v1, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v1
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v1, v1
+; GFX-942-NEXT:    s_mov_b32 s0, 0x7060302
+; GFX-942-NEXT:    s_nop 0
+; GFX-942-NEXT:    v_cndmask_b32_e32 v1, v8, v9, vcc
+; GFX-942-NEXT:    v_perm_b32 v0, v1, v0, s0
+; GFX-942-NEXT:    v_perm_b32 v1, v3, v2, s0
+; GFX-942-NEXT:    v_perm_b32 v2, v5, v4, s0
+; GFX-942-NEXT:    v_perm_b32 v3, v7, v6, s0
+; GFX-942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX-950-LABEL: fptrunc_v8f32_to_v8bf16:
+; GFX-950:       ; %bb.0:
+; GFX-950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v3
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v2, v4, v5
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v3, v6, v7
+; GFX-950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fptrunc_v8f32_to_v8bf16:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v3
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v2, v4, v5
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v3, v6, v7
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %x = fptrunc <8 x float> %a to <8 x bfloat>
+  ret <8 x bfloat> %x
+}
+
+define void @fptrunc_v4f32_to_v4bf16_store(<4 x float> %a, ptr addrspace(1) %out) {
+; GFX-942-LABEL: fptrunc_v4f32_to_v4bf16_store:
+; GFX-942:       ; %bb.0:
+; GFX-942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-942-NEXT:    v_bfe_u32 v6, v2, 16, 1
+; GFX-942-NEXT:    s_movk_i32 s0, 0x7fff
+; GFX-942-NEXT:    v_add3_u32 v6, v6, v2, s0
+; GFX-942-NEXT:    v_or_b32_e32 v7, 0x400000, v2
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v2, v2
+; GFX-942-NEXT:    s_mov_b32 s1, 0x7060302
+; GFX-942-NEXT:    s_nop 0
+; GFX-942-NEXT:    v_cndmask_b32_e32 v2, v6, v7, vcc
+; GFX-942-NEXT:    v_bfe_u32 v6, v3, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v6, v6, v3, s0
+; GFX-942-NEXT:    v_or_b32_e32 v7, 0x400000, v3
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v3, v3
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v3, v6, v7, vcc
+; GFX-942-NEXT:    v_perm_b32 v3, v3, v2, s1
+; GFX-942-NEXT:    v_bfe_u32 v2, v0, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v2, v2, v0, s0
+; GFX-942-NEXT:    v_or_b32_e32 v6, 0x400000, v0
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v0, v0
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v0, v2, v6, vcc
+; GFX-942-NEXT:    v_bfe_u32 v2, v1, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v2, v2, v1, s0
+; GFX-942-NEXT:    v_or_b32_e32 v6, 0x400000, v1
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v1, v1
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v1, v2, v6, vcc
+; GFX-942-NEXT:    v_perm_b32 v2, v1, v0, s1
+; GFX-942-NEXT:    global_store_dwordx2 v[4:5], v[2:3], off
+; GFX-942-NEXT:    s_waitcnt vmcnt(0)
+; GFX-942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX-950-LABEL: fptrunc_v4f32_to_v4bf16_store:
+; GFX-950:       ; %bb.0:
+; GFX-950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v3, v2, v3
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v2, v0, v1
+; GFX-950-NEXT:    global_store_dwordx2 v[4:5], v[2:3], off
+; GFX-950-NEXT:    s_waitcnt vmcnt(0)
+; GFX-950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fptrunc_v4f32_to_v4bf16_store:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v3, v2, v3
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v2, v0, v1
+; GFX1250-NEXT:    global_store_b64 v[4:5], v[2:3], off
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %x = fptrunc <4 x float> %a to <4 x bfloat>
+  store <4 x bfloat> %x, ptr addrspace(1) %out
+  ret void
+}
+
+define <3 x i16> @fptrunc_v3f32_to_v3bf16_bitcast(<3 x float> %a) {
+; GFX-942-LABEL: fptrunc_v3f32_to_v3bf16_bitcast:
+; GFX-942:       ; %bb.0:
+; GFX-942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-942-NEXT:    v_bfe_u32 v3, v2, 16, 1
+; GFX-942-NEXT:    s_movk_i32 s0, 0x7fff
+; GFX-942-NEXT:    v_add3_u32 v3, v3, v2, s0
+; GFX-942-NEXT:    v_or_b32_e32 v4, 0x400000, v2
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v2, v2
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v2, v3, v4, vcc
+; GFX-942-NEXT:    v_bfe_u32 v3, v0, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v3, v3, v0, s0
+; GFX-942-NEXT:    v_or_b32_e32 v4, 0x400000, v0
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v0, v0
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v0, v3, v4, vcc
+; GFX-942-NEXT:    v_bfe_u32 v3, v1, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v3, v3, v1, s0
+; GFX-942-NEXT:    v_or_b32_e32 v4, 0x400000, v1
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v1, v1
+; GFX-942-NEXT:    s_mov_b32 s0, 0x7060302
+; GFX-942-NEXT:    s_nop 0
+; GFX-942-NEXT:    v_cndmask_b32_e32 v1, v3, v4, vcc
+; GFX-942-NEXT:    v_perm_b32 v0, v1, v0, s0
+; GFX-942-NEXT:    v_alignbit_b32 v1, s0, v2, 16
+; GFX-942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX-950-LABEL: fptrunc_v3f32_to_v3bf16_bitcast:
+; GFX-950:       ; %bb.0:
+; GFX-950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v2, v2, s0
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v0, v0, s0
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v1, v1, s0
+; GFX-950-NEXT:    s_mov_b32 s0, 0x5040100
+; GFX-950-NEXT:    v_perm_b32 v0, v1, v0, s0
+; GFX-950-NEXT:    v_mov_b32_e32 v1, v2
+; GFX-950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-FAKE16-LABEL: fptrunc_v3f32_to_v3bf16_bitcast:
+; GFX1250-FAKE16:       ; %bb.0:
+; GFX1250-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-FAKE16-NEXT:    v_cvt_pk_bf16_f32 v0, v0, s0
+; GFX1250-FAKE16-NEXT:    v_cvt_pk_bf16_f32 v1, v1, s0
+; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v0, v1, v0, 0x5040100
+; GFX1250-FAKE16-NEXT:    v_cvt_pk_bf16_f32 v1, v2, s0
+; GFX1250-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-REAL16-LABEL: fptrunc_v3f32_to_v3bf16_bitcast:
+; GFX1250-REAL16:       ; %bb.0:
+; GFX1250-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-REAL16-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-REAL16-NEXT:    v_cvt_pk_bf16_f32 v1, v1, s0
+; GFX1250-REAL16-NEXT:    v_cvt_pk_bf16_f32 v0, v0, s0
+; GFX1250-REAL16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX1250-REAL16-NEXT:    v_mov_b16_e32 v0.h, v1.l
+; GFX1250-REAL16-NEXT:    v_cvt_pk_bf16_f32 v1, v2, s0
+; GFX1250-REAL16-NEXT:    s_set_pc_i64 s[30:31]
+  %x = fptrunc <3 x float> %a to <3 x bfloat>
+  %y = bitcast <3 x bfloat> %x to <3 x i16>
+  ret <3 x i16> %y
+}
+
+define <4 x i16> @fptrunc_v4f32_to_v4bf16_bitcast(<4 x float> %a) {
+; GFX-942-LABEL: fptrunc_v4f32_to_v4bf16_bitcast:
+; GFX-942:       ; %bb.0:
+; GFX-942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-942-NEXT:    v_bfe_u32 v4, v2, 16, 1
+; GFX-942-NEXT:    s_movk_i32 s0, 0x7fff
+; GFX-942-NEXT:    v_add3_u32 v4, v4, v2, s0
+; GFX-942-NEXT:    v_or_b32_e32 v5, 0x400000, v2
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v2, v2
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v2, v4, v5, vcc
+; GFX-942-NEXT:    v_bfe_u32 v4, v3, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v4, v4, v3, s0
+; GFX-942-NEXT:    v_or_b32_e32 v5, 0x400000, v3
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v3, v3
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v3, v4, v5, vcc
+; GFX-942-NEXT:    v_bfe_u32 v4, v0, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v4, v4, v0, s0
+; GFX-942-NEXT:    v_or_b32_e32 v5, 0x400000, v0
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v0, v0
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v0, v4, v5, vcc
+; GFX-942-NEXT:    v_bfe_u32 v4, v1, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v4, v4, v1, s0
+; GFX-942-NEXT:    v_or_b32_e32 v5, 0x400000, v1
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v1, v1
+; GFX-942-NEXT:    s_mov_b32 s0, 0x7060302
+; GFX-942-NEXT:    s_nop 0
+; GFX-942-NEXT:    v_cndmask_b32_e32 v1, v4, v5, vcc
+; GFX-942-NEXT:    v_perm_b32 v0, v1, v0, s0
+; GFX-942-NEXT:    v_perm_b32 v1, v3, v2, s0
+; GFX-942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX-950-LABEL: fptrunc_v4f32_to_v4bf16_bitcast:
+; GFX-950:       ; %bb.0:
+; GFX-950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v3
+; GFX-950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fptrunc_v4f32_to_v4bf16_bitcast:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v3
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %x = fptrunc <4 x float> %a to <4 x bfloat>
+  %y = bitcast <4 x bfloat> %x to <4 x i16>
+  ret <4 x i16> %y
+}
+
+define <8 x i16> @fptrunc_v8f32_to_v8bf16_bitcast(<8 x float> %a) {
+; GFX-942-LABEL: fptrunc_v8f32_to_v8bf16_bitcast:
+; GFX-942:       ; %bb.0:
+; GFX-942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-942-NEXT:    v_bfe_u32 v8, v6, 16, 1
+; GFX-942-NEXT:    s_movk_i32 s0, 0x7fff
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v6, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v6
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v6, v6
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v6, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v7, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v7, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v7
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v7, v7
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v7, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v4, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v4, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v4
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v4, v4
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v4, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v5, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v5, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v5
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v5, v5
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v5, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v2, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v2, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v2
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v2, v2
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v2, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v3, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v3, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v3
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v3, v3
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v3, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v0, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v0, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v0
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v0, v0
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v0, v8, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v8, v1, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v8, v8, v1, s0
+; GFX-942-NEXT:    v_or_b32_e32 v9, 0x400000, v1
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v1, v1
+; GFX-942-NEXT:    s_mov_b32 s0, 0x7060302
+; GFX-942-NEXT:    s_nop 0
+; GFX-942-NEXT:    v_cndmask_b32_e32 v1, v8, v9, vcc
+; GFX-942-NEXT:    v_perm_b32 v0, v1, v0, s0
+; GFX-942-NEXT:    v_perm_b32 v1, v3, v2, s0
+; GFX-942-NEXT:    v_perm_b32 v2, v5, v4, s0
+; GFX-942-NEXT:    v_perm_b32 v3, v7, v6, s0
+; GFX-942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX-950-LABEL: fptrunc_v8f32_to_v8bf16_bitcast:
+; GFX-950:       ; %bb.0:
+; GFX-950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v3
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v2, v4, v5
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v3, v6, v7
+; GFX-950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fptrunc_v8f32_to_v8bf16_bitcast:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v3
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v2, v4, v5
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v3, v6, v7
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %x = fptrunc <8 x float> %a to <8 x bfloat>
+  %y = bitcast <8 x bfloat> %x to <8 x i16>
+  ret <8 x i16> %y
+}
+
+define <16 x i16> @fptrunc_v16f32_to_v16bf16_bitcast(<16 x float> %a) {
+; GFX-942-LABEL: fptrunc_v16f32_to_v16bf16_bitcast:
+; GFX-942:       ; %bb.0:
+; GFX-942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-942-NEXT:    v_bfe_u32 v16, v14, 16, 1
+; GFX-942-NEXT:    s_movk_i32 s0, 0x7fff
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v14, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v14
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v14, v14
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v14, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v15, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v15, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v15
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v15, v15
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v15, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v12, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v12, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v12
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v12, v12
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v12, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v13, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v13, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v13
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v13, v13
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v13, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v10, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v10, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v10
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v10, v10
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v10, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v11, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v11, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v11
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v11, v11
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v11, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v8, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v8, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v8
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v8, v8
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v8, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v9, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v9, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v9
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v9, v9
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v9, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v6, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v6, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v6
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v6, v6
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v6, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v7, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v7, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v7
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v7, v7
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v7, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v4, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v4, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v4
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v4, v4
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v4, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v5, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v5, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v5
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v5, v5
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v5, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v2, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v2, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v2
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v2, v2
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v2, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v3, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v3, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v3
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v3, v3
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v3, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v0, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v0, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v0
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v0, v0
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v0, v16, v17, vcc
+; GFX-942-NEXT:    v_bfe_u32 v16, v1, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v16, v16, v1, s0
+; GFX-942-NEXT:    v_or_b32_e32 v17, 0x400000, v1
+; GFX-942-NEXT:    v_cmp_u_f32_e32 vcc, v1, v1
+; GFX-942-NEXT:    s_mov_b32 s0, 0x7060302
+; GFX-942-NEXT:    s_nop 0
+; GFX-942-NEXT:    v_cndmask_b32_e32 v1, v16, v17, vcc
+; GFX-942-NEXT:    v_perm_b32 v0, v1, v0, s0
+; GFX-942-NEXT:    v_perm_b32 v1, v3, v2, s0
+; GFX-942-NEXT:    v_perm_b32 v2, v5, v4, s0
+; GFX-942-NEXT:    v_perm_b32 v3, v7, v6, s0
+; GFX-942-NEXT:    v_perm_b32 v4, v9, v8, s0
+; GFX-942-NEXT:    v_perm_b32 v5, v11, v10, s0
+; GFX-942-NEXT:    v_perm_b32 v6, v13, v12, s0
+; GFX-942-NEXT:    v_perm_b32 v7, v15, v14, s0
+; GFX-942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX-950-LABEL: fptrunc_v16f32_to_v16bf16_bitcast:
+; GFX-950:       ; %bb.0:
+; GFX-950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v3
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v2, v4, v5
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v3, v6, v7
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v4, v8, v9
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v5, v10, v11
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v6, v12, v13
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v7, v14, v15
+; GFX-950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fptrunc_v16f32_to_v16bf16_bitcast:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v3
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v2, v4, v5
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v3, v6, v7
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v4, v8, v9
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v5, v10, v11
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v6, v12, v13
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v7, v14, v15
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %x = fptrunc <16 x float> %a to <16 x bfloat>
+  %y = bitcast <16 x bfloat> %x to <16 x i16>
+  ret <16 x i16> %y
+}
+
+define <4 x i16> @fptrunc_v4f64_to_v4bf16_bitcast(<4 x double> %a) {
+; GFX-942-LABEL: fptrunc_v4f64_to_v4bf16_bitcast:
+; GFX-942:       ; %bb.0:
+; GFX-942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-942-NEXT:    v_cvt_f32_f64_e32 v10, v[4:5]
+; GFX-942-NEXT:    v_cvt_f64_f32_e32 v[8:9], v10
+; GFX-942-NEXT:    v_and_b32_e32 v11, 1, v10
+; GFX-942-NEXT:    v_cmp_gt_f64_e64 s[2:3], |v[4:5]|, |v[8:9]|
+; GFX-942-NEXT:    v_cmp_nlg_f64_e32 vcc, v[4:5], v[8:9]
+; GFX-942-NEXT:    v_cmp_eq_u32_e64 s[0:1], 1, v11
+; GFX-942-NEXT:    v_cndmask_b32_e64 v8, -1, 1, s[2:3]
+; GFX-942-NEXT:    v_add_u32_e32 v8, v10, v8
+; GFX-942-NEXT:    s_or_b64 vcc, vcc, s[0:1]
+; GFX-942-NEXT:    v_cndmask_b32_e32 v8, v8, v10, vcc
+; GFX-942-NEXT:    v_bfe_u32 v9, v8, 16, 1
+; GFX-942-NEXT:    s_movk_i32 s4, 0x7fff
+; GFX-942-NEXT:    v_add3_u32 v9, v9, v8, s4
+; GFX-942-NEXT:    v_or_b32_e32 v8, 0x400000, v8
+; GFX-942-NEXT:    v_cmp_u_f64_e32 vcc, v[4:5], v[4:5]
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v8, v9, v8, vcc
+; GFX-942-NEXT:    v_cvt_f32_f64_e32 v9, v[6:7]
+; GFX-942-NEXT:    v_cvt_f64_f32_e32 v[4:5], v9
+; GFX-942-NEXT:    v_and_b32_e32 v10, 1, v9
+; GFX-942-NEXT:    v_cmp_gt_f64_e64 s[2:3], |v[6:7]|, |v[4:5]|
+; GFX-942-NEXT:    v_cmp_nlg_f64_e32 vcc, v[6:7], v[4:5]
+; GFX-942-NEXT:    v_cmp_eq_u32_e64 s[0:1], 1, v10
+; GFX-942-NEXT:    v_cndmask_b32_e64 v4, -1, 1, s[2:3]
+; GFX-942-NEXT:    v_add_u32_e32 v4, v9, v4
+; GFX-942-NEXT:    s_or_b64 vcc, vcc, s[0:1]
+; GFX-942-NEXT:    v_cndmask_b32_e32 v4, v4, v9, vcc
+; GFX-942-NEXT:    v_bfe_u32 v5, v4, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v5, v5, v4, s4
+; GFX-942-NEXT:    v_or_b32_e32 v4, 0x400000, v4
+; GFX-942-NEXT:    v_cmp_u_f64_e32 vcc, v[6:7], v[6:7]
+; GFX-942-NEXT:    v_cvt_f32_f64_e32 v7, v[0:1]
+; GFX-942-NEXT:    v_and_b32_e32 v9, 1, v7
+; GFX-942-NEXT:    v_cndmask_b32_e32 v6, v5, v4, vcc
+; GFX-942-NEXT:    v_cvt_f64_f32_e32 v[4:5], v7
+; GFX-942-NEXT:    v_cmp_gt_f64_e64 s[2:3], |v[0:1]|, |v[4:5]|
+; GFX-942-NEXT:    v_cmp_nlg_f64_e32 vcc, v[0:1], v[4:5]
+; GFX-942-NEXT:    v_cmp_eq_u32_e64 s[0:1], 1, v9
+; GFX-942-NEXT:    v_cndmask_b32_e64 v4, -1, 1, s[2:3]
+; GFX-942-NEXT:    v_add_u32_e32 v4, v7, v4
+; GFX-942-NEXT:    s_or_b64 vcc, vcc, s[0:1]
+; GFX-942-NEXT:    v_cndmask_b32_e32 v4, v4, v7, vcc
+; GFX-942-NEXT:    v_bfe_u32 v5, v4, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v5, v5, v4, s4
+; GFX-942-NEXT:    v_or_b32_e32 v4, 0x400000, v4
+; GFX-942-NEXT:    v_cmp_u_f64_e32 vcc, v[0:1], v[0:1]
+; GFX-942-NEXT:    s_nop 1
+; GFX-942-NEXT:    v_cndmask_b32_e32 v4, v5, v4, vcc
+; GFX-942-NEXT:    v_cvt_f32_f64_e32 v5, v[2:3]
+; GFX-942-NEXT:    v_cvt_f64_f32_e32 v[0:1], v5
+; GFX-942-NEXT:    v_and_b32_e32 v7, 1, v5
+; GFX-942-NEXT:    v_cmp_gt_f64_e64 s[2:3], |v[2:3]|, |v[0:1]|
+; GFX-942-NEXT:    v_cmp_nlg_f64_e32 vcc, v[2:3], v[0:1]
+; GFX-942-NEXT:    v_cmp_eq_u32_e64 s[0:1], 1, v7
+; GFX-942-NEXT:    v_cndmask_b32_e64 v0, -1, 1, s[2:3]
+; GFX-942-NEXT:    v_add_u32_e32 v0, v5, v0
+; GFX-942-NEXT:    s_or_b64 vcc, vcc, s[0:1]
+; GFX-942-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc
+; GFX-942-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX-942-NEXT:    v_add3_u32 v1, v1, v0, s4
+; GFX-942-NEXT:    v_or_b32_e32 v0, 0x400000, v0
+; GFX-942-NEXT:    v_cmp_u_f64_e32 vcc, v[2:3], v[2:3]
+; GFX-942-NEXT:    s_mov_b32 s0, 0x7060302
+; GFX-942-NEXT:    s_nop 0
+; GFX-942-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc
+; GFX-942-NEXT:    v_perm_b32 v0, v0, v4, s0
+; GFX-942-NEXT:    v_perm_b32 v1, v6, v8, s0
+; GFX-942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX-950-LABEL: fptrunc_v4f64_to_v4bf16_bitcast:
+; GFX-950:       ; %bb.0:
+; GFX-950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX-950-NEXT:    v_cvt_f32_f64_e32 v10, v[2:3]
+; GFX-950-NEXT:    v_and_b32_e32 v8, 1, v10
+; GFX-950-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v8
+; GFX-950-NEXT:    v_cvt_f64_f32_e32 v[8:9], v10
+; GFX-950-NEXT:    v_cmp_gt_f64_e64 s[2:3], |v[2:3]|, |v[8:9]|
+; GFX-950-NEXT:    v_cmp_nlg_f64_e64 s[0:1], v[2:3], v[8:9]
+; GFX-950-NEXT:    v_cvt_f32_f64_e32 v11, v[0:1]
+; GFX-950-NEXT:    v_cndmask_b32_e64 v2, -1, 1, s[2:3]
+; GFX-950-NEXT:    v_add_u32_e32 v2, v10, v2
+; GFX-950-NEXT:    s_or_b64 vcc, vcc, s[0:1]
+; GFX-950-NEXT:    v_cndmask_b32_e32 v8, v2, v10, vcc
+; GFX-950-NEXT:    v_cvt_f64_f32_e32 v[2:3], v11
+; GFX-950-NEXT:    v_and_b32_e32 v12, 1, v11
+; GFX-950-NEXT:    v_cmp_gt_f64_e64 s[2:3], |v[0:1]|, |v[2:3]|
+; GFX-950-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v12
+; GFX-950-NEXT:    v_cmp_nlg_f64_e64 s[0:1], v[0:1], v[2:3]
+; GFX-950-NEXT:    v_cndmask_b32_e64 v0, -1, 1, s[2:3]
+; GFX-950-NEXT:    v_cvt_f32_f64_e32 v1, v[6:7]
+; GFX-950-NEXT:    v_add_u32_e32 v0, v11, v0
+; GFX-950-NEXT:    s_or_b64 vcc, vcc, s[0:1]
+; GFX-950-NEXT:    v_and_b32_e32 v2, 1, v1
+; GFX-950-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc
+; GFX-950-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v2
+; GFX-950-NEXT:    v_cvt_f64_f32_e32 v[2:3], v1
+; GFX-950-NEXT:    v_cmp_gt_f64_e64 s[2:3], |v[6:7]|, |v[2:3]|
+; GFX-950-NEXT:    v_cmp_nlg_f64_e64 s[0:1], v[6:7], v[2:3]
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v8
+; GFX-950-NEXT:    v_cndmask_b32_e64 v2, -1, 1, s[2:3]
+; GFX-950-NEXT:    v_cvt_f32_f64_e32 v8, v[4:5]
+; GFX-950-NEXT:    v_add_u32_e32 v2, v1, v2
+; GFX-950-NEXT:    s_or_b64 vcc, vcc, s[0:1]
+; GFX-950-NEXT:    v_cndmask_b32_e32 v1, v2, v1, vcc
+; GFX-950-NEXT:    v_cvt_f64_f32_e32 v[2:3], v8
+; GFX-950-NEXT:    v_and_b32_e32 v9, 1, v8
+; GFX-950-NEXT:    v_cmp_gt_f64_e64 s[2:3], |v[4:5]|, |v[2:3]|
+; GFX-950-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v9
+; GFX-950-NEXT:    v_cmp_nlg_f64_e64 s[0:1], v[4:5], v[2:3]
+; GFX-950-NEXT:    v_cndmask_b32_e64 v2, -1, 1, s[2:3]
+; GFX-950-NEXT:    v_add_u32_e32 v2, v8, v2
+; GFX-950-NEXT:    s_or_b64 vcc, vcc, s[0:1]
+; GFX-950-NEXT:    v_cndmask_b32_e32 v2, v2, v8, vcc
+; GFX-950-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v1
+; GFX-950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fptrunc_v4f64_to_v4bf16_bitcast:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_cvt_f32_f64_e32 v16, v[2:3]
+; GFX1250-NEXT:    v_cvt_f32_f64_e32 v17, v[0:1]
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[8:9], v16
+; GFX1250-NEXT:    v_cvt_f32_f64_e32 v18, v[6:7]
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[10:11], v17
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
+; GFX1250-NEXT:    v_cmp_gt_f64_e64 s6, |v[2:3]|, |v[8:9]|
+; GFX1250-NEXT:    v_cvt_f32_f64_e32 v19, v[4:5]
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[12:13], v18
+; GFX1250-NEXT:    v_cmp_nlg_f64_e32 vcc_lo, v[2:3], v[8:9]
+; GFX1250-NEXT:    v_cndmask_b32_e64 v2, -1, 1, s6
+; GFX1250-NEXT:    v_cmp_gt_f64_e64 s6, |v[0:1]|, |v[10:11]|
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[14:15], v19
+; GFX1250-NEXT:    v_cmp_nlg_f64_e64 s0, v[0:1], v[10:11]
+; GFX1250-NEXT:    v_cndmask_b32_e64 v0, -1, 1, s6
+; GFX1250-NEXT:    v_cmp_gt_f64_e64 s6, |v[6:7]|, |v[12:13]|
+; GFX1250-NEXT:    v_cmp_nlg_f64_e64 s1, v[6:7], v[12:13]
+; GFX1250-NEXT:    v_cndmask_b32_e64 v1, -1, 1, s6
+; GFX1250-NEXT:    v_cmp_gt_f64_e64 s6, |v[4:5]|, |v[14:15]|
+; GFX1250-NEXT:    v_cmp_nlg_f64_e64 s2, v[4:5], v[14:15]
+; GFX1250-NEXT:    v_dual_add_nc_u32 v2, v16, v2 :: v_dual_bitop2_b32 v20, 1, v16 bitop3:0x40
+; GFX1250-NEXT:    v_dual_add_nc_u32 v0, v17, v0 :: v_dual_bitop2_b32 v21, 1, v17 bitop3:0x40
+; GFX1250-NEXT:    v_dual_add_nc_u32 v1, v18, v1 :: v_dual_bitop2_b32 v22, 1, v18 bitop3:0x40
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-NEXT:    v_cmp_ne_u32_e64 s3, 0, v20
+; GFX1250-NEXT:    v_cmp_ne_u32_e64 s4, 0, v21
+; GFX1250-NEXT:    v_cndmask_b32_e64 v3, -1, 1, s6
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-NEXT:    v_cmp_ne_u32_e64 s5, 0, v22
+; GFX1250-NEXT:    s_or_b32 vcc_lo, s3, vcc_lo
+; GFX1250-NEXT:    v_dual_cndmask_b32 v2, v2, v16, vcc_lo :: v_dual_bitop2_b32 v23, 1, v19 bitop3:0x40
+; GFX1250-NEXT:    s_or_b32 vcc_lo, s4, s0
+; GFX1250-NEXT:    v_dual_cndmask_b32 v0, v0, v17 :: v_dual_add_nc_u32 v3, v19, v3
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX1250-NEXT:    v_cmp_ne_u32_e64 s6, 0, v23
+; GFX1250-NEXT:    s_or_b32 vcc_lo, s5, s1
+; GFX1250-NEXT:    v_cndmask_b32_e32 v1, v1, v18, vcc_lo
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v2
+; GFX1250-NEXT:    s_or_b32 vcc_lo, s6, s2
+; GFX1250-NEXT:    v_cndmask_b32_e32 v3, v3, v19, vcc_lo
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v1, v3, v1
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %x = fptrunc <4 x double> %a to <4 x bfloat>
+  %y = bitcast <4 x bfloat> %x to <4 x i16>
+  ret <4 x i16> %y
+}
+
 declare float @llvm.fabs.f32(float)
 declare double @llvm.fabs.f64(double)
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; GFX1250-FAKE16: {{.*}}
-; GFX1250-REAL16: {{.*}}
