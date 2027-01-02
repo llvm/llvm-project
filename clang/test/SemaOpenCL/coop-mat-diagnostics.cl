@@ -207,6 +207,9 @@ void test_coop_mat_init_invalid(void) {
   a = coop_mat_init(value, 0.0f); // expected-error {{argument must be a valid cooperative matrix}}
   MatB_t b;
   a = coop_mat_init(b, 0.0f); // expected-error-re {{assigning to {{.*}} from incompatible type}}
+  a = coop_mat_init(a, b); // expected-error {{incompatible cooperative matrix types}}
+  MatB8x16_t b8x16;
+  b = coop_mat_init(b, b8x16); // expected-error {{incompatible cooperative matrix types}}
 }
 
 // Test of coop_mat_length.
