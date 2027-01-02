@@ -106,7 +106,13 @@ public:
   void relocateNoSym(uint8_t *loc, RelType type, uint64_t val) const {
     relocate(loc, Relocation{R_NONE, type, 0, 0, nullptr}, val);
   }
+  // Apply the relocations of an SHF_ALLOC section. Every implementation must
+  // skip relocations whose expr is R_NONE: a pass that runs after scanning
+  // (such as a relaxation) may cancel a relocation by setting its expr to
+  // R_NONE, and getRelocTargetVA cannot compute a value for it.
   virtual void relocateAlloc(InputSection &sec, uint8_t *buf) const;
+  // The variant of relocateAlloc for an EhInputSection (.eh_frame). It shares
+  // the default relocateAlloc implementation, so the same rule applies.
   void relocateEh(EhInputSection &sec, uint8_t *buf) const;
 
   // Do a linker relaxation pass and return true if we changed something.
