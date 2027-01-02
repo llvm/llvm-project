@@ -1529,6 +1529,26 @@ void Sema::ActOnExitFunctionPrototypeParams(Scope *S,
 }
 
 void Sema::ActOnReenterFunctionContext(Scope* S, Decl *D) {
+  if (auto *MD = dyn_cast<ObjCMethodDecl>(D)) {
+    assert(CurContext == MD->getLexicalParent() &&
+           "The next DeclContext should be lexically contained in the current "
+           "one.");
+    CurContext = MD;
+    S->setEntity(CurContext);
+
+    // Note: For methods declared in an @protocol, createImplicitParams gives
+    // 'self' type 'id' (not 'id<Proto>'), so protocol property dot-syntax
+    // ('self.prop') cannot resolve in attribute expressions; '[self prop]'
+    // still works via the global method pool.
+    if (ImplicitParamDecl *Self = MD->getSelfDecl())
+      PushOnScopeChains(Self, S, /*AddToContext=*/false);
+    if (ImplicitParamDecl *Cmd = MD->getCmdDecl())
+      PushOnScopeChains(Cmd, S, /*AddToContext=*/false);
+
+    ActOnReenterFunctionPrototypeParams(S, MD->parameters());
+    return;
+  }
+
   // We assume that the caller has already called
   // ActOnReenterTemplateScope so getTemplatedDecl() works.
   FunctionDecl *FD = D->getAsFunction();

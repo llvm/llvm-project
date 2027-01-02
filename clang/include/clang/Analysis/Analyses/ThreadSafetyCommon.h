@@ -56,6 +56,8 @@ class DeclRefExpr;
 class DeclStmt;
 class Expr;
 class MemberExpr;
+class ObjCInterfaceDecl;
+class ObjCIvarRefExpr;
 class Stmt;
 class UnaryOperator;
 
@@ -418,6 +420,10 @@ public:
     LookupLocalVarExpr = std::move(F);
   }
 
+  void setCurrentSelfDecl(const ImplicitParamDecl *Self) {
+    CurrentSelfDecl = Self;
+  }
+
 private:
   // We implement the CFGVisitor API
   friend class CFGWalker;
@@ -427,6 +433,8 @@ private:
   til::SExpr *translateCXXThisExpr(const CXXThisExpr *TE, CallingContext *Ctx);
   til::SExpr *translateFieldOwner(const RecordDecl *Owner, CallingContext *Ctx,
                                   bool &Found);
+  til::SExpr *translateObjCIvarOwner(const ObjCInterfaceDecl *Owner,
+                                     CallingContext *Ctx, bool &Found);
   til::Project *translateProject(til::SExpr *BE, const ValueDecl *D);
   til::SExpr *translateMemberExpr(const MemberExpr *ME, CallingContext *Ctx);
   til::SExpr *translateObjCIVarRefExpr(const ObjCIvarRefExpr *IVRE,
@@ -520,6 +528,9 @@ private:
 
   // Variable to use for 'this'.  May be null.
   til::Variable *SelfVar = nullptr;
+
+  // Implicit 'self' parameter for the current Objective-C method. May be null.
+  const ImplicitParamDecl *CurrentSelfDecl = nullptr;
 
   til::SCFG *Scfg = nullptr;
 

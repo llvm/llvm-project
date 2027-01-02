@@ -4972,8 +4972,9 @@ DeclResult SemaObjC::LookupIvarInObjCMethod(LookupResult &Lookup, Scope *S,
   else if (IsClassMethod)
     LookForIvars = false;
   else
-    LookForIvars = (Lookup.isSingleResult() &&
-                    Lookup.getFoundDecl()->isDefinedOutsideFunctionOrMethod());
+    LookForIvars =
+        (Lookup.isSingleResult() && !isa<ParmVarDecl>(Lookup.getFoundDecl()) &&
+         Lookup.getFoundDecl()->isDefinedOutsideFunctionOrMethod());
   ObjCInterfaceDecl *IFace = nullptr;
   if (LookForIvars) {
     IFace = CurMethod->getClassInterface();
@@ -5078,6 +5079,7 @@ ExprResult SemaObjC::BuildIvarRefExpr(Scope *S, SourceLocation Loc,
 
   ObjCMethodFamily MF = CurMethod->getMethodFamily();
   if (MF != OMF_init && MF != OMF_dealloc && MF != OMF_finalize &&
+      !(SemaRef.isAttrContext() && SemaRef.isUnevaluatedContext()) &&
       !IvarBacksCurrentMethodAccessor(IFace, CurMethod, IV))
     Diag(Loc, diag::warn_direct_ivar_access) << IV->getDeclName();
 

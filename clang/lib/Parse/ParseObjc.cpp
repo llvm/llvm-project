@@ -24,6 +24,7 @@
 #include "clang/Sema/SemaCodeCompletion.h"
 #include "clang/Sema/SemaObjC.h"
 #include "llvm/ADT/STLForwardCompat.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 
 using namespace clang;
@@ -563,6 +564,16 @@ void Parser::ParseObjCInterfaceDeclList(tok::ObjCKeywordKind contextKey,
   SmallVector<Decl *, 32> allMethods;
   SmallVector<DeclGroupPtrTy, 8> allTUVariables;
   tok::ObjCKeywordKind MethodImplKind = tok::objc_not_keyword;
+  // Unconditionally late-parse method attributes (including
+  // LateAttrParseExperimentalExt attributes such as thread-safety annotations,
+  // matching C++ member functions) so they can reference 'self', ivars,
+  // parameters, and properties/methods declared later in the container.
+  LateParsedAttrList LateMethodAttrs(/*PSoon=*/true);
+  auto CleanupLateMethodAttrs = llvm::scope_exit([&] {
+    for (LateParsedAttribute *LA : LateMethodAttrs)
+      delete LA;
+    LateMethodAttrs.clear();
+  });
 
   SourceRange AtEnd;
 
@@ -570,7 +581,7 @@ void Parser::ParseObjCInterfaceDeclList(tok::ObjCKeywordKind contextKey,
     // If this is a method prototype, parse it.
     if (Tok.isOneOf(tok::minus, tok::plus)) {
       if (Decl *methodPrototype =
-          ParseObjCMethodPrototype(MethodImplKind, false))
+              ParseObjCMethodPrototype(MethodImplKind, false, &LateMethodAttrs))
         allMethods.push_back(methodPrototype);
       // Consume the ';' here, since ParseObjCMethodPrototype() is re-used for
       // method definitions.
@@ -584,9 +595,7 @@ void Parser::ParseObjCInterfaceDeclList(tok::ObjCKeywordKind contextKey,
     }
     if (Tok.is(tok::l_paren)) {
       Diag(Tok, diag::err_expected_minus_or_plus);
-      ParseObjCMethodDecl(Tok.getLocation(),
-                          tok::minus,
-                          MethodImplKind, false);
+      ParseObjCMethodDecl(Tok.getLocation(), tok::minus, MethodImplKind, false);
       continue;
     }
     // Ignore excess semicolons.
@@ -766,6 +775,12 @@ void Parser::ParseObjCInterfaceDeclList(tok::ObjCKeywordKind contextKey,
   // Insert collected methods declarations into the @interface object.
   // This passes in an invalid SourceLocation for AtEndLoc when EOF is hit.
   Actions.ObjC().ActOnAtEnd(getCurScope(), AtEnd, allMethods, allTUVariables);
+
+  if (!LateMethodAttrs.empty() && CDecl) {
+    Sema::ContextRAII SavedContext(Actions, cast<DeclContext>(CDecl));
+    ParseLexedAttributeList(LateMethodAttrs, /*D=*/nullptr, /*EnterScope=*/true,
+                            /*OnDefinition=*/false);
+  }
 }
 
 /// Diagnose redundant or conflicting nullability information.
@@ -924,13 +939,14 @@ void Parser::ParseObjCPropertyAttribute(ObjCDeclSpec &DS) {
 }
 
 Decl *Parser::ParseObjCMethodPrototype(tok::ObjCKeywordKind MethodImplKind,
-                                       bool MethodDefinition) {
+                                       bool MethodDefinition,
+                                       LateParsedAttrList *LateAttrs) {
   assert(Tok.isOneOf(tok::minus, tok::plus) && "expected +/-");
 
   tok::TokenKind methodType = Tok.getKind();
   SourceLocation mLoc = ConsumeToken();
   Decl *MDecl = ParseObjCMethodDecl(mLoc, methodType, MethodImplKind,
-                                    MethodDefinition);
+                                    MethodDefinition, LateAttrs);
   // Since this rule is used for both method declarations and definitions,
   // the caller is (optionally) responsible for consuming the ';'.
   return MDecl;
@@ -1094,9 +1110,10 @@ static void takeDeclAttributes(ParsedAttributes &attrs,
     takeDeclAttributesAppend(attrs, D.getTypeObject(i).getAttrs());
 }
 
-ParsedType Parser::ParseObjCTypeName(ObjCDeclSpec &DS,
-                                     DeclaratorContext context,
-                                     ParsedAttributes *paramAttrs) {
+ParsedType
+Parser::ParseObjCTypeName(ObjCDeclSpec &DS, DeclaratorContext context,
+                          ParsedAttributes *paramAttrs,
+                          SmallVectorImpl<ParmVarDecl *> *ParamProtoParams) {
   assert(context == DeclaratorContext::ObjCParameter ||
          context == DeclaratorContext::ObjCResult);
   assert((paramAttrs != nullptr) ==
@@ -1141,8 +1158,24 @@ ParsedType Parser::ParseObjCTypeName(ObjCDeclSpec &DS,
 
       // If we're parsing a parameter, steal all the decl attributes
       // and add them to the decl spec.
-      if (context == DeclaratorContext::ObjCParameter)
+      if (context == DeclaratorContext::ObjCParameter) {
         takeDeclAttributes(*paramAttrs, declarator);
+        if (ParamProtoParams) {
+          for (unsigned I = 0, E = declarator.getNumTypeObjects(); I != E;
+               ++I) {
+            const DeclaratorChunk &Chunk = declarator.getTypeObject(I);
+            if (Chunk.Kind != DeclaratorChunk::Function)
+              continue;
+            const DeclaratorChunk::FunctionTypeInfo &FTI = Chunk.Fun;
+            for (unsigned P = 0, NumParams = FTI.NumParams; P != NumParams; ++P)
+              if (auto *Param =
+                      dyn_cast_or_null<ParmVarDecl>(FTI.Params[P].Param);
+                  Param && Param->getIdentifier())
+                ParamProtoParams->push_back(Param);
+            break;
+          }
+        }
+      }
     }
   }
 
@@ -1160,10 +1193,10 @@ ParsedType Parser::ParseObjCTypeName(ObjCDeclSpec &DS,
   return Ty;
 }
 
-Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
-                                  tok::TokenKind mType,
+Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc, tok::TokenKind mType,
                                   tok::ObjCKeywordKind MethodImplKind,
-                                  bool MethodDefinition) {
+                                  bool MethodDefinition,
+                                  LateParsedAttrList *LateAttrs) {
   ParsingDeclRAIIObject PD(*this, ParsingDeclRAIIObject::NoParent);
 
   if (Tok.is(tok::code_completion)) {
@@ -1173,6 +1206,32 @@ Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
                                                         /*ReturnType=*/nullptr);
     return nullptr;
   }
+
+  // Match C++ member functions by unconditionally late-parsing method and
+  // parameter attributes so 'self', ivars, and all parameters are in scope.
+  LateParsedAttrList LocalLateAttrs(/*PSoon=*/true);
+  auto CleanupLocalLateAttrs = llvm::scope_exit([&] {
+    for (LateParsedAttribute *LA : LocalLateAttrs)
+      delete LA;
+    LocalLateAttrs.clear();
+  });
+  auto DispatchLateAttrs = [&](Decl *Result) {
+    if (LocalLateAttrs.empty())
+      return;
+    if (!Result)
+      return;
+    if (LateAttrs) {
+      for (LateParsedAttribute *LA : LocalLateAttrs) {
+        if (LA->Decls.empty())
+          LA->addDecl(Result);
+        LateAttrs->push_back(LA);
+      }
+      LocalLateAttrs.clear();
+    } else {
+      ParseLexedAttributeList(LocalLateAttrs, Result, /*EnterScope=*/true,
+                              /*OnDefinition=*/false);
+    }
+  };
 
   // Parse the return type if present.
   ParsedType ReturnType;
@@ -1184,7 +1243,7 @@ Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
   // If attributes exist before the method, parse them.
   ParsedAttributes methodAttrs(AttrFactory);
   MaybeParseAttributes(PAKM_CXX11 | (getLangOpts().ObjC ? PAKM_GNU : 0),
-                       methodAttrs);
+                       methodAttrs, &LocalLateAttrs);
 
   if (Tok.is(tok::code_completion)) {
     cutOffParsing();
@@ -1210,7 +1269,7 @@ Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
   if (Tok.isNot(tok::colon)) {
     // If attributes exist after the method, parse them.
     MaybeParseAttributes(PAKM_CXX11 | (getLangOpts().ObjC ? PAKM_GNU : 0),
-                         methodAttrs);
+                         methodAttrs, &LocalLateAttrs);
 
     Selector Sel = PP.getSelectorTable().getNullarySelector(SelIdent);
     Decl *Result = Actions.ObjC().ActOnMethodDeclaration(
@@ -1218,12 +1277,20 @@ Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
         selLoc, Sel, nullptr, CParamInfo.data(), CParamInfo.size(), methodAttrs,
         MethodImplKind, false, MethodDefinition);
     PD.complete(Result);
+    DispatchLateAttrs(Result);
     return Result;
   }
 
   SmallVector<const IdentifierInfo *, 12> KeyIdents;
   SmallVector<SourceLocation, 12> KeyLocs;
   SmallVector<SemaObjC::ObjCArgInfo, 12> ArgInfos;
+  SmallVector<SmallVector<LateParsedAttribute *, 2>, 12> ArgLateAttrs;
+  SmallVector<SmallVector<ParmVarDecl *, 4>, 12> ArgProtoParams;
+  auto CleanupArgLateAttrs = llvm::scope_exit([&] {
+    for (auto &Attrs : ArgLateAttrs)
+      for (LateParsedAttribute *LA : Attrs)
+        delete LA;
+  });
   ParseScope PrototypeScope(this, Scope::FunctionPrototypeScope |
                             Scope::FunctionDeclarationScope | Scope::DeclScope);
 
@@ -1231,6 +1298,13 @@ Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
   while (true) {
     ParsedAttributes paramAttrs(AttrFactory);
     SemaObjC::ObjCArgInfo ArgInfo;
+    LateParsedAttrList ParamLateAttrs(/*PSoon=*/true);
+    auto CleanupParamLateAttrs = llvm::scope_exit([&] {
+      for (LateParsedAttribute *LA : ParamLateAttrs)
+        delete LA;
+      ParamLateAttrs.clear();
+    });
+    SmallVector<ParmVarDecl *, 4> ProtoParams;
 
     // Each iteration parses a single keyword argument.
     if (ExpectAndConsume(tok::colon))
@@ -1238,13 +1312,14 @@ Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
 
     ArgInfo.Type = nullptr;
     if (Tok.is(tok::l_paren)) // Parse the argument type if present.
-      ArgInfo.Type = ParseObjCTypeName(
-          ArgInfo.DeclSpec, DeclaratorContext::ObjCParameter, &paramAttrs);
+      ArgInfo.Type =
+          ParseObjCTypeName(ArgInfo.DeclSpec, DeclaratorContext::ObjCParameter,
+                            &paramAttrs, &ProtoParams);
 
     // If attributes exist before the argument name, parse them.
     // Regardless, collect all the attributes we've parsed so far.
     MaybeParseAttributes(PAKM_CXX11 | (getLangOpts().ObjC ? PAKM_GNU : 0),
-                         paramAttrs);
+                         paramAttrs, &ParamLateAttrs);
     ArgInfo.ArgAttrs = paramAttrs;
 
     // Code completion for the next piece of the selector.
@@ -1265,6 +1340,9 @@ Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
     ConsumeToken(); // Eat the identifier.
 
     ArgInfos.push_back(ArgInfo);
+    ArgLateAttrs.emplace_back(ParamLateAttrs.begin(), ParamLateAttrs.end());
+    ParamLateAttrs.clear();
+    ArgProtoParams.push_back(std::move(ProtoParams));
     KeyIdents.push_back(SelIdent);
     KeyLocs.push_back(selLoc);
 
@@ -1329,16 +1407,26 @@ Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
   // instance, if a method declares a parameter called "id", that parameter must
   // not shadow the "id" type.)
   SmallVector<ParmVarDecl *, 12> ObjCParamInfo;
-  for (auto &ArgInfo : ArgInfos) {
+  for (size_t I = 0, E = ArgInfos.size(); I != E; ++I) {
     ParmVarDecl *Param = Actions.ObjC().ActOnMethodParmDeclaration(
-        getCurScope(), ArgInfo, ObjCParamInfo.size(), MethodDefinition);
+        getCurScope(), ArgInfos[I], ObjCParamInfo.size(), MethodDefinition);
     ObjCParamInfo.push_back(Param);
+    if (Param) {
+      for (LateParsedAttribute *LA : ArgLateAttrs[I]) {
+        LA->addDecl(Param);
+        if (isAttributeArgsParsedInFunctionScope(LA->AttrName))
+          LA->ProtoParams.append(ArgProtoParams[I].begin(),
+                                 ArgProtoParams[I].end());
+        LocalLateAttrs.push_back(LA);
+      }
+      ArgLateAttrs[I].clear();
+    }
   }
 
   // FIXME: Add support for optional parameter list...
   // If attributes exist after the method, parse them.
   MaybeParseAttributes(PAKM_CXX11 | (getLangOpts().ObjC ? PAKM_GNU : 0),
-                       methodAttrs);
+                       methodAttrs, &LocalLateAttrs);
 
   if (KeyIdents.size() == 0)
     return nullptr;
@@ -1351,6 +1439,8 @@ Decl *Parser::ParseObjCMethodDecl(SourceLocation mLoc,
       methodAttrs, MethodImplKind, isVariadic, MethodDefinition);
 
   PD.complete(Result);
+  PrototypeScope.Exit();
+  DispatchLateAttrs(Result);
   return Result;
 }
 
@@ -1702,8 +1792,30 @@ void Parser::ParseObjCClassInstanceVariables(ObjCContainerDecl *interfaceDecl,
   SmallVector<Decl *, 32> AllIvarDecls;
 
   ParseScope ClassScope(this, Scope::DeclScope | Scope::ClassScope);
+  LateParsedAttrList LateFieldAttrs(/*PSoon=*/true,
+                                    /*LateAttrParseExperimentalExtOnly=*/true);
+  auto CleanupLateFieldAttrs = llvm::scope_exit([&] {
+    for (LateParsedAttribute *LA : LateFieldAttrs)
+      delete LA;
+    LateFieldAttrs.clear();
+  });
 
   BalancedDelimiterTracker T(*this, tok::l_brace);
+  auto FinishIvars = [&](bool RBraceMissing) {
+    HelperActionsForIvarDeclarations(interfaceDecl, atLoc, T, AllIvarDecls,
+                                     RBraceMissing);
+    if (!LateFieldAttrs.empty()) {
+      llvm::erase_if(LateFieldAttrs, [](LateParsedAttribute *LA) {
+        if (!LA->Decls.empty())
+          return false;
+        delete LA;
+        return true;
+      });
+      if (!LateFieldAttrs.empty())
+        ParseLexedAttributeList(LateFieldAttrs, /*D=*/nullptr,
+                                /*EnterScope=*/false, /*OnDefinition=*/false);
+    }
+  };
   T.consumeOpen();
   // While we still have something to read, read the instance variables.
   while (Tok.isNot(tok::r_brace) && !isEofOrEom()) {
@@ -1738,8 +1850,7 @@ void Parser::ParseObjCClassInstanceVariables(ObjCContainerDecl *interfaceDecl,
         Tok.setKind(tok::at);
         Tok.setLength(1);
         PP.EnterToken(Tok, /*IsReinject*/true);
-        HelperActionsForIvarDeclarations(interfaceDecl, atLoc,
-                                         T, AllIvarDecls, true);
+        FinishIvars(/*RBraceMissing=*/true);
         return;
 
       default:
@@ -1780,7 +1891,7 @@ void Parser::ParseObjCClassInstanceVariables(ObjCContainerDecl *interfaceDecl,
 
     // Parse all the comma separated declarators.
     ParsingDeclSpec DS(*this);
-    ParseStructDeclaration(DS, ObjCIvarCallback);
+    ParseStructDeclaration(DS, ObjCIvarCallback, &LateFieldAttrs);
 
     if (Tok.is(tok::semi)) {
       ConsumeToken();
@@ -1790,8 +1901,7 @@ void Parser::ParseObjCClassInstanceVariables(ObjCContainerDecl *interfaceDecl,
       SkipUntil(tok::r_brace, StopAtSemi | StopBeforeMatch);
     }
   }
-  HelperActionsForIvarDeclarations(interfaceDecl, atLoc,
-                                   T, AllIvarDecls, false);
+  FinishIvars(/*RBraceMissing=*/false);
 }
 
 Parser::DeclGroupPtrTy
@@ -2036,12 +2146,16 @@ Parser::ObjCImplParsingDataRAII::~ObjCImplParsingDataRAII() {
     }
   }
   assert(LateParsedObjCMethods.empty());
+  assert(LateParsedObjCMethodAttrs.empty());
 }
 
 void Parser::ObjCImplParsingDataRAII::finish(SourceRange AtEnd) {
   assert(!Finished);
   P.Actions.ObjC().DefaultSynthesizeProperties(P.getCurScope(), Dcl,
                                                AtEnd.getBegin());
+  if (!LateParsedObjCMethodAttrs.empty())
+    P.ParseLexedAttributeList(LateParsedObjCMethodAttrs, /*D=*/nullptr,
+                              /*EnterScope=*/true, /*OnDefinition=*/false);
   for (size_t i = 0; i < LateParsedObjCMethods.size(); ++i)
     P.ParseLexedObjCMethodDefs(*LateParsedObjCMethods[i],
                                true/*Methods*/);
@@ -2435,7 +2549,10 @@ void Parser::StashAwayMethodOrFunctionBodyTokens(Decl *MDecl) {
 }
 
 Decl *Parser::ParseObjCMethodDefinition() {
-  Decl *MDecl = ParseObjCMethodPrototype();
+  Decl *MDecl = ParseObjCMethodPrototype(
+      tok::objc_not_keyword, /*MethodDefinition=*/true,
+      CurParsedObjCImpl ? &CurParsedObjCImpl->LateParsedObjCMethodAttrs
+                        : nullptr);
 
   PrettyDeclStackTraceEntry CrashInfo(Actions.Context, MDecl, Tok.getLocation(),
                                       "parsing Objective-C method");

@@ -767,11 +767,16 @@ void Parser::ParseLexedAttribute(LateParsedAttribute &LPA, bool EnterScope,
     // An attribute on a parameter of a function is parsed in the function's
     // scope, where 'this' is that of the function.
     Decl *ScopeD = D;
-    if (auto *PVD = dyn_cast<ParmVarDecl>(D); PVD && LPA.Decls.size() == 1)
+    if (auto *PVD = dyn_cast<ParmVarDecl>(D); PVD && LPA.Decls.size() == 1) {
       if (auto *FD = dyn_cast<FunctionDecl>(PVD->getDeclContext()))
         ScopeD = FD;
-    bool HasFuncScope = EnterScope && LPA.Decls.size() == 1 &&
-                        ScopeD->isFunctionOrFunctionTemplate();
+      else if (auto *MD = dyn_cast<ObjCMethodDecl>(PVD->getDeclContext()))
+        ScopeD = MD;
+    }
+    bool IsObjCMethod = isa<ObjCMethodDecl>(ScopeD);
+    bool HasFuncScope =
+        EnterScope && LPA.Decls.size() == 1 &&
+        (ScopeD->isFunctionOrFunctionTemplate() || IsObjCMethod);
     bool IsCPlusPlus = getLangOpts().CPlusPlus;
 
     NamedDecl *ND = dyn_cast<NamedDecl>(D);
@@ -788,8 +793,9 @@ void Parser::ParseLexedAttribute(LateParsedAttribute &LPA, bool EnterScope,
 
     // If the Decl is on a function, add function parameters to the scope.
     if (HasFuncScope) {
-      InDeclScope.Scopes.Enter(Scope::FnScope | Scope::DeclScope |
-                               Scope::CompoundStmtScope);
+      InDeclScope.Scopes.Enter(
+          (IsObjCMethod ? Scope::ObjCMethodScope : Scope::NoScope) |
+          Scope::FnScope | Scope::DeclScope | Scope::CompoundStmtScope);
       Actions.ActOnReenterFunctionContext(Actions.CurScope, ScopeD);
     }
 
