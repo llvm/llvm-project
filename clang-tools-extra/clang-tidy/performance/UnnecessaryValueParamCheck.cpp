@@ -12,6 +12,7 @@
 #include "../utils/Matchers.h"
 #include "../utils/OptionsUtils.h"
 #include "../utils/TypeTraits.h"
+#include "clang/AST/DeclCXX.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Lex/Lexer.h"
 #include "clang/Lex/Preprocessor.h"
@@ -37,6 +38,59 @@ static bool hasLoopStmtAncestor(const DeclRefExpr &DeclRef, const Decl &Decl,
                                                  whileStmt(), doStmt())))))))),
       Decl, Context);
   return Matches.empty();
+}
+
+template <typename Range, typename Predicate>
+static bool hasUsableMove(Range Methods, Predicate IsMove) {
+  const CXXMethodDecl *Unqualified = nullptr;
+  const CXXMethodDecl *Qualified = nullptr;
+  for (const auto *Method : Methods) {
+    if (!IsMove(Method) || Method->isIneligibleOrNotSelected())
+      continue;
+    // Defaulted moves defined as deleted do not participate in overload
+    // resolution. Explicitly deleted moves do.
+    if (Method->isDefaulted() && Method->isDeleted())
+      continue;
+
+    // Prefer T&& to const T&& for a non-const rvalue. If there are several
+    // candidates in the same group, conservatively respect explicit deletion.
+    const QualType Param = Method->getNonObjectParameter(0)->getType();
+    auto &Candidate =
+        Param->getPointeeType().hasQualifiers() ? Qualified : Unqualified;
+    if (!Candidate || Method->isDeleted())
+      Candidate = Method;
+  }
+  const auto *Move = Unqualified ? Unqualified : Qualified;
+  return Move && !Move->isDeleted() && !Move->isTrivial();
+}
+
+static bool canMove(const DeclRefExpr &Ref, const FunctionDecl &Function,
+                    ASTContext &Context) {
+  const auto *Copy =
+      utils::decl_ref_expr::getCopyOperation(Ref, Function, Context);
+  if (!Copy)
+    return false;
+
+  // A derived-to-base copy uses the base class's special members.
+  const auto *Record = Copy->getParent();
+  const QualType Type = Context.getCanonicalTagType(Record);
+
+  // A non-trivial move can be deleted, and a simple implicit move may not
+  // have been declared yet.
+  if (isa<CXXConstructorDecl>(Copy)) {
+    if (!utils::type_traits::hasNonTrivialMoveConstructor(Type))
+      return false;
+    return Record->hasSimpleMoveConstructor() ||
+           hasUsableMove(Record->ctors(), [](const auto *Ctor) {
+             return Ctor->isMoveConstructor();
+           });
+  }
+  if (!utils::type_traits::hasNonTrivialMoveAssignment(Type))
+    return false;
+  return Record->hasSimpleMoveAssignment() ||
+         hasUsableMove(Record->methods(), [](const auto *Method) {
+           return Method->isMoveAssignmentOperator();
+         });
 }
 
 UnnecessaryValueParamCheck::UnnecessaryValueParamCheck(
@@ -84,25 +138,15 @@ void UnnecessaryValueParamCheck::check(const MatchFinder::MatchResult &Result) {
   const bool IsConstQualified =
       Param->getType().getCanonicalType().isConstQualified();
 
-  // If the parameter is non-const, check if it has a move constructor and is
-  // only referenced once to copy-construct another object or whether it has a
-  // move assignment operator and is only referenced once when copy-assigned.
-  // In this case wrap DeclRefExpr with std::move() to avoid the unnecessary
-  // copy.
+  // Prefer moving a non-const parameter if its only use is a copy that
+  // can be replaced with a non-trivial move.
   if (!IsConstQualified) {
     const auto AllDeclRefExprs = utils::decl_ref_expr::allDeclRefExprs(
         *Param, *Function, *Result.Context);
     if (AllDeclRefExprs.size() == 1) {
-      const auto CanonicalType = Param->getType().getCanonicalType();
       const auto &DeclRefExpr = **AllDeclRefExprs.begin();
-
       if (!hasLoopStmtAncestor(DeclRefExpr, *Function, *Result.Context) &&
-          ((utils::type_traits::hasNonTrivialMoveConstructor(CanonicalType) &&
-            utils::decl_ref_expr::isCopyConstructorArgument(
-                DeclRefExpr, *Function, *Result.Context)) ||
-           (utils::type_traits::hasNonTrivialMoveAssignment(CanonicalType) &&
-            utils::decl_ref_expr::isCopyAssignmentArgument(
-                DeclRefExpr, *Function, *Result.Context)))) {
+          canMove(DeclRefExpr, *Function, *Result.Context)) {
         handleMoveFix(*Param, DeclRefExpr, *Result.Context);
         return;
       }

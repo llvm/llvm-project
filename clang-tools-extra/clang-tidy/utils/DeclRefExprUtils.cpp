@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "DeclRefExprUtils.h"
-#include "Matchers.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/ExprCXX.h"
@@ -391,32 +390,25 @@ SmallPtrSet<const DeclRefExpr *, 16> allDeclRefExprs(const ValueDecl &ValueDecl,
   return DeclRefs;
 }
 
-bool isCopyConstructorArgument(const DeclRefExpr &DeclRef, const Decl &Decl,
-                               ASTContext &Context) {
-  const auto UsedAsConstRefArg = forEachArgumentWithParam(
-      declRefExpr(equalsNode(&DeclRef)),
-      parmVarDecl(hasType(matchers::isReferenceToConst())));
-  const auto Matches = match(
-      decl(hasDescendant(
-          cxxConstructExpr(UsedAsConstRefArg, hasDeclaration(cxxConstructorDecl(
-                                                  isCopyConstructor())))
-              .bind("constructExpr"))),
-      Decl, Context);
-  return !Matches.empty();
-}
+const CXXMethodDecl *getCopyOperation(const DeclRefExpr &DeclRef,
+                                      const Decl &Decl, ASTContext &Context) {
+  const auto Arg = declRefExpr(equalsNode(&DeclRef));
+  const auto Construction = cxxConstructExpr(
+      hasArgument(0, Arg),
+      hasDeclaration(cxxConstructorDecl(isCopyConstructor()).bind("copy")));
+  const auto Assignment = cxxOperatorCallExpr(
+      hasArgument(1, Arg),
+      callee(cxxMethodDecl(isCopyAssignmentOperator()).bind("copy")));
+  const auto *Copy = selectFirst<CXXMethodDecl>(
+      "copy", match(decl(hasDescendant(expr(anyOf(Construction, Assignment)))),
+                    Decl, Context));
+  if (!Copy)
+    return nullptr;
 
-bool isCopyAssignmentArgument(const DeclRefExpr &DeclRef, const Decl &Decl,
-                              ASTContext &Context) {
-  const auto UsedAsConstRefArg = forEachArgumentWithParam(
-      declRefExpr(equalsNode(&DeclRef)),
-      parmVarDecl(hasType(matchers::isReferenceToConst())));
-  const auto Matches = match(
-      decl(hasDescendant(
-          cxxOperatorCallExpr(UsedAsConstRefArg, hasOverloadedOperatorName("="),
-                              callee(cxxMethodDecl(isCopyAssignmentOperator())))
-              .bind("operatorCallExpr"))),
-      Decl, Context);
-  return !Matches.empty();
+  const QualType Param = Copy->getNonObjectParameter(0)->getType();
+  return Param->isReferenceType() && Param->getPointeeType().isConstQualified()
+             ? Copy
+             : nullptr;
 }
 
 } // namespace clang::tidy::utils::decl_ref_expr

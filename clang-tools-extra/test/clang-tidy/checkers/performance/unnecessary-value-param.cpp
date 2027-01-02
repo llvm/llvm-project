@@ -291,6 +291,120 @@ void PositiveConstRefNotMoveAssignable(ExpensiveToCopyType A) {
   B = A;
 }
 
+struct DeletedMove : ExpensiveMovableType {
+  DeletedMove(const DeletedMove &) = default;
+  DeletedMove(DeletedMove &&) = delete;
+  DeletedMove &operator=(const DeletedMove &) = default;
+  DeletedMove &operator=(DeletedMove &&) = delete;
+};
+
+void CopyWithDeletedMove(DeletedMove A, DeletedMove B) {
+  // CHECK-MESSAGES: [[@LINE-1]]:38: warning: the parameter 'A' of type 'DeletedMove' is copied
+  // CHECK-MESSAGES: [[@LINE-2]]:53: warning: the parameter 'B' of type 'DeletedMove' is copied
+  // CHECK-FIXES: void CopyWithDeletedMove(const DeletedMove& A, const DeletedMove& B) {
+  auto C = A;
+  C = B;
+}
+
+// The base's move operations matter, not the derived class's.
+void CopyToMovableBase(DeletedMove A, DeletedMove B) {
+  ExpensiveMovableType C = A;
+  // CHECK-MESSAGES: [[@LINE-1]]:28: warning: parameter 'A' of type 'DeletedMove' is passed by value
+  // CHECK-FIXES: ExpensiveMovableType C = std::move(A);
+  C = B;
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: parameter 'B' of type 'DeletedMove' is passed by value
+  // CHECK-FIXES: C = std::move(B);
+}
+
+struct MovableDerived : DeletedMove {
+  MovableDerived(const MovableDerived &);
+  MovableDerived(MovableDerived &&);
+  MovableDerived &operator=(MovableDerived &&);
+};
+
+void CopyToImmovableBase(MovableDerived A, MovableDerived B) {
+  // CHECK-MESSAGES: [[@LINE-1]]:41: warning: the parameter 'A' of type 'MovableDerived' is copied
+  // CHECK-MESSAGES: [[@LINE-2]]:59: warning: the parameter 'B' of type 'MovableDerived' is copied
+  // CHECK-FIXES: void CopyToImmovableBase(const MovableDerived& A, const MovableDerived& B) {
+  DeletedMove C = A;
+  C = B;
+}
+
+// As with std::optional, the defaulted move constructor can be deleted.
+template <typename T> struct Wrapper {
+  Wrapper(const Wrapper &) = default;
+  Wrapper(Wrapper &&) = default;
+  T Member;
+};
+
+struct Holder {
+  Holder(Wrapper<DeletedMove> Value) : Field(Value) {}
+  // CHECK-MESSAGES: [[@LINE-1]]:31: warning: the parameter 'Value' of type 'Wrapper<DeletedMove>' is copied
+  // CHECK-FIXES: Holder(const Wrapper<DeletedMove>& Value) : Field(Value) {}
+  Wrapper<DeletedMove> Field;
+};
+
+struct OverloadedMove {
+  OverloadedMove(const OverloadedMove &);
+  OverloadedMove(const OverloadedMove &&);
+  OverloadedMove(OverloadedMove &&) = delete;
+  OverloadedMove &operator=(const OverloadedMove &);
+  OverloadedMove &operator=(const OverloadedMove &&);
+  OverloadedMove &operator=(OverloadedMove &&) = delete;
+};
+
+// A non-const rvalue prefers T&& to const T&&, even if T&& is deleted.
+void CopyWithOverloads(OverloadedMove A, OverloadedMove B) {
+  // CHECK-MESSAGES: [[@LINE-1]]:39: warning: the parameter 'A' of type 'OverloadedMove' is copied
+  // CHECK-MESSAGES: [[@LINE-2]]:57: warning: the parameter 'B' of type 'OverloadedMove' is copied
+  // CHECK-FIXES: void CopyWithOverloads(const OverloadedMove& A, const OverloadedMove& B) {
+  auto C = A;
+  C = B;
+}
+
+struct DeletedConstMove {
+  DeletedConstMove(const DeletedConstMove &);
+  DeletedConstMove(const DeletedConstMove &&) = delete;
+  DeletedConstMove(DeletedConstMove &&);
+  DeletedConstMove &operator=(const DeletedConstMove &);
+  DeletedConstMove &operator=(DeletedConstMove &&);
+  DeletedConstMove &operator=(const DeletedConstMove &&) = delete;
+};
+
+void CopyWithDeletedConstMove(DeletedConstMove A, DeletedConstMove B) {
+  auto C = A;
+  // CHECK-MESSAGES: [[@LINE-1]]:12: warning: parameter 'A' of type 'DeletedConstMove' is passed by value
+  // CHECK-FIXES: auto C = std::move(A);
+  C = B;
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: parameter 'B' of type 'DeletedConstMove' is passed by value
+  // CHECK-FIXES: C = std::move(B);
+}
+
+struct WrapsDeletedMove {
+  DeletedMove Member;
+};
+
+void CopyWrapper(WrapsDeletedMove A, WrapsDeletedMove B) {
+  // CHECK-MESSAGES: [[@LINE-1]]:35: warning: the parameter 'A' of type 'WrapsDeletedMove' is copied
+  // CHECK-MESSAGES: [[@LINE-2]]:55: warning: the parameter 'B' of type 'WrapsDeletedMove' is copied
+  // CHECK-FIXES: void CopyWrapper(const WrapsDeletedMove& A, const WrapsDeletedMove& B) {
+  auto C = A;
+  C = B;
+}
+
+struct ImplicitMove {
+  ExpensiveMovableType Member;
+};
+
+void CopyWithImplicitMove(ImplicitMove A, ImplicitMove B) {
+  auto C = A;
+  // CHECK-MESSAGES: [[@LINE-1]]:12: warning: parameter 'A' of type 'ImplicitMove' is passed by value
+  // CHECK-FIXES: auto C = std::move(A);
+  C = B;
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: parameter 'B' of type 'ImplicitMove' is passed by value
+  // CHECK-FIXES: C = std::move(B);
+}
+
 // Case where parameter in declaration is already const-qualified but not in
 // implementation. Make sure a second 'const' is not added to the declaration.
 void PositiveConstDeclaration(const ExpensiveToCopyType A);

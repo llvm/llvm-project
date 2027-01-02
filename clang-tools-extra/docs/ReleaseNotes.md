@@ -543,6 +543,11 @@ infrastructure are described first, followed by tool-specific sections.
   no longer suggest removing unused variables marked `[[maybe_unused]]`. It
   suggests a const reference instead.
 
+- Improved {doc}`performance-unnecessary-value-param
+  <clang-tidy/checks/performance/unnecessary-value-param>` check to suggest
+  passing by const reference instead of using `std::move` when the move
+  constructor or move assignment operator is deleted.
+
 - Improved {doc}`readability-braces-around-statements
   <clang-tidy/checks/readability/braces-around-statements>` check by fixing a
   crash when a line splice precedes whitespace after a statement.

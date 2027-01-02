@@ -32,9 +32,9 @@ void g(ExpensiveToCopy Value) {
 }
 ```
 
-If the parameter is not const, only copied or assigned once and has a
-non-trivial move-constructor or move-assignment operator respectively the check
-will suggest to move it.
+If a non-const parameter is used only once, for copy construction or copy
+assignment, the check suggests moving it instead when the corresponding move
+operation is non-trivial and not deleted.
 
 Example:
 
