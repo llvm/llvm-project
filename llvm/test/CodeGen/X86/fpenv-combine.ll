@@ -18,17 +18,17 @@ define void @get_fpenv_02(ptr %ptr1, ptr %ptr2) #0 {
 ; X64-NEXT:    movq %rsp, %rdi
 ; X64-NEXT:    callq fegetenv@PLT
 ; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rax
-; X64-NEXT:    movq (%rsp), %rcx
-; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
+; X64-NEXT:    movq (%rsp), %rdx
 ; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
-; X64-NEXT:    movq %rsi, 16(%r14)
-; X64-NEXT:    movq %rcx, (%r14)
+; X64-NEXT:    movq %rdx, (%r14)
+; X64-NEXT:    movq %rcx, 16(%r14)
+; X64-NEXT:    movq %rsi, 8(%r14)
 ; X64-NEXT:    movq %rax, 24(%r14)
-; X64-NEXT:    movq %rdx, 8(%r14)
-; X64-NEXT:    movq %rsi, 16(%rbx)
-; X64-NEXT:    movq %rcx, (%rbx)
+; X64-NEXT:    movq %rcx, 16(%rbx)
+; X64-NEXT:    movq %rdx, (%rbx)
 ; X64-NEXT:    movq %rax, 24(%rbx)
-; X64-NEXT:    movq %rdx, 8(%rbx)
+; X64-NEXT:    movq %rsi, 8(%rbx)
 ; X64-NEXT:    addq $40, %rsp
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r14
@@ -96,15 +96,15 @@ define void @get_fpenv_05(ptr %ptr1, ptr %ptr2) #0 {
 ; X64-NEXT:    movq %rdi, %r14
 ; X64-NEXT:    movq %rsp, %rdi
 ; X64-NEXT:    callq fegetenv@PLT
-; X64-NEXT:    movq (%rsp), %rax
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rax
 ; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
-; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
+; X64-NEXT:    movq (%rsp), %rdx
 ; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
 ; X64-NEXT:    movl $0, (%r14)
-; X64-NEXT:    movq %rsi, 24(%rbx)
-; X64-NEXT:    movq %rdx, 16(%rbx)
-; X64-NEXT:    movq %rcx, 8(%rbx)
-; X64-NEXT:    movq %rax, (%rbx)
+; X64-NEXT:    movq %rdx, (%rbx)
+; X64-NEXT:    movq %rsi, 8(%rbx)
+; X64-NEXT:    movq %rcx, 24(%rbx)
+; X64-NEXT:    movq %rax, 16(%rbx)
 ; X64-NEXT:    addq $40, %rsp
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r14
@@ -152,15 +152,15 @@ define void @set_fpenv_03(ptr %ptr1, ptr %ptr2) #0 {
 ; X64-NEXT:    pushq %rbx
 ; X64-NEXT:    subq $32, %rsp
 ; X64-NEXT:    movq %rsi, %rbx
-; X64-NEXT:    movq (%rdi), %r14
-; X64-NEXT:    movq 8(%rdi), %r15
-; X64-NEXT:    movq 16(%rdi), %r12
-; X64-NEXT:    movq 24(%rdi), %r13
+; X64-NEXT:    movq 16(%rdi), %r14
+; X64-NEXT:    movq 24(%rdi), %r15
+; X64-NEXT:    movq (%rdi), %r12
+; X64-NEXT:    movq 8(%rdi), %r13
 ; X64-NEXT:    callq fesetenv@PLT
-; X64-NEXT:    movq %r13, 24(%rbx)
-; X64-NEXT:    movq %r12, 16(%rbx)
-; X64-NEXT:    movq %r15, 8(%rbx)
-; X64-NEXT:    movq %r14, (%rbx)
+; X64-NEXT:    movq %r12, (%rbx)
+; X64-NEXT:    movq %r15, 24(%rbx)
+; X64-NEXT:    movq %r13, 8(%rbx)
+; X64-NEXT:    movq %r14, 16(%rbx)
 ; X64-NEXT:    addq $32, %rsp
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r12
