@@ -9,18 +9,18 @@
 ## FIXME: Also link the classic linker once #219621 is fixed.
 
 # RUN: yaml2obj --docnum=1 %s -o %t.import.o
-# RUN: llvm-dwarfutil --linker parallel %t.import.o %t.import.odr
+# RUN: llvm-dwarfutil --verify --linker parallel %t.import.o %t.import.odr
 # RUN: llvm-dwarfdump --debug-info %t.import.odr | FileCheck %s --check-prefix=ODR \
 # RUN:   --implicit-check-not=DW_TAG_structure_type
-# RUN: llvm-dwarfutil --linker parallel --no-odr-deduplication %t.import.o %t.import.noodr
+# RUN: llvm-dwarfutil --verify --linker parallel --no-odr-deduplication %t.import.o %t.import.noodr
 # RUN: llvm-dwarfdump --debug-info %t.import.noodr | FileCheck %s --check-prefix=NOODR \
 # RUN:   --implicit-check-not=DW_TAG_structure_type --implicit-check-not=__artificial_type_unit
 
 # RUN: yaml2obj --docnum=2 %s -o %t.ref.o
-# RUN: llvm-dwarfutil --linker parallel %t.ref.o %t.ref.odr
+# RUN: llvm-dwarfutil --verify --linker parallel %t.ref.o %t.ref.odr
 # RUN: llvm-dwarfdump --debug-info %t.ref.odr | FileCheck %s --check-prefixes=ODR,REF-ODR \
 # RUN:   --implicit-check-not=DW_TAG_structure_type
-# RUN: llvm-dwarfutil --linker parallel --no-odr-deduplication %t.ref.o %t.ref.noodr
+# RUN: llvm-dwarfutil --verify --linker parallel --no-odr-deduplication %t.ref.o %t.ref.noodr
 # RUN: llvm-dwarfdump --debug-info %t.ref.noodr | FileCheck %s --check-prefixes=NOODR,REF-NOODR \
 # RUN:   --implicit-check-not=DW_TAG_structure_type --implicit-check-not=__artificial_type_unit
 
@@ -62,8 +62,7 @@
 # NOODR-NEXT:     DW_AT_name ("foo1")
 # REF-NOODR:      DW_AT_type (0x00000000[[S]] "U01::ns::S")
 
-## U01 holds no code. The roots carry DW_AT_str_offsets_base, which the linker
-## adds only to a DW_TAG_compile_unit root (#219365).
+## U01 holds no code.
 --- !ELF
 FileHeader:
   Class:    ELFCLASS64
