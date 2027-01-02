@@ -117,8 +117,8 @@
 # INTEL: movrs bl, byte ptr [r19 + 127]
 0x62,0xfc,0x7c,0x08,0x8a,0x5b,0x7f
 
-# ATT:   movrsb  -128(%r20,%riz), %bl
-# INTEL: movrs bl, byte ptr [r20 + riz - 128]
+# ATT:   movrsb  -128(%r20), %bl
+# INTEL: movrs bl, byte ptr [r20 - 128]
 0x62,0xfc,0x7c,0x08,0x8a,0x5c,0x24,0x80
 
 # ATT:   movrsw  268435456(%rbp,%r14,8), %r16w
@@ -141,8 +141,8 @@
 # INTEL: movrs bx, word ptr [r19 + 127]
 0x62,0xfc,0x7d,0x08,0x8b,0x5b,0x7f
 
-# ATT:   movrsw  -128(%r20,%riz), %bx
-# INTEL: movrs bx, word ptr [r20 + riz - 128]
+# ATT:   movrsw  -128(%r20), %bx
+# INTEL: movrs bx, word ptr [r20 - 128]
 0x62,0xfc,0x7d,0x08,0x8b,0x5c,0x24,0x80
 
 # ATT:   movrsl  268435456(%rbp,%r14,8), %r16d
@@ -165,8 +165,8 @@
 # INTEL: movrs ebx, dword ptr [r19 + 127]
 0x62,0xfc,0x7c,0x08,0x8b,0x5b,0x7f
 
-# ATT:   movrsl  -128(%r20,%riz), %ebx
-# INTEL: movrs ebx, dword ptr [r20 + riz - 128]
+# ATT:   movrsl  -128(%r20), %ebx
+# INTEL: movrs ebx, dword ptr [r20 - 128]
 0x62,0xfc,0x7c,0x08,0x8b,0x5c,0x24,0x80
 
 # ATT:   movrsq  268435456(%rbp,%r14,8), %r16
@@ -189,6 +189,6 @@
 # INTEL: movrs rbx, qword ptr [r19 + 127]
 0x62,0xfc,0xfc,0x08,0x8b,0x5b,0x7f
 
-# ATT:   movrsq  -128(%r20,%riz), %rbx
-# INTEL: movrs rbx, qword ptr [r20 + riz - 128]
+# ATT:   movrsq  -128(%r20), %rbx
+# INTEL: movrs rbx, qword ptr [r20 - 128]
 0x62,0xfc,0xfc,0x08,0x8b,0x5c,0x24,0x80

@@ -2162,15 +2162,13 @@ static bool translateRMMemory(MCInst &mcInst, InternalInstruction &insn,
       // but no index is used and modrm alone should have been enough.
       // -No base register in 32-bit mode. In 64-bit mode this is used to
       //  avoid rip-relative addressing.
-      // -Any base register used other than ESP/RSP/R12D/R12. Using these as a
-      //  base always requires a SIB byte.
+      // -Any base register that doesn't require a SIB byte, i.e. other than
+      //  ESP/RSP/R12D/R12/R20D/R20/R28D/R28.
       // -A scale other than 1 is used.
       if (!ForceSIB &&
           (insn.sibScale != 1 ||
-           (insn.sibBase == SIB_BASE_NONE && insn.mode != MODE_64BIT) ||
-           (insn.sibBase != SIB_BASE_NONE &&
-            insn.sibBase != SIB_BASE_ESP && insn.sibBase != SIB_BASE_RSP &&
-            insn.sibBase != SIB_BASE_R12D && insn.sibBase != SIB_BASE_R12))) {
+           !X86II::needSIB(baseReg.getReg(), MCRegister(),
+                           insn.mode == MODE_64BIT))) {
         indexReg = MCOperand::createReg(insn.addressSize == 4 ? X86::EIZ :
                                                                 X86::RIZ);
       } else

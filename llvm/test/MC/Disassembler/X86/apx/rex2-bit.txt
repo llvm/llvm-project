@@ -151,8 +151,8 @@
 # INTEL: lea	eax, [r19]
 0xd5,0x10,0x8d,0x03
 
-# ATT:   leal	(%r20,%riz), %eax
-# INTEL: lea	eax, [r20 + riz]
+# ATT:   leal	(%r20), %eax
+# INTEL: lea	eax, [r20]
 0xd5,0x10,0x8d,0x04,0x24
 
 # ATT:   leal	(%r21), %eax
@@ -183,8 +183,8 @@
 # INTEL: lea	eax, [r27]
 0xd5,0x11,0x8d,0x03
 
-# ATT:   leal	(%r28,%riz), %eax
-# INTEL: lea	eax, [r28 + riz]
+# ATT:   leal	(%r28), %eax
+# INTEL: lea	eax, [r28]
 0xd5,0x11,0x8d,0x04,0x24
 
 # ATT:   leal	(%r29), %eax
@@ -201,20 +201,24 @@
 
 ## SIB
 
-# ATT:   leal	1(%r20,%riz), %eax
-# INTEL: lea	eax, [r20 + riz + 1]
+# ATT:   leal	(%r16,%riz), %eax
+# INTEL: lea	eax, [r16 + riz]
+0xd5,0x10,0x8d,0x04,0x20
+
+# ATT:   leal	1(%r20), %eax
+# INTEL: lea	eax, [r20 + 1]
 0xd5,0x10,0x8d,0x44,0x24,0x01
 
-# ATT:   leal	1(%r28,%riz), %eax
-# INTEL: lea	eax, [r28 + riz + 1]
+# ATT:   leal	1(%r28), %eax
+# INTEL: lea	eax, [r28 + 1]
 0xd5,0x11,0x8d,0x44,0x24,0x01
 
-# ATT:   leal	129(%r20,%riz), %eax
-# INTEL: lea	eax, [r20 + riz + 129]
+# ATT:   leal	129(%r20), %eax
+# INTEL: lea	eax, [r20 + 129]
 0xd5,0x10,0x8d,0x84,0x24,0x81,0x00,0x00,0x00
 
-# ATT:   leal	129(%r28,%riz), %eax
-# INTEL: lea	eax, [r28 + riz + 129]
+# ATT:   leal	129(%r28), %eax
+# INTEL: lea	eax, [r28 + 129]
 0xd5,0x11,0x8d,0x84,0x24,0x81,0x00,0x00,0x00
 
 ## W bit
@@ -304,3 +308,17 @@
 # ATT:   pause
 # INTEL: pause
 0xf3,0x49,0x90
+
+## No base-only RIZ for R20D/R28D, but keep RIZ for a non-1 scale.
+
+# ATT:   leal	(%r20d), %eax
+# INTEL: lea	eax, [r20d]
+0x67,0xd5,0x10,0x8d,0x04,0x24
+
+# ATT:   leal	(%r28d), %eax
+# INTEL: lea	eax, [r28d]
+0x67,0xd5,0x11,0x8d,0x04,0x24
+
+# ATT:   leal	(%r20,%riz,8), %eax
+# INTEL: lea	eax, [r20 + 8*riz]
+0xd5,0x10,0x8d,0x04,0xe4
