@@ -37,6 +37,33 @@ define ptr @byte_to_ptr(b64 %x) {
   ret ptr %v
 }
 
+define ptr @byte_to_nonnull_ptr(b64 %x) {
+; CHECK-LABEL: define ptr @byte_to_nonnull_ptr(
+; CHECK-SAME: b64 [[X:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b64 [[X]] to ptr
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "nonnull"(ptr [[TMP1]]) ]
+; CHECK-NEXT:    ret ptr [[TMP1]]
+;
+  %a = alloca b64, align 8
+  store b64 %x, ptr %a, align 8
+  %v = load ptr, ptr %a, align 8, !nonnull !0, !noundef !0
+  ret ptr %v
+}
+
+; Without !noundef, a null pointer is poison.
+; An assume would make it immediate UB.
+define ptr @neg_byte_to_nonnull_ptr_without_noundef(b64 %x) {
+; CHECK-LABEL: define ptr @neg_byte_to_nonnull_ptr_without_noundef(
+; CHECK-SAME: b64 [[X:%.*]]) {
+; CHECK-NEXT:    [[A_0_V:%.*]] = bitcast b64 [[X]] to ptr
+; CHECK-NEXT:    ret ptr [[A_0_V]]
+;
+  %a = alloca b64, align 8
+  store b64 %x, ptr %a, align 8
+  %v = load ptr, ptr %a, align 8, !nonnull !0
+  ret ptr %v
+}
+
 define b64 @ptr_to_byte(ptr %x) {
 ; CHECK-LABEL: define b64 @ptr_to_byte(
 ; CHECK-SAME: ptr [[X:%.*]]) {
@@ -61,6 +88,22 @@ define ptr addrspace(1) @neg_byte_to_non_integral_ptr(b64 %x) {
   %a = alloca b64, align 8
   store b64 %x, ptr %a, align 8
   %v = load ptr addrspace(1), ptr %a, align 8
+  ret ptr addrspace(1) %v
+}
+
+; The load isn't rewritten as a byte load, so we don't emit an assume.
+; FIXME: The new load should keep !nonnull.
+define ptr addrspace(1) @neg_byte_to_nonnull_non_integral_ptr(b64 %x) {
+; CHECK-LABEL: define ptr addrspace(1) @neg_byte_to_nonnull_non_integral_ptr(
+; CHECK-SAME: b64 [[X:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca b64, align 8
+; CHECK-NEXT:    store b64 [[X]], ptr [[A]], align 8
+; CHECK-NEXT:    [[A_0_V:%.*]] = load ptr addrspace(1), ptr [[A]], align 8
+; CHECK-NEXT:    ret ptr addrspace(1) [[A_0_V]]
+;
+  %a = alloca b64, align 8
+  store b64 %x, ptr %a, align 8
+  %v = load ptr addrspace(1), ptr %a, align 8, !nonnull !0, !noundef !0
   ret ptr addrspace(1) %v
 }
 
@@ -143,3 +186,5 @@ define i32 @extract_int_from_ptr(ptr %x, ptr %out) {
   store b64 %w, ptr %out, align 8
   ret i32 %v
 }
+
+!0 = !{}

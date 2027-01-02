@@ -3623,6 +3623,16 @@ private:
     }
     V = IRB.CreateBitPreservingCastChain(DL, V, TargetTy);
 
+    // Byte loads can't be !nonnull, so preserve it with an assume. We can only
+    // do this if the load is !noundef, as a null pointer would otherwise be
+    // poison rather than undefined behavior.
+    if (NewAllocaTy->isByteTy() && !IsPtrAdjusted &&
+        LI.hasMetadata(LLVMContext::MD_nonnull) &&
+        LI.hasMetadata(LLVMContext::MD_noundef)) {
+      CallInst *Assume = IRB.CreateNonnullAssumption(V);
+      Pass.AC->registerAssumption(cast<AssumeInst>(Assume));
+    }
+
     if (IsSplit) {
       assert(!LI.isVolatile());
       assert(LI.getType()->isIntegerTy() &&
