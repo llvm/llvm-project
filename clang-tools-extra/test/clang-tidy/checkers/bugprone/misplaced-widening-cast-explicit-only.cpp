@@ -7,16 +7,16 @@ void assign(int a, int b) {
 
   l = a * b;
   l = (long)(a * b);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: either cast from 'int' to 'long' is ineffective, or there is loss of precision before the conversion [bugprone-misplaced-widening-cast]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: result of operator '*' is computed in type 'int' and may be truncated before conversion to 'long'; cast an operand to 'long' first [bugprone-misplaced-widening-cast]
   l = (long)a * b;
 
   l = a << 8;
   l = (long)(a << 8);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: either cast from 'int' to 'long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: result of operator '<<' is computed in type 'int' and may be truncated before conversion to 'long'
   l = (long)b << 8;
 
   l = static_cast<long>(a * b);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: either cast from 'int' to 'long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: result of operator '*' is computed in type 'int' and may be truncated before conversion to 'long'
 }
 
 void compare(int a, int b, long c) {
@@ -25,9 +25,9 @@ void compare(int a, int b, long c) {
   l = a * b == c;
   l = c == a * b;
   l = (long)(a * b) == c;
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: either cast from 'int' to 'long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: result of operator '*' is computed in type 'int' and may be truncated before conversion to 'long'
   l = c == (long)(a * b);
-  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: either cast from 'int' to 'long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: result of operator '*' is computed in type 'int' and may be truncated before conversion to 'long'
   l = (long)a * b == c;
   l = c == (long)a * b;
 }
@@ -35,15 +35,24 @@ void compare(int a, int b, long c) {
 void init(unsigned int n) {
   long l1 = n << 8;
   long l2 = (long)(n << 8);
-  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: either cast from 'unsigned int' to 'long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: result of operator '<<' is computed in type 'unsigned int' and may be truncated before conversion to 'long'
   long l3 = (long)n << 8;
 }
 
 void call(unsigned int n) {
   func(n << 8);
   func((long)(n << 8));
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: either cast from 'unsigned int' to 'long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: result of operator '<<' is computed in type 'unsigned int' and may be truncated before conversion to 'long'
   func((long)n << 8);
+}
+
+void overloaded(int arg) {}
+void overloaded(unsigned long arg) {}
+
+void callOverloaded(int a, int b) {
+  overloaded(static_cast<unsigned long>(a + b));
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: result of operator '+' is computed in type 'int' and may be truncated before conversion to 'unsigned long'; cast an operand to 'unsigned long' first [bugprone-misplaced-widening-cast]
+  overloaded(static_cast<unsigned long>(a) + b);
 }
 
 long ret(int a) {
@@ -51,7 +60,7 @@ long ret(int a) {
     return a * 1000;
   } else if (a > 0) {
     return (long)(a * 1000);
-    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: either cast from 'int' to 'long'
+    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: result of operator '*' is computed in type 'int' and may be truncated before conversion to 'long'
   } else {
     return (long)a * 1000;
   }

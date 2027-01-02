@@ -14,9 +14,9 @@
 namespace clang::tidy::bugprone {
 
 /// Find casts of calculation results to bigger type. Typically from int to
-/// long. If the intention of the cast is to avoid loss of precision then
-/// the cast is misplaced, and there can be loss of precision. Otherwise
-/// such cast is ineffective.
+/// long. The result is computed in the original type and may be truncated
+/// before the cast. If the intention of the cast is to avoid loss of precision
+/// then the cast is misplaced.
 ///
 /// There is one option:
 ///
