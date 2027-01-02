@@ -158,3 +158,34 @@ define void @ptrtoaddr_nonintegral_stable_gep(ptr addrspace(3) %in, ptr %out) {
   store i64 %p, ptr %out
   ret void
 }
+
+; ptrtoaddr is sunk into the start of the recurrence, which keeps nuw.
+define void @ptrtoaddr_of_addrec(ptr %in, i64 %end) {
+; CHECK-LABEL: 'ptrtoaddr_of_addrec'
+; CHECK-NEXT:  Classifying expressions for: @ptrtoaddr_of_addrec
+; CHECK-NEXT:    %p = phi ptr [ %in, %entry ], [ %p.next, %loop ]
+; CHECK-NEXT:    --> {%in,+,1}<nuw><%loop> U: full-set S: full-set Exits: ((-1 * (ptrtoaddr ptr %in to i64)) + %end + %in) LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %a = ptrtoaddr ptr %p to i64
+; CHECK-NEXT:    --> {(ptrtoaddr ptr %in to i64),+,1}<nuw><%loop> U: full-set S: full-set Exits: %end LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %p.next = getelementptr nuw i8, ptr %p, i64 1
+; CHECK-NEXT:    --> {(1 + %in),+,1}<nw><%loop> U: full-set S: full-set Exits: (1 + (-1 * (ptrtoaddr ptr %in to i64)) + %end + %in) LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:  Determining loop execution counts for: @ptrtoaddr_of_addrec
+; CHECK-NEXT:  Loop %loop: backedge-taken count is ((-1 * (ptrtoaddr ptr %in to i64)) + %end)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is ((-1 * (ptrtoaddr ptr %in to i64)) + %end)
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  br label %loop
+
+loop:
+  %p = phi ptr [ %in, %entry ], [ %p.next, %loop ]
+  store i8 0, ptr %p
+  %a = ptrtoaddr ptr %p to i64
+  %p.next = getelementptr nuw i8, ptr %p, i64 1
+  %ec = icmp eq i64 %a, %end
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}

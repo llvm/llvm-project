@@ -402,6 +402,16 @@ public:
   /// one iteration of the loop ahead.
   LLVM_ABI const SCEVAddRecExpr *getPostIncExpr(ScalarEvolution &SE) const;
 
+  /// Return the no-wrap flags of this recurrence that also hold for a
+  /// recurrence of the same loop with operands \p NewOps.
+  SCEVFlags getNoWrapFlagsForNewOps(ArrayRef<SCEVUse> NewOps) const {
+    // nw does not depend on the start, so only keep it if no other operand
+    // changed.
+    return NewOps.drop_front() == operands().drop_front()
+               ? getNoWrapFlags(FlagNW)
+               : FlagNone;
+  }
+
   /// Methods for support type inquiry through isa, cast, and dyn_cast:
   static bool classof(const SCEV *S) {
     return S->getSCEVType() == scAddRecExpr;
@@ -886,7 +896,7 @@ public:
     }
     return !Changed ? Expr
                     : SE.getAddRecExpr(Operands, Expr->getLoop(),
-                                       Expr->getNoWrapFlags());
+                                       Expr->getNoWrapFlagsForNewOps(Operands));
   }
 
   SCEVUse visitSMaxExpr(SCEVUseT<const SCEVSMaxExpr *> Expr) {

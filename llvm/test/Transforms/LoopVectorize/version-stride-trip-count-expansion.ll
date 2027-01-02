@@ -140,3 +140,133 @@ loop:
 exit:
   ret void
 }
+
+; The runtime check of %inner.k must use zext(%k), as versioning %s == 1
+; rewrites %j to the SCEV of %k, for which nuw of %j does not hold.
+define void @versioned_stride_flags_of_rewritten_addrec(ptr %A, i8 %s) {
+; CHECK-LABEL: define void @versioned_stride_flags_of_rewritten_addrec(
+; CHECK-SAME: ptr [[A:%.*]], i8 [[S:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
+; CHECK:       [[OUTER_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i16 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; CHECK-NEXT:    [[J:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[OUTER_LATCH]] ]
+; CHECK-NEXT:    [[K:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[K_NEXT:%.*]], %[[OUTER_LATCH]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i16 [[IV]] to i8
+; CHECK-NEXT:    call void @use(i8 noundef [[J]])
+; CHECK-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
+; CHECK:       [[VECTOR_MEMCHECK]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = zext i8 [[K]] to i64
+; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 [[TMP1]], 1
+; CHECK-NEXT:    [[DIFF_CHECK:%.*]] = icmp ult i64 [[TMP2]], 3
+; CHECK-NEXT:    br i1 [[DIFF_CHECK]], label %[[SCALAR_PH1:.*]], label %[[VECTOR_PH2:.*]]
+; CHECK:       [[VECTOR_PH2]]:
+; CHECK-NEXT:    br label %[[VECTOR_BODY3:.*]]
+; CHECK:       [[VECTOR_BODY3]]:
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[A]], align 1
+; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i8> [[WIDE_LOAD]], splat (i8 1)
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP1]]
+; CHECK-NEXT:    store <4 x i8> [[TMP3]], ptr [[TMP4]], align 1
+; CHECK-NEXT:    br label %[[MIDDLE_BLOCK4:.*]]
+; CHECK:       [[MIDDLE_BLOCK4]]:
+; CHECK-NEXT:    br label %[[INNER_J_PREHEADER:.*]]
+; CHECK:       [[SCALAR_PH1]]:
+; CHECK-NEXT:    br label %[[INNER_K:.*]]
+; CHECK:       [[INNER_K]]:
+; CHECK-NEXT:    [[IV_K:%.*]] = phi i64 [ 0, %[[SCALAR_PH1]] ], [ [[IV_K_NEXT:%.*]], %[[INNER_K]] ]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr i8, ptr [[A]], i64 [[IV_K]]
+; CHECK-NEXT:    [[L:%.*]] = load i8, ptr [[GEP_SRC]], align 1
+; CHECK-NEXT:    [[ADD:%.*]] = add i8 [[L]], 1
+; CHECK-NEXT:    [[K_EXT:%.*]] = zext i8 [[K]] to i64
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr i8, ptr [[GEP_SRC]], i64 [[K_EXT]]
+; CHECK-NEXT:    store i8 [[ADD]], ptr [[GEP_DST]], align 1
+; CHECK-NEXT:    [[IV_K_NEXT]] = add i64 [[IV_K]], 1
+; CHECK-NEXT:    [[EC_K:%.*]] = icmp eq i64 [[IV_K_NEXT]], 4
+; CHECK-NEXT:    br i1 [[EC_K]], label %[[INNER_J_PREHEADER]], label %[[INNER_K]], !llvm.loop [[LOOP6:![0-9]+]]
+; CHECK:       [[INNER_J_PREHEADER]]:
+; CHECK-NEXT:    [[TMP5:%.*]] = call i8 @llvm.smax.i8(i8 [[TMP0]], i8 1)
+; CHECK-NEXT:    [[TMP6:%.*]] = zext nneg i8 [[TMP5]] to i32
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[TMP6]], 4
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
+; CHECK:       [[VECTOR_SCEVCHECK]]:
+; CHECK-NEXT:    [[IDENT_CHECK:%.*]] = icmp ne i8 [[S]], 1
+; CHECK-NEXT:    br i1 [[IDENT_CHECK]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[TMP7:%.*]] = and i32 [[TMP6]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP6]], [[TMP7]]
+; CHECK-NEXT:    [[TMP8:%.*]] = trunc i32 [[N_VEC]] to i8
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP9:%.*]] = trunc i32 [[INDEX]] to i8
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[A]], i8 [[TMP9]]
+; CHECK-NEXT:    store <4 x i8> zeroinitializer, ptr [[TMP10]], align 1
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP11]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[TMP6]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[CMP_N]], label %[[OUTER_LATCH]], label %[[SCALAR_PH]]
+; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i8 [ [[TMP8]], %[[MIDDLE_BLOCK]] ], [ 0, %[[INNER_J_PREHEADER]] ], [ 0, %[[VECTOR_SCEVCHECK]] ]
+; CHECK-NEXT:    br label %[[INNER_J:.*]]
+; CHECK:       [[INNER_J]]:
+; CHECK-NEXT:    [[IV_J:%.*]] = phi i8 [ [[IV_J_NEXT:%.*]], %[[INNER_J]] ], [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ]
+; CHECK-NEXT:    [[MUL:%.*]] = mul i8 [[IV_J]], [[S]]
+; CHECK-NEXT:    [[GEP_J:%.*]] = getelementptr i8, ptr [[A]], i8 [[MUL]]
+; CHECK-NEXT:    store i8 0, ptr [[GEP_J]], align 1
+; CHECK-NEXT:    [[IV_J_NEXT]] = add i8 [[IV_J]], 1
+; CHECK-NEXT:    [[EC_J:%.*]] = icmp slt i8 [[IV_J_NEXT]], [[J]]
+; CHECK-NEXT:    br i1 [[EC_J]], label %[[INNER_J]], label %[[OUTER_LATCH]], !llvm.loop [[LOOP8:![0-9]+]]
+; CHECK:       [[OUTER_LATCH]]:
+; CHECK-NEXT:    [[J_NEXT]] = add nuw i8 [[J]], [[S]]
+; CHECK-NEXT:    [[K_NEXT]] = add i8 [[K]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add i16 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i16 [[IV_NEXT]], 258
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[OUTER_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %iv = phi i16 [ 0, %entry ], [ %iv.next, %outer.latch ]
+  %j = phi i8 [ 0, %entry ], [ %j.next, %outer.latch ]
+  %k = phi i8 [ 0, %entry ], [ %k.next, %outer.latch ]
+  call void @use(i8 noundef %j)
+  br label %inner.k
+
+inner.k:
+  %iv.k = phi i64 [ 0, %outer.header ], [ %iv.k.next, %inner.k ]
+  %gep.src = getelementptr i8, ptr %A, i64 %iv.k
+  %l = load i8, ptr %gep.src
+  %add = add i8 %l, 1
+  %k.ext = zext i8 %k to i64
+  %gep.dst = getelementptr i8, ptr %gep.src, i64 %k.ext
+  store i8 %add, ptr %gep.dst
+  %iv.k.next = add i64 %iv.k, 1
+  %ec.k = icmp eq i64 %iv.k.next, 4
+  br i1 %ec.k, label %inner.j, label %inner.k
+
+inner.j:
+  %iv.j = phi i8 [ 0, %inner.k ], [ %iv.j.next, %inner.j ]
+  %mul = mul i8 %iv.j, %s
+  %gep.j = getelementptr i8, ptr %A, i8 %mul
+  store i8 0, ptr %gep.j
+  %iv.j.next = add i8 %iv.j, 1
+  %ec.j = icmp slt i8 %iv.j.next, %j
+  br i1 %ec.j, label %inner.j, label %outer.latch
+
+outer.latch:
+  %j.next = add nuw i8 %j, %s
+  %k.next = add i8 %k, 1
+  %iv.next = add i16 %iv, 1
+  %ec = icmp eq i16 %iv.next, 258
+  br i1 %ec, label %exit, label %outer.header
+
+exit:
+  ret void
+}
+
+declare void @use(i8)

@@ -330,7 +330,7 @@ define double @single_iteration_unknown_stride(i32 %x, ptr %y, i1 %cond) {
 ; CHECK-NEXT:      Expressions re-written:
 ; CHECK-NEXT:      [PSE] %gep10 = getelementptr double, ptr %gep8, i64 %mul:
 ; CHECK-NEXT:        {(8 + %y),+,(8 * (sext i32 %x to i64))<nsw>}<nw><%loop.body>
-; CHECK-NEXT:        --> {(8 + %y),+,8}<nw><%loop.body>
+; CHECK-NEXT:        --> {(8 + %y),+,8}<%loop.body>
 ;
 entry:
   br i1 %cond, label %noloop.exit, label %loop.ph
@@ -1018,6 +1018,59 @@ loop:
   %l = load i32, ptr %gep.A, align 4
   %gep.B = getelementptr i32, ptr %B, i64 %iv
   store i32 %l, ptr %gep.B, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Versioning %s == 1 changes the step of %gep.A, which then needs a wrap
+; predicate, but only the start of %gep.B, which keeps nw.
+define void @versioned_stride_in_step_and_start(ptr %A, ptr %B, i64 %s, i64 %n) {
+; CHECK-LABEL: 'versioned_stride_in_step_and_start'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.B = getelementptr nuw { i32, i32 }, ptr %B.s, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.A = getelementptr nuw { i32, i32 }, ptr %A, i64 %mul
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: (8 + %B) High: (4 + (8 * %n) + %B))
+; CHECK-NEXT:            Member: {(8 + %B),+,8}<nw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %A High: (-4 + (8 * %n) + %A))
+; CHECK-NEXT:            Member: {%A,+,8}<%loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-NEXT:      Equal predicate: %s == 1
+; CHECK-NEXT:      {%A,+,8}<%loop> Added Flags: <nusw>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+; CHECK-NEXT:      [PSE] %gep.B = getelementptr nuw { i32, i32 }, ptr %B.s, i64 %iv:
+; CHECK-NEXT:        {((8 * %s)<nuw> + %B)<nuw>,+,8}<nuw><%loop>
+; CHECK-NEXT:        --> {(8 + %B),+,8}<nw><%loop>
+; CHECK-NEXT:      [PSE] %gep.A = getelementptr nuw { i32, i32 }, ptr %A, i64 %mul:
+; CHECK-NEXT:        {%A,+,(8 * %s)<nuw>}<nuw><%loop>
+; CHECK-NEXT:        --> {%A,+,8}<%loop>
+;
+entry:
+  %B.s = getelementptr nuw { i32, i32 }, ptr %B, i64 %s
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.B = getelementptr nuw { i32, i32 }, ptr %B.s, i64 %iv
+  %l = load i32, ptr %gep.B
+  %mul = mul nuw nsw i64 %iv, %s
+  %gep.A = getelementptr nuw { i32, i32 }, ptr %A, i64 %mul
+  store i32 %l, ptr %gep.A
   %iv.next = add nuw nsw i64 %iv, 1
   %ec = icmp eq i64 %iv.next, %n
   br i1 %ec, label %exit, label %loop
