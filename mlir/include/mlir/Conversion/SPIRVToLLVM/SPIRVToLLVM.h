@@ -21,6 +21,7 @@ namespace mlir {
 class LLVMTypeConverter;
 class MLIRContext;
 class ModuleOp;
+class SymbolTableCollection;
 
 template <typename SPIRVOp>
 class SPIRVToLLVMConversion : public OpConversionPattern<SPIRVOp> {
@@ -42,15 +43,18 @@ void populateSPIRVToLLVMTypeConversion(
         spirv::ClientAPI::Unknown);
 
 /// Populates the given list with patterns that convert from SPIR-V to LLVM.
+/// Share `symbolTables` with the function patterns and do not reuse it later.
 void populateSPIRVToLLVMConversionPatterns(
     const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns,
     spirv::ClientAPI clientAPIForAddressSpaceMapping =
-        spirv::ClientAPI::Unknown);
+        spirv::ClientAPI::Unknown,
+    SymbolTableCollection *symbolTables = nullptr);
 
 /// Populates the given list with patterns for function conversion from SPIR-V
 /// to LLVM.
 void populateSPIRVToLLVMFunctionConversionPatterns(
-    const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns);
+    const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns,
+    SymbolTableCollection *symbolTables = nullptr);
 
 /// Populates the given patterns for module conversion from SPIR-V to LLVM.
 void populateSPIRVToLLVMModuleConversionPatterns(
