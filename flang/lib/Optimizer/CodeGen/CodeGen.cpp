@@ -3788,6 +3788,8 @@ private:
         offs.append(arrIdx.rbegin(), arrIdx.rend());
 
       mlir::Value base = operands[0];
+      // LoopVersioning forms base addresses outside the array, so this GEP
+      // must not get inbounds, nusw or nuw.
       mlir::Value retval = genGEP(loc, llvmObjectTy, rewriter, base, offs);
       rewriter.replaceOp(coor, retval);
       return mlir::success();
