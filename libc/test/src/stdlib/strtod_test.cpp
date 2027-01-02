@@ -104,6 +104,16 @@ TEST_F(LlvmLibcStrToDTest, ClingerFastPathDirectedRoundingNegativeExp) {
   }
 }
 
+TEST_F(LlvmLibcStrToDTest, ZeroWithHugeExponent) {
+  run_test("0e9999999999", 12, uint64_t(0));
+  run_test("0e-9999999999", 13, uint64_t(0));
+  run_test("-0e9999999999", 13, uint64_t(0x8000000000000000));
+  run_test("0x0p9999999999", 14, uint64_t(0));
+  // Non-zero values with a huge exponent still report ERANGE.
+  run_test("1e9999999999", 12, uint64_t(0x7FF0000000000000), ERANGE);
+  run_test("1e-9999999999", 13, uint64_t(0), ERANGE);
+}
+
 // These are tests that have caused problems in the past.
 TEST_F(LlvmLibcStrToDTest, SpecificFailures) {
   run_test("3E70000000000000", 16, uint64_t(0x7FF0000000000000), ERANGE);
