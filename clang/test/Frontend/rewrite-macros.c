@@ -17,3 +17,29 @@ _Pragma("mark")
 
 // CHECK: {{^}}//#pragma mark mark{{$}}
 #pragma mark mark
+
+// CHECK: {{^}}/* Comment {{1}} */{{$}}
+// CHECK-NEXT: {{^}}/* Comment {{2}} */{{$}}
+// CHECK-NEXT: {{^}}// Comment {{3}}{{$}}
+// CHECK-NEXT: {{^}}/* Comment {{4}} */{{$}}
+// CHECK-NEXT: {{^}}// Comment {{5}}{{$}}
+// CHECK-NEXT: {{^}}// Comment {{6}}{{$}}
+// CHECK-NEXT: {{^}}// Comment {{7}}{{$}}
+/* Comment 1 */
+/* Comment 2 */
+// Comment 3
+/* Comment 4 */
+// Comment 5
+// Comment 6
+// Comment 7
+
+#define EMPTY
+// CHECK: {{^}} /*EMPTY*/ /* c1 */ /* c2 */ /* c3 */{{$}}
+EMPTY /* c1 */ /* c2 */ /* c3 */
+
+// CHECK: {{^}}#define X {{1}}{{$}}
+// CHECK-NEXT: {{^}}// a{{$}}
+// CHECK-NEXT: {{^}}/* b */ int x;{{$}}
+#define X 1
+// a
+/* b */ int x;
