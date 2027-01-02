@@ -513,7 +513,7 @@ static void addMissingCallLocations(Function *Old, Function *New) {
     if (!CB || !CB->isCallee(&U) || CB->getDebugLoc())
       continue;
     if (DISubprogram *SP = CB->getFunction()->getSubprogram())
-      CB->setDebugLoc(DILocation::get(CB->getContext(), 0, 0, SP));
+      CB->setDebugLoc(DebugLoc::get(CB->getContext(), 0, 0, SP));
   }
 }
 
@@ -806,9 +806,9 @@ void MergeFunctions::writeThunk(Function *F, Function *G) {
     DISubprogram *DIS = G->getSubprogram();
     if (DIS) {
       DebugLoc CIDbgLoc =
-          DILocation::get(DIS->getContext(), DIS->getScopeLine(), 0, DIS);
+          DebugLoc::get(DIS->getContext(), DIS->getScopeLine(), 0, DIS);
       DebugLoc RIDbgLoc =
-          DILocation::get(DIS->getContext(), DIS->getScopeLine(), 0, DIS);
+          DebugLoc::get(DIS->getContext(), DIS->getScopeLine(), 0, DIS);
       CI->setDebugLoc(CIDbgLoc);
       RI->setDebugLoc(RIDbgLoc);
     } else {
