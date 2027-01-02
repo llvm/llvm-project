@@ -561,19 +561,6 @@ void MipsConstantIslandImpl::doInitialPlacement(
   LLVM_DEBUG(BB->dump());
 }
 
-/// BBHasFallthrough - Return true if the specified basic block can fallthrough
-/// into the block immediately after it.
-static bool BBHasFallthrough(MachineBasicBlock *MBB) {
-  // Get the next machine basic block in the function.
-  MachineFunction::iterator MBBI = MBB->getIterator();
-  // Can't fall off end of function.
-  if (std::next(MBBI) == MBB->getParent()->end())
-    return false;
-
-  MachineBasicBlock *NextBB = &*std::next(MBBI);
-  return llvm::is_contained(MBB->successors(), NextBB);
-}
-
 /// findConstPoolEntry - Given the constpool index and CONSTPOOL_ENTRY MI,
 /// look up the corresponding CPEntry.
 MipsConstantIslandImpl::CPEntry *
@@ -624,8 +611,10 @@ void MipsConstantIslandImpl::initializeFunctionInfo(
   // Now go back through the instructions and build up our data structures.
   for (MachineBasicBlock &MBB : *MF) {
     // If this block doesn't fall through into the next MBB, then this is
-    // 'water' that a constant pool island could be placed.
-    if (!BBHasFallthrough(&MBB))
+    // 'water' that a constant pool island could be placed. A block that ends
+    // in a branch to the next block is water too, since the branch jumps over
+    // an island placed after it.
+    if (!MBB.getFallThrough(/*JumpToFallThrough=*/false))
       WaterList.push_back(&MBB);
     for (MachineInstr &MI : MBB) {
       if (MI.isDebugInstr())
@@ -1192,7 +1181,7 @@ void MipsConstantIslandImpl::createNewWater(unsigned CPUserIndex,
 
   // If the block does not end in an unconditional branch already, and if the
   // end of the block is within range, make new water there.
-  if (BBHasFallthrough(UserMBB)) {
+  if (UserMBB->getFallThrough(/*JumpToFallThrough=*/false)) {
     // Size of branch to insert.
     unsigned Delta = 2;
     // Compute the offset where the CPE will begin.
@@ -1537,7 +1526,8 @@ bool MipsConstantIslandImpl::fixupConditionalBr(ImmBranch &Br) {
   // split the MBB before the next instruction.
   MachineBasicBlock *MBB = MI->getParent();
   MachineInstr *BMI = &MBB->back();
-  bool NeedSplit = (BMI != MI) || !BBHasFallthrough(MBB);
+  bool NeedSplit =
+      (BMI != MI) || !MBB->getFallThrough(/*JumpToFallThrough=*/false);
   unsigned OppositeBranchOpcode = TII->getOppositeBranchOpc(Opcode);
 
   ++NumCBrFixed;
