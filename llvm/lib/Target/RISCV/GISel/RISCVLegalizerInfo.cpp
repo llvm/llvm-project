@@ -909,6 +909,14 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     return Query.Types[0].getElementType() == f16 && IntSize > 32;
   };
 
+  // Masks are converted by selecting between the bit patterns of 1.0 (or -1.0)
+  // and zero. bf16 is not handled.
+  // FIXME: Elements wider than XLen need an FP splat and vfmerge.vfm instead.
+  LegalityPredicate IToFPMaskVecPred = [=, &ST](const LegalityQuery &Query) {
+    LLT FPEltTy = Query.Types[0].getElementType();
+    return FPEltTy != bf16 && FPEltTy.getSizeInBits() <= ST.getXLen();
+  };
+
   getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
       .legalFor(ST.hasStdExtF(), {{f32, sXLen}})
       .legalFor(ST.hasStdExtD(), {{f64, sXLen}})
@@ -930,6 +938,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                          typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                          ZvfhminF16VecPred(0)),
                      changeElementTo(0, f32))
+      .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                    typeIsLegalBoolVec(1, BoolVecTys, ST), IToFPMaskVecPred))
       .widenScalarToNextPow2(1)
       // Promote to XLen if the operation is legal.
       .widenScalarIf(
@@ -2207,6 +2217,30 @@ bool RISCVLegalizerInfo::legalizeFPToIMask(MachineInstr &MI,
   return true;
 }
 
+bool RISCVLegalizerInfo::legalizeIToFPMask(MachineInstr &MI,
+                                           MachineIRBuilder &MIB) const {
+  MachineRegisterInfo &MRI = *MIB.getMRI();
+  Register Dst = MI.getOperand(0).getReg();
+  Register Src = MI.getOperand(1).getReg();
+  LLT DstTy = MRI.getType(Dst);
+
+  // Select between the bit patterns of 1.0 (or -1.0 for sitofp) and zero as
+  // integers, as SelectionDAG does, and reinterpret the result as FP.
+  APFloat One(MI.getOpcode() == TargetOpcode::G_SITOFP ? -1.0 : 1.0);
+  bool LosesInfo;
+  One.convert(getFltSemanticForLLT(DstTy.getElementType()),
+              APFloat::rmNearestTiesToEven, &LosesInfo);
+  LLT IntTy =
+      DstTy.changeElementType(LLT::integer(DstTy.getScalarSizeInBits()));
+  auto TrueVal = MIB.buildConstant(IntTy, One.bitcastToAPInt());
+  auto FalseVal = MIB.buildConstant(IntTy, 0);
+  auto Sel = MIB.buildSelect(IntTy, Src, TrueVal, FalseVal);
+  MIB.buildBitcast(Dst, Sel);
+
+  MI.eraseFromParent();
+  return true;
+}
+
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
                                                  LegalizerHelper &Helper,
                                                  MachineIRBuilder &MIB) const {
@@ -2681,6 +2715,9 @@ bool RISCVLegalizerInfo::legalizeCustom(
     return legalizeFPExtTrunc(MI, MIRBuilder);
   case TargetOpcode::G_TRUNC:
     return legalizeVecTrunc(MI, MIRBuilder);
+  case TargetOpcode::G_SITOFP:
+  case TargetOpcode::G_UITOFP:
+    return legalizeIToFPMask(MI, MIRBuilder);
   case TargetOpcode::G_BITREVERSE:
     return legalizeBitreverse(MI, MIRBuilder);
   case TargetOpcode::G_LOAD:
