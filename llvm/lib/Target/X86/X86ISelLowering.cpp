@@ -2133,6 +2133,11 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
       setOperationAction(ISD::MGATHER,             VT, Custom);
       setOperationAction(ISD::MSCATTER,            VT, Custom);
     }
+
+    if (Subtarget.supportsV8I64Histogram())
+      setOperationAction(ISD::EXPERIMENTAL_VECTOR_HISTOGRAM, MVT::v8i64,
+                         Custom);
+
     if (HasBWI) {
       for (auto VT : { MVT::v64i8, MVT::v32i16 }) {
         setOperationAction(ISD::MLOAD,        VT, Legal);
@@ -34808,6 +34813,57 @@ static SDValue ExtendToType(SDValue InOp, MVT NVT, SelectionDAG &DAG,
                      DAG.getVectorIdxConstant(0, dl));
 }
 
+static SDValue lowerV8I64Histogram(SDValue Op, SelectionDAG &DAG) {
+  auto *Histogram = cast<MaskedHistogramSDNode>(Op.getNode());
+  SDLoc DL(Op);
+  const MVT VT = MVT::v8i64;
+  SDValue Base = Histogram->getBasePtr();
+  SDValue Index = Histogram->getIndex();
+  SDValue Scale = Histogram->getScale();
+  SDValue Mask = Histogram->getMask();
+
+  assert(Index.getValueType() == VT && Mask.getValueType() == MVT::v8i1 &&
+         Histogram->getMemoryVT() == MVT::i64 && "Unexpected histogram types");
+
+  SDValue Zero = DAG.getConstant(0, DL, VT);
+  // Conflict detection compares across lanes. Give inactive lanes a
+  // defined index, then exclude them from the earlier-match bitsets.
+  SDValue SafeIndex = DAG.getNode(ISD::VSELECT, DL, VT, Mask, Index, Zero);
+  SDValue Conflicts = DAG.getNode(X86ISD::CONFLICT, DL, VT, SafeIndex);
+  SDValue MaskBits = DAG.getBitcast(MVT::i8, Mask);
+  MaskBits = DAG.getNode(ISD::ZERO_EXTEND, DL, MVT::i64, MaskBits);
+  SDValue ActiveBits = DAG.getSplatVector(VT, DL, MaskBits);
+  SDValue ActiveConflicts =
+      DAG.getNode(ISD::AND, DL, VT, Conflicts, ActiveBits);
+
+  SDValue Count = DAG.getNode(ISD::CTPOP, DL, VT, ActiveConflicts);
+  // Include the current lane as well as the earlier active matches.
+  Count = DAG.getNode(ISD::ADD, DL, VT, Count, DAG.getConstant(1, DL, VT));
+  SDValue Inc = DAG.getSplatVector(VT, DL, Histogram->getInc());
+  SDValue Delta = DAG.getNode(ISD::MUL, DL, VT, Count, Inc);
+
+  MachineFunction &MF = DAG.getMachineFunction();
+  MachineMemOperand *MMO = Histogram->getMemOperand();
+  auto *GatherMMO = MF.getMachineMemOperand(
+      MMO->getPointerInfo(), MachineMemOperand::MOLoad, MMO->getSize(),
+      MMO->getAlign(), MMO->getAAInfo());
+  SDValue GatherOps[] = {Histogram->getChain(), Zero, Mask, Base, Index, Scale};
+  SDValue Gather = DAG.getMaskedGather(
+      DAG.getVTList(VT, MVT::Other), VT, DL, GatherOps, GatherMMO,
+      Histogram->getIndexType(), ISD::NON_EXTLOAD);
+
+  SDValue Updated = DAG.getNode(ISD::ADD, DL, VT, Gather, Delta);
+  auto *ScatterMMO = MF.getMachineMemOperand(
+      MMO->getPointerInfo(), MachineMemOperand::MOStore, MMO->getSize(),
+      MMO->getAlign(), MMO->getAAInfo());
+  // The gather's chain keeps all reads before the writes. For each bucket,
+  // the last active lane stores the value that includes every update.
+  SDValue ScatterOps[] = {
+      Gather.getValue(1), Updated, Mask, Base, Index, Scale};
+  return DAG.getMaskedScatter(DAG.getVTList(MVT::Other), VT, DL, ScatterOps,
+                              ScatterMMO, Histogram->getIndexType());
+}
+
 static SDValue LowerMSCATTER(SDValue Op, const X86Subtarget &Subtarget,
                              SelectionDAG &DAG) {
   assert(Subtarget.hasAVX512() &&
@@ -35484,6 +35540,8 @@ SDValue X86TargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::MSTORE:             return LowerMSTORE(Op, Subtarget, DAG);
   case ISD::MGATHER:            return LowerMGATHER(Op, Subtarget, DAG);
   case ISD::MSCATTER:           return LowerMSCATTER(Op, Subtarget, DAG);
+  case ISD::EXPERIMENTAL_VECTOR_HISTOGRAM:
+    return lowerV8I64Histogram(Op, DAG);
   case ISD::GC_TRANSITION_START:
   case ISD::GC_TRANSITION_END:  return LowerGC_TRANSITION(Op, DAG);
   case ISD::ADDRSPACECAST:      return LowerADDRSPACECAST(Op, DAG);

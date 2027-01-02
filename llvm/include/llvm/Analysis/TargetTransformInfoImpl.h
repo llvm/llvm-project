@@ -450,8 +450,7 @@ public:
     return false;
   }
 
-  virtual bool isLegalMaskedVectorHistogram(Type *AddrType,
-                                            Type *DataType) const {
+  virtual bool isLegalMaskedVectorHistogram(const IntrinsicInst &II) const {
     return false;
   }
 

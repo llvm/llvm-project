@@ -224,6 +224,7 @@ public:
   bool isLegalMaskedGatherScatter(Type *DataType, Align Alignment) const;
   bool isLegalMaskedGather(Type *DataType, Align Alignment) const override;
   bool isLegalMaskedScatter(Type *DataType, Align Alignment) const override;
+  bool isLegalMaskedVectorHistogram(const IntrinsicInst &II) const override;
   bool isLegalMaskedExpandLoad(Type *DataType, Align Alignment) const override;
   bool isLegalMaskedCompressStore(Type *DataType,
                                   Align Alignment) const override;

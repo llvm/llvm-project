@@ -993,9 +993,8 @@ public:
                                              Align Alignment,
                                              unsigned AddrSpace) const;
 
-  // Return true if the target supports masked vector histograms.
-  LLVM_ABI bool isLegalMaskedVectorHistogram(Type *AddrType,
-                                             Type *DataType) const;
+  /// Return true if the target can lower this masked vector histogram.
+  LLVM_ABI bool isLegalMaskedVectorHistogram(const IntrinsicInst &II) const;
 
   /// Return true if this is an alternating opcode pattern that can be lowered
   /// to a single instruction on the target. In X86 this is for the addsub
