@@ -103,3 +103,40 @@ func.func @multi_use_producer_2(%arg0: tensor<1x32x32x8xf32>) -> tensor<1x32x32x
 // CHECK: linalg.yield %[[C0:.+]], %[[C_SUB]] : f32, i64
 // CHECK: } -> (tensor<1x32x32x8xf32>, tensor<1x32x32x8xi64>)
 // CHECK: return %[[R0]]#0 : tensor<1x32x32x8xf32>
+
+// -----
+
+// The consumer uses two results of the producer, and the second one also has a
+// use outside of the consumer. Fusing through the first operand must not make
+// the fused op use its own results.
+#map = affine_map<(d0) -> (d0)>
+func.func @consumer_uses_two_producer_results(%arg0 : tensor<?xf32>,
+    %arg1 : tensor<?xf32>, %arg2 : tensor<?xf32>, %arg3 : tensor<?xf32>)
+    -> (tensor<?xf32>, tensor<?xf32>) {
+  %0:2 = linalg.generic {
+      indexing_maps = [#map, #map, #map],
+      iterator_types = ["parallel"]}
+      ins(%arg0 : tensor<?xf32>)
+      outs(%arg1, %arg2 : tensor<?xf32>, tensor<?xf32>) {
+  ^bb0(%b0 : f32, %b1 : f32, %b2 : f32):
+    %1 = arith.addf %b0, %b0 : f32
+    %2 = arith.mulf %b0, %b0 : f32
+    linalg.yield %1, %2 : f32, f32
+  } -> (tensor<?xf32>, tensor<?xf32>)
+  %3 = linalg.generic {
+      indexing_maps = [#map, #map, #map],
+      iterator_types = ["parallel"]}
+      ins(%0#0, %0#1 : tensor<?xf32>, tensor<?xf32>)
+      outs(%arg3 : tensor<?xf32>) {
+  ^bb0(%b0 : f32, %b1 : f32, %b2 : f32):
+    %4 = arith.subf %b0, %b1 : f32
+    linalg.yield %4 : f32
+  } -> tensor<?xf32>
+  return %3, %0#1 : tensor<?xf32>, tensor<?xf32>
+}
+// CHECK-LABEL: func @consumer_uses_two_producer_results(
+//  CHECK-SAME:     %[[ARG0:[a-zA-Z0-9]+]]: tensor<?xf32>
+//       CHECK:   %[[RESULT:.+]]:2 = linalg.generic
+//  CHECK-SAME:     ins(%[[ARG0]], %[[ARG0]] :
+//   CHECK-NOT:   linalg.generic
+//       CHECK:   return %[[RESULT]]#1, %[[RESULT]]#0
