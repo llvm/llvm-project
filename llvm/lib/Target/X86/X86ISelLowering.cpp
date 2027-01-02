@@ -4562,7 +4562,7 @@ static SDValue widenSubVector(MVT VT, SDValue Vec, bool ZeroNewElements,
       Vec = extract128BitVector(Vec, 0, DAG, dl);
   }
   SDValue Res = ZeroNewElements ? getZeroVector(VT, Subtarget, DAG, dl)
-                                : DAG.getUNDEF(VT);
+                                : DAG.getPOISON(VT);
   return DAG.getInsertSubvector(dl, Res, Vec, 0);
 }
 
@@ -9775,12 +9775,20 @@ X86TargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
       if (VT.is512BitVector() &&
           NumUpperUndefsOrZeros >= (NumElems - (NumElems / 4)))
         UpperElems = NumElems - (NumElems / 4);
-      // If freeze(undef) is in any upper elements, force to zero.
-      bool UndefUpper = UndefMask.countl_one() >= UpperElems;
       MVT LowerVT = MVT::getVectorVT(EltVT, NumElems - UpperElems);
       SDValue NewBV =
           DAG.getBuildVector(LowerVT, dl, Op->ops().drop_back(UpperElems));
-      return widenSubVector(VT, NewBV, !UndefUpper, Subtarget, DAG, dl);
+      // If freeze(undef) is in any upper elements, force to zero.
+      if (UndefMask.countl_one() < UpperElems) {
+        return widenSubVector(VT, NewBV, /*ZeroNewElements=*/true, Subtarget,
+                              DAG, dl);
+      }
+
+      bool UpperPoison = all_of(Op->ops().take_back(UpperElems), [](SDValue V) {
+        return V.getOpcode() == ISD::POISON;
+      });
+      SDValue Base = UpperPoison ? DAG.getPOISON(VT) : DAG.getUNDEF(VT);
+      return DAG.getInsertSubvector(dl, Base, NewBV, 0);
     }
   }
 
@@ -19310,7 +19318,7 @@ static SDValue ExtractBitFromMaskVector(SDValue Op, SelectionDAG &DAG,
     // Extending v8i1/v16i1 to 512-bit get better performance on KNL
     // than extending to 128/256bit.
     if (NumElts == 1) {
-      Vec = widenMaskVector(Vec, false, Subtarget, DAG, dl);
+      Vec = DAG.getFreeze(widenMaskVector(Vec, false, Subtarget, DAG, dl));
       MVT IntVT = MVT::getIntegerVT(Vec.getValueType().getVectorNumElements());
       return DAG.getNode(ISD::TRUNCATE, dl, MVT::i8, DAG.getBitcast(IntVT, Vec));
     }
@@ -46090,7 +46098,7 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
 
   // For 256/512-bit ops that are 128/256-bit ops glued together, if we do not
   // demand any of the high elements, then narrow the op to 128/256-bits: e.g.
-  // (op ymm0, ymm1) --> insert undef, (op xmm0, xmm1), 0
+  // (op ymm0, ymm1) --> insert poison, (op xmm0, xmm1), 0
   if ((VT.is256BitVector() || VT.is512BitVector()) &&
       DemandedElts.lshr(NumElts / 2) == 0) {
     unsigned SizeInBits = VT.getSizeInBits();
@@ -46110,7 +46118,7 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
       EVT BcstVT = EVT::getVectorVT(*TLO.DAG.getContext(), VT.getScalarType(),
                                     ExtSizeInBits / VT.getScalarSizeInBits());
       SDValue Bcst = TLO.DAG.getNode(X86ISD::VBROADCAST, DL, BcstVT, Src);
-      return TLO.CombineTo(Op, insertSubVector(TLO.DAG.getUNDEF(VT), Bcst, 0,
+      return TLO.CombineTo(Op, insertSubVector(TLO.DAG.getPOISON(VT), Bcst, 0,
                                                TLO.DAG, DL, ExtSizeInBits));
     }
     case X86ISD::VBROADCAST_LOAD: {
@@ -46125,7 +46133,7 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
           MemIntr->getMemOperand());
       TLO.DAG.makeEquivalentMemoryOrdering(SDValue(MemIntr, 1),
                                            Bcst.getValue(1));
-      return TLO.CombineTo(Op, insertSubVector(TLO.DAG.getUNDEF(VT), Bcst, 0,
+      return TLO.CombineTo(Op, insertSubVector(TLO.DAG.getPOISON(VT), Bcst, 0,
                                                TLO.DAG, DL, ExtSizeInBits));
     }
       // Subvector broadcast.
@@ -46139,7 +46147,7 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
                             MemIntr->getBasePtr(), MemIntr->getMemOperand());
         TLO.DAG.makeEquivalentMemoryOrdering(SDValue(MemIntr, 1),
                                              Ld.getValue(1));
-        return TLO.CombineTo(Op, insertSubVector(TLO.DAG.getUNDEF(VT), Ld, 0,
+        return TLO.CombineTo(Op, insertSubVector(TLO.DAG.getPOISON(VT), Ld, 0,
                                                  TLO.DAG, DL, ExtSizeInBits));
       } else if ((ExtSizeInBits % MemVT.getStoreSizeInBits()) == 0) {
         SDLoc DL(Op);
@@ -46148,7 +46156,7 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
         if (SDValue BcstLd =
                 getBROADCAST_LOAD(Opc, DL, BcstVT, MemVT, MemIntr, 0, TLO.DAG))
           return TLO.CombineTo(Op,
-                               insertSubVector(TLO.DAG.getUNDEF(VT), BcstLd, 0,
+                               insertSubVector(TLO.DAG.getPOISON(VT), BcstLd, 0,
                                                TLO.DAG, DL, ExtSizeInBits));
       }
       break;
@@ -46169,9 +46177,9 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
           extractSubVector(Op.getOperand(0), 0, TLO.DAG, DL, ExtSizeInBits);
       SDValue ExtOp =
           TLO.DAG.getNode(Opc, DL, Ext0.getValueType(), Ext0, Op.getOperand(1));
-      SDValue UndefVec = TLO.DAG.getUNDEF(VT);
+      SDValue PoisonVec = TLO.DAG.getPOISON(VT);
       SDValue Insert =
-          insertSubVector(UndefVec, ExtOp, 0, TLO.DAG, DL, ExtSizeInBits);
+          insertSubVector(PoisonVec, ExtOp, 0, TLO.DAG, DL, ExtSizeInBits);
       return TLO.CombineTo(Op, Insert);
     }
     case X86ISD::VPERMI: {
@@ -46183,8 +46191,8 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
         if (isUndefOrEqual(Mask[0], 2) && isUndefOrEqual(Mask[1], 3)) {
           SDLoc DL(Op);
           SDValue Ext = extractSubVector(Op.getOperand(0), 2, TLO.DAG, DL, 128);
-          SDValue UndefVec = TLO.DAG.getUNDEF(VT);
-          SDValue Insert = insertSubVector(UndefVec, Ext, 0, TLO.DAG, DL, 128);
+          SDValue PoisonVec = TLO.DAG.getPOISON(VT);
+          SDValue Insert = insertSubVector(PoisonVec, Ext, 0, TLO.DAG, DL, 128);
           return TLO.CombineTo(Op, Insert);
         }
       }
@@ -46194,8 +46202,8 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
         SDValue Ext0 = extractSubVector(Op.getOperand(0), 0, TLO.DAG, DL, 256);
         SDValue ExtOp = TLO.DAG.getNode(Opc, DL, Ext0.getValueType(), Ext0,
                                         Op.getOperand(1));
-        SDValue UndefVec = TLO.DAG.getUNDEF(VT);
-        SDValue Insert = insertSubVector(UndefVec, ExtOp, 0, TLO.DAG, DL, 256);
+        SDValue PoisonVec = TLO.DAG.getPOISON(VT);
+        SDValue Insert = insertSubVector(PoisonVec, ExtOp, 0, TLO.DAG, DL, 256);
         return TLO.CombineTo(Op, Insert);
       }
       break;
@@ -46290,9 +46298,9 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
       unsigned SrcIdx = (LoMask & 0x2) >> 1;
       SDValue ExtOp =
           extractSubVector(Op.getOperand(SrcIdx), EltIdx, TLO.DAG, DL, 128);
-      SDValue UndefVec = TLO.DAG.getUNDEF(VT);
+      SDValue PoisonVec = TLO.DAG.getPOISON(VT);
       SDValue Insert =
-          insertSubVector(UndefVec, ExtOp, 0, TLO.DAG, DL, ExtSizeInBits);
+          insertSubVector(PoisonVec, ExtOp, 0, TLO.DAG, DL, ExtSizeInBits);
       return TLO.CombineTo(Op, Insert);
     }
       // Conversions.
@@ -46319,9 +46327,9 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
                                    ExtSizeInBits / VT.getScalarSizeInBits());
       SDValue ExtOp = TLO.DAG.getNode(
           Opc, DL, ExtVT, extractSubVector(SrcOp, 0, TLO.DAG, DL, SrcExtSize));
-      SDValue UndefVec = TLO.DAG.getUNDEF(VT);
+      SDValue PoisonVec = TLO.DAG.getPOISON(VT);
       SDValue Insert =
-          insertSubVector(UndefVec, ExtOp, 0, TLO.DAG, DL, ExtSizeInBits);
+          insertSubVector(PoisonVec, ExtOp, 0, TLO.DAG, DL, ExtSizeInBits);
       return TLO.CombineTo(Op, Insert);
     }
       // Zero upper elements.
@@ -61070,8 +61078,13 @@ static SDValue combineCMP(SDNode *N, SelectionDAG &DAG,
         ShAmt = BoolVec.getConstantOperandVal(1);
         BoolVec = BoolVec.getOperand(0);
       }
-      BoolVec = widenMaskVector(BoolVec, false, Subtarget, DAG, dl);
-      EVT VecVT = BoolVec.getValueType();
+
+      MVT VecVT = widenMaskVectorType(BoolVec.getSimpleValueType(), Subtarget);
+      if (VecVT != BoolVec.getSimpleValueType()) {
+        BoolVec = DAG.getFreeze(
+            widenSubVector(VecVT, BoolVec, false, Subtarget, DAG, dl));
+      }
+
       unsigned BitWidth = VecVT.getVectorNumElements();
       EVT BCVT = EVT::getIntegerVT(*DAG.getContext(), BitWidth);
       if (TLI.isTypeLegal(VecVT) && TLI.isTypeLegal(BCVT)) {
