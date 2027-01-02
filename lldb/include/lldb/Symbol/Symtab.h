@@ -11,12 +11,15 @@
 
 #include "lldb/Core/UniqueCStringMap.h"
 #include "lldb/Symbol/Symbol.h"
+#include "lldb/Utility/BloomFilter.h"
 #include "lldb/Utility/RangeMap.h"
 #include "lldb/lldb-private.h"
+#include <array>
 #include <atomic>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -318,6 +321,34 @@ public:
   /// symbols first.
   void SaveToCache();
 
+  /// Return the Bloom filter cache file's key.  It is made like GetCacheKey(),
+  /// with "bloomfilter" and the versions of the cache file and of BloomFilter's
+  /// encoding in place of "symtab" and the symbol table cache file's version.
+  std::string GetBloomFilterCacheKey();
+
+  /// One Bloom filter per name index.  FullNames is the eFunctionNameTypeNone
+  /// index, with mangled and demangled names.  A name lookup only checks the
+  /// filters of the indexes that it searches.
+  ///
+  /// The cache file has the filters in this order, so a change here needs a
+  /// new kBloomFilterCacheVersion in Symtab.cpp.
+  enum BloomFilterKind : uint32_t {
+    eBloomFilterFullNames = 0,
+    eBloomFilterBaseNames,
+    eBloomFilterMethodNames,
+    eBloomFilterSelectors,
+    kNumBloomFilters
+  };
+  using BloomFilters = std::array<BloomFilter, kNumBloomFilters>;
+
+  /// Build a Bloom filter of the names in each name index, indexed by
+  /// BloomFilterKind.  Names of undefined symbols that aren't weak are left
+  /// out, see BuildBloomFiltersFromNameIndexes().  This loads the symbols and
+  /// builds the name indexes if needed.
+  ///
+  /// Only tests call this, with a rate of their choosing.  The filters that
+  /// are saved to the cache are built by SavePendingBloomFilter().
+  BloomFilters BuildBloomFilters(double false_positive_rate);
   /// Return false while a Bloom filter defers loading the symbols.
   bool AreSymbolsLoaded() const { return m_symbols_loaded; }
 
@@ -461,6 +492,24 @@ protected:
   /// that IsLoadingSymbolsOnThisThread() needs no lock.
   std::atomic<std::thread::id> m_loading_thread{std::thread::id()};
 
+  /// A Bloom filter cache file that SaveBloomFilterToCache() started, which
+  /// SavePendingBloomFilter() finishes once the name indexes are built, in the
+  /// cache that the settings name then.
+  struct PendingBloomFilter {
+    std::string key;
+    std::vector<uint8_t> header;
+    /// GetLanguagePluginsHash() when the key was made. The filters aren't saved
+    /// if the plug-ins changed since, as their names wouldn't match the key.
+    uint32_t language_plugins_hash = 0;
+  };
+
+  /// Set while the Bloom filters wait for the name indexes to be built.  The
+  /// header has the symbol count and the flags from the load, and the filters
+  /// must have the names of the same symbols, so this is cleared if anything
+  /// changes the symbols or their flags first: AddSymbol(), Resize(), the flag
+  /// setters, SetSymbolFileAddedSymbols().
+  std::optional<PendingBloomFilter> m_pending_bloom_filter;
+
 private:
   /// Load the symbol table from the index cache.
   ///
@@ -484,6 +533,34 @@ private:
   /// enabled. Call this only once per symbol table, before anything has added
   /// symbols: it doesn't check whether they are already loaded.
   void LoadSymbols();
+
+  /// Save this symbol table's Bloom filters to the index cache, unless Bloom
+  /// filters are disabled for this object file, the symbol table is
+  /// incomplete, the object file has no UUID, the cache already has them, or
+  /// there are no names.
+  ///
+  /// Building the filters mostly costs building the name indexes.  If those
+  /// aren't built yet, this only encodes the start of the cache file, and
+  /// SavePendingBloomFilter() finishes it once something builds them.
+  /// Nothing is saved if the symbols change before then.
+  ///
+  /// Call this right after the symbols are loaded, like LoadSymbols() does,
+  /// where it can call into the object file and the module.
+  void SaveBloomFilterToCache();
+
+  /// Build and save the Bloom filters that SaveBloomFilterToCache() left
+  /// pending.  This doesn't lock the module's mutex, and only asks the object
+  /// file what kind of file it is, which locks nothing, so InitNameIndexes()
+  /// can call it with m_mutex locked whether or not the module's mutex is, see
+  /// LoadDeferredSymbols().
+  void SavePendingBloomFilter();
+
+  /// BuildBloomFilters() for name indexes that are already built.  If
+  /// \a num_names_out isn't null, it gets the number of names in all of the
+  /// filters.
+  BloomFilters
+  BuildBloomFiltersFromNameIndexes(double false_positive_rate,
+                                   size_t *num_names_out = nullptr) const;
 
   /// Load the deferred symbols.  This locks the module's mutex before m_mutex,
   /// see GetMutex().  \a caller is the function that needs the symbols, and
