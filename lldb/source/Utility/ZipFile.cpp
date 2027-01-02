@@ -23,13 +23,13 @@ namespace {
 struct EocdRecord {
   static constexpr char kSignature[] = {0x50, 0x4b, 0x05, 0x06};
   char signature[sizeof(kSignature)];
-  unaligned_uint16_t disks;
-  unaligned_uint16_t cd_start_disk;
-  unaligned_uint16_t cds_on_this_disk;
-  unaligned_uint16_t cd_records;
-  unaligned_uint32_t cd_size;
-  unaligned_uint32_t cd_offset;
-  unaligned_uint16_t comment_length;
+  ulittle16_t disks;
+  ulittle16_t cd_start_disk;
+  ulittle16_t cds_on_this_disk;
+  ulittle16_t cd_records;
+  ulittle32_t cd_size;
+  ulittle32_t cd_offset;
+  ulittle16_t comment_length;
 };
 
 // Logical find limit for the end of central directory record.
@@ -41,22 +41,22 @@ const size_t kEocdRecordFindLimit =
 struct CdRecord {
   static constexpr char kSignature[] = {0x50, 0x4b, 0x01, 0x02};
   char signature[sizeof(kSignature)];
-  unaligned_uint16_t version_made_by;
-  unaligned_uint16_t version_needed_to_extract;
-  unaligned_uint16_t general_purpose_bit_flag;
-  unaligned_uint16_t compression_method;
-  unaligned_uint16_t last_modification_time;
-  unaligned_uint16_t last_modification_date;
-  unaligned_uint32_t crc32;
-  unaligned_uint32_t compressed_size;
-  unaligned_uint32_t uncompressed_size;
-  unaligned_uint16_t file_name_length;
-  unaligned_uint16_t extra_field_length;
-  unaligned_uint16_t comment_length;
-  unaligned_uint16_t file_start_disk;
-  unaligned_uint16_t internal_file_attributes;
-  unaligned_uint32_t external_file_attributes;
-  unaligned_uint32_t local_file_header_offset;
+  ulittle16_t version_made_by;
+  ulittle16_t version_needed_to_extract;
+  ulittle16_t general_purpose_bit_flag;
+  ulittle16_t compression_method;
+  ulittle16_t last_modification_time;
+  ulittle16_t last_modification_date;
+  ulittle32_t crc32;
+  ulittle32_t compressed_size;
+  ulittle32_t uncompressed_size;
+  ulittle16_t file_name_length;
+  ulittle16_t extra_field_length;
+  ulittle16_t comment_length;
+  ulittle16_t file_start_disk;
+  ulittle16_t internal_file_attributes;
+  ulittle32_t external_file_attributes;
+  ulittle32_t local_file_header_offset;
 };
 // Immediately after CdRecord,
 // - file name (file_name_length)
@@ -67,16 +67,16 @@ struct CdRecord {
 struct LocalFileHeader {
   static constexpr char kSignature[] = {0x50, 0x4b, 0x03, 0x04};
   char signature[sizeof(kSignature)];
-  unaligned_uint16_t version_needed_to_extract;
-  unaligned_uint16_t general_purpose_bit_flag;
-  unaligned_uint16_t compression_method;
-  unaligned_uint16_t last_modification_time;
-  unaligned_uint16_t last_modification_date;
-  unaligned_uint32_t crc32;
-  unaligned_uint32_t compressed_size;
-  unaligned_uint32_t uncompressed_size;
-  unaligned_uint16_t file_name_length;
-  unaligned_uint16_t extra_field_length;
+  ulittle16_t version_needed_to_extract;
+  ulittle16_t general_purpose_bit_flag;
+  ulittle16_t compression_method;
+  ulittle16_t last_modification_time;
+  ulittle16_t last_modification_date;
+  ulittle32_t crc32;
+  ulittle32_t compressed_size;
+  ulittle32_t uncompressed_size;
+  ulittle16_t file_name_length;
+  ulittle16_t extra_field_length;
 };
 // Immediately after LocalFileHeader,
 // - file name (file_name_length)
