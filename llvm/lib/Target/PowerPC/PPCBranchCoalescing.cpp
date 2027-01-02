@@ -538,7 +538,7 @@ bool PPCBranchCoalescing::canMerge(CoalescingCandidateInfo &SourceRegion,
            E = SourceRegion.BranchBlock->getFirstNonPHI();
        I != E; ++I) {
     for (auto &Def : I->defs())
-      for (auto &Use : MRI->use_instructions(Def.getReg())) {
+      for (auto &Use : MRI->use_nodbg_instructions(Def.getReg())) {
         if (Use.isPHI() && Use.getParent() == SourceRegion.BranchTargetBlock) {
           LLVM_DEBUG(dbgs()
                      << "PHI " << *I
@@ -562,6 +562,8 @@ bool PPCBranchCoalescing::canMerge(CoalescingCandidateInfo &SourceRegion,
            I = SourceRegion.BranchBlock->getFirstNonPHI(),
            E = SourceRegion.BranchBlock->end();
        I != E; ++I) {
+    if (I->isDebugInstr())
+      continue;
     if (!canMoveToBeginning(*I, *SourceRegion.BranchTargetBlock)) {
       LLVM_DEBUG(dbgs() << "Instruction " << *I
                         << " cannot move down - must move up!\n");
@@ -647,6 +649,20 @@ bool PPCBranchCoalescing::mergeCandidates(CoalescingCandidateInfo &SourceRegion,
   // Start the merging process by first handling the BranchBlock.
   // Move any PHIs in SourceRegion.BranchBlock down to the branch-taken block
   moveAndUpdatePHIs(SourceRegion.BranchBlock, SourceRegion.BranchTargetBlock);
+
+  // canMerge() ignores debug instructions. If the other instructions move up,
+  // move all DBG_VALUEs down, in order: some may read the PHIs, and moving only
+  // those would reorder the debug values of a variable.
+  if (!SourceRegion.MustMoveDown) {
+    MachineBasicBlock::iterator InsertPt =
+        SourceRegion.BranchTargetBlock->getFirstNonPHI();
+    for (MachineInstr &MI : make_early_inc_range(
+             make_range(SourceRegion.BranchBlock->getFirstNonPHI(),
+                        SourceRegion.BranchBlock->getFirstTerminator())))
+      if (MI.isDebugValue())
+        SourceRegion.BranchTargetBlock->splice(
+            InsertPt, SourceRegion.BranchBlock, MI.getIterator());
+  }
 
   // Move remaining instructions in SourceRegion.BranchBlock into
   // TargetRegion.BranchBlock
