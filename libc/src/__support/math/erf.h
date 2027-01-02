@@ -19,11 +19,17 @@
 
 // clang-format off
 #ifndef LIBC_MATH_ERF_IMPL
-#  define LIBC_MATH_ERF_IMPL double_eval
+#  ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+#    define LIBC_MATH_ERF_IMPL double_eval_fast
+#  else
+#    define LIBC_MATH_ERF_IMPL double_eval
+#  endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 #endif // !LIBC_MATH_ERF_IMPL
 // clang-format on
 
-#if LIBC_MATH_IMPL_IS(LIBC_MATH_ERF_IMPL, double_eval)
+#if LIBC_MATH_IMPL_IS(LIBC_MATH_ERF_IMPL, double_eval_fast)
+#include "src/__support/math/erf_double_eval_fast.h"
+#elif LIBC_MATH_IMPL_IS(LIBC_MATH_ERF_IMPL, double_eval)
 #include "src/__support/math/erf_double_eval.h"
 #else
 #error "Unsupported LIBC_MATH_ERF_IMPL"
