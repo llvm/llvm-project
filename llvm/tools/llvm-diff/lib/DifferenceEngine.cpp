@@ -13,7 +13,7 @@
 
 #include "DifferenceEngine.h"
 #include "llvm/ADT/DenseMap.h"
-#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
@@ -175,8 +175,9 @@ class FunctionDifferenceEngine {
 
   // The tentative mapping from old local values while comparing a pair of
   // basic blocks. Once the pair has been processed, the tentative mapping is
-  // committed to the Values map.
-  DenseSet<std::pair<const Value *, const Value *>> TentativeValues;
+  // committed to the Values map. A block diff can match an old value with
+  // several new ones.
+  DenseMap<const Value *, SmallPtrSet<const Value *, 1>> TentativeValues;
 
   // Equivalence Assumptions
   //
@@ -369,7 +370,7 @@ class FunctionDifferenceEngine {
 
       // Otherwise, tentatively unify them.
       if (!LeftI->use_empty())
-        TentativeValues.insert(std::make_pair(LeftI, RightI));
+        TentativeValues[LeftI].insert(RightI);
 
       ++LI;
       ++RI;
@@ -775,8 +776,11 @@ public:
       if (It != Values.end())
         return It->second == R;
 
-      if (TentativeValues.count(std::make_pair(L, R)))
-        return true;
+      // If L is already matched in the current pair of blocks, do not assume
+      // that it is equivalent to anything else.
+      auto TentativeIt = TentativeValues.find(L);
+      if (TentativeIt != TentativeValues.end())
+        return TentativeIt->second.contains(R);
 
       // L and R might be equivalent, this could depend on not yet processed
       // basic blocks, so we cannot decide here.
@@ -889,7 +893,7 @@ void FunctionDifferenceEngine::runBlockDiff(BasicBlock::const_iterator LStart,
         Next[Index] = Cur[Index-1];
         Next[Index].Cost += MatchCost;
         Next[Index].Path.push_back(DC_match);
-        TentativeValues.insert(std::make_pair(&*LI, &*RI));
+        TentativeValues[&*LI].insert(&*RI);
       } else if (Next[Index-1].Cost <= Cur[Index].Cost) {
         Next[Index] = Next[Index-1];
         Next[Index].Cost += LeftCost;
