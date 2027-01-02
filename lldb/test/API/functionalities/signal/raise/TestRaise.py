@@ -12,7 +12,6 @@ from lldbsuite.test import lldbutil
 class RaiseTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @skipIfNetBSD  # Hangs on NetBSD
     def test_sigstop(self):
         self.build()
         self.signal_test("SIGSTOP", False)
