@@ -187,7 +187,6 @@ private:
   // Used by the interpreter to create objects, perform casts, etc.
   ExecutionContext m_exe_ctx;
   llvm::StringRef m_expr;
-  lldb::ValueObjectSP m_scope;
   lldb::DynamicValueType m_use_dynamic;
   bool m_use_synthetic;
   bool m_check_ptr_vs_member;

@@ -86,7 +86,6 @@ private:
   lldb::DisassemblerSP m_disassembler_sp;
   TypeFromUser m_intptr_type;
   std::vector<RegisterValue> m_register_values;
-  lldb::DataBufferSP m_buffer_sp;
 };
 
 } // namespace lldb_private

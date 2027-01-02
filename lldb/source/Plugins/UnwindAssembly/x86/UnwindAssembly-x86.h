@@ -55,8 +55,6 @@ public:
 private:
   UnwindAssembly_x86(const lldb_private::ArchSpec &arch);
 
-  lldb_private::ArchSpec m_arch;
-
   lldb_private::x86AssemblyInspectionEngine *m_assembly_inspection_engine;
 };
 
