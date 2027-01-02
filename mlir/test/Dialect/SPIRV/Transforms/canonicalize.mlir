@@ -194,6 +194,35 @@ func.func @extract_insert(%composite: !spirv.array<1xvector<2xf32>>, %val: f32) 
 
 // -----
 
+// CHECK-LABEL: extract_partially_overwritten
+//  CHECK-SAME: (%[[VEC1:.+]]: vector<2xf32>, %[[VEC2:.+]]: vector<2xf32>, %[[VAL:.+]]: f32)
+func.func @extract_partially_overwritten(%vec1: vector<2xf32>, %vec2: vector<2xf32>, %val: f32) -> vector<2xf32> {
+  // CHECK: %[[CONSTRUCT:.+]] = spirv.CompositeConstruct %[[VEC1]], %[[VEC2]]
+  // CHECK: %[[INSERT:.+]] = spirv.CompositeInsert %[[VAL]], %[[CONSTRUCT]][0 : i32, 1 : i32]
+  // CHECK: %[[EXTRACT:.+]] = spirv.CompositeExtract %[[INSERT]][0 : i32]
+  %construct = spirv.CompositeConstruct %vec1, %vec2 : (vector<2xf32>, vector<2xf32>) -> !spirv.array<2xvector<2xf32>>
+  %insert = spirv.CompositeInsert %val, %construct[0 : i32, 1 : i32] : f32 into !spirv.array<2xvector<2xf32>>
+  %extract = spirv.CompositeExtract %insert[0 : i32] : !spirv.array<2xvector<2xf32>>
+  // CHECK: return %[[EXTRACT]]
+  return %extract : vector<2xf32>
+}
+
+// -----
+
+// CHECK-LABEL: extract_overwritten_by_parent
+//  CHECK-SAME: (%{{.+}}: !spirv.array<1 x vector<2xf32>>, %[[VEC:.+]]: vector<2xf32>, %{{.+}}: f32)
+func.func @extract_overwritten_by_parent(%composite: !spirv.array<1xvector<2xf32>>, %vec: vector<2xf32>, %val: f32) -> f32 {
+  // CHECK: %[[INSERT:.+]] = spirv.CompositeInsert %[[VEC]], %{{.+}}[0 : i32]
+  // CHECK: %[[EXTRACT:.+]] = spirv.CompositeExtract %[[INSERT]][0 : i32, 1 : i32]
+  %0 = spirv.CompositeInsert %val, %composite[0 : i32, 1 : i32] : f32 into !spirv.array<1xvector<2xf32>>
+  %1 = spirv.CompositeInsert %vec, %0[0 : i32] : vector<2xf32> into !spirv.array<1xvector<2xf32>>
+  %extract = spirv.CompositeExtract %1[0 : i32, 1 : i32] : !spirv.array<1xvector<2xf32>>
+  // CHECK: return %[[EXTRACT]]
+  return %extract : f32
+}
+
+// -----
+
 // CHECK-LABEL: extract_construct
 //  CHECK-SAME: (%[[VAL1:.+]]: vector<2xf32>, %[[VAL2:.+]]: vector<2xf32>)
 func.func @extract_construct(%val1: vector<2xf32>, %val2: vector<2xf32>) -> (vector<2xf32>, vector<2xf32>) {

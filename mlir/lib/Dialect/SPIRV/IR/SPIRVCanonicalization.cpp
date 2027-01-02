@@ -380,11 +380,17 @@ OpFoldResult spirv::BitcastOp::fold(FoldAdaptor /*adaptor*/) {
 
 OpFoldResult spirv::CompositeExtractOp::fold(FoldAdaptor adaptor) {
   Value compositeOp = getComposite();
+  ArrayRef<Attribute> extractIndices = getIndices().getValue();
 
   while (auto insertOp =
              compositeOp.getDefiningOp<spirv::CompositeInsertOp>()) {
-    if (getIndices() == insertOp.getIndices())
+    ArrayRef<Attribute> insertIndices = insertOp.getIndices().getValue();
+    if (extractIndices == insertIndices)
       return insertOp.getObject();
+    // They overlap if one index list is a prefix of the other.
+    size_t minSize = std::min(extractIndices.size(), insertIndices.size());
+    if (extractIndices.take_front(minSize) == insertIndices.take_front(minSize))
+      return {};
     compositeOp = insertOp.getComposite();
   }
 
