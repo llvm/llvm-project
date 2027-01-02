@@ -10244,7 +10244,7 @@ BoUpSLP::TreeEntry::EntryState BoUpSLP::getScalarsVectorizationState(
 
     auto *VecTy = getWidenedType(ScalarTy, VL.size());
     std::optional<VFInfo> Variant =
-        getCallVectorVariant(CI, getNumElements(VecTy), VL, *SE, *TLI);
+        getCallVectorVariant(CI, getNumElements(VecTy), VL, *SE, *TLI, *TTI);
 
     if (!Variant && !isTriviallyVectorizable(ID)) {
       LLVM_DEBUG(dbgs() << "SLP: Non-vectorizable call.\n");
@@ -10288,8 +10288,8 @@ BoUpSLP::TreeEntry::EntryState BoUpSLP::getScalarsVectorizationState(
            isEquivalentIntrinsicID(Equivalent, Intrinsic::fmuladd) ==
                Intrinsic::not_intrinsic) ||
           (ID != ID2 && Equivalent == Intrinsic::not_intrinsic) ||
-          (VecFunc &&
-           VecFunc != VFDatabase(*CI2).getVectorizedFunction(Variant->Shape)) ||
+          (VecFunc && VecFunc != VFDatabase(*CI2, TTI).getVectorizedFunction(
+                                     Variant->Shape)) ||
           !CI->hasIdenticalOperandBundleSchema(*CI2)) {
         LLVM_DEBUG(dbgs() << "SLP: mismatched calls:" << *CI << "!=" << *V
                           << "\n");
@@ -13339,7 +13339,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
       all_of(VL, IsaPred<CallInst>) &&
       getVectorIntrinsicIDForCall(cast<CallInst>(S.getMainOp()), TLI) ==
           Intrinsic::not_intrinsic) {
-    unsigned PartVF = getCallVariantPartVF(VL, *SE, *TLI);
+    unsigned PartVF = getCallVariantPartVF(VL, *SE, *TLI, *TTI);
     if (PartVF != 0 && PartVF < VL.size() && TrySplitNode(S, PartVF))
       return;
   }
@@ -14046,7 +14046,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
       // The trailing linear arguments of the vector function are passed as the
       // scalars of the first lane.
       if (ID == Intrinsic::not_intrinsic)
-        Operands.truncate(getNumVectorCallArgs(CI, VL, *SE, *TLI));
+        Operands.truncate(getNumVectorCallArgs(CI, VL, *SE, *TLI, *TTI));
       TE->setOperands(Operands);
       for (unsigned I : seq<unsigned>(TE->getNumOperands())) {
         // For scalar operands no need to create an entry since no need to
@@ -27829,7 +27829,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       std::optional<VFInfo> Variant =
           UseIntrinsic ? std::nullopt
                        : getCallVectorVariant(CI, VF, E->Scalars, *SE, *TLI,
-                                              E->hasLinearCallArgs(TLI));
+                                              *TTI, E->hasLinearCallArgs(TLI));
 
       Value *ScalarArg = nullptr;
       SmallVector<Value *> OpVecs;

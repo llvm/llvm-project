@@ -692,7 +692,7 @@ getVectorCallCosts(CallInst *CI, Type *VecTy, const TargetTransformInfo &TTI,
        none_of(seq<unsigned>(CI->arg_size()), [&](unsigned Idx) {
          return isVectorIntrinsicWithScalarOpAtArg(ID, Idx, &TTI);
        })))
-    Variant = getCallVectorVariant(CI, VF, VL, SE, TLI, AllowLinear);
+    Variant = getCallVectorVariant(CI, VF, VL, SE, TLI, TTI, AllowLinear);
   if (Variant) {
     // Calculate the cost of the vector library call.
     // If the corresponding vector call is cheaper, return its cost.

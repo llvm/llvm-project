@@ -156,24 +156,24 @@ bool isVectorizableArgMemCall(const CallInst *CI, const TargetLibraryInfo &TLI,
 /// \p VF of the calls without memory accesses. The calls of the vector function
 /// use the vector function of the same scalar function, which processes all the
 /// elements.
-std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
-                                           ArrayRef<Value *> VL,
-                                           ScalarEvolution &SE,
-                                           const TargetLibraryInfo &TLI,
-                                           bool AllowLinear = true);
+std::optional<VFInfo>
+getCallVectorVariant(const CallInst *CI, unsigned VF, ArrayRef<Value *> VL,
+                     ScalarEvolution &SE, const TargetLibraryInfo &TLI,
+                     const TargetTransformInfo &TTI, bool AllowLinear = true);
 
 /// Returns the number of the leading calls of \p VL, which form the widest
 /// power-of-2 part with a vector variant, if the remaining calls are covered
 /// by such parts of at least 2 calls too. Returns 0 otherwise.
 unsigned getCallVariantPartVF(ArrayRef<Value *> VL, ScalarEvolution &SE,
-                              const TargetLibraryInfo &TLI);
+                              const TargetLibraryInfo &TLI,
+                              const TargetTransformInfo &TTI);
 
 /// Returns the number of the leading arguments of the calls \p VL with the main
 /// call \p CI, vectorized for the vector variant. The remaining linear
 /// arguments are passed as the scalars of the first lane.
 unsigned getNumVectorCallArgs(const CallInst *CI, ArrayRef<Value *> VL,
-                              ScalarEvolution &SE,
-                              const TargetLibraryInfo &TLI);
+                              ScalarEvolution &SE, const TargetLibraryInfo &TLI,
+                              const TargetTransformInfo &TTI);
 
 /// Returns true if the pointer arguments of the calls \p VL with the main call
 /// \p CI may overlap in some of the writing calls. The vector function may
