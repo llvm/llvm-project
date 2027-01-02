@@ -314,6 +314,12 @@ Instruction *NaryReassociatePass::tryReassociateGEP(GetElementPtrInst *GEP) {
   gep_type_iterator GTI = gep_type_begin(*GEP);
   for (unsigned I = 1, E = GEP->getNumOperands(); I != E; ++I, ++GTI) {
     if (GTI.isSequential()) {
+      // tryReassociateGEPAtIndex scales the index by the allocation size of
+      // the indexed type. Vector elements are packed without padding, so
+      // skip vector indices whose stride is not that size.
+      if (GTI.isVector() && GTI.getSequentialElementStride(*DL) !=
+                                DL->getTypeAllocSize(GTI.getIndexedType()))
+        continue;
       if (auto *NewGEP = tryReassociateGEPAtIndex(GEP, I - 1,
                                                   GTI.getIndexedType())) {
         return NewGEP;
