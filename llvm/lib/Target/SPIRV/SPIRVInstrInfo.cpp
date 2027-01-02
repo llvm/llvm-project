@@ -293,5 +293,6 @@ void SPIRVInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
   assert(DstOp.isReg() && SrcOp.isReg() &&
          "Register operands are expected in COPY");
   auto &MRI = I->getMF()->getRegInfo();
+  MRI.constrainRegClass(SrcOp.getReg(), MRI.getRegClass(DstOp.getReg()));
   MRI.replaceRegWith(DstOp.getReg(), SrcOp.getReg());
 }
