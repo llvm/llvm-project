@@ -303,6 +303,33 @@ bool compareIntPointers(int *a, int *b) {
   return a == b;
 }
 
+struct HoldingVirtualArray {
+  A arr[2];
+};
+
+union U4 {
+  A arr[2];
+  HoldingVirtualArray h;
+  int ints[2];
+};
+
+void take(A (&)[2]);
+void take(HoldingVirtualArray &);
+void take(int (&)[2]);
+
+// CHECK-NEW-LABEL: define{{.*}} void @_Z14UnionsBarrier4R2U4(ptr
+void UnionsBarrier4(U4 &u) {
+  // CHECK-NEW-NOT: call ptr @llvm.launder.invariant.group.p0(ptr
+  // CHECK-NEW: call void @_Z4takeRA2_i(
+  take(u.ints);
+  // CHECK-NEW: call ptr @llvm.launder.invariant.group.p0(ptr
+  // CHECK-NEW: call void @_Z4takeRA2_1A(
+  take(u.arr);
+  // CHECK-NEW: call ptr @llvm.launder.invariant.group.p0(ptr
+  // CHECK-NEW: call void @_Z4takeR19HoldingVirtualArray(
+  take(u.h);
+}
+
 struct HoldingOtherVirtuals {
   B b;
 };

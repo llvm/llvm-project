@@ -759,6 +759,19 @@ public:
            (!getLangOpts().isTargetDevice() || !getTriple().isGPU());
   }
 
+  /// Return whether a `cir.launder` needs to be emitted for a given type.
+  bool shouldEmitLaunder(QualType type) const {
+    if (!getCodeGenOpts().StrictVTablePointers)
+      return false;
+
+    const QualType base = getASTContext().getBaseElementType(type);
+    assert(!base->isIncompleteType() &&
+           "Incomplete types cannot be evaluated for laundering");
+    const CXXRecordDecl *record = base->getAsCXXRecordDecl();
+    return record && (record->isDynamicClass() ||
+                      getASTContext().hasDynamicSubobject(record));
+  }
+
   /// Emit type info if type of an expression is a variably modified
   /// type. Also emit proper debug info for cast types.
   void emitExplicitCastExprType(const ExplicitCastExpr *e,
