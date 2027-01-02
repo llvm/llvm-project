@@ -613,6 +613,11 @@ std::optional<Expr<SomeType>> NonPointerInitializationExpr(const Symbol &symbol,
             // symbol and constant are both scalars
             return {std::move(folded)};
           } else if (folded.Rank() == 0 && symRank > 0) {
+            if (!TotalElementCount(*extents)) {
+              context.messages().Say(symbol.name(),
+                  "Array '%s' has too many elements"_err_en_US, symbol.name());
+              return std::nullopt;
+            }
             // expand the scalar constant to an array
             return ScalarConstantExpander{std::move(*extents),
                 AsConstantExtents(

@@ -309,6 +309,7 @@ void transformScalarShuffleIndiciesToVector(unsigned VecTyNumElements,
 /// 1. All of value in a group are shufflevector.
 /// 2. The mask of all shufflevector is isExtractSubvectorMask.
 /// 3. The mask of all shufflevector uses all of the elements of the source.
+/// 4. All sources have the same type and only the first operand is read.
 /// e.g., it is 1 group (%0)
 /// %1 = shufflevector <16 x i8> %0, <16 x i8> poison,
 ///    <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>

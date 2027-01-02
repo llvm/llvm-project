@@ -2875,10 +2875,9 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                // The architectures GNU as accepts for -A. LLVM has no
-                // features for the M7 and M8 additions, so those get the
-                // nearest set of features. -Aleon leaves out leonstbar, since
-                // it changes how fences are emitted on other LEON CPUs.
+                // The architectures GNU as accepts for -A. -Aleon leaves out
+                // leonstbar, since it changes how fences are emitted on other
+                // LEON CPUs.
                 .Cases({"-Av6", "-Av7"}, {"-v8plus", "-v8", "-mul"})
                 .Cases({"-Av8", "-Av8a"}, {"-v8plus", "-v9", "+v8"})
                 .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
@@ -2897,9 +2896,20 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                 .Case("-Av8pluse",
                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
                        "+ua2007", "+osa2011", "+crypto"})
-                .Cases({"-Av8plusv", "-Av8plusm", "-Av8plusm8"},
-                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
-                        "+ua2007", "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Case("-Av8plusv",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                       "+ua2007", "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Case("-Av8plusm", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3",
+                                    "+ua2005", "+ua2007", "+osa2011", "+crypto",
+                                    "+ima", "+fjfmau", "+osa2015", "+vis4",
+                                    "+subxc", "+mwait", "+xmpmul", "+xmont"})
+                .Case(
+                    "-Av8plusm8",
+                    {"+v8plus", "+v9",      "+vis",      "+vis2",     "+vis3",
+                     "+ua2005", "+ua2007",  "+osa2011",  "+crypto",   "+ima",
+                     "+fjfmau", "+osa2015", "+vis4",     "+subxc",    "+mwait",
+                     "+xmpmul", "+xmont",   "+osa2017",  "+onaddsub", "+onmul",
+                     "+ondiv",  "+dictunp", "+fpcmpshl", "+rle",      "+sha3"})
                 .Cases({"-Av9", "-Asparc"}, {"+v9"})
                 .Cases({"-Av9a", "-Asparcvis"}, {"+v9", "+vis"})
                 // GNU as accepts only the -Av9b instructions for -Asparcfmaf,
@@ -2912,10 +2922,20 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
                 .Case("-Av9e", {"+v9", "+vis", "+vis2", "+vis3", "+ua2005",
                                 "+ua2007", "+osa2011", "+crypto"})
-                .Cases({"-Av9v", "-Av9m", "-Av9m8", "-Asparc4", "-Asparc5",
-                        "-Asparc6"},
+                .Cases({"-Av9v", "-Asparc4"},
                        {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
                         "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Cases({"-Av9m", "-Asparc5"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
+                        "+osa2011", "+crypto", "+ima", "+fjfmau", "+osa2015",
+                        "+vis4", "+subxc", "+mwait", "+xmpmul", "+xmont"})
+                .Cases({"-Av9m8", "-Asparc6"},
+                       {"+v9",      "+vis",      "+vis2",    "+vis3",
+                        "+ua2005",  "+ua2007",   "+osa2011", "+crypto",
+                        "+ima",     "+fjfmau",   "+osa2015", "+vis4",
+                        "+subxc",   "+mwait",    "+xmpmul",  "+xmont",
+                        "+osa2017", "+onaddsub", "+onmul",   "+ondiv",
+                        "+dictunp", "+fpcmpshl", "+rle",     "+sha3"})
                 .Default({});
         // As in GNU as, -Asparc and the other V9 based -Asparc* names select
         // the -Av8plus* environment when the word size is 32-bit.

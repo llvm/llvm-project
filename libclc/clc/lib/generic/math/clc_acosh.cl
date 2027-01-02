@@ -9,8 +9,10 @@
 #include "clc/float/definitions.h"
 #include "clc/math/clc_acosh.h"
 #include "clc/math/clc_ep.h"
+#include "clc/math/clc_fma.h"
 #include "clc/math/clc_log2_fast.h"
 #include "clc/math/clc_mad.h"
+#include "clc/math/clc_recip_fast.h"
 #include "clc/math/clc_sqrt_fast.h"
 
 #define __CLC_BODY "clc_acosh.inc"

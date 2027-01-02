@@ -289,7 +289,8 @@ updateDeclaredInputTypeWithVolatility(mlir::Type inputType, mlir::Value memref,
     inputType = FIRT::get(newEleTy, true);
   };
   llvm::TypeSwitch<mlir::Type>(inputType)
-      .Case<fir::ReferenceType, fir::BoxType, fir::ClassType>(updateType);
+      .Case<fir::ReferenceType, fir::PointerType, fir::BoxType, fir::ClassType>(
+          updateType);
   memref =
       fir::VolatileCastOp::create(builder, memref.getLoc(), inputType, memref);
   return std::make_pair(inputType, memref);

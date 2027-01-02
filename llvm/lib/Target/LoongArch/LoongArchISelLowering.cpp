@@ -324,6 +324,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::SETCC, VT, Legal);
       setOperationAction(ISD::VSELECT, VT, Custom);
       setOperationAction(ISD::VECTOR_SHUFFLE, VT, Custom);
+      setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
       setOperationAction(ISD::EXTRACT_SUBVECTOR, VT, Legal);
     }
     for (MVT VT : {MVT::v16i8, MVT::v8i16, MVT::v4i32, MVT::v2i64}) {
@@ -698,6 +699,8 @@ SDValue LoongArchTargetLowering::LowerOperation(SDValue Op,
     return lowerCONCAT_VECTORS(Op, DAG);
   case ISD::VECTOR_SHUFFLE:
     return lowerVECTOR_SHUFFLE(Op, DAG);
+  case ISD::VECTOR_SHUFFLE_VAR:
+    return lowerVECTOR_SHUFFLE_VAR(Op, DAG);
   case ISD::BITREVERSE:
     return lowerBITREVERSE(Op, DAG);
   case ISD::SCALAR_TO_VECTOR:
@@ -3827,6 +3830,33 @@ SDValue LoongArchTargetLowering::lowerVECTOR_SHUFFLE(SDValue Op,
     return lower256BitShuffle(DL, OrigMask, VT, V1, V2, DAG, Subtarget);
 
   return SDValue();
+}
+
+SDValue
+LoongArchTargetLowering::lowerVECTOR_SHUFFLE_VAR(SDValue Op,
+                                                 SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  SDValue V = Op.getOperand(0);
+  SDValue Mask = Op.getOperand(1);
+
+  MVT VT = Op.getSimpleValueType();
+  MVT IdxVT = VT.changeVectorElementTypeToInteger();
+
+  assert(VT.is128BitVector() && "Unexpected VECTOR_SHUFFLE_VAR vector type");
+
+  // Use VREPLVE when the mask is a splat (i.e. mask indices are the same).
+  // The bitcasts are to handle vectors of floats.
+  if (Mask.getOpcode() == ISD::BUILD_VECTOR) {
+    if (SDValue Idx = DAG.getSplatValue(Mask, /*LegalTypes=*/true)) {
+      Idx = DAG.getAnyExtOrTrunc(Idx, DL, Subtarget.getGRLenVT());
+      SDValue Res = DAG.getNode(LoongArchISD::VREPLVE, DL, IdxVT,
+                                DAG.getBitcast(IdxVT, V), Idx);
+      return DAG.getBitcast(VT, Res);
+    }
+  }
+
+  SDValue Idx = DAG.getZExtOrTrunc(Mask, DL, IdxVT);
+  return DAG.getNode(LoongArchISD::VSHUF, DL, VT, Idx, V, V);
 }
 
 SDValue LoongArchTargetLowering::lowerFP_TO_FP16(SDValue Op,

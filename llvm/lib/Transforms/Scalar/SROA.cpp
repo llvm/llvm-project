@@ -1347,8 +1347,9 @@ private:
       if (GetElementPtrInst *GEP = dyn_cast<GetElementPtrInst>(I)) {
         if (!GEP->hasAllZeroIndices())
           return GEP;
-      } else if (!isa<BitCastInst>(I) && !isa<PHINode>(I) &&
-                 !isa<SelectInst>(I) && !isa<AddrSpaceCastInst>(I)) {
+      } else if (!I->getType()->isPtrOrPtrVectorTy() ||
+                 (!isa<BitCastInst>(I) && !isa<PHINode>(I) &&
+                  !isa<SelectInst>(I) && !isa<AddrSpaceCastInst>(I))) {
         return I;
       }
 
@@ -2126,7 +2127,7 @@ static bool canConvertValue(const DataLayout &DL, Type *OldTy, Type *NewTy,
 
     // For ptr-to-int and int-to-ptr casts, the pointer side is resolved within
     // a single domain (either fixed or scalable). Any additional conversion
-    // between fixed and scalable types is handled through integer types.
+    // between fixed and scalable types is handled through integers or bytes.
     auto OldVTy = OldTy->isPtrOrPtrVectorTy() ? DL.getIntPtrType(OldTy) : OldTy;
     auto NewVTy = NewTy->isPtrOrPtrVectorTy() ? DL.getIntPtrType(NewTy) : NewTy;
 
@@ -2148,8 +2149,8 @@ static bool canConvertValue(const DataLayout &DL, Type *OldTy, Type *NewTy,
   if (!NewTy->isSingleValueType() || !OldTy->isSingleValueType())
     return false;
 
-  // We can convert pointers to integers and vice-versa. Same for vectors
-  // of pointers and integers.
+  // We can convert pointers to integers or bytes and vice-versa. Same for
+  // vectors of pointers and integers or bytes.
   OldTy = OldTy->getScalarType();
   NewTy = NewTy->getScalarType();
   if (NewTy->isPointerTy() || OldTy->isPointerTy()) {
@@ -2165,15 +2166,15 @@ static bool canConvertValue(const DataLayout &DL, Type *OldTy, Type *NewTy,
               DL.getPointerSize(OldAS) == DL.getPointerSize(NewAS));
     }
 
-    // We can convert integers to integral pointers, but not to non-integral
-    // pointers.
-    if (OldTy->isIntegerTy())
+    // We can convert integers and bytes to integral pointers, but not to
+    // non-integral pointers.
+    if (OldTy->isIntegerTy() || OldTy->isByteTy())
       return !DL.isNonIntegralPointerType(NewTy);
 
-    // We can convert integral pointers to integers, but non-integral pointers
-    // need to remain pointers.
+    // We can convert integral pointers to integers and bytes, but
+    // non-integral pointers need to remain pointers.
     if (!DL.isNonIntegralPointerType(OldTy))
-      return NewTy->isIntegerTy();
+      return NewTy->isIntegerTy() || NewTy->isByteTy();
 
     return false;
   }
@@ -3621,6 +3622,16 @@ private:
       IsPtrAdjusted = true;
     }
     V = IRB.CreateBitPreservingCastChain(DL, V, TargetTy);
+
+    // Byte loads can't be !nonnull, so preserve it with an assume. We can only
+    // do this if the load is !noundef, as a null pointer would otherwise be
+    // poison rather than undefined behavior.
+    if (NewAllocaTy->isByteTy() && !IsPtrAdjusted &&
+        LI.hasMetadata(LLVMContext::MD_nonnull) &&
+        LI.hasMetadata(LLVMContext::MD_noundef)) {
+      CallInst *Assume = IRB.CreateNonnullAssumption(V);
+      Pass.AC->registerAssumption(cast<AssumeInst>(Assume));
+    }
 
     if (IsSplit) {
       assert(!LI.isVolatile());

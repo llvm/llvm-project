@@ -443,14 +443,18 @@ private:
   /// Access \p A must happen before \p B in program order. The two indices
   /// identify the index into the program order map.
   ///
-  /// This function checks  whether there is a plausible dependence (or the
+  /// This function checks whether there is a plausible dependence (or the
   /// absence of such can't be proved) between the two accesses. If there is a
   /// plausible dependence but the dependence distance is bigger than one
   /// element access it records this distance in \p MinDepDistBytes (if this
   /// distance is smaller than any other distance encountered so far).
-  /// Otherwise, this function returns true signaling a possible dependence.
   Dependence::DepType isDependent(const MemAccessInfo &A, unsigned AIdx,
                                   const MemAccessInfo &B, unsigned BIdx);
+
+  /// Record a dependence between \p SrcIdx and \p DstIdx. Once MaxDependences
+  /// is reached, clear all recorded dependences and stop recording.
+  void recordDependence(unsigned SrcIdx, unsigned DstIdx,
+                        Dependence::DepType Type);
 
   /// Check whether the data dependence could prevent store-load
   /// forwarding.

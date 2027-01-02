@@ -16,6 +16,8 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
+#include "hdr/stdint_proxy.h"
+#include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
@@ -296,35 +298,74 @@ round_result_slightly_away_from_zero(T value_rn) {
 #endif // LIBC_MATH_HAS_NO_EXCEPT && LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 }
 
-// Set errno = ERANGE, raise FE_OVERFLOW | FE_INEXACT if required, and return
-// the rounded overflow result (+/-inf or +/-max_normal) for the active
-// rounding mode.
-template <typename T>
-LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T set_overflow(Sign sign = Sign::POS) {
-  static_assert(cpp::is_floating_point_v<T>, "Must be a floating point type.");
-  if (cpp::is_constant_evaluated())
-    return FPBits<T>::inf(sign).get_val();
+namespace internal {
 
+template <typename T, typename EvalT, bool IsNeg>
+LIBC_NOINLINE LIBC_COLD LIBC_INLINE T set_overflow_impl() {
+  constexpr Sign sign = IsNeg ? Sign::NEG : Sign::POS;
   fputil::set_errno_if_required(ERANGE);
 #if defined(LIBC_MATH_HAS_NO_EXCEPT) &&                                        \
     defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
   return FPBits<T>::inf(sign).get_val();
 #else
-  if constexpr (internal::HAS_HW_FPU<T>) {
-    return internal::OVERFLOW_FACTOR<T> *
-           internal::OVERFLOW_VAL<T>[sign.is_neg()];
+  if constexpr (!cpp::is_same_v<EvalT, void> && internal::HAS_HW_FPU<EvalT>) {
+    EvalT ovf =
+        internal::OVERFLOW_FACTOR<EvalT> * internal::OVERFLOW_VAL<EvalT>[IsNeg];
+    if (FPBits<EvalT>(ovf).is_inf())
+      return FPBits<T>::inf(sign).get_val();
+    return FPBits<T>::max_normal(sign).get_val();
   } else {
-    fputil::raise_overflow_except_if_required<T>();
+    if constexpr (cpp::is_same_v<EvalT, void>)
+      fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+    else
+      fputil::raise_overflow_except_if_required<T>();
 #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     int rounding = fputil::quick_get_round();
-    if (rounding == FE_TOWARDZERO ||
-        (rounding == FE_DOWNWARD && sign.is_pos()) ||
-        (rounding == FE_UPWARD && sign.is_neg()))
+    if (rounding == FE_TOWARDZERO || (rounding == FE_DOWNWARD && !IsNeg) ||
+        (rounding == FE_UPWARD && IsNeg))
       return FPBits<T>::max_normal(sign).get_val();
 #endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     return FPBits<T>::inf(sign).get_val();
   }
-#endif
+#endif // LIBC_MATH_HAS_NO_EXCEPT && LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+}
+
+} // namespace internal
+
+// Set errno = ERANGE, raise FE_OVERFLOW | FE_INEXACT if required, and return
+// the rounded overflow result (+/-inf or +/-max_normal) for the active
+// rounding mode.
+// - EvalT = T (default): uses hardware floating-point overflow when
+//   HAS_HW_FPU<T> is true, otherwise raises FE_OVERFLOW | FE_INEXACT and
+//   queries quick_get_round().
+// - EvalT = void: integer-only constexpr path without floating-point
+//   operations.
+// - EvalT = float or double (when different from T): uses EvalT overflow to
+//   set ERANGE, raise exceptions, and select +/-inf or +/-max_normal without
+//   querying the rounding mode.
+template <typename T, typename EvalT = T>
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T set_overflow(Sign sign = Sign::POS) {
+  static_assert(cpp::is_floating_point_v<T>, "Must be a floating point type.");
+  static_assert(cpp::is_same_v<EvalT, T> || cpp::is_same_v<EvalT, void> ||
+                    cpp::is_same_v<EvalT, float> ||
+                    cpp::is_same_v<EvalT, double>,
+                "EvalT must be T, void, float, or double.");
+  if (cpp::is_constant_evaluated())
+    return FPBits<T>::inf(sign).get_val();
+
+  if constexpr (cpp::is_same_v<EvalT, T> && internal::HAS_HW_FPU<T>) {
+    fputil::set_errno_if_required(ERANGE);
+#if defined(LIBC_MATH_HAS_NO_EXCEPT) &&                                        \
+    defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
+    return FPBits<T>::inf(sign).get_val();
+#else
+    return internal::OVERFLOW_FACTOR<T> *
+           internal::OVERFLOW_VAL<T>[sign.is_neg()];
+#endif // LIBC_MATH_HAS_NO_EXCEPT && LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  } else {
+    return sign.is_neg() ? internal::set_overflow_impl<T, EvalT, true>()
+                         : internal::set_overflow_impl<T, EvalT, false>();
+  }
 }
 
 // Set errno = ERANGE, raise FE_UNDERFLOW | FE_INEXACT if required, and return
@@ -524,6 +565,221 @@ template <bool SetErrno = true,
           bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING, typename T>
 LIBC_INLINE T round_small_toward_zero(T x) {
   return round_small_add<T, SetErrno, UnderflowAfterRounding>(x, Sign::NEG);
+}
+
+namespace internal {
+
+template <typename T>
+using RoundFromBitsMantType =
+    cpp::conditional_t<get_fp_type<T>() == FPType::X86_Binary80, uint64_t,
+                       typename FPBits<T>::StorageType>;
+
+template <typename T> struct RoundingTails;
+
+template <> struct RoundingTails<float> {
+  static constexpr float VALS[4] = {0.0f, 0.25f, 0.5f, 0.75f};
+};
+
+template <> struct RoundingTails<double> {
+  static constexpr double VALS[4] = {0.0, 0.25, 0.5, 0.75};
+};
+
+} // namespace internal
+
+// Compute the rounding increment in {0, 1} for a floating-point magnitude with
+// least-significant bit lsb, half-ULP round_bit, sticky bit, and sign, raising
+// FE_INEXACT iff (round_bit || sticky).
+// - EvalT = void: integer-only constexpr path (uses quick_get_round() at
+//   runtime, round-to-nearest-even in constant evaluation).
+// - EvalT = float or double: unit-ULP hardware floating-point addition
+//     base = (-1)^sign * (2^FRAC + lsb)
+//     tail = (-1)^sign * (0.5 * round_bit + 0.25 * sticky)
+//   without querying the rounding mode.
+template <typename EvalT = void>
+LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT uint32_t
+rounding_increment(bool lsb, bool round_bit, bool sticky,
+                   [[maybe_unused]] Sign sign = Sign::POS) {
+  static_assert(cpp::is_same_v<EvalT, void> || cpp::is_same_v<EvalT, float> ||
+                    cpp::is_same_v<EvalT, double>,
+                "EvalT must be void, float, or double.");
+
+  uint32_t rn_inc = (round_bit && (lsb || sticky)) ? 1U : 0U;
+  if (cpp::is_constant_evaluated())
+    return rn_inc;
+
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  if (round_bit || sticky) {
+    if constexpr (cpp::is_same_v<EvalT, void>)
+      fputil::raise_except_if_required(FE_INEXACT);
+    else
+      fputil::raise_inexact_except_if_required<EvalT>();
+  }
+  return rn_inc;
+#else
+  if constexpr (cpp::is_same_v<EvalT, void>) {
+    if (!(round_bit || sticky))
+      return 0U;
+    fputil::raise_except_if_required(FE_INEXACT);
+    switch (fputil::quick_get_round()) {
+    case FE_TONEAREST:
+      return rn_inc;
+    case FE_UPWARD:
+      return sign.is_pos() ? 1U : 0U;
+    case FE_DOWNWARD:
+      return sign.is_neg() ? 1U : 0U;
+    default:
+      return 0U;
+    }
+  } else {
+    using EvalBits = FPBits<EvalT>;
+    using U = typename EvalBits::StorageType;
+    constexpr int FRAC = EvalBits::FRACTION_LEN;
+    constexpr U UNIT_EXP = static_cast<U>(EvalBits::EXP_BIAS + FRAC) << FRAC;
+
+    U sign_mask = sign.is_neg() ? EvalBits::SIGN_MASK : U(0);
+    U base_bits = sign_mask | UNIT_EXP | static_cast<U>(lsb);
+    unsigned tail_idx =
+        (static_cast<unsigned>(round_bit) << 1) | static_cast<unsigned>(sticky);
+    EvalT base = cpp::bit_cast<EvalT>(base_bits);
+    EvalT tail = internal::RoundingTails<EvalT>::VALS[tail_idx];
+    if (sign.is_neg())
+      tail = -tail;
+    LIBC_DO_NOT_OPTIMIZE_ROUNDING(tail);
+    EvalT rounded = base + tail;
+    return static_cast<uint32_t>(cpp::bit_cast<U>(rounded) - base_bits);
+  }
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+}
+
+struct RoundingIncrements {
+  uint32_t inc0; // rounding increment for (round_bit = 0, sticky = 1)
+  uint32_t inc1; // rounding increment for (round_bit = 1, sticky = 1)
+};
+
+// Precompute rounding increments {inc0, inc1} for strictly inexact values
+// (sticky = 1) with round_bit = 0 and round_bit = 1, allowing fast passes to
+// overlap rounding-mode evaluation with independent work. In all four IEEE 754
+// rounding modes inc0, inc1 are in {0, 1} with inc0 <= inc1, so increment
+// selection reduces to inc0 | (round_bit & inc1) or (round_bit ? inc1 : inc0).
+// - EvalT = void: integer-only constexpr path (uses quick_get_round() at
+//   runtime, round-to-nearest-even in constant evaluation).
+// - EvalT = float or double: computes (-1)^sign * (2^FRAC + {0.25, 0.75}) in
+//   EvalT arithmetic without querying the rounding mode, raising FE_INEXACT.
+// - RaiseInexact: when true, guarantees FE_INEXACT is raised if required;
+//   when false, skips explicit FE_INEXACT signaling (for callers that already
+//   guarantee an inexact operation ran), though hardware rounding probes may
+//   still raise FE_INEXACT.
+template <typename EvalT = void, bool RaiseInexact = true>
+LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT RoundingIncrements
+rounding_increments([[maybe_unused]] Sign sign = Sign::POS) {
+  static_assert(cpp::is_same_v<EvalT, void> || cpp::is_same_v<EvalT, float> ||
+                    cpp::is_same_v<EvalT, double>,
+                "EvalT must be void, float, or double.");
+
+  if (cpp::is_constant_evaluated())
+    return {0U, 1U};
+
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  if constexpr (RaiseInexact) {
+    if constexpr (cpp::is_same_v<EvalT, void>)
+      fputil::raise_except_if_required(FE_INEXACT);
+    else
+      fputil::raise_inexact_except_if_required<EvalT>();
+  }
+  return {0U, 1U};
+#else
+  if constexpr (cpp::is_same_v<EvalT, void>) {
+    if constexpr (RaiseInexact)
+      fputil::raise_except_if_required(FE_INEXACT);
+    switch (fputil::quick_get_round()) {
+    case FE_TONEAREST:
+      return {0U, 1U};
+    case FE_UPWARD:
+      return sign.is_pos() ? RoundingIncrements{1U, 1U}
+                           : RoundingIncrements{0U, 0U};
+    case FE_DOWNWARD:
+      return sign.is_neg() ? RoundingIncrements{1U, 1U}
+                           : RoundingIncrements{0U, 0U};
+    default:
+      return {0U, 0U};
+    }
+  } else {
+    using EvalBits = FPBits<EvalT>;
+    using U = typename EvalBits::StorageType;
+    constexpr int FRAC = EvalBits::FRACTION_LEN;
+    constexpr U UNIT_EXP = static_cast<U>(EvalBits::EXP_BIAS + FRAC) << FRAC;
+
+    U base_bits = (sign.is_neg() ? EvalBits::SIGN_MASK : U(0)) | UNIT_EXP;
+    EvalT base = cpp::bit_cast<EvalT>(base_bits);
+    EvalT rt0 = internal::RoundingTails<EvalT>::VALS[1];
+    EvalT rt1 = internal::RoundingTails<EvalT>::VALS[3];
+    if (sign.is_neg()) {
+      rt0 = -rt0;
+      rt1 = -rt1;
+    }
+    LIBC_DO_NOT_OPTIMIZE_ROUNDING(rt0, rt1);
+    EvalT rr0 = base + rt0;
+    EvalT rr1 = base + rt1;
+    LIBC_DO_NOT_OPTIMIZE_ROUNDING(rr0, rr1);
+    uint32_t inc0 = static_cast<uint32_t>(cpp::bit_cast<U>(rr0) & U(1));
+    uint32_t inc1 = static_cast<uint32_t>(cpp::bit_cast<U>(rr1) & U(1));
+    return {inc0, inc1};
+  }
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+}
+
+// Pack and round (out_exp, mant, round_bit, sticky) with sign into floating-
+// point type T for all four IEEE 754 rounding modes, handling mantissa carry,
+// subnormal-to-normal promotion, overflow, and FE_INEXACT. Subnormal
+// FE_UNDERFLOW tininess detection is left to the caller.
+// - out_exp: biased exponent in [0, MAX_BIASED_EXPONENT - 1].
+// - mant:
+//     * For implicit-bit IEEE 754 formats (bfloat16, float16, float, double,
+//       Float128), trailing FRACTION_LEN-bit fraction in [0, 2^FRACTION_LEN-1].
+//     * For X86_Binary80 (Float80 / x86 long double), 64-bit explicit
+//       significand (bit 63 clear when out_exp == 0, set when out_exp >= 1).
+// - EvalT = void: integer-only constexpr path.
+// - EvalT = float or double: uses EvalT arithmetic for rounding and overflow
+//   without querying the rounding mode.
+template <typename T, typename EvalT = void>
+LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT T
+round_from_bits(uint32_t out_exp, internal::RoundFromBitsMantType<T> mant,
+                bool round_bit, bool sticky, Sign sign = Sign::POS) {
+  static_assert(cpp::is_floating_point_v<T>, "Must be a floating point type.");
+  using Bits = FPBits<T>;
+  using StorageType = typename Bits::StorageType;
+
+  bool lsb = (static_cast<uint64_t>(mant) & 1ULL) != 0;
+  uint32_t inc = rounding_increment<EvalT>(lsb, round_bit, sticky, sign);
+
+  if constexpr (get_fp_type<T>() == FPType::X86_Binary80) {
+    uint64_t new_sig = mant + inc;
+    if (LIBC_UNLIKELY(out_exp == 0U)) {
+      if ((new_sig >> 63) != 0)
+        out_exp = 1U;
+    } else if (LIBC_UNLIKELY(new_sig == 0)) {
+      ++out_exp;
+      new_sig = 1ULL << 63;
+      if (LIBC_UNLIKELY(out_exp >= 0x7FFFU))
+        return set_overflow<T, EvalT>(sign);
+    }
+    StorageType res_u = (static_cast<StorageType>(out_exp) << 64) |
+                        static_cast<StorageType>(new_sig);
+    if (sign.is_neg())
+      res_u |= Bits::SIGN_MASK;
+    return Bits(res_u).get_val();
+  } else {
+    StorageType exp_bits = static_cast<StorageType>(
+        static_cast<StorageType>(out_exp) << Bits::SIG_LEN);
+    StorageType res_u =
+        static_cast<StorageType>(static_cast<StorageType>(exp_bits | mant) +
+                                 static_cast<StorageType>(inc));
+    if (LIBC_UNLIKELY(res_u >= Bits::EXP_MASK))
+      return set_overflow<T, EvalT>(sign);
+    if (sign.is_neg())
+      res_u = static_cast<StorageType>(res_u | Bits::SIGN_MASK);
+    return Bits(res_u).get_val();
+  }
 }
 
 } // namespace fputil

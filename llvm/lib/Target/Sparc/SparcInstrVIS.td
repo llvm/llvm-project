@@ -298,6 +298,54 @@ def XMULX    : VISInst<0b100010101, "xmulx",   I64Regs>;
 def XMULXHI  : VISInst<0b100010110, "xmulxhi", I64Regs>;
 } // Predicates = [IsVIS3]
 
+// Oracle SPARC Architecture 2015 subtract extended with carry.
+let Predicates = [HasSUBXC] in {
+let Uses = [ICC] in
+def SUBXC : VISInst<0b001000001, "subxc", I64Regs>;
+
+let Defs = [ICC], Uses = [ICC] in
+def SUBXCCC : VISInst<0b001000011, "subxccc", I64Regs>;
+} // Predicates = [HasSUBXC]
+
+// VIS 4 (Oracle SPARC Architecture 2015) Instructions.
+let Predicates = [HasVIS4] in {
+
+// faligndata with the alignment in rs1 instead of %gsr. rd is also a source.
+let Constraints = "$rdin = $rd" in
+def FALIGNDATAI : VISInstFormat<0b001001001, (outs DFPRegs:$rd),
+                    (ins I64Regs:$rs1, DFPRegs:$rdin, DFPRegs:$rs2),
+                    "faligndata $rs1, $rd, $rs2, $rdin">;
+
+def FPADD8    : VISInst<0b100100100, "fpadd8">;
+def FPADDS8   : VISInst<0b100100110, "fpadds8">;
+def FPADDUS8  : VISInst<0b100100111, "fpaddus8">;
+def FPADDUS16 : VISInst<0b100100011, "fpaddus16">;
+def FPSUB8    : VISInst<0b101010100, "fpsub8">;
+def FPSUBS8   : VISInst<0b101010110, "fpsubs8">;
+def FPSUBUS8  : VISInst<0b101010111, "fpsubus8">;
+def FPSUBUS16 : VISInst<0b101010011, "fpsubus16">;
+
+def FPCMPLE8   : VISInstID<0b000110100, "fpcmple8">;
+def FPCMPGT8   : VISInstID<0b000111100, "fpcmpgt8">;
+def FPCMPULE16 : VISInstID<0b100101110, "fpcmpule16">;
+def FPCMPUGT16 : VISInstID<0b100101011, "fpcmpugt16">;
+def FPCMPULE32 : VISInstID<0b100101111, "fpcmpule32">;
+def FPCMPUGT32 : VISInstID<0b100101100, "fpcmpugt32">;
+
+def FPMAX8   : VISInst<0b100011101, "fpmax8">;
+def FPMAX16  : VISInst<0b100011110, "fpmax16">;
+def FPMAX32  : VISInst<0b100011111, "fpmax32">;
+def FPMAXU8  : VISInst<0b101011101, "fpmaxu8">;
+def FPMAXU16 : VISInst<0b101011110, "fpmaxu16">;
+def FPMAXU32 : VISInst<0b101011111, "fpmaxu32">;
+def FPMIN8   : VISInst<0b100011010, "fpmin8">;
+def FPMIN16  : VISInst<0b100011011, "fpmin16">;
+def FPMIN32  : VISInst<0b100011100, "fpmin32">;
+def FPMINU8  : VISInst<0b101011010, "fpminu8">;
+def FPMINU16 : VISInst<0b101011011, "fpminu16">;
+def FPMINU32 : VISInst<0b101011100, "fpminu32">;
+} // Predicates = [HasVIS4]
+
 // FP immediate patterns.
 def fpimm0 : FPImmLeaf<fAny, [{return Imm.isPosZero();}]>;
 def fpnegimm0 : FPImmLeaf<fAny, [{return Imm.isNegZero();}]>;

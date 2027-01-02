@@ -956,6 +956,8 @@ std::optional<APInt> llvm::ConstantFoldCastOp(unsigned Opcode, LLT DstTy,
   case TargetOpcode::G_ANYEXT:
     // TODO: DAG considers target preference when constant folding any_extend.
     return Val->zext(DstSize);
+  case TargetOpcode::G_PTRTOINT:
+    return Val->zextOrTrunc(DstSize);
   default:
     break;
   }
