@@ -150,3 +150,51 @@
 // RUN: %clang --target=amd64-unknown-openbsd -### -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHECK-AMD64-IBT %s
 // CHECK-AMD64-IBT: "-fcf-protection=branch" "-fno-jump-tables"
+
+// Check where the compiler-rt runtimes are found. The base system has
+// libcompiler_rt.a in /usr/lib, and the runtimes directly in the resource
+// directory's lib/, without an OS subdirectory or arch suffix.
+// RUN: rm -rf %t && mkdir -p %t/empty
+// RUN: mkdir -p %t/base/usr/lib/clang/22/lib
+// RUN: touch %t/base/usr/lib/libcompiler_rt.a
+// RUN: touch %t/base/usr/lib/clang/22/lib/libclang_rt.profile.a
+// RUN: touch %t/base/usr/lib/clang/22/lib/libclang_rt.ubsan_minimal.a
+// RUN: mkdir -p %t/pertarget/lib/x86_64-unknown-openbsd
+// RUN: touch %t/pertarget/lib/x86_64-unknown-openbsd/libclang_rt.builtins.a
+// RUN: touch %t/pertarget/lib/x86_64-unknown-openbsd/libclang_rt.profile.a
+// RUN: mkdir -p %t/old/lib/openbsd
+// RUN: touch %t/old/lib/openbsd/libclang_rt.profile-x86_64.a
+// RUN: mkdir -p %t/both/lib/x86_64-unknown-openbsd
+// RUN: touch %t/both/lib/libclang_rt.profile.a
+// RUN: touch %t/both/lib/x86_64-unknown-openbsd/libclang_rt.profile.a
+// RUN: %clang --target=x86_64-unknown-openbsd --sysroot=%t/base \
+// RUN:   -resource-dir=%t/base/usr/lib/clang/22 -print-libgcc-file-name 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-RT-BUILTINS-BASE %s
+// RUN: %clang --target=x86_64-unknown-openbsd --sysroot=%t/empty \
+// RUN:   -resource-dir=%t/pertarget -print-libgcc-file-name 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-RT-BUILTINS-PERTARGET %s
+// RUN: %clang --target=x86_64-unknown-openbsd --sysroot=%t/base \
+// RUN:   -resource-dir=%t/base/usr/lib/clang/22 -fprofile-instr-generate \
+// RUN:   -### %s 2>&1 | FileCheck -check-prefix=CHECK-RT-PROFILE-BASE %s
+// RUN: %clang --target=x86_64-unknown-openbsd --sysroot=%t/base \
+// RUN:   -resource-dir=%t/base/usr/lib/clang/22 -fsanitize=undefined \
+// RUN:   -fsanitize-minimal-runtime -### %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-RT-UBSAN-BASE %s
+// RUN: %clang --target=x86_64-unknown-openbsd --sysroot=%t/empty \
+// RUN:   -resource-dir=%t/pertarget -fprofile-instr-generate -### %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-RT-PROFILE-PERTARGET %s
+// RUN: %clang --target=x86_64-unknown-openbsd --sysroot=%t/empty \
+// RUN:   -resource-dir=%t/old -fprofile-instr-generate -### %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-RT-PROFILE-OLD %s
+// RUN: %clang --target=x86_64-unknown-openbsd --sysroot=%t/empty \
+// RUN:   -resource-dir=%t/both -fprofile-instr-generate -### %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-RT-PROFILE-BOTH %s
+// CHECK-RT-BUILTINS-BASE: {{.*}}base{{/|\\}}usr{{/|\\}}lib{{/|\\}}libcompiler_rt.a
+// CHECK-RT-BUILTINS-PERTARGET: {{.*}}pertarget{{/|\\}}lib{{/|\\}}x86_64-unknown-openbsd{{/|\\}}libclang_rt.builtins.a
+// CHECK-RT-PROFILE-BASE: "{{.*}}base{{/|\\\\}}usr{{/|\\\\}}lib{{/|\\\\}}clang{{/|\\\\}}22{{/|\\\\}}lib{{/|\\\\}}libclang_rt.profile.a"
+// CHECK-RT-UBSAN-BASE: "{{.*}}base{{/|\\\\}}usr{{/|\\\\}}lib{{/|\\\\}}clang{{/|\\\\}}22{{/|\\\\}}lib{{/|\\\\}}libclang_rt.ubsan_minimal.a"
+// CHECK-RT-UBSAN-BASE-SAME: "{{.*}}base{{/|\\\\}}usr{{/|\\\\}}lib{{/|\\\\}}libcompiler_rt.a"
+// CHECK-RT-PROFILE-PERTARGET: "{{.*}}pertarget{{/|\\\\}}lib{{/|\\\\}}x86_64-unknown-openbsd{{/|\\\\}}libclang_rt.profile.a"
+// CHECK-RT-PROFILE-OLD: "{{.*}}old{{/|\\\\}}lib{{/|\\\\}}openbsd{{/|\\\\}}libclang_rt.profile-x86_64.a"
+// The per-target directory is searched before the base system one.
+// CHECK-RT-PROFILE-BOTH: "{{.*}}both{{/|\\\\}}lib{{/|\\\\}}x86_64-unknown-openbsd{{/|\\\\}}libclang_rt.profile.a"
