@@ -24,10 +24,12 @@ AST_MATCHER(DeclStmt, onlyDeclaresVariables) {
 } // namespace
 
 void IsolateDeclarationCheck::registerMatchers(MatchFinder *Finder) {
-  Finder->addMatcher(declStmt(onlyDeclaresVariables(), unless(isSingleDecl()),
-                              hasParent(compoundStmt()))
-                         .bind("decl_stmt"),
-                     this);
+  Finder->addMatcher(
+      declStmt(onlyDeclaresVariables(), unless(isSingleDecl()),
+               hasParent(compoundStmt()),
+               has(varDecl(hasTypeLoc(typeLoc().bind("type_loc")))))
+          .bind("decl_stmt"),
+      this);
 }
 
 static SourceLocation findStartOfIndirection(SourceLocation Start,
@@ -46,6 +48,26 @@ static SourceLocation findStartOfIndirection(SourceLocation Start,
       return {};
   }
   return Start;
+}
+
+// to check whether DeclName is colliding with DeclType.
+static bool isDeclNameCollide(const DeclStmt *WholeDecl,
+                              const TypeLoc *DeclTypeLoc, ASTContext *Ctx) {
+  return llvm::any_of(WholeDecl->decls(), [DeclTypeLoc, Ctx](const Decl *D) {
+    const auto *VarD = dyn_cast<VarDecl>(D);
+    if (!VarD)
+      return false;
+
+    const auto DeclVarName = VarD->getNameAsString();
+    const auto MatchResult = match(
+        typeLoc(anyOf(
+            hasDescendant(declRefExpr(to(namedDecl(hasName(DeclVarName))))),
+            loc(qualType(hasDeclaration(namedDecl(hasName(DeclVarName))))),
+            hasDescendant(typeLoc(loc(
+                qualType(hasDeclaration(namedDecl(hasName(DeclVarName))))))))),
+        *DeclTypeLoc, *Ctx);
+    return !MatchResult.empty();
+  });
 }
 
 static bool isMacroID(SourceRange R) {
@@ -245,10 +267,14 @@ createIsolatedDecls(llvm::ArrayRef<StringRef> Snippets) {
 
 void IsolateDeclarationCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *WholeDecl = Result.Nodes.getNodeAs<DeclStmt>("decl_stmt");
+  const auto *DeclTypeLoc = Result.Nodes.getNodeAs<TypeLoc>("type_loc");
 
   const auto Diag =
       diag(WholeDecl->getBeginLoc(),
            "multiple declarations in a single statement reduces readability");
+
+  if (isDeclNameCollide(WholeDecl, DeclTypeLoc, Result.Context))
+    return;
 
   std::optional<std::vector<SourceRange>> PotentialRanges =
       declRanges(WholeDecl, *Result.SourceManager, getLangOpts());
