@@ -1876,7 +1876,7 @@ def SPIRV_CLTruncOp : SPIRV_CLUnaryArithmeticOp<"trunc", 66, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLUMaxOp : SPIRV_CLBinaryArithmeticOp<"u_max", 157, SPIRV_Integer, [AlwaysSpeculatable]> {
+def SPIRV_CLUMaxOp : SPIRV_CLBinaryArithmeticOp<"u_max", 157, SPIRV_Integer, [UnsignedOp, AlwaysSpeculatable]> {
   let summary = "Return maximum of two unsigned integer operands";
 
   let description = [{
@@ -1897,7 +1897,7 @@ def SPIRV_CLUMaxOp : SPIRV_CLBinaryArithmeticOp<"u_max", 157, SPIRV_Integer, [Al
 
 // -----
 
-def SPIRV_CLUMinOp : SPIRV_CLBinaryArithmeticOp<"u_min", 159, SPIRV_Integer, [AlwaysSpeculatable]> {
+def SPIRV_CLUMinOp : SPIRV_CLBinaryArithmeticOp<"u_min", 159, SPIRV_Integer, [UnsignedOp, AlwaysSpeculatable]> {
   let summary = "Return minimum of two unsigned integer operands";
 
   let description = [{

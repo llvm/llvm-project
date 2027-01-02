@@ -298,6 +298,19 @@ func.func @one_elem_vector(%arg0: vector<1xi32>) {
   return
 }
 
+// CHECK-LABEL: @one_elem_vector_unsigned
+func.func @one_elem_vector_unsigned(%arg0: vector<1xi32>, %arg1: vector<1xi32>) {
+  // CHECK: spirv.UDiv %{{.+}}, %{{.+}}: i32
+  %0 = arith.divui %arg0, %arg1: vector<1xi32>
+  // CHECK: spirv.ShiftRightLogical %{{.+}}, %{{.+}}: i32, i32
+  %1 = arith.shrui %arg0, %arg1: vector<1xi32>
+  // CHECK: spirv.GL.UMax %{{.+}}, %{{.+}}: i32
+  %2 = arith.maxui %arg0, %arg1: vector<1xi32>
+  // CHECK: spirv.GL.UMin %{{.+}}, %{{.+}}: i32
+  %3 = arith.minui %arg0, %arg1: vector<1xi32>
+  return
+}
+
 } // end module
 
 // -----

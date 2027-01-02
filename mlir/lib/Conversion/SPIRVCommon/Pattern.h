@@ -35,9 +35,10 @@ struct ElementwiseOpPattern : public OpConversionPattern<Op> {
           llvm::formatv("failed to convert type {0} for SPIR-V", op.getType()));
     }
 
+    Type srcElemType = getElementTypeOrSelf(op.getType());
     if (SPIRVOp::template hasTrait<OpTrait::spirv::UnsignedOp>() &&
-        !getElementTypeOrSelf(op.getType()).isIndex() &&
-        dstType != op.getType()) {
+        !srcElemType.isIndex() &&
+        getElementTypeOrSelf(dstType) != srcElemType) {
       return op.emitError("bitwidth emulation is not implemented yet on "
                           "unsigned op pattern version");
     }
