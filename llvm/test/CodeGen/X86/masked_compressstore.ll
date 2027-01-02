@@ -712,25 +712,25 @@ define void @compressstore_v2f32_v2i32(ptr %base, <2 x float> %V, <2 x i32> %tri
 ;
 ; AVX512VLDQ-LABEL: compressstore_v2f32_v2i32:
 ; AVX512VLDQ:       ## %bb.0:
-; AVX512VLDQ-NEXT:    vptestnmd %xmm1, %xmm1, %k0
-; AVX512VLDQ-NEXT:    kshiftlb $6, %k0, %k0
-; AVX512VLDQ-NEXT:    kshiftrb $6, %k0, %k1
+; AVX512VLDQ-NEXT:    movb $3, %al
+; AVX512VLDQ-NEXT:    kmovw %eax, %k1
+; AVX512VLDQ-NEXT:    vptestnmd %xmm1, %xmm1, %k1 {%k1}
 ; AVX512VLDQ-NEXT:    vcompressps %xmm0, (%rdi) {%k1}
 ; AVX512VLDQ-NEXT:    retq
 ;
 ; AVX512VLBW-LABEL: compressstore_v2f32_v2i32:
 ; AVX512VLBW:       ## %bb.0:
-; AVX512VLBW-NEXT:    vptestnmd %xmm1, %xmm1, %k0
-; AVX512VLBW-NEXT:    kshiftlw $14, %k0, %k0
-; AVX512VLBW-NEXT:    kshiftrw $14, %k0, %k1
+; AVX512VLBW-NEXT:    movb $3, %al
+; AVX512VLBW-NEXT:    kmovd %eax, %k1
+; AVX512VLBW-NEXT:    vptestnmd %xmm1, %xmm1, %k1 {%k1}
 ; AVX512VLBW-NEXT:    vcompressps %xmm0, (%rdi) {%k1}
 ; AVX512VLBW-NEXT:    retq
 ;
 ; AVX512VLVBMI2-LABEL: compressstore_v2f32_v2i32:
 ; AVX512VLVBMI2:       ## %bb.0:
-; AVX512VLVBMI2-NEXT:    vptestnmd %xmm1, %xmm1, %k0
-; AVX512VLVBMI2-NEXT:    kshiftlb $6, %k0, %k0
-; AVX512VLVBMI2-NEXT:    kshiftrb $6, %k0, %k1
+; AVX512VLVBMI2-NEXT:    movb $3, %al
+; AVX512VLVBMI2-NEXT:    kmovd %eax, %k1
+; AVX512VLVBMI2-NEXT:    vptestnmd %xmm1, %xmm1, %k1 {%k1}
 ; AVX512VLVBMI2-NEXT:    vcompressps %xmm0, (%rdi) {%k1}
 ; AVX512VLVBMI2-NEXT:    retq
   %mask = icmp eq <2 x i32> %trigger, zeroinitializer
