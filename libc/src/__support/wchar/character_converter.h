@@ -144,25 +144,80 @@ LIBC_INLINE int CharacterConverter::push(char8_t utf8_byte) {
     }
     state->partial = static_cast<char32_t>(utf8_byte);
     state->bytes_stored++;
-    return 0;
-  }
-  // Any subsequent push
-  // Adding 6 more bits so need to left shift
-  if (num_ones == 1 && !isFull()) {
-    LIBC_ASSERT(state->conversion_state == MBConversionState::PUSHING);
-    const char32_t byte = utf8_byte & MASK_ENCODED_BITS;
-    state->partial = state->partial << ENCODED_BITS_PER_UTF8;
-    state->partial |= byte;
-    state->bytes_stored++;
-    if (state->bytes_stored == state->total_bytes) {
-      state->conversion_state = MBConversionState::FULL;
+    if (num_ones == 2) {
+      // First byte 0xC0..0xC1 will make two-bytes overlong encodings
+      constexpr char32_t min_partial_valid =
+          (MAX_VALUE_PER_UTF8_LEN[0] + 1) >> ENCODED_BITS_PER_UTF8;
+      if (state->partial < min_partial_valid) {
+        clear();
+        return EILSEQ;
+      }
+    }
+    if (num_ones == 4) {
+      // First byte 0xF5..0xF7 will make out-of-range encodings.
+      constexpr char32_t max_partial_valid =
+          MAX_VALUE_PER_UTF8_LEN[3] >> (ENCODED_BITS_PER_UTF8 * 3);
+      if (state->partial > max_partial_valid) {
+        clear();
+        return EILSEQ;
+      }
     }
     return 0;
   }
-
   // Invalid byte -> reset the state
-  clear();
-  return EILSEQ;
+  if (num_ones != 1 || isFull()) {
+    clear();
+    return EILSEQ;
+  }
+  // Any subsequent push
+  // Adding 6 more bits so need to left shift
+  LIBC_ASSERT(state->conversion_state == MBConversionState::PUSHING);
+  const char32_t byte = utf8_byte & MASK_ENCODED_BITS;
+  state->partial = state->partial << ENCODED_BITS_PER_UTF8;
+  state->partial |= byte;
+  state->bytes_stored++;
+  if (state->total_bytes == 3 && state->bytes_stored == 2) {
+    // First byte 0xE0 with second byte 0x80..0x9F will make three-bytes
+    // overlong encodings
+    constexpr char32_t min_partial_valid =
+        (MAX_VALUE_PER_UTF8_LEN[1] + 1) >> ENCODED_BITS_PER_UTF8;
+    if (state->partial < min_partial_valid) {
+      clear();
+      return EILSEQ;
+    }
+    // First byte 0xED with second byte 0xA0..0xBF will make surrogates.
+    constexpr char32_t partial_surrogate_start =
+        UTF16_SURROGATE_START >> ENCODED_BITS_PER_UTF8;
+    constexpr char32_t partial_surrogate_end =
+        UTF16_SURROGATE_END >> ENCODED_BITS_PER_UTF8;
+    if (state->partial >= partial_surrogate_start &&
+        state->partial <= partial_surrogate_end) {
+      clear();
+      return EILSEQ;
+    }
+  }
+  if (state->total_bytes == 4 && state->bytes_stored == 2) {
+    // First byte 0xF0 with second byte 0x80..0x8F will make four-bytes
+    // overlong encodings
+    constexpr char32_t min_partial_valid =
+        (MAX_VALUE_PER_UTF8_LEN[2] + 1) >> (ENCODED_BITS_PER_UTF8 * 2);
+    if (state->partial < min_partial_valid) {
+      clear();
+      return EILSEQ;
+    }
+    // First byte 0xF4 with second byte 0x90..0xBF will make out-of-range
+    // encodings.
+    constexpr char32_t max_partial_valid =
+        MAX_VALUE_PER_UTF8_LEN[3] >> (ENCODED_BITS_PER_UTF8 * 2);
+    if (state->partial > max_partial_valid) {
+      clear();
+      return EILSEQ;
+    }
+  }
+  if (state->bytes_stored == state->total_bytes) {
+    state->conversion_state = MBConversionState::FULL;
+  }
+  return 0;
 }
 
 LIBC_INLINE int CharacterConverter::push(char16_t utf16) {
@@ -220,6 +275,10 @@ LIBC_INLINE int CharacterConverter::push(char32_t utf32) {
   if (!isEmpty())
     return -1;
 
+  if (utf32 >= static_cast<char32_t>(UTF16_SURROGATE_START) &&
+      utf32 <= static_cast<char32_t>(UTF16_SURROGATE_END))
+    return EILSEQ;
+
   state->partial = utf32;
   state->conversion_state = MBConversionState::FULL;
 
@@ -260,14 +319,6 @@ LIBC_INLINE ErrorOr<char16_t> CharacterConverter::pop_utf16() {
   if (state->total_bytes <= 3) {
     // no surrogates needed
     output = state->partial;
-    // disallow using UTF-8 or UTF-32 to encode unpaired surrogates
-    const bool is_surrogate =
-        output >= static_cast<char32_t>(UTF16_SURROGATE_START) &&
-        output <= static_cast<char32_t>(UTF16_SURROGATE_END);
-    if (is_surrogate) {
-      clear();
-      return Error(EILSEQ);
-    }
     clear();
   } else {
     if (isFull()) {
