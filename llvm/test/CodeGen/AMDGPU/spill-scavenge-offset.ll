@@ -16109,7 +16109,7 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ; GFX8-NEXT:    v_mbcnt_lo_u32_b32 v0, -1, 0
 ; GFX8-NEXT:    v_mbcnt_hi_u32_b32 v0, -1, v0
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v9, 8, v0
-; GFX8-NEXT:    s_mov_b32 s76, SCRATCH_RSRC_DWORD0
+; GFX8-NEXT:    s_mov_b32 s88, SCRATCH_RSRC_DWORD0
 ; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-NEXT:    v_add_u32_e32 v2, vcc, s6, v9
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s7
@@ -16117,161 +16117,161 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xf0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
-; GFX8-NEXT:    s_mov_b32 s77, SCRATCH_RSRC_DWORD1
-; GFX8-NEXT:    s_mov_b32 s78, -1
-; GFX8-NEXT:    s_mov_b32 s79, 0xe80000
-; GFX8-NEXT:    s_add_u32 s76, s76, s11
-; GFX8-NEXT:    s_addc_u32 s77, s77, 0
+; GFX8-NEXT:    s_mov_b32 s89, SCRATCH_RSRC_DWORD1
+; GFX8-NEXT:    s_mov_b32 s90, -1
+; GFX8-NEXT:    s_mov_b32 s91, 0xe80000
+; GFX8-NEXT:    s_add_u32 s88, s88, s11
+; GFX8-NEXT:    s_addc_u32 s89, s89, 0
 ; GFX8-NEXT:    s_mov_b32 s0, 0x80800
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xe0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x80c00
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xd0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x81000
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xc0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x81400
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xb0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x81800
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xa0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x81c00
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x90, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x82000
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x80, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x82800
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x70, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[2:3]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x80400
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x82400
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x60, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x82c00
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x50, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x83000
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 64, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x83400
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 48, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x83800
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 32, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 16, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
 ; GFX8-NEXT:    s_mov_b32 s0, 0x83c00
 ; GFX8-NEXT:    s_waitcnt vmcnt(1)
-; GFX8-NEXT:    buffer_store_dword v4, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v4, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    s_mov_b32 s0, 0x84000
 ; GFX8-NEXT:    s_waitcnt vmcnt(4)
-; GFX8-NEXT:    buffer_store_dword v0, off, s[76:79], s0 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v1, off, s[76:79], s0 offset:4 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v2, off, s[76:79], s0 offset:8 ; 4-byte Folded Spill
-; GFX8-NEXT:    buffer_store_dword v3, off, s[76:79], s0 offset:12 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v0, off, s[88:91], s0 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v1, off, s[88:91], s0 offset:4 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v2, off, s[88:91], s0 offset:8 ; 4-byte Folded Spill
+; GFX8-NEXT:    buffer_store_dword v3, off, s[88:91], s0 offset:12 ; 4-byte Folded Spill
 ; GFX8-NEXT:    s_mov_b32 s0, 0x80400
-; GFX8-NEXT:    buffer_load_dword v0, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v1, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v2, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v3, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v0, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v1, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v2, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v3, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    s_waitcnt vmcnt(3)
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v0, 13, v0
 ; GFX8-NEXT:    s_waitcnt vmcnt(2)
 ; GFX8-NEXT:    v_add_u32_e32 v1, vcc, 16, v0
 ; GFX8-NEXT:    v_mov_b32_e32 v0, 1
-; GFX8-NEXT:    buffer_store_dword v0, v1, s[76:79], 0 offen
+; GFX8-NEXT:    buffer_store_dword v0, v1, s[88:91], 0 offen
 ; GFX8-NEXT:    ;;#ASMSTART
 ; GFX8-NEXT:    ; def s[44:51]
 ; GFX8-NEXT:    ;;#ASMEND
@@ -16293,10 +16293,10 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ; GFX8-NEXT:    ;;#ASMSTART
 ; GFX8-NEXT:    ; def s6
 ; GFX8-NEXT:    ;;#ASMEND
-; GFX8-NEXT:    buffer_load_dword v0, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v1, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v2, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v3, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v0, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v1, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v2, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v3, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    s_waitcnt vmcnt(3)
 ; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
 ; GFX8-NEXT:    s_and_saveexec_b64 s[2:3], vcc
@@ -16321,10 +16321,10 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ; GFX8-NEXT:    ;;#ASMEND
 ; GFX8-NEXT:  .LBB1_2: ; %ret
 ; GFX8-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    s_waitcnt vmcnt(5)
 ; GFX8-NEXT:    v_add_u32_e32 v2, vcc, s4, v9
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s5
@@ -16335,125 +16335,125 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[2:3], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    s_mov_b32 s0, 0x80c00
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xe0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x81000
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xd0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x81400
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xc0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x81800
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xb0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x81c00
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xa0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x82000
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x90, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x82800
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x80, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x82400
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x70, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x82c00
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x60, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x83000
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0x50, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x83400
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 64, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x83800
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 48, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x83c00
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v6, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v7, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 32, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x84000
@@ -16461,10 +16461,10 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 16, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
-; GFX8-NEXT:    buffer_load_dword v2, off, s[76:79], s0 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v3, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v4, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
-; GFX8-NEXT:    buffer_load_dword v5, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v2, off, s[88:91], s0 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v3, off, s[88:91], s0 offset:4 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v4, off, s[88:91], s0 offset:8 ; 4-byte Folded Reload
+; GFX8-NEXT:    buffer_load_dword v5, off, s[88:91], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[2:5]
 ; GFX8-NEXT:    s_endpgm
