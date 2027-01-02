@@ -780,6 +780,23 @@ define i1 @assume_nan_uno(float %x) {
   ret i1 %cmp
 }
 
+; An sNaN input may produce a NaN. The comparison must agree with the
+; value returned in the first element of the pair.
+define { float, i1 } @shared_minnum(float %x) {
+; CHECK-LABEL: @shared_minnum(
+; CHECK-NEXT:    [[MIN:%.*]] = call float @llvm.minnum.f32(float [[X:%.*]], float 5.000000e-01)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ugt float [[MIN]], 1.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = insertvalue { float, i1 } poison, float [[MIN]], 0
+; CHECK-NEXT:    [[S:%.*]] = insertvalue { float, i1 } [[R]], i1 [[CMP]], 1
+; CHECK-NEXT:    ret { float, i1 } [[S]]
+;
+  %min = call float @llvm.minnum.f32(float %x, float 0.5)
+  %cmp = fcmp ugt float %min, 1.0
+  %r = insertvalue { float, i1 } poison, float %min, 0
+  %s = insertvalue { float, i1 } %r, i1 %cmp, 1
+  ret { float, i1 } %s
+}
+
 ; min(x, 0.5) == 1.0 --> false
 
 define i1 @minnum_oeq_small_min_constant(float %x) {
@@ -813,11 +830,13 @@ define i1 @minnum_oge_small_min_constant(float %x) {
   ret i1 %cmp
 }
 
-; min(x, 0.5) == 1.0 --> false
+; min(x, 0.5) == 1.0 --> false if x cannot be an sNaN
 
 define i1 @minnum_ueq_small_min_constant(float %x) {
 ; CHECK-LABEL: @minnum_ueq_small_min_constant(
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[MIN:%.*]] = call float @llvm.minnum.f32(float [[X:%.*]], float 5.000000e-01)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ueq float [[MIN]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %min = call float @llvm.minnum.f32(float %x, float 0.5)
   %cmp = fcmp ueq float %min, 1.0
@@ -833,11 +852,13 @@ define i1 @minnum_ueq_small_min_constant_nosnan(float nofpclass(snan) %x) {
   ret i1 %cmp
 }
 
-; min(x, 0.5) > 1.0 --> false
+; min(x, 0.5) > 1.0 --> false if x cannot be an sNaN
 
 define i1 @minnum_ugt_small_min_constant(float %x) {
 ; CHECK-LABEL: @minnum_ugt_small_min_constant(
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[MIN:%.*]] = call float @llvm.minnum.f32(float [[X:%.*]], float 5.000000e-01)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ugt float [[MIN]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %min = call float @llvm.minnum.f32(float %x, float 0.5)
   %cmp = fcmp ugt float %min, 1.0
@@ -853,11 +874,13 @@ define i1 @minnum_ugt_small_min_constant_nosnan(float nofpclass(snan) %x) {
   ret i1 %cmp
 }
 
-; min(x, 0.5) >= 1.0 --> false
+; min(x, 0.5) >= 1.0 --> false if x cannot be an sNaN
 
 define <2 x i1> @minnum_uge_small_min_constant(<2 x float> %x) {
 ; CHECK-LABEL: @minnum_uge_small_min_constant(
-; CHECK-NEXT:    ret <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[MIN:%.*]] = call <2 x float> @llvm.minnum.v2f32(<2 x float> [[X:%.*]], <2 x float> splat (float 5.000000e-01))
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp uge <2 x float> [[MIN]], splat (float 1.000000e+00)
+; CHECK-NEXT:    ret <2 x i1> [[CMP]]
 ;
   %min = call <2 x float> @llvm.minnum.v2f32(<2 x float> %x, <2 x float> <float 0.5, float 0.5>)
   %cmp = fcmp uge <2 x float> %min, <float 1.0, float 1.0>
@@ -873,11 +896,13 @@ define <2 x i1> @minnum_uge_small_min_constant_nosnan(<2 x float> nofpclass(snan
   ret <2 x i1> %cmp
 }
 
-; min(x, 0.5) < 1.0 --> true
+; min(x, 0.5) < 1.0 --> true if x cannot be an sNaN
 
 define <2 x i1> @minnum_olt_small_min_constant(<2 x float> %x) {
 ; CHECK-LABEL: @minnum_olt_small_min_constant(
-; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
+; CHECK-NEXT:    [[MIN:%.*]] = call <2 x float> @llvm.minnum.v2f32(<2 x float> [[X:%.*]], <2 x float> splat (float 5.000000e-01))
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt <2 x float> [[MIN]], splat (float 1.000000e+00)
+; CHECK-NEXT:    ret <2 x i1> [[CMP]]
 ;
   %min = call <2 x float> @llvm.minnum.v2f32(<2 x float> %x, <2 x float> <float 0.5, float 0.5>)
   %cmp = fcmp olt <2 x float> %min, <float 1.0, float 1.0>
@@ -893,11 +918,13 @@ define <2 x i1> @minnum_olt_small_min_constant_nosnan(<2 x float> nofpclass(snan
   ret <2 x i1> %cmp
 }
 
-; min(x, 0.5) <= 1.0 --> true
+; min(x, 0.5) <= 1.0 --> true if x cannot be an sNaN
 
 define i1 @minnum_ole_small_min_constant(float %x) {
 ; CHECK-LABEL: @minnum_ole_small_min_constant(
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[MIN:%.*]] = call float @llvm.minnum.f32(float [[X:%.*]], float 5.000000e-01)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ole float [[MIN]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %min = call float @llvm.minnum.f32(float %x, float 0.5)
   %cmp = fcmp ole float %min, 1.0
@@ -913,11 +940,13 @@ define i1 @minnum_ole_small_min_constant_nosnan(float nofpclass(snan) %x) {
   ret i1 %cmp
 }
 
-; min(x, 0.5) != 1.0 --> true
+; min(x, 0.5) != 1.0 --> true if x cannot be an sNaN
 
 define i1 @minnum_one_small_min_constant(float %x) {
 ; CHECK-LABEL: @minnum_one_small_min_constant(
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[MIN:%.*]] = call float @llvm.minnum.f32(float [[X:%.*]], float 5.000000e-01)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[MIN]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %min = call float @llvm.minnum.f32(float %x, float 0.5)
   %cmp = fcmp one float %min, 1.0
@@ -1040,11 +1069,13 @@ define i1 @maxnum_ole_large_max_constant(float %x) {
   ret i1 %cmp
 }
 
-; max(x, 1.5) == 1.0 --> false
+; max(x, 1.5) == 1.0 --> false if x cannot be an sNaN
 
 define i1 @maxnum_ueq_large_max_constant(float %x) {
 ; CHECK-LABEL: @maxnum_ueq_large_max_constant(
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[MAX:%.*]] = call float @llvm.maxnum.f32(float [[X:%.*]], float 1.500000e+00)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ueq float [[MAX]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %max = call float @llvm.maxnum.f32(float %x, float 1.5)
   %cmp = fcmp ueq float %max, 1.0
@@ -1060,11 +1091,13 @@ define i1 @maxnum_ueq_large_max_constant_nosnan(float nofpclass(snan) %x) {
   ret i1 %cmp
 }
 
-; max(x, 1.5) < 1.0 --> false
+; max(x, 1.5) < 1.0 --> false if x cannot be an sNaN
 
 define i1 @maxnum_ult_large_max_constant(float %x) {
 ; CHECK-LABEL: @maxnum_ult_large_max_constant(
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[MAX:%.*]] = call float @llvm.maxnum.f32(float [[X:%.*]], float 1.500000e+00)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ult float [[MAX]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %max = call float @llvm.maxnum.f32(float %x, float 1.5)
   %cmp = fcmp ult float %max, 1.0
@@ -1080,11 +1113,13 @@ define i1 @maxnum_ult_large_max_constant_nosnan(float nofpclass(snan) %x) {
   ret i1 %cmp
 }
 
-; max(x, 1.5) <= 1.0 --> false
+; max(x, 1.5) <= 1.0 --> false if x cannot be an sNaN
 
 define <2 x i1> @maxnum_ule_large_max_constant(<2 x float> %x) {
 ; CHECK-LABEL: @maxnum_ule_large_max_constant(
-; CHECK-NEXT:    ret <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[MAX:%.*]] = call <2 x float> @llvm.maxnum.v2f32(<2 x float> [[X:%.*]], <2 x float> splat (float 1.500000e+00))
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ule <2 x float> [[MAX]], splat (float 1.000000e+00)
+; CHECK-NEXT:    ret <2 x i1> [[CMP]]
 ;
   %max = call <2 x float> @llvm.maxnum.v2f32(<2 x float> %x, <2 x float> <float 1.5, float 1.5>)
   %cmp = fcmp ule <2 x float> %max, <float 1.0, float 1.0>
@@ -1100,11 +1135,13 @@ define <2 x i1> @maxnum_ule_large_max_constant_nosnan(<2 x float> nofpclass(snan
   ret <2 x i1> %cmp
 }
 
-; max(x, 1.5) > 1.0 --> true
+; max(x, 1.5) > 1.0 --> true if x cannot be an sNaN
 
 define <2 x i1> @maxnum_ogt_large_max_constant(<2 x float> %x) {
 ; CHECK-LABEL: @maxnum_ogt_large_max_constant(
-; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
+; CHECK-NEXT:    [[MAX:%.*]] = call <2 x float> @llvm.maxnum.v2f32(<2 x float> [[X:%.*]], <2 x float> splat (float 1.500000e+00))
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt <2 x float> [[MAX]], splat (float 1.000000e+00)
+; CHECK-NEXT:    ret <2 x i1> [[CMP]]
 ;
   %max = call <2 x float> @llvm.maxnum.v2f32(<2 x float> %x, <2 x float> <float 1.5, float 1.5>)
   %cmp = fcmp ogt <2 x float> %max, <float 1.0, float 1.0>
@@ -1120,11 +1157,13 @@ define <2 x i1> @maxnum_ogt_large_max_constant_nosnan(<2 x float> nofpclass(snan
   ret <2 x i1> %cmp
 }
 
-; max(x, 1.5) >= 1.0 --> true
+; max(x, 1.5) >= 1.0 --> true if x cannot be an sNaN
 
 define i1 @maxnum_oge_large_max_constant(float %x) {
 ; CHECK-LABEL: @maxnum_oge_large_max_constant(
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[MAX:%.*]] = call float @llvm.maxnum.f32(float [[X:%.*]], float 1.500000e+00)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge float [[MAX]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %max = call float @llvm.maxnum.f32(float %x, float 1.5)
   %cmp = fcmp oge float %max, 1.0
@@ -1140,11 +1179,13 @@ define i1 @maxnum_oge_large_max_constant_nosnan(float nofpclass(snan) %x) {
   ret i1 %cmp
 }
 
-; max(x, 1.5) != 1.0 --> true
+; max(x, 1.5) != 1.0 --> true if x cannot be an sNaN
 
 define i1 @maxnum_one_large_max_constant(float %x) {
 ; CHECK-LABEL: @maxnum_one_large_max_constant(
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[MAX:%.*]] = call float @llvm.maxnum.f32(float [[X:%.*]], float 1.500000e+00)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[MAX]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %max = call float @llvm.maxnum.f32(float %x, float 1.5)
   %cmp = fcmp one float %max, 1.0
