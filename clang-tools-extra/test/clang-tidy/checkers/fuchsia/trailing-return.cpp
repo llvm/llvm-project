@@ -10,6 +10,19 @@ auto get_add_one() -> int (*)(const int) {
   return add_one;
 }
 
+// Functions declared through an alias of a function type have no trailing
+// return type written on them.
+
+using Handler = auto(int) -> int;
+
+Handler on_event;
+
+struct Dispatcher {
+  Handler handle;
+};
+
+decltype(get_add_one) get_add_one_copy;
+
 auto lambda = [](double x, double y) {return x + y;};
 
 auto lambda2 = [](double x, double y) -> double {return x + y;};
