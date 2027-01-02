@@ -33,6 +33,12 @@ static const char *const std_suppressions =
 // See http://llvm.org/bugs/show_bug.cgi?id=17066 for details.
 "race:std::_Sp_counted_ptr_inplace<std::thread::_Impl\n";
 
+#  if SANITIZER_FREEBSD
+// libthr allocates thread-specific data with an internal allocator whose
+// locking TSan doesn't see, and reuses the memory of exited threads.
+static const char* const freebsd_suppressions = "race:^__thr_calloc$\n";
+#  endif
+
 // Can be overriden in frontend.
 SANITIZER_WEAK_DEFAULT_IMPL
 const char *__tsan_default_suppressions() {
@@ -57,6 +63,9 @@ void InitializeSuppressions() {
 #if !SANITIZER_GO
   suppression_ctx->Parse(__tsan_default_suppressions());
   suppression_ctx->Parse(std_suppressions);
+#  if SANITIZER_FREEBSD
+  suppression_ctx->Parse(freebsd_suppressions);
+#  endif
 #endif
 }
 
