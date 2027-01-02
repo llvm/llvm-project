@@ -342,6 +342,9 @@ static Value *getStoreValueForLoadHelper(Value *SrcVal, unsigned Offset,
   // types, as we do not support non-zero Offsets.
   if (isa<ScalableVectorType>(LoadTy)) {
     assert(Offset == 0 && "Expected a zero offset for scalable types");
+    // Cast bytes directly, as going through an integer drops provenance.
+    if (SrcTy->isByteOrByteVectorTy() || LoadTy->isByteOrByteVectorTy())
+      return Builder.CreateBitCast(SrcVal, LoadTy);
     return SrcVal;
   }
 
@@ -366,18 +369,26 @@ static Value *getStoreValueForLoadHelper(Value *SrcVal, unsigned Offset,
   else
     ShiftAmt = (StoreSize - LoadSize - Offset) * 8;
 
-  // Integers drop provenance, and one poison bit poisons the whole value.
+  unsigned SrcBits = DL.getTypeSizeInBits(SrcTy).getFixedValue();
+  unsigned LoadBits = DL.getTypeSizeInBits(LoadTy).getFixedValue();
+
+  // Extract from a byte type instead of an integer. Integers drop provenance,
+  // and one poison bit poisons the whole value.
   if (SrcTy->isByteOrByteVectorTy() ||
-      (SrcTy->isPtrOrPtrVectorTy() && LoadTy->isByteOrByteVectorTy())) {
-    unsigned SrcBits = DL.getTypeSizeInBits(SrcTy).getFixedValue();
-    unsigned LoadBits = DL.getTypeSizeInBits(LoadTy).getFixedValue();
+      (SrcTy->isPtrOrPtrVectorTy() && LoadTy->isByteOrByteVectorTy()) ||
+      (SrcTy->isVectorTy() && LoadBits != SrcBits)) {
+    // Fold a constant bitextract, as the builder has no DataLayout.
+    if (auto *C = dyn_cast<Constant>(SrcVal))
+      if (Constant *Res = getConstantValueForLoad(C, Offset, LoadTy, DL))
+        return Res;
     if (LoadBits == SrcBits)
       return Builder.CreateBitCast(SrcVal, LoadTy);
     // The lanes of the stored and loaded vectors may not line up, so extract
     // from the stored value as a scalar byte type.
     SrcVal = Builder.CreateBitCast(SrcVal, Type::getByteNTy(Ctx, SrcBits));
-    Type *ExtractTy =
-        LoadTy->isVectorTy() ? Type::getByteNTy(Ctx, LoadBits) : LoadTy;
+    Type *ExtractTy = LoadTy->isVectorTy() || LoadTy->isX86_AMXTy()
+                          ? Type::getByteNTy(Ctx, LoadBits)
+                          : LoadTy;
     SrcVal =
         Builder.CreateBitExtract(ExtractTy, SrcVal, Builder.getInt32(ShiftAmt));
     return Builder.CreateBitCast(SrcVal, LoadTy);
@@ -388,6 +399,10 @@ static Value *getStoreValueForLoadHelper(Value *SrcVal, unsigned Offset,
   if (SrcVal->getType()->isPtrOrPtrVectorTy())
     SrcVal =
         Builder.CreatePtrToInt(SrcVal, DL.getIntPtrType(SrcVal->getType()));
+  // If the load and store are the same size, there is nothing to shift.
+  // If one lane of a vector is poison, an integer cast would poison all lanes.
+  if (LoadSize == StoreSize)
+    return SrcVal;
   if (!SrcVal->getType()->isIntegerTy())
     SrcVal =
         Builder.CreateBitCast(SrcVal, IntegerType::get(Ctx, StoreSize * 8));
@@ -395,11 +410,7 @@ static Value *getStoreValueForLoadHelper(Value *SrcVal, unsigned Offset,
   if (ShiftAmt)
     SrcVal = Builder.CreateLShr(SrcVal,
                                 ConstantInt::get(SrcVal->getType(), ShiftAmt));
-
-  if (LoadSize != StoreSize)
-    SrcVal = Builder.CreateTruncOrBitCast(SrcVal,
-                                          IntegerType::get(Ctx, LoadSize * 8));
-  return SrcVal;
+  return Builder.CreateTrunc(SrcVal, IntegerType::get(Ctx, LoadSize * 8));
 }
 
 Value *VNCoercion::getValueForLoad(Value *SrcVal, unsigned Offset, Type *LoadTy,
