@@ -18,6 +18,7 @@
 #include "clang/AST/StmtVisitor.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
 using namespace clang;
@@ -829,6 +830,26 @@ static StringRef getComplexMultiplyLibCallName(const llvm::Triple &T,
   }
 }
 
+// Emit `A * B + Addend` via fmuladd (or the constrained variant under
+// strict FP), negating Addend first if NegAdd. Callers must ensure
+// within-statement FP contraction is allowed.
+static llvm::Value *emitComplexMulAdd(llvm::Value *A, llvm::Value *B,
+                                      llvm::Value *Addend, bool NegAdd,
+                                      const CodeGenFunction &CGF,
+                                      CGBuilderTy &Builder,
+                                      llvm::StringRef Name) {
+  if (NegAdd)
+    Addend = Builder.CreateFNeg(Addend, "neg");
+  bool IsConstrained = Builder.getIsFPConstrained();
+  llvm::Intrinsic::ID IID =
+      IsConstrained ? llvm::Intrinsic::experimental_constrained_fmuladd
+                    : llvm::Intrinsic::fmuladd;
+  llvm::Function *F = CGF.CGM.getIntrinsic(IID, Addend->getType());
+  if (IsConstrained)
+    return Builder.CreateConstrainedFPCall(F, {A, B, Addend}, Name);
+  return Builder.CreateCall(F, {A, B, Addend}, Name);
+}
+
 // See C11 Annex G.5.1 for the semantics of multiplicative operators on complex
 // typed values.
 ComplexPairTy ComplexExprEmitter::EmitBinMul(const BinOpInfo &Op) {
@@ -854,16 +875,27 @@ ComplexPairTy ComplexExprEmitter::EmitBinMul(const BinOpInfo &Op) {
       // exactly the same as we do here and re-tests for NaNs in order to be
       // a generic complex*complex libcall.
 
-      // First compute the four products.
-      Value *AC = Builder.CreateFMul(Op.LHS.first, Op.RHS.first, "mul_ac");
-      Value *BD = Builder.CreateFMul(Op.LHS.second, Op.RHS.second, "mul_bd");
-      Value *AD = Builder.CreateFMul(Op.LHS.first, Op.RHS.second, "mul_ad");
-      Value *BC = Builder.CreateFMul(Op.LHS.second, Op.RHS.first, "mul_bc");
+      if (Op.FPFeatures.allowFPContractWithinStatement()) {
+        // Fuse a*c - b*d and a*d + b*c into fmuladd; b*d and b*c stay separate
+        // because fmuladd fuses only one multiply.
+        Value *BD = Builder.CreateFMul(Op.LHS.second, Op.RHS.second, "mul_bd");
+        Value *BC = Builder.CreateFMul(Op.LHS.second, Op.RHS.first, "mul_bc");
+        ResR = emitComplexMulAdd(Op.LHS.first, Op.RHS.first, BD,
+                                 /*NegAdd=*/true, CGF, Builder, "mul_r");
+        ResI = emitComplexMulAdd(Op.LHS.first, Op.RHS.second, BC,
+                                 /*NegAdd=*/false, CGF, Builder, "mul_i");
+      } else {
+        // First compute the four products.
+        Value *AC = Builder.CreateFMul(Op.LHS.first, Op.RHS.first, "mul_ac");
+        Value *BD = Builder.CreateFMul(Op.LHS.second, Op.RHS.second, "mul_bd");
+        Value *AD = Builder.CreateFMul(Op.LHS.first, Op.RHS.second, "mul_ad");
+        Value *BC = Builder.CreateFMul(Op.LHS.second, Op.RHS.first, "mul_bc");
 
-      // The real part is the difference of the first two, the imaginary part is
-      // the sum of the second.
-      ResR = Builder.CreateFSub(AC, BD, "mul_r");
-      ResI = Builder.CreateFAdd(AD, BC, "mul_i");
+        // The real part is the difference of the first two, the imaginary part
+        // is the sum of the second.
+        ResR = Builder.CreateFSub(AC, BD, "mul_r");
+        ResI = Builder.CreateFAdd(AD, BC, "mul_i");
+      }
 
       if (Op.FPFeatures.getComplexRange() == LangOptions::CX_Basic ||
           Op.FPFeatures.getComplexRange() == LangOptions::CX_Improved ||
