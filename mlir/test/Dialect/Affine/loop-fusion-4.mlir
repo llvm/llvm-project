@@ -904,3 +904,113 @@ func.func @load_linearized_index() {
   }
   return
 }
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/240162. Fusing
+// the first loop nest into the second one privatizes %a and erases the
+// affine.prefetch on it.
+
+// ALL-LABEL: func @f(
+// ALL:      %[[A:.*]] = memref.alloc() : memref<1xf32>
+// ALL:      affine.for
+// ALL-NEXT:   affine.store %{{.*}}, %[[A]][0]
+// ALL-NEXT:   affine.prefetch %[[A]][0], write
+// ALL-NEXT:   affine.load %[[A]][0]
+// ALL-NEXT:   affine.store
+// ALL-NEXT: }
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.for
+// ALL-NEXT:     affine.load
+// ALL-NEXT:   }
+// ALL-NEXT: }
+func.func @f(%v: f32) {
+  %a = memref.alloc() : memref<2xf32>
+  %b = memref.alloc() : memref<1x2xf32>
+  affine.for %i = 0 to 2 {
+    affine.store %v, %a[%i] : memref<2xf32>
+  }
+  affine.for %j = 0 to 2 {
+    affine.prefetch %a[%j], write, locality<0>, data : memref<2xf32>
+    %x = affine.load %a[%j] : memref<2xf32>
+    affine.store %x, %b[0, %j] : memref<1x2xf32>
+  }
+  affine.for %k = 0 to 2 {
+    affine.for %l = 0 to 2 {
+      %y = affine.load %b[0, %l] : memref<1x2xf32>
+    }
+  }
+  return
+}
+
+// -----
+
+// Exercises fix for crash reported at https://github.com/llvm/llvm-project/issues/256976.
+// Loop nests under an affine.parallel op aren't fused.
+
+// ALL-LABEL: func @nests_under_affine_parallel
+// ALL:         affine.parallel
+// ALL-NEXT:      affine.for
+// ALL-NEXT:        affine.load
+// ALL-NEXT:        affine.store
+// ALL-NEXT:      }
+// ALL-NEXT:      affine.for
+// ALL-NEXT:        affine.load
+// ALL-NEXT:        affine.store
+// ALL-NEXT:      }
+// ALL-NEXT:    }
+func.func @nests_under_affine_parallel(%A: memref<4x4xf32>, %B: memref<4x4xf32>) {
+  affine.parallel (%i) = (0) to (4) {
+    affine.for %j = 0 to 4 {
+      %v = affine.load %A[%i, %j] : memref<4x4xf32>
+      affine.store %v, %B[%i, %j] : memref<4x4xf32>
+    }
+    affine.for %j = 0 to 4 {
+      %v = affine.load %B[%i, %j] : memref<4x4xf32>
+      affine.store %v, %A[%i, %j] : memref<4x4xf32>
+    }
+  }
+  return
+}
+
+// Exercises fix for crash reported at https://github.com/llvm/llvm-project/issues/241120.
+
+// PRODUCER-CONSUMER-LABEL: func @producer_store_under_affine_parallel
+// PRODUCER-CONSUMER:         affine.for
+// PRODUCER-CONSUMER-NEXT:      affine.for
+// PRODUCER-CONSUMER:             affine.parallel
+// PRODUCER-CONSUMER-NEXT:          affine.load
+// PRODUCER-CONSUMER-NEXT:          affine.store
+// PRODUCER-CONSUMER-NEXT:        }
+// PRODUCER-CONSUMER-NEXT:        affine.store
+// PRODUCER-CONSUMER-NEXT:      }
+// PRODUCER-CONSUMER-NEXT:    }
+// PRODUCER-CONSUMER-NEXT:    affine.for
+// PRODUCER-CONSUMER-NEXT:      affine.for
+// PRODUCER-CONSUMER-NEXT:        affine.for
+// PRODUCER-CONSUMER-NEXT:          affine.load
+#map = affine_map<(d0) -> (d0)>
+#map1 = affine_map<(d0) -> (d0 + 1)>
+func.func @producer_store_under_affine_parallel() {
+  %alloc = memref.alloc() : memref<2xf32>
+  %cst = arith.constant 6.000000e-01 : f32
+  affine.for %i = 0 to 1 {
+    affine.for %j = #map(%i) to #map1(%i) {
+      %c0 = arith.constant 0 : index
+      %dim = memref.dim %alloc, %c0 : memref<2xf32>
+      affine.parallel (%p) = (0) to (%dim mod 5 + 4) step (2) {
+        %5 = affine.load %alloc[%p] : memref<2xf32>
+        affine.store %5, %alloc[%p] : memref<2xf32>
+      }
+      affine.store %cst, %alloc[%j] : memref<2xf32>
+    }
+  }
+  affine.for %i = 0 to 4 {
+    affine.for %j = 0 to 1 {
+      affine.for %k = #map(%i) to #map1(%i) {
+        %1 = affine.load %alloc[%j] : memref<2xf32>
+      }
+    }
+  }
+  return
+}

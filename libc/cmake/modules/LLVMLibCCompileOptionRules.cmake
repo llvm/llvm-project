@@ -245,6 +245,15 @@ _get_compile_options_from_arch(LIBC_COMPILE_OPTIONS_FROM_ARCH)
 function(_get_common_compile_options_impl output_var)
   set(compile_options ${LIBC_COMPILE_OPTIONS_FROM_CONFIG} ${LIBC_COMPILE_OPTIONS_FROM_ARCH})
 
+  if(LIBC_ENABLE_CLANG_MODULES)
+    list(APPEND compile_options
+      -fmodules
+      -fno-implicit-module-maps
+      -fmodule-map-file=${LIBC_SOURCE_DIR}/libc_support.modulemap
+      -fmodules-cache-path=${LIBC_BUILD_DIR}/module-cache
+      -Werror=config-macros)
+  endif()
+
   if(LLVM_LIBC_COMPILER_IS_GCC_COMPATIBLE)
     if(LLVM_LIBC_FULL_BUILD)
       # Only add -ffreestanding flag in non-GPU full build mode.

@@ -2666,20 +2666,6 @@ void AccessAnalysis::buildDependenceSets(const MemoryDepChecker &DepChecker) {
              << ")\n";
   });
 
-  // Multiple stores to the same loop-varying pointer need a dependence check if
-  // any of them is predicated, as vectorization may reorder them across
-  // iterations. Stores to invariant addresses are handled separately.
-  ScalarEvolution &SE = *PSE.getSE();
-  auto HasPredicatedStores = [&](Value *Ptr) {
-    auto Stores = DepChecker.getInstructionsForAccess(Ptr, /*IsWrite=*/true);
-    if (Stores.size() < 2 || SE.isLoopInvariant(SE.getSCEV(Ptr), TheLoop))
-      return false;
-    return any_of(Stores, [&](Instruction *I) {
-      return LoopAccessInfo::blockNeedsPredication(I->getParent(), TheLoop,
-                                                   &DT);
-    });
-  };
-
   // The AliasSetTracker has nicely partitioned our pointers by metadata
   // compatibility and potential for underlying-object overlap. As a result, we
   // only need to check for potential pointer dependencies within each alias
@@ -2744,8 +2730,13 @@ void AccessAnalysis::buildDependenceSets(const MemoryDepChecker &DepChecker) {
           // this is a read only check other writes for conflicts (but only if
           // there is no other write to the ptr - this is an optimization to
           // catch "a[i] = a[i] + " without having to do a dependence check).
+          // Multiple writes to the same pointer may also conflict. This also
+          // checks loads that only match one of multiple store types.
+          bool HasMultipleWrites =
+              IsWrite &&
+              DepChecker.getOrderForAccess(Ptr, /*IsWrite=*/true).size() > 1;
           if (((IsWrite || IsReadOnlyPtr) && AliasSetHasWrite) ||
-              (IsWrite && HasPredicatedStores(Ptr))) {
+              HasMultipleWrites) {
             CheckDeps.push_back(Access);
             IsRTCheckAnalysisNeeded = true;
           }
@@ -3354,10 +3345,49 @@ MemoryDepChecker::getDependenceDistanceStrideAndSize(
                                       TypeByteSize, AIsWrite, BIsWrite);
 }
 
+/// Return true if \p BStore unconditionally overwrites every byte written by
+/// \p AStore in each iteration where \p AStore executes.
+static bool isOverwrittenInEachIteration(const StoreInst *AStore,
+                                         const StoreInst *BStore, const Loop *L,
+                                         const DominatorTree *DT,
+                                         const DataLayout &DL) {
+  if (AStore == BStore ||
+      AStore->getPointerOperand() != BStore->getPointerOperand())
+    return false;
+  Type *ATy = AStore->getValueOperand()->getType();
+  Type *BTy = BStore->getValueOperand()->getType();
+  if (!BTy->isSingleValueType() || !DL.typeSizeEqualsStoreSize(BTy) ||
+      !TypeSize::isKnownLE(DL.getTypeStoreSize(ATy), DL.getTypeStoreSize(BTy)))
+    return false;
+  // BStore executes after AStore if no exit can be taken between them.
+  return AStore->getParent() == BStore->getParent() ||
+         (L->getExitingBlock() == L->getLoopLatch() &&
+          !LoopAccessInfo::blockNeedsPredication(BStore->getParent(), L, DT));
+}
+
 MemoryDepChecker::Dependence::DepType
 MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
                               const MemAccessInfo &B, unsigned BIdx) {
   assert(AIdx < BIdx && "Must pass arguments in program order");
+
+  Instruction *AInst = InstMap[AIdx];
+  Instruction *BInst = InstMap[BIdx];
+  auto &DL = InnermostLoop->getHeader()->getDataLayout();
+
+  // Compare pointer operands rather than A/B's pointers, which may only share
+  // an incoming value of a pointer phi.
+  if (A.getInt() && B.getInt() &&
+      isOverwrittenInEachIteration(cast<StoreInst>(AInst),
+                                   cast<StoreInst>(BInst), InnermostLoop, DT,
+                                   DL)) {
+    // Disjoint strided accesses are Forward; otherwise use BackwardVectorizable
+    // so LoopDistribute keeps intervening loads in order.
+    auto Stride =
+        getPtrStride(PSE, getLoadStoreType(BInst),
+                     getLoadStorePointerOperand(AInst), InnermostLoop, *DT);
+    return Stride.value_or(0) != 0 ? Dependence::Forward
+                                   : Dependence::BackwardVectorizable;
+  }
 
   // Check if we can prove that Sink only accesses memory after Src's end or
   // vice versa. The helper is used to perform the checks only on the exit paths
@@ -3365,8 +3395,8 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   auto CheckCompletelyBeforeOrAfter = [&]() {
     auto *APtr = A.getPointer();
     auto *BPtr = B.getPointer();
-    Type *ATy = getLoadStoreType(InstMap[AIdx]);
-    Type *BTy = getLoadStoreType(InstMap[BIdx]);
+    Type *ATy = getLoadStoreType(AInst);
+    Type *BTy = getLoadStoreType(BInst);
     const SCEV *Src = PSE.getSCEV(APtr);
     const SCEV *Sink = PSE.getSCEV(BPtr);
     return areAccessesCompletelyBeforeOrAfter(Src, ATy, Sink, BTy);
@@ -3374,8 +3404,7 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
 
   // Get the dependence distance, stride, type size and what access writes for
   // the dependence between A and B.
-  auto Res =
-      getDependenceDistanceStrideAndSize(A, InstMap[AIdx], B, InstMap[BIdx]);
+  auto Res = getDependenceDistanceStrideAndSize(A, AInst, B, BInst);
   if (std::holds_alternative<Dependence::DepType>(Res)) {
     if (std::get<Dependence::DepType>(Res) == Dependence::Unknown &&
         CheckCompletelyBeforeOrAfter())
@@ -3388,7 +3417,6 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   bool HasSameSize = TypeByteSize > 0;
 
   ScalarEvolution &SE = *PSE.getSE();
-  auto &DL = InnermostLoop->getHeader()->getDataLayout();
 
   // If the distance between the acecsses is larger than their maximum absolute
   // stride multiplied by the symbolic maximum backedge taken count (which is an
@@ -3436,9 +3464,9 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
         // computed in getDependenceDistanceStrideAndSize, so different
         // iterations cannot overlap.
         [[maybe_unused]] uint64_t ASz =
-            DL.getTypeAllocSize(getLoadStoreType(InstMap[AIdx]));
+            DL.getTypeAllocSize(getLoadStoreType(AInst));
         [[maybe_unused]] uint64_t BSz =
-            DL.getTypeAllocSize(getLoadStoreType(InstMap[BIdx]));
+            DL.getTypeAllocSize(getLoadStoreType(BInst));
         assert(*CommonStride >= std::max(ASz, BSz) &&
                "Invariant from getDependenceDistanceStrideAndSize broken!");
         return Dependence::Forward;
