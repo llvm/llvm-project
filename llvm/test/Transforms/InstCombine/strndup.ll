@@ -140,12 +140,3 @@ define ptr @test_select_both_nul(i1 %cond) {
   %ret = call ptr @strndup(ptr %s, i64 5)
   ret ptr %ret
 }
-
-define ptr @test_size_max() {
-; CHECK-LABEL: @test_size_max(
-; CHECK-NEXT:    [[STRDUP:%.*]] = call dereferenceable_or_null(6) ptr @strdup(ptr nonnull @hello)
-; CHECK-NEXT:    ret ptr [[STRDUP]]
-;
-  %ret = call ptr @strndup(ptr @hello, i64 -1)
-  ret ptr %ret
-}

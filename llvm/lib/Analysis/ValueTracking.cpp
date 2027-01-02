@@ -5682,8 +5682,8 @@ uint64_t llvm::GetStringLength(const Value *V, unsigned CharSize,
   SmallPtrSet<const PHINode*, 32> PHIs;
   uint64_t Len = GetStringLengthH(V, PHIs, CharSize, RequireNullTerminator);
   // If Len is ~0ULL, we had an infinite phi cycle: this is dead code, so return
-  // an empty string as a length unless a nul terminator is required.
-  return Len == ~0ULL ? (RequireNullTerminator ? 0 : 1) : Len;
+  // an empty string as a length.
+  return Len == ~0ULL ? 1 : Len;
 }
 
 const Value *
