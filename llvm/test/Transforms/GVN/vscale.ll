@@ -520,6 +520,17 @@ define <vscale x 2 x i64> @load_v2i64_store_v2p0_forward_load(ptr %p, <vscale x 
   ret <vscale x 2 x i64> %load
 }
 
+define <vscale x 2 x i2> @load_v2i2_store_v4i1_forward_load(ptr %p, <vscale x 4 x i1> %x)  {
+; CHECK-LABEL: @load_v2i2_store_v4i1_forward_load(
+; CHECK-NEXT:    store <vscale x 4 x i1> [[X:%.*]], ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <vscale x 4 x i1> [[X]] to <vscale x 2 x i2>
+; CHECK-NEXT:    ret <vscale x 2 x i2> [[TMP1]]
+;
+  store <vscale x 4 x i1> %x, ptr %p
+  %load = load <vscale x 2 x i2>, ptr %p
+  ret <vscale x 2 x i2> %load
+}
+
 define <vscale x 16 x i8> @load_nxv16i8_store_v4i32_forward_load(ptr %p, <4 x i32> %x)  {
 ; CHECK-LABEL: @load_nxv16i8_store_v4i32_forward_load(
 ; CHECK-NEXT:    store <4 x i32> [[X:%.*]], ptr [[P:%.*]], align 16
