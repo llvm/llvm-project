@@ -590,6 +590,11 @@ OpFoldResult math::RsqrtOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult math::SqrtOp::fold(FoldAdaptor adaptor) {
+  // TODO: Support folding with other rounding modes.
+  if (auto mode = getRoundingmode();
+      mode && *mode != arith::RoundingMode::to_nearest_even)
+    return {};
+
   return constFoldUnaryOpConditional<FloatAttr>(
       adaptor.getOperands(), [](const APFloat &a) -> std::optional<APFloat> {
         if (a.isNegative())

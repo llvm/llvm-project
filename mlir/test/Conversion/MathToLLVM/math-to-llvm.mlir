@@ -806,3 +806,30 @@ func.func @constrained_fma_with_fastmath(%a : f64, %b : f64, %c : f64) {
   %0 = math.fma %a, %b, %c to_nearest_even fastmath<fast> : f64
   return
 }
+
+// -----
+
+// CHECK-LABEL: func @experimental_constrained_sqrt(
+func.func @experimental_constrained_sqrt(%a : f64) {
+  // CHECK-NEXT: llvm.intr.experimental.constrained.sqrt %{{.*}} tonearest ignore : f64
+  %0 = math.sqrt %a to_nearest_even : f64
+  // CHECK-NEXT: llvm.intr.experimental.constrained.sqrt %{{.*}} downward ignore : f64
+  %1 = math.sqrt %a downward : f64
+  // CHECK-NEXT: llvm.intr.experimental.constrained.sqrt %{{.*}} upward ignore : f64
+  %2 = math.sqrt %a upward : f64
+  // CHECK-NEXT: llvm.intr.experimental.constrained.sqrt %{{.*}} towardzero ignore : f64
+  %3 = math.sqrt %a toward_zero : f64
+  // CHECK-NEXT: llvm.intr.experimental.constrained.sqrt %{{.*}} tonearestaway ignore : f64
+  %4 = math.sqrt %a to_nearest_away : f64
+  return
+}
+
+// -----
+
+// Lowering math.sqrt to a constrained intrinsic drops the fastmath flags.
+// CHECK-LABEL: func @experimental_constrained_sqrt_vector(
+func.func @experimental_constrained_sqrt_vector(%a : vector<4xf32>) {
+  // CHECK-NEXT: llvm.intr.experimental.constrained.sqrt %{{.*}} upward ignore : vector<4xf32>
+  %0 = math.sqrt %a upward fastmath<nnan> : vector<4xf32>
+  return
+}

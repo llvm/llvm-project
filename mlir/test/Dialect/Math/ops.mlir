@@ -218,6 +218,12 @@ func.func @sqrt(%f: f32, %v: vector<4xf32>, %t: tensor<4x4x?xf32>) {
   %1 = math.sqrt %v : vector<4xf32>
   // CHECK: %{{.*}} = math.sqrt %[[T]] : tensor<4x4x?xf32>
   %2 = math.sqrt %t : tensor<4x4x?xf32>
+  // CHECK: math.sqrt %[[F]] upward : f32
+  %3 = math.sqrt %f upward : f32
+  // CHECK: math.sqrt %[[V]] downward fastmath<nnan> : vector<4xf32>
+  %4 = math.sqrt %v downward fastmath<nnan> : vector<4xf32>
+  // CHECK: math.sqrt %[[T]] toward_zero : tensor<4x4x?xf32>
+  %5 = math.sqrt %t toward_zero : tensor<4x4x?xf32>
   return
 }
 
