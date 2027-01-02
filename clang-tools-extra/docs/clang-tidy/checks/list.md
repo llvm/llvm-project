@@ -233,7 +233,6 @@ readability/*
 | {doc}`fuchsia-statically-constructed-objects <fuchsia/statically-constructed-objects>` |  |
 | {doc}`fuchsia-temporary-objects <fuchsia/temporary-objects>` |  |
 | {doc}`fuchsia-trailing-return <fuchsia/trailing-return>` |  |
-| {doc}`fuchsia-virtual-inheritance <fuchsia/virtual-inheritance>` |  |
 | {doc}`google-build-explicit-make-pair <google/build-explicit-make-pair>` |  |
 | {doc}`google-build-using-namespace <google/build-using-namespace>` |  |
 | {doc}`google-default-arguments <google/default-arguments>` |  |
@@ -296,6 +295,7 @@ readability/*
 | {doc}`misc-unused-using-decls <misc/unused-using-decls>` | Yes |
 | {doc}`misc-use-anonymous-namespace <misc/use-anonymous-namespace>` |  |
 | {doc}`misc-use-internal-linkage <misc/use-internal-linkage>` | Yes |
+| {doc}`misc-virtual-inheritance <misc/virtual-inheritance>` |  |
 | {doc}`modernize-avoid-bind <modernize/avoid-bind>` | Yes |
 | {doc}`modernize-avoid-c-arrays <modernize/avoid-c-arrays>` |  |
 | {doc}`modernize-avoid-c-style-cast <modernize/avoid-c-style-cast>` | Yes |
@@ -631,6 +631,7 @@ readability/*
 | {doc}`cppcoreguidelines-use-default-member-init <cppcoreguidelines/use-default-member-init>` | {doc}`modernize-use-default-member-init <modernize/use-default-member-init>` | Yes |
 | {doc}`fuchsia-header-anon-namespaces <fuchsia/header-anon-namespaces>` | {doc}`misc-anonymous-namespace-in-header <misc/anonymous-namespace-in-header>` |  |
 | {doc}`fuchsia-multiple-inheritance <fuchsia/multiple-inheritance>` | {doc}`misc-multiple-inheritance <misc/multiple-inheritance>` |  |
+| {doc}`fuchsia-virtual-inheritance <fuchsia/virtual-inheritance>` | {doc}`misc-virtual-inheritance <misc/virtual-inheritance>` |  |
 | {doc}`google-build-namespaces <google/build-namespaces>` | {doc}`misc-anonymous-namespace-in-header <misc/anonymous-namespace-in-header>` |  |
 | {doc}`google-explicit-constructor <google/explicit-constructor>` | {doc}`misc-explicit-constructor <misc/explicit-constructor>` | Yes |
 | {doc}`google-readability-braces-around-statements <google/readability-braces-around-statements>` | {doc}`readability-braces-around-statements <readability/braces-around-statements>` | Yes |

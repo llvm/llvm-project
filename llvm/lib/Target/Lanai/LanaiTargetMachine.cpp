@@ -37,6 +37,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeLanaiTarget() {
   initializeLanaiAsmPrinterPass(PR);
   initializeLanaiDAGToDAGISelLegacyPass(PR);
   initializeLanaiMemAluCombinerLegacyPass(PR);
+  initializeLanaiDelaySlotFillerLegacyPass(PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,

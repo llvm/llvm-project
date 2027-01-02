@@ -64,6 +64,7 @@ public:
 FunctionPass *createMSP430BranchSelectLegacyPass();
 
 void initializeMSP430AsmPrinterPass(PassRegistry &);
+void initializeMSP430BranchSelectLegacyPassPass(PassRegistry &);
 void initializeMSP430DAGToDAGISelLegacyPass(PassRegistry &);
 
 } // namespace llvm

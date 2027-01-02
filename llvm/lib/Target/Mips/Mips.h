@@ -213,9 +213,12 @@ createMipsInstructionSelector(const MipsTargetMachine &, const MipsSubtarget &,
 void initializeMicroMipsSizeReduceLegacyPass(PassRegistry &);
 void initializeMipsAsmPrinterPass(PassRegistry &);
 void initializeMipsBranchExpansionLegacyPass(PassRegistry &);
+void initializeMipsConstantIslandLegacyPass(PassRegistry &);
 void initializeMipsDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeMipsDelaySlotFillerLegacyPass(PassRegistry &);
+void initializeMipsExpandPseudoLegacyPass(PassRegistry &);
 void initializeMipsMulMulBugFixLegacyPass(PassRegistry &);
+void initializeMipsOptimizePICCallLegacyPass(PassRegistry &);
 void initializeMipsPostLegalizerCombinerLegacyPass(PassRegistry &);
 void initializeMipsPreLegalizerCombinerLegacyPass(PassRegistry &);
 } // namespace llvm

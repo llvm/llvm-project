@@ -52,6 +52,9 @@ public:
 char MipsExpandPseudoLegacy::ID = 0;
 } // namespace
 
+INITIALIZE_PASS(MipsExpandPseudoLegacy, DEBUG_TYPE,
+                "Mips pseudo instruction expansion pass", false, false)
+
 static bool expandAtomicCmpSwapSubword(MachineBasicBlock &BB,
                                        MachineBasicBlock::iterator I,
                                        MachineBasicBlock::iterator &NMBBI,

@@ -1,4 +1,5 @@
 # REQUIRES: asserts
+# RUN: not llc -mtriple=mips -run-pass=mips-optimize-pic-call -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=mips -passes=mips-optimize-pic-call -filetype=null %s 2>&1 | FileCheck %s
 
 # CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
