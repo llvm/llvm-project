@@ -1718,10 +1718,20 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       return;
     }
 
-    const Type *EltTy = Ty->getScalarType();
+    const fltSemantics &Flt = Ty->getScalarType()->getFltSemantics();
     KnownBits Bits = computeKnownBits(Src, DemandedElts, Q, Depth + 1);
+    Known = KnownFPClass::bitcast(Flt, Bits);
 
-    Known = KnownFPClass::bitcast(EltTy->getFltSemantics(), Bits);
+    ConstantRange CR =
+        computeConstantRange(Src, /*ForSigned=*/false, Q, Depth + 1);
+    if (!CR.isFullSet() && !CR.isEmptySet()) {
+      // The range may wrap in either the unsigned or signed domain, so use
+      // both.
+      Known &= KnownFPClass::fromUnsignedRange(Flt, CR.getUnsignedMin(),
+                                               CR.getUnsignedMax());
+      Known &= KnownFPClass::fromSignedRange(Flt, CR.getSignedMin(),
+                                             CR.getSignedMax());
+    }
     break;
   }
   default:

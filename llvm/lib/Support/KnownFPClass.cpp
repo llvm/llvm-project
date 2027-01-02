@@ -652,6 +652,56 @@ KnownFPClass::toSignedRange(const fltSemantics &Flt) const {
   return {Min, Max};
 }
 
+KnownFPClass KnownFPClass::fromUnsignedRange(const fltSemantics &Flt,
+                                             const APInt &Min,
+                                             const APInt &Max) {
+  assert(Flt.sizeInBits == Min.getBitWidth() &&
+         Flt.sizeInBits == Max.getBitWidth() &&
+         "Range has incorrect bit width");
+  assert(Min.ule(Max) && "Expected a non-wrapping unsigned range");
+
+  if (!APFloat::isIEEELikeFP(Flt)) {
+    // Delegate to bitcast. Only the common leading bits are known.
+    KnownBits Bits = KnownBits::makeConstant(Min);
+    if (std::optional<unsigned> DifferentBit =
+            APIntOps::GetMostSignificantDifferentBit(Min, Max)) {
+      Bits.Zero.clearLowBits(*DifferentBit + 1);
+      Bits.One.clearLowBits(*DifferentBit + 1);
+    }
+    return bitcast(Flt, Bits);
+  }
+
+  // The bit patterns of each signed class are contiguous, so a class is
+  // possible if and only if its range overlaps with [Min, Max].
+  FPClassMask Mask = FPClassMask::kfcNone;
+  for (FPClassMask Class :
+       {FPClassMask::kfcNegQNan, FPClassMask::kfcNegSNan,
+        FPClassMask::kfcNegInf, FPClassMask::kfcNegNormal,
+        FPClassMask::kfcNegSubnormal, FPClassMask::kfcNegZero,
+        FPClassMask::kfcPosZero, FPClassMask::kfcPosSubnormal,
+        FPClassMask::kfcPosNormal, FPClassMask::kfcPosInf,
+        FPClassMask::kfcPosSNan, FPClassMask::kfcPosQNan}) {
+    if (getUnsignedMin(Class, Flt).ule(Max) &&
+        getUnsignedMax(Class, Flt).uge(Min))
+      Mask |= Class;
+  }
+  return Mask;
+}
+
+KnownFPClass KnownFPClass::fromSignedRange(const fltSemantics &Flt,
+                                           const APInt &Min, const APInt &Max) {
+  assert(Min.sle(Max) && "Expected a non-wrapping signed range");
+
+  // Signed and unsigned order agree if the sign bit is known.
+  if (Min.isNegative() == Max.isNegative())
+    return fromUnsignedRange(Flt, Min, Max);
+
+  // Otherwise, split into the negative [Min, -1] and non-negative [0, Max].
+  const unsigned BitWidth = Flt.sizeInBits;
+  return fromUnsignedRange(Flt, Min, APInt::getAllOnes(BitWidth)) |
+         fromUnsignedRange(Flt, APInt::getZero(BitWidth), Max);
+}
+
 // Handle known sign bit and NaN cases for fadd and fsub. Invalid for fma.
 static KnownFPClass fadd_impl(const KnownFPClass &KnownLHS,
                               const KnownFPClass &KnownRHS, RoundingMode RM) {

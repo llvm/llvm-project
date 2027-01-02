@@ -331,6 +331,12 @@ public:
     return *this;
   }
 
+  /// The value must be a class possible in both this and RHS.
+  KnownFPClass &operator&=(const KnownFPClass &RHS) {
+    KnownFPMask &= RHS.KnownFPMask;
+    return *this;
+  }
+
   void knownNot(FPClassMask RuleOut) { KnownFPMask &= ~RuleOut; }
 
   void knownNot(FPClassTest RuleOut) { knownNot(toFPClassMask(RuleOut)); }
@@ -432,6 +438,18 @@ public:
   /// Report the known inclusive signed range.
   LLVM_ABI std::pair<APInt, APInt>
   toSignedRange(const fltSemantics &FltSemantics) const;
+
+  /// Report known values for a float with provided semantics whose bit pattern
+  /// is in the inclusive unsigned range [\p Min, \p Max].
+  LLVM_ABI static KnownFPClass
+  fromUnsignedRange(const fltSemantics &FltSemantics, const APInt &Min,
+                    const APInt &Max);
+
+  /// Report known values for a float with provided semantics whose bit pattern
+  /// is in the inclusive signed range [\p Min, \p Max].
+  LLVM_ABI static KnownFPClass fromSignedRange(const fltSemantics &FltSemantics,
+                                               const APInt &Min,
+                                               const APInt &Max);
 
   /// Report known values for fadd
   LLVM_ABI static KnownFPClass fadd(const KnownFPClass &LHS,
