@@ -1,6 +1,7 @@
 add_clang_library(clangAnalysisFlowSensitiveModels
   ChromiumCheckModel.cpp
   UncheckedExpectedAccessModel.cpp
+  DeadCodeModel.cpp
   UncheckedOptionalAccessModel.cpp
   UncheckedStatusOrAccessModel.cpp
   GtestModelHelpers.cpp
