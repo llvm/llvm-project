@@ -17,9 +17,10 @@ namespace clang::tidy::fuchsia {
 void TrailingReturnCheck::registerMatchers(MatchFinder *Finder) {
   // Functions that have trailing returns are disallowed, except for those
   // using decltype specifiers and lambda with otherwise unutterable
-  // return types.
+  // return types. Functions declared through an alias of a function type are
+  // skipped, as the trailing return is not written on them.
   Finder->addMatcher(
-      functionDecl(hasTrailingReturn(),
+      functionDecl(hasTrailingReturn(), hasReturnTypeLoc(typeLoc()),
                    unless(anyOf(returns(decltypeType()),
                                 hasParent(cxxRecordDecl(isLambda())),
                                 cxxDeductionGuideDecl())))
