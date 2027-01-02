@@ -55,7 +55,6 @@ void f() {
 
       static_cast<void>(std::async(F{}));
       // expected-error@*:* {{static assertion failed}}
-      // expected-error@*:* {{no matching constructor for initialization}}
       // expected-error@*:* 0-1 {{call to deleted constructor}}
     }
 
