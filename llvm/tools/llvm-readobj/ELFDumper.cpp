@@ -3878,16 +3878,11 @@ void GNUELFDumper<ELFT>::printRelRelaReloc(const Relocation<ELFT> &R,
 
   std::string Addend;
   if (std::optional<int64_t> A = R.Addend) {
-    int64_t RelAddend = *A;
-    if (!Fields[4].Str.empty()) {
-      if (RelAddend < 0) {
-        Addend = " - ";
-        RelAddend = -static_cast<uint64_t>(RelAddend);
-      } else {
-        Addend = " + ";
-      }
-    }
-    Addend += utohexstr(RelAddend, /*LowerCase=*/true);
+    if (!Fields[4].Str.empty())
+      Addend = *A < 0 ? " - " : " + ";
+    else if (*A < 0)
+      Addend = "-";
+    Addend += utohexstr(AbsoluteValue(*A), /*LowerCase=*/true);
   }
   OS << Addend << "\n";
 }
