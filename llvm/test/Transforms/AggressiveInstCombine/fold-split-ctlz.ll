@@ -271,3 +271,103 @@ entry:
 
 declare void @use_i32(i32)
 
+; Negative test: PR256834 - comparing a narrower truncation of the upper half
+; (i8 instead of i32) does not check all upper 32 bits, so must NOT be folded.
+define i32 @split_ctlz_select_narrow_trunc_hi_i8(i64 %val) {
+; CHECK-LABEL: @split_ctlz_select_narrow_trunc_hi_i8(
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[VAL:%.*]], 32
+; CHECK-NEXT:    [[HI8:%.*]] = trunc i64 [[SHR]] to i8
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[HI8]], 0
+; CHECK-NEXT:    [[HI32:%.*]] = trunc i64 [[SHR]] to i32
+; CHECK-NEXT:    [[LO32:%.*]] = trunc i64 [[VAL]] to i32
+; CHECK-NEXT:    [[CTLZ_HI:%.*]] = call i32 @llvm.ctlz.i32(i32 [[HI32]], i1 false)
+; CHECK-NEXT:    [[CTLZ_LO:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LO32]], i1 false)
+; CHECK-NEXT:    [[LO_PLUS:%.*]] = add i32 [[CTLZ_LO]], 32
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[LO_PLUS]], i32 [[CTLZ_HI]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %shr = lshr i64 %val, 32
+  %hi8 = trunc i64 %shr to i8
+  %cmp = icmp eq i8 %hi8, 0
+  %hi32 = trunc i64 %shr to i32
+  %lo32 = trunc i64 %val to i32
+  %ctlz_hi = call i32 @llvm.ctlz.i32(i32 %hi32, i1 false)
+  %ctlz_lo = call i32 @llvm.ctlz.i32(i32 %lo32, i1 false)
+  %lo_plus = add i32 %ctlz_lo, 32
+  %res = select i1 %cmp, i32 %lo_plus, i32 %ctlz_hi
+  ret i32 %res
+}
+
+; Negative test: truncation one bit narrower than HalfWidth (i31 vs i32)
+; must NOT be folded.
+define i32 @split_ctlz_select_narrow_trunc_hi_i31(i64 %val) {
+; CHECK-LABEL: @split_ctlz_select_narrow_trunc_hi_i31(
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[VAL:%.*]], 32
+; CHECK-NEXT:    [[HI31:%.*]] = trunc i64 [[SHR]] to i31
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i31 [[HI31]], 0
+; CHECK-NEXT:    [[HI32:%.*]] = trunc i64 [[SHR]] to i32
+; CHECK-NEXT:    [[LO32:%.*]] = trunc i64 [[VAL]] to i32
+; CHECK-NEXT:    [[CTLZ_HI:%.*]] = call i32 @llvm.ctlz.i32(i32 [[HI32]], i1 false)
+; CHECK-NEXT:    [[CTLZ_LO:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LO32]], i1 false)
+; CHECK-NEXT:    [[LO_PLUS:%.*]] = add i32 [[CTLZ_LO]], 32
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[LO_PLUS]], i32 [[CTLZ_HI]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %shr = lshr i64 %val, 32
+  %hi31 = trunc i64 %shr to i31
+  %cmp = icmp eq i31 %hi31, 0
+  %hi32 = trunc i64 %shr to i32
+  %lo32 = trunc i64 %val to i32
+  %ctlz_hi = call i32 @llvm.ctlz.i32(i32 %hi32, i1 false)
+  %ctlz_lo = call i32 @llvm.ctlz.i32(i32 %lo32, i1 false)
+  %lo_plus = add i32 %ctlz_lo, 32
+  %res = select i1 %cmp, i32 %lo_plus, i32 %ctlz_hi
+  ret i32 %res
+}
+
+; Negative test: icmp ne on a narrower truncation must NOT be folded.
+define i32 @split_ctlz_select_narrow_trunc_hi_ne(i64 %val) {
+; CHECK-LABEL: @split_ctlz_select_narrow_trunc_hi_ne(
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[VAL:%.*]], 32
+; CHECK-NEXT:    [[HI8:%.*]] = trunc i64 [[SHR]] to i8
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[HI8]], 0
+; CHECK-NEXT:    [[HI32:%.*]] = trunc i64 [[SHR]] to i32
+; CHECK-NEXT:    [[LO32:%.*]] = trunc i64 [[VAL]] to i32
+; CHECK-NEXT:    [[CTLZ_HI:%.*]] = call i32 @llvm.ctlz.i32(i32 [[HI32]], i1 false)
+; CHECK-NEXT:    [[CTLZ_LO:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LO32]], i1 false)
+; CHECK-NEXT:    [[LO_PLUS:%.*]] = add i32 [[CTLZ_LO]], 32
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[CTLZ_HI]], i32 [[LO_PLUS]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %shr = lshr i64 %val, 32
+  %hi8 = trunc i64 %shr to i8
+  %cmp = icmp ne i8 %hi8, 0
+  %hi32 = trunc i64 %shr to i32
+  %lo32 = trunc i64 %val to i32
+  %ctlz_hi = call i32 @llvm.ctlz.i32(i32 %hi32, i1 false)
+  %ctlz_lo = call i32 @llvm.ctlz.i32(i32 %lo32, i1 false)
+  %lo_plus = add i32 %ctlz_lo, 32
+  %res = select i1 %cmp, i32 %ctlz_hi, i32 %lo_plus
+  ret i32 %res
+}
+
+; Positive test: truncation wider than HalfWidth (i48 > i32) still checks all
+; 32 upper bits of %val because lshr by 32 already zeroes the top 32 bits.
+define i32 @split_ctlz_select_wide_trunc_hi_i48(i64 %val) {
+; CHECK-LABEL: @split_ctlz_select_wide_trunc_hi_i48(
+; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[VAL:%.*]], i1 false)
+; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[TMP0]] to i32
+; CHECK-NEXT:    ret i32 [[TMP1]]
+;
+  %shr = lshr i64 %val, 32
+  %hi48 = trunc i64 %shr to i48
+  %cmp = icmp eq i48 %hi48, 0
+  %hi32 = trunc i64 %shr to i32
+  %lo32 = trunc i64 %val to i32
+  %ctlz_hi = call i32 @llvm.ctlz.i32(i32 %hi32, i1 false)
+  %ctlz_lo = call i32 @llvm.ctlz.i32(i32 %lo32, i1 false)
+  %lo_plus = add i32 %ctlz_lo, 32
+  %res = select i1 %cmp, i32 %lo_plus, i32 %ctlz_hi
+  ret i32 %res
+}
+
