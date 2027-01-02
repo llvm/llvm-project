@@ -139,6 +139,7 @@ add_libc_test(
   SRCS
     strcasestr_test.cpp
   DEPENDS
+    libc.hdr.types.size_t
     libc.src.string.strcasestr
 )
 
@@ -366,6 +367,7 @@ add_libc_test(
   SRCS
     strstr_test.cpp
   DEPENDS
+    libc.hdr.types.size_t
     libc.src.string.strstr
 )
 
