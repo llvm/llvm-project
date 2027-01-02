@@ -13,7 +13,7 @@
 
 // A struct large (and aligned) enough to accomodate all supported
 // protocol-specific address structures.
-struct __attribute__((may_alias)) sockaddr_storage {
+struct __attribute__((__may_alias__)) sockaddr_storage {
   sa_family_t ss_family;
   char __ss_padding[128 - sizeof(sa_family_t) - sizeof(long)]; // Ensures size.
   long __ss_align; // Ensures alignment.

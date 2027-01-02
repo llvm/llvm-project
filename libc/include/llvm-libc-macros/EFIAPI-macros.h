@@ -10,7 +10,7 @@
 #define LLVM_LIBC_MACROS_EFIAPI_MACROS_H
 
 #if defined(__x86_64__) && !defined(__ILP32__)
-#define EFIAPI __attribute__((ms_abi))
+#define EFIAPI __attribute__((__ms_abi__))
 #else
 #define EFIAPI
 #endif

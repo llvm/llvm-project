@@ -19,7 +19,7 @@
 #include "sa_family_t.h"
 #include "struct_in_addr.h"
 
-struct __attribute__((may_alias)) sockaddr_in {
+struct __attribute__((__may_alias__)) sockaddr_in {
   sa_family_t sin_family; /* AF_INET */
   in_port_t sin_port;
   struct in_addr sin_addr;
