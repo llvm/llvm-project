@@ -31,6 +31,7 @@
 #include "lldb/Utility/DataExtractor.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
+#include <array>
 #include <cstdint>
 #include <utility>
 
@@ -2134,6 +2135,131 @@ TEST_F(MemoryTest, TestUncachedReadServedInPieces) {
       EXPECT_EQ(process_sp->m_reads[i].second, sizeof(buf) - offset);
     }
   }
+}
+
+// A process with two bytes of memory at g_memory_addr. It enables a breakpoint
+// site with Process::EnableSoftwareBreakpoint, which saves the byte at the
+// site's address and writes a trap over that byte.
+class TrapWritingProcess : public Process {
+public:
+  static constexpr lldb::addr_t g_memory_addr = 0x1000;
+
+  TrapWritingProcess(lldb::TargetSP target_sp, lldb::ListenerSP listener_sp)
+      : Process(target_sp, listener_sp) {}
+
+  Status EnableBreakpointSite(BreakpointSite *bp_site) override {
+    return EnableSoftwareBreakpoint(bp_site);
+  }
+
+  size_t DoReadMemory(const ProcessAddress &process_addr, void *buf,
+                      size_t size, Status &error) override {
+    const lldb::addr_t offset = process_addr.GetValue() - g_memory_addr;
+    if (offset > m_memory.size() || size > m_memory.size() - offset) {
+      error = Status::FromErrorString("no memory at this address");
+      return 0;
+    }
+    memcpy(buf, m_memory.data() + offset, size);
+    return size;
+  }
+
+  size_t DoWriteMemory(lldb::addr_t vm_addr, const void *buf, size_t size,
+                       Status &error) override {
+    const lldb::addr_t offset = vm_addr - g_memory_addr;
+    if (offset > m_memory.size() || size > m_memory.size() - offset) {
+      error = Status::FromErrorString("no memory at this address");
+      return 0;
+    }
+    memcpy(m_memory.data() + offset, buf, size);
+    return size;
+  }
+
+  // Boilerplate.
+  bool CanDebug(lldb::TargetSP, bool) override { return true; }
+  Status DoDestroy() override { return {}; }
+  void RefreshStateAfterStop() override {}
+  bool DoUpdateThreadList(ThreadList &, ThreadList &) override { return false; }
+  llvm::StringRef GetPluginName() override { return "trap-writing"; }
+
+  /// The memory at g_memory_addr.
+  std::array<uint8_t, 2> m_memory = {0x11, 0x22};
+};
+
+// Test that a write over two adjacent x86 breakpoint sites, or over either one
+// of them, changes the saved byte of each site it covers and of no other site.
+TEST_F(MemoryTest, TestWriteMemoryOverAdjacentX86BreakpointSites) {
+  ArchSpec arch("x86_64-apple-macosx-");
+  Platform::SetHostPlatform(PlatformRemoteMacOSX::CreateInstance(true, &arch));
+
+  DebuggerSP debugger_sp = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger_sp);
+
+  TargetSP target_sp = CreateTarget(debugger_sp, arch);
+  ASSERT_TRUE(target_sp);
+
+  auto process_sp = CreateProcess<TrapWritingProcess>(target_sp);
+
+  // An x86 trap is one byte, so the two sites are adjacent.
+  const lldb::addr_t first_addr = TrapWritingProcess::g_memory_addr;
+  const lldb::addr_t second_addr = first_addr + 1;
+  ASSERT_TRUE(target_sp->CreateBreakpoint(first_addr, /*internal=*/true,
+                                          /*request_hardware=*/false));
+  ASSERT_TRUE(target_sp->CreateBreakpoint(second_addr, /*internal=*/true,
+                                          /*request_hardware=*/false));
+  auto &sites = process_sp->GetBreakpointSiteList();
+  BreakpointSiteSP first_site = sites.FindByAddress(first_addr);
+  BreakpointSiteSP second_site = sites.FindByAddress(second_addr);
+  ASSERT_TRUE(first_site);
+  ASSERT_TRUE(second_site);
+  ASSERT_EQ(process_sp->m_memory[0], 0xcc);
+  ASSERT_EQ(process_sp->m_memory[1], 0xcc);
+
+  // The addresses of the sites that WriteMemory finds for a write of size
+  // bytes at addr, which are the sites in [addr, addr + size).
+  auto sites_under_write = [&sites](lldb::addr_t addr, size_t size) {
+    StopPointSiteList<BreakpointSite> found;
+    sites.FindInRange(addr, addr + size, found);
+    std::vector<lldb::addr_t> addrs;
+    for (const BreakpointSiteSP &site : found.Sites())
+      addrs.push_back(site->GetLoadAddress());
+    return addrs;
+  };
+  // Writes bytes at addr and returns how many bytes WriteMemory wrote.
+  auto write = [&process_sp](lldb::addr_t addr, llvm::ArrayRef<uint8_t> bytes) {
+    Status error;
+    const size_t written =
+        process_sp->WriteMemory(addr, bytes.data(), bytes.size(), error);
+    EXPECT_TRUE(error.Success()) << error.AsCString();
+    return written;
+  };
+  const uint8_t *first_saved = first_site->GetSavedOpcodeBytes();
+  const uint8_t *second_saved = second_site->GetSavedOpcodeBytes();
+
+  // A write over both sites replaces the byte saved under each trap.
+  EXPECT_EQ(sites_under_write(first_addr, 2),
+            (std::vector<lldb::addr_t>{first_addr, second_addr}));
+  EXPECT_EQ(write(first_addr, {0x90, 0x91}), 2u);
+  EXPECT_EQ(first_saved[0], 0x90);
+  EXPECT_EQ(second_saved[0], 0x91);
+
+  // A write to the second site starts where the first site ends, so the byte
+  // saved under the first trap does not change.
+  EXPECT_EQ(sites_under_write(second_addr, 1),
+            std::vector<lldb::addr_t>{second_addr});
+  EXPECT_EQ(write(second_addr, {0x92}), 1u);
+  EXPECT_EQ(first_saved[0], 0x90);
+  EXPECT_EQ(second_saved[0], 0x92);
+
+  // A write to the first site ends where the second site starts, so the byte
+  // saved under the second trap does not change.
+  EXPECT_EQ(sites_under_write(first_addr, 1),
+            std::vector<lldb::addr_t>{first_addr});
+  EXPECT_EQ(write(first_addr, {0x93}), 1u);
+  EXPECT_EQ(first_saved[0], 0x93);
+  EXPECT_EQ(second_saved[0], 0x92);
+
+  // No write reached memory, which still holds both traps.
+  EXPECT_EQ(process_sp->m_memory[0], 0xcc);
+  EXPECT_EQ(process_sp->m_memory[1], 0xcc);
 }
 
 // A process with one address space next to the default one, which records the
