@@ -7120,17 +7120,24 @@ mlir::LogicalResult CIRToLLVMVecShuffleDynamicOpLowering::matchAndRewrite(
   auto indicesTy = mlir::cast<mlir::VectorType>(indices.getType());
   uint64_t numElements = op.getVec().getType().getFixedSize();
 
-  auto laneMask = rewriter.getIntegerAttr(
-      indicesTy.getElementType(), llvm::NextPowerOf2(numElements - 1) - 1);
-  mlir::Value maskBits = mlir::LLVM::ConstantOp::create(
-      rewriter, loc, mlir::DenseElementsAttr::get(indicesTy, laneMask));
-
-  mlir::Value maskedIndices = mlir::LLVM::AndOp::create(
-      rewriter, loc, indicesTy, adaptor.getIndices(), maskBits);
+  // If the mask element type is narrower than the number of bits needed for
+  // the indices, every mask value is already in range and masking is a no-op.
+  mlir::Value shuffleIndices = adaptor.getIndices();
+  unsigned maskWidth = indicesTy.getElementTypeBitWidth();
+  unsigned idxBits = llvm::Log2_64_Ceil(numElements);
+  if (idxBits < maskWidth) {
+    mlir::APInt laneMaskVal = mlir::APInt::getLowBitsSet(maskWidth, idxBits);
+    auto laneMask =
+        rewriter.getIntegerAttr(indicesTy.getElementType(), laneMaskVal);
+    mlir::Value maskBits = mlir::LLVM::ConstantOp::create(
+        rewriter, loc, mlir::DenseElementsAttr::get(indicesTy, laneMask));
+    shuffleIndices = mlir::LLVM::AndOp::create(
+        rewriter, loc, indicesTy, shuffleIndices, maskBits);
+  }
 
   mlir::Value result =
       createCallLLVMIntrinsicOp(rewriter, loc, "llvm.vector.shuffle",
-                                input.getType(), {input, maskedIndices})
+                                input.getType(), {input, shuffleIndices})
           ->getResult(0);
   rewriter.replaceOp(op, result);
   return mlir::success();
