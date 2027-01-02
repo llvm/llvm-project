@@ -23,6 +23,7 @@
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
+#include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
@@ -1453,6 +1454,15 @@ void X86FrameLowering::BuildStackAlignAND(MachineBasicBlock &MBB,
       Register FinalStackProbed = Uses64BitFramePtr ? X86::R11
                                   : Is64Bit         ? X86::R11D
                                                     : X86::EAX;
+
+      // The prologue is not in the entry block of the function if it was
+      // shrink-wrapped, so its predecessors have to branch to the new block.
+      for (MachineBasicBlock *Pred : to_vector(MBB.predecessors()))
+        Pred->ReplaceUsesOfBlockWith(&MBB, entryMBB);
+      if (MachineJumpTableInfo *MJTI = MF.getJumpTableInfo())
+        MJTI->ReplaceMBBInJumpTables(&MBB, entryMBB);
+      for (const MachineBasicBlock::RegisterMaskPair &LI : MBB.liveins())
+        entryMBB->addLiveIn(LI);
 
       // Setup entry block
       {
@@ -4209,13 +4219,20 @@ MachineBasicBlock::iterator X86FrameLowering::eliminateCallFramePseudoInstr(
 bool X86FrameLowering::canUseAsPrologue(const MachineBasicBlock &MBB) const {
   assert(MBB.getParent() && "Block is not attached to a function!");
   const MachineFunction &MF = *MBB.getParent();
+  const X86Subtarget &STI = MF.getSubtarget<X86Subtarget>();
+  const X86TargetLowering &TLI = *STI.getTargetLowering();
+
+  // BuildStackAlignAND may move the beginning of the prologue to a new block,
+  // which can not take over the address of this one.
+  if (MBB.hasAddressTaken() && TLI.hasInlineStackProbe(MF) &&
+      TRI->hasStackRealignment(MF))
+    return false;
+
   if (!MBB.isLiveIn(X86::EFLAGS))
     return true;
 
   // If stack probes have to loop inline or call, that will clobber EFLAGS.
   // FIXME: we could allow cases that will use emitStackProbeInlineGenericBlock.
-  const X86Subtarget &STI = MF.getSubtarget<X86Subtarget>();
-  const X86TargetLowering &TLI = *STI.getTargetLowering();
   if (TLI.hasInlineStackProbe(MF) || TLI.hasStackProbeSymbol(MF))
     return false;
 
