@@ -146,7 +146,7 @@ uint64_t llvm::get_threadid() {
   // count.
   static thread_local thread_port_t Self = [] {
     thread_port_t InitSelf = mach_thread_self();
-    mach_port_deallocate(mach_task_self(), Self);
+    mach_port_deallocate(mach_task_self(), InitSelf);
     return InitSelf;
   }();
   return Self;
