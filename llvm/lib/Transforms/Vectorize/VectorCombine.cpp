@@ -665,13 +665,18 @@ Value *VectorCombine::foldExtExtBinop(Value *V0, Value *V1, Value *ExtIndex,
   // bo (extelt V0, ExtIndex), (extelt V1, ExtIndex)
   //   --> extelt (bo V0, V1), ExtIndex
   ++NumVecBO;
-  Value *VecBO = Builder.CreateBinOp(cast<BinaryOperator>(&I)->getOpcode(), V0,
-                                     V1, "foldExtExtBinop");
+  auto *BO = cast<BinaryOperator>(&I);
+  Instruction::BinaryOps Opcode = BO->getOpcode();
+  Value *VecBO = simplifyBinOp(Opcode, V0, V1, SQ);
 
-  // All IR flags are safe to back-propagate because any potential poison
-  // created in unused vector elements is discarded by the extract.
-  if (auto *VecBOInst = dyn_cast<Instruction>(VecBO))
-    VecBOInst->copyIRFlags(&I);
+  if (!VecBO) {
+    // Only back-propagate IR flags onto a newly created instruction (not an
+    // existing value from simplification). Any potential poison created in
+    // unused vector elements is discarded by the extract.
+    VecBO = Builder.Insert(
+        BinaryOperator::CreateWithCopiedFlags(Opcode, V0, V1, BO),
+        "foldExtExtBinop");
+  }
 
   return Builder.CreateExtractElement(VecBO, ExtIndex, "foldExtExtBinop");
 }
