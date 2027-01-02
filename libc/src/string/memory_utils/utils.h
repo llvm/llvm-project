@@ -23,6 +23,19 @@
 
 namespace LIBC_NAMESPACE_DECL {
 
+// Minimum alignment granule within which wide-reading string and memory
+// routines may safely over-read past proven-accessible bytes. On AArch64,
+// hardware Memory Tagging Extension (MTE) checks 16-byte tag granules at
+// runtime even in baseline ARMv8-A binaries and cannot be suppressed by
+// no_sanitize attributes, so wide loads must never cross a 16-byte granule
+// boundary beyond proven-accessible bytes. Architectures without sub-page
+// hardware memory tagging can safely over-read within a 4096-byte page.
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64)
+LIBC_INLINE_VAR constexpr size_t SAFE_OVERREAD_GRANULE = 16;
+#else
+LIBC_INLINE_VAR constexpr size_t SAFE_OVERREAD_GRANULE = 4096;
+#endif
+
 // Returns the number of bytes to substract from ptr to get to the previous
 // multiple of alignment. If ptr is already aligned returns 0.
 template <size_t alignment>
