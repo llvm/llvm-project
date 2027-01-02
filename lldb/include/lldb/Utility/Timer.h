@@ -53,8 +53,6 @@ public:
   /// Destructor
   ~Timer();
 
-  void Dump();
-
   static void SetDisplayDepth(uint32_t depth);
 
   static void SetQuiet(bool value);

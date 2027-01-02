@@ -279,10 +279,6 @@ protected:
                                InterruptionControl allow_interrupt);
 
 private:
-  uint32_t SetSelectedFrameNoLock(lldb_private::StackFrame *frame);
-  lldb::StackFrameSP GetFrameAtIndexNoLock(uint32_t idx,
-                                           llvm::sys::ScopedReader &guard);
-
   /// @{
   /// These two Fetch frames APIs and SynthesizeTailCallFrames are called in
   /// GetFramesUpTo, they are the ones that actually add frames.  They must be

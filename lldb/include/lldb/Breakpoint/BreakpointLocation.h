@@ -288,17 +288,6 @@ public:
 
   void SetIsReExported(bool is_reexported) { m_is_reexported = is_reexported; }
 
-  /// Returns whether the two breakpoint locations might represent "equivalent
-  /// locations". This is used when modules changed to determine if a Location
-  /// in the old module might be the "same as" the input location.
-  ///
-  /// \param[in] location
-  ///    The location to compare against.
-  ///
-  /// \return
-  ///     \b true or \b false as given in the description above.
-  bool EquivalentToLocation(BreakpointLocation &location);
-
   /// Returns the breakpoint location ID.
   lldb::break_id_t GetID() const { return m_loc_id; }
 

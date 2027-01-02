@@ -61,8 +61,6 @@ public:
 
   virtual ~Options();
 
-  void BuildGetoptTable();
-
   void BuildValidOptionSets();
 
   uint32_t NumCommandOptions();

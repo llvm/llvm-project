@@ -327,11 +327,6 @@ public:
   ///    If the breakpoint option has a callback, \b true otherwise \b false.
   bool HasCallback() const;
 
-  /// This is the default empty callback.
-  static bool NullCallback(void *baton, StoppointCallbackContext *context,
-                           lldb::user_id_t break_id,
-                           lldb::user_id_t break_loc_id);
-
   /// Set a callback based on BreakpointOptions::CommandData. \param[in]
   /// cmd_data
   ///     A UP holding the new'ed CommandData object.

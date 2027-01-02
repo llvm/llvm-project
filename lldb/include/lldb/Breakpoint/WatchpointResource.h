@@ -128,14 +128,6 @@ public:
 
   bool Contains(lldb::addr_t addr);
 
-protected:
-  // The StopInfoWatchpoint knows when it is processing a hit for a thread for
-  // a site, so let it be the one to manage setting the location hit count once
-  // and only once.
-  friend class StopInfoWatchpoint;
-
-  void BumpHitCounts();
-
 private:
   static lldb::wp_resource_id_t GetNextID();
 

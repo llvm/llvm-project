@@ -63,8 +63,6 @@ protected:
   bool InSymbol();
   void DumpRanges(Stream *s);
 
-  Disassembler *GetDisassembler();
-
   InstructionList *GetInstructionsForAddress(const ProcessAddress &addr,
                                              size_t &range_index,
                                              size_t &insn_offset);

@@ -526,8 +526,6 @@ public:
   // declarations if they haven't already been fully defined.
   CompilerType GetForwardCompilerType();
 
-  static int Compare(const Type &a, const Type &b);
-
   // Represents a parsed type name coming out of GetTypeScopeAndBasename. The
   // structure holds StringRefs pointing to portions of the original name, and
   // so must not be used after the name is destroyed.
@@ -837,9 +835,6 @@ public:
 
   bool GetDescription(Stream &stream);
 
-protected:
-  std::string GetPrintableTypeName();
-
 private:
   CompilerType m_type;
   CompilerDecl m_decl;
@@ -882,8 +877,6 @@ public:
   void Append(const lldb::TypeEnumMemberImplSP &type) {
     m_content.push_back(type);
   }
-
-  void Append(const lldb_private::TypeEnumMemberListImpl &type_list);
 
   lldb::TypeEnumMemberImplSP GetTypeEnumMemberAtIndex(size_t idx) {
     lldb::TypeEnumMemberImplSP enum_member;
