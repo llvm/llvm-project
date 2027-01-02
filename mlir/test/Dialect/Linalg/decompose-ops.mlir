@@ -495,3 +495,51 @@ func.func @use_output_block_arg(%arg0 : tensor<4xf32>, %arg1 : tensor<4xf32>)
 // CANONICALIZECHECK-NEXT:     %[[S:.+]] = arith.addf %[[B0]], %[[B1]] : f32
 // CANONICALIZECHECK-NEXT:     linalg.yield %[[S]]
 //      CANONICALIZECHECK:   return %[[GENERIC1]]
+
+// -----
+
+// Uses of the block arguments that are nested in the region of an op in the
+// body must be remapped too, in both the peeled and the residual op.
+#map_nested = affine_map<(d0) -> (d0)>
+func.func @nested_region_use_of_block_arg(%arg0 : tensor<4xf32>)
+    -> tensor<4xf32> {
+  %r = linalg.generic {
+    indexing_maps = [#map_nested],
+    iterator_types = ["parallel"]}
+    outs(%arg0 : tensor<4xf32>) {
+    ^bb0(%b0 : f32):
+      %0 = scf.execute_region -> f32 no_inline {
+        %2 = arith.mulf %b0, %b0 : f32
+        scf.yield %2 : f32
+      }
+      %1 = scf.execute_region -> f32 no_inline {
+        %3 = arith.subf %0, %b0 : f32
+        scf.yield %3 : f32
+      }
+      linalg.yield %1 : f32
+  } -> tensor<4xf32>
+  return %r : tensor<4xf32>
+}
+//      CHECK: func.func @nested_region_use_of_block_arg(
+//      CHECK:   %[[GENERIC0:.+]]:2 = linalg.generic
+//      CHECK:   ^bb0(%[[P0:[a-zA-Z0-9_]+]]: f32, %{{.+}}: f32):
+//      CHECK:     scf.execute_region
+// CHECK-NEXT:       arith.mulf %[[P0]], %[[P0]] : f32
+//      CHECK:   %[[GENERIC1:.+]] = linalg.generic
+// CHECK-SAME:       ins(%[[GENERIC0]]#1 :
+// CHECK-NEXT:   ^bb0(%[[R0:[a-zA-Z0-9_]+]]: f32, %[[R1:[a-zA-Z0-9_]+]]: f32):
+//      CHECK:     scf.execute_region
+// CHECK-NEXT:       arith.subf %[[R0]], %[[R1]] : f32
+//      CHECK:   return %[[GENERIC1]]
+
+//      CANONICALIZECHECK: func.func @nested_region_use_of_block_arg(
+//      CANONICALIZECHECK:   %[[GENERIC0:.+]]:2 = linalg.generic
+//      CANONICALIZECHECK:   ^bb0(%[[P0:[a-zA-Z0-9_]+]]: f32, %{{.+}}: f32):
+//      CANONICALIZECHECK:     scf.execute_region
+// CANONICALIZECHECK-NEXT:       arith.mulf %[[P0]], %[[P0]] : f32
+//      CANONICALIZECHECK:   %[[GENERIC1:.+]] = linalg.generic
+// CANONICALIZECHECK-SAME:       ins(%[[GENERIC0]]#1 :
+// CANONICALIZECHECK-NEXT:   ^bb0(%[[R0:[a-zA-Z0-9_]+]]: f32, %[[R1:[a-zA-Z0-9_]+]]: f32):
+//      CANONICALIZECHECK:     scf.execute_region
+// CANONICALIZECHECK-NEXT:       arith.subf %[[R0]], %[[R1]] : f32
+//      CANONICALIZECHECK:   return %[[GENERIC1]]
