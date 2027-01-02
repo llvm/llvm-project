@@ -1100,6 +1100,9 @@ struct MemRefCastOpLowering : public ConvertOpToLLVMPattern<memref::CastOp> {
       return failure();
 
     auto targetStructType = typeConverter->convertType(memRefCastOp.getType());
+    if (!targetStructType)
+      return rewriter.notifyMatchFailure(memRefCastOp,
+                                         "memref type conversion failed");
     auto loc = memRefCastOp.getLoc();
 
     // For ranked/ranked case, just keep the original descriptor.
@@ -1520,6 +1523,11 @@ struct MemRefReshapeOpLowering
   matchAndRewrite(memref::ReshapeOp reshapeOp, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     Type srcType = reshapeOp.getSource().getType();
+
+    // Only the operand types are known to convert here, not the result type.
+    if (!typeConverter->convertType(reshapeOp.getResult().getType()))
+      return rewriter.notifyMatchFailure(reshapeOp,
+                                         "memref type conversion failed");
 
     Value descriptor;
     if (failed(convertSourceMemRefToDescriptor(rewriter, srcType, reshapeOp,
