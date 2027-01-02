@@ -114,6 +114,7 @@ void ExceptionEscapeCheck::registerMatchers(MatchFinder *Finder) {
   Finder->addMatcher(
       functionDecl(
           isDefinition(),
+          unless(isDeleted()),
           anyOf(
               MatchIf(CheckNothrowFunctions, isNoThrow()),
               allOf(anyOf(MatchIf(CheckDestructors, cxxDestructorDecl()),
