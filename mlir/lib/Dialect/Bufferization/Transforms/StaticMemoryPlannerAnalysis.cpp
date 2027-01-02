@@ -175,6 +175,7 @@ static bool isOnlyInsideIfs(Operation *op, Block *planBlock) {
   // while op is not in the planBlock..
   // make sure that the nested operations are inside scf.if statements..
   // Otherwise, its rejected.... keep recursing upwards until you make sure that
+  // the parent ops are always scf.if..
   auto *currOp = op;
   while (currOp->getBlock() != planBlock) {
     currOp = currOp->getParentOp();
