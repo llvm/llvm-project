@@ -5160,7 +5160,12 @@ bool ProcessGDBRemote::GetModuleSpec(const FileSpec &module_file_spec,
                                      ModuleSpec &module_spec) {
   Log *log = GetLog(LLDBLog::Platform);
 
-  const ModuleCacheKey key(module_file_spec.GetPath(),
+  // Build cache keys with a host-independent path style. The FileSpecs we are
+  // asked about may use the host style (e.g. from the dynamic loader), while
+  // the specs returned by the remote use the target's style, so with the host
+  // style a Windows host would never find entries stored by
+  // PrefetchModuleSpecs.
+  const ModuleCacheKey key(module_file_spec.GetPath(false),
                            arch.GetTriple().getTriple());
   auto cached = m_cached_module_specs.find(key);
   if (cached != m_cached_module_specs.end()) {
@@ -5192,10 +5197,10 @@ void ProcessGDBRemote::PrefetchModuleSpecs(
   auto module_specs = m_gdb_comm.GetModulesInfo(module_file_specs, triple);
   if (module_specs) {
     for (const FileSpec &spec : module_file_specs)
-      m_cached_module_specs[ModuleCacheKey(spec.GetPath(),
+      m_cached_module_specs[ModuleCacheKey(spec.GetPath(false),
                                            triple.getTriple())] = ModuleSpec();
     for (const ModuleSpec &spec : *module_specs)
-      m_cached_module_specs[ModuleCacheKey(spec.GetFileSpec().GetPath(),
+      m_cached_module_specs[ModuleCacheKey(spec.GetFileSpec().GetPath(false),
                                            triple.getTriple())] = spec;
   }
 }
