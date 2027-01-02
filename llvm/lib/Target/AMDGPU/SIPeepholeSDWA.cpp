@@ -23,6 +23,7 @@
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include <optional>
 
@@ -91,6 +92,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -1514,6 +1519,7 @@ bool SIPeepholeSDWA::run(MachineFunction &MF) {
 
 PreservedAnalyses SIPeepholeSDWAPass::run(MachineFunction &MF,
                                           MachineFunctionAnalysisManager &) {
+  MFPropsModifier _(*this, MF);
   if (MF.getFunction().hasOptNone() || !SIPeepholeSDWA().run(MF))
     return PreservedAnalyses::all();
 

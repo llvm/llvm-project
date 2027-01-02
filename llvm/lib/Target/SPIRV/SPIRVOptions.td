@@ -43,6 +43,10 @@ defm : BoolField<"spirv-debug-scope-forward-refs", "true",
 defm : OptionalBoolField<"spirv-debug-declare-untyped-variable",
   "Accept an OpUntypedVariableKHR as DebugDeclare's Variable operand, which NonSemantic.Shader.DebugInfo does not allow (default: on for AMD triples, off otherwise)">;
 
+// SPIRVPreLegalizerCombiner.cpp
+defm : OptionalValueField<"spirvprelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in SPIRVPreLegalizerCombiner pass">;
+
 // SPIRVPrepareFunctions.cpp
 // As with cl::ValueOptional, a bare flag is accepted and allows nothing.
 let Kind = KIND_FLAG_OR_EQ in

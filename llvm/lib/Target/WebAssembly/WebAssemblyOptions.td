@@ -10,6 +10,14 @@ include "llvm/Option/LibraryOptions.td"
 
 def WebAssemblyOptions : OptionsStruct<prefix = "wasm-">;
 
+// GISel/WebAssemblyPostLegalizerCombiner.cpp
+defm : OptionalValueField<"webassemblypostlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in WebAssemblyPostLegalizerCombiner pass">;
+
+// GISel/WebAssemblyPreLegalizerCombiner.cpp
+defm : OptionalValueField<"webassemblyprelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in WebAssemblyPreLegalizerCombiner pass">;
+
 // WebAssemblyCFGSort.cpp
 // Disabling is only for testing unwind destination mismatches in CFGStackify.
 defm : BoolField<"wasm-ehpad-sort", "true",

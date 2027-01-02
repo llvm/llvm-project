@@ -12,7 +12,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-
 #include "X86.h"
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
@@ -30,6 +29,7 @@
 #include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/Function.h"
+#include "llvm/InitializePasses.h"
 
 using namespace llvm;
 
@@ -104,6 +104,13 @@ namespace {
 
   char X86PadShortFunctionsLegacy::ID = 0;
 }
+
+INITIALIZE_PASS_BEGIN(X86PadShortFunctionsLegacy, DEBUG_TYPE,
+                      "X86 Atom pad short functions", false, false)
+INITIALIZE_PASS_DEPENDENCY(ProfileSummaryInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(LazyMachineBlockFrequencyInfoPass)
+INITIALIZE_PASS_END(X86PadShortFunctionsLegacy, DEBUG_TYPE,
+                    "X86 Atom pad short functions", false, false)
 
 FunctionPass *llvm::createX86PadShortFunctionsLegacyPass() {
   return new X86PadShortFunctionsLegacy();

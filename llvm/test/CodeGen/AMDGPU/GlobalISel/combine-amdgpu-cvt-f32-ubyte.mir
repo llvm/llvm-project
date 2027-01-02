@@ -4,6 +4,7 @@
 
 ---
 name: cvt_f32_ubyte0_lshr_0
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -23,6 +24,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte0_lshr_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -42,6 +44,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte0_lshr_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -61,6 +64,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte0_lshr_24
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -80,6 +84,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte1_lshr_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -99,6 +104,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte1_lshr_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -118,6 +124,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte1_lshr_24
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -139,6 +146,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte2_lshr_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -158,6 +166,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte2_lshr_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -179,6 +188,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte2_lshr_24
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -200,6 +210,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte3_lshr_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -221,6 +232,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte0_zext_lshr_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -242,6 +254,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte0_zext_lshr_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -264,6 +277,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte0_zext_lshr_24
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -286,6 +300,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte1_zext_lshr_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -307,6 +322,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte0_shl_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -328,6 +344,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte1_shl_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -349,6 +366,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte2_shl_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -368,6 +386,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte3_shl_8
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -387,6 +406,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte0_shl_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -408,6 +428,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte1_shl_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -429,6 +450,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte2_shl_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -450,6 +472,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte3_shl_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -469,6 +492,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte0_shl_24
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -490,6 +514,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte1_shl_24
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -511,6 +536,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte2_shl_24
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -532,6 +558,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte3_shl_24
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -554,6 +581,7 @@ body:             |
 # Shift amount is wrong
 ---
 name: cvt_f32_ubyte1_shl_7
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -575,6 +603,7 @@ body:             |
 
 ---
 name: cvt_f32_ubyte3_shl_17
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0

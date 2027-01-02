@@ -67,6 +67,9 @@ public:
 char MSP430BranchSelectLegacyPass::ID = 0;
 } // namespace
 
+INITIALIZE_PASS(MSP430BranchSelectLegacyPass, DEBUG_TYPE,
+                "MSP430 Branch Selector", false, false)
+
 static bool isInRage(int DistanceInBytes) {
   // According to CC430 Family User's Guide, Section 4.5.1.3, branch
   // instructions have the signed 10-bit word offset field, so first we need to

@@ -119,6 +119,10 @@ infrastructure are described first, followed by tool-specific sections.
   `__attribute__((...))` and `__declspec(...)`) from the declaration to the
   generated out-of-line definition.
 
+- The `Add using-declaration` tweak now removes redundant namespace qualifiers
+  from all unshadowed occurrences of the symbol within the target scope, rather
+  than only the selected occurrence.
+
 #### Signature help
 
 - Parameters declared with a `decltype` are now displayed as the type the
@@ -160,10 +164,15 @@ infrastructure are described first, followed by tool-specific sections.
   `ImplementationFileExtensions` contains an invalid entry, such as one with a
   leading dot. The invalid option is now reported as a warning.
 
+- {program}`clang-tidy` now recognizes files without an extension as
+  headers when `HeaderFileExtensions` includes the empty string. This fixes
+  false positives in {doc}`misc-use-internal-linkage
+  <clang-tidy/checks/misc/use-internal-linkage>`.
+
 - Added a new {program}`clang-tidy` command line option `-sarif-export=<file>`
   in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
   format.
-  
+
 #### New checks
 
 - New {doc}`bugprone-macro-condition
@@ -219,6 +228,36 @@ infrastructure are described first, followed by tool-specific sections.
   braces.
 
 #### New check aliases
+
+- Renamed {doc}`fuchsia-virtual-inheritance
+  <clang-tidy/checks/fuchsia/virtual-inheritance>` to
+  {doc}`misc-virtual-inheritance
+  <clang-tidy/checks/misc/virtual-inheritance>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`google-global-names-in-headers
+  <clang-tidy/checks/google/global-names-in-headers>` to
+  {doc}`misc-global-using-in-header
+  <clang-tidy/checks/misc/global-using-in-header>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`google-readability-namespace-comments
+  <clang-tidy/checks/google/readability-namespace-comments>` to
+  {doc}`readability-namespace-comment
+  <clang-tidy/checks/readability/namespace-comment>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`google-runtime-operator
+  <clang-tidy/checks/google/runtime-operator>` to
+  {doc}`bugprone-overloaded-address-of-operator
+  <clang-tidy/checks/bugprone/overloaded-address-of-operator>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`llvm-namespace-comment
+  <clang-tidy/checks/llvm/namespace-comment>` to
+  {doc}`readability-namespace-comment
+  <clang-tidy/checks/readability/namespace-comment>`
+  keeping initial check as an alias to the new one.
 
 #### Changes in existing checks
 
@@ -298,6 +337,9 @@ infrastructure are described first, followed by tool-specific sections.
     available. This leads to faster analysis, but the trade-off is more false
     positives (when has value checks involve correlated variables or ORs).
 
+  - Fixed a crash and false positives when `ASSERT_TRUE` or `ASSERT_FALSE` is
+    given a temporary optional, such as `ASSERT_TRUE(std::optional<int>(opt))`.
+
 - Fixed false positives in {doc}`concurrency-mt-unsafe
   <clang-tidy/checks/concurrency/mt-unsafe>` when calling functions with
   internal linkage (such as those in anonymous namespaces or declared `static`)
@@ -320,6 +362,20 @@ infrastructure are described first, followed by tool-specific sections.
   instead of the class name, whenever the destructor is user-declared. The
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
+
+- Improved {doc}`google-build-explicit-make-pair
+  <clang-tidy/checks/google/build-explicit-make-pair>` check by fixing a
+  fix-it that changed the type of the pair when an argument is implicitly
+  converted to a class type, e.g. from a string literal to `std::string`.
+
+- Improved {doc}`google-default-arguments
+  <clang-tidy/checks/google/default-arguments>` check by no longer warning on
+  out-of-line method definitions that only inherit default arguments from the
+  declaration in the class.
+
+- Improved {doc}`llvm-header-guard
+  <clang-tidy/checks/llvm/header-guard>` check by no longer requiring a header
+  guard in precompiled headers named `pch.h`.
 
 - Fixed a crash in {doc}`llvmlibc-callee-namespace
   <clang-tidy/checks/llvmlibc/callee-namespace>` when referencing implicitly
@@ -363,10 +419,24 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/misc/multiple-inheritance>` when checking a class that
   inherits from itself or has a circular inheritance graph.
 
+- Fixed a crash in {doc}`misc-no-recursion
+  <clang-tidy/checks/misc/no-recursion>` when Objective-C methods or blocks are
+  part of a recursive call chain.
+
 - Improved {doc}`misc-redundant-expression
   <clang-tidy/checks/misc/redundant-expression>` by fixing false positives in
   nested expressions involving different macros or a mix of macro and
   non-macro operands.
+
+- Improved {doc}`misc-static-assert
+  <clang-tidy/checks/misc/static-assert>` check:
+
+  - Fixed false positives on every `assert` call when the `assert` macro
+    itself contains a conditional with a constant condition, as in glibc 2.44
+    and later.
+
+  - Fixed false positives when the `assert` argument contains a conditional
+    with a constant condition, such as `assert(Flag ? X > 0 : true)`.
 
 - Improved {doc}`misc-static-initialization-cycle
   <clang-tidy/checks/misc/static-initialization-cycle>` check by fixing a

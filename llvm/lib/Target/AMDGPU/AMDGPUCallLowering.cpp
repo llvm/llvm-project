@@ -1503,6 +1503,7 @@ bool AMDGPUCallLowering::lowerTailCall(
 
   // Now we can add the actual call instruction to the correct basic block.
   MIRBuilder.insertInstr(MIB);
+  addCallSiteInfo(*MIB, Info);
 
   // If this is a whole wave tail call, we need to constrain the register for
   // the original EXEC.
@@ -1734,6 +1735,7 @@ bool AMDGPUCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
 
   // Now we can add the actual call instruction to the correct position.
   MIRBuilder.insertInstr(MIB);
+  addCallSiteInfo(*MIB, Info);
 
   // Finally we can copy the returned value back into its virtual-register. In
   // symmetry with the arguments, the physical register must be an

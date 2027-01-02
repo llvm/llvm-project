@@ -702,6 +702,20 @@ func.func @loop_unroll_with_iter_args_and_cleanup(%arg0 : f32, %arg1 : f32, %n :
   // UNROLL-BY-4-NEXT: return %[[SUM1]]#0, %[[SUM1]]#1
 }
 
+// The upper bound and the iter_arg use the same value.
+// UNROLL-BY-4-LABEL: func.func @unroll_shared_init(
+// UNROLL-BY-4-SAME:    %[[N:.*]]: index)
+func.func @unroll_shared_init(%n: index) -> index {
+  %res = affine.for %iv = 0 to %n iter_args(%a = %n) -> (index) {
+    %next = arith.addi %a, %iv : index
+    affine.yield %next : index
+  }
+  return %res : index
+  // UNROLL-BY-4: %[[MAIN:.*]] = affine.for {{.*}} step 4 iter_args
+  // UNROLL-BY-4: %[[TAIL:.*]] = affine.for {{.*}} to %[[N]] iter_args(%{{.*}} = %[[MAIN]])
+  // UNROLL-BY-4: return %[[TAIL]]
+}
+
 // The epilogue being a single iteration loop gets promoted here.
 
 // UNROLL-BY-4-LABEL: unroll_with_iter_args_and_promotion

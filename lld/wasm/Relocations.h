@@ -12,9 +12,14 @@
 namespace lld::wasm {
 
 class InputChunk;
+class ObjFile;
+class Symbol;
 
 void scanRelocations(InputChunk *chunk);
 
+// Normally undefined symbols are reported only for relocation entries, but we
+// also need to report those that are part of .init_array / WASM_INIT_FUNCS.
+void reportUndefined(ObjFile *file, Symbol *sym);
 } // namespace lld::wasm
 
 #endif

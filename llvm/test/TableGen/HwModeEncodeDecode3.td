@@ -1,11 +1,11 @@
-// RUN: llvm-tblgen -gen-emitter -I %p/../../include %s | \
+// RUN: llvm-tblgen -gen-emitter -I %llvm_include %s | \
 // RUN:     FileCheck %s --check-prefix=ENCODER
-// RUN: llvm-tblgen -gen-disassembler -I %p/../../include %s | \
+// RUN: llvm-tblgen -gen-disassembler -I %llvm_include %s | \
 // RUN:     FileCheck %s --check-prefix=DECODER
 // RUN: llvm-tblgen -gen-disassembler --suppress-per-hwmode-duplicates=O1 -I \
-// RUN:     %p/../../include %s | FileCheck %s --check-prefix=DECODER-SUPPRESS-O1
+// RUN:     %llvm_include %s | FileCheck %s --check-prefix=DECODER-SUPPRESS-O1
 // RUN: llvm-tblgen -gen-disassembler --suppress-per-hwmode-duplicates=O2 -I \
-// RUN:     %p/../../include %s | FileCheck %s --check-prefix=DECODER-SUPPRESS-O2
+// RUN:     %llvm_include %s | FileCheck %s --check-prefix=DECODER-SUPPRESS-O2
 
 include "llvm/Target/Target.td"
 

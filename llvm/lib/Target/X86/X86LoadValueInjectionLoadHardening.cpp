@@ -45,6 +45,7 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominanceFrontier.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -113,6 +114,10 @@ public:
 
   StringRef getPassName() const override { return X86LVILHPassName; }
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   static char ID;
@@ -788,6 +793,8 @@ bool X86LoadValueInjectionLoadHardeningLegacy::runOnMachineFunction(
 
 PreservedAnalyses X86LoadValueInjectionLoadHardeningPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   // Bail early (without computing analyses) if LVI load hardening is disabled.
   if (!MF.getSubtarget<X86Subtarget>().useLVILoadHardening()) {
     return PreservedAnalyses::all();

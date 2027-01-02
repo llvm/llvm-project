@@ -110,9 +110,13 @@ bool AMDGPUMCInstLower::lowerOperand(const MachineOperand &MO,
   }
   case MachineOperand::MO_BlockAddress: {
     MCSymbol *Sym = AP.GetBlockAddressSymbol(MO.getBlockAddress());
-    const MCSymbolRefExpr *Expr =
+    const MCExpr *Expr =
         MCSymbolRefExpr::create(Sym, getSpecifier(MO.getTargetFlags()), Ctx);
-    assert(MO.getOffset() == 0);
+    int64_t Offset = MO.getOffset();
+    if (Offset != 0) {
+      Expr = MCBinaryExpr::createAdd(Expr, MCConstantExpr::create(Offset, Ctx),
+                                     Ctx);
+    }
     MCOp = MCOperand::createExpr(Expr);
     return true;
   }

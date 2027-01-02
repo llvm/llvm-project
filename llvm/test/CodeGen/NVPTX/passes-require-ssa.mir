@@ -1,0 +1,20 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=nvptx64 -run-pass=nvptx-address-folder -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=nvptx64 -passes=nvptx-address-folder -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=nvptx64 -run-pass=nvptx-forward-params -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=nvptx64 -passes=nvptx-forward-params -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=nvptx64 -run-pass=nvptx-replace-image-handles -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=nvptx64 -passes=nvptx-replace-image-handles -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# CHECK-NEXT: Required properties: IsSSA
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness{{$}}
+---
+name:            not_ssa
+body:             |
+  bb.0:
+    %0:b32 = IMPLICIT_DEF
+    %0:b32 = IMPLICIT_DEF
+...

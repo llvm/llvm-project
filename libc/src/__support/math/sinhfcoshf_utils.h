@@ -79,10 +79,12 @@ template <bool is_sinh> LIBC_INLINE double exp_pm_eval(float x) {
 
   // hi = floor(kf * 2^(-5))
   // exp_hi = shift hi to the exponent field of double precision.
-  int64_t exp_hi_p = static_cast<int64_t>((k_p >> ExpBase::MID_BITS))
-                     << fputil::FPBits<double>::FRACTION_LEN;
-  int64_t exp_hi_m = static_cast<int64_t>((k_m >> ExpBase::MID_BITS))
-                     << fputil::FPBits<double>::FRACTION_LEN;
+  int64_t exp_hi_p =
+      static_cast<int64_t>(static_cast<uint64_t>(k_p >> ExpBase::MID_BITS)
+                           << fputil::FPBits<double>::FRACTION_LEN);
+  int64_t exp_hi_m =
+      static_cast<int64_t>(static_cast<uint64_t>(k_m >> ExpBase::MID_BITS)
+                           << fputil::FPBits<double>::FRACTION_LEN);
   // mh_p = 2^(hi + mid)
   // mh_m = 2^(-(hi + mid))
   // mh_bits_* = bit field of mh_*

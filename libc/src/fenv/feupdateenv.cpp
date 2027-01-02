@@ -6,10 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#undef LIBC_MATH_USE_SYSTEM_FENV
-
 #include "src/fenv/feupdateenv.h"
-#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FEnvInternalImpl.h"
 #include "src/__support/common.h"
 
 #include "hdr/types/fenv_t.h"
@@ -18,10 +16,10 @@
 namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(int, feupdateenv, (const fenv_t *envp)) {
-  int current_excepts = fputil::test_except(FE_ALL_EXCEPT);
-  if (fputil::set_env(envp) != 0)
+  int current_excepts = fputil::internal::test_except(FE_ALL_EXCEPT);
+  if (fputil::internal::set_env(envp) != 0)
     return -1;
-  return fputil::raise_except(current_excepts);
+  return fputil::internal::raise_except(current_excepts);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

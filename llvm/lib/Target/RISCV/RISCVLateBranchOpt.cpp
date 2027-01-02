@@ -17,6 +17,7 @@
 #include "RISCVInstrInfo.h"
 #include "RISCVSubtarget.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -38,6 +39,10 @@ struct RISCVLateBranchOptLegacy : public MachineFunctionPass {
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 
   bool runOnMachineFunction(MachineFunction &Fn) override;
@@ -193,6 +198,8 @@ bool RISCVLateBranchOptLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVLateBranchOptPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   return runLateBranchOptOnMF(MF) ? getMachineFunctionPassPreservedAnalyses()
                                   : PreservedAnalyses::all();
 }

@@ -115,18 +115,6 @@ func.func @reduction_accumulate_array_empty_par_dims(%private: memref<4xi32>, %b
 
 // -----
 
-func.func @predicate_region_empty() {
-  acc.compute_region {
-    // expected-error@+1 {{region needs to have at least one block}}
-    acc.predicate_region {
-    }
-    acc.yield
-  } <{origin = "acc.parallel"}>
-  return
-}
-
-// -----
-
 func.func @predicate_region_with_args() {
   acc.compute_region {
     // expected-error@+1 {{region cannot have any arguments}}
@@ -146,6 +134,48 @@ func.func @predicate_region_outside_compute_region() {
   acc.predicate_region {
     %c0 = arith.constant 0 : i32
   }
+  return
+}
+
+// -----
+
+func.func @predicate_region_yield_count_mismatch() {
+  acc.compute_region {
+    // expected-error@+1 {{yielded operand count (0) must match result count (1)}}
+    %0 = acc.predicate_region -> (i32) {
+      %c0 = arith.constant 0 : i32
+      acc.yield
+    }
+    acc.yield
+  } <{origin = "acc.parallel"}>
+  return
+}
+
+// -----
+
+func.func @predicate_region_yield_type_mismatch() {
+  acc.compute_region {
+    // expected-error@+1 {{yielded operand #0 type ('f32') must match result type ('i32')}}
+    %0 = acc.predicate_region -> (i32) {
+      %cst = arith.constant 1.0 : f32
+      acc.yield %cst : f32
+    }
+    acc.yield
+  } <{origin = "acc.parallel"}>
+  return
+}
+
+// -----
+
+func.func @predicate_region_yield_defined_outside() {
+  acc.compute_region {
+    %c0 = arith.constant 0 : i32
+    // expected-error@+1 {{yielded operand #0 must be defined within the predicate region}}
+    %0 = acc.predicate_region -> (i32) {
+      acc.yield %c0 : i32
+    }
+    acc.yield
+  } <{origin = "acc.parallel"}>
   return
 }
 
@@ -233,5 +263,72 @@ func.func @reduction_destroy_yield_value(%arg0: memref<i32>) {
 func.func @reduction_destroy_empty_region(%arg0: memref<i32>) {
   // expected-error@+1 {{'acc.reduction_destroy' op region #0 ('region') failed to verify constraint: region with 1 blocks}}
   "acc.reduction_destroy"(%arg0) ({}) : (memref<i32>) -> ()
+  return
+}
+
+// -----
+
+func.func @mapped_value_outside_kernel_environment(%d: !llvm.ptr) {
+  %present = acc.present varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  // expected-error@+1 {{must be nested within an acc.kernel_environment}}
+  %buffer = acc.mapped_value %present : !llvm.ptr
+  return
+}
+
+// -----
+
+func.func @mapped_value_inside_kernel_environment(%d: !llvm.ptr) {
+  acc.kernel_environment {
+    %present = acc.present varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+    // expected-error@+1 {{var must be defined outside the enclosing acc.kernel_environment}}
+    %buffer = acc.mapped_value %present : !llvm.ptr
+  }
+  return
+}
+
+// -----
+
+func.func @mapped_value_not_a_data_entry(%d: !llvm.ptr) {
+  acc.kernel_environment {
+    // expected-error@+1 {{var must be defined by a data entry operation}}
+    %buffer = acc.mapped_value %d : !llvm.ptr
+  }
+  return
+}
+
+// -----
+
+func.func @mapped_value_of_deviceptr(%d: !llvm.ptr) {
+  %dev = acc.deviceptr varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.kernel_environment dataOperands(%dev : !llvm.ptr) {
+    // expected-error@+1 {{var must not be a deviceptr operand}}
+    %buffer = acc.mapped_value %dev : !llvm.ptr
+  }
+  return
+}
+
+// -----
+
+func.func @mapped_value_lookup_only_of_data_operand(%d: !llvm.ptr, %cond: i1) {
+  %present = acc.present varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.kernel_environment dataOperands(%present : !llvm.ptr) {
+    // expected-error@+1 {{lookup_only requires a var that is not a data operand of the enclosing acc.kernel_environment}}
+    %buffer = acc.mapped_value %present lookup_only(%cond) : !llvm.ptr
+  }
+  return
+}
+
+// -----
+
+func.func @mapped_value_lookup_only_inside_kernel_environment(%d: !llvm.ptr) {
+  %copy = acc.copyin varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.data dataOperands(%copy : !llvm.ptr) {
+    acc.kernel_environment {
+      %true = arith.constant true
+      // expected-error@+1 {{lookup_only must be defined outside the enclosing acc.kernel_environment}}
+      %buffer = acc.mapped_value %copy lookup_only(%true) : !llvm.ptr
+    }
+    acc.terminator
+  }
   return
 }

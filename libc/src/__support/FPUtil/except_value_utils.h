@@ -419,7 +419,7 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
              Bits::min_normal(xbits.sign()).get_val();
     }
   } else {
-    raise_except_if_required(FE_INEXACT);
+    raise_inexact_except_if_required<T>();
   }
   return x;
 #else

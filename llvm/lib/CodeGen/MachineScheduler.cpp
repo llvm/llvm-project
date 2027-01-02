@@ -26,6 +26,7 @@
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/LiveInterval.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -346,6 +347,10 @@ class SSAMachineSchedulerLegacy : public MachineFunctionPass {
 public:
   SSAMachineSchedulerLegacy();
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
   bool runOnMachineFunction(MachineFunction &) override;
 
   static char ID; // Class identification, replacement for typeinfo
@@ -763,6 +768,7 @@ MachineSchedulerPass::run(MachineFunction &MF,
 PreservedAnalyses
 SSAMachineSchedulerPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (auto Enable = toOptional(getCodeGenOptions(MF).enable_ssa_misched)) {
     if (!*Enable)
       return PreservedAnalyses::all();

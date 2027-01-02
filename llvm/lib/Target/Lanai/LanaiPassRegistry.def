@@ -24,7 +24,7 @@ MODULE_PASS("lanai-asm-printer-end", LanaiAsmPrinterEndPass())
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
 MACHINE_FUNCTION_PASS("lanai-asm-printer", LanaiAsmPrinterPass())
-MACHINE_FUNCTION_PASS("lanai-delay-slot-fillter", LanaiDelaySlotFillerPass())
+MACHINE_FUNCTION_PASS("lanai-delay-slot-filler", LanaiDelaySlotFillerPass())
 MACHINE_FUNCTION_PASS("lanai-isel", LanaiISelDAGToDAGPass(*this))
 MACHINE_FUNCTION_PASS("lanai-mem-alu-combiner", LanaiMemAluCombinerPass())
 #undef MACHINE_FUNCTION_PASS

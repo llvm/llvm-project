@@ -187,7 +187,7 @@ protected:
 public:
   bool doInitialization(Module &M) override {
     TIs = {};
-    return false;
+    return MachineFunctionPass::doInitialization(M);
   }
 
   bool runOnMachineFunction(MachineFunction &MF) override {

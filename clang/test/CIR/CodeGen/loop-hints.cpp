@@ -1,6 +1,6 @@
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s --check-prefix=CIR,BEFORE,BEFORE-NOOPT
-// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -O2 -fno-unroll-loops -falign-loops=32 -emit-cir %s -o %t-opts.cir
+// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -O2 -fno-unroll-loops -emit-cir %s -o %t-opts.cir
 // RUN: FileCheck --input-file=%t-opts.cir %s --check-prefix=CIR,BEFORE,BEFORE-OPT
 // RUN: cir-opt --cir-flatten-cfg %t.cir -o %t-flat.cir
 // RUN: FileCheck --input-file=%t-flat.cir %s --check-prefix=CIR,AFTER
@@ -8,9 +8,9 @@
 // RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,BOTH
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
 // RUN: FileCheck --input-file=%t.ll %s --check-prefixes=OGCG,BOTH
-// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -O2 -disable-llvm-passes -fno-unroll-loops -falign-loops=32 -emit-llvm %s -o %t-opts-cir.ll
+// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -O2 -disable-llvm-passes -fno-unroll-loops -emit-llvm %s -o %t-opts-cir.ll
 // RUN: FileCheck --input-file=%t-opts-cir.ll %s --check-prefix=OPTS
-// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -O2 -disable-llvm-passes -fno-unroll-loops -falign-loops=32 -emit-llvm %s -o %t-opts.ll
+// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -O2 -disable-llvm-passes -fno-unroll-loops -emit-llvm %s -o %t-opts.ll
 // RUN: FileCheck --input-file=%t-opts.ll %s --check-prefix=OPTS
 
 void use(int);
@@ -24,7 +24,7 @@ void must_progress_for(int n) {
   // BEFORE: } body {
   // BEFORE: } step {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable code_align = 32>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable>
   // BEFORE: cir.return
 
   // AFTER: cir.br ^[[INIT:.*]]{{$}}
@@ -67,7 +67,7 @@ void must_progress_while(int n) {
   // BEFORE: cir.while {
   // BEFORE: } do {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable code_align = 32>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable>
   // BEFORE: cir.return
 
   // AFTER: cir.br ^[[START:.*]]{{$}}
@@ -104,7 +104,7 @@ void must_progress_do_while(int n) {
   // BEFORE: cir.do {
   // BEFORE: } while {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable code_align = 32>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable>
   // BEFORE: cir.return
 
   // AFTER: cir.br ^[[START:.*]]{{$}}
@@ -198,7 +198,7 @@ void must_progress_inf_for() {
   // BEFORE:   } body {
   // BEFORE:   } step {
   // BEFORE-NOOPT:   } loc
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < unroll = disable code_align = 32>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < unroll = disable>
   // BEFORE: } loc
   // BEFORE: cir.return
 
@@ -236,7 +236,7 @@ void continue_break_in_for(int n) {
   // BEFORE: } body {
   // BEFORE: } step {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable code_align = 32>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable>
   // BEFORE: cir.return
 
   // AFTER: cir.br ^[[INIT:.*]]{{$}}
@@ -324,7 +324,7 @@ void continue_in_while(int n) {
   // BEFORE:     } loc
   // BEFORE:   } loc
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable code_align = 32>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable>
   // BEFORE: cir.return
 
   // AFTER: cir.br ^[[START:.*]]{{$}}
@@ -385,7 +385,7 @@ void continue_in_do_while(int n) {
   // BEFORE: cir.do {
   // BEFORE: } while {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
-  // BEFORE-OPT:} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable code_align = 32>
+  // BEFORE-OPT:} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable>
   // BEFORE: cir.return
 
   // AFTER: cir.br ^[[START]]
@@ -442,122 +442,122 @@ void pragmas(int n) {
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_enable = true interleave_count = 2 unroll_count = 4>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_enable = true interleave_count = 2 unroll_count = 4 code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_enable = true interleave_count = 2 unroll_count = 4>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_enable = true interleave_count = 2 unroll_count = 4>
 #pragma nounroll
   while (n)
     --n;
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable>
 #pragma unroll
   do {
     --n;
   } while (n > 0);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = enable>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = enable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = enable>
 // AFTER: cir.brcond %{{.*}} ^{{.*}}, ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = enable>
 #pragma unroll 8
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_count = 8>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_count = 8 code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_count = 8>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_count = 8>
 #pragma clang loop unroll(full)
   for (int i = 0; i < 4; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = full>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = full code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = full>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = full>
 #pragma clang loop vectorize(disable) interleave(disable)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 1 vectorize_scalable = false interleave_count = 1>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 1 vectorize_scalable = false interleave_count = 1 unroll = disable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 1 vectorize_scalable = false interleave_count = 1 unroll = disable>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 1 vectorize_scalable = false interleave_count = 1>
 #pragma clang loop vectorize_width(8)
   for (int x : arr)
     use(x);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < vectorize_width = 8 vectorize_scalable = false>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < vectorize_width = 8 vectorize_scalable = false unroll = disable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < vectorize_width = 8 vectorize_scalable = false unroll = disable>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < vectorize_width = 8 vectorize_scalable = false>
 #pragma clang loop vectorize_width(4, scalable)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 4 vectorize_scalable = true>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 4 vectorize_scalable = true unroll = disable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 4 vectorize_scalable = true unroll = disable>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 4 vectorize_scalable = true>
 #pragma clang loop vectorize_width(4, fixed)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 4 vectorize_scalable = false>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 4 vectorize_scalable = false unroll = disable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 4 vectorize_scalable = false unroll = disable>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_width = 4 vectorize_scalable = false>
 #pragma clang loop vectorize(assume_safety)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_enable = true parallel>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_enable = true unroll = disable parallel code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_enable = true unroll = disable parallel>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_enable = true parallel>
 #pragma clang loop vectorize_predicate(enable)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_predicate = true>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_predicate = true unroll = disable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_predicate = true unroll = disable>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_predicate = true>
 #pragma clang loop vectorize_predicate(disable)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_predicate = false>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_predicate = false unroll = disable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_predicate = false unroll = disable>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress vectorize_predicate = false>
 #pragma clang loop distribute(enable)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress distribute = true>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable distribute = true code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable distribute = true>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress distribute = true>
 #pragma clang loop distribute(disable)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress distribute = false>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable distribute = false code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable distribute = false>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress distribute = false>
 #pragma unroll_and_jam
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam = enable>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam = enable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam = enable>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam = enable>
 #pragma nounroll_and_jam
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam = disable>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam = disable code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam = disable>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam = disable>
 #pragma unroll_and_jam(4)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 4>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 4 code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 4>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 4>
 #pragma clang loop pipeline(disable)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress pipeline_disabled>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable pipeline_disabled code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable pipeline_disabled>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress pipeline_disabled>
 #pragma clang loop pipeline_initiation_interval(3)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress pipeline_initiation_interval = 3>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable pipeline_initiation_interval = 3 code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable pipeline_initiation_interval = 3>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress pipeline_initiation_interval = 3>
 #pragma clang loop licm(disable)
   for (int i = 0; i < n; ++i)
     use(i);
 // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress licm_disabled>
-// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable licm_disabled code_align = 32>
+// BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable licm_disabled>
 // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress licm_disabled>
   [[clang::code_align(16)]]
   for (int i = 0; i < n; ++i)
@@ -599,7 +599,7 @@ void inner_jam_no_hints(int n) {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 2>
   // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < unroll = disable>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2 code_align = 32>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 2>
 }
@@ -618,7 +618,7 @@ void inner_jam_unroll(int n) {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 2 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
   // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2 code_align = 32 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 2 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
 }
@@ -637,7 +637,7 @@ void inner_jam_vectorized(int n) {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < vectorize_enable = true>
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 2 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4 pipeline_initiation_interval = 3 vectorized>>
   // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < vectorize_enable = true>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2 code_align = 32 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4 pipeline_initiation_interval = 3 vectorized>>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4 pipeline_initiation_interval = 3 vectorized>>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < vectorize_enable = true>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 2 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4 pipeline_initiation_interval = 3 vectorized>>
 }
@@ -666,7 +666,7 @@ void inner_jam_first_inner_only(int n) {
   // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < unroll = disable>
   // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2 code_align = 32 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 8>>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 8>>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
@@ -689,7 +689,7 @@ void inner_jam_disabled(int n) {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam = disable unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
   // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam = disable code_align = 32 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam = disable unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam = disable unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
 }
@@ -709,9 +709,9 @@ void inner_jam_grandchild(int n) {
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_count = 4>
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // BEFORE-NOOPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 2>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_count = 4 code_align = 32>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_count = 4>
   // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < unroll = disable>
-  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2 code_align = 32>
+  // BEFORE-OPT: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll = disable unroll_and_jam_count = 2>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_count = 4>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints <>
   // AFTER: cir.br ^{{.*}} loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_and_jam_count = 2>
@@ -823,11 +823,7 @@ void inner_jam_grandchild(int n) {
 // OGCG-DAG: ![[L9_10]] = distinct !{![[L9_10]], ![[MUSTPROGRESS]], ![[PARALLEL_ACCESSES]], ![[VECTORIZE_ENABLE]]}
 // OGCG-DAG: ![[L9_11]] = distinct !{![[L9_11]], ![[MUSTPROGRESS]], ![[VECTORIZE_PREDICATE_ENABLE]], ![[VECTORIZE_ENABLE]]}
 
-// The hints that come from the command line, with -O2 -fno-unroll-loops
-// -falign-loops=32. An infinite loop is not must-progress, so it has only the
-// alignment and the unroll hint. The alignment is also copied into the
-// follow-up of a transformation.
-// OPTS-DAG: ![[OPTS_ALIGN:[0-9]+]] = !{!"llvm.loop.align", i32 32}
+// The hints that come from the command line, with -O2 -fno-unroll-loops. An
+// infinite loop is not must-progress, so it has only the unroll hint.
 // OPTS-DAG: ![[OPTS_UNROLL_DISABLE:[0-9]+]] = !{!"llvm.loop.unroll.disable"}
-// OPTS-DAG: ![[OPTS_INF_FOR]] = distinct !{![[OPTS_INF_FOR]], ![[OPTS_ALIGN]], ![[OPTS_UNROLL_DISABLE]]}
-// OPTS-DAG: !{!"llvm.loop.vectorize.followup_all", {{.*}}![[OPTS_ALIGN]],
+// OPTS-DAG: ![[OPTS_INF_FOR]] = distinct !{![[OPTS_INF_FOR]], ![[OPTS_UNROLL_DISABLE]]}

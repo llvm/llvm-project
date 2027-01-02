@@ -944,7 +944,7 @@ static int *detect_opposites(struct isl_constraint_index *ci,
  * change the position of the other divs that still need to
  * be removed.
  */
-static __isl_give isl_basic_map *remove_duplicate_divs(
+__isl_give isl_basic_map *isl_basic_map_remove_duplicate_divs(
 	__isl_take isl_basic_map *bmap, int *progress)
 {
 	unsigned int size;
@@ -2576,7 +2576,7 @@ __isl_give isl_basic_map *isl_basic_map_simplify(__isl_take isl_basic_map *bmap)
 		bmap = isl_basic_map_normalize_constraints(bmap);
 		bmap = reduce_div_coefficients(bmap);
 		bmap = normalize_div_expressions(bmap);
-		bmap = remove_duplicate_divs(bmap, &progress);
+		bmap = isl_basic_map_remove_duplicate_divs(bmap, &progress);
 		bmap = eliminate_unit_divs(bmap, &progress);
 		bmap = eliminate_divs_eq(bmap, &progress);
 		bmap = eliminate_divs_ineq(bmap, &progress);
@@ -6626,7 +6626,8 @@ __isl_give isl_basic_map *isl_basic_map_reduce_coefficients(
 				bmap = reduce_coefficients(bmap, &data);
 			bmap = eliminate_divs_eq(bmap, &progress);
 			progress = 0;
-			bmap = remove_duplicate_divs(bmap, &progress);
+			bmap = isl_basic_map_remove_duplicate_divs(bmap,
+								&progress);
 			if (progress) {
 				bmap = isl_basic_map_gauss(bmap, NULL);
 				bmap = isl_basic_map_reduce_coefficients(bmap);

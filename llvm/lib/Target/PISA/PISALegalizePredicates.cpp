@@ -37,6 +37,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -65,6 +66,10 @@ public:
   PISALegalizePredicatesLegacy() : MachineFunctionPass(ID) {}
   StringRef getPassName() const override { return DEBUG_NAME; }
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
   bool runOnMachineFunction(MachineFunction &MF) override;
 };
 
@@ -1002,6 +1007,7 @@ MachineFunctionPass *llvm::createPISALegalizePredicatesLegacyPass() {
 PreservedAnalyses
 PISALegalizePredicatesPass::run(MachineFunction &MF,
                                 MachineFunctionAnalysisManager &) {
+  MFPropsModifier _(*this, MF);
   PISALegalizePredicatesImpl Impl(MF);
   if (!Impl.run())
     return PreservedAnalyses::all();

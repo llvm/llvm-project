@@ -45,19 +45,9 @@ AttrOrTypeDef::AttrOrTypeDef(const Record *def) : def(def) {
   // Populate the builders.
   const auto *builderList =
       dyn_cast_or_null<ListInit>(def->getValueInit("builders"));
-  if (builderList && !builderList->empty()) {
-    for (const Init *init : builderList->getElements()) {
-      AttrOrTypeBuilder builder(cast<DefInit>(init)->getDef(), def->getLoc());
-
-      // Ensure that all parameters have names.
-      for (const AttrOrTypeBuilder::Parameter &param :
-           builder.getParameters()) {
-        if (!param.getName())
-          PrintFatalError(def->getLoc(), "builder parameters must have a name");
-      }
-      builders.emplace_back(builder);
-    }
-  }
+  if (builderList)
+    for (const Init *init : builderList->getElements())
+      builders.emplace_back(cast<DefInit>(init)->getDef(), def->getLoc());
 
   // Populate the traits.
   if (auto *traitList = def->getValueAsListInit("traits")) {
@@ -265,10 +255,6 @@ auto AttrOrTypeParameter::getDefValue(StringRef name) const {
       if (const auto *value = dyn_cast_or_null<InitT>(init->getValue()))
         result = value->getValue();
   return result;
-}
-
-bool AttrOrTypeParameter::isAnonymous() const {
-  return !def->getArgName(index);
 }
 
 StringRef AttrOrTypeParameter::getName() const {

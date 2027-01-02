@@ -16679,6 +16679,7 @@ Decl *Sema::ActOnStartOfFunctionDef(Scope *FnBodyScope, Decl *D,
       assert(inTemplateInstantiation() &&
              "There should be an active template instantiation on the stack "
              "when instantiating a generic lambda!");
+      Sema::ContextRAII EnterLambdaBody(*this, FD);
       RebuildLambdaScopeInfo(cast<CXXMethodDecl>(D));
     }
   } else {

@@ -267,31 +267,6 @@ llvm::finalizeBundle(MachineBasicBlock &MBB,
   return LastMI;
 }
 
-/// finalizeBundles - Finalize instruction bundles in the specified
-/// MachineFunction. Return true if any bundles are finalized.
-bool llvm::finalizeBundles(MachineFunction &MF) {
-  bool Changed = false;
-  for (MachineBasicBlock &MBB : MF) {
-    MachineBasicBlock::instr_iterator MII = MBB.instr_begin();
-    MachineBasicBlock::instr_iterator MIE = MBB.instr_end();
-    if (MII == MIE)
-      continue;
-    assert(!MII->isInsideBundle() &&
-           "First instr cannot be inside bundle before finalization!");
-
-    for (++MII; MII != MIE; ) {
-      if (!MII->isInsideBundle())
-        ++MII;
-      else {
-        MII = finalizeBundle(MBB, std::prev(MII));
-        Changed = true;
-      }
-    }
-  }
-
-  return Changed;
-}
-
 VirtRegInfo llvm::AnalyzeVirtRegInBundle(
     MachineInstr &MI, Register Reg,
     SmallVectorImpl<std::pair<MachineInstr *, unsigned>> *Ops) {

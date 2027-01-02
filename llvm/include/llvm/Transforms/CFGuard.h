@@ -20,7 +20,7 @@ class CallBase;
 class FunctionPass;
 class GlobalValue;
 
-class CFGuardPass : public OptionalPassInfoMixin<CFGuardPass> {
+class CFGuardPass : public RequiredPassInfoMixin<CFGuardPass> {
 public:
   enum class Mechanism { Check, Dispatch };
 

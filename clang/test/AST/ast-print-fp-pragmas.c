@@ -67,3 +67,44 @@ float func_4(float x, float y, float z) {
 // CHECK-NEXT:      }
 // CHECK-NEXT:      return x + y;
 // CHECK-NEXT:  }
+
+float func_5(float x, float y) {
+#pragma clang fp accuracy(2.5)
+  {
+  #pragma clang fp accuracy(default)
+    x = x / y;
+  }
+  {
+  #pragma clang fp accuracy(0)
+    x = x / y;
+  }
+  {
+  #pragma clang fp accuracy(3.7)
+    x = x / y;
+  }
+  {
+  #pragma clang fp accuracy(2.9)
+    x = x / y;
+  }
+  return x / y;
+}
+
+// CHECK-LABEL: float func_5(float x, float y) {
+// CHECK-NEXT:  #pragma clang fp accuracy(2.5)
+// CHECK-NEXT:      {
+// CHECK-NEXT:      #pragma clang fp accuracy(default)
+// CHECK-NEXT:          x = x / y;
+// CHECK-NEXT:      }
+// CHECK-NEXT:      {
+// CHECK-NEXT:      #pragma clang fp accuracy(0)
+// CHECK-NEXT:          x = x / y;
+// CHECK-NEXT:      }
+// CHECK-NEXT:      {
+// CHECK-NEXT:      #pragma clang fp accuracy(3.5)
+// CHECK-NEXT:          x = x / y;
+// CHECK-NEXT:      }
+// CHECK-NEXT:      {
+// CHECK-NEXT:          x = x / y;
+// CHECK-NEXT:      }
+// CHECK-NEXT:      return x / y;
+// CHECK-NEXT:  }

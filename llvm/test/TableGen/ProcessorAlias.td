@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-subtarget -I %p/../../include %s 2>&1 | FileCheck %s
+// RUN: llvm-tblgen -gen-subtarget -I %llvm_include %s 2>&1 | FileCheck %s
 // Verify that ProcessorAlias entries are emitted into a separate, compact alias
 // table (mapping alias name -> canonical processor index) rather than as full
 // SubtargetSubTypeKV entries, and that both tables stay sorted by key.

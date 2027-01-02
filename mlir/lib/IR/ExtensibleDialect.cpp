@@ -340,10 +340,7 @@ std::unique_ptr<DynamicOpDefinition> DynamicOpDefinition::get(
     OperationName::VerifyRegionInvariantsFn &&verifyRegionFn,
     OperationName::ParseAssemblyFn &&parseFn,
     OperationName::PrintAssemblyFn &&printFn) {
-  auto foldHookFn = [](Operation *op, ArrayRef<Attribute> operands,
-                       SmallVectorImpl<OpFoldResult> &results) {
-    return failure();
-  };
+  OperationName::FoldHookFn foldHookFn;
 
   auto getCanonicalizationPatternsFn = [](RewritePatternSet &, MLIRContext *) {
   };

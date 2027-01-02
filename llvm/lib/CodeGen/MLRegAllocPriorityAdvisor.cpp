@@ -111,6 +111,7 @@ protected:
   // error, and we shouldn't be asking for it here.
   const MLModelRunner &getRunner() const { return *Runner; }
   float getPriorityImpl(const LiveInterval &LI) const;
+  void populateInputFeatures(const LiveInterval &LI) const;
   unsigned getPriority(const LiveInterval &LI) const override;
 
 private:
@@ -352,14 +353,17 @@ static unsigned convertAdviceToPriority(double Advice) {
   return static_cast<unsigned>(Advice);
 }
 
-float MLPriorityAdvisor::getPriorityImpl(const LiveInterval &LI) const {
+void MLPriorityAdvisor::populateInputFeatures(const LiveInterval &LI) const {
   const unsigned Size = LI.getSize();
   LiveRangeStage Stage = RA.getExtraInfo().getStage(LI);
 
   *Runner->getTensor<int64_t>(0) = static_cast<int64_t>(Size);
   *Runner->getTensor<int64_t>(1) = static_cast<int64_t>(Stage);
   *Runner->getTensor<float>(2) = static_cast<float>(LI.weight());
+}
 
+float MLPriorityAdvisor::getPriorityImpl(const LiveInterval &LI) const {
+  populateInputFeatures(LI);
   return Runner->evaluate<float>();
 }
 
@@ -377,6 +381,7 @@ unsigned
 DevelopmentModePriorityAdvisor::getPriority(const LiveInterval &LI) const {
   unsigned Prio = 0;
 
+  populateInputFeatures(LI);
   if (isa<ModelUnderTrainingRunner>(getRunner())) {
     Prio = convertAdviceToPriority(MLPriorityAdvisor::getPriorityImpl(LI));
   } else {

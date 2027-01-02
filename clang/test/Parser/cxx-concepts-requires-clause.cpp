@@ -146,6 +146,32 @@ template<typename T>
 void bar() requires (sizeof(T)) == 0;
 // expected-error@-1{{parentheses are required around this expression in a requires clause}}
 
+template<typename... Ts> requires true + ...
+// expected-error@-1{{parentheses are required around this expression in a requires clause}}
+// expected-error@-2{{expected unqualified-id}}
+struct B7 { };
+
+template<typename... Ts> requires sizeof(Ts) + ...
+// expected-error@-1{{parentheses are required around this expression in a requires clause}}
+// expected-error@-2{{atomic constraint must be of type 'bool'}}
+struct B8 { };
+
+// FIXME: '->' is not recognized as continuing the expression, so there is no
+// fix-it hint.
+struct P { bool m; };
+P *p;
+template<typename T> requires p->m
+// expected-error@-1{{atomic constraint must be of type 'bool'}}
+struct B9 { };
+
+// An expression of dependent type followed by '(' is taken for a call.
+template<typename T> requires T::value()
+// expected-error@-1{{parentheses are required around this expression in a requires clause}}
+struct B10 { };
+
+// Not so in a lambda, where the '(' starts the parameter list.
+auto B11 = []<typename T> requires T::value () {};
+
 template<typename T>
 void bar(int x, int y) requires (x, y, true);
 

@@ -1,6 +1,12 @@
 ; RUN: llc < %s -mtriple=mips -o %t
-; RUN: grep abs.s  %t | count 1
-; RUN: grep neg.s %t | count 1
+; RUN: FileCheck --check-prefix=ABS %s < %t
+; RUN: FileCheck --check-prefix=NEG %s < %t
+
+; ABS: abs.s
+; ABS-NOT: abs.s
+
+; NEG: neg.s
+; NEG-NOT: neg.s
 
 ; FIXME: Should not emit abs.s or neg.s since these instructions produce
 ;        incorrect results if the operand is NaN.

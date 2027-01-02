@@ -1,0 +1,5 @@
+# RUN: llvm-mc --disassemble %s -triple=x86_64 --output-asm-variant=1 | FileCheck %s
+
+## 67 is allowed before VEX.
+# CHECK: vaddps xmm1, xmm2, xmmword ptr [eax]
+0x67,0xc5,0xe8,0x58,0x08

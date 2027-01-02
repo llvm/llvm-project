@@ -1,5 +1,5 @@
 // This testcase is to test the correctness of HwMode encoding under the 'APInt' Mode.
-// RUN: llvm-tblgen -gen-emitter -I %p/../../include %s | \
+// RUN: llvm-tblgen -gen-emitter -I %llvm_include %s | \
 // RUN:     FileCheck %s --check-prefix=ENCODER
 
 include "llvm/Target/Target.td"

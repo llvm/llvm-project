@@ -23,6 +23,18 @@
 # RUN: not llc -mtriple=aarch64 -run-pass=aarch64-win-cfi -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=aarch64 -passes=aarch64-win-cfi -filetype=null %s 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-expand-pseudo -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-expand-pseudo -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-ptrauth -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-ptrauth -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-sls-hardening -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-sls-hardening -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-srlt-define-superregs -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-srlt-define-superregs -filetype=null %s 2>&1 | FileCheck %s
+
 # CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
 # CHECK-NEXT: Required properties: NoVRegs
 # CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}

@@ -1131,7 +1131,7 @@ ToolChain::getTargetSubDirPath(StringRef BaseDir) const {
   if (auto Path = getPathForTriple(T))
     return *Path;
 
-  if (T.isAMDGCN()) {
+  if (T.isAMDGPU()) {
     // Clear the subarch as a fallback.
     // TODO: Remove this when libc and compiler-rt builds are migrated.
     llvm::Triple AMDGPUTriple = T;
@@ -1253,7 +1253,7 @@ ToolChain::path_list ToolChain::getArchSpecificLibPaths() const {
   //
   // TODO: Also try major subarch?
   // TODO: Remove this when libc and compiler-rt builds are migrated.
-  if (getTriple().isAMDGCN()) {
+  if (getTriple().isAMDGPU()) {
     llvm::Triple Canon(getTriple());
     for (StringRef ArchName : {"amdgpu", "amdgcn"}) {
       if (ArchName == getTriple().getArchName())
@@ -2241,7 +2241,7 @@ static bool isXArchCompatibleTripleArch(const llvm::Triple &TT,
 
   // Accept -Xarch_amdgcn for all amdgpu subarches, and -Xarch_amdgpu9 for
   // amdgpu9.xx
-  if (TT.isAMDGCN() && ParsedTriple.isAMDGCN())
+  if (TT.isAMDGPU() && ParsedTriple.isAMDGPU())
     return llvm::AMDGPU::isSubArchCompatible(TT, ParsedTriple);
 
   return TT.getArch() == ParsedTriple.getArch() &&

@@ -428,3 +428,33 @@ func.func @kernel_environment_map_info(%var: memref<i32>) {
   acc.delete accPtr(%copy : memref<i32>)
   return
 }
+
+// -----
+
+// acc.mapped_value of a duplicate operand reads the value of the operand that
+// stays. An unused acc.mapped_value is erased, and so is the environment that
+// it leaves empty.
+// CHECK-LABEL: func.func @kernel_environment_mapped_value
+// CHECK-SAME: %[[VAR:.*]]: !llvm.ptr, %[[OUT:.*]]: !llvm.ptr
+// CHECK: %[[FIRST:.*]] = acc.present varPtr(%[[VAR]] : !llvm.ptr) varType(i64) -> !llvm.ptr
+// CHECK: acc.kernel_environment dataOperands(%[[FIRST]] : !llvm.ptr) {
+// CHECK: %[[BUFFER:.*]] = acc.mapped_value %[[FIRST]] : !llvm.ptr
+// CHECK: %[[VALUE:.*]] = llvm.load %[[BUFFER]] : !llvm.ptr -> i64
+// CHECK: llvm.store %[[VALUE]], %[[OUT]] : i64, !llvm.ptr
+// CHECK-NOT: acc.mapped_value
+// CHECK-NOT: acc.kernel_environment
+// CHECK: return
+func.func @kernel_environment_mapped_value(%var: !llvm.ptr, %out: !llvm.ptr) {
+  %first = acc.present varPtr(%var : !llvm.ptr) varType(i64) -> !llvm.ptr
+  %second = acc.present varPtr(%var : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.kernel_environment dataOperands(%first, %second : !llvm.ptr, !llvm.ptr) {
+    %buffer = acc.mapped_value %second : !llvm.ptr
+    %value = llvm.load %buffer : !llvm.ptr -> i64
+    llvm.store %value, %out : i64, !llvm.ptr
+  }
+  %third = acc.present varPtr(%var : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.kernel_environment dataOperands(%third : !llvm.ptr) {
+    %unused = acc.mapped_value %third : !llvm.ptr
+  }
+  return
+}

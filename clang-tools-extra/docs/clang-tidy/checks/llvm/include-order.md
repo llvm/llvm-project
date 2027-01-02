@@ -5,5 +5,6 @@
 
 Checks the correct order of `#includes`.
 
-See <https://llvm.org/docs/CodingStandards.html#include-style>
+This check corresponds to the LLVM Coding Standards section
+[`#include` Style](https://llvm.org/docs/CodingStandards.html#include-style).
 

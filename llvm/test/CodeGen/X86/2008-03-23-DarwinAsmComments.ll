@@ -1,4 +1,8 @@
-; RUN: llc < %s -mtriple=i386-apple-darwin -asm-verbose | grep "#" | not grep -v "##"
+; RUN: llc < %s -mtriple=i386-apple-darwin -asm-verbose | FileCheck %s
+
+; CHECK-NOT: {{(^|[^#])#($|[^#])}}
+; CHECK: ## %bb.0:
+; CHECK-NOT: {{(^|[^#])#($|[^#])}}
 
 	%struct.AGenericCall = type { ptr, ptr, ptr }
 	%struct.AGenericManager = type <{ i8 }>

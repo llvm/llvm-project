@@ -361,15 +361,19 @@ PrologEpilogInserterPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
   MachineOptimizationRemarkEmitter &ORE =
       MFAM.getResult<MachineOptimizationRemarkEmitterAnalysis>(MF);
+  unsigned OriginalBlockIDCount = MF.getNumBlockIDs();
   if (!PEIImpl(&ORE).run(MF))
     return PreservedAnalyses::all();
 
-  // Segmented-stack and HiPE prologues insert new basic blocks, so the CFG is
-  // not preserved for such functions.
+  // We change the CFG in multiple cases, such as with stack-clash protection
+  // enabled, segmented stacks, and HiPE. The only CFG modifications the pass
+  // ever performs add blocks, so we can just check the block count. We
+  // use getNumBlockIDs to avoid the O(N) walk of MF.size(). This is safe
+  // because we never call RenumberBlocks, so getNumBlockIDs strictly increases
+  // whenever a new block is inserted.
   // TODO: We should propagate this info directly once we are done with NewPM
   // transition.
-  if (MF.shouldSplitStack() ||
-      MF.getFunction().getCallingConv() == CallingConv::HiPE)
+  if (MF.getNumBlockIDs() != OriginalBlockIDCount)
     return getMachineFunctionPassPreservedAnalyses();
 
   return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();

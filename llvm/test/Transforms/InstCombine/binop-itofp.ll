@@ -1122,3 +1122,72 @@ define <2 x float> @nonzero_check_on_constant_for_si_fmul_negz_vec_w_poison(i1 %
   store i32 %sel, ptr %g_2345, align 4
   ret <2 x float> %mul3.i.i
 }
+
+declare void @use.half(half)
+
+define half @test_ui_ui_i8_add_multiuse_both(i8 noundef %x_in, i8 noundef %y_in) {
+; CHECK-LABEL: @test_ui_ui_i8_add_multiuse_both(
+; CHECK-NEXT:    [[X:%.*]] = and i8 [[X_IN:%.*]], 127
+; CHECK-NEXT:    [[Y:%.*]] = and i8 [[Y_IN:%.*]], 127
+; CHECK-NEXT:    [[XF:%.*]] = uitofp nneg i8 [[X]] to half
+; CHECK-NEXT:    [[YF:%.*]] = uitofp nneg i8 [[Y]] to half
+; CHECK-NEXT:    call void @use.half(half [[XF]])
+; CHECK-NEXT:    call void @use.half(half [[YF]])
+; CHECK-NEXT:    [[R:%.*]] = fadd half [[XF]], [[YF]]
+; CHECK-NEXT:    ret half [[R]]
+;
+  %x = and i8 %x_in, 127
+  %y = and i8 %y_in, 127
+  %xf = uitofp i8 %x to half
+  %yf = uitofp i8 %y to half
+  call void @use.half(half %xf)
+  call void @use.half(half %yf)
+  %r = fadd half %xf, %yf
+  ret half %r
+}
+
+define half @test_ui_ui_i8_add_multiuse_one(i8 noundef %x_in, i8 noundef %y_in) {
+; CHECK-LABEL: @test_ui_ui_i8_add_multiuse_one(
+; CHECK-NEXT:    [[X:%.*]] = and i8 [[X_IN:%.*]], 127
+; CHECK-NEXT:    [[Y:%.*]] = and i8 [[Y_IN:%.*]], 127
+; CHECK-NEXT:    [[XF:%.*]] = uitofp nneg i8 [[X]] to half
+; CHECK-NEXT:    call void @use.half(half [[XF]])
+; CHECK-NEXT:    [[TMP1:%.*]] = add nuw i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = uitofp i8 [[TMP1]] to half
+; CHECK-NEXT:    ret half [[R]]
+;
+  %x = and i8 %x_in, 127
+  %y = and i8 %y_in, 127
+  %xf = uitofp i8 %x to half
+  %yf = uitofp i8 %y to half
+  call void @use.half(half %xf)
+  %r = fadd half %xf, %yf
+  ret half %r
+}
+
+define half @test_ui_ui_i8_add_C_multiuse(i8 noundef %x_in) {
+; CHECK-LABEL: @test_ui_ui_i8_add_C_multiuse(
+; CHECK-NEXT:    [[X:%.*]] = and i8 [[X_IN:%.*]], 127
+; CHECK-NEXT:    [[XF:%.*]] = uitofp nneg i8 [[X]] to half
+; CHECK-NEXT:    call void @use.half(half [[XF]])
+; CHECK-NEXT:    [[R:%.*]] = fadd half [[XF]], 1.280000e+02
+; CHECK-NEXT:    ret half [[R]]
+;
+  %x = and i8 %x_in, 127
+  %xf = uitofp i8 %x to half
+  call void @use.half(half %xf)
+  %r = fadd half %xf, 1.280000e+02
+  ret half %r
+}
+
+define half @test_ui_ui_i8_add_same_operand(i8 noundef %x_in) {
+; CHECK-LABEL: @test_ui_ui_i8_add_same_operand(
+; CHECK-NEXT:    [[X:%.*]] = shl i8 [[X_IN:%.*]], 1
+; CHECK-NEXT:    [[R:%.*]] = uitofp i8 [[X]] to half
+; CHECK-NEXT:    ret half [[R]]
+;
+  %x = and i8 %x_in, 127
+  %xf = uitofp i8 %x to half
+  %r = fadd half %xf, %xf
+  ret half %r
+}

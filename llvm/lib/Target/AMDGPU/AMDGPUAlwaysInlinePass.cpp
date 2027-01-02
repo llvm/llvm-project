@@ -80,10 +80,9 @@ recursivelyVisitUsers(GlobalValue &GV,
 }
 
 static bool alwaysInlineImpl(Module &M, bool GlobalOpt) {
-  bool StressCalls = M.getContext()
-                         .getLibraryOptions()
-                         .get<AMDGPUOptions>()
-                         .stress_function_calls;
+  const AMDGPUOptions &CLOpts =
+      M.getContext().getLibraryOptions().get<AMDGPUOptions>();
+  bool StressCalls = CLOpts.stress_function_calls;
   std::vector<GlobalAlias*> AliasesToRemove;
 
   bool Changed = false;
@@ -128,7 +127,7 @@ static bool alwaysInlineImpl(Module &M, bool GlobalOpt) {
       recursivelyVisitUsers(GV, FuncsToAlwaysInline);
   }
 
-  if (!AMDGPUTargetMachine::EnableFunctionCalls || StressCalls) {
+  if (!CLOpts.function_calls || StressCalls) {
     auto IncompatAttr
       = StressCalls ? Attribute::AlwaysInline : Attribute::NoInline;
 

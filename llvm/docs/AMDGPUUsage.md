@@ -3631,6 +3631,8 @@ The following describes all emitted function resource usage symbols:
 * - \<function_name>.has_indirect_call
   - Bool
   - Whether \<function_name>, or any of its callees, contains an indirect call
+    whose possible callees are not all known definitions (see `!callees`
+    metadata)
   - .set foo.has_indirect_call, max(0, bar.has_indirect_call)
 :::
 
@@ -8392,7 +8394,7 @@ allocation.
 ##### Frame Pointer
 
 If the kernel needs a frame pointer for the reasons defined in
-`SIFrameLowering` then SGPR33 is used and is always set to `0` in the
+`AMDGPUFrameLowering` then SGPR33 is used and is always set to `0` in the
 kernel prolog. On GFX12+, when dynamic VGPRs are enabled, the prologue will
 check if the kernel is running on a compute queue, and if so it will reserve
 some scratch space for any dynamic VGPRs that might need to be saved by the
@@ -16360,7 +16362,7 @@ describes how the AMDGPU implements function calls:
 
 1. SGPR33 is used as a frame pointer (FP) if necessary. Like the SP it is an
    unswizzled scratch address. It is only needed if runtime sized `alloca`
-   are used, or for the reasons defined in `SIFrameLowering`.
+   are used, or for the reasons defined in `AMDGPUFrameLowering`.
 
 2. Runtime stack alignment is supported. SGPR34 is used as a base pointer (BP)
    to access the incoming stack arguments in the function. The BP is needed
@@ -16676,7 +16678,7 @@ within a map that has been added by the same *vendor-name*.
   -
   - Amount of stack size in bytes used by the shader, including the stack used by its known callees.
     Chain callees are excluded, since they reuse the caller's stack frame.
-    Indirect calls and recursion do not contribute.
+    Indirect calls whose callees are not all known, and recursion, do not contribute.
 * - ".lds_size"
   - integer
   -
@@ -16794,7 +16796,7 @@ within a map that has been added by the same *vendor-name*.
   - integer
   - Amount of stack size in bytes used by the shader, including the stack used by its known callees.
     Chain callees are excluded, since they reuse the caller's stack frame.
-    Indirect calls and recursion do not contribute.
+    Indirect calls whose callees are not all known, and recursion, do not contribute.
 * - ".shader_subtype"
   - string
   - Shader subtype/kind.

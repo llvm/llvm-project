@@ -359,6 +359,9 @@ std::optional<SVal> SValBuilder::getConstantVal(const Expr *E) {
     return makeIntVal(TE->getAPValue().getInt());
   }
 
+  case Stmt::CXXNoexceptExprClass:
+    return makeTruthVal(cast<CXXNoexceptExpr>(E)->getValue(), E->getType());
+
   case Stmt::IntegerLiteralClass:
     return makeIntVal(cast<IntegerLiteral>(E));
 

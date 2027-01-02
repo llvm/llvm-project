@@ -14,9 +14,8 @@ define void @add8(i8 %x0, i8 %x1, i8 %x2, ptr %p) {
 ; CHECK-NEXT:    orb $32, %sil
 ; CHECK-NEXT:    addb %dil, %sil
 ; CHECK-NEXT:    addb $-8, %dl
-; CHECK-NEXT:    orb $7, %dl
-; CHECK-NEXT:    movzbl %dl, %eax
-; CHECK-NEXT:    imull $100, %eax, %eax
+; CHECK-NEXT:    orl $7, %edx
+; CHECK-NEXT:    imull $100, %edx, %eax
 ; CHECK-NEXT:    addb %sil, %al
 ; CHECK-NEXT:    movb %al, (%rcx)
 ; CHECK-NEXT:    retq

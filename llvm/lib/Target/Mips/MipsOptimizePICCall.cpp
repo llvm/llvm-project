@@ -18,6 +18,7 @@
 #include "llvm/ADT/PointerUnion.h"
 #include "llvm/ADT/ScopedHashTable.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -34,6 +35,7 @@
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/CodeGenTypes/MachineValueType.h"
 #include "llvm/IR/Analysis.h"
+#include "llvm/InitializePasses.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/RecyclingAllocator.h"
@@ -69,6 +71,8 @@ private:
 
 class MipsOptimizePICCallLegacy : public MachineFunctionPass {
 public:
+  static char ID;
+
   MipsOptimizePICCallLegacy() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override { return "Mips OptimizePICCall"; }
@@ -81,13 +85,20 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
-private:
-  static char ID;
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 } // end of anonymous namespace
 
 char MipsOptimizePICCallLegacy::ID = 0;
+
+INITIALIZE_PASS_BEGIN(MipsOptimizePICCallLegacy, "mips-optimize-pic-call",
+                      "Mips OptimizePICCall", false, false)
+INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
+INITIALIZE_PASS_END(MipsOptimizePICCallLegacy, "mips-optimize-pic-call",
+                    "Mips OptimizePICCall", false, false)
 
 /// Return the first MachineOperand of MI if it is a used virtual register.
 static MachineOperand *getCallTargetRegOpnd(MachineInstr &MI) {
@@ -323,6 +334,7 @@ bool MipsOptimizePICCallLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MipsOptimizePICCallPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = optimizePICCallsInFunction(
       MF, [&]() { return &MFAM.getResult<MachineDominatorTreeAnalysis>(MF); });
   if (!Changed)

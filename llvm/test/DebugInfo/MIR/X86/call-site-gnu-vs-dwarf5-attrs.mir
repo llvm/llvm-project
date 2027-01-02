@@ -6,48 +6,48 @@
 
 ## === DWARF4, tune for gdb ===
 # RUN: llc -emit-call-site-info -dwarf-version 4 -filetype=obj \
-# RUN:     -mtriple=x86_64-unknown-unknown -start-after=machineverifier -o - %t.gdb.mir  \
+# RUN:     -mtriple=x86_64-unknown-unknown -start-before=x86-asm-printer -o - %t.gdb.mir  \
 # RUN:     | llvm-dwarfdump - | FileCheck %s -check-prefixes=CHECK-GNU -implicit-check-not=DW_AT_call
 
 # === DWARF5, tune for gdb ===
 # RUN: llc -dwarf-version 5 -emit-call-site-info -filetype=obj \
-# RUN:     -mtriple=x86_64-unknown-unknown -start-after=machineverifier -o - %t.gdb.mir  \
+# RUN:     -mtriple=x86_64-unknown-unknown -start-before=x86-asm-printer -o - %t.gdb.mir  \
 # RUN:     | llvm-dwarfdump - | FileCheck %s -check-prefixes=CHECK-DWARF5 -implicit-check-not=DW_AT_call
 
 ## === DWARF4, tune for lldb ===
 # RUN: llc -dwarf-version 4 -emit-call-site-info -filetype=obj \
-# RUN:     -mtriple=x86_64-unknown-unknown -start-after=machineverifier -o - %t.lldb.mir   \
+# RUN:     -mtriple=x86_64-unknown-unknown -start-before=x86-asm-printer -o - %t.lldb.mir   \
 # RUN:     | llvm-dwarfdump - | FileCheck %s -check-prefixes=CHECK-DWARF5 -implicit-check-not=DW_AT_call
 
 ## === DWARF5, tune for lldb ===
 # RUN: llc -dwarf-version 5 -emit-call-site-info -filetype=obj \
-# RUN:     -mtriple=x86_64-unknown-unknown -start-after=machineverifier -o - %t.lldb.mir   \
+# RUN:     -mtriple=x86_64-unknown-unknown -start-before=x86-asm-printer -o - %t.lldb.mir   \
 # RUN:     | llvm-dwarfdump - | FileCheck %s -check-prefixes=CHECK-DWARF5 -implicit-check-not=DW_AT_call
 
 ## === DWARF4, tune for sce ===
 # RUN: llc -emit-call-site-info -dwarf-version 4 -filetype=obj \
 # RUN:     -debug-entry-values -mtriple=x86_64-unknown-unknown \
-# RUN:     -start-after=machineverifier -o - %t.sce.mir | llvm-dwarfdump - | FileCheck %s -check-prefixes=CHECK-GNU
+# RUN:     -start-before=x86-asm-printer -o - %t.sce.mir | llvm-dwarfdump - | FileCheck %s -check-prefixes=CHECK-GNU
 
 ## === DWARF5, tune for sce ===
 # RUN: llc -emit-call-site-info -dwarf-version 5 -filetype=obj \
 # RUN:     -debug-entry-values -mtriple=x86_64-unknown-unknown \
-# RUN:     -start-after=machineverifier -o - %t.sce.mir | llvm-dwarfdump - | FileCheck %s -check-prefixes=CHECK-DWARF5
+# RUN:     -start-before=x86-asm-printer -o - %t.sce.mir | llvm-dwarfdump - | FileCheck %s -check-prefixes=CHECK-DWARF5
 
 ## === DWARF3, tune for gdb ===
 # RUN: llc -emit-call-site-info -dwarf-version 3 -filetype=obj \
-# RUN:     -mtriple=x86_64-unknown-unknown -start-after=machineverifier -o - %t.gdb.mir  \
+# RUN:     -mtriple=x86_64-unknown-unknown -start-before=x86-asm-printer -o - %t.gdb.mir  \
 # RUN:     | llvm-dwarfdump - | FileCheck %s -implicit-check-not=DW_AT_call
 
 ## === DWARF3, tune for lldb ===
 # RUN: llc -dwarf-version 3 -emit-call-site-info -filetype=obj \
-# RUN:     -mtriple=x86_64-unknown-unknown -start-after=machineverifier -o - %t.lldb.mir   \
+# RUN:     -mtriple=x86_64-unknown-unknown -start-before=x86-asm-printer -o - %t.lldb.mir   \
 # RUN:     | llvm-dwarfdump - | FileCheck %s -implicit-check-not=DW_AT_GNU_call
 
 ## === DWARF3, tune for sce ===
 # RUN: llc -emit-call-site-info -dwarf-version 3 -filetype=obj \
 # RUN:     -debug-entry-values -mtriple=x86_64-unknown-unknown \
-# RUN:     -start-after=machineverifier -o - %t.sce.mir | llvm-dwarfdump - | FileCheck %s -implicit-check-not=DW_AT_call
+# RUN:     -start-before=x86-asm-printer -o - %t.sce.mir | llvm-dwarfdump - | FileCheck %s -implicit-check-not=DW_AT_call
 
 ## This is based on the following reproducer:
 ##

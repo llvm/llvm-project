@@ -59,9 +59,6 @@ function(_get_compile_options_from_flags output_var)
         list(APPEND compile_options "-mfma")
       endif()
     endif()
-    if(LIBC_COMPILER_HAS_BUILTIN_ISNAN)
-      list(APPEND compile_options "-D__LIBC_USE_BUILTIN_ISNAN")
-    endif()
     if(ADD_ROUND_OPT_FLAG)
       if(LIBC_TARGET_ARCHITECTURE_IS_X86_64)
         # ROUND_OPT_FLAG is only enabled if SSE4.2 is detected, not just SSE4.1,
@@ -82,12 +79,6 @@ function(_get_compile_options_from_flags output_var)
     endif()
     if(ADD_MISC_MATH_BASIC_OPS_OPT_FLAG)
       list(APPEND compile_options "-D__LIBC_MISC_MATH_BASIC_OPS_OPT")
-      if(LIBC_COMPILER_HAS_BUILTIN_FMAX_FMIN)
-        list(APPEND compile_options "-D__LIBC_USE_BUILTIN_FMAX_FMIN")
-      endif()
-      if(LIBC_COMPILER_HAS_BUILTIN_FMAXF16_FMINF16)
-        list(APPEND compile_options "-D__LIBC_USE_BUILTIN_FMAXF16_FMINF16")
-      endif()
       if("FullFP16" IN_LIST LIBC_CPU_FEATURES AND
           CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         list(APPEND compile_options
@@ -253,6 +244,15 @@ _get_compile_options_from_arch(LIBC_COMPILE_OPTIONS_FROM_ARCH)
 
 function(_get_common_compile_options_impl output_var)
   set(compile_options ${LIBC_COMPILE_OPTIONS_FROM_CONFIG} ${LIBC_COMPILE_OPTIONS_FROM_ARCH})
+
+  if(LIBC_ENABLE_CLANG_MODULES)
+    list(APPEND compile_options
+      -fmodules
+      -fno-implicit-module-maps
+      -fmodule-map-file=${LIBC_SOURCE_DIR}/libc_support.modulemap
+      -fmodules-cache-path=${LIBC_BUILD_DIR}/module-cache
+      -Werror=config-macros)
+  endif()
 
   if(LLVM_LIBC_COMPILER_IS_GCC_COMPATIBLE)
     if(LLVM_LIBC_FULL_BUILD)

@@ -64,33 +64,15 @@ public:
 
 /// L0 Plugin flags.
 struct L0OptionFlagsTy {
-  uint64_t UseMemoryPool : 1;
   uint64_t UseCopyOffloadHint : 1;
   uint64_t ShowBuildLog : 1;
-  uint64_t Reserved : 61;
-  L0OptionFlagsTy()
-      : UseMemoryPool(1), UseCopyOffloadHint(1), ShowBuildLog(0), Reserved(0) {}
+  uint64_t Reserved : 62;
+  L0OptionFlagsTy() : UseCopyOffloadHint(1), ShowBuildLog(0), Reserved(0) {}
 };
 
 struct L0OptionsTy {
   /// Binary flags.
   L0OptionFlagsTy Flags;
-
-  struct MemPoolConfigTy {
-    bool Use;
-    int32_t AllocMax;
-    int32_t Capacity;
-    int32_t PoolSize;
-  };
-  /// Memory pool default parameters for each allocation kind:
-  /// {UseByDefault, AllocMax(MB), Capacity, PoolSize(MB)}
-  std::array<MemPoolConfigTy, OL_ALLOC_TYPE_LAST> MemPoolConfig{
-      MemPoolConfigTy{true, 1, 4, 256},  // OL_ALLOC_TYPE_HOST
-      MemPoolConfigTy{true, 1, 4, 256},  // OL_ALLOC_TYPE_DEVICE
-      MemPoolConfigTy{true, 8, 4, 256}}; // OL_ALLOC_TYPE_MANAGED
-
-  /// Parameters for memory pools dedicated to reduction scratch space.
-  std::array<int32_t, 3> ReductionPoolInfo{256, 8, 8192};
 
   // Compilation options for IGC.
   // OpenCL 2.0 builtins (like atomic_load_explicit and etc.) are used by

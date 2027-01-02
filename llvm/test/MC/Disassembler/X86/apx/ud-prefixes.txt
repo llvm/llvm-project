@@ -1,0 +1,33 @@
+# RUN: not llvm-mc --disassemble %s -triple=x86_64 2>&1 | FileCheck %s
+
+## 66 + EVEX
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0x66,0x62,0x91,0x5c,0x40,0x58,0xce]
+
+## REX + EVEX
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0x48,0x62,0x72,0x7e,0x18,0x72,0x3c,0x08]
+
+## REX + VEX2
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0x40,0xc5,0xe8,0x58,0xcb]
+
+## 66 + VEX2
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0x66,0xc5,0xe8,0x58,0xcb]
+
+## F2 + VEX3
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0xf2,0xc4,0xe1,0x68,0x58,0xcb]
+
+## F3 + VEX2
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0xf3,0xc5,0xe8,0x58,0xcb]
+
+## F0 after another prefix
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0x2e,0xf0,0xc5,0xe8,0x58,0xcb]
+
+## REX + REX2
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0x48,0xd5,0x59,0x03,0xe6]

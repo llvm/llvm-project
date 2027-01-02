@@ -159,7 +159,7 @@ struct HasMultiDimArray {
 // LLVM: %[[THIS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_LOAD]], i64 0
 // LLVM: %[[RHS_LOAD:.*]] = load ptr, ptr %[[RHS_ALLOCA]]
 // LLVM: %[[RHS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[RHS_LOAD]], i64 0
-// LLVM: %[[THIS_ARR_DECAY:.*]] = getelementptr i8, ptr %[[THIS_ARR]], i64 0
+// LLVM: %[[THIS_ARR_DECAY:.*]] = getelementptr inbounds i8, ptr %[[THIS_ARR]], i64 0
 // LLVM: store ptr %[[THIS_ARR_DECAY]], ptr %[[ITR_ALLOCA]]
 // LLVM: %[[END_ITR:.*]] = getelementptr inbounds i8, ptr %[[THIS_ARR_DECAY]], i64 12
 // LLVM: br label %[[BODY:.*]]
@@ -194,7 +194,7 @@ struct HasMultiDimArray {
 // LLVM: %[[THIS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_LOAD]], i64 0
 // LLVM: %[[RHS_LOAD:.*]] = load ptr, ptr %[[RHS_ALLOCA]]
 // LLVM: %[[RHS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[RHS_LOAD]], i64 0
-// LLVM: %[[THIS_ARR_DECAY:.*]] = getelementptr i8, ptr %[[THIS_ARR]], i64 0
+// LLVM: %[[THIS_ARR_DECAY:.*]] = getelementptr inbounds i8, ptr %[[THIS_ARR]], i64 0
 // LLVM: store ptr %[[THIS_ARR_DECAY]], ptr %[[ITR1_ALLOCA]]
 // LLVM: %[[END_ITR1:.*]] = getelementptr inbounds i8, ptr %[[THIS_ARR_DECAY]], i64 96
 // LLVM: br label %[[WHILE1_BODY:.*]]
@@ -211,7 +211,7 @@ struct HasMultiDimArray {
 // LLVM: %[[PTR_DIFF:.*]] = sub i64 %[[ITR1_PTR]], %[[ITR1_START_PTR]]
 // LLVM: %[[IDX1:.*]] = sdiv exact i64 %[[PTR_DIFF]], 48
 // LLVM: %[[RHS_ELT1:.*]] = getelementptr inbounds nuw [48 x i8], ptr %[[RHS_ARR]], i64 %[[IDX1]]
-// LLVM: %[[ARR1_DECAY:.*]] = getelementptr i8, ptr %[[ITR1_LOAD]], i64 0
+// LLVM: %[[ARR1_DECAY:.*]] = getelementptr inbounds i8, ptr %[[ITR1_LOAD]], i64 0
 // LLVM: store ptr %[[ARR1_DECAY]], ptr %[[ITR2_ALLOCA]]
 // LLVM: %[[END_ITR2:.*]] = getelementptr inbounds i8, ptr %[[ARR1_DECAY]], i64 48
 // LLVM: br label %[[WHILE2_BODY:.*]]
@@ -228,7 +228,7 @@ struct HasMultiDimArray {
 // LLVM: %[[PTR_DIFF:.*]] = sub i64 %[[ITR2_PTR]], %[[ITR2_START_PTR]]
 // LLVM: %[[IDX2:.*]] = sdiv exact i64 %[[PTR_DIFF]], 16
 // LLVM: %[[RHS_ELT2:.*]] = getelementptr inbounds nuw [16 x i8], ptr %[[RHS_ELT1]], i64 %[[IDX2]]
-// LLVM: %[[ARR2_DECAY:.*]] = getelementptr i8, ptr %[[ITR2_LOAD]], i64 0
+// LLVM: %[[ARR2_DECAY:.*]] = getelementptr inbounds i8, ptr %[[ITR2_LOAD]], i64 0
 // LLVM: store ptr %[[ARR2_DECAY]], ptr %[[ITR3_ALLOCA]]
 // LLVM: %[[END_ITR3:.*]] = getelementptr inbounds i8, ptr %[[ARR2_DECAY]], i64 16
 // LLVM: br label %[[WHILE3_BODY:.*]]

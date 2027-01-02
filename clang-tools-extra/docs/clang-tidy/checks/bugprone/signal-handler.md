@@ -1,3 +1,9 @@
+---
+myst:
+  enable_extensions:
+    - deflist
+---
+
 ```{title} clang-tidy - bugprone-signal-handler
 ```
 

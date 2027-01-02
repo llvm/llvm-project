@@ -1358,6 +1358,35 @@ TEST_F(QualifierFixerTest, WithConstraints) {
                Style);
 }
 
+TEST_F(QualifierFixerTest, KeepQualifierBeforeCtorDtorName) {
+  FormatStyle Style = getLLVMStyle();
+  Style.QualifierAlignment = FormatStyle::QAS_Custom;
+  Style.QualifierOrder = {"type", "const", "constexpr"};
+
+  verifyFormat("struct S {\n"
+               "  constexpr S(int a) : v(a) {}\n"
+               "  int v;\n"
+               "};",
+               Style);
+  verifyFormat("struct S {\n"
+               "  constexpr S(int a);\n"
+               "};",
+               Style);
+  verifyFormat("constexpr S::S(int a) : v(a) {}", Style);
+  verifyFormat("constexpr S::~S() {}", Style);
+  verifyFormat("template <typename T> constexpr S<T>::~S() {}", Style);
+  verifyFormat("template <typename T> constexpr S<T>::S(int a) {}", Style);
+  verifyFormat("struct S {\n"
+               "  constexpr ~S();\n"
+               "  constexpr operator int() const;\n"
+               "};\n"
+               "constexpr S::operator int() const;\n"
+               "template <typename T> constexpr S<T>::operator int() const;",
+               Style);
+  verifyFormat("S constexpr f(int a);", "constexpr S f(int a);", Style);
+  verifyFormat("S constexpr (*fp)(int);", "constexpr S (*fp)(int);", Style);
+}
+
 TEST_F(QualifierFixerTest, WithCpp11Attribute) {
   FormatStyle Style = getLLVMStyle();
   Style.QualifierAlignment = FormatStyle::QAS_Custom;
