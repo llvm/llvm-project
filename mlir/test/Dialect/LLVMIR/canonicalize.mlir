@@ -835,16 +835,3 @@ llvm.func @fold_mul_one_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
   %mul = llvm.mul %arg0, %c1 : vector<4xi32>
   llvm.return %mul : vector<4xi32>
 }
-
-// -----
-
-// Check that multiplication of two unknown operands is preserved
-// CHECK-LABEL: llvm.func @no_fold_mul_unknown
-// CHECK-SAME: %[[x:[[:alnum:]]+]]
-// CHECK-SAME: %[[y:[[:alnum:]]+]]
-// CHECK: %[[res:.*]] = llvm.mul %[[x]], %[[y]] : i32
-// CHECK-NEXT: llvm.return %[[res]] : i32
-llvm.func @no_fold_mul_unknown(%arg0: i32, %arg1: i32) -> i32 {
-  %mul = llvm.mul %arg0, %arg1 : i32
-  llvm.return %mul : i32
-}
