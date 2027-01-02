@@ -1,0 +1,339 @@
+# RUN: llc -mtriple=riscv32 -mattr=+relax,-c -x mir -run-pass=machine-outliner \
+# RUN:   -simplify-mir < %s | FileCheck %s --check-prefix=RELAX-NOC
+# RUN: llc -mtriple=riscv64 -mattr=+relax,-c -x mir -run-pass=machine-outliner \
+# RUN:   -simplify-mir < %s | FileCheck %s --check-prefix=RELAX-NOC
+# RUN: llc -mtriple=riscv32 -mattr=+relax,+c -x mir -run-pass=machine-outliner \
+# RUN:   -simplify-mir < %s | FileCheck %s --check-prefix=RELAX-C
+# RUN: llc -mtriple=riscv64 -mattr=+relax,+c -x mir -run-pass=machine-outliner \
+# RUN:   -simplify-mir < %s | FileCheck %s --check-prefix=RELAX-C
+# RUN: llc -mtriple=riscv32 -mattr=-relax,-c -x mir -run-pass=machine-outliner \
+# RUN:   -simplify-mir < %s | FileCheck %s --check-prefix=NO-RELAX-NOC
+# RUN: llc -mtriple=riscv64 -mattr=-relax,-c -x mir -run-pass=machine-outliner \
+# RUN:   -simplify-mir < %s | FileCheck %s --check-prefix=NO-RELAX-NOC
+# RUN: llc -mtriple=riscv32 -mattr=-relax,+c -x mir -run-pass=machine-outliner \
+# RUN:   -simplify-mir < %s | FileCheck %s --check-prefix=NO-RELAX-C
+# RUN: llc -mtriple=riscv64 -mattr=-relax,+c -x mir -run-pass=machine-outliner \
+# RUN:   -simplify-mir < %s | FileCheck %s --check-prefix=NO-RELAX-C
+
+# A return-ending sequence measures tail-call overhead. The other sequences
+# fall through to a successor, so they measure call-t0 and RegSave overhead.
+# Each candidate has two copies, the minimum for outlining.
+#
+# tail_c_only is three 4-byte instructions plus the return. It pays off with a
+# 4-byte tail call (+relax), but not with the full 8-byte auipc+jalr pair,
+# even when C makes the return 2 bytes.
+
+# RELAX-NOC-LABEL: name: tail_above_0
+# RELAX-NOC: PseudoTAIL {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-NOC-LABEL: name: tail_below_0
+# RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# RELAX-NOC: PseudoRET
+# RELAX-NOC-LABEL: name: tail_c_only_0
+# RELAX-NOC: PseudoTAIL {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-NOC-LABEL: name: call_below_0
+# RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# RELAX-NOC: PseudoRET
+# RELAX-NOC-LABEL: name: call_above_0
+# RELAX-NOC: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-NOC-LABEL: name: regsave_below_0
+# RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# RELAX-NOC: PseudoRET
+# RELAX-NOC-LABEL: name: regsave_above_c_0
+# RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# RELAX-NOC: PseudoRET
+# RELAX-NOC-LABEL: name: regsave_above_noc_0
+# RELAX-NOC: $x6 = ADDI $x5, 0
+# RELAX-NOC: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-NOC: $x5 = ADDI $x6, 0
+
+# RELAX-C-LABEL: name: tail_above_0
+# RELAX-C: PseudoTAIL {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-C-LABEL: name: tail_below_0
+# RELAX-C-NOT: @OUTLINED_FUNCTION
+# RELAX-C: PseudoRET
+# RELAX-C-LABEL: name: tail_c_only_0
+# RELAX-C: PseudoTAIL {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-C-LABEL: name: call_below_0
+# RELAX-C-NOT: @OUTLINED_FUNCTION
+# RELAX-C: PseudoRET
+# RELAX-C-LABEL: name: call_above_0
+# RELAX-C: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-C-LABEL: name: regsave_below_0
+# RELAX-C-NOT: @OUTLINED_FUNCTION
+# RELAX-C: PseudoRET
+# RELAX-C-LABEL: name: regsave_above_c_0
+# RELAX-C: $x6 = ADDI $x5, 0
+# RELAX-C: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-C: $x5 = ADDI $x6, 0
+# RELAX-C-LABEL: name: regsave_above_noc_0
+# RELAX-C: $x6 = ADDI $x5, 0
+# RELAX-C: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-C: $x5 = ADDI $x6, 0
+
+# NO-RELAX-NOC-LABEL: name: tail_above_0
+# NO-RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-NOC: PseudoRET
+# NO-RELAX-NOC-LABEL: name: tail_below_0
+# NO-RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-NOC: PseudoRET
+# NO-RELAX-NOC-LABEL: name: tail_c_only_0
+# NO-RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-NOC: PseudoRET
+# NO-RELAX-NOC-LABEL: name: call_below_0
+# NO-RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-NOC: PseudoRET
+# NO-RELAX-NOC-LABEL: name: call_above_0
+# NO-RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-NOC: PseudoRET
+# NO-RELAX-NOC-LABEL: name: regsave_below_0
+# NO-RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-NOC: PseudoRET
+# NO-RELAX-NOC-LABEL: name: regsave_above_c_0
+# NO-RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-NOC: PseudoRET
+# NO-RELAX-NOC-LABEL: name: regsave_above_noc_0
+# NO-RELAX-NOC-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-NOC: PseudoRET
+
+# NO-RELAX-C-LABEL: name: tail_above_0
+# NO-RELAX-C-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-C: PseudoRET
+# NO-RELAX-C-LABEL: name: tail_below_0
+# NO-RELAX-C-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-C: PseudoRET
+# NO-RELAX-C-LABEL: name: tail_c_only_0
+# NO-RELAX-C-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-C: PseudoRET
+# NO-RELAX-C-LABEL: name: call_below_0
+# NO-RELAX-C-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-C: PseudoRET
+# NO-RELAX-C-LABEL: name: call_above_0
+# NO-RELAX-C-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-C: PseudoRET
+# NO-RELAX-C-LABEL: name: regsave_below_0
+# NO-RELAX-C-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-C: PseudoRET
+# NO-RELAX-C-LABEL: name: regsave_above_c_0
+# NO-RELAX-C-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-C: PseudoRET
+# NO-RELAX-C-LABEL: name: regsave_above_noc_0
+# NO-RELAX-C: $x6 = ADDI $x5, 0
+# NO-RELAX-C: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# NO-RELAX-C: $x5 = ADDI $x6, 0
+
+---
+name: tail_above_0
+body: |
+  bb.0:
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 17
+    $x13 = ORI $x11, 1023
+    PseudoRET implicit $x10
+...
+---
+name: tail_above_1
+body: |
+  bb.0:
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 17
+    $x13 = ORI $x11, 1023
+    PseudoRET implicit $x10
+...
+---
+name: tail_below_0
+body: |
+  bb.0:
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 7
+    PseudoRET implicit $x10
+...
+---
+name: tail_below_1
+body: |
+  bb.0:
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 7
+    PseudoRET implicit $x10
+...
+---
+name: tail_c_only_0
+body: |
+  bb.0:
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 41
+    $x13 = ORI $x11, 127
+    $x14 = AND $x12, $x13
+    PseudoRET implicit $x10
+...
+---
+name: tail_c_only_1
+body: |
+  bb.0:
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 41
+    $x13 = ORI $x11, 127
+    $x14 = AND $x12, $x13
+    PseudoRET implicit $x10
+...
+---
+name: call_below_0
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 11
+    $x13 = ORI $x11, 511
+
+  bb.1:
+    liveins: $x10
+    PseudoRET implicit $x10
+...
+---
+name: call_below_1
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 11
+    $x13 = ORI $x11, 511
+
+  bb.1:
+    liveins: $x10
+    PseudoRET implicit $x10
+...
+---
+name: call_above_0
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 31
+    $x13 = ORI $x11, 255
+    $x14 = XOR $x12, $x13
+    $x15 = SUB $x14, $x12
+
+  bb.1:
+    liveins: $x10
+    PseudoRET implicit $x10
+...
+---
+name: call_above_1
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11
+    $x12 = ADDI $x10, 31
+    $x13 = ORI $x11, 255
+    $x14 = XOR $x12, $x13
+    $x15 = SUB $x14, $x12
+
+  bb.1:
+    liveins: $x10
+    PseudoRET implicit $x10
+...
+---
+name: regsave_below_0
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11, $x5
+    $x16 = ADDI $x10, 13
+    $x17 = ORI $x11, 257
+    $x18 = XOR $x16, $x17
+    $x19 = SUB $x18, $x16
+
+  bb.1:
+    liveins: $x5, $x19
+    $x20 = ADD $x19, $x5
+    PseudoRET implicit $x20
+...
+---
+name: regsave_below_1
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11, $x5
+    $x16 = ADDI $x10, 13
+    $x17 = ORI $x11, 257
+    $x18 = XOR $x16, $x17
+    $x19 = SUB $x18, $x16
+
+  bb.1:
+    liveins: $x5, $x19
+    $x20 = ADD $x19, $x5
+    PseudoRET implicit $x20
+...
+---
+name: regsave_above_c_0
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11, $x5
+    $x16 = ADDI $x10, 19
+    $x17 = ORI $x11, 129
+    $x18 = XOR $x16, $x17
+    $x19 = SUB $x18, $x16
+    $x20 = ADD $x19, $x17
+
+  bb.1:
+    liveins: $x5, $x20
+    $x21 = ADD $x20, $x5
+    PseudoRET implicit $x21
+...
+---
+name: regsave_above_c_1
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11, $x5
+    $x16 = ADDI $x10, 19
+    $x17 = ORI $x11, 129
+    $x18 = XOR $x16, $x17
+    $x19 = SUB $x18, $x16
+    $x20 = ADD $x19, $x17
+
+  bb.1:
+    liveins: $x5, $x20
+    $x21 = ADD $x20, $x5
+    PseudoRET implicit $x21
+...
+---
+name: regsave_above_noc_0
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11, $x5
+    $x16 = ADDI $x10, 23
+    $x17 = ORI $x11, 129
+    $x18 = XOR $x16, $x17
+    $x19 = SUB $x18, $x16
+    $x20 = ADD $x19, $x17
+    $x21 = XOR $x20, $x16
+    $x22 = SUB $x21, $x19
+    $x23 = ADD $x22, $x17
+
+  bb.1:
+    liveins: $x5, $x23
+    $x24 = ADD $x23, $x5
+    PseudoRET implicit $x24
+...
+---
+name: regsave_above_noc_1
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $x10, $x11, $x5
+    $x16 = ADDI $x10, 23
+    $x17 = ORI $x11, 129
+    $x18 = XOR $x16, $x17
+    $x19 = SUB $x18, $x16
+    $x20 = ADD $x19, $x17
+    $x21 = XOR $x20, $x16
+    $x22 = SUB $x21, $x19
+    $x23 = ADD $x22, $x17
+
+  bb.1:
+    liveins: $x5, $x23
+    $x24 = ADD $x23, $x5
+    PseudoRET implicit $x24
+...
