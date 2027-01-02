@@ -1610,6 +1610,8 @@ void Sema::ActOnEndOfTranslationUnit() {
   // file-scope declarations in modules or not at all, but whether the
   // declaration is used is immaterial.
   if (!Diags.hasErrorOccurred() && TUKind != TU_ClangModule) {
+    diagnoseUnusedModuleImports();
+
     // Output warning for unused file scoped decls.
     for (UnusedFileScopedDeclsType::iterator
              I = UnusedFileScopedDecls.begin(ExternalSource.get()),
