@@ -4329,14 +4329,9 @@ the configuration (without a prefix: `Auto`).
     ```
 
   - `BLS_AlignFirstComment` (in configuration: `AlignFirstComment`)
-    Same as `FunctionCall`, except for the handling of a comment at the
-    begin, it then aligns everything following with the comment.
-
-    - No spaces inside the braced list. (Even for a comment at the first
-      position.)
-    - No line break before the closing brace.
-    - Indentation with the continuation indent, except when followed by a
-      line comment, then it uses the block indent.
+    Like `FunctionCall`, but if a line comment immediately follows the
+    opening brace on the same line, align the list elements with the
+    comment. Use `FunctionCall` to keep the continuation indent instead.
 
     ```c++
     vector<int> x{1, 2, 3, 4};
