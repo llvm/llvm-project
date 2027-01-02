@@ -80,6 +80,12 @@ struct is_trivially_copy_constructible {
 template <typename T>
 constexpr bool is_trivially_copy_constructible_v =
     __is_trivially_constructible(T, const T&);
+template <typename T>
+struct is_scoped_enum {
+  static constexpr bool value = __is_scoped_enum(T);
+};
+template <typename T>
+constexpr bool is_scoped_enum_v = __is_scoped_enum(T);
 
 #endif
 
@@ -184,6 +190,14 @@ using is_trivially_copy_constructible = __details_is_trivially_copy_constructibl
 template <typename T>
 constexpr bool is_trivially_copy_constructible_v =
     __is_trivially_constructible(T, const T&);
+template <typename T>
+struct __details_is_scoped_enum {
+  static constexpr bool value = __is_scoped_enum(T);
+};
+template <typename T>
+using is_scoped_enum = __details_is_scoped_enum<T>;
+template <typename T>
+constexpr bool is_scoped_enum_v = __is_scoped_enum(T);
 
 #endif
 
@@ -279,7 +293,12 @@ using is_trivially_copy_constructible =
 template <typename T>
 constexpr bool is_trivially_copy_constructible_v =
     is_trivially_copy_constructible<T>::value;
-
+template <typename T>
+struct __details_is_scoped_enum : bool_constant<__is_scoped_enum(T)> {};
+template <typename T>
+using is_scoped_enum = __details_is_scoped_enum<T>;
+template <typename T>
+constexpr bool is_scoped_enum_v = is_scoped_enum<T>::value;
 #endif
 }
 
@@ -670,3 +689,50 @@ void test() {
     // expected-note@#concept10 {{because it is a cv void type}}
 }
 }
+namespace scoped_enum_std {
+enum class Scoped {};
+enum Unscoped { A }; // #se-std-unscoped
+
+static_assert(std::is_scoped_enum<Scoped>::value);
+static_assert(std::is_scoped_enum_v<Scoped>);
+
+static_assert(std::is_scoped_enum<Unscoped>::value);
+// expected-error-re@-1 {{static assertion failed due to requirement 'std::{{.*}}is_scoped_enum<{{.*}}Unscoped>::value'}} \
+// expected-note@-1 {{'Unscoped' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is an unscoped enumeration}} \
+// expected-note@#se-std-unscoped {{'Unscoped' defined here}}
+
+static_assert(std::is_scoped_enum_v<Unscoped>);
+// expected-error-re@-1 {{static assertion failed due to requirement 'std::is_scoped_enum_v<{{.*}}Unscoped>'}} \
+// expected-note@-1 {{'scoped_enum_std::Unscoped' is not a scoped enumeration}} \
+// expected-note@-1 {{because it is an unscoped enumeration}} \
+// expected-note@#se-std-unscoped {{'Unscoped' defined here}}
+
+template <typename T>
+requires std::is_scoped_enum<T>::value void f_scoped(); // #se-cand1
+
+template <typename T>
+concept ScopedEnum = std::is_scoped_enum_v<T>; // #se-concept1
+
+template <ScopedEnum T> void g_scoped(); // #se-cand2
+
+void test() {
+  f_scoped<Unscoped>();
+  // expected-error@-1 {{no matching function for call to 'f_scoped'}} \
+  // expected-note-re@#se-cand1 {{candidate template ignored: constraints not satisfied [with T = {{.*}}Unscoped]}} \
+  // expected-note-re@#se-cand1 {{because '{{.*}}is_scoped_enum<{{.*}}Unscoped>::value' evaluated to false}} \
+  // expected-note@#se-cand1 {{'scoped_enum_std::Unscoped' is not a scoped enumeration}} \
+  // expected-note@#se-cand1 {{because it is an unscoped enumeration}} \
+  // expected-note@#se-std-unscoped {{'Unscoped' defined here}}
+
+  g_scoped<Unscoped>();
+  // expected-error@-1 {{no matching function for call to 'g_scoped'}} \
+  // expected-note-re@#se-cand2 {{candidate template ignored: constraints not satisfied [with T = {{.*}}Unscoped]}} \
+  // expected-note@#se-cand2 {{because 'scoped_enum_std::Unscoped' does not satisfy 'ScopedEnum'}} \
+  // expected-note-re@#se-concept1 {{because 'std::is_scoped_enum_v<{{.*}}Unscoped>' evaluated to false}} \
+  // expected-note@#se-concept1 {{'scoped_enum_std::Unscoped' is not a scoped enumeration}} \
+  // expected-note@#se-concept1 {{because it is an unscoped enumeration}} \
+  // expected-note@#se-std-unscoped {{'Unscoped' defined here}}
+}
+} // namespace scoped_enum_std
+
