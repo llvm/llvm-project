@@ -4763,6 +4763,7 @@ void NewCliOp::getAsmResultNames(OpAsmSetValueNameFn setNameFn) {
               else
                 return "fused";
             })
+            .Case([&](ReverseOp op) -> std::string { return "reversed"; })
             .Case([&](TileOp op) -> std::string {
               auto [generateesFirst, generateesCount] =
                   op.getGenerateesODSOperandIndexAndLength();
@@ -5334,6 +5335,43 @@ std::pair<unsigned, unsigned> FuseOp::getApplyeesODSOperandIndexAndLength() {
 }
 
 std::pair<unsigned, unsigned> FuseOp::getGenerateesODSOperandIndexAndLength() {
+  return getODSOperandIndexAndLength(odsIndex_generatees);
+}
+
+//===----------------------------------------------------------------------===//
+// ReverseOp
+//===----------------------------------------------------------------------===//
+
+static void printLoopTransformClis(OpAsmPrinter &p, ReverseOp op,
+                                   OperandRange generatees,
+                                   OperandRange applyees) {
+  if (!generatees.empty())
+    p << '(' << llvm::interleaved(generatees) << ')';
+
+  if (!applyees.empty())
+    p << " <- (" << llvm::interleaved(applyees) << ')';
+}
+
+LogicalResult ReverseOp::verify() {
+  if (getApplyees().size() != 1)
+    return emitOpError() << "must apply to exactly one loop";
+
+  if (getGeneratees().size() > 1)
+    return emitOpError() << "must generate at most one loop";
+
+  auto [create, gen, cons] = decodeCli(getApplyees().front());
+  if (!gen)
+    return emitOpError() << "applyee CLI has no generator";
+
+  return success();
+}
+
+std::pair<unsigned, unsigned> ReverseOp::getApplyeesODSOperandIndexAndLength() {
+  return getODSOperandIndexAndLength(odsIndex_applyees);
+}
+
+std::pair<unsigned, unsigned>
+ReverseOp::getGenerateesODSOperandIndexAndLength() {
   return getODSOperandIndexAndLength(odsIndex_generatees);
 }
 
