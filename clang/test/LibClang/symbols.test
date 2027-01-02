@@ -1,6 +1,8 @@
 # Check that there are no unversioned clang symbols in libclang.so
-RUN: llvm-nm -Dj --defined-only %libclang | grep -v -e '@@LLVM_[0-9]\+$' | not grep '^clang'
+RUN: llvm-nm -Dj --defined-only %libclang | FileCheck %s --check-prefix=UNVERSIONED
+UNVERSIONED-NOT: {{^clang[^@]*$}}
 
 # Check that there are no local clang_ symbols (ignoring symbols with .cold or
 # .localalias suffxies.)
-RUN: llvm-nm %libclang | not grep '[a-z] clang_[^.$]\+$'
+RUN: llvm-nm %libclang | FileCheck %s --check-prefix=LOCAL --allow-empty
+LOCAL-NOT: {{[a-z] clang_[^.$]+$}}
