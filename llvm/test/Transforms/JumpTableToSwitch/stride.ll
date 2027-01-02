@@ -40,6 +40,52 @@ define i32 @check_stride(i64 %index) {
   ret i32 %result
 }
 
+; Loading from the offsets that are not a multiple of 8 is UB, so they don't
+; need a case.
+define i32 @check_byte_stride(i64 %offset) {
+; CHECK-LABEL: define i32 @check_byte_stride(
+; CHECK-SAME: i64 [[OFFSET:%.*]]) {
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i8, ptr @func_array, i64 [[OFFSET]]
+; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
+; CHECK-NEXT:    switch i64 [[OFFSET]], label [[DEFAULT_SWITCH_CASE_UNREACHABLE:%.*]] [
+; CHECK-NEXT:      i64 0, label [[CALL_0:%.*]]
+; CHECK-NEXT:      i64 8, label [[CALL_8:%.*]]
+; CHECK-NEXT:    ], !prof [[PROF0]]
+; CHECK:       default.switch.case.unreachable:
+; CHECK-NEXT:    unreachable
+; CHECK:       call.0:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @func0()
+; CHECK-NEXT:    br label [[DOTTAIL:%.*]]
+; CHECK:       call.8:
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @func1()
+; CHECK-NEXT:    br label [[DOTTAIL]]
+; CHECK:       .tail:
+; CHECK-NEXT:    [[TMP3:%.*]] = phi i32 [ [[TMP1]], [[CALL_0]] ], [ [[TMP2]], [[CALL_8]] ]
+; CHECK-NEXT:    ret i32 [[TMP3]]
+;
+  %gep = getelementptr inbounds nuw i8, ptr @func_array, i64 %offset
+  %func_ptr = load ptr, ptr %gep, align 8
+  %result = call i32 %func_ptr()
+  ret i32 %result
+}
+
+; Same as above, but the load is not aligned. In this case the load is defined
+; when it doesn't read `func0` or `func1`, and those calls would probably be
+; UB. However we currently don't handle this case and just bail out.
+define i32 @check_byte_stride_underaligned(i64 %offset) {
+; CHECK-LABEL: define i32 @check_byte_stride_underaligned(
+; CHECK-SAME: i64 [[OFFSET:%.*]]) {
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i8, ptr @func_array, i64 [[OFFSET]]
+; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 1
+; CHECK-NEXT:    [[RESULT:%.*]] = call i32 [[FUNC_PTR]]()
+; CHECK-NEXT:    ret i32 [[RESULT]]
+;
+  %gep = getelementptr inbounds nuw i8, ptr @func_array, i64 %offset
+  %func_ptr = load ptr, ptr %gep, align 1
+  %result = call i32 %func_ptr()
+  ret i32 %result
+}
+
 ;.
 ; CHECK: [[PROF0]] = !{!"unknown", !"jump-table-to-switch"}
 ;.
