@@ -473,6 +473,8 @@ static bool preservesUniformity(unsigned Opcode) {
   case Instruction::FCmp:
   case Instruction::Select:
   case Instruction::ExtractValue:
+  case Instruction::BitInsert:
+  case Instruction::BitExtract:
   case VPInstruction::Not:
   case VPInstruction::Broadcast:
   case VPInstruction::MaskedCond:
