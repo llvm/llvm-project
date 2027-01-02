@@ -153,12 +153,16 @@ func.func @vector_load_i2_dynamic_indexing(%idx1: index, %idx2: index) -> vector
 
 // CHECK: #[[MAP:.+]] = affine_map<()[s0, s1] -> ((s0 * 3 + s1) floordiv 4)>
 // CHECK: #[[MAP1:.+]] = affine_map<()[s0, s1] -> ((s0 * 3 + s1) mod 4)>
+// CHECK: #[[MAP2:.+]] = affine_map<()[s0, s1] -> (((s0 * 3 + s1) mod 4 + 3) ceildiv 4)>
 // CHECK: func @vector_load_i2_dynamic_indexing(
 // CHECK-SAME: %[[ARG0:.+]]: index, %[[ARG1:.+]]: index) -> vector<3xi2>
 // CHECK: %[[ALLOC:.+]]= memref.alloc() : memref<3xi8>
 // CHECK: %[[LOADADDR1:.+]] = affine.apply #[[MAP]]()[%[[ARG0]], %[[ARG1]]]
 // CHECK: %[[LOADADDR2:.+]] = affine.apply #[[MAP1]]()[%[[ARG0]], %[[ARG1]]]
-// CHECK: %[[EMULATED_LOAD:.+]] = vector.load %alloc[%[[LOADADDR1]]] : memref<3xi8>, vector<2xi8>
+// CHECK: %[[MASK_SIZE:.+]] = affine.apply #[[MAP2]]()[%[[ARG0]], %[[ARG1]]]
+// CHECK: %[[MASK:.+]] = vector.create_mask %[[MASK_SIZE]] : vector<2xi1>
+// CHECK: %[[PASSTHRU:.+]] = arith.constant dense<0> : vector<2xi8>
+// CHECK: %[[EMULATED_LOAD:.+]] = vector.maskedload %alloc[%[[LOADADDR1]]], %[[MASK]], %[[PASSTHRU]] : memref<3xi8>, vector<2xi1>, vector<2xi8> into vector<2xi8>
 // CHECK: %[[BITCAST:.+]] = vector.bitcast %[[EMULATED_LOAD]] : vector<2xi8> to vector<8xi2>
 // CHECK: %[[ZERO:.+]] = arith.constant dense<0> : vector<3xi2>
 // CHECK: %[[EXTRACT:.+]] = vector.extract %[[BITCAST]][%[[LOADADDR2]]] : i2 from vector<8xi2>
@@ -181,12 +185,16 @@ func.func @vector_load_i2_dynamic_indexing_mixed(%idx: index) -> vector<3xi2> {
 
 // CHECK: #[[MAP:.+]] = affine_map<()[s0] -> ((s0 * 3 + 2) floordiv 4)>
 // CHECK: #[[MAP1:.+]] = affine_map<()[s0] -> (s0 * 3 - ((s0 * 3 + 2) floordiv 4) * 4 + 2)>
+// CHECK: #[[MAP2:.+]] = affine_map<()[s0] -> ((s0 * 3 - ((s0 * 3 + 2) floordiv 4) * 4 + 5) ceildiv 4)>
 // CHECK: func @vector_load_i2_dynamic_indexing_mixed(
 // CHECK-SAME: %[[ARG0:.+]]: index) -> vector<3xi2>
 // CHECK: %[[ALLOC:.+]]= memref.alloc() : memref<3xi8>
 // CHECK: %[[LOADADDR1:.+]] = affine.apply #[[MAP]]()[%[[ARG0]]]
 // CHECK: %[[LOADADDR2:.+]] = affine.apply #[[MAP1]]()[%[[ARG0]]]
-// CHECK: %[[EMULATED_LOAD:.+]] = vector.load %alloc[%[[LOADADDR1]]] : memref<3xi8>, vector<2xi8>
+// CHECK: %[[MASK_SIZE:.+]] = affine.apply #[[MAP2]]()[%[[ARG0]]]
+// CHECK: %[[MASK:.+]] = vector.create_mask %[[MASK_SIZE]] : vector<2xi1>
+// CHECK: %[[PASSTHRU:.+]] = arith.constant dense<0> : vector<2xi8>
+// CHECK: %[[EMULATED_LOAD:.+]] = vector.maskedload %alloc[%[[LOADADDR1]]], %[[MASK]], %[[PASSTHRU]] : memref<3xi8>, vector<2xi1>, vector<2xi8> into vector<2xi8>
 // CHECK: %[[BITCAST:.+]] = vector.bitcast %[[EMULATED_LOAD]] : vector<2xi8> to vector<8xi2>
 // CHECK: %[[ZERO:.+]] = arith.constant dense<0> : vector<3xi2>
 // CHECK: %[[EXTRACT:.+]] = vector.extract %[[BITCAST]][%[[LOADADDR2]]] : i2 from vector<8xi2>
@@ -196,6 +204,40 @@ func.func @vector_load_i2_dynamic_indexing_mixed(%idx: index) -> vector<3xi2> {
 // CHECK: %[[C2:.+]] = arith.constant 2 : index
 // CHECK: %[[OFFSET2:.+]] = arith.addi %1, %c2 : index
 // CHECK: %[[EXTRACT3:.+]] = vector.extract %[[BITCAST]][%[[OFFSET2]]] : i2 from vector<8xi2>
+
+// -----
+
+func.func @vector_load_i2_dynamic_indexing_near_end(%idx: index) -> vector<3xi2> {
+  %0 = memref.alloc() : memref<4xi2>
+  %1 = vector.load %0[%idx] : memref<4xi2>, vector<3xi2>
+  return %1 : vector<3xi2>
+}
+
+// CHECK: #[[MAP:.+]] = affine_map<()[s0] -> (s0 floordiv 4)>
+// CHECK: #[[MAP2:.+]] = affine_map<()[s0] -> ((s0 mod 4 + 3) ceildiv 4)>
+// CHECK: func @vector_load_i2_dynamic_indexing_near_end(
+// CHECK-SAME: %[[ARG0:.+]]: index) -> vector<3xi2>
+// CHECK: %[[ALLOC:.+]] = memref.alloc() : memref<1xi8>
+// CHECK: %[[LOADADDR1:.+]] = affine.apply #[[MAP]]()[%[[ARG0]]]
+// CHECK: %[[MASK_SIZE:.+]] = affine.apply #[[MAP2]]()[%[[ARG0]]]
+// CHECK: %[[MASK:.+]] = vector.create_mask %[[MASK_SIZE]] : vector<2xi1>
+// CHECK: %[[PASSTHRU:.+]] = arith.constant dense<0> : vector<2xi8>
+// CHECK: %[[LOAD:.+]] = vector.maskedload %[[ALLOC]][%[[LOADADDR1]]], %[[MASK]], %[[PASSTHRU]] : memref<1xi8>, vector<2xi1>, vector<2xi8> into vector<2xi8>
+// CHECK: vector.bitcast %[[LOAD]] : vector<2xi8> to vector<8xi2>
+
+// -----
+
+func.func @vector_load_i2_dynamic_indexing_no_mask(%idx: index) -> vector<5xi2> {
+  %0 = memref.alloc() : memref<8xi2>
+  %1 = vector.load %0[%idx] : memref<8xi2>, vector<5xi2>
+  return %1 : vector<5xi2>
+}
+
+// CHECK-LABEL: func @vector_load_i2_dynamic_indexing_no_mask(
+// CHECK-NOT: vector.create_mask
+// CHECK-NOT: vector.maskedload
+// CHECK: %[[LOAD:.+]] = vector.load %{{.+}}[%{{.+}}] : memref<2xi8>, vector<2xi8>
+// CHECK: vector.bitcast %[[LOAD]] : vector<2xi8> to vector<8xi2>
 
 // -----
 

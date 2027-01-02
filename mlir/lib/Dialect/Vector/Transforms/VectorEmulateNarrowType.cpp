@@ -373,23 +373,63 @@ static Value dynamicallyInsertSubVector(RewriterBase &rewriter, Location loc,
   return dest;
 }
 
+/// Returns the mask for reading `numContainerElems` container elements to
+/// emulate a read of `origElements` elements at `intraDataOffset`, or a null
+/// value if the read needs no mask.
+static Value
+createContainerReadMask(OpBuilder &rewriter, Location loc,
+                        std::optional<int64_t> foldedIntraVectorOffset,
+                        OpFoldResult intraDataOffset, int64_t origElements,
+                        int64_t emulatedPerContainerElem,
+                        int64_t numContainerElems) {
+  // A known intra offset gives the exact `numContainerElems`. With
+  // `origElements % emulatedPerContainerElem == 1`, even offset 0 needs all
+  // `numContainerElems` container elements. Either way, there is nothing to
+  // mask.
+  if (foldedIntraVectorOffset || origElements % emulatedPerContainerElem == 1)
+    return Value();
+  // `numContainerElems` covers the largest intra offset. Mask off the
+  // container elements that hold no original element, as they may be out of
+  // bounds.
+  AffineExpr s0;
+  bindSymbols(rewriter.getContext(), s0);
+  OpFoldResult numNeededElems = affine::makeComposedFoldedAffineApply(
+      rewriter, loc, (s0 + origElements).ceilDiv(emulatedPerContainerElem),
+      {intraDataOffset});
+  return vector::CreateMaskOp::create(
+      rewriter, loc, VectorType::get(numContainerElems, rewriter.getI1Type()),
+      {numNeededElems});
+}
+
 /// Emulate a vector load for `emulatedElemTy` using `containerElemTy`
 ///
 /// Specifically, use `containerElemTy` for loading a vector of
 /// `emulatedElemTy`. The load location is given by `base` and
 /// `linearizedIndices`, and the load size is given by
-/// `numEmulatedElementsToLoad`.
+/// `numEmulatedElementsToLoad`. If `mask` is set, only the container elements
+/// it enables are loaded.
 static VectorValue emulatedVectorLoad(OpBuilder &rewriter, Location loc,
                                       Value base,
                                       OpFoldResult linearizedIndices,
                                       int64_t numContainerElemsToLoad,
-                                      Type emulatedElemTy,
-                                      Type containerElemTy) {
+                                      Type emulatedElemTy, Type containerElemTy,
+                                      Value mask) {
   auto emulatedPerContainerElem = containerElemTy.getIntOrFloatBitWidth() /
                                   emulatedElemTy.getIntOrFloatBitWidth();
-  auto newLoad = vector::LoadOp::create(
-      rewriter, loc, VectorType::get(numContainerElemsToLoad, containerElemTy),
-      base, getValueOrCreateConstantIndexOp(rewriter, loc, linearizedIndices));
+  auto loadType = VectorType::get(numContainerElemsToLoad, containerElemTy);
+  Value index =
+      getValueOrCreateConstantIndexOp(rewriter, loc, linearizedIndices);
+  Value newLoad;
+  if (mask) {
+    // The caller never extracts the masked-off container elements, so the
+    // passthru value is never used.
+    Value passthru = arith::ConstantOp::create(rewriter, loc, loadType,
+                                               rewriter.getZeroAttr(loadType));
+    newLoad = vector::MaskedLoadOp::create(rewriter, loc, loadType, base, index,
+                                           mask, passthru);
+  } else {
+    newLoad = vector::LoadOp::create(rewriter, loc, loadType, base, index);
+  }
   return vector::BitCastOp::create(
       rewriter, loc,
       VectorType::get(numContainerElemsToLoad * emulatedPerContainerElem,
@@ -1078,9 +1118,13 @@ struct ConvertVectorLoad final : OpConversionPattern<vector::LoadOp> {
         foldedIntraVectorOffset.value_or(emulatedPerContainerElem - 1);
     auto numElements = llvm::divideCeil(maxintraDataOffset + origElements,
                                         emulatedPerContainerElem);
+
+    Value mask = createContainerReadMask(
+        rewriter, loc, foldedIntraVectorOffset, linearizedInfo.intraDataOffset,
+        origElements, emulatedPerContainerElem, numElements);
     Value result =
         emulatedVectorLoad(rewriter, loc, adaptor.getBase(), linearizedIndices,
-                           numElements, emulatedElemTy, containerElemTy);
+                           numElements, emulatedElemTy, containerElemTy, mask);
 
     if (!foldedIntraVectorOffset) {
       auto resultVector = arith::ConstantOp::create(
@@ -1383,22 +1427,11 @@ struct ConvertVectorTransferRead final
         newPadding);
 
     Value readResult = newRead.getResult();
-    // With `origElements % emulatedPerContainerElem == 1`, even offset 0 needs
-    // all `numElements` container elements, so there is nothing to mask.
-    if (!foldedIntraVectorOffset &&
-        origElements % emulatedPerContainerElem != 1) {
-      // `numElements` covers the largest intra offset. Mask off the container
-      // elements that hold no original element, as they may be out of bounds.
-      AffineExpr s0;
-      bindSymbols(rewriter.getContext(), s0);
-      OpFoldResult numNeededElems = affine::makeComposedFoldedAffineApply(
-          rewriter, loc, (s0 + origElements).ceilDiv(emulatedPerContainerElem),
-          {linearizedInfo.intraDataOffset});
-      Value mask = vector::CreateMaskOp::create(
-          rewriter, loc, VectorType::get(numElements, rewriter.getI1Type()),
-          {numNeededElems});
+    if (Value mask = createContainerReadMask(
+            rewriter, loc, foldedIntraVectorOffset,
+            linearizedInfo.intraDataOffset, origElements,
+            emulatedPerContainerElem, numElements))
       readResult = vector::maskOperation(rewriter, newRead, mask)->getResult(0);
-    }
 
     auto bitCast = vector::BitCastOp::create(
         rewriter, loc,
