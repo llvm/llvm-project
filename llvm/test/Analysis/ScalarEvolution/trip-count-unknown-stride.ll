@@ -79,6 +79,15 @@ define void @foo3(ptr nocapture %A, i32 %n, i32 %s) {
 ; CHECK-NEXT:  Loop %for.body: Unpredictable backedge-taken count.
 ; CHECK-NEXT:  Loop %for.body: Unpredictable constant max backedge-taken count.
 ; CHECK-NEXT:  Loop %for.body: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Predicated backedge-taken count is ((((-1 * (1 umin ((-1 * %s) + (%n smax %s))))<nuw><nsw> + (-1 * %s) + (%n smax %s)) /u (1 umax %s)) + (1 umin ((-1 * %s) + (%n smax %s))))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %s sgt) 0
+; CHECK-NEXT:  Loop %for.body: Predicated constant max backedge-taken count is i32 -1
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %s sgt) 0
+; CHECK-NEXT:  Loop %for.body: Predicated symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * %s) + (%n smax %s))))<nuw><nsw> + (-1 * %s) + (%n smax %s)) /u (1 umax %s)) + (1 umin ((-1 * %s) + (%n smax %s))))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %s sgt) 0
 ;
 entry:
   br label %for.body
@@ -510,6 +519,316 @@ for.body:
 
 for.end:
   ret i32 0
+}
+
+; The tests below mirror the ones above for greater-than comparisons, where
+; the IV is expected to decrease by an unknown stride.
+
+define void @foo1_sgt(ptr nocapture %A, i32 %n, i32 %s) mustprogress {
+; CHECK-LABEL: 'foo1_sgt'
+; CHECK-NEXT:  Determining loop execution counts for: @foo1_sgt
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %s)) + %s)))<nuw><nsw> + (-1 * (%n smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %s)) + %s)))<nuw><nsw> + (-1 * (%n smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  %cmp4 = icmp slt i32 %n, 0
+  br i1 %cmp4, label %for.body, label %for.end
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i32 %i.05, %s
+  %cmp = icmp sgt i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @foo2_sgt(ptr nocapture %A, i32 %n, i32 %s) mustprogress {
+; CHECK-LABEL: 'foo2_sgt'
+; CHECK-NEXT:  Determining loop execution counts for: @foo2_sgt
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %s)) + %s)))<nuw><nsw> + (-1 * (%n smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %s)) + %s)))<nuw><nsw> + (-1 * (%n smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i32 %i.05, %s
+  %cmp = icmp sgt i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @foo3_sgt(ptr nocapture %A, i32 %n, i32 %s) {
+; CHECK-LABEL: 'foo3_sgt'
+; CHECK-NEXT:  Determining loop execution counts for: @foo3_sgt
+; CHECK-NEXT:  Loop %for.body: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Predicated backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %s)) + %s)))<nuw><nsw> + (-1 * (%n smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %s)) + %s)))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: (-1 * %s) sgt) 0
+; CHECK-NEXT:  Loop %for.body: Predicated constant max backedge-taken count is i32 -1
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: (-1 * %s) sgt) 0
+; CHECK-NEXT:  Loop %for.body: Predicated symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %s)) + %s)))<nuw><nsw> + (-1 * (%n smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %s)) + %s)))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: (-1 * %s) sgt) 0
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i32 %i.05, %s
+  %cmp = icmp sgt i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @foo4_sgt(ptr nocapture %A, i32 %n, i32 %s) {
+; CHECK-LABEL: 'foo4_sgt'
+; CHECK-NEXT:  Determining loop execution counts for: @foo4_sgt
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %s)) + %s)))<nuw><nsw> + (-1 * (%n smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %s)) + %s)))<nuw><nsw> + (-1 * (%n smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i32 %i.05, %s
+  %cmp = icmp sgt i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end, !llvm.loop !8
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @foo5_sgt(ptr nocapture %A, i32 %n, i32 %s, i32 %start) mustprogress {
+; CHECK-LABEL: 'foo5_sgt'
+; CHECK-NEXT:  Determining loop execution counts for: @foo5_sgt
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %start)) + %start)))<nuw><nsw> + (-1 * (%n smin %start)) + %start) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %start)) + %start)))
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %start)) + %start)))<nuw><nsw> + (-1 * (%n smin %start)) + %start) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n smin %start)) + %start)))
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ %start, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i32 %i.05, %s
+  %cmp = icmp sgt i32 %i.05, %n
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @foo2_sge(ptr nocapture %A, i32 %n, i32 %s) mustprogress {
+; CHECK-LABEL: 'foo2_sge'
+; CHECK-NEXT:  Determining loop execution counts for: @foo2_sge
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is ((((-1 * (1 umin ((-1 * ((-1 + %n) smin %s)) + %s)))<nuw><nsw> + (-1 * ((-1 + %n) smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * ((-1 + %n) smin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * ((-1 + %n) smin %s)) + %s)))<nuw><nsw> + (-1 * ((-1 + %n) smin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * ((-1 + %n) smin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i32 %i.05, %s
+  %cmp = icmp sge i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @foo2_ugt(ptr nocapture %A, i32 %n, i32 %s) mustprogress {
+; CHECK-LABEL: 'foo2_ugt'
+; CHECK-NEXT:  Determining loop execution counts for: @foo2_ugt
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is ((((-1 * (1 umin ((-1 * (%n umin %s)) + %s)))<nuw><nsw> + (-1 * (%n umin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n umin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * (%n umin %s)) + %s)))<nuw><nsw> + (-1 * (%n umin %s)) + %s) /u (1 umax (-1 * %s))) + (1 umin ((-1 * (%n umin %s)) + %s)))
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nuw i32 %i.05, %s
+  %cmp = icmp ugt i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @foo2_ugt_nsw(ptr nocapture %A, i32 %n, i32 %s) mustprogress {
+; CHECK-LABEL: 'foo2_ugt_nsw'
+; CHECK-NEXT:  Determining loop execution counts for: @foo2_ugt_nsw
+; CHECK-NEXT:  Loop %for.body: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Unpredictable symbolic max backedge-taken count.
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i32 %i.05, %s
+  %cmp = icmp ugt i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @foo2_sgt_nuw(ptr nocapture %A, i32 %n, i32 %s) mustprogress {
+; CHECK-LABEL: 'foo2_sgt_nuw'
+; CHECK-NEXT:  Determining loop execution counts for: @foo2_sgt_nuw
+; CHECK-NEXT:  Loop %for.body: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Unpredictable symbolic max backedge-taken count.
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nuw i32 %i.05, %s
+  %cmp = icmp sgt i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @zero_stride_symbolic_sgt(ptr nocapture %A, i32 %n, i32 %zero) {
+; CHECK-LABEL: 'zero_stride_symbolic_sgt'
+; CHECK-NEXT:  Determining loop execution counts for: @zero_stride_symbolic_sgt
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %zero)) + %zero)))<nuw><nsw> + (-1 * (%n smin %zero)) + %zero) /u (1 umax (-1 * %zero))) + (1 umin ((-1 * (%n smin %zero)) + %zero)))
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %zero)) + %zero)))<nuw><nsw> + (-1 * (%n smin %zero)) + %zero) /u (1 umax (-1 * %zero))) + (1 umin ((-1 * (%n smin %zero)) + %zero)))
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i32 %i.05, %zero
+  %cmp = icmp sgt i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end, !llvm.loop !8
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @zero_stride_varying_rhs_sgt(ptr nocapture %A, ptr %n_p, i32 %zero) {
+; CHECK-LABEL: 'zero_stride_varying_rhs_sgt'
+; CHECK-NEXT:  Determining loop execution counts for: @zero_stride_varying_rhs_sgt
+; CHECK-NEXT:  Loop %for.body: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %for.body: Unpredictable symbolic max backedge-taken count.
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i32 [ %add, %for.body ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i32 %i.05, %zero
+  %n = load i32, ptr %n_p
+  %cmp = icmp sgt i32 %add, %n
+  br i1 %cmp, label %for.body, label %for.end, !llvm.loop !8
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
+}
+
+define void @sgt_int_min_stride(ptr nocapture %A, i8 %n, i8 %start) mustprogress {
+; CHECK-LABEL: 'sgt_int_min_stride'
+; CHECK-NEXT:  Determining loop execution counts for: @sgt_int_min_stride
+; CHECK-NEXT:  Loop %for.body: backedge-taken count is ((-1 + (-1 * ((-128 + %start)<nsw> smin %n)) + %start) /u -128)
+; CHECK-NEXT:  Loop %for.body: constant max backedge-taken count is i8 1
+; CHECK-NEXT:  Loop %for.body: symbolic max backedge-taken count is ((-1 + (-1 * ((-128 + %start)<nsw> smin %n)) + %start) /u -128)
+; CHECK-NEXT:  Loop %for.body: Trip multiple is 1
+;
+entry:
+  br label %for.body
+
+for.body:                                         ; preds = %entry, %for.body
+  %i.05 = phi i8 [ %add, %for.body ], [ %start, %entry ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i8 %i.05
+  %0 = load i32, ptr %arrayidx, align 4
+  %inc = add nsw i32 %0, 1
+  store i32 %inc, ptr %arrayidx, align 4
+  %add = add nsw i8 %i.05, -128
+  %cmp = icmp sgt i8 %add, %n
+  br i1 %cmp, label %for.body, label %for.end
+
+for.end:                                          ; preds = %for.body, %entry
+  ret void
 }
 
 declare void @llvm.assume(i1)

@@ -29,3 +29,32 @@ loop:
 exit:
   ret void
 }
+
+define void @variable_stride_no_mustprogress_sgt(i64 %n, i64 %stride) {
+; CHECK-LABEL: 'variable_stride_no_mustprogress_sgt'
+; CHECK-NEXT:  Determining loop execution counts for: @variable_stride_no_mustprogress_sgt
+; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Predicated backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %stride)) + %stride)))<nuw><nsw> + (-1 * (%n smin %stride)) + %stride) /u (1 umax (-1 * %stride))) + (1 umin ((-1 * (%n smin %stride)) + %stride)))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: (-1 * %stride) sgt) 0
+; CHECK-NEXT:  Loop %loop: Predicated constant max backedge-taken count is i64 -1
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: (-1 * %stride) sgt) 0
+; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is ((((-1 * (1 umin ((-1 * (%n smin %stride)) + %stride)))<nuw><nsw> + (-1 * (%n smin %stride)) + %stride) /u (1 umax (-1 * %stride))) + (1 umin ((-1 * (%n smin %stride)) + %stride)))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: (-1 * %stride) sgt) 0
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %iv.next = add nsw i64 %iv, %stride
+  %cmp = icmp sgt i64 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
