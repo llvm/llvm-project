@@ -4813,7 +4813,7 @@ public:
     LLVM_ABI SDValue CombineTo(SDNode *N, SDValue Res0, SDValue Res1,
                                bool AddTo = true);
 
-    LLVM_ABI bool recursivelyDeleteUnusedNodes(SDNode *N);
+    LLVM_ABI void recursivelyDeleteUnusedNodes(SDNode *N);
 
     LLVM_ABI void CommitTargetLoweringOpt(const TargetLoweringOpt &TLO);
   };
