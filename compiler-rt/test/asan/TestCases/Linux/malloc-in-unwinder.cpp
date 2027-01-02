@@ -4,14 +4,20 @@
 // twice to do so while holding a mutex. If the second malloc unwinds again, it
 // deadlocks on that mutex.
 
-// RUN: %clangxx_asan -O0 %s -o %t
+// RUN: %clangxx_asan -O0 %s -pthread -o %t
 // RUN: %env_asan_opts=fast_unwind_on_malloc=0 %run %t 2>&1 | FileCheck %s
+// RUN: %env_asan_opts=fast_unwind_on_malloc=0:verbosity=1 %run %t thread 2>&1 | FileCheck %s --check-prefixes=THREAD,CHECK
+
+// The AsanThread must be gone before Test runs.
+// THREAD: T1 exited
 
 // ARM EHABI has no __register_frame. Bionic's dl_iterate_phdr gives the
 // executable's path in dlpi_name, not an empty string.
 // UNSUPPORTED: android, target={{(arm|thumb).*}}
 
+#include <limits.h>
 #include <link.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,19 +45,47 @@ static int FindEhFrame(dl_phdr_info *info, size_t, void *data) {
   return 0;
 }
 
-int main() {
-  // Register the executable's own .eh_frame, so that the unwinder finds main
+static void Test() {
+  // Register the executable's own .eh_frame, so that the unwinder finds Test
   // in the registered object before it searches the loaded modules.
   const void *eh_frame = nullptr;
   dl_iterate_phdr(FindEhFrame, &eh_frame);
   if (!eh_frame) {
     fprintf(stderr, "no .eh_frame_hdr\n");
-    return 1;
+    exit(1);
   }
   __register_frame(eh_frame);
   void *volatile p = malloc(1);
   free(p);
   fprintf(stderr, "DONE\n");
   // CHECK: DONE
+}
+
+static pthread_key_t key;
+
+// ASan destroys the AsanThread in the last round of TSD destructors. Its key is
+// older than this one, so its destructor runs first in that round.
+static void Destructor(void *arg) {
+  size_t round = reinterpret_cast<size_t>(arg);
+  if (round < PTHREAD_DESTRUCTOR_ITERATIONS)
+    pthread_setspecific(key, reinterpret_cast<void *>(round + 1));
+  else
+    Test();
+}
+
+static void *Thread(void *) {
+  pthread_setspecific(key, reinterpret_cast<void *>(1));
+  return nullptr;
+}
+
+int main(int argc, char **argv) {
+  if (argc == 1) {
+    Test();
+    return 0;
+  }
+  pthread_key_create(&key, Destructor);
+  pthread_t t;
+  pthread_create(&t, nullptr, Thread, nullptr);
+  pthread_join(t, nullptr);
   return 0;
 }
