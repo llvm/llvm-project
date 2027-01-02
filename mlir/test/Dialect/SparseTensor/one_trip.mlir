@@ -1,4 +1,5 @@
 // RUN: mlir-opt %s --sparse-reinterpret-map -sparsification -cse | FileCheck %s
+// RUN: mlir-opt %s --linalg-fold-unit-extent-dims | FileCheck %s --check-prefix=FOLD
 
 #Dense = #sparse_tensor.encoding<{
   map = (d0, d1) -> (d0 : dense, d1 : dense)
@@ -11,6 +12,15 @@
   iterator_types = ["parallel", "parallel"],
   doc = "X(i,j) = X(i,j) * 2.0"
 }
+
+// FOLD-LABEL: func.func @sparse_scale(
+// FOLD-SAME:    %[[X:.*]]: [[TYPE:tensor<1x1xf32, #sparse[0-9]*>]]
+// FOLD:         %[[EMPTY:.*]] = tensor.empty() : [[TYPE]]
+// FOLD:         linalg.generic
+// FOLD-SAME:      ins(%[[X]] : [[TYPE]]) outs(%[[EMPTY]] : [[TYPE]])
+// FOLD:         ^bb0(%[[IN:.*]]: f32, %{{.*}}: f32):
+// FOLD:           arith.mulf %[[IN]],
+// FOLD:         } -> [[TYPE]]
 
 // CHECK-LABEL: func.func @sparse_scale(
 // CHECK-SAME:    %[[VAL_0:.*]]: tensor<1x1xf32, #sparse{{[0-9]*}}>)
