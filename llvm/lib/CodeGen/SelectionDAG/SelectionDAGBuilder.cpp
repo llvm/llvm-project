@@ -10325,9 +10325,17 @@ getRegistersForValue(SelectionDAG &DAG, const SDLoc &DL,
         // Exclude indirect inputs while they are unsupported because the code
         // to perform the load is missing and thus OpInfo.CallOperand still
         // refers to the input address rather than the pointed-to value.
-        if (OpInfo.Type == InlineAsm::isInput && !OpInfo.isIndirect)
-          OpInfo.CallOperand =
-              DAG.getNode(ISD::BITCAST, DL, RegVT, OpInfo.CallOperand);
+        if (OpInfo.Type == InlineAsm::isInput && !OpInfo.isIndirect) {
+          SDValue Op = OpInfo.CallOperand;
+          if (Op.getValueSizeInBits() != RegVT.getSizeInBits()) {
+            if (Op.getValueType().isInteger() &&
+                OpInfo.ConstraintVT.isInteger())
+              Op = DAG.getAnyExtOrTrunc(Op, DL, OpInfo.ConstraintVT);
+            else
+              return std::nullopt;
+          }
+          OpInfo.CallOperand = DAG.getNode(ISD::BITCAST, DL, RegVT, Op);
+        }
         OpInfo.ConstraintVT = RegVT;
         // If the operand is an FP value and we want it in integer registers,
         // use the corresponding integer type. This turns an f64 value into
