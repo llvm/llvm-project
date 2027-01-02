@@ -19630,8 +19630,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                 SrcTy, DemotedSrcTy, CCH, CostKind);
           }
         }
-        if (SrcTy->isIntOrIntVectorTy() && ScalarTy->isIntegerTy()) {
-          unsigned BWSz = DL->getTypeSizeInBits(ScalarTy);
+        if (SrcTy->isIntOrIntVectorTy() && ScalarTy->isIntOrIntVectorTy()) {
+          unsigned BWSz = ScalarTy->getScalarSizeInBits();
           unsigned SrcBWSz = DL->getTypeSizeInBits(SrcTy->getScalarType());
           if (BWSz <= SrcBWSz) {
             if (BWSz < SrcBWSz)
@@ -26280,21 +26280,21 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     }
     if (cast<VectorType>(Op1->getType())->getElementType() !=
         ScalarTy->getScalarType()) {
-      assert(ScalarTy->isIntegerTy() && "Expected item in MinBWs.");
+      assert(ScalarTy->isIntOrIntVectorTy() && "Expected item in MinBWs.");
       Op1 = Builder.CreateIntCast(
           Op1,
           getWidenedType(
-              ScalarTy,
+              ScalarTy->getScalarType(),
               cast<FixedVectorType>(Op1->getType())->getNumElements()),
           GetEntrySignedness(&OpTE1));
     }
     if (cast<VectorType>(Op2->getType())->getElementType() !=
         ScalarTy->getScalarType()) {
-      assert(ScalarTy->isIntegerTy() && "Expected item in MinBWs.");
+      assert(ScalarTy->isIntOrIntVectorTy() && "Expected item in MinBWs.");
       Op2 = Builder.CreateIntCast(
           Op2,
           getWidenedType(
-              ScalarTy,
+              ScalarTy->getScalarType(),
               cast<FixedVectorType>(Op2->getType())->getNumElements()),
           GetEntrySignedness(&OpTE2));
     }
@@ -28125,10 +28125,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
                   SrcIt->second.second);
             }
           }
-          if (LHS->getType()->isIntOrIntVectorTy() && ScalarTy->isIntegerTy()) {
+          if (LHS->getType()->isIntOrIntVectorTy() &&
+              ScalarTy->isIntOrIntVectorTy()) {
             unsigned SrcBWSz = DL->getTypeSizeInBits(
                 cast<VectorType>(LHS->getType())->getElementType());
-            unsigned BWSz = DL->getTypeSizeInBits(ScalarTy);
+            unsigned BWSz = ScalarTy->getScalarSizeInBits();
             if (BWSz <= SrcBWSz) {
               if (BWSz < SrcBWSz)
                 LHS = Builder.CreateIntCast(LHS, VecTy, It->second.first);
