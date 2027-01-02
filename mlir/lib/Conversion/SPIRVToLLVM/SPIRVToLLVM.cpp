@@ -3279,6 +3279,8 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            DirectConversionPattern<spirv::CLUAddSatOp, LLVM::UAddSat>,
            DirectConversionPattern<spirv::CLSSubSatOp, LLVM::SSubSat>,
            DirectConversionPattern<spirv::CLUSubSatOp, LLVM::USubSat>,
+           DirectConversionPattern<spirv::CLSMulHiOp, LLVM::SMulHOp>,
+           DirectConversionPattern<spirv::CLUMulHiOp, LLVM::UMulHOp>,
            CLMixPattern, CLSincosPattern, InverseSqrtPattern<spirv::CLRsqrtOp>,
            SAbsPattern<spirv::CLSAbsOp>,
            ClampPattern<spirv::CLFClampOp, LLVM::MinNumOp, LLVM::MaxNumOp>,

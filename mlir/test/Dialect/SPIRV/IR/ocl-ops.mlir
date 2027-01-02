@@ -668,6 +668,24 @@ func.func @addsubsatvec(%arg0: vector<3xi16>, %arg1: vector<3xi16>) {
 
 // -----
 
+func.func @mul_hi(%arg0: i32, %arg1: i32) {
+  // CHECK: spirv.CL.s_mul_hi {{%.*}}, {{%.*}} : i32
+  %0 = spirv.CL.s_mul_hi %arg0, %arg1 : i32
+  // CHECK: spirv.CL.u_mul_hi {{%.*}}, {{%.*}} : i32
+  %1 = spirv.CL.u_mul_hi %arg0, %arg1 : i32
+  return
+}
+
+func.func @mul_hi_vector(%arg0: vector<3xi16>, %arg1: vector<3xi16>) {
+  // CHECK: spirv.CL.s_mul_hi {{%.*}}, {{%.*}} : vector<3xi16>
+  %0 = spirv.CL.s_mul_hi %arg0, %arg1 : vector<3xi16>
+  // CHECK: spirv.CL.u_mul_hi {{%.*}}, {{%.*}} : vector<3xi16>
+  %1 = spirv.CL.u_mul_hi %arg0, %arg1 : vector<3xi16>
+  return
+}
+
+// -----
+
 func.func @addsat(%arg0 : f32, %arg1 : f32) -> () {
   // expected-error @+1 {{op operand #0 must be 8/16/32/64-bit integer or fixed-length vector of 8/16/32/64-bit integer values}}
   %0 = spirv.CL.s_add_sat %arg0, %arg1 : f32

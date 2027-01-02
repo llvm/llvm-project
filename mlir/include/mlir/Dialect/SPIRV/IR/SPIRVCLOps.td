@@ -1652,6 +1652,54 @@ def SPIRV_CLSMinOp : SPIRV_CLBinaryArithmeticOp<"s_min", 158, SPIRV_Integer, [Al
 
 // -----
 
+def SPIRV_CLSMulHiOp : SPIRV_CLBinaryArithmeticOp<"s_mul_hi", 160, SPIRV_Integer, [AlwaysSpeculatable]> {
+  let summary = "High half of the product of two signed integer operands";
+
+  let description = [{
+    Computes x * y and returns the high half of the product of x and y, where
+    x and y are treated as signed integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.s_mul_hi %0, %1 : i32
+    %3 = spirv.CL.s_mul_hi %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLUMulHiOp : SPIRV_CLBinaryArithmeticOp<"u_mul_hi", 203, SPIRV_Integer, [AlwaysSpeculatable]> {
+  let summary = "High half of the product of two unsigned integer operands";
+
+  let description = [{
+    Computes x * y and returns the high half of the product of x and y, where
+    x and y are treated as unsigned integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.u_mul_hi %0, %1 : i32
+    %3 = spirv.CL.u_mul_hi %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_CLSSubSatOp : SPIRV_CLBinaryArithmeticOp<"s_sub_sat", 162, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Saturating subtraction of two signed integer operands";
 
