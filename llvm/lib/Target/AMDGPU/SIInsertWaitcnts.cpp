@@ -2147,10 +2147,14 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
       assert(CT.has_value());
       unsigned OldCnt = static_cast<unsigned>(
           TII.getNamedOperand(II, AMDGPU::OpName::simm16)->getImm());
-      if (TrySimplify)
+      if (TrySimplify) {
+        // Preserve the original request for later visits through a backedge.
+        // A hard wait carries any requirement found on this visit.
         Wait.add(CT.value(), OldCnt);
-      else
-        RequiredWait.add(CT.value(), OldCnt);
+        DeferredErasures.insert(&II);
+        continue;
+      }
+      RequiredWait.add(CT.value(), OldCnt);
       // Keep the first wait of its kind, erase the rest.
       if (WaitInstrs[CT.value()] == nullptr) {
         WaitInstrs[CT.value()] = &II;
@@ -3699,8 +3703,13 @@ bool SIInsertWaitcnts::run() {
 
   // Keep iterating over the blocks in reverse post order, inserting and
   // updating s_waitcnt where needed, until a fix point is reached.
-  for (auto *MBB : ReversePostOrderTraversal<MachineFunction *>(&MF))
+  const bool OptimizeSoftXcnts = ST.hasWaitXcnt() && ST.isXNACKEnabled();
+  for (auto *MBB : ReversePostOrderTraversal<MachineFunction *>(&MF)) {
     BlockInfos.try_emplace(MBB);
+    // Remove locally redundant waits before any can be queued for erasure.
+    if (OptimizeSoftXcnts)
+      Modified |= removeRedundantSoftXcnts(*MBB);
+  }
 
   std::unique_ptr<WaitcntBrackets> Brackets;
   bool Repeat;
@@ -3731,8 +3740,6 @@ bool SIInsertWaitcnts::run() {
         }
       }
 
-      if (ST.hasWaitXcnt() && ST.isXNACKEnabled())
-        Modified |= removeRedundantSoftXcnts(*MBB);
       Modified |= insertWaitcntInBlock(MF, *MBB, *Brackets);
       BI.Dirty = false;
 
