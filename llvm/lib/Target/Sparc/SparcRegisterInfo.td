@@ -76,7 +76,7 @@ def CPSR : SparcCtrlReg<0, "csr">; // Co-processor state register.
 def CPQ  : SparcCtrlReg<0, "cq">;  // Co-processor queue.
 
 // Y register
-def Y : SparcCtrlReg<0, "y">, DwarfRegNum<[64]>;
+def Y : SparcCtrlReg<0, "y">;
 // Ancillary state registers (implementation defined)
 def ASR1 : SparcCtrlReg<1, "asr1">;
 let RegAltNameIndices = [RegNamesStateReg] in {
@@ -211,22 +211,22 @@ def F30 : Rf<30, "f30">, DwarfRegNum<[62]>;
 def F31 : Rf<31, "f31">, DwarfRegNum<[63]>;
 
 // Aliases of the F* registers used to hold 64-bit fp values (doubles)
-def D0  : Rd< 0, "f0",  [F0,   F1]>, DwarfRegNum<[72]>;
-def D1  : Rd< 2, "f2",  [F2,   F3]>, DwarfRegNum<[73]>;
-def D2  : Rd< 4, "f4",  [F4,   F5]>, DwarfRegNum<[74]>;
-def D3  : Rd< 6, "f6",  [F6,   F7]>, DwarfRegNum<[75]>;
-def D4  : Rd< 8, "f8",  [F8,   F9]>, DwarfRegNum<[76]>;
-def D5  : Rd<10, "f10", [F10, F11]>, DwarfRegNum<[77]>;
-def D6  : Rd<12, "f12", [F12, F13]>, DwarfRegNum<[78]>;
-def D7  : Rd<14, "f14", [F14, F15]>, DwarfRegNum<[79]>;
-def D8  : Rd<16, "f16", [F16, F17]>, DwarfRegNum<[80]>;
-def D9  : Rd<18, "f18", [F18, F19]>, DwarfRegNum<[81]>;
-def D10 : Rd<20, "f20", [F20, F21]>, DwarfRegNum<[82]>;
-def D11 : Rd<22, "f22", [F22, F23]>, DwarfRegNum<[83]>;
-def D12 : Rd<24, "f24", [F24, F25]>, DwarfRegNum<[84]>;
-def D13 : Rd<26, "f26", [F26, F27]>, DwarfRegNum<[85]>;
-def D14 : Rd<28, "f28", [F28, F29]>, DwarfRegNum<[86]>;
-def D15 : Rd<30, "f30", [F30, F31]>, DwarfRegNum<[87]>;
+def D0  : Rd< 0, "f0",  [F0,   F1]>;
+def D1  : Rd< 2, "f2",  [F2,   F3]>;
+def D2  : Rd< 4, "f4",  [F4,   F5]>;
+def D3  : Rd< 6, "f6",  [F6,   F7]>;
+def D4  : Rd< 8, "f8",  [F8,   F9]>;
+def D5  : Rd<10, "f10", [F10, F11]>;
+def D6  : Rd<12, "f12", [F12, F13]>;
+def D7  : Rd<14, "f14", [F14, F15]>;
+def D8  : Rd<16, "f16", [F16, F17]>;
+def D9  : Rd<18, "f18", [F18, F19]>;
+def D10 : Rd<20, "f20", [F20, F21]>;
+def D11 : Rd<22, "f22", [F22, F23]>;
+def D12 : Rd<24, "f24", [F24, F25]>;
+def D13 : Rd<26, "f26", [F26, F27]>;
+def D14 : Rd<28, "f28", [F28, F29]>;
+def D15 : Rd<30, "f30", [F30, F31]>;
 
 // Co-processor registers
 def C0  : Ri< 0, "c0">;
@@ -262,25 +262,25 @@ def C29 : Ri<29, "c29">;
 def C30 : Ri<30, "c30">;
 def C31 : Ri<31, "c31">;
 
-// Unaliased double precision floating point registers.
-// FIXME: Define DwarfRegNum for these registers.
+// Unaliased double precision floating point registers. DWARF numbers their
+// 32-bit halves, so each takes the number of its first half, as in GAS.
 let PositionOrder = 1 in {
-def D16 : SparcReg< 1, "f32">;
-def D17 : SparcReg< 3, "f34">;
-def D18 : SparcReg< 5, "f36">;
-def D19 : SparcReg< 7, "f38">;
-def D20 : SparcReg< 9, "f40">;
-def D21 : SparcReg<11, "f42">;
-def D22 : SparcReg<13, "f44">;
-def D23 : SparcReg<15, "f46">;
-def D24 : SparcReg<17, "f48">;
-def D25 : SparcReg<19, "f50">;
-def D26 : SparcReg<21, "f52">;
-def D27 : SparcReg<23, "f54">;
-def D28 : SparcReg<25, "f56">;
-def D29 : SparcReg<27, "f58">;
-def D30 : SparcReg<29, "f60">;
-def D31 : SparcReg<31, "f62">;
+def D16 : SparcReg< 1, "f32">, DwarfRegNum<[64]>;
+def D17 : SparcReg< 3, "f34">, DwarfRegNum<[66]>;
+def D18 : SparcReg< 5, "f36">, DwarfRegNum<[68]>;
+def D19 : SparcReg< 7, "f38">, DwarfRegNum<[70]>;
+def D20 : SparcReg< 9, "f40">, DwarfRegNum<[72]>;
+def D21 : SparcReg<11, "f42">, DwarfRegNum<[74]>;
+def D22 : SparcReg<13, "f44">, DwarfRegNum<[76]>;
+def D23 : SparcReg<15, "f46">, DwarfRegNum<[78]>;
+def D24 : SparcReg<17, "f48">, DwarfRegNum<[80]>;
+def D25 : SparcReg<19, "f50">, DwarfRegNum<[82]>;
+def D26 : SparcReg<21, "f52">, DwarfRegNum<[84]>;
+def D27 : SparcReg<23, "f54">, DwarfRegNum<[86]>;
+def D28 : SparcReg<25, "f56">, DwarfRegNum<[88]>;
+def D29 : SparcReg<27, "f58">, DwarfRegNum<[90]>;
+def D30 : SparcReg<29, "f60">, DwarfRegNum<[92]>;
+def D31 : SparcReg<31, "f62">, DwarfRegNum<[94]>;
 } // PositionOrder = 1
 
 // Aliases of the F* registers used to hold 128-bit for values (long doubles).

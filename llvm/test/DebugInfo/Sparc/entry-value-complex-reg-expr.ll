@@ -2,7 +2,7 @@
 ; RUN: llc -force-instr-ref-livedebugvalues=1 -debug-entry-values -filetype=asm -o - %s | FileCheck %s
 
 ; The q0 register does not have a DWARF register number, and is instead emitted
-; as a composite location description with two sub-registers. Previously we
+; as a composite location description with four sub-registers. Previously we
 ; emitted a single DW_OP_entry_value wrapping that whole composite location
 ; description, but that is not valid DWARF; DW_OP_entry_value operations can
 ; only hold DWARF expressions and register location descriptions.
@@ -28,15 +28,23 @@ target triple = "sparc64"
 ; CHECK: DEBUG_VALUE: foo:p <- [DW_OP_LLVM_entry_value 1] $q0
 
 ; ... but that no entry value location was emitted:
-; CHECK:      .half   8         ! Loc expr size
+; CHECK:      .half   16        ! Loc expr size
 ; CHECK-NEXT: .byte   144       ! sub-register DW_OP_regx
-; CHECK-NEXT: .byte   72        ! 72
+; CHECK-NEXT: .byte   32        ! 32
 ; CHECK-NEXT: .byte   147       ! DW_OP_piece
-; CHECK-NEXT: .byte   8         ! 8
+; CHECK-NEXT: .byte   4         ! 4
 ; CHECK-NEXT: .byte   144       ! sub-register DW_OP_regx
-; CHECK-NEXT: .byte   73        ! 73
+; CHECK-NEXT: .byte   33        ! 33
 ; CHECK-NEXT: .byte   147       ! DW_OP_piece
-; CHECK-NEXT: .byte   8         ! 8
+; CHECK-NEXT: .byte   4         ! 4
+; CHECK-NEXT: .byte   144       ! sub-register DW_OP_regx
+; CHECK-NEXT: .byte   34        ! 34
+; CHECK-NEXT: .byte   147       ! DW_OP_piece
+; CHECK-NEXT: .byte   4         ! 4
+; CHECK-NEXT: .byte   144       ! sub-register DW_OP_regx
+; CHECK-NEXT: .byte   35        ! 35
+; CHECK-NEXT: .byte   147       ! DW_OP_piece
+; CHECK-NEXT: .byte   4         ! 4
 ; CHECK-NEXT: .xword  0
 ; CHECK-NEXT: .xword  0
 
