@@ -367,11 +367,19 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
   FunctionCallee RegVar = M.getOrInsertFunction(
       IsHIP ? "__hipRegisterVar" : "__cudaRegisterVar", RegVarTy);
 
-  // Get the __cudaRegisterSurface function declaration.
+  // Get the __cudaRegisterManagedVar function declaration.
+  SmallVector<llvm::Type *, 8> RegisterManagedVarParams;
+  if (IsHIP)
+    RegisterManagedVarParams = {Int8PtrPtrTy,  Int8PtrTy,
+                                Int8PtrTy,     Int8PtrTy,
+                                getSizeTTy(M), Type::getInt32Ty(C)};
+  else
+    RegisterManagedVarParams = {Int8PtrPtrTy,        Int8PtrPtrTy,
+                                Int8PtrTy,           Int8PtrTy,
+                                Type::getInt32Ty(C), getSizeTTy(M),
+                                Type::getInt32Ty(C), Type::getInt32Ty(C)};
   FunctionType *RegManagedVarTy =
-      FunctionType::get(Type::getVoidTy(C),
-                        {Int8PtrPtrTy, Int8PtrTy, Int8PtrTy, Int8PtrTy,
-                         getSizeTTy(M), Type::getInt32Ty(C)},
+      FunctionType::get(Type::getVoidTy(C), RegisterManagedVarParams,
                         /*isVarArg=*/false);
   FunctionCallee RegManagedVar = M.getOrInsertFunction(
       IsHIP ? "__hipRegisterManagedVar" : "__cudaRegisterManagedVar",
@@ -412,6 +420,8 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
   auto *SwManagedBB = BasicBlock::Create(C, "sw.managed", RegGlobalsFn);
   auto *SwSurfaceBB = BasicBlock::Create(C, "sw.surface", RegGlobalsFn);
   auto *SwTextureBB = BasicBlock::Create(C, "sw.texture", RegGlobalsFn);
+  auto *SwHandleBB =
+      IsHIP ? nullptr : BasicBlock::Create(C, "sw.handle", RegGlobalsFn);
   auto *IfEndBB = BasicBlock::Create(C, "if.end", RegGlobalsFn);
   auto *ExitBB = BasicBlock::Create(C, "while.end", RegGlobalsFn);
 
@@ -509,8 +519,13 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
 
   // Create managed variable registration code.
   Builder.SetInsertPoint(SwManagedBB);
-  Builder.CreateCall(RegManagedVar, {RegGlobalsFn->arg_begin(), AuxAddr, Addr,
-                                     Name, Size, Data});
+  if (IsHIP)
+    Builder.CreateCall(RegManagedVar, {RegGlobalsFn->arg_begin(), AuxAddr, Addr,
+                                       Name, Size, Data});
+  else
+    Builder.CreateCall(RegManagedVar,
+                       {RegGlobalsFn->arg_begin(), AuxAddr, Name, Name, Extern,
+                        Size, Const, ConstantInt::get(Type::getInt32Ty(C), 0)});
   Builder.CreateBr(IfEndBB);
   Switch->addCase(Builder.getInt32(llvm::offloading::OffloadGlobalManagedEntry),
                   SwManagedBB);
@@ -531,6 +546,18 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
   Builder.CreateBr(IfEndBB);
   Switch->addCase(Builder.getInt32(llvm::offloading::OffloadGlobalTextureEntry),
                   SwTextureBB);
+
+  if (SwHandleBB) {
+    // Populate a per-TU fatbin handle slot (used by CUDA lazy managed init).
+    Builder.SetInsertPoint(SwHandleBB);
+    Builder.CreateAlignedStore(
+        RegGlobalsFn->arg_begin(), Addr,
+        Align(M.getDataLayout().getPointerTypeSize(Int8PtrTy)));
+    Builder.CreateBr(IfEndBB);
+    Switch->addCase(
+        Builder.getInt32(llvm::offloading::OffloadGlobalHandleEntry),
+        SwHandleBB);
+  }
 
   Builder.SetInsertPoint(IfEndBB);
   auto *NewEntry = Builder.CreateInBoundsGEP(

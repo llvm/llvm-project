@@ -2,6 +2,10 @@
 // RUN: %clang_cc1 -fsyntax-only -fcuda-is-device -verify -x hip %s
 // RUN: %clang_cc1 -fsyntax-only -fgpu-rdc -verify -x hip %s
 // RUN: %clang_cc1 -fsyntax-only -fgpu-rdc -fcuda-is-device -verify -x hip %s
+// RUN: %clang_cc1 -fsyntax-only -verify -x cuda %s
+// RUN: %clang_cc1 -fsyntax-only -fcuda-is-device -verify -x cuda %s
+// RUN: %clang_cc1 -fsyntax-only -fgpu-rdc -verify -x cuda %s
+// RUN: %clang_cc1 -fsyntax-only -fgpu-rdc -fcuda-is-device -verify -x cuda %s
 
 #include "Inputs/cuda.h"
 

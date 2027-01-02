@@ -1,5 +1,7 @@
 // RUN: %clang_cc1 -ast-dump -x hip %s | FileCheck %s
 // RUN: %clang_cc1 -ast-dump -fcuda-is-device -x hip %s | FileCheck %s
+// RUN: %clang_cc1 -ast-dump -x cuda %s | FileCheck %s
+// RUN: %clang_cc1 -ast-dump -fcuda-is-device -x cuda %s | FileCheck %s
 
 #include "Inputs/cuda.h"
 

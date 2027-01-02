@@ -61,6 +61,8 @@ enum OffloadEntryKindFlag : uint32_t {
   OffloadGlobalSurfaceEntry = 0x2,
   /// Mark the entry as a texture variable.
   OffloadGlobalTextureEntry = 0x3,
+  /// Mark the entry as a per-TU binary handle slot populated at startup.
+  OffloadGlobalHandleEntry = 0x4,
   /// Mark the entry as being extern.
   OffloadGlobalExtern = 0x1 << 3,
   /// Mark the entry as being constant.

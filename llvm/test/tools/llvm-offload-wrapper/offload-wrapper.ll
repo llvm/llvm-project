@@ -121,6 +121,18 @@
 ; CUDA-NEXT:   ret void
 ; CUDA-NEXT: }
 
+;      CUDA: define internal void @.cuda.globals_reg(ptr %0) section ".text.startup" {
+;      CUDA:   switch i32 %type, label %if.end [
+; CUDA-NEXT:     i32 0, label %sw.global
+; CUDA-NEXT:     i32 1, label %sw.managed
+; CUDA-NEXT:     i32 2, label %sw.surface
+; CUDA-NEXT:     i32 3, label %sw.texture
+; CUDA-NEXT:     i32 4, label %sw.handle
+; CUDA-NEXT:   ]
+;      CUDA: sw.handle:
+; CUDA-NEXT:   store ptr %0, ptr %addr, align 8
+; CUDA-NEXT:   br label %if.end
+
 ; RUN: llvm-offload-wrapper --triple=x86_64-unknown-linux-gnu -kind=sycl %s -o %t.bc
 ; RUN: llvm-dis %t.bc -o - | FileCheck %s --check-prefix=SYCL
 

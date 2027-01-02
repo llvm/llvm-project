@@ -146,6 +146,7 @@
 // CUDA-NEXT:     i32 1, label %sw.managed
 // CUDA-NEXT:     i32 2, label %sw.surface
 // CUDA-NEXT:     i32 3, label %sw.texture
+// CUDA-NEXT:     i32 4, label %sw.handle
 // CUDA-NEXT:   ]
 //
 //      CUDA: sw.global:
@@ -153,13 +154,17 @@
 // CUDA-NEXT:   br label %if.end
 //
 //      CUDA: sw.managed:
-// CUDA-NEXT:   call void @__cudaRegisterManagedVar(ptr %0, ptr %aux_addr, ptr %addr, ptr %name, i64 %size, i32 %9)
+// CUDA-NEXT:   call void @__cudaRegisterManagedVar(ptr %0, ptr %aux_addr, ptr %name, ptr %name, i32 %extern, i64 %size, i32 %constant, i32 0)
 // CUDA-NEXT:   br label %if.end
 //
 //      CUDA: sw.surface:
 // CUDA-NEXT:   br label %if.end
 //
 //      CUDA: sw.texture:
+// CUDA-NEXT:   br label %if.end
+//
+//      CUDA: sw.handle:
+// CUDA-NEXT:   store ptr %0, ptr %addr, align 8
 // CUDA-NEXT:   br label %if.end
 //
 //      CUDA: if.end:
