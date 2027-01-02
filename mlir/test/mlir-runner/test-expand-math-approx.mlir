@@ -682,7 +682,89 @@ func.func @sinh_8xf32(%a : vector<8xf32>) {
   return
 }
 
+func.func @sinh_edges_f16(%x : vector<4xf16>) {
+  %y = math.sinh %x : vector<4xf16>
+  %bits = arith.bitcast %y : vector<4xf16> to vector<4xi16>
+  %wide = arith.extsi %bits : vector<4xi16> to vector<4xi32>
+  vector.print %wide : vector<4xi32>
+  return
+}
+
+func.func @sinh_edges_f32(%x : vector<4xf32>) {
+  %y = math.sinh %x : vector<4xf32>
+  %bits = arith.bitcast %y : vector<4xf32> to vector<4xi32>
+  vector.print %bits : vector<4xi32>
+  vector.print %y : vector<4xf32>
+  return
+}
+
+func.func @sinh_edges_f64(%x : vector<4xf64>) {
+  %y = math.sinh %x : vector<4xf64>
+  %bits = arith.bitcast %y : vector<4xf64> to vector<4xi64>
+  vector.print %bits : vector<4xi64>
+  vector.print %y : vector<4xf64>
+  return
+}
+
+// The odd and even terms partially cancel here. Check the distance
+// from the correctly rounded reference in units of the last place.
+func.func @sinh_ulp_f32(%x : vector<4xf32>) {
+  %y = math.sinh %x : vector<4xf32>
+  %bits = arith.bitcast %y : vector<4xf32> to vector<4xi32>
+  %ref = arith.constant dense<[1052298021, 1052073286, -1095185627, -1095410362]> : vector<4xi32>
+  %diff = arith.subi %bits, %ref : vector<4xi32>
+  %two = arith.constant dense<2> : vector<4xi32>
+  %four = arith.constant dense<4> : vector<4xi32>
+  %biased = arith.addi %diff, %two : vector<4xi32>
+  %ok = arith.cmpi ule, %biased, %four : vector<4xi32>
+  %all = vector.reduction <and>, %ok : vector<4xi1> into i1
+  vector.print %all : i1
+  return
+}
+
+// The odd and even terms partially cancel here. Check the distance
+// from the correctly rounded reference in units of the last place.
+func.func @sinh_ulp_f64(%x : vector<4xf64>) {
+  %y = math.sinh %x : vector<4xf64>
+  %bits = arith.bitcast %y : vector<4xf64> to vector<4xi64>
+  %ref = arith.constant dense<[4601582223071735567, 4600302453055855749, -4621789813783040241, -4623069583798920059]> : vector<4xi64>
+  %diff = arith.subi %bits, %ref : vector<4xi64>
+  %two = arith.constant dense<2> : vector<4xi64>
+  %four = arith.constant dense<4> : vector<4xi64>
+  %biased = arith.addi %diff, %two : vector<4xi64>
+  %ok = arith.cmpi ule, %biased, %four : vector<4xi64>
+  %all = vector.reduction <and>, %ok : vector<4xi1> into i1
+  vector.print %all : i1
+  return
+}
+
 func.func @sinh() {
+  // Adjacent f16 inputs straddling the sinh overflow threshold.
+  // CHECK: ( 0, -32768, 31739, 31744 )
+  %edges16 = arith.constant dense<[0.0, -0.0, 0x49E4, 0x49E5]> : vector<4xf16>
+  call @sinh_edges_f16(%edges16) : (vector<4xf16>) -> ()
+  // CHECK: {{^1$}}
+  %cancel32 = arith.constant dense<[0x3eb4fff8, 0x3eb1c55b, 0xbeb4fff8, 0xbeb1c55b]> : vector<4xf32>
+  call @sinh_ulp_f32(%cancel32) : (vector<4xf32>) -> ()
+  // CHECK: {{^1$}}
+  %cancel64 = arith.constant dense<[0x3fdb457387463d5e, 0x3fd70e37827b4894, 0xbfdb457387463d5e, 0xbfd70e37827b4894]> : vector<4xf64>
+  call @sinh_ulp_f64(%cancel64) : (vector<4xf64>) -> ()
+  // CHECK: ( 0, -2147483648,
+  // CHECK-NEXT: 2.24481e+38, -2.24481e+38 )
+  %edges32 = arith.constant dense<[0.0, -0.0, 89.0, -89.0]> : vector<4xf32>
+  call @sinh_edges_f32(%edges32) : (vector<4xf32>) -> ()
+  // CHECK: ( 1e-20, -1e-20, 0.252612, -0.252612 )
+  %tiny32 = arith.constant dense<[1.0e-20, -1.0e-20, 0.25, -0.25]> : vector<4xf32>
+  call @sinh_edges_f32(%tiny32) : (vector<4xf32>) -> ()
+
+  // CHECK: ( 0, -9223372036854775808,
+  // CHECK-NEXT: 1.117e+308, -1.117e+308 )
+  %edges64 = arith.constant dense<[0.0, -0.0, 710.0, -710.0]> : vector<4xf64>
+  call @sinh_edges_f64(%edges64) : (vector<4xf64>) -> ()
+  // CHECK: ( 1e-20, -1e-20, 0.252612, -0.252612 )
+  %tiny64 = arith.constant dense<[1.0e-20, -1.0e-20, 0.25, -0.25]> : vector<4xf64>
+  call @sinh_edges_f64(%tiny64) : (vector<4xf64>) -> ()
+
   // CHECK: 1.60192
   %f0 = arith.constant 1.25 : f32
   call @sinh_f32(%f0) : (f32) -> ()
@@ -862,7 +944,39 @@ func.func @atanh_3xf32(%a : vector<3xf32>) {
   return
 }
 
+func.func @atanh_edges_f32(%x : vector<4xf32>) {
+  %y = math.atanh %x : vector<4xf32>
+  %bits = arith.bitcast %y : vector<4xf32> to vector<4xi32>
+  vector.print %bits : vector<4xi32>
+  vector.print %y : vector<4xf32>
+  return
+}
+
+func.func @atanh_edges_f64(%x : vector<4xf64>) {
+  %y = math.atanh %x : vector<4xf64>
+  %bits = arith.bitcast %y : vector<4xf64> to vector<4xi64>
+  vector.print %bits : vector<4xi64>
+  vector.print %y : vector<4xf64>
+  return
+}
+
 func.func @atanh() {
+  // CHECK: ( 0, -2147483648,
+  // CHECK-NEXT: 0.549306, -0.549306 )
+  %edges32 = arith.constant dense<[0.0, -0.0, 0.5, -0.5]> : vector<4xf32>
+  call @atanh_edges_f32(%edges32) : (vector<4xf32>) -> ()
+  // CHECK: ( 1e-20, -1e-20, 8.66434, -8.66434 )
+  %tiny32 = arith.constant dense<[1.0e-20, -1.0e-20, 0x3F7FFFFF, 0xBF7FFFFF]> : vector<4xf32>
+  call @atanh_edges_f32(%tiny32) : (vector<4xf32>) -> ()
+
+  // CHECK: ( 0, -9223372036854775808,
+  // CHECK-NEXT: 0.549306, -0.549306 )
+  %edges64 = arith.constant dense<[0.0, -0.0, 0.5, -0.5]> : vector<4xf64>
+  call @atanh_edges_f64(%edges64) : (vector<4xf64>) -> ()
+  // CHECK: ( 1e-20, -1e-20, 18.715, -18.715 )
+  %tiny64 = arith.constant dense<[1.0e-20, -1.0e-20, 0x3FEFFFFFFFFFFFFF, 0xBFEFFFFFFFFFFFFF]> : vector<4xf64>
+  call @atanh_edges_f64(%tiny64) : (vector<4xf64>) -> ()
+
   // CHECK: 0
   %zero = arith.constant 0.0 : f32
   call @atanh_f32(%zero) : (f32) -> ()

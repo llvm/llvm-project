@@ -956,15 +956,30 @@ func.func @clampf_vector_op(%arg: vector<3x4xf32>, %min: vector<3x4xf32>, %max: 
 
 // -----
 
+// CHECK-LABEL: func.func @sinh_half
+// CHECK: arith.extf %{{.*}} : f16 to f32
+// CHECK: math.copysign
+// CHECK: arith.truncf %{{.*}} : f32 to f16
+func.func @sinh_half(%x: f16) -> f16 {
+  %r = math.sinh %x : f16
+  return %r : f16
+}
+
+// -----
+
 // CHECK-LABEL:    func.func @non_static_shape_sinh_op
 // CHECK-SAME:     (%[[ARG:.*]]: tensor<?xf32>)
 // CHECK-SAME:     -> tensor<?xf32>
-// CHECK-DAG:       math.exp %[[ARG]] : tensor<?xf32>
-// CHECK-DAG:       arith.negf %[[ARG]] : tensor<?xf32>
-// CHECK-DAG:       arith.constant 5.000000e-01 : f32
-// CHECK-DAG:       tensor.dim %[[ARG]]
-// CHECK:           tensor.splat %{{.*}}[%{{.*}}] : tensor<?xf32>
-// CHECK:           return %{{.*}} : tensor<?xf32>
+// CHECK:           %[[ABS:.+]] = math.absf %[[ARG]] : tensor<?xf32>
+// CHECK:           tensor.dim %[[ARG]]
+// CHECK:           %[[SCALE:.+]] = arith.mulf %[[ABS]],
+// CHECK:           %[[BIASED:.+]] = arith.addf %[[SCALE]],
+// CHECK:           %[[BOUND:.+]] = arith.minnumf %[[BIASED]],
+// CHECK-DAG:       arith.bitcast %[[BOUND]] : tensor<?xf32> to tensor<?xi32>
+// CHECK-DAG:       arith.subf %[[BOUND]],
+// CHECK:           arith.shli
+// CHECK:           arith.bitcast
+// CHECK:           math.copysign %{{.*}}, %[[ARG]] : tensor<?xf32>
 
 func.func @non_static_shape_sinh_op(%arg: tensor<?xf32>) -> tensor<?xf32>{
   %a = math.sinh %arg : tensor<?xf32>
@@ -1111,8 +1126,19 @@ func.func @unranked_acosh_op(%arg: tensor<*xf32>) -> tensor<*xf32>{
 // CHECK-DAG:       arith.constant 5.000000e-01 : f32
 // CHECK-DAG:       tensor.dim %[[ARG]]
 // CHECK:           tensor.splat %{{.*}}[%{{.*}}] : tensor<?xf32>
-// CHECK:           math.log %{{.*}} : tensor<?xf32>
-// CHECK:           return %{{.*}} : tensor<?xf32>
+// CHECK:           math.absf %[[ARG]] : tensor<?xf32>
+// CHECK:           %[[Z:.+]] = arith.divf
+// CHECK:           %[[U:.+]] = arith.addf %{{.*}}, %[[Z]]
+// CHECK:           %[[SMALL:.+]] = arith.minnumf %[[Z]],
+// CHECK:           %[[SUM:.+]] = arith.minnumf %[[U]],
+// CHECK:           %[[HI:.+]] = arith.subf %[[SUM]],
+// CHECK:           %[[RES:.+]] = arith.subf %[[SMALL]], %[[HI]]
+// CHECK-NOT:       arith.divf
+// CHECK:           %[[SIGNED_HALF:.+]] = math.copysign %{{.*}}, %[[ARG]] : tensor<?xf32>
+// CHECK:           %[[LOW:.+]] = arith.mulf %[[RES]], %[[SIGNED_HALF]]
+// CHECK:           %[[LOG:.+]] = math.log %[[U]] : tensor<?xf32>
+// CHECK:           %[[HIGH:.+]] = arith.mulf %[[LOG]], %[[SIGNED_HALF]]
+// CHECK:           arith.addf %[[HIGH]], %[[LOW]]
 
 func.func @non_static_shape_atanh_op(%arg: tensor<?xf32>) -> tensor<?xf32>{
   %a = math.atanh %arg : tensor<?xf32>

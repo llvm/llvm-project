@@ -105,7 +105,7 @@ static Value createTruncatedFPValue(Value operand, ImplicitLocOpBuilder &b) {
   return math::CopySignOp::create(b, fpFixedConvert, operand);
 }
 
-// sinhf(float x) -> (exp(x) - exp(-x)) / 2
+// Evaluate sinh on the magnitude and restore the sign, including for -0.
 static LogicalResult convertSinhOp(math::SinhOp op, PatternRewriter &rewriter) {
   ImplicitLocOpBuilder b(op->getLoc(), rewriter);
   Value operand = op.getOperand();
@@ -114,13 +114,170 @@ static LogicalResult convertSinhOp(math::SinhOp op, PatternRewriter &rewriter) {
   if (isUnrankedShaped(opType))
     return failure();
 
-  Value exp = math::ExpOp::create(b, operand);
-  Value neg = arith::NegFOp::create(b, operand);
-  Value nexp = math::ExpOp::create(b, neg);
-  Value sub = arith::SubFOp::create(b, exp, nexp);
-  Value half = createFloatConst(op->getLoc(), opType, 0.5, rewriter, operand);
-  Value res = arith::MulFOp::create(b, sub, half);
-  rewriter.replaceOp(op, res);
+  // Evaluate in f32 to avoid accumulation of rounding errors in f16.
+  Type resultType = opType;
+  bool isHalf = getElementTypeOrSelf(opType).isF16();
+  if (isHalf) {
+    Type wideType = b.getF32Type();
+    if (auto shaped = dyn_cast<ShapedType>(opType))
+      wideType = shaped.clone(wideType);
+    operand =
+        arith::ExtFOp::create(b, wideType, operand, arith::FastMathFlagsAttr{});
+    opType = wideType;
+  }
+
+  auto constant = [&](double c) {
+    return createFloatConst(op.getLoc(), opType, c, rewriter, operand);
+  };
+  Value x = math::AbsFOp::create(b, operand);
+  auto element = cast<FloatType>(getElementTypeOrSelf(opType));
+  if (element.isF32() || element.isF64()) {
+    bool single = element.isF32();
+    Type intType = b.getIntegerType(element.getWidth());
+    if (auto shaped = dyn_cast<ShapedType>(opType))
+      intType = shaped.clone(intType);
+    auto integer = [&](int64_t n) {
+      return createIntConst(op.getLoc(), intType, n, rewriter, operand);
+    };
+    auto mul = [&](Value a, Value c) -> Value {
+      return arith::MulFOp::create(b, a, c);
+    };
+    auto madd = [&](Value a, Value c, Value d) -> Value {
+      auto flags = arith::FastMathFlags::contract;
+      Value ac = arith::MulFOp::create(b, a, c, flags);
+      return arith::AddFOp::create(b, ac, d, flags);
+    };
+
+    // With spacing one, the rounded sum encodes k in its low bits.
+    // Include the exponent of 0.5 so shifting gives 2^(k-1) directly.
+    int bias = single ? 126 : 1022;
+    double offset = (single ? 0x1.8p23 : 0x1.8p52) + bias;
+    Value magic = constant(offset);
+    Value scaled = madd(x, constant(1.4426950408889634), magic);
+    int maxK = isHalf ? 17 : (single ? 128 : 1024);
+    Value limit = constant(offset + maxK);
+    Value bounded = arith::MinNumFOp::create(b, scaled, limit);
+    Value biasedK = arith::BitcastOp::create(b, intType, bounded);
+    Value kf = arith::SubFOp::create(b, bounded, magic);
+    Value r;
+    if (isHalf) {
+      // The f16 overflow threshold is near 17 ln(2). For k <= 17,
+      // a single f32 constant suffices for the reduced argument.
+      r = madd(kf, constant(-0.6931471805599453), x);
+    } else {
+      // Split ln(2) so k * hi is exact without contraction.
+      Value hi = constant(single ? -0.69140625 : -0.6931471803691238);
+      Value lo =
+          constant(single ? -0.0017409305599453094 : -1.9082149292705877e-10);
+      r = madd(kf, lo, madd(kf, hi, x));
+    }
+    Value z = mul(r, r);
+
+    // Remez polynomials for (sinh(r)-r)/r^3 and (cosh(r)-1)/r^2
+    // in z = r^2 on [0, 0.694^2], with the leading cosh coefficient
+    // rounded to 1/2 for a cheaper immediate.
+    constexpr double s32[] = {0.16666667637282373, 0.008332971117244967,
+                              0.00020041415769497798};
+    constexpr double c32[] = {0.5, 0.04166340143166229, 0.0014069232351461253};
+    constexpr double s64[] = {0.16666666666666666,    0.008333333333334034,
+                              0.00019841269839572577, 2.7557320726928637e-06,
+                              2.505150694590375e-08,  1.6169914150429687e-10};
+    constexpr double c64[] = {0.5,
+                              0.04166666666667719,
+                              0.0013888888886341097,
+                              2.4801589557556903e-05,
+                              2.7556416516174023e-07,
+                              2.104313779074847e-09};
+    auto eval = [&](const double *p) {
+      auto pair = [&](unsigned i) {
+        return madd(z, constant(p[i + 1]), constant(p[i]));
+      };
+      if (isHalf)
+        return pair(0);
+      if (single && !isa<VectorType>(opType))
+        return madd(z, pair(1), constant(p[0]));
+      Value z2 = mul(z, z);
+      Value high = single ? constant(p[2]) : madd(z2, pair(4), pair(2));
+      return madd(z2, high, pair(0));
+    };
+    Value odd = eval(single ? s32 : s64);
+    Value cm1OverZ = eval(single ? c32 : c64);
+
+    // Reconstruct with a = 2^(k-1) and b = 2^(-k-1). Once b falls
+    // below the normal range it cannot affect a +/- b. Masking the
+    // exponent maps the two negative values to 1 and 0.5, respectively,
+    // which are also too small to affect either sum at these exponents.
+    Value shift = integer(single ? 23 : 52);
+    auto power = [&](Value exponent) {
+      Value bits = arith::ShLIOp::create(b, exponent, shift);
+      return arith::BitcastOp::create(b, opType, bits);
+    };
+    Value pos = power(biasedK);
+    Value negExp = arith::SubIOp::create(b, integer(2 * bias), biasedK);
+    if (!isHalf)
+      negExp = arith::AndIOp::create(b, negExp, integer(single ? 127 : 1023));
+    Value neg = power(negExp);
+    Value a = arith::SubFOp::create(b, pos, neg);
+    Value c = arith::AddFOp::create(b, pos, neg);
+    // When r is negative the linear term cancels part of a. Combine
+    // those terms before adding the smaller polynomial corrections.
+    Value result;
+    if (isHalf) {
+      // Evaluate the reduced sinh and cosh in parallel with the powers.
+      Value sh = madd(mul(r, z), odd, r);
+      Value ch = madd(z, cm1OverZ, constant(1.0));
+      result = madd(c, sh, mul(a, ch));
+      result = math::CopySignOp::create(b, result, operand);
+    } else if (isa<VectorType>(opType)) {
+      // Factor out z to reduce the number of vector multiplies.
+      Value cr = mul(c, r);
+      Value linear = arith::AddFOp::create(b, a, cr);
+      result = madd(z, madd(cr, odd, mul(a, cm1OverZ)), linear);
+      result = math::CopySignOp::create(b, result, operand);
+    } else {
+      // Carry the input sign through both terms so the final sum
+      // needs no sign correction. This also preserves negative zero.
+      a = math::CopySignOp::create(b, a, operand);
+      c = math::CopySignOp::create(b, c, operand);
+      Value cr = mul(c, r);
+      Value linear = arith::AddFOp::create(b, a, cr);
+      Value oddPart = madd(mul(cr, z), odd, linear);
+      Value evenPart = mul(mul(a, z), cm1OverZ);
+      result = arith::AddFOp::create(b, oddPart, evenPart);
+    }
+    if (isHalf)
+      result = arith::TruncFOp::create(b, resultType, result);
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+  Value half = constant(0.5);
+
+  // Scale before squaring so exp(x) need not be representable.
+  // If y = exp(x) / 2, then sinh(x) = y - 1 / (4 * y).
+  Value e = math::ExpOp::create(b, arith::MulFOp::create(b, x, half));
+  Value y = arith::MulFOp::create(b, arith::MulFOp::create(b, e, half), e);
+  Value large =
+      arith::SubFOp::create(b, y, arith::DivFOp::create(b, constant(0.25), y));
+
+  // Avoid cancellation near zero. Limit the polynomial input even on lanes
+  // where the exponential result is selected.
+  Value isSmall = arith::CmpFOp::create(b, arith::CmpFPredicate::OLT, x, half);
+  Value t = arith::SelectOp::create(b, isSmall, x, half);
+  Value t2 = arith::MulFOp::create(b, t, t);
+  constexpr double coeffs[] = {1.0 / 6,      1.0 / 120,      1.0 / 5040,
+                               1.0 / 362880, 1.0 / 39916800, 1.0 / 6227020800};
+  unsigned precision =
+      cast<FloatType>(getElementTypeOrSelf(opType)).getFPMantissaWidth();
+  unsigned terms = precision <= 11 ? 2 : precision <= 24 ? 3 : 6;
+  Value poly = constant(coeffs[terms - 1]);
+  for (unsigned i = terms - 1; i > 0; --i)
+    poly = arith::AddFOp::create(b, constant(coeffs[i - 1]),
+                                 arith::MulFOp::create(b, t2, poly));
+  Value correction = arith::MulFOp::create(b, t2, poly);
+  Value smallResult =
+      arith::AddFOp::create(b, t, arith::MulFOp::create(b, t, correction));
+  Value result = arith::SelectOp::create(b, isSmall, smallResult, large);
+  rewriter.replaceOpWithNewOp<math::CopySignOp>(op, result, operand);
   return success();
 }
 
@@ -239,7 +396,8 @@ static LogicalResult convertAcoshOp(math::AcoshOp op,
   return success();
 }
 
-// atanh(float x) -> log((1 + x) / (1 - x)) / 2
+// For z < 1 recover the low part of 1 + z using FastTwoSum. Adding
+// the residual directly avoids another division and preserves tiny inputs.
 static LogicalResult convertAtanhOp(math::AtanhOp op,
                                     PatternRewriter &rewriter) {
   ImplicitLocOpBuilder b(op->getLoc(), rewriter);
@@ -250,14 +408,25 @@ static LogicalResult convertAtanhOp(math::AtanhOp op,
     return failure();
 
   Value one = createFloatConst(op->getLoc(), opType, 1.0, rewriter, operand);
-  Value add = arith::AddFOp::create(b, operand, one);
-  Value neg = arith::NegFOp::create(b, operand);
-  Value sub = arith::AddFOp::create(b, neg, one);
-  Value div = arith::DivFOp::create(b, add, sub);
-  Value log = math::LogOp::create(b, div);
+  Value x = math::AbsFOp::create(b, operand);
+  Value twiceX = arith::AddFOp::create(b, x, x);
+  Value denom = arith::SubFOp::create(b, one, x);
+  Value ratio = arith::DivFOp::create(b, twiceX, denom);
+  Value u = arith::AddFOp::create(b, one, ratio);
+  // Clamp both terms of the subtraction so the correction vanishes
+  // for ratio >= 1, even at the poles where ratio is infinite.
+  Value two = createFloatConst(op->getLoc(), opType, 2.0, rewriter, operand);
+  Value small = arith::MinNumFOp::create(b, ratio, one);
+  Value sum = arith::MinNumFOp::create(b, u, two);
+  Value residual =
+      arith::SubFOp::create(b, small, arith::SubFOp::create(b, sum, one));
   Value half = createFloatConst(op->getLoc(), opType, 0.5, rewriter, operand);
-  Value res = arith::MulFOp::create(b, log, half);
-  rewriter.replaceOp(op, res);
+  Value scale = math::CopySignOp::create(b, half, operand);
+  Value low = arith::MulFOp::create(b, residual, scale);
+  Value log = math::LogOp::create(b, u);
+  auto flags = arith::FastMathFlags::contract;
+  Value high = arith::MulFOp::create(b, log, scale, flags);
+  rewriter.replaceOpWithNewOp<arith::AddFOp>(op, high, low, flags);
   return success();
 }
 
