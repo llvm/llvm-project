@@ -1114,6 +1114,16 @@ static Value *simplifyDivRem(Instruction::BinaryOps Opcode, Value *Op0,
   if (Known.isZero())
     return PoisonValue::get(Ty);
 
+  // (X & (-1 << K)) is (X lshr K) * 2^K without unsigned overflow.
+  // Dividing by (X lshr K) gives 2^K with zero remainder.
+  Value *X;
+  const APInt *Mask;
+  uint64_t K;
+  if (!IsSigned && match(Op0, m_And(m_Value(X), m_APInt(Mask))) &&
+      match(Op1, m_LShr(m_Specific(X), m_ShiftAmt(K))) &&
+      *Mask == APInt::getBitsSetFrom(Mask->getBitWidth(), K))
+    return IsDiv ? ConstantInt::get(Ty, -*Mask) : Constant::getNullValue(Ty);
+
   // X / 1 -> X
   // X % 1 -> 0
   // If the divisor can only be zero or one, we can't have division-by-zero
@@ -1125,7 +1135,6 @@ static Value *simplifyDivRem(Instruction::BinaryOps Opcode, Value *Op0,
   // If X * Y does not overflow, then:
   //   X * Y / Y -> X
   //   X * Y % Y -> 0
-  Value *X;
   if (match(Op0, m_c_Mul(m_Value(X), m_Specific(Op1)))) {
     auto *Mul = cast<OverflowingBinaryOperator>(Op0);
     // The multiplication can't overflow if it is defined not to, or if
