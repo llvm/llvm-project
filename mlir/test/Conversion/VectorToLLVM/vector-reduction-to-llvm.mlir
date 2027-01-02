@@ -3,13 +3,13 @@
 
 // CHECK-LABEL: @reduce_add_f32(
 // CHECK-SAME: %[[A:.*]]: vector<16xf32>)
-//      CHECK: %[[C:.*]] = llvm.mlir.constant(0.000000e+00 : f32) : f32
+//      CHECK: %[[C:.*]] = llvm.mlir.constant(-0.000000e+00 : f32) : f32
 //      CHECK: %[[V:.*]] = llvm.intr.vector.reduce.fadd(%[[C]], %[[A]]) : (f32, vector<16xf32>) -> f32
 //      CHECK: return %[[V]] : f32
 //
 // REASSOC-LABEL: @reduce_add_f32(
 // REASSOC-SAME: %[[A:.*]]: vector<16xf32>)
-//      REASSOC: %[[C:.*]] = llvm.mlir.constant(0.000000e+00 : f32) : f32
+//      REASSOC: %[[C:.*]] = llvm.mlir.constant(-0.000000e+00 : f32) : f32
 //      REASSOC: %[[V:.*]] = llvm.intr.vector.reduce.fadd(%[[C]], %[[A]])
 // REASSOC-SAME: fastmath<reassoc> : (f32, vector<16xf32>) -> f32
 //      REASSOC: return %[[V]] : f32
@@ -23,7 +23,7 @@ func.func @reduce_add_f32(%arg0: vector<16xf32>) -> f32 {
 
 // CHECK-LABEL: @reduce_add_f32_always_reassoc(
 // CHECK-SAME: %[[A:.*]]: vector<16xf32>)
-//      CHECK: %[[C:.*]] = llvm.mlir.constant(0.000000e+00 : f32) : f32
+//      CHECK: %[[C:.*]] = llvm.mlir.constant(-0.000000e+00 : f32) : f32
 //      CHECK: %[[V:.*]] = llvm.intr.vector.reduce.fadd(%[[C]], %[[A]])
 /// Note: the reassoc flag remains even though the pass sets reassociate-fp-reduction to false.
 /// Ponder whether this flag really is a property of the pass / pattern..
@@ -32,7 +32,7 @@ func.func @reduce_add_f32(%arg0: vector<16xf32>) -> f32 {
 //
 // REASSOC-LABEL: @reduce_add_f32_always_reassoc(
 // REASSOC-SAME: %[[A:.*]]: vector<16xf32>)
-//      REASSOC: %[[C:.*]] = llvm.mlir.constant(0.000000e+00 : f32) : f32
+//      REASSOC: %[[C:.*]] = llvm.mlir.constant(-0.000000e+00 : f32) : f32
 //      REASSOC: %[[V:.*]] = llvm.intr.vector.reduce.fadd(%[[C]], %[[A]])
 // REASSOC-SAME: fastmath<reassoc> : (f32, vector<16xf32>) -> f32
 //      REASSOC: return %[[V]] : f32
@@ -73,7 +73,7 @@ func.func @masked_reduce_add_f32(%arg0: vector<16xf32>, %mask : vector<16xi1>) -
 // CHECK-LABEL:   func.func @masked_reduce_add_f32(
 // CHECK-SAME:                              %[[INPUT:.*]]: vector<16xf32>,
 // CHECK-SAME:                              %[[MASK:.*]]: vector<16xi1>) -> f32 {
-// CHECK:           %[[NEUTRAL:.*]] = llvm.mlir.constant(0.000000e+00 : f32) : f32
+// CHECK:           %[[NEUTRAL:.*]] = llvm.mlir.constant(-0.000000e+00 : f32) : f32
 // CHECK:           %[[VL:.*]] = llvm.mlir.constant(16 : i32) : i32
 // CHECK:           "llvm.intr.vp.reduce.fadd"(%[[NEUTRAL]], %[[INPUT]], %[[MASK]], %[[VL]]) : (f32, vector<16xf32>, vector<16xi1>, i32) -> f32
 
@@ -88,7 +88,7 @@ func.func @masked_reduce_add_f32_scalable(%arg0: vector<[16]xf32>, %mask : vecto
 // CHECK-LABEL:   func.func @masked_reduce_add_f32_scalable(
 // CHECK-SAME:                              %[[INPUT:.*]]: vector<[16]xf32>,
 // CHECK-SAME:                              %[[MASK:.*]]: vector<[16]xi1>) -> f32 {
-// CHECK:           %[[NEUTRAL:.*]] = llvm.mlir.constant(0.000000e+00 : f32) : f32
+// CHECK:           %[[NEUTRAL:.*]] = llvm.mlir.constant(-0.000000e+00 : f32) : f32
 // CHECK:           %[[VL_BASE:.*]] = llvm.mlir.constant(16 : i32) : i32
 // CHECK:           %[[VSCALE:.*]] = "llvm.intr.vscale"() : () -> i64
 // CHECK:           %[[CAST_IDX:.*]] = builtin.unrealized_conversion_cast %[[VSCALE]] : i64 to index
