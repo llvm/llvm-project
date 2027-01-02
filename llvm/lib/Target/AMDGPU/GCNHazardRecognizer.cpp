@@ -3598,6 +3598,8 @@ int GCNHazardRecognizer::checkMAIHazards90A(MachineInstr *MI) const {
            !SIInstrInfo::isMFMA(MI) && !SIInstrInfo::isDOT(MI);
   };
 
+  auto IsDotFn = [](const MachineInstr &MI) { return SIInstrInfo::isDOT(MI); };
+
   if (!SIInstrInfo::isMFMA(*MI))
     return WaitStatesNeeded;
 
@@ -3606,6 +3608,19 @@ int GCNHazardRecognizer::checkMAIHazards90A(MachineInstr *MI) const {
     getWaitStatesSinceDef(AMDGPU::EXEC, IsLegacyVALUFn,
                           VALUWritesExecWaitStates);
   WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForUse);
+
+  // An MFMA waits both to read and to overwrite the result of a dot op.
+  for (const MachineOperand &Op : MI->explicit_operands()) {
+    const int DotWritesVGPRWaitStates = 3;
+
+    if (!Op.isReg())
+      continue;
+
+    WaitStatesNeeded = std::max(
+        WaitStatesNeeded, DotWritesVGPRWaitStates -
+                              getWaitStatesSinceDef(Op.getReg(), IsDotFn,
+                                                    DotWritesVGPRWaitStates));
+  }
 
   int SrcCIdx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src2);
 
