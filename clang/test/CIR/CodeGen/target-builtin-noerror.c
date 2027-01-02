@@ -215,4 +215,5 @@ void verifycpustrings(void) {
   (void)__builtin_cpu_is("c86-4g-m7");
   (void)__builtin_cpu_is("c86-4g-m8");
   (void)__builtin_cpu_is("razorlake");
+  (void)__builtin_cpu_is("coralrapids");
 }

@@ -111,6 +111,7 @@ enum CPUKind {
   CK_Emeraldrapids,
   CK_Clearwaterforest,
   CK_Diamondrapids,
+  CK_Coralrapids,
   CK_KNL,
   CK_KNM,
   CK_Lakemont,

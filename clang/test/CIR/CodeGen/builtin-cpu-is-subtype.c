@@ -521,6 +521,18 @@ TEST_CPU_IS(c86_4g_m7, "c86-4g-m7")
 // LLVM: = icmp eq i32 [[LOAD]], 44
 TEST_CPU_IS(c86_4g_m8, "c86-4g-m8")
 
+// CIR-LABEL: cir.func{{.*}} @test_coralrapids(
+// CIR:  %[[GET_MODEL:.*]] = cir.get_global @__cpu_model : !cir.ptr<![[MODEL_TY]]>
+// CIR:  %[[GET_ST_PTR:.*]] = cir.get_member %[[GET_MODEL]][2] {name = "__cpu_subtype"} : !cir.ptr<![[MODEL_TY]]> -> !cir.ptr<!u32i>
+// CIR:  %[[ST:.*]] = cir.load {{.*}}%[[GET_ST_PTR]] : !cir.ptr<!u32i>, !u32i
+// CIR:  %[[MASK:.*]] = cir.const #cir.int<45> : !u32i
+// CIR:  cir.cmp eq %[[ST]], %[[MASK]] : !u32i
+
+// LLVM-LABEL: define{{.*}} void @test_coralrapids(
+// LLVM: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_model, i64 8)
+// LLVM: = icmp eq i32 [[LOAD]], 45
+TEST_CPU_IS(coralrapids, "coralrapids")
+
 // Aliases
 
 // CIR-LABEL: cir.func{{.*}} @test_emeraldrapids(

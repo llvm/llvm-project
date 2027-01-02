@@ -136,6 +136,10 @@
 // RUN:   | FileCheck %s -check-prefix=diamondrapids
 // diamondrapids: "-target-cpu" "diamondrapids"
 //
+// RUN: %clang -target x86_64-unknown-unknown -c -### %s -march=coralrapids 2>&1 \
+// RUN:   | FileCheck %s -check-prefix=coralrapids
+// coralrapids: "-target-cpu" "coralrapids"
+//
 // RUN: %clang -target x86_64-unknown-unknown -c -### %s -march=lakemont 2>&1 \
 // RUN:   | FileCheck %s -check-prefix=lakemont
 // lakemont: "-target-cpu" "lakemont"
