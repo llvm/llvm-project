@@ -1,0 +1,10 @@
+# REQUIRES: system-linux
+
+## lea 0x1019(%rip), %rax; ret
+## The PC32 addend includes the -4 bias for the displacement.
+# RUN: yaml2obj %S/../Inputs/anonymous-data.yaml \
+# RUN:   -DMACHINE=EM_X86_64 -DCODE=488d0519100000c3 -DSIZE=8 \
+# RUN:   -D'HI=Offset: 0x10003, Type: R_X86_64_PC32, Addend: 28' -o %t
+# RUN: llvm-bolt %t --print-cfg -o %t.out | FileCheck %s
+
+# CHECK: leaq object(%rip), %rax

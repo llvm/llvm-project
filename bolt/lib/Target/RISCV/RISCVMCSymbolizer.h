@@ -34,11 +34,8 @@ protected:
   MCSymbol *
   getOrCreateInstructionLabel(InstructionReferenceInfo &ReferenceInfo);
 
-  /// Return the complete PC-relative value for a GOT relocation. The value
-  /// recorded when relocations are read assumes that the low instruction
-  /// immediately follows AUIPC. Reconstruct it from the matching low
-  /// relocation so linker scheduling does not affect symbolization.
-  uint64_t getGOTValue(const Relocation &Rel) const;
+  /// Recover a linked PC-relative displacement from the AUIPC and its user.
+  uint64_t getPCRelValue(const Relocation &Rel) const;
 
   /// Try to symbolize an RV64 AUIPC/JALR call or tail-call pair whose target
   /// was resolved by the linker and therefore has no relocation.

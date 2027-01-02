@@ -1,0 +1,11 @@
+# REQUIRES: system-linux
+
+## adrp x0, 0x11000; add x0, x0, #0x20; ret
+# RUN: yaml2obj %S/../Inputs/anonymous-data.yaml \
+# RUN:   -DMACHINE=EM_AARCH64 -DCODE=000000b000800091c0035fd6 \
+# RUN:   -D'HI=Offset: 0x10000, Type: R_AARCH64_ADR_PREL_PG_HI21, Addend: 32' \
+# RUN:   -D'LO=- { Offset: 0x10004, Type: R_AARCH64_ADD_ABS_LO12_NC, Addend: 32 }' -o %t
+# RUN: llvm-bolt %t --print-cfg -o %t.out | FileCheck %s
+
+# CHECK: adrp x0, object
+# CHECK-NEXT: add x0, x0, :lo12:object

@@ -97,14 +97,12 @@ MCSymbol *RISCVMCSymbolizer::getOrCreateInstructionLabel(
   return ReferenceInfo.Label;
 }
 
-uint64_t RISCVMCSymbolizer::getGOTValue(const Relocation &Rel) const {
+uint64_t RISCVMCSymbolizer::getPCRelValue(const Relocation &Rel) const {
   BinaryContext &BC = Function.getBinaryContext();
   const RelocationHandler &RH = BC.getRelocationHandler();
   const uint64_t HiAddress = Function.getAddress() + Rel.Offset;
 
-  // A GOT high relocation records a combined high/low value. Locate the low
-  // relocation by its reference back to this AUIPC instead of assuming that
-  // the low instruction is adjacent.
+  // Look up the low relocation by its reference to the AUIPC.
   auto It = InstructionReferences.find(Rel.Offset);
   if (It != InstructionReferences.end() && It->second.LowRelocation) {
     const Relocation *LoRel = It->second.LowRelocation;
@@ -112,7 +110,7 @@ uint64_t RISCVMCSymbolizer::getGOTValue(const Relocation &Rel) const {
     ErrorOr<uint64_t> LoContents = BC.getUnsignedValueAtAddress(
         Function.getAddress() + LoRel->Offset, RH.getSizeForType(LoRel->Type));
     assert(HiContents && LoContents &&
-           "cannot read RISC-V GOT relocation pair");
+           "cannot read RISC-V PC-relative relocation pair");
 
     return RH.extractValue(ELF::R_RISCV_PCREL_HI20, *HiContents, HiAddress) +
            RH.extractValue(LoRel->Type, *LoContents,
@@ -215,6 +213,21 @@ bool RISCVMCSymbolizer::tryAddingSymbolicOperand(
     Addend = 0;
   }
 
+  // An anonymous high relocation carries only the upper bits. The low
+  // relocation still names the AUIPC, so keep its instruction label intact.
+  if (!Symbol && Rel->Type == ELF::R_RISCV_PCREL_HI20) {
+    const uint64_t Target = InstAddress + getPCRelValue(*Rel);
+    auto It = InstructionReferences.find(Rel->Offset);
+    if (It != InstructionReferences.end() && It->second.LowRelocation)
+      Symbol = BC.getDataSymbolForSectionOffset(Target, Rel->Addend);
+    if (Symbol) {
+      Addend = 0;
+    } else {
+      Symbol = BC.getOrCreateGlobalSymbol(0, "DATAat");
+      Addend = Target;
+    }
+  }
+
   // GOT high relocations name the object stored in the GOT, not the GOT entry
   // addressed by AUIPC. Preserve the actual entry address using a zero-based
   // symbol, as the RISC-V emitter reuses the input GOT.
@@ -222,7 +235,7 @@ bool RISCVMCSymbolizer::tryAddingSymbolicOperand(
     assert(RH.isPCRelative(Rel->Type) &&
            "GOT relocation must be PC-relative on RISC-V");
     Symbol = BC.registerNameAtAddress("__BOLT_got_zero", 0, 0, 0);
-    Addend = getGOTValue(*Rel) + InstAddress;
+    Addend = getPCRelValue(*Rel) + InstAddress;
   }
 
   assert(Symbol && "RISC-V relocation without a symbol");

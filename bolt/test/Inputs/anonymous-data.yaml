@@ -1,0 +1,43 @@
+## Simulate --emit-relocs with a missing section symbol. The reference
+## points at the object at offset 0x20 in .data.
+--- !ELF
+FileHeader:
+  Class: ELFCLASS64
+  Data: ELFDATA2LSB
+  Type: ET_EXEC
+  Machine: [[MACHINE]]
+  Entry: 0x10000
+ProgramHeaders:
+  - Type: PT_LOAD
+    Flags: [ PF_R, PF_X ]
+    VAddr: 0x10000
+    FirstSec: .text
+    LastSec: .text
+  - Type: PT_LOAD
+    Flags: [ PF_R, PF_W ]
+    VAddr: 0x11000
+    FirstSec: .data
+    LastSec: .data
+Sections:
+  - Name: .text
+    Type: SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x10000
+    AddressAlign: 0x1000
+    Content: '[[CODE]]'
+  - Name: .data
+    Type: SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_WRITE ]
+    Address: 0x11000
+    AddressAlign: 0x1000
+    Size: 0x28
+  - Name: .rela.text
+    Type: SHT_RELA
+    Link: .symtab
+    Info: .text
+    Relocations:
+      - { [[HI]] }
+      [[LO=]]
+Symbols:
+  - { Name: _start, Type: STT_FUNC, Binding: STB_GLOBAL, Section: .text, Value: 0x10000, Size: [[SIZE=12]] }
+  - { Name: object, Type: STT_OBJECT, Binding: STB_GLOBAL, Section: .data, Value: 0x11020, Size: 8 }
