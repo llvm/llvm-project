@@ -14,13 +14,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "HexagonVectorLoopCarriedReuse.h"
-#include "Hexagon.h"
 #include "HexagonSubtarget.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/LoopInfo.h"
-#include "llvm/Analysis/LoopPass.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/DerivedTypes.h"
@@ -32,16 +30,12 @@
 #include "llvm/IR/IntrinsicsHexagon.h"
 #include "llvm/IR/Use.h"
 #include "llvm/IR/Value.h"
-#include "llvm/InitializePasses.h"
-#include "llvm/Pass.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/raw_ostream.h"
-#include "llvm/Transforms/Scalar.h"
-#include "llvm/Transforms/Utils.h"
 #include <cassert>
 #include <map>
 #include <memory>
@@ -150,27 +144,6 @@ namespace {
     return OS;
   }
 
-  class HexagonVectorLoopCarriedReuseLegacyPass : public LoopPass {
-  public:
-    static char ID;
-
-    explicit HexagonVectorLoopCarriedReuseLegacyPass() : LoopPass(ID) {}
-
-    StringRef getPassName() const override {
-      return "Hexagon-specific loop carried reuse for HVX vectors";
-    }
-
-    void getAnalysisUsage(AnalysisUsage &AU) const override {
-      AU.addRequiredID(LoopSimplifyID);
-      AU.addRequiredID(LCSSAID);
-      AU.addRequired<OptimizationRemarkEmitterWrapperPass>();
-      AU.addPreservedID(LCSSAID);
-      AU.setPreservesCFG();
-    }
-
-    bool runOnLoop(Loop *L, LPPassManager &LPM) override;
-  };
-
   class HexagonVectorLoopCarriedReuse {
   public:
     HexagonVectorLoopCarriedReuse(Loop *L, OptimizationRemarkEmitter &ORE)
@@ -202,18 +175,6 @@ namespace {
 
 } // end anonymous namespace
 
-char HexagonVectorLoopCarriedReuseLegacyPass::ID = 0;
-
-INITIALIZE_PASS_BEGIN(HexagonVectorLoopCarriedReuseLegacyPass, "hexagon-vlcr",
-                      "Hexagon-specific predictive commoning for HVX vectors",
-                      false, false)
-INITIALIZE_PASS_DEPENDENCY(LoopSimplify)
-INITIALIZE_PASS_DEPENDENCY(LCSSAWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(OptimizationRemarkEmitterWrapperPass)
-INITIALIZE_PASS_END(HexagonVectorLoopCarriedReuseLegacyPass, "hexagon-vlcr",
-                    "Hexagon-specific predictive commoning for HVX vectors",
-                    false, false)
-
 PreservedAnalyses
 HexagonVectorLoopCarriedReusePass::run(Loop &L, LoopAnalysisManager &LAM,
                                        LoopStandardAnalysisResults &AR,
@@ -225,15 +186,6 @@ HexagonVectorLoopCarriedReusePass::run(Loop &L, LoopAnalysisManager &LAM,
   PreservedAnalyses PA;
   PA.preserveSet<CFGAnalyses>();
   return PA;
-}
-
-bool HexagonVectorLoopCarriedReuseLegacyPass::runOnLoop(Loop *L,
-                                                        LPPassManager &LPM) {
-  if (skipLoop(L))
-    return false;
-  auto &ORE = getAnalysis<OptimizationRemarkEmitterWrapperPass>().getORE();
-  HexagonVectorLoopCarriedReuse Vlcr(L, ORE);
-  return Vlcr.run();
 }
 
 bool HexagonVectorLoopCarriedReuse::run() {
@@ -684,8 +636,4 @@ void HexagonVectorLoopCarriedReuse::findLoopCarriedDeps() {
   }
   LLVM_DEBUG(dbgs() << "Found " << Dependences.size() << " dependences\n");
   LLVM_DEBUG(for (const DepChain *D : Dependences) dbgs() << *D << "\n";);
-}
-
-Pass *llvm::createHexagonVectorLoopCarriedReuseLegacyPass() {
-  return new HexagonVectorLoopCarriedReuseLegacyPass();
 }

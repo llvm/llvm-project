@@ -89,7 +89,6 @@ LLVMInitializeHexagonTarget() {
   initializeHexagonLiveVariablesPass(PR);
   initializeHexagonHardwareLoopsPass(PR);
   initializeHexagonHVXSaveRemarkPass(PR);
-  initializeHexagonLoopIdiomRecognizeLegacyPassPass(PR);
   initializeHexagonLowerHLXPairAllocasPass(PR);
   initializeHexagonMergeActivateWeightPass(PR);
   initializeHexagonMergeActivateWeight2Pass(PR);
@@ -99,7 +98,6 @@ LLVMInitializeHexagonTarget() {
   initializeHexagonRDFOptPass(PR);
   initializeHexagonSplitDoubleRegsPass(PR);
   initializeHexagonVectorCombineLegacyPass(PR);
-  initializeHexagonVectorLoopCarriedReuseLegacyPassPass(PR);
   initializeHexagonVExtractPass(PR);
   initializeHexagonDAGToDAGISelLegacyPass(PR);
   initializeHexagonLoopReschedulingPass(PR);
