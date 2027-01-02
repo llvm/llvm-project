@@ -27,6 +27,7 @@ class CastInst;
 class DominatorTree;
 class Loop;
 class LoopInfo;
+class OptimizationRemarkEmitter;
 class PHINode;
 class ScalarEvolution;
 class SCEVExpander;
@@ -85,7 +86,8 @@ LLVM_ABI PHINode *createWideIV(const WideIVInfo &WI, LoopInfo *LI,
                                DominatorTree *DT,
                                SmallVectorImpl<WeakTrackingVH> &DeadInsts,
                                unsigned &NumElimExt, unsigned &NumWidened,
-                               bool HasGuards, bool UsePostIncrementRanges);
+                               bool HasGuards, bool UsePostIncrementRanges,
+                               OptimizationRemarkEmitter *ORE = nullptr);
 
 } // end namespace llvm
 
