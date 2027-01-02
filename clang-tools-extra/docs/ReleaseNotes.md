@@ -339,6 +339,11 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Improved {doc}`google-build-explicit-make-pair
+  <clang-tidy/checks/google/build-explicit-make-pair>` check by fixing a
+  fix-it that changed the type of the pair when an argument is implicitly
+  converted to a class type, e.g. from a string literal to `std::string`.
+
 - Improved {doc}`google-default-arguments
   <clang-tidy/checks/google/default-arguments>` check by no longer warning on
   out-of-line method definitions that only inherit default arguments from the
