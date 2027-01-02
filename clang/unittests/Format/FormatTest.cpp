@@ -8455,6 +8455,18 @@ TEST_F(FormatTest, BreakFunctionDeclarationParameters) {
                Input, Style);
 }
 
+TEST_F(FormatTest, BreakFunctionDeclarationParametersFunctionPointer) {
+  FormatStyle Style = getLLVMStyle();
+  Style.ContinuationIndentWidth = 2;
+  Style.BreakFunctionDeclarationParameters = true;
+  Style.PackParameters.BinPack = FormatStyle::BPPS_AlwaysOnePerLine;
+
+  verifyFormat("typedef int (*create_fn)(\n"
+               "  void *desc,\n"
+               "  void **device);",
+               "typedef int (*create_fn)(void *desc, void **device);", Style);
+}
+
 TEST_F(FormatTest, BreakFunctionDefinitionParameters) {
   StringRef Input = "void functionDecl(paramA, paramB, paramC);\n"
                     "void emptyFunctionDefinition() {}\n"

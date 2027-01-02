@@ -1087,6 +1087,17 @@ TEST_F(FormatTestObjC, ObjCBlockTypesAndVariables) {
                getWebKitStyle());
 }
 
+TEST_F(FormatTestObjC, BreakObjCBlockDeclarationParameters) {
+  Style.ContinuationIndentWidth = 2;
+  Style.BreakFunctionDeclarationParameters = true;
+  Style.PackParameters.BinPack = FormatStyle::BPPS_AlwaysOnePerLine;
+
+  verifyFormat("typedef void (^Block)(\n"
+               "  int a,\n"
+               "  int b);",
+               "typedef void (^Block)(int a, int b);", Style);
+}
+
 TEST_F(FormatTestObjC, ObjCSnippets) {
   verifyFormat("@autoreleasepool {\n"
                "  foo();\n"
