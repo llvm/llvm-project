@@ -427,9 +427,14 @@ void AggExprEmitter::EmitCopy(QualType type, const AggValueSlot &dest,
   // If the result of the assignment is used, copy the LHS there also.
   // It's volatile if either side is.  Use the minimum alignment of
   // the two sides.
-  LValue DestLV = CGF.MakeAddrLValue(dest.getAddress(), type);
-  LValue SrcLV = CGF.MakeAddrLValue(src.getAddress(), type);
-  CGF.EmitAggregateCopy(DestLV, SrcLV, type, dest.mayOverlap(),
+  auto MakeSlotLValue = [&](const AggValueSlot &Slot) {
+    return CGF.MakeAddrLValue(
+        Slot.getAddress(), type, LValueBaseInfo(AlignmentSource::Type),
+        Slot.isMayAlias() ? TBAAAccessInfo::getMayAliasInfo()
+                          : CGF.CGM.getTBAAAccessInfo(type));
+  };
+  CGF.EmitAggregateCopy(MakeSlotLValue(dest), MakeSlotLValue(src), type,
+                        dest.mayOverlap(),
                         dest.isVolatile() || src.isVolatile());
 }
 
@@ -2179,7 +2184,9 @@ void CodeGenFunction::EmitAggregateCopy(LValue Dest, LValue Src, QualType Ty,
   // Determine the metadata to describe the position of any padding in this
   // memcpy, as well as the TBAA tags for the members of the struct, in case
   // the optimizer wishes to expand it in to scalar memory operations.
-  if (llvm::MDNode *TBAAStructTag = CGM.getTBAAStructInfo(Ty))
+  bool MayAlias =
+      Dest.getTBAAInfo().isMayAlias() || Src.getTBAAInfo().isMayAlias();
+  if (llvm::MDNode *TBAAStructTag = CGM.getTBAAStructInfo(Ty, MayAlias))
     Inst->setMetadata(llvm::LLVMContext::MD_tbaa_struct, TBAAStructTag);
 
   if (CGM.getCodeGenOpts().NewStructPathTBAA) {

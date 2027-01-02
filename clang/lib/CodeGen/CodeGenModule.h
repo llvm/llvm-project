@@ -977,7 +977,9 @@ public:
   /// access to a virtual table pointer.
   TBAAAccessInfo getTBAAVTablePtrAccessInfo(llvm::Type *VTablePtrType);
 
-  llvm::MDNode *getTBAAStructInfo(QualType QTy);
+  /// getTBAAStructInfo - Get the TBAAStruct MDNode to be used for a memcpy of
+  /// the given type. If MayAlias is set, its fields may alias anything.
+  llvm::MDNode *getTBAAStructInfo(QualType QTy, bool MayAlias);
 
   /// getTBAABaseTypeInfo - Get metadata that describes the given base access
   /// type. Return null if the type is not suitable for use in TBAA access tags.
