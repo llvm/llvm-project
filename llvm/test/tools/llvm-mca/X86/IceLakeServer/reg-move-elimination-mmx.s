@@ -42,6 +42,16 @@ movq %mm7, %mm0
 # CHECK-NEXT: Total number of mappings created:    800
 # CHECK-NEXT: Max number of mappings used:         62
 
+# CHECK:      *  Register File #1 -- ICXFpPRF:
+# CHECK-NEXT:    Number of physical registers:     224
+# CHECK-NEXT:    Total number of mappings created: 800
+# CHECK-NEXT:    Max number of mappings used:      62
+
+# CHECK:      *  Register File #2 -- ICXIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - ICXDivider
 # CHECK-NEXT: [1]   - ICXFPDivider
