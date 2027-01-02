@@ -1277,6 +1277,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Masked vector memory builtins now reject pointer arguments such as `void *`
   and `int **` whose pointee types are not valid extended-vector element
   types. (#GH246852)
+- Fixed `__builtin_dynamic_object_size` returning a huge value instead of 0 when
+  the index is past an unsigned `counted_by` count. (#GH256450)
 
 - Dropped invalid ``constexpr`` specifier from ``__builtin_assume_separate_storage``, which is not supported in constexpr evaluation. (#GH225335)
 - Fixed a crash when classifying a call to a builtin with dependent arguments,
