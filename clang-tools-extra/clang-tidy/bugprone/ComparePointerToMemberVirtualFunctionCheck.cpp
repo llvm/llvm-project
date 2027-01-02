@@ -28,7 +28,7 @@ AST_MATCHER(CXXMethodDecl, isVirtual) { return Node.isVirtual(); }
 static constexpr StringRef ErrorMsg =
     "comparing a pointer to member virtual function with other pointer is "
     "unspecified behavior, only compare it with a null-pointer constant for "
-    "equality.";
+    "equality";
 
 } // namespace
 
@@ -91,7 +91,7 @@ void ComparePointerToMemberVirtualFunctionCheck::check(
   if (!SameSignatureVirtualMethods.empty()) {
     diag(BO->getOperatorLoc(), ErrorMsg);
     for (const auto Loc : SameSignatureVirtualMethods)
-      diag(Loc, "potential member virtual function is declared here.",
+      diag(Loc, "potential member virtual function is declared here",
            DiagnosticIDs::Note);
   }
 }

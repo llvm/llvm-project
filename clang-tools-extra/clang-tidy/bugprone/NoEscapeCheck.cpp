@@ -38,7 +38,7 @@ void NoEscapeCheck::check(const MatchFinder::MatchResult &Result) {
            "pointer %0 with attribute 'noescape' is captured by an "
            "asynchronously-executed block")
           << Var;
-      diag(Var->getBeginLoc(), "the 'noescape' attribute is declared here.",
+      diag(Var->getBeginLoc(), "the 'noescape' attribute is declared here",
            DiagnosticIDs::Note);
     }
   }

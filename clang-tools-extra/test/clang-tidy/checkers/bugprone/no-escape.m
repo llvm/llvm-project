@@ -13,7 +13,7 @@ void test_noescape_attribute(__attribute__((noescape)) int *p, int *q) {
   dispatch_async(queue, ^{
     *p = 123;
     // CHECK-MESSAGES: :[[@LINE-2]]:25: warning: pointer 'p' with attribute 'noescape' is captured by an asynchronously-executed block [bugprone-no-escape]
-    // CHECK-MESSAGES: :[[@LINE-4]]:30: note: the 'noescape' attribute is declared here.
+    // CHECK-MESSAGES: :[[@LINE-4]]:30: note: the 'noescape' attribute is declared here
   });
 
   dispatch_after(456, queue, ^{

@@ -90,7 +90,7 @@ TrailingCommaCheck::TrailingCommaCheck(StringRef Name,
       MultiLineCommaPolicy == CommaPolicyKind::Ignore)
     configurationDiag("The check '%0' will not perform any analysis because "
                       "'SingleLineCommaPolicy' and 'MultiLineCommaPolicy' are "
-                      "both set to 'Ignore'.")
+                      "both set to 'Ignore'")
         << Name;
 }
 

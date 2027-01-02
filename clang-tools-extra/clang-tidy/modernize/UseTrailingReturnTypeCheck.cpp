@@ -468,7 +468,7 @@ UseTrailingReturnTypeCheck::UseTrailingReturnTypeCheck(
     this->configurationDiag(
         "The check 'modernize-use-trailing-return-type' will not perform any "
         "analysis because 'TransformFunctions' and 'TransformLambdas' are "
-        "disabled.");
+        "disabled");
 }
 
 void UseTrailingReturnTypeCheck::storeOptions(

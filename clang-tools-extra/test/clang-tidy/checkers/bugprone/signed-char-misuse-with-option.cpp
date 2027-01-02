@@ -11,7 +11,7 @@ int SimpleAssignment() {
   signed char CCharacter = -5;
   int NCharacter;
   NCharacter = CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -21,7 +21,7 @@ typedef signed char sal_Char;
 int TypedefNotInIgnorableList() {
   sal_Char CCharacter = 'a';
   int NCharacter = CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -68,7 +68,7 @@ public:
 
 int DereferenceWithTypdef(boost::optional<sal_Int8> param) {
   int NCharacter = *param;
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
