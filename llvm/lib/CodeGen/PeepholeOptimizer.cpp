@@ -68,6 +68,7 @@
 #include "llvm/CodeGen/PeepholeOptimizer.h"
 #include "CodeGenOptions.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -757,6 +758,28 @@ INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_END(PeepholeOptimizerLegacy, DEBUG_TYPE,
                     "Peephole Optimizations", false, false)
 
+/// Return true if \p MI is a SUBREG_TO_REG, or a COPY whose result reaches one
+/// through virtual register copies only.
+static bool reachesSubregToReg(const MachineInstr &MI,
+                               const MachineRegisterInfo &MRI) {
+  SmallSetVector<const MachineInstr *, 8> Worklist;
+  Worklist.insert(&MI);
+  // The worklist grows while iterating, so use an index.
+  for (unsigned I = 0; I != Worklist.size(); ++I) {
+    const MachineInstr *CurMI = Worklist[I];
+    if (CurMI->isSubregToReg())
+      return true;
+    if (!CurMI->isCopy())
+      continue;
+    Register DstReg = CurMI->getOperand(0).getReg();
+    if (!DstReg.isVirtual())
+      continue;
+    for (const MachineInstr &UseMI : MRI.use_nodbg_instructions(DstReg))
+      Worklist.insert(&UseMI);
+  }
+  return false;
+}
+
 /// If instruction is a copy-like instruction, i.e. it reads a single register
 /// and writes a single register and it does not modify the source, and if the
 /// source value is preserved as a sub-register of the result, then replace all
@@ -838,8 +861,9 @@ bool PeepholeOptimizer::optimizeExtInstr(
     // The problem here is that SUBREG_TO_REG is there to assert that an
     // implicit zext occurs. It doesn't insert a zext instruction. If we allow
     // the COPY here, it will give us the value after the <sext>, not the
-    // original value of %reg1024 before <sext>.
-    if (UseMI->getOpcode() == TargetOpcode::SUBREG_TO_REG)
+    // original value of %reg1024 before <sext>. The same is true if %reg1024
+    // reaches the SUBREG_TO_REG through copies.
+    if (reachesSubregToReg(*UseMI, *MRI))
       continue;
 
     MachineBasicBlock *UseMBB = UseMI->getParent();
