@@ -479,14 +479,44 @@ struct __traits {
 namespace __access {
 
 struct __union {
-  template <class _Vp>
-  static constexpr auto&& __get_alt(_Vp&& __v, in_place_index_t<0>) {
-    return std::forward<_Vp>(__v).__head;
-  }
-
   template <class _Vp, size_t _Ip>
-  static constexpr auto&& __get_alt(_Vp&& __v, in_place_index_t<_Ip>) {
-    return __get_alt(std::forward<_Vp>(__v).__tail, in_place_index<_Ip - 1>);
+  _LIBCPP_NODEBUG static constexpr auto&& __get_alt(_Vp&& __v, in_place_index_t<_Ip>) {
+    using _Up = __remove_cvref_t<_Vp>;
+    if constexpr (_Up::__is_branch_) {
+      if constexpr (_Ip < _Up::__b1_)
+        return __union::__get_alt(std::forward<_Vp>(__v).__c0_, in_place_index<_Ip>);
+      else if constexpr (_Ip < _Up::__b2_)
+        return __union::__get_alt(std::forward<_Vp>(__v).__c1_, in_place_index<_Ip - _Up::__b1_>);
+      else if constexpr (_Ip < _Up::__b3_)
+        return __union::__get_alt(std::forward<_Vp>(__v).__c2_, in_place_index<_Ip - _Up::__b2_>);
+      else if constexpr (_Ip < _Up::__b4_)
+        return __union::__get_alt(std::forward<_Vp>(__v).__c3_, in_place_index<_Ip - _Up::__b3_>);
+      else if constexpr (_Ip < _Up::__b5_)
+        return __union::__get_alt(std::forward<_Vp>(__v).__c4_, in_place_index<_Ip - _Up::__b4_>);
+      else if constexpr (_Ip < _Up::__b6_)
+        return __union::__get_alt(std::forward<_Vp>(__v).__c5_, in_place_index<_Ip - _Up::__b5_>);
+      else if constexpr (_Ip < _Up::__b7_)
+        return __union::__get_alt(std::forward<_Vp>(__v).__c6_, in_place_index<_Ip - _Up::__b6_>);
+      else
+        return __union::__get_alt(std::forward<_Vp>(__v).__c7_, in_place_index<_Ip - _Up::__b7_>);
+    } else if constexpr (_Ip == 0) {
+      return std::forward<_Vp>(__v).__head;
+    } else if constexpr (_Ip == 1) {
+      return std::forward<_Vp>(__v).__tail.__head;
+    } else if constexpr (_Ip == 2) {
+      return std::forward<_Vp>(__v).__tail.__tail.__head;
+    } else if constexpr (_Ip == 3) {
+      return std::forward<_Vp>(__v).__tail.__tail.__tail.__head;
+    } else if constexpr (_Ip == 4) {
+      return std::forward<_Vp>(__v).__tail.__tail.__tail.__tail.__head;
+    } else if constexpr (_Ip == 5) {
+      return std::forward<_Vp>(__v).__tail.__tail.__tail.__tail.__tail.__head;
+    } else if constexpr (_Ip == 6) {
+      return std::forward<_Vp>(__v).__tail.__tail.__tail.__tail.__tail.__tail.__head;
+    } else {
+      static_assert(_Ip == 7);
+      return std::forward<_Vp>(__v).__tail.__tail.__tail.__tail.__tail.__tail.__tail.__head;
+    }
   }
 };
 
@@ -692,9 +722,30 @@ struct __alt {
 template <_Trait _DestructibleTrait, size_t _Index, class... _Types>
 union __union;
 
+// Parameterize the outer class template only on the slice length sequence so it
+// is shared across all variants rather than instantiated per `_Types...` pack.
+template <class _Seq>
+struct __union_slice;
+
+template <size_t... _Is>
+struct __union_slice<__index_sequence<_Is...>> {
+  template <_Trait _DestructibleTrait, size_t _Index, size_t _Offset, class... _Types>
+  using _Apply _LIBCPP_NODEBUG = __union<_DestructibleTrait, _Index, __type_pack_element<_Offset + _Is, _Types...>...>;
+};
+
 template <_Trait _DestructibleTrait, size_t _Index>
 union __union<_DestructibleTrait, _Index> {};
 
+// Keep the linear `__head`/`__tail` union for up to 8 alternatives to avoid
+// slicing overhead and keep existing debugger member names for small variants.
+// For 9 or more alternatives, split into a balanced 8-ary tree of unions so
+// constructing and accessing all `N` alternatives instantiates `O(N log N)`
+// functions and `O(N^2)` template-argument tokens rather than `O(N^2)` and
+// `O(N^3)`, while preserving identical size, alignment, offset-0 layout,
+// triviality, and calling convention.
+// Note: do not mark `__union` constructors `_LIBCPP_NODEBUG`; under Clang's
+// constructor-based debug-info homing, doing so leaves `__union` as a forward
+// declaration in DWARF and breaks debugger data formatters.
 #    define _LIBCPP_VARIANT_UNION(destructible_trait, destructor_definition)                                           \
       template <size_t _Index, class _Tp, class... _Types>                                                             \
       union __union<destructible_trait, _Index, _Tp, _Types...> {                                                      \
@@ -716,9 +767,106 @@ union __union<_DestructibleTrait, _Index> {};
         destructor_definition;                                                                                         \
                                                                                                                        \
       private:                                                                                                         \
+        static constexpr bool __is_branch_ = false;                                                                    \
+                                                                                                                       \
         char __dummy;                                                                                                  \
         __alt<_Index, _Tp> __head;                                                                                     \
         __union<destructible_trait, _Index + 1, _Types...> __tail;                                                     \
+                                                                                                                       \
+        friend struct __access::__union;                                                                               \
+      };                                                                                                               \
+                                                                                                                       \
+      template <size_t _Index,                                                                                         \
+                class _Tp0,                                                                                            \
+                class _Tp1,                                                                                            \
+                class _Tp2,                                                                                            \
+                class _Tp3,                                                                                            \
+                class _Tp4,                                                                                            \
+                class _Tp5,                                                                                            \
+                class _Tp6,                                                                                            \
+                class _Tp7,                                                                                            \
+                class _Tp8,                                                                                            \
+                class... _Rest>                                                                                        \
+      union __union<destructible_trait, _Index, _Tp0, _Tp1, _Tp2, _Tp3, _Tp4, _Tp5, _Tp6, _Tp7, _Tp8, _Rest...> {      \
+      private:                                                                                                         \
+        static constexpr bool __is_branch_ = true;                                                                     \
+        static constexpr size_t __size_    = 9 + sizeof...(_Rest);                                                     \
+        static constexpr size_t __b1_      = __size_ / 8;                                                              \
+        static constexpr size_t __b2_      = (__size_ * 2) / 8;                                                        \
+        static constexpr size_t __b3_      = (__size_ * 3) / 8;                                                        \
+        static constexpr size_t __b4_      = (__size_ * 4) / 8;                                                        \
+        static constexpr size_t __b5_      = (__size_ * 5) / 8;                                                        \
+        static constexpr size_t __b6_      = (__size_ * 6) / 8;                                                        \
+        static constexpr size_t __b7_      = (__size_ * 7) / 8;                                                        \
+                                                                                                                       \
+        template <size_t _First, size_t _Last>                                                                         \
+        using __child _LIBCPP_NODEBUG =                                                                                \
+            typename __union_slice<__make_index_sequence<_Last - _First>>::template _Apply<                            \
+                destructible_trait,                                                                                    \
+                _Index + _First,                                                                                       \
+                _First,                                                                                                \
+                _Tp0,                                                                                                  \
+                _Tp1,                                                                                                  \
+                _Tp2,                                                                                                  \
+                _Tp3,                                                                                                  \
+                _Tp4,                                                                                                  \
+                _Tp5,                                                                                                  \
+                _Tp6,                                                                                                  \
+                _Tp7,                                                                                                  \
+                _Tp8,                                                                                                  \
+                _Rest...>;                                                                                             \
+                                                                                                                       \
+      public:                                                                                                          \
+        explicit constexpr __union(__valueless_t) noexcept : __dummy_{} {}                                             \
+                                                                                                                       \
+        template <size_t _Ip, class... _Args, enable_if_t<(_Ip < __b1_), int> = 0>                                     \
+        explicit constexpr __union(in_place_index_t<_Ip>, _Args&&... __args)                                           \
+            : __c0_(in_place_index<_Ip>, std::forward<_Args>(__args)...) {}                                            \
+                                                                                                                       \
+        template <size_t _Ip, class... _Args, enable_if_t<(_Ip >= __b1_ && _Ip < __b2_), int> = 0>                     \
+        explicit constexpr __union(in_place_index_t<_Ip>, _Args&&... __args)                                           \
+            : __c1_(in_place_index<_Ip - __b1_>, std::forward<_Args>(__args)...) {}                                    \
+                                                                                                                       \
+        template <size_t _Ip, class... _Args, enable_if_t<(_Ip >= __b2_ && _Ip < __b3_), int> = 0>                     \
+        explicit constexpr __union(in_place_index_t<_Ip>, _Args&&... __args)                                           \
+            : __c2_(in_place_index<_Ip - __b2_>, std::forward<_Args>(__args)...) {}                                    \
+                                                                                                                       \
+        template <size_t _Ip, class... _Args, enable_if_t<(_Ip >= __b3_ && _Ip < __b4_), int> = 0>                     \
+        explicit constexpr __union(in_place_index_t<_Ip>, _Args&&... __args)                                           \
+            : __c3_(in_place_index<_Ip - __b3_>, std::forward<_Args>(__args)...) {}                                    \
+                                                                                                                       \
+        template <size_t _Ip, class... _Args, enable_if_t<(_Ip >= __b4_ && _Ip < __b5_), int> = 0>                     \
+        explicit constexpr __union(in_place_index_t<_Ip>, _Args&&... __args)                                           \
+            : __c4_(in_place_index<_Ip - __b4_>, std::forward<_Args>(__args)...) {}                                    \
+                                                                                                                       \
+        template <size_t _Ip, class... _Args, enable_if_t<(_Ip >= __b5_ && _Ip < __b6_), int> = 0>                     \
+        explicit constexpr __union(in_place_index_t<_Ip>, _Args&&... __args)                                           \
+            : __c5_(in_place_index<_Ip - __b5_>, std::forward<_Args>(__args)...) {}                                    \
+                                                                                                                       \
+        template <size_t _Ip, class... _Args, enable_if_t<(_Ip >= __b6_ && _Ip < __b7_), int> = 0>                     \
+        explicit constexpr __union(in_place_index_t<_Ip>, _Args&&... __args)                                           \
+            : __c6_(in_place_index<_Ip - __b6_>, std::forward<_Args>(__args)...) {}                                    \
+                                                                                                                       \
+        template <size_t _Ip, class... _Args, enable_if_t<(_Ip >= __b7_), int> = 0>                                    \
+        explicit constexpr __union(in_place_index_t<_Ip>, _Args&&... __args)                                           \
+            : __c7_(in_place_index<_Ip - __b7_>, std::forward<_Args>(__args)...) {}                                    \
+                                                                                                                       \
+        __union(const __union&)            = default;                                                                  \
+        __union(__union&&)                 = default;                                                                  \
+        __union& operator=(const __union&) = default;                                                                  \
+        __union& operator=(__union&&)      = default;                                                                  \
+        destructor_definition;                                                                                         \
+                                                                                                                       \
+      private:                                                                                                         \
+        char __dummy_;                                                                                                 \
+        __child<0, __b1_> __c0_;                                                                                       \
+        __child<__b1_, __b2_> __c1_;                                                                                   \
+        __child<__b2_, __b3_> __c2_;                                                                                   \
+        __child<__b3_, __b4_> __c3_;                                                                                   \
+        __child<__b4_, __b5_> __c4_;                                                                                   \
+        __child<__b5_, __b6_> __c5_;                                                                                   \
+        __child<__b6_, __b7_> __c6_;                                                                                   \
+        __child<__b7_, __size_> __c7_;                                                                                 \
                                                                                                                        \
         friend struct __access::__union;                                                                               \
       }

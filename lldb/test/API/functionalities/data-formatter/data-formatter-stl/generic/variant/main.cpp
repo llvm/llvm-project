@@ -50,6 +50,8 @@ int main() {
       v_300_types_valueless;
 
   std::variant<int, bool, std::string> v4 = 4;
+  std::variant<int, int, int, int, int, double, int, int, int, int, int, char>
+      v_wide(std::in_place_index<0>, 17);
 
   v_valueless = 5;
   v_300_types_valueless.emplace<0>(10);
@@ -74,8 +76,12 @@ int main() {
   d = std::get<double>(v1);
 
   v4 = "a string";
+  v_wide.emplace<5>(3.5);
+  v_300_types_valueless.emplace<200>(42);
 
   printf("%f\n", d); // break here
+
+  v_wide.emplace<11>('W');
 
   try {
     // Exception in type-changing move-assignment is guaranteed to put

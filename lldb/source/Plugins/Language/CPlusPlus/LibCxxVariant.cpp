@@ -13,6 +13,11 @@
 #include "lldb/Utility/LLDBAssert.h"
 
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/Error.h"
+#include "llvm/Support/raw_ostream.h"
+#include <cstdint>
 #include <optional>
 
 using namespace lldb;
@@ -22,11 +27,15 @@ using namespace lldb_private;
 // are contained in the __impl member.
 // - __index which tells us which of the variadic template types is the active
 //   type for the variant
-// - __data is a variadic union which recursively contains itself as member
-//   which refers to the tailing variadic types.
-//   - __head which refers to the leading non pack type
+// - __data is a variadic union (`__union<_Trait, _Index, _Types...>`).
+//   In older libc++ versions (for all sizes) and in newer libc++ versions for
+//   nodes with at most 8 alternatives, it is a singly-linked union:
+//   - __head which refers to the leading non-pack type (`__alt<_Index, _Tp>`)
 //     - __value refers to the actual value contained
 //   - __tail which refers to the remaining pack types
+//   In newer libc++ versions, nodes with more than 8 alternatives are split
+//   into a balanced tree of contiguous `__union` children named `__c0_`,
+//   `__c1_`, ..., `__c7_`, terminating in `__head`/`__tail` leaves.
 //
 // e.g. given std::variant<int,double,char> v1
 //
@@ -123,22 +132,87 @@ std::optional<uint64_t> LibcxxVariantIndexValue(ValueObjectSP &impl_sp) {
 }
 
 ValueObjectSP LibcxxVariantGetNthHead(ValueObjectSP &impl_sp, uint64_t index) {
-  ValueObjectSP data_sp(impl_sp->GetChildMemberWithName("__data"));
+  ValueObjectSP current_level(impl_sp->GetChildMemberWithName("__data"));
+  uint64_t remaining = index;
 
-  if (!data_sp)
-    return ValueObjectSP{};
+  while (current_level) {
+    // Linear/leaf layout: `__head` holds element 0 and `__tail` holds the rest.
+    // Used for all variants in older libc++ versions and for nodes with at most
+    // 8 alternatives in the tree layout.
+    if (remaining == 0) {
+      if (ValueObjectSP head_sp =
+              current_level->GetChildMemberWithName("__head"))
+        return head_sp;
+    } else if (ValueObjectSP tail_sp =
+                   current_level->GetChildMemberWithName("__tail")) {
+      current_level = std::move(tail_sp);
+      --remaining;
+      continue;
+    }
 
-  ValueObjectSP current_level = data_sp;
-  for (uint64_t n = index; n != 0; --n) {
-    ValueObjectSP tail_sp(current_level->GetChildMemberWithName("__tail"));
-
-    if (!tail_sp)
+    // Tree branch layout: `__c0_`, `__c1_`, ..., `__c{K-1}_` partition the
+    // node's N alternatives into contiguous `__union<_Trait, _Index,
+    // _Types...>` slices `[(N * i) / K, (N * (i + 1)) / K)`, matching libc++'s
+    // `__b1_`..
+    // `__b7_` split points. Compute the active child from `current_level`'s own
+    // template argument count rather than querying inactive sibling children:
+    // under Clang's constructor-based debug-info homing, unconstructed sibling
+    // unions of a non-standard-layout variant are emitted as
+    // `DW_AT_declaration`, so `GetNumTemplateArguments` returns 0 for them,
+    // whereas every `__union` along the active path was constructed and is
+    // complete.
+    llvm::SmallVector<size_t, 8> child_indices;
+    llvm::SmallString<16> child_name;
+    for (uint32_t i = 0;; ++i) {
+      child_name.clear();
+      llvm::raw_svector_ostream(child_name) << "__c" << i << '_';
+      llvm::Expected<size_t> child_idx =
+          current_level->GetIndexOfChildWithName(child_name);
+      if (!child_idx) {
+        llvm::consumeError(child_idx.takeError());
+        break;
+      }
+      child_indices.push_back(*child_idx);
+    }
+    if (child_indices.empty())
       return ValueObjectSP{};
 
-    current_level = tail_sp;
+    CompilerType node_type =
+        current_level->GetCompilerType().GetCanonicalType();
+    if (!node_type)
+      return ValueObjectSP{};
+
+    size_t num_args = node_type.GetNumTemplateArguments(/*expand_pack=*/true);
+    if (num_args < 2)
+      return ValueObjectSP{};
+
+    uint64_t node_count = num_args - 2;
+    uint64_t num_children = child_indices.size();
+    if (remaining >= node_count || node_count < num_children ||
+        num_children > UINT32_MAX)
+      return ValueObjectSP{};
+
+    // Compute floor(node_count * k / num_children) without 64-bit overflow.
+    uint64_t q = node_count / num_children;
+    uint64_t r = node_count % num_children;
+    uint64_t start = 0;
+    ValueObjectSP next_level;
+    for (uint64_t i = 0; i < num_children; ++i) {
+      uint64_t k = i + 1;
+      uint64_t end =
+          (k == num_children) ? node_count : q * k + (r * k) / num_children;
+      if (remaining < end) {
+        remaining -= start;
+        next_level = current_level->GetChildAtIndex(
+            static_cast<uint32_t>(child_indices[i]));
+        break;
+      }
+      start = end;
+    }
+    current_level = std::move(next_level);
   }
 
-  return current_level->GetChildMemberWithName("__head");
+  return ValueObjectSP{};
 }
 } // namespace
 
