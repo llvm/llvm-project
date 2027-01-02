@@ -690,6 +690,12 @@ std::string PredefinedExpr::ComputeName(PredefinedIdentKind IK,
   ASTContext &Context = CurrentDecl->getASTContext();
 
   if (IK == PredefinedIdentKind::FuncDName) {
+    // Don't mangle an invalid declaration; it may not have the shape the
+    // mangler expects, e.g. a non-member function with a destructor name.
+    // The other predefined names only print the name, which is still useful.
+    if (CurrentDecl->isInvalidDecl())
+      return "";
+
     if (const NamedDecl *ND = dyn_cast<NamedDecl>(CurrentDecl)) {
       std::unique_ptr<MangleContext> MC;
       MC.reset(Context.createMangleContext());
