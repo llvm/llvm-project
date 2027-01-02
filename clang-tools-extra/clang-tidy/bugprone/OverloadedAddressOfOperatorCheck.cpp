@@ -32,8 +32,7 @@ void OverloadedAddressOfOperatorCheck::registerMatchers(
 void OverloadedAddressOfOperatorCheck::check(
     const MatchFinder::MatchResult &Result) {
   const auto *Decl = Result.Nodes.getNodeAs<FunctionDecl>("overload");
-  diag(Decl->getBeginLoc(),
-       "do not overload unary operator&, it is dangerous.");
+  diag(Decl->getBeginLoc(), "do not overload unary operator&, it is dangerous");
 }
 
 } // namespace clang::tidy::bugprone

@@ -16,7 +16,7 @@ struct array {
 int SimpleVarDeclaration() {
   signed char CCharacter = -5;
   int NCharacter = CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -25,7 +25,7 @@ int SimpleAssignment() {
   signed char CCharacter = -5;
   int NCharacter;
   NCharacter = CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -34,7 +34,7 @@ int CStyleCast() {
   signed char CCharacter = -5;
   int NCharacter;
   NCharacter = (int)CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:21: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:21: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -43,7 +43,7 @@ int StaticCast() {
   signed char CCharacter = -5;
   int NCharacter;
   NCharacter = static_cast<int>(CCharacter);
-  // CHECK-MESSAGES: [[@LINE-1]]:33: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:33: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -52,7 +52,7 @@ int FunctionalCast() {
   signed char CCharacter = -5;
   int NCharacter;
   NCharacter = int(CCharacter);
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -60,14 +60,14 @@ int FunctionalCast() {
 int NegativeConstValue() {
   const signed char CCharacter = -5;
   int NCharacter = CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
 
 int CharPointer(signed char *CCharacter) {
   int NCharacter = *CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -103,11 +103,11 @@ int CompareWithUnsignedNonAsciiConstant(signed char SCharacter) {
 int SignedCharCArraySubscript(signed char SCharacter) {
   int Array[3] = {1, 2, 3};
 
-  return Array[static_cast<unsigned int>(SCharacter)]; // CHECK-MESSAGES: [[@LINE]]:42: warning: 'signed char' to 'unsigned int' conversion in array subscript; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  return Array[static_cast<unsigned int>(SCharacter)]; // CHECK-MESSAGES: [[@LINE]]:42: warning: 'signed char' to 'unsigned int' conversion in array subscript; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 }
 
 int SignedCharSTDArraySubscript(std::array<int, 3> Array, signed char SCharacter) {
-  return Array[static_cast<unsigned int>(SCharacter)]; // CHECK-MESSAGES: [[@LINE]]:42: warning: 'signed char' to 'unsigned int' conversion in array subscript; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  return Array[static_cast<unsigned int>(SCharacter)]; // CHECK-MESSAGES: [[@LINE]]:42: warning: 'signed char' to 'unsigned int' conversion in array subscript; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 }
 
 ///////////////////////////////////////////////////////////////////

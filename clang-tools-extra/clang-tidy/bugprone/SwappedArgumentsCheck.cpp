@@ -118,7 +118,7 @@ void SwappedArgumentsCheck::check(const MatchFinder::MatchResult &Result) {
     // Emit a warning and fix-its that swap the arguments.
     diag(Call->getBeginLoc(), "argument with implicit conversion from %0 "
                               "to %1 followed by argument converted from "
-                              "%2 to %3, potentially swapped arguments.")
+                              "%2 to %3, potentially swapped arguments")
         << LHSFrom->getType() << LHS->getType() << RHSFrom->getType()
         << RHS->getType() << tooling::fixit::createReplacement(*LHS, *RHS, Ctx)
         << tooling::fixit::createReplacement(*RHS, *LHS, Ctx);

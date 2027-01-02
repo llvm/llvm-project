@@ -164,12 +164,12 @@ void SignedCharMisuseCheck::check(const MatchFinder::MatchResult &Result) {
   } else if (Result.Nodes.getNodeAs<Expr>("arraySubscript")) {
     diag(SignedCastExpression->getBeginLoc(),
          "'signed char' to %0 conversion in array subscript; "
-         "consider casting to 'unsigned char' first.")
+         "consider casting to 'unsigned char' first")
         << *IntegerType;
   } else {
     diag(SignedCastExpression->getBeginLoc(),
          "'signed char' to %0 conversion; "
-         "consider casting to 'unsigned char' first.")
+         "consider casting to 'unsigned char' first")
         << *IntegerType;
   }
 }

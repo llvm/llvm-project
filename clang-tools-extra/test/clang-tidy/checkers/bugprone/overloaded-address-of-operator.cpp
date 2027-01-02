@@ -2,7 +2,7 @@
 
 struct Foo {
   void *operator&();
-// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: do not overload unary operator&, it is dangerous. [bugprone-overloaded-address-of-operator]
+// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: do not overload unary operator&, it is dangerous [bugprone-overloaded-address-of-operator]
 };
 
 template <typename T>

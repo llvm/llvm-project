@@ -73,7 +73,7 @@ IncludeCleanerCheck::IncludeCleanerCheck(StringRef Name,
   if (UnusedIncludes == false && MissingIncludes == false)
     this->configurationDiag("The check 'misc-include-cleaner' will not "
                             "perform any analysis because 'UnusedIncludes' and "
-                            "'MissingIncludes' are both false.");
+                            "'MissingIncludes' are both false");
 }
 
 void IncludeCleanerCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {

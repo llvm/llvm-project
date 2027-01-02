@@ -6,7 +6,7 @@
 int SimpleVarDeclaration() {
   signed char CCharacter = -5;
   int NCharacter = CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -15,7 +15,7 @@ int SimpleAssignment() {
   signed char CCharacter = -5;
   int NCharacter;
   NCharacter = CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
@@ -23,14 +23,14 @@ int SimpleAssignment() {
 int NegativeConstValue() {
   const signed char CCharacter = -5;
   int NCharacter = CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
 
 int CharPointer(signed char *CCharacter) {
   int NCharacter = *CCharacter;
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first. [bugprone-signed-char-misuse]
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'signed char' to 'int' conversion; consider casting to 'unsigned char' first [bugprone-signed-char-misuse]
 
   return NCharacter;
 }
