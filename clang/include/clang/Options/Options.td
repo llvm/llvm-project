@@ -2165,9 +2165,9 @@ def lifetime_safety_lifetimebound_macro
 defm lifetime_safety_inference
     : BoolFOption<"lifetime-safety-inference",
                   LangOpts<"EnableLifetimeSafetyInference">, DefaultFalse,
-                  PosFlag<SetTrue, [], [CC1Option], "Enable">,
-                  NegFlag<SetFalse, [], [CC1Option], "Disable">,
-                  BothFlags<[], [CC1Option],
+                  PosFlag<SetTrue, [], [ClangOption, CC1Option], "Enable">,
+                  NegFlag<SetFalse, [], [ClangOption, CC1Option], "Disable">,
+                  BothFlags<[], [ClangOption, CC1Option],
                             " lifetime safety inference for C++">>;
 
 defm lifetime_safety_tu_analysis

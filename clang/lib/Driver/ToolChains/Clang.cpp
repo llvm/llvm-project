@@ -4775,6 +4775,12 @@ static void RenderDiagnosticsOptions(const Driver &D, const ArgList &Args,
   Args.addOptOutFlag(CmdArgs, options::OPT_flifetime_safety_c,
                      options::OPT_fno_lifetime_safety_c);
 
+  // Forward cc1-consumed lifetime-safety options so they reach cc1.
+  Args.AddLastArg(CmdArgs, options::OPT_lifetime_safety_max_cfg_blocks);
+  Args.AddLastArg(CmdArgs, options::OPT_lifetime_safety_lifetimebound_macro);
+  Args.AddLastArg(CmdArgs, options::OPT_flifetime_safety_inference,
+                  options::OPT_fno_lifetime_safety_inference);
+
   if (const Arg *A =
           Args.getLastArg(options::OPT_fdiagnostics_hotness_threshold_EQ)) {
     std::string Opt =

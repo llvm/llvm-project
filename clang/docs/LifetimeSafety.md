@@ -479,8 +479,8 @@ translation-unit-wide analysis using:
 
 - `-flifetime-safety-inference`: Enables inference of `lifetimebound`
   attributes across functions in a TU.
-- `-fexperimental-lifetime-safety-tu-analysis`: Enables TU-wide analysis
-  for better inference results.
+- `-Xclang -fexperimental-lifetime-safety-tu-analysis`: Enables TU-wide
+  analysis for better inference results.
 
 (warning_flags)=
 (warning-flags)=
