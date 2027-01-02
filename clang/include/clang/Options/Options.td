@@ -6974,6 +6974,10 @@ def print_targets : Flag<["-", "--"], "print-targets">,
 def print_rocm_search_dirs : Flag<["-", "--"], "print-rocm-search-dirs">,
   HelpText<"Print the paths used for finding ROCm installation">,
   Visibility<[ClangOption, CLOption]>;
+def print_supported_subarches : Flag<["-", "--"], "print-supported-subarches">,
+  HelpText<"Print the subarchitectures supported for the target triple "
+           "(AMDGPU only)">,
+  Visibility<[ClangOption, CLOption]>;
 def print_runtime_dir : Flag<["-", "--"], "print-runtime-dir">,
   HelpText<"Print the directory pathname containing Clang's runtime libraries">,
   Visibility<[ClangOption, CLOption]>;

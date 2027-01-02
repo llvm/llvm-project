@@ -122,6 +122,12 @@ LLVM_ABI StringRef getArchNameFromSubArch(Triple::SubArchType SubArch);
 /// Returns the triple subarch name for an AMDGPU subarch, e.g.
 /// AMDGPUSubArch900 -> "amdgpu9.00". Returns "amdgpu" for NoSubArch.
 LLVM_ABI StringRef getSubArchName(Triple::SubArchType SubArch);
+
+/// Print the output of --print-supported-subarches for \p TT. If \p TT has a
+/// subarch, only print it and the subarches it covers. Subarches the OS does
+/// not support are skipped.
+LLVM_ABI void printSupportedSubArches(raw_ostream &OS, const Triple &TT);
+
 LLVM_ABI StringRef getCanonicalArchName(const Triple &T, StringRef Arch);
 LLVM_ABI GPUKind parseArchAMDGCN(StringRef CPU);
 LLVM_ABI GPUKind getGPUKindFromSubArch(Triple::SubArchType SubArch);

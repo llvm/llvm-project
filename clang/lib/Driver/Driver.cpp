@@ -2895,6 +2895,27 @@ bool Driver::HandleImmediateArgs(Compilation &C) {
     return false;
   }
 
+  if (const Arg *A =
+          C.getArgs().getLastArg(options::OPT_print_supported_subarches)) {
+    const llvm::Triple &TT = TC.getTriple();
+
+    if (!TT.isAMDGPU()) {
+      Diag(diag::err_opt_not_valid_on_target) << A->getSpelling();
+      return false;
+    }
+
+    StringRef ArchName = TT.getArchName();
+
+    if (TT.getSubArch() == llvm::Triple::NoSubArch && ArchName != "amdgpu" &&
+        ArchName != "amdgcn") {
+      Diag(diag::err_drv_invalid_arch_name) << ArchName;
+      return false;
+    }
+
+    llvm::AMDGPU::printSupportedSubArches(llvm::outs(), TT);
+    return false;
+  }
+
   if (C.getArgs().hasArg(options::OPT_print_multi_lib)) {
     for (const Multilib &Multilib : TC.getMultilibs())
       if (!Multilib.isError())

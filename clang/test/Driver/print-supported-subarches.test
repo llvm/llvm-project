@@ -1,0 +1,70 @@
+// RUN: %clang --target=amdgpu-amd-amdhsa --print-supported-subarches \
+// RUN:   | FileCheck --check-prefixes=HSA,CHECK %s
+
+// RUN: %clang --target=amdgpu --print-supported-subarches \
+// RUN:   | FileCheck --check-prefixes=GFX6,CHECK %s
+// RUN: %clang --target=amdgpu-amd-amdpal --print-supported-subarches \
+// RUN:   | FileCheck --check-prefixes=GFX6,CHECK %s
+// RUN: %clang --target=amdgpu-amd-mesa3d --print-supported-subarches \
+// RUN:   | FileCheck --check-prefixes=GFX6,CHECK %s
+
+// RUN: %clang --target=amdgpu6-amd-amdhsa --print-supported-subarches | count 0
+// RUN: %clang --target=amdgpu6.00-amd-amdhsa --print-supported-subarches | count 0
+// RUN: %clang --target=amdgpu6-amd-amdpal --print-supported-subarches | count 4
+
+// RUN: %clang --target=amdgpu9-amd-amdhsa --print-supported-subarches \
+// RUN:   | FileCheck --check-prefix=MAJOR %s
+
+// RUN: %clang --target=amdgpu11.00-amd-amdhsa --print-supported-subarches \
+// RUN:   | FileCheck --check-prefix=MINOR --implicit-check-not=amdgpu11.01 %s
+
+// RUN: %clang --target=amdgpu11.00-amd-amdhsa --print-supported-subarches | count 1
+// RUN: not %clang --target=x86_64-unknown-linux-gnu --print-supported-subarches 2>&1 \
+// RUN:   | FileCheck --check-prefix=ERR %s
+
+// RUN: not %clang --target=amdgpu9.99-amd-amdhsa --print-supported-subarches 2>&1 \
+// RUN:   | FileCheck --check-prefix=UNKNOWN --implicit-check-not=wavefrontsize %s
+
+// RUN: %clang --target=amdgcn-amd-amdhsa --print-supported-subarches \
+// RUN:   | FileCheck --check-prefixes=HSA,CHECK %s
+
+// HSA does not support gfx6.
+// HSA-NOT: amdgpu6
+// GFX6: {{^}}amdgpu6{{ +}}wavefrontsize64{{ +}}amdgpu6{{ +}}-{{$}}
+// GFX6: {{^}}amdgpu6.00{{ +}}wavefrontsize64{{ +}}amdgpu6{{ +}}gfx600{{$}}
+
+// A family without a generic processor.
+// CHECK: {{^}}amdgpu7{{ +}}wavefrontsize64{{ +}}amdgpu7{{ +}}-{{$}}
+// CHECK: {{^}}amdgpu7.00{{ +}}wavefrontsize64{{ +}}amdgpu7{{ +}}gfx700{{$}}
+// CHECK: {{^}}amdgpu9{{ +}}wavefrontsize64{{ +}}amdgpu9{{ +}}gfx9-generic{{$}}
+// CHECK: {{^}}amdgpu9.00{{ +}}wavefrontsize64{{ +}}amdgpu9{{ +}}gfx900{{$}}
+
+// A processor that nothing else covers.
+// CHECK: {{^}}amdgpu9.0a{{ +}}wavefrontsize64{{ +}}amdgpu9.0a{{ +}}gfx90a{{$}}
+// CHECK: {{^}}amdgpu9.4{{ +}}wavefrontsize64{{ +}}amdgpu9.4{{ +}}gfx9-4-generic{{$}}
+// CHECK: {{^}}amdgpu9.50{{ +}}wavefrontsize64{{ +}}amdgpu9.4{{ +}}gfx950{{$}}
+
+// Both wavefront sizes, with the default first. The longest value sets the
+// width of each column.
+// CHECK: {{^}}amdgpu11.7{{ +}}wavefrontsize32,wavefrontsize64  amdgpu11.7{{ +}}gfx11-7-generic{{$}}
+// CHECK: {{^}}amdgpu11.70{{ +}}wavefrontsize32,wavefrontsize64  amdgpu11.7{{ +}}gfx1170{{$}}
+// CHECK: {{^}}amdgpu12.5{{ +}}wavefrontsize32{{ +}}amdgpu12.5{{ +}}gfx12-5-generic{{$}}
+// CHECK: {{^}}amdgpu12.50s  wavefrontsize32{{ +}}amdgpu12.50s  gfx1250-strict{{$}}
+// CHECK: {{^}}amdgpu12.60{{ +}}wavefrontsize32{{ +}}amdgpu12.5{{ +}}gfx1260{{$}}
+
+// Only the subarch in the triple and the ones it covers.
+// MAJOR-NOT: {{.}}
+// MAJOR: {{^}}amdgpu9     wavefrontsize64  amdgpu9  gfx9-generic{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.00  wavefrontsize64  amdgpu9  gfx900{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.02  wavefrontsize64  amdgpu9  gfx902{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.04  wavefrontsize64  amdgpu9  gfx904{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.06  wavefrontsize64  amdgpu9  gfx906{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.09  wavefrontsize64  amdgpu9  gfx909{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.0c  wavefrontsize64  amdgpu9  gfx90c{{$}}
+// MAJOR-NOT: {{.}}
+
+// MINOR: {{^}}amdgpu11.00  wavefrontsize32,wavefrontsize64  amdgpu11  gfx1100{{$}}
+
+// ERR: error: option '--print-supported-subarches' cannot be specified on this target
+
+// UNKNOWN: error: invalid arch name 'amdgpu9.99'
