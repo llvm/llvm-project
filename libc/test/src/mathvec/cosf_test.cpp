@@ -62,6 +62,17 @@ TEST_F(LlvmLibcVecCosfTest, SDCOMP_26094) {
   }
 }
 
+TEST_F(LlvmLibcVecCosfTest, MixedReductionBoundaries) {
+  const float inputs[] = {0x1p-149f,       0x1.000002p-13f,
+                          0x1.90bdfap20f,  0x1.90bdfcp20f,
+                          0x1.fffffep24f,  0x1p25f,
+                          0x1.fffffep32f,  0x1p33f,
+                          0x1.fffffep127f, inf};
+  for (float x : inputs)
+    EXPECT_SIMD_EQ(wrap_ref<CosfOp>(-x, 0x1.000002p25f),
+                   wrap_vector<CosfOp>(-x, 0x1.000002p25f), MATHVEC_TOL);
+}
+
 TEST_F(LlvmLibcVecCosfTest, SpecificBitPatterns) {
   constexpr int N = 42;
   constexpr uint32_t INPUTS[N] = {
