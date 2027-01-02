@@ -267,6 +267,37 @@ public:
   }
 };
 
+/// An Instruction Converter for INSERT_SUBREG.
+/// Replacing `%dst = INSERT_SUBREG %super, %sub, %subidx` with
+/// `%dst = COPY %sub` discards the remaining bits of `%super` and places
+/// `%sub` at bit offset 0, so it is only legal when `%super` is undefined and
+/// `%subidx` starts at bit offset 0.
+class InstrInsertSubregConverter : public InstrReplaceWithCopy {
+public:
+  InstrInsertSubregConverter()
+      : InstrReplaceWithCopy(TargetOpcode::INSERT_SUBREG, 2) {}
+
+  bool isLegal(const MachineInstr *MI,
+               const TargetInstrInfo *TII) const override {
+    if (!InstrReplaceWithCopy::isLegal(MI, TII))
+      return false;
+
+    const MachineRegisterInfo &MRI = MI->getMF()->getRegInfo();
+    const MachineOperand &SuperOp = MI->getOperand(1);
+    if (!SuperOp.isUndef()) {
+      Register SuperReg = SuperOp.getReg();
+      if (!SuperReg.isVirtual())
+        return false;
+      const MachineInstr *DefMI = MRI.getVRegDef(SuperReg);
+      if (!DefMI || !DefMI->isImplicitDef())
+        return false;
+    }
+
+    unsigned SubIdx = MI->getOperand(3).getImm();
+    return MRI.getTargetRegisterInfo()->getSubRegIdxOffset(SubIdx) == 0;
+  }
+};
+
 // Key type to be used by the Instruction Converters map.
 // A converter is identified by <destination domain, source opcode>
 typedef std::pair<int, unsigned> InstrConverterBaseKeyTy;
@@ -577,6 +608,17 @@ void X86DomainReassignmentImpl::buildClosure(Closure &C, Register Reg) {
         return;
     }
 
+    // Mask registers do not have subregisters; reassign() clears subregister
+    // indices on converted uses, which is only valid when the subregister
+    // starts at bit offset 0.
+    const TargetRegisterInfo *TRI = MRI->getTargetRegisterInfo();
+    for (const MachineOperand &MO : MRI->use_nodbg_operands(CurReg)) {
+      if (MO.getSubReg() && TRI->getSubRegIdxOffset(MO.getSubReg()) != 0) {
+        C.setAllIllegal();
+        return;
+      }
+    }
+
     // Expand closure through register uses.
     for (auto &UseMI : MRI->use_nodbg_instructions(CurReg)) {
       // We would like to avoid converting closures which calculare addresses,
@@ -612,7 +654,7 @@ void X86DomainReassignmentImpl::initConverters() {
       std::make_unique<InstrIgnore>(TargetOpcode::IMPLICIT_DEF);
 
   Converters[{MaskDomain, TargetOpcode::INSERT_SUBREG}] =
-      std::make_unique<InstrReplaceWithCopy>(TargetOpcode::INSERT_SUBREG, 2);
+      std::make_unique<InstrInsertSubregConverter>();
 
   Converters[{MaskDomain, TargetOpcode::COPY}] =
       std::make_unique<InstrCOPYReplacer>(TargetOpcode::COPY, MaskDomain,
