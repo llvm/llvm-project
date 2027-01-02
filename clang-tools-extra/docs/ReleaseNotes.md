@@ -345,6 +345,11 @@ infrastructure are described first, followed by tool-specific sections.
   internal linkage (such as those in anonymous namespaces or declared `static`)
   that share a name with an unsafe library function.
 
+- Improved {doc}`cppcoreguidelines-macro-usage
+  <clang-tidy/checks/cppcoreguidelines/macro-usage>` check by no longer
+  suggesting `constexpr` replacements for macros used by preprocessor
+  directives, such as `#if` and `#include`.
+
 - Improved {doc}`cppcoreguidelines-missing-std-forward
   <clang-tidy/checks/cppcoreguidelines/missing-std-forward>` check by diagnosing
   unforwarded `auto&&` parameters in C++20 abbreviated function templates.
