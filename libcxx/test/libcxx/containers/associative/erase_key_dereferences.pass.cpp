@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-// UNSUPPORTED: c++03
+// REQUIRES: std-at-least-c++11
 
 // erase(key) does not return the successor. Compare its node-pointer
 // dereferences with find(key) followed by erase(iterator).
