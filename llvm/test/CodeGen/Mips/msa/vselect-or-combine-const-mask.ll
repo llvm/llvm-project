@@ -50,65 +50,40 @@ define <4 x i16> @select_allones_v4i16(<4 x i16> %x, i32 %a, i32 %b) {
 define <4 x i16> @select_allones_v4i16_commuted(<4 x i16> %x, i32 %a, i32 %b) {
 ; LE-LABEL: select_allones_v4i16_commuted:
 ; LE:       # %bb.0:
-; LE-NEXT:    addiu $sp, $sp, -32
-; LE-NEXT:    .cfi_def_cfa_offset 32
-; LE-NEXT:    sw $ra, 28($sp) # 4-byte Folded Spill
-; LE-NEXT:    sw $fp, 24($sp) # 4-byte Folded Spill
-; LE-NEXT:    .cfi_offset 31, -4
-; LE-NEXT:    .cfi_offset 30, -8
-; LE-NEXT:    move $fp, $sp
-; LE-NEXT:    .cfi_def_cfa_register 30
-; LE-NEXT:    addiu $1, $zero, -16
-; LE-NEXT:    and $sp, $sp, $1
-; LE-NEXT:    sw $5, 4($sp)
-; LE-NEXT:    sw $4, 0($sp)
+; LE-NEXT:    insert.w $w0[0], $4
+; LE-NEXT:    insert.w $w0[1], $5
+; LE-NEXT:    insert.w $w0[2], $1
+; LE-NEXT:    insert.w $w0[3], $1
 ; LE-NEXT:    slt $1, $6, $7
 ; LE-NEXT:    xori $1, $1, 1
 ; LE-NEXT:    addiu $1, $1, -1
-; LE-NEXT:    ldi.b $w0, -1
-; LE-NEXT:    fill.h $w1, $1
-; LE-NEXT:    ld.h $w2, 0($sp)
-; LE-NEXT:    bsel.v $w1, $w0, $w2
-; LE-NEXT:    addv.h $w0, $w1, $w2
+; LE-NEXT:    ldi.b $w1, -1
+; LE-NEXT:    fill.h $w2, $1
+; LE-NEXT:    bsel.v $w2, $w1, $w0
+; LE-NEXT:    addv.h $w0, $w2, $w0
 ; LE-NEXT:    copy_s.w $2, $w0[0]
-; LE-NEXT:    copy_s.w $3, $w0[1]
-; LE-NEXT:    move $sp, $fp
-; LE-NEXT:    lw $fp, 24($sp) # 4-byte Folded Reload
-; LE-NEXT:    lw $ra, 28($sp) # 4-byte Folded Reload
 ; LE-NEXT:    jr $ra
-; LE-NEXT:    addiu $sp, $sp, 32
+; LE-NEXT:    copy_s.w $3, $w0[1]
 ;
 ; BE-LABEL: select_allones_v4i16_commuted:
 ; BE:       # %bb.0:
-; BE-NEXT:    addiu $sp, $sp, -32
-; BE-NEXT:    .cfi_def_cfa_offset 32
-; BE-NEXT:    sw $ra, 28($sp) # 4-byte Folded Spill
-; BE-NEXT:    sw $fp, 24($sp) # 4-byte Folded Spill
-; BE-NEXT:    .cfi_offset 31, -4
-; BE-NEXT:    .cfi_offset 30, -8
-; BE-NEXT:    move $fp, $sp
-; BE-NEXT:    .cfi_def_cfa_register 30
-; BE-NEXT:    addiu $1, $zero, -16
-; BE-NEXT:    and $sp, $sp, $1
 ; BE-NEXT:    slt $1, $6, $7
-; BE-NEXT:    sw $5, 4($sp)
-; BE-NEXT:    sw $4, 0($sp)
+; BE-NEXT:    insert.w $w0[0], $4
+; BE-NEXT:    insert.w $w0[1], $5
+; BE-NEXT:    insert.w $w0[2], $1
+; BE-NEXT:    insert.w $w0[3], $1
+; BE-NEXT:    shf.h $w0, $w0, 177
 ; BE-NEXT:    xori $1, $1, 1
 ; BE-NEXT:    addiu $1, $1, -1
-; BE-NEXT:    ldi.b $w0, -1
-; BE-NEXT:    shf.b $w0, $w0, 177
-; BE-NEXT:    fill.h $w1, $1
-; BE-NEXT:    ld.h $w2, 0($sp)
-; BE-NEXT:    bsel.v $w1, $w0, $w2
-; BE-NEXT:    addv.h $w0, $w1, $w2
+; BE-NEXT:    ldi.b $w1, -1
+; BE-NEXT:    shf.b $w1, $w1, 177
+; BE-NEXT:    fill.h $w2, $1
+; BE-NEXT:    bsel.v $w2, $w1, $w0
+; BE-NEXT:    addv.h $w0, $w2, $w0
 ; BE-NEXT:    shf.h $w0, $w0, 177
 ; BE-NEXT:    copy_s.w $2, $w0[0]
-; BE-NEXT:    copy_s.w $3, $w0[1]
-; BE-NEXT:    move $sp, $fp
-; BE-NEXT:    lw $fp, 24($sp) # 4-byte Folded Reload
-; BE-NEXT:    lw $ra, 28($sp) # 4-byte Folded Reload
 ; BE-NEXT:    jr $ra
-; BE-NEXT:    addiu $sp, $sp, 32
+; BE-NEXT:    copy_s.w $3, $w0[1]
   %c = icmp slt i32 %a, %b
   %s = select i1 %c, <4 x i16> %x, <4 x i16> splat (i16 -1)
   %r = add <4 x i16> %s, %x

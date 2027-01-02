@@ -1833,9 +1833,10 @@ define <4 x bfloat> @test_fptrunc_float(<4 x float> %a) {
 define <4 x bfloat> @test_fptrunc_double(<4 x double> %a) {
 ; CHECK-CVT-SD-LABEL: test_fptrunc_double:
 ; CHECK-CVT-SD:       // %bb.0:
+; CHECK-CVT-SD-NEXT:    fcvtxn v1.2s, v1.2d
 ; CHECK-CVT-SD-NEXT:    fcvtxn v0.2s, v0.2d
 ; CHECK-CVT-SD-NEXT:    movi v2.4s, #127, msl #8
-; CHECK-CVT-SD-NEXT:    fcvtxn2 v0.4s, v1.2d
+; CHECK-CVT-SD-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-CVT-SD-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-SD-NEXT:    ushr v3.4s, v0.4s, #16
 ; CHECK-CVT-SD-NEXT:    add v2.4s, v0.4s, v2.4s
@@ -1910,9 +1911,10 @@ define <4 x bfloat> @test_fptrunc_float_fast(<4 x float> %a) {
 define <4 x bfloat> @test_fptrunc_double_fast(<4 x double> %a) {
 ; CHECK-CVT-SD-LABEL: test_fptrunc_double_fast:
 ; CHECK-CVT-SD:       // %bb.0:
+; CHECK-CVT-SD-NEXT:    fcvtxn v1.2s, v1.2d
 ; CHECK-CVT-SD-NEXT:    fcvtxn v0.2s, v0.2d
 ; CHECK-CVT-SD-NEXT:    movi v2.4s, #127, msl #8
-; CHECK-CVT-SD-NEXT:    fcvtxn2 v0.4s, v1.2d
+; CHECK-CVT-SD-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-CVT-SD-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-SD-NEXT:    ushr v3.4s, v0.4s, #16
 ; CHECK-CVT-SD-NEXT:    add v2.4s, v0.4s, v2.4s

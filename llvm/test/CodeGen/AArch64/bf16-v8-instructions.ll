@@ -4137,15 +4137,17 @@ define <8 x bfloat> @test_fptrunc_float(<8 x float> %a) {
 define <8 x bfloat> @test_fptrunc_double(<8 x double> %a) {
 ; CHECK-CVT-SD-LABEL: test_fptrunc_double:
 ; CHECK-CVT-SD:       // %bb.0:
+; CHECK-CVT-SD-NEXT:    fcvtxn v3.2s, v3.2d
 ; CHECK-CVT-SD-NEXT:    fcvtxn v2.2s, v2.2d
+; CHECK-CVT-SD-NEXT:    fcvtxn v1.2s, v1.2d
 ; CHECK-CVT-SD-NEXT:    fcvtxn v0.2s, v0.2d
-; CHECK-CVT-SD-NEXT:    fcvtxn2 v2.4s, v3.2d
-; CHECK-CVT-SD-NEXT:    fcvtxn2 v0.4s, v1.2d
-; CHECK-CVT-SD-NEXT:    movi v1.4s, #1
+; CHECK-CVT-SD-NEXT:    mov v2.d[1], v3.d[0]
 ; CHECK-CVT-SD-NEXT:    movi v3.4s, #127, msl #8
+; CHECK-CVT-SD-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-SD-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-SD-NEXT:    ushr v4.4s, v2.4s, #16
-; CHECK-CVT-SD-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-SD-NEXT:    add v6.4s, v2.4s, v3.4s
+; CHECK-CVT-SD-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-SD-NEXT:    add v3.4s, v0.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    and v4.16b, v4.16b, v1.16b
 ; CHECK-CVT-SD-NEXT:    and v1.16b, v5.16b, v1.16b
@@ -4153,8 +4155,8 @@ define <8 x bfloat> @test_fptrunc_double(<8 x double> %a) {
 ; CHECK-CVT-SD-NEXT:    orr v2.4s, #64, lsl #16
 ; CHECK-CVT-SD-NEXT:    add v4.4s, v4.4s, v6.4s
 ; CHECK-CVT-SD-NEXT:    fcmeq v6.4s, v0.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    add v1.4s, v1.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    orr v0.4s, #64, lsl #16
+; CHECK-CVT-SD-NEXT:    add v1.4s, v1.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    bit v2.16b, v4.16b, v5.16b
 ; CHECK-CVT-SD-NEXT:    bit v0.16b, v1.16b, v6.16b
 ; CHECK-CVT-SD-NEXT:    uzp2 v0.8h, v0.8h, v2.8h
@@ -4248,15 +4250,17 @@ define <8 x bfloat> @test_fptrunc_float_fast(<8 x float> %a) {
 define <8 x bfloat> @test_fptrunc_double_fast(<8 x double> %a) {
 ; CHECK-CVT-SD-LABEL: test_fptrunc_double_fast:
 ; CHECK-CVT-SD:       // %bb.0:
+; CHECK-CVT-SD-NEXT:    fcvtxn v3.2s, v3.2d
 ; CHECK-CVT-SD-NEXT:    fcvtxn v2.2s, v2.2d
+; CHECK-CVT-SD-NEXT:    fcvtxn v1.2s, v1.2d
 ; CHECK-CVT-SD-NEXT:    fcvtxn v0.2s, v0.2d
-; CHECK-CVT-SD-NEXT:    fcvtxn2 v2.4s, v3.2d
-; CHECK-CVT-SD-NEXT:    fcvtxn2 v0.4s, v1.2d
-; CHECK-CVT-SD-NEXT:    movi v1.4s, #1
+; CHECK-CVT-SD-NEXT:    mov v2.d[1], v3.d[0]
 ; CHECK-CVT-SD-NEXT:    movi v3.4s, #127, msl #8
+; CHECK-CVT-SD-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-SD-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-SD-NEXT:    ushr v4.4s, v2.4s, #16
-; CHECK-CVT-SD-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-SD-NEXT:    add v6.4s, v2.4s, v3.4s
+; CHECK-CVT-SD-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-SD-NEXT:    add v3.4s, v0.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    and v4.16b, v4.16b, v1.16b
 ; CHECK-CVT-SD-NEXT:    and v1.16b, v5.16b, v1.16b
@@ -4264,8 +4268,8 @@ define <8 x bfloat> @test_fptrunc_double_fast(<8 x double> %a) {
 ; CHECK-CVT-SD-NEXT:    orr v2.4s, #64, lsl #16
 ; CHECK-CVT-SD-NEXT:    add v4.4s, v4.4s, v6.4s
 ; CHECK-CVT-SD-NEXT:    fcmeq v6.4s, v0.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    add v1.4s, v1.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    orr v0.4s, #64, lsl #16
+; CHECK-CVT-SD-NEXT:    add v1.4s, v1.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    bit v2.16b, v4.16b, v5.16b
 ; CHECK-CVT-SD-NEXT:    bit v0.16b, v1.16b, v6.16b
 ; CHECK-CVT-SD-NEXT:    uzp2 v0.8h, v0.8h, v2.8h

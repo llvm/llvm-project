@@ -289,9 +289,9 @@ define <4 x i4> @to_f4e2m1fn_v4f32(<4 x float> %x) nounwind {
 ; CHECK-NEXT:    shufps {{.*#+}} xmm13 = xmm13[0,3],xmm9[0,3]
 ; CHECK-NEXT:    pcmpgtd %xmm2, %xmm6
 ; CHECK-NEXT:    por %xmm13, %xmm6
+; CHECK-NEXT:    pand %xmm5, %xmm6
 ; CHECK-NEXT:    pxor %xmm4, %xmm3
 ; CHECK-NEXT:    pcmpgtd %xmm4, %xmm3
-; CHECK-NEXT:    pand %xmm5, %xmm3
 ; CHECK-NEXT:    movdqa {{.*#+}} xmm4 = [1,1,1,1]
 ; CHECK-NEXT:    pand %xmm4, %xmm3
 ; CHECK-NEXT:    pand %xmm6, %xmm3
