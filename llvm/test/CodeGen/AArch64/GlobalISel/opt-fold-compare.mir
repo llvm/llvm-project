@@ -601,3 +601,50 @@ body:             |
     $w0 = COPY %cmp(i32)
     RET_ReallyLR implicit $w0
 ...
+---
+# The branch and the copies use the same compare. Folding the G_SUB swaps its
+# predicate from sle to sge, and all of them have to use sge.
+name:            cmn_s64_lhs_branch_and_value
+legalized:       true
+regBankSelected: true
+body:             |
+  ; CHECK-LABEL: name: cmn_s64_lhs_branch_and_value
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; CHECK-NEXT:   liveins: $x0, $x1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   %x:gpr64 = COPY $x0
+  ; CHECK-NEXT:   %y:gpr64 = COPY $x1
+  ; CHECK-NEXT:   [[ADDSXrr:%[0-9]+]]:gpr64 = ADDSXrr %x, %y, implicit-def $nzcv
+  ; CHECK-NEXT:   %cmp:gpr32 = CSINCWr $wzr, $wzr, 11, implicit $nzcv
+  ; CHECK-NEXT:   [[ADDSXrr1:%[0-9]+]]:gpr64 = ADDSXrr %x, %y, implicit-def $nzcv
+  ; CHECK-NEXT:   Bcc 10, %bb.1, implicit $nzcv
+  ; CHECK-NEXT:   B %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   $w0 = COPY %cmp
+  ; CHECK-NEXT:   RET_ReallyLR implicit $w0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   $w1 = COPY %cmp
+  ; CHECK-NEXT:   RET_ReallyLR implicit $w1
+  bb.0:
+    liveins: $x0, $x1
+
+    %x:gpr(i64) = COPY $x0
+    %y:gpr(i64) = COPY $x1
+    %zero:gpr(i64) = G_CONSTANT i64 0
+    %neg:gpr(i64) = nsw G_SUB %zero, %x
+    %cmp:gpr(i32) = G_ICMP intpred(sle), %neg(i64), %y
+    G_BRCOND %cmp(i32), %bb.1
+    G_BR %bb.2
+
+  bb.1:
+    $w0 = COPY %cmp(i32)
+    RET_ReallyLR implicit $w0
+
+  bb.2:
+    $w1 = COPY %cmp(i32)
+    RET_ReallyLR implicit $w1
+
+...

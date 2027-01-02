@@ -240,9 +240,10 @@ private:
                                  Register Op2,
                                  MachineIRBuilder &MIRBuilder) const;
 
-  // Emit an integer compare between LHS and RHS, which checks for Predicate.
+  // Emit an integer compare between LHS and RHS, which checks for Pred. If this
+  // swaps the operands of the compare, it updates Pred to match.
   MachineInstr *emitIntegerCompare(MachineOperand &LHS, MachineOperand &RHS,
-                                   MachineOperand &Predicate,
+                                   CmpInst::Predicate &Pred,
                                    MachineIRBuilder &MIRBuilder) const;
 
   /// Emit a floating point comparison between \p LHS and \p RHS.
@@ -520,7 +521,7 @@ private:
   bool tryOptSelect(GSelect &Sel);
   bool tryOptSelectConjunction(GSelect &Sel, MachineInstr &CondMI);
   MachineInstr *tryFoldIntegerCompare(MachineOperand &LHS, MachineOperand &RHS,
-                                      MachineOperand &Predicate,
+                                      CmpInst::Predicate &Pred,
                                       MachineIRBuilder &MIRBuilder) const;
 
   /// Return true if \p MI is a load or store of \p NumBytes bytes.
@@ -1677,11 +1678,10 @@ bool AArch64InstructionSelector::selectCompareBranchFedByICmp(
 
   // Couldn't optimize. Emit a compare + a Bcc.
   MachineBasicBlock *DestMBB = I.getOperand(1).getMBB();
-  auto &PredOp = ICmp.getOperand(1);
-  emitIntegerCompare(ICmp.getOperand(2), ICmp.getOperand(3), PredOp, MIB);
+  CmpInst::Predicate Pred = cast<GICmp>(ICmp).getCond();
+  emitIntegerCompare(ICmp.getOperand(2), ICmp.getOperand(3), Pred, MIB);
   const AArch64CC::CondCode CC = changeICMPPredToAArch64CC(
-      static_cast<CmpInst::Predicate>(PredOp.getPredicate()),
-      ICmp.getOperand(3).getReg(), MIB.getMRI());
+      Pred, ICmp.getOperand(3).getReg(), MIB.getMRI());
   MIB.buildInstr(AArch64::Bcc, {}, {}).addImm(CC).addMBB(DestMBB);
   I.eraseFromParent();
   return true;
@@ -2464,11 +2464,10 @@ bool AArch64InstructionSelector::earlySelect(MachineInstr &I) {
       if (!Cmp)
         return false;
     }
-    auto &PredOp = Cmp->getOperand(1);
+    CmpInst::Predicate Pred = cast<GICmp>(Cmp)->getCond();
     MIB.setInstrAndDebugLoc(I);
     emitIntegerCompare(/*LHS=*/Cmp->getOperand(2),
-                       /*RHS=*/Cmp->getOperand(3), PredOp, MIB);
-    auto Pred = static_cast<CmpInst::Predicate>(PredOp.getPredicate());
+                       /*RHS=*/Cmp->getOperand(3), Pred, MIB);
     const AArch64CC::CondCode InvCC = changeICMPPredToAArch64CC(
         CmpInst::getInversePredicate(Pred), Cmp->getOperand(3).getReg(), &MRI);
     emitCSINC(/*Dst=*/AddDst, /*Src =*/AddLHS, /*Src2=*/AddLHS, InvCC, MIB);
@@ -3477,9 +3476,8 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
       return false;
     }
 
-    auto &PredOp = I.getOperand(1);
-    emitIntegerCompare(I.getOperand(2), I.getOperand(3), PredOp, MIB);
-    auto Pred = static_cast<CmpInst::Predicate>(PredOp.getPredicate());
+    CmpInst::Predicate Pred = cast<GICmp>(I).getCond();
+    emitIntegerCompare(I.getOperand(2), I.getOperand(3), Pred, MIB);
     const AArch64CC::CondCode InvCC = changeICMPPredToAArch64CC(
         CmpInst::getInversePredicate(Pred), I.getOperand(3).getReg(), &MRI);
     emitCSINC(/*Dst=*/I.getOperand(0).getReg(), /*Src1=*/AArch64::WZR,
@@ -4622,10 +4620,9 @@ AArch64InstructionSelector::emitTST(MachineOperand &LHS, MachineOperand &RHS,
 }
 
 MachineInstr *AArch64InstructionSelector::emitIntegerCompare(
-    MachineOperand &LHS, MachineOperand &RHS, MachineOperand &Predicate,
+    MachineOperand &LHS, MachineOperand &RHS, CmpInst::Predicate &Pred,
     MachineIRBuilder &MIRBuilder) const {
   assert(LHS.isReg() && RHS.isReg() && "Expected LHS and RHS to be registers!");
-  assert(Predicate.isPredicate() && "Expected predicate?");
   MachineRegisterInfo &MRI = MIRBuilder.getMF().getRegInfo();
   LLT CmpTy = MRI.getType(LHS.getReg());
   assert(!CmpTy.isVector() && "Expected scalar or pointer");
@@ -4633,7 +4630,7 @@ MachineInstr *AArch64InstructionSelector::emitIntegerCompare(
   (void)Size;
   assert((Size == 32 || Size == 64) && "Expected a 32-bit or 64-bit LHS/RHS?");
   // Fold the compare into a cmn or tst if possible.
-  if (auto FoldCmp = tryFoldIntegerCompare(LHS, RHS, Predicate, MIRBuilder))
+  if (auto FoldCmp = tryFoldIntegerCompare(LHS, RHS, Pred, MIRBuilder))
     return FoldCmp;
   return emitCMP(LHS, RHS, MIRBuilder);
 }
@@ -5196,10 +5193,9 @@ bool AArch64InstructionSelector::tryOptSelect(GSelect &I) {
 
   AArch64CC::CondCode CondCode;
   if (CondOpc == TargetOpcode::G_ICMP) {
-    auto &PredOp = CondDef->getOperand(1);
-    emitIntegerCompare(CondDef->getOperand(2), CondDef->getOperand(3), PredOp,
+    CmpInst::Predicate Pred = cast<GICmp>(CondDef)->getCond();
+    emitIntegerCompare(CondDef->getOperand(2), CondDef->getOperand(3), Pred,
                        MIB);
-    auto Pred = static_cast<CmpInst::Predicate>(PredOp.getPredicate());
     CondCode =
         changeICMPPredToAArch64CC(Pred, CondDef->getOperand(3).getReg(), &MRI);
   } else {
@@ -5231,10 +5227,9 @@ bool AArch64InstructionSelector::tryOptSelect(GSelect &I) {
 }
 
 MachineInstr *AArch64InstructionSelector::tryFoldIntegerCompare(
-    MachineOperand &LHS, MachineOperand &RHS, MachineOperand &Predicate,
+    MachineOperand &LHS, MachineOperand &RHS, CmpInst::Predicate &Pred,
     MachineIRBuilder &MIRBuilder) const {
-  assert(LHS.isReg() && RHS.isReg() && Predicate.isPredicate() &&
-         "Unexpected MachineOperand");
+  assert(LHS.isReg() && RHS.isReg() && "Unexpected MachineOperand");
   MachineRegisterInfo &MRI = *MIRBuilder.getMRI();
   // We want to find this sort of thing:
   // x = G_SUB 0, y
@@ -5248,7 +5243,6 @@ MachineInstr *AArch64InstructionSelector::tryFoldIntegerCompare(
   // Check if the RHS or LHS of the G_ICMP is defined by a SUB
   MachineInstr *LHSDef = getDefIgnoringCopies(LHS.getReg(), MRI);
   MachineInstr *RHSDef = getDefIgnoringCopies(RHS.getReg(), MRI);
-  auto P = static_cast<CmpInst::Predicate>(Predicate.getPredicate());
 
   // Given this:
   //
@@ -5258,7 +5252,7 @@ MachineInstr *AArch64InstructionSelector::tryFoldIntegerCompare(
   // Produce this:
   //
   // cmn z, y
-  if (isCMN(RHSDef, P, MRI))
+  if (isCMN(RHSDef, Pred, MRI))
     return emitCMN(LHS, RHSDef->getOperand(2), MIRBuilder);
 
   // Same idea here, but with the LHS of the compare instead:
@@ -5273,11 +5267,8 @@ MachineInstr *AArch64InstructionSelector::tryFoldIntegerCompare(
   // cmn y, z
   //
   // But be careful! We need to swap the predicate!
-  if (isCMN(LHSDef, P, MRI)) {
-    if (!CmpInst::isEquality(P)) {
-      P = CmpInst::getSwappedPredicate(P);
-      Predicate = MachineOperand::CreatePredicate(P);
-    }
+  if (isCMN(LHSDef, Pred, MRI)) {
+    Pred = CmpInst::getSwappedPredicate(Pred);
     return emitCMN(LHSDef->getOperand(2), RHS, MIRBuilder);
   }
 
@@ -5289,7 +5280,7 @@ MachineInstr *AArch64InstructionSelector::tryFoldIntegerCompare(
   // Produce this if the compare is signed:
   //
   // tst x, y
-  if (!CmpInst::isUnsigned(P) && LHSDef &&
+  if (!CmpInst::isUnsigned(Pred) && LHSDef &&
       LHSDef->getOpcode() == TargetOpcode::G_AND) {
     // Make sure that the RHS is 0.
     auto ValAndVReg = getIConstantVRegValWithLookThrough(RHS.getReg(), MRI);
