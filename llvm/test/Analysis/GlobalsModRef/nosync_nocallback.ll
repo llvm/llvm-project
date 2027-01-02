@@ -36,20 +36,16 @@ check:
   ret void
 }
 
-; FIXME: The load must stay after the barrier, as in @test_barrier.
 define void @test_spv_barrier(i1 %c) {
 ; CHECK-LABEL: define {{[^@]+}}@test_spv_barrier
 ; CHECK-SAME: (i1 [[C:%.*]]) {
-; CHECK-NEXT:    br i1 [[C]], label [[INIT:%.*]], label [[DOTCHECK_CRIT_EDGE:%.*]]
-; CHECK:       .check_crit_edge:
-; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr @G5, align 4
-; CHECK-NEXT:    br label [[CHECK:%.*]]
+; CHECK-NEXT:    br i1 [[C]], label [[INIT:%.*]], label [[CHECK:%.*]]
 ; CHECK:       init:
 ; CHECK-NEXT:    store i32 0, ptr @G5, align 4
 ; CHECK-NEXT:    br label [[CHECK]]
 ; CHECK:       check:
-; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[V_PRE]], [[DOTCHECK_CRIT_EDGE]] ], [ 0, [[INIT]] ]
 ; CHECK-NEXT:    call void @llvm.spv.group.memory.barrier.with.group.sync()
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr @G5, align 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[V]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
 ; CHECK-NEXT:    ret void
