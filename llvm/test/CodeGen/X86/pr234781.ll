@@ -3,12 +3,14 @@
 
 @sink = global i128 0
 
-define i128 @fold_ext_of_extload_multi_use_freeze() {
+; Regression test for #234781: A byte is loaded once and then extended in
+; two ways sharing a freeze. Earlier, a leftover load, which read the
+; wrong value, ran after slot reuse. Expect one byte load (movsbl)
+; before the movq stores overwrite the slot.
+define i128 @fold_ext_of_extload_multi_use_freeze() nounwind {
 ; CHECK-LABEL: fold_ext_of_extload_multi_use_freeze:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    pushq %rbx
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    .cfi_offset %rbx, -16
 ; CHECK-NEXT:    movb $0, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    leaq -{{[0-9]+}}(%rsp), %rax
 ; CHECK-NEXT:    #APP
@@ -72,7 +74,6 @@ define i128 @fold_ext_of_extload_multi_use_freeze() {
 ; CHECK-NEXT:    subq %r8, %rax
 ; CHECK-NEXT:    sbbq %r8, %rdx
 ; CHECK-NEXT:    popq %rbx
-; CHECK-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-NEXT:    retq
   %p8 = alloca i8
   %p128 = alloca i128
@@ -100,5 +101,3 @@ define i128 @fold_ext_of_extload_multi_use_freeze() {
   %d = select i1 %lt, i128 %d1, i128 %d2
   ret i128 %d
 }
-
-declare { i128, i1 } @llvm.smul.with.overflow.i128(i128, i128)

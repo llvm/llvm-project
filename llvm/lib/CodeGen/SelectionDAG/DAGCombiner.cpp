@@ -16054,8 +16054,14 @@ SDValue DAGCombiner::matchVSelectOpSizesWithSetCC(SDNode *Cast) {
   return DAG.getNode(ISD::VSELECT, DL, VT, SetCC, CastA, CastB);
 }
 
-// fold ([s|z]ext ([s|z]extload x)) -> ([s|z]ext (truncate ([s|z]extload x)))
-// fold ([s|z]ext (     extload x)) -> ([s|z]ext (truncate ([s|z]extload x)))
+// fold ([s|z]ext ([s|z]extload x)) -> ([s|z]extload x)
+// fold ([s|z]ext (     extload x)) -> ([s|z]extload x)
+// fold ([s|z]ext (freeze ([s|z]extload|extload x))) ->
+//      (Assert[S|Z]ext (freeze ([s|z]extload x)))
+// Both the load's value and the freeze if present must have only one use.
+// If the freeze is shared, the old load would stay live for the other
+// user, after its chain (e.g. lifetime.end) moves to the new load.
+// The old load can then read the slot after it is overwritten.
 static SDValue tryToFoldExtOfExtload(SelectionDAG &DAG, DAGCombiner &Combiner,
                                      const TargetLowering &TLI, EVT VT,
                                      bool LegalOperations, SDNode *N,
