@@ -1476,6 +1476,50 @@ TEST(LocateSymbol, Textual) {
       EXPECT_EQ(Results[0].PreferredDeclaration.range, *WantDecl) << Test;
     }
   }
+}
+
+TEST(LocateSymbol, TextualPrefersIncludedHeader) {
+  Annotations Main(R"cpp(
+    #include "included.h"
+    #ifdef CONFIG_SOME_FEATURE
+    int call_it(void) {
+      return f^oo();
+    }
+    #endif
+  )cpp");
+
+  TestWorkspace TW;
+  TW.addSource("included.h", R"cpp(
+    #pragma once
+    static inline int foo(void) { return 1; }
+  )cpp");
+  TW.addSource("not_included.h", R"cpp(
+    #pragma once
+    static inline int foo(void) { return 2; }
+  )cpp");
+
+  // main.c's preamble indexes included.h. This extra TU ensures the
+  // non-included header also contributes a symbol to the index.
+  TW.addMainFile("main.c", Main.code());
+  TW.addMainFile("not_included.c", R"cpp(
+    #include "not_included.h"
+  )cpp");
+
+  auto Index = TW.index();
+  auto AST = TW.openFile("main.c");
+  ASSERT_TRUE(AST.has_value());
+
+  auto Word = SpelledWord::touching(
+      cantFail(sourceLocationInMainFile(AST->getSourceManager(), Main.point())),
+      AST->getTokens(), AST->getLangOpts());
+  ASSERT_TRUE(Word.has_value());
+
+  auto Results = locateSymbolTextually(*Word, *AST, Index.get(),
+                                       testPath("main.c"), ASTNodeKind());
+  ASSERT_THAT(Results, ::testing::SizeIs(2));
+  EXPECT_EQ(Results[0].PreferredDeclaration.uri.file(), testPath("included.h"));
+  EXPECT_EQ(Results[1].PreferredDeclaration.uri.file(),
+            testPath("not_included.h"));
 } // namespace
 
 TEST(LocateSymbol, Ambiguous) {
