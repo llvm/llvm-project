@@ -790,6 +790,7 @@ if(LIBC_TYPES_HAS_FLOAT128)
     libc.src.math.fsqrtf128
     libc.src.math.fsubf128
     libc.src.math.getpayloadf128
+    libc.src.math.hypotf128
     libc.src.math.ilogbf128
     libc.src.math.iscanonicalf128
     libc.src.math.iscanonicalf80

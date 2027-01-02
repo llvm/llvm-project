@@ -805,6 +805,7 @@ alias(
         "hypotf",
         "hypotbf16",
         "hypotf16",
+        "hypotf128",
         "ilogb",
         "ilogbf",
         "ilogbl",
