@@ -8012,3 +8012,24 @@ let TargetPrefix = "x86" in {
                                     [llvm_v32i16_ty, llvm_v32i16_ty],
                                     [IntrNoMem]>;
 }
+
+//===----------------------------------------------------------------------===//
+// USER_DOITM intrinsics
+
+let TargetPrefix = "x86" in {
+  def int_x86_rddoitm_32 : ClangBuiltin<"__builtin_ia32_rddoitm32">,
+              DefaultAttrsIntrinsic<[llvm_i32_ty], [],
+                                    [IntrNoMem, IntrHasSideEffects]>;
+  def int_x86_rddoitm_64 : ClangBuiltin<"__builtin_ia32_rddoitm64">,
+              DefaultAttrsIntrinsic<[llvm_i64_ty], [],
+                                    [IntrNoMem, IntrHasSideEffects]>;
+  def int_x86_wrdoitm_32 : ClangBuiltin<"__builtin_ia32_wrdoitm32">,
+              DefaultAttrsIntrinsic<[], [llvm_i32_ty],
+                                    [IntrNoMem, IntrHasSideEffects]>;
+  def int_x86_wrdoitm_64 : ClangBuiltin<"__builtin_ia32_wrdoitm64">,
+              DefaultAttrsIntrinsic<[], [llvm_i64_ty],
+                                    [IntrNoMem, IntrHasSideEffects]>;
+  def int_x86_setdoitm : ClangBuiltin<"__builtin_ia32_setdoitm">,
+              DefaultAttrsIntrinsic<[], [],
+                                    [IntrNoMem, IntrHasSideEffects]>;
+}

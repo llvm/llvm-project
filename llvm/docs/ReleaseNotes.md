@@ -530,6 +530,8 @@ Makes programs 10x faster by doing Special New Thing.
   the AVX10.3 `VPINTERLEAVE` instructions.
 * Added assembler and code generation support for the `AVX10_VPMLDSABFLYDQ`
   instruction set.
+* Added assembler and code generation support for the `USER_DOITM` instructions
+  (`RDDOITM`, `WRDOITM` and `SETDOITM`).
 * AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths
   by default to improve multi-threaded performance.
 * Now avoids creating SSE4A EXTRQ and INSERTQ instructions on znver1, znver2 and znver3
