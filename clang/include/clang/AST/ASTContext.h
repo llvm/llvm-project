@@ -289,6 +289,9 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable llvm::ContextualFoldingSet<PackIndexingType, ASTContext &>
       DependentPackIndexingTypes;
 
+  mutable llvm::ContextualFoldingSet<SpliceType, ASTContext &>
+      DependentSpliceTypes;
+
   mutable llvm::UniquingSet<TemplateTypeParmType> TemplateTypeParmTypes;
   mutable llvm::UniquingSet<ObjCTypeParamType> ObjCTypeParamTypes;
   mutable llvm::UniquingSet<SubstTemplateTypeParmType>
@@ -2198,6 +2201,9 @@ public:
   ///        if this is the canonical type of another pack expansion type.
   QualType getPackExpansionType(QualType Pattern, UnsignedOrNone NumExpansions,
                                 bool ExpectPackInType = true) const;
+
+  QualType getSpliceType(SpliceSpecifier *Splice,
+                         QualType UnderlyingType) const;
 
   QualType getObjCInterfaceType(const ObjCInterfaceDecl *Decl,
                                 ObjCInterfaceDecl *PrevDecl = nullptr) const;

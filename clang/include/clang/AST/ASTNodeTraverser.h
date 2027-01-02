@@ -437,6 +437,10 @@ public:
     Visit(T->getIndexExpr());
   }
 
+  void VisitSpliceType(const SpliceType *T) {
+    Visit(T->getSpliceSpecifier()->getOperand());
+  }
+
   void VisitUnaryTransformType(const UnaryTransformType *T) {
     Visit(T->getBaseType());
   }

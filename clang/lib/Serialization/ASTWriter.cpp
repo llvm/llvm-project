@@ -546,6 +546,10 @@ void TypeLocWriter::VisitDecltypeTypeLoc(DecltypeTypeLoc TL) {
   addSourceLocation(TL.getRParenLoc());
 }
 
+void TypeLocWriter::VisitSpliceTypeLoc(SpliceTypeLoc TL) {
+  addSourceLocation(TL.getTypenameKWLoc());
+}
+
 void TypeLocWriter::VisitUnaryTransformTypeLoc(UnaryTransformTypeLoc TL) {
   addSourceLocation(TL.getKWLoc());
   addSourceLocation(TL.getLParenLoc());
@@ -563,6 +567,13 @@ void ASTRecordWriter::AddConceptReference(const ConceptReference *CR) {
   push_back(CR->getTemplateArgsAsWritten() != nullptr);
   if (CR->getTemplateArgsAsWritten())
     AddASTTemplateArgumentListInfo(CR->getTemplateArgsAsWritten());
+}
+
+void ASTRecordWriter::AddSpliceSpecifier(const SpliceSpecifier *Splice) {
+  assert(Splice);
+  AddSourceLocation(Splice->getLSpliceLoc());
+  AddStmt(Splice->getOperand());
+  AddSourceLocation(Splice->getRSpliceLoc());
 }
 
 void TypeLocWriter::VisitPackIndexingTypeLoc(PackIndexingTypeLoc TL) {

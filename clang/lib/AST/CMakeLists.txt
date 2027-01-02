@@ -120,6 +120,7 @@ add_clang_library(clangAST
   RecordLayoutBuilder.cpp
   ScanfFormatString.cpp
   SelectorLocationsKind.cpp
+  SpliceSpecifier.cpp
   Stmt.cpp
   StmtCXX.cpp
   StmtIterator.cpp

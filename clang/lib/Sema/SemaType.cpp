@@ -6294,6 +6294,13 @@ namespace {
       TL.setDecltypeLoc(DS.getTypeSpecTypeLoc());
       TL.setRParenLoc(DS.getTypeofParensRange().getEnd());
     }
+    void VisitSpliceTypeLoc(SpliceTypeLoc TL) {
+      assert(DS.getTypeSpecType() == DeclSpec::TST_typename);
+      TypeSourceInfo *TInfo = nullptr;
+      Sema::GetTypeFromParser(DS.getRepAsType(), &TInfo);
+      assert(TInfo && "splice type without source information");
+      TL.copy(TInfo->getTypeLoc());
+    }
     void VisitPackIndexingTypeLoc(PackIndexingTypeLoc TL) {
       assert(DS.getTypeSpecType() == DeclSpec::TST_typename_pack_indexing);
       TypeSourceInfo *TInfo = nullptr;

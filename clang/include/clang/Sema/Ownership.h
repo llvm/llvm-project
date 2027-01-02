@@ -15,6 +15,7 @@
 
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/Expr.h"
+#include "clang/AST/SpliceSpecifier.h"
 #include "clang/Basic/LLVM.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/Support/PointerLikeTypeTraits.h"
@@ -245,12 +246,17 @@ template <> struct IsResultPtrLowBitFree<CXXBaseSpecifier *> {
 template <> struct IsResultPtrLowBitFree<CXXCtorInitializer *> {
   static const bool value = true;
 };
+template <> struct IsResultPtrLowBitFree<SpliceSpecifier *> {
+  static const bool value = true;
+};
 
 using ExprResult = ActionResult<Expr *>;
 using StmtResult = ActionResult<Stmt *>;
 using TypeResult = ActionResult<ParsedType>;
 using BaseResult = ActionResult<CXXBaseSpecifier *>;
 using MemInitResult = ActionResult<CXXCtorInitializer *>;
+
+using SpliceResult = ActionResult<SpliceSpecifier *>;
 
 using DeclResult = ActionResult<Decl *>;
 using ParsedTemplateTy = OpaquePtr<TemplateName>;
@@ -271,6 +277,7 @@ inline StmtResult StmtError(const StreamingDiagnostic &) { return StmtError(); }
 
 inline ExprResult ExprEmpty() { return ExprResult(false); }
 inline StmtResult StmtEmpty() { return StmtResult(false); }
+inline SpliceResult SpliceError() { return SpliceResult(true); }
 
 inline Expr *AssertSuccess(ExprResult R) {
   assert(!R.isInvalid() && "operation was asserted to never fail!");

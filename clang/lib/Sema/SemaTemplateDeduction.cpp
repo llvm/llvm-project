@@ -799,6 +799,7 @@ static bool IsPossiblyOpaquelyQualifiedTypeInternal(const Type *T) {
   case Type::DependentName:
   case Type::Decltype:
   case Type::PackIndexing:
+  case Type::Splice:
   case Type::UnresolvedUsing:
   case Type::TemplateTypeParm:
   case Type::Auto:
@@ -2578,6 +2579,7 @@ static TemplateDeductionResult DeduceTemplateArgumentsByTypeMatch(
     case Type::HLSLAttributedResource:
     case Type::HLSLInlineSpirv:
     case Type::OverflowBehavior:
+    case Type::Splice:
       // No template argument deduction for these types
       return TemplateDeductionResult::Success;
 
@@ -7293,6 +7295,13 @@ MarkUsedTemplateParameters(ASTContext &Ctx, QualType T,
     MarkUsedTemplateParameters(Ctx,
                                cast<PackExpansionType>(T)->getPattern(),
                                OnlyDeduced, Depth, Used);
+    break;
+
+  case Type::Splice:
+    if (!OnlyDeduced)
+      MarkUsedTemplateParameters(
+          Ctx, cast<SpliceType>(T)->getSpliceSpecifier()->getOperand(),
+          OnlyDeduced, Depth, Used);
     break;
 
   case Type::Auto:

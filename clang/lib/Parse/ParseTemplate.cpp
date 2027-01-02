@@ -1382,6 +1382,21 @@ ParsedTemplateArgument Parser::ParseTemplateArgument() {
     Actions, Sema::ExpressionEvaluationContext::ConstantEvaluated,
     /*LambdaContextDecl=*/nullptr,
     /*ExprContext=*/Sema::ExpressionEvaluationContextRecord::EK_TemplateArgument);
+
+  // C++26 [temp.names]: The constant-expression of a template-argument
+  // shall not be an unparenthesized splice-expression.
+  if (Tok.is(tok::l_splice)) {
+    if (ParseSpliceSpecifier()) {
+      return ParsedTemplateArgument();
+    } else if (NextToken().is(tok::ellipsis) ||
+               isEndOfTemplateArgument(NextToken())) {
+      SpliceResult SR = getSpliceAnnotation(Tok);
+      Diag(Tok.getLocation(), diag::err_unparenthesized_splice_template_arg)
+          << SR.get()->getSourceRange();
+      return ParsedTemplateArgument();
+    }
+  }
+
   if (isCXXTypeId(TentativeCXXTypeIdContext::AsTemplateArgument)) {
     TypeResult TypeArg = ParseTypeName(
         /*Range=*/nullptr, DeclaratorContext::TemplateArg);
