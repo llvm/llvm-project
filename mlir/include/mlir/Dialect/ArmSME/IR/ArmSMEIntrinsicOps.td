@@ -114,6 +114,35 @@ def LLVM_aarch64_sme_umopa_za32 : ArmSME_IntrMopOverloadedOp<"umopa.za32">;
 def LLVM_aarch64_sme_smops_za32 : ArmSME_IntrMopOverloadedOp<"smops.za32">;
 def LLVM_aarch64_sme_umops_za32 : ArmSME_IntrMopOverloadedOp<"umops.za32">;
 
+class ArmSME_IntrMopFp8Op<string mnemonic>
+    : ArmSME_IntrOp<mnemonic,
+                    /*immArgPositions=*/[0],
+                    /*immArgAttrNames=*/["tile_id"]>,
+      Arguments<(ins Arg<I32Attr, "Virtual tile ID">:$tile_id,
+                 Arg<ScalableVectorOfRankAndLengthAndType<[1], [16], [I1]>,
+                     "LHS predicate">:$lhs_predicate,
+                 Arg<ScalableVectorOfRankAndLengthAndType<[1], [16], [I1]>,
+                     "RHS predicate">:$rhs_predicate,
+                 Arg<ScalableVectorOfRankAndLengthAndType<[1], [16], [I8]>,
+                     "LHS vector operand">:$lhs_vector,
+                 Arg<ScalableVectorOfRankAndLengthAndType<[1], [16], [I8]>,
+                     "RHS vector operand">:$rhs_vector)>;
+
+def LLVM_aarch64_sme_fp8_fmopa_za16 : ArmSME_IntrMopFp8Op<"fp8.fmopa.za16">;
+def LLVM_aarch64_sme_fp8_fmopa_za32 : ArmSME_IntrMopFp8Op<"fp8.fmopa.za32">;
+
+def LLVM_aarch64_set_fpmr
+    : LLVM_IntrOpBase</*Dialect dialect=*/ArmSME_Dialect,
+                      /*string opName=*/"intr.set.fpmr",
+                      /*string enumName=*/"aarch64_set_fpmr",
+                      /*list<int> overloadedResults=*/[],
+                      /*list<int> overloadedOperands=*/[],
+                      /*list<Trait> traits=*/[],
+                      /*int numResults=*/0>,
+      Arguments<(ins I64:$value)> {
+  let partition = ArmSME_IntrinsicPartition;
+}
+
 class ArmSME_IntrLoadStoreOp<string mnemonic>
     : ArmSME_IntrOp<mnemonic,
                     /*immArgPositions=*/[2],
