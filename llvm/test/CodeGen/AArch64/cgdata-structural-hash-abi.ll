@@ -38,6 +38,24 @@ define void @tail_call() {
   ret void
 }
 
+; CHECK-LABEL: _optsize:
+define void @optsize() optsize {
+  call void @callee_int(i32 2)
+  ret void
+}
+
+; CHECK-LABEL: _minsize.Tgm:
+define void @minsize() minsize {
+  call void @callee_int(i32 2)
+  ret void
+}
+
+; CHECK-LABEL: _opt_minsize.Tgm:
+define void @opt_minsize() optsize minsize {
+  call void @callee_int(i32 2)
+  ret void
+}
+
 ; CHECK-LABEL: _store_i8.Tgm:
 define void @store_i8(ptr %a) {
   store i8 0, ptr %a
