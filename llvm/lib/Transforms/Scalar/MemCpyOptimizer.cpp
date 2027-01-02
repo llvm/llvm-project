@@ -702,7 +702,8 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
 
   BatchAAResults BAA(*AA, EEA);
   auto *T = LI->getType();
-  if (T->isAggregateType()) {
+  // A longjmp may run the store again without the load.
+  if (T->isAggregateType() && !EEA->callsReturnsTwiceFn()) {
     MemoryLocation LoadLoc = MemoryLocation::get(LI);
 
     // We use alias analysis to check if an instruction may store to
@@ -1143,6 +1144,11 @@ bool MemCpyOptPass::performCallSlotOptzn(Instruction *cpyLoad,
         cpySrc->getType() != C->getArgOperand(ArgI)->getType())
       return false;
 
+  // The call may write to its argument and then longjmp, or a longjmp may run
+  // the copy again without the call.
+  if (EEA->callsReturnsTwiceFn())
+    return false;
+
   // All the checks have passed, so do the transformation.
   bool changedArgument = false;
   for (unsigned ArgI = 0; ArgI < C->arg_size(); ++ArgI)
@@ -1291,6 +1297,10 @@ bool MemCpyOptPass::processMemCpyMemCpyDependence(MemCpyInst *M,
                      MSSA->getMemoryAccess(M)))
     return false;
 
+  // A longjmp may run M again without MDep, after a write to the source.
+  if (EEA->callsReturnsTwiceFn())
+    return false;
+
   // No need to create `memcpy(a <- a)`.
   if (BAA.isMustAlias(M->getDest(), CopySource)) {
     // Remove the instruction we're replacing.
@@ -1411,6 +1421,10 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   Value *DestSize = MemSet->getLength();
 
   if (mayBeVisibleThroughUnwinding(Dest, MemSet, MemCpy))
+    return false;
+
+  // A call between the two may longjmp, and then the memset must have run.
+  if (EEA->callsReturnsTwiceFn())
     return false;
 
   // If the sizes are the same, simply drop the memset instead of generating
@@ -1852,6 +1866,10 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
   if (DestAddressCaptured && SrcAddressCaptured)
     return false;
 
+  // A longjmp may run the copy again after a write to the destination.
+  if (EEA->callsReturnsTwiceFn())
+    return false;
+
   // We can now do the transformation. First move the Src if it was after Dest.
   if (MoveSrc)
     SrcAlloca->moveBefore(DestAlloca->getIterator());
@@ -2102,7 +2120,8 @@ bool MemCpyOptPass::isMemMoveMemSetDependency(MemMoveInst *M) {
   if (!BAA.isMustAlias(MS->getDest(), M->getDest()))
     return false;
 
-  return true;
+  // A longjmp may run M again without MS, after a write to the destination.
+  return !EEA->callsReturnsTwiceFn();
 }
 
 /// Transforms memmove calls to memcpy calls when the src/dst are guaranteed
@@ -2195,6 +2214,10 @@ bool MemCpyOptPass::processByValArgument(CallBase &CB, unsigned ArgNo) {
   // It would be invalid to transform the second memcpy into foo(*b).
   if (writtenBetween(MSSA, BAA, MemoryLocation::getForSource(MDep),
                      MSSA->getMemoryAccess(MDep), CallAccess))
+    return false;
+
+  // A longjmp may run the call again without MDep, after a write to the source.
+  if (EEA->callsReturnsTwiceFn())
     return false;
 
   LLVM_DEBUG(dbgs() << "MemCpyOptPass: Forwarding memcpy to byval:\n"
@@ -2302,6 +2325,10 @@ bool MemCpyOptPass::processImmutArgument(CallBase &CB, unsigned ArgNo) {
 
   // 4. The memcpy src must not be modified during the call.
   if (isModSet(BAA.getModRefInfo(&CB, MemoryLocation::getForSource(MDep))))
+    return false;
+
+  // A longjmp may run the call again without MDep, after a write to the source.
+  if (EEA->callsReturnsTwiceFn())
     return false;
 
   LLVM_DEBUG(dbgs() << "MemCpyOptPass: Forwarding memcpy to Immut src:\n"
