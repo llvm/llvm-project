@@ -1122,10 +1122,9 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
   setOperationAction(ISD::STACKSAVE,          MVT::Other, Expand);
   setOperationAction(ISD::STACKRESTORE,       MVT::Other, Expand);
 
-  if (TT.isOSWindows())
-    setOperationAction(ISD::DYNAMIC_STACKALLOC, MVT::i32, Custom);
-  else
-    setOperationAction(ISD::DYNAMIC_STACKALLOC, MVT::i32, Expand);
+  // Dynamic allocations call __chkstk on Windows, and are probed inline in
+  // functions with "probe-stack"="inline-asm". They are expanded otherwise.
+  setOperationAction(ISD::DYNAMIC_STACKALLOC, MVT::i32, Custom);
 
   // ARMv6 Thumb1 (except for CPUs that support dmb / dsb) and earlier use
   // the default expansion.
@@ -10590,9 +10589,7 @@ SDValue ARMTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::SDIVREM:
   case ISD::UDIVREM:       return LowerDivRem(Op, DAG);
   case ISD::DYNAMIC_STACKALLOC:
-    if (getTargetMachine().getTargetTriple().isOSWindows())
-      return LowerDYNAMIC_STACKALLOC(Op, DAG);
-    llvm_unreachable("Don't know how to custom lower this!");
+    return LowerDYNAMIC_STACKALLOC(Op, DAG);
   case ISD::STRICT_FP_ROUND:
   case ISD::FP_ROUND: return LowerFP_ROUND(Op, DAG);
   case ISD::STRICT_FP_EXTEND:
@@ -11632,6 +11629,22 @@ ARMTargetLowering::EmitStructByval(MachineInstr &MI,
 }
 
 MachineBasicBlock *
+ARMTargetLowering::EmitDynamicProbedAlloc(MachineInstr &MI,
+                                          MachineBasicBlock *MBB) const {
+  const ARMBaseInstrInfo &TII = *Subtarget->getInstrInfo();
+  MachineRegisterInfo &MRI = MBB->getParent()->getRegInfo();
+  Register TargetReg = MI.getOperand(0).getReg();
+  // Thumb1 can only load from the stack into a low register.
+  Register ScratchReg = MRI.createVirtualRegister(
+      Subtarget->isThumb1Only() ? &ARM::tGPRRegClass : &ARM::rGPRRegClass);
+  MachineBasicBlock::iterator NextInst =
+      TII.probedStackAlloc(MI.getIterator(), TargetReg, ScratchReg);
+
+  MI.eraseFromParent();
+  return NextInst->getParent();
+}
+
+MachineBasicBlock *
 ARMTargetLowering::EmitLowered__chkstk(MachineInstr &MI,
                                        MachineBasicBlock *MBB) const {
   const TargetMachine &TM = getTargetMachine();
@@ -12288,6 +12301,8 @@ ARMTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     return EmitStructByval(MI, BB);
   case ARM::WIN__CHKSTK:
     return EmitLowered__chkstk(MI, BB);
+  case ARM::PROBED_STACKALLOC_DYN:
+    return EmitDynamicProbedAlloc(MI, BB);
   case ARM::WIN__DBZCHK:
     return EmitLowered__dbzchk(MI, BB);
   }
@@ -21471,8 +21486,13 @@ SDValue ARMTargetLowering::LowerREM(SDNode *N, SelectionDAG &DAG) const {
 
 SDValue
 ARMTargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op, SelectionDAG &DAG) const {
-  assert(getTM().getTargetTriple().isOSWindows() &&
-         "unsupported target platform");
+  MachineFunction &MF = DAG.getMachineFunction();
+  bool IsWindows = getTM().getTargetTriple().isOSWindows();
+
+  // Use the default expansion if the stack does not have to be probed.
+  if (!IsWindows && !hasInlineStackProbe(MF))
+    return SDValue();
+
   SDLoc DL(Op);
 
   // Get the inputs.
@@ -21481,8 +21501,21 @@ ARMTargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op, SelectionDAG &DAG) const 
   MaybeAlign Align =
       cast<ConstantSDNode>(Op.getOperand(2))->getMaybeAlignValue();
 
-  if (DAG.getMachineFunction().getFunction().hasFnAttribute(
-          "no-stack-arg-probe")) {
+  if (!IsWindows) {
+    SDValue SP = DAG.getCopyFromReg(Chain, DL, ARM::SP, MVT::i32);
+    Chain = SP.getValue(1);
+    SP = DAG.getNode(ISD::SUB, DL, MVT::i32, SP, Size);
+    if (Align)
+      SP = DAG.getNode(ISD::AND, DL, MVT::i32, SP.getValue(0),
+                       DAG.getSignedConstant(-Align->value(), DL, MVT::i32));
+
+    // Set the real SP to the new value with a probing loop.
+    Chain = DAG.getNode(ARMISD::PROBED_ALLOCA, DL, MVT::Other, Chain, SP);
+    SDValue Ops[2] = {SP, Chain};
+    return DAG.getMergeValues(Ops, DL);
+  }
+
+  if (MF.getFunction().hasFnAttribute("no-stack-arg-probe")) {
     SDValue SP = DAG.getCopyFromReg(Chain, DL, ARM::SP, MVT::i32);
     Chain = SP.getValue(1);
     SP = DAG.getNode(ISD::SUB, DL, MVT::i32, SP, Size);
@@ -22132,6 +22165,35 @@ bool ARMTargetLowering::useLoadStackGuardNode(const Module &M) const {
     return TargetLowering::useLoadStackGuardNode(M);
   // ROPI/RWPI are not supported currently.
   return !Subtarget->isROPI() && !Subtarget->isRWPI();
+}
+
+bool ARMTargetLowering::hasInlineStackProbe(const MachineFunction &MF) const {
+  // Windows probes the stack with calls to __chkstk.
+  if (Subtarget->isTargetWindows())
+    return false;
+
+  return MF.getFunction().getFnAttribute("probe-stack").getValueAsString() ==
+         "inline-asm";
+}
+
+unsigned ARMTargetLowering::getStackProbeSize(const MachineFunction &MF) const {
+  // A stack guard is at least one page, and no page is smaller than this.
+  const unsigned MinProbeSize = 4096;
+
+  // Thumb1 decrements SP by the probe size with instructions that subtract at
+  // most 508, to do it without a register. A larger size is not worth more of
+  // them: probing more often than the guard requires is always correct.
+  if (Subtarget->isThumb1Only())
+    return MinProbeSize;
+
+  unsigned ProbeSize = MF.getFunction().getFnAttributeAsParsedInteger(
+      "stack-probe-size", MinProbeSize);
+
+  // Round down to the stack alignment. A smaller size than the minimum cannot
+  // be used, because part of it may be left unprobed at a call.
+  Align StackAlign = Subtarget->getFrameLowering()->getStackAlign();
+  return std::max<unsigned>(alignDown(ProbeSize, StackAlign.value()),
+                            MinProbeSize);
 }
 
 Value *
