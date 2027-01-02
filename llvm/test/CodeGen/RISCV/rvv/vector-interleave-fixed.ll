@@ -10848,7 +10848,6 @@ define <8 x float> @vector_interleave4_v8f32_v2f32(<2 x float> %a, <2 x float> %
 ; ZVZIP-ZVL2048-NEXT:    vmv1r.v v10, v8
 ; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 4, e32, mf2, tu, ma
 ; ZVZIP-ZVL2048-NEXT:    vslideup.vi v8, v9, 2
-; ZVZIP-ZVL2048-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
 ; ZVZIP-ZVL2048-NEXT:    vslidedown.vi v9, v10, 4
 ; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 6, e32, mf2, tu, ma
 ; ZVZIP-ZVL2048-NEXT:    vslideup.vi v8, v9, 4
@@ -11761,9 +11760,8 @@ define <8 x half> @vector_interleave8_v8f16_v1f16(<1 x half> %a, <1 x half> %b, 
 ; ZVZIP-ZVL2048-NEXT:    vslidedown.vi v9, v9, 3
 ; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 3, e16, mf4, tu, ma
 ; ZVZIP-ZVL2048-NEXT:    vslideup.vi v8, v11, 2
-; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 4, e16, mf4, ta, ma
+; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 4, e16, mf4, tu, ma
 ; ZVZIP-ZVL2048-NEXT:    vslidedown.vi v10, v12, 4
-; ZVZIP-ZVL2048-NEXT:    vsetvli zero, zero, e16, mf4, tu, ma
 ; ZVZIP-ZVL2048-NEXT:    vslideup.vi v8, v9, 3
 ; ZVZIP-ZVL2048-NEXT:    vslidedown.vi v9, v12, 5
 ; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 5, e16, mf4, tu, ma
@@ -11895,9 +11893,8 @@ define <8 x bfloat> @vector_interleave8_v8bf16_v1bf16(<1 x bfloat> %a, <1 x bflo
 ; ZVZIP-ZVL2048-NEXT:    vslidedown.vi v9, v9, 3
 ; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 3, e16, mf4, tu, ma
 ; ZVZIP-ZVL2048-NEXT:    vslideup.vi v8, v11, 2
-; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 4, e16, mf4, ta, ma
+; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 4, e16, mf4, tu, ma
 ; ZVZIP-ZVL2048-NEXT:    vslidedown.vi v10, v12, 4
-; ZVZIP-ZVL2048-NEXT:    vsetvli zero, zero, e16, mf4, tu, ma
 ; ZVZIP-ZVL2048-NEXT:    vslideup.vi v8, v9, 3
 ; ZVZIP-ZVL2048-NEXT:    vslidedown.vi v9, v12, 5
 ; ZVZIP-ZVL2048-NEXT:    vsetivli zero, 5, e16, mf4, tu, ma

@@ -525,10 +525,9 @@ define void @buildvec_dominant0_v2i32(ptr %x) {
 ; RV64V-LABEL: buildvec_dominant0_v2i32:
 ; RV64V:       # %bb.0:
 ; RV64V-NEXT:    lui a1, %hi(.LCPI40_0)
-; RV64V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV64V-NEXT:    vsetivli zero, 2, e64, m1, tu, ma
 ; RV64V-NEXT:    vmv.v.i v8, -1
 ; RV64V-NEXT:    ld a1, %lo(.LCPI40_0)(a1)
-; RV64V-NEXT:    vsetvli zero, zero, e64, m1, tu, ma
 ; RV64V-NEXT:    vmv.s.x v8, a1
 ; RV64V-NEXT:    vse64.v v8, (a0)
 ; RV64V-NEXT:    ret
@@ -3327,9 +3326,8 @@ define <1 x i32> @buildvec_v1i32_pack(i32 %e1) {
 define <4 x i32> @buildvec_vslide1up(i32 %e1, i32 %e2) {
 ; CHECK-LABEL: buildvec_vslide1up:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, tu, ma
 ; CHECK-NEXT:    vmv.v.x v8, a0
-; CHECK-NEXT:    vsetvli zero, zero, e32, m1, tu, ma
 ; CHECK-NEXT:    vmv.s.x v8, a1
 ; CHECK-NEXT:    ret
   %v1 = insertelement <4 x i32> poison, i32 %e2, i32 0
@@ -3600,10 +3598,9 @@ define <4 x i1> @buildvec_v4i1_pack_undemanded_elt(<8 x i1> %x, <1 x i1> %y) {
 ; RV64ZVE32-NEXT:    vlm.v v10, (a2)
 ; RV64ZVE32-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
 ; RV64ZVE32-NEXT:    vmerge.vim v9, v9, 1, v0
-; RV64ZVE32-NEXT:    vsetivli zero, 1, e8, mf4, ta, ma
+; RV64ZVE32-NEXT:    vsetivli zero, 1, e8, mf4, tu, ma
 ; RV64ZVE32-NEXT:    vmor.mm v0, v10, v8
 ; RV64ZVE32-NEXT:    vmv.s.x v8, zero
-; RV64ZVE32-NEXT:    vsetvli zero, zero, e8, mf4, tu, ma
 ; RV64ZVE32-NEXT:    vmerge.vim v9, v8, 1, v0
 ; RV64ZVE32-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
 ; RV64ZVE32-NEXT:    vmsne.vi v0, v9, 0
@@ -3815,7 +3812,7 @@ define <16 x i16> @PR159294(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
 ;
 ; RV32VB-LABEL: PR159294:
 ; RV32VB:       # %bb.0: # %entry
-; RV32VB-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; RV32VB-NEXT:    vsetivli zero, 8, e32, m2, tu, ma
 ; RV32VB-NEXT:    vmv1r.v v11, v9
 ; RV32VB-NEXT:    vmv1r.v v12, v8
 ; RV32VB-NEXT:    vmv.v.i v8, 0
@@ -3825,7 +3822,6 @@ define <16 x i16> @PR159294(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
 ; RV32VB-NEXT:    slli a0, a0, 16
 ; RV32VB-NEXT:    zext.h a1, a1
 ; RV32VB-NEXT:    or a0, a1, a0
-; RV32VB-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; RV32VB-NEXT:    vmv.s.x v8, a0
 ; RV32VB-NEXT:    zext.h a0, a2
 ; RV32VB-NEXT:    vmv.s.x v10, a0
@@ -3835,7 +3831,7 @@ define <16 x i16> @PR159294(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
 ;
 ; RV32VB-PACK-LABEL: PR159294:
 ; RV32VB-PACK:       # %bb.0: # %entry
-; RV32VB-PACK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; RV32VB-PACK-NEXT:    vsetivli zero, 8, e32, m2, tu, ma
 ; RV32VB-PACK-NEXT:    vmv1r.v v11, v9
 ; RV32VB-PACK-NEXT:    vmv1r.v v12, v8
 ; RV32VB-PACK-NEXT:    pack a0, a0, a0
@@ -3844,7 +3840,6 @@ define <16 x i16> @PR159294(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
 ; RV32VB-PACK-NEXT:    vmv.x.s a1, v10
 ; RV32VB-PACK-NEXT:    vmv.x.s a2, v11
 ; RV32VB-PACK-NEXT:    pack a0, a1, a0
-; RV32VB-PACK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; RV32VB-PACK-NEXT:    vmv.s.x v8, a0
 ; RV32VB-PACK-NEXT:    pack a0, a2, a0
 ; RV32VB-PACK-NEXT:    vmv.s.x v10, a0
@@ -3867,7 +3862,7 @@ define <16 x i16> @PR159294(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
 ;
 ; RVA22U64-LABEL: PR159294:
 ; RVA22U64:       # %bb.0: # %entry
-; RVA22U64-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; RVA22U64-NEXT:    vsetivli zero, 8, e32, m2, tu, ma
 ; RVA22U64-NEXT:    vmv1r.v v11, v9
 ; RVA22U64-NEXT:    vmv1r.v v12, v8
 ; RVA22U64-NEXT:    vmv.v.i v8, 0
@@ -3877,7 +3872,6 @@ define <16 x i16> @PR159294(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
 ; RVA22U64-NEXT:    slli a0, a0, 16
 ; RVA22U64-NEXT:    zext.h a1, a1
 ; RVA22U64-NEXT:    or a0, a0, a1
-; RVA22U64-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; RVA22U64-NEXT:    vmv.s.x v8, a0
 ; RVA22U64-NEXT:    zext.h a0, a2
 ; RVA22U64-NEXT:    vmv.s.x v10, a0
@@ -3887,7 +3881,7 @@ define <16 x i16> @PR159294(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
 ;
 ; RVA22U64-PACK-LABEL: PR159294:
 ; RVA22U64-PACK:       # %bb.0: # %entry
-; RVA22U64-PACK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; RVA22U64-PACK-NEXT:    vsetivli zero, 8, e32, m2, tu, ma
 ; RVA22U64-PACK-NEXT:    vmv1r.v v11, v9
 ; RVA22U64-PACK-NEXT:    vmv1r.v v12, v8
 ; RVA22U64-PACK-NEXT:    packw a0, a0, a0
@@ -3896,7 +3890,6 @@ define <16 x i16> @PR159294(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
 ; RVA22U64-PACK-NEXT:    vmv.x.s a1, v10
 ; RVA22U64-PACK-NEXT:    vmv.x.s a2, v11
 ; RVA22U64-PACK-NEXT:    packw a0, a1, a0
-; RVA22U64-PACK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; RVA22U64-PACK-NEXT:    vmv.s.x v8, a0
 ; RVA22U64-PACK-NEXT:    packw a0, a2, a0
 ; RVA22U64-PACK-NEXT:    vmv.s.x v10, a0

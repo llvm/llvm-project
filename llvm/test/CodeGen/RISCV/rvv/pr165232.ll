@@ -86,11 +86,10 @@ define i1 @main(ptr %var_117, ptr %arrayinit.element3045, ptr %arrayinit.element
 ; CHECK-NEXT:    sd t6, 0(t5)
 ; CHECK-NEXT:  .LBB0_1: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    vsetvli zero, zero, e64, m2, ta, ma
-; CHECK-NEXT:    vmv.v.i v10, 0
-; CHECK-NEXT:    vmv.v.i v30, 0
-; CHECK-NEXT:    vmv1r.v v12, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e64, m2, tu, ma
+; CHECK-NEXT:    vmv.v.i v10, 0
+; CHECK-NEXT:    vmv2r.v v30, v10
+; CHECK-NEXT:    vmv1r.v v12, v8
 ; CHECK-NEXT:    vle64.v v30, (a4)
 ; CHECK-NEXT:    vmv1r.v v28, v8
 ; CHECK-NEXT:    vle32.v v12, (t4)

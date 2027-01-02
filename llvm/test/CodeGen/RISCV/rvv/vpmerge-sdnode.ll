@@ -542,9 +542,8 @@ define <vscale x 128 x i8> @vpmerge_vv_nxv128i8(<vscale x 128 x i8> %va, <vscale
 ; CHECK-NEXT:    sltu a5, a3, a4
 ; CHECK-NEXT:    addi a5, a5, -1
 ; CHECK-NEXT:    and a4, a5, a4
-; CHECK-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a4, e8, m8, tu, ma
 ; CHECK-NEXT:    vlm.v v0, (a2)
-; CHECK-NEXT:    vsetvli zero, zero, e8, m8, tu, ma
 ; CHECK-NEXT:    vmerge.vvm v16, v16, v24, v0
 ; CHECK-NEXT:    vl8r.v v24, (a0)
 ; CHECK-NEXT:    bltu a3, a1, .LBB35_2
@@ -571,9 +570,8 @@ define <vscale x 128 x i8> @vpmerge_vx_nxv128i8(i8 %a, <vscale x 128 x i8> %vb, 
 ; CHECK-NEXT:    sltu a5, a2, a4
 ; CHECK-NEXT:    addi a5, a5, -1
 ; CHECK-NEXT:    and a4, a5, a4
-; CHECK-NEXT:    vsetvli zero, a4, e8, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a4, e8, m8, tu, ma
 ; CHECK-NEXT:    vlm.v v0, (a1)
-; CHECK-NEXT:    vsetvli zero, zero, e8, m8, tu, ma
 ; CHECK-NEXT:    vmerge.vxm v16, v16, a0, v0
 ; CHECK-NEXT:    bltu a2, a3, .LBB36_2
 ; CHECK-NEXT:  # %bb.1:
@@ -600,9 +598,8 @@ define <vscale x 128 x i8> @vpmerge_vi_nxv128i8(<vscale x 128 x i8> %vb, <vscale
 ; CHECK-NEXT:    sltu a4, a1, a3
 ; CHECK-NEXT:    addi a4, a4, -1
 ; CHECK-NEXT:    and a3, a4, a3
-; CHECK-NEXT:    vsetvli zero, a3, e8, m8, ta, ma
+; CHECK-NEXT:    vsetvli zero, a3, e8, m8, tu, ma
 ; CHECK-NEXT:    vlm.v v0, (a0)
-; CHECK-NEXT:    vsetvli zero, zero, e8, m8, tu, ma
 ; CHECK-NEXT:    vmerge.vim v16, v16, 2, v0
 ; CHECK-NEXT:    bltu a1, a2, .LBB37_2
 ; CHECK-NEXT:  # %bb.1:
@@ -1676,10 +1673,9 @@ define <vscale x 2 x float> @splat_nxv2f32_const(i32 zeroext %evl) {
 define <vscale x 4 x i32> @vpmerge_add_zext(<vscale x 4 x i1> %mask1, <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, i32 zeroext %evl) {
 ; CHECK-LABEL: vpmerge_add_zext:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a0, e8, mf2, ta, ma
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, mu
 ; CHECK-NEXT:    vmand.mm v0, v0, v8
 ; CHECK-NEXT:    vmv2r.v v8, v10
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, mu
 ; CHECK-NEXT:    vadd.vi v8, v10, 1, v0.t
 ; CHECK-NEXT:    ret
   %zext = zext <vscale x 4 x i1> %mask2 to <vscale x 4 x i32>
@@ -1691,10 +1687,9 @@ define <vscale x 4 x i32> @vpmerge_add_zext(<vscale x 4 x i1> %mask1, <vscale x 
 define <vscale x 4 x i32> @vpmerge_select(<vscale x 4 x i1> %mask1, <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, <vscale x 4 x i32> %y, i32 zeroext %evl) {
 ; CHECK-LABEL: vpmerge_select:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a0, e8, mf2, ta, ma
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, ma
 ; CHECK-NEXT:    vmand.mm v0, v0, v8
 ; CHECK-NEXT:    vmv2r.v v8, v10
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vmerge.vvm v8, v10, v12, v0
 ; CHECK-NEXT:    ret
   %sel = select <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %y, <vscale x 4 x i32> %x
@@ -1705,10 +1700,9 @@ define <vscale x 4 x i32> @vpmerge_select(<vscale x 4 x i1> %mask1, <vscale x 4 
 define <vscale x 4 x i32> @vpmerge_select_inverted(<vscale x 4 x i1> %mask1, <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, <vscale x 4 x i32> %y, i32 zeroext %evl) {
 ; CHECK-LABEL: vpmerge_select_inverted:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a0, e8, mf2, ta, ma
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, ma
 ; CHECK-NEXT:    vmandn.mm v0, v0, v8
 ; CHECK-NEXT:    vmv2r.v v8, v10
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
 ; CHECK-NEXT:    vmerge.vvm v8, v10, v12, v0
 ; CHECK-NEXT:    ret
   %sel = select <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, <vscale x 4 x i32> %y

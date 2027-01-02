@@ -230,24 +230,17 @@ entry:
 define <vscale x 4 x i32> @vadd_vv_mask_chain_different_masks(<vscale x 4 x i32> %init, <vscale x 4 x i32> %j, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b, <vscale x 4 x i32> %c, <vscale x 4 x i32> %d, i32 zeroext %evl) {
 ; CHECK-LABEL: vadd_vv_mask_chain_different_masks:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a0, e32, m2, ta, ma
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, mu
 ; CHECK-NEXT:    vmsgtu.vi v0, v10, 3
 ; CHECK-NEXT:    vmv2r.v v20, v8
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, mu
 ; CHECK-NEXT:    vadd.vv v20, v12, v8, v0.t
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
 ; CHECK-NEXT:    vmsgtu.vi v0, v10, 2
 ; CHECK-NEXT:    vmv2r.v v12, v8
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, mu
 ; CHECK-NEXT:    vadd.vv v12, v14, v20, v0.t
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
 ; CHECK-NEXT:    vmsgtu.vi v0, v10, 1
 ; CHECK-NEXT:    vmv2r.v v14, v8
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, mu
 ; CHECK-NEXT:    vadd.vv v14, v16, v12, v0.t
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
 ; CHECK-NEXT:    vmsne.vi v0, v10, 0
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, mu
 ; CHECK-NEXT:    vadd.vv v8, v18, v14, v0.t
 ; CHECK-NEXT:    ret
   %m0 = icmp ugt <vscale x 4 x i32> %j, splat (i32 3)
@@ -268,10 +261,9 @@ define <vscale x 4 x i32> @vadd_vv_mask_chain_different_masks(<vscale x 4 x i32>
 define <vscale x 4 x i32> @vadd_vv_mask_chain_same_mask(<vscale x 4 x i32> %init, <vscale x 4 x i32> %j, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b, <vscale x 4 x i32> %c, <vscale x 4 x i32> %d, i32 zeroext %evl) {
 ; CHECK-LABEL: vadd_vv_mask_chain_same_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a0, e32, m2, ta, ma
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, mu
 ; CHECK-NEXT:    vmsgtu.vi v0, v10, 3
 ; CHECK-NEXT:    vmv2r.v v10, v8
-; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, mu
 ; CHECK-NEXT:    vadd.vv v10, v12, v8, v0.t
 ; CHECK-NEXT:    vmv2r.v v12, v8
 ; CHECK-NEXT:    vadd.vv v12, v16, v14, v0.t
