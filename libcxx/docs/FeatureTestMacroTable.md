@@ -327,7 +327,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_start_lifetime`                             | *unimplemented* |
 | `__cpp_lib_string_subview`                             | `202506L`       |
 | `__cpp_lib_string_view`                                | `202403L`       |
-| `__cpp_lib_structural_types`                           | *unimplemented* |
+| `__cpp_lib_structural_types`                           | `202611L`       |
 | `__cpp_lib_submdspan`                                  | *unimplemented* |
 | `__cpp_lib_task`                                       | *unimplemented* |
 | `__cpp_lib_text_encoding`                              | `202306L`       |

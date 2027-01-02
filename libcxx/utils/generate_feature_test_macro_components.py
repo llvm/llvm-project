@@ -1880,7 +1880,8 @@ feature_test_macros = [
                 "tuple",
                 "variant",
             ],
-            "unimplemented": True,
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE",
+            "libcxx_guard": "_LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE",
         },
         {
             "name": "__cpp_lib_submdspan",

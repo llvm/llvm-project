@@ -488,4 +488,13 @@
 #  define _LIBCPP_WARN_UNUSED
 #endif
 
+#if _LIBCPP_STD_VER >= 26 && __has_cpp_attribute(__gnu__::__structural_type__)
+#  define _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 [[__gnu__::__structural_type__]]
+// TODO(LLVM26): Remove once support for unsupported compilers is dropped: Clang-23, GCC16, AppleClang-26, etc.
+#  define _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE 1
+#else
+#  define _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26
+#  define _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE 0
+#endif
+
 #endif // _LIBCPP___CONFIGURATION_ATTRIBUTES_H

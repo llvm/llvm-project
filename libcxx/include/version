@@ -775,7 +775,9 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_string_subview                       202506L
 # undef  __cpp_lib_string_view
 # define __cpp_lib_string_view                          202403L
-// # define __cpp_lib_structural_types                     202611L
+# if _LIBCPP_HAS_STRUCTURAL_TYPE_ATTRIBUTE
+#   define __cpp_lib_structural_types                   202611L
+# endif
 // # define __cpp_lib_submdspan                            202306L
 // # define __cpp_lib_task                                 202506L
 # define __cpp_lib_text_encoding                        202306L
