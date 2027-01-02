@@ -98,3 +98,7 @@ static_assert(
 static_assert(
 #embed <jk.txt> limit(defined(FOO)), // expected-error {{'defined' cannot appear within this context}}
   == 0); // expected-error {{expected expression}}
+
+static_assert(
+#embed <jk.txt> limit(1 + defined(FOO)) // expected-error {{'defined' cannot appear within this context}}
+  == 0); // expected-error {{expected expression}}

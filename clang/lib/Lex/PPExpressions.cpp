@@ -91,7 +91,7 @@ public:
 static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
                                      Token &PeekTok, bool ValueLive,
                                      bool &IncludedUndefinedIds,
-                                     Preprocessor &PP);
+                                     bool &EvaluatedDefined, Preprocessor &PP);
 
 /// DefinedTracker - This struct is used while parsing expressions to keep track
 /// of whether !defined(X) has been seen.
@@ -116,7 +116,8 @@ struct DefinedTracker {
 
 /// EvaluateDefined - Process a 'defined(sym)' expression.
 static bool EvaluateDefined(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
-                            bool ValueLive, Preprocessor &PP) {
+                            bool ValueLive, bool &EvaluatedDefined,
+                            Preprocessor &PP) {
   SourceLocation beginLoc(PeekTok.getLocation());
   Result.setBegin(beginLoc);
 
@@ -233,6 +234,7 @@ static bool EvaluateDefined(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
   }
 
   // Success, remember that we saw defined(X).
+  EvaluatedDefined = true;
   DT.State = DefinedTracker::DefinedMacro;
   DT.TheMacro = IdentifierLoc(macroToken.getLocation(), II);
   return false;
@@ -247,7 +249,8 @@ static bool EvaluateDefined(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
 /// the result is not used.  As such, avoid diagnostics that relate to
 /// evaluation.
 static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
-                          bool ValueLive, Preprocessor &PP) {
+                          bool ValueLive, bool &EvaluatedDefined,
+                          Preprocessor &PP) {
   DT.State = DefinedTracker::Unknown;
 
   Result.setIdentifier(nullptr);
@@ -273,7 +276,8 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
       IdentifierInfo *II = PeekTok.getIdentifierInfo();
       // Handle "defined X" and "defined(X)".
       if (II->isStr("defined"))
-        return EvaluateDefined(Result, PeekTok, DT, ValueLive, PP);
+        return EvaluateDefined(Result, PeekTok, DT, ValueLive, EvaluatedDefined,
+                               PP);
 
       if (!II->isCPlusPlusOperatorKeyword()) {
         // If this identifier isn't 'defined' or one of the special
@@ -465,7 +469,8 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
     PP.LexNonComment(PeekTok);  // Eat the (.
     // Parse the value and if there are any binary operators involved, parse
     // them.
-    if (EvaluateValue(Result, PeekTok, DT, ValueLive, PP)) return true;
+    if (EvaluateValue(Result, PeekTok, DT, ValueLive, EvaluatedDefined, PP))
+      return true;
 
     // If this is a silly value like (X), which doesn't need parens, check for
     // !(defined X).
@@ -474,7 +479,8 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
     } else {
       // Otherwise, we have something like (x+y), and we consumed '(x'.
       if (EvaluateDirectiveSubExpr(Result, 1, PeekTok, ValueLive,
-                                   DT.IncludedUndefinedIds, PP))
+                                   DT.IncludedUndefinedIds, EvaluatedDefined,
+                                   PP))
         return true;
 
       if (PeekTok.isNot(tok::r_paren)) {
@@ -494,7 +500,8 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
     SourceLocation Start = PeekTok.getLocation();
     // Unary plus doesn't modify the value.
     PP.LexNonComment(PeekTok);
-    if (EvaluateValue(Result, PeekTok, DT, ValueLive, PP)) return true;
+    if (EvaluateValue(Result, PeekTok, DT, ValueLive, EvaluatedDefined, PP))
+      return true;
     Result.setBegin(Start);
     Result.setIdentifier(nullptr);
     return false;
@@ -502,7 +509,8 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
   case tok::minus: {
     SourceLocation Loc = PeekTok.getLocation();
     PP.LexNonComment(PeekTok);
-    if (EvaluateValue(Result, PeekTok, DT, ValueLive, PP)) return true;
+    if (EvaluateValue(Result, PeekTok, DT, ValueLive, EvaluatedDefined, PP))
+      return true;
     Result.setBegin(Loc);
     Result.setIdentifier(nullptr);
 
@@ -523,7 +531,8 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
   case tok::tilde: {
     SourceLocation Start = PeekTok.getLocation();
     PP.LexNonComment(PeekTok);
-    if (EvaluateValue(Result, PeekTok, DT, ValueLive, PP)) return true;
+    if (EvaluateValue(Result, PeekTok, DT, ValueLive, EvaluatedDefined, PP))
+      return true;
     Result.setBegin(Start);
     Result.setIdentifier(nullptr);
 
@@ -536,7 +545,8 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
   case tok::exclaim: {
     SourceLocation Start = PeekTok.getLocation();
     PP.LexNonComment(PeekTok);
-    if (EvaluateValue(Result, PeekTok, DT, ValueLive, PP)) return true;
+    if (EvaluateValue(Result, PeekTok, DT, ValueLive, EvaluatedDefined, PP))
+      return true;
     Result.setBegin(Start);
     Result.Val = !Result.Val;
     // C99 6.5.3.3p5: The sign of the result is 'int', aka it is signed.
@@ -615,7 +625,7 @@ static void diagnoseUnexpectedOperator(Preprocessor &PP, PPValue &LHS,
 static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
                                      Token &PeekTok, bool ValueLive,
                                      bool &IncludedUndefinedIds,
-                                     Preprocessor &PP) {
+                                     bool &EvaluatedDefined, Preprocessor &PP) {
   if ((PP.getPreprocessorOpts().SingleFileParseMode ||
        PP.getPreprocessorOpts().SingleModuleParseMode) &&
       IncludedUndefinedIds) {
@@ -670,7 +680,8 @@ static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
     PPValue RHS(LHS.getBitWidth());
     // Parse the RHS of the operator.
     DefinedTracker DT;
-    if (EvaluateValue(RHS, PeekTok, DT, RHSIsLive, PP)) return true;
+    if (EvaluateValue(RHS, PeekTok, DT, RHSIsLive, EvaluatedDefined, PP))
+      return true;
     IncludedUndefinedIds = DT.IncludedUndefinedIds;
 
     // Remember the precedence of this operator and get the precedence of the
@@ -703,7 +714,7 @@ static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
 
     if (PeekPrec >= RHSPrec) {
       if (EvaluateDirectiveSubExpr(RHS, RHSPrec, PeekTok, RHSIsLive,
-                                   IncludedUndefinedIds, PP))
+                                   IncludedUndefinedIds, EvaluatedDefined, PP))
         return true;
       PeekPrec = getPrecedence(PeekTok.getKind());
     }
@@ -868,14 +879,15 @@ static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
       // Evaluate the value after the :.
       PPValue AfterColonVal(LHS.getBitWidth());
       DefinedTracker DT;
-      if (EvaluateValue(AfterColonVal, PeekTok, DT, AfterColonLive, PP))
+      if (EvaluateValue(AfterColonVal, PeekTok, DT, AfterColonLive,
+                        EvaluatedDefined, PP))
         return true;
 
       // Parse anything after the : with the same precedence as ?.  We allow
       // things of equal precedence because ?: is right associative.
-      if (EvaluateDirectiveSubExpr(AfterColonVal, ThisPrec,
-                                   PeekTok, AfterColonLive,
-                                   IncludedUndefinedIds, PP))
+      if (EvaluateDirectiveSubExpr(AfterColonVal, ThisPrec, PeekTok,
+                                   AfterColonLive, IncludedUndefinedIds,
+                                   EvaluatedDefined, PP))
         return true;
 
       // Now that we have the condition, the LHS and the RHS of the :, evaluate.
@@ -937,10 +949,11 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierLoc &IfNDefMacro,
   // C99 6.10.1p3 - All expressions are evaluated as intmax_t or uintmax_t.
   unsigned BitWidth = getTargetInfo().getIntMaxTWidth();
 
+  EvaluatedDefined = false;
   PPValue ResVal(BitWidth);
   DefinedTracker DT;
   SourceLocation ExprStartLoc = SourceMgr.getExpansionLoc(Tok.getLocation());
-  if (EvaluateValue(ResVal, Tok, DT, true, *this)) {
+  if (EvaluateValue(ResVal, Tok, DT, true, EvaluatedDefined, *this)) {
     // Parse error, skip the rest of the macro line.
     if (Tok.isNot(tok::eod))
       DiscardUntilEndOfDirective(Tok);
@@ -953,8 +966,6 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierLoc &IfNDefMacro,
             DT.IncludedUndefinedIds,
             {ExprStartLoc, Tok.getLocation()}};
   }
-
-  EvaluatedDefined = DT.State != DefinedTracker::Unknown;
 
   // If we are at the end of the expression after just parsing a value, there
   // must be no (unparenthesized) binary operators involved, so we can exit
@@ -973,8 +984,9 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierLoc &IfNDefMacro,
 
   // Otherwise, we must have a binary operator (e.g. "#if 1 < 2"), so parse the
   // operator and the stuff after it.
-  if (EvaluateDirectiveSubExpr(ResVal, getPrecedence(tok::question),
-                               Tok, true, DT.IncludedUndefinedIds, *this)) {
+  if (EvaluateDirectiveSubExpr(ResVal, getPrecedence(tok::question), Tok, true,
+                               DT.IncludedUndefinedIds, EvaluatedDefined,
+                               *this)) {
     // Parse error, skip the rest of the macro line.
     if (Tok.isNot(tok::eod))
       DiscardUntilEndOfDirective(Tok);
@@ -993,8 +1005,6 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierLoc &IfNDefMacro,
       DiscardUntilEndOfDirective(Tok);
     }
   }
-
-  EvaluatedDefined = EvaluatedDefined || DT.State != DefinedTracker::Unknown;
 
   bool IsNonZero = ResVal.Val != 0;
   SourceRange ValRange = ResVal.getRange();
