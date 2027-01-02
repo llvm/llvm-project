@@ -488,3 +488,131 @@ entry:
   store <2 x i64> %s3, ptr %p3, align 8
   ret void
 }
+
+define void @test_second_operand(<4 x i64> %a, <4 x i64> %b, ptr %out) {
+; CHECK-LABEL: @test_second_operand(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[S0:%.*]] = shufflevector <4 x i64> poison, <4 x i64> [[A:%.*]], <2 x i32> <i32 4, i32 5>
+; CHECK-NEXT:    [[S1:%.*]] = shufflevector <4 x i64> poison, <4 x i64> [[A]], <2 x i32> <i32 6, i32 7>
+; CHECK-NEXT:    [[S2:%.*]] = shufflevector <4 x i64> poison, <4 x i64> [[B:%.*]], <2 x i32> <i32 4, i32 5>
+; CHECK-NEXT:    [[S3:%.*]] = shufflevector <4 x i64> poison, <4 x i64> [[B]], <2 x i32> <i32 6, i32 7>
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i64, ptr [[OUT:%.*]], i64 0
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 4
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 6
+; CHECK-NEXT:    store <2 x i64> [[S0]], ptr [[P0]], align 8
+; CHECK-NEXT:    store <2 x i64> [[S1]], ptr [[P1]], align 8
+; CHECK-NEXT:    store <2 x i64> [[S2]], ptr [[P2]], align 8
+; CHECK-NEXT:    store <2 x i64> [[S3]], ptr [[P3]], align 8
+; CHECK-NEXT:    ret void
+;
+; COMBINE-LABEL: @test_second_operand(
+; COMBINE-NEXT:  entry:
+; COMBINE-NEXT:    [[S0:%.*]] = shufflevector <4 x i64> poison, <4 x i64> [[A:%.*]], <2 x i32> <i32 4, i32 5>
+; COMBINE-NEXT:    [[S1:%.*]] = shufflevector <4 x i64> poison, <4 x i64> [[A]], <2 x i32> <i32 6, i32 7>
+; COMBINE-NEXT:    [[S2:%.*]] = shufflevector <4 x i64> poison, <4 x i64> [[B:%.*]], <2 x i32> <i32 4, i32 5>
+; COMBINE-NEXT:    [[S3:%.*]] = shufflevector <4 x i64> poison, <4 x i64> [[B]], <2 x i32> <i32 6, i32 7>
+; COMBINE-NEXT:    [[P0:%.*]] = getelementptr inbounds i64, ptr [[OUT:%.*]], i64 0
+; COMBINE-NEXT:    [[P1:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 2
+; COMBINE-NEXT:    [[P2:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 4
+; COMBINE-NEXT:    [[P3:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 6
+; COMBINE-NEXT:    store <2 x i64> [[S0]], ptr [[P0]], align 8
+; COMBINE-NEXT:    store <2 x i64> [[S1]], ptr [[P1]], align 8
+; COMBINE-NEXT:    store <2 x i64> [[S2]], ptr [[P2]], align 8
+; COMBINE-NEXT:    store <2 x i64> [[S3]], ptr [[P3]], align 8
+; COMBINE-NEXT:    ret void
+;
+entry:
+  %s0 = shufflevector <4 x i64> poison, <4 x i64> %a, <2 x i32> <i32 4, i32 5>
+  %s1 = shufflevector <4 x i64> poison, <4 x i64> %a, <2 x i32> <i32 6, i32 7>
+  %s2 = shufflevector <4 x i64> poison, <4 x i64> %b, <2 x i32> <i32 4, i32 5>
+  %s3 = shufflevector <4 x i64> poison, <4 x i64> %b, <2 x i32> <i32 6, i32 7>
+  %p0 = getelementptr inbounds i64, ptr %out, i64 0
+  %p1 = getelementptr inbounds i64, ptr %out, i64 2
+  %p2 = getelementptr inbounds i64, ptr %out, i64 4
+  %p3 = getelementptr inbounds i64, ptr %out, i64 6
+  store <2 x i64> %s0, ptr %p0, align 8
+  store <2 x i64> %s1, ptr %p1, align 8
+  store <2 x i64> %s2, ptr %p2, align 8
+  store <2 x i64> %s3, ptr %p3, align 8
+  ret void
+}
+
+define void @test_same_operands(<4 x i64> %a, ptr %out) {
+; CHECK-LABEL: @test_same_operands(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[S0:%.*]] = shufflevector <4 x i64> [[A:%.*]], <4 x i64> [[A]], <2 x i32> <i32 4, i32 5>
+; CHECK-NEXT:    [[S1:%.*]] = shufflevector <4 x i64> [[A]], <4 x i64> [[A]], <2 x i32> <i32 6, i32 7>
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i64, ptr [[OUT:%.*]], i64 0
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 2
+; CHECK-NEXT:    store <2 x i64> [[S0]], ptr [[P0]], align 8
+; CHECK-NEXT:    store <2 x i64> [[S1]], ptr [[P1]], align 8
+; CHECK-NEXT:    ret void
+;
+; COMBINE-LABEL: @test_same_operands(
+; COMBINE-NEXT:  entry:
+; COMBINE-NEXT:    [[S0:%.*]] = shufflevector <4 x i64> [[A:%.*]], <4 x i64> [[A]], <2 x i32> <i32 4, i32 5>
+; COMBINE-NEXT:    [[S1:%.*]] = shufflevector <4 x i64> [[A]], <4 x i64> [[A]], <2 x i32> <i32 6, i32 7>
+; COMBINE-NEXT:    [[P0:%.*]] = getelementptr inbounds i64, ptr [[OUT:%.*]], i64 0
+; COMBINE-NEXT:    [[P1:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 2
+; COMBINE-NEXT:    store <2 x i64> [[S0]], ptr [[P0]], align 8
+; COMBINE-NEXT:    store <2 x i64> [[S1]], ptr [[P1]], align 8
+; COMBINE-NEXT:    ret void
+;
+entry:
+  %s0 = shufflevector <4 x i64> %a, <4 x i64> %a, <2 x i32> <i32 4, i32 5>
+  %s1 = shufflevector <4 x i64> %a, <4 x i64> %a, <2 x i32> <i32 6, i32 7>
+  %p0 = getelementptr inbounds i64, ptr %out, i64 0
+  %p1 = getelementptr inbounds i64, ptr %out, i64 2
+  store <2 x i64> %s0, ptr %p0, align 8
+  store <2 x i64> %s1, ptr %p1, align 8
+  ret void
+}
+
+define void @test_unread_second_operand(<4 x i64> %a, <4 x i64> %b, <4 x i64> %c, ptr %out) {
+; CHECK-LABEL: @test_unread_second_operand(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <4 x i64> [[A:%.*]], <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i64> [[B:%.*]], <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i64> [[TMP0]], <8 x i64> [[TMP1]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i64> [[C:%.*]], <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP4:%.*]] = add <8 x i64> [[TMP2]], [[TMP3]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i64, ptr [[OUT:%.*]], i64 0
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <8 x i64> [[TMP4]], [[TMP2]]
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i64> [[TMP5]], <8 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    store <8 x i64> [[TMP6]], ptr [[P0]], align 8
+; CHECK-NEXT:    ret void
+;
+; COMBINE-LABEL: @test_unread_second_operand(
+; COMBINE-NEXT:  entry:
+; COMBINE-NEXT:    [[TMP0:%.*]] = shufflevector <4 x i64> [[A:%.*]], <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; COMBINE-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i64> [[B:%.*]], <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; COMBINE-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i64> [[TMP0]], <8 x i64> [[TMP1]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; COMBINE-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i64> [[C:%.*]], <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
+; COMBINE-NEXT:    [[TMP4:%.*]] = add <8 x i64> [[TMP2]], [[TMP3]]
+; COMBINE-NEXT:    [[P0:%.*]] = getelementptr inbounds i64, ptr [[OUT:%.*]], i64 0
+; COMBINE-NEXT:    [[TMP5:%.*]] = mul <8 x i64> [[TMP4]], [[TMP2]]
+; COMBINE-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i64> [[TMP5]], <8 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; COMBINE-NEXT:    store <8 x i64> [[TMP6]], ptr [[P0]], align 8
+; COMBINE-NEXT:    ret void
+;
+entry:
+  %m.x = add <4 x i64> %a, %c
+  %m = mul <4 x i64> %m.x, %a
+  %n.x = add <4 x i64> %b, %c
+  %n = mul <4 x i64> %n.x, %b
+  %s0 = shufflevector <4 x i64> %m, <4 x i64> %m, <2 x i32> <i32 0, i32 1>
+  %s1 = shufflevector <4 x i64> %m, <4 x i64> %m, <2 x i32> <i32 2, i32 3>
+  %s2 = shufflevector <4 x i64> %n, <4 x i64> %n, <2 x i32> <i32 0, i32 1>
+  %w = add <4 x i64> %c, %c
+  %s3 = shufflevector <4 x i64> %n, <4 x i64> %w, <2 x i32> <i32 2, i32 3>
+  %p0 = getelementptr inbounds i64, ptr %out, i64 0
+  %p1 = getelementptr inbounds i64, ptr %out, i64 2
+  %p2 = getelementptr inbounds i64, ptr %out, i64 4
+  %p3 = getelementptr inbounds i64, ptr %out, i64 6
+  store <2 x i64> %s0, ptr %p0, align 8
+  store <2 x i64> %s1, ptr %p1, align 8
+  store <2 x i64> %s2, ptr %p2, align 8
+  store <2 x i64> %s3, ptr %p3, align 8
+  ret void
+}
