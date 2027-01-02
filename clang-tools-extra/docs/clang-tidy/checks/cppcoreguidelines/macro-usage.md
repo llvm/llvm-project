@@ -42,6 +42,10 @@ test.cpp:3:9: warning: variadic macro 'F2' used; consider using a 'constexpr' va
         ^
 ```
 
+Macros that are used by a preprocessor directive after their definition, such as
+in an `#if` condition or as the operand of `#include`, are ignored because they
+cannot be replaced by a `constexpr` constant or function.
+
 ## Options
 
 ```{option} AllowedRegexp
