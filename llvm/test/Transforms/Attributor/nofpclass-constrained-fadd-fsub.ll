@@ -294,9 +294,9 @@ define float @fadd_self_dyn__norm__maybe_undef(float nofpclass(nan inf zero sub)
 }
 
 define float @fadd_self_dyn__norm(float noundef nofpclass(nan inf zero sub) %arg) #0 strictfp {
-; CHECK-LABEL: define nofpclass(nan zero sub) float @fadd_self_dyn__norm(
+; CHECK-LABEL: define nofpclass(nan) float @fadd_self_dyn__norm(
 ; CHECK-SAME: float noundef nofpclass(nan inf zero sub) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan zero sub) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR8]]
 ; CHECK-NEXT:    ret float [[FADD]]
 ;
   %fadd = call float @llvm.experimental.constrained.fadd.f32(float %arg, float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict")
@@ -304,9 +304,9 @@ define float @fadd_self_dyn__norm(float noundef nofpclass(nan inf zero sub) %arg
 }
 
 define float @fadd_self_rne__norm(float noundef nofpclass(nan inf zero sub) %arg) #0 strictfp {
-; CHECK-LABEL: define nofpclass(nan zero sub) float @fadd_self_rne__norm(
+; CHECK-LABEL: define nofpclass(nan nzero) float @fadd_self_rne__norm(
 ; CHECK-SAME: float noundef nofpclass(nan inf zero sub) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan zero sub) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan nzero) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR8]]
 ; CHECK-NEXT:    ret float [[FADD]]
 ;
   %fadd = call float @llvm.experimental.constrained.fadd.f32(float %arg, float %arg, metadata !"round.tonearest", metadata !"fpexcept.strict")
@@ -314,9 +314,9 @@ define float @fadd_self_rne__norm(float noundef nofpclass(nan inf zero sub) %arg
 }
 
 define float @fadd_self_rna__norm(float noundef nofpclass(nan inf zero sub) %arg) #0 strictfp {
-; CHECK-LABEL: define nofpclass(nan zero sub) float @fadd_self_rna__norm(
+; CHECK-LABEL: define nofpclass(nan nzero) float @fadd_self_rna__norm(
 ; CHECK-SAME: float noundef nofpclass(nan inf zero sub) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan zero sub) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.tonearestaway", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan nzero) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.tonearestaway", metadata !"fpexcept.strict") #[[ATTR8]]
 ; CHECK-NEXT:    ret float [[FADD]]
 ;
   %fadd = call float @llvm.experimental.constrained.fadd.f32(float %arg, float %arg, metadata !"round.tonearestaway", metadata !"fpexcept.strict")
@@ -324,9 +324,9 @@ define float @fadd_self_rna__norm(float noundef nofpclass(nan inf zero sub) %arg
 }
 
 define float @fadd_self_rtz__norm(float noundef nofpclass(nan inf zero sub) %arg) #0 strictfp {
-; CHECK-LABEL: define nofpclass(nan inf zero sub) float @fadd_self_rtz__norm(
+; CHECK-LABEL: define nofpclass(nan inf nzero) float @fadd_self_rtz__norm(
 ; CHECK-SAME: float noundef nofpclass(nan inf zero sub) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan inf zero sub) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.towardzero", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan inf nzero) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.towardzero", metadata !"fpexcept.strict") #[[ATTR8]]
 ; CHECK-NEXT:    ret float [[FADD]]
 ;
   %fadd = call float @llvm.experimental.constrained.fadd.f32(float %arg, float %arg, metadata !"round.towardzero", metadata !"fpexcept.strict")
@@ -334,9 +334,9 @@ define float @fadd_self_rtz__norm(float noundef nofpclass(nan inf zero sub) %arg
 }
 
 define float @fadd_self_rtp__norm(float noundef nofpclass(nan inf zero sub) %arg) #0 strictfp {
-; CHECK-LABEL: define nofpclass(nan ninf zero sub) float @fadd_self_rtp__norm(
+; CHECK-LABEL: define nofpclass(nan ninf nzero) float @fadd_self_rtp__norm(
 ; CHECK-SAME: float noundef nofpclass(nan inf zero sub) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan ninf zero sub) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan ninf nzero) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR8]]
 ; CHECK-NEXT:    ret float [[FADD]]
 ;
   %fadd = call float @llvm.experimental.constrained.fadd.f32(float %arg, float %arg, metadata !"round.upward", metadata !"fpexcept.strict")
@@ -344,9 +344,9 @@ define float @fadd_self_rtp__norm(float noundef nofpclass(nan inf zero sub) %arg
 }
 
 define float @fadd_self_rtn__norm(float noundef nofpclass(nan inf zero sub) %arg) #0 strictfp {
-; CHECK-LABEL: define nofpclass(nan pinf zero sub) float @fadd_self_rtn__norm(
+; CHECK-LABEL: define nofpclass(nan pinf pzero) float @fadd_self_rtn__norm(
 ; CHECK-SAME: float noundef nofpclass(nan inf zero sub) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan pinf zero sub) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    [[FADD:%.*]] = call nofpclass(nan pinf pzero) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR8]]
 ; CHECK-NEXT:    ret float [[FADD]]
 ;
   %fadd = call float @llvm.experimental.constrained.fadd.f32(float %arg, float %arg, metadata !"round.downward", metadata !"fpexcept.strict")

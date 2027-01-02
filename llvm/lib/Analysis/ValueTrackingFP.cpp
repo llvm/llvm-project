@@ -242,12 +242,6 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
   computeKnownFPClass(RHS, DemandedElts, InterestedSrcs, KnownRHS, Q,
                       Depth + 1);
 
-  // Special case fadd x, x, which is the canonical form of fmul x, 2.
-  bool Self = LHS == RHS &&
-              isGuaranteedNotToBeUndef(LHS, Q.AC, Q.CtxI, Q.DT, Depth + 1);
-  if (Self)
-    KnownLHS = KnownRHS;
-
   if ((WantNaN && KnownRHS.isKnownNeverNaN()) ||
       (WantNegative && KnownRHS.cannotBeOrderedLessThanZero()) || WantNegZero ||
       WantSubnormal || !IsAdd) {
@@ -259,30 +253,23 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
     DenormalMode Mode =
         F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
 
-    if (Self && IsAdd) {
-      Known = KnownFPClass::fadd_self(KnownLHS, RM, Mode);
-    } else {
-      // RHS is canonically cheaper to compute. Skip inspecting the LHS if
-      // there's no point.
+    // RHS is canonically cheaper to compute. Skip inspecting the LHS if
+    // there's no point.
+    computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownLHS, Q,
+                        Depth + 1);
 
-      if (!Self) {
-        computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownLHS, Q,
-                            Depth + 1);
-      }
-
-      if (const APFloat *CRHS; IsAdd && match(RHS, m_APFloat(CRHS))) {
-        Known = KnownFPClass::fadd(KnownLHS, *CRHS, RM, Mode);
-        return;
-      }
-
-      if (const APFloat *CLHS; !IsAdd && match(LHS, m_APFloat(CLHS))) {
-        Known = KnownFPClass::fsub(*CLHS, KnownRHS, RM, Mode);
-        return;
-      }
-
-      Known = IsAdd ? KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode)
-                    : KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode);
+    if (const APFloat *CRHS; IsAdd && match(RHS, m_APFloat(CRHS))) {
+      Known = KnownFPClass::fadd(KnownLHS, *CRHS, RM, Mode);
+      return;
     }
+
+    if (const APFloat *CLHS; !IsAdd && match(LHS, m_APFloat(CLHS))) {
+      Known = KnownFPClass::fsub(*CLHS, KnownRHS, RM, Mode);
+      return;
+    }
+
+    Known = IsAdd ? KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode)
+                  : KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode);
   }
 }
 
