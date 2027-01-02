@@ -75,12 +75,12 @@ xchgq %r15, %rax
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      14000
-# CHECK-NEXT: Total Cycles:      2802
+# CHECK-NEXT: Total Cycles:      2335
 # CHECK-NEXT: Total uOps:        14000
 
 # CHECK:      Dispatch Width:    6
-# CHECK-NEXT: uOps Per Cycle:    5.00
-# CHECK-NEXT: IPC:               5.00
+# CHECK-NEXT: uOps Per Cycle:    6.00
+# CHECK-NEXT: IPC:               6.00
 # CHECK-NEXT: Block RThroughput: 2.8
 
 # CHECK:      Instruction Info:
@@ -108,8 +108,22 @@ xchgq %r15, %rax
 # CHECK-NEXT:  1      0     0.20                        movl	%r15d, %eax
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    14000
-# CHECK-NEXT: Max number of mappings used:         117
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      14000
+# CHECK-NEXT:    Number of moves eliminated:       14000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -128,169 +142,169 @@ xchgq %r15, %rax
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12]
-# CHECK-NEXT: 2.80   2.80    -      -      -     2.80   2.80    -      -      -      -     2.80    -
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12]   Instructions:
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%eax, %ecx
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%ecx, %edx
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%edx, %ebp
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%ebp, %esi
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%esi, %edi
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%edi, %r8d
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%r8d, %r9d
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%r9d, %r10d
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%r10d, %r11d
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%r11d, %r12d
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%r12d, %r13d
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%r13d, %r14d
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%r14d, %r15d
-# CHECK-NEXT: 0.20   0.20    -      -      -     0.20   0.20    -      -      -      -     0.20    -     movl	%r15d, %eax
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%eax, %ecx
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%ecx, %edx
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%edx, %ebp
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%ebp, %esi
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%esi, %edi
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%edi, %r8d
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%r8d, %r9d
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%r9d, %r10d
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%r10d, %r11d
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%r11d, %r12d
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%r12d, %r13d
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%r13d, %r14d
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%r14d, %r15d
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -     movl	%r15d, %eax
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789
-# CHECK-NEXT: Index     0123456789          0123456789
+# CHECK-NEXT: Index     0123456789          01234
 
-# CHECK:      [0,0]     DER  .    .    .    .    .   .   movl	%eax, %ecx
-# CHECK-NEXT: [0,1]     DER  .    .    .    .    .   .   movl	%ecx, %edx
-# CHECK-NEXT: [0,2]     DER  .    .    .    .    .   .   movl	%edx, %ebp
-# CHECK-NEXT: [0,3]     DER  .    .    .    .    .   .   movl	%ebp, %esi
-# CHECK-NEXT: [0,4]     DER  .    .    .    .    .   .   movl	%esi, %edi
-# CHECK-NEXT: [0,5]     D=ER .    .    .    .    .   .   movl	%edi, %r8d
-# CHECK-NEXT: [0,6]     .DER .    .    .    .    .   .   movl	%r8d, %r9d
-# CHECK-NEXT: [0,7]     .DER .    .    .    .    .   .   movl	%r9d, %r10d
-# CHECK-NEXT: [0,8]     .DER .    .    .    .    .   .   movl	%r10d, %r11d
-# CHECK-NEXT: [0,9]     .DER .    .    .    .    .   .   movl	%r11d, %r12d
-# CHECK-NEXT: [0,10]    .D=ER.    .    .    .    .   .   movl	%r12d, %r13d
-# CHECK-NEXT: [0,11]    .D=ER.    .    .    .    .   .   movl	%r13d, %r14d
-# CHECK-NEXT: [0,12]    . DER.    .    .    .    .   .   movl	%r14d, %r15d
-# CHECK-NEXT: [0,13]    . DER.    .    .    .    .   .   movl	%r15d, %eax
-# CHECK-NEXT: [1,0]     . DER.    .    .    .    .   .   movl	%eax, %ecx
-# CHECK-NEXT: [1,1]     . D=ER    .    .    .    .   .   movl	%ecx, %edx
-# CHECK-NEXT: [1,2]     . D=ER    .    .    .    .   .   movl	%edx, %ebp
-# CHECK-NEXT: [1,3]     . D=ER    .    .    .    .   .   movl	%ebp, %esi
-# CHECK-NEXT: [1,4]     .  DER    .    .    .    .   .   movl	%esi, %edi
-# CHECK-NEXT: [1,5]     .  DER    .    .    .    .   .   movl	%edi, %r8d
-# CHECK-NEXT: [1,6]     .  D=ER   .    .    .    .   .   movl	%r8d, %r9d
-# CHECK-NEXT: [1,7]     .  D=ER   .    .    .    .   .   movl	%r9d, %r10d
-# CHECK-NEXT: [1,8]     .  D=ER   .    .    .    .   .   movl	%r10d, %r11d
-# CHECK-NEXT: [1,9]     .  D=ER   .    .    .    .   .   movl	%r11d, %r12d
-# CHECK-NEXT: [1,10]    .   DER   .    .    .    .   .   movl	%r12d, %r13d
-# CHECK-NEXT: [1,11]    .   D=ER  .    .    .    .   .   movl	%r13d, %r14d
-# CHECK-NEXT: [1,12]    .   D=ER  .    .    .    .   .   movl	%r14d, %r15d
-# CHECK-NEXT: [1,13]    .   D=ER  .    .    .    .   .   movl	%r15d, %eax
-# CHECK-NEXT: [2,0]     .   D=ER  .    .    .    .   .   movl	%eax, %ecx
-# CHECK-NEXT: [2,1]     .   D=ER  .    .    .    .   .   movl	%ecx, %edx
-# CHECK-NEXT: [2,2]     .    D=ER .    .    .    .   .   movl	%edx, %ebp
-# CHECK-NEXT: [2,3]     .    D=ER .    .    .    .   .   movl	%ebp, %esi
-# CHECK-NEXT: [2,4]     .    D=ER .    .    .    .   .   movl	%esi, %edi
-# CHECK-NEXT: [2,5]     .    D=ER .    .    .    .   .   movl	%edi, %r8d
-# CHECK-NEXT: [2,6]     .    D=ER .    .    .    .   .   movl	%r8d, %r9d
-# CHECK-NEXT: [2,7]     .    D==ER.    .    .    .   .   movl	%r9d, %r10d
-# CHECK-NEXT: [2,8]     .    .D=ER.    .    .    .   .   movl	%r10d, %r11d
-# CHECK-NEXT: [2,9]     .    .D=ER.    .    .    .   .   movl	%r11d, %r12d
-# CHECK-NEXT: [2,10]    .    .D=ER.    .    .    .   .   movl	%r12d, %r13d
-# CHECK-NEXT: [2,11]    .    .D=ER.    .    .    .   .   movl	%r13d, %r14d
-# CHECK-NEXT: [2,12]    .    .D==ER    .    .    .   .   movl	%r14d, %r15d
-# CHECK-NEXT: [2,13]    .    .D==ER    .    .    .   .   movl	%r15d, %eax
-# CHECK-NEXT: [3,0]     .    . D=ER    .    .    .   .   movl	%eax, %ecx
-# CHECK-NEXT: [3,1]     .    . D=ER    .    .    .   .   movl	%ecx, %edx
-# CHECK-NEXT: [3,2]     .    . D=ER    .    .    .   .   movl	%edx, %ebp
-# CHECK-NEXT: [3,3]     .    . D==ER   .    .    .   .   movl	%ebp, %esi
-# CHECK-NEXT: [3,4]     .    . D==ER   .    .    .   .   movl	%esi, %edi
-# CHECK-NEXT: [3,5]     .    . D==ER   .    .    .   .   movl	%edi, %r8d
-# CHECK-NEXT: [3,6]     .    .  D=ER   .    .    .   .   movl	%r8d, %r9d
-# CHECK-NEXT: [3,7]     .    .  D=ER   .    .    .   .   movl	%r9d, %r10d
-# CHECK-NEXT: [3,8]     .    .  D==ER  .    .    .   .   movl	%r10d, %r11d
-# CHECK-NEXT: [3,9]     .    .  D==ER  .    .    .   .   movl	%r11d, %r12d
-# CHECK-NEXT: [3,10]    .    .  D==ER  .    .    .   .   movl	%r12d, %r13d
-# CHECK-NEXT: [3,11]    .    .  D==ER  .    .    .   .   movl	%r13d, %r14d
-# CHECK-NEXT: [3,12]    .    .   D=ER  .    .    .   .   movl	%r14d, %r15d
-# CHECK-NEXT: [3,13]    .    .   D==ER .    .    .   .   movl	%r15d, %eax
-# CHECK-NEXT: [4,0]     .    .   D==ER .    .    .   .   movl	%eax, %ecx
-# CHECK-NEXT: [4,1]     .    .   D==ER .    .    .   .   movl	%ecx, %edx
-# CHECK-NEXT: [4,2]     .    .   D==ER .    .    .   .   movl	%edx, %ebp
-# CHECK-NEXT: [4,3]     .    .   D==ER .    .    .   .   movl	%ebp, %esi
-# CHECK-NEXT: [4,4]     .    .    D==ER.    .    .   .   movl	%esi, %edi
-# CHECK-NEXT: [4,5]     .    .    D==ER.    .    .   .   movl	%edi, %r8d
-# CHECK-NEXT: [4,6]     .    .    D==ER.    .    .   .   movl	%r8d, %r9d
-# CHECK-NEXT: [4,7]     .    .    D==ER.    .    .   .   movl	%r9d, %r10d
-# CHECK-NEXT: [4,8]     .    .    D==ER.    .    .   .   movl	%r10d, %r11d
-# CHECK-NEXT: [4,9]     .    .    D===ER    .    .   .   movl	%r11d, %r12d
-# CHECK-NEXT: [4,10]    .    .    .D==ER    .    .   .   movl	%r12d, %r13d
-# CHECK-NEXT: [4,11]    .    .    .D==ER    .    .   .   movl	%r13d, %r14d
-# CHECK-NEXT: [4,12]    .    .    .D==ER    .    .   .   movl	%r14d, %r15d
-# CHECK-NEXT: [4,13]    .    .    .D==ER    .    .   .   movl	%r15d, %eax
-# CHECK-NEXT: [5,0]     .    .    .D===ER   .    .   .   movl	%eax, %ecx
-# CHECK-NEXT: [5,1]     .    .    .D===ER   .    .   .   movl	%ecx, %edx
-# CHECK-NEXT: [5,2]     .    .    . D==ER   .    .   .   movl	%edx, %ebp
-# CHECK-NEXT: [5,3]     .    .    . D==ER   .    .   .   movl	%ebp, %esi
-# CHECK-NEXT: [5,4]     .    .    . D==ER   .    .   .   movl	%esi, %edi
-# CHECK-NEXT: [5,5]     .    .    . D===ER  .    .   .   movl	%edi, %r8d
-# CHECK-NEXT: [5,6]     .    .    . D===ER  .    .   .   movl	%r8d, %r9d
-# CHECK-NEXT: [5,7]     .    .    . D===ER  .    .   .   movl	%r9d, %r10d
-# CHECK-NEXT: [5,8]     .    .    .  D==ER  .    .   .   movl	%r10d, %r11d
-# CHECK-NEXT: [5,9]     .    .    .  D==ER  .    .   .   movl	%r11d, %r12d
-# CHECK-NEXT: [5,10]    .    .    .  D===ER .    .   .   movl	%r12d, %r13d
-# CHECK-NEXT: [5,11]    .    .    .  D===ER .    .   .   movl	%r13d, %r14d
-# CHECK-NEXT: [5,12]    .    .    .  D===ER .    .   .   movl	%r14d, %r15d
-# CHECK-NEXT: [5,13]    .    .    .  D===ER .    .   .   movl	%r15d, %eax
-# CHECK-NEXT: [6,0]     .    .    .   D==ER .    .   .   movl	%eax, %ecx
-# CHECK-NEXT: [6,1]     .    .    .   D===ER.    .   .   movl	%ecx, %edx
-# CHECK-NEXT: [6,2]     .    .    .   D===ER.    .   .   movl	%edx, %ebp
-# CHECK-NEXT: [6,3]     .    .    .   D===ER.    .   .   movl	%ebp, %esi
-# CHECK-NEXT: [6,4]     .    .    .   D===ER.    .   .   movl	%esi, %edi
-# CHECK-NEXT: [6,5]     .    .    .   D===ER.    .   .   movl	%edi, %r8d
-# CHECK-NEXT: [6,6]     .    .    .    D===ER    .   .   movl	%r8d, %r9d
-# CHECK-NEXT: [6,7]     .    .    .    D===ER    .   .   movl	%r9d, %r10d
-# CHECK-NEXT: [6,8]     .    .    .    D===ER    .   .   movl	%r10d, %r11d
-# CHECK-NEXT: [6,9]     .    .    .    D===ER    .   .   movl	%r11d, %r12d
-# CHECK-NEXT: [6,10]    .    .    .    D===ER    .   .   movl	%r12d, %r13d
-# CHECK-NEXT: [6,11]    .    .    .    D====ER   .   .   movl	%r13d, %r14d
-# CHECK-NEXT: [6,12]    .    .    .    .D===ER   .   .   movl	%r14d, %r15d
-# CHECK-NEXT: [6,13]    .    .    .    .D===ER   .   .   movl	%r15d, %eax
-# CHECK-NEXT: [7,0]     .    .    .    .D===ER   .   .   movl	%eax, %ecx
-# CHECK-NEXT: [7,1]     .    .    .    .D===ER   .   .   movl	%ecx, %edx
-# CHECK-NEXT: [7,2]     .    .    .    .D====ER  .   .   movl	%edx, %ebp
-# CHECK-NEXT: [7,3]     .    .    .    .D====ER  .   .   movl	%ebp, %esi
-# CHECK-NEXT: [7,4]     .    .    .    . D===ER  .   .   movl	%esi, %edi
-# CHECK-NEXT: [7,5]     .    .    .    . D===ER  .   .   movl	%edi, %r8d
-# CHECK-NEXT: [7,6]     .    .    .    . D===ER  .   .   movl	%r8d, %r9d
-# CHECK-NEXT: [7,7]     .    .    .    . D====ER .   .   movl	%r9d, %r10d
-# CHECK-NEXT: [7,8]     .    .    .    . D====ER .   .   movl	%r10d, %r11d
-# CHECK-NEXT: [7,9]     .    .    .    . D====ER .   .   movl	%r11d, %r12d
-# CHECK-NEXT: [7,10]    .    .    .    .  D===ER .   .   movl	%r12d, %r13d
-# CHECK-NEXT: [7,11]    .    .    .    .  D===ER .   .   movl	%r13d, %r14d
-# CHECK-NEXT: [7,12]    .    .    .    .  D====ER.   .   movl	%r14d, %r15d
-# CHECK-NEXT: [7,13]    .    .    .    .  D====ER.   .   movl	%r15d, %eax
-# CHECK-NEXT: [8,0]     .    .    .    .  D====ER.   .   movl	%eax, %ecx
-# CHECK-NEXT: [8,1]     .    .    .    .  D====ER.   .   movl	%ecx, %edx
-# CHECK-NEXT: [8,2]     .    .    .    .   D===ER.   .   movl	%edx, %ebp
-# CHECK-NEXT: [8,3]     .    .    .    .   D====ER   .   movl	%ebp, %esi
-# CHECK-NEXT: [8,4]     .    .    .    .   D====ER   .   movl	%esi, %edi
-# CHECK-NEXT: [8,5]     .    .    .    .   D====ER   .   movl	%edi, %r8d
-# CHECK-NEXT: [8,6]     .    .    .    .   D====ER   .   movl	%r8d, %r9d
-# CHECK-NEXT: [8,7]     .    .    .    .   D====ER   .   movl	%r9d, %r10d
-# CHECK-NEXT: [8,8]     .    .    .    .    D====ER  .   movl	%r10d, %r11d
-# CHECK-NEXT: [8,9]     .    .    .    .    D====ER  .   movl	%r11d, %r12d
-# CHECK-NEXT: [8,10]    .    .    .    .    D====ER  .   movl	%r12d, %r13d
-# CHECK-NEXT: [8,11]    .    .    .    .    D====ER  .   movl	%r13d, %r14d
-# CHECK-NEXT: [8,12]    .    .    .    .    D====ER  .   movl	%r14d, %r15d
-# CHECK-NEXT: [8,13]    .    .    .    .    D=====ER .   movl	%r15d, %eax
-# CHECK-NEXT: [9,0]     .    .    .    .    .D====ER .   movl	%eax, %ecx
-# CHECK-NEXT: [9,1]     .    .    .    .    .D====ER .   movl	%ecx, %edx
-# CHECK-NEXT: [9,2]     .    .    .    .    .D====ER .   movl	%edx, %ebp
-# CHECK-NEXT: [9,3]     .    .    .    .    .D====ER .   movl	%ebp, %esi
-# CHECK-NEXT: [9,4]     .    .    .    .    .D=====ER.   movl	%esi, %edi
-# CHECK-NEXT: [9,5]     .    .    .    .    .D=====ER.   movl	%edi, %r8d
-# CHECK-NEXT: [9,6]     .    .    .    .    . D====ER.   movl	%r8d, %r9d
-# CHECK-NEXT: [9,7]     .    .    .    .    . D====ER.   movl	%r9d, %r10d
-# CHECK-NEXT: [9,8]     .    .    .    .    . D====ER.   movl	%r10d, %r11d
-# CHECK-NEXT: [9,9]     .    .    .    .    . D=====ER   movl	%r11d, %r12d
-# CHECK-NEXT: [9,10]    .    .    .    .    . D=====ER   movl	%r12d, %r13d
-# CHECK-NEXT: [9,11]    .    .    .    .    . D=====ER   movl	%r13d, %r14d
-# CHECK-NEXT: [9,12]    .    .    .    .    .  D====ER   movl	%r14d, %r15d
-# CHECK-NEXT: [9,13]    .    .    .    .    .  D====ER   movl	%r15d, %eax
+# CHECK:      [0,0]     DR   .    .    .    .   .   movl	%eax, %ecx
+# CHECK-NEXT: [0,1]     DR   .    .    .    .   .   movl	%ecx, %edx
+# CHECK-NEXT: [0,2]     DR   .    .    .    .   .   movl	%edx, %ebp
+# CHECK-NEXT: [0,3]     DR   .    .    .    .   .   movl	%ebp, %esi
+# CHECK-NEXT: [0,4]     DR   .    .    .    .   .   movl	%esi, %edi
+# CHECK-NEXT: [0,5]     DR   .    .    .    .   .   movl	%edi, %r8d
+# CHECK-NEXT: [0,6]     .DR  .    .    .    .   .   movl	%r8d, %r9d
+# CHECK-NEXT: [0,7]     .DR  .    .    .    .   .   movl	%r9d, %r10d
+# CHECK-NEXT: [0,8]     .DR  .    .    .    .   .   movl	%r10d, %r11d
+# CHECK-NEXT: [0,9]     .DR  .    .    .    .   .   movl	%r11d, %r12d
+# CHECK-NEXT: [0,10]    .DR  .    .    .    .   .   movl	%r12d, %r13d
+# CHECK-NEXT: [0,11]    .DR  .    .    .    .   .   movl	%r13d, %r14d
+# CHECK-NEXT: [0,12]    . DR .    .    .    .   .   movl	%r14d, %r15d
+# CHECK-NEXT: [0,13]    . DR .    .    .    .   .   movl	%r15d, %eax
+# CHECK-NEXT: [1,0]     . DR .    .    .    .   .   movl	%eax, %ecx
+# CHECK-NEXT: [1,1]     . DR .    .    .    .   .   movl	%ecx, %edx
+# CHECK-NEXT: [1,2]     . DR .    .    .    .   .   movl	%edx, %ebp
+# CHECK-NEXT: [1,3]     . DR .    .    .    .   .   movl	%ebp, %esi
+# CHECK-NEXT: [1,4]     .  DR.    .    .    .   .   movl	%esi, %edi
+# CHECK-NEXT: [1,5]     .  DR.    .    .    .   .   movl	%edi, %r8d
+# CHECK-NEXT: [1,6]     .  DR.    .    .    .   .   movl	%r8d, %r9d
+# CHECK-NEXT: [1,7]     .  DR.    .    .    .   .   movl	%r9d, %r10d
+# CHECK-NEXT: [1,8]     .  DR.    .    .    .   .   movl	%r10d, %r11d
+# CHECK-NEXT: [1,9]     .  DR.    .    .    .   .   movl	%r11d, %r12d
+# CHECK-NEXT: [1,10]    .   DR    .    .    .   .   movl	%r12d, %r13d
+# CHECK-NEXT: [1,11]    .   DR    .    .    .   .   movl	%r13d, %r14d
+# CHECK-NEXT: [1,12]    .   DR    .    .    .   .   movl	%r14d, %r15d
+# CHECK-NEXT: [1,13]    .   DR    .    .    .   .   movl	%r15d, %eax
+# CHECK-NEXT: [2,0]     .   DR    .    .    .   .   movl	%eax, %ecx
+# CHECK-NEXT: [2,1]     .   DR    .    .    .   .   movl	%ecx, %edx
+# CHECK-NEXT: [2,2]     .    DR   .    .    .   .   movl	%edx, %ebp
+# CHECK-NEXT: [2,3]     .    DR   .    .    .   .   movl	%ebp, %esi
+# CHECK-NEXT: [2,4]     .    DR   .    .    .   .   movl	%esi, %edi
+# CHECK-NEXT: [2,5]     .    DR   .    .    .   .   movl	%edi, %r8d
+# CHECK-NEXT: [2,6]     .    DR   .    .    .   .   movl	%r8d, %r9d
+# CHECK-NEXT: [2,7]     .    DR   .    .    .   .   movl	%r9d, %r10d
+# CHECK-NEXT: [2,8]     .    .DR  .    .    .   .   movl	%r10d, %r11d
+# CHECK-NEXT: [2,9]     .    .DR  .    .    .   .   movl	%r11d, %r12d
+# CHECK-NEXT: [2,10]    .    .DR  .    .    .   .   movl	%r12d, %r13d
+# CHECK-NEXT: [2,11]    .    .DR  .    .    .   .   movl	%r13d, %r14d
+# CHECK-NEXT: [2,12]    .    .DR  .    .    .   .   movl	%r14d, %r15d
+# CHECK-NEXT: [2,13]    .    .DR  .    .    .   .   movl	%r15d, %eax
+# CHECK-NEXT: [3,0]     .    . DR .    .    .   .   movl	%eax, %ecx
+# CHECK-NEXT: [3,1]     .    . DR .    .    .   .   movl	%ecx, %edx
+# CHECK-NEXT: [3,2]     .    . DR .    .    .   .   movl	%edx, %ebp
+# CHECK-NEXT: [3,3]     .    . DR .    .    .   .   movl	%ebp, %esi
+# CHECK-NEXT: [3,4]     .    . DR .    .    .   .   movl	%esi, %edi
+# CHECK-NEXT: [3,5]     .    . DR .    .    .   .   movl	%edi, %r8d
+# CHECK-NEXT: [3,6]     .    .  DR.    .    .   .   movl	%r8d, %r9d
+# CHECK-NEXT: [3,7]     .    .  DR.    .    .   .   movl	%r9d, %r10d
+# CHECK-NEXT: [3,8]     .    .  DR.    .    .   .   movl	%r10d, %r11d
+# CHECK-NEXT: [3,9]     .    .  DR.    .    .   .   movl	%r11d, %r12d
+# CHECK-NEXT: [3,10]    .    .  DR.    .    .   .   movl	%r12d, %r13d
+# CHECK-NEXT: [3,11]    .    .  DR.    .    .   .   movl	%r13d, %r14d
+# CHECK-NEXT: [3,12]    .    .   DR    .    .   .   movl	%r14d, %r15d
+# CHECK-NEXT: [3,13]    .    .   DR    .    .   .   movl	%r15d, %eax
+# CHECK-NEXT: [4,0]     .    .   DR    .    .   .   movl	%eax, %ecx
+# CHECK-NEXT: [4,1]     .    .   DR    .    .   .   movl	%ecx, %edx
+# CHECK-NEXT: [4,2]     .    .   DR    .    .   .   movl	%edx, %ebp
+# CHECK-NEXT: [4,3]     .    .   DR    .    .   .   movl	%ebp, %esi
+# CHECK-NEXT: [4,4]     .    .    DR   .    .   .   movl	%esi, %edi
+# CHECK-NEXT: [4,5]     .    .    DR   .    .   .   movl	%edi, %r8d
+# CHECK-NEXT: [4,6]     .    .    DR   .    .   .   movl	%r8d, %r9d
+# CHECK-NEXT: [4,7]     .    .    DR   .    .   .   movl	%r9d, %r10d
+# CHECK-NEXT: [4,8]     .    .    DR   .    .   .   movl	%r10d, %r11d
+# CHECK-NEXT: [4,9]     .    .    DR   .    .   .   movl	%r11d, %r12d
+# CHECK-NEXT: [4,10]    .    .    .DR  .    .   .   movl	%r12d, %r13d
+# CHECK-NEXT: [4,11]    .    .    .DR  .    .   .   movl	%r13d, %r14d
+# CHECK-NEXT: [4,12]    .    .    .DR  .    .   .   movl	%r14d, %r15d
+# CHECK-NEXT: [4,13]    .    .    .DR  .    .   .   movl	%r15d, %eax
+# CHECK-NEXT: [5,0]     .    .    .DR  .    .   .   movl	%eax, %ecx
+# CHECK-NEXT: [5,1]     .    .    .DR  .    .   .   movl	%ecx, %edx
+# CHECK-NEXT: [5,2]     .    .    . DR .    .   .   movl	%edx, %ebp
+# CHECK-NEXT: [5,3]     .    .    . DR .    .   .   movl	%ebp, %esi
+# CHECK-NEXT: [5,4]     .    .    . DR .    .   .   movl	%esi, %edi
+# CHECK-NEXT: [5,5]     .    .    . DR .    .   .   movl	%edi, %r8d
+# CHECK-NEXT: [5,6]     .    .    . DR .    .   .   movl	%r8d, %r9d
+# CHECK-NEXT: [5,7]     .    .    . DR .    .   .   movl	%r9d, %r10d
+# CHECK-NEXT: [5,8]     .    .    .  DR.    .   .   movl	%r10d, %r11d
+# CHECK-NEXT: [5,9]     .    .    .  DR.    .   .   movl	%r11d, %r12d
+# CHECK-NEXT: [5,10]    .    .    .  DR.    .   .   movl	%r12d, %r13d
+# CHECK-NEXT: [5,11]    .    .    .  DR.    .   .   movl	%r13d, %r14d
+# CHECK-NEXT: [5,12]    .    .    .  DR.    .   .   movl	%r14d, %r15d
+# CHECK-NEXT: [5,13]    .    .    .  DR.    .   .   movl	%r15d, %eax
+# CHECK-NEXT: [6,0]     .    .    .   DR    .   .   movl	%eax, %ecx
+# CHECK-NEXT: [6,1]     .    .    .   DR    .   .   movl	%ecx, %edx
+# CHECK-NEXT: [6,2]     .    .    .   DR    .   .   movl	%edx, %ebp
+# CHECK-NEXT: [6,3]     .    .    .   DR    .   .   movl	%ebp, %esi
+# CHECK-NEXT: [6,4]     .    .    .   DR    .   .   movl	%esi, %edi
+# CHECK-NEXT: [6,5]     .    .    .   DR    .   .   movl	%edi, %r8d
+# CHECK-NEXT: [6,6]     .    .    .    DR   .   .   movl	%r8d, %r9d
+# CHECK-NEXT: [6,7]     .    .    .    DR   .   .   movl	%r9d, %r10d
+# CHECK-NEXT: [6,8]     .    .    .    DR   .   .   movl	%r10d, %r11d
+# CHECK-NEXT: [6,9]     .    .    .    DR   .   .   movl	%r11d, %r12d
+# CHECK-NEXT: [6,10]    .    .    .    DR   .   .   movl	%r12d, %r13d
+# CHECK-NEXT: [6,11]    .    .    .    DR   .   .   movl	%r13d, %r14d
+# CHECK-NEXT: [6,12]    .    .    .    .DR  .   .   movl	%r14d, %r15d
+# CHECK-NEXT: [6,13]    .    .    .    .DR  .   .   movl	%r15d, %eax
+# CHECK-NEXT: [7,0]     .    .    .    .DR  .   .   movl	%eax, %ecx
+# CHECK-NEXT: [7,1]     .    .    .    .DR  .   .   movl	%ecx, %edx
+# CHECK-NEXT: [7,2]     .    .    .    .DR  .   .   movl	%edx, %ebp
+# CHECK-NEXT: [7,3]     .    .    .    .DR  .   .   movl	%ebp, %esi
+# CHECK-NEXT: [7,4]     .    .    .    . DR .   .   movl	%esi, %edi
+# CHECK-NEXT: [7,5]     .    .    .    . DR .   .   movl	%edi, %r8d
+# CHECK-NEXT: [7,6]     .    .    .    . DR .   .   movl	%r8d, %r9d
+# CHECK-NEXT: [7,7]     .    .    .    . DR .   .   movl	%r9d, %r10d
+# CHECK-NEXT: [7,8]     .    .    .    . DR .   .   movl	%r10d, %r11d
+# CHECK-NEXT: [7,9]     .    .    .    . DR .   .   movl	%r11d, %r12d
+# CHECK-NEXT: [7,10]    .    .    .    .  DR.   .   movl	%r12d, %r13d
+# CHECK-NEXT: [7,11]    .    .    .    .  DR.   .   movl	%r13d, %r14d
+# CHECK-NEXT: [7,12]    .    .    .    .  DR.   .   movl	%r14d, %r15d
+# CHECK-NEXT: [7,13]    .    .    .    .  DR.   .   movl	%r15d, %eax
+# CHECK-NEXT: [8,0]     .    .    .    .  DR.   .   movl	%eax, %ecx
+# CHECK-NEXT: [8,1]     .    .    .    .  DR.   .   movl	%ecx, %edx
+# CHECK-NEXT: [8,2]     .    .    .    .   DR   .   movl	%edx, %ebp
+# CHECK-NEXT: [8,3]     .    .    .    .   DR   .   movl	%ebp, %esi
+# CHECK-NEXT: [8,4]     .    .    .    .   DR   .   movl	%esi, %edi
+# CHECK-NEXT: [8,5]     .    .    .    .   DR   .   movl	%edi, %r8d
+# CHECK-NEXT: [8,6]     .    .    .    .   DR   .   movl	%r8d, %r9d
+# CHECK-NEXT: [8,7]     .    .    .    .   DR   .   movl	%r9d, %r10d
+# CHECK-NEXT: [8,8]     .    .    .    .    DR  .   movl	%r10d, %r11d
+# CHECK-NEXT: [8,9]     .    .    .    .    DR  .   movl	%r11d, %r12d
+# CHECK-NEXT: [8,10]    .    .    .    .    DR  .   movl	%r12d, %r13d
+# CHECK-NEXT: [8,11]    .    .    .    .    DR  .   movl	%r13d, %r14d
+# CHECK-NEXT: [8,12]    .    .    .    .    DR  .   movl	%r14d, %r15d
+# CHECK-NEXT: [8,13]    .    .    .    .    DR  .   movl	%r15d, %eax
+# CHECK-NEXT: [9,0]     .    .    .    .    .DR .   movl	%eax, %ecx
+# CHECK-NEXT: [9,1]     .    .    .    .    .DR .   movl	%ecx, %edx
+# CHECK-NEXT: [9,2]     .    .    .    .    .DR .   movl	%edx, %ebp
+# CHECK-NEXT: [9,3]     .    .    .    .    .DR .   movl	%ebp, %esi
+# CHECK-NEXT: [9,4]     .    .    .    .    .DR .   movl	%esi, %edi
+# CHECK-NEXT: [9,5]     .    .    .    .    .DR .   movl	%edi, %r8d
+# CHECK-NEXT: [9,6]     .    .    .    .    . DR.   movl	%r8d, %r9d
+# CHECK-NEXT: [9,7]     .    .    .    .    . DR.   movl	%r9d, %r10d
+# CHECK-NEXT: [9,8]     .    .    .    .    . DR.   movl	%r10d, %r11d
+# CHECK-NEXT: [9,9]     .    .    .    .    . DR.   movl	%r11d, %r12d
+# CHECK-NEXT: [9,10]    .    .    .    .    . DR.   movl	%r12d, %r13d
+# CHECK-NEXT: [9,11]    .    .    .    .    . DR.   movl	%r13d, %r14d
+# CHECK-NEXT: [9,12]    .    .    .    .    .  DR   movl	%r14d, %r15d
+# CHECK-NEXT: [9,13]    .    .    .    .    .  DR   movl	%r15d, %eax
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -299,32 +313,32 @@ xchgq %r15, %rax
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    3.0    0.2    0.0       movl	%eax, %ecx
-# CHECK-NEXT: 1.     10    3.2    0.2    0.0       movl	%ecx, %edx
-# CHECK-NEXT: 2.     10    3.1    0.2    0.0       movl	%edx, %ebp
-# CHECK-NEXT: 3.     10    3.3    0.2    0.0       movl	%ebp, %esi
-# CHECK-NEXT: 4.     10    3.2    0.2    0.0       movl	%esi, %edi
-# CHECK-NEXT: 5.     10    3.4    0.2    0.0       movl	%edi, %r8d
-# CHECK-NEXT: 6.     10    3.2    0.2    0.0       movl	%r8d, %r9d
-# CHECK-NEXT: 7.     10    3.4    0.2    0.0       movl	%r9d, %r10d
-# CHECK-NEXT: 8.     10    3.3    0.2    0.0       movl	%r10d, %r11d
-# CHECK-NEXT: 9.     10    3.5    0.2    0.0       movl	%r11d, %r12d
-# CHECK-NEXT: 10.    10    3.4    0.2    0.0       movl	%r12d, %r13d
-# CHECK-NEXT: 11.    10    3.6    0.2    0.0       movl	%r13d, %r14d
-# CHECK-NEXT: 12.    10    3.4    0.2    0.0       movl	%r14d, %r15d
-# CHECK-NEXT: 13.    10    3.6    0.2    0.0       movl	%r15d, %eax
-# CHECK-NEXT:        140   3.3    0.2    0.0       <total>
+# CHECK-NEXT: 0.     10    0.0    0.0    0.0       movl	%eax, %ecx
+# CHECK-NEXT: 1.     10    0.0    0.0    0.0       movl	%ecx, %edx
+# CHECK-NEXT: 2.     10    0.0    0.0    0.0       movl	%edx, %ebp
+# CHECK-NEXT: 3.     10    0.0    0.0    0.0       movl	%ebp, %esi
+# CHECK-NEXT: 4.     10    0.0    0.0    0.0       movl	%esi, %edi
+# CHECK-NEXT: 5.     10    0.0    0.0    0.0       movl	%edi, %r8d
+# CHECK-NEXT: 6.     10    0.0    0.0    0.0       movl	%r8d, %r9d
+# CHECK-NEXT: 7.     10    0.0    0.0    0.0       movl	%r9d, %r10d
+# CHECK-NEXT: 8.     10    0.0    0.0    0.0       movl	%r10d, %r11d
+# CHECK-NEXT: 9.     10    0.0    0.0    0.0       movl	%r11d, %r12d
+# CHECK-NEXT: 10.    10    0.0    0.0    0.0       movl	%r12d, %r13d
+# CHECK-NEXT: 11.    10    0.0    0.0    0.0       movl	%r13d, %r14d
+# CHECK-NEXT: 12.    10    0.0    0.0    0.0       movl	%r14d, %r15d
+# CHECK-NEXT: 13.    10    0.0    0.0    0.0       movl	%r15d, %eax
+# CHECK-NEXT:        140   0.0    0.0    0.0       <total>
 
 # CHECK:      [1] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      14000
-# CHECK-NEXT: Total Cycles:      14003
+# CHECK-NEXT: Total Cycles:      4455
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               3.14
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -352,8 +366,22 @@ xchgq %r15, %rax
 # CHECK-NEXT:  0      1     0.00                        movq	%r15, %rax
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    14000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    4452
+# CHECK-NEXT: Max number of mappings used:         280
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 4452
+# CHECK-NEXT:    Max number of mappings used:      280
+# CHECK-NEXT:    Number of optimizable moves:      14000
+# CHECK-NEXT:    Number of moves eliminated:       9548  (68.2%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -395,83 +423,89 @@ xchgq %r15, %rax
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rax, %rcx
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rcx, %rdx
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rdx, %rbp
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rbp, %rsi
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rsi, %rdi
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rdi, %r8
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r8, %r9
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r9, %r10
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r10, %r11
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r11, %r12
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r12, %r13
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r13, %r14
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r14, %r15
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r15, %rax
-# CHECK-NEXT: [1,0]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rax, %rcx
-# CHECK-NEXT: [1,1]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rcx, %rdx
-# CHECK-NEXT: [1,2]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rdx, %rbp
-# CHECK-NEXT: [1,3]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rbp, %rsi
-# CHECK-NEXT: [1,4]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   movq	%rsi, %rdi
-# CHECK-NEXT: [1,5]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   movq	%rdi, %r8
-# CHECK-NEXT: [1,6]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   movq	%r8, %r9
-# CHECK-NEXT: [1,7]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   movq	%r9, %r10
-# CHECK-NEXT: [1,8]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   movq	%r10, %r11
-# CHECK-NEXT: [1,9]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   movq	%r11, %r12
-# CHECK-NEXT: [1,10]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   movq	%r12, %r13
-# CHECK-NEXT: [1,11]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   movq	%r13, %r14
-# CHECK-NEXT: [1,12]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   movq	%r14, %r15
-# CHECK-NEXT: [1,13]    D===========================eER    .    .    .    .    .    .    .    .    .   .   movq	%r15, %rax
-# CHECK-NEXT: [2,0]     D============================eER   .    .    .    .    .    .    .    .    .   .   movq	%rax, %rcx
-# CHECK-NEXT: [2,1]     D=============================eER  .    .    .    .    .    .    .    .    .   .   movq	%rcx, %rdx
-# CHECK-NEXT: [2,2]     D==============================eER .    .    .    .    .    .    .    .    .   .   movq	%rdx, %rbp
-# CHECK-NEXT: [2,3]     D===============================eER.    .    .    .    .    .    .    .    .   .   movq	%rbp, %rsi
-# CHECK-NEXT: [2,4]     D================================eER    .    .    .    .    .    .    .    .   .   movq	%rsi, %rdi
-# CHECK-NEXT: [2,5]     D=================================eER   .    .    .    .    .    .    .    .   .   movq	%rdi, %r8
-# CHECK-NEXT: [2,6]     D==================================eER  .    .    .    .    .    .    .    .   .   movq	%r8, %r9
-# CHECK-NEXT: [2,7]     D===================================eER .    .    .    .    .    .    .    .   .   movq	%r9, %r10
-# CHECK-NEXT: [2,8]     D====================================eER.    .    .    .    .    .    .    .   .   movq	%r10, %r11
-# CHECK-NEXT: [2,9]     D=====================================eER    .    .    .    .    .    .    .   .   movq	%r11, %r12
-# CHECK-NEXT: [2,10]    D======================================eER   .    .    .    .    .    .    .   .   movq	%r12, %r13
-# CHECK-NEXT: [2,11]    D=======================================eER  .    .    .    .    .    .    .   .   movq	%r13, %r14
-# CHECK-NEXT: [2,12]    D========================================eER .    .    .    .    .    .    .   .   movq	%r14, %r15
-# CHECK-NEXT: [2,13]    D=========================================eER.    .    .    .    .    .    .   .   movq	%r15, %rax
-# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   movq	%rax, %rcx
-# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   movq	%rcx, %rdx
-# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   movq	%rdx, %rbp
-# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   movq	%rbp, %rsi
-# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   movq	%rsi, %rdi
-# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   movq	%rdi, %r8
-# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   movq	%r8, %r9
-# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   movq	%r9, %r10
-# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   movq	%r10, %r11
-# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   movq	%r11, %r12
-# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   movq	%r12, %r13
-# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   movq	%r13, %r14
-# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   movq	%r14, %r15
-# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   movq	%r15, %rax
-# CHECK-NEXT: [4,0]     D========================================================eER.    .    .    .   .   movq	%rax, %rcx
-# CHECK-NEXT: [4,1]     D=========================================================eER    .    .    .   .   movq	%rcx, %rdx
-# CHECK-NEXT: [4,2]     D==========================================================eER   .    .    .   .   movq	%rdx, %rbp
-# CHECK-NEXT: [4,3]     D===========================================================eER  .    .    .   .   movq	%rbp, %rsi
-# CHECK-NEXT: [4,4]     D============================================================eER .    .    .   .   movq	%rsi, %rdi
-# CHECK-NEXT: [4,5]     D=============================================================eER.    .    .   .   movq	%rdi, %r8
-# CHECK-NEXT: [4,6]     D==============================================================eER    .    .   .   movq	%r8, %r9
-# CHECK-NEXT: [4,7]     D===============================================================eER   .    .   .   movq	%r9, %r10
-# CHECK-NEXT: [4,8]     D================================================================eER  .    .   .   movq	%r10, %r11
-# CHECK-NEXT: [4,9]     D=================================================================eER .    .   .   movq	%r11, %r12
-# CHECK-NEXT: [4,10]    D==================================================================eER.    .   .   movq	%r12, %r13
-# CHECK-NEXT: [4,11]    D===================================================================eER    .   .   movq	%r13, %r14
-# CHECK-NEXT: [4,12]    D====================================================================eER   .   .   movq	%r14, %r15
-# CHECK-NEXT: [4,13]    D=====================================================================eER  .   .   movq	%r15, %rax
-# CHECK-NEXT: [5,0]     D======================================================================eER .   .   movq	%rax, %rcx
-# CHECK-NEXT: [5,1]     D=======================================================================eER.   .   movq	%rcx, %rdx
-# CHECK-NEXT: [5,2]     D========================================================================eER   .   movq	%rdx, %rbp
-# CHECK-NEXT: [5,3]     D=========================================================================eER  .   movq	%rbp, %rsi
-# CHECK-NEXT: [5,4]     D==========================================================================eER .   movq	%rsi, %rdi
-# CHECK-NEXT: [5,5]     D===========================================================================eER.   movq	%rdi, %r8
-# CHECK-NEXT: [5,6]     D============================================================================eER   movq	%r8, %r9
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rax, %rcx
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rcx, %rdx
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rdx, %rbp
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rbp, %rsi
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rsi, %rdi
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rdi, %r8
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r8, %r9
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r9, %r10
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r10, %r11
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r11, %r12
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r12, %r13
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r13, %r14
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r14, %r15
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r15, %rax
+# CHECK-NEXT: [1,0]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rax, %rcx
+# CHECK-NEXT: [1,1]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rcx, %rdx
+# CHECK-NEXT: [1,2]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rdx, %rbp
+# CHECK-NEXT: [1,3]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rbp, %rsi
+# CHECK-NEXT: [1,4]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rsi, %rdi
+# CHECK-NEXT: [1,5]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%rdi, %r8
+# CHECK-NEXT: [1,6]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r8, %r9
+# CHECK-NEXT: [1,7]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r9, %r10
+# CHECK-NEXT: [1,8]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r10, %r11
+# CHECK-NEXT: [1,9]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   movq	%r11, %r12
+# CHECK-NEXT: [1,10]    D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   movq	%r12, %r13
+# CHECK-NEXT: [1,11]    D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   movq	%r13, %r14
+# CHECK-NEXT: [1,12]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   movq	%r14, %r15
+# CHECK-NEXT: [1,13]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   movq	%r15, %rax
+# CHECK-NEXT: [2,0]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   movq	%rax, %rcx
+# CHECK-NEXT: [2,1]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   movq	%rcx, %rdx
+# CHECK-NEXT: [2,2]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   movq	%rdx, %rbp
+# CHECK-NEXT: [2,3]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   movq	%rbp, %rsi
+# CHECK-NEXT: [2,4]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   movq	%rsi, %rdi
+# CHECK-NEXT: [2,5]     D===========================eER    .    .    .    .    .    .    .    .    .   .   movq	%rdi, %r8
+# CHECK-NEXT: [2,6]     D============================eER   .    .    .    .    .    .    .    .    .   .   movq	%r8, %r9
+# CHECK-NEXT: [2,7]     D=============================eER  .    .    .    .    .    .    .    .    .   .   movq	%r9, %r10
+# CHECK-NEXT: [2,8]     D==============================eER .    .    .    .    .    .    .    .    .   .   movq	%r10, %r11
+# CHECK-NEXT: [2,9]     D===============================eER.    .    .    .    .    .    .    .    .   .   movq	%r11, %r12
+# CHECK-NEXT: [2,10]    D================================eER    .    .    .    .    .    .    .    .   .   movq	%r12, %r13
+# CHECK-NEXT: [2,11]    D=================================eER   .    .    .    .    .    .    .    .   .   movq	%r13, %r14
+# CHECK-NEXT: [2,12]    D==================================eER  .    .    .    .    .    .    .    .   .   movq	%r14, %r15
+# CHECK-NEXT: [2,13]    D===================================eER .    .    .    .    .    .    .    .   .   movq	%r15, %rax
+# CHECK-NEXT: [3,0]     D====================================eER.    .    .    .    .    .    .    .   .   movq	%rax, %rcx
+# CHECK-NEXT: [3,1]     D=====================================eER    .    .    .    .    .    .    .   .   movq	%rcx, %rdx
+# CHECK-NEXT: [3,2]     D======================================eER   .    .    .    .    .    .    .   .   movq	%rdx, %rbp
+# CHECK-NEXT: [3,3]     D=======================================eER  .    .    .    .    .    .    .   .   movq	%rbp, %rsi
+# CHECK-NEXT: [3,4]     D========================================eER .    .    .    .    .    .    .   .   movq	%rsi, %rdi
+# CHECK-NEXT: [3,5]     D=========================================eER.    .    .    .    .    .    .   .   movq	%rdi, %r8
+# CHECK-NEXT: [3,6]     D==========================================eER    .    .    .    .    .    .   .   movq	%r8, %r9
+# CHECK-NEXT: [3,7]     D===========================================eER   .    .    .    .    .    .   .   movq	%r9, %r10
+# CHECK-NEXT: [3,8]     D============================================eER  .    .    .    .    .    .   .   movq	%r10, %r11
+# CHECK-NEXT: [3,9]     D=============================================eER .    .    .    .    .    .   .   movq	%r11, %r12
+# CHECK-NEXT: [3,10]    D==============================================eER.    .    .    .    .    .   .   movq	%r12, %r13
+# CHECK-NEXT: [3,11]    D===============================================eER    .    .    .    .    .   .   movq	%r13, %r14
+# CHECK-NEXT: [3,12]    D================================================eER   .    .    .    .    .   .   movq	%r14, %r15
+# CHECK-NEXT: [3,13]    D=================================================eER  .    .    .    .    .   .   movq	%r15, %rax
+# CHECK-NEXT: [4,0]     D==================================================eER .    .    .    .    .   .   movq	%rax, %rcx
+# CHECK-NEXT: [4,1]     D===================================================eER.    .    .    .    .   .   movq	%rcx, %rdx
+# CHECK-NEXT: [4,2]     D====================================================eER    .    .    .    .   .   movq	%rdx, %rbp
+# CHECK-NEXT: [4,3]     D=====================================================eER   .    .    .    .   .   movq	%rbp, %rsi
+# CHECK-NEXT: [4,4]     D======================================================eER  .    .    .    .   .   movq	%rsi, %rdi
+# CHECK-NEXT: [4,5]     D=======================================================eER .    .    .    .   .   movq	%rdi, %r8
+# CHECK-NEXT: [4,6]     D========================================================eER.    .    .    .   .   movq	%r8, %r9
+# CHECK-NEXT: [4,7]     D=========================================================eER    .    .    .   .   movq	%r9, %r10
+# CHECK-NEXT: [4,8]     D==========================================================eER   .    .    .   .   movq	%r10, %r11
+# CHECK-NEXT: [4,9]     D===========================================================eER  .    .    .   .   movq	%r11, %r12
+# CHECK-NEXT: [4,10]    D============================================================eER .    .    .   .   movq	%r12, %r13
+# CHECK-NEXT: [4,11]    D=============================================================eER.    .    .   .   movq	%r13, %r14
+# CHECK-NEXT: [4,12]    D==============================================================eER    .    .   .   movq	%r14, %r15
+# CHECK-NEXT: [4,13]    D===============================================================eER   .    .   .   movq	%r15, %rax
+# CHECK-NEXT: [5,0]     D================================================================eER  .    .   .   movq	%rax, %rcx
+# CHECK-NEXT: [5,1]     D=================================================================eER .    .   .   movq	%rcx, %rdx
+# CHECK-NEXT: [5,2]     D==================================================================eER.    .   .   movq	%rdx, %rbp
+# CHECK-NEXT: [5,3]     D===================================================================eER    .   .   movq	%rbp, %rsi
+# CHECK-NEXT: [5,4]     D====================================================================eER   .   .   movq	%rsi, %rdi
+# CHECK-NEXT: [5,5]     D=====================================================================eER  .   .   movq	%rdi, %r8
+# CHECK-NEXT: [5,6]     D======================================================================eER .   .   movq	%r8, %r9
+# CHECK-NEXT: [5,7]     D=======================================================================eER.   .   movq	%r9, %r10
+# CHECK-NEXT: [5,8]     D========================================================================eER   .   movq	%r10, %r11
+# CHECK-NEXT: [5,9]     D=========================================================================eER  .   movq	%r11, %r12
+# CHECK-NEXT: [5,10]    D==========================================================================eER .   movq	%r12, %r13
+# CHECK-NEXT: [5,11]    D===========================================================================eER.   movq	%r13, %r14
+# CHECK-NEXT: [5,12]    D============================================================================eER   movq	%r14, %r15
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -481,21 +515,21 @@ xchgq %r15, %rax
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    64.0   0.1    0.0       movq	%rax, %rcx
-# CHECK-NEXT: 1.     10    65.0   0.0    0.0       movq	%rcx, %rdx
-# CHECK-NEXT: 2.     10    66.0   0.0    0.0       movq	%rdx, %rbp
-# CHECK-NEXT: 3.     10    67.0   0.0    0.0       movq	%rbp, %rsi
-# CHECK-NEXT: 4.     10    68.0   0.0    0.0       movq	%rsi, %rdi
-# CHECK-NEXT: 5.     10    69.0   0.0    0.0       movq	%rdi, %r8
-# CHECK-NEXT: 6.     10    70.0   0.0    0.0       movq	%r8, %r9
-# CHECK-NEXT: 7.     10    71.0   0.0    0.0       movq	%r9, %r10
-# CHECK-NEXT: 8.     10    72.0   0.0    0.0       movq	%r10, %r11
-# CHECK-NEXT: 9.     10    73.0   0.0    0.0       movq	%r11, %r12
-# CHECK-NEXT: 10.    10    74.0   0.0    0.0       movq	%r12, %r13
-# CHECK-NEXT: 11.    10    75.0   0.0    0.0       movq	%r13, %r14
-# CHECK-NEXT: 12.    10    76.0   0.0    0.0       movq	%r14, %r15
-# CHECK-NEXT: 13.    10    77.0   0.0    0.0       movq	%r15, %rax
-# CHECK-NEXT:        140   70.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    58.5   0.0    0.0       movq	%rax, %rcx
+# CHECK-NEXT: 1.     10    59.4   0.0    0.0       movq	%rcx, %rdx
+# CHECK-NEXT: 2.     10    60.3   0.0    0.0       movq	%rdx, %rbp
+# CHECK-NEXT: 3.     10    61.2   0.0    0.0       movq	%rbp, %rsi
+# CHECK-NEXT: 4.     10    62.1   0.0    0.0       movq	%rsi, %rdi
+# CHECK-NEXT: 5.     10    63.0   0.0    0.0       movq	%rdi, %r8
+# CHECK-NEXT: 6.     10    64.0   0.1    0.0       movq	%r8, %r9
+# CHECK-NEXT: 7.     10    65.0   0.0    0.0       movq	%r9, %r10
+# CHECK-NEXT: 8.     10    66.0   0.0    0.0       movq	%r10, %r11
+# CHECK-NEXT: 9.     10    67.0   0.0    0.0       movq	%r11, %r12
+# CHECK-NEXT: 10.    10    68.0   0.0    0.0       movq	%r12, %r13
+# CHECK-NEXT: 11.    10    69.0   0.0    0.0       movq	%r13, %r14
+# CHECK-NEXT: 12.    10    70.0   0.0    0.0       movq	%r14, %r15
+# CHECK-NEXT: 13.    10    71.0   0.0    0.0       movq	%r15, %rax
+# CHECK-NEXT:        140   64.6   0.0    0.0       <total>
 
 # CHECK:      [2] Code Region
 
@@ -536,6 +570,16 @@ xchgq %r15, %rax
 # CHECK:      Register File statistics:
 # CHECK-NEXT: Total number of mappings created:    28000
 # CHECK-NEXT: Max number of mappings used:         228
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 28000
+# CHECK-NEXT:    Max number of mappings used:      228
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -679,6 +723,16 @@ xchgq %r15, %rax
 # CHECK:      Register File statistics:
 # CHECK-NEXT: Total number of mappings created:    28000
 # CHECK-NEXT: Max number of mappings used:         228
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 28000
+# CHECK-NEXT:    Max number of mappings used:      228
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00

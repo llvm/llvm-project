@@ -273,12 +273,12 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -308,8 +308,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovaps	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -353,83 +367,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovaps	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovaps	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovaps	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovaps	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovaps	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovaps	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovaps	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovaps	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovaps	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovaps	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovaps	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovaps	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovaps	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovaps	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovaps	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovaps	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovaps	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovaps	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovaps	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovaps	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovaps	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovaps	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovaps	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovaps	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovaps	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovaps	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovaps	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovaps	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovaps	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovaps	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovaps	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovaps	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovaps	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovaps	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovaps	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovaps	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovaps	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovaps	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovaps	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovaps	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovaps	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovaps	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovaps	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovaps	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovaps	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovaps	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovaps	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovaps	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovaps	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovaps	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovaps	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovaps	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovaps	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovaps	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovaps	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovaps	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovaps	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovaps	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovaps	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovaps	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovaps	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovaps	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovaps	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovaps	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovaps	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovaps	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovaps	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovaps	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovaps	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovaps	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovaps	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovaps	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovaps	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovaps	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovaps	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovaps	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovaps	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovaps	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovaps	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovaps	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovaps	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovaps	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovaps	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovaps	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovaps	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovaps	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovaps	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovaps	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovaps	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovaps	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovaps	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovaps	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovaps	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -439,34 +459,34 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovaps	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovaps	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovaps	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovaps	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovaps	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovaps	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovaps	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovaps	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovaps	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovaps	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovaps	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovaps	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovaps	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovaps	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovaps	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovaps	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovaps	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovaps	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovaps	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovaps	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovaps	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovaps	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovaps	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovaps	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovaps	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovaps	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovaps	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovaps	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovaps	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovaps	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovaps	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovaps	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [1] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -496,8 +516,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovups	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -541,83 +575,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovups	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovups	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovups	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovups	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovups	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovups	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovups	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovups	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovups	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovups	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovups	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovups	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovups	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovups	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovups	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovups	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovups	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovups	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovups	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovups	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovups	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovups	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovups	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovups	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovups	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovups	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovups	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovups	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovups	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovups	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovups	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovups	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovups	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovups	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovups	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovups	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovups	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovups	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovups	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovups	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovups	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovups	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovups	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovups	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovups	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovups	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovups	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovups	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovups	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovups	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovups	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovups	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovups	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovups	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovups	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovups	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovups	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovups	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovups	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovups	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovups	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovups	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovups	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovups	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovups	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovups	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovups	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovups	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovups	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovups	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovups	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovups	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovups	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovups	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovups	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovups	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovups	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovups	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovups	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovups	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovups	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovups	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovups	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovups	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovups	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovups	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovups	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovups	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovups	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovups	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovups	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovups	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovups	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovups	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovups	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovups	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovups	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovups	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovups	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -627,34 +667,34 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovups	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovups	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovups	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovups	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovups	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovups	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovups	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovups	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovups	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovups	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovups	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovups	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovups	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovups	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovups	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovups	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovups	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovups	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovups	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovups	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovups	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovups	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovups	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovups	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovups	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovups	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovups	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovups	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovups	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovups	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovups	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovups	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [2] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -684,8 +724,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovapd	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -729,83 +783,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovapd	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovapd	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovapd	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovapd	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovapd	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovapd	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovapd	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovapd	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovapd	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovapd	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovapd	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovapd	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovapd	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovapd	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovapd	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovapd	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovapd	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovapd	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovapd	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovapd	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovapd	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovapd	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovapd	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovapd	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovapd	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovapd	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovapd	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovapd	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovapd	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovapd	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovapd	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovapd	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovapd	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovapd	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovapd	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovapd	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovapd	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovapd	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovapd	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovapd	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovapd	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovapd	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovapd	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovapd	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovapd	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovapd	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovapd	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovapd	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovapd	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovapd	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovapd	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovapd	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovapd	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovapd	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovapd	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovapd	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovapd	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovapd	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovapd	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovapd	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovapd	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovapd	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovapd	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovapd	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovapd	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovapd	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovapd	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovapd	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovapd	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovapd	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovapd	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovapd	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovapd	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovapd	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovapd	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovapd	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovapd	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovapd	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovapd	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovapd	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovapd	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovapd	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovapd	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovapd	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovapd	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovapd	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovapd	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovapd	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovapd	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovapd	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovapd	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovapd	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovapd	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -815,34 +875,34 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovapd	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovapd	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovapd	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovapd	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovapd	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovapd	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovapd	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovapd	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovapd	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovapd	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovapd	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovapd	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovapd	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovapd	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovapd	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovapd	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovapd	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovapd	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovapd	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovapd	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovapd	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovapd	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovapd	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovapd	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovapd	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovapd	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovapd	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovapd	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovapd	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovapd	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovapd	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovapd	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [3] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -872,8 +932,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovupd	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -917,83 +991,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovupd	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovupd	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovupd	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovupd	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovupd	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovupd	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovupd	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovupd	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovupd	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovupd	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovupd	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovupd	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovupd	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovupd	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovupd	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovupd	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovupd	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovupd	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovupd	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovupd	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovupd	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovupd	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovupd	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovupd	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovupd	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovupd	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovupd	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovupd	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovupd	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovupd	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovupd	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovupd	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovupd	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovupd	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovupd	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovupd	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovupd	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovupd	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovupd	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovupd	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovupd	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovupd	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovupd	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovupd	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovupd	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovupd	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovupd	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovupd	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovupd	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovupd	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovupd	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovupd	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovupd	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovupd	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovupd	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovupd	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovupd	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovupd	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovupd	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovupd	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovupd	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovupd	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovupd	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovupd	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovupd	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovupd	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovupd	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovupd	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovupd	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovupd	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovupd	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovupd	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovupd	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovupd	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovupd	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovupd	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovupd	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovupd	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovupd	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovupd	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovupd	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovupd	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovupd	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovupd	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovupd	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovupd	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovupd	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovupd	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovupd	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovupd	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovupd	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovupd	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovupd	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -1003,34 +1083,34 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovupd	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovupd	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovupd	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovupd	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovupd	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovupd	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovupd	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovupd	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovupd	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovupd	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovupd	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovupd	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovupd	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovupd	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovupd	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovupd	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovupd	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovupd	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovupd	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovupd	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovupd	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovupd	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovupd	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovupd	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovupd	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovupd	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovupd	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovupd	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovupd	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovupd	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovupd	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovupd	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [4] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -1060,8 +1140,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovdqa32	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -1105,83 +1199,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovdqa32	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovdqa32	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovdqa32	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovdqa32	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovdqa32	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovdqa32	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovdqa32	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovdqa32	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovdqa32	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovdqa32	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovdqa32	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovdqa32	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovdqa32	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovdqa32	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovdqa32	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovdqa32	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovdqa32	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovdqa32	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovdqa32	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovdqa32	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovdqa32	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovdqa32	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovdqa32	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovdqa32	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovdqa32	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovdqa32	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovdqa32	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovdqa32	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovdqa32	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovdqa32	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovdqa32	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovdqa32	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovdqa32	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovdqa32	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovdqa32	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovdqa32	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovdqa32	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovdqa32	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovdqa32	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovdqa32	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovdqa32	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqa32	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovdqa32	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovdqa32	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovdqa32	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovdqa32	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovdqa32	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovdqa32	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovdqa32	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovdqa32	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovdqa32	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovdqa32	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovdqa32	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovdqa32	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovdqa32	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovdqa32	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovdqa32	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovdqa32	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovdqa32	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovdqa32	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovdqa32	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovdqa32	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovdqa32	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovdqa32	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovdqa32	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovdqa32	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovdqa32	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovdqa32	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovdqa32	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovdqa32	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovdqa32	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovdqa32	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovdqa32	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovdqa32	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovdqa32	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovdqa32	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovdqa32	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovdqa32	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovdqa32	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovdqa32	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovdqa32	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovdqa32	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovdqa32	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -1191,34 +1291,34 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovdqa32	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovdqa32	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovdqa32	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovdqa32	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovdqa32	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovdqa32	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovdqa32	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovdqa32	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovdqa32	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovdqa32	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovdqa32	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovdqa32	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovdqa32	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovdqa32	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovdqa32	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovdqa32	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovdqa32	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovdqa32	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovdqa32	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovdqa32	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovdqa32	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovdqa32	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovdqa32	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovdqa32	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovdqa32	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovdqa32	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovdqa32	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovdqa32	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovdqa32	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovdqa32	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovdqa32	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovdqa32	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [5] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -1248,8 +1348,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovdqa64	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -1293,83 +1407,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovdqa64	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovdqa64	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovdqa64	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovdqa64	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovdqa64	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovdqa64	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovdqa64	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovdqa64	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovdqa64	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovdqa64	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovdqa64	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovdqa64	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovdqa64	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovdqa64	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovdqa64	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovdqa64	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovdqa64	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovdqa64	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovdqa64	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovdqa64	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovdqa64	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovdqa64	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovdqa64	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovdqa64	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovdqa64	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovdqa64	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovdqa64	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovdqa64	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovdqa64	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovdqa64	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovdqa64	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovdqa64	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovdqa64	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovdqa64	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovdqa64	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovdqa64	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovdqa64	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovdqa64	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovdqa64	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovdqa64	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovdqa64	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqa64	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovdqa64	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovdqa64	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovdqa64	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovdqa64	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovdqa64	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovdqa64	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovdqa64	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovdqa64	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovdqa64	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovdqa64	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovdqa64	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovdqa64	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovdqa64	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovdqa64	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovdqa64	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovdqa64	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovdqa64	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovdqa64	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovdqa64	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovdqa64	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovdqa64	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovdqa64	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovdqa64	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovdqa64	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovdqa64	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovdqa64	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovdqa64	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovdqa64	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovdqa64	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovdqa64	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovdqa64	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovdqa64	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovdqa64	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovdqa64	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovdqa64	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovdqa64	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovdqa64	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovdqa64	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovdqa64	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovdqa64	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovdqa64	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -1379,34 +1499,34 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovdqa64	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovdqa64	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovdqa64	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovdqa64	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovdqa64	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovdqa64	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovdqa64	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovdqa64	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovdqa64	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovdqa64	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovdqa64	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovdqa64	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovdqa64	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovdqa64	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovdqa64	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovdqa64	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovdqa64	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovdqa64	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovdqa64	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovdqa64	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovdqa64	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovdqa64	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovdqa64	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovdqa64	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovdqa64	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovdqa64	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovdqa64	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovdqa64	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovdqa64	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovdqa64	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovdqa64	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovdqa64	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [6] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -1436,8 +1556,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovdqu8	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -1481,83 +1615,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovdqu8	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovdqu8	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovdqu8	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovdqu8	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovdqu8	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovdqu8	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovdqu8	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovdqu8	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovdqu8	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovdqu8	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovdqu8	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovdqu8	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovdqu8	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovdqu8	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovdqu8	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovdqu8	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovdqu8	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovdqu8	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovdqu8	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovdqu8	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovdqu8	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovdqu8	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovdqu8	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovdqu8	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovdqu8	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovdqu8	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovdqu8	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovdqu8	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovdqu8	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovdqu8	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovdqu8	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovdqu8	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovdqu8	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovdqu8	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovdqu8	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovdqu8	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovdqu8	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovdqu8	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovdqu8	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovdqu8	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovdqu8	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqu8	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovdqu8	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovdqu8	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovdqu8	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovdqu8	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovdqu8	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovdqu8	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovdqu8	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovdqu8	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovdqu8	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovdqu8	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovdqu8	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovdqu8	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovdqu8	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovdqu8	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovdqu8	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovdqu8	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovdqu8	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovdqu8	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovdqu8	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovdqu8	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovdqu8	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovdqu8	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovdqu8	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovdqu8	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovdqu8	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovdqu8	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovdqu8	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovdqu8	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovdqu8	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovdqu8	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovdqu8	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovdqu8	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovdqu8	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovdqu8	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovdqu8	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovdqu8	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovdqu8	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovdqu8	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovdqu8	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovdqu8	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovdqu8	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -1567,34 +1707,34 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovdqu8	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovdqu8	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovdqu8	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovdqu8	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovdqu8	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovdqu8	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovdqu8	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovdqu8	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovdqu8	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovdqu8	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovdqu8	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovdqu8	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovdqu8	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovdqu8	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovdqu8	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovdqu8	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovdqu8	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovdqu8	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovdqu8	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovdqu8	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovdqu8	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovdqu8	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovdqu8	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovdqu8	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovdqu8	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovdqu8	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovdqu8	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovdqu8	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovdqu8	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovdqu8	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovdqu8	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovdqu8	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [7] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -1624,8 +1764,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovdqu16	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -1669,83 +1823,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovdqu16	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovdqu16	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovdqu16	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovdqu16	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovdqu16	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovdqu16	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovdqu16	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovdqu16	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovdqu16	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovdqu16	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovdqu16	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovdqu16	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovdqu16	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovdqu16	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovdqu16	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovdqu16	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovdqu16	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovdqu16	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovdqu16	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovdqu16	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovdqu16	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovdqu16	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovdqu16	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovdqu16	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovdqu16	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovdqu16	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovdqu16	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovdqu16	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovdqu16	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovdqu16	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovdqu16	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovdqu16	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovdqu16	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovdqu16	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovdqu16	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovdqu16	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovdqu16	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovdqu16	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovdqu16	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovdqu16	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovdqu16	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqu16	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovdqu16	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovdqu16	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovdqu16	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovdqu16	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovdqu16	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovdqu16	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovdqu16	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovdqu16	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovdqu16	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovdqu16	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovdqu16	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovdqu16	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovdqu16	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovdqu16	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovdqu16	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovdqu16	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovdqu16	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovdqu16	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovdqu16	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovdqu16	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovdqu16	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovdqu16	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovdqu16	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovdqu16	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovdqu16	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovdqu16	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovdqu16	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovdqu16	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovdqu16	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovdqu16	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovdqu16	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovdqu16	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovdqu16	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovdqu16	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovdqu16	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovdqu16	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovdqu16	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovdqu16	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovdqu16	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovdqu16	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovdqu16	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -1755,34 +1915,34 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovdqu16	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovdqu16	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovdqu16	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovdqu16	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovdqu16	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovdqu16	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovdqu16	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovdqu16	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovdqu16	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovdqu16	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovdqu16	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovdqu16	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovdqu16	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovdqu16	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovdqu16	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovdqu16	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovdqu16	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovdqu16	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovdqu16	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovdqu16	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovdqu16	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovdqu16	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovdqu16	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovdqu16	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovdqu16	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovdqu16	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovdqu16	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovdqu16	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovdqu16	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovdqu16	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovdqu16	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovdqu16	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [8] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -1812,8 +1972,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovdqu32	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -1857,83 +2031,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovdqu32	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovdqu32	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovdqu32	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovdqu32	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovdqu32	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovdqu32	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovdqu32	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovdqu32	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovdqu32	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovdqu32	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovdqu32	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovdqu32	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovdqu32	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovdqu32	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovdqu32	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovdqu32	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovdqu32	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovdqu32	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovdqu32	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovdqu32	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovdqu32	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovdqu32	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovdqu32	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovdqu32	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovdqu32	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovdqu32	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovdqu32	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovdqu32	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovdqu32	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovdqu32	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovdqu32	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovdqu32	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovdqu32	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovdqu32	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovdqu32	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovdqu32	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovdqu32	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovdqu32	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovdqu32	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovdqu32	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovdqu32	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqu32	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovdqu32	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovdqu32	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovdqu32	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovdqu32	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovdqu32	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovdqu32	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovdqu32	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovdqu32	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovdqu32	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovdqu32	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovdqu32	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovdqu32	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovdqu32	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovdqu32	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovdqu32	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovdqu32	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovdqu32	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovdqu32	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovdqu32	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovdqu32	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovdqu32	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovdqu32	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovdqu32	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovdqu32	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovdqu32	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovdqu32	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovdqu32	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovdqu32	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovdqu32	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovdqu32	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovdqu32	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovdqu32	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovdqu32	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovdqu32	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovdqu32	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovdqu32	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovdqu32	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovdqu32	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovdqu32	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovdqu32	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovdqu32	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -1943,34 +2123,34 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovdqu32	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovdqu32	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovdqu32	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovdqu32	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovdqu32	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovdqu32	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovdqu32	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovdqu32	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovdqu32	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovdqu32	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovdqu32	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovdqu32	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovdqu32	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovdqu32	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovdqu32	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovdqu32	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovdqu32	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovdqu32	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovdqu32	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovdqu32	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovdqu32	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovdqu32	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovdqu32	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovdqu32	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovdqu32	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovdqu32	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovdqu32	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovdqu32	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovdqu32	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovdqu32	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovdqu32	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovdqu32	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [9] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      5795
 # CHECK-NEXT: Total uOps:        0
 
 # CHECK:      Dispatch Width:    6
 # CHECK-NEXT: uOps Per Cycle:    0.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: IPC:               2.76
 # CHECK-NEXT: Block RThroughput: 0.0
 
 # CHECK:      Instruction Info:
@@ -2000,8 +2180,22 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  0      1     0.00                        vmovdqu64	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         512
+# CHECK-NEXT: Total number of mappings created:    5792
+# CHECK-NEXT: Max number of mappings used:         332
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 5792
+# CHECK-NEXT:    Max number of mappings used:      332
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       10208  (63.8%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -2045,83 +2239,89 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
 # CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm0, %zmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm1, %zmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm2, %zmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm3, %zmm4
-# CHECK-NEXT: [0,4]     D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm4, %zmm5
-# CHECK-NEXT: [0,5]     D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm5, %zmm6
-# CHECK-NEXT: [0,6]     D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm6, %zmm7
-# CHECK-NEXT: [0,7]     D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm7, %zmm8
-# CHECK-NEXT: [0,8]     D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm8, %zmm9
-# CHECK-NEXT: [0,9]     D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm9, %zmm10
-# CHECK-NEXT: [0,10]    D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm10, %zmm11
-# CHECK-NEXT: [0,11]    D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm11, %zmm12
-# CHECK-NEXT: [0,12]    D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm12, %zmm13
-# CHECK-NEXT: [0,13]    D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm13, %zmm14
-# CHECK-NEXT: [0,14]    D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm14, %zmm15
-# CHECK-NEXT: [0,15]    D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm15, %zmm0
-# CHECK-NEXT: [1,0]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm0, %zmm1
-# CHECK-NEXT: [1,1]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm1, %zmm2
-# CHECK-NEXT: [1,2]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm2, %zmm3
-# CHECK-NEXT: [1,3]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm3, %zmm4
-# CHECK-NEXT: [1,4]     D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm4, %zmm5
-# CHECK-NEXT: [1,5]     D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm5, %zmm6
-# CHECK-NEXT: [1,6]     D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm6, %zmm7
-# CHECK-NEXT: [1,7]     D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm7, %zmm8
-# CHECK-NEXT: [1,8]     D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm8, %zmm9
-# CHECK-NEXT: [1,9]     D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm9, %zmm10
-# CHECK-NEXT: [1,10]    D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm10, %zmm11
-# CHECK-NEXT: [1,11]    D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm11, %zmm12
-# CHECK-NEXT: [1,12]    D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm12, %zmm13
-# CHECK-NEXT: [1,13]    D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm13, %zmm14
-# CHECK-NEXT: [1,14]    D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm14, %zmm15
-# CHECK-NEXT: [1,15]    D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm15, %zmm0
-# CHECK-NEXT: [2,0]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm0, %zmm1
-# CHECK-NEXT: [2,1]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm1, %zmm2
-# CHECK-NEXT: [2,2]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm2, %zmm3
-# CHECK-NEXT: [2,3]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm3, %zmm4
-# CHECK-NEXT: [2,4]     D====================================eER.    .    .    .    .    .    .    .   .   vmovdqu64	%zmm4, %zmm5
-# CHECK-NEXT: [2,5]     D=====================================eER    .    .    .    .    .    .    .   .   vmovdqu64	%zmm5, %zmm6
-# CHECK-NEXT: [2,6]     D======================================eER   .    .    .    .    .    .    .   .   vmovdqu64	%zmm6, %zmm7
-# CHECK-NEXT: [2,7]     D=======================================eER  .    .    .    .    .    .    .   .   vmovdqu64	%zmm7, %zmm8
-# CHECK-NEXT: [2,8]     D========================================eER .    .    .    .    .    .    .   .   vmovdqu64	%zmm8, %zmm9
-# CHECK-NEXT: [2,9]     D=========================================eER.    .    .    .    .    .    .   .   vmovdqu64	%zmm9, %zmm10
-# CHECK-NEXT: [2,10]    D==========================================eER    .    .    .    .    .    .   .   vmovdqu64	%zmm10, %zmm11
-# CHECK-NEXT: [2,11]    D===========================================eER   .    .    .    .    .    .   .   vmovdqu64	%zmm11, %zmm12
-# CHECK-NEXT: [2,12]    D============================================eER  .    .    .    .    .    .   .   vmovdqu64	%zmm12, %zmm13
-# CHECK-NEXT: [2,13]    D=============================================eER .    .    .    .    .    .   .   vmovdqu64	%zmm13, %zmm14
-# CHECK-NEXT: [2,14]    D==============================================eER.    .    .    .    .    .   .   vmovdqu64	%zmm14, %zmm15
-# CHECK-NEXT: [2,15]    D===============================================eER    .    .    .    .    .   .   vmovdqu64	%zmm15, %zmm0
-# CHECK-NEXT: [3,0]     D================================================eER   .    .    .    .    .   .   vmovdqu64	%zmm0, %zmm1
-# CHECK-NEXT: [3,1]     D=================================================eER  .    .    .    .    .   .   vmovdqu64	%zmm1, %zmm2
-# CHECK-NEXT: [3,2]     D==================================================eER .    .    .    .    .   .   vmovdqu64	%zmm2, %zmm3
-# CHECK-NEXT: [3,3]     D===================================================eER.    .    .    .    .   .   vmovdqu64	%zmm3, %zmm4
-# CHECK-NEXT: [3,4]     D====================================================eER    .    .    .    .   .   vmovdqu64	%zmm4, %zmm5
-# CHECK-NEXT: [3,5]     D=====================================================eER   .    .    .    .   .   vmovdqu64	%zmm5, %zmm6
-# CHECK-NEXT: [3,6]     D======================================================eER  .    .    .    .   .   vmovdqu64	%zmm6, %zmm7
-# CHECK-NEXT: [3,7]     D=======================================================eER .    .    .    .   .   vmovdqu64	%zmm7, %zmm8
-# CHECK-NEXT: [3,8]     D========================================================eER.    .    .    .   .   vmovdqu64	%zmm8, %zmm9
-# CHECK-NEXT: [3,9]     D=========================================================eER    .    .    .   .   vmovdqu64	%zmm9, %zmm10
-# CHECK-NEXT: [3,10]    D==========================================================eER   .    .    .   .   vmovdqu64	%zmm10, %zmm11
-# CHECK-NEXT: [3,11]    D===========================================================eER  .    .    .   .   vmovdqu64	%zmm11, %zmm12
-# CHECK-NEXT: [3,12]    D============================================================eER .    .    .   .   vmovdqu64	%zmm12, %zmm13
-# CHECK-NEXT: [3,13]    D=============================================================eER.    .    .   .   vmovdqu64	%zmm13, %zmm14
-# CHECK-NEXT: [3,14]    D==============================================================eER    .    .   .   vmovdqu64	%zmm14, %zmm15
-# CHECK-NEXT: [3,15]    D===============================================================eER   .    .   .   vmovdqu64	%zmm15, %zmm0
-# CHECK-NEXT: [4,0]     D================================================================eER  .    .   .   vmovdqu64	%zmm0, %zmm1
-# CHECK-NEXT: [4,1]     D=================================================================eER .    .   .   vmovdqu64	%zmm1, %zmm2
-# CHECK-NEXT: [4,2]     D==================================================================eER.    .   .   vmovdqu64	%zmm2, %zmm3
-# CHECK-NEXT: [4,3]     D===================================================================eER    .   .   vmovdqu64	%zmm3, %zmm4
-# CHECK-NEXT: [4,4]     D====================================================================eER   .   .   vmovdqu64	%zmm4, %zmm5
-# CHECK-NEXT: [4,5]     D=====================================================================eER  .   .   vmovdqu64	%zmm5, %zmm6
-# CHECK-NEXT: [4,6]     D======================================================================eER .   .   vmovdqu64	%zmm6, %zmm7
-# CHECK-NEXT: [4,7]     D=======================================================================eER.   .   vmovdqu64	%zmm7, %zmm8
-# CHECK-NEXT: [4,8]     D========================================================================eER   .   vmovdqu64	%zmm8, %zmm9
-# CHECK-NEXT: [4,9]     D=========================================================================eER  .   vmovdqu64	%zmm9, %zmm10
-# CHECK-NEXT: [4,10]    D==========================================================================eER .   vmovdqu64	%zmm10, %zmm11
-# CHECK-NEXT: [4,11]    D===========================================================================eER.   vmovdqu64	%zmm11, %zmm12
-# CHECK-NEXT: [4,12]    D============================================================================eER   vmovdqu64	%zmm12, %zmm13
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm0, %zmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm1, %zmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm2, %zmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm3, %zmm4
+# CHECK-NEXT: [0,4]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm4, %zmm5
+# CHECK-NEXT: [0,5]     DR   .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm5, %zmm6
+# CHECK-NEXT: [0,6]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm6, %zmm7
+# CHECK-NEXT: [0,7]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm7, %zmm8
+# CHECK-NEXT: [0,8]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm8, %zmm9
+# CHECK-NEXT: [0,9]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm9, %zmm10
+# CHECK-NEXT: [0,10]    D====eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm10, %zmm11
+# CHECK-NEXT: [0,11]    D=====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm11, %zmm12
+# CHECK-NEXT: [0,12]    D======eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm12, %zmm13
+# CHECK-NEXT: [0,13]    D=======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm13, %zmm14
+# CHECK-NEXT: [0,14]    D========eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm14, %zmm15
+# CHECK-NEXT: [0,15]    D=========eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm15, %zmm0
+# CHECK-NEXT: [1,0]     D==========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm0, %zmm1
+# CHECK-NEXT: [1,1]     D===========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm1, %zmm2
+# CHECK-NEXT: [1,2]     D============eER    .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm2, %zmm3
+# CHECK-NEXT: [1,3]     D=============eER   .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm3, %zmm4
+# CHECK-NEXT: [1,4]     D==============eER  .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm4, %zmm5
+# CHECK-NEXT: [1,5]     D===============eER .    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm5, %zmm6
+# CHECK-NEXT: [1,6]     D================eER.    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm6, %zmm7
+# CHECK-NEXT: [1,7]     D=================eER    .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm7, %zmm8
+# CHECK-NEXT: [1,8]     D==================eER   .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm8, %zmm9
+# CHECK-NEXT: [1,9]     D===================eER  .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm9, %zmm10
+# CHECK-NEXT: [1,10]    D====================eER .    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm10, %zmm11
+# CHECK-NEXT: [1,11]    D=====================eER.    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm11, %zmm12
+# CHECK-NEXT: [1,12]    D======================eER    .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm12, %zmm13
+# CHECK-NEXT: [1,13]    D=======================eER   .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm13, %zmm14
+# CHECK-NEXT: [1,14]    D========================eER  .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm14, %zmm15
+# CHECK-NEXT: [1,15]    D=========================eER .    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm15, %zmm0
+# CHECK-NEXT: [2,0]     D==========================eER.    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm0, %zmm1
+# CHECK-NEXT: [2,1]     D===========================eER    .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm1, %zmm2
+# CHECK-NEXT: [2,2]     D============================eER   .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm2, %zmm3
+# CHECK-NEXT: [2,3]     D=============================eER  .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm3, %zmm4
+# CHECK-NEXT: [2,4]     D==============================eER .    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm4, %zmm5
+# CHECK-NEXT: [2,5]     D===============================eER.    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm5, %zmm6
+# CHECK-NEXT: [2,6]     D================================eER    .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm6, %zmm7
+# CHECK-NEXT: [2,7]     D=================================eER   .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm7, %zmm8
+# CHECK-NEXT: [2,8]     D==================================eER  .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm8, %zmm9
+# CHECK-NEXT: [2,9]     D===================================eER .    .    .    .    .    .    .    .   .   vmovdqu64	%zmm9, %zmm10
+# CHECK-NEXT: [2,10]    D====================================eER.    .    .    .    .    .    .    .   .   vmovdqu64	%zmm10, %zmm11
+# CHECK-NEXT: [2,11]    D=====================================eER    .    .    .    .    .    .    .   .   vmovdqu64	%zmm11, %zmm12
+# CHECK-NEXT: [2,12]    D======================================eER   .    .    .    .    .    .    .   .   vmovdqu64	%zmm12, %zmm13
+# CHECK-NEXT: [2,13]    D=======================================eER  .    .    .    .    .    .    .   .   vmovdqu64	%zmm13, %zmm14
+# CHECK-NEXT: [2,14]    D========================================eER .    .    .    .    .    .    .   .   vmovdqu64	%zmm14, %zmm15
+# CHECK-NEXT: [2,15]    D=========================================eER.    .    .    .    .    .    .   .   vmovdqu64	%zmm15, %zmm0
+# CHECK-NEXT: [3,0]     D==========================================eER    .    .    .    .    .    .   .   vmovdqu64	%zmm0, %zmm1
+# CHECK-NEXT: [3,1]     D===========================================eER   .    .    .    .    .    .   .   vmovdqu64	%zmm1, %zmm2
+# CHECK-NEXT: [3,2]     D============================================eER  .    .    .    .    .    .   .   vmovdqu64	%zmm2, %zmm3
+# CHECK-NEXT: [3,3]     D=============================================eER .    .    .    .    .    .   .   vmovdqu64	%zmm3, %zmm4
+# CHECK-NEXT: [3,4]     D==============================================eER.    .    .    .    .    .   .   vmovdqu64	%zmm4, %zmm5
+# CHECK-NEXT: [3,5]     D===============================================eER    .    .    .    .    .   .   vmovdqu64	%zmm5, %zmm6
+# CHECK-NEXT: [3,6]     D================================================eER   .    .    .    .    .   .   vmovdqu64	%zmm6, %zmm7
+# CHECK-NEXT: [3,7]     D=================================================eER  .    .    .    .    .   .   vmovdqu64	%zmm7, %zmm8
+# CHECK-NEXT: [3,8]     D==================================================eER .    .    .    .    .   .   vmovdqu64	%zmm8, %zmm9
+# CHECK-NEXT: [3,9]     D===================================================eER.    .    .    .    .   .   vmovdqu64	%zmm9, %zmm10
+# CHECK-NEXT: [3,10]    D====================================================eER    .    .    .    .   .   vmovdqu64	%zmm10, %zmm11
+# CHECK-NEXT: [3,11]    D=====================================================eER   .    .    .    .   .   vmovdqu64	%zmm11, %zmm12
+# CHECK-NEXT: [3,12]    D======================================================eER  .    .    .    .   .   vmovdqu64	%zmm12, %zmm13
+# CHECK-NEXT: [3,13]    D=======================================================eER .    .    .    .   .   vmovdqu64	%zmm13, %zmm14
+# CHECK-NEXT: [3,14]    D========================================================eER.    .    .    .   .   vmovdqu64	%zmm14, %zmm15
+# CHECK-NEXT: [3,15]    D=========================================================eER    .    .    .   .   vmovdqu64	%zmm15, %zmm0
+# CHECK-NEXT: [4,0]     D==========================================================eER   .    .    .   .   vmovdqu64	%zmm0, %zmm1
+# CHECK-NEXT: [4,1]     D===========================================================eER  .    .    .   .   vmovdqu64	%zmm1, %zmm2
+# CHECK-NEXT: [4,2]     D============================================================eER .    .    .   .   vmovdqu64	%zmm2, %zmm3
+# CHECK-NEXT: [4,3]     D=============================================================eER.    .    .   .   vmovdqu64	%zmm3, %zmm4
+# CHECK-NEXT: [4,4]     D==============================================================eER    .    .   .   vmovdqu64	%zmm4, %zmm5
+# CHECK-NEXT: [4,5]     D===============================================================eER   .    .   .   vmovdqu64	%zmm5, %zmm6
+# CHECK-NEXT: [4,6]     D================================================================eER  .    .   .   vmovdqu64	%zmm6, %zmm7
+# CHECK-NEXT: [4,7]     D=================================================================eER .    .   .   vmovdqu64	%zmm7, %zmm8
+# CHECK-NEXT: [4,8]     D==================================================================eER.    .   .   vmovdqu64	%zmm8, %zmm9
+# CHECK-NEXT: [4,9]     D===================================================================eER    .   .   vmovdqu64	%zmm9, %zmm10
+# CHECK-NEXT: [4,10]    D====================================================================eER   .   .   vmovdqu64	%zmm10, %zmm11
+# CHECK-NEXT: [4,11]    D=====================================================================eER  .   .   vmovdqu64	%zmm11, %zmm12
+# CHECK-NEXT: [4,12]    D======================================================================eER .   .   vmovdqu64	%zmm12, %zmm13
+# CHECK-NEXT: [4,13]    D=======================================================================eER.   .   vmovdqu64	%zmm13, %zmm14
+# CHECK-NEXT: [4,14]    D========================================================================eER   .   vmovdqu64	%zmm14, %zmm15
+# CHECK-NEXT: [4,15]    D=========================================================================eER  .   vmovdqu64	%zmm15, %zmm0
+# CHECK-NEXT: [5,0]     D==========================================================================eER .   vmovdqu64	%zmm0, %zmm1
+# CHECK-NEXT: [5,1]     D===========================================================================eER.   vmovdqu64	%zmm1, %zmm2
+# CHECK-NEXT: [5,2]     D============================================================================eER   vmovdqu64	%zmm2, %zmm3
 # CHECK-NEXT: Truncated display due to cycle limit
 
 # CHECK:      Average Wait times (based on the timeline view):
@@ -2131,23 +2331,23 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    73.0   0.1    0.0       vmovdqu64	%zmm0, %zmm1
-# CHECK-NEXT: 1.     10    74.0   0.0    0.0       vmovdqu64	%zmm1, %zmm2
-# CHECK-NEXT: 2.     10    75.0   0.0    0.0       vmovdqu64	%zmm2, %zmm3
-# CHECK-NEXT: 3.     10    76.0   0.0    0.0       vmovdqu64	%zmm3, %zmm4
-# CHECK-NEXT: 4.     10    77.0   0.0    0.0       vmovdqu64	%zmm4, %zmm5
-# CHECK-NEXT: 5.     10    78.0   0.0    0.0       vmovdqu64	%zmm5, %zmm6
-# CHECK-NEXT: 6.     10    79.0   0.0    0.0       vmovdqu64	%zmm6, %zmm7
-# CHECK-NEXT: 7.     10    80.0   0.0    0.0       vmovdqu64	%zmm7, %zmm8
-# CHECK-NEXT: 8.     10    81.0   0.0    0.0       vmovdqu64	%zmm8, %zmm9
-# CHECK-NEXT: 9.     10    82.0   0.0    0.0       vmovdqu64	%zmm9, %zmm10
-# CHECK-NEXT: 10.    10    83.0   0.0    0.0       vmovdqu64	%zmm10, %zmm11
-# CHECK-NEXT: 11.    10    84.0   0.0    0.0       vmovdqu64	%zmm11, %zmm12
-# CHECK-NEXT: 12.    10    85.0   0.0    0.0       vmovdqu64	%zmm12, %zmm13
-# CHECK-NEXT: 13.    10    86.0   0.0    0.0       vmovdqu64	%zmm13, %zmm14
-# CHECK-NEXT: 14.    10    87.0   0.0    0.0       vmovdqu64	%zmm14, %zmm15
-# CHECK-NEXT: 15.    10    88.0   0.0    0.0       vmovdqu64	%zmm15, %zmm0
-# CHECK-NEXT:        160   80.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    67.5   0.0    0.0       vmovdqu64	%zmm0, %zmm1
+# CHECK-NEXT: 1.     10    68.4   0.0    0.0       vmovdqu64	%zmm1, %zmm2
+# CHECK-NEXT: 2.     10    69.3   0.0    0.0       vmovdqu64	%zmm2, %zmm3
+# CHECK-NEXT: 3.     10    70.2   0.0    0.0       vmovdqu64	%zmm3, %zmm4
+# CHECK-NEXT: 4.     10    71.1   0.0    0.0       vmovdqu64	%zmm4, %zmm5
+# CHECK-NEXT: 5.     10    72.0   0.0    0.0       vmovdqu64	%zmm5, %zmm6
+# CHECK-NEXT: 6.     10    73.0   0.1    0.0       vmovdqu64	%zmm6, %zmm7
+# CHECK-NEXT: 7.     10    74.0   0.0    0.0       vmovdqu64	%zmm7, %zmm8
+# CHECK-NEXT: 8.     10    75.0   0.0    0.0       vmovdqu64	%zmm8, %zmm9
+# CHECK-NEXT: 9.     10    76.0   0.0    0.0       vmovdqu64	%zmm9, %zmm10
+# CHECK-NEXT: 10.    10    77.0   0.0    0.0       vmovdqu64	%zmm10, %zmm11
+# CHECK-NEXT: 11.    10    78.0   0.0    0.0       vmovdqu64	%zmm11, %zmm12
+# CHECK-NEXT: 12.    10    79.0   0.0    0.0       vmovdqu64	%zmm12, %zmm13
+# CHECK-NEXT: 13.    10    80.0   0.0    0.0       vmovdqu64	%zmm13, %zmm14
+# CHECK-NEXT: 14.    10    81.0   0.0    0.0       vmovdqu64	%zmm14, %zmm15
+# CHECK-NEXT: 15.    10    82.0   0.0    0.0       vmovdqu64	%zmm15, %zmm0
+# CHECK-NEXT:        160   74.6   0.0    0.0       <total>
 
 # CHECK:      [10] Code Region
 
@@ -2190,6 +2390,16 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK:      Register File statistics:
 # CHECK-NEXT: Total number of mappings created:    16000
 # CHECK-NEXT: Max number of mappings used:         114
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 16000
+# CHECK-NEXT:    Max number of mappings used:      114
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
@@ -2379,6 +2589,16 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: Total number of mappings created:    16000
 # CHECK-NEXT: Max number of mappings used:         114
 
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 16000
+# CHECK-NEXT:    Max number of mappings used:      114
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
 # CHECK-NEXT: [1]   - SPRPort01
@@ -2567,6 +2787,16 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT: Total number of mappings created:    16000
 # CHECK-NEXT: Max number of mappings used:         114
 
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 16000
+# CHECK-NEXT:    Max number of mappings used:      114
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
 # CHECK-NEXT: [1]   - SPRPort01
@@ -2754,6 +2984,16 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK:      Register File statistics:
 # CHECK-NEXT: Total number of mappings created:    16000
 # CHECK-NEXT: Max number of mappings used:         114
+
+# CHECK:      *  Register File #1 -- SPRFpPRF:
+# CHECK-NEXT:    Number of physical registers:     332
+# CHECK-NEXT:    Total number of mappings created: 16000
+# CHECK-NEXT:    Max number of mappings used:      114
+
+# CHECK:      *  Register File #2 -- SPRIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     280
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SPRPort00
