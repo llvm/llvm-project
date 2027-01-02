@@ -747,7 +747,7 @@ private:
   SelectionVisitor(ASTContext &AST, const syntax::TokenBuffer &Tokens,
                    const PrintingPolicy &PP, unsigned SelBegin, unsigned SelEnd,
                    FileID SelFile)
-      : SM(AST.getSourceManager()), LangOpts(AST.getLangOpts()),
+      : SM(AST.getSourceManager()),
 #ifndef NDEBUG
         PrintPolicy(PP),
 #endif
@@ -1015,7 +1015,6 @@ private:
   }
 
   SourceManager &SM;
-  const LangOptions &LangOpts;
 #ifndef NDEBUG
   const PrintingPolicy &PrintPolicy;
 #endif
