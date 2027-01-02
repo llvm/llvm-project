@@ -69,6 +69,83 @@ entry:
   ret <2 x i8> %v44
 }
 
+define <2 x i16> @add_reduction_of_booleans(ptr %in) {
+; CHECK-LABEL: @add_reduction_of_booleans(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[IN:%.*]], align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp slt <8 x i8> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = zext <8 x i1> [[TMP1]] to <8 x i8>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <8 x i8> [[TMP2]], <8 x i8> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <8 x i8> [[TMP2]], <8 x i8> poison, <2 x i32> <i32 2, i32 3>
+; CHECK-NEXT:    [[RDX_OP:%.*]] = add <2 x i8> [[TMP3]], [[TMP4]]
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <8 x i8> [[TMP2]], <8 x i8> poison, <2 x i32> <i32 4, i32 5>
+; CHECK-NEXT:    [[RDX_OP1:%.*]] = add <2 x i8> [[RDX_OP]], [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i8> [[TMP2]], <8 x i8> poison, <2 x i32> <i32 6, i32 7>
+; CHECK-NEXT:    [[RDX_OP2:%.*]] = add <2 x i8> [[RDX_OP1]], [[TMP6]]
+; CHECK-NEXT:    [[TMP7:%.*]] = zext <2 x i8> [[RDX_OP2]] to <2 x i16>
+; CHECK-NEXT:    ret <2 x i16> [[TMP7]]
+;
+entry:
+  %l0 = load <2 x i8>, ptr %in, align 1
+  %c0 = icmp slt <2 x i8> %l0, zeroinitializer
+  %e0 = zext <2 x i1> %c0 to <2 x i16>
+  %p1 = getelementptr i8, ptr %in, i64 2
+  %l1 = load <2 x i8>, ptr %p1, align 1
+  %c1 = icmp slt <2 x i8> %l1, zeroinitializer
+  %e1 = zext <2 x i1> %c1 to <2 x i16>
+  %r1 = add <2 x i16> %e0, %e1
+  %p2 = getelementptr i8, ptr %in, i64 4
+  %l2 = load <2 x i8>, ptr %p2, align 1
+  %c2 = icmp slt <2 x i8> %l2, zeroinitializer
+  %e2 = zext <2 x i1> %c2 to <2 x i16>
+  %r2 = add <2 x i16> %r1, %e2
+  %p3 = getelementptr i8, ptr %in, i64 6
+  %l3 = load <2 x i8>, ptr %p3, align 1
+  %c3 = icmp slt <2 x i8> %l3, zeroinitializer
+  %e3 = zext <2 x i1> %c3 to <2 x i16>
+  %r3 = add <2 x i16> %r2, %e3
+  ret <2 x i16> %r3
+}
+
+define <2 x i32> @or_reduction_of_mixed_extensions(ptr %in) {
+; CHECK-LABEL: @or_reduction_of_mixed_extensions(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[IN:%.*]], align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp slt <4 x i8> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[IN]], i64 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i8>, ptr [[P2]], align 1
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp slt <4 x i8> [[TMP2]], zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = sext <4 x i1> [[TMP3]] to <4 x i8>
+; CHECK-NEXT:    [[TMP6:%.*]] = sext <4 x i8> [[TMP4]] to <4 x i32>
+; CHECK-NEXT:    [[TMP5:%.*]] = zext <4 x i1> [[TMP1]] to <4 x i32>
+; CHECK-NEXT:    [[RDX_OP:%.*]] = or <4 x i32> [[TMP6]], [[TMP5]]
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[RDX_OP]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i32> [[RDX_OP]], <4 x i32> poison, <2 x i32> <i32 2, i32 3>
+; CHECK-NEXT:    [[RDX_OP1:%.*]] = or <2 x i32> [[TMP7]], [[TMP8]]
+; CHECK-NEXT:    ret <2 x i32> [[RDX_OP1]]
+;
+entry:
+  %l0 = load <2 x i8>, ptr %in, align 1
+  %c0 = icmp slt <2 x i8> %l0, zeroinitializer
+  %e0 = zext <2 x i1> %c0 to <2 x i32>
+  %p1 = getelementptr i8, ptr %in, i64 2
+  %l1 = load <2 x i8>, ptr %p1, align 1
+  %c1 = icmp slt <2 x i8> %l1, zeroinitializer
+  %e1 = zext <2 x i1> %c1 to <2 x i32>
+  %r1 = or <2 x i32> %e0, %e1
+  %p2 = getelementptr i8, ptr %in, i64 4
+  %l2 = load <2 x i8>, ptr %p2, align 1
+  %c2 = icmp slt <2 x i8> %l2, zeroinitializer
+  %e2 = sext <2 x i1> %c2 to <2 x i32>
+  %r2 = or <2 x i32> %r1, %e2
+  %p3 = getelementptr i8, ptr %in, i64 6
+  %l3 = load <2 x i8>, ptr %p3, align 1
+  %c3 = icmp slt <2 x i8> %l3, zeroinitializer
+  %e3 = sext <2 x i1> %c3 to <2 x i32>
+  %r3 = or <2 x i32> %r2, %e3
+  ret <2 x i32> %r3
+}
+
 declare <2 x i32> @llvm.smax.v2i32(<2 x i32>, <2 x i32>)
 
 attributes #0 = { "target-features"="+avx2" }
