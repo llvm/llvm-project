@@ -1182,7 +1182,8 @@ Decl *SemaObjC::ActOnCompatibilityAlias(SourceLocation AtLoc,
 
   // Everything checked out, instantiate a new alias declaration AST.
   ObjCCompatibleAliasDecl *AliasDecl = ObjCCompatibleAliasDecl::Create(
-      Context, SemaRef.CurContext, AtLoc, AliasName, CDecl);
+      Context, SemaRef.CurContext, AliasLocation, AliasName, CDecl,
+      ClassLocation, AtLoc);
 
   if (!CheckObjCDeclScope(AliasDecl))
     SemaRef.PushOnScopeChains(AliasDecl, SemaRef.TUScope);
