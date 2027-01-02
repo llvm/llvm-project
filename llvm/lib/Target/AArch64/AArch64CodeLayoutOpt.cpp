@@ -190,10 +190,12 @@ void AArch64CodeLayoutOpt::emitP2Align(MachineInstr &MI, Align DesiredAlign,
                                        unsigned MaxSkipBytes) {
   MachineBasicBlock *MBB = MI.getParent();
 
-  auto FirstReal =
-      skipDebugInstructionsForward(MBB->instr_begin(), MBB->instr_end());
-  if (&*FirstReal != &MI) {
-    auto PrevIt = prev_nodbg(MI.getIterator(), MBB->instr_begin());
+  // Use bundle iterators as splitAt() does not accept an instruction inside a
+  // bundle.
+  MachineBasicBlock::iterator It(MI);
+  auto FirstReal = skipDebugInstructionsForward(MBB->begin(), MBB->end());
+  if (FirstReal != It) {
+    auto PrevIt = prev_nodbg(It, MBB->begin());
     MBB = MBB->splitAt(*PrevIt, /*UpdateLiveIns=*/true);
   }
 
