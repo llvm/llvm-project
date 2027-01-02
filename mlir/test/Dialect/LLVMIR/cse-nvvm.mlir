@@ -35,3 +35,31 @@ llvm.func @nvvm_special_regs_globaltimer() -> !llvm.struct<(i64, i64)> {
   %5 = llvm.insertvalue %2, %4[1]: !llvm.struct<(i64, i64)>
   llvm.return %5: !llvm.struct<(i64, i64)>
 }
+
+// -----
+
+llvm.func @use(i1, i1)
+
+// CHECK-LABEL: llvm.func @query_cancel
+llvm.func @query_cancel(%response: i128) {
+  // CHECK: %[[CANCELED:.*]] = nvvm.clusterlaunchcontrol.query.cancel query = is_canceled
+  // CHECK-NEXT: llvm.call @use(%[[CANCELED]], %[[CANCELED]])
+  %a = nvvm.clusterlaunchcontrol.query.cancel query = is_canceled, %response : i1
+  %b = nvvm.clusterlaunchcontrol.query.cancel query = is_canceled, %response : i1
+  llvm.call @use(%a, %b) : (i1, i1) -> ()
+  llvm.return
+}
+
+// -----
+
+llvm.func @use(i32, i32)
+
+// CHECK-LABEL: llvm.func @query_first_cta_id_x
+llvm.func @query_first_cta_id_x(%response: i128) {
+  // CHECK: %[[X:.*]] = nvvm.clusterlaunchcontrol.query.cancel query = get_first_cta_id_x
+  // CHECK-NEXT: llvm.call @use(%[[X]], %[[X]]) : (i32, i32) -> ()
+  %a = nvvm.clusterlaunchcontrol.query.cancel query = get_first_cta_id_x, %response : i32
+  %b = nvvm.clusterlaunchcontrol.query.cancel query = get_first_cta_id_x, %response : i32
+  llvm.call @use(%a, %b) : (i32, i32) -> ()
+  llvm.return
+}
