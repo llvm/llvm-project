@@ -83,6 +83,18 @@ bool Sema::isLibstdcxxEagerExceptionSpecHack(const Declarator &D) {
 
 ExprResult Sema::ActOnNoexceptSpec(Expr *NoexceptExpr,
                                    ExceptionSpecificationType &EST) {
+  auto MakeNoexceptFalse = [&](SourceLocation Loc) -> ExprResult {
+    EST = EST_NoexceptFalse;
+    // Fill in an expression of 'false' as a fixup.
+    auto *BoolExpr =
+        new (Context) CXXBoolLiteralExpr(false, Context.BoolTy, Loc);
+    llvm::APSInt Value{1};
+    Value = 0;
+    return ConstantExpr::Create(Context, BoolExpr, APValue{Value});
+  };
+
+  if (NoexceptExpr->containsErrors())
+    return MakeNoexceptFalse(NoexceptExpr->getBeginLoc());
 
   if (NoexceptExpr->isTypeDependent() ||
       NoexceptExpr->containsUnexpandedParameterPack()) {
@@ -94,15 +106,8 @@ ExprResult Sema::ActOnNoexceptSpec(Expr *NoexceptExpr,
   ExprResult Converted = CheckConvertedConstantExpression(
       NoexceptExpr, Context.BoolTy, Result, CCEKind::Noexcept);
 
-  if (Converted.isInvalid()) {
-    EST = EST_NoexceptFalse;
-    // Fill in an expression of 'false' as a fixup.
-    auto *BoolExpr = new (Context)
-        CXXBoolLiteralExpr(false, Context.BoolTy, NoexceptExpr->getBeginLoc());
-    llvm::APSInt Value{1};
-    Value = 0;
-    return ConstantExpr::Create(Context, BoolExpr, APValue{Value});
-  }
+  if (Converted.isInvalid() || Converted.get()->containsErrors())
+    return MakeNoexceptFalse(NoexceptExpr->getBeginLoc());
 
   if (Converted.get()->isValueDependent()) {
     EST = EST_DependentNoexcept;
