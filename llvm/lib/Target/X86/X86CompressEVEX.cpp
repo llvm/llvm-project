@@ -364,7 +364,6 @@ static bool tryCompressMaskProducer(MachineInstr &MI, MachineBasicBlock &MBB,
                                     SmallVectorImpl<MachineInstr *> &ToErase) {
   const X86InstrInfo *TII = ST.getInstrInfo();
   const TargetRegisterInfo *TRI = ST.getRegisterInfo();
-  MachineRegisterInfo *MRI = &MBB.getParent()->getRegInfo();
 
   unsigned Opc = MI.getOpcode();
   bool IsSignMaskCmp = Opc == X86::VPCMPBZ128rri || Opc == X86::VPCMPBZ256rri ||
@@ -449,6 +448,7 @@ static bool tryCompressMaskProducer(MachineInstr &MI, MachineBasicBlock &MBB,
   MachineInstr *KMovMI = nullptr;
   MachineInstr *BlendMI = nullptr;
   bool BlendIsMaskedBlend = false;
+  bool MaskRedefined = false;
 
   for (MachineInstr &CurMI : llvm::make_range(
            std::next(MachineBasicBlock::iterator(MI)), MBB.end())) {
@@ -489,6 +489,7 @@ static bool tryCompressMaskProducer(MachineInstr &MI, MachineBasicBlock &MBB,
     if (CurMI.modifiesRegister(MaskReg, TRI)) {
       if (!KMovMI && !BlendMI)
         return false; // Mask clobbered before use
+      MaskRedefined = true;
       break;
     }
 
@@ -513,10 +514,14 @@ static bool tryCompressMaskProducer(MachineInstr &MI, MachineBasicBlock &MBB,
       return false;
   }
 
-  // Check if MaskReg is used in any other basic blocks
-  for (const MachineInstr &UseMI : MRI->use_instructions(MaskReg))
-    if (UseMI.getParent() != &MBB)
-      return false;
+  // If the mask is not redefined in this block, it must not be live-out. Its
+  // value may be used by another block, or by an earlier instruction in this
+  // block through a loop back-edge.
+  if (!MaskRedefined)
+    for (const MachineBasicBlock *Succ : MBB.successors())
+      for (const auto &LI : Succ->liveins())
+        if (TRI->regsOverlap(LI.PhysReg, MaskReg))
+          return false;
 
   // Apply the transformation
   MachineInstr *NewMI = nullptr;
