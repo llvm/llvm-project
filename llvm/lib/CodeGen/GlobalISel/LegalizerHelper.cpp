@@ -5400,12 +5400,14 @@ static Register clampVectorIndex(MachineIRBuilder &B, Register IdxReg,
     // If a constant index would be out of bounds, clamp it as well.
   }
 
+  auto Freeze = B.buildFreeze(IdxTy, IdxReg);
+
   if (isPowerOf2_32(NElts)) {
     APInt Imm = APInt::getLowBitsSet(IdxTy.getSizeInBits(), Log2_32(NElts));
-    return B.buildAnd(IdxTy, IdxReg, B.buildConstant(IdxTy, Imm)).getReg(0);
+    return B.buildAnd(IdxTy, Freeze, B.buildConstant(IdxTy, Imm)).getReg(0);
   }
 
-  return B.buildUMin(IdxTy, IdxReg, B.buildConstant(IdxTy, NElts - 1))
+  return B.buildUMin(IdxTy, Freeze, B.buildConstant(IdxTy, NElts - 1))
       .getReg(0);
 }
 
