@@ -29,6 +29,7 @@
 #include <__type_traits/enable_if.h>
 #include <__type_traits/is_assignable.h>
 #include <__type_traits/is_convertible.h>
+#include <__type_traits/is_core_convertible.h>
 #include <__type_traits/is_reference.h>
 #include <__type_traits/is_same.h>
 #include <__type_traits/remove_reference.h>
@@ -59,7 +60,7 @@ struct __move_iter_category_base<_Iter> {
 
 template <class _Iter, class _Sent>
 concept __move_iter_comparable = requires {
-  { std::declval<const _Iter&>() == std::declval<_Sent>() } -> convertible_to<bool>;
+  { std::declval<const _Iter&>() == std::declval<_Sent>() } -> __core_convertible_to<bool>;
 };
 #endif // _LIBCPP_STD_VER >= 20
 
@@ -248,8 +249,11 @@ private:
 _LIBCPP_CTAD_SUPPORTED_FOR_TYPE(move_iterator);
 
 template <class _Iter1, class _Iter2>
-inline _LIBCPP_CONSTEXPR_SINCE_CXX17 bool
-operator==(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
+#if _LIBCPP_STD_VER >= 20
+  requires __move_iter_comparable<_Iter1, const _Iter2&>
+#endif
+inline
+    _LIBCPP_CONSTEXPR_SINCE_CXX17 bool operator==(const move_iterator<_Iter1>& __x, const move_iterator<_Iter2>& __y) {
   return __x.base() == __y.base();
 }
 
