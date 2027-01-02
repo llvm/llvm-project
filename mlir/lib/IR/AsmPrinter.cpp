@@ -47,6 +47,7 @@
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Support/xxhash.h"
 #include <type_traits>
 
 #include <optional>
@@ -209,6 +210,10 @@ struct AsmPrinterOptions {
       llvm::cl::desc("Print unique SSA ID numbers for values, block arguments "
                      "and naming conflicts across all regions")};
 
+  llvm::cl::opt<bool> printStableSSAIDs{
+      "mlir-print-stable-ssa-ids", llvm::cl::init(false),
+      llvm::cl::desc("Use operation signature hashes for unnamed SSA results")};
+
   llvm::cl::opt<bool> useNameLocAsPrefix{
       "mlir-use-nameloc-as-prefix", llvm::cl::init(false),
       llvm::cl::desc("Print SSA IDs using NameLocs as prefixes")};
@@ -234,7 +239,8 @@ OpPrintingFlags::OpPrintingFlags()
       printGenericOpFormFlag(false), skipRegionsFlag(false),
       assumeVerifiedFlag(false), alwaysUseAliasesFlag(false),
       printLocalScope(false), printValueUsersFlag(false),
-      printUniqueSSAIDsFlag(false), useNameLocAsPrefix(false) {
+      printUniqueSSAIDsFlag(false), printStableSSAIDsFlag(false),
+      useNameLocAsPrefix(false) {
   // Initialize based upon command line options, if they are available.
   if (!clOptions.isConstructed())
     return;
@@ -253,6 +259,7 @@ OpPrintingFlags::OpPrintingFlags()
   skipRegionsFlag = clOptions->skipRegionsOpt;
   printValueUsersFlag = clOptions->printValueUsers;
   printUniqueSSAIDsFlag = clOptions->printUniqueSSAIDs;
+  printStableSSAIDsFlag = clOptions->printStableSSAIDs;
   useNameLocAsPrefix = clOptions->useNameLocAsPrefix;
   alwaysUseAliasesFlag = clOptions->alwaysUseAliasesOpt;
 }
@@ -345,6 +352,15 @@ bool OpPrintingFlags::shouldPrintElementsAttrWithHex(ElementsAttr attr) const {
   return (elementsAttrHexElementLimit != -1) &&
          (elementsAttrHexElementLimit < int64_t(attr.getNumElements())) &&
          !llvm::isa<SplatElementsAttr>(attr);
+}
+
+OpPrintingFlags &OpPrintingFlags::printStableSSAIDs(bool enable) {
+  printStableSSAIDsFlag = enable;
+  return *this;
+}
+
+bool OpPrintingFlags::shouldPrintStableSSAIDs() const {
+  return printStableSSAIDsFlag;
 }
 
 OpPrintingFlags &OpPrintingFlags::printNameLocAsPrefix(bool enable) {
@@ -1464,6 +1480,9 @@ private:
   void getResultIDAndNumber(OpResult result, Value &lookupValue,
                             std::optional<int> &lookupResultNo) const;
 
+  /// Get a context-independent hash name for an operation's first result.
+  std::string getStableResultName(Operation &op);
+
   /// Set a special value name for the given value.
   void setValueName(Value value, StringRef name);
 
@@ -1491,8 +1510,8 @@ private:
 
   /// This keeps track of all of the non-numeric names that are in flight,
   /// allowing us to check for duplicates.
-  /// Note: the value of the map is unused.
-  llvm::ScopedHashTable<StringRef, char> usedNames;
+  /// In stable naming mode, the value is the next collision suffix for the key.
+  llvm::ScopedHashTable<StringRef, unsigned> usedNames;
   llvm::BumpPtrAllocator usedNameAllocator;
 
   /// This is the next value ID to assign in numbering.
@@ -1517,7 +1536,7 @@ SSANameState::SSANameState(Operation *op, const OpPrintingFlags &printerFlags)
   // The naming context includes `nextValueID`, `nextArgumentID`,
   // `nextConflictID` and `usedNames` scoped HashTable. This information is
   // carried from the parent region.
-  using UsedNamesScopeTy = llvm::ScopedHashTable<StringRef, char>::ScopeTy;
+  using UsedNamesScopeTy = llvm::ScopedHashTable<StringRef, unsigned>::ScopeTy;
   using NamingContext =
       std::tuple<Region *, unsigned, unsigned, unsigned, UsedNamesScopeTy *>;
 
@@ -1809,6 +1828,9 @@ void SSANameState::numberValuesInOp(Operation &op) {
     }
   }
 
+  if (printerFlags.shouldPrintStableSSAIDs() && !valueIDs.count(resultBegin))
+    setValueName(resultBegin, getStableResultName(op));
+
   // If the first result wasn't numbered, give it a default number.
   if (valueIDs.try_emplace(resultBegin, nextValueID).second)
     ++nextValueID;
@@ -1859,8 +1881,43 @@ void SSANameState::getResultIDAndNumber(
   lookupValue = owner->getResult(groupResultNo);
 }
 
+std::string SSANameState::getStableResultName(Operation &op) {
+  // OperationEquivalence hashes interned objects by identity. Serialize the
+  // analogous local signature instead so that addresses and hash seeds cannot
+  // affect the name. Exclude locations, operand identities and region bodies:
+  // edits to producers or nested operations should not rename their users or
+  // enclosing operations. Equal signatures deliberately share a hash bucket.
+  std::string signature;
+  llvm::raw_string_ostream os(signature);
+  // Do not let command-line elision or hex-printing options change the hash.
+  AsmState state(op.getContext(), OpPrintingFlags()
+                                      .elideLargeElementsAttrs(INT64_MAX)
+                                      .elideLargeResourceString(INT64_MAX)
+                                      .printLargeElementsAttrWithHex(100));
+  auto printType = [&](Type type) { type.print(os, state); };
+  os << op.getName().getStringRef() << '\n';
+  llvm::interleaveComma(op.getOperandTypes(), os, printType);
+  os << " -> ";
+  llvm::interleaveComma(op.getResultTypes(), os, printType);
+  os << '\n';
+  op.getRawDictionaryAttrs().print(os, state);
+  os << '\n';
+  if (Attribute properties = op.getPropertiesAsAttribute())
+    properties.print(os, state);
+  // A letter prefix permits hexadecimal digits without numeric SSA ID limits.
+  uint32_t hash = llvm::xxh3_64bits(StringRef(signature));
+  return "v" + llvm::utohexstr(hash, /*LowerCase=*/true);
+}
+
 void SSANameState::setValueName(Value value, StringRef name) {
-  // If the name is empty, the value uses the default numbering.
+  // If the name is empty, use the default naming scheme.
+  std::string stableName;
+  if (name.empty() && printerFlags.shouldPrintStableSSAIDs()) {
+    if (Operation *op = value.getDefiningOp()) {
+      stableName = getStableResultName(*op);
+      name = stableName;
+    }
+  }
   if (name.empty()) {
     valueIDs[value] = nextValueID++;
     return;
@@ -1880,20 +1937,27 @@ StringRef SSANameState::uniqueValueName(StringRef name) {
   } else {
     // Otherwise, we had a conflict - probe until we find a unique name. This
     // is guaranteed to terminate (and usually in a single iteration) because it
-    // generates new names by incrementing nextConflictID.
+    // generates new names by incrementing a collision counter.
+    unsigned stableConflictID = usedNames.lookup(name);
+    unsigned &conflictID = printerFlags.shouldPrintStableSSAIDs()
+                               ? stableConflictID
+                               : nextConflictID;
+    StringRef baseName = name;
     SmallString<64> probeName(name);
     probeName.push_back('_');
     while (true) {
-      probeName += llvm::utostr(nextConflictID++);
+      probeName += llvm::utostr(conflictID++);
       if (!usedNames.count(probeName)) {
         name = probeName.str().copy(usedNameAllocator);
         break;
       }
       probeName.resize(name.size() + 1);
     }
+    if (printerFlags.shouldPrintStableSSAIDs())
+      usedNames.insert(baseName.copy(usedNameAllocator), stableConflictID);
   }
 
-  usedNames.insert(name, char());
+  usedNames.insert(name, 0);
   return name;
 }
 
