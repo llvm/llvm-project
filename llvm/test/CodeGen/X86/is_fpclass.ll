@@ -369,6 +369,71 @@ entry:
   ret i1 %0
 }
 
+define i1 @is_plus_nonzero_finite_f(float %x) {
+; X86-LABEL: is_plus_nonzero_finite_f:
+; X86:       # %bb.0: # %entry
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    decl %eax
+; X86-NEXT:    cmpl $2139095039, %eax # imm = 0x7F7FFFFF
+; X86-NEXT:    setb %al
+; X86-NEXT:    retl
+;
+; X64-LABEL: is_plus_nonzero_finite_f:
+; X64:       # %bb.0: # %entry
+; X64-NEXT:    movd %xmm0, %eax
+; X64-NEXT:    decl %eax
+; X64-NEXT:    cmpl $2139095039, %eax # imm = 0x7F7FFFFF
+; X64-NEXT:    setb %al
+; X64-NEXT:    retq
+entry:
+  %0 = tail call i1 @llvm.is.fpclass.f32(float %x, i32 384) ; fcPosSubnormal | fcPosNormal
+  ret i1 %0
+}
+
+define i1 @is_minus_nonzero_finite_f(float %x) {
+; X86-LABEL: is_minus_nonzero_finite_f:
+; X86:       # %bb.0: # %entry
+; X86-NEXT:    movl $2147483647, %eax # imm = 0x7FFFFFFF
+; X86-NEXT:    addl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    cmpl $2139095039, %eax # imm = 0x7F7FFFFF
+; X86-NEXT:    setb %al
+; X86-NEXT:    retl
+;
+; X64-LABEL: is_minus_nonzero_finite_f:
+; X64:       # %bb.0: # %entry
+; X64-NEXT:    movd %xmm0, %eax
+; X64-NEXT:    addl $2147483647, %eax # imm = 0x7FFFFFFF
+; X64-NEXT:    cmpl $2139095039, %eax # imm = 0x7F7FFFFF
+; X64-NEXT:    setb %al
+; X64-NEXT:    retq
+entry:
+  %0 = tail call i1 @llvm.is.fpclass.f32(float %x, i32 24) ; fcNegSubnormal | fcNegNormal
+  ret i1 %0
+}
+
+define i1 @is_nonzero_finite_f(float %x) {
+; X86-LABEL: is_nonzero_finite_f:
+; X86:       # %bb.0: # %entry
+; X86-NEXT:    movl $2147483647, %eax # imm = 0x7FFFFFFF
+; X86-NEXT:    andl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    decl %eax
+; X86-NEXT:    cmpl $2139095039, %eax # imm = 0x7F7FFFFF
+; X86-NEXT:    setb %al
+; X86-NEXT:    retl
+;
+; X64-LABEL: is_nonzero_finite_f:
+; X64:       # %bb.0: # %entry
+; X64-NEXT:    movd %xmm0, %eax
+; X64-NEXT:    andl $2147483647, %eax # imm = 0x7FFFFFFF
+; X64-NEXT:    decl %eax
+; X64-NEXT:    cmpl $2139095039, %eax # imm = 0x7F7FFFFF
+; X64-NEXT:    setb %al
+; X64-NEXT:    retq
+entry:
+  %0 = tail call i1 @llvm.is.fpclass.f32(float %x, i32 408) ; fcSubnormal | fcNormal
+  ret i1 %0
+}
+
 define i1 @isnormal_f(float %x) #1 {
 ; X86-LABEL: isnormal_f:
 ; X86:       # %bb.0: # %entry
@@ -1170,6 +1235,31 @@ entry:
   ret i1 %0
 }
 
+define i1 @is_plus_nonzero_finite_d(double %x) {
+; X86-LABEL: is_plus_nonzero_finite_d:
+; X86:       # %bb.0: # %entry
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    addl $-1, %eax
+; X86-NEXT:    adcl $-1, %ecx
+; X86-NEXT:    cmpl $-1, %eax
+; X86-NEXT:    sbbl $2146435071, %ecx # imm = 0x7FEFFFFF
+; X86-NEXT:    setb %al
+; X86-NEXT:    retl
+;
+; X64-LABEL: is_plus_nonzero_finite_d:
+; X64:       # %bb.0: # %entry
+; X64-NEXT:    movq %xmm0, %rax
+; X64-NEXT:    decq %rax
+; X64-NEXT:    movabsq $9218868437227405311, %rcx # imm = 0x7FEFFFFFFFFFFFFF
+; X64-NEXT:    cmpq %rcx, %rax
+; X64-NEXT:    setb %al
+; X64-NEXT:    retq
+entry:
+  %0 = tail call i1 @llvm.is.fpclass.f64(double %x, i32 384) ; fcPosSubnormal | fcPosNormal
+  ret i1 %0
+}
+
 define i1 @isnormal_d(double %x) {
 ; X86-LABEL: isnormal_d:
 ; X86:       # %bb.0: # %entry
@@ -1679,22 +1769,18 @@ define i1 @iszero_or_nan_f_daz(float %x) #0 {
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    movl $2147483647, %eax # imm = 0x7FFFFFFF
 ; X86-NEXT:    andl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
-; X86-NEXT:    setge %cl
-; X86-NEXT:    testl %eax, %eax
-; X86-NEXT:    sete %al
-; X86-NEXT:    orb %cl, %al
+; X86-NEXT:    decl %eax
+; X86-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
+; X86-NEXT:    setae %al
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: iszero_or_nan_f_daz:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movd %xmm0, %eax
 ; X64-NEXT:    andl $2147483647, %eax # imm = 0x7FFFFFFF
-; X64-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
-; X64-NEXT:    setge %cl
-; X64-NEXT:    testl %eax, %eax
-; X64-NEXT:    sete %al
-; X64-NEXT:    orb %cl, %al
+; X64-NEXT:    decl %eax
+; X64-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
+; X64-NEXT:    setae %al
 ; X64-NEXT:    retq
 entry:
   %0 = tail call i1 @llvm.is.fpclass.f32(float %x, i32 99)  ; 0x60|0x3 = "zero|nan"
@@ -1706,22 +1792,18 @@ define i1 @iszero_or_nan_f_maybe_daz(float %x) #1 {
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    movl $2147483647, %eax # imm = 0x7FFFFFFF
 ; X86-NEXT:    andl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
-; X86-NEXT:    setge %cl
-; X86-NEXT:    testl %eax, %eax
-; X86-NEXT:    sete %al
-; X86-NEXT:    orb %cl, %al
+; X86-NEXT:    decl %eax
+; X86-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
+; X86-NEXT:    setae %al
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: iszero_or_nan_f_maybe_daz:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movd %xmm0, %eax
 ; X64-NEXT:    andl $2147483647, %eax # imm = 0x7FFFFFFF
-; X64-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
-; X64-NEXT:    setge %cl
-; X64-NEXT:    testl %eax, %eax
-; X64-NEXT:    sete %al
-; X64-NEXT:    orb %cl, %al
+; X64-NEXT:    decl %eax
+; X64-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
+; X64-NEXT:    setae %al
 ; X64-NEXT:    retq
 entry:
   %0 = tail call i1 @llvm.is.fpclass.f32(float %x, i32 99)  ; 0x60|0x3 = "zero|nan"
@@ -1756,22 +1838,18 @@ define i1 @not_iszero_or_nan_f_daz(float %x) #0 {
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    movl $2147483647, %eax # imm = 0x7FFFFFFF
 ; X86-NEXT:    andl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
-; X86-NEXT:    setl %cl
-; X86-NEXT:    testl %eax, %eax
-; X86-NEXT:    setne %al
-; X86-NEXT:    andb %cl, %al
+; X86-NEXT:    decl %eax
+; X86-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
+; X86-NEXT:    setb %al
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: not_iszero_or_nan_f_daz:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movd %xmm0, %eax
 ; X64-NEXT:    andl $2147483647, %eax # imm = 0x7FFFFFFF
-; X64-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
-; X64-NEXT:    setl %cl
-; X64-NEXT:    testl %eax, %eax
-; X64-NEXT:    setne %al
-; X64-NEXT:    andb %cl, %al
+; X64-NEXT:    decl %eax
+; X64-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
+; X64-NEXT:    setb %al
 ; X64-NEXT:    retq
 entry:
   %0 = tail call i1 @llvm.is.fpclass.f32(float %x, i32 924)  ; ~(0x60|0x3) = "~(zero|nan)"
@@ -1783,22 +1861,18 @@ define i1 @not_iszero_or_nan_f_maybe_daz(float %x) #1 {
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    movl $2147483647, %eax # imm = 0x7FFFFFFF
 ; X86-NEXT:    andl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
-; X86-NEXT:    setl %cl
-; X86-NEXT:    testl %eax, %eax
-; X86-NEXT:    setne %al
-; X86-NEXT:    andb %cl, %al
+; X86-NEXT:    decl %eax
+; X86-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
+; X86-NEXT:    setb %al
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: not_iszero_or_nan_f_maybe_daz:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movd %xmm0, %eax
 ; X64-NEXT:    andl $2147483647, %eax # imm = 0x7FFFFFFF
-; X64-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
-; X64-NEXT:    setl %cl
-; X64-NEXT:    testl %eax, %eax
-; X64-NEXT:    setne %al
-; X64-NEXT:    andb %cl, %al
+; X64-NEXT:    decl %eax
+; X64-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
+; X64-NEXT:    setb %al
 ; X64-NEXT:    retq
 entry:
   %0 = tail call i1 @llvm.is.fpclass.f32(float %x, i32 924)  ; ~(0x60|0x3) = "~(zero|nan)"
@@ -1882,9 +1956,6 @@ entry:
 define i1 @not_iszero_or_qnan_f(float %x) {
 ; X86-LABEL: not_iszero_or_qnan_f:
 ; X86:       # %bb.0: # %entry
-; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 8
-; X86-NEXT:    .cfi_offset %esi, -8
 ; X86-NEXT:    movl $2147483647, %eax # imm = 0x7FFFFFFF
 ; X86-NEXT:    andl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    cmpl $2143289344, %eax # imm = 0x7FC00000
@@ -1892,19 +1963,10 @@ define i1 @not_iszero_or_qnan_f(float %x) {
 ; X86-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
 ; X86-NEXT:    setge %dl
 ; X86-NEXT:    andb %cl, %dl
+; X86-NEXT:    decl %eax
 ; X86-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
-; X86-NEXT:    sete %cl
-; X86-NEXT:    leal -1(%eax), %esi
-; X86-NEXT:    cmpl $8388607, %esi # imm = 0x7FFFFF
-; X86-NEXT:    setb %ch
-; X86-NEXT:    orb %cl, %ch
-; X86-NEXT:    addl $-8388608, %eax # imm = 0xFF800000
-; X86-NEXT:    cmpl $2130706432, %eax # imm = 0x7F000000
 ; X86-NEXT:    setb %al
 ; X86-NEXT:    orb %dl, %al
-; X86-NEXT:    orb %ch, %al
-; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; X64-GENERIC-LABEL: not_iszero_or_qnan_f:
@@ -1916,17 +1978,10 @@ define i1 @not_iszero_or_qnan_f(float %x) {
 ; X64-GENERIC-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
 ; X64-GENERIC-NEXT:    setge %dl
 ; X64-GENERIC-NEXT:    andb %cl, %dl
+; X64-GENERIC-NEXT:    decl %eax
 ; X64-GENERIC-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
-; X64-GENERIC-NEXT:    sete %cl
-; X64-GENERIC-NEXT:    leal -1(%rax), %esi
-; X64-GENERIC-NEXT:    cmpl $8388607, %esi # imm = 0x7FFFFF
-; X64-GENERIC-NEXT:    setb %sil
-; X64-GENERIC-NEXT:    orb %cl, %sil
-; X64-GENERIC-NEXT:    addl $-8388608, %eax # imm = 0xFF800000
-; X64-GENERIC-NEXT:    cmpl $2130706432, %eax # imm = 0x7F000000
 ; X64-GENERIC-NEXT:    setb %al
 ; X64-GENERIC-NEXT:    orb %dl, %al
-; X64-GENERIC-NEXT:    orb %sil, %al
 ; X64-GENERIC-NEXT:    retq
 ;
 ; X64-NDD-LABEL: not_iszero_or_qnan_f:
@@ -1938,17 +1993,10 @@ define i1 @not_iszero_or_qnan_f(float %x) {
 ; X64-NDD-NEXT:    cmpl $2139095041, %eax # imm = 0x7F800001
 ; X64-NDD-NEXT:    setge %dl
 ; X64-NDD-NEXT:    andb %dl, %cl
+; X64-NDD-NEXT:    decl %eax
 ; X64-NDD-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
-; X64-NDD-NEXT:    sete %dl
-; X64-NDD-NEXT:    decl %eax, %esi
-; X64-NDD-NEXT:    cmpl $8388607, %esi # imm = 0x7FFFFF
-; X64-NDD-NEXT:    setb %sil
-; X64-NDD-NEXT:    orb %sil, %dl
-; X64-NDD-NEXT:    addl $-8388608, %eax # imm = 0xFF800000
-; X64-NDD-NEXT:    cmpl $2130706432, %eax # imm = 0x7F000000
 ; X64-NDD-NEXT:    setb %al
 ; X64-NDD-NEXT:    orb %cl, %al
-; X64-NDD-NEXT:    orb %dl, %al
 ; X64-NDD-NEXT:    retq
 entry:
   %0 = tail call i1 @llvm.is.fpclass.f32(float %x, i32 925)  ; ~(0x60|0x2) = "~(zero|qnan)"
@@ -1960,58 +2008,25 @@ define i1 @not_iszero_or_snan_f(float %x) {
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    movl $2147483647, %eax # imm = 0x7FFFFFFF
 ; X86-NEXT:    andl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
-; X86-NEXT:    sete %cl
-; X86-NEXT:    leal -1(%eax), %edx
-; X86-NEXT:    cmpl $8388607, %edx # imm = 0x7FFFFF
-; X86-NEXT:    setb %dl
 ; X86-NEXT:    cmpl $2143289344, %eax # imm = 0x7FC00000
-; X86-NEXT:    setge %ch
-; X86-NEXT:    orb %cl, %ch
-; X86-NEXT:    orb %dl, %ch
-; X86-NEXT:    addl $-8388608, %eax # imm = 0xFF800000
-; X86-NEXT:    cmpl $2130706432, %eax # imm = 0x7F000000
+; X86-NEXT:    setge %cl
+; X86-NEXT:    decl %eax
+; X86-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
 ; X86-NEXT:    setb %al
-; X86-NEXT:    orb %ch, %al
+; X86-NEXT:    orb %cl, %al
 ; X86-NEXT:    retl
 ;
-; X64-GENERIC-LABEL: not_iszero_or_snan_f:
-; X64-GENERIC:       # %bb.0: # %entry
-; X64-GENERIC-NEXT:    movd %xmm0, %eax
-; X64-GENERIC-NEXT:    andl $2147483647, %eax # imm = 0x7FFFFFFF
-; X64-GENERIC-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
-; X64-GENERIC-NEXT:    sete %cl
-; X64-GENERIC-NEXT:    leal -1(%rax), %edx
-; X64-GENERIC-NEXT:    cmpl $8388607, %edx # imm = 0x7FFFFF
-; X64-GENERIC-NEXT:    setb %dl
-; X64-GENERIC-NEXT:    cmpl $2143289344, %eax # imm = 0x7FC00000
-; X64-GENERIC-NEXT:    setge %sil
-; X64-GENERIC-NEXT:    orb %cl, %sil
-; X64-GENERIC-NEXT:    orb %dl, %sil
-; X64-GENERIC-NEXT:    addl $-8388608, %eax # imm = 0xFF800000
-; X64-GENERIC-NEXT:    cmpl $2130706432, %eax # imm = 0x7F000000
-; X64-GENERIC-NEXT:    setb %al
-; X64-GENERIC-NEXT:    orb %sil, %al
-; X64-GENERIC-NEXT:    retq
-;
-; X64-NDD-LABEL: not_iszero_or_snan_f:
-; X64-NDD:       # %bb.0: # %entry
-; X64-NDD-NEXT:    movd %xmm0, %eax
-; X64-NDD-NEXT:    andl $2147483647, %eax # imm = 0x7FFFFFFF
-; X64-NDD-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
-; X64-NDD-NEXT:    sete %cl
-; X64-NDD-NEXT:    decl %eax, %edx
-; X64-NDD-NEXT:    cmpl $8388607, %edx # imm = 0x7FFFFF
-; X64-NDD-NEXT:    setb %dl
-; X64-NDD-NEXT:    cmpl $2143289344, %eax # imm = 0x7FC00000
-; X64-NDD-NEXT:    setge %sil
-; X64-NDD-NEXT:    orb %sil, %cl
-; X64-NDD-NEXT:    orb %dl, %cl
-; X64-NDD-NEXT:    addl $-8388608, %eax # imm = 0xFF800000
-; X64-NDD-NEXT:    cmpl $2130706432, %eax # imm = 0x7F000000
-; X64-NDD-NEXT:    setb %al
-; X64-NDD-NEXT:    orb %cl, %al
-; X64-NDD-NEXT:    retq
+; X64-LABEL: not_iszero_or_snan_f:
+; X64:       # %bb.0: # %entry
+; X64-NEXT:    movd %xmm0, %eax
+; X64-NEXT:    andl $2147483647, %eax # imm = 0x7FFFFFFF
+; X64-NEXT:    cmpl $2143289344, %eax # imm = 0x7FC00000
+; X64-NEXT:    setge %cl
+; X64-NEXT:    decl %eax
+; X64-NEXT:    cmpl $2139095040, %eax # imm = 0x7F800000
+; X64-NEXT:    setb %al
+; X64-NEXT:    orb %cl, %al
+; X64-NEXT:    retq
 entry:
   %0 = tail call i1 @llvm.is.fpclass.f32(float %x, i32 926)  ; ~(0x60|0x1) = "~(zero|snan)"
   ret i1 %0

@@ -24,6 +24,7 @@
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
+#include "llvm/Analysis/FloatingPointPredicateUtils.h"
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/MemoryBuiltins.h"
@@ -1006,11 +1007,6 @@ static bool inputDenormalIsIEEE(const Function &F, const Type *Ty) {
   return F.getDenormalMode(Ty->getFltSemantics()).Input == DenormalMode::IEEE;
 }
 
-static bool inputDenormalIsDAZ(const Function &F, const Type *Ty) {
-  Ty = Ty->getScalarType();
-  return F.getDenormalMode(Ty->getFltSemantics()).inputsAreZero();
-}
-
 /// Return true if the product of \p X and \p Y in fma or fmuladd \p II cannot
 /// be -0.0, so that adding +0.0 to it is an identity. fma rounds once, and a
 /// nonzero exact product keeps its sign, so only an exact -0.0 product
@@ -1049,67 +1045,6 @@ static bool mayFlushDenormalsToPositiveZero(const CallInst *CI) {
   DenormalMode Mode = CI->getFunction()->getDenormalMode(
       CI->getType()->getScalarType()->getFltSemantics());
   return Mode.inputsMayBePositiveZero() || Mode.outputsMayBePositiveZero();
-}
-
-/// \returns the compare predicate type if the test performed by
-/// llvm.is.fpclass(x, \p Mask) is equivalent to fcmp o__ x, 0.0 with the
-/// floating-point environment assumed for \p F for type \p Ty
-static FCmpInst::Predicate fpclassTestIsFCmp0(FPClassTest Mask,
-                                              const Function &F, Type *Ty) {
-  switch (static_cast<unsigned>(Mask)) {
-  case fcZero:
-    if (inputDenormalIsIEEE(F, Ty))
-      return FCmpInst::FCMP_OEQ;
-    break;
-  case fcZero | fcSubnormal:
-    if (inputDenormalIsDAZ(F, Ty))
-      return FCmpInst::FCMP_OEQ;
-    break;
-  case fcPositive | fcNegZero:
-    if (inputDenormalIsIEEE(F, Ty))
-      return FCmpInst::FCMP_OGE;
-    break;
-  case fcPositive | fcNegZero | fcNegSubnormal:
-    if (inputDenormalIsDAZ(F, Ty))
-      return FCmpInst::FCMP_OGE;
-    break;
-  case fcPosSubnormal | fcPosNormal | fcPosInf:
-    if (inputDenormalIsIEEE(F, Ty))
-      return FCmpInst::FCMP_OGT;
-    break;
-  case fcNegative | fcPosZero:
-    if (inputDenormalIsIEEE(F, Ty))
-      return FCmpInst::FCMP_OLE;
-    break;
-  case fcNegative | fcPosZero | fcPosSubnormal:
-    if (inputDenormalIsDAZ(F, Ty))
-      return FCmpInst::FCMP_OLE;
-    break;
-  case fcNegSubnormal | fcNegNormal | fcNegInf:
-    if (inputDenormalIsIEEE(F, Ty))
-      return FCmpInst::FCMP_OLT;
-    break;
-  case fcPosNormal | fcPosInf:
-    if (inputDenormalIsDAZ(F, Ty))
-      return FCmpInst::FCMP_OGT;
-    break;
-  case fcNegNormal | fcNegInf:
-    if (inputDenormalIsDAZ(F, Ty))
-      return FCmpInst::FCMP_OLT;
-    break;
-  case ~fcZero & ~fcNan:
-    if (inputDenormalIsIEEE(F, Ty))
-      return FCmpInst::FCMP_ONE;
-    break;
-  case ~(fcZero | fcSubnormal) & ~fcNan:
-    if (inputDenormalIsDAZ(F, Ty))
-      return FCmpInst::FCMP_ONE;
-    break;
-  default:
-    break;
-  }
-
-  return FCmpInst::BAD_FCMP_PREDICATE;
 }
 
 Instruction *InstCombinerImpl::foldIntrinsicIsFPClass(IntrinsicInst &II) {
@@ -1203,33 +1138,17 @@ Instruction *InstCombinerImpl::foldIntrinsicIsFPClass(IntrinsicInst &II) {
     return replaceInstUsesWith(II, FCmp);
   }
 
-  FCmpInst::Predicate PredType = FCmpInst::BAD_FCMP_PREDICATE;
-
   // Try to replace with an fcmp with 0
-  //
-  // is.fpclass(x, fcZero) -> fcmp oeq x, 0.0
-  // is.fpclass(x, fcZero | fcNan) -> fcmp ueq x, 0.0
-  // is.fpclass(x, ~fcZero & ~fcNan) -> fcmp one x, 0.0
-  // is.fpclass(x, ~fcZero) -> fcmp une x, 0.0
-  //
-  // is.fpclass(x, fcPosSubnormal | fcPosNormal | fcPosInf) -> fcmp ogt x, 0.0
-  // is.fpclass(x, fcPositive | fcNegZero) -> fcmp oge x, 0.0
-  //
-  // is.fpclass(x, fcNegSubnormal | fcNegNormal | fcNegInf) -> fcmp olt x, 0.0
-  // is.fpclass(x, fcNegative | fcPosZero) -> fcmp ole x, 0.0
-  //
-  if (!IsStrict && (IsOrdered || IsUnordered) &&
-      (PredType = fpclassTestIsFCmp0(OrderedMask, *II.getFunction(),
-                                     Src0->getType())) !=
-          FCmpInst::BAD_FCMP_PREDICATE) {
-    Constant *Zero = ConstantFP::getZero(Src0->getType());
-    // Equivalent of == 0.
-    Value *FCmp = Builder.CreateFCmp(
-        IsUnordered ? FCmpInst::getUnorderedPredicate(PredType) : PredType,
-        Src0, Zero);
-
-    FCmp->takeName(&II);
-    return replaceInstUsesWith(II, FCmp);
+  if (!IsStrict) {
+    DenormalMode Mode = II.getFunction()->getDenormalMode(
+        Src0->getType()->getScalarType()->getFltSemantics());
+    FCmpInst::Predicate Pred = fpClassTestToFCmpZero(Mask, Mode);
+    if (Pred != FCmpInst::BAD_FCMP_PREDICATE) {
+      Value *FCmp =
+          Builder.CreateFCmp(Pred, Src0, ConstantFP::getZero(Src0->getType()));
+      FCmp->takeName(&II);
+      return replaceInstUsesWith(II, FCmp);
+    }
   }
 
   KnownFPClass Known =

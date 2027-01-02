@@ -31,6 +31,11 @@ template <>
 LLVM_ABI std::optional<APFloat>
 FloatingPointPredicateUtils::matchConstantFloat(const Function &F, Value *Val);
 
+/// Return the predicate for which fcmp(x, 0.0) is equivalent to
+/// is.fpclass(x, Mask) under Mode, or BAD_FCMP_PREDICATE if none exists.
+LLVM_ABI FCmpInst::Predicate fpClassTestToFCmpZero(FPClassTest Mask,
+                                                   DenormalMode Mode);
+
 /// Returns a pair of values, which if passed to llvm.is.fpclass, returns the
 /// same result as an fcmp with the given operands.
 ///

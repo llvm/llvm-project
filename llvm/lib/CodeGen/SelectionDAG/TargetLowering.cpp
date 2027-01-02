@@ -12,6 +12,7 @@
 
 #include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/Analysis/FloatingPointPredicateUtils.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/CodeGen/Analysis.h"
@@ -11023,28 +11024,62 @@ SDValue TargetLowering::expandFMINIMUMNUM_FMAXIMUMNUM(SDNode *Node,
   return DAG.getSelect(DL, VT, IsZero, RetZero, MinMax, Flags);
 }
 
-/// Returns a true value if if this FPClassTest can be performed with an ordered
-/// fcmp to 0, and a false value if it's an unordered fcmp to 0. Returns
-/// std::nullopt if it cannot be performed as a compare with 0.
-static std::optional<bool> isFCmpEqualZero(FPClassTest Test,
-                                           const fltSemantics &Semantics,
-                                           const MachineFunction &MF) {
-  FPClassTest OrderedMask = Test & ~fcNan;
-  FPClassTest NanTest = Test & fcNan;
-  bool IsOrdered = NanTest == fcNone;
-  bool IsUnordered = NanTest == fcNan;
+/// Lower a class test to a comparison with zero, plus a second comparison if it
+/// excludes the infinity on the tested side of zero.
+static SDValue lowerFPClassToFCmpZero(SDValue Op, EVT ResultVT,
+                                      FPClassTest Mask, bool IsInverted,
+                                      const SDLoc &DL, SelectionDAG &DAG) {
+  EVT VT = Op.getValueType();
+  const fltSemantics &Semantics = VT.getFltSemantics();
+  DenormalMode Mode = DAG.getMachineFunction().getDenormalMode(Semantics);
 
-  // Skip cases that are testing for only a qnan or snan.
-  if (!IsOrdered && !IsUnordered)
-    return std::nullopt;
+  // Match 0 < X < +inf as X > 0, then exclude +inf with a second compare.
+  // Likewise for negative ranges.
+  bool Negative = Mask & fcNegNormal;
+  bool Bounded = (Mask & fcNormal) && !(Mask & fcInf);
+  if (Bounded)
+    Mask |= Negative ? fcNegInf : fcPosInf;
+  FCmpInst::Predicate ZeroPred = fpClassTestToFCmpZero(Mask, Mode);
+  if (ZeroPred == FCmpInst::BAD_FCMP_PREDICATE)
+    return SDValue();
+  FCmpInst::Predicate InfPred =
+      Negative ? FCmpInst::FCMP_OGT : FCmpInst::FCMP_OLT;
+  if (FCmpInst::isUnordered(ZeroPred))
+    InfPred = FCmpInst::getUnorderedPredicate(InfPred);
+  if (IsInverted) {
+    ZeroPred = FCmpInst::getInversePredicate(ZeroPred);
+    InfPred = FCmpInst::getInversePredicate(InfPred);
+  }
+  ISD::CondCode ZeroCC = getFCmpCondCode(ZeroPred);
+  ISD::CondCode InfCC = getFCmpCondCode(InfPred);
 
-  if (OrderedMask == fcZero &&
-      MF.getDenormalMode(Semantics).Input == DenormalMode::IEEE)
-    return IsOrdered;
-  if (OrderedMask == (fcZero | fcSubnormal) &&
-      MF.getDenormalMode(Semantics).inputsAreZero())
-    return IsOrdered;
-  return std::nullopt;
+  // Promoted compares, x87 and f128 libcalls may not flush input denormals the
+  // way Mode says. The integer expansion is also cheaper than a libcall.
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  MVT RegVT = TLI.getRegisterType(*DAG.getContext(), VT);
+  if (!APFloat::isIEEELikeFP(Semantics) || VT.getScalarType() == MVT::f128 ||
+      VT.getScalarType() != RegVT.getScalarType() ||
+      !TLI.isOperationLegalOrCustom(ISD::SETCC, RegVT) ||
+      !TLI.isCondCodeLegalOrCustom(ZeroCC, RegVT))
+    return SDValue();
+
+  if (Bounded) {
+    // Prefer a single integer range check to loading infinity for a scalar.
+    if (!VT.isVector() || !RegVT.isVector() ||
+        !TLI.isCondCodeLegalOrCustom(InfCC, RegVT))
+      return SDValue();
+    // Both bounds must test the same value, even if Op depends on undef.
+    Op = DAG.getFreeze(Op);
+  }
+
+  SDValue Zero = DAG.getConstantFP(0.0, DL, VT);
+  SDValue ZeroCmp = DAG.getSetCC(DL, ResultVT, Op, Zero, ZeroCC);
+  if (!Bounded)
+    return ZeroCmp;
+  SDValue Inf = DAG.getConstantFP(APFloat::getInf(Semantics, Negative), DL, VT);
+  SDValue InfCmp = DAG.getSetCC(DL, ResultVT, Op, Inf, InfCC);
+  return DAG.getNode(IsInverted ? ISD::OR : ISD::AND, DL, ResultVT, ZeroCmp,
+                     InfCmp);
 }
 
 SDValue TargetLowering::expandIS_FPCLASS(EVT ResultVT, SDValue Op,
@@ -11101,24 +11136,15 @@ SDValue TargetLowering::expandIS_FPCLASS(EVT ResultVT, SDValue Op,
 
     const bool IsOrdered = FPTestMask == OrderedFPTestMask;
 
-    if (std::optional<bool> IsCmp0 =
-            isFCmpEqualZero(FPTestMask, Semantics, DAG.getMachineFunction());
-        IsCmp0 && (isCondCodeLegalOrCustom(
-                      *IsCmp0 ? OrderedCmpOpcode : UnorderedCmpOpcode,
-                      OperandVT.getScalarType().getSimpleVT()))) {
-
-      // If denormals could be implicitly treated as 0, this is not equivalent
-      // to a compare with 0 since it will also be true for denormals.
-      return DAG.getSetCC(DL, ResultVT, Op,
-                          DAG.getConstantFP(0.0, DL, OperandVT),
-                          *IsCmp0 ? OrderedCmpOpcode : UnorderedCmpOpcode);
-    }
-
     if (FPTestMask == fcNan &&
         isCondCodeLegalOrCustom(IsInvertedFP ? ISD::SETO : ISD::SETUO,
                                 OperandVT.getScalarType().getSimpleVT()))
       return DAG.getSetCC(DL, ResultVT, Op, Op,
                           IsInvertedFP ? ISD::SETO : ISD::SETUO);
+
+    if (SDValue Cmp = lowerFPClassToFCmpZero(Op, ResultVT, FPTestMask,
+                                             IsInvertedFP, DL, DAG))
+      return Cmp;
 
     bool IsOrderedInf = FPTestMask == fcInf;
     if ((FPTestMask == fcInf || FPTestMask == (fcInf | fcNan)) &&
@@ -11292,6 +11318,29 @@ SDValue TargetLowering::expandIS_FPCLASS(EVT ResultVT, SDValue Op,
     PartialRes = DAG.getSetCC(DL, ResultVT, AbsV, ExpMaskV, ISD::SETLT);
     PartialRes = DAG.getNode(ISD::AND, DL, ResultVT, PartialRes, SignV);
     Test &= ~fcNegFinite;
+  } else {
+    // Nonzero finite encodings of one sign, or of abs(V), form a contiguous
+    // unsigned range that infinity extends by one. Move its first value to zero
+    // and compare against its width. If the signs are tested differently, the
+    // individual checks below are cheaper.
+    constexpr FPClassTest Both = fcSubnormal | fcNormal;
+    FPClassTest Range = Test & Both;
+    if (Range == Both || Range == (Both & fcPositive) ||
+        Range == (Both & fcNegative)) {
+      FPClassTest Infs = Range == Both          ? fcInf
+                         : (Range & fcPositive) ? fcPosInf
+                                                : fcNegInf;
+      bool IncludeInf = (Test & Infs) == Infs;
+      APInt Start(BitSize, 1);
+      if (Infs == fcNegInf)
+        Start |= SignBit;
+      SDValue Offset =
+          DAG.getNode(ISD::SUB, DL, IntVT, Range == Both ? AbsV : OpAsInt,
+                      DAG.getConstant(Start, DL, IntVT));
+      SDValue Width = IncludeInf ? InfV : DAG.getConstant(Inf - 1, DL, IntVT);
+      PartialRes = DAG.getSetCC(DL, ResultVT, Offset, Width, ISD::SETULT);
+      Test &= ~(IncludeInf ? Range | Infs : Range);
+    }
   }
   appendResult(PartialRes);
 
