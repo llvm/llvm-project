@@ -1080,3 +1080,40 @@ define <2 x i8> @zext_or_trunc_nuw_vec(<2 x i8> %x, <2 x i4> %y) {
   %zext = zext <2 x i4> %or to <2 x i8>
   ret <2 x i8> %zext
 }
+
+; Only the final mask is small. The previous mask may retain bits 30 and
+; 31, which would come from above bit 31 of %x if the shift were widened.
+define i64 @zext_previous(ptr %p, i64 %x) {
+; CHECK-LABEL: @zext_previous(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[PREV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[MASKED:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[Y:%.*]] = load volatile i64, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[V:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[M:%.*]] = trunc i64 [[Y]] to i32
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr i32 [[V]], 2
+; CHECK-NEXT:    [[MASKED]] = and i32 [[SHIFT]], [[M]]
+; CHECK-NEXT:    [[SMALL:%.*]] = icmp ult i64 [[Y]], 1000
+; CHECK-NEXT:    br i1 [[SMALL]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[R:%.*]] = zext i32 [[PREV]] to i64
+; CHECK-NEXT:    ret i64 [[R]]
+;
+entry:
+  br label %loop
+
+loop:
+  %prev = phi i32 [ 0, %entry ], [ %masked, %loop ]
+  %y = load volatile i64, ptr %p
+  %v = trunc i64 %x to i32
+  %m = trunc i64 %y to i32
+  %shift = lshr i32 %v, 2
+  %masked = and i32 %shift, %m
+  %small = icmp ult i64 %y, 1000
+  br i1 %small, label %exit, label %loop
+
+exit:
+  %r = zext i32 %prev to i64
+  ret i64 %r
+}

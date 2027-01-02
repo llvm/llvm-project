@@ -544,6 +544,12 @@ bool TypeEvaluationHelper::canEvaluateTruncatedPred(Value *V, Type *Ty,
                                                     InstCombinerImpl &IC,
                                                     Instruction *CtxI) {
   auto *I = cast<Instruction>(V);
+  // Visited caches the result by value. A shared instruction may also be
+  // reached through a different PHI edge, so only use facts valid at its
+  // definition when checking its operand tree.
+  if (!I->hasOneUse())
+    CtxI = I;
+
   Type *OrigTy = V->getType();
   switch (I->getOpcode()) {
   case Instruction::Add:
@@ -644,10 +650,12 @@ bool TypeEvaluationHelper::canEvaluateTruncatedPred(Value *V, Type *Ty,
     // get into trouble with cyclic PHIs here because canEvaluate handles use
     // chain loops.
     PHINode *PN = cast<PHINode>(I);
-    return llvm::all_of(
-        PN->incoming_values(), [this, Ty, &IC, CtxI](Value *IncValue) {
-          return canEvaluateTruncatedImpl(IncValue, Ty, IC, CtxI);
-        });
+    // The trunc may see a different loop iteration than the incoming
+    // value. Query facts at the incoming edge instead.
+    return llvm::all_of(PN->incoming_values(), [&](Use &U) {
+      Instruction *IncomingCtx = PN->getIncomingBlock(U)->getTerminator();
+      return canEvaluateTruncatedImpl(U, Ty, IC, IncomingCtx);
+    });
   }
   case Instruction::FPToUI:
   case Instruction::FPToSI: {
@@ -1607,11 +1615,16 @@ bool TypeEvaluationHelper::canEvaluateZExtdImpl(Value *V, Type *Ty,
     // get into trouble with cyclic PHIs here because we only consider
     // instructions with a single use.
     PHINode *PN = cast<PHINode>(I);
-    if (!canEvaluateZExtdImpl(PN->getIncomingValue(0), Ty, BitsToClear, IC,
-                              CtxI))
+    // As for truncation, the zext may be in a different loop iteration.
+    auto CanEvaluateIncoming = [&](unsigned Idx, unsigned &Bits) {
+      Instruction *IncomingCtx = PN->getIncomingBlock(Idx)->getTerminator();
+      return canEvaluateZExtdImpl(PN->getIncomingValue(Idx), Ty, Bits, IC,
+                                  IncomingCtx);
+    };
+    if (!CanEvaluateIncoming(0, BitsToClear))
       return false;
     for (unsigned i = 1, e = PN->getNumIncomingValues(); i != e; ++i)
-      if (!canEvaluateZExtdImpl(PN->getIncomingValue(i), Ty, Tmp, IC, CtxI) ||
+      if (!CanEvaluateIncoming(i, Tmp) ||
           // TODO: If important, we could handle the case when the BitsToClear
           // are known zero in the disagreeing input.
           Tmp != BitsToClear)

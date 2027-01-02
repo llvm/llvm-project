@@ -1712,4 +1712,143 @@ define i8 @trunc_nsw_from_load_range_metadata(ptr %p) {
   ret i8 %t
 }
 
+; The exit condition constrains only the last load. The previous load
+; could be UINT_MAX, in which case the addition needs 33 bits.
+define i32 @trunc_lshr_previous(ptr %p) {
+; CHECK-LABEL: @trunc_lshr_previous(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[PREV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[WORDS:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[X:%.*]] = load volatile i32, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[WIDE:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i64 [[WIDE]], 3
+; CHECK-NEXT:    [[WORDS]] = lshr i64 [[SUM]], 2
+; CHECK-NEXT:    [[SMALL:%.*]] = icmp ult i32 [[X]], 1000
+; CHECK-NEXT:    br i1 [[SMALL]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[R:%.*]] = trunc nsw i64 [[PREV]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+entry:
+  br label %loop
+
+loop:
+  %prev = phi i64 [ 0, %entry ], [ %words, %loop ]
+  %x = load volatile i32, ptr %p
+  %wide = zext i32 %x to i64
+  %sum = add i64 %wide, 3
+  %words = lshr i64 %sum, 2
+  %small = icmp ult i32 %x, 1000
+  br i1 %small, label %exit, label %loop
+
+exit:
+  %r = trunc i64 %prev to i32
+  ret i32 %r
+}
+
+; Check the current value first so that the PHI revisits a cached value.
+define i32 @trunc_lshr_shared(ptr %p) {
+; CHECK-LABEL: @trunc_lshr_shared(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[PREV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[WORDS:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[X:%.*]] = load volatile i32, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[WIDE:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i64 [[WIDE]], 3
+; CHECK-NEXT:    [[WORDS]] = lshr i64 [[SUM]], 2
+; CHECK-NEXT:    [[SMALL:%.*]] = icmp ult i32 [[X]], 1000
+; CHECK-NEXT:    br i1 [[SMALL]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[BOTH:%.*]] = add nuw nsw i64 [[WORDS]], [[PREV]]
+; CHECK-NEXT:    [[R:%.*]] = trunc i64 [[BOTH]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+entry:
+  br label %loop
+
+loop:
+  %prev = phi i64 [ 0, %entry ], [ %words, %loop ]
+  %x = load volatile i32, ptr %p
+  %wide = zext i32 %x to i64
+  %sum = add i64 %wide, 3
+  %words = lshr i64 %sum, 2
+  %small = icmp ult i32 %x, 1000
+  br i1 %small, label %exit, label %loop
+
+exit:
+  %both = add i64 %words, %prev
+  %r = trunc i64 %both to i32
+  ret i32 %r
+}
+
+; The exit condition does justify narrowing the current iteration.
+define i32 @trunc_lshr_current(ptr %p) {
+; CHECK-LABEL: @trunc_lshr_current(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[X:%.*]] = load volatile i32, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[SMALL:%.*]] = icmp ult i32 [[X]], 1000
+; CHECK-NEXT:    br i1 [[SMALL]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i32 [[X]], 3
+; CHECK-NEXT:    [[WORDS:%.*]] = lshr i32 [[SUM]], 2
+; CHECK-NEXT:    ret i32 [[WORDS]]
+;
+entry:
+  br label %loop
+
+loop:
+  %x = load volatile i32, ptr %p
+  %wide = zext i32 %x to i64
+  %sum = add i64 %wide, 3
+  %words = lshr i64 %sum, 2
+  %small = icmp ult i32 %x, 1000
+  br i1 %small, label %exit, label %loop
+
+exit:
+  %r = trunc i64 %words to i32
+  ret i32 %r
+}
+
+; The backedge is taken only for small inputs, so the previous sum fits
+; in i32 even though the final input can be large.
+define i32 @trunc_lshr_guarded(ptr %p) {
+; CHECK-LABEL: @trunc_lshr_guarded(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[PREV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[WORDS:%.*]], [[LATCH:%.*]] ]
+; CHECK-NEXT:    [[X:%.*]] = load volatile i32, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[SMALL:%.*]] = icmp ult i32 [[X]], 1000
+; CHECK-NEXT:    br i1 [[SMALL]], label [[LATCH]], label [[EXIT:%.*]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i32 [[X]], 3
+; CHECK-NEXT:    [[WORDS]] = lshr i32 [[SUM]], 2
+; CHECK-NEXT:    br label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i32 [[PREV]]
+;
+entry:
+  br label %loop
+
+loop:
+  %prev = phi i64 [ 0, %entry ], [ %words, %latch ]
+  %x = load volatile i32, ptr %p
+  %wide = zext i32 %x to i64
+  %sum = add i64 %wide, 3
+  %words = lshr i64 %sum, 2
+  %small = icmp ult i32 %x, 1000
+  br i1 %small, label %latch, label %exit
+
+latch:
+  br label %loop
+
+exit:
+  %r = trunc i64 %prev to i32
+  ret i32 %r
+}
+
 !0 = !{i32 0, i32 128}
