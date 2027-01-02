@@ -16,7 +16,7 @@
 include "mlir/IR/OpBase.td"
 include "mlir/Dialect/LLVMIR/LLVMOpBase.td"
 
-// Interface for NVVM Ops with the NVVMRequiresSM parametric trait
+// Interface for NVVM Ops with the NVVMRequiresSM or NVVMRequiresSMWith trait.
 def RequiresSMInterface: OpInterface<"RequiresSMInterface"> {
   let cppNamespace = "::mlir::NVVM";
   let methods = [
@@ -73,19 +73,60 @@ def SM90a : NVVMArch<[SM90]>;
 // list is constructed.
 defvar NVVMArchs = !instances<NVVMArch>();
 
+// Every target that is, or implies, one of `archs`.
+class NVVMArchsSupporting<list<NVVMArch> archs> {
+  // Keeps `target` if `archs` holds it or anything it implies.
+  list<NVVMArch> targets =
+      !filter(target, NVVMArchs,
+              !lt(!size(!listremove(archs, [target] # target.implies)),
+                  !size(archs)));
+  string gpuKinds =
+      !interleave(!foreach(target, targets, target.gpuKind), ", ");
+  // The targets as a C++ `::mlir::NVVM::NVVMArchSet`, for ops whose supported
+  // targets depend on their attributes.
+  string archSet = "::mlir::NVVM::NVVMArchSet{" # gpuKinds # "}";
+}
+
 // The op is supported on every target that is, or implies, one of `archs`.
 class NVVMRequiresSM<list<NVVMArch> archs> :
   ParamNativeOpTrait<"NVVMRequiresSM",
-    !interleave(
-      !foreach(target,
-               // Keeps `target` if `archs` holds it or anything it implies.
-               !filter(target, NVVMArchs,
-                       !lt(!size(!listremove(archs, [target] # target.implies)),
-                           !size(archs))),
-               target.gpuKind),
-      ", ")> {
+    NVVMArchsSupporting<archs>.gpuKinds> {
   assert !not(!empty(archs)),
          "NVVMRequiresSM requires at least one architecture";
+}
+
+// A requirement of an `NVVMRequiresSMWith` op that applies when `condition`, a
+// C++ boolean expression on the op, holds: the target must then also be, or
+// imply, one of `archs`.
+class NVVMRequiresSMIf<code cond, list<NVVMArch> archs> {
+  assert !not(!empty(archs)),
+         "NVVMRequiresSMIf requires at least one architecture";
+  code condition = cond;
+  string archSet = NVVMArchsSupporting<archs>.archSet;
+}
+
+// The op is supported on the targets that `NVVMRequiresSM<archs>` allows and
+// that meet every `requirements` entry whose condition holds for the op. If no
+// target meets them all, the op is rejected on every target.
+class NVVMRequiresSMWith<list<NVVMArch> archs,
+                         list<NVVMRequiresSMIf> requirements> :
+  NativeOpTrait<"NVVMRequiresSMWith", /*traits=*/[],
+    /*extraOpDeclaration=*/[{
+      ::mlir::NVVM::NVVMArchSet getSupportedArchs();
+    }],
+    /*extraOpDefinition=*/!strconcat(
+      "::mlir::NVVM::NVVMArchSet $cppClass::getSupportedArchs() {\n",
+      "  ::mlir::NVVM::NVVMArchSet archs = ",
+      NVVMArchsSupporting<archs>.archSet, ";\n",
+      !interleave(!foreach(req, requirements,
+                           !strconcat("  if (", req.condition,
+                                      ")\n    archs &= ", req.archSet, ";\n")),
+                  ""),
+      "  return archs;\n}\n")> {
+  assert !not(!empty(archs)),
+         "NVVMRequiresSMWith requires at least one architecture";
+  assert !not(!empty(requirements)),
+         "NVVMRequiresSMWith needs a requirement, use NVVMRequiresSM instead";
 }
 
 #endif //NVVM_REQUIRES_SM_TRAITS

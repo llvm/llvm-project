@@ -225,3 +225,48 @@ gpu.module @check_invalid_SM_mbarrier_check_layout [#nvvm.target<chip = "sm_80">
     llvm.return
   }
 }
+
+// -----
+
+// No requirement holds: supported on sm_90 and later.
+gpu.module @check_valid_SM_with_base [#nvvm.target<chip = "sm_90">] {
+  test.nvvm_requires_sm_with <{level = 0 : i32}>
+}
+
+// -----
+
+gpu.module @check_invalid_SM_with_base [#nvvm.target<chip = "sm_80">] {
+  // expected-error @below {{'test.nvvm_requires_sm_with' op is not supported on sm_80}}
+  test.nvvm_requires_sm_with <{level = 0 : i32}>
+}
+
+// -----
+
+// `level >= 1` narrows it to the sm_100 family.
+gpu.module @check_valid_SM_with_one [#nvvm.target<chip = "sm_103f">] {
+  test.nvvm_requires_sm_with <{level = 1 : i32}>
+}
+
+// -----
+
+gpu.module @check_invalid_SM_with_one [#nvvm.target<chip = "sm_110f">] {
+  // expected-error @below {{'test.nvvm_requires_sm_with' op is not supported on sm_110f}}
+  test.nvvm_requires_sm_with <{level = 1 : i32}>
+}
+
+// -----
+
+// `level >= 1` and `extra` need disjoint families: no target is supported.
+gpu.module @check_invalid_SM_with_both [#nvvm.target<chip = "sm_103f">] {
+  // expected-error @below {{'test.nvvm_requires_sm_with' op is not supported on sm_103f}}
+  test.nvvm_requires_sm_with <{level = 1 : i32, extra}>
+}
+
+// -----
+
+// The target check reads the op's attributes, so it must run after the op is
+// verified.
+gpu.module @check_invalid_SM_with_missing_attr [#nvvm.target<chip = "sm_90">] {
+  // expected-error @below {{'test.nvvm_requires_sm_with' op requires attribute 'level'}}
+  "test.nvvm_requires_sm_with"() : () -> ()
+}

@@ -1910,7 +1910,7 @@ void GPUModuleOp::setTargets(ArrayRef<TargetAttrInterface> targets) {
   targetsAttr = ArrayAttr::get(getContext(), targetsVector);
 }
 
-LogicalResult GPUModuleOp::verify() {
+LogicalResult GPUModuleOp::verifyRegions() {
   auto targets = getTargetsAttr();
 
   if (!targets)
