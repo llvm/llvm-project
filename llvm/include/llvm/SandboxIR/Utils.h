@@ -88,6 +88,15 @@ public:
     return llvm::MemoryLocation::getOrNone(cast<llvm::Instruction>(I->Val));
   }
 
+  static bool isGuaranteedToTransferExecutionToSuccessor(const Instruction *I) {
+    return llvm::isGuaranteedToTransferExecutionToSuccessor(
+        cast<llvm::Instruction>(I->Val));
+  }
+
+  static bool isSafeToSpeculativelyExecute(const Instruction *I) {
+    return llvm::isSafeToSpeculativelyExecute(cast<llvm::Instruction>(I->Val));
+  }
+
   /// \Returns the gap between the memory locations accessed by \p I0 and
   /// \p I1 in bytes. Returns nullopt if the gap can't be determined.
   template <typename LoadOrStoreT>
