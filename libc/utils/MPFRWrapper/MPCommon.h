@@ -1,9 +1,14 @@
-//===-- MPCommon.h ----------------------------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Common utilities shared by MPCWrapper and MPFRWrapper.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_UTILS_MPFRWRAPPER_MPCOMMON_H
@@ -65,11 +70,9 @@ template <> struct ExtraPrecision<float128> {
 };
 #endif // LIBC_TYPES_FLOAT128_IS_NOT_LONG_DOUBLE
 
-#ifdef LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 template <> struct ExtraPrecision<float80> {
   static constexpr unsigned int VALUE = 256;
 };
-#endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 
 template <> struct ExtraPrecision<LIBC_NAMESPACE::fputil::Float16> {
   static constexpr unsigned int VALUE = 128;
@@ -114,6 +117,8 @@ class MPFRNumber {
   mpfr_rnd_t mpfr_rounding;
   mpfr_t value;
 
+  void init_from_float80(float80 x);
+
 public:
   MPFRNumber();
   // We use explicit EnableIf specializations to disallow implicit
@@ -151,12 +156,7 @@ public:
   }
 
   template <typename XType,
-            cpp::enable_if_t<cpp::is_same_v<long double, XType>
-#ifdef LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
-                                 || cpp::is_same_v<float80, XType>
-#endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
-                             ,
-                             int> = 0>
+            cpp::enable_if_t<cpp::is_same_v<long double, XType>, int> = 0>
   explicit MPFRNumber(XType x,
                       unsigned int precision = ExtraPrecision<XType>::VALUE,
                       RoundingMode rounding = RoundingMode::Nearest)
@@ -164,6 +164,17 @@ public:
         mpfr_rounding(get_mpfr_rounding_mode(rounding)) {
     mpfr_init2(value, mpfr_precision);
     mpfr_set_ld(value, x, mpfr_rounding);
+  }
+
+  template <typename XType,
+            cpp::enable_if_t<cpp::is_same_v<float80, XType>, int> = 0>
+  explicit MPFRNumber(XType x,
+                      unsigned int precision = ExtraPrecision<XType>::VALUE,
+                      RoundingMode rounding = RoundingMode::Nearest)
+      : mpfr_precision(precision),
+        mpfr_rounding(get_mpfr_rounding_mode(rounding)) {
+    mpfr_init2(value, mpfr_precision);
+    init_from_float80(x);
   }
 
 #ifdef LIBC_TYPES_FLOAT128_IS_NOT_LONG_DOUBLE
@@ -308,7 +319,7 @@ public:
     if (FPBits<T>(input).is_subnormal())
       ++inputExponent;
 
-    if (thisAsT * input < 0 || thisExponent == inputExponent) {
+    if (thisAsT * input < T(0) || thisExponent == inputExponent) {
       MPFRNumber inputMPFR(input);
       mpfr_sub(inputMPFR.value, value, inputMPFR.value, MPFR_RNDN);
       mpfr_abs(inputMPFR.value, inputMPFR.value, MPFR_RNDN);

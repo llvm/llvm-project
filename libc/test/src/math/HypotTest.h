@@ -1,9 +1,14 @@
-//===-- Utility class to test different flavors of hypot ------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// MPFR test template for hypot functions.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_TEST_SRC_MATH_HYPOTTEST_H
@@ -45,6 +50,15 @@ private:
   static constexpr StorageType MIN_SUBNORMAL =
       FPBits::min_subnormal().uintval();
 
+  static T canonicalize_storage(StorageType raw) {
+    FPBits bits(raw);
+    if constexpr (LIBC_NAMESPACE::fputil::get_fp_type<T>() ==
+                  LIBC_NAMESPACE::fputil::FPType::X86_Binary80) {
+      bits.set_implicit_bit(bits.get_biased_exponent() != 0);
+    }
+    return bits.get_val();
+  }
+
 public:
   void test_special_numbers(Func func) {
     constexpr int N = 13;
@@ -79,7 +93,7 @@ public:
       for (int signs = 0; signs < 4; ++signs) {
         for (StorageType v = MIN_SUBNORMAL, w = max_value;
              v <= max_value && w >= MIN_SUBNORMAL; v += step, w -= step) {
-          T x = FPBits(v).get_val(), y = FPBits(w).get_val();
+          T x = canonicalize_storage(v), y = canonicalize_storage(w);
           if (signs % 2 == 1) {
             x = -x;
           }
@@ -101,7 +115,7 @@ public:
     for (int signs = 0; signs < 4; ++signs) {
       for (StorageType v = MIN_NORMAL, w = MAX_NORMAL;
            v <= MAX_NORMAL && w >= MIN_NORMAL; v += STEP, w -= STEP) {
-        T x = FPBits(v).get_val(), y = FPBits(w).get_val();
+        T x = canonicalize_storage(v), y = canonicalize_storage(w);
         if (signs % 2 == 1) {
           x = -x;
         }
