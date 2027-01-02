@@ -193,3 +193,10 @@ namespace GH210234 {
 
   template struct D<Q>; // expected-note {{in instantiation of template class}}
 } // namespace invalid_function_name_in_template_instantiation
+
+namespace GH40598 {
+  template <typename> struct C {
+    friend void Func(C) = delete;
+  };
+  C<int> test;
+} // namespace GH40598
