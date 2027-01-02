@@ -237,6 +237,7 @@ public:
   MPFRNumber log10p1() const;
   MPFRNumber log1p() const;
   MPFRNumber pow(const MPFRNumber &b);
+  MPFRNumber pown(long long int n) const;
   MPFRNumber remquo(const MPFRNumber &divisor, int &quotient);
   MPFRNumber round() const;
   MPFRNumber roundeven() const;
