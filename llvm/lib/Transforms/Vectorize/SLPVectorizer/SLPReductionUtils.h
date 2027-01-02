@@ -129,6 +129,54 @@ Instruction *getReductionInstr(const DominatorTree *DT, PHINode *P,
 /// Gets recurrence kind from the specified value.
 RecurKind getRdxKind(Value *V);
 
+/// Matches \p Inst as a horizontal reduction (associative with and without
+/// flattened links, then ordered LHS/RHS chains) and invokes \p Reduce on
+/// each matched candidate.
+template <typename ReductionT, typename VectorizerT, typename ReduceFn>
+Value *tryToReduce(ReductionT &HorRdx, VectorizerT &R, Instruction *Inst,
+                   ReduceFn &&Reduce) {
+  if (R.isAnalyzedReductionRoot(Inst) || !isReductionCandidate(Inst))
+    return nullptr;
+  Value *Res = nullptr;
+  if (HorRdx.matchAssociativeReduction(R, Inst)) {
+    Value *Red = Reduce(HorRdx, /*KeepInnerRoots=*/false);
+    // The chain with flattened links produced no vector part: retry with
+    // them as leaves, they may be vectorizable on their own.
+    if (!Red && !R.isAnalyzedReductionRoot(Inst) &&
+        HorRdx.hasFlattenedLinks()) {
+      const bool KeepInnerRoots = HorRdx.hasUnfrozenOrLikeCmpOps();
+      if (HorRdx.matchAssociativeReduction(R, Inst, /*FlattenLinks=*/false))
+        Red = Reduce(HorRdx, KeepInnerRoots);
+    }
+    if (Red) {
+      if (Red != Inst)
+        return Red;
+      Res = Red;
+    }
+  }
+  if (ReductionT::isSupportedOrderedReductionOp(Inst)) {
+    for (bool MatchLHS : {true, false}) {
+      if (!HorRdx.matchOrderedReduction(R, Inst, MatchLHS))
+        continue;
+      if (Value *Red = Reduce(HorRdx, /*KeepInnerRoots=*/false)) {
+        if (Red != Inst)
+          return Red;
+        Res = Red;
+      }
+    }
+  }
+  return Res;
+}
+
+template <typename ReductionT, typename VectorizerT>
+Value *tryToReduce(ReductionT &HorRdx, VectorizerT &R, Instruction *Inst,
+                   bool IsSeedRoot) {
+  return tryToReduce(HorRdx, R, Inst,
+                     [&](ReductionT &Rdx, bool KeepInnerRoots) {
+                       return Rdx.tryToReduce(R, IsSeedRoot, KeepInnerRoots);
+                     });
+}
+
 } // namespace llvm::slpvectorizer
 
 #endif // LLVM_LIB_TRANSFORMS_VECTORIZE_SLPVECTORIZER_SLPREDUCTIONUTILS_H

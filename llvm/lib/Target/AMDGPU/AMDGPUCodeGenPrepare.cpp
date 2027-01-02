@@ -354,11 +354,11 @@ bool AMDGPUCodeGenPrepareImpl::replaceMulWithMul24(BinaryOperator &I) const {
   unsigned LHSBits = 0, RHSBits = 0;
   bool IsSigned = false;
 
-  if (ST.hasMulU24() && (LHSBits = numBitsUnsigned(LHS, &I)) <= 24 &&
+  if ((LHSBits = numBitsUnsigned(LHS, &I)) <= 24 &&
       (RHSBits = numBitsUnsigned(RHS, &I)) <= 24) {
     IsSigned = false;
 
-  } else if (ST.hasMulI24() && (LHSBits = numBitsSigned(LHS, &I)) <= 24 &&
+  } else if ((LHSBits = numBitsSigned(LHS, &I)) <= 24 &&
              (RHSBits = numBitsSigned(RHS, &I)) <= 24) {
     IsSigned = true;
 

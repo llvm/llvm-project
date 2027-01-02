@@ -275,7 +275,7 @@ defm : ValueField<"machine-outliner-unprofitable-candidate-max-instrs", "unsigne
 defm : ValueField<"outliner-benefit-threshold", "unsigned", "1",
   "The minimum size in bytes before an outlining candidate is accepted">;
 defm : BoolField<"outliner-leaf-descendants", "true",
-  "Consider all leaf descendants of internal nodes of the suffix tree as candidates for outlining (if false, only leaf children are considered)">;
+  "Consider all occurrences of a repeated sequence as candidates for outlining (if false, omit those that extend to a longer repeated sequence)">;
 // TODO: Remove the old spelling after 2027-05.
 def : AliasOf<"disable-global-outlining", "global-outlining=false">;
 

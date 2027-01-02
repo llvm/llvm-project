@@ -1311,4 +1311,413 @@ TEST(LlvmLibcUIntClassTest, IntegralConstructor) {
   }
 }
 
+TEST(LlvmLibcUIntClassTest, WideCarryNarrowWords) {
+  static_assert(!multiword::Accumulator<uint8_t, 256>::WIDE_CARRY);
+  static_assert(multiword::Accumulator<uint8_t, 257>::WIDE_CARRY);
+  static_assert(!multiword::Accumulator<uint32_t, 1024>::WIDE_CARRY);
+#ifdef LIBC_TYPES_HAS_INT64
+  static_assert(!multiword::Accumulator<uint64_t, 1024>::WIDE_CARRY);
+#endif // LIBC_TYPES_HAS_INT64
+
+  // For a = 2^(8*N) - 1 (all 0xFF bytes), a^2 = 2^(16*N) - 2*2^(8*N) + 1:
+  //   full[0] = 0x01, full[1..N-1] = 0x00,
+  //   full[N] = 0xFE, full[N+1..2*N-1] = 0xFF.
+  // For N >= 258, column carries exceed uint8_t::max() (255); for N = 520,
+  // column carries exceed 512.
+  auto check_all_ones_square = [](auto tag) {
+    constexpr size_t N = decltype(tag)::value;
+    cpp::array<uint8_t, N> a{};
+    for (uint8_t &v : a)
+      v = 0xFF;
+
+    cpp::array<uint8_t, 2 * N> full{};
+    EXPECT_EQ(multiword::multiply_with_carry(full, a, a), uint8_t(0));
+    EXPECT_EQ(full[0], uint8_t(0x01));
+    for (size_t i = 1; i < N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0x00));
+    EXPECT_EQ(full[N], uint8_t(0xFE));
+    for (size_t i = N + 1; i < 2 * N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0xFF));
+
+    auto lo = multiword::multiply_lo(a, a);
+    EXPECT_EQ(lo[0], uint8_t(0x01));
+    for (size_t i = 1; i < N; ++i)
+      EXPECT_EQ(lo[i], uint8_t(0x00));
+
+    cpp::array<uint8_t, N> qhi{};
+    multiword::quick_mul_hi(qhi, a, a);
+    cpp::array<uint8_t, N> diff{};
+    for (size_t i = 0; i < N; ++i)
+      diff[i] = full[N + i];
+    // Verify 0 <= exact_hi - qhi <= N - 1.
+    EXPECT_EQ(multiword::sub_with_borrow(diff, qhi), uint8_t(0));
+    size_t err =
+        static_cast<size_t>(diff[0]) | (static_cast<size_t>(diff[1]) << 8);
+    EXPECT_LE(err, N - 1);
+    for (size_t i = 2; i < N; ++i)
+      EXPECT_EQ(diff[i], uint8_t(0));
+  };
+
+  check_all_ones_square(cpp::integral_constant<size_t, 257>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 258>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 259>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 261>{});
+  check_all_ones_square(cpp::integral_constant<size_t, 520>{});
+
+  // Asymmetric M != N with column carries > 255:
+  //   (2^(8*M) - 1) * (2^(8*N) - 1) = 2^(8*(M+N)) - 2^(8*M) - 2^(8*N) + 1
+  // For M > N:
+  //   full[0] = 0x01, full[1..N-1] = 0x00, full[N..M-1] = 0xFF,
+  //   full[M] = 0xFE, full[M+1..M+N-1] = 0xFF.
+  {
+    constexpr size_t M = 300;
+    constexpr size_t N = 260;
+    cpp::array<uint8_t, M> lhs{};
+    cpp::array<uint8_t, N> rhs{};
+    for (uint8_t &v : lhs)
+      v = 0xFF;
+    for (uint8_t &v : rhs)
+      v = 0xFF;
+
+    cpp::array<uint8_t, M + N> full{};
+    EXPECT_EQ(multiword::multiply_with_carry(full, lhs, rhs), uint8_t(0));
+    EXPECT_EQ(full[0], uint8_t(0x01));
+    for (size_t i = 1; i < N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0x00));
+    for (size_t i = N; i < M; ++i)
+      EXPECT_EQ(full[i], uint8_t(0xFF));
+    EXPECT_EQ(full[M], uint8_t(0xFE));
+    for (size_t i = M + 1; i < M + N; ++i)
+      EXPECT_EQ(full[i], uint8_t(0xFF));
+  }
+
+  // Non-uniform 2112-bit operands: compare uint8_t (264 words, wide carry)
+  // against uint32_t (66 words, single-word carry) across multiply_with_carry,
+  // multiply_lo, and quick_mul_hi.
+  {
+    constexpr size_t N_BYTES = 264;
+    constexpr size_t N_U32 = N_BYTES / 4;
+    using U32Big = BigInt<8 * N_BYTES, false, uint32_t>;
+
+    cpp::array<uint8_t, N_BYTES> a8{};
+    cpp::array<uint8_t, N_BYTES> b8{};
+    for (size_t i = 0; i < N_BYTES; ++i) {
+      a8[i] = static_cast<uint8_t>(0xFFU - (i % 7U));
+      b8[i] = static_cast<uint8_t>(0xFEU - ((3U * i) % 5U));
+    }
+
+    auto to_u32 = [](const auto &src) {
+      constexpr size_t BYTES = cpp::remove_cvref_t<decltype(src)>{}.size();
+      BigInt<8 * BYTES, false, uint32_t> out{};
+      for (size_t i = 0; i < BYTES / 4; ++i) {
+        uint32_t w = 0;
+        for (size_t b = 0; b < 4; ++b)
+          w |= static_cast<uint32_t>(src[4 * i + b]) << (8 * b);
+        out[i] = w;
+      }
+      return out;
+    };
+
+    U32Big a32 = to_u32(a8);
+    U32Big b32 = to_u32(b8);
+
+    cpp::array<uint8_t, 2 * N_BYTES> full8{};
+    EXPECT_EQ(multiword::multiply_with_carry(full8, a8, b8), uint8_t(0));
+    auto full32 = a32.ful_mul(b32);
+    auto full8_as_32 = to_u32(full8);
+    for (size_t i = 0; i < 2 * N_U32; ++i)
+      EXPECT_EQ(full8_as_32[i], full32[i]);
+
+    auto lo8 = multiword::multiply_lo(a8, b8);
+    U32Big lo32 = a32 * b32;
+    U32Big lo8_as_32 = to_u32(lo8);
+    for (size_t i = 0; i < N_U32; ++i)
+      EXPECT_EQ(lo8_as_32[i], lo32[i]);
+
+    cpp::array<uint8_t, N_BYTES> qhi8{};
+    multiword::quick_mul_hi(qhi8, a8, b8);
+    U32Big exact_hi32{};
+    for (size_t i = 0; i < N_U32; ++i)
+      exact_hi32[i] = full32[N_U32 + i];
+    U32Big qhi8_as_32 = to_u32(qhi8);
+    EXPECT_TRUE(qhi8_as_32 <= exact_hi32);
+    EXPECT_TRUE(exact_hi32 - qhi8_as_32 <= U32Big(N_BYTES - 1));
+  }
+}
+
+TEST(LlvmLibcUIntClassTest, ScalarMultiplyWithCarry) {
+  auto check_word = [](auto tag) {
+    using Word = decltype(tag);
+    constexpr Word MAX = cpp::numeric_limits<Word>::max();
+
+    // Single-word (B - 1) * (B - 1) = (B - 2) * B + 1.
+    cpp::array<Word, 1> single{MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(single, MAX),
+              static_cast<Word>(MAX - 1));
+    EXPECT_EQ(single[0], Word(1));
+
+    // Single-word zero and identity cases return carry 0.
+    cpp::array<Word, 1> z{MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(z, Word(0)), Word(0));
+    EXPECT_EQ(z[0], Word(0));
+
+    cpp::array<Word, 1> id{MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(id, Word(1)), Word(0));
+    EXPECT_EQ(id[0], MAX);
+
+    // Multi-word (B^4 - 1) * (B - 1) = (B - 2) * B^4 + (B^4 - B) + 1:
+    //   dst = {1, B - 1, B - 1, B - 1}, carry = B - 2.
+    cpp::array<Word, 4> quad{MAX, MAX, MAX, MAX};
+    EXPECT_EQ(multiword::scalar_multiply_with_carry(quad, MAX),
+              static_cast<Word>(MAX - 1));
+    EXPECT_EQ(quad[0], Word(1));
+    EXPECT_EQ(quad[1], MAX);
+    EXPECT_EQ(quad[2], MAX);
+    EXPECT_EQ(quad[3], MAX);
+  };
+
+  check_word(uint8_t{});
+  check_word(uint16_t{});
+  check_word(uint32_t{});
+#ifdef LIBC_TYPES_HAS_INT64
+  check_word(uint64_t{});
+#endif // LIBC_TYPES_HAS_INT64
+
+  // Verify BigInt::mul(WordType) return value and in-place result against
+  // ful_mul across word widths.
+  auto check_bigint_mul = [](auto a, auto x) {
+    using IntType = decltype(a);
+    using Word = typename IntType::word_type;
+    auto full = a.ful_mul(BigInt<IntType::WORD_SIZE, false, Word>(x));
+    Word carry = a.mul(x);
+    for (size_t i = 0; i < IntType::WORD_COUNT; ++i)
+      EXPECT_EQ(a[i], full[i]);
+    EXPECT_EQ(carry, full[IntType::WORD_COUNT]);
+  };
+
+  check_bigint_mul(
+      BigInt<64, false, uint16_t>({0xFFFFU, 0x1234U, 0xABCDU, 0xFFFFU}),
+      uint16_t(0xFFFFU));
+  check_bigint_mul(BigInt<128, false, uint32_t>({0xFFFF'FFFFU, 0x8000'0001U,
+                                                 0x1234'5678U, 0xFEDC'BA98U}),
+                   uint32_t(0xFFFF'FFFFU));
+#ifdef LIBC_TYPES_HAS_INT64
+  check_bigint_mul(
+      LL_UInt256({0xFFFF'FFFF'FFFF'FFFFULL, 0x8000'0000'0000'0001ULL,
+                  0x0123'4567'89AB'CDEFULL, 0xFEDC'BA98'7654'3210ULL}),
+      uint64_t(0xFFFF'FFFF'FFFF'FFFFULL));
+#endif // LIBC_TYPES_HAS_INT64
+
+  // Constexpr check on single-word carry.
+  constexpr auto CE_CARRY = []() {
+    cpp::array<uint8_t, 1> v{0xFF};
+    uint8_t c = multiword::scalar_multiply_with_carry(v, uint8_t(0xFF));
+    return static_cast<uint16_t>(v[0]) | (static_cast<uint16_t>(c) << 8);
+  }();
+  static_assert(CE_CARRY == 0xFE01U);
+}
+
+TEST(LlvmLibcUIntClassTest, SignedFulMul) {
+  using S16 = BigInt<16, true, uint16_t>;
+  using S32_16 = BigInt<32, true, uint16_t>;
+  using S48_16 = BigInt<48, true, uint16_t>;
+
+  // Constexpr checks for multiword::mul2_signed<uint8_t>.
+  constexpr auto check_smul8 = [](uint8_t a, uint8_t b, uint8_t lo,
+                                  uint8_t hi) {
+    auto p = multiword::mul2_signed<uint8_t>(a, b);
+    return p[0] == lo && p[1] == hi;
+  };
+  static_assert(check_smul8(0xFFU, 0x01U, 0xFFU, 0xFFU));
+  static_assert(check_smul8(0xFFU, 0xFFU, 0x01U, 0x00U));
+  static_assert(check_smul8(0x80U, 0x80U, 0x00U, 0x40U));
+  static_assert(check_smul8(0x80U, 0x7FU, 0x80U, 0xC0U));
+
+  // Constexpr checks for symmetric and asymmetric signed ful_mul.
+  static_assert(S16(-1).ful_mul(S16(1)) == S32_16(-1));
+  static_assert(S16(1).ful_mul(S16(-1)) == S32_16(-1));
+  static_assert(S16(-1).ful_mul(S16(-1)) == S32_16(1));
+  static_assert(S16::min().ful_mul(S16::min()) == S32_16({0x0000U, 0x4000U}));
+  static_assert(S16::min().ful_mul(S16::max()) == S32_16({0x8000U, 0xC000U}));
+  static_assert(S16(-1).ful_mul(S32_16(-3)) == S48_16(3));
+  static_assert(S16(3).ful_mul(S32_16(-1)) == S48_16(-3));
+  static_assert(S32_16(-3).ful_mul(S16(5)) == S48_16(-15));
+
+  // Verify a.ful_mul(b) matches explicit sign-extension + operator* and
+  // commutes with b.ful_mul(a).
+  auto check_signed_ful_mul = [](auto a, auto b) {
+    using A = decltype(a);
+    using B = decltype(b);
+    using Wide = BigInt<A::BITS + B::BITS, true, typename A::word_type>;
+    Wide got = a.ful_mul(b);
+    Wide rev = b.ful_mul(a);
+    Wide expected = Wide(a) * Wide(b);
+    for (size_t i = 0; i < Wide::WORD_COUNT; ++i) {
+      EXPECT_EQ(got[i], expected[i]);
+      EXPECT_EQ(rev[i], expected[i]);
+    }
+  };
+
+  // Single-word 16-bit signed: cross-check against int32_t and Wide.
+  constexpr int16_t I16_VALS[] = {0,     1,      -1,    2,     -2,
+                                  12345, -12345, 32767, -32768};
+  for (int16_t av : I16_VALS) {
+    for (int16_t bv : I16_VALS) {
+      S16 a(av);
+      S16 b(bv);
+      check_signed_ful_mul(a, b);
+      int32_t prod32 = static_cast<int32_t>(av) * static_cast<int32_t>(bv);
+      EXPECT_EQ(static_cast<int32_t>(a.ful_mul(b)), prod32);
+    }
+  }
+
+  // Asymmetric 16 x 32 (uint16_t words) and symmetric 64 x 64 (uint16_t words).
+  constexpr S32_16 S32_16_VALS[] = {S32_16(0),
+                                    S32_16(1),
+                                    S32_16(-1),
+                                    S32_16::min(),
+                                    S32_16::max(),
+                                    S32_16({0x8001U, 0xFFFFU}),
+                                    S32_16({0xFFFFU, 0x7FFFU})};
+  for (int16_t av : I16_VALS) {
+    for (const auto &b : S32_16_VALS)
+      check_signed_ful_mul(S16(av), b);
+  }
+
+  using S64_16 = BigInt<64, true, uint16_t>;
+  constexpr S64_16 S64_16_VALS[] = {
+      S64_16(0),
+      S64_16(1),
+      S64_16(-1),
+      S64_16::min(),
+      S64_16::max(),
+      S64_16({0xFFFFU, 0x0000U, 0xFFFFU, 0x8000U}),
+      S64_16({0x1234U, 0x5678U, 0x9ABCU, 0xDEF0U}),
+  };
+  for (const auto &a : S64_16_VALS)
+    for (const auto &b : S64_16_VALS)
+      check_signed_ful_mul(a, b);
+
+  // 32-bit word types: symmetric 32 x 32 and asymmetric 128 x 64.
+  using S32 = BigInt<32, true, uint32_t>;
+  using S64_32 = BigInt<64, true, uint32_t>;
+  using S128_32 = BigInt<128, true, uint32_t>;
+  static_assert(S32(-1).ful_mul(S32(1)) == S64_32(-1));
+  static_assert(S32(-1).ful_mul(S32(-1)) == S64_32(1));
+  static_assert(S32::min().ful_mul(S32::min()) ==
+                S64_32({0x0000'0000U, 0x4000'0000U}));
+  constexpr int32_t I32_VALS[] = {
+      0,
+      1,
+      -1,
+      2,
+      -2,
+      0x1234'5678,
+      -0x1234'5678,
+      cpp::numeric_limits<int32_t>::max(),
+      cpp::numeric_limits<int32_t>::min(),
+  };
+  for (int32_t av : I32_VALS) {
+    for (int32_t bv : I32_VALS) {
+      check_signed_ful_mul(S32(av), S32(bv));
+#ifdef LIBC_TYPES_HAS_INT64
+      int64_t prod64 = static_cast<int64_t>(av) * static_cast<int64_t>(bv);
+      EXPECT_EQ(static_cast<int64_t>(S32(av).ful_mul(S32(bv))), prod64);
+#endif // LIBC_TYPES_HAS_INT64
+    }
+  }
+
+  constexpr S128_32 S128_32_VALS[] = {
+      S128_32(0),
+      S128_32(1),
+      S128_32(-1),
+      S128_32::min(),
+      S128_32::max(),
+      S128_32({0xFFFF'FFFFU, 0x0000'0000U, 0xFFFF'FFFFU, 0x8000'0000U}),
+      S128_32({0x1234'5678U, 0x9ABC'DEF0U, 0xFEDC'BA98U, 0x8765'4321U}),
+  };
+  constexpr S64_32 S64_32_VALS[] = {
+      S64_32(0),
+      S64_32(1),
+      S64_32(-1),
+      S64_32::min(),
+      S64_32::max(),
+      S64_32({0xFFFF'FFFFU, 0x8000'0000U}),
+      S64_32({0x89AB'CDEFU, 0x7654'3210U}),
+  };
+  for (const auto &a : S128_32_VALS)
+    for (const auto &b : S64_32_VALS)
+      check_signed_ful_mul(a, b);
+
+#ifdef LIBC_TYPES_HAS_INT64
+  // 64-bit word types: symmetric 64 x 64, symmetric 128 x 128, and
+  // asymmetric 128 x 64.
+  using S64 = BigInt<64, true, uint64_t>;
+  using S128_64 = BigInt<128, true, uint64_t>;
+  static_assert(S64(-1).ful_mul(S64(1)) == S128_64(-1));
+  static_assert(S64(-1).ful_mul(S64(-1)) == S128_64(1));
+  static_assert(S64::min().ful_mul(S64::min()) ==
+                S128_64({0x0000'0000'0000'0000ULL, 0x4000'0000'0000'0000ULL}));
+  constexpr S64 S64_VALS[] = {
+      S64(0),
+      S64(1),
+      S64(-1),
+      S64::min(),
+      S64::max(),
+      S64({0xFFFF'FFFF'FFFF'FFFFULL}),
+      S64({0x8000'0000'0000'0001ULL}),
+      S64({0x1234'5678'9ABC'DEF0ULL}),
+  };
+  constexpr S128_64 S128_64_VALS[] = {
+      S128_64(0),
+      S128_64(1),
+      S128_64(-1),
+      S128_64::min(),
+      S128_64::max(),
+      S128_64({0xFFFF'FFFF'FFFF'FFFFULL, 0x8000'0000'0000'0000ULL}),
+      S128_64({0x0123'4567'89AB'CDEFULL, 0xFEDC'BA98'7654'3210ULL}),
+  };
+  for (const auto &a : S64_VALS)
+    for (const auto &b : S64_VALS)
+      check_signed_ful_mul(a, b);
+  for (const auto &a : S128_64_VALS) {
+    for (const auto &b : S128_64_VALS)
+      check_signed_ful_mul(a, b);
+    for (const auto &b : S64_VALS)
+      check_signed_ful_mul(a, b);
+  }
+#endif // LIBC_TYPES_HAS_INT64
+
+#ifdef LIBC_TYPES_HAS_INT128
+  // __uint128_t word types (exercises mul2 half-word fallback + 128-bit
+  // sub_with_borrow): symmetric 128 x 128 and asymmetric 256 x 128.
+  using S128_128 = BigInt<128, true, __uint128_t>;
+  using S256_128 = BigInt<256, true, __uint128_t>;
+  constexpr __uint128_t HI_BIT = __uint128_t(1) << 127;
+  static_assert(S128_128(-1).ful_mul(S128_128(1)) == S256_128(-1));
+  static_assert(S128_128(-1).ful_mul(S128_128(-1)) == S256_128(1));
+  static_assert(S128_128::min().ful_mul(S128_128::min()) ==
+                S256_128({0, __uint128_t(1) << 126}));
+  constexpr S128_128 S128_128_VALS[] = {
+      S128_128(0),     S128_128(1),
+      S128_128(-1),    S128_128::min(),
+      S128_128::max(), S128_128({HI_BIT | 0x1234'5678'9ABC'DEF0ULL}),
+  };
+  constexpr S256_128 S256_128_VALS[] = {
+      S256_128(0),
+      S256_128(1),
+      S256_128(-1),
+      S256_128::min(),
+      S256_128::max(),
+      S256_128({~__uint128_t(0), HI_BIT | 0xFEDC'BA98'7654'3210ULL}),
+  };
+  for (const auto &a : S128_128_VALS)
+    for (const auto &b : S128_128_VALS)
+      check_signed_ful_mul(a, b);
+  for (const auto &a : S256_128_VALS)
+    for (const auto &b : S128_128_VALS)
+      check_signed_ful_mul(a, b);
+#endif // LIBC_TYPES_HAS_INT128
+}
+
 } // namespace LIBC_NAMESPACE_DECL

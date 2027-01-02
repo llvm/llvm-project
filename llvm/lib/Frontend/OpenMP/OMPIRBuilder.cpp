@@ -9110,7 +9110,7 @@ void OpenMPIRBuilder::setOutlinedTargetRegionFunctionAttributes(
     // TODO: Determine if DSO local can be set to true.
     OutlinedFn->setDSOLocal(false);
     OutlinedFn->setVisibility(GlobalValue::ProtectedVisibility);
-    if (T.isAMDGCN())
+    if (T.isAMDGPU())
       OutlinedFn->setCallingConv(CallingConv::AMDGPU_KERNEL);
     else if (T.isNVPTX())
       OutlinedFn->setCallingConv(CallingConv::PTX_Kernel);
@@ -12792,7 +12792,7 @@ void OpenMPIRBuilder::createOffloadEntry(Constant *ID, Constant *Addr,
 
   // Add a function attribute for the kernel.
   Fn->addFnAttr("kernel");
-  if (T.isAMDGCN())
+  if (T.isAMDGPU())
     Fn->addFnAttr("uniform-work-group-size");
   Fn->addFnAttr(Attribute::MustProgress);
 }

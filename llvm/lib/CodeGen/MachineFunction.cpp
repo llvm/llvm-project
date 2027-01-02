@@ -1017,9 +1017,6 @@ MachineFunction::CallSiteInfoMap::iterator
 MachineFunction::getCallSiteInfo(const MachineInstr *MI) {
   assert(MI->isCandidateForAdditionalCallInfo() &&
          "Call site info refers only to call (MI) candidates");
-
-  if (!Target.Options.EmitCallSiteInfo && !Target.Options.EmitCallGraphSection)
-    return CallSitesInfo.end();
   return CallSitesInfo.find(MI);
 }
 
@@ -1034,6 +1031,12 @@ static const MachineInstr *getCallInstr(const MachineInstr *MI) {
       return &BMI;
 
   llvm_unreachable("Unexpected bundle without a call site candidate");
+}
+
+bool MachineFunction::needsCallSiteInfo(const CallSiteInfo &CallInfo) const {
+  const TargetOptions &Options = getTarget().Options;
+  return !CallInfo.Callees.empty() || Options.EmitCallSiteInfo ||
+         Options.EmitCallGraphSection;
 }
 
 void MachineFunction::eraseAdditionalCallInfo(const MachineInstr *MI) {
@@ -1096,6 +1099,34 @@ void MachineFunction::moveAdditionalCallInfo(const MachineInstr *Old,
     CalledGlobalsInfo.erase(CGIt);
     CalledGlobalsInfo[New] = std::move(CGInfo);
   }
+}
+
+void MachineFunction::mergeCallSiteInfo(const MachineInstr *MI,
+                                        const MachineInstr *Other) {
+  assert(MI->shouldUpdateAdditionalCallInfo() &&
+         Other->shouldUpdateAdditionalCallInfo() &&
+         "Call info refers only to call (MI) candidates or "
+         "candidates inside bundles");
+
+  CallSiteInfoMap::iterator CSIt = getCallSiteInfo(getCallInstr(MI));
+  if (CSIt == CallSitesInfo.end())
+    return;
+
+  // The callees of the merged call are known only if they are known for both
+  // calls.
+  SmallVectorImpl<Function *> &Callees = CSIt->second.Callees;
+  CallSiteInfoMap::iterator OtherCSIt = getCallSiteInfo(getCallInstr(Other));
+  if (OtherCSIt == CallSitesInfo.end() || OtherCSIt->second.Callees.empty()) {
+    Callees.clear();
+  } else if (!Callees.empty()) {
+    for (Function *Callee : OtherCSIt->second.Callees) {
+      if (!is_contained(Callees, Callee))
+        Callees.push_back(Callee);
+    }
+  }
+
+  if (!needsCallSiteInfo(CSIt->second))
+    CallSitesInfo.erase(CSIt);
 }
 
 void MachineFunction::setDebugInstrNumberingCount(unsigned Num) {

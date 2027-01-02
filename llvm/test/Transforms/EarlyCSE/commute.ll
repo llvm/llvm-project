@@ -510,6 +510,55 @@ define <2 x double> @select_not_cond_commute_vec(<2 x i1> %cond, <2 x double> %t
   ret <2 x double> %r
 }
 
+define <2 x i32> @select_not_cond_poison_vec(<2 x i1> %cond, <2 x i32> %t, <2 x i32> %f) {
+; CHECK-LABEL: @select_not_cond_poison_vec(
+; CHECK-NEXT:    [[NOT:%.*]] = xor <2 x i1> [[COND:%.*]], <i1 true, i1 poison>
+; CHECK-NEXT:    [[M1:%.*]] = select <2 x i1> [[NOT]], <2 x i32> [[F:%.*]], <2 x i32> [[T:%.*]]
+; CHECK-NEXT:    call void @use.v2i32(<2 x i32> [[M1]])
+; CHECK-NEXT:    [[M2:%.*]] = select <2 x i1> [[COND]], <2 x i32> [[T]], <2 x i32> [[F]]
+; CHECK-NEXT:    ret <2 x i32> [[M2]]
+;
+  %not = xor <2 x i1> %cond, <i1 -1, i1 poison>
+  %m1 = select <2 x i1> %not, <2 x i32> %f, <2 x i32> %t
+  call void @use.v2i32(<2 x i32> %m1)
+  %m2 = select <2 x i1> %cond, <2 x i32> %t, <2 x i32> %f
+  ret <2 x i32> %m2
+}
+
+define <2 x i32> @select_not_cond_poison_vec_commute(<2 x i1> %cond, <2 x i32> %t, <2 x i32> %f) {
+; CHECK-LABEL: @select_not_cond_poison_vec_commute(
+; CHECK-NEXT:    [[M1:%.*]] = select <2 x i1> [[COND:%.*]], <2 x i32> [[T:%.*]], <2 x i32> [[F:%.*]]
+; CHECK-NEXT:    call void @use.v2i32(<2 x i32> [[M1]])
+; CHECK-NEXT:    [[NOT:%.*]] = xor <2 x i1> [[COND]], <i1 true, i1 poison>
+; CHECK-NEXT:    [[M2:%.*]] = select <2 x i1> [[NOT]], <2 x i32> [[F]], <2 x i32> [[T]]
+; CHECK-NEXT:    ret <2 x i32> [[M2]]
+;
+  %m1 = select <2 x i1> %cond, <2 x i32> %t, <2 x i32> %f
+  call void @use.v2i32(<2 x i32> %m1)
+  %not = xor <2 x i1> %cond, <i1 -1, i1 poison>
+  %m2 = select <2 x i1> %not, <2 x i32> %f, <2 x i32> %t
+  ret <2 x i32> %m2
+}
+
+define <2 x i32> @select_not_invert_pred_cond_poison_vec(<2 x i8> %x, <2 x i8> %y, <2 x i32> %t, <2 x i32> %f) {
+; CHECK-LABEL: @select_not_invert_pred_cond_poison_vec(
+; CHECK-NEXT:    [[INVCOND:%.*]] = icmp ule <2 x i8> [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[NOT:%.*]] = xor <2 x i1> [[INVCOND]], <i1 true, i1 poison>
+; CHECK-NEXT:    [[M1:%.*]] = select <2 x i1> [[NOT]], <2 x i32> [[T:%.*]], <2 x i32> [[F:%.*]]
+; CHECK-NEXT:    call void @use.v2i32(<2 x i32> [[M1]])
+; CHECK-NEXT:    [[COND:%.*]] = icmp ugt <2 x i8> [[X]], [[Y]]
+; CHECK-NEXT:    [[M2:%.*]] = select <2 x i1> [[COND]], <2 x i32> [[T]], <2 x i32> [[F]]
+; CHECK-NEXT:    ret <2 x i32> [[M2]]
+;
+  %invcond = icmp ule <2 x i8> %x, %y
+  %not = xor <2 x i1> %invcond, <i1 -1, i1 poison>
+  %m1 = select <2 x i1> %not, <2 x i32> %t, <2 x i32> %f
+  call void @use.v2i32(<2 x i32> %m1)
+  %cond = icmp ugt <2 x i8> %x, %y
+  %m2 = select <2 x i1> %cond, <2 x i32> %t, <2 x i32> %f
+  ret <2 x i32> %m2
+}
+
 ; Negative test - select ops must be commuted.
 
 define i32 @select_not_cond_wrong_select_ops(i1 %cond, i32 %t, i32 %f) {
@@ -1308,6 +1357,7 @@ define <2 x double> @fmuladd_fail2(<2 x double> %a, <2 x double> %b, <2 x double
 }
 
 declare void @use(i32)
+declare void @use.v2i32(<2 x i32>)
 declare float @llvm.maxnum.f32(float, float)
 declare <2 x float> @llvm.minnum.v2f32(<2 x float>, <2 x float>)
 declare <2 x double> @llvm.maximum.v2f64(<2 x double>, <2 x double>)

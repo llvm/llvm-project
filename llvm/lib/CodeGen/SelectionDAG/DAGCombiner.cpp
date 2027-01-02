@@ -116,6 +116,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
   class DAGCombiner {
     SelectionDAG &DAG;
+    DebugCounters &DebugCounterInstance;
     const TargetLowering &TLI;
     const SelectionDAGTargetInfo *STI;
     CombineLevel Level = BeforeLegalizeTypes;
@@ -210,7 +211,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
   public:
     DAGCombiner(SelectionDAG &D, BatchAAResults *BatchAA, CodeGenOptLevel OL)
-        : DAG(D), TLI(D.getTargetLoweringInfo()),
+        : DAG(D), DebugCounterInstance(D.getContext()->getDebugCounters()),
+          TLI(D.getTargetLoweringInfo()),
           STI(D.getSubtarget().getSelectionDAGInfo()), OptLevel(OL),
           BatchAA(BatchAA) {
       ForCodeSize = DAG.shouldOptForSize();
@@ -2137,7 +2139,7 @@ SDValue DAGCombiner::visit(SDNode *N) {
 }
 
 SDValue DAGCombiner::combine(SDNode *N) {
-  if (!DebugCounter::shouldExecute(DAGCombineCounter))
+  if (!DebugCounterInstance.shouldExecute(DAGCombineCounter))
     return SDValue();
 
   SDValue RV;
@@ -2944,41 +2946,6 @@ SDValue DAGCombiner::visitADDLike(SDNode *N) {
   EVT VT = N0.getValueType();
   SDLoc DL(N);
 
-  // fold (add x, undef) -> undef
-  if (N0.isUndef())
-    return N0;
-  if (N1.isUndef())
-    return N1;
-
-  // fold (add c1, c2) -> c1+c2
-  // only forward flags if operation was originally an add
-  if (SDValue C = DAG.FoldConstantArithmetic(
-          ISD::ADD, DL, VT, {N0, N1},
-          N->getOpcode() == ISD::ADD ? N->getFlags() : SDNodeFlags()))
-    return C;
-
-  // canonicalize constant to RHS
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::ADD, DL, VT, N1, N0);
-
-  if (areBitwiseNotOfEachother(N0, N1))
-    return DAG.getConstant(APInt::getAllOnes(VT.getScalarSizeInBits()), DL, VT);
-
-  // fold vector ops
-  if (VT.isVector()) {
-    if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
-      return FoldedVOp;
-
-    // fold (add x, 0) -> x, vector edition
-    if (ISD::isConstantSplatVectorAllZeros(N1))
-      return N0;
-  }
-
-  // fold (add x, 0) -> x
-  if (isNullConstant(N1))
-    return N0;
-
   if (N0.getOpcode() == ISD::SUB) {
     SDValue N00 = N0.getOperand(0);
     SDValue N01 = N0.getOperand(1);
@@ -3301,6 +3268,39 @@ SDValue DAGCombiner::visitADD(SDNode *N) {
   SDValue N1 = N->getOperand(1);
   EVT VT = N0.getValueType();
   SDLoc DL(N);
+
+  // fold (add x, undef) -> undef
+  if (N0.isUndef())
+    return N0;
+  if (N1.isUndef())
+    return N1;
+
+  // fold (add c1, c2) -> c1+c2
+  if (SDValue C =
+          DAG.FoldConstantArithmetic(ISD::ADD, DL, VT, {N0, N1}, N->getFlags()))
+    return C;
+
+  // canonicalize constant to RHS
+  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
+      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
+    return DAG.getNode(ISD::ADD, DL, VT, N1, N0, N->getFlags());
+
+  if (areBitwiseNotOfEachother(N0, N1))
+    return DAG.getAllOnesConstant(DL, VT);
+
+  // fold vector ops
+  if (VT.isVector()) {
+    if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
+      return FoldedVOp;
+
+    // fold (add x, 0) -> x, vector edition
+    if (ISD::isConstantSplatVectorAllZeros(N1))
+      return N0;
+  }
+
+  // fold (add x, 0) -> x
+  if (isNullConstant(N1))
+    return N0;
 
   if (SDValue Combined = visitADDLike(N))
     return Combined;
@@ -5756,6 +5756,15 @@ SDValue DAGCombiner::visitREM(SDNode *N) {
   return SDValue();
 }
 
+// True if we should try widening instead of keeping LOHI (unavailable, or
+// constant operand).
+static bool shouldWidenMulLoHi(const TargetLowering &TLI, EVT VT,
+                               unsigned LoHiOpc, SDValue N0, SDValue N1) {
+  return (!TLI.isOperationLegalOrCustom(LoHiOpc, VT) ||
+          isa<ConstantSDNode>(N0) || isa<ConstantSDNode>(N1)) &&
+         VT.isSimple() && !VT.isVector();
+}
+
 SDValue DAGCombiner::visitMULHS(SDNode *N) {
   SDValue N0 = N->getOperand(0);
   SDValue N1 = N->getOperand(1);
@@ -5795,10 +5804,30 @@ SDValue DAGCombiner::visitMULHS(SDNode *N) {
   if (N0.isUndef() || N1.isUndef())
     return DAG.getConstant(0, DL, VT);
 
-  // If the type twice as wide is legal, transform the mulhs to a wider multiply
-  // plus a shift.
-  if (!TLI.isOperationLegalOrCustom(ISD::MULHS, VT) && VT.isSimple() &&
-      !VT.isVector()) {
+  // fold (mulhs x, (1 << c)) -> x >> (bitwidth - c)
+  // Only handle the positive cases since the negative
+  // case requires a negation which makes the shift incorrect.
+  if (isConstantOrConstantVector(N1, /*NoOpaques=*/true) &&
+      (!LegalOperations || hasOperation(ISD::SRA, VT)) &&
+      ISD::matchUnaryPredicate(N1, [](ConstantSDNode *Constant) {
+        return Constant->getAPIntValue().isStrictlyPositive();
+      })) {
+    if (SDValue LogBase2 = BuildLogBase2(N1, DL)) {
+      unsigned NumEltBits = VT.getScalarSizeInBits();
+      LogBase2 =
+          DAG.getNode(ISD::UMAX, DL, VT, LogBase2, DAG.getConstant(1, DL, VT));
+      SDValue SRAAmt = DAG.getNode(
+          ISD::SUB, DL, VT, DAG.getConstant(NumEltBits, DL, VT), LogBase2);
+      EVT ShiftVT = getShiftAmountTy(N0.getValueType());
+      SDValue Trunc = DAG.getZExtOrTrunc(SRAAmt, DL, ShiftVT);
+      return DAG.getNode(ISD::SRA, DL, VT, N0, Trunc);
+    }
+  }
+
+  // If the type twice as wide is legal, transform the mulhs to a wider
+  // multiply plus a shift.
+  if (!TLI.isOperationLegalOrCustom(ISD::MULHS, VT) &&
+      shouldWidenMulLoHi(TLI, VT, ISD::SMUL_LOHI, N0, N1)) {
     MVT Simple = VT.getSimpleVT();
     unsigned SimpleSize = Simple.getSizeInBits();
     EVT NewVT = EVT::getIntegerVT(*DAG.getContext(), SimpleSize*2);
@@ -5868,10 +5897,10 @@ SDValue DAGCombiner::visitMULHU(SDNode *N) {
     }
   }
 
-  // If the type twice as wide is legal, transform the mulhu to a wider multiply
-  // plus a shift.
-  if (!TLI.isOperationLegalOrCustom(ISD::MULHU, VT) && VT.isSimple() &&
-      !VT.isVector()) {
+  // If the type twice as wide is legal, transform the mulhu to a wider
+  // multiply plus a shift.
+  if (!TLI.isOperationLegalOrCustom(ISD::MULHU, VT) &&
+      shouldWidenMulLoHi(TLI, VT, ISD::UMUL_LOHI, N0, N1)) {
     MVT Simple = VT.getSimpleVT();
     unsigned SimpleSize = Simple.getSizeInBits();
     EVT NewVT = EVT::getIntegerVT(*DAG.getContext(), SimpleSize*2);
@@ -6206,9 +6235,9 @@ SDValue DAGCombiner::visitSMUL_LOHI(SDNode *N) {
       !DAG.isConstantIntBuildVectorOrConstantInt(N1))
     return DAG.getNode(ISD::SMUL_LOHI, DL, N->getVTList(), N1, N0);
 
-  // If the type is twice as wide is legal, transform the mulhu to a wider
-  // multiply plus a shift.
-  if (VT.isSimple() && !VT.isVector()) {
+  // If the type twice as wide is legal, transform to a wider multiply plus a
+  // shift.
+  if (shouldWidenMulLoHi(TLI, VT, ISD::SMUL_LOHI, N0, N1)) {
     MVT Simple = VT.getSimpleVT();
     unsigned SimpleSize = Simple.getSizeInBits();
     EVT NewVT = EVT::getIntegerVT(*DAG.getContext(), SimpleSize*2);
@@ -6260,9 +6289,9 @@ SDValue DAGCombiner::visitUMUL_LOHI(SDNode *N) {
     return CombineTo(N, N0, Zero);
   }
 
-  // If the type is twice as wide is legal, transform the mulhu to a wider
-  // multiply plus a shift.
-  if (VT.isSimple() && !VT.isVector()) {
+  // If the type twice as wide is legal, transform to a wider multiply plus a
+  // shift.
+  if (shouldWidenMulLoHi(TLI, VT, ISD::UMUL_LOHI, N0, N1)) {
     MVT Simple = VT.getSimpleVT();
     unsigned SimpleSize = Simple.getSizeInBits();
     EVT NewVT = EVT::getIntegerVT(*DAG.getContext(), SimpleSize*2);
@@ -7391,7 +7420,7 @@ static SDValue foldAndOrOfSETCC(SDNode *LogicOp, SelectionDAG &DAG) {
   return SDValue();
 }
 
-// Combine `(select c, (X & 1), 0)` -> `(and (zext c), X)`.
+// Combine `(select c, (X & 1), 0)` -> `(and (zext c), (freeze X))`.
 // We canonicalize to the `select` form in the middle end, but the `and` form
 // gets better codegen and all tested targets (arm, x86, riscv)
 static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
@@ -7415,7 +7444,9 @@ static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
 
   SDValue CondMask =
       OpVT == CondVT ? Cond : DAG.getBoolExtOrTrunc(Cond, DL, OpVT, CondVT);
-  return DAG.getNode(ISD::AND, DL, OpVT, CondMask, T.getOperand(0));
+  return DAG.getNode(
+      ISD::AND, DL, OpVT, CondMask,
+      DAG.getFreeze(T.getOperand(0), UndefPoisonKind::PoisonOnly));
 }
 
 /// The mask that the single-bit-test select fold ANDs with the selected value:
@@ -14438,7 +14469,10 @@ SDValue DAGCombiner::visitVECTOR_COMPRESS(SDNode *N) {
       if (MaskI.isUndef())
         continue;
 
-      if (TLI.isConstTrueVal(MaskI)) {
+      // Mask lanes are logically i1, but a legalized BUILD_VECTOR can hold
+      // wider operands (e.g. i8 -1) where TLI.isConstTrueVal checks scalar
+      // boolean contents. Test bit 0 directly.
+      if (MaskI->getAsAPIntVal()[0]) {
         SDValue VecI = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, ScalarVT, Vec,
                                    DAG.getVectorIdxConstant(I, DL));
         Ops.push_back(VecI);
@@ -32006,8 +32040,8 @@ SDValue DAGCombiner::foldSelectCCToShiftAnd(const SDLoc &DL, SDValue N0,
                                             ISD::CondCode CC) {
   // If this is a select where the false operand is zero and the compare is a
   // check of the sign bit, see if we can perform the "gzip trick":
-  // select_cc setlt X, 0, A, 0 -> and (sra X, size(X)-1), A
-  // select_cc setgt X, 0, A, 0 -> and (not (sra X, size(X)-1)), A
+  // select_cc setlt X, 0, A, 0 -> and (sra X, size(X)-1), (freeze A)
+  // select_cc setgt X, 0, A, 0 -> and (not (sra X, size(X)-1)), (freeze A)
   EVT XType = N0.getValueType();
   EVT AType = N2.getValueType();
   if (!isNullConstant(N3) || !XType.bitsGE(AType))
@@ -32068,6 +32102,9 @@ SDValue DAGCombiner::foldSelectCCToShiftAnd(const SDLoc &DL, SDValue N0,
   if (CC == ISD::SETGT)
     Shift = DAG.getNOT(DL, Shift, AType);
 
+  // If the select picks the 0, it doesn't depend on A, but the AND does.
+  if (N0 != N2)
+    N2 = DAG.getFreeze(N2, UndefPoisonKind::PoisonOnly);
   return DAG.getNode(ISD::AND, DL, AType, Shift, N2);
 }
 
@@ -32256,7 +32293,8 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
   if (SDValue V = foldSelectCCToShiftAnd(DL, N0, N1, N2, N3, CC))
     return V;
 
-  // fold (select_cc seteq (and x, y), 0, 0, A) -> (and (sra (shl x)) A)
+  // fold (select_cc seteq (and x, y), 0, 0, A)
+  //   -> (and (sra (shl x)) (freeze A))
   // where y is has a single bit set.
   // A plaintext description would be, we can turn the SELECT_CC into an AND
   // when the condition can be materialized as an all-ones register.  Any
@@ -32269,7 +32307,8 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
     if (ConstAndRHS && ConstAndRHS->getAPIntValue().isPowerOf2()) {
       unsigned BitIdx = ConstAndRHS->getAPIntValue().logBase2();
       if (SDValue Mask = getSingleBitTestMask(DAG, SDLoc(N0), AndLHS, BitIdx))
-        return DAG.getNode(ISD::AND, DL, VT, Mask, N3);
+        return DAG.getNode(ISD::AND, DL, VT, Mask,
+                           DAG.getFreeze(N3, UndefPoisonKind::PoisonOnly));
     }
   }
 

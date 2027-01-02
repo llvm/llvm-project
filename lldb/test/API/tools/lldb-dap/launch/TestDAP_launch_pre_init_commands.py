@@ -17,8 +17,6 @@ class TestDAP_launch_pre_init_commands(DAPTestCaseBase):
     init files can override them.
     """
 
-    USE_DEFAULT_DEBUG_ADAPTER = False
-
     def setUp(self):
         super().setUp()
         self.temp_dir = tempfile.TemporaryDirectory()

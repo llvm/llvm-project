@@ -1749,6 +1749,11 @@ def FeatureWaitsBeforeSystemScopeStores : SubtargetFeature<
   "Target requires waits for loads and atomics before system scope stores"
 >;
 
+defm INVWBL2WaitCntRequirement : AMDGPUSubtargetFeature<"global-inv-wb-waitcnts",
+  "Requires waitcnts after GLOBAL_INV and before GLOBAL_WB",
+  /*GenPredicate=*/0, /*GenAssemblerPredicate=*/0, [], InlineIgnore
+>;
+
 defm UnusableSAddPCI64 : AMDGPUSubtargetFeature<"unusable-s-add-pc-i64",
   "s_add_pc_i64 instruction is unusable by codegen",
   GenPredicate=false
@@ -2608,6 +2613,7 @@ def FeatureISAVersion12_50_Common : FeatureSet<
   [FeatureGFX12,
    FeatureAsyncBarrierArriveReplayBug,
    FeatureGFX1250Insts,
+   FeatureINVWBL2WaitCntRequirement,
    FeatureBackOffBarrier,
    FeatureRequiresAlignedVGPRs,
    FeatureCuMode,
@@ -2877,6 +2883,7 @@ def FeatureISAVersion12_60 : FeatureSet<
 def FeatureISAVersion13 : FeatureSet<
   [FeatureGFX13,
    FeatureGFX1250Insts,
+   FeatureINVWBL2WaitCntRequirement,
    FeatureWaveMatchInsts,
    FeatureExclusiveScanInsts,
    FeatureAddressableLocalMemorySize196608,

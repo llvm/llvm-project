@@ -1,5 +1,5 @@
 // RUN: llvm-tblgen -gen-insn-directive-match-table %p/../../lib/Target/SystemZ/SystemZ.td \
-// RUN:   -I %p/../../lib/Target/SystemZ -I %p/../../include | FileCheck %s
+// RUN:   -I %p/../../lib/Target/SystemZ -I %llvm_include | FileCheck %s
 
 // Verify that the SystemZ .insn directive match table is generated correctly.
 // Checks cover:

@@ -17,3 +17,44 @@ body:             |
     %2:_(i64) = G_PTRTOINT %1
     $x1 = COPY %2
 ...
+---
+name:            test_constant_fold
+body:             |
+  bb.1:
+    ; CHECK-LABEL: name: test_constant_fold
+    ; CHECK: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
+    ; CHECK-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<2 x i64>) = G_BUILD_VECTOR [[C]](i64), [[C]](i64)
+    ; CHECK-NEXT: $q0 = COPY [[BUILD_VECTOR]](<2 x i64>)
+    ; CHECK-NEXT: RET_ReallyLR implicit $q0
+    %0:_(p0) = G_CONSTANT i64 0
+    %1:_(<2 x p0>) = G_BUILD_VECTOR %0, %0
+    %2:_(<2 x i64>) = G_PTRTOINT %1
+    $q0 = COPY %2(<2 x i64>)
+    RET_ReallyLR implicit $q0
+...
+---
+name:            test_constant_fold_trunc
+body:             |
+  bb.1:
+    ; CHECK-LABEL: name: test_constant_fold_trunc
+    ; CHECK: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; CHECK-NEXT: $w0 = COPY [[C]](i32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:_(p0) = G_CONSTANT i64 4294967297
+    %1:_(i32) = G_PTRTOINT %0
+    $w0 = COPY %1
+    RET_ReallyLR implicit $w0
+...
+---
+name:            test_constant_fold_zext
+body:             |
+  bb.1:
+    ; CHECK-LABEL: name: test_constant_fold_zext
+    ; CHECK: [[C:%[0-9]+]]:_(i128) = G_CONSTANT i128 18446744073709551615
+    ; CHECK-NEXT: $q0 = COPY [[C]](i128)
+    ; CHECK-NEXT: RET_ReallyLR implicit $q0
+    %0:_(p0) = G_CONSTANT i64 -1
+    %1:_(i128) = G_PTRTOINT %0
+    $q0 = COPY %1
+    RET_ReallyLR implicit $q0
+...

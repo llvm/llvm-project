@@ -57,6 +57,10 @@ defm : BoolField<"mips-load-target-from-got", "true",
 defm : ValueField<"mips32-function-mask", "StringRef", "",
   "Force function to be mips32">;
 
+// MipsPostLegalizerCombiner.cpp
+defm : OptionalValueField<"mipspostlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in MipsPostLegalizerCombiner pass">;
+
 // MipsSEISelLowering.cpp
 defm : BoolField<"mno-ldc1-sdc1", "false",
   "Expand double precision loads and stores to their single precision counterparts">;

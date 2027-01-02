@@ -172,7 +172,9 @@ std::string CompileFortran(
   if (!parsing.messages().empty() &&
       (driver.warningsAreErrors || parsing.messages().AnyFatalError())) {
     llvm::errs() << driver.prefix << "could not scan " << path << '\n';
-    parsing.messages().Emit(llvm::errs(), parsing.allCooked());
+    parsing.messages().Emit(llvm::errs(), parsing.allCooked(),
+        /*echoSourceLines=*/true, /*hintFlagPtr=*/nullptr,
+        /*maxErrorsToEmit=*/0, driver.warningsAreErrors);
     exitStatus = EXIT_FAILURE;
     return {};
   }
@@ -201,7 +203,9 @@ std::string CompileFortran(
   }
 
   parsing.ClearLog();
-  parsing.messages().Emit(llvm::errs(), parsing.allCooked());
+  parsing.messages().Emit(llvm::errs(), parsing.allCooked(),
+      /*echoSourceLines=*/true, /*hintFlagPtr=*/nullptr,
+      /*maxErrorsToEmit=*/0, driver.warningsAreErrors);
   if (!parsing.consumedWholeFile()) {
     parsing.EmitMessage(llvm::errs(), parsing.finalRestingPlace(),
         "parser FAIL (final position)", "error: ", llvm::raw_ostream::RED);

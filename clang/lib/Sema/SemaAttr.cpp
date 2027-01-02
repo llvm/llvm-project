@@ -1687,6 +1687,17 @@ void Sema::ActOnPragmaFPExceptions(SourceLocation Loc,
   setExceptionMode(Loc, FPE);
 }
 
+void Sema::ActOnPragmaFPAccuracy(SourceLocation Loc, unsigned Accuracy) {
+  FPOptionsOverride NewFPFeatures = CurFPFeatureOverrides();
+  if (Accuracy == FPOptions::FPAccuracyUnspecified)
+    NewFPFeatures.clearFPAccuracyOverride();
+  else
+    NewFPFeatures.setFPAccuracyOverride(Accuracy);
+
+  FpPragmaStack.Act(Loc, PSK_Set, StringRef(), NewFPFeatures);
+  CurFPFeatures = NewFPFeatures.applyOverrides(getLangOpts());
+}
+
 void Sema::PushNamespaceVisibilityAttr(const VisibilityAttr *Attr,
                                        SourceLocation Loc) {
   // Visibility calculations will consider the namespace's visibility.

@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/Sink.h"
+#include "ScalarOptions.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/CFG.h"
@@ -32,11 +33,6 @@ using namespace llvm;
 
 STATISTIC(NumSunk, "Number of instructions sunk");
 STATISTIC(NumSinkIter, "Number of sinking iterations");
-
-static cl::opt<unsigned> SinkMaxUsesToScan(
-    "sink-max-uses-to-scan", cl::init(32), cl::Hidden,
-    cl::desc("Maximum number of uses of an operand to scan when checking "
-             "whether sinking into a postdominator extends its live range"));
 
 static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
                          SmallPtrSetImpl<Instruction *> &Stores) {
@@ -118,7 +114,8 @@ static bool isLiveInto(Value *Op, Instruction *Inst, BasicBlock *Dest,
   BasicBlock *DefBlock = nullptr;
   if (auto *I = dyn_cast<Instruction>(Op))
     DefBlock = I->getParent();
-  if (Op->hasNUsesOrMore(SinkMaxUsesToScan + 1))
+  const ScalarOptions &CLOpts = getScalarOptions(Inst->getContext());
+  if (Op->hasNUsesOrMore(CLOpts.sink_max_uses_to_scan + 1))
     return true;
   SmallPtrSet<const BasicBlock *, 8> UseBlocks;
   for (Use &U : Op->uses()) {

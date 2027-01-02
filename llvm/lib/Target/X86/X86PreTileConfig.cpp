@@ -30,6 +30,7 @@
 #include "X86Subtarget.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallSet.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
@@ -229,6 +230,10 @@ public:
     AU.setPreservesAll();
     AU.addRequired<MachineLoopInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   /// Perform ldtilecfg instructions inserting.
@@ -487,6 +492,7 @@ bool X86PreTileConfigLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86PreTileConfigPass::run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86PreTileConfigImpl Impl(
       [&MFAM, &MF]() { return &MFAM.getResult<MachineLoopAnalysis>(MF); });
   return Impl.runOnMachineFunction(MF)

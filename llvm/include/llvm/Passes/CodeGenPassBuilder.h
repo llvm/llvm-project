@@ -26,6 +26,7 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Target/CGPassBuilderOption.h"
 #include "llvm/Target/TargetMachine.h"
+#include "llvm/Transforms/Scalar/LoopPassManager.h"
 #include <cassert>
 #include <utility>
 
@@ -107,6 +108,12 @@ protected:
       std::declval<MachineFunctionAnalysisManager &>()));
 
   template <typename PassT>
+  using is_loop_pass_t = decltype(std::declval<PassT &>().run(
+      std::declval<Loop &>(), std::declval<LoopAnalysisManager &>(),
+      std::declval<LoopStandardAnalysisResults &>(),
+      std::declval<LPMUpdater &>()));
+
+  template <typename PassT>
   void addFunctionPass(PassT &&Pass, PassManagerWrapper &PMW,
                        bool Force = false, StringRef Name = PassT::name()) {
     static_assert(is_detected<is_function_pass_t, PassT>::value &&
@@ -141,6 +148,16 @@ protected:
     PMW.MFPM.addPass(std::forward<PassT>(Pass));
     for (auto &C : AfterCallbacks)
       C(Name, PMW.MFPM);
+  }
+
+  template <typename PassT>
+  void addLoopPass(PassT &&Pass, LoopPassManager &LPM, bool Force = false,
+                   StringRef Name = PassT::name()) {
+    static_assert(is_detected<is_loop_pass_t, PassT>::value &&
+                  "Only loop passes are supported.");
+    if (!Force && !runBeforeAdding(Name))
+      return;
+    LPM.addPass(std::forward<PassT>(Pass));
   }
 
   void flushFPMsToMPM(PassManagerWrapper &PMW,

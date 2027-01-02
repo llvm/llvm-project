@@ -322,7 +322,8 @@ bool InstructionSelectImpl::selectMachineFunction(MachineFunction &MF) {
   }
 #endif
 
-  if (!DebugCounter::shouldExecute(GlobalISelCounter)) {
+  if (!MF.getFunction().getContext().getDebugCounters().shouldExecute(
+          GlobalISelCounter)) {
     dbgs() << "Falling back for function " << MF.getName() << "\n";
     MF.getProperties().setFailedISel();
     return false;

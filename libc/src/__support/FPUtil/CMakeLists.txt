@@ -2,6 +2,7 @@ add_header_library(
   fenv_impl
   HDRS
     FEnvImpl.h
+    FEnvInternalImpl.h
   DEPENDS
     libc.hdr.types.fenv_t
     libc.hdr.fenv_macros
@@ -11,6 +12,10 @@ add_header_library(
     libc.src.__support.CPP.type_traits
     libc.src.__support.libc_errno
     libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.architectures
+    libc.src.__support.macros.properties.compiler
     libc.src.__support.macros.properties.cpu_features
     libc.src.string.memory_utils.inline_memcpy
 )
@@ -121,6 +126,8 @@ add_header_library(
     .rounding_mode
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
+    libc.src.__support.CPP.bit
     libc.src.__support.CPP.optional
     libc.src.__support.CPP.type_traits
     libc.src.__support.macros.attributes
@@ -203,16 +210,15 @@ add_header_library(
   HDRS
     double_double.h
   DEPENDS
-    libc.src.__support.CPP.bit
+    .fp_bits
+    .fp_bitwise
+    .multiply_add
     libc.src.__support.CPP.type_traits
-    libc.src.__support.number_pair
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
-    .fp_bits
-    .fp_bitwise
-    .multiply_add
+    libc.src.__support.number_pair
 )
 
 add_header_library(

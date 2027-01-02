@@ -9,36 +9,36 @@
  */
 
 constexpr int i = 0234;  // c2y-warning {{octal literals without a '0o' prefix are deprecated}}
-constexpr int j = 0o234; /* ext-warning {{octal integer literals are a C2y extension}}
-                            cpp-warning {{octal integer literals are a Clang extension}}
-                            compat-warning {{octal integer literals are incompatible with standards before C2y}}
+constexpr int j = 0o234; /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                            cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                            compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                           */
 
 static_assert(i == 156);
 static_assert(j == 156);
 
 // Show that 0O is the same as Oo (tested above)
-static_assert(0O1234 == 0o1234);  /* ext-warning 2 {{octal integer literals are a C2y extension}}
-                                     cpp-warning 2 {{octal integer literals are a Clang extension}}
-                                     compat-warning 2 {{octal integer literals are incompatible with standards before C2y}}
+static_assert(0O1234 == 0o1234);  /* ext-warning 2 {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                     cpp-warning 2 {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                     compat-warning 2 {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                                    */
 
 // Show that you can use them with the usual integer literal suffixes.
-static_assert(0o234ull == 156);  /* ext-warning {{octal integer literals are a C2y extension}}
-                                    cpp-warning {{octal integer literals are a Clang extension}}
-                                    compat-warning {{octal integer literals are incompatible with standards before C2y}}
+static_assert(0o234ull == 156);  /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                    cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                    compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                                   */
 
 // And it's still a valid null pointer constant.
-static const void *ptr = 0o0;  /* ext-warning {{octal integer literals are a C2y extension}}
-                                  cpp-warning {{octal integer literals are a Clang extension}}
-                                  compat-warning {{octal integer literals are incompatible with standards before C2y}}
+static const void *ptr = 0o0;  /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                  cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                  compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                                 */
 
 // Demonstrate that it works fine in the preprocessor.
-#if 0o123 != 0x53   /* ext-warning {{octal integer literals are a C2y extension}}
-                       cpp-warning {{octal integer literals are a Clang extension}}
-                       compat-warning {{octal integer literals are incompatible with standards before C2y}}
+#if 0o123 != 0x53   /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                       cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                       compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                      */
 #error "oh no, math stopped working!"
 #endif
@@ -57,14 +57,14 @@ unsigned long long k6 = 0ull;
 
 // Make sure there are no surprises with auto and type deduction. Promotion
 // turns this into an 'int', and 'constexpr' implies 'const'.
-constexpr auto l = 0o1234567; /* ext-warning {{octal integer literals are a C2y extension}}
-                                 cpp-warning {{octal integer literals are a Clang extension}}
-                                 compat-warning {{octal integer literals are incompatible with standards before C2y}}
+constexpr auto l = 0o1234567; /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                 cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                 compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                               */
 static_assert(l == 0x53977);
 static_assert(__extension__ _Generic(typeof(0o1), typeof(01) : 1, default : 0)); /* c2y-warning {{octal literals without a '0o' prefix are deprecated}}
                                                                                     compat-warning {{passing a type argument as the first operand to '_Generic' is incompatible with C standards before C2y}}
-                                                                                    compat-warning {{octal integer literals are incompatible with standards before C2y}}
+                                                                                    compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                                                                                   */
 static_assert(__extension__ _Generic(typeof(l), const int : 1, default : 0)); // compat-warning {{passing a type argument as the first operand to '_Generic' is incompatible with C standards before C2y}}
 
@@ -73,18 +73,18 @@ int m = 0o; /* expected-error {{invalid suffix 'o' on integer constant}}
              */
 
 // Ensure negation works as expected.
-static_assert(-0o1234 == -668); /* ext-warning {{octal integer literals are a C2y extension}}
-                                   cpp-warning {{octal integer literals are a Clang extension}}
-                                   compat-warning {{octal integer literals are incompatible with standards before C2y}}
+static_assert(-0o1234 == -668); /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                   cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                   compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                                  */
 
 // FIXME: it would be better to not diagnose the compat and ext warnings when
 // the octal literal is invalid.
 // We expect diagnostics for non-octal digits.
 int n = 0o18; /* expected-error {{invalid digit '8' in octal constant}}
-                 compat-warning {{octal integer literals are incompatible with standards before C2y}}
-                 ext-warning {{octal integer literals are a C2y extension}}
-                 cpp-warning {{octal integer literals are a Clang extension}}
+                 compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
+                 ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                 cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
                */
 int o1 = 0o8; /* expected-error {{invalid suffix 'o8' on integer constant}}
                */
@@ -96,24 +96,24 @@ int o2 = 0xG; /* expected-error {{invalid suffix 'xG' on integer constant}}
 
 // Show that floating-point suffixes on octal literals are rejected.
 auto f1 = 0o0.;  /* expected-error {{invalid suffix '.' on integer constant}}
-                    compat-warning {{octal integer literals are incompatible with standards before C2y}}
-                    ext-warning {{octal integer literals are a C2y extension}}
-                    cpp-warning {{octal integer literals are a Clang extension}}
+                    compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
+                    ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                    cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
                 */
 auto f2 = 0o0.1; /* expected-error {{invalid suffix '.1' on integer constant}}
-                    compat-warning {{octal integer literals are incompatible with standards before C2y}}
-                    ext-warning {{octal integer literals are a C2y extension}}
-                    cpp-warning {{octal integer literals are a Clang extension}}
+                    compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
+                    ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                    cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
                 */
 auto f3 = 0o0e1; /* expected-error {{invalid suffix 'e1' on integer constant}}
-                    compat-warning {{octal integer literals are incompatible with standards before C2y}}
-                    ext-warning {{octal integer literals are a C2y extension}}
-                    cpp-warning {{octal integer literals are a Clang extension}}
+                    compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
+                    ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                    cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
                  */
 auto f4 = 0o0E1; /* expected-error {{invalid suffix 'E1' on integer constant}}
-                    compat-warning {{octal integer literals are incompatible with standards before C2y}}
-                    ext-warning {{octal integer literals are a C2y extension}}
-                    cpp-warning {{octal integer literals are a Clang extension}}
+                    compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
+                    ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                    cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
                  */
 
 // Show that valid floating-point literals with a leading 0 do not produce octal-related warnings.
@@ -126,18 +126,18 @@ auto f11 = 00e1;
 auto f12 = 00E1;
 
 // Ensure digit separators work as expected.
-constexpr int p = 0o0'1'2'3'4'5'6'7; /* compat-warning {{octal integer literals are incompatible with standards before C2y}}
-                                        ext-warning {{octal integer literals are a C2y extension}}
-                                        cpp-warning {{octal integer literals are a Clang extension}}
+constexpr int p = 0o0'1'2'3'4'5'6'7; /* compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
+                                        ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                        cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
                                       */
 static_assert(p == 01234567); // c2y-warning {{octal literals without a '0o' prefix are deprecated}}
 int q = 0o'0'1; /* expected-error {{invalid suffix 'o'0'1' on integer constant}}
                  */
 
 #define M 0o123
-int r = M;  /* compat-warning {{octal integer literals are incompatible with standards before C2y}}
-               ext-warning {{octal integer literals are a C2y extension}}
-               cpp-warning {{octal integer literals are a Clang extension}}
+int r = M;  /* compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
+               ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+               cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
              */
 
 // Also, test delimited escape sequences. Note, this paper added a delimited
@@ -152,16 +152,16 @@ auto a = "\x{12}\o{12}\N{SPARKLES}";   /* compat-warning 2 {{delimited escape se
 #ifdef __cplusplus
 template <unsigned N>
 struct S {
-  static_assert(N == 0o567); /* ext-warning {{octal integer literals are a C2y extension}}
-                                cpp-warning {{octal integer literals are a Clang extension}}
-                                compat-warning {{octal integer literals are incompatible with standards before C2y}}
+  static_assert(N == 0o567); /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                               */
 };
 
 void foo() {
-  S<0o567> s; /* ext-warning {{octal integer literals are a C2y extension}}
-                 cpp-warning {{octal integer literals are a Clang extension}}
-                 compat-warning {{octal integer literals are incompatible with standards before C2y}}
+  S<0o567> s; /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                 cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                 compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                */
 }
 #endif
@@ -191,9 +191,9 @@ void test_macro_behavior(void) {
   int k = SYS_HEADER_MACRO_FN1(12);
 
   // This one diagnoses because the literal is not in the system header.
-  int l = SYS_HEADER_MACRO_FN2(0o02); /* ext-warning {{octal integer literals are a C2y extension}}
-                                         cpp-warning {{octal integer literals are a Clang extension}}
-                                         compat-warning {{octal integer literals are incompatible with standards before C2y}}
+  int l = SYS_HEADER_MACRO_FN2(0o02); /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                         cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                         compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                                        */
 
   // Neither of these diagnose because the actual octal literal tokens are
@@ -202,18 +202,18 @@ void test_macro_behavior(void) {
   int n = USER_FUNCTION_MACRO();
 
   // Diagnose other macro expansions though.
-  int a = USER_HEADER_MACRO_1; /* ext-warning {{octal integer literals are a C2y extension}}
-                                  cpp-warning {{octal integer literals are a Clang extension}}
-                                  compat-warning {{octal integer literals are incompatible with standards before C2y}}
+  int a = USER_HEADER_MACRO_1; /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                  cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                  compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                                 */
   int b = USER_HEADER_MACRO_2; // c2y-warning {{octal literals without a '0o' prefix are deprecated}}
-  int c = USER_HEADER_MACRO_FN1(12); /* ext-warning {{octal integer literals are a C2y extension}}
-                                       cpp-warning {{octal integer literals are a Clang extension}}
-                                       compat-warning {{octal integer literals are incompatible with standards before C2y}}
+  int c = USER_HEADER_MACRO_FN1(12); /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                       cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                       compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                                      */
-  int d = USER_HEADER_MACRO_FN2(0o02); /* ext-warning {{octal integer literals are a C2y extension}}
-                                          cpp-warning {{octal integer literals are a Clang extension}}
-                                          compat-warning {{octal integer literals are incompatible with standards before C2y}}
+  int d = USER_HEADER_MACRO_FN2(0o02); /* ext-warning {{octal integer literals with a '0o' or '0O' prefix are a C2y extension}}
+                                          cpp-warning {{octal integer literals with a '0o' or '0O' prefix are a C++2d extension}}
+                                          compat-warning {{octal integer literals with a '0o' or '0O' prefix are incompatible with standards before C2y}}
                                         */
 }
 

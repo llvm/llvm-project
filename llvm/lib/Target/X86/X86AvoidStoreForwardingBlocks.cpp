@@ -37,6 +37,7 @@
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -44,6 +45,7 @@
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/PseudoSourceValue.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Function.h"
@@ -108,6 +110,10 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
     AU.addRequired<AAResultsWrapperPass>();
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -470,6 +476,15 @@ void X86AvoidSFBImpl::buildCopies(int Size, MachineInstr *LoadInst,
 
 bool X86AvoidSFBImpl::alias(const MachineMemOperand &Op1,
                             const MachineMemOperand &Op2) const {
+  // On X86, stack pointer relative PSVs describe outgoing call argument
+  // slots. A local frame object is disjoint from these slots. Do not extend
+  // this to fixed (incoming) stack objects, which can be reused by tail calls.
+  const auto *Src =
+      dyn_cast_or_null<FixedStackPseudoSourceValue>(Op1.getPseudoValue());
+  const PseudoSourceValue *Dst = Op2.getPseudoValue();
+  if (Src && Dst && Dst->isStack() && Src->getFrameIndex() >= 0)
+    return false;
+
   if (!Op1.getValue() || !Op2.getValue())
     return true;
 
@@ -617,7 +632,6 @@ bool X86AvoidSFBImpl::runOnMachineFunction(MachineFunction &MF) {
     return false;
 
   MRI = &MF.getRegInfo();
-  assert(MRI->isSSA() && "Expected MIR to be in SSA form");
   TII = MF.getSubtarget<X86Subtarget>().getInstrInfo();
   TRI = MF.getSubtarget<X86Subtarget>().getRegisterInfo();
   LLVM_DEBUG(dbgs() << "Start X86AvoidStoreForwardBlocks\n";);
@@ -687,6 +701,7 @@ bool X86AvoidSFBLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86AvoidStoreForwardingBlocksPass::run(MachineFunction &MF,
                                        MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   AliasAnalysis *AA =
       &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
            .getManager()

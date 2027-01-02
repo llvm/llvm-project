@@ -721,9 +721,11 @@ public:
   /// Whether input profile is flow-sensitive.
   bool profileIsFS() const { return ProfileIsFS; }
 
-  virtual std::unique_ptr<ProfileSymbolList> getProfileSymbolList() {
-    return nullptr;
-  };
+  std::unique_ptr<ProfileSymbolList> getProfileSymbolList() {
+    assert(ReadProfileSymbolList &&
+           "Cannot get profile symbol list when reading it is disabled");
+    return std::move(ProfSymList);
+  }
 
   /// It includes all the names that have samples either in outline instance
   /// or inline instance.
@@ -759,6 +761,9 @@ public:
 
   /// Don't read profile without context if the flag is set.
   void setSkipFlatProf(bool Skip) { SkipFlatProf = Skip; }
+
+  /// Control whether to read the profile symbol list section in ExtBinary mode.
+  void setReadProfileSymbolList(bool Read) { ReadProfileSymbolList = Read; }
 
   /// Return whether any name in the profile contains ".__uniq." suffix.
   virtual bool hasUniqSuffix() { return false; }
@@ -882,6 +887,11 @@ protected:
   /// If SkipFlatProf is true, skip functions marked with !Flat in text mode or
   /// sections with SecFlagFlat flag in ExtBinary mode.
   bool SkipFlatProf = false;
+
+  /// If true, read SecProfileSymbolList in ExtBinary mode.
+  bool ReadProfileSymbolList = true;
+
+  std::unique_ptr<ProfileSymbolList> ProfSymList;
 };
 
 class LLVM_ABI SampleProfileReaderText : public SampleProfileReader {
@@ -1204,8 +1214,6 @@ protected:
   /// FuncOffsetList or the map FuncOffsetTable.
   bool useFuncOffsetList() const;
 
-  std::unique_ptr<ProfileSymbolList> ProfSymList;
-
   /// The table mapping from a function context's MD5 to the offset of its
   /// FunctionSample towards file start.
   /// At most one of FuncOffsetTable and FuncOffsetList is populated.
@@ -1244,10 +1252,6 @@ public:
   /// Collect functions with definitions in Module M. Return true if
   /// the reader has been given a module.
   bool collectFuncsFromModule() override;
-
-  std::unique_ptr<ProfileSymbolList> getProfileSymbolList() override {
-    return std::move(ProfSymList);
-  };
 
 private:
   /// Read the profiles on-demand for the given functions. This is used after

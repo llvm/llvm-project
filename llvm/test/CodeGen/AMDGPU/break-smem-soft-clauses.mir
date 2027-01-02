@@ -269,10 +269,10 @@ body: |
     liveins: $sgpr16, $sgpr10_sgpr11, $sgpr14_sgpr15
     ; GCN-LABEL: name: break_smem_clause_store_load_into_ptr_smrd4
     ; GCN: S_STORE_DWORD_IMM $sgpr16, $sgpr10_sgpr11, 0, 0
-    ; GCN-NEXT: $sgpr12 = S_LOAD_DWORD_IMM $sgpr14_sgpr15, 0, 0
+    ; GCN-NEXT: $sgpr10 = S_LOAD_DWORD_IMM $sgpr14_sgpr15, 0, 0
     ; GCN-NEXT: S_ENDPGM 0
     S_STORE_DWORD_IMM $sgpr16, $sgpr10_sgpr11, 0, 0
-    $sgpr12 = S_LOAD_DWORD_IMM $sgpr14_sgpr15, 0, 0
+    $sgpr10 = S_LOAD_DWORD_IMM $sgpr14_sgpr15, 0, 0
     S_ENDPGM 0
 ...
 ---

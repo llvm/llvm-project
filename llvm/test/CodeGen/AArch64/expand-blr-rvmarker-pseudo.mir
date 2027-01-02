@@ -22,10 +22,6 @@
     ret void
   }
 
-  define void @foo(i32 %a) {
-    ret void
-  }
-
   define void @test_blr_undef_arg_in_x0() {
     ret void
   }
@@ -33,6 +29,8 @@
   define void @test_no_nop() {
     ret void
   }
+
+  declare void @foo(i32)
 
   declare ptr @attachedcall()
 

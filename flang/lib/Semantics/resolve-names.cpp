@@ -10309,8 +10309,12 @@ void DeclarationVisitor::Initialization(const parser::Name &name,
                     "Pointer initializer must be intrinsic NULL()"_err_en_US);
               } else if (IsPointer(ultimate)) {
                 if (auto *object{ultimate.detailsIf<ObjectEntityDetails>()}) {
-                  CHECK(!object->init());
-                  object->set_init(std::move(*nullInit));
+                  // POINTER conflicts with PARAMETER; the error is emitted in
+                  // declaration checking.  Don't replace an existing value.
+                  if (!(IsNamedConstant(ultimate) && object->init())) {
+                    CHECK(!object->init());
+                    object->set_init(std::move(*nullInit));
+                  }
                 } else if (auto *procPtr{
                                ultimate.detailsIf<ProcEntityDetails>()}) {
                   CHECK(!procPtr->init());
@@ -10348,8 +10352,12 @@ void DeclarationVisitor::PointerInitialization(
         if (MaybeExpr expr{EvaluateExpr(target)}) {
           // Validation is done in declaration checking.
           if (auto *details{ultimate.detailsIf<ObjectEntityDetails>()}) {
-            CHECK(!details->init());
-            details->set_init(std::move(*expr));
+            // POINTER conflicts with PARAMETER; the error is emitted in
+            // declaration checking.  Don't replace an existing value.
+            if (!(IsNamedConstant(ultimate) && details->init())) {
+              CHECK(!details->init());
+              details->set_init(std::move(*expr));
+            }
             ultimate.set(Symbol::Flag::InDataStmt, false);
           } else if (auto *details{ultimate.detailsIf<ProcEntityDetails>()}) {
             // something like "REAL, EXTERNAL, POINTER :: p => t"

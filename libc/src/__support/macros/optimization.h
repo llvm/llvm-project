@@ -34,32 +34,26 @@ LIBC_ALWAYS_INLINE constexpr bool expects_bool_condition<bool>(bool value) {
   return value;
 }
 
-template <typename T> void do_not_optimize_impl(T &) = delete;
-
-// Zero-cost SSA value barrier for float and double: keeps `val` in its native
-// register class without spilling to memory or moving across GPR/FPR banks,
-// while preventing the optimizer from looking through or duplicating `val`.
-// Kept in non-constexpr helpers because C++17 rejects inline `asm` statements
-// directly inside `constexpr` functions (`-Wc++20-extensions`). Skipped on
-// `cl.exe` (`LIBC_COMPILER_IS_MSVC`, which excludes `clang-cl`) because MSVC
-// does not support GNU extended `asm` register constraints.
-LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED float &val) {
+// Native register-class inline-asm constraint for float and double operands.
+// Undefined on `cl.exe` (`LIBC_COMPILER_IS_MSVC`, which excludes `clang-cl`)
+// and targets without an explicit single-register constraint.
 #if !defined(LIBC_COMPILER_IS_MSVC)
+
 #if defined(LIBC_TARGET_CPU_HAS_ARM_FPU_FLOAT)
-  asm("" : "+w"(val));
+#define LIBC_INTERNAL_FP_REG_FLOAT "w"
 #elif defined(LIBC_TARGET_ARCH_IS_X86) && defined(LIBC_TARGET_CPU_HAS_SSE2)
-  asm("" : "+x"(val));
+#define LIBC_INTERNAL_FP_REG_FLOAT "x"
 #elif defined(LIBC_TARGET_ARCH_IS_X86)
-  asm("" : "+t"(val));
+#define LIBC_INTERNAL_FP_REG_FLOAT "t"
 #elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_FLOAT) ||                          \
     defined(LIBC_TARGET_ARCH_IS_NVPTX) ||                                      \
     ((defined(LIBC_TARGET_ARCH_IS_ANY_POWERPC) ||                              \
       defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) ||                            \
       defined(LIBC_TARGET_ARCH_IS_S390X)) &&                                   \
      defined(LIBC_TARGET_CPU_HAS_FPU_FLOAT))
-  asm("" : "+f"(val));
+#define LIBC_INTERNAL_FP_REG_FLOAT "f"
 #elif defined(LIBC_TARGET_ARCH_IS_AMDGPU)
-  asm("" : "+v"(val));
+#define LIBC_INTERNAL_FP_REG_FLOAT "v"
 #elif defined(LIBC_TARGET_ARCH_IS_ARM) ||                                      \
     defined(LIBC_TARGET_ARCH_IS_ANY_RISCV) ||                                  \
     defined(LIBC_TARGET_ARCH_IS_WASM) ||                                       \
@@ -67,38 +61,53 @@ LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED float &val) {
     defined(LIBC_TARGET_ARCH_IS_ANY_POWERPC) ||                                \
     defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) ||                              \
     defined(LIBC_TARGET_ARCH_IS_S390X)
-  asm("" : "+r"(val));
-#endif // target arch
-#endif // !LIBC_COMPILER_IS_MSVC
-}
+#define LIBC_INTERNAL_FP_REG_FLOAT "r"
+#endif // float register constraint
 
-LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED double &val) {
-#if !defined(LIBC_COMPILER_IS_MSVC)
 #if defined(LIBC_TARGET_CPU_HAS_ARM_FPU_DOUBLE)
-  asm("" : "+w"(val));
+#define LIBC_INTERNAL_FP_REG_DOUBLE "w"
 #elif defined(LIBC_TARGET_ARCH_IS_X86) && defined(LIBC_TARGET_CPU_HAS_SSE2)
-  asm("" : "+x"(val));
+#define LIBC_INTERNAL_FP_REG_DOUBLE "x"
 #elif defined(LIBC_TARGET_ARCH_IS_X86)
-  asm("" : "+t"(val));
+#define LIBC_INTERNAL_FP_REG_DOUBLE "t"
 #elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_DOUBLE) ||                         \
     ((defined(LIBC_TARGET_ARCH_IS_ANY_POWERPC) ||                              \
       defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) ||                            \
       defined(LIBC_TARGET_ARCH_IS_S390X)) &&                                   \
      defined(LIBC_TARGET_CPU_HAS_FPU_DOUBLE))
-  asm("" : "+f"(val));
+#define LIBC_INTERNAL_FP_REG_DOUBLE "f"
 #elif defined(LIBC_TARGET_ARCH_IS_AMDGPU)
-  asm("" : "+v"(val));
+#define LIBC_INTERNAL_FP_REG_DOUBLE "v"
 #elif defined(LIBC_TARGET_ARCH_IS_NVPTX)
-  asm("" : "+d"(val));
+#define LIBC_INTERNAL_FP_REG_DOUBLE "d"
 #elif defined(LIBC_TARGET_ARCH_IS_RISCV64) ||                                  \
     defined(LIBC_TARGET_ARCH_IS_WASM) ||                                       \
     defined(LIBC_TARGET_ARCH_IS_HEXAGON) ||                                    \
     defined(LIBC_TARGET_ARCH_IS_POWERPC64) ||                                  \
     defined(LIBC_TARGET_ARCH_IS_LOONGARCH64) ||                                \
     defined(LIBC_TARGET_ARCH_IS_S390X)
-  asm("" : "+r"(val));
-#endif // target arch
+#define LIBC_INTERNAL_FP_REG_DOUBLE "r"
+#endif // double register constraint
+
 #endif // !LIBC_COMPILER_IS_MSVC
+
+template <typename T> void do_not_optimize_impl(T &) = delete;
+
+// Zero-cost SSA value barrier for float and double: keeps `val` in its native
+// register class without spilling to memory or moving across GPR/FPR banks,
+// while preventing the optimizer from looking through or duplicating `val`.
+// Kept in non-constexpr helpers because C++17 rejects inline `asm` statements
+// directly inside `constexpr` functions (`-Wc++20-extensions`).
+LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED float &val) {
+#ifdef LIBC_INTERNAL_FP_REG_FLOAT
+  asm("" : "+" LIBC_INTERNAL_FP_REG_FLOAT(val));
+#endif // LIBC_INTERNAL_FP_REG_FLOAT
+}
+
+LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED double &val) {
+#ifdef LIBC_INTERNAL_FP_REG_DOUBLE
+  asm("" : "+" LIBC_INTERNAL_FP_REG_DOUBLE(val));
+#endif // LIBC_INTERNAL_FP_REG_DOUBLE
 }
 
 template <typename T, typename... Ts>
@@ -115,6 +124,40 @@ LIBC_ALWAYS_INLINE constexpr auto do_not_optimize_noop(T &first, Ts &...rest)
     -> decltype((do_not_optimize_impl(first), ...,
                  do_not_optimize_impl(rest))) {
   (static_cast<void>(first), ..., static_cast<void>(rest));
+}
+
+template <typename T> void force_eval_impl(T) = delete;
+
+// Force evaluation of a float or double expression (preserving its FP
+// exception side effects) by sinking `val` into its native register class via
+// a volatile asm input, avoiding a stack spill on supported targets. Falls
+// back to a volatile store on MSVC and targets without an explicit register
+// constraint.
+LIBC_ALWAYS_INLINE void force_eval_impl(float val) {
+#ifdef LIBC_INTERNAL_FP_REG_FLOAT
+  asm volatile("" : : LIBC_INTERNAL_FP_REG_FLOAT(val));
+#else
+  LIBC_UNUSED volatile float sink = val;
+#endif // LIBC_INTERNAL_FP_REG_FLOAT
+}
+
+LIBC_ALWAYS_INLINE void force_eval_impl(double val) {
+#ifdef LIBC_INTERNAL_FP_REG_DOUBLE
+  asm volatile("" : : LIBC_INTERNAL_FP_REG_DOUBLE(val));
+#else
+  LIBC_UNUSED volatile double sink = val;
+#endif // LIBC_INTERNAL_FP_REG_DOUBLE
+}
+
+#undef LIBC_INTERNAL_FP_REG_FLOAT
+#undef LIBC_INTERNAL_FP_REG_DOUBLE
+
+template <typename T, typename... Ts>
+LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT void force_eval(T first, Ts... rest) {
+#if LIBC_HAS_BUILTIN_IS_CONSTANT_EVALUATED
+  if (!__builtin_is_constant_evaluated())
+#endif // LIBC_HAS_BUILTIN_IS_CONSTANT_EVALUATED
+    (force_eval_impl(first), ..., force_eval_impl(rest));
 }
 
 // Hide the base pointer of a constant table from the optimizer on targets
@@ -137,6 +180,8 @@ LIBC_ALWAYS_INLINE const T *load_constants_from(const T *table) {
 
 #define LIBC_DO_NOT_OPTIMIZE(...)                                              \
   LIBC_NAMESPACE::details::do_not_optimize(__VA_ARGS__)
+
+#define LIBC_FORCE_EVAL(...) LIBC_NAMESPACE::details::force_eval(__VA_ARGS__)
 
 #define LIBC_LIKELY(x)                                                         \
   (__builtin_expect(LIBC_NAMESPACE::details::expects_bool_condition((x)), true))

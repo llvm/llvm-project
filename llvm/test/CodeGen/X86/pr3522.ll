@@ -1,10 +1,15 @@
 ; REQUIRES: asserts
-; RUN: llc < %s -stats 2>&1 | not grep "instructions sunk"
+; RUN: llc < %s -stats 2>&1 | FileCheck %s
+
+; CHECK-NOT: instructions sunk
+
 ; PR3522
 
 target triple = "i386-pc-linux-gnu"
 @.str = external dso_local constant [13 x i8]		; <ptr> [#uses=1]
 
+; CHECK-LABEL: _ada_c34018a:
+; CHECK-NOT: instructions sunk
 define void @_ada_c34018a() personality ptr @__gxx_personality_v0 {
 entry:
 	%0 = tail call i32 @report__ident_int(i32 90)		; <i32> [#uses=1]

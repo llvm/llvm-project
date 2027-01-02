@@ -1578,3 +1578,26 @@ struct S {
   coro<good_promise_13> m2() try : bar { co_await suspend_always{} } { } catch (...) {} // expected-error {{only constructors take base initializers}}
 };
 }
+
+namespace GH255935 {
+  struct ConstevalReady {
+    consteval bool await_ready() const noexcept { return false; }
+    void await_suspend(std::coroutine_handle<>) const noexcept {}
+    void await_resume() const noexcept {}
+  };
+  void consteval_await_ready(void_tag) {
+    co_await ConstevalReady{};
+  }
+
+  struct NotBool {};
+  struct ConstevalReadyNotBool {
+    // expected-note@+1 {{return type of 'await_ready' is required to be contextually convertible to 'bool'}}
+    consteval NotBool await_ready() const noexcept { return {}; }
+    void await_suspend(std::coroutine_handle<>) const noexcept {}
+    void await_resume() const noexcept {}
+  };
+  void consteval_await_ready_not_bool(void_tag) {
+    // expected-error@+1 {{value of type 'NotBool' is not contextually convertible to 'bool'}}
+    co_await ConstevalReadyNotBool{}; // expected-note {{call to 'await_ready' implicitly required by coroutine function here}}
+  }
+} // namespace GH255935

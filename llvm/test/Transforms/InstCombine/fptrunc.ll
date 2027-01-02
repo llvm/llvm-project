@@ -437,8 +437,10 @@ define half @fdiv_narrow_ninf_on_both(half %x, half %y) {
 define half @fptrunc_fadd_sitofp_out_of_range(i32 %a, half %y) {
 ; CHECK-LABEL: @fptrunc_fadd_sitofp_out_of_range(
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[A:%.*]], -2147483648
-; CHECK-NEXT:    [[TMP1:%.*]] = sitofp i32 [[AND]] to half
-; CHECK-NEXT:    [[R:%.*]] = fadd half [[Y:%.*]], [[TMP1]]
+; CHECK-NEXT:    [[X:%.*]] = sitofp i32 [[AND]] to float
+; CHECK-NEXT:    [[YE:%.*]] = fpext half [[Y:%.*]] to float
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[X]], [[YE]]
+; CHECK-NEXT:    [[R:%.*]] = fptrunc float [[ADD]] to half
 ; CHECK-NEXT:    ret half [[R]]
 ;
   %and = and i32 %a, -2147483648
@@ -470,10 +472,8 @@ define half @fptrunc_fadd_sitofp_in_range(i32 %a, half %y) {
 define float @fptrunc_fadd_uitofp_nneg(i32 %a, float %y) {
 ; CHECK-LABEL: @fptrunc_fadd_uitofp_nneg(
 ; CHECK-NEXT:    [[S:%.*]] = ashr i32 [[A:%.*]], 8
-; CHECK-NEXT:    [[X:%.*]] = uitofp nneg i32 [[S]] to double
-; CHECK-NEXT:    [[YE:%.*]] = fpext float [[Y:%.*]] to double
-; CHECK-NEXT:    [[ADD:%.*]] = fadd double [[X]], [[YE]]
-; CHECK-NEXT:    [[R:%.*]] = fptrunc double [[ADD]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = uitofp i32 [[S]] to float
+; CHECK-NEXT:    [[R:%.*]] = fadd float [[Y:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %s = ashr i32 %a, 8

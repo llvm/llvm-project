@@ -171,7 +171,8 @@ LIBC_INLINE bfloat16 exp2bf16(bfloat16 x) {
   fputil::FPBits<float> res_bits(res);
   uint32_t res_int = res_bits.uintval();
 
-  uint32_t exp_hi = hi << fputil::FPBits<float>::FRACTION_LEN;
+  uint32_t exp_hi = static_cast<uint32_t>(hi)
+                    << fputil::FPBits<float>::FRACTION_LEN;
   res_int += exp_hi;
 
   res = fputil::FPBits<float>(res_int).get_val();

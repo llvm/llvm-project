@@ -160,7 +160,7 @@ bool ARMBlockPlacement::fixBackwardsWLS(MachineLoop *ML) {
   MachineBasicBlock *LoopExit = getWhileLoopStartTargetBB(*WlsInstr);
 
   // We don't want to move Preheader to before the function's entry block.
-  if (!LoopExit->getPrevNode())
+  if (!LoopExit->getPrevNode() || Predecessor == LoopExit)
     return false;
   if (blockIsBefore(Predecessor, LoopExit))
     return false;

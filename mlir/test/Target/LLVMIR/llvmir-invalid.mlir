@@ -94,6 +94,14 @@ llvm.func @unary_int_intr_wrong_type(%arg0 : f32) -> f32 {
 
 // -----
 
+llvm.func @abs_wrong_result_type(%arg0 : i64) {
+  // expected-error @below{{'llvm.intr.abs' op requires the same type for all operands and results}}
+  %0 = "llvm.intr.abs"(%arg0) <{is_int_min_poison = false}> : (i64) -> i32
+  llvm.return
+}
+
+// -----
+
 llvm.func @binary_int_intr_wrong_type(%arg0 : i32, %arg1 : f32) -> f32 {
   // expected-error @below{{op operand #1 must be signless integer or LLVM dialect-compatible vector of signless integer}}
   %0 = "llvm.intr.smax"(%arg0, %arg1) : (i32, f32) -> f32

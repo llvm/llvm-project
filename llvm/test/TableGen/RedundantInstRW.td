@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-subtarget -I %p/../../include %s -o /dev/null 2>&1 | FileCheck %s --implicit-check-not=warning:
+// RUN: llvm-tblgen -gen-subtarget -I %llvm_include %s -o /dev/null 2>&1 | FileCheck %s --implicit-check-not=warning:
 
 include "llvm/Target/Target.td"
 

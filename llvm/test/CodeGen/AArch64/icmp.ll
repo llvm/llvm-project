@@ -5,8 +5,6 @@
 ; CHECK-GI:       warning: Instruction selection used fallback path for v2p0_p0
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for v3p0_p0
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for v4p0_p0
-; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for icmp_eq_v2p0_Zero_RHS
-; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for icmp_eq_v2p0_Zero_LHS
 
 define i64 @i64_i64(i64 %a, i64 %b, i64 %d, i64 %e) {
 ; CHECK-LABEL: i64_i64:
@@ -1411,6 +1409,17 @@ entry:
   %c = icmp slt <2 x i128> %a, %b
   %s = select <2 x i1> %c, <2 x i128> %d, <2 x i128> %e
   ret <2 x i128> %s
+}
+
+define <2 x i1> @cmp_2xptr(<2 x ptr> %a, <2 x ptr> %b) {
+; CHECK-LABEL: cmp_2xptr:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    mvn v0.16b, v0.16b
+; CHECK-NEXT:    xtn v0.2s, v0.2d
+; CHECK-NEXT:    ret
+  %ne = icmp ne <2 x ptr> %a, %b
+  ret <2 x i1> %ne
 }
 
 define <2 x ptr> @v2p0_p0(<2 x ptr> %a, <2 x ptr> %b, <2 x ptr> %d, <2 x ptr> %e) {

@@ -863,3 +863,47 @@ define <2 x double> @test_maskz_broadcast_vaddpd_128(<2 x double> %i, ptr %j, <2
   %r = select <2 x i1> %mask, <2 x double> %x, <2 x double> zeroinitializer
   ret <2 x double> %r
 }
+
+; PR257569
+define <16 x i16> @test_fcmp_v16f16_sext(<16 x half> %x, <16 x half> %y) nounwind {
+; CHECK-LABEL: test_fcmp_v16f16_sext:
+; CHECK:       ## %bb.0:
+; CHECK-NEXT:    vcvtph2ps %ymm0, %zmm0 ## encoding: [0x62,0xf2,0x7d,0x48,0x13,0xc0]
+; CHECK-NEXT:    vcvtph2ps %ymm1, %zmm1 ## encoding: [0x62,0xf2,0x7d,0x48,0x13,0xc9]
+; CHECK-NEXT:    vcmpleps %zmm0, %zmm1, %k1 ## encoding: [0x62,0xf1,0x74,0x48,0xc2,0xc8,0x02]
+; CHECK-NEXT:    vpternlogd $255, %zmm0, %zmm0, %zmm0 {%k1} {z} ## encoding: [0x62,0xf3,0x7d,0xc9,0x25,0xc0,0xff]
+; CHECK-NEXT:    ## zmm0 {%k1} {z} = -1
+; CHECK-NEXT:    vpmovdw %zmm0, %ymm0 ## encoding: [0x62,0xf2,0x7e,0x48,0x33,0xc0]
+; CHECK-NEXT:    retq ## encoding: [0xc3]
+  %cmp = fcmp oge <16 x half> %x, %y
+  %sext = sext <16 x i1> %cmp to <16 x i16>
+  ret <16 x i16> %sext
+}
+
+; PR257569
+define <16 x i16> @test_fcmp_v16bf16_sext(<16 x bfloat> %x, <16 x bfloat> %y) nounwind {
+; CHECK-LABEL: test_fcmp_v16bf16_sext:
+; CHECK:       ## %bb.0:
+; CHECK-NEXT:    vextracti128 $1, %ymm1, %xmm2 ## EVEX TO VEX Compression encoding: [0xc4,0xe3,0x7d,0x39,0xca,0x01]
+; CHECK-NEXT:    vextracti128 $1, %ymm0, %xmm3 ## EVEX TO VEX Compression encoding: [0xc4,0xe3,0x7d,0x39,0xc3,0x01]
+; CHECK-NEXT:    vpmovzxwd %xmm3, %ymm3 ## EVEX TO VEX Compression encoding: [0xc4,0xe2,0x7d,0x33,0xdb]
+; CHECK-NEXT:    ## ymm3 = xmm3[0],zero,xmm3[1],zero,xmm3[2],zero,xmm3[3],zero,xmm3[4],zero,xmm3[5],zero,xmm3[6],zero,xmm3[7],zero
+; CHECK-NEXT:    vpslld $16, %ymm3, %ymm3 ## EVEX TO VEX Compression encoding: [0xc5,0xe5,0x72,0xf3,0x10]
+; CHECK-NEXT:    vpmovzxwd %xmm2, %ymm2 ## EVEX TO VEX Compression encoding: [0xc4,0xe2,0x7d,0x33,0xd2]
+; CHECK-NEXT:    ## ymm2 = xmm2[0],zero,xmm2[1],zero,xmm2[2],zero,xmm2[3],zero,xmm2[4],zero,xmm2[5],zero,xmm2[6],zero,xmm2[7],zero
+; CHECK-NEXT:    vpslld $16, %ymm2, %ymm2 ## EVEX TO VEX Compression encoding: [0xc5,0xed,0x72,0xf2,0x10]
+; CHECK-NEXT:    vcmpleps %ymm3, %ymm2, %ymm2 ## encoding: [0xc5,0xec,0xc2,0xd3,0x02]
+; CHECK-NEXT:    vpmovzxwd %xmm0, %ymm0 ## EVEX TO VEX Compression encoding: [0xc4,0xe2,0x7d,0x33,0xc0]
+; CHECK-NEXT:    ## ymm0 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero
+; CHECK-NEXT:    vpslld $16, %ymm0, %ymm0 ## EVEX TO VEX Compression encoding: [0xc5,0xfd,0x72,0xf0,0x10]
+; CHECK-NEXT:    vpmovzxwd %xmm1, %ymm1 ## EVEX TO VEX Compression encoding: [0xc4,0xe2,0x7d,0x33,0xc9]
+; CHECK-NEXT:    ## ymm1 = xmm1[0],zero,xmm1[1],zero,xmm1[2],zero,xmm1[3],zero,xmm1[4],zero,xmm1[5],zero,xmm1[6],zero,xmm1[7],zero
+; CHECK-NEXT:    vpslld $16, %ymm1, %ymm1 ## EVEX TO VEX Compression encoding: [0xc5,0xf5,0x72,0xf1,0x10]
+; CHECK-NEXT:    vcmpleps %ymm0, %ymm1, %ymm0 ## encoding: [0xc5,0xf4,0xc2,0xc0,0x02]
+; CHECK-NEXT:    vinsertf64x4 $1, %ymm2, %zmm0, %zmm0 ## encoding: [0x62,0xf3,0xfd,0x48,0x1a,0xc2,0x01]
+; CHECK-NEXT:    vpmovdw %zmm0, %ymm0 ## encoding: [0x62,0xf2,0x7e,0x48,0x33,0xc0]
+; CHECK-NEXT:    retq ## encoding: [0xc3]
+  %cmp = fcmp oge <16 x bfloat> %x, %y
+  %sext = sext <16 x i1> %cmp to <16 x i16>
+  ret <16 x i16> %sext
+}

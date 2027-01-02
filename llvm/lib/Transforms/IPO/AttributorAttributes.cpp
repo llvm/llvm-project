@@ -1896,9 +1896,12 @@ ChangeStatus AAPointerInfoFloating::updateImpl(Attributor &A) {
     bool Unused;
     return HandlePassthroughUser(NewU.get(), OldU.get(), Unused);
   };
+  // The offsets of a value can grow when it is reached again, so its uses have
+  // to be visited again as well.
   if (!A.checkForAllUses(UsePred, *this, AssociatedValue,
                          /* CheckBBLivenessOnly */ true, DepClassTy::OPTIONAL,
-                         /* IgnoreDroppableUses */ true, EquivalentUseCB)) {
+                         /* IgnoreDroppableUses */ true, EquivalentUseCB,
+                         /* RevisitUses */ true)) {
     LLVM_DEBUG(dbgs() << "[AAPointerInfo] Check for all uses failed, abort!\n");
     return indicatePessimisticFixpoint();
   }

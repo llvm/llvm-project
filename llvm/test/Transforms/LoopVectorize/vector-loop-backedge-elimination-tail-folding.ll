@@ -7,14 +7,15 @@ define i32 @last_active_lane_live_out(i32 %x) {
 ; CHECK-LABEL: define i32 @last_active_lane_live_out(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = freeze i32 [[X]]
 ; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = shl i32 [[X]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = shl i32 [[TMP0]], 1
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    [[TMP2:%.*]] = sub i32 [[TMP0]], [[X]]
+; CHECK-NEXT:    [[TMP2:%.*]] = sub i32 [[TMP1]], [[TMP0]]
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i32 [[TMP2]]

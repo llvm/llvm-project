@@ -1645,7 +1645,7 @@ let Predicates = [HasAVX] in {
 
 let Predicates = [UseSSE2] in {
   def : Pat<(v4i32 (lrint VR128:$src)), (CVTPS2DQrr VR128:$src)>;
-  def : Pat<(v4i32 (lrint (loadv4f32 addr:$src))), (CVTPS2DQrm addr:$src)>;
+  def : Pat<(v4i32 (lrint (memopv4f32 addr:$src))), (CVTPS2DQrm addr:$src)>;
 }
 
 def : InstAlias<"vcvtpd2dqx\t{$src, $dst|$dst, $src}",

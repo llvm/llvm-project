@@ -22,6 +22,7 @@
 #include "MCTargetDesc/AArch64AddressingModes.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -877,6 +878,10 @@ public:
         *PassRegistry::getPassRegistry());
   }
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
   bool runOnMachineFunction(MachineFunction &MF) override;
   StringRef getPassName() const override {
     return "AArch64 Conditional Compares";
@@ -1063,6 +1068,7 @@ bool AArch64ConditionalComparesLegacy::runOnMachineFunction(
 PreservedAnalyses
 AArch64ConditionalComparesPass::run(MachineFunction &MF,
                                     MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const MachineBranchProbabilityInfo *MBPI =
       &MFAM.getResult<MachineBranchProbabilityAnalysis>(MF);
   MachineDominatorTree *DomTree =

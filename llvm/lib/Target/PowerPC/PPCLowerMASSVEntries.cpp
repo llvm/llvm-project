@@ -35,33 +35,22 @@ static StringRef MASSVFuncs[] = {
 #undef TLI_DEFINE_MASSV_VECFUNCS
 };
 
-class PPCLowerMASSVEntries : public ModulePass {
+class PPCLowerMASSVEntriesLegacy : public ModulePass {
 public:
   static char ID;
 
-  PPCLowerMASSVEntries() : ModulePass(ID) {}
+  PPCLowerMASSVEntriesLegacy() : ModulePass(ID) {}
 
   bool runOnModule(Module &M) override;
 
   StringRef getPassName() const override { return "PPC Lower MASS Entries"; }
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {}
-
-private:
-  static bool isMASSVFunc(StringRef Name);
-  static StringRef getCPUSuffix(const PPCSubtarget *Subtarget);
-  static std::string createMASSVFuncName(Function &Func,
-                                         const PPCSubtarget *Subtarget);
-  bool handlePowSpecialCases(CallInst *CI, Function &Func, Module &M);
-  bool lowerMASSVCall(CallInst *CI, Function &Func, Module &M,
-                      const PPCSubtarget *Subtarget);
 };
 
 } // namespace
 
 /// Checks if the specified function name represents an entry in the MASSV
 /// library.
-bool PPCLowerMASSVEntries::isMASSVFunc(StringRef Name) {
+static bool isMASSVFunc(StringRef Name) {
   return llvm::is_contained(MASSVFuncs, Name);
 }
 
@@ -70,7 +59,7 @@ bool PPCLowerMASSVEntries::isMASSVFunc(StringRef Name) {
 /// "_P8" for Power8, "_P9" for Power9. The string is used as a suffix while
 /// generating subtarget-specific MASSV library functions. Current support
 /// includes minimum subtarget Power8 for Linux and Power7 for AIX.
-StringRef PPCLowerMASSVEntries::getCPUSuffix(const PPCSubtarget *Subtarget) {
+static StringRef getCPUSuffix(const PPCSubtarget *Subtarget) {
   // Assume generic when Subtarget is unavailable.
   if (!Subtarget)
     return "";
@@ -91,9 +80,8 @@ StringRef PPCLowerMASSVEntries::getCPUSuffix(const PPCSubtarget *Subtarget) {
 
 /// Creates PowerPC subtarget-specific name corresponding to the specified
 /// generic MASSV function, and the PowerPC subtarget.
-std::string
-PPCLowerMASSVEntries::createMASSVFuncName(Function &Func,
-                                          const PPCSubtarget *Subtarget) {
+static std::string createMASSVFuncName(Function &Func,
+                                       const PPCSubtarget *Subtarget) {
   StringRef Suffix = getCPUSuffix(Subtarget);
   auto GenericName = Func.getName().str();
   std::string MASSVEntryName = GenericName + Suffix.str();
@@ -102,8 +90,7 @@ PPCLowerMASSVEntries::createMASSVFuncName(Function &Func,
 
 /// If there are proper fast-math flags, this function creates llvm.pow
 /// intrinsics when the exponent is 0.25 or 0.75.
-bool PPCLowerMASSVEntries::handlePowSpecialCases(CallInst *CI, Function &Func,
-                                                 Module &M) {
+static bool handlePowSpecialCases(CallInst *CI, Function &Func, Module &M) {
   if (Func.getName() != "__powf4" && Func.getName() != "__powd2")
     return false;
 
@@ -131,9 +118,8 @@ bool PPCLowerMASSVEntries::handlePowSpecialCases(CallInst *CI, Function &Func,
 /// Lowers generic MASSV entries to PowerPC subtarget-specific MASSV entries.
 /// e.g.: __sind2_massv --> __sind2_P9 for a Power9 subtarget.
 /// Both function prototypes and their callsites are updated during lowering.
-bool PPCLowerMASSVEntries::lowerMASSVCall(CallInst *CI, Function &Func,
-                                          Module &M,
-                                          const PPCSubtarget *Subtarget) {
+static bool lowerMASSVCall(CallInst *CI, Function &Func, Module &M,
+                           const PPCSubtarget *Subtarget) {
   if (CI->use_empty())
     return false;
 
@@ -150,14 +136,8 @@ bool PPCLowerMASSVEntries::lowerMASSVCall(CallInst *CI, Function &Func,
   return true;
 }
 
-bool PPCLowerMASSVEntries::runOnModule(Module &M) {
+static bool lowerMASSVEntries(Module &M, const PPCTargetMachine &TM) {
   bool Changed = false;
-
-  auto *TPC = getAnalysisIfAvailable<TargetPassConfig>();
-  if (!TPC)
-    return Changed;
-
-  auto &TM = TPC->getTM<PPCTargetMachine>();
   const PPCSubtarget *Subtarget;
 
   for (Function &Func : M) {
@@ -181,17 +161,35 @@ bool PPCLowerMASSVEntries::runOnModule(Module &M) {
       Changed |= lowerMASSVCall(CI, Func, M, Subtarget);
     }
   }
-
   return Changed;
 }
 
-char PPCLowerMASSVEntries::ID = 0;
+bool PPCLowerMASSVEntriesLegacy::runOnModule(Module &M) {
+  auto *TPC = getAnalysisIfAvailable<TargetPassConfig>();
+  if (!TPC)
+    return false;
 
-char &llvm::PPCLowerMASSVEntriesID = PPCLowerMASSVEntries::ID;
+  auto &TM = TPC->getTM<PPCTargetMachine>();
+  return lowerMASSVEntries(M, TM);
+}
 
-INITIALIZE_PASS(PPCLowerMASSVEntries, DEBUG_TYPE, "Lower MASSV entries", false,
-                false)
+char PPCLowerMASSVEntriesLegacy::ID = 0;
 
-ModulePass *llvm::createPPCLowerMASSVEntriesPass() {
-  return new PPCLowerMASSVEntries();
+char &llvm::PPCLowerMASSVEntriesID = PPCLowerMASSVEntriesLegacy::ID;
+
+INITIALIZE_PASS(PPCLowerMASSVEntriesLegacy, DEBUG_TYPE, "Lower MASSV entries",
+                false, false)
+
+ModulePass *llvm::createPPCLowerMASSVEntriesLegacyPass() {
+  return new PPCLowerMASSVEntriesLegacy();
+}
+
+PreservedAnalyses PPCLowerMASSVEntriesPass::run(Module &M,
+                                                ModuleAnalysisManager &MAM) {
+  if (!lowerMASSVEntries(M, TM))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

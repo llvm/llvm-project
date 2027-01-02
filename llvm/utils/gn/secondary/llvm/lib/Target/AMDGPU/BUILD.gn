@@ -82,24 +82,6 @@ tablegen("AMDGPUGenSDNodeInfo") {
   td_file = "AMDGPU.td"
 }
 
-tablegen("R600GenCallingConv") {
-  visibility = [ ":LLVMAMDGPUCodeGen" ]
-  args = [ "-gen-callingconv" ]
-  td_file = "R600.td"
-}
-
-tablegen("R600GenDAGISel") {
-  visibility = [ ":LLVMAMDGPUCodeGen" ]
-  args = [ "-gen-dag-isel" ]
-  td_file = "R600.td"
-}
-
-tablegen("R600GenDFAPacketizer") {
-  visibility = [ ":LLVMAMDGPUCodeGen" ]
-  args = [ "-gen-dfa-packetizer" ]
-  td_file = "R600.td"
-}
-
 static_library("LLVMAMDGPUCodeGen") {
   deps = [
     ":AMDGPUGenAsmMatcher",
@@ -112,9 +94,6 @@ static_library("LLVMAMDGPUCodeGen") {
     ":AMDGPUGenRegBankGICombiner",
     ":AMDGPUGenRegisterBank",
     ":AMDGPUGenSDNodeInfo",
-    ":R600GenCallingConv",
-    ":R600GenDAGISel",
-    ":R600GenDFAPacketizer",
     "AMDGPUSim",
     "MCTargetDesc",
     "TargetInfo",
@@ -245,26 +224,6 @@ static_library("LLVMAMDGPUCodeGen") {
     "GCNSchedStrategy.cpp",
     "GCNSubtarget.cpp",
     "GCNVOPDUtils.cpp",
-    "R600AsmPrinter.cpp",
-    "R600ClauseMergePass.cpp",
-    "R600ControlFlowFinalizer.cpp",
-    "R600EmitClauseMarkers.cpp",
-    "R600ExpandSpecialInstrs.cpp",
-    "R600FrameLowering.cpp",
-    "R600ISelDAGToDAG.cpp",
-    "R600ISelLowering.cpp",
-    "R600InstrInfo.cpp",
-    "R600MCInstLower.cpp",
-    "R600MachineCFGStructurizer.cpp",
-    "R600MachineFunctionInfo.cpp",
-    "R600MachineScheduler.cpp",
-    "R600OpenCLImageTypeLoweringPass.cpp",
-    "R600OptimizeVectorRegisters.cpp",
-    "R600Packetizer.cpp",
-    "R600RegisterInfo.cpp",
-    "R600Subtarget.cpp",
-    "R600TargetMachine.cpp",
-    "R600TargetTransformInfo.cpp",
     "SIAnnotateControlFlow.cpp",
     "SIFixSGPRCopies.cpp",
     "SIFixVGPRCopies.cpp",

@@ -1,5 +1,7 @@
 ; RUN: llc -mtriple=x86_64-unknown-unknown < %s | FileCheck %s --check-prefix=X64
+; RUN: llc -enable-new-pm -mtriple=x86_64-unknown-unknown < %s | FileCheck %s --check-prefix=X64
 ; RUN: llc -mtriple=i386-unknown-unknown < %s | FileCheck %s   --check-prefix=X86
+; RUN: llc -enable-new-pm -mtriple=i386-unknown-unknown < %s | FileCheck %s   --check-prefix=X86
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; foo

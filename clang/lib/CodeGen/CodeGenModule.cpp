@@ -346,7 +346,7 @@ const TargetCodeGenInfo &CodeGenModule::getTargetCodeGenInfo() {
 /// AMDGCN, and the AMDGCN-flavoured SPIR-V that lowers to it, share one
 /// classifier.
 static bool usesAMDGPUABI(const llvm::Triple &T) {
-  return T.isAMDGCN() || (T.isSPIRV() && T.getVendor() == llvm::Triple::AMD);
+  return T.isAMDGPU() || (T.isSPIRV() && T.getVendor() == llvm::Triple::AMD);
 }
 
 bool CodeGenModule::shouldUseLLVMABILowering(unsigned CallingConv) const {
@@ -1236,6 +1236,7 @@ CodeGenModule::StackProtectorAttribute(const Decl *D) const {
 }
 
 void CodeGenModule::Release() {
+  ASTContext::LinkageComputerRAII LC(Context);
   Module *Primary = getContext().getCurrentNamedModule();
   if (CXX20ModuleInits && Primary && !Primary->isHeaderLikeModule())
     EmitModuleInitializers(Primary);
@@ -2082,27 +2083,6 @@ void CodeGenModule::Release() {
               Entry->isDeclarationForLinker())
             getDiags().Report(I.second, diag::err_ppc_impossible_musttail) << 2;
         }
-      }
-    } else if (getTriple().isMIPS()) {
-      for (auto &I : MustTailCallUndefinedGlobals) {
-        const FunctionDecl *FD = I.first;
-        StringRef MangledName = getMangledName(GlobalDecl(FD));
-        llvm::GlobalValue *Entry = GetGlobalValue(MangledName);
-
-        if (!Entry)
-          continue;
-
-        bool CalleeIsLocal;
-        if (Entry->isDeclarationForLinker()) {
-          // For declarations, only visibility can indicate locality.
-          CalleeIsLocal =
-              Entry->hasHiddenVisibility() || Entry->hasProtectedVisibility();
-        } else {
-          CalleeIsLocal = Entry->isDSOLocal();
-        }
-
-        if (!CalleeIsLocal)
-          getDiags().Report(I.second, diag::err_mips_impossible_musttail) << 1;
       }
     }
   }
@@ -3762,13 +3742,11 @@ void CodeGenModule::SetInternalFunctionAttributes(GlobalDecl GD,
 }
 
 static void setLinkageForGV(llvm::GlobalValue *GV, const NamedDecl *ND) {
-  // Set linkage and visibility in case we never see a definition.
-  LinkageInfo LV = ND->getLinkageAndVisibility();
   // Don't set internal linkage on declarations.
   // "extern_weak" is overloaded in LLVM; we probably should have
   // separate linkage types for this.
-  if (isExternallyVisible(LV.getLinkage()) &&
-      (ND->hasAttr<WeakAttr>() || ND->isWeakImported()))
+  if ((ND->hasAttr<WeakAttr>() || ND->isWeakImported()) &&
+      ND->isExternallyVisible())
     GV->setLinkage(llvm::GlobalValue::ExternalWeakLinkage);
 }
 

@@ -95,7 +95,7 @@ __isl_give isl_constraint *isl_constraint_alloc(int eq,
 }
 
 __isl_give isl_constraint *isl_basic_map_constraint(
-	__isl_take isl_basic_map *bmap, isl_int **line)
+	__isl_keep isl_basic_map *bmap, isl_int **line)
 {
 	int eq;
 	isl_size dim;
@@ -120,16 +120,14 @@ __isl_give isl_constraint *isl_basic_map_constraint(
 	isl_seq_cpy(v->el, line[0], v->size);
 	constraint = isl_constraint_alloc_vec(eq, ls, v);
 
-	isl_basic_map_free(bmap);
 	return constraint;
 error:
 	isl_local_space_free(ls);
-	isl_basic_map_free(bmap);
 	return NULL;
 }
 
 __isl_give isl_constraint *isl_basic_set_constraint(
-	__isl_take isl_basic_set *bset, isl_int **line)
+	__isl_keep isl_basic_set *bset, isl_int **line)
 {
 	return isl_basic_map_constraint(bset_to_bmap(bset), line);
 }
@@ -225,8 +223,7 @@ isl_stat isl_basic_map_foreach_constraint(__isl_keep isl_basic_map *bmap,
 			return isl_stat_error);
 
 	for (i = 0; i < bmap->n_eq; ++i) {
-		c = isl_basic_map_constraint(isl_basic_map_copy(bmap),
-						&bmap->eq[i]);
+		c = isl_basic_map_constraint(bmap, &bmap->eq[i]);
 		if (!c)
 			return isl_stat_error;
 		if (fn(c, user) < 0)
@@ -234,8 +231,7 @@ isl_stat isl_basic_map_foreach_constraint(__isl_keep isl_basic_map *bmap,
 	}
 
 	for (i = 0; i < bmap->n_ineq; ++i) {
-		c = isl_basic_map_constraint(isl_basic_map_copy(bmap),
-						&bmap->ineq[i]);
+		c = isl_basic_map_constraint(bmap, &bmap->ineq[i]);
 		if (!c)
 			return isl_stat_error;
 		if (fn(c, user) < 0)
@@ -859,8 +855,7 @@ isl_bool isl_basic_map_has_defining_equality(
 					   1+total-offset-pos-1))
 			continue;
 		if (c)
-			*c = isl_basic_map_constraint(isl_basic_map_copy(bmap),
-								&bmap->eq[i]);
+			*c = isl_basic_map_constraint(bmap, &bmap->eq[i]);
 		return isl_bool_true;
 	}
 	return isl_bool_false;
@@ -922,10 +917,8 @@ isl_bool isl_basic_set_has_defining_inequalities(
 				lower_line = &bset->ineq[j];
 				upper_line = &bset->ineq[i];
 			}
-			*lower = isl_basic_set_constraint(
-					isl_basic_set_copy(bset), lower_line);
-			*upper = isl_basic_set_constraint(
-					isl_basic_set_copy(bset), upper_line);
+			*lower = isl_basic_set_constraint(bset, lower_line);
+			*upper = isl_basic_set_constraint(bset, upper_line);
 			isl_int_clear(m);
 			return isl_bool_true;
 		}
@@ -1060,8 +1053,7 @@ static isl_stat foreach_upper_bound(__isl_keep isl_basic_set *bset,
 			isl_basic_set_free(context_i);
 			continue;
 		}
-		upper = isl_basic_set_constraint(isl_basic_set_copy(bset),
-						&bset->ineq[i]);
+		upper = isl_basic_set_constraint(bset, &bset->ineq[i]);
 		if (!upper || !context_i)
 			goto error;
 		if (fn(NULL, upper, context_i, user) < 0)
@@ -1102,8 +1094,7 @@ static isl_stat foreach_lower_bound(__isl_keep isl_basic_set *bset,
 			isl_basic_set_free(context_i);
 			continue;
 		}
-		lower = isl_basic_set_constraint(isl_basic_set_copy(bset),
-						&bset->ineq[i]);
+		lower = isl_basic_set_constraint(bset, &bset->ineq[i]);
 		if (!lower || !context_i)
 			goto error;
 		if (fn(lower, NULL, context_i, user) < 0)
@@ -1162,10 +1153,8 @@ static isl_stat foreach_bound_pair(__isl_keep isl_basic_set *bset,
 				isl_basic_set_free(context_j);
 				continue;
 			}
-			lower = isl_basic_set_constraint(isl_basic_set_copy(bset),
-							&bset->ineq[i]);
-			upper = isl_basic_set_constraint(isl_basic_set_copy(bset),
-							&bset->ineq[j]);
+			lower = isl_basic_set_constraint(bset, &bset->ineq[i]);
+			upper = isl_basic_set_constraint(bset, &bset->ineq[j]);
 			if (!lower || !upper || !context_j)
 				goto error;
 			if (fn(lower, upper, context_j, user) < 0)
@@ -1237,8 +1226,7 @@ isl_stat isl_basic_set_foreach_bound_pair(__isl_keep isl_basic_set *bset,
 		if (isl_int_is_zero(bset->eq[i][1 + abs_pos]))
 			continue;
 
-		lower = isl_basic_set_constraint(isl_basic_set_copy(bset),
-						&bset->eq[i]);
+		lower = isl_basic_set_constraint(bset, &bset->eq[i]);
 		upper = isl_constraint_copy(lower);
 		context = isl_basic_set_remove_dims(isl_basic_set_copy(bset),
 					type, pos, 1);

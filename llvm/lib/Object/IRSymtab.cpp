@@ -47,19 +47,25 @@ static cl::opt<bool> DisableBitcodeVersionUpgrade(
 namespace {
 
 const char *getExpectedProducerName() {
-  static char DefaultName[] = LLVM_VERSION_STRING
+  static const char DefaultName[] = LLVM_VERSION_STRING
 #ifdef LLVM_REVISION
       " " LLVM_REVISION
 #endif
       ;
-  // Allows for testing of the irsymtab writer and upgrade mechanism. This
-  // environment variable should not be set by users.
-  if (char *OverrideName = getenv("LLVM_OVERRIDE_PRODUCER"))
-    return OverrideName;
-  return DefaultName;
-}
 
-const char *kExpectedProducerName = getExpectedProducerName();
+#ifndef NDEBUG
+  static const char *ExpectedProducerName = []() {
+    // Allows for testing of the irsymtab writer and upgrade mechanism. This
+    // environment variable should not be set by users.
+    if (const char *OverrideName = getenv("LLVM_OVERRIDE_PRODUCER"))
+      return OverrideName;
+    return DefaultName;
+  }();
+  return ExpectedProducerName;
+#else
+  return DefaultName;
+#endif
+}
 
 /// Stores the temporary state that is required to build an IR symbol table.
 struct Builder {
@@ -323,7 +329,7 @@ Error Builder::build(ArrayRef<Module *> IRMods) {
 
   assert(!IRMods.empty());
   Hdr.Version = storage::Header::kCurrentVersion;
-  setStr(Hdr.Producer, kExpectedProducerName);
+  setStr(Hdr.Producer, getExpectedProducerName());
   setStr(Hdr.TargetTriple, IRMods[0]->getTargetTriple().str());
   setStr(Hdr.SourceFileName, IRMods[0]->getSourceFileName());
 
@@ -405,7 +411,7 @@ Expected<FileContents> irsymtab::readBitcode(const BitcodeFileContents &BFC) {
     unsigned Version = Hdr->Version;
     StringRef Producer = Hdr->Producer.get(BFC.StrtabForSymtab);
     if (Version != storage::Header::kCurrentVersion ||
-        Producer != kExpectedProducerName)
+        Producer != getExpectedProducerName())
       return upgrade(BFC.Mods);
   }
 

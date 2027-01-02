@@ -4,5 +4,8 @@ add_header_library(
     error_mapper.h
   DEPENDS
     libc.src.__support.printf_core.core_structs
+    libc.src.__support.libc_assert
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.hdr.errno_macros
 )

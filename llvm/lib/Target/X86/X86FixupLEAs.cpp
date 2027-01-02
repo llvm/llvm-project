@@ -18,6 +18,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineSizeOpts.h"
@@ -997,6 +998,7 @@ bool FixupLEAsLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses X86FixupLEAsPass::run(MachineFunction &MF,
                                         MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ProfileSummaryInfo *PSI =
       MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
           .getCachedResult<ProfileSummaryAnalysis>(

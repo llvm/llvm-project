@@ -1380,12 +1380,6 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     return;
   }
 
-  // No support for PPCDoubleDouble.
-  if (DstTy.getScalarType().isPPCF128()) {
-    Known.resetAll();
-    return;
-  }
-
   if (auto Cst = GFConstant::getConstant(R, MRI)) {
     switch (Cst->getKind()) {
     case GFConstant::GFConstantKind::Scalar: {
@@ -1656,7 +1650,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     computeKnownFPClass(X, DemandedElts, InterestedX, KnownX, Depth + 1);
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-    Known = KnownFPClass::atan2(KnownY, KnownX, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::atan2(KnownY, KnownX, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FSINH: {
@@ -1664,7 +1659,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::sinh(KnownSrc);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::sinh(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FCOSH: {
@@ -1680,7 +1678,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::tanh(KnownSrc);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::tanh(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FASIN: {
@@ -1688,7 +1689,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::asin(KnownSrc);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::asin(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FACOS: {
@@ -1704,7 +1708,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::atan(KnownSrc);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::atan(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FTAN: {
@@ -1784,19 +1791,31 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-    Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, Kind, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, Kind, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FCANONICALIZE: {
     Register Val = MI.getOperand(1).getReg();
-    KnownFPClass KnownSrc;
-    computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
-                        Depth + 1);
-
     LLT Ty = MRI.getType(Val).getScalarType();
     const fltSemantics &FPType = getFltSemanticForLLT(Ty);
     DenormalMode Mode = MF->getDenormalMode(FPType);
-    Known = KnownFPClass::canonicalize(KnownSrc, FPType, Mode);
+
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
+    FPClassTest InterestedSrcs = InterestedClasses;
+    // Subnormals flush to zero, and the NSZ flag may demand the other zero.
+    if (InterestedClasses & fcZero) {
+      if (Mode != DenormalMode::getIEEE())
+        InterestedSrcs |= fcSubnormal;
+      if (HasNSZ)
+        InterestedSrcs |= fcZero;
+    }
+
+    KnownFPClass KnownSrc;
+    computeKnownFPClass(Val, DemandedElts, InterestedSrcs, KnownSrc, Depth + 1);
+
+    Known = KnownFPClass::canonicalize(KnownSrc, FPType, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_VECREDUCE_FMAX:
@@ -1847,18 +1866,21 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     DenormalMode Mode = MF->getDenormalMode(FltSem);
     const bool IsMultiUnitFPType = &FltSem == &APFloat::PPCDoubleDouble();
 
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
     switch (Opcode) {
     case TargetOpcode::G_INTRINSIC_TRUNC:
-      Known = KnownFPClass::trunc(KnownSrc, Mode);
+      Known = KnownFPClass::trunc(KnownSrc, Mode, HasNSZ);
       break;
     case TargetOpcode::G_FFLOOR:
-      Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode);
+      Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
       break;
     case TargetOpcode::G_FCEIL:
-      Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode);
+      Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
       break;
     default:
-      Known = KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode);
+      Known = KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode,
+                                            HasNSZ);
       break;
     }
     break;
@@ -1944,7 +1966,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownRHS;
     computeKnownFPClass(MI.getOperand(2).getReg(), DemandedElts, InterestedRHS,
                         KnownRHS, Depth + 1);
-    Known = KnownFPClass::pow(KnownLHS, KnownRHS);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::pow(KnownLHS, KnownRHS, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FPOWI: {
@@ -1973,7 +1998,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
                           Depth + 1);
     }
 
-    Known = KnownFPClass::powi(KnownSrc, ExponentKnownBits);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::powi(KnownSrc, ExponentKnownBits, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FLDEXP: {
@@ -1991,7 +2019,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     LLT ScalarTy = DstTy.getScalarType();
     const fltSemantics &Flt = getFltSemanticForLLT(ScalarTy);
     DenormalMode Mode = MF->getDenormalMode(Flt);
-    Known = KnownFPClass::ldexp(KnownSrc, ExpBits, Flt, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::ldexp(KnownSrc, ExpBits, Flt, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FADD:
@@ -2176,7 +2205,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       computeKnownFPClass(RHS, DemandedElts, InterestedRHS, KnownRHS,
                           Depth + 1);
 
-    Known = KnownFPClass::frem(KnownLHS, KnownRHS, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::frem(KnownLHS, KnownRHS, Mode, HasNSZ);
 
     break;
   }

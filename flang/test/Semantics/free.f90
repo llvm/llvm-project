@@ -9,25 +9,25 @@ end subroutine
 
 subroutine free_i8()
   integer(kind=1) :: x
-  ! WARNING: FREE should only be used with Cray pointers
+  ! WARNING: FREE should only be used with Cray pointers [-Werror]
   call free(x)
 end subroutine
 
 
 subroutine free_i16()
   integer(kind=2) :: x
-  ! WARNING: FREE should only be used with Cray pointers
+  ! WARNING: FREE should only be used with Cray pointers [-Werror]
   call free(x)
 end subroutine
 
 subroutine free_i32()
   integer(kind=4) :: x
-  ! WARNING: FREE should only be used with Cray pointers
+  ! WARNING: FREE should only be used with Cray pointers [-Werror]
   call free(x)
 end subroutine
 
 subroutine free_i64()
   integer(kind=8) :: x
-  ! WARNING: FREE should only be used with Cray pointers
+  ! WARNING: FREE should only be used with Cray pointers [-Werror]
   call free(x)
 end subroutine

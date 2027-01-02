@@ -19,12 +19,15 @@
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/except_value_utils.h"
+#include "src/__support/FPUtil/float128.h"
+#include "src/__support/FPUtil/float80.h"
 #include "src/__support/FPUtil/hypot.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/types.h"
 #include "src/__support/sign.h"
+#include "src/__support/uint128.h"
 #include "test/UnitTest/FEnvSafeTest.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/RoundingModeUtils.h"
@@ -32,13 +35,22 @@
 
 using LIBC_NAMESPACE::Sign;
 using LIBC_NAMESPACE::fputil::BFloat16;
+using LIBC_NAMESPACE::fputil::Float128;
+using LIBC_NAMESPACE::fputil::Float80;
 using LIBC_NAMESPACE::fputil::FPBits;
+using LIBC_NAMESPACE::fputil::FPType;
+using LIBC_NAMESPACE::fputil::get_fp_type;
+using LIBC_NAMESPACE::fputil::raise_inexact_except_if_required;
 using LIBC_NAMESPACE::fputil::raise_overflow_except_if_required;
 using LIBC_NAMESPACE::fputil::raise_underflow_except_if_required;
+using LIBC_NAMESPACE::fputil::round_from_bits;
 using LIBC_NAMESPACE::fputil::round_result_slightly_away_from_zero;
 using LIBC_NAMESPACE::fputil::round_result_slightly_down;
 using LIBC_NAMESPACE::fputil::round_result_slightly_toward_zero;
 using LIBC_NAMESPACE::fputil::round_result_slightly_up;
+using LIBC_NAMESPACE::fputil::rounding_increment;
+using LIBC_NAMESPACE::fputil::rounding_increments;
+using LIBC_NAMESPACE::fputil::RoundingIncrements;
 using LIBC_NAMESPACE::fputil::set_overflow;
 using LIBC_NAMESPACE::fputil::set_underflow;
 using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
@@ -158,6 +170,25 @@ public:
       EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT), 0);
     }
 #endif
+
+    constexpr RoundingMode MODES[] = {
+        RoundingMode::Nearest, RoundingMode::Upward, RoundingMode::Downward,
+        RoundingMode::TowardZero};
+    for (RoundingMode mode : MODES) {
+      ForceRoundingMode r(mode);
+      if (!r.success)
+        continue;
+      LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+      raise_inexact_except_if_required<T>();
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      if (math_errhandling & MATH_ERREXCEPT) {
+        EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT),
+                  FE_INEXACT);
+      } else {
+        EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT), 0);
+      }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    }
   }
 };
 
@@ -184,7 +215,18 @@ TYPED_TEST(LlvmLibcExceptValueUtilsTest, RaiseExceptIfRequired) {
 }
 
 #if LIBC_HAS_CONSTANT_EVALUATION
+template <typename T> constexpr bool constexpr_raise_except_check() {
+  raise_overflow_except_if_required<T>();
+  raise_underflow_except_if_required<T>();
+  raise_inexact_except_if_required<T>();
+  return true;
+}
+
 TEST(LlvmLibcExceptValueUtilsConstexprTest, ConstexprEval) {
+  static_assert(constexpr_raise_except_check<float>());
+  static_assert(constexpr_raise_except_check<double>());
+  static_assert(constexpr_raise_except_check<long double>());
+
   static_assert(FPBits<float>(set_overflow<float>()).uintval() ==
                 FPBits<float>::inf(Sign::POS).uintval());
   static_assert(FPBits<float>(set_overflow<float>(Sign::NEG)).uintval() ==
@@ -840,3 +882,378 @@ TEST_F(LlvmLibcNarrowingAndHypotBoundaryTest, CastDoubleToFloatAllModes) {
 TEST_F(LlvmLibcNarrowingAndHypotBoundaryTest, HypotMinNormalBoundary) {
   run_hypot_tests();
 }
+
+#if LIBC_HAS_CONSTANT_EVALUATION
+// Compile-time constexpr checks for rounding_increment, round_from_bits, and
+// cross-precision set_overflow (round-to-nearest-even in constant evaluation).
+static_assert(rounding_increment<void>(false, false, false, Sign::POS) == 0U);
+static_assert(rounding_increment<void>(false, false, true, Sign::POS) == 0U);
+static_assert(rounding_increment<void>(false, true, false, Sign::POS) == 0U);
+static_assert(rounding_increment<void>(true, true, false, Sign::POS) == 1U);
+static_assert(rounding_increment<void>(false, true, true, Sign::POS) == 1U);
+static_assert(rounding_increment<void>(true, true, false, Sign::NEG) == 1U);
+static_assert(rounding_increments<void>(Sign::POS).inc0 == 0U);
+static_assert(rounding_increments<void>(Sign::POS).inc1 == 1U);
+static_assert(
+    rounding_increments<void, /*RaiseInexact=*/false>(Sign::NEG).inc0 == 0U);
+static_assert(
+    rounding_increments<void, /*RaiseInexact=*/false>(Sign::NEG).inc1 == 1U);
+
+static_assert(round_from_bits<float>(127U, 0U, false, false) == 1.0f);
+static_assert(round_from_bits<float>(127U, 0U, true, false) == 1.0f);
+static_assert(round_from_bits<float>(127U, 1U, true, false) == 0x1.000004p+0f);
+static_assert(round_from_bits<float>(0U, 0x7F'FFFFU, true, false) ==
+              FPBits<float>::min_normal().get_val());
+static_assert(round_from_bits<float>(127U, 0x7F'FFFFU, true, true) == 2.0f);
+static_assert(round_from_bits<float>(254U, 0x7F'FFFFU, true, false,
+                                     Sign::NEG) ==
+              FPBits<float>::inf(Sign::NEG).get_val());
+
+static_assert(round_from_bits<double>(1023U, 0ULL, false, false) == 1.0);
+static_assert(round_from_bits<double>(1023U, 1ULL, true, false, Sign::NEG) ==
+              -0x1.0000000000002p+0);
+static_assert(round_from_bits<double>(0U, 0x000F'FFFF'FFFF'FFFFULL, true,
+                                      false) ==
+              FPBits<double>::min_normal().get_val());
+static_assert(round_from_bits<double>(2046U, 0x000F'FFFF'FFFF'FFFFULL, true,
+                                      false) ==
+              FPBits<double>::inf().get_val());
+
+static_assert(round_from_bits<Float80>(0U, 0x7FFF'FFFF'FFFF'FFFFULL, true,
+                                       false) ==
+              FPBits<Float80>::min_normal().get_val());
+static_assert(
+    round_from_bits<Float80>(0x3FFFU, 0xFFFF'FFFF'FFFF'FFFFULL, true, false) ==
+    FPBits<Float80>((UInt128(0x4000U) << 64) | (1ULL << 63)).get_val());
+static_assert(round_from_bits<Float80>(0x7FFEU, 0xFFFF'FFFF'FFFF'FFFFULL, true,
+                                       false, Sign::NEG) ==
+              FPBits<Float80>::inf(Sign::NEG).get_val());
+
+static_assert(round_from_bits<Float128>(0U, (UInt128(1) << 112) - 1, true,
+                                        false) ==
+              FPBits<Float128>::min_normal().get_val());
+static_assert(round_from_bits<Float128>(0x7FFEU, (UInt128(1) << 112) - 1, true,
+                                        false) ==
+              FPBits<Float128>::inf().get_val());
+
+static_assert(set_overflow<double, float>(Sign::POS) ==
+              FPBits<double>::inf(Sign::POS).get_val());
+static_assert(set_overflow<Float80, double>(Sign::NEG) ==
+              FPBits<Float80>::inf(Sign::NEG).get_val());
+static_assert(set_overflow<Float128, double>(Sign::POS) ==
+              FPBits<Float128>::inf(Sign::POS).get_val());
+#endif // LIBC_HAS_CONSTANT_EVALUATION
+
+template <typename T>
+class LlvmLibcRoundFromBitsTest : public LIBC_NAMESPACE::testing::FEnvSafeTest {
+  using Bits = FPBits<T>;
+  using StorageType = typename Bits::StorageType;
+  using MantType = LIBC_NAMESPACE::fputil::internal::RoundFromBitsMantType<T>;
+  static constexpr bool IS_F80 = (get_fp_type<T>() == FPType::X86_Binary80);
+
+  static uint32_t expected_inc(RoundingMode mode, Sign sign, bool lsb,
+                               bool round_bit, bool sticky) {
+    if (!(round_bit || sticky))
+      return 0U;
+    if (mode == RoundingMode::Nearest)
+      return (round_bit && (lsb || sticky)) ? 1U : 0U;
+    if (mode == RoundingMode::Upward)
+      return sign.is_pos() ? 1U : 0U;
+    if (mode == RoundingMode::Downward)
+      return sign.is_neg() ? 1U : 0U;
+    return 0U;
+  }
+
+  static T expected_overflow(RoundingMode mode, Sign sign) {
+    bool to_inf = (mode == RoundingMode::Nearest) ||
+                  (mode == RoundingMode::Upward && sign.is_pos()) ||
+                  (mode == RoundingMode::Downward && sign.is_neg());
+    return to_inf ? Bits::inf(sign).get_val()
+                  : Bits::max_normal(sign).get_val();
+  }
+
+  static T pack_exact(uint32_t exp, MantType mant, Sign sign) {
+    StorageType res_u;
+    if constexpr (IS_F80) {
+      res_u = (static_cast<StorageType>(exp) << 64) |
+              static_cast<StorageType>(mant);
+    } else {
+      res_u = static_cast<StorageType>(
+          (static_cast<StorageType>(exp) << Bits::SIG_LEN) | mant);
+    }
+    if (sign.is_neg())
+      res_u = static_cast<StorageType>(res_u | Bits::SIGN_MASK);
+    return Bits(res_u).get_val();
+  }
+
+  template <typename EvalT>
+  LIBC_NOINLINE static T call_round_from_bits(uint32_t out_exp, MantType mant,
+                                              bool round_bit, bool sticky,
+                                              Sign sign) {
+    return round_from_bits<T, EvalT>(out_exp, mant, round_bit, sticky, sign);
+  }
+
+  template <typename EvalT>
+  LIBC_NOINLINE static T call_set_overflow(Sign sign) {
+    return set_overflow<T, EvalT>(sign);
+  }
+
+  template <typename EvalT> void check_overflow_eval() {
+    const RoundingMode modes[4] = {RoundingMode::Nearest, RoundingMode::Upward,
+                                   RoundingMode::Downward,
+                                   RoundingMode::TowardZero};
+    const Sign signs[2] = {Sign::POS, Sign::NEG};
+
+    for (RoundingMode mode : modes) {
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      if (mode != RoundingMode::Nearest)
+        continue;
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      ForceRoundingMode r(mode);
+      if (!r.success)
+        continue;
+
+      for (Sign sign : signs) {
+        libc_errno = 0;
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        T actual = call_set_overflow<EvalT>(sign);
+        EXPECT_FP_EQ(expected_overflow(mode, sign), actual);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                    FE_OVERFLOW | FE_INEXACT);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+        EXPECT_MATH_ERRNO(ERANGE);
+      }
+    }
+  }
+
+  template <typename EvalT> void check_round_from_bits_eval() {
+    const RoundingMode modes[4] = {RoundingMode::Nearest, RoundingMode::Upward,
+                                   RoundingMode::Downward,
+                                   RoundingMode::TowardZero};
+    const Sign signs[2] = {Sign::POS, Sign::NEG};
+
+    constexpr uint32_t MAX_EXP = (1U << Bits::EXP_LEN) - 2U;
+    constexpr uint32_t BIAS = static_cast<uint32_t>(Bits::EXP_BIAS);
+    constexpr MantType MAX_SUB_MANT = []() constexpr -> MantType {
+      if constexpr (IS_F80)
+        return 0x7FFF'FFFF'FFFF'FFFFULL;
+      else
+        return static_cast<MantType>(Bits::FRACTION_MASK);
+    }();
+    constexpr MantType NORM_MIN_MANT = []() constexpr -> MantType {
+      if constexpr (IS_F80)
+        return 1ULL << 63;
+      else
+        return MantType(0);
+    }();
+    constexpr MantType NORM_MAX_MANT = []() constexpr -> MantType {
+      if constexpr (IS_F80)
+        return 0xFFFF'FFFF'FFFF'FFFFULL;
+      else
+        return static_cast<MantType>(Bits::FRACTION_MASK);
+    }();
+    // Full-mantissa interior patterns (even LSB and odd LSB).
+    constexpr MantType INTERIOR_EVEN = []() constexpr -> MantType {
+      if constexpr (IS_F80)
+        return 0xA5A5'5A5A'F0F0'0F0EULL;
+      else
+        return static_cast<MantType>(Bits::FRACTION_MASK & ~StorageType(3));
+    }();
+    constexpr MantType INTERIOR_ODD =
+        static_cast<MantType>(INTERIOR_EVEN | MantType(1));
+
+    struct Case {
+      uint32_t exp;
+      MantType mant;
+      bool carries_to_next_exp;
+      bool overflows_on_inc;
+    };
+    const Case cases[] = {
+        {0U, MantType(0), false, false},       // zero / small subnormal
+        {0U, MAX_SUB_MANT, true, false},       // subnormal -> min_normal
+        {BIAS, INTERIOR_EVEN, false, false},   // interior normal (even LSB)
+        {BIAS, INTERIOR_ODD, false, false},    // interior normal (odd LSB)
+        {BIAS, NORM_MAX_MANT, true, false},    // normal exponent carry
+        {MAX_EXP, NORM_MAX_MANT, false, true}, // max_normal -> overflow
+    };
+
+    for (RoundingMode mode : modes) {
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      if (mode != RoundingMode::Nearest)
+        continue;
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      ForceRoundingMode r(mode);
+      if (!r.success)
+        continue;
+
+      for (Sign sign : signs) {
+        for (const Case &c : cases) {
+          bool lsb = (static_cast<uint64_t>(c.mant) & 1ULL) != 0;
+          for (int rb = 0; rb <= 1; ++rb) {
+            for (int st = 0; st <= 1; ++st) {
+              bool round_bit = rb != 0;
+              bool sticky = st != 0;
+              uint32_t inc = expected_inc(mode, sign, lsb, round_bit, sticky);
+              bool ovf = c.overflows_on_inc && (inc != 0U);
+
+              T expected;
+              if (ovf) {
+                expected = expected_overflow(mode, sign);
+              } else if (inc == 0U) {
+                expected = pack_exact(c.exp, c.mant, sign);
+              } else if (c.carries_to_next_exp) {
+                expected = pack_exact(c.exp + 1U, NORM_MIN_MANT, sign);
+              } else {
+                expected = pack_exact(
+                    c.exp,
+                    static_cast<MantType>(c.mant + static_cast<MantType>(inc)),
+                    sign);
+              }
+
+              libc_errno = 0;
+              LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+              T actual = call_round_from_bits<EvalT>(c.exp, c.mant, round_bit,
+                                                     sticky, sign);
+              EXPECT_FP_EQ(expected, actual);
+
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+              if (math_errhandling & MATH_ERREXCEPT) {
+                int exp_exc = ovf ? (FE_OVERFLOW | FE_INEXACT)
+                                  : ((round_bit || sticky) ? FE_INEXACT : 0);
+                EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                          exp_exc);
+              }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+              if (ovf) {
+                EXPECT_MATH_ERRNO(ERANGE);
+              } else {
+                EXPECT_MATH_ERRNO(0);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+public:
+  void test_all() {
+    check_overflow_eval<T>();
+    check_overflow_eval<void>();
+    check_overflow_eval<float>();
+    check_overflow_eval<double>();
+
+    check_round_from_bits_eval<void>();
+    check_round_from_bits_eval<float>();
+    check_round_from_bits_eval<double>();
+  }
+};
+
+using RoundFromBitsTypes =
+    LIBC_NAMESPACE::testing::Types<BFloat16,
+#ifdef LIBC_TYPES_HAS_FLOAT16
+                                   float16,
+#endif // LIBC_TYPES_HAS_FLOAT16
+                                   float, double, long double, Float80,
+                                   Float128>;
+
+TYPED_TEST_SUITE(LlvmLibcRoundFromBitsTest, RoundFromBitsTypes);
+
+TYPED_TEST(LlvmLibcRoundFromBitsTest, AllModesAndEvalTypes) {
+  this->test_all();
+}
+
+template <typename EvalT, bool RaiseInexact>
+LIBC_NOINLINE static RoundingIncrements call_rounding_increments(Sign sign) {
+  return rounding_increments<EvalT, RaiseInexact>(sign);
+}
+
+template <typename EvalT, bool RaiseInexact>
+static void check_rounding_increments_eval() {
+  const RoundingMode modes[4] = {RoundingMode::Nearest, RoundingMode::Upward,
+                                 RoundingMode::Downward,
+                                 RoundingMode::TowardZero};
+  const Sign signs[2] = {Sign::POS, Sign::NEG};
+
+  for (RoundingMode mode : modes) {
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    if (mode != RoundingMode::Nearest)
+      continue;
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    ForceRoundingMode r(mode);
+    if (!r.success)
+      continue;
+
+    for (Sign sign : signs) {
+      uint32_t exp0 = (mode == RoundingMode::Upward && sign.is_pos()) ||
+                              (mode == RoundingMode::Downward && sign.is_neg())
+                          ? 1U
+                          : 0U;
+      uint32_t exp1 = (mode == RoundingMode::Nearest) ? 1U : exp0;
+
+      LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+      RoundingIncrements actual =
+          call_rounding_increments<EvalT, RaiseInexact>(sign);
+      EXPECT_EQ(actual.inc0, exp0);
+      EXPECT_EQ(actual.inc1, exp1);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      if (math_errhandling & MATH_ERREXCEPT) {
+        int raised = LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT);
+        if constexpr (RaiseInexact) {
+          EXPECT_EQ(raised, FE_INEXACT);
+        } else {
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+          EXPECT_EQ(raised, 0);
+#else
+          EXPECT_EQ(raised & ~FE_INEXACT, 0);
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+        }
+      }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    }
+  }
+}
+
+TEST_F(LlvmLibcNarrowingAndHypotBoundaryTest, RoundingIncrementsAllModes) {
+  check_rounding_increments_eval<void, /*RaiseInexact=*/true>();
+  check_rounding_increments_eval<void, /*RaiseInexact=*/false>();
+  check_rounding_increments_eval<float, /*RaiseInexact=*/true>();
+  check_rounding_increments_eval<float, /*RaiseInexact=*/false>();
+  check_rounding_increments_eval<double, /*RaiseInexact=*/true>();
+  check_rounding_increments_eval<double, /*RaiseInexact=*/false>();
+}
+
+#ifdef LIBC_TEST_FTZ_DAZ
+TEST_F(LlvmLibcNarrowingAndHypotBoundaryTest, RoundingIncrementFTZDAZ) {
+  const unsigned modes[] = {
+      LIBC_NAMESPACE::testing::FTZ, LIBC_NAMESPACE::testing::DAZ,
+      LIBC_NAMESPACE::testing::FTZ | LIBC_NAMESPACE::testing::DAZ};
+  for (unsigned mode : modes) {
+    LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(mode);
+    EXPECT_EQ(rounding_increment<float>(false, false, false, Sign::POS), 0U);
+    EXPECT_EQ(rounding_increment<float>(false, true, false, Sign::POS), 0U);
+    EXPECT_EQ(rounding_increment<float>(true, true, false, Sign::POS), 1U);
+    EXPECT_EQ(rounding_increment<float>(false, true, true, Sign::NEG), 1U);
+    EXPECT_EQ(rounding_increment<double>(false, false, false, Sign::POS), 0U);
+    EXPECT_EQ(rounding_increment<double>(false, true, false, Sign::POS), 0U);
+    EXPECT_EQ(rounding_increment<double>(true, true, false, Sign::POS), 1U);
+    EXPECT_EQ(rounding_increment<double>(false, true, true, Sign::NEG), 1U);
+
+    RoundingIncrements fpos = rounding_increments<float>(Sign::POS);
+    RoundingIncrements fneg = rounding_increments<float>(Sign::NEG);
+    RoundingIncrements dpos = rounding_increments<double>(Sign::POS);
+    RoundingIncrements dneg = rounding_increments<double>(Sign::NEG);
+    EXPECT_EQ(fpos.inc0, 0U);
+    EXPECT_EQ(fpos.inc1, 1U);
+    EXPECT_EQ(fneg.inc0, 0U);
+    EXPECT_EQ(fneg.inc1, 1U);
+    EXPECT_EQ(dpos.inc0, 0U);
+    EXPECT_EQ(dpos.inc1, 1U);
+    EXPECT_EQ(dneg.inc0, 0U);
+    EXPECT_EQ(dneg.inc1, 1U);
+  }
+}
+#endif // LIBC_TEST_FTZ_DAZ

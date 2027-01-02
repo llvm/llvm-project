@@ -2149,7 +2149,7 @@ def : Pat<(xor (vt LASX256:$xj), (vt LASX256:$xk)),
           (XVXOR_V LASX256:$xj, LASX256:$xk)>;
 // XVNOR_V
 foreach vt = [v32i8, v16i16, v8i32, v4i64] in
-def : Pat<(vnot (or (vt LASX256:$xj), (vt LASX256:$xk))),
+def : Pat<(not (or (vt LASX256:$xj), (vt LASX256:$xk))),
           (XVNOR_V LASX256:$xj, LASX256:$xk)>;
 // XVANDN_V
 foreach vt = [v32i8, v16i16, v8i32, v4i64] in
@@ -2157,7 +2157,7 @@ def : Pat<(loongarch_vandn (vt LASX256:$xj), (vt LASX256:$xk)),
           (XVANDN_V LASX256:$xj, LASX256:$xk)>;
 // XVORN_V
 foreach vt = [v32i8, v16i16, v8i32, v4i64] in
-def : Pat<(or (vt LASX256:$xj), (vt (vnot LASX256:$xk))),
+def : Pat<(or (vt LASX256:$xj), (vt (not LASX256:$xk))),
           (XVORN_V LASX256:$xj, LASX256:$xk)>;
 
 // XVANDI_B
@@ -2179,10 +2179,10 @@ foreach vt = [v16i16, v8i32, v4i64] in
 def : Pat<(xor (vt LASX256:$xj), (vt (vsplat_i8_uimm8 grlenimm:$imm))),
           (XVXORI_B LASX256:$xj, grlenimm:$imm)>;
 // XVNORI_B
-def : Pat<(vnot (or (v32i8 LASX256:$xj), (v32i8 (SplatPat_uimm8 uimm8:$imm)))),
+def : Pat<(not (or (v32i8 LASX256:$xj), (v32i8 (SplatPat_uimm8 uimm8:$imm)))),
           (XVNORI_B LASX256:$xj, uimm8:$imm)>;
 foreach vt = [v16i16, v8i32, v4i64] in
-def : Pat<(vnot (or (vt LASX256:$xj), (vt (vsplat_i8_uimm8 grlenimm:$imm)))),
+def : Pat<(not (or (vt LASX256:$xj), (vt (vsplat_i8_uimm8 grlenimm:$imm)))),
           (XVNORI_B LASX256:$xj, grlenimm:$imm)>;
 
 // XVBSLL_V
@@ -2240,10 +2240,10 @@ defm : PatXrW<loongarch_vexth, "XVEXTH">;
 defm : PatXrWU<loongarch_vexth_u, "XVEXTH">;
 
 // XVCLO_{B/H/W/D}
-def : Pat<(ctlz (vnot v32i8:$xj)), (XVCLO_B v32i8:$xj)>;
-def : Pat<(ctlz (vnot v16i16:$xj)), (XVCLO_H v16i16:$xj)>;
-def : Pat<(ctlz (vnot v8i32:$xj)), (XVCLO_W v8i32:$xj)>;
-def : Pat<(ctlz (vnot v4i64:$xj)), (XVCLO_D v4i64:$xj)>;
+def : Pat<(ctlz (not v32i8:$xj)), (XVCLO_B v32i8:$xj)>;
+def : Pat<(ctlz (not v16i16:$xj)), (XVCLO_H v16i16:$xj)>;
+def : Pat<(ctlz (not v8i32:$xj)), (XVCLO_W v8i32:$xj)>;
+def : Pat<(ctlz (not v4i64:$xj)), (XVCLO_D v4i64:$xj)>;
 
 // XVCLZ_{B/H/W/D}
 defm : PatXr<ctlz, "XVCLZ">;

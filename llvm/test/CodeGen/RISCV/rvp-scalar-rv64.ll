@@ -2022,3 +2022,17 @@ define i64 @maccsu_w00_ashr(i64 %acc, i32 %a, i32 %b) nounwind {
   %add = add i64 %acc, %mul
   ret i64 %add
 }
+
+define i64 @maccu_w01_ashr(i64 %acc, i32 %a, i64 %b) nounwind {
+; CHECK-LABEL: maccu_w01_ashr:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sraiw a1, a1, 3
+; CHECK-NEXT:    maccu.w01 a0, a1, a2
+; CHECK-NEXT:    ret
+  %s = ashr i32 %a, 3
+  %x = zext i32 %s to i64
+  %y = lshr i64 %b, 32
+  %mul = mul i64 %x, %y
+  %add = add i64 %acc, %mul
+  ret i64 %add
+}

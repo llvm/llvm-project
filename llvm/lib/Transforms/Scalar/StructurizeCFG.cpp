@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/StructurizeCFG.h"
-#include "ScalarOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/ADT/MapVector.h"
@@ -348,13 +347,10 @@ public:
 };
 
 class StructurizeCFGLegacyPass : public FunctionPass {
-  bool SkipUniformRegions;
-
 public:
   static char ID;
 
-  explicit StructurizeCFGLegacyPass(bool SkipUniformRegions_ = false)
-      : FunctionPass(ID), SkipUniformRegions(SkipUniformRegions_) {
+  StructurizeCFGLegacyPass() : FunctionPass(ID) {
     initializeStructurizeCFGLegacyPassPass(*PassRegistry::getPassRegistry());
   }
 
@@ -1206,7 +1202,7 @@ bool StructurizeCFG::run(Region *R, DominatorTree *DT) {
   // this pass. This is not a limitation for the currently intended uses cases
   // of callbr in the AMDGPU backend.
   // Parent and child regions are not affected by this (current) restriction.
-  // See `llvm/test/Transforms/StructurizeCFG/callbr.ll` for details.
+  // See `llvm/test/Transforms/StructurizeCFG/AMDGPU/callbr.ll` for details.
   if (R->isTopLevelRegion() || isa<CallBrInst>(R->getEntry()->getTerminator()))
     return false;
 
@@ -1244,8 +1240,8 @@ bool StructurizeCFG::run(Region *R, DominatorTree *DT) {
   return true;
 }
 
-Pass *llvm::createStructurizeCFGPass(bool SkipUniformRegions) {
-  return new StructurizeCFGLegacyPass(SkipUniformRegions);
+Pass *llvm::createStructurizeCFGPass() {
+  return new StructurizeCFGLegacyPass();
 }
 
 static void addRegionIntoQueue(Region &R, std::vector<Region *> &Regions) {
@@ -1254,21 +1250,10 @@ static void addRegionIntoQueue(Region &R, std::vector<Region *> &Regions) {
     addRegionIntoQueue(*E, Regions);
 }
 
-StructurizeCFGPass::StructurizeCFGPass(bool SkipUniformRegions_)
-    : SkipUniformRegions(SkipUniformRegions_) {}
-
-void StructurizeCFGPass::printPipeline(
-    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
-  static_cast<PassInfoMixin<StructurizeCFGPass> *>(this)->printPipeline(
-      OS, MapClassName2PassName);
-  if (SkipUniformRegions)
-    OS << "<skip-uniform-regions>";
-}
-
-/// Structurize every region in \p RI, processing inner regions before the
-/// regions that contain them. If \p UI is non-null, skip uniform regions.
+/// Structurize every region in \p RI that contains divergent control flow,
+/// processing inner regions before the regions that contain them.
 static bool runImpl(DominatorTree &DT, RegionInfo &RI,
-                    const UniformityInfo *UI) {
+                    const UniformityInfo &UI) {
   bool Changed = false;
   std::vector<Region *> Regions;
   addRegionIntoQueue(*RI.getTopLevelRegion(), Regions);
@@ -1279,7 +1264,7 @@ static bool runImpl(DominatorTree &DT, RegionInfo &RI,
     StructurizeCFG SCFG;
     SCFG.init(R);
 
-    if (UI && SCFG.makeUniformRegion(R, *UI)) {
+    if (SCFG.makeUniformRegion(R, UI)) {
       Changed = true; // May have added metadata.
       continue;
     }
@@ -1290,10 +1275,8 @@ static bool runImpl(DominatorTree &DT, RegionInfo &RI,
 }
 
 bool StructurizeCFGLegacyPass::runOnFunction(Function &F) {
-  const ScalarOptions &Opts = getScalarOptions(F);
-  const UniformityInfo *UI = nullptr;
-  if (valueOr(Opts.structurizecfg_skip_uniform_regions, SkipUniformRegions))
-    UI = &getAnalysis<UniformityInfoWrapperPass>().getUniformityInfo();
+  const UniformityInfo &UI =
+      getAnalysis<UniformityInfoWrapperPass>().getUniformityInfo();
   DominatorTree &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
   RegionInfo &RI = getAnalysis<RegionInfoPass>().getRegionInfo();
   return runImpl(DT, RI, UI);
@@ -1303,10 +1286,7 @@ PreservedAnalyses StructurizeCFGPass::run(Function &F,
                                           FunctionAnalysisManager &AM) {
   DominatorTree &DT = AM.getResult<DominatorTreeAnalysis>(F);
   auto &RI = AM.getResult<RegionInfoAnalysis>(F);
-  const ScalarOptions &Opts = getScalarOptions(F);
-  const UniformityInfo *UI = nullptr;
-  if (valueOr(Opts.structurizecfg_skip_uniform_regions, SkipUniformRegions))
-    UI = &AM.getResult<UniformityInfoAnalysis>(F);
+  const UniformityInfo &UI = AM.getResult<UniformityInfoAnalysis>(F);
 
   if (!runImpl(DT, RI, UI))
     return PreservedAnalyses::all();

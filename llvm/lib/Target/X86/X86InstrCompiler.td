@@ -1545,6 +1545,15 @@ foreach suffix = ["", "_ND"] in {
               (i32 (GetLo32XForm imm:$mask)))>;
 }
 
+// The high bits of anyext are unconstrained, fold the extension into the OR.
+foreach suffix = ["", "_ND"] in {
+  let Predicates = [!if(!eq(suffix, ""), NoNDD, HasNDD)] in
+  def : Pat<(i32 (anyext (or_su GR8:$src, imm:$imm))),
+            (!cast<Instruction>(OR32ri#suffix)
+              (INSERT_SUBREG (i32 (IMPLICIT_DEF)), GR8:$src, sub_8bit),
+              (i32 (GetLo32SExtXForm imm:$imm)))>;
+}
+
 // anyext. Define these to do an explicit zero-extend to
 // avoid partial-register updates.
 def : Pat<(i16 (anyext GR8 :$src)), (EXTRACT_SUBREG

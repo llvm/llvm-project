@@ -93,6 +93,34 @@ def HasIMA : Predicate<"Subtarget->hasIMA()">,
 def HasFJFMAU : Predicate<"Subtarget->hasFJFMAU()">,
                 AssemblerPredicate<(all_of FeatureFJFMAU)>;
 
+// The SPARC M7 and SPARC M8 extensions.
+def HasVIS4 : Predicate<"Subtarget->isVIS4()">,
+              AssemblerPredicate<(all_of FeatureVIS4)>;
+def HasSUBXC : Predicate<"Subtarget->hasSUBXC()">,
+               AssemblerPredicate<(all_of FeatureSUBXC)>;
+def HasMWAIT : Predicate<"Subtarget->hasMWAIT()">,
+               AssemblerPredicate<(all_of FeatureMWAIT)>;
+def HasXMPMUL : Predicate<"Subtarget->hasXMPMUL()">,
+                AssemblerPredicate<(all_of FeatureXMPMUL)>;
+def HasXMONT : Predicate<"Subtarget->hasXMONT()">,
+               AssemblerPredicate<(all_of FeatureXMONT)>;
+def HasOSA2017 : Predicate<"Subtarget->isOSA2017()">,
+                 AssemblerPredicate<(all_of FeatureOSA2017)>;
+def HasONADDSUB : Predicate<"Subtarget->hasONADDSUB()">,
+                  AssemblerPredicate<(all_of FeatureONADDSUB)>;
+def HasONMUL : Predicate<"Subtarget->hasONMUL()">,
+               AssemblerPredicate<(all_of FeatureONMUL)>;
+def HasONDIV : Predicate<"Subtarget->hasONDIV()">,
+               AssemblerPredicate<(all_of FeatureONDIV)>;
+def HasDICTUNP : Predicate<"Subtarget->hasDICTUNP()">,
+                 AssemblerPredicate<(all_of FeatureDICTUNP)>;
+def HasFPCMPSHL : Predicate<"Subtarget->hasFPCMPSHL()">,
+                  AssemblerPredicate<(all_of FeatureFPCMPSHL)>;
+def HasRLE : Predicate<"Subtarget->hasRLE()">,
+             AssemblerPredicate<(all_of FeatureRLE)>;
+def HasSHA3 : Predicate<"Subtarget->hasSHA3()">,
+              AssemblerPredicate<(all_of FeatureSHA3)>;
+
 // HasHardQuad - This is true when the target processor supports quad floating
 // point instructions.
 def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
@@ -215,6 +243,19 @@ def shift_imm6 : Operand<i32> {
   let ParserMatchClass = ShiftAmtImmAsmOperand<6>;
 }
 
+// Unsigned immediate operands that are always constants.
+class UImmAsmOperand<int Bits> : AsmOperandClass {
+  let Name = "UImm" # Bits;
+  let PredicateMethod = "isUImm<" # Bits # ">";
+  let RenderMethod = "addImmOperands";
+}
+def uimm2Op : Operand<i32> {
+  let ParserMatchClass = UImmAsmOperand<2>;
+}
+def uimm5Op : Operand<i32> {
+  let ParserMatchClass = UImmAsmOperand<5>;
+}
+
 // Address operands
 def SparcMEMrrAsmOperand : AsmOperandClass {
   let Name = "MEMrr";
@@ -223,6 +264,13 @@ def SparcMEMrrAsmOperand : AsmOperandClass {
 
 def SparcMEMriAsmOperand : AsmOperandClass {
   let Name = "MEMri";
+  let ParserMethod = "parseMEMOperand";
+}
+
+// A [reg+simm10] address, used by the misaligned loads and stores.
+def SparcMEMri10AsmOperand : AsmOperandClass {
+  let Name = "MEMri10";
+  let RenderMethod = "addMEMriOperands";
   let ParserMethod = "parseMEMOperand";
 }
 
@@ -315,6 +363,11 @@ def TailCallMEMri : Operand<iPTR> {
   let PrintMethod = "printMemOperand";
   let MIOperandInfo = (ops tailcall_ptr_op, simm13Op);
   let ParserMatchClass = SparcMEMriAsmOperand;
+}
+def MEMri10 : Operand<iPTR> {
+  let PrintMethod = "printMemOperand";
+  let MIOperandInfo = (ops ptr_op, simm10Op);
+  let ParserMatchClass = SparcMEMri10AsmOperand;
 }
 
 // Represents a tail relocation operand for instructions such as add, ld, call.
@@ -439,6 +492,8 @@ def SDTSPbrcc :
 SDTypeProfile<0, 2, [SDTCisVT<0, OtherVT>, SDTCisVT<1, i32>]>;
 def SDTSPbrreg :
 SDTypeProfile<0, 3, [SDTCisVT<0, OtherVT>, SDTCisVT<1, i32>, SDTCisVT<2, i64>]>;
+def SDTSPcbcond :
+SDTypeProfile<0, 4, [SDTCisVT<0, OtherVT>, SDTCisVT<1, i32>, SDTCisInt<2>, SDTCisSameAs<2, 3>]>;
 def SDTSPselectcc :
 SDTypeProfile<1, 3, [SDTCisSameAs<0, 1>, SDTCisSameAs<1, 2>, SDTCisVT<3, i32>]>;
 def SDTSPselectreg :
@@ -451,7 +506,6 @@ def SDTSPFTOX :
 SDTypeProfile<1, 1, [SDTCisVT<0, f64>, SDTCisFP<1>]>;
 def SDTSPXTOF :
 SDTypeProfile<1, 1, [SDTCisFP<0>, SDTCisVT<1, f64>]>;
-
 def SDTSPtlsadd :
 SDTypeProfile<1, 3, [SDTCisInt<0>, SDTCisSameAs<0, 1>, SDTCisPtrTy<2>]>;
 def SDTSPtlsld :
@@ -495,6 +549,8 @@ def SPbpxcc : SDNode<"SPISD::BPXCC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
 def SPbrfcc : SDNode<"SPISD::BRFCC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
 def SPbrfccv9 : SDNode<"SPISD::BRFCC_V9", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
 def SPbrreg : SDNode<"SPISD::BR_REG", SDTSPbrreg, [SDNPHasChain]>;
+def SPcwbcond : SDNode<"SPISD::CWBCOND", SDTSPcbcond, [SDNPHasChain]>;
+def SPcxbcond : SDNode<"SPISD::CXBCOND", SDTSPcbcond, [SDNPHasChain]>;
 
 def SPhi    : SDNode<"SPISD::Hi", SDTIntUnaryOp>;
 def SPlo    : SDNode<"SPISD::Lo", SDTIntUnaryOp>;

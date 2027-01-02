@@ -164,7 +164,7 @@ int main(int argc, char **argv) {
   }
 
   Triple TT(Triple::normalize(TripleName));
-  if (!TT.isAMDGCN()) {
+  if (!TT.isAMDGPU()) {
     WithColor::error(errs(), ToolName)
         << "this tool only supports the AMDGPU target; got triple '" << TT.str()
         << "'\n";

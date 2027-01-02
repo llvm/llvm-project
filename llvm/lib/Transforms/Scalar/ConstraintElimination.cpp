@@ -2307,7 +2307,7 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
 
     auto &CSToUse = Info.getCS(R.IsSigned);
     if (auto ImpliedCondition = R.isImpliedBy(CSToUse)) {
-      if (!DebugCounter::shouldExecute(EliminatedCounter))
+      if (!A->getContext().getDebugCounters().shouldExecute(EliminatedCounter))
         return std::nullopt;
       LLVM_DEBUG({
         dbgs() << "Condition ";
@@ -2366,7 +2366,7 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     CmpInst::Predicate P = Inverse ? CmpInst::getInversePredicate(Pred) : Pred;
     if (!isMinMaxCmpKnownTrue(P, A, B, Info))
       continue;
-    if (!DebugCounter::shouldExecute(EliminatedCounter))
+    if (!A->getContext().getDebugCounters().shouldExecute(EliminatedCounter))
       return std::nullopt;
 
     LLVM_DEBUG({

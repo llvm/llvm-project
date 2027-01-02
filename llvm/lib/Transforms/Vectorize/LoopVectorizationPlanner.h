@@ -27,6 +27,7 @@
 #include "VPlanUtils.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Support/InstructionCost.h"
 #include <optional>
 
@@ -318,6 +319,18 @@ public:
                           {}, DL, Name));
   }
 
+  /// Create a select like createSelect, with its profile marked explicitly
+  /// unknown if the function has an entry count.
+  VPInstruction *createSelectWithUnknownProfile(
+      VPValue *Cond, VPValue *TrueVal, VPValue *FalseVal, StringRef PassName,
+      DebugLoc DL = DebugLoc::getUnknown(), const Twine &Name = "") {
+    VPInstruction *Sel = createSelect(Cond, TrueVal, FalseVal, DL, Name);
+    if (MDNode *MD = getExplicitlyUnknownBranchWeightsIfProfiled(
+            *getPlan().getIRFunction(), PassName))
+      Sel->setMetadata(LLVMContext::MD_prof, MD);
+    return Sel;
+  }
+
   /// Create a new ICmp VPInstruction with predicate \p Pred and operands \p A
   /// and \p B.
   VPInstruction *createICmp(CmpInst::Predicate Pred, VPValue *A, VPValue *B,
@@ -481,6 +494,14 @@ public:
   VPInstruction *createFreeze(VPValue *Op, DebugLoc DL = DebugLoc::getUnknown(),
                               const Twine &Name = "") {
     return createNaryOp(Instruction::Freeze, Op, DL, Name);
+  }
+
+  /// Create a freeze of \p Op that only generates a single scalar.
+  VPInstruction *createScalarFreeze(VPValue *Op,
+                                    DebugLoc DL = DebugLoc::getUnknown()) {
+    return tryInsertInstruction(new VPInstruction(
+        Instruction::Freeze, Op, /*Flags=*/{}, /*MD=*/{}, DL, /*Name=*/"",
+        /*ResultTy=*/nullptr, /*Attrs=*/{}, /*GeneratesSingleScalar=*/true));
   }
 
   VPWidenCastRecipe *createWidenCast(Instruction::CastOps Opcode, VPValue *Op,

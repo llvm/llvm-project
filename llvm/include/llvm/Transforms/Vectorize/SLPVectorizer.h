@@ -94,7 +94,7 @@ private:
   ///
   /// TODO: We can further reduce this cost if we flush the chain creation
   ///       every time we run into a memory barrier.
-  void collectSeedInstructions(BasicBlock *BB);
+  void collectSeedInstructions(BasicBlock *BB, slpvectorizer::BoUpSLP &R);
 
   /// Try to vectorize a list of operands.
   /// \param MaxVFOnly Vectorize only using maximal allowed register size.

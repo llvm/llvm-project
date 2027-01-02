@@ -2190,6 +2190,105 @@ else:
   ret i1 false
 }
 
+; Likewise, icmp ugt Op0, (C - K) must not become icmp uge Op0, C when the
+; offset is on the right-hand side. In the if block %x is a multiple of 16, and
+; so is %shl.
+define i1 @icmp_ugt_op1_neg_offset_or_disjoint(i32 %x) {
+; CHECK-LABEL: define i1 @icmp_ugt_op1_neg_offset_or_disjoint(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X]], 1
+; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[SHL]], -16
+; CHECK-NEXT:    call void @use_i32(i32 [[OR]])
+; CHECK-NEXT:    [[LOW:%.*]] = and i32 [[X]], 15
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[LOW]], 0
+; CHECK-NEXT:    br i1 [[COND]], label %[[IF:.*]], label %[[ELSE:.*]]
+; CHECK:       [[IF]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[X]], [[OR]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %shl = shl i32 %x, 1
+  %or = or disjoint i32 %shl, -16
+  call void @use_i32(i32 %or)
+  %low = and i32 %x, 15
+  %cond = icmp eq i32 %low, 0
+  br i1 %cond, label %if, label %else
+
+if:
+  %cmp = icmp ugt i32 %x, %or
+  ret i1 %cmp
+
+else:
+  ret i1 false
+}
+
+define i1 @icmp_ule_op1_neg_offset_or_disjoint(i32 %x) {
+; CHECK-LABEL: define i1 @icmp_ule_op1_neg_offset_or_disjoint(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X]], 1
+; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[SHL]], -16
+; CHECK-NEXT:    call void @use_i32(i32 [[OR]])
+; CHECK-NEXT:    [[LOW:%.*]] = and i32 [[X]], 15
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[LOW]], 0
+; CHECK-NEXT:    br i1 [[COND]], label %[[IF:.*]], label %[[ELSE:.*]]
+; CHECK:       [[IF]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ule i32 [[X]], [[OR]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %shl = shl i32 %x, 1
+  %or = or disjoint i32 %shl, -16
+  call void @use_i32(i32 %or)
+  %low = and i32 %x, 15
+  %cond = icmp eq i32 %low, 0
+  br i1 %cond, label %if, label %else
+
+if:
+  %cmp = icmp ule i32 %x, %or
+  ret i1 %cmp
+
+else:
+  ret i1 false
+}
+
+; A signed comparison with a negative offset and an unsigned one with a positive
+; offset can still be folded.
+define i1 @icmp_sgt_op1_neg_offset_with_common_divisor(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @icmp_sgt_op1_neg_offset_with_common_divisor(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[SHLX:%.*]] = shl i32 [[X]], 8
+; CHECK-NEXT:    [[SHLY:%.*]] = shl i32 [[Y]], 8
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sge i32 [[SHLX]], [[SHLY]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %shlx = shl i32 %x, 8
+  %shly = shl i32 %y, 8
+  %shly_offset = add nsw i32 %shly, -256
+  %cmp = icmp sgt i32 %shlx, %shly_offset
+  ret i1 %cmp
+}
+
+define i1 @icmp_uge_op1_offset_with_common_divisor(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @icmp_uge_op1_offset_with_common_divisor(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[SHLX:%.*]] = shl i32 [[X]], 8
+; CHECK-NEXT:    [[SHLY:%.*]] = shl i32 [[Y]], 8
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[SHLX]], [[SHLY]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %shlx = shl i32 %x, 8
+  %shly = shl i32 %y, 8
+  %shly_offset = add nuw i32 %shly, 256
+  %cmp = icmp uge i32 %shlx, %shly_offset
+  ret i1 %cmp
+}
+
 ; TODO: Handle non-power-of-2 divisors
 define i1 @icmp_ule_offset_with_common_non_pow2_divisor(i64 %x, i64 %y) {
 ; CHECK-LABEL: define i1 @icmp_ule_offset_with_common_non_pow2_divisor(

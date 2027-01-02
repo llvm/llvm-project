@@ -389,3 +389,19 @@ define ptr @v4i32_lane1_to_i8_inc(<4 x i32> %v, ptr %dst) {
   %next = getelementptr i8, ptr %dst, i64 1
   ret ptr %next
 }
+
+; Negative test: i40 is not a simple type.
+define void @f64_to_u40(double %d, ptr %dst) {
+; CHECK-LABEL: f64_to_u40:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fcvtzs d0, d0
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    lsr x9, x8, #32
+; CHECK-NEXT:    str w8, [x0]
+; CHECK-NEXT:    strb w9, [x0, #4]
+; CHECK-NEXT:    ret
+entry:
+  %conv = fptoui double %d to i40
+  store i40 %conv, ptr %dst
+  ret void
+}

@@ -507,6 +507,137 @@ define <2 x i1> @PR50500_falseval(<2 x i1> %a, <2 x i1> %b) {
   ret <2 x i1> %r
 }
 
+; %d uses lane 1 of %c in lane 0, so the select can't be an and/or.
+; This would miscompile if %c = {0, poison}.
+define <2 x i1> @neg_shuffle_implied_poison_and(<2 x i1> %c, <2 x i1> noundef %x) {
+; CHECK-LABEL: @neg_shuffle_implied_poison_and(
+; CHECK-NEXT:    [[D:%.*]] = shufflevector <2 x i1> [[C:%.*]], <2 x i1> [[X:%.*]], <2 x i32> <i32 1, i32 2>
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i1> [[D]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %d = shufflevector <2 x i1> %c, <2 x i1> %x, <2 x i32> <i32 1, i32 2>
+  %r = select <2 x i1> %c, <2 x i1> %d, <2 x i1> zeroinitializer
+  ret <2 x i1> %r
+}
+
+; This would miscompile if %c = {1, poison}.
+define <2 x i1> @neg_shuffle_implied_poison_or(<2 x i1> %c, <2 x i1> noundef %x) {
+; CHECK-LABEL: @neg_shuffle_implied_poison_or(
+; CHECK-NEXT:    [[D:%.*]] = shufflevector <2 x i1> [[C:%.*]], <2 x i1> [[X:%.*]], <2 x i32> <i32 1, i32 2>
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i1> splat (i1 true), <2 x i1> [[D]]
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %d = shufflevector <2 x i1> %c, <2 x i1> %x, <2 x i32> <i32 1, i32 2>
+  %r = select <2 x i1> %c, <2 x i1> splat (i1 true), <2 x i1> %d
+  ret <2 x i1> %r
+}
+
+define <vscale x 2 x i1> @neg_extract_insert_implied_poison(<vscale x 2 x i1> %c, <vscale x 2 x i1> noundef %x) {
+; CHECK-LABEL: @neg_extract_insert_implied_poison(
+; CHECK-NEXT:    [[E:%.*]] = extractelement <vscale x 2 x i1> [[C:%.*]], i64 1
+; CHECK-NEXT:    [[D:%.*]] = insertelement <vscale x 2 x i1> [[X:%.*]], i1 [[E]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = select <vscale x 2 x i1> [[C]], <vscale x 2 x i1> [[D]], <vscale x 2 x i1> zeroinitializer
+; CHECK-NEXT:    ret <vscale x 2 x i1> [[R]]
+;
+  %e = extractelement <vscale x 2 x i1> %c, i32 1
+  %d = insertelement <vscale x 2 x i1> %x, i1 %e, i32 0
+  %r = select <vscale x 2 x i1> %c, <vscale x 2 x i1> %d, <vscale x 2 x i1> zeroinitializer
+  ret <vscale x 2 x i1> %r
+}
+
+define <2 x i1> @same_lane_shuffle_implied_poison(<2 x i8> %x, <2 x i8> noundef %y) {
+; CHECK-LABEL: @same_lane_shuffle_implied_poison(
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt <2 x i8> [[X:%.*]], splat (i8 7)
+; CHECK-NEXT:    [[S:%.*]] = shufflevector <2 x i8> [[X]], <2 x i8> [[Y:%.*]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[D:%.*]] = icmp ult <2 x i8> [[S]], splat (i8 50)
+; CHECK-NEXT:    [[R:%.*]] = and <2 x i1> [[C]], [[D]]
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %c = icmp ugt <2 x i8> %x, splat (i8 7)
+  %s = shufflevector <2 x i8> %x, <2 x i8> %y, <2 x i32> <i32 0, i32 3>
+  %d = icmp ult <2 x i8> %s, splat (i8 50)
+  %r = select <2 x i1> %c, <2 x i1> %d, <2 x i1> zeroinitializer
+  ret <2 x i1> %r
+}
+
+define <2 x i1> @same_lane_bitcast_implied_poison(<2 x i32> %x, <2 x float> noundef %y) {
+; CHECK-LABEL: @same_lane_bitcast_implied_poison(
+; CHECK-NEXT:    [[C:%.*]] = icmp ne <2 x i32> [[X:%.*]], splat (i32 7)
+; CHECK-NEXT:    [[F:%.*]] = bitcast <2 x i32> [[X]] to <2 x float>
+; CHECK-NEXT:    [[D:%.*]] = fcmp olt <2 x float> [[Y:%.*]], [[F]]
+; CHECK-NEXT:    [[R:%.*]] = and <2 x i1> [[C]], [[D]]
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %c = icmp ne <2 x i32> %x, splat (i32 7)
+  %f = bitcast <2 x i32> %x to <2 x float>
+  %d = fcmp ogt <2 x float> %f, %y
+  %r = select <2 x i1> %c, <2 x i1> %d, <2 x i1> zeroinitializer
+  ret <2 x i1> %r
+}
+
+; %c is poison if any lane of %v is poison.
+define i1 @extract_implied_poison_scalar_cond(<2 x i1> %v) {
+; CHECK-LABEL: @extract_implied_poison_scalar_cond(
+; CHECK-NEXT:    [[I:%.*]] = bitcast <2 x i1> [[V:%.*]] to i2
+; CHECK-NEXT:    [[C:%.*]] = icmp ne i2 [[I]], 1
+; CHECK-NEXT:    [[D:%.*]] = extractelement <2 x i1> [[V]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[C]], [[D]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %i = bitcast <2 x i1> %v to i2
+  %c = icmp ne i2 %i, 1
+  %d = extractelement <2 x i1> %v, i32 0
+  %r = select i1 %c, i1 %d, i1 false
+  ret i1 %r
+}
+
+; Lane 0 of %d is poison if bit 7 of %b is poison.
+define <8 x i1> @neg_bitextract_implied_poison(b8 %b, <8 x i1> noundef %x) {
+; CHECK-LABEL: @neg_bitextract_implied_poison(
+; CHECK-NEXT:    [[C:%.*]] = bitcast b8 [[B:%.*]] to <8 x i1>
+; CHECK-NEXT:    [[E:%.*]] = bitextract i1, b8 [[B]], i32 7
+; CHECK-NEXT:    [[D:%.*]] = insertelement <8 x i1> [[X:%.*]], i1 [[E]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = select <8 x i1> [[C]], <8 x i1> [[D]], <8 x i1> zeroinitializer
+; CHECK-NEXT:    ret <8 x i1> [[R]]
+;
+  %c = bitcast b8 %b to <8 x i1>
+  %e = bitextract i1, b8 %b, i32 7
+  %d = insertelement <8 x i1> %x, i1 %e, i32 0
+  %r = select <8 x i1> %c, <8 x i1> %d, <8 x i1> zeroinitializer
+  ret <8 x i1> %r
+}
+
+define <2 x i1> @bitextract_vector_implied_poison(<2 x b8> %b) {
+; CHECK-LABEL: @bitextract_vector_implied_poison(
+; CHECK-NEXT:    [[I:%.*]] = bitcast <2 x b8> [[B:%.*]] to <2 x i8>
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt <2 x i8> [[I]], splat (i8 7)
+; CHECK-NEXT:    [[D:%.*]] = bitextract <2 x i1>, <2 x b8> [[B]], <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[R:%.*]] = and <2 x i1> [[C]], [[D]]
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %i = bitcast <2 x b8> %b to <2 x i8>
+  %c = icmp ugt <2 x i8> %i, splat (i8 7)
+  %d = bitextract <2 x i1>, <2 x b8> %b, <2 x i32> zeroinitializer
+  %r = select <2 x i1> %c, <2 x i1> %d, <2 x i1> zeroinitializer
+  ret <2 x i1> %r
+}
+
+; %c is poison if any bit of %b is poison.
+define i1 @bitextract_implied_poison_scalar_cond(b8 %b) {
+; CHECK-LABEL: @bitextract_implied_poison_scalar_cond(
+; CHECK-NEXT:    [[I:%.*]] = bitcast b8 [[B:%.*]] to i8
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt i8 [[I]], 7
+; CHECK-NEXT:    [[D:%.*]] = bitextract i1, b8 [[B]], i32 0
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[C]], [[D]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %i = bitcast b8 %b to i8
+  %c = icmp ugt i8 %i, 7
+  %d = bitextract i1, b8 %b, i32 0
+  %r = select i1 %c, i1 %d, i1 false
+  ret i1 %r
+}
+
 !0 = !{!"function_entry_count", i64 1000}
 !1 = !{!"branch_weights", i32 2, i32 3}
 !2 = !{!"branch_weights", i32 5, i32 7}

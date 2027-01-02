@@ -630,7 +630,9 @@ def create_tree(input_lines, mode):
     --index-info", such as "<mode> <SP> <sha1> <TAB> <filename>".  Any other
     mode is invalid."""
     assert mode in ("--stdin", "--index-info")
-    cmd = ["git", "update-index", "--add", "-z", mode]
+    # The file modes must match those of run_clang_format_and_save_to_tree(),
+    # which takes them from the working directory regardless of core.fileMode.
+    cmd = ["git", "-c", "core.fileMode=true", "update-index", "--add", "-z", mode]
     with temporary_index_file():
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         for line in input_lines:

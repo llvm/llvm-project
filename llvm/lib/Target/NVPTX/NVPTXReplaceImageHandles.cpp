@@ -16,6 +16,7 @@
 #include "NVPTXMachineFunctionInfo.h"
 #include "NVPTXTargetMachine.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -189,10 +190,18 @@ public:
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 } // namespace
 
 char NVPTXReplaceImageHandlesLegacyPass::ID = 0;
+
+INITIALIZE_PASS(NVPTXReplaceImageHandlesLegacyPass,
+                "nvptx-replace-image-handles", "NVPTX Replace Image Handles",
+                false, false)
 
 MachineFunctionPass *llvm::createNVPTXReplaceImageHandlesLegacyPass() {
   return new NVPTXReplaceImageHandlesLegacyPass();
@@ -201,6 +210,7 @@ MachineFunctionPass *llvm::createNVPTXReplaceImageHandlesLegacyPass() {
 PreservedAnalyses
 NVPTXReplaceImageHandlesPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (!NVPTXReplaceImageHandles().run(MF))
     return PreservedAnalyses::all();
   return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();

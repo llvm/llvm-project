@@ -1130,6 +1130,8 @@ def : RISCVRegisterClass<[XLenVT], 32, (add SF_VCIX_STATE)> {
   let isAllocatable = 0;
 }
 
+def XSAT  : RISCVReg<0, "xsat">;
+
 //===----------------------------------------------------------------------===//
 // XSfmmbase tiles
 //===----------------------------------------------------------------------===//

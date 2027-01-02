@@ -41,3 +41,18 @@ define void @output_w(ptr %p) {
   call void asm sideeffect "", "=*w"(ptr elementtype(%struct.S) %p)
   ret void
 }
+
+; A scalable aggregate has no integer of its size either, so it's diagnosed
+; the same way, rather than aborting on its size not being a fixed one.
+; CHECK: error: could not allocate output register for constraint 'r'
+define void @test_output_r_scalable(ptr %p) {
+  call void asm sideeffect "", "=*r"(ptr elementtype({ <vscale x 4 x i32>, <vscale x 4 x i32> }) %p)
+  ret void
+}
+
+; In memory, it needs no type of its own, and is fine.
+; CHECK-NOT: error
+define void @test_output_m_scalable(ptr %p) {
+  call void asm sideeffect "", "=*m"(ptr elementtype({ <vscale x 4 x i32>, <vscale x 4 x i32> }) %p)
+  ret void
+}

@@ -147,7 +147,7 @@ struct IncludeStyle {
   /// file-to-main-include mapping.
   ///
   /// By default, clang-format considers files as "main" only when they end
-  /// with: `.c`, `.cc`, `.cpp`, `.c++`, `.cxx`, `.m` or `.mm`
+  /// with: `.c`, `.cc`, `.cpp`, `.c++`, `.cxx`, `.m`, `.mm` or `.cu`
   /// extensions.
   /// For these files a guessing of "main" include takes place
   /// (to assign category 0, see above). This config option allows for

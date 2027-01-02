@@ -19,6 +19,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -728,6 +729,7 @@ bool SystemZElimCompareLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 SystemZElimComparePass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return runElimCompareOnMF(MF) ? getMachineFunctionPassPreservedAnalyses()
                                       .preserveSet<CFGAnalyses>()
                                 : PreservedAnalyses::all();

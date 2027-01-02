@@ -54,6 +54,8 @@ add_fp_unittest(
     libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.float80
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.hypot
     libc.src.__support.libc_errno
@@ -61,6 +63,7 @@ add_fp_unittest(
     libc.src.__support.macros.config
     libc.src.__support.macros.properties.types
     libc.src.__support.sign
+    libc.src.__support.uint128
 )
 
 add_fp_unittest(
@@ -114,6 +117,17 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  nearest_integer_test
+  SUITE
+    libc-fputil-tests
+  SRCS
+    nearest_integer_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.nearest_integer
+)
+
+add_fp_unittest(
   double_double_test
   SUITE
     libc-fputil-tests
@@ -121,9 +135,13 @@ add_fp_unittest(
     double_double_test.cpp
   DEPENDS
     libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.fp_bits
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.number_pair
+    libc.src.__support.sign
 )
 
 add_fp_unittest(

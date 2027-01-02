@@ -1,0 +1,145 @@
+; Test missing frame inference for indirect calls, indirect tail calls with
+; multiple targets (and an intra-function indirect jump), and a tail call site
+; sampled across multiple calling contexts.
+; REQUIRES: lld
+; RUN: split-file %s %t
+; RUN: llvm-mc -triple=x86_64-unknown-linux -filetype=obj %t/indirect.s -o %t/indirect.o
+; RUN: ld.lld --image-base=0 -Ttext=0x1000 -e caller_a %t/indirect.o -o %t/indirect
+; RUN: llvm-profgen --binary=%t/indirect --perfscript=%t/trace.script --output=%t/out --format=text --csspgo-preinliner=0 --gen-cs-nested-profile=0 --profile-summary-hot-count=0
+; RUN: FileCheck %s --input-file=%t/out
+
+;; - caller_a invokes dispatch through an indirect call (callq *%rax), and
+;;   dispatch tail-calls both T1 and T2 through the same indirect tail call
+;;   (jmpq *%rax), which also has an intra-function jump target (.Llocal).
+;; - caller_a and caller_b both invoke mid, whose direct tail call to T1 is
+;;   sampled under two distinct calling contexts.
+;; All four missing tail-call frames must be inferred uniquely.
+
+; CHECK-DAG: [caller_a:2 @ dispatch:2 @ T1]:
+; CHECK-DAG: [caller_a:2 @ dispatch:2 @ T2]:
+; CHECK-DAG: [caller_a:3 @ mid:2 @ T1]:
+; CHECK-DAG: [caller_b:2 @ mid:2 @ T1]:
+
+;--- indirect.s
+.text
+# Fixed offsets keep the trace independent of instruction encoding sizes.
+# Two nops avoid llvm-profgen's heuristic prologue filtering.
+.macro func name, offset, guid
+.org \offset, 0x90
+.globl \name
+.type \name,@function
+\name:
+  nop
+  nop
+  .pseudoprobe \guid 1 0 0 \name
+.endm
+.macro endfunc name, guid
+.size \name, .-\name
+.pushsection .pseudo_probe_desc,"",@progbits
+.quad \guid
+.quad 1
+.uleb128 .Lend\name-.Lname\name
+.Lname\name:
+.ascii "\name"
+.Lend\name:
+.popsection
+.endm
+
+# GUIDs are MD5 hashes of the function names.
+func T1, 0x0, 1283190752848726478
+  nop
+  jmp T1+2
+  nop
+  nop
+  ret
+endfunc T1, 1283190752848726478
+
+func T2, 0x20, 16928503166776169073
+  nop
+  jmp T2+2
+  nop
+  nop
+  ret
+endfunc T2, 16928503166776169073
+
+func dispatch, 0x40, 10684185348653899165
+  .pseudoprobe 10684185348653899165 2 2 0 dispatch
+  jmp *%rax
+.Llocal:
+  nop
+  ret
+endfunc dispatch, 10684185348653899165
+
+func mid, 0x60, 4395024877212874786
+  .pseudoprobe 4395024877212874786 2 2 0 mid
+  jmp T1
+endfunc mid, 4395024877212874786
+
+func caller_a, 0x80, 1234014535520980233
+  .pseudoprobe 1234014535520980233 2 2 0 caller_a
+  call *%rax
+  .pseudoprobe 1234014535520980233 3 2 0 caller_a
+  call mid
+  ret
+endfunc caller_a, 1234014535520980233
+
+func caller_b, 0xa0, 4455253726469532778
+  .pseudoprobe 4455253726469532778 2 2 0 caller_b
+  call mid
+  ret
+endfunc caller_b, 4455253726469532778
+
+;--- trace.script
+1
+  1003
+  1084
+0x1003/0x1002/P/-/-/0 0x1003/0x1002/P/-/-/0
+
+1
+  1023
+  1084
+0x1023/0x1022/P/-/-/0 0x1023/0x1022/P/-/-/0
+
+1
+  1003
+  1089
+0x1003/0x1002/P/-/-/0 0x1003/0x1002/P/-/-/0
+
+1
+  1003
+  10a7
+0x1003/0x1002/P/-/-/0 0x1003/0x1002/P/-/-/0
+
+1
+  1042
+0x1082/0x1040/P/-/-/0
+
+1
+  1002
+0x1042/0x1000/P/-/-/0
+
+1
+  1022
+0x1042/0x1020/P/-/-/0
+
+1
+  1044
+0x1042/0x1044/P/-/-/0
+
+1
+  1062
+0x1084/0x1060/P/-/-/0
+
+1
+  1062
+0x10a2/0x1060/P/-/-/0
+
+1
+  1002
+  1089
+0x1062/0x1000/P/-/-/0
+
+1
+  1002
+  10a7
+0x1062/0x1000/P/-/-/0

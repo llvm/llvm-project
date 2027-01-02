@@ -229,7 +229,8 @@ define i16 @tc_overflow(i32 %x) {
 ; CHECK-NEXT:  Successor(s): middle.block, vector.body
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  middle.block:
-; CHECK-NEXT:    EMIT-SCALAR vp<[[VP4:%[0-9]+]]> = trunc ir<%x> to i16
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP3:%[0-9]+]]> = trunc ir<%x> to i16
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP4:%[0-9]+]]> = freeze vp<[[VP3]]>
 ; CHECK-NEXT:  Successor(s): ir-bb<exit>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<exit>:

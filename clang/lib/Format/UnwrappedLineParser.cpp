@@ -230,6 +230,30 @@ void UnwrappedLineParser::parse() {
     // In a first run, format everything with the lines containing macro calls
     // replaced by the expansion.
     if (!ExpandedLines.empty()) {
+      // The matching block line indices refer to positions in Lines. In this
+      // run, lines with macro calls are replaced by their expansions, which
+      // can span a different number of lines, so map each position to the
+      // position of the last line it is replaced by.
+      SmallVector<size_t> ExpandedLineIndex;
+      ExpandedLineIndex.reserve(Lines.size());
+      size_t ExpandedLineCount = 0;
+      for (const auto &Line : Lines) {
+        size_t LineCount = 1;
+        if (!Line.Tokens.empty()) {
+          auto it = ExpandedLines.find(Line.Tokens.begin()->Tok);
+          if (it != ExpandedLines.end())
+            LineCount = it->second.size();
+        }
+        ExpandedLineCount += LineCount;
+        ExpandedLineIndex.push_back(LineCount > 0
+                                        ? ExpandedLineCount - 1
+                                        : UnwrappedLine::kInvalidIndex);
+      }
+      auto MapLineIndex = [&](size_t Index) {
+        return Index < ExpandedLineIndex.size() ? ExpandedLineIndex[Index]
+                                                : Index;
+      };
+
       LLVM_DEBUG(llvm::dbgs() << "Expanded lines:\n");
       for (auto &Line : Lines) {
         if (!Line.Tokens.empty()) {
@@ -243,10 +267,16 @@ void UnwrappedLineParser::parse() {
             continue;
           }
         }
+        const auto OpeningLineIndex = Line.MatchingOpeningBlockLineIndex;
+        const auto ClosingLineIndex = Line.MatchingClosingBlockLineIndex;
+        Line.MatchingOpeningBlockLineIndex = MapLineIndex(OpeningLineIndex);
+        Line.MatchingClosingBlockLineIndex = MapLineIndex(ClosingLineIndex);
         Line.InMacroExpansion = true;
         LLVM_DEBUG(printDebugInfo(Line));
         Callback.consumeUnwrappedLine(Line);
         Line.InMacroExpansion = false;
+        Line.MatchingOpeningBlockLineIndex = OpeningLineIndex;
+        Line.MatchingClosingBlockLineIndex = ClosingLineIndex;
       }
       Callback.finishRun();
     }
@@ -3426,7 +3456,7 @@ void UnwrappedLineParser::parseTryCatch() {
     auto *Colon = FormatTok;
     // We are in a function try block, what comes is an initializer list.
     nextToken();
-    if (FormatTok->is(tok::identifier)) {
+    if (FormatTok->isOneOf(tok::identifier, tok::coloncolon)) {
       HasCtorInitializer = true;
       Colon->setFinalizedType(TT_CtorInitializerColon);
     }
@@ -3436,14 +3466,21 @@ void UnwrappedLineParser::parseTryCatch() {
     while (FormatTok->is(tok::comma))
       nextToken();
 
-    while (FormatTok->is(tok::identifier)) {
+    while (FormatTok->isOneOf(tok::identifier, tok::coloncolon)) {
       nextToken();
+      if (FormatTok->is(tok::less)) {
+        nextToken();
+        parseBracedList(/*IsAngleBracket=*/true);
+      }
       if (FormatTok->is(tok::l_paren)) {
         parseParens();
       } else if (FormatTok->is(tok::l_brace)) {
         nextToken();
         parseBracedList();
       }
+
+      if (FormatTok->is(tok::ellipsis))
+        nextToken();
 
       // In case identifiers were removed by clang-tidy, what might follow is
       // multiple commas in sequence - after the first identifier.

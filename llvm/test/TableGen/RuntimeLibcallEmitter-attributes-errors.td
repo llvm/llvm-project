@@ -1,10 +1,10 @@
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_FN_ATTR %s 2>&1 | FileCheck -check-prefix=ERR-FN-ATTR %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_PARAM_ATTR %s 2>&1 | FileCheck -check-prefix=ERR-PARAM-ATTR %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_RET_ATTR %s 2>&1 | FileCheck -check-prefix=ERR-RET-ATTR %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_INT_ATTR %s 2>&1 | FileCheck -check-prefix=ERR-INT-ATTR %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_TOO_MANY_PARAM_ATTRS %s 2>&1 | FileCheck -check-prefix=ERR-TOO-MANY-ATTRS %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_TOO_MANY_POINTEE_TYPES %s 2>&1 | FileCheck -check-prefix=ERR-TOO-MANY-POINTEE %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_POINTEE_NON_PTR %s 2>&1 | FileCheck -check-prefix=ERR-POINTEE-NON-PTR %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_FN_ATTR %s 2>&1 | FileCheck -check-prefix=ERR-FN-ATTR %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_PARAM_ATTR %s 2>&1 | FileCheck -check-prefix=ERR-PARAM-ATTR %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_RET_ATTR %s 2>&1 | FileCheck -check-prefix=ERR-RET-ATTR %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_INT_ATTR %s 2>&1 | FileCheck -check-prefix=ERR-INT-ATTR %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_TOO_MANY_PARAM_ATTRS %s 2>&1 | FileCheck -check-prefix=ERR-TOO-MANY-ATTRS %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_TOO_MANY_POINTEE_TYPES %s 2>&1 | FileCheck -check-prefix=ERR-TOO-MANY-POINTEE %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_POINTEE_NON_PTR %s 2>&1 | FileCheck -check-prefix=ERR-POINTEE-NON-PTR %s
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
 

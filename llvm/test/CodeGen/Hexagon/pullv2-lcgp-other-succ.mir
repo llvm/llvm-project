@@ -1,6 +1,6 @@
-# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv79 \
+# RUN: llc -hexagon-enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv79 \
 # RUN:   -mattr=+hvx-length128b,+hvxv79 -run-pass=global-schedV2 \
-# RUN:   -disable-hvx-sched-superblock=false -enable-hvx-two-load-cur-bypass \
+# RUN:   -hexagon-enable-hvx-sched-superblock=true -hexagon-enable-hvx-two-load-cur-bypass \
 # RUN:   -verify-machineinstrs %s -o - | FileCheck %s
 #
 # The two-load .cur bypass would move "w3 = vcombine(v10,v11)" out of the loop

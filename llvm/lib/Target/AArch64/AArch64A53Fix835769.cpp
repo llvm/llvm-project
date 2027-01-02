@@ -17,6 +17,7 @@
 #include "AArch64.h"
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -117,6 +118,7 @@ INITIALIZE_PASS(AArch64A53Fix835769Legacy, "aarch64-fix-cortex-a53-835769-pass",
 PreservedAnalyses
 AArch64A53Fix835769Pass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = AArch64A53Fix835769Impl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

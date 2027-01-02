@@ -56,7 +56,7 @@ static bool DCEInstruction(Instruction *I,
                            SmallSetVector<Instruction *, 16> &WorkList,
                            const TargetLibraryInfo *TLI) {
   if (isInstructionTriviallyDead(I, TLI)) {
-    if (!DebugCounter::shouldExecute(DCECounter))
+    if (!I->getContext().getDebugCounters().shouldExecute(DCECounter))
       return false;
 
     salvageDebugInfo(*I);

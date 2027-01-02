@@ -153,7 +153,14 @@ void AArch64Subtarget::initializeProperties(bool HasMinSize) {
     VScaleForTuning = 4;
     break;
   case MONAKA:
+    CacheLineSize = 64;
+    PrefFunctionAlignment = Align(32);
+    PrefLoopAlignment = Align(32);
+    MaxBytesForLoopAlignment = 16;
     VScaleForTuning = 2;
+    GatherOverhead = 2;
+    ScatterOverhead = 2;
+    EpilogueVectorizationMinVF = 8;
     break;
   case AppleA7:
   case AppleA10:

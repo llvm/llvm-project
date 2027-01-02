@@ -759,6 +759,10 @@ static ExprResult BuiltinDumpStruct(Sema &S, CallExpr *TheCall) {
   }
   QualType Pointee = PtrArgType->getPointeeType();
   const RecordDecl *RD = Pointee->getAsRecordDecl();
+  // An invalid record may have fields of incomplete type, including its own
+  // type, which we cannot walk. It has already been diagnosed.
+  if (RD->isInvalidDecl())
+    return ExprError();
   // Try to instantiate the class template as appropriate; otherwise, access to
   // its data() may lead to a crash.
   if (S.RequireCompleteType(PtrArgResult.get()->getBeginLoc(), Pointee,
@@ -1865,6 +1869,26 @@ static bool BuiltinSEHScopeCheck(Sema &SemaRef, CallExpr *TheCall,
   }
 
   return false;
+}
+
+// __abnormal_termination() expands to the first parameter of the outlined
+// __finally helper, so it is only valid inside a __finally block that belongs
+// to the function currently being parsed.
+static bool BuiltinSEHFinallyCheck(Sema &SemaRef, CallExpr *TheCall) {
+  if (SemaRef.inTemplateInstantiation())
+    return false;
+
+  Scope *S = SemaRef.getCurScope();
+  assert(S && "Expected a scope when checking a builtin call");
+
+  if (!SemaRef.CurrentSEHFinally.empty() &&
+      SemaRef.CurrentSEHFinally.back()->getFnParent() == S->getFnParent())
+    return false;
+
+  assert(TheCall->getCallee() && "Builtin call without a callee");
+  auto *DRE = cast<DeclRefExpr>(TheCall->getCallee()->IgnoreParenCasts());
+  return SemaRef.Diag(TheCall->getExprLoc(), diag::err_seh___finally_block)
+         << DRE->getDecl();
 }
 
 // In OpenCL, __builtin_alloca_* should return a pointer to address space
@@ -3166,6 +3190,10 @@ static ExprResult BuiltinMaskedScatter(Sema &S, CallExpr *TheCall) {
            << IdxTy;
 
   QualType ValTy = ValArg->getType();
+  if (!ValTy->isVectorType())
+    return S.Diag(ValArg->getBeginLoc(), diag::err_builtin_invalid_arg_type)
+           << 3 << /* vector */ 2 << /* no int */ 0 << /* no fp */ 0 << ValTy;
+
   QualType MaskTy = MaskArg->getType();
   QualType PtrTy = PtrArg->getType();
 
@@ -3903,6 +3931,11 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
   case Builtin::BI_exception_info:
     if (BuiltinSEHScopeCheck(*this, TheCall, Scope::SEHFilterScope,
                              diag::err_seh___except_filter))
+      return ExprError();
+    break;
+  case Builtin::BI__abnormal_termination:
+  case Builtin::BI_abnormal_termination:
+    if (BuiltinSEHFinallyCheck(*this, TheCall))
       return ExprError();
     break;
   case Builtin::BI__GetExceptionInfo:

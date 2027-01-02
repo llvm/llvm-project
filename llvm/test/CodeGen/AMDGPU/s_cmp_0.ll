@@ -486,10 +486,10 @@ define amdgpu_ps i32 @bcnt032(i32 inreg %val0) {
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_cselect_b32 s0, 1, 0
 ; CHECK-NEXT:    ; return to shader part epilog
-  %result = call i32 @llvm.ctpop.i32(i32 %val0) nounwind readnone
-  %result2 = sub i32 32, %result
-  call void asm "; use $0", "s"(i32 %result2)
-  %cmp = icmp ne i32 %result2, 0
+  %not = xor i32 %val0, -1
+  %result = call i32 @llvm.ctpop.i32(i32 %not) nounwind readnone
+  call void asm "; use $0", "s"(i32 %result)
+  %cmp = icmp ne i32 %result, 0
   %zext = zext i1 %cmp to i32
   ret i32 %zext
 }
@@ -499,16 +499,16 @@ define amdgpu_ps i32 @bcnt064(i64 inreg %val0) {
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_bcnt0_i32_b64 s0, s[0:1]
 ; CHECK-NEXT:    s_mov_b32 s1, 0
-; CHECK-NEXT:    s_cmp_lg_u64 s[0:1], 0
+; CHECK-NEXT:    s_cmp_lg_u32 s0, 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:1]
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_cselect_b32 s0, 1, 0
 ; CHECK-NEXT:    ; return to shader part epilog
-  %result = call i64 @llvm.ctpop.i64(i64 %val0) nounwind readnone
-  %result2 = sub i64 64, %result
-  call void asm "; use $0", "s"(i64 %result2)
-  %cmp = icmp ne i64 %result2, 0
+  %not = xor i64 %val0, -1
+  %result = call i64 @llvm.ctpop.i64(i64 %not) nounwind readnone
+  call void asm "; use $0", "s"(i64 %result)
+  %cmp = icmp ne i64 %result, 0
   %zext = zext i1 %cmp to i32
   ret i32 %zext
 }

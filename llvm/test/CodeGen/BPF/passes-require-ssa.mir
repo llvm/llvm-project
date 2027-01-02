@@ -1,0 +1,18 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=bpf -run-pass=bpf-mi-zext-elim -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=bpf -passes=bpf-mi-peephole -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=bpf -run-pass=bpf-mi-simplify-patchable -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=bpf -passes=bpf-mi-simplify-patchable -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# CHECK-NEXT: Required properties: IsSSA
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness{{$}}
+---
+name:            not_ssa
+body:             |
+  bb.0:
+    liveins: $r1
+    %0:gpr = COPY $r1
+    %0:gpr = COPY $r1
+...

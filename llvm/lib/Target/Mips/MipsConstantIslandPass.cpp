@@ -26,6 +26,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -385,6 +386,9 @@ namespace {
 } // end anonymous namespace
 
 char MipsConstantIslandLegacy::ID = 0;
+
+INITIALIZE_PASS(MipsConstantIslandLegacy, DEBUG_TYPE, "Mips Constant Islands",
+                false, false)
 
 bool MipsConstantIslandImpl::isOffsetInRange(unsigned UserOffset,
                                              unsigned TrialOffset,
@@ -1645,6 +1649,7 @@ bool MipsConstantIslandLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MipsConstantIslandPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MipsConstantIslandImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

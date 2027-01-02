@@ -923,26 +923,22 @@ define i32 @PR22415(double %a0) {
   ret i32 %5
 }
 
-; FIXME: Failure to combine PSHUFB(PSHUFB(X,M1),M2)
 define <4 x i32> @PR255793(<4 x i32> %x, <4 x i32> %y) {
 ; SSE-LABEL: PR255793:
 ; SSE:       # %bb.0:
 ; SSE-NEXT:    movdqa {{.*#+}} xmm2 = [1,2,3,0,5,6,7,4,9,10,11,8,13,14,15,12]
 ; SSE-NEXT:    pshufb %xmm2, %xmm0
+; SSE-NEXT:    pxor %xmm0, %xmm1
 ; SSE-NEXT:    pshufb %xmm2, %xmm1
-; SSE-NEXT:    movdqa %xmm0, %xmm3
-; SSE-NEXT:    pshufb %xmm2, %xmm3
-; SSE-NEXT:    pxor %xmm1, %xmm3
-; SSE-NEXT:    paddd %xmm3, %xmm0
+; SSE-NEXT:    paddd %xmm1, %xmm0
 ; SSE-NEXT:    retq
 ;
 ; AVX1-LABEL: PR255793:
 ; AVX1:       # %bb.0:
 ; AVX1-NEXT:    vmovdqa {{.*#+}} xmm2 = [1,2,3,0,5,6,7,4,9,10,11,8,13,14,15,12]
 ; AVX1-NEXT:    vpshufb %xmm2, %xmm0, %xmm0
+; AVX1-NEXT:    vpxor %xmm1, %xmm0, %xmm1
 ; AVX1-NEXT:    vpshufb %xmm2, %xmm1, %xmm1
-; AVX1-NEXT:    vpshufb %xmm2, %xmm0, %xmm2
-; AVX1-NEXT:    vpxor %xmm1, %xmm2, %xmm1
 ; AVX1-NEXT:    vpaddd %xmm0, %xmm1, %xmm0
 ; AVX1-NEXT:    retq
 ;
@@ -950,9 +946,8 @@ define <4 x i32> @PR255793(<4 x i32> %x, <4 x i32> %y) {
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vmovdqa {{.*#+}} xmm2 = [1,2,3,0,5,6,7,4,9,10,11,8,13,14,15,12]
 ; AVX2-NEXT:    vpshufb %xmm2, %xmm0, %xmm0
+; AVX2-NEXT:    vpxor %xmm1, %xmm0, %xmm1
 ; AVX2-NEXT:    vpshufb %xmm2, %xmm1, %xmm1
-; AVX2-NEXT:    vpshufb %xmm2, %xmm0, %xmm2
-; AVX2-NEXT:    vpxor %xmm1, %xmm2, %xmm1
 ; AVX2-NEXT:    vpaddd %xmm0, %xmm1, %xmm0
 ; AVX2-NEXT:    retq
 ;

@@ -503,8 +503,8 @@ body:             |
     %8:gr32 = SHR32ri %21, 6, implicit-def dead $eflags
 
   bb.13:
-    %9:gr32 = PHI %8, %bb.12, %7, %bb.11, %6, %bb.10, %5, %bb.9
-    %24:gr32 = OR32ri %9, 1, implicit-def dead $eflags
+    %25:gr32 = PHI %8, %bb.12, %7, %bb.11, %6, %bb.10, %5, %bb.9
+    %24:gr32 = OR32ri %25, 1, implicit-def dead $eflags
     $eax = COPY %24
     RET 0, $eax
 

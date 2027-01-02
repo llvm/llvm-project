@@ -203,6 +203,9 @@ BitVector RISCVRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   markSuperRegs(Reserved, RISCV::FRM);
   markSuperRegs(Reserved, RISCV::FFLAGS);
 
+  // P extension saturation flag.
+  markSuperRegs(Reserved, RISCV::XSAT);
+
   // SiFive VCIX state registers.
   markSuperRegs(Reserved, RISCV::SF_VCIX_STATE);
 

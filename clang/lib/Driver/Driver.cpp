@@ -854,6 +854,9 @@ static llvm::Triple computeTargetTriple(const Driver &D, StringRef TargetTriple,
         if (Target.getEnvironment() == llvm::Triple::GNUABI64 ||
             Target.getEnvironment() == llvm::Triple::GNUABIN32)
           Target.setEnvironment(llvm::Triple::GNU);
+        else if (Target.getEnvironment() == llvm::Triple::MuslABI64 ||
+                 Target.getEnvironment() == llvm::Triple::MuslABIN32)
+          Target.setEnvironment(llvm::Triple::Musl);
       } else if (ABIName == "n32") {
         Target = Target.get64BitArchVariant();
         if (Target.getEnvironment() == llvm::Triple::GNU ||
@@ -4129,7 +4132,7 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
         << ConflictingArchs->first << ConflictingArchs->second;
 
   // Fill in the default architectures if not provided explicitly.
-  bool HasSubArch = TC.getTriple().isAMDGCN() &&
+  bool HasSubArch = TC.getTriple().isAMDGPU() &&
                     TC.getTriple().getSubArch() != llvm::Triple::NoSubArch;
   if (Archs.empty() && !HasSubArch) {
     if (Kind == Action::OFK_Cuda) {

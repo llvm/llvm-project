@@ -200,9 +200,15 @@ Expr<Type<TypeCategory::Derived>> FoldOperation(
       if (auto valueShape{GetConstantExtents(context, expr)}) {
         if (auto componentShape{GetConstantExtents(context, symbol)}) {
           if (GetRank(*componentShape) > 0 && GetRank(*valueShape) == 0) {
-            expr = ScalarConstantExpander{std::move(*componentShape)}.Expand(
-                std::move(expr));
-            isConstant &= expr.Rank() > 0;
+            if (!TotalElementCount(*componentShape)) {
+              context.messages().Say(symbol->name(),
+                  "Array '%s' has too many elements"_err_en_US, symbol->name());
+              isConstant = false;
+            } else {
+              expr = ScalarConstantExpander{std::move(*componentShape)}.Expand(
+                  std::move(expr));
+              isConstant &= expr.Rank() > 0;
+            }
           } else {
             isConstant &= *valueShape == *componentShape;
           }

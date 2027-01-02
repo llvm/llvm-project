@@ -1727,11 +1727,7 @@ mlir::Value OpenACCPointerLikeModel<Ty>::genLoad(
   mlir::Type pointeeTy = fir::dyn_cast_ptrEleTy(pointer);
   assert(pointeeTy && "expected pointee type to be extractable");
 
-  // Box types contain both a descriptor and referenced data. The genLoad API
-  // handles simple loads and cannot properly manage both parts.
-  if (fir::isa_box_type(pointeeTy))
-    return {};
-
+  // A box pointee loads only the descriptor, not the data it describes.
   // Unlimited polymorphic (class(*)) cannot be handled because type is unknown.
   if (fir::isUnlimitedPolymorphicType(pointeeTy))
     return {};
@@ -1780,11 +1776,7 @@ bool OpenACCPointerLikeModel<Ty>::genStore(
   mlir::Type pointeeTy = fir::dyn_cast_ptrEleTy(pointer);
   assert(pointeeTy && "expected pointee type to be extractable");
 
-  // Box types contain both a descriptor and referenced data. The genStore API
-  // handles simple stores and cannot properly manage both parts.
-  if (fir::isa_box_type(pointeeTy))
-    return false;
-
+  // A box pointee stores only the descriptor, not the data it describes.
   // Unlimited polymorphic (class(*)) cannot be handled because type is unknown.
   if (fir::isUnlimitedPolymorphicType(pointeeTy))
     return false;

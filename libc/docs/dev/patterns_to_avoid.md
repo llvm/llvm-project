@@ -49,6 +49,8 @@ under the `libc` label in the
 | A new file or directory named `utils` | A name that says what the code does. |
 | `ASSERT_TRUE(a == b)` and `ASSERT_TRUE(p != nullptr)` in tests | `ASSERT_EQ(a, b)` and `ASSERT_NE(p, nullptr)`, which print both values on failure. |
 | A bare path literal such as `"testdata/file.txt"` or `"/nonexistent"` in tests | `libc_make_test_file_path(...)`, including for paths that are meant not to exist. |
+| `[[maybe_unused]] volatile float/double r = expr;` used only to raise FP exceptions | `LIBC_FORCE_EVAL(expr)` or `fputil::raise_{overflow,underflow,inexact}_except_if_required<T>()`. See {ref}`fp_optimization_barriers`. |
+| `LIBC_DO_NOT_OPTIMIZE(x)` used only to block dynamic rounding-mode folding, or on an unused value to raise FP exceptions | `LIBC_DO_NOT_OPTIMIZE_ROUNDING(x)` for rounding-only barriers, and `LIBC_FORCE_EVAL(expr)` for discarded exception-raising expressions. See {ref}`fp_optimization_barriers`. |
 
 ## Code that is hard to review
 

@@ -710,13 +710,14 @@ LegalizerHelper::LegalizeResult LegalizerHelper::emitSincosLibcall(
   Align Alignment = getStackTemporaryAlignment(DstTy);
   const DataLayout &DL = MIRBuilder.getDataLayout();
   unsigned AddrSpace = DL.getAllocaAddrSpace();
-  MachinePointerInfo PtrInfo;
+  MachinePointerInfo PtrInfoSin;
+  MachinePointerInfo PtrInfoCos;
 
   Register StackPtrSin =
-      createStackTemporary(TypeSize::getFixed(MemSize), Alignment, PtrInfo)
+      createStackTemporary(TypeSize::getFixed(MemSize), Alignment, PtrInfoSin)
           .getReg(0);
   Register StackPtrCos =
-      createStackTemporary(TypeSize::getFixed(MemSize), Alignment, PtrInfo)
+      createStackTemporary(TypeSize::getFixed(MemSize), Alignment, PtrInfoCos)
           .getReg(0);
 
   auto &Ctx = MF.getFunction().getContext();
@@ -731,9 +732,9 @@ LegalizerHelper::LegalizeResult LegalizerHelper::emitSincosLibcall(
     return LegalizerHelper::UnableToLegalize;
 
   MachineMemOperand *LoadMMOSin = MF.getMachineMemOperand(
-      PtrInfo, MachineMemOperand::MOLoad, MemSize, Alignment);
+      PtrInfoSin, MachineMemOperand::MOLoad, MemSize, Alignment);
   MachineMemOperand *LoadMMOCos = MF.getMachineMemOperand(
-      PtrInfo, MachineMemOperand::MOLoad, MemSize, Alignment);
+      PtrInfoCos, MachineMemOperand::MOLoad, MemSize, Alignment);
 
   MIRBuilder.buildLoad(DstSin, StackPtrSin, *LoadMMOSin);
   MIRBuilder.buildLoad(DstCos, StackPtrCos, *LoadMMOCos);
@@ -2836,6 +2837,7 @@ LegalizerHelper::widenScalar(MachineInstr &MI, unsigned TypeIdx, LLT WideTy) {
   case TargetOpcode::G_ATOMICRMW_ADD:
   case TargetOpcode::G_ATOMICRMW_SUB:
   case TargetOpcode::G_ATOMICRMW_AND:
+  case TargetOpcode::G_ATOMICRMW_NAND:
   case TargetOpcode::G_ATOMICRMW_OR:
   case TargetOpcode::G_ATOMICRMW_XOR:
   case TargetOpcode::G_ATOMICRMW_MIN:
@@ -4408,6 +4410,35 @@ LegalizerHelper::bitcastInsertSubvector(MachineInstr &MI, unsigned TypeIdx,
   return Legalized;
 }
 
+// This bitcasts a icmp to a different type currently of the same element size.
+// Mostly used to legalize ptr vectors, where ptrtoint/inttoptr will be used
+// instead.
+//
+// <2 x i1> = G_ICMP eq, <2 x p0>, <2 x p0>
+// ===>
+// <2 x s64> = G_PTRTOINT <2 x p0>
+// <2 x s64> = G_PTRTOINT <2 x p0>
+// <2 x i1> = G_ICMP eq, <2 x s64>, <2 x s64>
+LegalizerHelper::LegalizeResult
+LegalizerHelper::bitcastICmp(MachineInstr &MI, unsigned TypeIdx, LLT CastTy) {
+  auto *ICmpMI = cast<GICmp>(&MI);
+  LLT SrcTy = MRI.getType(ICmpMI->getLHSReg());
+
+  if (TypeIdx != 1 || !SrcTy.isVector() || !CastTy.isVector() ||
+      CastTy.getScalarSizeInBits() != SrcTy.getScalarSizeInBits() ||
+      CastTy.getElementCount() != SrcTy.getElementCount())
+    return UnableToLegalize;
+
+  auto LhsCast = MIRBuilder.buildCast(CastTy, ICmpMI->getLHSReg());
+  auto RhsCast = MIRBuilder.buildCast(CastTy, ICmpMI->getRHSReg());
+
+  MIRBuilder.buildICmp(ICmpMI->getCond(), ICmpMI->getReg(0), LhsCast, RhsCast,
+                       ICmpMI->getFlags());
+  MI.eraseFromParent();
+
+  return Legalized;
+}
+
 LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
   // Lower to a memory-width G_LOAD and a G_SEXT/G_ZEXT/G_ANYEXT
   Register DstReg = LoadMI.getDstReg();
@@ -4803,6 +4834,8 @@ LegalizerHelper::bitcast(MachineInstr &MI, unsigned TypeIdx, LLT CastTy) {
     return bitcastExtractSubvector(MI, TypeIdx, CastTy);
   case TargetOpcode::G_INSERT_SUBVECTOR:
     return bitcastInsertSubvector(MI, TypeIdx, CastTy);
+  case TargetOpcode::G_ICMP:
+    return bitcastICmp(MI, TypeIdx, CastTy);
   default:
     return UnableToLegalize;
   }
@@ -4876,7 +4909,8 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
     // For *signed* multiply, overflow is detected by checking:
     // (hi != (lo >> bitwidth-1))
     if (Opcode == TargetOpcode::G_SMULH) {
-      auto ShiftAmt = MIRBuilder.buildConstant(Ty, Ty.getSizeInBits() - 1);
+      auto ShiftAmt =
+          MIRBuilder.buildConstant(Ty, Ty.getScalarSizeInBits() - 1);
       auto Shifted = MIRBuilder.buildAShr(Ty, Res, ShiftAmt);
       MIRBuilder.buildICmp(CmpInst::ICMP_NE, Overflow, HiPart, Shifted);
     } else {

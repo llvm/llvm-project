@@ -16,15 +16,15 @@ using namespace llvm;
 TEST(DebugCounterTest, Basic) {
   DEBUG_COUNTER(TestCounter, "test-counter", "Counter used for unit test");
 
-  EXPECT_FALSE(DebugCounter::isCounterSet(TestCounter));
-  auto DC = &DebugCounter::instance();
-  DC->push_back("test-counter=1:3-5:78:79:89:100-102:150");
+  DebugCounters DC;
 
-  EXPECT_TRUE(DebugCounter::isCounterSet(TestCounter));
+  EXPECT_TRUE(DC.shouldExecute(TestCounter));
+
+  EXPECT_FALSE(DC.addCounter("test-counter=1:3-5:78:79:89:100-102:150"));
 
   SmallVector<unsigned> Res;
   for (unsigned Idx = 0; Idx < 200; Idx++) {
-    if (DebugCounter::shouldExecute(TestCounter))
+    if (DC.shouldExecute(TestCounter))
       Res.push_back(Idx);
   }
 
@@ -33,21 +33,8 @@ TEST(DebugCounterTest, Basic) {
 
   std::string Str;
   llvm::raw_string_ostream OS(Str);
-  DC->print(OS);
+  DC.print(OS);
   EXPECT_TRUE(StringRef(Str).contains("{200,1:3-5:78:79:89:100-102:150}"));
-
-  DC->resetAllCounters();
-
-  // After resetting, counter is no longer set.
-  EXPECT_FALSE(DebugCounter::isCounterSet(TestCounter));
-
-  DC->push_back("test-counter=1");
-  EXPECT_TRUE(DebugCounter::isCounterSet(TestCounter));
-  EXPECT_EQ(DC->getCounterState(TestCounter).Count, 0);
-
-  DC->shouldExecute(TestCounter);
-
-  EXPECT_EQ(DC->getCounterState(TestCounter).Count, 1);
 }
 
 #endif

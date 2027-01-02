@@ -246,7 +246,7 @@ mlir::Type updateTypeWithVolatility(mlir::Type type, bool isVolatile) {
   if (fir::isa_volatile_type(type) == isVolatile)
     return type;
   return mlir::TypeSwitch<mlir::Type, mlir::Type>(type)
-      .Case<fir::BoxType, fir::ClassType, fir::ReferenceType>(
+      .Case<fir::BoxType, fir::ClassType, fir::ReferenceType, fir::PointerType>(
           [&](auto ty) -> mlir::Type {
             using TYPE = decltype(ty);
             return TYPE::get(ty.getEleTy(), isVolatile);
@@ -694,13 +694,13 @@ static mlir::Type changeElementTypeImpl(mlir::Type type,
       .Case([&](fir::SequenceType seqTy) -> mlir::Type {
         return fir::SequenceType::get(seqTy.getShape(), newElementType);
       })
-      .Case<fir::ReferenceType>([&](auto t) -> mlir::Type {
+      .Case<fir::ReferenceType, fir::PointerType>([&](auto t) -> mlir::Type {
         using FIRT = decltype(t);
         auto newEleTy = changeElementTypeImpl(
             t.getEleTy(), newElementType, turnBoxIntoClass, turnClassIntoBox);
         return FIRT::get(newEleTy, t.isVolatile());
       })
-      .Case<fir::PointerType, fir::HeapType>([&](auto t) -> mlir::Type {
+      .Case<fir::HeapType>([&](auto t) -> mlir::Type {
         using FIRT = decltype(t);
         return FIRT::get(changeElementTypeImpl(
             t.getEleTy(), newElementType, turnBoxIntoClass, turnClassIntoBox));
@@ -767,7 +767,7 @@ bool fir::isa_unknown_size_box(mlir::Type t) {
 
 bool fir::isa_volatile_type(mlir::Type t) {
   return llvm::TypeSwitch<mlir::Type, bool>(t)
-      .Case<fir::ReferenceType, fir::BoxType, fir::ClassType>(
+      .Case<fir::ReferenceType, fir::PointerType, fir::BoxType, fir::ClassType>(
           [](auto t) { return t.isVolatile(); })
       .Default([](mlir::Type) { return false; });
 }
@@ -1024,18 +1024,32 @@ void fir::LogicalType::print(mlir::AsmPrinter &printer) const {
 // PointerType
 //===----------------------------------------------------------------------===//
 
-// `ptr` `<` type `>`
+// `ptr` `<` type (`, volatile` $volatile^)? `>`
 mlir::Type fir::PointerType::parse(mlir::AsmParser &parser) {
-  return parseTypeSingleton<fir::PointerType>(parser);
+  auto location = parser.getCurrentLocation();
+  auto *context = parser.getContext();
+  mlir::Type eleTy;
+  bool isVolatile = false;
+  if (parser.parseLess() || parser.parseType(eleTy))
+    return {};
+  if (parseOptionalCommaAndKeyword(parser, getVolatileKeyword(), isVolatile))
+    return {};
+  if (parser.parseGreater())
+    return {};
+  return parser.getChecked<fir::PointerType>(location, context, eleTy,
+                                             isVolatile);
 }
 
 void fir::PointerType::print(mlir::AsmPrinter &printer) const {
-  printer << "<" << getEleTy() << '>';
+  printer << "<" << getEleTy();
+  if (isVolatile())
+    printer << ", " << getVolatileKeyword();
+  printer << '>';
 }
 
 llvm::LogicalResult fir::PointerType::verify(
-    llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
-    mlir::Type eleTy) {
+    llvm::function_ref<mlir::InFlightDiagnostic()> emitError, mlir::Type eleTy,
+    bool isVolatile) {
   if (cannotBePointerOrHeapElementType(eleTy))
     return emitError() << "cannot build a pointer to type: " << eleTy << '\n';
   return mlir::success();
@@ -1521,13 +1535,13 @@ changeTypeShape(mlir::Type type,
           return fir::SequenceType::get(*newShape, seqTy.getEleTy());
         return seqTy.getEleTy();
       })
-      .Case<fir::ReferenceType, fir::BoxType, fir::ClassType>(
+      .Case<fir::ReferenceType, fir::PointerType, fir::BoxType, fir::ClassType>(
           [&](auto t) -> mlir::Type {
             using FIRT = decltype(t);
             return FIRT::get(changeTypeShape(t.getEleTy(), newShape),
                              t.isVolatile());
           })
-      .Case<fir::PointerType, fir::HeapType>([&](auto t) -> mlir::Type {
+      .Case<fir::HeapType>([&](auto t) -> mlir::Type {
         using FIRT = decltype(t);
         return FIRT::get(changeTypeShape(t.getEleTy(), newShape));
       })

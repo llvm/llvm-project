@@ -256,6 +256,66 @@ define float @test18(half %x, half %y) nounwind  {
   ret float %t56
 }
 
+; bfloat has a wider exponent range than half, so neither type is losslessly
+; convertible to the other - the frem must not be narrowed to half.
+define float @frem_fpext_bf16_half_to_f32(bfloat %x, half %y) {
+; CHECK-LABEL: @frem_fpext_bf16_half_to_f32(
+; CHECK-NEXT:    [[XE:%.*]] = fpext bfloat [[X:%.*]] to double
+; CHECK-NEXT:    [[YE:%.*]] = fpext half [[Y:%.*]] to double
+; CHECK-NEXT:    [[R:%.*]] = frem double [[XE]], [[YE]]
+; CHECK-NEXT:    [[T:%.*]] = fptrunc double [[R]] to float
+; CHECK-NEXT:    ret float [[T]]
+;
+  %xe = fpext bfloat %x to double
+  %ye = fpext half %y to double
+  %r = frem double %xe, %ye
+  %t = fptrunc double %r to float
+  ret float %t
+}
+
+; Same as above with the operands swapped.
+define float @frem_fpext_half_bf16_to_f32(half %x, bfloat %y) {
+; CHECK-LABEL: @frem_fpext_half_bf16_to_f32(
+; CHECK-NEXT:    [[XE:%.*]] = fpext half [[X:%.*]] to double
+; CHECK-NEXT:    [[YE:%.*]] = fpext bfloat [[Y:%.*]] to double
+; CHECK-NEXT:    [[R:%.*]] = frem double [[XE]], [[YE]]
+; CHECK-NEXT:    [[T:%.*]] = fptrunc double [[R]] to float
+; CHECK-NEXT:    ret float [[T]]
+;
+  %xe = fpext half %x to double
+  %ye = fpext bfloat %y to double
+  %r = frem double %xe, %ye
+  %t = fptrunc double %r to float
+  ret float %t
+}
+
+; bfloat is losslessly convertible to float - narrowing to float is still fine.
+define float @frem_fpext_bf16_f32_to_f32(bfloat %x, float %y) {
+; CHECK-LABEL: @frem_fpext_bf16_f32_to_f32(
+; CHECK-NEXT:    [[TMP1:%.*]] = fpext bfloat [[X:%.*]] to float
+; CHECK-NEXT:    [[TMP2:%.*]] = frem float [[TMP1]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[TMP2]]
+;
+  %xe = fpext bfloat %x to double
+  %ye = fpext float %y to double
+  %r = frem double %xe, %ye
+  %t = fptrunc double %r to float
+  ret float %t
+}
+
+define float @frem_fpext_bf16_const_to_f32(bfloat %x) {
+; CHECK-LABEL: @frem_fpext_bf16_const_to_f32(
+; CHECK-NEXT:    [[XE:%.*]] = fpext bfloat [[X:%.*]] to double
+; CHECK-NEXT:    [[R:%.*]] = frem double [[XE]], 3.000000e+00
+; CHECK-NEXT:    [[T:%.*]] = fptrunc double [[R]] to float
+; CHECK-NEXT:    ret float [[T]]
+;
+  %xe = fpext bfloat %x to double
+  %r = frem double %xe, 3.0
+  %t = fptrunc double %r to float
+  ret float %t
+}
+
 ; Convert from integer is exact, so convert directly to double.
 
 define double @ItoFtoF_s25_f32_f64(i25 %i) {
@@ -502,7 +562,8 @@ define <4 x float> @v4f32_fadd_const_not_shrinkable(<4 x float> %a) {
 define float @ItoFtoF_s32_f16_f32_out_of_range(i32 %a) {
 ; CHECK-LABEL: @ItoFtoF_s32_f16_f32_out_of_range(
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[A:%.*]], -2147483648
-; CHECK-NEXT:    [[R:%.*]] = sitofp i32 [[AND]] to float
+; CHECK-NEXT:    [[H:%.*]] = sitofp i32 [[AND]] to half
+; CHECK-NEXT:    [[R:%.*]] = fpext half [[H]] to float
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %and = and i32 %a, -2147483648
@@ -516,7 +577,8 @@ define float @ItoFtoF_s32_f16_f32_out_of_range(i32 %a) {
 define float @ItoFtoF_u32_f16_f32_out_of_range(i32 %a) {
 ; CHECK-LABEL: @ItoFtoF_u32_f16_f32_out_of_range(
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[A:%.*]], 65536
-; CHECK-NEXT:    [[R:%.*]] = uitofp nneg i32 [[AND]] to float
+; CHECK-NEXT:    [[H:%.*]] = uitofp nneg i32 [[AND]] to half
+; CHECK-NEXT:    [[R:%.*]] = fpext half [[H]] to float
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %and = and i32 %a, 65536
@@ -554,7 +616,8 @@ define float @ItoFtoF_u32_f16_f32_in_range(i32 %a) {
 define float @ItoFtoF_s17_f16_f32_out_of_range(i17 %a) {
 ; CHECK-LABEL: @ItoFtoF_s17_f16_f32_out_of_range(
 ; CHECK-NEXT:    [[AND:%.*]] = and i17 [[A:%.*]], -65536
-; CHECK-NEXT:    [[R:%.*]] = sitofp i17 [[AND]] to float
+; CHECK-NEXT:    [[H:%.*]] = sitofp i17 [[AND]] to half
+; CHECK-NEXT:    [[R:%.*]] = fpext half [[H]] to float
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %and = and i17 %a, -65536
@@ -578,7 +641,8 @@ define float @ItoFtoF_s16_f16_f32_in_range(i16 %a) {
 define <2 x float> @ItoFtoF_v2s32_v2f16_v2f32_out_of_range(<2 x i32> %a) {
 ; CHECK-LABEL: @ItoFtoF_v2s32_v2f16_v2f32_out_of_range(
 ; CHECK-NEXT:    [[AND:%.*]] = and <2 x i32> [[A:%.*]], splat (i32 -2147483648)
-; CHECK-NEXT:    [[R:%.*]] = sitofp <2 x i32> [[AND]] to <2 x float>
+; CHECK-NEXT:    [[H:%.*]] = sitofp <2 x i32> [[AND]] to <2 x half>
+; CHECK-NEXT:    [[R:%.*]] = fpext <2 x half> [[H]] to <2 x float>
 ; CHECK-NEXT:    ret <2 x float> [[R]]
 ;
   %and = and <2 x i32> %a, splat (i32 -2147483648)
@@ -607,7 +671,8 @@ define float @ItoFtoF_s32_bf16_f32(i32 %a) {
 define float @FtoItoFtoF_bf16_s32_f16_f32(bfloat %f) {
 ; CHECK-LABEL: @FtoItoFtoF_bf16_s32_f16_f32(
 ; CHECK-NEXT:    [[I:%.*]] = fptosi bfloat [[F:%.*]] to i32
-; CHECK-NEXT:    [[R:%.*]] = sitofp i32 [[I]] to float
+; CHECK-NEXT:    [[X:%.*]] = sitofp i32 [[I]] to half
+; CHECK-NEXT:    [[R:%.*]] = fpext half [[X]] to float
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %i = fptosi bfloat %f to i32
@@ -636,7 +701,8 @@ define float @FtoItoFtoF_bf16_s16_f16_f32(bfloat %f) {
 define float @FtoItoFtoF_bf16_su16_f16_f32(bfloat %f) {
 ; CHECK-LABEL: @FtoItoFtoF_bf16_su16_f16_f32(
 ; CHECK-NEXT:    [[I:%.*]] = fptosi bfloat [[F:%.*]] to i16
-; CHECK-NEXT:    [[R:%.*]] = uitofp i16 [[I]] to float
+; CHECK-NEXT:    [[X:%.*]] = uitofp i16 [[I]] to half
+; CHECK-NEXT:    [[R:%.*]] = fpext half [[X]] to float
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %i = fptosi bfloat %f to i16
@@ -650,7 +716,8 @@ define float @FtoItoFtoF_bf16_su16_f16_f32(bfloat %f) {
 define double @FtoItoFtoF_f16_su32_f32_f64(half %f) {
 ; CHECK-LABEL: @FtoItoFtoF_f16_su32_f32_f64(
 ; CHECK-NEXT:    [[I:%.*]] = fptosi half [[F:%.*]] to i32
-; CHECK-NEXT:    [[R:%.*]] = uitofp i32 [[I]] to double
+; CHECK-NEXT:    [[X:%.*]] = uitofp i32 [[I]] to float
+; CHECK-NEXT:    [[R:%.*]] = fpext float [[X]] to double
 ; CHECK-NEXT:    ret double [[R]]
 ;
   %i = fptosi half %f to i32
@@ -665,8 +732,7 @@ define float @ItoFtoF_s32_f16_f32_sext_shl(i8 %a) {
 ; CHECK-LABEL: @ItoFtoF_s32_f16_f32_sext_shl(
 ; CHECK-NEXT:    [[E:%.*]] = sext i8 [[A:%.*]] to i32
 ; CHECK-NEXT:    [[S:%.*]] = shl nsw i32 [[E]], 8
-; CHECK-NEXT:    [[H:%.*]] = sitofp i32 [[S]] to half
-; CHECK-NEXT:    [[R:%.*]] = fpext half [[H]] to float
+; CHECK-NEXT:    [[R:%.*]] = sitofp i32 [[S]] to float
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %e = sext i8 %a to i32

@@ -29,4 +29,6 @@ FP_OPTION(Float16ExcessPrecision, LangOptions::ExcessPrecisionKind, 2, FPEvalMet
 FP_OPTION(BFloat16ExcessPrecision, LangOptions::ExcessPrecisionKind, 2, Float16ExcessPrecision)
 FP_OPTION(MathErrno, bool, 1, BFloat16ExcessPrecision)
 FP_OPTION(ComplexRange, LangOptions::ComplexRangeKind, 3, MathErrno)
+// Maximum ULP error, encoded as described in FPOptions.
+FP_OPTION(FPAccuracy, unsigned, 6, ComplexRange)
 #undef FP_OPTION
