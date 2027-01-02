@@ -444,9 +444,6 @@ defm : BWWriteResPair<WriteVarShuffleX,[BWPort5], 1, [1], 1, 5>; // Vector varia
 defm : BWWriteResPair<WriteVarShuffleY,[BWPort5], 1, [1], 1, 6>; // Vector variable shuffles (YMM/ZMM).
 defm : X86WriteResPairUnsupported<WriteVarShuffleZ>;
 defm : BWWriteResPair<WritePack,   [BWPort5], 3, [2], 2, 4>;
-defm : BWWriteResPair<WritePackX,  [BWPort5], 1, [1], 1, 5>;
-defm : BWWriteResPair<WritePackY,  [BWPort5], 1, [1], 1, 6>;
-defm : X86WriteResPairUnsupported<WritePackZ>;
 defm : BWWriteResPair<WritePBLENDDX,   [BWPort015], 1, [1], 1, 5>; // Vector blends (XMM).
 defm : BWWriteResPair<WritePBLENDDY,   [BWPort015], 1, [1], 1, 6>; // Vector blends (YMM).
 defm : BWWriteResPair<WriteShuffle256, [BWPort5], 3, [1], 1, 6>;  // 256-bit width vector shuffles.

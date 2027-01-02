@@ -423,7 +423,7 @@ defm : SPRWriteResPair<WriteShuffle, [SPRPort05], 1, [1], 1, 8>;
 defm : SPRWriteResPair<WriteShuffle256, [SPRPort05], 3, [1], 1, 8>;
 defm : SPRWriteResPair<WriteShuffleX, [SPRPort01_05], 1, [1], 1, 7>;
 defm : SPRWriteResPair<WriteShuffleY, [SPRPort01_05], 1, [1], 1, 8>;
-defm : SPRWriteResPair<WriteShuffleZ, [SPRPort05], 3, [1], 1, 6>;
+defm : SPRWriteResPair<WriteShuffleZ, [SPRPort05], 1, [1], 1, 8>;
 defm : X86WriteRes<WriteStore, [SPRPort04_09, SPRPort07_08], 12, [1, 1], 2>;
 defm : X86WriteRes<WriteStoreNT, [SPRPort04_09, SPRPort07_08], 512, [1, 1], 2>;
 def : WriteRes<WriteSystem, [SPRPort00_01_05_06]> {

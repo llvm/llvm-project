@@ -425,10 +425,10 @@ defm WriteVarShuffle  : X86SchedWritePair<ReadAfterVecLd>;  // Vector variable s
 defm WriteVarShuffleX : X86SchedWritePair<ReadAfterVecXLd>; // Vector variable shuffles (XMM).
 defm WriteVarShuffleY : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable shuffles (YMM).
 defm WriteVarShuffleZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable shuffles (ZMM).
-defm WritePack  : X86SchedWritePair<ReadAfterVecXLd>; // Vector packs.
-defm WritePackX : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (XMM).
-defm WritePackY : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (YMM).
-defm WritePackZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (ZMM).
+defm WritePack  : X86SchedWritePairFallback<WriteShuffle, ReadAfterVecLd>; // Vector packs.
+defm WritePackX : X86SchedWritePairFallback<WriteShuffleX, ReadAfterVecXLd>; // Vector packs (XMM).
+defm WritePackY : X86SchedWritePairFallback<WriteShuffleY, ReadAfterVecYLd>; // Vector packs (YMM).
+defm WritePackZ : X86SchedWritePairFallback<WriteShuffleZ, ReadAfterVecYLd>; // Vector packs (ZMM).
 defm WritePBLENDX : X86SchedWritePairFallback<WriteShuffleX, ReadAfterVecXLd>; // Vector blends (XMM).
 defm WritePBLENDY : X86SchedWritePairFallback<WriteShuffleY, ReadAfterVecYLd>; // Vector blends (YMM).
 defm WritePBLENDDX : X86SchedWritePairFallback<WritePBLENDX, ReadAfterVecXLd>; // Vector PBLENDD (XMM).
