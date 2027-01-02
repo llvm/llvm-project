@@ -61,6 +61,15 @@ LIBC_ALWAYS_INLINE double exp2(double x) {
 
   // Now -1075 < x < -2^-54 or 2^-54 < x < 1024.
 
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+  // For x in (2^-8 - 2^-38, 2^-8), rounding k_biased before masking can give
+  // k = 1, making dx = x - 2^-7 inexact (lsb(x) = 2^-61 vs ulp(dx) = 2^-60)
+  // with error larger than EXP2_ERR_D. Fall back to the 128-bit path for
+  // x in [2^-8 - 2^-29, 2^-8).
+  if (LIBC_UNLIKELY(static_cast<uint32_t>(x_u >> 32) == 0x3f6f'ffffU))
+    return exp_accurate_128(x);
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+
   // Range reduction:
   // Let x = k * 2^-N + dx
   // in which:
