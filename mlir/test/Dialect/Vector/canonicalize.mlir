@@ -3524,10 +3524,11 @@ func.func @reduce_one_element_vector_extract(%a : vector<1xf32>) -> f32 {
 
 // -----
 
-// CHECK-LABEL: func @masked_reduce_one_element_vector_extract
-//  CHECK-SAME: %[[VAL_0:.*]]: vector<1xf32>, %[[VAL_1:.*]]: vector<1xi1>)
-func.func @masked_reduce_one_element_vector_extract(%a : vector<1xf32>, %mask : vector<1xi1>) -> f32 {
-//       CHECK:   %[[VAL_2:.*]] = vector.extract %[[VAL_0]][0] : f32 from vector<1xf32>
+// CHECK-LABEL: func @masked_reduce_one_element_vector_no_acc
+//  CHECK-SAME: (%[[V:.+]]: vector<1xf32>, %[[MASK:.+]]: vector<1xi1>)
+//       CHECK:   %[[S:.+]] = vector.mask %[[MASK]] { vector.reduction <add>, %[[V]] : vector<1xf32> into f32 } : vector<1xi1> -> f32
+//  CHECK-NEXT:   return %[[S]] : f32
+func.func @masked_reduce_one_element_vector_no_acc(%a : vector<1xf32>, %mask : vector<1xi1>) -> f32 {
   %s = vector.mask %mask { vector.reduction <add>, %a : vector<1xf32> into f32 }
          : vector<1xi1> -> f32
   return %s : f32
