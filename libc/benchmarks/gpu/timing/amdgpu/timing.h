@@ -20,6 +20,15 @@
 
 namespace LIBC_NAMESPACE_DECL {
 
+// gfx11 only has a 20-bit cycle counter, so handle wraparound.
+LIBC_INLINE uint64_t clock_delta(uint64_t start, uint64_t stop) {
+#ifdef __GFX11__
+  return (stop - start) & ((uint64_t(1) << 20) - 1);
+#else
+  return stop - start;
+#endif
+}
+
 // Returns the overhead associated with calling the profiling region. This
 // allows us to substract the constant-time overhead from the latency to
 // obtain a true result. This can vary with system load.
@@ -30,7 +39,7 @@ namespace LIBC_NAMESPACE_DECL {
   asm("v_or_b32 %[v_reg], 0, %[v_reg]\n" ::[v_reg] "v"(result));
   asm("" ::"s"(start));
   uint64_t stop = gpu::processor_clock();
-  return stop - start;
+  return clock_delta(start, stop);
 }
 
 // Profile a simple function and obtain its latency in clock cycles on the
@@ -74,7 +83,7 @@ template <typename F, typename T>
   cpp::atomic_thread_fence(cpp::MemoryOrder::ACQ_REL);
 
   // Return the time elapsed.
-  return stop - start;
+  return clock_delta(start, stop);
 }
 
 template <typename F, typename T1, typename T2>
@@ -102,7 +111,7 @@ template <typename F, typename T1, typename T2>
   asm("" ::"s"(stop));
   cpp::atomic_thread_fence(cpp::MemoryOrder::ACQ_REL);
 
-  return stop - start;
+  return clock_delta(start, stop);
 }
 
 // Provides the *baseline* for throughput: measures loop and measurement costs
@@ -131,7 +140,7 @@ throughput_baseline(const cpp::array<T, N> &inputs) {
 
   volatile auto output = result;
 
-  return stop - start;
+  return clock_delta(start, stop);
 }
 
 // Provides throughput benchmarking
@@ -162,7 +171,7 @@ static LIBC_INLINE uint64_t throughput(F f, const cpp::array<T, N> &inputs) {
 
   volatile auto output = result;
 
-  const uint64_t measured = stop - start;
+  const uint64_t measured = clock_delta(start, stop);
   return measured > baseline ? (measured - baseline) : 0;
 }
 
@@ -194,7 +203,7 @@ static LIBC_INLINE uint64_t throughput_baseline(
 
   volatile auto output = result;
 
-  return stop - start;
+  return clock_delta(start, stop);
 }
 
 // Provides throughput benchmarking for 2 arguments (e.g. atan2())
@@ -228,7 +237,7 @@ static LIBC_INLINE uint64_t throughput(F f, const cpp::array<T, N> &inputs1,
 
   volatile auto output = result;
 
-  const uint64_t measured = stop - start;
+  const uint64_t measured = clock_delta(start, stop);
   return measured > baseline ? (measured - baseline) : 0;
 }
 

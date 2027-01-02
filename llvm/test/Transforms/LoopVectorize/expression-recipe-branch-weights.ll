@@ -2,9 +2,9 @@
 ; RUN: opt -passes=loop-vectorize -force-vector-width=4 -force-vector-interleave=1 \
 ; RUN:     -prefer-inloop-reductions -S %s | FileCheck %s
 
-define i32 @predicated_extended_reduction(ptr %src, i32 %n) {
+define i32 @predicated_extended_reduction(ptr %src, i32 %n) !prof !0 {
 ; CHECK-LABEL: define i32 @predicated_extended_reduction(
-; CHECK-SAME: ptr [[SRC:%.*]], i32 [[N:%.*]]) {
+; CHECK-SAME: ptr [[SRC:%.*]], i32 [[N:%.*]]) !prof [[PROF0:![0-9]+]] {
 ; CHECK-NEXT:  [[VECTOR_BODY:.*]]:
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[N]], 4
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
@@ -24,7 +24,7 @@ define i32 @predicated_extended_reduction(ptr %src, i32 %n) {
 ; CHECK-NEXT:    [[TMP7]] = add i32 [[VEC_PHI]], [[TMP6]]
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY1]], !llvm.loop [[LOOP0:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY1]], !llvm.loop [[LOOP1:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[N]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
@@ -38,7 +38,7 @@ define i32 @predicated_extended_reduction(ptr %src, i32 %n) {
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i32 [[IV]]
 ; CHECK-NEXT:    [[L:%.*]] = load i8, ptr [[GEP]], align 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i8 [[L]], 0
-; CHECK-NEXT:    br i1 [[C]], label %[[LATCH]], label %[[IF_THEN:.*]], !prof [[PROF3:![0-9]+]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LATCH]], label %[[IF_THEN:.*]], !prof [[PROF4:![0-9]+]]
 ; CHECK:       [[IF_THEN]]:
 ; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[L]] to i32
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[RED]], [[Z]]
@@ -47,7 +47,7 @@ define i32 @predicated_extended_reduction(ptr %src, i32 %n) {
 ; CHECK-NEXT:    [[RED_NEXT]] = phi i32 [ [[ADD]], %[[IF_THEN]] ], [ [[RED]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP4:![0-9]+]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    [[RED_NEXT_LCSSA:%.*]] = phi i32 [ [[RED_NEXT]], %[[LATCH]] ], [ [[TMP7]], %[[MIDDLE_BLOCK]] ]
 ; CHECK-NEXT:    ret i32 [[RED_NEXT_LCSSA]]
@@ -61,7 +61,7 @@ loop:
   %gep = getelementptr inbounds i8, ptr %src, i32 %iv
   %l = load i8, ptr %gep, align 1
   %c = icmp eq i8 %l, 0
-  br i1 %c, label %latch, label %if.then, !prof !0
+  br i1 %c, label %latch, label %if.then, !prof !1
 
 if.then:
   %z = zext i8 %l to i32
@@ -78,11 +78,13 @@ exit:
   ret i32 %red.next
 }
 
-!0 = !{!"branch_weights", i32 3, i32 5}
+!0 = !{!"function_entry_count", i64 1000}
+!1 = !{!"branch_weights", i32 3, i32 5}
 ;.
-; CHECK: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
-; CHECK: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
-; CHECK: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
-; CHECK: [[PROF3]] = !{!"branch_weights", i32 3, i32 5}
-; CHECK: [[LOOP4]] = distinct !{[[LOOP4]], [[META2]], [[META1]]}
+; CHECK: [[PROF0]] = !{!"function_entry_count", i64 1000}
+; CHECK: [[LOOP1]] = distinct !{[[LOOP1]], [[META2:![0-9]+]], [[META3:![0-9]+]]}
+; CHECK: [[META2]] = !{!"llvm.loop.isvectorized", i32 1}
+; CHECK: [[META3]] = !{!"llvm.loop.unroll.runtime.disable"}
+; CHECK: [[PROF4]] = !{!"branch_weights", i32 3, i32 5}
+; CHECK: [[LOOP5]] = distinct !{[[LOOP5]], [[META3]], [[META2]]}
 ;.

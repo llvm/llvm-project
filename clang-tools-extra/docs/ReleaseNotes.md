@@ -235,10 +235,22 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/misc/virtual-inheritance>`
   keeping initial check as an alias to the new one.
 
+- Renamed {doc}`google-global-names-in-headers
+  <clang-tidy/checks/google/global-names-in-headers>` to
+  {doc}`misc-global-using-in-header
+  <clang-tidy/checks/misc/global-using-in-header>`
+  keeping initial check as an alias to the new one.
+
 - Renamed {doc}`google-readability-namespace-comments
   <clang-tidy/checks/google/readability-namespace-comments>` to
   {doc}`readability-namespace-comment
   <clang-tidy/checks/readability/namespace-comment>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`google-runtime-operator
+  <clang-tidy/checks/google/runtime-operator>` to
+  {doc}`bugprone-overloaded-address-of-operator
+  <clang-tidy/checks/bugprone/overloaded-address-of-operator>`
   keeping initial check as an alias to the new one.
 
 - Renamed {doc}`llvm-namespace-comment

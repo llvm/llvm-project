@@ -13,16 +13,22 @@ __clc_tanpi_reduced_eval(__CLC_GENTYPE x, __CLC_INTN is_odd) {
   __CLC_GENTYPE s = x * x;
 
   __CLC_GENTYPE t = __clc_mad(s, __clc_mad(s, __clc_mad(s, __clc_mad(s,
-            __clc_mad(s, __clc_mad(s,
-                0x1.7d2bd4p+16f, 0x1.a4d306p+12f), 0x1.435004p+11f), 0x1.4b6926p+9f),
-                0x1.451e22p+7f), 0x1.467a9cp+5f), 0x1.4abb6ap+3f);
+             __clc_mad(s, __clc_mad(s,
+                 0x1.ebdc6cp+16f, 0x1.2649cp+7f), 0x1.8fbfcep+11f), 0x1.3cfa48p+9f),
+                 0x1.4693p+7f), 0x1.466758p+5f), 0x1.4abbdap+3f);
 
-  t = x * s * t;
-  t = __clc_mad(x, 0x1.921fb6p+1f, t);
+  // th + tl = tan(pi*x)
+  __CLC_GENTYPE c = __clc_fma(x * s, t, x * -0x1.777a5cp-24f);
+  __CLC_GENTYPE th = __clc_fma(x, 0x1.921fb6p+1f, c);
+  __CLC_GENTYPE tl = __clc_fma(x, 0x1.921fb6p+1f, -th) + c;
 
-  __CLC_GENTYPE tr = __CLC_FP_LIT(-1.0) / t;
+  // -1/(th + tl)
+  __CLC_GENTYPE r = __clc_recip_fast(th);
+  __CLC_GENTYPE tr =
+      -__clc_fma(__clc_fma(-r, tl, __clc_fma(-r, th, 1.0f)), r, r);
+  tr = x == 0.0f ? -__CLC_GENTYPE_INF : tr;
 
-  return is_odd ? tr : t;
+  return is_odd ? tr : th;
 }
 
 #elif __CLC_FPSIZE == 64
@@ -34,33 +40,41 @@ __clc_tanpi_reduced_eval(__CLC_DOUBLEN x, __CLC_INTN is_odd) {
              __clc_mad(s, __clc_mad(s, __clc_mad(s, __clc_mad(s,
              __clc_mad(s, __clc_mad(s, __clc_mad(s, __clc_mad(s,
              __clc_mad(s,
-                 0x1.3fad0a71ea6d1p+32, -0x1.11a76ac97377bp+30), 0x1.ba2bcaca6da1bp+27), -0x1.79e8e2d7aaf57p+22),
-                 0x1.c1c1102e46eccp+21), 0x1.31291bbcb5588p+19), 0x1.486b2d6bb3db2p+17), 0x1.45be1b46ff156p+15),
-                 0x1.45f61b419c746p+13), 0x1.45f311045a4ffp+11), 0x1.45f4739a998c7p+9), 0x1.45fff9b243050p+7),
-                 0x1.466bc6775cf74p+5), 0x1.4abbce625be8bp+3);
-  t = x * s * t;
-  t = __clc_mad(x, 0x1.921fb54442d18p+1, t);
+                 0x1.44eb4e945befep+32, -0x1.1b1cbc79c1bc3p+30), 0x1.c976879e6052dp+27), -0x1.b4683789f7efap+22),
+                 0x1.caf35c64b9bedp+21), 0x1.2f29496292dc4p+19), 0x1.48b9ee4204b27p+17), 0x1.45b5796997819p+15),
+                 0x1.45f6c69bf8706p+13), 0x1.45f307cefe8e8p+11), 0x1.45f473ef3436bp+9), 0x1.45fff9b05abf5p+7),
+                 0x1.466bc67763344p+5), 0x1.4abbce625bdf2p+3);
 
-  __CLC_GENTYPE tr = __CLC_FP_LIT(-1.0) / t;
+  // th + tl = tan(pi*x)
+  __CLC_GENTYPE c = __clc_mad(x * s, t, x * 0x1.1a62633145c07p-53);
+  __CLC_GENTYPE th = __clc_mad(x, 0x1.921fb54442d18p+1, c);
+  __CLC_GENTYPE tl = __clc_mad(x, 0x1.921fb54442d18p+1, -th) + c;
 
-  return __CLC_CONVERT_LONGN(is_odd) ? tr : t;
+  // -1/(th + tl)
+  __CLC_GENTYPE r = __clc_recip_fast(th);
+  __CLC_GENTYPE tr =
+      -__clc_mad(__clc_mad(-r, tl, __clc_mad(-r, th, 1.0)), r, r);
+  tr = x == 0.0 ? -__CLC_GENTYPE_INF : tr;
+
+  return __CLC_CONVERT_LONGN(is_odd) ? tr : th;
 }
 
 #elif __CLC_FPSIZE == 16
 
 _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_HALFN
 __clc_tanpi_reduced_eval(__CLC_HALFN x, __CLC_INTN is_odd) {
-  __CLC_HALFN s = x * x;
+  // Evaluate in float so that only the final conversion rounds to half
+  __CLC_FLOATN fx = __CLC_CONVERT_FLOATN(x);
+  __CLC_FLOATN s = fx * fx;
+  __CLC_FLOATN t = __clc_mad(s, __clc_mad(s, 0x1.769084p+12f, 0x1.768acep+8f),
+                             0x1.59481p+7f);
+  t = fx *
+      __clc_mad(s, __clc_mad(s, __clc_mad(s, t, 0x1.4540a6p+5f), 0x1.4ac24p+3f),
+                0x1.921fbp+1f);
 
-  __CLC_HALFN t =
-      __clc_mad(s, __clc_mad(s, 0x1.3d8p+8h, 0x1.fe4p+4h), 0x1.508p+3h);
+  __CLC_FLOATN tr = -__clc_recip_fast(t);
 
-  t = x * s * t;
-  t = __clc_mad(x, 0x1.92p+1h, t);
-
-  __CLC_HALFN tr = __CLC_FP_LIT(-1.0) / t;
-
-  return __CLC_CONVERT_SHORTN(is_odd) ? tr : t;
+  return __CLC_CONVERT_HALFN(is_odd ? tr : t);
 }
 
 #endif

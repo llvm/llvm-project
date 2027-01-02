@@ -1,9 +1,3 @@
----
-myst:
-  enable_extensions:
-    - deflist
----
-
 # External Clang-Tidy Examples
 
 ## Introduction

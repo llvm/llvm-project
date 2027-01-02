@@ -26,7 +26,7 @@ constexpr StringRef MinimalConformingFunctions[] = {"signal", "abort", "_Exit",
 // mentioned POSIX specification was not updated after 'quick_exit' appeared
 // in the C11 standard.
 // Also, we want to keep the "minimal set" a subset of the "POSIX set".
-// The list is repeated in bugprone-signal-handler.rst and should be kept up to
+// The list is repeated in bugprone-signal-handler.md and should be kept up to
 // date.
 // clang-format off
 constexpr StringRef POSIXConformingFunctions[] = {

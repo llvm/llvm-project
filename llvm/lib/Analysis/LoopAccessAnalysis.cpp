@@ -328,13 +328,27 @@ static bool isKnownNonDecreasingInLoop(const SCEV *S, const Loop *L,
   }
 }
 
+/// Returns the values of \p S at the first and last iteration of \p Lp, if \p S
+/// is provably monotonically non-decreasing and both values are loop-invariant.
+/// Returns {nullptr, nullptr} otherwise.
+static std::pair<const SCEV *, const SCEV *>
+getMonotonicBounds(const Loop *Lp, const SCEV *S, ScalarEvolution *SE) {
+  if (!isKnownNonDecreasingInLoop(S, Lp, *SE))
+    return {nullptr, nullptr};
+  const SCEV *First = SE->SplitIntoInitAndPostInc(Lp, S).first;
+  const SCEV *Last = SE->getSCEVAtScope(S, Lp->getParentLoop());
+  if (isa<SCEVCouldNotCompute>(First) || isa<SCEVCouldNotCompute>(Last) ||
+      !SE->isLoopInvariant(First, Lp) || !SE->isLoopInvariant(Last, Lp))
+    return {nullptr, nullptr};
+  return {First, Last};
+}
+
 /// Try to bound a loop-variant pointer that is not an affine AddRec.
 ///
-/// If the offset is provably monotonically non-decreasing the accessed range is
-/// bounded by the offset's value at the first iteration (via
-/// SplitIntoInitAndPostInc) and last iteration (via getSCEVAtScope). The
-/// returned range is half-open: \p EltSizeSCEV is added to the address of the
-/// last accessed element to form the end.
+/// If the offset from the base is provably monotonically non-decreasing, it is
+/// bounded by its values at the first and last iteration (see
+/// getMonotonicBounds). The returned range is half-open: \p EltSizeSCEV is
+/// added to the address of the last accessed element to form the end.
 ///
 /// Returns {nullptr, nullptr} if no such bound can be formed.
 static std::pair<const SCEV *, const SCEV *>
@@ -351,14 +365,10 @@ getNonAffineMonotonicBounds(const Loop *Lp, const SCEV *PtrExpr,
     return {nullptr, nullptr};
 
   const SCEV *Offset = SE->getMinusSCEV(PtrExpr, Base);
-  if (isa<SCEVCouldNotCompute>(Offset) ||
-      !isKnownNonDecreasingInLoop(Offset, Lp, *SE))
+  if (isa<SCEVCouldNotCompute>(Offset))
     return {nullptr, nullptr};
-
-  const SCEV *OffStart = SE->SplitIntoInitAndPostInc(Lp, Offset).first;
-  const SCEV *OffEnd = SE->getSCEVAtScope(Offset, Lp->getParentLoop());
-  if (isa<SCEVCouldNotCompute>(OffStart) || isa<SCEVCouldNotCompute>(OffEnd) ||
-      !SE->isLoopInvariant(OffStart, Lp) || !SE->isLoopInvariant(OffEnd, Lp))
+  auto [OffStart, OffEnd] = getMonotonicBounds(Lp, Offset, SE);
+  if (!OffStart)
     return {nullptr, nullptr};
 
   return {SE->getAddExpr(Base, OffStart),
@@ -3617,6 +3627,21 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   return Dependence::BackwardVectorizable;
 }
 
+void MemoryDepChecker::recordDependence(unsigned SrcIdx, unsigned DstIdx,
+                                        Dependence::DepType Type) {
+  if (!RecordDependences)
+    return;
+
+  if (Type != Dependence::NoDep)
+    Dependences.emplace_back(SrcIdx, DstIdx, Type);
+
+  if (Dependences.size() >= Opts.max_dependences) {
+    RecordDependences = false;
+    Dependences.clear();
+    LLVM_DEBUG(dbgs() << "Too many dependences, stopped recording\n");
+  }
+}
+
 bool MemoryDepChecker::areDepsSafe(const DepCandidates &DepCands,
                                    ArrayRef<MemAccessInfo> CheckDeps) {
 
@@ -3666,17 +3691,7 @@ bool MemoryDepChecker::areDepsSafe(const DepCandidates &DepCands,
             // Gather dependences unless we accumulated -max-dependences
             // dependences. After that, keep checking without recording until a
             // dependence is Unsafe.
-            if (RecordDependences) {
-              if (Type != Dependence::NoDep)
-                Dependences.emplace_back(A.second, B.second, Type);
-
-              if (Dependences.size() >= Opts.max_dependences) {
-                RecordDependences = false;
-                Dependences.clear();
-                LLVM_DEBUG(dbgs()
-                           << "Too many dependences, stopped recording\n");
-              }
-            }
+            recordDependence(A.second, B.second, Type);
             if (!RecordDependences &&
                 Status == VectorizationSafetyStatus::Unsafe)
               return false;

@@ -136,6 +136,7 @@ readability/*
 | {doc}`bugprone-nondeterministic-pointer-iteration-order <bugprone/nondeterministic-pointer-iteration-order>` |  |
 | {doc}`bugprone-not-null-terminated-result <bugprone/not-null-terminated-result>` | Yes |
 | {doc}`bugprone-optional-value-conversion <bugprone/optional-value-conversion>` | Yes |
+| {doc}`bugprone-overloaded-address-of-operator <bugprone/overloaded-address-of-operator>` |  |
 | {doc}`bugprone-parent-virtual-call <bugprone/parent-virtual-call>` | Yes |
 | {doc}`bugprone-pointer-arithmetic-on-polymorphic-object <bugprone/pointer-arithmetic-on-polymorphic-object>` |  |
 | {doc}`bugprone-posix-return <bugprone/posix-return>` | Yes |
@@ -236,7 +237,6 @@ readability/*
 | {doc}`google-build-explicit-make-pair <google/build-explicit-make-pair>` |  |
 | {doc}`google-build-using-namespace <google/build-using-namespace>` |  |
 | {doc}`google-default-arguments <google/default-arguments>` |  |
-| {doc}`google-global-names-in-headers <google/global-names-in-headers>` |  |
 | {doc}`google-objc-avoid-nsobject-new <google/objc-avoid-nsobject-new>` |  |
 | {doc}`google-objc-avoid-throwing-exception <google/objc-avoid-throwing-exception>` |  |
 | {doc}`google-objc-function-naming <google/objc-function-naming>` |  |
@@ -245,7 +245,6 @@ readability/*
 | {doc}`google-readability-todo <google/readability-todo>` |  |
 | {doc}`google-runtime-float <google/runtime-float>` |  |
 | {doc}`google-runtime-int <google/runtime-int>` |  |
-| {doc}`google-runtime-operator <google/runtime-operator>` |  |
 | {doc}`google-upgrade-googletest-case <google/upgrade-googletest-case>` | Yes |
 | {doc}`linuxkernel-must-check-errs <linuxkernel/must-check-errs>` |  |
 | {doc}`llvm-formatv-string <llvm/formatv-string>` |  |
@@ -271,6 +270,7 @@ readability/*
 | {doc}`misc-coroutine-hostile-raii <misc/coroutine-hostile-raii>` |  |
 | {doc}`misc-definitions-in-headers <misc/definitions-in-headers>` | Yes |
 | {doc}`misc-explicit-constructor <misc/explicit-constructor>` | Yes |
+| {doc}`misc-global-using-in-header <misc/global-using-in-header>` |  |
 | {doc}`misc-header-include-cycle <misc/header-include-cycle>` |  |
 | {doc}`misc-include-cleaner <misc/include-cleaner>` | Yes |
 | {doc}`misc-misleading-bidirectional <misc/misleading-bidirectional>` |  |
@@ -512,6 +512,7 @@ readability/*
 | {doc}`clang-analyzer-core.NullDereference <clang-analyzer/core.NullDereference>` | [Clang Static Analyzer core.NullDereference](https://clang.llvm.org/docs/analyzer/checkers.html#core-nulldereference) |  |
 | {doc}`clang-analyzer-core.NullPointerArithm <clang-analyzer/core.NullPointerArithm>` | [Clang Static Analyzer core.NullPointerArithm](https://clang.llvm.org/docs/analyzer/checkers.html#core-nullpointerarithm) |  |
 | {doc}`clang-analyzer-core.StackAddressEscape <clang-analyzer/core.StackAddressEscape>` | [Clang Static Analyzer core.StackAddressEscape](https://clang.llvm.org/docs/analyzer/checkers.html#core-stackaddressescape) |  |
+| {doc}`clang-analyzer-core.StackUseAfterScope <clang-analyzer/core.StackUseAfterScope>` | [Clang Static Analyzer core.StackUseAfterScope](https://clang.llvm.org/docs/analyzer/checkers.html#core-stackuseafterscope) |  |
 | {doc}`clang-analyzer-core.UndefinedBinaryOperatorResult <clang-analyzer/core.UndefinedBinaryOperatorResult>` | [Clang Static Analyzer core.UndefinedBinaryOperatorResult](https://clang.llvm.org/docs/analyzer/checkers.html#core-undefinedbinaryoperatorresult) |  |
 | {doc}`clang-analyzer-core.VLASize <clang-analyzer/core.VLASize>` | [Clang Static Analyzer core.VLASize](https://clang.llvm.org/docs/analyzer/checkers.html#core-vlasize) |  |
 | {doc}`clang-analyzer-core.uninitialized.ArraySubscript <clang-analyzer/core.uninitialized.ArraySubscript>` | [Clang Static Analyzer core.uninitialized.ArraySubscript](https://clang.llvm.org/docs/analyzer/checkers.html#core-uninitialized-arraysubscript) |  |
@@ -634,10 +635,12 @@ readability/*
 | {doc}`fuchsia-virtual-inheritance <fuchsia/virtual-inheritance>` | {doc}`misc-virtual-inheritance <misc/virtual-inheritance>` |  |
 | {doc}`google-build-namespaces <google/build-namespaces>` | {doc}`misc-anonymous-namespace-in-header <misc/anonymous-namespace-in-header>` |  |
 | {doc}`google-explicit-constructor <google/explicit-constructor>` | {doc}`misc-explicit-constructor <misc/explicit-constructor>` | Yes |
+| {doc}`google-global-names-in-headers <google/global-names-in-headers>` | {doc}`misc-global-using-in-header <misc/global-using-in-header>` |  |
 | {doc}`google-readability-braces-around-statements <google/readability-braces-around-statements>` | {doc}`readability-braces-around-statements <readability/braces-around-statements>` | Yes |
 | {doc}`google-readability-casting <google/readability-casting>` | {doc}`modernize-avoid-c-style-cast <modernize/avoid-c-style-cast>` | Yes |
 | {doc}`google-readability-function-size <google/readability-function-size>` | {doc}`readability-function-size <readability/function-size>` |  |
 | {doc}`google-readability-namespace-comments <google/readability-namespace-comments>` | {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
+| {doc}`google-runtime-operator <google/runtime-operator>` | {doc}`bugprone-overloaded-address-of-operator <bugprone/overloaded-address-of-operator>` |  |
 | {doc}`llvm-else-after-return <llvm/else-after-return>` | {doc}`readability-else-after-return <readability/else-after-return>` | Yes |
 | {doc}`llvm-namespace-comment <llvm/namespace-comment>` | {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
 | {doc}`llvm-qualified-auto <llvm/qualified-auto>` | {doc}`readability-qualified-auto <readability/qualified-auto>` | Yes |

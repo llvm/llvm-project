@@ -137,6 +137,7 @@ def CLEANWIN   : SparcCtrlReg<12, "cleanwin">;
 def OTHERWIN   : SparcCtrlReg<13, "otherwin">;
 def WSTATE     : SparcCtrlReg<14, "wstate">;
 def GL         : SparcCtrlReg<16, "gl">;
+def PMCDPER    : SparcCtrlReg<23, "pmcdper">;
 def VER        : SparcCtrlReg<31, "ver">;
 
 // Integer registers
@@ -397,6 +398,18 @@ def QFPRegs : RegisterClass<"SP", [f128], 128, (sequence "Q%u", 0, 15)> {
   let CoerceFromRegClass = CanonicalFPRegs;
 }
 
+// The ON instructions take double registers that are a multiple of 8
+// (%f0, %f8, ..., %f56).
+def DFPRegsMul8 : RegisterClass<"SP", [f64], 64,
+                                (add D0, D4, D8, D12, D16, D20, D24, D28)> {
+  let isAllocatable = 0;
+  let CoerceFromRegClass = FPRegs;
+}
+// The fpcmp*shl instructions only encode %f48-%f62 for their rs2 operand.
+def DFPRegsHigh8 : RegisterClass<"SP", [f64], 64, (sequence "D%u", 24, 31)> {
+  let isAllocatable = 0;
+}
+
 // The Low?FPRegs classes are used only for inline-asm constraints.
 def LowDFPRegs : RegisterClass<"SP", [f64], 64, (sequence "D%u", 0, 15)>;
 def LowQFPRegs : RegisterClass<"SP", [f128], 128, (sequence "Q%u", 0, 7)>;
@@ -436,4 +449,4 @@ let isAllocatable = 0 in {
 // Privileged Registers
 def PRRegs : RegisterClass<"SP", [i64], 64,
     (add TPC, TNPC, TSTATE, TT, TICK, TBA, PSTATE, TL, PIL, CWP,
-         CANSAVE, CANRESTORE, CLEANWIN, OTHERWIN, WSTATE, GL, VER)>;
+         CANSAVE, CANRESTORE, CLEANWIN, OTHERWIN, WSTATE, GL, PMCDPER, VER)>;

@@ -41,18 +41,28 @@ _CLC_OVERLOAD _CLC_DEF __CLC_DOUBLEN __clc_atanpi(__CLC_DOUBLEN x) {
 #elif __CLC_FPSIZE == 16
 
 _CLC_OVERLOAD _CLC_DEF __CLC_HALFN __clc_atanpi(__CLC_HALFN x) {
-  __CLC_HALFN v = __clc_fabs(x);
-  __CLC_SHORTN g = v > 1.0h;
+  // Evaluate in float so that only the final conversion rounds to half
+  __CLC_FLOATN v = __clc_fabs(__CLC_CONVERT_FLOATN(x));
+  __CLC_INTN g = v > 1.0f;
 
-  __CLC_HALFN vi = __clc_recip_fast(v);
+  __CLC_FLOATN vi = __clc_recip_fast(v);
   v = g ? vi : v;
 
-  __CLC_HALFN a = __clc_atanpi_reduced(v);
+  __CLC_FLOATN vv = v * v;
+  __CLC_FLOATN a =
+      v * __clc_mad(
+              vv,
+              __clc_mad(
+                  vv,
+                  __clc_mad(vv, __clc_mad(vv, 0x1.f1ca04p-8f, -0x1.df6742p-6f),
+                            0x1.e2f692p-5f),
+                  -0x1.b07856p-4f),
+              0x1.45f086p-2f);
 
-  __CLC_HALFN y = 0.5h - a;
+  __CLC_FLOATN y = 0.5f - a;
   a = g ? y : a;
 
-  return __clc_copysign(a, x);
+  return __clc_copysign(__CLC_CONVERT_HALFN(a), x);
 }
 
 #endif

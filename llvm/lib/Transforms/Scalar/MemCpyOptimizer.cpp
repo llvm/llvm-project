@@ -1922,8 +1922,9 @@ static bool isZeroSize(Value *Size) {
 /// which copies X to Y, and memcpy B which copies Y to Z, then we can rewrite
 /// B to be a memcpy from X to Z (or potentially a memmove, depending on
 /// circumstances). This allows later passes to remove the first memcpy
-/// altogether.
-bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
+/// altogether. \p SeenMemSet must be true if a memset precedes M in its block.
+bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI,
+                                  bool SeenMemSet) {
   // We can only optimize non-volatile memcpy's.
   if (M->isVolatile())
     return false;
@@ -1970,19 +1971,22 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
   BatchAAResults BAA(*AA, EEA);
   // FIXME: Not using getClobberingMemoryAccess() here due to PR54682.
   MemoryAccess *AnyClobber = MemCpyDef->getDefiningAccess();
-  MemoryLocation DestLoc = MemoryLocation::getForDest(M);
-  const MemoryAccess *DestClobber =
-      MSSA->getWalker()->getClobberingMemoryAccess(AnyClobber, DestLoc, BAA);
 
   // Try to turn a partially redundant memset + memcpy into
   // smaller memset + memcpy.  We don't need the memcpy size for this.
   // The memcpy must post-dom the memset, so limit this to the same basic
-  // block. A non-local generalization is likely not worthwhile.
-  if (auto *MD = dyn_cast<MemoryDef>(DestClobber))
-    if (auto *MDep = dyn_cast_or_null<MemSetInst>(MD->getMemoryInst()))
-      if (DestClobber->getBlock() == M->getParent())
-        if (processMemSetMemCpyDependence(M, MDep, BAA))
-          return true;
+  // block. A non-local generalization is likely not worthwhile. Skip the
+  // expensive clobber walk if the block has no memset it could find.
+  if (SeenMemSet) {
+    const MemoryAccess *DestClobber =
+        MSSA->getWalker()->getClobberingMemoryAccess(
+            AnyClobber, MemoryLocation::getForDest(M), BAA);
+    if (auto *MD = dyn_cast<MemoryDef>(DestClobber))
+      if (auto *MDep = dyn_cast_or_null<MemSetInst>(MD->getMemoryInst()))
+        if (DestClobber->getBlock() == M->getParent())
+          if (processMemSetMemCpyDependence(M, MDep, BAA))
+            return true;
+  }
 
   MemoryAccess *SrcClobber = MSSA->getWalker()->getClobberingMemoryAccess(
       AnyClobber, MemoryLocation::getForSource(M), BAA);
@@ -2328,6 +2332,7 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
     if (!DT->isReachableFromEntry(&BB))
       continue;
 
+    bool SeenMemSet = false;
     for (BasicBlock::iterator BI = BB.begin(), BE = BB.end(); BI != BE;) {
       // Avoid invalidating the iterator.
       Instruction *I = &*BI++;
@@ -2336,12 +2341,13 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
 
       if (auto *SI = dyn_cast<StoreInst>(I))
         MadeChange |= processStore(SI, BI);
-      else if (auto *M = dyn_cast<MemSetInst>(I))
+      else if (auto *M = dyn_cast<MemSetInst>(I)) {
+        SeenMemSet = true;
         RepeatInstruction = processMemSet(M, BI);
-      else if (auto *M = dyn_cast<MemSetPatternInst>(I))
+      } else if (auto *M = dyn_cast<MemSetPatternInst>(I))
         RepeatInstruction = processMemSetPattern(M, BI);
       else if (auto *M = dyn_cast<MemCpyInst>(I))
-        RepeatInstruction = processMemCpy(M, BI);
+        RepeatInstruction = processMemCpy(M, BI, SeenMemSet);
       else if (auto *M = dyn_cast<MemMoveInst>(I))
         RepeatInstruction = processMemMove(M, BI);
       else if (auto *CB = dyn_cast<CallBase>(I)) {

@@ -315,6 +315,26 @@ public:
     return false;
   }
 
+  template <unsigned N> bool isUImm() const {
+    if (!isImm())
+      return false;
+
+    if (const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(Imm.Val))
+      return isUInt<N>(CE->getValue());
+
+    return false;
+  }
+
+  bool isMEMri10() const {
+    if (!isMEMri())
+      return false;
+
+    if (const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(getMemOff()))
+      return isInt<10>(CE->getValue());
+
+    return true;
+  }
+
   bool isIntReg() const {
     return (Kind == k_Register && Reg.Kind == rk_IntReg);
   }
@@ -894,6 +914,13 @@ bool SparcAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
     }
 
     return Error(ErrorLoc, "invalid operand for instruction");
+  }
+  case Match_InvalidTiedOperand: {
+    SMLoc ErrorLoc = IDLoc;
+    if (ErrorInfo < Operands.size())
+      ErrorLoc = ((SparcOperand &)*Operands[ErrorInfo]).getStartLoc();
+    return Error(ErrorLoc, "operand must be the same register as the "
+                           "destination register");
   }
   case Match_MnemonicFail:
     return Error(IDLoc, "invalid instruction mnemonic");
@@ -1583,8 +1610,12 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
         // to use immediate offset. We need to do this because Reg addressing
         // will be parsed as Reg+G0 initially.
         // This allows forms such as `ldxa [%o0] %asi, %o0` to parse correctly.
+        // The misaligned loads and stores (ldm*a, stm*a) are the exception:
+        // they use %asi with Reg+Reg addressing.
         SparcOperand &OldMemOp = (SparcOperand &)*Operands[Operands.size() - 2];
-        if (OldMemOp.isMEMrr()) {
+        bool IsMisalignedASI =
+            Mnemonic.starts_with("ldm") || Mnemonic.starts_with("stm");
+        if (OldMemOp.isMEMrr() && !IsMisalignedASI) {
           if (OldMemOp.getMemOffsetReg() != Sparc::G0) {
             return Error(S, "invalid operand for instruction");
           }
@@ -1737,6 +1768,10 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
       MRI.getRegClass(SP::ASRRegsRegClassID).contains(Reg))
     return SP::NoRegister;
 
+  // %pmcdper is an OSA 2015 addition.
+  if (Reg == SP::PMCDPER && !getSTI().hasFeature(Sparc::FeatureOSA2015))
+    return SP::NoRegister;
+
   if (Reg) {
     // Some registers share a spelling (e.g. "f0" for F0/D0/Q0, "sp" for
     // O6/O6_O7). PositionOrder in SparcRegisterInfo.td makes the generated
@@ -1834,6 +1869,21 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
   if (Name == "stick_cmpr" || Name == "sys_tick_cmpr") {
     RegKind = SparcOperand::rk_Special;
     return SP::ASR25;
+  }
+
+  // OSA 2015 and OSA 2017 names for ASRs. As in GNU as, they need the
+  // extension that adds the register.
+  if (Name == "entropy" && getSTI().hasFeature(Sparc::FeatureOSA2017)) {
+    RegKind = SparcOperand::rk_Special;
+    return SP::ASR13;
+  }
+  if (Name == "mcdper" && getSTI().hasFeature(Sparc::FeatureOSA2015)) {
+    RegKind = SparcOperand::rk_Special;
+    return SP::ASR14;
+  }
+  if (Name == "mwait" && getSTI().hasFeature(Sparc::FeatureMWAIT)) {
+    RegKind = SparcOperand::rk_Special;
+    return SP::ASR28;
   }
 
   return SP::NoRegister;

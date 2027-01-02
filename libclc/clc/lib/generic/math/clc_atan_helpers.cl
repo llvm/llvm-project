@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clc/math/clc_atan_helpers.h"
+#include "clc/math/clc_fma.h"
 #include "clc/math/clc_mad.h"
 
 #define __CLC_BODY "clc_atan_helpers.inc"

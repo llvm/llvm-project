@@ -1,8 +1,8 @@
-// RUN: %check_clang_tidy %s google-runtime-operator %t
+// RUN: %check_clang_tidy %s bugprone-overloaded-address-of-operator %t
 
 struct Foo {
   void *operator&();
-// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: do not overload unary operator&, it is dangerous. [google-runtime-operator]
+// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: do not overload unary operator&, it is dangerous. [bugprone-overloaded-address-of-operator]
 };
 
 template <typename T>

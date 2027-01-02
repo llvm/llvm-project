@@ -25021,13 +25021,17 @@ static SDValue LowerVSETCC(SDValue Op, const X86Subtarget &Subtarget,
         return DAG.getNode(Op.getOpcode(), dl, {VT, MVT::Other},
                            {Chain, Op0, Op1, CC});
       }
-      MVT DVT = VT.getVectorElementType() == MVT::i16
-                    ? VT.changeVectorElementType(MVT::i32)
-                    : VT;
+
+      MVT DVT = VT;
+      if (NVT == MVT::v16f32)
+        DVT = MVT::v16i1;
+      else if (VT.getVectorElementType() == MVT::i16)
+        DVT = VT.changeVectorElementType(MVT::i32);
+
       SDValue Cmp = DAG.getNode(Op.getOpcode(), dl, DVT,
                                 DAG.getNode(ISD::FP_EXTEND, dl, NVT, Op0),
                                 DAG.getNode(ISD::FP_EXTEND, dl, NVT, Op1), CC);
-      return DVT == VT ? Cmp : DAG.getNode(ISD::TRUNCATE, dl, VT, Cmp);
+      return DAG.getSExtOrTrunc(Cmp, dl, VT);
     }
 
     bool IsSignaling = Op.getOpcode() == ISD::STRICT_FSETCCS;

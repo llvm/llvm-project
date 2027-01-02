@@ -38,16 +38,20 @@ __clc_sincos_reduced_eval(__CLC_HALFN x) {
 
 _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_SINCOS_RET_GENTYPE
 __clc_sincospi_reduced_eval(__CLC_HALFN x) {
-  __CLC_HALFN t = x * x;
-  __CLC_HALFN sx = __clc_mad(t, 0x1.b84p+0h, -0x1.46cp+2h);
-  sx = x * t * sx;
-  sx = __clc_mad(x, 0x1.92p+1h, sx);
-
-  __CLC_HALFN cx = __clc_mad(t, 0x1.fbp+1h, -0x1.3bcp+2h);
-  cx = __clc_mad(t, cx, 1.0h);
+  // Evaluate in float so that only the final conversion rounds to half
+  __CLC_FLOATN fx = __CLC_CONVERT_FLOATN(x);
+  __CLC_FLOATN t = fx * fx;
+  __CLC_FLOATN sx =
+      fx * __clc_mad(t, __clc_mad(t, 0x1.3f3f3cp+1f, -0x1.4aa618p+2f),
+                     0x1.921f8ep+1f);
+  __CLC_FLOATN cx =
+      __clc_mad(t,
+                __clc_mad(t, __clc_mad(t, -0x1.4e7de8p+0f, 0x1.03b068p+2f),
+                          -0x1.3bd39cp+2f),
+                1.0f);
 
   __CLC_SINCOS_RET_GENTYPE ret;
-  ret.cos = cx;
-  ret.sin = sx;
+  ret.cos = __CLC_CONVERT_HALFN(cx);
+  ret.sin = __CLC_CONVERT_HALFN(sx);
   return ret;
 }

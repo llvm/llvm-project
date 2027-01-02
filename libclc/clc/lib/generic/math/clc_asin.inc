@@ -53,7 +53,7 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_GENTYPE __clc_asin(__CLC_GENTYPE x) {
 
   __CLC_GENTYPE s = __clc_sqrt_fast(r);
   __CLC_GENTYPE ret =
-      __clc_mad(0x1.ddcb02p-1f, 0x1.aee9d6p+0f, -2.0f * __clc_mad(s, u, s));
+      __clc_fma(0x1.ddcb02p-1f, 0x1.aee9d6p+0f, -2.0f * __clc_mad(s, u, s));
 
   __CLC_GENTYPE xux = __clc_mad(ax, u, ax);
   ret = ax < 0.5f ? xux : ret;
@@ -119,25 +119,6 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_GENTYPE __clc_asin(__CLC_GENTYPE x) {
 
 #elif __CLC_FPSIZE == 16
 
-static _CLC_OVERLOAD _CLC_CONST __CLC_GENTYPE
-__clc_asin_small_case(__CLC_GENTYPE x) {
-  __CLC_HALFN ax = __clc_fabs(x);
-  __CLC_HALFN s = x * x;
-  __CLC_HALFN p = s * __clc_mad(s, 0x1.828p-4h, 0x1.52p-3h);
-  return __clc_mad(ax, p, ax);
-}
-
-static _CLC_OVERLOAD _CLC_CONST __CLC_GENTYPE
-__clc_asin_large_case(__CLC_GENTYPE x) {
-  __CLC_HALFN ax = __clc_fabs(x);
-  __CLC_FLOATN s = __clc_mad(__CLC_CONVERT_FLOATN(ax), (__CLC_FLOATN)-0.5f,
-                             (__CLC_FLOATN)0.5f);
-  __CLC_FLOATN t = __clc_sqrt_fast(s);
-  __CLC_FLOATN p = __clc_mad(t, __clc_mad(s, -0x1.82675ap-2f, -0x1.ff9f6p+0f),
-                             0x1.921fb6p+0f);
-  return __CLC_CONVERT_HALFN(p);
-}
-
 _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_GENTYPE __clc_asin(__CLC_GENTYPE x) {
   // Computes arcsin(x).
   // The argument is first reduced by noting that arcsin(x)
@@ -153,10 +134,22 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_GENTYPE __clc_asin(__CLC_GENTYPE x) {
   // together with the above polynomial approximation, and
   // reconstruct the terms carefully.
 
-  __CLC_HALFN ax = __clc_fabs(x);
-  __CLC_HALFN r =
-      ax <= 0.5h ? __clc_asin_small_case(x) : __clc_asin_large_case(x);
-  return __clc_copysign(r, x);
+  // Evaluate in float so that only the final conversion rounds to half
+  __CLC_FLOATN fx = __CLC_CONVERT_FLOATN(x);
+  __CLC_FLOATN ax = __clc_fabs(fx);
+  __CLC_FLOATN tx = __clc_mad(ax, -0.5f, 0.5f);
+  __CLC_FLOATN x2 = ax * ax;
+  __CLC_FLOATN r = ax >= 0.5f ? tx : x2;
+
+  __CLC_FLOATN u = r * __clc_mad(r, 0x1.823f5p-4f, 0x1.5209cep-3f);
+
+  __CLC_FLOATN s = __clc_sqrt_fast(r);
+  __CLC_FLOATN ret =
+      __clc_fma(0x1.ddcb02p-1f, 0x1.aee9d6p+0f, -2.0f * __clc_mad(s, u, s));
+  __CLC_FLOATN xux = __clc_mad(ax, u, ax);
+  ret = ax < 0.5f ? xux : ret;
+
+  return __clc_copysign(__CLC_CONVERT_HALFN(ret), x);
 }
 
 #endif
