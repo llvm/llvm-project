@@ -303,7 +303,8 @@ static int readPrefixes(struct InternalInstruction *insn) {
       if (peek(insn, nextByte))
         break;
       // 0x66 can't overwrite existing mandatory prefix and should be ignored
-      if (!insn->mandatoryPrefix && (nextByte == 0x0f || isREX(insn, nextByte)))
+      if (!insn->mandatoryPrefix &&
+          (nextByte == 0x0f || isREX(insn, nextByte) || isREX2(insn, nextByte)))
         insn->mandatoryPrefix = byte;
       break;
     }
@@ -797,6 +798,9 @@ static int readModRM(struct InternalInstruction *insn) {
     case TYPE_YMM:                                                             \
       return prefix##_YMM0 + index;                                            \
     case TYPE_XMM:                                                             \
+      /* REX2.R4 and REX2.B4 only extend GPRs. They are ignored for XMM. */    \
+      if (insn->rex2ExtensionPrefix[0] == 0xd5)                                \
+        index &= 0xf;                                                          \
       return prefix##_XMM0 + index;                                            \
     case TYPE_TMM:                                                             \
       if (index > 7)                                                           \
