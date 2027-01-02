@@ -1214,6 +1214,39 @@ bool ObjectFileWasm::SetLoadAddress(Target &target, lldb::addr_t load_address,
   return num_loaded_sections > 0;
 }
 
+bool ObjectFileWasm::ResolveDataFileAddress(lldb::addr_t file_addr,
+                                            Address &so_addr) {
+  SectionList *section_list = GetSectionList();
+  if (!section_list)
+    return false;
+
+  // file_addr is the DW_OP_addr operand itself, an absolute linear-memory
+  // address, not an offset within a section. Active data segments and the
+  // zero-fill section cover disjoint ranges of it. The segments named
+  // .lldbsummaries and .lldbformatters are data segments too, only typed
+  // differently by GetSegmentTypeFromName, so they are searched as well. This
+  // assumes active segments: a passive segment's file address is an offset in
+  // the .wasm file, not a linear-memory address.
+  const size_t num_sections = section_list->GetSize();
+  for (size_t sect_idx = 0; sect_idx < num_sections; ++sect_idx) {
+    SectionSP section_sp(section_list->GetSectionAtIndex(sect_idx));
+    switch (section_sp->GetType()) {
+    case eSectionTypeData:
+    case eSectionTypeZeroFill:
+    case eSectionTypeLLDBTypeSummaries:
+    case eSectionTypeLLDBFormatters:
+      break;
+    default:
+      continue;
+    }
+    if (section_sp->ContainsFileAddress(file_addr)) {
+      so_addr = Address(section_sp, file_addr - section_sp->GetFileAddress());
+      return true;
+    }
+  }
+  return false;
+}
+
 DataExtractor ObjectFileWasm::ReadImageData(offset_t offset, uint32_t size) {
   DataExtractor data;
   if (m_file) {
