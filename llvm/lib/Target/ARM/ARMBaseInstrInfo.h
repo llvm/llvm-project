@@ -538,6 +538,22 @@ public:
 
   std::optional<RegImmPair> isAddImmediate(const MachineInstr &MI,
                                            Register Reg) const override;
+
+  /// Emit a probe of the top of the stack before \p MBBI. Without \p LoadReg,
+  /// the probe is a store, which needs no register: it is only correct where
+  /// the memory at SP is new, because SP has just been decremented. With
+  /// \p LoadReg, the probe is a load into this register, for where SP may not
+  /// have moved.
+  void emitStackProbe(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
+                      const DebugLoc &DL, Register LoadReg = Register()) const;
+
+  /// Emit after \p MBBI a loop that decrements SP to \p TargetReg, with a probe
+  /// each time it has moved by the probe size, and a probe of the new SP, which
+  /// is a load into \p ScratchReg. The instructions that follow \p MBBI are
+  /// moved to a new block. Returns the first instruction after the loop.
+  MachineBasicBlock::iterator probedStackAlloc(MachineBasicBlock::iterator MBBI,
+                                               Register TargetReg,
+                                               Register ScratchReg) const;
 };
 
 /// Get the operands corresponding to the given \p Pred value. By default, the
