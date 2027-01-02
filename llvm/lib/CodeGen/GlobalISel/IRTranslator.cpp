@@ -2717,12 +2717,23 @@ bool IRTranslatorImpl::translateVectorDeinterleave2Intrinsic(
 
 void IRTranslatorImpl::getStackGuard(Register DstReg,
                                      MachineIRBuilder &MIRBuilder) {
-  Value *Global =
-      TLI->getSDagStackGuard(*MF->getFunction().getParent(), *Libcalls);
+  const Module &M = *MF->getFunction().getParent();
+  Value *Global = TLI->getSDagStackGuard(M, *Libcalls);
   if (!Global) {
     LLVMContext &Ctx = MIRBuilder.getContext();
     Ctx.diagnose(DiagnosticInfoGeneric("unable to lower stackguard"));
     MIRBuilder.buildUndef(DstReg);
+    return;
+  }
+
+  if (!TLI->useLoadStackGuardNode(M)) {
+    // getOrCreateVReg() would put the address in the entry block, and it could
+    // then be spilled to the stack until the epilogue uses it.
+    auto Addr = MIRBuilder.buildGlobalValue(
+        getLLTForType(*Global->getType(), *DL), cast<GlobalValue>(Global));
+    MIRBuilder.buildLoad(DstReg, Addr, MachinePointerInfo(Global),
+                         DL->getPrefTypeAlign(Global->getType()),
+                         MachineMemOperand::MOVolatile);
     return;
   }
 
@@ -5095,7 +5106,6 @@ bool IRTranslatorImpl::emitSPDescriptorParent(StackProtectorDescriptor &SPD,
   MachineFrameInfo &MFI = ParentBB->getParent()->getFrameInfo();
   int FI = MFI.getStackProtectorIndex();
 
-  Register Guard;
   Register StackSlotPtr = CurBuilder->buildFrameIndex(PtrTy, FI).getReg(0);
   const Module &M = *ParentBB->getParent()->getFunction().getParent();
   Align Align = DL->getPrefTypeAlign(PointerType::getUnqual(M.getContext()));
@@ -5142,29 +5152,8 @@ bool IRTranslatorImpl::emitSPDescriptorParent(StackProtectorDescriptor &SPD,
 #endif
   }
 
-  // If useLoadStackGuardNode returns true, generate LOAD_STACK_GUARD.
-  // Otherwise, emit a volatile load to retrieve the stack guard value.
-  if (TLI->useLoadStackGuardNode(*ParentBB->getBasicBlock()->getModule())) {
-    Guard = MRI->createGenericVirtualRegister(PtrMemTy);
-    getStackGuard(Guard, *CurBuilder);
-  } else {
-    // TODO: test using android subtarget when we support @llvm.thread.pointer.
-    const Value *IRGuard = TLI->getSDagStackGuard(M, *Libcalls);
-    if (IRGuard) {
-      Register GuardPtr = getOrCreateVReg(*IRGuard);
-
-      Guard = CurBuilder
-                  ->buildLoad(PtrMemTy, GuardPtr,
-                              MachinePointerInfo::getFixedStack(*MF, FI), Align,
-                              MachineMemOperand::MOLoad |
-                                  MachineMemOperand::MOVolatile)
-                  .getReg(0);
-    } else {
-      LLVMContext &Ctx = CurBuilder->getContext();
-      Ctx.diagnose(DiagnosticInfoGeneric("unable to lower stackguard"));
-      Guard = CurBuilder->buildUndef(PtrMemTy).getReg(0);
-    }
-  }
+  Register Guard = MRI->createGenericVirtualRegister(PtrMemTy);
+  getStackGuard(Guard, *CurBuilder);
 
   // Perform the comparison.
   auto Cmp =
