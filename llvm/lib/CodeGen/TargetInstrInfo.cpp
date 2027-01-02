@@ -2501,18 +2501,18 @@ outliner::InstrType TargetInstrInfo::getOutliningType(
     MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
 
-  // NOTE: MI.isMetaInstruction() will match CFI_INSTRUCTION, but some targets
-  // have support for outlining those. Special-case that here.
-  if (MI.isCFIInstruction())
-    // Just go right to the target implementation.
+  // The outliner remaps standalone CFI instructions to the new function.
+  // Let the target decide whether it can outline them.
+  if (MI.isCFIInstruction() && !MI.isBundledWithSucc())
     return getOutliningTypeImpl(GetMF, MIT, Flags);
 
   // Be conservative about inline assembly.
   if (MI.isInlineAsm())
     return outliner::InstrType::Illegal;
 
-  // Labels generally can't safely be outlined.
-  if (MI.isLabel())
+  // Other outlined instructions must be safe to duplicate as a unit.
+  // This rules out labels and bundles containing CFI.
+  if (MI.isNotDuplicable())
     return outliner::InstrType::Illegal;
 
   if (MI.getFlag(MachineInstr::NoMerge))
