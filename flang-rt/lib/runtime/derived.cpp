@@ -441,11 +441,11 @@ RT_API_ATTRS int DestroyTicket::Continue(WorkQueue &workQueue) {
   // Deallocate all direct and indirect allocatable and automatic components.
   // Contrary to finalization, the order of deallocation does not matter.
   while (!IsComplete()) {
-    const auto *componentDerived{component_->derivedType()};
     if (component_->genre() == typeInfo::Component::Genre::Allocatable) {
-      if (fixedStride_ &&
-          (!componentDerived || componentDerived->noDestructionNeeded())) {
-        // common fast path, just deallocate in every element
+      // A polymorphic component can have a different dynamic type in each
+      // element, even when its declared type needs no destruction.
+      if (fixedStride_ && component_->category() != TypeCategory::Derived) {
+        // Intrinsic components have no subcomponents to destroy.
         char *p{instance_.OffsetElement<char>(component_->offset())};
         for (std::size_t j{0}; j < elements_; ++j, p += *fixedStride_) {
           Descriptor &d{*reinterpret_cast<Descriptor *>(p)};
@@ -456,10 +456,12 @@ RT_API_ATTRS int DestroyTicket::Continue(WorkQueue &workQueue) {
         Descriptor &d{*instance_.ElementComponent<Descriptor>(
             subscripts_, component_->offset())};
         if (d.IsAllocated()) {
-          if (componentDerived && !componentDerived->noDestructionNeeded() &&
-              phase_ == 0) {
+          const auto *addendum{d.Addendum()};
+          const auto *dynamicType{addendum ? addendum->derivedType() : nullptr};
+          if (phase_ == 0 && dynamicType &&
+              !dynamicType->noDestructionNeeded()) {
             if (int status{workQueue.BeginDestroy(
-                    d, *componentDerived, /*finalize=*/false)};
+                    d, *dynamicType, /*finalize=*/false)};
                 status != StatOk) {
               ++phase_;
               return status;
@@ -470,6 +472,7 @@ RT_API_ATTRS int DestroyTicket::Continue(WorkQueue &workQueue) {
         Advance();
       }
     } else if (component_->genre() == typeInfo::Component::Genre::Data) {
+      const auto *componentDerived{component_->derivedType()};
       if (!componentDerived || componentDerived->noDestructionNeeded()) {
         SkipToNextComponent();
       } else if (fixedStride_ && component_->rank() == 0) {
