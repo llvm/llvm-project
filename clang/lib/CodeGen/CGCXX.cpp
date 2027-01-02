@@ -113,6 +113,13 @@ bool CodeGenModule::TryEmitBaseDestructorAsAlias(const CXXDestructorDecl *D) {
       D->getType()->castAs<FunctionType>()->getCallConv())
     return true;
 
+  // Give up if the base destructor can throw and this one is noexcept or has a
+  // dynamic exception specification. The alias would not enforce it.
+  const auto *FPT = D->getType()->castAs<FunctionProtoType>();
+  if (!BaseD->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+      (FPT->isNothrow() || FPT->getExceptionSpecType() == EST_Dynamic))
+    return true;
+
   GlobalDecl AliasDecl(D, Dtor_Base);
   GlobalDecl TargetDecl(BaseD, Dtor_Base);
 
