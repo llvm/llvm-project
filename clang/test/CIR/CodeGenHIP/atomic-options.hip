@@ -99,4 +99,20 @@ __device__ int gnu_add(int *p, int v) {
   return __atomic_fetch_add(p, v, __ATOMIC_RELAXED);
 }
 
+// CIR-LABEL: @_Z10atomic_incPU7_Atomicf
+// CIR: cir.atomic.fetch add seq_cst syncscope(system) fetch_first %{{.+}}, %{{.+}} align(4) : (!cir.ptr<!cir.float>, !cir.float) -> !cir.float {cir.amdgpu_ignore_denormal_mode, cir.amdgpu_no_fine_grained_memory, cir.amdgpu_no_remote_memory}
+// LLVM-LABEL: @_Z10atomic_incPU7_Atomicf
+// LLVM: atomicrmw fadd ptr %{{.+}}, float 1.000000e+00 seq_cst, align 4, !atomic.ignore.denormal.mode !{{[0-9]+}}, !amdgpu.no.fine.grained.memory !{{[0-9]+}}, !amdgpu.no.remote.memory !{{[0-9]+}}{{$}}
+__device__ float atomic_inc(_Atomic float *p) {
+  [[clang::atomic(ignore_denormal_mode)]] { return ++*p; }
+}
+
+// CIR-LABEL: @_Z12test_and_setPv
+// CIR: cir.atomic.test_and_set relaxed %{{.+}} align(1) : !cir.ptr<!s8i> -> !cir.bool {cir.amdgpu_no_fine_grained_memory, cir.amdgpu_no_remote_memory}
+// LLVM-LABEL: @_Z12test_and_setPv
+// LLVM: atomicrmw xchg ptr %{{.+}}, i8 1 monotonic, align 1, !amdgpu.no.fine.grained.memory !{{[0-9]+}}, !amdgpu.no.remote.memory !{{[0-9]+}}{{$}}
+__device__ bool test_and_set(void *p) {
+  return __atomic_test_and_set(p, __ATOMIC_RELAXED);
+}
+
 // LLVM: ![[#NOPRIV]] = !{i32 5, i32 6}

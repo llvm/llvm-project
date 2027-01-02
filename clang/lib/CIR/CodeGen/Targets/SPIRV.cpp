@@ -86,6 +86,15 @@ public:
     return !(triple.isSPIRV() && triple.getVendor() == llvm::Triple::AMD);
   }
 
+  void
+  setTargetAtomicMetadata(CIRGenFunction &cgf, mlir::Operation *op,
+                          const AtomicExpr *expr = nullptr) const override {
+    CIRGenModule &cgm = getABIInfo().cgt.getCGModule();
+    const llvm::Triple &triple = cgm.getTriple();
+    if (triple.isSPIRV() && triple.getVendor() == llvm::Triple::AMD)
+      setAMDGPUAtomicOptionAttributes(op, cgm);
+  }
+
   void setCUDAKernelCallingConvention(const FunctionType *&ft) const override {
     // Convert CUDA and HIP kernels to SPIR-V kernels (HIP implies CUDA).
     if (getABIInfo().cgt.getASTContext().getLangOpts().CUDA)

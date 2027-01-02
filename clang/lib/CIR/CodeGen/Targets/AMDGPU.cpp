@@ -263,3 +263,26 @@ void clang::CIRGen::setAMDGPUTargetFunctionAttributes(const Decl *decl,
   handleAMDGPUIEEEAttr(func, cgm, builder);
   handleAMDGPUExpandWaitcntProfilingAttr(func, cgm, builder);
 }
+
+/// Each "no.X" marker asserts absence, so it is set when its option is off.
+void clang::CIRGen::setAMDGPUAtomicOptionAttributes(mlir::Operation *op,
+                                                    CIRGenModule &cgm) {
+  // Only a read-modify-write instruction carries these; a plain load, store or
+  // cmpxchg does not.
+  if (!mlir::isa<cir::AtomicFetchOp, cir::AtomicXchgOp,
+                 cir::AtomicTestAndSetOp>(op))
+    return;
+
+  clang::AtomicOptions atomicOpts = cgm.getAtomicOpts();
+  if (!atomicOpts.getOption(clang::AtomicOptionKind::FineGrainedMemory))
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoFineGrainedMemory);
+  if (!atomicOpts.getOption(clang::AtomicOptionKind::RemoteMemory))
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoRemoteMemory);
+  // Denormal flushing only matters for a float add.
+  auto fetchOp = mlir::dyn_cast<cir::AtomicFetchOp>(op);
+  if (fetchOp &&
+      atomicOpts.getOption(clang::AtomicOptionKind::IgnoreDenormalMode) &&
+      fetchOp.getBinop() == cir::AtomicFetchKind::Add &&
+      mlir::isa<cir::SingleType>(fetchOp.getVal().getType()))
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUIgnoreDenormalMode);
+}
