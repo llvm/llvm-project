@@ -369,12 +369,12 @@ static void __tysan_check_internal(void *addr, int size,
   }
 
   // These types are allowed to alias (or the stored type is unknown), report
-  // an error if we find an interior type.
+  // an error if we find an interior type. The first byte was checked above.
 
-  for (int i = 0; i < size; ++i) {
+  for (int i = 1; i < size; ++i) {
     OldTDPtr = shadow_for((void *)(((uptr)addr) + i));
     OldTD = *OldTDPtr;
-    if (((sptr)OldTD) >= 0 && !isAliasingLegal(td, OldTD))
+    if (((sptr)OldTD) > 0 && !isAliasingLegal(td, OldTD))
       reportError(addr, size, td, OldTD, AccessStr,
                   "partially accesses an object", i, pc, bp, sp);
   }
