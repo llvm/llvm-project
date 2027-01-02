@@ -39,6 +39,8 @@ v_dot8_u32_u4 v0, v1, v2, v3
 //
 
 // GFX906-GFX908: :[[@LINE+1]]:{{[0-9]+}}: error: invalid operand for instruction
+v_dot2_f32_f16 v0, v1, v2, v3 clamp
+// GFX906-GFX908: :[[@LINE+1]]:{{[0-9]+}}: error: invalid operand for instruction
 v_dot2_f32_f16 v0, v1, v2, v3 op_sel
 // GFX906-GFX908: :[[@LINE+1]]:{{[0-9]+}}: error: expected a left square bracket
 v_dot2_f32_f16 v0, v1, v2, v3 op_sel:

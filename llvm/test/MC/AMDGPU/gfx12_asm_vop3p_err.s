@@ -3,6 +3,12 @@
 
 // op_sel not allowed in dot opcodes with 4- or 8-bit packed data
 
+v_dot2_f32_bf16 v0, v1, v2, v3 clamp
+// GFX12: :[[@LINE-1]]:32: error: invalid operand for instruction
+
+v_dot2_f32_f16 v0, v1, v2, v3 clamp
+// GFX12: :[[@LINE-1]]:31: error: invalid operand for instruction
+
 v_dot4_f32_bf8_bf8 v0, v1, v2, v3 clamp
 // GFX12: :[[@LINE-1]]:35: error: invalid operand for instruction
 

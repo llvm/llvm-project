@@ -11737,9 +11737,24 @@ SDValue SITargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
   case Intrinsic::amdgcn_fmed3:
     return DAG.getNode(AMDGPUISD::FMED3, DL, VT, Op.getOperand(1),
                        Op.getOperand(2), Op.getOperand(3), Op->getFlags());
-  case Intrinsic::amdgcn_fdot2:
-    return DAG.getNode(AMDGPUISD::FDOT2, DL, VT, Op.getOperand(1),
-                       Op.getOperand(2), Op.getOperand(3), Op.getOperand(4));
+  case Intrinsic::amdgcn_fdot2: {
+    SDValue Dot = DAG.getNode(AMDGPUISD::FDOT2, DL, VT, Op.getOperand(1),
+                              Op.getOperand(2), Op.getOperand(3),
+                              DAG.getTargetConstant(0, DL, MVT::i1));
+    if (Op.getConstantOperandVal(4) != 0)
+      return DAG.getNode(AMDGPUISD::CLAMP, DL, VT, Dot);
+    return Dot;
+  }
+  case Intrinsic::amdgcn_fdot2_f32_bf16: {
+    if (Op.getConstantOperandVal(4) != 0) {
+      SDValue Dot =
+          DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, VT, Op.getOperand(0),
+                      Op.getOperand(1), Op.getOperand(2), Op.getOperand(3),
+                      DAG.getTargetConstant(0, DL, MVT::i1));
+      return DAG.getNode(AMDGPUISD::CLAMP, DL, VT, Dot);
+    }
+    return SDValue();
+  }
   case Intrinsic::amdgcn_fmul_legacy:
     return DAG.getNode(AMDGPUISD::FMUL_LEGACY, DL, VT, Op.getOperand(1),
                        Op.getOperand(2), Op->getFlags());

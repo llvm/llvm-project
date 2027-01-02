@@ -382,44 +382,99 @@ define float @v_fdot2_f32_bf16_inline_literal_c(<2 x bfloat> %a, <2 x bfloat> %b
 }
 
 define float @v_fdot2_f32_bf16_clamp(<2 x bfloat> %a, <2 x bfloat> %b, float %c) {
-; GCN-LABEL: v_fdot2_f32_bf16_clamp:
-; GCN:  ; %bb.0:
-; GCN:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX950-LABEL: v_fdot2_f32_bf16_clamp:
+; GFX950:  ; %bb.0:
+; GFX950:    v_dot2c_f32_bf16_e32 v2, v0, v1
+; GFX950:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX11-LABEL: v_fdot2_f32_bf16_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
   %r = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %a, <2 x bfloat> %b, float %c, i1 true)
   ret float %r
 }
 
 define float @v_fdot2_f32_bf16_neg_a_clamp(<2 x bfloat> %a, <2 x bfloat> %b, float %c) {
-; GCN-LABEL: v_fdot2_f32_bf16_neg_a_clamp:
-; GCN:  ; %bb.0:
-; GCN:    v_dot2_f32_bf16 v0, v0, v1, v2 neg_lo:[1,0,0] neg_hi:[1,0,0] clamp
+; GFX950-LABEL: v_fdot2_f32_bf16_neg_a_clamp:
+; GFX950:  ; %bb.0:
+; GFX950:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_lo:[1,0,0] neg_hi:[1,0,0]
+; GFX950:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX11-LABEL: v_fdot2_f32_bf16_neg_a_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_lo:[1,0,0] neg_hi:[1,0,0]
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_neg_a_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_lo:[1,0,0] neg_hi:[1,0,0]
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
   %neg.a = fneg <2 x bfloat> %a
   %r = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %neg.a, <2 x bfloat> %b, float %c, i1 true)
   ret float %r
 }
 
 define float @v_fdot2_f32_bf16_neg_b_clamp(<2 x bfloat> %a, <2 x bfloat> %b, float %c) {
-; GCN-LABEL: v_fdot2_f32_bf16_neg_b_clamp:
-; GCN:  ; %bb.0:
-; GCN:    v_dot2_f32_bf16 v0, v0, v1, v2 neg_lo:[0,1,0] neg_hi:[0,1,0] clamp
+; GFX950-LABEL: v_fdot2_f32_bf16_neg_b_clamp:
+; GFX950:  ; %bb.0:
+; GFX950:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_lo:[0,1,0] neg_hi:[0,1,0]
+; GFX950:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX11-LABEL: v_fdot2_f32_bf16_neg_b_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_lo:[0,1,0] neg_hi:[0,1,0]
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_neg_b_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_lo:[0,1,0] neg_hi:[0,1,0]
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
   %neg.b = fneg <2 x bfloat> %b
   %r = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %a, <2 x bfloat> %neg.b, float %c, i1 true)
   ret float %r
 }
 
 define float @v_fdot2_f32_bf16_neg_c_clamp(<2 x bfloat> %a, <2 x bfloat> %b, float %c) {
-; GCN-LABEL: v_fdot2_f32_bf16_neg_c_clamp:
-; GCN:  ; %bb.0:
-; GCN:    v_dot2_f32_bf16 v0, v0, v1, v2 neg_lo:[0,0,1] clamp
+; GFX950-LABEL: v_fdot2_f32_bf16_neg_c_clamp:
+; GFX950:  ; %bb.0:
+; GFX950:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_lo:[0,0,1]
+; GFX950:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX11-LABEL: v_fdot2_f32_bf16_neg_c_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_lo:[0,0,1]
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_neg_c_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_lo:[0,0,1]
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
   %neg.c = fneg float %c
   %r = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %a, <2 x bfloat> %b, float %neg.c, i1 true)
   ret float %r
 }
 
 define float @v_fdot2_f32_bf16_abs_c_clamp(<2 x bfloat> %a, <2 x bfloat> %b, float %c) {
-; GCN-LABEL: v_fdot2_f32_bf16_abs_c_clamp:
-; GCN:  ; %bb.0:
-; GCN:    v_dot2_f32_bf16 v0, v0, v1, v2 neg_hi:[0,0,1] clamp
+; GFX950-LABEL: v_fdot2_f32_bf16_abs_c_clamp:
+; GFX950:  ; %bb.0:
+; GFX950:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_hi:[0,0,1]
+; GFX950:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX11-LABEL: v_fdot2_f32_bf16_abs_c_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_hi:[0,0,1]
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_abs_c_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_dot2_f32_bf16 v2, v0, v1, v2 neg_hi:[0,0,1]
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
   %abs.c = call float @llvm.fabs.f32(float %c)
   %r = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %a, <2 x bfloat> %b, float %abs.c, i1 true)
   ret float %r
@@ -430,12 +485,20 @@ define float @v_fdot2_f32_bf16_opsel_lo_a_clamp(<2 x bfloat> %a, <2 x bfloat> %b
 ; GFX950:  ; %bb.0:
 ; GFX950:    s_mov_b32 s0, 0x7060302
 ; GFX950:    v_perm_b32 v0, v0, v0, s0
-; GFX950:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX950:    v_dot2c_f32_bf16_e32 v2, v0, v1
+; GFX950:    v_max_f32_e64 v0, v2, v2 clamp
 ;
-; GFX11PLUS-LABEL: v_fdot2_f32_bf16_opsel_lo_a_clamp:
-; GFX11PLUS:  ; %bb.0:
-; GFX11PLUS:    v_mov_b16_e32 v0.l, v0.h
-; GFX11PLUS:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX11-LABEL: v_fdot2_f32_bf16_opsel_lo_a_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_mov_b16_e32 v0.l, v0.h
+; GFX11:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_opsel_lo_a_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_mov_b16_e32 v0.l, v0.h
+; GFX12:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
   %shuf = shufflevector <2 x bfloat> %a, <2 x bfloat> poison, <2 x i32> <i32 1, i32 1>
   %r = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %shuf, <2 x bfloat> %b, float %c, i1 true)
   ret float %r
@@ -446,18 +509,27 @@ define float @v_fdot2_f32_bf16_opsel_hi_a_clamp(<2 x bfloat> %a, <2 x bfloat> %b
 ; GFX950-SDAG:  ; %bb.0:
 ; GFX950-SDAG:    s_mov_b32 s0, 0x5040100
 ; GFX950-SDAG:    v_perm_b32 v0, v0, v0, s0
-; GFX950-SDAG:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX950-SDAG:    v_dot2c_f32_bf16_e32 v2, v0, v1
+; GFX950-SDAG:    v_max_f32_e64 v0, v2, v2 clamp
 ;
 ; GFX950-GISEL-LABEL: v_fdot2_f32_bf16_opsel_hi_a_clamp:
 ; GFX950-GISEL:  ; %bb.0:
 ; GFX950-GISEL:    v_lshlrev_b32_e32 v3, 16, v0
 ; GFX950-GISEL:    v_or_b32_sdwa v0, v3, v0 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
-; GFX950-GISEL:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX950-GISEL:    v_dot2c_f32_bf16_e32 v2, v0, v1
+; GFX950-GISEL:    v_max_f32_e64 v0, v2, v2 clamp
 ;
-; GFX11PLUS-LABEL: v_fdot2_f32_bf16_opsel_hi_a_clamp:
-; GFX11PLUS:  ; %bb.0:
-; GFX11PLUS:    v_mov_b16_e32 v0.h, v0.l
-; GFX11PLUS:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX11-LABEL: v_fdot2_f32_bf16_opsel_hi_a_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_mov_b16_e32 v0.h, v0.l
+; GFX11:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_opsel_hi_a_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_mov_b16_e32 v0.h, v0.l
+; GFX12:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
   %shuf = shufflevector <2 x bfloat> %a, <2 x bfloat> poison, <2 x i32> <i32 0, i32 0>
   %r = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %shuf, <2 x bfloat> %b, float %c, i1 true)
   ret float %r
@@ -468,12 +540,20 @@ define float @v_fdot2_f32_bf16_opsel_lo_b_clamp(<2 x bfloat> %a, <2 x bfloat> %b
 ; GFX950:  ; %bb.0:
 ; GFX950:    s_mov_b32 s0, 0x7060302
 ; GFX950:    v_perm_b32 v1, v1, v1, s0
-; GFX950:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX950:    v_dot2c_f32_bf16_e32 v2, v0, v1
+; GFX950:    v_max_f32_e64 v0, v2, v2 clamp
 ;
-; GFX11PLUS-LABEL: v_fdot2_f32_bf16_opsel_lo_b_clamp:
-; GFX11PLUS:  ; %bb.0:
-; GFX11PLUS:    v_mov_b16_e32 v1.l, v1.h
-; GFX11PLUS:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX11-LABEL: v_fdot2_f32_bf16_opsel_lo_b_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_mov_b16_e32 v1.l, v1.h
+; GFX11:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_opsel_lo_b_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_mov_b16_e32 v1.l, v1.h
+; GFX12:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
   %shuf = shufflevector <2 x bfloat> %b, <2 x bfloat> poison, <2 x i32> <i32 1, i32 1>
   %r = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %a, <2 x bfloat> %shuf, float %c, i1 true)
   ret float %r
@@ -484,63 +564,86 @@ define float @v_fdot2_f32_bf16_opsel_hi_b_clamp(<2 x bfloat> %a, <2 x bfloat> %b
 ; GFX950-SDAG:  ; %bb.0:
 ; GFX950-SDAG:    s_mov_b32 s0, 0x5040100
 ; GFX950-SDAG:    v_perm_b32 v1, v1, v1, s0
-; GFX950-SDAG:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX950-SDAG:    v_dot2c_f32_bf16_e32 v2, v0, v1
+; GFX950-SDAG:    v_max_f32_e64 v0, v2, v2 clamp
 ;
 ; GFX950-GISEL-LABEL: v_fdot2_f32_bf16_opsel_hi_b_clamp:
 ; GFX950-GISEL:  ; %bb.0:
 ; GFX950-GISEL:    v_lshlrev_b32_e32 v3, 16, v1
 ; GFX950-GISEL:    v_or_b32_sdwa v1, v3, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
-; GFX950-GISEL:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX950-GISEL:    v_dot2c_f32_bf16_e32 v2, v0, v1
+; GFX950-GISEL:    v_max_f32_e64 v0, v2, v2 clamp
 ;
-; GFX11PLUS-LABEL: v_fdot2_f32_bf16_opsel_hi_b_clamp:
-; GFX11PLUS:  ; %bb.0:
-; GFX11PLUS:    v_mov_b16_e32 v1.h, v1.l
-; GFX11PLUS:    v_dot2_f32_bf16 v0, v0, v1, v2 clamp
+; GFX11-LABEL: v_fdot2_f32_bf16_opsel_hi_b_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_mov_b16_e32 v1.h, v1.l
+; GFX11:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_opsel_hi_b_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_mov_b16_e32 v1.h, v1.l
+; GFX12:    v_dot2_f32_bf16 v2, v0, v1, v2
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
   %shuf = shufflevector <2 x bfloat> %b, <2 x bfloat> poison, <2 x i32> <i32 0, i32 0>
   %r = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %a, <2 x bfloat> %shuf, float %c, i1 true)
   ret float %r
 }
 
 define float @v_fdot2_f32_bf16_inline_literal_a_clamp(<2 x bfloat> %b, float %c) {
-; GFX950-SDAG-LABEL: v_fdot2_f32_bf16_inline_literal_a_clamp:
-; GFX950-SDAG:  ; %bb.0:
-; GFX950-SDAG:    s_mov_b32 s0, 0x40004000
-; GFX950-SDAG:    v_dot2_f32_bf16 v0, s0, v0, v1 clamp
+; GFX950-LABEL: v_fdot2_f32_bf16_inline_literal_a_clamp:
+; GFX950:  ; %bb.0:
+; GFX950:    v_dot2c_f32_bf16_e32 v1, 0x40004000, v0
+; GFX950:    v_max_f32_e64 v0, v1, v1 clamp
 ;
-; GFX950-GISEL-LABEL: v_fdot2_f32_bf16_inline_literal_a_clamp:
-; GFX950-GISEL:  ; %bb.0:
-; GFX950-GISEL:    v_mov_b32_e32 v2, 0x40004000
-; GFX950-GISEL:    v_dot2_f32_bf16 v0, v2, v0, v1 clamp
+; GFX11-LABEL: v_fdot2_f32_bf16_inline_literal_a_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dot2_f32_bf16 v1, 0x40004000, v0, v1
+; GFX11:    v_max_f32_e64 v0, v1, v1 clamp
 ;
-; GFX11PLUS-LABEL: v_fdot2_f32_bf16_inline_literal_a_clamp:
-; GFX11PLUS:  ; %bb.0:
-; GFX11PLUS:    v_dot2_f32_bf16 v0, 0x40004000, v0, v1 clamp
+; GFX12-LABEL: v_fdot2_f32_bf16_inline_literal_a_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_dot2_f32_bf16 v1, 0x40004000, v0, v1
+; GFX12:    v_max_num_f32_e64 v0, v1, v1 clamp
   %ret = tail call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> <bfloat 2.0, bfloat 2.0>, <2 x bfloat> %b, float %c, i1 true)
   ret float %ret
 }
 
 define float @v_fdot2_f32_bf16_inline_literal_b_clamp(<2 x bfloat> %a, float %c) {
-; GFX950-SDAG-LABEL: v_fdot2_f32_bf16_inline_literal_b_clamp:
-; GFX950-SDAG:  ; %bb.0:
-; GFX950-SDAG:    s_mov_b32 s0, 0x40004000
-; GFX950-SDAG:    v_dot2_f32_bf16 v0, v0, s0, v1 clamp
+; GFX950-LABEL: v_fdot2_f32_bf16_inline_literal_b_clamp:
+; GFX950:  ; %bb.0:
+; GFX950:    v_dot2c_f32_bf16_e32 v1, 0x40004000, v0
+; GFX950:    v_max_f32_e64 v0, v1, v1 clamp
 ;
-; GFX950-GISEL-LABEL: v_fdot2_f32_bf16_inline_literal_b_clamp:
-; GFX950-GISEL:  ; %bb.0:
-; GFX950-GISEL:    v_mov_b32_e32 v2, 0x40004000
-; GFX950-GISEL:    v_dot2_f32_bf16 v0, v0, v2, v1 clamp
+; GFX11-LABEL: v_fdot2_f32_bf16_inline_literal_b_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dot2_f32_bf16 v1, v0, 0x40004000, v1
+; GFX11:    v_max_f32_e64 v0, v1, v1 clamp
 ;
-; GFX11PLUS-LABEL: v_fdot2_f32_bf16_inline_literal_b_clamp:
-; GFX11PLUS:  ; %bb.0:
-; GFX11PLUS:    v_dot2_f32_bf16 v0, v0, 0x40004000, v1 clamp
+; GFX12-LABEL: v_fdot2_f32_bf16_inline_literal_b_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_dot2_f32_bf16 v1, v0, 0x40004000, v1
+; GFX12:    v_max_num_f32_e64 v0, v1, v1 clamp
   %ret = tail call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %a, <2 x bfloat> <bfloat 2.0, bfloat 2.0>, float %c, i1 true)
   ret float %ret
 }
 
 define float @v_fdot2_f32_bf16_inline_literal_c_clamp(<2 x bfloat> %a, <2 x bfloat> %b) {
-; GCN-LABEL: v_fdot2_f32_bf16_inline_literal_c_clamp:
-; GCN:  ; %bb.0:
-; GCN:    v_dot2_f32_bf16 v0, v0, v1, 2.0 clamp
+; GFX950-LABEL: v_fdot2_f32_bf16_inline_literal_c_clamp:
+; GFX950:  ; %bb.0:
+; GFX950:    v_mov_b32_e32 v2, 2.0
+; GFX950:    v_dot2c_f32_bf16_e32 v2, v0, v1
+; GFX950:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX11-LABEL: v_fdot2_f32_bf16_inline_literal_c_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dot2_f32_bf16 v0, v0, v1, 2.0
+; GFX11:    v_max_f32_e64 v0, v0, v0 clamp
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_inline_literal_c_clamp:
+; GFX12:  ; %bb.0:
+; GFX12:    v_dot2_f32_bf16 v0, v0, v1, 2.0
+; GFX12:    v_max_num_f32_e64 v0, v0, v0 clamp
   %ret = tail call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %a, <2 x bfloat> %b, float 2.0, i1 true)
   ret float %ret
 }
@@ -1202,11 +1305,27 @@ define float @v_fdot2_f32_bf16_inline_literal_c_dual(<2 x bfloat> %a, <2 x bfloa
 }
 
 define float @v_fdot2_f32_bf16_clamp_dual(<2 x bfloat> %a, <2 x bfloat> %b, float %c, <2 x bfloat> %d, <2 x bfloat> %e, float %f) {
-; GCN-LABEL: v_fdot2_f32_bf16_clamp_dual:
-; GCN:  ; %bb.0:
-; GCN:    v_dot2_f32_bf16 v2, v0, v1, v2 clamp
-; GCN:    v_dot2_f32_bf16 v5, v3, v4, v5 clamp
-; GCN:    v_add_f32_e32 v0, v2, v5
+; GFX950-LABEL: v_fdot2_f32_bf16_clamp_dual:
+; GFX950:  ; %bb.0:
+; GFX950:    v_dot2c_f32_bf16_e32 v2, v0, v1
+; GFX950:    v_dot2c_f32_bf16_e32 v5, v3, v4
+; GFX950:    v_max_f32_e64 v0, v2, v2 clamp
+; GFX950:    v_max_f32_e64 v1, v5, v5 clamp
+; GFX950:    v_add_f32_e32 v0, v0, v1
+;
+; GFX11-LABEL: v_fdot2_f32_bf16_clamp_dual:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dual_dot2acc_f32_bf16 v2, v0, v1 :: v_dual_dot2acc_f32_bf16 v5, v3, v4
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
+; GFX11:    v_max_f32_e64 v1, v5, v5 clamp
+; GFX11:    v_add_f32_e32 v0, v0, v1
+;
+; GFX12-LABEL: v_fdot2_f32_bf16_clamp_dual:
+; GFX12:  ; %bb.0:
+; GFX12:    v_dual_dot2acc_f32_bf16 v2, v0, v1 :: v_dual_dot2acc_f32_bf16 v5, v3, v4
+; GFX12:    v_max_num_f32_e64 v0, v2, v2 clamp
+; GFX12:    v_max_num_f32_e64 v1, v5, v5 clamp
+; GFX12:    v_add_f32_e32 v0, v0, v1
   %r0 = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %a, <2 x bfloat> %b, float %c, i1 true)
   %r1 = call float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %d, <2 x bfloat> %e, float %f, i1 true)
   %r = fadd float %r0, %r1

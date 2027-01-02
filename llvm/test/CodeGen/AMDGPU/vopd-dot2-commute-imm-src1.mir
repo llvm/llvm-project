@@ -16,7 +16,7 @@ body:             |
     ; GFX12-NEXT: {{  $}}
     ; GFX12-NEXT: $vgpr2, $vgpr5 = V_DUAL_DOT2C_F32_F16_e32_X_ADD_F32_e32_gfx12 1073758208, $vgpr0, $vgpr2, $vgpr4, $vgpr3, implicit $mode, implicit $exec, implicit $mode, implicit $exec, implicit $mode, implicit $exec
     ; GFX12-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
-    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
     $vgpr5 = V_ADD_F32_e32 $vgpr4, $vgpr3, implicit $mode, implicit $exec
     S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
 ...
@@ -33,7 +33,7 @@ body:             |
     ; GFX12-NEXT: $vgpr5, $vgpr2 = V_DUAL_ADD_F32_e32_X_DOT2C_F32_F16_e32_gfx12 $vgpr4, $vgpr3, 1073758208, $vgpr0, $vgpr2, implicit $mode, implicit $exec, implicit $mode, implicit $exec, implicit $mode, implicit $exec
     ; GFX12-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
     $vgpr5 = V_ADD_F32_e32 $vgpr4, $vgpr3, implicit $mode, implicit $exec
-    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
     S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
 ...
 
@@ -49,7 +49,7 @@ body:             |
     ; GFX12-NEXT: $vgpr2, $vgpr5 = V_DUAL_DOT2C_F32_F16_e32_X_ADD_U32_e32_gfx12 1073758208, $vgpr0, $vgpr2, $vgpr4, $vgpr3, implicit $mode, implicit $exec, implicit $mode, implicit $exec, implicit $exec
     ; GFX12-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
     $vgpr5 = V_ADD_U32_e32 $vgpr4, $vgpr3, implicit $exec
-    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
     S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
 ...
 
@@ -64,8 +64,8 @@ body:             |
     ; GFX12-NEXT: {{  $}}
     ; GFX12-NEXT: $vgpr2, $vgpr5 = V_DUAL_DOT2C_F32_F16_e32_X_DOT2C_F32_F16_e32_gfx12 1073758208, $vgpr0, $vgpr2, 1073758208, $vgpr3, $vgpr5, implicit $mode, implicit $exec, implicit $mode, implicit $exec, implicit $mode, implicit $exec
     ; GFX12-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
-    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
-    $vgpr5 = V_DOT2_F32_F16 8, $vgpr3, 8, 1073758208, 8, $vgpr5, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr5 = V_DOT2_F32_F16 8, $vgpr3, 8, 1073758208, 8, $vgpr5, 0, 0, 0, 0, implicit $mode, implicit $exec
     S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
 ...
 
@@ -78,11 +78,11 @@ body:             |
     ; GFX12-LABEL: name: dot2_imm_src1_both_different_literals
     ; GFX12: liveins: $vgpr0, $vgpr2, $vgpr3, $vgpr5
     ; GFX12-NEXT: {{  $}}
-    ; GFX12-NEXT: $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
-    ; GFX12-NEXT: $vgpr5 = V_DOT2_F32_F16 8, $vgpr3, 8, 1073758209, 8, $vgpr5, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX12-NEXT: $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX12-NEXT: $vgpr5 = V_DOT2_F32_F16 8, $vgpr3, 8, 1073758209, 8, $vgpr5, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; GFX12-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
-    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
-    $vgpr5 = V_DOT2_F32_F16 8, $vgpr3, 8, 1073758209, 8, $vgpr5, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr5 = V_DOT2_F32_F16 8, $vgpr3, 8, 1073758209, 8, $vgpr5, 0, 0, 0, 0, implicit $mode, implicit $exec
     S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
 ...
 
@@ -95,10 +95,10 @@ body:             |
     ; GFX12-LABEL: name: dot2_imm_src0_and_src1
     ; GFX12: liveins: $vgpr2, $vgpr3, $vgpr4
     ; GFX12-NEXT: {{  $}}
-    ; GFX12-NEXT: $vgpr2 = V_DOT2_F32_F16 8, 1073758208, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX12-NEXT: $vgpr2 = V_DOT2_F32_F16 8, 1073758208, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; GFX12-NEXT: $vgpr5 = V_ADD_F32_e32 $vgpr4, $vgpr3, implicit $mode, implicit $exec
     ; GFX12-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
-    $vgpr2 = V_DOT2_F32_F16 8, 1073758208, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr2 = V_DOT2_F32_F16 8, 1073758208, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
     $vgpr5 = V_ADD_F32_e32 $vgpr4, $vgpr3, implicit $mode, implicit $exec
     S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
 ...
@@ -114,10 +114,10 @@ body:             |
     ; GFX12-LABEL: name: dot2_imm_src1_commuted_bank_conflict
     ; GFX12: liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr8
     ; GFX12-NEXT: {{  $}}
-    ; GFX12-NEXT: $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX12-NEXT: $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; GFX12-NEXT: $vgpr5 = V_ADD_F32_e32 $vgpr1, $vgpr8, implicit $mode, implicit $exec
     ; GFX12-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
-    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
     $vgpr5 = V_ADD_F32_e32 $vgpr1, $vgpr8, implicit $mode, implicit $exec
     S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
 ...
@@ -135,7 +135,7 @@ body:             |
     ; GFX12-NEXT: {{  $}}
     ; GFX12-NEXT: $vgpr2, $vgpr5 = V_DUAL_DOT2C_F32_F16_e32_X_ADD_F32_e32_gfx12 1073758208, $vgpr0, $vgpr2, $vgpr4, $vgpr6, implicit $mode, implicit $exec, implicit $mode, implicit $exec, implicit $mode, implicit $exec
     ; GFX12-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
-    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr2 = V_DOT2_F32_F16 8, $vgpr0, 8, 1073758208, 8, $vgpr2, 0, 0, 0, 0, implicit $mode, implicit $exec
     $vgpr5 = V_ADD_F32_e32 $vgpr4, $vgpr6, implicit $mode, implicit $exec
     S_ENDPGM 0, implicit $vgpr2, implicit $vgpr5
 ...
