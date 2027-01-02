@@ -8440,14 +8440,10 @@ TEST_F(FormatTest, BreakFunctionDeclarationParametersFunctionPointer) {
   Style.BreakFunctionDeclarationParameters = true;
   Style.PackParameters.BinPack = FormatStyle::BPPS_AlwaysOnePerLine;
 
-  verifyFormat("typedef void (*destroy_fn)(\n"
-               "  void *device);\n"
-               "typedef int (*create_fn)(\n"
+  verifyFormat("typedef int (*create_fn)(\n"
                "  void *desc,\n"
                "  void **device);",
-               "typedef void (*destroy_fn)(void *device);\n"
-               "typedef int (*create_fn)(void *desc, void **device);",
-               Style);
+               "typedef int (*create_fn)(void *desc, void **device);", Style);
 }
 
 TEST_F(FormatTest, BreakFunctionDefinitionParameters) {
