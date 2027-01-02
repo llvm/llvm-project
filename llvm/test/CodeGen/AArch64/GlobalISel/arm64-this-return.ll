@@ -15,6 +15,10 @@ declare ptr @A_ctor_base_nothisret(ptr)
 declare ptr @B_ctor_base_nothisret(ptr, i32)
 declare ptr @B_ctor_complete_nothisret(ptr, i32)
 
+declare float @float_returned(float returned)
+declare double @double_returned(double returned)
+declare i32 @i32_returned(i32 returned)
+
 define ptr @C_ctor_base(ptr returned %this, i32 %x) {
   ; CHECK-LABEL: name: C_ctor_base
   ; CHECK: bb.1.entry:
@@ -147,4 +151,61 @@ entry:
   %b2 = getelementptr inbounds %struct.E, ptr %this, i32 0, i32 1
   %call2 = tail call ptr @B_ctor_complete(ptr returned %b2, i32 %x)
   ret ptr %this
+}
+
+define ptr @returned_float_not_in_x0(float %a, ptr %p) {
+  ; CHECK-LABEL: name: returned_float_not_in_x0
+  ; CHECK: bb.1.entry:
+  ; CHECK-NEXT:   liveins: $s0, $x0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(f32) = COPY $s0
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:_(p0) = COPY $x0
+  ; CHECK-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $sp, implicit $sp
+  ; CHECK-NEXT:   $s0 = COPY [[COPY]](f32)
+  ; CHECK-NEXT:   BL @float_returned, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $s0, implicit-def $s0
+  ; CHECK-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $sp, implicit $sp
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:_(f32) = COPY $s0
+  ; CHECK-NEXT:   $x0 = COPY [[COPY1]](p0)
+  ; CHECK-NEXT:   RET_ReallyLR implicit $x0
+entry:
+  %v = call float @float_returned(float %a)
+  ret ptr %p
+}
+
+define ptr @returned_double_not_in_x0(double %a, ptr %p) {
+  ; CHECK-LABEL: name: returned_double_not_in_x0
+  ; CHECK: bb.1.entry:
+  ; CHECK-NEXT:   liveins: $d0, $x0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(f64) = COPY $d0
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:_(p0) = COPY $x0
+  ; CHECK-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $sp, implicit $sp
+  ; CHECK-NEXT:   $d0 = COPY [[COPY]](f64)
+  ; CHECK-NEXT:   BL @double_returned, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $d0
+  ; CHECK-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $sp, implicit $sp
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:_(f64) = COPY [[COPY]](f64)
+  ; CHECK-NEXT:   $x0 = COPY [[COPY1]](p0)
+  ; CHECK-NEXT:   RET_ReallyLR implicit $x0
+entry:
+  %v = call double @double_returned(double %a)
+  ret ptr %p
+}
+
+define ptr @returned_i32_not_full_x0(i32 %a, ptr %p) {
+  ; CHECK-LABEL: name: returned_i32_not_full_x0
+  ; CHECK: bb.1.entry:
+  ; CHECK-NEXT:   liveins: $w0, $x1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(i32) = COPY $w0
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:_(p0) = COPY $x1
+  ; CHECK-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $sp, implicit $sp
+  ; CHECK-NEXT:   $w0 = COPY [[COPY]](i32)
+  ; CHECK-NEXT:   BL @i32_returned, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $w0, implicit-def $w0
+  ; CHECK-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $sp, implicit $sp
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:_(i32) = COPY $w0
+  ; CHECK-NEXT:   $x0 = COPY [[COPY1]](p0)
+  ; CHECK-NEXT:   RET_ReallyLR implicit $x0
+entry:
+  %v = call i32 @i32_returned(i32 %a)
+  ret ptr %p
 }
