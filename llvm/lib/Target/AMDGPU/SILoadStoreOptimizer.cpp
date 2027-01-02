@@ -454,6 +454,10 @@ static InstClassEnum getInstClass(unsigned Opc, const SIInstrInfo &TII) {
       case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_IDXEN:
       case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_OFFEN:
       case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_OFFSET:
+      case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_indexed_BOTHEN:
+      case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_indexed_IDXEN:
+      case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_indexed_OFFEN:
+      case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_indexed_OFFSET:
         return BUFFER_LOAD;
       case AMDGPU::BUFFER_STORE_DWORD_BOTHEN:
       case AMDGPU::BUFFER_STORE_DWORD_BOTHEN_exact:
@@ -471,6 +475,14 @@ static InstClassEnum getInstClass(unsigned Opc, const SIInstrInfo &TII) {
       case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_OFFEN_exact:
       case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_OFFSET:
       case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_OFFSET_exact:
+      case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_indexed_BOTHEN:
+      case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_indexed_BOTHEN_exact:
+      case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_indexed_IDXEN:
+      case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_indexed_IDXEN_exact:
+      case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_indexed_OFFEN:
+      case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_indexed_OFFEN_exact:
+      case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_indexed_OFFSET:
+      case AMDGPU::BUFFER_STORE_DWORD_VBUFFER_indexed_OFFSET_exact:
         return BUFFER_STORE;
       }
     }
