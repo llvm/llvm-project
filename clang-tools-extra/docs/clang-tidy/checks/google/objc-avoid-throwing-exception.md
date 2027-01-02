@@ -5,11 +5,9 @@
 
 Finds `@throw` statements in Objective-C files.
 
-For the same reason as the Google C++ style guide, we prefer not throwing
-exceptions from Objective-C code.
-
-The corresponding C++ style guide rule:
-<https://google.github.io/styleguide/cppguide.html#Exceptions>
+For the same reason as in the Google C++ Style Guide section
+[Exceptions](https://google.github.io/styleguide/cppguide.html#Exceptions),
+we prefer not throwing exceptions from Objective-C code.
 
 Instead, prefer passing in `NSError **` and return `BOOL` to indicate
 success or failure.
@@ -36,5 +34,5 @@ Instead, returning an error via `NSError **` is preferred:
 }
 ```
 
-The corresponding style guide rule:
-<https://google.github.io/styleguide/objcguide.html#avoid-throwing-exceptions>
+This check corresponds to the Google Objective-C Style Guide section
+[Avoid Throwing Exceptions](https://google.github.io/styleguide/objcguide.html#avoid-throwing-exceptions).
