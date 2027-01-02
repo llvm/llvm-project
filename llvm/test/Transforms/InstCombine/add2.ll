@@ -585,3 +585,122 @@ define i32 @rhs_undemanded_low_bits_negative_unknown_lhs(i32 %x) {
   %and = and i32 %add, -16
   ret i32 %and
 }
+
+; The same with a non-constant RHS.
+define i32 @rhs_undemanded_low_bits_nonconst(i32 %x, i32 %y) {
+; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst(
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 4
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[OR:%.*]]
+; CHECK-NEXT:    [[AND:%.*]] = and i32 [[ADD]], -16
+; CHECK-NEXT:    ret i32 [[AND]]
+;
+  %shl = shl i32 %x, 4
+  %or = or i32 %y, 15
+  %add = add i32 %shl, %or
+  %and = and i32 %add, -16
+  ret i32 %and
+}
+
+define i32 @rhs_undemanded_low_bits_nonconst_commuted(i32 %x, i32 %y) {
+; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_commuted(
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 4
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[Y:%.*]], [[SHL]]
+; CHECK-NEXT:    [[AND:%.*]] = and i32 [[ADD]], -16
+; CHECK-NEXT:    ret i32 [[AND]]
+;
+  %shl = shl i32 %x, 4
+  %or = or i32 %y, 15
+  %add = add i32 %or, %shl
+  %and = and i32 %add, -16
+  ret i32 %and
+}
+
+define i32 @rhs_undemanded_low_bits_nonconst_mask(i32 %x, i32 %y) {
+; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_mask(
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 5
+; CHECK-NEXT:    [[MASK:%.*]] = and i32 [[Y:%.*]], 32
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[MASK]]
+; CHECK-NEXT:    ret i32 [[ADD]]
+;
+  %shl = shl i32 %x, 5
+  %mask = and i32 %y, 63
+  %add = add i32 %shl, %mask
+  %and = and i32 %add, -32
+  ret i32 %and
+}
+
+define i32 @rhs_undemanded_low_bits_nonconst_both_low_zero(i32 %x, i32 %y) {
+; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_both_low_zero(
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 5
+; CHECK-NEXT:    [[MASK:%.*]] = and i32 [[Y:%.*]], 96
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[MASK]]
+; CHECK-NEXT:    ret i32 [[ADD]]
+;
+  %shl = shl i32 %x, 5
+  %mask = and i32 %y, 124
+  %add = add i32 %shl, %mask
+  %and = and i32 %add, -32
+  ret i32 %and
+}
+
+declare void @use(i32)
+
+define i32 @rhs_undemanded_low_bits_nonconst_multiuse(i32 %x, i32 %y) {
+; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_multiuse(
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 4
+; CHECK-NEXT:    [[OR:%.*]] = or i32 [[Y:%.*]], 15
+; CHECK-NEXT:    call void @use(i32 [[OR]])
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[Y]]
+; CHECK-NEXT:    [[AND:%.*]] = and i32 [[ADD]], -16
+; CHECK-NEXT:    ret i32 [[AND]]
+;
+  %shl = shl i32 %x, 4
+  %or = or i32 %y, 15
+  call void @use(i32 %or)
+  %add = add i32 %shl, %or
+  %and = and i32 %add, -16
+  ret i32 %and
+}
+
+define <2 x i32> @rhs_undemanded_low_bits_nonconst_vector(<2 x i32> %x, <2 x i32> %y) {
+; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_vector(
+; CHECK-NEXT:    [[SHL:%.*]] = shl <2 x i32> [[X:%.*]], splat (i32 4)
+; CHECK-NEXT:    [[ADD:%.*]] = add <2 x i32> [[SHL]], [[OR:%.*]]
+; CHECK-NEXT:    [[AND:%.*]] = and <2 x i32> [[ADD]], splat (i32 -16)
+; CHECK-NEXT:    ret <2 x i32> [[AND]]
+;
+  %shl = shl <2 x i32> %x, <i32 4, i32 4>
+  %or = or <2 x i32> %y, <i32 15, i32 15>
+  %add = add <2 x i32> %shl, %or
+  %and = and <2 x i32> %add, <i32 -16, i32 -16>
+  ret <2 x i32> %and
+}
+
+; Negative tests
+define i32 @rhs_undemanded_low_bits_nonconst_negative_lsb_demanded(i32 %x, i32 %y) {
+; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_negative_lsb_demanded(
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 4
+; CHECK-NEXT:    [[OR:%.*]] = or i32 [[Y:%.*]], 15
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[OR]]
+; CHECK-NEXT:    [[AND:%.*]] = and i32 [[ADD]], -15
+; CHECK-NEXT:    ret i32 [[AND]]
+;
+  %shl = shl i32 %x, 4
+  %or = or i32 %y, 15
+  %add = add i32 %shl, %or
+  %and = and i32 %add, -15
+  ret i32 %and
+}
+
+define i32 @rhs_undemanded_low_bits_nonconst_negative_unknown_lhs(i32 %x, i32 %y) {
+; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_negative_unknown_lhs(
+; CHECK-NEXT:    [[OR:%.*]] = or i32 [[Y:%.*]], 15
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[X:%.*]], [[OR]]
+; CHECK-NEXT:    [[AND:%.*]] = and i32 [[ADD]], -16
+; CHECK-NEXT:    ret i32 [[AND]]
+;
+  %or = or i32 %y, 15
+  %add = add i32 %x, %or
+  %and = and i32 %add, -16
+  ret i32 %and
+}
