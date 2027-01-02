@@ -7045,16 +7045,9 @@ static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
   // Merge the DbgValueBuilder generated expressions and the original
   // DIExpression, place the result into an new vector.
   SmallVector<uint64_t, 3> NewExpr;
-  if (DVIRec.Expr->getNumElements() == 0) {
-    assert(DVIRec.RecoveryExprs.size() == 1 &&
-           "Expected only a single recovery expression for an empty "
-           "DIExpression.");
-    assert(DVIRec.RecoveryExprs[0] &&
-           "Expected a SCEVDbgSalvageBuilder for location 0");
-    SCEVDbgValueBuilder *B = DVIRec.RecoveryExprs[0].get();
-    B->appendToVectors(NewExpr, NewLocationOps);
-  }
-  for (const auto &Op : DVIRec.Expr->expr_ops()) {
+  const DIExpression *VariadicExpr =
+      DIExpression::convertToVariadicExpression(DVIRec.Expr);
+  for (const auto &Op : VariadicExpr->expr_ops()) {
     // Most Ops needn't be updated.
     auto Arg = dyn_cast<DIExpression::ArgOp>(Op);
     if (!Arg) {
