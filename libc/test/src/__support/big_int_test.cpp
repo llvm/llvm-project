@@ -1720,4 +1720,138 @@ TEST(LlvmLibcUIntClassTest, SignedFulMul) {
 #endif // LIBC_TYPES_HAS_INT128
 }
 
+TEST(LlvmLibcUIntClassTest, RShiftSticky) {
+  auto check_rshift_sticky = [](const auto &orig) {
+    using IntT = cpp::remove_cvref_t<decltype(orig)>;
+    constexpr size_t BITS = IntT::BITS;
+    for (size_t s = 0; s <= BITS + 2; ++s) {
+      IntT x = orig;
+      bool sticky = x.rshift_sticky(s);
+      IntT expected = (s < BITS) ? (orig >> s) : IntT(0);
+      bool expected_sticky =
+          (s > 0) && !orig.is_zero() &&
+          (s >= BITS || static_cast<size_t>(cpp::countr_zero(orig)) < s);
+      EXPECT_TRUE(x == expected);
+      EXPECT_EQ(sticky, expected_sticky);
+    }
+  };
+
+  // Constexpr checks for N = 1, 2, 3, 4.
+  constexpr auto rshift_const = [](auto x, size_t s) {
+    struct Res {
+      decltype(x) val;
+      bool sticky;
+    };
+    bool st = x.rshift_sticky(s);
+    return Res{x, st};
+  };
+  constexpr auto c1 = rshift_const(BigInt<16, false, uint16_t>(0xA505U), 2);
+  static_assert(c1.val == BigInt<16, false, uint16_t>(0x2941U) && c1.sticky);
+  constexpr auto c2 = rshift_const(BigInt<16, false, uint16_t>(0xA504U), 2);
+  static_assert(c2.val == BigInt<16, false, uint16_t>(0x2941U) && !c2.sticky);
+  constexpr auto c3 = rshift_const(
+      BigInt<48, false, uint16_t>({0x0000U, 0x0001U, 0x8000U}), 16);
+  static_assert(c3.val ==
+                    BigInt<48, false, uint16_t>({0x0001U, 0x8000U, 0x0000U}) &&
+                !c3.sticky);
+  constexpr auto c4 =
+      rshift_const(UInt<256>({0ULL, 1ULL, 0ULL, 0x8000'0000'0000'0000ULL}), 65);
+  static_assert(c4.val ==
+                    UInt<256>({0ULL, 0ULL, 0x4000'0000'0000'0000ULL, 0ULL}) &&
+                c4.sticky);
+
+  // N = 1, 2, 3, 4, 8 with uint16_t words.
+  check_rshift_sticky(BigInt<16, false, uint16_t>(0U));
+  check_rshift_sticky(BigInt<16, false, uint16_t>(0x8001U));
+  check_rshift_sticky(BigInt<32, false, uint16_t>({0x0000U, 0x8000U}));
+  check_rshift_sticky(BigInt<32, false, uint16_t>({0x0001U, 0xA55AU}));
+  check_rshift_sticky(BigInt<48, false, uint16_t>({0x0000U, 0x4000U, 0x8001U}));
+  check_rshift_sticky(
+      BigInt<64, false, uint16_t>({0x0000U, 0x0000U, 0x0001U, 0x8000U}));
+  check_rshift_sticky(
+      BigInt<64, false, uint16_t>({0x0001U, 0x2345U, 0x6789U, 0xABCDU}));
+  check_rshift_sticky(
+      BigInt<128, false, uint16_t>({0x0000U, 0x0000U, 0x0000U, 0x0000U, 0x1000U,
+                                    0x2000U, 0x3000U, 0x8000U}));
+
+  // Direct multiword::rshift_sticky check on narrow uint8_t words.
+  {
+    cpp::array<uint8_t, 3> a = {0x00U, 0x01U, 0x80U};
+    EXPECT_FALSE(multiword::rshift_sticky(a, 8));
+    EXPECT_EQ(a[0], uint8_t(0x01U));
+    EXPECT_EQ(a[1], uint8_t(0x80U));
+    EXPECT_EQ(a[2], uint8_t(0x00U));
+    EXPECT_TRUE(multiword::rshift_sticky(a, 1));
+    EXPECT_EQ(a[0], uint8_t(0x00U));
+    EXPECT_EQ(a[1], uint8_t(0x40U));
+    EXPECT_EQ(a[2], uint8_t(0x00U));
+  }
+
+  // 128-bit, 256-bit (N = 4 barrel shift), and 512-bit (N = 8 loop).
+  check_rshift_sticky(LL_UInt128(0));
+  check_rshift_sticky(LL_UInt128({0ULL, 0x8000'0000'0000'0001ULL}));
+  check_rshift_sticky(
+      LL_UInt128({0x0123'4567'89AB'CDEFULL, 0xFEDC'BA98'7654'3210ULL}));
+  check_rshift_sticky(LL_UInt256(0));
+  check_rshift_sticky(LL_UInt256({0ULL, 0ULL, 0ULL, 1ULL}));
+  check_rshift_sticky(LL_UInt256({1ULL, 0ULL, 0ULL, 0x8000'0000'0000'0000ULL}));
+  check_rshift_sticky(
+      LL_UInt256({0x0000'0000'0000'0000ULL, 0x8000'0000'0000'0000ULL,
+                  0x1234'5678'9ABC'DEF0ULL, 0xFEDC'BA98'7654'3211ULL}));
+  check_rshift_sticky(
+      LL_UInt512({0ULL, 0ULL, 0ULL, 0ULL, 0ULL, 1ULL, 0xAAAA'BBBB'CCCC'DDDDULL,
+                  0x8000'0000'0000'0001ULL}));
+}
+
+TEST(LlvmLibcUIntClassTest, ExtractBits) {
+  auto check_extract = [](auto tag, const auto &x) {
+    using OutT = typename decltype(tag)::type;
+    using IntT = cpp::remove_cvref_t<decltype(x)>;
+    constexpr size_t BITS = IntT::BITS;
+    for (size_t pos = 0; pos <= BITS + 2; ++pos) {
+      OutT actual = x.template extract_bits<OutT>(pos);
+      OutT expected = (pos < BITS) ? static_cast<OutT>(x >> pos) : OutT(0);
+      EXPECT_TRUE(actual == expected);
+    }
+  };
+
+  // Constexpr checks: narrow, word-sized, and multi-word outputs.
+  constexpr UInt<256> v256({0x0123'4567'89AB'CDEFULL, 0xFEDC'BA98'7654'3210ULL,
+                            0x1122'3344'5566'7788ULL,
+                            0x99AA'BBCC'DDEE'FF00ULL});
+  static_assert(v256.extract_bits<uint32_t>(0) == 0x89AB'CDEFU);
+  static_assert(v256.extract_bits<uint64_t>(0) == 0x0123'4567'89AB'CDEFULL);
+  static_assert(v256.extract_bits<uint64_t>(64) == 0xFEDC'BA98'7654'3210ULL);
+  static_assert(v256.extract_bits<uint64_t>(60) == 0xEDCB'A987'6543'2100ULL);
+  static_assert(v256.extract_bits<uint64_t>(256) == 0ULL);
+  static_assert(
+      v256.extract_bits<UInt<128>>(64) ==
+      UInt<128>({0xFEDC'BA98'7654'3210ULL, 0x1122'3344'5566'7788ULL}));
+#ifdef LIBC_TYPES_HAS_INT128
+  static_assert(v256.extract_bits<__uint128_t>(64) ==
+                ((static_cast<__uint128_t>(0x1122'3344'5566'7788ULL) << 64) |
+                 0xFEDC'BA98'7654'3210ULL));
+#endif // LIBC_TYPES_HAS_INT128
+
+  // Exhaustive bit positions for multiple word counts and output widths.
+  check_extract(cpp::type_identity<uint8_t>{},
+                BigInt<48, false, uint16_t>({0x1234U, 0x5678U, 0x9ABCU}));
+  check_extract(cpp::type_identity<uint16_t>{},
+                BigInt<48, false, uint16_t>({0x1234U, 0x5678U, 0x9ABCU}));
+  check_extract(cpp::type_identity<uint32_t>{},
+                BigInt<48, false, uint16_t>({0x1234U, 0x5678U, 0x9ABCU}));
+  check_extract(cpp::type_identity<uint32_t>{},
+                BigInt<128, false, uint32_t>(
+                    {0x1122'3344U, 0x5566'7788U, 0x99AA'BBCCU, 0xDDEE'FF01U}));
+  check_extract(cpp::type_identity<uint64_t>{},
+                BigInt<128, false, uint32_t>(
+                    {0x1122'3344U, 0x5566'7788U, 0x99AA'BBCCU, 0xDDEE'FF01U}));
+  check_extract(cpp::type_identity<uint32_t>{}, v256);
+  check_extract(cpp::type_identity<uint64_t>{}, v256);
+  check_extract(cpp::type_identity<UInt<128>>{}, v256);
+#ifdef LIBC_TYPES_HAS_INT128
+  check_extract(cpp::type_identity<__uint128_t>{}, v256);
+#endif // LIBC_TYPES_HAS_INT128
+}
+
 } // namespace LIBC_NAMESPACE_DECL

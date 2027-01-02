@@ -456,6 +456,7 @@ add_header_library(
   DEPENDS
     .big_int
     .frac64
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
 )
 

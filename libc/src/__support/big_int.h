@@ -468,6 +468,55 @@ LIBC_INLINE constexpr cpp::array<word, N> shift(cpp::array<word, N> array,
   return out;
 }
 
+// Logical right shift of unsigned 'val' by 'offset' bits, returning true iff
+// any shifted-out bit was non-zero.
+template <typename word, size_t N>
+LIBC_INLINE constexpr bool rshift_sticky(cpp::array<word, N> &val,
+                                         size_t offset) {
+  constexpr size_t WORD_BITS = cpp::numeric_limits<word>::digits;
+  constexpr size_t TOTAL_BITS = N * WORD_BITS;
+  if (LIBC_UNLIKELY(offset >= TOTAL_BITS)) {
+    word sticky = 0;
+    for (size_t i = 0; i < N; ++i) {
+      sticky |= val[i];
+      val[i] = 0;
+    }
+    return sticky != 0;
+  }
+
+  word sticky = 0;
+  size_t word_shift = offset / WORD_BITS;
+  size_t bit_shift = offset % WORD_BITS;
+  if constexpr (N > 1 && N <= 4 && (N & (N - 1)) == 0) {
+    // Barrel word shift avoids dynamic array indexing and stack spills for
+    // small power-of-two word counts (N in {2, 4}).
+    for (size_t step = N >> 1; step > 0; step >>= 1) {
+      if ((word_shift & step) != 0) {
+        for (size_t i = 0; i < step; ++i)
+          sticky |= val[i];
+        for (size_t i = 0; i + step < N; ++i)
+          val[i] = val[i + step];
+        for (size_t i = N - step; i < N; ++i)
+          val[i] = 0;
+      }
+    }
+  } else if constexpr (N > 1) {
+    for (size_t i = 0; i < word_shift; ++i)
+      sticky |= val[i];
+    for (size_t i = 0; i < N; ++i)
+      val[i] = (i + word_shift < N) ? val[i + word_shift] : 0;
+  }
+
+  if (bit_shift != 0) {
+    size_t inv = WORD_BITS - bit_shift;
+    sticky |= static_cast<word>(val[0] << inv);
+    for (size_t i = 0; i + 1 < N; ++i)
+      val[i] = static_cast<word>((val[i] >> bit_shift) | (val[i + 1] << inv));
+    val[N - 1] = static_cast<word>(val[N - 1] >> bit_shift);
+  }
+  return sticky != 0;
+}
+
 #define DECLARE_COUNTBIT(NAME, INDEX_EXPR)                                     \
   template <typename word, size_t N>                                           \
   LIBC_INLINE constexpr int NAME(const cpp::array<word, N> &val) {             \
@@ -1058,6 +1107,19 @@ public:
     return BigInt(multiword::shift<multiword::RIGHT, SIGNED>(val, s));
   }
 
+  // Shift right logically by 's' bits and return whether any shifted-out bit
+  // was non-zero.
+  LIBC_INLINE constexpr bool rshift_sticky(size_t s) {
+    static_assert(!Signed,
+                  "rshift_sticky is only defined for unsigned BigInt.");
+    return multiword::rshift_sticky(val, s);
+  }
+
+  // Return floor(*this / 2^bit_pos) mod 2^T_BITS without shifting the entire
+  // BigInt, zero-extending above Bits.
+  template <typename T = WordType>
+  LIBC_INLINE constexpr T extract_bits(size_t bit_pos) const;
+
 #define DEFINE_BINOP(OP)                                                       \
   LIBC_INLINE friend constexpr BigInt operator OP(const BigInt &lhs,           \
                                                   const BigInt &rhs) {         \
@@ -1165,6 +1227,16 @@ public:
 
 private:
   LIBC_INLINE friend constexpr int cmp(const BigInt &lhs, const BigInt &rhs) {
+#if LIBC_HAS_BUILTIN_BIT_CAST
+#ifdef LIBC_TYPES_HAS_INT128
+    if constexpr (Bits == 128 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) {
+      using type = cpp::conditional_t<Signed, __int128_t, __uint128_t>;
+      auto a = cpp::bit_cast<type>(lhs.val);
+      auto b = cpp::bit_cast<type>(rhs.val);
+      return a == b ? 0 : (a > b ? 1 : -1);
+    }
+#endif // LIBC_TYPES_HAS_INT128
+#endif // LIBC_HAS_BUILTIN_BIT_CAST
     constexpr auto compare = [](WordType a, WordType b) {
       return a == b ? 0 : a > b ? 1 : -1;
     };
@@ -1393,6 +1465,49 @@ template <typename T>
 // NOLINTNEXTLINE(readability-identifier-naming)
 LIBC_INLINE_VAR constexpr bool is_unsigned_integral_or_big_int_v =
     is_unsigned_integral_or_big_int<T>::value;
+
+template <size_t Bits, bool Signed, typename WordType>
+template <typename T>
+LIBC_INLINE constexpr T
+BigInt<Bits, Signed, WordType>::extract_bits(size_t bit_pos) const {
+  static_assert(!Signed, "extract_bits is only defined for unsigned BigInt.");
+  static_assert(!cpp::is_same_v<T, bool> &&
+                    is_unsigned_integral_or_big_int_v<T>,
+                "T must be an unsigned integer or unsigned BigInt.");
+  if (LIBC_UNLIKELY(bit_pos >= Bits))
+    return T(0);
+  constexpr size_t T_BITS = cpp::numeric_limits<T>::digits;
+  if constexpr (T_BITS <= WORD_SIZE) {
+    size_t ws = bit_pos / WORD_SIZE;
+    size_t bs = bit_pos % WORD_SIZE;
+    if (bs == 0)
+      return static_cast<T>(val[ws]);
+    WordType lo = static_cast<WordType>(val[ws] >> bs);
+    WordType hi = (ws + 1 < WORD_COUNT)
+                      ? static_cast<WordType>(val[ws + 1] << (WORD_SIZE - bs))
+                      : WordType(0);
+    return static_cast<T>(lo | hi);
+  } else {
+    static_assert(T_BITS % WORD_SIZE == 0,
+                  "T bit width must be a multiple of WORD_SIZE.");
+    constexpr size_t CHUNKS = T_BITS / WORD_SIZE;
+    T res = T(0);
+    for (size_t i = 0; i < CHUNKS; ++i) {
+      size_t pos = bit_pos + i * WORD_SIZE;
+      if (pos < Bits) {
+        WordType chunk = extract_bits<WordType>(pos);
+        if constexpr (is_big_int_v<T>) {
+          if constexpr (T::WORD_SIZE == WORD_SIZE) {
+            res[i] = chunk;
+            continue;
+          }
+        }
+        res |= static_cast<T>(chunk) << (i * WORD_SIZE);
+      }
+    }
+    return res;
+  }
+}
 
 namespace cpp {
 
