@@ -1990,10 +1990,9 @@ StringRef sys::detail::getHostCPUNameForSPARC(StringRef ProcCpuinfoContent) {
       .StartsWith("UltraSparc T4", "niagara4")
       .StartsWith("UltraSparc T5", "niagara4")
       .StartsWith("LEON", "leon3")
-      // niagara7/m8 not supported by LLVM yet.
-      .StartsWith("SPARC-M7", "niagara4" /* "niagara7" */)
-      .StartsWith("SPARC-S7", "niagara4" /* "niagara7" */)
-      .StartsWith("SPARC-M8", "niagara4" /* "m8" */)
+      .StartsWith("SPARC-M7", "niagara7")
+      .StartsWith("SPARC-S7", "niagara7")
+      .StartsWith("SPARC-M8", "m8")
       .Default("generic");
 }
 #endif
@@ -2053,10 +2052,9 @@ StringRef sys::getHostCPUName() {
       .Case("SPARC-T3", "niagara3")
       .Case("SPARC-T4", "niagara4")
       .Case("SPARC-T5", "niagara4")
-      // niagara7/m8 not supported by LLVM yet.
-      .Case("SPARC-M7", "niagara4" /* "niagara7" */)
-      .Case("SPARC-S7", "niagara4" /* "niagara7" */)
-      .Case("SPARC-M8", "niagara4" /* "m8" */)
+      .Case("SPARC-M7", "niagara7")
+      .Case("SPARC-S7", "niagara7")
+      .Case("SPARC-M8", "m8")
       .Default("generic");
 #else
   return "generic";

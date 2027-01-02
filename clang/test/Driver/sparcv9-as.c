@@ -44,6 +44,14 @@
 // RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
 // RUN: | FileCheck -check-prefix=SPARC-SPARC4 %s
 
+// RUN: %clang -mcpu=niagara7 --target=sparcv9--netbsd \
+// RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
+// RUN: | FileCheck -check-prefix=SPARC-SPARC5 %s
+
+// RUN: %clang -mcpu=m8 --target=sparcv9--netbsd \
+// RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
+// RUN: | FileCheck -check-prefix=SPARC-SPARC6 %s
+
 // RUN: %clang -mvis3 --target=sparcv9--netbsd \
 // RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
 // RUN: | FileCheck -check-prefix=SPARC-V9D %s
@@ -70,6 +78,8 @@
 // SPARC-V9B: as{{.*}}" "-64" "-Av9b" "-o"
 // SPARC-V9D: as{{.*}}" "-64" "-Av9d" "-o"
 // SPARC-SPARC4: as{{.*}}" "-64" "-Asparc4" "-o"
+// SPARC-SPARC5: as{{.*}}" "-64" "-Asparc5" "-o"
+// SPARC-SPARC6: as{{.*}}" "-64" "-Asparc6" "-o"
 
 // RUN: not %clang -mcpu=v8 --target=sparcv9--netbsd \
 // RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree %s -c 2>&1 \

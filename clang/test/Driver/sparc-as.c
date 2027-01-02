@@ -100,6 +100,14 @@
 // RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
 // RUN: | FileCheck -check-prefix=SPARC-SPARC4 %s
 
+// RUN: %clang -mcpu=niagara7 --target=sparc--netbsd \
+// RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
+// RUN: | FileCheck -check-prefix=SPARC-SPARC5 %s
+
+// RUN: %clang -mcpu=m8 --target=sparc--netbsd \
+// RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
+// RUN: | FileCheck -check-prefix=SPARC-SPARC6 %s
+
 // RUN: %clang -mcpu=myriad2 --target=sparc \
 // RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
 // RUN: | FileCheck -check-prefix=SPARC-LEON %s
@@ -207,3 +215,5 @@
 // SPARC-V8PLUSB: as{{.*}}" "-32" "-Av8plusb" "-o"
 // SPARC-V8PLUSD: as{{.*}}" "-32" "-Av8plusd" "-o"
 // SPARC-SPARC4: as{{.*}}" "-32" "-Asparc4" "-o"
+// SPARC-SPARC5: as{{.*}}" "-32" "-Asparc5" "-o"
+// SPARC-SPARC6: as{{.*}}" "-32" "-Asparc6" "-o"

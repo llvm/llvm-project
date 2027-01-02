@@ -103,6 +103,10 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
 
   bool Is64Bit = Triple.isSPARC64();
   if (Is64Bit || Has("v9")) {
+    if (Has("osa2017"))
+      return "-Asparc6";
+    if (Has("osa2015"))
+      return "-Asparc5";
     if (Has("osa2011") || Has("crypto"))
       return "-Asparc4";
     if (Has("vis3") || Has("ua2007"))

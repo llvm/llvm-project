@@ -19,6 +19,7 @@
 // SPARC-SAME: {{^}}, leon3v7
 // SPARC-SAME: {{^}}, leon4
 // SPARC-SAME: {{^}}, leon5
+// SPARC-SAME: {{^}}, m8
 // SPARC-SAME: {{^}}, ma2080
 // SPARC-SAME: {{^}}, ma2085
 // SPARC-SAME: {{^}}, ma2100
@@ -38,6 +39,7 @@
 // SPARC-SAME: {{^}}, niagara2
 // SPARC-SAME: {{^}}, niagara3
 // SPARC-SAME: {{^}}, niagara4
+// SPARC-SAME: {{^}}, niagara7
 // SPARC-SAME: {{^}}, sparclet
 // SPARC-SAME: {{^}}, sparclite
 // SPARC-SAME: {{^}}, sparclite86x
@@ -54,10 +56,12 @@
 // RUN: not %clang_cc1 -triple sparcv9--- -target-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s --check-prefix SPARCV9
 // SPARCV9: error: unknown target CPU 'not-a-cpu'
 // SPARCV9-NEXT: note: valid target CPU values are:
-// SPARCV9-SAME: {{^}} niagara
+// SPARCV9-SAME: {{^}} m8
+// SPARCV9-SAME: {{^}}, niagara
 // SPARCV9-SAME: {{^}}, niagara2
 // SPARCV9-SAME: {{^}}, niagara3
 // SPARCV9-SAME: {{^}}, niagara4
+// SPARCV9-SAME: {{^}}, niagara7
 // SPARCV9-SAME: {{^}}, ultrasparc
 // SPARCV9-SAME: {{^}}, ultrasparc3
 // SPARCV9-SAME: {{^}}, v9

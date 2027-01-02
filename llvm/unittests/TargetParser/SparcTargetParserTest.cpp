@@ -20,6 +20,8 @@ TEST(SparcTargetParser, ValidCPU) {
   EXPECT_TRUE(Sparc::isValidCPU("v9"));
   EXPECT_TRUE(Sparc::isValidCPU("leon3"));
   EXPECT_TRUE(Sparc::isValidCPU("niagara4"));
+  EXPECT_TRUE(Sparc::isValidCPU("niagara7"));
+  EXPECT_TRUE(Sparc::isValidCPU("m8"));
   EXPECT_FALSE(Sparc::isValidCPU(""));
   EXPECT_FALSE(Sparc::isValidCPU("pwr8"));
 
@@ -61,6 +63,21 @@ TEST(SparcTargetParser, DefaultFeatures) {
   EXPECT_TRUE(Niagara4->lookup("crypto"));
   EXPECT_TRUE(Niagara4->lookup("osa2011"));
   EXPECT_TRUE(Niagara4->lookup("vis3"));
+  EXPECT_TRUE(Niagara4->lookup("vis3b"));
+  EXPECT_TRUE(Niagara4->lookup("ima"));
+  EXPECT_FALSE(Niagara4->lookup("fjfmau"));
+
+  std::optional<StringMap<bool>> M8 =
+      Sparc::getSparcDefaultTargetFeatures("m8");
+  ASSERT_TRUE(M8.has_value());
+  EXPECT_TRUE(M8->lookup("osa2017"));
+  EXPECT_TRUE(M8->lookup("dictunp"));
+  EXPECT_TRUE(M8->lookup("fpcmpshl"));
+  EXPECT_TRUE(M8->lookup("osa2015"));
+  EXPECT_TRUE(M8->lookup("vis4"));
+  EXPECT_TRUE(M8->lookup("subxc"));
+  EXPECT_TRUE(M8->lookup("ima"));
+  EXPECT_FALSE(M8->lookup("fjfmau"));
 
   std::optional<StringMap<bool>> Leon3 =
       Sparc::getSparcDefaultTargetFeatures("leon3");
