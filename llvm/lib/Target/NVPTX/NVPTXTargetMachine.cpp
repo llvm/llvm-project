@@ -165,6 +165,9 @@ NVPTXTargetMachine::getPredicatedAddrSpace(const Value *V) const {
       return std::make_pair(II->getArgOperand(0), llvm::ADDRESS_SPACE_GLOBAL);
     case Intrinsic::nvvm_isspacep_local:
       return std::make_pair(II->getArgOperand(0), llvm::ADDRESS_SPACE_LOCAL);
+    case Intrinsic::nvvm_isspacep_param:
+      return std::make_pair(II->getArgOperand(0),
+                            llvm::ADDRESS_SPACE_ENTRY_PARAM);
     case Intrinsic::nvvm_isspacep_shared:
       return std::make_pair(II->getArgOperand(0), llvm::ADDRESS_SPACE_SHARED);
     case Intrinsic::nvvm_isspacep_shared_cluster:
