@@ -554,9 +554,8 @@ static bool isSingleScalarImpl(
 bool vputils::isSingleScalar(const VPValue *VPV) {
   // Fast path: most queries resolve on VPV itself without needing a worklist.
   std::optional<VPUser::const_operand_range> RootOps;
-  if (!isSingleScalarImpl(VPV, [&](VPUser::const_operand_range Ops) {
-        RootOps = Ops;
-      }))
+  if (!isSingleScalarImpl(
+          VPV, [&](VPUser::const_operand_range Ops) { RootOps = Ops; }))
     return false;
   if (!RootOps)
     return true;
