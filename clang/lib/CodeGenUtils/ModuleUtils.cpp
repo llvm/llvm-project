@@ -128,14 +128,15 @@ bool shouldBeInCOMDAT(const ASTContext &Ctx, const Decl &D) {
   if (!Ctx.getTargetInfo().getTriple().supportsCOMDAT())
     return false;
 
-  if (D.hasAttr<SelectAnyAttr>())
-    return true;
-
   GVALinkage Linkage;
   if (auto *VD = dyn_cast<VarDecl>(&D))
     Linkage = Ctx.GetGVALinkageForVariable(VD);
   else
     Linkage = Ctx.GetGVALinkageForFunction(cast<FunctionDecl>(&D));
+
+  // An available_externally definition may not be in a COMDAT.
+  if (D.hasAttr<SelectAnyAttr>())
+    return Linkage != GVA_AvailableExternally;
 
   switch (Linkage) {
   case GVA_Internal:
