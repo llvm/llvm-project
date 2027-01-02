@@ -1348,7 +1348,7 @@ private:
       if (GetElementPtrInst *GEP = dyn_cast<GetElementPtrInst>(I)) {
         if (!GEP->hasAllZeroIndices())
           return GEP;
-      } else if (!I->getType()->isPointerTy() ||
+      } else if (!I->getType()->isPtrOrPtrVectorTy() ||
                  (!isa<BitCastInst>(I) && !isa<PHINode>(I) &&
                   !isa<SelectInst>(I) && !isa<AddrSpaceCastInst>(I))) {
         return I;

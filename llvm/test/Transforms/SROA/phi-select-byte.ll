@@ -4,12 +4,12 @@
 define i32 @select_ptr_vector(i1 %cond) {
 ; CHECK-LABEL: define i32 @select_ptr_vector(
 ; CHECK-SAME: i1 [[COND:%.*]]) {
-; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca { i32, i32 }, align 4
-; CHECK-NEXT:    [[A_SROA_2:%.*]] = getelementptr inbounds i8, ptr [[A_SROA_0]], i64 4
+; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    [[A_SROA_2:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    store i32 1, ptr [[A_SROA_0]], align 4
 ; CHECK-NEXT:    store i32 2, ptr [[A_SROA_2]], align 4
-; CHECK-NEXT:    [[A_SROA_0_0_A_VEC_SROA_CAST1:%.*]] = bitcast ptr [[A_SROA_0]] to <1 x ptr>
 ; CHECK-NEXT:    [[A_SROA_2_0_GEP_VEC_SROA_CAST:%.*]] = bitcast ptr [[A_SROA_2]] to <1 x ptr>
+; CHECK-NEXT:    [[A_SROA_0_0_A_VEC_SROA_CAST1:%.*]] = bitcast ptr [[A_SROA_0]] to <1 x ptr>
 ; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND]], <1 x ptr> [[A_SROA_0_0_A_VEC_SROA_CAST1]], <1 x ptr> [[A_SROA_2_0_GEP_VEC_SROA_CAST]]
 ; CHECK-NEXT:    [[SEL_PTR:%.*]] = bitcast <1 x ptr> [[SEL]] to ptr
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[SEL_PTR]], align 4
