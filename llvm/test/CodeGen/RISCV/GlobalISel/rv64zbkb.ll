@@ -131,7 +131,6 @@ define i64 @pack_i64_3(ptr %0, ptr %1) {
   ret i64 %8
 }
 
-; FIXME: Use packh
 define signext i32 @packh_i32(i32 signext %a, i32 signext %b) nounwind {
 ; RV64I-LABEL: packh_i32:
 ; RV64I:       # %bb.0:
@@ -145,12 +144,7 @@ define signext i32 @packh_i32(i32 signext %a, i32 signext %b) nounwind {
 ;
 ; RV64ZBKB-LABEL: packh_i32:
 ; RV64ZBKB:       # %bb.0:
-; RV64ZBKB-NEXT:    lui a2, 16
-; RV64ZBKB-NEXT:    addi a2, a2, -256
-; RV64ZBKB-NEXT:    slli a1, a1, 8
-; RV64ZBKB-NEXT:    zext.b a0, a0
-; RV64ZBKB-NEXT:    and a1, a1, a2
-; RV64ZBKB-NEXT:    or a0, a1, a0
+; RV64ZBKB-NEXT:    packh a0, a0, a1
 ; RV64ZBKB-NEXT:    ret
   %and = and i32 %a, 255
   %and1 = shl i32 %b, 8
@@ -179,7 +173,6 @@ define i32 @packh_i32_2(i32 %a, i32 %b) nounwind {
   ret i32 %or
 }
 
-; FIXME: Use packh
 define i64 @packh_i64(i64 %a, i64 %b) nounwind {
 ; RV64I-LABEL: packh_i64:
 ; RV64I:       # %bb.0:
@@ -193,12 +186,7 @@ define i64 @packh_i64(i64 %a, i64 %b) nounwind {
 ;
 ; RV64ZBKB-LABEL: packh_i64:
 ; RV64ZBKB:       # %bb.0:
-; RV64ZBKB-NEXT:    lui a2, 16
-; RV64ZBKB-NEXT:    addi a2, a2, -256
-; RV64ZBKB-NEXT:    slli a1, a1, 8
-; RV64ZBKB-NEXT:    zext.b a0, a0
-; RV64ZBKB-NEXT:    and a1, a1, a2
-; RV64ZBKB-NEXT:    or a0, a1, a0
+; RV64ZBKB-NEXT:    packh a0, a0, a1
 ; RV64ZBKB-NEXT:    ret
   %and = and i64 %a, 255
   %and1 = shl i64 %b, 8

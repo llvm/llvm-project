@@ -100,6 +100,12 @@ def : LdPat<load, LD, PtrVT>;
 def : StPat<store, SD, GPR, PtrVT>;
 }
 
+// Unlike SelectionDAG, GlobalISel preserves the 0xFF00 mask after the shift.
+let Predicates = [HasStdExtZbkb] in
+def : Pat<(or (and (shl GPR:$rs2, (XLenVT 8)), 0xFF00),
+              zexti8:$rs1),
+          (PACKH zexti8:$rs1, GPR:$rs2)>;
+
 //===----------------------------------------------------------------------===//
 // RV64 i32 patterns not used by SelectionDAG
 //===----------------------------------------------------------------------===//
