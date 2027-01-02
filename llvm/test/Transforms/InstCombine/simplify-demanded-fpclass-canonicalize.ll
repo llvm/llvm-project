@@ -1192,7 +1192,7 @@ define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_dynamic(f
 define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_daz(float nofpclass(nan inf zero nsub norm) %arg) #5 {
 ; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_daz(
 ; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR5]] {
-; CHECK-NEXT:    ret float -0.000000e+00
+; CHECK-NEXT:    ret float poison
 ;
   %result = call float @llvm.canonicalize.f32(float %arg)
   ret float %result
@@ -1220,7 +1220,7 @@ define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__dynamic_ieee(f
 define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_ieee(float nofpclass(nan inf zero nsub norm) %arg) #8 {
 ; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_ieee(
 ; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR8]] {
-; CHECK-NEXT:    ret float -0.000000e+00
+; CHECK-NEXT:    ret float poison
 ;
   %result = call float @llvm.canonicalize.f32(float %arg)
   ret float %result
@@ -1256,7 +1256,7 @@ define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftpz_dapz(floa
 define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_dynamic(float nofpclass(nan inf zero nsub norm) %arg) #10 {
 ; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_dynamic(
 ; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR10]] {
-; CHECK-NEXT:    ret float -0.000000e+00
+; CHECK-NEXT:    ret float poison
 ;
   %result = call float @llvm.canonicalize.f32(float %arg)
   ret float %result
@@ -1265,7 +1265,7 @@ define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_dynamic(fl
 define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__dynamic_daz(float nofpclass(nan inf zero nsub norm) %arg) #11 {
 ; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__dynamic_daz(
 ; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR11]] {
-; CHECK-NEXT:    ret float -0.000000e+00
+; CHECK-NEXT:    ret float poison
 ;
   %result = call float @llvm.canonicalize.f32(float %arg)
   ret float %result
@@ -1414,7 +1414,7 @@ define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_dynamic(f
 define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_daz(float nofpclass(nan inf zero psub norm) %arg) #5 {
 ; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_daz(
 ; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR5]] {
-; CHECK-NEXT:    ret float 0.000000e+00
+; CHECK-NEXT:    ret float poison
 ;
   %result = call float @llvm.canonicalize.f32(float %arg)
   ret float %result
@@ -1442,7 +1442,7 @@ define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__dynamic_ieee(f
 define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftz_ieee(float nofpclass(nan inf zero psub norm) %arg) #8 {
 ; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftz_ieee(
 ; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR8]] {
-; CHECK-NEXT:    ret float 0.000000e+00
+; CHECK-NEXT:    ret float poison
 ;
   %result = call float @llvm.canonicalize.f32(float %arg)
   ret float %result
@@ -1487,7 +1487,7 @@ define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftz_dynamic(fl
 define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__dynamic_daz(float nofpclass(nan inf zero psub norm) %arg) #11 {
 ; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__dynamic_daz(
 ; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR11]] {
-; CHECK-NEXT:    ret float 0.000000e+00
+; CHECK-NEXT:    ret float poison
 ;
   %result = call float @llvm.canonicalize.f32(float %arg)
   ret float %result
