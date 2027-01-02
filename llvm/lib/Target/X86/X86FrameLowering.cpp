@@ -755,6 +755,17 @@ void X86FrameLowering::inlineStackProbe(MachineFunction &MF,
     emitStackProbeInline(MF, PrologMBB, Where, DL, true);
     Where->eraseFromParent();
   }
+
+  // The realignment precedes the allocation, so it is still in PrologMBB.
+  Where = llvm::find_if(PrologMBB, [](MachineInstr &MI) {
+    return MI.getOpcode() == X86::STACKALIGN_W_PROBING;
+  });
+  if (Where != PrologMBB.end()) {
+    DebugLoc DL = PrologMBB.findDebugLoc(Where);
+    emitStackAlignProbeInline(MF, PrologMBB, Where, DL,
+                              Where->getOperand(0).getImm());
+    Where->eraseFromParent();
+  }
 }
 
 void X86FrameLowering::emitStackProbeInline(MachineFunction &MF,
@@ -1416,154 +1427,163 @@ X86FrameLowering::calculateMaxStackAlign(const MachineFunction &MF) const {
   return MaxAlign.value();
 }
 
-void X86FrameLowering::BuildStackAlignAND(MachineBasicBlock &MBB,
-                                          MachineBasicBlock::iterator MBBI,
-                                          const DebugLoc &DL, Register Reg,
-                                          uint64_t MaxAlign) const {
-  uint64_t Val = -MaxAlign;
-  unsigned AndOp = getANDriOpcode(Uses64BitFramePtr, Val);
-
-  MachineFunction &MF = *MBB.getParent();
+void X86FrameLowering::emitStackAlignProbeInline(
+    MachineFunction &MF, MachineBasicBlock &MBB,
+    MachineBasicBlock::iterator MBBI, const DebugLoc &DL,
+    uint64_t MaxAlign) const {
   const X86Subtarget &STI = MF.getSubtarget<X86Subtarget>();
   const X86TargetLowering &TLI = *STI.getTargetLowering();
   const uint64_t StackProbeSize = TLI.getStackProbeSize(MF);
-  const bool EmitInlineStackProbe = TLI.hasInlineStackProbe(MF);
+  uint64_t Val = -MaxAlign;
+  unsigned AndOp = getANDriOpcode(Uses64BitFramePtr, Val);
 
-  // We want to make sure that (in worst case) less than StackProbeSize bytes
-  // are not probed after the AND. This assumption is used in
-  // emitStackProbeInlineGeneric.
-  if (Reg == StackPtr && EmitInlineStackProbe && MaxAlign >= StackProbeSize) {
-    {
-      NumFrameLoopProbe++;
-      MachineBasicBlock *entryMBB =
-          MF.CreateMachineBasicBlock(MBB.getBasicBlock());
-      MachineBasicBlock *headMBB =
-          MF.CreateMachineBasicBlock(MBB.getBasicBlock());
-      MachineBasicBlock *bodyMBB =
-          MF.CreateMachineBasicBlock(MBB.getBasicBlock());
-      MachineBasicBlock *footMBB =
-          MF.CreateMachineBasicBlock(MBB.getBasicBlock());
+  NumFrameLoopProbe++;
+  const BasicBlock *LLVM_BB = MBB.getBasicBlock();
+  MachineBasicBlock *headMBB = MF.CreateMachineBasicBlock(LLVM_BB);
+  MachineBasicBlock *bodyMBB = MF.CreateMachineBasicBlock(LLVM_BB);
+  MachineBasicBlock *footMBB = MF.CreateMachineBasicBlock(LLVM_BB);
+  MachineBasicBlock *tailMBB = MF.CreateMachineBasicBlock(LLVM_BB);
 
-      MachineFunction::iterator MBBIter = MBB.getIterator();
-      MF.insert(MBBIter, entryMBB);
-      MF.insert(MBBIter, headMBB);
-      MF.insert(MBBIter, bodyMBB);
-      MF.insert(MBBIter, footMBB);
-      const unsigned MovMIOpc = Is64Bit ? X86::MOV64mi32 : X86::MOV32mi;
-      Register FinalStackProbed = Uses64BitFramePtr ? X86::R11
-                                  : Is64Bit         ? X86::R11D
-                                                    : X86::EAX;
+  MachineFunction::iterator MBBIter = std::next(MBB.getIterator());
+  MF.insert(MBBIter, headMBB);
+  MF.insert(MBBIter, bodyMBB);
+  MF.insert(MBBIter, footMBB);
+  MF.insert(MBBIter, tailMBB);
 
-      // Setup entry block
-      {
+  const unsigned MovMIOpc = Is64Bit ? X86::MOV64mi32 : X86::MOV32mi;
+  Register FinalStackProbed = Uses64BitFramePtr ? X86::R11
+                              : Is64Bit         ? X86::R11D
+                                                : X86::EAX;
 
-        entryMBB->splice(entryMBB->end(), &MBB, MBB.begin(), MBBI);
-        BuildMI(entryMBB, DL, TII.get(TargetOpcode::COPY), FinalStackProbed)
-            .addReg(StackPtr)
-            .setMIFlag(MachineInstr::FrameSetup);
-        MachineInstr *MI =
-            BuildMI(entryMBB, DL, TII.get(AndOp), FinalStackProbed)
-                .addReg(FinalStackProbed)
-                .addImm(Val)
-                .setMIFlag(MachineInstr::FrameSetup);
-
-        // The EFLAGS implicit def is dead.
-        MI->getOperand(3).setIsDead();
-
-        BuildMI(entryMBB, DL,
-                TII.get(Uses64BitFramePtr ? X86::CMP64rr : X86::CMP32rr))
-            .addReg(FinalStackProbed)
-            .addReg(StackPtr)
-            .setMIFlag(MachineInstr::FrameSetup);
-        BuildMI(entryMBB, DL, TII.get(X86::JCC_1))
-            .addMBB(&MBB)
-            .addImm(X86::COND_E)
-            .setMIFlag(MachineInstr::FrameSetup);
-        entryMBB->addSuccessor(headMBB);
-        entryMBB->addSuccessor(&MBB);
-      }
-
-      // Loop entry block
-
-      {
-        const unsigned SUBOpc = getSUBriOpcode(Uses64BitFramePtr);
-        BuildMI(headMBB, DL, TII.get(SUBOpc), StackPtr)
-            .addReg(StackPtr)
-            .addImm(StackProbeSize)
-            .setMIFlag(MachineInstr::FrameSetup)
-            .setOperandDead(3); // implicit-def $eflags
-
-        BuildMI(headMBB, DL,
-                TII.get(Uses64BitFramePtr ? X86::CMP64rr : X86::CMP32rr))
-            .addReg(StackPtr)
-            .addReg(FinalStackProbed)
-            .setMIFlag(MachineInstr::FrameSetup);
-
-        // jump to the footer if StackPtr < FinalStackProbed
-        BuildMI(headMBB, DL, TII.get(X86::JCC_1))
-            .addMBB(footMBB)
-            .addImm(X86::COND_B)
-            .setMIFlag(MachineInstr::FrameSetup);
-
-        headMBB->addSuccessor(bodyMBB);
-        headMBB->addSuccessor(footMBB);
-      }
-
-      // setup loop body
-      {
-        addRegOffset(BuildMI(bodyMBB, DL, TII.get(MovMIOpc))
-                         .setMIFlag(MachineInstr::FrameSetup),
-                     StackPtr, 0)
-            .addImm(0)
-            .setMIFlag(MachineInstr::FrameSetup);
-
-        const unsigned SUBOpc = getSUBriOpcode(Uses64BitFramePtr);
-        BuildMI(bodyMBB, DL, TII.get(SUBOpc), StackPtr)
-            .addReg(StackPtr)
-            .addImm(StackProbeSize)
-            .setMIFlag(MachineInstr::FrameSetup)
-            .setOperandDead(3); // implicit-def $eflags
-
-        // cmp with stack pointer bound
-        BuildMI(bodyMBB, DL,
-                TII.get(Uses64BitFramePtr ? X86::CMP64rr : X86::CMP32rr))
-            .addReg(FinalStackProbed)
-            .addReg(StackPtr)
-            .setMIFlag(MachineInstr::FrameSetup);
-
-        // jump back while FinalStackProbed < StackPtr
-        BuildMI(bodyMBB, DL, TII.get(X86::JCC_1))
-            .addMBB(bodyMBB)
-            .addImm(X86::COND_B)
-            .setMIFlag(MachineInstr::FrameSetup);
-        bodyMBB->addSuccessor(bodyMBB);
-        bodyMBB->addSuccessor(footMBB);
-      }
-
-      // setup loop footer
-      {
-        BuildMI(footMBB, DL, TII.get(TargetOpcode::COPY), StackPtr)
-            .addReg(FinalStackProbed)
-            .setMIFlag(MachineInstr::FrameSetup);
-        addRegOffset(BuildMI(footMBB, DL, TII.get(MovMIOpc))
-                         .setMIFlag(MachineInstr::FrameSetup),
-                     StackPtr, 0)
-            .addImm(0)
-            .setMIFlag(MachineInstr::FrameSetup);
-        footMBB->addSuccessor(&MBB);
-      }
-
-      fullyRecomputeLiveIns({footMBB, bodyMBB, headMBB, &MBB});
-    }
-  } else {
-    MachineInstr *MI = BuildMI(MBB, MBBI, DL, TII.get(AndOp), Reg)
-                           .addReg(Reg)
+  // Setup entry block
+  {
+    tailMBB->splice(tailMBB->end(), &MBB, MBBI, MBB.end());
+    tailMBB->transferSuccessorsAndUpdatePHIs(&MBB);
+    BuildMI(&MBB, DL, TII.get(TargetOpcode::COPY), FinalStackProbed)
+        .addReg(StackPtr)
+        .setMIFlag(MachineInstr::FrameSetup);
+    MachineInstr *MI = BuildMI(&MBB, DL, TII.get(AndOp), FinalStackProbed)
+                           .addReg(FinalStackProbed)
                            .addImm(Val)
                            .setMIFlag(MachineInstr::FrameSetup);
 
     // The EFLAGS implicit def is dead.
     MI->getOperand(3).setIsDead();
+
+    BuildMI(&MBB, DL, TII.get(Uses64BitFramePtr ? X86::CMP64rr : X86::CMP32rr))
+        .addReg(FinalStackProbed)
+        .addReg(StackPtr)
+        .setMIFlag(MachineInstr::FrameSetup);
+    BuildMI(&MBB, DL, TII.get(X86::JCC_1))
+        .addMBB(tailMBB)
+        .addImm(X86::COND_E)
+        .setMIFlag(MachineInstr::FrameSetup);
+    MBB.addSuccessor(headMBB);
+    MBB.addSuccessor(tailMBB);
   }
+
+  // Loop entry block
+
+  {
+    const unsigned SUBOpc = getSUBriOpcode(Uses64BitFramePtr);
+    BuildMI(headMBB, DL, TII.get(SUBOpc), StackPtr)
+        .addReg(StackPtr)
+        .addImm(StackProbeSize)
+        .setMIFlag(MachineInstr::FrameSetup)
+        .setOperandDead(3); // implicit-def $eflags
+
+    BuildMI(headMBB, DL,
+            TII.get(Uses64BitFramePtr ? X86::CMP64rr : X86::CMP32rr))
+        .addReg(StackPtr)
+        .addReg(FinalStackProbed)
+        .setMIFlag(MachineInstr::FrameSetup);
+
+    // jump to the footer if StackPtr < FinalStackProbed
+    BuildMI(headMBB, DL, TII.get(X86::JCC_1))
+        .addMBB(footMBB)
+        .addImm(X86::COND_B)
+        .setMIFlag(MachineInstr::FrameSetup);
+
+    headMBB->addSuccessor(bodyMBB);
+    headMBB->addSuccessor(footMBB);
+  }
+
+  // setup loop body
+  {
+    addRegOffset(BuildMI(bodyMBB, DL, TII.get(MovMIOpc))
+                     .setMIFlag(MachineInstr::FrameSetup),
+                 StackPtr, 0)
+        .addImm(0)
+        .setMIFlag(MachineInstr::FrameSetup);
+
+    const unsigned SUBOpc = getSUBriOpcode(Uses64BitFramePtr);
+    BuildMI(bodyMBB, DL, TII.get(SUBOpc), StackPtr)
+        .addReg(StackPtr)
+        .addImm(StackProbeSize)
+        .setMIFlag(MachineInstr::FrameSetup)
+        .setOperandDead(3); // implicit-def $eflags
+
+    // cmp with stack pointer bound
+    BuildMI(bodyMBB, DL,
+            TII.get(Uses64BitFramePtr ? X86::CMP64rr : X86::CMP32rr))
+        .addReg(FinalStackProbed)
+        .addReg(StackPtr)
+        .setMIFlag(MachineInstr::FrameSetup);
+
+    // jump back while FinalStackProbed < StackPtr
+    BuildMI(bodyMBB, DL, TII.get(X86::JCC_1))
+        .addMBB(bodyMBB)
+        .addImm(X86::COND_B)
+        .setMIFlag(MachineInstr::FrameSetup);
+    bodyMBB->addSuccessor(bodyMBB);
+    bodyMBB->addSuccessor(footMBB);
+  }
+
+  // setup loop footer
+  {
+    BuildMI(footMBB, DL, TII.get(TargetOpcode::COPY), StackPtr)
+        .addReg(FinalStackProbed)
+        .setMIFlag(MachineInstr::FrameSetup);
+    addRegOffset(BuildMI(footMBB, DL, TII.get(MovMIOpc))
+                     .setMIFlag(MachineInstr::FrameSetup),
+                 StackPtr, 0)
+        .addImm(0)
+        .setMIFlag(MachineInstr::FrameSetup);
+    footMBB->addSuccessor(tailMBB);
+  }
+
+  fullyRecomputeLiveIns({tailMBB, footMBB, bodyMBB, headMBB});
+}
+
+void X86FrameLowering::BuildStackAlignAND(MachineBasicBlock &MBB,
+                                          MachineBasicBlock::iterator MBBI,
+                                          const DebugLoc &DL, Register Reg,
+                                          uint64_t MaxAlign) const {
+  MachineFunction &MF = *MBB.getParent();
+  const X86Subtarget &STI = MF.getSubtarget<X86Subtarget>();
+  const X86TargetLowering &TLI = *STI.getTargetLowering();
+
+  // We want to make sure that (in worst case) less than StackProbeSize bytes
+  // are not probed after the AND. This assumption is used in
+  // emitStackProbeInlineGeneric.
+  if (Reg == StackPtr && TLI.hasInlineStackProbe(MF) &&
+      MaxAlign >= TLI.getStackProbeSize(MF)) {
+    // This pseudo-instruction is going to be expanded, using a loop, by
+    // inlineStackProbe().
+    BuildMI(MBB, MBBI, DL, TII.get(X86::STACKALIGN_W_PROBING)).addImm(MaxAlign);
+    return;
+  }
+
+  uint64_t Val = -MaxAlign;
+  MachineInstr *MI =
+      BuildMI(MBB, MBBI, DL, TII.get(getANDriOpcode(Uses64BitFramePtr, Val)),
+              Reg)
+          .addReg(Reg)
+          .addImm(Val)
+          .setMIFlag(MachineInstr::FrameSetup);
+
+  // The EFLAGS implicit def is dead.
+  MI->getOperand(3).setIsDead();
 }
 
 bool X86FrameLowering::has128ByteRedZone(const MachineFunction &MF) const {
