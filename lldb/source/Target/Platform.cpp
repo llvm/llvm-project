@@ -1550,11 +1550,11 @@ Environment Platform::GetEnvironment() {
 }
 
 const std::vector<std::string> &Platform::GetTrapHandlerSymbolNames() {
-  if (!m_calculated_trap_handlers) {
+  if (!m_calculated_trap_handlers.load(std::memory_order_acquire)) {
     std::lock_guard<std::mutex> guard(m_mutex);
-    if (!m_calculated_trap_handlers) {
+    if (!m_calculated_trap_handlers.load(std::memory_order_relaxed)) {
       CalculateTrapHandlerSymbolNames();
-      m_calculated_trap_handlers = true;
+      m_calculated_trap_handlers.store(true, std::memory_order_release);
     }
   }
   return m_trap_handlers;

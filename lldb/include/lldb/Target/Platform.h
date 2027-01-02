@@ -9,6 +9,7 @@
 #ifndef LLDB_TARGET_PLATFORM_H
 #define LLDB_TARGET_PLATFORM_H
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -1094,7 +1095,7 @@ protected:
   bool m_ignores_remote_hostname;
   std::string m_local_cache_directory;
   std::vector<std::string> m_trap_handlers;
-  bool m_calculated_trap_handlers;
+  std::atomic<bool> m_calculated_trap_handlers;
   const std::unique_ptr<ModuleCache> m_module_cache;
   LocateModuleCallback m_locate_module_callback;
 
