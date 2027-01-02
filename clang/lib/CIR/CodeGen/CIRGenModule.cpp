@@ -481,6 +481,27 @@ const TargetCIRGenInfo &CIRGenModule::getTargetCIRGenInfo() {
   case llvm::Triple::nvptx64:
     theTargetCIRGenInfo = createNVPTXTargetCIRGenInfo(genTypes);
     return *theTargetCIRGenInfo;
+  case llvm::Triple::ppc:
+    if (triple.isOSAIX())
+      theTargetCIRGenInfo = createAIXTargetCIRGenInfo(genTypes);
+    else
+      theTargetCIRGenInfo = createPPC32TargetCIRGenInfo(genTypes);
+    return *theTargetCIRGenInfo;
+  case llvm::Triple::ppcle:
+    theTargetCIRGenInfo = createPPC32TargetCIRGenInfo(genTypes);
+    return *theTargetCIRGenInfo;
+  case llvm::Triple::ppc64:
+    if (triple.isOSAIX())
+      theTargetCIRGenInfo = createAIXTargetCIRGenInfo(genTypes);
+    else if (triple.isOSBinFormatELF())
+      theTargetCIRGenInfo = createPPC64_SVR4_TargetCIRGenInfo(genTypes);
+    else
+      theTargetCIRGenInfo = createPPC64TargetCIRGenInfo(genTypes);
+    return *theTargetCIRGenInfo;
+  case llvm::Triple::ppc64le:
+    assert(triple.isOSBinFormatELF() && "PPC64 LE non-ELF not supported!");
+    theTargetCIRGenInfo = createPPC64_SVR4_TargetCIRGenInfo(genTypes);
+    return *theTargetCIRGenInfo;
   case llvm::Triple::amdgpu: {
     theTargetCIRGenInfo = createAMDGPUTargetCIRGenInfo(genTypes);
     return *theTargetCIRGenInfo;

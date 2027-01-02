@@ -62,6 +62,7 @@ add_clang_library(clangCIR
   Targets/AArch64.cpp
   Targets/AMDGPU.cpp
   Targets/NVPTX.cpp
+  Targets/PPC.cpp
   Targets/SPIRV.cpp
   Targets/SystemZ.cpp
 
