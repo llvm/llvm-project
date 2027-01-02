@@ -49,7 +49,73 @@ entry:
   ret double %call
 }
 
+; 0.1 is slightly above 1/10, so 0.75 / 0.1 is just below 7.5 and the
+; quotient is 7, even though the rounded division gives exactly 7.5.
+define double @remquo_f64_quotient_below_half(ptr %quo) {
+; CHECK-LABEL: define double @remquo_f64_quotient_below_half(
+; CHECK-SAME: ptr [[QUO:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    store i32 7, ptr [[QUO]], align 4
+; CHECK-NEXT:    ret double f0x3FA9999999999994
+;
+entry:
+  %call = call double @remquo(double 7.500000e-01, double 1.000000e-01, ptr %quo)
+  ret double %call
+}
+
+; An exact tie is rounded to even: 3.5 / 1.0 gives quotient 4, remainder -0.5.
+define double @remquo_f64_tie_to_even(ptr %quo) {
+; CHECK-LABEL: define double @remquo_f64_tie_to_even(
+; CHECK-SAME: ptr [[QUO:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    store i32 4, ptr [[QUO]], align 4
+; CHECK-NEXT:    ret double -5.000000e-01
+;
+entry:
+  %call = call double @remquo(double 3.500000e+00, double 1.000000e+00, ptr %quo)
+  ret double %call
+}
+
+; A finite x divided by an infinite y has quotient 0 and remainder x.
+define double @remquo_f64_inf_y(ptr %quo) {
+; CHECK-LABEL: define double @remquo_f64_inf_y(
+; CHECK-SAME: ptr [[QUO:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    store i32 0, ptr [[QUO]], align 4
+; CHECK-NEXT:    ret double 1.000000e+00
+;
+entry:
+  %call = call double @remquo(double 1.000000e+00, double 0x7FF0000000000000, ptr %quo)
+  ret double %call
+}
+
+define double @remquo_f64_ninf_y(ptr %quo) {
+; CHECK-LABEL: define double @remquo_f64_ninf_y(
+; CHECK-SAME: ptr [[QUO:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    store i32 0, ptr [[QUO]], align 4
+; CHECK-NEXT:    ret double -1.000000e+00
+;
+entry:
+  %call = call double @remquo(double -1.000000e+00, double 0xFFF0000000000000, ptr %quo)
+  ret double %call
+}
+
 ; Negative tests
+
+; 1e10 / 6 is 1666666666.67, so the quotient is 1666666667 and the remainder
+; is -2. That quotient is not representable as a float, so do not fold.
+define float @remquo_f32_large_quotient(ptr %quo) {
+; CHECK-LABEL: define float @remquo_f32_large_quotient(
+; CHECK-SAME: ptr [[QUO:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[CALL:%.*]] = call float @remquof(float 1.000000e+10, float 6.000000e+00, ptr [[QUO]])
+; CHECK-NEXT:    ret float [[CALL]]
+;
+entry:
+  %call = call float @remquof(float 1.000000e+10, float 6.000000e+00, ptr %quo)
+  ret float %call
+}
 
 define float @remquo_f32_inf_x(ptr %quo) {
 ; CHECK-LABEL: define float @remquo_f32_inf_x(
