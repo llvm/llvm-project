@@ -54,16 +54,26 @@ void AddressPool::emit(AsmPrinter &Asm, MCSection *AddrSection) {
   Asm.OutStreamer->emitLabel(AddressTableBaseSym);
 
   // Order the address pool entries by ID
-  SmallVector<const MCExpr *, 64> Entries(Pool.size());
+  struct Entry {
+    const MCSymbol *Sym;
+    bool TLS;
+  };
+  SmallVector<Entry, 64> Entries(Pool.size());
 
   for (const auto &I : Pool)
-    Entries[I.second.Number] =
-        I.second.TLS
-            ? Asm.getObjFileLowering().getDebugThreadLocalSymbol(I.first)
-            : MCSymbolRefExpr::create(I.first, Asm.OutContext);
+    Entries[I.second.Number] = {I.first, I.second.TLS};
 
-  for (const MCExpr *Entry : Entries)
-    Asm.OutStreamer->emitValue(Entry, Asm.MAI.getCodePointerSize());
+  unsigned PtrSize = Asm.MAI.getCodePointerSize();
+  for (const Entry &E : Entries) {
+    if (E.TLS && Asm.MAI.needsDwarfSectionOffsetDirective()) {
+      Asm.OutStreamer->emitDwarfSectionOffset(E.Sym, /*Offset=*/0, PtrSize);
+      continue;
+    }
+    const MCExpr *Expr =
+        E.TLS ? Asm.getObjFileLowering().getDebugThreadLocalSymbol(E.Sym)
+              : MCSymbolRefExpr::create(E.Sym, Asm.OutContext);
+    Asm.OutStreamer->emitValue(Expr, PtrSize);
+  }
 
   if (EndLabel)
     Asm.OutStreamer->emitLabel(EndLabel);

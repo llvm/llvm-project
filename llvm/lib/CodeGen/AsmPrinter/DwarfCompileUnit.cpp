@@ -301,13 +301,20 @@ void DwarfCompileUnit::addLocationAttribute(
           // FIXME: Make this work with -gsplit-dwarf.
           // Based on GCC's support for TLS:
           if (!DD->useSplitDwarf()) {
-            auto FormAndOp = GetPointerSizedFormAndOp();
-            // 1) Start with a constNu of the appropriate pointer size
-            addUInt(*Loc, dwarf::DW_FORM_data1, FormAndOp.Op);
-            // 2) containing the (relocated) offset of the TLS variable
-            //    within the module's TLS block.
-            addExpr(*Loc, FormAndOp.Form,
-                    Asm->getObjFileLowering().getDebugThreadLocalSymbol(Sym));
+            if (Asm->MAI.needsDwarfSectionOffsetDirective()) {
+              // COFF only supports 32-bit section-relative relocations, so
+              // encode the TLS offset as a 4-byte constant using .secrel32.
+              addUInt(*Loc, dwarf::DW_FORM_data1, dwarf::DW_OP_const4u);
+              addLabel(*Loc, dwarf::DW_FORM_data4, Sym);
+            } else {
+              auto FormAndOp = GetPointerSizedFormAndOp();
+              // 1) Start with a constNu of the appropriate pointer size
+              addUInt(*Loc, dwarf::DW_FORM_data1, FormAndOp.Op);
+              // 2) containing the (relocated) offset of the TLS variable
+              //    within the module's TLS block.
+              addExpr(*Loc, FormAndOp.Form,
+                      Asm->getObjFileLowering().getDebugThreadLocalSymbol(Sym));
+            }
           } else {
             addUInt(*Loc, dwarf::DW_FORM_data1, dwarf::DW_OP_GNU_const_index);
             addUInt(*Loc, dwarf::DW_FORM_udata,
