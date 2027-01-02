@@ -54,7 +54,7 @@ void DroppedVariableStatsMIR::visitEveryInstruction(unsigned &DroppedCount,
   for (const auto &MBB : *MFunc) {
     for (const auto &MI : MBB) {
       if (!MI.isDebugInstr()) {
-        auto *DbgLoc = MI.getDebugLoc().get();
+        auto DbgLoc = MI.getDebugLoc().get();
         if (!DbgLoc)
           continue;
 
