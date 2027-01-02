@@ -2032,8 +2032,8 @@ define bfloat @test_maxnum(bfloat %a, bfloat %b) {
 define bfloat @test_copysign(bfloat %a, bfloat %b) {
 ; CHECK-NOFP-LABEL: test_copysign:
 ; CHECK-NOFP:       @ %bb.0:
-; CHECK-NOFP-NEXT:    lsrs r1, r1, #15
-; CHECK-NOFP-NEXT:    bfi r0, r1, #15, #17
+; CHECK-NOFP-NEXT:    bfi r1, r0, #0, #15
+; CHECK-NOFP-NEXT:    mov r0, r1
 ; CHECK-NOFP-NEXT:    bx lr
 ;
 ; CHECK-FP-LABEL: test_copysign:
@@ -2102,9 +2102,8 @@ define bfloat @test_copysign_f64(bfloat %a, double %b) {
 define float @test_copysign_extended(bfloat %a, bfloat %b) {
 ; CHECK-NOFP-LABEL: test_copysign_extended:
 ; CHECK-NOFP:       @ %bb.0:
-; CHECK-NOFP-NEXT:    lsrs r1, r1, #15
-; CHECK-NOFP-NEXT:    bfi r0, r1, #15, #17
-; CHECK-NOFP-NEXT:    lsls r0, r0, #16
+; CHECK-NOFP-NEXT:    bfi r1, r0, #0, #15
+; CHECK-NOFP-NEXT:    lsls r0, r1, #16
 ; CHECK-NOFP-NEXT:    bx lr
 ;
 ; CHECK-FP-LABEL: test_copysign_extended:
