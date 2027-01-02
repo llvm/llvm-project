@@ -895,6 +895,11 @@ void NativeProcessNetBSD::RemoveThread(lldb::tid_t thread_id) {
       break;
     }
   }
+
+  // The list is empty if the last known thread exits before the creation of
+  // another one is reported. AddThread() sets the current thread in that case.
+  if (GetCurrentThreadID() == thread_id && !m_threads.empty())
+    SetCurrentThreadID(m_threads.front()->GetID());
 }
 
 Status NativeProcessNetBSD::Attach() {
