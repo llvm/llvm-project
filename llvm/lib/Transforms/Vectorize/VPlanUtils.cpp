@@ -552,16 +552,36 @@ static bool isSingleScalarImpl(
 }
 
 bool vputils::isSingleScalar(const VPValue *VPV) {
-  SmallSetVector<const VPValue *, 8> Worklist;
-  Worklist.insert(VPV);
+  // Fast path: most queries resolve on VPV itself without needing a worklist.
+  std::optional<VPUser::const_operand_range> RootOps;
+  if (!isSingleScalarImpl(VPV, [&](VPUser::const_operand_range Ops) {
+        RootOps = Ops;
+      }))
+    return false;
+  if (!RootOps)
+    return true;
 
-  auto AddToWorklist = [&Worklist](VPUser::const_operand_range Operands) {
-    Worklist.insert_range(Operands);
+  // Walk operands depth-first with a visited set. Depth-first preserves early
+  // exit on deep chains that fail at a root induction/PHI (e.g. unrolled CRC
+  // table loops), while the visited set avoids exponential re-visits on
+  // diamond DAGs.
+  SmallVector<const VPValue *, 16> Worklist;
+  SmallPtrSet<const VPValue *, 16> Visited;
+  Visited.insert(VPV);
+
+  auto AddToWorklist = [&](VPUser::const_operand_range Operands) {
+    for (const VPValue *Op : reverse(Operands)) {
+      if (isa<VPIRValue, VPSymbolicValue>(Op))
+        continue;
+      if (Visited.insert(Op).second)
+        Worklist.push_back(Op);
+    }
   };
 
-  // All operand checks are conjunctive, so each value needs checking once.
-  for (unsigned I = 0; I != Worklist.size(); ++I) {
-    if (!isSingleScalarImpl(Worklist[I], AddToWorklist))
+  AddToWorklist(*RootOps);
+  while (!Worklist.empty()) {
+    const VPValue *Cur = Worklist.pop_back_val();
+    if (!isSingleScalarImpl(Cur, AddToWorklist))
       return false;
   }
   return true;
