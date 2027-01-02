@@ -6597,7 +6597,9 @@ static bool impliesPoison(const Value *ValAssumedPoison, const Value *V,
   if (I && V->getType()->isVectorTy() && !isNotCrossLaneOperation(I))
     return false;
 
-  if (I && !canCreatePoison(cast<Operator>(I))) {
+  // Don't look through phis. In a loop, an incoming value can be from the
+  // previous iteration, and be poison there even if V isn't poison now.
+  if (I && !isa<PHINode>(I) && !canCreatePoison(cast<Operator>(I))) {
     return all_of(I->operands(), [=](const Value *Op) {
       return impliesPoison(Op, V, Depth + 1);
     });
