@@ -5432,9 +5432,13 @@ void CodeGenFunction::EmitCallArg(CallArgList &args, const Expr *E,
       type->castAsRecordDecl()->isParamDestroyedInCallee()) {
     // If we're using inalloca, use the argument memory.  Otherwise, use a
     // temporary.
+    // The argument copy is classified like any other object. It is often a
+    // memcpy of a local that passes such as SROA merge with the original, and
+    // cl.exe also guards the caller of a temporary at -Od.
     AggValueSlot Slot = args.isUsingInAlloca()
                             ? createPlaceholderSlot(*this, type)
-                            : CreateAggTemp(type, "agg.tmp");
+                            : CreateAggTemp(type, "agg.tmp", /*Alloca=*/nullptr,
+                                            GSObjectKind::Named);
 
     bool DestroyedInCallee = true, NeedsCleanup = true;
     if (const auto *RD = type->getAsCXXRecordDecl())
@@ -5893,6 +5897,7 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
     auto Align = CallInfo.getArgStructAlignment();
     AI->setAlignment(Align.getAsAlign());
     AI->setUsedWithInAlloca(true);
+    MarkNotGSBuffer(AI);
     assert(AI->isUsedWithInAlloca() && !AI->isStaticAlloca());
     ArgMemory = RawAddress(AI, ArgStruct, Align);
   }

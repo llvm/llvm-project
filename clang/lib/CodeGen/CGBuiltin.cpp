@@ -177,6 +177,19 @@ static void initializeAlloca(CodeGenFunction &CGF, AllocaInst *AI, Value *Size,
   I->addAnnotationMetadata("auto-init");
 }
 
+/// MSVC's /GS treats a buffer allocated by _alloca as a GS buffer whatever its
+/// size, so mark \p AI as one. The backend does not infer a GS buffer from
+/// an alloca's element count, so it has to be recorded here.
+static void markAllocaAsGSBuffer(CodeGenFunction &CGF, AllocaInst *AI,
+                                 Value *Size) {
+  unsigned SSPBufferSize = CGF.CGM.getCodeGenOpts().SSPBufferSize;
+  const auto *CI = dyn_cast<llvm::ConstantInt>(Size);
+  // A variable size, or one of at least ssp-buffer-size bytes, is laid out
+  // closest to the stack guard.
+  CGF.MarkGSBufferAlloca(AI, !CI || CI->getLimitedValue(SSPBufferSize) >=
+                                        SSPBufferSize);
+}
+
 /// getBuiltinLibFunction - Given a builtin id for a function like
 /// "__builtin_fabsf", return a Function* for "fabsf".
 llvm::Constant *CodeGenModule::getBuiltinLibFunction(const FunctionDecl *FD,
@@ -5264,6 +5277,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
             .getAsAlign();
     AllocaInst *AI = Builder.CreateAlloca(Builder.getInt8Ty(), Size);
     AI->setAlignment(SuitableAlignmentInBytes);
+    markAllocaAsGSBuffer(*this, AI, Size);
     if (BuiltinID != Builtin::BI__builtin_alloca_uninitialized)
       initializeAlloca(*this, AI, Size, SuitableAlignmentInBytes);
     if (AI->getAddressSpace() !=
@@ -5285,6 +5299,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
         CGM.getContext().toCharUnitsFromBits(AlignmentInBits).getAsAlign();
     AllocaInst *AI = Builder.CreateAlloca(Builder.getInt8Ty(), Size);
     AI->setAlignment(AlignmentInBytes);
+    markAllocaAsGSBuffer(*this, AI, Size);
     if (BuiltinID != Builtin::BI__builtin_alloca_with_align_uninitialized)
       initializeAlloca(*this, AI, Size, AlignmentInBytes);
     if (AI->getAddressSpace() !=

@@ -2920,6 +2920,34 @@ fn -> other_fn -> other_fn ; fn is norecurse
     function which has an `ssp` or `sspstrong` attribute, the calling
     function's attribute will be upgraded to `sspreq`.
 
+`"stack-protector-gs-buffer"`
+:   This attribute replaces the heuristic used by the `ssp` and `sspstrong`
+    attributes with the one MSVC's `/GS` (Buffer Security Check) option
+    uses. It has no effect on a function that also has `sspreq`. It takes a
+    boolean value, and is emitted by clang-cl.
+
+    Under this heuristic a function is protected if it allocates a "GS
+    buffer". An alloca is a GS buffer unless the frontend marked it with
+    `stack-protector` metadata of value `2`, which says it is not one (or of
+    value `0`, which opts it out altogether). Whether a given variable is a GS
+    buffer depends on its source-level type, which lowering to IR does not
+    preserve, so classifying the allocations is the frontend's job: it marks
+    every alloca that is not a buffer. An alloca with no marker, whether the
+    frontend did not classify it, another frontend or a pass created it, or a
+    pass dropped its marker, is a buffer and is protected. Losing a marker can
+    therefore only add protection.
+
+    Unlike `sspstrong`, a local variable merely having its address taken does
+    not cause a function to be protected, and no alloca is classified from its
+    IR type. Stack layout rules are unchanged.
+
+    If a function with an `sspstrong` or `sspreq` attribute but no
+    `"stack-protector-gs-buffer"` attribute is inlined into a calling function
+    that has one, the attribute is dropped from the caller, which is then judged
+    by the callee's stronger heuristic. The inlined allocas stay subject to the
+    rules the callee was compiled with, but an alloca with no marker is no longer
+    treated as a buffer just for lacking one.
+
 (strictfp)=
 
 `strictfp`
@@ -9453,18 +9481,61 @@ metadata with a non-empty type name.
 
 #### '`stack-protector`' Metadata
 
-The `stack-protector` metadata may be attached to alloca instructions.  An
-alloca instruction with this metadata and value `i32 0` will be skipped when
-deciding whether a given function requires a stack protector.  The function
-may still use a stack protector, if other criteria determine it needs one.
+The `stack-protector` metadata may be attached to alloca instructions.  It
+overrides, for that one allocation, the heuristic that the `ssp`, `sspstrong`
+and `"stack-protector-gs-buffer"` function attributes would otherwise apply.
+The function may still use a stack protector, if other criteria determine it
+needs one.
 
-The metadata contains an integer, where a 0 value opts the given alloca out
-of requiring a stack protector.
+The metadata contains a single integer:
+
+- `0` opts the given alloca out of requiring a stack protector, whatever
+  heuristic applies. It is a request, for example from the user, that the
+  alloca not be considered.
+- `1` says the given alloca is a buffer, so it requires a stack protector. Any
+  value other than `0` and `2` is treated as `1`.
+- `2` says the given alloca is not a buffer, a classification the frontend made
+  from source-level information that lowering to IR does not preserve. Under
+  the `"stack-protector-gs-buffer"` heuristic it does not require a stack
+  protector. Under the other heuristics the rules that look for buffers, such
+  as those about arrays, do not apply to it, but the rest of the heuristic
+  does, for example the rule about a local having had its address taken.
+
+An alloca with no `stack-protector` metadata gets whatever the function's
+heuristic gives it. Under `"stack-protector-gs-buffer"` that is being treated as
+a buffer, so a pass that merges or replaces allocas and drops the metadata can
+only add protection, never remove it.
 
 ```
  %a = alloca [1000 x i8], align 1, !stack-protector !0
+ %b = alloca [1000 x i8], align 1, !stack-protector !1
+ %c = alloca i32, align 4, !stack-protector !2
 
 !0 = !{i32 0}
+!1 = !{i32 1}
+!2 = !{i32 2}
+```
+
+#### '`stack-protector-layout`' Metadata
+
+The `stack-protector-layout` metadata may be attached to alloca instructions.
+It says how the given alloca should be laid out *if it is protected*: like a
+small (`< ssp-buffer-size`) array, or like a large (`>= ssp-buffer-size`)
+array. It does not make the alloca protected or unprotected. Whether it is is
+decided by the function's attributes, the heuristic they select and any
+`stack-protector` metadata, and the layout metadata only replaces the layout
+class the alloca would otherwise get, so a frontend's classification composes
+with the backend's own heuristics.
+
+The metadata contains a single string, either `"small"` or `"large"`. Any
+other operand is ignored. An alloca that is treated as a buffer but has no
+layout metadata is laid out according to its size.
+
+```
+ %a = alloca [1000 x i8], align 1, !stack-protector !0, !stack-protector-layout !1
+
+!0 = !{i32 1}
+!1 = !{!"large"}
 ```
 
 #### '`implicit.ref`' Metadata

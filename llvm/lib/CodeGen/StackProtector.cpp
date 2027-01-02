@@ -58,6 +58,56 @@ STATISTIC(NumFunProtected, "Number of functions protected");
 STATISTIC(NumAddrTaken, "Number of local variables that have their address"
                         " taken.");
 
+/// Function attribute selecting MSVC's /GS (Buffer Security Check) heuristic.
+/// Emitted by clang-cl.
+static constexpr const char *GSBufferAttr = "stack-protector-gs-buffer";
+
+/// Values of the "stack-protector" metadata that may be attached to an alloca
+/// to override the heuristic for that allocation. See LangRef.
+enum SSPAllocaMD : uint32_t {
+  /// Ignore this alloca when deciding whether the function needs a protector.
+  SSPAMD_Ignore = 0,
+  /// This alloca is a buffer, so it requires a protector.
+  SSPAMD_Force = 1,
+  /// This alloca is not a buffer. Under the "stack-protector-gs-buffer"
+  /// heuristic that means it does not require a protector.
+  SSPAMD_NotBuffer = 2,
+};
+
+/// Read the "stack-protector" metadata of \p AI, if it has any.
+static std::optional<uint32_t> getSSPAllocaMD(const AllocaInst &AI) {
+  const MDNode *MD = AI.getMetadata("stack-protector");
+  if (!MD || MD->getNumOperands() != 1)
+    return std::nullopt;
+  const auto *CI = mdconst::dyn_extract<ConstantInt>(MD->getOperand(0));
+  if (!CI)
+    return std::nullopt;
+  // An unknown value from a newer producer errs towards more protection rather
+  // than less.
+  // The constant may be of any width, so saturate instead of truncating.
+  uint64_t V = CI->getLimitedValue();
+  return V <= SSPAMD_NotBuffer ? static_cast<uint32_t>(V)
+                               : static_cast<uint32_t>(SSPAMD_Force);
+}
+
+/// Read the "stack-protector-layout" metadata of \p AI, if it has any: whether
+/// the alloca should be laid out like a small or a large array, if it is
+/// protected.
+static std::optional<MachineFrameInfo::SSPLayoutKind>
+getSSPAllocaLayoutMD(const AllocaInst &AI) {
+  const MDNode *MD = AI.getMetadata("stack-protector-layout");
+  if (!MD || MD->getNumOperands() != 1)
+    return std::nullopt;
+  const auto *S = dyn_cast<MDString>(MD->getOperand(0));
+  if (!S)
+    return std::nullopt;
+  if (S->getString() == "small")
+    return MachineFrameInfo::SSPLK_SmallArray;
+  if (S->getString() == "large")
+    return MachineFrameInfo::SSPLK_LargeArray;
+  return std::nullopt;
+}
+
 /// InsertStackProtectors - Insert code into the prologue and epilogue of the
 /// function.
 ///
@@ -394,7 +444,8 @@ static const CallInst *findStackProtectorIntrinsic(Function &F) {
 /// Check whether or not this function needs a stack protector based
 /// upon the stack protector level.
 ///
-/// We use two heuristics: a standard (ssp) and strong (sspstrong).
+/// We use three heuristics: a standard (ssp), a strong (sspstrong) and an
+/// MSVC-compatible one selected by the "stack-protector-gs-buffer" attribute.
 /// The standard heuristic which will add a guard variable to functions that
 /// call alloca with a either a variable size or a size >= SSPBufferSize,
 /// functions with character buffers larger than SSPBufferSize, and functions
@@ -403,12 +454,22 @@ static const CallInst *findStackProtectorIntrinsic(Function &F) {
 /// regardless of size, functions with any buffer regardless of type and size,
 /// functions with aggregates that contain any buffer regardless of type and
 /// size, and functions that contain stack-based variables that have had their
-/// address taken.
+/// address taken. The MSVC heuristic implements /GS (Buffer Security Check):
+/// it adds a guard variable to functions that call alloca regardless of size
+/// and to functions with an alloca that the frontend marked as a "GS buffer"
+/// using "stack-protector" metadata, but it does not consider a variable's
+/// address being taken. Deciding what a GS buffer is needs source-level type
+/// information that lowering to IR does not preserve, which is why that part
+/// of the heuristic lives in the frontend.
+///
+/// In every mode, "stack-protector" metadata on an alloca overrides the
+/// heuristic for that allocation.
 bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
                                                SSPLayoutMap *Layout) {
   Module *M = F->getParent();
   bool Strong = false;
   bool NeedsProtector = false;
+  bool GSBuffer = false;
 
   // The set of PHI nodes visited when determining if a variable's reference has
   // been taken.  This set is maintained to ensure we don't visit the same PHI
@@ -437,20 +498,69 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
     });
     NeedsProtector = true;
     Strong = true; // Use the same heuristic as strong to determine SSPLayout
-  } else if (F->hasFnAttribute(Attribute::StackProtectStrong))
-    Strong = true;
-  else if (!F->hasFnAttribute(Attribute::StackProtect))
+  } else if (F->hasFnAttribute(Attribute::StackProtectStrong)) {
+    // clang-cl's default /GS asks for MSVC's GS-buffer rules rather than the
+    // GCC-compatible strong heuristic. An explicit sspreq (handled above)
+    // still wins over both.
+    GSBuffer = F->getFnAttribute(GSBufferAttr).getValueAsBool();
+    Strong = !GSBuffer;
+  } else if (F->hasFnAttribute(Attribute::StackProtect)) {
+    GSBuffer = F->getFnAttribute(GSBufferAttr).getValueAsBool();
+  } else {
     return false;
+  }
+
+  // Record \p AI as needing protection with the given layout, unless the
+  // frontend said how it should be laid out.
+  auto InsertLayout = [&](const AllocaInst *AI,
+                          MachineFrameInfo::SSPLayoutKind Kind) {
+    if (std::optional<MachineFrameInfo::SSPLayoutKind> L =
+            getSSPAllocaLayoutMD(*AI))
+      Kind = *L;
+    Layout->insert(std::make_pair(AI, Kind));
+  };
 
   for (const BasicBlock &BB : *F) {
     for (const Instruction &I : BB) {
       if (const AllocaInst *AI = dyn_cast<AllocaInst>(&I)) {
-        if (const MDNode *MD = AI->getMetadata("stack-protector")) {
-          const auto *CI = mdconst::dyn_extract<ConstantInt>(MD->getOperand(0));
-          if (CI->isZero())
-            continue;
+        std::optional<uint32_t> MD = getSSPAllocaMD(*AI);
+        if (MD && *MD == SSPAMD_Ignore)
+          continue;
+
+        // Under MSVC's /GS an alloca is a GS buffer unless the frontend said it
+        // is not, so an alloca that lost its marker is still protected: the
+        // marker is only ever a way to ask for less.
+        bool NotBuffer = MD && *MD == SSPAMD_NotBuffer;
+        if (NotBuffer && GSBuffer)
+          continue;
+        if (!NotBuffer && (MD || GSBuffer)) {
+          // The frontend said this allocation is a buffer, or we are under
+          // /GS and it did not say otherwise. This is how clang-cl
+          // communicates MSVC's "GS buffer" analysis, which depends on
+          // information that the IR no longer records. Without layout
+          // metadata, lay it out by size, as an array would be.
+          if (!Layout)
+            return true;
+          std::optional<TypeSize> ForcedSize =
+              AI->getAllocationSize(M->getDataLayout());
+          InsertLayout(AI, !ForcedSize || ForcedSize->isScalable() ||
+                                   ForcedSize->getFixedValue() >= SSPBufferSize
+                               ? MachineFrameInfo::SSPLK_LargeArray
+                               : MachineFrameInfo::SSPLK_SmallArray);
+          ORE.emit([&]() {
+            return OptimizationRemark(DEBUG_TYPE, "StackProtectorBuffer", &I)
+                   << "Stack protection applied to function "
+                   << ore::NV("Function", F)
+                   << " due to a stack allocated buffer or struct containing a "
+                      "buffer";
+          });
+          NeedsProtector = true;
+          continue;
         }
-        if (AI->isArrayAllocation()) {
+
+        // The frontend said this is not a buffer, so the rules that look for
+        // one do not apply to it. The rest of the heuristic still does.
+        if (!NotBuffer && AI->isArrayAllocation()) {
           auto RemarkBuilder = [&]() {
             return OptimizationRemark(DEBUG_TYPE, "StackProtectorAllocaOrArray",
                                       &I)
@@ -465,16 +575,14 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
               // stack protectors.
               if (!Layout)
                 return true;
-              Layout->insert(
-                  std::make_pair(AI, MachineFrameInfo::SSPLK_LargeArray));
+              InsertLayout(AI, MachineFrameInfo::SSPLK_LargeArray);
               ORE.emit(RemarkBuilder);
               NeedsProtector = true;
             } else if (Strong) {
               // Require protectors for all alloca calls in strong mode.
               if (!Layout)
                 return true;
-              Layout->insert(
-                  std::make_pair(AI, MachineFrameInfo::SSPLK_SmallArray));
+              InsertLayout(AI, MachineFrameInfo::SSPLK_SmallArray);
               ORE.emit(RemarkBuilder);
               NeedsProtector = true;
             }
@@ -482,8 +590,7 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
             // A call to alloca with a variable size requires protectors.
             if (!Layout)
               return true;
-            Layout->insert(
-                std::make_pair(AI, MachineFrameInfo::SSPLK_LargeArray));
+            InsertLayout(AI, MachineFrameInfo::SSPLK_LargeArray);
             ORE.emit(RemarkBuilder);
             NeedsProtector = true;
           }
@@ -491,13 +598,13 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
         }
 
         bool IsLarge = false;
-        if (ContainsProtectableArray(AI->getAllocatedType(), M, SSPBufferSize,
-                                     IsLarge, Strong, false)) {
+        if (!NotBuffer &&
+            ContainsProtectableArray(AI->getAllocatedType(), M, SSPBufferSize,
+                                     IsLarge, Strong, /*InStruct=*/false)) {
           if (!Layout)
             return true;
-          Layout->insert(std::make_pair(
-              AI, IsLarge ? MachineFrameInfo::SSPLK_LargeArray
-                          : MachineFrameInfo::SSPLK_SmallArray));
+          InsertLayout(AI, IsLarge ? MachineFrameInfo::SSPLK_LargeArray
+                                   : MachineFrameInfo::SSPLK_SmallArray);
           ORE.emit([&]() {
             return OptimizationRemark(DEBUG_TYPE, "StackProtectorBuffer", &I)
                    << "Stack protection applied to function "
@@ -516,7 +623,7 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
             ++NumAddrTaken;
             if (!Layout)
               return true;
-            Layout->insert(std::make_pair(AI, MachineFrameInfo::SSPLK_AddrOf));
+            InsertLayout(AI, MachineFrameInfo::SSPLK_AddrOf);
             ORE.emit([&]() {
               return OptimizationRemark(DEBUG_TYPE,
                                         "StackProtectorAddressTaken", &I)
