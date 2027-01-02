@@ -752,11 +752,11 @@ void CompilerInstance::createCodeCompletionConsumer() {
         getPreprocessor(), Loc.FileName, Loc.Line, Loc.Column,
         getFrontendOpts().CodeCompleteOpts, llvm::outs()));
     return;
-  } else if (EnableCodeCompletion(getPreprocessor(), Loc.FileName,
-                                  Loc.Line, Loc.Column)) {
-    setCodeCompletionConsumer(nullptr);
-    return;
   }
+
+  if (EnableCodeCompletion(getPreprocessor(), Loc.FileName, Loc.Line,
+                           Loc.Column))
+    setCodeCompletionConsumer(nullptr);
 }
 
 void CompilerInstance::createFrontendTimer() {
@@ -1611,6 +1611,7 @@ static bool compileModuleImpl(CompilerInstance &ImportingInstance,
   return true;
 }
 
+namespace {
 /// The result of `compileModuleBehindLockOrRead()`.
 enum class CompileOrReadResult : uint8_t {
   /// We failed to compile the module.
@@ -1622,6 +1623,7 @@ enum class CompileOrReadResult : uint8_t {
   /// We read a module file compiled by another instance.
   Read,
 };
+} // namespace
 
 /// Attempt to compile the module in a separate compiler instance behind a lock
 /// (to avoid building the same module in multiple compiler instances), or read
