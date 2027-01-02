@@ -5,12 +5,8 @@ define half @freeze_half_undef() nounwind {
 ; CHECK-LABEL: freeze_half_undef:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     call __truncsfhf2
-; CHECK-NEXT:     r0 = #0
-; CHECK-NEXT:     allocframe(#0)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
 ; CHECK-NEXT:     call __extendhfsf2
+; CHECK-NEXT:     allocframe(r29,#0):raw
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call __truncsfhf2
@@ -26,8 +22,12 @@ define half @freeze_half_undef() nounwind {
 
 define half @freeze_half_poison(half %maybe.poison) {
 ; CHECK-LABEL: freeze_half_poison:
-; CHECK:  // %bb.0:
-; CHECK:    {
+; CHECK:         .cfi_startproc
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    .cfi_def_cfa r30, 8
+; CHECK-NEXT:    .cfi_offset r31, -4
+; CHECK-NEXT:    .cfi_offset r30, -8
+; CHECK-NEXT:    {
 ; CHECK-NEXT:     call __extendhfsf2
 ; CHECK-NEXT:     allocframe(r29,#0):raw
 ; CHECK-NEXT:    }
