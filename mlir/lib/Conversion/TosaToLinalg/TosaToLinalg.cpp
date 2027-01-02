@@ -226,14 +226,11 @@ static Value createLinalgBodyCalculationForElementwiseOp(
       int intermediateBitWidth = 64;
 
       if (hasInZp && hasOutZp) {
-        // Compute the maximum value that can occur in the intermediate buffer.
-        // Zero points can only be non-zero for int8, so their sum fits in
-        // int64_t. The bound is computed with 128 bits so that it cannot
-        // overflow for 64-bit inputs.
-        const int64_t zpAdd = inZp + outZp;
+        // Use 128 bits so the zero point sum and the bound cannot overflow.
+        const APInt zpAdd = APInt(128, inZp, /*isSigned=*/true) +
+                            APInt(128, outZp, /*isSigned=*/true);
         const APInt maxValue =
-            APInt::getSignedMaxValue(inputBitWidth).sext(128) +
-            std::abs(zpAdd) + 1;
+            APInt::getSignedMaxValue(inputBitWidth).sext(128) + zpAdd.abs() + 1;
 
         // Convert that maximum value into the maximum bitwidth needed to
         // represent it.
@@ -244,8 +241,11 @@ static Value createLinalgBodyCalculationForElementwiseOp(
         }
 
         intermediateType = rewriter.getIntegerType(intermediateBitWidth);
+        // Truncation only changes sums that tosa-validate rejects.
         zpAddValue = arith::ConstantOp::create(
-            rewriter, loc, rewriter.getIntegerAttr(intermediateType, zpAdd));
+            rewriter, loc,
+            rewriter.getIntegerAttr(intermediateType,
+                                    zpAdd.trunc(intermediateBitWidth)));
       } else {
         intermediateType = rewriter.getIntegerType(intermediateBitWidth);
         Value arg1 = args[1];

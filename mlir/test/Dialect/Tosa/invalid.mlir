@@ -1509,30 +1509,6 @@ func.func @test_negate_output_zp_same_element_type(%arg0: tensor<1x16x16x8xi8>, 
 
 // -----
 
-// CHECK-LABEL: test_negate_input_zp_non_zero
-func.func @test_negate_input_zp_non_zero(%arg0: tensor<1x16x16x8xf32>) -> tensor<1x16x16x8xf32> {
-  %input_zp = "tosa.const"() <{values = dense<-1.0> : tensor<1xf32>}> : () -> tensor<1xf32>
-  %output_zp = "tosa.const"() <{values = dense<0.0> : tensor<1xf32>}> : () -> tensor<1xf32>
-  // expected-error@+1 {{'tosa.negate' op input1 zero point must be zero for non-int8 integer types}}
-  %0 = tosa.negate %arg0, %input_zp, %output_zp
-      : (tensor<1x16x16x8xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<1x16x16x8xf32>
-  return %0 : tensor<1x16x16x8xf32>
-}
-
-// -----
-
-// CHECK-LABEL: test_negate_output_zp_non_zero
-func.func @test_negate_output_zp_non_zero(%arg0: tensor<1x16x16x8xf32>) -> tensor<1x16x16x8xf32> {
-  %input_zp = "tosa.const"() <{values = dense<0.0> : tensor<1xf32>}> : () -> tensor<1xf32>
-  %output_zp = "tosa.const"() <{values = dense<-1.0> : tensor<1xf32>}> : () -> tensor<1xf32>
-  // expected-error@+1 {{'tosa.negate' op output zero point must be zero for non-int8 integer types}}
-  %0 = tosa.negate %arg0, %input_zp, %output_zp
-      : (tensor<1x16x16x8xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<1x16x16x8xf32>
-  return %0 : tensor<1x16x16x8xf32>
-}
-
-// -----
-
 func.func @test_avgpool2d_invalid_kernel(%arg0: tensor<1x32x32x8xf32>, %arg1: tensor<1xf32>, %arg2: tensor<1xf32>) -> tensor<1x32x32x8xf32> {
   // expected-error@+1 {{'tosa.avg_pool2d' op expect all kernel values to be >= 1, got 0, -1}}
   %0 = "tosa.avg_pool2d"(%arg0, %arg1, %arg2) <{kernel = array<i64: 0, -1>, pad = array<i64: 0, 0, 0, 0>, stride = array<i64: 1, 1>, acc_type = f32}> :

@@ -55,3 +55,13 @@ func.func @test_cast_input_unsigned_false(%arg0: tensor<13x21x3xi32>) -> tensor<
   %0 = tosa.cast %arg0 : (tensor<13x21x3xi32>) -> tensor<13x21x3xf32>
   return %0 : tensor<13x21x3xf32>
 }
+
+// -----
+
+// CHECK-LABEL: test_negate_i8_non_zero_zp
+func.func @test_negate_i8_non_zero_zp(%arg0: tensor<13x21x3xi8>) -> tensor<13x21x3xi8> {
+  %input_zp = "tosa.const"() <{values = dense<5> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %output_zp = "tosa.const"() <{values = dense<-7> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %0 = tosa.negate %arg0, %input_zp, %output_zp : (tensor<13x21x3xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<13x21x3xi8>
+  return %0 : tensor<13x21x3xi8>
+}
