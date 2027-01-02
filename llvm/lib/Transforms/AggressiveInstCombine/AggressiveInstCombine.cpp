@@ -39,6 +39,7 @@
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/BuildLibCalls.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include <map>
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -1700,6 +1701,17 @@ struct PartStore {
                Other.Store->getPointerAddressSpace();
   }
 
+  /// Whether the stored bytes overlap. Assumes isCompatibleWith(Other).
+  /// Widens the offsets by one bit so the end calculations cannot wrap.
+  bool overlapsWith(const PartStore &Other) const {
+    unsigned WideBits = PtrOffset.getBitWidth() + 1;
+    APInt ThisOff = PtrOffset.sext(WideBits);
+    APInt OtherOff = Other.PtrOffset.sext(WideBits);
+    APInt ThisEnd = ThisOff + APInt(WideBits, ValWidth / 8);
+    APInt OtherEnd = OtherOff + APInt(WideBits, Other.ValWidth / 8);
+    return ThisOff.slt(OtherEnd) && OtherOff.slt(ThisEnd);
+  }
+
   bool operator<(const PartStore &Other) const {
     return PtrOffset.slt(Other.PtrOffset);
   }
@@ -1794,19 +1806,23 @@ static bool mergePartStores(SmallVectorImpl<PartStore> &Parts,
   llvm::sort(Parts);
   int64_t LastEndOffsetFromFirst = 0;
   const PartStore *First = &Parts[0];
+  const PartStore *Prev = &Parts[0];
   for (const PartStore &Part : Parts) {
     APInt PtrOffsetFromFirst = Part.PtrOffset - First->PtrOffset;
     int64_t ValOffsetFromFirst = Part.ValOffset - First->ValOffset;
     if (PtrOffsetFromFirst * 8 != ValOffsetFromFirst ||
-        LastEndOffsetFromFirst != ValOffsetFromFirst) {
+        LastEndOffsetFromFirst != ValOffsetFromFirst ||
+        (&Part != First && Prev->overlapsWith(Part))) {
       Changed |= mergeConsecutivePartStores(ArrayRef(First, &Part),
                                             LastEndOffsetFromFirst, DL, TTI);
       First = &Part;
+      Prev = &Part;
       LastEndOffsetFromFirst = Part.ValWidth;
       continue;
     }
 
     LastEndOffsetFromFirst = ValOffsetFromFirst + Part.ValWidth;
+    Prev = &Part;
   }
 
   Changed |= mergeConsecutivePartStores(ArrayRef(First, Parts.end()),
@@ -1822,17 +1838,85 @@ static bool foldConsecutiveStores(BasicBlock &BB, const DataLayout &DL,
 
   BatchAAResults BatchAA(AA);
   SmallVector<PartStore, 8> Parts;
+  // Index only long runs. Each run contains non-overlapping stores.
+  auto SignedLess = [](const APInt &A, const APInt &B) { return A.slt(B); };
+  std::map<APInt, APInt, decltype(SignedLess)> PartRanges(SignedLess);
+  constexpr unsigned LinearScanLimit = 8;
+
+  auto InsertRange = [&](const PartStore &P) {
+    uint64_t Bytes = P.ValWidth / 8;
+    unsigned WideBits = P.PtrOffset.getBitWidth() + 1;
+    APInt Start = P.PtrOffset.sext(WideBits);
+    APInt End = Start + APInt(WideBits, Bytes);
+    auto [It, Inserted] = PartRanges.emplace(Start, End);
+    if (!Inserted && It->second.slt(End))
+      It->second = std::move(End);
+  };
+
+  auto HasOverlap = [&](const PartStore &Part) {
+    if (Parts.size() < LinearScanLimit)
+      return any_of(Parts,
+                    [&](const PartStore &P) { return P.overlapsWith(Part); });
+
+    uint64_t Bytes = Part.ValWidth / 8;
+    unsigned WideBits = Part.PtrOffset.getBitWidth() + 1;
+    APInt Start = Part.PtrOffset.sext(WideBits);
+    APInt End = Start + APInt(WideBits, Bytes);
+    auto It = PartRanges.lower_bound(Start);
+    auto Next = It;
+    auto OverlapsRange = [&](decltype(It) R) {
+      return R->first.slt(End) && Start.slt(R->second);
+    };
+    if (Next != PartRanges.end()) {
+      if (OverlapsRange(Next))
+        return true;
+      // An empty sub-byte store starting at the same offset can precede an
+      // overlapping range.
+      if (Next->first == Start) {
+        ++Next;
+        if (Next != PartRanges.end() && OverlapsRange(Next))
+          return true;
+      }
+    }
+    if (It != PartRanges.begin()) {
+      --It;
+      return Start.slt(It->second);
+    }
+    return false;
+  };
+
+  auto AddPart = [&](PartStore &Part) {
+    if (Parts.size() == LinearScanLimit - 1) {
+      for (const PartStore &P : Parts)
+        InsertRange(P);
+    }
+    if (Parts.size() >= LinearScanLimit - 1)
+      InsertRange(Part);
+    Parts.push_back(std::move(Part));
+  };
+
+  auto ClearParts = [&]() {
+    Parts.clear();
+    PartRanges.clear();
+  };
+
   bool MadeChange = false;
   for (Instruction &I : make_early_inc_range(BB)) {
     if (std::optional<PartStore> Part = matchPartStore(I, DL)) {
-      if (Parts.empty() || Part->isCompatibleWith(Parts[0])) {
-        Parts.push_back(std::move(*Part));
+      // A store that overwrites bytes of an earlier part ends the run, as the
+      // merged store may be placed after it. This has to be done here, in
+      // program order: mergePartStores sorts by address, so a later overlapping
+      // store would not stop it from combining earlier parts and placing the
+      // merged store after the overwrite.
+      if (Parts.empty() ||
+          (Part->isCompatibleWith(Parts[0]) && !HasOverlap(*Part))) {
+        AddPart(*Part);
         continue;
       }
 
       MadeChange |= mergePartStores(Parts, DL, TTI);
-      Parts.clear();
-      Parts.push_back(std::move(*Part));
+      ClearParts();
+      AddPart(*Part);
       continue;
     }
 
@@ -1844,7 +1928,7 @@ static bool foldConsecutiveStores(BasicBlock &BB, const DataLayout &DL,
          isModOrRefSet(BatchAA.getModRefInfo(
              &I, MemoryLocation::getBeforeOrAfter(Parts[0].PtrBase))))) {
       MadeChange |= mergePartStores(Parts, DL, TTI);
-      Parts.clear();
+      ClearParts();
       continue;
     }
   }
