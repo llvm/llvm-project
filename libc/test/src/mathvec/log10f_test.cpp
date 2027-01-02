@@ -43,6 +43,17 @@ TEST_F(LlvmLibcVecLog10fTest, SpecialNumbers) {
   EXPECT_SIMD_EQ(splat(0.0f), wrap_vector<Log10fOp>(1.0f));
 }
 
+TEST_F(LlvmLibcVecLog10fTest, MixedReduction) {
+  constexpr uint32_t INPUTS[] = {1,           0x007fffffU, 0x00800000U,
+                                 0x3f8070d8U, 0x0efeee7aU, 0x7f7fffffU};
+  for (uint32_t bits : INPUTS) {
+    float x = FPBits(bits).get_val();
+    EXPECT_SIMD_EQ(wrap_ref<Log10fOp>(x, 10.0f),
+                   wrap_vector<Log10fOp>(x, 10.0f));
+    EXPECT_SIMD_EQ(wrap_ref<Log10fOp>(x, -x), wrap_vector<Log10fOp>(x, -x));
+  }
+}
+
 TEST_F(LlvmLibcVecLog10fTest, TrickyInputs) {
   constexpr int N = 21;
   constexpr uint32_t INPUTS[N] = {
