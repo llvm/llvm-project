@@ -514,6 +514,11 @@ infrastructure are described first, followed by tool-specific sections.
   no longer suggest removing unused variables marked `[[maybe_unused]]`. It
   suggests a const reference instead.
 
+- Improved {doc}`performance-unnecessary-value-param
+  <clang-tidy/checks/performance/unnecessary-value-param>` check by no longer
+  suggesting a const reference when another instantiation of the same function
+  template modifies the parameter.
+
 - Improved {doc}`readability-braces-around-statements
   <clang-tidy/checks/readability/braces-around-statements>` check by fixing a
   crash when a line splice precedes whitespace after a statement.
