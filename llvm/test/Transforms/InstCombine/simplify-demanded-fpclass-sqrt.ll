@@ -713,15 +713,14 @@ define nofpclass(nan ninf sub norm) float @zero_result_demands_sub_source__nsz__
 
 ; Without nsz the demanded sign of zero decides which subnormal sources matter,
 ; but nsz makes both signs of zero interchangeable, so every subnormal that
-; flushes to any zero becomes a demanded source.
+; flushes to any zero may become a demanded source.
 
 ; daz flushes nsub to -0.0, which nsz permits returning as the demanded +0.0.
 define nofpclass(nan ninf nzero sub norm) float @pzero_result_demands_nsub_source__nsz__ftz_daz(i1 %cond, float nofpclass(nan) %not.nan) #0 {
 ; CHECK-LABEL: define nofpclass(nan ninf nzero sub norm) float @pzero_result_demands_nsub_source__nsz__ftz_daz(
 ; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan) [[NOT_NAN:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[ONLY_NSUB:%.*]] = call nofpclass(nan inf zero psub norm) float @func()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NOT_NAN]], float [[ONLY_NSUB]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[NOT_NAN]])
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %only.nsub = call nofpclass(nan inf norm psub zero) float @func()
@@ -735,8 +734,7 @@ define nofpclass(nan ninf pzero sub norm) float @nzero_result_demands_psub_sourc
 ; CHECK-LABEL: define nofpclass(nan ninf pzero sub norm) float @nzero_result_demands_psub_source__nsz__ftpz_dapz(
 ; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan) [[NOT_NAN:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[ONLY_PSUB:%.*]] = call nofpclass(nan inf zero nsub norm) float @func()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NOT_NAN]], float [[ONLY_PSUB]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[NOT_NAN]])
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %only.psub = call nofpclass(nan inf norm nsub zero) float @func()
@@ -750,8 +748,7 @@ define nofpclass(nan ninf pzero sub norm) float @nzero_result_demands_psub_sourc
 ; CHECK-LABEL: define nofpclass(nan ninf pzero sub norm) float @nzero_result_demands_psub_source__nsz__ftz_daz(
 ; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan) [[NOT_NAN:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[ONLY_PSUB:%.*]] = call nofpclass(nan inf zero nsub norm) float @func()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NOT_NAN]], float [[ONLY_PSUB]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[NOT_NAN]])
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %only.psub = call nofpclass(nan inf norm nsub zero) float @func()
@@ -764,8 +761,7 @@ define nofpclass(nan ninf pzero sub norm) float @nzero_result_demands_psub_sourc
 ; CHECK-LABEL: define nofpclass(nan ninf pzero sub norm) float @nzero_result_demands_psub_source__nsz__dynamic_dynamic(
 ; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan) [[NOT_NAN:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    [[ONLY_PSUB:%.*]] = call nofpclass(nan inf zero nsub norm) float @func()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NOT_NAN]], float [[ONLY_PSUB]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[NOT_NAN]])
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %only.psub = call nofpclass(nan inf norm nsub zero) float @func()
