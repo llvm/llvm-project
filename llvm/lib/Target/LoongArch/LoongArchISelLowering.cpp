@@ -7666,9 +7666,93 @@ static SDValue extractFromBSTRPICK(SDValue V, uint64_t Msb, uint64_t Lsb,
                      DAG.getConstant(Lsb, DL, IdxVT));
 }
 
+// Return true if N, which is (and (setcc X, 0, ne), 1), is better kept as
+// 1 + (setcc X, 0, eq), because it is added to a -1 that cancels the one.
+static bool isOneCancelledByUser(SDNode *N) {
+  auto HasMinusOne = [](SDValue V) {
+    if (ISD::isConstantSplatVectorAllOnes(V))
+      return true;
+    // Otherwise, V is still needed.
+    if (!V.hasOneUse())
+      return false;
+    // (not Y) is -1 - Y.
+    if ((V.getOpcode() == ISD::ADD &&
+         ISD::isConstantSplatVectorAllOnes(V.getOperand(1))) ||
+        isBitwiseNot(V))
+      return true;
+    // (sext (setcc A, B, ne)) is -1 - (sext (setcc A, B, eq)).
+    if (V.getOpcode() == ISD::SIGN_EXTEND)
+      V = V.getOperand(0);
+    return V.getOpcode() == ISD::SETCC &&
+           cast<CondCodeSDNode>(V.getOperand(2))->get() == ISD::SETNE;
+  };
+
+  // Look for it in (add N, Y) and (add (add N, Y), Z).
+  for (unsigned Depth = 0; Depth != 2 && N->hasOneUse(); ++Depth) {
+    SDNode *Add = *N->user_begin();
+    if (Add->getOpcode() != ISD::ADD)
+      return false;
+    if (HasMinusOne(Add->getOperand(Add->getOperand(0).getNode() == N ? 1 : 0)))
+      return true;
+    N = Add;
+  }
+  return false;
+}
+
+// Try to fold: (and (setcc X, 0, ne), 1) -> (umin X, 1).
+//
+// InstCombine canonicalizes umin(X, 1) to zext(X != 0). Recover the minimum, as
+// it is a single [X]VMINI.{B/H/W/D}U.
+static SDValue combineAndSetNeZeroIntoUMIN(SDNode *N, SelectionDAG &DAG) {
+  EVT VT = N->getValueType(0);
+  if (!VT.isVector())
+    return SDValue();
+
+  // The AND may still have an illegal type. Check the type it is split or
+  // widened to, as an add of the AND is reassociated before legalization.
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  EVT LegalVT = TLI.getLegalTypeToTransformTo(*DAG.getContext(), VT);
+  if (LegalVT.getScalarType() != VT.getScalarType() ||
+      !TLI.isOperationLegal(ISD::UMIN, LegalVT))
+    return SDValue();
+
+  // The splat found may be wider than an element, e.g. if the number of
+  // elements is not a power of two.
+  SDValue SetCC = N->getOperand(0);
+  SDValue One = N->getOperand(1);
+  unsigned EltBits = VT.getScalarSizeInBits();
+  APInt SplatVal;
+  if (SetCC.getOpcode() != ISD::SETCC ||
+      !isConstantSplatVector(One, SplatVal, EltBits) ||
+      SplatVal.getBitWidth() % EltBits != 0 ||
+      SplatVal != APInt::getSplat(SplatVal.getBitWidth(), APInt(EltBits, 1)))
+    return SDValue();
+
+  SDValue X = SetCC.getOperand(0);
+  if (X.getValueType() != VT ||
+      cast<CondCodeSDNode>(SetCC.getOperand(2))->get() != ISD::SETNE ||
+      !ISD::isConstantSplatVectorAllZeros(SetCC.getOperand(1)))
+    return SDValue();
+
+  // The setcc may not have been combined yet. Let (X % C) != 0 be folded to a
+  // comparison without the remainder first, which isn't done for minsize.
+  if ((X.getOpcode() == ISD::UREM || X.getOpcode() == ISD::SREM) &&
+      X.hasOneUse() && !DAG.getMachineFunction().getFunction().hasMinSize() &&
+      DAG.isConstantIntBuildVectorOrConstantInt(X.getOperand(1)))
+    return SDValue();
+
+  if (isOneCancelledByUser(N))
+    return SDValue();
+
+  return DAG.getNode(ISD::UMIN, SDLoc(N), VT, X, One);
+}
+
 static SDValue performANDCombine(SDNode *N, SelectionDAG &DAG,
                                  TargetLowering::DAGCombinerInfo &DCI,
                                  const LoongArchSubtarget &Subtarget) {
+  if (SDValue V = combineAndSetNeZeroIntoUMIN(N, DAG))
+    return V;
+
   if (DCI.isBeforeLegalizeOps())
     return SDValue();
 
@@ -11499,7 +11583,8 @@ evaluateVectorForInput(SDValue V, SDValue X, const ConstantRange &XRange,
   case ISD::XOR:
   case ISD::SHL:
   case ISD::SRL:
-  case ISD::SRA: {
+  case ISD::SRA:
+  case ISD::UMIN: {
     ConstantRange LHS = Evaluate(0);
     if (LHS.isFullSet())
       return Unknown;
@@ -11523,6 +11608,8 @@ evaluateVectorForInput(SDValue V, SDValue X, const ConstantRange &XRange,
       return LHS.lshr(RHS);
     case ISD::SRA:
       return LHS.ashr(RHS);
+    case ISD::UMIN:
+      return LHS.umin(RHS);
     default:
       return LHS.shl(RHS);
     }
