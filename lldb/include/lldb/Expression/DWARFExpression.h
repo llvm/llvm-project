@@ -92,7 +92,7 @@ public:
   bool Update_DW_OP_addr(const Delegate *dwarf_cu, lldb::addr_t file_addr);
 
   void UpdateValue(uint64_t const_value, lldb::offset_t const_value_byte_size,
-                   uint8_t addr_byte_size);
+                   uint8_t addr_byte_size, lldb::ByteOrder byte_order);
 
   bool ContainsThreadLocalStorage(const Delegate *dwarf_cu) const;
 

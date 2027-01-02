@@ -4130,7 +4130,8 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
     if (byte_size) {
       DWARFExpression *location = location_list.GetMutableExpressionAtAddress();
       location->UpdateValue(const_value_form.Unsigned(), *byte_size,
-                            die.GetCU()->GetAddressByteSize());
+                            die.GetCU()->GetAddressByteSize(),
+                            die.GetCU()->GetByteOrder());
     }
   }
 
