@@ -14,6 +14,7 @@
 #ifndef LLVM_IR_STRUCTURALHASH_H
 #define LLVM_IR_STRUCTURALHASH_H
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/StableHashing.h"
 #include "llvm/IR/Instruction.h"
@@ -24,14 +25,22 @@ namespace llvm {
 
 class Function;
 class Module;
+class Type;
+
+struct StructuralHashCache {
+  DenseMap<Type *, stable_hash> TypeCache;
+};
 
 /// Returns a hash of the function \p F.
 /// \param F The function to hash.
 /// \param DetailedHash Whether or not to encode additional information in the
 /// hash. The additional information added into the hash when this flag is set
 /// to true includes instruction and operand type information.
+/// \param Cache Optional cache for reuse across calls.
+// TODO: Use camelCase
 LLVM_ABI stable_hash StructuralHash(const Function &F,
-                                    bool DetailedHash = false);
+                                    bool DetailedHash = false,
+                                    StructuralHashCache *Cache = nullptr);
 
 /// Returns a hash of the global variable \p G.
 /// \param SourceQualifyLocalGlobals Whether to combine the hash of a global
@@ -40,14 +49,18 @@ LLVM_ABI stable_hash StructuralHash(const Function &F,
 /// different storage; qualifying with the source lets clients that compare
 /// hashes across modules tell them apart. Globals hashed by content are not
 /// affected.
+/// \param Cache Optional cache for reuse across calls.
 LLVM_ABI stable_hash StructuralHash(const GlobalVariable &G,
-                                    bool SourceQualifyLocalGlobals = false);
+                                    bool SourceQualifyLocalGlobals = false,
+                                    StructuralHashCache *Cache = nullptr);
 
 /// Returns a hash of the module \p M by hashing all functions and global
 /// variables contained within. \param M The module to hash. \param DetailedHash
 /// Whether or not to encode additional information in the function hashes that
 /// composed the module hash.
-LLVM_ABI stable_hash StructuralHash(const Module &M, bool DetailedHash = false);
+/// \param Cache Optional cache for reuse across calls.
+LLVM_ABI stable_hash StructuralHash(const Module &M, bool DetailedHash = false,
+                                    StructuralHashCache *Cache = nullptr);
 
 /// The pair of an instruction index and a operand index.
 using IndexPair = std::pair<unsigned, unsigned>;
@@ -90,10 +103,12 @@ struct FunctionHashInfo {
 /// and returns true if the operand should be ignored in the hash computation.
 /// \param SourceQualifyLocalGlobals Whether to qualify the hashes of globals
 /// with local linkage with their module's source file name.
+/// \param Cache Optional cache for reuse across calls.
 /// \return A FunctionHashInfo structure
 LLVM_ABI FunctionHashInfo
 StructuralHashWithDifferences(const Function &F, IgnoreOperandFunc IgnoreOp,
-                              bool SourceQualifyLocalGlobals = false);
+                              bool SourceQualifyLocalGlobals = false,
+                              StructuralHashCache *Cache = nullptr);
 
 } // end namespace llvm
 

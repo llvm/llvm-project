@@ -28,6 +28,7 @@
 #include "llvm/CGData/StableFunctionMap.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/StructuralHash.h"
 #include "llvm/Pass.h"
 
 enum class HashFunctionMode {
@@ -51,8 +52,11 @@ class GlobalMergeFunc {
   HashFunctionMode MergerMode = HashFunctionMode::Local;
 
   std::unique_ptr<StableFunctionMap> LocalFunctionMap;
+  StructuralHashCache HashCache;
 
   const ModuleSummaryIndex *Index;
+
+  FunctionHashInfo hashFunction(const Function &F);
 
 public:
   /// The suffix used to identify the merged function that parameterizes
