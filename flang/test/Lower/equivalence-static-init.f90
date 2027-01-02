@@ -22,9 +22,6 @@ subroutine test_eqv_init
 end subroutine
 
 ! CHECK-LABEL: fir.global internal @_QFtest_eqv_initEi <{alignment = 64 : i64}> : !fir.array<3xi32> {
-    ! CHECK: %[[VAL_1:.*]] = fir.undefined !fir.array<3xi32>
-    ! CHECK: %[[VAL_2:.*]] = fir.insert_value %0, %c7{{.*}}, [0 : index] : (!fir.array<3xi32>, i32) -> !fir.array<3xi32>
-    ! CHECK: %[[VAL_3:.*]] = fir.insert_value %1, %c0{{.*}}, [1 : index] : (!fir.array<3xi32>, i32) -> !fir.array<3xi32>
-    ! CHECK: %[[VAL_4:.*]] = fir.insert_value %2, %c5{{.*}}, [2 : index] : (!fir.array<3xi32>, i32) -> !fir.array<3xi32>
+    ! CHECK: %[[VAL_4:.*]] = fir.dense_const_array dense<[7, 0, 5]> : tensor<3xi32> : <3xi32>
     ! CHECK: fir.has_value %[[VAL_4]] : !fir.array<3xi32>
 ! CHECK: }

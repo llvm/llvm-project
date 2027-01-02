@@ -7364,6 +7364,36 @@ fir::DoConcurrentLoopOp::getLoopInductionVars() {
 }
 
 //===----------------------------------------------------------------------===//
+// DenseConstArrayOp
+//===----------------------------------------------------------------------===//
+
+llvm::LogicalResult fir::DenseConstArrayOp::verify() {
+  if (!mlir::isa<mlir::DenseElementsAttr>(getValue()))
+    return emitOpError("value attribute must be a DenseElementsAttr");
+
+  fir::SequenceType seqTy = getResult().getType();
+  if (seqTy.hasDynamicExtents())
+    return emitOpError("result type must have constant extents");
+
+  auto tensorTy = mlir::dyn_cast<mlir::RankedTensorType>(getValue().getType());
+  if (!tensorTy)
+    return emitOpError("value attribute must have a ranked tensor type");
+
+  if (tensorTy.getElementType() != seqTy.getElementType())
+    return emitOpError("value element type ")
+           << tensorTy.getElementType()
+           << " does not match result element type " << seqTy.getElementType();
+
+  llvm::SmallVector<int64_t> expectedShape(seqTy.getShape());
+  std::reverse(expectedShape.begin(), expectedShape.end());
+  if (tensorTy.getShape() != llvm::ArrayRef<int64_t>(expectedShape))
+    return emitOpError(
+        "value shape does not match reversed result array shape");
+
+  return mlir::success();
+}
+
+//===----------------------------------------------------------------------===//
 // FIROpsDialect
 //===----------------------------------------------------------------------===//
 

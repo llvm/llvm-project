@@ -53,9 +53,7 @@ end subroutine
 ! CHECK: fir.has_value %[[S]]
 
 ! CHECK-LABEL: fir.global @_QMmEv {{.*}} : !fir.array<2x!fir.type<_QMmTu{a:!fir.array<3xi32>}>> {
-! CHECK: %[[A0:.*]] = fir.undefined !fir.array<3xi32>
-! CHECK: %[[SEVEN:.*]] = arith.constant 7 : i32
-! CHECK: %[[A:.*]] = fir.insert_on_range %[[A0]], %[[SEVEN]] from (0) to (2)
+! CHECK: %[[A:.*]] = fir.dense_const_array dense<7> : tensor<3xi32> : <3xi32>
 ! CHECK: %[[U:.*]] = fir.insert_value %{{.*}}, %[[A]], ["a", !fir.type<_QMmTu{a:!fir.array<3xi32>}>]
 ! CHECK: %[[V:.*]] = fir.insert_on_range %{{.*}}, %[[U]] from (0) to (1)
 ! CHECK: fir.has_value %[[V]]

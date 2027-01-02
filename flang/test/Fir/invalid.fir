@@ -1416,3 +1416,27 @@ func.func @box_set_addr_not_a_box(%p : !fir.ptr<i64>, %r : !fir.ref<i64>) {
   fir.box_set_addr %p to %r : !fir.ptr<i64>, !fir.ref<i64>
   return
 }
+
+// -----
+
+func.func @dense_const_array_dynamic() -> !fir.array<?xi32> {
+  // expected-error@+1 {{'fir.dense_const_array' op result type must have constant extents}}
+  %0 = fir.dense_const_array dense<[1, 2, 3]> : tensor<3xi32> : <?xi32>
+  return %0 : !fir.array<?xi32>
+}
+
+// -----
+
+func.func @dense_const_array_bad_elem_type() -> !fir.array<3xi32> {
+  // expected-error@+1 {{'fir.dense_const_array' op value element type 'f32' does not match result element type 'i32'}}
+  %0 = fir.dense_const_array dense<[1.0, 2.0, 3.0]> : tensor<3xf32> : <3xi32>
+  return %0 : !fir.array<3xi32>
+}
+
+// -----
+
+func.func @dense_const_array_bad_shape() -> !fir.array<2x3xi32> {
+  // expected-error@+1 {{'fir.dense_const_array' op value shape does not match reversed result array shape}}
+  %0 = fir.dense_const_array dense<[[1, 2, 3], [4, 5, 6]]> : tensor<2x3xi32> : <2x3xi32>
+  return %0 : !fir.array<2x3xi32>
+}

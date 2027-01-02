@@ -643,6 +643,25 @@ def fir_ZeroOp : fir_OneResultOp<"zero_bits", [Pure]> {
   let assemblyFormat = "type($intype) attr-dict";
 }
 
+def fir_DenseConstArrayOp : fir_Op<"dense_const_array", [Pure]> {
+  let summary = "create a dense array constant";
+  let description = [{
+    Constructs an ssa-value of `!fir.array` type from a dense elements
+    attribute. The attribute's tensor shape is the reverse of the `!fir.array`
+    shape (row-major vs. Fortran column-major).
+
+    ```
+      %a = fir.dense_const_array dense<[1, 2, 3]> : tensor<3xi32> : <3xi32>
+    ```
+  }];
+
+  let arguments = (ins ElementsAttr:$value);
+  let results = (outs fir_SequenceType:$result);
+
+  let assemblyFormat = "$value attr-dict `:` type($result)";
+  let hasVerifier = 1;
+}
+
 def fir_FakeUseOp : fir_Op<"fake_use", []> {
   let summary = "fake use of values to extend their lifetime";
   let description = [{

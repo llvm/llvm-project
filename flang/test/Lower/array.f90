@@ -2,32 +2,8 @@
 
 ! CHECK-LABEL: fir.global @block_
 ! CHECK: %[[VAL_4:.*]] = fir.zero_bits tuple<!fir.array<5x5xf32>>
-! CHECK: %[[VAL_5:.*]] = fir.undefined !fir.array<5x5xf32>
-! CHECK: %[[C1:.*]] = arith.constant 1.000000e+00 : f32
-! CHECK: %[[VAL_6:.*]] = fir.insert_on_range %[[VAL_5]], %[[C1]] from (0, 0) to (1, 0) : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C0:.*]] = arith.constant 0.000000e+00 : f32
-! CHECK: %[[VAL_7:.*]] = fir.insert_on_range %[[VAL_6]], %[[C0]] from (2, 0) to (4, 0) : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C1_2:.*]] = arith.constant 1.000000e+00 : f32
-! CHECK: %[[VAL_8:.*]] = fir.insert_on_range %[[VAL_7]], %[[C1_2]] from (0, 1) to (1, 1) : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C0_2:.*]] = arith.constant 0.000000e+00 : f32
-! CHECK: %[[VAL_9:.*]] = fir.insert_value %[[VAL_8]], %[[C0_2]], [2 : index, 1 : index] : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C24:.*]] = arith.constant 2.400000e+00 : f32
-! CHECK: %[[VAL_10:.*]] = fir.insert_value %[[VAL_9]], %[[C24]], [3 : index, 1 : index] : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C0_3:.*]] = arith.constant 0.000000e+00 : f32
-! CHECK: %[[VAL_11:.*]] = fir.insert_value %[[VAL_10]], %[[C0_3]], [4 : index, 1 : index] : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C1_3:.*]] = arith.constant 1.000000e+00 : f32
-! CHECK: %[[VAL_12:.*]] = fir.insert_on_range %[[VAL_11]], %[[C1_3]] from (0, 2) to (1, 2) : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C0_4:.*]] = arith.constant 0.000000e+00 : f32
-! CHECK: %[[VAL_13:.*]] = fir.insert_value %[[VAL_12]], %[[C0_4]], [2 : index, 2 : index] : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C24_2:.*]] = arith.constant 2.400000e+00 : f32
-! CHECK: %[[VAL_14:.*]] = fir.insert_value %[[VAL_13]], %[[C24_2]], [3 : index, 2 : index] : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C0_5:.*]] = arith.constant 0.000000e+00 : f32
-! CHECK: %[[VAL_15:.*]] = fir.insert_on_range %[[VAL_14]], %[[C0_5]] from (4, 2) to (2, 3) : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C24_3:.*]] = arith.constant 2.400000e+00 : f32
-! CHECK: %[[VAL_16:.*]] = fir.insert_value %[[VAL_15]], %[[C24_3]], [3 : index, 3 : index] : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[C0_6:.*]] = arith.constant 0.000000e+00 : f32
-! CHECK: %[[VAL_17:.*]] = fir.insert_on_range %[[VAL_16]], %[[C0_6]] from (4, 3) to (4, 4) : (!fir.array<5x5xf32>, f32) -> !fir.array<5x5xf32>
-! CHECK: %[[VAL_18:.*]] = fir.insert_value %[[VAL_4]], %[[VAL_17]], [0 : index] : (tuple<!fir.array<5x5xf32>>, !fir.array<5x5xf32>) -> tuple<!fir.array<5x5xf32>>
+! CHECK: %[[VAL_16:.*]] = fir.dense_const_array dense<{{\[\[}}1.000000e+00, 1.000000e+00, 0.000000e+00, 0.000000e+00, 0.000000e+00], [1.000000e+00, 1.000000e+00, 0.000000e+00, 2.400000e+00, 0.000000e+00], [1.000000e+00, 1.000000e+00, 0.000000e+00, 2.400000e+00, 0.000000e+00], [0.000000e+00, 0.000000e+00, 0.000000e+00, 2.400000e+00, 0.000000e+00], [0.000000e+00, 0.000000e+00, 0.000000e+00, 0.000000e+00, 0.000000e+00]]> : tensor<5x5xf32> : <5x5xf32>
+! CHECK: %[[VAL_18:.*]] = fir.insert_value %[[VAL_4]], %[[VAL_16]], [0 : index] : (tuple<!fir.array<5x5xf32>>, !fir.array<5x5xf32>) -> tuple<!fir.array<5x5xf32>>
 ! CHECK: fir.has_value %[[VAL_18]] : tuple<!fir.array<5x5xf32>>
 
 subroutine s(i,j,k,ii,jj,kk,a1,a2,a3,a4,a5,a6,a7)
