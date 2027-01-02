@@ -189,14 +189,18 @@ def LLVM_PowIOp : LLVM_OneResultIntrOp<"powi", [], [0,1],
 }
 def LLVM_RintOp : LLVM_UnaryIntrOpF<"rint">;
 def LLVM_NearbyintOp : LLVM_UnaryIntrOpF<"nearbyint">;
-class LLVM_IntRoundIntrOpBase<string func, Type element = LLVM_AnyFloat> :
-        LLVM_OneResultIntrOp<func, [0], [0], [Pure]> {
+class LLVM_IntRoundIntrOpBase<string func, Type element = LLVM_AnyFloat,
+                              Type resultType = AnySignlessInteger> :
+        LLVM_OneResultIntrOp<func, [0], [0],
+                             [Pure, SameOperandsAndResultShape]> {
   let arguments = (ins element:$val);
+  let results = (outs resultType:$res);
   let assemblyFormat = "`(` operands `)` attr-dict `:` "
       "functional-type(operands, results)";
 }
 class LLVM_ScalarOrVectorIntRoundIntrOpBase<string func> :
-  LLVM_IntRoundIntrOpBase<func, LLVM_ScalarOrVectorOf<LLVM_AnyFloat>>;
+  LLVM_IntRoundIntrOpBase<func, LLVM_ScalarOrVectorOf<LLVM_AnyFloat>,
+                          LLVM_ScalarOrVectorOf<AnySignlessInteger>>;
 def LLVM_LroundOp : LLVM_ScalarOrVectorIntRoundIntrOpBase<"lround">;
 def LLVM_LlroundOp : LLVM_IntRoundIntrOpBase<"llround">;
 def LLVM_LrintOp : LLVM_ScalarOrVectorIntRoundIntrOpBase<"lrint">;

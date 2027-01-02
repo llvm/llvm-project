@@ -3198,3 +3198,51 @@ module {
   // expected-error@below {{integer module flag value for key '"index"' must have a signless integer type}}
   llvm.module_flags [#llvm.mlir.module_flag<error, "index", 4 : index>]
 }
+
+// -----
+
+llvm.func @lround_float_result(%arg0: f32) -> f32 {
+  // expected-error@below {{op result #0 must be signless integer or LLVM dialect-compatible vector of signless integer, but got 'f32'}}
+  %0 = "llvm.intr.lround"(%arg0) : (f32) -> f32
+  llvm.return %0 : f32
+}
+
+// -----
+
+llvm.func @llround_float_result(%arg0: f32) -> f32 {
+  // expected-error@below {{op result #0 must be signless integer, but got 'f32'}}
+  %0 = "llvm.intr.llround"(%arg0) : (f32) -> f32
+  llvm.return %0 : f32
+}
+
+// -----
+
+llvm.func @lrint_float_result(%arg0: vector<2xf32>) -> vector<2xf32> {
+  // expected-error@below {{op result #0 must be signless integer or LLVM dialect-compatible vector of signless integer, but got 'vector<2xf32>'}}
+  %0 = "llvm.intr.lrint"(%arg0) : (vector<2xf32>) -> vector<2xf32>
+  llvm.return %0 : vector<2xf32>
+}
+
+// -----
+
+llvm.func @llrint_float_result(%arg0: f64) -> f64 {
+  // expected-error@below {{op result #0 must be signless integer or LLVM dialect-compatible vector of signless integer, but got 'f64'}}
+  %0 = "llvm.intr.llrint"(%arg0) : (f64) -> f64
+  llvm.return %0 : f64
+}
+
+// -----
+
+llvm.func @lrint_shape_mismatch(%arg0: vector<2xf32>) -> i32 {
+  // expected-error@below {{op requires the same shape for all operands and results}}
+  %0 = "llvm.intr.lrint"(%arg0) : (vector<2xf32>) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+llvm.func @lround_shape_mismatch(%arg0: vector<2xf32>) -> vector<4xi32> {
+  // expected-error@below {{op requires the same shape for all operands and results}}
+  %0 = "llvm.intr.lround"(%arg0) : (vector<2xf32>) -> vector<4xi32>
+  llvm.return %0 : vector<4xi32>
+}
