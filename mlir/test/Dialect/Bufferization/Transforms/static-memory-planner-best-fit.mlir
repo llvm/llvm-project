@@ -116,3 +116,36 @@ func.func @best_fit_alignment() {
   memref.dealloc %e : memref<64xi8>
   return
 }
+
+// -----
+
+// Test 5: Allocs nested in scf.if ops are planned too. %b is allocated while %a
+// is still live, so they get different offsets. %d is allocated after both are
+// freed, so it reuses offset 0. The arena is created before the outer scf.if,
+// so that all three can use it.
+// CHECK-LABEL: func @scf_if_nested_allocs
+func.func @scf_if_nested_allocs(%c1: i1, %c2: i1) {
+  // CHECK-NEXT: %[[ARENA:.*]] = memref.alloc() alignment = 1 : memref<6144xi8>
+  // CHECK-NEXT: scf.if
+  // CHECK-NEXT: %[[A:.*]] = arith.constant 0 : index
+  // CHECK-NEXT: %{{.*}} = memref.view %[[ARENA]][%[[A]]][] : memref<6144xi8> to memref<1024xf32>
+  // CHECK-NEXT: scf.if
+  // CHECK-NEXT: %[[B:.*]] = arith.constant 4096 : index
+  // CHECK-NEXT: %{{.*}} = memref.view %[[ARENA]][%[[B]]][] : memref<6144xi8> to memref<512xf32>
+  // CHECK-NEXT: }
+  // CHECK-NEXT: }
+  // CHECK-NEXT: %[[D:.*]] = arith.constant 0 : index
+  // CHECK-NEXT: %{{.*}} = memref.view %[[ARENA]][%[[D]]][] : memref<6144xi8> to memref<1024xf32>
+  // CHECK-NEXT: return
+  scf.if %c1 {
+    %a = memref.alloc() : memref<1024xf32>
+    scf.if %c2 {
+      %b = memref.alloc() : memref<512xf32>
+      memref.dealloc %b : memref<512xf32>
+    }
+    memref.dealloc %a : memref<1024xf32>
+  }
+  %d = memref.alloc() : memref<1024xf32>
+  memref.dealloc %d : memref<1024xf32>
+  return
+}
