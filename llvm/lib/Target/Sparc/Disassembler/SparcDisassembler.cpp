@@ -116,7 +116,11 @@ static constexpr unsigned ASRRegDecoderTable[] = {
 static constexpr unsigned PRRegDecoderTable[] = {
     SP::TPC,     SP::TNPC,       SP::TSTATE,   SP::TT,       SP::TICK,
     SP::TBA,     SP::PSTATE,     SP::TL,       SP::PIL,      SP::CWP,
-    SP::CANSAVE, SP::CANRESTORE, SP::CLEANWIN, SP::OTHERWIN, SP::WSTATE};
+    SP::CANSAVE, SP::CANRESTORE, SP::CLEANWIN, SP::OTHERWIN, SP::WSTATE,
+    0,           SP::GL,         0,            0,            0,
+    0,           0,              0,            SP::PMCDPER,  0,
+    0,           0,              0,            0,            0,
+    0,           SP::VER};
 
 static constexpr uint16_t IntPairDecoderTable[] = {
   SP::G0_G1, SP::G2_G3, SP::G4_G5, SP::G6_G7,
@@ -180,6 +184,24 @@ static DecodeStatus DecodeDFPRegsRegisterClass(MCInst &Inst, unsigned RegNo,
   return MCDisassembler::Success;
 }
 
+// A double register that is a multiple of 8, as used by the ON instructions.
+// For rd the instruction keeps the function in the bits that are always 0.
+static DecodeStatus
+DecodeDFPRegsMul8RegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Address,
+                               const MCDisassembler *Decoder) {
+  if (RegNo & 0x6)
+    return MCDisassembler::Fail;
+  return DecodeDFPRegsRegisterClass(Inst, RegNo, Address, Decoder);
+}
+
+// The rs2 operand of the fpcmp*shl instructions. Only bits 3-1 of the register
+// number are encoded, bits 4 and 0 hold the 2-bit immediate.
+static DecodeStatus
+DecodeDFPRegsHigh8RegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Address,
+                                const MCDisassembler *Decoder) {
+  return DecodeDFPRegsRegisterClass(Inst, RegNo | 0x11, Address, Decoder);
+}
+
 static DecodeStatus DecodeQFPRegsRegisterClass(MCInst &Inst, unsigned RegNo,
                                                uint64_t Address,
                                                const MCDisassembler *Decoder) {
@@ -227,7 +249,7 @@ static DecodeStatus DecodeASRRegsRegisterClass(MCInst &Inst, unsigned RegNo,
 static DecodeStatus DecodePRRegsRegisterClass(MCInst &Inst, unsigned RegNo,
                                               uint64_t Address,
                                               const MCDisassembler *Decoder) {
-  if (RegNo >= std::size(PRRegDecoderTable))
+  if (RegNo >= std::size(PRRegDecoderTable) || !PRRegDecoderTable[RegNo])
     return MCDisassembler::Fail;
   Inst.addOperand(MCOperand::createReg(PRRegDecoderTable[RegNo]));
   return MCDisassembler::Success;
