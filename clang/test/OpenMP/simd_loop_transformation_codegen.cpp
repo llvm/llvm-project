@@ -23,6 +23,7 @@ void tile_in_simd(int n) {
 
 // CHECK: [[AG]] = distinct !{}
 // CHECK: [[SIMD_LOOP]] = distinct !{[[SIMD_LOOP]], [[PA:![0-9]+]],
-// CHECK-SAME: [[VE:![0-9]+]]}
+// CHECK-SAME: [[VE:![0-9]+]], [[FPU:![0-9]+]]}
 // CHECK: [[PA]] = !{!"llvm.loop.parallel_accesses", [[AG]]}
 // CHECK: [[VE]] = !{!"llvm.loop.vectorize.enable"}
+// CHECK: [[FPU]] = !{!"llvm.loop.vectorize.fp_unsafe.enable"}

@@ -206,17 +206,11 @@ void LoopVectorizeHints::emitRemarkWithHints() const {
 }
 
 bool LoopVectorizeHints::allowReordering() const {
-  // An explicit fp_unsafe hint takes precedence over the vectorize.enable
-  // default.
-  if (FPUnsafe != FK_Undefined)
-    return FPUnsafe == FK_Enabled;
-
-  // Allow the vectorizer to change the order of operations if enabling
-  // loop hints are provided
-  ElementCount EC = getWidth();
+  // Reordering floating-point operations changes the computed result, so the
+  // loop has to ask for it. Clang emits the hint for the loop pragmas, so
+  // #pragma clang loop vectorize(enable) and #pragma omp simd still allow it.
   return Opts.hints_allow_reordering &&
-         (getForce() == LoopVectorizeHints::FK_Enabled ||
-          EC.getKnownMinValue() > 1);
+         (Opts.force_fp_unsafe || FPUnsafe == FK_Enabled);
 }
 
 void LoopVectorizeHints::getHintsFromMetadata() {

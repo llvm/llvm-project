@@ -1405,11 +1405,11 @@ for.cond.cleanup:
   ret void
 }
 
-!0 = distinct !{!0, !5, !9, !11}
-!1 = distinct !{!1, !5, !10, !11}
-!2 = distinct !{!2, !6, !9, !11}
-!3 = distinct !{!3, !7, !9, !11, !12}
-!4 = distinct !{!4, !8, !10, !11}
+!0 = distinct !{!0, !5, !9, !11, !14}
+!1 = distinct !{!1, !5, !10, !11, !14}
+!2 = distinct !{!2, !6, !9, !11, !14}
+!3 = distinct !{!3, !7, !9, !11, !12, !14}
+!4 = distinct !{!4, !8, !10, !11, !14}
 !5 = !{!"llvm.loop.vectorize.width", i32 8}
 !6 = !{!"llvm.loop.vectorize.width", i32 4}
 !7 = !{!"llvm.loop.vectorize.width", i32 2}
@@ -1418,4 +1418,5 @@ for.cond.cleanup:
 !10 = !{!"llvm.loop.interleave.count", i32 4}
 !11 = !{!"llvm.loop.vectorize.enable"}
 !12 = !{!"llvm.loop.vectorize.predicate.enable"}
-!13 = distinct !{!13, !6, !9, !11}
+!14 = !{!"llvm.loop.vectorize.fp_unsafe.enable"}
+!13 = distinct !{!13, !6, !9, !11, !14}
