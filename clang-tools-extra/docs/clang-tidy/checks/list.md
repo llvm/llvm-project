@@ -184,6 +184,7 @@ readability/*
 | {doc}`bugprone-unhandled-self-assignment <bugprone/unhandled-self-assignment>` |  |
 | {doc}`bugprone-unintended-char-ostream-output <bugprone/unintended-char-ostream-output>` | Yes |
 | {doc}`bugprone-unique-ptr-array-mismatch <bugprone/unique-ptr-array-mismatch>` | Yes |
+| {doc}`bugprone-unique-ptr-non-virtual-destructor <bugprone/unique-ptr-non-virtual-destructor>` |  |
 | {doc}`bugprone-unsafe-format-string <bugprone/unsafe-format-string>` |  |
 | {doc}`bugprone-unsafe-functions <bugprone/unsafe-functions>` |  |
 | {doc}`bugprone-unsafe-to-allow-exceptions <bugprone/unsafe-to-allow-exceptions>` |  |
