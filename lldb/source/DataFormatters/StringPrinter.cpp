@@ -18,6 +18,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/ConvertUTF.h"
 
+#include <algorithm>
 #include <cctype>
 #include <locale>
 #include <memory>
@@ -268,6 +269,18 @@ static bool DumpEncodedBufferToStream(
     stream.PutChar(dump_options.GetQuote());
   auto data(dump_options.GetData());
   auto source_size(dump_options.GetSourceSize());
+  if (sizeof(SourceDataType) > 1 &&
+      data.GetByteOrder() != endian::InlHostByteOrder()) {
+    // The code below reads the characters in host byte order.
+    auto buffer_sp = std::make_shared<DataBufferHeap>(data.GetDataStart(),
+                                                      data.GetByteSize());
+    llvm::MutableArrayRef<uint8_t> bytes = buffer_sp->GetData();
+    for (; bytes.size() >= sizeof(SourceDataType);
+         bytes = bytes.drop_front(sizeof(SourceDataType)))
+      std::reverse(bytes.begin(), bytes.begin() + sizeof(SourceDataType));
+    data = DataExtractor(buffer_sp, endian::InlHostByteOrder(),
+                         data.GetAddressByteSize());
+  }
   if (data.GetByteSize() && data.GetDataStart() && data.GetDataEnd()) {
     const int bufferSPSize = data.GetByteSize();
     if (dump_options.GetSourceSize() == 0) {
