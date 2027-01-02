@@ -14,7 +14,6 @@ from lldbsuite.test.lldbarm64e import Arm64eTestBase
 
 class TestPtrAuthAuthTraps(Arm64eTestBase):
     NO_DEBUG_INFO_TESTCASE = True
-    SHARED_BUILD_TESTCASE = False
 
     def test_static_function_pointer(self):
         self.build()
