@@ -584,6 +584,8 @@ defm : OptionalBoolField<"switch-range-to-icmp",
   "Convert switches into an integer range comparison">;
 defm : OptionalBoolField<"switch-to-lookup",
   "Convert switches to lookup tables">;
+defm : OptionalValueField<"switch-to-select-inst-threshold", "unsigned",
+  "Maximum number of instructions for folding arms of a switch into selects (0: no threshold)">;
 
 // Sink.cpp
 defm : ValueField<"sink-max-uses-to-scan", "unsigned", "32",
