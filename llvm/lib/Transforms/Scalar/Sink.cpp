@@ -60,6 +60,10 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
     return false;
 
   if (auto *Call = dyn_cast<CallBase>(Inst)) {
+    // A presplit coroutine can resume on another thread, as in LICM.
+    if (Inst->getFunction()->isPresplitCoroutine())
+      return false;
+
     // Convergent operations cannot be made control-dependent on additional
     // values.
     if (Call->isConvergent())
