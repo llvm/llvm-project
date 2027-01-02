@@ -1387,9 +1387,11 @@ def Vector_TransferReadOp :
 
     When wrapped in `vector.mask`, only the lanes enabled by the mask access
     the MemRef/Tensor. The lanes disabled by the mask take the value of the
-    pass-thru, if provided, and `padding` otherwise. An enabled lane that
-    accesses the MemRef/Tensor out-of-bounds is undefined behavior, unless
-    `in_bounds` is false for that dimension.
+    pass-thru, if provided, and `padding` otherwise. Like the mask, the
+    pass-thru matches how elements are read from the MemRef/Tensor, *before* any
+    permutation or broadcasting. An enabled lane that accesses the MemRef/Tensor
+    out-of-bounds is undefined behavior, unless `in_bounds` is false for that
+    dimension.
 
     For every vector dimension, the boolean array attribute `in_bounds`
     specifies if the transfer is guaranteed to be within the source bounds. If
@@ -2848,6 +2850,7 @@ def Vector_MaskOp : Vector_Op<"mask", [
     masked execution of the nested operation, if any. The masked-off lanes in
     the result vector are taken from the corresponding lanes of the pass-thru
     argument, if provided, or as specified by the masked operation, otherwise.
+    The pass-thru has the shape of the mask and the element type of the result.
     At this point, 0-D vectors are not supported by `vector.mask`. They may be
     supported in the future.
 

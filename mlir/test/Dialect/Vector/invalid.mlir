@@ -2141,6 +2141,27 @@ func.func @vector_mask_passthru_type_mismatch(%t0: tensor<?xf32>, %idx: index, %
 
 // -----
 
+// The custom syntax infers the passthru type, so use the generic one.
+func.func @vector_mask_empty_passthru_shape_mismatch(%val: vector<2x3xf32>, %m0: vector<3x2xi1>, %pt0: vector<2x3xf32>) -> vector<2x3xf32> {
+  // expected-error@+1 {{'vector.mask' op expects passthru to have the shape of the mask and the element type of the result}}
+  %0 = "vector.mask"(%m0, %pt0) ({
+    "vector.yield"(%val) : (vector<2x3xf32>) -> ()
+  }) : (vector<3x2xi1>, vector<2x3xf32>) -> vector<2x3xf32>
+  return %0 : vector<2x3xf32>
+}
+
+// -----
+
+func.func @vector_mask_empty_passthru_no_result(%m0: vector<8xi1>, %pt0: vector<8xf32>) {
+  // expected-error@+1 {{'vector.mask' op expects result when passthru argument is provided}}
+  "vector.mask"(%m0, %pt0) ({
+    "vector.yield"() : () -> ()
+  }) : (vector<8xi1>, vector<8xf32>) -> ()
+  return
+}
+
+// -----
+
 func.func @vector_mask_passthru_no_return(%val: vector<16xf32>, %t0: tensor<?xf32>, %idx: index, %m0: vector<16xi1>, %pt0: vector<16xf32>) {
   // expected-error@+1 {{'vector.mask' op expects result type to match maskable operation result type}}
   vector.mask %m0, %pt0 { vector.transfer_write %val, %t0[%idx] : vector<16xf32>, tensor<?xf32> } : vector<16xi1> -> vector<16xf32>

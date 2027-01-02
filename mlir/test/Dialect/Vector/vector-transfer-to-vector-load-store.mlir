@@ -90,12 +90,12 @@ func.func @masked_transfer_read_w_broadcast_to_maskedload(%mem : memref<8x8xf32>
   return %res : vector<4xf32>
 }
 
-// TODO: The passthru has the broadcasted type, vector.maskedload the
-// unbroadcasted one.
+// TODO: Support the passthru, it has the unbroadcasted type, like
+// vector.maskedload.
 // CHECK-LABEL:   func @negative_masked_transfer_read_broadcast_passthru(
 //   CHECK-NOT:      vector.maskedload
 //       CHECK:      vector.mask %{{.*}}, %{{.*}} { vector.transfer_read
-func.func @negative_masked_transfer_read_broadcast_passthru(%mem : memref<8x8xf32>, %idx : index, %mask : vector<1xi1>, %pt : vector<4xf32>) -> vector<4xf32> {
+func.func @negative_masked_transfer_read_broadcast_passthru(%mem : memref<8x8xf32>, %idx : index, %mask : vector<1xi1>, %pt : vector<1xf32>) -> vector<4xf32> {
   %pad = arith.constant 0.0 : f32
   %res = vector.mask %mask, %pt { vector.transfer_read %mem[%idx, %idx], %pad {permutation_map = affine_map<(d0, d1) -> (0)>} : memref<8x8xf32>, vector<4xf32> } : vector<1xi1> -> vector<4xf32>
   return %res : vector<4xf32>

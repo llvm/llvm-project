@@ -425,20 +425,18 @@ func.func @xfer_read_minor_identity_transposed_masked_scalable(
   return %res : vector<8x[4]x2xf32>
 }
 
-// The permutation is a rotation rather than a swap, so the passthru transpose
-// is not its own inverse.
+// The passthru has the shape of the mask, so it is not transposed.
 // CHECK-LABEL: func @xfer_read_minor_identity_transposed_masked_with_passthru(
 //  CHECK-SAME:   %[[DEST:.*]]: tensor<?x?x?xf32>,
 //  CHECK-SAME:   %[[MASK:.*]]: vector<3x4x2xi1>,
-//  CHECK-SAME:   %[[PASSTHRU:.*]]: vector<2x3x4xf32>,
+//  CHECK-SAME:   %[[PASSTHRU:.*]]: vector<3x4x2xf32>,
 //  CHECK-SAME:   %[[IDX:.*]]: index
-//       CHECK:   %[[PT:.*]] = vector.transpose %[[PASSTHRU]], [1, 2, 0] : vector<2x3x4xf32> to vector<3x4x2xf32>
-//       CHECK:   %[[T_READ:.*]] = vector.mask %[[MASK]], %[[PT]] { vector.transfer_read %[[DEST]]{{.*}} : tensor<?x?x?xf32>, vector<3x4x2xf32> } : vector<3x4x2xi1> -> vector<3x4x2xf32>
+//       CHECK:   %[[T_READ:.*]] = vector.mask %[[MASK]], %[[PASSTHRU]] { vector.transfer_read %[[DEST]]{{.*}} : tensor<?x?x?xf32>, vector<3x4x2xf32> } : vector<3x4x2xi1> -> vector<3x4x2xf32>
 //       CHECK:   vector.transpose %[[T_READ]], [2, 0, 1] : vector<3x4x2xf32> to vector<2x3x4xf32>
 func.func @xfer_read_minor_identity_transposed_masked_with_passthru(
     %dest: tensor<?x?x?xf32>,
     %mask: vector<3x4x2xi1>,
-    %passthru: vector<2x3x4xf32>,
+    %passthru: vector<3x4x2xf32>,
     %idx: index) -> (vector<2x3x4xf32>) {
 
   %pad = arith.constant 0.000000e+00 : f32
@@ -570,14 +568,13 @@ func.func @xfer_read_minor_identitiy_bcast_dims_masked(
   return %res : vector<8x4x2x3xf32>
 }
 
-// The passthru, due to the permutation_map, has the leading broadcast dim, 
-// so the read is not reduced.
+// TODO: Support the passthru, it can be forwarded like the mask.
 
 // CHECK-LABEL:   func.func @negative_xfer_read_bcast_dim_masked_with_passthru
 //   CHECK-NOT:     vector.broadcast
 //       CHECK:     vector.mask %{{.*}}, %{{.*}} { vector.transfer_read {{.*}} : memref<?x?xf32>, vector<2x4xf32> } : vector<4xi1> -> vector<2x4xf32>
 func.func @negative_xfer_read_bcast_dim_masked_with_passthru(
-    %mem: memref<?x?xf32>, %mask: vector<4xi1>, %passthru: vector<2x4xf32>,
+    %mem: memref<?x?xf32>, %mask: vector<4xi1>, %passthru: vector<4xf32>,
     %idx: index) -> vector<2x4xf32> {
   %pad = arith.constant 0.0 : f32
   %res = vector.mask %mask, %passthru {

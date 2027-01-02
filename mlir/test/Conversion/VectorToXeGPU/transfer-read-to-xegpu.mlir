@@ -1821,14 +1821,14 @@ gpu.func @load_masked_1D_zero_passthru(%source: memref<8x?xf32>,
 }
 
 // -----
-// A masked broadcast read with a zero passthru: the smaller read of the data
-// gets a zero passthru of its own type.
+// A masked broadcast read with a zero passthru: like the mask, the passthru has
+// no broadcast dim, so the smaller read of the data keeps it.
 gpu.module @xevm_module {
 gpu.func @load_masked_broadcast_zero_passthru(%source: memref<256x32x?xf16>,
     %e: index, %g: index, %n: index) -> vector<64x64xf16> {
   %c2 = arith.constant 2 : index
   %cst = arith.constant 0.0 : f16
-  %pt = arith.constant dense<0.0> : vector<64x64xf16>
+  %pt = arith.constant dense<0.0> : vector<64xf16>
   %dim = memref.dim %source, %c2 : memref<256x32x?xf16>
   %rem = arith.subi %dim, %n : index
   %mask = vector.create_mask %rem : vector<64xi1>
@@ -1849,8 +1849,8 @@ gpu.func @load_masked_broadcast_zero_passthru(%source: memref<256x32x?xf16>,
 }
 
 // -----
-// A masked column-major read keeps its zero passthru on the read of the
-// row-major view, whose result type is the same.
+// A masked column-major read: the zero passthru is transposed like the mask for
+// the read of the row-major view, and folds to a zero.
 gpu.module @xevm_module {
 gpu.func @load_masked_column_major_zero_passthru(
     %source: memref<48x512xf16, strided<[1, 48]>>, %j: index)
@@ -1872,4 +1872,30 @@ gpu.func @load_masked_column_major_zero_passthru(
 // LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd {{.*}} -> vector<256x32xf16>
 // LOAD-ND:      vector.transpose %[[VEC]], [1, 0] : vector<256x32xf16> to vector<32x256xf16>
 // LOAD-GATHER:  vector.mask %{{.+}}, %{{.+}} {
+}
+
+// -----
+// The passthru is not zero, so the mask is kept. The passthru has the shape of
+// the mask, so it is transposed for the read of the row-major view.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_column_major_passthru(
+    %source: memref<48x512xf16, strided<[1, 48]>>, %j: index,
+    %pt: vector<32x256xf16>) -> vector<32x256xf16> {
+  %c32 = arith.constant 32 : index
+  %cst = arith.constant 0.0 : f16
+  %mask = vector.constant_mask [16, 256] : vector<32x256xi1>
+  %0 = vector.mask %mask, %pt {
+    vector.transfer_read %source[%c32, %j], %cst {in_bounds = [true, true]}
+      : memref<48x512xf16, strided<[1, 48]>>, vector<32x256xf16>
+  } : vector<32x256xi1> -> vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @no_load_masked_column_major_passthru(
+// CHECK-SAME:   %[[PT:[a-z0-9]+]]: vector<32x256xf16>
+// CHECK:        %[[VIEW_PT:.+]] = vector.transpose %[[PT]], [1, 0] : vector<32x256xf16> to vector<256x32xf16>
+// CHECK:        vector.mask %{{.+}}, %[[VIEW_PT]] {
+// CHECK-SAME:     vector.transfer_read
+// CHECK-SAME:     : vector<256x32xi1> -> vector<32x256xf16>
+// CHECK-NOT:    xegpu.load_nd
 }

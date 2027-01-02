@@ -256,7 +256,7 @@ static AffineMap getMaskMap(VectorTransferOpInterface xferOp) {
 /// broadcast map, e.g., (d0, d1) -> (0, d1), the vector dim 0 has no mask dim,
 /// so the tile at [i, j] uses the mask tile at [j]. A fully broadcast read has
 /// a single-element mask and no mask dims, so every tile uses the whole mask.
-/// The passthru has the vector's shape, so it is sliced at `offsets`.
+/// The passthru has the mask's shape, so it is sliced like the mask.
 static Operation *maskTile(PatternRewriter &rewriter, Location loc,
                            Operation *tiledXferOp,
                            vector::MaskingOpInterface maskingOp,
@@ -269,13 +269,10 @@ static Operation *maskTile(PatternRewriter &rewriter, Location loc,
   SmallVector<int64_t> maskStrides(maskOffsets.size(), 1);
   Value mask = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
       loc, maskingOp.getMask(), maskOffsets, maskSizes, maskStrides);
-  // The passthru has the vector's shape, so it is sliced like the vector.
   Value passthru;
-  if (maskingOp.hasPassthru()) {
-    SmallVector<int64_t> strides(offsets.size(), 1);
+  if (maskingOp.hasPassthru())
     passthru = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-        loc, maskingOp.getPassthru(), offsets, sizes, strides);
-  }
+        loc, maskingOp.getPassthru(), maskOffsets, maskSizes, maskStrides);
   return vector::maskOperation(rewriter, tiledXferOp, mask, passthru);
 }
 

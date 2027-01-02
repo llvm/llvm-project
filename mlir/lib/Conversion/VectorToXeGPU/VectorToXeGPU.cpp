@@ -963,8 +963,8 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
 //   %r = vector.broadcast %t : vector<64x1xf16> to vector<64x64xf16>
 //
 // A mask has no dim for a broadcast result, so it already fits the smaller
-// read: `vector.create_mask %n : vector<64xi1>` masks both. A passthru is
-// rebuilt at the smaller read's type.
+// read: `vector.create_mask %n : vector<64xi1>` masks both. A passthru has the
+// shape of the mask, so it fits too.
 static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
                                         TransferMask &xferMask,
                                         PatternRewriter &rewriter) {
@@ -1012,9 +1012,9 @@ static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
       rewriter, loc, readTy, readOp.getBase(), readOp.getIndices(),
       AffineMapAttr::get(readMap), readOp.getPadding(), /*mask=*/Value(),
       rewriter.getBoolArrayAttr(readInBounds));
-  readOrMask =
-      vector::maskOperation(rewriter, readOrMask, mask,
-                            getPassthruOfType(rewriter, loc, xferMask, readTy));
+  if (mask)
+    readOrMask = vector::maskOperation(rewriter, readOrMask, mask,
+                                       xferMask.maskingOp.getPassthru());
   Value read = readOrMask->getResult(0);
 
   // Expand back as in the example above: vector<64xf16> to vector<1x64xf16>,
@@ -1261,8 +1261,8 @@ struct NarrowSourceToMaskRows : public OpRewritePattern<OpTy> {
 //   %m = vector.create_mask %c256, %r : vector<256x32xi1>
 //
 // It is rebuilt as a create_mask rather than transposed, so that
-// isMaskReplaceableByBlockBoundaryCheck can still read it. A passthru keeps its
-// type and stays as is.
+// isMaskReplaceableByBlockBoundaryCheck can still read it. A passthru has the
+// shape of the mask, so it is transposed.
 struct LegalizeColumnMajorTransferRead
     : public OpRewritePattern<vector::TransferReadOp> {
   using Base::Base;
@@ -1320,8 +1320,18 @@ struct LegalizeColumnMajorTransferRead
       SmallVector<OpFoldResult> viewSizes = *enabledSizes;
       ArrayRef<unsigned> dims = xferMask.memrefDimOfMaskDim;
       int64_t n = dims.size();
-      if (n >= 2 && dims[n - 1] == rank - 1 && dims[n - 2] == rank - 2)
+      Value viewPassthru = xferMask.maskingOp.getPassthru();
+      if (n >= 2 && dims[n - 1] == rank - 1 && dims[n - 2] == rank - 2) {
         std::swap(viewSizes[n - 1], viewSizes[n - 2]);
+        if (viewPassthru) {
+          // Fold the transpose of a zero or poison passthru, so that
+          // isMaskReplaceableByBlockBoundaryCheck can still read it.
+          SmallVector<int64_t> maskPerm = llvm::to_vector(llvm::seq(n));
+          std::swap(maskPerm[n - 1], maskPerm[n - 2]);
+          viewPassthru = rewriter.createOrFold<vector::TransposeOp>(
+              loc, viewPassthru, maskPerm);
+        }
+      }
       SmallVector<Value> sizes;
       for (OpFoldResult size : viewSizes)
         sizes.push_back(isa<Value>(size)
@@ -1333,9 +1343,8 @@ struct LegalizeColumnMajorTransferRead
           rewriter, loc,
           vector::inferTransferOpMaskType(readOp.getVectorType(), permMap),
           sizes);
-      // The read keeps its result type, so it keeps the passthru as is.
-      readOrMask = vector::maskOperation(rewriter, newRead, viewMask,
-                                         xferMask.maskingOp.getPassthru());
+      readOrMask =
+          vector::maskOperation(rewriter, newRead, viewMask, viewPassthru);
     }
     rewriter.replaceOp(opToReplace, readOrMask->getResult(0));
     return success();
