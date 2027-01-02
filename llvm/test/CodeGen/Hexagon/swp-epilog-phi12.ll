@@ -1,13 +1,14 @@
 ; RUN: llc -mtriple=hexagon -hexagon-initial-cfg-cleanup=0 -pipeliner-experimental-cg=true -cgp-delete-phis=0 -terminal-rule=0 < %s | FileCheck %s
 
-; Test epilogue generation when reading loop-carried dependency from a previous
-; stage. The first epilogue should read value from iteration N-1 of the kernel.
+; Skip software pipelining for these chained PHIs even when peeling is
+; explicitly enabled. Return the pointer computed in the last loop iteration.
 
-; CHECK: loop0
-; CHECK: r{{[0-9]+}} = add([[REG0:r([0-9]+)]],#8)
-; CHECK: [[REG0]] = [[REG1:r([0-9]+)]]
+; CHECK-LABEL: f0:
+; CHECK: loop0(
+; CHECK: [[NEXT:r[0-9]+]] = add(r{{[0-9]+}},#8)
 ; CHECK: endloop0
-; CHECK: = add([[REG1]],#8)
+; CHECK-NOT: = add(r{{[0-9]+}},#8)
+; CHECK: r0 = [[NEXT]]
 
 ; Function Attrs: nounwind
 define ptr @f0(ptr nocapture readonly %a0, i32 %a1, ptr noalias %p0, ptr noalias %p1, ptr noalias %p2) #0 {
