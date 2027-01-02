@@ -1,0 +1,48 @@
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -mcpu=gfx950 -start-before=si-lower-sgpr-spills -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=ORPHAN
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -mcpu=gfx950 -start-before=si-lower-sgpr-spills -amdgpu-spill-sgpr-to-vgpr=false -verify-machineinstrs %s -o - | FileCheck %s --check-prefixes=ORPHAN,MEM
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -mcpu=gfx950 -run-pass=si-lower-sgpr-spills -amdgpu-spill-sgpr-to-vgpr=false -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=LOWER
+
+# A spill slot can outlive all its stores and reloads after rematerialization.
+# ORPHAN-LABEL: orphan:
+# ORPHAN: s_endpgm
+# ORPHAN: .amdhsa_private_segment_fixed_size 0{{$}}
+# LOWER-LABEL: name: orphan
+# LOWER: stack: []
+
+# Keep the referenced slot (and the emergency slot) when spilling to scratch.
+# MEM-LABEL: live:
+# MEM: scratch_store
+# MEM: scratch_load
+# MEM: .amdhsa_private_segment_fixed_size 20{{$}}
+# LOWER-LABEL: name: live
+# LOWER: stack:
+# LOWER-NEXT: - { id: {{[0-9]+}}, name: '', type: spill-slot,
+# LOWER-NOT: - { id:
+# LOWER: body:
+
+--- |
+  define amdgpu_kernel void @orphan() { ret void }
+  define amdgpu_kernel void @live() { ret void }
+...
+---
+name: orphan
+machineFunctionInfo: { isEntryFunction: true, hasSpilledSGPRs: true }
+stack:
+  - { id: 0, type: spill-slot, size: 16, alignment: 4, stack-id: sgpr-spill }
+body: |
+  bb.0:
+    S_ENDPGM 0
+...
+---
+name: live
+machineFunctionInfo: { isEntryFunction: true, hasSpilledSGPRs: true }
+stack:
+  - { id: 0, type: spill-slot, size: 16, alignment: 4, stack-id: sgpr-spill }
+  - { id: 1, type: spill-slot, size: 16, alignment: 4, stack-id: sgpr-spill }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9_sgpr10_sgpr11
+    SI_SPILL_S128_SAVE killed $sgpr8_sgpr9_sgpr10_sgpr11, %stack.1, implicit $exec, implicit $sp_reg :: (store (s128) into %stack.1, align 4, addrspace 5)
+    $sgpr8_sgpr9_sgpr10_sgpr11 = SI_SPILL_S128_RESTORE %stack.1, implicit $exec, implicit $sp_reg :: (load (s128) from %stack.1, align 4, addrspace 5)
+    S_ENDPGM 0, implicit $sgpr8_sgpr9_sgpr10_sgpr11
+...
