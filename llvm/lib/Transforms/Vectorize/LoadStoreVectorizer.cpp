@@ -799,6 +799,7 @@ Type *Vectorizer::getChainElemTy(const Chain &C) {
   // The rules are:
   //  - If there are any pointer types in the chain, use an integer type.
   //  - Prefer an integer type if it appears in the chain.
+  //  - If all the elements in the chain are the same type we dont cast anything
   //  - Otherwise, use the first type in the chain.
   //
   // The rule about pointer types is a simplification when we merge e.g.  a load
@@ -807,6 +808,16 @@ Type *Vectorizer::getChainElemTy(const Chain &C) {
   //
   // It's unclear to me if the other rules have any practical effect, but we do
   // it to match this pass's previous behavior.
+
+  // If every element in the chain already has the same type, there's no
+  // need to cast anything -- just use that specific type directly.
+  Type *FirstTy = getLoadStoreType(C[0].Inst)->getScalarType();
+  if (all_of(C, [&](const ChainElem &E) {
+        return getLoadStoreType(E.Inst)->getScalarType() == FirstTy;
+      })) {
+    return FirstTy;
+  }
+
   if (any_of(C, [](const ChainElem &E) {
         return getLoadStoreType(E.Inst)->getScalarType()->isPointerTy();
       })) {
