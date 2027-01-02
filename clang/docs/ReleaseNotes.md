@@ -2357,6 +2357,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Added parsing and semantic analysis support for the optional
   `do_not_synchronize` argument of the OpenMP 6.0 `nogroup` clause. Code
   generation does not support the argument yet and reports an error.
+- Fixed `target teams loop` ignoring a non-constant `num_teams` argument,
+  which caused the region to launch with a single team.
 
 ### SYCL Support
 
