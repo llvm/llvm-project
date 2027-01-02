@@ -272,6 +272,44 @@ def Vp2IntersectOp : AVX512_Op<"vp2intersect", [Pure,
 }
 
 //----------------------------------------------------------------------------//
+// VpermbOp
+//----------------------------------------------------------------------------//
+
+def VpermbOp : AVX512_Op<"vpermb", [Pure,
+    X86IntrinsicOpInterface,
+    AllTypesMatch<["a", "idx", "dst"]>
+  ]> {
+  let summary = "Vpermb op";
+  let description = [{
+    The `vpermb` op is an AVX512-VBMI specific op that can lower to the proper
+    LLVMAVX512 operation: `llvm.x86.avx512.permvar.qi.128`, `.256` or `.512`
+    depending on the width of MLIR vectors it is applied to.
+
+    #### From the Intel Intrinsics Guide:
+
+    Shuffle 8-bit integers in `a` across lanes using the corresponding index
+    in `idx`, and store the results in `dst`. Only the low bits of each index
+    that address an element of `a` are used.
+
+    Example:
+    ```mlir
+    %dst = x86.avx512.vpermb %a, %idx : vector<64xi8>
+    ```
+  }];
+  let arguments = (ins VectorOfLengthAndType<[16, 32, 64], [I8]>:$a,
+                   VectorOfLengthAndType<[16, 32, 64], [I8]>:$idx);
+  let results = (outs VectorOfLengthAndType<[16, 32, 64], [I8]>:$dst);
+  let assemblyFormat = "$a `,` $idx attr-dict `:` type($dst)";
+
+  let extraClassDeclaration = [{
+    std::string getIntrinsicName() {
+      unsigned opBitWidth = getA().getType().getShape()[0] * 8;
+      return "llvm.x86.avx512.permvar.qi." + std::to_string(opBitWidth);
+    }
+  }];
+}
+
+//----------------------------------------------------------------------------//
 // Dot BF16
 //----------------------------------------------------------------------------//
 

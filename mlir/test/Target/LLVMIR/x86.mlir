@@ -59,6 +59,15 @@ func.func @LLVM_x86_vp2intersect_q_512(%a: vector<8xi64>, %b: vector<8xi64>)
   return %0, %1 : vector<8 x i1>, vector<8 x i1>
 }
 
+// CHECK-LABEL: define <64 x i8> @LLVM_x86_avx512_permvar_qi_512
+func.func @LLVM_x86_avx512_permvar_qi_512(%a: vector<64xi8>,
+    %idx: vector<64xi8>) -> vector<64xi8>
+{
+  // CHECK: call <64 x i8> @llvm.x86.avx512.permvar.qi.512(<64 x i8> %{{.*}}, <64 x i8> %{{.*}})
+  %0 = x86.avx512.vpermb %a, %idx : vector<64xi8>
+  return %0 : vector<64xi8>
+}
+
 // CHECK-LABEL: define <4 x float> @LLVM_x86_avx512bf16_dpbf16ps_128
 func.func @LLVM_x86_avx512bf16_dpbf16ps_128(
     %src: vector<4xf32>, %a: vector<8xbf16>, %b: vector<8xbf16>

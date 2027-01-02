@@ -68,6 +68,20 @@ func.func @avx512_vp2intersect(%a: vector<16xi32>, %b: vector<8xi64>)
   return %0, %1, %2, %3 : vector<16xi1>, vector<16xi1>, vector<8xi1>, vector<8xi1>
 }
 
+// CHECK-LABEL: func @avx512_vpermb
+func.func @avx512_vpermb(%a: vector<64xi8>, %idx: vector<64xi8>,
+    %b: vector<32xi8>, %c: vector<16xi8>)
+  -> (vector<64xi8>, vector<32xi8>, vector<16xi8>)
+{
+  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.permvar.qi.512"
+  %0 = x86.avx512.vpermb %a, %idx : vector<64xi8>
+  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.permvar.qi.256"
+  %1 = x86.avx512.vpermb %b, %b : vector<32xi8>
+  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.permvar.qi.128"
+  %2 = x86.avx512.vpermb %c, %c : vector<16xi8>
+  return %0, %1, %2 : vector<64xi8>, vector<32xi8>, vector<16xi8>
+}
+
 // CHECK-LABEL: func @avx512bf16_dot_128
 func.func @avx512bf16_dot_128(%src: vector<4xf32>, %a: vector<8xbf16>,
   %b: vector<8xbf16>) -> (vector<4xf32>)
