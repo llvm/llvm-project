@@ -16,6 +16,7 @@
 #include "llvm/CGData/CodeGenData.h"
 #include "llvm/CGData/CodeGenDataWriter.h"
 #include "llvm/CodeGen/Passes.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/StructuralHash.h"
 #include "llvm/InitializePasses.h"
@@ -280,6 +281,17 @@ static void createThunk(FuncMergeInfo &FI, ArrayRef<Constant *> Params,
 
   BasicBlock *BB = BasicBlock::Create(Thunk->getContext(), "", Thunk);
   IRBuilder<> Builder(BB);
+
+  // Merged functions folded by the linker are told apart in stack traces by
+  // the callee named in the caller's call-site debug info.
+  if (auto *SP = ToFunc->getSubprogram()) {
+    auto *ThunkSP = MDNode::replaceWithDistinct(SP->clone());
+    // The retained local variables belong to the body moved into ToFunc.
+    ThunkSP->replaceRetainedNodes({});
+    Thunk->setSubprogram(ThunkSP);
+    Builder.SetCurrentDebugLocation(
+        DILocation::get(Thunk->getContext(), SP->getScopeLine(), 0, ThunkSP));
+  }
 
   SmallVector<Value *> Args;
   unsigned ParamIdx = 0;
