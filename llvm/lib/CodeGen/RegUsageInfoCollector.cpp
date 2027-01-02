@@ -223,7 +223,6 @@ computeCalleeSavedRegs(BitVector &SavedRegs, MachineFunction &MF) {
   const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
 
   // Target will return the set of registers that it saves/restores as needed.
-  SavedRegs.clear();
   TFI.getCalleeSaves(MF, SavedRegs);
   if (SavedRegs.none())
     return;

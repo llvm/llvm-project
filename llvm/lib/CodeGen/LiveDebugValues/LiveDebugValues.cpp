@@ -61,6 +61,17 @@ static cl::opt<unsigned> InputDbgValueLimit(
     cl::init(50000), cl::Hidden);
 
 namespace {
+struct LiveDebugValues {
+  LiveDebugValues();
+  ~LiveDebugValues() = default;
+  bool run(MachineFunction &MF, bool ShouldEmitDebugEntryValues);
+
+private:
+  std::unique_ptr<LDVImpl> InstrRefImpl;
+  std::unique_ptr<LDVImpl> VarLocImpl;
+  MachineDominatorTree MDT;
+};
+
 /// Generic LiveDebugValues pass. Calls through to VarLocBasedLDV or
 /// InstrRefBasedLDV to perform location propagation, via the LDVImpl
 /// base class.
@@ -79,17 +90,9 @@ public:
     AU.addRequired<TargetPassConfig>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
-};
-
-struct LiveDebugValues {
-  LiveDebugValues();
-  ~LiveDebugValues() = default;
-  bool run(MachineFunction &MF, bool ShouldEmitDebugEntryValues);
 
 private:
-  std::unique_ptr<LDVImpl> InstrRefImpl;
-  std::unique_ptr<LDVImpl> VarLocImpl;
-  MachineDominatorTree MDT;
+  LiveDebugValues Impl;
 };
 } // namespace
 
@@ -126,13 +129,16 @@ LiveDebugValuesPass::run(MachineFunction &MF,
 bool LiveDebugValuesLegacy::runOnMachineFunction(MachineFunction &MF) {
   auto *TPC = &getAnalysis<TargetPassConfig>();
   const Module *M = MF.getFunction().getParent();
-  return LiveDebugValues().run(
-      MF, TPC->getTM<TargetMachine>().shouldEmitDebugEntryValues(
-              M->getDebuggerTuning()));
+  return Impl.run(MF, TPC->getTM<TargetMachine>().shouldEmitDebugEntryValues(
+                          M->getDebuggerTuning()));
 }
 
 bool LiveDebugValues::run(MachineFunction &MF,
                           bool ShouldEmitDebugEntryValues) {
+  // No subprogram means this function contains no debuginfo.
+  if (!MF.getFunction().getSubprogram())
+    return false;
+
   bool InstrRefBased = MF.useDebugInstrRef();
   // Allow the user to force selection of InstrRef LDV.
   InstrRefBased |= ForceInstrRefLDV;

@@ -2248,9 +2248,7 @@ bool VarLocBasedLDV::ExtendRanges(MachineFunction &MF,
   (void)DomTree;
   LLVM_DEBUG(dbgs() << "\nDebug Range Extension: " << MF.getName() << "\n");
 
-  if (!MF.getFunction().getSubprogram())
-    // VarLocBaseLDV will already have removed all DBG_VALUEs.
-    return false;
+  assert(MF.getFunction().getSubprogram() && "Expected subprogram");
 
   // Skip functions from NoDebug compilation units.
   if (MF.getFunction().getSubprogram()->getUnit()->getEmissionKind() ==
