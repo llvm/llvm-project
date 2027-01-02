@@ -2536,15 +2536,23 @@ void CoverageMappingModuleGen::emitFunctionMappingRecord(
   auto *FuncRecordConstant =
       llvm::ConstantStruct::get(FunctionRecordTy, ArrayRef(FunctionRecordVals));
 
-  // Create the function record global.
+  // Create the function record global. Where profile metadata must be local,
+  // the record cannot be LinkOnceODR. That costs nothing: COMDAT is
+  // unavailable on those targets too, so the records are never deduplicated.
+  llvm::InstrProfTargetPolicy Policy =
+      llvm::InstrProfTargetPolicy::get(CGM.getTriple());
+  auto CovFunLinkage = Policy.RequiresLocalProfileMetadata
+                           ? llvm::GlobalValue::InternalLinkage
+                           : llvm::GlobalValue::LinkOnceODRLinkage;
   auto *FuncRecord = new llvm::GlobalVariable(
-      CGM.getModule(), FunctionRecordTy, /*isConstant=*/true,
-      llvm::GlobalValue::LinkOnceODRLinkage, FuncRecordConstant,
-      FuncRecordName);
-  FuncRecord->setVisibility(llvm::GlobalValue::HiddenVisibility);
+      CGM.getModule(), FunctionRecordTy, /*isConstant=*/true, CovFunLinkage,
+      FuncRecordConstant, FuncRecordName);
+  // Local linkage requires default visibility.
+  if (!FuncRecord->hasLocalLinkage())
+    FuncRecord->setVisibility(llvm::GlobalValue::HiddenVisibility);
   FuncRecord->setSection(getInstrProfSection(CGM, llvm::IPSK_covfun));
   FuncRecord->setAlignment(llvm::Align(8));
-  if (CGM.supportsCOMDAT())
+  if (CGM.supportsCOMDAT() && Policy.SupportsProfileComdat)
     FuncRecord->setComdat(CGM.getModule().getOrInsertComdat(FuncRecordName));
 
   // Make sure the data doesn't get deleted.
