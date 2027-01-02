@@ -1345,9 +1345,14 @@ let Predicates = [In64BitMode] in {
   defm BZHI64 : Bmi4VOp3<0xF5, "bzhi", Xi64, null_frag, WriteBZHI, "_NF">, EVEX, EVEX_NF;
 }
 
-def CountTrailingOnes : SDNodeXForm<imm, [{
+def CountTrailingOnes8 : SDNodeXForm<imm, [{
   // Count the trailing ones in the immediate.
   return getI8Imm(llvm::countr_one(N->getZExtValue()), SDLoc(N));
+}]>;
+
+def CountTrailingOnes32 : SDNodeXForm<imm, [{
+  // Count the trailing ones in the immediate.
+  return getI32Imm(llvm::countr_one(N->getZExtValue()), SDLoc(N));
 }]>;
 
 def BEXTRMaskXForm : SDNodeXForm<imm, [{
@@ -1379,26 +1384,55 @@ let Predicates = [HasBMI, NoBMI2, NoTBM, HasEGPR] in {
 }
 
 // Use BZHI for 64-bit 'and' with large immediate 'mask'.
-let Predicates = [HasBMI2, NoTBM, NoEGPR] in {
+// Prefer MOV32ri under OptForSpeed to zero-extend into the full 64-bit
+// register and avoid partial-register false dependencies on the index operand;
+// keep the shorter MOV8ri encoding when optimizing for size.
+let Predicates = [HasBMI2, NoTBM, NoEGPR, OptForSpeed] in {
+  def : Pat<(and GR64:$src, AndMask64:$mask),
+            (BZHI64rr GR64:$src,
+              (SUBREG_TO_REG (MOV32ri (CountTrailingOnes32 imm:$mask)),
+                             sub_32bit))>;
+  def : Pat<(and (loadi64 addr:$src), AndMask64:$mask),
+            (BZHI64rm addr:$src,
+              (SUBREG_TO_REG (MOV32ri (CountTrailingOnes32 imm:$mask)),
+                             sub_32bit))>;
+}
+
+let Predicates = [HasBMI2, NoTBM, NoEGPR, OptForSize] in {
   def : Pat<(and GR64:$src, AndMask64:$mask),
             (BZHI64rr GR64:$src,
               (INSERT_SUBREG (i64 (IMPLICIT_DEF)),
-                             (MOV8ri (CountTrailingOnes imm:$mask)), sub_8bit))>;
+                             (MOV8ri (CountTrailingOnes8 imm:$mask)),
+                             sub_8bit))>;
   def : Pat<(and (loadi64 addr:$src), AndMask64:$mask),
             (BZHI64rm addr:$src,
               (INSERT_SUBREG (i64 (IMPLICIT_DEF)),
-                             (MOV8ri (CountTrailingOnes imm:$mask)), sub_8bit))>;
+                             (MOV8ri (CountTrailingOnes8 imm:$mask)),
+                             sub_8bit))>;
 }
 
-let Predicates = [HasBMI2, NoTBM, HasEGPR] in {
+let Predicates = [HasBMI2, NoTBM, HasEGPR, OptForSpeed] in {
+  def : Pat<(and GR64:$src, AndMask64:$mask),
+            (BZHI64rr_EVEX GR64:$src,
+              (SUBREG_TO_REG (MOV32ri (CountTrailingOnes32 imm:$mask)),
+                             sub_32bit))>;
+  def : Pat<(and (loadi64 addr:$src), AndMask64:$mask),
+            (BZHI64rm_EVEX addr:$src,
+              (SUBREG_TO_REG (MOV32ri (CountTrailingOnes32 imm:$mask)),
+                             sub_32bit))>;
+}
+
+let Predicates = [HasBMI2, NoTBM, HasEGPR, OptForSize] in {
   def : Pat<(and GR64:$src, AndMask64:$mask),
             (BZHI64rr_EVEX GR64:$src,
               (INSERT_SUBREG (i64 (IMPLICIT_DEF)),
-                             (MOV8ri (CountTrailingOnes imm:$mask)), sub_8bit))>;
+                             (MOV8ri (CountTrailingOnes8 imm:$mask)),
+                             sub_8bit))>;
   def : Pat<(and (loadi64 addr:$src), AndMask64:$mask),
             (BZHI64rm_EVEX addr:$src,
               (INSERT_SUBREG (i64 (IMPLICIT_DEF)),
-                             (MOV8ri (CountTrailingOnes imm:$mask)), sub_8bit))>;
+                             (MOV8ri (CountTrailingOnes8 imm:$mask)),
+                             sub_8bit))>;
 }
 
 multiclass PdepPext<string m, X86TypeInfo t, SDPatternOperator node,

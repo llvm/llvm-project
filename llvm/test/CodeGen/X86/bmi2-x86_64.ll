@@ -189,13 +189,13 @@ define i64 @mulx64_load(i64 %x, ptr %y, ptr %p)   {
 define i64 @bzhi64_const_mask(i64 %x) {
 ; CHECK-LABEL: bzhi64_const_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movb $52, %al
+; CHECK-NEXT:    movl $52, %eax
 ; CHECK-NEXT:    bzhiq %rax, %rdi, %rax
 ; CHECK-NEXT:    retq
 ;
 ; EGPR-LABEL: bzhi64_const_mask:
 ; EGPR:       # %bb.0:
-; EGPR-NEXT:    movb $52, %al # encoding: [0xb0,0x34]
+; EGPR-NEXT:    movl $52, %eax # encoding: [0xb8,0x34,0x00,0x00,0x00]
 ; EGPR-NEXT:    bzhiq %rax, %rdi, %rax # EVEX TO VEX Compression encoding: [0xc4,0xe2,0xf8,0xf5,0xc7]
 ; EGPR-NEXT:    retq # encoding: [0xc3]
   %m = and i64 %x, 4503599627370495
@@ -205,13 +205,13 @@ define i64 @bzhi64_const_mask(i64 %x) {
 define i64 @bzhi64_const_mask_load(ptr %p) {
 ; CHECK-LABEL: bzhi64_const_mask_load:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movb $52, %al
+; CHECK-NEXT:    movl $52, %eax
 ; CHECK-NEXT:    bzhiq %rax, (%rdi), %rax
 ; CHECK-NEXT:    retq
 ;
 ; EGPR-LABEL: bzhi64_const_mask_load:
 ; EGPR:       # %bb.0:
-; EGPR-NEXT:    movb $52, %al # encoding: [0xb0,0x34]
+; EGPR-NEXT:    movl $52, %eax # encoding: [0xb8,0x34,0x00,0x00,0x00]
 ; EGPR-NEXT:    bzhiq %rax, (%rdi), %rax # EVEX TO VEX Compression encoding: [0xc4,0xe2,0xf8,0xf5,0x07]
 ; EGPR-NEXT:    retq # encoding: [0xc3]
   %x = load i64, ptr %p

@@ -2908,11 +2908,11 @@ define <7 x i117> @scmp_uncommon_vectors(<7 x i7> %x, <7 x i7> %y) nounwind {
 ; AVX-NEXT:    movq %rdi, %r13
 ; AVX-NEXT:    sarq $63, %r13
 ; AVX-NEXT:    movl %r13d, 96(%rax)
-; AVX-NEXT:    movb $51, %bpl
+; AVX-NEXT:    movl $51, %ebp
 ; AVX-NEXT:    bzhiq %rbp, %r13, %rbp
 ; AVX-NEXT:    shldq $62, %rdi, %r13
 ; AVX-NEXT:    movq %r13, 88(%rax)
-; AVX-NEXT:    movb $53, %r13b
+; AVX-NEXT:    movl $53, %r13d
 ; AVX-NEXT:    bzhiq %r13, %r14, %r14
 ; AVX-NEXT:    shldq $9, %r11, %r14
 ; AVX-NEXT:    shldq $9, %rbx, %r11
