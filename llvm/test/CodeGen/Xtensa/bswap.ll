@@ -72,13 +72,12 @@ define i64 @test_bswap_i64(i64 %a) nounwind {
 define i8 @test_bitreverse_i8(i8 %a) nounwind {
 ; XTENSA-LABEL: test_bitreverse_i8:
 ; XTENSA:       # %bb.0:
-; XTENSA-NEXT:    movi a8, 15
+; XTENSA-NEXT:    movi a8, 240
 ; XTENSA-NEXT:    and a8, a2, a8
-; XTENSA-NEXT:    slli a8, a8, 4
-; XTENSA-NEXT:    movi a9, 240
-; XTENSA-NEXT:    and a9, a2, a9
-; XTENSA-NEXT:    srli a9, a9, 4
-; XTENSA-NEXT:    or a8, a9, a8
+; XTENSA-NEXT:    srli a8, a8, 4
+; XTENSA-NEXT:    extui a9, a2, 0, 4
+; XTENSA-NEXT:    slli a9, a9, 4
+; XTENSA-NEXT:    or a8, a8, a9
 ; XTENSA-NEXT:    srli a9, a8, 2
 ; XTENSA-NEXT:    movi a10, 51
 ; XTENSA-NEXT:    and a9, a9, a10
