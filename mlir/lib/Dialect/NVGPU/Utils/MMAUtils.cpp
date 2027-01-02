@@ -298,11 +298,7 @@ bool nvgpu::canLowerToWarpMatrixOperation(vector::TransferWriteOp op) {
   VectorType type = op.getVectorType();
   if (!type.hasStaticShape() || type.getRank() != 2)
     return false;
-  // TODO: Currently we rely on lowering to a `vector.store` operation. We could
-  // support the transposed write case by lowering to scalarized `memref.store`
-  // operations.
-  if (!op.getPermutationMap().isMinorIdentity())
-    return false;
+
   // Currently we can't support reads on tensor types because we need stride
   // information to ensure correctness of downstream assumptions.
   auto sourceType = dyn_cast<MemRefType>(op.getBase().getType());
