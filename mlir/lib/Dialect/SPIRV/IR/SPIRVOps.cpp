@@ -694,6 +694,11 @@ static LogicalResult verifyConstantType(spirv::ConstantOp op, Attribute value,
     if (!arrayType)
       return op.emitOpError(
           "must have spirv.array or spirv.struct result type for array value");
+    if (arrayAttr.size() != arrayType.getNumElements())
+      return op.emitOpError("number of constituents (")
+             << arrayAttr.size()
+             << ") does not match number of array elements ("
+             << arrayType.getNumElements() << ")";
     Type elemType = arrayType.getElementType();
     for (Attribute element : arrayAttr.getValue()) {
       // Verify array elements recursively.

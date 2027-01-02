@@ -196,6 +196,22 @@ func.func @coop_matrix_const_non_splat() -> () {
 
 // -----
 
+func.func @array_constant_wrong_element_count() -> () {
+  // expected-error @+1 {{number of constituents (2) does not match number of array elements (4)}}
+  %0 = spirv.Constant [1.0 : f32, 2.0 : f32] : !spirv.array<4 x f32>
+  return
+}
+
+// -----
+
+func.func @nested_array_constant_wrong_element_count() -> () {
+  // expected-error @+1 {{number of constituents (1) does not match number of array elements (2)}}
+  %0 = spirv.Constant [[1 : i32, 2 : i32], [3 : i32]] : !spirv.array<2 x !spirv.array<2 x i32>>
+  return
+}
+
+// -----
+
 func.func @struct_constant_wrong_member_count() -> () {
   // expected-error @+1 {{number of constituents (1) does not match number of struct members (2)}}
   %0 = spirv.Constant [1 : i32] : !spirv.struct<(i32, f32)>
