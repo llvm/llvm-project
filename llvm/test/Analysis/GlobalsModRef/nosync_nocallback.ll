@@ -8,6 +8,7 @@
 @G2 = internal global i32 undef
 @G3 = internal global i32 undef
 @G4 = internal global i32 undef
+@G5 = internal global i32 poison
 
 define void @test_barrier(i1 %c) {
 ; CHECK-LABEL: define {{[^@]+}}@test_barrier
@@ -30,6 +31,36 @@ init:
 check:
   call void @llvm.amdgcn.s.barrier()
   %v = load i32, ptr @G1
+  %cmp = icmp eq i32 %v, 0
+  call void @llvm.assume(i1 %cmp)
+  ret void
+}
+
+; FIXME: The load must stay after the barrier, as in @test_barrier.
+define void @test_spv_barrier(i1 %c) {
+; CHECK-LABEL: define {{[^@]+}}@test_spv_barrier
+; CHECK-SAME: (i1 [[C:%.*]]) {
+; CHECK-NEXT:    br i1 [[C]], label [[INIT:%.*]], label [[DOTCHECK_CRIT_EDGE:%.*]]
+; CHECK:       .check_crit_edge:
+; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr @G5, align 4
+; CHECK-NEXT:    br label [[CHECK:%.*]]
+; CHECK:       init:
+; CHECK-NEXT:    store i32 0, ptr @G5, align 4
+; CHECK-NEXT:    br label [[CHECK]]
+; CHECK:       check:
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[V_PRE]], [[DOTCHECK_CRIT_EDGE]] ], [ 0, [[INIT]] ]
+; CHECK-NEXT:    call void @llvm.spv.group.memory.barrier.with.group.sync()
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[V]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    ret void
+;
+  br i1 %c, label %init, label %check
+init:
+  store i32 0, ptr @G5
+  br label %check
+check:
+  call void @llvm.spv.group.memory.barrier.with.group.sync()
+  %v = load i32, ptr @G5
   %cmp = icmp eq i32 %v, 0
   call void @llvm.assume(i1 %cmp)
   ret void
@@ -129,5 +160,6 @@ check:
 declare void @unknown()
 declare void @unknown_nosync_nocallback() nosync nocallback
 declare void @llvm.amdgcn.s.barrier()
+declare void @llvm.spv.group.memory.barrier.with.group.sync()
 declare void @llvm.assume(i1 noundef)
 
