@@ -10,26 +10,26 @@ define void @sitofp_i8_to_double(ptr addrspace(1) noalias %out, ptr addrspace(1)
 ; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX900-NEXT:    global_load_dwordx2 v[2:3], v[2:3], off
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
-; GFX900-NEXT:    v_bfe_i32 v4, v2, 0, 8
-; GFX900-NEXT:    v_bfe_i32 v5, v2, 8, 8
 ; GFX900-NEXT:    v_bfe_i32 v6, v2, 16, 8
-; GFX900-NEXT:    v_ashrrev_i32_e32 v8, 24, v2
-; GFX900-NEXT:    v_bfe_i32 v10, v3, 0, 8
-; GFX900-NEXT:    v_bfe_i32 v12, v3, 8, 8
-; GFX900-NEXT:    v_bfe_i32 v14, v3, 16, 8
-; GFX900-NEXT:    v_ashrrev_i32_e32 v16, 24, v3
-; GFX900-NEXT:    v_cvt_f64_i32_e32 v[2:3], v4
-; GFX900-NEXT:    v_cvt_f64_i32_e32 v[4:5], v5
-; GFX900-NEXT:    v_cvt_f64_i32_e32 v[6:7], v6
-; GFX900-NEXT:    v_cvt_f64_i32_e32 v[8:9], v8
-; GFX900-NEXT:    v_cvt_f64_i32_e32 v[10:11], v10
-; GFX900-NEXT:    v_cvt_f64_i32_e32 v[12:13], v12
-; GFX900-NEXT:    v_cvt_f64_i32_e32 v[14:15], v14
-; GFX900-NEXT:    v_cvt_f64_i32_e32 v[16:17], v16
-; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[2:5], off
-; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[6:9], off offset:16
-; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[10:13], off offset:32
-; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[14:17], off offset:48
+; GFX900-NEXT:    v_bfe_i32 v7, v2, 8, 8
+; GFX900-NEXT:    v_bfe_i32 v10, v2, 0, 8
+; GFX900-NEXT:    v_ashrrev_i32_e32 v4, 24, v2
+; GFX900-NEXT:    v_ashrrev_i32_e32 v11, 24, v3
+; GFX900-NEXT:    v_bfe_i32 v18, v3, 16, 8
+; GFX900-NEXT:    v_bfe_i32 v14, v3, 8, 8
+; GFX900-NEXT:    v_bfe_i32 v15, v3, 0, 8
+; GFX900-NEXT:    v_cvt_f64_i32_e32 v[2:3], v6
+; GFX900-NEXT:    v_cvt_f64_i32_e32 v[8:9], v7
+; GFX900-NEXT:    v_cvt_f64_i32_e32 v[6:7], v10
+; GFX900-NEXT:    v_cvt_f64_i32_e32 v[4:5], v4
+; GFX900-NEXT:    v_cvt_f64_i32_e32 v[16:17], v14
+; GFX900-NEXT:    v_cvt_f64_i32_e32 v[14:15], v15
+; GFX900-NEXT:    v_cvt_f64_i32_e32 v[12:13], v11
+; GFX900-NEXT:    v_cvt_f64_i32_e32 v[10:11], v18
+; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[6:9], off
+; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[2:5], off offset:16
+; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[14:17], off offset:32
+; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[10:13], off offset:48
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
 ; GFX900-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -38,26 +38,26 @@ define void @sitofp_i8_to_double(ptr addrspace(1) noalias %out, ptr addrspace(1)
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-NEXT:    global_load_dwordx2 v[2:3], v[2:3], off
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0)
-; GFX90A-NEXT:    v_bfe_i32 v4, v2, 0, 8
-; GFX90A-NEXT:    v_bfe_i32 v5, v2, 8, 8
 ; GFX90A-NEXT:    v_bfe_i32 v6, v2, 16, 8
-; GFX90A-NEXT:    v_ashrrev_i32_e32 v8, 24, v2
-; GFX90A-NEXT:    v_bfe_i32 v10, v3, 0, 8
-; GFX90A-NEXT:    v_bfe_i32 v12, v3, 8, 8
+; GFX90A-NEXT:    v_bfe_i32 v7, v2, 8, 8
+; GFX90A-NEXT:    v_bfe_i32 v10, v2, 0, 8
+; GFX90A-NEXT:    v_ashrrev_i32_e32 v4, 24, v2
+; GFX90A-NEXT:    v_ashrrev_i32_e32 v11, 24, v3
 ; GFX90A-NEXT:    v_bfe_i32 v14, v3, 16, 8
-; GFX90A-NEXT:    v_ashrrev_i32_e32 v16, 24, v3
-; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[2:3], v4
-; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[4:5], v5
-; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[6:7], v6
-; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[8:9], v8
-; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[10:11], v10
-; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[12:13], v12
-; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[14:15], v14
-; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[16:17], v16
-; GFX90A-NEXT:    global_store_dwordx4 v[0:1], v[2:5], off
-; GFX90A-NEXT:    global_store_dwordx4 v[0:1], v[6:9], off offset:16
-; GFX90A-NEXT:    global_store_dwordx4 v[0:1], v[10:13], off offset:32
-; GFX90A-NEXT:    global_store_dwordx4 v[0:1], v[14:17], off offset:48
+; GFX90A-NEXT:    v_bfe_i32 v15, v3, 8, 8
+; GFX90A-NEXT:    v_bfe_i32 v18, v3, 0, 8
+; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[2:3], v6
+; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[8:9], v7
+; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[6:7], v10
+; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[4:5], v4
+; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[12:13], v11
+; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[10:11], v14
+; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[16:17], v15
+; GFX90A-NEXT:    v_cvt_f64_i32_e32 v[14:15], v18
+; GFX90A-NEXT:    global_store_dwordx4 v[0:1], v[6:9], off
+; GFX90A-NEXT:    global_store_dwordx4 v[0:1], v[2:5], off offset:16
+; GFX90A-NEXT:    global_store_dwordx4 v[0:1], v[14:17], off offset:32
+; GFX90A-NEXT:    global_store_dwordx4 v[0:1], v[10:13], off offset:48
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -163,19 +163,19 @@ define float @sitofp_i8_sum_to_float(ptr addrspace(1) noalias %in) {
 ; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX900-NEXT:    global_load_dwordx2 v[0:1], v[0:1], off
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
-; GFX900-NEXT:    v_cvt_f32_i32_sdwa v2, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0
-; GFX900-NEXT:    v_cvt_f32_i32_sdwa v3, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_1
-; GFX900-NEXT:    v_cvt_f32_i32_sdwa v4, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_2
+; GFX900-NEXT:    v_cvt_f32_i32_sdwa v2, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_1
+; GFX900-NEXT:    v_cvt_f32_i32_sdwa v3, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0
+; GFX900-NEXT:    v_cvt_f32_i32_sdwa v6, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_2
 ; GFX900-NEXT:    v_cvt_f32_i32_sdwa v0, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_3
 ; GFX900-NEXT:    v_cvt_f32_i32_sdwa v5, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0
-; GFX900-NEXT:    v_cvt_f32_i32_sdwa v6, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_1
-; GFX900-NEXT:    v_add_f32_e32 v2, v2, v3
+; GFX900-NEXT:    v_cvt_f32_i32_sdwa v4, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_1
+; GFX900-NEXT:    v_add_f32_e32 v2, v3, v2
 ; GFX900-NEXT:    v_cvt_f32_i32_sdwa v7, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_2
-; GFX900-NEXT:    v_add_f32_e32 v2, v2, v4
+; GFX900-NEXT:    v_add_f32_e32 v2, v2, v6
 ; GFX900-NEXT:    v_add_f32_e32 v0, v2, v0
 ; GFX900-NEXT:    v_cvt_f32_i32_sdwa v1, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_3
 ; GFX900-NEXT:    v_add_f32_e32 v0, v0, v5
-; GFX900-NEXT:    v_add_f32_e32 v0, v0, v6
+; GFX900-NEXT:    v_add_f32_e32 v0, v0, v4
 ; GFX900-NEXT:    v_add_f32_e32 v0, v0, v7
 ; GFX900-NEXT:    v_add_f32_e32 v0, v0, v1
 ; GFX900-NEXT:    s_setpc_b64 s[30:31]
@@ -185,20 +185,19 @@ define float @sitofp_i8_sum_to_float(ptr addrspace(1) noalias %in) {
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-NEXT:    global_load_dwordx2 v[0:1], v[0:1], off
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0)
-; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v2, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0
-; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v3, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_1
-; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v4, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_2
-; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v0, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_3
-; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v5, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0
-; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v6, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_1
-; GFX90A-NEXT:    v_add_f32_e32 v2, v2, v3
-; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v7, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_2
-; GFX90A-NEXT:    v_add_f32_e32 v2, v2, v4
-; GFX90A-NEXT:    v_add_f32_e32 v0, v2, v0
-; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v1, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_3
-; GFX90A-NEXT:    v_add_f32_e32 v0, v0, v5
-; GFX90A-NEXT:    v_add_f32_e32 v0, v0, v6
-; GFX90A-NEXT:    v_add_f32_e32 v0, v0, v7
+; GFX90A-NEXT:    v_ashrrev_i16_e32 v5, 8, v0
+; GFX90A-NEXT:    v_ashrrev_i16_e32 v3, 8, v1
+; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v2, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0
+; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v4, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0
+; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v7, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_3
+; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v6, sext(v0) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_2
+; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v9, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_3
+; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v8, sext(v1) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_2
+; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v3, sext(v3) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0
+; GFX90A-NEXT:    v_cvt_f32_i32_sdwa v5, sext(v5) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0
+; GFX90A-NEXT:    v_pk_add_f32 v[0:1], v[6:7], v[8:9]
+; GFX90A-NEXT:    v_pk_add_f32 v[2:3], v[4:5], v[2:3]
+; GFX90A-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1]
 ; GFX90A-NEXT:    v_add_f32_e32 v0, v0, v1
 ; GFX90A-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -325,14 +324,14 @@ define void @sitofp_i8_scaled_to_float(ptr addrspace(1) noalias %out, ptr addrsp
 ; GFX900-NEXT:    v_cvt_f32_i32_sdwa v10, sext(v3) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_1
 ; GFX900-NEXT:    v_cvt_f32_i32_sdwa v11, sext(v3) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_2
 ; GFX900-NEXT:    v_cvt_f32_i32_sdwa v3, sext(v3) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_3
-; GFX900-NEXT:    v_mul_f32_e32 v5, v5, v4
-; GFX900-NEXT:    v_mul_f32_e32 v6, v6, v4
-; GFX900-NEXT:    v_mul_f32_e32 v7, v7, v4
 ; GFX900-NEXT:    v_mul_f32_e32 v8, v2, v4
-; GFX900-NEXT:    v_mul_f32_e32 v9, v9, v4
-; GFX900-NEXT:    v_mul_f32_e32 v10, v10, v4
-; GFX900-NEXT:    v_mul_f32_e32 v11, v11, v4
+; GFX900-NEXT:    v_mul_f32_e32 v7, v7, v4
+; GFX900-NEXT:    v_mul_f32_e32 v6, v6, v4
+; GFX900-NEXT:    v_mul_f32_e32 v5, v5, v4
 ; GFX900-NEXT:    v_mul_f32_e32 v12, v3, v4
+; GFX900-NEXT:    v_mul_f32_e32 v11, v11, v4
+; GFX900-NEXT:    v_mul_f32_e32 v10, v10, v4
+; GFX900-NEXT:    v_mul_f32_e32 v9, v9, v4
 ; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[5:8], off
 ; GFX900-NEXT:    global_store_dwordx4 v[0:1], v[9:12], off offset:16
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
