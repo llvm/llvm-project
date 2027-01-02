@@ -76,3 +76,95 @@ for.body:                                         ; preds = %for.body, %entry
 for.end:                                          ; preds = %for.body
   ret void
 }
+
+; The load must not read the value of the second store of the previous iteration.
+define void @load_between_stores_to_same_pointer(ptr noalias %a, ptr noalias %b, i16 %x) {
+; CHECK-LABEL: define void @load_between_stores_to_same_pointer(
+; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i16 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    store i8 1, ptr [[GEP_A]], align 1
+; CHECK-NEXT:    [[L:%.*]] = load i8, ptr [[GEP_A]], align 1
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    store i8 [[L]], ptr [[GEP_B]], align 1
+; CHECK-NEXT:    store i16 [[X]], ptr [[GEP_A]], align 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  store i8 1, ptr %gep.a, align 1
+  %l = load i8, ptr %gep.a, align 1
+  %gep.b = getelementptr inbounds i8, ptr %b, i64 %iv
+  store i8 %l, ptr %gep.b, align 1
+  store i16 %x, ptr %gep.a, align 1
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 100
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Unit-stride stores to the same pointer remain Forward, so LoopDistribute can
+; still isolate an unrelated unsafe dependence into its own loop.
+define void @distribute_with_same_ptr_stores(ptr noalias %a, ptr noalias %b) {
+; CHECK-LABEL: define void @distribute_with_same_ptr_stores(
+; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[ENTRY_SPLIT_LDIST1:.*]]
+; CHECK:       [[ENTRY_SPLIT_LDIST1]]:
+; CHECK-NEXT:    br label %[[LOOP_LDIST1:.*]]
+; CHECK:       [[LOOP_LDIST1]]:
+; CHECK-NEXT:    [[IV_LDIST1:%.*]] = phi i64 [ 0, %[[ENTRY_SPLIT_LDIST1]] ], [ [[IV_NEXT_LDIST1:%.*]], %[[LOOP_LDIST1]] ]
+; CHECK-NEXT:    [[IV_NEXT_LDIST1]] = add nuw nsw i64 [[IV_LDIST1]], 1
+; CHECK-NEXT:    [[GEP_B_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_LDIST1]]
+; CHECK-NEXT:    [[LB_LDIST1:%.*]] = load i32, ptr [[GEP_B_LDIST1]], align 4
+; CHECK-NEXT:    [[ADDB_LDIST1:%.*]] = add i32 [[LB_LDIST1]], 1
+; CHECK-NEXT:    [[GEP_B_NEXT_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_NEXT_LDIST1]]
+; CHECK-NEXT:    store i32 [[ADDB_LDIST1]], ptr [[GEP_B_NEXT_LDIST1]], align 4
+; CHECK-NEXT:    [[EC_LDIST1:%.*]] = icmp eq i64 [[IV_NEXT_LDIST1]], 100
+; CHECK-NEXT:    br i1 [[EC_LDIST1]], label %[[ENTRY_SPLIT:.*]], label %[[LOOP_LDIST1]]
+; CHECK:       [[ENTRY_SPLIT]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY_SPLIT]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    store i32 1, ptr [[GEP_A]], align 4
+; CHECK-NEXT:    store i32 2, ptr [[GEP_A]], align 4
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %iv.next = add nuw nsw i64 %iv, 1
+  %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+  %lb = load i32, ptr %gep.b, align 4
+  %addb = add i32 %lb, 1
+  %gep.b.next = getelementptr inbounds i32, ptr %b, i64 %iv.next
+  store i32 %addb, ptr %gep.b.next, align 4
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+  store i32 1, ptr %gep.a, align 4
+  store i32 2, ptr %gep.a, align 4
+  %ec = icmp eq i64 %iv.next, 100
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}

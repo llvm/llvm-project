@@ -1503,6 +1503,15 @@ if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     # Clang requires this flag in order for precompiled headers to work with ccache.
     append("-Xclang -fno-pch-timestamp" CMAKE_CXX_FLAGS)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+      # CMake omits -fpch-instantiate-templates for Apple Clang.
+      # Remove once minimum CMake includes:
+      # https://gitlab.kitware.com/cmake/cmake/-/merge_requests/13110
+      check_cxx_compiler_flag("-Werror -fpch-instantiate-templates"
+        CXX_SUPPORTS_FPCH_INSTANTIATE_TEMPLATES)
+      append_if(CXX_SUPPORTS_FPCH_INSTANTIATE_TEMPLATES
+        "-fpch-instantiate-templates" CMAKE_CXX_FLAGS)
+    endif()
   elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     # GCC requires this flag in order for precompiled headers to work with ccache.
     append("-fpch-preprocess" CMAKE_CXX_FLAGS)

@@ -2266,22 +2266,18 @@ static bool handleFirstArgMinOrMax(
       NewFindIVKind == RecurKind::SMin
           ? APInt::getSignedMaxValue(Ty->getIntegerBitWidth())
           : APInt::getMaxValue(Ty->getIntegerBitWidth()));
-  auto *FinalIVSelect =
-      Builder.createSelect(FinalMinOrMaxCmp, LastIVExiting, MaxIV);
+  // From the original loop, we only have information on the overall percentage
+  // the condition was false, and thus no information on what percentage of loop
+  // executions resulted in the condition always being false. Because of this,
+  // mark the select as having an unknown profile.
+  auto *FinalIVSelect = Builder.createSelectWithUnknownProfile(
+      FinalMinOrMaxCmp, LastIVExiting, MaxIV, DEBUG_TYPE);
   VPIRFlags RdxFlags(NewFindIVKind, false, false, FastMathFlags());
   VPSingleDefRecipe *FinalRdxResult = Builder.createNaryOp(
       VPInstruction::ComputeReductionResult, {FinalIVSelect}, RdxFlags,
       FindIVRdxResult->getDebugLoc());
   FindIVSelect->replaceAllUsesWith(FinalRdxResult);
   FindLastIVPhiR->setStartValue(FindIVSelect->getOperand(2));
-
-  // From the original loop, we only have information on the overall percentage
-  // the condition was false, and thus no information on what percentage of loop
-  // executions resulted in the condition always being false. Because of this,
-  // mark the select as having an unknown profile.
-  Function &F = *Plan.getIRFunction();
-  if (MDNode *MD = getExplicitlyUnknownBranchWeightsIfProfiled(F, DEBUG_TYPE))
-    FinalIVSelect->setMetadata(LLVMContext::MD_prof, MD);
 
   // Erase the old FindIV result pattern which is now dead.
   FindIVSelect->eraseFromParent();

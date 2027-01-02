@@ -28378,7 +28378,7 @@ static SDValue combineStoreValueFPToInt(StoreSDNode *ST,
     return SDValue();
 
   // No support for assignments such as i64 = fp_to_sint i32
-  EVT VT = Value.getSimpleValueType();
+  EVT VT = Value.getValueType();
   if (VT != SrcVT.changeTypeToInteger())
     return SDValue();
 

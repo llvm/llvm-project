@@ -1003,10 +1003,8 @@ public:
   /// Tests whether the target is PISA (64-bit only).
   bool isPISA() const { return getArch() == Triple::pisa; }
 
-  /// Tests whether the target is AMDGCN
-  bool isAMDGCN() const { return getArch() == Triple::amdgpu; }
-
-  bool isAMDGPU() const { return isAMDGCN(); }
+  /// Tests whether the target is AMDGPU
+  bool isAMDGPU() const { return getArch() == Triple::amdgpu; }
 
   /// Tests whether the target is Thumb (little and big endian).
   bool isThumb() const {
