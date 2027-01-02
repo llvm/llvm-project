@@ -5256,10 +5256,15 @@ MachineInstr *RISCVInstrInfo::convertToThreeAddress(MachineInstr &MI,
       // Use operand 1 was tied to early-clobber def operand 0, so its live
       // interval could have ended at an early-clobber slot. Now they are not
       // tied we need to update it to the normal register slot.
+      auto UpdateUseIndex = [&](LiveRange &LR) {
+        LiveRange::Segment *S = LR.getSegmentContaining(Idx);
+        if (S && S->end == Idx.getRegSlot(true))
+          S->end = Idx.getRegSlot();
+      };
       LiveInterval &LI = LIS->getInterval(MI.getOperand(1).getReg());
-      LiveRange::Segment *S = LI.getSegmentContaining(Idx);
-      if (S->end == Idx.getRegSlot(true))
-        S->end = Idx.getRegSlot();
+      UpdateUseIndex(LI);
+      for (auto &SR : LI.subranges())
+        UpdateUseIndex(SR);
     }
   }
 
