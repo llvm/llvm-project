@@ -449,28 +449,39 @@ static unsigned GetRandomNumberSeed() {
   FILETIME Time;
   GetSystemTimeAsFileTime(&Time);
   DWORD Pid = GetCurrentProcessId();
-  return hash_combine(Time.dwHighDateTime, Time.dwLowDateTime, Pid);
+  DWORD Tid = GetCurrentThreadId();
+  LARGE_INTEGER Qpc;
+  QueryPerformanceCounter(&Qpc);
+  return hash_combine(Time.dwHighDateTime, Time.dwLowDateTime, Pid, Tid,
+                      Qpc.LowPart);
 }
 
 static unsigned GetPseudoRandomNumber() {
   // Arrange to call srand once when this function is first used, and
   // otherwise (if GetRandomNumber always succeeds in using
   // CryptGenRandom) don't bother at all.
-  static int x = (static_cast<void>(::srand(GetRandomNumberSeed())), 0);
-  (void)x;
+  // Note the srand() function sets the starting point for generating
+  // a series of pseudorandom integers in the current thread.
+  thread_local const bool Seeded = []() {
+    ::srand(GetRandomNumberSeed());
+    return true;
+  }();
+  (void)Seeded;
   return ::rand();
 }
 
-unsigned Process::GetRandomNumber() {
-  // Try to use CryptGenRandom.
-  HCRYPTPROV HCPC;
-  if (::CryptAcquireContextW(&HCPC, NULL, NULL, PROV_RSA_FULL,
-                             CRYPT_VERIFYCONTEXT)) {
-    ScopedCryptContext CryptoProvider(HCPC);
-    unsigned Ret;
-    if (::CryptGenRandom(CryptoProvider, sizeof(Ret),
-                         reinterpret_cast<BYTE *>(&Ret)))
-      return Ret;
+unsigned Process::GetRandomNumber(bool Fast) {
+  if (!Fast) {
+    // Try to use CryptGenRandom.
+    HCRYPTPROV HCPC;
+    if (::CryptAcquireContextW(&HCPC, NULL, NULL, PROV_RSA_FULL,
+                               CRYPT_VERIFYCONTEXT)) {
+      ScopedCryptContext CryptoProvider(HCPC);
+      unsigned Ret;
+      if (::CryptGenRandom(CryptoProvider, sizeof(Ret),
+                           reinterpret_cast<BYTE *>(&Ret)))
+        return Ret;
+    }
   }
 
   // If that fails, fall back to pseudo-random numbers.
