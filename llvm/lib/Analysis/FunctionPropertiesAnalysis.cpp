@@ -133,7 +133,7 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
       if (I.isCast())
         CastInstructionCount += Direction;
 
-      if (I.getType()->isFloatTy())
+      if (I.getType()->isFloatingPointTy())
         FloatingPointInstructionCount += Direction;
       else if (I.getType()->isIntegerTy())
         IntegerInstructionCount += Direction;
@@ -272,57 +272,14 @@ FunctionPropertiesInfo FunctionPropertiesInfo::getFunctionPropertiesInfo(
 
 bool FunctionPropertiesInfo::operator==(
     const FunctionPropertiesInfo &FPI) const {
-  if (BasicBlockCount != FPI.BasicBlockCount ||
-      BlocksReachedFromConditionalInstruction !=
-          FPI.BlocksReachedFromConditionalInstruction ||
-      Uses != FPI.Uses ||
-      DirectCallsToDefinedFunctions != FPI.DirectCallsToDefinedFunctions ||
-      LoadInstCount != FPI.LoadInstCount ||
-      StoreInstCount != FPI.StoreInstCount ||
-      MaxLoopDepth != FPI.MaxLoopDepth ||
-      TopLevelLoopCount != FPI.TopLevelLoopCount ||
-      TotalInstructionCount != FPI.TotalInstructionCount ||
-      BasicBlocksWithSingleSuccessor != FPI.BasicBlocksWithSingleSuccessor ||
-      BasicBlocksWithTwoSuccessors != FPI.BasicBlocksWithTwoSuccessors ||
-      BasicBlocksWithMoreThanTwoSuccessors !=
-          FPI.BasicBlocksWithMoreThanTwoSuccessors ||
-      BasicBlocksWithSinglePredecessor !=
-          FPI.BasicBlocksWithSinglePredecessor ||
-      BasicBlocksWithTwoPredecessors != FPI.BasicBlocksWithTwoPredecessors ||
-      BasicBlocksWithMoreThanTwoPredecessors !=
-          FPI.BasicBlocksWithMoreThanTwoPredecessors ||
-      BigBasicBlocks != FPI.BigBasicBlocks ||
-      MediumBasicBlocks != FPI.MediumBasicBlocks ||
-      SmallBasicBlocks != FPI.SmallBasicBlocks ||
-      CastInstructionCount != FPI.CastInstructionCount ||
-      FloatingPointInstructionCount != FPI.FloatingPointInstructionCount ||
-      IntegerInstructionCount != FPI.IntegerInstructionCount ||
-      ConstantIntOperandCount != FPI.ConstantIntOperandCount ||
-      ConstantFPOperandCount != FPI.ConstantFPOperandCount ||
-      ConstantOperandCount != FPI.ConstantOperandCount ||
-      InstructionOperandCount != FPI.InstructionOperandCount ||
-      BasicBlockOperandCount != FPI.BasicBlockOperandCount ||
-      GlobalValueOperandCount != FPI.GlobalValueOperandCount ||
-      InlineAsmOperandCount != FPI.InlineAsmOperandCount ||
-      ArgumentOperandCount != FPI.ArgumentOperandCount ||
-      UnknownOperandCount != FPI.UnknownOperandCount ||
-      CriticalEdgeCount != FPI.CriticalEdgeCount ||
-      ControlFlowEdgeCount != FPI.ControlFlowEdgeCount ||
-      UnconditionalBranchCount != FPI.UnconditionalBranchCount ||
-      IntrinsicCount != FPI.IntrinsicCount ||
-      NoReturnCallCount != FPI.NoReturnCallCount ||
-      DirectCallCount != FPI.DirectCallCount ||
-      IndirectCallCount != FPI.IndirectCallCount ||
-      CallReturnsIntegerCount != FPI.CallReturnsIntegerCount ||
-      CallReturnsFloatCount != FPI.CallReturnsFloatCount ||
-      CallReturnsPointerCount != FPI.CallReturnsPointerCount ||
-      CallReturnsVectorIntCount != FPI.CallReturnsVectorIntCount ||
-      CallReturnsVectorFloatCount != FPI.CallReturnsVectorFloatCount ||
-      CallReturnsVectorPointerCount != FPI.CallReturnsVectorPointerCount ||
-      CallWithManyArgumentsCount != FPI.CallWithManyArgumentsCount ||
-      CallWithPointerArgumentCount != FPI.CallWithPointerArgumentCount) {
+#define FUNCTION_PROPERTY(Name, Description)                                   \
+  if (Name != FPI.Name)                                                        \
     return false;
-  }
+#define DETAILED_FUNCTION_PROPERTY FUNCTION_PROPERTY
+#include "llvm/IR/FunctionProperties.def"
+#undef FUNCTION_PROPERTY
+#undef DETAILED_FUNCTION_PROPERTY
+
   // Check the equality of the function embeddings. We don't check the equality
   // of Vocabulary as it remains the same.
   if (!FunctionEmbedding.approximatelyEquals(FPI.FunctionEmbedding))
@@ -397,7 +354,7 @@ FunctionPropertiesStatisticsPass::run(Function &F,
 }
 
 FunctionPropertiesUpdater::FunctionPropertiesUpdater(
-    FunctionPropertiesInfo &FPI, CallBase &CB)
+    FunctionPropertiesInfo &FPI, CallBase &CB, const DominatorTree &DT)
     : FPI(FPI), CallSiteBB(*CB.getParent()), Caller(*CallSiteBB.getParent()) {
   assert(isa<CallInst>(CB) || isa<InvokeInst>(CB));
   // For BBs that are likely to change, we subtract from feature totals their
@@ -413,13 +370,11 @@ FunctionPropertiesUpdater::FunctionPropertiesUpdater(
 
   // The users of the value returned by call instruction can change
   // leading to the change in embeddings being computed, when used.
-  // We conservatively add the BBs with such uses to LikelyToChangeBBs.
+  // We conservatively treat the BBs with such uses like successors.
+  // Unreachable BBs were never accounted for.
   for (const Instruction *User : CB.users())
-    CallUsers.insert(User->getParent());
-  // CallSiteBB can be removed from CallUsers if present, it's taken care
-  // separately.
-  CallUsers.erase(&CallSiteBB);
-  LikelyToChangeBBs.insert_range(CallUsers);
+    if (DT.isReachableFromEntry(User->getParent()))
+      Successors.insert(User->getParent());
 
   // The successors may become unreachable in the case of `invoke` inlining.
   // We track successors separately, too, because they form a boundary, together
@@ -456,6 +411,12 @@ FunctionPropertiesUpdater::FunctionPropertiesUpdater(
         DomTreeUpdates.emplace_back(DominatorTree::UpdateKind::Delete,
                                     const_cast<BasicBlock *>(UnwindDest),
                                     const_cast<BasicBlock *>(Succ));
+    // The edge from a lone other predecessor may stop being critical.
+    if (FPI.DetailedOpts && UnwindDest->hasNPredecessors(2)) {
+      for (const auto *Pred : predecessors(UnwindDest))
+        if (DT.isReachableFromEntry(Pred))
+          Successors.insert(Pred);
+    }
   }
 
   // Exclude the CallSiteBB, if it happens to be its own successor (1-BB loop).
@@ -533,9 +494,6 @@ void FunctionPropertiesUpdater::finish(FunctionAnalysisManager &FAM) const {
 
   if (&CallSiteBB != &*Caller.begin())
     Reinclude.insert(&*Caller.begin());
-
-  // Reinclude the BBs which use the values returned by call instruction
-  Reinclude.insert_range(CallUsers);
 
   // Distribute the successors to the 2 buckets.
   for (const auto *Succ : Successors)
