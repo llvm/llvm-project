@@ -8189,18 +8189,18 @@ let Predicates = [HasAVX2, NoVLX] in {
 
 // FIXME: Improve scheduling of gather instructions.
 multiclass avx2_gather<bits<8> opc, string OpcodeStr, RegisterClass RC256,
-                       X86MemOperand memop128, X86MemOperand memop256> {
+                       X86MemOperand memop128, X86MemOperand memop256, SchedWriteFallback SchedVecGatherXMM, SchedWriteFallback SchedVecGatherYMM> {
 let mayLoad = 1, hasSideEffects = 0 in {
   def rm  : AVX28I<opc, MRMSrcMem4VOp3, (outs VR128:$dst, VR128:$mask_wb),
             (ins VR128:$src1, memop128:$src2, VR128:$mask),
             !strconcat(OpcodeStr,
               "\t{$mask, $src2, $dst|$dst, $src2, $mask}"),
-            []>, VEX, Sched<[WriteLoad, WriteVecMaskedGatherWriteback]>;
+            []>, VEX, Sched<[SchedVecGatherXMM, WriteVecMaskedGatherWriteback]>;
   def Yrm : AVX28I<opc, MRMSrcMem4VOp3, (outs RC256:$dst, RC256:$mask_wb),
             (ins RC256:$src1, memop256:$src2, RC256:$mask),
             !strconcat(OpcodeStr,
               "\t{$mask, $src2, $dst|$dst, $src2, $mask}"),
-            []>, VEX, VEX_L, Sched<[WriteLoad, WriteVecMaskedGatherWriteback]>;
+            []>, VEX, VEX_L, Sched<[SchedVecGatherYMM, WriteVecMaskedGatherWriteback]>;
 }
 }
 
@@ -8209,26 +8209,26 @@ let Predicates = [HasAVX2] in {
     = "@earlyclobber $dst,@earlyclobber $mask_wb, $src1 = $dst, $mask = $mask_wb"
     in {
     defm VPGATHERDQ : avx2_gather<0x90, "vpgatherdq",
-                                  VR256, vx64mem, vx64mem>, REX_W;
+                                  VR256, vx64mem, vx64mem, WriteVecGatherDQX_VEX, WriteVecGatherDQY_VEX>, REX_W;
     defm VPGATHERQQ : avx2_gather<0x91, "vpgatherqq",
-                                  VR256, vx64mem, vy64mem>, REX_W;
+                                  VR256, vx64mem, vy64mem, WriteVecGatherQQX_VEX, WriteVecGatherQQY_VEX>, REX_W;
     defm VPGATHERDD : avx2_gather<0x90, "vpgatherdd",
-                                  VR256, vx32mem, vy32mem>;
+                                  VR256, vx32mem, vy32mem, WriteVecGatherDDX_VEX, WriteVecGatherDDY_VEX>;
     defm VPGATHERQD : avx2_gather<0x91, "vpgatherqd",
-                                  VR128, vx32mem, vy32mem>;
+                                  VR128, vx32mem, vy32mem, WriteVecGatherQDX_VEX, WriteVecGatherQDY_VEX>;
 
     let ExeDomain = SSEPackedDouble in {
       defm VGATHERDPD : avx2_gather<0x92, "vgatherdpd",
-                                    VR256, vx64mem, vx64mem>, REX_W;
+                                    VR256, vx64mem, vx64mem, WriteVecGatherDQX_VEX, WriteVecGatherDQY_VEX>, REX_W;
       defm VGATHERQPD : avx2_gather<0x93, "vgatherqpd",
-                                    VR256, vx64mem, vy64mem>, REX_W;
+                                    VR256, vx64mem, vy64mem, WriteVecGatherQQX_VEX, WriteVecGatherQQY_VEX>, REX_W;
     }
 
     let ExeDomain = SSEPackedSingle in {
       defm VGATHERDPS : avx2_gather<0x92, "vgatherdps",
-                                    VR256, vx32mem, vy32mem>;
+                                    VR256, vx32mem, vy32mem, WriteVecGatherDDX_VEX, WriteVecGatherDDY_VEX>;
       defm VGATHERQPS : avx2_gather<0x93, "vgatherqps",
-                                    VR128, vx32mem, vy32mem>;
+                                    VR128, vx32mem, vy32mem, WriteVecGatherQDX_VEX, WriteVecGatherQDY_VEX>;
     }
   }
 }

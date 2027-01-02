@@ -135,13 +135,54 @@ class X86SchedWriteMoveLSWidths<X86SchedWriteMoveLS sScl,
   X86SchedWriteMoveLS ZMM = s512; // ZMM operations.
 }
 
-// Loads, stores, and moves, not folded with other operations.
+// Loads, stores, and moves, not folded with other operations
 def WriteLoad    : SchedWrite;
 def WriteStore   : SchedWrite;
 def WriteStoreNT : SchedWrite;
 def WriteMove    : SchedWrite;
 def WriteVecMaskedGatherWriteback : SchedWrite;
-def WriteCopy    : WriteSequence<[WriteLoad, WriteStore]>; // mem->mem copy
+// Base class for vector Gather-Scatter Operations.
+class WriteVecGather : SchedWriteFallback<WriteLoad>;
+class WriteVecScatter : SchedWriteFallback<WriteStore>;
+///////////////////// Gather Variants /////////////////////////////////
+// EVEX(AVX-512) instruction set
+def WriteVecGatherDDX : WriteVecGather;
+def WriteVecGatherDQX : WriteVecGather;
+def WriteVecGatherQDX : WriteVecGather;
+def WriteVecGatherQQX : WriteVecGather;
+def WriteVecGatherDDY : WriteVecGather;
+def WriteVecGatherDQY : WriteVecGather;
+def WriteVecGatherQDY : WriteVecGather;
+def WriteVecGatherQQY : WriteVecGather;
+def WriteVecGatherDDZ : WriteVecGather;
+def WriteVecGatherDQZ : WriteVecGather;
+def WriteVecGatherQDZ : WriteVecGather;
+def WriteVecGatherQQZ : WriteVecGather;
+// VEX(AVX2/AVX1) instruction set. It will fallback to 
+// corresponding EVEX variants
+def WriteVecGatherDDX_VEX : SchedWriteFallback<WriteVecGatherDDX>;
+def WriteVecGatherDQX_VEX : SchedWriteFallback<WriteVecGatherDQX>;
+def WriteVecGatherQDX_VEX : SchedWriteFallback<WriteVecGatherQDX>;
+def WriteVecGatherQQX_VEX : SchedWriteFallback<WriteVecGatherQQX>;
+def WriteVecGatherDDY_VEX : SchedWriteFallback<WriteVecGatherDDY>;
+def WriteVecGatherDQY_VEX : SchedWriteFallback<WriteVecGatherDQY>;
+def WriteVecGatherQDY_VEX : SchedWriteFallback<WriteVecGatherQDY>;
+def WriteVecGatherQQY_VEX : SchedWriteFallback<WriteVecGatherQQY>;
+////////////////// Scatter Variants ///////////////////////////////////
+// EVEX(AVX-512) instruction set
+def WriteVecScatterDDX : WriteVecScatter;
+def WriteVecScatterDQX : WriteVecScatter;
+def WriteVecScatterQDX : WriteVecScatter;
+def WriteVecScatterQQX : WriteVecScatter;
+def WriteVecScatterDDY : WriteVecScatter;
+def WriteVecScatterDQY : WriteVecScatter;
+def WriteVecScatterQDY : WriteVecScatter;
+def WriteVecScatterQQY : WriteVecScatter;
+def WriteVecScatterDDZ : WriteVecScatter;
+def WriteVecScatterDQZ : WriteVecScatter;
+def WriteVecScatterQDZ : WriteVecScatter;
+def WriteVecScatterQQZ : WriteVecScatter;
+def WriteCopy    : WriteSequence<[WriteLoad, WriteStore]>; // mem->mem copy 
 
 // Arithmetic.
 defm WriteALU    : X86SchedWritePair; // Simple integer ALU op.
