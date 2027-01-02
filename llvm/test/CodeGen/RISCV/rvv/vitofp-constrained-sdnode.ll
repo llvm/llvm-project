@@ -1709,3 +1709,107 @@ define <vscale x 8 x bfloat> @vuitofp_nxv8i8_nxv8bf16(<vscale x 8 x i8> %va) str
   %evec = call <vscale x 8 x bfloat> @llvm.experimental.constrained.uitofp.nxv8bf16.nxv8i8(<vscale x 8 x i8> %va, metadata !"round.dynamic", metadata !"fpexcept.strict")
   ret <vscale x 8 x bfloat> %evec
 }
+
+define <vscale x 1 x bfloat> @vsitofp_nxv1i64_nxv1bf16(<vscale x 1 x i64> %va) strictfp {
+; CHECK-LABEL: vsitofp_nxv1i64_nxv1bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a0, %hi(.LCPI154_0)
+; CHECK-NEXT:    fld fa5, %lo(.LCPI154_0)(a0)
+; CHECK-NEXT:    vsetvli a0, zero, e64, m1, ta, mu
+; CHECK-NEXT:    vfcvt.f.x.v v9, v8
+; CHECK-NEXT:    vfmin.vf v9, v9, fa5
+; CHECK-NEXT:    vmfne.vv v0, v9, v9
+; CHECK-NEXT:    vfcvt.rtz.x.f.v v10, v9
+; CHECK-NEXT:    vmerge.vim v10, v10, 0, v0
+; CHECK-NEXT:    vrsub.vi v11, v8, 0
+; CHECK-NEXT:    vrsub.vi v12, v10, 0
+; CHECK-NEXT:    vmax.vv v11, v8, v11
+; CHECK-NEXT:    vmax.vv v12, v10, v12
+; CHECK-NEXT:    vmsltu.vv v0, v11, v12
+; CHECK-NEXT:    vadd.vi v9, v9, -1, v0.t
+; CHECK-NEXT:    vmsne.vv v0, v10, v8
+; CHECK-NEXT:    vor.vi v9, v9, 1, v0.t
+; CHECK-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
+; CHECK-NEXT:    vfncvt.rod.f.f.w v10, v9
+; CHECK-NEXT:    vsetvli zero, zero, e16alt, mf4, ta, ma
+; CHECK-NEXT:    vfncvt.f.f.w v8, v10
+; CHECK-NEXT:    ret
+  %evec = call <vscale x 1 x bfloat> @llvm.experimental.constrained.sitofp.nxv1bf16.nxv1i64(<vscale x 1 x i64> %va, metadata !"round.dynamic", metadata !"fpexcept.strict")
+  ret <vscale x 1 x bfloat> %evec
+}
+
+define <vscale x 1 x bfloat> @vuitofp_nxv1i64_nxv1bf16(<vscale x 1 x i64> %va) strictfp {
+; CHECK-LABEL: vuitofp_nxv1i64_nxv1bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a0, %hi(.LCPI155_0)
+; CHECK-NEXT:    fld fa5, %lo(.LCPI155_0)(a0)
+; CHECK-NEXT:    vsetvli a0, zero, e64, m1, ta, mu
+; CHECK-NEXT:    vfcvt.f.xu.v v9, v8
+; CHECK-NEXT:    vfmin.vf v9, v9, fa5
+; CHECK-NEXT:    vmfne.vv v0, v9, v9
+; CHECK-NEXT:    vfcvt.rtz.xu.f.v v10, v9
+; CHECK-NEXT:    vmerge.vim v10, v10, 0, v0
+; CHECK-NEXT:    vmsltu.vv v0, v8, v10
+; CHECK-NEXT:    vadd.vi v9, v9, -1, v0.t
+; CHECK-NEXT:    vmsne.vv v0, v10, v8
+; CHECK-NEXT:    vor.vi v9, v9, 1, v0.t
+; CHECK-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
+; CHECK-NEXT:    vfncvt.rod.f.f.w v10, v9
+; CHECK-NEXT:    vsetvli zero, zero, e16alt, mf4, ta, ma
+; CHECK-NEXT:    vfncvt.f.f.w v8, v10
+; CHECK-NEXT:    ret
+  %evec = call <vscale x 1 x bfloat> @llvm.experimental.constrained.uitofp.nxv1bf16.nxv1i64(<vscale x 1 x i64> %va, metadata !"round.dynamic", metadata !"fpexcept.strict")
+  ret <vscale x 1 x bfloat> %evec
+}
+
+define <vscale x 2 x bfloat> @vsitofp_nxv2i64_nxv2bf16(<vscale x 2 x i64> %va) strictfp {
+; CHECK-LABEL: vsitofp_nxv2i64_nxv2bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a0, %hi(.LCPI156_0)
+; CHECK-NEXT:    fld fa5, %lo(.LCPI156_0)(a0)
+; CHECK-NEXT:    vsetvli a0, zero, e64, m2, ta, mu
+; CHECK-NEXT:    vfcvt.f.x.v v10, v8
+; CHECK-NEXT:    vfmin.vf v10, v10, fa5
+; CHECK-NEXT:    vmfne.vv v0, v10, v10
+; CHECK-NEXT:    vrsub.vi v12, v8, 0
+; CHECK-NEXT:    vfcvt.rtz.x.f.v v14, v10
+; CHECK-NEXT:    vmerge.vim v14, v14, 0, v0
+; CHECK-NEXT:    vrsub.vi v16, v14, 0
+; CHECK-NEXT:    vmax.vv v12, v8, v12
+; CHECK-NEXT:    vmax.vv v16, v14, v16
+; CHECK-NEXT:    vmsltu.vv v0, v12, v16
+; CHECK-NEXT:    vadd.vi v10, v10, -1, v0.t
+; CHECK-NEXT:    vmsne.vv v0, v14, v8
+; CHECK-NEXT:    vor.vi v10, v10, 1, v0.t
+; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vfncvt.rod.f.f.w v9, v10
+; CHECK-NEXT:    vsetvli zero, zero, e16alt, mf2, ta, ma
+; CHECK-NEXT:    vfncvt.f.f.w v8, v9
+; CHECK-NEXT:    ret
+  %evec = call <vscale x 2 x bfloat> @llvm.experimental.constrained.sitofp.nxv2bf16.nxv2i64(<vscale x 2 x i64> %va, metadata !"round.dynamic", metadata !"fpexcept.strict")
+  ret <vscale x 2 x bfloat> %evec
+}
+
+define <vscale x 2 x bfloat> @vuitofp_nxv2i64_nxv2bf16(<vscale x 2 x i64> %va) strictfp {
+; CHECK-LABEL: vuitofp_nxv2i64_nxv2bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a0, %hi(.LCPI157_0)
+; CHECK-NEXT:    fld fa5, %lo(.LCPI157_0)(a0)
+; CHECK-NEXT:    vsetvli a0, zero, e64, m2, ta, mu
+; CHECK-NEXT:    vfcvt.f.xu.v v10, v8
+; CHECK-NEXT:    vfmin.vf v10, v10, fa5
+; CHECK-NEXT:    vmfne.vv v0, v10, v10
+; CHECK-NEXT:    vfcvt.rtz.xu.f.v v12, v10
+; CHECK-NEXT:    vmerge.vim v12, v12, 0, v0
+; CHECK-NEXT:    vmsltu.vv v0, v8, v12
+; CHECK-NEXT:    vadd.vi v10, v10, -1, v0.t
+; CHECK-NEXT:    vmsne.vv v0, v12, v8
+; CHECK-NEXT:    vor.vi v10, v10, 1, v0.t
+; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vfncvt.rod.f.f.w v9, v10
+; CHECK-NEXT:    vsetvli zero, zero, e16alt, mf2, ta, ma
+; CHECK-NEXT:    vfncvt.f.f.w v8, v9
+; CHECK-NEXT:    ret
+  %evec = call <vscale x 2 x bfloat> @llvm.experimental.constrained.uitofp.nxv2bf16.nxv2i64(<vscale x 2 x i64> %va, metadata !"round.dynamic", metadata !"fpexcept.strict")
+  ret <vscale x 2 x bfloat> %evec
+}
