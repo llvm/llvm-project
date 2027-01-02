@@ -342,6 +342,9 @@ static Value *getStoreValueForLoadHelper(Value *SrcVal, unsigned Offset,
   // types, as we do not support non-zero Offsets.
   if (isa<ScalableVectorType>(LoadTy)) {
     assert(Offset == 0 && "Expected a zero offset for scalable types");
+    // Cast bytes directly, as going through an integer drops provenance.
+    if (SrcTy->isByteOrByteVectorTy() || LoadTy->isByteOrByteVectorTy())
+      return Builder.CreateBitCast(SrcVal, LoadTy);
     return SrcVal;
   }
 
