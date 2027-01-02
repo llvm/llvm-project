@@ -348,3 +348,42 @@ v_sin_f32 v0, -s1000
 xnack_mask_lo=1
 v_sin_f32 v0, xnack_mask_lo
 // NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: xnack_mask_lo register not available on this GPU
+
+//===----------------------------------------------------------------------===//
+// Structured values can only be used with structured operands.
+//===----------------------------------------------------------------------===//
+
+s_mov_b32 s0, {id: 1}
+// NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
+
+v_mov_b32 v0, {}
+// NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
+
+v_add_f32_e64 v0, abs({id: 1}), v1
+// NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: expected an absolute expression
+
+v_add_f32_e64 v0, neg({}), v1
+// NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: expected an absolute expression
+
+v_add_f32 v0, lit({}), v1
+// NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: failed parsing operand.
+
+s_branch {}
+// NOVI: :[[@LINE-1]]:{{[0-9]+}}: error: expected an absolute expression or a label
+
+// TODO: Structured values are not numbers, so these should be rejected.
+s_mov_b32 s0, {id: 1} + 1
+// VI: s_mov_b32 s0, {id: 1}+1 ; encoding: [0xff,0x00,0x80,0xbe,A,A,A,A]
+
+.long {id: 1}
+// VI: .long {id: 1}
+
+s_mov_b32 s0, ({id: 1} == {id: 1})
+// VI: s_mov_b32 s0, 0 ; encoding: [0x80,0x00,0x80,0xbe]
+
+s_mov_b32 s0, ({id: 1} != {id: 1})
+// VI: s_mov_b32 s0, -1 ; encoding: [0xc1,0x00,0x80,0xbe]
+
+// TODO: Support source locations for target expressions.
+.subsection {id: 1}
+// NOVI: <unknown>:0: error: cannot evaluate subsection number

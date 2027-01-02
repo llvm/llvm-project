@@ -9,6 +9,13 @@ v_mov_b32_sdwa v1, sext(u)
 // NOGFX9: :[[@LINE-1]]:{{[0-9]+}}: error: expected an absolute expression
 
 //===----------------------------------------------------------------------===//
+// Structured values cannot be used with SDWA modifiers.
+//===----------------------------------------------------------------------===//
+
+v_mov_b32_sdwa v1, sext({})
+// NOGFX9: :[[@LINE-1]]:{{[0-9]+}}: error: expected an absolute expression
+
+//===----------------------------------------------------------------------===//
 // Instructions can use only one literal.
 // Relocatable expressions are counted as literals.
 //===----------------------------------------------------------------------===//

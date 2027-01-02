@@ -435,10 +435,10 @@ static bool isSetregMode(const MachineInstr &MI, const SIInstrInfo &TII) {
   if (!SIInstrInfo::isSSetReg(MI.getOpcode()))
     return false;
 
-  const MachineOperand *SIMM16Op =
-      TII.getNamedOperand(MI, AMDGPU::OpName::simm16);
+  const MachineOperand *HwregOp =
+      TII.getNamedOperand(MI, AMDGPU::OpName::hwreg);
   auto [HwRegId, _Offset, _Size] =
-      AMDGPU::Hwreg::HwregEncoding::decode(SIMM16Op->getImm());
+      AMDGPU::Hwreg::HwregEncoding::decode(HwregOp->getImm());
   return HwRegId == AMDGPU::Hwreg::ID_MODE;
 }
 
@@ -501,10 +501,10 @@ bool AMDGPULowerVGPREncoding::handleSetregMode(MachineInstr &MI) {
 
   LLVM_DEBUG(dbgs() << "  handleSetregMode: " << MI);
 
-  MachineOperand *SIMM16Op = TII->getNamedOperand(MI, AMDGPU::OpName::simm16);
-  assert(SIMM16Op && "SIMM16Op must be present");
+  MachineOperand *HwregOp = TII->getNamedOperand(MI, AMDGPU::OpName::hwreg);
+  assert(HwregOp && "HwregOp must be present");
 
-  auto [HwRegId, Offset, Size] = HwregEncoding::decode(SIMM16Op->getImm());
+  auto [HwRegId, Offset, Size] = HwregEncoding::decode(HwregOp->getImm());
   LLVM_DEBUG(dbgs() << "    HwRegId=" << HwRegId << " Offset=" << Offset
                     << " Size=" << Size << '\n');
   if (HwRegId != ID_MODE) {

@@ -28,7 +28,7 @@ s_setreg_b32  hwreg(0x40), s2
 s_setreg_b32  {id: 0x40}, s2
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid hardware register: only 6-bit values are legal
 // GCN-NEXT: {{^}}s_setreg_b32  {id: 0x40}, s2
-// GCN-NEXT: {{^}}                   ^
+// GCN-NEXT: {{^}}               ^
 
 s_setreg_b32  hwreg(HW_REG_WRONG), s2
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: expected a register name or an absolute expression
@@ -88,7 +88,7 @@ s_setreg_b32  hwreg(3,32,32), s2
 s_setreg_b32  {id: 3, offset: 32, size: 32}, s2
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid bit offset: only 5-bit values are legal
 // GCN-NEXT: {{^}}s_setreg_b32  {id: 3, offset: 32, size: 32}, s2
-// GCN-NEXT: {{^}}                              ^
+// GCN-NEXT: {{^}}                      ^
 
 s_setreg_b32  hwreg(3,0,33), s2
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid bitfield width: only values from 1 to 32 are legal
@@ -98,7 +98,7 @@ s_setreg_b32  hwreg(3,0,33), s2
 s_setreg_b32  {id: 3, offset: 0, size: 33}, s2
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid bitfield width: only values from 1 to 32 are legal
 // GCN-NEXT: {{^}}s_setreg_b32  {id: 3, offset: 0, size: 33}, s2
-// GCN-NEXT: {{^}}                                       ^
+// GCN-NEXT: {{^}}                                 ^
 
 s_setreg_imm32_b32  0x1f803, 0xff
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid immediate: only 16-bit values are legal
@@ -113,7 +113,7 @@ s_setreg_imm32_b32  hwreg(3,0,33), 0xff
 s_setreg_imm32_b32  {id: 3, offset: 0, size: 33}, 0xff
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid bitfield width: only values from 1 to 32 are legal
 // GCN-NEXT: {{^}}s_setreg_imm32_b32  {id: 3, offset: 0, size: 33}, 0xff
-// GCN-NEXT: {{^}}                                             ^
+// GCN-NEXT: {{^}}                                       ^
 
 s_getreg_b32  s2, hwreg(3,32,32)
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid bit offset: only 5-bit values are legal
@@ -123,7 +123,27 @@ s_getreg_b32  s2, hwreg(3,32,32)
 s_getreg_b32  s2, {id: 3, offset: 32, size: 32}
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid bit offset: only 5-bit values are legal
 // GCN-NEXT: {{^}}s_getreg_b32  s2, {id: 3, offset: 32, size: 32}
-// GCN-NEXT: {{^}}                                  ^
+// GCN-NEXT: {{^}}                          ^
+
+s_setreg_b32  {id: sym}, s2
+// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: expected absolute expression
+// GCN-NEXT: {{^}}s_setreg_b32  {id: sym}, s2
+// GCN-NEXT: {{^}}               ^
+
+s_setreg_b32  {id: 3, offset: 0, size: 0}, s2
+// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid bitfield width: only values from 1 to 32 are legal
+// GCN-NEXT: {{^}}s_setreg_b32  {id: 3, offset: 0, size: 0}, s2
+// GCN-NEXT: {{^}}                                 ^
+
+s_setreg_b32  {id: 3, offset: -1}, s2
+// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid bit offset: only 5-bit values are legal
+// GCN-NEXT: {{^}}s_setreg_b32  {id: 3, offset: -1}, s2
+// GCN-NEXT: {{^}}                      ^
+
+s_setreg_b32  {id: 0x100000001}, s2
+// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid hardware register: only 6-bit values are legal
+// GCN-NEXT: {{^}}s_setreg_b32  {id: 0x100000001}, s2
+// GCN-NEXT: {{^}}               ^
 
 s_cbranch_i_fork s[2:3], 0x6
 // SICI: s_cbranch_i_fork s[2:3], 6 ; encoding: [0x06,0x00,0x82,0xb8]

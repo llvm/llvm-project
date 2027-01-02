@@ -462,7 +462,7 @@ class LLVM_ABI MCTargetExpr : public MCExpr {
   virtual void anchor();
 
 protected:
-  MCTargetExpr() : MCExpr(Target, SMLoc()) {}
+  explicit MCTargetExpr(SMLoc Loc = SMLoc()) : MCExpr(Target, Loc) {}
   virtual ~MCTargetExpr() = default;
 
 public:

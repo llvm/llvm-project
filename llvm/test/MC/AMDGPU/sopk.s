@@ -157,10 +157,10 @@ s_getreg_b32 s2, hwreg(51, 1, 31)
 // GFX11: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x82,0xb8]
 
 s_getreg_b32 s2, {id: 51, offset: 1, size: 31}
-// SICI: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x02,0xb9]
-// VI9:  s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x82,0xb8]
-// GFX10: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x02,0xb9]
-// GFX11: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x82,0xb8]
+// SICI: s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x02,0xb9]
+// VI9:  s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x82,0xb8]
+// GFX10: s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x02,0xb9]
+// GFX11: s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x82,0xb8]
 
 // HW register code of unknown HW register, default offset/width
 s_getreg_b32 s2, hwreg(51)
@@ -171,24 +171,24 @@ s_getreg_b32 s2, hwreg(51)
 
 // Structured form using default values.
 s_getreg_b32 s2, {id: 51}
-// SICI: s_getreg_b32 s2, hwreg(51) ; encoding: [0x33,0xf8,0x02,0xb9]
-// VI9:  s_getreg_b32 s2, hwreg(51) ; encoding: [0x33,0xf8,0x82,0xb8]
-// GFX10: s_getreg_b32 s2, hwreg(51) ; encoding: [0x33,0xf8,0x02,0xb9]
-// GFX11: s_getreg_b32 s2, hwreg(51) ; encoding: [0x33,0xf8,0x82,0xb8]
+// SICI: s_getreg_b32 s2, {id: 51} ; encoding: [0x33,0xf8,0x02,0xb9]
+// VI9:  s_getreg_b32 s2, {id: 51} ; encoding: [0x33,0xf8,0x82,0xb8]
+// GFX10: s_getreg_b32 s2, {id: 51} ; encoding: [0x33,0xf8,0x02,0xb9]
+// GFX11: s_getreg_b32 s2, {id: 51} ; encoding: [0x33,0xf8,0x82,0xb8]
 
 // Fields may come in any order.
 s_getreg_b32 s2, {size: 32, id: 51}
-// SICI: s_getreg_b32 s2, hwreg(51) ; encoding: [0x33,0xf8,0x02,0xb9]
-// VI9:  s_getreg_b32 s2, hwreg(51) ; encoding: [0x33,0xf8,0x82,0xb8]
-// GFX10: s_getreg_b32 s2, hwreg(51) ; encoding: [0x33,0xf8,0x02,0xb9]
-// GFX11: s_getreg_b32 s2, hwreg(51) ; encoding: [0x33,0xf8,0x82,0xb8]
+// SICI: s_getreg_b32 s2, {size: 32, id: 51} ; encoding: [0x33,0xf8,0x02,0xb9]
+// VI9:  s_getreg_b32 s2, {size: 32, id: 51} ; encoding: [0x33,0xf8,0x82,0xb8]
+// GFX10: s_getreg_b32 s2, {size: 32, id: 51} ; encoding: [0x33,0xf8,0x02,0xb9]
+// GFX11: s_getreg_b32 s2, {size: 32, id: 51} ; encoding: [0x33,0xf8,0x82,0xb8]
 
 // Empty field lists are allowed.
 s_getreg_b32 s2, {}
-// SICI: s_getreg_b32 s2, hwreg(0) ; encoding: [0x00,0xf8,0x02,0xb9]
-// VI9:  s_getreg_b32 s2, hwreg(0) ; encoding: [0x00,0xf8,0x82,0xb8]
-// GFX10: s_getreg_b32 s2, hwreg(0) ; encoding: [0x00,0xf8,0x02,0xb9]
-// GFX11: s_getreg_b32 s2, hwreg(0) ; encoding: [0x00,0xf8,0x82,0xb8]
+// SICI: s_getreg_b32 s2, {} ; encoding: [0x00,0xf8,0x02,0xb9]
+// VI9:  s_getreg_b32 s2, {} ; encoding: [0x00,0xf8,0x82,0xb8]
+// GFX10: s_getreg_b32 s2, {} ; encoding: [0x00,0xf8,0x02,0xb9]
+// GFX11: s_getreg_b32 s2, {} ; encoding: [0x00,0xf8,0x82,0xb8]
 
 // HW register code of unknown HW register, valid symbolic name range but no name available
 s_getreg_b32 s2, hwreg(10)
@@ -283,6 +283,12 @@ s_setreg_b32 0x33, s2
 // VI9:  s_setreg_b32 hwreg(51, 0, 1), s2 ; encoding: [0x33,0x00,0x02,0xb9]
 // GFX10: s_setreg_b32 hwreg(51, 0, 1), s2 ; encoding: [0x33,0x00,0x82,0xb9]
 // GFX11: s_setreg_b32 hwreg(51, 0, 1), s2 ; encoding: [0x33,0x00,0x02,0xb9]
+
+s_setreg_b32 {id: 51, offset: 1, size: 31}, s2
+// SICI: s_setreg_b32 {id: 51, offset: 1, size: 31}, s2 ; encoding: [0x73,0xf0,0x82,0xb9]
+// VI9:  s_setreg_b32 {id: 51, offset: 1, size: 31}, s2 ; encoding: [0x73,0xf0,0x02,0xb9]
+// GFX10: s_setreg_b32 {id: 51, offset: 1, size: 31}, s2 ; encoding: [0x73,0xf0,0x82,0xb9]
+// GFX11: s_setreg_b32 {id: 51, offset: 1, size: 31}, s2 ; encoding: [0x73,0xf0,0x02,0xb9]
 
 // raw number mapped to known HW register, default offset/width
 s_setreg_b32 0xf803, s2
@@ -418,6 +424,12 @@ s_setreg_imm32_b32 hwreg(HW_REG_GPR_ALLOC, 1, 31), 0xff
 // GFX10: s_setreg_imm32_b32 hwreg(HW_REG_GPR_ALLOC, 1, 31), 0xff ; encoding: [0x45,0xf0,0x80,0xba,0xff,0x00,0x00,0x00]
 // GFX11: s_setreg_imm32_b32 hwreg(HW_REG_GPR_ALLOC, 1, 31), 0xff ; encoding: [0x45,0xf0,0x80,0xb9,0xff,0x00,0x00,0x00]
 
+s_setreg_imm32_b32 {id: 5, offset: 1, size: 31}, 0xff
+// SICI: s_setreg_imm32_b32 {id: 5, offset: 1, size: 31}, 0xff ; encoding: [0x45,0xf0,0x80,0xba,0xff,0x00,0x00,0x00]
+// VI9:  s_setreg_imm32_b32 {id: 5, offset: 1, size: 31}, 0xff ; encoding: [0x45,0xf0,0x00,0xba,0xff,0x00,0x00,0x00]
+// GFX10: s_setreg_imm32_b32 {id: 5, offset: 1, size: 31}, 0xff ; encoding: [0x45,0xf0,0x80,0xba,0xff,0x00,0x00,0x00]
+// GFX11: s_setreg_imm32_b32 {id: 5, offset: 1, size: 31}, 0xff ; encoding: [0x45,0xf0,0x80,0xb9,0xff,0x00,0x00,0x00]
+
 //===----------------------------------------------------------------------===//
 // expressions and hwreg macro
 //===----------------------------------------------------------------------===//
@@ -453,10 +465,10 @@ s_getreg_b32 s2, hwreg(reg + 1, offset - 1, width + 1)
 // GFX11: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x82,0xb8]
 
 s_getreg_b32 s2, {id: reg + 1, offset: offset - 1, size: width + 1}
-// SICI: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x02,0xb9]
-// VI9:  s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x82,0xb8]
-// GFX10: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x02,0xb9]
-// GFX11: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x82,0xb8]
+// SICI: s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x02,0xb9]
+// VI9:  s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x82,0xb8]
+// GFX10: s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x02,0xb9]
+// GFX11: s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x82,0xb8]
 
 s_getreg_b32 s2, hwreg(1 + reg, -1 + offset, 1 + width)
 // SICI: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x02,0xb9]
@@ -465,10 +477,10 @@ s_getreg_b32 s2, hwreg(1 + reg, -1 + offset, 1 + width)
 // GFX11: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x82,0xb8]
 
 s_getreg_b32 s2, {id: 1 + reg, offset: -1 + offset, size: 1 + width}
-// SICI: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x02,0xb9]
-// VI9:  s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x82,0xb8]
-// GFX10: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x02,0xb9]
-// GFX11: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x82,0xb8]
+// SICI: s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x02,0xb9]
+// VI9:  s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x82,0xb8]
+// GFX10: s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x02,0xb9]
+// GFX11: s_getreg_b32 s2, {id: 51, offset: 1, size: 31} ; encoding: [0x73,0xf0,0x82,0xb8]
 
 //===----------------------------------------------------------------------===//
 // Instructions
