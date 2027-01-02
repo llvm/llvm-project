@@ -2746,12 +2746,9 @@ define bfloat @fmul_select_bf16_test1(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, v2, v0
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 0x7fff, v2
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 0x7fff, v0
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -2782,12 +2779,9 @@ define bfloat @fmul_select_bf16_test1(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v1, v2, v1, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v2, v2, v0, v3
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x7fff
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v1, v0, v2
 ; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -2818,10 +2812,7 @@ define bfloat @fmul_select_bf16_test1(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX10-GISEL-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX10-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -2877,12 +2868,8 @@ define bfloat @fmul_select_bf16_test1(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -2897,12 +2884,8 @@ define bfloat @fmul_select_bf16_test1(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq i32 %bool.arg1, %bool.arg2
@@ -2932,12 +2915,9 @@ define bfloat @fmul_select_bf16_test2(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, v2, v0
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 0x7fff, v2
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 0x7fff, v0
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -2968,12 +2948,9 @@ define bfloat @fmul_select_bf16_test2(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v1, v2, v1, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v2, v2, v0, v3
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x7fff
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v1, v0, v2
 ; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3004,10 +2981,7 @@ define bfloat @fmul_select_bf16_test2(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX10-GISEL-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX10-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3063,12 +3037,8 @@ define bfloat @fmul_select_bf16_test2(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3083,12 +3053,8 @@ define bfloat @fmul_select_bf16_test2(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq i32 %bool.arg1, %bool.arg2
@@ -3124,24 +3090,18 @@ define <2 x bfloat> @fmul_select_v2bf16_test3(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v3, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v3, vcc, v3, v0
-; GFX7-GISEL-NEXT:    v_mov_b32_e32 v8, 0x7fff
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v3, vcc, v3, v8
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v3, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_mov_b32_e32 v1, 0x7fff
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v0, v1
 ; GFX7-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v2, v4
 ; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v2, v7, v6, vcc
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v5
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v1, v1, v2
-; GFX7-GISEL-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v3, vcc, v3, v1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v3, vcc, 0x7fff, v3
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v1
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v1
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v1, v3, v2, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v1, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v1, vcc, v2, v1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v1, vcc, 0x7fff, v1
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_alignbit_b32 v0, v1, v0, 16
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
@@ -3178,30 +3138,23 @@ define <2 x bfloat> @fmul_select_v2bf16_test3(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX9-GISEL-LABEL: fmul_select_v2bf16_test3:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v6, 0x4000
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v7, 0x3f80
 ; GFX9-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v1, v3
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v1, v7, v6, vcc
-; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v5, 16, v0
+; GFX9-GISEL-NEXT:    v_cmp_eq_u32_e64 s[4:5], v2, v4
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x4000
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x3f80
+; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 16, v0
+; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v4, v3, v2, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
+; GFX9-GISEL-NEXT:    s_mov_b64 vcc, s[4:5]
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
-; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v3, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v8, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v3, v3, v0, v8
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v3, v1, vcc
-; GFX9-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v2, v4
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v2, v7, v6, vcc
-; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v5
-; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
+; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v2, v3, v2, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
+; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v4
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v1, v1, v2
-; GFX9-GISEL-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v1
-; GFX9-GISEL-NEXT:    v_add3_u32 v3, v3, v1, v8
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v1
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v1, v3, v2, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v4, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v5, 0x7fff
+; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v1, 16, 1
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v4, v0, v5
+; GFX9-GISEL-NEXT:    v_add3_u32 v1, v2, v1, v5
 ; GFX9-GISEL-NEXT:    s_mov_b32 s4, 0x7060302
 ; GFX9-GISEL-NEXT:    v_perm_b32 v0, v1, v0, s4
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
@@ -3247,17 +3200,11 @@ define <2 x bfloat> @fmul_select_v2bf16_test3(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX10-GISEL-NEXT:    v_cndmask_b32_e64 v2, v5, 0x4000, vcc_lo
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v4, 0x400000, v0
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v1, v3, v2
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX10-GISEL-NEXT:    v_add3_u32 v2, v2, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v5, 0x400000, v1
-; GFX10-GISEL-NEXT:    v_add3_u32 v3, v3, v1, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v4, vcc_lo
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v1, v3, v5, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v2, v0, 0x7fff
+; GFX10-GISEL-NEXT:    v_add3_u32 v1, v3, v1, 0x7fff
 ; GFX10-GISEL-NEXT:    v_perm_b32 v0, v1, v0, 0x7060302
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3342,18 +3289,11 @@ define <2 x bfloat> @fmul_select_v2bf16_test3(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_dual_mul_f32 v0, v0, v1 :: v_dual_mul_f32 v1, v3, v2
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v4, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v3, v1, 16, 1
 ; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v2, v2, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v5, 0x400000, v1
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v3, v3, v1, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v2, v2, v4, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v3, v5, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v3, v1, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v2.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3372,21 +3312,14 @@ define <2 x bfloat> @fmul_select_v2bf16_test3(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-GISEL-FAKE16-NEXT:    v_dual_mul_f32 v0, v0, v1 :: v_dual_lshlrev_b32 v3, 16, v6
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v4, 0x400000, v0
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v1, v3, v2
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v2, v2, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v5, 0x400000, v1
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v3, v3, v1, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v2, v4, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v1, v3, v5, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v2, v0, 0x7fff
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v3, v1, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_perm_b32 v0, v1, v0, 0x7060302
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq <2 x i32> %bool.arg1, %bool.arg2
@@ -3422,24 +3355,18 @@ define <2 x bfloat> @fmul_select_v2bf16_test4(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v3, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v3, vcc, v3, v0
-; GFX7-GISEL-NEXT:    v_mov_b32_e32 v8, 0x7fff
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v3, vcc, v3, v8
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v3, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_mov_b32_e32 v1, 0x7fff
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v0, v1
 ; GFX7-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v2, v4
 ; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v2, v7, v6, vcc
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v5
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v1, v1, v2
-; GFX7-GISEL-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v3, vcc, v3, v1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v3, vcc, 0x7fff, v3
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v1
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v1
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v1, v3, v2, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v1, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v1, vcc, v2, v1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v1, vcc, 0x7fff, v1
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_alignbit_b32 v0, v1, v0, 16
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
@@ -3476,30 +3403,23 @@ define <2 x bfloat> @fmul_select_v2bf16_test4(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX9-GISEL-LABEL: fmul_select_v2bf16_test4:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v6, 0x3f00
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v7, 0x3f80
 ; GFX9-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v1, v3
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v1, v7, v6, vcc
-; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v5, 16, v0
+; GFX9-GISEL-NEXT:    v_cmp_eq_u32_e64 s[4:5], v2, v4
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x3f00
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x3f80
+; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 16, v0
+; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v4, v3, v2, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
+; GFX9-GISEL-NEXT:    s_mov_b64 vcc, s[4:5]
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
-; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v3, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v8, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v3, v3, v0, v8
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v3, v1, vcc
-; GFX9-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v2, v4
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v2, v7, v6, vcc
-; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v5
-; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
+; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v2, v3, v2, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
+; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v4
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v1, v1, v2
-; GFX9-GISEL-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v1
-; GFX9-GISEL-NEXT:    v_add3_u32 v3, v3, v1, v8
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v1
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v1, v3, v2, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v4, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v5, 0x7fff
+; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v1, 16, 1
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v4, v0, v5
+; GFX9-GISEL-NEXT:    v_add3_u32 v1, v2, v1, v5
 ; GFX9-GISEL-NEXT:    s_mov_b32 s4, 0x7060302
 ; GFX9-GISEL-NEXT:    v_perm_b32 v0, v1, v0, s4
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
@@ -3545,17 +3465,11 @@ define <2 x bfloat> @fmul_select_v2bf16_test4(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX10-GISEL-NEXT:    v_cndmask_b32_e64 v2, v5, 0x3f00, vcc_lo
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v4, 0x400000, v0
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v1, v3, v2
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX10-GISEL-NEXT:    v_add3_u32 v2, v2, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v5, 0x400000, v1
-; GFX10-GISEL-NEXT:    v_add3_u32 v3, v3, v1, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v4, vcc_lo
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v1, v3, v5, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v2, v0, 0x7fff
+; GFX10-GISEL-NEXT:    v_add3_u32 v1, v3, v1, 0x7fff
 ; GFX10-GISEL-NEXT:    v_perm_b32 v0, v1, v0, 0x7060302
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3640,18 +3554,11 @@ define <2 x bfloat> @fmul_select_v2bf16_test4(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_dual_mul_f32 v0, v0, v1 :: v_dual_mul_f32 v1, v3, v2
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v4, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v3, v1, 16, 1
 ; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v2, v2, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v5, 0x400000, v1
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v3, v3, v1, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v2, v2, v4, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v3, v5, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v3, v1, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v2.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3670,21 +3577,14 @@ define <2 x bfloat> @fmul_select_v2bf16_test4(<2 x bfloat> %x, <2 x i32> %bool.a
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-GISEL-FAKE16-NEXT:    v_dual_mul_f32 v0, v0, v1 :: v_dual_lshlrev_b32 v3, 16, v6
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v4, 0x400000, v0
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v1, v3, v2
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v2, v2, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v5, 0x400000, v1
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v3, v3, v1, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v2, v4, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v1, v3, v5, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v2, v0, 0x7fff
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v3, v1, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_perm_b32 v0, v1, v0, 0x7060302
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq <2 x i32> %bool.arg1, %bool.arg2
@@ -3715,12 +3615,9 @@ define bfloat @fmul_select_bf16_test5(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, v2, v0
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 0x7fff, v2
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 0x7fff, v0
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3751,12 +3648,9 @@ define bfloat @fmul_select_bf16_test5(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v1, v2, v1, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v2, v2, v0, v3
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x7fff
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v1, v0, v2
 ; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3787,10 +3681,7 @@ define bfloat @fmul_select_bf16_test5(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX10-GISEL-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX10-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3846,12 +3737,8 @@ define bfloat @fmul_select_bf16_test5(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3866,12 +3753,8 @@ define bfloat @fmul_select_bf16_test5(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq i32 %bool.arg1, %bool.arg2
@@ -3903,12 +3786,9 @@ define bfloat @fmul_select_bf16_test6(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, v2, v0
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 0x7fff, v2
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 0x7fff, v0
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3939,12 +3819,9 @@ define bfloat @fmul_select_bf16_test6(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v1, v2, v1, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v2, v2, v0, v3
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x7fff
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v1, v0, v2
 ; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -3975,10 +3852,7 @@ define bfloat @fmul_select_bf16_test6(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX10-GISEL-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX10-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4034,12 +3908,8 @@ define bfloat @fmul_select_bf16_test6(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4054,12 +3924,8 @@ define bfloat @fmul_select_bf16_test6(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq i32 %bool.arg1, %bool.arg2
@@ -4090,12 +3956,9 @@ define bfloat @fmul_select_bf16_test7(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, v2, v0
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 0x7fff, v2
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 0x7fff, v0
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4126,12 +3989,9 @@ define bfloat @fmul_select_bf16_test7(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v1, v2, v1, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v2, v2, v0, v3
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x7fff
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v1, v0, v2
 ; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4162,10 +4022,7 @@ define bfloat @fmul_select_bf16_test7(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX10-GISEL-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX10-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4221,12 +4078,8 @@ define bfloat @fmul_select_bf16_test7(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4241,12 +4094,8 @@ define bfloat @fmul_select_bf16_test7(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq i32 %bool.arg1, %bool.arg2
@@ -4276,12 +4125,9 @@ define bfloat @fmul_select_bf16_test8(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, v2, v0
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 0x7fff, v2
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 0x7fff, v0
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4312,12 +4158,9 @@ define bfloat @fmul_select_bf16_test8(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v1, v2, v1, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v2, v2, v0, v3
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x7fff
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v1, v0, v2
 ; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4346,10 +4189,7 @@ define bfloat @fmul_select_bf16_test8(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX10-GISEL-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX10-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4400,13 +4240,10 @@ define bfloat @fmul_select_bf16_test8(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_3)
-; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4419,13 +4256,10 @@ define bfloat @fmul_select_bf16_test8(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_3)
-; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq i32 %bool.arg1, %bool.arg2
@@ -4457,12 +4291,9 @@ define bfloat @fmul_select_bf16_test9(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, v2, v0
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 0x7fff, v2
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 0x7fff, v0
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4493,12 +4324,9 @@ define bfloat @fmul_select_bf16_test9(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v1, v2, v1, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v2, v2, v0, v3
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x7fff
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v1, v0, v2
 ; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4529,10 +4357,7 @@ define bfloat @fmul_select_bf16_test9(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX10-GISEL-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX10-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4588,12 +4413,8 @@ define bfloat @fmul_select_bf16_test9(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4608,12 +4429,8 @@ define bfloat @fmul_select_bf16_test9(bfloat %x, i32 %bool.arg1, i32 %bool.arg2)
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq i32 %bool.arg1, %bool.arg2
@@ -4645,12 +4462,9 @@ define bfloat @fmul_select_bf16_test10_sel_log2val_pos65_pos56(bfloat %x, i32 %b
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, v2, v0
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 0x7fff, v2
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 0x7fff, v0
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4681,12 +4495,9 @@ define bfloat @fmul_select_bf16_test10_sel_log2val_pos65_pos56(bfloat %x, i32 %b
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v1, v2, v1, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v2, v2, v0, v3
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x7fff
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v1, v0, v2
 ; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4717,10 +4528,7 @@ define bfloat @fmul_select_bf16_test10_sel_log2val_pos65_pos56(bfloat %x, i32 %b
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX10-GISEL-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX10-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4776,12 +4584,8 @@ define bfloat @fmul_select_bf16_test10_sel_log2val_pos65_pos56(bfloat %x, i32 %b
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4796,12 +4600,8 @@ define bfloat @fmul_select_bf16_test10_sel_log2val_pos65_pos56(bfloat %x, i32 %b
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq i32 %bool.arg1, %bool.arg2
@@ -4833,12 +4633,9 @@ define bfloat @fmul_select_bf16_test11_sel_log2val_neg22_pos25(bfloat %x, i32 %b
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX7-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX7-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, v2, v0
-; GFX7-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 0x7fff, v2
-; GFX7-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX7-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX7-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, v1, v0
+; GFX7-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 0x7fff, v0
 ; GFX7-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4869,12 +4666,9 @@ define bfloat @fmul_select_bf16_test11_sel_log2val_neg22_pos25(bfloat %x, i32 %b
 ; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v1, v2, v1, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX9-GISEL-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, 0x7fff
-; GFX9-GISEL-NEXT:    v_or_b32_e32 v1, 0x400000, v0
-; GFX9-GISEL-NEXT:    v_add3_u32 v2, v2, v0, v3
-; GFX9-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX9-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, 0x7fff
+; GFX9-GISEL-NEXT:    v_add3_u32 v0, v1, v0, v2
 ; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4905,10 +4699,7 @@ define bfloat @fmul_select_bf16_test11_sel_log2val_neg22_pos25(bfloat %x, i32 %b
 ; GFX10-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX10-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX10-GISEL-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX10-GISEL-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX10-GISEL-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX10-GISEL-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX10-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4964,12 +4755,8 @@ define bfloat @fmul_select_bf16_test11_sel_log2val_neg22_pos25(bfloat %x, i32 %b
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -4984,12 +4771,8 @@ define bfloat @fmul_select_bf16_test11_sel_log2val_neg22_pos25(bfloat %x, i32 %b
 ; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX11-GISEL-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX11-GISEL-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-GISEL-FAKE16-NEXT:    v_add3_u32 v0, v1, v0, 0x7fff
 ; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bool = icmp eq i32 %bool.arg1, %bool.arg2
