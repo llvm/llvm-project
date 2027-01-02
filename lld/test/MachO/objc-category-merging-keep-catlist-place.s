@@ -7,7 +7,7 @@
 # RUN: %lld -arch arm64 -dylib -o %t/base.dylib %t/base.o -lobjc
 # RUN: %lld -arch arm64 -dylib -no_objc_category_merging -o %t/unmerged.dylib %t/base.dylib %t/first.o %t/second.o
 # RUN: llvm-objdump --macho --section-headers --objc-meta-data %t/unmerged.dylib | FileCheck %s --check-prefixes=CHECK,UNMERGED --implicit-check-not='__OBJC_$_CATEGORY_'
-# RUN: %no-fatal-warnings-lld -arch arm64 -dylib -objc_category_merging -o %t/out.dylib %t/base.dylib %t/first.o %t/second.o
+# RUN: %lld -arch arm64 -dylib -objc_category_merging -o %t/out.dylib %t/base.dylib %t/first.o %t/second.o
 # RUN: llvm-objdump --macho --section-headers --objc-meta-data %t/out.dylib | FileCheck %s --check-prefixes=CHECK,MERGED --implicit-check-not='__OBJC_$_CATEGORY_'
 
 # UNMERGED: __objc_catlist 00000020
