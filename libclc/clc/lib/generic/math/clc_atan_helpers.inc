@@ -6,6 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#pragma OPENCL FP_CONTRACT OFF
+
 #if __CLC_FPSIZE == 32
 
 _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_FLOATN
