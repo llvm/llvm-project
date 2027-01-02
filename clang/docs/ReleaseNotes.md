@@ -1931,6 +1931,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The `__interface` tag specifier now implicitly applies `__declspec(novtable)`
   to the declaration, which matches the documented behavior of the keyword. #GH232046
 
+- `#pragma optimize("", off)` that is still active at the end of a precompiled
+  header now applies to the code after it, as it does without precompiling.
+
 #### LoongArch Support
 
 - `loongarch32-*-none-elf` and `loongarch64-*-none-elf` targets now use the

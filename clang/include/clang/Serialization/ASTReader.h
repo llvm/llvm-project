@@ -1010,6 +1010,9 @@ private:
   /// The pragma clang optimize location (if the pragma state is "off").
   SourceLocation OptimizeOffPragmaLocation;
 
+  /// The pragma optimize state.
+  bool PragmaMSOptimizeIsOn = true;
+
   /// The PragmaMSStructKind pragma ms_struct state if set, or -1.
   int PragmaMSStructState = -1;
 

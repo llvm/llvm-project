@@ -4681,10 +4681,11 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
       break;
 
     case OPTIMIZE_PRAGMA_OPTIONS:
-      if (Record.size() != 1)
+      if (Record.size() != 2)
         return llvm::createStringError(std::errc::illegal_byte_sequence,
                                        "invalid pragma optimize record");
       OptimizeOffPragmaLocation = ReadSourceLocation(F, Record[0]);
+      PragmaMSOptimizeIsOn = Record[1];
       break;
 
     case MSSTRUCT_PRAGMA_OPTIONS:
@@ -9586,6 +9587,8 @@ void ASTReader::UpdateSema() {
   // pragma in the source.
   if(OptimizeOffPragmaLocation.isValid())
     SemaObj->ActOnPragmaOptimize(/* On = */ false, OptimizeOffPragmaLocation);
+  if (!PragmaMSOptimizeIsOn)
+    SemaObj->MSPragmaOptimizeIsOn = false;
   if (PragmaMSStructState != -1)
     SemaObj->ActOnPragmaMSStruct((PragmaMSStructKind)PragmaMSStructState);
   if (PointersToMembersPragmaLocation.isValid()) {

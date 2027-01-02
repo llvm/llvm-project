@@ -5393,11 +5393,13 @@ void ASTWriter::WriteLateParsedTemplates(Sema &SemaRef) {
   Stream.EmitRecord(LATE_PARSED_TEMPLATE, Record);
 }
 
-/// Write the state of 'pragma clang optimize' at the end of the module.
+/// Write the state of 'pragma clang optimize' and 'pragma optimize' at the end
+/// of the module.
 void ASTWriter::WriteOptimizePragmaOptions(Sema &SemaRef) {
   RecordData Record;
   SourceLocation PragmaLoc = SemaRef.getOptimizeOffPragmaLocation();
   AddSourceLocation(PragmaLoc, Record);
+  Record.push_back(SemaRef.MSPragmaOptimizeIsOn);
   Stream.EmitRecord(OPTIMIZE_PRAGMA_OPTIONS, Record);
 }
 
