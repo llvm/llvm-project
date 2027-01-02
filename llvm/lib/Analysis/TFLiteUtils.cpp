@@ -172,9 +172,11 @@ TFModelEvaluatorImpl::TFModelEvaluatorImpl(
 
   for (size_t I = 0; I < OutputSpecs.size(); ++I) {
     const auto &OutputSpec = OutputSpecs[I];
-    Output[I] = Interpreter->output_tensor(
-        OutputsMap[OutputSpec.name() + ":" +
-                   std::to_string(OutputSpec.port())]);
+    auto MapI = OutputsMap.find(OutputSpec.name() + ":" +
+                                std::to_string(OutputSpec.port()));
+    Output[I] = MapI == OutputsMap.end()
+                    ? nullptr
+                    : Interpreter->output_tensor(MapI->second);
     if (!checkReportAndInvalidate(Output[I], OutputSpec))
       return;
   }
@@ -197,6 +199,7 @@ bool TFModelEvaluatorImpl::checkReportAndInvalidate(const TfLiteTensor *Tensor,
   if (!Tensor) {
     errs() << "Could not find TF_Output named: " + Spec.name();
     IsValid = false;
+    return false;
   }
   if (Spec.getTotalTensorBufferSize() != Tensor->bytes)
     IsValid = false;
