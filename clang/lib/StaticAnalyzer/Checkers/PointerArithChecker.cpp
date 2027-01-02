@@ -92,15 +92,13 @@ static ProgramStateRef markSuperRegionReinterpreted(ProgramStateRef State,
 
 void PointerArithChecker::checkDeadSymbols(SymbolReaper &SR,
                                            CheckerContext &C) const {
-  // TODO: intentional leak. Some information is garbage collected too early,
-  // see http://reviews.llvm.org/D14203 for further information.
-  /*ProgramStateRef State = C.getState();
+  ProgramStateRef State = C.getState();
   RegionStateTy RegionStates = State->get<RegionState>();
   for (const MemRegion *Reg: llvm::make_first_range(RegionStates)) {
     if (!SR.isLiveRegion(Reg))
       State = State->remove<RegionState>(Reg);
   }
-  C.addTransition(State);*/
+  C.addTransition(State);
 }
 
 AllocKind PointerArithChecker::getKindOfNewOp(const CXXNewExpr *NE,
@@ -231,7 +229,7 @@ void PointerArithChecker::checkPostStmt(const CallExpr *CE,
     return;
   IdentifierInfo *FunI = FD->getIdentifier();
   initAllocIdentifiers(C.getASTContext());
-  if (AllocFunctions.count(FunI) == 0)
+  if (!AllocFunctions.contains(FunI))
     return;
 
   SVal SV = C.getSVal(CE);

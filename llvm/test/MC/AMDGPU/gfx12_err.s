@@ -60,8 +60,11 @@ v_lshrrev_b64 v[5:6], s2, s[0:1]
 v_ashrrev_i64 v[5:6], s2, s[0:1]
 // GFX12-ERR: :[[@LINE-1]]:27: error: invalid operand (violates constant bus restrictions)
 
-image_load v0, v0, s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_1D th:0x7
-// GFX12-ERR: :[[@LINE-1]]:59: error: expected an identifier
+image_load v0, v0, s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_1D th:8
+// GFX12-ERR: :[[@LINE-1]]:59: error: invalid th value
+
+image_load v0, v0, s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_1D th:-1
+// GFX12-ERR: :[[@LINE-1]]:59: error: invalid th value
 
 image_load v0, v0, s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_1D th:TH_STORE_NT
 // GFX12-ERR: :[[@LINE-1]]:56: error: invalid th value for load instructions

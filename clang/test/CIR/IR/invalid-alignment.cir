@@ -1,0 +1,23 @@
+// RUN: cir-opt %s --split-input-file -verify-diagnostics
+
+// Test that the alignment attribute constraint rejects values that are not
+// positive powers of 2. Zero is rejected too: "alignment unspecified" is
+// represented by the absence of the attribute, never by a zero alignment.
+
+module {
+  cir.func @bad_zero() {
+    // expected-error @below {{attribute 'alignment' failed to satisfy constraint}}
+    %0 = cir.alloca "x" align(0) : !cir.ptr<!cir.int<s, 32>>
+    cir.return
+  }
+}
+
+// -----
+
+module {
+  cir.func @bad_non_pow2() {
+    // expected-error @below {{attribute 'alignment' failed to satisfy constraint}}
+    %0 = cir.alloca "x" align(3) : !cir.ptr<!cir.int<s, 32>>
+    cir.return
+  }
+}

@@ -19,6 +19,7 @@
 #include "X86Subtarget.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -93,6 +94,9 @@ using DirtySuccessorsWorkList = SmallVector<MachineBasicBlock *, 8>;
 } // end anonymous namespace
 
 char X86InsertVZeroUpperLegacy::ID = 0;
+
+INITIALIZE_PASS(X86InsertVZeroUpperLegacy, DEBUG_TYPE,
+                "X86 vzeroupper inserter", false, false)
 
 FunctionPass *llvm::createX86InsertVZeroUpperLegacyPass() {
   return new X86InsertVZeroUpperLegacy();
@@ -352,6 +356,7 @@ bool X86InsertVZeroUpperLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86InsertVZeroUpperPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return insertVZeroUpper(MF) ? getMachineFunctionPassPreservedAnalyses()
                                     .preserveSet<CFGAnalyses>()
                               : PreservedAnalyses::all();

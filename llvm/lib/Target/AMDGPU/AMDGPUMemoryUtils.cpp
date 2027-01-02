@@ -9,16 +9,20 @@
 #include "AMDGPUMemoryUtils.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/ADT/SetOperations.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/CallGraph.h"
 #include "llvm/Analysis/MemorySSA.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/LLVMContext.h"
+#include "llvm/IR/MemoryModelRelaxationAnnotations.h"
 #include "llvm/IR/ReplaceConstant.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
+#include "llvm/Support/AtomicOrdering.h"
 
 #define DEBUG_TYPE "amdgpu-memory-utils"
 
@@ -35,6 +39,8 @@ unsigned getSyntheticApertureNumber(unsigned AS) {
   switch (AS) {
   case AMDGPUAS::BARRIER:
     return SyntheticAperture::BARRIER;
+  case AMDGPUAS::VGPR:
+    return SyntheticAperture::VGPR;
   default:
     return SyntheticAperture::None;
   }
@@ -160,6 +166,28 @@ void getUsesOfGVByFunction(const CallGraph &CG, Module &M,
   }
 }
 
+/// Calls \p Fn on each function that the call graph edge \p R can call, and
+/// returns true. Returns false, without calling \p Fn, if these functions are
+/// unknown. An edge to the external node has known callees only if its call
+/// has !callees metadata, because calling a function that is not listed there
+/// is undefined behavior.
+static bool forEachCallee(const CallGraphNode::CallRecord &R,
+                          function_ref<void(Function *)> Fn) {
+  if (!R.second)
+    return true;
+  if (Function *Callee = R.second->getFunction()) {
+    Fn(Callee);
+    return true;
+  }
+  SmallVector<Function *, 4> Callees;
+  auto *Call = R.first ? dyn_cast_or_null<CallBase>(*R.first) : nullptr;
+  if (!Call || !Call->getCalleesMetadata(Callees))
+    return false;
+  for (Function *Callee : Callees)
+    Fn(Callee);
+  return true;
+}
+
 GVUsesInfoTy
 getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
                       function_ref<bool(const GlobalVariable &)> Filter) {
@@ -190,7 +218,7 @@ getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
   auto FunctionMakesUnknownCall = [&](const Function *F) -> bool {
     assert(!F->isDeclaration());
     for (const CallGraphNode::CallRecord &R : *CG[F]) {
-      if (!R.second->getFunction())
+      if (!forEachCallee(R, [](Function *) {}))
         return true;
     }
     return false;
@@ -227,13 +255,12 @@ getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
       set_union(TransitiveMapFunction[&Func], DirectMapFunction[F]);
 
       for (const CallGraphNode::CallRecord &R : *CG[F]) {
-        Function *Ith = R.second->getFunction();
-        if (Ith) {
+        forEachCallee(R, [&](Function *Ith) {
           if (!seen.contains(Ith)) {
             seen.insert(Ith);
             wip.push_back(Ith);
           }
-        }
+        });
       }
     }
   }
@@ -254,10 +281,9 @@ getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
       continue;
 
     for (const CallGraphNode::CallRecord &R : *CG[&Func]) {
-      Function *Ith = R.second->getFunction();
-      if (Ith) {
+      forEachCallee(R, [&](Function *Ith) {
         set_union(IndirectMapKernel[&Func], TransitiveMapFunction[Ith]);
-      }
+      });
     }
 
     // Check if the kernel encounters unknows calls, wheher directly or
@@ -270,15 +296,12 @@ getTransitiveUsesOfGV(const CallGraph &CG, Module &M,
         Function *F = WorkList.pop_back_val();
 
         for (const CallGraphNode::CallRecord &CallRecord : *CG[F]) {
-          if (!CallRecord.second)
-            continue;
-
-          Function *Callee = CallRecord.second->getFunction();
-          if (!Callee)
+          bool KnownCallees = forEachCallee(CallRecord, [&](Function *Callee) {
+            if (Visited.insert(Callee).second)
+              WorkList.push_back(Callee);
+          });
+          if (!KnownCallees)
             return true;
-
-          if (Visited.insert(Callee).second)
-            WorkList.push_back(Callee);
         }
       }
       return false;
@@ -343,16 +366,18 @@ void removeFnAttrFromReachable(CallGraph &CG, Function *KernelRoot,
     Function *F = WorkList.pop_back_val();
 
     for (auto &CallRecord : *CG[F]) {
-      if (!CallRecord.second)
-        continue;
-
-      Function *Callee = CallRecord.second->getFunction();
-      if (!Callee) {
+      bool KnownCallees = forEachCallee(CallRecord, [&](Function *Callee) {
+        for (StringRef Attr : FnAttrs)
+          Callee->removeFnAttr(Attr);
+        if (Visited.insert(Callee).second)
+          WorkList.push_back(Callee);
+      });
+      if (!KnownCallees) {
         if (!SeenUnknownCall) {
           SeenUnknownCall = true;
 
-          // If we see any indirect calls, assume nothing about potential
-          // targets.
+          // If we see any calls with unknown callees, assume nothing about
+          // potential targets.
           // TODO: This could be refined to possible LDS global users.
           for (auto &ExternalCallRecord : *CG.getExternalCallingNode()) {
             Function *PotentialCallee =
@@ -361,14 +386,11 @@ void removeFnAttrFromReachable(CallGraph &CG, Function *KernelRoot,
             if (!isKernel(*PotentialCallee)) {
               for (StringRef Attr : FnAttrs)
                 PotentialCallee->removeFnAttr(Attr);
+              if (Visited.insert(PotentialCallee).second)
+                WorkList.push_back(PotentialCallee);
             }
           }
         }
-      } else {
-        for (StringRef Attr : FnAttrs)
-          Callee->removeFnAttr(Attr);
-        if (Visited.insert(Callee).second)
-          WorkList.push_back(Callee);
       }
     }
   }
@@ -376,9 +398,6 @@ void removeFnAttrFromReachable(CallGraph &CG, Function *KernelRoot,
 
 bool isReallyAClobber(const Value *Ptr, MemoryDef *Def, AAResults *AA) {
   Instruction *DefInst = Def->getMemoryInst();
-
-  if (isa<FenceInst>(DefInst))
-    return false;
 
   if (const IntrinsicInst *II = dyn_cast<IntrinsicInst>(DefInst)) {
     switch (II->getIntrinsicID()) {
@@ -398,20 +417,60 @@ bool isReallyAClobber(const Value *Ptr, MemoryDef *Def, AAResults *AA) {
     case Intrinsic::amdgcn_sched_group_barrier:
     case Intrinsic::amdgcn_iglp_opt:
       return false;
+    case Intrinsic::amdgcn_tensor_load_to_lds:
+      // Reads global memory through its descriptor and writes only LDS.
+      if (AMDGPU::isExtendedGlobalAddrSpace(
+              Ptr->getType()->getPointerAddressSpace()))
+        return false;
+      break;
+    case Intrinsic::amdgcn_tensor_store_from_lds:
+      // Reads LDS and writes only global memory through its descriptor.
+      if (Ptr->getType()->getPointerAddressSpace() == AMDGPUAS::LOCAL_ADDRESS)
+        return false;
+      break;
     default:
       break;
     }
   }
 
-  // Ignore atomics not aliasing with the original load, any atomic is a
-  // universal MemoryDef from MSSA's point of view too, just like a fence.
-  const auto checkNoAlias = [AA, Ptr](auto I) -> bool {
-    return I && AA->isNoAlias(I->getPointerOperand(), Ptr);
+  // Ignore non-acquire fences/atomics not aliasing with the original load; MSSA
+  // counts any atomic or fence as a universal MemoryDef.
+  // Acquire (or stronger) fences/atomics act as clobbers because they can bring
+  // in effects from other threads.
+  const auto MayAlias = [AA, Ptr](auto I) -> bool {
+    return !AA->isNoAlias(I->getPointerOperand(), Ptr);
   };
 
-  if (checkNoAlias(dyn_cast<AtomicCmpXchgInst>(DefInst)) ||
-      checkNoAlias(dyn_cast<AtomicRMWInst>(DefInst)))
-    return false;
+  // TODO Not respecting acquire operations is unsound and leads to
+  // miscompilations. This needs to be removed once sufficient performance
+  // optimizations are in place to recover the cost of respecting them.
+  bool RespectAcquireClobbers = false;
+
+  if (const auto *F = dyn_cast<FenceInst>(DefInst)) {
+    if (!RespectAcquireClobbers || !isAcquireOrStronger(F->getOrdering()))
+      return false;
+    SIAtomicAddrSpace AccessedAS =
+        toSIAtomicAddrSpace(Ptr->getType()->getPointerAddressSpace());
+    return (AccessedAS & getSynchronizeAddrSpace(*F)) !=
+           SIAtomicAddrSpace::NONE;
+  }
+
+  if (const auto *I = dyn_cast<AtomicRMWInst>(DefInst))
+    return (RespectAcquireClobbers && isAcquireOrStronger(I->getOrdering())) ||
+           MayAlias(I);
+
+  if (const auto *I = dyn_cast<AtomicCmpXchgInst>(DefInst))
+    return (RespectAcquireClobbers &&
+            isAcquireOrStronger(I->getMergedOrdering())) ||
+           MayAlias(I);
+
+  // TODO This is pessimistic for one-as load-acquires from a different AS.
+  if (const auto *I = dyn_cast<LoadInst>(DefInst))
+    return isAcquireOrStronger(I->getOrdering());
+
+  // (Atomic) stores that don't alias do not clobber.
+  if (const auto *I = dyn_cast<StoreInst>(DefInst))
+    return MayAlias(I);
 
   return true;
 }
@@ -433,8 +492,8 @@ bool isClobberedInFunction(const LoadInst *Load, MemorySSA *MSSA,
   // case add all Defs to WorkList and continue going up and checking all
   // the definitions of this memory location until the root. When all the
   // defs are exhausted and came to the entry state we have no clobber.
-  // Along the scan ignore barriers and fences which are considered clobbers
-  // by the MemorySSA, but not really writing anything into the memory.
+  // Along the scan ignore barriers which are considered clobbers by the
+  // MemorySSA, but not really writing anything into the memory.
   while (!WorkList.empty()) {
     MemoryAccess *MA = WorkList.pop_back_val();
     if (!Visited.insert(MA).second)
@@ -464,6 +523,72 @@ bool isClobberedInFunction(const LoadInst *Load, MemorySSA *MSSA,
 
   LLVM_DEBUG(dbgs() << "      -> no clobber\n");
   return false;
+}
+
+static constexpr SIAtomicAddrSpace LLVMToSIAtomicAddrSpaceMapping[] = {
+    SIAtomicAddrSpace::FLAT,    //< AMDGPUAS::FLAT_ADDRESS
+    SIAtomicAddrSpace::GLOBAL,  //< AMDGPUAS::GLOBAL_ADDRESS
+    SIAtomicAddrSpace::GDS,     //< AMDGPUAS::REGION_ADDRESS
+    SIAtomicAddrSpace::LDS,     //< AMDGPUAS::LOCAL_ADDRESS
+    SIAtomicAddrSpace::GLOBAL,  //< AMDGPUAS::CONSTANT_ADDRESS
+    SIAtomicAddrSpace::SCRATCH, //< AMDGPUAS::PRIVATE_ADDRESS
+    SIAtomicAddrSpace::GLOBAL,  //< AMDGPUAS::CONSTANT_ADDRESS_32BIT
+    SIAtomicAddrSpace::GLOBAL,  //< AMDGPUAS::BUFFER_FAT_POINTER
+    SIAtomicAddrSpace::GLOBAL,  //< AMDGPUAS::BUFFER_RESOURCE
+    SIAtomicAddrSpace::GLOBAL,  //< AMDGPUAS::BUFFER_STRIDED_POINTER
+};
+
+SIAtomicAddrSpace toSIAtomicAddrSpace(unsigned LLVMAddrSpace) {
+  constexpr unsigned SizeOfLLVMToSIAtomicAddrSpaceMapping =
+      sizeof(LLVMToSIAtomicAddrSpaceMapping) /
+      sizeof(LLVMToSIAtomicAddrSpaceMapping[0]);
+  if (LLVMAddrSpace > AMDGPUAS::MAX_AMDGPU_ADDRESS)
+    return SIAtomicAddrSpace::GLOBAL;
+  if (LLVMAddrSpace < SizeOfLLVMToSIAtomicAddrSpaceMapping)
+    return LLVMToSIAtomicAddrSpaceMapping[LLVMAddrSpace];
+  return SIAtomicAddrSpace::OTHER;
+}
+
+static const StringMap<SIAtomicAddrSpace> ASNames = {{
+    {"global", SIAtomicAddrSpace::GLOBAL},
+    {"local", SIAtomicAddrSpace::LDS},
+}};
+
+SIAtomicAddrSpace getSynchronizeAddrSpace(const MMRAMetadata &MMRA,
+                                          const Function *DiagFn,
+                                          const DebugLoc &DL) {
+  static constexpr StringLiteral FenceASPrefix = "amdgpu-synchronize-as";
+
+  if (!MMRA)
+    return SIAtomicAddrSpace::ATOMIC;
+
+  SIAtomicAddrSpace Result{};
+  for (const auto &[Prefix, Suffix] : MMRA) {
+    if (Prefix != FenceASPrefix)
+      continue;
+
+    if (auto It = ASNames.find(Suffix); It != ASNames.end()) {
+      Result |= It->second;
+    } else if (DiagFn) {
+      SmallString<128> Str;
+      raw_svector_ostream OS(Str);
+      OS << "unknown address space '" << Suffix << "'; expected one of ";
+      ListSeparator LS;
+      for (const auto &[Name, Val] : ASNames)
+        OS << LS << '\'' << Name << '\'';
+      DiagFn->getContext().diagnose(
+          DiagnosticInfoUnsupported(*DiagFn, Str, DL, DS_Warning));
+    }
+  }
+
+  if (Result == SIAtomicAddrSpace::NONE)
+    return SIAtomicAddrSpace::ATOMIC;
+
+  return Result;
+}
+
+SIAtomicAddrSpace getSynchronizeAddrSpace(const Instruction &I) {
+  return getSynchronizeAddrSpace(MMRAMetadata(I));
 }
 
 } // end namespace llvm::AMDGPU

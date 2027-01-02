@@ -146,9 +146,11 @@ bool GDBRemoteRegisterContext::PrivateSetRegisterValue(
   InvalidateIfNeeded(false);
 
   const size_t reg_byte_size = reg_info->byte_size;
-  memcpy(const_cast<uint8_t *>(
-             m_reg_data.PeekData(reg_info->byte_offset, reg_byte_size)),
-         data.data(), std::min(data.size(), reg_byte_size));
+  uint8_t *dst = const_cast<uint8_t *>(
+      m_reg_data.PeekData(reg_info->byte_offset, reg_byte_size));
+  if (!dst)
+    return false;
+  memcpy(dst, data.data(), std::min(data.size(), reg_byte_size));
   bool success = data.size() >= reg_byte_size;
   if (success) {
     SetRegisterIsValid(reg);
@@ -372,10 +374,13 @@ bool GDBRemoteRegisterContext::SetPrimordialRegister(
   // Invalidate just this register
   SetRegisterIsUnfetched(reg);
 
-  return gdb_comm.WriteRegister(
-      m_thread.GetProtocolID(), reg_info->kinds[eRegisterKindProcessPlugin],
-      {m_reg_data.PeekData(reg_info->byte_offset, reg_info->byte_size),
-       reg_info->byte_size});
+  const uint8_t *src =
+      m_reg_data.PeekData(reg_info->byte_offset, reg_info->byte_size);
+  if (!src)
+    return false;
+  return gdb_comm.WriteRegister(m_thread.GetProtocolID(),
+                                reg_info->kinds[eRegisterKindProcessPlugin],
+                                {src, reg_info->byte_size});
 }
 
 bool GDBRemoteRegisterContext::WriteRegisterBytes(const RegisterInfo *reg_info,
@@ -427,6 +432,8 @@ bool GDBRemoteRegisterContext::WriteRegisterBytes(const RegisterInfo *reg_info,
                 {m_reg_data.GetDataStart(), size_t(m_reg_data.GetByteSize())}))
 
         {
+          process->BumpRegisterID();
+
           if (should_reconfigure_registers)
             ReconfigureRegisterInfo();
 
@@ -476,6 +483,9 @@ bool GDBRemoteRegisterContext::WriteRegisterBytes(const RegisterInfo *reg_info,
         if (success && should_reconfigure_registers &&
             ReconfigureRegisterInfo())
           InvalidateAllRegisters();
+
+        if (success)
+          process->BumpRegisterID();
 
         return success;
       }
@@ -537,7 +547,11 @@ bool GDBRemoteRegisterContext::WriteAllRegisterValues(
     GDBRemoteCommunicationClient &gdb_comm(
         ((ProcessGDBRemote *)process)->GetGDBRemote());
 
-    return gdb_comm.RestoreRegisterState(m_thread.GetProtocolID(), save_id);
+    if (!gdb_comm.RestoreRegisterState(m_thread.GetProtocolID(), save_id))
+      return false;
+
+    process->BumpRegisterID();
+    return true;
   } else {
     return WriteAllRegisterValues(reg_checkpoint.GetData());
   }
@@ -633,8 +647,10 @@ bool GDBRemoteRegisterContext::WriteAllRegisterValues(
     if (use_g_packet) {
       if (gdb_comm.WriteAllRegisters(
               m_thread.GetProtocolID(),
-              {data_sp->GetBytes(), size_t(data_sp->GetByteSize())}))
+              {data_sp->GetBytes(), size_t(data_sp->GetByteSize())})) {
+        process->BumpRegisterID();
         return true;
+      }
 
       uint32_t num_restored = 0;
       // We need to manually go through all of the registers and restore them
@@ -722,11 +738,17 @@ bool GDBRemoteRegisterContext::WriteAllRegisterValues(
             ++num_restored;
         }
       }
+      if (num_restored > 0)
+        process->BumpRegisterID();
       return num_restored > 0;
     } else {
       // For the use_g_packet == false case, we're going to write each register
       // individually.  The data buffer is binary data in this case, instead of
       // ascii characters.
+
+      // The buffer is only valid for the register layout it was saved with.
+      if (data_sp->GetByteSize() != m_reg_info_sp->GetRegisterDataByteSize())
+        return false;
 
       bool arm64_debugserver = false;
       if (m_thread.GetProcess().get()) {
@@ -753,6 +775,9 @@ bool GDBRemoteRegisterContext::WriteAllRegisterValues(
                                   strcmp(reg_info->name, "fpcr") == 0)) {
           continue;
         }
+        if (uint64_t(reg_info->byte_offset) + reg_info->byte_size >
+            data_sp->GetByteSize())
+          continue;
 
         SetRegisterIsUnfetched(reg_info);
         if (gdb_comm.WriteRegister(m_thread.GetProtocolID(),
@@ -761,6 +786,8 @@ bool GDBRemoteRegisterContext::WriteAllRegisterValues(
                                     reg_info->byte_size}))
           ++num_restored;
       }
+      if (num_restored > 0)
+        process->BumpRegisterID();
       return num_restored > 0;
     }
   } else {

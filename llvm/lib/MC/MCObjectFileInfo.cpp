@@ -354,6 +354,7 @@ void MCObjectFileInfo::initELFMCObjectFileInfo(const Triple &T, bool Large) {
   case Triple::mipsel:
   case Triple::mips64:
   case Triple::mips64el:
+  case Triple::nanomips:
     // We cannot use DW_EH_PE_sdata8 for the large PositionIndependent case
     // since there is no R_MIPS_PC64 relocation (only a 32-bit version).
     // In fact DW_EH_PE_sdata4 is enough for us now, and GNU ld doesn't
@@ -579,7 +580,7 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
 
   MCSectionGOFF *ADAEDSection = Ctx->getGOFFSection(
       SectionKind::getMetadata(), GOFF::CLASS_WSA,
-      GOFF::EDAttr{false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_1, 0},
       RootSDSection);
@@ -592,7 +593,7 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
 
   TextSection = Ctx->getGOFFSection(
       SectionKind::getText(), GOFF::CLASS_CODE,
-      GOFF::EDAttr{true, GOFF::ESD_RMODE_64, GOFF::ESD_NS_NormalName,
+      GOFF::EDAttr{true, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_NormalName,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Concatenate,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0, 0},
       RootSDSection);
@@ -600,20 +601,21 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
 
   MCSectionGOFF *PPA2ListEDSection = Ctx->getGOFFSection(
       SectionKind::getMetadata(), GOFF::CLASS_PPA2,
-      GOFF::EDAttr{true, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      GOFF::EDAttr{true, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0, 0},
       RootSDSection);
   PPA2ListEDSection->setAlignment(Align(8)); // Doubleword
   PPA2ListSection = Ctx->getGOFFSection(
-      SectionKind::getData(), ".&ppa2",
+      SectionKind::getData(), "@@PPA2",
       GOFF::PRAttr{true, GOFF::ESD_EXE_DATA, GOFF::ESD_BST_Strong,
                    GOFF::ESD_LT_OS, GOFF::ESD_BSC_Section, 0},
       PPA2ListEDSection);
+  static_cast<MCSectionGOFF *>(PPA2ListSection)->setExternalName(".&ppa2");
 
   IDRLSection = Ctx->getGOFFSection(
       SectionKind::getData(), "B_IDRL",
-      GOFF::EDAttr{true, GOFF::ESD_RMODE_64, GOFF::ESD_NS_NormalName,
+      GOFF::EDAttr{true, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_NormalName,
                    GOFF::ESD_TS_Structured, GOFF::ESD_BA_Concatenate,
                    GOFF::ESD_LB_NoLoad, GOFF::ESD_RQ_0, 0},
       RootSDSection);
@@ -623,9 +625,11 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
   auto InitDebugSection = [this,
                            RootSDSection](StringRef EDName,
                                           StringRef LDName) -> MCSectionGOFF * {
+    // Debug info classes can be discarded by the binder (STRIPCL), so they are
+    // marked as removable.
     MCSectionGOFF *ED = Ctx->getGOFFSection(
         SectionKind::getMetadata(), EDName,
-        GOFF::EDAttr{false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+        GOFF::EDAttr{false, true, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
                      GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Concatenate,
                      GOFF::ESD_LB_NoLoad, GOFF::ESD_RQ_0, 0},
         RootSDSection);
@@ -641,6 +645,7 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
       LD->setWeak(false);
       LD->setLinkage(GOFF::ESD_LT_XPLink);
       LD->setExternal(false);
+      LD->setADA(ED);
       ED->setBeginSymbol(LD);
     } else
       assert(LD->getName() == LDName && "Wrong label name");
@@ -1407,7 +1412,8 @@ MCObjectFileInfo::getPseudoProbeDescSection(StringRef FuncName,
     auto Flags = S->getFlags() | ELF::SHF_GROUP;
     return Ctx->getELFSection(
         S->getName(), S->getType(), Flags, S->getEntrySize(),
-        S->getName() + "_" + FuncName + "." + Twine::utohexstr(FuncHash),
+        (S->getName() + "_" + FuncName + "." + Twine::utohexstr(FuncHash))
+            .str(),
         /*IsComdat=*/true);
   } else if (ObjFileType == MCContext::IsCOFF) {
     auto *S = static_cast<MCSectionCOFF *>(PseudoProbeDescSection);

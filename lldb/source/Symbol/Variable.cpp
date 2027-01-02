@@ -40,14 +40,15 @@
 using namespace lldb;
 using namespace lldb_private;
 
-Variable::Variable(lldb::user_id_t uid, const char *name, const char *mangled,
+Variable::Variable(lldb::user_id_t uid, std::string name,
+                   llvm::StringRef mangled,
                    const lldb::SymbolFileTypeSP &symfile_type_sp,
                    ValueType scope, SymbolContextScope *context,
                    const RangeList &scope_range, Declaration *decl_ptr,
                    const DWARFExpressionList &location_list, bool external,
                    bool artificial, bool location_is_constant_data,
                    bool static_member, std::optional<uint64_t> tag_offset)
-    : UserID(uid), m_name(name), m_mangled(ConstString(mangled)),
+    : UserID(uid), m_name(std::move(name)), m_mangled(ConstString(mangled)),
       m_symfile_type_sp(symfile_type_sp), m_scope(scope),
       m_owner_scope(context), m_scope_range(scope_range),
       m_declaration(decl_ptr), m_location_list(location_list),
@@ -80,22 +81,22 @@ lldb::LanguageType Variable::GetLanguage() const {
   return lldb::eLanguageTypeUnknown;
 }
 
-ConstString Variable::GetName() const {
+llvm::StringRef Variable::GetName() const {
   ConstString name = m_mangled.GetName();
   if (name)
     return name;
   return m_name;
 }
 
-ConstString Variable::GetUnqualifiedName() const { return m_name; }
+llvm::StringRef Variable::GetUnqualifiedName() const { return m_name; }
 
-bool Variable::NameMatches(ConstString name) const {
+bool Variable::NameMatches(llvm::StringRef name) const {
   if (m_name == name)
     return true;
-  return m_mangled.NameMatches(name);
+  return m_mangled.NameMatches(ConstString(name));
 }
 bool Variable::NameMatches(const RegularExpression &regex) const {
-  if (regex.Execute(m_name.AsCString(nullptr)))
+  if (regex.Execute(m_name))
     return true;
   if (m_mangled)
     return m_mangled.NameMatches(regex);
@@ -120,7 +121,7 @@ void Variable::Dump(Stream *s, bool show_context) const {
   s->Indent();
   *s << "Variable" << (const UserID &)*this;
 
-  if (m_name)
+  if (!m_name.empty())
     *s << ", name = \"" << m_name << "\"";
 
   if (m_symfile_type_sp) {
@@ -432,7 +433,7 @@ Status Variable::GetValuesForVariableExpressionPath(
         if (!valobj_sp) {
           error = Status::FromErrorStringWithFormatv(
               "invalid expression path '{0}' for variable '{1}'",
-              variable_sub_expr_path, var_sp->GetName().GetCString());
+              variable_sub_expr_path, var_sp->GetName());
           variable_list.RemoveVariableAtIndex(i);
           continue;
         }
@@ -493,7 +494,7 @@ static CompilerType GetInstanceType(StackFrame &frame,
   llvm::StringRef instance_name = sc.GetInstanceName();
   if (instance_name.empty())
     return {};
-  VariableSP var_sp = variable_list.FindVariable(ConstString(instance_name));
+  VariableSP var_sp = variable_list.FindVariable(instance_name);
   if (!var_sp)
     return {};
   Type *var_type = var_sp->GetType();
@@ -737,7 +738,7 @@ static void PrivateAutoComplete(
             if (!var_sp)
               continue;
 
-            llvm::StringRef variable_name = var_sp->GetName().GetStringRef();
+            llvm::StringRef variable_name = var_sp->GetName();
             if (variable_name.starts_with(token)) {
               if (variable_name == token) {
                 Type *variable_type = var_sp->GetType();

@@ -15,12 +15,12 @@ const wchar_t *wmemchr_test(const wchar_t *s, const wchar_t c, size_t n) {
   // CHECK: [[SP:%.*]] = phi ptr [ [[S]], %[[ENTRY:.*]] ], [ [[SN:.*]], %[[NEXT:.*]] ]
   // CHECK: [[NP:%.*]] = phi i64 [ [[N]], %[[ENTRY]] ], [ [[NN:.*]], %[[NEXT]] ]
   // CHECK: [[SL:%.*]] = load i16, ptr [[SP]], align 2
-  // CHECK: [[RES:%.*]] = getelementptr inbounds i16, ptr [[SP]], i32 0
+  // CHECK: [[RES:%.*]] = getelementptr inbounds i8, ptr [[SP]], i64 0
   // CHECK: [[CMPEQ:%.*]] = icmp eq i16 [[SL]], [[C]]
   // CHECK: br i1 [[CMPEQ]], label %[[EXIT]], label %[[LT:.*]]
 
   // CHECK: [[NEXT]]:
-  // CHECK: [[SN]] = getelementptr inbounds i16, ptr [[SP]], i32 1
+  // CHECK: [[SN]] = getelementptr inbounds i8, ptr [[SP]], i64 2
   // CHECK: [[NN]] = sub i64 [[NP]], 1
   // CHECK: [[NN0:%.*]] = icmp eq i64 [[NN]], 0
   // CHECK: br i1 [[NN0]], label %[[EXIT]], label %[[EQ]]

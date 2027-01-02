@@ -20,12 +20,8 @@
 #include <algorithm>
 #include <vector>
 
-namespace mlir {
-namespace shard {
 #define GEN_PASS_DEF_SHARDINGPROPAGATION
 #include "mlir/Dialect/Shard/Transforms/Passes.h.inc"
-} // namespace shard
-} // namespace mlir
 
 #define DEBUG_TYPE "sharding-propagation"
 #define DBGS() (llvm::dbgs() << "[" DEBUG_TYPE << "]: ")

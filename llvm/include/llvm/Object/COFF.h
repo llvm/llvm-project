@@ -929,6 +929,7 @@ private:
   Error initTLSDirectoryPtr();
   Error initLoadConfigPtr();
   Error initDynamicRelocPtr(uint32_t SectionIndex, uint32_t SectionOffset);
+  const coff_section *getHybridSection() const;
 
 public:
   static Expected<std::unique_ptr<COFFObjectFile>>
@@ -1481,6 +1482,9 @@ class SectionStrippedError
 public:
   SectionStrippedError() { setErrorCode(object_error::section_stripped); }
 };
+
+LLVM_ABI StringRef getCOFFRelocationTypeName(Triple::ArchType Arch,
+                                             uint16_t Type);
 
 } // end namespace object
 

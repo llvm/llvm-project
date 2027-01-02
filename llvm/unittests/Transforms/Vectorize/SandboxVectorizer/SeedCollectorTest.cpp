@@ -100,6 +100,9 @@ bb:
   SBO.setUsed(I0);
   // allUsed
   EXPECT_TRUE(SBO.allUsed());
+  // Check setUsed(I0) again, and allUsed() after that.
+  SBO.setUsed(I0);
+  EXPECT_TRUE(SBO.allUsed());
   // isUsed
   EXPECT_TRUE(SBO.isUsed(0));
   // getNumUnusedBits after setUsed
@@ -225,12 +228,12 @@ bb:
 
 TEST_F(SeedBundleTest, TryInsert) {
   parseIR(C, R"IR(
-define void @foo(float %val, ptr %ptr, i32 %arg, ptr %ptrY) {
+define void @foo(float %val, ptr %ptr, i64 %arg, ptr %ptrY) {
 bb:
-  %gep0 = getelementptr float, ptr %ptr, i32 0
-  %gep1 = getelementptr float, ptr %ptr, i32 1
-  %gep2 = getelementptr float, ptr %ptr, i32 2
-  %gepX = getelementptr float, ptr %ptr, i32 %arg
+  %gep0 = getelementptr float, ptr %ptr, i64 0
+  %gep1 = getelementptr float, ptr %ptr, i64 1
+  %gep2 = getelementptr float, ptr %ptr, i64 2
+  %gepX = getelementptr float, ptr %ptr, i64 %arg
 
   store float %val, ptr %gep0
   store float %val, ptr %gep1
@@ -284,14 +287,16 @@ bb:
 
 TEST_F(SeedBundleTest, Container) {
   parseIR(C, R"IR(
-define void @foo(ptr %ptrA, float %val, ptr %ptrB) {
+define void @foo(ptr %ptrA, float %val, ptr %ptrB, i64 %x) {
 bb:
-  %gepA0 = getelementptr float, ptr %ptrA, i32 0
-  %gepA1 = getelementptr float, ptr %ptrA, i32 1
-  %gepB0 = getelementptr float, ptr %ptrB, i32 0
-  %gepB1 = getelementptr float, ptr %ptrB, i32 1
+  %gepA0 = getelementptr float, ptr %ptrA, i64 0
+  %gepA1 = getelementptr float, ptr %ptrA, i64 1
+  %gepAX = getelementptr float, ptr %ptrA, i64 %x
+  %gepB0 = getelementptr float, ptr %ptrB, i64 0
+  %gepB1 = getelementptr float, ptr %ptrB, i64 1
   store float %val, ptr %gepA0
   store float %val, ptr %gepA1
+  store float %val, ptr %gepAX
   store float %val, ptr %gepB0
   store float %val, ptr %gepB1
   ret void
@@ -310,9 +315,10 @@ bb:
   sandboxir::Context Ctx(C);
   auto &F = *Ctx.createFunction(&LLVMF);
   auto &BB = *F.begin();
-  auto It = std::next(BB.begin(), 4);
+  auto It = std::next(BB.begin(), 5);
   auto *S0 = cast<sandboxir::StoreInst>(&*It++);
   auto *S1 = cast<sandboxir::StoreInst>(&*It++);
+  auto *SX = cast<sandboxir::StoreInst>(&*It++);
   auto *S2 = cast<sandboxir::StoreInst>(&*It++);
   auto *S3 = cast<sandboxir::StoreInst>(&*It++);
   sandboxir::SeedContainer SC(SE);
@@ -343,6 +349,23 @@ bb:
     ++Cnt;
   }
   EXPECT_EQ(Cnt, 0u);
+
+  {
+    // Check that inserting non-consecutive stores with same key results in two
+    // bundles.
+    sandboxir::MemSeedBundle<sandboxir::StoreInst> SB0(S0);
+    sandboxir::MemSeedBundle<sandboxir::StoreInst> SBX(SX);
+
+    sandboxir::SeedContainer SC(SE);
+    SC.insert(S0, /*AllowDiffTypes=*/true);
+    SC.insert(SX, /*AllowDiffTypes=*/true);
+    unsigned CntBndls = 0;
+    for (auto &SB : SC) {
+      EXPECT_EQ(SB.size(), 1u);
+      ++CntBndls;
+    }
+    EXPECT_EQ(CntBndls, 2u);
+  }
 }
 
 TEST_F(SeedBundleTest, ConsecutiveStores) {

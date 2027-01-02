@@ -133,6 +133,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/CodeGen/WindowsSecureHotPatching.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/IR/Attributes.h"
@@ -150,7 +151,7 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "windows-secure-hot-patch"
+#define DEBUG_TYPE "windows-secure-hot-patching"
 
 // A file containing list of mangled function names to mark for hot patching.
 static cl::opt<std::string> LLVMMSSecureHotPatchFunctionsFile(
@@ -173,96 +174,29 @@ struct GlobalVariableUse {
   unsigned Op;
 };
 
-class WindowsSecureHotPatching : public ModulePass {
+class WindowsSecureHotPatchingLegacy : public ModulePass {
 public:
   static char ID;
 
-  WindowsSecureHotPatching() : ModulePass(ID) {}
+  WindowsSecureHotPatchingLegacy() : ModulePass(ID) {}
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
   }
 
-  bool doInitialization(Module &) override;
+  bool doInitialization(Module &M) override;
   bool runOnModule(Module &M) override { return false; }
-
-private:
-  bool
-  runOnFunction(Function &F,
-                SmallDenseMap<GlobalVariable *, GlobalVariable *> &RefMapping);
 };
 
 } // end anonymous namespace
 
-char WindowsSecureHotPatching::ID = 0;
+char WindowsSecureHotPatchingLegacy::ID = 0;
 
-INITIALIZE_PASS(WindowsSecureHotPatching, "windows-secure-hot-patch",
+INITIALIZE_PASS(WindowsSecureHotPatchingLegacy, DEBUG_TYPE,
                 "Mark functions for Windows hot patch support", false, false)
-ModulePass *llvm::createWindowsSecureHotPatchingPass() {
-  return new WindowsSecureHotPatching();
-}
 
-// Find functions marked with Attribute::MarkedForWindowsHotPatching and modify
-// their code (if necessary) to account for accesses to global variables.
-//
-// This runs during doInitialization() instead of runOnModule() because it needs
-// to run before CodeViewDebug::collectGlobalVariableInfo().
-bool WindowsSecureHotPatching::doInitialization(Module &M) {
-  // The front end may have already marked functions for hot-patching. However,
-  // we also allow marking functions by passing -ms-hotpatch-functions-file or
-  // -ms-hotpatch-functions-list directly to LLVM. This allows hot-patching to
-  // work with languages that have not yet updated their front-ends.
-  if (!LLVMMSSecureHotPatchFunctionsFile.empty() ||
-      !LLVMMSSecureHotPatchFunctionsList.empty()) {
-    std::vector<std::string> HotPatchFunctionsList;
-
-    if (!LLVMMSSecureHotPatchFunctionsFile.empty()) {
-      auto BufOrErr = MemoryBuffer::getFile(LLVMMSSecureHotPatchFunctionsFile);
-      if (BufOrErr) {
-        const MemoryBuffer &FileBuffer = **BufOrErr;
-        for (line_iterator I(FileBuffer.getMemBufferRef(), true), E; I != E;
-             ++I)
-          HotPatchFunctionsList.push_back(std::string{*I});
-      } else {
-        M.getContext().diagnose(DiagnosticInfoGeneric{
-            Twine("failed to open hotpatch functions file "
-                  "(--ms-hotpatch-functions-file): ") +
-            LLVMMSSecureHotPatchFunctionsFile + Twine(" : ") +
-            BufOrErr.getError().message()});
-      }
-    }
-
-    if (!LLVMMSSecureHotPatchFunctionsList.empty())
-      for (const auto &FuncName : LLVMMSSecureHotPatchFunctionsList)
-        HotPatchFunctionsList.push_back(FuncName);
-
-    // Build a set for quick lookups. This points into HotPatchFunctionsList, so
-    // HotPatchFunctionsList must live longer than HotPatchFunctionsSet.
-    SmallSet<StringRef, 16> HotPatchFunctionsSet;
-    for (const auto &FuncName : HotPatchFunctionsList)
-      HotPatchFunctionsSet.insert(StringRef{FuncName});
-
-    // Iterate through all of the functions and check whether they need to be
-    // marked for hotpatching using the list provided directly to LLVM.
-    for (auto &F : M.functions()) {
-      // Ignore declarations that are not definitions.
-      if (F.isDeclarationForLinker())
-        continue;
-
-      if (HotPatchFunctionsSet.contains(F.getName()))
-        F.addFnAttr("marked_for_windows_hot_patching");
-    }
-  }
-
-  SmallDenseMap<GlobalVariable *, GlobalVariable *> RefMapping;
-  bool MadeChanges = false;
-  for (auto &F : M.functions()) {
-    if (F.hasFnAttribute("marked_for_windows_hot_patching")) {
-      if (runOnFunction(F, RefMapping))
-        MadeChanges = true;
-    }
-  }
-  return MadeChanges;
+ModulePass *llvm::createWindowsSecureHotPatchingLegacyPass() {
+  return new WindowsSecureHotPatchingLegacy();
 }
 
 static bool TypeContainsPointers(Type *ty) {
@@ -499,7 +433,7 @@ static bool searchConstantExprForGlobalVariables(
 // CodeViewDebug::emitHotPatchInformation().
 //
 // Returns true if any global variable references were found and rewritten.
-bool WindowsSecureHotPatching::runOnFunction(
+static bool runHotPatchingOnFunction(
     Function &F,
     SmallDenseMap<GlobalVariable *, GlobalVariable *> &RefMapping) {
   // Scan the function for references to global variables. If we find such a
@@ -574,10 +508,6 @@ bool WindowsSecureHotPatching::runOnFunction(
     LoadValue = IRBuilderAtEntry.CreateLoad(RefGV->getValueType(), RefGV);
   }
 
-  const DISubprogram *Subprogram = F.getSubprogram();
-  DICompileUnit *Unit = Subprogram != nullptr ? Subprogram->getUnit() : nullptr;
-  DIBuilder DebugInfo{*F.getParent(), true, Unit};
-
   // Go back to the instructions and rewrite their uses of GlobalVariable.
   // Because a ConstantExpr can be a tree, it may reference more than one
   // GlobalVariable.
@@ -620,4 +550,83 @@ bool WindowsSecureHotPatching::runOnFunction(
   }
 
   return true;
+}
+
+// Find functions marked with Attribute::MarkedForWindowsHotPatching and modify
+// their code (if necessary) to account for accesses to global variables.
+//
+// In the legacy pass manager, this runs during doInitialization() instead of
+// runOnModule() because it needs to run before
+// CodeViewDebug::collectGlobalVariableInfo().
+static bool runWindowsSecureHotPatching(Module &M) {
+  // The front end may have already marked functions for hot-patching. However,
+  // we also allow marking functions by passing -ms-hotpatch-functions-file or
+  // -ms-hotpatch-functions-list directly to LLVM. This allows hot-patching to
+  // work with languages that have not yet updated their front-ends.
+  if (!LLVMMSSecureHotPatchFunctionsFile.empty() ||
+      !LLVMMSSecureHotPatchFunctionsList.empty()) {
+    std::vector<std::string> HotPatchFunctionsList;
+
+    if (!LLVMMSSecureHotPatchFunctionsFile.empty()) {
+      auto BufOrErr = MemoryBuffer::getFile(LLVMMSSecureHotPatchFunctionsFile);
+      if (BufOrErr) {
+        const MemoryBuffer &FileBuffer = **BufOrErr;
+        for (line_iterator I(FileBuffer.getMemBufferRef(), true), E; I != E;
+             ++I)
+          HotPatchFunctionsList.push_back(std::string{*I});
+      } else {
+        M.getContext().diagnose(DiagnosticInfoGeneric{
+            Twine("failed to open hotpatch functions file "
+                  "(--ms-hotpatch-functions-file): ") +
+            LLVMMSSecureHotPatchFunctionsFile + Twine(" : ") +
+            BufOrErr.getError().message()});
+      }
+    }
+
+    if (!LLVMMSSecureHotPatchFunctionsList.empty())
+      for (const auto &FuncName : LLVMMSSecureHotPatchFunctionsList)
+        HotPatchFunctionsList.push_back(FuncName);
+
+    // Build a set for quick lookups. This points into HotPatchFunctionsList, so
+    // HotPatchFunctionsList must live longer than HotPatchFunctionsSet.
+    SmallSet<StringRef, 16> HotPatchFunctionsSet;
+    for (const auto &FuncName : HotPatchFunctionsList)
+      HotPatchFunctionsSet.insert(StringRef{FuncName});
+
+    // Iterate through all of the functions and check whether they need to be
+    // marked for hotpatching using the list provided directly to LLVM.
+    for (auto &F : M.functions()) {
+      // Ignore declarations that are not definitions.
+      if (F.isDeclarationForLinker())
+        continue;
+
+      if (HotPatchFunctionsSet.contains(F.getName()))
+        F.addFnAttr("marked_for_windows_hot_patching");
+    }
+  }
+
+  SmallDenseMap<GlobalVariable *, GlobalVariable *> RefMapping;
+  bool MadeChanges = false;
+  for (auto &F : M.functions()) {
+    if (F.hasFnAttribute("marked_for_windows_hot_patching")) {
+      if (runHotPatchingOnFunction(F, RefMapping))
+        MadeChanges = true;
+    }
+  }
+  return MadeChanges;
+}
+
+bool WindowsSecureHotPatchingLegacy::doInitialization(Module &M) {
+  return runWindowsSecureHotPatching(M);
+}
+
+PreservedAnalyses
+WindowsSecureHotPatchingPass::run(Module &M, ModuleAnalysisManager &MAM) {
+  if (!runWindowsSecureHotPatching(M))
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

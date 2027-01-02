@@ -24,12 +24,9 @@
 #include "mlir/Support/Timing.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticOptions.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Option/ArgList.h"
 #include <memory>
-
-namespace llvm {
-class TargetMachine;
-} // namespace llvm
 
 namespace Fortran::frontend {
 
@@ -101,6 +98,7 @@ class CompilerInvocation : public CompilerInvocationBase {
 
   bool debugModuleDir = false;
   bool hermeticModuleFileOutput = false;
+  bool runtimeTypeInfo = true;
 
   // Executable name
   const char *argv0;
@@ -117,10 +115,6 @@ class CompilerInvocation : public CompilerInvocationBase {
   // Fortran Error options
   size_t maxErrors = 0;
   bool warnAsErr = false;
-  // Fortran Warning options
-  bool enableConformanceChecks = false;
-  bool enableUsageChecks = false;
-  bool disableWarnings = false;
 
   /// Used in e.g. unparsing to dump the analyzed rather than the original
   /// parse-tree objects.
@@ -175,7 +169,7 @@ public:
   /// Creates and configures semantics context based on the compilation flags.
   std::unique_ptr<Fortran::semantics::SemanticsContext>
   getSemanticsCtx(Fortran::parser::AllCookedSources &allCookedSources,
-                  const llvm::TargetMachine &);
+                  llvm::StringRef targetFeatures);
 
   std::string &getModuleDir() { return moduleDir; }
   const std::string &getModuleDir() const { return moduleDir; }
@@ -190,6 +184,10 @@ public:
   const bool &getHermeticModuleFileOutput() const {
     return hermeticModuleFileOutput;
   }
+
+  bool &getRuntimeTypeInfo() { return runtimeTypeInfo; }
+  const bool &getRuntimeTypeInfo() const { return runtimeTypeInfo; }
+
   size_t &getMaxErrors() { return maxErrors; }
   const size_t &getMaxErrors() const { return maxErrors; }
 
@@ -203,18 +201,7 @@ public:
     return useAnalyzedObjectsForUnparse;
   }
 
-  bool &getEnableConformanceChecks() { return enableConformanceChecks; }
-  const bool &getEnableConformanceChecks() const {
-    return enableConformanceChecks;
-  }
-
   const char *getArgv0() { return argv0; }
-
-  bool &getEnableUsageChecks() { return enableUsageChecks; }
-  const bool &getEnableUsageChecks() const { return enableUsageChecks; }
-
-  bool &getDisableWarnings() { return disableWarnings; }
-  const bool &getDisableWarnings() const { return disableWarnings; }
 
   Fortran::parser::AnalyzedObjectsAsFortran &getAsFortran() {
     return asFortran;
@@ -241,15 +228,6 @@ public:
                              clang::DiagnosticsEngine &diags,
                              const char *argv0 = nullptr);
 
-  // Enables the std=f2018 conformance check
-  void setEnableConformanceChecks() { enableConformanceChecks = true; }
-
-  // Enables the usage checks
-  void setEnableUsageChecks() { enableUsageChecks = true; }
-
-  // Disables all Warnings
-  void setDisableWarnings() { disableWarnings = true; }
-
   /// Useful setters
   void setArgv0(const char *dir) { argv0 = dir; }
 
@@ -263,6 +241,7 @@ public:
   void setHermeticModuleFileOutput(bool flag) {
     hermeticModuleFileOutput = flag;
   }
+  void setRuntimeTypeInfo(bool flag) { runtimeTypeInfo = flag; }
 
   void setMaxErrors(size_t maxErrors) { this->maxErrors = maxErrors; }
   void setWarnAsErr(bool flag) { warnAsErr = flag; }

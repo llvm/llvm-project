@@ -162,44 +162,17 @@ private:
   /// Finds or creates a new tail or leaf node corresponding to the `Key`.
   Node &findOrCreate(KeyConstIteratorRangeType Key) {
     Node *Curr = &Root;
+    while (Node *Child = Curr->findChild(Key)) {
+      auto [I1, I2] = llvm::mismatch(Key, Child->Key);
+      Key = make_range(I1, Key.end());
+      Curr = Child;
+      if (I2 != Child->Key.end()) {
+        Child->split(I2);
+        break;
+      }
+    }
     if (Key.empty())
       return *Curr;
-
-    for (;;) {
-      // The root node's Key is default-constructed with singular iterators
-      // that cannot be passed to std::mismatch.  Since the root's key is
-      // conceptually empty the mismatch is a no-op: skip it.
-      if (Curr != &Root) {
-        auto [I1, I2] = llvm::mismatch(Key, Curr->Key);
-        Key = make_range(I1, Key.end());
-
-        if (I2 != Curr->Key.end()) {
-          // Match is partial. Either query is too short, or there is
-          // mismatching character. Split either way, and put new node in
-          // between of the current and its children.
-          Curr->split(I2);
-
-          // Split was caused by mismatch, so `findChild` would fail.
-          break;
-        }
-      }
-
-      Node *Child = Curr->findChild(Key);
-      if (!Child)
-        break;
-
-      // Move to child with the same first character.
-      Curr = Child;
-    }
-
-    if (Key.empty()) {
-      // The current node completely matches the key, return it.
-      return *Curr;
-    }
-
-    // `Key` is a suffix of original `Key` unmatched by path from the `Root` to
-    // the `Curr`, and we have no candidate in the children to match more.
-    // Create a new one.
     return Curr->Children.emplace_back(Key);
   }
 
@@ -227,22 +200,12 @@ private:
 
     void advance() {
       assert(Curr);
-      if (Query.empty()) {
-        Curr = nullptr;
-        return;
-      }
-
       Curr = Curr->findChild(Query);
-      if (!Curr) {
-        Curr = nullptr;
+      if (!Curr)
         return;
-      }
-
       auto [I1, I2] = llvm::mismatch(Query, Curr->Key);
-      if (I2 != Curr->Key.end()) {
+      if (I2 != Curr->Key.end())
         Curr = nullptr;
-        return;
-      }
       Query = make_range(I1, Query.end());
     }
 

@@ -1,4 +1,5 @@
-# RUN: llc -run-pass=machineinstr-printer -o - %s | FileCheck %s
+# RUN: llc -run-pass=machine-instr-printer -o - %s | FileCheck %s
+# RUN: llc -passes=machine-instr-printer -o - %s | FileCheck %s
 
 ---
 name: test

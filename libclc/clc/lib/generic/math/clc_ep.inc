@@ -431,11 +431,12 @@ __clc_ep_exp_extended(__CLC_EP_PAIR x) {
   const __CLC_FLOATN LN2_MED = 0x1.7f7800p-20f;
   const __CLC_FLOATN LN2_LO = 0x1.473de6p-34f;
 
-  const __CLC_FLOATN POLY_C1 = 0x1.6850e4p-10f;
-  const __CLC_FLOATN POLY_C2 = 0x1.123bccp-7f;
-  const __CLC_FLOATN POLY_C3 = 0x1.555b98p-5f;
-  const __CLC_FLOATN POLY_C4 = 0x1.55548ep-3f;
-  const __CLC_FLOATN POLY_C5 = 0x1.fffff8p-2f;
+  const __CLC_FLOATN POLY_C1 = 0x1.9e0bfp-13f;
+  const __CLC_FLOATN POLY_C2 = 0x1.6d4368p-10f;
+  const __CLC_FLOATN POLY_C3 = 0x1.111306p-7f;
+  const __CLC_FLOATN POLY_C4 = 0x1.5554fp-5f;
+  const __CLC_FLOATN POLY_C5 = 0x1.555554p-3f;
+  const __CLC_FLOATN POLY_C6 = 0x1.0p-1f;
 
   __CLC_FLOATN fn = __clc_rint(x.hi * LOG2E);
 
@@ -448,7 +449,8 @@ __clc_ep_exp_extended(__CLC_EP_PAIR x) {
   __CLC_FLOATN poly1 = __clc_mad(th, POLY_C1, POLY_C2);
   __CLC_FLOATN poly2 = __clc_mad(th, poly1, POLY_C3);
   __CLC_FLOATN poly3 = __clc_mad(th, poly2, POLY_C4);
-  __CLC_FLOATN p = __clc_mad(th, poly3, POLY_C5);
+  __CLC_FLOATN poly4 = __clc_mad(th, poly3, POLY_C5);
+  __CLC_FLOATN p = __clc_mad(th, poly4, POLY_C6);
 
   __CLC_EP_PAIR sqr_t = __clc_ep_sqr(t);
   __CLC_EP_PAIR poly_term = __clc_ep_mul(sqr_t, p);
@@ -493,8 +495,16 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_FLOATN __clc_ep_ln_hi(__CLC_EP_PAIR a,
   __CLC_INTN b = a_hi_m < (2.0f / 3.0f) ? 1 : 0;
   __CLC_INTN e = a_hi_exp - b;
   __CLC_EP_PAIR m = __clc_ep_ldexp(a, -e);
-  __CLC_EP_PAIR x =
-      __clc_ep_div(__clc_ep_fast_add(-1.0f, m), __clc_ep_fast_add(1.0f, m));
+
+  // x = (m - 1)/(m + 1): m.hi - 1 is exact, and 1 + m.hi is a Fast2Sum since
+  // 1 has the larger (or equal) exponent
+  __CLC_FLOATN dh = 1.0f + m.hi;
+  __CLC_FLOATN dl = ((1.0f - dh) + m.hi) + m.lo;
+  __CLC_FLOATN nh = m.hi - 1.0f;
+  __CLC_FLOATN rc = __clc_recip_fast(dh);
+  __CLC_FLOATN q = (nh + m.lo) * rc;
+  __CLC_EP_PAIR x = __clc_ep_fast_add(
+      q, __clc_fma(-q, dl, __clc_fma(-q, dh, nh) + m.lo) * rc);
   __CLC_FLOATN s = x.hi * x.hi;
   __CLC_FLOATN p = __clc_mad(s, __clc_mad(s, 0x1.36db58p-2f, 0x1.992b46p-2f),
                              0x1.5555b4p-1f);
@@ -523,16 +533,17 @@ __clc_ep_exp_extended(__CLC_EP_PAIR x) {
   const __CLC_DOUBLEN LN2_MED = 0x1.3de6af278e000p-42;
   const __CLC_DOUBLEN LN2_LO = 0x1.9cc01f97b57a0p-83;
 
-  const __CLC_DOUBLEN POLY_C1 = 0x1.ade156a5dcb37p-26;
-  const __CLC_DOUBLEN POLY_C2 = 0x1.28af3fca7ab0cp-22;
-  const __CLC_DOUBLEN POLY_C3 = 0x1.71dee623fde64p-19;
-  const __CLC_DOUBLEN POLY_C4 = 0x1.a01997c89e6b0p-16;
-  const __CLC_DOUBLEN POLY_C5 = 0x1.a01a014761f6ep-13;
-  const __CLC_DOUBLEN POLY_C6 = 0x1.6c16c1852b7b0p-10;
-  const __CLC_DOUBLEN POLY_C7 = 0x1.1111111122322p-7;
-  const __CLC_DOUBLEN POLY_C8 = 0x1.55555555502a1p-5;
-  const __CLC_DOUBLEN POLY_C9 = 0x1.5555555555511p-3;
-  const __CLC_DOUBLEN POLY_C10 = 0x1.000000000000bp-1;
+  const __CLC_DOUBLEN POLY_C1 = 0x1.1f1a2f03f0741p-29;
+  const __CLC_DOUBLEN POLY_C2 = 0x1.af5f1700d44d8p-26;
+  const __CLC_DOUBLEN POLY_C3 = 0x1.27e513387dfb3p-22;
+  const __CLC_DOUBLEN POLY_C4 = 0x1.71ddf8195f32ap-19;
+  const __CLC_DOUBLEN POLY_C5 = 0x1.a01a018e1147ap-16;
+  const __CLC_DOUBLEN POLY_C6 = 0x1.a01a01b00095bp-13;
+  const __CLC_DOUBLEN POLY_C7 = 0x1.6c16c16c1aaf7p-10;
+  const __CLC_DOUBLEN POLY_C8 = 0x1.111111110f659p-7;
+  const __CLC_DOUBLEN POLY_C9 = 0x1.555555555554dp-5;
+  const __CLC_DOUBLEN POLY_C10 = 0x1.5555555555559p-3;
+  const __CLC_DOUBLEN POLY_C11 = 0x1.0p-1;
 
   __CLC_DOUBLEN dn = __clc_rint(x.hi * LOG2E);
 
@@ -550,7 +561,8 @@ __clc_ep_exp_extended(__CLC_EP_PAIR x) {
   __CLC_DOUBLEN poly6 = __clc_mad(th, poly5, POLY_C7);
   __CLC_DOUBLEN poly7 = __clc_mad(th, poly6, POLY_C8);
   __CLC_DOUBLEN poly8 = __clc_mad(th, poly7, POLY_C9);
-  __CLC_DOUBLEN p = __clc_mad(th, poly8, POLY_C10);
+  __CLC_DOUBLEN poly9 = __clc_mad(th, poly8, POLY_C10);
+  __CLC_DOUBLEN p = __clc_mad(th, poly9, POLY_C11);
 
   __CLC_EP_PAIR sqr_t = __clc_ep_sqr(t);
   __CLC_EP_PAIR poly_term = __clc_ep_mul(sqr_t, p);
@@ -600,8 +612,16 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_DOUBLEN __clc_ep_ln_hi(__CLC_EP_PAIR a,
   __CLC_INTN b = __CLC_CONVERT_INTN(m_hi < (2.0 / 3.0)) ? 1 : 0;
   __CLC_INTN e = a_hi_exp - b;
   __CLC_EP_PAIR m = __clc_ep_ldexp(a, -e);
-  __CLC_EP_PAIR x =
-      __clc_ep_div(__clc_ep_fast_add(-1.0, m), __clc_ep_fast_add(1.0, m));
+
+  // x = (m - 1)/(m + 1): m.hi - 1 is exact, and 1 + m.hi is a Fast2Sum since
+  // 1 has the larger (or equal) exponent
+  __CLC_DOUBLEN dh = 1.0 + m.hi;
+  __CLC_DOUBLEN dl = ((1.0 - dh) + m.hi) + m.lo;
+  __CLC_DOUBLEN nh = m.hi - 1.0;
+  __CLC_DOUBLEN rc = __clc_recip_fast(dh);
+  __CLC_DOUBLEN q = (nh + m.lo) * rc;
+  __CLC_EP_PAIR x = __clc_ep_fast_add(
+      q, __clc_fma(-q, dl, __clc_fma(-q, dh, nh) + m.lo) * rc);
   __CLC_DOUBLEN s = x.hi * x.hi;
 
   const __CLC_DOUBLEN ln_c1 = 0x1.3ab76bf559e2bp-3;

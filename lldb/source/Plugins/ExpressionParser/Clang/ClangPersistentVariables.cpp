@@ -38,11 +38,11 @@ ExpressionVariableSP ClangPersistentVariables::CreatePersistentVariable(
 }
 
 ExpressionVariableSP ClangPersistentVariables::CreatePersistentVariable(
-    ExecutionContextScope *exe_scope, ConstString name,
+    ExecutionContextScope *exe_scope, std::string name,
     const CompilerType &compiler_type, lldb::ByteOrder byte_order,
     uint32_t addr_byte_size) {
   return AddNewlyConstructedVariable(new ClangExpressionVariable(
-      exe_scope, name, compiler_type, byte_order, addr_byte_size));
+      exe_scope, std::move(name), compiler_type, byte_order, addr_byte_size));
 }
 
 void ClangPersistentVariables::RemovePersistentVariable(
@@ -56,7 +56,7 @@ void ClangPersistentVariables::RemovePersistentVariable(
   if (m_next_persistent_variable_id == 0)
     return;
 
-  llvm::StringRef name = variable->GetName().GetStringRef();
+  llvm::StringRef name = variable->GetName();
   // Remove the prefix from the variable that only the indes is left.
   if (!name.consume_front(GetPersistentVariablePrefix(false)))
     return;
@@ -73,8 +73,8 @@ void ClangPersistentVariables::RemovePersistentVariable(
 
 std::optional<CompilerType>
 ClangPersistentVariables::GetCompilerTypeFromPersistentDecl(
-    ConstString type_name) {
-  PersistentDecl p = m_persistent_decls.lookup(type_name.GetCString());
+    llvm::StringRef type_name) {
+  PersistentDecl p = m_persistent_decls.lookup(type_name);
 
   if (p.m_decl == nullptr)
     return std::nullopt;
@@ -90,23 +90,22 @@ ClangPersistentVariables::GetCompilerTypeFromPersistentDecl(
 }
 
 void ClangPersistentVariables::RegisterPersistentDecl(
-    ConstString name, clang::NamedDecl *decl,
+    llvm::StringRef name, clang::NamedDecl *decl,
     std::shared_ptr<TypeSystemClang> ctx) {
   PersistentDecl p = {decl, ctx};
-  m_persistent_decls.insert(std::make_pair(name.GetCString(), p));
+  m_persistent_decls.try_emplace(name, p);
 
   if (clang::EnumDecl *enum_decl = llvm::dyn_cast<clang::EnumDecl>(decl)) {
     for (clang::EnumConstantDecl *enumerator_decl : enum_decl->enumerators()) {
       p = {enumerator_decl, ctx};
-      m_persistent_decls.insert(std::make_pair(
-          ConstString(enumerator_decl->getNameAsString()).GetCString(), p));
+      m_persistent_decls.try_emplace(enumerator_decl->getNameAsString(), p);
     }
   }
 }
 
 clang::NamedDecl *
-ClangPersistentVariables::GetPersistentDecl(ConstString name) {
-  return m_persistent_decls.lookup(name.GetCString()).m_decl;
+ClangPersistentVariables::GetPersistentDecl(llvm::StringRef name) {
+  return m_persistent_decls.lookup(name).m_decl;
 }
 
 std::shared_ptr<ClangASTImporter>
@@ -126,13 +125,9 @@ ClangPersistentVariables::GetClangModulesDeclVendor() {
   return m_modules_decl_vendor_sp;
 }
 
-ConstString
+std::string
 ClangPersistentVariables::GetNextPersistentVariableName(bool is_error) {
-  llvm::SmallString<64> name;
-  {
-    llvm::raw_svector_ostream os(name);
-    os << GetPersistentVariablePrefix(is_error)
-       << m_next_persistent_variable_id++;
-  }
-  return ConstString(name);
+  return (GetPersistentVariablePrefix(is_error) +
+          llvm::Twine(m_next_persistent_variable_id++))
+      .str();
 }

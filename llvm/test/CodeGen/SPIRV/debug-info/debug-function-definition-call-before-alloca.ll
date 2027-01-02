@@ -5,48 +5,48 @@
 ; OpVariable is still inserted in the function preamble; DebugFunctionDefinition
 ; must follow it, not the entry OpLabel.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "caller"
-; CHECK-DAG: [[NAME_NOARGS:%[0-9]+]] = OpString "caller_no_args"
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME]]
-; CHECK-DAG: [[DF_NOARGS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_NOARGS]]
-; CHECK-DAG: OpName [[EXT_HELPER:%[0-9]+]] "external_helper"
-; CHECK-DAG: OpDecorate [[EXT_HELPER]] LinkageAttributes "external_helper" Import
-; CHECK-DAG: OpDecorate [[CALLER:%[0-9]+]] LinkageAttributes "caller" Export
-; CHECK-DAG: OpName [[EXT_HELPER_NOARGS:%[0-9]+]] "external_helper_no_args"
-; CHECK-DAG: OpDecorate [[EXT_HELPER_NOARGS]] LinkageAttributes "external_helper_no_args" Import
-; CHECK-DAG: OpDecorate [[CALLER_NOARGS:%[0-9]+]] LinkageAttributes "caller_no_args" Export
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#NAME:]] = OpString "caller"
+; CHECK-DAG: %[[#NAME_NOARGS:]] = OpString "caller_no_args"
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME]]
+; CHECK-DAG: %[[#DF_NOARGS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_NOARGS]]
+; CHECK-DAG: OpName %[[#EXT_HELPER:]] "external_helper"
+; CHECK-DAG: OpDecorate %[[#EXT_HELPER]] LinkageAttributes "external_helper" Import
+; CHECK-DAG: OpDecorate %[[#CALLER:]] LinkageAttributes "caller" Export
+; CHECK-DAG: OpName %[[#EXT_HELPER_NOARGS:]] "external_helper_no_args"
+; CHECK-DAG: OpDecorate %[[#EXT_HELPER_NOARGS]] LinkageAttributes "external_helper_no_args" Import
+; CHECK-DAG: OpDecorate %[[#CALLER_NOARGS:]] LinkageAttributes "caller_no_args" Export
 
 ; external_helper: hoisted declaration in the declarations section.
-; CHECK: [[EXT_HELPER]] = OpFunction %{{.*}}
+; CHECK: %[[#EXT_HELPER]] = OpFunction %[[#]]
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpFunctionEnd
 
-; CHECK: [[EXT_HELPER_NOARGS]] = OpFunction %{{.*}}
+; CHECK: %[[#EXT_HELPER_NOARGS]] = OpFunction %[[#]]
 ; CHECK-NEXT: OpFunctionEnd
 
-; CHECK: [[CALLER]] = OpFunction %{{.*}} ; -- Begin function caller
+; CHECK: %[[#CALLER]] = OpFunction %[[#]] None %[[#]] ; -- Begin function caller
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
 ; CHECK-NEXT: OpVariable {{.*}} Function
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF]] [[CALLER]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF]] %[[#CALLER]]
 ; CHECK-NEXT: OpFunctionCall
 ; CHECK-NEXT: OpStore
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 
 ; caller_no_args: same placement rules, but no function parameters.
-; CHECK: [[CALLER_NOARGS]] = OpFunction %{{.*}} ; -- Begin function caller_no_args
+; CHECK: %[[#CALLER_NOARGS]] = OpFunction %[[#]] None %[[#]] ; -- Begin function caller_no_args
 ; CHECK-NEXT: OpLabel
 ; CHECK-NEXT: OpVariable {{.*}} Function
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF_NOARGS]] [[CALLER_NOARGS]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF_NOARGS]] %[[#CALLER_NOARGS]]
 ; CHECK-NEXT: OpFunctionCall
 ; CHECK-NEXT: OpStore
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_NOARGS]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_NOARGS]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpReturn
 ; CHECK-NEXT: OpFunctionEnd
 

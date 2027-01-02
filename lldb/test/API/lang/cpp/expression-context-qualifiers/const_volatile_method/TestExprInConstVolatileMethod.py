@@ -6,11 +6,9 @@ from lldbsuite.test import lldbutil
 
 @requireExpressionEvaluation
 class TestCase(TestBase):
-    TEST_WITH_PDB_DEBUG_INFO = True
-
     def test(self):
         self.build()
-        (_, process, _, _) = lldbutil.run_to_source_breakpoint(
+        _, process, _, _ = lldbutil.run_to_source_breakpoint(
             self, "Break here: const", lldb.SBFileSpec("main.cpp")
         )
 

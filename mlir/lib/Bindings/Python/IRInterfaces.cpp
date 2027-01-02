@@ -470,12 +470,20 @@ public:
                      DefaultingPyMlirContext ctx) {
     MlirConditionallySpeculatableOpInterfaceCallbacks callbacks;
     callbacks.userData = target.ptr();
-    nb::handle(static_cast<PyObject *>(callbacks.userData)).inc_ref();
-    callbacks.construct = nullptr;
+    // Take the reference in `construct`, which runs only if the attach
+    // succeeds, inside this call (GIL held). `destruct` releases it.
+    callbacks.construct = [](void *userData) {
+      nb::handle(static_cast<PyObject *>(userData)).inc_ref();
+    };
     callbacks.destruct = [](void *userData) {
+      nb::gil_scoped_acquire acquire;
       nb::handle(static_cast<PyObject *>(userData)).dec_ref();
     };
     callbacks.getSpeculatability = [](MlirOperation op, void *userData) {
+      // Interface methods can be queried from native passes while
+      // PassManager.run has detached from the interpreter; re-attach before
+      // calling back into Python.
+      nb::gil_scoped_acquire acquire;
       nb::handle pyClass(static_cast<PyObject *>(userData));
 
       auto pyGetSpeculatability =
@@ -538,14 +546,22 @@ public:
                      DefaultingPyMlirContext ctx) {
     MlirMemoryEffectsOpInterfaceCallbacks callbacks;
     callbacks.userData = target.ptr();
-    nb::handle(static_cast<PyObject *>(callbacks.userData)).inc_ref();
-    callbacks.construct = nullptr;
+    // Take the reference in `construct`, which runs only if the attach
+    // succeeds, inside this call (GIL held). `destruct` releases it.
+    callbacks.construct = [](void *userData) {
+      nb::handle(static_cast<PyObject *>(userData)).inc_ref();
+    };
     callbacks.destruct = [](void *userData) {
+      nb::gil_scoped_acquire acquire;
       nb::handle(static_cast<PyObject *>(userData)).dec_ref();
     };
     callbacks.getEffects = [](MlirOperation op,
                               MlirMemoryEffectInstancesCallback callback,
                               void *callbackUserData, void *userData) {
+      // Interface methods can be queried from native passes while
+      // PassManager.run has detached from the interpreter; re-attach before
+      // calling back into Python.
+      nb::gil_scoped_acquire acquire;
       nb::handle pyClass(static_cast<PyObject *>(userData));
 
       // Get the 'get_effects' method from the Python class.

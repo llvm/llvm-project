@@ -10,35 +10,37 @@ define i32 @freeze_i8_load_multi_bb(ptr %p, i64 %len) {
 ; CHECK-NEXT:    ; in Loop: Header=BB0_2 Depth=1
 ; CHECK-NEXT:    cmp x8, x1
 ; CHECK-NEXT:    add x8, x8, #1
-; CHECK-NEXT:    b.eq LBB0_7
+; CHECK-NEXT:    b.eq LBB0_8
 ; CHECK-NEXT:  LBB0_2: ; %for.cond
 ; CHECK-NEXT:    ; =>This Loop Header: Depth=1
-; CHECK-NEXT:    ; Child Loop BB0_3 Depth 2
+; CHECK-NEXT:    ; Child Loop BB0_4 Depth 2
 ; CHECK-NEXT:    cmp x8, x1
-; CHECK-NEXT:    b.hs LBB0_8
-; CHECK-NEXT:  LBB0_3: ; %for.body
+; CHECK-NEXT:    b.hs LBB0_9
+; CHECK-NEXT:  ; %bb.3: ; %for.body.preheader
+; CHECK-NEXT:    ; in Loop: Header=BB0_2 Depth=1
+; CHECK-NEXT:    ldrb w9, [x0, x8]
+; CHECK-NEXT:  LBB0_4: ; %for.body
 ; CHECK-NEXT:    ; Parent Loop BB0_2 Depth=1
 ; CHECK-NEXT:    ; => This Inner Loop Header: Depth=2
-; CHECK-NEXT:    ldrb w9, [x0, x8]
 ; CHECK-NEXT:    cmp w9, #32
 ; CHECK-NEXT:    b.lo LBB0_1
-; CHECK-NEXT:  ; %bb.4: ; %switch.test
-; CHECK-NEXT:    ; in Loop: Header=BB0_3 Depth=2
+; CHECK-NEXT:  ; %bb.5: ; %switch.test
+; CHECK-NEXT:    ; in Loop: Header=BB0_4 Depth=2
 ; CHECK-NEXT:    cmp w9, #34
 ; CHECK-NEXT:    b.eq LBB0_1
-; CHECK-NEXT:  ; %bb.5: ; %switch.test
-; CHECK-NEXT:    ; in Loop: Header=BB0_3 Depth=2
+; CHECK-NEXT:  ; %bb.6: ; %switch.test
+; CHECK-NEXT:    ; in Loop: Header=BB0_4 Depth=2
 ; CHECK-NEXT:    cmp w9, #92
 ; CHECK-NEXT:    b.eq LBB0_1
-; CHECK-NEXT:  ; %bb.6: ; %for.inc
-; CHECK-NEXT:    ; in Loop: Header=BB0_3 Depth=2
-; CHECK-NEXT:    add x9, x8, #1
-; CHECK-NEXT:    cmp x9, x1
-; CHECK-NEXT:    b.ne LBB0_3
-; CHECK-NEXT:  LBB0_7:
+; CHECK-NEXT:  ; %bb.7: ; %for.inc
+; CHECK-NEXT:    ; in Loop: Header=BB0_4 Depth=2
+; CHECK-NEXT:    add x10, x8, #1
+; CHECK-NEXT:    cmp x10, x1
+; CHECK-NEXT:    b.ne LBB0_4
+; CHECK-NEXT:  LBB0_8:
 ; CHECK-NEXT:    mov w0, wzr
 ; CHECK-NEXT:    ret
-; CHECK-NEXT:  LBB0_8:
+; CHECK-NEXT:  LBB0_9:
 ; CHECK-NEXT:    mov w0, #1 ; =0x1
 ; CHECK-NEXT:    ret
   br label %for.cond
@@ -78,18 +80,18 @@ ret1:
   ret i32 1
 }
 
-define i32 @freeze_i8_load_loop(ptr %p, i32 %n) {
+define i32 @freeze_i8_load_loop(ptr %p, i32 %n, ptr %out) {
 ; CHECK-LABEL: freeze_i8_load_loop:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    mov x8, x0
+; CHECK-NEXT:    ldrb w9, [x0]
+; CHECK-NEXT:    mov x8, xzr
 ; CHECK-NEXT:    mov w0, wzr
-; CHECK-NEXT:    mov w9, wzr
-; CHECK-NEXT:    ldrb w8, [x8]
 ; CHECK-NEXT:  LBB1_1: ; %loop
 ; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    add w9, w9, #1
-; CHECK-NEXT:    add w0, w0, w8
-; CHECK-NEXT:    cmp w9, w1
+; CHECK-NEXT:    add w0, w0, w9
+; CHECK-NEXT:    str w0, [x2, x8, lsl #2]
+; CHECK-NEXT:    add x8, x8, #1
+; CHECK-NEXT:    cmp w8, w1
 ; CHECK-NEXT:    b.lt LBB1_1
 ; CHECK-NEXT:  ; %bb.2: ; %exit
 ; CHECK-NEXT:    ret
@@ -102,6 +104,8 @@ loop:
   %acc = phi i32 [ 0, %0 ], [ %sum, %loop ]
   %i = phi i32 [ 0, %0 ], [ %inc, %loop ]
   %sum = add i32 %acc, %zext
+  %gep = getelementptr i32, ptr %out, i32 %i
+  store i32 %sum, ptr %gep
   %inc = add i32 %i, 1
   %cmp = icmp slt i32 %inc, %n
   br i1 %cmp, label %loop, label %exit

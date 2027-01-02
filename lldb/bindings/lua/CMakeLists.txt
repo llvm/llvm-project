@@ -66,24 +66,7 @@ function(finish_swig_lua swig_target lldb_lua_bindings_dir lldb_lua_target_dir)
   install(DIRECTORY ${lldb_lua_target_dir}/
           DESTINATION ${LLDB_LUA_INSTALL_PATH}
           COMPONENT ${lldb_lua_library_target})
-
-  set(lldb_lua_library_install_target "install-${lldb_lua_library_target}")
-  if (NOT LLVM_ENABLE_IDE)
-    add_llvm_install_targets(${lldb_lua_library_install_target}
-                            COMPONENT ${lldb_lua_library_target}
-                            DEPENDS ${lldb_lua_library_target})
-    # Tools that link liblldb need the lua bindings installed alongside.
-    # The list is populated by add_lldb_executable.
-    get_property(lldb_liblldb_tools GLOBAL PROPERTY LLDB_TOOLS_LINKING_LIBLLDB)
-    foreach(tool ${lldb_liblldb_tools})
-      if(TARGET install-${tool})
-        add_dependencies(install-${tool} ${lldb_lua_library_install_target})
-      endif()
-      if(TARGET install-${tool}-stripped AND TARGET ${lldb_lua_library_install_target}-stripped)
-        add_dependencies(install-${tool}-stripped ${lldb_lua_library_install_target}-stripped)
-      endif()
-    endforeach()
-  endif()
+  add_swig_install_targets(${swig_target} ${lldb_lua_library_target})
 endfunction()
 
 function(add_lua_wrapper target)

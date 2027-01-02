@@ -14,6 +14,22 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, ReplicatedCompos
     spirv.ReturnValue %1 : vector<3xi32>
   }
 
+  // CHECK-LABEL: @splat_once_per_block
+  spirv.func @splat_once_per_block() -> (vector<3xi32>) "None" {
+    // CHECK: %[[C1:.*]] = spirv.EXT.ConstantCompositeReplicate [1 : i32] : vector<3xi32>
+    // CHECK-NEXT: %[[ADD:.*]] = spirv.IAdd %[[C1]], %[[C1]]
+    // CHECK-NEXT: spirv.Branch ^[[BB:.*]]
+    // CHECK-NEXT: ^[[BB]]:
+    // CHECK-NEXT: %[[C2:.*]] = spirv.EXT.ConstantCompositeReplicate [1 : i32] : vector<3xi32>
+    // CHECK-NEXT: spirv.IAdd %[[ADD]], %[[C2]]
+    %0 = spirv.EXT.ConstantCompositeReplicate [1 : i32] : vector<3xi32>
+    %1 = spirv.IAdd %0, %0 : vector<3xi32>
+    spirv.Branch ^bb1
+  ^bb1:
+    %2 = spirv.IAdd %1, %0 : vector<3xi32>
+    spirv.ReturnValue %2 : vector<3xi32>
+  }
+
   // CHECK-LABEL: @splat_array_of_i32
   spirv.func @splat_array_of_i32() -> (!spirv.array<3 x i32>) "None" {
     // CHECK: spirv.EXT.ConstantCompositeReplicate [1 : i32] : !spirv.array<3 x i32>
@@ -30,14 +46,14 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, ReplicatedCompos
 
   // CHECK-LABEL: @splat_array_of_splat_array_of_i32
   spirv.func @splat_array_of_splat_array_of_i32() -> (!spirv.array<2 x !spirv.array<3 x i32>>) "None" {
-    // CHECK: %0 = spirv.EXT.ConstantCompositeReplicate [3 : i32] : !spirv.array<2 x !spirv.array<3 x i32>>
+    // CHECK: spirv.EXT.ConstantCompositeReplicate [3 : i32] : !spirv.array<2 x !spirv.array<3 x i32>>
     %0 = spirv.EXT.ConstantCompositeReplicate [3 : i32] : !spirv.array<2 x !spirv.array<3 x i32>>
     spirv.ReturnValue %0 : !spirv.array<2 x !spirv.array<3 x i32>>
   }
 
   // CHECK-LABEL: @splat_array_of_non_splat_array_of_i32
   spirv.func @splat_array_of_non_splat_array_of_i32() -> (!spirv.array<2 x !spirv.array<3 x i32>>) "None" {
-    // CHECK: %0 = spirv.EXT.ConstantCompositeReplicate {{\[}}[1 : i32, 2 : i32, 3 : i32]] : !spirv.array<2 x !spirv.array<3 x i32>>
+    // CHECK: spirv.EXT.ConstantCompositeReplicate {{\[}}[1 : i32, 2 : i32, 3 : i32]] : !spirv.array<2 x !spirv.array<3 x i32>>
     %0 = spirv.EXT.ConstantCompositeReplicate [[1 : i32, 2 : i32, 3 : i32]] : !spirv.array<2 x !spirv.array<3 x i32>>
     spirv.ReturnValue %0 : !spirv.array<2 x !spirv.array<3 x i32>>
   }
@@ -86,14 +102,14 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, ReplicatedCompos
 
   // CHECK-LABEL: @splat_array_of_splat_array_of_f32
   spirv.func @splat_array_of_splat_array_of_f32() -> (!spirv.array<2 x !spirv.array<3 x f32>>) "None" {
-    // CHECK: %0 = spirv.EXT.ConstantCompositeReplicate [3.000000e+00 : f32] : !spirv.array<2 x !spirv.array<3 x f32>>
+    // CHECK: spirv.EXT.ConstantCompositeReplicate [3.000000e+00 : f32] : !spirv.array<2 x !spirv.array<3 x f32>>
     %0 = spirv.EXT.ConstantCompositeReplicate [3.0 : f32] : !spirv.array<2 x !spirv.array<3 x f32>>
     spirv.ReturnValue %0 : !spirv.array<2 x !spirv.array<3 x f32>>
   }
 
   // CHECK-LABEL: @splat_array_of_non_splat_array_of_f32
   spirv.func @splat_array_of_non_splat_array_of_f32() -> (!spirv.array<2 x !spirv.array<3 x f32>>) "None" {
-    // CHECK: %0 = spirv.EXT.ConstantCompositeReplicate {{\[}}[1.000000e+00 : f32, 2.000000e+00 : f32, 3.000000e+00 : f32]] : !spirv.array<2 x !spirv.array<3 x f32>>
+    // CHECK: spirv.EXT.ConstantCompositeReplicate {{\[}}[1.000000e+00 : f32, 2.000000e+00 : f32, 3.000000e+00 : f32]] : !spirv.array<2 x !spirv.array<3 x f32>>
     %0 = spirv.EXT.ConstantCompositeReplicate [[1.0 : f32, 2.0 : f32, 3.0 : f32]] : !spirv.array<2 x !spirv.array<3 x f32>>
     spirv.ReturnValue %0 : !spirv.array<2 x !spirv.array<3 x f32>>
   }

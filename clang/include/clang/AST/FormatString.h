@@ -253,8 +253,12 @@ public:
     return (kind >= IntArgBeg && kind <= IntArgEnd) || kind == FreeBSDrArg ||
            kind == FreeBSDyArg;
   }
-  bool isUIntArg() const { return kind >= UIntArgBeg && kind <= UIntArgEnd; }
-  bool isAnyIntArg() const { return kind >= IntArgBeg && kind <= UIntArgEnd; }
+  bool isUIntArg() const {
+    return (kind >= UIntArgBeg && kind <= UIntArgEnd) || kind == FreeBSDbArg;
+  }
+  bool isAnyIntArg() const {
+    return (kind >= IntArgBeg && kind <= UIntArgEnd) || kind == FreeBSDbArg;
+  }
   bool isDoubleArg() const {
     return kind >= DoubleArgBeg && kind <= DoubleArgEnd;
   }
@@ -570,8 +574,6 @@ public:
         HasObjCTechnicalTerm("tt"), IsPrivate("private"), IsPublic("public"),
         IsSensitive("sensitive") {}
 
-  static PrintfSpecifier Parse(const char *beg, const char *end);
-
   // Methods for incrementally constructing the PrintfSpecifier.
   void setConversionSpecifier(const PrintfConversionSpecifier &cs) { CS = cs; }
   void setHasThousandsGrouping(const char *position) {
@@ -720,8 +722,6 @@ public:
                ASTContext &Ctx);
 
   void toString(raw_ostream &os) const;
-
-  static ScanfSpecifier Parse(const char *beg, const char *end);
 };
 
 } // namespace analyze_scanf

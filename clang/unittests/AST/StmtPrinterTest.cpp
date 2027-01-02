@@ -280,6 +280,20 @@ class A {
                                      "return self->ivar;\n"));
 }
 
+TEST(StmtPrinter, DefaultArgumentsInOverloadedCallsAndSubscripts) {
+  ASSERT_TRUE(PrintedStmtMatches(
+      R"cpp(
+        struct Z {
+          int operator()(int = 0, int = 0);
+          int operator[](int, int, int = 0);
+        };
+        auto lambda = [](int, int = 0) { return 0; };
+        int A(Z f) { return lambda(1) + f() + f[2, 3]; }
+      )cpp",
+      {"-std=c++23"}, FunctionBodyMatcher("A"),
+      "return lambda(1) + f() + f[2, 3];\n"));
+}
+
 TEST(StmtPrinter, TerseOutputWithLambdas) {
   const char *CPPSource = "auto lamb = []{ return 0; };";
 

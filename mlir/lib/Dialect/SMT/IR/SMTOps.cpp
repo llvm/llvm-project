@@ -351,7 +351,7 @@ static LogicalResult verifyQuantifierRegions(QuantifierOp op) {
 
     // All operations in the 'patterns' region must be SMT operations.
     auto result = region.walk([&](Operation *childOp) {
-      if (!isa<SMTDialect>(childOp->getDialect())) {
+      if (!isa_and_present<SMTDialect>(childOp->getDialect())) {
         auto diag = op.emitOpError()
                     << "the 'patterns' region #" << i
                     << " may only contain SMT dialect operations";

@@ -2,7 +2,7 @@
 
 // Data runtime argument emission preserves every dialect map flag.
 // CHECK-LABEL: llvm.func @all_map_flags
-// CHECK: %[[FLAGS:.*]] = llvm.mlir.constant(8384411 : i64) : i64
+// CHECK: %[[FLAGS:.*]] = llvm.mlir.constant(8384475 : i64) : i64
 // CHECK: llvm.store %[[FLAGS]], %{{.*}} : i64, !llvm.ptr
 // CHECK: llvm.call @__tgt_acc_data_enter
 func.func @all_map_flags(%arg0: !llvm.ptr) {
@@ -10,7 +10,8 @@ func.func @all_map_flags(%arg0: !llvm.ptr) {
   %map = acc.map_info varPtr(%arg0 : !llvm.ptr) varType(i32)
       size(%size : i64) elementSize(4)
       descKind(none)
-      mapFlags(to, from, delete, ptr_and_obj, private, literal, implicit,
+      mapFlags(to, from, delete, ptr_and_obj, return_param, private, literal,
+               implicit,
                devptr, managed_devptr, no_create, gang_private,
                worker_private, vector_private, init_zero, device_resident,
                if_present, present, descriptor, reduction) -> !llvm.ptr
@@ -518,5 +519,54 @@ func.func @memref_bounded(%arg0: memref<?xf32>) {
     acc.terminator
   }
   acc.delete accPtr(%map : memref<?xf32>) dataClause(acc_copyin)
+  return
+}
+
+// -----
+
+// acc.no_device_descriptor raises NO_DEVICE_DESCRIPTOR alongside the flags the
+// clause itself implies, and applies to the exit call as well.
+// CHECK-LABEL: llvm.func @no_device_descriptor
+// to | no_device_descriptor = 1 | 33554432.
+// CHECK: %[[FLAGS:.*]] = llvm.mlir.constant(33554433 : i64) : i64
+// CHECK: llvm.store %[[FLAGS]], %{{.*}} : i64, !llvm.ptr
+// CHECK: llvm.call @__tgt_acc_data_begin
+// CHECK: %[[FLAGS_END:.*]] = llvm.mlir.constant(33554433 : i64) : i64
+// CHECK: llvm.store %[[FLAGS_END]], %{{.*}} : i64, !llvm.ptr
+// CHECK: llvm.call @__tgt_acc_data_end
+func.func @no_device_descriptor(%arg0: !llvm.ptr) {
+  %map = acc.copyin varPtr(%arg0 : !llvm.ptr) varType(i32)
+      dataClause(acc_copyin) -> !llvm.ptr {acc.no_device_descriptor}
+  acc.data dataOperands(%map : !llvm.ptr) {
+    acc.terminator
+  }
+  acc.delete accPtr(%map : !llvm.ptr) dataClause(acc_copyin)
+  return
+}
+
+// -----
+
+// A bound that states an extent and no upper bound has the last element of the
+// section as upper bound: lowerbound + extent - 1.
+// CHECK-LABEL: llvm.func @bounds_without_upperbound
+// CHECK-DAG: %[[LB:.*]] = llvm.mlir.constant(4 : i64) : i64
+// CHECK-DAG: %[[EXTENT:.*]] = llvm.mlir.constant(8 : i64) : i64
+// CHECK-DAG: %[[ONE:.*]] = llvm.mlir.constant(1 : i64) : i64
+// CHECK: %[[END:.*]] = llvm.add %[[LB]], %[[EXTENT]] : i64
+// CHECK: %[[UB:.*]] = llvm.sub %[[END]], %[[ONE]] : i64
+// CHECK: llvm.store %[[UB]], %{{.*}} : i64, !llvm.ptr
+// CHECK: llvm.call @__tgt_acc_data_begin
+func.func @bounds_without_upperbound(%arg0: !llvm.ptr) {
+  %c0 = arith.constant 0 : index
+  %c4 = arith.constant 4 : index
+  %c8 = arith.constant 8 : index
+  %bound = acc.bounds lowerbound(%c4 : index) extent(%c8 : index)
+      stride(%c0 : index) startIdx(%c0 : index)
+  %map = acc.map_info varPtr(%arg0 : !llvm.ptr) varType(tensor<?xi32>)
+      bounds(%bound) elementSize(4) descKind(openacc)
+      mapFlags(to, from) -> !llvm.ptr
+  acc.data dataOperands(%map : !llvm.ptr) {
+    acc.terminator
+  }
   return
 }

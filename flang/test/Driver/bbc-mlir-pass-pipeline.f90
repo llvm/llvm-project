@@ -39,9 +39,12 @@ end program
 
 ! CHECK-NEXT: 'func.func' Pipeline
 ! CHECK-NEXT:   CudaHeapAllocPromotion
-! CHECK-NEXT:   MemoryAllocationOpt
+! CHECK-NEXT:   AllocationPlacement
+! CHECK-NEXT:   AttachDeclareScope
 
 ! CHECK-NEXT: Inliner
+! CHECK-NEXT: 'func.func' Pipeline
+! CHECK-NEXT:   SimplifyContiguousArrayCoor
 ! CHECK-NEXT: SimplifyRegionLite
 ! CHECK-NEXT: CSE
 ! CHECK-NEXT:   (S) 0 num-cse'd - Number of operations CSE'd
@@ -49,6 +52,7 @@ end program
 
 ! CHECK-NEXT: 'func.func' Pipeline
 ! CHECK-NEXT:   LoopInvariantCodeMotion
+! CHECK-NEXT:   LoopIdiomRecognize
 
 ! CHECK-NEXT: PolymorphicOpConversion
 ! CHECK-NEXT: 'func.func' Pipeline

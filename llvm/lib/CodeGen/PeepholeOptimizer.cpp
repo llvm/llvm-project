@@ -66,11 +66,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/PeepholeOptimizer.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -105,34 +107,6 @@ using RegSubRegPairAndIdx = TargetInstrInfo::RegSubRegPairAndIdx;
 // Optimize Extensions
 static cl::opt<bool> Aggressive("aggressive-ext-opt", cl::Hidden,
                                 cl::desc("Aggressive extension optimization"));
-
-static cl::opt<bool>
-    DisablePeephole("disable-peephole", cl::Hidden, cl::init(false),
-                    cl::desc("Disable the peephole optimizer"));
-
-/// Specifiy whether or not the value tracking looks through
-/// complex instructions. When this is true, the value tracker
-/// bails on everything that is not a copy or a bitcast.
-static cl::opt<bool>
-    DisableAdvCopyOpt("disable-adv-copy-opt", cl::Hidden, cl::init(false),
-                      cl::desc("Disable advanced copy optimization"));
-
-static cl::opt<bool> DisableNAPhysCopyOpt(
-    "disable-non-allocatable-phys-copy-opt", cl::Hidden, cl::init(false),
-    cl::desc("Disable non-allocatable physical register copy optimization"));
-
-// Limit the number of PHI instructions to process
-// in PeepholeOptimizer::getNextSource.
-static cl::opt<unsigned>
-    RewritePHILimit("rewrite-phi-limit", cl::Hidden, cl::init(10),
-                    cl::desc("Limit the length of PHI chains to lookup"));
-
-// Limit the length of recurrence chain when evaluating the benefit of
-// commuting operands.
-static cl::opt<unsigned> MaxRecurrenceChain(
-    "recurrence-chain-limit", cl::Hidden, cl::init(3),
-    cl::desc("Maximum length of recurrence chain when evaluating the benefit "
-             "of commuting operands"));
 
 STATISTIC(NumReuse, "Number of extension results reused");
 STATISTIC(NumCmps, "Number of compares eliminated");
@@ -426,6 +400,7 @@ public:
 };
 
 class PeepholeOptimizer : private MachineFunction::Delegate {
+  const CodeGenOptions &Opts;
   const TargetInstrInfo *TII = nullptr;
   const TargetRegisterInfo *TRI = nullptr;
   MachineRegisterInfo *MRI = nullptr;
@@ -433,8 +408,9 @@ class PeepholeOptimizer : private MachineFunction::Delegate {
   MachineLoopInfo *MLI = nullptr;
 
 public:
-  PeepholeOptimizer(MachineDominatorTree *DT, MachineLoopInfo *MLI)
-      : DT(DT), MLI(MLI) {}
+  PeepholeOptimizer(const CodeGenOptions &Opts, MachineDominatorTree *DT,
+                    MachineLoopInfo *MLI)
+      : Opts(Opts), DT(DT), MLI(MLI) {}
 
   bool run(MachineFunction &MF);
   /// Track Def -> Use info used for rewriting copies.
@@ -483,6 +459,11 @@ private:
   /// Is the register \p Reg a non-allocatable physical register?
   bool isNAPhysCopy(Register Reg);
 
+  /// Drop tracked non-allocatable copies that overlap \p Reg.
+  void
+  invalidateNAPhysCopies(Register Reg, MachineInstr &MI,
+                         DenseMap<Register, MachineInstr *> &NAPhysToVirtMIs);
+
   /// If copy instruction \p MI is a non-allocatable virtual<->physical
   /// register copy, track it in the \p NAPhysToVirtMIs map. If this
   /// non-allocatable physical register was previously copied to a virtual
@@ -504,20 +485,20 @@ private:
 
   /// Check whether \p MI is understood by the register coalescer
   /// but may require some rewriting.
-  static bool isCoalescableCopy(const MachineInstr &MI) {
+  bool isCoalescableCopy(const MachineInstr &MI) const {
     // SubregToRegs are not interesting, because they are already register
     // coalescer friendly.
     return MI.isCopy() ||
-           (!DisableAdvCopyOpt && (MI.isRegSequence() || MI.isInsertSubreg() ||
-                                   MI.isExtractSubreg()));
+           (Opts.adv_copy_opt && (MI.isRegSequence() || MI.isInsertSubreg() ||
+                                  MI.isExtractSubreg()));
   }
 
   /// Check whether \p MI is a copy like instruction that is
   /// not recognized by the register coalescer.
-  static bool isUncoalescableCopy(const MachineInstr &MI) {
-    return MI.isBitcast() || (!DisableAdvCopyOpt && (MI.isRegSequenceLike() ||
-                                                     MI.isInsertSubregLike() ||
-                                                     MI.isExtractSubregLike()));
+  bool isUncoalescableCopy(const MachineInstr &MI) const {
+    return MI.isBitcast() || (Opts.adv_copy_opt && (MI.isRegSequenceLike() ||
+                                                    MI.isInsertSubregLike() ||
+                                                    MI.isExtractSubregLike()));
   }
 
   MachineInstr &rewriteSource(MachineInstr &CopyLike, RegSubRegPair Def,
@@ -688,6 +669,8 @@ public:
 /// Then, def can be rewritten into def = COPY v0.
 class ValueTracker {
 private:
+  const CodeGenOptions &Opts;
+
   /// The current point into the use-def chain.
   const MachineInstr *Def = nullptr;
 
@@ -740,9 +723,10 @@ public:
   /// Indeed, when \p Reg is a physical register that constructor does not
   /// know which definition of \p Reg it should track.
   /// Use the next constructor to track a physical register.
-  ValueTracker(Register Reg, unsigned DefSubReg, const MachineRegisterInfo &MRI,
+  ValueTracker(const CodeGenOptions &Opts, Register Reg, unsigned DefSubReg,
+               const MachineRegisterInfo &MRI,
                const TargetInstrInfo *TII = nullptr)
-      : DefSubReg(DefSubReg), Reg(Reg), MRI(MRI), TII(TII) {
+      : Opts(Opts), DefSubReg(DefSubReg), Reg(Reg), MRI(MRI), TII(TII) {
     if (!Reg.isPhysical()) {
       MachineRegisterInfo::def_iterator DI = MRI.def_begin(Reg);
       if (DI != MRI.def_end()) {
@@ -902,11 +886,8 @@ bool PeepholeOptimizer::optimizeExtInstr(
       if (PHIBBs.count(UseMBB))
         continue;
 
-      // About to add uses of DstReg, clear DstReg's kill flags.
-      if (!Changed) {
-        MRI->clearKillFlags(DstReg);
+      if (!Changed)
         MRI->constrainRegClass(DstReg, DstRC);
-      }
 
       // SubReg defs are illegal in machine SSA phase,
       // we should not generate SubReg defs.
@@ -1046,7 +1027,7 @@ bool PeepholeOptimizer::findNextSource(const TargetRegisterClass *DefRC,
       break;
     }
 
-    ValueTracker ValTracker(CurSrcPair.Reg, CurSrcPair.SubReg, *MRI, TII);
+    ValueTracker ValTracker(Opts, CurSrcPair.Reg, CurSrcPair.SubReg, *MRI, TII);
 
     // Follow the chain of copies until we find a more suitable source, a phi
     // or have to abort.
@@ -1080,7 +1061,7 @@ bool PeepholeOptimizer::findNextSource(const TargetRegisterClass *DefRC,
       unsigned NumSrcs = Res.getNumSources();
       if (NumSrcs > 1) {
         PHICount++;
-        if (PHICount >= RewritePHILimit) {
+        if (PHICount >= Opts.rewrite_phi_limit) {
           LLVM_DEBUG(dbgs() << "findNextSource: PHI limit reached\n");
           Aborted = true;
           break;
@@ -1166,10 +1147,6 @@ static MachineInstr &insertPHI(MachineRegisterInfo &MRI,
   for (const RegSubRegPair &RegPair : SrcRegs) {
     MIB.addReg(RegPair.Reg, {}, RegPair.SubReg);
     MIB.addMBB(OrigPHI.getOperand(MBBOpIdx).getMBB());
-    // Since we're extended the lifetime of RegPair.Reg, clear the
-    // kill flags to account for that and make RegPair.Reg reaches
-    // the new PHI.
-    MRI.clearKillFlags(RegPair.Reg);
     MBBOpIdx += 2;
   }
 
@@ -1274,11 +1251,8 @@ bool PeepholeOptimizer::optimizeCoalescableCopyImpl(Rewriter &&CpyRewriter) {
     }
 
     // Rewrite source.
-    if (CpyRewriter.RewriteCurrentSource(NewSrc.Reg, NewSrc.SubReg)) {
-      // We may have extended the live-range of NewSrc, account for that.
-      MRI->clearKillFlags(NewSrc.Reg);
+    if (CpyRewriter.RewriteCurrentSource(NewSrc.Reg, NewSrc.SubReg))
       Changed = true;
-    }
   }
 
   // TODO: We could have a clean-up method to tidy the instruction.
@@ -1371,11 +1345,6 @@ MachineInstr &PeepholeOptimizer::rewriteSource(MachineInstr &CopyLike,
   LLVM_DEBUG(dbgs() << "   Replacing: " << CopyLike);
   LLVM_DEBUG(dbgs() << "        With: " << *NewCopy);
   MRI->replaceRegWith(Def.Reg, NewVReg);
-  MRI->clearKillFlags(NewVReg);
-
-  // We extended the lifetime of NewSrc.Reg, clear the kill flags to
-  // account for that.
-  MRI->clearKillFlags(NewSrc.Reg);
 
   return *NewCopy;
 }
@@ -1532,7 +1501,6 @@ bool PeepholeOptimizer::foldImmediate(
         if (DstReg.isVirtual() &&
             MRI->getRegClass(DstReg) == MRI->getRegClass(Reg)) {
           MRI->replaceRegWith(DstReg, Reg);
-          MRI->clearKillFlags(Reg);
           MI.eraseFromParent();
           Deleted = true;
         }
@@ -1588,9 +1556,6 @@ bool PeepholeOptimizer::foldRedundantCopy(MachineInstr &MI) {
     return false;
 
   MRI->replaceRegWith(DstReg, PrevDstReg);
-
-  // Lifetime of the previous copy has been extended.
-  MRI->clearKillFlags(PrevDstReg);
   return true;
 }
 
@@ -1598,11 +1563,24 @@ bool PeepholeOptimizer::isNAPhysCopy(Register Reg) {
   return Reg.isPhysical() && !MRI->isAllocatable(Reg);
 }
 
+void PeepholeOptimizer::invalidateNAPhysCopies(
+    Register Reg, MachineInstr &MI,
+    DenseMap<Register, MachineInstr *> &NAPhysToVirtMIs) {
+  if (!Reg.isPhysical())
+    return;
+  NAPhysToVirtMIs.remove_if([&](const auto &RegMI) {
+    if (!TRI->regsOverlap(Reg, RegMI.first))
+      return false;
+    LLVM_DEBUG(dbgs() << "NAPhysCopy: invalidating because of " << MI);
+    return true;
+  });
+}
+
 bool PeepholeOptimizer::foldRedundantNAPhysCopy(
     MachineInstr &MI, DenseMap<Register, MachineInstr *> &NAPhysToVirtMIs) {
   assert(MI.isCopy() && "expected a COPY machine instruction");
 
-  if (DisableNAPhysCopyOpt)
+  if (!Opts.non_allocatable_phys_copy_opt)
     return false;
 
   Register DstReg = MI.getOperand(0).getReg();
@@ -1615,34 +1593,24 @@ bool PeepholeOptimizer::foldRedundantNAPhysCopy(
     return false;
   }
 
-  if (!(SrcReg.isVirtual() && isNAPhysCopy(DstReg)))
-    return false;
-
   // $physreg = COPY %vreg
-  auto PrevCopy = NAPhysToVirtMIs.find(DstReg);
-  if (PrevCopy == NAPhysToVirtMIs.end()) {
-    // We can't remove the copy: there was an intervening clobber of the
-    // non-allocatable physical register after the copy to virtual.
-    LLVM_DEBUG(dbgs() << "NAPhysCopy: intervening clobber forbids erasing "
-                      << MI);
-    return false;
+  if (SrcReg.isVirtual() && isNAPhysCopy(DstReg)) {
+    auto PrevCopy = NAPhysToVirtMIs.find(DstReg);
+    if (PrevCopy != NAPhysToVirtMIs.end() &&
+        PrevCopy->second->getOperand(0).getReg() == SrcReg) {
+      LLVM_DEBUG(dbgs() << "NAPhysCopy: erasing " << MI);
+      ++NumNAPhysCopies;
+      return true;
+    }
+    if (PrevCopy == NAPhysToVirtMIs.end())
+      LLVM_DEBUG(dbgs() << "NAPhysCopy: intervening clobber forbids erasing "
+                        << MI);
+    else
+      LLVM_DEBUG(dbgs() << "NAPhysCopy: missed opportunity " << MI);
   }
 
-  Register PrevDstReg = PrevCopy->second->getOperand(0).getReg();
-  if (PrevDstReg == SrcReg) {
-    // Remove the virt->phys copy: we saw the virtual register definition, and
-    // the non-allocatable physical register's state hasn't changed since then.
-    LLVM_DEBUG(dbgs() << "NAPhysCopy: erasing " << MI);
-    ++NumNAPhysCopies;
-    return true;
-  }
-
-  // Potential missed optimization opportunity: we saw a different virtual
-  // register get a copy of the non-allocatable physical register, and we only
-  // track one such copy. Avoid getting confused by this new non-allocatable
-  // physical register definition, and remove it from the tracked copies.
-  LLVM_DEBUG(dbgs() << "NAPhysCopy: missed opportunity " << MI);
-  NAPhysToVirtMIs.erase(PrevCopy);
+  if (DstReg.isPhysical())
+    invalidateNAPhysCopies(DstReg, MI, NAPhysToVirtMIs);
   return false;
 }
 
@@ -1667,7 +1635,7 @@ bool PeepholeOptimizer::findTargetRecurrence(
     return false;
 
   // Give up if the reccurrence chain length is longer than the limit.
-  if (RC.size() >= MaxRecurrenceChain)
+  if (RC.size() >= Opts.recurrence_chain_limit)
     return false;
 
   MachineInstr &MI = *(MRI->use_instr_nodbg_begin(Reg));
@@ -1758,7 +1726,7 @@ PeepholeOptimizerPass::run(MachineFunction &MF,
   auto *DT =
       Aggressive ? &MFAM.getResult<MachineDominatorTreeAnalysis>(MF) : nullptr;
   auto *MLI = &MFAM.getResult<MachineLoopAnalysis>(MF);
-  PeepholeOptimizer Impl(DT, MLI);
+  PeepholeOptimizer Impl(getCodeGenOptions(MF), DT, MLI);
   bool Changed = Impl.run(MF);
   if (!Changed)
     return PreservedAnalyses::all();
@@ -1775,7 +1743,7 @@ bool PeepholeOptimizerLegacy::runOnMachineFunction(MachineFunction &MF) {
                  ? &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree()
                  : nullptr;
   auto *MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
-  PeepholeOptimizer Impl(DT, MLI);
+  PeepholeOptimizer Impl(getCodeGenOptions(MF), DT, MLI);
   return Impl.run(MF);
 }
 
@@ -1784,7 +1752,7 @@ bool PeepholeOptimizer::run(MachineFunction &MF) {
   LLVM_DEBUG(dbgs() << "********** PEEPHOLE OPTIMIZER **********\n");
   LLVM_DEBUG(dbgs() << "********** Function: " << MF.getName() << '\n');
 
-  if (DisablePeephole)
+  if (!Opts.peephole)
     return false;
 
   TII = MF.getSubtarget().getInstrInfo();
@@ -1844,18 +1812,9 @@ bool PeepholeOptimizer::run(MachineFunction &MF) {
       if (!MI->isCopy()) {
         for (const MachineOperand &MO : MI->operands()) {
           // Visit all operands: definitions can be implicit or explicit.
-          if (MO.isReg()) {
-            Register Reg = MO.getReg();
-            if (MO.isDef() && isNAPhysCopy(Reg)) {
-              const auto &Def = NAPhysToVirtMIs.find(Reg);
-              if (Def != NAPhysToVirtMIs.end()) {
-                // A new definition of the non-allocatable physical register
-                // invalidates previous copies.
-                LLVM_DEBUG(dbgs()
-                           << "NAPhysCopy: invalidating because of " << *MI);
-                NAPhysToVirtMIs.erase(Def);
-              }
-            }
+          if (MO.isReg() && MO.isDef()) {
+            // A def also clobbers any overlapping sub- or super-register.
+            invalidateNAPhysCopies(MO.getReg(), *MI, NAPhysToVirtMIs);
           } else if (MO.isRegMask()) {
             const uint32_t *RegMask = MO.getRegMask();
             NAPhysToVirtMIs.remove_if([&](const auto &RegMI) {
@@ -2184,13 +2143,17 @@ ValueTrackerResult ValueTracker::getNextSourceFromExtractSubreg() {
   if (!TII->getExtractSubregInputs(*Def, DefIdx, ExtractSubregInputReg))
     return ValueTrackerResult();
 
-  // Bail if we have to compose sub registers.
-  // Likewise, if v0.subreg != 0, we would have to compose v0.subreg with sub0.
-  if (ExtractSubregInputReg.SubReg)
-    return ValueTrackerResult();
-  // Otherwise, the value is available in the v0.sub0.
-  return ValueTrackerResult(ExtractSubregInputReg.Reg,
-                            ExtractSubregInputReg.SubIdx);
+  // The value is available in v0.sub0. If v0 has a subregister index, compose
+  // it with sub0.
+  unsigned SubIdx = ExtractSubregInputReg.SubIdx;
+  if (ExtractSubregInputReg.SubReg) {
+    SubIdx = MRI.getTargetRegisterInfo()->composeSubRegIndices(
+        ExtractSubregInputReg.SubReg, SubIdx);
+    if (!SubIdx)
+      return ValueTrackerResult();
+  }
+
+  return ValueTrackerResult(ExtractSubregInputReg.Reg, SubIdx);
 }
 
 ValueTrackerResult ValueTracker::getNextSourceFromSubregToReg() {
@@ -2209,8 +2172,7 @@ ValueTrackerResult ValueTracker::getNextSourceFromSubregToReg() {
   if (Def->getOperand(1).getSubReg())
     return ValueTrackerResult();
 
-  return ValueTrackerResult(Def->getOperand(1).getReg(),
-                            Def->getOperand(2).getImm());
+  return ValueTrackerResult(Def->getOperand(1).getReg(), 0);
 }
 
 /// Explore each PHI incoming operand and return its sources.
@@ -2246,7 +2208,7 @@ ValueTrackerResult ValueTracker::getNextSourceImpl() {
     return getNextSourceFromBitcast();
   // All the remaining cases involve "complex" instructions.
   // Bail if we did not ask for the advanced tracking.
-  if (DisableAdvCopyOpt)
+  if (!Opts.adv_copy_opt)
     return ValueTrackerResult();
   if (Def->isRegSequence() || Def->isRegSequenceLike())
     return getNextSourceFromRegSequence();

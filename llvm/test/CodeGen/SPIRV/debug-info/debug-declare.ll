@@ -5,20 +5,20 @@
 ; local. Both use an empty DIExpression, so a single DebugExpression with no
 ; operations is shared by both declares.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[VALUE:%[0-9]+]] = OpString "value"
-; CHECK-DAG: [[RESULT:%[0-9]+]] = OpString "result"
-; CHECK-DAG: [[VALUEVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[VALUE]]
-; CHECK-DAG: [[RESULTVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[RESULT]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#VALUE:]] = OpString "value"
+; CHECK-DAG: %[[#RESULT:]] = OpString "result"
+; CHECK-DAG: %[[#VALUEVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#VALUE]]
+; CHECK-DAG: %[[#RESULTVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#RESULT]]
 ; An empty DIExpression lowers to a DebugExpression with no operands.
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
 
-; CHECK: [[VALUEADDR:%[0-9]+]] = OpVariable {{%[0-9]+}} Function
-; CHECK: [[RESULTADDR:%[0-9]+]] = OpVariable {{%[0-9]+}} Function
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[VALUEVAR]] [[VALUEADDR]] [[EXPR]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[RESULTVAR]] [[RESULTADDR]] [[EXPR]]
+; CHECK: %[[#VALUEADDR:]] = OpVariable %[[#]] Function
+; CHECK: %[[#RESULTADDR:]] = OpVariable %[[#]] Function
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#VALUEVAR]] %[[#VALUEADDR]] %[[#EXPR]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#RESULTVAR]] %[[#RESULTADDR]] %[[#EXPR]]
 
 target triple = "spirv64-unknown-unknown"
 

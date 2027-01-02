@@ -15,7 +15,8 @@ add_custom_command(
     DEPENDS ${clang_tidy_confusable_chars_gen_target} ${clang_tidy_confusable_chars_gen} ConfusableTable/confusables.txt)
 
 add_custom_target(genconfusable DEPENDS Confusables.inc)
-set_target_properties(genconfusable PROPERTIES FOLDER "Clang Tools Extra/Sourcegenning")
+set_target_properties(genconfusable PROPERTIES
+  FOLDER "Clang Tools Extra/Sourcegenning" LLVM_GENERATED_HEADER_TARGET FALSE)
 
 add_clang_library(clangTidyMiscModule STATIC
   AnonymousNamespaceInHeaderCheck.cpp
@@ -24,6 +25,7 @@ add_clang_library(clangTidyMiscModule STATIC
   CoroutineHostileRAIICheck.cpp
   DefinitionsInHeadersCheck.cpp
   ExplicitConstructorCheck.cpp
+  GlobalUsingInHeaderCheck.cpp
   HeaderIncludeCycleCheck.cpp
   IncludeCleanerCheck.cpp
   MiscTidyModule.cpp
@@ -48,6 +50,7 @@ add_clang_library(clangTidyMiscModule STATIC
   UnusedUsingDeclsCheck.cpp
   UseAnonymousNamespaceCheck.cpp
   UseInternalLinkageCheck.cpp
+  VirtualInheritanceCheck.cpp
 
   LINK_LIBS
   clangTidy

@@ -23,8 +23,8 @@ entry:
 define signext i32 @ldptr_w(ptr %p) nounwind {
 ; LA32-LABEL: ldptr_w:
 ; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    addi.w $a0, $a0, 2047
-; LA32-NEXT:    ld.w $a0, $a0, 1
+; LA32-NEXT:    addi.w $a0, $a0, 1
+; LA32-NEXT:    ld.w $a0, $a0, 2047
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: ldptr_w:

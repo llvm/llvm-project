@@ -901,6 +901,7 @@ define void @outer_latch_heuristic(ptr %dst, ptr %src, i64 %p, i64 %dim) {
 ; CHECKOO:       latch:
 ; CHECKOO-NEXT:    [[CMP2_US:%.*]] = icmp sgt i64 [[CALL_I_US]], -1
 ; CHECKOO-NEXT:    [[DIFF_0_LCSSA_I_LOBIT_US:%.*]] = lshr i64 [[CALL_I_US]], 63
+; CHECKOO-NEXT:    [[INC4_US:%.*]] = zext i1 [[CMP2_US]] to i64
 ; CHECKOO-NEXT:    [[CMP2_US_FROZEN:%.*]] = freeze i1 [[CMP2_US]]
 ; CHECKOO-NEXT:    br i1 [[CMP2_US_FROZEN]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_FALSE_SINK:%.*]]
 ; CHECKOO:       select.true.sink:
@@ -913,7 +914,6 @@ define void @outer_latch_heuristic(ptr %dst, ptr %src, i64 %p, i64 %dim) {
 ; CHECKOO-NEXT:    [[I_NEXT]] = phi i64 [ [[I]], [[SELECT_TRUE_SINK]] ], [ [[TMP3]], [[SELECT_FALSE_SINK]] ]
 ; CHECKOO-NEXT:    [[J_NEXT]] = phi i64 [ [[TMP2]], [[SELECT_TRUE_SINK]] ], [ [[J]], [[SELECT_FALSE_SINK]] ]
 ; CHECKOO-NEXT:    [[COND_IN_US:%.*]] = phi ptr [ [[ARRAYIDX1_US]], [[SELECT_TRUE_SINK]] ], [ [[ARRAYIDX_US]], [[SELECT_FALSE_SINK]] ]
-; CHECKOO-NEXT:    [[INC4_US:%.*]] = zext i1 [[CMP2_US]] to i64
 ; CHECKOO-NEXT:    [[COND_US:%.*]] = load ptr, ptr [[COND_IN_US]], align 8
 ; CHECKOO-NEXT:    [[ARRAYIDX6_US:%.*]] = getelementptr inbounds ptr, ptr [[DST:%.*]], i64 [[K_020_US]]
 ; CHECKOO-NEXT:    store ptr [[COND_US]], ptr [[ARRAYIDX6_US]], align 8
@@ -996,3 +996,326 @@ latch:
 exit:
   ret void
 }
+
+; An unpredictable select in an inner-most loop should not be transformed to a
+; branch.
+define double @loop_unpred(i32 %n, double %x, ptr nocapture %a) {
+; CHECKOO-LABEL: @loop_unpred(
+; CHECKOO-NEXT:  entry:
+; CHECKOO-NEXT:    [[CMP19:%.*]] = icmp sgt i32 [[N:%.*]], 0
+; CHECKOO-NEXT:    br i1 [[CMP19]], label [[FOR_BODY_PREHEADER:%.*]], label [[FOR_COND_CLEANUP:%.*]]
+; CHECKOO:       for.cond.cleanup:
+; CHECKOO-NEXT:    ret double [[X:%.*]]
+; CHECKOO:       for.body.preheader:
+; CHECKOO-NEXT:    [[WIDE_TRIP_COUNT:%.*]] = zext i32 [[N]] to i64
+; CHECKOO-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECKOO:       for.body:
+; CHECKOO-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, [[FOR_BODY_PREHEADER]] ], [ [[INDVARS_IV_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECKOO-NEXT:    [[X_ADDR:%.*]] = phi double [ [[X]], [[FOR_BODY_PREHEADER]] ], [ [[X_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECKOO-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 [[INDVARS_IV]]
+; CHECKOO-NEXT:    [[LOAD:%.*]] = load double, ptr [[ARRAYIDX]], align 8
+; CHECKOO-NEXT:    [[DIV:%.*]] = fdiv double [[X_ADDR]], 2.000000e+00
+; CHECKOO-NEXT:    [[CMP:%.*]] = fcmp ogt double [[DIV]], [[LOAD]]
+; CHECKOO-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], double [[LOAD]], double 0.000000e+00, !unpredictable [[META0:![0-9]+]]
+; CHECKOO-NEXT:    [[X_NEXT]] = fsub double [[X_ADDR]], [[SEL]]
+; CHECKOO-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECKOO-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT]], [[WIDE_TRIP_COUNT]]
+; CHECKOO-NEXT:    br i1 [[EXITCOND_NOT]], label [[FOR_EXIT:%.*]], label [[FOR_BODY]]
+; CHECKOO:       for.exit:
+; CHECKOO-NEXT:    ret double [[X_NEXT]]
+;
+; CHECKII-LABEL: @loop_unpred(
+; CHECKII-NEXT:  entry:
+; CHECKII-NEXT:    [[CMP19:%.*]] = icmp sgt i32 [[N:%.*]], 0
+; CHECKII-NEXT:    br i1 [[CMP19]], label [[FOR_BODY_PREHEADER:%.*]], label [[FOR_COND_CLEANUP:%.*]]
+; CHECKII:       for.cond.cleanup:
+; CHECKII-NEXT:    ret double [[X:%.*]]
+; CHECKII:       for.body.preheader:
+; CHECKII-NEXT:    [[WIDE_TRIP_COUNT:%.*]] = zext i32 [[N]] to i64
+; CHECKII-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECKII:       for.body:
+; CHECKII-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, [[FOR_BODY_PREHEADER]] ], [ [[INDVARS_IV_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECKII-NEXT:    [[X_ADDR:%.*]] = phi double [ [[X]], [[FOR_BODY_PREHEADER]] ], [ [[X_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECKII-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 [[INDVARS_IV]]
+; CHECKII-NEXT:    [[LOAD:%.*]] = load double, ptr [[ARRAYIDX]], align 8
+; CHECKII-NEXT:    [[DIV:%.*]] = fdiv double [[X_ADDR]], 2.000000e+00
+; CHECKII-NEXT:    [[CMP:%.*]] = fcmp ogt double [[DIV]], [[LOAD]]
+; CHECKII-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], double [[LOAD]], double 0.000000e+00, !unpredictable [[META0:![0-9]+]]
+; CHECKII-NEXT:    [[X_NEXT]] = fsub double [[X_ADDR]], [[SEL]]
+; CHECKII-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECKII-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT]], [[WIDE_TRIP_COUNT]]
+; CHECKII-NEXT:    br i1 [[EXITCOND_NOT]], label [[FOR_EXIT:%.*]], label [[FOR_BODY]]
+; CHECKII:       for.exit:
+; CHECKII-NEXT:    ret double [[X_NEXT]]
+;
+entry:
+  %cmp19 = icmp sgt i32 %n, 0
+  br i1 %cmp19, label %for.body.preheader, label %for.cond.cleanup
+
+for.cond.cleanup:
+  ret double %x
+
+for.body.preheader:
+  %wide.trip.count = zext i32 %n to i64
+  br label %for.body
+
+for.body:
+  %indvars.iv = phi i64 [ 0, %for.body.preheader ], [ %indvars.iv.next, %for.body ]
+  %x.addr = phi double [ %x, %for.body.preheader ], [ %x.next, %for.body ]
+  %arrayidx = getelementptr inbounds double, ptr %a, i64 %indvars.iv
+  %load = load double, ptr %arrayidx, align 8
+  %div = fdiv double %x.addr, 2.000000e+00
+  %cmp = fcmp ogt double %div, %load
+  %sel = select i1 %cmp, double %load, double 0.000000e+00, !unpredictable !0
+  %x.next = fsub double %x.addr, %sel
+  %indvars.iv.next = add nuw nsw i64 %indvars.iv, 1
+  %exitcond.not = icmp eq i64 %indvars.iv.next, %wide.trip.count
+  br i1 %exitcond.not, label %for.exit, label %for.body
+
+for.exit:
+  ret double %x.next
+}
+
+; A loop with two recurrences where only one is unpredictable. The
+; unpredictable select should remain a select, while the predictable one is
+; transformed to a branch on OoO cores.
+define double @two_recurrences_one_unpred(i32 %n, double %x, double %y, ptr nocapture %a, ptr nocapture %b) {
+; CHECKOO-LABEL: @two_recurrences_one_unpred(
+; CHECKOO-NEXT:  entry:
+; CHECKOO-NEXT:    [[CMP19:%.*]] = icmp sgt i32 [[N:%.*]], 0
+; CHECKOO-NEXT:    br i1 [[CMP19]], label [[FOR_BODY_PREHEADER:%.*]], label [[FOR_COND_CLEANUP:%.*]]
+; CHECKOO:       for.cond.cleanup:
+; CHECKOO-NEXT:    ret double 0.000000e+00
+; CHECKOO:       for.body.preheader:
+; CHECKOO-NEXT:    [[WIDE_TRIP_COUNT:%.*]] = zext i32 [[N]] to i64
+; CHECKOO-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECKOO:       for.body:
+; CHECKOO-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, [[FOR_BODY_PREHEADER]] ], [ [[INDVARS_IV_NEXT:%.*]], [[SELECT_END:%.*]] ]
+; CHECKOO-NEXT:    [[X_ADDR:%.*]] = phi double [ [[X:%.*]], [[FOR_BODY_PREHEADER]] ], [ [[X_NEXT:%.*]], [[SELECT_END]] ]
+; CHECKOO-NEXT:    [[Y_ADDR:%.*]] = phi double [ [[Y:%.*]], [[FOR_BODY_PREHEADER]] ], [ [[Y_NEXT:%.*]], [[SELECT_END]] ]
+; CHECKOO-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 [[INDVARS_IV]]
+; CHECKOO-NEXT:    [[LOAD_A:%.*]] = load double, ptr [[ARRAYIDX_A]], align 8
+; CHECKOO-NEXT:    [[CMP_A:%.*]] = fcmp ogt double [[X_ADDR]], [[LOAD_A]]
+; CHECKOO-NEXT:    [[SEL_A:%.*]] = select i1 [[CMP_A]], double [[LOAD_A]], double 0.000000e+00, !unpredictable [[META0]]
+; CHECKOO-NEXT:    [[X_NEXT]] = fsub double [[X_ADDR]], [[SEL_A]]
+; CHECKOO-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds double, ptr [[B:%.*]], i64 [[INDVARS_IV]]
+; CHECKOO-NEXT:    [[LOAD_B:%.*]] = load double, ptr [[ARRAYIDX_B]], align 8
+; CHECKOO-NEXT:    [[Y_DIV:%.*]] = fdiv double [[Y_ADDR]], 2.000000e+00
+; CHECKOO-NEXT:    [[CMP_B:%.*]] = fcmp ogt double [[Y_DIV]], [[LOAD_B]]
+; CHECKOO-NEXT:    [[CMP_B_FROZEN:%.*]] = freeze i1 [[CMP_B]]
+; CHECKOO-NEXT:    br i1 [[CMP_B_FROZEN]], label [[SELECT_END]], label [[SELECT_FALSE:%.*]]
+; CHECKOO:       select.false:
+; CHECKOO-NEXT:    br label [[SELECT_END]]
+; CHECKOO:       select.end:
+; CHECKOO-NEXT:    [[SEL_B:%.*]] = phi double [ [[LOAD_B]], [[FOR_BODY]] ], [ 0.000000e+00, [[SELECT_FALSE]] ]
+; CHECKOO-NEXT:    [[Y_NEXT]] = fsub double [[Y_ADDR]], [[SEL_B]]
+; CHECKOO-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECKOO-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT]], [[WIDE_TRIP_COUNT]]
+; CHECKOO-NEXT:    [[ADD5:%.*]] = fadd double [[X_NEXT]], [[Y_NEXT]]
+; CHECKOO-NEXT:    br i1 [[EXITCOND_NOT]], label [[FOR_EXIT:%.*]], label [[FOR_BODY]]
+; CHECKOO:       for.exit:
+; CHECKOO-NEXT:    ret double [[ADD5]]
+;
+; CHECKII-LABEL: @two_recurrences_one_unpred(
+; CHECKII-NEXT:  entry:
+; CHECKII-NEXT:    [[CMP19:%.*]] = icmp sgt i32 [[N:%.*]], 0
+; CHECKII-NEXT:    br i1 [[CMP19]], label [[FOR_BODY_PREHEADER:%.*]], label [[FOR_COND_CLEANUP:%.*]]
+; CHECKII:       for.cond.cleanup:
+; CHECKII-NEXT:    ret double 0.000000e+00
+; CHECKII:       for.body.preheader:
+; CHECKII-NEXT:    [[WIDE_TRIP_COUNT:%.*]] = zext i32 [[N]] to i64
+; CHECKII-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECKII:       for.body:
+; CHECKII-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, [[FOR_BODY_PREHEADER]] ], [ [[INDVARS_IV_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECKII-NEXT:    [[X_ADDR:%.*]] = phi double [ [[X:%.*]], [[FOR_BODY_PREHEADER]] ], [ [[X_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECKII-NEXT:    [[Y_ADDR:%.*]] = phi double [ [[Y:%.*]], [[FOR_BODY_PREHEADER]] ], [ [[Y_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECKII-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 [[INDVARS_IV]]
+; CHECKII-NEXT:    [[LOAD_A:%.*]] = load double, ptr [[ARRAYIDX_A]], align 8
+; CHECKII-NEXT:    [[CMP_A:%.*]] = fcmp ogt double [[X_ADDR]], [[LOAD_A]]
+; CHECKII-NEXT:    [[SEL_A:%.*]] = select i1 [[CMP_A]], double [[LOAD_A]], double 0.000000e+00, !unpredictable [[META0]]
+; CHECKII-NEXT:    [[X_NEXT]] = fsub double [[X_ADDR]], [[SEL_A]]
+; CHECKII-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds double, ptr [[B:%.*]], i64 [[INDVARS_IV]]
+; CHECKII-NEXT:    [[LOAD_B:%.*]] = load double, ptr [[ARRAYIDX_B]], align 8
+; CHECKII-NEXT:    [[Y_DIV:%.*]] = fdiv double [[Y_ADDR]], 2.000000e+00
+; CHECKII-NEXT:    [[CMP_B:%.*]] = fcmp ogt double [[Y_DIV]], [[LOAD_B]]
+; CHECKII-NEXT:    [[SEL_B:%.*]] = select i1 [[CMP_B]], double [[LOAD_B]], double 0.000000e+00
+; CHECKII-NEXT:    [[Y_NEXT]] = fsub double [[Y_ADDR]], [[SEL_B]]
+; CHECKII-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECKII-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT]], [[WIDE_TRIP_COUNT]]
+; CHECKII-NEXT:    [[ADD5:%.*]] = fadd double [[X_NEXT]], [[Y_NEXT]]
+; CHECKII-NEXT:    br i1 [[EXITCOND_NOT]], label [[FOR_EXIT:%.*]], label [[FOR_BODY]]
+; CHECKII:       for.exit:
+; CHECKII-NEXT:    ret double [[ADD5]]
+;
+entry:
+  %cmp19 = icmp sgt i32 %n, 0
+  br i1 %cmp19, label %for.body.preheader, label %for.cond.cleanup
+
+for.cond.cleanup:
+  ret double 0.000000e+00
+
+for.body.preheader:
+  %wide.trip.count = zext i32 %n to i64
+  br label %for.body
+
+for.body:
+  %indvars.iv = phi i64 [ 0, %for.body.preheader ], [ %indvars.iv.next, %for.body ]
+  %x.addr = phi double [ %x, %for.body.preheader ], [ %x.next, %for.body ]
+  %y.addr = phi double [ %y, %for.body.preheader ], [ %y.next, %for.body ]
+  %arrayidx.a = getelementptr inbounds double, ptr %a, i64 %indvars.iv
+  %load.a = load double, ptr %arrayidx.a, align 8
+  %cmp.a = fcmp ogt double %x.addr, %load.a
+  %sel.a = select i1 %cmp.a, double %load.a, double 0.000000e+00, !unpredictable !0
+  %x.next = fsub double %x.addr, %sel.a
+  %arrayidx.b = getelementptr inbounds double, ptr %b, i64 %indvars.iv
+  %load.b = load double, ptr %arrayidx.b, align 8
+  %y.div = fdiv double %y.addr, 2.000000e+00
+  %cmp.b = fcmp ogt double %y.div, %load.b
+  %sel.b = select i1 %cmp.b, double %load.b, double 0.000000e+00
+  %y.next = fsub double %y.addr, %sel.b
+  %indvars.iv.next = add nuw nsw i64 %indvars.iv, 1
+  %exitcond.not = icmp eq i64 %indvars.iv.next, %wide.trip.count
+  %add5 = fadd double %x.next, %y.next
+  br i1 %exitcond.not, label %for.exit, label %for.body
+
+for.exit:
+  ret double %add5
+}
+
+; A select group whose first select is highly predictable should not be
+; converted to a branch if a later select in the group is unpredictable.
+define i32 @high_pred_group_later_unpred(i32 %a, i32 %b, i32 %c, i32 %d, i1 %cmp) {
+; CHECKOO-LABEL: @high_pred_group_later_unpred(
+; CHECKOO-NEXT:  entry:
+; CHECKOO-NEXT:    [[SEL1:%.*]] = select i1 [[CMP:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], !prof [[PROF1:![0-9]+]]
+; CHECKOO-NEXT:    [[SEL2:%.*]] = select i1 [[CMP]], i32 [[C:%.*]], i32 [[D:%.*]], !unpredictable [[META0]]
+; CHECKOO-NEXT:    [[RES:%.*]] = add i32 [[SEL1]], [[SEL2]]
+; CHECKOO-NEXT:    ret i32 [[RES]]
+;
+; CHECKII-LABEL: @high_pred_group_later_unpred(
+; CHECKII-NEXT:  entry:
+; CHECKII-NEXT:    [[SEL1:%.*]] = select i1 [[CMP:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], !prof [[PROF1:![0-9]+]]
+; CHECKII-NEXT:    [[SEL2:%.*]] = select i1 [[CMP]], i32 [[C:%.*]], i32 [[D:%.*]], !unpredictable [[META0]]
+; CHECKII-NEXT:    [[RES:%.*]] = add i32 [[SEL1]], [[SEL2]]
+; CHECKII-NEXT:    ret i32 [[RES]]
+;
+entry:
+  %sel1 = select i1 %cmp, i32 %a, i32 %b, !prof !1
+  %sel2 = select i1 %cmp, i32 %c, i32 %d, !unpredictable !0
+  %res = add i32 %sel1, %sel2
+  ret i32 %res
+}
+
+; A select group with an expensive cold operand on the first select should not
+; be converted to a branch if a later select in the group is unpredictable.
+define i32 @expensive_cold_operand_group_later_unpred(ptr %p, i32 %a, i32 %c, i32 %d, i1 %cmp) {
+; CHECKOO-LABEL: @expensive_cold_operand_group_later_unpred(
+; CHECKOO-NEXT:  entry:
+; CHECKOO-NEXT:    [[LOAD:%.*]] = load i32, ptr [[P:%.*]], align 4
+; CHECKOO-NEXT:    [[SEL1:%.*]] = select i1 [[CMP:%.*]], i32 [[LOAD]], i32 [[A:%.*]], !prof [[PROF2:![0-9]+]]
+; CHECKOO-NEXT:    [[SEL2:%.*]] = select i1 [[CMP]], i32 [[C:%.*]], i32 [[D:%.*]], !unpredictable [[META0]]
+; CHECKOO-NEXT:    [[RES:%.*]] = add i32 [[SEL1]], [[SEL2]]
+; CHECKOO-NEXT:    ret i32 [[RES]]
+;
+; CHECKII-LABEL: @expensive_cold_operand_group_later_unpred(
+; CHECKII-NEXT:  entry:
+; CHECKII-NEXT:    [[LOAD:%.*]] = load i32, ptr [[P:%.*]], align 4
+; CHECKII-NEXT:    [[SEL1:%.*]] = select i1 [[CMP:%.*]], i32 [[LOAD]], i32 [[A:%.*]], !prof [[PROF2:![0-9]+]]
+; CHECKII-NEXT:    [[SEL2:%.*]] = select i1 [[CMP]], i32 [[C:%.*]], i32 [[D:%.*]], !unpredictable [[META0]]
+; CHECKII-NEXT:    [[RES:%.*]] = add i32 [[SEL1]], [[SEL2]]
+; CHECKII-NEXT:    ret i32 [[RES]]
+;
+entry:
+  %load = load i32, ptr %p, align 4
+  %sel1 = select i1 %cmp, i32 %load, i32 %a, !prof !2
+  %sel2 = select i1 %cmp, i32 %c, i32 %d, !unpredictable !0
+  %res = add i32 %sel1, %sel2
+  ret i32 %res
+}
+
+; A big select group in an outer-loop latch should not be converted to a branch
+; if a later select in the group is unpredictable, even when leading elements
+; are select-like binary operations that cannot carry !unpredictable metadata.
+define void @outer_latch_group_later_unpred(i64 %n, i64 %a, i64 %b, i1 %cmp, ptr %dst) {
+; CHECKOO-LABEL: @outer_latch_group_later_unpred(
+; CHECKOO-NEXT:  entry:
+; CHECKOO-NEXT:    br label [[OUTER:%.*]]
+; CHECKOO:       outer:
+; CHECKOO-NEXT:    [[K:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[K_NEXT:%.*]], [[LATCH:%.*]] ]
+; CHECKOO-NEXT:    br label [[INNER:%.*]]
+; CHECKOO:       inner:
+; CHECKOO-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[OUTER]] ], [ [[IV_NEXT:%.*]], [[INNER]] ]
+; CHECKOO-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; CHECKOO-NEXT:    [[INNER_DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N:%.*]]
+; CHECKOO-NEXT:    br i1 [[INNER_DONE]], label [[LATCH]], label [[INNER]]
+; CHECKOO:       latch:
+; CHECKOO-NEXT:    [[INC:%.*]] = zext i1 [[CMP:%.*]] to i64
+; CHECKOO-NEXT:    [[S1:%.*]] = add i64 [[K]], [[INC]]
+; CHECKOO-NEXT:    [[S2:%.*]] = select i1 [[CMP]], i64 [[A:%.*]], i64 [[B:%.*]]
+; CHECKOO-NEXT:    [[S3:%.*]] = select i1 [[CMP]], i64 [[B]], i64 [[A]], !unpredictable [[META0]]
+; CHECKOO-NEXT:    store i64 [[S1]], ptr [[DST:%.*]], align 8
+; CHECKOO-NEXT:    store i64 [[S2]], ptr [[DST]], align 8
+; CHECKOO-NEXT:    store i64 [[S3]], ptr [[DST]], align 8
+; CHECKOO-NEXT:    [[K_NEXT]] = add i64 [[K]], 1
+; CHECKOO-NEXT:    [[OUTER_DONE:%.*]] = icmp eq i64 [[K_NEXT]], [[N]]
+; CHECKOO-NEXT:    br i1 [[OUTER_DONE]], label [[EXIT:%.*]], label [[OUTER]]
+; CHECKOO:       exit:
+; CHECKOO-NEXT:    ret void
+;
+; CHECKII-LABEL: @outer_latch_group_later_unpred(
+; CHECKII-NEXT:  entry:
+; CHECKII-NEXT:    br label [[OUTER:%.*]]
+; CHECKII:       outer:
+; CHECKII-NEXT:    [[K:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[K_NEXT:%.*]], [[LATCH:%.*]] ]
+; CHECKII-NEXT:    br label [[INNER:%.*]]
+; CHECKII:       inner:
+; CHECKII-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[OUTER]] ], [ [[IV_NEXT:%.*]], [[INNER]] ]
+; CHECKII-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; CHECKII-NEXT:    [[INNER_DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N:%.*]]
+; CHECKII-NEXT:    br i1 [[INNER_DONE]], label [[LATCH]], label [[INNER]]
+; CHECKII:       latch:
+; CHECKII-NEXT:    [[INC:%.*]] = zext i1 [[CMP:%.*]] to i64
+; CHECKII-NEXT:    [[S1:%.*]] = add i64 [[K]], [[INC]]
+; CHECKII-NEXT:    [[S2:%.*]] = select i1 [[CMP]], i64 [[A:%.*]], i64 [[B:%.*]]
+; CHECKII-NEXT:    [[S3:%.*]] = select i1 [[CMP]], i64 [[B]], i64 [[A]], !unpredictable [[META0]]
+; CHECKII-NEXT:    store i64 [[S1]], ptr [[DST:%.*]], align 8
+; CHECKII-NEXT:    store i64 [[S2]], ptr [[DST]], align 8
+; CHECKII-NEXT:    store i64 [[S3]], ptr [[DST]], align 8
+; CHECKII-NEXT:    [[K_NEXT]] = add i64 [[K]], 1
+; CHECKII-NEXT:    [[OUTER_DONE:%.*]] = icmp eq i64 [[K_NEXT]], [[N]]
+; CHECKII-NEXT:    br i1 [[OUTER_DONE]], label [[EXIT:%.*]], label [[OUTER]]
+; CHECKII:       exit:
+; CHECKII-NEXT:    ret void
+;
+entry:
+  br label %outer
+
+outer:
+  %k = phi i64 [ 0, %entry ], [ %k.next, %latch ]
+  br label %inner
+
+inner:
+  %iv = phi i64 [ 0, %outer ], [ %iv.next, %inner ]
+  %iv.next = add i64 %iv, 1
+  %inner.done = icmp eq i64 %iv.next, %n
+  br i1 %inner.done, label %latch, label %inner
+
+latch:
+  %inc = zext i1 %cmp to i64
+  %s1 = add i64 %k, %inc
+  %s2 = select i1 %cmp, i64 %a, i64 %b
+  %s3 = select i1 %cmp, i64 %b, i64 %a, !unpredictable !0
+  store i64 %s1, ptr %dst
+  store i64 %s2, ptr %dst
+  store i64 %s3, ptr %dst
+  %k.next = add i64 %k, 1
+  %outer.done = icmp eq i64 %k.next, %n
+  br i1 %outer.done, label %exit, label %outer
+
+exit:
+  ret void
+}
+
+!0 = !{}
+!1 = !{!"branch_weights", i32 100, i32 1}
+!2 = !{!"branch_weights", i32 1, i32 99}

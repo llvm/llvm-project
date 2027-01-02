@@ -50,10 +50,10 @@ enum : unsigned {
 
   RESERVED_ADDRESS_SPACE_11 = 11, ///< Reserved for downstream use.
 
+  RESERVED_ADDRESS_SPACE_12 = 12, ///< Reserved for downstream use.
+
   VGPR = 13, ///< Address space for VGPRs. The 32-bit address is a byte offset
-             ///< into the wave's view of its vector registers. Note this shares
-             ///< its numeric value with CONSTANT_BUFFER_5, which is only used
-             ///< by the (graphics) R600 path.
+             ///< into the wave's view of its vector registers.
 
   RESERVED_ADDRESS_SPACE_14 = 14, ///< Reserved for downstream use.
 
@@ -65,37 +65,13 @@ enum : unsigned {
 
   RESERVED_ADDRESS_SPACE_18 = 18, ///< Reserved for downstream use.
 
+  RESERVED_ADDRESS_SPACE_19 = 19, ///< Reserved for downstream use.
+
+  RESERVED_ADDRESS_SPACE_20 = 20, ///< Reserved for downstream use.
+
   /// Internal address spaces. Can be freely renumbered.
   STREAMOUT_REGISTER = 128, ///< Address space for GS NGG Streamout registers.
   /// end Internal address spaces.
-
-  /// Address space for direct addressable parameter memory (CONST0).
-  PARAM_D_ADDRESS = 6,
-  /// Address space for indirect addressable parameter memory (VTX1).
-  PARAM_I_ADDRESS = 7,
-
-  // Do not re-order the CONSTANT_BUFFER_* enums.  Several places depend on
-  // this order to be able to dynamically index a constant buffer, for
-  // example:
-  //
-  // ConstantBufferAS = CONSTANT_BUFFER_0 + CBIdx
-
-  CONSTANT_BUFFER_0 = 8,
-  CONSTANT_BUFFER_1 = 9,
-  CONSTANT_BUFFER_2 = 10,
-  CONSTANT_BUFFER_3 = 11,
-  CONSTANT_BUFFER_4 = 12,
-  CONSTANT_BUFFER_5 = 13,
-  CONSTANT_BUFFER_6 = 14,
-  CONSTANT_BUFFER_7 = 15,
-  CONSTANT_BUFFER_8 = 16,
-  CONSTANT_BUFFER_9 = 17,
-  CONSTANT_BUFFER_10 = 18,
-  CONSTANT_BUFFER_11 = 19,
-  CONSTANT_BUFFER_12 = 20,
-  CONSTANT_BUFFER_13 = 21,
-  CONSTANT_BUFFER_14 = 22,
-  CONSTANT_BUFFER_15 = 23,
 
   // Some places use this if the address space can't be determined.
   UNKNOWN_ADDRESS_SPACE = ~0u,
@@ -106,6 +82,24 @@ namespace AMDGPU {
 // Identifies which FLAT address-space segment an instruction operates on.
 // Passed to helpers like isLegalFLATOffset / splitFlatOffset.
 enum class FlatAddrSpace : unsigned { FLAT, FlatGlobal, FlatScratch };
+
+inline bool isReservedAddressSpace(unsigned AS) {
+  switch (AS) {
+    using namespace AMDGPUAS;
+  case RESERVED_ADDRESS_SPACE_10:
+  case RESERVED_ADDRESS_SPACE_11:
+  case RESERVED_ADDRESS_SPACE_12:
+  case RESERVED_ADDRESS_SPACE_14:
+  case RESERVED_ADDRESS_SPACE_16:
+  case RESERVED_ADDRESS_SPACE_17:
+  case RESERVED_ADDRESS_SPACE_18:
+  case RESERVED_ADDRESS_SPACE_19:
+  case RESERVED_ADDRESS_SPACE_20:
+    return true;
+  default:
+    return false;
+  }
+}
 
 inline bool isFlatGlobalAddrSpace(unsigned AS) {
   return AS == AMDGPUAS::GLOBAL_ADDRESS || AS == AMDGPUAS::FLAT_ADDRESS ||
@@ -123,22 +117,6 @@ inline bool isConstantAddressSpace(unsigned AS) {
     using namespace AMDGPUAS;
   case CONSTANT_ADDRESS:
   case CONSTANT_ADDRESS_32BIT:
-  case CONSTANT_BUFFER_0:
-  case CONSTANT_BUFFER_1:
-  case CONSTANT_BUFFER_2:
-  case CONSTANT_BUFFER_3:
-  case CONSTANT_BUFFER_4:
-  case CONSTANT_BUFFER_5:
-  case CONSTANT_BUFFER_6:
-  case CONSTANT_BUFFER_7:
-  case CONSTANT_BUFFER_8:
-  case CONSTANT_BUFFER_9:
-  case CONSTANT_BUFFER_10:
-  case CONSTANT_BUFFER_11:
-  case CONSTANT_BUFFER_12:
-  case CONSTANT_BUFFER_13:
-  case CONSTANT_BUFFER_14:
-  case CONSTANT_BUFFER_15:
     return true;
   default:
     return false;
@@ -176,7 +154,7 @@ static constexpr unsigned LLVMToDWARFAddrSpaceMapping[] = {
 ///
 /// This maps private/scratch to the focused lane view.
 ///
-/// These mappings must be kept in sync with llvm/docs/AMDGPUUsage.rst
+/// These mappings must be kept in sync with llvm/docs/AMDGPUUsage.md
 /// table "AMDGPU DWARF Address Space Mapping".
 ///
 /// Note: This could return std::optional<int> but that would require

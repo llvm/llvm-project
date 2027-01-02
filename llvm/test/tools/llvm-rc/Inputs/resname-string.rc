@@ -1,2 +1,4 @@
 stringname RCDATA { "foo" }
 name-with-dashes/and/slashes RCDATA { "foo" }
+libc++.dll RCDATA { "foo" }
+a+b.bin RCDATA { "foo" }

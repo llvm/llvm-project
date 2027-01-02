@@ -20,7 +20,7 @@
 ; CHECK-NEXT:      [loadI0] -> { Stmt_if_then[i0] : loadI0 = 0 and 0 <= i0 <= 999 };
 ;
 ; CODEGEN:      polly.preload.begin:
-; CODEGEN-NEXT:   %polly.access.I0 = getelementptr i32, ptr %I0, i64 0
+; CODEGEN-NEXT:   %polly.access.I0 = getelementptr i8, ptr %I0, i64 0
 ; CODEGEN-NEXT:   %polly.access.I0.load = load i32, ptr %polly.access.I0
 ; CODEGEN-NEXT:   store i32 %polly.access.I0.load, ptr %loadI1a.preload.s2a
 ; CODEGEN-NEXT:   %0 = sext i32 %polly.access.I0.load to i64

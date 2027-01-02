@@ -22,12 +22,8 @@ def AddrSpaces {
   int VGPR = 13;
 }
 
-
 class AMDGPUInst <dag outs, dag ins, string asm = "",
   list<dag> pattern = []> : Instruction {
-  field bit isRegisterLoad = 0;
-  field bit isRegisterStore = 0;
-
   let Namespace = "AMDGPU";
   let OutOperandList = outs;
   let InOperandList = ins;
@@ -36,37 +32,6 @@ class AMDGPUInst <dag outs, dag ins, string asm = "",
   let Itinerary = NullALU;
 
   let DecoderNamespace = Namespace;
-
-  let TSFlags{63} = isRegisterLoad;
-  let TSFlags{62} = isRegisterStore;
-}
-
-class AMDGPUShaderInst <dag outs, dag ins, string asm = "",
-  list<dag> pattern = []> : AMDGPUInst<outs, ins, asm, pattern> {
-
-  field bits<32> Inst = 0xffffffff;
-}
-
-//===---------------------------------------------------------------------===//
-// Return instruction
-//===---------------------------------------------------------------------===//
-
-class ILFormat<dag outs, dag ins, string asmstr, list<dag> pattern>
-: Instruction {
-
-     let Namespace = "AMDGPU";
-     dag OutOperandList = outs;
-     dag InOperandList = ins;
-     let Pattern = pattern;
-     let AsmString = !strconcat(asmstr, "\n");
-     let isPseudo = 1;
-     let Itinerary = NullALU;
-     bit hasIEEEFlag = 0;
-     bit hasZeroOpFlag = 0;
-     let mayLoad = 0;
-     let mayStore = 0;
-     let hasSideEffects = 0;
-     let isCodeGenOnly = 1;
 }
 
 // Get the union of two Register lists
@@ -77,9 +42,6 @@ class RegListUnion<list<Register> lstA, list<Register> lstB> {
 class AMDGPUPat<dag pattern, dag result> : Pat<pattern, result>,
       PredicateControl, GISelFlags;
 
-let GIIgnoreCopies = 1 in
-class AMDGPUPatIgnoreCopies<dag pattern, dag result> : AMDGPUPat<pattern, result>;
-
 let RecomputePerFunction = 1 in {
 def FP16Denormals : Predicate<"MF->getInfo<SIMachineFunctionInfo>()->getMode().FP64FP16Denormals != DenormalMode::getPreserveSign()">;
 def FP32Denormals : Predicate<"MF->getInfo<SIMachineFunctionInfo>()->getMode().FP32Denormals != DenormalMode::getPreserveSign()">;
@@ -89,12 +51,6 @@ def NoFP32Denormals : Predicate<"MF->getInfo<SIMachineFunctionInfo>()->getMode()
 def NoFP64Denormals : Predicate<"MF->getInfo<SIMachineFunctionInfo>()->getMode().FP64FP16Denormals == DenormalMode::getPreserveSign()">;
 def IEEEModeEnabled : Predicate<"MF->getInfo<SIMachineFunctionInfo>()->getMode().IEEE">;
 def IEEEModeDisabled : Predicate<"!MF->getInfo<SIMachineFunctionInfo>()->getMode().IEEE">;
-}
-
-def FMA : Predicate<"Subtarget->hasFMA()">;
-
-def InstFlag : OperandWithDefaultOps <i32, (ops (i32 0))> {
-  let OperandType = "OPERAND_IMMEDIATE";
 }
 
 def i1imm_0 : OperandWithDefaultOps<i1, (ops (i1 0))> {
@@ -275,8 +231,11 @@ def or_oneuse : HasOneUseBinOp<or>;
 def xor_oneuse : HasOneUseBinOp<xor>;
 } // Properties = [SDNPCommutative, SDNPAssociative]
 
-def not_oneuse  : HasOneUseUnaryOp<not>;
-def vnot_oneuse : HasOneUseUnaryOp<vnot>;
+def not_oneuse : HasOneUseUnaryOp<not>;
+
+// The all-ones operand of a promoted v2i16 NOT can still be a bitcast of a
+// vector splat. SelectionDAG looks through the bitcast in immAllOnesV.
+def not_splat : PatFrag<(ops node:$in), (xor node:$in, immAllOnesV)>;
 
 def add_oneuse : HasOneUseBinOp<add>;
 def sub_oneuse : HasOneUseBinOp<sub>;
@@ -295,40 +254,53 @@ def AMDGPUmul_i24_oneuse : HasOneUseBinOp<AMDGPUmul_i24>;
 
 // Constrained shift PatFrags.
 
+// G_CONSTANT is assigned the SGPR bank, so a VGPR G_AND reads the mask through
+// a COPY. An SGPR G_AND feeding a VGPR shift likewise has a COPY on the amount.
+// GIIgnoreCopies looks through those copies; the pattern shape is unchanged.
+let GIIgnoreCopies = 1 in {
+
 def csh_mask_16 : PatFrag<(ops node:$src0), (and node:$src0, imm),
-  [{ return isUnneededShiftMask(N, 4); }]> {
+  [{ return isUnneededShiftMask(N, 4); }]>, GISelFlags {
     let GISelPredicateCode = [{ return isUnneededShiftMask(MI, 4); }];
   }
 
 def csh_mask_32 : PatFrag<(ops node:$src0), (and node:$src0, imm),
-  [{ return isUnneededShiftMask(N, 5); }]> {
+  [{ return isUnneededShiftMask(N, 5); }]>, GISelFlags {
     let GISelPredicateCode = [{ return isUnneededShiftMask(MI, 5); }];
   }
 
 def csh_mask_64 : PatFrag<(ops node:$src0), (and node:$src0, imm),
-  [{ return isUnneededShiftMask(N, 6); }]> {
+  [{ return isUnneededShiftMask(N, 6); }]>, GISelFlags {
     let GISelPredicateCode = [{ return isUnneededShiftMask(MI, 6); }];
   }
+
+} // End GIIgnoreCopies = 1
 
 foreach width = [16, 32, 64] in {
 defvar csh_mask = !cast<SDPatternOperator>("csh_mask_"#width);
 
 def cshl_#width : PatFrags<(ops node:$src0, node:$src1),
-  [(shl node:$src0, node:$src1), (shl node:$src0, (csh_mask node:$src1))]>;
+  [(shl node:$src0, node:$src1), (shl node:$src0, (csh_mask node:$src1))]>, GISelFlags {
+    let GIIgnoreCopies = 1;
+  }
 defvar cshl = !cast<SDPatternOperator>("cshl_"#width);
 def cshl_#width#_oneuse : HasOneUseBinOp<cshl>;
 def clshl_rev_#width : PatFrag <(ops node:$src0, node:$src1),
   (cshl $src1, $src0)>;
 
 def csrl_#width : PatFrags<(ops node:$src0, node:$src1),
-  [(srl node:$src0, node:$src1), (srl node:$src0, (csh_mask node:$src1))]>;
+  [(srl node:$src0, node:$src1), (srl node:$src0, (csh_mask node:$src1))]>, GISelFlags {
+    let GIIgnoreCopies = 1;
+  }
 defvar csrl = !cast<SDPatternOperator>("csrl_"#width);
 def csrl_#width#_oneuse : HasOneUseBinOp<csrl>;
 def clshr_rev_#width : PatFrag <(ops node:$src0, node:$src1),
   (csrl $src1, $src0)>;
 
 def csra_#width : PatFrags<(ops node:$src0, node:$src1),
-  [(sra node:$src0, node:$src1), (sra node:$src0, (csh_mask node:$src1))]>;
+  [(sra node:$src0, node:$src1), (sra node:$src0, (csh_mask node:$src1))]>, GISelFlags {
+    let GIIgnoreCopies = 1;
+  }
 defvar csra = !cast<SDPatternOperator>("csra_"#width);
 def csra_#width#_oneuse : HasOneUseBinOp<csra>;
 def cashr_rev_#width : PatFrag <(ops node:$src0, node:$src1),
@@ -388,10 +360,6 @@ def COND_UGT : PatFrag<(ops), (OtherVT SETUGT)>;
 def COND_UGE : PatFrag<(ops), (OtherVT SETUGE)>;
 def COND_ULT : PatFrag<(ops), (OtherVT SETULT)>;
 def COND_ULE : PatFrag<(ops), (OtherVT SETULE)>;
-
-// XXX - For some reason R600 version is preferring to use unordered
-// for setne?
-def COND_UNE_NE  : PatFrags<(ops), [(OtherVT SETUNE), (OtherVT SETNE)]>;
 
 //===----------------------------------------------------------------------===//
 // PatLeafs for signed comparisons
@@ -769,18 +737,7 @@ int BF16_NEG_ONE = 0xBF80;
 }
 def CONST : Constants;
 
-def fpimm_zero : FPImmLeaf<fAny, [{ return Imm.isZero(); }]> ;
-def fpimm_one : FPImmLeaf<fAny, [{ return Imm.isOne(); }]> ;
 def fpimm_half : FPImmLeaf<fAny, [{ return Imm.isExactlyValue(+0.5); }]> ;
-
-/* Generic helper patterns for intrinsics */
-/* -------------------------------------- */
-
-class POW_Common <AMDGPUInst log_ieee, AMDGPUInst exp_ieee, AMDGPUInst mul>
-  : AMDGPUPat <
-  (fpow f32:$src0, f32:$src1),
-  (exp_ieee (mul f32:$src1, (log_ieee f32:$src0)))
->;
 
 /* Other helper patterns */
 /* --------------------- */
@@ -801,19 +758,10 @@ class Insert_Element <ValueType elem_type, ValueType vec_type,
   (INSERT_SUBREG $vec, $elem, sub_reg)
 >;
 
-// XXX: Convert to new syntax and use COPY_TO_REG, once the DFAPacketizer
-// can handle COPY instructions.
 // bitconvert pattern
 class BitConvert <ValueType dt, ValueType st, RegisterClass rc> : AMDGPUPat <
   (dt (bitconvert (st rc:$src0))),
   (dt rc:$src0)
->;
-
-// XXX: Convert to new syntax and use COPY_TO_REG, once the DFAPacketizer
-// can handle COPY instructions.
-class DwordAddrPat<ValueType vt, RegisterClass rc> : AMDGPUPat <
-  (vt (AMDGPUdwordaddr (vt rc:$addr))),
-  (vt rc:$addr)
 >;
 
 // Special conversion patterns
@@ -842,11 +790,6 @@ class UMad24Pat<Instruction Inst, bit HasClamp = 0> : AMDGPUPat <
                 (Inst $src0, $src1, $src2))
 >;
 } // AddedComplexity.
-
-class RcpPat<Instruction RcpInst, ValueType vt> : AMDGPUPat <
-  (fdiv fpimm_one, vt:$src),
-  (RcpInst $src)
->;
 
 // Instructions which select to the same v_min_f*
 def fminnum_like : PatFrags<(ops node:$src0, node:$src1),
@@ -894,6 +837,20 @@ def fmaxnum_like_oneuse : PatFrags<(ops node:$src0, node:$src1),
    (fmaxnum_oneuse node:$src0, node:$src1),
    (fmaximumnum_oneuse node:$src0, node:$src1)]
 >;
+
+// Unlike FMA, div.fmas always preserves input denormals.
+def unscaled_div_fmas : PatFrag<
+  (ops node:$src0, node:$src1, node:$src2, node:$scale),
+  (AMDGPUdiv_fmas node:$src0, node:$src1, node:$src2, node:$scale), [{
+    return isNullConstant(N->getOperand(N->getNumOperands() - 1)) &&
+           CurDAG->getMachineFunction()
+               .getDenormalMode(N->getValueType(0).getFltSemantics()).Input ==
+           DenormalMode::IEEE;
+  }]> {
+  let GISelPredicateCode = [{
+    return AMDGPU::isUnscaledIEEEDivFmas(MI, MRI);
+  }];
+}
 
 def any_fmad : PatFrags<(ops node:$src0, node:$src1, node:$src2),
   [(fmad node:$src0, node:$src1, node:$src2),

@@ -365,11 +365,23 @@ void PredicateInfoBuilder::processAssume(
     SmallVectorImpl<Value *> &OpsToRename) {
   if (II->hasOperandBundles()) {
     for (auto OBU : II->operand_bundles()) {
-      if (getBundleAttrFromOBU(OBU) == BundleAttr::NonNull) {
-        if (auto [Ptr] = getAssumeNonNullInfo(OBU); shouldRename(Ptr))
+      switch (getBundleAttrFromOBU(OBU)) {
+      case BundleAttr::NonNull: {
+        auto [Ptr] = getAssumeNonNullInfo(OBU);
+        if (shouldRename(Ptr))
           addInfoFor(OpsToRename, Ptr,
-                     new (Allocator)
-                         PredicateBundleAssume(Ptr, II, BundleAttr::NonNull));
+                     new (Allocator) PredicateBundleAssume(
+                         Ptr, II, BundleAttr::NonNull, OBU));
+      } break;
+      case BundleAttr::Range: {
+        auto [Val, Range] = getAssumeRangeInfo(OBU);
+        if (shouldRename(Val))
+          addInfoFor(OpsToRename, Val,
+                     new (Allocator) PredicateBundleAssume(
+                         Val, II, BundleAttr::Range, OBU));
+      } break;
+      default:
+        break;
       }
     }
     return;
@@ -582,6 +594,7 @@ Value *PredicateInfoBuilder::materializeStack(unsigned int &Counter,
 // TODO: Use this algorithm to perform fast single-variable renaming in
 // promotememtoreg and memoryssa.
 void PredicateInfoBuilder::renameUses(SmallVectorImpl<Value *> &OpsToRename) {
+  DebugCounters &DC = F.getContext().getDebugCounters();
   ValueDFS_Compare Compare(DT);
   // Compute liveness, and rename in O(uses) per Op.
   for (auto *Op : OpsToRename) {
@@ -674,7 +687,7 @@ void PredicateInfoBuilder::renameUses(SmallVectorImpl<Value *> &OpsToRename) {
       // with no renaming needed, just skip it.
       if (RenameStack.empty())
         continue;
-      if (!DebugCounter::shouldExecute(RenameCounter)) {
+      if (!DC.shouldExecute(RenameCounter)) {
         LLVM_DEBUG(dbgs() << "Skipping execution due to debug counter\n");
         continue;
       }
@@ -725,10 +738,15 @@ PredicateInfo::PredicateInfo(Function &F, DominatorTree &DT,
 std::optional<PredicateConstraint> PredicateBase::getConstraint() const {
   switch (Type) {
   case PT_BundleAssume: {
-    assert(cast<PredicateBundleAssume>(this)->AttrKind == BundleAttr::NonNull &&
-           "Cannot handle anything other than NonNull");
-    return {{CmpInst::ICMP_NE, ConstantPointerNull::get(
-                                   cast<PointerType>(OriginalOp->getType()))}};
+    switch (cast<PredicateBundleAssume>(this)->AttrKind) {
+    case BundleAttr::NonNull:
+      return {{CmpInst::ICMP_NE, ConstantPointerNull::get(cast<PointerType>(
+                                     OriginalOp->getType()))}};
+    case BundleAttr::Range:
+      return std::nullopt;
+    default:
+      llvm_unreachable("Unexpected bundle attribute in PredicateAssumeBundle");
+    }
   }
 
   case PT_ConditionAssume:
@@ -846,6 +864,9 @@ public:
         OS << "; assume predicate info {";
         if (auto *PBA = dyn_cast<PredicateBundleAssume>(PA)) {
           OS << " Attribute: " << getNameFromBundleAttr(PBA->AttrKind);
+          if (PBA->AttrKind == BundleAttr::Range) {
+            OS << ", Range: " << getAssumeRangeInfo(PBA->OBU).Range;
+          }
         } else {
           assert(isa<PredicateConditionAssume>(PA));
           OS << " Comparison:" << *PA->Condition;

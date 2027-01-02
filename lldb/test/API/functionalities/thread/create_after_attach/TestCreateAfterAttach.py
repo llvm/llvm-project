@@ -2,7 +2,6 @@
 Test thread creation after process attach.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -19,8 +18,6 @@ class CreateAfterAttachTestCase(TestBase):
         self.break_2 = line_number("main.cpp", "// Set second breakpoint here")
         self.break_3 = line_number("main.cpp", "// Set third breakpoint here")
 
-    # Occasionally hangs on Windows, may be same as other issues.
-    @skipIfWindows
     @skipIfiOSSimulator
     @expectedFailureNetBSD
     def test_create_after_attach(self):

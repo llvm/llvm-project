@@ -111,9 +111,12 @@ func.func @_QQmain() {
 
 // PASSES-NEXT: 'func.func' Pipeline
 // PASSES-NEXT:   CudaHeapAllocPromotion
-// PASSES-NEXT:   MemoryAllocationOpt
+// PASSES-NEXT:   AllocationPlacement
+// PASSES-NEXT:   AttachDeclareScope
 
 // PASSES-NEXT: Inliner
+// PASSES-NEXT: 'func.func' Pipeline
+// PASSES-NEXT:   SimplifyContiguousArrayCoor
 // PASSES-NEXT: SimplifyRegionLite
 // PASSES-NEXT: CSE
 // PASSES-NEXT:   (S) 0 num-cse'd - Number of operations CSE'd
@@ -121,6 +124,7 @@ func.func @_QQmain() {
 
 // PASSES-NEXT: 'func.func' Pipeline
 // PASSES-NEXT:   LoopInvariantCodeMotion
+// PASSES-NEXT:   LoopIdiomRecognize
 
 // PASSES-NEXT: PolymorphicOpConversion
 // PASSES-NEXT: 'func.func' Pipeline
@@ -168,7 +172,9 @@ func.func @_QQmain() {
 // PASSES-NEXT:    AbstractResultOpt
 // PASSES-NEXT:    RematerializeFIRBoxOpsPass
 // PASSES-NEXT:  'gpu.module' Pipeline
-// PASSES-NEXT:   Pipeline Collection : ['func.func', 'gpu.func']
+// PASSES-NEXT:   Pipeline Collection : ['fir.global', 'func.func', 'gpu.func']
+// PASSES-NEXT:   'fir.global' Pipeline
+// PASSES-NEXT:   AbstractResultOpt
 // PASSES-NEXT:   'func.func' Pipeline
 // PASSES-NEXT:   AbstractResultOpt
 // PASSES-NEXT:   'gpu.func' Pipeline

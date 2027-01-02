@@ -881,6 +881,14 @@ MLIR_CAPI_EXPORTED MlirOperation mlirPDLValueAsOperation(MlirPDLValue value);
 /// Return a null value if the cast fails, just like llvm::dyn_cast.
 MLIR_CAPI_EXPORTED MlirAttribute mlirPDLValueAsAttribute(MlirPDLValue value);
 
+/// Cast the MlirPDLValue to an MlirBlock.
+/// Return a null block if the cast fails, just like llvm::dyn_cast.
+MLIR_CAPI_EXPORTED MlirBlock mlirPDLValueAsBlock(MlirPDLValue value);
+
+/// Cast the MlirPDLValue to an MlirRegion.
+/// Return a null region if the cast fails, just like llvm::dyn_cast.
+MLIR_CAPI_EXPORTED MlirRegion mlirPDLValueAsRegion(MlirPDLValue value);
+
 /// Push the MlirValue into the given MlirPDLResultList.
 MLIR_CAPI_EXPORTED void
 mlirPDLResultListPushBackValue(MlirPDLResultList results, MlirValue value);
@@ -898,6 +906,14 @@ mlirPDLResultListPushBackOperation(MlirPDLResultList results,
 MLIR_CAPI_EXPORTED void
 mlirPDLResultListPushBackAttribute(MlirPDLResultList results,
                                    MlirAttribute value);
+
+/// Push the MlirBlock into the given MlirPDLResultList.
+MLIR_CAPI_EXPORTED void
+mlirPDLResultListPushBackBlock(MlirPDLResultList results, MlirBlock value);
+
+/// Push the MlirRegion into the given MlirPDLResultList.
+MLIR_CAPI_EXPORTED void
+mlirPDLResultListPushBackRegion(MlirPDLResultList results, MlirRegion value);
 
 /// This function type is used as callbacks for PDL native rewrite functions.
 /// Input values can be accessed by `values` with its size `nValues`;

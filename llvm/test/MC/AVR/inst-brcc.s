@@ -12,9 +12,9 @@ foo:
 
 bar:
 
-; CHECK: brcc .Ltmp0+66+2  ; encoding: [0bAAAAA000,0b111101AA]
-; CHECK: brcc .Ltmp1-22+2  ; encoding: [0bAAAAA000,0b111101AA]
-; CHECK: brcc .Ltmp2+66+2  ; encoding: [0bAAAAA000,0b111101AA]
+; CHECK: brcc .Ltmp0+66  ; encoding: [0bAAAAA000,0b111101AA]
+; CHECK: brcc .Ltmp1-22  ; encoding: [0bAAAAA000,0b111101AA]
+; CHECK: brcc .Ltmp2+66  ; encoding: [0bAAAAA000,0b111101AA]
 ; CHECK: brcc bar            ; encoding: [0bAAAAA000,0b111101AA]
 
 ; INST-LABEL: <foo>:

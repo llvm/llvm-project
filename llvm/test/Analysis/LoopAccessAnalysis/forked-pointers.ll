@@ -1222,3 +1222,148 @@ for.inc:                                          ; preds = %if.br1, %if.br0
 for.cond.cleanup:                                 ; preds = %for.inc
   ret void
 }
+
+define void @forked_ptrs_header_phi_varying_latch_value(ptr %Base, ptr %Dest, i64 %n) {
+; CHECK-LABEL: 'forked_ptrs_header_phi_varying_latch_value'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %Dest High: ((4 * %n) + %Dest))
+; CHECK-NEXT:            Member: {%Dest,+,4}<nuw><%loop>
+; CHECK-NEXT:      Generated run-time checks are incomplete
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %off = phi i64 [ 0, %entry ], [ %off.next, %loop ]
+  %off.next = sub i64 100, %iv
+  %idx = add i64 %iv, %off
+  %gep.Base = getelementptr i32, ptr %Base, i64 %idx
+  %l = load i32, ptr %gep.Base, align 4
+  %gep.Dest = getelementptr inbounds i32, ptr %Dest, i64 %iv
+  store i32 %l, ptr %gep.Dest, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @forked_ptrs_header_phi_invariant_latch_value(ptr %Base, ptr %Dest, i64 %x, i64 %n) {
+; CHECK-LABEL: 'forked_ptrs_header_phi_invariant_latch_value'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %Dest High: ((4 * %n) + %Dest))
+; CHECK-NEXT:            Member: {%Dest,+,4}<nuw><%loop>
+; CHECK-NEXT:      Generated run-time checks are incomplete
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %off = phi i64 [ 0, %entry ], [ %off.next, %loop ]
+  %off.next = sub i64 100, %x
+  %idx = add i64 %iv, %off
+  %gep.Base = getelementptr i32, ptr %Base, i64 %idx
+  %l = load i32, ptr %gep.Base, align 4
+  %gep.Dest = getelementptr inbounds i32, ptr %Dest, i64 %iv
+  store i32 %l, ptr %gep.Dest, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @forked_ptrs_header_phi_as_index(ptr %Base, ptr %Dest, i64 %n) {
+; CHECK-LABEL: 'forked_ptrs_header_phi_as_index'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %Dest High: ((4 * %n) + %Dest))
+; CHECK-NEXT:            Member: {%Dest,+,4}<nuw><%loop>
+; CHECK-NEXT:      Generated run-time checks are incomplete
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %off = phi i64 [ 7, %entry ], [ %off.next, %loop ]
+  %off.next = sub i64 100, %iv
+  %gep.Base = getelementptr i32, ptr %Base, i64 %off
+  %l = load i32, ptr %gep.Base, align 4
+  %gep.Dest = getelementptr inbounds i32, ptr %Dest, i64 %iv
+  store i32 %l, ptr %gep.Dest, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @forked_ptrs_header_ptr_phi(ptr %Base, ptr %A, ptr %Dest, i64 %n) {
+; CHECK-LABEL: 'forked_ptrs_header_ptr_phi'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %Dest High: ((4 * %n) + %Dest))
+; CHECK-NEXT:            Member: {%Dest,+,4}<nuw><%loop>
+; CHECK-NEXT:      Generated run-time checks are incomplete
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %ptr = phi ptr [ %A, %entry ], [ %gep.Base, %loop ]
+  %l = load i32, ptr %ptr, align 4
+  %gep.Dest = getelementptr inbounds i32, ptr %Dest, i64 %iv
+  store i32 %l, ptr %gep.Dest, align 4
+  %gep.Base = getelementptr i32, ptr %Base, i64 %iv
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}

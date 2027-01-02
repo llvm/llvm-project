@@ -1,0 +1,119 @@
+REQUIRES: x86
+RUN: split-file %s %t.dir && cd %t.dir
+RUN: llvm-mc -filetype=obj -triple=i686-windows x86.s -o x86.obj
+RUN: llvm-lib -machine:x86 -def:regular.def -out:regular-x86.lib
+RUN: llvm-lib -machine:x86 -def:delay.def -out:delay-x86.lib
+RUN: lld-link -dll -noentry -safeseh:no -debug -debugtype:cv,fixup \
+RUN:          -pdb:x86.pdb -out:x86.dll -delayload:delay.dll \
+RUN:          -export:exported,@1 -export:variable,@3,data x86.obj regular-x86.lib delay-x86.lib
+RUN: llvm-readobj --file-headers --coff-imports --coff-exports x86.dll > x86.txt
+RUN: llvm-pdbutil dump --fixups x86.pdb >> x86.txt
+RUN: FileCheck %s -DRVA=I386_DIR32NB -DVA=I386_DIR32 < x86.txt
+
+RUN: %if arm %{ \
+RUN: llvm-mc -filetype=obj -triple=thumbv7-windows arm.s -o arm.obj && \
+RUN: llvm-lib -machine:arm -def:regular.def -out:regular-arm.lib && \
+RUN: llvm-lib -machine:arm -def:delay.def -out:delay-arm.lib && \
+RUN: lld-link -dll -noentry -debug -debugtype:cv,fixup \
+RUN:          -pdb:arm.pdb -out:arm.dll -delayload:delay.dll \
+RUN:          -export:exported,@1 -export:variable,@3,data arm.obj regular-arm.lib delay-arm.lib && \
+RUN: llvm-readobj --file-headers --coff-imports --coff-exports arm.dll > arm.txt && \
+RUN: llvm-pdbutil dump --fixups arm.pdb >> arm.txt && \
+RUN: FileCheck %s -DRVA=ARM_ADDR32NB -DVA=ARM_ADDR32 < arm.txt \
+RUN: %}
+
+CHECK-DAG: ImageBase: 0x[[#%X,BASE:]]
+CHECK-DAG: ExportTableRVA: 0x[[#%X,EXPORTS:]]
+CHECK-DAG: ImportTableRVA: 0x[[#%X,IMPORTS:]]
+CHECK-DAG: DelayImportDescriptorRVA: 0x[[#%X,DELAY:]]
+CHECK-DAG: ImportLookupTableRVA: 0x[[#%X,INT:]]
+CHECK-DAG: ImportAddressTableRVA: 0x[[#%X,IAT:]]
+CHECK-DAG: ModuleHandle: 0x[[#%X,HANDLE:]]
+CHECK-DAG: ImportAddressTable: 0x[[#%X,DIAT:]]
+CHECK-DAG: ImportNameTable: 0x[[#%X,DINT:]]
+CHECK: Symbol: DelayNamed
+CHECK-NEXT: Address: 0x[[#%X,NAMEDTHUNK:]]
+CHECK: Symbol: (43)
+CHECK-NEXT: Address: 0x[[#%X,ORDINALTHUNK:]]
+CHECK: Name: exported
+CHECK-NEXT: RVA: 0x[[#%X,EXPORTED:]]
+CHECK: Name: variable
+CHECK-NEXT: RVA: 0x[[#%X,VARIABLE:]]
+CHECK: Fixup Data
+
+CHECK-DAG: [[#%.8X,IMPORTS]] | .rdata | [[#%.8X,INT]] | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,IMPORTS + 12]] | .rdata | {{[0-9A-F]+}} | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,IMPORTS + 16]] | .rdata | [[#%.8X,IAT]] | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,INT]] | .rdata | [[#%X,HINT:]] | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,IAT]] | .rdata | [[#%.8X,HINT]] | .rdata | [[RVA]] | 0x0000 | DATA
+
+CHECK-DAG: [[#%.8X,DELAY + 4]] | .rdata | {{[0-9A-F]+}} | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DELAY + 8]] | .rdata | [[#%.8X,HANDLE]] | .data | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DELAY + 12]] | .rdata | [[#%.8X,DIAT]] | .data | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DELAY + 16]] | .rdata | [[#%.8X,DINT]] | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DINT]] | .rdata | {{[0-9A-F]+}} | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DIAT]] | .data | [[#%.8X,NAMEDTHUNK - BASE]] | .text | [[VA]] | 0x8000 | FUNCTION
+CHECK-DAG: [[#%.8X,DIAT + 4]] | .data | [[#%.8X,ORDINALTHUNK - BASE]] | .text | [[VA]] | 0x8000 | FUNCTION
+
+The ARM delay IAT and function export carry the Thumb bit in both the image
+and the FIXUP targets. Data exports do not.
+CHECK-DAG: [[#%.8X,EXPORTS + 12]] | .rdata | {{[0-9A-F]+}} | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,EXPORTS + 28]] | .rdata | [[#%X,EAT:]] | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,EXPORTS + 32]] | .rdata | [[#%X,NAMES:]] | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,EXPORTS + 36]] | .rdata | {{[0-9A-F]+}} | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,EAT]] | .rdata | [[#%.8X,EXPORTED]] | .text | [[RVA]] | 0x8000 | FUNCTION
+CHECK-DAG: [[#%.8X,EAT + 8]] | .rdata | [[#%.8X,VARIABLE]] | .data | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,NAMES]] | .rdata | {{[0-9A-F]+}} | .rdata | [[RVA]] | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,NAMES + 4]] | .rdata | {{[0-9A-F]+}} | .rdata | [[RVA]] | 0x0000 | DATA
+
+#--- x86.s
+    .text
+    .globl "___delayLoadHelper2@8", _exported
+"___delayLoadHelper2@8":
+    retl
+    .def _exported; .scl 2; .type 32; .endef
+_exported:
+    retl
+
+    .data
+    .globl _variable
+_variable:
+    .long 0
+
+    .section .test,"dr"
+    .rva __imp__RegularNamed
+    .rva __imp__RegularOrdinal
+    .rva __imp__DelayNamed
+    .rva __imp__DelayOrdinal
+
+#--- arm.s
+    .text
+    .globl __delayLoadHelper2, exported
+__delayLoadHelper2:
+    bx lr
+    .def exported; .scl 2; .type 32; .endef
+exported:
+    bx lr
+
+    .data
+    .globl variable
+variable:
+    .long 0
+
+    .section .test,"dr"
+    .rva __imp_RegularNamed
+    .rva __imp_RegularOrdinal
+    .rva __imp_DelayNamed
+    .rva __imp_DelayOrdinal
+
+#--- regular.def
+LIBRARY regular.dll
+EXPORTS
+    RegularNamed
+    RegularOrdinal @42 NONAME
+
+#--- delay.def
+LIBRARY delay.dll
+EXPORTS
+    DelayNamed
+    DelayOrdinal @43 NONAME

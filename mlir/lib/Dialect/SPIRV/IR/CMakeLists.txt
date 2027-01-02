@@ -10,7 +10,7 @@ set(LLVM_TARGET_DEFINITIONS SPIRVOpDefinitions.cpp)
 foreach(index RANGE 7)
   set(SPIRV_SHARDED_SRC SPIRVOpDefinitions.${index}.cpp)
   list(APPEND SPIRV_SHARDED_SRCS ${SPIRV_SHARDED_SRC})
-  tablegen(MLIR_SRC_SHARDER ${SPIRV_SHARDED_SRC}
+  mlir_src_sharder(${SPIRV_SHARDED_SRC}
     -op-shard-index=${index})
 endforeach()
 add_public_tablegen_target(MLIRSPIRVOpsShardGen)
@@ -44,23 +44,27 @@ add_mlir_dialect_library(MLIRSPIRVDialect
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/SPIRV
 
   DEPENDS
-  MLIRGPUCompilationAttrInterfacesIncGen
   MLIRSPIRVAttributeIncGen
   MLIRSPIRVAttrUtilsGen
   MLIRSPIRVAvailabilityIncGen
   MLIRSPIRVCanonicalizationIncGen
   MLIRSPIRVEnumAvailabilityIncGen
   MLIRSPIRVEnumsIncGen
-  MLIRSPIRVImageInterfacesIncGen
   MLIRSPIRVOpsIncGen
   MLIRSPIRVOpsShardGen
   MLIRSPIRVSerializationGen
   # SPIRVDialect.cpp includes llvm/IR/Attributes.h.
   intrinsics_gen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRGPUBase>"
+  PUBLIC
+  # SPIRVOps.h.inc includes AlignmentAttrInterface.h.
+  "$<COMPILE_ONLY:MLIRAlignmentAttrInterface>"
   MLIRControlFlowInterfaces
   MLIRFunctionInterfaces
+  MLIRInferTypeOpInterface
   MLIRIR
   MLIRParser
   MLIRSideEffectInterfaces

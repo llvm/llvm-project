@@ -1,22 +1,28 @@
-//===-- Implementation header for sinpif ---------------------------* C++*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for sinpif.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_SINPIF_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_SINPIF_H
 
-#include "sincosf_utils.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
-#include "src/__support/FPUtil/PolyEval.h"
+#include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/multiply_add.h"
+#include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/math/sincosf_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
@@ -59,11 +65,15 @@ LIBC_INLINE float sinpif(float x) {
         return x;
       }
 
+      // sinpi(x) underflows for 0 < |x| <= 0x1.45f3p-128.
+      if (LIBC_UNLIKELY(x_abs <= 0x0028'be60U))
+        fputil::set_errno_if_required(ERANGE);
+
       // For very small values we can approximate sinpi(x) with x * pi
       // An exhaustive test shows that this is accurate for |x| < 9.546391 ×
       // 10-8
       double xdpi = xd * 0x1.921fb54442d18p1;
-      return static_cast<float>(xdpi);
+      return fputil::cast<float>(xdpi);
     }
 
     // |x| < 1/16.
@@ -79,7 +89,8 @@ LIBC_INLINE float sinpif(float x) {
     double result = fputil::polyeval(
         xsq, 0x1.921fb54442d18p1, -0x1.4abbce625bbf2p2, 0x1.466bc675e116ap1,
         -0x1.32d2c0b62d41cp-1, 0x1.501ec4497cb7dp-4);
-    return static_cast<float>(xd * result);
+    double sinpi_d = xd * result;
+    return fputil::cast<float>(sinpi_d);
   }
 
   // Numbers greater or equal to 2^23 are always integers or NaN

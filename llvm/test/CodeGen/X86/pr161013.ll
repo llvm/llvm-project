@@ -479,43 +479,105 @@ define <128 x i4> @avir_v4i4_to_v128i4(<4 x i4> %arg) {
 ; AVX1-NEXT:    orl %esi, %edi
 ; AVX1-NEXT:    shll $16, %edx
 ; AVX1-NEXT:    orl %edi, %edx
-; AVX1-NEXT:    vpextrb $9, %xmm0, %edi
-; AVX1-NEXT:    andl $15, %edi
-; AVX1-NEXT:    movl %edi, %r8d
-; AVX1-NEXT:    shll $20, %r8d
-; AVX1-NEXT:    orl %edx, %r8d
-; AVX1-NEXT:    vpextrb $12, %xmm0, %esi
+; AVX1-NEXT:    vpextrb $9, %xmm0, %esi
 ; AVX1-NEXT:    andl $15, %esi
-; AVX1-NEXT:    movl %esi, %r9d
-; AVX1-NEXT:    shll $24, %r9d
-; AVX1-NEXT:    vpextrb $13, %xmm0, %edx
-; AVX1-NEXT:    movl %edx, %r10d
-; AVX1-NEXT:    shll $28, %r10d
-; AVX1-NEXT:    orl %r9d, %r10d
-; AVX1-NEXT:    orl %r8d, %r10d
-; AVX1-NEXT:    orq %rcx, %r10
-; AVX1-NEXT:    shlq $36, %rdi
-; AVX1-NEXT:    orq %r10, %rdi
-; AVX1-NEXT:    movq %rsi, %rcx
-; AVX1-NEXT:    shlq $40, %rcx
-; AVX1-NEXT:    orq %rdi, %rcx
+; AVX1-NEXT:    movl %esi, %edi
+; AVX1-NEXT:    shll $20, %edi
+; AVX1-NEXT:    orl %edx, %edi
+; AVX1-NEXT:    vpextrb $12, %xmm0, %edx
 ; AVX1-NEXT:    andl $15, %edx
-; AVX1-NEXT:    movq %rdx, %rdi
-; AVX1-NEXT:    shlq $44, %rdi
-; AVX1-NEXT:    orq %rcx, %rdi
-; AVX1-NEXT:    shlq $48, %rsi
-; AVX1-NEXT:    shlq $52, %rdx
-; AVX1-NEXT:    orq %rsi, %rdx
+; AVX1-NEXT:    movl %edx, %r8d
+; AVX1-NEXT:    shll $24, %r8d
+; AVX1-NEXT:    vpextrb $13, %xmm0, %r9d
+; AVX1-NEXT:    movl %r9d, %r10d
+; AVX1-NEXT:    shll $28, %r10d
+; AVX1-NEXT:    orl %r8d, %r10d
+; AVX1-NEXT:    orl %edi, %r10d
+; AVX1-NEXT:    orq %rcx, %r10
+; AVX1-NEXT:    shlq $36, %rsi
+; AVX1-NEXT:    orq %r10, %rsi
+; AVX1-NEXT:    movq %rdx, %rcx
+; AVX1-NEXT:    shlq $40, %rcx
+; AVX1-NEXT:    orq %rsi, %rcx
+; AVX1-NEXT:    andl $15, %r9d
+; AVX1-NEXT:    movq %r9, %rsi
+; AVX1-NEXT:    shlq $44, %rsi
+; AVX1-NEXT:    orq %rcx, %rsi
+; AVX1-NEXT:    shlq $48, %rdx
+; AVX1-NEXT:    shlq $52, %r9
+; AVX1-NEXT:    orq %rdx, %r9
 ; AVX1-NEXT:    vpextrb $14, %xmm0, %ecx
 ; AVX1-NEXT:    andl $15, %ecx
 ; AVX1-NEXT:    shlq $56, %rcx
-; AVX1-NEXT:    orq %rdx, %rcx
+; AVX1-NEXT:    orq %r9, %rcx
 ; AVX1-NEXT:    vpextrb $15, %xmm0, %edx
 ; AVX1-NEXT:    shlq $60, %rdx
 ; AVX1-NEXT:    orq %rcx, %rdx
-; AVX1-NEXT:    orq %rdi, %rdx
+; AVX1-NEXT:    orq %rsi, %rdx
 ; AVX1-NEXT:    movq %rdx, (%rax)
-; AVX1-NEXT:    movq $0, 8(%rax)
+; AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm0
+; AVX1-NEXT:    vpextrb $8, %xmm0, %ecx
+; AVX1-NEXT:    andl $15, %ecx
+; AVX1-NEXT:    shlq $32, %rcx
+; AVX1-NEXT:    vmovd %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    vpextrb $1, %xmm0, %esi
+; AVX1-NEXT:    andl $15, %esi
+; AVX1-NEXT:    shll $4, %esi
+; AVX1-NEXT:    orl %edx, %esi
+; AVX1-NEXT:    vpextrb $2, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shll $8, %edx
+; AVX1-NEXT:    orl %esi, %edx
+; AVX1-NEXT:    vpextrb $3, %xmm0, %esi
+; AVX1-NEXT:    andl $15, %esi
+; AVX1-NEXT:    shll $12, %esi
+; AVX1-NEXT:    orl %edx, %esi
+; AVX1-NEXT:    vpextrb $4, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shll $16, %edx
+; AVX1-NEXT:    orl %esi, %edx
+; AVX1-NEXT:    vpextrb $5, %xmm0, %esi
+; AVX1-NEXT:    andl $15, %esi
+; AVX1-NEXT:    shll $20, %esi
+; AVX1-NEXT:    orl %edx, %esi
+; AVX1-NEXT:    vpextrb $6, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shll $24, %edx
+; AVX1-NEXT:    vpextrb $7, %xmm0, %edi
+; AVX1-NEXT:    shll $28, %edi
+; AVX1-NEXT:    orl %edx, %edi
+; AVX1-NEXT:    orl %esi, %edi
+; AVX1-NEXT:    orq %rcx, %rdi
+; AVX1-NEXT:    vpextrb $9, %xmm0, %ecx
+; AVX1-NEXT:    andl $15, %ecx
+; AVX1-NEXT:    shlq $36, %rcx
+; AVX1-NEXT:    orq %rdi, %rcx
+; AVX1-NEXT:    vpextrb $10, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shlq $40, %rdx
+; AVX1-NEXT:    orq %rcx, %rdx
+; AVX1-NEXT:    vpextrb $11, %xmm0, %ecx
+; AVX1-NEXT:    andl $15, %ecx
+; AVX1-NEXT:    shlq $44, %rcx
+; AVX1-NEXT:    orq %rdx, %rcx
+; AVX1-NEXT:    vpextrb $12, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shlq $48, %rdx
+; AVX1-NEXT:    vpextrb $13, %xmm0, %esi
+; AVX1-NEXT:    andl $15, %esi
+; AVX1-NEXT:    shlq $52, %rsi
+; AVX1-NEXT:    orq %rdx, %rsi
+; AVX1-NEXT:    vpextrb $14, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shlq $56, %rdx
+; AVX1-NEXT:    orq %rsi, %rdx
+; AVX1-NEXT:    vpextrb $15, %xmm0, %esi
+; AVX1-NEXT:    shlq $60, %rsi
+; AVX1-NEXT:    orq %rdx, %rsi
+; AVX1-NEXT:    orq %rcx, %rsi
+; AVX1-NEXT:    movq %rsi, 8(%rax)
+; AVX1-NEXT:    vzeroupper
 ; AVX1-NEXT:    retq
 ;
 ; AVX2-LABEL: avir_v4i4_to_v128i4:
@@ -530,7 +592,7 @@ define <128 x i4> @avir_v4i4_to_v128i4(<4 x i4> %arg) {
 ; AVX2-NEXT:    vmovd %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    vpextrb $1, %xmm1, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shll $4, %esi
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    vpextrb $2, %xmm1, %edx
@@ -538,7 +600,7 @@ define <128 x i4> @avir_v4i4_to_v128i4(<4 x i4> %arg) {
 ; AVX2-NEXT:    shll $8, %edx
 ; AVX2-NEXT:    orl %esi, %edx
 ; AVX2-NEXT:    vpextrb $3, %xmm1, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shll $12, %esi
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    vpextrb $4, %xmm1, %edx
@@ -546,45 +608,45 @@ define <128 x i4> @avir_v4i4_to_v128i4(<4 x i4> %arg) {
 ; AVX2-NEXT:    shll $16, %edx
 ; AVX2-NEXT:    orl %esi, %edx
 ; AVX2-NEXT:    vpextrb $5, %xmm1, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shll $20, %esi
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    vpextrb $6, %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shll $24, %edx
-; AVX2-NEXT:    orl %esi, %edx
-; AVX2-NEXT:    vpextrb $7, %xmm1, %esi
-; AVX2-NEXT:    shll $28, %esi
-; AVX2-NEXT:    orl %edx, %esi
-; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    vpextrb $7, %xmm1, %edi
+; AVX2-NEXT:    shll $28, %edi
+; AVX2-NEXT:    orl %edx, %edi
+; AVX2-NEXT:    orl %esi, %edi
+; AVX2-NEXT:    orq %rcx, %rdi
 ; AVX2-NEXT:    vpextrb $9, %xmm1, %ecx
-; AVX2-NEXT:    movzwl %cx, %ecx
+; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $36, %rcx
-; AVX2-NEXT:    orq %rsi, %rcx
+; AVX2-NEXT:    orq %rdi, %rcx
 ; AVX2-NEXT:    vpextrb $10, %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $40, %rdx
 ; AVX2-NEXT:    orq %rcx, %rdx
 ; AVX2-NEXT:    vpextrb $11, %xmm1, %ecx
-; AVX2-NEXT:    movzwl %cx, %ecx
+; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $44, %rcx
 ; AVX2-NEXT:    orq %rdx, %rcx
 ; AVX2-NEXT:    vpextrb $12, %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $48, %rdx
 ; AVX2-NEXT:    vpextrb $13, %xmm1, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shlq $52, %rsi
 ; AVX2-NEXT:    orq %rdx, %rsi
 ; AVX2-NEXT:    vpextrb $14, %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $56, %rdx
 ; AVX2-NEXT:    orq %rsi, %rdx
-; AVX2-NEXT:    orq %rcx, %rdx
-; AVX2-NEXT:    vpextrb $15, %xmm1, %ecx
-; AVX2-NEXT:    shlq $60, %rcx
-; AVX2-NEXT:    orq %rdx, %rcx
-; AVX2-NEXT:    movq %rcx, 8(%rdi)
+; AVX2-NEXT:    vpextrb $15, %xmm1, %esi
+; AVX2-NEXT:    shlq $60, %rsi
+; AVX2-NEXT:    orq %rdx, %rsi
+; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    movq %rsi, 8(%rax)
 ; AVX2-NEXT:    vpextrb $8, %xmm0, %ecx
 ; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $32, %rcx
@@ -599,7 +661,7 @@ define <128 x i4> @avir_v4i4_to_v128i4(<4 x i4> %arg) {
 ; AVX2-NEXT:    shll $8, %edx
 ; AVX2-NEXT:    orl %esi, %edx
 ; AVX2-NEXT:    vpextrb $3, %xmm0, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shll $12, %esi
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    vpextrb $4, %xmm0, %edx
@@ -619,7 +681,7 @@ define <128 x i4> @avir_v4i4_to_v128i4(<4 x i4> %arg) {
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    orq %rcx, %rsi
 ; AVX2-NEXT:    vpextrb $9, %xmm0, %ecx
-; AVX2-NEXT:    movzwl %cx, %ecx
+; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $36, %rcx
 ; AVX2-NEXT:    orq %rsi, %rcx
 ; AVX2-NEXT:    vpextrb $10, %xmm0, %edx
@@ -627,25 +689,25 @@ define <128 x i4> @avir_v4i4_to_v128i4(<4 x i4> %arg) {
 ; AVX2-NEXT:    shlq $40, %rdx
 ; AVX2-NEXT:    orq %rcx, %rdx
 ; AVX2-NEXT:    vpextrb $11, %xmm0, %ecx
-; AVX2-NEXT:    movzwl %cx, %ecx
+; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $44, %rcx
 ; AVX2-NEXT:    orq %rdx, %rcx
 ; AVX2-NEXT:    vpextrb $12, %xmm0, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $48, %rdx
 ; AVX2-NEXT:    vpextrb $13, %xmm0, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shlq $52, %rsi
 ; AVX2-NEXT:    orq %rdx, %rsi
 ; AVX2-NEXT:    vpextrb $14, %xmm0, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $56, %rdx
 ; AVX2-NEXT:    orq %rsi, %rdx
-; AVX2-NEXT:    orq %rcx, %rdx
-; AVX2-NEXT:    vpextrb $15, %xmm0, %ecx
-; AVX2-NEXT:    shlq $60, %rcx
-; AVX2-NEXT:    orq %rdx, %rcx
-; AVX2-NEXT:    movq %rcx, (%rdi)
+; AVX2-NEXT:    vpextrb $15, %xmm0, %esi
+; AVX2-NEXT:    shlq $60, %rsi
+; AVX2-NEXT:    orq %rdx, %rsi
+; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    movq %rsi, (%rax)
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
 ;
@@ -679,6 +741,9 @@ define <128 x i4> @avir_v8i4_to_v128i4(<8 x i4> %arg) {
 ; AVX1-LABEL: avir_v8i4_to_v128i4:
 ; AVX1:       # %bb.0:
 ; AVX1-NEXT:    movq %rdi, %rax
+; AVX1-NEXT:    vmovd %xmm0, %ecx
+; AVX1-NEXT:    andl $15, %ecx
+; AVX1-NEXT:    movq %rcx, 8(%rdi)
 ; AVX1-NEXT:    vpextrb $8, %xmm0, %ecx
 ; AVX1-NEXT:    andl $15, %ecx
 ; AVX1-NEXT:    shlq $32, %rcx
@@ -740,7 +805,6 @@ define <128 x i4> @avir_v8i4_to_v128i4(<8 x i4> %arg) {
 ; AVX1-NEXT:    orq %rdx, %rsi
 ; AVX1-NEXT:    orq %rcx, %rsi
 ; AVX1-NEXT:    movq %rsi, (%rax)
-; AVX1-NEXT:    movq $0, 8(%rax)
 ; AVX1-NEXT:    retq
 ;
 ; AVX2-LABEL: avir_v8i4_to_v128i4:
@@ -755,7 +819,7 @@ define <128 x i4> @avir_v8i4_to_v128i4(<8 x i4> %arg) {
 ; AVX2-NEXT:    vmovd %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    vpextrb $1, %xmm1, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shll $4, %esi
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    vpextrb $2, %xmm1, %edx
@@ -763,7 +827,7 @@ define <128 x i4> @avir_v8i4_to_v128i4(<8 x i4> %arg) {
 ; AVX2-NEXT:    shll $8, %edx
 ; AVX2-NEXT:    orl %esi, %edx
 ; AVX2-NEXT:    vpextrb $3, %xmm1, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shll $12, %esi
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    vpextrb $4, %xmm1, %edx
@@ -771,45 +835,45 @@ define <128 x i4> @avir_v8i4_to_v128i4(<8 x i4> %arg) {
 ; AVX2-NEXT:    shll $16, %edx
 ; AVX2-NEXT:    orl %esi, %edx
 ; AVX2-NEXT:    vpextrb $5, %xmm1, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shll $20, %esi
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    vpextrb $6, %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shll $24, %edx
-; AVX2-NEXT:    orl %esi, %edx
-; AVX2-NEXT:    vpextrb $7, %xmm1, %esi
-; AVX2-NEXT:    shll $28, %esi
-; AVX2-NEXT:    orl %edx, %esi
-; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    vpextrb $7, %xmm1, %edi
+; AVX2-NEXT:    shll $28, %edi
+; AVX2-NEXT:    orl %edx, %edi
+; AVX2-NEXT:    orl %esi, %edi
+; AVX2-NEXT:    orq %rcx, %rdi
 ; AVX2-NEXT:    vpextrb $9, %xmm1, %ecx
-; AVX2-NEXT:    movzwl %cx, %ecx
+; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $36, %rcx
-; AVX2-NEXT:    orq %rsi, %rcx
+; AVX2-NEXT:    orq %rdi, %rcx
 ; AVX2-NEXT:    vpextrb $10, %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $40, %rdx
 ; AVX2-NEXT:    orq %rcx, %rdx
 ; AVX2-NEXT:    vpextrb $11, %xmm1, %ecx
-; AVX2-NEXT:    movzwl %cx, %ecx
+; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $44, %rcx
 ; AVX2-NEXT:    orq %rdx, %rcx
 ; AVX2-NEXT:    vpextrb $12, %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $48, %rdx
 ; AVX2-NEXT:    vpextrb $13, %xmm1, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shlq $52, %rsi
 ; AVX2-NEXT:    orq %rdx, %rsi
 ; AVX2-NEXT:    vpextrb $14, %xmm1, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $56, %rdx
 ; AVX2-NEXT:    orq %rsi, %rdx
-; AVX2-NEXT:    orq %rcx, %rdx
-; AVX2-NEXT:    vpextrb $15, %xmm1, %ecx
-; AVX2-NEXT:    shlq $60, %rcx
-; AVX2-NEXT:    orq %rdx, %rcx
-; AVX2-NEXT:    movq %rcx, 8(%rdi)
+; AVX2-NEXT:    vpextrb $15, %xmm1, %esi
+; AVX2-NEXT:    shlq $60, %rsi
+; AVX2-NEXT:    orq %rdx, %rsi
+; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    movq %rsi, 8(%rax)
 ; AVX2-NEXT:    vpextrb $8, %xmm0, %ecx
 ; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $32, %rcx
@@ -824,7 +888,7 @@ define <128 x i4> @avir_v8i4_to_v128i4(<8 x i4> %arg) {
 ; AVX2-NEXT:    shll $8, %edx
 ; AVX2-NEXT:    orl %esi, %edx
 ; AVX2-NEXT:    vpextrb $3, %xmm0, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shll $12, %esi
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    vpextrb $4, %xmm0, %edx
@@ -844,7 +908,7 @@ define <128 x i4> @avir_v8i4_to_v128i4(<8 x i4> %arg) {
 ; AVX2-NEXT:    orl %edx, %esi
 ; AVX2-NEXT:    orq %rcx, %rsi
 ; AVX2-NEXT:    vpextrb $9, %xmm0, %ecx
-; AVX2-NEXT:    movzwl %cx, %ecx
+; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $36, %rcx
 ; AVX2-NEXT:    orq %rsi, %rcx
 ; AVX2-NEXT:    vpextrb $10, %xmm0, %edx
@@ -852,25 +916,25 @@ define <128 x i4> @avir_v8i4_to_v128i4(<8 x i4> %arg) {
 ; AVX2-NEXT:    shlq $40, %rdx
 ; AVX2-NEXT:    orq %rcx, %rdx
 ; AVX2-NEXT:    vpextrb $11, %xmm0, %ecx
-; AVX2-NEXT:    movzwl %cx, %ecx
+; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $44, %rcx
 ; AVX2-NEXT:    orq %rdx, %rcx
 ; AVX2-NEXT:    vpextrb $12, %xmm0, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $48, %rdx
 ; AVX2-NEXT:    vpextrb $13, %xmm0, %esi
-; AVX2-NEXT:    movzwl %si, %esi
+; AVX2-NEXT:    andl $15, %esi
 ; AVX2-NEXT:    shlq $52, %rsi
 ; AVX2-NEXT:    orq %rdx, %rsi
 ; AVX2-NEXT:    vpextrb $14, %xmm0, %edx
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $56, %rdx
 ; AVX2-NEXT:    orq %rsi, %rdx
-; AVX2-NEXT:    orq %rcx, %rdx
-; AVX2-NEXT:    vpextrb $15, %xmm0, %ecx
-; AVX2-NEXT:    shlq $60, %rcx
-; AVX2-NEXT:    orq %rdx, %rcx
-; AVX2-NEXT:    movq %rcx, (%rdi)
+; AVX2-NEXT:    vpextrb $15, %xmm0, %esi
+; AVX2-NEXT:    shlq $60, %rsi
+; AVX2-NEXT:    orq %rdx, %rsi
+; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    movq %rsi, (%rax)
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
 ;
@@ -911,63 +975,123 @@ define <128 x i4> @avir_v16i4_to_v128i4(<16 x i4> %arg) {
 ; AVX1-NEXT:    shlq $32, %rcx
 ; AVX1-NEXT:    vmovd %xmm2, %edx
 ; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    vpextrb $8, %xmm0, %esi
+; AVX1-NEXT:    andl $15, %esi
+; AVX1-NEXT:    shll $4, %esi
+; AVX1-NEXT:    orl %edx, %esi
+; AVX1-NEXT:    vpextrb $9, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shll $8, %edx
+; AVX1-NEXT:    orl %esi, %edx
 ; AVX1-NEXT:    vpextrb $9, %xmm0, %esi
 ; AVX1-NEXT:    andl $15, %esi
-; AVX1-NEXT:    shll $8, %esi
+; AVX1-NEXT:    shll $12, %esi
 ; AVX1-NEXT:    orl %edx, %esi
 ; AVX1-NEXT:    vpextrb $10, %xmm0, %edx
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shll $16, %edx
 ; AVX1-NEXT:    orl %esi, %edx
-; AVX1-NEXT:    vpextrb $11, %xmm0, %esi
+; AVX1-NEXT:    vpextrb $10, %xmm0, %esi
 ; AVX1-NEXT:    andl $15, %esi
-; AVX1-NEXT:    shll $24, %esi
+; AVX1-NEXT:    shll $20, %esi
 ; AVX1-NEXT:    orl %edx, %esi
-; AVX1-NEXT:    orq %rcx, %rsi
+; AVX1-NEXT:    vpextrb $11, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shll $24, %edx
+; AVX1-NEXT:    vpextrb $11, %xmm0, %edi
+; AVX1-NEXT:    shll $28, %edi
+; AVX1-NEXT:    orl %edx, %edi
+; AVX1-NEXT:    orl %esi, %edi
+; AVX1-NEXT:    orq %rcx, %rdi
+; AVX1-NEXT:    vpextrb $12, %xmm0, %ecx
+; AVX1-NEXT:    andl $15, %ecx
+; AVX1-NEXT:    shlq $36, %rcx
+; AVX1-NEXT:    orq %rdi, %rcx
+; AVX1-NEXT:    vpextrb $13, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shlq $40, %rdx
+; AVX1-NEXT:    orq %rcx, %rdx
 ; AVX1-NEXT:    vpextrb $13, %xmm0, %ecx
 ; AVX1-NEXT:    andl $15, %ecx
-; AVX1-NEXT:    shlq $40, %rcx
-; AVX1-NEXT:    orq %rsi, %rcx
+; AVX1-NEXT:    shlq $44, %rcx
+; AVX1-NEXT:    orq %rdx, %rcx
 ; AVX1-NEXT:    vpextrb $14, %xmm0, %edx
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shlq $48, %rdx
-; AVX1-NEXT:    orq %rcx, %rdx
-; AVX1-NEXT:    vpextrb $15, %xmm0, %ecx
-; AVX1-NEXT:    andl $15, %ecx
-; AVX1-NEXT:    shlq $56, %rcx
-; AVX1-NEXT:    orq %rdx, %rcx
-; AVX1-NEXT:    movq %rcx, 8(%rdi)
-; AVX1-NEXT:    vpextrb $4, %xmm0, %ecx
+; AVX1-NEXT:    vpextrb $14, %xmm0, %esi
+; AVX1-NEXT:    andl $15, %esi
+; AVX1-NEXT:    shlq $52, %rsi
+; AVX1-NEXT:    orq %rdx, %rsi
+; AVX1-NEXT:    vpextrb $15, %xmm0, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shlq $56, %rdx
+; AVX1-NEXT:    orq %rsi, %rdx
+; AVX1-NEXT:    vpextrb $15, %xmm0, %esi
+; AVX1-NEXT:    shlq $60, %rsi
+; AVX1-NEXT:    orq %rdx, %rsi
+; AVX1-NEXT:    orq %rcx, %rsi
+; AVX1-NEXT:    movq %rsi, 8(%rax)
+; AVX1-NEXT:    vpextrb $8, %xmm1, %ecx
 ; AVX1-NEXT:    andl $15, %ecx
 ; AVX1-NEXT:    shlq $32, %rcx
-; AVX1-NEXT:    vpextrb $1, %xmm0, %edx
+; AVX1-NEXT:    vmovd %xmm1, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    vpextrb $1, %xmm1, %esi
+; AVX1-NEXT:    movzwl %si, %esi
+; AVX1-NEXT:    shll $4, %esi
+; AVX1-NEXT:    orl %edx, %esi
+; AVX1-NEXT:    vpextrb $2, %xmm1, %edx
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shll $8, %edx
-; AVX1-NEXT:    vmovd %xmm1, %esi
-; AVX1-NEXT:    andl $15, %esi
+; AVX1-NEXT:    orl %esi, %edx
+; AVX1-NEXT:    vpextrb $3, %xmm1, %esi
+; AVX1-NEXT:    movzwl %si, %esi
+; AVX1-NEXT:    shll $12, %esi
 ; AVX1-NEXT:    orl %edx, %esi
-; AVX1-NEXT:    vpextrb $2, %xmm0, %edx
+; AVX1-NEXT:    vpextrb $4, %xmm1, %edx
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shll $16, %edx
 ; AVX1-NEXT:    orl %esi, %edx
-; AVX1-NEXT:    vpextrb $3, %xmm0, %esi
-; AVX1-NEXT:    andl $15, %esi
-; AVX1-NEXT:    shll $24, %esi
+; AVX1-NEXT:    vpextrb $5, %xmm1, %esi
+; AVX1-NEXT:    movzwl %si, %esi
+; AVX1-NEXT:    shll $20, %esi
+; AVX1-NEXT:    orl %edx, %esi
+; AVX1-NEXT:    vpextrb $6, %xmm1, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shll $24, %edx
+; AVX1-NEXT:    orl %esi, %edx
+; AVX1-NEXT:    vpextrb $7, %xmm1, %esi
+; AVX1-NEXT:    shll $28, %esi
 ; AVX1-NEXT:    orl %edx, %esi
 ; AVX1-NEXT:    orq %rcx, %rsi
-; AVX1-NEXT:    vpextrb $5, %xmm0, %ecx
-; AVX1-NEXT:    andl $15, %ecx
-; AVX1-NEXT:    shlq $40, %rcx
+; AVX1-NEXT:    vpextrb $9, %xmm1, %ecx
+; AVX1-NEXT:    movzwl %cx, %ecx
+; AVX1-NEXT:    shlq $36, %rcx
 ; AVX1-NEXT:    orq %rsi, %rcx
-; AVX1-NEXT:    vpextrb $6, %xmm0, %edx
+; AVX1-NEXT:    vpextrb $10, %xmm1, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shlq $40, %rdx
+; AVX1-NEXT:    orq %rcx, %rdx
+; AVX1-NEXT:    vpextrb $11, %xmm1, %ecx
+; AVX1-NEXT:    movzwl %cx, %ecx
+; AVX1-NEXT:    shlq $44, %rcx
+; AVX1-NEXT:    orq %rdx, %rcx
+; AVX1-NEXT:    vpextrb $12, %xmm1, %edx
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shlq $48, %rdx
+; AVX1-NEXT:    vpextrb $13, %xmm1, %esi
+; AVX1-NEXT:    movzwl %si, %esi
+; AVX1-NEXT:    shlq $52, %rsi
+; AVX1-NEXT:    orq %rdx, %rsi
+; AVX1-NEXT:    vpextrb $14, %xmm1, %edx
+; AVX1-NEXT:    andl $15, %edx
+; AVX1-NEXT:    shlq $56, %rdx
+; AVX1-NEXT:    orq %rsi, %rdx
 ; AVX1-NEXT:    orq %rcx, %rdx
-; AVX1-NEXT:    vpextrb $7, %xmm0, %ecx
-; AVX1-NEXT:    andl $15, %ecx
-; AVX1-NEXT:    shlq $56, %rcx
+; AVX1-NEXT:    vpextrb $15, %xmm1, %ecx
+; AVX1-NEXT:    shlq $60, %rcx
 ; AVX1-NEXT:    orq %rdx, %rcx
-; AVX1-NEXT:    movq %rcx, (%rdi)
+; AVX1-NEXT:    movq %rcx, (%rax)
 ; AVX1-NEXT:    retq
 ;
 ; AVX2-LABEL: avir_v16i4_to_v128i4:
@@ -1031,11 +1155,11 @@ define <128 x i4> @avir_v16i4_to_v128i4(<16 x i4> %arg) {
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $56, %rdx
 ; AVX2-NEXT:    orq %rsi, %rdx
-; AVX2-NEXT:    orq %rcx, %rdx
-; AVX2-NEXT:    vpextrb $15, %xmm1, %ecx
-; AVX2-NEXT:    shlq $60, %rcx
-; AVX2-NEXT:    orq %rdx, %rcx
-; AVX2-NEXT:    movq %rcx, 8(%rdi)
+; AVX2-NEXT:    vpextrb $15, %xmm1, %esi
+; AVX2-NEXT:    shlq $60, %rsi
+; AVX2-NEXT:    orq %rdx, %rsi
+; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    movq %rsi, 8(%rdi)
 ; AVX2-NEXT:    vpextrb $8, %xmm0, %ecx
 ; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    shlq $32, %rcx
@@ -1092,11 +1216,11 @@ define <128 x i4> @avir_v16i4_to_v128i4(<16 x i4> %arg) {
 ; AVX2-NEXT:    andl $15, %edx
 ; AVX2-NEXT:    shlq $56, %rdx
 ; AVX2-NEXT:    orq %rsi, %rdx
-; AVX2-NEXT:    orq %rcx, %rdx
-; AVX2-NEXT:    vpextrb $15, %xmm0, %ecx
-; AVX2-NEXT:    shlq $60, %rcx
-; AVX2-NEXT:    orq %rdx, %rcx
-; AVX2-NEXT:    movq %rcx, (%rdi)
+; AVX2-NEXT:    vpextrb $15, %xmm0, %esi
+; AVX2-NEXT:    shlq $60, %rsi
+; AVX2-NEXT:    orq %rdx, %rsi
+; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    movq %rsi, (%rdi)
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
 ;

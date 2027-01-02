@@ -26,17 +26,18 @@ If several solutions can be considered, it is best to briefly describe the
 alternate solutions in 2) and why they were not retained.
 
 The design document should be added to the `docs` folder as a markdown document,
-ideally using the name of the feature as the document name. Its approval on
-Phabricator is the pre-requisite to submitting patches implementing new
-features.
+ideally using the name of the feature as the document name. Submit it as a
+pull request to [LLVM on GitHub](https://github.com/llvm/llvm-project). Approval
+of the design document is the prerequisite to submitting pull requests
+implementing new features.
 
 An RFC on flang https://discourse.llvm.org can first be made as one sees fit,
 but this document should still be produced to summarize, organize, and formalize
 the discussions. If a related discourse RFC was made it is a good idea to give a
 link to it in the document for future reference. If no RFC was made before
 sending the design document for review, it is highly encouraged to make a small
-announcement on https://discourse.llvm.org with a link to the Phabricator
-design document review.
+announcement on https://discourse.llvm.org with a link to the design document
+pull request.
 
 The Testing Plan should briefly describe what aspects will be tested with LLVM
 unit test tools (see
@@ -75,6 +76,24 @@ The document does not have to be long. It is highly encouraged to:
 - Illustrations do not have to be fully functional programs, it is better to
   keep them small and focused on the feature. More detailed expectations
   can be added in a second time or in parallel as LIT tests for example.
+
+### Considerations for features that differ between Fortran standards
+
+Language features that exist in some but not all Fortran standards should
+always be enabled, regardless of what standard the user may have specified.
+Ideally, warnings should be issued if a standard-specific feature is used when
+an incompatible standard is selected. Flang is intended to be a superset of all
+Fortran standards, as much as reasonably possible.
+
+When implementing a language feature that breaks compatibility between standard
+versions, changes should follow this implementation pattern:
+- Implement the behavior behind a distinct internal flag and dedicated
+  command-line option.
+- Set the default value of that command-line option based on the active
+  standard version.
+
+This pattern allows users to fine-tune individual compiler options to best
+match their codebase.
 
 ### Thinking through the design of a Fortran feature
 

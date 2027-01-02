@@ -28,9 +28,9 @@ parser::AllCookedSources &getAllCooked(CompilerInstance &ci) {
   return ci.getParsing().allCooked();
 }
 
-void parseAndLowerTree(CompilerInstance &ci, lower::LoweringBridge &lb) {
+bool parseAndLowerTree(CompilerInstance &ci, lower::LoweringBridge &lb) {
   parser::Program &parseTree{*ci.getParsing().parseTree()};
-  lb.lower(parseTree, ci.getSemanticsContext());
+  return mlir::succeeded(lb.lower(parseTree, ci.getSemaOutputStream()));
 }
 
 void dumpTree(CompilerInstance &ci) {
@@ -103,7 +103,12 @@ void debugMeasureParseTree(CompilerInstance &ci, llvm::StringRef filename) {
         clang::DiagnosticsEngine::Error, "Could not parse %0");
     ci.getDiagnostics().Report(diagID) << filename;
 
-    ci.getParsing().messages().Emit(llvm::errs(), ci.getAllCookedSources());
+    const common::LanguageFeatureControl &features{
+        ci.getInvocation().getFortranOpts().features};
+    ci.getParsing().messages().Emit(llvm::errs(), ci.getAllCookedSources(),
+                                    /*echoSourceLine=*/true, &features,
+                                    /*maxErrorsToEmit=*/0,
+                                    ci.getInvocation().getWarnAsErr());
     return;
   }
 

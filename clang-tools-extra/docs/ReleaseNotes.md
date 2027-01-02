@@ -60,9 +60,22 @@ infrastructure are described first, followed by tool-specific sections.
   All of the symbols it used to define were moved into `clang-tidy/ClangTidyModule.h`.
   The deprecated header has been removed in this release.
 
+- The hidden `-dataflow-log` option has been replaced by the `CLANG_DATAFLOW_LOG` environment variable.
+  `CLANG_DATAFLOW_LOG=-` writes a textual dataflow log to stderr, and `CLANG_DATAFLOW_LOG=<dir>` writes HTML logs under `<dir>`.
+
 ### Improvements to clangd
 
 #### Inlay hints
+
+- Structured bindings to data members now show which member each binding
+  refers to, e.g. `auto [.name=n, .age=a] = person;`. The hint is omitted when
+  the binding has the same name as the member. It is controlled by the
+  `InlayHints.Designators` configuration option.
+
+- Designator hints in C struct initializers are now shown for every field,
+  e.g. `struct Point p = {.x=1, .y=2};`. Before, some of them could be
+  missing. They are controlled by the `InlayHints.Designators` configuration
+  option.
 
 #### Diagnostics
 
@@ -102,6 +115,14 @@ infrastructure are described first, followed by tool-specific sections.
   value when possible, and otherwise via a pointer parameter, since C has
   no references.
 
+- The `Define outline` tweak no longer copies attributes (`[[...]]`,
+  `__attribute__((...))` and `__declspec(...)`) from the declaration to the
+  generated out-of-line definition.
+
+- The `Add using-declaration` tweak now removes redundant namespace qualifiers
+  from all unshadowed occurrences of the symbol within the target scope, rather
+  than only the selected occurrence.
+
 #### Signature help
 
 - Parameters declared with a `decltype` are now displayed as the type the
@@ -139,12 +160,48 @@ infrastructure are described first, followed by tool-specific sections.
   piping from {program}`git` to {program}`clang-tidy-diff.py`, where slashes
   will now be automatically normalized.
 
+- Fixed a crash in {program}`clang-tidy` when `HeaderFileExtensions` or
+  `ImplementationFileExtensions` contains an invalid entry, such as one with a
+  leading dot. The invalid option is now reported as a warning.
+
+- {program}`clang-tidy` now recognizes files without an extension as
+  headers when `HeaderFileExtensions` includes the empty string. This fixes
+  false positives in {doc}`misc-use-internal-linkage
+  <clang-tidy/checks/misc/use-internal-linkage>`.
+
+- Added a new {program}`clang-tidy` command line option `-sarif-export=<file>`
+  in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
+  format.
+
 #### New checks
+
+- New {doc}`bugprone-macro-condition
+  <clang-tidy/checks/bugprone/macro-condition>` check.
+
+  Warns about inconsistent macro usage in preprocessor conditions.
+
+- New {doc}`bugprone-unchecked-expected-access
+  <clang-tidy/checks/bugprone/unchecked-expected-access>` check.
+
+  Identifies unsafe accesses to values and errors contained in
+  `std::expected<T, E>` or `tl::expected<T, E>` objects.
+
+- New {doc}`bugprone-unsafe-format-string
+  <clang-tidy/checks/bugprone/unsafe-format-string>` check.
+
+  Detects usage of vulnerable `printf` and `scanf`-like format string
+  functions with unbounded `%s` specifiers that can cause buffer overflows.
 
 - New {doc}`llvm-invalid-regex-pattern
   <clang-tidy/checks/llvm/invalid-regex-pattern>` check.
 
   Detects malformed regex patterns defined in a single string literal.
+
+- New {doc}`modernize-use-if-consteval
+  <clang-tidy/checks/modernize/use-if-consteval>` check.
+
+  Replaces direct `std::is_constant_evaluated()` checks in `if` statements
+  with C++23's `if consteval` syntax.
 
 - New {doc}`modernize-use-to-underlying
   <clang-tidy/checks/modernize/use-to-underlying>` check.
@@ -172,7 +229,55 @@ infrastructure are described first, followed by tool-specific sections.
 
 #### New check aliases
 
+- Renamed {doc}`fuchsia-virtual-inheritance
+  <clang-tidy/checks/fuchsia/virtual-inheritance>` to
+  {doc}`misc-virtual-inheritance
+  <clang-tidy/checks/misc/virtual-inheritance>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`google-global-names-in-headers
+  <clang-tidy/checks/google/global-names-in-headers>` to
+  {doc}`misc-global-using-in-header
+  <clang-tidy/checks/misc/global-using-in-header>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`google-readability-namespace-comments
+  <clang-tidy/checks/google/readability-namespace-comments>` to
+  {doc}`readability-namespace-comment
+  <clang-tidy/checks/readability/namespace-comment>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`google-runtime-operator
+  <clang-tidy/checks/google/runtime-operator>` to
+  {doc}`bugprone-overloaded-address-of-operator
+  <clang-tidy/checks/bugprone/overloaded-address-of-operator>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`llvm-namespace-comment
+  <clang-tidy/checks/llvm/namespace-comment>` to
+  {doc}`readability-namespace-comment
+  <clang-tidy/checks/readability/namespace-comment>`
+  keeping initial check as an alias to the new one.
+
 #### Changes in existing checks
+
+- Improved {doc}`bugprone-argument-comment
+  <clang-tidy/checks/bugprone/argument-comment>` check by adding the
+  {option}`IgnoreMacros`, {option}`IgnoredParameterNames`,
+  {option}`NullPtrMacros` and {option}`BoolLiteralMacros` options.
+  The `ZeroOnly` value of {option}`CommentIntegerLiterals` adds comments only to
+  integer literals with the value zero. The option still accepts `true` and
+  `false`.
+
+- Improved {doc}`bugprone-assignment-in-if-condition
+  <clang-tidy/checks/bugprone/assignment-in-if-condition>` check by ignoring
+  assignments inside GNU statement expressions unless they form the value of
+  the statement expression.
+
+- Fixed a crash in {doc}`bugprone-crtp-constructor-accessibility
+  <clang-tidy/checks/bugprone/crtp-constructor-accessibility>` when a
+  constructor begins with a macro, and fix-its that inserted `private:` into
+  the preceding token, comment or macro argument.
 
 - Improved {doc}`bugprone-easily-swappable-parameters
   <clang-tidy/checks/bugprone/easily-swappable-parameters>` check by no longer
@@ -186,8 +291,9 @@ infrastructure are described first, followed by tool-specific sections.
   operands narrower than `int` is only signed due to integer promotion.
 
 - Improved {doc}`bugprone-macro-parentheses
-  <clang-tidy/checks/bugprone/macro-parentheses>` by fixing invalid fixes for
-  macro arguments used as names in alias declarations.
+  <clang-tidy/checks/bugprone/macro-parentheses>` by fixing invalid fixes
+  for macro arguments used as names in alias declarations, and correcting
+  diagnostic and fix-it locations for tokens containing escaped newlines.
 
 - Fixed a crash in {doc}`bugprone-misplaced-operator-in-strlen-in-alloc
   <clang-tidy/checks/bugprone/misplaced-operator-in-strlen-in-alloc>` when
@@ -203,13 +309,41 @@ infrastructure are described first, followed by tool-specific sections.
   the pointer points to an incomplete (forward-declared) type.
 
 - Improved {doc}`bugprone-redundant-branch-condition
-  <clang-tidy/checks/bugprone/redundant-branch-condition>` check by fixing
-  false positives when the condition variable is changed later in a loop that
-  encloses the inner `if`.
+  <clang-tidy/checks/bugprone/redundant-branch-condition>` check:
+
+    - Fixed false positives when the condition variable is changed later in a loop that
+      encloses the inner `if`.
+
+    - Fixed false negatives when a nested `if` checks the second operand
+      of an outer `&&` condition, as in `if (x && y) { if (y) ... }`.
 
 - Fixed a crash in {doc}`bugprone-std-namespace-modification
   <clang-tidy/checks/bugprone/std-namespace-modification>` when checking
   lambda closure types used as template arguments.
+
+- Improved {doc}`bugprone-string-literal-with-embedded-nul
+  <clang-tidy/checks/bugprone/string-literal-with-embedded-nul>` to also check
+  `std::basic_string_view` construction and `std::basic_string` construction
+  with an explicit allocator.
+
+- Improved {doc}`bugprone-unchecked-optional-access
+  <clang-tidy/checks/bugprone/unchecked-optional-access>` check:
+
+  - Fixed false positives on `bsl::optional` and `bdlb::NullableValue`
+    constructed from a value or returned by `bsl::make_optional`.
+
+  - Added the {option}`BoolSolverModel` option to allow use of a "Simple"
+    Boolean model that avoids relying on a SAT solver. Previously, only SAT was
+    available. This leads to faster analysis, but the trade-off is more false
+    positives (when has value checks involve correlated variables or ORs).
+
+  - Fixed a crash and false positives when `ASSERT_TRUE` or `ASSERT_FALSE` is
+    given a temporary optional, such as `ASSERT_TRUE(std::optional<int>(opt))`.
+
+- Fixed false positives in {doc}`concurrency-mt-unsafe
+  <clang-tidy/checks/concurrency/mt-unsafe>` when calling functions with
+  internal linkage (such as those in anonymous namespaces or declared `static`)
+  that share a name with an unsafe library function.
 
 - Improved {doc}`cppcoreguidelines-missing-std-forward
   <clang-tidy/checks/cppcoreguidelines/missing-std-forward>` check by diagnosing
@@ -229,6 +363,24 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Improved {doc}`google-build-explicit-make-pair
+  <clang-tidy/checks/google/build-explicit-make-pair>` check by fixing a
+  fix-it that changed the type of the pair when an argument is implicitly
+  converted to a class type, e.g. from a string literal to `std::string`.
+
+- Improved {doc}`google-default-arguments
+  <clang-tidy/checks/google/default-arguments>` check by no longer warning on
+  out-of-line method definitions that only inherit default arguments from the
+  declaration in the class.
+
+- Improved {doc}`llvm-header-guard
+  <clang-tidy/checks/llvm/header-guard>` check by no longer requiring a header
+  guard in precompiled headers named `pch.h`.
+
+- Fixed a crash in {doc}`llvmlibc-callee-namespace
+  <clang-tidy/checks/llvmlibc/callee-namespace>` when referencing implicitly
+  declared global allocation or deallocation functions without a source location.
+
 - Improved {doc}`misc-const-correctness
   <clang-tidy/checks/misc/const-correctness>` check:
 
@@ -241,32 +393,92 @@ infrastructure are described first, followed by tool-specific sections.
 
   - No longer diagnoses variables declared with `decltype(auto)`, where the
     suggested `const` does not compile.
-    
+
   - No longer diagnoses parameters of `main`, whose signature is fixed by the
     standard.
+
+  - No longer diagnoses variables used as operands of `std::move` in template
+    instantiations, where the suggested `const` would break the move for
+    instantiations with real move semantics.
+
+- Improved {doc}`misc-explicit-constructor
+  <clang-tidy/checks/misc/explicit-constructor>` check to respect C++20
+  `explicit(false)` and dependent `explicit` specifiers on conversion
+  operators, matching its handling of constructors.
+
+- Improved {doc}`misc-include-cleaner
+  <clang-tidy/checks/misc/include-cleaner>` check:
+
+  - Match {option}`IgnoreHeaders` patterns containing `/` against header paths 
+    on Windows.
+
+  - Fix a crash when a `.clang-format` file contains invalid configuration, such 
+    as duplicate keys.
 
 - Fixed an infinite loop in {doc}`misc-multiple-inheritance
   <clang-tidy/checks/misc/multiple-inheritance>` when checking a class that
   inherits from itself or has a circular inheritance graph.
+
+- Fixed a crash in {doc}`misc-no-recursion
+  <clang-tidy/checks/misc/no-recursion>` when Objective-C methods or blocks are
+  part of a recursive call chain.
 
 - Improved {doc}`misc-redundant-expression
   <clang-tidy/checks/misc/redundant-expression>` by fixing false positives in
   nested expressions involving different macros or a mix of macro and
   non-macro operands.
 
+- Improved {doc}`misc-static-assert
+  <clang-tidy/checks/misc/static-assert>` check:
+
+  - Fixed false positives on every `assert` call when the `assert` macro
+    itself contains a conditional with a constant condition, as in glibc 2.44
+    and later.
+
+  - Fixed false positives when the `assert` argument contains a conditional
+    with a constant condition, such as `assert(Flag ? X > 0 : true)`.
+
+- Improved {doc}`misc-static-initialization-cycle
+  <clang-tidy/checks/misc/static-initialization-cycle>` check by fixing a
+  crash while using it with {program}`clangd` when the initializer of a
+  variable is defined in an included file.
+
+- Fixed false positive in {doc}`modernize-make-unique
+  <clang-tidy/checks/modernize/make-unique>` in presence of private, protected
+  or deleted destructor.
+
 - Fixed a crash in {doc}`modernize-raw-string-literal
   <clang-tidy/checks/modernize/raw-string-literal>` on synthetic string
   literals created for raw user-defined literal operators, such as `12_w`.
 
 - Improved {doc}`modernize-return-braced-init-list
-  <clang-tidy/checks/modernize/return-braced-init-list>` check to no longer
-  rewrite the return value when the constructed type has a
-  `std::initializer_list` constructor, as the braced form could select a
-  different constructor.
+  <clang-tidy/checks/modernize/return-braced-init-list>` check:
+
+  - No longer rewrites the return value when the constructed type has a
+    `std::initializer_list` constructor, as the braced form could select a
+    different constructor.
+
+  - Fixed a crash when a returned constructor call passes arguments through
+    an ellipsis.
 
 - Fixed a crash in {doc}`modernize-use-designated-initializers
   <clang-tidy/checks/modernize/use-designated-initializers>` when analyzing
   malformed code with nested classes and ambiguous initializer.
+
+- Fixed false positive in {doc}`modernize-use-emplace
+  <clang-tidy/checks/modernize/use-emplace>` check when a constructor argument
+  is `0` or `NULL` used as a null pointer, which an `emplace`-like method would
+  forward as an integer.
+
+- Improved {doc}`modernize-use-equals-default
+  <clang-tidy/checks/modernize/use-equals-default>` check:
+
+  - Also capture default constructors with explicit default-initialization of
+    parents.
+
+  - Fixed fix-its for constructors with member-initializer lists to remove the
+    leading `:` and separating `,` tokens instead of relying on post-fix
+    cleanup (e.g. when using `--export-fixes`).
 
 - Fixed a crash in {doc}`modernize-use-noexcept
   <clang-tidy/checks/modernize/use-noexcept>` when analyzing malformed template
@@ -292,6 +504,13 @@ infrastructure are described first, followed by tool-specific sections.
   - Kept diagnostics but suppressed unsafe fix-its when no safe
     result-preserving rewrite is available.
 
+  - Fixed incorrect fix-its for raw pointers to containers.
+
+- Improved {doc}`modernize-use-using
+  <clang-tidy/checks/modernize/use-using>` check by preserving leading
+  qualifiers, such as `const` in `typedef const int *P;`, which were dropped
+  from the aliased type.
+
 - Improved {doc}`performance-inefficient-algorithm
   <clang-tidy/checks/performance/inefficient-algorithm>` check to no longer
   produce a fix with the container or the searched-for value missing, such as
@@ -305,10 +524,28 @@ infrastructure are described first, followed by tool-specific sections.
   {option}`ForRangeLoopClasses` to configure container classes that can be used
   as sources in range-based `for` loops.
 
+- Improved {doc}`performance-no-automatic-move
+  <clang-tidy/checks/performance/no-automatic-move>` check by no longer
+  warning when returning a variable captured by a lambda or a block, which is
+  never implicitly moved from.
+
+- Improved {doc}`performance-noexcept-move-constructor
+  <clang-tidy/checks/performance/noexcept-move-constructor>` check by fixing
+  false negatives for implicitly `noexcept(false)` move operations.
+
 - Improved {doc}`performance-prefer-single-char-overloads
   <clang-tidy/checks/performance/prefer-single-char-overloads>` check to
   avoid offering fix-its for string literals originating from macro
   expansions.
+
+- Improved {doc}`performance-unnecessary-copy-initialization
+  <clang-tidy/checks/performance/unnecessary-copy-initialization>` check to
+  no longer suggest removing unused variables marked `[[maybe_unused]]`. It
+  suggests a const reference instead.
+
+- Improved {doc}`readability-braces-around-statements
+  <clang-tidy/checks/readability/braces-around-statements>` check by fixing a
+  crash when a line splice precedes whitespace after a statement.
 
 - Improved {doc}`readability-convert-member-functions-to-static
   <clang-tidy/checks/readability/convert-member-functions-to-static>` check by
@@ -374,9 +611,22 @@ infrastructure are described first, followed by tool-specific sections.
     in reference non-type template parameter uses, `__builtin_dump_struct` calls,
     and OpenMP `linear` clauses.
 
-- Fixed {doc}`readability-simplify-boolean-expr
-  <clang-tidy/checks/readability/simplify-boolean-expr>` producing invalid
-  fixes when applying De Morgan's theorem to overloaded comparison operators.
+  - Fixed false positives on parentheses that determine the deduced type in
+    `decltype((x))` and in the initializers and return statements of
+    `decltype(auto)` declarations.
+
+- Improved {doc}`readability-redundant-smartptr-get
+  <clang-tidy/checks/readability/redundant-smartptr-get>` check by diagnosing
+  redundant `get()` calls on smart pointers returned through type aliases.
+
+- Improved {doc}`readability-simplify-boolean-expr
+  <clang-tidy/checks/readability/simplify-boolean-expr>` check:
+
+  - Fixed invalid fixes when applying De Morgan's theorem to overloaded
+    comparison operators.
+
+  - No longer offers fixes that remove a left operand with side effects, such
+    as `f()` in `f() || true`.
 
 - Improved {doc}`readability-suspicious-call-argument
   <clang-tidy/checks/readability/suspicious-call-argument>` check by fixing the
@@ -392,9 +642,13 @@ infrastructure are described first, followed by tool-specific sections.
   - Ignored preprocessor directives such as `#endif` that appear immediately
     before an enum's closing brace, which previously produced a false positive
     and a fix-it that inserted a comma after the directive.
-    
+
   - Fixed a false positive on empty brace initializers of types with default
     member initializers.
+
+  - Fixed false positives on brace initializers and enums with a single
+    element that spans multiple lines, such as an expression or a concatenated
+    string literal broken across lines.
 
 - Improved {doc}`readability-use-std-min-max
   <clang-tidy/checks/readability/use-std-min-max>` check by fixing spurious
@@ -406,6 +660,10 @@ infrastructure are described first, followed by tool-specific sections.
   {doc}`fuchsia-temporary-objects <clang-tidy/checks/fuchsia/temporary-objects>`.
 
 #### Miscellaneous
+
+- Fixed {program}`clang-tidy` adding an unwanted blank line when automatically
+  inserting a missing `#include`, which stopped {program}`clang-format` and
+  the `llvm-include-order` check from being able to sort it correctly afterwards.
 
 ### Improvements to include-fixer
 

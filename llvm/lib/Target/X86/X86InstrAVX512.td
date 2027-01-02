@@ -1468,14 +1468,14 @@ def : Pat<(vselect_mask VK8WM:$mask,
           (VBROADCASTI32X4Z256rmk VR256X:$src0, VK8WM:$mask, addr:$src)>;
 }
 
-let Predicates = [HasBF16] in {
+let Predicates = [HasBWI] in {
   def : Pat<(v32bf16 (X86SubVBroadcastld256 addr:$src)),
             (VBROADCASTF64X4Zrm addr:$src)>;
   def : Pat<(v32bf16 (X86SubVBroadcastld128 addr:$src)),
             (VBROADCASTF32X4Zrm addr:$src)>;
 }
 
-let Predicates = [HasBF16, HasVLX] in
+let Predicates = [HasBWI, HasVLX] in
   def : Pat<(v16bf16 (X86SubVBroadcastld128 addr:$src)),
             (VBROADCASTF32X4Z256rm addr:$src)>;
 
@@ -2633,8 +2633,9 @@ defm VFPCLASS : avx512_fp_fpclass_all<"vfpclass", 0x66, 0x67, SchedWriteFCmp>, E
 //
 multiclass avx512_mask_mov<bits<8> opc_kk, bits<8> opc_km, bits<8> opc_mk,
                           string OpcodeStr, RegisterClass KRC, ValueType vvt,
-                          X86MemOperand x86memop, string Suffix = ""> {
-  let isMoveReg = 1, hasSideEffects = 0, SchedRW = [WriteMove],
+                          X86MemOperand x86memop, string Suffix = "",
+                          bit IsMoveReg = 1> {
+  let isMoveReg = IsMoveReg, hasSideEffects = 0, SchedRW = [WriteMove],
       explicitOpPrefix = !if(!eq(Suffix, ""), NoExplicitOpPrefix, ExplicitEVEX) in
     def kk#Suffix : I<opc_kk, MRMSrcReg, (outs KRC:$dst), (ins KRC:$src),
                       !strconcat(OpcodeStr, "\t{$src, $dst|$dst, $src}"), []>,
@@ -2662,12 +2663,13 @@ multiclass avx512_mask_mov_gpr<bits<8> opc_kr, bits<8> opc_rk,
   }
 }
 
+// KMOVB and KMOVD zero the upper mask bits, so they are not copies.
 let Predicates = [HasDQI, NoEGPR] in
-  defm KMOVB : avx512_mask_mov<0x90, 0x90, 0x91, "kmovb", VK8, v8i1, i8mem>,
+  defm KMOVB : avx512_mask_mov<0x90, 0x90, 0x91, "kmovb", VK8, v8i1, i8mem, "", 0>,
                avx512_mask_mov_gpr<0x92, 0x93, "kmovb", VK8, GR32>,
                VEX, TB, PD;
 let Predicates = [HasDQI, HasEGPR, In64BitMode] in
-  defm KMOVB : avx512_mask_mov<0x90, 0x90, 0x91, "kmovb", VK8, v8i1, i8mem, "_EVEX">,
+  defm KMOVB : avx512_mask_mov<0x90, 0x90, 0x91, "kmovb", VK8, v8i1, i8mem, "_EVEX", 0>,
                avx512_mask_mov_gpr<0x92, 0x93, "kmovb", VK8, GR32, "_EVEX">,
                EVEX, TB, PD;
 
@@ -2681,7 +2683,7 @@ let Predicates = [HasAVX512, HasEGPR, In64BitMode] in
                EVEX, TB;
 
 let Predicates = [HasBWI, NoEGPR] in {
-  defm KMOVD : avx512_mask_mov<0x90, 0x90, 0x91, "kmovd", VK32, v32i1,i32mem>,
+  defm KMOVD : avx512_mask_mov<0x90, 0x90, 0x91, "kmovd", VK32, v32i1,i32mem, "", 0>,
                VEX, TB, PD, REX_W;
   defm KMOVD : avx512_mask_mov_gpr<0x92, 0x93, "kmovd", VK32, GR32>,
                VEX, TB, XD;
@@ -2691,7 +2693,7 @@ let Predicates = [HasBWI, NoEGPR] in {
                VEX, TB, XD, REX_W;
 }
 let Predicates = [HasBWI, HasEGPR, In64BitMode] in {
-  defm KMOVD : avx512_mask_mov<0x90, 0x90, 0x91, "kmovd", VK32, v32i1,i32mem, "_EVEX">,
+  defm KMOVD : avx512_mask_mov<0x90, 0x90, 0x91, "kmovd", VK32, v32i1,i32mem, "_EVEX", 0>,
                EVEX, TB, PD, REX_W;
   defm KMOVD : avx512_mask_mov_gpr<0x92, 0x93, "kmovd", VK32, GR32, "_EVEX">,
                EVEX, TB, XD;
@@ -2833,18 +2835,18 @@ multiclass avx512_mask_unop_all<bits<8> opc, string OpcodeStr,
 }
 
 // TODO - do we need a X86SchedWriteWidths::KMASK type?
-defm KNOT : avx512_mask_unop_all<0x44, "knot", vnot, SchedWriteVecLogic.XMM>;
+defm KNOT : avx512_mask_unop_all<0x44, "knot", not, SchedWriteVecLogic.XMM>;
 
 // KNL does not support KMOVB, 8-bit mask is promoted to 16-bit
 let Predicates = [HasAVX512, NoDQI] in
-def : Pat<(vnot VK8:$src),
+def : Pat<(not VK8:$src),
           (COPY_TO_REGCLASS (KNOTWkk (COPY_TO_REGCLASS VK8:$src, VK16)), VK8)>;
 
-def : Pat<(vnot VK4:$src),
+def : Pat<(not VK4:$src),
           (COPY_TO_REGCLASS (KNOTWkk (COPY_TO_REGCLASS VK4:$src, VK16)), VK4)>;
-def : Pat<(vnot VK2:$src),
+def : Pat<(not VK2:$src),
           (COPY_TO_REGCLASS (KNOTWkk (COPY_TO_REGCLASS VK2:$src, VK16)), VK2)>;
-def : Pat<(vnot VK1:$src),
+def : Pat<(not VK1:$src),
           (COPY_TO_REGCLASS (KNOTWkk (COPY_TO_REGCLASS VK1:$src, VK16)), VK2)>;
 
 // Mask binary operation
@@ -3142,6 +3144,11 @@ let Predicates = [HasAVX512, NoVLX] in {
   defm : axv512_cmp_packed_cc_no_vlx_lowering<"VCMPPD", v2f64x_info, v8f64_info>;
 }
 
+let Predicates = [HasFP16, NoVLX] in {
+  defm : axv512_cmp_packed_cc_no_vlx_lowering<"VCMPPH", v16f16x_info, v32f16_info>;
+  defm : axv512_cmp_packed_cc_no_vlx_lowering<"VCMPPH", v8f16x_info, v32f16_info>;
+}
+
 let Predicates = [HasBWI, NoVLX] in {
   defm : axv512_icmp_packed_cc_no_vlx_lowering<X86pcmpm, X86pcmpm_su, "VPCMPB", v32i8x_info, v64i8_info>;
   defm : axv512_icmp_packed_cc_no_vlx_lowering<X86pcmpum, X86pcmpum_su, "VPCMPUB", v32i8x_info, v64i8_info>;
@@ -3226,7 +3233,7 @@ multiclass operation_subvector_mask_lowering<RegisterClass subRC, ValueType subV
   def : Pat<(subVT (extract_subvector (VT RC:$src), (iPTR 0))),
             (subVT (COPY_TO_REGCLASS RC:$src, subRC))>;
 
-  def : Pat<(VT (insert_subvector undef, subRC:$src, (iPTR 0))),
+  def : Pat<(VT (insert_subvector undef_or_freeze_undef, subRC:$src, (iPTR 0))),
             (VT (COPY_TO_REGCLASS subRC:$src, RC))>;
 }
 defm : operation_subvector_mask_lowering<VK1,  v1i1,  VK2,  v2i1>;
@@ -3540,11 +3547,11 @@ def : Pat<(v16i32 (vselect VK16WM:$mask, (v16i32 immAllZerosV),
 
 // These patterns exist to prevent the above patterns from introducing a second
 // mask inversion when one already exists.
-def : Pat<(v8i64 (vselect (v8i1 (vnot VK8:$mask)),
+def : Pat<(v8i64 (vselect (v8i1 (not VK8:$mask)),
                           (v8i64 immAllZerosV),
                           (v8i64 VR512:$src))),
                  (VMOVDQA64Zrrkz VK8:$mask, VR512:$src)>;
-def : Pat<(v16i32 (vselect (v16i1 (vnot VK16:$mask)),
+def : Pat<(v16i32 (vselect (v16i1 (not VK16:$mask)),
                            (v16i32 immAllZerosV),
                            (v16i32 VR512:$src))),
                   (VMOVDQA32Zrrkz VK16WM:$mask, VR512:$src)>;
@@ -4266,6 +4273,11 @@ def : Pat<(f16 (X86selects VK1WM:$mask, (f16 FR16X:$src1), (f16 FR16X:$src2))),
 def : Pat<(f16 (X86selects VK1WM:$mask, (f16 FR16X:$src1), fp16imm0)),
           (COPY_TO_REGCLASS (v8f16 (VMOVSHZrrkz VK1WM:$mask, (v8f16 (IMPLICIT_DEF)),
            (v8f16 (COPY_TO_REGCLASS FR16X:$src1, VR128X)))), FR16X)>;
+
+def : Pat<(v8f16 (X86selects VK1WM:$mask, (v8f16 VR128X:$src1), (v8f16 VR128X:$src2))),
+          (VMOVSHZrrk VR128X:$src2, VK1WM:$mask, VR128X:$src1, VR128X:$src1)>;
+def : Pat<(v8f16 (X86selects VK1WM:$mask, (v8f16 VR128X:$src1), (v8f16 immAllZerosV))),
+          (VMOVSHZrrkz VK1WM:$mask, VR128X:$src1, VR128X:$src1)>;
 }
 
 defm : avx512_store_scalar_lowering_subreg2<"VMOVSSZ", avx512vl_f32_info,
@@ -5073,19 +5085,19 @@ multiclass avx512_packs_all_i32_i16<bits<8> opc, string OpcodeStr,
                                     SDNode OpNode> {
   let Predicates = [HasBWI] in
   defm NAME#Z : avx512_packs_rm<opc, OpcodeStr, OpNode, v16i32_info,
-                                 v32i16_info, SchedWriteShuffle.ZMM>,
+                                 v32i16_info, SchedWritePack.ZMM>,
                 avx512_packs_rmb<opc, OpcodeStr, OpNode, v16i32_info,
-                                 v32i16_info, SchedWriteShuffle.ZMM>, EVEX_V512;
+                                 v32i16_info, SchedWritePack.ZMM>, EVEX_V512;
   let Predicates = [HasBWI, HasVLX] in {
     defm NAME#Z256 : avx512_packs_rm<opc, OpcodeStr, OpNode, v8i32x_info,
-                                     v16i16x_info, SchedWriteShuffle.YMM>,
+                                     v16i16x_info, SchedWritePack.YMM>,
                      avx512_packs_rmb<opc, OpcodeStr, OpNode, v8i32x_info,
-                                      v16i16x_info, SchedWriteShuffle.YMM>,
+                                      v16i16x_info, SchedWritePack.YMM>,
                                       EVEX_V256;
     defm NAME#Z128 : avx512_packs_rm<opc, OpcodeStr, OpNode, v4i32x_info,
-                                     v8i16x_info, SchedWriteShuffle.XMM>,
+                                     v8i16x_info, SchedWritePack.XMM>,
                      avx512_packs_rmb<opc, OpcodeStr, OpNode, v4i32x_info,
-                                      v8i16x_info, SchedWriteShuffle.XMM>,
+                                      v8i16x_info, SchedWritePack.XMM>,
                                       EVEX_V128;
   }
 }
@@ -5093,13 +5105,13 @@ multiclass avx512_packs_all_i16_i8<bits<8> opc, string OpcodeStr,
                             SDNode OpNode> {
   let Predicates = [HasBWI] in
   defm NAME#Z : avx512_packs_rm<opc, OpcodeStr, OpNode, v32i16_info, v64i8_info,
-                                SchedWriteShuffle.ZMM>, EVEX_V512, WIG;
+                                SchedWritePack.ZMM>, EVEX_V512, WIG;
   let Predicates = [HasBWI, HasVLX] in {
     defm NAME#Z256 : avx512_packs_rm<opc, OpcodeStr, OpNode, v16i16x_info,
-                                     v32i8x_info, SchedWriteShuffle.YMM>,
+                                     v32i8x_info, SchedWritePack.YMM>,
                                      EVEX_V256, WIG;
     defm NAME#Z128 : avx512_packs_rm<opc, OpcodeStr, OpNode, v8i16x_info,
-                                     v16i8x_info, SchedWriteShuffle.XMM>,
+                                     v16i8x_info, SchedWritePack.XMM>,
                                      EVEX_V128, WIG;
   }
 }
@@ -5826,6 +5838,11 @@ defm VOR   : avx512_fp_binop_p<0x56, "vor", null_frag, null_frag, HasDQI,
 defm VXOR  : avx512_fp_binop_p<0x57, "vxor", null_frag, null_frag, HasDQI,
                                SchedWriteFLogicSizes, 1>;
 }
+
+defm : avx512_binary_lowering<"VADDPH", fadd, X86VBroadcastld16, avx512vl_f16_info, HasFP16>;
+defm : avx512_binary_lowering<"VSUBPH", fsub, X86VBroadcastld16, avx512vl_f16_info, HasFP16>;
+defm : avx512_binary_lowering<"VMULPH", fmul, X86VBroadcastld16, avx512vl_f16_info, HasFP16>;
+defm : avx512_binary_lowering<"VDIVPH", fdiv, X86VBroadcastld16, avx512vl_f16_info, HasFP16>;
 
 multiclass avx512_fp_scalef_p<bits<8> opc, string OpcodeStr, SDNode OpNode,
                               X86FoldableSchedWrite sched, X86VectorVTInfo _> {
@@ -6665,6 +6682,29 @@ defm VFNMADD213   : avx512_fma3p_213_f<0xAC, "vfnmadd213", X86any_Fnmadd,
 defm VFNMSUB213   : avx512_fma3p_213_f<0xAE, "vfnmsub213", X86any_Fnmsub,
                                        X86Fnmsub, X86FnmsubRnd>;
 
+multiclass avx512_fma3p_213_lowering<string InstrStr, SDNode OpNode,
+                                     AVX512VLVectorVTInfo _, Predicate prd> {
+  let Predicates = [prd, NoVLX] in
+  foreach info = [_.info128, _.info256] in
+    def : Pat<(info.VT (OpNode info.RC:$src2, info.RC:$src1, info.RC:$src3)),
+              (EXTRACT_SUBREG
+                (!cast<Instruction>(InstrStr # "Zr")
+                  (INSERT_SUBREG (_.info512.VT (IMPLICIT_DEF)), info.RC:$src1,
+                                 info.SubRegIdx),
+                  (INSERT_SUBREG (_.info512.VT (IMPLICIT_DEF)), info.RC:$src2,
+                                 info.SubRegIdx),
+                  (INSERT_SUBREG (_.info512.VT (IMPLICIT_DEF)), info.RC:$src3,
+                                 info.SubRegIdx)),
+                info.SubRegIdx)>;
+}
+
+defm : avx512_fma3p_213_lowering<"VFMADD213PH", fma, avx512vl_f16_info, HasFP16>;
+defm : avx512_fma3p_213_lowering<"VFMSUB213PH", X86Fmsub, avx512vl_f16_info, HasFP16>;
+defm : avx512_fma3p_213_lowering<"VFMADDSUB213PH", X86Fmaddsub, avx512vl_f16_info, HasFP16>;
+defm : avx512_fma3p_213_lowering<"VFMSUBADD213PH", X86Fmsubadd, avx512vl_f16_info, HasFP16>;
+defm : avx512_fma3p_213_lowering<"VFNMADD213PH", X86Fnmadd, avx512vl_f16_info, HasFP16>;
+defm : avx512_fma3p_213_lowering<"VFNMSUB213PH", X86Fnmsub, avx512vl_f16_info, HasFP16>;
+
 
 multiclass avx512_fma3p_231_rm<bits<8> opc, string OpcodeStr, SDPatternOperator OpNode,
                                SDNode MaskOpNode, X86FoldableSchedWrite sched,
@@ -7088,7 +7128,7 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (MaskedOp (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
-                          _.FRC:$src2, (_.ScalarLdFrag addr:$src3)),
+                          (_.ScalarLdFrag addr:$src3), _.FRC:$src2),
                 (_.EltVT ZeroFP)))))),
               (!cast<I>(Prefix#"132"#Suffix#"Zmkz_Int")
                VR128X:$src1, VK1WM:$mask,
@@ -7249,32 +7289,33 @@ defm VPMADD52HUQ : avx512_pmadd52_common<0xb5, "vpmadd52huq", x86vpmadd52h,
                                          REX_W;
 
 // Use 512bit VPMADD52LUQ/VPMADD52HUQ version to implement 128/256 bit in case NoVLX.
+// The SDNode has the multiply operands first with the add last.
 let Predicates = [HasIFMA, NoVLX] in {
-  def : Pat<(v2i64 (x86vpmadd52l VR128X:$x, VR128X:$y, VR128X:$z)),
+  def : Pat<(v2i64 (x86vpmadd52l VR128X:$src2, VR128X:$src3, VR128X:$src1)),
             (EXTRACT_SUBREG
              (VPMADD52LUQZr
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$x, sub_xmm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$y, sub_xmm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$z, sub_xmm)), sub_xmm)>;
-  def : Pat<(v2i64 (x86vpmadd52l VR128X:$x, VR128X:$y, VR128X:$z)),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src1, sub_xmm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src2, sub_xmm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src3, sub_xmm)), sub_xmm)>;
+  def : Pat<(v2i64 (x86vpmadd52h VR128X:$src2, VR128X:$src3, VR128X:$src1)),
             (EXTRACT_SUBREG
              (VPMADD52HUQZr
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$x, sub_xmm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$y, sub_xmm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$z, sub_xmm)), sub_xmm)>;
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src1, sub_xmm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src2, sub_xmm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src3, sub_xmm)), sub_xmm)>;
 
-  def : Pat<(v4i64 (x86vpmadd52l VR256X:$x, VR256X:$y, VR256X:$z)),
+  def : Pat<(v4i64 (x86vpmadd52l VR256X:$src2, VR256X:$src3, VR256X:$src1)),
             (EXTRACT_SUBREG
              (VPMADD52LUQZr
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$x, sub_ymm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$y, sub_ymm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$z, sub_ymm)), sub_ymm)>;
-  def : Pat<(v4i64 (x86vpmadd52l VR256X:$x, VR256X:$y, VR256X:$z)),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src1, sub_ymm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src2, sub_ymm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src3, sub_ymm)), sub_ymm)>;
+  def : Pat<(v4i64 (x86vpmadd52h VR256X:$src2, VR256X:$src3, VR256X:$src1)),
             (EXTRACT_SUBREG
              (VPMADD52HUQZr
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$x, sub_ymm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$y, sub_ymm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$z, sub_ymm)), sub_ymm)>;
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src1, sub_ymm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src2, sub_ymm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src3, sub_ymm)), sub_ymm)>;
 }
 
 //===----------------------------------------------------------------------===//
@@ -9757,13 +9798,13 @@ multiclass avx512_masked_scalar<SDNode OpNode, string OpcPrefix, SDNode Move,
                (OpNode (extractelt _.VT:$src2, (iPTR 0))),
                (extractelt _.VT:$dst, (iPTR 0))))),
               (!cast<Instruction>("V"#OpcPrefix#rk_Int)
-               _.VT:$dst, OutMask, _.VT:$src2, _.VT:$src1)>;
+               _.VT:$dst, OutMask, _.VT:$src1, _.VT:$src2)>;
 
     def : Pat<(Move _.VT:$src1, (scalar_to_vector (X86selects_mask Mask,
                (OpNode (extractelt _.VT:$src2, (iPTR 0))),
                ZeroFP))),
               (!cast<Instruction>("V"#OpcPrefix#rkz_Int)
-               OutMask, _.VT:$src2, _.VT:$src1)>;
+               OutMask, _.VT:$src1, _.VT:$src2)>;
   }
 }
 
@@ -10460,7 +10501,7 @@ multiclass avx512_gather_scatter_prefetch<bits<8> opc, Format F, string OpcodeSt
                        RegisterClass KRC, X86MemOperand memop> {
   let mayLoad = 1, mayStore = 1 in
   def m  : AVX5128I<opc, F, (outs), (ins KRC:$mask, memop:$src),
-            !strconcat(OpcodeStr, "\t{$src {${mask}}|{${mask}}, $src}"), []>,
+            !strconcat(OpcodeStr, "\t{$src {${mask}}|$src {${mask}}}"), []>,
             EVEX, EVEX_K, Sched<[WriteLoad]>;
 }
 
@@ -11154,9 +11195,9 @@ multiclass avx512_valign_common<string OpcodeStr, X86SchedWriteWidths sched,
   }
 }
 
-defm VALIGND: avx512_valign_common<"valignd", SchedWriteShuffle,
+defm VALIGND: avx512_valign_common<"valignd", SchedWriteShuffle256,
                                    avx512vl_i32_info>, EVEX_CD8<32, CD8VF>;
-defm VALIGNQ: avx512_valign_common<"valignq", SchedWriteShuffle,
+defm VALIGNQ: avx512_valign_common<"valignq", SchedWriteShuffle256,
                                    avx512vl_i64_info>, EVEX_CD8<64, CD8VF>,
                                    REX_W;
 
@@ -11676,7 +11717,7 @@ let Predicates = [HasBWI], AddedComplexity = -10 in {
   def : Pat<(f16 (load addr:$src)), (COPY_TO_REGCLASS (VPINSRWZrmi (v8i16 (IMPLICIT_DEF)), addr:$src, 0), FR16X)>;
   def : Pat<(store f16:$src, addr:$dst), (VPEXTRWZmri addr:$dst, (v8i16 (COPY_TO_REGCLASS FR16:$src, VR128)), 0)>;
   def : Pat<(i16 (bitconvert f16:$src)), (EXTRACT_SUBREG (VPEXTRWZrri (v8i16 (COPY_TO_REGCLASS FR16X:$src, VR128X)), 0), sub_16bit)>;
-  def : Pat<(f16 (bitconvert i16:$src)), (COPY_TO_REGCLASS (VPINSRWZrri (v8i16 (IMPLICIT_DEF)), (INSERT_SUBREG (IMPLICIT_DEF), GR16:$src, sub_16bit), 0), FR16X)>;
+  def : Pat<(f16 (bitconvert i16:$src)), (COPY_TO_REGCLASS (VMOVDI2PDIZrr (INSERT_SUBREG (IMPLICIT_DEF), GR16:$src, sub_16bit)), FR16X)>;
 }
 
 //===----------------------------------------------------------------------===//
@@ -12000,46 +12041,46 @@ defm VPTERNLOGD : avx512_common_ternlog<"vpternlogd", SchedWriteVecALU,
 defm VPTERNLOGQ : avx512_common_ternlog<"vpternlogq", SchedWriteVecALU,
                                         avx512vl_i64_info>, REX_W;
 
-// Patterns to implement vnot using vpternlog instead of creating all ones
+// Patterns to implement not using vpternlog instead of creating all ones
 // using pcmpeq or vpternlog and then xoring with that. The value 15 is chosen
 // so that the result is only dependent on src0. But we use the same source
 // for all operands to prevent a false dependency.
 // TODO: We should maybe have a more generalized algorithm for folding to
 // vpternlog.
 let Predicates = [HasAVX512] in {
-  def : Pat<(v64i8 (vnot VR512:$src)),
+  def : Pat<(v64i8 (not VR512:$src)),
             (VPTERNLOGQZrri VR512:$src, VR512:$src, VR512:$src, (i8 15))>;
-  def : Pat<(v32i16 (vnot VR512:$src)),
+  def : Pat<(v32i16 (not VR512:$src)),
             (VPTERNLOGQZrri VR512:$src, VR512:$src, VR512:$src, (i8 15))>;
-  def : Pat<(v16i32 (vnot VR512:$src)),
+  def : Pat<(v16i32 (not VR512:$src)),
             (VPTERNLOGQZrri VR512:$src, VR512:$src, VR512:$src, (i8 15))>;
-  def : Pat<(v8i64 (vnot VR512:$src)),
+  def : Pat<(v8i64 (not VR512:$src)),
             (VPTERNLOGQZrri VR512:$src, VR512:$src, VR512:$src, (i8 15))>;
 }
 
 let Predicates = [HasAVX512, NoVLX] in {
-  def : Pat<(v16i8 (vnot VR128X:$src)),
+  def : Pat<(v16i8 (not VR128X:$src)),
             (EXTRACT_SUBREG
              (VPTERNLOGQZrri
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (i8 15)), sub_xmm)>;
-  def : Pat<(v8i16 (vnot VR128X:$src)),
+  def : Pat<(v8i16 (not VR128X:$src)),
             (EXTRACT_SUBREG
              (VPTERNLOGQZrri
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (i8 15)), sub_xmm)>;
-  def : Pat<(v4i32 (vnot VR128X:$src)),
+  def : Pat<(v4i32 (not VR128X:$src)),
             (EXTRACT_SUBREG
              (VPTERNLOGQZrri
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (i8 15)), sub_xmm)>;
-  def : Pat<(v2i64 (vnot VR128X:$src)),
+  def : Pat<(v2i64 (not VR128X:$src)),
             (EXTRACT_SUBREG
              (VPTERNLOGQZrri
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
@@ -12047,28 +12088,28 @@ let Predicates = [HasAVX512, NoVLX] in {
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src, sub_xmm),
               (i8 15)), sub_xmm)>;
 
-  def : Pat<(v32i8 (vnot VR256X:$src)),
+  def : Pat<(v32i8 (not VR256X:$src)),
             (EXTRACT_SUBREG
              (VPTERNLOGQZrri
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
               (i8 15)), sub_ymm)>;
-  def : Pat<(v16i16 (vnot VR256X:$src)),
+  def : Pat<(v16i16 (not VR256X:$src)),
             (EXTRACT_SUBREG
              (VPTERNLOGQZrri
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
               (i8 15)), sub_ymm)>;
-  def : Pat<(v8i32 (vnot VR256X:$src)),
+  def : Pat<(v8i32 (not VR256X:$src)),
             (EXTRACT_SUBREG
              (VPTERNLOGQZrri
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
               (i8 15)), sub_ymm)>;
-  def : Pat<(v4i64 (vnot VR256X:$src)),
+  def : Pat<(v4i64 (not VR256X:$src)),
             (EXTRACT_SUBREG
              (VPTERNLOGQZrri
               (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src, sub_ymm),
@@ -12078,22 +12119,22 @@ let Predicates = [HasAVX512, NoVLX] in {
 }
 
 let Predicates = [HasVLX] in {
-  def : Pat<(v16i8 (vnot VR128X:$src)),
+  def : Pat<(v16i8 (not VR128X:$src)),
             (VPTERNLOGQZ128rri VR128X:$src, VR128X:$src, VR128X:$src, (i8 15))>;
-  def : Pat<(v8i16 (vnot VR128X:$src)),
+  def : Pat<(v8i16 (not VR128X:$src)),
             (VPTERNLOGQZ128rri VR128X:$src, VR128X:$src, VR128X:$src, (i8 15))>;
-  def : Pat<(v4i32 (vnot VR128X:$src)),
+  def : Pat<(v4i32 (not VR128X:$src)),
             (VPTERNLOGQZ128rri VR128X:$src, VR128X:$src, VR128X:$src, (i8 15))>;
-  def : Pat<(v2i64 (vnot VR128X:$src)),
+  def : Pat<(v2i64 (not VR128X:$src)),
             (VPTERNLOGQZ128rri VR128X:$src, VR128X:$src, VR128X:$src, (i8 15))>;
 
-  def : Pat<(v32i8 (vnot VR256X:$src)),
+  def : Pat<(v32i8 (not VR256X:$src)),
             (VPTERNLOGQZ256rri VR256X:$src, VR256X:$src, VR256X:$src, (i8 15))>;
-  def : Pat<(v16i16 (vnot VR256X:$src)),
+  def : Pat<(v16i16 (not VR256X:$src)),
             (VPTERNLOGQZ256rri VR256X:$src, VR256X:$src, VR256X:$src, (i8 15))>;
-  def : Pat<(v8i32 (vnot VR256X:$src)),
+  def : Pat<(v8i32 (not VR256X:$src)),
             (VPTERNLOGQZ256rri VR256X:$src, VR256X:$src, VR256X:$src, (i8 15))>;
-  def : Pat<(v4i64 (vnot VR256X:$src)),
+  def : Pat<(v4i64 (not VR256X:$src)),
             (VPTERNLOGQZ256rri VR256X:$src, VR256X:$src, VR256X:$src, (i8 15))>;
 }
 
@@ -12514,11 +12555,37 @@ defm VPCOMPRESSB : compress_by_elt_width<0x63, "vpcompressb", WriteVarShuffle256
                                          avx512vl_i8_info, HasVBMI2>, EVEX;
 defm VPCOMPRESSW : compress_by_elt_width <0x63, "vpcompressw", WriteVarShuffle256,
                                           avx512vl_i16_info, HasVBMI2>, EVEX, REX_W;
+
+let Predicates = [HasVBMI2] in {
+  defm : compress_by_vec_width_lowering<avx512vl_f16_info.info512, "VPCOMPRESSW">;
+  defm : compress_by_vec_width_lowering<avx512vl_bf16_info.info512, "VPCOMPRESSW">;
+}
+
+let Predicates = [HasVBMI2, HasVLX] in {
+  defm : compress_by_vec_width_lowering<avx512vl_f16_info.info128, "VPCOMPRESSW">;
+  defm : compress_by_vec_width_lowering<avx512vl_f16_info.info256, "VPCOMPRESSW">;
+  defm : compress_by_vec_width_lowering<avx512vl_bf16_info.info128, "VPCOMPRESSW">;
+  defm : compress_by_vec_width_lowering<avx512vl_bf16_info.info256, "VPCOMPRESSW">;
+}
+
 // Expand
 defm VPEXPANDB : expand_by_elt_width <0x62, "vpexpandb", WriteVarShuffle256,
                                       avx512vl_i8_info, HasVBMI2>, EVEX;
 defm VPEXPANDW : expand_by_elt_width <0x62, "vpexpandw", WriteVarShuffle256,
                                       avx512vl_i16_info, HasVBMI2>, EVEX, REX_W;
+
+
+let Predicates = [HasVBMI2] in {
+  defm : expand_by_vec_width_lowering<avx512vl_f16_info.info512, "VPEXPANDW">;
+  defm : expand_by_vec_width_lowering<avx512vl_bf16_info.info512, "VPEXPANDW">;
+}
+
+let Predicates = [HasVBMI2, HasVLX] in {
+  defm : expand_by_vec_width_lowering<avx512vl_f16_info.info128, "VPEXPANDW">;
+  defm : expand_by_vec_width_lowering<avx512vl_f16_info.info256, "VPEXPANDW">;
+  defm : expand_by_vec_width_lowering<avx512vl_bf16_info.info128, "VPEXPANDW">;
+  defm : expand_by_vec_width_lowering<avx512vl_bf16_info.info256, "VPEXPANDW">;
+}
 
 // Use 512bit VPSHLD/VPSHRD version to implement 128/256 bit in case NoVLX.
 multiclass vbmi2_funnel_novlx<X86VectorVTInfo Dst, X86VectorVTInfo Src,
@@ -12673,6 +12740,44 @@ defm VPDPWSSD   : VNNI_common<0x52, "vpdpwssd", X86Vpdpwssd, SchedWriteVecIMul, 
                               [HasVNNI, HasVLX], [HasVNNI]>, PD;
 defm VPDPWSSDS  : VNNI_common<0x53, "vpdpwssds", X86Vpdpwssds, SchedWriteVecIMul, 1,
                               [HasVNNI, HasVLX], [HasVNNI]>, PD;
+
+multiclass avx512_ternary_lowering<string InstrStr, SDNode OpNode,
+                                   AVX512VLVectorVTInfo _, Predicate prd> {
+  let Predicates = [prd, NoVLX] in {
+    def : Pat<(_.info256.VT (OpNode (_.info256.VT _.info256.RC:$acc),
+                                    _.info256.RC:$src1,
+                                    _.info256.RC:$src2)),
+              (EXTRACT_SUBREG
+                (!cast<Instruction>(InstrStr # "Zrr")
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info256.RC:$acc, _.info256.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info256.RC:$src1, _.info256.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info256.RC:$src2, _.info256.SubRegIdx)),
+              _.info256.SubRegIdx)>;
+
+    def : Pat<(_.info128.VT (OpNode (_.info128.VT _.info128.RC:$acc),
+                                    _.info128.RC:$src1,
+                                    _.info128.RC:$src2)),
+              (EXTRACT_SUBREG
+                (!cast<Instruction>(InstrStr # "Zrr")
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info128.RC:$acc, _.info128.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info128.RC:$src1, _.info128.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info128.RC:$src2, _.info128.SubRegIdx)),
+              _.info128.SubRegIdx)>;
+  }
+}
+
+// Use the 512-bit VPDPBUSD/VPDPBUSDS/VPDPWSSD/VPDPWSSDS forms to implement the
+// 128/256-bit ones in case NoVLX.
+defm : avx512_ternary_lowering<"VPDPBUSD", X86Vpdpbusd, avx512vl_i32_info, HasVNNI>;
+defm : avx512_ternary_lowering<"VPDPBUSDS", X86Vpdpbusds, avx512vl_i32_info, HasVNNI>;
+defm : avx512_ternary_lowering<"VPDPWSSD", X86Vpdpwssd, avx512vl_i32_info, HasVNNI>;
+defm : avx512_ternary_lowering<"VPDPWSSDS", X86Vpdpwssds, avx512vl_i32_info, HasVNNI>;
 
 // Patterns to match VPDPWSSD from existing instructions/intrinsics.
 let Predicates = [HasVNNI] in {
@@ -13009,6 +13114,15 @@ let Predicates = [HasBF16, HasVLX] in {
   def : Pat<(v8bf16 (int_x86_vcvtneps2bf16256 (loadv8f32 addr:$src))),
             (VCVTNEPS2BF16Z256rm addr:$src)>;
 
+  def : Pat<(v8bf16 (X86vfpround (v8f32 VR256X:$src))),
+            (VCVTNEPS2BF16Z256rr VR256X:$src)>;
+  def : Pat<(v8bf16 (X86vfpround (loadv8f32 addr:$src))),
+            (VCVTNEPS2BF16Z256rm addr:$src)>;
+
+  // TODO: No scalar broadcast due to we don't support legal scalar bf16 so far.
+}
+
+let Predicates = [HasBWI, HasVLX] in {
   def : Pat<(v8bf16 (X86VBroadcastld16 addr:$src)),
             (VPBROADCASTWZ128rm addr:$src)>;
   def : Pat<(v16bf16 (X86VBroadcastld16 addr:$src)),
@@ -13018,22 +13132,17 @@ let Predicates = [HasBF16, HasVLX] in {
             (VPBROADCASTWZ128rr VR128X:$src)>;
   def : Pat<(v16bf16 (X86VBroadcast (v8bf16 VR128X:$src))),
             (VPBROADCASTWZ256rr VR128X:$src)>;
-
-  def : Pat<(v8bf16 (X86vfpround (v8f32 VR256X:$src))),
-            (VCVTNEPS2BF16Z256rr VR256X:$src)>;
-  def : Pat<(v8bf16 (X86vfpround (loadv8f32 addr:$src))),
-            (VCVTNEPS2BF16Z256rm addr:$src)>;
-
-  // TODO: No scalar broadcast due to we don't support legal scalar bf16 so far.
 }
 
-let Predicates = [HasBF16] in {
+let Predicates = [HasBWI] in {
   def : Pat<(v32bf16 (X86VBroadcastld16 addr:$src)),
             (VPBROADCASTWZrm addr:$src)>;
 
   def : Pat<(v32bf16 (X86VBroadcast (v8bf16 VR128X:$src))),
             (VPBROADCASTWZrr VR128X:$src)>;
+}
 
+let Predicates = [HasBF16] in {
   def : Pat<(v16bf16 (X86vfpround (v16f32 VR512:$src))),
             (VCVTNEPS2BF16Zrr VR512:$src)>;
   def : Pat<(v16bf16 (X86vfpround (loadv16f32 addr:$src))),
@@ -13513,16 +13622,16 @@ defm VCVTTSH2USI64Z: avx512_cvt_s_all<0x78, "vcvttsh2usi", f16x_info, i64x_info,
                         "{q}", HasFP16>, T_MAP5, XS, REX_W, EVEX_CD8<16, CD8VT1>;
 
 let Predicates = [HasFP16] in {
-  def : Pat<(i16 (lrint FR16:$src)), (EXTRACT_SUBREG (VCVTTSH2SIZrr FR16:$src), sub_16bit)>;
-  def : Pat<(i32 (lrint FR16:$src)), (VCVTTSH2SIZrr FR16:$src)>;
-  def : Pat<(i32 (lrint (loadf16 addr:$src))), (VCVTTSH2SIZrm addr:$src)>;
+  def : Pat<(i16 (lrint FR16:$src)), (EXTRACT_SUBREG (VCVTSH2SIZrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X)), sub_16bit)>;
+  def : Pat<(i32 (lrint FR16:$src)), (VCVTSH2SIZrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X))>;
+  def : Pat<(i32 (lrint (loadf16 addr:$src))), (VCVTSH2SIZrm_Int addr:$src)>;
 }
 
 let Predicates = [HasFP16, In64BitMode] in {
-  def : Pat<(i64 (lrint FR16:$src)), (VCVTTSH2SI64Zrr FR16:$src)>;
-  def : Pat<(i64 (lrint (loadf16 addr:$src))), (VCVTTSH2SI64Zrm addr:$src)>;
-  def : Pat<(i64 (llrint FR16:$src)), (VCVTTSH2SI64Zrr FR16:$src)>;
-  def : Pat<(i64 (llrint (loadf16 addr:$src))), (VCVTTSH2SI64Zrm addr:$src)>;
+  def : Pat<(i64 (lrint FR16:$src)), (VCVTSH2SI64Zrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X))>;
+  def : Pat<(i64 (lrint (loadf16 addr:$src))), (VCVTSH2SI64Zrm_Int addr:$src)>;
+  def : Pat<(i64 (llrint FR16:$src)), (VCVTSH2SI64Zrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X))>;
+  def : Pat<(i64 (llrint (loadf16 addr:$src))), (VCVTSH2SI64Zrm_Int addr:$src)>;
 }
 
 let Predicates = [HasFP16] in {
@@ -13793,6 +13902,39 @@ let Uses = [MXCSR] in {
                                          x86vfcmulc, x86vfcmulcRnd, 0>, T_MAP6, XD, EVEX_CD8<32, CD8VF>;
 }
 
+multiclass avx512_cfmaop_lowering<string InstrStr, SDNode OpNode> {
+  let Predicates = [HasFP16, NoVLX] in
+  foreach info = [v4f32x_info, v8f32x_info] in {
+    def : Pat<(info.VT (OpNode info.RC:$src2, info.RC:$src3, info.RC:$src1)),
+              (EXTRACT_SUBREG
+                (!cast<Instruction>(InstrStr # "Zr")
+                  (INSERT_SUBREG (v16f32 (IMPLICIT_DEF)), info.RC:$src1,
+                                 info.SubRegIdx),
+                  (INSERT_SUBREG (v16f32 (IMPLICIT_DEF)), info.RC:$src2,
+                                 info.SubRegIdx),
+                  (INSERT_SUBREG (v16f32 (IMPLICIT_DEF)), info.RC:$src3,
+                                 info.SubRegIdx)),
+                info.SubRegIdx)>;
+
+    def : Pat<(info.VT (OpNode info.RC:$src2,
+                               (info.VT (info.BroadcastLdFrag addr:$src3)),
+                               info.RC:$src1)),
+              (EXTRACT_SUBREG
+                (!cast<Instruction>(InstrStr # "Zmb")
+                  (INSERT_SUBREG (v16f32 (IMPLICIT_DEF)), info.RC:$src1,
+                                 info.SubRegIdx),
+                  (INSERT_SUBREG (v16f32 (IMPLICIT_DEF)), info.RC:$src2,
+                                 info.SubRegIdx),
+                  addr:$src3),
+                info.SubRegIdx)>;
+  }
+}
+
+defm : avx512_cfmaop_lowering<"VFMADDCPH", x86vfmaddc>;
+defm : avx512_cfmaop_lowering<"VFCMADDCPH", x86vfcmaddc>;
+defm : avx512_binary_lowering<"VFMULCPH", x86vfmulc, X86VBroadcastld32, avx512vl_f32_info, HasFP16>;
+defm : avx512_binary_lowering<"VFCMULCPH", x86vfcmulc, X86VBroadcastld32, avx512vl_f32_info, HasFP16>;
+
 
 multiclass avx512_cfmaop_sh_common<bits<8> opc, string OpcodeStr, SDNode OpNode, SDNode OpNodeRnd,
                                    bit IsCommutable> {
@@ -13859,21 +14001,46 @@ defm VPBITREVB : avx512_unary_rm_vl<0x81, "vbitrevb", bitreverse, SchedWriteVecA
 
 defm : avx512_unary_lowering<"VPBITREVB", bitreverse, avx512vl_i8_info, HasBMM>;
 
+// This multiclass is for 3-op instruction without k-mask, zeroing, and
+// broadcast.
+multiclass BMM_rm<bits<8> Op, string OpStr, SDNode OpNode,
+                  X86FoldableSchedWrite sched, X86VectorVTInfo VTI> {
+  let ExeDomain = VTI.ExeDomain, Constraints = "$src1 = $dst" in {
+  def rr : AVX512<Op, MRMSrcReg, (outs VTI.RC:$dst),
+                  (ins VTI.RC:$src1, VTI.RC:$src2, VTI.RC:$src3),
+                  OpStr#"\t{$src3, $src2, $dst|$dst, $src2, $src3}",
+                  [(set VTI.RC:$dst,
+                        (VTI.VT (OpNode VTI.RC:$src1, VTI.RC:$src2,
+                                        VTI.RC:$src3)))]>,
+                  EVEX, VVVV, T8, Sched<[sched]>;
+  let mayLoad = 1 in
+  def rm : AVX512<Op, MRMSrcMem, (outs VTI.RC:$dst),
+                  (ins VTI.RC:$src1, VTI.RC:$src2, VTI.MemOp:$src3),
+                  OpStr#"\t{$src3, $src2, $dst|$dst, $src2, $src3}",
+                  [(set VTI.RC:$dst,
+                        (VTI.VT (OpNode VTI.RC:$src1, VTI.RC:$src2,
+                                        (load addr:$src3))))]>,
+                  EVEX, VVVV, EVEX_CD8<32, CD8VF>, T8,
+                  Sched<[sched.Folded, sched.ReadAfterFold,
+                         sched.ReadAfterFold]>;
+  }
+}
+
 // VBMACOR, VBMACXOR - BMM matrix multiplication instructions
 // VBMACOR: EVEX.256.NP.MAP6.W0 80 /r, EVEX.512.NP.MAP6.W0 80 /r
 let Predicates = [HasBMM, HasVLX] in
-defm VBMACORZ256 : VNNI_rmb<0x80, "vbmacor16x16x16", x86vbmacor, SchedWriteVecIMul.YMM, v16i16x_info, 0>,
+defm VBMACORZ256 : BMM_rm<0x80, "vbmacor16x16x16", x86vbmacor, SchedWriteVecIMul.YMM, v16i16x_info>,
                    EVEX_V256, T_MAP6;
 
 let Predicates = [HasBMM] in
-defm VBMACORZ : VNNI_rmb<0x80, "vbmacor16x16x16", x86vbmacor, SchedWriteVecIMul.ZMM, v32i16_info, 0>,
+defm VBMACORZ : BMM_rm<0x80, "vbmacor16x16x16", x86vbmacor, SchedWriteVecIMul.ZMM, v32i16_info>,
                 EVEX_V512, T_MAP6;
 
 // VBMACXOR: EVEX.256.NP.MAP6.W1 80 /r, EVEX.512.NP.MAP6.W1 80 /r
 let Predicates = [HasBMM, HasVLX] in
-defm VBMACXORZ256 : VNNI_rmb<0x80, "vbmacxor16x16x16", x86vbmacxor, SchedWriteVecIMul.YMM, v16i16x_info, 0>,
+defm VBMACXORZ256 : BMM_rm<0x80, "vbmacxor16x16x16", x86vbmacxor, SchedWriteVecIMul.YMM, v16i16x_info>,
                     EVEX_V256, T_MAP6, REX_W;
 
 let Predicates = [HasBMM] in
-defm VBMACXORZ : VNNI_rmb<0x80, "vbmacxor16x16x16", x86vbmacxor, SchedWriteVecIMul.ZMM, v32i16_info, 0>,
+defm VBMACXORZ : BMM_rm<0x80, "vbmacxor16x16x16", x86vbmacxor, SchedWriteVecIMul.ZMM, v32i16_info>,
                  EVEX_V512, T_MAP6, REX_W;

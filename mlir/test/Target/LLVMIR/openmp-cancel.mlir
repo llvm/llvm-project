@@ -298,7 +298,7 @@ llvm.func @cancel_taskgroup(%arg0: !llvm.ptr) {
 // CHECK:         %[[VAL_24:.*]] = load ptr, ptr %[[VAL_23]], align 8, !align !1
 // CHECK:         br label %[[VAL_25:.*]]
 // CHECK:       task.body:                                        ; preds = %[[VAL_26:.*]]
-// CHECK:         %[[VAL_27:.*]] = getelementptr { i32 }, ptr %[[VAL_24]], i32 0, i32 0
+// CHECK:         %[[VAL_27:.*]] = getelementptr i8, ptr %[[VAL_24]], i64 0
 // CHECK:         br label %[[VAL_28:.*]]
 // CHECK:       omp.task.region:                                  ; preds = %[[VAL_25]]
 // CHECK:         %[[VAL_29:.*]] = call i32 @__kmpc_global_thread_num(ptr @1)

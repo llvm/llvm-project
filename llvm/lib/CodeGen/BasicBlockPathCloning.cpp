@@ -32,20 +32,27 @@
 // actually-cloned blocks.
 //===----------------------------------------------------------------------===//
 
+#include "llvm/CodeGen/BasicBlockPathCloning.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/BasicBlockSectionUtils.h"
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
+#include "llvm/CodeGen/MachineBlockHashInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/InitializePasses.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/UniqueBBID.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Target/TargetMachine.h"
 
 using namespace llvm;
+
+#define DEBUG_TYPE "bb-path-cloning"
 
 namespace {
 
@@ -170,8 +177,9 @@ bool ApplyCloning(MachineFunction &MF,
   for (const auto &ClonePath : ClonePaths) {
     if (!IsValidCloning(MF, BBIDToBlock, ClonePath)) {
       // We still need to increment the number of clones so we can map
-      // to the cluster info correctly.
-      for (unsigned BBID : ClonePath)
+      // to the cluster info correctly. Skip ClonePath[0], which is the
+      // predecessor block and is never cloned.
+      for (unsigned BBID : llvm::drop_begin(ClonePath))
         ++NClonesForBBID[BBID];
       continue;
     }
@@ -208,16 +216,15 @@ bool ApplyCloning(MachineFunction &MF,
   return AnyPathsCloned;
 }
 
-class BasicBlockPathCloning : public MachineFunctionPass {
+class BasicBlockPathCloningLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  BasicBlockSectionsProfileReaderWrapperPass *BBSectionsProfileReader = nullptr;
-
-  BasicBlockPathCloning() : MachineFunctionPass(ID) {}
+  BasicBlockPathCloningLegacy() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override { return "Basic Block Path Cloning"; }
 
+protected:
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
   /// Identify basic blocks that need separate sections and prepare to emit them
@@ -227,34 +234,64 @@ public:
 
 } // namespace
 
-char BasicBlockPathCloning::ID = 0;
+char BasicBlockPathCloningLegacy::ID = 0;
 INITIALIZE_PASS_BEGIN(
-    BasicBlockPathCloning, "bb-path-cloning",
+    BasicBlockPathCloningLegacy, DEBUG_TYPE,
     "Applies path clonings for the -basic-block-sections=list option", false,
     false)
 INITIALIZE_PASS_DEPENDENCY(BasicBlockSectionsProfileReaderWrapperPass)
 INITIALIZE_PASS_END(
-    BasicBlockPathCloning, "bb-path-cloning",
+    BasicBlockPathCloningLegacy, DEBUG_TYPE,
     "Applies path clonings for the -basic-block-sections=list option", false,
     false)
 
-bool BasicBlockPathCloning::runOnMachineFunction(MachineFunction &MF) {
+static bool runBasicBlockPathCloning(
+    MachineFunction &MF,
+    function_ref<const BasicBlockSectionsProfileReader &()> GetProfileReader) {
   assert(MF.getTarget().getBBSectionsType() == BasicBlockSection::List &&
          "BB Sections list not enabled!");
   if (hasInstrProfHashMismatch(MF))
     return false;
 
-  return ApplyCloning(MF,
-                      getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>()
-                          .getClonePathsForFunction(MF.getName()));
+  const BasicBlockSectionsProfileReader &ProfileReader = GetProfileReader();
+  return ApplyCloning(MF, ProfileReader.getClonePathsForFunction(MF.getName()));
 }
 
-void BasicBlockPathCloning::getAnalysisUsage(AnalysisUsage &AU) const {
-  AU.setPreservesAll();
+bool BasicBlockPathCloningLegacy::runOnMachineFunction(MachineFunction &MF) {
+  auto GetProfileReader = [this]() -> const BasicBlockSectionsProfileReader & {
+    return getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>().getBBSPR();
+  };
+  return runBasicBlockPathCloning(MF, GetProfileReader);
+}
+
+void BasicBlockPathCloningLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addRequired<BasicBlockSectionsProfileReaderWrapperPass>();
+  AU.addPreserved<MachineBlockHashInfo>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-MachineFunctionPass *llvm::createBasicBlockPathCloningPass() {
-  return new BasicBlockPathCloning();
+MachineFunctionPass *llvm::createBasicBlockPathCloningLegacyPass() {
+  return new BasicBlockPathCloningLegacy();
+}
+
+PreservedAnalyses
+BasicBlockPathCloningPass::run(MachineFunction &MF,
+                               MachineFunctionAnalysisManager &MFAM) {
+  auto GetProfileReader = [&MF,
+                           &MFAM]() -> const BasicBlockSectionsProfileReader & {
+    ModuleAnalysisManagerMachineFunctionProxy::Result &MAMProxy =
+        MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF);
+    const BasicBlockSectionsProfileReader *BBSPR =
+        MAMProxy.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
+            *MF.getFunction().getParent());
+    if (!BBSPR)
+      reportFatalUsageError(
+          "BasicBlockSectionsProfileReaderAnalysis must be available");
+    return *BBSPR;
+  };
+  if (!runBasicBlockPathCloning(MF, GetProfileReader))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserve<MachineBlockHashInfoAnalysis>();
+  return PA;
 }

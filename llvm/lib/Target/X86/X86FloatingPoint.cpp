@@ -31,6 +31,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/EdgeBundles.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -1879,6 +1880,7 @@ bool X86FPStackifierLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86FPStackifierPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   FPS Impl;
   if (!Impl.shouldRun(MF))
     return PreservedAnalyses::all();

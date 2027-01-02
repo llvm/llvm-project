@@ -6,9 +6,11 @@ declare nofpclass(norm inf nan zero nsub) float @returns_psub()
 declare nofpclass(norm inf nan zero psub) float @returns_nsub()
 declare nofpclass(norm inf nan zero) float @returns_sub()
 declare nofpclass(norm inf nan zero) <2 x float> @returns_sub_vec()
+declare nofpclass(nan inf sub norm) float @returns_zero()
 declare nofpclass(norm inf nan) float @returns_sub_zero()
 declare nofpclass(qnan) float @returns_maybe_snan()
 declare nofpclass(qnan zero norm sub inf) float @returns_snan()
+declare nofpclass(qnan zero norm sub inf) ppc_fp128 @returns_snan_ppcf128()
 declare nofpclass(inf nan zero) float @returns_sub_norm()
 declare nofpclass(nnorm inf nan zero nsub) float @returns_psub_pnorm()
 declare nofpclass(pnorm inf nan zero psub) float @returns_nsub_nnorm()
@@ -256,9 +258,19 @@ define nofpclass(qnan) float @ret_nofpclass_anan__canonicalize_ieee(float %unkno
 }
 
 ; Ignore fp80, leave canonicalize.
-define nofpclass(nan) x86_fp80 @ret_nofpclass_zero_sub_canonicalize_fp80_daz(x86_fp80 %unknown) {
-; CHECK-LABEL: define nofpclass(nan) x86_fp80 @ret_nofpclass_zero_sub_canonicalize_fp80_daz(
+define nofpclass(nan) x86_fp80 @ret_nofpclass_zero_sub__canonicalize_f80(x86_fp80 %unknown) {
+; CHECK-LABEL: define nofpclass(nan) x86_fp80 @ret_nofpclass_zero_sub__canonicalize_f80(
 ; CHECK-SAME: x86_fp80 [[UNKNOWN:%.*]]) {
+; CHECK-NEXT:    [[CANON:%.*]] = call x86_fp80 @llvm.canonicalize.f80(x86_fp80 [[UNKNOWN]])
+; CHECK-NEXT:    ret x86_fp80 [[CANON]]
+;
+  %canon = call x86_fp80 @llvm.canonicalize.f80(x86_fp80 %unknown)
+  ret x86_fp80 %canon
+}
+
+define nofpclass(nan) x86_fp80 @ret_nofpclass_zero_sub__canonicalize_f80__ftz_daz(x86_fp80 %unknown) #0 {
+; CHECK-LABEL: define nofpclass(nan) x86_fp80 @ret_nofpclass_zero_sub__canonicalize_f80__ftz_daz(
+; CHECK-SAME: x86_fp80 [[UNKNOWN:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[CANON:%.*]] = call x86_fp80 @llvm.canonicalize.f80(x86_fp80 [[UNKNOWN]])
 ; CHECK-NEXT:    ret x86_fp80 [[CANON]]
 ;
@@ -318,6 +330,20 @@ define nofpclass(nan) float @ret_nofpclass_nan__canonicalize_select_unknown_or_s
   %select = select i1 %cond, float %x, float %snan
   %canon = call float @llvm.canonicalize.f32(float %select)
   ret float %canon
+}
+
+define nofpclass(nan) ppc_fp128 @ret_nofpclass_nan__canonicalize_ppcf128_select_unknown_or_snan(ppc_fp128 %x, i1 %cond) {
+; CHECK-LABEL: define nofpclass(nan) ppc_fp128 @ret_nofpclass_nan__canonicalize_ppcf128_select_unknown_or_snan(
+; CHECK-SAME: ppc_fp128 [[X:%.*]], i1 [[COND:%.*]]) {
+; CHECK-NEXT:    [[SNAN:%.*]] = call ppc_fp128 @returns_snan_ppcf128()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], ppc_fp128 [[X]], ppc_fp128 [[SNAN]]
+; CHECK-NEXT:    [[CANON:%.*]] = call ppc_fp128 @llvm.canonicalize.ppcf128(ppc_fp128 [[SELECT]])
+; CHECK-NEXT:    ret ppc_fp128 [[CANON]]
+;
+  %snan = call ppc_fp128 @returns_snan_ppcf128()
+  %select = select i1 %cond, ppc_fp128 %x, ppc_fp128 %snan
+  %canon = call ppc_fp128 @llvm.canonicalize.ppcf128(ppc_fp128 %select)
+  ret ppc_fp128 %canon
 }
 
 define nofpclass(zero) float @ret_nofpclass_zero_nnan_flag__canonicalize_select_unknown_or_snan(float %x, i1 %cond) {
@@ -600,6 +626,1279 @@ define nofpclass(snan) float @qnan_result_demands_snan_src(i1 %cond, float %unkn
   ret float %result
 }
 
+; Flushing a denormal result is guaranteed for canonicalize, so the result
+; mode flushes with the sign preserved.
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ieee_ieee(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #3 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ieee_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR3:[0-9]+]] {
+; CHECK-NEXT:    ret float [[ARG1]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__dynamic_dynamic(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #1 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__dynamic_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ieee_dynamic(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #4 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ieee_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR4:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ieee_daz(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #5 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ieee_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR5:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ieee_dapz(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #6 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ieee_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR6:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__dynamic_ieee(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #7 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__dynamic_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR7:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftz_ieee(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #8 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR8:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftpz_ieee(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #9 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftpz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR9:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftz_daz(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #0 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftz_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftpz_dapz(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #2 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftpz_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftz_dynamic(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #10 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__ftz_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR10:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__dynamic_daz(i1 %cond, float nofpclass(nan inf zero nsub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #11 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__psub__inf_pzero__dynamic_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero nsub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR11:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ieee_ieee(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #3 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ieee_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    ret float [[ARG1]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__dynamic_dynamic(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #1 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__dynamic_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ieee_dynamic(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #4 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ieee_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ieee_daz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #5 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ieee_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    ret float [[ARG1]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ieee_dapz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #6 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ieee_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR6]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__dynamic_ieee(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #7 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__dynamic_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR7]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftz_ieee(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #8 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR8]] {
+; CHECK-NEXT:    ret float [[ARG1]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftpz_ieee(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #9 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftpz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR9]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftz_daz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #0 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftz_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    ret float [[ARG1]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftpz_dapz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #2 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftpz_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftz_dynamic(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #10 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__ftz_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR10]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__dynamic_daz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan nzero sub norm) %arg1) #11 {
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret__inf_pzero__canonicalize__select__nsub__inf_pzero__dynamic_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan nzero sub norm) [[ARG1:%.*]]) #[[ATTR11]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ieee_ieee(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #3 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ieee_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    ret float [[ARG1]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__dynamic_dynamic(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #1 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__dynamic_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ieee_dynamic(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #4 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ieee_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ieee_daz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #5 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ieee_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ieee_dapz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #6 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ieee_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR6]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__dynamic_ieee(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #7 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__dynamic_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR7]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftz_ieee(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #8 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR8]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftpz_ieee(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #9 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftpz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR9]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftz_daz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #0 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftz_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftpz_dapz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #2 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftpz_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftz_dynamic(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #10 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__ftz_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR10]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__dynamic_daz(i1 %cond, float nofpclass(nan inf zero psub norm) %arg0, float nofpclass(nan pzero sub norm) %arg1) #11 {
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret__inf_nzero__canonicalize__select__nsub__inf_nzero__dynamic_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(nan inf zero psub norm) [[ARG0:%.*]], float nofpclass(nan pzero sub norm) [[ARG1:%.*]]) #[[ATTR11]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[ARG0]], float [[ARG1]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float %arg0, float %arg1
+  %result = call float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ieee_ieee(float nofpclass(nan inf zero norm) %arg) #3 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ieee_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    ret float [[ARG]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__dynamic_dynamic(float nofpclass(nan inf zero norm) %arg) #1 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__dynamic_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ieee_dynamic(float nofpclass(nan inf zero norm) %arg) #4 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ieee_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ieee_daz(float nofpclass(nan inf zero norm) %arg) #5 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ieee_daz(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ieee_dapz(float nofpclass(nan inf zero norm) %arg) #6 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ieee_dapz(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR6]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__dynamic_ieee(float nofpclass(nan inf zero norm) %arg) #7 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__dynamic_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR7]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftz_ieee(float nofpclass(nan inf zero norm) %arg) #8 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftz_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR8]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftpz_ieee(float nofpclass(nan inf zero norm) %arg) #9 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftpz_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR9]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftz_daz(float nofpclass(nan inf zero norm) %arg) #0 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftz_daz(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftpz_dapz(float nofpclass(nan inf zero norm) %arg) #2 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftpz_dapz(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftz_dynamic(float nofpclass(nan inf zero norm) %arg) #10 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__ftz_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR10]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize__sub__dynamic_daz(float nofpclass(nan inf zero norm) %arg) #11 {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize__sub__dynamic_daz(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[ARG:%.*]]) #[[ATTR11]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_ieee(float nofpclass(nan inf zero nsub norm) %arg) #3 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    ret float [[ARG]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__dynamic_dynamic(float nofpclass(nan inf zero nsub norm) %arg) #1 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__dynamic_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_dynamic(float nofpclass(nan inf zero nsub norm) %arg) #4 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_daz(float nofpclass(nan inf zero nsub norm) %arg) #5 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_daz(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    ret float -0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_dapz(float nofpclass(nan inf zero nsub norm) %arg) #6 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ieee_dapz(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR6]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__dynamic_ieee(float nofpclass(nan inf zero nsub norm) %arg) #7 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__dynamic_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR7]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_ieee(float nofpclass(nan inf zero nsub norm) %arg) #8 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR8]] {
+; CHECK-NEXT:    ret float -0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftpz_ieee(float nofpclass(nan inf zero nsub norm) %arg) #9 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftpz_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR9]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_daz(float nofpclass(nan inf zero nsub norm) %arg) #0 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_daz(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftpz_dapz(float nofpclass(nan inf zero nsub norm) %arg) #2 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftpz_dapz(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_dynamic(float nofpclass(nan inf zero nsub norm) %arg) #10 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__ftz_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR10]] {
+; CHECK-NEXT:    ret float -0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__dynamic_daz(float nofpclass(nan inf zero nsub norm) %arg) #11 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__psub__dynamic_daz(
+; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR11]] {
+; CHECK-NEXT:    ret float -0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ieee_ieee(float nofpclass(nan inf zero psub norm) %arg) #3 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ieee_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    ret float [[ARG]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__dynamic_dynamic(float nofpclass(nan inf zero psub norm) %arg) #1 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__dynamic_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ieee_dynamic(float nofpclass(nan inf zero psub norm) %arg) #4 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ieee_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ieee_daz(float nofpclass(nan inf zero psub norm) %arg) #5 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ieee_daz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    ret float -0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ieee_dapz(float nofpclass(nan inf zero psub norm) %arg) #6 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ieee_dapz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR6]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__dynamic_ieee(float nofpclass(nan inf zero psub norm) %arg) #7 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__dynamic_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR7]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftz_ieee(float nofpclass(nan inf zero psub norm) %arg) #8 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftz_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR8]] {
+; CHECK-NEXT:    ret float -0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftpz_ieee(float nofpclass(nan inf zero psub norm) %arg) #9 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftpz_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR9]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftz_daz(float nofpclass(nan inf zero psub norm) %arg) #0 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftz_daz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    ret float -0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftpz_dapz(float nofpclass(nan inf zero psub norm) %arg) #2 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftpz_dapz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftz_dynamic(float nofpclass(nan inf zero psub norm) %arg) #10 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__ftz_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR10]] {
+; CHECK-NEXT:    ret float -0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__dynamic_daz(float nofpclass(nan inf zero psub norm) %arg) #11 {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize__nsub__dynamic_daz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR11]] {
+; CHECK-NEXT:    ret float -0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_ieee(float nofpclass(nan inf zero psub norm) %arg) #3 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    ret float [[ARG]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__dynamic_dynamic(float nofpclass(nan inf zero psub norm) %arg) #1 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__dynamic_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_dynamic(float nofpclass(nan inf zero psub norm) %arg) #4 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_daz(float nofpclass(nan inf zero psub norm) %arg) #5 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_daz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_dapz(float nofpclass(nan inf zero psub norm) %arg) #6 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ieee_dapz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR6]] {
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__dynamic_ieee(float nofpclass(nan inf zero psub norm) %arg) #7 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__dynamic_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR7]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf float @llvm.canonicalize.f32(float [[ARG]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftz_ieee(float nofpclass(nan inf zero psub norm) %arg) #8 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftz_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR8]] {
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftpz_ieee(float nofpclass(nan inf zero psub norm) %arg) #9 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftpz_ieee(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR9]] {
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftz_daz(float nofpclass(nan inf zero psub norm) %arg) #0 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftz_daz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    ret float poison
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftpz_dapz(float nofpclass(nan inf zero psub norm) %arg) #2 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftpz_dapz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftz_dynamic(float nofpclass(nan inf zero psub norm) %arg) #10 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__ftz_dynamic(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR10]] {
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__dynamic_daz(float nofpclass(nan inf zero psub norm) %arg) #11 {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize__nsub__dynamic_daz(
+; CHECK-SAME: float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR11]] {
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %result = call float @llvm.canonicalize.f32(float %arg)
+  ret float %result
+}
+
+;-------------------------------------------------------------------------------
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize_nsz__demand_pzero(i1 %cond, float nofpclass(zero) %no.zero) {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize_nsz__demand_pzero(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(zero) [[NO_ZERO:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = call nsz float @llvm.canonicalize.f32(float [[NO_ZERO]])
+; CHECK-NEXT:    ret float [[TMP1]]
+;
+  %select = select i1 %cond, float +0.0, float %no.zero
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize_nsz__demand_nzero(i1 %cond, float nofpclass(zero) %no.zero) {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize_nsz__demand_nzero(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(zero) [[NO_ZERO:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = call nsz float @llvm.canonicalize.f32(float [[NO_ZERO]])
+; CHECK-NEXT:    ret float [[TMP1]]
+;
+  %select = select i1 %cond, float -0.0, float %no.zero
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(pzero) float @ret__no_pzero__canonicalize_nsz__demand_nzero(i1 %cond, float nofpclass(zero) %no.zero) {
+; CHECK-LABEL: define nofpclass(pzero) float @ret__no_pzero__canonicalize_nsz__demand_nzero(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(zero) [[NO_ZERO:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = call nsz float @llvm.canonicalize.f32(float [[NO_ZERO]])
+; CHECK-NEXT:    [[RESULT:%.*]] = select i1 [[COND]], float -0.000000e+00, float [[TMP1]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float -0.0, float %no.zero
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nzero) float @ret__no_nzero__canonicalize_nsz__demand_pzero(i1 %cond, float nofpclass(zero) %no.zero) {
+; CHECK-LABEL: define nofpclass(nzero) float @ret__no_nzero__canonicalize_nsz__demand_pzero(
+; CHECK-SAME: i1 [[COND:%.*]], float nofpclass(zero) [[NO_ZERO:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = call nsz float @llvm.canonicalize.f32(float [[NO_ZERO]])
+; CHECK-NEXT:    [[RESULT:%.*]] = select i1 [[COND]], float 0.000000e+00, float [[TMP1]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %select = select i1 %cond, float +0.0, float %no.zero
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(zero) float @ret__no_zero__canonicalize_nsz__no_demand_zero__dynamic_dynamic(i1 %cond, float %unknown) {
+; CHECK-LABEL: define nofpclass(zero) float @ret__no_zero__canonicalize_nsz__no_demand_zero__dynamic_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) {
+; CHECK-NEXT:    [[ZERO:%.*]] = call float @returns_zero()
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.canonicalize.f32(float [[UNKNOWN]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %zero = call float @returns_zero()
+  %select = select i1 %cond, float %zero, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(zero sub) float @ret__no_zero_sub__canonicalize_nsz__no_demand_zero_sub__dynamic_dynamic(i1 %cond, float %unknown) {
+; CHECK-LABEL: define nofpclass(zero sub) float @ret__no_zero_sub__canonicalize_nsz__no_demand_zero_sub__dynamic_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) {
+; CHECK-NEXT:    [[ZERO_SUB:%.*]] = call float @returns_sub_zero()
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.canonicalize.f32(float [[UNKNOWN]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %zero.sub = call float @returns_sub_zero()
+  %select = select i1 %cond, float %zero.sub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(sub) float @ret__no_sub__canonicalize_nsz__no_demand_sub__ieee_ieee(i1 %cond, float %unknown) #3 {
+; CHECK-LABEL: define nofpclass(sub) float @ret__no_sub__canonicalize_nsz__no_demand_sub__ieee_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[SUB:%.*]] = call float @returns_sub()
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.canonicalize.f32(float [[UNKNOWN]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %sub = call float @returns_sub()
+  %select = select i1 %cond, float %sub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__dynamic_dynamic(i1 %cond, float %unknown) #1 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__dynamic_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftz_daz(i1 %cond, float %unknown) #0 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftz_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftpz_dapz(i1 %cond, float %unknown) #2 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftpz_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ieee_dynamic(i1 %cond, float %unknown) #4 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ieee_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ieee_daz(i1 %cond, float %unknown) #5 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ieee_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ieee_dapz(i1 %cond, float %unknown) #6 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ieee_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR6]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__dynamic_ieee(i1 %cond, float %unknown) #7 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__dynamic_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR7]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftz_ieee(i1 %cond, float %unknown) #8 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR8]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftpz_ieee(i1 %cond, float %unknown) #9 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftpz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR9]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__dynamic_daz(i1 %cond, float %unknown) #11 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__dynamic_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR11]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftz_dynamic(i1 %cond, float %unknown) #10 {
+; CHECK-LABEL: define nofpclass(nan pzero sub) float @ret__no_nan_pzero_sub__canonicalize_nsz__demand_psub__ftz_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR10]] {
+; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %psub = call float @returns_psub()
+  %select = select i1 %cond, float %psub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__dynamic_dynamic(i1 %cond, float %unknown) #1 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__dynamic_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftz_daz(i1 %cond, float %unknown) #0 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftz_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftpz_dapz(i1 %cond, float %unknown) #2 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftpz_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ieee_dynamic(i1 %cond, float %unknown) #4 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ieee_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ieee_daz(i1 %cond, float %unknown) #5 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ieee_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ieee_dapz(i1 %cond, float %unknown) #6 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ieee_dapz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR6]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__dynamic_ieee(i1 %cond, float %unknown) #7 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__dynamic_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR7]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftz_ieee(i1 %cond, float %unknown) #8 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR8]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftpz_ieee(i1 %cond, float %unknown) #9 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftpz_ieee(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR9]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__dynamic_daz(i1 %cond, float %unknown) #11 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__dynamic_daz(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR11]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftz_dynamic(i1 %cond, float %unknown) #10 {
+; CHECK-LABEL: define nofpclass(nan nzero sub) float @ret__no_nan_nzero_sub__canonicalize_nsz__demand_nsub__ftz_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) #[[ATTR10]] {
+; CHECK-NEXT:    [[NSUB:%.*]] = call float @returns_nsub()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NSUB]], float [[UNKNOWN]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan nsz float @llvm.canonicalize.f32(float [[SELECT]])
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %nsub = call float @returns_nsub()
+  %select = select i1 %cond, float %nsub, float %unknown
+  %result = call nsz float @llvm.canonicalize.f32(float %select)
+  ret float %result
+}
+
+;-------------------------------------------------------------------------------
+
 attributes #0 = { denormal_fpenv(preservesign) }
 attributes #1 = { denormal_fpenv(dynamic) }
-attributes #2 = { denormal_fpenv(positivezero|positivezero) }
+attributes #2 = { denormal_fpenv(positivezero) }
+attributes #3 = { denormal_fpenv(ieee) }
+attributes #4 = { denormal_fpenv(ieee|dynamic) }
+attributes #5 = { denormal_fpenv(ieee|preservesign) }
+attributes #6 = { denormal_fpenv(ieee|positivezero) }
+attributes #7 = { denormal_fpenv(dynamic|ieee) }
+attributes #8 = { denormal_fpenv(preservesign|ieee) }
+attributes #9 = { denormal_fpenv(positivezero|ieee) }
+attributes #10 = { denormal_fpenv(preservesign|dynamic) }
+attributes #11 = { denormal_fpenv(dynamic|preservesign) }

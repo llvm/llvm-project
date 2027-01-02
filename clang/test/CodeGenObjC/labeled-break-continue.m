@@ -18,7 +18,7 @@ int g(id x);
 // CHECK:   %iszero = icmp eq i64 %call, 0
 // CHECK:   br i1 %iszero, label %forcoll.empty, label %forcoll.loopinit
 // CHECK: forcoll.loopinit:
-// CHECK:   %mutationsptr.ptr = getelementptr inbounds nuw %struct.__objcFastEnumerationState, ptr %state.ptr, i32 0, i32 2
+// CHECK:   %mutationsptr.ptr = getelementptr inbounds nuw i8, ptr %state.ptr, i64 16
 // CHECK:   %mutationsptr = load ptr, ptr %mutationsptr.ptr, align 8
 // CHECK:   %forcoll.initial-mutations = load i64, ptr %mutationsptr, align 8
 // CHECK:   br label %forcoll.loopbody
@@ -33,9 +33,9 @@ int g(id x);
 // CHECK:   call void @objc_enumerationMutation(ptr {{.*}} %0)
 // CHECK:   br label %forcoll.notmutated
 // CHECK: forcoll.notmutated:
-// CHECK:   %stateitems.ptr = getelementptr inbounds nuw %struct.__objcFastEnumerationState, ptr %state.ptr, i32 0, i32 1
+// CHECK:   %stateitems.ptr = getelementptr inbounds nuw i8, ptr %state.ptr, i64 8
 // CHECK:   %stateitems = load ptr, ptr %stateitems.ptr, align 8
-// CHECK:   %currentitem.ptr = getelementptr inbounds ptr, ptr %stateitems, i64 %forcoll.index
+// CHECK:   %currentitem.ptr = getelementptr inbounds [8 x i8], ptr %stateitems, i64 %forcoll.index
 // CHECK:   %3 = load ptr, ptr %currentitem.ptr, align 8
 // CHECK:   store ptr %3, ptr %x1, align 8
 // CHECK:   %4 = load ptr, ptr %x1, align 8
@@ -98,7 +98,7 @@ void f1(id y) {
 // CHECK:   %iszero = icmp eq i64 %call1, 0
 // CHECK:   br i1 %iszero, label %forcoll.empty, label %forcoll.loopinit
 // CHECK: forcoll.loopinit:
-// CHECK:   %mutationsptr.ptr = getelementptr inbounds nuw %struct.__objcFastEnumerationState, ptr %state.ptr, i32 0, i32 2
+// CHECK:   %mutationsptr.ptr = getelementptr inbounds nuw i8, ptr %state.ptr, i64 16
 // CHECK:   %mutationsptr = load ptr, ptr %mutationsptr.ptr, align 8
 // CHECK:   %forcoll.initial-mutations = load i64, ptr %mutationsptr, align 8
 // CHECK:   br label %forcoll.loopbody
@@ -113,9 +113,9 @@ void f1(id y) {
 // CHECK:   call void @objc_enumerationMutation(ptr {{.*}} %1)
 // CHECK:   br label %forcoll.notmutated
 // CHECK: forcoll.notmutated:
-// CHECK:   %stateitems.ptr = getelementptr inbounds nuw %struct.__objcFastEnumerationState, ptr %state.ptr, i32 0, i32 1
+// CHECK:   %stateitems.ptr = getelementptr inbounds nuw i8, ptr %state.ptr, i64 8
 // CHECK:   %stateitems = load ptr, ptr %stateitems.ptr, align 8
-// CHECK:   %currentitem.ptr = getelementptr inbounds ptr, ptr %stateitems, i64 %forcoll.index
+// CHECK:   %currentitem.ptr = getelementptr inbounds [8 x i8], ptr %stateitems, i64 %forcoll.index
 // CHECK:   %4 = load ptr, ptr %currentitem.ptr, align 8
 // CHECK:   store ptr %4, ptr %x, align 8
 // CHECK:   %5 = load ptr, ptr %x, align 8

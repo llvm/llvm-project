@@ -26,6 +26,7 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Target/CGPassBuilderOption.h"
 #include "llvm/Target/TargetMachine.h"
+#include "llvm/Transforms/Scalar/LoopPassManager.h"
 #include <cassert>
 #include <utility>
 
@@ -37,13 +38,6 @@ namespace llvm {
   struct PASS_NAME : public OptionalPassInfoMixin<PASS_NAME> {                 \
     template <typename... Ts> PASS_NAME(Ts &&...) {}                           \
     PreservedAnalyses run(Function &, FunctionAnalysisManager &) {             \
-      return PreservedAnalyses::all();                                         \
-    }                                                                          \
-  };
-#define DUMMY_MACHINE_MODULE_PASS(NAME, PASS_NAME)                             \
-  struct PASS_NAME : public OptionalPassInfoMixin<PASS_NAME> {                 \
-    template <typename... Ts> PASS_NAME(Ts &&...) {}                           \
-    PreservedAnalyses run(Module &, ModuleAnalysisManager &) {                 \
       return PreservedAnalyses::all();                                         \
     }                                                                          \
   };
@@ -114,6 +108,12 @@ protected:
       std::declval<MachineFunctionAnalysisManager &>()));
 
   template <typename PassT>
+  using is_loop_pass_t = decltype(std::declval<PassT &>().run(
+      std::declval<Loop &>(), std::declval<LoopAnalysisManager &>(),
+      std::declval<LoopStandardAnalysisResults &>(),
+      std::declval<LPMUpdater &>()));
+
+  template <typename PassT>
   void addFunctionPass(PassT &&Pass, PassManagerWrapper &PMW,
                        bool Force = false, StringRef Name = PassT::name()) {
     static_assert(is_detected<is_function_pass_t, PassT>::value &&
@@ -127,7 +127,7 @@ protected:
   void addModulePass(PassT &&Pass, PassManagerWrapper &PMW, bool Force = false,
                      StringRef Name = PassT::name()) {
     static_assert(is_detected<is_module_pass_t, PassT>::value &&
-                  "Only module passes are suported.");
+                  "Only module passes are supported.");
     assert(PMW.FPM.isEmpty() && PMW.MFPM.isEmpty() &&
            "You cannot insert a module pass without first flushing the current "
            "function pipelines to the module pipeline.");
@@ -148,6 +148,16 @@ protected:
     PMW.MFPM.addPass(std::forward<PassT>(Pass));
     for (auto &C : AfterCallbacks)
       C(Name, PMW.MFPM);
+  }
+
+  template <typename PassT>
+  void addLoopPass(PassT &&Pass, LoopPassManager &LPM, bool Force = false,
+                   StringRef Name = PassT::name()) {
+    static_assert(is_detected<is_loop_pass_t, PassT>::value &&
+                  "Only loop passes are supported.");
+    if (!Force && !runBeforeAdding(Name))
+      return;
+    LPM.addPass(std::forward<PassT>(Pass));
   }
 
   void flushFPMsToMPM(PassManagerWrapper &PMW,
@@ -172,6 +182,8 @@ protected:
   TargetMachine &TM;
   CGPassBuilderOption Opt;
   PassInstrumentationCallbacks *PIC;
+  /// Whether no -stop-before/-stop-after option ends the pipeline early.
+  bool CompletesPipeline = true;
 
   CodeGenOptLevel getOptLevel() const { return TM.getOptLevel(); }
 
@@ -207,6 +219,10 @@ protected:
   /// This method may be implemented by targets that want to run passes
   /// immediately before register allocation.
   virtual void addPreRegAlloc(PassManagerWrapper &PMW) {}
+
+  /// Return true if the MachinePipeliner should run before addPreRegAlloc by
+  /// default. -enable-pipeliner overrides this.
+  virtual bool isMachinePipelinerEnabled() const { return false; }
 
   /// addPreRewrite - Add passes to the optimized register allocation pipeline
   /// after register allocation is complete, but before virtual registers are
@@ -299,7 +315,7 @@ protected:
   virtual Error addMachinePasses(PassManagerWrapper &PMW);
 
   /// Add passes to lower exception handling for the code generator.
-  void addPassesToHandleExceptions(PassManagerWrapper &PMW);
+  virtual void addPassesToHandleExceptions(PassManagerWrapper &PMW);
 
   /// Add common target configurable passes that perform LLVM IR to IR
   /// transforms following machine independent optimization.
@@ -365,11 +381,9 @@ protected:
   void addRegAllocPass(PassManagerWrapper &PMW, bool Optimized);
 
   /// Add core register allocator passes which do the actual register assignment
-  /// and rewriting. addRegAssignAndRewriteOptimized should return true if any
-  /// passes were added.
+  /// and rewriting.
   virtual Error addRegAssignAndRewriteFast(PassManagerWrapper &PMW);
-  virtual Expected<bool>
-  addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW);
+  virtual Error addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW);
 
   /// Allow the target to disable a specific pass by default.
   /// Backend can declare unwanted passes in constructor.
@@ -390,6 +404,16 @@ protected:
           }
         });
   }
+
+  virtual Error buildPipelineImpl(PassManagerWrapper &PMW,
+                                  ModuleAnalysisManager &MAM,
+                                  raw_pwrite_stream &Out,
+                                  raw_pwrite_stream *DwoOut,
+                                  CodeGenFileType FileType, MCContext &Ctx);
+
+  Error registerAsmPrinter(ModuleAnalysisManager &MAM, raw_pwrite_stream &Out,
+                           raw_pwrite_stream *DwoOut, CodeGenFileType FileType,
+                           MCContext &Ctx);
 
 private:
   bool runBeforeAdding(StringRef Name) {

@@ -1,9 +1,14 @@
-//===--- Definitions of common thread items ---------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Platform-independent definitions of common thread items.
+///
 //===----------------------------------------------------------------------===//
 
 #include "src/__support/threads/thread.h"
@@ -86,6 +91,8 @@ public:
   }
 
   bool is_valid_key(unsigned int key) {
+    if (key >= TSS_KEY_COUNT)
+      return false;
     cpp::lock_guard lock(mtx);
     return units[key].active;
   }
@@ -139,17 +146,9 @@ public:
 
 static LIBC_THREAD_LOCAL ThreadAtExitCallbackMgr atexit_callback_mgr;
 
-// The function __cxa_thread_atexit is provided by C++ runtimes like libcxxabi.
-// It is used by thread local object runtime to register destructor calls. To
-// actually register destructor call with the threading library, it calls
-// __cxa_thread_atexit_impl, which is to be provided by the threading library.
-// The semantics are very similar to the __cxa_atexit function except for the
-// fact that the registered callback is thread specific.
-extern "C" int __cxa_thread_atexit_impl(AtExitCallback *callback, void *obj,
-                                        void *) {
+int add_thread_atexit_callback(AtExitCallback *callback, void *obj) {
   return atexit_callback_mgr.add_callback(callback, obj);
 }
-
 namespace internal {
 
 void call_atexit_callbacks() {

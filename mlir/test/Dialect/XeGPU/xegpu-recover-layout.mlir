@@ -140,3 +140,18 @@ gpu.func @if_basic(
   gpu.return
 }
 }
+
+// -----
+// vector.extract keeps a slice result layout as a slice of the expanded parent.
+gpu.module @test_extract {
+// CHECK-LABEL: gpu.func @extract_slice_layout
+// CHECK: vector.extract
+// CHECK-SAME: layout_operand_0 = #xegpu.slice<#xegpu.layout<sg_layout = [1, 4, 2, 1], sg_data = [1, 8, 1, 64]>, dims = [2]>
+gpu.func @extract_slice_layout(%arg0: memref<32x64xf32>) {
+  %src = "test.some_op"() : () -> vector<2x32x64xf32>
+  %e = vector.extract %src[1] : vector<32x64xf32> from vector<2x32x64xf32>
+  %t = xegpu.create_nd_tdesc %arg0 : memref<32x64xf32> -> !xegpu.tensor_desc<32x64xf32>
+  xegpu.store_nd %e, %t[0, 0] <{layout = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2, 1], sg_data = [8, 1, 64]>, dims = [1]>}> : vector<32x64xf32>, !xegpu.tensor_desc<32x64xf32>
+  gpu.return
+}
+}

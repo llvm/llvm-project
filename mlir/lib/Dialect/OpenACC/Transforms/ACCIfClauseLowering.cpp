@@ -54,6 +54,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 
 #include "mlir/Dialect/Func/IR/FuncOps.h"
@@ -69,12 +70,8 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCIFCLAUSELOWERING
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-if-clause-lowering"
 
@@ -82,10 +79,15 @@ using namespace mlir;
 using namespace mlir::acc;
 
 namespace {
-
 class ACCIfClauseLowering
     : public acc::impl::ACCIfClauseLoweringBase<ACCIfClauseLowering> {
   using ACCIfClauseLoweringBase<ACCIfClauseLowering>::ACCIfClauseLoweringBase;
+
+  void getDependentDialects(DialectRegistry &registry) const override {
+    ACCIfClauseLoweringBase<ACCIfClauseLowering>::getDependentDialects(
+        registry);
+    acc::registerAllExtensions(registry);
+  }
 
 private:
   OpenACCSupport *accSupport = nullptr;
@@ -325,5 +327,4 @@ void ACCIfClauseLowering::runOnOperation() {
     }
   } while (erased);
 }
-
 } // namespace

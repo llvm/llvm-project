@@ -100,22 +100,21 @@ TEST(PointerTypeAnalysis, DiscoverLoad) {
 }
 
 TEST(PointerTypeAnalysis, DiscoverGEP) {
-  StringRef Assembly = R"(
-    define ptr @test(ptr %p) {
-      %p2 = getelementptr i64, ptr %p, i64 1
-      ret ptr %p2
-    }
-  )";
-
   LLVMContext Context;
-  SMDiagnostic Error;
-  auto M = parseAssemblyString(Assembly, Error, Context);
-  ASSERT_TRUE(M) << "Bad assembly?";
+  Module M("", Context);
+  Type *PtrTy = PointerType::getUnqual(Context);
+  Type *I64Ty = Type::getInt64Ty(Context);
+  FunctionType *FTy = FunctionType::get(PtrTy, {PtrTy}, false);
+  Function *F = Function::Create(FTy, Function::ExternalLinkage, "test", M);
+  BasicBlock *BB = BasicBlock::Create(Context, "", F);
+  auto *GEP = GetElementPtrInst::Create(I64Ty, F->getArg(0),
+                                        {ConstantInt::get(I64Ty, 1)}, "p2", BB);
+  ReturnInst::Create(Context, GEP, BB);
 
-  PointerTypeMap Map = PointerTypeAnalysis::run(*M);
+  PointerTypeMap Map = PointerTypeAnalysis::run(M);
   ASSERT_EQ(Map.size(), 3u);
 
-  Type *I64Ptr = TypedPointerType::get(Type::getInt64Ty(Context), 0);
+  Type *I64Ptr = TypedPointerType::get(I64Ty, 0);
   Type *FnTy = FunctionType::get(I64Ptr, {I64Ptr}, false);
 
   EXPECT_THAT(Map,
@@ -125,24 +124,32 @@ TEST(PointerTypeAnalysis, DiscoverGEP) {
 }
 
 TEST(PointerTypeAnalysis, DiscoverConstantExprGEP) {
-  StringRef Assembly = R"(
-    @g = internal global [10 x i32] zeroinitializer
-    define i32 @test() {
-      %i = load i32, ptr getelementptr ([10 x i32], ptr @g, i64 0, i64 1)
-      ret i32 %i
-    }
-  )";
-
   LLVMContext Context;
-  SMDiagnostic Error;
-  auto M = parseAssemblyString(Assembly, Error, Context);
-  ASSERT_TRUE(M) << "Bad assembly?";
-
-  PointerTypeMap Map = PointerTypeAnalysis::run(*M);
-  ASSERT_EQ(Map.size(), 3u);
+  Module M("M", Context);
   Type *I32Ty = Type::getInt32Ty(Context);
+  Type *I64Ty = Type::getInt64Ty(Context);
+  Type *ArrTy = ArrayType::get(I32Ty, 10);
+  auto *G = new GlobalVariable(M, ArrTy, /*isConstant=*/false,
+                               GlobalValue::InternalLinkage,
+                               ConstantAggregateZero::get(ArrTy), "g");
+  Function *F = Function::Create(FunctionType::get(I32Ty, {}, false),
+                                 Function::ExternalLinkage, "test", M);
+  BasicBlock *BB = BasicBlock::Create(Context, "", F);
+  // The analysis infers pointee types from GEP element types, so build a typed
+  // GEP rather than an i8 one via getPtrAdd().
+  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
+  Constant *GEP = ConstantExpr::getGetElementPtr(
+      ArrTy, G,
+      ArrayRef<Constant *>{ConstantInt::get(I64Ty, 0),
+                           ConstantInt::get(I64Ty, 1)});
+  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
+  auto *Load = new LoadInst(I32Ty, GEP, "i", BB);
+  ReturnInst::Create(Context, Load, BB);
+
+  PointerTypeMap Map = PointerTypeAnalysis::run(M);
+  ASSERT_EQ(Map.size(), 3u);
   Type *I32Ptr = TypedPointerType::get(I32Ty, 0);
-  Type *I32ArrPtr = TypedPointerType::get(ArrayType::get(I32Ty, 10), 0);
+  Type *I32ArrPtr = TypedPointerType::get(ArrTy, 0);
   Type *FnTy = FunctionType::get(I32Ty, {}, false);
 
   EXPECT_THAT(Map, Contains(Pair(IsA<GlobalVariable>(), I32ArrPtr)));

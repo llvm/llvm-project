@@ -79,6 +79,38 @@ exit:
   ret void
 }
 
+; The exit weight of the latch is zero, so there is no estimated trip count.
+define void @latch_exit_weight_zero(ptr %p, i32 %n) !prof !0 {
+; CHECK-LABEL: define void @latch_exit_weight_zero(
+; CHECK-SAME: ptr [[P:%.*]], i32 [[N:%.*]]) !prof [[PROF0]] {
+; CHECK:  [[ENTRY:.*:]]
+; CHECK:    br i1 [[MIN_ITERS_CHECK:%.*]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]], !prof [[PROF7:![0-9]+]]
+; CHECK:  [[VECTOR_PH]]:
+; CHECK:  [[VECTOR_BODY:.*]]:
+; CHECK:    br i1 [[TMP3:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; CHECK:  [[MIDDLE_BLOCK]]:
+; CHECK:    br i1 [[CMP_N:%.*]], label %[[EXIT:.*]], label %[[SCALAR_PH]], !prof [[PROF9:![0-9]+]]
+; CHECK:  [[SCALAR_PH]]:
+; CHECK:  [[LOOP:.*]]:
+; CHECK:    br i1 [[EC:%.*]], label %[[EXIT]], label %[[LOOP]], !prof [[PROF10:![0-9]+]], !llvm.loop [[LOOP11:![0-9]+]]
+; CHECK:  [[EXIT]]:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
+  %idx = sext i32 %iv to i64
+  %gep = getelementptr inbounds i16, ptr %p, i64 %idx
+  store i16 0, ptr %gep, align 2
+  %iv.next = add nsw i32 %iv, 1
+  %ec = icmp eq i32 %iv.next, %n
+  br i1 %ec, label %exit, label %loop, !prof !1
+
+exit:
+  ret void
+}
+
 define void @header_exiting_not_profiled(ptr %p, i32 %n) {
 ; CHECK-LABEL: define void @header_exiting_not_profiled(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[N:%.*]]) {
@@ -87,13 +119,13 @@ define void @header_exiting_not_profiled(ptr %p, i32 %n) {
 ; CHECK:  [[VECTOR_PH]]:
 ; CHECK:    [[TMP4:%.*]] = select i1 [[TMP3:%.*]], i32 4, i32 [[TMP2:%.*]]
 ; CHECK:  [[VECTOR_BODY:.*]]:
-; CHECK:    br i1 [[TMP7:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; CHECK:    br i1 [[TMP7:%.*]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
 ; CHECK:  [[MIDDLE_BLOCK]]:
 ; CHECK:  [[SCALAR_PH]]:
 ; CHECK:  [[LOOP_HEADER:.*]]:
 ; CHECK:    br i1 [[EC:%.*]], label %[[LOOP_LATCH:.*]], label %[[EXIT:.*]]
 ; CHECK:  [[LOOP_LATCH]]:
-; CHECK:    br label %[[LOOP_HEADER]], !llvm.loop [[LOOP8:![0-9]+]]
+; CHECK:    br label %[[LOOP_HEADER]], !llvm.loop [[LOOP13:![0-9]+]]
 ; CHECK:  [[EXIT]]:
 ;
 entry:
@@ -116,6 +148,7 @@ exit:
 }
 
 !0 = !{!"function_entry_count", i64 1000}
+!1 = !{!"branch_weights", i32 0, i32 1000}
 ;.
 ; CHECK: [[PROF0]] = !{!"function_entry_count", i64 1000}
 ; CHECK: [[LOOP1]] = distinct !{[[LOOP1]], [[META2:![0-9]+]], [[META3:![0-9]+]]}
@@ -124,6 +157,11 @@ exit:
 ; CHECK: [[LOOP4]] = distinct !{[[LOOP4]], [[META3]], [[META2]]}
 ; CHECK: [[LOOP5]] = distinct !{[[LOOP5]], [[META2]], [[META3]]}
 ; CHECK: [[LOOP6]] = distinct !{[[LOOP6]], [[META2]]}
-; CHECK: [[LOOP7]] = distinct !{[[LOOP7]], [[META2]], [[META3]]}
-; CHECK: [[LOOP8]] = distinct !{[[LOOP8]], [[META3]], [[META2]]}
+; CHECK: [[PROF7]] = !{!"branch_weights", i32 1, i32 127}
+; CHECK: [[LOOP8]] = distinct !{[[LOOP8]], [[META2]], [[META3]]}
+; CHECK: [[PROF9]] = !{!"branch_weights", i32 1, i32 3}
+; CHECK: [[PROF10]] = !{!"branch_weights", i32 0, i32 1000}
+; CHECK: [[LOOP11]] = distinct !{[[LOOP11]], [[META3]], [[META2]]}
+; CHECK: [[LOOP12]] = distinct !{[[LOOP12]], [[META2]], [[META3]]}
+; CHECK: [[LOOP13]] = distinct !{[[LOOP13]], [[META3]], [[META2]]}
 ;.

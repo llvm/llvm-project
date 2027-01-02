@@ -13,6 +13,7 @@
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/bit.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
@@ -39,6 +40,10 @@ bool isValidElementType(Type *Ty, bool ReVec) {
 Type *getValueType(Value *V, bool ReVec, bool LookThroughCmp) {
   if (auto *SI = dyn_cast<StoreInst>(V))
     return SI->getValueOperand()->getType();
+  if (auto *CI = dyn_cast<CallInst>(V);
+      CI && CI->getType()->isVoidTy() &&
+      CI->getFunctionType()->getNumParams() > 0)
+    return CI->getFunctionType()->getParamType(0);
   if (LookThroughCmp)
     if (auto *CI = dyn_cast<CmpInst>(V))
       return CI->getOperand(0)->getType();
@@ -150,6 +155,11 @@ unsigned getNumberOfPartsOrRegs(bool QueryNumParts,
   if (divideCeil(Sz, NumElts) != NumParts)
     return 1;
   return NumParts;
+}
+
+bool isTypeLimitNeutral(const Value *V, bool IsMax, const DataLayout &DL) {
+  SimplifyQuery SQ(DL);
+  return IsMax ? isKnownNonNegative(V, SQ) : isKnownNegative(V, SQ);
 }
 
 } // namespace llvm::slpvectorizer

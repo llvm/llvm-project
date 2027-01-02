@@ -1,4 +1,4 @@
-//===- RuntimeOpVerification.cpp - Op Verification ------------------------===//
+//===- GenerateRuntimeVerification.cpp - Runtime Verification -------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -13,10 +13,8 @@
 #include "mlir/IR/Operation.h"
 #include "mlir/Interfaces/RuntimeVerifiableOpInterface.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_GENERATERUNTIMEVERIFICATIONPASS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

@@ -1242,6 +1242,36 @@ func.func @test_resize_unranked_input(%arg0: tensor<*xf32>) -> tensor<1x64x64x8x
 }
 
 // -----
+// CHECK-LABEL: test_resize_dynamic_batch
+func.func @test_resize_dynamic_batch(%input: tensor<?x32x32x8xf32>) -> tensor<1x64x64x?xf32> {
+  %scale = tosa.const_shape values(dense<[4, 2, 4, 2]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[-1, -1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[1, 1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<?x32x32x8xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<1x64x64x?xf32>
+  return %output : tensor<1x64x64x?xf32>
+}
+
+// -----
+// CHECK-LABEL: test_resize_dynamic_channels
+func.func @test_resize_dynamic_channels(%input: tensor<1x32x32x?xf32>) -> tensor<?x64x64x8xf32> {
+  %scale = tosa.const_shape values(dense<[4, 2, 4, 2]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[-1, -1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[1, 1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<1x32x32x?xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<?x64x64x8xf32>
+  return %output : tensor<?x64x64x8xf32>
+}
+
+// -----
+// CHECK-LABEL: test_resize_dynamic_dims
+func.func @test_resize_dynamic_dims(%input: tensor<?x?x?x?xf32>) -> tensor<?x?x?x?xf32> {
+  %scale = tosa.const_shape values(dense<[4, 2, 4, 2]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[-1, -1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[1, 1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<?x?x?x?xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<?x?x?x?xf32>
+  return %output : tensor<?x?x?x?xf32>
+}
+
+// -----
 // CHECK-LABEL: test_resize_enum
 func.func @test_resize_enum(%arg0: tensor<1x32x32x8xf32>) -> tensor<1x64x64x8xf32> {
   %scale = tosa.const_shape values(dense<[4, 2, 4, 2]> : tensor<4xindex>) : () -> !tosa.shape<4>
@@ -1292,19 +1322,19 @@ func.func @test_cast3(%arg0: tensor<13x21x3xi32>) -> tensor<13x21x3x!quant.unifo
 
 // -----
 // CHECK-LABEL: test_cast_to_block_scaled
-func.func @test_cast_to_block_scaled(%arg0: tensor<4x32xf32>, %arg1: tensor<4x32xbf16>, %arg2: tensor<4x32xf8E4M3FN>) -> (tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>, tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E3M2FN>>, tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>) {
+func.func @test_cast_to_block_scaled(%arg0: tensor<4x32xf32>, %arg1: tensor<4x32xbf16>, %arg2: tensor<4x32xf8E4M3FN>) -> (tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>, tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E3M2FN>>, tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>>) {
   %0 = tosa.cast %arg0 : (tensor<4x32xf32>) -> tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
   %1 = tosa.cast %arg1 : (tensor<4x32xbf16>) -> tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E3M2FN>>
-  %2 = tosa.cast %arg2 : (tensor<4x32xf8E4M3FN>) -> tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>
-  return %0, %1, %2 : tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>, tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E3M2FN>>, tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>
+  %2 = tosa.cast %arg2 : (tensor<4x32xf8E4M3FN>) -> tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>>
+  return %0, %1, %2 : tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>, tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E3M2FN>>, tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>>
 }
 
 // -----
 // CHECK-LABEL: test_cast_from_block_scaled
-func.func @test_cast_from_block_scaled(%arg0: tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E5M2>>, %arg1: tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E2M3FN>>, %arg2: tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>) -> (tensor<4x32xf32>, tensor<4x32xbf16>, tensor<4x32xf8E5M2>) {
+func.func @test_cast_from_block_scaled(%arg0: tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E5M2>>, %arg1: tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E2M3FN>>, %arg2: tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>>) -> (tensor<4x32xf32>, tensor<4x32xbf16>, tensor<4x32xf8E5M2>) {
   %0 = tosa.cast %arg0 : (tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E5M2>>) -> tensor<4x32xf32>
   %1 = tosa.cast %arg1 : (tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E2M3FN>>) -> tensor<4x32xbf16>
-  %2 = tosa.cast %arg2 : (tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>) -> tensor<4x32xf8E5M2>
+  %2 = tosa.cast %arg2 : (tensor<4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>>) -> tensor<4x32xf8E5M2>
   return %0, %1, %2 : tensor<4x32xf32>, tensor<4x32xbf16>, tensor<4x32xf8E5M2>
 }
 
@@ -1323,7 +1353,7 @@ func.func @test_rescale(%arg0: tensor<13x21x3x!quant.uniform<u8:f32, 0.015655439
    %shift = "tosa.const"() <{values = dense<30> : tensor<1xi8> }> : () -> tensor<1xi8>
    %input_zp = "tosa.const"() <{values = dense<127> : tensor<1xi8>}> : () -> tensor<1xi8>
    %output_zp = "tosa.const"() <{values = dense<-1> : tensor<1xi8>}> : () -> tensor<1xi8>
-   %0 = tosa.rescale %arg0, %multiplier, %shift, %input_zp, %output_zp scale32(true) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(false) output_unsigned(false) : (tensor<13x21x3x!quant.uniform<u8:f32, 0.015655439347028732:127>>, tensor<1xi32>, tensor<1xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<13x21x3x!quant.uniform<i8:f32, 0.015655439347028732:-1>>
+   %0 = tosa.rescale %arg0, %multiplier, %shift, %input_zp, %output_zp scale32(true) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(true) output_unsigned(false) : (tensor<13x21x3x!quant.uniform<u8:f32, 0.015655439347028732:127>>, tensor<1xi32>, tensor<1xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<13x21x3x!quant.uniform<i8:f32, 0.015655439347028732:-1>>
     return %0 : tensor<13x21x3x!quant.uniform<i8:f32, 0.015655439347028732:-1>>
 }
 
@@ -1844,8 +1874,8 @@ func.func @test_matmul_t_block_scaled_broadcast(%arg0: tensor<?x8x32xf8E4M3FN>, 
 
 // -----
 // CHECK-LABEL: test_matmul_t_block_scaled_mxint8
-func.func @test_matmul_t_block_scaled_mxint8(%arg0: tensor<4x8x32x!tosa.mxint8>, %arg1: tensor<4x8x1xf8E8M0FNU>, %arg2: tensor<4x16x32x!tosa.mxint8>, %arg3: tensor<4x16x1xf8E8M0FNU>) -> tensor<4x8x16xf32> {
-  %0 = tosa.matmul_t_block_scaled %arg0, %arg1, %arg2, %arg3 block_size<BLOCK_SIZE_32> : (tensor<4x8x32x!tosa.mxint8>, tensor<4x8x1xf8E8M0FNU>, tensor<4x16x32x!tosa.mxint8>, tensor<4x16x1xf8E8M0FNU>) -> tensor<4x8x16xf32>
+func.func @test_matmul_t_block_scaled_mxint8(%arg0: tensor<4x8x32xmxi8>, %arg1: tensor<4x8x1xf8E8M0FNU>, %arg2: tensor<4x16x32xmxi8>, %arg3: tensor<4x16x1xf8E8M0FNU>) -> tensor<4x8x16xf32> {
+  %0 = tosa.matmul_t_block_scaled %arg0, %arg1, %arg2, %arg3 block_size<BLOCK_SIZE_32> : (tensor<4x8x32xmxi8>, tensor<4x8x1xf8E8M0FNU>, tensor<4x16x32xmxi8>, tensor<4x16x1xf8E8M0FNU>) -> tensor<4x8x16xf32>
   return %0 : tensor<4x8x16xf32>
 }
 
@@ -1879,9 +1909,9 @@ func.func @test_matmul_t_block_scaled_fp4e2m1_e2e(%arg0: tensor<6x2x32xf32>, %ar
 // -----
 // CHECK-LABEL: test_matmul_t_block_scaled_mxint8_e2e
 func.func @test_matmul_t_block_scaled_mxint8_e2e(%arg0: tensor<6x2x32xf32>, %arg1: tensor<6x64x32xf32>) -> tensor<6x2x64xf32> {
-  %a, %sa = tosa.cast_to_block_scaled %arg0 block_size<BLOCK_SIZE_32> : (tensor<6x2x32xf32>) -> (tensor<6x2x32x!tosa.mxint8>, tensor<6x2x1xf8E8M0FNU>)
-  %b, %sb = tosa.cast_to_block_scaled %arg1 block_size<BLOCK_SIZE_32> : (tensor<6x64x32xf32>) -> (tensor<6x64x32x!tosa.mxint8>, tensor<6x64x1xf8E8M0FNU>)
-  %res = tosa.matmul_t_block_scaled %a, %sa, %b, %sb block_size<BLOCK_SIZE_32> : (tensor<6x2x32x!tosa.mxint8>, tensor<6x2x1xf8E8M0FNU>, tensor<6x64x32x!tosa.mxint8>, tensor<6x64x1xf8E8M0FNU>) -> tensor<6x2x64xf32>
+  %a, %sa = tosa.cast_to_block_scaled %arg0 block_size<BLOCK_SIZE_32> : (tensor<6x2x32xf32>) -> (tensor<6x2x32xmxi8>, tensor<6x2x1xf8E8M0FNU>)
+  %b, %sb = tosa.cast_to_block_scaled %arg1 block_size<BLOCK_SIZE_32> : (tensor<6x64x32xf32>) -> (tensor<6x64x32xmxi8>, tensor<6x64x1xf8E8M0FNU>)
+  %res = tosa.matmul_t_block_scaled %a, %sa, %b, %sb block_size<BLOCK_SIZE_32> : (tensor<6x2x32xmxi8>, tensor<6x2x1xf8E8M0FNU>, tensor<6x64x32xmxi8>, tensor<6x64x1xf8E8M0FNU>) -> tensor<6x2x64xf32>
   return %res : tensor<6x2x64xf32>
 }
 
@@ -1915,23 +1945,23 @@ func.func @test_cast_to_block_scaled_unranked(%arg0: tensor<*xf32>) -> (tensor<*
 
 // -----
 // CHECK-LABEL: test_cast_to_block_scaled_mxint8
-func.func @test_cast_to_block_scaled_mxint8(%arg0: tensor<4x32xf32>) -> (tensor<4x32x!tosa.mxint8>, tensor<4x1xf8E8M0FNU>) {
-  %0:2 = tosa.cast_to_block_scaled %arg0 block_size<BLOCK_SIZE_32> : (tensor<4x32xf32>) -> (tensor<4x32x!tosa.mxint8>, tensor<4x1xf8E8M0FNU>)
-  return %0#0, %0#1 : tensor<4x32x!tosa.mxint8>, tensor<4x1xf8E8M0FNU>
+func.func @test_cast_to_block_scaled_mxint8(%arg0: tensor<4x32xf32>) -> (tensor<4x32xmxi8>, tensor<4x1xf8E8M0FNU>) {
+  %0:2 = tosa.cast_to_block_scaled %arg0 block_size<BLOCK_SIZE_32> : (tensor<4x32xf32>) -> (tensor<4x32xmxi8>, tensor<4x1xf8E8M0FNU>)
+  return %0#0, %0#1 : tensor<4x32xmxi8>, tensor<4x1xf8E8M0FNU>
 }
 
 // -----
 // CHECK-LABEL: test_const_mxint8_hex
-func.func @test_const_mxint8_hex() -> tensor<2x!tosa.mxint8> {
-    %0 = "tosa.const"() <{values = dense<"0x007F"> : tensor<2x!tosa.mxint8>}> : () -> tensor<2x!tosa.mxint8>
-    return %0 : tensor<2x!tosa.mxint8>
+func.func @test_const_mxint8_hex() -> tensor<2xmxi8> {
+    %0 = "tosa.const"() <{values = dense<"0x007F"> : tensor<2xmxi8>}> : () -> tensor<2xmxi8>
+    return %0 : tensor<2xmxi8>
 }
 
 // -----
 // CHECK-LABEL: test_const_mxint8
-func.func @test_const_mxint8() -> tensor<2x!tosa.mxint8> {
-    %0 = "tosa.const"() <{values = dense<tensor<2x!tosa.mxint8> : [127 : i8, -128 : i8]>}> : () -> tensor<2x!tosa.mxint8>
-    return %0 : tensor<2x!tosa.mxint8>
+func.func @test_const_mxint8() -> tensor<2xmxi8> {
+    %0 = "tosa.const"() <{values = dense<tensor<2xmxi8> : [127 : i8, -128 : i8]>}> : () -> tensor<2xmxi8>
+    return %0 : tensor<2xmxi8>
 }
 
 // -----
@@ -2128,9 +2158,9 @@ func.func @test_block_scaled_const_splat() -> tensor<2x32x!tosa.block_scaled<BLO
 // -----
 
 // CHECK-LABEL: test_block_scaled_const_splat_mxint8
-func.func @test_block_scaled_const_splat_mxint8() -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>> {
-  %0 = "tosa.const"() <{values = dense<tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8, {1.0, 1.0}>> : 0 : i8>}> : () -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>
-  return %0 : tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>
+func.func @test_block_scaled_const_splat_mxint8() -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>> {
+  %0 = "tosa.const"() <{values = dense<tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8, {1.0, 1.0}>> : 0 : i8>}> : () -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>>
+  return %0 : tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>>
 }
 
 // -----
@@ -2207,4 +2237,256 @@ func.func @test_block_scaled_slice(%arg0: tensor<13x21x32x!tosa.block_scaled<BLO
 func.func @test_reverse_block_scaled_0(%arg0: tensor<2x3x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>) -> tensor<2x3x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>> {
   %0 = tosa.reverse %arg0 axis(0) : (tensor<2x3x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>) -> tensor<2x3x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
   return %0 : tensor<2x3x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_conv3d_mxfp_mixed_operands
+func.func @test_conv3d_mxfp_mixed_operands(%input: tensor<1x4x4x4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>, %weight: tensor<8x1x1x1x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E2M3FN>>, %bias: tensor<8xf32>) -> tensor<1x4x4x4x8xf32> {
+  %input_zp = tosa.const values(dense<0.0> : tensor<1xf32>) : () -> tensor<1xf32>
+  %weight_zp = tosa.const values(dense<0.0> : tensor<1xf32>) : () -> tensor<1xf32>
+  // CHECK: tosa.conv3d
+  // CHECK-SAME: acc_type(f32)
+  %0 = tosa.conv3d %input, %weight, %bias, %input_zp, %weight_zp pad([0, 0, 0, 0, 0, 0]) stride([1, 1, 1]) dilation([1, 1, 1]) acc_type(f32) : (tensor<1x4x4x4x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>, tensor<8x1x1x1x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E2M3FN>>, tensor<8xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<1x4x4x4x8xf32>
+  return %0 : tensor<1x4x4x4x8xf32>
+}
+
+// -----
+
+// CHECK-LABEL: test_legacy_matmul_t_block_scaled_mxint8
+func.func @test_legacy_matmul_t_block_scaled_mxint8(%arg0: tensor<4x8x32x!tosa.mxint8>, %arg1: tensor<4x8x1xf8E8M0FNU>, %arg2: tensor<4x16x32x!tosa.mxint8>, %arg3: tensor<4x16x1xf8E8M0FNU>) -> tensor<4x8x16xf32> {
+  %0 = tosa.matmul_t_block_scaled %arg0, %arg1, %arg2, %arg3 block_size<BLOCK_SIZE_32> : (tensor<4x8x32x!tosa.mxint8>, tensor<4x8x1xf8E8M0FNU>, tensor<4x16x32x!tosa.mxint8>, tensor<4x16x1xf8E8M0FNU>) -> tensor<4x8x16xf32>
+  return %0 : tensor<4x8x16xf32>
+}
+
+
+// -----
+
+// CHECK-LABEL: test_legacy_cast_to_block_scaled_mxint8
+func.func @test_legacy_cast_to_block_scaled_mxint8(%arg0: tensor<4x32xf32>) -> (tensor<4x32x!tosa.mxint8>, tensor<4x1xf8E8M0FNU>) {
+  %0:2 = tosa.cast_to_block_scaled %arg0 block_size<BLOCK_SIZE_32> : (tensor<4x32xf32>) -> (tensor<4x32x!tosa.mxint8>, tensor<4x1xf8E8M0FNU>)
+  return %0#0, %0#1 : tensor<4x32x!tosa.mxint8>, tensor<4x1xf8E8M0FNU>
+}
+
+
+// -----
+
+// CHECK-LABEL: test_legacy_const_mxint8_hex
+func.func @test_legacy_const_mxint8_hex() -> tensor<2x!tosa.mxint8> {
+    %0 = "tosa.const"() <{values = dense<"0x007F"> : tensor<2x!tosa.mxint8>}> : () -> tensor<2x!tosa.mxint8>
+    return %0 : tensor<2x!tosa.mxint8>
+}
+
+
+// -----
+
+// CHECK-LABEL: test_legacy_const_mxint8
+func.func @test_legacy_const_mxint8() -> tensor<2x!tosa.mxint8> {
+    %0 = "tosa.const"() <{values = dense<tensor<2x!tosa.mxint8> : [127 : i8, -128 : i8]>}> : () -> tensor<2x!tosa.mxint8>
+    return %0 : tensor<2x!tosa.mxint8>
+}
+
+
+// -----
+
+
+// CHECK-LABEL: test_legacy_block_scaled_const_splat_mxint8
+func.func @test_legacy_block_scaled_const_splat_mxint8() -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>> {
+  %0 = "tosa.const"() <{values = dense<tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8, {1.0, 1.0}>> : 0 : i8>}> : () -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>
+  return %0 : tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>
+}
+
+// -----
+
+// CHECK-LABEL: test_unsigned_i8_attributes
+func.func @test_unsigned_i8_attributes(%arg0: tensor<1xui8>, %arg1: tensor<1xi8>, %multiplier: tensor<1xi16>, %shift: tensor<1xi8>, %unsigned_zp: tensor<1xui8>, %signed_zp: tensor<1xi8>) -> (tensor<1xf32>, tensor<1xi8>, tensor<1xui8>) {
+  %0 = tosa.cast %arg0 input_unsigned(true) : (tensor<1xui8>) -> tensor<1xf32>
+  %1 = tosa.rescale %arg0, %multiplier, %shift, %unsigned_zp, %signed_zp scale32(false) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(true) output_unsigned(false) : (tensor<1xui8>, tensor<1xi16>, tensor<1xi8>, tensor<1xui8>, tensor<1xi8>) -> tensor<1xi8>
+  %2 = tosa.rescale %arg1, %multiplier, %shift, %signed_zp, %unsigned_zp scale32(false) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(false) output_unsigned(true) : (tensor<1xi8>, tensor<1xi16>, tensor<1xi8>, tensor<1xi8>, tensor<1xui8>) -> tensor<1xui8>
+  return %0, %1, %2 : tensor<1xf32>, tensor<1xi8>, tensor<1xui8>
+}
+
+// -----
+
+// CHECK-LABEL: test_unsigned_i16_attributes
+func.func @test_unsigned_i16_attributes(%arg0: tensor<1xui16>, %arg1: tensor<1xi8>, %multiplier: tensor<1xi16>, %shift: tensor<1xi8>, %unsigned_zp: tensor<1xui16>, %signed_zp: tensor<1xi8>) -> (tensor<1xf32>, tensor<1xi8>, tensor<1xui16>) {
+  %0 = tosa.cast %arg0 input_unsigned(true) : (tensor<1xui16>) -> tensor<1xf32>
+  %1 = tosa.rescale %arg0, %multiplier, %shift, %unsigned_zp, %signed_zp scale32(false) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(true) output_unsigned(false) : (tensor<1xui16>, tensor<1xi16>, tensor<1xi8>, tensor<1xui16>, tensor<1xi8>) -> tensor<1xi8>
+  %2 = tosa.rescale %arg1, %multiplier, %shift, %signed_zp, %unsigned_zp scale32(false) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(false) output_unsigned(true) : (tensor<1xi8>, tensor<1xi16>, tensor<1xi8>, tensor<1xi8>, tensor<1xui16>) -> tensor<1xui16>
+  return %0, %1, %2 : tensor<1xf32>, tensor<1xi8>, tensor<1xui16>
+}
+
+// -----
+
+func.func @test_cast_unsigned_bool(%arg0: tensor<1xui1>) -> tensor<1xf32> {
+  %0 = tosa.cast %arg0 : (tensor<1xui1>) -> tensor<1xf32>
+  return %0 : tensor<1xf32>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled
+func.func @test_compose_block_scaled(%data: tensor<2x32xf4E2M1FN>, %scale: tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x32xf4E2M1FN>, tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_dynamic_outer_dimension
+func.func @test_compose_block_scaled_dynamic_outer_dimension(%data: tensor<?x64xf4E2M1FN>, %scale: tensor<?x2xf8E8M0FNU>) -> tensor<?x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<?x64xf4E2M1FN>, tensor<?x2xf8E8M0FNU>) -> tensor<?x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<?x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_dynamic_inner_dimension
+func.func @test_compose_block_scaled_dynamic_inner_dimension(%data: tensor<2x?xf4E2M1FN>, %scale: tensor<2x?xf8E8M0FNU>) -> tensor<2x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x?xf4E2M1FN>, tensor<2x?xf8E8M0FNU>) -> tensor<2x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_dynamic_inputs
+func.func @test_compose_block_scaled_dynamic_inputs(%data: tensor<?x?xf4E2M1FN>, %scale: tensor<?x?xf8E8M0FNU>) -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<?x?xf4E2M1FN>, tensor<?x?xf8E8M0FNU>) -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_dynamic_output
+func.func @test_compose_block_scaled_dynamic_output(%data: tensor<2x64xf4E2M1FN>, %scale: tensor<2x2xf8E8M0FNU>) -> tensor<?x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x64xf4E2M1FN>, tensor<2x2xf8E8M0FNU>) -> tensor<?x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<?x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_unranked_data
+func.func @test_compose_block_scaled_unranked_data(%data: tensor<*xf4E2M1FN>, %scale: tensor<2x2xf8E8M0FNU>) -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<*xf4E2M1FN>, tensor<2x2xf8E8M0FNU>) -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_unranked_scale
+func.func @test_compose_block_scaled_unranked_scale(%data: tensor<2x64xf4E2M1FN>, %scale: tensor<*xf8E8M0FNU>) -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x64xf4E2M1FN>, tensor<*xf8E8M0FNU>) -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_unranked_output
+func.func @test_compose_block_scaled_unranked_output(%data: tensor<2x64xf4E2M1FN>, %scale: tensor<2x2xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x64xf4E2M1FN>, tensor<2x2xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_unranked
+func.func @test_compose_block_scaled_unranked(%data: tensor<*xf4E2M1FN>, %scale: tensor<*xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<*xf4E2M1FN>, tensor<*xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_complementary_dynamic_components
+func.func @test_compose_block_scaled_complementary_dynamic_components(%data: tensor<?x64xf4E2M1FN>, %scale: tensor<2x?xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<?x64xf4E2M1FN>, tensor<2x?xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_compose_block_scaled_dynamic_components_unranked_output
+func.func @test_compose_block_scaled_dynamic_components_unranked_output(%data: tensor<2x?xf4E2M1FN>, %scale: tensor<?x2xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x?xf4E2M1FN>, tensor<?x2xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled
+func.func @test_decompose_block_scaled(%packed: tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x32xf4E2M1FN>, tensor<2x1xf8E8M0FNU>) {
+  %result_data, %result_scale = tosa.decompose_block_scaled %packed : (tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x32xf4E2M1FN>, tensor<2x1xf8E8M0FNU>)
+  return %result_data, %result_scale : tensor<2x32xf4E2M1FN>, tensor<2x1xf8E8M0FNU>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled_multiple_blocks
+func.func @test_decompose_block_scaled_multiple_blocks(%packed: tensor<2x3x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x3x64xf4E2M1FN>, tensor<2x3x2xf8E8M0FNU>) {
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x3x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x3x64xf4E2M1FN>, tensor<2x3x2xf8E8M0FNU>)
+  return %data, %scale : tensor<2x3x64xf4E2M1FN>, tensor<2x3x2xf8E8M0FNU>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled_rank_one
+func.func @test_decompose_block_scaled_rank_one(%packed: tensor<64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<64xf4E2M1FN>, tensor<2xf8E8M0FNU>) {
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<64xf4E2M1FN>, tensor<2xf8E8M0FNU>)
+  return %data, %scale : tensor<64xf4E2M1FN>, tensor<2xf8E8M0FNU>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled_dynamic_outer_dimension
+func.func @test_decompose_block_scaled_dynamic_outer_dimension(%packed: tensor<?x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<?x64xf4E2M1FN>, tensor<?x2xf8E8M0FNU>) {
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<?x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<?x64xf4E2M1FN>, tensor<?x2xf8E8M0FNU>)
+  return %data, %scale : tensor<?x64xf4E2M1FN>, tensor<?x2xf8E8M0FNU>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled_dynamic_inner_dimension
+func.func @test_decompose_block_scaled_dynamic_inner_dimension(%packed: tensor<2x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x?xf4E2M1FN>, tensor<2x?xf8E8M0FNU>) {
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x?xf4E2M1FN>, tensor<2x?xf8E8M0FNU>)
+  return %data, %scale : tensor<2x?xf4E2M1FN>, tensor<2x?xf8E8M0FNU>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled_dynamic_results
+func.func @test_decompose_block_scaled_dynamic_results(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<?x?xf4E2M1FN>, tensor<?x?xf8E8M0FNU>) {
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<?x?xf4E2M1FN>, tensor<?x?xf8E8M0FNU>)
+  return %data, %scale : tensor<?x?xf4E2M1FN>, tensor<?x?xf8E8M0FNU>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled_refined_results
+func.func @test_decompose_block_scaled_refined_results(%packed: tensor<?x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<2x2xf8E8M0FNU>) {
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<?x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<2x2xf8E8M0FNU>)
+  return %data, %scale : tensor<2x64xf4E2M1FN>, tensor<2x2xf8E8M0FNU>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled_unranked_data
+func.func @test_decompose_block_scaled_unranked_data(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<*xf4E2M1FN>, tensor<2x2xf8E8M0FNU>) {
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<*xf4E2M1FN>, tensor<2x2xf8E8M0FNU>)
+  return %data, %scale : tensor<*xf4E2M1FN>, tensor<2x2xf8E8M0FNU>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled_unranked_scale
+func.func @test_decompose_block_scaled_unranked_scale(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<*xf8E8M0FNU>) {
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<*xf8E8M0FNU>)
+  return %data, %scale : tensor<2x64xf4E2M1FN>, tensor<*xf8E8M0FNU>
+}
+
+// -----
+
+// CHECK-LABEL: test_decompose_block_scaled_unranked
+func.func @test_decompose_block_scaled_unranked(%packed: tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<*xf4E2M1FN>, tensor<*xf8E8M0FNU>) {
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<*xf4E2M1FN>, tensor<*xf8E8M0FNU>)
+  return %data, %scale : tensor<*xf4E2M1FN>, tensor<*xf8E8M0FNU>
 }

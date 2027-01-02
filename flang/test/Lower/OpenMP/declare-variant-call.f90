@@ -82,6 +82,41 @@ end subroutine test_user_condition_true
 ! CHECK: omp.parallel
 ! CHECK: fir.call @_QFtest_user_condition_truePvsub(){{.*}}: () -> ()
 
+! Constant conditions of any LOGICAL kind are folded.
+
+subroutine test_user_condition_true_kind8
+  !$omp parallel
+  call base_true8()
+  !$omp end parallel
+contains
+  subroutine base_true8
+    !$omp declare variant (base_true8:vsub) match (user={condition(.true._8)})
+  end subroutine base_true8
+  subroutine vsub
+  end subroutine vsub
+end subroutine test_user_condition_true_kind8
+
+! CHECK-LABEL: func.func @_QPtest_user_condition_true_kind8
+! CHECK: omp.parallel
+! CHECK: fir.call @_QFtest_user_condition_true_kind8Pvsub(){{.*}}: () -> ()
+
+subroutine test_user_condition_false_kind8
+  !$omp parallel
+  call base_false8()
+  !$omp end parallel
+contains
+  subroutine base_false8
+    !$omp declare variant (base_false8:vsub) match (user={condition(.false._8)})
+  end subroutine base_false8
+  subroutine vsub
+  end subroutine vsub
+end subroutine test_user_condition_false_kind8
+
+! CHECK-LABEL: func.func @_QPtest_user_condition_false_kind8
+! CHECK: omp.parallel
+! CHECK: fir.call @_QFtest_user_condition_false_kind8Pbase_false8(){{.*}}: () -> ()
+! CHECK-NOT: fir.call @_QFtest_user_condition_false_kind8Pvsub
+
 ! With the base name omitted, the enclosing procedure (the internal subprogram
 ! omit_base) is the base; its sibling internal vsub is the variant.
 

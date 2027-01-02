@@ -1,7 +1,7 @@
-// RUN: not llvm-tblgen -gen-instr-info -I %p/../../include %s -o /dev/null 2>&1 | FileCheck %s
-// RUN: llvm-tblgen -gen-instr-info -I %p/../../include %s -DVALID_RESULT -o /dev/null
-// RUN: not llvm-tblgen -gen-dag-isel -I %p/../../include %s -o /dev/null 2>&1 | FileCheck %s
-// RUN: llvm-tblgen -gen-dag-isel -I %p/../../include %s -DVALID_RESULT -o /dev/null
+// RUN: not llvm-tblgen -gen-instr-info -I %llvm_include %s -o /dev/null 2>&1 | FileCheck %s
+// RUN: llvm-tblgen -gen-instr-info -I %llvm_include %s -DVALID_RESULT -o /dev/null
+// RUN: not llvm-tblgen -gen-dag-isel -I %llvm_include %s -o /dev/null 2>&1 | FileCheck %s
+// RUN: llvm-tblgen -gen-dag-isel -I %llvm_include %s -DVALID_RESULT -o /dev/null
 
 include "llvm/Target/Target.td"
 

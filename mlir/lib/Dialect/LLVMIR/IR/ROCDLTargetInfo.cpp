@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/LLVMIR/ROCDLTargetInfo.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
-#include "mlir/Dialect/LLVMIR/ROCDLDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/ROCDLAttributes.h"
 #include "mlir/IR/Builders.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -38,7 +38,7 @@ std::optional<AMDGPU::TargetID> TargetInfo::parseTargetID(StringRef arch) {
 
   // Otherwise, handle bare triples.
   Triple triple(Triple::normalize(arch));
-  if (triple.isAMDGCN())
+  if (triple.isAMDGPU())
     return AMDGPU::TargetID::parse(triple, "");
 
   // Otherwise, take the implicit amdgcn-amd-amdhsa legacy triple and pair it

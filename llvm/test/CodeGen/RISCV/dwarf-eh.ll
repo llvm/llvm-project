@@ -1,35 +1,41 @@
 ; RUN: llc -mtriple=riscv32 --code-model=small  < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV32 %s
 ; RUN: llc -mtriple=riscv32 --code-model=medium < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV32 %s
 ; RUN: llc -mtriple=riscv32 --code-model=small  -relocation-model=pic < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV32 %s
 ; RUN: llc -mtriple=riscv32 --code-model=medium -relocation-model=pic < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV32 %s
 ; RUN: llc -mtriple=riscv64 --code-model=small  < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV64 %s
 ; RUN: llc -mtriple=riscv64 --code-model=medium < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV64 %s
 ; RUN: llc -mtriple=riscv64 --code-model=small  -relocation-model=pic < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV64 %s
 ; RUN: llc -mtriple=riscv64 --code-model=medium -relocation-model=pic < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV64 %s
 ; RUN: llc -mtriple=riscv32be --code-model=small  < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV32 %s
 ; RUN: llc -mtriple=riscv32be --code-model=medium < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV32 %s
 ; RUN: llc -mtriple=riscv32be --code-model=small  -relocation-model=pic < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV32 %s
 ; RUN: llc -mtriple=riscv32be --code-model=medium -relocation-model=pic < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV32 %s
 ; RUN: llc -mtriple=riscv64be --code-model=small  < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV64 %s
 ; RUN: llc -mtriple=riscv64be --code-model=medium < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV64 %s
 ; RUN: llc -mtriple=riscv64be --code-model=small  -relocation-model=pic < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV64 %s
 ; RUN: llc -mtriple=riscv64be --code-model=medium -relocation-model=pic < %s \
-; RUN:     | FileCheck %s
+; RUN:     | FileCheck --check-prefixes=CHECK,UNIQUE,RV64 %s
+; RUN: llc -mtriple=riscv32 -unique-section-names=false < %s \
+; RUN:     | FileCheck --check-prefixes=CHECK,NOUNIQUE,RV32 %s
+; RUN: llc -mtriple=riscv64 -unique-section-names=false < %s \
+; RUN:     | FileCheck --check-prefixes=CHECK,NOUNIQUE,RV64 %s
+; RUN: llc -mtriple=riscv64 -relocation-model=pic -unique-section-names=false < %s \
+; RUN:     | FileCheck --check-prefixes=CHECK,NOUNIQUE,RV64 %s
 
 declare void @throw_exception()
 
@@ -80,3 +86,16 @@ try.cont:
 ; CHECK-NEXT: .word .Lfunc_end0-.Ltmp1     #   Call between .Ltmp1 and .Lfunc_end0
 ; CHECK-NEXT: .word	0                       #     has no landing pad
 ; CHECK-NEXT: .byte	0                       #   On action: cleanup
+
+; CHECK:      .hidden DW.ref.__gxx_personality_v0
+; CHECK-NEXT: .weak DW.ref.__gxx_personality_v0
+; UNIQUE-NEXT:   .section .data.rel.ro.DW.ref.__gxx_personality_v0,"awG",@progbits,DW.ref.__gxx_personality_v0,comdat
+; NOUNIQUE-NEXT: .section .data.rel.ro,"awG",@progbits,DW.ref.__gxx_personality_v0,comdat
+; RV32-NEXT:  .p2align 2, 0x0
+; RV64-NEXT:  .p2align 3, 0x0
+; CHECK-NEXT: .type DW.ref.__gxx_personality_v0,@object
+; RV32-NEXT:  .size DW.ref.__gxx_personality_v0, 4
+; RV64-NEXT:  .size DW.ref.__gxx_personality_v0, 8
+; CHECK-NEXT: DW.ref.__gxx_personality_v0:
+; RV32-NEXT:  .word __gxx_personality_v0
+; RV64-NEXT:  .quad __gxx_personality_v0

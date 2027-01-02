@@ -95,7 +95,7 @@ func.func @update_clause_op(%arg0: !llvm.ptr) {
 // CHECK-LABEL: llvm.func @data_async_wait
 // CHECK: %[[QUEUE:.*]] = llvm.mlir.constant(2 : i64) : i64
 // CHECK: llvm.call @__tgt_acc_wait({{.*}}, %[[QUEUE]])
-// CHECK: llvm.call @__tgt_acc_data_begin({{.*}}, %[[QUEUE]])
+// CHECK: llvm.call @__tgt_acc_data_begin({{.*}}, %[[QUEUE]], %{{[^,]+}})
 // CHECK: llvm.call @__tgt_acc_data_end({{.*}}, %[[QUEUE]])
 func.func @data_async_wait(%arg0: !llvm.ptr) {
   %queue = arith.constant 2 : i64
@@ -117,7 +117,7 @@ func.func @data_async_wait(%arg0: !llvm.ptr) {
 // the default async clause names and the nvidia one is left unused.
 // CHECK-LABEL: llvm.func @data_async_device_type
 // CHECK: %[[QUEUE:.*]] = llvm.mlir.constant(1 : i64) : i64
-// CHECK: llvm.call @__tgt_acc_data_begin({{.*}}, %[[QUEUE]])
+// CHECK: llvm.call @__tgt_acc_data_begin({{.*}}, %[[QUEUE]], %{{[^,]+}})
 func.func @data_async_device_type(%arg0: !llvm.ptr) {
   %none = arith.constant 1 : i64
   %nvidia = arith.constant 7 : i64
@@ -159,7 +159,7 @@ func.func @data_if(%arg0: !llvm.ptr, %cond: i1) {
 // CHECK-LABEL: llvm.func @enter_data_wait_all
 // CHECK: %[[WAITNUM:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK: %[[WAITLIST:.*]] = llvm.mlir.zero : !llvm.ptr
-// CHECK: %[[DEFAULT_DEVICE:.*]] = llvm.mlir.constant(0 : i32)
+// CHECK: %[[DEFAULT_DEVICE:.*]] = llvm.mlir.constant(-1 : i32)
 // CHECK: llvm.call @__tgt_acc_wait(%{{[^,]+}}, %{{[^,]+}}, %{{[^,]+}}, %[[DEFAULT_DEVICE]], %[[WAITNUM]], %[[WAITLIST]], {{.*}})
 // CHECK: llvm.call @__tgt_acc_data_enter
 func.func @enter_data_wait_all(%arg0: !llvm.ptr) {
@@ -239,7 +239,7 @@ func.func @unstructured_data_if(%arg0: !llvm.ptr, %cond: i1) {
 // it constrains, and each operation receives its own queue.
 // CHECK-LABEL: llvm.func @data_async_chain
 // CHECK: %[[Q100:.*]] = llvm.mlir.constant(100 : i64) : i64
-// CHECK: llvm.call @__tgt_acc_data_begin({{.*}}, %[[Q100]])
+// CHECK: llvm.call @__tgt_acc_data_begin({{.*}}, %[[Q100]], %{{[^,]+}})
 // CHECK: %[[Q200:.*]] = llvm.mlir.constant(200 : i64) : i64
 // CHECK: %[[W100:.*]] = llvm.mlir.constant(100 : i64) : i64
 // CHECK: llvm.store %[[W100]], %{{.*}} : i64, !llvm.ptr
@@ -312,7 +312,7 @@ func.func @data_async_integer_widths(%arg0: !llvm.ptr, %q32: i32, %q16: i16) {
 // An async clause without a queue uses the runtime's no-value sentinel.
 // CHECK-LABEL: llvm.func @data_async_noval
 // CHECK: %[[NOVAL:.*]] = llvm.mlir.constant(-4 : i64) : i64
-// CHECK: llvm.call @__tgt_acc_data_begin({{.*}}, %[[NOVAL]])
+// CHECK: llvm.call @__tgt_acc_data_begin({{.*}}, %[[NOVAL]], %{{[^,]+}})
 // CHECK: llvm.call @__tgt_acc_data_end({{.*}}, %[[NOVAL]])
 func.func @data_async_noval(%arg0: !llvm.ptr) {
   %size = arith.constant 4 : i64

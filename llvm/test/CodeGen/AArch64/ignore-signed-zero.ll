@@ -39,10 +39,12 @@ define float @test_fsub_neg_zero_copysign(float %x, float %y) {
   ret float %copysign
 }
 
+; Ignoring the sign of zero does not allow changing NaN into zero or infinity.
 define i1 @test_div_sqrt_fcmp(float %x) {
 ; CHECK-LABEL: test_div_sqrt_fcmp:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    fsqrt s0, s0
+; CHECK-NEXT:    fsqrt s1, s0
+; CHECK-NEXT:    fdiv s0, s0, s1
 ; CHECK-NEXT:    fcmp s0, #0.0
 ; CHECK-NEXT:    cset w0, gt
 ; CHECK-NEXT:    ret
@@ -65,6 +67,107 @@ define float @test_frem_fabs(float %x) {
   %rem = frem float %x, 2.0
   %abs = call float @llvm.fabs.f32(float %rem)
   ret float %abs
+}
+
+; nsz on min/max only relaxes the order of -0.0 and +0.0, so it doesn't allow
+; flipping the sign of a zero operand.
+
+define float @test_fadd_zero_minnum_nsz(float %x) {
+; CHECK-LABEL: test_fadd_zero_minnum_nsz:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi d1, #0000000000000000
+; CHECK-NEXT:    fadd s0, s0, s1
+; CHECK-NEXT:    fmov s1, #1.00000000
+; CHECK-NEXT:    fminnm s0, s0, s1
+; CHECK-NEXT:    ret
+  %add = fadd float %x, 0.0
+  %min = call nsz float @llvm.minnum.f32(float %add, float 1.0)
+  ret float %min
+}
+
+define float @test_fsub_neg_zero_maxnum_nsz(float %x) {
+; CHECK-LABEL: test_fsub_neg_zero_maxnum_nsz:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi d1, #0000000000000000
+; CHECK-NEXT:    fadd s0, s0, s1
+; CHECK-NEXT:    fmov s1, #-1.00000000
+; CHECK-NEXT:    fmaxnm s0, s0, s1
+; CHECK-NEXT:    ret
+  %sub = fsub float %x, -0.0
+  %max = call nsz float @llvm.maxnum.f32(float %sub, float -1.0)
+  ret float %max
+}
+
+define float @test_zero_fsub_minimum_nsz(float %x) {
+; CHECK-LABEL: test_zero_fsub_minimum_nsz:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi d1, #0000000000000000
+; CHECK-NEXT:    fsub s0, s1, s0
+; CHECK-NEXT:    fmov s1, #1.00000000
+; CHECK-NEXT:    fmin s0, s0, s1
+; CHECK-NEXT:    ret
+  %sub = fsub float 0.0, %x
+  %min = call nsz float @llvm.minimum.f32(float %sub, float 1.0)
+  ret float %min
+}
+
+define float @test_sitofp_fptosi_maximumnum_nsz(float %x) {
+; CHECK-LABEL: test_sitofp_fptosi_maximumnum_nsz:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fcvtzs s0, s0
+; CHECK-NEXT:    fmov s1, #-1.00000000
+; CHECK-NEXT:    scvtf s0, s0
+; CHECK-NEXT:    fmaxnm s0, s0, s1
+; CHECK-NEXT:    ret
+  %conv = fptosi float %x to i32
+  %fp = sitofp i32 %conv to float
+  %max = call nsz float @llvm.maximumnum.f32(float %fp, float -1.0)
+  ret float %max
+}
+
+; A zero operand is never selected here, so its sign doesn't matter.
+define float @test_fadd_zero_minnum_nsz_neg_const(float %x) {
+; CHECK-LABEL: test_fadd_zero_minnum_nsz_neg_const:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fmov s1, #-1.00000000
+; CHECK-NEXT:    fminnm s0, s0, s1
+; CHECK-NEXT:    ret
+  %add = fadd float %x, 0.0
+  %min = call nsz float @llvm.minnum.f32(float %add, float -1.0)
+  ret float %min
+}
+
+; A select doesn't get nsz just because it looks like a min/max, so the sign of a
+; zero operand has to be kept.
+
+define <4 x float> @test_zero_fsub_select_max(<4 x float> %x) {
+; CHECK-LABEL: test_zero_fsub_select_max:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    fsub v0.4s, v1.4s, v0.4s
+; CHECK-NEXT:    fmov v1.4s, #-1.00000000
+; CHECK-NEXT:    fcmgt v2.4s, v0.4s, v1.4s
+; CHECK-NEXT:    bif v0.16b, v1.16b, v2.16b
+; CHECK-NEXT:    ret
+  %sub = fsub <4 x float> zeroinitializer, %x
+  %cmp = fcmp ogt <4 x float> %sub, splat (float -1.0)
+  %max = select <4 x i1> %cmp, <4 x float> %sub, <4 x float> splat (float -1.0)
+  ret <4 x float> %max
+}
+
+define <4 x float> @test_fadd_zero_select_min(<4 x float> %x) {
+; CHECK-LABEL: test_fadd_zero_select_min:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    fadd v0.4s, v0.4s, v1.4s
+; CHECK-NEXT:    fmov v1.4s, #1.00000000
+; CHECK-NEXT:    fcmgt v2.4s, v1.4s, v0.4s
+; CHECK-NEXT:    bif v0.16b, v1.16b, v2.16b
+; CHECK-NEXT:    ret
+  %add = fadd <4 x float> %x, zeroinitializer
+  %cmp = fcmp olt <4 x float> %add, splat (float 1.0)
+  %min = select <4 x i1> %cmp, <4 x float> %add, <4 x float> splat (float 1.0)
+  ret <4 x float> %min
 }
 
 declare float @llvm.fabs.f32(float)

@@ -15,7 +15,7 @@ S getS();
 int f() { return getS().x; }
 
 // CIR: cir.func {{.*}}@_Z1fv()
-// CIR:   %[[RET:.*]] = cir.alloca "__retval"
+// CIR:   %[[RET:.*]] = cir.alloca "" {{.*}} return_slot
 // CIR:   %[[TMP:.*]] = cir.alloca "temp.lvalue"
 // CIR:   cir.call @_Z4getSv(%[[TMP]]) : (!cir.ptr<!rec_S> {llvm.align = 4 : i64, llvm.dead_on_unwind, llvm.sret = !rec_S, llvm.writable}) -> ()
 // CIR:   cir.cleanup.scope {
@@ -31,7 +31,7 @@ int f() { return getS().x; }
 // LLVM:      define {{.*}}@_Z1fv()
 // LLVM:        %[[TMP:.*]] = alloca %struct.S
 // LLVM:        call void @_Z4getSv(ptr dead_on_unwind writable sret(%struct.S) align 4 %[[TMP]])
-// LLVM:        %[[X:.*]] = getelementptr inbounds {{.*}} %struct.S, ptr %[[TMP]], i32 0, i32 0
+// LLVM:        %[[X:.*]] = getelementptr inbounds {{.*}} i8, ptr %[[TMP]], i64 0
 // LLVM:        %[[VAL:.*]] = load i32, ptr %[[X]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[TMP]])
 // LLVM:        ret i32

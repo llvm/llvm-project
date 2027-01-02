@@ -4,36 +4,36 @@
 ; Exercise the implicit close of a DebugScope region at a basic block boundary,
 ; for a lexical block that spans two blocks.
 ;
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-scope-block.c"
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction {{.*}}
-; CHECK-DAG: [[LB:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock [[DS]] {{.*}} [[DF]]
-; CHECK-DAG: [[V3:%[0-9]+]] = OpConstant [[I32]] 3{{$}}
-; CHECK-DAG: [[V4:%[0-9]+]] = OpConstant [[I32]] 4{{$}}
-; CHECK-DAG: [[V5:%[0-9]+]] = OpConstant [[I32]] 5{{$}}
-; CHECK-DAG: [[V6:%[0-9]+]] = OpConstant [[I32]] 6{{$}}
-; CHECK-DAG: [[V7:%[0-9]+]] = OpConstant [[I32]] 7{{$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-scope-block.c"
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction {{.*}}
+; CHECK-DAG: %[[#LB:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock %[[#DS]] {{.*}} %[[#DF]]
+; CHECK-DAG: %[[#V3:]] = OpConstant %[[#I32]] 3{{$}}
+; CHECK-DAG: %[[#V4:]] = OpConstant %[[#I32]] 4{{$}}
+; CHECK-DAG: %[[#V5:]] = OpConstant %[[#I32]] 5{{$}}
+; CHECK-DAG: %[[#V6:]] = OpConstant %[[#I32]] 6{{$}}
+; CHECK-DAG: %[[#V7:]] = OpConstant %[[#I32]] 7{{$}}
 
-; CHECK:      [[FN:%[0-9]+]] = OpFunction
+; CHECK:      %[[#FN:]] = OpFunction
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF]] [[FN]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[LB]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V4]] [[V4]] [[V5]] [[V6]]
-; CHECK-NEXT: [[T0:%[0-9]+]] = OpIAdd [[I32]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF]] %[[#FN]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#LB]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V4]] %[[#V4]] %[[#V5]] %[[#V6]]
+; CHECK-NEXT: %[[#T0:]] = OpIAdd %[[#I32]]
 ; CHECK-NEXT: OpBranch
 
 ; then: both regions reopen even though neither scope nor position changed.
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[LB]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V4]] [[V4]] [[V5]] [[V6]]
-; CHECK-NEXT: [[T1:%[0-9]+]] = OpIMul [[I32]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V7]] [[V7]] [[V3]] [[V4]]
-; CHECK-NEXT: OpReturnValue [[T1]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#LB]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V4]] %[[#V4]] %[[#V5]] %[[#V6]]
+; CHECK-NEXT: %[[#T1:]] = OpIMul %[[#I32]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V7]] %[[#V7]] %[[#V3]] %[[#V4]]
+; CHECK-NEXT: OpReturnValue %[[#T1]]
 ; CHECK-NEXT: OpFunctionEnd
 
 target triple = "spirv64-unknown-unknown"

@@ -33,9 +33,28 @@ M(a COMMA b, (a, b))
 
 #ifdef TEST2
 // RUN: %clang_cc1 -fsyntax-only -verify %s -DTEST2
+// RUN: not %clang_cc1 -fsyntax-only %s -DTEST2 2>&1 | FileCheck %s --check-prefix=LOC
 
 #define HASH #
 #define INVALID() #
 // expected-error@-1{{'#' is not followed by a macro parameter}}
+
+// LOC: :[[@LINE+2]]:21: note: macro definition continues here
+// expected-note@+1 {{macro definition continues here}}
+#define X()         \
+#include <stdio.h> // expected-error {{'#' is not followed by a macro parameter}}
+
+// expected-note@+1 {{macro definition continues here}}
+#define Y() \
+  #define Z 0 // expected-error {{'#' is not followed by a macro parameter}}
+
+// expected-note@+1 {{macro definition continues here}}
+#define LINEMARKER() \
+# 1 // expected-error {{'#' is not followed by a macro parameter}}
+
+#define SAME_LINE() #include // expected-error {{'#' is not followed by a macro parameter}}
+// expected-note@+1 {{macro definition continues here}}
+#define TYPO(x) \
+  #y // expected-error {{'#' is not followed by a macro parameter}}
 
 #endif

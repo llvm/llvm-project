@@ -35,6 +35,7 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/JSON.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/SHA1.h"
 #include "llvm/Support/ScopedPrinter.h"
 #include "llvm/Support/raw_ostream.h"
@@ -728,6 +729,12 @@ void ClangdLSPServer::onSync(const NoParams &, Callback<std::nullptr_t> Reply) {
 void ClangdLSPServer::onDocumentDidOpen(
     const DidOpenTextDocumentParams &Params) {
   PathRef File = Params.textDocument.uri.file();
+  StringRef TrailingComponent = llvm::sys::path::filename(File);
+  if (llvm::sys::path::is_separator(File.back()) || TrailingComponent == ".." ||
+      TrailingComponent == ".") {
+    elog("Ignoring didOpen for directory: {0}", File);
+    return;
+  }
 
   const std::string &Contents = Params.textDocument.text;
 

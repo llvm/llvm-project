@@ -8,6 +8,8 @@
 # RUN:   %s -o - | FileCheck --check-prefix=RV32-SMALL-NOPIE-NOTAG %s
 # RUN: llc -mtriple=riscv32 -run-pass=instruction-select -code-model=medium \
 # RUN:   %s -o - | FileCheck --check-prefix=RV32-MED %s
+# RUN: llc -mtriple=riscv32-apple-none-macho -run-pass=instruction-select \
+# RUN:   -relocation-model=pic %s -o - | FileCheck --check-prefix=RV32-MACHO-PIC %s
 
 
 --- |
@@ -31,9 +33,6 @@
 name:            global_addr
 legalized:       true
 regBankSelected: true
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: gprb, preferred-register: '' }
 body:             |
   bb.1.entry:
     ; RV32-PIE-LABEL: name: global_addr
@@ -56,6 +55,11 @@ body:             |
     ; RV32-MED: [[PseudoLLA:%[0-9]+]]:gpr = PseudoLLA @x
     ; RV32-MED-NEXT: $x10 = COPY [[PseudoLLA]]
     ; RV32-MED-NEXT: PseudoRET implicit $x10
+    ;
+    ; RV32-MACHO-PIC-LABEL: name: global_addr
+    ; RV32-MACHO-PIC: [[PseudoLLA:%[0-9]+]]:gpr = PseudoLLA @x
+    ; RV32-MACHO-PIC-NEXT: $x10 = COPY [[PseudoLLA]]
+    ; RV32-MACHO-PIC-NEXT: PseudoRET implicit $x10
     %0:gprb(p0) = G_GLOBAL_VALUE @x
     $x10 = COPY %0(p0)
     PseudoRET implicit $x10
@@ -64,9 +68,6 @@ body:             |
 name:            extern_weak_global_addr
 legalized:       true
 regBankSelected: true
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: gprb, preferred-register: '' }
 body:             |
   bb.1.entry:
     ; RV32-PIE-LABEL: name: extern_weak_global_addr
@@ -89,6 +90,11 @@ body:             |
     ; RV32-MED: [[PseudoLGA:%[0-9]+]]:gpr = PseudoLGA @y :: (dereferenceable invariant load (p0) from got)
     ; RV32-MED-NEXT: $x10 = COPY [[PseudoLGA]]
     ; RV32-MED-NEXT: PseudoRET implicit $x10
+    ;
+    ; RV32-MACHO-PIC-LABEL: name: extern_weak_global_addr
+    ; RV32-MACHO-PIC: [[PseudoLGA:%[0-9]+]]:gpr = PseudoLGA @y :: (dereferenceable invariant load (p0) from got)
+    ; RV32-MACHO-PIC-NEXT: $x10 = COPY [[PseudoLGA]]
+    ; RV32-MACHO-PIC-NEXT: PseudoRET implicit $x10
     %0:gprb(p0) = G_GLOBAL_VALUE @y
     $x10 = COPY %0(p0)
     PseudoRET implicit $x10
@@ -97,9 +103,6 @@ body:             |
 name:            local_global_addr
 legalized:       true
 regBankSelected: true
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: gprb, preferred-register: '' }
 body:             |
   bb.1.entry:
     ; RV32-PIE-LABEL: name: local_global_addr
@@ -122,6 +125,11 @@ body:             |
     ; RV32-MED: [[PseudoLLA:%[0-9]+]]:gpr = PseudoLLA @z
     ; RV32-MED-NEXT: $x10 = COPY [[PseudoLLA]]
     ; RV32-MED-NEXT: PseudoRET implicit $x10
+    ;
+    ; RV32-MACHO-PIC-LABEL: name: local_global_addr
+    ; RV32-MACHO-PIC: [[PseudoLLA:%[0-9]+]]:gpr = PseudoLLA @z
+    ; RV32-MACHO-PIC-NEXT: $x10 = COPY [[PseudoLLA]]
+    ; RV32-MACHO-PIC-NEXT: PseudoRET implicit $x10
     %0:gprb(p0) = G_GLOBAL_VALUE @z
     $x10 = COPY %0(p0)
     PseudoRET implicit $x10

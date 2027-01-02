@@ -74,7 +74,8 @@ public:
                          const OperandsMapper &OpdMapper, int RSrcIdx) const;
   unsigned setBufferOffsets(MachineIRBuilder &B, Register CombinedOffset,
                             Register &VOffsetReg, Register &SOffsetReg,
-                            int64_t &InstOffsetVal, Align Alignment) const;
+                            int64_t &InstOffsetVal, unsigned MaxExtraImm,
+                            Align Alignment) const;
   bool applyMappingSBufferLoad(MachineIRBuilder &B,
                                const OperandsMapper &OpdMapper) const;
 
@@ -89,9 +90,6 @@ public:
 
   Register handleD16VData(MachineIRBuilder &B, MachineRegisterInfo &MRI,
                           Register Reg) const;
-
-  std::pair<Register, unsigned>
-  splitBufferOffsets(MachineIRBuilder &B, Register Offset) const;
 
   /// See RegisterBankInfo::applyMapping.
   void applyMappingImpl(MachineIRBuilder &Builder,

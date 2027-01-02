@@ -922,3 +922,67 @@ define i32 @PR22415(double %a0) {
   %5 = zext i24 %4 to i32
   ret i32 %5
 }
+
+define <4 x i32> @PR255793(<4 x i32> %x, <4 x i32> %y) {
+; SSE-LABEL: PR255793:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movdqa {{.*#+}} xmm2 = [1,2,3,0,5,6,7,4,9,10,11,8,13,14,15,12]
+; SSE-NEXT:    pshufb %xmm2, %xmm0
+; SSE-NEXT:    pxor %xmm0, %xmm1
+; SSE-NEXT:    pshufb %xmm2, %xmm1
+; SSE-NEXT:    paddd %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX1-LABEL: PR255793:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vmovdqa {{.*#+}} xmm2 = [1,2,3,0,5,6,7,4,9,10,11,8,13,14,15,12]
+; AVX1-NEXT:    vpshufb %xmm2, %xmm0, %xmm0
+; AVX1-NEXT:    vpxor %xmm1, %xmm0, %xmm1
+; AVX1-NEXT:    vpshufb %xmm2, %xmm1, %xmm1
+; AVX1-NEXT:    vpaddd %xmm0, %xmm1, %xmm0
+; AVX1-NEXT:    retq
+;
+; AVX2-LABEL: PR255793:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vmovdqa {{.*#+}} xmm2 = [1,2,3,0,5,6,7,4,9,10,11,8,13,14,15,12]
+; AVX2-NEXT:    vpshufb %xmm2, %xmm0, %xmm0
+; AVX2-NEXT:    vpxor %xmm1, %xmm0, %xmm1
+; AVX2-NEXT:    vpshufb %xmm2, %xmm1, %xmm1
+; AVX2-NEXT:    vpaddd %xmm0, %xmm1, %xmm0
+; AVX2-NEXT:    retq
+;
+; AVX512F-LABEL: PR255793:
+; AVX512F:       # %bb.0:
+; AVX512F-NEXT:    # kill: def $xmm0 killed $xmm0 def $zmm0
+; AVX512F-NEXT:    vprold $24, %zmm0, %zmm0
+; AVX512F-NEXT:    vpxor %xmm1, %xmm0, %xmm1
+; AVX512F-NEXT:    vprold $24, %zmm1, %zmm1
+; AVX512F-NEXT:    vpaddd %xmm0, %xmm1, %xmm0
+; AVX512F-NEXT:    vzeroupper
+; AVX512F-NEXT:    retq
+  %or.i = tail call noundef <4 x i32> @llvm.fshl.v4i32(<4 x i32> %x, <4 x i32> %x, <4 x i32> splat (i32 24))
+  %xor = xor <4 x i32> %or.i, %y
+  %or.i4 = tail call noundef <4 x i32> @llvm.fshl.v4i32(<4 x i32> %xor, <4 x i32> %xor, <4 x i32> splat (i32 24))
+  %add = add <4 x i32> %or.i4, %or.i
+  ret <4 x i32> %add
+}
+
+define <4 x i32> @vzext_movl_phaddd(<4 x i32> %x) {
+; SSE-LABEL: vzext_movl_phaddd:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movq {{.*#+}} xmm0 = xmm0[0],zero
+; SSE-NEXT:    pxor %xmm1, %xmm1
+; SSE-NEXT:    phaddd %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_phaddd:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
+; AVX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vphaddd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %lo = shufflevector <4 x i32> %x, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 4, i32 4>
+  %h = call <4 x i32> @llvm.x86.ssse3.phadd.d.128(<4 x i32> %lo, <4 x i32> zeroinitializer)
+  %r = shufflevector <4 x i32> %h, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 4, i32 4>
+  ret <4 x i32> %r
+}

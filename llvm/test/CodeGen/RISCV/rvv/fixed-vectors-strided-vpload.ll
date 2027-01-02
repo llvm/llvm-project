@@ -682,7 +682,7 @@ define <4 x half> @zero_strided_unmasked_vpload_4f16(ptr %ptr) {
 ; CHECK-NO-OPT-ZVFHMIN-NEXT:    vsetivli zero, 3, e16, mf2, ta, ma
 ; CHECK-NO-OPT-ZVFHMIN-NEXT:    vmv.v.x v8, a0
 ; CHECK-NO-OPT-ZVFHMIN-NEXT:    ret
-  %load = call <4 x half> @llvm.experimental.vp.strided.load.4f16.p0.i32(ptr %ptr, i32 0, <4 x i1> splat (i1 true), i32 3)
+  %load = call <4 x half> @llvm.experimental.vp.strided.load.4f16.p0.i32(ptr align 2 %ptr, i32 0, <4 x i1> splat (i1 true), i32 3)
   ret <4 x half> %load
 }
 
@@ -700,7 +700,7 @@ define <4 x i64> @zero_strided_vadd.vx(<4 x i64> %v, ptr %ptr) {
 ; CHECK-RV64-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
 ; CHECK-RV64-NEXT:    vadd.vx v8, v8, a0
 ; CHECK-RV64-NEXT:    ret
-  %load = call <4 x i64> @llvm.experimental.vp.strided.load.v4i64.p0.i32(ptr %ptr, i32 0, <4 x i1> splat (i1 true), i32 4)
+  %load = call <4 x i64> @llvm.experimental.vp.strided.load.v4i64.p0.i32(ptr align 8 %ptr, i32 0, <4 x i1> splat (i1 true), i32 4)
   %w = add <4 x i64> %v, %load
   ret <4 x i64> %w
 }

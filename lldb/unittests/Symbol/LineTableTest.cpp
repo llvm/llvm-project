@@ -101,7 +101,7 @@ private:
   void SetDebugInfoIndexWasSavedToCache() override {}
   bool GetDebugInfoHadFrameVariableErrors() const override { return false; }
   void SetDebugInfoHadFrameVariableErrors() override {}
-  TypeSP MakeType(user_id_t, ConstString, std::optional<uint64_t>,
+  TypeSP MakeType(user_id_t, std::string, std::optional<uint64_t>,
                   SymbolContextScope *, user_id_t, Type::EncodingDataType,
                   const Declaration &, const CompilerType &, Type::ResolveState,
                   uint32_t) override {

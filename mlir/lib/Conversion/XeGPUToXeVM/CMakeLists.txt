@@ -17,11 +17,13 @@ add_mlir_conversion_library(MLIRXeGPUToXeVM
   MLIRLLVMDialect
   MLIRXeVMDialect
   MLIRVectorDialect
+  MLIRVectorTransforms
   MLIRArithDialect
   MLIRIndexDialect
   MLIRSCFDialect
   MLIRXeGPUDialect
   MLIRXeGPUUtils
+  MLIRXeGPUuArch
   MLIRPass
   MLIRTransforms
   MLIRSCFTransforms

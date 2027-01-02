@@ -9,6 +9,7 @@
 #define LLVM_LIBC_SRC_STRING_MEMORY_UTILS_X86_64_INLINE_STRLEN_H
 
 #include "src/__support/CPP/bit.h" // countr_zero
+#include "src/__support/macros/attributes.h"
 
 #include <immintrin.h>
 #include <stddef.h> // size_t
@@ -20,12 +21,12 @@ namespace internal::arch_vector {
 // Return a bit-mask with the nth bit set if the nth-byte in block_ptr matches
 // character c.
 template <typename Vector, typename Mask>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static Mask
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static Mask
 compare_and_mask(const Vector *block_ptr, char c);
 
 template <typename Vector, typename Mask,
           Mask (*CompareAndMask)(const Vector *, char)>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static size_t
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static size_t
 string_length_vector(const char *src) {
   uintptr_t misalign_bytes = reinterpret_cast<uintptr_t>(src) % sizeof(Vector);
 
@@ -46,19 +47,23 @@ string_length_vector(const char *src) {
 }
 
 template <typename Mask>
-LIBC_INLINE static void *
+LIBC_INLINE static const void *
 calculate_find_first_character_return(const unsigned char *src, Mask c_mask,
                                       size_t n_left) {
   size_t c_offset = cpp::countr_zero(c_mask);
-  if (n_left < c_offset)
+  if (n_left <= c_offset)
     return nullptr;
-  return const_cast<unsigned char *>(src) + c_offset;
+  return src + c_offset;
 }
 
 template <typename Vector, typename Mask,
           Mask (*CompareAndMask)(const Vector *, char)>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static void *
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static const void *
 find_first_character_vector(const unsigned char *s, unsigned char c, size_t n) {
+  // s doesn't have to be dereferenceable if there is nothing to search.
+  if (n == 0)
+    return nullptr;
+
   uintptr_t misalign_bytes = reinterpret_cast<uintptr_t>(s) % sizeof(Vector);
 
   const Vector *block_ptr =
@@ -82,7 +87,7 @@ find_first_character_vector(const unsigned char *s, unsigned char c, size_t n) {
 }
 
 template <>
-LIBC_INLINE uint32_t
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS uint32_t
 compare_and_mask<__m128i, uint32_t>(const __m128i *block_ptr, char c) {
   __m128i b = _mm_load_si128(block_ptr);
   __m128i set = _mm_set1_epi8(c);
@@ -96,7 +101,7 @@ namespace sse2 {
                               compare_and_mask<__m128i, uint32_t>>(src);
 }
 
-[[maybe_unused]] LIBC_INLINE void *
+[[maybe_unused]] LIBC_INLINE const void *
 find_first_character(const unsigned char *s, unsigned char c, size_t n) {
   return find_first_character_vector<__m128i, uint32_t,
                                      compare_and_mask<__m128i, uint32_t>>(s, c,
@@ -107,10 +112,10 @@ find_first_character(const unsigned char *s, unsigned char c, size_t n) {
 
 #if defined(__AVX2__)
 template <>
-LIBC_INLINE uint32_t
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS uint32_t
 compare_and_mask<__m256i, uint32_t>(const __m256i *block_ptr, char c) {
   __m256i b = _mm256_load_si256(block_ptr);
-  __m256i set = _mm256_set1_epi16(c);
+  __m256i set = _mm256_set1_epi8(c);
   __m256i cmp = _mm256_cmpeq_epi8(b, set);
   return _mm256_movemask_epi8(cmp);
 }
@@ -121,7 +126,7 @@ namespace avx2 {
                               compare_and_mask<__m256i, uint32_t>>(src);
 }
 
-[[maybe_unused]] LIBC_INLINE void *
+[[maybe_unused]] LIBC_INLINE const void *
 find_first_character(const unsigned char *s, unsigned char c, size_t n) {
   return find_first_character_vector<__m256i, uint32_t,
                                      compare_and_mask<__m256i, uint32_t>>(s, c,
@@ -132,7 +137,7 @@ find_first_character(const unsigned char *s, unsigned char c, size_t n) {
 
 #if defined(__AVX512F__)
 template <>
-LIBC_INLINE __mmask64
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS __mmask64
 compare_and_mask<__m512i, __mmask64>(const __m512i *block_ptr, char c) {
   __m512i v = _mm512_load_si512(block_ptr);
   __m512i set = _mm512_set1_epi8(c);
@@ -145,7 +150,7 @@ namespace avx512 {
                               compare_and_mask<__m512i, __mmask64>>(src);
 }
 
-[[maybe_unused]] LIBC_INLINE void *
+[[maybe_unused]] LIBC_INLINE const void *
 find_first_character(const unsigned char *s, unsigned char c, size_t n) {
   return find_first_character_vector<__m512i, __mmask64,
                                      compare_and_mask<__m512i, __mmask64>>(s, c,
@@ -169,7 +174,7 @@ find_first_character(const unsigned char *s, unsigned char c, size_t n) {
 #endif
 }
 
-[[maybe_unused]] LIBC_INLINE void *
+[[maybe_unused]] LIBC_INLINE const void *
 find_first_character(const unsigned char *s, unsigned char c, size_t n) {
 #if defined(__AVX512F__)
   return avx512::find_first_character(s, c, n);

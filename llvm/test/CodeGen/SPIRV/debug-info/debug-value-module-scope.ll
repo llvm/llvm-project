@@ -8,18 +8,18 @@
 ; written before every function body, so the id is available to a record that
 ; names it even though nothing in the body defines it.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "folded"
-; CHECK-DAG: [[VAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[NAME]]
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#NAME:]] = OpString "folded"
+; CHECK-DAG: %[[#VAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#NAME]]
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
 
 ; The binding is emitted at its own position, ahead of the only instruction in
 ; the body that uses the constant.
 ; CHECK: OpFunction
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[VAR]] [[C3:%[0-9]+]] [[EXPR]]{{ *$}}
-; CHECK-NEXT: OpIAdd [[I32]] {{%[0-9]+}} [[C3]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#VAR]] %[[#C3:]] %[[#EXPR]]{{ *$}}
+; CHECK-NEXT: OpIAdd %[[#I32]] %[[#]] %[[#C3]]
 
 target triple = "spirv64-unknown-unknown"
 

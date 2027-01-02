@@ -122,8 +122,7 @@ define nofpclass(inf norm sub zero snan) float @ret_only_qnan_results_square(flo
 define nofpclass(inf norm sub zero qnan) float @ret_only_snan_results_square(float noundef %x) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) float @ret_only_snan_results_square(
 ; CHECK-SAME: float noundef [[X:%.*]]) {
-; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[X]], [[X]]
-; CHECK-NEXT:    ret float [[MUL]]
+; CHECK-NEXT:    ret float poison
 ;
   %mul = fmul float %x, %x
   ret float %mul
@@ -942,8 +941,7 @@ define nofpclass(inf norm sub zero snan) float @ret_only_qnan_results_fmul(float
 define nofpclass(inf norm sub zero qnan) float @ret_only_snan_results_fmul(float %x, float %y) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) float @ret_only_snan_results_fmul(
 ; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
-; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[X]], [[Y]]
-; CHECK-NEXT:    ret float [[MUL]]
+; CHECK-NEXT:    ret float poison
 ;
   %mul = fmul float %x, %y
   ret float %mul
@@ -1518,6 +1516,77 @@ define nofpclass(snan) float @qnan_result_demands_snan_rhs(i1 %cond, float %unkn
   %snan = call float @returns_snan()
   %select = select i1 %cond, float %snan, float %unknown0
   %mul = fmul float %unknown1, %select
+  ret float %mul
+}
+
+define i1 @is_subnormal_fmul_widened_half(half %x) {
+; CHECK-LABEL: define i1 @is_subnormal_fmul_widened_half(
+; CHECK-SAME: half [[X:%.*]]) {
+; CHECK-NEXT:    ret i1 false
+;
+  %wide = fpext half %x to float
+  %mul = fmul float %wide, f0xBFB8AA3B ; -log2(e)
+  %sub = call i1 @llvm.is.fpclass.f32(float %mul, i32 144)
+  ret i1 %sub
+}
+
+define i1 @is_subnormal_fmul_widened_bfloat(bfloat %x) {
+; CHECK-LABEL: define i1 @is_subnormal_fmul_widened_bfloat(
+; CHECK-SAME: bfloat [[X:%.*]]) {
+; CHECK-NEXT:    [[WIDE:%.*]] = fpext bfloat [[X]] to float
+; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[WIDE]], f0xBFB8AA3B
+; CHECK-NEXT:    [[SUB:%.*]] = call i1 @llvm.is.fpclass.f32(float [[MUL]], /* (sub) */ i32 144)
+; CHECK-NEXT:    ret i1 [[SUB]]
+;
+  %wide = fpext bfloat %x to float
+  %mul = fmul float %wide, f0xBFB8AA3B ; -log2(e)
+  %sub = call i1 @llvm.is.fpclass.f32(float %mul, i32 144)
+  ret i1 %sub
+}
+
+define nofpclass(nan inf nzero sub) float @ret__norm_pzero__fmul__nzero__unknown(i1 %cond, float %unknown0, float %unknown1) {
+; CHECK-LABEL: define nofpclass(nan inf nzero sub) float @ret__norm_pzero__fmul__nzero__unknown(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN0:%.*]], float [[UNKNOWN1:%.*]]) {
+; CHECK-NEXT:    [[NZERO:%.*]] = call float @returns_nzero()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float -0.000000e+00, float [[UNKNOWN0]]
+; CHECK-NEXT:    [[MUL:%.*]] = fmul nnan ninf float [[UNKNOWN1]], [[SELECT]]
+; CHECK-NEXT:    ret float [[MUL]]
+;
+  %nzero = call float @returns_nzero()
+  %select = select i1 %cond, float %nzero, float %unknown0
+  %mul = fmul float %unknown1, %select
+  ret float %mul
+}
+
+define nofpclass(nan inf pzero sub) float @ret__norm_nzero__fmul__pzero__unknown(i1 %cond, float %unknown0, float %unknown1) {
+; CHECK-LABEL: define nofpclass(nan inf pzero sub) float @ret__norm_nzero__fmul__pzero__unknown(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN0:%.*]], float [[UNKNOWN1:%.*]]) {
+; CHECK-NEXT:    [[PZERO:%.*]] = call float @returns_pzero()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float 0.000000e+00, float [[UNKNOWN0]]
+; CHECK-NEXT:    [[MUL:%.*]] = fmul nnan ninf float [[UNKNOWN1]], [[SELECT]]
+; CHECK-NEXT:    ret float [[MUL]]
+;
+  %pzero = call float @returns_pzero()
+  %select = select i1 %cond, float %pzero, float %unknown0
+  %mul = fmul float %unknown1, %select
+  ret float %mul
+}
+
+define nofpclass(inf zero sub norm) float @ret__nan__fmul__pos_2_0__unknown(float %x) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) float @ret__nan__fmul__pos_2_0__unknown(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    ret float +qnan
+;
+  %mul = fmul float 2.0, %x
+  ret float %mul
+}
+
+define nofpclass(inf zero sub norm) float @ret__nan__fmul__unknown__norm(float %x, float nofpclass(nan inf zero sub) %y) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) float @ret__nan__fmul__unknown__norm(
+; CHECK-SAME: float [[X:%.*]], float nofpclass(nan inf zero sub) [[Y:%.*]]) {
+; CHECK-NEXT:    ret float +qnan
+;
+  %mul = fmul float %x, %y
   ret float %mul
 }
 

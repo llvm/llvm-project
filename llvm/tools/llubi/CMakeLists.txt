@@ -8,10 +8,10 @@ set(LLVM_LINK_COMPONENTS
 
 add_llvm_tool(llubi
   llubi.cpp
+  AnalysisVerifier.cpp
 
   DEPENDS
   intrinsics_gen
   )
 
-add_subdirectory(lib)
 target_link_libraries(llubi PRIVATE LLVMUBAwareInterpreter)

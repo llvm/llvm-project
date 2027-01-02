@@ -49,7 +49,7 @@ std::string systemz::getSystemZTargetCPU(const ArgList &Args,
     return std::string(CPUName);
   }
   if (T.isOSzOS())
-    return "zEC12";
+    return "z13";
   return CLANG_SYSTEMZ_DEFAULT_ARCH;
 }
 

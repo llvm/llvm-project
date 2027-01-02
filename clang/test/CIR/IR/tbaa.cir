@@ -1,0 +1,82 @@
+// RUN: cir-opt %s | FileCheck %s
+// RUN: cir-opt %s | cir-opt | FileCheck %s
+// RUN: cir-opt %s --emit-bytecode | cir-opt | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+
+#char = #cir.tbaa_omnipotent_char
+#int = #cir.tbaa_scalar<id = "int">
+#long = #cir.tbaa_scalar<id = "long">
+#any_ptr = #cir.tbaa_scalar<id = "any pointer">
+#p1_int = #cir.tbaa_scalar<id = "p1 int", parent = #any_ptr>
+#S = #cir.tbaa_struct<"_ZTS1S", [<#int, 0>, <#long, 8>]>
+#Empty = #cir.tbaa_struct<"_ZTS5Empty">
+#P = #cir.tbaa_struct<"_ZTS1P", [<#int, 0>, <#S, 8>, <#p1_int, 24>]>
+
+// CHECK-DAG: #[[CHAR:.*]] = #cir.tbaa_omnipotent_char
+// CHECK-DAG: #[[INT:.*]] = #cir.tbaa_scalar<id = "int">
+// CHECK-DAG: #[[LONG:.*]] = #cir.tbaa_scalar<id = "long">
+// CHECK-DAG: #[[ANY_PTR:.*]] = #cir.tbaa_scalar<id = "any pointer">
+// CHECK-DAG: #[[P1_INT:.*]] = #cir.tbaa_scalar<id = "p1 int", parent = #[[ANY_PTR]]>
+// CHECK-DAG: #[[S:.*]] = #cir.tbaa_struct<"_ZTS1S", [<#[[INT]], 0>, <#[[LONG]], 8>]>
+// CHECK-DAG: #[[EMPTY:.*]] = #cir.tbaa_struct<"_ZTS5Empty">
+// CHECK-DAG: #[[CHAR_TAG:.*]] = #cir.tbaa_tag<base = #[[CHAR]], access = #[[CHAR]], offset = 0>
+// CHECK-DAG: #[[P1_INT_TAG:.*]] = #cir.tbaa_tag<base = #[[P1_INT]], access = #[[P1_INT]], offset = 0>
+// CHECK-DAG: #[[S_B_TAG:.*]] = #cir.tbaa_tag<base = #[[S]], access = #[[LONG]], offset = 8>
+// CHECK-DAG: #[[P_S_B_TAG:.*]] = #cir.tbaa_tag<base = #[[P:.*]], access = #[[LONG]], offset = 16>
+// CHECK-DAG: #[[P_ANY_PTR_TAG:.*]] = #cir.tbaa_tag<base = #[[P]], access = #[[ANY_PTR]], offset = 24>
+
+// CHECK-DAG: #[[VPTR:.*]] = #cir.tbaa_vtable_pointer
+// CHECK-DAG: #[[VPTR_TAG:.*]] = #cir.tbaa_tag<base = #[[VPTR]], access = #[[VPTR]], offset = 0>
+// CHECK-DAG: #[[FIELD0:.*]] = #cir.tbaa_struct_field<offset = 0, size = 4, tag = #[[INT_TAG:.*]]>
+// CHECK-DAG: #[[FIELD1:.*]] = #cir.tbaa_struct_field<offset = 8, size = 8, tag = #[[LONG_TAG:.*]]>
+
+!rec_S = !cir.struct<"S" {data !s32i, data !s64i}>
+!rec_D = !cir.struct<"D" {data !cir.vptr}>
+!void = !cir.void
+
+// The module attribute only exercises parsing a descriptor no tag refers to.
+module attributes {cir.empty = #Empty} {
+  // CHECK-LABEL: cir.func @vptr
+  cir.func @vptr(%p: !cir.ptr<!cir.vptr>) {
+    // CHECK: cir.load %{{.*}} : !cir.ptr<!cir.vptr>, !cir.vptr tbaa(#[[VPTR_TAG]])
+    %0 = cir.load %p : !cir.ptr<!cir.vptr>, !cir.vptr tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
+    cir.return
+  }
+
+  // Operations lowered to vtable pointer loads carry the tag of the load.
+  // CHECK-LABEL: cir.func @vptrOps
+  cir.func @vptrOps(%m: !cir.method<!cir.func<(!cir.ptr<!rec_D>)> in !rec_D>, %d: !cir.ptr<!rec_D>) {
+    // CHECK: cir.get_method %{{.*}}, %{{.*}} : {{.*}} tbaa(#[[VPTR_TAG]])
+    %0, %1 = cir.get_method %m, %d : (!cir.method<!cir.func<(!cir.ptr<!rec_D>)> in !rec_D>, !cir.ptr<!rec_D>) -> (!cir.ptr<!cir.func<(!cir.ptr<!void>)>>, !cir.ptr<!void>) tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
+    // CHECK: cir.dyn_cast ptr %{{.*}} : !cir.ptr<!rec_D> -> !cir.ptr<!void> tbaa(#[[VPTR_TAG]])
+    %2 = cir.dyn_cast ptr %d : !cir.ptr<!rec_D> -> !cir.ptr<!void> tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
+    cir.return
+  }
+
+  // CHECK-LABEL: cir.func @copy
+  cir.func @copy(%a: !cir.ptr<!rec_S>, %b: !cir.ptr<!rec_S>) {
+    // CHECK: cir.copy %{{.*}} to %{{.*}} tbaa_struct([#[[FIELD0]], #[[FIELD1]]]) : !cir.ptr<!rec_S>
+    cir.copy %b to %a tbaa_struct([#cir.tbaa_struct_field<offset = 0, size = 4, tag = #cir.tbaa_tag<base = #int, access = #int, offset = 0>>, #cir.tbaa_struct_field<offset = 8, size = 8, tag = #cir.tbaa_tag<base = #long, access = #long, offset = 0>>]) : !cir.ptr<!rec_S>
+    cir.return
+  }
+
+  // CHECK-LABEL: cir.func @tags
+  cir.func @tags(%p: !cir.ptr<!cir.ptr<!s32i>>, %s: !cir.ptr<!s64i>, %c: !cir.ptr<!s32i>) {
+    // CHECK: cir.load %{{.*}} : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i> tbaa(#[[P1_INT_TAG]])
+    %0 = cir.load %p : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i> tbaa(#cir.tbaa_tag<base = #p1_int, access = #p1_int, offset = 0>)
+    // CHECK: cir.store align(8) %{{.*}}, %{{.*}} : !s64i, !cir.ptr<!s64i> tbaa(#[[S_B_TAG]])
+    %1 = cir.const #cir.int<1> : !s64i
+    cir.store align(8) %1, %s : !s64i, !cir.ptr<!s64i> tbaa(#cir.tbaa_tag<base = #S, access = #long, offset = 8>)
+    // CHECK: cir.load volatile %{{.*}} : !cir.ptr<!s32i>, !s32i tbaa(#[[CHAR_TAG]])
+    %2 = cir.load volatile %c : !cir.ptr<!s32i>, !s32i tbaa(#cir.tbaa_tag<base = #char, access = #char, offset = 0>)
+    // A nested member access, and an access through an ancestor of the
+    // member's type.
+    // CHECK: cir.store %{{.*}}, %{{.*}} : !s64i, !cir.ptr<!s64i> tbaa(#[[P_S_B_TAG]])
+    cir.store %1, %s : !s64i, !cir.ptr<!s64i> tbaa(#cir.tbaa_tag<base = #P, access = #long, offset = 16>)
+    // CHECK: cir.load %{{.*}} : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i> tbaa(#[[P_ANY_PTR_TAG]])
+    %3 = cir.load %p : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i> tbaa(#cir.tbaa_tag<base = #P, access = #any_ptr, offset = 24>)
+    cir.return
+  }
+}

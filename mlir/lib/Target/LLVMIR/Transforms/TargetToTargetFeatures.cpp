@@ -11,17 +11,13 @@
 #include "llvm/ADT/SmallVectorExtras.h"
 
 #include "mlir/Dialect/DLTI/DLTI.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Target/LLVMIR/Import.h"
 
 #include "llvm/MC/MCSubtargetInfo.h"
 
-namespace mlir {
-namespace LLVM {
 #define GEN_PASS_DEF_LLVMTARGETTOTARGETFEATURES
 #include "mlir/Target/LLVMIR/Transforms/Passes.h.inc"
-} // namespace LLVM
-} // namespace mlir
 
 using namespace mlir;
 
@@ -70,11 +66,12 @@ struct TargetToTargetFeaturesPass
     auto fullTargetFeaturesAttr =
         LLVM::TargetFeaturesAttr::get(&getContext(), plussedFeaturesRefs);
 
-    auto updatedTargetAttr =
-        LLVM::TargetAttr::get(&getContext(), targetAttr.getTriple(),
-                              targetAttr.getChip(), fullTargetFeaturesAttr);
-
-    op->setDiscardableAttr(LLVM::LLVMDialect::getTargetAttrName(),
-                           updatedTargetAttr);
+    auto queryOp = dyn_cast<DLTIQueryOpInterface>(op);
+    if (!queryOp ||
+        failed(queryOp.setDlti(StringAttr::get(&getContext(), "features"),
+                               fullTargetFeaturesAttr))) {
+      op->emitError() << "failed to update DLTI target features";
+      return signalPassFailure();
+    }
   }
 };

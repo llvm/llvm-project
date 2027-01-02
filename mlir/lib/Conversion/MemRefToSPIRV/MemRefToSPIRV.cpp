@@ -1221,6 +1221,9 @@ CopyOpPattern::matchAndRewrite(memref::CopyOp copyOp, OpAdaptor adaptor,
         memorySpaceAttr.getValue() == spirv::StorageClass::Image)
       return rewriter.notifyMatchFailure(
           copyOp, "cannot lower memref.copy in image storage class");
+    // spirv.CopyMemory ignores strides and offset.
+    if (!type.canonicalizeStridedLayout().getLayout().isIdentity())
+      return rewriter.notifyMatchFailure(copyOp, "non-identity layout");
   }
 
   // The converted operands are SPIR-V pointers to the source and target

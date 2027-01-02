@@ -17,6 +17,8 @@
 #include "clang/AST/StmtVisitor.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeAnnotations.h"
 #include "clang/Analysis/DomainSpecific/CocoaConventions.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringSet.h"
 #include <optional>
 
@@ -28,11 +30,11 @@ bool hasPublicMethodInBaseClass(const CXXRecordDecl *R, StringRef NameToMatch) {
   assert(R);
   assert(R->hasDefinition());
 
-  for (const CXXMethodDecl *MD : R->methods()) {
-    const auto MethodName = safeGetName(MD);
-    if (MethodName == NameToMatch && MD->getAccess() == AS_public)
-      return true;
-  }
+  auto IsPublicMethodWithName = [&](const CXXMethodDecl *MD) {
+    return safeGetName(MD) == NameToMatch && MD->getAccess() == AS_public;
+  };
+  if (llvm::any_of(R->methods(), IsPublicMethodWithName))
+    return true;
 
   for (const Decl *D : R->decls()) {
     const auto *Shadow = dyn_cast<UsingShadowDecl>(D);
@@ -174,14 +176,14 @@ QualType borrowedType(QualType T) {
 static bool hasLifetimeBoundCtor(const clang::CXXRecordDecl *R) {
   if (!R || !R->hasDefinition())
     return false;
-  for (const CXXConstructorDecl *Ctor : R->ctors()) {
-    for (const ParmVarDecl *Param : Ctor->parameters()) {
-      if (Param->hasAttr<LifetimeBoundAttr>() ||
-          Param->hasAttr<LifetimeCaptureByAttr>())
-        return true;
-    }
-  }
-  return false;
+  auto IsLifetimeBoundParam = [](const ParmVarDecl *Param) {
+    return Param->hasAttr<LifetimeBoundAttr>() ||
+           Param->hasAttr<LifetimeCaptureByAttr>();
+  };
+  auto HasLifetimeBoundParam = [&](const CXXConstructorDecl *Ctor) {
+    return llvm::any_of(Ctor->parameters(), IsLifetimeBoundParam);
+  };
+  return llvm::any_of(R->ctors(), HasLifetimeBoundParam);
 }
 
 static bool isStdRangesViewInterface(const clang::CXXRecordDecl *R) {
@@ -200,11 +202,10 @@ static bool derivesFromViewInterface(const clang::CXXRecordDecl *R) {
     return false;
   if (isStdRangesViewInterface(R))
     return true;
-  for (const CXXBaseSpecifier &Base : R->bases()) {
-    if (derivesFromViewInterface(Base.getType()->getAsCXXRecordDecl()))
-      return true;
-  }
-  return false;
+  auto BaseDerivesFromViewInterface = [](const CXXBaseSpecifier &Base) {
+    return derivesFromViewInterface(Base.getType()->getAsCXXRecordDecl());
+  };
+  return llvm::any_of(R->bases(), BaseDerivesFromViewInterface);
 }
 
 bool isStdView(const clang::CXXRecordDecl *R) {
@@ -537,6 +538,56 @@ bool isGetterOfUniquePtr(const CXXMethodDecl *M) {
   return false;
 }
 
+// The object lives until the program exits but a pointer stored in it doesn't
+// keep its pointee alive. A smart pointer keeps its pointee alive only if it
+// can't be reassigned or swapped.
+static bool isImmortalStorageType(QualType T) {
+  if (T.isNull() || T->isPointerType() || T->isReferenceType() ||
+      T->isObjCObjectPointerType())
+    return false;
+  auto Name = safeGetName(T->getAsCXXRecordDecl());
+  if (isSmartPtrClass(Name) || isOwnerPtr(Name))
+    return T.isConstQualified();
+  return true;
+}
+
+/// \returns true if \p R is NeverDestroyed or LazyNeverDestroyed which stores
+/// a non-pointer type.
+static bool isNeverDestroyedOfObject(const CXXRecordDecl *R) {
+  auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(R);
+  if (!Spec)
+    return false;
+  auto Name = safeGetName(Spec);
+  if (Name != "NeverDestroyed" && Name != "LazyNeverDestroyed")
+    return false;
+  const auto &Args = Spec->getTemplateArgs();
+  return Args.size() && Args[0].getKind() == TemplateArgument::Type &&
+         isImmortalStorageType(Args[0].getAsType());
+}
+
+bool isAccessorOfNeverDestroyed(const CXXMethodDecl *M) {
+  assert(M);
+  if (!isNeverDestroyedOfObject(M->getParent()))
+    return false;
+  if (safeGetName(M) == "get" || M->getOverloadedOperator() == OO_Arrow)
+    return true;
+  if (auto *Conversion = dyn_cast<CXXConversionDecl>(M)) {
+    const Type *T = Conversion->getConversionType().getTypePtrOrNull();
+    return T && (T->isPointerType() || T->isReferenceType());
+  }
+  return false;
+}
+
+bool isImmortalVar(const VarDecl *V) {
+  assert(V);
+  if (!V->hasGlobalStorage())
+    return false;
+  QualType T = V->getType();
+  if (V->hasAttr<NoDestroyAttr>() && isImmortalStorageType(T))
+    return true;
+  return isNeverDestroyedOfObject(T->getAsCXXRecordDecl());
+}
+
 bool isRefCounted(const CXXRecordDecl *R) {
   assert(R);
   if (auto *TmplR = R->getTemplateInstantiationPattern()) {
@@ -593,10 +644,11 @@ static WebKitAnnotation annotationType(StringRef Annotation) {
 
 static bool hasAnnotationForFunction(const FunctionDecl *FD,
                                      WebKitAnnotation TargetAnnotation) {
-  for (auto *Attr : FD->specific_attrs<AnnotateAttr>()) {
-    if (annotationType(Attr->getAnnotation()) == TargetAnnotation)
-      return true;
-  }
+  auto HasTargetAnnotation = [&](const AnnotateAttr *Attr) {
+    return annotationType(Attr->getAnnotation()) == TargetAnnotation;
+  };
+  if (llvm::any_of(FD->specific_attrs<AnnotateAttr>(), HasTargetAnnotation))
+    return true;
   auto RetType = FD->getReturnType();
   auto *Type = RetType.getTypePtrOrNull();
   if (auto *MacroQualified = dyn_cast_or_null<MacroQualifiedType>(Type))
@@ -702,24 +754,27 @@ class TrivialFunctionAnalysisVisitor
     if (CacheIt != Cache.end() && canUseCachedResult(CacheIt->second))
       return CacheIt->second;
 
-    // Treat a recursive statement to be trivial until proven otherwise.
-    auto [RecursiveIt, IsNew] = RecursiveFn.insert(std::make_pair(S, true));
-    if (!IsNew)
-      return RecursiveIt->second;
+    // Treat what is still being analyzed as trivial until proven otherwise.
+    size_t Mark = TentativelyTrivial.size();
+    if (!TentativelyTrivial.insert(S))
+      return true;
 
-    bool Result = Function();
-
-    if (!Result) {
-      for (auto &It : RecursiveFn)
-        It.second = false;
+    if (!Function()) {
+      // Being non-trivial is final.
+      // What was found trivial since S was inserted might have relied on S.
+      while (TentativelyTrivial.size() > Mark)
+        TentativelyTrivial.pop_back();
+      Cache[S] = false;
+      return false;
     }
-    RecursiveIt = RecursiveFn.find(S);
-    assert(RecursiveIt != RecursiveFn.end());
-    Result = RecursiveIt->second;
-    RecursiveFn.erase(RecursiveIt);
-    Cache[S] = Result;
 
-    return Result;
+    // The outermost one is trivial, so everything tentative turned out to be.
+    if (Mark == 0) {
+      for (auto Key : TentativelyTrivial)
+        Cache[Key] = true;
+      TentativelyTrivial.clear();
+    }
+    return true;
   }
 
   static bool isTrivialType(QualType Ty) {
@@ -803,7 +858,7 @@ class TrivialFunctionAnalysisVisitor
   template <typename CacheTy, typename IsTrivialTypeFn>
   bool hasNonTrivialField(const CXXRecordDecl *Cls,
                           const FieldDecl **OffendingField, CacheTy &Cache,
-                          IsTrivialTypeFn IsTrivialType) {
+                          bool IncludeBases, IsTrivialTypeFn IsTrivialType) {
     auto CacheIt = Cache.find(Cls);
     if (CacheIt != Cache.end() && !OffendingField)
       return CacheIt->second;
@@ -823,7 +878,7 @@ class TrivialFunctionAnalysisVisitor
       if (HasNonTrivialField(Cls))
         return true;
 
-      if (!Cls->hasDefinition())
+      if (!IncludeBases || !Cls->hasDefinition())
         return false;
 
       CXXBasePaths Paths;
@@ -956,8 +1011,11 @@ public:
 
   const FieldDecl *FieldWithNonTrivialCtor(const CXXRecordDecl *Cls) {
     const FieldDecl *OffendingField = nullptr;
+    // Base class subobjects are constructed by the base class constructors,
+    // which appear in the constructor's inits() and are checked there, so
+    // only look at the fields declared in Cls itself.
     hasNonTrivialField(
-        Cls, &OffendingField, FieldCtorCache,
+        Cls, &OffendingField, FieldCtorCache, /*IncludeBases=*/false,
         [&](const QualType Ty) { return CanTriviallyConstruct(Ty); });
     return OffendingField;
   }
@@ -965,7 +1023,7 @@ public:
   const FieldDecl *FieldWithNonTrivialDtor(const CXXRecordDecl *Cls) {
     const FieldDecl *OffendingField = nullptr;
     hasNonTrivialField(
-        Cls, &OffendingField, FieldDtorCache,
+        Cls, &OffendingField, FieldDtorCache, /*IncludeBases=*/true,
         [&](const QualType Ty) { return CanTriviallyDestruct(Ty); });
     return OffendingField;
   }
@@ -1272,7 +1330,67 @@ public:
   }
 
   bool VisitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *VMT) {
+    if (auto *ICE = dyn_cast<ImplicitCastExpr>(VMT->getSubExpr());
+        ICE && ICE->getCastKind() == CK_NoOp &&
+        ICE->getType().isConstQualified()) {
+      if (auto *BTE = dyn_cast<CXXBindTemporaryExpr>(ICE->getSubExpr());
+          BTE && isNullSmartPtr(BTE->getSubExpr()))
+        return Visit(BTE->getSubExpr());
+    }
     return Visit(VMT->getSubExpr());
+  }
+
+  // Returns true if E is known to evaluate to a smart pointer which holds
+  // nullptr, e.g. RefPtr<T>(), RefPtr<T>(nullptr), Ref<T>(HashTableEmptyValue),
+  // or a call to a function which simply returns one such as
+  // HashTraits<Ref<T>>::emptyValue(). Destructing such a smart pointer can't
+  // delete anything.
+  bool isNullSmartPtr(const Expr *E, unsigned Depth = 0) {
+    if (!E || Depth > 4)
+      return false;
+    while (true) {
+      E = E->IgnoreParenCasts();
+      if (auto *EWC = dyn_cast<ExprWithCleanups>(E))
+        E = EWC->getSubExpr();
+      else if (auto *MTE = dyn_cast<MaterializeTemporaryExpr>(E))
+        E = MTE->getSubExpr();
+      else if (auto *BTE = dyn_cast<CXXBindTemporaryExpr>(E))
+        E = BTE->getSubExpr();
+      else
+        break;
+    }
+    if (auto *CE = dyn_cast<CXXConstructExpr>(E)) {
+      auto *Ctor = CE->getConstructor();
+      if (!Ctor || !isOwnerPtr(safeGetName(Ctor->getParent())))
+        return false;
+      if (Ctor->isDefaultConstructor())
+        return true;
+      if (CE->getNumArgs() != 1)
+        return false;
+      auto *Arg = CE->getArg(0)->IgnoreParenImpCasts();
+      auto ArgType = Arg->getType();
+      if (ArgType->isNullPtrType())
+        return true;
+      if (auto *TD = ArgType->getAsTagDecl();
+          TD && safeGetName(TD) == "HashTableEmptyValueType")
+        return true;
+      if (Ctor->isCopyOrMoveConstructor())
+        return isNullSmartPtr(Arg, Depth + 1);
+      return false;
+    }
+    if (auto *CE = dyn_cast<CallExpr>(E)) {
+      auto *Callee = CE->getDirectCallee();
+      if (!Callee)
+        return false;
+      if (auto *MD = dyn_cast<CXXMethodDecl>(Callee); MD && MD->isVirtual())
+        return false;
+      auto *Body = dyn_cast_or_null<CompoundStmt>(Callee->getBody());
+      if (!Body || Body->size() != 1)
+        return false;
+      auto *RS = dyn_cast<ReturnStmt>(Body->body_front());
+      return RS && isNullSmartPtr(RS->getRetValue(), Depth + 1);
+    }
+    return false;
   }
 
   bool VisitCXXBindTemporaryExpr(const CXXBindTemporaryExpr *BTE) {
@@ -1359,11 +1477,19 @@ public:
     return true;
   }
 
+  bool VisitCXXScalarValueInitExpr(const CXXScalarValueInitExpr *E) {
+    // A value initialization of a scalar type such as int() is trivial.
+    return true;
+  }
+
 private:
   CacheTy &Cache;
   CacheTy FieldCtorCache;
   CacheTy FieldDtorCache;
-  CacheTy RecursiveFn;
+  // What is being analyzed, and what was found trivial while relying on that.
+  // These are committed to the cache once the outermost analysis is trivial.
+  llvm::SetVector<llvm::PointerUnion<const Decl *, const Stmt *>>
+      TentativelyTrivial;
   const Stmt **OffendingStmt;
   SmallVectorImpl<NonTrivialityReason::Frame> *CallStack;
   unsigned ActiveDepth = 0;

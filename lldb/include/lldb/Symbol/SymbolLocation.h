@@ -9,10 +9,10 @@
 #ifndef LLDB_SYMBOL_SYMBOLLOCATION_H
 #define LLDB_SYMBOL_SYMBOLLOCATION_H
 
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/FileSpec.h"
 #include "lldb/lldb-private.h"
 
+#include <string>
 #include <vector>
 
 namespace lldb_private {
@@ -21,7 +21,7 @@ namespace lldb_private {
 /// name.
 struct SymbolLocation {
   FileSpec module_spec;
-  std::vector<ConstString> symbols;
+  std::vector<std::string> symbols;
 
   // The symbols are regular expressions. In such case all symbols are matched
   // with their trailing @VER symbol version stripped.

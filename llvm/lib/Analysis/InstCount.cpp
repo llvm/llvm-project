@@ -100,6 +100,14 @@ public:
 };
 } // namespace
 
+void InstCountPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<InstCountPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (IsPreOptimization)
+    OS << "<pre-opt>";
+}
+
 PreservedAnalyses InstCountPass::run(Function &F,
                                      FunctionAnalysisManager &FAM) {
   LLVM_DEBUG(dbgs() << "INSTCOUNT: running on function " << F.getName()

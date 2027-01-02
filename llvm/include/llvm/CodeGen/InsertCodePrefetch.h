@@ -16,9 +16,19 @@
 
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/IR/PassManager.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/UniqueBBID.h"
 
 namespace llvm {
+
+class InsertCodePrefetchPass
+    : public RequiredPassInfoMixin<InsertCodePrefetchPass> {
+public:
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
+};
 
 // Returns the symbol name for a prefetch target at function `FunctionName`,
 // basic block `BBID` and callsite index `CallsiteIndex`.

@@ -113,7 +113,8 @@ RecognizableInstrBase::RecognizableInstrBase(const CodeGenInstruction &insn) {
       byteFromRec(Rec, "explicitOpPrefixBits") == X86Local::ExplicitREX2;
 
   EncodeRC = HasEVEX_B &&
-             (Form == X86Local::MRMDestReg || Form == X86Local::MRMSrcReg);
+             (Form == X86Local::MRMDestReg || Form == X86Local::MRMSrcReg ||
+              Form == X86Local::MRMSrcReg4VOp3);
 }
 
 bool RecognizableInstrBase::shouldBeEmitted() const {
@@ -656,11 +657,12 @@ void RecognizableInstr::emitInstructionSpecifier() {
     HANDLE_OPTIONAL(immediate) // above might be a register in 7:4
     break;
   case X86Local::MRMSrcReg4VOp3:
-    assert(numPhysicalOperands == 3 &&
+    assert(numPhysicalOperands >= 3 && numPhysicalOperands <= 4 &&
            "Unexpected number of operands for MRMSrcReg4VOp3Frm");
     HANDLE_OPERAND(roRegister)
     HANDLE_OPERAND(rmRegister)
     HANDLE_OPERAND(vvvvRegister)
+    HANDLE_OPTIONAL(immediate)
     break;
   case X86Local::MRMSrcRegOp4:
     assert(numPhysicalOperands >= 4 && numPhysicalOperands <= 5 &&

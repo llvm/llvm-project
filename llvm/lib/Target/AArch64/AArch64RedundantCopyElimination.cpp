@@ -55,6 +55,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
@@ -515,6 +516,7 @@ bool AArch64RedundantCopyEliminationLegacy::runOnMachineFunction(
 PreservedAnalyses
 AArch64RedundantCopyEliminationPass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const bool Changed = AArch64RedundantCopyEliminationImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

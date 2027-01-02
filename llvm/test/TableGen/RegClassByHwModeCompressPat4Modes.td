@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen --gen-compress-inst-emitter -I %p/../../include -I %S %s -o - | FileCheck %s
+// RUN: llvm-tblgen --gen-compress-inst-emitter -I %llvm_include -I %S %s -o - | FileCheck %s
 
 include "Common/RegClassByHwModeCommon.td"
 

@@ -19,15 +19,14 @@ static void BM_GetIntrinsicForClangBuiltin(benchmark::State &state) {
       "__builtin_mips_dlsa",
       "__nvvm_floor_f",
       "__builtin_altivec_vslb",
-      "__builtin_r600_read_tgid_x",
       "__builtin_riscv_aes64im",
       "__builtin_s390_vcksm",
       "__builtin_ve_vl_pvfmksge_Mvl",
       "__builtin_ia32_axor64",
       "__builtin_bitrev",
   };
-  static const char *Targets[] = {"",     "aarch64", "amdgcn", "mips",
-                                  "nvvm", "r600",    "riscv"};
+  static const char *Targets[] = {"",     "aarch64", "amdgcn",
+                                  "mips", "nvvm",    "riscv"};
 
   for (auto _ : state) {
     for (auto Builtin : Builtins)

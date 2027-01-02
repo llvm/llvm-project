@@ -282,6 +282,27 @@ public:
   LLVM_ABI void moveOperands(MachineOperand *Dst, MachineOperand *Src,
                              unsigned NumOps);
 
+  /// Swap the contents of operands \p A and \p B, which must belong to the
+  /// same instruction, updating use-def lists as needed. See
+  /// assertSwappableOperands for the requirements on \p A and \p B.
+  LLVM_ABI void swapOperands(MachineOperand *A, MachineOperand *B);
+
+  /// Assert that operands \p A and \p B can be swapped by swapOperands. They
+  /// must both be defs or both be uses, and both be implicit or both be
+  /// explicit. A non-register operand counts as an explicit use. Each operand
+  /// position keeps its tied-operand status, so a tied operand can only be
+  /// swapped with another register operand.
+  static void assertSwappableOperands(const MachineOperand &A,
+                                      const MachineOperand &B) {
+    assert((A.isReg() && A.isDef()) == (B.isReg() && B.isDef()) &&
+           "Cannot swap a def with a use");
+    assert((A.isReg() && A.isImplicit()) == (B.isReg() && B.isImplicit()) &&
+           "Cannot swap an implicit operand with an explicit one");
+    assert(((!(A.isReg() && A.isTied()) && !(B.isReg() && B.isTied())) ||
+            (A.isReg() && B.isReg())) &&
+           "A tied operand can only be swapped with a register operand");
+  }
+
   /// Verify the sanity of the use list for Reg.
   LLVM_ABI void verifyUseList(Register Reg) const;
 

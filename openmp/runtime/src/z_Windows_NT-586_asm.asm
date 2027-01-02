@@ -108,26 +108,6 @@ ___kmp_x86_cpuid ENDP
 _TEXT     ENDS
 
 ;------------------------------------------------------------------------
-; FUNCTION ___kmp_test_then_add32
-;
-; kmp_int32
-; __kmp_test_then_add32( volatile kmp_int32 *p, kmp_int32 d );
-PUBLIC  ___kmp_test_then_add32
-_p$ = 4
-_d$ = 8
-_TEXT   SEGMENT
-        ALIGN 16
-___kmp_test_then_add32 PROC NEAR
-
-        mov     eax, DWORD PTR _d$[esp]
-        mov     ecx, DWORD PTR _p$[esp]
-lock    xadd    DWORD PTR [ecx], eax
-        ret
-
-___kmp_test_then_add32 ENDP
-_TEXT   ENDS
-
-;------------------------------------------------------------------------
 ; FUNCTION ___kmp_compare_and_store8
 ;
 ; kmp_int8
@@ -282,68 +262,6 @@ ___kmp_xchg_fixed16 ENDP
 _TEXT     ENDS
 
 ;------------------------------------------------------------------------
-; FUNCTION ___kmp_xchg_fixed32
-;
-; kmp_int32
-; __kmp_xchg_fixed32( volatile kmp_int32 *p, kmp_int32 d );
-PUBLIC  ___kmp_xchg_fixed32
-_TEXT   SEGMENT
-        ALIGN 16
-_p$ = 4
-_d$ = 8
-
-___kmp_xchg_fixed32 PROC NEAR
-
-        mov       ecx, DWORD PTR _p$[esp]
-        mov       eax, DWORD PTR _d$[esp]
-lock    xchg      DWORD PTR [ecx], eax
-        ret
-
-___kmp_xchg_fixed32 ENDP
-_TEXT     ENDS
-
-
-;------------------------------------------------------------------------
-; FUNCTION ___kmp_xchg_real32
-;
-; kmp_real32
-; __kmp_xchg_real32( volatile kmp_real32 *p, kmp_real32 d );
-PUBLIC  ___kmp_xchg_real32
-_TEXT   SEGMENT
-        ALIGN 16
-_p$ = 8
-_d$ = 12
-_old_value$ = -4
-
-___kmp_xchg_real32 PROC NEAR
-
-        push    ebp
-        mov     ebp, esp
-        sub     esp, 4
-        push    esi
-        mov     esi, DWORD PTR _p$[ebp]
-
-        fld     DWORD PTR [esi]
-                        ;; load <addr>
-        fst     DWORD PTR _old_value$[ebp]
-                        ;; store into old_value
-
-        mov     eax, DWORD PTR _d$[ebp]
-
-lock    xchg    DWORD PTR [esi], eax
-
-        fld     DWORD PTR _old_value$[ebp]
-                        ;; return old_value
-        pop     esi
-        mov     esp, ebp
-        pop     ebp
-        ret
-
-___kmp_xchg_real32 ENDP
-_TEXT   ENDS
-
-
-;------------------------------------------------------------------------
 ; FUNCTION ___kmp_compare_and_store_ret8
 ;
 ; kmp_int8
@@ -387,29 +305,6 @@ lock    cmpxchg   WORD PTR [ecx], dx
         ret
 
 ___kmp_compare_and_store_ret16 ENDP
-_TEXT     ENDS
-
-;------------------------------------------------------------------------
-; FUNCTION ___kmp_compare_and_store_ret32
-;
-; kmp_int32
-; __kmp_compare_and_store_ret32( volatile kmp_int32 *p, kmp_int32 cv, kmp_int32 sv );
-PUBLIC  ___kmp_compare_and_store_ret32
-_TEXT   SEGMENT
-        ALIGN 16
-_p$ = 4
-_cv$ = 8
-_sv$ = 12
-
-___kmp_compare_and_store_ret32 PROC NEAR
-
-        mov       ecx, DWORD PTR _p$[esp]
-        mov       eax, DWORD PTR _cv$[esp]
-        mov       edx, DWORD PTR _sv$[esp]
-lock    cmpxchg   DWORD PTR [ecx], edx
-        ret
-
-___kmp_compare_and_store_ret32 ENDP
 _TEXT     ENDS
 
 ;------------------------------------------------------------------------
@@ -664,30 +559,6 @@ _TEXT     ENDS
 
 
 ;------------------------------------------------------------------------
-; FUNCTION __kmp_test_then_add32
-;
-; kmp_int32
-; __kmp_test_then_add32( volatile kmp_int32 *p, kmp_int32 d );
-;
-; parameters:
-;	p:	rcx
-;	d:	edx
-;
-; return: 	eax
-PUBLIC  __kmp_test_then_add32
-_TEXT   SEGMENT
-        ALIGN 16
-__kmp_test_then_add32 PROC ;NEAR
-
-        mov     eax, edx
-lock    xadd    DWORD PTR [rcx], eax
-        ret
-
-__kmp_test_then_add32 ENDP
-_TEXT   ENDS
-
-
-;------------------------------------------------------------------------
 ; FUNCTION __kmp_test_then_add64
 ;
 ; kmp_int32
@@ -874,54 +745,6 @@ _TEXT     ENDS
 
 
 ;------------------------------------------------------------------------
-; FUNCTION ___kmp_xchg_fixed32
-;
-; kmp_int32
-; __kmp_xchg_fixed32( volatile kmp_int32 *p, kmp_int32 d );
-;
-; parameters:
-;	p:	rcx
-;	d:	edx
-;
-; return: 	eax
-PUBLIC  __kmp_xchg_fixed32
-_TEXT   SEGMENT
-        ALIGN 16
-__kmp_xchg_fixed32 PROC ;NEAR
-
-        mov     eax, edx
-lock    xchg    DWORD PTR [rcx], eax
-        ret
-
-__kmp_xchg_fixed32 ENDP
-_TEXT   ENDS
-
-
-;------------------------------------------------------------------------
-; FUNCTION ___kmp_xchg_fixed64
-;
-; kmp_int64
-; __kmp_xchg_fixed64( volatile kmp_int64 *p, kmp_int64 d );
-;
-; parameters:
-;	p:	rcx
-;	d:	rdx
-;
-; return: 	rax
-PUBLIC  __kmp_xchg_fixed64
-_TEXT   SEGMENT
-        ALIGN 16
-__kmp_xchg_fixed64 PROC ;NEAR
-
-        mov     rax, rdx
-lock    xchg    QWORD PTR [rcx], rax
-        ret
-
-__kmp_xchg_fixed64 ENDP
-_TEXT   ENDS
-
-
-;------------------------------------------------------------------------
 ; FUNCTION __kmp_compare_and_store_ret8
 ;
 ; kmp_int8
@@ -972,32 +795,6 @@ lock    cmpxchg   WORD PTR [rcx], dx
         ret
 
 __kmp_compare_and_store_ret16 ENDP
-_TEXT     ENDS
-
-
-;------------------------------------------------------------------------
-; FUNCTION __kmp_compare_and_store_ret32
-;
-; kmp_int32
-; __kmp_compare_and_store_ret32( volatile kmp_int32 *p, kmp_int32 cv, kmp_int32 sv );
-; parameters:
-;	p:	rcx
-;	cv:	edx
-;	sv:	r8d
-;
-; return:	eax
-PUBLIC  __kmp_compare_and_store_ret32
-_TEXT   SEGMENT
-        ALIGN 16
-
-__kmp_compare_and_store_ret32 PROC ;NEAR
-
-        mov       eax, edx	; "cv"
-	mov	  edx, r8d	; "sv"
-lock    cmpxchg   DWORD PTR [rcx], edx
-        ret
-
-__kmp_compare_and_store_ret32 ENDP
 _TEXT     ENDS
 
 
@@ -1062,33 +859,6 @@ $__kmp_success:
 
 __kmp_compare_and_store_loop8 ENDP
 _TEXT     ENDS
-
-
-;------------------------------------------------------------------------
-; FUNCTION __kmp_xchg_real32
-;
-; kmp_real32
-; __kmp_xchg_real32( volatile kmp_real32 *p, kmp_real32 d );
-;
-; parameters:
-;	p:	rcx
-;       d:	xmm1 (lower 4 bytes)
-;
-; return:	xmm0 (lower 4 bytes)
-PUBLIC  __kmp_xchg_real32
-_TEXT   SEGMENT
-        ALIGN 16
-__kmp_xchg_real32 PROC ;NEAR
-
-	movd	eax, xmm1		; load d
-
-lock    xchg    DWORD PTR [rcx], eax
-
-	movd	xmm0, eax		; load old value into return register
-        ret
-
-__kmp_xchg_real32 ENDP
-_TEXT   ENDS
 
 
 ;------------------------------------------------------------------------
@@ -1235,6 +1005,7 @@ endif
 	mov	r10, rcx	; save pkfn pointer for later
 
 ;; ------------------------------------------------------------
+	movsxd	r9, r9d		; argc is an int, upper 32 bits of r9 are undefined
         mov     rax, r9		; rax <= argc
         cmp     rax, 2
         jge     SHORT $_kmp_invoke_stack_align

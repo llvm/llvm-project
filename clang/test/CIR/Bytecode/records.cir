@@ -1,0 +1,89 @@
+// RUN: cir-opt %s -verify-roundtrip | FileCheck %s
+// RUN: cir-opt %s --emit-bytecode | llvm-strings \
+// RUN:   | FileCheck %s --check-prefix=NATIVE
+// RUN: cir-opt %s --emit-bytecode | cir-opt | FileCheck %s
+
+// Round-trip struct and union types, including ones that refer to themselves
+// directly or through another record.
+//
+// Check no type is string-encoded in the blob.
+// NATIVE-NOT: !cir.
+
+!s8i = !cir.int<s, 8>
+!u8i = !cir.int<u, 8>
+!s32i = !cir.int<s, 32>
+!u32i = !cir.int<u, 32>
+
+!rec_Plain = !cir.struct<"Plain" {data !s32i, data !s8i}>
+!rec_Class = !cir.struct<class "Class" {data !s32i}>
+!rec_Packed = !cir.struct<"Packed" packed {data !s8i, data !s32i}>
+!rec_Pad = !cir.struct<"Pad" {data !s8i, pad !cir.array<!u8i x 3>, data !s32i}>
+!rec_Bits = !cir.struct<"Bits"
+    {bitfield !cir.bitfield<!u32i, [#cir.bitfield_decl<!s32i, 4>]>,
+     empty !cir.bitfield<[#cir.bitfield_decl<!s32i, 0, unnamed>]>}>
+!rec_Empty = !cir.struct<"Empty" {}>
+!rec_Inc = !cir.struct<"Inc" incomplete>
+!rec_IncClass = !cir.struct<class "IncClass" incomplete>
+!rec_Anon = !cir.struct<{data !s32i, data !cir.ptr<!rec_Inc>}>
+
+// A self-reference, and two records that refer to each other.
+!rec_Node = !cir.struct<"Node" {data !s32i, data !cir.ptr<!cir.struct<"Node">>}>
+!rec_A = !cir.struct<"A" {data !cir.ptr<!cir.struct<"B"
+    {data !cir.ptr<!cir.struct<"A">>, data !s8i}>>}>
+
+// A cycle longer than the reader's nesting limit, so part of it is deferred.
+!rec_C1 = !cir.struct<"C1" {data !cir.ptr<!cir.struct<"C2" {data !cir.ptr<
+    !cir.struct<"C3" {data !cir.ptr<!cir.struct<"C4" {data !cir.ptr<
+    !cir.struct<"C5" {data !cir.ptr<!cir.struct<"C6" {data !cir.ptr<
+    !cir.struct<"C7" {data !cir.ptr<!cir.struct<"C1">>}>>}>>}>>}>>}>>}>>}>
+!rec_U = !cir.union<"U" {data !s32i, data !s8i}>
+!rec_UPad = !cir.union<"UPad" {data !s32i, data !s8i},
+    padding = {!cir.array<!u8i x 4>}>
+!rec_UInc = !cir.union<"UInc" incomplete>
+!rec_UAnon = !cir.union<{data !s32i, data !u8i}>
+!rec_UNode = !cir.union<"UNode" {data !s32i,
+    data !cir.ptr<!cir.union<"UNode">>}>
+
+// A union deep enough that it is first deferred, used by a constant whose
+// verifier needs the union to be complete.
+!rec_D3 = !cir.struct<"D3" {data !s32i}>
+!rec_D2 = !cir.struct<"D2" {data !cir.ptr<!rec_D3>}>
+!rec_D1 = !cir.struct<"D1" {data !cir.ptr<!rec_D2>}>
+!rec_UDeep = !cir.union<"UDeep" {data !s32i, data !cir.ptr<!rec_D1>}>
+
+module {
+  cir.func private @structs(!rec_Plain, !rec_Class, !rec_Packed, !rec_Pad,
+                            !rec_Bits, !rec_Empty, !cir.ptr<!rec_Inc>,
+                            !cir.ptr<!rec_IncClass>, !rec_Anon)
+  cir.func private @pointer(!cir.ptr<!rec_Node>)
+  cir.func private @recursive(!rec_Node, !rec_A, !rec_C1)
+  cir.func private @unions(!rec_U, !rec_UPad, !cir.ptr<!rec_UInc>, !rec_UAnon,
+                           !rec_UNode)
+  cir.global external @udeep = #cir.const_record<{#cir.int<1> : !s32i}>
+      : !rec_UDeep
+}
+
+// CHECK-DAG: !rec_Plain = !cir.struct<"Plain" {data !s32i, data !s8i}>
+// CHECK-DAG: !rec_Class = !cir.struct<class "Class" {data !s32i}>
+// CHECK-DAG: !rec_Packed = !cir.struct<"Packed" packed {data !s8i, data !s32i}>
+// CHECK-DAG: !rec_Pad = !cir.struct<"Pad" {data !s8i, pad !cir.array<!u8i x 3>, data !s32i}>
+// CHECK-DAG: !rec_Bits = !cir.struct<"Bits" {bitfield !cir.bitfield<!u32i, [#cir.bitfield_decl<!s32i, 4>]>, empty !cir.bitfield<[#cir.bitfield_decl<!s32i, 0, unnamed>]>}>
+// CHECK-DAG: !rec_Empty = !cir.struct<"Empty" {}>
+// CHECK-DAG: !rec_Inc = !cir.struct<"Inc" incomplete>
+// CHECK-DAG: !rec_IncClass = !cir.struct<class "IncClass" incomplete>
+// CHECK-DAG: !rec_anon_struct = !cir.struct<{data !s32i, data !cir.ptr<!rec_Inc>}>
+// CHECK-DAG: !rec_Node = !cir.struct<"Node" {data !s32i, data !cir.ptr<!cir.struct<"Node">>}>
+// CHECK-DAG: !rec_A = !cir.struct<"A" {data !cir.ptr<!rec_B>}>
+// CHECK-DAG: !rec_B = !cir.struct<"B" {data !cir.ptr<!cir.struct<"A" {data !cir.ptr<!cir.struct<"B">>}>>, data !s8i}>
+// CHECK-DAG: !rec_C1 = !cir.struct<"C1" {data !cir.ptr<!rec_C2>}>
+// CHECK-DAG: !rec_C7 = !cir.struct<"C7" {data !cir.ptr<!cir.struct<"C1" {data !cir.ptr<!cir.struct<"C2" {data !cir.ptr<!cir.struct<"C3" {data !cir.ptr<!cir.struct<"C4" {data !cir.ptr<!cir.struct<"C5" {data !cir.ptr<!cir.struct<"C6" {data !cir.ptr<!cir.struct<"C7">>}>>}>>}>>}>>}>>}>>}>
+// CHECK-DAG: !rec_U = !cir.union<"U" {data !s32i, data !s8i}>
+// CHECK-DAG: !rec_UPad = !cir.union<"UPad" {data !s32i, data !s8i}, padding = {!cir.array<!u8i x 4>}>
+// CHECK-DAG: !rec_UInc = !cir.union<"UInc" incomplete>
+// CHECK-DAG: !rec_anon_union = !cir.union<{data !s32i, data !u8i}>
+// CHECK-DAG: !rec_UNode = !cir.union<"UNode" {data !s32i, data !cir.ptr<!cir.union<"UNode">>}>
+// CHECK: cir.func private @structs(!rec_Plain, !rec_Class, !rec_Packed, !rec_Pad, !rec_Bits, !rec_Empty, !cir.ptr<!rec_Inc>, !cir.ptr<!rec_IncClass>, !rec_anon_struct)
+// CHECK: cir.func private @pointer(!cir.ptr<!rec_Node>)
+// CHECK: cir.func private @recursive(!rec_Node, !rec_A, !rec_C1)
+// CHECK: cir.func private @unions(!rec_U, !rec_UPad, !cir.ptr<!rec_UInc>, !rec_anon_union, !rec_UNode)
+// CHECK: cir.global external @udeep = #cir.const_record<{#cir.int<1> : !s32i}> : !rec_UDeep

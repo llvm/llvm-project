@@ -56,11 +56,11 @@ contains
     !$omp declare reduction(adder:two:omp_out=add_two(omp_out,omp_in)) initializer(inittwo(omp_priv,0))
 !CHECK: adder: UserReductionDetails TYPE(two)
 !CHECK OtherConstruct scope
-!CHECK: omp_in size=8 offset=0: ObjectEntity type: TYPE(two)
-!CHECK: omp_out size=8 offset=8: ObjectEntity type: TYPE(two)
+!CHECK: omp_in (OmpInVar) size=8 offset=0: ObjectEntity type: TYPE(two)
+!CHECK: omp_out (OmpOutVar) size=8 offset=8: ObjectEntity type: TYPE(two)
 !CHECK OtherConstruct scope
-!CHECK: omp_orig size=8 offset=0: ObjectEntity type: TYPE(two)
-!CHECK: omp_priv size=8 offset=8: ObjectEntity type: TYPE(two)
+!CHECK: omp_orig (OmpOrigVar) size=8 offset=0: ObjectEntity type: TYPE(two)
+!CHECK: omp_priv (OmpPrivVar) size=8 offset=8: ObjectEntity type: TYPE(two)
 
 
     !$omp simd reduction(adder:res)
@@ -99,19 +99,19 @@ contains
 
     !$omp declare reduction(adder:three:omp_out=add_three(omp_out,omp_in)) initializer(initthree(omp_priv,1))
 
-!CHECK: adder: UserReductionDetails TYPE(two) TYPE(three)
+!CHECK: adder: UserReductionDetails TYPE(three) TYPE(two)
 !CHECK OtherConstruct scope
-!CHECK: omp_in size=8 offset=0: ObjectEntity type: TYPE(two)
-!CHECK: omp_out size=8 offset=8: ObjectEntity type: TYPE(two)
+!CHECK: omp_in (OmpInVar) size=8 offset=0: ObjectEntity type: TYPE(two)
+!CHECK: omp_out (OmpOutVar) size=8 offset=8: ObjectEntity type: TYPE(two)
 !CHECK OtherConstruct scope
-!CHECK: omp_orig size=8 offset=0: ObjectEntity type: TYPE(two)
-!CHECK: omp_priv size=8 offset=8: ObjectEntity type: TYPE(two)
+!CHECK: omp_orig (OmpOrigVar) size=8 offset=0: ObjectEntity type: TYPE(two)
+!CHECK: omp_priv (OmpPrivVar) size=8 offset=8: ObjectEntity type: TYPE(two)
 !CHECK OtherConstruct scope
-!CHECK: omp_in size=24 offset=0: ObjectEntity type: TYPE(three)
-!CHECK: omp_out size=24 offset=24: ObjectEntity type: TYPE(three)
+!CHECK: omp_in (OmpInVar) size=24 offset=0: ObjectEntity type: TYPE(three)
+!CHECK: omp_out (OmpOutVar) size=24 offset=24: ObjectEntity type: TYPE(three)
 !CHECK OtherConstruct scope
-!CHECK: omp_orig size=24 offset=0: ObjectEntity type: TYPE(three)
-!CHECK: omp_priv size=24 offset=24: ObjectEntity type: TYPE(three)
+!CHECK: omp_orig (OmpOrigVar) size=24 offset=0: ObjectEntity type: TYPE(three)
+!CHECK: omp_priv (OmpPrivVar) size=24 offset=24: ObjectEntity type: TYPE(three)
 
     !$omp simd reduction(adder:res3)
     do i=1,n
@@ -137,11 +137,11 @@ contains
     !$omp declare reduction(+:two:omp_out=add_two(omp_out,omp_in)) initializer(inittwo(omp_priv,0))
 !CHECK: op.+: UserReductionDetails TYPE(two)
 !CHECK OtherConstruct scope
-!CHECK: omp_in size=8 offset=0: ObjectEntity type: TYPE(two)
-!CHECK: omp_out size=8 offset=8: ObjectEntity type: TYPE(two)
+!CHECK: omp_in (OmpInVar) size=8 offset=0: ObjectEntity type: TYPE(two)
+!CHECK: omp_out (OmpOutVar) size=8 offset=8: ObjectEntity type: TYPE(two)
 !CHECK OtherConstruct scope
-!CHECK: omp_orig size=8 offset=0: ObjectEntity type: TYPE(two)
-!CHECK: omp_priv size=8 offset=8: ObjectEntity type: TYPE(two)
+!CHECK: omp_orig (OmpOrigVar) size=8 offset=0: ObjectEntity type: TYPE(two)
+!CHECK: omp_priv (OmpPrivVar) size=8 offset=8: ObjectEntity type: TYPE(two)
 
 
     !$omp simd reduction(+:res)
@@ -164,19 +164,19 @@ contains
 
     !$omp declare reduction(+:three:omp_out=add_three(omp_out,omp_in)) initializer(initthree(omp_priv,1))
 
-!CHECK: op.+: UserReductionDetails TYPE(two) TYPE(three)
+!CHECK: op.+: UserReductionDetails TYPE(three) TYPE(two)
 !CHECK OtherConstruct scope
-!CHECK: omp_in size=8 offset=0: ObjectEntity type: TYPE(two)
-!CHECK: omp_out size=8 offset=8: ObjectEntity type: TYPE(two)
+!CHECK: omp_in (OmpInVar) size=8 offset=0: ObjectEntity type: TYPE(two)
+!CHECK: omp_out (OmpOutVar) size=8 offset=8: ObjectEntity type: TYPE(two)
 !CHECK OtherConstruct scope
-!CHECK: omp_orig size=8 offset=0: ObjectEntity type: TYPE(two)
-!CHECK: omp_priv size=8 offset=8: ObjectEntity type: TYPE(two)
+!CHECK: omp_orig (OmpOrigVar) size=8 offset=0: ObjectEntity type: TYPE(two)
+!CHECK: omp_priv (OmpPrivVar) size=8 offset=8: ObjectEntity type: TYPE(two)
 !CHECK: OtherConstruct scope
-!CHECK: omp_in size=24 offset=0: ObjectEntity type: TYPE(three)
-!CHECK: omp_out size=24 offset=24: ObjectEntity type: TYPE(three)
+!CHECK: omp_in (OmpInVar) size=24 offset=0: ObjectEntity type: TYPE(three)
+!CHECK: omp_out (OmpOutVar) size=24 offset=24: ObjectEntity type: TYPE(three)
 !CHECK OtherConstruct scope
-!CHECK: omp_orig size=24 offset=0: ObjectEntity type: TYPE(three)
-!CHECK: omp_priv size=24 offset=24: ObjectEntity type: TYPE(three)
+!CHECK: omp_orig (OmpOrigVar) size=24 offset=0: ObjectEntity type: TYPE(three)
+!CHECK: omp_priv (OmpPrivVar) size=24 offset=24: ObjectEntity type: TYPE(three)
 
     !$omp simd reduction(+:res3)
     do i=1,n
@@ -199,11 +199,11 @@ contains
 !CHECK: reduction size=4 offset=0: ObjectEntity funcResult type: LOGICAL(4)
 !CHECK: rr: UserReductionDetails INTEGER(4)
 !CHECK: OtherConstruct scope: size=8 alignment=4 sourceRange=0 bytes
-!CHECK: omp_in size=4 offset=0: ObjectEntity type: INTEGER(4)
-!CHECK: omp_out size=4 offset=4: ObjectEntity type: INTEGER(4)
+!CHECK: omp_in (OmpInVar) size=4 offset=0: ObjectEntity type: INTEGER(4)
+!CHECK: omp_out (OmpOutVar) size=4 offset=4: ObjectEntity type: INTEGER(4)
 !CHECK: OtherConstruct scope: size=8 alignment=4 sourceRange=0 bytes
-!CHECK: omp_orig size=4 offset=0: ObjectEntity type: INTEGER(4)
-!CHECK: omp_priv size=4 offset=4: ObjectEntity type: INTEGER(4)
+!CHECK: omp_orig (OmpOrigVar) size=4 offset=0: ObjectEntity type: INTEGER(4)
+!CHECK: omp_priv (OmpPrivVar) size=4 offset=4: ObjectEntity type: INTEGER(4)
     !$omp declare reduction (rr : integer : omp_out = omp_out + omp_in) initializer (omp_priv = 0)
     reduction = .false.
   end function reduction

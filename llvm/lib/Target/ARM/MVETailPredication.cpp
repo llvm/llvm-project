@@ -32,13 +32,11 @@
 
 #include "ARM.h"
 #include "ARMSubtarget.h"
-#include "ARMTargetTransformInfo.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/LoopPass.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
-#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/IRBuilder.h"
@@ -55,26 +53,6 @@ using namespace llvm;
 #define DEBUG_TYPE "mve-tail-predication"
 #define DESC "Transform predicated vector loops to use MVE tail predication"
 
-cl::opt<TailPredication::Mode> EnableTailPredication(
-   "tail-predication", cl::desc("MVE tail-predication pass options"),
-   cl::init(TailPredication::Enabled),
-   cl::values(clEnumValN(TailPredication::Disabled, "disabled",
-                         "Don't tail-predicate loops"),
-              clEnumValN(TailPredication::EnabledNoReductions,
-                         "enabled-no-reductions",
-                         "Enable tail-predication, but not for reduction loops"),
-              clEnumValN(TailPredication::Enabled,
-                         "enabled",
-                         "Enable tail-predication, including reduction loops"),
-              clEnumValN(TailPredication::ForceEnabledNoReductions,
-                         "force-enabled-no-reductions",
-                         "Enable tail-predication, but not for reduction loops, "
-                         "and force this which might be unsafe"),
-              clEnumValN(TailPredication::ForceEnabled,
-                         "force-enabled",
-                         "Enable tail-predication, including reduction loops, "
-                         "and force this which might be unsafe")));
-
 
 namespace {
 
@@ -82,7 +60,6 @@ class MVETailPredication : public LoopPass {
   SmallVector<IntrinsicInst*, 4> MaskedInsts;
   Loop *L = nullptr;
   ScalarEvolution *SE = nullptr;
-  TargetTransformInfo *TTI = nullptr;
   const ARMSubtarget *ST = nullptr;
 
 public:
@@ -93,7 +70,6 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<ScalarEvolutionWrapperPass>();
     AU.addRequired<TargetPassConfig>();
-    AU.addRequired<TargetTransformInfoWrapperPass>();
     AU.setPreservesCFG();
   }
 
@@ -117,7 +93,7 @@ private:
 } // end namespace
 
 bool MVETailPredication::runOnLoop(Loop *L, LPPassManager&) {
-  if (skipLoop(L) || !EnableTailPredication)
+  if (skipLoop(L))
     return false;
 
   MaskedInsts.clear();
@@ -125,7 +101,8 @@ bool MVETailPredication::runOnLoop(Loop *L, LPPassManager&) {
   auto &TPC = getAnalysis<TargetPassConfig>();
   auto &TM = TPC.getTM<TargetMachine>();
   ST = &TM.getSubtarget<ARMSubtarget>(F);
-  TTI = &getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
+  if (ST->getCLOpts().tail_predication == TailPredication::Disabled)
+    return false;
   SE = &getAnalysis<ScalarEvolutionWrapperPass>().getSE();
   this->L = L;
 
@@ -192,11 +169,14 @@ bool MVETailPredication::runOnLoop(Loop *L, LPPassManager&) {
 //    vector width.
 const SCEV *MVETailPredication::IsSafeActiveMask(IntrinsicInst *ActiveLaneMask,
                                                  Value *TripCount) {
+  TailPredication Mode = ST->getCLOpts().tail_predication;
   bool ForceTailPredication =
-    EnableTailPredication == TailPredication::ForceEnabledNoReductions ||
-    EnableTailPredication == TailPredication::ForceEnabled;
+      Mode == TailPredication::ForceEnabledNoReductions ||
+      Mode == TailPredication::ForceEnabled;
 
   Value *ElemCount = ActiveLaneMask->getOperand(1);
+  if (!ElemCount->getType()->isIntegerTy(32))
+    return nullptr;
   bool Changed = false;
   if (!L->makeLoopInvariant(ElemCount, Changed))
     return nullptr;

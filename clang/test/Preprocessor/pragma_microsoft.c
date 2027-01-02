@@ -1,5 +1,7 @@
-// RUN: %clang_cc1 -triple i686-unknown-windows-msvc %s -fsyntax-only -verify -fms-extensions -Wunknown-pragmas
-// RUN: not %clang_cc1 -triple i686-unknown-windows-msvc %s -fms-extensions -E | FileCheck %s
+// RUN: mkdir -p %t
+// RUN: echo "extern int target;" > "%t/c#d.h"
+// RUN: %clang_cc1 -triple i686-unknown-windows-msvc %s -fsyntax-only -verify -fms-extensions -Wunknown-pragmas -ftrigraphs -Wno-trigraphs -I %t
+// RUN: not %clang_cc1 -triple i686-unknown-windows-msvc %s -fms-extensions -ftrigraphs -Wno-trigraphs -I %t -E | FileCheck %s
 
 #define FOO 1
 #define BAR "2"
@@ -105,6 +107,17 @@ void test( void ) {
 // This should not warn because test should not be defined
 #pragma include_alias("test.h")
 #endif
+
+// Both filenames require line splicing.
+#pragma include_alias("a\
+b.h", "c#\
+d.h")
+#include "ab.h"
+
+// Both filenames require trigraph conversion.
+#pragma include_alias("a??=b.h", "c??=d.h")
+#include "a#b.h"
+// CHECK-COUNT-2: extern int target;
 
 // Test to make sure there are no use-after-free problems
 #define B "pp-record.h"

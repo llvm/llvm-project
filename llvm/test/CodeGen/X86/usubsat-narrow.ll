@@ -4,7 +4,7 @@
 ; RUN: llc < %s -mtriple=x86_64-unknown-unknown -mcpu=x86-64-v3| FileCheck %s --check-prefix=AVX2
 ; RUN: llc < %s -mtriple=x86_64-unknown-unknown -mcpu=x86-64-v4 | FileCheck %s --check-prefix=AVX512
 
-; FIXME: LHS is known to fit in 8 bits but RHS is unknown — should fold to
+; FIXME: LHS is known to fit in 8 bits but RHS is unknown - should fold to
 ; vpsubusb once Path B (OR-mask narrowing) is implemented.
 define <8 x i64> @usubsat_v8i64_i8_narrow(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; SSE2-LABEL: usubsat_v8i64_i8_narrow:
@@ -133,7 +133,7 @@ define <8 x i64> @usubsat_v8i64_i8_narrow(<8 x i64> %x, <8 x i64> %y) nounwind {
   ret <8 x i64> %z
 }
 
-; FIXME: LHS is known to fit in 8 bits but RHS is unknown — should fold to
+; FIXME: LHS is known to fit in 8 bits but RHS is unknown - should fold to
 ; vpsubusb once Path B (OR-mask narrowing) is implemented.
 define <4 x i64> @usubsat_v4i64_i8_narrow(<4 x i64> %x, <4 x i64> %y) nounwind {
 ; SSE2-LABEL: usubsat_v4i64_i8_narrow:
@@ -213,7 +213,7 @@ define <4 x i64> @usubsat_v4i64_i8_narrow(<4 x i64> %x, <4 x i64> %y) nounwind {
   ret <4 x i64> %z
 }
 
-; FIXME: LHS is known to fit in 8 bits but RHS is unknown — should fold to
+; FIXME: LHS is known to fit in 8 bits but RHS is unknown - should fold to
 ; vpsubusb once Path B (OR-mask narrowing) is implemented.
 define <8 x i32> @usubsat_v8i32_i8_narrow(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; SSE2-LABEL: usubsat_v8i32_i8_narrow:
@@ -265,7 +265,7 @@ define <8 x i32> @usubsat_v8i32_i8_narrow(<8 x i32> %x, <8 x i32> %y) nounwind {
   ret <8 x i32> %z
 }
 
-; FIXME: LHS is known to fit in 16 bits but RHS is unknown — should fold to
+; FIXME: LHS is known to fit in 16 bits but RHS is unknown - should fold to
 ; vpsubusw once Path B (OR-mask narrowing) is implemented.
 define <8 x i32> @usubsat_v8i32_i16_narrow(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; SSE2-LABEL: usubsat_v8i32_i16_narrow:

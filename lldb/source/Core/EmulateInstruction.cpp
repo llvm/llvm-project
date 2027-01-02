@@ -539,6 +539,18 @@ bool EmulateInstruction::SetInstruction(const Opcode &opcode,
   return true;
 }
 
+std::optional<RegisterInfo>
+EmulateInstruction::FindRegisterInfo(llvm::ArrayRef<RegisterInfo> reg_infos,
+                                     lldb::RegisterKind reg_kind,
+                                     uint32_t reg_num) {
+  if (reg_num == LLDB_INVALID_REGNUM)
+    return {};
+  for (const RegisterInfo &reg_info : reg_infos)
+    if (reg_info.kinds[reg_kind] == reg_num)
+      return reg_info;
+  return {};
+}
+
 bool EmulateInstruction::GetBestRegisterKindAndNumber(
     const RegisterInfo *reg_info, lldb::RegisterKind &reg_kind,
     uint32_t &reg_num) {

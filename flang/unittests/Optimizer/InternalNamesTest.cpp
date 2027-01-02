@@ -307,4 +307,11 @@ TEST(InternalNamesTest, isCompilerGenerated) {
       /*excludeStringLiterals=*/true, /*excludeArrayLiterals=*/false));
 }
 
+TEST(InternalNamesTest, replaceSpecialSymbols) {
+  ASSERT_EQ(
+      NameUniquer::replaceSpecialSymbols("_QFE.dt./tp1/"), "_QFEXdtXStp1S");
+  ASSERT_EQ(NameUniquer::replaceSpecialSymbols("_QFE.n./tp1/"), "_QFEXnXStp1S");
+  ASSERT_EQ(NameUniquer::replaceSpecialSymbols("_QMmod1Evar"), "_QMmod1Evar");
+}
+
 // main() from gtest_main

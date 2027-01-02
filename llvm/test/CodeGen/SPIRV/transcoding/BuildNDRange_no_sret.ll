@@ -17,15 +17,16 @@ define spir_func void @test_ndrange_2D3D() local_unnamed_addr #0 {
 ; CHECK: %[[#typeInt32:]] = OpTypeInt 32 0
 ; CHECK: %[[#typeInt64:]] = OpTypeInt 64 0
 ; CHECK: %[[#Num3:]] = OpConstant %[[#typeInt32]] 3
-; CHECK: %[[#Array3x64:]] = OpTypeArray %[[#typeInt64:]] %[[#Num3]]
+; CHECK: %[[#Array3x64:]] = OpTypeArray %[[#typeInt64]] %[[#Num3]]
 ; CHECK: %[[#TypeNDRangeStruct:]] = OpTypeStruct %[[#typeInt32]] %[[#Array3x64]] %[[#Array3x64]] %[[#Array3x64]]
 
 ; CHECK-LABEL: -- Begin function test_ndrange_2D3D
-; CHECK: %[[#res1:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#r11:]] %[[#r12:]] %[[#r12:]]
+; CHECK: %[[#res1:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#r11:]] %[[#r12:]]
+; CHECK-SAME: %[[#r12]]
 
 ; CHECK: %[[#GS:]] = OpLoad %[[#Array3x64]] %[[#GSName]]
-; CHECK: %[[#LS:]] = OpLoad %8 %[[#LSName]]
-; CHECK: %[[#GO:]] = OpLoad %8 %[[#GOName]]
+; CHECK: %[[#LS:]] = OpLoad %[[#Array3x64]] %[[#LSName]]
+; CHECK: %[[#GO:]] = OpLoad %[[#Array3x64]] %[[#GOName]]
 ; CHECK: %[[#res2:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS]] %[[#LS]] %[[#GO]]
 
 ; CHECK-NOT:    OpStore %[[#ret1:]] %[[#res1]]

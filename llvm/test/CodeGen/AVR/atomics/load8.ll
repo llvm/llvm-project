@@ -13,14 +13,32 @@ define i8 @atomic_load8(ptr %foo) {
 }
 
 ; CHECK-LABEL: atomic_load_swap8
-; CHECK: call __sync_lock_test_and_set_1
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[OLD:r[0-9]+]], [[RR:(X|Y|Z)]]
+; CHECK-NEXT: out 63, r0
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[RD:r[0-9]+]], [[RR]]
+; CHECK-NEXT: cp [[RD]], [[OLD]]
+; CHECK-NEXT: brne [[DONE:.LBB[0-9_]+]]
+; CHECK:      st [[RR]], [[RR1:r[0-9]+]]
+; CHECK-NEXT: [[DONE]]:
+; CHECK:      out 63, r0
 define i8 @atomic_load_swap8(ptr %foo) {
   %val = atomicrmw xchg ptr %foo, i8 13 seq_cst
   ret i8 %val
 }
 
 ; CHECK-LABEL: atomic_load_cmp_swap8
-; CHECK: call __sync_val_compare_and_swap_1
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[RD:r[0-9]+]], [[RR:(X|Y|Z)]]
+; CHECK-NEXT: cp [[RD]], [[CMP:r[0-9]+]]
+; CHECK-NEXT: brne [[DONE:.LBB[0-9_]+]]
+; CHECK:      st [[RR]], [[RR1:r[0-9]+]]
+; CHECK-NEXT: [[DONE]]:
+; CHECK-NEXT: out 63, r0
 define i8 @atomic_load_cmp_swap8(ptr %foo) {
   %val = cmpxchg ptr %foo, i8 5, i8 10 acq_rel monotonic
   %value_loaded = extractvalue { i8, i1 } %val, 0
@@ -89,35 +107,90 @@ define i8 @atomic_load_xor8(ptr %foo) {
 }
 
 ; CHECK-LABEL: atomic_load_nand8
-; CHECK: call __sync_fetch_and_nand_1
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[OLD:r[0-9]+]], [[RR:(X|Y|Z)]]
+; CHECK-NEXT: out 63, r0
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[RD:r[0-9]+]], [[RR]]
+; CHECK-NEXT: cp [[RD]], [[OLD]]
+; CHECK-NEXT: brne [[DONE:.LBB[0-9_]+]]
+; CHECK:      st [[RR]], [[RR1:r[0-9]+]]
+; CHECK-NEXT: [[DONE]]:
+; CHECK:      out 63, r0
 define i8 @atomic_load_nand8(ptr %foo) {
   %val = atomicrmw nand ptr %foo, i8 13 seq_cst
   ret i8 %val
 }
 
 ; CHECK-LABEL: atomic_load_max8
-; CHECK: call __sync_fetch_and_max_1
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[OLD:r[0-9]+]], [[RR:(X|Y|Z)]]
+; CHECK-NEXT: out 63, r0
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[RD:r[0-9]+]], [[RR]]
+; CHECK-NEXT: cp [[RD]], [[OLD]]
+; CHECK-NEXT: brne [[DONE:.LBB[0-9_]+]]
+; CHECK:      st [[RR]], [[RR1:r[0-9]+]]
+; CHECK-NEXT: [[DONE]]:
+; CHECK:      out 63, r0
 define i8 @atomic_load_max8(ptr %foo) {
   %val = atomicrmw max ptr %foo, i8 13 seq_cst
   ret i8 %val
 }
 
 ; CHECK-LABEL: atomic_load_min8
-; CHECK: call __sync_fetch_and_min_1
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[OLD:r[0-9]+]], [[RR:(X|Y|Z)]]
+; CHECK-NEXT: out 63, r0
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[RD:r[0-9]+]], [[RR]]
+; CHECK-NEXT: cp [[RD]], [[OLD]]
+; CHECK-NEXT: brne [[DONE:.LBB[0-9_]+]]
+; CHECK:      st [[RR]], [[RR1:r[0-9]+]]
+; CHECK-NEXT: [[DONE]]:
+; CHECK:      out 63, r0
 define i8 @atomic_load_min8(ptr %foo) {
   %val = atomicrmw min ptr %foo, i8 13 seq_cst
   ret i8 %val
 }
 
 ; CHECK-LABEL: atomic_load_umax8
-; CHECK: call __sync_fetch_and_umax_1
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[OLD:r[0-9]+]], [[RR:(X|Y|Z)]]
+; CHECK-NEXT: out 63, r0
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[RD:r[0-9]+]], [[RR]]
+; CHECK-NEXT: cp [[RD]], [[OLD]]
+; CHECK-NEXT: brne [[DONE:.LBB[0-9_]+]]
+; CHECK:      st [[RR]], [[RR1:r[0-9]+]]
+; CHECK-NEXT: [[DONE]]:
+; CHECK:      out 63, r0
 define i8 @atomic_load_umax8(ptr %foo) {
   %val = atomicrmw umax ptr %foo, i8 13 seq_cst
   ret i8 %val
 }
 
 ; CHECK-LABEL: atomic_load_umin8
-; CHECK: call __sync_fetch_and_umin_1
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[OLD:r[0-9]+]], [[RR:(X|Y|Z)]]
+; CHECK-NEXT: out 63, r0
+; CHECK:      in r0, 63
+; CHECK-NEXT: cli
+; CHECK-NEXT: ld [[RD:r[0-9]+]], [[RR]]
+; CHECK-NEXT: cp [[RD]], [[OLD]]
+; CHECK-NEXT: brne [[DONE:.LBB[0-9_]+]]
+; CHECK:      st [[RR]], [[RR1:r[0-9]+]]
+; CHECK-NEXT: [[DONE]]:
+; CHECK:      out 63, r0
 define i8 @atomic_load_umin8(ptr %foo) {
   %val = atomicrmw umin ptr %foo, i8 13 seq_cst
   ret i8 %val

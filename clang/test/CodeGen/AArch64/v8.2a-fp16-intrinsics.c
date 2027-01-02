@@ -7,38 +7,6 @@
 
 #include <arm_fp16.h>
 
-// CHECK-LABEL: test_vcgezh_f16
-// CHECK:  [[TMP1:%.*]] = fcmp oge half %a, 0.000000e+00
-// CHECK:  [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// CHECK:  ret i16 [[TMP2]]
-uint16_t test_vcgezh_f16(float16_t a) {
-  return vcgezh_f16(a);
-}
-
-// CHECK-LABEL: test_vcgtzh_f16
-// CHECK:  [[TMP1:%.*]] = fcmp ogt half %a, 0.000000e+00
-// CHECK:  [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// CHECK:  ret i16 [[TMP2]]
-uint16_t test_vcgtzh_f16(float16_t a) {
-  return vcgtzh_f16(a);
-}
-
-// CHECK-LABEL: test_vclezh_f16
-// CHECK:  [[TMP1:%.*]] = fcmp ole half %a, 0.000000e+00
-// CHECK:  [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// CHECK:  ret i16 [[TMP2]]
-uint16_t test_vclezh_f16(float16_t a) {
-  return vclezh_f16(a);
-}
-
-// CHECK-LABEL: test_vcltzh_f16
-// CHECK:  [[TMP1:%.*]] = fcmp olt half %a, 0.000000e+00
-// CHECK:  [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// CHECK:  ret i16 [[TMP2]]
-uint16_t test_vcltzh_f16(float16_t a) {
-  return vcltzh_f16(a);
-}
-
 // CHECK-LABEL: test_vcvth_f16_s16
 // CHECK:  [[VCVT:%.*]] = sitofp i16 %a to half
 // CHECK:  ret half [[VCVT]]

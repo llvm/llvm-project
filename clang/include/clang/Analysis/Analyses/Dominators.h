@@ -166,9 +166,6 @@ public:
     return DT.isReachableFromEntry(A);
   }
 
-  /// Releases the memory held by the dominator tree.
-  virtual void releaseMemory() { DT.reset(); }
-
   /// Converts the dominator tree to human readable form.
   virtual void print(raw_ostream &OS, const llvm::Module* M= nullptr) const {
     DT.print(OS);
@@ -224,22 +221,7 @@ public:
   }
 
   // Dumps immediate control dependencies for each block.
-  LLVM_DUMP_METHOD void dump() {
-    CFG *cfg = PostDomTree.getCFG();
-    llvm::errs() << "Control dependencies (Node#,Dependency#):\n";
-    for (CFGBlock *BB : *cfg) {
-
-      assert(BB &&
-             "LLVM's Dominator tree builder uses nullpointers to signify the "
-             "virtual root!");
-
-      for (CFGBlock *isControlDependency : getControlDependencies(BB))
-        llvm::errs() << "(" << BB->getBlockID()
-                     << ","
-                     << isControlDependency->getBlockID()
-                     << ")\n";
-    }
-  }
+  void dump();
 };
 
 } // namespace clang

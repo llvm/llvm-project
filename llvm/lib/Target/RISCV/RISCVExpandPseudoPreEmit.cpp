@@ -17,6 +17,7 @@
 #include "RISCVInstrInfo.h"
 #include "RISCVSubtarget.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 
@@ -73,6 +74,10 @@ public:
 
   StringRef getPassName() const override {
     return RISCV_EXPAND_PSEUDO_PRE_EMIT_NAME;
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -481,13 +486,9 @@ bool RISCVExpandPseudoPreEmitImpl::expandMV_FPR32INX(
 bool RISCVExpandPseudoPreEmitImpl::expandRV32ZdinxStore(
     MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI) const {
   DebugLoc DL = MBBI->getDebugLoc();
-  const TargetRegisterInfo *TRI = STI->getRegisterInfo();
-  Register Lo =
-      TRI->getSubReg(MBBI->getOperand(0).getReg(), RISCV::sub_gpr_even);
-  Register Hi =
-      TRI->getSubReg(MBBI->getOperand(0).getReg(), RISCV::sub_gpr_odd);
-  if (Hi == RISCV::DUMMY_REG_PAIR_WITH_X0)
-    Hi = RISCV::X0;
+  const RISCVRegisterInfo *TRI = STI->getRegisterInfo();
+  auto [Lo, Hi] =
+      TRI->getGPRPairSubRegs(MBBI->getOperand(0).getReg().asMCReg());
 
   auto MIBLo = BuildMI(MBB, MBBI, DL, TII->get(RISCV::SW))
                    .addReg(Lo, getKillRegState(MBBI->getOperand(0).isKill()))
@@ -530,12 +531,9 @@ bool RISCVExpandPseudoPreEmitImpl::expandRV32ZdinxStore(
 bool RISCVExpandPseudoPreEmitImpl::expandRV32ZdinxLoad(
     MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI) const {
   DebugLoc DL = MBBI->getDebugLoc();
-  const TargetRegisterInfo *TRI = STI->getRegisterInfo();
-  Register Lo =
-      TRI->getSubReg(MBBI->getOperand(0).getReg(), RISCV::sub_gpr_even);
-  Register Hi =
-      TRI->getSubReg(MBBI->getOperand(0).getReg(), RISCV::sub_gpr_odd);
-  assert(Hi != RISCV::DUMMY_REG_PAIR_WITH_X0 && "Cannot write to X0_Pair");
+  const RISCVRegisterInfo *TRI = STI->getRegisterInfo();
+  auto [Lo, Hi] =
+      TRI->getGPRPairSubRegs(MBBI->getOperand(0).getReg().asMCReg());
 
   MachineInstrBuilder MIBLo, MIBHi;
 
@@ -631,6 +629,8 @@ FunctionPass *llvm::createRISCVExpandPseudoPreEmitLegacyPass() {
 PreservedAnalyses
 RISCVExpandPseudoPreEmitPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   bool Changed = RISCVExpandPseudoPreEmitImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

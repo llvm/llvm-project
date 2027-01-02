@@ -12,13 +12,11 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace math {
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Math/Transforms/Passes.h.inc"
-} // namespace math
 
+namespace mlir {
 class ConversionTarget;
 class RewritePatternSet;
 class TypeConverter;
@@ -34,11 +32,6 @@ void populateExpansionPatterns(RewritePatternSet &patterns,
 } // namespace math
 
 void populateMathAlgebraicSimplificationPatterns(RewritePatternSet &patterns);
-
-struct MathPolynomialApproximationOptions {
-  // Enables the use of AVX2 intrinsics in some of the approximations.
-  bool enableAvx2 = false;
-};
 
 void populatePolynomialApproximateTanhPattern(RewritePatternSet &patterns);
 void populatePolynomialApproximateErfPattern(RewritePatternSet &patterns);
@@ -65,9 +58,7 @@ void populateMathPolynomialApproximationPatterns(
 // Prefer calling these functions directly:
 // * populateMathF32ExpansionPatterns(patterns, predicate)
 // * populateMathPolynomialApproximationPatterns(patterns, predicate)
-void populateMathPolynomialApproximationPatterns(
-    RewritePatternSet &patterns,
-    const MathPolynomialApproximationOptions &options = {});
+void populateMathPolynomialApproximationPatterns(RewritePatternSet &patterns);
 
 void populateUpliftToFMAPatterns(RewritePatternSet &patterns);
 

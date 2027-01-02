@@ -15,6 +15,7 @@
 #include "llvm/MC/MCObjectWriter.h"
 #include "llvm/MC/MCSectionELF.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cstdint>
@@ -25,7 +26,6 @@
 namespace llvm {
 
 class MCAssembler;
-class MCContext;
 class MCFixup;
 class MCSymbol;
 class MCSymbolELF;
@@ -47,7 +47,7 @@ struct ELFRelocationEntry {
         << ", Addend=" << Addend;
   }
 
-  LLVM_DUMP_METHOD void dump() const { print(errs()); }
+  LLVM_ABI void dump() const;
 };
 
 class LLVM_ABI MCELFObjectTargetWriter : public MCObjectTargetWriter {

@@ -24,28 +24,28 @@
 ; CHECK-SPIRV-DAG: OpDecorate %[[#Id20:]] BuiltIn NumWorkgroups
 ; CHECK-SPIRV-DAG: OpDecorate %[[#Id21:]] BuiltIn GlobalOffset
 
-; CHECK-SPIRV:     %[[#Id0:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id1:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id2:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id3:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id4:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id5:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id6:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id7:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id8:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id9:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id10:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id11:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id12:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id13:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id14:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id15:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id16:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id17:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id18:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id19:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id20:]] = OpVariable %[[#]] Input
-; CHECK-SPIRV:     %[[#Id21:]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id0]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id1]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id2]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id3]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id4]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id5]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id6]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id7]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id8]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id9]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id10]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id11]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id12]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id13]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id14]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id15]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id16]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id17]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id18]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id19]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id20]] = OpVariable %[[#]] Input
+; CHECK-SPIRV-DAG: %[[#Id21]] = OpVariable %[[#]] Input
 
 define spir_kernel void @f() {
 entry:

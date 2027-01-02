@@ -60,13 +60,13 @@ define ptr @load_relative_without_metadata(ptr %p, i32 %off) {
 define <4 x i32> @vp_gather_invariant(ptr %p, <4 x ptr> %ptrs, <4 x i1> %mask, i32 %vl) {
 ; CHECK-LABEL: define <4 x i32> @vp_gather_invariant(
 ; CHECK-SAME: ptr [[P:%.*]], <4 x ptr> [[PTRS:%.*]], <4 x i1> [[MASK:%.*]], i32 [[VL:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> [[PTRS]], <4 x i1> [[MASK]], i32 [[VL]]), !invariant.load [[META0]]
+; CHECK-NEXT:    [[A:%.*]] = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 [[PTRS]], <4 x i1> [[MASK]], i32 [[VL]]), !invariant.load [[META0]]
 ; CHECK-NEXT:    call void @clobber(ptr [[P]])
 ; CHECK-NEXT:    ret <4 x i32> [[A]]
 ;
-  %a = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> %ptrs, <4 x i1> %mask, i32 %vl), !invariant.load !0
+  %a = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> %mask, i32 %vl), !invariant.load !0
   call void @clobber(ptr %p)
-  %b = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> %ptrs, <4 x i1> %mask, i32 %vl), !invariant.load !0
+  %b = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> %mask, i32 %vl), !invariant.load !0
   ret <4 x i32> %b
 }
 

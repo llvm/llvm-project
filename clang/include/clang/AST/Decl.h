@@ -71,6 +71,7 @@ class Module;
 class NamespaceDecl;
 class ParmVarDecl;
 class RecordDecl;
+class SemaProxy;
 class Stmt;
 class StringLiteral;
 class TagDecl;
@@ -282,6 +283,7 @@ class NamedDecl : public Decl {
 
 private:
   NamedDecl *getUnderlyingDeclImpl() LLVM_READONLY;
+  Linkage getLinkageInternalImpl() const;
 
 protected:
   NamedDecl(Kind DK, DeclContext *DC, SourceLocation L, DeclarationName N)
@@ -411,6 +413,10 @@ public:
   /// a C++ class.
   bool isCXXInstanceMember() const;
 
+  // Determine whether this declaration is a direct or indirect field. For use
+  // with filtered_decl_iterator.
+  bool isDirectOrIndirectFieldDecl() const;
+
   /// Determine if the declaration obeys the reserved identifier rules of the
   /// given language.
   ReservedIdentifierStatus isReserved(const LangOptions &LangOpts) const;
@@ -420,7 +426,11 @@ public:
   /// This is not the linkage as defined by the standard or the codegen notion
   /// of linkage. It is just an implementation detail that is used to compute
   /// those.
-  Linkage getLinkageInternal() const;
+  Linkage getLinkageInternal() const {
+    if (!hasAttrs() && hasCachedLinkage())
+      return getCachedLinkage();
+    return getLinkageInternalImpl();
+  }
 
   /// Get the linkage from a semantic point of view. Entities in
   /// anonymous namespaces are external (in c++98).
@@ -1439,6 +1449,7 @@ public:
 
 private:
   const APValue *evaluateValueImpl(SmallVectorImpl<PartialDiagnosticAt> *Notes,
+                                   SemaProxy *SProxy,
                                    bool IsConstantInitialization) const;
 
 public:
@@ -1454,6 +1465,15 @@ public:
   /// \return \c true if this variable has constant destruction, \c false if
   ///         not.
   bool evaluateDestruction(SmallVectorImpl<PartialDiagnosticAt> &Notes) const;
+
+  /// Evaluate the destruction of a variable that is required by the language to
+  /// have constant destruction.
+  ///
+  /// \pre hasConstantInitialization()
+  /// \return \c true if this variable has constant destruction, \c false if
+  ///         not.
+  bool evaluateConstantDestruction(SmallVectorImpl<PartialDiagnosticAt> &Notes,
+                                   SemaProxy &SProxy) const;
 
   /// Determine whether this variable has constant initialization.
   ///
@@ -1471,8 +1491,9 @@ public:
   /// Evaluate the initializer of this variable to determine whether it's a
   /// constant initializer. Should only be called once, after completing the
   /// definition of the variable.
-  bool checkForConstantInitialization(
-      SmallVectorImpl<PartialDiagnosticAt> &Notes) const;
+  bool
+  checkForConstantInitialization(SmallVectorImpl<PartialDiagnosticAt> &Notes,
+                                 SemaProxy &SProxy) const;
 
   void setInitStyle(InitializationStyle Style) {
     VarDeclBits.InitStyle = Style;
@@ -2026,6 +2047,17 @@ enum class CXXSpecialMemberKind {
   Invalid
 };
 
+/// Kinds of defaulted postfix increment and decrement operator functions
+/// (C++2d [over.inc.default]).
+enum class PostfixOperatorKind : unsigned char {
+  /// This is not a defaultable postfix increment or decrement operator.
+  None,
+  /// This is a postfix increment operator, 'operator++(int)'.
+  Increment,
+  /// This is a postfix decrement operator, 'operator--(int)'.
+  Decrement,
+};
+
 /// Kinds of defaulted comparison operator functions.
 enum class DefaultedComparisonKind : unsigned char {
   /// This is not a defaultable comparison operator.
@@ -2122,19 +2154,28 @@ public:
   /// For a defaulted function, the kind of defaulted function that it is.
   class DefaultedFunctionKind {
     LLVM_PREFERRED_TYPE(CXXSpecialMemberKind)
-    unsigned SpecialMember : 8;
-    unsigned Comparison : 8;
+    unsigned SpecialMember : 3;
+    LLVM_PREFERRED_TYPE(DefaultedComparisonKind)
+    unsigned Comparison : 3;
+    LLVM_PREFERRED_TYPE(PostfixOperatorKind)
+    unsigned PostfixOperator : 2;
 
   public:
     DefaultedFunctionKind()
         : SpecialMember(llvm::to_underlying(CXXSpecialMemberKind::Invalid)),
-          Comparison(llvm::to_underlying(DefaultedComparisonKind::None)) {}
-    DefaultedFunctionKind(CXXSpecialMemberKind CSM)
-        : SpecialMember(llvm::to_underlying(CSM)),
-          Comparison(llvm::to_underlying(DefaultedComparisonKind::None)) {}
+          Comparison(llvm::to_underlying(DefaultedComparisonKind::None)),
+          PostfixOperator(llvm::to_underlying(PostfixOperatorKind::None)) {}
+    DefaultedFunctionKind(CXXSpecialMemberKind CSM) : DefaultedFunctionKind() {
+      SpecialMember = llvm::to_underlying(CSM);
+    }
     DefaultedFunctionKind(DefaultedComparisonKind Comp)
-        : SpecialMember(llvm::to_underlying(CXXSpecialMemberKind::Invalid)),
-          Comparison(llvm::to_underlying(Comp)) {}
+        : DefaultedFunctionKind() {
+      Comparison = llvm::to_underlying(Comp);
+    }
+
+    DefaultedFunctionKind(PostfixOperatorKind PO) : DefaultedFunctionKind() {
+      PostfixOperator = llvm::to_underlying(PO);
+    }
 
     bool isSpecialMember() const {
       return static_cast<CXXSpecialMemberKind>(SpecialMember) !=
@@ -2144,9 +2185,13 @@ public:
       return static_cast<DefaultedComparisonKind>(Comparison) !=
              DefaultedComparisonKind::None;
     }
+    bool isPostfixOperator() const {
+      return static_cast<PostfixOperatorKind>(PostfixOperator) !=
+             PostfixOperatorKind::None;
+    }
 
     explicit operator bool() const {
-      return isSpecialMember() || isComparison();
+      return isSpecialMember() || isComparison() || isPostfixOperator();
     }
 
     CXXSpecialMemberKind asSpecialMember() const {
@@ -2156,6 +2201,10 @@ public:
       return static_cast<DefaultedComparisonKind>(Comparison);
     }
 
+    PostfixOperatorKind asPostfixOperator() const {
+      return static_cast<PostfixOperatorKind>(PostfixOperator);
+    }
+
     /// Get the index of this function kind for use in diagnostics.
     unsigned getDiagnosticIndex() const {
       static_assert(llvm::to_underlying(CXXSpecialMemberKind::Invalid) >
@@ -2163,7 +2212,9 @@ public:
                     "invalid should have highest index");
       static_assert((unsigned)DefaultedComparisonKind::None == 0,
                     "none should be equal to zero");
-      return SpecialMember + Comparison;
+      static_assert((unsigned)PostfixOperatorKind::None == 0,
+                    "none should be equal to zero");
+      return SpecialMember + Comparison + PostfixOperator;
     }
   };
 
@@ -2806,6 +2857,11 @@ public:
   /// through an `analyzer_noreturn` attribute on its declaration.
   bool isAnalyzerNoReturn() const;
 
+  /// Determines whether this function is known not to throw, through
+  /// a non-throwing exception specification or a 'nothrow' attribute.
+  /// Returns \c false for unresolved exception specifications.
+  bool isNothrow() const;
+
   /// True if the function was a definition but its body was skipped.
   bool hasSkippedBody() const { return FunctionDeclBits.HasSkippedBody; }
   void setHasSkippedBody(bool Skipped = true) {
@@ -2924,6 +2980,10 @@ public:
   /// FunctionType.  This is the length of the ParamInfo array after it has been
   /// created.
   unsigned getNumParams() const;
+
+  /// Return the number of parameters, including the implicit 'this' parameter
+  /// if this function has one.
+  unsigned getNumParamsIncludingThis() const;
 
   const ParmVarDecl *getParamDecl(unsigned i) const {
     assert(i < getNumParams() && "Illegal param #");
@@ -3556,8 +3616,9 @@ public:
 class EnumConstantDecl : public ValueDecl,
                          public Mergeable<EnumConstantDecl>,
                          public APIntStorage {
-  Stmt *Init; // an integer constant expression
+  // Declared first so that it can use the tail padding of APIntStorage.
   bool IsUnsigned;
+  Stmt *Init; // an integer constant expression
 
 protected:
   EnumConstantDecl(const ASTContext &C, DeclContext *DC, SourceLocation L,
@@ -3712,7 +3773,7 @@ protected:
   TypedefNameDecl(Kind DK, ASTContext &C, DeclContext *DC,
                   SourceLocation StartLoc, SourceLocation IdLoc,
                   const IdentifierInfo *Id, TypeSourceInfo *TInfo)
-      : TypeDecl(DK, DC, IdLoc, Id, StartLoc), redeclarable_base(C),
+      : TypeDecl(DK, DC, IdLoc, Id, StartLoc), redeclarable_base(C, this),
         MaybeModedTInfo(TInfo, 0) {}
 
   using redeclarable_base = Redeclarable<TypedefNameDecl>;
@@ -4694,6 +4755,24 @@ public:
     return noload_field_begin() == noload_field_end();
   }
 
+  // Iterator access to direct or indirect field members. The field iterator
+  // only visits the non-static data members of this class, ignoring any static
+  // data members, functions, constructors, destructors, etc.
+  using direct_or_indirect_field_iterator =
+      filtered_decl_iterator<NamedDecl,
+                             &NamedDecl::isDirectOrIndirectFieldDecl>;
+  using direct_or_indirect_field_range =
+      llvm::iterator_range<direct_or_indirect_field_iterator>;
+
+  direct_or_indirect_field_range direct_or_indirect_fields() const {
+    return direct_or_indirect_field_range(direct_or_indirect_field_begin(),
+                                          direct_or_indirect_field_end());
+  }
+  direct_or_indirect_field_iterator direct_or_indirect_field_begin() const;
+  direct_or_indirect_field_iterator direct_or_indirect_field_end() const {
+    return direct_or_indirect_field_iterator(decl_iterator());
+  }
+
   /// Note that the definition of this type is now complete.
   virtual void completeDefinition();
 
@@ -4873,6 +4952,9 @@ private:
   unsigned ManglingNumber = 0;
   Decl *ManglingContextDecl = nullptr;
 
+  /// The type of the captured 'this' pointer; null if not captured.
+  QualType CXXThisType;
+
 protected:
   BlockDecl(DeclContext *DC, SourceLocation CaretLoc);
 
@@ -4939,8 +5021,8 @@ public:
   capture_const_iterator capture_begin() const { return captures().begin(); }
   capture_const_iterator capture_end() const { return captures().end(); }
 
-  bool capturesCXXThis() const { return BlockDeclBits.CapturesCXXThis; }
-  void setCapturesCXXThis(bool B = true) { BlockDeclBits.CapturesCXXThis = B; }
+  bool capturesCXXThis() const { return !CXXThisType.isNull(); }
+  QualType getCXXThisType() const { return CXXThisType; }
 
   bool blockMissingReturnType() const {
     return BlockDeclBits.BlockMissingReturnType;
@@ -4971,7 +5053,7 @@ public:
   bool capturesVariable(const VarDecl *var) const;
 
   void setCaptures(ASTContext &Context, ArrayRef<Capture> Captures,
-                   bool CapturesCXXThis);
+                   QualType CXXThisType);
 
   unsigned getBlockManglingNumber() const { return ManglingNumber; }
 

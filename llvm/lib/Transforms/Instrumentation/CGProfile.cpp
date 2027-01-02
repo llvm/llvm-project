@@ -11,6 +11,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/LazyBlockFrequencyInfo.h"
+#include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/MDBuilder.h"
@@ -48,7 +49,7 @@ addModuleFlags(Module &M,
 static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
                              bool InLTO) {
   MapVector<std::pair<Function *, Function *>, uint64_t> Counts;
-  InstrProfSymtab Symtab;
+  std::optional<InstrProfSymtab> Symtab;
   auto UpdateCounts = [&](TargetTransformInfo &TTI, Function *F,
                           Function *CalledF, uint64_t NewCount) {
     if (NewCount == 0)
@@ -59,8 +60,6 @@ static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
     uint64_t &Count = Counts[std::make_pair(F, CalledF)];
     Count = SaturatingAdd(Count, NewCount);
   };
-  // Ignore error here.  Indirect calls are ignored if this fails.
-  consumeError(Symtab.create(M, InLTO));
   for (auto &F : M) {
     // Avoid extra cost of running passes for BFI when the function doesn't have
     // entry count.
@@ -79,8 +78,14 @@ static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
           uint64_t TotalC;
           auto ValueData =
               getValueProfDataFromInst(CB, IPVK_IndirectCallTarget, 8, TotalC);
+          // Building the symtab is expensive, so only do it once it is needed.
+          if (!ValueData.empty() && !Symtab) {
+            Symtab.emplace();
+            // Ignore error here.  Indirect calls are ignored if this fails.
+            consumeError(Symtab->create(M, InLTO));
+          }
           for (const auto &VD : ValueData)
-            UpdateCounts(TTI, &F, Symtab.getFunction(VD.Value), VD.Count);
+            UpdateCounts(TTI, &F, Symtab->getFunction(VD.Value), VD.Count);
           continue;
         }
         UpdateCounts(TTI, &F, CB.getCalledFunction(), *BBCount);
@@ -91,10 +96,21 @@ static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
   return addModuleFlags(M, Counts);
 }
 
+void CGProfilePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<CGProfilePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (InLTO)
+    OS << "<in-lto-post-link>";
+}
+
 PreservedAnalyses CGProfilePass::run(Module &M, ModuleAnalysisManager &MAM) {
   FunctionAnalysisManager &FAM =
       MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
-  runCGProfilePass(M, FAM, InLTO);
+  ProfileSummaryInfo &PSI = MAM.getResult<ProfileSummaryAnalysis>(M);
+  // Sample profiles key local functions by their plain name, without a file
+  // name prefix, even outside LTO.
+  runCGProfilePass(M, FAM, InLTO || PSI.hasSampleProfile());
 
   return PreservedAnalyses::all();
 }

@@ -10,9 +10,6 @@
 # because stdout & stderr are treated as the same.
 # XFAIL: LIBCXX-PICOLIBC-FIXME
 
-# Investigate why this is failing with LLVM libc.
-# XFAIL: LLVM-LIBC-FIXME
-
 # Note: We prepend arguments with 'x' to avoid thinking there are too few
 #       arguments in case an argument is an empty string.
 # RUN: %{python} %s x%S x%{temp} x%{substitutions}
@@ -322,7 +319,7 @@ class TestCompilerMacros(SetupConfigs):
         macros = dsl.compilerMacros(self.config)
         self.assertIsInstance(macros, dict)
         self.assertGreater(len(macros), 0)
-        for (k, v) in macros.items():
+        for k, v in macros.items():
             self.assertIsInstance(k, str)
             self.assertIsInstance(v, str)
 
@@ -355,7 +352,7 @@ class TestFeatureTestMacros(SetupConfigs):
         macros = dsl.featureTestMacros(self.config)
         self.assertIsInstance(macros, dict)
         self.assertGreater(len(macros), 0)
-        for (k, v) in macros.items():
+        for k, v in macros.items():
             self.assertIsInstance(k, str)
             self.assertIsInstance(v, int)
 
@@ -577,9 +574,9 @@ class TestParameter(SetupConfigs):
             choices=[True, False],
             type=bool,
             help="",
-            actions=lambda exceptions: []
-            if exceptions
-            else [dsl.AddFeature("-fno-exceptions")],
+            actions=lambda exceptions: (
+                [] if exceptions else [dsl.AddFeature("-fno-exceptions")]
+            ),
         )
         for a in param.getActions(self.config, self.litConfig.params):
             a.applyTo(self.config)
@@ -592,9 +589,9 @@ class TestParameter(SetupConfigs):
             choices=[True, False],
             type=bool,
             help="",
-            actions=lambda exceptions: []
-            if exceptions
-            else [dsl.AddFeature("-fno-exceptions")],
+            actions=lambda exceptions: (
+                [] if exceptions else [dsl.AddFeature("-fno-exceptions")]
+            ),
         )
         for a in param.getActions(self.config, self.litConfig.params):
             a.applyTo(self.config)

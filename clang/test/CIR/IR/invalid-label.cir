@@ -10,3 +10,18 @@ module  {
     cir.return
   }
 }
+
+// -----
+
+module  {
+  cir.func @duplicate() {
+    cir.br ^bb1
+  ^bb1:
+    cir.label "label"
+    cir.br ^bb2
+  ^bb2:
+    // expected-error@+1 {{duplicate label}}
+    cir.label "label"
+    cir.return
+  }
+}

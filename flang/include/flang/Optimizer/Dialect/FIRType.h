@@ -160,6 +160,13 @@ inline bool conformsWithPassByRef(mlir::Type t) {
 /// Is `t` a derived (record) type?
 inline bool isa_derived(mlir::Type t) { return mlir::isa<fir::RecordType>(t); }
 
+/// Is `t` type(event_type) type?
+inline bool isa_builtin_event_type(mlir::Type t) {
+  if (auto recTy = mlir::dyn_cast_or_null<fir::RecordType>(t))
+    return recTy.getName().ends_with("T__builtin_event_type");
+  return false;
+}
+
 /// Is `t` type(c_ptr), type(c_funptr), or type(c_devptr)?
 inline bool isa_builtin_cptr_type(mlir::Type t) {
   if (auto recTy = mlir::dyn_cast_or_null<fir::RecordType>(t))
@@ -507,7 +514,8 @@ inline mlir::Type updateTypeForUnlimitedPolymorphic(mlir::Type ty) {
         updateTypeForUnlimitedPolymorphic(heapTy.getEleTy()));
   if (auto pointerTy = mlir::dyn_cast<fir::PointerType>(ty))
     return fir::PointerType::get(
-        updateTypeForUnlimitedPolymorphic(pointerTy.getEleTy()));
+        updateTypeForUnlimitedPolymorphic(pointerTy.getEleTy()),
+        pointerTy.isVolatile());
   if (!mlir::isa<mlir::NoneType, fir::RecordType>(ty))
     return mlir::NoneType::get(ty.getContext());
   return ty;

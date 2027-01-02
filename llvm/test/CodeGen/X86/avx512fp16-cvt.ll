@@ -800,41 +800,136 @@ define i64 @half_to_s64(half %x) {
   ret i64 %a
 }
 
+define i16 @lrint_half_to_s16(half %x) nounwind {
+; X64-LABEL: lrint_half_to_s16:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %eax
+; X64-NEXT:    # kill: def $ax killed $ax killed $eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: lrint_half_to_s16:
+; X86:       # %bb.0:
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2si %xmm0, %eax
+; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    retl
+  %a = call i16 @llvm.lrint.i16.f16(half %x)
+  ret i16 %a
+}
+
+define i32 @lrint_half_to_s32(half %x) nounwind {
+; X64-LABEL: lrint_half_to_s32:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: lrint_half_to_s32:
+; X86:       # %bb.0:
+; X86-NEXT:    vcvtsh2si {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %a = call i32 @llvm.lrint.i32.f16(half %x)
+  ret i32 %a
+}
+
+define i64 @lrint_half_to_s64(half %x) nounwind {
+; X64-LABEL: lrint_half_to_s64:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: lrint_half_to_s64:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    calll lrintf
+; X86-NEXT:    popl %ecx
+; X86-NEXT:    retl
+  %a = call i64 @llvm.lrint.i64.f16(half %x)
+  ret i64 %a
+}
+
+define i64 @lrint_half_to_s64_load(ptr %p) nounwind {
+; X64-LABEL: lrint_half_to_s64_load:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si (%rdi), %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: lrint_half_to_s64_load:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    calll lrintf
+; X86-NEXT:    popl %ecx
+; X86-NEXT:    retl
+  %x = load half, ptr %p
+  %a = call i64 @llvm.lrint.i64.f16(half %x)
+  ret i64 %a
+}
+
+define i64 @llrint_half_to_s64(half %x) nounwind {
+; X64-LABEL: llrint_half_to_s64:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: llrint_half_to_s64:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    calll llrintf
+; X86-NEXT:    popl %ecx
+; X86-NEXT:    retl
+  %a = call i64 @llvm.llrint.i64.f16(half %x)
+  ret i64 %a
+}
+
+define i64 @llrint_half_to_s64_load(ptr %p) nounwind {
+; X64-LABEL: llrint_half_to_s64_load:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si (%rdi), %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: llrint_half_to_s64_load:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    calll llrintf
+; X86-NEXT:    popl %ecx
+; X86-NEXT:    retl
+  %x = load half, ptr %p
+  %a = call i64 @llvm.llrint.i64.f16(half %x)
+  ret i64 %a
+}
+
 define i128 @half_to_s128(half %x) {
 ; X64-LABEL: half_to_s128:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
-; X64-NEXT:    .cfi_def_cfa_offset 16
-; X64-NEXT:    callq __fixhfti@PLT
-; X64-NEXT:    popq %rcx
-; X64-NEXT:    .cfi_def_cfa_offset 8
+; X64-NEXT:    vcvttsh2si %xmm0, %rax
+; X64-NEXT:    movq %rax, %rdx
+; X64-NEXT:    sarq $63, %rdx
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: half_to_s128:
 ; X86:       # %bb.0:
-; X86-NEXT:    pushl %ebp
-; X86-NEXT:    .cfi_def_cfa_offset 8
-; X86-NEXT:    .cfi_offset %ebp, -8
-; X86-NEXT:    movl %esp, %ebp
-; X86-NEXT:    .cfi_def_cfa_register %ebp
-; X86-NEXT:    pushl %esi
-; X86-NEXT:    andl $-16, %esp
-; X86-NEXT:    subl $32, %esp
-; X86-NEXT:    .cfi_offset %esi, -12
-; X86-NEXT:    movl 8(%ebp), %esi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
-; X86-NEXT:    vmovsh %xmm0, {{[0-9]+}}(%esp)
-; X86-NEXT:    leal {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movl %eax, (%esp)
-; X86-NEXT:    calll __fixhfti
-; X86-NEXT:    subl $4, %esp
-; X86-NEXT:    vmovaps {{[0-9]+}}(%esp), %xmm0
-; X86-NEXT:    vmovaps %xmm0, (%esi)
-; X86-NEXT:    movl %esi, %eax
-; X86-NEXT:    leal -4(%ebp), %esp
-; X86-NEXT:    popl %esi
-; X86-NEXT:    popl %ebp
-; X86-NEXT:    .cfi_def_cfa %esp, 4
+; X86-NEXT:    vcvttph2qq %xmm0, %xmm0
+; X86-NEXT:    vextractps $1, %xmm0, %ecx
+; X86-NEXT:    sarl $31, %ecx
+; X86-NEXT:    movl %ecx, 12(%eax)
+; X86-NEXT:    movl %ecx, 8(%eax)
+; X86-NEXT:    vextractps $1, %xmm0, 4(%eax)
+; X86-NEXT:    vmovss %xmm0, (%eax)
 ; X86-NEXT:    retl $4
   %a = fptosi half %x to i128
   ret i128 %a
@@ -906,38 +1001,19 @@ define i64 @half_to_u64(half %x) {
 define i128 @half_to_u128(half %x) {
 ; X64-LABEL: half_to_u128:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
-; X64-NEXT:    .cfi_def_cfa_offset 16
-; X64-NEXT:    callq __fixunshfti@PLT
-; X64-NEXT:    popq %rcx
-; X64-NEXT:    .cfi_def_cfa_offset 8
+; X64-NEXT:    vcvttsh2si %xmm0, %rax
+; X64-NEXT:    xorl %edx, %edx
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: half_to_u128:
 ; X86:       # %bb.0:
-; X86-NEXT:    pushl %ebp
-; X86-NEXT:    .cfi_def_cfa_offset 8
-; X86-NEXT:    .cfi_offset %ebp, -8
-; X86-NEXT:    movl %esp, %ebp
-; X86-NEXT:    .cfi_def_cfa_register %ebp
-; X86-NEXT:    pushl %esi
-; X86-NEXT:    andl $-16, %esp
-; X86-NEXT:    subl $32, %esp
-; X86-NEXT:    .cfi_offset %esi, -12
-; X86-NEXT:    movl 8(%ebp), %esi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
-; X86-NEXT:    vmovsh %xmm0, {{[0-9]+}}(%esp)
-; X86-NEXT:    leal {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movl %eax, (%esp)
-; X86-NEXT:    calll __fixunshfti
-; X86-NEXT:    subl $4, %esp
-; X86-NEXT:    vmovaps {{[0-9]+}}(%esp), %xmm0
-; X86-NEXT:    vmovaps %xmm0, (%esi)
-; X86-NEXT:    movl %esi, %eax
-; X86-NEXT:    leal -4(%ebp), %esp
-; X86-NEXT:    popl %esi
-; X86-NEXT:    popl %ebp
-; X86-NEXT:    .cfi_def_cfa %esp, 4
+; X86-NEXT:    vcvttph2uqq %xmm0, %xmm0
+; X86-NEXT:    vextractps $1, %xmm0, 4(%eax)
+; X86-NEXT:    vmovss %xmm0, (%eax)
+; X86-NEXT:    movl $0, 12(%eax)
+; X86-NEXT:    movl $0, 8(%eax)
 ; X86-NEXT:    retl $4
   %a = fptoui half %x to i128
   ret i128 %a

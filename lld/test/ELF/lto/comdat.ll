@@ -3,6 +3,13 @@
 ; RUN: ld.lld %t.o %t.o -o %t.so -shared
 ; RUN: llvm-readobj --symbols %t.so | FileCheck %s
 
+;; If the producer differs, LTO frees the rebuilt symbol table that holds the
+;; COMDAT names. A symbol sharing a COMDAT name must still resolve afterwards.
+; RUN: env LLVM_OVERRIDE_PRODUCER=producer opt %s -o %t1.o
+; RUN: echo 'call foo' | llvm-mc -filetype=obj -triple=x86_64 - -o %t2.o
+; RUN: ld.lld %t1.o %t2.o -o %t1.so -shared
+; RUN: llvm-readobj --symbols %t1.so | FileCheck %s
+
 ; CHECK:      Name: foo
 ; CHECK-NEXT: Value:
 ; CHECK-NEXT: Size: 1

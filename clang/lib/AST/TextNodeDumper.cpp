@@ -1174,9 +1174,14 @@ const char *TextNodeDumper::getCommandName(unsigned CommandID) {
 
 void TextNodeDumper::printFPOptions(FPOptionsOverride FPO) {
 #define FP_OPTION(NAME, TYPE, WIDTH, PREVIOUS)                                 \
-  if (FPO.has##NAME##Override())                                               \
+  if (FPO.has##NAME##Override() &&                                             \
+      FPOptions::NAME##Mask != FPOptions::FPAccuracyMask)                      \
     OS << " " #NAME "=" << FPO.get##NAME##Override();
 #include "clang/Basic/FPOptions.def"
+  if (FPO.hasFPAccuracyOverride()) {
+    OS << " FPAccuracy=";
+    FPOptions::printFPAccuracy(OS, FPO.getFPAccuracyOverride());
+  }
 }
 
 void TextNodeDumper::visitTextComment(const comments::TextComment *C,
@@ -1522,7 +1527,7 @@ void TextNodeDumper::dumpLinkageAndVisibility(const NamedDecl *ND) {
 }
 
 void TextNodeDumper::VisitLoopControlStmt(const LoopControlStmt *Node) {
-  if (!Node->hasLabelTarget())
+  if (!Node->isNamed())
     return;
 
   OS << " '" << Node->getLabelDecl()->getIdentifier()->getName() << "' (";
@@ -2168,14 +2173,13 @@ void TextNodeDumper::VisitVectorType(const VectorType *T) {
   case VectorKind::SveFixedLengthPredicate:
     OS << " fixed-length sve predicate vector";
     break;
-  case VectorKind::RVVFixedLengthData:
-    OS << " fixed-length rvv data vector";
-    break;
-  case VectorKind::RVVFixedLengthMask:
-  case VectorKind::RVVFixedLengthMask_1:
-  case VectorKind::RVVFixedLengthMask_2:
-  case VectorKind::RVVFixedLengthMask_4:
-    OS << " fixed-length rvv mask vector";
+  default:
+    assert(isRVVFixedLengthVectorKind(T->getVectorKind()) &&
+           "unexpected vector kind");
+    OS << (isRVVFixedLengthMaskVectorKind(T->getVectorKind())
+               ? " fixed-length rvv mask vector ratio "
+               : " fixed-length rvv data vector lmul ")
+       << getRVVFixedLengthString(T->getVectorKind());
     break;
   }
   OS << " " << T->getNumElements();
@@ -2650,15 +2654,9 @@ void TextNodeDumper::VisitVarDecl(const VarDecl *D) {
     dumpPointer(Instance);
   }
 
-  if (D->hasInit()) {
-    const Expr *E = D->getInit();
-    // Only dump the value of constexpr VarDecls for now.
-    if (E && !E->isValueDependent() && D->isConstexpr() &&
-        !D->getType()->isDependentType()) {
-      const APValue *Value = D->evaluateValue();
-      if (Value)
-        AddChild("value", [=] { Visit(*Value, E->getType()); });
-    }
+  if (const Expr *Init = D->getInit()) {
+    if (const APValue *V = D->getEvaluatedValue())
+      AddChild("value", [=] { Visit(*V, Init->getType()); });
   }
 
   if (!D->getDescribedVarTemplate()) {

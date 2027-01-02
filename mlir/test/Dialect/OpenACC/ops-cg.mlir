@@ -187,6 +187,33 @@ func.func @reduction_init_with_bounds(%arg0: memref<?xi32>, %lb: index, %ext: in
 
 // -----
 
+// CHECK-LABEL: func @reduction_destroy
+func.func @reduction_destroy(%arg0: memref<i32>) {
+  %0 = acc.reduction_init %arg0 <add> : memref<i32> {
+    %alloc = memref.alloc() : memref<i32>
+    acc.yield %alloc : memref<i32>
+  }
+  acc.reduction_combine_region %0 into %arg0 : memref<i32> {
+    %a = memref.load %arg0[] : memref<i32>
+    %b = memref.load %0[] : memref<i32>
+    %s = arith.addi %a, %b : i32
+    memref.store %s, %arg0[] : memref<i32>
+    acc.yield
+  }
+  acc.reduction_destroy %0 : memref<i32> {
+    memref.dealloc %0 : memref<i32>
+    acc.yield
+  }
+  return
+}
+// CHECK: %[[INIT:.*]] = acc.reduction_init
+// CHECK: acc.reduction_combine_region %[[INIT]] into
+// CHECK: acc.reduction_destroy %[[INIT]] : memref<i32> {
+// CHECK-NEXT: memref.dealloc %[[INIT]] : memref<i32>
+// CHECK-NEXT: }
+
+// -----
+
 // CHECK-LABEL: func @compute_region_unknown_width
 func.func @compute_region_unknown_width(%data: memref<100xf32>) {
   %copyin = acc.copyin varPtr(%data : memref<100xf32>) -> memref<100xf32>
@@ -210,6 +237,26 @@ func.func @compute_region_unknown_width(%data: memref<100xf32>) {
 // CHECK: acc.compute_region launch(%{{.*}} = %[[W]]) ins({{.*}}) : (memref<100xf32>) {
 // CHECK:   acc.yield
 // CHECK: } <{origin = "acc.kernels"}>
+
+// -----
+
+// CHECK-LABEL: func @compute_region_par_mapping
+func.func @compute_region_par_mapping() {
+  %w0 = acc.par_width par_dim(#acc.par_dim<thread_x>)
+  acc.compute_region launch(%arg0 = %w0) {
+    acc.yield
+  } <{origin = "acc.kernels", par_mapping = #acc.par_mapping<descriptive>}>
+  acc.compute_region launch(%arg0 = %w0) {
+    acc.yield
+  } <{origin = "acc.parallel", par_mapping = #acc.par_mapping<prescriptive>}>
+  acc.compute_region launch(%arg0 = %w0) {
+    acc.yield
+  } <{origin = "test", par_mapping = #acc.par_mapping<explicit>}>
+  return
+}
+// CHECK: } <{origin = "acc.kernels", par_mapping = #acc.par_mapping<descriptive>}>
+// CHECK: } <{origin = "acc.parallel"}>
+// CHECK: } <{origin = "test", par_mapping = #acc.par_mapping<explicit>}>
 
 // -----
 
@@ -457,6 +504,28 @@ func.func @predicate_region_gang_redundant_setup(%idx: memref<i32>, %table: memr
 
 // -----
 
+// CHECK-LABEL: func @predicate_region_yield
+func.func @predicate_region_yield(%buf: memref<i32>) {
+  acc.compute_region ins(%arg0 = %buf) : (memref<i32>) {
+    %res:2 = acc.predicate_region -> (i32, f32) {
+      %v = memref.load %arg0[] : memref<i32>
+      %c1 = arith.constant 1 : i32
+      %s = arith.addi %v, %c1 : i32
+      memref.store %s, %arg0[] : memref<i32>
+      %f = arith.sitofp %s : i32 to f32
+      acc.yield %s, %f : i32, f32
+    }
+    memref.store %res#0, %arg0[] : memref<i32>
+    acc.yield
+  } <{origin = "acc.parallel"}>
+  return
+}
+// CHECK: %{{.*}}:2 = acc.predicate_region -> (i32, f32) {
+// CHECK:   acc.yield %{{.*}}, %{{.*}} : i32, f32
+// CHECK: }
+
+// -----
+
 // CHECK-LABEL: func @gpu_shared_memory_static
 func.func @gpu_shared_memory_static() {
   %c1024 = arith.constant 1024 : index
@@ -493,3 +562,81 @@ func.func @gpu_shared_memory_worker_copies() {
   return
 }
 // CHECK: acc.gpu_shared_memory <num_copies = 4, static_upper_bound_bytes = 256>
+
+// -----
+
+// CHECK-LABEL: module @offload_packager
+module @offload_packager attributes {gpu.container_module} {
+  // CHECK: gpu.module @gpumod<#acc.offload_packager> {
+  gpu.module @gpumod<#acc.offload_packager> {}
+  // CHECK: gpu.binary @gpubin <#acc.offload_packager> [#gpu.object<#nvvm.target, offload = "BC">]
+  gpu.binary @gpubin <#acc.offload_packager> [#gpu.object<#nvvm.target, offload = "BC">]
+
+}
+
+// -----
+
+// CHECK-LABEL: func @mapped_value
+func.func @mapped_value(%d: !llvm.ptr) {
+  %present = acc.present varPtr(%d : !llvm.ptr)
+      varType(!llvm.struct<(ptr, i64)>) -> !llvm.ptr
+  acc.kernel_environment dataOperands(%present : !llvm.ptr) {
+    %buffer = acc.mapped_value %present : !llvm.ptr
+    %value = llvm.load %buffer : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+  }
+  return
+}
+// CHECK: %[[PRESENT:.*]] = acc.present
+// CHECK: acc.kernel_environment dataOperands(%[[PRESENT]] : !llvm.ptr) {
+// CHECK: %[[BUFFER:.*]] = acc.mapped_value %[[PRESENT]] : !llvm.ptr
+// CHECK: llvm.load %[[BUFFER]] : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+
+// -----
+
+// The value of a variable that an enclosing data construct maps.
+// CHECK-LABEL: func @mapped_value_of_enclosing_clause
+func.func @mapped_value_of_enclosing_clause(%d: !llvm.ptr) {
+  %copy = acc.copyin varPtr(%d : !llvm.ptr)
+      varType(!llvm.struct<(ptr, i64)>) dataClause(acc_copy) -> !llvm.ptr
+  acc.data dataOperands(%copy : !llvm.ptr) {
+    acc.kernel_environment {
+      %buffer = acc.mapped_value %copy : !llvm.ptr
+      %value = llvm.load %buffer : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+    }
+    acc.terminator
+  }
+  acc.copyout accPtr(%copy : !llvm.ptr) to varPtr(%d : !llvm.ptr)
+      varType(!llvm.struct<(ptr, i64)>) dataClause(acc_copy)
+  return
+}
+// CHECK: %[[COPY:.*]] = acc.copyin
+// CHECK: acc.data dataOperands(%[[COPY]] : !llvm.ptr) {
+// CHECK: acc.kernel_environment {
+// CHECK: %[[BUFFER:.*]] = acc.mapped_value %[[COPY]] : !llvm.ptr
+// CHECK: llvm.load %[[BUFFER]] : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+
+// -----
+
+// The value of a variable that an enclosing data construct with an if clause
+// maps, looked up where that construct's clause acted.
+// CHECK-LABEL: func @mapped_value_lookup_only
+func.func @mapped_value_lookup_only(%d: !llvm.ptr, %cond: i1) {
+  %copy = acc.copyin varPtr(%d : !llvm.ptr)
+      varType(!llvm.struct<(ptr, i64)>) dataClause(acc_copy) -> !llvm.ptr
+  acc.data if(%cond) dataOperands(%copy : !llvm.ptr) {
+    acc.kernel_environment {
+      %buffer = acc.mapped_value %copy lookup_only(%cond) : !llvm.ptr
+      %value = llvm.load %buffer : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+    }
+    acc.terminator
+  }
+  acc.copyout accPtr(%copy : !llvm.ptr) to varPtr(%d : !llvm.ptr)
+      varType(!llvm.struct<(ptr, i64)>) dataClause(acc_copy)
+  return
+}
+// CHECK-SAME: %{{.*}}: !llvm.ptr, %[[COND:.*]]: i1)
+// CHECK: %[[COPY:.*]] = acc.copyin
+// CHECK: acc.data if(%[[COND]]) dataOperands(%[[COPY]] : !llvm.ptr) {
+// CHECK: acc.kernel_environment {
+// CHECK: %[[BUFFER:.*]] = acc.mapped_value %[[COPY]] lookup_only(%[[COND]]) : !llvm.ptr
+// CHECK: llvm.load %[[BUFFER]] : !llvm.ptr -> !llvm.struct<(ptr, i64)>

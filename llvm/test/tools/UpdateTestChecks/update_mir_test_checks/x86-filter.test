@@ -1,16 +1,22 @@
 # REQUIRES: x86-registered-target
 
-## Check that --filter works properly.
+## Check that --filter works properly, and that its checks pass without
+## variables from another function. When it drops a vreg's def, the first
+## kept use defines the vreg's variable, and later uses must match it.
 # RUN: cp -f %S/Inputs/x86-filter.mir %t.mir && %update_mir_test_checks --filter="sub_" %t.mir
 # RUN: diff -u %t.mir %S/Inputs/x86-filter.mir.filter.expected
+# RUN: llc -mtriple=x86_64-linux-gnu -run-pass=instruction-select %t.mir -o - | FileCheck --enable-var-scope %t.mir
 
 ## Check that running the script again does not change the result:
 # RUN: %update_mir_test_checks --filter="sub_" %t.mir
 # RUN: diff -u %t.mir %S/Inputs/x86-filter.mir.filter.expected
 
-## Check that --filter-out works properly.
+## Check that --filter-out works properly, and that its checks pass without
+## variables from another function. When it drops a vreg's def, the first
+## kept use defines the vreg's variable, and later uses must match it.
 # RUN: cp -f %S/Inputs/x86-filter.mir %t.mir && %update_mir_test_checks --filter-out="sub_" %t.mir
 # RUN: diff -u %t.mir %S/Inputs/x86-filter.mir.filter-out.expected
+# RUN: llc -mtriple=x86_64-linux-gnu -run-pass=instruction-select %t.mir -o - | FileCheck --enable-var-scope %t.mir
 
 ## Check that running the script again does not change the result:
 # RUN: %update_mir_test_checks --filter-out="sub_" %t.mir

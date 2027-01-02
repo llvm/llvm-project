@@ -674,29 +674,25 @@ func.func @lowered_affine_ceildiv() -> (index, index) {
   %c0 = arith.constant 0 : index
   %c1 = arith.constant 1 : index
   %0 = arith.cmpi sle, %c-43, %c0 : index
-  %1 = arith.subi %c0, %c-43 : index
-  %2 = arith.subi %c-43, %c1 : index
-  %3 = arith.select %0, %1, %2 : index
-  %4 = arith.divsi %3, %c42 : index
-  %5 = arith.subi %c0, %4 : index
-  %6 = arith.addi %4, %c1 : index
-  %7 = arith.select %0, %5, %6 : index
+  %1 = arith.subi %c-43, %c1 : index
+  %2 = arith.select %0, %c-43, %1 : index
+  %3 = arith.divsi %2, %c42 : index
+  %4 = arith.addi %3, %c1 : index
+  %5 = arith.select %0, %3, %4 : index
 // CHECK-DAG:  %c2 = arith.constant 2 : index
   %c43 = arith.constant 43 : index
   %c42_0 = arith.constant 42 : index
   %c0_1 = arith.constant 0 : index
   %c1_2 = arith.constant 1 : index
-  %8 = arith.cmpi sle, %c43, %c0_1 : index
-  %9 = arith.subi %c0_1, %c43 : index
-  %10 = arith.subi %c43, %c1_2 : index
-  %11 = arith.select %8, %9, %10 : index
-  %12 = arith.divsi %11, %c42_0 : index
-  %13 = arith.subi %c0_1, %12 : index
-  %14 = arith.addi %12, %c1_2 : index
-  %15 = arith.select %8, %13, %14 : index
+  %6 = arith.cmpi sle, %c43, %c0_1 : index
+  %7 = arith.subi %c43, %c1_2 : index
+  %8 = arith.select %6, %c43, %7 : index
+  %9 = arith.divsi %8, %c42_0 : index
+  %10 = arith.addi %9, %c1_2 : index
+  %11 = arith.select %6, %9, %10 : index
 
   // CHECK-NEXT: return %c-1, %c2
-  return %7, %15 : index, index
+  return %5, %11 : index, index
 }
 
 // Checks that NOP casts are removed.
@@ -1168,91 +1164,6 @@ func.func @fold_trunci_sexti(%arg0: i1) -> i1 attributes {} {
   %1 = arith.trunci %0 : i8 to i1
   return %1 : i1
 }
-
-// CHECK-LABEL: func @simple_clone_elimination
-func.func @simple_clone_elimination() -> memref<5xf32> {
-  %ret = memref.alloc() : memref<5xf32>
-  %temp = bufferization.clone %ret : memref<5xf32> to memref<5xf32>
-  memref.dealloc %temp : memref<5xf32>
-  return %ret : memref<5xf32>
-}
-// CHECK-NEXT: %[[ret:.*]] = memref.alloc()
-// CHECK-NOT: %{{.*}} = bufferization.clone
-// CHECK-NOT: memref.dealloc %{{.*}}
-// CHECK: return %[[ret]]
-
-// -----
-
-// CHECK-LABEL: func @clone_loop_alloc
-func.func @clone_loop_alloc(%arg0: index, %arg1: index, %arg2: index, %arg3: memref<2xf32>, %arg4: memref<2xf32>) {
-  %0 = memref.alloc() : memref<2xf32>
-  memref.dealloc %0 : memref<2xf32>
-  %1 = bufferization.clone %arg3 : memref<2xf32> to memref<2xf32>
-  %2 = scf.for %arg5 = %arg0 to %arg1 step %arg2 iter_args(%arg6 = %1) -> (memref<2xf32>) {
-    %3 = arith.cmpi eq, %arg5, %arg1 : index
-    memref.dealloc %arg6 : memref<2xf32>
-    %4 = memref.alloc() : memref<2xf32>
-    %5 = bufferization.clone %4 : memref<2xf32> to memref<2xf32>
-    memref.dealloc %4 : memref<2xf32>
-    %6 = bufferization.clone %5 : memref<2xf32> to memref<2xf32>
-    memref.dealloc %5 : memref<2xf32>
-    scf.yield %6 : memref<2xf32>
-  }
-  memref.copy %2, %arg4 : memref<2xf32> to memref<2xf32>
-  memref.dealloc %2 : memref<2xf32>
-  return
-}
-
-// CHECK-NEXT: %[[ALLOC0:.*]] = bufferization.clone
-// CHECK-NEXT: %[[ALLOC1:.*]] = scf.for
-// CHECK-NEXT: memref.dealloc
-// CHECK-NEXT: %[[ALLOC2:.*]] = memref.alloc
-// CHECK-NEXT: scf.yield %[[ALLOC2]]
-// CHECK: memref.copy %[[ALLOC1]]
-// CHECK-NEXT: memref.dealloc %[[ALLOC1]]
-
-// -----
-
-// CHECK-LABEL: func @clone_nested_region
-func.func @clone_nested_region(%arg0: index, %arg1: index, %arg2: index) -> memref<?x?xf32> {
-  %cmp = arith.cmpi eq, %arg0, %arg1 : index
-  %0 = arith.cmpi eq, %arg0, %arg1 : index
-  %1 = memref.alloc(%arg0, %arg0) : memref<?x?xf32>
-  %2 = scf.if %0 -> (memref<?x?xf32>) {
-    %3 = scf.if %cmp -> (memref<?x?xf32>) {
-      %9 = bufferization.clone %1 : memref<?x?xf32> to memref<?x?xf32>
-      scf.yield %9 : memref<?x?xf32>
-    } else {
-      %7 = memref.alloc(%arg0, %arg1) : memref<?x?xf32>
-      %10 = bufferization.clone %7 : memref<?x?xf32> to memref<?x?xf32>
-      memref.dealloc %7 : memref<?x?xf32>
-      scf.yield %10 : memref<?x?xf32>
-    }
-    %6 = bufferization.clone %3 : memref<?x?xf32> to memref<?x?xf32>
-    memref.dealloc %3 : memref<?x?xf32>
-    scf.yield %6 : memref<?x?xf32>
-  } else {
-    %3 = memref.alloc(%arg1, %arg1) : memref<?x?xf32>
-    %6 = bufferization.clone %3 : memref<?x?xf32> to memref<?x?xf32>
-    memref.dealloc %3 : memref<?x?xf32>
-    scf.yield %6 : memref<?x?xf32>
-  }
-  memref.dealloc %1 : memref<?x?xf32>
-  return %2 : memref<?x?xf32>
-}
-
-//      CHECK: %[[ALLOC1:.*]] = memref.alloc
-// CHECK-NEXT: %[[ALLOC2:.*]] = scf.if
-// CHECK-NEXT: %[[ALLOC3_1:.*]] = scf.if
-// CHECK-NEXT: %[[ALLOC4_1:.*]] = bufferization.clone %[[ALLOC1]]
-// CHECK-NEXT: scf.yield %[[ALLOC4_1]]
-//      CHECK: %[[ALLOC4_2:.*]] = memref.alloc
-// CHECK-NEXT: scf.yield %[[ALLOC4_2]]
-//      CHECK: scf.yield %[[ALLOC3_1]]
-//      CHECK: %[[ALLOC3_2:.*]] = memref.alloc
-// CHECK-NEXT: scf.yield %[[ALLOC3_2]]
-//      CHECK: memref.dealloc %[[ALLOC1]]
-// CHECK-NEXT: return %[[ALLOC2]]
 
 // -----
 

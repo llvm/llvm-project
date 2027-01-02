@@ -1176,3 +1176,25 @@ namespace test43 {
     b.n = 0;
   }
 }
+
+namespace test44 {
+  template <class T> struct A {
+    struct B {
+      static void f() { T::g(); }
+    };
+    static void f() { T::g(); }
+    // expected-error@-1 {{'g' is a private member of 'test44::C'}}
+  };
+
+  class C {
+    static void g() {} // #test44-C-g
+    template <class T> friend struct A<T>::B;
+  };
+
+  void test() {
+    A<C>::B::f();
+    A<C>::f();
+    // expected-note@-1 {{in instantiation of member function 'test44::A<test44::C>::f' requested here}}
+    //   expected-note@#test44-C-g {{implicitly declared private here}}
+  }
+}

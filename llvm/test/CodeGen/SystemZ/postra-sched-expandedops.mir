@@ -1,4 +1,4 @@
-# RUN: llc %s -mtriple=s390x-linux-gnu -mcpu=z13 -start-before=postmisched \
+# RUN: llc %s -mtriple=s390x-linux-gnu -mcpu=z13 -start-before=post-mi-sched \
 # RUN:  -debug-only=machine-scheduler -o - 2>&1 | FileCheck %s
 # REQUIRES: asserts
 
@@ -56,7 +56,6 @@
 ---
 name:            LearnStoreTT
 alignment:       16
-tracksRegLiveness: true
 liveins:         
   - { reg: '$r2d' }
   - { reg: '$r3d' }

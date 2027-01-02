@@ -70,7 +70,10 @@ extern "C" void printString(char const *s) { fputs(s, stdout); }
 extern "C" void printOpen() { fputs("( ", stdout); }
 extern "C" void printClose() { fputs(" )", stdout); }
 extern "C" void printComma() { fputs(", ", stdout); }
-extern "C" void printNewline() { fputc('\n', stdout); }
+extern "C" void printNewline() {
+  fputc('\n', stdout);
+  fflush(stdout);
+}
 
 extern "C" void memrefCopy(int64_t elemSize, UnrankedMemRefType<char> *srcArg,
                            UnrankedMemRefType<char> *dstArg) {

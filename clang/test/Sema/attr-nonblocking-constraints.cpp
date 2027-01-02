@@ -60,12 +60,16 @@ void nb6() [[clang::nonblocking]]
 	nb6_transitively_unsafe(); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function}}
 }
 
+#ifndef __MVS__
 thread_local int tl_var{ 42 };
 
 bool tl_test() [[clang::nonblocking]]
 {
 	return tl_var > 0; // expected-warning {{function with 'nonblocking' attribute must not use thread-local variables}}
 }
+#else
+_Static_assert(!__has_feature(tls), "z/OS has tls now.  Re-enable the thread_local tests.");
+#endif
 
 void nb7()
 {
@@ -320,9 +324,23 @@ void nb19() [[clang::nonblocking]] {
 	__builtin_assume(1);
 	void *ptr = __builtin_malloc(1); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin_malloc'}}
 	__builtin_free(ptr); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin_free'}}
-	
+
 	void *p2 = __builtin_operator_new(1); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin_operator_new'}}
 	__builtin_operator_delete(p2); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin_operator_delete'}}
+}
+
+// Fortified builtins, as used by _FORTIFY_SOURCE wrappers
+void nb19a(char *dst, const char *src, __SIZE_TYPE__ n, __builtin_va_list ap) [[clang::nonblocking]] {
+	__builtin___memcpy_chk(dst, src, n, __builtin_object_size(dst, 0));
+	__builtin___memset_chk(dst, 0, n, __builtin_object_size(dst, 0));
+	__builtin___strlcpy_chk(dst, src, n, __builtin_object_size(dst, 0));
+
+	__builtin___printf_chk(0, "%s", src); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin___printf_chk'}}
+	__builtin___vprintf_chk(0, "%s", ap); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin___vprintf_chk'}}
+	__builtin___snprintf_chk(dst, n, 0, __builtin_object_size(dst, 0), "%s", src); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin___snprintf_chk'}}
+	__builtin___sprintf_chk(dst, 0, __builtin_object_size(dst, 0), "%s", src); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin___sprintf_chk'}}
+	__builtin___vsnprintf_chk(dst, n, 0, __builtin_object_size(dst, 0), "%s", ap); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin___vsnprintf_chk'}}
+	__builtin___vsprintf_chk(dst, 0, __builtin_object_size(dst, 0), "%s", ap); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin___vsprintf_chk'}}
 }
 
 // Function try-block
@@ -599,6 +617,58 @@ void nb27() noexcept(foo()) [[clang::nonblocking]] {}
 void nb28() [[clang::nonblocking]] {
 	bool x = __is_constructible(int, const int&);
 }
+
+// --- Make sure we don't traverse constant expressions. ---
+
+namespace ConstantExprTest {
+
+void blocking(); // expected-note {{declaration cannot be inferred 'nonblocking' because it has no definition in this translation unit}}
+
+consteval int immediate(int x) { if (x < 0) throw 42; return x; }
+consteval int immediate_blocking() [[clang::nonblocking(false)]] { return 1; }
+constexpr int maybe_runtime(int x) { if (x < 0) throw 42; return x; } // expected-note {{function cannot be inferred 'nonblocking' because it throws or catches exceptions}}
+
+struct ImmediateCtor {
+	int x;
+	consteval ImmediateCtor(int x) : x(x) { if (x < 0) throw 42; }
+};
+
+struct ImmediateCtorUnsafeDtor {
+	int x;
+	consteval ImmediateCtorUnsafeDtor(int x) : x(x) { if (x < 0) throw 42; }
+	constexpr ~ImmediateCtorUnsafeDtor() { if (x < 0) blocking(); } // expected-note {{destructor cannot be inferred 'nonblocking' because it calls non-'nonblocking' function 'ConstantExprTest::blocking'}}
+};
+
+template <int N>
+struct Int { static constexpr int value = N; };
+
+void immediate_calls() [[clang::nonblocking]]
+{
+	int a = immediate(1);
+	int b = immediate_blocking();
+	ImmediateCtor c(1);
+}
+
+void constant_contexts(int x) [[clang::nonblocking]]
+{
+	switch (x) {
+	case maybe_runtime(1):
+		break;
+	}
+	if constexpr (maybe_runtime(1) == 1) {}
+	int a = Int<maybe_runtime(2)>::value;
+	enum { K = maybe_runtime(3) };
+	static_assert(maybe_runtime(4) == 4);
+}
+
+// Code which does run is still diagnosed.
+void runtime_code(int x) [[clang::nonblocking]]
+{
+	int a = immediate(1) + maybe_runtime(x); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function 'ConstantExprTest::maybe_runtime'}}
+	ImmediateCtorUnsafeDtor b(1); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' destructor 'ConstantExprTest::ImmediateCtorUnsafeDtor::~ImmediateCtorUnsafeDtor'}}
+}
+
+} // namespace ConstantExprTest
 
 // --- nonblocking implies noexcept ---
 #pragma clang diagnostic warning "-Wperf-constraint-implies-noexcept"

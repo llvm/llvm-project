@@ -21,10 +21,8 @@
 
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 
-namespace flangomp {
 #define GEN_PASS_DEF_AUTOMAPTOTARGETDATAPASS
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 using namespace mlir;
 

@@ -285,8 +285,8 @@ public:
   /// which type it is.
   bool isNull() const {
     if constexpr (useFixedWidthTags()) {
-      return (static_cast<uintptr_t>(this->Val.asInt()) >>
-              minLowBitsAvailable()) == 0;
+      constexpr int Shift = minLowBitsAvailable();
+      return (static_cast<uintptr_t>(this->Val.asInt()) >> Shift) == 0;
     } else {
       return isNullVariableImpl(static_cast<uintptr_t>(this->Val.asInt()),
                                 std::index_sequence_for<PTs...>{});
@@ -297,7 +297,9 @@ public:
 
   /// Returns the current pointer if it is of the specified pointer type,
   /// otherwise returns null.
-  template <typename T> inline T dyn_cast() const {
+  template <typename T>
+  [[deprecated("Use llvm::dyn_cast or llvm::dyn_cast_if_present instead")]]
+  inline T dyn_cast() const {
     return llvm::dyn_cast_if_present<T>(*this);
   }
 

@@ -57,7 +57,9 @@ class GenInternalTypeTrait<string prop> : GenInternalTrait<prop, "Type">;
 class PredTypeTrait<string descr, Pred pred> : PredTrait<descr, pred>;
 
 // Trait required to be added to any type which is mutable.
-def MutableType : NativeTypeTrait<"IsMutable">;
+def MutableType : NativeTypeTrait<"IsMutable"> {
+  let cppIncludes = ["mlir/IR/Types.h"];
+}
 
 //===----------------------------------------------------------------------===//
 // Builders
@@ -121,6 +123,11 @@ class AttrOrTypeBuilder<dag parameters, code bodyCode = "",
                         string returnTypeStr = ""> {
   dag dagParams = parameters;
   code body = bodyCode;
+
+  assert !eq(!getdagop(dagParams), ins), "expected 'ins' in builders";
+  assert !foldl(true, !range(!size(dagParams)), named, i,
+                !and(named, !initialized(!getdagname(dagParams, i)))),
+         "builder parameters must have a name";
 
   // Change the return type of the builder. By default, it is the type of the
   // attribute or type.
@@ -199,6 +206,9 @@ class AttrOrTypeDef<string valueType, string name, list<Trait> defTraits,
   // (ArrayRefParameter is a subclass of AttrOrTypeParameter which has
   // allocation code for re-allocating ArrayRefs. It is defined below.)
   dag parameters = (ins);
+  assert !foldl(true, !range(!size(parameters)), named, i,
+                !and(named, !initialized(!getdagname(parameters, i)))),
+         "all parameters must have a name";
 
   // Custom builder methods.
   // In addition to the custom builders provided here, and unless
@@ -252,6 +262,12 @@ class AttrOrTypeDef<string valueType, string name, list<Trait> defTraits,
 
   // Generate a default 'getAlias' method for OpAsm{Type,Attr}Interface.
   bit genMnemonicAlias = 0;
+
+  // Optional. The partition of this def. `-gen-{attr,type}def-{decls,defs}`
+  // generate the defs of one partition at a time with
+  // `-{attr,type}def-partition=...`, which requires every generated def to be
+  // in a partition. Ignored without `-{attr,type}def-partition`.
+  Partition partition = ?;
 }
 
 // Define a new attribute, named `name`, belonging to `dialect` that inherits

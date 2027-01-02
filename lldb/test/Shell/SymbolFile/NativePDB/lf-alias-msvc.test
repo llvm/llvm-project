@@ -1,0 +1,705 @@
+# REQUIRES: system-windows, target-x86_64
+
+# Check that lldb can show variables that are typedef'd through LF_ALIAS.
+
+# RUN: split-file %s %t
+
+# RUN: mkdir -p %t.dir
+# RUN: yaml2obj %t/exe.yaml -o %t.dir/lf-alias-msvc.exe
+# RUN: llvm-pdbutil yaml2pdb %t/pdb.yaml -pdb=%t.dir/lf-alias-msvc.pdb
+
+# RUN: %lldb %t.dir/lf-alias-msvc.exe -s %t/commands.input | FileCheck %s
+
+# CHECK:      (lldb) v basic
+# CHECK-NEXT: (const char *) basic = {{.*}} "0"
+# CHECK-NEXT: (lldb) v g_t
+# CHECK-NEXT: (const GlobalTypedef *) g_t = {{.*}} "a"
+# CHECK-NEXT: (lldb) v g_s_i
+# CHECK-NEXT: (const GlobalStruct::Inner *) g_s_i = {{.*}} "b"
+
+# CHECK-NEXT: (lldb) v ns1_t
+# CHECK-NEXT: (const ns1::Ns1Typedef *) ns1_t = {{.*}} "c"
+# CHECK-NEXT: (lldb) v ns1_s_i
+# CHECK-NEXT: (const ns1::InNS1::Inner *) ns1_s_i = {{.*}} "d"
+
+# CHECK-NEXT: (lldb) v ns2_t
+# CHECK-NEXT: (const ns1::ns2::Ns2Typedef *) ns2_t = {{.*}} "e"
+# CHECK-NEXT: (lldb) v ns2_s_i
+# CHECK-NEXT: (const ns1::ns2::InNS2::Inner *) ns2_s_i = {{.*}} "f"
+
+# CHECK-NEXT: (lldb) v chained
+# CHECK-NEXT: (const ns1::Chained *) chained = {{.*}}
+
+# This is `GlobalStructTypedef` in the code, but MSVC sets the type of `g_s`
+# to `GlobalStruct`. Same for `ns1_s`.
+# CHECK-NEXT: (lldb) v g_s
+# CHECK-NEXT: (GlobalStruct) g_s = (a = 1)
+# CHECK-NEXT: (lldb) v ns1_s
+# CHECK-NEXT: (ns1::InNS1) ns1_s = (a = 2)
+# CHECK-NEXT: (lldb) v ns2_s
+# CHECK-NEXT: (ns1::ns2::InNS2) ns2_s = (a = 3)
+
+# CHECK-NEXT: (lldb) v ns1_p
+# CHECK-NEXT: (ns1::InNS1 *) ns1_p = {{.*}}
+
+# Make sure there is only one typedef in each struct.
+# CHECK-NEXT: (lldb) type lookup GlobalStruct
+# CHECK-NEXT: struct GlobalStruct {
+# CHECK-NEXT:   typedef char Inner;
+# CHECK-NEXT:   int a;
+# CHECK-NEXT: }
+# CHECK-NEXT: (lldb) type lookup ns1::InNS1
+# CHECK-NEXT: struct InNS1 {
+# CHECK-NEXT:   typedef char Inner;
+# CHECK-NEXT:   int a;
+# CHECK-NEXT: }
+# CHECK-NEXT: (lldb) type lookup ns1::ns2::InNS2
+# CHECK-NEXT: struct InNS2 {
+# CHECK-NEXT:   typedef char Inner;
+# CHECK-NEXT:   int a;
+# CHECK-NEXT: }
+
+# CHECK-NEXT: (lldb) type lookup GlobalTypedef      
+# CHECK-NEXT: char
+# CHECK-NEXT: (lldb) type lookup ns1::Chained
+# CHECK-NEXT: typedef ns1::ns2::InNS2::Inner
+# CHECK-NEXT: (lldb) type lookup ns1::Ns1Typedef
+# CHECK-NEXT: char
+# CHECK-NEXT: (lldb) type lookup ns1::ns2::Ns2Typedef    
+# CHECK-NEXT: char
+
+# These should not find anything, as there are no aliases for them here.
+# CHECK-NEXT: (lldb) type lookup GlobalStructTypedef
+# CHECK-NEXT: no type was found in the current language c++ matching 'GlobalStructTypedef'
+# CHECK-NEXT: no type was found matching 'GlobalStructTypedef'
+# CHECK-NEXT: (lldb) type lookup ns1::Ns1StructTypedef 
+# CHECK-NEXT: no type was found in the current language c++ matching 'ns1::Ns1StructTypedef'
+# CHECK-NEXT: no type was found matching 'ns1::Ns1StructTypedef'
+
+#--- commands.input
+
+b lf-alias-msvc.cpp:44
+r
+
+v basic
+v g_t
+v g_s_i
+
+v ns1_t
+v ns1_s_i
+
+v ns2_t
+v ns2_s_i
+
+v chained
+
+v g_s
+v ns1_s
+v ns2_s
+
+v ns1_p
+
+type lookup GlobalStruct
+type lookup ns1::InNS1
+type lookup ns1::ns2::InNS2
+
+type lookup GlobalTypedef
+type lookup ns1::Chained
+type lookup ns1::Ns1Typedef
+type lookup ns1::ns2::Ns2Typedef
+
+type lookup GlobalStructTypedef
+type lookup ns1::Ns1StructTypedef
+
+# This was compiled with
+# cl /std:c++20 /d1typeAliasDebugRecords /Z7 lf-alias-msvc.cpp /link /nodefaultlib /entry:main /incremental:no
+#--- main.cpp
+
+using GlobalTypedef = char;
+struct GlobalStruct {
+  using Inner = char;
+  int a;
+};
+using GlobalStructTypedef = GlobalStruct;
+
+namespace ns1 {
+using Ns1Typedef = char;
+struct InNS1 {
+  using Inner = char;
+  int a;
+};
+namespace ns2 {
+using Ns2Typedef = char;
+struct InNS2 {
+  using Inner = char;
+  int a;
+};
+} // namespace ns2
+using Chained = ns2::InNS2::Inner;
+using Ns1StructTypedef = InNS1;
+} // namespace ns1
+
+int main() {
+  const char *basic = "0";
+  const GlobalTypedef *g_t = "a";
+  const GlobalStruct::Inner *g_s_i = "b";
+
+  const ns1::Ns1Typedef *ns1_t = "c";
+  const ns1::InNS1::Inner *ns1_s_i = "d";
+
+  const ns1::ns2::Ns2Typedef *ns2_t = "e";
+  const ns1::ns2::InNS2::Inner *ns2_s_i = "f";
+
+  const ns1::Chained *chained = "g";
+
+  GlobalStructTypedef g_s{1};
+  ns1::Ns1StructTypedef ns1_s{2};
+  ns1::ns2::InNS2 ns2_s{3};
+
+  ns1::InNS1 *ns1_p = &ns1_s;
+
+  return ns1_p->a + g_s.a + ns2_s.a; // break here
+}
+
+#--- exe.yaml
+
+--- !COFF
+OptionalHeader:
+  AddressOfEntryPoint: 4096
+  ImageBase:       5368709120
+  SectionAlignment: 4096
+  FileAlignment:   512
+  MajorOperatingSystemVersion: 6
+  MinorOperatingSystemVersion: 0
+  MajorImageVersion: 0
+  MinorImageVersion: 0
+  MajorSubsystemVersion: 6
+  MinorSubsystemVersion: 0
+  Subsystem:       IMAGE_SUBSYSTEM_WINDOWS_CUI
+  DLLCharacteristics: [ IMAGE_DLL_CHARACTERISTICS_HIGH_ENTROPY_VA, IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE, IMAGE_DLL_CHARACTERISTICS_NX_COMPAT, IMAGE_DLL_CHARACTERISTICS_TERMINAL_SERVER_AWARE ]
+  SizeOfStackReserve: 1048576
+  SizeOfStackCommit: 4096
+  SizeOfHeapReserve: 1048576
+  SizeOfHeapCommit: 4096
+  ExportTable:
+    RelativeVirtualAddress: 0
+    Size:            0
+  ImportTable:
+    RelativeVirtualAddress: 0
+    Size:            0
+  ResourceTable:
+    RelativeVirtualAddress: 0
+    Size:            0
+  ExceptionTable:
+    RelativeVirtualAddress: 12288
+    Size:            12
+  CertificateTable:
+    RelativeVirtualAddress: 0
+    Size:            0
+  BaseRelocationTable:
+    RelativeVirtualAddress: 0
+    Size:            0
+  Debug:
+    RelativeVirtualAddress: 8224
+    Size:            84
+  Architecture:
+    RelativeVirtualAddress: 0
+    Size:            0
+  GlobalPtr:
+    RelativeVirtualAddress: 0
+    Size:            0
+  TlsTable:
+    RelativeVirtualAddress: 0
+    Size:            0
+  LoadConfigTable:
+    RelativeVirtualAddress: 0
+    Size:            0
+  BoundImport:
+    RelativeVirtualAddress: 0
+    Size:            0
+  IAT:
+    RelativeVirtualAddress: 0
+    Size:            0
+  DelayImportDescriptor:
+    RelativeVirtualAddress: 0
+    Size:            0
+  ClrRuntimeHeader:
+    RelativeVirtualAddress: 0
+    Size:            0
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ IMAGE_FILE_EXECUTABLE_IMAGE, IMAGE_FILE_LARGE_ADDRESS_AWARE ]
+sections:
+  - Name:            .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    VirtualAddress:  4096
+    VirtualSize:     152
+    SectionData:     4883EC68488D05F50F00004889442418488D05ED0F00004889442420488D05E50F00004889442428488D05DD0F00004889442430488D05D50F00004889442438488D05CD0F00004889442440488D05C50F00004889442448488D05BD0F00004889442450C744240401000000C7042402000000C744240803000000488D04244889442410488B4424108B0003442404034424084883C468C3
+    SizeOfRawData:   512
+  - Name:            .rdata
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    VirtualAddress:  8192
+    VirtualSize:     352
+    SectionData:     3000000061000000620000006300000064000000650000006600000067000000000000006A86146B0000000002000000400000008C2000008C060000000000006A86146B000000000C00000014000000CC200000CC060000000000006A86146B000000000D00000078000000E0200000E0060000180000000080008000000000000000000000000000000000525344535663911172AB9142AFF333744AB43134010000002F746D702F6C662D616C6961732D6D7376632E70646200000000000000000000000000000000020000000000010000000100000000000000000000000000000000100000980000002E74657874246D6E0000000000200000740000002E7264617461000074200000180000002E726461746124766F6C746D640000008C200000CC0000002E7264617461247A7A7A64626700000058210000080000002E78646174610000003000000C0000002E706461746100000104010004C20000
+    SizeOfRawData:   512
+  - Name:            .pdata
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    VirtualAddress:  12288
+    VirtualSize:     12
+    SectionData:     '001000009810000058210000'
+    SizeOfRawData:   512
+symbols:         []
+...
+
+#--- pdb.yaml
+
+---
+PdbStream:
+  Age:             1
+  Guid:            '{11916356-AB72-4291-AFF3-33744AB43134}'
+  Signature:       1796507242
+  Features:        [ VC140 ]
+  Version:         VC70
+DbiStream:
+  VerHeader:       V70
+  Age:             1
+  BuildNumber:     36404
+  PdbDllVersion:   37029
+  PdbDllRbld:      0
+  Flags:           0
+  MachineType:     Amd64
+  Modules:
+    - Module:          '/tmp/lf-alias-msvc1234567890abcdef0.obj'
+      ObjFile:         '/tmp/lf-alias-msvc1234567890abcdef0.obj'
+      SourceFiles:
+        - '/tmp/lf-alias-msvc.cpp'
+      Subsections:
+        - !Lines
+          CodeSize:        152
+          Flags:           [  ]
+          RelocOffset:     0
+          RelocSegment:    1
+          Blocks:
+            - FileName:        '/tmp/lf-alias-msvc.cpp'
+              Lines:
+                - Offset:          132
+                  LineStart:       44
+                  IsStatement:     true
+                  EndDelta:        0
+              Columns:         []
+        - !FileChecksums
+          Checksums:
+            - FileName:        '/tmp/lf-alias-msvc.cpp'
+              Kind:            SHA256
+              Checksum:        585A11133A8C65A1FC4DC1EB0408BF38B1790C373A50F106E6198A53012A64C6
+      Modi:
+        Signature:       4
+        Records:
+          - Kind:            S_OBJNAME
+            ObjNameSym:
+              Signature:       0
+              ObjectName:      '/tmp/lf-alias-msvc1234567890abcdef0.obj'
+          - Kind:            S_COMPILE3
+            Compile3Sym:
+              Flags:           [ SecurityChecks, HotPatch ]
+              Language:        Cpp
+              Machine:         X64
+              FrontendMajor:   19
+              FrontendMinor:   52
+              FrontendBuild:   37029
+              FrontendQFE:     0
+              BackendMajor:    19
+              BackendMinor:    52
+              BackendBuild:    37029
+              BackendQFE:      0
+              Version:         'Microsoft (R) Optimizing Compiler'
+          - Kind:            S_UNAMESPACE
+            UsingNamespaceSym:
+              Namespace:       __llvm_libc_msvc
+          - Kind:            S_UNAMESPACE
+            UsingNamespaceSym:
+              Namespace:       std
+          - Kind:            S_UNAMESPACE
+            UsingNamespaceSym:
+              Namespace:       ns1
+          - Kind:            S_UNAMESPACE
+            UsingNamespaceSym:
+              Namespace:       ns2
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent:       0
+              PtrEnd:          488
+              PtrNext:         0
+              CodeSize:        152
+              DbgStart:        4
+              DbgEnd:          147
+              FunctionType:    4097
+              Offset:          0
+              Segment:         1
+              Flags:           [  ]
+              DisplayName:     main
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 104
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags:           [ AsynchronousExceptionHandling, OptimizedForSpeed ]
+              LocalFramePtrReg: StackPtr
+              ParamFramePtrReg: StackPtr
+              CoroutineKind:   None
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          8
+              Type:            4099
+              Register:        RSP
+              VarName:         ns2_s
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          4
+              Type:            4100
+              Register:        RSP
+              VarName:         g_s
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          16
+              Type:            4102
+              Register:        RSP
+              VarName:         ns1_p
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          56
+              Type:            4105
+              Register:        RSP
+              VarName:         ns1_s_i
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          32
+              Type:            4108
+              Register:        RSP
+              VarName:         g_t
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          80
+              Type:            4112
+              Register:        RSP
+              VarName:         chained
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          24
+              Type:            4114
+              Register:        RSP
+              VarName:         basic
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          48
+              Type:            4117
+              Register:        RSP
+              VarName:         ns1_t
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          64
+              Type:            4120
+              Register:        RSP
+              VarName:         ns2_t
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          40
+              Type:            4123
+              Register:        RSP
+              VarName:         g_s_i
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          72
+              Type:            4125
+              Register:        RSP
+              VarName:         ns2_s_i
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset:          0
+              Type:            4126
+              Register:        RSP
+              VarName:         ns1_s
+          - Kind:            S_END
+            ScopeEndSym:     {}
+          - Kind:            S_BUILDINFO
+            BuildInfoSym:
+              BuildId:         4108
+  SectionHeaders:
+    - Name:            .text
+      VirtualSize:     152
+      VirtualAddress:  4096
+      SizeOfRawData:   512
+      PointerToRawData: 1024
+      PointerToRelocations: 0
+      PointerToLinenumbers: 0
+      NumberOfRelocations: 0
+      NumberOfLinenumbers: 0
+      Characteristics: 1610612768
+    - Name:            .rdata
+      VirtualSize:     352
+      VirtualAddress:  8192
+      SizeOfRawData:   512
+      PointerToRawData: 1536
+      PointerToRelocations: 0
+      PointerToLinenumbers: 0
+      NumberOfRelocations: 0
+      NumberOfLinenumbers: 0
+      Characteristics: 1073741888
+    - Name:            .pdata
+      VirtualSize:     12
+      VirtualAddress:  12288
+      SizeOfRawData:   512
+      PointerToRawData: 2048
+      PointerToRelocations: 0
+      PointerToLinenumbers: 0
+      NumberOfRelocations: 0
+      NumberOfLinenumbers: 0
+      Characteristics: 1073741888
+  SectionContribs:
+    Version:         Ver60
+    Items:
+      - ISect:           1
+        Offset:          0
+        Size:            152
+        Characteristics: 1615855648
+        Imod:            0
+        DataCrc:         2535146792
+        RelocCrc:        0
+        ISectCoff:       0
+      - ISect:           2
+        Offset:          0
+        Size:            30
+        Characteristics: 1076887616
+        Imod:            0
+        DataCrc:         172263060
+        RelocCrc:        0
+        ISectCoff:       0
+      - ISect:           2
+        Offset:          32
+        Size:            84
+        Characteristics: 1076887616
+        Imod:            1
+        DataCrc:         0
+        RelocCrc:        0
+        ISectCoff:       0
+      - ISect:           2
+        Offset:          116
+        Size:            24
+        Characteristics: 1076887616
+        Imod:            1
+        DataCrc:         0
+        RelocCrc:        0
+        ISectCoff:       0
+      - ISect:           2
+        Offset:          140
+        Size:            64
+        Characteristics: 1076887616
+        Imod:            1
+        DataCrc:         0
+        RelocCrc:        0
+        ISectCoff:       0
+      - ISect:           2
+        Offset:          204
+        Size:            20
+        Characteristics: 1076887616
+        Imod:            1
+        DataCrc:         0
+        RelocCrc:        0
+        ISectCoff:       0
+      - ISect:           2
+        Offset:          224
+        Size:            120
+        Characteristics: 1076887616
+        Imod:            1
+        DataCrc:         0
+        RelocCrc:        0
+        ISectCoff:       0
+      - ISect:           2
+        Offset:          344
+        Size:            8
+        Characteristics: 1076887616
+        Imod:            0
+        DataCrc:         4008714833
+        RelocCrc:        0
+        ISectCoff:       0
+TpiStream:
+  Version:         VC80
+  Records:
+    - Kind:            LF_ARGLIST
+      ArgList:
+        ArgIndices:      [  ]
+    - Kind:            LF_PROCEDURE
+      Procedure:
+        ReturnType:      116
+        CallConv:        NearC
+        Options:         [ None ]
+        ParameterCount:  0
+        ArgumentList:    4096
+    - Kind:            LF_FIELDLIST
+      FieldList:
+        - Kind:            LF_NESTTYPE
+          NestedType:
+            Type:            112
+            Name:            Inner
+        - Kind:            LF_MEMBER
+          DataMember:
+            Attrs:           3
+            Type:            116
+            FieldOffset:     0
+            Name:            a
+    - Kind:            LF_STRUCTURE
+      Class:
+        MemberCount:     2
+        Options:         [ None, ContainsNestedClass, HasUniqueName ]
+        FieldList:       4098
+        Name:            'ns1::ns2::InNS2'
+        UniqueName:      '.?AUInNS2@ns2@ns1@@'
+        DerivationList:  0
+        VTableShape:     0
+        Size:            4
+    - Kind:            LF_STRUCTURE
+      Class:
+        MemberCount:     2
+        Options:         [ None, ContainsNestedClass, HasUniqueName ]
+        FieldList:       4098
+        Name:            GlobalStruct
+        UniqueName:      '.?AUGlobalStruct@@'
+        DerivationList:  0
+        VTableShape:     0
+        Size:            4
+    - Kind:            LF_STRUCTURE
+      Class:
+        MemberCount:     0
+        Options:         [ None, ForwardReference, HasUniqueName ]
+        FieldList:       0
+        Name:            'ns1::InNS1'
+        UniqueName:      '.?AUInNS1@ns1@@'
+        DerivationList:  0
+        VTableShape:     0
+        Size:            0
+    - Kind:            LF_POINTER
+      Pointer:
+        ReferentType:    4101
+        Attrs:           65548
+    - Kind:            LF_ALIAS
+      Alias:
+        UnderlyingType:  112
+        Name:            'ns1::InNS1::Inner'
+    - Kind:            LF_MODIFIER
+      Modifier:
+        ModifiedType:    4103
+        Modifiers:       [ None, Const ]
+    - Kind:            LF_POINTER
+      Pointer:
+        ReferentType:    4104
+        Attrs:           65548
+    - Kind:            LF_ALIAS
+      Alias:
+        UnderlyingType:  112
+        Name:            GlobalTypedef
+    - Kind:            LF_MODIFIER
+      Modifier:
+        ModifiedType:    4106
+        Modifiers:       [ None, Const ]
+    - Kind:            LF_POINTER
+      Pointer:
+        ReferentType:    4107
+        Attrs:           65548
+    - Kind:            LF_ALIAS
+      Alias:
+        UnderlyingType:  112
+        Name:            'ns1::ns2::InNS2::Inner'
+    - Kind:            LF_ALIAS
+      Alias:
+        UnderlyingType:  4109
+        Name:            'ns1::Chained'
+    - Kind:            LF_MODIFIER
+      Modifier:
+        ModifiedType:    4110
+        Modifiers:       [ None, Const ]
+    - Kind:            LF_POINTER
+      Pointer:
+        ReferentType:    4111
+        Attrs:           65548
+    - Kind:            LF_MODIFIER
+      Modifier:
+        ModifiedType:    112
+        Modifiers:       [ None, Const ]
+    - Kind:            LF_POINTER
+      Pointer:
+        ReferentType:    4113
+        Attrs:           65548
+    - Kind:            LF_ALIAS
+      Alias:
+        UnderlyingType:  112
+        Name:            'ns1::Ns1Typedef'
+    - Kind:            LF_MODIFIER
+      Modifier:
+        ModifiedType:    4115
+        Modifiers:       [ None, Const ]
+    - Kind:            LF_POINTER
+      Pointer:
+        ReferentType:    4116
+        Attrs:           65548
+    - Kind:            LF_ALIAS
+      Alias:
+        UnderlyingType:  112
+        Name:            'ns1::ns2::Ns2Typedef'
+    - Kind:            LF_MODIFIER
+      Modifier:
+        ModifiedType:    4118
+        Modifiers:       [ None, Const ]
+    - Kind:            LF_POINTER
+      Pointer:
+        ReferentType:    4119
+        Attrs:           65548
+    - Kind:            LF_ALIAS
+      Alias:
+        UnderlyingType:  112
+        Name:            'GlobalStruct::Inner'
+    - Kind:            LF_MODIFIER
+      Modifier:
+        ModifiedType:    4121
+        Modifiers:       [ None, Const ]
+    - Kind:            LF_POINTER
+      Pointer:
+        ReferentType:    4122
+        Attrs:           65548
+    - Kind:            LF_MODIFIER
+      Modifier:
+        ModifiedType:    4109
+        Modifiers:       [ None, Const ]
+    - Kind:            LF_POINTER
+      Pointer:
+        ReferentType:    4124
+        Attrs:           65548
+    - Kind:            LF_STRUCTURE
+      Class:
+        MemberCount:     2
+        Options:         [ None, ContainsNestedClass, HasUniqueName ]
+        FieldList:       4098
+        Name:            'ns1::InNS1'
+        UniqueName:      '.?AUInNS1@ns1@@'
+        DerivationList:  0
+        VTableShape:     0
+        Size:            4
+IpiStream:
+  Version:         VC80
+  Records:
+    - Kind:            LF_FUNC_ID
+      FuncId:
+        ParentScope:     0
+        FunctionType:    4097
+        Name:            main
+PublicsStream:
+  Records:
+    - Kind:            S_PUB32
+      PublicSym32:
+        Flags:           [ Function ]
+        Offset:          0
+        Segment:         1
+        Name:            main
+...

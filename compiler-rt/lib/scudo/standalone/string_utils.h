@@ -25,7 +25,7 @@ public:
     String.clear();
     String.push_back('\0');
   }
-  void vappend(const char *Format, va_list &Args);
+  void vappend(const char *Format, va_list &Args) FORMAT(2, 0);
   void append(const char *Format, ...) FORMAT(2, 3);
   void append(const s32);
   void append(const s64);

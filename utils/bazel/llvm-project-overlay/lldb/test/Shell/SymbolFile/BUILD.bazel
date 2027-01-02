@@ -1,0 +1,77 @@
+# This file is licensed under the Apache License v2.0 with LLVM Exceptions.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+load("//llvm:lit_test.bzl", "lit_test")
+
+licenses(["notice"])
+
+# Tests that read another test file through %S.
+_EXTRA_DATA = {
+    "DWARF/x86/debug_ranges_and_rnglists.test": [
+        "DWARF/x86/debug_ranges.s",
+        "DWARF/x86/debug_rnglists.s",
+    ],
+    "DWARF/x86/inline-function-address-shared.test": [
+        "DWARF/x86/inline-function-address.ll",
+    ],
+    "DWARF/x86/standalone-debug-line.s": [
+        "DWARF/x86/debug-types-line-tables.s",
+    ],
+    "NativePDB/ast-functions-msvc.cpp": [
+        "NativePDB/ast-functions.cpp",
+    ],
+}
+
+# The suffixes each directory's lit config accepts. Not every directory has a
+# test with every suffix, hence allow_empty.
+_DEFAULT_SUFFIXES = [
+    "c",
+    "cpp",
+    "ll",
+    "m",
+    "s",
+    "test",
+]
+
+_SRCS = glob(
+    ["*.%s" % s for s in _DEFAULT_SUFFIXES] +
+    ["Breakpad/*.%s" % s for s in [
+        "test",
+        "yaml",
+    ]] +
+    ["DWARF/**/*.%s" % s for s in [
+        "c",
+        "cpp",
+        "ll",
+        "m",
+        "mm",
+        "s",
+        "test",
+        "yaml",
+    ]] +
+    ["NativePDB/*.%s" % s for s in [
+        "cpp",
+        "ll",
+        "s",
+        "test",
+        "yaml",
+    ]] +
+    ["OnDemand/*.%s" % s for s in _DEFAULT_SUFFIXES],
+    allow_empty = True,
+    exclude = ["**/Inputs/**"],
+)
+
+[
+    lit_test(
+        name = "%s.test" % src,
+        srcs = [src],
+        data = glob([
+            "**/Inputs/**",
+            "**/lit.local.cfg",
+        ]) + _EXTRA_DATA.get(src, []) + [
+            "//lldb/test/Shell:lit_data",
+        ],
+    )
+    for src in _SRCS
+]

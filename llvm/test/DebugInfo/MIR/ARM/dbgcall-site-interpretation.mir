@@ -1,4 +1,4 @@
-# RUN: llc -emit-call-site-info -mtriple=arm-linux-gnueabi -debug-entry-values -filetype=obj -start-after=machineverifier %s -o -| llvm-dwarfdump -| FileCheck %s
+# RUN: llc -emit-call-site-info -mtriple=arm-linux-gnueabi -debug-entry-values -filetype=obj -start-before=arm-asm-printer %s -o -| llvm-dwarfdump -| FileCheck %s
 # Following code is used for producing this test case. Note that
 # some of argument loading instruction are modified in order to
 # cover certain cases.
@@ -119,11 +119,11 @@
 name:            func1
 alignment:       4
 callSites:
-  - { bb: 0, offset: 22, fwdArgRegs: 
+  - { bb: '%bb.0', offset: 22, fwdArgRegs:
       - { arg: 0, reg: '$r0' }
       - { arg: 1, reg: '$r1' }
       - { arg: 2, reg: '$r2' } }
-  - { bb: 0, offset: 32, fwdArgRegs: 
+  - { bb: '%bb.0', offset: 32, fwdArgRegs:
       - { arg: 0, reg: '$r0' }
       - { arg: 1, reg: '$r1' }
       - { arg: 2, reg: '$r2' } }

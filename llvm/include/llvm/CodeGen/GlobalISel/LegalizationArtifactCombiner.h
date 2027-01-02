@@ -365,6 +365,9 @@ public:
     }
 
     // trunc(ext x) -> x
+    // ArtifactValueFinder needs fixed sizes.
+    if (DstTy.isScalableVector())
+      return false;
     ArtifactValueFinder Finder(MRI, Builder, LI);
     if (Register FoundReg =
             Finder.findValueFromDef(DstReg, 0, DstTy.getSizeInBits(), DstTy)) {
@@ -584,6 +587,13 @@ public:
                                     SmallVectorImpl<Register> &UpdatedDefs,
                                     GISelChangeObserver &Observer) {
     if (!llvm::canReplaceReg(DstReg, SrcReg, MRI)) {
+      // Move the def of DstReg to the COPY, so that DstReg does not get a
+      // second def either.
+      MachineOperand &DefMO = *MRI.def_begin(DstReg);
+      MachineInstr &DefMI = *DefMO.getParent();
+      Observer.changingInstr(DefMI);
+      DefMO.setReg(MRI.createGenericVirtualRegister(MRI.getType(DstReg)));
+      Observer.changedInstr(DefMI);
       Builder.buildCopy(DstReg, SrcReg);
       UpdatedDefs.push_back(DstReg);
       return;
@@ -594,8 +604,10 @@ public:
       UseMIs.push_back(&UseMI);
       Observer.changingInstr(UseMI);
     }
-    // Replace the registers.
-    MRI.replaceRegWith(DstReg, SrcReg);
+    // Replace the uses only, so that SrcReg does not get a second def.
+    for (MachineOperand &MO :
+         llvm::make_early_inc_range(MRI.use_operands(DstReg)))
+      MO.setReg(SrcReg);
     UpdatedDefs.push_back(SrcReg);
     // Notify the observer that we changed the instructions.
     for (auto *UseMI : UseMIs)
@@ -933,10 +945,6 @@ public:
 
         replaceRegOrBuildCopy(DefReg, FoundVal, MRI, MIB, UpdatedDefs,
                               Observer);
-        // We only want to replace the uses, not the def of the old reg.
-        Observer.changingInstr(MI);
-        MI.getOperand(DefIdx).setReg(DefReg);
-        Observer.changedInstr(MI);
         DeadDefs[DefIdx] = true;
       }
       return DeadDefs.all();
@@ -1020,8 +1028,8 @@ public:
       }
 
       // Recognize UnmergeSrc that can be unmerged to DstTy directly.
-      // Types have to be either both vector or both non-vector types.
-      // In case of vector types, the scalar elements need to match.
+      // Types can be any combination except non-vector SrcTy to vector DstTy.
+      // In case of vector to vector, the vector elt scalar types need to match.
       // Merge-like opcodes are combined one at the time. First one creates new
       // unmerge, following should use the same unmerge (builder performs CSE).
       //
@@ -1031,13 +1039,15 @@ public:
       //
       // %Dst:_(DstTy), %AnotherDst = G_UNMERGE_VALUES %UnmergeSrc
       if ((DstSize < UnmergeSrcSize) &&
-          ((!DstTy.isVector() && !UnmergeSrcTy.isVector()) ||
-           (DstTy.isVector() && UnmergeSrcTy.isVector() &&
-            DstTy.getScalarType() == UnmergeSrcTy.getScalarType())) &&
+          (!DstTy.isVector() ||
+           DstTy.getScalarType() == UnmergeSrcTy.getScalarType()) &&
           (Elt0UnmergeIdx % NumMIElts == 0) &&
           getCoverTy(UnmergeSrcTy, DstTy) == UnmergeSrcTy) {
         if (!isSequenceFromUnmerge(MI, 0, Unmerge, Elt0UnmergeIdx, NumMIElts,
                                    EltSize, false))
+          return false;
+        if (!DstTy.isVector() && UnmergeSrcTy.isVector() &&
+            !LI.isLegal({Unmerge->getOpcode(), {DstTy, UnmergeSrcTy}}))
           return false;
         MIB.setInstrAndDebugLoc(MI);
         auto NewUnmerge = MIB.buildUnmerge(DstTy, Unmerge->getSourceReg());
@@ -1570,7 +1580,7 @@ private:
   bool isInstUnsupported(const LegalityQuery &Query) const {
     using namespace LegalizeActions;
     auto Step = LI.getAction(Query);
-    return Step.Action == Unsupported || Step.Action == NotFound;
+    return Step.Action == Unsupported;
   }
 
   bool isInstLegal(const LegalityQuery &Query) const {

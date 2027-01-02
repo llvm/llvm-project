@@ -71,7 +71,7 @@ features = [
     Feature(
         name="_target-has-llvm-15",
         when=lambda cfg: BooleanExpression.evaluate(
-            "_target-has-llvm-16 || target={{.+}}-apple-macosx{{13.[4-9](.[0-9]+)?}}",
+            "_target-has-llvm-16 || target={{.+}}-apple-macosx{{13.[3-9](.[0-9]+)?}}",
             cfg.available_features,
         ),
     ),
@@ -85,7 +85,7 @@ features = [
     Feature(
         name="_target-has-llvm-13",
         when=lambda cfg: BooleanExpression.evaluate(
-            "_target-has-llvm-14 || target={{.+}}-apple-macosx{{13.[0-3](.[0-9]+)?}}",
+            "_target-has-llvm-14 || target={{.+}}-apple-macosx{{13.[0-2](.[0-9]+)?}}",
             cfg.available_features,
         ),
     ),
@@ -135,7 +135,21 @@ features = [
 # a libc++ flavor that enables availability markup. Similarly, a test could fail when
 # run against the system library of an older version of FreeBSD, even though FreeBSD
 # doesn't provide availability markup at the time of writing this.
-for version in ("12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24"):
+for version in (
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+):
     features.append(
         Feature(
             name="using-built-library-before-llvm-{}".format(version),
@@ -179,14 +193,6 @@ features += [
             cfg.available_features,
         ),
     ),
-    # Tests that require support for <print> and std::print in <ostream> in the built library.
-    Feature(
-        name="availability-print-missing",
-        when=lambda cfg: BooleanExpression.evaluate(
-            "!libcpp-has-no-availability-markup && (stdlib=apple-libc++ && !_target-has-llvm-18)",
-            cfg.available_features,
-        ),
-    ),
     # Tests that require time zone database support in the built library
     Feature(
         name="availability-tzdb-missing",
@@ -214,6 +220,14 @@ features += [
     # Tests that require std::is_debugger_present()
     Feature(
         name="availability-debugging-missing",
+        when=lambda cfg: BooleanExpression.evaluate(
+            "!libcpp-has-no-availability-markup && (stdlib=apple-libc++ && !_target-has-llvm-24)",
+            cfg.available_features,
+        ),
+    ),
+    # Tests that require rcu support in the built library
+    Feature(
+        name="availability-rcu-missing",
         when=lambda cfg: BooleanExpression.evaluate(
             "!libcpp-has-no-availability-markup && (stdlib=apple-libc++ && !_target-has-llvm-24)",
             cfg.available_features,

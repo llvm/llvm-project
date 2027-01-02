@@ -16,7 +16,7 @@
 
 #include "mlir/ExecutionEngine/JitRunner.h"
 
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
 #include "mlir/ExecutionEngine/OptUtils.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -34,6 +34,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/FileUtilities.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/ToolOutputFile.h"
@@ -114,6 +115,9 @@ struct Options {
 };
 
 struct CompileAndExecuteConfig {
+  /// Library options passed to ExecutionEngine.
+  const llvm::cl::LibraryOptionsContext *libraryOptions = nullptr;
+
   /// LLVM module transformer that is passed to ExecutionEngine.
   std::function<llvm::Error(llvm::Module *)> transformer;
 
@@ -177,22 +181,18 @@ static std::optional<unsigned> getCommandLineOptLevel(Options &options) {
 }
 
 // JIT-compile the given module and run "entryPoint" with "args" as arguments.
-static Error
-compileAndExecute(Options &options, Operation *module, StringRef entryPoint,
-                  CompileAndExecuteConfig config, void **args,
-                  std::unique_ptr<llvm::TargetMachine> tm = nullptr) {
-  std::optional<llvm::CodeGenOptLevel> jitCodeGenOptLevel;
-  if (auto clOptLevel = getCommandLineOptLevel(options))
-    jitCodeGenOptLevel = static_cast<llvm::CodeGenOptLevel>(*clOptLevel);
-
+static Error compileAndExecute(Options &options, Operation *module,
+                               StringRef entryPoint,
+                               CompileAndExecuteConfig config, void **args,
+                               std::unique_ptr<llvm::TargetMachine> tm) {
   SmallVector<StringRef, 4> sharedLibs(options.clSharedLibs.begin(),
                                        options.clSharedLibs.end());
 
   mlir::ExecutionEngineOptions engineOptions;
+  engineOptions.libraryOptions = config.libraryOptions;
   engineOptions.llvmModuleBuilder = config.llvmModuleBuilder;
   if (config.transformer)
     engineOptions.transformer = config.transformer;
-  engineOptions.jitCodeGenOptLevel = jitCodeGenOptLevel;
   engineOptions.sharedLibPaths = sharedLibs;
   engineOptions.enableObjectDump = true;
   auto expectedEngine =
@@ -312,7 +312,9 @@ int mlir::JitRunnerMain(int argc, char **argv, const DialectRegistry &registry,
   // Create the options struct containing the command line options for the
   // runner. This must come before the command line options are parsed.
   Options options;
-  llvm::cl::ParseCommandLineOptions(argc, argv, "MLIR CPU execution driver\n");
+  llvm::cl::LibraryOptionsContext libraryOptions;
+  llvm::cl::parseCommandLineOptions(libraryOptions, ArrayRef(argv, argc),
+                                    "MLIR CPU execution driver\n");
 
   if (options.hostSupportsJit) {
     auto j = llvm::orc::LLJITBuilder().create();
@@ -326,8 +328,6 @@ int mlir::JitRunnerMain(int argc, char **argv, const DialectRegistry &registry,
   }
 
   std::optional<unsigned> optLevel = getCommandLineOptLevel(options);
-  SmallVector<std::reference_wrapper<llvm::cl::opt<bool>>, 4> optFlags{
-      options.optO0, options.optO1, options.optO2, options.optO3};
 
   MLIRContext context(registry);
 
@@ -361,7 +361,12 @@ int mlir::JitRunnerMain(int argc, char **argv, const DialectRegistry &registry,
     tmBuilderOrError->getTargetTriple().setArchName(options.mArch);
   }
 
+  if (optLevel)
+    tmBuilderOrError->setCodeGenOptLevel(
+        static_cast<llvm::CodeGenOptLevel>(*optLevel));
+
   // Build TargetMachine
+  tmBuilderOrError->getOptions().MCOptions.LibraryOptions = &libraryOptions;
   auto tmOrError = tmBuilderOrError->createTargetMachine();
 
   if (!tmOrError) {
@@ -376,6 +381,7 @@ int mlir::JitRunnerMain(int argc, char **argv, const DialectRegistry &registry,
   });
 
   CompileAndExecuteConfig compileAndExecuteConfig;
+  compileAndExecuteConfig.libraryOptions = &libraryOptions;
   if (optLevel) {
     compileAndExecuteConfig.transformer = mlir::makeOptimizingTransformer(
         *optLevel, /*sizeLevel=*/0, /*targetMachine=*/tmOrError->get());

@@ -8,6 +8,7 @@
 //
 
 #include "llvm/Transforms/Instrumentation/PGOCtxProfLowering.h"
+#include "InstrumentationOptions.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
@@ -23,22 +24,16 @@
 #include "llvm/IR/PassManager.h"
 #include "llvm/ProfileData/CtxInstrContextNode.h"
 #include "llvm/ProfileData/InstrProf.h"
-#include "llvm/Support/CommandLine.h"
 #include <utility>
 
 using namespace llvm;
 
 #define DEBUG_TYPE "ctx-instr-lower"
 
-static cl::list<std::string> ContextRoots(
-    "profile-context-root", cl::Hidden,
-    cl::desc(
-        "A function name, assumed to be global, which will be treated as the "
-        "root of an interesting graph, which will be profiled independently "
-        "from other similar graphs."));
-
-bool PGOCtxProfLoweringPass::isCtxIRPGOInstrEnabled() {
-  return !ContextRoots.empty();
+bool PGOCtxProfLoweringPass::isCtxIRPGOInstrEnabled(
+    const cl::LibraryOptionsContext &LibraryOptions) {
+  return !LibraryOptions.get<InstrumentationOptions>()
+              .profile_context_root.empty();
 }
 
 // the names of symbols we expect in compiler-rt. Using a namespace for
@@ -160,9 +155,10 @@ CtxInstrumentationLowerer::CtxInstrumentationLowerer(Module &M,
                                                       I32Ty, /*NumCallsites*/
                                                   });
 
+  const InstrumentationOptions &Opts = getInstrumentationOptions(M);
   // Define a global for each entrypoint. We'll reuse the entrypoint's name
   // as prefix. We assume the entrypoint names to be unique.
-  for (const auto &Fname : ContextRoots) {
+  for (StringRef Fname : Opts.profile_context_root) {
     if (const auto *F = M.getFunction(Fname)) {
       if (F->isDeclaration())
         continue;
@@ -230,17 +226,24 @@ bool CtxInstrumentationLowerer::lowerFunction(Function &F) {
   if (F.isDeclaration())
     return false;
 
-  // Probably pointless to try to do anything here, unlikely to be
-  // performance-affecting.
-  if (!llvm::canReturn(F)) {
+  auto DropInstrumentation = [&](StringRef UnsupportedRootReason) {
     for (auto &BB : F)
       for (auto &I : make_early_inc_range(BB))
         if (isa<InstrProfCntrInstBase>(&I))
           I.eraseFromParent();
     if (ContextRootSet.contains(&F))
-      emitUnsupportedRootError(F, "it does not return");
+      emitUnsupportedRootError(F, UnsupportedRootReason);
     return true;
-  }
+  };
+  // Presplit coroutines are split later into a ramp and resume functions, the
+  // latter possibly running on other threads after the ramp returned, so the
+  // context the ramp obtained wouldn't be valid there.
+  if (F.isPresplitCoroutine())
+    return DropInstrumentation("it is a coroutine");
+  // Functions that cannot return are unlikely to be performance-affecting, so
+  // it's probably pointless to instrument them.
+  if (!llvm::canReturn(F))
+    return DropInstrumentation("it does not return");
 
   auto &FAM = MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
   auto &ORE = FAM.getResult<OptimizationRemarkEmitterAnalysis>(F);
@@ -324,10 +327,10 @@ bool CtxInstrumentationLowerer::lowerFunction(Function &F) {
         auto *Index = Builder.CreateAnd(CtxAsInt, Builder.getInt64(1));
         // The GEPs corresponding to that index, in the respective TLS.
         ExpectedCalleeTLSAddr = Builder.CreateGEP(
-            PointerType::getUnqual(F.getContext()),
+            Builder.getPtrTy(),
             Builder.CreateThreadLocalAddress(ExpectedCalleeTLS), {Index});
         CallsiteInfoTLSAddr = Builder.CreateGEP(
-            Builder.getInt32Ty(),
+            Builder.getPtrTy(),
             Builder.CreateThreadLocalAddress(CallsiteInfoTLS), {Index});
       }
       // Because the context pointer may have LSB set (to indicate scratch),
@@ -337,7 +340,7 @@ bool CtxInstrumentationLowerer::lowerFunction(Function &F) {
       // with counters) stays the same.
       RealContext = Builder.CreateIntToPtr(
           Builder.CreateAnd(CtxAsInt, Builder.getInt64(-2)),
-          PointerType::getUnqual(F.getContext()));
+          Builder.getPtrTy());
       I.eraseFromParent();
       break;
     }
@@ -416,7 +419,7 @@ PreservedAnalyses NoinlineNonPrevailing::run(Module &M,
   for (auto &F : M) {
     if (F.isDeclaration())
       continue;
-    if (F.hasFnAttribute(Attribute::NoInline))
+    if (F.isNoInline())
       continue;
     if (!F.isWeakForLinker())
       continue;

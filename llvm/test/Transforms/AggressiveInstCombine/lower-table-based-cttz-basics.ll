@@ -223,7 +223,6 @@ return:                                           ; preds = %if.end, %entry
   ret i32 %retval.0
 }
 
-
 @table = internal unnamed_addr constant [64 x i32] [i32 0, i32 1, i32 12, i32 2, i32 13, i32 22, i32 17, i32 3, i32 14, i32 33, i32 23, i32 36, i32 18, i32 58, i32 28, i32 4, i32 62, i32 15, i32 34, i32 26, i32 24, i32 48, i32 50, i32 37, i32 19, i32 55, i32 59, i32 52, i32 29, i32 44, i32 39, i32 5, i32 63, i32 11, i32 21, i32 16, i32 32, i32 35, i32 57, i32 27, i32 61, i32 25, i32 47, i32 49, i32 54, i32 51, i32 43, i32 38, i32 10, i32 20, i32 31, i32 56, i32 60, i32 46, i32 53, i32 42, i32 9, i32 30, i32 45, i32 41, i32 8, i32 40, i32 7, i32 6], align 4
 
 define i32 @ctz4(i64 %b) {
@@ -541,6 +540,374 @@ entry:
   %gep = getelementptr inbounds [27 x i128], ptr @table.zeroelement.wider, i64 0, i64 %idx
   %res  = load i128, ptr %gep, align 16
   ret i128 %res
+}
+
+;; A 32-bit table-based ctz widened to i64, with the high 32 bits of x known
+;; to be zero.
+
+@ctz_widened.table = internal unnamed_addr constant [32 x i32] [i32 0, i32 1, i32 28, i32 2, i32 29, i32 14, i32 24, i32 3, i32 30, i32 22, i32 20, i32 15, i32 25, i32 17, i32 4, i32 8, i32 31, i32 27, i32 13, i32 23, i32 21, i32 19, i32 16, i32 7, i32 26, i32 12, i32 18, i32 6, i32 11, i32 5, i32 10, i32 9], align 4
+
+define i32 @ctz_widened_zext(i32 %x32) {
+; CHECK-LABEL: @ctz_widened_zext(
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[X32:%.*]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[X32]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP2]], i32 0, i32 [[TMP1]], !prof [[PROF_1]]
+; CHECK-NEXT:    ret i32 [[TMP4]]
+;
+  %x = zext i32 %x32 to i64
+  %neg = sub nsw i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul nuw nsw i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; Same, x is a loop phi over the set bits of a zero-extended mask.
+define i32 @ctz_widened_loop(i32 %mask32) {
+; CHECK-LABEL: @ctz_widened_loop(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[M0:%.*]] = zext i32 [[MASK32:%.*]] to i64
+; CHECK-NEXT:    [[Z:%.*]] = icmp eq i64 [[M0]], 0
+; CHECK-NEXT:    br i1 [[Z]], label [[EXIT:%.*]], label [[BODY:%.*]]
+; CHECK:       body:
+; CHECK-NEXT:    [[X:%.*]] = phi i64 [ [[M0]], [[ENTRY:%.*]] ], [ [[XNEXT:%.*]], [[BODY]] ]
+; CHECK-NEXT:    [[ACC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ACCNEXT:%.*]], [[BODY]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc nuw i64 [[X]] to i32
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[ACCNEXT]] = add i32 [[ACC]], [[TMP3]]
+; CHECK-NEXT:    [[XM1:%.*]] = add i64 [[X]], -1
+; CHECK-NEXT:    [[XNEXT]] = and i64 [[X]], [[XM1]]
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[XNEXT]], 0
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT]], label [[BODY]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ACCNEXT]], [[BODY]] ]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+entry:
+  %m0 = zext i32 %mask32 to i64
+  %z = icmp eq i64 %m0, 0
+  br i1 %z, label %exit, label %body
+
+body:
+  %x = phi i64 [ %m0, %entry ], [ %xnext, %body ]
+  %acc = phi i32 [ 0, %entry ], [ %accnext, %body ]
+  %neg = sub nsw i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul nuw nsw i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  %accnext = add i32 %acc, %r
+  %xm1 = add i64 %x, -1
+  %xnext = and i64 %x, %xm1
+  %done = icmp eq i64 %xnext, 0
+  br i1 %done, label %exit, label %body
+
+exit:
+  %res = phi i32 [ 0, %entry ], [ %accnext, %body ]
+  ret i32 %res
+}
+
+;; Same, but high bits of x are unknown.
+define i32 @ctz_widened_loop_high_bits_unknown(i64 %mask) {
+; CHECK-LABEL: @ctz_widened_loop_high_bits_unknown(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[Z:%.*]] = icmp eq i64 [[MASK:%.*]], 0
+; CHECK-NEXT:    br i1 [[Z]], label [[EXIT:%.*]], label [[BODY:%.*]]
+; CHECK:       body:
+; CHECK-NEXT:    [[X:%.*]] = phi i64 [ [[MASK]], [[ENTRY:%.*]] ], [ [[XNEXT:%.*]], [[BODY]] ]
+; CHECK-NEXT:    [[ACC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ACCNEXT:%.*]], [[BODY]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[TMP0]], 0
+; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP2]], i32 0, i32 [[TMP1]], !prof [[PROF_1]]
+; CHECK-NEXT:    [[ACCNEXT]] = add i32 [[ACC]], [[TMP3]]
+; CHECK-NEXT:    [[XM1:%.*]] = add i64 [[X]], -1
+; CHECK-NEXT:    [[XNEXT]] = and i64 [[X]], [[XM1]]
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[XNEXT]], 0
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT]], label [[BODY]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ACCNEXT]], [[BODY]] ]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+entry:
+  %z = icmp eq i64 %mask, 0
+  br i1 %z, label %exit, label %body
+
+body:
+  %x = phi i64 [ %mask, %entry ], [ %xnext, %body ]
+  %acc = phi i32 [ 0, %entry ], [ %accnext, %body ]
+  %neg = sub i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  %accnext = add i32 %acc, %r
+  %xm1 = add i64 %x, -1
+  %xnext = and i64 %x, %xm1
+  %done = icmp eq i64 %xnext, 0
+  br i1 %done, label %exit, label %body
+
+exit:
+  %res = phi i32 [ 0, %entry ], [ %accnext, %body ]
+  ret i32 %res
+}
+
+;; x is known to be non-zero, so the result for x == 0 is not needed. No bit
+;; maps to index 0 with this table, so table[0] (poison here) is not read and no
+;; select on x == 0 is emitted.
+
+@ctz_nonzero_poison0.table = internal unnamed_addr constant [64 x i16] [i16 poison, i16 0, i16 1, i16 12, i16 2, i16 6, i16 0, i16 13, i16 3, i16 0, i16 7, i16 0, i16 0, i16 0, i16 0, i16 14, i16 10, i16 4, i16 0, i16 0, i16 8, i16 0, i16 0, i16 25, i16 0, i16 0, i16 0, i16 0, i16 0, i16 21, i16 27, i16 15, i16 31, i16 11, i16 5, i16 0, i16 0, i16 0, i16 0, i16 0, i16 9, i16 0, i16 0, i16 24, i16 0, i16 0, i16 20, i16 26, i16 30, i16 0, i16 0, i16 0, i16 0, i16 23, i16 0, i16 19, i16 29, i16 0, i16 22, i16 18, i16 28, i16 17, i16 16, i16 0], align 2
+
+define i32 @ctz_nonzero_poison_zero_elem(i32 %y) {
+; CHECK-LABEL: @ctz_nonzero_poison_zero_elem(
+; CHECK-NEXT:    [[X:%.*]] = or i32 [[Y:%.*]], -2147483648
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[X]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
+; CHECK-NEXT:    [[CONV:%.*]] = sext i16 [[TMP2]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+  %x = or i32 %y, -2147483648
+  %neg = sub i32 0, %x
+  %lsb = and i32 %x, %neg
+  %mul = mul i32 %lsb, 72416175
+  %shr = lshr i32 %mul, 26
+  %idx = zext i32 %shr to i64
+  %gep = getelementptr inbounds [64 x i16], ptr @ctz_nonzero_poison0.table, i64 0, i64 %idx
+  %r = load i16, ptr %gep, align 2
+  %conv = sext i16 %r to i32
+  ret i32 %conv
+}
+
+;; table[1] (for bit 1) is wrong, but bits 0 and 1 of x are known to be zero.
+
+@ctz_known_zero.table = internal unnamed_addr constant [32 x i32] [i32 0, i32 7, i32 28, i32 2, i32 29, i32 14, i32 24, i32 3, i32 30, i32 22, i32 20, i32 15, i32 25, i32 17, i32 4, i32 8, i32 31, i32 27, i32 13, i32 23, i32 21, i32 19, i32 16, i32 7, i32 26, i32 12, i32 18, i32 6, i32 11, i32 5, i32 10, i32 9], align 4
+
+define i32 @ctz_known_zero_bits(i32 %y) {
+; CHECK-LABEL: @ctz_known_zero_bits(
+; CHECK-NEXT:    [[X:%.*]] = shl i32 [[Y:%.*]], 2
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[X]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[X]], 0
+; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP2]], i32 0, i32 [[TMP1]], !prof [[PROF_1]]
+; CHECK-NEXT:    ret i32 [[TMP3]]
+;
+  %x = shl i32 %y, 2
+  %neg = sub i32 0, %x
+  %lsb = and i32 %x, %neg
+  %mul = mul i32 %lsb, 125613361
+  %shr = lshr i32 %mul, 27
+  %idx = zext i32 %shr to i64
+  %gep = getelementptr inbounds [32 x i32], ptr @ctz_known_zero.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; Bit 31 of x is known to be one, so the lowest set bit is at most bit 31.
+define i32 @ctz_widened_known_one(i64 %y) {
+; CHECK-LABEL: @ctz_widened_known_one(
+; CHECK-NEXT:    [[X:%.*]] = or i64 [[Y:%.*]], 2147483648
+; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[X]] to i32
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP1]], i1 true)
+; CHECK-NEXT:    ret i32 [[TMP2]]
+;
+  %x = or i64 %y, 2147483648
+  %neg = sub i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; Same as @ctz_widened_known_one, but bit 31 is known to be one only from an
+;; assume, so x != 0 is only known here (with AC), not by later simplification.
+define i32 @ctz_widened_known_one_assume(i64 %x) {
+; CHECK-LABEL: @ctz_widened_known_one_assume(
+; CHECK-NEXT:    [[BIT:%.*]] = and i64 [[X:%.*]], 2147483648
+; CHECK-NEXT:    [[C:%.*]] = icmp ne i64 [[BIT]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C]])
+; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[X]] to i32
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP1]], i1 true)
+; CHECK-NEXT:    ret i32 [[TMP2]]
+;
+  %bit = and i64 %x, 2147483648
+  %c = icmp ne i64 %bit, 0
+  call void @llvm.assume(i1 %c)
+  %neg = sub i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; Bit 32 of x may be set.
+define i32 @ctz_widened_33bits(i64 %y) {
+; CHECK-LABEL: @ctz_widened_33bits(
+; CHECK-NEXT:    [[X:%.*]] = and i64 [[Y:%.*]], 8589934591
+; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[X]] to i32
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP1]], i1 true)
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP1]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i32 0, i32 [[TMP2]], !prof [[PROF_1]]
+; CHECK-NEXT:    ret i32 [[TMP4]]
+;
+  %x = and i64 %y, 8589934591
+  %neg = sub nsw i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul nuw nsw i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; Bit 32 of x is known one (outside the 32-bit cttz).
+define i32 @ctz_widened_known_one_bit32(i64 %y) {
+; CHECK-LABEL: @ctz_widened_known_one_bit32(
+; CHECK-NEXT:    [[X:%.*]] = or i64 [[Y:%.*]], 4294967296
+; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[X]] to i32
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP1]], i1 true)
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP1]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i32 0, i32 [[TMP2]], !prof [[PROF_1]]
+; CHECK-NEXT:    ret i32 [[TMP4]]
+;
+  %x = or i64 %y, 4294967296
+  %neg = sub i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+declare void @llvm.assume(i1)
+
+;; i32 index widened to i64.
+define i32 @ctz1_widened_index(i64 %x) {
+; CHECK-LABEL: @ctz1_widened_index(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i8
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP0]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i8 0, i8 [[TMP2]], !prof [[PROF_1:![0-9]+]]
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP4]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz7.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
+}
+
+define i32 @ctz1_widened_index_high_half(i64 %v) {
+; CHECK-LABEL: @ctz1_widened_index_high_half(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[X:%.*]] = lshr exact i64 [[V:%.*]], 32
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc nuw i64 [[X]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i8
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP0]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i8 0, i8 [[TMP2]], !prof [[PROF_1]]
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP4]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %x = lshr exact i64 %v, 32
+  %sub = sub nsw i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul nuw nsw i64 %and, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz7.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
+}
+
+define i32 @ctz3_widened_index(i64 %x) {
+; CHECK-LABEL: @ctz3_widened_index(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[TMP0]], 0
+; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP2]], i32 0, i32 [[TMP1]], !prof [[PROF_1:![0-9]+]]
+; CHECK-NEXT:    ret i32 [[TMP3]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 81224991
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %arrayidx = getelementptr inbounds nuw [4 x i8], ptr @ctz3.table, i64 %idx
+  %0 = load i32, ptr %arrayidx, align 4
+  ret i32 %0
+}
+
+define i32 @ctz2_widened_index_no_select(i64 %x) {
+; CHECK-LABEL: @ctz2_widened_index_no_select(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 false)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
+; CHECK-NEXT:    [[CONV:%.*]] = sext i16 [[TMP2]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 72416175
+  %shr = lshr i64 %mul, 26
+  %idx = and i64 %shr, 63
+  %arrayidx = getelementptr inbounds nuw [64 x i16], ptr @ctz2.table, i64 0, i64 %idx
+  %0 = load i16, ptr %arrayidx, align 2
+  %conv = sext i16 %0 to i32
+  ret i32 %conv
+}
+
+@ctz2_zero64.table = internal unnamed_addr constant [64 x i16] [i16 64, i16 0, i16 1, i16 12, i16 2, i16 6, i16 0, i16 13, i16 3, i16 0, i16 7, i16 0, i16 0, i16 0, i16 0, i16 14, i16 10, i16 4, i16 0, i16 0, i16 8, i16 0, i16 0, i16 25, i16 0, i16 0, i16 0, i16 0, i16 0, i16 21, i16 27, i16 15, i16 31, i16 11, i16 5, i16 0, i16 0, i16 0, i16 0, i16 0, i16 9, i16 0, i16 0, i16 24, i16 0, i16 0, i16 20, i16 26, i16 30, i16 0, i16 0, i16 0, i16 0, i16 23, i16 0, i16 19, i16 29, i16 0, i16 22, i16 18, i16 28, i16 17, i16 16, i16 0], align 2
+
+define i32 @ctz2_widened_index_zero64_select(i64 %x) {
+; CHECK-LABEL: @ctz2_widened_index_zero64_select(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP0]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i16 64, i16 [[TMP2]], !prof [[PROF_1]]
+; CHECK-NEXT:    [[CONV:%.*]] = sext i16 [[TMP4]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 72416175
+  %shr = lshr i64 %mul, 26
+  %idx = and i64 %shr, 63
+  %arrayidx = getelementptr inbounds nuw [64 x i16], ptr @ctz2_zero64.table, i64 0, i64 %idx
+  %0 = load i16, ptr %arrayidx, align 2
+  %conv = sext i16 %0 to i32
+  ret i32 %conv
 }
 
 !0 = !{!"function_entry_count", i64 1000}

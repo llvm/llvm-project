@@ -34,10 +34,8 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 
-namespace fir {
 #define GEN_PASS_DEF_REMATERIALIZEFIRBOXOPSPASS
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-} // namespace fir
 
 namespace {
 

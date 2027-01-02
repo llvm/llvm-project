@@ -25,6 +25,7 @@
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/LostDebugLocObserver.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineOptimizationRemarkEmitter.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -42,13 +43,6 @@ static cl::opt<bool>
     EnableCSEInLegalizer("enable-cse-in-legalizer",
                          cl::desc("Should enable CSE in Legalizer"),
                          cl::init(false));
-
-// This is a temporary hack, should be removed soon.
-static cl::opt<bool> AllowGInsertAsArtifact(
-    "allow-ginsert-as-artifact",
-    cl::desc("Allow G_INSERT to be considered an artifact. Hack around AMDGPU "
-             "test infinite loops."),
-    cl::init(true));
 
 enum class DebugLocVerifyLevel {
   None,
@@ -111,9 +105,8 @@ static bool isArtifact(const MachineInstr &MI) {
   case TargetOpcode::G_CONCAT_VECTORS:
   case TargetOpcode::G_BUILD_VECTOR:
   case TargetOpcode::G_EXTRACT:
-    return true;
   case TargetOpcode::G_INSERT:
-    return AllowGInsertAsArtifact;
+    return true;
   }
 }
 using InstListTy = GISelWorkList<256>;
@@ -427,7 +420,8 @@ PreservedAnalyses LegalizerPass::run(MachineFunction &MF,
   if (!Changed)
     return PreservedAnalyses::all();
   PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
-  PA.preserve<GISelCSEAnalysis>();
+  if (isCSEEnabled())
+    PA.preserve<GISelCSEAnalysis>();
   PA.preserve<GISelValueTrackingAnalysis>();
   return PA;
 }

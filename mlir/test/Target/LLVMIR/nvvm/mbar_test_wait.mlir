@@ -71,3 +71,63 @@ llvm.func @mbarrier_test_wait_shared_phase(%barrier: !llvm.ptr<3>, %phase : i32)
   %3 = nvvm.mbarrier.test.wait %barrier, %phase  scope = cluster relaxed = true : !llvm.ptr<3>, i32 -> i1
   llvm.return
 }
+
+llvm.func @mbarrier_test_wait_primary_scalar(%generic: !llvm.ptr, %shared: !llvm.ptr<3>, %state: i64, %phase: i32) -> i1 {
+  // CHECK-LABEL: define i1 @mbarrier_test_wait_primary_scalar(
+  // CHECK-SAME: ptr [[GENERIC:%[0-9]+]], ptr addrspace(3) [[SHARED:%[0-9]+]], i64 [[STATE:%[0-9]+]], i32 [[PARITY:%[0-9]+]]) {
+  // CHECK: [[ADDR:%.*]] = addrspacecast ptr [[GENERIC]] to ptr addrspace(3)
+  // CHECK-NEXT: call { i1, i1, i32 } @llvm.nvvm.mbarrier.test.wait.primary.scope.cta.space.cta(ptr addrspace(3) [[ADDR]], i64 [[STATE]])
+  // CHECK: call { i1, i1, i32 } @llvm.nvvm.mbarrier.test.wait.primary.relaxed.scope.cluster.space.cta(ptr addrspace(3) [[SHARED]], i64 [[STATE]])
+  // CHECK: call { i1, i1, i32 } @llvm.nvvm.mbarrier.test.wait.parity.primary.scope.cta.space.cta(ptr addrspace(3) [[SHARED]], i32 [[PARITY]])
+  // CHECK: [[LAST_CALL:%.*]] = call { i1, i1, i32 } @llvm.nvvm.mbarrier.test.wait.parity.primary.relaxed.scope.cluster.space.cta(ptr addrspace(3) [[SHARED]], i32 [[PARITY]])
+  // CHECK-NEXT: [[READY:%.*]] = extractvalue { i1, i1, i32 } [[LAST_CALL]], 0
+  // CHECK-NEXT: ret i1 [[READY]]
+  %0 = nvvm.mbarrier.test.wait %generic, %state phase = primary : !llvm.ptr, i64 -> i1
+  %1 = nvvm.mbarrier.test.wait %shared, %state scope = cluster relaxed = true phase = primary : !llvm.ptr<3>, i64 -> i1
+  %2 = nvvm.mbarrier.test.wait %shared, %phase phase = primary : !llvm.ptr<3>, i32 -> i1
+  %3 = nvvm.mbarrier.test.wait %shared, %phase phase = primary relaxed = true scope = cluster : !llvm.ptr<3>, i32 -> i1
+  llvm.return %3 : i1
+}
+
+llvm.func @mbarrier_test_wait_primary_pair(%shared: !llvm.ptr<3>, %state: i64, %phase: i32) -> !llvm.struct<(i1, i1)> {
+  // CHECK-LABEL: define { i1, i1 } @mbarrier_test_wait_primary_pair(
+  // CHECK-SAME: ptr addrspace(3) [[SHARED:%[0-9]+]], i64 [[STATE:%[0-9]+]], i32 [[PARITY:%[0-9]+]]) {
+  // CHECK: call { i1, i1, i32 } @llvm.nvvm.mbarrier.test.wait.parity.primary.relaxed.scope.cta.space.cta(ptr addrspace(3) [[SHARED]], i32 [[PARITY]])
+  // CHECK: [[PAIR_CALL:%.*]] = call { i1, i1, i32 } @llvm.nvvm.mbarrier.test.wait.primary.scope.cluster.space.cta(ptr addrspace(3) [[SHARED]], i64 [[STATE]])
+  // CHECK-NEXT: [[COMPLETE:%.*]] = extractvalue { i1, i1, i32 } [[PAIR_CALL]], 0
+  // CHECK-NEXT: [[PAIR0:%.*]] = insertvalue { i1, i1 } poison, i1 [[COMPLETE]], 0
+  // CHECK-NEXT: [[SEEN:%.*]] = extractvalue { i1, i1, i32 } [[PAIR_CALL]], 1
+  // CHECK-NEXT: [[PAIR:%.*]] = insertvalue { i1, i1 } [[PAIR0]], i1 [[SEEN]], 1
+  // CHECK-NEXT: ret { i1, i1 } [[PAIR]]
+  %0 = nvvm.mbarrier.test.wait %shared, %phase relaxed = true phase = primary : !llvm.ptr<3>, i32 -> i1
+  %pair = nvvm.mbarrier.test.wait %shared, %state phase = primary scope = cluster : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1)>
+  llvm.return %pair : !llvm.struct<(i1, i1)>
+}
+
+llvm.func @mbarrier_test_wait_primary_full(%generic: !llvm.ptr, %shared: !llvm.ptr<3>, %state: i64, %phase: i32) -> !llvm.struct<(i1, i1, i32)> {
+  // CHECK-LABEL: define { i1, i1, i32 } @mbarrier_test_wait_primary_full(
+  // CHECK-SAME: ptr [[GENERIC:%[0-9]+]], ptr addrspace(3) [[SHARED:%[0-9]+]], i64 [[STATE:%[0-9]+]], i32 [[PARITY:%[0-9]+]]) {
+  // CHECK: call { i1, i1, i32 } @llvm.nvvm.mbarrier.test.wait.parity.primary.scope.cluster.space.cta(ptr addrspace(3) [[SHARED]], i32 [[PARITY]])
+  // CHECK: [[ADDR:%.*]] = addrspacecast ptr [[GENERIC]] to ptr addrspace(3)
+  // CHECK-NEXT: [[FULL:%.*]] = call { i1, i1, i32 } @llvm.nvvm.mbarrier.test.wait.primary.relaxed.scope.cta.space.cta(ptr addrspace(3) [[ADDR]], i64 [[STATE]])
+  // CHECK-NEXT: ret { i1, i1, i32 } [[FULL]]
+  %0 = nvvm.mbarrier.test.wait %shared, %phase scope = cluster phase = primary : !llvm.ptr<3>, i32 -> i1
+  %full = nvvm.mbarrier.test.wait %generic, %state phase = primary relaxed = true : !llvm.ptr, i64 -> !llvm.struct<(i1, i1, i32)>
+  llvm.return %full : !llvm.struct<(i1, i1, i32)>
+}
+
+llvm.func @mbarrier_test_wait_conditional(%generic: !llvm.ptr, %shared: !llvm.ptr<3>, %phase: i32) -> i1 {
+  // CHECK-LABEL: define i1 @mbarrier_test_wait_conditional(
+  // CHECK-SAME: ptr [[GENERIC:%[0-9]+]], ptr addrspace(3) [[SHARED:%[0-9]+]], i32 [[PARITY:%[0-9]+]]) {
+  // CHECK: [[ADDR:%.*]] = addrspacecast ptr [[GENERIC]] to ptr addrspace(3)
+  // CHECK-NEXT: call i1 @llvm.nvvm.mbarrier.test.wait.parity.conditional.scope.cta.space.cta(ptr addrspace(3) [[ADDR]], i32 [[PARITY]])
+  // CHECK: call i1 @llvm.nvvm.mbarrier.test.wait.parity.conditional.scope.cluster.space.cta(ptr addrspace(3) [[SHARED]], i32 [[PARITY]])
+  // CHECK: call i1 @llvm.nvvm.mbarrier.test.wait.parity.conditional.relaxed.scope.cta.space.cta(ptr addrspace(3) [[SHARED]], i32 [[PARITY]])
+  // CHECK: [[RESULT:%.*]] = call i1 @llvm.nvvm.mbarrier.test.wait.parity.conditional.relaxed.scope.cluster.space.cta(ptr addrspace(3) [[SHARED]], i32 [[PARITY]])
+  // CHECK-NEXT: ret i1 [[RESULT]]
+  %0 = nvvm.mbarrier.test.wait %generic, %phase phase = conditional : !llvm.ptr, i32 -> i1
+  %1 = nvvm.mbarrier.test.wait %shared, %phase scope = cluster phase = conditional : !llvm.ptr<3>, i32 -> i1
+  %2 = nvvm.mbarrier.test.wait %shared, %phase relaxed = true phase = conditional : !llvm.ptr<3>, i32 -> i1
+  %3 = nvvm.mbarrier.test.wait %shared, %phase phase = conditional relaxed = true scope = cluster : !llvm.ptr<3>, i32 -> i1
+  llvm.return %3 : i1
+}

@@ -47,11 +47,34 @@ constexpr CPUInfo RISCVCPUInfo[] = {
 #include "llvm/TargetParser/RISCVTargetParserDef.inc"
 };
 
+struct RISCVCPUAlias {
+  StringLiteral Name;
+  StringLiteral AliasedName;
+};
+
+constexpr RISCVCPUAlias RISCVCPUAliases[] = {
+#define CPU_ALIAS(NAME, ALIASED_NAME) {NAME, ALIASED_NAME},
+#include "llvm/TargetParser/RISCVTargetParserDef.inc"
+};
+
 static const CPUInfo *getCPUInfoByName(StringRef CPU) {
+  for (const RISCVCPUAlias &A : RISCVCPUAliases)
+    if (A.Name == CPU)
+      CPU = A.AliasedName;
+
   for (auto &C : RISCVCPUInfo)
     if (C.Name == CPU)
       return &C;
   return nullptr;
+}
+
+// Return the canonical processor name for \p CPU. Tune-only processor names
+// and unknown names are returned unchanged.
+static StringRef getCanonicalCPUName(StringRef CPU) {
+  const CPUInfo *Info = getCPUInfoByName(CPU);
+  if (!Info)
+    return CPU;
+  return Info->Name;
 }
 
 bool hasFastScalarUnalignedAccess(StringRef CPU) {
@@ -112,20 +135,35 @@ StringRef getMArchFromMcpu(StringRef CPU) {
   return Info->DefaultMarch;
 }
 
-void fillValidCPUArchList(SmallVectorImpl<StringRef> &Values, bool IsRV64) {
+static void appendCPUAndAliasNames(SmallVectorImpl<StringRef> &Values,
+                                   bool IsRV64) {
   for (const auto &C : RISCVCPUInfo) {
     if (IsRV64 == C.is64Bit())
       Values.emplace_back(C.Name);
+  }
+
+  for (const RISCVCPUAlias &A : RISCVCPUAliases) {
+    const CPUInfo *Info = getCPUInfoByName(A.Name);
+    assert(Info && "CPU alias must resolve to a processor");
+    if (IsRV64 == Info->is64Bit())
+      Values.emplace_back(A.Name);
   }
 }
 
+void fillValidCPUArchList(SmallVectorImpl<StringRef> &Values, bool IsRV64) {
+  appendCPUAndAliasNames(Values, IsRV64);
+
+  llvm::sort(Values,
+             [](StringRef A, StringRef B) { return A.compare_numeric(B) < 0; });
+}
+
 void fillValidTuneCPUArchList(SmallVectorImpl<StringRef> &Values, bool IsRV64) {
-  for (const auto &C : RISCVCPUInfo) {
-    if (IsRV64 == C.is64Bit())
-      Values.emplace_back(C.Name);
-  }
+  appendCPUAndAliasNames(Values, IsRV64);
 #define TUNE_PROC(ENUM, NAME) Values.emplace_back(StringRef(NAME));
 #include "llvm/TargetParser/RISCVTargetParserDef.inc"
+
+  llvm::sort(Values,
+             [](StringRef A, StringRef B) { return A.compare_numeric(B) < 0; });
 }
 
 // This function is currently used by IREE, so it's not dead code.
@@ -267,8 +305,10 @@ Error parseTuneFeatureString(StringRef ProcName, StringRef TFString,
   SmallStringSet PositiveFeatures;
   SmallStringSet NegativeFeatures;
   SmallStringSet PerProcDirectives;
-  RISCVTuneFeatureLookupTable::getConfigurableFeatures(ProcName,
-                                                       PerProcDirectives);
+  // Configurable tune features are keyed by canonical processor name, so
+  // resolve any CPU alias first. Keep ProcName unchanged for diagnostics.
+  RISCVTuneFeatureLookupTable::getConfigurableFeatures(
+      getCanonicalCPUName(ProcName), PerProcDirectives);
   if (PerProcDirectives.empty() && !ProcName.empty())
     return make_error<ParserError>("Processor '" + Twine(ProcName) +
                                    "' has no "
@@ -347,7 +387,8 @@ Error parseTuneFeatureString(StringRef ProcName, StringRef TFString,
 void getCPUConfigurableTuneFeatures(StringRef CPU,
                                     SmallVectorImpl<StringRef> &Directives) {
   RISCVTuneFeatureLookupTable::SmallStringSet DirectiveSet;
-  RISCVTuneFeatureLookupTable::getConfigurableFeatures(CPU, DirectiveSet);
+  RISCVTuneFeatureLookupTable::getConfigurableFeatures(getCanonicalCPUName(CPU),
+                                                       DirectiveSet);
   Directives.assign(DirectiveSet.begin(), DirectiveSet.end());
 }
 } // namespace RISCV

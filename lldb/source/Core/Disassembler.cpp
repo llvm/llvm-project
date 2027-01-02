@@ -388,8 +388,7 @@ VariableAnnotator::AnnotateStructured(Instruction &inst) {
     if (!v || v->IsArtificial())
       continue;
 
-    const char *nm = v->GetName().AsCString(nullptr);
-    llvm::StringRef name = nm ? nm : "<anon>";
+    llvm::StringRef name = v->GetName().nonEmptyOr("<anon>");
 
     DWARFExpressionList &exprs = v->LocationExpressionList();
     if (!exprs.IsValid())
@@ -420,8 +419,8 @@ VariableAnnotator::AnnotateStructured(Instruction &inst) {
     }
 
     if (Type *type = v->GetType())
-      if (const char *type_str = type->GetName().AsCString(nullptr))
-        type_name = type_str;
+      if (std::string type_str = type->GetName(); !type_str.empty())
+        type_name = std::move(type_str);
 
     current_vars.try_emplace(
         v->GetID(),
@@ -1314,7 +1313,9 @@ uint32_t InstructionList::GetIndexOfNextBranchInstruction(
     *found_calls = false;
   for (size_t i = start; i < num_instructions; i++) {
     if (m_instructions[i]->DoesBranch()) {
-      if (ignore_calls && m_instructions[i]->IsCall()) {
+      // A call that is a barrier, like a Wasm return_call, never returns here.
+      if (ignore_calls && m_instructions[i]->IsCall() &&
+          !m_instructions[i]->IsBarrier()) {
         if (found_calls)
           *found_calls = true;
         continue;
@@ -1340,9 +1341,8 @@ InstructionList::GetIndexOfInstructionAtAddress(const Address &address) {
   return index;
 }
 
-uint32_t
-InstructionList::GetIndexOfInstructionAtLoadAddress(lldb::addr_t load_addr,
-                                                    Target &target) {
+uint32_t InstructionList::GetIndexOfInstructionAtLoadAddress(
+    const ProcessAddress &load_addr, Target &target) {
   Address address;
   address.SetLoadAddress(load_addr, &target);
   return GetIndexOfInstructionAtAddress(address);

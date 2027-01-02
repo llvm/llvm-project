@@ -66,6 +66,14 @@ export namespace std {
   using std::saturating_div;
   using std::saturating_mul;
   using std::saturating_sub;
-#endif
+#endif // _LIBCPP_STD_VER >= 26
+
+#if _LIBCPP_STD_VER >= 29
+  // [numeric.clmul], carry-less product
+  using std::wide_result;
+
+  using std::clmul;
+  using std::widening_clmul;
+#endif // _LIBCPP_STD_VER >= 29
 
 } // namespace std

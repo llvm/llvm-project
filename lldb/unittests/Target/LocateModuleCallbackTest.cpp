@@ -163,8 +163,8 @@ SymbolContextList FindFunctions(const ModuleSP &module_sp,
   function_options.include_symbols = true;
   function_options.include_inlines = true;
   FunctionNameType type = static_cast<FunctionNameType>(eSymbolTypeCode);
-  module_sp->FindFunctions(ConstString(name), CompilerDeclContext(), type,
-                           function_options, sc_list);
+  module_sp->FindFunctions(name, CompilerDeclContext(), type, function_options,
+                           sc_list);
   return sc_list;
 }
 

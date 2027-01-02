@@ -1,0 +1,32 @@
+// RUN: cir-opt %s | FileCheck %s
+// RUN: cir-opt %s | cir-opt | FileCheck %s
+
+!void = !cir.void
+!u64i = !cir.int<u, 64>
+
+module {
+  cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
+  cir.func private @_ZnamSt11align_val_t(!u64i, !u64i) -> !cir.ptr<!void>
+
+  // CHECK-LABEL: cir.func @new_array
+  // CHECK:         cir.new_array @_Znam(%{{.*}}) : (!u64i) -> !cir.ptr<!void>
+  cir.func @new_array(%size: !u64i) -> !cir.ptr<!void> {
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
+    cir.return %0 : !cir.ptr<!void>
+  }
+
+  // CHECK-LABEL: cir.func @new_array_aligned
+  // CHECK:         cir.new_array @_ZnamSt11align_val_t(%{{.*}}, %{{.*}}) : (!u64i, !u64i) -> !cir.ptr<!void>
+  cir.func @new_array_aligned(%size: !u64i, %align: !u64i) -> !cir.ptr<!void> {
+    %0 = cir.new_array @_ZnamSt11align_val_t(%size, %align) : (!u64i, !u64i) -> !cir.ptr<!void>
+    cir.return %0 : !cir.ptr<!void>
+  }
+
+  // The attributes are those of the call.
+  // CHECK-LABEL: cir.func @new_array_attrs
+  // CHECK:         cir.new_array @_Znam(%{{.*}}) : (!u64i) -> !cir.ptr<!void> <nothrow, res_attrs = [{llvm.noalias, llvm.nonnull}]> {builtin}
+  cir.func @new_array_attrs(%size: !u64i) -> !cir.ptr<!void> {
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void> <{nothrow, res_attrs = [{llvm.noalias, llvm.nonnull}]}> {builtin}
+    cir.return %0 : !cir.ptr<!void>
+  }
+}

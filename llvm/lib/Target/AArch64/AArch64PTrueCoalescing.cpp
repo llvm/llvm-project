@@ -24,6 +24,7 @@
 #include "AArch64InstrInfo.h"
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -110,6 +111,10 @@ public:
     AU.addRequired<MachineDominatorTreeWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 char AArch64PTrueCoalescingLegacy::ID = 0;
@@ -187,7 +192,6 @@ bool AArch64PTrueCoalescingImpl::tryCoalesce(PredicateInfo &DomPI,
   }
 
   MRI->replaceRegWith(CanReg, DomReg);
-  MRI->clearKillFlags(DomReg);
   CanMI->eraseFromParent();
 
   // Update DomPI based on uses inherited from CanPI.
@@ -205,8 +209,6 @@ bool AArch64PTrueCoalescingImpl::run(MachineFunction &MF) {
 
   TII = static_cast<const AArch64InstrInfo *>(MF.getSubtarget().getInstrInfo());
   MRI = &MF.getRegInfo();
-
-  assert(MRI->isSSA() && "Expected to be run on SSA form!");
 
   // TODO: Until we prove candidates share the same VG definition, do not
   // coalesce in functions that define VG.
@@ -253,6 +255,7 @@ FunctionPass *llvm::createAArch64PTrueCoalescingLegacyPass() {
 PreservedAnalyses
 AArch64PTrueCoalescingPass::run(MachineFunction &MF,
                                 MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MachineDominatorTree &MDT = MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   const bool Changed = AArch64PTrueCoalescingImpl(MDT).run(MF);
   if (!Changed)

@@ -40,14 +40,14 @@ def handle_args(driver, argv):
         "-c", "--core", dest="core", help="Load specified core file", type="string"
     )
 
-    (options, args) = parser.parse_args(argv)
+    options, args = parser.parse_args(argv)
 
     if options.pid is not None:
         try:
             pid = int(options.pid)
             driver.attachProcess(ui, pid)
         except ValueError:
-            print("Error: expecting integer PID, got '%s'" % options.pid)
+            print(f"Error: expecting integer PID, got '{options.pid}'")
     elif options.core is not None:
         if not os.path.exists(options.core):
             raise Exception("Specified core file '%s' does not exist." % options.core)
@@ -64,7 +64,7 @@ def handle_args(driver, argv):
 
 def sigint_handler(signal, frame):
     global debugger
-    debugger.terminate()
+    debugger.Terminate()
 
 
 class LLDBUI(cui.CursesUI):

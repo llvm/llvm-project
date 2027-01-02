@@ -30,6 +30,7 @@
 #include "X86Subtarget.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallSet.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
@@ -134,6 +135,18 @@ class X86PreTileConfigImpl {
     case X86::PTCVTROWPS2PHLrtiV:
     case X86::PTILEMOVROWrteV:
     case X86::PTILEMOVROWrtiV:
+    case X86::ACE_PTCVTROWD2PSrteV:
+    case X86::ACE_PTCVTROWD2PSrtiV:
+    case X86::ACE_PTCVTROWPS2BF16HrteV:
+    case X86::ACE_PTCVTROWPS2BF16HrtiV:
+    case X86::ACE_PTCVTROWPS2BF16LrteV:
+    case X86::ACE_PTCVTROWPS2BF16LrtiV:
+    case X86::ACE_PTCVTROWPS2PHHrteV:
+    case X86::ACE_PTCVTROWPS2PHHrtiV:
+    case X86::ACE_PTCVTROWPS2PHLrteV:
+    case X86::ACE_PTCVTROWPS2PHLrtiV:
+    case X86::ACE_PTILEMOVROWrteV:
+    case X86::ACE_PTILEMOVROWrtiV:
       return true;
     }
 
@@ -219,6 +232,10 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
+
   /// Perform ldtilecfg instructions inserting.
   bool runOnMachineFunction(MachineFunction &MF) override;
 
@@ -270,8 +287,9 @@ bool X86PreTileConfigImpl::runOnMachineFunction(MachineFunction &MF) {
   scope_exit ClearStateOnExit([this] { releaseMemory(); });
 
   X86MachineFunctionInfo *X86FI = MF.getInfo<X86MachineFunctionInfo>();
-  // Early exit in the common case of non-AMX code.
-  if (X86FI->getAMXProgModel() != AMXProgModelEnum::ManagedRA)
+  // Early exit in the common case of non-AMX/ACE code.
+  if (X86FI->getAMXProgModel() != AMXProgModelEnum::ManagedRA &&
+      X86FI->getACEProgModel() != ACEProgModelEnum::ACE_ManagedRA)
     return false;
 
   const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
@@ -406,8 +424,9 @@ bool X86PreTileConfigImpl::runOnMachineFunction(MachineFunction &MF) {
       // There're chances the MBB is sunk more than once. Record it to avoid
       // multi insert.
       if (VisitedOrInserted.insert(I).second) {
-        auto II = I.MI ? I.MI->getIterator() : I.MBB->instr_begin();
-        addFrameReference(BuildMI(*I.MBB, ++II, DL, TII->get(X86::PLDTILECFGV)),
+        MachineBasicBlock::iterator II =
+            I.MI ? std::next(I.MI->getIterator()) : I.MBB->getFirstNonPHI();
+        addFrameReference(BuildMI(*I.MBB, II, DL, TII->get(X86::PLDTILECFGV)),
                           SS)
             ->setImplicitPhysRegDefsDead();
       }
@@ -451,7 +470,11 @@ bool X86PreTileConfigImpl::runOnMachineFunction(MachineFunction &MF) {
         .addReg(Xmm);
   }
   // Fill in the palette first.
-  addFrameReference(BuildMI(MBB, MI, DL, TII->get(X86::MOV8mi)), SS).addImm(1);
+  // Use Palette 2 for ACE v1, Palette 1 for AMX.
+  int PaletteId =
+      X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA ? 2 : 1;
+  addFrameReference(BuildMI(MBB, MI, DL, TII->get(X86::MOV8mi)), SS)
+      .addImm(PaletteId);
 
   return true;
 }
@@ -469,6 +492,7 @@ bool X86PreTileConfigLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86PreTileConfigPass::run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86PreTileConfigImpl Impl(
       [&MFAM, &MF]() { return &MFAM.getResult<MachineLoopAnalysis>(MF); });
   return Impl.runOnMachineFunction(MF)

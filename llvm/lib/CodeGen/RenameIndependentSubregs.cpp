@@ -31,6 +31,7 @@
 #include "PHIEliminationUtils.h"
 #include "llvm/CodeGen/LiveInterval.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -109,6 +110,10 @@ public:
     AU.addRequired<SlotIndexesWrapperPass>();
     AU.addPreserved<SlotIndexesWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoPHIs();
   }
 };
 
@@ -415,6 +420,7 @@ void RenameIndependentSubregs::computeMainRangesFixFlags(
 PreservedAnalyses
 RenameIndependentSubregsPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   auto &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
   if (!RenameIndependentSubregs(&LIS).run(MF))
     return PreservedAnalyses::all();

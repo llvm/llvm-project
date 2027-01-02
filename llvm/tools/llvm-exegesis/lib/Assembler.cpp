@@ -30,6 +30,7 @@
 #include "llvm/Object/SymbolSize.h"
 #include "llvm/Support/Alignment.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -54,7 +55,8 @@ static bool generateSnippetSetupCode(const ExegesisTarget &ET,
                                      const MCSubtargetInfo *const MSI,
                                      BasicBlockFiller &BBF,
                                      const BenchmarkKey &Key,
-                                     bool GenerateMemoryInstructions) {
+                                     bool GenerateMemoryInstructions,
+                                     bool WarmCaches) {
   bool IsSnippetSetupComplete = true;
   if (GenerateMemoryInstructions) {
     BBF.addInstructions(ET.generateMemoryInitialSetup());
@@ -72,6 +74,8 @@ static bool generateSnippetSetupCode(const ExegesisTarget &ET,
           ET.getAuxiliaryMemoryStartAddress() +
               sizeof(int) *
                   (MemVal.Index + SubprocessMemory::AuxiliaryMemoryOffset)));
+      if (WarmCaches)
+        BBF.addInstructions(ET.generateWarmCache(MM.Address, MemVal.SizeBytes));
     }
     BBF.addInstructions(ET.setStackRegisterToAuxMem());
   }
@@ -175,6 +179,9 @@ void BasicBlockFiller::addInstruction(const MCInst &Inst, const DebugLoc &DL) {
       llvm_unreachable("Not yet implemented");
     }
   }
+  if (MCID.hasPostISelHook())
+    MF.getSubtarget().getTargetLowering()->AdjustInstrPostInstrSelection(
+        *Builder, /*Node=*/nullptr);
 }
 
 void BasicBlockFiller::addInstructions(ArrayRef<MCInst> Insts,
@@ -241,7 +248,8 @@ createModule(const std::unique_ptr<LLVMContext> &Context,
 }
 
 BitVector getFunctionReservedRegs(const TargetMachine &TM) {
-  std::unique_ptr<LLVMContext> Context = std::make_unique<LLVMContext>();
+  std::unique_ptr<LLVMContext> Context =
+      std::make_unique<LLVMContext>(TM.Options.MCOptions.LibraryOptions);
   std::unique_ptr<Module> Module = createModule(Context, TM);
   auto MMIWP = std::make_unique<MachineModuleInfoWrapperPass>(&TM);
   MachineFunction &MF = createVoidVoidPtrMachineFunction(
@@ -254,8 +262,9 @@ Error assembleToStream(const ExegesisTarget &ET,
                        std::unique_ptr<TargetMachine> TM,
                        ArrayRef<MCRegister> LiveIns, const FillFunction &Fill,
                        raw_pwrite_stream &AsmStream, const BenchmarkKey &Key,
-                       bool GenerateMemoryInstructions) {
-  auto Context = std::make_unique<LLVMContext>();
+                       bool GenerateMemoryInstructions, bool WarmCaches) {
+  auto Context =
+      std::make_unique<LLVMContext>(TM->Options.MCOptions.LibraryOptions);
   std::unique_ptr<Module> Module = createModule(Context, *TM);
   auto MMIWP = std::make_unique<MachineModuleInfoWrapperPass>(TM.get());
   MachineFunction &MF = createVoidVoidPtrMachineFunction(
@@ -299,8 +308,9 @@ Error assembleToStream(const ExegesisTarget &ET,
       Entry.MBB->addLiveIn(Reg);
   }
 
-  const bool IsSnippetSetupComplete = generateSnippetSetupCode(
-      ET, &TM->getMCSubtargetInfo(), Entry, Key, GenerateMemoryInstructions);
+  const bool IsSnippetSetupComplete =
+      generateSnippetSetupCode(ET, &TM->getMCSubtargetInfo(), Entry, Key,
+                               GenerateMemoryInstructions, WarmCaches);
 
   // If the snippet setup is not complete, we disable liveliness tracking. This
   // means that we won't know what values are in the registers.

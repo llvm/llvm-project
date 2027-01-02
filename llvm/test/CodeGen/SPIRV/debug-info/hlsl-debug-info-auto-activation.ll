@@ -11,12 +11,12 @@
 ; RUN:   | spirv-val %}
 
 ; CHECK: OpExtension "SPV_KHR_non_semantic_info"
-; CHECK: [[ext_inst:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[type_void:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[type_i32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[lang_hlsl:%[0-9]+]] = OpConstant [[type_i32]] 5
-; CHECK: OpExtInst [[type_void]] [[ext_inst]] DebugCompilationUnit
-; CHECK-SAME: [[lang_hlsl]]
+; CHECK: %[[#ext_inst:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#type_void:]] = OpTypeVoid
+; CHECK-DAG: %[[#type_i32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#lang_hlsl:]] = OpConstant %[[#type_i32]] 5
+; CHECK: OpExtInst %[[#type_void]] %[[#ext_inst]] DebugCompilationUnit
+; CHECK-SAME: %[[#lang_hlsl]]
 
 define spir_func void @main() {
 entry:

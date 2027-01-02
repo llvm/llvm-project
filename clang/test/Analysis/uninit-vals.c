@@ -187,3 +187,9 @@ void testUseHalfPoint2(void) {
   use(p); // expected-warning{{uninitialized}}
           // expected-note@-1{{uninitialized}}
 }
+
+int lnot_undef_double(void) {
+  double d; // expected-note{{'d' declared without an initial value}}
+  int r = !d;  // expected-warning{{uninitialized}} expected-note{{uninitialized}}
+  return r;
+}

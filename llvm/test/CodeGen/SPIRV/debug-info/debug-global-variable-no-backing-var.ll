@@ -5,18 +5,18 @@
 ; llvm::GlobalVariable in the module and an empty DIExpression. The Type operand
 ; still resolves (int), but the Variable operand falls back to DebugInfoNone.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "novar"
-; CHECK-DAG: [[STR_INT:%[0-9]+]] = OpString "int"
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0
-; CHECK-DAG: [[C42:%[0-9]+]] = OpConstant [[I32T]] 42
-; CHECK-DAG: [[NONE:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugInfoNone
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit {{.*}} [[DS]] [[C0]]
-; CHECK-DAG: [[DTI:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeBasic [[STR_INT]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[NAME]] [[DTI]] [[DS]] [[C42]] [[C0]] [[CU]] [[NAME]] [[NONE]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#NAME:]] = OpString "novar"
+; CHECK-DAG: %[[#STR_INT:]] = OpString "int"
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0
+; CHECK-DAG: %[[#C42:]] = OpConstant %[[#I32T]] 42
+; CHECK-DAG: %[[#NONE:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugInfoNone
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit {{.*}} %[[#DS]] %[[#C0]]
+; CHECK-DAG: %[[#DTI:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeBasic %[[#STR_INT]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#NAME]] %[[#DTI]] %[[#DS]] %[[#C42]] %[[#C0]] %[[#CU]] %[[#NAME]] %[[#NONE]]
 
 target triple = "spirv64-unknown-unknown"
 

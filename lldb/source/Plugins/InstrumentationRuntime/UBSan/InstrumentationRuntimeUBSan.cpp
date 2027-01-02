@@ -235,7 +235,7 @@ InstrumentationRuntimeUBSan::GetPatternForRuntimeLibrary() {
 
 bool InstrumentationRuntimeUBSan::CheckIfRuntimeIsValid(
     const lldb::ModuleSP module_sp) {
-  static ConstString ubsan_test_sym("__ubsan_on_report");
+  static constexpr llvm::StringLiteral ubsan_test_sym("__ubsan_on_report");
   const Symbol *symbol = module_sp->FindFirstSymbolWithNameAndType(
       ubsan_test_sym, lldb::eSymbolTypeAny);
   return symbol != nullptr;
@@ -252,7 +252,7 @@ void InstrumentationRuntimeUBSan::Activate() {
 
   ModuleSP runtime_module_sp = GetRuntimeModuleSP();
 
-  ConstString symbol_name("__ubsan_on_report");
+  static constexpr llvm::StringLiteral symbol_name("__ubsan_on_report");
   const Symbol *symbol = runtime_module_sp->FindFirstSymbolWithNameAndType(
       symbol_name, eSymbolTypeCode);
 

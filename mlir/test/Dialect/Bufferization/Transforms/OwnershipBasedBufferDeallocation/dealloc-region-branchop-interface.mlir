@@ -36,7 +36,7 @@ func.func @nested_regions_and_cond_branch(
 // CHECK-LABEL: func @nested_regions_and_cond_branch
 //  CHECK-SAME: ([[ARG0:%.+]]: i1, [[ARG1:%.+]]: memref<2xf32>, [[ARG2:%.+]]: memref<2xf32>)
 //       CHECK: ^bb1:
-//   CHECK-NOT:   bufferization.clone
+//   CHECK-NOT:   memref.copy
 //   CHECK-NOT:   bufferization.dealloc
 //       CHECK:   cf.br ^bb3([[ARG1]], %false
 //       CHECK: ^bb2:
@@ -46,7 +46,7 @@ func.func @nested_regions_and_cond_branch(
 //       CHECK:     test.buffer_based
 //       CHECK:     bufferization.dealloc ([[ALLOC1]] : memref<2xf32>) if (%true
 //  CHECK-NEXT:     test.region_yield
-//   CHECK-NOT:   bufferization.clone
+//   CHECK-NOT:   memref.copy
 //   CHECK-NOT:   bufferization.dealloc
 //       CHECK:   cf.br ^bb3([[ALLOC0]], %true
 //       CHECK: ^bb3([[A0:%.+]]: memref<2xf32>, [[COND0:%.+]]: i1):
@@ -87,7 +87,8 @@ func.func @nested_region_control_flow(
 //       CHECK:     scf.yield [[ALLOC]], %false
 //       CHECK:   [[V1:%.+]] = scf.if [[V0]]#1
 //       CHECK:     scf.yield [[V0]]#0
-//       CHECK:     [[CLONE:%.+]] = bufferization.clone [[V0]]#0
+//       CHECK:     [[CLONE:%.+]] = memref.alloc(
+//  CHECK-NEXT:     memref.copy [[V0]]#0, [[CLONE]]
 //       CHECK:     scf.yield [[CLONE]]
 //       CHECK:   [[BASE:%[a-zA-Z0-9_]+]],{{.*}} = memref.extract_strided_metadata [[V0]]#0
 //       CHECK:   bufferization.dealloc ([[ALLOC]], [[BASE]] : {{.*}}) if (%true{{[0-9_]*}}, [[V0]]#1) retain ([[V1]] :
@@ -122,7 +123,8 @@ func.func @nested_region_control_flow_div(
 //       CHECK:     scf.yield [[ALLOC1]], %true
 //       CHECK:   [[V1:%.+]] = scf.if [[V0]]#1
 //       CHECK:     scf.yield [[V0]]#0
-//       CHECK:     [[CLONE:%.+]] = bufferization.clone [[V0]]#0
+//       CHECK:     [[CLONE:%.+]] = memref.alloc(
+//  CHECK-NEXT:     memref.copy [[V0]]#0, [[CLONE]]
 //       CHECK:     scf.yield [[CLONE]]
 //       CHECK:   [[BASE:%[a-zA-Z0-9_]+]],{{.*}} = memref.extract_strided_metadata [[V0]]#0
 //       CHECK:   bufferization.dealloc ([[ALLOC]], [[BASE]] :{{.*}}) if (%true{{[0-9_]*}}, [[V0]]#1) retain ([[V1]] :
@@ -160,7 +162,8 @@ func.func @inner_region_control_flow(%arg0 : index) -> memref<?x?xf32> {
 //       CHECK:     test.region_if_yield [[ARG1]], [[ARG2]]
 //       CHECK:   [[V1:%.+]] = scf.if [[V0]]#1
 //       CHECK:     scf.yield [[V0]]#0
-//       CHECK:     [[CLONE:%.+]] = bufferization.clone [[V0]]#0
+//       CHECK:     [[CLONE:%.+]] = memref.alloc(
+//  CHECK-NEXT:     memref.copy [[V0]]#0, [[CLONE]]
 //       CHECK:     scf.yield [[CLONE]]
 //       CHECK:   [[BASE:%[a-zA-Z0-9_]+]],{{.*}} = memref.extract_strided_metadata [[V0]]#0
 //       CHECK:   bufferization.dealloc ([[ALLOC]], [[BASE]] :{{.*}}) if (%true{{[0-9_]*}}, [[V0]]#1) retain ([[V1]] :
@@ -200,7 +203,7 @@ func.func @nestedRegionsAndCondBranchAlloca(
 //       CHECK:     memref.alloca()
 //       CHECK:     test.buffer_based
 //   CHECK-NOT:     bufferization.dealloc
-//   CHECK-NOT:     bufferization.clone
+//   CHECK-NOT:     memref.copy
 //       CHECK:     test.region_yield
 //       CHECK:   }
 //       CHECK:   cf.br ^bb3([[ALLOC]], %true
@@ -234,7 +237,8 @@ func.func @nestedRegionControlFlowAlloca(
 //       CHECK:   scf.yield [[ALLOC]], %false
 //       CHECK: [[V1:%.+]] = scf.if [[V0]]#1
 //       CHECK:   scf.yield [[V0]]#0
-//       CHECK:   [[CLONE:%.+]] = bufferization.clone [[V0]]#0
+//       CHECK:   [[CLONE:%.+]] = memref.alloc(
+//  CHECK-NEXT:   memref.copy [[V0]]#0, [[CLONE]]
 //       CHECK:   scf.yield [[CLONE]]
 //       CHECK: [[BASE:%[a-zA-Z0-9_]+]],{{.*}} = memref.extract_strided_metadata [[V0]]#0
 //       CHECK: bufferization.dealloc ([[ALLOC]], [[BASE]] :{{.*}}) if (%true{{[0-9_]*}}, [[V0]]#1) retain ([[V1]] :
@@ -367,7 +371,8 @@ func.func @loop_nested_if_alloc(
 //       CHECK: }
 //       CHECK: [[V2:%.+]] = scf.if [[V0]]#1
 //       CHECK:   scf.yield [[V0]]#0
-//       CHECK:   [[CLONE:%.+]] = bufferization.clone [[V0]]#0
+//       CHECK:   [[CLONE:%.+]] = memref.alloc(
+//  CHECK-NEXT:   memref.copy [[V0]]#0, [[CLONE]]
 //       CHECK:   scf.yield [[CLONE]]
 //       CHECK: [[BASE:%[a-zA-Z0-9_]+]],{{.*}} = memref.extract_strided_metadata [[V0]]#0
 //       CHECK: bufferization.dealloc ([[ALLOC]], [[BASE]] :{{.*}}) if (%true{{[0-9_]*}}, [[V0]]#1) retain ([[V2]] :
@@ -636,7 +641,8 @@ func.func @test_affine_if_1(%arg0: memref<10xf32>) -> memref<10xf32> {
 //       CHECK:   affine.yield [[ARG0]], %false
 //       CHECK: [[V1:%.+]] = scf.if [[V0]]#1
 //       CHECK:   scf.yield [[V0]]#0
-//       CHECK:   [[CLONE:%.+]] = bufferization.clone [[V0]]#0
+//       CHECK:   [[CLONE:%.+]] = memref.alloc(
+//  CHECK-NEXT:   memref.copy [[V0]]#0, [[CLONE]]
 //       CHECK:   scf.yield [[CLONE]]
 //       CHECK: [[BASE:%[a-zA-Z0-9_]+]],{{.*}} = memref.extract_strided_metadata [[V0]]#0
 //       CHECK: bufferization.dealloc ([[BASE]] :{{.*}}) if ([[V0]]#1) retain ([[V1]] :
@@ -668,7 +674,8 @@ func.func @test_affine_if_2() -> memref<10xf32> {
 //       CHECK:   affine.yield [[ALLOC1]], %true
 //       CHECK: [[V1:%.+]] = scf.if [[V0]]#1
 //       CHECK:   scf.yield [[V0]]#0
-//       CHECK:   [[CLONE:%.+]] = bufferization.clone [[V0]]#0
+//       CHECK:   [[CLONE:%.+]] = memref.alloc(
+//  CHECK-NEXT:   memref.copy [[V0]]#0, [[CLONE]]
 //       CHECK:   scf.yield [[CLONE]]
 //       CHECK: [[BASE:%[a-zA-Z0-9_]+]],{{.*}} = memref.extract_strided_metadata [[V0]]#0
 //       CHECK: bufferization.dealloc ([[ALLOC]], [[BASE]] :{{.*}}) if (%true{{[0-9_]*}}, [[V0]]#1) retain ([[V1]] :
@@ -698,7 +705,8 @@ func.func @test_affine_if_3() -> memref<10xf32> {
 //       CHECK:   affine.yield [[ALLOC]], %false
 //       CHECK: [[V1:%.+]] = scf.if [[V0]]#1
 //       CHECK:   scf.yield [[V0]]#0
-//       CHECK:   [[CLONE:%.+]] = bufferization.clone [[V0]]#0
+//       CHECK:   [[CLONE:%.+]] = memref.alloc(
+//  CHECK-NEXT:   memref.copy [[V0]]#0, [[CLONE]]
 //       CHECK:   scf.yield [[CLONE]]
 //       CHECK: [[BASE:%[a-zA-Z0-9_]+]],{{.*}} = memref.extract_strided_metadata [[V0]]#0
 //       CHECK: bufferization.dealloc ([[ALLOC]], [[BASE]] :{{.*}}) if (%true{{[0-9_]*}}, [[V0]]#1) retain ([[V1]]

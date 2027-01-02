@@ -30,6 +30,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -118,6 +119,10 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
+
   /// Pass identification, replacement for typeid.
   static char ID;
 };
@@ -143,7 +148,8 @@ void X86FlagsCopyLoweringLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
 
 static bool isArithmeticOp(unsigned Opc) {
   return X86::isADC(Opc) || X86::isSBB(Opc) || X86::isRCL(Opc) ||
-         X86::isRCR(Opc) || (Opc == X86::SETB_C32r || Opc == X86::SETB_C64r);
+         X86::isRCR(Opc) || X86::isADOX(Opc) ||
+         (Opc == X86::SETB_C32r || Opc == X86::SETB_C64r);
 }
 
 static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
@@ -801,9 +807,6 @@ void X86FlagsCopyLoweringImpl::rewriteSetCC(MachineBasicBlock &MBB,
     assert(MI.getOperand(0).isReg() &&
            "Cannot have a non-register defined operand to SETcc!");
     Register OldReg = MI.getOperand(0).getReg();
-    // Drop Kill flags on the old register before replacing. CondReg may have
-    // a longer live range.
-    MRI->clearKillFlags(OldReg);
     MRI->replaceRegWith(OldReg, CondReg);
     MI.eraseFromParent();
     return;
@@ -830,6 +833,12 @@ void X86FlagsCopyLoweringImpl::rewriteArithmetic(
   // Set up an addend that when one is added will need a carry due to not
   // having a higher bit available.
   int Addend = 255;
+  if (X86::isADOX(MI.getOpcode())) {
+    Cond = X86::COND_O; // OF == 1
+    // Set up an addend that when one is added will turn from positive to
+    // negative and thus overflow in the signed domain.
+    Addend = 127;
+  }
 
   // Now get a register that contains the value of the flag input to the
   // arithmetic. We require exactly this flag to simplify the arithmetic
@@ -937,9 +946,10 @@ bool X86FlagsCopyLoweringLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86FlagsCopyLoweringPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MachineDominatorTree *MDT =
       MFAM.getCachedResult<MachineDominatorTreeAnalysis>(MF);
   bool Changed = X86FlagsCopyLoweringImpl(MDT).runOnMachineFunction(MF);
-  return Changed ? PreservedAnalyses::all()
-                 : getMachineFunctionPassPreservedAnalyses();
+  return Changed ? getMachineFunctionPassPreservedAnalyses()
+                 : PreservedAnalyses::all();
 }

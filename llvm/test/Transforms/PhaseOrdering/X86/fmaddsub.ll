@@ -437,19 +437,22 @@ define <8 x double> @buildvector_mul_addsub_pd512_partial(<8 x double> %C, <8 x 
 ;
 ; AVX_FMA4-LABEL: @buildvector_mul_addsub_pd512_partial(
 ; AVX_FMA4-NEXT:    [[A:%.*]] = fmul <8 x double> [[C:%.*]], [[D:%.*]]
+; AVX_FMA4-NEXT:    [[A4:%.*]] = extractelement <8 x double> [[A]], i64 4
+; AVX_FMA4-NEXT:    [[B4:%.*]] = extractelement <8 x double> [[B:%.*]], i64 4
+; AVX_FMA4-NEXT:    [[SUB4:%.*]] = fsub double [[A4]], [[B4]]
 ; AVX_FMA4-NEXT:    [[TMP1:%.*]] = shufflevector <8 x double> [[A]], <8 x double> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
-; AVX_FMA4-NEXT:    [[TMP2:%.*]] = shufflevector <8 x double> [[B:%.*]], <8 x double> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; AVX_FMA4-NEXT:    [[TMP2:%.*]] = shufflevector <8 x double> [[B]], <8 x double> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; AVX_FMA4-NEXT:    [[TMP3:%.*]] = fsub <4 x double> [[TMP1]], [[TMP2]]
 ; AVX_FMA4-NEXT:    [[TMP4:%.*]] = fadd <4 x double> [[TMP1]], [[TMP2]]
 ; AVX_FMA4-NEXT:    [[TMP5:%.*]] = shufflevector <4 x double> [[TMP3]], <4 x double> [[TMP4]], <4 x i32> <i32 0, i32 5, i32 2, i32 7>
-; AVX_FMA4-NEXT:    [[A7:%.*]] = extractelement <8 x double> [[A]], i64 7
-; AVX_FMA4-NEXT:    [[B7:%.*]] = extractelement <8 x double> [[B]], i64 7
-; AVX_FMA4-NEXT:    [[ADD7:%.*]] = fadd double [[A7]], [[B7]]
+; AVX_FMA4-NEXT:    [[TMP10:%.*]] = shufflevector <8 x double> [[A]], <8 x double> poison, <2 x i32> <i32 6, i32 7>
+; AVX_FMA4-NEXT:    [[TMP7:%.*]] = shufflevector <8 x double> [[B]], <8 x double> poison, <2 x i32> <i32 6, i32 7>
+; AVX_FMA4-NEXT:    [[TMP8:%.*]] = fsub <2 x double> [[TMP10]], [[TMP7]]
+; AVX_FMA4-NEXT:    [[TMP9:%.*]] = fadd <2 x double> [[TMP10]], [[TMP7]]
 ; AVX_FMA4-NEXT:    [[TMP6:%.*]] = shufflevector <4 x double> [[TMP5]], <4 x double> <double undef, double poison, double poison, double poison>, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 4, i32 poison, i32 poison>
-; AVX_FMA4-NEXT:    [[TMP7:%.*]] = fsub <8 x double> [[A]], [[B]]
-; AVX_FMA4-NEXT:    [[TMP8:%.*]] = shufflevector <8 x double> [[TMP7]], <8 x double> poison, <8 x i32> <i32 4, i32 poison, i32 6, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; AVX_FMA4-NEXT:    [[VECINSERT71:%.*]] = shufflevector <8 x double> [[TMP6]], <8 x double> [[TMP8]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 5, i32 10, i32 poison>
-; AVX_FMA4-NEXT:    [[VECINSERT8:%.*]] = insertelement <8 x double> [[VECINSERT71]], double [[ADD7]], i64 7
+; AVX_FMA4-NEXT:    [[VECINSERT5:%.*]] = insertelement <8 x double> [[TMP6]], double [[SUB4]], i64 4
+; AVX_FMA4-NEXT:    [[TMP11:%.*]] = shufflevector <2 x double> [[TMP8]], <2 x double> [[TMP9]], <8 x i32> <i32 0, i32 3, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; AVX_FMA4-NEXT:    [[VECINSERT8:%.*]] = shufflevector <8 x double> [[VECINSERT5]], <8 x double> [[TMP11]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 8, i32 9>
 ; AVX_FMA4-NEXT:    ret <8 x double> [[VECINSERT8]]
 ;
 ; AVX_FMA3-LABEL: @buildvector_mul_addsub_pd512_partial(
@@ -960,19 +963,22 @@ define <8 x double> @buildvector_mul_subadd_pd512_partial(<8 x double> %C, <8 x 
 ;
 ; AVX_FMA4-LABEL: @buildvector_mul_subadd_pd512_partial(
 ; AVX_FMA4-NEXT:    [[A:%.*]] = fmul <8 x double> [[C:%.*]], [[D:%.*]]
+; AVX_FMA4-NEXT:    [[A4:%.*]] = extractelement <8 x double> [[A]], i64 4
+; AVX_FMA4-NEXT:    [[B4:%.*]] = extractelement <8 x double> [[B:%.*]], i64 4
+; AVX_FMA4-NEXT:    [[SUB4:%.*]] = fadd double [[A4]], [[B4]]
 ; AVX_FMA4-NEXT:    [[TMP1:%.*]] = shufflevector <8 x double> [[A]], <8 x double> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
-; AVX_FMA4-NEXT:    [[TMP2:%.*]] = shufflevector <8 x double> [[B:%.*]], <8 x double> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; AVX_FMA4-NEXT:    [[TMP2:%.*]] = shufflevector <8 x double> [[B]], <8 x double> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; AVX_FMA4-NEXT:    [[TMP3:%.*]] = fadd <4 x double> [[TMP1]], [[TMP2]]
 ; AVX_FMA4-NEXT:    [[TMP4:%.*]] = fsub <4 x double> [[TMP1]], [[TMP2]]
 ; AVX_FMA4-NEXT:    [[TMP5:%.*]] = shufflevector <4 x double> [[TMP3]], <4 x double> [[TMP4]], <4 x i32> <i32 0, i32 5, i32 2, i32 7>
-; AVX_FMA4-NEXT:    [[A7:%.*]] = extractelement <8 x double> [[A]], i64 7
-; AVX_FMA4-NEXT:    [[B7:%.*]] = extractelement <8 x double> [[B]], i64 7
-; AVX_FMA4-NEXT:    [[ADD7:%.*]] = fsub double [[A7]], [[B7]]
+; AVX_FMA4-NEXT:    [[TMP10:%.*]] = shufflevector <8 x double> [[A]], <8 x double> poison, <2 x i32> <i32 6, i32 7>
+; AVX_FMA4-NEXT:    [[TMP7:%.*]] = shufflevector <8 x double> [[B]], <8 x double> poison, <2 x i32> <i32 6, i32 7>
+; AVX_FMA4-NEXT:    [[TMP8:%.*]] = fadd <2 x double> [[TMP10]], [[TMP7]]
+; AVX_FMA4-NEXT:    [[TMP9:%.*]] = fsub <2 x double> [[TMP10]], [[TMP7]]
 ; AVX_FMA4-NEXT:    [[TMP6:%.*]] = shufflevector <4 x double> [[TMP5]], <4 x double> <double undef, double poison, double poison, double poison>, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 4, i32 poison, i32 poison>
-; AVX_FMA4-NEXT:    [[TMP7:%.*]] = fadd <8 x double> [[A]], [[B]]
-; AVX_FMA4-NEXT:    [[TMP8:%.*]] = shufflevector <8 x double> [[TMP7]], <8 x double> poison, <8 x i32> <i32 4, i32 poison, i32 6, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; AVX_FMA4-NEXT:    [[VECINSERT71:%.*]] = shufflevector <8 x double> [[TMP6]], <8 x double> [[TMP8]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 5, i32 10, i32 poison>
-; AVX_FMA4-NEXT:    [[VECINSERT8:%.*]] = insertelement <8 x double> [[VECINSERT71]], double [[ADD7]], i64 7
+; AVX_FMA4-NEXT:    [[VECINSERT5:%.*]] = insertelement <8 x double> [[TMP6]], double [[SUB4]], i64 4
+; AVX_FMA4-NEXT:    [[TMP11:%.*]] = shufflevector <2 x double> [[TMP8]], <2 x double> [[TMP9]], <8 x i32> <i32 0, i32 3, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; AVX_FMA4-NEXT:    [[VECINSERT8:%.*]] = shufflevector <8 x double> [[VECINSERT5]], <8 x double> [[TMP11]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 8, i32 9>
 ; AVX_FMA4-NEXT:    ret <8 x double> [[VECINSERT8]]
 ;
 ; AVX_FMA3-LABEL: @buildvector_mul_subadd_pd512_partial(

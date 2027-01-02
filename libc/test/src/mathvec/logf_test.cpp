@@ -12,15 +12,21 @@
 //===----------------------------------------------------------------------===//
 
 #include "hdr/math_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "src/__support/CPP/simd.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/macros/optimization.h"
 #include "src/math/logf.h"
 #include "src/mathvec/logf.h"
 #include "test/UnitTest/SIMDMatcher.h"
 #include "test/UnitTest/Test.h"
 #include "test/src/mathvec/UnitTestWrappers.h"
 
-#include "hdr/stdint_proxy.h"
+#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+#define MATHVEC_TOL 1
+#else
+#define MATHVEC_TOL 0
+#endif
 
 using LlvmLibcVecLogfTest = LIBC_NAMESPACE::testing::FPTest<float>;
 
@@ -41,6 +47,30 @@ TEST_F(LlvmLibcVecLogfTest, SpecialNumbers) {
   EXPECT_SIMD_EQ(splat(neg_inf), wrap_vector<LogfOp>(0.0f));
 
   EXPECT_SIMD_EQ(splat(0.0f), wrap_vector<LogfOp>(1.0f));
+}
+
+TEST_F(LlvmLibcVecLogfTest, MixedSpecialLanes) {
+  float neighbor = FPBits(0x3f800001U).get_val();
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(1.0f, neighbor),
+                 wrap_vector<LogfOp>(1.0f, neighbor));
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(inf, neighbor),
+                 wrap_vector<LogfOp>(inf, neighbor));
+  float tiny = FPBits(1U).get_val();
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(inf, -tiny), wrap_vector<LogfOp>(inf, -tiny));
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(-0.0f, aNaN),
+                 wrap_vector<LogfOp>(-0.0f, aNaN));
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(tiny, 1.0f), wrap_vector<LogfOp>(tiny, 1.0f));
+}
+
+TEST_F(LlvmLibcVecLogfTest, NaNResultBits) {
+  const uint32_t inputs[] = {0x7f800001U, 0xff800001U, 0x7fc12345U,
+                             0xffc12345U};
+  for (uint32_t bits : inputs) {
+    float x = FPBits(bits).get_val();
+    auto expected = FPBits(LIBC_NAMESPACE::logf(x)).uintval();
+    EXPECT_EQ(FPBits(wrap_vector<LogfOp>(inf, x)[0]).uintval(), expected);
+    EXPECT_EQ(FPBits(wrap_vector<LogfOp>(1.0f, x)[0]).uintval(), expected);
+  }
 }
 
 TEST_F(LlvmLibcVecLogfTest, TrickyInputs) {
@@ -85,8 +115,11 @@ TEST_F(LlvmLibcVecLogfTest, TrickyInputs) {
 
   for (int i = 0; i < N; ++i) {
     float x = FPBits(INPUTS[i]).get_val();
-    EXPECT_SIMD_EQ(wrap_ref<LogfOp>(x, -x), wrap_vector<LogfOp>(x, -x));
+    EXPECT_SIMD_EQ(wrap_ref<LogfOp>(x, -x), wrap_vector<LogfOp>(x, -x),
+                   MATHVEC_TOL);
   }
 }
 
-TEST_F(LlvmLibcVecLogfTest, InFloatRange) { TEST_MATHVEC_FLOAT_RANGE(LogfOp); }
+TEST_F(LlvmLibcVecLogfTest, InFloatRange) {
+  TEST_MATHVEC_FLOAT_RANGE_TOL(LogfOp, MATHVEC_TOL);
+}

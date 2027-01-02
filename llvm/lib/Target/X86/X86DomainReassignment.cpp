@@ -20,6 +20,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -234,7 +235,7 @@ public:
       RegDomain OpDomain = getDomain(MRI->getRegClass(MO.getReg()),
                                      MRI->getTargetRegisterInfo());
       // Converting a cross domain COPY to a same domain COPY should eliminate
-      // an insturction
+      // an instruction.
       if (OpDomain == DstDomain)
         return -1;
     }
@@ -405,6 +406,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   StringRef getPassName() const override {
@@ -772,7 +777,6 @@ bool X86DomainReassignmentImpl::runOnMachineFunction(MachineFunction &MF) {
     return false;
 
   MRI = &MF.getRegInfo();
-  assert(MRI->isSSA() && "Expected MIR to be in SSA form");
 
   TII = STI->getInstrInfo();
   initConverters();
@@ -845,6 +849,7 @@ FunctionPass *llvm::createX86DomainReassignmentLegacyPass() {
 PreservedAnalyses
 X86DomainReassignmentPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86DomainReassignmentImpl Impl;
   bool Changed = Impl.runOnMachineFunction(MF);
   if (!Changed)

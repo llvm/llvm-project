@@ -17,10 +17,12 @@
 namespace mlir {
 class Pass;
 class RewritePatternSet;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTARMSMETOLLVM
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Create a pass to convert from the ArmSME dialect to LLVM intrinsics.
 std::unique_ptr<Pass>
 createConvertArmSMEToLLVMPass(bool dumpTileLiveRanges = false);
@@ -32,7 +34,6 @@ void configureArmSMEToLLVMConversionLegality(ConversionTarget &target);
 /// to LLVM intrinsics.
 void populateArmSMEToLLVMConversionPatterns(LLVMTypeConverter &converter,
                                             RewritePatternSet &patterns);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_ARMSMETOLLVM_ARMSMETOLLVM_H_

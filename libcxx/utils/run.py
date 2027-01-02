@@ -50,7 +50,7 @@ def main():
 
     # Set environment variables where we prepend the given value to the
     # existing environment variable.
-    for (k, v) in map(lambda s: s.split("=", 1), args.prepend_env):
+    for k, v in map(lambda s: s.split("=", 1), args.prepend_env):
         if k in os.environ:
             v = v + os.pathsep + os.environ[k]
         env[k] = v
@@ -58,11 +58,11 @@ def main():
     if platform.system() == "Windows":
         # Pass some extra variables through on Windows:
         # COMSPEC is needed for running subprocesses via std::system().
-        if "COMSPEC" in os.environ:
-            env["COMSPEC"] = os.environ.get("COMSPEC")
         # TEMP is needed for placing temp files in a sensible directory.
-        if "TEMP" in os.environ:
-            env["TEMP"] = os.environ.get("TEMP")
+        # SYSTEMROOT is needed for Python (LLDB can execute Python).
+        for var in ["COMSPEC", "TEMP", "SYSTEMROOT"]:
+            if var in os.environ:
+                env[var] = os.environ.get(var)
 
     # Run the command line with the given environment in the execution directory.
     return subprocess.call(commandLine, cwd=args.execdir, env=env, shell=False)

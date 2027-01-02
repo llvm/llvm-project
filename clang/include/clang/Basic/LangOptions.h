@@ -320,6 +320,13 @@ public:
     BKey
   };
 
+  enum class SignReturnAddressHardeningKind {
+    /// Regular return address signing.
+    None,
+    /// Hardened return address signing with load from the return address.
+    LoadReturnAddress
+  };
+
   enum class ThreadModelKind {
     /// POSIX Threads.
     POSIX,
@@ -507,6 +514,10 @@ public:
   /// Paths to special case list files specifying which entities
   /// (files, functions) should or should not be instrumented.
   std::vector<std::string> ProfileListFiles;
+
+  /// Names of BPF enums whose enumerators are not relocated, from
+  /// -fbpf-no-enum-reloc=.
+  std::vector<std::string> BPFNoEnumRelocs;
 
   clang::ObjCRuntime ObjCRuntime;
 
@@ -710,6 +721,16 @@ public:
     return ConvergentFunctions;
   }
 
+  /// Return true if using -fbounds-safety in full or attribute-only mode.
+  /// Attribute-only mode exists only downstream, where this predicate gates
+  /// behavior that diverges from upstream. It is kept here to minimize that
+  /// divergence. Use \c BoundsSafety directly for behavior that is
+  /// intentionally specific to -fbounds-safety rather than a temporary
+  /// divergence between upstream and downstream.
+  // TODO: Remove this once upstream and downstream no longer diverge and
+  // attribute-only mode is deprecated downstream.
+  bool hasBoundsSafetyAttributes() const { return BoundsSafety; }
+
   /// Return true if atomicrmw operations targeting allocations in private
   /// memory are undefined.
   bool threadPrivateMemoryAtomicsAreUndefined() const {
@@ -762,6 +783,12 @@ public:
   /// Check if leaf functions are also signed.
   bool isSignReturnAddressScopeAll() const {
     return getSignReturnAddressScope() == SignReturnAddressScopeKind::All;
+  }
+
+  /// Check if return address authentication hardening is enabled
+  bool hasSignReturnAddressHardening() const {
+    return getSignReturnAddressHardening() !=
+           SignReturnAddressHardeningKind::None;
   }
 
   bool isSYCL() const { return SYCLIsDevice || SYCLIsHost; }
@@ -948,6 +975,34 @@ public:
     }
     return EM;
   }
+
+  /// FPAccuracy holds the maximum error in ULPs set by
+  /// '#pragma clang fp accuracy', encoded as:
+  ///   0:     unspecified, use the language default
+  ///   1:     0 ULP, no additional error allowed
+  ///   2-63:  a small float. With K = Code - 2, the low 2 bits of K are the
+  ///          fraction of a significand 1.ff and the high 4 bits are the
+  ///          exponent, biased so that K = 0 is 0.5:
+  ///            ULPs = (4 + (K & 3)) * 2^((K >> 2) - 3)
+  /// This covers 0.5 to 20480 ULP with four values per power of 2, so
+  /// values such as 0.5, 1, 1.5, 2, 2.5 and 3 are exact.
+  static constexpr unsigned FPAccuracyUnspecified = 0;
+  static constexpr unsigned FPAccuracyZeroULP = 1;
+  static constexpr unsigned FPAccuracyMaxCode = (1u << FPAccuracyWidth) - 1;
+
+  /// Encode \p ULPs, rounding down to a representable value. Values below 0.5
+  /// encode as 0 ULP and values above 20480 as 20480.
+  static unsigned encodeFPAccuracy(float ULPs);
+
+  /// Decode \p Code, or return std::nullopt if unspecified.
+  static std::optional<float> decodeFPAccuracy(unsigned Code);
+
+  std::optional<float> getFPAccuracyULPs() const {
+    return decodeFPAccuracy(getFPAccuracy());
+  }
+
+  /// Print the ULPs encoded by \p Code, or 'default' if unspecified.
+  static void printFPAccuracy(raw_ostream &OS, unsigned Code);
 
   bool operator==(FPOptions other) const { return Value == other.Value; }
 
@@ -1170,11 +1225,7 @@ struct AtomicOptions {
     llvm_unreachable("Invalid AtomicOptionKind");
   }
 
-  LLVM_DUMP_METHOD void dump() const {
-    llvm::errs() << "\n remote_memory: " << remote_memory
-                 << "\n fine_grained_memory: " << fine_grained_memory
-                 << "\n ignore_denormal_mode: " << ignore_denormal_mode << "\n";
-  }
+  void dump() const;
 };
 
 /// Describes the kind of translation unit being processed.

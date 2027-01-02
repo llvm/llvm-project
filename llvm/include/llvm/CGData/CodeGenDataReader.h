@@ -42,7 +42,7 @@ public:
   virtual bool hasStableFunctionMap() const = 0;
   /// Return the outlined hash tree that is released from the reader.
   std::unique_ptr<OutlinedHashTree> releaseOutlinedHashTree() {
-    return std::move(HashTreeRecord.HashTree);
+    return HashTreeRecord.releaseTree();
   }
   std::unique_ptr<StableFunctionMap> releaseStableFunctionMap() {
     return std::move(FunctionMapRecord.FunctionMap);
@@ -50,14 +50,17 @@ public:
 
   /// Factory method to create an appropriately typed reader for the given
   /// codegen data file path and file system. \p LazyLoading defers
-  /// deserializing the stable function map of indexed codegen data.
+  /// deserializing the stable function map of indexed codegen data, and reads
+  /// its outlined hash tree in place.
   LLVM_ABI static Expected<std::unique_ptr<CodeGenDataReader>>
-  create(const Twine &Path, vfs::FileSystem &FS, bool LazyLoading = false);
+  create(const cl::LibraryOptionsContext &LibraryOptions, const Twine &Path,
+         vfs::FileSystem &FS, bool LazyLoading = false);
 
   /// Factory method to create an appropriately typed reader for the given
   /// memory buffer.
   LLVM_ABI static Expected<std::unique_ptr<CodeGenDataReader>>
-  create(std::unique_ptr<MemoryBuffer> Buffer, bool LazyLoading = false);
+  create(const cl::LibraryOptionsContext &LibraryOptions,
+         std::unique_ptr<MemoryBuffer> Buffer, bool LazyLoading = false);
 
   /// Extract the cgdata embedded in sections from the given object file and
   /// merge them into the GlobalOutlineRecord. This is a static helper that
@@ -101,6 +104,7 @@ protected:
 };
 
 class LLVM_ABI IndexedCodeGenDataReader : public CodeGenDataReader {
+  bool ReadStableFunctionMapNames;
   /// The codegen data file contents.
   std::unique_ptr<MemoryBuffer> DataBuffer;
   /// The header
@@ -108,9 +112,11 @@ class LLVM_ABI IndexedCodeGenDataReader : public CodeGenDataReader {
   bool LazyLoading;
 
 public:
-  IndexedCodeGenDataReader(std::unique_ptr<MemoryBuffer> DataBuffer,
+  IndexedCodeGenDataReader(bool ReadStableFunctionMapNames,
+                           std::unique_ptr<MemoryBuffer> DataBuffer,
                            bool LazyLoading = false)
-      : DataBuffer(std::move(DataBuffer)), LazyLoading(LazyLoading) {}
+      : ReadStableFunctionMapNames(ReadStableFunctionMapNames),
+        DataBuffer(std::move(DataBuffer)), LazyLoading(LazyLoading) {}
   IndexedCodeGenDataReader(const IndexedCodeGenDataReader &) = delete;
   IndexedCodeGenDataReader &
   operator=(const IndexedCodeGenDataReader &) = delete;

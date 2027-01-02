@@ -24,6 +24,9 @@ class ByteSizes:
     def __iter__(self):
         return iter(self._data)
 
+    def __add__(self, other):
+        return self._data + other._data
+
 
 # fmt: off
 Type = ByteSizes([
@@ -129,6 +132,7 @@ class Feature(enum.Flag):
     outline_atomics = enum.auto()  # -moutline-atomics
     rcpc3 = enum.auto()  # FEAT_LSE2 + FEAT_LRCPC3
     lse2_lse128 = enum.auto()  # FEAT_LSE2 + FEAT_LSE128
+    lscp = enum.auto()  # FEAT_LSE2 + FEAT_LSCP
 
     def test_scope():
         return "all"
@@ -143,6 +147,8 @@ class Feature(enum.Flag):
             return "+lse2,+rcpc3"
         if self == Feature.lse2_lse128:
             return "+lse2,+lse128"
+        if self == Feature.lscp:
+            return "+lse2,+lscp"
         return "+" + self.name
 
 
@@ -219,41 +225,29 @@ def all_atomicrmw(f, datatype, atomicrmw_ops, featname):
                 alignval = align(val, aligned)
                 for ordering in ATOMICRMW_ORDERS:
                     name = f"atomicrmw_{op}_{ty}_{aligned}_{ordering}"
-                    tests.append(
-                        textwrap.dedent(
-                            f"""
+                    tests.append(textwrap.dedent(f"""
                         define dso_local {ty} @{name}(ptr %ptr, {ty} %value){attrs} {{
                             %r = {instr} {op} ptr %ptr, {ty} %value {ordering}, align {alignval}
                             ret {ty} %r
                         }}
-                    """
-                        )
-                    )
+                    """))
                     if generate_unused_res_test(featname, ordering, op, alignval):
                         generate_unused = True
                         name = f"atomicrmw_{op}_{ty}_{aligned}_{ordering}_unused"
-                        tests.append(
-                            textwrap.dedent(
-                                f"""
+                        tests.append(textwrap.dedent(f"""
                            define dso_local void @{name}(ptr %ptr, {ty} %value){attrs} {{
                                %r = {instr} {op} ptr %ptr, {ty} %value {ordering}, align {alignval}
                                ret void
                            }}
-                        """
-                            )
-                        )
+                        """))
 
     if featname == "lsfe":
-        tests.append(
-            textwrap.dedent(
-                f"""
+        tests.append(textwrap.dedent(f"""
                 define dso_local fp128 @atomicrmw_fadd_fp128_aligned_monotonic(ptr %ptr, fp128 %value){attrs} {{
                     %r = {instr} fadd ptr %ptr, fp128 %value monotonic, align 16
                     ret fp128 %r
                 }}
-            """
-            )
-        )
+            """))
 
     if generate_unused:
         f.write(
@@ -266,9 +260,7 @@ def all_atomicrmw(f, datatype, atomicrmw_ops, featname):
         f.write(test)
 
     if featname == "lsfe":
-        f.write(
-            textwrap.dedent(
-                """
+        f.write(textwrap.dedent("""
                 define dso_local float @atomicrmw_fadd_float_aligned_seq_cst_trapping(ptr %ptr, float %value) {
                     %r = atomicrmw fadd ptr %ptr, float %value seq_cst, align 4
                     ret float %r
@@ -291,9 +283,7 @@ def all_atomicrmw(f, datatype, atomicrmw_ops, featname):
 
                 attributes #0 = { "no-trapping-math"="true" }
                 attributes #1 = { strictfp "no-trapping-math"="true" }
-                """
-            )
-        )
+                """))
 
 
 def emit_load_tests(f, datatypes, alignments, orderings):
@@ -307,41 +297,33 @@ def emit_load_tests(f, datatypes, alignments, orderings):
                     if const:
                         name += "_const"
                     arg = "ptr readonly %ptr" if const else "ptr %ptr"
-                    f.write(
-                        textwrap.dedent(
-                            f"""
+                    f.write(textwrap.dedent(f"""
                         define dso_local {ty} @{name}({arg}) {{
                             %r = {instr} {ty}, ptr %ptr {ordering}, align {alignval}
                             ret {ty} %r
                         }}
-                    """
-                        )
-                    )
+                    """))
 
 
 def all_load(f, feature):
-    emit_load_tests(f, Type, Aligned, ATOMIC_LOAD_ORDERS)
-    if feature in [Feature.lse2, Feature.rcpc3, Feature.lse2_lse128]:
+    emit_load_tests(f, Type + FPType, Aligned, ATOMIC_LOAD_ORDERS)
+    if feature in [Feature.lse2, Feature.rcpc3, Feature.lse2_lse128, Feature.lscp]:
         emit_load_tests(f, FP128LoadType, [Aligned.aligned], [AtomicOrder.seq_cst])
 
 
 def all_store(f):
     for aligned in Aligned:
-        for ty, val in Type:
+        for ty, val in Type + FPType:
             alignval = align(val, aligned)
             for ordering in ATOMIC_STORE_ORDERS:  # FIXME stores
                 name = f"store_atomic_{ty}_{aligned}_{ordering}"
                 instr = "store atomic"
-                f.write(
-                    textwrap.dedent(
-                        f"""
+                f.write(textwrap.dedent(f"""
                     define dso_local void @{name}({ty} %value, ptr %ptr) {{
                         {instr} {ty} %value, ptr %ptr {ordering}, align {alignval}
                         ret void
                     }}
-                """
-                    )
-                )
+                """))
 
 
 def all_cmpxchg(f):
@@ -356,32 +338,24 @@ def all_cmpxchg(f):
                         if weak:
                             name += "_weak"
                             instr += " weak"
-                        f.write(
-                            textwrap.dedent(
-                                f"""
+                        f.write(textwrap.dedent(f"""
                             define dso_local {ty} @{name}({ty} %expected, {ty} %new, ptr %ptr) {{
                                 %pair = {instr} ptr %ptr, {ty} %expected, {ty} %new {success_ordering} {failure_ordering}, align {alignval}
                                 %r = extractvalue {{ {ty}, i1 }} %pair, 0
                                 ret {ty} %r
                             }}
-                        """
-                            )
-                        )
+                        """))
 
 
 def all_fence(f):
     for ordering in FENCE_ORDERS:
         name = f"fence_{ordering}"
-        f.write(
-            textwrap.dedent(
-                f"""
+        f.write(textwrap.dedent(f"""
             define dso_local void @{name}() {{
                 fence {ordering}
                 ret void
             }}
-        """
-            )
-        )
+        """))
 
 
 def header(f, triple, features, filter_args: str):
@@ -458,14 +432,10 @@ if __name__ == "__main__":
     write_lit_tests(Feature, Type, ATOMICRMW_OPS)
     write_lit_tests(FPFeature, FPType, FP_ATOMICRMW_OPS)
 
-    print(
-        textwrap.dedent(
-            """
+    print(textwrap.dedent("""
         Testcases written. To update checks run:
             $ ./llvm/utils/update_llc_test_checks.py -u llvm/test/CodeGen/AArch64/Atomics/*.ll
 
         Or in parallel:
             $ parallel ./llvm/utils/update_llc_test_checks.py -u ::: llvm/test/CodeGen/AArch64/Atomics/*.ll
-    """
-        )
-    )
+    """))

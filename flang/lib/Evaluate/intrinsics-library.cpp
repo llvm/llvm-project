@@ -152,12 +152,14 @@ template <typename FuncType, typename TR, typename... TA, size_t... I>
 static Expr<SomeType> ApplyHostFunctionHelper(FuncType func,
     FoldingContext &context, std::vector<Expr<SomeType>> &&args,
     std::index_sequence<I...>) {
+  constexpr int kind{TR::kind};
   host::HostFloatingPointEnvironment hostFPE;
   hostFPE.SetUpHostFloatingPointEnvironment(context);
   host::HostType<TR> hostResult{};
   Scalar<TR> result{};
   std::tuple<Scalar<TA>...> scalarArgs{
-      GetScalarConstantValue<TA>(args[I]).value()...};
+      GetScalarConstantValue<typename TA::FortranType>(TA::kind, args[I])
+          .value()...};
   if (context.targetCharacteristics().areSubnormalsFlushedToZero() &&
       !hostFPE.hasSubnormalFlushingHardwareControl()) {
     hostResult = func(host::CastFortranToHost<TA>(
@@ -171,7 +173,8 @@ static Expr<SomeType> ApplyHostFunctionHelper(FuncType func,
     CheckFloatingPointIssues<TR>(hostFPE, result);
   }
   hostFPE.CheckAndRestoreFloatingPointEnvironment(context);
-  return AsGenericExpr(Constant<TR>(std::move(result)));
+  return AsGenericExpr(
+      Constant<typename TR::FortranType>(kind, std::move(result)));
 }
 template <typename HostTR, typename... HostTA>
 Expr<SomeType> ApplyHostFunction(FuncPointer<HostTR, HostTA...> func,
@@ -217,6 +220,23 @@ template <typename HostT, LibraryVersion> struct HostRuntimeLibrary {
 
 using HostRuntimeMap = common::StaticMultimapView<HostRuntimeFunction>;
 
+struct ErfcScaledLongDoubleOps {
+  static long double exp(long double x) { return std::exp(x); }
+  static long double erfc(long double x) { return std::erfc(x); }
+  static long double fma(long double x, long double y, long double z) {
+    return std::fma(x, y, z);
+  }
+};
+
+template <typename T> static T ErfcScaledLibm(T x) {
+  if constexpr (std::is_same_v<T, long double> &&
+      common::numeric_limits<long double>::digits == 113) {
+    return common::ErfcScaledQuad<T, ErfcScaledLongDoubleOps>(x);
+  } else {
+    return common::ErfcScaled(x);
+  }
+}
+
 // Map numerical intrinsic to  <cmath>/<complex> functions
 // (Note: ABS() is folded in fold-real.cpp.)
 template <typename HostT>
@@ -235,7 +255,7 @@ struct HostRuntimeLibrary<HostT, LibraryVersion::Libm> {
       FolderFactory<F, F{std::cosh}>::Create("cosh"),
       FolderFactory<F, F{std::erf}>::Create("erf"),
       FolderFactory<F, F{std::erfc}>::Create("erfc"),
-      FolderFactory<F, F{common::ErfcScaled}>::Create("erfc_scaled"),
+      FolderFactory<F, &ErfcScaledLibm<HostT>>::Create("erfc_scaled"),
       FolderFactory<F, F{std::exp}>::Create("exp"),
       FolderFactory<F, F{std::tgamma}>::Create("gamma"),
       FolderFactory<F, F{std::log}>::Create("log"),
@@ -516,6 +536,14 @@ template <> struct HostRuntimeLibrary<double, LibraryVersion::LibmExtensions> {
 #endif // _WIN32
 
 #if HAS_QUADMATHLIB
+struct ErfcScaledQuadmathOps {
+  static __float128 exp(__float128 x) { return ::expq(x); }
+  static __float128 erfc(__float128 x) { return ::erfcq(x); }
+  static __float128 fma(__float128 x, __float128 y, __float128 z) {
+    return ::fmaq(x, y, z);
+  }
+};
+
 template <> struct HostRuntimeLibrary<__float128, LibraryVersion::Libm> {
   using F = FuncPointer<__float128, __float128>;
   using F2 = FuncPointer<__float128, __float128, __float128>;
@@ -538,6 +566,9 @@ template <> struct HostRuntimeLibrary<__float128, LibraryVersion::Libm> {
       FolderFactory<F, F{::coshq}>::Create("cosh"),
       FolderFactory<F, F{::erfq}>::Create("erf"),
       FolderFactory<F, F{::erfcq}>::Create("erfc"),
+      FolderFactory<F,
+          &common::ErfcScaledQuad<__float128,
+              ErfcScaledQuadmathOps>>::Create("erfc_scaled"),
       FolderFactory<F, F{::expq}>::Create("exp"),
       FolderFactory<F, F{::tgammaq}>::Create("gamma"),
       FolderFactory<F, F{::logq}>::Create("log"),
@@ -823,9 +854,12 @@ static const Expr<SomeType> &GetArg(
 
 template <typename T>
 static bool IsInRange(const Expr<T> &expr, int lb, int ub) {
-  if (auto scalar{GetScalarConstantValue<T>(expr)}) {
-    auto lbValue{Scalar<T>::FromInteger(value::Integer<8>{lb}).value};
-    auto ubValue{Scalar<T>::FromInteger(value::Integer<8>{ub}).value};
+  const int kind{expr.kind()};
+  if (auto scalar{GetScalarConstantValue<T>(kind, expr)}) {
+    auto lbValue{
+        Scalar<T>::FromInteger(kind, value::IntegerValue{1, lb}).value};
+    auto ubValue{
+        Scalar<T>::FromInteger(kind, value::IntegerValue{1, ub}).value};
     return Satisfies(RelationalOperator::LE, lbValue.Compare(*scalar)) &&
         Satisfies(RelationalOperator::LE, scalar->Compare(ubValue));
   }
@@ -837,11 +871,9 @@ static bool IsInRange(const Expr<T> &expr, int lb, int ub) {
 template <int lb, int ub>
 static bool VerifyInRangeIfReal(
     const std::vector<Expr<SomeType>> &args, FoldingContext &context) {
-  if (const auto *someReal{
-          std::get_if<Expr<SomeReal>>(&GetArg(firstArg, args).u)}) {
-    bool isInRange{
-        std::visit([&](const auto &x) -> bool { return IsInRange(x, lb, ub); },
-            someReal->u)};
+  if (const auto *someReal{std::get_if<Expr<Type<TypeCategory::Real>>>(
+          &GetArg(firstArg, args).u)}) {
+    bool isInRange{IsInRange(*someReal, lb, ub)};
     if (!isInRange) {
       context.messages().Say(
           "argument is out of range [%d., %d.]"_warn_en_US, lb, ub);
@@ -854,16 +886,13 @@ static bool VerifyInRangeIfReal(
 template <int argPosition, const char *argName>
 static bool VerifyStrictlyPositiveIfReal(
     const std::vector<Expr<SomeType>> &args, FoldingContext &context) {
-  if (const auto *someReal =
-          std::get_if<Expr<SomeReal>>(&GetArg(argPosition, args).u)) {
-    const bool isStrictlyPositive{std::visit(
-        [&](const auto &x) -> bool {
-          using T = typename std::decay_t<decltype(x)>::Result;
-          auto scalar{GetScalarConstantValue<T>(x)};
-          return Satisfies(
-              RelationalOperator::LT, Scalar<T>{}.Compare(*scalar));
-        },
-        someReal->u)};
+  if (const auto *someReal = std::get_if<Expr<Type<TypeCategory::Real>>>(
+          &GetArg(argPosition, args).u)) {
+    using T = Type<TypeCategory::Real>;
+    const int kind{someReal->kind()};
+    auto scalar{GetScalarConstantValue<T>(kind, *someReal)};
+    const bool isStrictlyPositive{Satisfies(
+        RelationalOperator::LT, Scalar<T>::Zero(kind).Compare(*scalar))};
     if (!isStrictlyPositive) {
       context.messages().Say(
           "argument '%s' must be strictly positive"_warn_en_US, argName);
@@ -877,15 +906,10 @@ static bool VerifyStrictlyPositiveIfReal(
 template <int argPosition, const char *argName>
 static bool VerifyNotZeroIfReal(
     const std::vector<Expr<SomeType>> &args, FoldingContext &context) {
-  if (const auto *someReal =
-          std::get_if<Expr<SomeReal>>(&GetArg(argPosition, args).u)) {
-    const bool isNotZero{std::visit(
-        [&](const auto &x) -> bool {
-          using T = typename std::decay_t<decltype(x)>::Result;
-          auto scalar{GetScalarConstantValue<T>(x)};
-          return !scalar || !scalar->IsZero();
-        },
-        someReal->u)};
+  if (const auto *someReal = std::get_if<Expr<Type<TypeCategory::Real>>>(
+          &GetArg(argPosition, args).u)) {
+    auto scalar{GetScalarConstantValue<Type<TypeCategory::Real>>(*someReal)};
+    const bool isNotZero{!scalar || !scalar->IsZero()};
     if (!isNotZero) {
       context.messages().Say(
           "argument '%s' must be different from zero"_warn_en_US, argName);
@@ -898,15 +922,11 @@ static bool VerifyNotZeroIfReal(
 /// Verify that the argument in an intrinsic call is not zero if is complex.
 static bool VerifyNotZeroIfComplex(
     const std::vector<Expr<SomeType>> &args, FoldingContext &context) {
-  if (const auto *someComplex =
-          std::get_if<Expr<SomeComplex>>(&GetArg(firstArg, args).u)) {
-    const bool isNotZero{std::visit(
-        [&](const auto &z) -> bool {
-          using T = typename std::decay_t<decltype(z)>::Result;
-          auto scalar{GetScalarConstantValue<T>(z)};
-          return !scalar || !scalar->IsZero();
-        },
-        someComplex->u)};
+  if (const auto *someComplex = std::get_if<Expr<Type<TypeCategory::Complex>>>(
+          &GetArg(firstArg, args).u)) {
+    auto scalar{
+        GetScalarConstantValue<Type<TypeCategory::Complex>>(*someComplex)};
+    const bool isNotZero{!scalar || !scalar->IsZero()};
     if (!isNotZero) {
       context.messages().Say(
           "complex argument must be different from zero"_warn_en_US);
@@ -920,20 +940,13 @@ static bool VerifyNotZeroIfComplex(
 // integer.
 static bool VerifyGammaLikeArgument(
     const std::vector<Expr<SomeType>> &args, FoldingContext &context) {
-  if (const auto *someReal =
-          std::get_if<Expr<SomeReal>>(&GetArg(firstArg, args).u)) {
-    const bool isValid{std::visit(
-        [&](const auto &x) -> bool {
-          using T = typename std::decay_t<decltype(x)>::Result;
-          auto scalar{GetScalarConstantValue<T>(x)};
-          if (scalar) {
-            return !scalar->IsZero() &&
-                !(scalar->IsNegative() &&
-                    scalar->ToWholeNumber().value == scalar);
-          }
-          return true;
-        },
-        someReal->u)};
+  if (const auto *someReal = std::get_if<Expr<Type<TypeCategory::Real>>>(
+          &GetArg(firstArg, args).u)) {
+    auto scalar{GetScalarConstantValue<Type<TypeCategory::Real>>(*someReal)};
+    const bool isValid{!scalar ||
+        (!scalar->IsZero() &&
+            !(scalar->IsNegative() &&
+                scalar->ToWholeNumber().value == scalar))};
     if (!isValid) {
       context.messages().Say(
           "argument must not be a negative integer or zero"_warn_en_US);
@@ -946,19 +959,12 @@ static bool VerifyGammaLikeArgument(
 // Verify that two real arguments are not both zero.
 static bool VerifyAtan2LikeArguments(
     const std::vector<Expr<SomeType>> &args, FoldingContext &context) {
-  if (const auto *someReal =
-          std::get_if<Expr<SomeReal>>(&GetArg(firstArg, args).u)) {
-    const bool isValid{std::visit(
-        [&](const auto &typedExpr) -> bool {
-          using T = typename std::decay_t<decltype(typedExpr)>::Result;
-          auto x{GetScalarConstantValue<T>(typedExpr)};
-          auto y{GetScalarConstantValue<T>(GetArg(lastArg, args))};
-          if (x && y) {
-            return !(x->IsZero() && y->IsZero());
-          }
-          return true;
-        },
-        someReal->u)};
+  if (const auto *someReal = std::get_if<Expr<Type<TypeCategory::Real>>>(
+          &GetArg(firstArg, args).u)) {
+    auto x{GetScalarConstantValue<Type<TypeCategory::Real>>(*someReal)};
+    auto y{GetScalarConstantValue<Type<TypeCategory::Real>>(
+        someReal->kind(), GetArg(lastArg, args))};
+    const bool isValid{!(x && y) || !(x->IsZero() && y->IsZero())};
     if (!isValid) {
       context.messages().Say(
           "'x' and 'y' arguments must not be both zero"_warn_en_US);
@@ -971,7 +977,7 @@ static bool VerifyAtan2LikeArguments(
 template <ArgumentVerifierFunc... F>
 static bool CombineVerifiers(
     const std::vector<Expr<SomeType>> &args, FoldingContext &context) {
-  return (... && F(args, context));
+  return (... && (*F)(args, context));
 }
 
 /// Define argument names to be used error messages when the intrinsic have

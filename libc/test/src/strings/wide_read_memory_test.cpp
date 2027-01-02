@@ -39,7 +39,36 @@ using TwoKilobyteBuffer = cpp::array<char, 2048>;
 // extra testing is fine.
 static constexpr unsigned long kLargestTestVectorSize = 512;
 
+// All implementations, since the configured one is usually not vectorized.
+// Other architectures should be added to this list when they get a
+// target-specific string_length or find_first_character implementation.
+static constexpr size_t (*STRING_LENGTH_IMPLS[])(const char *) = {
+    internal::element::string_length,
+    internal::word::string_length,
+#if LIBC_HAS_VECTOR_TYPE
+    clang_vector::string_length,
+#endif // LIBC_HAS_VECTOR_TYPE
+#if defined(LIBC_TARGET_ARCH_IS_X86) ||                                        \
+    (defined(LIBC_TARGET_ARCH_IS_AARCH64) &&                                   \
+     (defined(LIBC_TARGET_CPU_HAS_SVE) || defined(__ARM_NEON)))
+    internal::arch_vector::string_length,
+#endif
+};
+
+static constexpr const void *(*kFindFirstCharImpls[])(const unsigned char *,
+                                                      unsigned char, size_t) = {
+    internal::element::find_first_character,
+    internal::word::find_first_character,
+#if LIBC_HAS_VECTOR_TYPE
+    clang_vector::find_first_character,
+#endif // LIBC_HAS_VECTOR_TYPE
+#ifdef LIBC_TARGET_ARCH_IS_X86
+    internal::arch_vector::find_first_character,
+#endif // LIBC_TARGET_ARCH_IS_X86
+};
+
 class LlvmLibcWideAccessMemoryTest : public testing::Test {
+protected:
   char *page0_;
   char *page1_;
   char *page2_;
@@ -95,8 +124,50 @@ TEST_F(LlvmLibcWideAccessMemoryTest, StringLength) {
   buf[buf.size() - 1] = '\0';
   this->TestMemoryAccess(buf, [buf](const char *test_data) {
     // -1 for the null character.
-    ASSERT_EQ(internal::string_length(test_data), size_t(buf.size() - 1));
+    for (auto string_length : STRING_LENGTH_IMPLS)
+      ASSERT_EQ(string_length(test_data), size_t(buf.size() - 1));
   });
+}
+
+static LIBC_NOINLINE size_t call_string_length(size_t (*fn)(const char *),
+                                               const char *src) {
+  return fn(src);
+}
+
+template <size_t N> static void check_string_length_stack_buffer() {
+  char buf[N];
+  inline_memset(buf, 'a', N - 1);
+  buf[N - 1] = '\0';
+  for (size_t offset = 0; offset < N && offset < 4; ++offset) {
+    for (auto string_length : STRING_LENGTH_IMPLS)
+      ASSERT_EQ(call_string_length(string_length, buf + offset),
+                N - 1 - offset);
+  }
+}
+
+TEST_F(LlvmLibcWideAccessMemoryTest, StringLengthStackBuffers) {
+  check_string_length_stack_buffer<1>();
+  check_string_length_stack_buffer<2>();
+  check_string_length_stack_buffer<3>();
+  check_string_length_stack_buffer<4>();
+  check_string_length_stack_buffer<5>();
+  check_string_length_stack_buffer<6>();
+  check_string_length_stack_buffer<7>();
+  check_string_length_stack_buffer<8>();
+  check_string_length_stack_buffer<9>();
+  check_string_length_stack_buffer<13>();
+  check_string_length_stack_buffer<15>();
+  check_string_length_stack_buffer<17>();
+  check_string_length_stack_buffer<31>();
+  check_string_length_stack_buffer<33>();
+}
+
+TEST_F(LlvmLibcWideAccessMemoryTest, FindFirstCharZeroLength) {
+  // A zero-length search must not read the start of an inaccessible page.
+  for (auto find_first_character : kFindFirstCharImpls)
+    ASSERT_EQ(reinterpret_cast<const void *>(find_first_character(
+                  reinterpret_cast<const unsigned char *>(page2_), 'a', 0)),
+              nullptr);
 }
 
 TEST_F(LlvmLibcWideAccessMemoryTest, FindFirstChar) {
@@ -118,6 +189,41 @@ TEST_F(LlvmLibcWideAccessMemoryTest, FindFirstChar) {
             size_t(buf.size()))),
         nullptr);
   });
+}
+
+TEST_F(LlvmLibcWideAccessMemoryTest, FindFirstCharAfterRange) {
+  // 1.5 k long vector of a's.
+  TwoKilobyteBuffer buf;
+  inline_memset(buf.data(), 'a', buf.size());
+  buf[buf.size() - 1] = 'b';
+  this->TestMemoryAccess(buf, [buf](const char *test_data) {
+    const unsigned char *b =
+        reinterpret_cast<const unsigned char *>(test_data) + buf.size() - 1;
+    for (auto find_first_character : kFindFirstCharImpls) {
+      // The 'b' right after the searched range must not be found.
+      for (size_t n = 0; n < 128; ++n)
+        ASSERT_EQ(
+            reinterpret_cast<const void *>(find_first_character(b - n, 'b', n)),
+            nullptr);
+      ASSERT_EQ(reinterpret_cast<const void *>(find_first_character(
+                    b - (buf.size() - 1), 'b', buf.size() - 1)),
+                nullptr);
+    }
+  });
+}
+
+TEST_F(LlvmLibcWideAccessMemoryTest, FindFirstCharStopsBeforePageBoundary) {
+  inline_memset(page1_, 'a', page_size);
+  auto *end = reinterpret_cast<unsigned char *>(page2_);
+  end[-1] = 'b';
+  const void *expected = end - 1;
+  for (size_t dist = 1; dist <= kLargestTestVectorSize; ++dist) {
+    unsigned char *s = end - dist;
+    for (auto find_first_character : kFindFirstCharImpls) {
+      ASSERT_EQ(find_first_character(s, 'b', dist + 1), expected);
+      ASSERT_EQ(find_first_character(s, 'b', page_size), expected);
+    }
+  }
 }
 
 } // namespace LIBC_NAMESPACE_DECL

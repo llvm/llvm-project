@@ -834,6 +834,16 @@ void BT::visitPHI(const MachineInstr &PI) {
   }
 }
 
+// Set the cell of RD to "ref" (aka "bottom"), for a def whose value isn't
+// known: each bit is only known to be itself. Return true if the cell changed.
+bool BT::putRefCell(RegisterRef RD) {
+  RegisterCell RefC = RegisterCell::self(RD.Reg, ME.getRegBitWidth(RD));
+  if (RefC == ME.getCell(RD, Map))
+    return false;
+  ME.putCell(RD, RefC, Map);
+  return true;
+}
+
 void BT::visitNonBranch(const MachineInstr &MI) {
   if (Trace)
     dbgs() << "Visit MI(" << printMBBReference(*MI.getParent()) << "): " << MI;
@@ -873,13 +883,7 @@ void BT::visitNonBranch(const MachineInstr &MI) {
 
     bool Changed = false;
     if (!Eval || ResMap.count(RD.Reg) == 0) {
-      // Set to "ref" (aka "bottom").
-      uint16_t DefBW = ME.getRegBitWidth(RD);
-      RegisterCell RefC = RegisterCell::self(RD.Reg, DefBW);
-      if (RefC != ME.getCell(RD, Map)) {
-        ME.putCell(RD, RefC, Map);
-        Changed = true;
-      }
+      Changed = putRefCell(RD);
     } else {
       RegisterCell DefC = ME.getCell(RD, Map);
       RegisterCell ResC = ME.getCell(RD, ResMap);

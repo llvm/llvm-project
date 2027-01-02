@@ -1,0 +1,25 @@
+# REQUIRES: opt-binary
+# UNSUPPORTED: system-windows
+## Test that 'not' uses lit's internal shell emulation and 'not --crash' uses
+## the external 'not' binary found next to the tool executable.
+
+# RUN: cp -f %S/Inputs/not.ll %t.ll && %update_llubi_test_checks %t.ll
+# RUN: diff -u %t.ll %S/Inputs/not.ll.expected
+
+## Plain 'not' must fail when the tool unexpectedly exits 0.
+# RUN: cp -f %S/Inputs/not-ok.ll %t.ok.ll
+# RUN: not %update_llubi_test_checks %t.ok.ll 2>&1 | FileCheck %s --check-prefix=ERR-OK
+# ERR-OK: RUN line failed with exit code 1
+
+## 'not --crash' locates the 'not' binary next to the tool even without PATH,
+## and succeeds when the tool crashes. Use opt with -passes=trigger-crash-module
+## via --llubi-binary to trigger a deterministic crash.
+# RUN: cp -f %S/Inputs/not-crash.ll %t.crash.ll
+# RUN: env PATH= %update_llubi_test_checks --llubi-binary=opt %t.crash.ll
+# RUN: FileCheck %s --check-prefix=CHECK-CRASH --input-file=%t.crash.ll
+# CHECK-CRASH: ; CHECK{{(-NEXT)?}}: error:
+
+## Plain 'not' (without --crash) must fail when the tool crashes.
+# RUN: cp -f %S/Inputs/not-crash-without-flag.ll %t.crash-no-flag.ll
+# RUN: not %update_llubi_test_checks --llubi-binary=opt %t.crash-no-flag.ll 2>&1 | FileCheck %s --check-prefix=ERR-CRASH
+# ERR-CRASH: RUN line failed with exit code 1

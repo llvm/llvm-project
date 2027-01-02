@@ -120,3 +120,38 @@ body:                                         ; preds = %entry
   %2 = insertelement <2 x half> %0, half 0x0000, i64 0
   ret <2 x half> %2
 }
+
+; Test that non-power-of-two vectors of half are handled without crashing.
+define <5 x half> @f5(<5 x half> %x) {
+; CHECK-LABEL: f5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lgh %r0, 166(%r15)
+; CHECK-NEXT:    # kill: def $f6h killed $f6h def $f6d
+; CHECK-NEXT:    # kill: def $f4h killed $f4h def $f4d
+; CHECK-NEXT:    # kill: def $f2h killed $f2h def $f2d
+; CHECK-NEXT:    # kill: def $f0h killed $f0h def $f0d
+; CHECK-NEXT:    sllg %r0, %r0, 48
+; CHECK-NEXT:    ldgr %f1, %r0
+; CHECK-NEXT:    lgdr %r0, %f6
+; CHECK-NEXT:    srlg %r0, %r0, 48
+; CHECK-NEXT:    lgdr %r1, %f4
+; CHECK-NEXT:    rosbg %r0, %r1, 32, 47, 32
+; CHECK-NEXT:    lgdr %r1, %f2
+; CHECK-NEXT:    srlg %r1, %r1, 48
+; CHECK-NEXT:    lgdr %r3, %f0
+; CHECK-NEXT:    rosbg %r1, %r3, 32, 47, 32
+; CHECK-NEXT:    lgdr %r3, %f1
+; CHECK-NEXT:    srlg %r3, %r3, 48
+; CHECK-NEXT:    sllg %r1, %r1, 32
+; CHECK-NEXT:    sth %r3, 8(%r2)
+; CHECK-NEXT:    lr %r1, %r0
+; CHECK-NEXT:    stg %r1, 0(%r2)
+; CHECK-NEXT:    br %r14
+;
+; VECTOR-LABEL: f5:
+; VECTOR:       # %bb.0:
+; VECTOR-NEXT:    br %r14
+  br label %b
+b:
+  ret <5 x half> %x
+}

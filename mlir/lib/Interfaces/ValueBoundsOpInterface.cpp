@@ -16,6 +16,7 @@
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugLog.h"
+#include "llvm/Support/MathExtras.h"
 
 #include <utility>
 
@@ -680,12 +681,16 @@ LogicalResult ValueBoundsConstraintSet::computeIndependentBound(
 FailureOr<int64_t> ValueBoundsConstraintSet::computeConstantBound(
     presburger::BoundType type, const Variable &var,
     const StopConditionFn &stopCondition, ValueBoundsOptions options) {
-  // Default stop condition if none was specified: Keep adding constraints until
-  // a bound could be computed.
+  // Computing a bound projects out the other variables. Check at exponentially
+  // spaced visits to avoid repeating this work for every value in a long slice.
   int64_t pos = 0;
-  auto defaultStopCondition = [&](Value v, std::optional<int64_t> dim,
+  uint64_t numVisited = 0;
+  bool foundBound = false;
+  auto defaultStopCondition = [&](Value, std::optional<int64_t>,
                                   ValueBoundsConstraintSet &cstr) {
-    return cstr.cstr.getConstantBound64(type, pos).has_value();
+    if (!foundBound && llvm::isPowerOf2_64(++numVisited))
+      foundBound = cstr.cstr.getConstantBound64(type, pos).has_value();
+    return foundBound;
   };
 
   ValueBoundsConstraintSet cstr(
@@ -984,6 +989,7 @@ FailureOr<bool> ValueBoundsConstraintSet::areEquivalentSlices(
   return true;
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void ValueBoundsConstraintSet::dump() const {
   llvm::errs() << "==========\nColumns:\n";
   llvm::errs() << "(column\tdim\tvalue)\n";
@@ -1012,6 +1018,7 @@ void ValueBoundsConstraintSet::dump() const {
   cstr.dump();
   llvm::errs() << "==========\n";
 }
+#endif
 
 ValueBoundsConstraintSet::BoundBuilder &
 ValueBoundsConstraintSet::BoundBuilder::operator[](int64_t dim) {

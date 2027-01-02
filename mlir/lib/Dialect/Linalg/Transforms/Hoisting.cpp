@@ -222,10 +222,7 @@ void mlir::linalg::hoistRedundantVectorTransfers(Operation *root,
                         << *transferRead.getOperation() << "\n");
       // When masked, the transfer_read is hoisted as its enclosing
       // `vector.mask` op, so that op is what must sit directly under the loop.
-      Operation *readOrMaskedRead = transferRead;
-      if (auto mask = dyn_cast<vector::MaskOp>(transferRead->getParentOp()))
-        if (mask.getMaskableOp() == transferRead.getOperation())
-          readOrMaskedRead = mask.getOperation();
+      Operation *readOrMaskedRead = vector::getMaskingOpOrSelf(transferRead);
       auto loop =
           dyn_cast<LoopLikeOpInterface>(readOrMaskedRead->getParentOp());
       LLVM_DEBUG(DBGS() << "Parent op: " << *readOrMaskedRead->getParentOp()
@@ -288,10 +285,7 @@ void mlir::linalg::hoistRedundantVectorTransfers(Operation *root,
       // The write is hoisted with its own `vector.mask` op, if any. A masked
       // read must pair with a masked write carrying the same mask (and an
       // unmasked read with an unmasked write).
-      Operation *writeOrMaskedWrite = transferWrite;
-      if (auto mask = dyn_cast<vector::MaskOp>(transferWrite->getParentOp()))
-        if (mask.getMaskableOp() == transferWrite.getOperation())
-          writeOrMaskedWrite = mask.getOperation();
+      Operation *writeOrMaskedWrite = vector::getMaskingOpOrSelf(transferWrite);
       auto writeMask = dyn_cast<vector::MaskOp>(writeOrMaskedWrite);
       if (!!readMask != !!writeMask)
         return WalkResult::advance();
@@ -302,8 +296,8 @@ void mlir::linalg::hoistRedundantVectorTransfers(Operation *root,
                         << "\n");
 
       // Approximate aliasing by checking that:
-      //   1. indices, vector type and permutation map are the same (i.e., the
-      //      transfer_read/transfer_write ops are matching),
+      //   1. indices, vector type, permutation map and mask are the same
+      //      (i.e., the transfer_read/transfer_write ops are matching),
       //   2. source operands for transfer.{read|write} do not originate from
       //      nor have users that are Ops implementing ViewLikeOpInterface.
       //   3. no other operations in the loop access the same memref except
@@ -312,6 +306,7 @@ void mlir::linalg::hoistRedundantVectorTransfers(Operation *root,
 
       // Check 1.
       if (transferRead.getIndices() != transferWrite.getIndices() ||
+          transferRead.getMask() != transferWrite.getMask() ||
           transferRead.getVectorType() != transferWrite.getVectorType() ||
           transferRead.getPermutationMap() != transferWrite.getPermutationMap())
         return WalkResult::advance();
@@ -439,10 +434,7 @@ void mlir::linalg::hoistRedundantVectorTransfers(Operation *root,
 
       // When masked, the transfer_write is sunk as its enclosing `vector.mask`
       // op, so that op is what must sit directly under the loop.
-      Operation *writeOrMaskedWrite = transferWrite;
-      if (auto mask = dyn_cast<vector::MaskOp>(transferWrite->getParentOp()))
-        if (mask.getMaskableOp() == transferWrite.getOperation())
-          writeOrMaskedWrite = mask.getOperation();
+      Operation *writeOrMaskedWrite = vector::getMaskingOpOrSelf(transferWrite);
       auto loop =
           dyn_cast<LoopLikeOpInterface>(writeOrMaskedWrite->getParentOp());
       if (!isa_and_nonnull<scf::ForOp, affine::AffineForOp>(loop) ||

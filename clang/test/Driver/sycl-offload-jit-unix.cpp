@@ -24,6 +24,10 @@
 // RUN:   | FileCheck -check-prefix=CHECK-LSYCL-FLAT %s
 // CHECK-LSYCL-FLAT: clang-linker-wrapper{{.*}} "{{.*}}bin{{[/\\]+}}..{{[/\\]+}}lib{{[/\\]+}}libLLVMSYCL.so"
 
+// FreeBSD links the SYCL RT the same way.
+// RUN: %t/bin/clang -### -no-canonical-prefixes --target=x86_64-unknown-freebsd -fsycl %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-LSYCL-FLAT %s
+
 // Check that -nolibsycl suppresses libLLVMSYCL.so from the linker invocation.
 // RUN: rm -rf %t && mkdir -p %t/bin %t/lib/x86_64-unknown-linux-gnu
 // RUN: touch %t/lib/x86_64-unknown-linux-gnu/libLLVMSYCL.so

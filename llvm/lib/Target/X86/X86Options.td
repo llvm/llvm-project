@@ -10,6 +10,14 @@ include "llvm/Option/LibraryOptions.td"
 
 def X86Options : OptionsStruct<prefix = "x86-">;
 
+// GISel/X86PostLegalizerCombiner.cpp
+defm : OptionalValueField<"x86postlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in X86PostLegalizerCombiner pass">;
+
+// GISel/X86PreLegalizerCombiner.cpp
+defm : OptionalValueField<"x86prelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in X86PreLegalizerCombiner pass">;
+
 // X86AvoidStoreForwardingBlocks.cpp
 defm : BoolField<"x86-disable-avoid-SFB", "false",
   "X86: Disable Store Forwarding Blocks fixup">;
@@ -29,6 +37,8 @@ defm : BoolField<"x86-cmov-converter-force-mem-operand", "true",
   "Convert cmovs to branches whenever they have memory operands">;
 defm : ValueField<"x86-cmov-converter-threshold", "unsigned", "4",
   "Minimum gain per loop (in cycles) threshold">;
+defm : BoolField<"x86-cmov-converter-ndd-load", "true",
+  "Fold loads into NDD cmovs so they can be converted to branches">;
 
 // X86DomainReassignment.cpp
 defm : BoolField<"disable-x86-domain-reassignment", "false",
@@ -37,6 +47,10 @@ defm : BoolField<"disable-x86-domain-reassignment", "false",
 // X86FixupBWInsts.cpp
 defm : BoolField<"fixup-byte-word-insts", "true",
   "Change byte and word instructions to larger sizes">;
+
+// X86FixupLEAs.cpp
+defm : ValueField<"x86-fixup-leas-search-distance-threshold", "unsigned", "5",
+  "Maximum instruction distance when searching for an ADD or SUB after a LEA">;
 
 // X86ISelDAGToDAG.cpp
 defm : BoolField<"x86-and-imm-shrink", "true",
@@ -59,8 +73,6 @@ defm : ValueField<"x86-br-merging-unlikely-bias", "int", "-1",
 defm : ValueField<"x86-experimental-pref-innermost-loop-alignment", "std::optional<int>", "std::nullopt",
   "Sets the preferable loop alignment for experiments (as log2 bytes) for innermost loops only. "
   "If specified, this option overrides alignment set by x86-experimental-pref-loop-alignment">;
-defm : BoolField<"mul-constant-optimization", "true",
-  "Replace 'mul x, Const' with more effective instructions like SHIFT, LEA, etc">;
 
 // X86IndirectBranchTracking.cpp
 defm : BoolField<"x86-indirect-branch-tracking", "false",

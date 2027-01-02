@@ -1,5 +1,7 @@
-// RUN: %clang_cc1 %s -fsyntax-only -fcxx-exceptions -verify -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default
-// RUN: %clang_cc1 %s -fsyntax-only -fcxx-exceptions -std=c++11 -verify -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default
+// RUN: %clang_cc1 %s -fsyntax-only -fcxx-exceptions -verify=expected,cfg -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default
+// RUN: %clang_cc1 %s -fsyntax-only -fcxx-exceptions -std=c++11 -verify=expected,cfg -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type %s -fcxx-exceptions -verify=expected,cir -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default -o /dev/null %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type %s -fcxx-exceptions -std=c++11 -verify=expected,cir -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default -o /dev/null %}
 
 // A destructor may be marked noreturn and should still influence the CFG.
 void pr6884_abort() __attribute__((noreturn));
@@ -134,16 +136,18 @@ void test_typedefs() {
 // PR9412 - Handle CFG traversal with null successors.
 enum PR9412_MatchType { PR9412_Exact };
 
+// TODO(cir): The analysis does not fold a switch on a constant condition yet,
+// so the function is not checked.
 template <PR9412_MatchType type> int PR9412_t() {
   switch (type) {
     case PR9412_Exact:
     default:
         break;
   }
-} // expected-warning {{non-void function does not return a value}}
+} // cfg-warning {{non-void function does not return a value}}
 
 void PR9412_f() {
-    PR9412_t<PR9412_Exact>(); // expected-note {{in instantiation of function template specialization 'PR9412_t<PR9412_Exact>' requested here}}
+    PR9412_t<PR9412_Exact>(); // cfg-note {{in instantiation of function template specialization 'PR9412_t<PR9412_Exact>' requested here}}
 }
 
 struct NoReturn {
@@ -252,10 +256,13 @@ int functionTryBlock1(int s) try {
 } catch (...) {
 } // expected-warning {{non-void function does not return a value in all control paths}}
 
+// TODO(cir): CIRGen drops the handlers of a try block that cannot throw, so the
+// return in the handler is not seen.
 int functionTryBlock2(int s) try {
 } catch (...) {
   return 0;
-} // expected-warning {{non-void function does not return a value in all control paths}}
+} // cfg-warning {{non-void function does not return a value in all control paths}} \
+  // cir-warning-re {{non-void function does not return a value{{$}}}}
 
 int functionTryBlock3(int s) try {
   return 0;

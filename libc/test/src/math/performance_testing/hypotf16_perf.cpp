@@ -8,7 +8,7 @@
 
 #include "PerfTest.h"
 
-#include "src/__support/FPUtil/Hypot.h"
+#include "src/__support/FPUtil/hypot.h"
 #include "src/math/hypotf16.h"
 
 int main() {

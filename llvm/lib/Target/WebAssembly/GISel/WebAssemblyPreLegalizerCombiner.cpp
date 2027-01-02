@@ -20,6 +20,7 @@
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutorImpl.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -103,6 +104,10 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 } // end anonymous namespace
 
@@ -129,13 +134,14 @@ static bool runCombinerOnMachineFunction(
   if (MF.getProperties().hasFailedISel())
     return false;
 
+  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   WebAssemblyPreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().webassemblyprelegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
   GISelCSEInfo *CSEInfo = GetCSEInfo();
 
-  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   const Function &F = MF.getFunction();
@@ -194,6 +200,7 @@ bool WebAssemblyPreLegalizerCombinerLegacy::runOnMachineFunction(
 PreservedAnalyses
 WebAssemblyPreLegalizerCombinerPass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = runCombinerOnMachineFunction(
       MF, [&]() { return MFAM.getResult<GISelCSEAnalysis>(MF).get(); },
       [&]() {
@@ -204,5 +211,7 @@ WebAssemblyPreLegalizerCombinerPass::run(MachineFunction &MF,
       [&]() { return &MFAM.getResult<MachineDominatorTreeAnalysis>(MF); });
   return Changed ? getMachineFunctionPassPreservedAnalyses()
                        .preserveSet<CFGAnalyses>()
+                       .preserve<GISelCSEAnalysis>()
+                       .preserve<GISelValueTrackingAnalysis>()
                  : PreservedAnalyses::all();
 }

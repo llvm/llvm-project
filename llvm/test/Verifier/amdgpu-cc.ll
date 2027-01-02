@@ -50,6 +50,42 @@ define amdgpu_cs void @varargs_amdgpu_cs(...) {
   ret void
 }
 
+; CHECK: Calling convention does not support varargs or perfect forwarding!
+; CHECK-NEXT: ptr @varargs_amdgpu_ls
+define amdgpu_ls void @varargs_amdgpu_ls(...) {
+  ret void
+}
+
+; CHECK: Calling convention does not allow sret
+; CHECK-NEXT: ptr @sret_cc_amdgpu_ls
+define amdgpu_ls void @sret_cc_amdgpu_ls(ptr addrspace(5) sret(i32) %ptr) {
+  ret void
+}
+
+; CHECK: Calling convention disallows byval
+; CHECK-NEXT: ptr @byval_cc_amdgpu_ls
+define amdgpu_ls void @byval_cc_amdgpu_ls(ptr addrspace(5) byval(i32) %ptr) {
+  ret void
+}
+
+; CHECK: Calling convention does not support varargs or perfect forwarding!
+; CHECK-NEXT: ptr @varargs_amdgpu_es
+define amdgpu_es void @varargs_amdgpu_es(...) {
+  ret void
+}
+
+; CHECK: Calling convention does not allow sret
+; CHECK-NEXT: ptr @sret_cc_amdgpu_es
+define amdgpu_es void @sret_cc_amdgpu_es(ptr addrspace(5) sret(i32) %ptr) {
+  ret void
+}
+
+; CHECK: Calling convention disallows byval
+; CHECK-NEXT: ptr @byval_cc_amdgpu_es
+define amdgpu_es void @byval_cc_amdgpu_es(ptr addrspace(5) byval(i32) %ptr) {
+  ret void
+}
+
 ; CHECK: Calling convention requires void return type
 ; CHECK-NEXT: ptr @nonvoid_cc_spir_kernel
 define spir_kernel i32 @nonvoid_cc_spir_kernel() {

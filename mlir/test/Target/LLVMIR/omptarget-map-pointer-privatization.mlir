@@ -25,15 +25,15 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK:  %[[MEMBER_PTR:.*]] = load ptr, ptr %[[ARG1]], align 8
 // CHECK:  %[[ATTACH_PTR:.*]] = load ptr, ptr %[[ARG1]], align 8
 // CHECK:  %[[PARENT_PTR:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[BASEPTRS0:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_baseptrs, i32 0, i32 0
+// CHECK:  %[[BASEPTRS0:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS0]], align 8
-// CHECK:  %[[OFFPTRS0:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+// CHECK:  %[[OFFPTRS0:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 0
 // CHECK:  store ptr %[[MEMBER_PTR]], ptr %[[OFFPTRS0]], align 8
-// CHECK:  %[[BASEPTRS1:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_baseptrs, i32 0, i32 1
+// CHECK:  %[[BASEPTRS1:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS1]], align 8
-// CHECK:  %[[OFFPTRS1:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_ptrs, i32 0, i32 1
+// CHECK:  %[[OFFPTRS1:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 8
 // CHECK:  store ptr %[[PARENT_PTR]], ptr %[[OFFPTRS1]], align 8
-// CHECK:  %[[BASEPTRS2:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_baseptrs, i32 0, i32 2
+// CHECK:  %[[BASEPTRS2:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 16
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS2]], align 8
-// CHECK:  %[[OFFPTRS2:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_ptrs, i32 0, i32 2
+// CHECK:  %[[OFFPTRS2:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 16
 // CHECK:  store ptr %[[ATTACH_PTR]], ptr %[[OFFPTRS2]], align 8

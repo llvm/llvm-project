@@ -99,7 +99,7 @@ let SchedModel = MipsI6400Model in {
 		   TAILCALLHBR6REG, PseudoReturn, PseudoReturn64, ERet, RetRA,
 		   BC2EQZ, BC2NEZ, TLT, TLTU, TNE, WAIT, DI, TRAP, EI,
 		   BEQ64, BGEZ64, BGEZC64, BGTZ64, BGTZ64, BLEZ64, BLTZ64,
-		   BLTZC64, BNE64, JALRHB64Pseudo)>;
+		   BLTZC64, BNE64, JALRHB64Pseudo, TRAP_TEQ)>;
 
   // Either ALU0 or ALU1 pipelines
   // =============================

@@ -16,30 +16,27 @@
 
 #include "GCNSubtarget.h"
 #include "llvm/CodeGen/CodeGenTargetMachineImpl.h"
-#include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/MC/MCStreamer.h"
+#include "llvm/Target/LastSubtargetCache.h"
 #include <optional>
 #include <utility>
 
 namespace llvm {
 
 //===----------------------------------------------------------------------===//
-// AMDGPU Target Machine (R600+)
+// AMDGPU Target Machine
 //===----------------------------------------------------------------------===//
 
 namespace AMDGPU {
-StringRef getSchedStrategy(const Function &F);
+StringRef getSchedStrategy(const AMDGPUOptions &CLOpts, const Function &F);
 }
 
 class AMDGPUTargetMachine : public CodeGenTargetMachineImpl {
 protected:
+  const AMDGPUOptions &CLOpts;
   std::unique_ptr<TargetLoweringObjectFile> TLOF;
 
-  StringRef getGPUName(const Function &F) const;
-  StringRef getFeatureString(const Function &F) const;
-
 public:
-  static bool EnableFunctionCalls;
   static bool EnableObjectLinking;
   static bool EnableLowerModuleLDS;
 
@@ -48,6 +45,8 @@ public:
                       std::optional<Reloc::Model> RM,
                       std::optional<CodeModel::Model> CM, CodeGenOptLevel OL);
   ~AMDGPUTargetMachine() override;
+
+  const AMDGPUOptions &getCLOpts() const { return CLOpts; }
 
   const TargetSubtargetInfo *
   getSubtargetImpl(const Function &) const override = 0;
@@ -84,6 +83,24 @@ class GCNTargetMachine final : public AMDGPUTargetMachine {
 private:
   mutable StringMap<std::unique_ptr<GCNSubtarget>> SubtargetMap;
 
+  /// The attributes that select a subtarget.
+  struct SubtargetAttrs {
+    Attribute GPU, FS;
+    bool BufRelaxed = false;
+    bool TBufRelaxed = false;
+    AMDGPU::TargetIDSetting Xnack = AMDGPU::TargetIDSetting::Any;
+    AMDGPU::TargetIDSetting SramEcc = AMDGPU::TargetIDSetting::Any;
+
+    bool operator==(const SubtargetAttrs &RHS) const {
+      return GPU == RHS.GPU && FS == RHS.FS && BufRelaxed == RHS.BufRelaxed &&
+             TBufRelaxed == RHS.TBufRelaxed && Xnack == RHS.Xnack &&
+             SramEcc == RHS.SramEcc;
+    }
+
+    bool operator!=(const SubtargetAttrs &RHS) const { return !(*this == RHS); }
+  };
+  mutable LastSubtargetCache<GCNSubtarget, SubtargetAttrs> LastSubtarget;
+
 public:
   GCNTargetMachine(const Target &T, const Triple &TT, StringRef CPU,
                    StringRef FS, const TargetOptions &Options,
@@ -107,10 +124,11 @@ public:
 
   void registerMachineRegisterInfoCallback(MachineFunction &MF) const override;
 
-  /// Get xnack/sramecc setting from module flag or cl::opt (for testing).
+  /// Get xnack/sramecc setting from module flag or command line option (for
+  /// testing).
   /// Returns Any if not specified.
-  static AMDGPU::TargetIDSetting
-  getTargetIDSettingFromModuleFlag(const Module &M, StringRef FlagName);
+  AMDGPU::TargetIDSetting
+  getTargetIDSettingFromModuleFlag(const Module &M, StringRef FlagName) const;
 
   MachineFunctionInfo *
   createMachineFunctionInfo(BumpPtrAllocator &Allocator, const Function &F,
@@ -127,41 +145,6 @@ public:
   createMachineScheduler(MachineSchedContext *C) const override;
   ScheduleDAGInstrs *
   createPostMachineScheduler(MachineSchedContext *C) const override;
-};
-
-//===----------------------------------------------------------------------===//
-// AMDGPU Pass Setup - For Legacy Pass Manager.
-//===----------------------------------------------------------------------===//
-
-class AMDGPUPassConfig : public TargetPassConfig {
-public:
-  AMDGPUPassConfig(TargetMachine &TM, PassManagerBase &PM);
-
-  AMDGPUTargetMachine &getAMDGPUTargetMachine() const {
-    return getTM<AMDGPUTargetMachine>();
-  }
-  void addEarlyCSEOrGVNPass();
-  void addStraightLineScalarOptimizationPasses();
-  void addIRPasses() override;
-  void addCodeGenPrepare() override;
-  bool addPreISel() override;
-  bool addInstSelector() override;
-  bool addGCPasses() override;
-
-  std::unique_ptr<CSEConfigBase> getCSEConfig() const override;
-
-  /// Check if a pass is enabled given \p Opt option. The option always
-  /// overrides defaults if explicitly used. Otherwise its default will
-  /// be used given that a pass shall work at an optimization \p Level
-  /// minimum.
-  bool isPassEnabled(const cl::opt<bool> &Opt,
-                     CodeGenOptLevel Level = CodeGenOptLevel::Default) const {
-    if (Opt.getNumOccurrences())
-      return Opt;
-    if (TM->getOptLevel() < Level)
-      return false;
-    return Opt;
-  }
 };
 
 } // end namespace llvm

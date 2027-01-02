@@ -11,7 +11,6 @@
 #include "CodeTemplate.h"
 #include "MCInstrDescView.h"
 #include "Target.h"
-#include <algorithm>
 #include <numeric>
 #include <vector>
 
@@ -134,7 +133,7 @@ static void appendCodeTemplates(const LLVMState &State,
           State.getTargetMachine().getTargetTriple());
       const llvm::MCRegisterClass &RegClass =
           State.getTargetMachine().getMCRegisterInfo().getRegClass(
-              DefOp.getExplicitOperandInfo().RegClass);
+              DefOp.getExplicitRegClassID());
 
       // Register classes of def operand and memory operand must be the same
       // to perform aliasing.

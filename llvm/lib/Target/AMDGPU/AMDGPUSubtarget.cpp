@@ -16,7 +16,6 @@
 #include "AMDGPUInstructionSelector.h"
 #include "AMDGPULegalizerInfo.h"
 #include "AMDGPURegisterBankInfo.h"
-#include "R600Subtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/CodeGen/MachineScheduler.h"
@@ -25,7 +24,11 @@
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/MDBuilder.h"
+#include "llvm/Option/LibraryOptions.h"
 #include <algorithm>
+
+#define OPTIONS_STRUCT_DEFS
+#include "AMDGPUOptions.inc"
 
 using namespace llvm;
 
@@ -179,6 +182,10 @@ std::pair<unsigned, unsigned> AMDGPUSubtarget::getFlatWorkGroupSizes(
   return Requested;
 }
 
+bool AMDGPUSubtarget::isSingleWavefrontWorkgroup(const Function &F) const {
+  return getFlatWorkGroupSizes(F).second <= getWavefrontSize();
+}
+
 std::pair<unsigned, unsigned> AMDGPUSubtarget::getEffectiveWavesPerEU(
     std::pair<unsigned, unsigned> RequestedWavesPerEU,
     std::pair<unsigned, unsigned> FlatWorkGroupSizes, unsigned LDSBytes) const {
@@ -234,7 +241,8 @@ AMDGPUSubtarget::getReqdWorkGroupSize(const Function &Kernel,
                                       unsigned Dim) const {
   auto *Node = Kernel.getMetadata("reqd_work_group_size");
   if (Node && Node->getNumOperands() == 3)
-    return mdconst::extract<ConstantInt>(Node->getOperand(Dim))->getZExtValue();
+    return static_cast<unsigned>(
+        mdconst::extract<ConstantInt>(Node->getOperand(Dim))->getZExtValue());
   return std::nullopt;
 }
 
@@ -243,16 +251,16 @@ bool AMDGPUSubtarget::hasWavefrontsEvenlySplittingXDim(
   auto *Node = F.getMetadata("reqd_work_group_size");
   if (!Node || Node->getNumOperands() != 3)
     return false;
-  unsigned XLen =
+  uint64_t XLen =
       mdconst::extract<ConstantInt>(Node->getOperand(0))->getZExtValue();
-  unsigned YLen =
+  uint64_t YLen =
       mdconst::extract<ConstantInt>(Node->getOperand(1))->getZExtValue();
-  unsigned ZLen =
+  uint64_t ZLen =
       mdconst::extract<ConstantInt>(Node->getOperand(2))->getZExtValue();
 
   bool Is1D = YLen <= 1 && ZLen <= 1;
   bool IsXLargeEnough =
-      isPowerOf2_32(XLen) && (!RequiresUniformYZ || XLen >= getWavefrontSize());
+      isPowerOf2_64(XLen) && (!RequiresUniformYZ || XLen >= getWavefrontSize());
   return Is1D || IsXLargeEnough;
 }
 
@@ -295,21 +303,18 @@ bool AMDGPUSubtarget::makeLIDRangeMetadata(Instruction *I) const {
       unsigned Dim = UINT_MAX;
       switch (F->getIntrinsicID()) {
       case Intrinsic::amdgcn_workitem_id_x:
-      case Intrinsic::r600_read_tidig_x:
         IdQuery = true;
         [[fallthrough]];
       case Intrinsic::r600_read_local_size_x:
         Dim = 0;
         break;
       case Intrinsic::amdgcn_workitem_id_y:
-      case Intrinsic::r600_read_tidig_y:
         IdQuery = true;
         [[fallthrough]];
       case Intrinsic::r600_read_local_size_y:
         Dim = 1;
         break;
       case Intrinsic::amdgcn_workitem_id_z:
-      case Intrinsic::r600_read_tidig_z:
         IdQuery = true;
         [[fallthrough]];
       case Intrinsic::r600_read_local_size_z:
@@ -364,8 +369,8 @@ unsigned AMDGPUSubtarget::getImplicitArgNumBytes(const Function &F) const {
   const Module *M = F.getParent();
   unsigned NBytes =
       AMDGPU::getAMDHSACodeObjectVersion(*M) >= AMDGPU::AMDHSA_COV5 ? 256 : 56;
-  return F.getFnAttributeAsParsedInteger("amdgpu-implicitarg-num-bytes",
-                                         NBytes);
+  return static_cast<unsigned>(
+      F.getFnAttributeAsParsedInteger("amdgpu-implicitarg-num-bytes", NBytes));
 }
 
 uint64_t AMDGPUSubtarget::getExplicitKernArgSize(const Function &F,
@@ -412,7 +417,7 @@ unsigned AMDGPUSubtarget::getKernArgSegmentSize(const Function &F,
   }
 
   // Being able to dereference past the end is useful for emitting scalar loads.
-  return alignTo(TotalSize, 4);
+  return static_cast<unsigned>(alignTo(TotalSize, 4));
 }
 
 AMDGPUDwarfFlavour AMDGPUSubtarget::getAMDGPUDwarfFlavour() const {
@@ -421,14 +426,9 @@ AMDGPUDwarfFlavour AMDGPUSubtarget::getAMDGPUDwarfFlavour() const {
 }
 
 const AMDGPUSubtarget &AMDGPUSubtarget::get(const MachineFunction &MF) {
-  if (MF.getTarget().getTargetTriple().isAMDGCN())
-    return static_cast<const AMDGPUSubtarget&>(MF.getSubtarget<GCNSubtarget>());
-  return static_cast<const AMDGPUSubtarget &>(MF.getSubtarget<R600Subtarget>());
+  return static_cast<const AMDGPUSubtarget &>(MF.getSubtarget<GCNSubtarget>());
 }
 
 const AMDGPUSubtarget &AMDGPUSubtarget::get(const TargetMachine &TM, const Function &F) {
-  if (TM.getTargetTriple().isAMDGCN())
-    return static_cast<const AMDGPUSubtarget&>(TM.getSubtarget<GCNSubtarget>(F));
-  return static_cast<const AMDGPUSubtarget &>(
-      TM.getSubtarget<R600Subtarget>(F));
+  return static_cast<const AMDGPUSubtarget &>(TM.getSubtarget<GCNSubtarget>(F));
 }

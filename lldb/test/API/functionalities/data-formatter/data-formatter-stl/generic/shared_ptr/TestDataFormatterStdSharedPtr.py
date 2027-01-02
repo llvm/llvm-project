@@ -9,12 +9,11 @@ from lldbsuite.test import lldbutil
 
 
 class TestCase(TestBase):
-    TEST_WITH_PDB_DEBUG_INFO = True
     SHARED_BUILD_TESTCASE = False
 
     def do_test(self):
         """Test `frame variable` output for `std::shared_ptr` types."""
-        (_, process, _, bkpt) = lldbutil.run_to_source_breakpoint(
+        _, process, _, bkpt = lldbutil.run_to_source_breakpoint(
             self, "// break here", lldb.SBFileSpec("main.cpp")
         )
 
@@ -115,7 +114,6 @@ class TestCase(TestBase):
         self.expect_var_path("*si.pointer", type="int", value="47")
         self.expect_var_path("si.object", type="int", value="47")
 
-        self.runCmd("settings set target.experimental.use-DIL true")
         self.expect_var_path("ptr_node->value", value="1")
         self.expect_var_path("ptr_node->next->value", value="2")
         self.expect_var_path("(*ptr_node).value", value="1")

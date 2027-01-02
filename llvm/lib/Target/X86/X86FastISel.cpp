@@ -50,6 +50,10 @@ class X86FastISel final : public FastISel {
   /// make the right decision when generating code for different targets.
   const X86Subtarget *Subtarget;
 
+  /// Cached result of the 64-bit import-call-optimization module flag, which
+  /// FastISel cannot lower; such calls fall back to SelectionDAG.
+  std::optional<bool> HasImportCallOpt;
+
 public:
   explicit X86FastISel(FunctionLoweringInfo &funcInfo,
                        const TargetLibraryInfo *libInfo,
@@ -694,7 +698,7 @@ bool X86FastISel::X86FastEmitStore(EVT VT, const Value *Val,
                                    MachineMemOperand *MMO, bool Aligned) {
   // Handle 'null' like i32/i64 0.
   if (isa<ConstantPointerNull>(Val))
-    Val = Constant::getNullValue(DL.getIntPtrType(Val->getContext()));
+    Val = Constant::getNullValue(DL.getIntPtrType(Val->getType()));
 
   // If this is a store of a simple constant, fold the constant into the store.
   if (const ConstantInt *CI = dyn_cast<ConstantInt>(Val)) {
@@ -962,10 +966,6 @@ redo_gep:
 
   switch (Opcode) {
   default: break;
-  case Instruction::BitCast:
-    // Look past bitcasts.
-    return X86SelectAddress(U->getOperand(0), AM);
-
   case Instruction::IntToPtr:
     // Look past no-op inttoptrs.
     if (TLI.getValueType(DL, U->getOperand(0)->getType()) ==
@@ -984,6 +984,11 @@ redo_gep:
     const AllocaInst *A = cast<AllocaInst>(V);
     auto SI = FuncInfo.StaticAllocaMap.find(A);
     if (SI != FuncInfo.StaticAllocaMap.end()) {
+      // Frame index elimination adds the frame offset to the displacement and
+      // cannot scavenge a register for an overflow on 32-bit targets, so
+      // materialize the alloca in a register instead (below).
+      if (!Subtarget->is64Bit() && !isInt<31>(AM.Disp))
+        break;
       AM.BaseType = X86AddressMode::FrameIndexBase;
       AM.Base.FrameIndex = SI->second;
       return true;
@@ -1136,12 +1141,6 @@ bool X86FastISel::X86SelectCallAddress(const Value *V, X86AddressMode &AM) {
 
   switch (Opcode) {
   default: break;
-  case Instruction::BitCast:
-    // Look past bitcasts if its operand is in the same BB.
-    if (InMBB)
-      return X86SelectCallAddress(U->getOperand(0), AM);
-    break;
-
   case Instruction::IntToPtr:
     // Look past no-op inttoptrs if its operand is in the same BB.
     if (InMBB &&
@@ -2821,7 +2820,7 @@ bool X86FastISel::fastLowerIntrinsicCall(const IntrinsicInst *II) {
     return false;
   case Intrinsic::frameaddress: {
     MachineFunction *MF = FuncInfo.MF;
-    if (MF->getTarget().getMCAsmInfo().usesWindowsCFI())
+    if (MF->usesWindowsUnwindInfo())
       return false;
 
     Type *RetTy = II->getCalledFunction()->getReturnType();
@@ -2930,21 +2929,6 @@ bool X86FastISel::fastLowerIntrinsicCall(const IntrinsicInst *II) {
     X86AddressMode AM;
     if (!X86SelectAddress(Slot, AM)) return false;
     if (!X86FastEmitStore(PtrTy, Op1, AM)) return false;
-    return true;
-  }
-  case Intrinsic::dbg_declare: {
-    const DbgDeclareInst *DI = cast<DbgDeclareInst>(II);
-    X86AddressMode AM;
-    assert(DI->getAddress() && "Null address should be checked earlier!");
-    if (!X86SelectAddress(DI->getAddress(), AM))
-      return false;
-    const MCInstrDesc &II = TII.get(TargetOpcode::DBG_VALUE);
-    assert(DI->getVariable()->isValidLocationForIntrinsic(MIMD.getDL()) &&
-           "Expected inlined-at fields to agree");
-    addFullAddress(BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD, II), AM)
-        .addImm(0)
-        .addMetadata(DI->getVariable())
-        .addMetadata(DI->getExpression());
     return true;
   }
   case Intrinsic::trap: {
@@ -3459,9 +3443,24 @@ bool X86FastISel::fastLowerCall(CallLoweringInfo &CLI) {
       return false;
 
   // Can't handle import call optimization.
-  if (Is64Bit &&
-      MF->getFunction().getParent()->getModuleFlag("import-call-optimization"))
-    return false;
+  if (Is64Bit) {
+    if (!HasImportCallOpt)
+      HasImportCallOpt = MF->getFunction().getParent()->getModuleFlag(
+                             "import-call-optimization") != nullptr;
+    if (*HasImportCallOpt)
+      return false;
+  }
+
+  // The result copies below assume each value is returned in a register of
+  // its own type. RetCC_X86 promotes mask vectors (v8i1 as v8i16 in XMM0) and
+  // bitconverts Win64 f32/f64 without SSE; leave those calls to DAG ISel.
+  SmallVector<CCValAssign, 16> RVLocs;
+  CCState CCRetInfo(CC, IsVarArg, *FuncInfo.MF, RVLocs,
+                    CLI.RetTy->getContext());
+  CCRetInfo.AnalyzeCallResult(Ins, RetCC_X86);
+  for (const CCValAssign &VA : RVLocs)
+    if (VA.getLocInfo() != CCValAssign::Full)
+      return false;
 
   SmallVector<MVT, 16> OutVTs;
   SmallVector<Type *, 16> ArgTys;
@@ -3766,13 +3765,8 @@ bool X86FastISel::fastLowerCall(CallLoweringInfo &CLI) {
       .addImm(NumBytesForCalleeToPop)
       .setOperandDead(3); // eflags
 
-  // Now handle call return values.
-  SmallVector<CCValAssign, 16> RVLocs;
-  CCState CCRetInfo(CC, IsVarArg, *FuncInfo.MF, RVLocs,
-                    CLI.RetTy->getContext());
-  CCRetInfo.AnalyzeCallResult(Ins, RetCC_X86);
-
-  // Copy all of the result registers out of their specified physreg.
+  // Now handle call return values: copy all of the result registers out of
+  // their specified physreg.
   Register ResultReg = FuncInfo.CreateRegs(CLI.RetTy);
   for (unsigned i = 0; i != RVLocs.size(); ++i) {
     CCValAssign &VA = RVLocs[i];

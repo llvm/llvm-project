@@ -1,9 +1,14 @@
-//===-- A class to manipulate wide integers. --------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Fixed-width multiword integer arithmetic (BigInt, UInt, Int).
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_BIG_INT_H
@@ -42,6 +47,34 @@ template <> struct half_width<__uint128_t> : cpp::type_identity<uint64_t> {};
 #endif // LIBC_TYPES_HAS_INT64
 template <typename T> using half_width_t = typename half_width<T>::type;
 
+// A type trait mapping unsigned integers to their double-width counterparts
+// (void when no native double-width integer type is available).
+template <typename T> struct double_width : cpp::type_identity<void> {};
+template <> struct double_width<uint8_t> : cpp::type_identity<uint16_t> {
+  using signed_word = int8_t;
+  using signed_type = int16_t;
+};
+template <> struct double_width<uint16_t> : cpp::type_identity<uint32_t> {
+  using signed_word = int16_t;
+  using signed_type = int32_t;
+};
+#ifdef LIBC_TYPES_HAS_INT64
+template <> struct double_width<uint32_t> : cpp::type_identity<uint64_t> {
+  using signed_word = int32_t;
+  using signed_type = int64_t;
+};
+#ifdef LIBC_TYPES_HAS_INT128
+template <> struct double_width<uint64_t> : cpp::type_identity<__uint128_t> {
+  using signed_word = int64_t;
+  using signed_type = __int128_t;
+};
+#endif // LIBC_TYPES_HAS_INT128
+#endif // LIBC_TYPES_HAS_INT64
+template <typename T> using double_width_t = typename double_width<T>::type;
+template <typename T>
+LIBC_INLINE_VAR constexpr bool has_double_width_v =
+    !cpp::is_same_v<double_width_t<T>, void>;
+
 // An array of two elements that can be used in multiword operations.
 template <typename T> struct DoubleWide final : cpp::array<T, 2> {
   using UP = cpp::array<T, 2>;
@@ -50,7 +83,7 @@ template <typename T> struct DoubleWide final : cpp::array<T, 2> {
 };
 
 // Converts an unsigned value into a DoubleWide<half_width_t<T>>.
-template <typename T> LIBC_INLINE constexpr auto split(T value) {
+template <typename T> LIBC_ALWAYS_INLINE constexpr auto split(T value) {
   static_assert(cpp::is_unsigned_v<T>);
   using half_type = half_width_t<T>;
   return DoubleWide<half_type>(
@@ -59,41 +92,32 @@ template <typename T> LIBC_INLINE constexpr auto split(T value) {
 }
 
 // The low part of a DoubleWide value.
-template <typename T> LIBC_INLINE constexpr T lo(const DoubleWide<T> &value) {
+template <typename T>
+LIBC_ALWAYS_INLINE constexpr T lo(const DoubleWide<T> &value) {
   return value[0];
 }
 // The high part of a DoubleWide value.
-template <typename T> LIBC_INLINE constexpr T hi(const DoubleWide<T> &value) {
+template <typename T>
+LIBC_ALWAYS_INLINE constexpr T hi(const DoubleWide<T> &value) {
   return value[1];
 }
 // The low part of an unsigned value.
-template <typename T> LIBC_INLINE constexpr half_width_t<T> lo(T value) {
+template <typename T> LIBC_ALWAYS_INLINE constexpr half_width_t<T> lo(T value) {
   return lo(split(value));
 }
 // The high part of an unsigned value.
-template <typename T> LIBC_INLINE constexpr half_width_t<T> hi(T value) {
+template <typename T> LIBC_ALWAYS_INLINE constexpr half_width_t<T> hi(T value) {
   return hi(split(value));
 }
 
 // Returns 'a' times 'b' in a DoubleWide<word>. Cannot overflow by construction.
 template <typename word>
 LIBC_INLINE constexpr DoubleWide<word> mul2(word a, word b) {
-  if constexpr (cpp::is_same_v<word, uint8_t>) {
-    return split<uint16_t>(uint16_t(a) * uint16_t(b));
-  } else if constexpr (cpp::is_same_v<word, uint16_t>) {
-    return split<uint32_t>(uint32_t(a) * uint32_t(b));
-  }
-#ifdef LIBC_TYPES_HAS_INT64
-  else if constexpr (cpp::is_same_v<word, uint32_t>) {
-    return split<uint64_t>(uint64_t(a) * uint64_t(b));
-  }
-#endif
-#ifdef LIBC_TYPES_HAS_INT128
-  else if constexpr (cpp::is_same_v<word, uint64_t>) {
-    return split<__uint128_t>(__uint128_t(a) * __uint128_t(b));
-  }
-#endif
-  else {
+  if constexpr (has_double_width_v<word>) {
+    using double_word = double_width_t<word>;
+    return split<double_word>(static_cast<double_word>(
+        static_cast<double_word>(a) * static_cast<double_word>(b)));
+  } else {
     using half_word = half_width_t<word>;
     constexpr auto shiftl = [](word value) -> word {
       return value << cpp::numeric_limits<half_word>::digits;
@@ -133,6 +157,31 @@ LIBC_INLINE constexpr DoubleWide<word> mul2(word a, word b) {
     hi_digit =
         LIBC_NAMESPACE::add_with_carry<word>(hi_digit, shiftr(step3), carry, _);
     return DoubleWide<word>(lo_digit, hi_digit);
+  }
+}
+
+// Returns signed 'a' times signed 'b' (interpreted as two's complement words)
+// in a DoubleWide<word>. Cannot overflow by construction.
+template <typename word>
+LIBC_INLINE constexpr DoubleWide<word> mul2_signed(word a, word b) {
+  if constexpr (has_double_width_v<word>) {
+    using double_word = double_width_t<word>;
+    using signed_word = typename double_width<word>::signed_word;
+    using signed_double_word = typename double_width<word>::signed_type;
+    auto prod = static_cast<signed_double_word>(static_cast<signed_word>(a)) *
+                static_cast<signed_double_word>(static_cast<signed_word>(b));
+    return split<double_word>(static_cast<double_word>(prod));
+  } else {
+    // Fallback when no double-width signed integer type is available:
+    //   signed(a) * signed(b) = a * b - neg(a) * b * 2^W
+    //                                 - neg(b) * a * 2^W (mod 2^(2*W)).
+    auto res = mul2(a, b);
+    constexpr size_t SIGN_SHIFT = cpp::numeric_limits<word>::digits - 1;
+    if (a >> SIGN_SHIFT)
+      res[1] = static_cast<word>(res[1] - b);
+    if (b >> SIGN_SHIFT)
+      res[1] = static_cast<word>(res[1] - a);
+    return res;
   }
 }
 
@@ -178,14 +227,29 @@ LIBC_INLINE constexpr word mul_add_with_carry(cpp::array<word, N> &dst, word b,
 }
 
 // An array of two elements serving as an accumulator during multiword
-// computations.
-template <typename T> struct Accumulator final : cpp::array<T, 2> {
+// computations. Each column sums up to MAX_TERMS partial products, so the
+// carry out of the 2-word accumulator is bounded by MAX_TERMS - 1. When that
+// bound exceeds numeric_limits<T>::max(), widen carry_type to size_t and
+// propagate upper carry bits into the next column on advance().
+template <typename T, size_t MAX_TERMS = 1>
+struct Accumulator final : cpp::array<T, 2> {
   using UP = cpp::array<T, 2>;
+  static constexpr bool WIDE_CARRY =
+      (sizeof(T) < sizeof(size_t)) && (MAX_TERMS > 1) &&
+      (MAX_TERMS - 1 > static_cast<size_t>(cpp::numeric_limits<T>::max()));
+  using carry_type = cpp::conditional_t<WIDE_CARRY, size_t, T>;
+
   LIBC_INLINE constexpr Accumulator() : UP({0, 0}) {}
-  LIBC_INLINE constexpr T advance(T carry_in) {
+  LIBC_INLINE constexpr T advance(carry_type &carry) {
     auto result = UP::front();
     UP::front() = UP::back();
-    UP::back() = carry_in;
+    if constexpr (WIDE_CARRY) {
+      UP::back() = static_cast<T>(carry);
+      carry >>= cpp::numeric_limits<T>::digits;
+    } else {
+      UP::back() = carry;
+      carry = 0;
+    }
     return result;
   }
   LIBC_INLINE constexpr T sum() const { return UP::front(); }
@@ -198,10 +262,10 @@ LIBC_INLINE constexpr word scalar_multiply_with_carry(cpp::array<word, N> &dst,
                                                       word x) {
   Accumulator<word> acc;
   for (auto &val : dst) {
-    const word carry = mul_add_with_carry(acc, val, x);
+    word carry = mul_add_with_carry(acc, val, x);
     val = acc.advance(carry);
   }
-  return acc.carry();
+  return acc.sum();
 }
 
 // Products of up to this many words are fully unrolled. 4 words is enough for
@@ -209,20 +273,20 @@ LIBC_INLINE constexpr word scalar_multiply_with_carry(cpp::array<word, N> &dst,
 // too much.
 LIBC_INLINE_VAR constexpr size_t MUL_UNROLL_MAX_WORDS = 4;
 
-// Multiplication of 'lhs' by 'rhs' into 'dst'. Returns carry.
-// This function is safe to use for signed numbers.
-// https://stackoverflow.com/a/20793834
-// https://pages.cs.wisc.edu/%7Emarkhill/cs354/Fall2008/beyond354/int.mult.html
+// Unsigned multiplication of 'lhs' by 'rhs' into 'dst'. Returns carry.
+// Note: only the low min(M, N) words match two's complement signed
+// multiplication; signed widening products require sign adjustment.
 template <typename word, size_t O, size_t M, size_t N>
 LIBC_INLINE constexpr word multiply_with_carry(cpp::array<word, O> &dst,
                                                const cpp::array<word, M> &lhs,
                                                const cpp::array<word, N> &rhs) {
   static_assert(O >= M + N);
-  Accumulator<word> acc;
+  using AccType = Accumulator<word, (M < N ? M : N)>;
+  AccType acc;
+  typename AccType::carry_type carry = 0;
   auto step = [&](size_t i) {
     const size_t lower_idx = i < N ? 0 : i - N + 1;
     const size_t upper_idx = i < M ? i : M - 1;
-    word carry = 0;
     for (size_t j = lower_idx; j <= upper_idx; ++j)
       carry += mul_add_with_carry(acc, lhs[j], rhs[i - j]);
     dst[i] = acc.advance(carry);
@@ -238,18 +302,93 @@ LIBC_INLINE constexpr word multiply_with_carry(cpp::array<word, O> &dst,
   return acc.carry();
 }
 
+// Return the low N words of the product (lhs * rhs) mod 2^(N * word_bits)
+// without computing the upper N words. Valid for both signed and unsigned
+// two's complement operands.
 template <typename word, size_t N>
-LIBC_INLINE constexpr void quick_mul_hi(cpp::array<word, N> &dst,
-                                        const cpp::array<word, N> &lhs,
-                                        const cpp::array<word, N> &rhs) {
-  Accumulator<word> acc;
-  word carry = 0;
+LIBC_INLINE constexpr cpp::array<word, N>
+multiply_lo(const cpp::array<word, N> &lhs, const cpp::array<word, N> &rhs) {
+  // Avoid signed int promotion overflow when multiplying narrow unsigned words
+  // such as uint16_t.
+  using mul_t = cpp::conditional_t<(sizeof(word) < sizeof(unsigned int)),
+                                   unsigned int, word>;
+  if constexpr (N == 1) {
+    // Single-word product: dst[0] = (lhs[0] * rhs[0]) mod 2^W.
+    return {static_cast<word>(static_cast<mul_t>(lhs[0]) *
+                              static_cast<mul_t>(rhs[0]))};
+  } else if constexpr (N == 2) {
+    // Two-word product mod 2^(2*W):
+    //   p00 = lhs[0] * rhs[0]
+    //   dst[0] = p00[0]
+    //   dst[1] = (p00[1] + lhs[0] * rhs[1] + lhs[1] * rhs[0]) mod 2^W
+    auto p00 = mul2(lhs[0], rhs[0]);
+    mul_t hi = static_cast<mul_t>(p00[1]) +
+               static_cast<mul_t>(lhs[0]) * static_cast<mul_t>(rhs[1]) +
+               static_cast<mul_t>(lhs[1]) * static_cast<mul_t>(rhs[0]);
+    return {p00[0], static_cast<word>(hi)};
+  } else {
+    // General N >= 3: accumulate the low N - 1 columns with full carry
+    // propagation.
+    cpp::array<word, N> dst{};
+    using AccType = Accumulator<word, N - 1>;
+    AccType acc;
+    typename AccType::carry_type carry = 0;
+    auto step = [&](size_t i) {
+      for (size_t j = 0; j <= i; ++j)
+        carry += mul_add_with_carry(acc, lhs[j], rhs[i - j]);
+      dst[i] = acc.advance(carry);
+    };
+    if constexpr (N <= MUL_UNROLL_MAX_WORDS) {
+      LIBC_LOOP_UNROLL
+      for (size_t i = 0; i < N - 1; ++i)
+        step(i);
+    } else {
+      for (size_t i = 0; i < N - 1; ++i)
+        step(i);
+    }
+    // Top word needs only the carry-in plus low word products mod 2^W:
+    //   dst[N - 1] = (acc.sum() + sum_{j=0}^{N-1} lhs[j] * rhs[N - 1 - j])
+    //                mod 2^W
+    mul_t top = static_cast<mul_t>(acc.sum());
+    for (size_t j = 0; j < N; ++j)
+      top += static_cast<mul_t>(lhs[j]) * static_cast<mul_t>(rhs[N - 1 - j]);
+    dst[N - 1] = static_cast<word>(top);
+    return dst;
+  }
+}
+
+template <typename word, size_t N>
+LIBC_ALWAYS_INLINE constexpr void quick_mul_hi(cpp::array<word, N> &dst,
+                                               const cpp::array<word, N> &lhs,
+                                               const cpp::array<word, N> &rhs) {
+  if constexpr (N == 1) {
+    if constexpr (has_double_width_v<word>) {
+      using double_word = double_width_t<word>;
+      dst[0] = hi<double_word>(static_cast<double_word>(
+          static_cast<double_word>(lhs[0]) * static_cast<double_word>(rhs[0])));
+    } else {
+      // Split the single word into half-words and perform 3 half-word
+      // multiplications instead of 4.
+      word a = lhs[0];
+      word b = rhs[0];
+      word a_lo = lo(a);
+      word a_hi = hi(a);
+      word b_lo = lo(b);
+      word b_hi = hi(b);
+      word t1 = a_hi * b_lo;
+      word t2 = a_lo * b_hi + lo(t1);
+      dst[0] = a_hi * b_hi + hi(t1) + hi(t2);
+    }
+    return;
+  }
+  using AccType = Accumulator<word, N>;
+  AccType acc;
+  typename AccType::carry_type carry = 0;
   // First round of accumulation for those at N - 1 in the full product.
   for (size_t i = 0; i < N; ++i)
     carry += mul_add_with_carry(acc, lhs[i], rhs[N - 1 - i]);
   for (size_t i = N; i < 2 * N - 1; ++i) {
     acc.advance(carry);
-    carry = 0;
     for (size_t j = i - N + 1; j < N; ++j)
       carry += mul_add_with_carry(acc, lhs[j], rhs[i - j]);
     dst[i - N] = acc.sum();
@@ -487,21 +626,33 @@ public:
     val = words;
   }
 
-  // Initialize the first word to |v| and the rest to 0.
+  // Initialize the low words from |v| and zero- or sign-extend the upper words
+  // without early-exit branches so the compiler can fold known upper words in
+  // widening operations.
   template <typename T, typename = cpp::enable_if_t<cpp::is_integral_v<T>>>
   LIBC_INLINE constexpr BigInt(T v) : val{} {
     constexpr size_t T_SIZE = sizeof(T) * CHAR_BIT;
-    const bool is_neg = v < 0;
-    for (size_t i = 0; i < WORD_COUNT; ++i) {
-      if (v == 0) {
-        extend(i, is_neg);
-        return;
+    WordType ext = 0;
+    if constexpr (cpp::is_signed_v<T>)
+      ext = (v < 0) ? cpp::numeric_limits<WordType>::max() : WordType(0);
+    if constexpr (T_SIZE <= WORD_SIZE) {
+      // Value fits in one word; static_cast sign-extends negative T to
+      // WordType.
+      val[0] = static_cast<WordType>(v);
+      for (size_t i = 1; i < WORD_COUNT; ++i)
+        val[i] = ext;
+    } else {
+      // Split |v| across min(WORD_COUNT, ceil(T_SIZE / WORD_SIZE)) low words,
+      // then fill any remaining upper words with the extension word.
+      constexpr size_t T_WORDS = (T_SIZE + WORD_SIZE - 1) / WORD_SIZE;
+      constexpr size_t COPY_WORDS = WORD_COUNT < T_WORDS ? WORD_COUNT : T_WORDS;
+      for (size_t i = 0; i < COPY_WORDS; ++i) {
+        val[i] = static_cast<WordType>(v);
+        if (i + 1 < COPY_WORDS)
+          v >>= WORD_SIZE;
       }
-      val[i] = static_cast<WordType>(v);
-      if constexpr (T_SIZE > WORD_SIZE)
-        v >>= WORD_SIZE;
-      else
-        v = 0;
+      for (size_t i = COPY_WORDS; i < WORD_COUNT; ++i)
+        val[i] = ext;
     }
   }
   LIBC_INLINE constexpr BigInt &operator=(const BigInt &other) = default;
@@ -620,25 +771,64 @@ public:
     return multiword::scalar_multiply_with_carry(val, x);
   }
 
-  // Return the full product.
+  // Return the full (Bits + OtherBits)-bit product.
+  // For signed operands:
+  //   a * b = (u(a) - neg(a) * 2^Bits) * (u(b) - neg(b) * 2^OtherBits)
+  //         = u(a) * u(b) - neg(a) * u(b) * 2^Bits
+  //                       - neg(b) * u(a) * 2^OtherBits
+  //           (mod 2^(Bits + OtherBits)).
   template <size_t OtherBits>
   LIBC_INLINE constexpr auto
   ful_mul(const BigInt<OtherBits, Signed, WordType> &other) const {
-    BigInt<Bits + OtherBits, Signed, WordType> result{};
-    multiword::multiply_with_carry(result.val, val, other.val);
-    return result;
+    constexpr size_t OTHER_WORDS = OtherBits / WORD_SIZE;
+    if constexpr (WORD_COUNT == 1 && OTHER_WORDS == 1) {
+      if constexpr (Signed)
+        return BigInt<Bits + OtherBits, Signed, WordType>(
+            multiword::mul2_signed(val[0], other.val[0]));
+      else
+        return BigInt<Bits + OtherBits, Signed, WordType>(
+            multiword::mul2(val[0], other.val[0]));
+    } else {
+      BigInt<Bits + OtherBits, Signed, WordType> result{};
+      multiword::multiply_with_carry(result.val, val, other.val);
+      if constexpr (Signed) {
+        if (is_neg()) {
+          WordType borrow = 0;
+          for (size_t i = 0; i < OTHER_WORDS; ++i) {
+            WordType borrow_in = borrow;
+            result.val[WORD_COUNT + i] =
+                LIBC_NAMESPACE::sub_with_borrow<WordType>(
+                    result.val[WORD_COUNT + i], other.val[i], borrow_in,
+                    borrow);
+          }
+        }
+        if (other.is_neg()) {
+          WordType borrow = 0;
+          for (size_t i = 0; i < WORD_COUNT; ++i) {
+            WordType borrow_in = borrow;
+            result.val[OTHER_WORDS + i] =
+                LIBC_NAMESPACE::sub_with_borrow<WordType>(
+                    result.val[OTHER_WORDS + i], val[i], borrow_in, borrow);
+          }
+        }
+      }
+      return result;
+    }
   }
 
   LIBC_INLINE constexpr BigInt operator*(const BigInt &other) const {
-    // Perform full mul and truncate.
-    return BigInt(ful_mul(other));
+    return BigInt(multiword::multiply_lo(val, other.val));
   }
 
   // Fast hi part of the full product.  The normal product `operator*` returns
   // `Bits` least significant bits of the full product, while this function will
   // approximate `Bits` most significant bits of the full product with errors
   // bounded by:
-  //   0 <= (a.full_mul(b) >> Bits) - a.quick_mul_hi(b)) <= WORD_COUNT - 1.
+  //   0 <= (a.full_mul(b) >> Bits) - a.quick_mul_hi(b)) <= max(WORD_COUNT - 1,
+  //   1)
+  // (when WORD_COUNT == 1 and WordType is natively supported by a double-width
+  // integer type, the error is 0; otherwise when split into half-words, the
+  // error is bounded by 1).
   //
   // An example usage of this is to quickly (but less accurately) compute the
   // product of (normalized) mantissas of floating point numbers:
@@ -651,11 +841,13 @@ public:
   // Performance summary:
   //   Number of 64-bit x 64-bit -> 128-bit multiplications performed.
   //   Bits  WORD_COUNT  ful_mul  quick_mul_hi  Error bound
+  //     64      1         1           1            0 (1 without int128)
   //    128      2         4           3            1
   //    196      3         9           6            2
   //    256      4        16          10            3
   //    512      8        64          36            7
-  LIBC_INLINE constexpr BigInt quick_mul_hi(const BigInt &other) const {
+  LIBC_ALWAYS_INLINE constexpr BigInt quick_mul_hi(const BigInt &other) const {
+    static_assert(!Signed, "quick_mul_hi is only defined for unsigned BigInt.");
     BigInt result{};
     multiword::quick_mul_hi(result.val, val, other.val);
     return result;

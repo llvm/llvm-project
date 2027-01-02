@@ -1,28 +1,33 @@
-//===-- Implementation header for atanf -------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for atanf.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ATANF_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ATANF_H
 
-#include "atan_utils.h"
 #include "src/__support/FPUtil/FPBits.h"
-#include "src/__support/FPUtil/PolyEval.h"
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/nearest_integer.h"
+#include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/math/atan_utils.h"
 
 #if defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) &&                               \
     defined(LIBC_MATH_HAS_INTERMEDIATE_COMP_IN_FLOAT)
 
 // We use float-float implementation to reduce size.
-#include "atanf_float.h"
+#include "src/__support/math/atanf_float.h"
 
 #else
 
@@ -53,23 +58,16 @@ LIBC_INLINE float atanf(float x) {
         volatile double sign_pi_over_2 = SIGNED_PI_OVER_2[sign.is_neg()];
         return static_cast<float>(sign_pi_over_2);
       }
+      // x + x quiets a signaling nan and raises FE_INVALID.
       if (x_bits.is_nan())
-        return x;
+        return x + x;
       // x >= 16
       x_d = -1.0 / x_d;
       const_term = SIGNED_PI_OVER_2[sign.is_neg()];
     }
-    // 0 <= x < 1/16;
-    if (LIBC_UNLIKELY(x_bits.is_zero()))
-      return x;
-    // x <= 2^-12;
-    if (LIBC_UNLIKELY(x_abs < 0x3980'0000)) {
-#if defined(LIBC_TARGET_CPU_HAS_FMA_FLOAT)
-      return fputil::multiply_add(x, -0x1.0p-25f, x);
-#else
-      return static_cast<float>(fputil::multiply_add(x_d, -0x1.0p-25, x_d));
-#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
-    }
+    // |x| < 2^-12: 0 <= (|x| - |atan(x)|) / |x| ~ x^2 / 3 < 2^-25.
+    if (LIBC_UNLIKELY(x_abs < 0x3980'0000))
+      return fputil::round_small_toward_zero(x);
     // Use Taylor polynomial:
     //   atan(x) ~ x * (1 - x^2 / 3 + x^4 / 5 - x^6 / 7 + x^8 / 9 - x^10 / 11).
     constexpr double ATAN_TAYLOR[6] = {
@@ -101,7 +99,7 @@ LIBC_INLINE float atanf(float x) {
     // double precision.
     x_d = 1.0 / static_cast<double>(x_bits.get_val());
     double k_d = fputil::nearest_integer(x_d * 0x1.0p4);
-    x_d = fputil::multiply_add(k_d, -0x1.0p-4, x_d);
+    x_d = fputil::sub_multiply(x_d, k_d, 0x1.0p-4);
     idx = static_cast<int>(k_d);
     final_sign = FINAL_SIGN[sign.is_pos()];
     // Adjust constant term of the polynomial by +- pi/2.
@@ -116,7 +114,7 @@ LIBC_INLINE float atanf(float x) {
     // Perform range reduction in single precision.
     float x_f = x_bits.get_val();
     float k_f = fputil::nearest_integer(x_f * 0x1.0p4f);
-    x_f = fputil::multiply_add(k_f, -0x1.0p-4f, x_f);
+    x_f = fputil::sub_multiply(x_f, k_f, 0x1.0p-4f);
     x_d = static_cast<double>(x_f);
     idx = static_cast<int>(k_f);
     final_sign = FINAL_SIGN[sign.is_neg()];

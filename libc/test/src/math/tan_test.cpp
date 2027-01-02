@@ -66,6 +66,21 @@ TEST_F(LlvmLibcTanTest, TrickyInputs) {
   }
 }
 
+TEST_F(LlvmLibcTanTest, TinyInputs) {
+  constexpr double INPUTS[] = {
+      0x0.0000000000001p-1022, 0x0.0000000000003p-1022,
+      0x0.fffffffffffffp-1022, 0x1.0p-1022,
+      0x1.0000000000001p-1022, 0x1.8000000000001p-1021,
+      0x1.fe48bdeead11fp-1017, 0x1.fffffffffffffp-969,
+  };
+  for (double x : INPUTS) {
+    EXPECT_MPFR_MATCH_ALL_ROUNDING(mpfr::Operation::Tan, x,
+                                   LIBC_NAMESPACE::tan(x), 0.5);
+    EXPECT_MPFR_MATCH_ALL_ROUNDING(mpfr::Operation::Tan, -x,
+                                   LIBC_NAMESPACE::tan(-x), 0.5);
+  }
+}
+
 TEST_F(LlvmLibcTanTest, InDoubleRange) {
   constexpr uint64_t COUNT = 1'231;
   uint64_t START = LIBC_NAMESPACE::fputil::FPBits<double>(0x1.0p-50).uintval();
@@ -80,7 +95,7 @@ TEST_F(LlvmLibcTanTest, InDoubleRange) {
     uint64_t fails = 0;
     uint64_t tested = 0;
     uint64_t total = 0;
-    double worst_input, worst_output = 0.0;
+    double worst_input = 0.0, worst_output = 0.0;
     double ulp = 0.5;
 
     for (uint64_t i = 0, v = START; i <= COUNT; ++i, v += STEP) {

@@ -7,70 +7,70 @@
 ; DebugLine for the branch is emitted before OpSelectionMerge.
 ; DebugLine/DebugNoLine must not appear after the merge.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-line-selection-merge.c"
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction {{.*}}
-; CHECK-DAG: [[CONDVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
-; CHECK-DAG: [[V3:%[0-9]+]] = OpConstant [[I32]] 3{{$}}
-; CHECK-DAG: [[V4:%[0-9]+]] = OpConstant [[I32]] 4{{$}}
-; CHECK-DAG: [[V5:%[0-9]+]] = OpConstant [[I32]] 5{{$}}
-; CHECK-DAG: [[V6:%[0-9]+]] = OpConstant [[I32]] 6{{$}}
-; CHECK-DAG: [[V7:%[0-9]+]] = OpConstant [[I32]] 7{{$}}
-; CHECK-DAG: [[V20:%[0-9]+]] = OpConstant [[I32]] 20{{$}}
-; CHECK-DAG: [[V21:%[0-9]+]] = OpConstant [[I32]] 21{{$}}
-; CHECK-DAG: [[V9:%[0-9]+]] = OpConstant [[I32]] 9{{$}}
-; CHECK-DAG: [[V10:%[0-9]+]] = OpConstant [[I32]] 10{{$}}
-; CHECK-DAG: [[V11:%[0-9]+]] = OpConstant [[I32]] 11{{$}}
-; CHECK-DAG: [[V50:%[0-9]+]] = OpConstant [[I32]] 50{{$}}
-; CHECK-DAG: [[V51:%[0-9]+]] = OpConstant [[I32]] 51{{$}}
-; CHECK-DAG: [[V99:%[0-9]+]] = OpConstant [[I32]] 99{{$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-line-selection-merge.c"
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction {{.*}}
+; CHECK-DAG: %[[#CONDVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
+; CHECK-DAG: %[[#V3:]] = OpConstant %[[#I32]] 3{{$}}
+; CHECK-DAG: %[[#V4:]] = OpConstant %[[#I32]] 4{{$}}
+; CHECK-DAG: %[[#V5:]] = OpConstant %[[#I32]] 5{{$}}
+; CHECK-DAG: %[[#V6:]] = OpConstant %[[#I32]] 6{{$}}
+; CHECK-DAG: %[[#V7:]] = OpConstant %[[#I32]] 7{{$}}
+; CHECK-DAG: %[[#V20:]] = OpConstant %[[#I32]] 20{{$}}
+; CHECK-DAG: %[[#V21:]] = OpConstant %[[#I32]] 21{{$}}
+; CHECK-DAG: %[[#V9:]] = OpConstant %[[#I32]] 9{{$}}
+; CHECK-DAG: %[[#V10:]] = OpConstant %[[#I32]] 10{{$}}
+; CHECK-DAG: %[[#V11:]] = OpConstant %[[#I32]] 11{{$}}
+; CHECK-DAG: %[[#V50:]] = OpConstant %[[#I32]] 50{{$}}
+; CHECK-DAG: %[[#V51:]] = OpConstant %[[#I32]] 51{{$}}
+; CHECK-DAG: %[[#V99:]] = OpConstant %[[#I32]] 99{{$}}
 
 ; entry
-; CHECK:      [[FN:%[0-9]+]] = OpFunction
+; CHECK:      %[[#FN:]] = OpFunction
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF]] [[FN]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V3]] [[V3]] [[V10]] [[V11]]
-; CHECK-NEXT: [[CMP:%[0-9]+]] = OpSLessThan
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF]] %[[#FN]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V3]] %[[#V3]] %[[#V10]] %[[#V11]]
+; CHECK-NEXT: %[[#CMP:]] = OpSLessThan
 ; A DebugValue between the merge and branch in MIR is emitted before the merge.
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugValue [[CONDVAR]] [[CMP]] [[EXPR]]{{ *$}}
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V99]] [[V99]] [[V50]] [[V51]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#CONDVAR]] %[[#CMP]] %[[#EXPR]]{{ *$}}
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V99]] %[[#V99]] %[[#V50]] %[[#V51]]
 ; CHECK-NEXT: OpSelectionMerge
 ; CHECK-NEXT: OpBranchConditional
 
 ; else
 ; CHECK:      OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V6]] [[V6]] [[V5]] [[V6]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V6]] %[[#V6]] %[[#V5]] %[[#V6]]
 ; CHECK-NEXT: OpISub
 ; CHECK-NEXT: OpBranch
 
 ; then
 ; CHECK:      OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V4]] [[V4]] [[V5]] [[V6]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V4]] %[[#V4]] %[[#V5]] %[[#V6]]
 ; CHECK-NEXT: OpIAdd
-; CHECK-NEXT: [[THENCOND:%[0-9]+]] = OpSLessThan
+; CHECK-NEXT: %[[#THENCOND:]] = OpSLessThan
 ; Rebinding the variable in one successor must preserve the entry binding on
 ; the other successor.
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V7]] [[V7]] [[V20]] [[V21]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugValue [[CONDVAR]] [[THENCOND]] [[EXPR]]{{ *$}}
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V4]] [[V4]] [[V5]] [[V6]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V7]] %[[#V7]] %[[#V20]] %[[#V21]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#CONDVAR]] %[[#THENCOND]] %[[#EXPR]]{{ *$}}
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V4]] %[[#V4]] %[[#V5]] %[[#V6]]
 ; CHECK-NEXT: OpSelect
 ; CHECK-NEXT: OpBranch
 
 ; merge
 ; CHECK:      OpLabel
-; CHECK-NEXT: [[PHI:%[0-9]+]] = OpPhi [[I32]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V9]] [[V9]] [[V3]] [[V4]]
-; CHECK-NEXT: OpReturnValue [[PHI]]
+; CHECK-NEXT: %[[#PHI:]] = OpPhi %[[#I32]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V9]] %[[#V9]] %[[#V3]] %[[#V4]]
+; CHECK-NEXT: OpReturnValue %[[#PHI]]
 ; CHECK-NEXT: OpFunctionEnd
 
 target triple = "spirv64-unknown-unknown"

@@ -1,9 +1,14 @@
-//===-- Implementation of libc death test executors -----------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Runtime support and bump allocator utilities for hermetic unit tests.
+///
 //===----------------------------------------------------------------------===//
 
 #include "hdr/errno_macros.h"
@@ -74,14 +79,17 @@ void *memset(void *ptr, int value, size_t count) {
 int atexit(void (*func)(void)) { return LIBC_NAMESPACE::atexit(func); }
 
 void *aligned_alloc(size_t align, size_t s) {
-  if (align & (align - 1)) // Must be power of 2
+  if (align == 0 || (align & (align - 1))) // Must be power of 2
     return nullptr;
   uintptr_t ptr_val = reinterpret_cast<uintptr_t>(ptr);
-  uintptr_t aligned_ptr_val = ((ptr_val + align - 1) / align) * align;
-  ptr = reinterpret_cast<uint8_t *>(aligned_ptr_val);
-  void *mem = ptr;
-  ptr += s;
-  return static_cast<uint64_t>(ptr - memory) >= MEMORY_SIZE ? nullptr : mem;
+  const uintptr_t align_mask = static_cast<uintptr_t>(align) - 1;
+  uintptr_t aligned_ptr_val = (ptr_val + align_mask) & ~align_mask;
+  uintptr_t memory_end = reinterpret_cast<uintptr_t>(memory + sizeof(memory));
+  if (aligned_ptr_val < ptr_val || aligned_ptr_val >= memory_end ||
+      s > memory_end - aligned_ptr_val)
+    return nullptr;
+  ptr = reinterpret_cast<uint8_t *>(aligned_ptr_val + s);
+  return reinterpret_cast<void *>(aligned_ptr_val);
 }
 
 void *malloc(size_t s) { return aligned_alloc(ALIGNMENT, s); }
@@ -141,23 +149,28 @@ void *calloc(size_t num, size_t size) {
   LIBC_NAMESPACE::memset(mem, 0, total);
   return mem;
 }
-#if defined(__linux__)
-int *__errno_location() noexcept { return LIBC_NAMESPACE::__llvm_libc_errno(); }
-#endif
 
 } // extern "C"
 
-void *operator new([[maybe_unused]] size_t size, void *ptr) { return ptr; }
+void *operator new([[maybe_unused]] size_t size, void *ptr) noexcept {
+  return ptr;
+}
+
+void *operator new[]([[maybe_unused]] size_t size, void *ptr) noexcept {
+  return ptr;
+}
 
 void *operator new(size_t size) { return malloc(size); }
 
 void *operator new[](size_t size) { return malloc(size); }
 
-void operator delete(void *ptr) { free(ptr); }
+void operator delete(void *ptr) noexcept { free(ptr); }
 
-void operator delete[](void *ptr) { free(ptr); }
+void operator delete(void *ptr, size_t) noexcept { free(ptr); }
 
-void operator delete(void *ptr, size_t) { free(ptr); }
+void operator delete[](void *ptr) noexcept { free(ptr); }
+
+void operator delete[](void *ptr, size_t) noexcept { free(ptr); }
 
 // Defining members in the std namespace is not preferred. But, we do it here
 // so that we can use it to define the operator new which takes std::align_val_t
@@ -166,8 +179,22 @@ namespace std {
 enum class align_val_t : size_t {};
 } // namespace std
 
+void *operator new(size_t size, std::align_val_t align) {
+  return aligned_alloc(static_cast<size_t>(align), size);
+}
+
+void *operator new[](size_t size, std::align_val_t align) {
+  return aligned_alloc(static_cast<size_t>(align), size);
+}
+
 void operator delete(void *ptr, std::align_val_t) noexcept { free(ptr); }
 
 void operator delete(void *ptr, size_t, std::align_val_t) noexcept {
+  free(ptr);
+}
+
+void operator delete[](void *ptr, std::align_val_t) noexcept { free(ptr); }
+
+void operator delete[](void *ptr, size_t, std::align_val_t) noexcept {
   free(ptr);
 }

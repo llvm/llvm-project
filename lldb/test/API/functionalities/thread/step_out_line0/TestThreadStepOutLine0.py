@@ -3,7 +3,6 @@ Test stepping out of a function when the return location is an unsuitable
 stopping point.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -11,6 +10,7 @@ from lldbsuite.test import lldbutil
 
 
 class ThreadStepOutLine0TestCase(TestBase):
+    @expectedFailureAll(debug_info=["pdb"], bugnumber="llvm.org/pr149498")
     def test(self):
         self.build()
         target, process, thread, _ = lldbutil.run_to_source_breakpoint(

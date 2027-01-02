@@ -926,8 +926,12 @@ LogicalResult mlir::affine::loopUnrollUpToFactor(AffineForOp forOp,
                                                  uint64_t unrollFactor) {
   std::optional<APInt> mayBeConstantTripCount = forOp.getStaticTripCount();
   if (mayBeConstantTripCount.has_value() &&
-      mayBeConstantTripCount->ult(unrollFactor))
+      mayBeConstantTripCount->ult(unrollFactor)) {
+    // Nothing to unroll in a zero-trip loop.
+    if (mayBeConstantTripCount->isZero())
+      return success();
     return loopUnrollByFactor(forOp, mayBeConstantTripCount->getZExtValue());
+  }
   return loopUnrollByFactor(forOp, unrollFactor);
 }
 
@@ -974,15 +978,10 @@ static void generateUnrolledLoop(
       annotateFn(i, clonedOp, builder);
     }
 
-    // Update yielded values. If the yielded value is defined outside the
-    // `loopBodyBlock` or if it is a BlockArgument then it won't be cloned, thus
-    // the `lastYielded` value remains unchanged. Else, update the `lastYielded`
-    // value with the clone corresponding to the yielded value.
-    for (unsigned i = 0, e = lastYielded.size(); i < e; i++) {
-      Operation *defOp = yieldedValues[i].getDefiningOp();
-      if (defOp && defOp->getBlock() == loopBodyBlock)
-        lastYielded[i] = operandMap.lookup(yieldedValues[i]);
-    }
+    // Update yielded values. Values defined outside the loop body are not in
+    // `operandMap` and stay unchanged.
+    for (unsigned i = 0, e = lastYielded.size(); i < e; i++)
+      lastYielded[i] = operandMap.lookupOrDefault(yieldedValues[i]);
   }
 
   // Make sure we annotate the Ops in the original body. We do this last so that
@@ -1004,14 +1003,8 @@ static LogicalResult generateCleanupLoopForUnroll(AffineForOp forOp,
 
   // Update uses of `forOp` results. `cleanupForOp` should use `forOp` result
   // and produce results for the original users of `forOp` results.
-  auto results = forOp.getResults();
-  auto cleanupResults = cleanupForOp.getResults();
-  auto cleanupIterOperands = cleanupForOp.getInits();
-
-  for (auto e : llvm::zip(results, cleanupResults, cleanupIterOperands)) {
-    std::get<0>(e).replaceAllUsesWith(std::get<1>(e));
-    cleanupForOp->replaceUsesOfWith(std::get<2>(e), std::get<0>(e));
-  }
+  forOp.getResults().replaceAllUsesWith(cleanupForOp.getResults());
+  cleanupForOp.getInitsMutable().assign(forOp.getResults());
 
   AffineMap cleanupMap;
   SmallVector<Value, 4> cleanupOperands;
@@ -1214,9 +1207,8 @@ LogicalResult mlir::affine::loopUnrollJamByFactor(AffineForOp forOp,
     AffineForOp newForOp =
         cast<AffineForOp>(*oldForOp.replaceWithAdditionalYields(
             rewriter, dupIterOperands, /*replaceInitOperandUsesInLoop=*/false,
-            [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs) {
-              return dupYieldOperands;
-            }));
+            [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs)
+                -> SmallVector<Value> { return std::move(dupYieldOperands); }));
     newLoopsWithIterArgs.push_back(newForOp);
     // `forOp` has been replaced with a new loop.
     if (forOpReplaced)
@@ -1622,7 +1614,7 @@ mlir::affine::tile(ArrayRef<AffineForOp> forOps, ArrayRef<uint64_t> sizes,
   for (auto it : llvm::zip(forOps, sizes)) {
     auto step = stripmineSink(std::get<0>(it), std::get<1>(it), currentTargets);
     res.push_back(step);
-    currentTargets = step;
+    currentTargets = std::move(step);
   }
   return res;
 }

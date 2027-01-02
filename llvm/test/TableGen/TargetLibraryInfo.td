@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-target-library-info -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-target-library-info -I %llvm_include %s | FileCheck %s
 
 include "llvm/Analysis/TargetLibraryInfoImpl.td"
 
@@ -94,6 +94,7 @@ def cabs : TargetLibCall< "cabs", ? /* Checked manually. */>;
 // CHECK-NEXT:   LDbl,
 // CHECK-NEXT:   Floating,
 // CHECK-NEXT:   Ptr,
+// CHECK-NEXT:   FuncPtr,
 // CHECK-NEXT:   Struct,
 // CHECK-NEXT:   Ellip,
 // CHECK-NEXT:   Same,

@@ -31,6 +31,13 @@ func.func @denormal_f8() -> f8E4M3FN {
   return %cst : f8E4M3FN
 }
 
+// Put the fractional value in a separate function so that it is not
+// constant-folded.
+func.func @frac_f8() -> f8E4M3FN {
+  %cst = arith.constant -1.75 : f8E4M3FN
+  return %cst : f8E4M3FN
+}
+
 func.func @entry() {
   %a1 = arith.constant 1.4 : f8E4M3FN
   %a2 = arith.constant 1.4 : f32
@@ -72,6 +79,16 @@ func.func @entry() {
   // Bit pattern: 10, interpreted as signed integer: -2
   %cvt_int_unsigned = arith.fptoui %cvt : f8E4M3FN to i2
   vector.print %cvt_int_unsigned : i2
+
+  // fptosi/fptoui round towards zero: -1.75 -> -1, 1.75 -> 1.
+  %frac = func.call @frac_f8() : () -> f8E4M3FN
+  // CHECK-NEXT: -1
+  %frac_signed = arith.fptosi %frac : f8E4M3FN to i8
+  vector.print %frac_signed : i8
+  %frac_pos = arith.negf %frac : f8E4M3FN
+  // CHECK-NEXT: 1
+  %frac_unsigned = arith.fptoui %frac_pos : f8E4M3FN to i8
+  vector.print %frac_unsigned : i8
 
   // CHECK-NEXT: -6
   // Bit pattern: 1...11110111, interpreted as signed: -9

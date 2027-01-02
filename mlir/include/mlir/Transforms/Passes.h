@@ -27,6 +27,7 @@
 namespace mlir {
 
 class GreedyRewriteConfig;
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Passes
@@ -54,6 +55,7 @@ class GreedyRewriteConfig;
 #define GEN_PASS_DECL_TOPOLOGICALSORTPASS
 #include "mlir/Transforms/Passes.h.inc"
 
+namespace mlir {
 /// Creates an instance of the Canonicalizer pass with the specified config.
 /// `disabledPatterns` is a set of labels used to filter out input patterns with
 /// a debug label or debug name in this set. `enabledPatterns` is a set of
@@ -96,6 +98,7 @@ std::unique_ptr<Pass> createCompositeFixedPointPass(
     int maxIterations = 10,
     ConvergenceFailureAction convergenceFailureAction =
         ConvergenceFailureAction::Warn);
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -104,7 +107,5 @@ std::unique_ptr<Pass> createCompositeFixedPointPass(
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Transforms/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_TRANSFORMS_PASSES_H

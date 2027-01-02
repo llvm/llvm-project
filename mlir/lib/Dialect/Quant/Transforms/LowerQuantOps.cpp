@@ -22,12 +22,11 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/DialectConversion.h"
 
-namespace mlir {
-namespace quant {
-
 #define GEN_PASS_DEF_LOWERQUANTOPS
 #include "mlir/Dialect/Quant/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace quant {
 namespace {
 
 // If 'inputType' is a tensor, return its element type. If it is a scalar,
@@ -782,6 +781,5 @@ void populateLowerQuantOpsPatterns(RewritePatternSet &patterns) {
   patterns.add<DequantizeCastOpConversion, QuantizeCastOpConversion>(
       patterns.getContext());
 }
-
 } // namespace quant
 } // namespace mlir

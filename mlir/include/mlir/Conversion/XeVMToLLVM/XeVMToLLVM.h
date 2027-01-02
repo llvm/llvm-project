@@ -12,18 +12,17 @@
 
 namespace mlir {
 class ConversionTarget;
-class DialectRegistry;
 class LLVMTypeConverter;
 class RewritePatternSet;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTXEVMTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 void populateXeVMToLLVMConversionPatterns(ConversionTarget &target,
                                           RewritePatternSet &patterns);
-
-void registerConvertXeVMToLLVMInterface(DialectRegistry &registry);
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_XEVMTOLLVM_XEVMTOLLVMPASS_H_

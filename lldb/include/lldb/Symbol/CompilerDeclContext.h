@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "lldb/Symbol/Type.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/lldb-private.h"
 
 namespace lldb_private {
@@ -63,8 +62,11 @@ public:
   /// the subsequent entry, so the topmost entry is the global namespace.
   std::vector<lldb_private::CompilerContext> GetCompilerContext() const;
 
-  std::vector<CompilerDecl> FindDeclByName(ConstString name,
-                                           const bool ignore_using_decls);
+  /// Find declarations with the given name that are visible from this
+  /// declaration context.
+  std::vector<CompilerDecl>
+  FindDeclByName(llvm::StringRef name, const bool ignore_using_decls,
+                 CompilerContextKind kinds = CompilerContextKind::Invalid);
 
   /// Checks if this decl context represents a method of a class.
   ///
@@ -105,9 +107,9 @@ public:
     m_opaque_decl_ctx = nullptr;
   }
 
-  ConstString GetName() const;
+  std::string GetName() const;
 
-  ConstString GetScopeQualifiedName() const;
+  std::string GetScopeQualifiedName() const;
 
 private:
   TypeSystem *m_type_system = nullptr;

@@ -1,0 +1,22 @@
+# RUN: llc -mtriple=s390x-linux-gnu -mcpu=zEC12 -run-pass=greedy \
+# RUN:   -verify-machineinstrs %s -o - | FileCheck %s
+#
+# Test that foldMemoryOperandImpl() doesn't drop the subreg index and undef
+# flag of the def operand when the source of an LGDR is spilled and the LGDR
+# is replaced by an LG from the stack slot.
+
+---
+name:            fun
+body:             |
+  bb.0:
+    liveins: $f0d
+
+    ; CHECK-LABEL: name: fun
+    ; CHECK: STD $f0d, %stack.0, 0, $noreg
+    ; CHECK: undef %{{[0-9]+}}.subreg_l64:gr128bit = LG %stack.0, 0, $noreg
+    %0:fp64bit = COPY $f0d
+    INLINEASM &"", 1 /* sideeffect attdialect */, 12 /* clobber */, implicit-def early-clobber $f0d, 12, implicit-def early-clobber $f1d, 12, implicit-def early-clobber $f2d, 12, implicit-def early-clobber $f3d, 12, implicit-def early-clobber $f4d, 12, implicit-def early-clobber $f5d, 12, implicit-def early-clobber $f6d, 12, implicit-def early-clobber $f7d, 12, implicit-def early-clobber $f8d, 12, implicit-def early-clobber $f9d, 12, implicit-def early-clobber $f10d, 12, implicit-def early-clobber $f11d, 12, implicit-def early-clobber $f12d, 12, implicit-def early-clobber $f13d, 12, implicit-def early-clobber $f14d, 12, implicit-def early-clobber $f15d
+    undef %1.subreg_l64:gr128bit = LGDR %0
+    $r2d = COPY %1.subreg_l64
+    Return implicit $r2d
+...

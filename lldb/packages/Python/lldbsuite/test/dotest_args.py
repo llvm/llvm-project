@@ -49,6 +49,15 @@ def create_parser():
         ),
     )
     group.add_argument(
+        "--fortran-compiler",
+        metavar="fortran_compiler",
+        dest="fortran_compiler",
+        default="",
+        help=textwrap.dedent(
+            """Specify the compiler used to build the inferior Fortran executables. The compiler path can be an executable basename or a full path to a compiler executable."""
+        ),
+    )
+    group.add_argument(
         "--sysroot",
         metavar="sysroot",
         dest="sysroot",
@@ -212,12 +221,6 @@ def create_parser():
         help='Run "setting set SETTING VALUE" before executing any test.',
     )
     group.add_argument(
-        "-y",
-        type=int,
-        metavar="count",
-        help="Specify the iteration count used to collect our benchmarks. An example is the number of times to do 'thread step-over' to measure stepping speed.",
-    )
-    group.add_argument(
         "-#",
         type=int,
         metavar="sharp",
@@ -261,6 +264,12 @@ def create_parser():
         dest="lldb_module_cache_dir",
         metavar="The clang module cache directory used by LLDB",
         help="The clang module cache directory used by LLDB. Defaults to <test build directory>/module-cache-lldb.",
+    )
+    group.add_argument(
+        "--lldb-index-cache-dir",
+        dest="lldb_index_cache_dir",
+        metavar="The index cache directory used by LLDB",
+        help="The LLDB index cache directory, for symbol tables, their Bloom filters and debug info indexes. When dotest.py runs one test directory, its tests get a directory of their own in it, and if -p names a .py file too, as lit does, that file's tests do. Otherwise the tests share its 'shared' subdirectory. The directory that the tests use is emptied first, but never this one. Defaults to <test build directory>/lldb-index-cache/lldb-dotest.",
     )
     group.add_argument(
         "--clang-module-cache-dir",

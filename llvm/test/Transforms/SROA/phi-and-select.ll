@@ -84,16 +84,8 @@ entry:
 define i32 @test2_addrspacecast() {
 ; CHECK-LABEL: @test2_addrspacecast(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca i32, align 4
-; CHECK-NEXT:    [[A_SROA_3:%.*]] = alloca i32, align 4
-; CHECK-NEXT:    store i32 0, ptr [[A_SROA_0]], align 4
-; CHECK-NEXT:    store i32 1, ptr [[A_SROA_3]], align 4
-; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_0_V0:%.*]] = load i32, ptr [[A_SROA_0]], align 4
-; CHECK-NEXT:    [[A_SROA_3_0_A_SROA_3_4_V1:%.*]] = load i32, ptr [[A_SROA_3]], align 4
-; CHECK-NEXT:    [[COND:%.*]] = icmp sle i32 [[A_SROA_0_0_A_SROA_0_0_V0]], [[A_SROA_3_0_A_SROA_3_4_V1]]
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], ptr [[A_SROA_3]], ptr [[A_SROA_0]]
-; CHECK-NEXT:    [[SELECT_ASC:%.*]] = addrspacecast ptr [[SELECT]] to ptr addrspace(1)
-; CHECK-NEXT:    [[RESULT:%.*]] = load i32, ptr addrspace(1) [[SELECT_ASC]], align 4
+; CHECK-NEXT:    [[COND:%.*]] = icmp sle i32 0, 1
+; CHECK-NEXT:    [[RESULT:%.*]] = select i1 [[COND]], i32 1, i32 0
 ; CHECK-NEXT:    ret i32 [[RESULT]]
 ;
 entry:
@@ -767,7 +759,7 @@ define void @PR20822(i1 %c1, i1 %c2, ptr %ptr) {
 ; CHECK-PRESERVE-CFG-LABEL: @PR20822(
 ; CHECK-PRESERVE-CFG-NEXT:  entry:
 ; CHECK-PRESERVE-CFG-NEXT:    [[F_SROA_0:%.*]] = alloca i32, align 4
-; CHECK-PRESERVE-CFG-NEXT:    [[F1_SROA_GEP:%.*]] = getelementptr inbounds [[STRUCT_S:%.*]], ptr [[PTR:%.*]], i32 0, i32 0
+; CHECK-PRESERVE-CFG-NEXT:    [[F1_SROA_GEP:%.*]] = getelementptr inbounds i8, ptr [[PTR:%.*]], i64 0
 ; CHECK-PRESERVE-CFG-NEXT:    br i1 [[C1:%.*]], label [[IF_END:%.*]], label [[FOR_COND:%.*]]
 ; CHECK-PRESERVE-CFG:       for.cond:
 ; CHECK-PRESERVE-CFG-NEXT:    br label [[IF_END]]
@@ -783,7 +775,7 @@ define void @PR20822(i1 %c1, i1 %c2, ptr %ptr) {
 ;
 ; CHECK-MODIFY-CFG-LABEL: @PR20822(
 ; CHECK-MODIFY-CFG-NEXT:  entry:
-; CHECK-MODIFY-CFG-NEXT:    [[F1_SROA_GEP:%.*]] = getelementptr inbounds [[STRUCT_S:%.*]], ptr [[PTR:%.*]], i32 0, i32 0
+; CHECK-MODIFY-CFG-NEXT:    [[F1_SROA_GEP:%.*]] = getelementptr inbounds i8, ptr [[PTR:%.*]], i64 0
 ; CHECK-MODIFY-CFG-NEXT:    br i1 [[C1:%.*]], label [[IF_END:%.*]], label [[FOR_COND:%.*]]
 ; CHECK-MODIFY-CFG:       for.cond:
 ; CHECK-MODIFY-CFG-NEXT:    br label [[IF_END]]
@@ -886,6 +878,25 @@ define i8 @volatile_select(ptr %p, i1 %b) {
   %px = select i1 %b, ptr %p, ptr %p2
   %v2 = load i8, ptr %px
   ret i8 %v2
+}
+
+define void @neg_select_store_own_address(i1 %cond) {
+; CHECK-LABEL: @neg_select_store_own_address(
+; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca [2 x ptr], align 8
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND:%.*]], ptr [[A_SROA_0]], ptr null
+; CHECK-NEXT:    [[SEL_VAL:%.*]] = select i1 [[COND]], ptr [[SEL]], ptr null
+; CHECK-NEXT:    store ptr [[SEL_VAL]], ptr [[SEL]], align 8
+; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_0_LOAD:%.*]] = load ptr, ptr [[A_SROA_0]], align 8
+; CHECK-NEXT:    store [2 x ptr] zeroinitializer, ptr [[A_SROA_0_0_A_SROA_0_0_LOAD]], align 8
+; CHECK-NEXT:    ret void
+;
+  %a = alloca [2 x ptr], align 8
+  %sel = select i1 %cond, ptr %a, ptr null
+  %sel.val = select i1 %cond, ptr %sel, ptr null
+  store ptr %sel.val, ptr %sel, align 8
+  %load = load ptr, ptr %a, align 8
+  store [2 x ptr] zeroinitializer, ptr %load, align 8
+  ret void
 }
 
 !0 = !{!"function_entry_count", i32 10}

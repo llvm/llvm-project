@@ -349,4 +349,34 @@ struct TracedAssignment {
     return *this;
   }
 };
+
+// A copyable and movable type that is not default constructible.
+class NonDefaultConstructible {
+  int data_;
+
+public:
+  NonDefaultConstructible() = delete;
+  TEST_CONSTEXPR explicit NonDefaultConstructible(int data) : data_(data) {}
+
+  TEST_CONSTEXPR int get() const { return data_; }
+
+  friend TEST_CONSTEXPR bool operator==(const NonDefaultConstructible& x, const NonDefaultConstructible& y) {
+    return x.data_ == y.data_;
+  }
+  friend TEST_CONSTEXPR bool operator!=(const NonDefaultConstructible& x, const NonDefaultConstructible& y) {
+    return x.data_ != y.data_;
+  }
+  friend TEST_CONSTEXPR bool operator<(const NonDefaultConstructible& x, const NonDefaultConstructible& y) {
+    return x.data_ < y.data_;
+  }
+  friend TEST_CONSTEXPR bool operator<=(const NonDefaultConstructible& x, const NonDefaultConstructible& y) {
+    return x.data_ <= y.data_;
+  }
+  friend TEST_CONSTEXPR bool operator>(const NonDefaultConstructible& x, const NonDefaultConstructible& y) {
+    return x.data_ > y.data_;
+  }
+  friend TEST_CONSTEXPR bool operator>=(const NonDefaultConstructible& x, const NonDefaultConstructible& y) {
+    return x.data_ >= y.data_;
+  }
+};
 #endif

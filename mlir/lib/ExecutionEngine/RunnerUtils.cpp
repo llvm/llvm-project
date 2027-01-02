@@ -21,55 +21,55 @@
 extern "C" void _mlir_ciface_printMemrefShapeI8(UnrankedMemRefType<int8_t> *M) {
   std::cout << "Unranked Memref ";
   printMemRefMetaData(std::cout, DynamicMemRefType<int8_t>(*M));
-  std::cout << "\n";
+  std::cout << "\n" << std::flush;
 }
 
 extern "C" void
 _mlir_ciface_printMemrefShapeI32(UnrankedMemRefType<int32_t> *M) {
   std::cout << "Unranked Memref ";
   printMemRefMetaData(std::cout, DynamicMemRefType<int32_t>(*M));
-  std::cout << "\n";
+  std::cout << "\n" << std::flush;
 }
 
 extern "C" void
 _mlir_ciface_printMemrefShapeI64(UnrankedMemRefType<int64_t> *M) {
   std::cout << "Unranked Memref ";
   printMemRefMetaData(std::cout, DynamicMemRefType<int64_t>(*M));
-  std::cout << "\n";
+  std::cout << "\n" << std::flush;
 }
 
 extern "C" void _mlir_ciface_printMemrefShapeF32(UnrankedMemRefType<float> *M) {
   std::cout << "Unranked Memref ";
   printMemRefMetaData(std::cout, DynamicMemRefType<float>(*M));
-  std::cout << "\n";
+  std::cout << "\n" << std::flush;
 }
 
 extern "C" void
 _mlir_ciface_printMemrefShapeF64(UnrankedMemRefType<double> *M) {
   std::cout << "Unranked Memref ";
   printMemRefMetaData(std::cout, DynamicMemRefType<double>(*M));
-  std::cout << "\n";
+  std::cout << "\n" << std::flush;
 }
 
 extern "C" void
 _mlir_ciface_printMemrefShapeInd(UnrankedMemRefType<impl::index_type> *M) {
   std::cout << "Unranked Memref ";
   printMemRefMetaData(std::cout, DynamicMemRefType<impl::index_type>(*M));
-  std::cout << "\n";
+  std::cout << "\n" << std::flush;
 }
 
 extern "C" void
 _mlir_ciface_printMemrefShapeC32(UnrankedMemRefType<impl::complex32> *M) {
   std::cout << "Unranked Memref ";
   printMemRefMetaData(std::cout, DynamicMemRefType<impl::complex32>(*M));
-  std::cout << "\n";
+  std::cout << "\n" << std::flush;
 }
 
 extern "C" void
 _mlir_ciface_printMemrefShapeC64(UnrankedMemRefType<impl::complex64> *M) {
   std::cout << "Unranked Memref ";
   printMemRefMetaData(std::cout, DynamicMemRefType<impl::complex64>(*M));
-  std::cout << "\n";
+  std::cout << "\n" << std::flush;
 }
 
 extern "C" void _mlir_ciface_printMemrefVector4x4xf32(

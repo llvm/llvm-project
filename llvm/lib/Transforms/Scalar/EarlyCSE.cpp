@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/EarlyCSE.h"
+#include "ScalarOptions.h"
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/STLExtras.h"
@@ -52,6 +53,7 @@
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 #include <deque>
 #include <memory>
@@ -72,16 +74,6 @@ STATISTIC(NumDSE,      "Number of trivial dead stores removed");
 
 DEBUG_COUNTER(CSECounter, "early-cse",
               "Controls which instructions are removed");
-
-static cl::opt<unsigned> EarlyCSEMssaOptCap(
-    "earlycse-mssa-optimization-cap", cl::init(500), cl::Hidden,
-    cl::desc("Enable imprecision in EarlyCSE in pathological cases, in exchange "
-             "for faster compile. Caps the MemorySSA clobbering calls."));
-
-static cl::opt<bool> EarlyCSEDebugHash(
-    "earlycse-debug-hash", cl::init(false), cl::Hidden,
-    cl::desc("Perform extra assertion checking to verify that SimpleValue's hash "
-             "function is well-behaved w.r.t. its isEqual predicate"));
 
 //===----------------------------------------------------------------------===//
 // SimpleValue
@@ -143,7 +135,8 @@ struct SimpleValue {
            isa<SelectInst>(Inst) || isa<ExtractElementInst>(Inst) ||
            isa<InsertElementInst>(Inst) || isa<ShuffleVectorInst>(Inst) ||
            isa<ExtractValueInst>(Inst) || isa<InsertValueInst>(Inst) ||
-           isa<FreezeInst>(Inst);
+           isa<FreezeInst>(Inst) || isa<BitExtractInst>(Inst) ||
+           isa<BitInsertInst>(Inst);
   }
 };
 
@@ -156,47 +149,16 @@ template <> struct llvm::DenseMapInfo<SimpleValue> {
 
 /// Match a 'select' including an optional 'not's of the condition.
 static bool matchSelectWithOptionalNotCond(Value *V, Value *&Cond, Value *&A,
-                                           Value *&B,
-                                           SelectPatternFlavor &Flavor) {
+                                           Value *&B) {
   // Return false if V is not even a select.
   if (!match(V, m_Select(m_Value(Cond), m_Value(A), m_Value(B))))
     return false;
 
   // Look through a 'not' of the condition operand by swapping A/B.
   Value *CondNot;
-  if (match(Cond, m_Not(m_Value(CondNot)))) {
+  if (match(Cond, m_NotForbidPoison(m_Value(CondNot)))) {
     Cond = CondNot;
     std::swap(A, B);
-  }
-
-  // Match canonical forms of min/max. We are not using ValueTracking's
-  // more powerful matchSelectPattern() because it may rely on instruction flags
-  // such as "nsw". That would be incompatible with the current hashing
-  // mechanism that may remove flags to increase the likelihood of CSE.
-
-  Flavor = SPF_UNKNOWN;
-  CmpPredicate Pred;
-
-  if (!match(Cond, m_ICmp(Pred, m_Specific(A), m_Specific(B)))) {
-    // Check for commuted variants of min/max by swapping predicate.
-    // If we do not match the standard or commuted patterns, this is not a
-    // recognized form of min/max, but it is still a select, so return true.
-    if (!match(Cond, m_ICmp(Pred, m_Specific(B), m_Specific(A))))
-      return true;
-    Pred = ICmpInst::getSwappedPredicate(Pred);
-  }
-
-  switch (Pred) {
-  case CmpInst::ICMP_UGT: Flavor = SPF_UMAX; break;
-  case CmpInst::ICMP_ULT: Flavor = SPF_UMIN; break;
-  case CmpInst::ICMP_SGT: Flavor = SPF_SMAX; break;
-  case CmpInst::ICMP_SLT: Flavor = SPF_SMIN; break;
-  // Non-strict inequalities.
-  case CmpInst::ICMP_ULE: Flavor = SPF_UMIN; break;
-  case CmpInst::ICMP_UGE: Flavor = SPF_UMAX; break;
-  case CmpInst::ICMP_SLE: Flavor = SPF_SMIN; break;
-  case CmpInst::ICMP_SGE: Flavor = SPF_SMAX; break;
-  default: break;
   }
 
   return true;
@@ -242,21 +204,8 @@ static unsigned getHashValueImpl(SimpleValue Val) {
   }
 
   // Hash general selects to allow matching commuted true/false operands.
-  SelectPatternFlavor SPF;
   Value *Cond, *A, *B;
-  if (matchSelectWithOptionalNotCond(Inst, Cond, A, B, SPF)) {
-    // Hash min/max (cmp + select) to allow for commuted operands.
-    // Min/max may also have non-canonical compare predicate (eg, the compare for
-    // smin may use 'sgt' rather than 'slt'), and non-canonical operands in the
-    // compare.
-    // TODO: We should also detect FP min/max.
-    if (SPF == SPF_SMIN || SPF == SPF_SMAX ||
-        SPF == SPF_UMIN || SPF == SPF_UMAX) {
-      if (A > B)
-        std::swap(A, B);
-      return hash_combine(Inst->getOpcode(), SPF, A, B);
-    }
-
+  if (matchSelectWithOptionalNotCond(Inst, Cond, A, B)) {
     // Hash general selects to allow matching commuted true/false operands.
 
     // If we do not have a compare as the condition, just hash in the condition.
@@ -291,7 +240,8 @@ static unsigned getHashValueImpl(SimpleValue Val) {
 
   assert((isa<CallInst>(Inst) || isa<ExtractElementInst>(Inst) ||
           isa<InsertElementInst>(Inst) || isa<ShuffleVectorInst>(Inst) ||
-          isa<UnaryOperator>(Inst) || isa<FreezeInst>(Inst)) &&
+          isa<UnaryOperator>(Inst) || isa<FreezeInst>(Inst) ||
+          isa<BitExtractInst>(Inst) || isa<BitInsertInst>(Inst)) &&
          "Invalid/unknown instruction");
 
   // Handle intrinsics with commutative operands.
@@ -328,7 +278,7 @@ unsigned DenseMapInfo<SimpleValue>::getHashValue(SimpleValue Val) {
   // will force all hashing to collide, so we'll exhaustively search
   // the table for a match, and the assertion in isEqual will fire if
   // there's a bug causing equal keys to hash differently.
-  if (EarlyCSEDebugHash)
+  if (getScalarOptions(*Val.Inst->getFunction()).earlycse_debug_hash)
     return 0;
 #endif
   return getHashValueImpl(Val);
@@ -392,24 +342,13 @@ static bool isEqualImpl(SimpleValue LHS, SimpleValue RHS) {
              GCR1->getBasePtr() == GCR2->getBasePtr() &&
              GCR1->getDerivedPtr() == GCR2->getDerivedPtr();
 
-  // Min/max can occur with commuted operands, non-canonical predicates,
-  // and/or non-canonical operands.
   // Selects can be non-trivially equivalent via inverted conditions and swaps.
-  SelectPatternFlavor LSPF, RSPF;
   Value *CondL, *CondR, *LHSA, *RHSA, *LHSB, *RHSB;
-  if (matchSelectWithOptionalNotCond(LHSI, CondL, LHSA, LHSB, LSPF) &&
-      matchSelectWithOptionalNotCond(RHSI, CondR, RHSA, RHSB, RSPF)) {
-    if (LSPF == RSPF) {
-      // TODO: We should also detect FP min/max.
-      if (LSPF == SPF_SMIN || LSPF == SPF_SMAX ||
-          LSPF == SPF_UMIN || LSPF == SPF_UMAX)
-        return ((LHSA == RHSA && LHSB == RHSB) ||
-                (LHSA == RHSB && LHSB == RHSA));
-
-      // select Cond, A, B <--> select not(Cond), B, A
-      if (CondL == CondR && LHSA == RHSA && LHSB == RHSB)
-        return true;
-    }
+  if (matchSelectWithOptionalNotCond(LHSI, CondL, LHSA, LHSB) &&
+      matchSelectWithOptionalNotCond(RHSI, CondR, RHSA, RHSB)) {
+    // select Cond, A, B <--> select not(Cond), B, A
+    if (CondL == CondR && LHSA == RHSA && LHSB == RHSB)
+      return true;
 
     // If the true/false operands are swapped and the conditions are compares
     // with inverted predicates, the selects are equal:
@@ -419,16 +358,6 @@ static bool isEqualImpl(SimpleValue LHS, SimpleValue RHS) {
     // inverse, because we looked through a 'not' in the matching function and
     // swapped A/B:
     // select (cmp Pred, X, Y), A, B <--> select (not (cmp InvPred, X, Y)), B, A
-    //
-    // This intentionally does NOT handle patterns with a double-negation in
-    // the sense of not + not, because doing so could result in values
-    // comparing
-    // as equal that hash differently in the min/max cases like:
-    // select (cmp slt, X, Y), X, Y <--> select (not (not (cmp slt, X, Y))), X, Y
-    //   ^ hashes as min                  ^ would not hash as min
-    // In the context of the EarlyCSE pass, however, such cases never reach
-    // this code, as we simplify the double-negation before hashing the second
-    // select (and so still succeed at CSEing them).
     if (LHSA == RHSB && LHSB == RHSA) {
       CmpPredicate PredL, PredR;
       Value *X, *Y;
@@ -573,6 +502,7 @@ namespace {
 /// expected that a later pass of GVN will catch the interesting/hard cases.
 class EarlyCSE {
 public:
+  const ScalarOptions &Opts;
   const TargetLibraryInfo &TLI;
   const TargetTransformInfo &TTI;
   DominatorTree &DT;
@@ -663,11 +593,11 @@ public:
   unsigned CurrentGeneration = 0;
 
   /// Set up the EarlyCSE runner for a particular function.
-  EarlyCSE(const DataLayout &DL, const TargetLibraryInfo &TLI,
-           const TargetTransformInfo &TTI, DominatorTree &DT,
-           AssumptionCache &AC, MemorySSA *MSSA)
-      : TLI(TLI), TTI(TTI), DT(DT), AC(AC), SQ(DL, &TLI, &DT, &AC), MSSA(MSSA),
-        MSSAUpdater(std::make_unique<MemorySSAUpdater>(MSSA)) {}
+  EarlyCSE(const ScalarOptions &Opts, const DataLayout &DL,
+           const TargetLibraryInfo &TLI, const TargetTransformInfo &TTI,
+           DominatorTree &DT, AssumptionCache &AC, MemorySSA *MSSA)
+      : Opts(Opts), TLI(TLI), TTI(TTI), DT(DT), AC(AC), SQ(DL, &TLI, &DT, &AC),
+        MSSA(MSSA), MSSAUpdater(std::make_unique<MemorySSAUpdater>(MSSA)) {}
 
   bool run();
 
@@ -1093,7 +1023,7 @@ bool EarlyCSE::isSameMemGeneration(unsigned EarlierGeneration,
   // EarlierInst and LaterInst and neither can any other write that potentially
   // clobbers LaterInst.
   MemoryAccess *LaterDef;
-  if (ClobberCounter < EarlyCSEMssaOptCap) {
+  if (ClobberCounter < Opts.earlycse_mssa_optimization_cap) {
     LaterDef = MSSA->getWalker()->getClobberingMemoryAccess(LaterInst);
     ClobberCounter++;
   } else
@@ -1151,6 +1081,7 @@ bool EarlyCSE::handleBranchCondition(Instruction *CondInst,
   SmallVector<Instruction *, 4> WorkList;
   SmallPtrSet<Instruction *, 4> Visited;
   WorkList.push_back(CondInst);
+  DebugCounters &DC = BI->getContext().getDebugCounters();
   while (!WorkList.empty()) {
     Instruction *Curr = WorkList.pop_back_val();
 
@@ -1158,7 +1089,7 @@ bool EarlyCSE::handleBranchCondition(Instruction *CondInst,
     LLVM_DEBUG(dbgs() << "EarlyCSE CVP: Add conditional value for '"
                       << Curr->getName() << "' as " << *TorF << " in "
                       << BB->getName() << "\n");
-    if (!DebugCounter::shouldExecute(CSECounter)) {
+    if (!DC.shouldExecute(CSECounter)) {
       LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
     } else {
       // Replace all dominated uses with the known value.
@@ -1254,35 +1185,31 @@ Value *EarlyCSE::getMatchingValue(LoadValue &InVal, ParseMemoryInst &MemInst,
   return Result;
 }
 
-static void combineIRFlags(Instruction &From, Value *To) {
+static void patchCSEReplacement(Instruction &From, Value *To) {
+  if (isa<CallBase>(&From) && isa<CallBase>(To)) {
+    patchReplacementInstruction(&From, To);
+    return;
+  }
+
   if (auto *I = dyn_cast<Instruction>(To)) {
-    // If I being poison triggers UB, there is no need to drop those
-    // flags. Otherwise, only retain flags present on both I and Inst.
+    // patchReplacementInstruction would intersect the flags here even if a
+    // poison result from I already guarantees undefined behavior. EarlyCSE
+    // can keep I's flags in that case.
     // TODO: Currently some fast-math flags are not treated as
     // poison-generating even though they should. Until this is fixed,
-    // always retain flags present on both I and Inst for floating point
+    // always retain flags present on both I and From for floating point
     // instructions.
     if (isa<FPMathOperator>(I) ||
         (I->hasPoisonGeneratingFlags() && !programUndefinedIfPoison(I)))
       I->andIRFlags(&From);
   }
-  if (isa<CallBase>(&From) && isa<CallBase>(To)) {
-    // NB: Intersection of attrs between InVal.first and Inst is overly
-    // conservative. Since we only CSE readonly functions that have the same
-    // memory state, we can preserve (or possibly in some cases combine)
-    // more attributes. Likewise this implies when checking equality of
-    // callsite for CSEing, we can probably ignore more attributes.
-    // Generally poison generating attributes need to be handled with more
-    // care as they can create *new* UB if preserved/combined and violated.
-    // Attributes that imply immediate UB on the other hand would have been
-    // violated either way.
-    bool Success =
-        cast<CallBase>(To)->tryIntersectAttributes(cast<CallBase>(&From));
-    assert(Success && "Failed to intersect attributes in callsites that "
-                      "passed identical check");
-    // For NDEBUG Compile.
-    (void)Success;
-  }
+
+  // We CSE selects with inverted conditions and swapped operands. Intersect the
+  // flags of the condition cmps in that case.
+  Value *CondFrom, *CondTo, *A, *B;
+  if (matchSelectWithOptionalNotCond(&From, CondFrom, A, B) &&
+      matchSelectWithOptionalNotCond(To, CondTo, A, B) && CondFrom != CondTo)
+    cast<CmpInst>(CondTo)->andIRFlags(CondFrom);
 }
 
 bool EarlyCSE::overridingStores(const ParseMemoryInst &Earlier,
@@ -1352,13 +1279,15 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
   /// stores which can occur in bitfield code among other things.
   Instruction *LastStore = nullptr;
 
+  DebugCounters &DC = BB->getContext().getDebugCounters();
+
   // See if any instructions in the block can be eliminated.  If so, do it.  If
   // not, add them to AvailableValues.
   for (Instruction &Inst : make_early_inc_range(*BB)) {
     // Dead instructions should just be removed.
     if (isInstructionTriviallyDead(&Inst, &TLI)) {
       LLVM_DEBUG(dbgs() << "EarlyCSE DCE: " << Inst << '\n');
-      if (!DebugCounter::shouldExecute(CSECounter)) {
+      if (!DC.shouldExecute(CSECounter)) {
         LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
         continue;
       }
@@ -1470,7 +1399,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
     if (Value *V = simplifyInstruction(&Inst, SQ)) {
       LLVM_DEBUG(dbgs() << "EarlyCSE Simplify: " << Inst << "  to: " << *V
                         << '\n');
-      if (!DebugCounter::shouldExecute(CSECounter)) {
+      if (!DC.shouldExecute(CSECounter)) {
         LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
       } else {
         bool Killed = false;
@@ -1510,11 +1439,11 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
       if (Value *V = AvailableValues.lookup(&Inst)) {
         LLVM_DEBUG(dbgs() << "EarlyCSE CSE: " << Inst << "  to: " << *V
                           << '\n');
-        if (!DebugCounter::shouldExecute(CSECounter)) {
+        if (!DC.shouldExecute(CSECounter)) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
-        combineIRFlags(Inst, V);
+        patchCSEReplacement(Inst, V);
         Inst.replaceAllUsesWith(V);
         salvageKnowledge(&Inst, &AC);
         removeMSSA(Inst);
@@ -1561,7 +1490,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
       if (Value *Op = getMatchingValue(InVal, MemInst, CurrentGeneration)) {
         LLVM_DEBUG(dbgs() << "EarlyCSE CSE LOAD: " << Inst
                           << "  to: " << *InVal.DefInst << '\n');
-        if (!DebugCounter::shouldExecute(CSECounter)) {
+        if (!DC.shouldExecute(CSECounter)) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
@@ -1612,11 +1541,11 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
           InVal.first->mayReadFromMemory() == Inst.mayReadFromMemory()) {
         LLVM_DEBUG(dbgs() << "EarlyCSE CSE CALL: " << Inst
                           << "  to: " << *InVal.first << '\n');
-        if (!DebugCounter::shouldExecute(CSECounter)) {
+        if (!DC.shouldExecute(CSECounter)) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
-        combineIRFlags(Inst, InVal.first);
+        patchCSEReplacement(Inst, InVal.first);
         if (!Inst.use_empty())
           Inst.replaceAllUsesWith(InVal.first);
         salvageKnowledge(&Inst, &AC);
@@ -1647,7 +1576,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
       if (Value *V = AvailableGEPs.lookup(GEPVal)) {
         LLVM_DEBUG(dbgs() << "EarlyCSE CSE GEP: " << Inst << "  to: " << *V
                           << '\n');
-        combineIRFlags(Inst, V);
+        patchCSEReplacement(Inst, V);
         Inst.replaceAllUsesWith(V);
         salvageKnowledge(&Inst, &AC);
         removeMSSA(Inst);
@@ -1684,7 +1613,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
           InVal.DefInst ==
               getMatchingValue(InVal, MemInst, CurrentGeneration)) {
         LLVM_DEBUG(dbgs() << "EarlyCSE DSE (writeback): " << Inst << '\n');
-        if (!DebugCounter::shouldExecute(CSECounter)) {
+        if (!DC.shouldExecute(CSECounter)) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
@@ -1712,7 +1641,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
           if (overridingStores(ParseMemoryInst(LastStore, TTI), MemInst)) {
             LLVM_DEBUG(dbgs() << "EarlyCSE DEAD STORE: " << *LastStore
                               << "  due to: " << Inst << '\n');
-            if (!DebugCounter::shouldExecute(CSECounter)) {
+            if (!DC.shouldExecute(CSECounter)) {
               LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
             } else {
               salvageKnowledge(&Inst, &AC);
@@ -1815,7 +1744,7 @@ PreservedAnalyses EarlyCSEPass::run(Function &F,
   auto *MSSA =
       UseMemorySSA ? &AM.getResult<MemorySSAAnalysis>(F).getMSSA() : nullptr;
 
-  EarlyCSE CSE(F.getDataLayout(), TLI, TTI, DT, AC, MSSA);
+  EarlyCSE CSE(getScalarOptions(F), F.getDataLayout(), TLI, TTI, DT, AC, MSSA);
 
   if (!CSE.run())
     return PreservedAnalyses::all();
@@ -1869,7 +1798,8 @@ public:
     auto *MSSA =
         UseMemorySSA ? &getAnalysis<MemorySSAWrapperPass>().getMSSA() : nullptr;
 
-    EarlyCSE CSE(F.getDataLayout(), TLI, TTI, DT, AC, MSSA);
+    EarlyCSE CSE(getScalarOptions(F), F.getDataLayout(), TLI, TTI, DT, AC,
+                 MSSA);
 
     return CSE.run();
   }

@@ -1,61 +1,54 @@
-; RUN: llc -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s
-; TODO: re-enable validator FPRoundingMode is placed correctly
-; RUNx: %if spirv-tools %{ llc -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
-
-; CHECK-DAG: OpDecorate %[[#]] FPRoundingMode RTE
-; CHECK-DAG: OpDecorate %[[#]] FPRoundingMode RTZ
-; CHECK-DAG: OpDecorate %[[#]] FPRoundingMode RTP
-; CHECK-DAG: OpDecorate %[[#]] FPRoundingMode RTN
-; CHECK-DAG: OpDecorate %[[#]] FPRoundingMode RTE
+; RUN: llc -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --implicit-check-not=FPRoundingMode
+; RUN: %if spirv-tools %{ llc -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ; CHECK: OpFMul %[[#]] %[[#]] %[[#]]
 ; CHECK: OpFAdd %[[#]] %[[#]] %[[#]]
-define spir_kernel void @test_f32(float %a) strictfp {
+define spir_func float @test_f32(float %a) strictfp {
 entry:
   %r = tail call float @llvm.experimental.constrained.fmuladd.f32(
               float %a, float %a, float %a,
               metadata !"round.tonearest", metadata !"fpexcept.strict")
-  ret void
+  ret float %r
 }
 
 ; CHECK: OpFMul %[[#]] %[[#]] %[[#]]
 ; CHECK: OpFAdd %[[#]] %[[#]] %[[#]]
-define spir_kernel void @test_f64(double %a) strictfp {
+define spir_func double @test_f64(double %a) strictfp {
 entry:
   %r = tail call double @llvm.experimental.constrained.fmuladd.f64(
               double %a, double %a, double %a,
               metadata !"round.towardzero", metadata !"fpexcept.strict")
-  ret void
+  ret double %r
 }
 
 ; CHECK: OpFMul %[[#]] %[[#]] %[[#]]
 ; CHECK: OpFAdd %[[#]] %[[#]] %[[#]]
-define spir_kernel void @test_v2f32(<2 x float> %a) strictfp {
+define spir_func <2 x float> @test_v2f32(<2 x float> %a) strictfp {
 entry:
   %r = tail call <2 x float> @llvm.experimental.constrained.fmuladd.v2f32(
               <2 x float> %a, <2 x float> %a, <2 x float> %a,
               metadata !"round.upward", metadata !"fpexcept.strict")
-  ret void
+  ret <2 x float> %r
 }
 
 ; CHECK: OpFMul %[[#]] %[[#]] %[[#]]
 ; CHECK: OpFAdd %[[#]] %[[#]] %[[#]]
-define spir_kernel void @test_v4f32(<4 x float> %a) strictfp {
+define spir_func <4 x float> @test_v4f32(<4 x float> %a) strictfp {
 entry:
   %r = tail call <4 x float> @llvm.experimental.constrained.fmuladd.v4f32(
               <4 x float> %a, <4 x float> %a, <4 x float> %a,
               metadata !"round.downward", metadata !"fpexcept.strict")
-  ret void
+  ret <4 x float> %r
 }
 
 ; CHECK: OpFMul %[[#]] %[[#]] %[[#]]
 ; CHECK: OpFAdd %[[#]] %[[#]] %[[#]]
-define spir_kernel void @test_v2f64(<2 x double> %a) strictfp {
+define spir_func <2 x double> @test_v2f64(<2 x double> %a) strictfp {
 entry:
   %r = tail call <2 x double> @llvm.experimental.constrained.fmuladd.v2f64(
               <2 x double> %a, <2 x double> %a, <2 x double> %a,
               metadata !"round.tonearest", metadata !"fpexcept.strict")
-  ret void
+  ret <2 x double> %r
 }
 
 declare float  @llvm.experimental.constrained.fmuladd.f32(float, float, float, metadata, metadata)

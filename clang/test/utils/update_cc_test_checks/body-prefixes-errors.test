@@ -1,0 +1,61 @@
+## Errors for bad RUN lines in the Inputs/errors-*.c files (not the RUN lines
+## of this .test file). Each error would otherwise leave checks missing, stale
+## or wrong, so the script stops before the test file is written. None needs
+## CIR: the errors are reported before the -emit-cir RUN lines in
+## Inputs/errors-*.c run.
+
+## The two RUN lines in Inputs/errors-conflicting-bodies.c share the body
+## prefix LLVM but produce different bodies (one runs mem2reg, one doesn't),
+## e.g. classic codegen vs. CIR lowering.
+# RUN: cp %S/Inputs/errors-conflicting-bodies.c %t-conflict.c
+# RUN: not %update_cc_test_checks --body-prefixes LLVM %t-conflict.c 2>&1 | FileCheck %s --check-prefix=CONFLICT
+# RUN: diff -u %S/Inputs/errors-conflicting-bodies.c %t-conflict.c
+# CONFLICT: ERROR: prefix LLVM has conflicting bodies for ['foo']; use a separate prefix for the RUN lines that differ
+
+## --body-prefixes splits prefixes in two kinds, so that C and C++ can share
+## one function body even though their function names differ (e.g. @foo vs.
+## @_Z3foov):
+##   - A body prefix (e.g. LLVM) gets the function body.
+##   - Every other prefix is a label prefix (e.g. C or CPP) and only gets a
+##     -LABEL line with the function name.
+## Each RUN line needs both. The RUN line in
+## Inputs/errors-only-body-prefixes.c has only LLVM, so its body would have no
+## -LABEL line to go under.
+# RUN: cp %S/Inputs/errors-only-body-prefixes.c %t-only-body.c
+# RUN: not %update_cc_test_checks --body-prefixes LLVM %t-only-body.c 2>&1 | FileCheck %s --check-prefix=ONLY-BODY
+# RUN: diff -u %S/Inputs/errors-only-body-prefixes.c %t-only-body.c
+# ONLY-BODY: ERROR: a RUN line has only body prefixes; add a label prefix (e.g. C) to every RUN line that uses --body-prefixes: {{.*}}.c
+
+## The CPP RUN line in Inputs/errors-no-body-prefix.c has no body prefix, so
+## it would only get a -LABEL line and its body would go unchecked.
+# RUN: cp %S/Inputs/errors-no-body-prefix.c %t-no-body.c
+# RUN: not %update_cc_test_checks --body-prefixes LLVM %t-no-body.c 2>&1 | FileCheck %s --check-prefix=NO-BODY
+# RUN: diff -u %S/Inputs/errors-no-body-prefix.c %t-no-body.c
+# NO-BODY: ERROR: a RUN line has no body prefix; add one of ['LLVM'] to every RUN line when using --body-prefixes: {{.*}}.c
+
+## LLVM IR and CIR bodies never match, so they can't share a prefix.
+# RUN: cp %S/Inputs/errors-mixed-formats.c %t-mixed.c
+# RUN: not %update_cc_test_checks %t-mixed.c 2>&1 | FileCheck %s --check-prefix=MIXED
+# RUN: not %update_cc_test_checks --body-prefixes LLVM %t-mixed.c 2>&1 | FileCheck %s --check-prefix=MIXED-BODY
+# RUN: diff -u %S/Inputs/errors-mixed-formats.c %t-mixed.c
+# MIXED: ERROR: prefixes ['C', 'LLVM'] are used for both LLVM IR and CIR; use separate prefixes or --body-prefixes
+# MIXED-BODY: ERROR: body prefixes ['LLVM'] are used for both LLVM IR and CIR
+
+## A %clang_cc1 substitution that no lit.local.cfg of the test defines.
+# RUN: cp %S/Inputs/errors-unknown-substitution.c %t-subst.c
+# RUN: not %update_cc_test_checks %t-subst.c 2>&1 | FileCheck %s --check-prefix=SUBST
+# SUBST: ERROR: unknown substitution %clang_cc1_no_such_substitution: it is not defined by a lit.local.cfg of this test: {{.*}}.c
+
+## --include-generated-funcs can't place CIR checks.
+# RUN: cp %S/Inputs/errors-generated-funcs.c %t-generated.c
+# RUN: not %update_cc_test_checks --include-generated-funcs %t-generated.c 2>&1 | FileCheck %s --check-prefix=GENERATED
+# RUN: diff -u %S/Inputs/errors-generated-funcs.c %t-generated.c
+# GENERATED: ERROR: --include-generated-funcs doesn't support -emit-cir
+
+## Without CIR, -fclangir -emit-llvm silently uses classic codegen, so a clang
+## built without CIR must be rejected rather than generate classic checks. This
+## case only runs when the clang being tested was built without CIR.
+# RUN: %if !cir-enabled %{ cp %S/Inputs/errors-no-cir.c %t-no-cir.c %}
+# RUN: %if !cir-enabled %{ not %update_cc_test_checks %t-no-cir.c 2>&1 | FileCheck %s --check-prefix=NO-CIR %}
+# RUN: %if !cir-enabled %{ diff -u %S/Inputs/errors-no-cir.c %t-no-cir.c %}
+# NO-CIR: ERROR: RUN lines use -fclangir, but {{.*}} was built without CIR (build it with -DCLANG_ENABLE_CIR=ON): {{.*}}.c

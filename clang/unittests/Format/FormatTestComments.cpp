@@ -2879,6 +2879,21 @@ TEST_F(FormatTestComments, AlignTrailingComments) {
                "int a; //");
 }
 
+TEST_F(FormatTestComments, DontAlignCommentAfterNewlyWrappedClosingBrace) {
+  auto Style = getLLVMStyle();
+  Style.BreakBeforeBraces = FormatStyle::BS_Allman;
+  verifyFormat("void f()\n"
+               "{\n"
+               "  if (true)\n"
+               "  {\n"
+               "  } /*a*/\n"
+               "  else /*b*/\n"
+               "  {\n"
+               "  }\n"
+               "}",
+               "void f(){if(true){}/*a*/else/*b*/{}}", Style);
+}
+
 TEST_F(FormatTestComments, AlignTrailingCommentsAcrossEmptyLines) {
   FormatStyle Style = getLLVMStyle();
   Style.AlignTrailingComments.Kind = FormatStyle::TCAS_Always;
@@ -4552,6 +4567,20 @@ TEST_F(FormatTestComments, SpaceAtLineCommentBegin) {
 
   Style.SpacesInLineCommentPrefix = {2, -1u};
   verifyFormat(Code4, Code, Style);
+}
+
+TEST_F(FormatTestComments, SpaceAddedToLineCommentPrefixExceedsColumnLimit) {
+  auto Style = getLLVMStyleWithColumns(40);
+  verifyFormat("int a = bbbbbbbbbbbb; // ccccccccccccccc",
+               "int a = bbbbbbbbbbbb; //ccccccccccccccc", Style);
+  verifyFormat("int a =\n"
+               "    bbbbbbbbbbbb; // cccccccccccccccc",
+               "int a = bbbbbbbbbbbb; //cccccccccccccccc", Style);
+
+  // No space is added, so the line still fits.
+  verifyFormat("int a = bbbbbbbbbbbb; //-ccccccccccccccc", Style);
+  Style.ReflowComments = FormatStyle::RCS_Never;
+  verifyFormat("int a = bbbbbbbbbbbb; //cccccccccccccccc", Style);
 }
 
 TEST_F(FormatTestComments, SplitCommentIntroducers) {

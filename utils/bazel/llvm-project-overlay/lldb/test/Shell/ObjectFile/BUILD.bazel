@@ -1,0 +1,35 @@
+# This file is licensed under the Apache License v2.0 with LLVM Exceptions.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+load("//llvm:lit_test.bzl", "lit_test")
+
+licenses(["notice"])
+
+# Tests that read another test file through %p.
+_EXTRA_DATA = {
+    "PECOFF/dep-modules.yaml": ["PECOFF/export-dllfunc.yaml"],
+}
+
+[
+    lit_test(
+        name = "%s.test" % src,
+        srcs = [src],
+        data = glob([
+            "**/Inputs/**",
+            "**/lit.local.cfg",
+        ]) + _EXTRA_DATA.get(src, []) + [
+            "//lldb/test/Shell:lit_data",
+        ],
+    )
+    for src in glob(
+        [
+            "**/*.s",
+            "**/*.test",
+            "**/*.yaml",
+        ],
+        exclude = [
+            "**/Inputs/**",
+        ],
+    )
+]

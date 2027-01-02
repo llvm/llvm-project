@@ -1,19 +1,19 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: OpName [[SCALAR_FNEG:%.+]] "scalar_fneg"
-; CHECK-DAG: OpName [[SCALAR_FADD:%.+]] "scalar_fadd"
-; CHECK-DAG: OpName [[SCALAR_FSUB:%.+]] "scalar_fsub"
-; CHECK-DAG: OpName [[SCALAR_FMUL:%.+]] "scalar_fmul"
-; CHECK-DAG: OpName [[SCALAR_FDIV:%.+]] "scalar_fdiv"
-; CHECK-DAG: OpName [[SCALAR_FREM:%.+]] "scalar_frem"
-; CHECK-DAG: OpName [[SCALAR_FMA:%.+]] "scalar_fma"
-; CHECK-DAG: OpName [[SCALAR_FMOD:%.+]] "scalar_fmod"
+; CHECK-DAG: OpName %[[#SCALAR_FNEG:]] "scalar_fneg"
+; CHECK-DAG: OpName %[[#SCALAR_FADD:]] "scalar_fadd"
+; CHECK-DAG: OpName %[[#SCALAR_FSUB:]] "scalar_fsub"
+; CHECK-DAG: OpName %[[#SCALAR_FMUL:]] "scalar_fmul"
+; CHECK-DAG: OpName %[[#SCALAR_FDIV:]] "scalar_fdiv"
+; CHECK-DAG: OpName %[[#SCALAR_FREM:]] "scalar_frem"
+; CHECK-DAG: OpName %[[#SCALAR_FMA:]] "scalar_fma"
+; CHECK-DAG: OpName %[[#SCALAR_FMOD:]] "scalar_fmod"
 
 ; CHECK-NOT: DAG-FENCE
 
-; CHECK-DAG: [[SCALAR:%.+]] = OpTypeFloat 32
-; CHECK-DAG: [[SCALAR_FN:%.+]] = OpTypeFunction [[SCALAR]] [[SCALAR]] [[SCALAR]]
+; CHECK-DAG: %[[#SCALAR:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#SCALAR_FN:]] = OpTypeFunction %[[#SCALAR]] %[[#SCALAR]] %[[#SCALAR]]
 
 ; CHECK-NOT: DAG-FENCE
 
@@ -24,12 +24,12 @@ define float @scalar_fneg(float %a, float %unused) {
     ret float %c
 }
 
-; CHECK:      [[SCALAR_FNEG]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_FNEG]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpFNegate [[SCALAR]] [[A]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpFNegate %[[#SCALAR]] %[[#A]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -39,12 +39,12 @@ define float @scalar_fadd(float %a, float %b) {
     ret float %c
 }
 
-; CHECK:      [[SCALAR_FADD]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_FADD]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpFAdd [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpFAdd %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -54,12 +54,12 @@ define float @scalar_fsub(float %a, float %b) {
     ret float %c
 }
 
-; CHECK:      [[SCALAR_FSUB]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_FSUB]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpFSub [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpFSub %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -69,12 +69,12 @@ define float @scalar_fmul(float %a, float %b) {
     ret float %c
 }
 
-; CHECK:      [[SCALAR_FMUL]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_FMUL]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpFMul [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpFMul %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -84,12 +84,12 @@ define float @scalar_fdiv(float %a, float %b) {
     ret float %c
 }
 
-; CHECK:      [[SCALAR_FDIV]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_FDIV]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpFDiv [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpFDiv %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -99,12 +99,12 @@ define float @scalar_frem(float %a, float %b) {
     ret float %c
 }
 
-; CHECK:      [[SCALAR_FREM]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_FREM]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpFRem [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpFRem %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 ;; Test fmod on scalar:
@@ -115,12 +115,12 @@ define spir_func float @scalar_fmod(float %a, float %b) {
 
 declare spir_func float @_Z12__spirv_FModff(float, float)
 
-; CHECK:      [[SCALAR_FMOD]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_FMOD]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpFMod [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpFMod %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 declare float @llvm.fma.f32(float, float, float)
@@ -131,11 +131,11 @@ define float @scalar_fma(float %a, float %b, float %c) {
     ret float %r
 }
 
-; CHECK:      [[SCALAR_FMA]] = OpFunction
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[C:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_FMA]] = OpFunction
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#C:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[R:%.+]] = OpExtInst [[SCALAR]] {{%.+}} fma [[A]] [[B]] [[C]]
-; CHECK:      OpReturnValue [[R]]
+; CHECK:      %[[#R:]] = OpExtInst %[[#SCALAR]] %[[#]] fma %[[#A]] %[[#B]] %[[#C]]
+; CHECK:      OpReturnValue %[[#R]]
 ; CHECK-NEXT: OpFunctionEnd

@@ -28,7 +28,7 @@
 ; CHECK-NEXT:     DXIL Remove Unused Resources
 ; CHECK-NEXT:     DXIL Resource Access
 ; CHECK-NEXT:   DXIL Intrinsic Expansion
-; CHECK-NEXT:   DXIL Data Scalarization
+; CHECK-SCALAR-NEXT:   DXIL Data Scalarization
 ; CHECK-SCALAR-NEXT: FunctionPass Manager
 ; CHECK-SCALAR-NEXT:   Dominator Tree Construction
 ; CHECK-SCALAR-NEXT:   Scalarize vector operations
@@ -49,6 +49,7 @@
 ; CHECK-NEXT:   DXIL Resource Implicit Binding
 ; CHECK-NEXT:   DXIL Resources Analysis
 ; CHECK-NEXT:   DXIL Module Metadata analysis
+; CHECK-NEXT:   DXIL Semantic Signature Analysis
 ; CHECK-NEXT:   DXIL Shader Flag Analysis
 ; CHECK-NEXT:   DXIL Root Signature Analysis
 ; CHECK-NEXT:   DXIL Translate Metadata

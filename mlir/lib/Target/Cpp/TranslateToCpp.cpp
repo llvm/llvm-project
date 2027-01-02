@@ -201,8 +201,6 @@ struct CppEmitter {
   /// Return the existing or a new label of a Block.
   StringRef getOrCreateName(Block &block);
 
-  LogicalResult emitInlinedExpression(Value value);
-
   /// Whether to map an mlir integer to a unsigned integer in C++.
   bool shouldMapToUnsigned(IntegerType::SignednessSemantics val);
 
@@ -437,12 +435,10 @@ static LogicalResult emitAddressOfWithConstCast(CppEmitter &emitter,
 
 static LogicalResult printOperation(CppEmitter &emitter,
                                     emitc::DereferenceOp dereferenceOp) {
-  raw_ostream &os = emitter.ostream();
-  Operation &op = *dereferenceOp.getOperation();
+  if (!emitter.isPartOfCurrentExpression(dereferenceOp.getOperation()))
+    return success();
 
-  if (failed(emitter.emitAssignPrefix(op)))
-    return failure();
-  os << "*";
+  emitter.ostream() << "*";
   return emitter.emitOperand(dereferenceOp.getPointer());
 }
 

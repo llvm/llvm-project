@@ -50,6 +50,7 @@ void test_masked_scatter(int *p, v8i idx, v8b mask, v2b mask2, v8i val) {
   __builtin_masked_scatter(mask, p, p, p, p, p); // expected-error {{too many arguments to function call, expected 4, have 6}}
   __builtin_masked_scatter(p, p, p, p); // expected-error {{1st argument must be a vector of boolean types (was 'int *')}}
   __builtin_masked_scatter(mask, p, p, p); // expected-error {{2nd argument must be a vector of integer types (was 'int *')}}
+  __builtin_masked_scatter(mask, idx, p, p); // expected-error {{3rd argument must be a vector type (was 'int *')}}
   __builtin_masked_scatter(mask, idx, mask, p); // expected-error {{last two arguments to '__builtin_masked_scatter' must have the same type}}
   __builtin_masked_scatter(mask, idx, val, idx); // expected-error {{4th argument must be a scalar pointer}}
   __builtin_masked_scatter(mask, idx, val, &idx); // expected-error {{4th argument must be a scalar pointer}}
@@ -67,6 +68,20 @@ void b(v8b mask, v8i idx, const int *ptr) {
 
 void c(v8b mask, const v8i v, int *ptr) {
   __builtin_masked_store(mask, v, ptr);
+}
+
+void test_invalid_pointee(v8b mask, v8i idx, int **ptr, void *vp) {
+  __builtin_masked_load(mask, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_store(mask, idx, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_gather(mask, idx, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_scatter(mask, idx, idx, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_load(mask, vp); // expected-error {{invalid vector element type 'void'}}
+  __builtin_masked_gather(mask, idx, vp); // expected-error {{invalid vector element type 'void'}}
+}
+
+void test_bitint_pointee(v8b mask, _BitInt(32) *valid, _BitInt(3) *invalid) {
+  (void)__builtin_masked_load(mask, valid);
+  (void)__builtin_masked_load(mask, invalid); // expected-error {{'_BitInt' vector element width must be a power of 2}}
 }
 
 void readonly(v8b mask, v8i v, const int *ptr, const int *s) {

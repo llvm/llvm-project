@@ -113,7 +113,10 @@ let Predicates = [HasCMOV, HasCF] in {
             (CFCMOV32rr GR32:$src1, (inv_cond_XFORM timm:$cond))>;
   def : Pat<(X86cmov GR64:$src1, 0, timm:$cond, EFLAGS),
             (CFCMOV64rr GR64:$src1, (inv_cond_XFORM timm:$cond))>;
+}
 
+// Conditional faulting load/store, only used with prefer-cf-mem-operand.
+let Predicates = [HasCMOV, HasCF, UseCFMemOperand] in {
   def : Pat<(X86cload addr:$src1, 0, timm:$cond, EFLAGS),
             (CFCMOV16rm addr:$src1, timm:$cond)>;
   def : Pat<(X86cload addr:$src1, 0, timm:$cond, EFLAGS),
@@ -160,14 +163,14 @@ let Uses = [EFLAGS], isCodeGenOnly = 1, ForceDisassemble = 1,
   hasSideEffects = 0, Predicates = [In64BitMode] in {
   def SETCCr_EVEX : I<0x40, MRMXrCC, (outs GR8:$dst), (ins ccode:$cond),
                 "set${cond}\t$dst", []>,
-                XD, PL, Sched<[WriteSETCC]>;
+                XD, PL, NoCD8, Sched<[WriteSETCC]>;
   let mayStore = 1 in {
     def SETZUCCm : I<0x40, MRMXmCC, (outs), (ins i8mem:$dst, ccode:$cond),
                   "setzu${cond}\t$dst", []>,
                   XD, ZU, NoCD8, Sched<[WriteSETCCStore]>;
     def SETCCm_EVEX : I<0x40, MRMXmCC, (outs), (ins i8mem:$dst, ccode:$cond),
                   "set${cond}\t$dst", []>,
-                  XD, PL, Sched<[WriteSETCCStore]>;
+                  XD, PL, NoCD8, Sched<[WriteSETCCStore]>;
   }
 }
 

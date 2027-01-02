@@ -23,7 +23,13 @@ class stop_handler:
             stream.Print("Could not find increment in extra_args\n")
         frame = exe_ctx.GetFrame()
         expression = "g_var += %d" % (increment)
-        expr_result = frame.EvaluateExpression(expression)
+        # At the initial stop, LLDB calls the hook without a thread or frame
+        # when no thread stopped for a reason, as on Windows at a launch's entry
+        # stop, so evaluate on the target then.
+        if frame.IsValid():
+            expr_result = frame.EvaluateExpression(expression)
+        else:
+            expr_result = exe_ctx.target.EvaluateExpression(expression)
         if not expr_result.GetError().Success():
             stream.Print(
                 "Error running expression: %s" % (expr_result.GetError().GetCString())

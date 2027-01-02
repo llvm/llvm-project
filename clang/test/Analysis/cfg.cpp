@@ -32,6 +32,14 @@
 // WARNINGS-NEXT: (CXXConstructExpr, struct named)
 // ANALYZER-NEXT: (CXXConstructExpr, [B1.13], struct named)
 // CHECK-NEXT:  13: struct named myNamed;
+// CHECK-NEXT:  14: [B1.13] (Lifetime ends)
+// CHECK-NEXT:  15: [B1.11] (Lifetime ends)
+// CHECK-NEXT:  16: [B1.9] (Lifetime ends)
+// CHECK-NEXT:  17: [B1.7] (Lifetime ends)
+// CHECK-NEXT:  18: [B1.5] (Lifetime ends)
+// CHECK-NEXT:  19: [B1.4] (Lifetime ends)
+// CHECK-NEXT:  20: [B1.2] (Lifetime ends)
+// CHECK-NEXT:  21: [B1.1] (Lifetime ends)
 // CHECK-NEXT:   Preds (1): B2
 // CHECK-NEXT:   Succs (1): B0
 void checkDeclStmts() {
@@ -82,6 +90,29 @@ void testBuiltinSize() {
   (void)__builtin_object_size(dummy(), 0);
 }
 
+// Unlike __builtin_object_size, __builtin_constant_p keeps its argument in the CFG.
+// CHECK-LABEL: void testBuiltinConstantP()
+// CHECK-NEXT: [B2 (ENTRY)]
+// CHECK-NEXT:   Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT: [B1]
+// CHECK-NEXT:   1: __builtin_constant_p
+// CHECK-NEXT:   2: [B1.1] (ImplicitCastExpr, BuiltinFnToFnPtr, int (*)(...) noexcept)
+// CHECK-NEXT:   3: dummy
+// CHECK-NEXT:   4: [B1.3] (ImplicitCastExpr, FunctionToPointerDecay, int *(*)(void))
+// CHECK-NEXT:   5: [B1.4]()
+// CHECK-NEXT:   6: [B1.2]([B1.5])
+// CHECK-NEXT:   7: (void)[B1.6] (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:   Preds (1): B2
+// CHECK-NEXT:   Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT: [B0 (EXIT)]
+// CHECK-NEXT:   Preds (1): B1
+void testBuiltinConstantP() {
+  extern int *dummy();
+  (void)__builtin_constant_p(dummy());
+}
+
 class A {
 public:
   A() {}
@@ -101,6 +132,7 @@ public:
 // CHECK-NEXT:   6: [B1.5] (ImplicitCastExpr, LValueToRValue, A *)
 // CHECK-NEXT:   7: [B1.6]->~A() (Implicit destructor)
 // CHECK-NEXT:   8: delete [B1.6]
+// CHECK-NEXT:   9: [B1.4] (Lifetime ends)
 // CHECK-NEXT:   Preds (1): B2
 // CHECK-NEXT:   Succs (1): B0
 // CHECK: [B0 (EXIT)]
@@ -124,6 +156,7 @@ void test_deletedtor() {
 // CHECK-NEXT:   7: [B1.6] (ImplicitCastExpr, LValueToRValue, A *)
 // CHECK-NEXT:   8: [B1.7]->~A() (Implicit destructor)
 // CHECK-NEXT:   9: delete [] [B1.7]
+// CHECK-NEXT:  10: [B1.5] (Lifetime ends)
 // CHECK-NEXT:   Preds (1): B2
 // CHECK-NEXT:   Succs (1): B0
 // CHECK: [B0 (EXIT)]
@@ -149,6 +182,7 @@ namespace NoReturnSingleSuccessor {
 // CHECK: 1: 1
 // CHECK-NEXT: 2: return
 // CHECK-NEXT: ~B() (Implicit destructor)
+// CHECK-NEXT: [B4.2] (Lifetime ends)
 // CHECK-NEXT: Preds (1)
 // CHECK-NEXT: Succs (1): B0
   int test1(int *x) {
@@ -161,6 +195,7 @@ namespace NoReturnSingleSuccessor {
 // CHECK: 1: 1
 // CHECK-NEXT: 2: return
 // CHECK-NEXT: destructor
+// CHECK-NEXT: [B4.6] (Lifetime ends)
 // CHECK-NEXT: Preds (1)
 // CHECK-NEXT: Succs (1): B0
   int test2(int *x) {
@@ -178,6 +213,7 @@ namespace NoReturnSingleSuccessor {
 // CHECK-NEXT:    1: x
 // CHECK-NEXT:    2: [B1.1] (ImplicitCastExpr, LValueToRValue, int)
 // CHECK-NEXT:    3: return [B1.2];
+// CHECK-NEXT:    4: [B2.2] (Lifetime ends)
 // CHECK-NEXT:    Preds (5): B3 B4 B5 B6 B2(Unreachable)
 // CHECK-NEXT:    Succs (1): B0
 // CHECK:  [B2]
@@ -244,6 +280,7 @@ int test_enum_with_extension(enum MyEnum value) {
 // CHECK-NEXT:    1: x
 // CHECK-NEXT:    2: [B1.1] (ImplicitCastExpr, LValueToRValue, int)
 // CHECK-NEXT:    3: return [B1.2];
+// CHECK-NEXT:    4: [B2.2] (Lifetime ends)
 // CHECK-NEXT:    Preds (4): B3 B4 B5 B6
 // CHECK-NEXT:    Succs (1): B0
 // CHECK:  [B2]
@@ -313,6 +350,8 @@ int test_enum_with_extension_default(enum MyEnum value) {
 // ANALYZER-NEXT:  6:  (CXXConstructExpr, [B1.7], MyClass)
 // CHECK-NEXT:  7: new ([B1.4]) MyClass([B1.6])
 // CHECK-NEXT:  8: MyClass *obj = new (buffer) MyClass();
+// CHECK-NEXT:  9: [B1.8] (Lifetime ends)
+// CHECK-NEXT: 10: [B1.1] (Lifetime ends)
 // CHECK-NEXT:  Preds (1): B2
 // CHECK-NEXT:  Succs (1): B0
 // CHECK: [B0 (EXIT)]
@@ -346,6 +385,8 @@ void test_placement_new() {
 // ANALYZER-NEXT:  7:  (CXXConstructExpr, [B1.8], MyClass[5])
 // CHECK-NEXT:  8: new ([B1.4]) MyClass {{\[\[}}B1.5]]
 // CHECK-NEXT:  9: MyClass *obj = new (buffer) MyClass [5];
+// CHECK-NEXT: 10: [B1.9] (Lifetime ends)
+// CHECK-NEXT: 11: [B1.1] (Lifetime ends)
 // CHECK-NEXT:  Preds (1): B2
 // CHECK-NEXT:  Succs (1): B0
 // CHECK: [B0 (EXIT)]
@@ -390,6 +431,7 @@ void test_lifetime_extended_temporaries() {
     3;
   }
   // CHECK: LifetimeExtend(4)
+  // CHECK-NEXT: (FullExprCleanup collected 2 MTEs: [B1.38], [B1.45])
   // CHECK-NEXT: ~LifetimeExtend()
   // CHECK-NEXT: ~LifetimeExtend()
   // CHECK-NEXT: : 4
@@ -422,6 +464,7 @@ void test_lifetime_extended_temporaries() {
 // ANALYZER-NEXT:    1:  (CXXConstructExpr, [B1.2], A)
 // CHECK-NEXT:    2: A a;
 // CHECK-NEXT:    3: [B1.2].~A() (Implicit destructor)
+// CHECK-NEXT:    4: [B1.2] (Lifetime ends)
 // CHECK-NEXT:    Preds (1): B2
 // CHECK-NEXT:    Succs (1): B0
 // CHECK:  [B0 (EXIT)]
@@ -664,6 +707,273 @@ void DecompositionDecl() {
   int arr[2];
 
   auto [a, b] = arr;
+}
+
+struct NoexceptTmp {
+  NoexceptTmp();
+  ~NoexceptTmp();
+  bool m();
+};
+
+// The temporary in the operand is neither constructed nor destroyed.
+// CHECK-LABEL: void noexceptOperandIsUnevaluated()
+// CHECK-NEXT:   [B2 (ENTRY)]
+// CHECK-NEXT:     Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:   [B1]
+// WARNINGS-NEXT:  1: NoexceptTmp() (CXXConstructExpr, NoexceptTmp)
+// ANALYZER-NEXT:  1: NoexceptTmp() (CXXConstructExpr, [B1.2], [B1.3], NoexceptTmp)
+// CHECK-NEXT:     2: [B1.1] (BindTemporary)
+// CHECK-NEXT:     3: [B1.2]
+// CHECK-NEXT:     4: [B1.3].m
+// CHECK-NEXT:     5: [B1.4]()
+// CHECK-NEXT:     6: noexcept(NoexceptTmp())
+// CHECK-NEXT:     7: ... , [B1.6]
+// CHECK-NEXT:     8: (void)([B1.7]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:     9: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:    10: ~NoexceptTmp() (Temporary object destructor)
+// CHECK-NEXT:     Preds (1): B2
+// CHECK-NEXT:     Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:   [B0 (EXIT)]
+// CHECK-NEXT:     Preds (1): B1
+void noexceptOperandIsUnevaluated() {
+  (void)(NoexceptTmp().m(), noexcept(NoexceptTmp()));
+}
+
+struct UnevalTmp {
+  UnevalTmp();
+  ~UnevalTmp();
+  int m();
+};
+
+// CHECK-LABEL: void sizeofOperandIsUnevaluated()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: sizeof (UnevalTmp().m())
+// CHECK-NEXT:    7: ... , [B1.6]
+// CHECK-NEXT:    8: (void)([B1.7]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    9: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:   10: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void sizeofOperandIsUnevaluated() {
+  (void)(UnevalTmp().m(), sizeof(UnevalTmp().m()));
+}
+
+// CHECK-LABEL: void alignofOperandIsUnevaluated()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: __alignof (UnevalTmp().m())
+// CHECK-NEXT:    7: ... , [B1.6]
+// CHECK-NEXT:    8: (void)([B1.7]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    9: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:   10: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void alignofOperandIsUnevaluated() {
+  (void)(UnevalTmp().m(), __alignof__(UnevalTmp().m()));
+}
+
+// The VLA size is a full-expression of its own, which destroys its temporary.
+// CHECK-LABEL: void vlaSizeIsAFullExpression(int n)
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// WARNINGS-NEXT:    6: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    6: UnevalTmp() (CXXConstructExpr, [B1.7], [B1.8], UnevalTmp)
+// CHECK-NEXT:    7: [B1.6] (BindTemporary)
+// CHECK-NEXT:    8: [B1.7]
+// CHECK-NEXT:    9: [B1.8].m
+// CHECK-NEXT:   10: [B1.9]()
+// CHECK-NEXT:   11: n
+// CHECK-NEXT:   12: [B1.11] (ImplicitCastExpr, LValueToRValue, int)
+// CHECK-NEXT:   13: [B1.10] + [B1.12]
+// CHECK-NEXT:   14: (FullExprCleanup collected 1 MTE: [B1.7])
+// CHECK-NEXT:   15: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:   16: sizeof(int[UnevalTmp().m() + n])
+// CHECK-NEXT:   17: ... , [B1.16]
+// CHECK-NEXT:   18: (void)([B1.17]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:   19: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:   20: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void vlaSizeIsAFullExpression(int n) {
+  (void)(UnevalTmp().m(), sizeof(int[UnevalTmp().m() + n]));
+}
+
+namespace std {
+class type_info;
+}
+struct Polymorphic {
+  virtual ~Polymorphic();
+};
+Polymorphic &getPolymorphic(int);
+
+// CHECK-LABEL: void typeidOperandIsUnevaluated()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: typeid(UnevalTmp().m())
+// CHECK-NEXT:    7: ... , [B1.6]
+// CHECK-NEXT:    8: (void)([B1.7]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    9: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:   10: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void typeidOperandIsUnevaluated() {
+  (void)(UnevalTmp().m(), typeid(UnevalTmp().m()));
+}
+
+// A polymorphic glvalue operand is evaluated.
+// CHECK-LABEL: void typeidOperandIsEvaluated()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: getPolymorphic
+// CHECK-NEXT:    7: [B1.6] (ImplicitCastExpr, FunctionToPointerDecay, Polymorphic &(*)(int))
+// WARNINGS-NEXT:    8: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    8: UnevalTmp() (CXXConstructExpr, [B1.9], [B1.10], UnevalTmp)
+// CHECK-NEXT:    9: [B1.8] (BindTemporary)
+// CHECK-NEXT:   10: [B1.9]
+// CHECK-NEXT:   11: [B1.10].m
+// CHECK-NEXT:   12: [B1.11]()
+// CHECK-NEXT:   13: [B1.7]([B1.12])
+// CHECK-NEXT:   14: typeid([B1.13])
+// CHECK-NEXT:   15: ... , [B1.14]
+// CHECK-NEXT:   16: (void)([B1.15]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:   17: (FullExprCleanup collected 2 MTEs: [B1.2], [B1.9])
+// CHECK-NEXT:   18: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:   19: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void typeidOperandIsEvaluated() {
+  (void)(UnevalTmp().m(), typeid(getPolymorphic(UnevalTmp().m())));
+}
+
+// CHECK-LABEL: void genericControllingExprIsUnevaluated()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: 0
+// CHECK-NEXT:    7: ... ,
+// CHECK-NEXT:    8: (void)([B1.7]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    9: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:   10: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void genericControllingExprIsUnevaluated() {
+  (void)(UnevalTmp().m(), _Generic(UnevalTmp().m(), int: 0));
+}
+
+// Only the selected association is evaluated.
+// CHECK-LABEL: void genericSelectsOneAssociation()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: (void)_Generic(0, long: UnevalTmp().m(), int: [B1.5]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    7: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:    8: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void genericSelectsOneAssociation() {
+  (void)_Generic(0, long: UnevalTmp().m(), int: UnevalTmp().m());
+}
+
+// Only the chosen subexpression is evaluated.
+// CHECK-LABEL: void chooseExprEvaluatesOneSide()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: (void)__builtin_choose_expr(0, UnevalTmp().m(), [B1.5]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    7: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:    8: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void chooseExprEvaluatesOneSide() {
+  (void)__builtin_choose_expr(0, UnevalTmp().m(), UnevalTmp().m());
 }
 
 // CHECK-LABEL: template<> int *PR18472<int>()

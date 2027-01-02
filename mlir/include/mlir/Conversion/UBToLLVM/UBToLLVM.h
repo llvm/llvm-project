@@ -17,10 +17,12 @@ class DialectRegistry;
 class LLVMTypeConverter;
 class RewritePatternSet;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_UBTOLLVMCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace ub {
 void populateUBToLLVMConversionPatterns(const LLVMTypeConverter &converter,
                                         RewritePatternSet &patterns);

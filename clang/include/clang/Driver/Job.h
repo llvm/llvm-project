@@ -74,6 +74,10 @@ struct ResponseFileSupport {
   /// file.
   const char *ResponseFlag;
 
+  /// Whether to write the response file with Windows quoting instead of GNU
+  /// quoting. This depends on the tool that reads it, not only on the host OS.
+  bool WindowsQuoting = false;
+
   /// Returns a ResponseFileSupport indicating that response files are not
   /// supported.
   static constexpr ResponseFileSupport None() {
@@ -94,11 +98,11 @@ struct ResponseFileSupport {
     return {RF_Full, llvm::sys::WEM_CurrentCodePage, "@"};
   }
 
-  /// Returns a ResponseFileSupport indicating that response files are
-  /// supported, using the @file syntax. On windows, the file is written in the
-  /// UTF-16 encoding. On other OSes, no re-encoding occurs.
-  static constexpr ResponseFileSupport AtFileUTF16() {
-    return {RF_Full, llvm::sys::WEM_UTF16, "@"};
+  /// Returns a ResponseFileSupport for MSVC-style tools such as link.exe,
+  /// using the @file syntax and Windows quoting. On Windows, the file is
+  /// written in the UTF-16 encoding.
+  static constexpr ResponseFileSupport AtFileMSVC() {
+    return {RF_Full, llvm::sys::WEM_UTF16, "@", /*WindowsQuoting=*/true};
   }
 };
 
@@ -237,6 +241,8 @@ public:
   }
 
   void replaceExecutable(const char *Exe) { Executable = Exe; }
+
+  void setWindowsQuoting(bool Value) { ResponseSupport.WindowsQuoting = Value; }
 
   const char *getExecutable() const { return Executable; }
 

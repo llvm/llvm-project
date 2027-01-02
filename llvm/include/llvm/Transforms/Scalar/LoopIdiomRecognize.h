@@ -23,28 +23,6 @@ namespace llvm {
 class Loop;
 class LPMUpdater;
 
-/// Options to disable Loop Idiom Recognize, which can be shared with other
-/// passes.
-struct DisableLIRP {
-  /// When true, the entire pass is disabled.
-  LLVM_ABI static bool All;
-
-  /// When true, Memset is disabled.
-  LLVM_ABI static bool Memset;
-
-  /// When true, Memcpy is disabled.
-  LLVM_ABI static bool Memcpy;
-
-  /// When true, Strlen is disabled.
-  LLVM_ABI static bool Strlen;
-
-  /// When true, Wcslen is disabled.
-  LLVM_ABI static bool Wcslen;
-
-  /// When true, HashRecognize is disabled.
-  LLVM_ABI static bool HashRecognize;
-};
-
 /// Performs Loop Idiom Recognize Pass.
 class LoopIdiomRecognizePass
     : public OptionalPassInfoMixin<LoopIdiomRecognizePass> {

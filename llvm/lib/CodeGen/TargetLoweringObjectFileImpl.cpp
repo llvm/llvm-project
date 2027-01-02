@@ -16,6 +16,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Analysis/StaticDataProfileInfo.h"
 #include "llvm/BinaryFormat/COFF.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/BinaryFormat/ELF.h"
@@ -76,14 +77,12 @@
 using namespace llvm;
 using namespace dwarf;
 
-extern cl::opt<bool> PreserveHotDataSectionPrefix;
-
 static cl::opt<bool> JumpTableInFunctionSection(
     "jumptable-in-function-section", cl::Hidden, cl::init(false),
     cl::desc("Putting Jump Table in function section"));
 
-static void GetObjCImageInfo(Module &M, unsigned &Version, unsigned &Flags,
-                             StringRef &Section) {
+static void GetObjCImageInfo(const Module &M, unsigned &Version,
+                             unsigned &Flags, StringRef &Section) {
   SmallVector<Module::ModuleFlagEntry, 8> ModuleFlags;
   M.getModuleFlagsMetadata(ModuleFlags);
 
@@ -99,13 +98,14 @@ static void GetObjCImageInfo(Module &M, unsigned &Version, unsigned &Flags,
                Key == "Objective-C GC Only" ||
                Key == "Objective-C Is Simulated" ||
                Key == "Objective-C Class Properties" ||
+               Key == "Objective-C Enforce ClassRO Pointer Signing" ||
                Key == "Objective-C Image Swift Version") {
       Flags |= mdconst::extract<ConstantInt>(MFE.Val)->getZExtValue();
     } else if (Key == "Objective-C Image Info Section") {
       Section = cast<MDString>(MFE.Val)->getString();
     }
-    // Backend generates L_OBJC_IMAGE_INFO from Swift ABI version + major + minor +
-    // "Objective-C Garbage Collection".
+    // Backend generates L_OBJC_IMAGE_INFO from Swift ABI version + major +
+    // minor + "Objective-C Garbage Collection".
     else if (Key == "Swift ABI Version") {
       Flags |= (mdconst::extract<ConstantInt>(MFE.Val)->getZExtValue()) << 8;
     } else if (Key == "Swift Major Version") {
@@ -120,9 +120,10 @@ static void GetObjCImageInfo(Module &M, unsigned &Version, unsigned &Flags,
 //                                  ELF
 //===----------------------------------------------------------------------===//
 
-void TargetLoweringObjectFileELF::Initialize(MCContext &Ctx,
-                                             const TargetMachine &TgtM) {
-  TargetLoweringObjectFile::Initialize(Ctx, TgtM);
+void TargetLoweringObjectFileELF::initialize(MCContext &Ctx,
+                                             const TargetMachine &TgtM,
+                                             const Module &M) {
+  TargetLoweringObjectFile::initialize(Ctx, TgtM, M);
 
   const CodeModel::Model CM = TgtM.getCodeModel();
   InitializeELF(TgtM.Options.UseInitArray);
@@ -132,10 +133,11 @@ void TargetLoweringObjectFileELF::Initialize(MCContext &Ctx,
   case Triple::armeb:
   case Triple::thumb:
   case Triple::thumbeb:
-    if (Ctx.getAsmInfo().getExceptionHandlingType() == ExceptionHandling::ARM)
+    if (M.getExceptionModel() == ExceptionHandling::ARM)
       break;
     // Fallthrough if not using EHABI
     [[fallthrough]];
+  case Triple::m68k:
   case Triple::ppc:
   case Triple::ppcle:
   case Triple::x86:
@@ -306,9 +308,7 @@ void TargetLoweringObjectFileELF::Initialize(MCContext &Ctx,
   default:
     break;
   }
-}
 
-void TargetLoweringObjectFileELF::getModuleMetadata(Module &M) {
   SmallVector<GlobalValue *, 4> Vec;
   collectUsedGlobalVariables(M, Vec, false);
   for (GlobalValue *GV : Vec)
@@ -317,7 +317,7 @@ void TargetLoweringObjectFileELF::getModuleMetadata(Module &M) {
 }
 
 void TargetLoweringObjectFileELF::emitModuleMetadata(MCStreamer &Streamer,
-                                                     Module &M) const {
+                                                     const Module &M) const {
   auto &C = getContext();
 
   emitLinkerDirectives(Streamer, M);
@@ -380,7 +380,7 @@ void TargetLoweringObjectFileELF::emitModuleMetadata(MCStreamer &Streamer,
 }
 
 void TargetLoweringObjectFileELF::emitLinkerDirectives(MCStreamer &Streamer,
-                                                       Module &M) const {
+                                                       const Module &M) const {
   auto &C = getContext();
   if (NamedMDNode *LinkerOptions = M.getNamedMetadata("llvm.linker.options")) {
     auto *S = C.getELFSection(".linker-options", ELF::SHT_LLVM_LINKER_OPTIONS,
@@ -420,9 +420,14 @@ void TargetLoweringObjectFileELF::emitPersonalityValue(
       static_cast<MCSymbolELF *>(getContext().getOrCreateSymbol(NameData));
   Streamer.emitSymbolAttribute(Label, MCSA_Hidden);
   Streamer.emitSymbolAttribute(Label, MCSA_Weak);
-  unsigned Flags = ELF::SHF_ALLOC | ELF::SHF_WRITE | ELF::SHF_GROUP;
-  MCSection *Sec = getContext().getELFNamedSection(".data", Label->getName(),
-                                                   ELF::SHT_PROGBITS, Flags, 0);
+  // The stub is only ever written by the dynamic linker's relocation of the
+  // personality address, so it can be read-only after relocation.
+  const auto *RelRO = static_cast<const MCSectionELF *>(DataRelROSection);
+  MCSection *Sec = getContext().getELFSection(
+      TM->getUniqueSectionNames() ? RelRO->getName() + "." + Label->getName()
+                                  : RelRO->getName(),
+      RelRO->getType(), RelRO->getFlags() | ELF::SHF_GROUP, /*EntrySize=*/0,
+      Label->getName(), /*IsComdat=*/true);
   unsigned Size = DL.getPointerSize();
   Streamer.switchSection(Sec);
   Streamer.emitValueToAlignment(DL.getPointerABIAlignment(0));
@@ -508,8 +513,11 @@ static SectionKind getELFKindForNamedSection(StringRef Name, SectionKind K) {
 }
 
 static bool hasPrefix(StringRef SectionName, StringRef Prefix) {
+  // The LTO ModuleID marker is also a valid boundary after special section
+  // names such as .init_array.
   return SectionName.consume_front(Prefix) &&
-         (SectionName.empty() || SectionName[0] == '.');
+         (SectionName.empty() || SectionName[0] == '.' ||
+          SectionName.starts_with("^^"));
 }
 
 static unsigned getELFSectionType(StringRef Name, SectionKind K) {
@@ -571,6 +579,14 @@ static unsigned getELFSectionFlags(SectionKind K, const Triple &T) {
     Flags |= ELF::SHF_STRINGS;
 
   return Flags;
+}
+
+MCSection *
+TargetLoweringObjectFileELF::getNamedSection(StringRef Name,
+                                             SectionKind Kind) const {
+  unsigned Type = getELFSectionType(Name, Kind);
+  unsigned Flags = getELFSectionFlags(Kind, getContext().getTargetTriple());
+  return getContext().getELFSection(Name, Type, Flags);
 }
 
 static const Comdat *getELFComdat(const GlobalValue *GV) {
@@ -679,7 +695,8 @@ getELFSectionNameForGlobal(const GlobalObject *GO, SectionKind Kind,
         raw_svector_ostream(SectionPrefix) << ".unlikely";
         break;
       case MachineFunctionDataHotness::Hot: {
-        if (PreserveHotDataSectionPrefix)
+        if (StaticDataProfileInfo::shouldPreserveHotDataSectionPrefix(
+                GO->getContext()))
           raw_svector_ostream(SectionPrefix) << ".hot";
         break;
       }
@@ -701,7 +718,9 @@ getELFSectionNameForGlobal(const GlobalObject *GO, SectionKind Kind,
         Kind.isBSS()) {
       AddSectionPrefix =
           TM.getEnableStaticDataPartitioning() &&
-          (!SectionPrefix.starts_with(".hot") || PreserveHotDataSectionPrefix);
+          (!SectionPrefix.starts_with(".hot") ||
+           StaticDataProfileInfo::shouldPreserveHotDataSectionPrefix(
+               GO->getContext()));
     }
 
     if (AddSectionPrefix) {
@@ -1178,10 +1197,10 @@ MCSection *TargetLoweringObjectFileELF::getSectionForMachineBasicBlock(
   unsigned Flags =
       static_cast<const MCSectionELF *>(MBB.getParent()->getSection())
           ->getFlags();
-  std::string GroupName;
+  StringRef GroupName;
   if (F.hasComdat()) {
     Flags |= ELF::SHF_GROUP;
-    GroupName = F.getComdat()->getName().str();
+    GroupName = F.getComdat()->getName();
   }
   return getContext().getELFSection(Name, ELF::SHT_PROGBITS, Flags,
                                     0 /* Entry Size */, GroupName,
@@ -1315,9 +1334,10 @@ TargetLoweringObjectFileMachO::TargetLoweringObjectFileMachO() {
   SupportIndirectSymViaGOTPCRel = true;
 }
 
-void TargetLoweringObjectFileMachO::Initialize(MCContext &Ctx,
-                                               const TargetMachine &TM) {
-  TargetLoweringObjectFile::Initialize(Ctx, TM);
+void TargetLoweringObjectFileMachO::initialize(MCContext &Ctx,
+                                               const TargetMachine &TM,
+                                               const Module &M) {
+  TargetLoweringObjectFile::initialize(Ctx, TM, M);
   if (TM.getRelocationModel() == Reloc::Static) {
     StaticCtorSection = Ctx.getMachOSection("__TEXT", "__constructor", 0,
                                             SectionKind::getData());
@@ -1350,7 +1370,7 @@ MCSection *TargetLoweringObjectFileMachO::getStaticDtorSection(
 }
 
 void TargetLoweringObjectFileMachO::emitModuleMetadata(MCStreamer &Streamer,
-                                                       Module &M) const {
+                                                       const Module &M) const {
   // Emit the linker options if present.
   emitLinkerDirectives(Streamer, M);
 
@@ -1388,8 +1408,15 @@ void TargetLoweringObjectFileMachO::emitModuleMetadata(MCStreamer &Streamer,
   Streamer.addBlankLine();
 }
 
-void TargetLoweringObjectFileMachO::emitLinkerDirectives(MCStreamer &Streamer,
-                                                         Module &M) const {
+MCSection *
+TargetLoweringObjectFileMachO::getNamedSection(StringRef Name,
+                                               SectionKind Kind) const {
+  auto [Segment, SecName] = Name.split(',');
+  return getContext().getMachOSection(Segment, SecName, 0, Kind);
+}
+
+void TargetLoweringObjectFileMachO::emitLinkerDirectives(
+    MCStreamer &Streamer, const Module &M) const {
   if (auto *LinkerOptions = M.getNamedMetadata("llvm.linker.options")) {
     for (const auto *Option : LinkerOptions->operands()) {
       SmallVector<std::string, 4> StrOptions;
@@ -1950,7 +1977,7 @@ bool TargetLoweringObjectFileCOFF::shouldPutJumpTableInFunctionSection(
 }
 
 void TargetLoweringObjectFileCOFF::emitModuleMetadata(MCStreamer &Streamer,
-                                                      Module &M) const {
+                                                      const Module &M) const {
   emitLinkerDirectives(Streamer, M);
 
   unsigned Version = 0;
@@ -1982,8 +2009,14 @@ void TargetLoweringObjectFileCOFF::emitModuleMetadata(MCStreamer &Streamer,
   });
 }
 
-void TargetLoweringObjectFileCOFF::emitLinkerDirectives(
-    MCStreamer &Streamer, Module &M) const {
+MCSection *
+TargetLoweringObjectFileCOFF::getNamedSection(StringRef Name,
+                                              SectionKind Kind) const {
+  return getContext().getCOFFSection(Name, getCOFFSectionFlags(Kind, *TM));
+}
+
+void TargetLoweringObjectFileCOFF::emitLinkerDirectives(MCStreamer &Streamer,
+                                                        const Module &M) const {
   if (NamedMDNode *LinkerOptions = M.getNamedMetadata("llvm.linker.options")) {
     // Emit the linker options to the linker .drectve section.  According to the
     // spec, this section is a space-separated string containing flags for
@@ -2041,9 +2074,10 @@ void TargetLoweringObjectFileCOFF::emitLinkerDirectives(
   }
 }
 
-void TargetLoweringObjectFileCOFF::Initialize(MCContext &Ctx,
-                                              const TargetMachine &TM) {
-  TargetLoweringObjectFile::Initialize(Ctx, TM);
+void TargetLoweringObjectFileCOFF::initialize(MCContext &Ctx,
+                                              const TargetMachine &TM,
+                                              const Module &M) {
+  TargetLoweringObjectFile::initialize(Ctx, TM, M);
   const Triple &T = TM.getTargetTriple();
   if (T.isWindowsMSVCEnvironment() || T.isWindowsItaniumEnvironment()) {
     StaticCtorSection =
@@ -2128,10 +2162,6 @@ MCSection *TargetLoweringObjectFileCOFF::getStaticDtorSection(
 const MCExpr *TargetLoweringObjectFileCOFF::lowerRelativeReference(
     const GlobalValue *LHS, const GlobalValue *RHS, int64_t Addend,
     std::optional<int64_t> PCRelativeOffset, const TargetMachine &TM) const {
-  const Triple &T = LHS->getParent()->getTargetTriple();
-  if (T.isOSCygMing())
-    return nullptr;
-
   // Our symbols should exist in address space zero, cowardly no-op if
   // otherwise.
   if (LHS->getType()->getPointerAddressSpace() != 0 ||
@@ -2295,17 +2325,29 @@ static unsigned getWasmSectionFlags(SectionKind K, bool Retain) {
   if (Retain)
     Flags |= wasm::WASM_SEG_FLAG_RETAIN;
 
-  // TODO(sbc): Add suport for K.isMergeableConst()
+  // TODO(sbc): Add support for K.isMergeableConst()
 
   return Flags;
 }
 
-void TargetLoweringObjectFileWasm::getModuleMetadata(Module &M) {
+void TargetLoweringObjectFileWasm::initialize(MCContext &Ctx,
+                                              const TargetMachine &TM,
+                                              const Module &M) {
+  TargetLoweringObjectFile::initialize(Ctx, TM, M);
+
   SmallVector<GlobalValue *, 4> Vec;
   collectUsedGlobalVariables(M, Vec, false);
   for (GlobalValue *GV : Vec)
     if (auto *GO = dyn_cast<GlobalObject>(GV))
       Used.insert(GO);
+}
+
+MCSection *
+TargetLoweringObjectFileWasm::getNamedSection(StringRef Name,
+                                              SectionKind Kind) const {
+  if (Kind.isMetadata())
+    return getContext().getWasmSection(".custom_section." + Name, Kind);
+  return getContext().getWasmSection(Name, Kind);
 }
 
 MCSection *TargetLoweringObjectFileWasm::getExplicitSectionGlobal(
@@ -2712,9 +2754,10 @@ MCSection *TargetLoweringObjectFileXCOFF::getSectionForConstant(
   return ReadOnlySection;
 }
 
-void TargetLoweringObjectFileXCOFF::Initialize(MCContext &Ctx,
-                                               const TargetMachine &TgtM) {
-  TargetLoweringObjectFile::Initialize(Ctx, TgtM);
+void TargetLoweringObjectFileXCOFF::initialize(MCContext &Ctx,
+                                               const TargetMachine &TgtM,
+                                               const Module &M) {
+  TargetLoweringObjectFile::initialize(Ctx, TgtM, M);
   TTypeEncoding =
       dwarf::DW_EH_PE_indirect | dwarf::DW_EH_PE_datarel |
       (TgtM.getTargetTriple().isArch32Bit() ? dwarf::DW_EH_PE_sdata4
@@ -2860,19 +2903,26 @@ MCSection *TargetLoweringObjectFileXCOFF::getSectionForLSDA(
 //===----------------------------------------------------------------------===//
 TargetLoweringObjectFileGOFF::TargetLoweringObjectFileGOFF() = default;
 
-void TargetLoweringObjectFileGOFF::getModuleMetadata(Module &M) {
-  // Construct the default names for the root SD and the ADA PR symbol.
+void TargetLoweringObjectFileGOFF::initialize(MCContext &Ctx,
+                                              const TargetMachine &TM,
+                                              const Module &M) {
+  TargetLoweringObjectFile::initialize(Ctx, TM, M);
+
+  // Construct the default names for the root SD, the ADA PR, and the PPA2 PR.
   StringRef FileName = sys::path::stem(M.getSourceFileName());
   if (FileName.size() > 1 && FileName.starts_with('<') &&
       FileName.ends_with('>'))
     FileName = FileName.substr(1, FileName.size() - 2);
   DefaultRootSDName = Twine(FileName).concat("#C").str();
   DefaultADAPRName = Twine(FileName).concat("#S").str();
+  DefaultPPA2PRName = Twine(FileName).concat("@@PPA2").str();
   MCSectionGOFF *RootSD =
       static_cast<MCSectionGOFF *>(TextSection)->getParent();
   MCSectionGOFF *ADAPR = static_cast<MCSectionGOFF *>(ADASection);
+  MCSectionGOFF *PPA2PR = static_cast<MCSectionGOFF *>(PPA2ListSection);
   RootSD->setName(DefaultRootSDName);
   ADAPR->setName(DefaultADAPRName);
+  PPA2PR->setName(DefaultPPA2PRName);
   // Initialize the label for the text section.
   MCSymbolGOFF *TextLD = static_cast<MCSymbolGOFF *>(
       getContext().getOrCreateSymbol(RootSD->getName()));
@@ -2913,7 +2963,7 @@ MCSection *TargetLoweringObjectFileGOFF::getSectionForLSDA(
       GOFF::SDAttr{GOFF::ESD_TA_Unspecified, GOFF::ESD_BSC_Section});
   MCSectionGOFF *WSA = getContext().getGOFFSection(
       SectionKind::getMetadata(), GOFF::CLASS_WSA,
-      GOFF::EDAttr{false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_0, 0},
       SD);
@@ -2929,12 +2979,22 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
     const GlobalObject *GO, SectionKind Kind, const TargetMachine &TM) const {
   auto *Symbol = TM.getSymbol(GO);
 
+  // The storage of a thread-local variable x is emitted as a separate local
+  // part x@tls@. The descriptor x is a regular data object.
+  bool IsTLSStorage = Kind.isThreadLocal();
+
   // Read-only data stays in the code section only if it is local: references
   // from other translation units are always parts in the WSA.
-  if (Kind.isBSS() || Kind.isData() || Kind.isReadOnlyWithRel() ||
+  if (Kind.isBSS() || Kind.isData() || IsTLSStorage ||
+      Kind.isReadOnlyWithRel() ||
       (Kind.isReadOnly() && !GO->hasLocalLinkage())) {
+    std::string Name = Symbol->getName().str();
+    if (IsTLSStorage)
+      Name += "@tls@";
     GOFF::ESDBindingScope PRBindingScope =
-        GO->hasExternalLinkage()
+        (GO->hasExternalLinkage() || GO->hasWeakLinkage() ||
+         GO->hasLinkOnceLinkage()) &&
+                !IsTLSStorage
             ? (GO->hasDefaultVisibility() ? GOFF::ESD_BSC_ImportExport
                                           : GOFF::ESD_BSC_Library)
             : GOFF::ESD_BSC_Section;
@@ -2947,17 +3007,17 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
     else if (auto *V = dyn_cast<GlobalVariable>(GO))
       Alignment = V->getAlign();
     MCSectionGOFF *SD = getContext().getGOFFSection(
-        SectionKind::getMetadata(), Symbol->getName(),
+        SectionKind::getMetadata(), Name,
         GOFF::SDAttr{GOFF::ESD_TA_Unspecified, SDBindingScope});
     MCSectionGOFF *ED = getContext().getGOFFSection(
         SectionKind::getMetadata(), GOFF::CLASS_WSA,
-        GOFF::EDAttr{false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+        GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
                      GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                      GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_0, 0},
         SD);
     ED->setAlignment(Alignment.value_or(llvm::Align(8)));
     MCSectionGOFF *PR = getContext().getGOFFSection(
-        Kind, Symbol->getName(),
+        Kind, Name,
         GOFF::PRAttr{false, GOFF::ESD_EXE_DATA, GOFF::ESD_BST_Strong,
                      GOFF::ESD_LT_XPLink, PRBindingScope, 0},
         ED);
@@ -2987,7 +3047,7 @@ TargetLoweringObjectFileGOFF::getStaticXtorSection(unsigned Priority) const {
   MCContext &Ctx = getContext();
   MCSectionGOFF *SInit = Ctx.getGOFFSection(
       SectionKind::getMetadata(), GOFF::CLASS_SINIT,
-      GOFF::EDAttr{false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0,
                    GOFF::ESD_ALIGN_Doubleword},

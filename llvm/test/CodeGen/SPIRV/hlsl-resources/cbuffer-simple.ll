@@ -1,23 +1,23 @@
 ; RUN: llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: %[[FLOAT:[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: %[[VEC4:[0-9]+]] = OpTypeVector %[[FLOAT]] 4
-; CHECK-DAG: %[[PTR_FLOAT:[0-9]+]] = OpTypePointer Uniform %[[FLOAT]]
-; CHECK-DAG: %[[PTR_VEC4:[0-9]+]] = OpTypePointer Uniform %[[VEC4]]
-; CHECK-DAG: %[[STRUCT:[0-9]+]] = OpTypeStruct %[[VEC4]] %[[FLOAT]]
-; CHECK-DAG: %[[CBUFFER_TYPE:[0-9]+]] = OpTypeStruct %[[STRUCT]]
-; CHECK-DAG: %[[PTR_CBUFFER:[0-9]+]] = OpTypePointer Uniform %[[CBUFFER_TYPE]]
-; CHECK-DAG: %[[INT:[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: %[[ZERO:[0-9]+]] = OpConstant %[[INT]] 0{{$}}
-; CHECK-DAG: %[[ONE:[0-9]+]] = OpConstant %[[INT]] 1{{$}}
+; CHECK-DAG: %[[#FLOAT:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#VEC4:]] = OpTypeVector %[[#FLOAT]] 4
+; CHECK-DAG: %[[#PTR_FLOAT:]] = OpTypePointer Uniform %[[#FLOAT]]
+; CHECK-DAG: %[[#PTR_VEC4:]] = OpTypePointer Uniform %[[#VEC4]]
+; CHECK-DAG: %[[#STRUCT:]] = OpTypeStruct %[[#VEC4]] %[[#FLOAT]]
+; CHECK-DAG: %[[#CBUFFER_TYPE:]] = OpTypeStruct %[[#STRUCT]]
+; CHECK-DAG: %[[#PTR_CBUFFER:]] = OpTypePointer Uniform %[[#CBUFFER_TYPE]]
+; CHECK-DAG: %[[#INT:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#ZERO:]] = OpConstant %[[#INT]] 0{{$}}
+; CHECK-DAG: %[[#ONE:]] = OpConstant %[[#INT]] 1{{$}}
 
-; CHECK-DAG: OpMemberDecorate %[[STRUCT]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate %[[STRUCT]] 1 Offset 16
-; CHECK-DAG: OpMemberDecorate %[[CBUFFER_TYPE]] 0 Offset 0
-; CHECK-DAG: OpDecorate %[[CBUFFER_TYPE]] Block
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT]] 1 Offset 16
+; CHECK-DAG: OpMemberDecorate %[[#CBUFFER_TYPE]] 0 Offset 0
+; CHECK-DAG: OpDecorate %[[#CBUFFER_TYPE]] Block
 
-; CHECK-DAG: %[[CBUFFER:[0-9]+]] = OpVariable %[[PTR_CBUFFER]] Uniform
+; CHECK-DAG: %[[#CBUFFER:]] = OpVariable %[[#PTR_CBUFFER]] Uniform
 
 %__cblayout_MyCBuffer = type <{ <4 x float>, float }>
 
@@ -31,9 +31,9 @@ declare target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) @llvm.spv.reso
 
 define void @main() #1 {
 entry:
-; CHECK: %[[COPY:[0-9]+]] = OpCopyObject %[[PTR_CBUFFER]] %[[CBUFFER]]
-; CHECK: %[[PTR_VEC4_ACCESS:[0-9]+]] = OpAccessChain %[[PTR_VEC4]] %[[COPY]] %[[ZERO]] %[[ZERO]]
-; CHECK: %[[PTR_FLOAT_ACCESS:[0-9]+]] = OpAccessChain %[[PTR_FLOAT]] %[[COPY]] %[[ZERO]] %[[ONE]]
+; CHECK: %[[#COPY:]] = OpCopyObject %[[#PTR_CBUFFER]] %[[#CBUFFER]]
+; CHECK: %[[#PTR_VEC4_ACCESS:]] = OpAccessChain %[[#PTR_VEC4]] %[[#COPY]] %[[#ZERO]] %[[#ZERO]]
+; CHECK: %[[#PTR_FLOAT_ACCESS:]] = OpAccessChain %[[#PTR_FLOAT]] %[[#COPY]] %[[#ZERO]] %[[#ONE]]
   %MyCBuffer.cb_h.i.i = tail call target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) @llvm.spv.resource.handlefrombinding.tspirv.VulkanBuffer_s___cblayout_MyCBuffers_2_0t(i32 0, i32 0, i32 1, i32 0, ptr nonnull @MyCBuffer.str)
   store target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) %MyCBuffer.cb_h.i.i, ptr @MyCBuffer.cb, align 8
 
@@ -45,11 +45,11 @@ entry:
   %3 = insertelement <4 x float> <float poison, float poison, float 0.000000e+00, float 1.000000e+00>, float %conv.i, i64 0
   %vecinit5.i = insertelement <4 x float> %3, float %conv2.i, i64 1
 
-; CHECK: %[[VAL_VEC4:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_VEC4_ACCESS]]
+; CHECK: %[[#VAL_VEC4:]] = OpLoad %[[#VEC4]] %[[#PTR_VEC4_ACCESS]]
   %4 = load <4 x float>, ptr addrspace(12) @color, align 16
   %mul.i = fmul reassoc nnan ninf nsz arcp afn <4 x float> %vecinit5.i, %4
 
-; CHECK: %[[VAL_FLOAT:[0-9]+]] = OpLoad %[[FLOAT]] %[[PTR_FLOAT_ACCESS]]
+; CHECK: %[[#VAL_FLOAT:]] = OpLoad %[[#FLOAT]] %[[#PTR_FLOAT_ACCESS]]
   %5 = load float, ptr addrspace(12) @factor, align 4
 
   %splat.splatinsert.i = insertelement <4 x float> poison, float %5, i64 0

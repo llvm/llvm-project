@@ -89,6 +89,10 @@ const std::optional<unsigned> llvm::thread::DefaultStackSize = 8 * 1024 * 1024;
   // This limit is easily reached when doing link-time thinLTO. AIX library
   // developers have used 4MB, so we'll do the same.
 const std::optional<unsigned> llvm::thread::DefaultStackSize = 4 * 1024 * 1024;
+#elif defined(__OpenBSD__)
+// On OpenBSD, the default pthread stack size is 512KB. Some functions need
+// more than that on their own, so request 4MB.
+const std::optional<unsigned> llvm::thread::DefaultStackSize = 4 * 1024 * 1024;
 #else
 const std::optional<unsigned> llvm::thread::DefaultStackSize;
 #endif

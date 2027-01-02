@@ -456,15 +456,8 @@ ProcessInfo llvm::sys::Wait(const ProcessInfo &PI,
   }
 
 #ifndef __Fuchsia__
-  if (ProcStat) {
-    std::chrono::microseconds UserT = toDuration(Info.ru_utime);
-    std::chrono::microseconds KernelT = toDuration(Info.ru_stime);
-    uint64_t PeakMemory = 0;
-#if !defined(__HAIKU__) && !defined(__MVS__)
-    PeakMemory = static_cast<uint64_t>(Info.ru_maxrss);
-#endif
-    *ProcStat = ProcessStatistics{UserT + KernelT, UserT, PeakMemory};
-  }
+  if (ProcStat)
+    *ProcStat = toProcessStatistics(Info);
 #endif
 
   // Return the proper exit status. Detect error conditions
@@ -531,8 +524,21 @@ std::error_code
 llvm::sys::writeFileWithEncoding(StringRef FileName, StringRef Contents,
                                  WindowsEncodingMethod Encoding /*unused*/) {
   std::error_code EC;
+#if defined(__MVS__)
+  // On Unix-like systems, this function always writes UTF-8 data, but on z/OS
+  // USS, text content is always converted to EBCDIC. Use a special class to
+  // force UTF-8 content.
+  struct Utf8Stream : public llvm::raw_fd_ostream {
+    Utf8Stream(StringRef Filename, std::error_code &EC)
+        : raw_fd_ostream(Filename, EC) {
+      setzOSFileTag(get_fd(), CCSID_UTF_8, true);
+    }
+  };
+  Utf8Stream OS(FileName, EC);
+#else
   llvm::raw_fd_ostream OS(FileName, EC,
                           llvm::sys::fs::OpenFlags::OF_TextWithCRLF);
+#endif
 
   if (EC)
     return EC;

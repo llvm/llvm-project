@@ -265,6 +265,7 @@
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/ProfileSummary.h"
+#include "llvm/ProfileData/DataAccessProf.h"
 #include "llvm/ProfileData/GCOV.h"
 #include "llvm/ProfileData/SampleProf.h"
 #include "llvm/ProfileData/SymbolRemappingReader.h"
@@ -285,6 +286,7 @@
 
 namespace llvm {
 
+class line_iterator;
 class raw_ostream;
 class Twine;
 
@@ -667,6 +669,16 @@ public:
   /// Return all the profiles.
   SampleProfileMap &getProfiles() { return Profiles; }
 
+  /// Return the data access profile data.
+  memprof::DataAccessProfData *getDataAccessProfileData() const {
+    return DataAccessProfileData.get();
+  }
+
+  /// Take ownership of the data access profile data.
+  std::unique_ptr<memprof::DataAccessProfData> takeDataAccessProfileData() {
+    return std::move(DataAccessProfileData);
+  }
+
   /// Report a parse error message.
   void reportError(int64_t LineNumber, const Twine &Msg) const {
     Ctx.diagnose(DiagnosticInfoSampleProfile(Buffer->getBufferIdentifier(),
@@ -709,9 +721,11 @@ public:
   /// Whether input profile is flow-sensitive.
   bool profileIsFS() const { return ProfileIsFS; }
 
-  virtual std::unique_ptr<ProfileSymbolList> getProfileSymbolList() {
-    return nullptr;
-  };
+  std::unique_ptr<ProfileSymbolList> getProfileSymbolList() {
+    assert(ReadProfileSymbolList &&
+           "Cannot get profile symbol list when reading it is disabled");
+    return std::move(ProfSymList);
+  }
 
   /// It includes all the names that have samples either in outline instance
   /// or inline instance.
@@ -748,6 +762,9 @@ public:
   /// Don't read profile without context if the flag is set.
   void setSkipFlatProf(bool Skip) { SkipFlatProf = Skip; }
 
+  /// Control whether to read the profile symbol list section in ExtBinary mode.
+  void setReadProfileSymbolList(bool Read) { ReadProfileSymbolList = Read; }
+
   /// Return whether any name in the profile contains ".__uniq." suffix.
   virtual bool hasUniqSuffix() { return false; }
 
@@ -767,6 +784,9 @@ protected:
   /// in the structure FunctionSamples. This maps function objects
   /// to their corresponding profiles.
   SampleProfileMap Profiles;
+
+  /// Data access profile data.
+  std::unique_ptr<memprof::DataAccessProfData> DataAccessProfileData;
 
   /// LLVM context used to emit diagnostics.
   LLVMContext &Ctx;
@@ -867,6 +887,11 @@ protected:
   /// If SkipFlatProf is true, skip functions marked with !Flat in text mode or
   /// sections with SecFlagFlat flag in ExtBinary mode.
   bool SkipFlatProf = false;
+
+  /// If true, read SecProfileSymbolList in ExtBinary mode.
+  bool ReadProfileSymbolList = true;
+
+  std::unique_ptr<ProfileSymbolList> ProfSymList;
 };
 
 class LLVM_ABI SampleProfileReaderText : public SampleProfileReader {
@@ -887,6 +912,8 @@ public:
   void setProfileUseMD5() override {}
 
 private:
+  std::error_code readDataAccessProfiles(line_iterator &LI);
+
   /// CSNameTable is used to save full context vectors. This serves as an
   /// underlying immutable buffer for all clients.
   std::list<SampleContextFrameVector> CSNameTable;
@@ -1174,6 +1201,7 @@ protected:
   std::error_code readProfileSymbolList(bool IsMD5);
   std::error_code readStringBasedProfileSymbolList();
   std::error_code readMD5ProfileSymbolList();
+  std::error_code readDataAccessProfiles();
 
   std::error_code readHeader() override;
   std::error_code verifySPMagic(uint64_t Magic) override = 0;
@@ -1185,8 +1213,6 @@ protected:
   /// Determine which container readFuncOffsetTable() should populate, the list
   /// FuncOffsetList or the map FuncOffsetTable.
   bool useFuncOffsetList() const;
-
-  std::unique_ptr<ProfileSymbolList> ProfSymList;
 
   /// The table mapping from a function context's MD5 to the offset of its
   /// FunctionSample towards file start.
@@ -1226,10 +1252,6 @@ public:
   /// Collect functions with definitions in Module M. Return true if
   /// the reader has been given a module.
   bool collectFuncsFromModule() override;
-
-  std::unique_ptr<ProfileSymbolList> getProfileSymbolList() override {
-    return std::move(ProfSymList);
-  };
 
 private:
   /// Read the profiles on-demand for the given functions. This is used after

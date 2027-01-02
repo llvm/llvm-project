@@ -42,7 +42,7 @@ define float @float_imm_op(float %a) nounwind {
   ret float %1
 }
 
-define float @float_positive_zero(ptr %pf) nounwind {
+define float @float_positive_zero() nounwind {
 ; CHECK-LABEL: float_positive_zero:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    fmv.w.x fa0, zero
@@ -55,7 +55,7 @@ define float @float_positive_zero(ptr %pf) nounwind {
   ret float 0.0
 }
 
-define float @float_negative_zero(ptr %pf) nounwind {
+define float @float_negative_zero() nounwind {
 ; CHECK-LABEL: float_negative_zero:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui a0, 524288

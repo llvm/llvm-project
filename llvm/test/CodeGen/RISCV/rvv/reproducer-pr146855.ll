@@ -12,9 +12,9 @@ define i32 @_ZN4Mesh12rezone_countESt6vectorIiSaIiEERiS3_(<vscale x 4 x i32> %wi
 ; CHECK-NEXT:    vmv.v.i v12, 0
 ; CHECK-NEXT:    vmv.v.i v14, 0
 ; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    vsetivli zero, 0, e32, m2, ta, mu
 ; CHECK-NEXT:  .LBB0_1: # %vector.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    vsetivli zero, 0, e32, m2, ta, mu
 ; CHECK-NEXT:    vmv2r.v v16, v10
 ; CHECK-NEXT:    vmv1r.v v0, v8
 ; CHECK-NEXT:    slli a0, a0, 2
@@ -37,10 +37,10 @@ vector.body:                                      ; preds = %vector.body, %entry
   %wide.load1 = load <vscale x 4 x i32>, ptr null, align 4
   %4 = icmp slt <vscale x 4 x i32> %wide.load, zeroinitializer
   %5 = icmp sgt <vscale x 4 x i32> %wide.load, zeroinitializer
-  %wide.masked.load82 = tail call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr null, i32 1, <vscale x 4 x i1> zeroinitializer, <vscale x 4 x i32> zeroinitializer)
+  %wide.masked.load82 = tail call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr null, <vscale x 4 x i1> zeroinitializer, <vscale x 4 x i32> zeroinitializer)
   %6 = icmp eq <vscale x 4 x i32> zeroinitializer, zeroinitializer
   %7 = getelementptr i32, ptr null, i64 %index
-  %wide.masked.load83 = tail call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr %7, i32 1, <vscale x 4 x i1> %0, <vscale x 4 x i32> zeroinitializer)
+  %wide.masked.load83 = tail call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr %7, <vscale x 4 x i1> %0, <vscale x 4 x i32> zeroinitializer)
   %8 = select <vscale x 4 x i1> %0, <vscale x 4 x i1> %0, <vscale x 4 x i1> zeroinitializer
   %9 = trunc <vscale x 4 x i32> %wide.masked.load83 to <vscale x 4 x i1>
   %narrow = select <vscale x 4 x i1> %0, <vscale x 4 x i1> %9, <vscale x 4 x i1> zeroinitializer

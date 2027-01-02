@@ -553,9 +553,9 @@ Value linalg::bufferizeToAllocation(
     }
   }
   for (OpOperand &operand : op->getOpOperands()) {
-    if (!analysisState.bufferizesToMemoryWrite(operand))
-      continue;
     if (!isa<RankedTensorType>(operand.get().getType()))
+      continue;
+    if (!analysisState.bufferizesToMemoryWrite(operand))
       continue;
     addOutOfPlaceOperand(&operand);
   }

@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple x86_64-windows -fborland-extensions -DBORLAND -fsyntax-only -verify -fblocks -fnamed-loops %s
-// RUN: %clang_cc1 -triple x86_64-windows -fms-extensions -fsyntax-only -verify -fblocks -fnamed-loops %s
+// RUN: %clang_cc1 -triple x86_64-windows -fborland-extensions -DBORLAND -fsyntax-only -verify -fblocks -Wno-c2y-extensions %s
+// RUN: %clang_cc1 -triple x86_64-windows -fms-extensions -fsyntax-only -verify -fblocks -Wno-c2y-extensions %s
 
 #define JOIN2(x,y) x ## y
 #define JOIN(x,y) JOIN2(x,y)
@@ -148,16 +148,16 @@ void TEST(void) {
 
 #ifdef BORLAND
 void TEST(void) {
-  (void)__abnormal_termination(); // expected-error{{only allowed in __finally block}}
-  (void)AbnormalTermination();  // expected-error{{only allowed in __finally block}}
+  (void)__abnormal_termination(); // expected-error{{'__abnormal_termination' only allowed in __finally block}}
+  (void)AbnormalTermination();  // expected-error{{'__abnormal_termination' only allowed in __finally block}}
 
   __try {
-    (void)AbnormalTermination;  // expected-error{{only allowed in __finally block}}
-    (void)__abnormal_termination; // expected-error{{only allowed in __finally block}}
+    (void)AbnormalTermination;  // expected-error{{builtin functions must be directly called}}
+    (void)__abnormal_termination; // expected-error{{builtin functions must be directly called}}
   }
   __except( 1 ) {
-    (void)AbnormalTermination;  // expected-error{{only allowed in __finally block}}
-    (void)__abnormal_termination; // expected-error{{only allowed in __finally block}}
+    (void)AbnormalTermination;  // expected-error{{builtin functions must be directly called}}
+    (void)__abnormal_termination; // expected-error{{builtin functions must be directly called}}
   }
 
   __try {

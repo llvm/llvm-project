@@ -2,7 +2,7 @@
 // Check operations fail to validation when pro_int is not provided in the target.
 //--------------------------------------------------------------------------------
 
-// RUN: mlir-opt %s -split-input-file -verify-diagnostics -tosa-attach-target="specification_version=1.1.draft profiles=pro_fp" -tosa-validate="strict-op-spec-alignment"
+// RUN: mlir-opt %s -split-input-file -verify-diagnostics -tosa-attach-target="specification_version=1.1.draft profiles=pro_fp extensions=argmin" -tosa-validate="strict-op-spec-alignment"
 
 // -----
 func.func @test_const_i1() -> tensor<3x11x11x3xi1> {
@@ -24,10 +24,17 @@ func.func @test_argmax(%arg0: tensor<14x19xi8>) -> tensor<14xi32> {
 }
 
 // -----
-func.func @test_argmin(%arg0: tensor<14x19xi8>) -> tensor<14xi32> {
+func.func @test_argmin_i8_i32(%arg0: tensor<14x19xi8>) -> tensor<14xi32> {
   // expected-error@+1 {{'tosa.argmin' op illegal: requires any of [pro_int] profiles/extensions to be specified in the target environment}}
   %0 = tosa.argmin %arg0 axis(1) : (tensor<14x19xi8>) -> tensor<14xi32>
   return %0 : tensor<14xi32>
+}
+
+// -----
+func.func @test_argmin_i8_i64(%arg0: tensor<14x19xi8>) -> tensor<14xi64> {
+  // expected-error@+1 {{'tosa.argmin' op illegal: requires any of [pro_int] profiles/extensions and requires all of [argmin, int64] profiles/extensions to be specified in the target environment}}
+  %0 = tosa.argmin %arg0 axis(1) : (tensor<14x19xi8>) -> tensor<14xi64>
+  return %0 : tensor<14xi64>
 }
 
 // -----

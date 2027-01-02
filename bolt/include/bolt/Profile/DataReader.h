@@ -280,13 +280,13 @@ protected:
   float evaluateProfileData(BinaryFunction &BF,
                             const FuncBranchData &BranchData) const;
 
-  /// If our profile data comes from sample addresses instead of LBR entries,
-  /// collect sample count for all addresses in this function address space,
-  /// aggregating them per basic block and assigning an execution count to each
-  /// basic block based on the number of samples recorded at those addresses.
-  /// The last step is to infer edge counts based on BB execution count. Note
-  /// this is the opposite of the LBR way, where we infer BB execution count
-  /// based on edge counts.
+  /// If our profile data comes from sample addresses instead of brstack
+  /// entries, collect sample count for all addresses in this function address
+  /// space, aggregating them per basic block and assigning an execution count
+  /// to each basic block based on the number of samples recorded at those
+  /// addresses. The last step is to infer edge counts based on BB execution
+  /// count. Note this is the opposite of the brstack way, where we infer BB
+  /// execution count based on edge counts.
   void readBasicSampleData(BinaryFunction &BF);
 
   /// Convert function-level branch data into instruction annotations.
@@ -333,22 +333,21 @@ protected:
   /// offset d.
   std::error_code parse();
 
-  /// When no_lbr is the first line of the file, activate No LBR mode. In this
-  /// mode we read the addresses where samples were recorded directly instead of
-  /// LBR entries. The line format is almost the same, except for a missing <to>
-  /// triple and a missing mispredictions field:
+  /// A no_brstack or legacy no_lbr header selects basic-sample mode.
+  /// In this mode we read sampled instruction addresses directly. Each entry
+  /// omits the destination triple and misprediction count.
   ///
-  /// no_lbr
+  /// no_brstack
   /// <is symbol?> <closest elf symbol or DSO name> <relative address> <count>
   /// ...
   ///
   /// Example:
   ///
-  /// no_lbr                           # First line of fdata file
+  /// no_brstack                           # First line of fdata file
   ///  1 BZ2_compressBlock 466c 3
   ///  1 BZ2_hbMakeCodeLengths 29c 1
   ///
-  std::error_code parseInNoLBRMode();
+  std::error_code parseInNoBRStackMode();
 
   /// When "symbols" is the first line of the file, activate Symbols mode. Each
   /// subsequent line contains a single symbol name (no counts or offsets).
@@ -424,8 +423,8 @@ protected:
   /// Dumps the entire data structures parsed. Used for debugging.
   void dump() const;
 
-  /// Return false only if we are running with profiling data that lacks LBR.
-  bool hasLBR() const { return !NoLBRMode; }
+  /// Return true only if the profile data contains basic samples.
+  bool usesBasicSamples() const { return NoBRStackMode; }
 
   /// Return true if the profiling data was collected in a bolted binary. This
   /// means we lose the ability to identify stale data at some branch locations,
@@ -465,7 +464,7 @@ protected:
   ErrorOr<BranchInfo> parseBranchInfo();
   ErrorOr<BasicSampleInfo> parseSampleInfo();
   ErrorOr<MemInfo> parseMemInfo();
-  ErrorOr<bool> maybeParseNoLBRFlag();
+  ErrorOr<bool> maybeParseNoBRStackFlag();
   ErrorOr<bool> maybeParseFlag(StringRef Flag);
   bool hasBranchData();
   bool hasMemData();
@@ -481,7 +480,7 @@ protected:
   NamesToMemEventsMapTy NamesToMemEvents;
   FuncsToBranchesMapTy FuncsToBranches;
   FuncsToMemDataMapTy FuncsToMemData;
-  bool NoLBRMode{false};
+  bool NoBRStackMode{false};
   bool BATMode{false};
   bool SymbolsMode{false};
   StringSet<> EventNames;

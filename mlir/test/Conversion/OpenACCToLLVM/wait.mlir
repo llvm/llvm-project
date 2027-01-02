@@ -5,7 +5,7 @@
 // CHECK: llvm.mlir.constant(-1 : i64)
 // CHECK: llvm.mlir.constant(0 : i32)
 // CHECK: llvm.mlir.zero : !llvm.ptr
-// CHECK: %[[DEFAULT_DEVICE:.*]] = llvm.mlir.constant(0 : i32)
+// CHECK: %[[DEFAULT_DEVICE:.*]] = llvm.mlir.constant(-1 : i32)
 // CHECK: llvm.call @__tgt_acc_wait(%{{[^,]+}}, %{{[^,]+}}, %{{[^,]+}}, %[[DEFAULT_DEVICE]],
 
 module {

@@ -42,7 +42,7 @@ static bool optimizeSQRT(CallInst *Call, Function *CalledFunc,
   if (Call->onlyReadsMemory())
     return false;
 
-  if (!DebugCounter::shouldExecute(PILCounter))
+  if (!Call->getContext().getDebugCounters().shouldExecute(PILCounter))
     return false;
 
   // Do the following transformation:

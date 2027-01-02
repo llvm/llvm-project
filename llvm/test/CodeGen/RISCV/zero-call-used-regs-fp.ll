@@ -5,6 +5,10 @@
 ; RUN: llc < %s -verify-machineinstrs -mtriple=riscv64-unknown-unknown -mattr="+i,+m,+Zfh,+f" | FileCheck %s  --check-prefixes=64-BITS-F
 ; RUN: llc < %s -verify-machineinstrs -mtriple=riscv64-unknown-unknown -mattr="+i,+m,+Zfh,+d" | FileCheck %s  --check-prefixes=64-BITS-D
 ; RUN: llc < %s -verify-machineinstrs -mtriple=riscv64-unknown-unknown -mattr="+i,+m,+Zfh,+q" | FileCheck %s  --check-prefixes=64-BITS-Q
+; RUN: llc < %s -verify-machineinstrs -mtriple=riscv32-unknown-unknown -mattr="+i,+m,+Zfh,+d" -target-abi=ilp32f | FileCheck %s --check-prefixes=32-BITS-D-ILP32F
+; RUN: llc < %s -verify-machineinstrs -mtriple=riscv32-unknown-unknown -mattr="+i,+m,+Zfh,+q" -target-abi=ilp32f | FileCheck %s --check-prefixes=32-BITS-Q-ILP32F
+; RUN: llc < %s -verify-machineinstrs -mtriple=riscv64-unknown-unknown -mattr="+i,+m,+Zfh,+d" -target-abi=lp64f | FileCheck %s --check-prefixes=64-BITS-D-LP64F
+; RUN: llc < %s -verify-machineinstrs -mtriple=riscv64-unknown-unknown -mattr="+i,+m,+Zfh,+q" -target-abi=lp64f | FileCheck %s --check-prefixes=64-BITS-Q-LP64F
 
 define double @used(double noundef %a, float noundef %b) "zero-call-used-regs"="used" {
 ; 32-BITS-F-LABEL: used:
@@ -87,6 +91,66 @@ define double @used(double noundef %a, float noundef %b) "zero-call-used-regs"="
 ; 64-BITS-Q-NEXT:    fcvt.q.w fa1, zero
 ; 64-BITS-Q-NEXT:    fcvt.q.w fa5, zero
 ; 64-BITS-Q-NEXT:    ret
+;
+; 32-BITS-D-ILP32F-LABEL: used:
+; 32-BITS-D-ILP32F:       # %bb.0: # %entry
+; 32-BITS-D-ILP32F-NEXT:    addi sp, sp, -16
+; 32-BITS-D-ILP32F-NEXT:    .cfi_def_cfa_offset 16
+; 32-BITS-D-ILP32F-NEXT:    sw a1, 12(sp)
+; 32-BITS-D-ILP32F-NEXT:    sw a0, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    fld fa5, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.s fa4, fa0
+; 32-BITS-D-ILP32F-NEXT:    fmul.d fa5, fa4, fa5
+; 32-BITS-D-ILP32F-NEXT:    fsd fa5, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    lw a0, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    lw a1, 12(sp)
+; 32-BITS-D-ILP32F-NEXT:    addi sp, sp, 16
+; 32-BITS-D-ILP32F-NEXT:    .cfi_def_cfa_offset 0
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa0, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa4, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa5, zero
+; 32-BITS-D-ILP32F-NEXT:    ret
+;
+; 32-BITS-Q-ILP32F-LABEL: used:
+; 32-BITS-Q-ILP32F:       # %bb.0: # %entry
+; 32-BITS-Q-ILP32F-NEXT:    addi sp, sp, -16
+; 32-BITS-Q-ILP32F-NEXT:    .cfi_def_cfa_offset 16
+; 32-BITS-Q-ILP32F-NEXT:    sw a1, 12(sp)
+; 32-BITS-Q-ILP32F-NEXT:    sw a0, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    fld fa5, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.d.s fa4, fa0
+; 32-BITS-Q-ILP32F-NEXT:    fmul.d fa5, fa4, fa5
+; 32-BITS-Q-ILP32F-NEXT:    fsd fa5, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    lw a0, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    lw a1, 12(sp)
+; 32-BITS-Q-ILP32F-NEXT:    addi sp, sp, 16
+; 32-BITS-Q-ILP32F-NEXT:    .cfi_def_cfa_offset 0
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa0, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa4, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa5, zero
+; 32-BITS-Q-ILP32F-NEXT:    ret
+;
+; 64-BITS-D-LP64F-LABEL: used:
+; 64-BITS-D-LP64F:       # %bb.0: # %entry
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa5, a0
+; 64-BITS-D-LP64F-NEXT:    fcvt.d.s fa4, fa0
+; 64-BITS-D-LP64F-NEXT:    fmul.d fa5, fa4, fa5
+; 64-BITS-D-LP64F-NEXT:    fmv.x.d a0, fa5
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa0, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa4, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa5, zero
+; 64-BITS-D-LP64F-NEXT:    ret
+;
+; 64-BITS-Q-LP64F-LABEL: used:
+; 64-BITS-Q-LP64F:       # %bb.0: # %entry
+; 64-BITS-Q-LP64F-NEXT:    fmv.d.x fa5, a0
+; 64-BITS-Q-LP64F-NEXT:    fcvt.d.s fa4, fa0
+; 64-BITS-Q-LP64F-NEXT:    fmul.d fa5, fa4, fa5
+; 64-BITS-Q-LP64F-NEXT:    fmv.x.d a0, fa5
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa0, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa4, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa5, zero
+; 64-BITS-Q-LP64F-NEXT:    ret
 entry:
   %conv = fpext float %b to double
   %mul = fmul double %conv, %a
@@ -129,6 +193,30 @@ define half @used_arg_half(half noundef %a, half noundef %b) "zero-call-used-reg
 ; 64-BITS-Q-NEXT:    fmul.h fa0, fa0, fa1
 ; 64-BITS-Q-NEXT:    fcvt.q.w fa1, zero
 ; 64-BITS-Q-NEXT:    ret
+;
+; 32-BITS-D-ILP32F-LABEL: used_arg_half:
+; 32-BITS-D-ILP32F:       # %bb.0: # %entry
+; 32-BITS-D-ILP32F-NEXT:    fmul.h fa0, fa0, fa1
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa1, zero
+; 32-BITS-D-ILP32F-NEXT:    ret
+;
+; 32-BITS-Q-ILP32F-LABEL: used_arg_half:
+; 32-BITS-Q-ILP32F:       # %bb.0: # %entry
+; 32-BITS-Q-ILP32F-NEXT:    fmul.h fa0, fa0, fa1
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa1, zero
+; 32-BITS-Q-ILP32F-NEXT:    ret
+;
+; 64-BITS-D-LP64F-LABEL: used_arg_half:
+; 64-BITS-D-LP64F:       # %bb.0: # %entry
+; 64-BITS-D-LP64F-NEXT:    fmul.h fa0, fa0, fa1
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa1, zero
+; 64-BITS-D-LP64F-NEXT:    ret
+;
+; 64-BITS-Q-LP64F-LABEL: used_arg_half:
+; 64-BITS-Q-LP64F:       # %bb.0: # %entry
+; 64-BITS-Q-LP64F-NEXT:    fmul.h fa0, fa0, fa1
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa1, zero
+; 64-BITS-Q-LP64F-NEXT:    ret
 entry:
   %mul = fmul half %a, %b
   ret half %mul
@@ -170,6 +258,30 @@ define float @used_arg_float(float noundef %a, float noundef %b) "zero-call-used
 ; 64-BITS-Q-NEXT:    fmul.s fa0, fa0, fa1
 ; 64-BITS-Q-NEXT:    fcvt.q.w fa1, zero
 ; 64-BITS-Q-NEXT:    ret
+;
+; 32-BITS-D-ILP32F-LABEL: used_arg_float:
+; 32-BITS-D-ILP32F:       # %bb.0: # %entry
+; 32-BITS-D-ILP32F-NEXT:    fmul.s fa0, fa0, fa1
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa1, zero
+; 32-BITS-D-ILP32F-NEXT:    ret
+;
+; 32-BITS-Q-ILP32F-LABEL: used_arg_float:
+; 32-BITS-Q-ILP32F:       # %bb.0: # %entry
+; 32-BITS-Q-ILP32F-NEXT:    fmul.s fa0, fa0, fa1
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa1, zero
+; 32-BITS-Q-ILP32F-NEXT:    ret
+;
+; 64-BITS-D-LP64F-LABEL: used_arg_float:
+; 64-BITS-D-LP64F:       # %bb.0: # %entry
+; 64-BITS-D-LP64F-NEXT:    fmul.s fa0, fa0, fa1
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa1, zero
+; 64-BITS-D-LP64F-NEXT:    ret
+;
+; 64-BITS-Q-LP64F-LABEL: used_arg_float:
+; 64-BITS-Q-LP64F:       # %bb.0: # %entry
+; 64-BITS-Q-LP64F-NEXT:    fmul.s fa0, fa0, fa1
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa1, zero
+; 64-BITS-Q-LP64F-NEXT:    ret
 entry:
   %mul = fmul float %a, %b
   ret float %mul
@@ -225,6 +337,64 @@ define double @used_arg_double(double noundef %a, double noundef %b) "zero-call-
 ; 64-BITS-Q-NEXT:    fmul.d fa0, fa0, fa1
 ; 64-BITS-Q-NEXT:    fcvt.q.w fa1, zero
 ; 64-BITS-Q-NEXT:    ret
+;
+; 32-BITS-D-ILP32F-LABEL: used_arg_double:
+; 32-BITS-D-ILP32F:       # %bb.0: # %entry
+; 32-BITS-D-ILP32F-NEXT:    addi sp, sp, -16
+; 32-BITS-D-ILP32F-NEXT:    .cfi_def_cfa_offset 16
+; 32-BITS-D-ILP32F-NEXT:    sw a2, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    sw a3, 12(sp)
+; 32-BITS-D-ILP32F-NEXT:    fld fa5, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    sw a0, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    sw a1, 12(sp)
+; 32-BITS-D-ILP32F-NEXT:    fld fa4, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    fmul.d fa5, fa4, fa5
+; 32-BITS-D-ILP32F-NEXT:    fsd fa5, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    lw a0, 8(sp)
+; 32-BITS-D-ILP32F-NEXT:    lw a1, 12(sp)
+; 32-BITS-D-ILP32F-NEXT:    addi sp, sp, 16
+; 32-BITS-D-ILP32F-NEXT:    .cfi_def_cfa_offset 0
+; 32-BITS-D-ILP32F-NEXT:    li a2, 0
+; 32-BITS-D-ILP32F-NEXT:    li a3, 0
+; 32-BITS-D-ILP32F-NEXT:    ret
+;
+; 32-BITS-Q-ILP32F-LABEL: used_arg_double:
+; 32-BITS-Q-ILP32F:       # %bb.0: # %entry
+; 32-BITS-Q-ILP32F-NEXT:    addi sp, sp, -16
+; 32-BITS-Q-ILP32F-NEXT:    .cfi_def_cfa_offset 16
+; 32-BITS-Q-ILP32F-NEXT:    sw a2, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    sw a3, 12(sp)
+; 32-BITS-Q-ILP32F-NEXT:    fld fa5, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    sw a0, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    sw a1, 12(sp)
+; 32-BITS-Q-ILP32F-NEXT:    fld fa4, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    fmul.d fa5, fa4, fa5
+; 32-BITS-Q-ILP32F-NEXT:    fsd fa5, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    lw a0, 8(sp)
+; 32-BITS-Q-ILP32F-NEXT:    lw a1, 12(sp)
+; 32-BITS-Q-ILP32F-NEXT:    addi sp, sp, 16
+; 32-BITS-Q-ILP32F-NEXT:    .cfi_def_cfa_offset 0
+; 32-BITS-Q-ILP32F-NEXT:    li a2, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a3, 0
+; 32-BITS-Q-ILP32F-NEXT:    ret
+;
+; 64-BITS-D-LP64F-LABEL: used_arg_double:
+; 64-BITS-D-LP64F:       # %bb.0: # %entry
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa5, a1
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa4, a0
+; 64-BITS-D-LP64F-NEXT:    fmul.d fa5, fa4, fa5
+; 64-BITS-D-LP64F-NEXT:    fmv.x.d a0, fa5
+; 64-BITS-D-LP64F-NEXT:    li a1, 0
+; 64-BITS-D-LP64F-NEXT:    ret
+;
+; 64-BITS-Q-LP64F-LABEL: used_arg_double:
+; 64-BITS-Q-LP64F:       # %bb.0: # %entry
+; 64-BITS-Q-LP64F-NEXT:    fmv.d.x fa5, a1
+; 64-BITS-Q-LP64F-NEXT:    fmv.d.x fa4, a0
+; 64-BITS-Q-LP64F-NEXT:    fmul.d fa5, fa4, fa5
+; 64-BITS-Q-LP64F-NEXT:    fmv.x.d a0, fa5
+; 64-BITS-Q-LP64F-NEXT:    li a1, 0
+; 64-BITS-Q-LP64F-NEXT:    ret
 entry:
   %mul = fmul double %a, %b
   ret double %mul
@@ -464,6 +634,162 @@ define void @all_fp() "zero-call-used-regs"="all" {
 ; 64-BITS-Q-NEXT:    fcvt.q.w ft10, zero
 ; 64-BITS-Q-NEXT:    fcvt.q.w ft11, zero
 ; 64-BITS-Q-NEXT:    ret
+;
+; 32-BITS-D-ILP32F-LABEL: all_fp:
+; 32-BITS-D-ILP32F:       # %bb.0: # %entry
+; 32-BITS-D-ILP32F-NEXT:    li t0, 0
+; 32-BITS-D-ILP32F-NEXT:    li t1, 0
+; 32-BITS-D-ILP32F-NEXT:    li t2, 0
+; 32-BITS-D-ILP32F-NEXT:    li a0, 0
+; 32-BITS-D-ILP32F-NEXT:    li a1, 0
+; 32-BITS-D-ILP32F-NEXT:    li a2, 0
+; 32-BITS-D-ILP32F-NEXT:    li a3, 0
+; 32-BITS-D-ILP32F-NEXT:    li a4, 0
+; 32-BITS-D-ILP32F-NEXT:    li a5, 0
+; 32-BITS-D-ILP32F-NEXT:    li a6, 0
+; 32-BITS-D-ILP32F-NEXT:    li a7, 0
+; 32-BITS-D-ILP32F-NEXT:    li t3, 0
+; 32-BITS-D-ILP32F-NEXT:    li t4, 0
+; 32-BITS-D-ILP32F-NEXT:    li t5, 0
+; 32-BITS-D-ILP32F-NEXT:    li t6, 0
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft0, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft1, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft2, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft3, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft4, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft5, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft6, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft7, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa0, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa1, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa2, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa3, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa4, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa5, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa6, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa7, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft8, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft9, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft10, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w ft11, zero
+; 32-BITS-D-ILP32F-NEXT:    ret
+;
+; 32-BITS-Q-ILP32F-LABEL: all_fp:
+; 32-BITS-Q-ILP32F:       # %bb.0: # %entry
+; 32-BITS-Q-ILP32F-NEXT:    li t0, 0
+; 32-BITS-Q-ILP32F-NEXT:    li t1, 0
+; 32-BITS-Q-ILP32F-NEXT:    li t2, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a0, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a1, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a2, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a3, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a4, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a5, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a6, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a7, 0
+; 32-BITS-Q-ILP32F-NEXT:    li t3, 0
+; 32-BITS-Q-ILP32F-NEXT:    li t4, 0
+; 32-BITS-Q-ILP32F-NEXT:    li t5, 0
+; 32-BITS-Q-ILP32F-NEXT:    li t6, 0
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft0, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft1, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft2, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft3, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft4, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft5, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft6, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft7, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa0, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa1, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa2, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa3, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa4, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa5, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa6, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa7, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft8, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft9, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft10, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w ft11, zero
+; 32-BITS-Q-ILP32F-NEXT:    ret
+;
+; 64-BITS-D-LP64F-LABEL: all_fp:
+; 64-BITS-D-LP64F:       # %bb.0: # %entry
+; 64-BITS-D-LP64F-NEXT:    li t0, 0
+; 64-BITS-D-LP64F-NEXT:    li t1, 0
+; 64-BITS-D-LP64F-NEXT:    li t2, 0
+; 64-BITS-D-LP64F-NEXT:    li a0, 0
+; 64-BITS-D-LP64F-NEXT:    li a1, 0
+; 64-BITS-D-LP64F-NEXT:    li a2, 0
+; 64-BITS-D-LP64F-NEXT:    li a3, 0
+; 64-BITS-D-LP64F-NEXT:    li a4, 0
+; 64-BITS-D-LP64F-NEXT:    li a5, 0
+; 64-BITS-D-LP64F-NEXT:    li a6, 0
+; 64-BITS-D-LP64F-NEXT:    li a7, 0
+; 64-BITS-D-LP64F-NEXT:    li t3, 0
+; 64-BITS-D-LP64F-NEXT:    li t4, 0
+; 64-BITS-D-LP64F-NEXT:    li t5, 0
+; 64-BITS-D-LP64F-NEXT:    li t6, 0
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft0, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft1, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft2, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft3, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft4, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft5, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft6, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft7, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa0, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa1, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa2, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa3, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa4, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa5, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa6, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa7, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft8, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft9, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft10, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x ft11, zero
+; 64-BITS-D-LP64F-NEXT:    ret
+;
+; 64-BITS-Q-LP64F-LABEL: all_fp:
+; 64-BITS-Q-LP64F:       # %bb.0: # %entry
+; 64-BITS-Q-LP64F-NEXT:    li t0, 0
+; 64-BITS-Q-LP64F-NEXT:    li t1, 0
+; 64-BITS-Q-LP64F-NEXT:    li t2, 0
+; 64-BITS-Q-LP64F-NEXT:    li a0, 0
+; 64-BITS-Q-LP64F-NEXT:    li a1, 0
+; 64-BITS-Q-LP64F-NEXT:    li a2, 0
+; 64-BITS-Q-LP64F-NEXT:    li a3, 0
+; 64-BITS-Q-LP64F-NEXT:    li a4, 0
+; 64-BITS-Q-LP64F-NEXT:    li a5, 0
+; 64-BITS-Q-LP64F-NEXT:    li a6, 0
+; 64-BITS-Q-LP64F-NEXT:    li a7, 0
+; 64-BITS-Q-LP64F-NEXT:    li t3, 0
+; 64-BITS-Q-LP64F-NEXT:    li t4, 0
+; 64-BITS-Q-LP64F-NEXT:    li t5, 0
+; 64-BITS-Q-LP64F-NEXT:    li t6, 0
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft0, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft1, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft2, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft3, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft4, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft5, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft6, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft7, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa0, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa1, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa2, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa3, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa4, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa5, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa6, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa7, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft8, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft9, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft10, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w ft11, zero
+; 64-BITS-Q-LP64F-NEXT:    ret
 entry:
   ret void
 }
@@ -588,6 +914,86 @@ define void @all_arg_fp() "zero-call-used-regs"="all-arg" {
 ; 64-BITS-Q-NEXT:    fcvt.q.w fa6, zero
 ; 64-BITS-Q-NEXT:    fcvt.q.w fa7, zero
 ; 64-BITS-Q-NEXT:    ret
+;
+; 32-BITS-D-ILP32F-LABEL: all_arg_fp:
+; 32-BITS-D-ILP32F:       # %bb.0: # %entry
+; 32-BITS-D-ILP32F-NEXT:    li a0, 0
+; 32-BITS-D-ILP32F-NEXT:    li a1, 0
+; 32-BITS-D-ILP32F-NEXT:    li a2, 0
+; 32-BITS-D-ILP32F-NEXT:    li a3, 0
+; 32-BITS-D-ILP32F-NEXT:    li a4, 0
+; 32-BITS-D-ILP32F-NEXT:    li a5, 0
+; 32-BITS-D-ILP32F-NEXT:    li a6, 0
+; 32-BITS-D-ILP32F-NEXT:    li a7, 0
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa0, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa1, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa2, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa3, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa4, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa5, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa6, zero
+; 32-BITS-D-ILP32F-NEXT:    fcvt.d.w fa7, zero
+; 32-BITS-D-ILP32F-NEXT:    ret
+;
+; 32-BITS-Q-ILP32F-LABEL: all_arg_fp:
+; 32-BITS-Q-ILP32F:       # %bb.0: # %entry
+; 32-BITS-Q-ILP32F-NEXT:    li a0, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a1, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a2, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a3, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a4, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a5, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a6, 0
+; 32-BITS-Q-ILP32F-NEXT:    li a7, 0
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa0, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa1, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa2, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa3, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa4, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa5, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa6, zero
+; 32-BITS-Q-ILP32F-NEXT:    fcvt.q.w fa7, zero
+; 32-BITS-Q-ILP32F-NEXT:    ret
+;
+; 64-BITS-D-LP64F-LABEL: all_arg_fp:
+; 64-BITS-D-LP64F:       # %bb.0: # %entry
+; 64-BITS-D-LP64F-NEXT:    li a0, 0
+; 64-BITS-D-LP64F-NEXT:    li a1, 0
+; 64-BITS-D-LP64F-NEXT:    li a2, 0
+; 64-BITS-D-LP64F-NEXT:    li a3, 0
+; 64-BITS-D-LP64F-NEXT:    li a4, 0
+; 64-BITS-D-LP64F-NEXT:    li a5, 0
+; 64-BITS-D-LP64F-NEXT:    li a6, 0
+; 64-BITS-D-LP64F-NEXT:    li a7, 0
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa0, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa1, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa2, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa3, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa4, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa5, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa6, zero
+; 64-BITS-D-LP64F-NEXT:    fmv.d.x fa7, zero
+; 64-BITS-D-LP64F-NEXT:    ret
+;
+; 64-BITS-Q-LP64F-LABEL: all_arg_fp:
+; 64-BITS-Q-LP64F:       # %bb.0: # %entry
+; 64-BITS-Q-LP64F-NEXT:    li a0, 0
+; 64-BITS-Q-LP64F-NEXT:    li a1, 0
+; 64-BITS-Q-LP64F-NEXT:    li a2, 0
+; 64-BITS-Q-LP64F-NEXT:    li a3, 0
+; 64-BITS-Q-LP64F-NEXT:    li a4, 0
+; 64-BITS-Q-LP64F-NEXT:    li a5, 0
+; 64-BITS-Q-LP64F-NEXT:    li a6, 0
+; 64-BITS-Q-LP64F-NEXT:    li a7, 0
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa0, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa1, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa2, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa3, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa4, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa5, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa6, zero
+; 64-BITS-Q-LP64F-NEXT:    fcvt.q.w fa7, zero
+; 64-BITS-Q-LP64F-NEXT:    ret
 entry:
   ret void
 }

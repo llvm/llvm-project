@@ -20,6 +20,7 @@
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/StringToOffsetTable.h"
 #include "llvm/TableGen/TableGenBackend.h"
+#include <map>
 
 using namespace llvm;
 
@@ -31,6 +32,7 @@ static StringRef getExtensionName(const Record *R) {
 
 static void printExtensionTable(raw_ostream &OS,
                                 ArrayRef<const Record *> Extensions,
+                                StringToOffsetTable &StrTable,
                                 bool Experimental) {
   OS << "static const RISCVSupportedExtension Supported";
   if (Experimental)
@@ -41,7 +43,8 @@ static void printExtensionTable(raw_ostream &OS,
     if (R->getValueAsBit("Experimental") != Experimental)
       continue;
 
-    OS.indent(4) << "{\"" << getExtensionName(R) << "\", {"
+    unsigned StrOff = StrTable.GetOrAddStringOffset(getExtensionName(R));
+    OS.indent(4) << "{" << StrOff << " /*" << getExtensionName(R) << "*/, {"
                  << R->getValueAsInt("MajorVersion") << ", "
                  << R->getValueAsInt("MinorVersion") << "}},\n";
   }
@@ -50,15 +53,16 @@ static void printExtensionTable(raw_ostream &OS,
 }
 
 static void emitExtensionTable(ArrayRef<const Record *> Extensions,
-                               raw_ostream &OS) {
+                               StringToOffsetTable &StrTable, raw_ostream &OS) {
   IfDefEmitter IfDef(OS, "GET_SUPPORTED_EXTENSIONS");
   if (!Extensions.empty()) {
-    printExtensionTable(OS, Extensions, /*Experimental=*/false);
-    printExtensionTable(OS, Extensions, /*Experimental=*/true);
+    printExtensionTable(OS, Extensions, StrTable, /*Experimental=*/false);
+    printExtensionTable(OS, Extensions, StrTable, /*Experimental=*/true);
   }
 }
 
 static void emitImpliedExtensionTable(ArrayRef<const Record *> Extensions,
+                                      StringToOffsetTable &StrTable,
                                       raw_ostream &OS) {
   IfDefEmitter IfDef(OS, "GET_IMPLIED_EXTENSIONS");
 
@@ -71,18 +75,59 @@ static void emitImpliedExtensionTable(ArrayRef<const Record *> Extensions,
         continue;
 
       StringRef Name = getExtensionName(Ext);
+      unsigned NameOff = StrTable.GetOrAddStringOffset(Name);
 
       for (const Record *ImpliedExt : ImpliesList) {
         if (!ImpliedExt->isSubClassOf("RISCVExtension"))
           continue;
 
-        OS.indent(4) << "{ {\"" << Name << "\"}, \""
-                     << getExtensionName(ImpliedExt) << "\"},\n";
+        StringRef ImpliedName = getExtensionName(ImpliedExt);
+        unsigned ImpliedOff = StrTable.GetOrAddStringOffset(ImpliedName);
+        OS.indent(4) << "{" << NameOff << " /*" << Name << "*/, " << ImpliedOff
+                     << " /*" << ImpliedName << "*/},\n";
       }
     }
 
     OS << "};\n";
   }
+}
+
+static void emitRISCVExtensionBitmask(const RecordKeeper &RK,
+                                      StringToOffsetTable &StrTable,
+                                      raw_ostream &OS) {
+  std::vector<const Record *> Extensions =
+      RK.getAllDerivedDefinitionsIfDefined("RISCVExtensionBitmask");
+  llvm::sort(Extensions, [](const Record *Rec1, const Record *Rec2) {
+    unsigned GroupID1 = Rec1->getValueAsInt("GroupID");
+    unsigned GroupID2 = Rec2->getValueAsInt("GroupID");
+    if (GroupID1 != GroupID2)
+      return GroupID1 < GroupID2;
+
+    return Rec1->getValueAsInt("BitPos") < Rec2->getValueAsInt("BitPos");
+  });
+
+#ifndef NDEBUG
+  llvm::DenseSet<std::pair<uint64_t, uint64_t>> Seen;
+#endif
+
+  IfDefEmitter IfDef(OS, "GET_RISCVExtensionBitmaskTable_IMPL", true);
+  OS << "static const RISCVExtensionBitmask ExtensionBitmask[]={\n";
+  for (const Record *Rec : Extensions) {
+    unsigned GroupIDVal = Rec->getValueAsInt("GroupID");
+    unsigned BitPosVal = Rec->getValueAsInt("BitPos");
+
+    StringRef ExtName = getExtensionName(Rec);
+
+#ifndef NDEBUG
+    assert(Seen.insert({GroupIDVal, BitPosVal}).second && "duplicated bitmask");
+#endif
+
+    OS.indent(4) << "{" << StrTable.GetOrAddStringOffset(ExtName) << " /*"
+                 << ExtName << "*/"
+                 << ", " << GroupIDVal << ", " << BitPosVal << "ULL"
+                 << "},\n";
+  }
+  OS << "};\n";
 }
 
 static void emitRISCVExtensions(const RecordKeeper &Records, raw_ostream &OS) {
@@ -92,8 +137,16 @@ static void emitRISCVExtensions(const RecordKeeper &Records, raw_ostream &OS) {
     return getExtensionName(Rec1) < getExtensionName(Rec2);
   });
 
-  emitExtensionTable(Extensions, OS);
-  emitImpliedExtensionTable(Extensions, OS);
+  StringToOffsetTable ExtensionStrTable;
+  emitExtensionTable(Extensions, ExtensionStrTable, OS);
+  emitImpliedExtensionTable(Extensions, ExtensionStrTable, OS);
+  emitRISCVExtensionBitmask(Records, ExtensionStrTable, OS);
+
+  {
+    IfDefEmitter IfDef(OS, "GET_EXTENSION_STRTAB");
+    ExtensionStrTable.EmitStringTableDef(OS, "ExtensionStrings");
+    OS << "\n";
+  }
 }
 
 // We can generate march string from target features as what has been described
@@ -227,41 +280,40 @@ static void emitRISCVProcs(const RecordKeeper &RK, raw_ostream &OS) {
   OS << "\n#undef TUNE_PROC\n";
 }
 
-static void emitRISCVExtensionBitmask(const RecordKeeper &RK, raw_ostream &OS) {
-  std::vector<const Record *> Extensions =
-      RK.getAllDerivedDefinitionsIfDefined("RISCVExtensionBitmask");
-  llvm::sort(Extensions, [](const Record *Rec1, const Record *Rec2) {
-    unsigned GroupID1 = Rec1->getValueAsInt("GroupID");
-    unsigned GroupID2 = Rec2->getValueAsInt("GroupID");
-    if (GroupID1 != GroupID2)
-      return GroupID1 < GroupID2;
+static void emitRISCVCPUAliases(const RecordKeeper &RK, raw_ostream &OS) {
+  // Only RISCVProcessorModel records are valid -mcpu values, so only they can
+  // be the target of an alias.
+  DenseSet<StringRef> Processors;
+  for (const Record *Rec :
+       RK.getAllDerivedDefinitionsIfDefined("RISCVProcessorModel"))
+    Processors.insert(Rec->getValueAsString("Name"));
 
-    return Rec1->getValueAsInt("BitPos") < Rec2->getValueAsInt("BitPos");
-  });
-
-#ifndef NDEBUG
-  llvm::DenseSet<std::pair<uint64_t, uint64_t>> Seen;
-#endif
-
-  IfDefEmitter IfDef(OS, "GET_RISCVExtensionBitmaskTable_IMPL", true);
-  OS << "static const RISCVExtensionBitmask ExtensionBitmask[]={\n";
-  for (const Record *Rec : Extensions) {
-    unsigned GroupIDVal = Rec->getValueAsInt("GroupID");
-    unsigned BitPosVal = Rec->getValueAsInt("BitPos");
-
-    StringRef ExtName = Rec->getValueAsString("Name");
-    ExtName.consume_front("experimental-");
-
-#ifndef NDEBUG
-    assert(Seen.insert({GroupIDVal, BitPosVal}).second && "duplicated bitmask");
-#endif
-
-    OS.indent(4) << "{"
-                 << "\"" << ExtName << "\""
-                 << ", " << GroupIDVal << ", " << BitPosVal << "ULL"
-                 << "},\n";
+  // Map alias name to canonical processor name. std::map keeps the entries
+  // sorted by alias name for deterministic output.
+  std::map<StringRef, StringRef> Aliases;
+  for (const Record *Rec :
+       RK.getAllDerivedDefinitionsIfDefined("ProcessorAlias")) {
+    StringRef Name = Rec->getValueAsString("Name");
+    StringRef Alias = Rec->getValueAsString("Alias");
+    if (!Processors.contains(Alias))
+      PrintFatalError(Rec, "Alias '" + Name +
+                               "' references a non-existent "
+                               "RISCVProcessorModel '" +
+                               Alias + "'");
+    if (Processors.contains(Name))
+      PrintFatalError(Rec, "Alias '" + Name +
+                               "' duplicates an existing RISCVProcessorModel");
+    if (!Aliases.try_emplace(Name, Alias).second)
+      PrintFatalError(Rec, "Alias '" + Name +
+                               "' duplicates an existing ProcessorAlias");
   }
-  OS << "};\n";
+
+  OS << "#ifndef CPU_ALIAS\n"
+     << "#define CPU_ALIAS(NAME, ALIASED_NAME)\n"
+     << "#endif\n\n";
+  for (const auto &[Name, Alias] : Aliases)
+    OS << "CPU_ALIAS(\"" << Name << "\", \"" << Alias << "\")\n";
+  OS << "\n#undef CPU_ALIAS\n";
 }
 
 static void emitRISCVTuneFeatures(const RecordKeeper &RK,
@@ -374,7 +426,7 @@ static void emitRiscvTargetDef(const RecordKeeper &RK, raw_ostream &OS) {
   emitRISCVExtensions(RK, OS);
   emitRISCVProfiles(RK, OS);
   emitRISCVProcs(RK, OS);
-  emitRISCVExtensionBitmask(RK, OS);
+  emitRISCVCPUAliases(RK, OS);
 
   StringToOffsetTable TuneFeatureStrTable;
   emitRISCVTuneFeatures(RK, TuneFeatureStrTable, OS);

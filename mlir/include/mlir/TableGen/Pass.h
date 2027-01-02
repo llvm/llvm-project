@@ -103,6 +103,11 @@ public:
   /// Return the statistics provided by this pass.
   ArrayRef<PassStatistic> getStatistics() const;
 
+  /// Return the C++ namespace the code generated for this pass is placed in,
+  /// without a leading `::`. Empty if the code is placed in the scope the
+  /// generated file is included in.
+  StringRef getCppNamespace() const;
+
   const llvm::Record *getDef() const { return def; }
 
 private:
@@ -112,6 +117,10 @@ private:
   std::vector<PassStatistic> statistics;
 };
 
+/// Return the innermost C++ namespace enclosing the namespaces of all of the
+/// given passes, or an empty string if there is none. This is the namespace the
+/// registration of the whole group of passes is placed in.
+StringRef getPassGroupCppNamespace(ArrayRef<Pass> passes);
 } // namespace tblgen
 } // namespace mlir
 

@@ -1,0 +1,2 @@
+REQUIRES: glibc
+RUN: %no_fuzzer_cpp_compiler -fsyntax-only -include strings.h %libfuzzer_src/FuzzerInterceptors.cpp

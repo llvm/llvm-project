@@ -16,7 +16,7 @@ subroutine f02
 end
 
 subroutine f03
-!WARNING: ALL is not allowed in OpenMP v5.0, try -fopenmp-version=52
+!WARNING: ALL is not allowed in OpenMP v5.0, try -fopenmp-version=52 [-Werror]
   !$omp target defaultmap(tofrom:all)
   !$omp end target
 end

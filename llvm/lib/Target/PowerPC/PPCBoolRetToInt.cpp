@@ -40,7 +40,6 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/Argument.h"
-#include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instruction.h"
@@ -55,8 +54,6 @@
 
 using namespace llvm;
 
-namespace {
-
 #define DEBUG_TYPE "ppc-bool-ret-to-int"
 
 STATISTIC(NumBoolRetPromotion,
@@ -66,117 +63,197 @@ STATISTIC(NumBoolCallPromotion,
 STATISTIC(NumBoolToIntPromotion,
           "Total number of times a bool was promoted to an int");
 
-class PPCBoolRetToInt : public FunctionPass {
-  static SmallPtrSet<Value *, 8> findAllDefs(Value *V) {
-    SmallPtrSet<Value *, 8> Defs;
-    SmallVector<Value *, 8> WorkList;
-    WorkList.push_back(V);
-    Defs.insert(V);
-    while (!WorkList.empty()) {
-      Value *Curr = WorkList.pop_back_val();
-      auto *CurrUser = dyn_cast<User>(Curr);
-      // Operands of CallInst/Constant are skipped because they may not be Bool
-      // type. For CallInst, their positions are defined by ABI.
-      if (CurrUser && !isa<CallInst>(Curr) && !isa<Constant>(Curr))
-        for (auto &Op : CurrUser->operands())
-          if (Defs.insert(Op).second)
-            WorkList.push_back(Op);
-    }
-    return Defs;
+static SmallPtrSet<Value *, 8> findAllDefs(Value *V) {
+  SmallPtrSet<Value *, 8> Defs;
+  SmallVector<Value *, 8> WorkList;
+  WorkList.push_back(V);
+  Defs.insert(V);
+  while (!WorkList.empty()) {
+    Value *Curr = WorkList.pop_back_val();
+    auto *CurrUser = dyn_cast<User>(Curr);
+    // Operands of CallInst/Constant are skipped because they may not be Bool
+    // type. For CallInst, their positions are defined by ABI.
+    if (CurrUser && !isa<CallInst>(Curr) && !isa<Constant>(Curr))
+      for (auto &Op : CurrUser->operands())
+        if (Defs.insert(Op).second)
+          WorkList.push_back(Op);
+  }
+  return Defs;
+}
+
+// Translate a i1 value to an equivalent i32/i64 value:
+static Value *translate(Value *V, Function &F, const PPCSubtarget *ST) {
+  assert(V->getType() == Type::getInt1Ty(V->getContext()) &&
+         "Expect an i1 value");
+
+  Type *IntTy = ST->isPPC64() ? Type::getInt64Ty(V->getContext())
+                              : Type::getInt32Ty(V->getContext());
+
+  if (auto *P = dyn_cast<PHINode>(V)) {
+    // Temporarily set the operands to 0. We'll fix this later in
+    // runOnUse.
+    Value *Zero = Constant::getNullValue(IntTy);
+    PHINode *Q = PHINode::Create(IntTy, P->getNumIncomingValues(), P->getName(),
+                                 P->getIterator());
+    for (unsigned I = 0; I < P->getNumOperands(); ++I)
+      Q->addIncoming(Zero, P->getIncomingBlock(I));
+    return Q;
   }
 
-  // Translate a i1 value to an equivalent i32/i64 value:
-  Value *translate(Value *V) {
-    assert(V->getType() == Type::getInt1Ty(V->getContext()) &&
-           "Expect an i1 value");
+  IRBuilder IRB(*F.getParent());
+  if (auto *I = dyn_cast<Instruction>(V))
+    IRB.SetInsertPoint(I->getNextNode());
+  else
+    IRB.SetInsertPoint(F.getEntryBlock().begin());
+  return IRB.CreateZExt(V, IntTy);
+}
 
-    Type *IntTy = ST->isPPC64() ? Type::getInt64Ty(V->getContext())
-                                : Type::getInt32Ty(V->getContext());
+typedef SmallPtrSet<const PHINode *, 8> PHINodeSet;
+typedef DenseMap<Value *, Value *> B2IMap;
 
-    if (auto *P = dyn_cast<PHINode>(V)) {
-      // Temporarily set the operands to 0. We'll fix this later in
-      // runOnUse.
-      Value *Zero = Constant::getNullValue(IntTy);
-      PHINode *Q =
-        PHINode::Create(IntTy, P->getNumIncomingValues(), P->getName(), P->getIterator());
-      for (unsigned I = 0; I < P->getNumOperands(); ++I)
-        Q->addIncoming(Zero, P->getIncomingBlock(I));
-      return Q;
-    }
+// A PHINode is Promotable if:
+// 1. Its type is i1 AND
+// 2. All of its uses are ReturnInt, CallInst, or PHINode
+// AND
+// 3. All of its operands are Constant or Argument or
+//    CallInst or PHINode AND
+// 4. All of its PHINode uses are Promotable AND
+// 5. All of its PHINode operands are Promotable
+static PHINodeSet getPromotablePHINodes(const Function &F) {
+  PHINodeSet Promotable;
+  // Condition 1
+  for (auto &BB : F)
+    for (auto &I : BB)
+      if (const auto *P = dyn_cast<PHINode>(&I))
+        if (P->getType()->isIntegerTy(1))
+          Promotable.insert(P);
 
-    IRBuilder IRB(*Func->getParent());
-    if (auto *I = dyn_cast<Instruction>(V))
-      IRB.SetInsertPoint(I->getNextNode());
-    else
-      IRB.SetInsertPoint(Func->getEntryBlock().begin());
-    return IRB.CreateZExt(V, IntTy);
+  SmallVector<const PHINode *, 8> ToRemove;
+  for (const PHINode *P : Promotable) {
+    // Condition 2 and 3
+    auto IsValidUser = [](const Value *V) -> bool {
+      return isa<ReturnInst>(V) || isa<CallInst>(V) || isa<PHINode>(V);
+    };
+    auto IsValidOperand = [](const Value *V) -> bool {
+      return isa<Constant>(V) || isa<Argument>(V) || isa<CallInst>(V) ||
+             isa<PHINode>(V);
+    };
+    const auto &Users = P->users();
+    const auto &Operands = P->operands();
+    if (!llvm::all_of(Users, IsValidUser) ||
+        !llvm::all_of(Operands, IsValidOperand))
+      ToRemove.push_back(P);
   }
 
-  typedef SmallPtrSet<const PHINode *, 8> PHINodeSet;
+  // Iterate to convergence
+  auto IsPromotable = [&Promotable](const Value *V) -> bool {
+    const auto *Phi = dyn_cast<PHINode>(V);
+    return !Phi || Promotable.count(Phi);
+  };
+  while (!ToRemove.empty()) {
+    for (auto &User : ToRemove)
+      Promotable.erase(User);
+    ToRemove.clear();
 
-  // A PHINode is Promotable if:
-  // 1. Its type is i1 AND
-  // 2. All of its uses are ReturnInt, CallInst, or PHINode
-  // AND
-  // 3. All of its operands are Constant or Argument or
-  //    CallInst or PHINode AND
-  // 4. All of its PHINode uses are Promotable AND
-  // 5. All of its PHINode operands are Promotable
-  static PHINodeSet getPromotablePHINodes(const Function &F) {
-    PHINodeSet Promotable;
-    // Condition 1
-    for (auto &BB : F)
-      for (auto &I : BB)
-        if (const auto *P = dyn_cast<PHINode>(&I))
-          if (P->getType()->isIntegerTy(1))
-            Promotable.insert(P);
-
-    SmallVector<const PHINode *, 8> ToRemove;
     for (const PHINode *P : Promotable) {
-      // Condition 2 and 3
-      auto IsValidUser = [] (const Value *V) -> bool {
-        return isa<ReturnInst>(V) || isa<CallInst>(V) || isa<PHINode>(V);
-      };
-      auto IsValidOperand = [] (const Value *V) -> bool {
-        return isa<Constant>(V) || isa<Argument>(V) || isa<CallInst>(V) ||
-        isa<PHINode>(V);
-      };
+      // Condition 4 and 5
       const auto &Users = P->users();
       const auto &Operands = P->operands();
-      if (!llvm::all_of(Users, IsValidUser) ||
-          !llvm::all_of(Operands, IsValidOperand))
+      if (!llvm::all_of(Users, IsPromotable) ||
+          !llvm::all_of(Operands, IsPromotable))
         ToRemove.push_back(P);
     }
-
-    // Iterate to convergence
-    auto IsPromotable = [&Promotable] (const Value *V) -> bool {
-      const auto *Phi = dyn_cast<PHINode>(V);
-      return !Phi || Promotable.count(Phi);
-    };
-    while (!ToRemove.empty()) {
-      for (auto &User : ToRemove)
-        Promotable.erase(User);
-      ToRemove.clear();
-
-      for (const PHINode *P : Promotable) {
-        // Condition 4 and 5
-        const auto &Users = P->users();
-        const auto &Operands = P->operands();
-        if (!llvm::all_of(Users, IsPromotable) ||
-            !llvm::all_of(Operands, IsPromotable))
-          ToRemove.push_back(P);
-      }
-    }
-
-    return Promotable;
   }
 
-  typedef DenseMap<Value *, Value *> B2IMap;
+  return Promotable;
+}
 
- public:
+static bool runOnUse(Use &U, const PHINodeSet &PromotablePHINodes,
+                     B2IMap &BoolToIntMap, Function &F,
+                     const PPCSubtarget *ST) {
+  auto Defs = findAllDefs(U);
+
+  // If the values are all Constants or Arguments, don't bother
+  if (llvm::none_of(Defs, [](Value *V) { return isa<Instruction>(V); }))
+    return false;
+
+  // Presently, we only know how to handle PHINode, Constant, Arguments and
+  // CallInst. Potentially, bitwise operations (AND, OR, XOR, NOT) and sign
+  // extension could also be handled in the future.
+  for (Value *V : Defs)
+    if (!isa<PHINode>(V) && !isa<Constant>(V) && !isa<Argument>(V) &&
+        !isa<CallInst>(V))
+      return false;
+
+  for (Value *V : Defs)
+    if (const auto *P = dyn_cast<PHINode>(V))
+      if (!PromotablePHINodes.count(P))
+        return false;
+
+  if (isa<ReturnInst>(U.getUser()))
+    ++NumBoolRetPromotion;
+  if (isa<CallInst>(U.getUser()))
+    ++NumBoolCallPromotion;
+  ++NumBoolToIntPromotion;
+
+  for (Value *V : Defs) {
+    auto [It, Inserted] = BoolToIntMap.try_emplace(V);
+    if (Inserted)
+      It->second = translate(V, F, ST);
+  }
+
+  // Replace the operands of the translated instructions. They were set to
+  // zero in the translate function.
+  for (auto &Pair : BoolToIntMap) {
+    auto *First = dyn_cast<User>(Pair.first);
+    auto *Second = dyn_cast<User>(Pair.second);
+    assert((!First || Second) && "translated from user to non-user!?");
+    // Operands of CallInst/Constant are skipped because they may not be Bool
+    // type. For CallInst, their positions are defined by ABI.
+    if (First && !isa<CallInst>(First) && !isa<Constant>(First))
+      for (unsigned I = 0; I < First->getNumOperands(); ++I)
+        Second->setOperand(I, BoolToIntMap[First->getOperand(I)]);
+  }
+
+  Value *IntRetVal = BoolToIntMap[U];
+  Type *Int1Ty = Type::getInt1Ty(U->getContext());
+  auto *I = cast<Instruction>(U.getUser());
+  Value *BackToBool =
+      new TruncInst(IntRetVal, Int1Ty, "backToBool", I->getIterator());
+  U.set(BackToBool);
+
+  return true;
+}
+
+static bool runBoolRetToInt(Function &F, const PPCTargetMachine &TM) {
+  const PPCSubtarget *ST = TM.getSubtargetImpl(F);
+  PHINodeSet PromotablePHINodes = getPromotablePHINodes(F);
+  B2IMap Bool2IntMap;
+  bool Changed = false;
+  for (auto &BB : F) {
+    for (auto &I : BB) {
+      if (auto *R = dyn_cast<ReturnInst>(&I))
+        if (F.getReturnType()->isIntegerTy(1))
+          Changed |= runOnUse(R->getOperandUse(0), PromotablePHINodes,
+                              Bool2IntMap, F, ST);
+
+      if (auto *CI = dyn_cast<CallInst>(&I))
+        for (auto &U : CI->operands())
+          if (U->getType()->isIntegerTy(1))
+            Changed |= runOnUse(U, PromotablePHINodes, Bool2IntMap, F, ST);
+    }
+  }
+
+  return Changed;
+}
+
+namespace {
+
+class PPCBoolRetToIntLegacy : public FunctionPass {
+public:
   static char ID;
 
-  PPCBoolRetToInt() : FunctionPass(ID) {}
+  PPCBoolRetToIntLegacy() : FunctionPass(ID) {}
 
   bool runOnFunction(Function &F) override {
     if (skipFunction(F))
@@ -187,100 +264,31 @@ class PPCBoolRetToInt : public FunctionPass {
       return false;
 
     auto &TM = TPC->getTM<PPCTargetMachine>();
-    ST = TM.getSubtargetImpl(F);
-    Func = &F;
-
-    PHINodeSet PromotablePHINodes = getPromotablePHINodes(F);
-    B2IMap Bool2IntMap;
-    bool Changed = false;
-    for (auto &BB : F) {
-      for (auto &I : BB) {
-        if (auto *R = dyn_cast<ReturnInst>(&I))
-          if (F.getReturnType()->isIntegerTy(1))
-            Changed |=
-              runOnUse(R->getOperandUse(0), PromotablePHINodes, Bool2IntMap);
-
-        if (auto *CI = dyn_cast<CallInst>(&I))
-          for (auto &U : CI->operands())
-            if (U->getType()->isIntegerTy(1))
-              Changed |= runOnUse(U, PromotablePHINodes, Bool2IntMap);
-      }
-    }
-
-    return Changed;
-  }
-
-  bool runOnUse(Use &U, const PHINodeSet &PromotablePHINodes,
-                       B2IMap &BoolToIntMap) {
-    auto Defs = findAllDefs(U);
-
-    // If the values are all Constants or Arguments, don't bother
-    if (llvm::none_of(Defs, [](Value *V) { return isa<Instruction>(V); }))
-      return false;
-
-    // Presently, we only know how to handle PHINode, Constant, Arguments and
-    // CallInst. Potentially, bitwise operations (AND, OR, XOR, NOT) and sign
-    // extension could also be handled in the future.
-    for (Value *V : Defs)
-      if (!isa<PHINode>(V) && !isa<Constant>(V) &&
-          !isa<Argument>(V) && !isa<CallInst>(V))
-        return false;
-
-    for (Value *V : Defs)
-      if (const auto *P = dyn_cast<PHINode>(V))
-        if (!PromotablePHINodes.count(P))
-          return false;
-
-    if (isa<ReturnInst>(U.getUser()))
-      ++NumBoolRetPromotion;
-    if (isa<CallInst>(U.getUser()))
-      ++NumBoolCallPromotion;
-    ++NumBoolToIntPromotion;
-
-    for (Value *V : Defs) {
-      auto [It, Inserted] = BoolToIntMap.try_emplace(V);
-      if (Inserted)
-        It->second = translate(V);
-    }
-
-    // Replace the operands of the translated instructions. They were set to
-    // zero in the translate function.
-    for (auto &Pair : BoolToIntMap) {
-      auto *First = dyn_cast<User>(Pair.first);
-      auto *Second = dyn_cast<User>(Pair.second);
-      assert((!First || Second) && "translated from user to non-user!?");
-      // Operands of CallInst/Constant are skipped because they may not be Bool
-      // type. For CallInst, their positions are defined by ABI.
-      if (First && !isa<CallInst>(First) && !isa<Constant>(First))
-        for (unsigned I = 0; I < First->getNumOperands(); ++I)
-          Second->setOperand(I, BoolToIntMap[First->getOperand(I)]);
-    }
-
-    Value *IntRetVal = BoolToIntMap[U];
-    Type *Int1Ty = Type::getInt1Ty(U->getContext());
-    auto *I = cast<Instruction>(U.getUser());
-    Value *BackToBool =
-        new TruncInst(IntRetVal, Int1Ty, "backToBool", I->getIterator());
-    U.set(BackToBool);
-
-    return true;
+    return runBoolRetToInt(F, TM);
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.addPreserved<DominatorTreeWrapperPass>();
+    AU.setPreservesCFG();
     FunctionPass::getAnalysisUsage(AU);
   }
-
-private:
-  const PPCSubtarget *ST;
-  Function *Func;
 };
 
 } // end anonymous namespace
 
-char PPCBoolRetToInt::ID = 0;
-INITIALIZE_PASS(PPCBoolRetToInt, "ppc-bool-ret-to-int",
+char PPCBoolRetToIntLegacy::ID = 0;
+INITIALIZE_PASS(PPCBoolRetToIntLegacy, "ppc-bool-ret-to-int",
                 "Convert i1 constants to i32/i64 if they are returned", false,
                 false)
 
-FunctionPass *llvm::createPPCBoolRetToIntPass() { return new PPCBoolRetToInt(); }
+FunctionPass *llvm::createPPCBoolRetToIntLegacyPass() {
+  return new PPCBoolRetToIntLegacy();
+}
+
+PreservedAnalyses PPCBoolRetToIntPass::run(Function &F,
+                                           FunctionAnalysisManager &FAM) {
+  if (!runBoolRetToInt(F, TM))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA;
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}

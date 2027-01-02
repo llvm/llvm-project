@@ -236,6 +236,7 @@ def VOPProfile_MOV : VOPProfile <[i32, i32, untyped, untyped]> {
 }
 
 let isReMaterializable = 1, isAsCheapAsAMove = 1 in {
+let CoexecYounger = CoexecA, CoexecOlder = CoexecA in
 defm V_MOV_B32 : VOP1Inst <"v_mov_b32", VOPProfile_MOV, null_frag, 0x8>;
 
 let SubtargetPredicate = isGFX940orGFX1250, SchedRW = [Write64Bit],
@@ -251,6 +252,7 @@ def VOP_READFIRSTLANE : VOPProfile <[i32, i32, untyped, untyped]> {
 
 // FIXME: Specify SchedRW for READFIRSTLANE_B32
 // TODO: There is VOP3 encoding also
+let CoexecYounger = CoexecC, CoexecOlder = CoexecA in
 def V_READFIRSTLANE_B32 : VOP1_Pseudo <"v_readfirstlane_b32", VOP_READFIRSTLANE,
                                        [], 1> {
   let isConvergent = 1;
@@ -375,6 +377,7 @@ let SubtargetPredicate = HasTanhInsts in
 defm V_TANH_F32 : VOP1Inst <"v_tanh_f32", VOP_F32_F32, int_amdgcn_tanh>;
 } // End TRANS = 1, SchedRW = [WriteTrans32], GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true
 
+let CoexecYounger = CoexecA in
 defm V_NOT_B32 : VOP1Inst <"v_not_b32", VOP_I32_I32>;
 defm V_BFREV_B32 : VOP1Inst <"v_bfrev_b32", VOP_I32_I32, DivergentUnaryFrag<bitreverse>>;
 defm V_FFBH_U32 : VOP1Inst <"v_ffbh_u32", VOP_I32_I32, AMDGPUffbh_u32>;
@@ -434,8 +437,8 @@ def VOP_PERMLANE_SWAP : VOPProfile<[i32, i32, untyped, untyped]> {
 // def and use of the super register since there seems to be no way to
 // add an implicit def of a virtual register in tablegen.
 class VOP_MOVREL<RegisterOperand Src1RC> : VOPProfile<[untyped, i32, untyped, untyped]> {
-  let Src0RC32 = VOPDstOperand<VGPR_32>;
-  let Src0RC64 = VOPDstOperand<VGPR_32>;
+  let Src0RC32 = VOPDstOperand<VGPR_32, i32>;
+  let Src0RC64 = VOPDstOperand<VGPR_32, i32>;
 
   let Outs = (outs);
   let Ins32 = (ins Src0RC32:$vdst, Src1RC:$src0);
@@ -552,6 +555,11 @@ defm V_EXP_F16 : VOP1Inst_t16 <"v_exp_f16", VOP_F16_F16, AMDGPUexpf16>;
 defm V_SIN_F16 : VOP1Inst_t16 <"v_sin_f16", VOP_F16_F16, AMDGPUsin>;
 defm V_COS_F16 : VOP1Inst_t16 <"v_cos_f16", VOP_F16_F16, AMDGPUcos>;
 
+let SubtargetPredicate = HasHalfPrecisionExpInsts in {
+defm V_EXP_F16_F32  : VOP1Inst_t16 <"v_exp_f16_f32", VOP_F16_F32>;
+defm V_EXP_BF16_F32 : VOP1Inst_t16 <"v_exp_bf16_f32", VOP_BF16_F32>;
+}
+
 let SubtargetPredicate = HasTanhInsts in {
 defm V_TANH_F16  : VOP1Inst_t16 <"v_tanh_f16",  VOP_F16_F16, int_amdgcn_tanh>;
 }
@@ -651,6 +659,7 @@ def VOP_SWAP_I32 : VOPProfile<[i32, i32, untyped, untyped]> {
 
 let SubtargetPredicate = isGFX9Plus in {
   let GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true in
+  let CoexecYounger = CoexecC, CoexecOlder = CoexecC in
   def V_SWAP_B32 : VOP1_Pseudo<"v_swap_b32", VOP_SWAP_I32, [], 1> {
     let Constraints = "$vdst = $src1, $vdst1 = $src0";
     let SchedRW = [Write64Bit, Write64Bit];
@@ -691,7 +700,9 @@ let SubtargetPredicate = HasCvtFP8SDWASrcSel, mayRaiseFPException = 0,
     SchedRW = [WriteFloatCvt] in {
   defm V_CVT_F32_FP8    : VOP1Inst<"v_cvt_f32_fp8", VOPProfileCVT_F32_F8>;
   defm V_CVT_F32_BF8    : VOP1Inst<"v_cvt_f32_bf8", VOPProfileCVT_F32_F8>;
+  let CoexecYounger = CoexecC, CoexecOlder = CoexecC in
   defm V_CVT_PK_F32_FP8 : VOP1Inst<"v_cvt_pk_f32_fp8", VOPProfileCVT_PK_F32_F8>;
+  let CoexecYounger = CoexecC, CoexecOlder = CoexecC in
   defm V_CVT_PK_F32_BF8 : VOP1Inst<"v_cvt_pk_f32_bf8", VOPProfileCVT_PK_F32_F8>;
 }
 
@@ -836,18 +847,58 @@ class Cvt_PK_F32_F8_Pat_OpSel<SDPatternOperator node, int index,
          (inst_e32 $src))
 >;
 
-let SubtargetPredicate = HasCvtFP8ByteSel in {
+let SubtargetPredicate = HasCvtFP8ByteSel,
+    True16Predicate = UseFakeTrue16Insts in {
   foreach Index = [0, -1] in {
     def : Cvt_PK_F32_F8_Pat_OpSel<int_amdgcn_cvt_pk_f32_fp8, Index,
                                   V_CVT_PK_F32_FP8_fake16_e32, V_CVT_PK_F32_FP8_fake16_e64>;
     def : Cvt_PK_F32_F8_Pat_OpSel<int_amdgcn_cvt_pk_f32_bf8, Index,
                                   V_CVT_PK_F32_BF8_fake16_e32, V_CVT_PK_F32_BF8_fake16_e64>;
   }
-}
-
-let SubtargetPredicate = HasCvtFP8ByteSel in {
   def : Cvt_PK_F32_F8_Conv_Pat<AMDGPUcvt_pk_f32_fp8, V_CVT_PK_F32_FP8_fake16_e32>;
   def : Cvt_PK_F32_F8_Conv_Pat<AMDGPUcvt_pk_f32_bf8, V_CVT_PK_F32_BF8_fake16_e32>;
+}
+
+// With real True16 the source operand is 16 bits wide. Select the t16 e64
+// forms with zero source modifiers (so AMDGPUMCCodeEmitter derives op_sel from
+// the physical 16-bit subregister, high VGPRs v128..v255 remain legal, and
+// SIShrinkInstructions shrinks Lo128/SGPR operands to e32 post-RA).
+// COPY reinterprets i32 SReg_32:$src as i16 without creating sgpr_lo16
+// (matching UniformUnaryFrag<trunc>). GlobalISel cannot tell uniform from
+// divergent here.
+multiclass Cvt_PK_F32_F8_Pat_t16<SDPatternOperator node, int index,
+                                 VOP3_Pseudo inst_e64> {
+  def : GCNPat<(v2f32 (DivergentBinFrag<node> i32:$src, index)),
+               (inst_e64 0, (i16 (EXTRACT_SUBREG VGPR_32:$src,
+                                  !if(index, hi16, lo16))), 0)>;
+  let GISelShouldIgnore = 1 in
+  def : GCNPat<(v2f32 (UniformBinFrag<node> i32:$src, index)),
+               !if(index,
+                   (inst_e64 0, (S_LSHR_B32 SReg_32:$src, (i32 16)), 0),
+                   (inst_e64 0, (i16 (COPY SReg_32:$src)), 0))>;
+}
+
+multiclass Cvt_PK_F32_F8_Conv_Pat_t16<SDPatternOperator node,
+                                     VOP3_Pseudo inst_e64> {
+  def : GCNPat<(v2f32 (DivergentUnaryFrag<node> i32:$src)),
+               (inst_e64 0, (i16 (EXTRACT_SUBREG VGPR_32:$src, lo16)), 0)>;
+  let GISelShouldIgnore = 1 in
+  def : GCNPat<(v2f32 (UniformUnaryFrag<node> i32:$src)),
+               (inst_e64 0, (i16 (COPY SReg_32:$src)), 0)>;
+}
+
+let SubtargetPredicate = HasCvtFP8ByteSel,
+    True16Predicate = UseRealTrue16Insts in {
+  foreach Index = [0, -1] in {
+    defm : Cvt_PK_F32_F8_Pat_t16<int_amdgcn_cvt_pk_f32_fp8, Index,
+                                 V_CVT_PK_F32_FP8_t16_e64>;
+    defm : Cvt_PK_F32_F8_Pat_t16<int_amdgcn_cvt_pk_f32_bf8, Index,
+                                 V_CVT_PK_F32_BF8_t16_e64>;
+  }
+  defm : Cvt_PK_F32_F8_Conv_Pat_t16<AMDGPUcvt_pk_f32_fp8,
+                                   V_CVT_PK_F32_FP8_t16_e64>;
+  defm : Cvt_PK_F32_F8_Conv_Pat_t16<AMDGPUcvt_pk_f32_bf8,
+                                   V_CVT_PK_F32_BF8_t16_e64>;
 }
 
 // FIXME-TRUE16: True16 versions of these instructions are untested.
@@ -910,6 +961,7 @@ def VOPProfileAccMov : VOP_NO_EXT<VOP_I32_I32> {
   let Asm32 = " $vdst, $src0";
 }
 
+let CoexecYounger = CoexecA, CoexecOlder = CoexecA in
 def V_ACCVGPR_MOV_B32 : VOP1_Pseudo<"v_accvgpr_mov_b32", VOPProfileAccMov, [], 1> {
   let SubtargetPredicate = isGFX90APlus;
   let isReMaterializable = 1;
@@ -917,11 +969,19 @@ def V_ACCVGPR_MOV_B32 : VOP1_Pseudo<"v_accvgpr_mov_b32", VOPProfileAccMov, [], 1
 }
 
 def VOP_SWAP_I16 : VOPProfile_True16<VOP_I16_I16> {
-  let Outs32 = (outs VOPDstOperand_t16Lo128:$vdst,
-                     VOPSrcEncodedDstOperand_t16Lo128:$vdst1);
-  let Ins32 = (ins VOPSrcEncodedDstOperand_t16Lo128:$src0,
-                   VOPDstOperand_t16Lo128:$src1);
+  let Outs32 = (outs VOPDstOperand_t16Lo128<i16>:$vdst,
+                     VOPSrcEncodedDstOperand_t16Lo128<i16>:$vdst1);
+  let Ins32 = (ins VOPSrcEncodedDstOperand_t16Lo128<i16>:$src0,
+                   VOPDstOperand_t16Lo128<i16>:$src1);
   let Asm32 = "$vdst, $src0";
+}
+
+def VOP_MOV_B16_t16 : VOPProfile_True16<VOP_I16_I16> {
+  let Src0Mod = getSrc0Mod<f16, i16, 1 /*IsTrue16*/, 0 /*IsFake16*/>.ret;
+  let Src0ModDPP = getSrcModDPP_t16<f16, 0 /*IsFake16*/>.ret;
+  let Src0ModVOP3DPP = getSrc0ModVOP3DPP<f16, i16, 0 /*IsFake16*/>.ret;
+  let HasSrc0FloatMods = 1;
+  let HasSrc0IntMods = 0;
 }
 
 let SubtargetPredicate = isGFX11Plus in {
@@ -936,7 +996,7 @@ let SubtargetPredicate = isGFX11Plus in {
   def V_PERMLANE64_B32 : VOP1_Pseudo<"v_permlane64_b32", VOP_MOVRELS,
                                       [], /*VOP1Only=*/ 1>;
   let isAsCheapAsAMove = 1, isMoveImm = 1 in
-  defm V_MOV_B16        : VOP1Inst_t16<"v_mov_b16", VOP_I16_I16>;
+  defm V_MOV_B16        : VOP1Inst_t16_with_profiles<"v_mov_b16", VOP_I16_I16, VOP_MOV_B16_t16, VOPProfile_Fake16<VOP_I16_I16>>;
   defm V_NOT_B16        : VOP1Inst_t16<"v_not_b16", VOP_I16_I16>;
   defm V_CVT_I32_I16    : VOP1Inst_t16<"v_cvt_i32_i16", VOP_I32_I16>;
   defm V_CVT_U32_U16    : VOP1Inst_t16<"v_cvt_u32_u16", VOP_I32_I16>;
@@ -949,10 +1009,12 @@ let Constraints = "$vdst = $vdst_in, $src0_out = $src0",
      SchedRW = [Write32Bit, WriteVALUDummy],
      isConvergent = 1, GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true in {
 let SubtargetPredicate = HasPermlane16Swap in {
+let CoexecYounger = CoexecC, CoexecOlder = CoexecC in
 defm V_PERMLANE16_SWAP_B32 : VOP1Inst<"v_permlane16_swap_b32", VOP_PERMLANE_SWAP>;
 }
 
 let SubtargetPredicate = HasPermlane32Swap in {
+let CoexecYounger = CoexecC, CoexecOlder = CoexecC in
 defm V_PERMLANE32_SWAP_B32 : VOP1Inst<"v_permlane32_swap_b32", VOP_PERMLANE_SWAP>;
 }
 }
@@ -1211,6 +1273,14 @@ multiclass VOP1_Real_FULL_t16_and_fake16_gfx13<
        VOP1_Real_FULL_with_name<GFX13Gen, op, opName#"_fake16", asmName>;
 }
 
+multiclass VOP1_Real_FULL_t16_and_fake16_gfx1260<
+    bits<9> op, string asmName = !tolower(NAME), string opName = NAME> {
+  defm opName#"_t16" :
+       VOP1_Real_FULL_with_name<GFX1260Gen, op, opName#"_t16", asmName>;
+  defm opName#"_fake16":
+       VOP1_Real_FULL_with_name<GFX1260Gen, op, opName#"_fake16", asmName>;
+}
+
 multiclass VOP1_Real_OpSelIsDPP<GFXGen Gen, bits<9> op> : VOP1_Real_e32<Gen, op> {
    defvar ps = !cast<VOP_Pseudo>(NAME#"_e64");
    def _e64#Gen.Suffix :
@@ -1234,7 +1304,8 @@ class VOP1_CVT_PK_F8_F16_Fake16_Profile<RegisterOperand RC> : VOPProfile_Fake16<
 }
 
 let SubtargetPredicate = HasF16FP8ConversionInsts in {
-let ReadsModeReg = 0 in {
+// Reads MODE.FP16_OVFL.
+let ReadsModeReg = 1, mayRaiseFPException = 0 in {
   defm V_CVT_PK_FP8_F16 : VOP1Inst_t16_with_profiles<"v_cvt_pk_fp8_f16",
                                                       VOP1_CVT_PK_F8_F16_Profile<VSrc_NoInline_v2f16>,
                                                       VOP1_CVT_PK_F8_F16_True16_Profile<VSrc_NoInline_v2f16>,
@@ -1254,10 +1325,10 @@ let OtherPredicates = [HasOCPFP8ConversionInsts] in {
 let True16Predicate = UseRealTrue16Insts in {
   def : GCNPat<(i16 (cvt_to_fp8 (f16 VGPR_16:$src))),
     (V_CVT_PK_FP8_F16_t16_e64 0,
-      (REG_SEQUENCE VGPR_32, $src, lo16, (f16 (IMPLICIT_DEF)), hi16), 0)>;
+      (lo16_to_vgpr32 $src), 0)>;
   def : GCNPat<(i16 (cvt_to_bf8 (f16 VGPR_16:$src))),
     (V_CVT_PK_BF8_F16_t16_e64 0,
-      (REG_SEQUENCE VGPR_32, $src, lo16, (f16 (IMPLICIT_DEF)), hi16), 0)>;
+      (lo16_to_vgpr32 $src), 0)>;
 }
 let True16Predicate = UseFakeTrue16Insts in {
   def : GCNPat<(i16 (cvt_to_fp8 f16:$src)),
@@ -1359,6 +1430,8 @@ defm V_LOG_BF16              : VOP1_Real_FULL_t16_and_fake16_gfx1250_gfx13<0x07c
 defm V_EXP_BF16              : VOP1_Real_FULL_t16_and_fake16_gfx1250_gfx13<0x07d>;
 defm V_SIN_BF16              : VOP1_Real_FULL_t16_and_fake16_gfx1250_gfx13<0x07e>;
 defm V_COS_BF16              : VOP1_Real_FULL_t16_and_fake16_gfx1250_gfx13<0x07f>;
+defm V_EXP_F16_F32           : VOP1_Real_FULL_t16_and_fake16_gfx1260<0x04e>;
+defm V_EXP_BF16_F32          : VOP1_Real_FULL_t16_and_fake16_gfx1260<0x04f>;
 
 defm V_CVT_PK_FP8_F16        : VOP1_Real_FULL_t16_and_fake16_gfx13<0x2c>;
 defm V_CVT_PK_BF8_F16        : VOP1_Real_FULL_t16_and_fake16_gfx13<0x2d>;
@@ -1804,7 +1877,7 @@ def : GCNPat<
 
 def : GCNPat<
   (i32 (DivergentUnaryFrag<anyext> i16:$src)),
-  (REG_SEQUENCE VGPR_32, $src, lo16, (i16 (IMPLICIT_DEF)), hi16)
+  (lo16_to_vgpr32 $src)
 >;
 
 def : GCNPat<
@@ -1832,7 +1905,7 @@ def : GCNPat<
 def : GCNPat <
   (i16 (DivergentUnaryFrag<trunc>
     (i32 (srl_oneuse i32:$src, (i32 16))))),
-  (EXTRACT_SUBREG (i32 (COPY_TO_REGCLASS $src, VGPR_32)), hi16)
+  (vgpr32_hi16 $src)
 >;
 
 def : GCNPat <

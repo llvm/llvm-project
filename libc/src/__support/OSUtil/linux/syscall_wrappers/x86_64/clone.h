@@ -29,27 +29,29 @@ namespace detail {
 LIBC_INLINE long clone_impl(int flags, void *child_stack, pid_t *parent_tid,
                             void *tls, pid_t *child_tid) {
   long ret;
-  register pid_t *r10 __asm__("r10") = child_tid;
-  register void *r8 __asm__("r8") = tls;
+  register pid_t *r10 asm("r10") = child_tid;
+  register void *r8 asm("r8") = tls;
 
-  LIBC_INLINE_ASM("syscall\n\t"
-                  "testq %%rax, %%rax\n\t"
-                  "jnz 1f\n\t"
-                  // Child execution:
-                  // Zero frame pointer to terminate call stack unwinding.
-                  "xorl %%ebp, %%ebp\n\t"
-                  "popq %%rax\n\t"
-                  "popq %%rdi\n\t"
-                  "call *%%rax\n\t"
-                  "movl %%eax, %%edi\n\t"
-                  "movl %[sys_exit], %%eax\n\t"
-                  // Does not return.
-                  "syscall\n\t"
-                  // Just in case it does..
-                  "ud2\n\t"
-                  "1:\n\t" : "=a"(ret) : "0"(SYS_clone),
-                  "D"(flags), "S"(child_stack), "d"(parent_tid), "r"(r10),
-                  "r"(r8), [sys_exit] "i"(SYS_exit) : "rcx", "r11", "memory");
+  asm volatile("syscall\n\t"
+               "testq %%rax, %%rax\n\t"
+               "jnz 1f\n\t"
+               // Child execution:
+               // Zero frame pointer to terminate call stack unwinding.
+               "xorl %%ebp, %%ebp\n\t"
+               "popq %%rax\n\t"
+               "popq %%rdi\n\t"
+               "call *%%rax\n\t"
+               "movl %%eax, %%edi\n\t"
+               "movl %[sys_exit], %%eax\n\t"
+               // Does not return.
+               "syscall\n\t"
+               // Just in case it does..
+               "ud2\n\t"
+               "1:\n\t"
+               : "=a"(ret)
+               : "0"(SYS_clone), "D"(flags), "S"(child_stack), "d"(parent_tid),
+                 "r"(r10), "r"(r8), [sys_exit] "i"(SYS_exit)
+               : "rcx", "r11", "memory");
   return ret;
 }
 

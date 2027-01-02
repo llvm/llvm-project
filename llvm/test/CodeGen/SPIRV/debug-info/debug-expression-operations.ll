@@ -4,29 +4,29 @@
 ; One expression using the operations no other test reaches: Deref (0),
 ; Plus (1), Minus (2), PlusUconst (3), StackValue (7) and Fragment (9).
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0{{ *$}}
-; CHECK-DAG: [[C1:%[0-9]+]] = OpConstant [[I32T]] 1{{ *$}}
-; CHECK-DAG: [[C2:%[0-9]+]] = OpConstant [[I32T]] 2{{ *$}}
-; CHECK-DAG: [[C3:%[0-9]+]] = OpConstant [[I32T]] 3{{ *$}}
-; CHECK-DAG: [[C4:%[0-9]+]] = OpConstant [[I32T]] 4{{ *$}}
-; CHECK-DAG: [[C7:%[0-9]+]] = OpConstant [[I32T]] 7{{ *$}}
-; CHECK-DAG: [[C8:%[0-9]+]] = OpConstant [[I32T]] 8{{ *$}}
-; CHECK-DAG: [[C9:%[0-9]+]] = OpConstant [[I32T]] 9{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0{{ *$}}
+; CHECK-DAG: %[[#C1:]] = OpConstant %[[#I32T]] 1{{ *$}}
+; CHECK-DAG: %[[#C2:]] = OpConstant %[[#I32T]] 2{{ *$}}
+; CHECK-DAG: %[[#C3:]] = OpConstant %[[#I32T]] 3{{ *$}}
+; CHECK-DAG: %[[#C4:]] = OpConstant %[[#I32T]] 4{{ *$}}
+; CHECK-DAG: %[[#C7:]] = OpConstant %[[#I32T]] 7{{ *$}}
+; CHECK-DAG: %[[#C8:]] = OpConstant %[[#I32T]] 8{{ *$}}
+; CHECK-DAG: %[[#C9:]] = OpConstant %[[#I32T]] 9{{ *$}}
 
-; CHECK-DAG: [[DEREF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C0]]{{ *$}}
-; CHECK-DAG: [[PLUSU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C3]] [[C4]]{{ *$}}
-; CHECK-DAG: [[CONSTU8:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C8]] [[C8]]{{ *$}}
-; CHECK-DAG: [[MINUS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C2]]{{ *$}}
-; CHECK-DAG: [[CONSTU2:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C8]] [[C2]]{{ *$}}
-; CHECK-DAG: [[PLUS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C1]]{{ *$}}
-; CHECK-DAG: [[STACK:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C7]]{{ *$}}
-; CHECK-DAG: [[FRAG:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C9]] [[C0]] [[C8]]{{ *$}}
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression [[DEREF]] [[PLUSU]] [[CONSTU8]] [[MINUS]] [[CONSTU2]] [[PLUS]] [[STACK]] [[FRAG]]{{ *$}}
+; CHECK-DAG: %[[#DEREF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C0]]{{ *$}}
+; CHECK-DAG: %[[#PLUSU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C3]] %[[#C4]]{{ *$}}
+; CHECK-DAG: %[[#CONSTU8:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C8]] %[[#C8]]{{ *$}}
+; CHECK-DAG: %[[#MINUS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C2]]{{ *$}}
+; CHECK-DAG: %[[#CONSTU2:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C8]] %[[#C2]]{{ *$}}
+; CHECK-DAG: %[[#PLUS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C1]]{{ *$}}
+; CHECK-DAG: %[[#STACK:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C7]]{{ *$}}
+; CHECK-DAG: %[[#FRAG:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C9]] %[[#C0]] %[[#C8]]{{ *$}}
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression %[[#DEREF]] %[[#PLUSU]] %[[#CONSTU8]] %[[#MINUS]] %[[#CONSTU2]] %[[#PLUS]] %[[#STACK]] %[[#FRAG]]{{ *$}}
 
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare {{%[0-9]+}} {{%[0-9]+}} [[EXPR]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#]] %[[#]] %[[#EXPR]]
 
 target triple = "spirv64-unknown-unknown"
 

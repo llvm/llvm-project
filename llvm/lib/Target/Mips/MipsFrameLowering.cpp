@@ -12,6 +12,7 @@
 
 #include "MipsFrameLowering.h"
 #include "MipsInstrInfo.h"
+#include "MipsMachineFunction.h"
 #include "MipsTargetMachine.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -19,16 +20,15 @@
 
 using namespace llvm;
 
-
 //===----------------------------------------------------------------------===//
 //
 // Stack Frame Processing methods
 // +----------------------------+
 //
-// The stack is allocated decrementing the stack pointer on
+// The stack is allocated by decrementing the stack pointer on
 // the first instruction of a function prologue. Once decremented,
-// all stack references are done thought a positive offset
-// from the stack/frame pointer, so the stack is considering
+// all stack references are done through a positive offset
+// from the stack/frame pointer, so the stack is considered
 // to grow up! Otherwise terrible hacks would have to be made
 // to get this stack ABI compliant :)
 //
@@ -48,27 +48,27 @@ using namespace llvm;
 //
 // Offset - offset from sp after stack allocation on function prologue
 //
-// The sp is the stack pointer subtracted/added from the stack size
-// at the Prologue/Epilogue
+// The stack size is subtracted from/added to the sp in the prologue/epilogue.
 //
 // References to the previous stack (to obtain arguments) are done
-// with offsets that exceeds the stack size: (stacksize+(4*(num_arg-1))
+// with offsets that exceed the stack size: (stacksize+(4*(num_arg-1)))
 //
 // Examples:
 // - reference to the actual stack frame
-//   for any local area var there is smt like : FI >= 0, StackOffset: 4
+//   for any local area var there is something like: FI >= 0, StackOffset: 4
 //     sw REGX, 4(SP)
 //
 // - reference to previous stack frame
-//   suppose there's a load to the 5th arguments : FI < 0, StackOffset: 16.
+//   suppose there's a load to the 5th argument: FI < 0, StackOffset: 16.
 //   The emitted instruction will be something like:
 //     lw REGX, 16+StackSize(SP)
 //
 // Since the total stack size is unknown on LowerFormalArguments, all
 // stack references (ObjectOffset) created to reference the function
-// arguments, are negative numbers. This way, on eliminateFrameIndex it's
-// possible to detect those references and the offsets are adjusted to
-// their real location.
+// arguments, are positive numbers relative to the stack pointer at the
+// calling point. Later, during eliminateFrameIndex, the stack size is
+// added to the offsets, making them the final locations relative to the
+// stack pointer after stack allocation.
 //
 //===----------------------------------------------------------------------===//
 
@@ -82,20 +82,44 @@ const MipsFrameLowering *MipsFrameLowering::create(const MipsSubtarget &ST) {
 // hasFPImpl - Return true if the specified function should have a dedicated
 // frame pointer register.  This is true if the function has variable sized
 // allocas, if it needs dynamic stack realignment, if frame pointer elimination
-// is disabled, or if the frame address is taken.
+// is disabled, if the frame address is taken, or if the call frame is not
+// reserved.
 bool MipsFrameLowering::hasFPImpl(const MachineFunction &MF) const {
   const MachineFrameInfo &MFI = MF.getFrameInfo();
   const TargetRegisterInfo *TRI = STI.getRegisterInfo();
 
+  // Without a reserved call frame, SP moves around every call, so address
+  // frame objects from FP instead.
   return MF.disableFramePointerElim() || MFI.hasVarSizedObjects() ||
-         MFI.isFrameAddressTaken() || TRI->hasStackRealignment(MF);
+         MFI.isFrameAddressTaken() || TRI->hasStackRealignment(MF) ||
+         (MFI.isMaxCallFrameSizeComputed() && !hasReservedCallFrame(MF));
 }
 
 bool MipsFrameLowering::hasBP(const MachineFunction &MF) const {
-  const MachineFrameInfo &MFI = MF.getFrameInfo();
   const TargetRegisterInfo *TRI = STI.getRegisterInfo();
 
-  return MFI.hasVarSizedObjects() && TRI->hasStackRealignment(MF);
+  return TRI->hasStackRealignment(MF) && !hasReservedCallFrame(MF);
+}
+
+// Return true if the prologue of \p MF must be emitted in the entry block.
+// The prologues of interrupt service routines and of functions that call
+// llvm.eh.return save registers that are live on function entry but that are
+// not callee-saved registers, and ISR prologues additionally mask interrupts.
+// ShrinkWrap does not know about either.
+static bool requiresPrologueInEntryBlock(const MachineFunction &MF) {
+  const MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
+  return MF.callsEHReturn() || MipsFI->isISR();
+}
+
+bool MipsFrameLowering::enableShrinkWrapping(const MachineFunction &MF) const {
+  return !requiresPrologueInEntryBlock(MF);
+}
+
+bool MipsFrameLowering::canUseAsPrologue(const MachineBasicBlock &MBB) const {
+  // Also restrict the save point when shrink-wrapping has been forced with
+  // -enable-shrink-wrap=true, which bypasses enableShrinkWrapping().
+  const MachineFunction &MF = *MBB.getParent();
+  return !requiresPrologueInEntryBlock(MF) || &MBB == &MF.front();
 }
 
 // Estimate the size of the stack, including the incoming arguments. We need to
@@ -109,7 +133,7 @@ uint64_t MipsFrameLowering::estimateStackSize(const MachineFunction &MF) const {
 
   int64_t Size = 0;
 
-  // Iterate over fixed sized objects which are incoming arguments.
+  // Iterate over fixed objects which are incoming arguments.
   for (int I = MFI.getObjectIndexBegin(); I != 0; ++I)
     if (MFI.getObjectOffset(I) > 0)
       Size += MFI.getObjectSize(I);

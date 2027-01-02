@@ -70,7 +70,7 @@ public:
   /// Constructs an empty StmtSequence.
   StmtSequence();
 
-  typedef const Stmt *const *iterator;
+  using iterator = const Stmt *const *;
 
   /// Returns an iterator pointing to the first statement in this sequence.
   iterator begin() const;
@@ -167,7 +167,7 @@ class CloneDetector {
 
 public:
   /// A collection of StmtSequences that share an arbitrary property.
-  typedef llvm::SmallVector<StmtSequence, 8> CloneGroup;
+  using CloneGroup = llvm::SmallVector<StmtSequence, 8>;
 
   /// Generates and stores search data for all statements in the body of
   /// the given Decl.

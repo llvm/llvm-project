@@ -18,9 +18,8 @@ namespace lldb_private {
 // CommandObjectMultiword
 
 class CommandObjectMultiword : public CommandObject {
-  // These two want to iterate over the subcommand dictionary.
+  // CommandInterpreter wants to iterate over the subcommand dictionary.
   friend class CommandInterpreter;
-  friend class CommandObjectSyntax;
 
 public:
   CommandObjectMultiword(CommandInterpreter &interpreter, const char *name,
@@ -134,9 +133,7 @@ public:
   void Execute(const char *args_string, CommandReturnObject &result) override;
 
 protected:
-  // These two want to iterate over the subcommand dictionary.
   friend class CommandInterpreter;
-  friend class CommandObjectSyntax;
 };
 
 } // namespace lldb_private

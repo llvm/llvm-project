@@ -6,7 +6,7 @@
 ; in DebugTypeRegs. The whole DebugGlobalVariable is skipped rather than
 ; referencing a missing type id. The skip is durable as more types are supported.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
 ; CHECK-DAG: OpExtInst {{.*}} DebugCompilationUnit
 ; CHECK-NOT: DebugGlobalVariable
 

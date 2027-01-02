@@ -35,9 +35,9 @@ class LTO;
 } // namespace llvm
 
 namespace lld::wasm {
-
 class BitcodeFile;
 class InputFile;
+class Symbol;
 
 class BitcodeCompiler {
 public:
@@ -56,6 +56,7 @@ private:
   SmallVector<std::string, 0> filenames;
   std::unique_ptr<llvm::raw_fd_ostream> indexFile;
   llvm::DenseSet<StringRef> thinIndices;
+  SmallVector<Symbol *, 0> toUndefine;
 };
 } // namespace lld::wasm
 

@@ -301,12 +301,20 @@ addr_t Address::GetFileAddress() const {
 }
 
 addr_t Address::GetLoadAddress(Target *target) const {
+  const ProcessAddress process_addr = GetProcessAddress(target);
+  if (!process_addr.IsInDefaultAddressSpace())
+    return LLDB_INVALID_ADDRESS;
+  return process_addr.GetValue();
+}
+
+ProcessAddress Address::GetProcessAddress(Target *target) const {
   SectionSP section_sp(GetSection());
   if (section_sp) {
     if (target) {
-      addr_t sect_load_addr = section_sp->GetLoadBaseAddress(target);
+      ProcessAddress sect_load_addr =
+          section_sp->GetLoadBaseProcessAddress(target);
 
-      if (sect_load_addr != LLDB_INVALID_ADDRESS) {
+      if (sect_load_addr.GetValue() != LLDB_INVALID_ADDRESS) {
         // We have a valid file range, so we can return the file based address
         // by adding the file base address to our offset
         return sect_load_addr + m_offset;
@@ -359,17 +367,26 @@ bool Address::SetCallableLoadAddress(lldb::addr_t load_addr, Target *target) {
 
 addr_t Address::GetOpcodeLoadAddress(Target *target,
                                      AddressClass addr_class) const {
-  addr_t code_addr = GetLoadAddress(target);
-  if (code_addr != LLDB_INVALID_ADDRESS) {
-    if (addr_class == AddressClass::eInvalid)
-      addr_class = GetAddressClass();
-    code_addr = target->GetOpcodeLoadAddress(code_addr, addr_class);
-  }
-  return code_addr;
+  const ProcessAddress code_addr = GetOpcodeProcessAddress(target, addr_class);
+  if (!code_addr.IsInDefaultAddressSpace())
+    return LLDB_INVALID_ADDRESS;
+  return code_addr.GetValue();
 }
 
-bool Address::SetOpcodeLoadAddress(lldb::addr_t load_addr, Target *target,
-                                   AddressClass addr_class,
+ProcessAddress Address::GetOpcodeProcessAddress(Target *target,
+                                                AddressClass addr_class) const {
+  const ProcessAddress code_addr = GetProcessAddress(target);
+  if (code_addr.GetValue() == LLDB_INVALID_ADDRESS)
+    return code_addr;
+  if (addr_class == AddressClass::eInvalid)
+    addr_class = GetAddressClass();
+  return ProcessAddress(
+      target->GetOpcodeLoadAddress(code_addr.GetValue(), addr_class),
+      code_addr.GetAddressSpace());
+}
+
+bool Address::SetOpcodeLoadAddress(const ProcessAddress &load_addr,
+                                   Target *target, AddressClass addr_class,
                                    bool allow_section_end) {
   if (SetLoadAddress(load_addr, target, allow_section_end)) {
     if (target) {
@@ -729,11 +746,11 @@ bool Address::Dump(Stream *s, ExecutionContextScope *exe_scope, DumpStyle style,
               ABI::FindPlugin(ProcessSP(), module_sp->GetArchitecture());
           for (const VariableSP &var_sp : variable_list) {
             s->Indent();
-            s->Printf("   Variable: id = {0x%8.8" PRIx64 "}, name = \"%s\"",
-                      var_sp->GetID(), var_sp->GetName().GetCString());
+            s->Format("   Variable: id = {{{0:x+8}}, name = \"{1}\"",
+                      var_sp->GetID(), var_sp->GetName());
             Type *type = var_sp->GetType();
             if (type)
-              s->Printf(", type = \"%s\"", type->GetName().GetCString());
+              s->Printf(", type = \"%s\"", type->GetName().c_str());
             else
               s->PutCString(", type = <unknown>");
             s->PutCString(", valid ranges = ");
@@ -930,8 +947,10 @@ int Address::CompareFileAddress(const Address &a, const Address &b) {
 int Address::CompareLoadAddress(const Address &a, const Address &b,
                                 Target *target) {
   assert(target != nullptr);
-  addr_t a_load_addr = a.GetLoadAddress(target);
-  addr_t b_load_addr = b.GetLoadAddress(target);
+  const std::pair<lldb::addr_space_t, lldb::addr_t> a_load_addr =
+      a.GetProcessAddress(target).GetSpaceAndValue();
+  const std::pair<lldb::addr_space_t, lldb::addr_t> b_load_addr =
+      b.GetProcessAddress(target).GetSpaceAndValue();
   if (a_load_addr < b_load_addr)
     return -1;
   if (a_load_addr > b_load_addr)
@@ -1026,13 +1045,13 @@ AddressClass Address::GetAddressClass() const {
   return AddressClass::eUnknown;
 }
 
-bool Address::SetLoadAddress(lldb::addr_t load_addr, Target *target,
+bool Address::SetLoadAddress(const ProcessAddress &load_addr, Target *target,
                              bool allow_section_end) {
   if (target && target->ResolveLoadAddress(load_addr, *this,
                                            SectionLoadHistory::eStopIDNow,
                                            allow_section_end))
     return true;
   m_section_wp.reset();
-  m_offset = load_addr;
+  m_offset = load_addr.GetValue();
   return false;
 }

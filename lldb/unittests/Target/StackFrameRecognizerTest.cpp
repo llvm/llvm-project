@@ -70,7 +70,7 @@ TEST_F(StackFrameRecognizerTest, NullModuleRegex) {
   bool any_printed = false;
   manager.ForEach([&any_printed](uint32_t recognizer_id, bool enabled,
                                  std::string name, std::string function,
-                                 llvm::ArrayRef<ConstString> symbols,
+                                 llvm::ArrayRef<std::string> symbols,
                                  Mangled::NamePreference symbol_mangling,
                                  bool regexp) { any_printed = true; });
 

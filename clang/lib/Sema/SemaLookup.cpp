@@ -15,6 +15,7 @@
 #include "clang/AST/CXXInheritance.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/DeclFriend.h"
 #include "clang/AST/DeclLookups.h"
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/DeclTemplate.h"
@@ -1907,6 +1908,10 @@ bool LookupResult::isAcceptableSlow(Sema &SemaRef, NamedDecl *D,
         }
         DC = DC->getLexicalParent();
       } while (!IsEffectivelyFileContext(DC));
+    } else if (auto *FD = dyn_cast<FunctionDecl>(DC);
+               FD && !FD->getDefinition()) {
+      // This is possible as the definition are removed in reduced BMI.
+      AcceptableWithinParent = isAcceptable(SemaRef, FD, Kind);
     } else {
       AcceptableWithinParent =
           SemaRef.hasAcceptableDefinition(cast<NamedDecl>(DC), Kind);
@@ -2445,18 +2450,20 @@ bool Sema::LookupQualifiedName(LookupResult &R, DeclContext *LookupCtx,
     llvm_unreachable("Declaration context must already be complete!");
 #endif
 
+  // Inform the external source that we're looking for a qualified name.
   struct QualifiedLookupInScope {
-    bool oldVal;
-    DeclContext *Context;
-    // Set flag in DeclContext informing debugger that we're looking for qualified name
-    QualifiedLookupInScope(DeclContext *ctx)
-        : oldVal(ctx->shouldUseQualifiedLookup()), Context(ctx) {
-      ctx->setUseQualifiedLookup();
+    ExternalSemaSource *Source;
+    const DeclContext *Context;
+    QualifiedLookupInScope(ExternalSemaSource *Source, const DeclContext *Ctx)
+        : Source(Source), Context(Ctx) {
+      if (Source)
+        Source->StartedQualifiedLookup(Context);
     }
     ~QualifiedLookupInScope() {
-      Context->setUseQualifiedLookup(oldVal);
+      if (Source)
+        Source->FinishedQualifiedLookup(Context);
     }
-  } QL(LookupCtx);
+  } QL(ExternalSource.get(), LookupCtx);
 
   CXXRecordDecl *LookupRec = dyn_cast<CXXRecordDecl>(LookupCtx);
   // FIXME: Per [temp.dep.general]p2, an unqualified name is also dependent
@@ -2904,6 +2911,20 @@ namespace {
       return ClassesTransitive.insert(RD);
     }
 
+    // Save that `RD` is being processed, so that we don't attempt to re-visit
+    // this multiple times. Returns 'false' if we've already visited this, and
+    // shouldn't do so again.
+    bool addClassVisited(CXXRecordDecl *RD) {
+      return ClassesVisited.insert(RD).second;
+    }
+
+    // Save that `FnType` is being processed, so that we don't attempt to
+    // re-visit this multiple times. Returns 'false' if we've already visited
+    // this, and shouldn't do so again.
+    bool addFunctionTypeVisited(const Type *FnType) {
+      return FunctionTypesVisited.insert(FnType).second;
+    }
+
     Sema &S;
     Sema::AssociatedNamespaceSet &Namespaces;
     Sema::AssociatedClassSet &Classes;
@@ -2911,6 +2932,8 @@ namespace {
 
   private:
     Sema::AssociatedClassSet ClassesTransitive;
+    llvm::SmallPtrSet<CXXRecordDecl *, 16> ClassesVisited;
+    llvm::SmallPtrSet<const Type *, 16> FunctionTypesVisited;
   };
 } // end anonymous namespace
 
@@ -3052,6 +3075,10 @@ addAssociatedClassesAndNamespaces(AssociatedLookup &Result,
 
   // Just silently ignore anything whose name is __va_list_tag.
   if (Class->getDeclName() == Result.S.VAListTagName)
+    return;
+
+  // Don't revisit a type if we've already seen it.
+  if (!Result.addClassVisited(Class))
     return;
 
   // C++ [basic.lookup.argdep]p2:
@@ -3220,6 +3247,9 @@ addAssociatedClassesAndNamespaces(AssociatedLookup &Result, QualType Ty) {
     //        classes are those associated with the function parameter
     //        types and those associated with the return type.
     case Type::FunctionProto: {
+      // Don't revisit a type if we've already seen it.
+      if (!Result.addFunctionTypeVisited(T))
+        break;
       const FunctionProtoType *Proto = cast<FunctionProtoType>(T);
       for (const auto &Arg : Proto->param_types())
         Queue.push_back(Arg.getTypePtr());
@@ -3265,6 +3295,7 @@ addAssociatedClassesAndNamespaces(AssociatedLookup &Result, QualType Ty) {
     case Type::Vector:
     case Type::ExtVector:
     case Type::ConstantMatrix:
+    case Type::CooperativeMatrix:
     case Type::Complex:
     case Type::BitInt:
       break;
@@ -3871,6 +3902,25 @@ void ADLResult::insert(NamedDecl *New) {
   Old = New;
 }
 
+/// Call \p F for each friend named \p Name of \p Class that an AST file may
+/// have left out of its namespace's lookup table; see
+/// isHiddenFriendOfImplicitInstantiation. (Whether the friend was defined in
+/// the class isn't checked: the definition may not have been loaded yet.)
+template <typename Fn>
+static void forEachImportedHiddenFriend(CXXRecordDecl *Class,
+                                        DeclarationName Name, Fn F) {
+  CXXRecordDecl *Def = Class->getDefinition();
+  if (!Def || !Def->isFromASTFile() ||
+      Def->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+    return;
+  for (FriendDecl *FD : Def->friends()) {
+    NamedDecl *ND = FD->getFriendDecl();
+    if (ND && ND->getDeclName() == Name && ND->isFromASTFile() &&
+        isHiddenFriendOfImplicitInstantiation(ND))
+      F(ND);
+  }
+}
+
 void Sema::ArgumentDependentLookup(DeclarationName Name, SourceLocation Loc,
                                    ArrayRef<Expr *> Args, ADLResult &Result) {
   // Find all of the associated namespaces and classes based on the
@@ -4001,6 +4051,53 @@ void Sema::ArgumentDependentLookup(DeclarationName Name, SourceLocation Loc,
         Result.insert(Underlying);
     }
   }
+
+  // AST files leave hidden friends of class template instantiations out of
+  // their namespace's lookup table, so look for them in the associated classes
+  // instead. This may find friends that were already found above, but
+  // ADLResult keeps one declaration per entity. Without an external source,
+  // nothing can have been imported.
+  if (!Context.getExternalSource())
+    return;
+  for (CXXRecordDecl *Class : AssociatedClasses)
+    forEachImportedHiddenFriend(Class, Name, [&](NamedDecl *ND) {
+      // [basic.lookup.argdep]p4: friends of an associated class are visible
+      // if the class's definition is reachable.
+      if (isReachable(ND))
+        Result.insert(ND);
+    });
+}
+
+void Sema::LookupImportedHiddenFriendRedeclarations(FunctionDecl *NewFD,
+                                                    LookupResult &Previous) {
+  if (!Context.getExternalSource() || !getLangOpts().CPlusPlus)
+    return;
+  const DeclContext *DC = NewFD->getDeclContext()->getRedeclContext();
+  if (!DC->isFileContext())
+    return;
+  bool Added = false;
+  for (const ParmVarDecl *P : NewFD->parameters()) {
+    QualType T = P->getType().getNonReferenceType();
+    while (const auto *PT = T->getAs<PointerType>())
+      T = PT->getPointeeType();
+    auto *Class = T->getAsCXXRecordDecl();
+    if (!Class)
+      continue;
+    forEachImportedHiddenFriend(
+        Class, NewFD->getDeclName(), [&](NamedDecl *ND) {
+          if (!ND->getDeclContext()->getRedeclContext()->Equals(DC))
+            return;
+          const Decl *Canon = ND->getCanonicalDecl();
+          if (llvm::any_of(Previous, [&](NamedDecl *Prev) {
+                return Prev->getCanonicalDecl() == Canon;
+              }))
+            return;
+          Previous.addDecl(ND);
+          Added = true;
+        });
+  }
+  if (Added)
+    Previous.resolveKind();
 }
 
 //----------------------------------------------------------------------------
@@ -4061,8 +4158,6 @@ public:
 /// RAII object that records when we've entered a shadow context.
 class ShadowContextRAII {
   VisibleDeclsRecord &Visible;
-
-  typedef VisibleDeclsRecord::ShadowMap ShadowMap;
 
 public:
   ShadowContextRAII(VisibleDeclsRecord &Visible) : Visible(Visible) {
@@ -4825,7 +4920,7 @@ void TypoCorrectionConsumer::addNamespaces(
   // Do not transform this into an iterator-based loop. The loop body can
   // trigger the creation of further types (through lazy deserialization) and
   // invalid iterators into this list.
-  auto &Types = SemaRef.getASTContext().getTypes();
+  auto &Types = SemaRef.getASTContext().getRecordTypes();
   for (unsigned I = 0; I != Types.size(); ++I) {
     const auto *TI = Types[I];
     if (CXXRecordDecl *CD = TI->getAsCXXRecordDecl()) {
@@ -5420,6 +5515,9 @@ std::unique_ptr<TypoCorrectionConsumer> Sema::makeTypoCorrectionConsumer(
     // FIXME: Re-add the ability to skip very unlikely potential corrections.
     for (const auto &I : Context.Idents)
       Consumer->FoundName(I.getKey());
+    // Builtins only get added to the identifier table once used.
+    Context.BuiltinInfo.forEachBuiltinName(
+        getLangOpts(), [&](StringRef Name) { Consumer->FoundName(Name); });
 
     // Walk through identifiers in external identifier sources.
     // FIXME: Re-add the ability to skip very unlikely potential corrections.

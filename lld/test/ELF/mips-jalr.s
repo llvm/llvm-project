@@ -1,9 +1,12 @@
 # REQUIRES: mips
 
-## Check handling of the R_MIPS_JALR relocation.
+## Check handling of the R_MIPS_JALR relocation. R_MICROMIPS_JALR is ignored.
 
 # RUN: llvm-mc -filetype=obj -triple=mipsel-unknown-linux %s -o %t.o
 # RUN: llvm-readelf -r %t.o | FileCheck -check-prefix=REL %s
+
+# RUN: ld.lld -r %t.o -o %t.ro
+# RUN: llvm-readelf -r %t.ro | FileCheck -check-prefix=REL %s
 
 # RUN: ld.lld %t.o -shared -o %t.so
 # RUN: llvm-objdump -d --no-show-raw-insn %t.so | FileCheck --check-prefix=SO %s
@@ -14,6 +17,7 @@
 # REL: R_MIPS_JALR   {{.*}} bar
 # REL: R_MIPS_JALR   {{.*}} foo
 # REL: R_MIPS_JALR   {{.*}} far
+# REL: R_MICROMIPS_JALR {{.*}} .text
 
 # SO: jalr  $25
 # SO: bal   {{.*}} <foo>
@@ -54,3 +58,6 @@ l2:
 l3:
   jr $25
   .reloc l3, R_MIPS_JALR, far
+l4:
+  nop
+  .reloc l4, R_MICROMIPS_JALR, .text

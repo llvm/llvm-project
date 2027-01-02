@@ -473,6 +473,13 @@ include the specified CPU. This option only works in the subprocess execution
 mode.
 :::
 
+:::{option} --warm-caches
+If set, {program}`llvm-exegesis` will emit target-specific code immediately
+after each memory mapping is created to warm the caches for that mapped region
+before executing the snippet. This option only works in the subprocess
+execution mode.
+:::
+
 ## EXIT STATUS
 
 {program}`llvm-exegesis` returns 0 on success. Otherwise, an error message is

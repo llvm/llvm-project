@@ -36,6 +36,11 @@ function(libc_set_definition output_var)
 endfunction()
 
 function(_get_compile_options_from_flags output_var)
+  if(NOT ARGN)
+    set(${output_var} "" PARENT_SCOPE)
+    return()
+  endif()
+
   set(compile_options "")
 
   if(LIBC_CPU_FEATURES MATCHES "FMA")
@@ -48,12 +53,11 @@ function(_get_compile_options_from_flags output_var)
   if(LLVM_LIBC_COMPILER_IS_GCC_COMPATIBLE)
     if(ADD_FMA_FLAG)
       if(LIBC_TARGET_ARCHITECTURE_IS_X86_64)
-        list(APPEND compile_options "-mavx2")
+        if("AVX2" IN_LIST LIBC_CPU_FEATURES)
+          list(APPEND compile_options "-mavx2")
+        endif()
         list(APPEND compile_options "-mfma")
       endif()
-    endif()
-    if(LIBC_COMPILER_HAS_BUILTIN_ISNAN)
-      list(APPEND compile_options "-D__LIBC_USE_BUILTIN_ISNAN")
     endif()
     if(ADD_ROUND_OPT_FLAG)
       if(LIBC_TARGET_ARCHITECTURE_IS_X86_64)
@@ -75,14 +79,8 @@ function(_get_compile_options_from_flags output_var)
     endif()
     if(ADD_MISC_MATH_BASIC_OPS_OPT_FLAG)
       list(APPEND compile_options "-D__LIBC_MISC_MATH_BASIC_OPS_OPT")
-      if(LIBC_COMPILER_HAS_BUILTIN_FMAX_FMIN)
-        list(APPEND compile_options "-D__LIBC_USE_BUILTIN_FMAX_FMIN")
-      endif()
-      if(LIBC_COMPILER_HAS_BUILTIN_FMAXF16_FMINF16)
-        list(APPEND compile_options "-D__LIBC_USE_BUILTIN_FMAXF16_FMINF16")
-      endif()
       if("FullFP16" IN_LIST LIBC_CPU_FEATURES AND
-        CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+          CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         list(APPEND compile_options
           "SHELL:-Xclang -target-feature -Xclang +fullfp16")
       endif()
@@ -121,6 +119,7 @@ function(_get_compile_options_from_config output_var)
 
   libc_add_definition(config_options "LIBC_COPT_STRING_LENGTH_IMPL=${LIBC_CONF_STRING_LENGTH_IMPL}")
   libc_add_definition(config_options "LIBC_COPT_FIND_FIRST_CHARACTER_IMPL=${LIBC_CONF_FIND_FIRST_CHARACTER_IMPL}")
+  libc_add_definition(config_options "LIBC_COPT_STRCMP_IMPL=${LIBC_CONF_STRCMP_IMPL}")
 
   if(LIBC_CONF_MEMSET_X86_USE_SOFTWARE_PREFETCHING)
     libc_add_definition(config_options "LIBC_COPT_MEMSET_X86_USE_SOFTWARE_PREFETCHING")
@@ -149,7 +148,7 @@ function(_get_compile_options_from_config output_var)
     endif()
   endif()
 
-  if(LIBC_CONF_ERRNO_MODE)
+  if(LIBC_CONF_ERRNO_MODE AND NOT "${LIBC_CONF_ERRNO_MODE}" STREQUAL "LIBC_ERRNO_MODE_DEFAULT")
     libc_add_definition(config_options "LIBC_ERRNO_MODE=${LIBC_CONF_ERRNO_MODE}")
   endif()
 
@@ -169,12 +168,22 @@ function(_get_compile_options_from_config output_var)
     libc_add_definition(config_options "LIBC_CONF_WCTYPE_MODE=${LIBC_CONF_WCTYPE_MODE}")
   endif()
 
+  libc_add_definition(config_options "LIBC_CONF_DEFAULT_LOCALE=\"${LIBC_CONF_DEFAULT_LOCALE}\"")
+
+  if(LIBC_CONF_ENABLE_RUNTIME_LOCALE)
+    libc_add_definition(config_options "LIBC_CONF_ENABLE_RUNTIME_LOCALE")
+  endif()
+
   if(LIBC_CONF_RAW_MUTEX_DEFAULT_SPIN_COUNT)
     libc_add_definition(config_options "LIBC_COPT_RAW_MUTEX_DEFAULT_SPIN_COUNT=${LIBC_CONF_RAW_MUTEX_DEFAULT_SPIN_COUNT}")
   endif()
 
   if(LIBC_CONF_MATH_USE_SYSTEM_FENV)
     libc_add_definition(config_options "LIBC_MATH_USE_SYSTEM_FENV")
+  endif()
+
+  if(LIBC_CONF_MATH_UNDERFLOW_BOUNDARY AND NOT "${LIBC_CONF_MATH_UNDERFLOW_BOUNDARY}" STREQUAL "LIBC_MATH_UNDERFLOW_BOUNDARY_DEFAULT")
+    libc_add_definition(config_options "LIBC_MATH_UNDERFLOW_BOUNDARY=${LIBC_CONF_MATH_UNDERFLOW_BOUNDARY}")
   endif()
 
   if(LIBC_CONF_CTYPE_SMALLER_ASCII)
@@ -205,8 +214,13 @@ function(_get_compile_options_from_config output_var)
     list(APPEND config_options "-DLIBC_COPT_SCANF_PROVIDE_ISOC99_ALIASES")
   endif()
 
+  if(LIBC_COPT_PROVIDE_GNU_ALIASES)
+    libc_add_definition(config_options "LIBC_COPT_PROVIDE_GNU_ALIASES")
+  endif()
+
   set(${output_var} ${config_options} PARENT_SCOPE)
 endfunction()
+_get_compile_options_from_config(LIBC_COMPILE_OPTIONS_FROM_CONFIG)
 
 function(_get_compile_options_from_arch output_var)
   # Set options that are not found in src/__support/macros/properties/architectures.h
@@ -226,19 +240,32 @@ function(_get_compile_options_from_arch output_var)
 
   set(${output_var} ${config_options} PARENT_SCOPE)
 endfunction()
+_get_compile_options_from_arch(LIBC_COMPILE_OPTIONS_FROM_ARCH)
 
-function(_get_common_compile_options output_var flags)
-  _get_compile_options_from_flags(compile_flags ${flags})
-  _get_compile_options_from_config(config_flags)
-  _get_compile_options_from_arch(arch_flags)
+function(_get_common_compile_options_impl output_var)
+  set(compile_options ${LIBC_COMPILE_OPTIONS_FROM_CONFIG} ${LIBC_COMPILE_OPTIONS_FROM_ARCH})
 
-  set(compile_options ${LIBC_COMPILE_OPTIONS_DEFAULT} ${compile_flags} ${config_flags} ${arch_flags})
+  if(LIBC_ENABLE_CLANG_MODULES)
+    list(APPEND compile_options
+      -fmodules
+      -fno-implicit-module-maps
+      -fmodule-map-file=${LIBC_SOURCE_DIR}/libc_support.modulemap
+      -fmodules-cache-path=${LIBC_BUILD_DIR}/module-cache
+      -Werror=config-macros)
+  endif()
 
   if(LLVM_LIBC_COMPILER_IS_GCC_COMPATIBLE)
     if(LLVM_LIBC_FULL_BUILD)
       # Only add -ffreestanding flag in non-GPU full build mode.
       if(NOT LIBC_TARGET_OS_IS_GPU)
         list(APPEND compile_options "-ffreestanding")
+        # GCC's <xmmintrin.h> unconditionally includes <mm_malloc.h> even with
+        # -ffreestanding, which in turn includes <stdlib.h>. Suppress it by
+        # defining its header guard.
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
+            (LIBC_TARGET_ARCHITECTURE_IS_X86_64 OR LIBC_TARGET_ARCHITECTURE_IS_X86))
+          list(APPEND compile_options "-D_MM_MALLOC_H_INCLUDED")
+        endif()
       endif()
       list(APPEND compile_options "-DLIBC_FULL_BUILD")
       # Manually disable standard include paths to prevent system headers from
@@ -252,7 +279,7 @@ function(_get_common_compile_options output_var flags)
       endif()
       # TODO: We should set this unconditionally on Linux.
       if(LIBC_TARGET_OS_IS_LINUX AND
-        (LIBC_CC_SUPPORTS_NOSTDLIBINC OR COMPILER_RESOURCE_DIR))
+          (LIBC_CC_SUPPORTS_NOSTDLIBINC OR COMPILER_RESOURCE_DIR))
         # We use -idirafter to avoid preempting libc's own headers in case the
         # directory (e.g. /usr/include) contains other headers.
         foreach(path IN LISTS LIBC_KERNEL_HEADERS)
@@ -307,6 +334,12 @@ function(_get_common_compile_options output_var flags)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
       # Silence this warning because _Complex is a part of C99.
       list(APPEND compile_options "-fext-numeric-literals")
+      if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "11.0.0")
+        # AllocChecker's operator new overloads inline malloc/aligned_alloc
+        # while C++ forbids marking replaceable operator delete inline, causing
+        # GCC to report false-positive -Wmismatched-new-delete diagnostics.
+        list(APPEND compile_options "-Wno-mismatched-new-delete")
+      endif()
     else()
       list(APPEND compile_options "-Wno-c99-extensions")
       list(APPEND compile_options "-Wno-gnu-imaginary-constant")
@@ -356,4 +389,10 @@ function(_get_common_compile_options output_var flags)
     endif()
   endif()
   set(${output_var} ${compile_options} PARENT_SCOPE)
+endfunction()
+_get_common_compile_options_impl(LIBC_COMMON_COMPILE_OPTIONS)
+
+function(_get_common_compile_options output_var flags)
+  _get_compile_options_from_flags(compile_flags ${flags})
+  set(${output_var} ${LIBC_COMPILE_OPTIONS_DEFAULT} ${compile_flags} ${LIBC_COMMON_COMPILE_OPTIONS} PARENT_SCOPE)
 endfunction()

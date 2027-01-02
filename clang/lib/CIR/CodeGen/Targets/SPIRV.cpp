@@ -40,6 +40,18 @@ public:
         cir::LangAddressSpace::OffloadPrivate);
   }
 
+  mlir::ptr::MemorySpaceAttrInterface
+  getGlobalCIRAddressSpace(LangAS as) const override {
+    // The cir::LangAddressSpace fold loses the SPIRDefIsGenMap split between
+    // cuda_constant and opencl_constant, so use the target map like classic.
+    if (as == LangAS::cuda_device || as == LangAS::cuda_constant ||
+        as == LangAS::cuda_shared)
+      return cir::TargetAddressSpaceAttr::get(
+          &getABIInfo().cgt.getMLIRContext(),
+          getABIInfo().cgt.getASTContext().getTargetAddressSpace(as));
+    return TargetCIRGenInfo::getGlobalCIRAddressSpace(as);
+  }
+
   void setTargetAttributes(const clang::Decl *decl, mlir::Operation *global,
                            CIRGenModule &cgm) const override {
     auto func = mlir::dyn_cast<cir::FuncOp>(global);
@@ -57,17 +69,7 @@ public:
     if (!fd->hasAttr<CUDAGlobalAttr>())
       return;
 
-    unsigned n = cgm.getLangOpts().GPUMaxThreadsPerBlock;
-    if (const auto *flatWGS = fd->getAttr<AMDGPUFlatWorkGroupSizeAttr>()) {
-      n = flatWGS->getMax()
-              ->EvaluateKnownConstInt(cgm.getASTContext())
-              .getExtValue();
-    } else if (const auto *lb = fd->getAttr<CUDALaunchBoundsAttr>()) {
-      if (uint64_t maxThreads = lb->getMaxThreads()
-                                    ->EvaluateKnownConstInt(cgm.getASTContext())
-                                    .getExtValue())
-        n = maxThreads;
-    }
+    unsigned n = CodeGenUtils::getAMDGCNSPIRVMaxWorkGroupSize(fd);
 
     // Only x carries the flat WG size, reverse translated for AMDGPU targets.
     func->setAttr(
@@ -85,8 +87,8 @@ public:
   }
 
   void setCUDAKernelCallingConvention(const FunctionType *&ft) const override {
-    // Convert HIP kernels to SPIR-V kernels.
-    if (getABIInfo().cgt.getASTContext().getLangOpts().HIP)
+    // Convert CUDA and HIP kernels to SPIR-V kernels (HIP implies CUDA).
+    if (getABIInfo().cgt.getASTContext().getLangOpts().CUDA)
       ft = getABIInfo().cgt.getASTContext().adjustFunctionType(
           ft, ft->getExtInfo().withCallingConv(CC_DeviceKernel));
   }

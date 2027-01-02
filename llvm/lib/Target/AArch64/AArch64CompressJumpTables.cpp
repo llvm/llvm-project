@@ -15,6 +15,7 @@
 #include "AArch64MachineFunctionInfo.h"
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
@@ -161,6 +162,11 @@ bool AArch64CompressJumpTablesImpl::compressJumpTable(MachineInstr &MI,
 }
 
 bool AArch64CompressJumpTablesImpl::run(MachineFunction &MFIn) {
+  // Nothing to compress; avoid the per-instruction size scans.
+  const MachineJumpTableInfo *JTInfo = MFIn.getJumpTableInfo();
+  if (!JTInfo || JTInfo->isEmpty())
+    return false;
+
   bool Changed = false;
   MF = &MFIn;
 
@@ -192,6 +198,7 @@ bool AArch64CompressJumpTablesLegacy::runOnMachineFunction(
 PreservedAnalyses
 AArch64CompressJumpTablesPass::run(MachineFunction &MF,
                                    MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const bool Changed = AArch64CompressJumpTablesImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

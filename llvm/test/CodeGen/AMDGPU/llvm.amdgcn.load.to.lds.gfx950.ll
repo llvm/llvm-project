@@ -20,12 +20,6 @@ declare void @llvm.amdgcn.load.to.lds.p7(ptr addrspace(7) nocapture %gptr, ptr a
 ;---------------------------------------------------------------------
 
 define amdgpu_ps void @global_load_lds_dwordx3_vaddr_saddr(ptr addrspace(1) nocapture %gptr, ptr addrspace(3) nocapture inreg %lptr) {
-; GFX950-LABEL: global_load_lds_dwordx3_vaddr_saddr:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_mov_b32 m0, s0
-; GFX950-NEXT:    s_nop 0
-; GFX950-NEXT:    global_load_lds_dwordx3 v[0:1], off offset:16 sc0
-; GFX950-NEXT:    s_endpgm
 ; GFX950-SDAG-LABEL: global_load_lds_dwordx3_vaddr_saddr:
 ; GFX950-SDAG:       ; %bb.0:
 ; GFX950-SDAG-NEXT:    s_mov_b32 m0, s0
@@ -65,13 +59,6 @@ define amdgpu_ps void @buffer_load_lds_async(ptr addrspace(7) nocapture inreg %g
 }
 
 define amdgpu_ps void @buffer_load_lds_dwordx3_vaddr_saddr(ptr addrspace(7) nocapture inreg %gptr, i32 %off, ptr addrspace(3) nocapture inreg %lptr) {
-; GFX950-LABEL: buffer_load_lds_dwordx3_vaddr_saddr:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_add_u32_e32 v0, s4, v0
-; GFX950-NEXT:    s_mov_b32 m0, s5
-; GFX950-NEXT:    s_nop 0
-; GFX950-NEXT:    buffer_load_dwordx3 v0, s[0:3], 0 offen offset:16 sc0 lds
-; GFX950-NEXT:    s_endpgm
 ; GFX950-SDAG-LABEL: buffer_load_lds_dwordx3_vaddr_saddr:
 ; GFX950-SDAG:       ; %bb.0:
 ; GFX950-SDAG-NEXT:    v_add_u32_e32 v0, s4, v0
@@ -97,12 +84,6 @@ define amdgpu_ps void @buffer_load_lds_dwordx3_vaddr_saddr(ptr addrspace(7) noca
 ;---------------------------------------------------------------------
 
 define amdgpu_ps void @global_load_lds_dwordx4_vaddr_saddr(ptr addrspace(1) nocapture %gptr, ptr addrspace(3) nocapture inreg %lptr) {
-; GFX950-LABEL: global_load_lds_dwordx4_vaddr_saddr:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_mov_b32 m0, s0
-; GFX950-NEXT:    s_nop 0
-; GFX950-NEXT:    global_load_lds_dwordx4 v[0:1], off offset:16 sc0
-; GFX950-NEXT:    s_endpgm
 ; GFX950-SDAG-LABEL: global_load_lds_dwordx4_vaddr_saddr:
 ; GFX950-SDAG:       ; %bb.0:
 ; GFX950-SDAG-NEXT:    s_mov_b32 m0, s0
@@ -121,13 +102,6 @@ define amdgpu_ps void @global_load_lds_dwordx4_vaddr_saddr(ptr addrspace(1) noca
 }
 
 define amdgpu_ps void @buffer_load_lds_dwordx4_vaddr_saddr(ptr addrspace(7) nocapture inreg %gptr, i32 %off, ptr addrspace(3) nocapture inreg %lptr) {
-; GFX950-LABEL: buffer_load_lds_dwordx4_vaddr_saddr:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_add_u32_e32 v0, s4, v0
-; GFX950-NEXT:    s_mov_b32 m0, s5
-; GFX950-NEXT:    s_nop 0
-; GFX950-NEXT:    buffer_load_dwordx4 v0, s[0:3], 0 offen offset:16 sc0 lds
-; GFX950-NEXT:    s_endpgm
 ; GFX950-SDAG-LABEL: buffer_load_lds_dwordx4_vaddr_saddr:
 ; GFX950-SDAG:       ; %bb.0:
 ; GFX950-SDAG-NEXT:    v_add_u32_e32 v0, s4, v0

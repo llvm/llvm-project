@@ -21,6 +21,8 @@
 
 namespace llvm {
 
+class TargetMachine;
+
 enum class RunOutliner {
   TargetDefault,
   AlwaysOutline,
@@ -56,11 +58,17 @@ struct CGPassBuilderOption {
   bool EnableBlockPlacementStats = false;
   bool EnableGlobalMergeFunc = false;
   bool EnableSinkAndFold = false;
+  /// Run the machine scheduler while still in SSA, just before PHI
+  /// elimination.
+  bool EnableSSAMachineScheduler = false;
   bool EnableTailMerge = true;
   /// Enable LoopTermFold immediately after LSR.
   bool EnableLoopTermFold = false;
   bool MISchedPostRA = false;
   bool EnableGCEmptyBlocks = false;
+  bool SplitStaticData = false;
+  bool BasicBlockSectionMatchInfer = false;
+  bool PropellerMatchBBID = false;
 
   bool DisableLSR = false;
   bool DisableCGP = false;
@@ -79,18 +87,21 @@ struct CGPassBuilderOption {
   RunOutliner EnableMachineOutliner = RunOutliner::TargetDefault;
   RegAllocType RegAlloc = RegAllocType::Unset;
   std::optional<GlobalISelAbortMode> EnableGlobalISelAbort;
+  std::optional<FunctionSplittingMode> FunctionSplitting;
   std::string FSProfileFile;
   std::string FSRemappingFile;
 
-  cl::boolOrDefault VerifyMachineCode = cl::boolOrDefault::BOU_UNSET;
+  MachineVerifierMode VerifyMachineCode = MachineVerifierMode::End;
+
   cl::boolOrDefault EnableFastISelOption = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault EnableRegAllocFastTied = cl::boolOrDefault::BOU_UNSET;
+  cl::boolOrDefault EnableMachinePipeliner = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault EnableGlobalISelOption = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault DebugifyAndStripAll = cl::boolOrDefault::BOU_UNSET;
   cl::boolOrDefault DebugifyCheckAndStripAll = cl::boolOrDefault::BOU_UNSET;
 };
 
-LLVM_ABI CGPassBuilderOption getCGPassBuilderOption();
+LLVM_ABI CGPassBuilderOption getCGPassBuilderOption(const TargetMachine &TM);
 
 } // namespace llvm
 

@@ -8,7 +8,7 @@ typedef struct { int *p; } Ptr;
 Ptr getPtr();
 void f() {
 // CHECK: %call = call i64{{.*}}, !dbg [[G1R3:!.*]]
-// CHECK: [[gep:%.*]] = getelementptr inbounds nuw %struct.Ptr, ptr %p, i32 0, i32 0
+// CHECK: [[gep:%.*]] = getelementptr inbounds nuw i8, ptr %p, i64 0
 // CHECK: [[i2p:%.*]] = inttoptr i64 %call to ptr, !dbg [[G1R2:!.*]]
 // CHECK: store ptr [[i2p]], ptr [[gep]], align 8, !dbg [[G1R1:!.*]]
     Ptr p = getPtr();

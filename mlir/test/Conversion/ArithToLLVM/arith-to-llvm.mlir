@@ -806,11 +806,23 @@ func.func @floordivsi(%arg0 : i32, %arg1 : i32) -> i32 {
   // CHECK: %[[CMP2:.*]] = llvm.icmp "slt" %[[ARG1]], %[[CST0]] : i32
   // CHECK: %[[CMP3:.*]] = llvm.icmp "ne" %[[CMP1]], %[[CMP2]] : i1
   // CHECK: %[[AND:.*]] = llvm.and %[[CMP0]], %[[CMP3]] : i1
-  // CHECK: %[[CST1:.*]] = llvm.mlir.constant(-1 : i32) : i32
-  // CHECK: %[[ADD:.*]] = llvm.add %[[SDIV]], %[[CST1]] : i32
-  // CHECK: %[[SEL:.*]] = llvm.select %[[AND]], %[[ADD]], %[[SDIV]] : i1, i32
+  // CHECK: %[[CST1:.*]] = llvm.mlir.constant(1 : i32) : i32
+  // CHECK: %[[SUB:.*]] = llvm.sub %[[SDIV]], %[[CST1]] : i32
+  // CHECK: %[[SEL:.*]] = llvm.select %[[AND]], %[[SUB]], %[[SDIV]] : i1, i32
   %0 = arith.floordivsi %arg0, %arg1 : i32
   return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: @floordivsi_wide(
+func.func @floordivsi_wide(%a: i128, %b: i128) -> i128 {
+  // CHECK: %[[Q:.*]] = llvm.sdiv %{{.*}}, %{{.*}} : i128
+  // CHECK: %[[ONE:.*]] = llvm.mlir.constant(1 : i128) : i128
+  // CHECK: %[[ADJ:.*]] = llvm.sub %[[Q]], %[[ONE]] : i128
+  // CHECK: llvm.select %{{.*}}, %[[ADJ]], %[[Q]]
+  %r = arith.floordivsi %a, %b : i128
+  return %r : i128
 }
 
 // -----
@@ -1004,6 +1016,25 @@ func.func @unsupported_fp_type(%arg0: f4E2M1FN, %arg1: vector<4xf4E2M1FN>, %arg2
   %3 = arith.cmpf oeq, %arg0, %arg3 : f4E2M1FN
   %4 = arith.select %arg4, %arg0, %arg3 : f4E2M1FN
   return
+}
+
+// -----
+
+// Integer to float conversions with a result type that has no LLVM equivalent
+// are not converted. sitofp used to be lowered to an invalid `llvm.sitofp` with
+// an integer result.
+
+// CHECK-LABEL: func @unsupported_fp_type_int_to_fp
+//       CHECK:   arith.sitofp {{.*}} : i32 to f8E4M3FN
+//       CHECK:   arith.sitofp {{.*}} : vector<4xi32> to vector<4xf8E5M2>
+//       CHECK:   arith.sitofp {{.*}} : vector<2x4xi32> to vector<2x4xf8E8M0FNU>
+//       CHECK:   arith.uitofp {{.*}} : i32 to f8E4M3FN
+func.func @unsupported_fp_type_int_to_fp(%arg0: i32, %arg1: vector<4xi32>, %arg2: vector<2x4xi32>) -> (f8E4M3FN, vector<4xf8E5M2>, vector<2x4xf8E8M0FNU>, f8E4M3FN) {
+  %0 = arith.sitofp %arg0 : i32 to f8E4M3FN
+  %1 = arith.sitofp %arg1 : vector<4xi32> to vector<4xf8E5M2>
+  %2 = arith.sitofp %arg2 : vector<2x4xi32> to vector<2x4xf8E8M0FNU>
+  %3 = arith.uitofp %arg0 : i32 to f8E4M3FN
+  return %0, %1, %2, %3 : f8E4M3FN, vector<4xf8E5M2>, vector<2x4xf8E8M0FNU>, f8E4M3FN
 }
 
 // -----

@@ -3,21 +3,29 @@
 
 ; Checks that t2WhileLoopSetup is not CSEd.
 
-define i32 @test(i16 %arg) {
+define i32 @test(i16 %arg, ptr %out) {
 ; CHECK-LABEL: test:
 ; CHECK:       @ %bb.0: @ %bb
 ; CHECK-NEXT:    push {r7, lr}
 ; CHECK-NEXT:    uxth r0, r0
-; CHECK-NEXT:    wls lr, r0, .LBB0_4
-; CHECK-NEXT:  .LBB0_1: @ %bb3
+; CHECK-NEXT:    wls lr, r0, .LBB0_6
+; CHECK-NEXT:  @ %bb.1: @ %bb3.preheader
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:  .LBB0_2: @ %bb3
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    le lr, .LBB0_1
-; CHECK-NEXT:  @ %bb.2: @ %bb2
-; CHECK-NEXT:    wls lr, r0, .LBB0_4
-; CHECK-NEXT:  .LBB0_3: @ %bb7
+; CHECK-NEXT:    str r2, [r1]
+; CHECK-NEXT:    adds r2, #1
+; CHECK-NEXT:    le lr, .LBB0_2
+; CHECK-NEXT:  @ %bb.3: @ %bb2
+; CHECK-NEXT:    wls lr, r0, .LBB0_6
+; CHECK-NEXT:  @ %bb.4: @ %bb7.preheader
+; CHECK-NEXT:    movs r0, #0
+; CHECK-NEXT:  .LBB0_5: @ %bb7
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    le lr, .LBB0_3
-; CHECK-NEXT:  .LBB0_4: @ %.critedge
+; CHECK-NEXT:    str r0, [r1]
+; CHECK-NEXT:    adds r0, #1
+; CHECK-NEXT:    le lr, .LBB0_5
+; CHECK-NEXT:  .LBB0_6: @ %.critedge
 ; CHECK-NEXT:    movs r0, #0
 ; CHECK-NEXT:    pop {r7, pc}
 bb:
@@ -30,12 +38,14 @@ bb2:                                              ; preds = %bb3
 
 bb3:                                              ; preds = %bb3, %bb
   %i4 = phi i32 [ %i5, %bb3 ], [ 0, %bb ]
+  store i32 %i4, ptr %out
   %i5 = add i32 %i4, 1
   %i6 = icmp eq i32 %i5, %i
   br i1 %i6, label %bb2, label %bb3
 
 bb7:                                              ; preds = %bb7, %bb2
   %i8 = phi i32 [ %i9, %bb7 ], [ 0, %bb2 ]
+  store i32 %i8, ptr %out
   %i9 = add i32 %i8, 1
   %i10 = icmp eq i32 %i9, %i
   br i1 %i10, label %.critedge, label %bb7

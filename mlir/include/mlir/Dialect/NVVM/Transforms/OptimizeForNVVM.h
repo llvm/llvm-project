@@ -13,10 +13,9 @@
 
 namespace mlir {
 class Pass;
-namespace NVVM {
+} // namespace mlir
+
 #define GEN_PASS_DECL_NVVMOPTIMIZEFORTARGETPASS
 #include "mlir/Dialect/NVVM/Transforms/Passes.h.inc"
-} // namespace NVVM
-} // namespace mlir
 
 #endif // MLIR_DIALECT_NVVM_TRANSFORMS_OPTIMIZEFORNVVM_H

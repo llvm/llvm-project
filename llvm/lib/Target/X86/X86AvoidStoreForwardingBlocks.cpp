@@ -37,6 +37,7 @@
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -44,6 +45,7 @@
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/PseudoSourceValue.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Function.h"
@@ -108,6 +110,10 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
     AU.addRequired<AAResultsWrapperPass>();
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -381,7 +387,7 @@ void X86AvoidSFBImpl::buildCopy(MachineInstr *LoadInst, unsigned NLoadOpcode,
 
   Register Reg1 =
       MRI->createVirtualRegister(TII->getRegClass(TII->get(NLoadOpcode), 0));
-  MachineInstr *NewLoad =
+  [[maybe_unused]] MachineInstr *NewLoad =
       BuildMI(*MBB, LoadInst, LoadInst->getDebugLoc(), TII->get(NLoadOpcode),
               Reg1)
           .add(LoadBase)
@@ -391,8 +397,6 @@ void X86AvoidSFBImpl::buildCopy(MachineInstr *LoadInst, unsigned NLoadOpcode,
           .addReg(X86::NoRegister)
           .addMemOperand(
               MBB->getParent()->getMachineMemOperand(LMMO, Offset, Size));
-  if (LoadBase.isReg())
-    getBaseOperand(NewLoad).setIsKill(false);
   LLVM_DEBUG(NewLoad->dump());
   // If the load and store are consecutive, use the loadInst location to
   // reduce register pressure.
@@ -401,7 +405,7 @@ void X86AvoidSFBImpl::buildCopy(MachineInstr *LoadInst, unsigned NLoadOpcode,
                                 MBB->instr_begin());
   if (PrevInstrIt.getNodePtr() == LoadInst)
     StInst = LoadInst;
-  MachineInstr *NewStore =
+  [[maybe_unused]] MachineInstr *NewStore =
       BuildMI(*MBB, StInst, StInst->getDebugLoc(), TII->get(NStoreOpcode))
           .add(StoreBase)
           .addImm(1)
@@ -411,11 +415,6 @@ void X86AvoidSFBImpl::buildCopy(MachineInstr *LoadInst, unsigned NLoadOpcode,
           .addReg(Reg1)
           .addMemOperand(
               MBB->getParent()->getMachineMemOperand(SMMO, Offset, Size));
-  if (StoreBase.isReg())
-    getBaseOperand(NewStore).setIsKill(false);
-  MachineOperand &StoreSrcVReg = StoreInst->getOperand(X86::AddrNumOperands);
-  assert(StoreSrcVReg.isReg() && "Expected virtual register");
-  NewStore->getOperand(X86::AddrNumOperands).setIsKill(StoreSrcVReg.isKill());
   LLVM_DEBUG(NewStore->dump());
 }
 
@@ -475,33 +474,17 @@ void X86AvoidSFBImpl::buildCopies(int Size, MachineInstr *LoadInst,
   assert(Size == 0 && "Wrong size division");
 }
 
-static void updateKillStatus(MachineInstr *LoadInst, MachineInstr *StoreInst) {
-  MachineOperand &LoadBase = getBaseOperand(LoadInst);
-  MachineOperand &StoreBase = getBaseOperand(StoreInst);
-  auto *StorePrevNonDbgInstr =
-      prev_nodbg(MachineBasicBlock::instr_iterator(StoreInst),
-                 LoadInst->getParent()->instr_begin())
-          .getNodePtr();
-  if (LoadBase.isReg()) {
-    MachineInstr *LastLoad = LoadInst->getPrevNode();
-    // If the original load and store to xmm/ymm were consecutive
-    // then the partial copies were also created in
-    // a consecutive order to reduce register pressure,
-    // and the location of the last load is before the last store.
-    if (StorePrevNonDbgInstr == LoadInst)
-      LastLoad = LoadInst->getPrevNode()->getPrevNode();
-    getBaseOperand(LastLoad).setIsKill(LoadBase.isKill());
-  }
-  if (StoreBase.isReg()) {
-    MachineInstr *StInst = StoreInst;
-    if (StorePrevNonDbgInstr == LoadInst)
-      StInst = LoadInst;
-    getBaseOperand(StInst->getPrevNode()).setIsKill(StoreBase.isKill());
-  }
-}
-
 bool X86AvoidSFBImpl::alias(const MachineMemOperand &Op1,
                             const MachineMemOperand &Op2) const {
+  // On X86, stack pointer relative PSVs describe outgoing call argument
+  // slots. A local frame object is disjoint from these slots. Do not extend
+  // this to fixed (incoming) stack objects, which can be reused by tail calls.
+  const auto *Src =
+      dyn_cast_or_null<FixedStackPseudoSourceValue>(Op1.getPseudoValue());
+  const PseudoSourceValue *Dst = Op2.getPseudoValue();
+  if (Src && Dst && Dst->isStack() && Src->getFrameIndex() >= 0)
+    return false;
+
   if (!Op1.getValue() || !Op2.getValue())
     return true;
 
@@ -649,7 +632,6 @@ bool X86AvoidSFBImpl::runOnMachineFunction(MachineFunction &MF) {
     return false;
 
   MRI = &MF.getRegInfo();
-  assert(MRI->isSSA() && "Expected MIR to be in SSA form");
   TII = MF.getSubtarget<X86Subtarget>().getInstrInfo();
   TRI = MF.getSubtarget<X86Subtarget>().getRegisterInfo();
   LLVM_DEBUG(dbgs() << "Start X86AvoidStoreForwardBlocks\n";);
@@ -694,9 +676,9 @@ bool X86AvoidSFBImpl::runOnMachineFunction(MachineFunction &MF) {
     LLVM_DEBUG(dbgs() << "Replaced with:\n");
     removeRedundantBlockingStores(BlockingStoresDispSizeMap);
     breakBlockedCopies(LoadInst, StoreInst, BlockingStoresDispSizeMap);
-    updateKillStatus(LoadInst, StoreInst);
     ForRemoval.push_back(LoadInst);
     ForRemoval.push_back(StoreInst);
+    Changed = true;
   }
   for (auto *RemovedInst : ForRemoval) {
     RemovedInst->eraseFromParent();
@@ -719,6 +701,7 @@ bool X86AvoidSFBLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86AvoidStoreForwardingBlocksPass::run(MachineFunction &MF,
                                        MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   AliasAnalysis *AA =
       &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
            .getManager()

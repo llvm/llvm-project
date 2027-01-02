@@ -1,4 +1,5 @@
-// RUN: %clang_cc1 -Wno-error=return-type -std=c++14 -verify %s
+// RUN: %clang_cc1 -Wno-error=return-type -std=c++14 -verify=expected,cfg %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type -Wno-error=return-type -std=c++14 -verify %s -o /dev/null %}
 
 // pr33561
 class ArrayBuffer;
@@ -9,14 +10,16 @@ public:
 Trans_NS_WTF_RefPtr<ArrayBuffer> get();
 template <typename _Visitor>
 constexpr void visit(_Visitor __visitor) {
-  __visitor(get()); // expected-note {{in instantiation}}
+  __visitor(get()); // cfg-note {{in instantiation}}
 }
 class ArrayBuffer {
+  // TODO(cir): CIRGen does not emit the unused member function data(), nor the
+  // lambda instantiated from it.
   char data() {
-    visit([](auto buffer) -> char { // expected-note {{in instantiation}}
+    visit([](auto buffer) -> char { // cfg-note {{in instantiation}}
       buffer->data();
-    }); // expected-warning {{non-void lambda does not return a value}}
-  } // expected-warning {{non-void function does not return a value}}
+    }); // cfg-warning {{non-void lambda does not return a value}}
+  } // cfg-warning {{non-void function does not return a value}}
 };
 
 // pr34185

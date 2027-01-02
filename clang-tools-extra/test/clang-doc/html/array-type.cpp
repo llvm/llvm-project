@@ -2,4 +2,4 @@
 // RUN: clang-doc --output=%t --format=html --executor=standalone %S/../Inputs/array-type.cpp
 // RUN: FileCheck %s --check-prefix=HTML < %t/html/GlobalNamespace/index.html
 
-// HTML: <pre><code class="language-cpp code-clang-doc">void qux (int (&amp;)[5] arr)</code></pre>
+// HTML: <div><code class="language-cpp code-clang-doc">void <strong>qux</strong> (int (&amp;)[5] arr)</code></div>

@@ -16,7 +16,8 @@ define amdgpu_ps float @uniform_kill(float %a, i32 %b, float %c) {
 ; SI-NEXT:    s_xor_b64 s[2:3], exec, -1
 ; SI-NEXT:  ; %bb.2: ; %endif1
 ; SI-NEXT:    s_or_b64 exec, exec, s[4:5]
-; SI-NEXT:    s_wqm_b64 s[4:5], s[2:3]
+; SI-NEXT:    s_and_b64 s[4:5], s[2:3], exec
+; SI-NEXT:    s_wqm_b64 s[4:5], s[4:5]
 ; SI-NEXT:    s_andn2_b64 s[4:5], exec, s[4:5]
 ; SI-NEXT:    s_andn2_b64 s[0:1], s[0:1], s[4:5]
 ; SI-NEXT:    s_cbranch_scc0 .LBB0_6
@@ -44,6 +45,7 @@ define amdgpu_ps float @uniform_kill(float %a, i32 %b, float %c) {
 ; SI-NEXT:    exp null, off, off, off, off done vm
 ; SI-NEXT:    s_endpgm
 ; SI-NEXT:  .LBB0_7:
+; SI-NEXT:    ; return to shader part epilog
 ;
 ; FLAT-LABEL: uniform_kill:
 ; FLAT:       ; %bb.0: ; %entry
@@ -58,7 +60,8 @@ define amdgpu_ps float @uniform_kill(float %a, i32 %b, float %c) {
 ; FLAT-NEXT:    s_xor_b64 s[2:3], exec, -1
 ; FLAT-NEXT:  ; %bb.2: ; %endif1
 ; FLAT-NEXT:    s_or_b64 exec, exec, s[4:5]
-; FLAT-NEXT:    s_wqm_b64 s[4:5], s[2:3]
+; FLAT-NEXT:    s_and_b64 s[4:5], s[2:3], exec
+; FLAT-NEXT:    s_wqm_b64 s[4:5], s[4:5]
 ; FLAT-NEXT:    s_andn2_b64 s[4:5], exec, s[4:5]
 ; FLAT-NEXT:    s_andn2_b64 s[0:1], s[0:1], s[4:5]
 ; FLAT-NEXT:    s_cbranch_scc0 .LBB0_6
@@ -86,6 +89,7 @@ define amdgpu_ps float @uniform_kill(float %a, i32 %b, float %c) {
 ; FLAT-NEXT:    exp null, off, off, off, off done vm
 ; FLAT-NEXT:    s_endpgm
 ; FLAT-NEXT:  .LBB0_7:
+; FLAT-NEXT:    ; return to shader part epilog
 entry:
   %.1 = fptosi float %a to i32
   %.2 = or i32 %b, %.1

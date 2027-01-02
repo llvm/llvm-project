@@ -14,13 +14,13 @@
 #include "LanaiTargetMachine.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/IR/Analysis.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
 
@@ -28,13 +28,9 @@ using namespace llvm;
 
 STATISTIC(FilledSlots, "Number of delay slots filled");
 
-static cl::opt<bool>
-    NopDelaySlotFiller("lanai-nop-delay-filler", cl::init(false),
-                       cl::desc("Fill Lanai delay slots with NOPs."),
-                       cl::Hidden);
-
 namespace {
 struct FillerImpl {
+  const LanaiOptions *CLOpts;
   // Target machine description which we query for reg. names, data
   // layout, etc.
   const TargetInstrInfo *TII;
@@ -45,6 +41,7 @@ struct FillerImpl {
 
   bool runOnMachineFunction(MachineFunction &MF) {
     const LanaiSubtarget &Subtarget = MF.getSubtarget<LanaiSubtarget>();
+    CLOpts = &Subtarget.getCLOpts();
     TII = Subtarget.getInstrInfo();
     TRI = Subtarget.getRegisterInfo();
 
@@ -70,9 +67,9 @@ struct FillerImpl {
 };
 
 class LanaiDelaySlotFillerLegacy : public MachineFunctionPass {
+public:
   static char ID;
 
-public:
   explicit LanaiDelaySlotFillerLegacy() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override { return "Lanai Delay Slot Filler"; }
@@ -85,6 +82,9 @@ public:
 };
 char LanaiDelaySlotFillerLegacy::ID = 0;
 } // end of anonymous namespace
+
+INITIALIZE_PASS(LanaiDelaySlotFillerLegacy, "lanai-delay-slot-filler",
+                "Lanai Delay Slot Filler", false, false)
 
 // createLanaiDelaySlotFillerPass - Returns a pass that fills in delay
 // slots in Lanai MachineFunctions
@@ -127,7 +127,7 @@ bool FillerImpl::runOnMachineBasicBlock(MachineBasicBlock &MBB) {
         MBB.splice(std::next(I), &MBB, FI, I);
         FilledSlots += 2;
       } else {
-        if (!NopDelaySlotFiller && findDelayInstr(MBB, I, J)) {
+        if (!CLOpts->nop_delay_filler && findDelayInstr(MBB, I, J)) {
           MBB.splice(std::next(I), &MBB, J);
         } else {
           BuildMI(MBB, std::next(I), DebugLoc(), TII->get(Lanai::NOP));
@@ -289,6 +289,7 @@ bool LanaiDelaySlotFillerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 LanaiDelaySlotFillerPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   FillerImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

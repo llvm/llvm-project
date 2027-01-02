@@ -18,7 +18,9 @@
 #include "AMDGPU.h"
 #include "AMDGPUGlobalISelUtils.h"
 #include "SILowerI1Copies.h"
+#include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -28,6 +30,7 @@
 #define DEBUG_TYPE "amdgpu-global-isel-divergence-lowering"
 
 using namespace llvm;
+using namespace MIPatternMatch;
 
 namespace {
 
@@ -51,6 +54,10 @@ public:
     AU.addRequired<MachineUniformityAnalysisPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class DivergenceLoweringHelper : public AMDGPU::PhiLoweringHelper {
@@ -62,7 +69,6 @@ public:
 private:
   MachineUniformityInfo *MUI = nullptr;
   MachineIRBuilder B;
-  Register buildRegCopyToLaneMask(Register Reg);
 
 public:
   void markAsLaneMask(Register DstReg) const override;
@@ -73,10 +79,6 @@ public:
       SmallVectorImpl<AMDGPU::Incoming> &Incomings) const override;
   void replaceDstReg(Register NewReg, Register OldReg,
                      MachineBasicBlock *MBB) override;
-  void buildMergeLaneMasks(MachineBasicBlock &MBB,
-                           MachineBasicBlock::iterator I, const DebugLoc &DL,
-                           Register DstReg, Register PrevReg,
-                           Register CurReg) override;
   void constrainAsLaneMask(AMDGPU::Incoming &In) override;
 
   bool lowerTemporalDivergence();
@@ -123,8 +125,17 @@ void DivergenceLoweringHelper::collectIncomingValuesFromPhi(
     const MachineInstr *MI,
     SmallVectorImpl<AMDGPU::Incoming> &Incomings) const {
   for (unsigned i = 1; i < MI->getNumOperands(); i += 2) {
-    Incomings.emplace_back(MI->getOperand(i).getReg(),
-                           MI->getOperand(i + 1).getMBB(), Register());
+    Register IncomingReg = MI->getOperand(i).getReg();
+    Register CopySrc;
+    if (mi_match(IncomingReg, *MRI, m_Copy(m_Reg(CopySrc))) &&
+        CopySrc.isVirtual()) {
+      IncomingReg = CopySrc;
+    }
+    // Skip undef so the other incoming can be taken as a source (no merge).
+    if (mi_match(IncomingReg, *MRI, m_GImplicitDef()))
+      continue;
+    Incomings.emplace_back(IncomingReg, MI->getOperand(i + 1).getMBB(),
+                           Register());
   }
 }
 
@@ -132,60 +143,6 @@ void DivergenceLoweringHelper::replaceDstReg(Register NewReg, Register OldReg,
                                              MachineBasicBlock *MBB) {
   BuildMI(*MBB, MBB->getFirstNonPHI(), {}, TII->get(AMDGPU::COPY), OldReg)
       .addReg(NewReg);
-}
-
-// Copy Reg to new lane mask register, insert a copy after instruction that
-// defines Reg while skipping phis if needed.
-Register DivergenceLoweringHelper::buildRegCopyToLaneMask(Register Reg) {
-  Register LaneMask = AMDGPU::createLaneMaskReg(MRI, LaneMaskRegAttrs);
-  MachineInstr *Instr = MRI->getVRegDef(Reg);
-  MachineBasicBlock *MBB = Instr->getParent();
-  B.setInsertPt(*MBB, MBB->SkipPHIsAndLabels(std::next(Instr->getIterator())));
-  B.buildCopy(LaneMask, Reg);
-  return LaneMask;
-}
-
-// bb.previous
-//   %PrevReg = ...
-//
-// bb.current
-//   %CurReg = ...
-//
-//   %DstReg - not defined
-//
-// -> (wave32 example, new registers have sreg_32 reg class and S1 LLT)
-//
-// bb.previous
-//   %PrevReg = ...
-//   %PrevRegCopy:sreg_32(s1) = COPY %PrevReg
-//
-// bb.current
-//   %CurReg = ...
-//   %CurRegCopy:sreg_32(s1) = COPY %CurReg
-//   ...
-//   %PrevMaskedReg:sreg_32(s1) = ANDN2 %PrevRegCopy, ExecReg - active lanes 0
-//   %CurMaskedReg:sreg_32(s1)  = AND %ExecReg, CurRegCopy - inactive lanes to 0
-//   %DstReg:sreg_32(s1)        = OR %PrevMaskedReg, CurMaskedReg
-//
-// DstReg = for active lanes rewrite bit in PrevReg with bit from CurReg
-void DivergenceLoweringHelper::buildMergeLaneMasks(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator I, const DebugLoc &DL,
-    Register DstReg, Register PrevReg, Register CurReg) {
-  // DstReg = (PrevReg & !EXEC) | (CurReg & EXEC)
-  // TODO: check if inputs are constants or results of a compare.
-
-  Register PrevRegCopy = buildRegCopyToLaneMask(PrevReg);
-  Register CurRegCopy = buildRegCopyToLaneMask(CurReg);
-  Register PrevMaskedReg = AMDGPU::createLaneMaskReg(MRI, LaneMaskRegAttrs);
-  Register CurMaskedReg = AMDGPU::createLaneMaskReg(MRI, LaneMaskRegAttrs);
-
-  B.setInsertPt(MBB, I);
-  B.buildInstr(LMC->AndN2Opc, {PrevMaskedReg}, {PrevRegCopy, LMC->ExecReg})
-      .setOperandDead(3);
-  B.buildInstr(LMC->AndOpc, {CurMaskedReg}, {LMC->ExecReg, CurRegCopy})
-      .setOperandDead(3);
-  B.buildInstr(LMC->OrOpc, {DstReg}, {PrevMaskedReg, CurMaskedReg})
-      .setOperandDead(3);
 }
 
 // GlobalISel has to constrain S1 incoming taken as-is with lane mask register
@@ -352,6 +309,7 @@ bool AMDGPUGlobalISelDivergenceLoweringLegacy::runOnMachineFunction(
 
 PreservedAnalyses AMDGPUGlobalISelDivergenceLoweringPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MachineDominatorTree &DT = MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   MachinePostDominatorTree &PDT =
       MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF);

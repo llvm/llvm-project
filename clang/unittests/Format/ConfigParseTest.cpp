@@ -185,6 +185,7 @@ TEST(ConfigParseTest, ParsesConfigurationBools) {
   CHECK_PARSE_BOOL(BreakBeforeTernaryOperators);
   CHECK_PARSE_BOOL(BreakFunctionDeclarationParameters);
   CHECK_PARSE_BOOL(BreakStringLiterals);
+  CHECK_PARSE_BOOL(CompactCaseLabels);
   CHECK_PARSE_BOOL(CompactNamespaces);
   CHECK_PARSE_BOOL(DerivePointerAlignment);
   CHECK_PARSE_BOOL_FIELD(DerivePointerAlignment, "DerivePointerBinding");
@@ -1007,6 +1008,8 @@ TEST(ConfigParseTest, ParsesConfiguration) {
               FormatStyle::NI_Inner);
   CHECK_PARSE("NamespaceIndentation: All", NamespaceIndentation,
               FormatStyle::NI_All);
+  CHECK_PARSE("NamespaceIndentation: NonAnonymous", NamespaceIndentation,
+              FormatStyle::NI_NonAnonymous);
 
   Style.AllowShortIfStatementsOnASingleLine = FormatStyle::SIS_OnlyFirstIf;
   CHECK_PARSE("AllowShortIfStatementsOnASingleLine: Never",
@@ -1166,6 +1169,15 @@ TEST(ConfigParseTest, ParsesConfiguration) {
   CHECK_PARSE("WhitespaceSensitiveMacros: ['STRINGIZE', 'ASSERT']",
               WhitespaceSensitiveMacros,
               std::vector<std::string>({"STRINGIZE", "ASSERT"}));
+
+  CHECK_PARSE("IncludeBlocks: Merge", IncludeStyle.IncludeBlocks,
+              tooling::IncludeStyle::IBS_Merge);
+  CHECK_PARSE("IncludeBlocks: Regroup", IncludeStyle.IncludeBlocks,
+              tooling::IncludeStyle::IBS_Regroup);
+  CHECK_PARSE("IncludeBlocks: Preserve", IncludeStyle.IncludeBlocks,
+              tooling::IncludeStyle::IBS_Preserve);
+  CHECK_PARSE("IncludeBlocks: RegroupByDirectory", IncludeStyle.IncludeBlocks,
+              tooling::IncludeStyle::IBS_RegroupByDirectory);
 
   Style.IncludeStyle.IncludeCategories.clear();
   std::vector<tooling::IncludeStyle::IncludeCategory> ExpectedCategories = {
@@ -1949,6 +1961,31 @@ TEST(ConfigParseTest, RedirectInheritance) {
   ASSERT_FALSE(static_cast<bool>(Style));
   ASSERT_EQ(toString(Style.takeError()),
             "Loop detected when inheriting configuration file in /a/loop");
+}
+
+TEST(ConfigParseTest, InheritCppConfigForC) {
+  llvm::vfs::InMemoryFileSystem FS;
+  ASSERT_TRUE(FS.addFile("/a/.clang-format", 0,
+                         llvm::MemoryBuffer::getMemBuffer("Language: Cpp\n"
+                                                          "ColumnLimit: 100\n"
+                                                          "IndentWidth: 8")));
+  ASSERT_TRUE(FS.addFile(
+      "/a/sub/.clang-format", 0,
+      llvm::MemoryBuffer::getMemBuffer("Language: C\n"
+                                       "BasedOnStyle: InheritParentConfig\n"
+                                       "IndentWidth: 4")));
+
+  auto ExpectedStyle = getLLVMStyle(FormatStyle::LK_C);
+  ExpectedStyle.ColumnLimit = 100;
+  ExpectedStyle.IndentWidth = 4;
+
+  auto Style = getStyle("file", "/a/sub/test.c", "none", "", &FS);
+  ASSERT_TRUE(static_cast<bool>(Style));
+  ASSERT_EQ(*Style, ExpectedStyle);
+
+  Style = getStyle("file", "/a/sub/test.h", "none", "", &FS);
+  ASSERT_TRUE(static_cast<bool>(Style));
+  ASSERT_EQ(*Style, ExpectedStyle);
 }
 
 } // namespace

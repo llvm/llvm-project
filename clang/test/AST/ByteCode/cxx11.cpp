@@ -492,7 +492,7 @@ namespace SubPtr {
   constexpr int diff2 = &a[1][3] - &a[1][0];
   constexpr int diff3 = &a[2][0] - &a[1][0]; // both-error {{constant expression}} \
                                              // both-note {{subtracted pointers are not elements of the same array}}
-  // static_assert(&a[2][0] == &a[1][3], ""); FIXME
+  static_assert(&a[2][0] == &a[1][3], "");
   constexpr int diff4 = (&b + 1) - &b;
   constexpr int diff5 = &a[1][2].n - &a[1][0].n; // both-error {{constant expression}} \
                                                  // both-note {{subtracted pointers are not elements of the same array}}
@@ -528,3 +528,25 @@ namespace OpaqueArrayIndex {
                                                     // both-note {{cannot refer to element 1844}}
 
 }
+
+namespace ArrayOfUnknownBound {
+  struct Y { int a; };
+  extern Y yarr[];
+  constexpr Y *p = yarr;
+  constexpr int *q = &p->a;
+}
+
+namespace GH134796 {
+struct C {
+  int a;
+};
+struct S {
+  constexpr S() {
+    ((C*)this)->a = 12; // both-warning {{use of this statement in a constexpr constructor is a C++14 extension}}
+    // expected-note@-1 {{cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression}}
+    // ref-note@-2 {{subexpression not valid in a constant expression}}
+  }
+};
+constexpr S s; // both-error {{constexpr variable 's' must be initialized by a constant expression}} \
+               // both-note {{in call to 'S()'}}
+} // namespace GH134796

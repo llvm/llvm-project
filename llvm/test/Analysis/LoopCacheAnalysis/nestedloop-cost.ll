@@ -1,15 +1,13 @@
 ; RUN: opt < %s -passes='print<loop-cache-cost>' -disable-output 2>&1 | FileCheck %s
 ;
-; In a deeply nested loop (such as the one in this test), it is possible for
-; LoopCacheAnalysis to crash when computing its cost. In the non-consecutive case,
-; computeRefCost() calls getExtendedType(), which doubles the SCEV width at each
-; step. With many dimensions (20 in this test), it is possible for the width to
-; exceed MAX_INT_BITS and asserting in IntegerType::get().
-; Instead of asserting, we return CacheCostTy::getInvalid() in the case where we
-; exceed MAX_INT_BITS.
+; In a deeply nested loop (such as the one in this test), computeRefCost()
+; multiplies many trip counts together in the non-consecutive case. It used to
+; double the SCEV width before each multiply, which with many dimensions (20 in
+; this test) exceeded MAX_INT_BITS and asserted in IntegerType::get(). The
+; width now grows by the sum of the operand widths, so the cost stays valid.
 ;
 ; CHECK-LABEL: 'test'
-; CHECK-NEXT: Loop 'l1' has cost = Invalid
+; CHECK-NEXT: Loop 'l1' has cost = 274877906944
 ; CHECK-NEXT: Loop 'l2' has cost = 137438953472
 ; CHECK-NEXT: Loop 'l3' has cost = 68719476736
 ; CHECK-NEXT: Loop 'l4' has cost = 34359738368

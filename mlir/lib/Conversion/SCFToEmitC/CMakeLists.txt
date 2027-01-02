@@ -10,7 +10,10 @@ add_mlir_conversion_library(MLIRSCFToEmitC
   LINK_COMPONENTS
   Core
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToEmitC>"
+  PUBLIC
   MLIRArithDialect
   MLIREmitCCommonConversion
   MLIREmitCDialect

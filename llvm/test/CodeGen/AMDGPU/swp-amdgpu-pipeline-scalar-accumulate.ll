@@ -1,10 +1,10 @@
-; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -amdgpu-enable-pipeliner -pass-remarks-analysis=pipeliner %s -filetype=null 2>&1 | FileCheck %s
+; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -enable-pipeliner -pass-remarks-analysis=pipeliner %s -filetype=null 2>&1 | FileCheck %s
 ; Reduced from Composable Kernels. Scalar fp reduction: an i16 buffer
 ; load feeding a transcendental exp() with a NaN-guarded accumulate. Verifies
 ; such a loop software-pipelines.
 ; CHECK: Schedule found with Initiation Interval
 
-define amdgpu_kernel void @swp_amdgpu_pipeline_scalar_accumulate(i1 %arg) {
+define amdgpu_kernel void @swp_amdgpu_pipeline_scalar_accumulate(i1 %arg, ptr addrspace(1) %out) {
 bb:
   %call = tail call i32 @llvm.amdgcn.workitem.id.x()
   br label %bb1
@@ -29,5 +29,6 @@ bb1:                                              ; preds = %bb1, %bb
   br i1 %icmp7, label %bb8, label %bb1
 
 bb8:                                              ; preds = %bb1
+  store float %select6, ptr addrspace(1) %out
   ret void
 }

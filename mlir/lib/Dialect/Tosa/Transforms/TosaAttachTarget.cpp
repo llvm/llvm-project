@@ -16,12 +16,11 @@
 #include "mlir/Dialect/Tosa/Transforms/Passes.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace tosa {
-
 #define GEN_PASS_DEF_TOSAATTACHTARGET
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace tosa {
 namespace {
 
 class TosaAttachTarget
@@ -86,6 +85,5 @@ private:
 };
 
 } // namespace
-
 } // namespace tosa
 } // namespace mlir

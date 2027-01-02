@@ -11,8 +11,13 @@
 
 include "mlir/Pass/PassBase.td"
 
+class ArmSVEPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::arm_sve";
+}
+
 def LegalizeVectorStorage
-    : Pass<"arm-sve-legalize-vector-storage", "mlir::func::FuncOp"> {
+    : ArmSVEPass<"arm-sve-legalize-vector-storage", "mlir::func::FuncOp"> {
   let summary = "Ensures stores of SVE vector types will be legal";
   let description = [{
     This pass ensures that loads, stores, and allocations of SVE vector types
@@ -60,7 +65,7 @@ def LegalizeVectorStorage
     alignment prevents this issue.
   }];
   let constructor = "mlir::arm_sve::createLegalizeVectorStoragePass()";
-  let dependentDialects = ["func::FuncDialect",
+  let dependentDialects = ["arith::ArithDialect", "func::FuncDialect",
     "memref::MemRefDialect", "vector::VectorDialect",
     "arm_sve::ArmSVEDialect"];
 }

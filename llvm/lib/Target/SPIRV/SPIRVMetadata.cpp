@@ -12,6 +12,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "SPIRVMetadata.h"
+#include "llvm/IR/Constants.h"
+#include <cstdint>
+#include <optional>
 
 using namespace llvm;
 
@@ -24,7 +27,7 @@ static MDString *getOCLKernelArgAttribute(const Function &F, unsigned ArgIdx,
   // Lookup the argument attribute in metadata attached to the kernel function.
   MDNode *Node = F.getMetadata(AttributeName);
   if (Node && ArgIdx < Node->getNumOperands())
-    return cast<MDString>(Node->getOperand(ArgIdx));
+    return dyn_cast_or_null<MDString>(Node->getOperand(ArgIdx));
 
   // Sometimes metadata containing kernel attributes is not attached to the
   // function, but can be found in the named module-level metadata instead.
@@ -61,7 +64,7 @@ static MDString *getOCLKernelArgAttribute(const Function &F, unsigned ArgIdx,
         cast<MDString>(MaybeNode->getOperand(0))->getString() ==
             AttributeName &&
         MDArgIdx < MaybeNode->getNumOperands())
-      return cast<MDString>(MaybeNode->getOperand(MDArgIdx));
+      return dyn_cast_or_null<MDString>(MaybeNode->getOperand(MDArgIdx));
   }
   return nullptr;
 }
@@ -73,6 +76,44 @@ MDString *getOCLKernelArgAccessQual(const Function &F, unsigned ArgIdx) {
       F.getCallingConv() == CallingConv::SPIR_KERNEL &&
       "Kernel attributes are attached/belong only to OpenCL kernel functions");
   return getOCLKernelArgAttribute(F, ArgIdx, "kernel_arg_access_qual");
+}
+
+MDString *getOCLKernelArgName(const Function &F, unsigned ArgIdx) {
+  assert(
+      F.getCallingConv() == CallingConv::SPIR_KERNEL &&
+      "Kernel attributes are attached/belong only to OpenCL kernel functions");
+  return getOCLKernelArgAttribute(F, ArgIdx, "kernel_arg_name");
+}
+
+Expected<SPIRVMemoryModel> getSPIRVMemoryModel(const NamedMDNode &MemModel) {
+  if (MemModel.getNumOperands() == 0)
+    return createStringError("Invalid spirv.MemoryModel metadata");
+  const MDNode *MemMD = MemModel.getOperand(0);
+  if (!MemMD || MemMD->getNumOperands() < 2)
+    return createStringError("Invalid spirv.MemoryModel metadata");
+  // SPIR-V operands are 32-bit words, so reject values that do not fit.
+  auto GetUInt32 = [MemMD](unsigned I) -> std::optional<uint32_t> {
+    const auto *C =
+        mdconst::dyn_extract_or_null<ConstantInt>(MemMD->getOperand(I));
+    if (!C || !C->getValue().isIntN(32))
+      return std::nullopt;
+    return static_cast<uint32_t>(C->getZExtValue());
+  };
+  std::optional<uint32_t> AddrVal = GetUInt32(0);
+  std::optional<uint32_t> MemVal = GetUInt32(1);
+  if (!AddrVal || !MemVal)
+    return createStringError("Invalid spirv.MemoryModel metadata");
+  std::optional<SPIRV::AddressingModel::AddressingModel> Addr =
+      SPIRV::getAddressingModel(*AddrVal);
+  if (!Addr)
+    return createStringError(
+        "Unknown addressing model in spirv.MemoryModel metadata");
+  std::optional<SPIRV::MemoryModel::MemoryModel> Mem =
+      SPIRV::getMemoryModel(*MemVal);
+  if (!Mem)
+    return createStringError(
+        "Unknown memory model in spirv.MemoryModel metadata");
+  return SPIRVMemoryModel{*Addr, *Mem};
 }
 
 } // namespace llvm

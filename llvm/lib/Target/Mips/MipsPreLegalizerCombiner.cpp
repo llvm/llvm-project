@@ -11,13 +11,18 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "Mips.h"
 #include "MipsLegalizerInfo.h"
 #include "MipsTargetMachine.h"
 #include "llvm/CodeGen/GlobalISel/Combiner.h"
 #include "llvm/CodeGen/GlobalISel/CombinerHelper.h"
 #include "llvm/CodeGen/GlobalISel/CombinerInfo.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/IR/Analysis.h"
 
 #define DEBUG_TYPE "mips-prelegalizer-combiner"
 
@@ -84,21 +89,25 @@ public:
 // Pass boilerplate
 // ================
 
-class MipsPreLegalizerCombiner : public MachineFunctionPass {
+class MipsPreLegalizerCombinerLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  MipsPreLegalizerCombiner();
+  MipsPreLegalizerCombinerLegacy();
 
   StringRef getPassName() const override { return "MipsPreLegalizerCombiner"; }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 } // end anonymous namespace
 
-void MipsPreLegalizerCombiner::getAnalysisUsage(AnalysisUsage &AU) const {
+void MipsPreLegalizerCombinerLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addRequired<GISelValueTrackingAnalysisLegacy>();
   AU.addPreserved<GISelValueTrackingAnalysisLegacy>();
   AU.setPreservesCFG();
@@ -106,10 +115,12 @@ void MipsPreLegalizerCombiner::getAnalysisUsage(AnalysisUsage &AU) const {
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-MipsPreLegalizerCombiner::MipsPreLegalizerCombiner()
+MipsPreLegalizerCombinerLegacy::MipsPreLegalizerCombinerLegacy()
     : MachineFunctionPass(ID) {}
 
-bool MipsPreLegalizerCombiner::runOnMachineFunction(MachineFunction &MF) {
+static bool
+runPreLegalizerCombinerOnMF(MachineFunction &MF,
+                            function_ref<GISelValueTracking *()> GetVT) {
   if (MF.getProperties().hasFailedISel())
     return false;
 
@@ -117,23 +128,41 @@ bool MipsPreLegalizerCombiner::runOnMachineFunction(MachineFunction &MF) {
   const MipsLegalizerInfo *LI =
       static_cast<const MipsLegalizerInfo *>(ST.getLegalizerInfo());
 
-  GISelValueTracking *VT =
-      &getAnalysis<GISelValueTrackingAnalysisLegacy>().get(MF);
+  GISelValueTracking *VT = GetVT();
   MipsPreLegalizerCombinerInfo PCInfo;
   MipsPreLegalizerCombinerImpl Impl(MF, PCInfo, *VT, /*CSEInfo*/ nullptr, ST,
                                     /*MDT*/ nullptr, LI);
   return Impl.combineMachineInstrs();
 }
 
-char MipsPreLegalizerCombiner::ID = 0;
-INITIALIZE_PASS_BEGIN(MipsPreLegalizerCombiner, DEBUG_TYPE,
+char MipsPreLegalizerCombinerLegacy::ID = 0;
+INITIALIZE_PASS_BEGIN(MipsPreLegalizerCombinerLegacy, DEBUG_TYPE,
                       "Combine Mips machine instrs before legalization", false,
                       false)
 INITIALIZE_PASS_DEPENDENCY(GISelValueTrackingAnalysisLegacy)
-INITIALIZE_PASS_END(MipsPreLegalizerCombiner, DEBUG_TYPE,
+INITIALIZE_PASS_END(MipsPreLegalizerCombinerLegacy, DEBUG_TYPE,
                     "Combine Mips machine instrs before legalization", false,
                     false)
 
-FunctionPass *llvm::createMipsPreLegalizeCombiner() {
-  return new MipsPreLegalizerCombiner();
+FunctionPass *llvm::createMipsPreLegalizeCombinerLegacyPass() {
+  return new MipsPreLegalizerCombinerLegacy();
+}
+
+bool MipsPreLegalizerCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return runPreLegalizerCombinerOnMF(MF, [&]() {
+    return &getAnalysis<GISelValueTrackingAnalysisLegacy>().get(MF);
+  });
+}
+
+PreservedAnalyses
+MipsPreLegalizerCombinerPass::run(MachineFunction &MF,
+                                  MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  bool Changed = runPreLegalizerCombinerOnMF(
+      MF, [&]() { return &MFAM.getResult<GISelValueTrackingAnalysis>(MF); });
+  if (!Changed)
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses()
+      .preserveSet<CFGAnalyses>()
+      .preserve<GISelValueTrackingAnalysis>();
 }

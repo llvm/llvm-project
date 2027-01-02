@@ -75,6 +75,7 @@ add_llvm_unittest(SupportTests
   ParallelTest.cpp
   Path.cpp
   PerThreadBumpPtrAllocatorTest.cpp
+  PrefixMapperTest.cpp
   ProcessTest.cpp
   ProgramTest.cpp
   ProgramStackTest.cpp
@@ -91,7 +92,7 @@ add_llvm_unittest(SupportTests
   SipHashTest.cpp
   SourceMgrTest.cpp
   SpecialCaseListTest.cpp
-  SuffixTreeTest.cpp
+  SuffixArrayTest.cpp
   SwapByteOrderTest.cpp
   TarWriterTest.cpp
   TextEncodingTest.cpp

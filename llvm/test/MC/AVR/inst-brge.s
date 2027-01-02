@@ -11,8 +11,8 @@ foo:
 
 bar:
 
-; CHECK: brge .Ltmp0+50+2  ; encoding: [0bAAAAA100,0b111101AA]
-; CHECK: brge .Ltmp1+42+2  ; encoding: [0bAAAAA100,0b111101AA]
+; CHECK: brge .Ltmp0+50  ; encoding: [0bAAAAA100,0b111101AA]
+; CHECK: brge .Ltmp1+42  ; encoding: [0bAAAAA100,0b111101AA]
 ; CHECK: brge bar            ; encoding: [0bAAAAA100,0b111101AA]
 
 ; INST-LABEL: <foo>:

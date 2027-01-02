@@ -9,6 +9,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_SIFIXSGPRCOPIES_H
 #define LLVM_LIB_TARGET_AMDGPU_SIFIXSGPRCOPIES_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
@@ -18,6 +19,15 @@ public:
   SIFixSGPRCopiesPass() = default;
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
+
+  // Waterfall expansion may introduce PHIs.
+  MachineFunctionProperties getClearedProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 } // namespace llvm

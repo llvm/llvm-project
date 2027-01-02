@@ -9,6 +9,8 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/Analysis/DXILResource.h"
 #include "llvm/AsmParser/Parser.h"
+#include "llvm/IR/LLVMContext.h"
+#include "llvm/IR/Module.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/DXILABI.h"
 #include "gtest/gtest.h"
@@ -25,9 +27,9 @@ protected:
   LLVMContext *Context;
 
   virtual void SetUp() {
-    PB = new PassBuilder();
-    MAM = new ModuleAnalysisManager();
     Context = new LLVMContext();
+    PB = new PassBuilder(*Context);
+    MAM = new ModuleAnalysisManager();
     PB->registerModuleAnalyses(*MAM);
     MAM->registerPass([&] { return DXILResourceBindingAnalysis(); });
   }

@@ -25,7 +25,6 @@
 namespace llvm {
 
 class MemoryBuffer;
-template <typename T> class unique_function;
 
 namespace cas {
 
@@ -415,7 +414,7 @@ createPluginCASDatabases(
 ///
 /// Clients that want to be resilient to unexpected crashes during validation
 /// may call this from a separate process (e.g. via
-/// \c llvm-cas -validate-if-needed) and call \c recoverPluginCASDatabases if
+/// \c llvm-cas validate-if-needed) and call \c recoverPluginCASDatabases if
 /// it fails.
 ///
 /// \param PluginPath path of the dynamic library to load.
@@ -428,8 +427,9 @@ createPluginCASDatabases(
 /// should not be necessary.
 ///
 /// \returns \c Valid if the data is valid, \c Skipped if validation is not
-/// needed, or an \c Error if validation cannot be performed (including if the
-/// plugin does not support it) or the data is invalid.
+/// needed, or an \c Error if validation cannot be performed or the data is
+/// invalid. If the plugin does not support validation, the error has the
+/// error code \c std::errc::not_supported.
 LLVM_ABI Expected<ValidationResult> validatePluginCASDatabasesIfNeeded(
     StringRef PluginPath, StringRef OnDiskPath,
     ArrayRef<std::pair<std::string, std::string>> PluginArgs, bool CheckHash,

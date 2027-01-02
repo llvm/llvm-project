@@ -24,6 +24,33 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/Support/Casting.h"
 
+mlir::Location mlir::acc::unfuseLoc(mlir::Location loc) {
+  while (auto fusedLoc = mlir::dyn_cast<mlir::FusedLoc>(loc))
+    loc = fusedLoc.getLocations().back();
+  return loc;
+}
+
+std::optional<mlir::FileLineColLoc>
+mlir::acc::getFileLineColLoc(mlir::Location loc, bool errorOnInvalidLocation) {
+  mlir::Location unfusedLoc = unfuseLoc(loc);
+
+  if (auto fileLoc = mlir::dyn_cast<mlir::FileLineColLoc>(unfusedLoc))
+    return fileLoc;
+
+  if (auto callSiteLoc = mlir::dyn_cast<mlir::CallSiteLoc>(unfusedLoc)) {
+    if (auto calleeFileLoc = getFileLineColLoc(callSiteLoc.getCallee(), false))
+      return calleeFileLoc;
+    if (auto callerFileLoc =
+            getFileLineColLoc(callSiteLoc.getCaller(), errorOnInvalidLocation))
+      return callerFileLoc;
+  }
+
+  if (errorOnInvalidLocation)
+    llvm_unreachable(
+        "cannot get file:line information: invalid Location information");
+  return std::nullopt;
+}
+
 mlir::Operation *mlir::acc::getEnclosingComputeOp(mlir::Region &region) {
   return region
       .getParentOfType<ACC_COMPUTE_CONSTRUCT_OPS, mlir::acc::ComputeRegionOp>();
@@ -42,6 +69,21 @@ mlir::Value mlir::acc::getACCOperandForBlockArg(mlir::Value v) {
   assert(block == computeReg.getBody() &&
          "block must be the body of acc.compute_region");
   return computeReg.getOperand(barg);
+}
+
+mlir::BlockArgument
+mlir::acc::getACCBlockArgForOperand(mlir::OpOperand &operand) {
+  auto computeReg =
+      mlir::dyn_cast<mlir::acc::ComputeRegionOp>(operand.getOwner());
+  if (!computeReg)
+    return nullptr;
+  // `launch` then `ins` lead the operand list and map to the body arguments in
+  // order.
+  unsigned idx = operand.getOperandNumber();
+  if (idx >=
+      computeReg.getLaunchArgs().size() + computeReg.getInputArgs().size())
+    return nullptr;
+  return computeReg.getBody()->getArgument(idx);
 }
 
 mlir::Operation *mlir::acc::getACCDataClauseOpForBlockArg(mlir::Value v) {
@@ -187,6 +229,23 @@ std::string mlir::acc::getRecipeName(mlir::acc::RecipeKind kind,
   return recipeName;
 }
 
+std::optional<mlir::acc::FirstprivateRecipeOp>
+mlir::acc::getOrCreateFirstprivateRecipe(
+    mlir::OpBuilder &builder, mlir::Location loc, mlir::ModuleOp module,
+    llvm::StringRef recipeName, mlir::Value var, llvm::StringRef varName,
+    mlir::ValueRange bounds) {
+  if (auto existing =
+          module.lookupSymbol<mlir::acc::FirstprivateRecipeOp>(recipeName))
+    return existing;
+
+  // A recipe is a module-level symbol. The builder may point inside a
+  // function, where it cannot be inserted.
+  mlir::OpBuilder::InsertionGuard guard(builder);
+  builder.setInsertionPointToStart(module.getBody());
+  return mlir::acc::FirstprivateRecipeOp::createAndPopulate(
+      builder, loc, recipeName, var, varName, bounds);
+}
+
 mlir::Value mlir::acc::getBaseEntity(mlir::Value val) {
   if (auto partialEntityAccessOp =
           val.getDefiningOp<PartialEntityAccessOpInterface>()) {
@@ -197,11 +256,9 @@ mlir::Value mlir::acc::getBaseEntity(mlir::Value val) {
   return val;
 }
 
-/// Look up `symbol` in the `gpu.module`s of the enclosing module. A
-/// `gpu.module` is its own symbol table, so `lookupNearestSymbolFrom` from a
-/// user outside of it does not find definitions placed inside.
-static mlir::Operation *lookupSymbolInGPUModules(mlir::Operation *user,
-                                                 mlir::SymbolRefAttr symbol) {
+mlir::Operation *
+mlir::acc::lookupSymbolInGPUModules(mlir::Operation *user,
+                                    mlir::SymbolRefAttr symbol) {
   auto moduleOp = user->getParentOfType<mlir::ModuleOp>();
   if (!moduleOp)
     return nullptr;
@@ -277,20 +334,39 @@ bool mlir::acc::isValidSymbolUse(mlir::Operation *user,
   return hasDeclare;
 }
 
-bool mlir::acc::isDeviceAccessibleValue(mlir::Value val) {
+/// Finds the global variable that `addrOf` refers to, through `symbolTables`
+/// when provided (cached lookup) and by scanning the nearest symbol table
+/// otherwise.
+static mlir::acc::GlobalVariableOpInterface
+lookupGlobalVariable(mlir::Operation *addrOf, mlir::SymbolRefAttr symbol,
+                     mlir::SymbolTableCollection *symbolTables) {
+  if (symbolTables)
+    return symbolTables
+        ->lookupNearestSymbolFrom<mlir::acc::GlobalVariableOpInterface>(addrOf,
+                                                                        symbol);
+  return mlir::SymbolTable::lookupNearestSymbolFrom<
+      mlir::acc::GlobalVariableOpInterface>(addrOf, symbol);
+}
+
+bool mlir::acc::isDeviceAccessibleValue(
+    mlir::Value val, mlir::SymbolTableCollection *symbolTables) {
   // Check if the value is device data via type interfaces.
   // Device data is already resident on the device and does not need mapping.
   if (auto mappableTy = dyn_cast<mlir::acc::MappableType>(val.getType()))
-    if (mappableTy.isDeviceAccessible(val))
+    if (mappableTy.isDeviceAccessible(val, symbolTables))
       return true;
 
   if (auto pointerLikeTy = dyn_cast<mlir::acc::PointerLikeType>(val.getType()))
-    if (pointerLikeTy.isDeviceAccessible(val))
+    if (pointerLikeTy.isDeviceAccessible(val, symbolTables))
       return true;
 
   mlir::Operation *defOp = val.getDefiningOp();
   if (!defOp)
     return false;
+
+  if (mlir::isa<acc::AllocOp, acc::GetDevicePtrOp, acc::UseDeviceOp,
+                acc::DevicePtrOp>(defOp))
+    return true;
 
   // `acc.declare` with deviceptr marks data that is already associated with
   // the device.
@@ -306,35 +382,44 @@ bool mlir::acc::isDeviceAccessibleValue(mlir::Value val) {
   if (auto partialAccess =
           dyn_cast<mlir::acc::PartialEntityAccessOpInterface>(defOp)) {
     if (mlir::Value base = partialAccess.getBaseEntity())
-      return isDeviceAccessibleValue(base);
+      return isDeviceAccessibleValue(base, symbolTables);
   }
 
   // Handle address_of - check if the referenced global is device data.
   if (auto addrOfIface =
           dyn_cast<mlir::acc::AddressOfGlobalOpInterface>(defOp)) {
     auto symbol = addrOfIface.getSymbol();
-    if (auto global = mlir::SymbolTable::lookupNearestSymbolFrom<
-            mlir::acc::GlobalVariableOpInterface>(defOp, symbol))
+    if (auto global = lookupGlobalVariable(defOp, symbol, symbolTables))
       return global.isDeviceAccessible();
   }
 
   return false;
 }
 
-bool mlir::acc::isInDeviceMemoryValue(mlir::Value val) {
+bool mlir::acc::isInDeviceMemoryValue(
+    mlir::Value val, mlir::SymbolTableCollection *symbolTables) {
   // In-device-memory data is a subset of device-accessible data: it must be
   // accessible and its storage must physically reside in device memory.
   if (auto mappableTy = dyn_cast<mlir::acc::MappableType>(val.getType()))
-    if (mappableTy.isInDeviceMemory(val))
+    if (mappableTy.isInDeviceMemory(val, symbolTables))
       return true;
 
   if (auto pointerLikeTy = dyn_cast<mlir::acc::PointerLikeType>(val.getType()))
-    if (pointerLikeTy.isInDeviceMemory(val))
+    if (pointerLikeTy.isInDeviceMemory(val, symbolTables))
       return true;
 
   mlir::Operation *defOp = val.getDefiningOp();
   if (!defOp)
     return false;
+
+  if (mlir::isa<acc::AllocOp, acc::GetDevicePtrOp, acc::UseDeviceOp>(defOp))
+    return true;
+
+  if (auto devPtr = mlir::dyn_cast<acc::DevicePtrOp>(defOp)) {
+    mlir::Value var = devPtr.getVar();
+    return !var || !isDeviceAccessibleValue(var, symbolTables) ||
+           isInDeviceMemoryValue(var, symbolTables);
+  }
 
   // `acc.declare` with deviceptr marks data whose storage is already in device
   // memory.
@@ -350,22 +435,22 @@ bool mlir::acc::isInDeviceMemoryValue(mlir::Value val) {
   if (auto partialAccess =
           dyn_cast<mlir::acc::PartialEntityAccessOpInterface>(defOp)) {
     if (mlir::Value base = partialAccess.getBaseEntity())
-      return isInDeviceMemoryValue(base);
+      return isInDeviceMemoryValue(base, symbolTables);
   }
 
   // Handle address_of - check if the referenced global is in device memory.
   if (auto addrOfIface =
           dyn_cast<mlir::acc::AddressOfGlobalOpInterface>(defOp)) {
     auto symbol = addrOfIface.getSymbol();
-    if (auto global = mlir::SymbolTable::lookupNearestSymbolFrom<
-            mlir::acc::GlobalVariableOpInterface>(defOp, symbol))
+    if (auto global = lookupGlobalVariable(defOp, symbol, symbolTables))
       return global.isInDeviceMemory();
   }
 
   return false;
 }
 
-bool mlir::acc::isValidValueUse(mlir::Value val, mlir::Region &region) {
+bool mlir::acc::isValidValueUse(mlir::Value val, mlir::Region &region,
+                                mlir::SymbolTableCollection *symbolTables) {
   // Types that can be passed by value are legal.
   Type type = val.getType();
   if (type.isIntOrIndexOrFloat() || isa<mlir::ComplexType>(type) ||
@@ -381,7 +466,7 @@ bool mlir::acc::isValidValueUse(mlir::Value val, mlir::Region &region) {
     return true;
 
   // If this is device data, it is valid.
-  if (isDeviceAccessibleValue(val))
+  if (isDeviceAccessibleValue(val, symbolTables))
     return true;
 
   // Arguments of an enclosing acc routine are already on the device.

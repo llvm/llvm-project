@@ -2,7 +2,6 @@
 Make sure the getting a variable path works and doesn't crash.
 """
 
-
 import lldb
 import lldbsuite.test.lldbutil as lldbutil
 from lldbsuite.test.decorators import *
@@ -81,7 +80,7 @@ class TestVarPath(TestBase):
         )
 
     def do_test(self):
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "// Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 
@@ -124,14 +123,10 @@ class TestVarPath(TestBase):
                 v.GetError().Fail(), "Make sure we don't find 'pt_sp->not_valid_child'"
             )
 
-    @expectedFailureAll(
-        oslist=["windows"],
-        bugnumber="https://github.com/llvm/llvm-project/issues/25037",
-    )
     def test_frame_var_use_dynamic(self):
         """Test `SBFrame.GetValueForVariablePath` return the current value and variable type."""
         self.build()
-        (_, _, thread, _) = lldbutil.run_to_source_breakpoint(
+        _, _, thread, _ = lldbutil.run_to_source_breakpoint(
             self, "// Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
         frame: lldb.SBFrame = thread.GetFrameAtIndex(0)

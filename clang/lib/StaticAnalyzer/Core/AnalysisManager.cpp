@@ -7,6 +7,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/StaticAnalyzer/Core/PathSensitive/AnalysisManager.h"
+#include "clang/Basic/DiagnosticDriver.h"
+#include "clang/Basic/SourceManager.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringSwitch.h"
 
 using namespace clang;
 using namespace ento;
@@ -38,6 +43,19 @@ AnalysisManager::AnalysisManager(ASTContext &ASTCtx, Preprocessor &PP,
       PathConsumers(std::move(PDC)), CreateStoreMgr(storemgr),
       CreateConstraintMgr(constraintmgr), CheckerMgr(checkerMgr),
       options(Options) {
+  SmallVector<StringRef> Extensions;
+  if (!Options.UnityBuildFileExtensions.empty())
+    Options.UnityBuildFileExtensions.split(Extensions, ';');
+  for (StringRef Extension : Extensions) {
+    Extension = Extension.trim();
+    if (Extension.empty()) {
+      ASTCtx.getDiagnostics().Report(diag::err_analyzer_config_invalid_input)
+          << "unitybuild-file-extensions" << "a non-empty file extension";
+      continue;
+    }
+    UnityBuildFileExtensions.push_back(Extension);
+  }
+
   AnaCtxMgr.getCFGBuildOptions().setAllAlwaysAdd();
   AnaCtxMgr.getCFGBuildOptions().OmitImplicitValueInitializers = true;
   AnaCtxMgr.getCFGBuildOptions().AddCXXDefaultInitExprInAggregates =
@@ -53,4 +71,39 @@ void AnalysisManager::FlushDiagnostics() {
   for (const auto &Consumer : PathConsumers) {
     Consumer->FlushDiagnostics(&filesMade);
   }
+}
+
+bool AnalysisManager::isInCodeFile(SourceLocation SL) const {
+  const SourceManager &SM = Ctx.getSourceManager();
+  if (SM.isInMainFile(SL))
+    return true;
+
+  // Treat configured included source files #include "foo.cpp" same as the
+  // main file.
+  StringRef FileName = SM.getFilename(SL);
+  auto EndsWithExtension = [FileName](StringRef Extension) {
+    return FileName.ends_with(Extension);
+  };
+  if (llvm::any_of(UnityBuildFileExtensions, EndsWithExtension))
+    return true;
+
+  // Support the "unified sources" compilation method (eg. WebKit) that
+  // involves producing non-header files that include other non-header files.
+  // We should be included directly from a UnifiedSource* file
+  // and we shouldn't be a header - which is a very safe defensive check.
+  SourceLocation IL = SM.getIncludeLoc(SM.getFileID(SL));
+  if (!IL.isValid() || !SM.isInMainFile(IL))
+    return false;
+  // Should rather be "file name starts with", but the current .getFilename
+  // includes the full path.
+  if (SM.getFilename(IL).contains("UnifiedSource")) {
+    // It might be great to reuse FrontendOptions::getInputKindForExtension()
+    // but for now it doesn't discriminate between code and header files.
+    return llvm::StringSwitch<bool>(SM.getFilename(SL).rsplit('.').second)
+        .Cases({"c", "m", "mm", "C", "cc", "cp"}, true)
+        .Cases({"cpp", "CPP", "c++", "cxx", "cppm"}, true)
+        .Default(false);
+  }
+
+  return false;
 }

@@ -1,0 +1,142 @@
+# Corefiles whose "all image infos" or "load binary" LC_NOTE payloads point
+# past the end of the file, or at unterminated strings, must load without
+# crashing.
+
+# RUN: yaml2obj --docnum=1 %s -o %t.uuid-past-eof
+# RUN: %lldb -b -c %t.uuid-past-eof 2>&1 | FileCheck %s
+
+# RUN: yaml2obj --docnum=2 %s -o %t.path-past-eof
+# RUN: %lldb -b -c %t.path-past-eof 2>&1 | FileCheck %s
+
+# RUN: yaml2obj --docnum=3 %s -o %t.segments-past-eof
+# RUN: %lldb -b -c %t.segments-past-eof 2>&1 | FileCheck %s
+
+# RUN: yaml2obj --docnum=4 %s -o %t.load-binary-uuid-past-eof
+# RUN: %lldb -b -c %t.load-binary-uuid-past-eof 2>&1 | FileCheck %s
+
+# RUN: yaml2obj --docnum=5 %s -o %t.load-binary-unterminated-name
+# RUN: %lldb -b -c %t.load-binary-unterminated-name 2>&1 | FileCheck %s
+
+# CHECK: Core file '{{.*}}' (arm64) was loaded.
+
+# "all image infos": the only image entry starts 8 bytes before EOF, so its
+# uuid cannot be read.
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x0100000C
+  cpusubtype:      0x00000000
+  filetype:        0x00000004
+  ncmds:           1
+  sizeofcmds:      56
+  flags:           0x00000000
+  reserved:        0x00000000
+LoadCommands:
+  - cmd:             LC_NOTE
+    cmdsize:         56
+    data_owner:      'all image infos'
+    offset:          72
+    size:            16
+    PayloadBytes:    [ 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+                       0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 ]
+
+# "all image infos": the image entry's filepath offset is past EOF.
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x0100000C
+  cpusubtype:      0x00000000
+  filetype:        0x00000004
+  ncmds:           1
+  sizeofcmds:      104
+  flags:           0x00000000
+  reserved:        0x00000000
+LoadCommands:
+  - cmd:             LC_NOTE
+    cmdsize:         104
+    data_owner:      'all image infos'
+    offset:          72
+    size:            64
+    PayloadBytes:    [ 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+                       0x58, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 ]
+
+# "all image infos": the image entry claims 0xffffffff segments, at an offset
+# past EOF.
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x0100000C
+  cpusubtype:      0x00000000
+  filetype:        0x00000004
+  ncmds:           1
+  sizeofcmds:      104
+  flags:           0x00000000
+  reserved:        0x00000000
+LoadCommands:
+  - cmd:             LC_NOTE
+    cmdsize:         104
+    data_owner:      'all image infos'
+    offset:          72
+    size:            64
+    PayloadBytes:    [ 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+                       0x58, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x4D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                       0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00 ]
+
+# "load binary": the payload ends inside the uuid.
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x0100000C
+  cpusubtype:      0x00000000
+  filetype:        0x00000004
+  ncmds:           1
+  sizeofcmds:      56
+  flags:           0x00000000
+  reserved:        0x00000000
+LoadCommands:
+  - cmd:             LC_NOTE
+    cmdsize:         56
+    data_owner:      'load binary'
+    offset:          72
+    size:            16
+    PayloadBytes:    [ 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 ]
+
+# "load binary": the name is not NUL terminated before EOF.
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x0100000C
+  cpusubtype:      0x00000000
+  filetype:        0x00000004
+  ncmds:           1
+  sizeofcmds:      80
+  flags:           0x00000000
+  reserved:        0x00000000
+LoadCommands:
+  - cmd:             LC_NOTE
+    cmdsize:         80
+    data_owner:      'load binary'
+    offset:          72
+    size:            40
+    PayloadBytes:    [ 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+                       0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                       0xFF, 0xFF, 0xFF, 0xFF, 0x41, 0x41, 0x41, 0x41 ]

@@ -19,7 +19,7 @@ do1_header:
   store i32 0, ptr %var
   br label %do2_header
 
-; CHECK:    %[[#do2_header:]] = OpLabel
+; CHECK:     %[[#do2_header]] = OpLabel
 ; CHECK:                        OpLoopMerge %[[#do2_merge:]] %[[#do2_continue:]] None
 ; CHECK:                        OpBranch %[[#do3_header:]]
 do2_header:
@@ -27,7 +27,7 @@ do2_header:
   store i32 0, ptr %var
   br label %do3_header
 
-; CHECK:    %[[#do3_header:]] = OpLabel
+; CHECK:     %[[#do3_header]] = OpLabel
 ; CHECK:                        OpLoopMerge %[[#do3_merge:]] %[[#do3_continue:]] None
 ; CHECK:                        OpBranch %[[#do3_cond:]]
 do3_header:

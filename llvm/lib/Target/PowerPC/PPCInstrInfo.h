@@ -399,6 +399,14 @@ public:
     return get(Opcode).TSFlags & PPCII::MemriOp;
   }
 
+  /// Return true if \p Opcode is a conditional return that
+  /// PredicateInstruction makes from BLR8.
+  static bool isPredicatedBLR8(unsigned Opcode) {
+    return Opcode == PPC::BCCLR || Opcode == PPC::BCLR ||
+           Opcode == PPC::BCLRn || Opcode == PPC::BDZLR8 ||
+           Opcode == PPC::BDNZLR8;
+  }
+
   static bool isSameClassPhysRegCopy(unsigned Opcode) {
     unsigned CopyOpcodes[] = {PPC::OR,        PPC::OR8,   PPC::FMR,
                               PPC::VOR,       PPC::XXLOR, PPC::XXLORf,
@@ -558,8 +566,8 @@ public:
 
   // Select analysis.
   bool canInsertSelect(const MachineBasicBlock &, ArrayRef<MachineOperand> Cond,
-                       Register, Register, Register, int &, int &,
-                       int &) const override;
+                       Register, Register, Register,
+                       SelectExpansion &) const override;
   void insertSelect(MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
                     const DebugLoc &DL, Register DstReg,
                     ArrayRef<MachineOperand> Cond, Register TrueReg,

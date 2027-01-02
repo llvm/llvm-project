@@ -1,63 +1,66 @@
-{{! 
+{{!
     Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
     See https://llvm.org/LICENSE.txt for license information.
     SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-    
+
     This file defines the template for enums
 }}
-<div id="{{USR}}" class="delimiter-container">
-    <div>
-        <pre><code class="language-cpp code-clang-doc">enum {{#Scoped}}class {{/Scoped}}{{Name}}{{^Name}}(unnamed){{/Name}}{{#BaseType}} : {{QualName}}{{/BaseType}}</code></pre>
-    </div>
-    {{! Enum Values }}
-    <table class="table-wrapper">
-        <tbody>
-            <tr>
-                <th>Name</th>
-                <th>Value</th>
-                {{#HasComments}}
-                <th>Comments</th>
-                {{/HasComments}}
-            </tr>
-            {{#Members}}
-            <tr>
-                <td>{{Name}}</td>
-                {{! A ValueExpr is an explicitly assigned enum value }}
-                {{#Value}}
-                <td>{{Value}}</td>
-                {{/Value}}
-                {{^Value}}
-                <td>{{ValueExpr}}</td>
-                {{/Value}}
-                {{#HasComments}}
-                <td>{{#HasEnumMemberComments}}
-                    {{#Description}}
-                        {{#BriefComments}}
-                            {{#.}}
-                            <p class="paragraph-container">{{TextComment}}</p>
-                            {{/.}}
-                        {{/BriefComments}}
-                        {{#ParagraphComments}}
-                        <p class="paragraph-container">
-                            {{#.}}
-                            {{TextComment}}<br>
-                            {{/.}}
-                        </p>
-                        {{/ParagraphComments}}
-                    {{/Description}}
-                    {{/HasEnumMemberComments}}
-                    {{^HasEnumMemberComments}} -- {{/HasEnumMemberComments}}</td>
-                {{/HasComments}}
-            </tr>
-            {{/Members}}
-        </tbody>
-    </table>
-    {{#Description}}
-    <div class="doc-card">
+<dl id="{{USR}}" class="cpp enum">
+    <dt class="sig sig-object cpp">
+        <div class="sig-code"><code class="language-cpp code-clang-doc">enum {{#Scoped}}class {{/Scoped}}<strong>{{Name}}</strong>{{^Name}}(unnamed){{/Name}}{{#BaseType}} : {{QualName}}{{/BaseType}}</code></div>
+        <a class="headerlink" href="#{{USR}}" aria-label="Permalink to {{Name}}" title="Permalink to this definition">¶</a>
+    </dt>
+    <dd class="sig-description">
+        <div class="table-scroll">
+        <table class="table-wrapper">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Value</th>
+                    {{#HasComments}}
+                    <th scope="col">Comments</th>
+                    {{/HasComments}}
+                </tr>
+            </thead>
+            <tbody>
+                {{#Members}}
+                <tr>
+                    <td><code>{{Name}}</code></td>
+                    {{#Value}}
+                    <td><code>{{Value}}</code></td>
+                    {{/Value}}
+                    {{^Value}}
+                    <td><code>{{ValueExpr}}</code></td>
+                    {{/Value}}
+                    {{#HasComments}}
+                    <td>{{#HasEnumMemberComments}}
+                        {{#Description}}
+                            {{#BriefComments}}
+                                {{#.}}
+                                <p class="paragraph-container">{{TextComment}}</p>
+                                {{/.}}
+                            {{/BriefComments}}
+                            {{#ParagraphComments}}
+                            <p class="paragraph-container">
+                                {{#.}}
+                                {{TextComment}}<br>
+                                {{/.}}
+                            </p>
+                            {{/ParagraphComments}}
+                        {{/Description}}
+                        {{/HasEnumMemberComments}}
+                        {{^HasEnumMemberComments}} -- {{/HasEnumMemberComments}}</td>
+                    {{/HasComments}}
+                </tr>
+                {{/Members}}
+            </tbody>
+        </table>
+        </div>
+        {{#Description}}
         {{>Comments}}
-    </div>
-    {{/Description}}
-    {{#Location}}
-    <p>Defined at line {{LineNumber}} of file {{^FileURL}}{{Filename}}{{/FileURL}}{{#FileURL}}<a href="{{FileURL}}">{{Filename}}</a>{{/FileURL}}</p>
-    {{/Location}}
-</div>
+        {{/Description}}
+        {{#Location}}
+        <p class="sig-location">Defined at line {{LineNumber}} of file {{^FileURL}}<code>{{Filename}}</code>{{/FileURL}}{{#FileURL}}<a href="{{FileURL}}"><code>{{Filename}}</code></a>{{/FileURL}}</p>
+        {{/Location}}
+    </dd>
+</dl>

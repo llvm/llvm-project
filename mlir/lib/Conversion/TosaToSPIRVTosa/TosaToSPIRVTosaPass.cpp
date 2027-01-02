@@ -58,10 +58,10 @@ public:
 };
 } // namespace llvm::cl
 
-namespace mlir {
 #define GEN_PASS_DEF_TOSATOSPIRVTOSA
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace tosa {
 
 spirv::VerCapExtAttr getDefaultVerCapExtAttr(MLIRContext *context) {

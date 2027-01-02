@@ -523,7 +523,7 @@ static bool shouldPeelLastIteration(Loop &L, CmpPredicate Pred,
                                    L.getLoopPredecessor()->getTerminator()))
     return false;
 
-  auto Guards = ScalarEvolution::LoopGuards::collect(&L, SE);
+  auto Guards = ScalarEvolution::LoopGuards::collectOnDemand(&L, SE);
   BTC = SE.applyLoopGuards(BTC, Guards);
   RightSCEV = SE.applyLoopGuards(RightSCEV, Guards);
   const SCEV *ValAtLastIter = LeftAR->evaluateAtIteration(BTC, SE);
@@ -595,27 +595,24 @@ countToEliminateCompares(Loop &L, unsigned MaxPeelCount, ScalarEvolution &SE,
     const SCEV *LeftSCEV = SE.getSCEV(LeftVal);
     const SCEV *RightSCEV = SE.getSCEV(RightVal);
 
+    // Check if we have a condition with one AddRec and one non AddRec
+    // expression. Avoid huge SCEV computations in the loop below, make sure we
+    // only consider AddRecs of the loop we are trying to peel.
+    bool Swap = !isa<SCEVAddRecExpr>(LeftSCEV);
+    const auto *LeftAR = dyn_cast<SCEVAddRecExpr>(Swap ? RightSCEV : LeftSCEV);
+    if (!LeftAR || !LeftAR->isAffine() || LeftAR->getLoop() != &L)
+      return;
+
     // Do not consider predicates that are known to be true or false
     // independently of the loop iteration.
     if (SE.evaluatePredicate(Pred, LeftSCEV, RightSCEV))
       return;
 
-    // Check if we have a condition with one AddRec and one non AddRec
-    // expression. Normalize LeftSCEV to be the AddRec.
-    if (!isa<SCEVAddRecExpr>(LeftSCEV)) {
-      if (isa<SCEVAddRecExpr>(RightSCEV)) {
-        std::swap(LeftSCEV, RightSCEV);
-        Pred = ICmpInst::getSwappedPredicate(Pred);
-      } else
-        return;
+    // Normalize LeftSCEV to be the AddRec.
+    if (Swap) {
+      std::swap(LeftSCEV, RightSCEV);
+      Pred = ICmpInst::getSwappedPredicate(Pred);
     }
-
-    const SCEVAddRecExpr *LeftAR = cast<SCEVAddRecExpr>(LeftSCEV);
-
-    // Avoid huge SCEV computations in the loop below, make sure we only
-    // consider AddRecs of the loop we are trying to peel.
-    if (!LeftAR->isAffine() || LeftAR->getLoop() != &L)
-      return;
     if (!(ICmpInst::isEquality(Pred) && LeftAR->hasNoSelfWrap()) &&
         !SE.getMonotonicPredicateType(LeftAR, Pred))
       return;
@@ -656,7 +653,6 @@ countToEliminateCompares(Loop &L, unsigned MaxPeelCount, ScalarEvolution &SE,
     }
 
     DesiredPeelCount = std::max(DesiredPeelCount, NewPeelCount);
-    DesiredPeelCountLast = std::max(DesiredPeelCountLast, NewPeelCount);
   };
 
   auto ComputePeelCountMinMax = [&](MinMaxIntrinsic *MinMax) {
@@ -1150,6 +1146,10 @@ void llvm::peelLoop(Loop *L, unsigned PeelCount, bool PeelLast, LoopInfo *LI,
   BasicBlock *InsertBot;
   BasicBlock *NewPreHeader = nullptr;
   DenseMap<Instruction *, Value *> ExitValues;
+
+  // Save the estimate before peeling can change the branch weights.
+  auto EstimatedTripCount = getLoopEstimatedTripCount(L);
+
   if (PeelLast) {
     // It is convenient to split the single exit block from the latch the
     // into 3 parts - two blocks to anchor the peeled copy of the loop body,
@@ -1324,7 +1324,7 @@ void llvm::peelLoop(Loop *L, unsigned PeelCount, bool PeelLast, LoopInfo *LI,
 
     // Remap to use values from the current iteration instead of the
     // previous one.
-    remapInstructionsInBlocks(NewBlocks, VMap);
+    remapInstructionsInBlocks(NewBlocks, VMap, AC);
 
     if (Iter == 0) {
       if (PeelLast) {
@@ -1415,13 +1415,11 @@ void llvm::peelLoop(Loop *L, unsigned PeelCount, bool PeelLast, LoopInfo *LI,
   // analysis later needs to determine the trip count of the remaining loop
   // while examining it in isolation without considering the probability of
   // actually reaching it, we store the new trip count as separate metadata.
-  if (auto EstimatedTripCount = getLoopEstimatedTripCount(L)) {
-    unsigned EstimatedTripCountNew = *EstimatedTripCount;
-    if (EstimatedTripCountNew < TotalPeeled)
-      EstimatedTripCountNew = 0;
-    else
-      EstimatedTripCountNew -= TotalPeeled;
-    setLoopEstimatedTripCount(L, EstimatedTripCountNew);
+  if (EstimatedTripCount) {
+    // The estimate already accounts for the AlreadyPeeled iterations.
+    // Subtract only the iterations peeled by this call.
+    setLoopEstimatedTripCount(L, *EstimatedTripCount -
+                                     std::min(*EstimatedTripCount, PeelCount));
   }
 
   if (Loop *ParentLoop = L->getParentLoop())

@@ -48,6 +48,18 @@ entry:
   ret void
 }
 
+; Accesses with the same scope list use the same scopes of the disjoint domain.
+define void @foo5(ptr nocapture %a, ptr nocapture readonly %c) {
+entry:
+; CHECK-LABEL: Function: foo5
+  %0 = load float, ptr %c, align 4, !alias.scope !3
+  %arrayidx.i = getelementptr inbounds float, ptr %a, i64 5
+  store float %0, ptr %arrayidx.i, align 4, !alias.scope !3
+
+; CHECK: MayAlias:   %0 = load float, ptr %c, align 4, !alias.scope !{{[0-9]+}} <->   store float %0, ptr %arrayidx.i, align 4, !alias.scope !{{[0-9]+}}
+  ret void
+}
+
 !0 = !{!0, i1 true, !"disjoint domain"}
 !1 = !{!1, !0, !"scope 1"}
 !2 = !{!2, !0, !"scope 2"}

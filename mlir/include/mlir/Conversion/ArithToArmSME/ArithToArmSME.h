@@ -15,10 +15,12 @@ namespace mlir {
 
 class RewritePatternSet;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_ARITHTOARMSMECONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace arith {
 void populateArithToArmSMEConversionPatterns(RewritePatternSet &patterns);
 } // namespace arith

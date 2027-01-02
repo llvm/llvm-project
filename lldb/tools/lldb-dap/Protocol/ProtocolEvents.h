@@ -176,6 +176,9 @@ struct StoppedEventBody {
   /// - Multiple function breakpoints with different function names map to the
   /// same location.
   std::vector<lldb::break_id_t> hitBreakpointIds;
+
+  /// The id of the stack frame the client should focus, as in `stackTrace`.
+  std::optional<uint64_t> focusedStackFrameId;
 };
 llvm::json::Value toJSON(const StoppedEventBody &);
 

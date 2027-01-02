@@ -3,17 +3,33 @@ set( LLVM_LINK_COMPONENTS
   Core
   LineEditor
   Option
-  OrcJIT
-  OrcShared
   Support
   TargetParser
   )
 
+set(LLVM_TARGET_DEFINITIONS Opts.td)
+llvm_tablegen(Opts.inc -gen-opt-parser-defs)
+add_public_tablegen_target(ClangReplOptsTableGen)
+
 add_clang_tool(clang-repl
   ClangRepl.cpp
 
+  DEPENDS
+  ClangReplOptsTableGen
+
   EXPORT_SYMBOLS
   )
+
+if(EMSCRIPTEN)
+  # Incremental modules use dlopen and resolve symbols from the tool.
+  target_link_options(clang-repl PRIVATE
+    "-fwasm-exceptions"
+    "SHELL:-s MAIN_MODULE=1"
+    "LINKER:--export=__clang_Interpreter_SetValueWithAlloc"
+    "LINKER:--export=__clang_Interpreter_SetValueNoAlloc"
+    "LINKER:--export=_ZnwmPv26__clang_Interpreter_NewTag"
+  )
+endif()
 
 if(MSVC)
   set_target_properties(clang-repl PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS 1)
@@ -62,6 +78,7 @@ endif(MSVC)
 clang_target_link_libraries(clang-repl PRIVATE
   clangAST
   clangBasic
+  clangDriver
   clangFrontend
   clangInterpreter
   )

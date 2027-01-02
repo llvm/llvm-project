@@ -1,0 +1,2 @@
+_os_unfair_recursive_lock_lock
+_os_unfair_recursive_lock_lock_with_flags

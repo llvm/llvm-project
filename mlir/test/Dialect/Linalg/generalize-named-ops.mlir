@@ -361,6 +361,38 @@ func.func @batch_reduce_gemm(%lhs: memref<7x8x9xf32>, %rhs: memref<7x9x8xf32>, %
 
 // -----
 
+// CHECK-LABEL: func.func @batch_reduce_matmul_cast_signed(
+func.func @batch_reduce_matmul_cast_signed(%lhs: memref<1x1x1xi8>,
+                                           %rhs: memref<1x1x1xi16>,
+                                           %out: memref<1x1xi32>) {
+  // CHECK:      linalg.generic
+  // CHECK:        ^bb0(%[[LHS:.*]]: i8, %[[RHS:.*]]: i16, %{{.*}}: i32):
+  // CHECK-NEXT:     arith.extsi %[[LHS]] : i8 to i32
+  // CHECK-NEXT:     arith.extsi %[[RHS]] : i16 to i32
+  linalg.batch_reduce_matmul ins(%lhs, %rhs: memref<1x1x1xi8>, memref<1x1x1xi16>)
+                             outs(%out: memref<1x1xi32>)
+                             {cast = #linalg.type_fn<cast_signed>}
+  return
+}
+
+// -----
+
+// CHECK-LABEL: func.func @batch_reduce_matmul_cast_unsigned(
+func.func @batch_reduce_matmul_cast_unsigned(%lhs: memref<1x1x1xi8>,
+                                             %rhs: memref<1x1x1xi16>,
+                                             %out: memref<1x1xi32>) {
+  // CHECK:      linalg.generic
+  // CHECK:        ^bb0(%[[LHS:.*]]: i8, %[[RHS:.*]]: i16, %{{.*}}: i32):
+  // CHECK-NEXT:     arith.extui %[[LHS]] : i8 to i32
+  // CHECK-NEXT:     arith.extui %[[RHS]] : i16 to i32
+  linalg.batch_reduce_matmul ins(%lhs, %rhs: memref<1x1x1xi8>, memref<1x1x1xi16>)
+                             outs(%out: memref<1x1xi32>)
+                             {cast = #linalg.type_fn<cast_unsigned>}
+  return
+}
+
+// -----
+
 func.func @generalize_batch_reduce_gemm_bf16(%lhs: memref<7x8x9xbf16>, %rhs: memref<7x9x8xbf16>, %out: memref<8x8xf32>) {
   linalg.batch_reduce_matmul ins(%lhs, %rhs: memref<7x8x9xbf16>, memref<7x9x8xbf16>)
                              outs(%out: memref<8x8xf32>)
@@ -886,6 +918,41 @@ func.func @generalize_scaled_contract_integer_data(
 //      CHECK:   %[[B_CAST:.+]] = arith.sitofp %[[B_ARG]] : i8 to f32
 //      CHECK:   %[[SB_EXT:.+]] = arith.extf %[[SB_ARG]] : f8E8M0FNU to f32
 //      CHECK:   %[[SRHS:.+]] = arith.mulf %[[B_CAST]], %[[SB_EXT]] : f32
+//      CHECK:   %[[PROD:.+]] = arith.mulf %[[SLHS]], %[[SRHS]] : f32
+//      CHECK:   %[[ACC:.+]] = arith.addf %[[C_ARG]], %[[PROD]] : f32
+//      CHECK:   linalg.yield %[[ACC]] : f32
+
+// -----
+
+// Scales other than f8E8M0FNU are applied by value without a scaling extension.
+
+func.func @generalize_scaled_contract_non_e8m0_scale(
+    %A: tensor<8x16xf8E5M2>, %sA: tensor<8xf16>,
+    %B: tensor<4x16xf8E5M2>, %sB: tensor<4xf8E4M3FN>,
+    %C: tensor<8x4xf32>) -> tensor<8x4xf32> {
+  %D = linalg.scaled_contract
+      indexing_maps = [affine_map<(m, n, k) -> (m, k)>,
+                       affine_map<(m, n, k) -> (m)>,
+                       affine_map<(m, n, k) -> (n, k)>,
+                       affine_map<(m, n, k) -> (n)>,
+                       affine_map<(m, n, k) -> (m, n)>]
+      ins(%A, %sA, %B, %sB
+        : tensor<8x16xf8E5M2>, tensor<8xf16>,
+          tensor<4x16xf8E5M2>, tensor<4xf8E4M3FN>)
+      outs(%C : tensor<8x4xf32>) -> tensor<8x4xf32>
+  return %D : tensor<8x4xf32>
+}
+
+// CHECK-LABEL: func @generalize_scaled_contract_non_e8m0_scale
+//      CHECK:  linalg.generic
+//      CHECK: ^{{.*}}(%[[A_ARG:.+]]: f8E5M2, %[[SA_ARG:.+]]: f16, %[[B_ARG:.+]]: f8E5M2, %[[SB_ARG:.+]]: f8E4M3FN, %[[C_ARG:.+]]: f32)
+//  CHECK-NOT:   arith.scaling_extf
+//      CHECK:   %[[A_EXT:.+]] = arith.extf %[[A_ARG]] : f8E5M2 to f32
+//      CHECK:   %[[SA_EXT:.+]] = arith.extf %[[SA_ARG]] : f16 to f32
+//      CHECK:   %[[SLHS:.+]] = arith.mulf %[[A_EXT]], %[[SA_EXT]] : f32
+//      CHECK:   %[[B_EXT:.+]] = arith.extf %[[B_ARG]] : f8E5M2 to f32
+//      CHECK:   %[[SB_EXT:.+]] = arith.extf %[[SB_ARG]] : f8E4M3FN to f32
+//      CHECK:   %[[SRHS:.+]] = arith.mulf %[[B_EXT]], %[[SB_EXT]] : f32
 //      CHECK:   %[[PROD:.+]] = arith.mulf %[[SLHS]], %[[SRHS]] : f32
 //      CHECK:   %[[ACC:.+]] = arith.addf %[[C_ARG]], %[[PROD]] : f32
 //      CHECK:   linalg.yield %[[ACC]] : f32

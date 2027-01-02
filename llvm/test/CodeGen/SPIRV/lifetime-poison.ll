@@ -7,8 +7,8 @@ target triple = "spirv64-amd-amdhsa"
 declare void @llvm.lifetime.end.p0(ptr captures(none)) addrspace(4) #0
 
 define spir_kernel void @foo() addrspace(4) {
-; CHECK: %4 = OpFunction %2 None %3              ; -- Begin function foo
-; CHECK: %5 = OpLabel
+; CHECK: %[[#]] = OpFunction %[[#]] None %[[#]]              ; -- Begin function foo
+; CHECK: %[[#]] = OpLabel
 ; CHECK: OpReturn
   call addrspace(4) void @llvm.lifetime.start.p0(ptr poison)
   call addrspace(4) void @llvm.lifetime.end.p0(ptr poison)

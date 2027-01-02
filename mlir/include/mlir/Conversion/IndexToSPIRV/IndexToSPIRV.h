@@ -16,14 +16,15 @@ namespace mlir {
 class RewritePatternSet;
 class SPIRVTypeConverter;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTINDEXTOSPIRVPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace index {
 void populateIndexToSPIRVPatterns(const SPIRVTypeConverter &converter,
                                   RewritePatternSet &patterns);
-std::unique_ptr<OperationPass<>> createConvertIndexToSPIRVPass();
 } // namespace index
 } // namespace mlir
 

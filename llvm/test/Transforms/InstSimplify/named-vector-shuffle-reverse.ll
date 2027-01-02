@@ -24,4 +24,33 @@ define <vscale x 4 x i32> @splat_reverse(i32 %a) {
   ret <vscale x 4 x i32> %rev
 }
 
+; Test reverse of a compare of splats is eliminated.
+define <4 x i1> @splat_cmp_reverse(<4 x i32> %a, <4 x i32> %b) {
+; CHECK-LABEL: @splat_cmp_reverse(
+; CHECK-NEXT:    [[SA:%.*]] = shufflevector <4 x i32> [[A:%.*]], <4 x i32> poison, <4 x i32> <i32 2, i32 2, i32 2, i32 2>
+; CHECK-NEXT:    [[SB:%.*]] = shufflevector <4 x i32> [[B:%.*]], <4 x i32> poison, <4 x i32> <i32 2, i32 2, i32 2, i32 2>
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt <4 x i32> [[SA]], [[SB]]
+; CHECK-NEXT:    ret <4 x i1> [[CMP]]
+;
+  %sa = shufflevector <4 x i32> %a, <4 x i32> poison, <4 x i32> <i32 2, i32 2, i32 2, i32 2>
+  %sb = shufflevector <4 x i32> %b, <4 x i32> poison, <4 x i32> <i32 2, i32 2, i32 2, i32 2>
+  %cmp = icmp slt <4 x i32> %sa, %sb
+  %rev = tail call <4 x i1> @llvm.vector.reverse.v4i1(<4 x i1> %cmp)
+  ret <4 x i1> %rev
+}
+
+; Negative test: only one compare operand is a splat.
+define <4 x i1> @splat_cmp_reverse_not_splat(<4 x i32> %a, <4 x i32> %b) {
+; CHECK-LABEL: @splat_cmp_reverse_not_splat(
+; CHECK-NEXT:    [[SA:%.*]] = shufflevector <4 x i32> [[A:%.*]], <4 x i32> poison, <4 x i32> <i32 2, i32 2, i32 2, i32 2>
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt <4 x i32> [[SA]], [[B:%.*]]
+; CHECK-NEXT:    [[REV:%.*]] = tail call <4 x i1> @llvm.vector.reverse.v4i1(<4 x i1> [[CMP]])
+; CHECK-NEXT:    ret <4 x i1> [[REV]]
+;
+  %sa = shufflevector <4 x i32> %a, <4 x i32> poison, <4 x i32> <i32 2, i32 2, i32 2, i32 2>
+  %cmp = icmp slt <4 x i32> %sa, %b
+  %rev = tail call <4 x i1> @llvm.vector.reverse.v4i1(<4 x i1> %cmp)
+  ret <4 x i1> %rev
+}
+
 declare <vscale x 4 x i32> @llvm.vector.reverse.nxv4i32(<vscale x 4 x i32>)

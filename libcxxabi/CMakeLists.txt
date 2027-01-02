@@ -4,18 +4,20 @@
 # Setup Project
 #===============================================================================
 
-cmake_minimum_required(VERSION 3.20.0)
-if("${CMAKE_VERSION}" VERSION_LESS "3.31.0")
-  message(WARNING
-    "Your CMake version is ${CMAKE_VERSION}. Starting with LLVM 24, the "
-    "minimum version of CMake required to build LLVM will become 3.31.0, and "
-    "using an older CMake will become an error. Please upgrade your CMake to "
-    "at least 3.31.0 now to avoid issues in the future.")
+cmake_minimum_required(VERSION 3.31.0)
+
+# GCC 16's module scanning redirects standard header includes to libstdc++
+# headers, which fails when using libc++ headers.
+# https://gcc.gnu.org/bugzilla/show_bug.cgi?id=127940
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND POLICY CMP0155)
+  cmake_policy(SET CMP0155 OLD)
 endif()
 
 set(LLVM_SUBPROJECT_TITLE "libc++abi")
 
 set(LLVM_COMMON_CMAKE_UTILS "${CMAKE_CURRENT_SOURCE_DIR}/../cmake")
+include(${LLVM_COMMON_CMAKE_UTILS}/Modules/CMakePolicy.cmake
+  NO_POLICY_SCOPE)
 
 # Add path for custom modules
 list(INSERT CMAKE_MODULE_PATH 0

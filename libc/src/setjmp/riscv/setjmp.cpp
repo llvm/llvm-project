@@ -15,7 +15,7 @@
 #endif
 
 #define STORE_IMPL(insns, reg, val)                                            \
-  LIBC_INLINE_ASM(#insns " " #reg ", %0\n\t" : : "m"(val) :)
+  asm volatile(#insns " " #reg ", %0\n\t" : : "m"(val) :)
 
 #ifdef LIBC_TARGET_ARCH_IS_RISCV32
 #define STORE(reg, val) STORE_IMPL(sw, reg, val)

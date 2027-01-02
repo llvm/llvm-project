@@ -1165,7 +1165,7 @@ After the synthetic child provider is executed, the `std::vector` variable
 won't show `__begin` as child anymore, even through the SB API. It will have
 instead the children calculated by the provider. In case the actual raw
 children are needed, a call to `value.GetNonSyntheticValue()` is enough to
-get a raw version of the value. It is import to remember this when implementing
+get a raw version of the value. It is important to remember this when implementing
 Summary String providers, as they run after the synthetic child provider.
 
 In some cases, if LLDB is unable to use the real object to get a child
