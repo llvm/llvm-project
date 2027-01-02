@@ -27,14 +27,14 @@ tip of tree development, particularly during bring up of a new project.
 ### The Basics
 
 1. Make sure that your Modules contain both a data layout specification and
-   target triple. Without these pieces, non of the target-specific optimization
+   target triple. Without these pieces, none of the target-specific optimizations
    will be enabled. This can have a major effect on the generated code quality.
 2. For each function or global emitted, use the most private linkage type
    possible (private, internal or linkonce_odr preferably). Doing so will
    make LLVM's inter-procedural optimizations much more effective.
 3. Avoid high in-degree basic blocks (e.g. basic blocks with dozens or hundreds
    of predecessors). Among other issues, the register allocator is known to
-   perform badly with confronted with such structures. The only exception to
+   perform badly when confronted with such structures. The only exception to
    this guidance is that a unified return block with high in-degree is fine.
 
 ### Use of allocas
@@ -200,7 +200,7 @@ As a result, alignment is mandatory for atomic loads and stores.
     that fact is critical for optimization purposes. Assumes are a great
     prototyping mechanism, but they can have negative effects on both compile
     time and optimization effectiveness. The former is fixable with enough
-    effort, but the later is fairly fundamental to their designed purpose. If
+    effort, but the latter is fairly fundamental to their designed purpose. If
     you are creating a non-terminator unreachable instruction or passing a false
     value, use the `store i1 true, ptr poison, align 1` canonical form.
 12. Avoid extremely deep loop nesting. Several loop transformations have cubic
