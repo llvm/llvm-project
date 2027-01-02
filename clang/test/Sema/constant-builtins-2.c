@@ -509,6 +509,13 @@ int h23 = __builtin_bswapg((_BitInt(24))0x1234) == (_BitInt(24))0x3412 ? 1 : f()
 int h23a = __builtin_bswapg((_BitInt(3))0x3) == (_BitInt(3))0x3 ? 1 : f();
 // expected-error@-1 {{_BitInt type '_BitInt(3)' (3 bits) must be a multiple of 16 bits for byte swapping}}
 
+typedef unsigned _BitInt(63) UInt63;
+typedef unsigned _BitInt(64) UInt64;
+void test_bswapg_typedef(UInt63 x, UInt64 y) {
+  (void)__builtin_bswapg(x); // expected-error {{(63 bits) must be a multiple of 16 bits for byte swapping}}
+  (void)__builtin_bswapg(y);
+}
+
 char h24[__builtin_bitreverseg((char)0x01) == (char)0x80 ? 1 : -1];
 char h25[__builtin_bitreverseg((short)0x3C48) == (short)0x123C ? 1 : -1];
 char h26[__builtin_bitreverseg(0x12345678) == 0x1E6A2C48 ? 1 : -1];

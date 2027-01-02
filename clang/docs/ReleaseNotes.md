@@ -1275,6 +1275,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### Bug Fixes to Compiler Builtins
 
+- Fixed a missing diagnostic for unsupported `_BitInt` widths passed to
+  `__builtin_bswapg` through a typedef. (#GH257389)
+
 - Fixed `__arithmetic_fence` incorrectly rejecting sizeless SVE vectors of
   floating-point elements. (#GH223145)
 - Masked vector memory builtins now reject pointer arguments such as `void *`
