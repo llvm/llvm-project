@@ -1358,3 +1358,135 @@ backedge:
 exit:
   ret i32 %s.next
 }
+
+@lzma_crc32_table = external local_unnamed_addr constant [8 x [256 x i32]], align 16
+
+; Modeled on lzma_mf_bt4_skip in SPEC CPU 2017 557.xz_r
+; (liblzma/lz/lz_encoder_mf.c). The load of read_pos in the loop header is PREd
+; into the preheader and reloaded in the exit block of the inner loop. Proving
+; that nothing frees the pointer between the header load and that reload needs
+; willNotFreeBetween to check 43 instructions.
+define void @lzma_mf_bt4_skip(ptr %mf, ptr %buf, ptr %son, i1 %skip, i1 %inner.back, i1 %done) {
+; CHECK-LABEL: @lzma_mf_bt4_skip(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[READ_POS_PTR:%.*]] = getelementptr i8, ptr [[MF:%.*]], i64 24
+; CHECK-NEXT:    [[READ_POS_PRE1:%.*]] = load i32, ptr [[READ_POS_PTR]], align 8
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[READ_POS:%.*]] = phi i32 [ [[READ_POS2:%.*]], [[LATCH:%.*]] ], [ [[READ_POS_PRE1]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    br i1 [[SKIP:%.*]], label [[LATCH]], label [[BODY:%.*]]
+; CHECK:       body:
+; CHECK-NEXT:    [[CUR:%.*]] = getelementptr inbounds nuw i8, ptr [[BUF:%.*]], i32 [[READ_POS]]
+; CHECK-NEXT:    [[B0:%.*]] = load i8, ptr [[CUR]], align 1
+; CHECK-NEXT:    [[I0:%.*]] = zext i8 [[B0]] to i64
+; CHECK-NEXT:    [[T0:%.*]] = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 [[I0]]
+; CHECK-NEXT:    [[C0:%.*]] = load i32, ptr [[T0]], align 4
+; CHECK-NEXT:    [[H0:%.*]] = xor i32 [[C0]], [[READ_POS]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[CUR]], i64 1
+; CHECK-NEXT:    [[B1:%.*]] = load i8, ptr [[P1]], align 1
+; CHECK-NEXT:    [[I1:%.*]] = zext i8 [[B1]] to i64
+; CHECK-NEXT:    [[T1:%.*]] = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 [[I1]]
+; CHECK-NEXT:    [[C1:%.*]] = load i32, ptr [[T1]], align 4
+; CHECK-NEXT:    [[H1:%.*]] = xor i32 [[C1]], [[H0]]
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[CUR]], i64 2
+; CHECK-NEXT:    [[B2:%.*]] = load i8, ptr [[P2]], align 1
+; CHECK-NEXT:    [[I2:%.*]] = zext i8 [[B2]] to i64
+; CHECK-NEXT:    [[T2:%.*]] = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 [[I2]]
+; CHECK-NEXT:    [[C2:%.*]] = load i32, ptr [[T2]], align 4
+; CHECK-NEXT:    [[H2:%.*]] = xor i32 [[C2]], [[H1]]
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[CUR]], i64 3
+; CHECK-NEXT:    [[B3:%.*]] = load i8, ptr [[P3]], align 1
+; CHECK-NEXT:    [[I3:%.*]] = zext i8 [[B3]] to i64
+; CHECK-NEXT:    [[T3:%.*]] = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 [[I3]]
+; CHECK-NEXT:    [[C3:%.*]] = load i32, ptr [[T3]], align 4
+; CHECK-NEXT:    [[H3:%.*]] = xor i32 [[C3]], [[H2]]
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[CUR]], i64 4
+; CHECK-NEXT:    [[B4:%.*]] = load i8, ptr [[P4]], align 1
+; CHECK-NEXT:    [[I4:%.*]] = zext i8 [[B4]] to i64
+; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 [[I4]]
+; CHECK-NEXT:    [[C4:%.*]] = load i32, ptr [[T4]], align 4
+; CHECK-NEXT:    [[H4:%.*]] = xor i32 [[C4]], [[H3]]
+; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds nuw i8, ptr [[CUR]], i64 5
+; CHECK-NEXT:    [[B5:%.*]] = load i8, ptr [[P5]], align 1
+; CHECK-NEXT:    [[I5:%.*]] = zext i8 [[B5]] to i64
+; CHECK-NEXT:    [[T5:%.*]] = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 [[I5]]
+; CHECK-NEXT:    [[C5:%.*]] = load i32, ptr [[T5]], align 4
+; CHECK-NEXT:    [[H5:%.*]] = xor i32 [[C5]], [[H4]]
+; CHECK-NEXT:    br label [[INNER:%.*]]
+; CHECK:       inner:
+; CHECK-NEXT:    [[HASH:%.*]] = phi i32 [ [[H5]], [[BODY]] ], [ [[HASH_NEXT:%.*]], [[INNER]] ]
+; CHECK-NEXT:    store i32 [[HASH]], ptr [[SON:%.*]], align 4
+; CHECK-NEXT:    [[HASH_NEXT]] = add i32 [[HASH]], 1
+; CHECK-NEXT:    br i1 [[INNER_BACK:%.*]], label [[INNER]], label [[INNER_EXIT:%.*]]
+; CHECK:       inner.exit:
+; CHECK-NEXT:    [[READ_POS_PRE:%.*]] = load i32, ptr [[READ_POS_PTR]], align 8
+; CHECK-NEXT:    br label [[LATCH]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[READ_POS2]] = phi i32 [ [[READ_POS_PRE]], [[INNER_EXIT]] ], [ [[READ_POS]], [[LOOP]] ]
+; CHECK-NEXT:    br i1 [[DONE:%.*]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %read_pos.ptr = getelementptr i8, ptr %mf, i64 24
+  br label %loop
+
+loop:
+  %read_pos = load i32, ptr %read_pos.ptr, align 8
+  br i1 %skip, label %latch, label %body
+
+body:
+  %cur = getelementptr inbounds nuw i8, ptr %buf, i32 %read_pos
+  %p0 = getelementptr inbounds nuw i8, ptr %cur, i64 0
+  %b0 = load i8, ptr %p0, align 1
+  %i0 = zext i8 %b0 to i64
+  %t0 = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 %i0
+  %c0 = load i32, ptr %t0, align 4
+  %h0 = xor i32 %c0, %read_pos
+  %p1 = getelementptr inbounds nuw i8, ptr %cur, i64 1
+  %b1 = load i8, ptr %p1, align 1
+  %i1 = zext i8 %b1 to i64
+  %t1 = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 %i1
+  %c1 = load i32, ptr %t1, align 4
+  %h1 = xor i32 %c1, %h0
+  %p2 = getelementptr inbounds nuw i8, ptr %cur, i64 2
+  %b2 = load i8, ptr %p2, align 1
+  %i2 = zext i8 %b2 to i64
+  %t2 = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 %i2
+  %c2 = load i32, ptr %t2, align 4
+  %h2 = xor i32 %c2, %h1
+  %p3 = getelementptr inbounds nuw i8, ptr %cur, i64 3
+  %b3 = load i8, ptr %p3, align 1
+  %i3 = zext i8 %b3 to i64
+  %t3 = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 %i3
+  %c3 = load i32, ptr %t3, align 4
+  %h3 = xor i32 %c3, %h2
+  %p4 = getelementptr inbounds nuw i8, ptr %cur, i64 4
+  %b4 = load i8, ptr %p4, align 1
+  %i4 = zext i8 %b4 to i64
+  %t4 = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 %i4
+  %c4 = load i32, ptr %t4, align 4
+  %h4 = xor i32 %c4, %h3
+  %p5 = getelementptr inbounds nuw i8, ptr %cur, i64 5
+  %b5 = load i8, ptr %p5, align 1
+  %i5 = zext i8 %b5 to i64
+  %t5 = getelementptr inbounds nuw [256 x i32], ptr @lzma_crc32_table, i64 0, i64 %i5
+  %c5 = load i32, ptr %t5, align 4
+  %h5 = xor i32 %c5, %h4
+  br label %inner
+
+inner:
+  %hash = phi i32 [ %h5, %body ], [ %hash.next, %inner ]
+  store i32 %hash, ptr %son, align 4
+  %hash.next = add i32 %hash, 1
+  br i1 %inner.back, label %inner, label %inner.exit
+
+inner.exit:
+  br label %latch
+
+latch:
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
