@@ -1240,8 +1240,7 @@ define float @test_fsub_ninf_mul_with_anyzero(float %a) {
 
 define float @test_fneg_nnan_mul_with_anyzero(float %a) {
 ; CHECK-LABEL: @test_fneg_nnan_mul_with_anyzero(
-; CHECK-NEXT:    [[TMP1:%.*]] = fneg nnan float [[A:%.*]]
-; CHECK-NEXT:    [[F2:%.*]] = call nnan float @llvm.copysign.f32(float 0.000000e+00, float [[TMP1]])
+; CHECK-NEXT:    [[F2:%.*]] = fmul nnan float [[A:%.*]], -0.000000e+00
 ; CHECK-NEXT:    ret float [[F2]]
 ;
   %f1 = fmul ninf float %a, 0.000000
@@ -1261,8 +1260,7 @@ define float @test_fneg_nsz_mul_with_anyzero(float %a) {
 
 define float @test_fneg_ninf_mul_nnan_with_const(float %a) {
 ; CHECK-LABEL: @test_fneg_ninf_mul_nnan_with_const(
-; CHECK-NEXT:    [[TMP1:%.*]] = fneg float [[A:%.*]]
-; CHECK-NEXT:    [[F2:%.*]] = call float @llvm.copysign.f32(float 0.000000e+00, float [[TMP1]])
+; CHECK-NEXT:    [[F2:%.*]] = fmul nnan float [[A:%.*]], -0.000000e+00
 ; CHECK-NEXT:    ret float [[F2]]
 ;
   %f1 = fmul nnan float %a, 0.000000

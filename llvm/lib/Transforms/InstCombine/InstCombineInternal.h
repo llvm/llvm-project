@@ -649,8 +649,6 @@ public:
                                FPClassTest DemandedMask, KnownFPClass &Known,
                                const SimplifyQuery &Q, unsigned Depth = 0);
 
-  bool SimplifyDemandedInstructionFPClass(Instruction &Inst);
-
   /// Common transforms for add / disjoint or
   Instruction *foldAddLikeCommutative(Value *LHS, Value *RHS, bool NSW,
                                       bool NUW);
