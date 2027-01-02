@@ -3,8 +3,11 @@
 define <8 x i64> @ID156249() #0 {
 ; CHECK-LABEL: ID156249:
 
-; Entry setup
+; Entry setup, and the shuffle's constants, which are hoisted out of the loop
 ; CHECK:       vsetivli {{.*}} e64
+; CHECK-NEXT:  vmv.v.i
+; CHECK-NEXT:  vmv.v.i
+; CHECK-NEXT:  vsetivli {{.*}} e8
 ; CHECK-NEXT:  vmv.v.i
 
 entry:
@@ -26,10 +29,7 @@ asm.fallthrough:
                              <8 x i32> <i32 0, i32 1, i32 2, i32 10, i32 4, i32 5, i32 6, i32 7>
 
 ; Shuffle lowering sequence
-; CHECK:       vsetivli {{.*}} e8
-; CHECK-NEXT:  vmv.v.i
-; CHECK-NEXT:  vsetivli {{.*}} e64
-; CHECK-NEXT:  vmv.v.i
+; CHECK:       vsetivli {{.*}} e64
 ; CHECK-NEXT:  vslideup.vi
 ; CHECK-NEXT:  vmv.v.v
 

@@ -17,13 +17,7 @@ using namespace llvm;
 // branch to SuccMBB, requiring specialized copy placement.
 static bool hasInlineAsmBrToSuccessor(MachineBasicBlock *MBB,
                                       MachineBasicBlock *SuccMBB) {
-  if (!SuccMBB->isInlineAsmBrIndirectTarget())
-    return false;
-
-  for (const MachineInstr &MI : reverse(*MBB))
-    if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
-      return true;
-  return false;
+  return SuccMBB->isInlineAsmBrIndirectTarget() && MBB->getInlineAsmBr();
 }
 
 // findCopyInsertPoint - Find a safe place in MBB to insert a copy from SrcReg
