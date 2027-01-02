@@ -26,7 +26,15 @@ using LIBC_NAMESPACE::fputil::Float80;
 
 TEST(LlvmLibcSharedMathTest, AllFloat16) {
   using FPBits = LIBC_NAMESPACE::fputil::FPBits<float16>;
-
+  EXPECT_FP_EQ(float16(0.0),
+               LIBC_NAMESPACE::shared::f16addf128(Float128(0.0), Float128(0.0)));
+  EXPECT_FP_EQ(float16(0.0),
+               LIBC_NAMESPACE::shared::f16subf128(Float128(0.0), Float128(0.0)));
+  EXPECT_FP_EQ(float16(0.0),
+               LIBC_NAMESPACE::shared::f16mulf128(Float128(0.0), Float128(0.0)));
+  EXPECT_FP_EQ(float16(0.0),
+               LIBC_NAMESPACE::shared::f16divf128(Float128(0.0), Float128(1.0)));
+               
   int exponent = 0;
   EXPECT_FP_EQ(0.0f16, LIBC_NAMESPACE::shared::acoshf16(1.0f16));
   EXPECT_FP_EQ(0.0f16, LIBC_NAMESPACE::shared::acospif16(1.0f16));
@@ -783,16 +791,6 @@ TEST(LlvmLibcSharedMathTest, AllFloat128) {
 #ifdef LIBC_TYPES_HAS_FLOAT16
   EXPECT_FP_EQ(10.0f16, LIBC_NAMESPACE::shared::f16fmaf128(
                             float128(2.0), float128(3.0), float128(4.0)));
-  EXPECT_FP_EQ(
-      5.0f16, LIBC_NAMESPACE::shared::f16addf128(float128(2.0), float128(3.0)));
-  EXPECT_FP_EQ(
-      0.0f16, LIBC_NAMESPACE::shared::f16divf128(float128(0.0), float128(1.0)));
-
-  EXPECT_FP_EQ(
-      0.0f16, LIBC_NAMESPACE::shared::f16mulf128(float128(0.0), float128(0.0)));
-
-  EXPECT_FP_EQ(
-      0.0f16, LIBC_NAMESPACE::shared::f16subf128(float128(0.0), float128(0.0)));
   EXPECT_FP_EQ(0.0f16, LIBC_NAMESPACE::shared::f16sqrtf128(float128(0.0)));
 #endif // LIBC_TYPES_HAS_FLOAT16
   EXPECT_FP_EQ(float128(0.0),

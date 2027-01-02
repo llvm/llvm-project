@@ -4872,6 +4872,7 @@ add_entrypoint_object(
   HDRS
     ../f16addf128.h
   DEPENDS
+    libc.src.__support.CPP.bit
     libc.src.__support.math.f16addf128
 )
 
@@ -4922,6 +4923,7 @@ add_entrypoint_object(
   HDRS
     ../f16subf128.h
   DEPENDS
+    libc.src.__support.CPP.bit
     libc.src.__support.math.f16subf128
 )
 
@@ -4962,6 +4964,7 @@ add_entrypoint_object(
   HDRS
     ../f16divf128.h
   DEPENDS
+    libc.src.__support.CPP.bit
     libc.src.__support.math.f16divf128
 )
 
@@ -5173,6 +5176,7 @@ add_entrypoint_object(
   HDRS
     ../f16mulf128.h
   DEPENDS
+    libc.src.__support.CPP.bit
     libc.src.__support.math.f16mulf128
 )
 
