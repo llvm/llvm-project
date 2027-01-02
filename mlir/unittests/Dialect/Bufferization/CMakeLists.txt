@@ -1,0 +1,16 @@
+add_mlir_unittest(MLIRBufferizationTests
+  EmptyTensorEliminationTest.cpp
+)
+mlir_target_link_libraries(MLIRBufferizationTests
+  PRIVATE
+  MLIRArithBufferizableOpInterfaceImpl
+  MLIRArithDialect
+  MLIRBufferizationBufferizableOpInterfaceImpl
+  MLIRBufferizationDialect
+  MLIRBufferizationTransforms
+  MLIRFuncDialect
+  MLIRIR
+  MLIRParser
+  MLIRTensorBufferizableOpInterfaceImpl
+  MLIRTensorDialect
+)
