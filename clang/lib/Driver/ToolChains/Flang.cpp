@@ -397,6 +397,8 @@ void Flang::addCodegenOptions(const ArgList &Args,
     CmdArgs.push_back("-unsafe-cray-pointers");
   }
 
+  Args.AddLastArg(CmdArgs, options::OPT_fvisibility_EQ);
+
   Args.addOptInFlag(CmdArgs, options::OPT_fexperimental_loop_fusion,
                     options::OPT_fno_experimental_loop_fusion);
   Args.AddLastArg(CmdArgs, options::OPT_ffp_sum_reassociation,

@@ -442,6 +442,21 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
                                    /*Default=*/false);
 
   if (const llvm::opt::Arg *a =
+          args.getLastArg(clang::options::OPT_fvisibility_EQ)) {
+    llvm::StringRef s = a->getValue();
+    if (s == "default") {
+      opts.setDefaultVisibility(llvm::GlobalValue::DefaultVisibility);
+    } else if (s == "hidden" || s == "internal") {
+      opts.setDefaultVisibility(llvm::GlobalValue::HiddenVisibility);
+    } else if (s == "protected") {
+      opts.setDefaultVisibility(llvm::GlobalValue::ProtectedVisibility);
+    } else {
+      diags.Report(clang::diag::err_drv_invalid_value)
+          << a->getAsString(args) << s;
+    }
+  }
+
+  if (const llvm::opt::Arg *a =
           args.getLastArg(clang::options::OPT_mcode_object_version_EQ)) {
     llvm::StringRef s = a->getValue();
     if (s == "6")
