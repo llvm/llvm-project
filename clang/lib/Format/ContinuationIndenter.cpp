@@ -368,6 +368,33 @@ LineState ContinuationIndenter::getInitialState(unsigned FirstIndent,
   return State;
 }
 
+static bool shouldBreakBeforeCloseParen(const FormatToken &LParen,
+                                        const FormatStyle &Style) {
+  const FormatToken *Previous = LParen.Previous;
+  if (!Previous)
+    return false;
+  if (Previous->isIf())
+    return Style.BreakBeforeCloseBracketIf;
+  if (Previous->isLoop(Style))
+    return Style.BreakBeforeCloseBracketLoop;
+  if (Previous->is(tok::kw_switch))
+    return Style.BreakBeforeCloseBracketSwitch;
+  return Style.BreakBeforeCloseBracketFunction;
+}
+
+static bool hasClosingBracketBreakOption(const FormatToken &Closing,
+                                         const FormatStyle &Style) {
+  if (!Closing.MatchingParen)
+    return false;
+  if (Closing.is(tok::r_brace))
+    return Closing.isBlockIndentedInitRBrace(Style);
+  if (Closing.is(tok::r_paren))
+    return shouldBreakBeforeCloseParen(*Closing.MatchingParen, Style);
+  if (Closing.is(TT_TemplateCloser))
+    return Style.BreakBeforeTemplateCloser;
+  return false;
+}
+
 bool ContinuationIndenter::canBreak(const LineState &State) {
   const FormatToken &Current = *State.NextToken;
   const FormatToken &Previous = *Current.Previous;
@@ -444,24 +471,23 @@ bool ContinuationIndenter::canBreak(const LineState &State) {
     }
   }
 
-  // Don't allow breaking before a closing brace of a block-indented braced list
-  // initializer if there isn't already a break.
-  if (Current.is(tok::r_brace) && Current.MatchingParen &&
-      Current.isBlockIndentedInitRBrace(Style)) {
-    return CurrentState.BreakBeforeClosingBrace;
+  // Don't allow breaking before a block-indented closing bracket if there
+  // wasn't a break after the opener, unless a mandatory break is required and
+  // breaking right after the opener was impossible (or the scope is empty).
+  if (hasClosingBracketBreakOption(Current, Style)) {
+    const bool BreakBeforeCloser =
+        Current.is(tok::r_brace)
+            ? CurrentState.BreakBeforeClosingBrace
+            : (Current.is(tok::r_paren) ? CurrentState.BreakBeforeClosingParen
+                                        : CurrentState.BreakBeforeClosingAngle);
+    if (BreakBeforeCloser)
+      return true;
+    const bool MandatoryWithoutOpenerBreak =
+        Current.MustBreakBefore && (CurrentState.OpenerCouldNotBreak ||
+                                    &Previous == Current.MatchingParen);
+    if (!MandatoryWithoutOpenerBreak)
+      return false;
   }
-
-  // Check need to break before the right parens if there was a break after
-  // the left parens, which is tracked by BreakBeforeClosingParen.
-  if ((Style.BreakBeforeCloseBracketFunction ||
-       Style.BreakBeforeCloseBracketIf || Style.BreakBeforeCloseBracketLoop ||
-       Style.BreakBeforeCloseBracketSwitch) &&
-      Current.is(tok::r_paren)) {
-    return CurrentState.BreakBeforeClosingParen;
-  }
-
-  if (Style.BreakBeforeTemplateCloser && Current.is(TT_TemplateCloser))
-    return CurrentState.BreakBeforeClosingAngle;
 
   // If binary operators are moved to the next line (including commas for some
   // styles of constructor initializers), that's always ok.
@@ -871,6 +897,13 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
     return Next && Next->isNoneOf(TT_LambdaLSquare, tok::l_brace, tok::caret);
   };
 
+  // Record before DisallowLineBreaks() / CurrentState.NoLineBreak mutations
+  // whether breaking right after this scope's opener was disallowed.
+  if (CurrentState.Tok == &Previous && !State.NoLineBreak &&
+      !CurrentState.NoLineBreak && !canBreak(State)) {
+    CurrentState.OpenerCouldNotBreak = true;
+  }
+
   if (DisallowLineBreaks())
     State.NoLineBreak = true;
 
@@ -1026,6 +1059,7 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
            Next->is(TT_FunctionDeclarationLParen) || IsFunctionCallParen(*Next);
   };
   if (IsOpeningBracket(Previous) &&
+      (!CurrentState.OpenerCouldNotBreak || Previous.is(tok::l_brace)) &&
       State.Column > getNewLineColumn(State).Total &&
       // Don't do this for simple (no expressions) one-argument function calls
       // as that feels like needlessly wasting whitespace, e.g.:
@@ -1441,20 +1475,8 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
   }
 
   if (PreviousNonComment && PreviousNonComment->is(tok::l_paren)) {
-    if (auto Previous = PreviousNonComment->Previous) {
-      if (Previous->isIf()) {
-        CurrentState.BreakBeforeClosingParen = Style.BreakBeforeCloseBracketIf;
-      } else if (Previous->isLoop(Style)) {
-        CurrentState.BreakBeforeClosingParen =
-            Style.BreakBeforeCloseBracketLoop;
-      } else if (Previous->is(tok::kw_switch)) {
-        CurrentState.BreakBeforeClosingParen =
-            Style.BreakBeforeCloseBracketSwitch;
-      } else {
-        CurrentState.BreakBeforeClosingParen =
-            Style.BreakBeforeCloseBracketFunction;
-      }
-    }
+    CurrentState.BreakBeforeClosingParen =
+        shouldBreakBeforeCloseParen(*PreviousNonComment, Style);
   }
 
   if (PreviousNonComment && PreviousNonComment->is(TT_TemplateOpener))
