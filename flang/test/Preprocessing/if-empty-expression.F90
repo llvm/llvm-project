@@ -7,6 +7,8 @@
 ! RUN: not %flang_fc1 -fsyntax-only %t/a4.F90 2>&1 | FileCheck %s --check-prefix=A4
 ! RUN: not %flang_fc1 -fsyntax-only %t/a5.F90 2>&1 | FileCheck %s --check-prefix=A5
 ! RUN: not %flang_fc1 -fsyntax-only %t/a6.F90 2>&1 | FileCheck %s --check-prefix=A6
+! RUN: not %flang_fc1 -fsyntax-only %t/a7.F90 2>&1 | FileCheck %s --check-prefix=A7
+! RUN: not %flang_fc1 -fsyntax-only %t/a8.F90 2>&1 | FileCheck %s --check-prefix=A8
 
 ! Group B, macro-expanded empty expressions, expect failure + diagnostic at macro
 ! RUN: not %flang_fc1 -fsyntax-only %t/b1.F90 2>&1 | FileCheck %s --check-prefix=B1
@@ -21,7 +23,7 @@
 #endif
 end
 
-! A1: a1.F90:1:1: error: empty expression
+! A1: a1.F90:1:2: error: empty expression
 ! A1-NEXT: #if
 
 !--- a2.F90
@@ -30,7 +32,7 @@ end
 #endif
 end
 
-! A2: a2.F90:2:1: error: empty expression
+! A2: a2.F90:2:2: error: empty expression
 ! A2-NEXT: #elif
 
 !--- a3.F90
@@ -39,7 +41,7 @@ end
 #endif
 end
 
-! A3: a3.F90:2:1: error: empty expression
+! A3: a3.F90:2:2: error: empty expression
 ! A3-NEXT: #if
 
 !--- a4.F90
@@ -47,7 +49,7 @@ end
 #endif
 end
 
-! A4: a4.F90:1:1: error: empty expression
+! A4: a4.F90:1:2: error: empty expression
 ! A4-NEXT: #if
 
 !--- a5.F90
@@ -56,7 +58,7 @@ end
 #endif
 end
 
-! A5: a5.F90:1:1: error: empty expression
+! A5: a5.F90:1:2: error: empty expression
 ! A5-NEXT: #if
 
 !--- a6.h
@@ -69,8 +71,27 @@ end
 !--- a6.F90
 #include "a6.h"
 
-! A6: a6.h:2:1: error: empty expression
+! A6: a6.h:2:2: error: empty expression
 ! A6-NEXT: #elif
+
+!--- a7.F90
+#if  
+#elif  
+#elif  
+#endif  
+end  
+
+! A7: a7.F90:1:2: error: empty expression
+! A7: a7.F90:2:2: error: empty expression
+! A7: a7.F90:3:2: error: empty expression
+
+!--- a8.F90
+    #if
+    #endif
+end
+
+! A8: a8.F90:1:6: error: empty expression
+! A8-NEXT: #if
 
 !--- b1.F90
 #define EMPTY
