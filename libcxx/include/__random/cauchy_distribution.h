@@ -95,8 +95,13 @@ template <class _URNG>
 inline _RealType cauchy_distribution<_RealType>::operator()(_URNG& __g, const param_type& __p) {
   static_assert(__libcpp_random_is_valid_urng<_URNG>::value, "");
   uniform_real_distribution<result_type> __gen;
+  
+  // ensure that the argument for tan below is at least double
+  using _RCD_pi_type = decltype(0.0 * _RealType{});
+  constexpr auto _RCD_pi = static_cast<_RCD_pi_type>(3.141592653589793238462643383279502884197L);
+  
   // purposefully let tan arg get as close to pi/2 as it wants, tan will return a finite
-  return __p.a() + __p.b() * __math::tan(3.1415926535897932384626433832795 * __gen(__g));
+  return __p.a() + __p.b() * __math::tan(_RCD_pi * __gen(__g));
 }
 
 template <class _CharT, class _Traits, class _RT>
