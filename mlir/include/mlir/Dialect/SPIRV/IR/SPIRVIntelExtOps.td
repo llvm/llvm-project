@@ -391,8 +391,9 @@ def SPIRV_INTELConstantFunctionPointerOp : SPIRV_IntelVendorOp<"ConstantFunction
   let summary = "Obtain the constant address of a function";
 
   let description = [{
-    Result Type must be a pointer whose pointee type is the function type of
-    Function. Its Storage Class must be CodeSectionINTEL.
+    Result Type must be a pointer in the CodeSectionINTEL Storage Class. If it
+    is a typed pointer, its pointee type must be the function type of
+    Function.
 
     Function is the symbol of a `spirv.func`.
 
@@ -401,6 +402,8 @@ def SPIRV_INTELConstantFunctionPointerOp : SPIRV_IntelVendorOp<"ConstantFunction
     ```mlir
     %0 = spirv.INTEL.ConstantFunctionPointer @foo
          : !spirv.ptr<(i32) -> i32, CodeSectionINTEL>
+    %1 = spirv.INTEL.ConstantFunctionPointer @foo
+         : !spirv.untyped_ptr<CodeSectionINTEL>
     ```
   }];
 
@@ -416,10 +419,14 @@ def SPIRV_INTELConstantFunctionPointerOp : SPIRV_IntelVendorOp<"ConstantFunction
   );
 
   let results = (outs
-    Type<And<[SPIRV_IsPtrType,
-              CPred<"::llvm::cast<::mlir::spirv::PointerType>($_self)"
-                    ".getStorageClass() == "
-                    "::mlir::spirv::StorageClass::CodeSectionINTEL">]>,
+    Type<Or<[And<[SPIRV_IsPtrType,
+                  CPred<"::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                        ".getStorageClass() == "
+                        "::mlir::spirv::StorageClass::CodeSectionINTEL">]>,
+             And<[SPIRV_IsUntypedPtrType,
+                  CPred<"::llvm::cast<::mlir::spirv::UntypedPointerType>("
+                        "$_self).getStorageClass() == "
+                        "::mlir::spirv::StorageClass::CodeSectionINTEL">]>]>,
          "pointer in the CodeSectionINTEL storage class">:$result
   );
 
