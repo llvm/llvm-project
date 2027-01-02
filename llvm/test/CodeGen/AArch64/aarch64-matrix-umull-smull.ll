@@ -853,31 +853,31 @@ define i64 @red_mla_dup_ext_u8_s8_s64(ptr noalias noundef readonly captures(none
 ; CHECK-GI:       // %bb.0: // %entry
 ; CHECK-GI-NEXT:    cbz w2, .LBB6_7
 ; CHECK-GI-NEXT:  // %bb.1: // %iter.check
-; CHECK-GI-NEXT:    movi d0, #0000000000000000
+; CHECK-GI-NEXT:    movi d1, #0000000000000000
 ; CHECK-GI-NEXT:    sxtb w9, w1
 ; CHECK-GI-NEXT:    mov x11, xzr
 ; CHECK-GI-NEXT:    cmp w2, #4
 ; CHECK-GI-NEXT:    mov w10, w2
 ; CHECK-GI-NEXT:    b.lo .LBB6_12
 ; CHECK-GI-NEXT:  // %bb.2: // %vector.main.loop.iter.check
-; CHECK-GI-NEXT:    movi d0, #0000000000000000
+; CHECK-GI-NEXT:    movi d1, #0000000000000000
+; CHECK-GI-NEXT:    dup v0.4s, w9
 ; CHECK-GI-NEXT:    mov x11, xzr
 ; CHECK-GI-NEXT:    cmp w2, #16
 ; CHECK-GI-NEXT:    b.lo .LBB6_9
 ; CHECK-GI-NEXT:  // %bb.3: // %vector.ph
-; CHECK-GI-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-GI-NEXT:    movi v1.2d, #0000000000000000
-; CHECK-GI-NEXT:    and x8, x10, #0xc
 ; CHECK-GI-NEXT:    movi v2.2d, #0000000000000000
+; CHECK-GI-NEXT:    and x8, x10, #0xc
 ; CHECK-GI-NEXT:    movi v3.2d, #0000000000000000
-; CHECK-GI-NEXT:    and x11, x10, #0xfffffff0
 ; CHECK-GI-NEXT:    movi v4.2d, #0000000000000000
+; CHECK-GI-NEXT:    and x11, x10, #0xfffffff0
 ; CHECK-GI-NEXT:    movi v5.2d, #0000000000000000
-; CHECK-GI-NEXT:    mov x12, x0
 ; CHECK-GI-NEXT:    movi v6.2d, #0000000000000000
+; CHECK-GI-NEXT:    mov x12, x0
 ; CHECK-GI-NEXT:    movi v7.2d, #0000000000000000
+; CHECK-GI-NEXT:    movi v16.2d, #0000000000000000
 ; CHECK-GI-NEXT:    and x13, x10, #0xfffffff0
-; CHECK-GI-NEXT:    dup v16.4s, w9
 ; CHECK-GI-NEXT:  .LBB6_4: // %vector.body
 ; CHECK-GI-NEXT:    // =>This Inner Loop Header: Depth=1
 ; CHECK-GI-NEXT:    ldr q17, [x12], #16
@@ -888,28 +888,28 @@ define i64 @red_mla_dup_ext_u8_s8_s64(ptr noalias noundef readonly captures(none
 ; CHECK-GI-NEXT:    ushll2 v18.4s, v18.8h, #0
 ; CHECK-GI-NEXT:    ushll v20.4s, v17.4h, #0
 ; CHECK-GI-NEXT:    ushll2 v17.4s, v17.8h, #0
-; CHECK-GI-NEXT:    smlal v0.2d, v16.2s, v19.2s
-; CHECK-GI-NEXT:    smlal2 v1.2d, v16.4s, v19.4s
-; CHECK-GI-NEXT:    smlal v2.2d, v16.2s, v18.2s
-; CHECK-GI-NEXT:    smlal2 v3.2d, v16.4s, v18.4s
-; CHECK-GI-NEXT:    smlal v4.2d, v16.2s, v20.2s
-; CHECK-GI-NEXT:    smlal2 v5.2d, v16.4s, v20.4s
-; CHECK-GI-NEXT:    smlal v6.2d, v16.2s, v17.2s
-; CHECK-GI-NEXT:    smlal2 v7.2d, v16.4s, v17.4s
+; CHECK-GI-NEXT:    smlal v1.2d, v0.2s, v19.2s
+; CHECK-GI-NEXT:    smlal2 v2.2d, v0.4s, v19.4s
+; CHECK-GI-NEXT:    smlal v3.2d, v0.2s, v18.2s
+; CHECK-GI-NEXT:    smlal2 v4.2d, v0.4s, v18.4s
+; CHECK-GI-NEXT:    smlal v5.2d, v0.2s, v20.2s
+; CHECK-GI-NEXT:    smlal2 v6.2d, v0.4s, v20.4s
+; CHECK-GI-NEXT:    smlal v7.2d, v0.2s, v17.2s
+; CHECK-GI-NEXT:    smlal2 v16.2d, v0.4s, v17.4s
 ; CHECK-GI-NEXT:    b.ne .LBB6_4
 ; CHECK-GI-NEXT:  // %bb.5: // %middle.block
-; CHECK-GI-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-GI-NEXT:    add v1.2d, v2.2d, v3.2d
+; CHECK-GI-NEXT:    add v1.2d, v1.2d, v2.2d
+; CHECK-GI-NEXT:    add v2.2d, v3.2d, v4.2d
 ; CHECK-GI-NEXT:    cmp x11, x10
-; CHECK-GI-NEXT:    add v2.2d, v4.2d, v5.2d
-; CHECK-GI-NEXT:    add v3.2d, v6.2d, v7.2d
-; CHECK-GI-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-GI-NEXT:    add v1.2d, v2.2d, v3.2d
-; CHECK-GI-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-GI-NEXT:    addp d0, v0.2d
+; CHECK-GI-NEXT:    add v3.2d, v5.2d, v6.2d
+; CHECK-GI-NEXT:    add v4.2d, v7.2d, v16.2d
+; CHECK-GI-NEXT:    add v1.2d, v1.2d, v2.2d
+; CHECK-GI-NEXT:    add v2.2d, v3.2d, v4.2d
+; CHECK-GI-NEXT:    add v1.2d, v1.2d, v2.2d
+; CHECK-GI-NEXT:    addp d1, v1.2d
 ; CHECK-GI-NEXT:    b.ne .LBB6_8
 ; CHECK-GI-NEXT:  // %bb.6:
-; CHECK-GI-NEXT:    fmov x8, d0
+; CHECK-GI-NEXT:    fmov x8, d1
 ; CHECK-GI-NEXT:    mov x0, x8
 ; CHECK-GI-NEXT:    ret
 ; CHECK-GI-NEXT:  .LBB6_7:
@@ -918,14 +918,13 @@ define i64 @red_mla_dup_ext_u8_s8_s64(ptr noalias noundef readonly captures(none
 ; CHECK-GI-NEXT:  .LBB6_8: // %vec.epilog.iter.check
 ; CHECK-GI-NEXT:    cbz x8, .LBB6_12
 ; CHECK-GI-NEXT:  .LBB6_9: // %vec.epilog.ph
-; CHECK-GI-NEXT:    dup v1.4s, w9
-; CHECK-GI-NEXT:    mov v0.d[1], xzr
-; CHECK-GI-NEXT:    mov x12, x11
+; CHECK-GI-NEXT:    mov v1.d[1], xzr
 ; CHECK-GI-NEXT:    movi v2.2d, #0000000000000000
+; CHECK-GI-NEXT:    mov x12, x11
+; CHECK-GI-NEXT:    mov d3, v0.d[1]
 ; CHECK-GI-NEXT:    and x11, x10, #0xfffffffc
 ; CHECK-GI-NEXT:    sub x8, x12, x11
 ; CHECK-GI-NEXT:    add x12, x0, x12
-; CHECK-GI-NEXT:    mov d3, v1.d[1]
 ; CHECK-GI-NEXT:  .LBB6_10: // %vec.epilog.vector.body
 ; CHECK-GI-NEXT:    // =>This Inner Loop Header: Depth=1
 ; CHECK-GI-NEXT:    ldr w13, [x12], #4
@@ -947,14 +946,14 @@ define i64 @red_mla_dup_ext_u8_s8_s64(ptr noalias noundef readonly captures(none
 ; CHECK-GI-NEXT:    mov v5.h[1], w16
 ; CHECK-GI-NEXT:    ushll v4.4s, v4.4h, #0
 ; CHECK-GI-NEXT:    ushll v5.4s, v5.4h, #0
-; CHECK-GI-NEXT:    smlal v0.2d, v1.2s, v4.2s
+; CHECK-GI-NEXT:    smlal v1.2d, v0.2s, v4.2s
 ; CHECK-GI-NEXT:    smlal v2.2d, v3.2s, v5.2s
 ; CHECK-GI-NEXT:    b.ne .LBB6_10
 ; CHECK-GI-NEXT:  // %bb.11: // %vec.epilog.middle.block
-; CHECK-GI-NEXT:    add v0.2d, v0.2d, v2.2d
+; CHECK-GI-NEXT:    add v0.2d, v1.2d, v2.2d
 ; CHECK-GI-NEXT:    cmp x11, x10
-; CHECK-GI-NEXT:    addp d0, v0.2d
-; CHECK-GI-NEXT:    fmov x8, d0
+; CHECK-GI-NEXT:    addp d1, v0.2d
+; CHECK-GI-NEXT:    fmov x8, d1
 ; CHECK-GI-NEXT:    b.eq .LBB6_14
 ; CHECK-GI-NEXT:  .LBB6_12: // %for.body.preheader
 ; CHECK-GI-NEXT:    sub x10, x10, x11
@@ -962,10 +961,10 @@ define i64 @red_mla_dup_ext_u8_s8_s64(ptr noalias noundef readonly captures(none
 ; CHECK-GI-NEXT:  .LBB6_13: // %for.body
 ; CHECK-GI-NEXT:    // =>This Inner Loop Header: Depth=1
 ; CHECK-GI-NEXT:    ldrb w8, [x11], #1
-; CHECK-GI-NEXT:    fmov x12, d0
+; CHECK-GI-NEXT:    fmov x12, d1
 ; CHECK-GI-NEXT:    subs x10, x10, #1
 ; CHECK-GI-NEXT:    smaddl x8, w8, w9, x12
-; CHECK-GI-NEXT:    fmov d0, x8
+; CHECK-GI-NEXT:    fmov d1, x8
 ; CHECK-GI-NEXT:    b.ne .LBB6_13
 ; CHECK-GI-NEXT:  .LBB6_14: // %for.cond.cleanup
 ; CHECK-GI-NEXT:    mov x0, x8

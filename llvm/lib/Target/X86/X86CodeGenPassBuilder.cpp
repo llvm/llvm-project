@@ -179,6 +179,7 @@ Error X86CodeGenPassBuilder::addGlobalInstructionSelect(
 
 void X86CodeGenPassBuilder::addMachineSSAOptimization(PassManagerWrapper &PMW) {
   addMachineFunctionPass(X86DomainReassignmentPass(), PMW);
+  addMachineFunctionPass(X86BroadcastCanonicalizePass(), PMW);
   Base::addMachineSSAOptimization(PMW);
 }
 

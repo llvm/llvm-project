@@ -120,6 +120,7 @@ private:
   bool isPRECandidate(MachineInstr *MI, SmallSet<MCRegister, 8> &PhysRefs);
   bool ProcessBlockPRE(MachineDominatorTree *MDT, MachineBasicBlock *MBB);
   bool PerformSimplePRE(MachineDominatorTree *DT);
+  bool PerformTreePRE(MachineDominatorTree *DT);
   /// Heuristics to see if it's profitable to move common computations of MBB
   /// and MBB1 to CandidateBB.
   bool isProfitableToHoistInto(MachineBasicBlock *CandidateBB,
@@ -266,6 +267,12 @@ static bool isCallerPreservedOrConstPhysReg(MCRegister Reg,
   return TRI.isCallerPreservedPhysReg(Reg, MF) ||
          TII.isIgnorableUse(MI, OpIdx) ||
          (MRI.reservedRegsFrozen() && MRI.isConstantPhysReg(Reg));
+}
+
+// Unlike CSE, PRE hoists across multiple paths without full physreg liveness
+// tracking, so only truly constant physical registers are safe to ignore.
+static bool isConstPhysRegUse(MCRegister Reg, const MachineRegisterInfo &MRI) {
+  return MRI.reservedRegsFrozen() && MRI.isConstantPhysReg(Reg);
 }
 
 /// hasLivePhysRegDefUses - Return true if the specified instruction read/write
@@ -814,12 +821,12 @@ bool MachineCSEImpl::isPRECandidate(MachineInstr *MI,
     return false;
 
   for (const MachineOperand &MO : MI->operands()) {
-    if (MO.isReg() && !MO.getReg().isVirtual()) {
-      if (MO.isDef())
-        return false;
-      else
-        PhysRefs.insert(MO.getReg());
-    }
+    if (!MO.isReg() || !MO.getReg() || MO.getReg().isVirtual())
+      continue;
+    if (MO.isDef())
+      return false;
+    if (!isConstPhysRegUse(MO.getReg().asMCReg(), *MRI))
+      PhysRefs.insert(MO.getReg().asMCReg());
   }
 
   return true;
@@ -900,6 +907,355 @@ bool MachineCSEImpl::ProcessBlockPRE(MachineDominatorTree *DT,
   return Changed;
 }
 
+// Perform bounded tree-level PRE (partial redundancy elimination) for
+// multi-instruction expression trees that cannot be hoisted one instruction at
+// a time by PerformSimplePRE (e.g., chains containing subregister COPYs or
+// invariant constant-pool loads as interior nodes).
+//
+// Each basic block is hashed bottom-up in O(1) per instruction so candidate
+// roots can be matched via hash-bucket lookup. When two matching trees are
+// found in mutually non-dominating blocks where one can reach the other, the
+// tree is cloned into their nearest common dominator, both roots are replaced
+// and erased immediately to preserve SSA, and any dead interior nodes are
+// cleaned up in reverse topological order.
+bool MachineCSEImpl::PerformTreePRE(MachineDominatorTree *DT) {
+  constexpr unsigned MaxTreeDepth = 6;
+  constexpr unsigned MaxTreeNodes = 12;
+  constexpr unsigned MaxBucketSize = 8;
+
+  auto isValidTreeNode = [&](MachineInstr *MI, bool IsRoot) -> bool {
+    if (MI->isConvergent() || MI->isBundled() || MI->getNumDefs() != 1 ||
+        MI->getNumExplicitDefs() != 1 || !MI->getOperand(0).isReg() ||
+        !MI->getOperand(0).getReg().isVirtual())
+      return false;
+
+    // Allow full/subregister virtual-register COPYs and dereferenceable
+    // invariant loads (e.g. constant-pool loads) only as interior nodes so we
+    // never hoist standalone copies or loads.
+    if (!IsRoot) {
+      if (MI->isCopy()) {
+        const MachineOperand &Src = MI->getOperand(1);
+        return Src.isReg() && Src.getReg().isVirtual() &&
+               !MI->isNotDuplicable();
+      }
+      if (MI->mayLoad()) {
+        if (!isCSECandidate(MI) || MI->isNotDuplicable() ||
+            !MI->isDereferenceableInvariantLoad())
+          return false;
+        for (const MachineOperand &MO : MI->operands()) {
+          if (!MO.isReg() || !MO.getReg() || MO.getReg().isVirtual())
+            continue;
+          if (MO.isDef() || !isConstPhysRegUse(MO.getReg().asMCReg(), *MRI))
+            return false;
+        }
+        return true;
+      }
+    }
+
+    SmallSet<MCRegister, 8> PhysRefs;
+    if (!isPRECandidate(MI, PhysRefs))
+      return false;
+
+    // Require no non-constant physreg uses so hoisting across multiple
+    // predecessors is always safe without tracking physreg liveness.
+    return PhysRefs.empty();
+  };
+
+  auto operandsCompatible = [](const MachineOperand &A,
+                               const MachineOperand &B) -> bool {
+    if (A.getType() != B.getType())
+      return false;
+    if (A.isReg())
+      return A.isDef() == B.isDef() && A.isImplicit() == B.isImplicit() &&
+             A.getSubReg() == B.getSubReg() &&
+             A.isEarlyClobber() == B.isEarlyClobber() &&
+             A.isTied() == B.isTied() && A.isUndef() == B.isUndef();
+    return A.isIdenticalTo(B);
+  };
+
+  auto memOperandsCompatible = [](const MachineInstr *A,
+                                  const MachineInstr *B) -> bool {
+    if (!A->mayLoad() && !B->mayLoad())
+      return true;
+    if (A->getNumMemOperands() != B->getNumMemOperands())
+      return false;
+    for (auto [MMOA, MMOB] : llvm::zip(A->memoperands(), B->memoperands())) {
+      if (!(*MMOA == *MMOB))
+        return false;
+    }
+    return true;
+  };
+
+  SmallDenseMap<std::pair<MachineInstr *, MachineInstr *>, bool, 16> Visited;
+
+  // Structurally match two expression trees rooted at RootA (in MBB) and
+  // RootB (in PrevMBB). Populates TopoPairs in post-order (leaves first, root
+  // last) so cloning into CMBB preserves def-before-use order.
+  auto matchTrees =
+      [&](MachineInstr *RootA, MachineInstr *RootB, MachineBasicBlock *CMBB,
+          SmallVectorImpl<std::pair<MachineInstr *, MachineInstr *>> &TopoPairs)
+      -> bool {
+    Visited.clear();
+
+    auto Match = [&](auto &&Self, MachineInstr *A, MachineInstr *B,
+                     unsigned Depth) -> bool {
+      if (Depth > MaxTreeDepth || TopoPairs.size() >= MaxTreeNodes)
+        return false;
+      if (auto It = Visited.find({A, B}); It != Visited.end())
+        return It->second;
+
+      if (A == B || A->getOpcode() != B->getOpcode() ||
+          A->getNumOperands() != B->getNumOperands())
+        return false;
+      if (!isValidTreeNode(A, Depth == 0) || !isValidTreeNode(B, Depth == 0))
+        return false;
+      if (!memOperandsCompatible(A, B))
+        return false;
+      if (!operandsCompatible(A->getOperand(0), B->getOperand(0)))
+        return false;
+
+      Register DefA = A->getOperand(0).getReg();
+      Register DefB = B->getOperand(0).getReg();
+      const TargetRegisterClass *RCA = MRI->getRegClassOrNull(DefA);
+      const TargetRegisterClass *RCB = MRI->getRegClassOrNull(DefB);
+      if (!RCA || RCA != RCB)
+        return false;
+
+      for (unsigned i = 1, e = A->getNumOperands(); i != e; ++i) {
+        const MachineOperand &MOA = A->getOperand(i);
+        const MachineOperand &MOB = B->getOperand(i);
+        if (!operandsCompatible(MOA, MOB))
+          return false;
+        if (!MOA.isReg())
+          continue;
+
+        Register RegA = MOA.getReg();
+        Register RegB = MOB.getReg();
+        if (RegA.isVirtual() != RegB.isVirtual())
+          return false;
+        if (!RegA.isVirtual()) {
+          if (RegA != RegB)
+            return false;
+          continue;
+        }
+
+        // Leaf virtual register: must dominate the insertion point in CMBB
+        // (and not be defined by a terminator in CMBB itself).
+        if (RegA == RegB) {
+          MachineInstr *DefMI = MRI->getVRegDef(RegA);
+          if (!DefMI || !DT->dominates(DefMI->getParent(), CMBB) ||
+              (DefMI->getParent() == CMBB && DefMI->isTerminator()))
+            return false;
+          continue;
+        }
+
+        MachineInstr *SubA = MRI->getVRegDef(RegA);
+        MachineInstr *SubB = MRI->getVRegDef(RegB);
+        if (!SubA || !SubB || SubA->getParent() != A->getParent() ||
+            SubB->getParent() != B->getParent())
+          return false;
+
+        if (!Self(Self, SubA, SubB, Depth + 1))
+          return false;
+      }
+
+      Visited[{A, B}] = true;
+      TopoPairs.emplace_back(A, B);
+      return true;
+    };
+
+    return Match(Match, RootA, RootB, 0);
+  };
+
+  // Lookup table keyed by structural tree hash, storing candidate root vregs
+  // (vreg numbers are never recycled, unlike MachineInstr pointers).
+  DenseMap<size_t, SmallVector<Register, 2>> TreePREMap;
+  DenseMap<const MachineInstr *, std::pair<size_t, unsigned>> LocalHashes;
+  SmallVector<MachineDomTreeNode *, 32> BBs;
+  BBs.push_back(DT->getRootNode());
+
+  bool Changed = false;
+  while (!BBs.empty()) {
+    auto *Node = BBs.pop_back_val();
+    append_range(BBs, Node->children());
+    MachineBasicBlock *MBB = Node->getBlock();
+
+    // Compute bottom-up structural hashes for MBB in a single forward pass and
+    // collect candidate (RootReg, TreeHash) pairs so erasing interior nodes
+    // never invalidates list iterators.
+    LocalHashes.clear();
+    SmallVector<std::pair<Register, size_t>, 32> Roots;
+    for (MachineInstr &MI : *MBB) {
+      if (!isValidTreeNode(&MI, /*IsRoot=*/false))
+        continue;
+
+      hash_code H = hash_combine(MI.getOpcode(), MI.getNumOperands());
+      unsigned Depth = 0;
+      bool Hashable = true;
+
+      for (unsigned i = 1, e = MI.getNumOperands(); i != e; ++i) {
+        const MachineOperand &MO = MI.getOperand(i);
+        if (MO.isReg()) {
+          Register Reg = MO.getReg();
+          if (Reg.isVirtual()) {
+            MachineInstr *DefMI = MRI->getVRegDef(Reg);
+            if (DefMI && DefMI->getParent() == MBB) {
+              auto It = LocalHashes.find(DefMI);
+              if (It == LocalHashes.end() ||
+                  It->second.second >= MaxTreeDepth) {
+                Hashable = false;
+                break;
+              }
+              H = hash_combine(H, MO.getSubReg(), It->second.first);
+              Depth = std::max(Depth, It->second.second + 1);
+            } else {
+              H = hash_combine(H, MO.getSubReg(), Reg.id());
+            }
+          } else {
+            H = hash_combine(H, Reg.id(), MO.getSubReg());
+          }
+        } else if (MO.isImm()) {
+          H = hash_combine(H, MO.getType(), MO.getImm());
+        } else if (MO.isCPI() || MO.isFI() || MO.isJTI()) {
+          H = hash_combine(H, MO.getType(), MO.getIndex());
+        } else {
+          H = hash_combine(H, MO.getType());
+        }
+      }
+
+      if (Hashable) {
+        size_t HashVal = static_cast<size_t>(H);
+        LocalHashes[&MI] = {HashVal, Depth};
+        // Depth == 0 has no local virtual operands and is left to
+        // PerformSimplePRE.
+        if (Depth > 0 && isValidTreeNode(&MI, /*IsRoot=*/true))
+          Roots.emplace_back(MI.getOperand(0).getReg(), HashVal);
+      }
+    }
+
+    // Visit collected roots in reverse so we match the outermost root before
+    // any of its interior operands.
+    for (auto [RootReg, TreeHash] : llvm::reverse(Roots)) {
+      MachineInstr *MI = MRI->getVRegDef(RootReg);
+      if (!MI)
+        continue;
+
+      auto &Bucket = TreePREMap[TreeHash];
+      // Prune erased candidates from the bucket.
+      llvm::erase_if(Bucket,
+                     [&](Register R) { return MRI->getVRegDef(R) == nullptr; });
+
+      bool Matched = false;
+      for (Register &PrevRootReg : Bucket) {
+        MachineInstr *PrevMI = MRI->getVRegDef(PrevRootReg);
+        if (!PrevMI)
+          continue;
+
+        MachineBasicBlock *PrevMBB = PrevMI->getParent();
+        if (PrevMBB == MBB || DT->dominates(PrevMBB, MBB) ||
+            DT->dominates(MBB, PrevMBB))
+          continue;
+
+        MachineBasicBlock *CMBB = DT->findNearestCommonDominator(MBB, PrevMBB);
+        if (!CMBB || !CMBB->isLegalToHoistInto() ||
+            !isProfitableToHoistInto(CMBB, MBB, PrevMBB))
+          continue;
+
+        SmallVector<std::pair<MachineInstr *, MachineInstr *>, 12> TopoPairs;
+        if (!matchTrees(MI, PrevMI, CMBB, TopoPairs) || TopoPairs.size() < 2)
+          continue;
+
+        // Require at least two non-COPY instructions so we don't hoist a single
+        // cheap instruction wrapped in a subregister COPY and increase register
+        // pressure.
+        unsigned NonCopyCount = 0;
+        for (auto [NodeA, NodeB] : TopoPairs)
+          if (!NodeA->isCopy())
+            ++NonCopyCount;
+        if (NonCopyCount < 2)
+          continue;
+
+        // Mirror PerformSimplePRE's profitability check on the root.
+        if (!isProfitableToCSE(PrevRootReg, RootReg, CMBB, MI))
+          continue;
+
+        // Defer the CFG reachability walk until after the trees match.
+        const BasicBlock *BB = MBB->getBasicBlock();
+        const BasicBlock *PrevBB = PrevMBB->getBasicBlock();
+        if (!BB || !PrevBB ||
+            (!isPotentiallyReachable(PrevBB, BB) &&
+             !isPotentiallyReachable(BB, PrevBB)))
+          continue;
+
+        // Collect interior def registers before mutating/erasing instructions.
+        SmallVector<Register, 24> InteriorDefs;
+        for (size_t idx = TopoPairs.size() - 1; idx-- > 0;) {
+          auto [NodeA, NodeB] = TopoPairs[idx];
+          InteriorDefs.push_back(NodeA->getOperand(0).getReg());
+          InteriorDefs.push_back(NodeB->getOperand(0).getReg());
+        }
+
+        // Clone the matched tree into CMBB in topological order.
+        DenseMap<Register, Register> RegMap;
+        MachineInstr *HoistedRoot = nullptr;
+        for (auto [NodeA, NodeB] : TopoPairs) {
+          Register OldRegA = NodeA->getOperand(0).getReg();
+          Register NewReg = MRI->cloneVirtualRegister(OldRegA);
+          MachineInstr &NewMI =
+              TII->duplicate(*CMBB, CMBB->getFirstTerminator(), *NodeA);
+          // Drop debug locations when hoisting to avoid misleading line info.
+          NewMI.setDebugLoc(DebugLoc());
+          NewMI.setFlags(NewMI.intersectFlagsWith(*NodeB));
+          NewMI.getOperand(0).setReg(NewReg);
+
+          for (MachineOperand &MO : NewMI.all_uses()) {
+            if (!MO.getReg().isVirtual())
+              continue;
+            if (auto RegIt = RegMap.find(MO.getReg()); RegIt != RegMap.end())
+              MO.setReg(RegIt->second);
+            else
+              MRI->clearKillFlags(MO.getReg());
+            MO.setIsKill(false);
+          }
+
+          RegMap[OldRegA] = NewReg;
+          HoistedRoot = &NewMI;
+        }
+
+        // Replace both roots with the hoisted root and erase them immediately
+        // so HoistedReg keeps a single SSA definition. Clear kill flags since
+        // one block can reach the other.
+        Register HoistedReg = HoistedRoot->getOperand(0).getReg();
+        MRI->replaceRegWith(RootReg, HoistedReg);
+        MRI->replaceRegWith(PrevRootReg, HoistedReg);
+        MRI->clearKillFlags(HoistedReg);
+        MI->eraseFromParent();
+        PrevMI->eraseFromParent();
+
+        // Erase now-dead interior nodes in reverse topological order.
+        for (Register R : InteriorDefs) {
+          MachineInstr *N = MRI->getVRegDef(R);
+          if (!N || !MRI->use_nodbg_empty(R))
+            continue;
+          MRI->markUsesInDebugValueAsUndef(R);
+          N->eraseFromParent();
+        }
+
+        PrevRootReg = HoistedReg;
+        ++NumPREs;
+        Changed = true;
+        Matched = true;
+        break;
+      }
+
+      if (!Matched && Bucket.size() < MaxBucketSize)
+        Bucket.push_back(RootReg);
+    }
+  }
+
+  return Changed;
+}
+
 // This simple PRE (partial redundancy elimination) pass doesn't actually
 // eliminate partial redundancy but transforms it to full redundancy,
 // anticipating that the next CSE step will eliminate this created redundancy.
@@ -946,11 +1302,11 @@ bool MachineCSEImpl::run(MachineFunction &MF) {
   TRI = MF.getSubtarget().getRegisterInfo();
   MRI = &MF.getRegInfo();
   LookAheadLimit = TII->getMachineCSELookAheadLimit();
-  bool ChangedPRE, ChangedCSE;
-  ChangedPRE = PerformSimplePRE(DT);
-  ChangedCSE = PerformCSE(DT->getRootNode());
+  bool ChangedTreePRE = PerformTreePRE(DT);
+  bool ChangedPRE = PerformSimplePRE(DT);
+  bool ChangedCSE = PerformCSE(DT->getRootNode());
   releaseMemory();
-  return ChangedPRE || ChangedCSE;
+  return ChangedTreePRE || ChangedPRE || ChangedCSE;
 }
 
 PreservedAnalyses MachineCSEPass::run(MachineFunction &MF,

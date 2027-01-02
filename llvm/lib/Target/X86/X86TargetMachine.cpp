@@ -79,6 +79,7 @@ extern "C" LLVM_C_ABI void LLVMInitializeX86Target() {
   initializeX86LowerTileCopyLegacyPass(PR);
   initializeX86ExpandPseudoLegacyPass(PR);
   initializeX86DomainReassignmentLegacyPass(PR);
+  initializeX86BroadcastCanonicalizeLegacyPass(PR);
   initializeX86AvoidSFBLegacyPass(PR);
   initializeX86AvoidTrailingCallLegacyPassPass(PR);
   initializeX86SpeculativeLoadHardeningLegacyPass(PR);
@@ -526,6 +527,7 @@ void X86PassConfig::addRegAssignAndRewriteFast() {
 
 void X86PassConfig::addMachineSSAOptimization() {
   addPass(createX86DomainReassignmentLegacyPass());
+  addPass(createX86BroadcastCanonicalizeLegacyPass());
   TargetPassConfig::addMachineSSAOptimization();
 }
 
