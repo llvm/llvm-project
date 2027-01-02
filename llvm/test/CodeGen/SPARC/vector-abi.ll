@@ -297,9 +297,7 @@ define i16 @extract_v4i16(i32 %x, <4 x i16> %v) nounwind {
 ; V8:       ! %bb.0:
 ; V8-NEXT:    add %sp, -104, %sp
 ; V8-NEXT:    st %o1, [%sp+96]
-; V8-NEXT:    add %sp, 96, %o0
-; V8-NEXT:    or %o0, 2, %o0
-; V8-NEXT:    lduh [%o0], %o0
+; V8-NEXT:    lduh [%sp+98], %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 104, %sp
 ;
@@ -307,9 +305,7 @@ define i16 @extract_v4i16(i32 %x, <4 x i16> %v) nounwind {
 ; V8-SOFT:       ! %bb.0:
 ; V8-SOFT-NEXT:    add %sp, -104, %sp
 ; V8-SOFT-NEXT:    st %o1, [%sp+96]
-; V8-SOFT-NEXT:    add %sp, 96, %o0
-; V8-SOFT-NEXT:    or %o0, 2, %o0
-; V8-SOFT-NEXT:    lduh [%o0], %o0
+; V8-SOFT-NEXT:    lduh [%sp+98], %o0
 ; V8-SOFT-NEXT:    retl
 ; V8-SOFT-NEXT:    add %sp, 104, %sp
 ;
@@ -396,9 +392,7 @@ define i8 @call_ret_v8i8() nounwind {
 ; V8-NEXT:    std %f0, [%fp+-8]
 ; V8-NEXT:    lduh [%fp+-8], %i0
 ; V8-NEXT:    sth %i0, [%fp+-12]
-; V8-NEXT:    add %fp, -12, %i0
-; V8-NEXT:    or %i0, 1, %i0
-; V8-NEXT:    ldub [%i0], %i0
+; V8-NEXT:    ldub [%fp+-11], %i0
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore
 ;
@@ -409,9 +403,7 @@ define i8 @call_ret_v8i8() nounwind {
 ; V8-SOFT-NEXT:    nop
 ; V8-SOFT-NEXT:    srl %o0, 16, %i0
 ; V8-SOFT-NEXT:    sth %i0, [%fp+-6]
-; V8-SOFT-NEXT:    add %fp, -6, %i0
-; V8-SOFT-NEXT:    or %i0, 1, %i0
-; V8-SOFT-NEXT:    ldub [%i0], %i0
+; V8-SOFT-NEXT:    ldub [%fp+-5], %i0
 ; V8-SOFT-NEXT:    ret
 ; V8-SOFT-NEXT:    restore
 ;

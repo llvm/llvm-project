@@ -12,9 +12,7 @@ define <2 x i16> @bswap_v2i16(<2 x i16> %x) nounwind {
 ; SPARC32-NEXT:    add %sp, -104, %sp
 ; SPARC32-NEXT:    st %o0, [%sp+100]
 ; SPARC32-NEXT:    lduh [%sp+100], %o0
-; SPARC32-NEXT:    add %sp, 100, %o1
-; SPARC32-NEXT:    or %o1, 2, %o1
-; SPARC32-NEXT:    lduh [%o1], %o1
+; SPARC32-NEXT:    lduh [%sp+102], %o1
 ; SPARC32-NEXT:    sll %o0, 8, %o2
 ; SPARC32-NEXT:    sll %o0, 24, %o0
 ; SPARC32-NEXT:    or %o0, %o2, %o0

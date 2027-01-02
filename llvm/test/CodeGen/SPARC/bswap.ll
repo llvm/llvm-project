@@ -25,8 +25,7 @@ define i16 @u16_bswap(i16 %0) #0 {
 ; SPARCEL-NEXT:    add %sp, -96, %sp
 ; SPARCEL-NEXT:    add %sp, 92, %o1
 ; SPARCEL-NEXT:    sta %o0, [%o1] #ASI_P
-; SPARCEL-NEXT:    or %o1, 2, %o0
-; SPARCEL-NEXT:    lduh [%o0], %o0
+; SPARCEL-NEXT:    lduh [%sp+94], %o0
 ; SPARCEL-NEXT:    retl
 ; SPARCEL-NEXT:    add %sp, 96, %sp
 ;
@@ -209,8 +208,7 @@ define i16 @u16_bswapload_misaligned(ptr %0) #0 {
 ; SPARCEL-NEXT:    or %o1, %o0, %o0
 ; SPARCEL-NEXT:    add %sp, 92, %o1
 ; SPARCEL-NEXT:    sta %o0, [%o1] #ASI_P
-; SPARCEL-NEXT:    or %o1, 2, %o0
-; SPARCEL-NEXT:    lduh [%o0], %o0
+; SPARCEL-NEXT:    lduh [%sp+94], %o0
 ; SPARCEL-NEXT:    retl
 ; SPARCEL-NEXT:    add %sp, 96, %sp
 ;
@@ -908,8 +906,7 @@ define void @u16tou32_bswapstore_extended(ptr %0, i16 %1) #0 {
 ; SPARCEL-NEXT:    add %sp, -96, %sp
 ; SPARCEL-NEXT:    add %sp, 92, %o2
 ; SPARCEL-NEXT:    sta %o1, [%o2] #ASI_P
-; SPARCEL-NEXT:    or %o2, 2, %o1
-; SPARCEL-NEXT:    lduh [%o1], %o1
+; SPARCEL-NEXT:    lduh [%sp+94], %o1
 ; SPARCEL-NEXT:    st %o1, [%o0]
 ; SPARCEL-NEXT:    retl
 ; SPARCEL-NEXT:    add %sp, 96, %sp
@@ -946,8 +943,7 @@ define void @u16tou64_bswapstore_extended(ptr %0, i16 %1) #0 {
 ; SPARCEL-NEXT:    add %sp, -96, %sp
 ; SPARCEL-NEXT:    add %sp, 92, %o2
 ; SPARCEL-NEXT:    sta %o1, [%o2] #ASI_P
-; SPARCEL-NEXT:    or %o2, 2, %o1
-; SPARCEL-NEXT:    lduh [%o1], %o2
+; SPARCEL-NEXT:    lduh [%sp+94], %o2
 ; SPARCEL-NEXT:    mov %g0, %o3
 ; SPARCEL-NEXT:    std %o2, [%o0]
 ; SPARCEL-NEXT:    retl

@@ -102,7 +102,7 @@ bool SparcDAGToDAGISel::SelectADDRri(SDValue Addr,
       Addr.getOpcode() == ISD::TargetGlobalTLSAddress)
     return false;  // direct calls.
 
-  if (Addr.getOpcode() == ISD::ADD) {
+  if (Addr.getOpcode() == ISD::ADD || CurDAG->isBaseWithConstantOffset(Addr)) {
     if (ConstantSDNode *CN = dyn_cast<ConstantSDNode>(Addr.getOperand(1))) {
       if (isInt<13>(CN->getSExtValue())) {
         if (FrameIndexSDNode *FIN =
@@ -141,7 +141,7 @@ bool SparcDAGToDAGISel::SelectADDRrr(SDValue Addr, SDValue &R1, SDValue &R2) {
       Addr.getOpcode() == ISD::TargetGlobalTLSAddress)
     return false;  // direct calls.
 
-  if (Addr.getOpcode() == ISD::ADD) {
+  if (Addr.getOpcode() == ISD::ADD || CurDAG->isBaseWithConstantOffset(Addr)) {
     if (ConstantSDNode *CN = dyn_cast<ConstantSDNode>(Addr.getOperand(1)))
       if (isInt<13>(CN->getSExtValue()))
         return false;  // Let the reg+imm pattern catch this!

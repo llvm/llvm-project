@@ -278,8 +278,7 @@ define void @add(ptr %p, ptr %q) {
 ; SOFT-NEXT:    call _Q_add
 ; SOFT-NEXT:    st %i1, [%sp+64]
 ; SOFT-NEXT:    unimp 16
-; SOFT-NEXT:    or %i1, 4, %i1
-; SOFT-NEXT:    ld [%i1], %i3
+; SOFT-NEXT:    ld [%fp+-44], %i3
 ; SOFT-NEXT:    ld [%fp+-36], %i5
 ; SOFT-NEXT:    ld [%fp+-40], %i4
 ; SOFT-NEXT:    ld [%fp+-48], %i2
@@ -339,8 +338,7 @@ define void @sqrt(ptr %p) {
 ; SOFT-NEXT:    call _Q_sqrt
 ; SOFT-NEXT:    st %i1, [%sp+64]
 ; SOFT-NEXT:    unimp 16
-; SOFT-NEXT:    or %i1, 4, %i1
-; SOFT-NEXT:    ld [%i1], %i3
+; SOFT-NEXT:    ld [%fp+-28], %i3
 ; SOFT-NEXT:    ld [%fp+-20], %i5
 ; SOFT-NEXT:    ld [%fp+-24], %i4
 ; SOFT-NEXT:    ld [%fp+-32], %i2
@@ -391,8 +389,7 @@ define void @fpext(ptr %p, double %d) {
 ; SOFT-NEXT:    call _Q_dtoq
 ; SOFT-NEXT:    st %i1, [%sp+64]
 ; SOFT-NEXT:    unimp 16
-; SOFT-NEXT:    or %i1, 4, %i1
-; SOFT-NEXT:    ld [%i1], %i3
+; SOFT-NEXT:    ld [%fp+-12], %i3
 ; SOFT-NEXT:    ld [%fp+-4], %i5
 ; SOFT-NEXT:    ld [%fp+-8], %i4
 ; SOFT-NEXT:    ld [%fp+-16], %i2
