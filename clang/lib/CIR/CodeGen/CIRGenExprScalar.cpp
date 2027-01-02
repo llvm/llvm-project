@@ -466,7 +466,9 @@ public:
     // as a logical value again.
     // TODO: optimize this common case here or leave it for later
     // CIR passes?
-    cir::BoolType boolTy = builder.getBoolTy();
+    mlir::Type boolTy = builder.getBoolTy();
+    if (auto vecTy = mlir::dyn_cast<cir::VectorType>(srcVal.getType()))
+      boolTy = cir::VectorType::get(boolTy, vecTy.getSize(), vecTy.getKind());
     return cir::CastOp::create(builder, loc, boolTy, cir::CastKind::int_to_bool,
                                srcVal);
   }
