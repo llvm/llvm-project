@@ -8,168 +8,75 @@
 
 #include "llvm/Transforms/Scalar/LoopBoundSplit.h"
 #include "llvm/ADT/Sequence.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/LoopAnalysisManager.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/LoopIterator.h"
+#include "llvm/Analysis/MustExecute.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
-#include "llvm/IR/PatternMatch.h"
+#include "llvm/Analysis/ValueTracking.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/Transforms/Scalar/LoopPassManager.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Cloning.h"
+#include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopSimplify.h"
 #include "llvm/Transforms/Utils/ScalarEvolutionExpander.h"
+#include <optional>
 
 #define DEBUG_TYPE "loop-bound-split"
 
 using namespace llvm;
-using namespace PatternMatch;
 
 namespace {
-struct ConditionInfo {
-  /// Branch instruction with this condition
-  CondBrInst *BI = nullptr;
-  /// ICmp instruction with this condition
-  ICmpInst *ICmp = nullptr;
-  /// Preciate info
-  CmpPredicate Pred = ICmpInst::BAD_ICMP_PREDICATE;
-  /// AddRec llvm value
-  Value *AddRecValue = nullptr;
-  /// Non PHI AddRec llvm value
-  Value *NonPHIAddRecValue = nullptr;
-  /// Bound llvm value
-  Value *BoundValue = nullptr;
-  /// AddRec SCEV
-  const SCEVAddRecExpr *AddRecSCEV = nullptr;
-  /// Bound SCEV
-  const SCEV *BoundSCEV = nullptr;
-
-  ConditionInfo() = default;
+struct SplitPoint {
+  CondBrInst *Branch;
+  const SCEV *PreLoopExitCount;
 };
 } // namespace
 
-static bool calculateUpperBound(const Loop &L, ScalarEvolution &SE,
-                                ConditionInfo &Cond, bool IsExitCond) {
-  if (IsExitCond) {
-    const SCEV *ExitCount = SE.getExitCount(&L, Cond.ICmp->getParent());
-    if (isa<SCEVCouldNotCompute>(ExitCount))
-      return false;
+/// Return the number of iterations for which the condition is initially
+/// true. Once false, the condition must stay false.
+static const SCEV *getTruePrefixLength(Loop &L, ScalarEvolution &SE,
+                                       ICmpInst *Cmp) {
+  if (!Cmp->getOperand(0)->getType()->isIntegerTy())
+    return nullptr;
 
-    Cond.BoundSCEV = ExitCount;
-    return true;
+  auto Pred = Cmp->getPredicate();
+  const SCEV *LHS = SE.getSCEV(Cmp->getOperand(0));
+  const SCEV *RHS = SE.getSCEV(Cmp->getOperand(1));
+  if (SE.isLoopInvariant(LHS, &L)) {
+    std::swap(LHS, RHS);
+    Pred = ICmpInst::getSwappedPredicate(Pred);
   }
 
-  // For non-exit condtion, if pred is LT, keep existing bound.
-  if (Cond.Pred == ICmpInst::ICMP_SLT || Cond.Pred == ICmpInst::ICMP_ULT)
-    return true;
+  auto *AR = dyn_cast<SCEVAddRecExpr>(LHS);
+  if (!AR || AR->getLoop() != &L || !AR->isAffine() ||
+      !SE.isAvailableAtLoopEntry(RHS, &L))
+    return nullptr;
 
-  // For non-exit condition, if pre is LE, try to convert it to LT.
-  //      Range                 Range
-  // AddRec <= Bound  -->  AddRec < Bound + 1
-  if (Cond.Pred != ICmpInst::ICMP_ULE && Cond.Pred != ICmpInst::ICMP_SLE)
-    return false;
+  // As before, only consider increasing IVs with a constant step.
+  auto *Step = dyn_cast<SCEVConstant>(AR->getStepRecurrence(SE));
+  if (!Step || !Step->getAPInt().isStrictlyPositive() ||
+      SE.getMonotonicPredicateType(AR, Pred) !=
+          ScalarEvolution::MonotonicallyDecreasing)
+    return nullptr;
 
-  if (IntegerType *BoundSCEVIntType =
-          dyn_cast<IntegerType>(Cond.BoundSCEV->getType())) {
-    unsigned BitWidth = BoundSCEVIntType->getBitWidth();
-    APInt Max = ICmpInst::isSigned(Cond.Pred)
-                    ? APInt::getSignedMaxValue(BitWidth)
-                    : APInt::getMaxValue(BitWidth);
-    const SCEV *MaxSCEV = SE.getConstant(Max);
-    // Check Bound < INT_MAX
-    ICmpInst::Predicate Pred =
-        ICmpInst::isSigned(Cond.Pred) ? ICmpInst::ICMP_SLT : ICmpInst::ICMP_ULT;
-    if (SE.isKnownPredicate(Pred, Cond.BoundSCEV, MaxSCEV)) {
-      const SCEV *BoundPlusOneSCEV =
-          SE.getAddExpr(Cond.BoundSCEV, SE.getOne(BoundSCEVIntType));
-      Cond.BoundSCEV = BoundPlusOneSCEV;
-      Cond.Pred = Pred;
-      return true;
-    }
-  }
-
-  // ToDo: Support ICMP_NE/EQ.
-
-  return false;
+  // This is an internal branch, so we cannot assume the loop will exit
+  // before this recurrence wraps.
+  auto Limit = SE.computeExitLimitFromCond(&L, Cmp, /*ExitIfTrue=*/false,
+                                           /*ControlsOnlyExit=*/false);
+  const SCEV *K = Limit.ExactNotTaken;
+  if (isa<SCEVCouldNotCompute>(K) || !SE.isAvailableAtLoopEntry(K, &L) ||
+      !SE.isLoopEntryGuardedByCond(&L, ICmpInst::ICMP_NE, K,
+                                   SE.getZero(K->getType())))
+    return nullptr;
+  return K;
 }
 
-/// Check whether \p ICmp compares an induction variable of \p L against a
-/// bound this pass can split on, and describe it in \p Cond if so.
-static bool hasProcessableCondition(const Loop &L, ScalarEvolution &SE,
-                                    ICmpInst *ICmp, ConditionInfo &Cond,
-                                    bool IsExitCond) {
-  Cond.ICmp = ICmp;
-  if (!match(ICmp, m_ICmp(Cond.Pred, m_Value(Cond.AddRecValue),
-                          m_Value(Cond.BoundValue))))
-    return false;
-
-  const SCEV *AddRecSCEV = SE.getSCEV(Cond.AddRecValue);
-  const SCEV *BoundSCEV = SE.getSCEV(Cond.BoundValue);
-  // Locate the recurrence in AddRecSCEV and the bound in BoundSCEV.
-  if (!isa<SCEVAddRecExpr>(AddRecSCEV) && isa<SCEVAddRecExpr>(BoundSCEV)) {
-    std::swap(Cond.AddRecValue, Cond.BoundValue);
-    std::swap(AddRecSCEV, BoundSCEV);
-    Cond.Pred = ICmpInst::getSwappedPredicate(Cond.Pred);
-  }
-
-  // Allowed AddRec as induction variable.
-  Cond.AddRecSCEV = dyn_cast<SCEVAddRecExpr>(AddRecSCEV);
-  if (!Cond.AddRecSCEV)
-    return false;
-
-  // If the induction variable is a PHI node, the value from the backedge is
-  // used instead.
-  Cond.NonPHIAddRecValue = Cond.AddRecValue;
-  if (auto *PN = dyn_cast<PHINode>(Cond.AddRecValue))
-    Cond.NonPHIAddRecValue = PN->getIncomingValueForBlock(L.getLoopLatch());
-
-  // The BoundSCEV should be evaluated at loop entry.
-  Cond.BoundSCEV = BoundSCEV;
-  if (!SE.isAvailableAtLoopEntry(Cond.BoundSCEV, &L))
-    return false;
-
-  if (!Cond.AddRecSCEV->isAffine())
-    return false;
-
-  // Allowed constant step.
-  const auto *StepRecSCEV =
-      dyn_cast<SCEVConstant>(Cond.AddRecSCEV->getStepRecurrence(SE));
-  if (!StepRecSCEV)
-    return false;
-
-  // Allowed positive step for now.
-  // TODO: Support negative step.
-  ConstantInt *StepCI = StepRecSCEV->getValue();
-  if (StepCI->isNegative() || StepCI->isZero())
-    return false;
-
-  // Calculate upper bound.
-  if (!calculateUpperBound(L, SE, Cond, IsExitCond))
-    return false;
-
-  return true;
-}
-
-static bool isProcessableCondBI(const ScalarEvolution &SE,
-                                const CondBrInst *BI) {
-  BasicBlock *TrueSucc = nullptr;
-  BasicBlock *FalseSucc = nullptr;
-  Value *LHS, *RHS;
-  if (!match(BI, m_Br(m_ICmp(m_Value(LHS), m_Value(RHS)),
-                      m_BasicBlock(TrueSucc), m_BasicBlock(FalseSucc))))
-    return false;
-
-  if (!SE.isSCEVable(LHS->getType()))
-    return false;
-  assert(SE.isSCEVable(RHS->getType()) && "Expected RHS's type is SCEVable");
-
-  if (TrueSucc == FalseSucc)
-    return false;
-
-  return true;
-}
-
-static bool canSplitLoopBound(const Loop &L, const DominatorTree &DT,
-                              ScalarEvolution &SE, ConditionInfo &Cond) {
+static bool canSplitLoopBound(const Loop &L, const DominatorTree &DT) {
   // Skip function with optsize.
   if (L.getHeader()->getParent()->hasOptSize())
     return false;
@@ -186,33 +93,29 @@ static bool canSplitLoopBound(const Loop &L, const DominatorTree &DT,
   if (!L.isLCSSAForm(DT))
     return false;
 
-  // Skip loop that cannot be cloned.
-  if (!L.isSafeToClone())
+  // The post-loop is conditional. In particular, we cannot form exit
+  // PHIs for token values that escape the loop.
+  if (!L.isSafeToCloneConditionally(DT))
     return false;
 
-  BasicBlock *ExitingBB = L.getExitingBlock();
-  // Assumed only one exiting block.
-  if (!ExitingBB)
+  BasicBlock *Exiting = L.getExitingBlock();
+  if (!Exiting)
+    return false;
+  auto *BI = dyn_cast<CondBrInst>(Exiting->getTerminator());
+  if (!BI || !isa<ICmpInst>(BI->getCondition()))
     return false;
 
-  CondBrInst *ExitingBI = dyn_cast<CondBrInst>(ExitingBB->getTerminator());
-  if (!ExitingBI)
-    return false;
+  if (Exiting == L.getLoopLatch())
+    return true;
 
-  // Allowed only conditional branch with ICmp.
-  if (!isProcessableCondBI(SE, ExitingBI))
-    return false;
-
-  // Check the condition is processable.
-  ICmpInst *ICmp = cast<ICmpInst>(ExitingBI->getCondition());
-  if (!hasProcessableCondition(L, SE, ICmp, Cond, /*IsExitCond*/ true))
-    return false;
-
-  Cond.BI = ExitingBI;
-  return true;
+  // At a header exit, the split iteration visits the header twice. Only
+  // allow PHIs and the exit test, so we cannot duplicate side effects.
+  return Exiting == L.getHeader() &&
+         &*Exiting->getFirstNonPHIIt() == BI->getCondition() &&
+         BI->getPrevNode() == BI->getCondition();
 }
 
-static bool isProfitableToTransform(const Loop &L, const CondBrInst *BI) {
+static bool isProfitableToTransform(const CondBrInst *BI) {
   // If the conditional branch splits a loop into two halves, we could
   // generally say it is profitable.
   //
@@ -232,65 +135,131 @@ static bool isProfitableToTransform(const Loop &L, const CondBrInst *BI) {
   return true;
 }
 
-static CondBrInst *findSplitCandidate(const Loop &L, ScalarEvolution &SE,
-                                      ConditionInfo &ExitingCond,
-                                      ConditionInfo &SplitCandidateCond) {
-  for (auto *BB : L.blocks()) {
-    // Skip condition of backedge.
-    if (L.getLoopLatch() == BB)
+static std::optional<SplitPoint> findSplitPoint(Loop &L, ScalarEvolution &SE,
+                                                const DominatorTree &DT,
+                                                SCEVExpander &Expander,
+                                                const SCEV *ExitCount) {
+  BasicBlock *Latch = L.getLoopLatch();
+  BasicBlock *Exiting = L.getExitingBlock();
+  for (BasicBlock *BB : L.blocks()) {
+    // The candidate must execute on every iteration of the body.
+    if (BB == Exiting || !DT.dominates(BB, Latch))
       continue;
 
     auto *BI = dyn_cast<CondBrInst>(BB->getTerminator());
-    if (!BI)
+    if (!BI || BI->getSuccessor(0) == BI->getSuccessor(1) ||
+        !isProfitableToTransform(BI))
       continue;
 
-    // Check conditional branch with ICmp.
-    if (!isProcessableCondBI(SE, BI))
+    auto *Cmp = dyn_cast<ICmpInst>(BI->getCondition());
+    if (!Cmp)
+      continue;
+    const SCEV *K = getTruePrefixLength(L, SE, Cmp);
+    if (!K || K->getType() != ExitCount->getType())
       continue;
 
-    // Skip loop invariant condition.
-    if (L.isLoopInvariant(BI->getCondition()))
+    // A latch exit tests the last iteration of the prefix (K - 1), while
+    // a header exit tests the first iteration of the suffix (K). Work in
+    // backedge counts throughout, as ExitCount + 1 may overflow.
+    const SCEV *Last = K;
+    if (Exiting == Latch)
+      Last = SE.getMinusSCEV(K, SE.getOne(K->getType()));
+
+    // The exact count may not fold out of umin even when its constant
+    // upper bound proves that the post-loop is empty.
+    const SCEV *MaxBECount = SE.getConstantMaxBackedgeTakenCount(&L);
+    if (!isa<SCEVCouldNotCompute>(MaxBECount) &&
+        MaxBECount->getType() == Last->getType() &&
+        SE.isKnownPredicate(ICmpInst::ICMP_UGE, Last, MaxBECount))
       continue;
 
-    // Check the condition is processable.
-    ICmpInst *ICmp = cast<ICmpInst>(BI->getCondition());
-    if (!hasProcessableCondition(L, SE, ICmp, SplitCandidateCond,
-                                 /*IsExitCond*/ false))
+    const SCEV *PreExitCount = SE.getUMinExpr(Last, ExitCount);
+    if (PreExitCount == ExitCount || SE.containsUndefs(PreExitCount) ||
+        !Expander.isSafeToExpandAt(PreExitCount,
+                                   L.getLoopPreheader()->getTerminator()))
       continue;
 
-    if (ExitingCond.BoundSCEV->getType() !=
-        SplitCandidateCond.BoundSCEV->getType())
+    // At a header exit we use the split point before the original branch.
+    // An implicit exit may prevent that branch from ever consuming poison.
+    if (Exiting != Latch &&
+        !ScalarEvolution::isGuaranteedNotToBePoison(PreExitCount) &&
+        !ICFLoopSafetyInfo(&L).isGuaranteedToExecute(*BI, &DT))
       continue;
 
-    // After transformation, we assume the split condition of the pre-loop is
-    // always true. In order to guarantee it, we need to check the start value
-    // of the split cond AddRec satisfies the split condition.
-    if (!SE.isLoopEntryGuardedByCond(&L, SplitCandidateCond.Pred,
-                                     SplitCandidateCond.AddRecSCEV->getStart(),
-                                     SplitCandidateCond.BoundSCEV))
-      continue;
-
-    SplitCandidateCond.BI = BI;
-    return BI;
+    return SplitPoint{BI, PreExitCount};
   }
+  return std::nullopt;
+}
 
-  return nullptr;
+/// A canonical IV need not be used by the original exit. In particular,
+/// an unrelated nsw increment may become poison before the split point.
+static PHINode *getReusableIV(Loop &L, ScalarEvolution &SE, const SCEV *End) {
+  auto *IV = L.getCanonicalInductionVariable();
+  if (!IV || IV->getType() != End->getType())
+    return nullptr;
+  auto *Inc =
+      cast<BinaryOperator>(IV->getIncomingValueForBlock(L.getLoopLatch()));
+  if (Inc->hasNoSignedWrap() && !SE.isKnownNonNegative(End))
+    return nullptr;
+  return IV;
+}
+
+/// Check the actual expansion, as the expander may reuse an instruction
+/// whose SCEV no longer mentions an undef input. For example, the two uses
+/// of S in S - umin(S, N) must agree. Freezing the result is too late.
+static bool mayDuplicateUndef(Value *Count) {
+  SmallPtrSet<Value *, 16> Seen;
+  SmallVector<Value *, 8> Worklist = {Count};
+  while (!Worklist.empty()) {
+    Value *V = Worklist.pop_back_val();
+    if (isGuaranteedNotToBeUndef(V))
+      continue;
+    // Bound the search through existing IR outside the loop.
+    if (!Seen.insert(V).second || Seen.size() > 16)
+      return true;
+    if (auto *I = dyn_cast<Instruction>(V))
+      append_range(Worklist, I->operands());
+  }
+  return false;
 }
 
 static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
                            ScalarEvolution &SE, AssumptionCache &AC,
                            LPMUpdater &U) {
-  ConditionInfo SplitCandidateCond;
-  ConditionInfo ExitingCond;
-
-  // Check we can split this loop's bound.
-  if (!canSplitLoopBound(L, DT, SE, ExitingCond))
+  if (!canSplitLoopBound(L, DT))
     return false;
 
-  if (!findSplitCandidate(L, SE, ExitingCond, SplitCandidateCond))
+  BasicBlock *Latch = L.getLoopLatch();
+  BasicBlock *Exiting = L.getExitingBlock();
+  auto *ExitingBI = cast<CondBrInst>(Exiting->getTerminator());
+
+  // Keep requiring a loop-invariant exit bound. With two varying operands,
+  // the exit count can miss unsigned wrap of a decreasing IV.
+  auto *ExitCmp = cast<ICmpInst>(ExitingBI->getCondition());
+  if (!SE.isAvailableAtLoopEntry(SE.getSCEV(ExitCmp->getOperand(0)), &L) &&
+      !SE.isAvailableAtLoopEntry(SE.getSCEV(ExitCmp->getOperand(1)), &L))
     return false;
 
-  if (!isProfitableToTransform(L, SplitCandidateCond.BI))
+  BasicBlock *PreHeader = L.getLoopPreheader();
+  SCEVExpander Expander(SE, "split");
+  const SCEV *ExitCount = SE.getExitCount(&L, Exiting);
+  if (isa<SCEVCouldNotCompute>(ExitCount) || SE.containsUndefs(ExitCount) ||
+      !Expander.isSafeToExpandAt(ExitCount, PreHeader->getTerminator()))
+    return false;
+
+  // A zero-trip header exit need not evaluate the internal condition.
+  if (Exiting != Latch && !SE.isKnownNonZero(ExitCount))
+    return false;
+
+  auto Split = findSplitPoint(L, SE, DT, Expander, ExitCount);
+  if (!Split)
+    return false;
+
+  // An irreducible cycle can prevent execution from ever reaching the
+  // split branch, even if it dominates the latch and has no implicit exits.
+  LoopBlocksRPO RPO(&L);
+  RPO.perform(&LI);
+  if (containsIrreducibleCFG<const BasicBlock *>(RPO, LI))
     return false;
 
   // Now, we have a split candidate. Let's build a form as below.
@@ -315,8 +284,8 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
   //             |
   //    +--------v-----------+
   //    |     preheader2     |--------------\
-  //    | if (AddRec i !=    |              |
-  //    |     org bound)     |              |
+  //    | if (pre exit count |              |
+  //    |  != exit count)    |              |
   //    +--------------------+              |
   //             |     /----------------\   |
   //    +--------v----v------+          |   |
@@ -338,15 +307,38 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
   //             +-->     exit      <-------/
   //                +---------------+
 
-  // Let's create post loop.
+  // Expand the counts before changing the loop.
+  PHINode *IV = getReusableIV(L, SE, Split->PreLoopExitCount);
+  Type *CountTy = ExitCount->getType();
+  Instruction *PreHeaderBr = PreHeader->getTerminator();
+  SCEVExpanderCleaner Cleaner(Expander);
+  Value *PreLoopEnd =
+      Expander.expandCodeFor(Split->PreLoopExitCount, CountTy, PreHeaderBr);
+  Value *LoopEnd = Expander.expandCodeFor(ExitCount, CountTy, PreHeaderBr);
+
+  if (mayDuplicateUndef(PreLoopEnd) || mayDuplicateUndef(LoopEnd))
+    return false;
+  Cleaner.markResultUsed();
+
+  // An implicit exit can prevent the original branch from ever observing
+  // an undef condition. Use the same frozen count for both new branches.
+  if (!SE.loopHasNoAbnormalExits(&L) &&
+      !isGuaranteedNotToBeUndefOrPoison(PreLoopEnd, &AC, PreHeaderBr, &DT))
+    PreLoopEnd = IRBuilder<>(PreHeaderBr).CreateFreeze(PreLoopEnd);
+
+  LLVMContext &Context = PreHeader->getContext();
+  SmallVector<MDNode *, 6> LoopLocalNoAliasDeclScopes;
+  identifyNoAliasScopesToClone(L.getBlocks(), LoopLocalNoAliasDeclScopes);
+
   SmallVector<BasicBlock *, 8> PostLoopBlocks;
-  Loop *PostLoop;
   ValueToValueMapTy VMap;
-  BasicBlock *PreHeader = L.getLoopPreheader();
   BasicBlock *SplitLoopPH = SplitEdge(PreHeader, L.getHeader(), &DT, &LI);
-  PostLoop = cloneLoopWithPreheader(L.getExitBlock(), SplitLoopPH, &L, VMap,
-                                    ".split", &LI, &DT, PostLoopBlocks);
+  Loop *PostLoop =
+      cloneLoopWithPreheader(L.getExitBlock(), SplitLoopPH, &L, VMap, ".split",
+                             &LI, &DT, PostLoopBlocks);
   remapInstructionsInBlocks(PostLoopBlocks, VMap, &AC);
+  cloneAndAdaptNoAliasScopes(LoopLocalNoAliasDeclScopes, PostLoopBlocks,
+                             Context, "split");
 
   BasicBlock *PostLoopPreHeader = PostLoop->getLoopPreheader();
   IRBuilder<> Builder(&PostLoopPreHeader->front());
@@ -354,54 +346,32 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
   // Replace exit branch target of pre-loop by post-loop's preheader.
   // Note: update the branch here after calling cloneLoopWithPreheader()
   // to keep the IR valid.
-  if (L.getExitBlock() == ExitingCond.BI->getSuccessor(0))
-    ExitingCond.BI->setSuccessor(0, PostLoopPreHeader);
-  else
-    ExitingCond.BI->setSuccessor(1, PostLoopPreHeader);
+  bool ExitOnTrue = L.getExitBlock() == ExitingBI->getSuccessor(0);
+  ExitingBI->setSuccessor(ExitOnTrue ? 0 : 1, PostLoopPreHeader);
 
   // Update dominator tree.
-  DT.changeImmediateDominator(PostLoopPreHeader, L.getExitingBlock());
+  DT.changeImmediateDominator(PostLoopPreHeader, Exiting);
 #ifndef NDEBUG
   LI.verify();
 #endif
   // Update phi nodes in header of post-loop.
-  bool isExitingLatch = L.getExitingBlock() == L.getLoopLatch();
-  Value *ExitingCondLCSSAPhi = nullptr;
   for (PHINode &PN : L.getHeader()->phis()) {
     // Create LCSSA phi node in preheader of post-loop.
     PHINode *LCSSAPhi =
         Builder.CreatePHI(PN.getType(), 1, PN.getName() + ".lcssa");
     LCSSAPhi->setDebugLoc(PN.getDebugLoc());
-    // If the exiting block is loop latch, the phi does not have the update at
-    // last iteration. In this case, update lcssa phi with value from backedge.
-    LCSSAPhi->addIncoming(
-        isExitingLatch ? PN.getIncomingValueForBlock(L.getLoopLatch()) : &PN,
-        L.getExitingBlock());
+    // A header exit already has the state for the first post-loop iteration.
+    Value *Start = Exiting == Latch ? PN.getIncomingValueForBlock(Latch) : &PN;
+    LCSSAPhi->addIncoming(Start, Exiting);
 
     // Update the start value of phi node in post-loop with the LCSSA phi node.
     PHINode *PostLoopPN = cast<PHINode>(VMap[&PN]);
     PostLoopPN->setIncomingValueForBlock(PostLoopPreHeader, LCSSAPhi);
-
-    // Find PHI with exiting condition from pre-loop. The PHI should be
-    // SCEVAddRecExpr and have same incoming value from backedge with
-    // ExitingCond.
-    //
-    // TODO: Separate SCEV queries from PHI node updates.
-    if (!SE.isSCEVable(PN.getType()))
-      continue;
-
-    const SCEVAddRecExpr *PhiSCEV = dyn_cast<SCEVAddRecExpr>(SE.getSCEV(&PN));
-    if (PhiSCEV && ExitingCond.NonPHIAddRecValue ==
-                       PN.getIncomingValueForBlock(L.getLoopLatch()))
-      ExitingCondLCSSAPhi = LCSSAPhi;
   }
 
-  // Add conditional branch to check we can skip post-loop in its preheader,
-  // and update DT.
+  // Enter the post-loop only if there are iterations left to execute.
   Instruction *OrigBI = PostLoopPreHeader->getTerminator();
-  ICmpInst::Predicate Pred = ICmpInst::ICMP_NE;
-  Value *Cond =
-      Builder.CreateICmp(Pred, ExitingCondLCSSAPhi, ExitingCond.BoundValue);
+  Value *Cond = Builder.CreateICmpNE(PreLoopEnd, LoopEnd);
   Builder.CreateCondBr(Cond, PostLoop->getHeader(), PostLoop->getExitBlock());
   OrigBI->eraseFromParent();
   DT.changeImmediateDominator(PostLoop->getExitBlock(), PostLoopPreHeader);
@@ -413,37 +383,36 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
          "DT broken during transformation!");
 #endif
 
-  // Create new loop bound and add it into preheader of pre-loop.
-  const SCEV *NewBoundSCEV = ExitingCond.BoundSCEV;
-  const SCEV *SplitBoundSCEV = SplitCandidateCond.BoundSCEV;
-  NewBoundSCEV = ICmpInst::isSigned(ExitingCond.Pred)
-                     ? SE.getSMinExpr(NewBoundSCEV, SplitBoundSCEV)
-                     : SE.getUMinExpr(NewBoundSCEV, SplitBoundSCEV);
+  // Compare the zero-based iteration number with the pre-loop exit count.
+  // Leave other users of the original exit comparison intact.
+  if (!IV) {
+    IV = PHINode::Create(CountTy, 2, "indvar", L.getHeader()->begin());
+    IV->addIncoming(ConstantInt::get(CountTy, 0), SplitLoopPH);
+    Builder.SetInsertPoint(Latch->getTerminator());
+    Value *Next =
+        Builder.CreateAdd(IV, ConstantInt::get(CountTy, 1), "indvar.next");
+    IV->addIncoming(Next, Latch);
+  }
+  Builder.SetInsertPoint(ExitingBI);
+  auto Pred = ExitOnTrue ? ICmpInst::ICMP_EQ : ICmpInst::ICMP_NE;
+  ExitingBI->setCondition(
+      Builder.CreateICmp(Pred, IV, PreLoopEnd, "split.cond"));
+  if (ExitCmp->use_empty()) {
+    salvageDebugInfo(*ExitCmp);
+    ExitCmp->eraseFromParent();
+  }
 
-  SCEVExpander Expander(SE, "split");
-  Instruction *InsertPt = SplitLoopPH->getTerminator();
-  Value *NewBoundValue =
-      Expander.expandCodeFor(NewBoundSCEV, NewBoundSCEV->getType(), InsertPt);
-  NewBoundValue->setName("new.bound");
-
-  // Replace exiting bound value of pre-loop NewBound.
-  ExitingCond.ICmp->setOperand(1, NewBoundValue);
-
-  // Replace SplitCandidateCond.BI's condition of pre-loop by True.
-  LLVMContext &Context = PreHeader->getContext();
-  SplitCandidateCond.BI->setCondition(ConstantInt::getTrue(Context));
-
-  // Replace cloned SplitCandidateCond.BI's condition in post-loop by False.
-  CondBrInst *ClonedSplitCandidateBI =
-      cast<CondBrInst>(VMap[SplitCandidateCond.BI]);
-  ClonedSplitCandidateBI->setCondition(ConstantInt::getFalse(Context));
+  // The condition holds exactly in the pre-loop.
+  Split->Branch->setCondition(ConstantInt::getTrue(Context));
+  auto *PostBranch = cast<CondBrInst>(VMap[Split->Branch]);
+  PostBranch->setCondition(ConstantInt::getFalse(Context));
 
   // Update phi node in exit block of post-loop.
   Builder.SetInsertPoint(PostLoopPreHeader->begin());
   for (PHINode &PN : PostLoop->getExitBlock()->phis()) {
     for (auto i : seq<int>(0, PN.getNumOperands())) {
       // Check incoming block is pre-loop's exiting block.
-      if (PN.getIncomingBlock(i) == L.getExitingBlock()) {
+      if (PN.getIncomingBlock(i) == Exiting) {
         Value *IncomingValue = PN.getIncomingValue(i);
 
         // Create LCSSA phi node for incoming value.
@@ -457,7 +426,9 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
         // Replace incoming value by LCSSAPhi.
         PN.setIncomingValue(i, LCSSAPhi);
         // Add a new incoming value with post-loop's exiting block.
-        PN.addIncoming(VMap[IncomingValue], PostLoop->getExitingBlock());
+        Value *PostValue = VMap.lookup(IncomingValue);
+        PN.addIncoming(PostValue ? PostValue : IncomingValue,
+                       PostLoop->getExitingBlock());
       }
     }
   }
