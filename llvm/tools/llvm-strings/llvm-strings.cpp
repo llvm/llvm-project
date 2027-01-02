@@ -442,20 +442,10 @@ struct CharSet {
       static const StringCharSet &StringChars = []() -> const StringCharSet & {
         static StringCharSet StringChars;
 
-        using llvm::sys::unicode::GeneratedCharacterRanges;
-        using llvm::sys::unicode::GeneratedControlCharacterRanges;
-        using llvm::sys::UnicodeCharRange;
+        for (UTF32 Ch = 0; Ch <= 0x10FFFF; ++Ch)
+          StringChars[Ch] = llvm::sys::unicode::isCharacter(Ch) &&
+                            !llvm::sys::unicode::isControl(Ch);
 
-        for (const UnicodeCharRange &Range : GeneratedCharacterRanges) {
-          for (UTF32 Ch = Range.Lower; Ch <= Range.Upper; ++Ch) {
-            if (Ch > U'\x7f' && Unicode == Unicode::Invalid)
-              break;
-            StringChars[Ch] = true;
-          }
-        }
-        for (const UnicodeCharRange &Range : GeneratedControlCharacterRanges)
-          for (UTF32 Ch = Range.Lower; Ch <= Range.Upper; ++Ch)
-            StringChars[Ch] = false;
         StringChars[U'\t'] = true;
 
         return StringChars;
