@@ -10,3 +10,16 @@
 ## Updating the generated checks again must preserve them.
 # RUN: %update_llc_test_checks %t.ll
 # RUN: diff -u %S/Inputs/x86_mir_only.ll.expected %t.ll
+
+## Don't regenerate a MIR label preserved outside the function.
+## Only CHECK ignores the extra spaces. Put STRICT first to catch a false match.
+# RUN: sed -n '/^; RUN:/s/$/ --strict-whitespace=true --check-prefix=STRICT/p' \
+# RUN:   %S/Inputs/x86_mir_only.ll > %t.orig
+# RUN: echo '; STRICT-LABEL: name:  identity' >> %t.orig
+# RUN: echo '; CHECK-LABEL: name:            identity' >> %t.orig
+# RUN: cat %S/Inputs/x86_mir_only.ll >> %t.orig
+# RUN: cp %t.orig %t.ll
+# RUN: %update_llc_test_checks %t.ll 2>&1 | FileCheck %s
+# RUN: diff -u %t.orig %t.ll
+
+# CHECK: WARNING: Skipping update: label 'name: identity' is both preserved and generated (prefixes: CHECK)

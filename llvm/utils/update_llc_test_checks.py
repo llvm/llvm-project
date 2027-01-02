@@ -178,8 +178,20 @@ def update_test(ti: common.TestInfo):
     is_in_function = False
     is_in_function_start = False
     func_name = None
-    prefix_set = set([prefix for p in run_list for prefix in p[0]])
-    prefix_set.update([prefix for p in mir_run_list for prefix in p[0]])
+
+    def has_flag(args, name):
+        return any(
+            flag in args or f"{flag}=true" in args or f"{flag}=1" in args
+            for flag in (f"-{name}", f"--{name}")
+        )
+
+    all_runs = []
+    for prefixes, run, *_ in run_list + mir_run_list:
+        args = run.filecheck.args
+        strict = has_flag(args, "strict-whitespace")
+        full_lines = strict and has_flag(args, "match-full-lines")
+        all_runs.append((prefixes, strict, full_lines))
+    prefix_set = {prefix for run in all_runs for prefix in run[0]}
     common.debug("Rewriting FileCheck prefixes:", str(prefix_set))
     output_lines = []
 
@@ -189,6 +201,45 @@ def update_test(ti: common.TestInfo):
         "--include-generated-funcs",
         True,
     )
+
+    preserved_labels = set()
+    generated_labels = set()
+    next_line = 0
+
+    # Each call examines only the lines added since the previous call.
+    def collect_labels(labels):
+        nonlocal next_line
+        for i in range(next_line, len(output_lines)):
+            line = output_lines[i]
+            if "-LABEL:" not in line:
+                continue
+            m = common.CHECK_RE.match(line)
+            if not m or m[2] != "LABEL":
+                continue
+            label = line[m.end() :]
+            stripped = label.strip(" \t")
+            normalized = common.SCRUB_WHITESPACE_RE.sub(" ", stripped)
+            # FileCheck matches all prefixes of a RUN against the same output.
+            for run, (prefixes, strict, full_lines) in enumerate(all_runs):
+                if m[1] in prefixes:
+                    strict_label = label if full_lines else stripped
+                    labels.add((run, strict_label if strict else normalized))
+        next_line = len(output_lines)
+
+    def add_checks(lines, prefixes, func):
+        collect_labels(preserved_labels)
+        emitted = output_type.add_checks(
+            lines,
+            check_indent + ";",
+            prefixes,
+            func_dict,
+            func,
+            ginfo,
+            global_vars_seen_dict,
+            is_filtered=builder.is_filtered(),
+        )
+        collect_labels(generated_labels)
+        return emitted
 
     generated_prefixes = []
     if include_generated_funcs:
@@ -207,16 +258,7 @@ def update_test(ti: common.TestInfo):
             run_list,
             builder.func_order(),
             check_indent + ";",
-            lambda my_output_lines, prefixes, func: output_type.add_checks(
-                my_output_lines,
-                check_indent + ";",
-                prefixes,
-                func_dict,
-                func,
-                ginfo,
-                global_vars_seen_dict,
-                is_filtered=builder.is_filtered(),
-            ),
+            add_checks,
         )
     else:
         for input_info in ti.iterlines(output_lines):
@@ -234,20 +276,12 @@ def update_test(ti: common.TestInfo):
                 if run_list:
                     # Print out the various check lines here.
                     generated_prefixes.extend(
-                        output_type.add_checks(
-                            output_lines,
-                            check_indent + ";",
-                            run_list,
-                            func_dict,
-                            func_name,
-                            ginfo,
-                            global_vars_seen_dict,
-                            is_filtered=builder.is_filtered(),
-                        )
+                        add_checks(output_lines, run_list, func_name)
                     )
 
                 # Also add MIR checks if we have them for this function
                 if mir_run_list and func_name:
+                    collect_labels(preserved_labels)
                     mir.add_mir_checks_for_function(
                         ti.path,
                         output_lines,
@@ -260,6 +294,7 @@ def update_test(ti: common.TestInfo):
                         at_the_function_name=False,  # Use "name:" not "@name".
                         check_indent="",  # No indentation for IR files (not MIR files).
                     )
+                    collect_labels(generated_labels)
 
                 is_in_function_start = False
 
@@ -284,6 +319,18 @@ def update_test(ti: common.TestInfo):
                 # When filtering on a specific function, skip all others.
                 continue
             is_in_function = is_in_function_start = True
+
+    collect_labels(preserved_labels)
+    conflict = min(preserved_labels & generated_labels, default=None)
+    if conflict:
+        run, label = conflict
+        prefixes = ", ".join(all_runs[run][0])
+        common.warn(
+            f"Skipping update: label '{label}' is both preserved and generated "
+            f"(prefixes: {prefixes})",
+            test_file=ti.path,
+        )
+        return
 
     if ti.args.gen_unused_prefix_body:
         output_lines.extend(
