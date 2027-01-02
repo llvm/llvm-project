@@ -547,6 +547,11 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/readability/braces-around-statements>` check by fixing a
   crash when a line splice precedes whitespace after a statement.
 
+- Improved {doc}`readability-braces-around-statements
+  <clang-tidy/checks/readability/braces-around-statements>` check by
+  withholding brace fix-its that cross conditional compilation regions,
+  avoiding invalid code.
+
 - Improved {doc}`readability-convert-member-functions-to-static
   <clang-tidy/checks/readability/convert-member-functions-to-static>` check by
   fixing a crash when checking a const-qualified method declared with the
