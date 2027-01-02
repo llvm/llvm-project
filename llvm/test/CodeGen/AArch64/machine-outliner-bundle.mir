@@ -1,5 +1,9 @@
 # RUN: llc -mtriple=aarch64 -run-pass=machine-outliner %s -o - | FileCheck %s
 
+# The third bundle has the same header but a different instruction inside.
+# CHECK-LABEL: name: different_bundle
+# CHECK: $z3 = FADD_ZPmZ_S
+
 # CHECK: name: OUTLINED_FUNCTION_0
 # CHECK-NOT: name:
 # CHECK: BUNDLE implicit-def $z3, implicit-def $q3, implicit-def $d3, implicit-def $s3, implicit-def $h3, implicit-def $b3, implicit $z19, implicit $p0, implicit $z16 {
@@ -44,6 +48,23 @@ body:             |
     BUNDLE implicit-def $z3, implicit-def $q3, implicit-def $d3, implicit-def $s3, implicit-def $h3, implicit-def $b3, implicit $z19, implicit $p0, implicit $z16 {
       $z3 = MOVPRFX_ZZ $z19
       $z3 = FMUL_ZPmZ_S renamable $p0, killed $z3, renamable $z16
+    }
+    renamable $q0 = LDRQui $sp, 0 :: (load 16, align 32)
+    STRSui renamable $s0, $sp, 10, implicit killed $q0 :: (store (s32))
+    RET undef $lr
+...
+---
+name:            different_bundle
+machineFunctionInfo:
+  hasRedZone:      false
+body:             |
+  bb.0:
+    liveins: $z3, $z19, $p0, $z16
+    renamable $q0 = LDRQui $sp, 1 :: (load 16)
+    STRSui renamable $s0, $sp, 9, implicit killed $q0 :: (store (s32))
+    BUNDLE implicit-def $z3, implicit-def $q3, implicit-def $d3, implicit-def $s3, implicit-def $h3, implicit-def $b3, implicit $z19, implicit $p0, implicit $z16 {
+      $z3 = MOVPRFX_ZZ $z19
+      $z3 = FADD_ZPmZ_S renamable $p0, killed $z3, renamable $z16
     }
     renamable $q0 = LDRQui $sp, 0 :: (load 16, align 32)
     STRSui renamable $s0, $sp, 10, implicit killed $q0 :: (store (s32))
