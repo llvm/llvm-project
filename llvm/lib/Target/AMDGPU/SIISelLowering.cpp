@@ -1204,6 +1204,9 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
   if (Subtarget->has16BitInsts() && !Subtarget->hasMed3_16())
     setTargetDAGCombine(ISD::FP_ROUND);
 
+  // Extend the bf16 source of a conversion to i1, which has no bf16 pattern.
+  setTargetDAGCombine({ISD::FP_TO_SINT, ISD::FP_TO_UINT});
+
   // All memory operations. Some folding on the pointer operand is done to help
   // matching the constant offsets in the addressing modes.
   setTargetDAGCombine({ISD::LOAD,
@@ -19869,6 +19872,19 @@ SDValue SITargetLowering::performSelectCombine(SDNode *N,
 SDValue SITargetLowering::PerformDAGCombine(SDNode *N,
                                             DAGCombinerInfo &DCI) const {
   switch (N->getOpcode()) {
+  case ISD::FP_TO_SINT:
+  case ISD::FP_TO_UINT:
+    // An i1 result is selected as a comparison, which has no bf16 form. The
+    // i1 conversion is legal, so it is not custom lowered like the wider ones:
+    // extend the source to f32 here.
+    if (N->getValueType(0) == MVT::i1 &&
+        N->getOperand(0).getValueType() == MVT::bf16) {
+      SDLoc SL(N);
+      SDValue Ext =
+          DCI.DAG.getNode(ISD::FP_EXTEND, SL, MVT::f32, N->getOperand(0));
+      return DCI.DAG.getNode(N->getOpcode(), SL, MVT::i1, Ext);
+    }
+    break;
   case ISD::ABS:
     if (SDValue Res = promoteUniformUnaryOpToI32(SDValue(N, 0), DCI))
       return Res;
