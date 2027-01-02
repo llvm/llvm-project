@@ -163,7 +163,7 @@ void Instruction::reset() {
   clearOptimizableMove();
   RCUTokenID = 0;
   LSUTokenID = 0;
-  CriticalResourceMask = 0;
+  CriticalResourceMask.clearAllBits();
   IsEliminated = false;
 }
 

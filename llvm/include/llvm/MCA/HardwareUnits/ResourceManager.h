@@ -15,6 +15,7 @@
 #ifndef LLVM_MCA_HARDWAREUNITS_RESOURCEMANAGER_H
 #define LLVM_MCA_HARDWAREUNITS_RESOURCEMANAGER_H
 
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/MC/MCSchedule.h"
@@ -54,13 +55,13 @@ public:
   virtual ~ResourceStrategy();
 
   /// Selects a processor resource unit from a ReadyMask.
-  virtual uint64_t select(uint64_t ReadyMask) = 0;
+  virtual APInt select(const APInt &ReadyMask) = 0;
 
   /// Called by the ResourceManager when a processor resource group, or a
   /// processor resource with multiple units has become unavailable.
   ///
   /// The default strategy uses this information to bias its selection logic.
-  virtual void used(uint64_t ResourceMask) {}
+  virtual void used(const APInt &ResourceMask) {}
 };
 
 /// Default resource allocation strategy used by processor resource groups and
@@ -70,7 +71,7 @@ class LLVM_ABI DefaultResourceStrategy final : public ResourceStrategy {
   ///
   /// There is one bit set for every available resource unit.
   /// It defaults to the value of field ResourceSizeMask in ResourceState.
-  const uint64_t ResourceUnitMask;
+  const APInt ResourceUnitMask;
 
   /// A simple round-robin selector for processor resource units.
   /// Each bit of this mask identifies a sub resource within a group.
@@ -93,7 +94,7 @@ class LLVM_ABI DefaultResourceStrategy final : public ResourceStrategy {
   ///
   /// When NextInSequenceMask becomes zero, it is automatically reset to the
   /// default value (i.e. ResourceUnitMask).
-  uint64_t NextInSequenceMask;
+  APInt NextInSequenceMask;
 
   /// This field is used to track resource units that are used (i.e. selected)
   /// by other groups other than the one associated with this strategy object.
@@ -115,16 +116,25 @@ class LLVM_ABI DefaultResourceStrategy final : public ResourceStrategy {
   /// 'select' and 'used', are always in the hot execution path of llvm-mca.
   /// Therefore, a slow implementation of 'select' would have a negative impact
   /// on the overall performance of the tool.
-  uint64_t RemovedFromNextInSequence;
+  APInt RemovedFromNextInSequence;
+
+  /// Storage for temporary masks. It avoids creating new APInt objects in
+  /// methods 'select' and 'used'.
+  APInt ScratchMask;
+
+  /// Resets NextInSequenceMask to the set of units in ResourceUnitMask that
+  /// haven't been used by other groups.
+  void resetNextInSequence();
 
 public:
-  DefaultResourceStrategy(uint64_t UnitMask)
+  DefaultResourceStrategy(const APInt &UnitMask)
       : ResourceUnitMask(UnitMask), NextInSequenceMask(UnitMask),
-        RemovedFromNextInSequence(0) {}
+        RemovedFromNextInSequence(APInt::getZero(UnitMask.getBitWidth())),
+        ScratchMask(APInt::getZero(UnitMask.getBitWidth())) {}
   ~DefaultResourceStrategy() override = default;
 
-  uint64_t select(uint64_t ReadyMask) override;
-  void used(uint64_t Mask) override;
+  APInt select(const APInt &ReadyMask) override;
+  void used(const APInt &Mask) override;
 };
 
 /// A processor resource descriptor.
@@ -162,7 +172,7 @@ class ResourceState {
   /// In this example, resources A, B and C are processor resource units.
   /// Only resource D is a group resource, and it contains resources B and C.
   /// That is because MSB(B) and MSB(C) are both contained within Group(D).
-  const uint64_t ResourceMask;
+  const APInt ResourceMask;
 
   /// This field is set iff this resource is a group resource. This class can
   /// represent either a processor resource unit or a processor resource group
@@ -179,10 +189,10 @@ class ResourceState {
   /// For normal (i.e. non-group) resources, the number of bits set in this mask
   /// is equivalent to the number of units declared by the processor model (see
   /// field 'NumUnits' in 'ProcResourceUnits').
-  const uint64_t ResourceSizeMask;
+  const APInt ResourceSizeMask;
 
   /// A mask of ready units.
-  uint64_t ReadyMask;
+  APInt ReadyMask;
 
   /// Buffered resources will have this field set to a positive number different
   /// than zero. A buffered resource behaves like a reservation station
@@ -211,18 +221,18 @@ class ResourceState {
   bool Unavailable;
 
   /// Checks for the availability of unit 'SubResMask' in the group.
-  bool isSubResourceReady(uint64_t SubResMask) const {
-    return ReadyMask & SubResMask;
+  bool isSubResourceReady(const APInt &SubResMask) const {
+    return ReadyMask.intersects(SubResMask);
   }
 
 public:
   LLVM_ABI ResourceState(const MCProcResourceDesc &Desc, unsigned Index,
-                         uint64_t Mask, const MCSchedModel &SM,
+                         const APInt &Mask, const MCSchedModel &SM,
                          float ReservationStationScaleFactor);
 
   unsigned getProcResourceID() const { return ProcResourceDescIndex; }
-  uint64_t getResourceMask() const { return ResourceMask; }
-  uint64_t getReadyMask() const { return ReadyMask; }
+  const APInt &getResourceMask() const { return ResourceMask; }
+  const APInt &getReadyMask() const { return ReadyMask; }
   int getBufferSize() const { return BufferSize; }
 
   bool isBuffered() const { return BufferSize > 0; }
@@ -239,24 +249,26 @@ public:
   /// `NumUnits` available units.
   LLVM_ABI bool isReady(unsigned NumUnits = 1) const;
 
-  uint64_t getNumReadyUnits() const { return llvm::popcount(ReadyMask); }
+  unsigned getNumReadyUnits() const { return ReadyMask.popcount(); }
 
   bool isAResourceGroup() const { return IsAGroup; }
 
-  bool containsResource(uint64_t ID) const { return ResourceMask & ID; }
+  bool containsResource(const APInt &ID) const {
+    return ResourceMask.intersects(ID);
+  }
 
-  void markSubResourceAsUsed(uint64_t ID) {
+  void markSubResourceAsUsed(const APInt &ID) {
     assert(isSubResourceReady(ID));
     ReadyMask ^= ID;
   }
 
-  void releaseSubResource(uint64_t ID) {
+  void releaseSubResource(const APInt &ID) {
     assert(!isSubResourceReady(ID));
     ReadyMask ^= ID;
   }
 
   unsigned getNumUnits() const {
-    return isAResourceGroup() ? 1U : llvm::popcount(ResourceSizeMask);
+    return isAResourceGroup() ? 1U : ResourceSizeMask.popcount();
   }
 
   /// Checks if there is an available slot in the resource buffer.
@@ -301,8 +313,10 @@ public:
 /// A resource unit identifier.
 ///
 /// This is used to identify a specific processor resource unit using a pair
-/// of indices where the 'first' index is a processor resource mask, and the
-/// 'second' index is an index for a "sub-resource" (i.e. unit).
+/// of indices where the 'first' index is a processor resource identifier (i.e.
+/// an index in the MCProcResourceDesc table), and the 'second' index is a mask
+/// that identifies a "sub-resource" (i.e. unit). The 'second' index is zero for
+/// reserved processor resource groups.
 typedef std::pair<uint64_t, uint64_t> ResourceRef;
 
 // First: a MCProcResourceDesc index identifying a buffered resource.
@@ -318,6 +332,12 @@ typedef std::pair<unsigned, unsigned> BufferUsageEntry;
 /// In future, it can be extended to support itineraries too through the same
 /// public interface.
 class ResourceManager {
+public:
+  // A processor resource unit (see ResourceRef) paired with the number of
+  // cycles it is used for.
+  using ResourceWithCycles = std::pair<ResourceRef, ReleaseAtCycles>;
+
+private:
   // Set of resources available on the subtarget.
   //
   // There is an instance of ResourceState for every resource declared by the
@@ -349,10 +369,12 @@ class ResourceManager {
   std::vector<std::unique_ptr<ResourceStrategy>> Strategies;
 
   // Used to quickly identify groups that own a particular resource unit.
-  std::vector<uint64_t> Resource2Groups;
+  // For every resource unit, it lists the indices (in vector `Resources`) of
+  // the groups that contain it, in ascending order.
+  std::vector<SmallVector<unsigned, 4>> Resource2Groups;
 
   // A table that maps processor resource IDs to processor resource masks.
-  SmallVector<uint64_t, 8> ProcResID2Mask;
+  SmallVector<APInt, 8> ProcResID2Mask;
 
   // A table that maps resource indices to actual processor resource IDs in the
   // scheduling model.
@@ -363,33 +385,55 @@ class ResourceManager {
   SmallDenseMap<ResourceRef, unsigned> BusyResources;
 
   // Set of processor resource units available on the target.
-  uint64_t ProcResUnitMask;
+  APInt ProcResUnitMask;
 
   // Set of processor resource units that are available during this cycle.
-  uint64_t AvailableProcResUnits;
+  APInt AvailableProcResUnits;
 
   // Set of processor resources that are currently reserved.
-  uint64_t ReservedResourceGroups;
+  APInt ReservedResourceGroups;
 
   // Set of unavailable scheduler buffer resources. This is used internally to
   // speedup `canBeDispatched()` queries.
-  uint64_t AvailableBuffers;
+  APInt AvailableBuffers;
 
   // Set of dispatch hazard buffer resources that are currently unavailable.
-  uint64_t ReservedBuffers;
+  APInt ReservedBuffers;
+
+  // A processor resource unit selected by `selectPipe()`.
+  // First: the index of the processor resource in vector `Resources`.
+  // Second: a mask that identifies the selected unit of that processor
+  // resource.
+  using ResourceUnit = std::pair<unsigned, APInt>;
 
   // Returns the actual resource unit that will be used.
-  ResourceRef selectPipe(uint64_t ResourceID);
+  ResourceUnit selectPipe(const APInt &ResourceMask);
 
-  void use(const ResourceRef &RR);
-  void release(const ResourceRef &RR);
+  void use(const ResourceUnit &RU);
+  void release(const ResourceUnit &RU);
 
-  unsigned getNumUnits(uint64_t ResourceID) const;
+  unsigned getNumUnits(const APInt &ResourceMask) const;
+
+  // Selects and uses a pipeline resource for the given resource usage, and
+  // marks it as busy for the given number of cycles. The selected resource
+  // unit is appended to vector Pipes.
+  void issueResource(const APInt &ResourceMask, unsigned Cycles,
+                     SmallVectorImpl<ResourceWithCycles> &Pipes);
+
+  // Marks the given processor resource group as reserved for the given number
+  // of cycles.
+  void reserveGroup(const APInt &ResourceMask, unsigned Cycles);
+
+  // Implementation of checkAvailability() for instructions that consume
+  // partially overlapping groups. It is kept out of line so that the common
+  // case stays small and fast.
+  LLVM_ATTRIBUTE_NOINLINE APInt
+  checkAvailabilityOfOverlappingGroups(const InstrDesc &Desc) const;
 
   // Overrides the selection strategy for the processor resource with the given
   // mask.
   LLVM_ABI void setCustomStrategyImpl(std::unique_ptr<ResourceStrategy> S,
-                                      uint64_t ResourceMask);
+                                      const APInt &ResourceMask);
 
 public:
   LLVM_ABI ResourceManager(const MCSchedModel &SM,
@@ -407,38 +451,45 @@ public:
 
   // Returns RS_BUFFER_AVAILABLE if buffered resources are not reserved, and if
   // there are enough available slots in the buffers.
-  LLVM_ABI ResourceStateEvent canBeDispatched(uint64_t ConsumedBuffers) const;
+  LLVM_ABI ResourceStateEvent
+  canBeDispatched(const APInt &ConsumedBuffers) const;
 
   // Return the processor resource identifier associated to this Mask.
-  LLVM_ABI unsigned resolveResourceMask(uint64_t Mask) const;
+  LLVM_ABI unsigned resolveResourceMask(const APInt &Mask) const;
 
   // Acquires a slot from every buffered resource in mask `ConsumedBuffers`.
   // Units that are dispatch hazards (i.e. BufferSize=0) are marked as reserved.
-  LLVM_ABI void reserveBuffers(uint64_t ConsumedBuffers);
+  LLVM_ABI void reserveBuffers(const APInt &ConsumedBuffers);
 
   // Releases a slot from every buffered resource in mask `ConsumedBuffers`.
   // ConsumedBuffers is a bitmask of previously acquired buffers (using method
   // `reserveBuffers`). Units that are dispatch hazards (i.e. BufferSize=0) are
   // not automatically unreserved by this method.
-  LLVM_ABI void releaseBuffers(uint64_t ConsumedBuffers);
+  LLVM_ABI void releaseBuffers(const APInt &ConsumedBuffers);
 
   // Reserve a processor resource. A reserved resource is not available for
   // instruction issue until it is released.
-  LLVM_ABI void reserveResource(uint64_t ResourceID);
+  LLVM_ABI void reserveResource(const APInt &ResourceMask);
 
   // Release a previously reserved processor resource.
-  LLVM_ABI void releaseResource(uint64_t ResourceID);
+  LLVM_ABI void releaseResource(const APInt &ResourceMask);
 
   // Returns a zero mask if resources requested by Desc are all available during
   // this cycle. It returns a non-zero mask value only if there are unavailable
   // processor resources; each bit set in the mask represents a busy processor
   // resource unit or a reserved processor resource group.
-  LLVM_ABI uint64_t checkAvailability(const InstrDesc &Desc) const;
+  LLVM_ABI APInt checkAvailability(const InstrDesc &Desc) const;
 
-  uint64_t getProcResUnitMask() const { return ProcResUnitMask; }
-  uint64_t getAvailableProcResUnits() const { return AvailableProcResUnits; }
+  const APInt &getProcResUnitMask() const { return ProcResUnitMask; }
+  const APInt &getAvailableProcResUnits() const {
+    return AvailableProcResUnits;
+  }
 
-  using ResourceWithCycles = std::pair<ResourceRef, ReleaseAtCycles>;
+  // Returns the bit width of the processor resource masks used by this
+  // resource manager.
+  unsigned getResourceMaskBitWidth() const {
+    return ProcResUnitMask.getBitWidth();
+  }
 
   void issueInstruction(const InstrDesc &Desc,
                         SmallVectorImpl<ResourceWithCycles> &Pipes) {
@@ -449,6 +500,8 @@ public:
   }
 
   // Selects pipeline resources consumed by an instruction.
+  // Elements of vector `Pipes` identify processor resources by their processor
+  // resource ID (see ResourceRef).
   // This method works under the assumption that used group resources don't
   // partially overlap. The logic is guaranteed to find a valid resource unit
   // schedule, no matter in which order individual uses are processed. For that

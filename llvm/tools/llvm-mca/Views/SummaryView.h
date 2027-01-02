@@ -65,7 +65,7 @@ class SummaryView : public View {
   // mask. This vector allows to correlate processor resource IDs with processor
   // resource masks. There is exactly one element per each processor resource
   // declared by the scheduling model.
-  llvm::SmallVector<uint64_t, 8> ProcResourceMasks;
+  llvm::SmallVector<llvm::APInt, 8> ProcResourceMasks;
 
   // Used to map resource indices to actual processor resource IDs.
   llvm::SmallVector<unsigned, 8> ResIdx2ProcResID;

@@ -22,10 +22,16 @@ namespace mca {
 
 #define DEBUG_TYPE "llvm-mca"
 
+// Returns the processor resource mask with only bit ResourceIndex set.
+static APInt getResourceMask(uint64_t ResourceIndex) {
+  unsigned BitWidth = std::max<uint64_t>(64, ResourceIndex + 1);
+  return APInt::getOneBitSet(BitWidth, ResourceIndex);
+}
+
 PressureTracker::PressureTracker(const MCSchedModel &Model)
     : SM(Model),
       ResourcePressureDistribution(Model.getNumProcResourceKinds(), 0),
-      ProcResID2Mask(Model.getNumProcResourceKinds(), 0),
+      ProcResID2Mask(Model.getNumProcResourceKinds()),
       ResIdx2ProcResID(Model.getNumProcResourceKinds(), 0),
       ProcResID2ResourceUsersIndex(Model.getNumProcResourceKinds(), 0) {
   computeProcResourceMasks(SM, ProcResID2Mask);
@@ -36,18 +42,16 @@ PressureTracker::PressureTracker(const MCSchedModel &Model)
     const MCProcResourceDesc &ProcResource = *SM.getProcResource(I);
     ProcResID2ResourceUsersIndex[I] = NextResourceUsersIdx;
     NextResourceUsersIdx += ProcResource.NumUnits;
-    uint64_t ResourceMask = ProcResID2Mask[I];
-    ResIdx2ProcResID[getResourceStateIndex(ResourceMask)] = I;
+    ResIdx2ProcResID[getResourceStateIndex(ProcResID2Mask[I])] = I;
   }
 
   ResourceUsers.resize(NextResourceUsersIdx);
   llvm::fill(ResourceUsers, std::make_pair<unsigned, unsigned>(~0U, 0U));
 }
 
-void PressureTracker::getResourceUsers(uint64_t ResourceMask,
+void PressureTracker::getResourceUsers(unsigned ResourceIndex,
                                        SmallVectorImpl<User> &Users) const {
-  unsigned Index = getResourceStateIndex(ResourceMask);
-  unsigned ProcResID = ResIdx2ProcResID[Index];
+  unsigned ProcResID = ResIdx2ProcResID[ResourceIndex];
   const MCProcResourceDesc &PRDesc = *SM.getProcResource(ProcResID);
   for (unsigned I = 0, E = PRDesc.NumUnits; I < E; ++I) {
     const User U = getResourceUser(ProcResID, I);
@@ -73,30 +77,27 @@ void PressureTracker::handleInstructionIssuedEvent(
   }
 }
 
-void PressureTracker::updateResourcePressureDistribution(
-    uint64_t CumulativeMask) {
-  while (CumulativeMask) {
-    uint64_t Current = CumulativeMask & (-CumulativeMask);
-    unsigned ResIdx = getResourceStateIndex(Current);
+void PressureTracker::updateResourcePressureDistribution(APInt CumulativeMask) {
+  while (!CumulativeMask.isZero()) {
+    // Extract the lowest set bit.
+    unsigned ResIdx = CumulativeMask.countr_zero();
+    CumulativeMask.clearBit(ResIdx);
     unsigned ProcResID = ResIdx2ProcResID[ResIdx];
-    uint64_t Mask = ProcResID2Mask[ProcResID];
+    const APInt &Mask = ProcResID2Mask[ProcResID];
 
-    if (Mask == Current) {
+    if (Mask.isOneBitSet(ResIdx)) {
       ResourcePressureDistribution[ProcResID]++;
-      CumulativeMask ^= Current;
       continue;
     }
 
-    Mask ^= Current;
-    while (Mask) {
-      uint64_t SubUnit = Mask & (-Mask);
-      ResIdx = getResourceStateIndex(SubUnit);
-      ProcResID = ResIdx2ProcResID[ResIdx];
+    APInt SubUnits = Mask;
+    SubUnits.clearBit(ResIdx);
+    while (!SubUnits.isZero()) {
+      unsigned SubUnitIdx = SubUnits.countr_zero();
+      ProcResID = ResIdx2ProcResID[SubUnitIdx];
       ResourcePressureDistribution[ProcResID]++;
-      Mask ^= SubUnit;
+      SubUnits.clearBit(SubUnitIdx);
     }
-
-    CumulativeMask ^= Current;
   }
 }
 
@@ -109,13 +110,16 @@ void PressureTracker::handlePressureEvent(const HWPressureEvent &Event) {
     break;
 
   case HWPressureEvent::RESOURCES: {
-    const uint64_t ResourceMask = Event.ResourceMask;
-    updateResourcePressureDistribution(Event.ResourceMask);
+    const APInt &ResourceMask = Event.ResourceMask;
+    // Nothing to do if the set of unavailable resources is unknown.
+    if (ResourceMask.isZero())
+      break;
+
+    updateResourcePressureDistribution(ResourceMask);
 
     for (const InstRef &IR : Event.AffectedInstructions) {
       const Instruction &IS = *IR.getInstruction();
-      unsigned BusyResources = IS.getCriticalResourceMask() & ResourceMask;
-      if (!BusyResources)
+      if (!IS.getCriticalResourceMask().intersects(ResourceMask))
         continue;
 
       unsigned IID = IR.getSourceIndex();
@@ -159,7 +163,8 @@ void DependencyGraph::dumpDependencyEdge(raw_ostream &OS,
   } else {
     assert(DE.Type == DependencyEdge::DT_RESOURCE &&
            "Unsupported dependency type!");
-    OS << " - RESOURCE MASK: " << DE.ResourceOrRegID;
+    OS << " - RESOURCE MASK: ";
+    getResourceMask(DE.ResourceOrRegID).print(OS, /*isSigned=*/false);
   }
   OS << " - COST: " << DE.Cost << '\n';
 }
@@ -474,15 +479,16 @@ void BottleneckAnalysis::addMemoryDep(unsigned From, unsigned To,
 }
 
 void BottleneckAnalysis::addResourceDep(unsigned From, unsigned To,
-                                        uint64_t Mask, unsigned Cost) {
+                                        unsigned ResourceIndex, unsigned Cost) {
   bool IsLoopCarried = From >= To;
   unsigned SourceSize = getSource().size();
   if (IsLoopCarried) {
-    DG.addResourceDep(From, To + SourceSize, Mask, Cost);
-    DG.addResourceDep(From + SourceSize, To + (SourceSize * 2), Mask, Cost);
+    DG.addResourceDep(From, To + SourceSize, ResourceIndex, Cost);
+    DG.addResourceDep(From + SourceSize, To + (SourceSize * 2), ResourceIndex,
+                      Cost);
     return;
   }
-  DG.addResourceDep(From + SourceSize, To + SourceSize, Mask, Cost);
+  DG.addResourceDep(From + SourceSize, To + SourceSize, ResourceIndex, Cost);
 }
 
 void BottleneckAnalysis::onEvent(const HWInstructionEvent &Event) {
@@ -504,15 +510,15 @@ void BottleneckAnalysis::onEvent(const HWInstructionEvent &Event) {
   unsigned To = IID % Source.size();
 
   unsigned Cycles = 2 * Tracker.getResourcePressureCycles(IID);
-  uint64_t ResourceMask = IS.getCriticalResourceMask();
+  APInt ResourceMask = IS.getCriticalResourceMask();
   SmallVector<std::pair<unsigned, unsigned>, 4> Users;
-  while (ResourceMask) {
-    uint64_t Current = ResourceMask & (-ResourceMask);
+  while (!ResourceMask.isZero()) {
+    unsigned Current = ResourceMask.countr_zero();
     Tracker.getResourceUsers(Current, Users);
     for (const std::pair<unsigned, unsigned> &U : Users)
       addResourceDep(U.first % Source.size(), To, Current, U.second + Cycles);
     Users.clear();
-    ResourceMask ^= Current;
+    ResourceMask.clearBit(Current);
   }
 
   const CriticalDependency &RegDep = IS.getCriticalRegDep();
@@ -651,10 +657,20 @@ json::Value BottleneckAnalysis::toJSON() const {
   DG.getCriticalSequence(Seq);
   if (!Seq.empty()) {
     for (const DependencyEdge *&DE : Seq) {
+      json::Value ResourceOrRegID = DE->Dep.ResourceOrRegID;
+      if (DE->Dep.Type == DependencyEdge::DT_RESOURCE) {
+        // Emit the resource mask. Masks that don't fit in 64 bits are emitted
+        // as hexadecimal strings.
+        APInt Mask = getResourceMask(DE->Dep.ResourceOrRegID);
+        if (Mask.getActiveBits() <= 64)
+          ResourceOrRegID = Mask.getZExtValue();
+        else
+          ResourceOrRegID = formatResourceMask(Mask);
+      }
       json::Object DEJO({{"FromID", DE->FromIID},
                          {"ToID", DE->ToIID},
                          {"Type", static_cast<unsigned>(DE->Dep.Type)},
-                         {"ResourceOrRegID", DE->Dep.ResourceOrRegID}});
+                         {"ResourceOrRegID", std::move(ResourceOrRegID)}});
       CriticalSequence.push_back(std::move(DEJO));
     }
   }
