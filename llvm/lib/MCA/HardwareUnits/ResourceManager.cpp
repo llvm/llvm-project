@@ -15,7 +15,9 @@
 #include "llvm/MCA/HardwareUnits/ResourceManager.h"
 #include "llvm/MCA/Support.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
+#include <utility>
 
 namespace llvm {
 namespace mca {
@@ -303,26 +305,72 @@ void ResourceManager::releaseBuffers(uint64_t ConsumedBuffers) {
   }
 }
 
+namespace {
+// Match one instruction's overlapping groups to resource kinds. A kind can
+// serve as many groups as it has ready units. Only the final assignment
+// consumes real pipes, so an earlier choice can still be changed.
+class ResourceGroupMatcher {
+  ArrayRef<std::unique_ptr<ResourceState>> Resources;
+  uint64_t Exhausted = 0;
+  SmallDenseMap<uint64_t, unsigned> Used;
+
+  struct Assignment {
+    const ResourceState &Group;
+    uint64_t Unit;
+  };
+  SmallVector<Assignment, 4> Assignments;
+
+  // Find an augmenting path. Only the free unit at the end of the path
+  // consumes additional capacity. All other units just change owners.
+  uint64_t findUnit(const ResourceState &Group, uint64_t &Visited,
+                    ResourceStrategy *Strategy = nullptr) {
+    if (uint64_t Free = Group.getReadyMask() & ~Exhausted) {
+      uint64_t Unit = Strategy ? Strategy->select(Free) : llvm::bit_floor(Free);
+      consume(Unit, 1);
+      return Unit;
+    }
+
+    Visited |= llvm::bit_floor(Group.getResourceMask());
+    for (Assignment &A : Assignments) {
+      if (!(Group.getReadyMask() & A.Unit) ||
+          (Visited & llvm::bit_floor(A.Group.getResourceMask())))
+        continue;
+      if (uint64_t Other = findUnit(A.Group, Visited))
+        return std::exchange(A.Unit, Other);
+    }
+    return 0;
+  }
+
+public:
+  explicit ResourceGroupMatcher(ArrayRef<std::unique_ptr<ResourceState>> R)
+      : Resources(R) {}
+
+  void consume(uint64_t Unit, unsigned Count) {
+    unsigned &NumUsed = Used[Unit];
+    NumUsed += Count;
+    if (NumUsed == Resources[getResourceStateIndex(Unit)]->getNumReadyUnits())
+      Exhausted |= Unit;
+  }
+
+  bool match(const ResourceState &Group, ResourceStrategy *Strategy = nullptr) {
+    uint64_t Visited = 0;
+    uint64_t Unit = findUnit(Group, Visited, Strategy);
+    if (!Unit)
+      return false;
+    Assignments.push_back({Group, Unit});
+    return true;
+  }
+
+  uint64_t firstUnit() const { return Assignments.front().Unit; }
+};
+} // namespace
+
 uint64_t ResourceManager::checkAvailability(const InstrDesc &Desc) const {
   uint64_t BusyResourceMask = 0;
-  uint64_t ConsumedResourceMask = 0;
-  DenseMap<uint64_t, unsigned> AvailableUnits;
-
-  for (const std::pair<uint64_t, ResourceUsage> &E : Desc.Resources) {
-    unsigned NumUnits = E.second.isReserved() ? 0U : E.second.NumUnits;
-    const ResourceState &RS = *Resources[getResourceStateIndex(E.first)];
-    if (!RS.isReady(NumUnits)) {
-      BusyResourceMask |= E.first;
-      continue;
-    }
-
-    if (Desc.HasPartiallyOverlappingGroups && !RS.isAResourceGroup()) {
-      unsigned NumAvailableUnits = llvm::popcount(RS.getReadyMask());
-      NumAvailableUnits -= NumUnits;
-      AvailableUnits[E.first] = NumAvailableUnits;
-      if (!NumAvailableUnits)
-        ConsumedResourceMask |= E.first;
-    }
+  for (const auto &[Mask, Usage] : Desc.Resources) {
+    const ResourceState &RS = *Resources[getResourceStateIndex(Mask)];
+    if (!RS.isReady(Usage.isReserved() ? 0U : Usage.NumUnits))
+      BusyResourceMask |= Mask;
   }
 
   BusyResourceMask &= ProcResUnitMask;
@@ -333,37 +381,18 @@ uint64_t ResourceManager::checkAvailability(const InstrDesc &Desc) const {
   if (!Desc.HasPartiallyOverlappingGroups || BusyResourceMask)
     return BusyResourceMask;
 
-  // If this instruction has overlapping groups, make sure that we can
-  // select at least one unit per group.
-  for (const std::pair<uint64_t, ResourceUsage> &E : Desc.Resources) {
-    const ResourceState &RS = *Resources[getResourceStateIndex(E.first)];
-    if (!E.second.isReserved() && RS.isAResourceGroup()) {
-      uint64_t ReadyMask = RS.getReadyMask() & ~ConsumedResourceMask;
-      if (!ReadyMask) {
-        BusyResourceMask |= RS.getReadyMask();
-        continue;
-      }
-
-      uint64_t ResourceMask = llvm::bit_floor(ReadyMask);
-
-      auto [it, Inserted] = AvailableUnits.try_emplace(ResourceMask);
-      if (Inserted) {
-        unsigned Index = getResourceStateIndex(ResourceMask);
-        unsigned NumUnits = llvm::popcount(Resources[Index]->getReadyMask());
-        it->second = NumUnits;
-      }
-
-      if (!it->second) {
-        BusyResourceMask |= it->first;
-        continue;
-      }
-
-      it->second--;
-      if (!it->second)
-        ConsumedResourceMask |= it->first;
-    }
+  // InstrBuilder orders fixed uses before groups. These uses consume
+  // capacity but cannot be reassigned by the matcher.
+  ResourceGroupMatcher Matcher(Resources);
+  for (const auto &[Mask, Usage] : Desc.Resources) {
+    if (Usage.isReserved() || !Usage.size())
+      continue;
+    const ResourceState &RS = *Resources[getResourceStateIndex(Mask)];
+    if (!RS.isAResourceGroup())
+      Matcher.consume(Mask, Usage.NumUnits);
+    else if (!Matcher.match(RS))
+      BusyResourceMask |= RS.getReadyMask();
   }
-
   return BusyResourceMask;
 }
 
@@ -410,10 +439,7 @@ void ResourceManager::issueInstructionImpl(
 
   // Step 2.
   // Prioritize writes to groups with less available resources.
-  // NOTE: this algorithm has quadratic complexity in the worst case scenario.
-  // On average, this algorithm is expected to perform quite well and always
-  // converge in very few iterations. That is mainly because instructions rarely
-  // consume more than two or three resource groups.
+  // Instructions rarely consume more than two or three resource groups.
 
   while (!Worklist.empty()) {
     sort(Worklist, [&](const ResourceWithUsage &Lhs,
@@ -434,7 +460,25 @@ void ResourceManager::issueInstructionImpl(
       const ResourceState &RS = *Resources[getResourceStateIndex(Elt.first)];
 
       if (I == 0 || RS.getNumReadyUnits() == 1) {
-        ResourceRef Pipe = selectPipe(Elt.first);
+        // A forced choice is always safe. With only two groups left,
+        // either the first is forced or both have at least two choices.
+        // Otherwise make sure the preferred unit leaves a feasible
+        // assignment for the remaining groups before committing it.
+        uint64_t Mask = Elt.first;
+        if (I == 0 && E > 2 && RS.getNumReadyUnits() > 1) {
+          ResourceGroupMatcher Matcher(Resources);
+          for (const auto &Request : Worklist) {
+            unsigned Index = getResourceStateIndex(Request.first);
+            // Only the first choice will be committed in this iteration.
+            // Do not advance other groups' selection strategies.
+            ResourceStrategy *Strategy =
+                Request.first == Mask ? Strategies[Index].get() : nullptr;
+            if (!Matcher.match(*Resources[Index], Strategy))
+              llvm_unreachable("Expected a feasible resource assignment");
+          }
+          Mask = Matcher.firstUnit();
+        }
+        ResourceRef Pipe = selectPipe(Mask);
         use(Pipe);
         const CycleSegment &CS = Elt.second.CS;
         BusyResources[Pipe] += CS.size();
