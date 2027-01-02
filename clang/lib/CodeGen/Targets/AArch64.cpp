@@ -362,9 +362,12 @@ ABIArgInfo AArch64ABIInfo::coerceAndExpandPureScalableAggregate(
                                   true);
 
   SmallVector<llvm::Type *> CoerceToSeq;
-  flattenType(CGT.ConvertType(Ty), CoerceToSeq);
+  llvm::Type *MemTy = CGT.ConvertType(Ty);
+  flattenType(MemTy, CoerceToSeq);
+  auto *StrTy = dyn_cast<llvm::StructType>(MemTy);
+  bool Packed = StrTy && StrTy->isPacked();
   auto *CoerceToType =
-      llvm::StructType::get(CGT.getLLVMContext(), CoerceToSeq, false);
+      llvm::StructType::get(CGT.getLLVMContext(), CoerceToSeq, Packed);
 
   return ABIArgInfo::getCoerceAndExpand(CoerceToType, UnpaddedCoerceToType);
 }

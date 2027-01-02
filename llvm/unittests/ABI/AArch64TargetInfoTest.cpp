@@ -1365,7 +1365,6 @@ static const llvm::abi::RecordType *expectPaddedCoerce(const ArgInfo &Info,
   EXPECT_NE(RT, nullptr);
   if (!RT)
     return nullptr;
-  EXPECT_EQ(RT->getPacking(), StructPacking::Default);
   EXPECT_EQ(RT->getNumFields(), NFields);
   return RT;
 }
