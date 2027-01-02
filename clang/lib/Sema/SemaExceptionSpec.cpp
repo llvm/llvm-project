@@ -1157,6 +1157,12 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
     return mergeCanThrow(CT, canSubStmtsThrow(*this, BTE));
   }
 
+  case Expr::CoroutineSuspendParameterBypassExprClass: {
+    auto *Bypass = cast<CoroutineSuspendParameterBypassExpr>(S);
+    return mergeCanThrow(canThrow(Bypass->getSubExpr()),
+                         canThrow(Bypass->getMoveExpr()));
+  }
+
   case Expr::PseudoObjectExprClass: {
     auto *POE = cast<PseudoObjectExpr>(S);
     CanThrowResult CT = CT_Cannot;

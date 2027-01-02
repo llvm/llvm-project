@@ -6533,6 +6533,8 @@ bool Sema::GatherArgumentsForCall(SourceLocation CallLoc, FunctionDecl *FDecl,
                                   VariadicCallType CallType, bool AllowExplicit,
                                   bool IsListInitialization) {
   unsigned NumParams = Proto->getNumParams();
+  bool CallNeedsBypass =
+      callNeedsCoroutineInAllocaBypass(Proto, FirstParam, Args);
   bool Invalid = false;
   size_t ArgIx = 0;
   // Continue to check argument types (even if we have too few/many args).
@@ -6592,9 +6594,12 @@ bool Sema::GatherArgumentsForCall(SourceLocation CallLoc, FunctionDecl *FDecl,
                         : diag::warn_obt_discarded_at_function_boundary)
             << Arg->getType() << ProtoArgType;
       }
-
-      ExprResult ArgE = PerformCopyInitialization(
-          Entity, SourceLocation(), Arg, IsListInitialization, AllowExplicit);
+      ExprResult ArgE =
+          CallNeedsBypass
+              ? PerformCoroutineInAllocaArgInit(
+                    Entity, Arg, IsListInitialization, AllowExplicit)
+              : PerformCopyInitialization(Entity, SourceLocation(), Arg,
+                                          IsListInitialization, AllowExplicit);
       if (ArgE.isInvalid())
         return true;
 
@@ -6607,6 +6612,13 @@ bool Sema::GatherArgumentsForCall(SourceLocation CallLoc, FunctionDecl *FDecl,
         return true;
 
       Arg = ArgExpr.getAs<Expr>();
+      if (CallNeedsBypass) {
+        ExprResult Wrapped =
+            WrapCoroutineInAllocaDefaultArg(Param, ProtoArgType, Arg);
+        if (Wrapped.isInvalid())
+          return true;
+        Arg = Wrapped.getAs<Expr>();
+      }
     }
 
     // Check for array bounds violations for each argument to the call. This
@@ -6637,6 +6649,8 @@ bool Sema::GatherArgumentsForCall(SourceLocation CallLoc, FunctionDecl *FDecl,
     } else {
       for (Expr *A : Args.slice(ArgIx)) {
         ExprResult Arg = DefaultVariadicArgumentPromotion(A, CallType, FDecl);
+        if (!Arg.isInvalid() && CallNeedsBypass)
+          Arg = WrapCoroutineInAllocaVariadicArg(Arg.get());
         Invalid |= Arg.isInvalid();
         AllArgs.push_back(Arg.get());
       }
