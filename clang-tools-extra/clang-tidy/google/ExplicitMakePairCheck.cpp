@@ -44,14 +44,17 @@ void ExplicitMakePairCheck::check(const MatchFinder::MatchResult &Result) {
   if (Call->getNumArgs() != 2)
     return;
 
-  const Expr *Arg0 = Call->getArg(0)->IgnoreParenImpCasts();
-  const Expr *Arg1 = Call->getArg(1)->IgnoreParenImpCasts();
+  const Expr *Arg0 = Call->getArg(0)->IgnoreUnlessSpelledInSource();
+  const Expr *Arg1 = Call->getArg(1)->IgnoreUnlessSpelledInSource();
 
   // If types don't match, we suggest replacing with std::pair and explicit
   // template arguments. Otherwise just remove the template arguments from
   // make_pair.
-  if (Arg0->getType() != Call->getArg(0)->getType() ||
-      Arg1->getType() != Call->getArg(1)->getType()) {
+  const ASTContext &Context = *Result.Context;
+  if (!Context.hasSameUnqualifiedType(Arg0->getType(),
+                                      Call->getArg(0)->getType()) ||
+      !Context.hasSameUnqualifiedType(Arg1->getType(),
+                                      Call->getArg(1)->getType())) {
     diag(Call->getBeginLoc(), "for C++11-compatibility, use pair directly")
         << FixItHint::CreateReplacement(
                SourceRange(DeclRef->getBeginLoc(), DeclRef->getLAngleLoc()),
