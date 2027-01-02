@@ -999,7 +999,7 @@ public:
   ///
   /// \return a MachineInstrBuilder for the newly created instruction.
   MachineInstrBuilder buildAssertInstr(unsigned Opc, const DstOp &Res,
-                                       const SrcOp &Op, unsigned Val) {
+                                       const SrcOp &Op, uint64_t Val) {
     return buildInstr(Opc, Res, Op).addImm(Val);
   }
 
@@ -1007,7 +1007,7 @@ public:
   ///
   /// \return a MachineInstrBuilder for the newly created instruction.
   MachineInstrBuilder buildAssertZExt(const DstOp &Res, const SrcOp &Op,
-                                      unsigned Size) {
+                                      uint64_t Size) {
     return buildAssertInstr(TargetOpcode::G_ASSERT_ZEXT, Res, Op, Size);
   }
 
@@ -1015,7 +1015,7 @@ public:
   ///
   /// \return a MachineInstrBuilder for the newly created instruction.
   MachineInstrBuilder buildAssertSExt(const DstOp &Res, const SrcOp &Op,
-                                      unsigned Size) {
+                                      uint64_t Size) {
     return buildAssertInstr(TargetOpcode::G_ASSERT_SEXT, Res, Op, Size);
   }
 
