@@ -16,13 +16,18 @@ __m256i test_mm256_bmacor16x16x16(__m256i __A, __m256i __B, __m256i __C) {
   // CHECK: @llvm.x86.avx512.vbmacor.v16hi
   return _mm256_bmacor16x16x16(__A, __B, __C);
 }
-// All-ones * all-ones with OR reduction sets every result bit (C = 0).
-TEST_CONSTEXPR(match_v16hi(_mm256_bmacor16x16x16(_mm256_set1_epi16(-1), _mm256_set1_epi16(-1), _mm256_setzero_si256()),
+// All-ones * all-ones with OR reduction sets every result bit (A = 0).
+TEST_CONSTEXPR(match_v16hi(_mm256_bmacor16x16x16(_mm256_setzero_si256(), _mm256_set1_epi16(-1), _mm256_set1_epi16(-1)),
                            -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1));
-// A == 0 yields a zero product, so the accumulator passes through unchanged.
-TEST_CONSTEXPR(match_v16hi(_mm256_bmacor16x16x16(_mm256_setzero_si256(), _mm256_set1_epi16(-1), _mm256_set1_epi16(0x1234)),
+// B == 0 yields a zero product, so the accumulator passes through unchanged.
+TEST_CONSTEXPR(match_v16hi(_mm256_bmacor16x16x16(_mm256_set1_epi16(0x1234), _mm256_setzero_si256(), _mm256_set1_epi16(-1)),
                            0x1234, 0x1234, 0x1234, 0x1234, 0x1234, 0x1234, 0x1234, 0x1234,
                            0x1234, 0x1234, 0x1234, 0x1234, 0x1234, 0x1234, 0x1234, 0x1234));
+// Row 0 of B selects row 1 of C, which is then combined with the accumulator A.
+TEST_CONSTEXPR(match_v16hi(_mm256_bmacor16x16x16(_mm256_set1_epi16(0x00F0),
+                               (__m256i)(__v16hi){0x0002, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                               (__m256i)(__v16hi){0x0400, 0x1230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}),
+                           0x12F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0));
 
 __m256i test_mm256_bmacxor16x16x16(__m256i __A, __m256i __B, __m256i __C) {
   // CHECK-LABEL: test_mm256_bmacxor16x16x16
@@ -30,8 +35,13 @@ __m256i test_mm256_bmacxor16x16x16(__m256i __A, __m256i __B, __m256i __C) {
   return _mm256_bmacxor16x16x16(__A, __B, __C);
 }
 // All-ones * all-ones with XOR reduction: 16 product terms per bit cancel to 0.
-TEST_CONSTEXPR(match_v16hi(_mm256_bmacxor16x16x16(_mm256_set1_epi16(-1), _mm256_set1_epi16(-1), _mm256_setzero_si256()),
+TEST_CONSTEXPR(match_v16hi(_mm256_bmacxor16x16x16(_mm256_setzero_si256(), _mm256_set1_epi16(-1), _mm256_set1_epi16(-1)),
                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+// Row 0 of B selects row 1 of C, which is then combined with the accumulator A.
+TEST_CONSTEXPR(match_v16hi(_mm256_bmacxor16x16x16(_mm256_set1_epi16(0x00F0),
+                               (__m256i)(__v16hi){0x0002, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                               (__m256i)(__v16hi){0x0400, 0x1230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}),
+                           0x12C0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0, 0x00F0));
 
 __m128i test_mm128_bitrev_epi8(__m128i __A) {
   // CHECK-LABEL: test_mm128_bitrev_epi8
