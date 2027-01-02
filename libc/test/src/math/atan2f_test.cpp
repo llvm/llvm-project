@@ -26,7 +26,7 @@ using LIBC_NAMESPACE::testing::tlog;
 namespace mpfr = LIBC_NAMESPACE::testing::mpfr;
 
 TEST_F(LlvmLibcAtan2fTest, TrickyInputs) {
-  constexpr int N = 18;
+  constexpr int N = 22;
   mpfr::BinaryInput<float> INPUTS[N] = {
       {0x1.0cb3a4p+20f, 0x1.4ebacp+22f},   {0x1.12215p+1f, 0x1.4fabfcp+22f},
       {-0x1.13baaep+41f, 0x1.5bd22ep+23f}, {0x1.1ff7dcp+41f, 0x1.aec0a6p+23f},
@@ -37,6 +37,8 @@ TEST_F(LlvmLibcAtan2fTest, TrickyInputs) {
       {0x1.9e7ebp+30f, 0x1.d80522p+23f},   {0x1.b4bdeep+19f, 0x1.c19b4p+23f},
       {0x1.bc201p+43f, 0x1.617346p+23f},   {0x1.c96c3cp+20f, 0x1.c01d1ep+23f},
       {0x1.781fcp+28f, 0x1.dcb3cap+23f},   {0x1.d66278p+0f, 0x1.040e42p+23f},
+      {0x1.975b9cp+2f, 0x1.9d288ap+23f},   {0x1.200024p+3f, 0x1.800048p+21f},
+      {0x1.7ffff4p+1f, 0x1.ffffe8p+21f},   {0x1.80000cp+1f, 0x1.00000cp+22f},
   };
 
   for (int i = 0; i < N; ++i) {
