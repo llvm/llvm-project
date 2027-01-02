@@ -877,9 +877,15 @@ static MemoryAccess *getClobberingMemoryAccess(MemorySSA &MSSA,
   // See declaration of SetLicmMssaOptCap for usage details.
   if (Flags.tooManyClobberingCalls())
     return MA->getDefiningAccess();
-
+  // !invariant.group does not imply that memory is unchanged between accesses,
+  // so query by location to bypass MemorySSA's shortcut.
+  Instruction *I = MA->getMemoryInst();
+  MemorySSAWalker *Walker = MSSA.getSkipSelfWalker();
   MemoryAccess *Source =
-      MSSA.getSkipSelfWalker()->getClobberingMemoryAccess(MA, BAA);
+      I->hasMetadata(LLVMContext::MD_invariant_group)
+          ? Walker->getClobberingMemoryAccess(MA->getDefiningAccess(),
+                                              MemoryLocation::get(I), BAA)
+          : Walker->getClobberingMemoryAccess(MA, BAA);
   Flags.incrementClobberingCalls();
   return Source;
 }
@@ -2186,6 +2192,7 @@ static bool pointerInvalidatedByLoop(const SinkAndHoistDependencies &Deps,
 
     BatchAAResults BAA(MSSA->getAA(), &Deps.EEA);
     MemoryAccess *Source = getClobberingMemoryAccess(*MSSA, BAA, Flags, MU);
+
     return !MSSA->isLiveOnEntryDef(Source) &&
            CurLoop->contains(Source->getBlock()) &&
            !(InvariantGroup && Source->getBlock() == CurLoop->getHeader() && isa<MemoryPhi>(Source));
