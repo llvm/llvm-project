@@ -28,13 +28,12 @@ define void @bricc_imm(i32 signext %sel) nounwind {
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cwbne %i0, 15, .LBB0_2
 ; SPARC64-NEXT:  ! %bb.1: ! %tbb
-; SPARC64-NEXT:    sra %i0, 0, %i1
-; SPARC64-NEXT:    mulx %i1, %i1, %i1
+; SPARC64-NEXT:    smul %i0, %i0, %i1
 ; SPARC64-NEXT:    ba .LBB0_3
 ; SPARC64-NEXT:    add %i1, %i0, %o0
 ; SPARC64-NEXT:  .LBB0_2: ! %fbb
 ; SPARC64-NEXT:    add %i0, %i0, %i1
-; SPARC64-NEXT:    mulx %i1, %i0, %o0
+; SPARC64-NEXT:    smul %i1, %i0, %o0
 ; SPARC64-NEXT:  .LBB0_3: ! %end
 ; SPARC64-NEXT:    call f3
 ; SPARC64-NEXT:    nop
@@ -83,12 +82,12 @@ define void @bricc_reg(i32 signext %a, i32 signext %b) nounwind {
 ; SPARC64-NEXT:    save %sp, -176, %sp
 ; SPARC64-NEXT:    cwbne %i0, %i1, .LBB1_2
 ; SPARC64-NEXT:  ! %bb.1: ! %tbb
-; SPARC64-NEXT:    mulx %i0, %i1, %i1
+; SPARC64-NEXT:    smul %i0, %i1, %i1
 ; SPARC64-NEXT:    ba .LBB1_3
 ; SPARC64-NEXT:    add %i1, %i0, %o0
 ; SPARC64-NEXT:  .LBB1_2: ! %fbb
 ; SPARC64-NEXT:    add %i0, %i1, %i0
-; SPARC64-NEXT:    mulx %i0, %i1, %o0
+; SPARC64-NEXT:    smul %i0, %i1, %o0
 ; SPARC64-NEXT:  .LBB1_3: ! %end
 ; SPARC64-NEXT:    call f3
 ; SPARC64-NEXT:    nop
