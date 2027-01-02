@@ -163,14 +163,14 @@ let Uses = [EFLAGS], isCodeGenOnly = 1, ForceDisassemble = 1,
   hasSideEffects = 0, Predicates = [In64BitMode] in {
   def SETCCr_EVEX : I<0x40, MRMXrCC, (outs GR8:$dst), (ins ccode:$cond),
                 "set${cond}\t$dst", []>,
-                XD, PL, Sched<[WriteSETCC]>;
+                XD, PL, NoCD8, Sched<[WriteSETCC]>;
   let mayStore = 1 in {
     def SETZUCCm : I<0x40, MRMXmCC, (outs), (ins i8mem:$dst, ccode:$cond),
                   "setzu${cond}\t$dst", []>,
                   XD, ZU, NoCD8, Sched<[WriteSETCCStore]>;
     def SETCCm_EVEX : I<0x40, MRMXmCC, (outs), (ins i8mem:$dst, ccode:$cond),
                   "set${cond}\t$dst", []>,
-                  XD, PL, Sched<[WriteSETCCStore]>;
+                  XD, PL, NoCD8, Sched<[WriteSETCCStore]>;
   }
 }
 

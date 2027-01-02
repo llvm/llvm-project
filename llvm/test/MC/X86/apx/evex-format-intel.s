@@ -228,3 +228,7 @@
 # CHECK: {evex}	not	qword ptr [r16 + 123]
 # CHECK: encoding: [0x62,0xfc,0xfc,0x08,0xf7,0x50,0x7b]
          {evex}	not	qword ptr [r16 + 123]
+
+# CHECK: {evex}	setne	byte ptr [r16 + 123]
+# CHECK: encoding: [0x62,0xfc,0x7f,0x08,0x45,0x40,0x7b]
+         {evex}	setne	byte ptr [r16 + 123]
