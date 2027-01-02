@@ -919,8 +919,15 @@ void CodeGenFunction::EmitIfStmt(const IfStmt &S) {
     if (EmitDebugScope)
       DI->EmitLexicalBlockStart(Builder, Arm->getBeginLoc());
     EmitStmt(Arm);
-    if (EmitDebugScope)
-      DI->EmitLexicalBlockEnd(Builder, Arm->getEndLoc());
+    if (EmitDebugScope) {
+      SourceLocation EndLoc = Arm->getEndLoc();
+      DI->EmitLexicalBlockEnd(Builder, EndLoc);
+
+      // Deferred cleanups like destructor calls would inherit the arm's debug
+      // location. As in LexicalScope, emit them now in the enclosing scope.
+      ApplyDebugLocation DL(*this, EndLoc);
+      Scope.ForceCleanup();
+    }
   };
 
   // The else branch of a consteval if statement is always the only branch that
