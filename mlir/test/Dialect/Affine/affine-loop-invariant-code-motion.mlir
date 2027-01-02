@@ -1304,3 +1304,53 @@ func.func @no_hoist_divsi_nested_in_affine_for(%arg0: i32, %arg1: i32, %m: memre
 // CHECK: affine.for
 // CHECK: arith.divsi
 // CHECK: affine.store
+
+// -----
+
+// An operation cannot be hoisted if one of its regions captures a
+// loop-dependent value. Hoisting the operation would move the region outside
+// the scope of the captured value.
+
+// CHECK-LABEL: func @region_capturing_loop_variant_value_not_hoisted
+func.func @region_capturing_loop_variant_value_not_hoisted(%m: memref<4xi64>, %init: i64, %outside: i64) -> i64 {
+  %c0 = arith.constant 0 : i32
+  %c4 = arith.constant 4 : i32
+  %c1 = arith.constant 1 : i32
+  %one = arith.constant 1 : i64
+  // CHECK: affine.for
+  %r = affine.for %i = 0 to 4 iter_args(%acc = %init) -> (i64) {
+    // CHECK-NEXT: affine.load
+    %v = affine.load %m[%i] : memref<4xi64>
+    // CHECK-NEXT: scf.for
+    %s = scf.for %j = %c0 to %c4 step %c1 iter_args(%a = %outside) -> (i64) : i32 {
+      %o = arith.ori %v, %one : i64
+      %n = arith.addi %a, %o : i64
+      scf.yield %n : i64
+    }
+    %acc2 = arith.addi %acc, %s : i64
+    affine.yield %acc2 : i64
+  }
+  return %r : i64
+}
+
+// -----
+
+// CHECK-LABEL: func @region_capturing_invariant_value_is_hoisted
+func.func @region_capturing_invariant_value_is_hoisted(%init: i64, %outside: i64) -> i64 {
+  %c0 = arith.constant 0 : i32
+  %c4 = arith.constant 4 : i32
+  %c1 = arith.constant 1 : i32
+  %one = arith.constant 1 : i64
+  // CHECK: scf.for
+  // CHECK: affine.for
+  %r = affine.for %i = 0 to 4 iter_args(%acc = %init) -> (i64) {
+    %s = scf.for %j = %c0 to %c4 step %c1 iter_args(%a = %outside) -> (i64) : i32 {
+      %o = arith.ori %outside, %one : i64
+      %n = arith.addi %a, %o : i64
+      scf.yield %n : i64
+    }
+    %acc2 = arith.addi %acc, %s : i64
+    affine.yield %acc2 : i64
+  }
+  return %r : i64
+}
