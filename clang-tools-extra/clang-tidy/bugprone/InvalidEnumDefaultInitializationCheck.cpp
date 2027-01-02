@@ -187,7 +187,7 @@ void InvalidEnumDefaultInitializationCheck::check(
       return;
   }
   diag(Loc, "enum value of type %0 initialized with invalid value of 0, "
-            "enum doesn't have a zero-value enumerator")
+            "enum does not have a zero-value enumerator")
       << Enum;
   diag(Enum->getLocation(), "enum is defined here", DiagnosticIDs::Note);
 }

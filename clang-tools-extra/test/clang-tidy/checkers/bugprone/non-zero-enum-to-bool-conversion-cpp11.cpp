@@ -10,7 +10,7 @@ enum class EStatusC : char {
 };
 
 bool testEnumConversion(EStatusC value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatusC' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatusC' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return static_cast<bool>(value);
 }
 
@@ -22,7 +22,7 @@ enum class EStatusS : short {
 };
 
 bool testEnumConversion(EStatusS value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatusS' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatusS' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return static_cast<bool>(value);
 }
 
@@ -35,7 +35,7 @@ enum class EStatusI : int {
 };
 
 bool testEnumConversion(EStatusI value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatusI' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatusI' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return static_cast<bool>(value);
 }
 
@@ -47,7 +47,7 @@ enum class EStatus {
 };
 
 bool testEnumConversion(EStatus value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return static_cast<bool>(value);
 }
 
@@ -59,7 +59,7 @@ enum EResult : int {
 };
 
 bool testEnumConversion(const EResult& value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EResult' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EResult' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return value;
 }
 
@@ -73,7 +73,7 @@ enum EResult : short {
 };
 
 bool testEnumConversion(const EResult& value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EResult' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EResult' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return value;
 }
 
@@ -87,7 +87,7 @@ enum EResult : char {
 };
 
 bool testEnumConversion(const EResult& value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EResult' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EResult' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return value;
 }
 
@@ -101,7 +101,7 @@ enum EResult {
 };
 
 bool testEnumConversion(const EResult& value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EResult' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EResult' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return value;
 }
 

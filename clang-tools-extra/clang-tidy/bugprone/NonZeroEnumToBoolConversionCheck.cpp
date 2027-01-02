@@ -73,7 +73,7 @@ void NonZeroEnumToBoolConversionCheck::check(
   const auto *Enum = Result.Nodes.getNodeAs<EnumDecl>("enum");
 
   diag(Cast->getExprLoc(), "conversion of %0 into 'bool' will always return "
-                           "'true', enum doesn't have a zero-value enumerator")
+                           "'true', enum does not have a zero-value enumerator")
       << Enum;
   diag(Enum->getLocation(), "enum is defined here", DiagnosticIDs::Note);
 }
