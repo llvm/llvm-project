@@ -1037,8 +1037,8 @@ X86RegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   return false;
 }
 
-// Return true if MI is a return or tail-call terminator.
-static bool isReturnOrTailCall(const MachineInstr &MI) {
+// Return true if MI is a function or funclet epilogue terminator.
+static bool isEpilogueTerminator(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   default:
     return false;
@@ -1060,6 +1060,8 @@ static bool isReturnOrTailCall(const MachineInstr &MI) {
   case X86::TCRETURN_WINmi64:
   case X86::EH_RETURN:
   case X86::EH_RETURN64:
+  case X86::CATCHRET:
+  case X86::CLEANUPRET:
     return true;
   }
 }
@@ -1125,11 +1127,15 @@ X86RegisterInfo::findDeadScratchReg(MachineBasicBlock &MBB,
   if (MF->getFunction().hasOptSize())
     Term = skipEpilogueCSRPops(MBB, MBBI);
 
-  if (Term == MBB.end() || !isReturnOrTailCall(*Term))
+  if (Term == MBB.end() || !isEpilogueTerminator(*Term))
     return 0;
 
   LiveRegUnits LRU(*this);
   LRU.addLiveOuts(MBB);
+  // CATCHRET returns the continuation target address in RAX/EAX, which is not
+  // modeled as a use operand on the CATCHRET pseudo.
+  if (Term->getOpcode() == X86::CATCHRET)
+    LRU.addReg(Is64Bit ? X86::RAX : X86::EAX);
   for (auto I = std::next(Term); I != MBBI;) {
     --I;
     if (!I->isDebugInstr())
