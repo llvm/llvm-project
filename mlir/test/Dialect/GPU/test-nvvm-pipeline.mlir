@@ -33,3 +33,19 @@ func.func @test_math(%arg0 : f32) {
     }
     return
 }
+
+// A rank-1 transfer_read on a memref must be lowered by the pipeline instead of
+// surviving as a vector op that consumes an unrealized cast.
+// CHECK-LABEL: gpu.binary @transfer_read_kernel
+gpu.module @transfer_read_kernel {
+  gpu.func @transfer_read(%input : memref<?xf32>, %output : memref<?xf32>) kernel {
+    %c0 = arith.constant 0 : index
+    %padding = arith.constant 0.0 : f32
+    %value = vector.transfer_read %input[%c0], %padding
+        : memref<?xf32>, vector<4xf32>
+    %first = vector.extract %value[0] : f32 from vector<4xf32>
+    memref.store %first, %output[%c0] : memref<?xf32>
+    gpu.return
+  }
+}
+// CHECK-NOT: vector.transfer_read
