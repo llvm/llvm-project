@@ -168,6 +168,32 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
   ^bb1(%2: i32):
     spirv.ReturnValue %2 : i32
   }
+
+  // CHECK-LABEL: @composite_extract
+  spirv.func @composite_extract() -> (i32) "None" {
+    // CHECK: spirv.SpecConstantOperation wraps "spirv.CompositeExtract"({{%.*}}) <{indices = [1 : i32]}> : (vector<2xi32>) -> i32
+    %0 = spirv.Constant dense<[1, 2]> : vector<2xi32>
+    %1 = spirv.SpecConstantOperation wraps "spirv.CompositeExtract"(%0) <{indices = [1 : i32]}> : (vector<2xi32>) -> i32
+    spirv.ReturnValue %1 : i32
+  }
+
+  // CHECK-LABEL: @composite_insert
+  spirv.func @composite_insert() -> (!spirv.array<2 x vector<2xi32>>) "None" {
+    // CHECK: spirv.SpecConstantOperation wraps "spirv.CompositeInsert"({{%.*}}, {{%.*}}) <{indices = [1 : i32, 0 : i32]}> : (i32, !spirv.array<2 x vector<2xi32>>) -> !spirv.array<2 x vector<2xi32>>
+    %0 = spirv.mlir.referenceof @sc_i32_1 : i32
+    %1 = spirv.Constant [dense<[1, 2]> : vector<2xi32>, dense<[3, 4]> : vector<2xi32>] : !spirv.array<2 x vector<2xi32>>
+    %2 = spirv.SpecConstantOperation wraps "spirv.CompositeInsert"(%0, %1) <{indices = [1 : i32, 0 : i32]}> : (i32, !spirv.array<2 x vector<2xi32>>) -> !spirv.array<2 x vector<2xi32>>
+    spirv.ReturnValue %2 : !spirv.array<2 x vector<2xi32>>
+  }
+
+  // Check with spirv-val that the decoration is not put on OpSpecConstantOp.
+  // CHECK-LABEL: @wrapped_op_decoration
+  spirv.func @wrapped_op_decoration() -> (i32) "None" {
+    // CHECK: spirv.SpecConstantOperation wraps "spirv.IAdd"({{%.*}}, {{%.*}}) : (i32, i32) -> i32
+    %0 = spirv.mlir.referenceof @sc_i32_1 : i32
+    %1 = spirv.SpecConstantOperation wraps "spirv.IAdd"(%0, %0) {no_signed_wrap} : (i32, i32) -> i32
+    spirv.ReturnValue %1 : i32
+  }
 }
 
 // -----

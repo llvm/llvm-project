@@ -22,6 +22,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/SaveAndRestore.h"
 
 #define DEBUG_TYPE "spirv-serialization"
 
@@ -189,39 +190,25 @@ LogicalResult Serializer::processSpecConstantCompositeReplicateOp(
 
 LogicalResult
 Serializer::processSpecConstantOperationOp(spirv::SpecConstantOperationOp op) {
+  // Process the type first to keep its decorations.
   uint32_t typeID = 0;
-  if (failed(processType(op.getLoc(), op.getType(), typeID))) {
+  if (failed(processType(op.getLoc(), op.getType(), typeID)))
     return failure();
-  }
 
-  auto resultID = getNextID();
-
-  SmallVector<uint32_t, 8> operands;
-  operands.push_back(typeID);
-  operands.push_back(resultID);
-
-  Block &block = op.getRegion().getBlocks().front();
-  Operation &enclosedOp = block.getOperations().front();
-
-  std::string enclosedOpName;
-  llvm::raw_string_ostream rss(enclosedOpName);
-  rss << "Op" << enclosedOp.getName().stripDialect();
-  auto enclosedOpcode = spirv::symbolizeOpcode(enclosedOpName);
-
-  if (!enclosedOpcode) {
-    op.emitError("Couldn't find op code for op ")
-        << enclosedOp.getName().getStringRef();
+  // Serialize the enclosed op into an empty buffer to also get the operands
+  // that are attributes. Its decorations and debug line are dropped.
+  llvm::SaveAndRestore bodyGuard(functionBody, {});
+  llvm::SaveAndRestore decorationsGuard(decorations, {});
+  llvm::SaveAndRestore debugInfoGuard(options.emitDebugInfo, false);
+  if (failed(processOperation(&op.getBody().front().front())))
     return failure();
-  }
 
-  operands.push_back(static_cast<uint32_t>(*enclosedOpcode));
+  ArrayRef<uint32_t> inst = functionBody;
+  assert(inst.size() == inst.front() >> 16 && "expected one instruction");
 
-  // Append operands to the enclosed op to the list of operands.
-  for (Value operand : enclosedOp.getOperands()) {
-    uint32_t id = getValueID(operand);
-    assert(id && "use before def!");
-    operands.push_back(id);
-  }
+  uint32_t resultID = inst[2];
+  SmallVector<uint32_t, 8> operands = {typeID, resultID, inst[0] & 0xffff};
+  llvm::append_range(operands, inst.drop_front(3));
 
   encodeInstructionInto(typesGlobalValues, spirv::Opcode::OpSpecConstantOp,
                         operands);
