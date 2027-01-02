@@ -26322,14 +26322,14 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     CommonVF *= Scale;
     if (getNumElements(Op1->getType()) != CommonVF) {
       SmallVector<int> Mask(CommonVF, PoisonMaskElem);
-      copy(createReplicatedMask(Scale, OpTE1.getVectorFactor() * Scale),
-           Mask.begin());
+      std::iota(Mask.begin(),
+                std::next(Mask.begin(), OpTE1.getVectorFactor() * Scale), 0);
       Op1 = Builder.CreateShuffleVector(Op1, Mask);
     }
     if (getNumElements(Op2->getType()) != CommonVF) {
       SmallVector<int> Mask(CommonVF, PoisonMaskElem);
-      copy(createReplicatedMask(Scale, OpTE2.getVectorFactor() * Scale),
-           Mask.begin());
+      std::iota(Mask.begin(),
+                std::next(Mask.begin(), OpTE2.getVectorFactor() * Scale), 0);
       Op2 = Builder.CreateShuffleVector(Op2, Mask);
     }
     Value *Vec = Builder.CreateShuffleVector(Op1, Op2, E->getSplitMask());
