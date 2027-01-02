@@ -531,10 +531,7 @@ public:
       for (auto *I : DeadInstrCandidates)
         OS << *I << '\n';
     }
-    LLVM_DUMP_METHOD void debug() const {
-      print(dbgs());
-      dbgs() << '\n';
-    }
+    LLVM_ABI void debug() const;
 #endif /* NDEBUG */
 
   private:

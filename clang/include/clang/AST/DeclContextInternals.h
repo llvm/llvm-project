@@ -282,23 +282,7 @@ public:
     Data.setPointer(Node);
   }
 
-  LLVM_DUMP_METHOD void dump() const {
-    Decls D = Data.getPointer();
-    if (!D) {
-      llvm::errs() << "<null>\n";
-      return;
-    }
-
-    while (true) {
-      if (auto *Node = dyn_cast<DeclListNode *>(D)) {
-        llvm::errs() << '[' << Node->D << "] -> ";
-        D = Node->Rest;
-      } else {
-        llvm::errs() << '[' << cast<NamedDecl *>(D) << "]\n";
-        return;
-      }
-    }
-  }
+  void dump() const;
 };
 
 class StoredDeclsMap
