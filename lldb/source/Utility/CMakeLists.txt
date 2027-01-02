@@ -29,6 +29,7 @@ add_lldb_library(lldbUtility NO_INTERNAL_DEPENDENCIES
   ArchSpec.cpp
   Args.cpp
   Baton.cpp
+  BloomFilter.cpp
   Broadcaster.cpp
   Checksum.cpp
   CompletionRequest.cpp
