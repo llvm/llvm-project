@@ -468,6 +468,99 @@ func.func @test_reshape_samerank_unsigned(%arg0: tensor<3x2xui8>) -> tensor<2x3x
 
 // -----
 
+// CHECK-LABEL: @test_reshape_dynamic_shape_mul
+// CHECK-SAME: (%[[ARG0:.*]]: tensor<?x4xf32>)
+func.func @test_reshape_dynamic_shape_mul(%arg0: tensor<?x4xf32>) -> tensor<?xf32> {
+  // CHECK: %[[DIM:.*]] = tensor.dim %[[ARG0]], %{{.*}} : tensor<?x4xf32>
+  // CHECK: %[[CST:.*]] = arith.constant dense<4> : tensor<1xindex>
+  // CHECK: %[[FOUR:.*]] = tensor.extract %[[CST]][%{{.*}}] : tensor<1xindex>
+  // CHECK: %[[MUL:.*]] = arith.muli %[[DIM]], %[[FOUR]] : index
+  // CHECK: %[[SHAPE:.*]] = tensor.from_elements %[[MUL]] : tensor<1xindex>
+  // CHECK: %[[RESHAPE:.*]] = tensor.reshape %[[ARG0]](%[[SHAPE]]) : (tensor<?x4xf32>, tensor<1xindex>) -> tensor<?xf32>
+  // CHECK: return %[[RESHAPE]] : tensor<?xf32>
+  %dim = tosa.dim %arg0 axis(0) : (tensor<?x4xf32>) -> !tosa.shape<1>
+  %four = tosa.const_shape values(dense<4> : tensor<1xindex>) : () -> !tosa.shape<1>
+  %shape = tosa.mul_shape %dim, %four : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %0 = tosa.reshape %arg0, %shape : (tensor<?x4xf32>, !tosa.shape<1>) -> tensor<?xf32>
+  return %0 : tensor<?xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @test_reshape_dynamic_shape_concat
+// CHECK-SAME: (%[[ARG0:.*]]: tensor<?x?x3xf32>)
+func.func @test_reshape_dynamic_shape_concat(%arg0: tensor<?x?x3xf32>) -> tensor<?x3xf32> {
+  // CHECK: %[[DIM0:.*]] = tensor.dim %[[ARG0]], %{{.*}} : tensor<?x?x3xf32>
+  // CHECK: %[[DIM1:.*]] = tensor.dim %[[ARG0]], %{{.*}} : tensor<?x?x3xf32>
+  // CHECK: %[[DIM2:.*]] = arith.constant 3 : index
+  // CHECK: %[[MUL:.*]] = arith.muli %[[DIM0]], %[[DIM1]] : index
+  // CHECK: %[[SHAPE:.*]] = tensor.from_elements %[[MUL]], %[[DIM2]] : tensor<2xindex>
+  // CHECK: %[[RESHAPE:.*]] = tensor.reshape %[[ARG0]](%[[SHAPE]]) : (tensor<?x?x3xf32>, tensor<2xindex>) -> tensor<?x3xf32>
+  // CHECK: return %[[RESHAPE]] : tensor<?x3xf32>
+  %dim0 = tosa.dim %arg0 axis(0) : (tensor<?x?x3xf32>) -> !tosa.shape<1>
+  %dim1 = tosa.dim %arg0 axis(1) : (tensor<?x?x3xf32>) -> !tosa.shape<1>
+  %dim2 = tosa.dim %arg0 axis(2) : (tensor<?x?x3xf32>) -> !tosa.shape<1>
+  %batch = tosa.mul_shape %dim0, %dim1 : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %shape = tosa.concat_shape %batch, %dim2 : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<2>
+  %0 = tosa.reshape %arg0, %shape : (tensor<?x?x3xf32>, !tosa.shape<2>) -> tensor<?x3xf32>
+  return %0 : tensor<?x3xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @test_reshape_dynamic_shape_elementwise
+// CHECK-SAME: (%[[ARG0:.*]]: tensor<?x?xf32>)
+func.func @test_reshape_dynamic_shape_elementwise(%arg0: tensor<?x?xf32>) -> tensor<?x?x?x?x?x?x?x?xf32> {
+  // CHECK: %[[A:.*]] = tensor.dim %[[ARG0]], %{{.*}} : tensor<?x?xf32>
+  // CHECK: %[[B:.*]] = tensor.dim %[[ARG0]], %{{.*}} : tensor<?x?xf32>
+  // CHECK: %[[ADD:.*]] = arith.addi %[[A]], %[[B]] : index
+  // CHECK: %[[SUB:.*]] = arith.subi %[[A]], %[[B]] : index
+  // CHECK: %[[MUL:.*]] = arith.muli %[[A]], %[[B]] : index
+  // CHECK: %[[FLOOR:.*]] = arith.divsi %[[A]], %[[B]] : index
+  // CHECK: %[[CEIL:.*]] = arith.ceildivsi %[[A]], %[[B]] : index
+  // CHECK: %[[MOD:.*]] = arith.remsi %[[A]], %[[B]] : index
+  // CHECK: %[[MAX:.*]] = arith.maxsi %[[A]], %[[B]] : index
+  // CHECK: %[[MIN:.*]] = arith.minsi %[[A]], %[[B]] : index
+  // CHECK: %[[SHAPE:.*]] = tensor.from_elements %[[ADD]], %[[SUB]], %[[MUL]], %[[FLOOR]], %[[CEIL]], %[[MOD]], %[[MAX]], %[[MIN]] : tensor<8xindex>
+  // CHECK: tensor.reshape %[[ARG0]](%[[SHAPE]])
+  %a = tosa.dim %arg0 axis(0) : (tensor<?x?xf32>) -> !tosa.shape<1>
+  %b = tosa.dim %arg0 axis(1) : (tensor<?x?xf32>) -> !tosa.shape<1>
+  %add = tosa.add_shape %a, %b : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %sub = tosa.sub_shape %a, %b : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %mul = tosa.mul_shape %a, %b : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %floor = tosa.div_floor_shape %a, %b : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %ceil = tosa.div_ceil_shape %a, %b : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %mod = tosa.mod_shape %a, %b : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %max = tosa.max_shape %a, %b : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %min = tosa.min_shape %a, %b : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %shape = tosa.concat_shape %add, %sub, %mul, %floor, %ceil, %mod, %max, %min : (!tosa.shape<1>, !tosa.shape<1>, !tosa.shape<1>, !tosa.shape<1>, !tosa.shape<1>, !tosa.shape<1>, !tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<8>
+  %0 = tosa.reshape %arg0, %shape : (tensor<?x?xf32>, !tosa.shape<8>) -> tensor<?x?x?x?x?x?x?x?xf32>
+  return %0 : tensor<?x?x?x?x?x?x?x?xf32>
+}
+
+// -----
+
+// tosa.tile needs a TOSA shape operand, so shapes that it uses are kept.
+
+// CHECK-LABEL: @test_shape_used_by_tile
+func.func @test_shape_used_by_tile(%arg0: tensor<?x4xf32>, %arg1: tensor<2xf32>, %arg2: tensor<?xf32>) -> (tensor<?xf32>, tensor<8xf32>, tensor<?xf32>) {
+  // CHECK-DAG: %[[FOUR:.*]] = tosa.const_shape
+  // CHECK-DAG: %[[DIM:.*]] = tosa.dim %arg1 axis(0)
+  // CHECK: tensor.reshape
+  // CHECK: tosa.tile %arg1, %[[FOUR]]
+  // CHECK: tosa.tile %arg2, %[[DIM]]
+  %four = tosa.const_shape values(dense<4> : tensor<1xindex>) : () -> !tosa.shape<1>
+  %dim0 = tosa.dim %arg0 axis(0) : (tensor<?x4xf32>) -> !tosa.shape<1>
+  %dim1 = tosa.dim %arg1 axis(0) : (tensor<2xf32>) -> !tosa.shape<1>
+  %shape = tosa.max_shape %dim0, %four : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<1>
+  %0 = tosa.reshape %arg0, %shape : (tensor<?x4xf32>, !tosa.shape<1>) -> tensor<?xf32>
+  %1 = tosa.tile %arg1, %four : (tensor<2xf32>, !tosa.shape<1>) -> tensor<8xf32>
+  %2 = tosa.tile %arg2, %dim1 : (tensor<?xf32>, !tosa.shape<1>) -> tensor<?xf32>
+  return %0, %1, %2 : tensor<?xf32>, tensor<8xf32>, tensor<?xf32>
+}
+
+// -----
+
 // CHECK-LABEL: func @slice
 func.func @slice(%arg0: tensor<6xf32>) ->() {
   // CHECK: [[SLICE:%.+]] = tensor.extract_slice %arg0[2] [1] [1]
