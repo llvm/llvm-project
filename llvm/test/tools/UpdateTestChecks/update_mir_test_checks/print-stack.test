@@ -10,3 +10,16 @@
 ## CHECK lines, because of UTC_ARGS.
 # RUN: %update_mir_test_checks %t.mir
 # RUN: diff -u %S/Inputs/print-stack.mir.expected %t.mir
+
+## Full-line checks must include [] for an empty fixedStack.
+# RUN: sed '/^# RUN:/s/$/ --match-full-lines/' %t.mir > %t.full.mir
+# RUN: %update_mir_test_checks %t.full.mir
+# RUN: llc -mtriple=x86_64-linux-gnu -run-pass=none -o - %t.full.mir \
+# RUN:   | FileCheck %t.full.mir --match-full-lines
+
+# RUN: sed '/^# RUN:/s/$/ --strict-whitespace/' %t.full.mir > %t.strict.mir
+# RUN: %update_mir_test_checks %t.strict.mir
+# RUN: llc -mtriple=x86_64-linux-gnu -run-pass=none -o - %t.strict.mir \
+# RUN:   | FileCheck %t.strict.mir --match-full-lines --strict-whitespace
+# RUN: grep 'CHECK: *fixedStack:.*\[\]$' %t.full.mir %t.strict.mir | count 2
+# RUN: not grep 'CHECK-NEXT:.* $' %t.strict.mir
