@@ -199,6 +199,17 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  sincosf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    sincosf16_test.cpp
+  DEPENDS
+    libc.src.math.sincosf16
+)
+
+add_fp_unittest(
   sincos_test
   NEED_MPFR
   SUITE

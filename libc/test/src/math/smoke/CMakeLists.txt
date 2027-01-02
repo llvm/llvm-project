@@ -123,6 +123,18 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  sincosf16_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    sincosf16_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.src.math.sincosf16
+    libc.src.__support.FPUtil.cast
+)
+
+add_fp_unittest(
   tanbf16_test
   SUITE
     libc-math-smoke-tests

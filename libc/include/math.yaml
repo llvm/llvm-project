@@ -2659,6 +2659,15 @@ functions:
       - type: float
       - type: float *
       - type: float *
+  - name: sincosf16
+    standards:
+      - gnu
+    return_type: void
+    arguments:
+      - type: _Float16
+      - type: _Float16 *
+      - type: _Float16 *
+    guard: LIBC_TYPES_HAS_FLOAT16
   - name: sinh
     standards:
       - stdc
