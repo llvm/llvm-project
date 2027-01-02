@@ -1461,6 +1461,28 @@ define i32 @test_fshr_intrinsic(i32 %a, i32 %b, i32 %c) {
   ret i32 %res
 }
 
+declare i32 @llvm.pext.i32(i32, i32)
+define i32 @test_pext_intrinsic(i32 %a, i32 %b) {
+; CHECK-LABEL: name: test_pext_intrinsic
+; CHECK: [[A:%[0-9]+]]:_(i32) = COPY $w0
+; CHECK: [[B:%[0-9]+]]:_(i32) = COPY $w1
+; CHECK: [[RES:%[0-9]+]]:_(i32) = G_PEXT [[A]], [[B]]
+; CHECK: $w0 = COPY [[RES]]
+  %res = call i32 @llvm.pext.i32(i32 %a, i32 %b)
+  ret i32 %res
+}
+
+declare i32 @llvm.pdep.i32(i32, i32)
+define i32 @test_pdep_intrinsic(i32 %a, i32 %b) {
+; CHECK-LABEL: name: test_pdep_intrinsic
+; CHECK: [[A:%[0-9]+]]:_(i32) = COPY $w0
+; CHECK: [[B:%[0-9]+]]:_(i32) = COPY $w1
+; CHECK: [[RES:%[0-9]+]]:_(i32) = G_PDEP [[A]], [[B]]
+; CHECK: $w0 = COPY [[RES]]
+  %res = call i32 @llvm.pdep.i32(i32 %a, i32 %b)
+  ret i32 %res
+}
+
 define i32 @test_smulh_intrinsic(i32 %a, i32 %b) {
 ; CHECK-LABEL: name: test_smulh_intrinsic
 ; CHECK: [[A:%[0-9]+]]:_(i32) = COPY $w0
