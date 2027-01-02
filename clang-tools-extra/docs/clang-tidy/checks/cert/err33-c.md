@@ -190,7 +190,7 @@ This check is an alias of check {doc}`bugprone-unused-return-value
 <../bugprone/unused-return-value>` with a fixed set of functions.
 
 Suppressing issues by casting to `void` is enabled by default and can be
-disabled by setting {option}`AllowCastToVoid` to `false`.
+disabled by setting {option}`AllowCastToVoid <bugprone-unused-return-value AllowCastToVoid>` to `false`.
 
 The check corresponds to a part of CERT C Coding Standard rule [ERR33-C.
 Detect and handle standard library errors](https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/error-handling-err/err33-c/).
