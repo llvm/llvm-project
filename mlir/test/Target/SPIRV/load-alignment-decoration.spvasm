@@ -1,0 +1,27 @@
+; REQUIRES: spirv-tools
+; RUN: spirv-as --target-env spv1.0 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s
+
+; CHECK-LABEL: spirv.func @load
+; CHECK-SAME:    (%[[PTR:.+]]: !spirv.ptr<!spirv.ptr<i32, CrossWorkgroup>, Function>)
+; CHECK:         spirv.Load "Function" %[[PTR]] ["Aligned", 8] : !spirv.ptr<i32, CrossWorkgroup>
+; CHECK:         spirv.Load "Function" %[[PTR]] : !spirv.ptr<i32, CrossWorkgroup>
+
+               OpCapability Addresses
+               OpCapability Kernel
+               OpCapability Linkage
+               OpMemoryModel Physical64 OpenCL
+               OpName %load "load"
+               OpDecorate %aligned Alignment 16
+               OpDecorate %unaligned Alignment 16
+       %void = OpTypeVoid
+       %uint = OpTypeInt 32 0
+        %ptr = OpTypePointer CrossWorkgroup %uint
+    %ptr_ptr = OpTypePointer Function %ptr
+       %fnty = OpTypeFunction %void %ptr_ptr
+       %load = OpFunction %void None %fnty
+          %p = OpFunctionParameter %ptr_ptr
+      %entry = OpLabel
+    %aligned = OpLoad %ptr %p Aligned 8
+  %unaligned = OpLoad %ptr %p
+               OpReturn
+               OpFunctionEnd
