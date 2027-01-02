@@ -2137,3 +2137,29 @@ end:
   store i3 %x.next, ptr %p1
   ret void
 }
+
+; Regression for #256375: this loop cannot reach bit 10 when X starts at zero.
+; Its side effect must not be eliminated by a finite trip-count transformation.
+; ALL-LABEL: @issue_256375(
+; ALL-NOT: @llvm.ctlz
+; ALL: loop:
+; ALL: [[CLEAR:%.*]] = icmp eq i32 {{.*}}, 0
+; ALL: call void @use32(i32 {{.*}})
+; ALL: br i1 [[CLEAR]], label %loop, label %end
+define i32 @issue_256375() {
+entry:
+  br label %loop
+
+loop:
+  %x.curr = phi i32 [ 0, %entry ], [ %x.next, %loop ]
+  %k = phi i32 [ 0, %entry ], [ %k.next, %loop ]
+  %bit = and i32 %x.curr, 1024
+  %clear = icmp eq i32 %bit, 0
+  %x.next = shl i32 %x.curr, 1
+  %k.next = add i32 %k, 1
+  call void @use32(i32 %k)
+  br i1 %clear, label %loop, label %end
+
+end:
+  ret i32 %x.curr
+}

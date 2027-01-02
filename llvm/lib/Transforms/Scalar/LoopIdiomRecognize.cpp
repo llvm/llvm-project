@@ -3338,6 +3338,25 @@ static bool detectShiftUntilBitTestIdiom(Loop *CurLoop, Value *&BaseX,
   return true;
 }
 
+static bool isLeftShiftBitTestKnownToTerminate(
+    Value *X, Value *BitPos, BasicBlock *Preheader, const DataLayout &DL,
+    DominatorTree *DT) {
+  using namespace PatternMatch;
+
+  unsigned Bitwidth = X->getType()->getScalarSizeInBits();
+  uint64_t Pos;
+  unsigned NumBits = 1;
+  if (match(BitPos, m_ShiftAmt(Pos))) {
+    if (Pos >= Bitwidth)
+      return true;
+    NumBits = Pos + 1;
+  }
+
+  SimplifyQuery SQ(DL, DT, /*AC=*/nullptr, Preheader->getTerminator());
+  KnownBits Known = computeKnownBits(X, SQ);
+  APInt Mask = APInt::getLowBitsSet(Bitwidth, NumBits);
+  return !(Known.One & Mask).isZero();
+}
 static bool isRightShiftBitTestKnownToTerminate(Value *X, Value *BitPos,
                                                 BasicBlock *Preheader,
                                                 const DataLayout &DL,
@@ -3469,6 +3488,16 @@ bool LoopIdiomRecognize::recognizeShiftUntilBitTest() {
   if (IsRightShift && !isRightShiftBitTestKnownToTerminate(
                           X, BitPos, LoopPreheaderBB, *DL, DT)) {
     return false;
+  }
+  // A left shift with side effects must be guaranteed to reach the tested bit.
+  if (!IsRightShift) {
+    bool HasSideEffects = false;
+    for (Instruction &I : *LoopHeaderBB)
+      HasSideEffects |= I.mayHaveSideEffects();
+
+    if (HasSideEffects && !isLeftShiftBitTestKnownToTerminate(
+                              X, BitPos, LoopPreheaderBB, *DL, DT))
+      return false;
   }
 
   TargetTransformInfo::TargetCostKind CostKind =
