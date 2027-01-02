@@ -1,0 +1,33 @@
+// RUN: not cir-opt %s -cir-call-conv-lowering=target=x86_64 \
+// RUN:   2>&1 | FileCheck %s
+
+!s64i = !cir.int<s, 64>
+!rec_Result = !cir.struct<"Result" {data !s64i, data !s64i, data !s64i}>
+
+module attributes {
+  cir.triple = "x86_64-unknown-linux-gnu",
+  dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<i64, dense<64>: vector<2xi64>>>,
+  cir.record_layouts = {
+    Result = #cir.record_layout<arg_passing_kind = cannot_pass_in_regs,
+                               has_trivial_dtor = false, record_align = 8>
+  }
+} {
+  cir.func private @make() -> !rec_Result requires_call_conv_lowering
+
+  // The result is conditionally stored, so the call cannot construct it in
+  // the destination, and a temporary followed by a copy would change identity.
+  cir.func @conditional_store(%dest: !cir.ptr<!rec_Result>, %flag: !cir.bool)
+      requires_call_conv_lowering {
+    // CHECK: error: 'cir.try_call' op cannot reuse the destination of a non-trivial indirect result
+    %value = cir.try_call @make() ^normal, ^unwind : () -> !rec_Result
+  ^normal:
+    cir.brcond %flag ^store, ^exit
+  ^store:
+    cir.store %value, %dest : !rec_Result, !cir.ptr<!rec_Result>
+    cir.br ^exit
+  ^unwind:
+    cir.return
+  ^exit:
+    cir.return
+  }
+}
