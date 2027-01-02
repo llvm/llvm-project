@@ -4,12 +4,12 @@
 define i32 @f0(i32 %x) #0 {
 ; CHECK-LABEL: f0:
 ; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    cbz w0, .LBB0_5
+; CHECK-NEXT:  // %bb.1: // %entry
 ; CHECK-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
 ; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    .cfi_offset w30, -16
 ; CHECK-NEXT:    .cfi_remember_state
-; CHECK-NEXT:    cbz w0, .LBB0_5
-; CHECK-NEXT:  // %bb.1: // %entry
 ; CHECK-NEXT:    cmp w0, #2
 ; CHECK-NEXT:    b.eq .LBB0_4
 ; CHECK-NEXT:  // %bb.2: // %entry
@@ -33,12 +33,7 @@ define i32 @f0(i32 %x) #0 {
 ; CHECK-NEXT:    .cfi_restore w30
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB0_5:
-; CHECK-NEXT:    .cfi_restore_state
-; CHECK-NEXT:    .cfi_remember_state
 ; CHECK-NEXT:    mov w0, #1 // =0x1
-; CHECK-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
-; CHECK-NEXT:    .cfi_def_cfa_offset 0
-; CHECK-NEXT:    .cfi_restore w30
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB0_6: // %if.end7
 ; CHECK-NEXT:    .cfi_restore_state

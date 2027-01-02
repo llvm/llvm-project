@@ -14,11 +14,17 @@ $__clang_call_terminate = comdat any
 define void @_Z6throwsv() #0 personality ptr @__gxx_personality_v0 {
 
 ; CHECK-LABEL:   _Z6throwsv:
-; CHECK:         popq %rbp
-; CHECK-NEXT:    .cfi_def_cfa %rsp, 8
-; CHECK-NEXT:    retq
-; CHECK-NEXT:    .LBB0_1:
-; CHECK-NEXT:    .cfi_def_cfa %rbp, 16
+; CHECK:         je .LBB0_1
+; CHECK:         retq
+; CHECK:         .LBB0_1:
+; CHECK:         pushq %rbp
+; CHECK:         .cfi_def_cfa_offset 16
+; CHECK:         .cfi_offset %rbp, -16
+; CHECK:         movq %rsp, %rbp
+; CHECK:         .cfi_def_cfa_register %rbp
+; CHECK:         pushq %rbx
+; CHECK:         pushq %rax
+; CHECK:         .cfi_offset %rbx, -24
 
 ; PEI-LABEL: name: _Z6throwsv
 ; PEI:         frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
@@ -30,11 +36,7 @@ define void @_Z6throwsv() #0 personality ptr @__gxx_personality_v0 {
 ; PEI-NEXT:    frame-setup PUSH64r undef $rax, implicit-def $rsp, implicit $rsp
 ; PEI-NEXT:    {{^ +}}CFI_INSTRUCTION offset $rbx, -24
 ; PEI:         bb.4.try.cont:
-; PEI-NEXT:      $rsp = frame-destroy ADD64ri32 $rsp, 8, implicit-def dead $eflags
-; PEI-NEXT:      $rbx = frame-destroy POP64r implicit-def $rsp, implicit $rsp
-; PEI-NEXT:      $rbp = frame-destroy POP64r implicit-def $rsp, implicit $rsp
-; PEI-NEXT:      frame-destroy CFI_INSTRUCTION def_cfa $rsp, 8
-; PEI-NEXT:      RET 0
+; PEI:            RET 0
 
 entry:
   %.b5 = load i1, ptr @_ZL11ShouldThrow, align 1

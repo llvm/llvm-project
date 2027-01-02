@@ -7,16 +7,17 @@
 define i32 @test(i8 zeroext %var_2, i16 signext %var_15, ptr %arr_60) {
 ; CHECK-LABEL: test:
 ; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    it eq
+; CHECK-NEXT:    bxeq lr
+; CHECK-NEXT:  .LBB0_1: @ %for.cond1.preheader
+; CHECK-NEXT:    cmp r2, #0
+; CHECK-NEXT:    beq.w .LBB0_11
+; CHECK-NEXT:  @ %bb.2: @ %for.cond1.preheader1
 ; CHECK-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; CHECK-NEXT:    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; CHECK-NEXT:    .pad #16
 ; CHECK-NEXT:    sub sp, #16
-; CHECK-NEXT:    cmp r0, #0
-; CHECK-NEXT:    beq.w .LBB0_11
-; CHECK-NEXT:  @ %bb.1: @ %for.cond1.preheader
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    beq.w .LBB0_12
-; CHECK-NEXT:  @ %bb.2: @ %for.cond1.preheader1
 ; CHECK-NEXT:    addw r0, r2, #441
 ; CHECK-NEXT:    str r0, [sp, #8] @ 4-byte Spill
 ; CHECK-NEXT:    addw r0, r2, #419
@@ -152,10 +153,7 @@ define i32 @test(i8 zeroext %var_2, i16 signext %var_15, ptr %arr_60) {
 ; CHECK-NEXT:    cmp.w r10, #18
 ; CHECK-NEXT:    blo.w .LBB0_4
 ; CHECK-NEXT:    b .LBB0_3
-; CHECK-NEXT:  .LBB0_11: @ %for.cond.cleanup
-; CHECK-NEXT:    add sp, #16
-; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, r9, r10, r11, pc}
-; CHECK-NEXT:  .LBB0_12: @ %for.cond1.us.preheader
+; CHECK-NEXT:  .LBB0_11: @ %for.cond1.us.preheader
 ; CHECK-NEXT:    movw r0, :lower16:arr_61
 ; CHECK-NEXT:    movs r1, #0
 ; CHECK-NEXT:    movt r0, :upper16:arr_61

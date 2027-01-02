@@ -42,6 +42,15 @@
 // points must be in the same loop.
 // Property #3 is ensured via the MachineBlockFrequencyInfo.
 //
+// A single Save is enough for a single-entry function: it must dominate every
+// frame-related operation. The Restore placement is more flexible:
+//   case 1: a single Restore, when one block post-dominates every frame user;
+//   case 2: several Restores, one per returning path that executes Save, when
+//           no such block exists. This covers
+//     case 2a: a path that exits through a noreturn block; it keeps its frame
+//              and needs no epilogue;
+//     case 2b: a function with several normal returns.
+//
 // If this pass found points matching all these properties, then
 // MachineFrameInfo is updated with this information.
 //
@@ -52,6 +61,7 @@
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/CFG.h"
@@ -77,6 +87,7 @@
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/Instructions.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/Pass.h"
@@ -86,6 +97,7 @@
 #include "llvm/Target/TargetMachine.h"
 #include <cassert>
 #include <memory>
+#include <utility>
 
 using namespace llvm;
 
@@ -97,6 +109,12 @@ STATISTIC(NumCandidatesDropped,
           "Number of shrink-wrapping candidates dropped because of frequency");
 
 namespace {
+
+struct RestorePlacement {
+  MachineBasicBlock *Block;
+  // When nonempty, restore on these incoming edges instead of in Block.
+  SmallVector<MachineBasicBlock *, 2> FramedPreds;
+};
 
 /// Class to determine where the safe point to insert the
 /// prologue and epilogue are.
@@ -116,17 +134,23 @@ class ShrinkWrapImpl {
   /// in this basic block.
   MachineBasicBlock *Save = nullptr;
 
-  /// Current safe point found for the epilogue.
-  /// The epilogue will be inserted before the first terminator instruction
-  /// in this basic block.
-  MachineBasicBlock *Restore = nullptr;
+  /// Common post-dominator of all frame users. This is only the stopping
+  /// point of the framed-region traversal, not necessarily a restore block.
+  /// It becomes null when no common post-dominator exists (e.g. a
+  /// non-returning exit), in which case restores are placed on individual
+  /// paths.
+  MachineBasicBlock *CommonRestore = nullptr;
+
+  /// All blocks that use or define a callee-saved register or a frame index.
+  /// Used to check that every one of them is enclosed by Save and the chosen
+  /// restore placements.
+  SmallVector<MachineBasicBlock *, 8> FrameUsers;
 
   /// Hold the information of the basic block frequency.
   /// Use to check the profitability of the new points.
   MachineBlockFrequencyInfo *MBFI = nullptr;
 
-  /// Hold the loop information. Used to determine if Save and Restore
-  /// are in the same loop.
+  /// Hold the loop information to keep Save and Restore outside loops.
   MachineLoopInfo *MLI = nullptr;
 
   // Emit remarks.
@@ -183,43 +207,32 @@ class ShrinkWrapImpl {
     return CurrentCSRs;
   }
 
-  /// Update the Save and Restore points such that \p MBB is in
-  /// the region that is dominated by Save and post-dominated by Restore
-  /// and Save and Restore still match the safe point definition.
-  /// Such point may not exist and Save and/or Restore may be null after
+  /// Update the Save and CommonRestore points such that \p MBB is in
+  /// the region that is dominated by Save and post-dominated by CommonRestore
+  /// and Save and CommonRestore still match the safe point definition.
+  /// Such point may not exist and Save and/or CommonRestore may be null after
   /// this call.
-  void updateSaveRestorePoints(MachineBasicBlock &MBB, RegScavenger *RS);
+  void updateSaveRestorePoints(MachineBasicBlock &MBB);
 
-  // Try to find safe point based on dominance and block frequency without
-  // any change in IR.
+  /// Check whether \p MBB can hold a restore point.
+  bool canRestoreAt(const MachineBasicBlock &MBB, RegScavenger *RS) const;
+
+  /// Find the Save and Restore placements without changing the CFG.
   bool performShrinkWrapping(
       const ReversePostOrderTraversal<MachineBasicBlock *> &RPOT,
-      RegScavenger *RS);
+      RegScavenger *RS, SmallVectorImpl<RestorePlacement> &Placements);
 
-  /// This function tries to split the restore point if doing so can shrink the
-  /// save point further. \return True if restore point is split.
-  bool postShrinkWrapping(bool HasCandidate, MachineFunction &MF,
-                          RegScavenger *RS);
-
-  /// This function analyzes if the restore point can split to create a new
-  /// restore point. This function collects
-  /// 1. Any preds of current restore that are reachable by callee save/FI
-  /// blocks
-  /// - indicated by DirtyPreds
-  /// 2. Any preds of current restore that are not DirtyPreds - indicated by
-  /// CleanPreds
-  /// Both sets should be non-empty for considering restore point split.
-  bool checkIfRestoreSplittable(
-      const MachineBasicBlock *CurRestore,
-      const DenseSet<const MachineBasicBlock *> &ReachableByDirty,
-      SmallVectorImpl<MachineBasicBlock *> &DirtyPreds,
-      SmallVectorImpl<MachineBasicBlock *> &CleanPreds,
-      const TargetInstrInfo *TII, RegScavenger *RS);
+  /// Materialize the selected restore placements, splitting blocks as needed.
+  /// If a target rejects a new block, undo all splits made for the plan.
+  bool postShrinkWrapping(MachineFunction &MF,
+                          ArrayRef<RestorePlacement> Placements,
+                          SmallVectorImpl<MachineBasicBlock *> &RestoreBlocks);
 
   /// Initialize the pass for \p MF.
   void init(MachineFunction &MF) {
     Save = nullptr;
-    Restore = nullptr;
+    CommonRestore = nullptr;
+    FrameUsers.clear();
     EntryFreq = MBFI->getEntryFreq();
     const TargetSubtargetInfo &Subtarget = MF.getSubtarget();
     const TargetInstrInfo &TII = *Subtarget.getInstrInfo();
@@ -233,9 +246,8 @@ class ShrinkWrapImpl {
     ++NumFunc;
   }
 
-  /// Check whether or not Save and Restore points are still interesting for
-  /// shrink-wrapping.
-  bool ArePointsInteresting() const { return Save != Entry && Save && Restore; }
+  /// Check whether or not Save is still interesting for shrink-wrapping.
+  bool ArePointsInteresting() const { return Save != Entry && Save; }
 
 public:
   ShrinkWrapImpl(const RegisterClassInfo *RCI, MachineDominatorTree *MDT,
@@ -257,10 +269,12 @@ public:
   ShrinkWrapLegacy() : MachineFunctionPass(ID) {}
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.setPreservesAll();
     AU.addRequired<MachineBlockFrequencyInfoWrapperPass>();
     AU.addRequired<MachineDominatorTreeWrapperPass>();
     AU.addRequired<MachinePostDominatorTreeWrapperPass>();
+    AU.addPreserved<MachineDominatorTreeWrapperPass>();
+    AU.addPreserved<MachinePostDominatorTreeWrapperPass>();
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     AU.addRequired<MachineLoopInfoWrapperPass>();
     AU.addRequired<MachineOptimizationRemarkEmitterPass>();
     AU.addRequired<MachineRegisterClassInfoWrapperPass>();
@@ -377,18 +391,6 @@ bool ShrinkWrapImpl::useOrDefCSROrFI(const MachineInstr &MI, RegScavenger *RS,
   return false;
 }
 
-/// Helper function to find the immediate (post) dominator.
-template <typename ListOfBBs, typename DominanceAnalysis>
-static MachineBasicBlock *FindIDom(MachineBasicBlock &Block, ListOfBBs BBs,
-                                   DominanceAnalysis &Dom, bool Strict = true) {
-  if (BBs.begin() == BBs.end())
-    return Strict ? nullptr : &Block;
-  MachineBasicBlock *IDom = Dom.findNearestCommonDominator(iterator_range(BBs));
-  if (Strict && IDom == &Block)
-    return nullptr;
-  return IDom;
-}
-
 static bool isAnalyzableBB(const TargetInstrInfo &TII,
                            MachineBasicBlock &Entry) {
   // Check if the block is analyzable.
@@ -397,60 +399,10 @@ static bool isAnalyzableBB(const TargetInstrInfo &TII,
   return !TII.analyzeBranch(Entry, TBB, FBB, Cond);
 }
 
-/// Determines if any predecessor of MBB is on the path from block that has use
-/// or def of CSRs/FI to MBB.
-/// ReachableByDirty: All blocks reachable from block that has use or def of
-/// CSR/FI.
-static bool
-hasDirtyPred(const DenseSet<const MachineBasicBlock *> &ReachableByDirty,
-             const MachineBasicBlock &MBB) {
-  for (const MachineBasicBlock *PredBB : MBB.predecessors())
-    if (ReachableByDirty.count(PredBB))
-      return true;
-  return false;
-}
-
-/// Derives the list of all the basic blocks reachable from MBB.
-static void markAllReachable(DenseSet<const MachineBasicBlock *> &Visited,
-                             const MachineBasicBlock &MBB) {
-  SmallVector<MachineBasicBlock *, 4> Worklist(MBB.successors());
-  Visited.insert(&MBB);
-  while (!Worklist.empty()) {
-    MachineBasicBlock *SuccMBB = Worklist.pop_back_val();
-    if (!Visited.insert(SuccMBB).second)
-      continue;
-    Worklist.append(SuccMBB->succ_begin(), SuccMBB->succ_end());
-  }
-}
-
-/// Collect blocks reachable by use or def of CSRs/FI.
-static void collectBlocksReachableByDirty(
-    const DenseSet<const MachineBasicBlock *> &DirtyBBs,
-    DenseSet<const MachineBasicBlock *> &ReachableByDirty) {
-  for (const MachineBasicBlock *MBB : DirtyBBs) {
-    if (ReachableByDirty.count(MBB))
-      continue;
-    // Mark all offsprings as reachable.
-    markAllReachable(ReachableByDirty, *MBB);
-  }
-}
-
-/// \return true if there is a clean path from SavePoint to the original
-/// Restore.
-static bool
-isSaveReachableThroughClean(const MachineBasicBlock *SavePoint,
-                            ArrayRef<MachineBasicBlock *> CleanPreds) {
-  DenseSet<const MachineBasicBlock *> Visited;
-  SmallVector<MachineBasicBlock *, 4> Worklist(CleanPreds);
-  while (!Worklist.empty()) {
-    MachineBasicBlock *CleanBB = Worklist.pop_back_val();
-    if (CleanBB == SavePoint)
-      return true;
-    if (!Visited.insert(CleanBB).second || !CleanBB->pred_size())
-      continue;
-    Worklist.append(CleanBB->pred_begin(), CleanBB->pred_end());
-  }
-  return false;
+/// Return true if \p MBB ends in a non-predicated return instruction.
+static bool isUnconditionalReturn(const MachineBasicBlock &MBB,
+                                  const TargetInstrInfo &TII) {
+  return MBB.isReturnBlock() && !TII.isPredicated(MBB.back());
 }
 
 /// This function updates the branches post restore point split.
@@ -475,26 +427,23 @@ static void updateTerminator(MachineBasicBlock *BBToUpdate,
 
 /// This function splits the restore point and returns new restore point/BB.
 ///
-/// DirtyPreds: Predessors of \p MBB that are ReachableByDirty
+/// FramedPreds: Predecessors of \p MBB that still have a frame.
 ///
 /// Decision has been made to split the restore point.
 /// old restore point: \p MBB
 /// new restore point: \p NMBB
 /// This function makes the necessary block layout changes so that
 /// 1. \p NMBB points to \p MBB unconditionally
-/// 2. All dirtyPreds that previously pointed to \p MBB point to \p NMBB
+/// 2. All framed predecessors of \p MBB now point to \p NMBB.
 static MachineBasicBlock *
 tryToSplitRestore(MachineBasicBlock *MBB,
-                  ArrayRef<MachineBasicBlock *> DirtyPreds,
+                  ArrayRef<MachineBasicBlock *> FramedPreds,
                   const TargetInstrInfo *TII) {
   MachineFunction *MF = MBB->getParent();
 
-  // get the list of DirtyPreds who have a fallthrough to MBB
-  // before the block layout change. This is just to ensure that if the NMBB is
-  // inserted after MBB, then we create unconditional branch from
-  // DirtyPred/CleanPred to NMBB
+  // Record fallthrough edges that will need an explicit branch to NMBB.
   SmallPtrSet<MachineBasicBlock *, 8> MBBFallthrough;
-  for (MachineBasicBlock *BB : DirtyPreds)
+  for (MachineBasicBlock *BB : FramedPreds)
     if (BB->getFallThrough(false) == MBB)
       MBBFallthrough.insert(BB);
 
@@ -504,14 +453,12 @@ tryToSplitRestore(MachineBasicBlock *MBB,
   MF->insert(MF->end(), NMBB);
 
   for (const MachineBasicBlock::RegisterMaskPair &LI : MBB->liveins())
-    NMBB->addLiveIn(LI.PhysReg);
+    NMBB->addLiveIn(LI);
 
   TII->insertUnconditionalBranch(*NMBB, MBB, DebugLoc());
 
-  // After splitting, all predecessors of the restore point should be dirty
-  // blocks.
-  for (MachineBasicBlock *SuccBB : DirtyPreds)
-    SuccBB->ReplaceUsesOfBlockWith(MBB, NMBB);
+  for (MachineBasicBlock *Pred : FramedPreds)
+    Pred->ReplaceUsesOfBlockWith(MBB, NMBB);
 
   NMBB->addSuccessor(MBB);
 
@@ -523,25 +470,24 @@ tryToSplitRestore(MachineBasicBlock *MBB,
 
 /// This function undoes the restore point split done earlier.
 ///
-/// DirtyPreds: All predecessors of \p NMBB that are ReachableByDirty.
+/// FramedPreds: The predecessors that were redirected to \p NMBB.
 ///
 /// Restore point was split and the change needs to be unrolled. Make necessary
 /// changes to reset restore point from \p NMBB to \p MBB.
-static void rollbackRestoreSplit(MachineFunction &MF, MachineBasicBlock *NMBB,
-                                 MachineBasicBlock *MBB,
-                                 ArrayRef<MachineBasicBlock *> DirtyPreds,
+static void rollbackRestoreSplit(MachineBasicBlock *NMBB, MachineBasicBlock *MBB,
+                                 ArrayRef<MachineBasicBlock *> FramedPreds,
                                  const TargetInstrInfo *TII) {
   // For a BB, if NMBB is fallthrough in the current layout, then in the new
   // layout a. BB should fallthrough to MBB OR b. BB should undconditionally
   // branch to MBB
   SmallPtrSet<MachineBasicBlock *, 8> NMBBFallthrough;
-  for (MachineBasicBlock *BB : DirtyPreds)
+  for (MachineBasicBlock *BB : FramedPreds)
     if (BB->getFallThrough(false) == NMBB)
       NMBBFallthrough.insert(BB);
 
   NMBB->removeSuccessor(MBB);
-  for (MachineBasicBlock *SuccBB : DirtyPreds)
-    SuccBB->ReplaceUsesOfBlockWith(NMBB, MBB);
+  for (MachineBasicBlock *Pred : FramedPreds)
+    Pred->ReplaceUsesOfBlockWith(NMBB, MBB);
 
   NMBB->erase(NMBB->begin(), NMBB->end());
   NMBB->eraseFromParent();
@@ -550,269 +496,73 @@ static void rollbackRestoreSplit(MachineFunction &MF, MachineBasicBlock *NMBB,
     updateTerminator(BBToUpdate, MBB, TII);
 }
 
-// A block is deemed fit for restore point split iff there exist
-// 1. DirtyPreds - preds of CurRestore reachable from use or def of CSR/FI
-// 2. CleanPreds - preds of CurRestore that arent DirtyPreds
-bool ShrinkWrapImpl::checkIfRestoreSplittable(
-    const MachineBasicBlock *CurRestore,
-    const DenseSet<const MachineBasicBlock *> &ReachableByDirty,
-    SmallVectorImpl<MachineBasicBlock *> &DirtyPreds,
-    SmallVectorImpl<MachineBasicBlock *> &CleanPreds,
-    const TargetInstrInfo *TII, RegScavenger *RS) {
-  for (const MachineInstr &MI : *CurRestore)
-    if (useOrDefCSROrFI(MI, RS, /*StackAddressUsed=*/true))
-      return false;
-
-  for (MachineBasicBlock *PredBB : CurRestore->predecessors()) {
-    if (!isAnalyzableBB(*TII, *PredBB))
-      return false;
-
-    if (ReachableByDirty.count(PredBB))
-      DirtyPreds.push_back(PredBB);
-    else
-      CleanPreds.push_back(PredBB);
-  }
-
-  return !(CleanPreds.empty() || DirtyPreds.empty());
-}
-
-bool ShrinkWrapImpl::postShrinkWrapping(bool HasCandidate, MachineFunction &MF,
-                                        RegScavenger *RS) {
-  if (!getCodeGenOptions(MF).shrink_wrap_region_split)
-    return false;
-
-  MachineBasicBlock *InitSave = nullptr;
-  MachineBasicBlock *InitRestore = nullptr;
-
-  if (HasCandidate) {
-    InitSave = Save;
-    InitRestore = Restore;
-  } else {
-    InitRestore = nullptr;
-    InitSave = &MF.front();
-    for (MachineBasicBlock &MBB : MF) {
-      if (MBB.isEHFuncletEntry())
-        return false;
-      if (MBB.isReturnBlock()) {
-        // Do not support multiple restore points.
-        if (InitRestore)
-          return false;
-        InitRestore = &MBB;
-      }
-    }
-  }
-
-  if (!InitSave || !InitRestore || InitRestore == InitSave ||
-      !MDT->dominates(InitSave, InitRestore) ||
-      !MPDT->dominates(InitRestore, InitSave))
-    return false;
-
-  // Bail out of the optimization if any of the basic block is target of
-  // INLINEASM_BR instruction
-  for (MachineBasicBlock &MBB : MF)
-    if (MBB.isInlineAsmBrIndirectTarget())
-      return false;
-
-  DenseSet<const MachineBasicBlock *> DirtyBBs;
-  for (MachineBasicBlock &MBB : MF) {
-    if (!MDT->isReachableFromEntry(&MBB))
-      continue;
-    if (MBB.isEHPad()) {
-      DirtyBBs.insert(&MBB);
-      continue;
-    }
-    for (const MachineInstr &MI : MBB)
-      if (useOrDefCSROrFI(MI, RS, /*StackAddressUsed=*/true)) {
-        DirtyBBs.insert(&MBB);
-        break;
-      }
-  }
-
-  // Find blocks reachable from the use or def of CSRs/FI.
-  DenseSet<const MachineBasicBlock *> ReachableByDirty;
-  collectBlocksReachableByDirty(DirtyBBs, ReachableByDirty);
-
+// Materialize the selected edges only after all placements have been found.
+// If a target rejects a new block, undo all splits for the plan.
+bool ShrinkWrapImpl::postShrinkWrapping(
+    MachineFunction &MF, ArrayRef<RestorePlacement> Placements,
+    SmallVectorImpl<MachineBasicBlock *> &RestoreBlocks) {
   const TargetInstrInfo *TII = MF.getSubtarget().getInstrInfo();
-  SmallVector<MachineBasicBlock *, 2> DirtyPreds;
-  SmallVector<MachineBasicBlock *, 2> CleanPreds;
-  if (!checkIfRestoreSplittable(InitRestore, ReachableByDirty, DirtyPreds,
-                                CleanPreds, TII, RS))
-    return false;
-
-  // Trying to reach out to the new save point which dominates all dirty blocks.
-  MachineBasicBlock *NewSave =
-      FindIDom<>(**DirtyPreds.begin(), DirtyPreds, *MDT, false);
-
-  while (NewSave && (hasDirtyPred(ReachableByDirty, *NewSave) ||
-                     EntryFreq < MBFI->getBlockFreq(NewSave) ||
-                     /*Entry freq has been observed more than a loop block in
-                        some cases*/
-                     MLI->getLoopFor(NewSave))) {
-    SmallVector<MachineBasicBlock*> ReachablePreds;
-    for (auto BB: NewSave->predecessors())
-      if (MDT->isReachableFromEntry(BB))
-        ReachablePreds.push_back(BB);
-    if (ReachablePreds.empty())
-      break;
-
-    NewSave = FindIDom<>(**ReachablePreds.begin(), ReachablePreds, *MDT,
-                         false);
-  }
-
   const TargetFrameLowering *TFI = MF.getSubtarget().getFrameLowering();
-  if (!NewSave || NewSave == InitSave ||
-      isSaveReachableThroughClean(NewSave, CleanPreds) ||
-      !TFI->canUseAsPrologue(*NewSave))
-    return false;
-
-  // Now we know that splitting a restore point can isolate the restore point
-  // from clean blocks and doing so can shrink the save point.
-  MachineBasicBlock *NewRestore =
-      tryToSplitRestore(InitRestore, DirtyPreds, TII);
-
-  // Make sure if the new restore point is valid as an epilogue, depending on
-  // targets.
-  if (!TFI->canUseAsEpilogue(*NewRestore)) {
-    rollbackRestoreSplit(MF, NewRestore, InitRestore, DirtyPreds, TII);
-    return false;
+  for (const RestorePlacement &Placement : Placements) {
+    if (Placement.FramedPreds.empty()) {
+      RestoreBlocks.push_back(Placement.Block);
+      continue;
+    }
+    MachineBasicBlock *MBB =
+        tryToSplitRestore(Placement.Block, Placement.FramedPreds, TII);
+    RestoreBlocks.push_back(MBB);
+    if (!TFI->canUseAsEpilogue(*MBB)) {
+      for (size_t I = RestoreBlocks.size(); I-- > 0;)
+        if (!Placements[I].FramedPreds.empty())
+          rollbackRestoreSplit(RestoreBlocks[I], Placements[I].Block,
+                               Placements[I].FramedPreds, TII);
+      return false;
+    }
   }
-
-  Save = NewSave;
-  Restore = NewRestore;
-
-  MDT->recalculate(MF);
-  MPDT->recalculate(MF);
-
-  assert((MDT->dominates(Save, Restore) && MPDT->dominates(Restore, Save)) &&
-         "Incorrect save or restore point due to dominance relations");
-  assert((!MLI->getLoopFor(Save) && !MLI->getLoopFor(Restore)) &&
-         "Unexpected save or restore point in a loop");
-  assert((EntryFreq >= MBFI->getBlockFreq(Save) &&
-          EntryFreq >= MBFI->getBlockFreq(Restore)) &&
-         "Incorrect save or restore point based on block frequency");
   return true;
 }
 
-void ShrinkWrapImpl::updateSaveRestorePoints(MachineBasicBlock &MBB,
-                                             RegScavenger *RS) {
+void ShrinkWrapImpl::updateSaveRestorePoints(MachineBasicBlock &MBB) {
   // Get rid of the easy cases first.
   if (!Save)
     Save = &MBB;
   else
     Save = MDT->findNearestCommonDominator(Save, &MBB);
   assert(Save);
+  // Keep CommonRestore null once any frame user has no post-dominator.
+  if (CommonRestore)
+    CommonRestore = MPDT->getNode(&MBB)
+                        ? MPDT->findNearestCommonDominator(CommonRestore, &MBB)
+                        : nullptr;
+  else if (FrameUsers.empty())
+    CommonRestore = MPDT->getNode(&MBB) ? &MBB : nullptr;
+  FrameUsers.push_back(&MBB);
+}
 
-  if (!Restore)
-    Restore = &MBB;
-  else if (MPDT->getNode(&MBB)) // If the block is not in the post dom tree, it
-                                // means the block never returns. If that's the
-                                // case, we don't want to call
-                                // `findNearestCommonDominator`, which will
-                                // return `Restore`.
-    Restore = MPDT->findNearestCommonDominator(Restore, &MBB);
-  else
-    Restore = nullptr; // Abort, we can't find a restore point in this case.
-
-  // Make sure we would be able to insert the restore code before the
-  // terminator.
-  if (Restore == &MBB) {
-    for (const MachineInstr &Terminator : MBB.terminators()) {
-      if (!useOrDefCSROrFI(Terminator, RS, /*StackAddressUsed=*/true))
-        continue;
-      // One of the terminator needs to happen before the restore point.
-      if (MBB.succ_empty()) {
-        Restore = nullptr; // Abort, we can't find a restore point in this case.
-        break;
-      }
-      // Look for a restore point that post-dominates all the successors.
-      // The immediate post-dominator is what we are looking for.
-      Restore = FindIDom<>(*Restore, Restore->successors(), *MPDT);
-      break;
-    }
+bool ShrinkWrapImpl::canRestoreAt(const MachineBasicBlock &MBB,
+                                  RegScavenger *RS) const {
+  const TargetSubtargetInfo &Subtarget = MachineFunc->getSubtarget();
+  const TargetInstrInfo &TII = *Subtarget.getInstrInfo();
+  const TargetFrameLowering *TFI = Subtarget.getFrameLowering();
+  const bool CanSplit =
+      getCodeGenOptions(*MachineFunc).shrink_wrap_region_split;
+  auto UsesFrame = [&](const MachineInstr &MI) {
+    return useOrDefCSROrFI(MI, RS, /*StackAddressUsed=*/true);
+  };
+  if (MLI->getLoopFor(&MBB) || MBFI->getBlockFreq(&MBB) > EntryFreq ||
+      (MBB.succ_empty() && !isUnconditionalReturn(MBB, TII)) ||
+      MBB.isEHScopeReturnBlock())
+    return false;
+  if (MDT->dominates(Save, &MBB)) {
+    // PEI restores before the first terminator, but these edges can leave
+    // earlier in the block and still need the frame.
+    return !MBB.hasEHPadSuccessor() && !MBB.mayHaveInlineAsmBr() &&
+           none_of(MBB.terminators(), UsesFrame) &&
+           TFI->canUseAsEpilogue(MBB);
   }
-
-  if (!Restore) {
-    LLVM_DEBUG(
-        dbgs() << "Restore point needs to be spanned on several blocks\n");
-    return;
-  }
-
-  // Make sure Save and Restore are suitable for shrink-wrapping:
-  // 1. all path from Save needs to lead to Restore before exiting.
-  // 2. all path to Restore needs to go through Save from Entry.
-  // We achieve that by making sure that:
-  // A. Save dominates Restore.
-  // B. Restore post-dominates Save.
-  // C. Save and Restore are in the same loop.
-  bool SaveDominatesRestore = false;
-  bool RestorePostDominatesSave = false;
-  while (Restore &&
-         (!(SaveDominatesRestore = MDT->dominates(Save, Restore)) ||
-          !(RestorePostDominatesSave = MPDT->dominates(Restore, Save)) ||
-          // Post-dominance is not enough in loops to ensure that all uses/defs
-          // are after the prologue and before the epilogue at runtime.
-          // E.g.,
-          // while(1) {
-          //  Save
-          //  Restore
-          //   if (...)
-          //     break;
-          //  use/def CSRs
-          // }
-          // All the uses/defs of CSRs are dominated by Save and post-dominated
-          // by Restore. However, the CSRs uses are still reachable after
-          // Restore and before Save are executed.
-          //
-          // For now, just push the restore/save points outside of loops.
-          // FIXME: Refine the criteria to still find interesting cases
-          // for loops.
-          MLI->getLoopFor(Save) || MLI->getLoopFor(Restore))) {
-    // Fix (A).
-    if (!SaveDominatesRestore) {
-      Save = MDT->findNearestCommonDominator(Save, Restore);
-      continue;
-    }
-    // Fix (B).
-    if (!RestorePostDominatesSave)
-      Restore = MPDT->findNearestCommonDominator(Restore, Save);
-
-    // Fix (C).
-    if (Restore && (MLI->getLoopFor(Save) || MLI->getLoopFor(Restore))) {
-      if (MLI->getLoopDepth(Save) > MLI->getLoopDepth(Restore)) {
-        // Push Save outside of this loop if immediate dominator is different
-        // from save block. If immediate dominator is not different, bail out.
-        SmallVector<MachineBasicBlock *> Preds;
-        for (auto *PBB : Save->predecessors())
-          if (MDT->isReachableFromEntry(PBB))
-            Preds.push_back(PBB);
-        Save = FindIDom<>(*Save, Preds, *MDT);
-        if (!Save)
-          break;
-      } else {
-        // If the loop does not exit, there is no point in looking
-        // for a post-dominator outside the loop.
-        SmallVector<MachineBasicBlock*, 4> ExitBlocks;
-        MLI->getLoopFor(Restore)->getExitingBlocks(ExitBlocks);
-        // Push Restore outside of this loop.
-        // Look for the immediate post-dominator of the loop exits.
-        MachineBasicBlock *IPdom = Restore;
-        for (MachineBasicBlock *LoopExitBB: ExitBlocks) {
-          IPdom = FindIDom<>(*IPdom, LoopExitBB->successors(), *MPDT);
-          if (!IPdom)
-            break;
-        }
-        // If the immediate post-dominator is not in a less nested loop,
-        // then we are stuck in a program with an infinite loop.
-        // In that case, we will not find a safe point, hence, bail out.
-        if (IPdom && MLI->getLoopDepth(IPdom) < MLI->getLoopDepth(Restore))
-          Restore = IPdom;
-        else {
-          Restore = nullptr;
-          break;
-        }
-      }
-    }
-  }
+  // A shared block will execute entirely without a frame after the split.
+  return CanSplit && !MBB.isEHPad() && !MBB.hasAddressTaken() &&
+         none_of(MBB, UsesFrame);
 }
 
 static bool giveUpWithRemarks(MachineOptimizationRemarkEmitter *ORE,
@@ -830,7 +580,7 @@ static bool giveUpWithRemarks(MachineOptimizationRemarkEmitter *ORE,
 
 bool ShrinkWrapImpl::performShrinkWrapping(
     const ReversePostOrderTraversal<MachineBasicBlock *> &RPOT,
-    RegScavenger *RS) {
+    RegScavenger *RS, SmallVectorImpl<RestorePlacement> &Placements) {
   for (MachineBasicBlock *MBB : RPOT) {
     LLVM_DEBUG(dbgs() << "Look into: " << printMBBReference(*MBB) << '\n');
 
@@ -845,7 +595,7 @@ bool ShrinkWrapImpl::performShrinkWrapping(
       // are at least at the boundary of the save and restore points.  The
       // problem is that a basic block can jump out from the middle in these
       // cases, which we do not handle.
-      updateSaveRestorePoints(*MBB, RS);
+      updateSaveRestorePoints(*MBB);
       if (!ArePointsInteresting()) {
         LLVM_DEBUG(dbgs() << "EHPad/inlineasm_br prevents shrink-wrapping\n");
         return false;
@@ -868,9 +618,8 @@ bool ShrinkWrapImpl::performShrinkWrapping(
 
     for (const MachineInstr &MI : *MBB) {
       if (useOrDefCSROrFI(MI, RS, StackAddressUsed)) {
-        // Save (resp. restore) point must dominate (resp. post dominate)
-        // MI. Look for the proper basic block for those.
-        updateSaveRestorePoints(*MBB, RS);
+        // Save point must dominate MI. Look for the proper basic block.
+        updateSaveRestorePoints(*MBB);
         // If we are at a point where we cannot improve the placement of
         // save/restore instructions, just give up.
         if (!ArePointsInteresting()) {
@@ -886,10 +635,10 @@ bool ShrinkWrapImpl::performShrinkWrapping(
     StackAddressUsedBlockInfo[MBB->getNumber()] = StackAddressUsed;
   }
   if (!ArePointsInteresting()) {
-    // If the points are not interesting at this point, then they must be null
-    // because it means we did not encounter any frame/CSR related code.
-    // Otherwise, we would have returned from the previous loop.
-    assert(!Save && !Restore && "We miss a shrink-wrap opportunity?!");
+    // If the points are not interesting at this point, then Save is null
+    // because we did not encounter any frame/CSR related code. Otherwise, we
+    // would have returned from the previous loop.
+    assert(!Save && "We miss a shrink-wrap opportunity?!");
     LLVM_DEBUG(dbgs() << "Nothing to shrink-wrap\n");
     return false;
   }
@@ -902,37 +651,99 @@ bool ShrinkWrapImpl::performShrinkWrapping(
   do {
     LLVM_DEBUG(dbgs() << "Shrink wrap candidates (#, Name, Freq):\nSave: "
                       << printMBBReference(*Save) << ' '
-                      << printBlockFreq(*MBFI, *Save)
-                      << "\nRestore: " << printMBBReference(*Restore) << ' '
-                      << printBlockFreq(*MBFI, *Restore) << '\n');
+                      << printBlockFreq(*MBFI, *Save) << '\n');
 
-    bool IsSaveCheap, TargetCanUseSaveAsPrologue = false;
-    if (((IsSaveCheap = EntryFreq >= MBFI->getBlockFreq(Save)) &&
-         EntryFreq >= MBFI->getBlockFreq(Restore)) &&
-        ((TargetCanUseSaveAsPrologue = TFI->canUseAsPrologue(*Save)) &&
-         TFI->canUseAsEpilogue(*Restore)))
+    if (!MLI->getLoopFor(Save) && EntryFreq >= MBFI->getBlockFreq(Save) &&
+        TFI->canUseAsPrologue(*Save))
       break;
     LLVM_DEBUG(
-        dbgs() << "New points are too expensive or invalid for the target\n");
-    MachineBasicBlock *NewBB;
-    if (!IsSaveCheap || !TargetCanUseSaveAsPrologue) {
-      Save = FindIDom<>(*Save, Save->predecessors(), *MDT);
-      if (!Save)
-        break;
-      NewBB = Save;
-    } else {
-      // Restore is expensive.
-      Restore = FindIDom<>(*Restore, Restore->successors(), *MPDT);
-      if (!Restore)
-        break;
-      NewBB = Restore;
-    }
-    updateSaveRestorePoints(*NewBB, RS);
-  } while (Save && Restore);
+      dbgs() << "New point is too expensive or invalid for the target\n");
+    Save = MDT->getNode(Save)->getIDom()->getBlock();
+  } while (Save && Save != Entry);
 
   if (!ArePointsInteresting()) {
     ++NumCandidatesDropped;
     return false;
+  }
+
+  // Put one epilogue at a common post-dominator when all frame users share it.
+  // This only picks where the framed-region traversal stops.
+  while (CommonRestore && !canRestoreAt(*CommonRestore, RS)) {
+    const auto *IDom = MPDT->getNode(CommonRestore)->getIDom();
+    CommonRestore = IDom ? IDom->getBlock() : nullptr;
+  }
+
+  const TargetInstrInfo *TII = MachineFunc->getSubtarget().getInstrInfo();
+  SmallPtrSet<MachineBasicBlock *, 16> Framed;
+  SmallPtrSet<MachineBasicBlock *, 4> RestoreBoundaries;
+  SmallVector<MachineBasicBlock *, 8> Worklist{Save};
+  while (!Worklist.empty()) {
+    MachineBasicBlock *MBB = Worklist.pop_back_val();
+    if (!Framed.insert(MBB).second)
+      continue;
+    if (MBB->isMachineBlockAddressTaken() || MBB->isIRBlockAddressTaken())
+      return false;
+    const bool IsShared = !MDT->dominates(Save, MBB);
+    // Stop at CommonRestore only when it post-dominates Save. Otherwise a
+    // path from Save can bypass it and later merge into another restore
+    // point, which would execute two epilogues.
+    const bool IsCommonRestore =
+        MBB == CommonRestore && MPDT->dominates(CommonRestore, Save);
+    // A path leaving Save's dominated region cannot reach another frame
+    // user without going through Save again, which would put Save in a loop.
+    if (IsCommonRestore ||
+        (MBB->succ_empty() && isUnconditionalReturn(*MBB, *TII)) ||
+        (IsShared && !MBB->succ_empty())) {
+      if (!IsCommonRestore && !canRestoreAt(*MBB, RS))
+        return false;
+      RestoreBoundaries.insert(MBB);
+      continue;
+    }
+
+    // A non-returning exit can keep its frame only if all paths to it agree.
+    if (IsShared ||
+        any_of(MBB->terminators(), [](const MachineInstr &MI) {
+          return MI.isReturn() || MI.isEHScopeReturn();
+        }))
+      return false;
+    if (MBB->succ_empty()) {
+      const BasicBlock *BB = MBB->getBasicBlock();
+      if (!BB || !isa<UnreachableInst>(BB->getTerminator()) ||
+          any_of(MBB->terminators(),
+                 [](const MachineInstr &MI) { return MI.isIndirectBranch(); }))
+        return false;
+    }
+    Worklist.append(MBB->succ_begin(), MBB->succ_end());
+  }
+
+  assert(all_of(FrameUsers, [&](const MachineBasicBlock *MBB) {
+    return Framed.contains(MBB);
+  }));
+
+  // Keep the existing single-epilogue model for Windows unwind info.
+  // Zero restore boundaries (all framed paths are noreturn) is also valid.
+  if (MachineFunc->usesWindowsUnwindInfo() &&
+      (RestoreBoundaries.size() > 1 ||
+       (RestoreBoundaries.size() == 1 &&
+        (!CommonRestore || !RestoreBoundaries.contains(CommonRestore)))))
+    return false;
+
+  for (MachineBasicBlock &MBB : *MachineFunc) {
+    if (!RestoreBoundaries.contains(&MBB))
+      continue;
+    RestorePlacement Placement{&MBB, {}};
+    if (!MDT->dominates(Save, &MBB)) {
+      for (MachineBasicBlock *Pred : MBB.predecessors()) {
+        if (!Framed.contains(Pred) || RestoreBoundaries.contains(Pred))
+          continue;
+        // ReplaceUsesOfBlockWith rewrites the trailing terminators.
+        if (!isAnalyzableBB(*TII, *Pred))
+          return false;
+        Placement.FramedPreds.push_back(Pred);
+      }
+      assert(!Placement.FramedPreds.empty() && "No framed path to restore");
+    }
+    Placements.push_back(std::move(Placement));
   }
   return true;
 }
@@ -959,33 +770,44 @@ bool ShrinkWrapImpl::run(MachineFunction &MF) {
   std::unique_ptr<RegScavenger> RS(
       TRI->requiresRegisterScavenging(MF) ? new RegScavenger() : nullptr);
 
-  bool Changed = false;
-
   // Initially, conservatively assume that stack addresses can be used in each
   // basic block and change the state only for those basic blocks for which we
   // were able to prove the opposite.
   StackAddressUsedBlockInfo.resize(MF.getNumBlockIDs(), true);
-  bool HasCandidate = performShrinkWrapping(RPOT, RS.get());
-  StackAddressUsedBlockInfo.clear();
-  Changed = postShrinkWrapping(HasCandidate, MF, RS.get());
-  if (!HasCandidate && !Changed)
+  SmallVector<RestorePlacement, 4> Placements;
+  if (!performShrinkWrapping(RPOT, RS.get(), Placements))
     return false;
-  if (!ArePointsInteresting())
-    return Changed;
 
-  LLVM_DEBUG(dbgs() << "Final shrink wrap candidates:\nSave: "
-                    << printMBBReference(*Save) << ' '
-                    << "\nRestore: " << printMBBReference(*Restore) << '\n');
+  SmallVector<MachineBasicBlock *, 4> RestoreBlocks;
+  if (!postShrinkWrapping(MF, Placements, RestoreBlocks))
+    return false;
+
+  const bool Changed = any_of(Placements, [](const RestorePlacement &Placement) {
+    return !Placement.FramedPreds.empty();
+  });
+  if (Changed) {
+    MDT->recalculate(MF);
+    MPDT->recalculate(MF);
+  }
+
+  LLVM_DEBUG({
+    dbgs() << "Final shrink wrap candidates:\nSave: " << printMBBReference(*Save)
+           << '\n';
+    for (const MachineBasicBlock *MBB : RestoreBlocks)
+      dbgs() << "Restore: " << printMBBReference(*MBB) << '\n';
+  });
 
   MachineFrameInfo &MFI = MF.getFrameInfo();
 
   // List of CalleeSavedInfo for registers will be added during prologepilog
   // pass
   SaveRestorePoints SavePoints({{Save, {}}});
-  SaveRestorePoints RestorePoints({{Restore, {}}});
+  SaveRestorePoints RestorePoints;
+  for (MachineBasicBlock *MBB : RestoreBlocks)
+    RestorePoints.try_emplace(MBB);
 
-  MFI.setSavePoints(SavePoints);
-  MFI.setRestorePoints(RestorePoints);
+  MFI.setSavePoints(std::move(SavePoints));
+  MFI.setRestorePoints(std::move(RestorePoints));
   ++NumCandidates;
   return Changed;
 }
@@ -1027,8 +849,14 @@ PreservedAnalyses ShrinkWrapPass::run(MachineFunction &MF,
   MachineOptimizationRemarkEmitter &ORE =
       MFAM.getResult<MachineOptimizationRemarkEmitterAnalysis>(MF);
 
-  ShrinkWrapImpl(&RCI, &MDT, &MPDT, &MBFI, &MLI, &ORE).run(MF);
-  return PreservedAnalyses::all();
+  if (!ShrinkWrapImpl(&RCI, &MDT, &MPDT, &MBFI, &MLI, &ORE).run(MF))
+    return PreservedAnalyses::all();
+
+  auto PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserve<MachineDominatorTreeAnalysis>();
+  PA.preserve<MachinePostDominatorTreeAnalysis>();
+  PA.preserve<MachineRegisterClassAnalysis>();
+  return PA;
 }
 
 bool ShrinkWrapImpl::isShrinkWrapEnabled(const MachineFunction &MF) {

@@ -17,6 +17,24 @@
 define ptr @SyFgets(ptr %line, i64 %length, i64 %fid) {
 ; CHECK-LABEL: SyFgets:
 ; CHECK:       ## %bb.0: ## %entry
+; CHECK-NEXT:    testq $-3, %rdx
+; CHECK-NEXT:    jne LBB0_4
+; CHECK-NEXT:  ## %bb.1: ## %if.end
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    testb %al, %al
+; CHECK-NEXT:    jne LBB0_5
+; CHECK-NEXT:  ## %bb.2: ## %if.then4
+; CHECK-NEXT:    testb %al, %al
+; CHECK-NEXT:    je LBB0_54
+; CHECK-NEXT:  ## %bb.3: ## %SyTime.exit
+; CHECK-NEXT:    testb %al, %al
+; CHECK-NEXT:    je LBB0_54
+; CHECK-NEXT:  LBB0_4: ## %cleanup
+; CHECK-NEXT:    retq
+; CHECK-NEXT:  LBB0_5: ## %if.end25
+; CHECK-NEXT:    testb %al, %al
+; CHECK-NEXT:    je LBB0_54
+; CHECK-NEXT:  ## %bb.6: ## %SyTime.exit2720
 ; CHECK-NEXT:    pushq %rbp
 ; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    pushq %r15
@@ -37,31 +55,6 @@ define ptr @SyFgets(ptr %line, i64 %length, i64 %fid) {
 ; CHECK-NEXT:    .cfi_offset %r14, -32
 ; CHECK-NEXT:    .cfi_offset %r15, -24
 ; CHECK-NEXT:    .cfi_offset %rbp, -16
-; CHECK-NEXT:    testq $-3, %rdx
-; CHECK-NEXT:    jne LBB0_4
-; CHECK-NEXT:  ## %bb.1: ## %if.end
-; CHECK-NEXT:    xorl %eax, %eax
-; CHECK-NEXT:    testb %al, %al
-; CHECK-NEXT:    jne LBB0_5
-; CHECK-NEXT:  ## %bb.2: ## %if.then4
-; CHECK-NEXT:    testb %al, %al
-; CHECK-NEXT:    je LBB0_54
-; CHECK-NEXT:  ## %bb.3: ## %SyTime.exit
-; CHECK-NEXT:    testb %al, %al
-; CHECK-NEXT:    je LBB0_54
-; CHECK-NEXT:  LBB0_4: ## %cleanup
-; CHECK-NEXT:    addq $552, %rsp ## imm = 0x228
-; CHECK-NEXT:    popq %rbx
-; CHECK-NEXT:    popq %r12
-; CHECK-NEXT:    popq %r13
-; CHECK-NEXT:    popq %r14
-; CHECK-NEXT:    popq %r15
-; CHECK-NEXT:    popq %rbp
-; CHECK-NEXT:    retq
-; CHECK-NEXT:  LBB0_5: ## %if.end25
-; CHECK-NEXT:    testb %al, %al
-; CHECK-NEXT:    je LBB0_54
-; CHECK-NEXT:  ## %bb.6: ## %SyTime.exit2720
 ; CHECK-NEXT:    leaq {{[0-9]+}}(%rsp), %rax
 ; CHECK-NEXT:    leaq {{[0-9]+}}(%rsp), %rcx
 ; CHECK-NEXT:    cmpq %rax, %rcx

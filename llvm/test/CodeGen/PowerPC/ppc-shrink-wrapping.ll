@@ -597,7 +597,7 @@ attributes #0 = { noreturn nounwind }
 ; The only condition for this test is the compilation finishes correctly.
 ;
 ; CHECK-LABEL: {{.*}}infiniteloop
-; CHECK: blr
+; CHECK: {{(blr|bclr)}}
 define void @infiniteloop() {
 entry:
   br i1 undef, label %if.then, label %if.end
@@ -619,7 +619,7 @@ if.end:
 
 ; Another infinite loop test this time with a body bigger than just one block.
 ; CHECK-LABEL: {{.*}}infiniteloop2
-; CHECK: blr
+; CHECK: {{(blr|bclr)}}
 define void @infiniteloop2() {
 entry:
   br i1 undef, label %if.then, label %if.end

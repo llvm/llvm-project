@@ -127,9 +127,8 @@ if.end.6:
   ret void
 
 ; CHECK-HINT-LABEL: branch_hint_6:
-; CHECK-HINT: bne
 ; CHECK-HINT: bne-
-; CHECK-HINT: bne+
+; CHECK-HINT: beq-
 }
 
 !3 = !{!"branch_weights", i32 64, i32 4}

@@ -41,13 +41,12 @@ define void @foo_sext_nsw(i1 zeroext, i32) nounwind {
 ;
 ; X64-LABEL: foo_sext_nsw:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
 ; X64-NEXT:    testl %edi, %edi
 ; X64-NEXT:    je .LBB0_1
 ; X64-NEXT:  # %bb.3:
-; X64-NEXT:    popq %rax
 ; X64-NEXT:    retq
 ; X64-NEXT:  .LBB0_1: # %.preheader
+; X64-NEXT:    pushq %rax
 ; X64-NEXT:    movl %esi, %eax
 ; X64-NEXT:    .p2align 4
 ; X64-NEXT:  .LBB0_2: # =>This Inner Loop Header: Depth=1
@@ -88,13 +87,12 @@ define void @foo_sext_nuw(i1 zeroext, i32) nounwind {
 ;
 ; X64-LABEL: foo_sext_nuw:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
 ; X64-NEXT:    testl %edi, %edi
 ; X64-NEXT:    je .LBB1_1
 ; X64-NEXT:  # %bb.3:
-; X64-NEXT:    popq %rax
 ; X64-NEXT:    retq
 ; X64-NEXT:  .LBB1_1: # %.preheader
+; X64-NEXT:    pushq %rax
 ; X64-NEXT:    movl %esi, %eax
 ; X64-NEXT:    .p2align 4
 ; X64-NEXT:  .LBB1_2: # =>This Inner Loop Header: Depth=1
@@ -136,13 +134,12 @@ define void @foo_zext_nsw(i1 zeroext, i32) nounwind {
 ;
 ; X64-LABEL: foo_zext_nsw:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
 ; X64-NEXT:    testl %edi, %edi
 ; X64-NEXT:    je .LBB2_1
 ; X64-NEXT:  # %bb.3:
-; X64-NEXT:    popq %rax
 ; X64-NEXT:    retq
 ; X64-NEXT:  .LBB2_1: # %.preheader
+; X64-NEXT:    pushq %rax
 ; X64-NEXT:    movl %esi, %eax
 ; X64-NEXT:    .p2align 4
 ; X64-NEXT:  .LBB2_2: # =>This Inner Loop Header: Depth=1
@@ -184,13 +181,12 @@ define void @foo_zext_nuw(i1 zeroext, i32) nounwind {
 ;
 ; X64-LABEL: foo_zext_nuw:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
 ; X64-NEXT:    testl %edi, %edi
 ; X64-NEXT:    je .LBB3_1
 ; X64-NEXT:  # %bb.3:
-; X64-NEXT:    popq %rax
 ; X64-NEXT:    retq
 ; X64-NEXT:  .LBB3_1: # %.preheader
+; X64-NEXT:    pushq %rax
 ; X64-NEXT:    movl %esi, %eax
 ; X64-NEXT:    .p2align 4
 ; X64-NEXT:  .LBB3_2: # =>This Inner Loop Header: Depth=1
@@ -231,13 +227,12 @@ define void @foo_sext(i1 zeroext, i32) nounwind {
 ;
 ; X64-LABEL: foo_sext:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
 ; X64-NEXT:    testl %edi, %edi
 ; X64-NEXT:    je .LBB4_1
 ; X64-NEXT:  # %bb.3:
-; X64-NEXT:    popq %rax
 ; X64-NEXT:    retq
 ; X64-NEXT:  .LBB4_1: # %.preheader
+; X64-NEXT:    pushq %rax
 ; X64-NEXT:    movl %esi, %eax
 ; X64-NEXT:    .p2align 4
 ; X64-NEXT:  .LBB4_2: # =>This Inner Loop Header: Depth=1
@@ -279,13 +274,12 @@ define void @foo_zext(i1 zeroext, i32) nounwind {
 ;
 ; X64-LABEL: foo_zext:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rax
 ; X64-NEXT:    testl %edi, %edi
 ; X64-NEXT:    je .LBB5_1
 ; X64-NEXT:  # %bb.3:
-; X64-NEXT:    popq %rax
 ; X64-NEXT:    retq
 ; X64-NEXT:  .LBB5_1: # %.preheader
+; X64-NEXT:    pushq %rax
 ; X64-NEXT:    movl %esi, %eax
 ; X64-NEXT:    .p2align 4
 ; X64-NEXT:  .LBB5_2: # =>This Inner Loop Header: Depth=1

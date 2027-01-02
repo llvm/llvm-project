@@ -27,9 +27,6 @@ target datalayout = "e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-f3
 define void @BZ2_compressBlock() nounwind ssp {
 ; CHECK-LABEL: BZ2_compressBlock:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    pushl %ebx
-; CHECK-NEXT:    pushl %esi
-; CHECK-NEXT:    subl $24, %esp
 ; CHECK-NEXT:    xorl %eax, %eax
 ; CHECK-NEXT:    testb %al, %al
 ; CHECK-NEXT:    jne .LBB0_23
@@ -41,6 +38,9 @@ define void @BZ2_compressBlock() nounwind ssp {
 ; CHECK-NEXT:  .LBB0_3: # %for.cond19.preheader.i
 ; CHECK-NEXT:    xorl %eax, %eax
 ; CHECK-NEXT:    testb %al, %al
+; CHECK-NEXT:    pushl %ebx
+; CHECK-NEXT:    pushl %esi
+; CHECK-NEXT:    subl $24, %esp
 ; CHECK-NEXT:    xorl %ebx, %ebx
 ; CHECK-NEXT:    testb %bl, %bl
 ; CHECK-NEXT:    jne .LBB0_5
@@ -120,9 +120,6 @@ define void @BZ2_compressBlock() nounwind ssp {
 ; CHECK-NEXT:  # %bb.21: # %if.then2748.i
 ; CHECK-NEXT:  .LBB0_22: # %for.body2778.i
 ; CHECK-NEXT:  .LBB0_23: # %if.end85
-; CHECK-NEXT:    addl $24, %esp
-; CHECK-NEXT:    popl %esi
-; CHECK-NEXT:    popl %ebx
 ; CHECK-NEXT:    retl
 entry:
   br i1 undef, label %if.then68, label %if.end85

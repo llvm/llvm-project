@@ -305,14 +305,13 @@ attributes #5 = { nounwind readonly ssp uwtable "split-stack" }
 define void @with_nounwind(i1 %cond) nounwind personality ptr @my_personality {
 ; CHECK-LABEL: with_nounwind:
 ; CHECK:       ## %bb.0: ## %entry
-; CHECK-NEXT:    pushq %rax
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    testb $1, %dil
 ; CHECK-NEXT:    jne LBB4_1
 ; CHECK-NEXT:  ## %bb.4: ## %return
-; CHECK-NEXT:    popq %rax
 ; CHECK-NEXT:    retq
 ; CHECK-NEXT:  LBB4_1: ## %throw
+; CHECK-NEXT:    pushq %rax
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:  Ltmp0: ## EH_LABEL
 ; CHECK-NEXT:    callq _throw_exception
 ; CHECK-NEXT:  Ltmp1: ## EH_LABEL
@@ -326,15 +325,12 @@ define void @with_nounwind(i1 %cond) nounwind personality ptr @my_personality {
 ;
 ; NOCOMPACTUNWIND-LABEL: with_nounwind:
 ; NOCOMPACTUNWIND:       # %bb.0: # %entry
-; NOCOMPACTUNWIND-NEXT:    pushq %rax
-; NOCOMPACTUNWIND-NEXT:    .cfi_def_cfa_offset 16
 ; NOCOMPACTUNWIND-NEXT:    testb $1, %dil
 ; NOCOMPACTUNWIND-NEXT:    jne .LBB4_1
 ; NOCOMPACTUNWIND-NEXT:  # %bb.4: # %return
-; NOCOMPACTUNWIND-NEXT:    popq %rax
-; NOCOMPACTUNWIND-NEXT:    .cfi_def_cfa_offset 8
 ; NOCOMPACTUNWIND-NEXT:    retq
 ; NOCOMPACTUNWIND-NEXT:  .LBB4_1: # %throw
+; NOCOMPACTUNWIND-NEXT:    pushq %rax
 ; NOCOMPACTUNWIND-NEXT:    .cfi_def_cfa_offset 16
 ; NOCOMPACTUNWIND-NEXT:  .Ltmp0: # EH_LABEL
 ; NOCOMPACTUNWIND-NEXT:    callq throw_exception@PLT
