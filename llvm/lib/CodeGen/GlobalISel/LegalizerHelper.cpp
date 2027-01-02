@@ -7317,21 +7317,14 @@ LegalizerHelper::moreElementsVector(MachineInstr &MI, unsigned TypeIdx,
     return moreElementsVectorPhi(MI, TypeIdx, MoreTy);
   case TargetOpcode::G_SHUFFLE_VECTOR:
     return moreElementsVectorShuffle(MI, TypeIdx, MoreTy);
-  case TargetOpcode::G_BUILD_VECTOR: {
-    SmallVector<SrcOp, 8> Elts;
-    for (auto Op : MI.uses()) {
-      Elts.push_back(Op.getReg());
-    }
-
-    for (unsigned i = Elts.size(); i < MoreTy.getNumElements(); ++i) {
-      Elts.push_back(MIRBuilder.buildUndef(MoreTy.getScalarType()));
-    }
-
-    MIRBuilder.buildDeleteTrailingVectorElements(
-        MI.getOperand(0).getReg(), MIRBuilder.buildInstr(Opc, {MoreTy}, Elts));
-    MI.eraseFromParent();
-    return Legalized;
-  }
+  case TargetOpcode::G_BUILD_VECTOR:
+    // A wider build_vector followed by the removal of its trailing elements is
+    // an unmerge of the wide vector and a build_vector of the original type.
+    // The artifact combiner folds that back to the build_vector we started
+    // with, so this cannot make progress and would be repeated forever. Leave
+    // the build_vector to the artifact combiner, which removes it once its
+    // users are legal.
+    return UnableToLegalize;
   case TargetOpcode::G_SEXT:
   case TargetOpcode::G_ZEXT:
   case TargetOpcode::G_ANYEXT:

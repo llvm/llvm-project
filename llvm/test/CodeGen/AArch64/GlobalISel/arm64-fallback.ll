@@ -159,6 +159,18 @@ define i128 @inline_asm_multi_reg_tied_input(i128 %x) {
   ret i128 %r
 }
 
+; A <3 x i32> G_BUILD_VECTOR that the artifact combiner cannot remove must be
+; reported instead of being widened again and again.
+; FALLBACK-WITH-REPORT-ERR: remark: <unknown>:0:0: unable to legalize instruction: {{.*}} (in function: concat_v3i32)
+; FALLBACK-WITH-REPORT-ERR: warning: Instruction selection used fallback path for concat_v3i32
+; FALLBACK-WITH-REPORT-OUT-LABEL: concat_v3i32:
+define void @concat_v3i32(ptr %p, ptr %q) {
+  %a = load <3 x i32>, ptr %q
+  %c = shufflevector <3 x i32> %a, <3 x i32> poison, <6 x i32> <i32 0, i32 1, i32 2, i32 0, i32 1, i32 2>
+  store <6 x i32> %c, ptr %p
+  ret void
+}
+
 attributes #1 = { "target-features"="+sve" }
 attributes #2 = { "target-features"="+ls64" }
 
