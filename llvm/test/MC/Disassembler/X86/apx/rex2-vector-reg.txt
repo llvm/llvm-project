@@ -1,0 +1,34 @@
+# RUN: llvm-mc --disassemble %s -triple=x86_64 | FileCheck %s --check-prefix=ATT
+# RUN: llvm-mc --disassemble %s -triple=x86_64 -output-asm-variant=1 | FileCheck %s --check-prefix=INTEL
+
+## REX2.R4 and REX2.B4 are ignored when they address vector registers.
+
+## R4
+# ATT:   addps %xmm1, %xmm0
+# INTEL: addps xmm0, xmm1
+0xd5,0xc0,0x58,0xc1
+
+## B4
+# ATT:   addps %xmm1, %xmm0
+# INTEL: addps xmm0, xmm1
+0xd5,0x90,0x58,0xc1
+
+## R4 and B4, R3 and B3 still apply
+# ATT:   movups %xmm9, %xmm8
+# INTEL: movups xmm8, xmm9
+0xd5,0xd5,0x10,0xc1
+
+## B4 with integer SIMD
+# ATT:   paddd %xmm1, %xmm0
+# INTEL: paddd xmm0, xmm1
+0x66,0xd5,0x90,0xfe,0xc1
+
+## B4 still extends a GPR base register
+# ATT:   movups (%r17), %xmm0
+# INTEL: movups xmm0, xmmword ptr [r17]
+0xd5,0x90,0x10,0x01
+
+## B4 still extends a GPR operand
+# ATT:   movd %r17d, %xmm0
+# INTEL: movd xmm0, r17d
+0x66,0xd5,0x90,0x6e,0xc1
