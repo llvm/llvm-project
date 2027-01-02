@@ -80,7 +80,8 @@ enum BlockExitState { PASS_THROUGH, EXITS_CLEAN, EXITS_DIRTY };
 //                      each basic block that may need to be guarded by a
 //                      vzeroupper. We won't know whether it actually needs
 //                      to be guarded until we discover a predecessor that
-//                      is DIRTY_OUT.
+//                      is DIRTY_OUT. If the call ends a Win64 epilogue,
+//                      this is the start of that epilogue.
 struct BlockState {
   BlockExitState ExitState = PASS_THROUGH;
   bool AddedToDirtySuccessors = false;
@@ -196,6 +197,8 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
   // calls.
   BlockExitState CurState = PASS_THROUGH;
   BlockStates[MBB.getNumber()].FirstUnguardedCall = MBB.end();
+  // The start of the Win64 epilogue, once we have reached it.
+  MachineInstr *BeginEpilog = nullptr;
   bool MadeChange = false;
 
   for (MachineInstr &MI : MBB) {
@@ -211,6 +214,11 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
     // An existing VZERO* instruction resets the state.
     if (MI.getOpcode() == X86::VZEROALL || MI.getOpcode() == X86::VZEROUPPER) {
       CurState = EXITS_CLEAN;
+      continue;
+    }
+
+    if (MI.getOpcode() == X86::SEH_BeginEpilogue) {
+      BeginEpilog = &MI;
       continue;
     }
 
@@ -238,6 +246,11 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
     if (IsCall && !callHasRegMask(MI))
       continue;
 
+    // The Win64 unwinder recognizes an epilogue by its instructions, so a
+    // VZEROUPPER can't be inside one. Insert it before the epilogue, which
+    // never uses YMM/ZMM registers itself.
+    MachineInstr &InsertPt = BeginEpilog ? *BeginEpilog : MI;
+
     // The VZEROUPPER instruction resets the upper 128 bits of YMM0-YMM15
     // registers. In addition, the processor changes back to Clean state, after
     // which execution of SSE instructions or AVX instructions has no transition
@@ -249,7 +262,7 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
       // After the inserted VZEROUPPER the state becomes clean again, but
       // other YMM/ZMM may appear before other subsequent calls or even before
       // the end of the BB.
-      MadeChange |= insertVZeroUpper(MI, MBB, TII);
+      MadeChange |= insertVZeroUpper(InsertPt, MBB, TII);
       CurState = EXITS_CLEAN;
     } else if (CurState == PASS_THROUGH) {
       // If this block is currently in pass-through state and we encounter a
@@ -257,7 +270,7 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
       // block has successors that exit dirty. Record the location of the call,
       // and set the state to EXITS_CLEAN, but do not insert the vzeroupper yet.
       // It will be inserted later if necessary.
-      BlockStates[MBB.getNumber()].FirstUnguardedCall = MI;
+      BlockStates[MBB.getNumber()].FirstUnguardedCall = InsertPt;
       CurState = EXITS_CLEAN;
     }
   }
