@@ -1,9 +1,14 @@
-//===-- Implementation of setjmp for AArch64 ------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation of setjmp for AArch64.
+///
 //===----------------------------------------------------------------------===//
 
 #include "src/__support/common.h"
@@ -80,14 +85,13 @@ namespace LIBC_NAMESPACE_DECL {
         mov x0, #0
       )"
 
-#if (__ARM_FEATURE_PAC_DEFAULT & 7) == 5
-      // Authenticate the return address using the PAC A key, since the
-      // compilation options ask for PAC protection even on leaf functions.
+#if __ARM_FEATURE_PAC_DEFAULT & 1
+      // Authenticate the return address using the PAC A key.
       R"(
         autiasp
       )"
-#elif (__ARM_FEATURE_PAC_DEFAULT & 7) == 6
-      // Same, but using the PAC B key.
+#elif __ARM_FEATURE_PAC_DEFAULT & 2
+      // Authenticate the return address using the PAC B key.
       R"(
         autibsp
       )"
