@@ -2054,12 +2054,11 @@ struct TestTryLock {
     bool failed = !mu.TryLock(); // expected-note {{mutex acquired here}}
     if (failed)
       cond = true;
-    // Lock state genuinely differs at this join: nothing re-branches on
-    // 'failed' here, so the warning must be retained.
-    a = 3;          // expected-warning {{mutex 'mu' is not held on every path through here}} \
-                    // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+    // 'mu' remains guarded by '!failed': accesses without checking 'failed'
+    // still warn, and the conditionally held lock leaks at function exit.
+    a = 3;          // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
     mu.Unlock();    // expected-warning {{releasing mutex 'mu' that was not held}}
-  }
+  } // expected-warning {{mutex 'mu' is still held at the end of function}}
 
   void foo3_rebranch_after_reassign() {
     bool failed = !mu.TryLock(); // expected-note {{mutex acquired here}}
@@ -2076,12 +2075,136 @@ struct TestTryLock {
     bool failed = !mu.TryLock();
     if (failed)
       mu2.Lock();   // expected-note {{mutex acquired here}}
-    // The re-branch on 'failed' only suppresses the warning for 'mu', the
-    // capability the try-lock acquires; 'mu2' must still warn at the join.
-    if (failed)     // expected-warning {{mutex 'mu2' is not held on every path through here}}
+    // 'mu2' is tracked as guarded by 'failed', so it leaks on the early
+    // return when 'failed' is true.
+    if (failed)
       return;
     a = 3;
     mu.Unlock();
+  } // expected-warning {{mutex 'mu2' is still held at the end of function}}
+
+  void foo3_scoped_lock_on_guarded_mutex(bool guard) {
+    if (guard)
+      mu.Lock(); // expected-note 2{{mutex acquired here}}
+    MutexLock lock(&mu); // expected-warning {{acquiring mutex 'mu' that is already held}}
+    a = 3; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+  } // expected-warning {{mutex 'mu' is still held at the end of function}}
+
+  struct RefMutator {
+    void operator()(bool &r) { r = false; }
+    void mutate(bool &r) { r = false; }
+  };
+
+  struct RefHolder {
+    bool &r;
+  };
+
+  void foo3_guarded_escape_operator_call(bool guard) {
+    RefMutator f;
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    f(guard); // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+  }
+
+  void foo3_guarded_escape_indirect_calls(bool guard, void (*fp)(bool &),
+                                          RefMutator &t,
+                                          void (RefMutator::*pmf)(bool &)) {
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    fp(guard); // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    (t.*pmf)(guard); // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+  }
+
+  void foo3_guarded_escape_aggregate_and_rvalue_ref(bool guard) {
+    RefHolder h{guard};
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    h.r = false; // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+
+    bool &&rr = static_cast<bool &&>(guard);
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    rr = false; // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+  }
+
+#if __cplusplus >= 201402L
+  void foo3_guarded_escape_lambda_init_capture(bool guard) {
+    auto f = [&r = guard] { r = false; };
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    f(); // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+  }
+#endif
+
+  struct RefOuter {
+    RefHolder h;
+  };
+
+  struct RefDerived : RefHolder {};
+
+  void foo3_guarded_escape_brace_elision(bool guard) {
+    RefOuter o{guard};
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    o.h.r = false; // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+
+    RefHolder arr[1]{guard};
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    arr[0].r = false; // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+
+#if __cplusplus >= 201703L
+    RefDerived d{guard};
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    d.r = false; // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+#endif
+  }
+
+#if __cplusplus >= 202002L
+  void foo3_guarded_escape_paren_list_init(bool guard) {
+    RefHolder h(guard);
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    h.r = false; // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
+  }
+#endif
+
+  struct RefWithUnnamedBitfield {
+    int : 4;
+    bool &r;
+  };
+
+  void foo3_guarded_escape_unnamed_bitfield(bool guard) {
+    RefWithUnnamedBitfield s{guard};
+    if (guard)
+      mu.Lock(); // expected-note {{mutex acquired here}}
+    s.r = false; // expected-warning {{mutex 'mu' is not held on every path through here}}
+    if (guard)
+      mu.Unlock(); // expected-warning {{releasing mutex 'mu' that was not held}}
   }
 
   void foo4() {
