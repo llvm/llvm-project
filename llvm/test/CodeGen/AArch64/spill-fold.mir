@@ -8,6 +8,10 @@
   define i64 @test_subreg_spill_fold3() { ret i64 0 }
   define <4 x float> @test_subreg_spill_fold4() { ret <4 x float> undef }
   define i64 @test_subreg_fill_fold() { ret i64 0 }
+  define void @dead_subreg_fill_fold() { ret void }
+  define void @dead_xseqpair_fold() { ret void }
+  define void @dead_subreg_source() { ret void }
+  define void @dead_subreg_dest() { ret void }
   define double @test_subreg_fill_fold2() { ret double 0.0 }
   define <4 x float> @test_subreg_fill_fold3() { ret <4 x float> undef }
   define i64 @test_subreg_fill_fold4() { ret i64 0 }
@@ -74,6 +78,61 @@ body:             |
     undef %1.sub_32:gpr64 = COPY %0
     $x0 = COPY %1
     RET_ReallyLR implicit $x0
+...
+---
+# CHECK-LABEL: name: dead_subreg_fill_fold
+name: dead_subreg_fill_fold
+body: |
+  bb.0:
+    liveins: $w0
+    %0:gpr32 = COPY $w0
+    BL &foo, csr_aarch64_noregs, implicit-def dead $lr, implicit $sp, implicit-def $sp
+    ; CHECK: dead undef %1.sub_32:gpr64 = LDRWui %stack.0, 0
+    dead undef %1.sub_32:gpr64 = COPY %0
+    RET_ReallyLR
+...
+---
+# CHECK-LABEL: name: dead_xseqpair_fold
+# Both halves of the folded reload must inherit the dead flag.
+name: dead_xseqpair_fold
+body: |
+  bb.0:
+    liveins: $x0_x1
+    ; CHECK:      dead undef %[[DST:[0-9]+]].sube64:xseqpairsclass,
+    ; CHECK-SAME: dead undef %[[DST]].subo64:xseqpairsclass = LDPXi %stack.
+    %0:xseqpairsclass = COPY $x0_x1
+    BL &foo, csr_aarch64_noregs, implicit-def dead $lr, implicit $sp, implicit-def $sp
+    dead %1:xseqpairsclass = COPY %0
+    RET_ReallyLR
+...
+---
+# CHECK-LABEL: name: dead_subreg_source
+# The COPY still reads the even register of the reloaded pair.
+name: dead_subreg_source
+body: |
+  bb.0:
+    liveins: $x0_x1
+    ; CHECK:      {{^ *}}undef %[[SRC:[0-9]+]].sube64:xseqpairsclass,
+    ; CHECK-SAME: undef %[[SRC]].subo64:xseqpairsclass = LDPXi %stack.
+    ; CHECK-NEXT: dead %{{[0-9]+}}:gpr64 = COPY %[[SRC]].sube64
+    %0:xseqpairsclass = COPY $x0_x1
+    BL &foo, csr_aarch64_noregs, implicit-def dead $lr, implicit $sp, implicit-def $sp
+    dead %1:gpr64 = COPY %0.sube64
+    RET_ReallyLR
+...
+---
+# CHECK-LABEL: name: dead_subreg_dest
+# The reload feeds the COPY, so only the COPY's destination is dead.
+name: dead_subreg_dest
+body: |
+  bb.0:
+    liveins: $x0
+    ; CHECK:      {{^ *}}%[[SRC:[0-9]+]]:gpr64 = LDRXui %stack.
+    ; CHECK-NEXT: dead undef %{{[0-9]+}}.sube64:xseqpairsclass = COPY %[[SRC]]
+    %0:gpr64 = COPY $x0
+    BL &foo, csr_aarch64_noregs, implicit-def dead $lr, implicit $sp, implicit-def $sp
+    dead undef %1.sube64:xseqpairsclass = COPY %0
+    RET_ReallyLR
 ...
 ---
 # CHECK-LABEL: name: test_subreg_fill_fold2

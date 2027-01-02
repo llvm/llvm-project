@@ -1298,22 +1298,25 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
     return false;
   }
 
-  // Remove LIS for any dead defs in the original MI not in FoldMI.
-  for (MIBundleOperands MO(*MI); MO.isValid(); ++MO) {
-    if (!MO->isReg())
-      continue;
-    Register Reg = MO->getReg();
-    if (!Reg || Reg.isVirtual() || MRI.isReserved(Reg)) {
-      continue;
+  for (const MachineOperand &MO : MI->all_defs()) {
+    Register Reg = MO.getReg();
+
+    // A dead full-register def may fold into several subregister defs.
+    // For a dead subregister def, other lanes may still be live.
+    if (Reg.isVirtual() && MO.isDead()) {
+      unsigned SubReg = MO.getSubReg();
+      for (MachineOperand &Def : FoldMI->all_defs())
+        if (Def.getReg() == Reg && (!SubReg || Def.getSubReg() == SubReg))
+          Def.setIsDead();
     }
-    // Skip non-Defs, including undef uses and internal reads.
-    if (MO->isUse())
+
+    if (!Reg.isPhysical() || MRI.isReserved(Reg))
       continue;
     PhysRegInfo RI = AnalyzePhysRegInBundle(*FoldMI, Reg, &TRI);
     if (RI.FullyDefined)
       continue;
     // FoldMI does not define this physreg. Remove the LI segment.
-    assert(MO->isDead() && "Cannot fold physreg def");
+    assert(MO.isDead() && "Cannot fold physreg def");
     SlotIndex Idx = LIS.getInstructionIndex(*MI).getRegSlot();
     LIS.removePhysRegDefAt(Reg.asMCReg(), Idx);
   }

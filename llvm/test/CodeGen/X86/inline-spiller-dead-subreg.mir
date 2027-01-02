@@ -1,0 +1,18 @@
+# RUN: llc -mtriple=x86_64 -run-pass=greedy -verify-machineinstrs %s -o - | FileCheck %s
+
+# Folding the input must preserve the dead low byte and the live high byte.
+---
+# CHECK-LABEL: name: dead_low_byte
+name: dead_low_byte
+body: |
+  bb.0:
+    liveins: $rax
+    ; CHECK:      INLINEASM {{.*}}def dead undef %[[REG:[0-9]+]].sub_8bit,
+    ; CHECK-SAME: def undef %[[REG]].sub_8bit_hi, mem:m {{.*}}%stack.
+    ; CHECK-NEXT: $al = COPY %[[REG]].sub_8bit_hi
+    %0:gr64 = COPY $rax
+    NOOP csr_noregs
+    INLINEASM &"", sideeffect attdialect, regdef:GR8_ABCD_L, def dead undef %1.sub_8bit:gr16_abcd, regdef:GR8_ABCD_H, def undef %1.sub_8bit_hi:gr16_abcd, reguse:GR64 foldable, %0
+    $al = COPY %1.sub_8bit_hi
+    RET 0, $al
+...
