@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "X86InstrInfo.h"
+#include "MCTargetDesc/X86EncodingOptimization.h"
 #include "X86.h"
 #include "X86InstrBuilder.h"
 #include "X86InstrFoldTables.h"
@@ -3237,7 +3238,18 @@ unsigned X86::getNFVariantIfClobberRemovable(const MachineInstr &MI,
   if (!ST.getCLOpts().enable_apx_for_relocation &&
       isAddMemInstrWithRelocation(MI))
     return 0;
-  return X86::getNFVariant(MI.getOpcode());
+  unsigned NFOpc = X86::getNFVariant(MI.getOpcode());
+  if (!NFOpc)
+    return 0;
+  // The NF form is EVEX, which may push a mem+imm32 form, e.g. a legacy
+  // ADD64mi32, past 15 bytes. X86ExpandPseudo can't split the NF forms.
+  int MemOpNo = X86::getFirstAddrOperandIdx(MI);
+  if (MemOpNo >= 0 &&
+      X86::isLongEVEXMemImmInstr(
+          ST.getInstrInfo()->get(NFOpc), MI, MemOpNo + X86::AddrNumOperands,
+          ArrayRef(MI.operands_begin() + MemOpNo, X86::AddrNumOperands)))
+    return 0;
+  return NFOpc;
 }
 
 unsigned X86::getNonNDVariant(unsigned Opc) {
@@ -3633,6 +3645,68 @@ int X86::getFirstAddrOperandIdx(const MachineInstr &MI) {
   }
 
   return -1;
+}
+
+/// \returns true if \p MO is a 32-bit GPR, which in 64-bit mode makes the
+/// address it is part of need an address-size prefix.
+static bool is32BitAddrReg(const MachineOperand &MO,
+                           const MachineRegisterInfo &MRI) {
+  Register Reg = MO.getReg();
+  if (!Reg)
+    return false;
+  if (unsigned SubReg = MO.getSubReg())
+    return MRI.getTargetRegisterInfo()->getSubRegIdxSize(SubReg) == 32;
+  if (Reg.isVirtual()) {
+    // Use the size so that LOW32_ADDR_ACCESS (GR32 plus RIP) also counts.
+    const TargetRegisterClass *RC = MRI.getRegClassOrNull(Reg);
+    return RC && MRI.getTargetRegisterInfo()->getRegSizeInBits(*RC) == 32;
+  }
+  return getX86MCRegisterClass(X86::GR32RegClassID).contains(Reg);
+}
+
+bool X86::isLongEVEXMemImmInstr(const MCInstrDesc &Desc, const MachineInstr &MI,
+                                unsigned ImmIdx, ArrayRef<MachineOperand> MOs) {
+  assert((MOs.size() == 1 || MOs.size() == X86::AddrNumOperands) &&
+         "Not a memory operand");
+  const uint64_t TSFlags = Desc.TSFlags;
+  if ((TSFlags & X86II::EncodingMask) != X86II::EVEX ||
+      !X86II::hasImm(TSFlags) || X86II::getSizeOfImm(TSFlags) != 4)
+    return false;
+  const MachineOperand &ImmOp = MI.getOperand(ImmIdx);
+  const MachineFunction &MF = *MI.getMF();
+  unsigned Opcode = Desc.getOpcode();
+  // An immediate that fits in a byte is emitted in the short form, if there is
+  // one; e.g. CTEST has none. An expression is conservatively taken to need
+  // four bytes.
+  if (ImmOp.isImm() && isInt<8>(ImmOp.getImm()) &&
+      X86::getOpcodeForShortImmediateForm(Opcode) != Opcode)
+    return false;
+  // A stack slot is addressed off the stack pointer: a SIB byte, and on x32 an
+  // address-size prefix as well. Its offset is unknown until frame lowering.
+  if (MOs.size() == 1 || !MOs[X86::AddrBaseReg].isReg()) {
+    assert((MOs.size() == 1 ? MOs[0] : MOs[X86::AddrBaseReg]).isFI() &&
+           "Unexpected base operand");
+    bool HasSeg = MOs.size() != 1 && MOs[X86::AddrSegmentReg].getReg();
+    return HasSeg || MF.getSubtarget<X86Subtarget>().isTarget64BitILP32();
+  }
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const MachineOperand &BaseOp = MOs[X86::AddrBaseReg];
+  const MachineOperand &IndexOp = MOs[X86::AddrIndexReg];
+  Register Base = BaseOp.getReg();
+  Register Index = IndexOp.getReg();
+  const MachineOperand &DispOp = MOs[X86::AddrDisp];
+  // A displacement that fits in a byte leaves three bytes to spare. An
+  // expression is conservatively taken to need four.
+  if (Base && DispOp.isImm() && isInt<8>(DispOp.getImm()))
+    return false;
+  unsigned Count = !!MOs[X86::AddrSegmentReg].getReg();
+  // A virtual base may still be assigned R12, R20 or R28, which need a SIB
+  // byte.
+  if (Base.isVirtual() || X86II::needSIB(Base, Index, /*In64BitMode=*/true))
+    ++Count;
+  if (is32BitAddrReg(BaseOp, MRI) || is32BitAddrReg(IndexOp, MRI))
+    ++Count;
+  return Count >= 2;
 }
 
 const Constant *X86::getConstantFromPool(const MachineInstr &MI,
@@ -7840,6 +7914,11 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
   MachineInstr *NewMI = nullptr;
   if (I) {
     unsigned Opcode = I->DstOp;
+    // Don't fold if the result may exceed 15 bytes; only the NDD binops can be
+    // split later. The immediate follows the folded or tied operands.
+    if (X86::isLongEVEXMemImmInstr(get(Opcode), MI, IsTwoAddr ? 2 : OpNum + 1,
+                                   MOs))
+      return nullptr;
     if (Alignment <
         Align::fromLog2((I->Flags & TB_ALIGN_MASK) >> TB_ALIGN_SHIFT))
       return nullptr;

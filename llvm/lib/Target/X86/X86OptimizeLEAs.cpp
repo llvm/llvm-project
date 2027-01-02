@@ -447,10 +447,23 @@ bool X86OptimizeLEAsImpl::isReplaceable(const MachineInstr &First,
           isIdenticalOp(MI.getOperand(i), MO))
         return false;
 
+    // A symbolic displacement takes 4 bytes whatever its offset is.
+    const MachineOperand &DispOp = MI.getOperand(MemOpNo + X86::AddrDisp);
+    if (!DispOp.isImm())
+      continue;
+
     // Check that the new address displacement will fit 4 bytes.
-    if (MI.getOperand(MemOpNo + X86::AddrDisp).isImm() &&
-        !isInt<32>(MI.getOperand(MemOpNo + X86::AddrDisp).getImm() +
-                   AddrDispShift))
+    int64_t NewDisp = DispOp.getImm() + AddrDispShift;
+    if (!isInt<32>(NewDisp))
+      return false;
+
+    // Check that a longer displacement will not push the use instruction past
+    // the 15-byte limit.
+    SmallVector<MachineOperand, X86::AddrNumOperands> MOs(
+        ArrayRef(MI.operands_begin() + MemOpNo, X86::AddrNumOperands));
+    MOs[X86::AddrDisp].setImm(NewDisp);
+    if (X86::isLongEVEXMemImmInstr(MI.getDesc(), MI,
+                                   MemOpNo + X86::AddrNumOperands, MOs))
       return false;
   }
 
