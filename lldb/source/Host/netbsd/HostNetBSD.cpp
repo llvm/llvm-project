@@ -19,20 +19,16 @@
 #include <sys/exec.h>
 #include <sys/ptrace.h>
 
-#include "lldb/Host/FileSystem.h"
 #include "lldb/Host/Host.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Utility/DataBufferHeap.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/Endian.h"
-#include "lldb/Utility/LLDBLog.h"
-#include "lldb/Utility/Log.h"
 #include "lldb/Utility/NameMatches.h"
 #include "lldb/Utility/ProcessInfo.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/Utility/StreamString.h"
 
-#include "llvm/Object/ELF.h"
 #include "llvm/TargetParser/Host.h"
 
 using namespace lldb;
@@ -95,36 +91,12 @@ static bool GetNetBSDProcessArgs(const ProcessInstanceInfoMatch *match_info_ptr,
   return true;
 }
 
-static bool GetNetBSDProcessCPUType(ProcessInstanceInfo &process_info) {
-  Log *log = GetLog(LLDBLog::Host);
-
-  if (process_info.ProcessIDIsValid()) {
-    auto buffer_sp = FileSystem::Instance().CreateDataBuffer(
-        process_info.GetExecutableFile(), 0x20, 0);
-    if (buffer_sp) {
-      uint8_t exe_class =
-          llvm::object::getElfArchType(
-              {reinterpret_cast<const char *>(buffer_sp->GetBytes()),
-               size_t(buffer_sp->GetByteSize())})
-              .first;
-
-      switch (exe_class) {
-      case llvm::ELF::ELFCLASS32:
-        process_info.GetArchitecture() =
-            HostInfo::GetArchitecture(HostInfo::eArchKind32);
-        return true;
-      case llvm::ELF::ELFCLASS64:
-        process_info.GetArchitecture() =
-            HostInfo::GetArchitecture(HostInfo::eArchKind64);
-        return true;
-      default:
-        LLDB_LOG(log, "Unknown elf class ({0}) in file {1}", exe_class,
-                 process_info.GetExecutableFile());
-      }
-    }
-  }
-  process_info.GetArchitecture().Clear();
-  return false;
+static void GetNetBSDProcessCPUType(const struct ::kinfo_proc2 &proc_kinfo,
+                                    ProcessInstanceInfo &process_info) {
+  // P_32 is set for a 32-bit process on a 64-bit kernel.
+  process_info.GetArchitecture() = HostInfo::GetArchitecture(
+      (proc_kinfo.p_flag & P_32) ? HostInfo::eArchKind32
+                                 : HostInfo::eArchKindDefault);
 }
 
 static bool GetNetBSDProcessUserAndGroup(ProcessInstanceInfo &process_info) {
@@ -160,6 +132,7 @@ static bool GetNetBSDProcessUserAndGroup(ProcessInstanceInfo &process_info) {
   process_info.SetGroupID(proc_kinfo->p_rgid);
   process_info.SetEffectiveUserID(proc_kinfo->p_uid);
   process_info.SetEffectiveGroupID(proc_kinfo->p_gid);
+  GetNetBSDProcessCPUType(*proc_kinfo, process_info);
 
   ::kvm_close(kdp); /* XXX: we don't check for error here */
 
@@ -173,6 +146,7 @@ error:
   process_info.SetGroupID(UINT32_MAX);
   process_info.SetEffectiveUserID(UINT32_MAX);
   process_info.SetEffectiveGroupID(UINT32_MAX);
+  process_info.GetArchitecture().Clear();
   return false;
 }
 
@@ -244,7 +218,7 @@ uint32_t Host::FindProcessesImpl(const ProcessInstanceInfoMatch &match_info,
     // Make sure our info matches before we go fetch the name and cpu type
     if (match_info_noname.Matches(process_info) &&
         GetNetBSDProcessArgs(&match_info, process_info)) {
-      GetNetBSDProcessCPUType(process_info);
+      GetNetBSDProcessCPUType(proc_kinfo[i], process_info);
       if (match_info.Matches(process_info))
         process_infos.push_back(process_info);
     }
@@ -258,11 +232,9 @@ uint32_t Host::FindProcessesImpl(const ProcessInstanceInfoMatch &match_info,
 bool Host::GetProcessInfo(lldb::pid_t pid, ProcessInstanceInfo &process_info) {
   process_info.SetProcessID(pid);
 
-  if (GetNetBSDProcessArgs(NULL, process_info)) {
-    GetNetBSDProcessCPUType(process_info);
-    GetNetBSDProcessUserAndGroup(process_info);
+  if (GetNetBSDProcessArgs(NULL, process_info) &&
+      GetNetBSDProcessUserAndGroup(process_info))
     return true;
-  }
 
   process_info.Clear();
   return false;
