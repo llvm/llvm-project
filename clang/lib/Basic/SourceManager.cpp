@@ -58,8 +58,9 @@ static SrcMgr::ContentCache *cloneContentCache(llvm::BumpPtrAllocator &Alloc,
   Clone->BufferOverridden = Other.BufferOverridden;
   Clone->IsFileVolatile = Other.IsFileVolatile;
   Clone->IsTransient = Other.IsTransient;
-  Clone->IsBufferInvalid = Other.IsBufferInvalid;
   Clone->setUnownedBuffer(Other.getBufferIfLoaded());
+  Clone->IsBufferInvalid = Other.IsBufferInvalid;
+  Clone->NeedsBOMCheck = Other.NeedsBOMCheck;
   return Clone;
 }
 
@@ -122,13 +123,30 @@ const char *ContentCache::getInvalidBOM(StringRef BufStr) {
 
 std::optional<llvm::MemoryBufferRef>
 ContentCache::getBufferOrNone(DiagnosticsEngine &Diag, FileManager &FM,
-                              SourceLocation Loc) const {
+                              SourceLocation Loc, bool CheckBOM) const {
   // Lazily create the Buffer for ContentCaches that wrap files.  If we already
   // computed it, just return what we have.
-  if (IsBufferInvalid)
+  if (IsBufferInvalid) {
+    // A buffer kept alongside IsBufferInvalid failed only BOM validation, so
+    // binary consumers (such as #embed) may still read it.
+    if (!CheckBOM && Buffer)
+      return Buffer->getMemBufferRef();
     return std::nullopt;
-  if (Buffer)
+  }
+
+  if (Buffer) {
+    if (CheckBOM && NeedsBOMCheck) {
+      NeedsBOMCheck = false;
+      if (const char *InvalidBOM = getInvalidBOM(Buffer->getBuffer())) {
+        Diag.Report(Loc, diag::err_unsupported_bom)
+            << InvalidBOM << ContentsEntry->getName();
+        IsBufferInvalid = true;
+        return std::nullopt;
+      }
+    }
     return Buffer->getMemBufferRef();
+  }
+
   if (!ContentsEntry)
     return std::nullopt;
 
@@ -163,7 +181,7 @@ ContentCache::getBufferOrNone(DiagnosticsEngine &Diag, FileManager &FM,
   // MemoryBuffer::getBufferSize() instead.
   if (Buffer->getBufferSize() >= std::numeric_limits<unsigned>::max()) {
     Diag.Report(Loc, diag::err_file_too_large) << ContentsEntry->getName();
-
+    Buffer.reset();
     return std::nullopt;
   }
 
@@ -176,20 +194,21 @@ ContentCache::getBufferOrNone(DiagnosticsEngine &Diag, FileManager &FM,
   if (!ContentsEntry->isNamedPipe() &&
       Buffer->getBufferSize() < (size_t)ContentsEntry->getSize()) {
     Diag.Report(Loc, diag::err_file_modified) << ContentsEntry->getName();
-
+    Buffer.reset();
     return std::nullopt;
   }
 
   // If the buffer is valid, check to see if it has a UTF Byte Order Mark
   // (BOM).  We only support UTF-8 with and without a BOM right now.  See
   // http://en.wikipedia.org/wiki/Byte_order_mark for more information.
-  StringRef BufStr = Buffer->getBuffer();
-  const char *InvalidBOM = getInvalidBOM(BufStr);
-
-  if (InvalidBOM) {
-    Diag.Report(Loc, diag::err_unsupported_bom)
-      << InvalidBOM << ContentsEntry->getName();
-    return std::nullopt;
+  if (CheckBOM) {
+    if (const char *InvalidBOM = getInvalidBOM(Buffer->getBuffer())) {
+      Diag.Report(Loc, diag::err_unsupported_bom)
+          << InvalidBOM << ContentsEntry->getName();
+      return std::nullopt;
+    }
+  } else {
+    NeedsBOMCheck = true;
   }
 
   // Buffer has been validated.
@@ -737,9 +756,9 @@ SourceManager::createExpansionLocImpl(const ExpansionInfo &Info,
 }
 
 std::optional<llvm::MemoryBufferRef>
-SourceManager::getMemoryBufferForFileOrNone(FileEntryRef File) {
+SourceManager::getMemoryBufferForFileOrNone(FileEntryRef File, bool CheckBOM) {
   SrcMgr::ContentCache &IR = getOrCreateContentCache(File);
-  return IR.getBufferOrNone(Diag, getFileManager(), SourceLocation());
+  return IR.getBufferOrNone(Diag, getFileManager(), SourceLocation(), CheckBOM);
 }
 
 void SourceManager::overrideFileContents(

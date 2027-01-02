@@ -1161,6 +1161,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (#GH97741), (#GH132535)
 - Fixed incorrect diagnostic line numbers for `#line 0` at the end of a file
   and for very large `#line` values. (#GH211535)
+- Fixed `#embed` rejecting binary files starting with an unsupported byte
+  order mark (BOM). (#GH201471)
 - Fixed a bug in `#pragma include_alias` where filenames containing escaped
   newlines or trigraphs could be corrupted. (#GH196478)
 - Fixed a bug where `-E -dM` stopped dumping macro definitions early in

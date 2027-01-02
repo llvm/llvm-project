@@ -394,6 +394,32 @@ TEST_F(SourceManagerTest, getInvalidBOM) {
             "UTF-32 (LE)");
 }
 
+TEST_F(SourceManagerTest, getMemoryBufferForFileOrNoneCheckBOM) {
+  auto UTF32BE = llvm::StringLiteral::withInnerNUL("\x00\x00\xFE\xFF\x01\x02");
+  auto Add = [&](StringRef Name) {
+    EXPECT_TRUE(FS->addFile(Name, /*ModificationTime=*/0,
+                            llvm::MemoryBuffer::getMemBuffer(UTF32BE)));
+    return FileMgr.getOptionalFileRef(Name);
+  };
+
+  auto EmbedFirst = Add("/embed_first.bin");
+  ASSERT_TRUE(EmbedFirst);
+  auto B1 = SourceMgr.getMemoryBufferForFileOrNone(*EmbedFirst, false);
+  ASSERT_TRUE(B1);
+  EXPECT_EQ(B1->getBuffer(), UTF32BE);
+  EXPECT_FALSE(SourceMgr.getMemoryBufferForFileOrNone(*EmbedFirst, true));
+  EXPECT_FALSE(SourceMgr.getMemoryBufferForFileOrNone(*EmbedFirst, true));
+  EXPECT_EQ(Diags.getNumErrors(), 1U);
+
+  auto SourceFirst = Add("/source_first.bin");
+  ASSERT_TRUE(SourceFirst);
+  EXPECT_FALSE(SourceMgr.getMemoryBufferForFileOrNone(*SourceFirst, true));
+  auto B2 = SourceMgr.getMemoryBufferForFileOrNone(*SourceFirst, false);
+  ASSERT_TRUE(B2);
+  EXPECT_EQ(B2->getBuffer(), UTF32BE);
+  EXPECT_EQ(Diags.getNumErrors(), 2U);
+}
+
 TEST_F(SourceManagerTest, sourceRangeWorksWithDenseSet) {
   llvm::DenseSet<SourceRange> Set;
   SourceRange TestRange = {SourceLocation::getFromRawEncoding(10),
