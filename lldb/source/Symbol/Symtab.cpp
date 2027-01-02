@@ -22,6 +22,8 @@
 #include "lldb/Target/Language.h"
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/Endian.h"
+#include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Log.h"
 #include "lldb/Utility/RegularExpression.h"
 #include "lldb/Utility/Stream.h"
 #include "lldb/Utility/Timer.h"
@@ -1037,7 +1039,6 @@ void Symtab::Finalize() {
   InitAddressIndexes();
   // Shrink to fit the symbols so we don't waste memory
   m_symbols.shrink_to_fit();
-  SaveToCache();
 }
 
 Symbol *Symtab::FindSymbolAtFileAddress(addr_t file_addr) {
@@ -1225,6 +1226,18 @@ constexpr uint32_t kSymtabFlagHasSourceFiles = 1u << 1;
 constexpr uint32_t kSymtabFlagHasFunctionStarts = 1u << 2;
 constexpr uint32_t kSymtabFlagEntryPointHasNonSyntheticSymbol = 1u << 3;
 
+/// Return the cache for \a objfile's symbol table, or null if the settings say
+/// not to cache it or it is a memory module read from a corefile.
+static DataFileCache *GetSymtabCacheForObjectFile(ObjectFile *objfile) {
+  Module::LLDBIndexType type = Module::LLDBIndexType::eLLDBIndexTypeSymtab;
+  if (objfile->IsInMemory()) {
+    if (objfile->GetDisableMemorySymtabCaching())
+      return nullptr;
+    type = Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleSymtab;
+  }
+  return Module::GetIndexCache(type);
+}
+
 // Return the object file's path for logging, or its module's if it has none.
 static FileSpec GetFileSpecForLog(ObjectFile *objfile) {
   if (const FileSpec &file_spec = objfile->GetFileSpec())
@@ -1234,19 +1247,29 @@ static FileSpec GetFileSpecForLog(ObjectFile *objfile) {
   return FileSpec();
 }
 
-void Symtab::SaveToCache() {
-  Module::LLDBIndexType type = Module::LLDBIndexType::eLLDBIndexTypeSymtab;
-  if (m_objfile->IsInMemory()) {
-    if (m_objfile->GetDisableMemorySymtabCaching())
-      return;
-    else
-      type = Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleSymtab;
-  }
+/// Return true for a memory module whose Process has been destroyed.
+///
+/// Process::IsAlive() can't be used here: it locks the process's state while
+/// the caller usually holds the module's mutex, and it runs Python for a
+/// ScriptedProcess.  A Process that still exists but can't be read, because it
+/// exited or we detached, makes the object file's reads fail, and the object
+/// file marks the symbol table incomplete.
+static bool IsMemoryModuleWithoutProcess(ObjectFile *objfile) {
+  return objfile->IsInMemory() && !objfile->HasProcess();
+}
 
-  DataFileCache *cache = Module::GetIndexCache(type);
+void Symtab::SaveToCache() {
+  DataFileCache *cache = GetSymtabCacheForObjectFile(m_objfile);
   if (!cache)
     return; // Caching is not enabled.
 
+  if (IsMemoryModuleWithoutProcess(m_objfile)) {
+    LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
+             "Symtab: not saving the symbol table of the memory module {0} "
+             "to the index cache, its process is gone",
+             GetFileSpecForLog(m_objfile));
+    return;
+  }
   if (m_incomplete) {
     LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
              "Symtab: not saving the symbol table of {0} to the index cache, "
@@ -1257,8 +1280,21 @@ void Symtab::SaveToCache() {
 
   // Init the name indexes so we can cache them as well.
   InitNameIndexes();
-  const auto byte_order = endian::InlHostByteOrder();
-  DataEncoder file(byte_order, /*addr_size=*/8);
+  // Don't cache a symbol table without names, which includes one with only
+  // unnamed synthetic symbols.  An object file plug-in may have failed to read
+  // a memory module's symbols without marking the table incomplete, and later
+  // sessions would reuse it empty.
+  if (llvm::all_of(m_name_to_symbol_indices,
+                   [](const auto &pair) { return pair.second.IsEmpty(); })) {
+    LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
+             "Symtab: not saving the symbol table of {0} to the index cache, "
+             "it has no names",
+             GetFileSpecForLog(m_objfile));
+    return;
+  }
+  // The cache file is in the host's byte order, as LoadFromCache() and
+  // CheckSymtabCacheFileMatches() decode it.
+  DataEncoder file(endian::InlHostByteOrder(), /*addr_size=*/8);
   // Encode will return false if the symbol table's object file doesn't have
   // anything to make a signature from.
   if (Encode(file))
@@ -1281,12 +1317,18 @@ static void EncodeCStrMap(DataEncoder &encoder, ConstStringTable &strtab,
 }
 
 bool DecodeCStrMap(const DataExtractor &data, lldb::offset_t *offset_ptr,
-                   const StringTableReader &strtab,
+                   const StringTableReader &strtab, uint32_t num_symbols,
                    UniqueCStringMap<uint32_t> &cstr_map) {
+  // GetData() returns null if the file ends early.
+  if (!data.ValidOffsetForDataOfSize(*offset_ptr, 4 + 4))
+    return false;
   llvm::StringRef identifier((const char *)data.GetData(offset_ptr, 4), 4);
   if (identifier != kIdentifierCStrMap)
     return false;
   const uint32_t count = data.GetU32(offset_ptr);
+  // A corrupt count must not cause a huge allocation: an entry is 4 + 4 bytes.
+  if (count > data.BytesLeft(*offset_ptr) / (4 + 4))
+    return false;
   cstr_map.Reserve(count);
   for (uint32_t i=0; i<count; ++i)
   {
@@ -1294,6 +1336,10 @@ bool DecodeCStrMap(const DataExtractor &data, lldb::offset_t *offset_ptr,
     uint32_t value = data.GetU32(offset_ptr);
     // No empty strings in the name indexes in Symtab
     if (str.empty())
+      return false;
+    // Lookups and the Bloom filter build use this to index the symbols without
+    // checking it.
+    if (value >= num_symbols)
       return false;
     cstr_map.Append(ConstString(str), value);
   }
@@ -1408,6 +1454,9 @@ DecodeSymtabCacheHeader(ObjectFile *objfile, const DataExtractor &data,
   if (!strtab.Decode(data, offset_ptr))
     return false;
 
+  // A file that ends early would read as a null identifier and zeros.
+  if (!data.ValidOffsetForDataOfSize(*offset_ptr, 4 + 4 + 4 + 4))
+    return false;
   llvm::StringRef identifier((const char *)data.GetData(offset_ptr, 4), 4);
   if (identifier != kIdentifierSymbolTable)
     return false;
@@ -1445,6 +1494,10 @@ bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
           entry_point_has_non_synthetic_symbol;
       return true;
     }
+    // A corrupt count must not cause a huge allocation: Symbol::Encode()
+    // writes at least 8 + 1 bytes per symbol.
+    if (num_symbols > data.BytesLeft(*offset_ptr) / (8 + 1))
+      return false;
     m_symbols.resize(num_symbols);
     SectionList *sections = m_objfile->GetModule()->GetSectionList();
     for (uint32_t i=0; i<num_symbols; ++i) {
@@ -1459,13 +1512,19 @@ bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
 
   { // Scope for "elapsed" object below so it can measure the time to index.
     ElapsedTime elapsed(m_objfile->GetModule()->GetSymtabIndexTime());
+    // A file that ends here would read as having no name indexes.
+    if (!data.ValidOffsetForDataOfSize(*offset_ptr, 1)) {
+      m_symbols.clear();
+      return false;
+    }
     const uint8_t num_cstr_maps = data.GetU8(offset_ptr);
     for (uint8_t i=0; i<num_cstr_maps; ++i) {
       uint8_t type = data.GetU8(offset_ptr);
       auto cstr_map =
           m_name_to_symbol_indices.find((lldb::FunctionNameType)type);
       if (cstr_map == m_name_to_symbol_indices.end() ||
-          !DecodeCStrMap(data, offset_ptr, strtab, cstr_map->second)) {
+          !DecodeCStrMap(data, offset_ptr, strtab, m_symbols.size(),
+                         cstr_map->second)) {
         // Don't leave decoded symbols or name indexes behind for the caller
         // to parse the symbol table on top of.
         m_symbols.clear();
@@ -1499,16 +1558,24 @@ bool Symtab::LoadFromCache() {
       cache->GetCachedData(GetCacheKey());
   if (!mem_buffer_up)
     return false;
+  // The cache file is lldb's own data, in the host's byte order whatever the
+  // object file's is, see SaveToCache().
   DataExtractor data(mem_buffer_up->getBufferStart(),
-                     mem_buffer_up->getBufferSize(),
-                     m_objfile->GetByteOrder(),
-                     m_objfile->GetAddressByteSize());
+                     mem_buffer_up->getBufferSize(), endian::InlHostByteOrder(),
+                     /*addr_size=*/8);
   lldb::offset_t offset = 0;
   const bool result = Decode(data, &offset);
   // SaveToCache won't overwrite an existing cache file, so remove any file
   // that can't be used or it will stop this symbol table from being cached.
-  if (!result)
+  if (!result) {
+    LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
+             "Symtab: the symbol table cache file for {0} can't be used, its "
+             "signature doesn't match the object file (it was probably "
+             "rebuilt) or it is out of date or corrupt, removing it so that "
+             "it is replaced",
+             GetFileSpecForLog(m_objfile));
     cache->RemoveCacheFile(GetCacheKey());
+  }
   if (result)
     SetWasLoadedFromCache();
   return result;
