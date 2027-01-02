@@ -651,6 +651,11 @@ public:
   LLVM_ABI bool matchLoadOrCombine(MachineInstr &MI,
                                    BuildFnTy &MatchInfo) const;
 
+  LLVM_ABI bool matchExtractElementThroughPhi(MachineInstr &MI) const;
+  LLVM_ABI void applyExtractElementThroughPhi(MachineInstr &MI,
+                                              MachineInstr &ExtrMI,
+                                              MachineInstr &IdxMI) const;
+
   LLVM_ABI bool matchExtendThroughPhis(MachineInstr &MI,
                                        MachineInstr *&ExtMI) const;
   LLVM_ABI void applyExtendThroughPhis(MachineInstr &MI,

@@ -1298,3 +1298,48 @@ entry:
   %c = extractelement <3 x ptr> %x, i32 2
   ret ptr %c
 }
+
+define i32 @extract_v4i32_shuffle_phi(i1 %c, ptr %p, ptr %q) {
+; CHECK-SD-LABEL: extract_v4i32_shuffle_phi:
+; CHECK-SD:       // %bb.0: // %entry
+; CHECK-SD-NEXT:    tbz w0, #0, .LBB50_2
+; CHECK-SD-NEXT:  // %bb.1: // %left
+; CHECK-SD-NEXT:    ldr q0, [x1]
+; CHECK-SD-NEXT:    rev64 v0.4s, v0.4s
+; CHECK-SD-NEXT:    mov w0, v0.s[2]
+; CHECK-SD-NEXT:    ret
+; CHECK-SD-NEXT:  .LBB50_2: // %right
+; CHECK-SD-NEXT:    ldr q0, [x2]
+; CHECK-SD-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; CHECK-SD-NEXT:    mov w0, v0.s[2]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: extract_v4i32_shuffle_phi:
+; CHECK-GI:       // %bb.0: // %entry
+; CHECK-GI-NEXT:    tbz w0, #0, .LBB50_2
+; CHECK-GI-NEXT:  // %bb.1: // %left
+; CHECK-GI-NEXT:    ldr w0, [x1, #12]
+; CHECK-GI-NEXT:    ret
+; CHECK-GI-NEXT:  .LBB50_2: // %right
+; CHECK-GI-NEXT:    ldr w0, [x2]
+; CHECK-GI-NEXT:    ret
+entry:
+  br i1 %c, label %left, label %right
+
+left:
+  %x = load <4 x i32>, ptr %p
+  %a = shufflevector <4 x i32> %x, <4 x i32> poison,
+                     <4 x i32> <i32 1, i32 0, i32 3, i32 2>
+  br label %join
+
+right:
+  %y = load <4 x i32>, ptr %q
+  %b = shufflevector <4 x i32> %y, <4 x i32> poison,
+                     <4 x i32> <i32 2, i32 3, i32 0, i32 1>
+  br label %join
+
+join:
+  %v = phi <4 x i32> [ %a, %left ], [ %b, %right ]
+  %r = extractelement <4 x i32> %v, i32 2
+  ret i32 %r
+}
