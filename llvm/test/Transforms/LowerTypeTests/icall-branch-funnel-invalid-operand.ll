@@ -5,9 +5,11 @@ target triple = "x86_64--"
 
 @g1 = external constant i32
 @g2 = external constant i32
+declare void @f1()
+declare void @f2()
 
 define void @jt2(...) {
-  musttail call void (...) @llvm.icall.branch.funnel(ptr null, ptr @g1, ptr null, ptr @g2, ptr null, ...)
+  musttail call void (...) @llvm.icall.branch.funnel(ptr null, ptr @g1, ptr @f1, ptr @g2, ptr @f2, ...)
   ret void
 }
 
