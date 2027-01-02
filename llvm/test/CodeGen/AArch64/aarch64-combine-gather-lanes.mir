@@ -421,3 +421,80 @@ body:             |
     $q0 = COPY %9
     RET_ReallyLR implicit $q0
 ...
+---
+name:            volatile_load_between_vector_loads
+alignment:       4
+body:             |
+  bb.0.entry:
+    liveins: $x0, $x1, $x2, $x3
+
+    ; CHECK-LABEL: name: volatile_load_between_vector_loads
+    ; CHECK: liveins: $x0, $x1, $x2, $x3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64common = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr64common = COPY $x1
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr64common = COPY $x2
+    ; CHECK-NEXT: [[COPY3:%[0-9]+]]:gpr64common = COPY $x3
+    ; CHECK-NEXT: [[LDRSroX:%[0-9]+]]:fpr32 = LDRSroX [[COPY]], [[COPY1]], 0, 1
+    ; CHECK-NEXT: [[SUBREG_TO_REG:%[0-9]+]]:fpr128 = SUBREG_TO_REG [[LDRSroX]], %subreg.ssub
+    ; CHECK-NEXT: [[LD1i32_:%[0-9]+]]:fpr128 = LD1i32 [[SUBREG_TO_REG]], 1, [[COPY2]]
+    ; CHECK-NEXT: [[LDRSui:%[0-9]+]]:fpr32 = LDRSui [[COPY2]], 0 :: (volatile load (s32) from `ptr null`)
+    ; CHECK-NEXT: [[LD1i32_1:%[0-9]+]]:fpr128 = LD1i32 [[LD1i32_]], 2, [[COPY2]]
+    ; CHECK-NEXT: [[LD1i32_2:%[0-9]+]]:fpr128 = LD1i32 [[LD1i32_1]], 3, [[COPY3]]
+    ; CHECK-NEXT: $q0 = COPY [[LD1i32_2]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $q0
+    %0:gpr64common = COPY $x0
+    %1:gpr64common = COPY $x1
+    %2:gpr64common = COPY $x2
+    %3:gpr64common = COPY $x3
+    %5:fpr32 = LDRSroX %0, %1, 0, 1
+    %6:fpr128 = SUBREG_TO_REG %5, %subreg.ssub
+    %7:fpr128 = LD1i32 %6, 1, %2
+    %10:fpr32 = LDRSui %2, 0 :: (volatile load (s32) from `ptr null`)
+    %8:fpr128 = LD1i32 %7, 2, %2
+    %9:fpr128 = LD1i32 %8, 3, %3
+    $q0 = COPY %9
+    RET_ReallyLR implicit $q0
+...
+---
+name:            lane_loads_in_different_blocks
+alignment:       4
+body:             |
+  ; CHECK-LABEL: name: lane_loads_in_different_blocks
+  ; CHECK: bb.0.entry:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $x0, $x1, $x2, $x3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr64common = COPY $x0
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr64common = COPY $x1
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr64common = COPY $x2
+  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gpr64common = COPY $x3
+  ; CHECK-NEXT:   [[LDRSroX:%[0-9]+]]:fpr32 = LDRSroX [[COPY]], [[COPY1]], 0, 1
+  ; CHECK-NEXT:   [[SUBREG_TO_REG:%[0-9]+]]:fpr128 = SUBREG_TO_REG [[LDRSroX]], %subreg.ssub
+  ; CHECK-NEXT:   [[LD1i32_:%[0-9]+]]:fpr128 = LD1i32 [[SUBREG_TO_REG]], 1, [[COPY2]]
+  ; CHECK-NEXT:   [[LD1i32_1:%[0-9]+]]:fpr128 = LD1i32 [[LD1i32_]], 2, [[COPY2]]
+  ; CHECK-NEXT:   B %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   [[LD1i32_2:%[0-9]+]]:fpr128 = LD1i32 [[LD1i32_1]], 3, [[COPY3]]
+  ; CHECK-NEXT:   $q0 = COPY [[LD1i32_2]]
+  ; CHECK-NEXT:   RET_ReallyLR implicit $q0
+  bb.0.entry:
+    successors: %bb.1
+    liveins: $x0, $x1, $x2, $x3
+
+    %0:gpr64common = COPY $x0
+    %1:gpr64common = COPY $x1
+    %2:gpr64common = COPY $x2
+    %3:gpr64common = COPY $x3
+    %5:fpr32 = LDRSroX %0, %1, 0, 1
+    %6:fpr128 = SUBREG_TO_REG %5, %subreg.ssub
+    %7:fpr128 = LD1i32 %6, 1, %2
+    %8:fpr128 = LD1i32 %7, 2, %2
+    B %bb.1
+
+  bb.1:
+    %9:fpr128 = LD1i32 %8, 3, %3
+    $q0 = COPY %9
+    RET_ReallyLR implicit $q0
+...
