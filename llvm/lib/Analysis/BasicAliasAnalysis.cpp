@@ -2038,12 +2038,16 @@ static bool multiplyByScaleNoWrap(const VariableGEPIndex &Var) {
   if (Var.IsNSW)
     return true;
 
-  int ValOrigBW = Var.Val.V->getType()->getPrimitiveSizeInBits();
-  // If Scale is small enough so that abs(V*Scale) >= abs(Scale) holds.
-  // The max value of abs(V) is 2^ValOrigBW - 1. Multiplying with a
-  // constant smaller than 2^(bitwidth(Val) - ValOrigBW) won't wrap.
-  int MaxScaleValueBW = Var.Val.getBitWidth() - ValOrigBW;
-  if (MaxScaleValueBW <= 0)
+  // Var.Val represents zext(sext(trunc(V))). When ZExtBits > 0, sext widens
+  // negative values across SExtBits before zero extension, so the value before
+  // outer extension can reach 2^(OrigBW - TruncBits + SExtBits) - 1 and only
+  // ZExtBits high bits remain zero. When ZExtBits == 0, sext preserves the
+  // signed magnitude of trunc(V), leaving SExtBits bits for scaling.
+  // Multiplying by a non-negative Scale < 2^MaxScaleValueBW ensures
+  // abs(Val * Scale) >= abs(Scale) holds.
+  unsigned MaxScaleValueBW =
+      Var.Val.ZExtBits > 0 ? Var.Val.ZExtBits : Var.Val.SExtBits;
+  if (MaxScaleValueBW == 0)
     return false;
   return Var.Scale.ule(
       APInt::getMaxValue(MaxScaleValueBW).zext(Var.Scale.getBitWidth()));
