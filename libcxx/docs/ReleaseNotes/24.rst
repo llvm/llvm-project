@@ -53,6 +53,8 @@ C++23
 
 - P2374R4: ``views::cartesian_product`` (`Github <https://llvm.org/PR105209>`__)
 - P2393R1: Cleaning up integer-class types (`Github <https://llvm.org/PR105171>`__)
+- P2502R2: ``std::generator``: Synchronous Coroutine Generator for Ranges (`Github <https://llvm.org/PR105226>`__)
+- P2787R1: ``pmr::generator`` - Promise Types are not Values (`Github <https://llvm.org/PR105263>`__)
 
 C++26
 ^^^^^
