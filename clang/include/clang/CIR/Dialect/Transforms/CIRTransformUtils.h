@@ -36,6 +36,8 @@ struct GlobalCtorDtorEntry {
 /// segment sizes (which `TryCallOp::create` sets itself) are copied onto
 /// the new try_call. Uses of the original call's result, if any, are
 /// redirected to the try_call's result, and the original call is erased.
+/// The try_call has the location of the call, or \p loc if the call has an
+/// unknown location.
 ///
 /// The call must not already be marked nothrow.
 mlir::Block *replaceCallWithTryCall(cir::CallOp callOp, mlir::Block *unwindDest,
@@ -50,7 +52,8 @@ mlir::Block *replaceCallWithTryCall(cir::CallOp callOp, mlir::Block *unwindDest,
 ///
 /// All attributes of the original throw other than the operand segment
 /// sizes (which `TryThrowOp::create` sets itself) are copied onto the new
-/// try_throw, and the original throw is erased.
+/// try_throw, and the original throw is erased. The new ops have the location
+/// of the throw, or \p loc if the throw has an unknown location.
 mlir::Block *replaceThrowWithTryThrow(cir::ThrowOp throwOp,
                                       mlir::Block *unwindDest,
                                       mlir::Location loc,

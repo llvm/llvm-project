@@ -1,0 +1,116 @@
+// RUN: cir-opt %s -cir-flatten-cfg -mlir-print-debuginfo -mlir-print-local-scope -o %t.cir
+// RUN: FileCheck --input-file=%t.cir %s
+
+// Test that a cir.try_call and a cir.try_throw keep the location of the
+// cir.call or cir.throw they replace, instead of taking that of the operation
+// around it.
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+
+cir.global "private" constant external @_ZTIi : !cir.ptr<!u8i>
+cir.func private @mayThrow()
+cir.func private @compute(!s32i) -> !s32i
+
+// A call in the body of a cleanup scope, and one in its cleanup, which
+// unwinds to a terminate block.
+cir.func @test_call_cleanup_scope() {
+  cir.cleanup.scope {
+    cir.call @mayThrow() : () -> () loc("body.cpp":1:2)
+    cir.yield
+  } cleanup eh {
+    cir.call @mayThrow() : () -> () loc("cleanup.cpp":3:4)
+    cir.yield
+  } loc("scope.cpp":5:6)
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @test_call_cleanup_scope()
+// CHECK:         cir.try_call @mayThrow() {{.*}} loc("body.cpp":1:2)
+// CHECK:         cir.try_call @mayThrow() {{.*}} loc("cleanup.cpp":3:4)
+
+// Calls in a try body: each has its own location.
+cir.func @test_call_try(%arg: !s32i, %callee: !cir.ptr<!cir.func<(!s32i) -> !s32i>>) {
+  cir.try {
+    %0 = cir.call @compute(%arg) : (!s32i) -> !s32i loc("direct.cpp":1:2)
+    %1 = cir.call %callee(%0) : (!cir.ptr<!cir.func<(!s32i) -> !s32i>>, !s32i) -> !s32i loc("indirect.cpp":3:4)
+    cir.yield
+  } catch all (%token : !cir.eh_token) {
+    %catch, %exn = cir.begin_catch %token : !cir.eh_token -> (!cir.catch_token, !cir.ptr<!cir.void>)
+    cir.end_catch %catch : !cir.catch_token
+    cir.yield
+  } loc("try.cpp":5:6)
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @test_call_try(
+// CHECK:         cir.try_call @compute({{.*}} loc("direct.cpp":1:2)
+// CHECK:         cir.try_call %{{.*}} loc("indirect.cpp":3:4)
+
+// The location of the scope is better than none.
+cir.func @test_call_unknown_loc() {
+  cir.cleanup.scope {
+    cir.call @mayThrow() : () -> () loc(unknown)
+    cir.yield
+  } cleanup eh {
+    cir.yield
+  } loc("scope.cpp":7:8)
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @test_call_unknown_loc()
+// CHECK:         cir.try_call @mayThrow() {{.*}} loc("scope.cpp":7:8)
+
+// A throw in the body of a cleanup scope, and one in its cleanup.
+cir.func @test_throw_cleanup_scope(%exn: !cir.ptr<!s32i>) {
+  cir.cleanup.scope {
+    cir.throw %exn : !cir.ptr<!s32i>, @_ZTIi loc("body.cpp":1:2)
+    cir.unreachable
+  ^bb1:
+    cir.yield
+  } cleanup eh {
+    cir.throw %exn : !cir.ptr<!s32i>, @_ZTIi loc("cleanup.cpp":3:4)
+    cir.unreachable
+  ^bb1:
+    cir.yield
+  } loc("scope.cpp":5:6)
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @test_throw_cleanup_scope(
+// CHECK:         cir.try_throw {{.*}} loc("body.cpp":1:2)
+// CHECK:         cir.unreachable loc("body.cpp":1:2)
+// CHECK:         cir.try_throw {{.*}} loc("cleanup.cpp":3:4)
+
+cir.func @test_throw_try(%exn: !cir.ptr<!s32i>) {
+  cir.try {
+    cir.throw %exn : !cir.ptr<!s32i>, @_ZTIi loc("throw.cpp":1:2)
+    cir.unreachable
+  ^bb1:
+    cir.yield
+  } catch all (%token : !cir.eh_token) {
+    %catch, %ptr = cir.begin_catch %token : !cir.eh_token -> (!cir.catch_token, !cir.ptr<!cir.void>)
+    cir.end_catch %catch : !cir.catch_token
+    cir.yield
+  } loc("try.cpp":5:6)
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @test_throw_try(
+// CHECK:         cir.try_throw {{.*}} loc("throw.cpp":1:2)
+
+cir.func @test_throw_unknown_loc(%exn: !cir.ptr<!s32i>) {
+  cir.cleanup.scope {
+    cir.throw %exn : !cir.ptr<!s32i>, @_ZTIi loc(unknown)
+    cir.unreachable
+  ^bb1:
+    cir.yield
+  } cleanup eh {
+    cir.yield
+  } loc("scope.cpp":7:8)
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @test_throw_unknown_loc(
+// CHECK:         cir.try_throw {{.*}} loc("scope.cpp":7:8)
+// CHECK:         cir.unreachable loc("scope.cpp":7:8)
