@@ -193,10 +193,11 @@ void NVPTXPassConfig::addAddressSpaceInferencePasses() {
   // TODO: Consider running InferAddressSpaces during opt, earlier in the
   // compilation flow.
   addPass(createInferAddressSpacesPass());
-  // Recover alignment of global/shared/const/local memory accesses whose base
-  // alignment was previously hidden from middle-end passes by addrspacecast.
-  addPass(createInferAlignmentPass());
   addPass(createNVPTXAtomicLowerLegacyPass());
+  // Recover alignment of global/shared/const/local memory accesses (including
+  // local atomics lowered above) whose base alignment was previously hidden
+  // from middle-end passes by addrspacecast.
+  addPass(createInferAlignmentPass());
 }
 
 void NVPTXPassConfig::addStraightLineScalarOptimizationPasses() {

@@ -357,7 +357,7 @@ define ptx_kernel void @const_scaled_tid8_v4i32(i32 %tid, ptr addrspace(1) %out)
 }
 
 ; Positive: llvm.memcpy into shared memory via generic addrspacecast upgrades
-; destination alignment from align 2 (avoiding bytewise expansion).
+; destination alignment from align 2 (avoiding 2-byte b16 expansion).
 define ptx_kernel void @shared_memcpy_scaled_tid8(ptr addrspace(1) align 16 %gsrc, i32 %tid, i32 %r, ptr addrspace(1) %out) {
 ; SM80-LABEL: shared_memcpy_scaled_tid8(
 ; SM80:       {
@@ -650,5 +650,83 @@ define ptx_kernel void @shared_base_align4_tid8_v4i32_capped_align4(i32 %tid, <4
   %rptr = getelementptr inbounds [2 x i8], ptr addrspacecast (ptr addrspace(3) @smem_a4 to ptr), i64 %r64
   %val = load half, ptr %rptr, align 2
   store half %val, ptr addrspace(1) %out, align 2
+  ret void
+}
+
+; Positive: running InferAlignment after NVPTXAtomicLower upgrades the
+; non-atomic local load/store lowered from atomicrmw, unlocking 128-bit
+; LoadStoreVectorizer merging.
+define ptx_kernel void @local_atomicrmw_lsv_v4i32(i32 %tid, ptr addrspace(1) %out) {
+; SM80-LABEL: local_atomicrmw_lsv_v4i32(
+; SM80:       {
+; SM80-NEXT:    .local .align 16 .b8 __local_depot9[256];
+; SM80-NEXT:    .reg .b64 %SP;
+; SM80-NEXT:    .reg .b64 %SPL;
+; SM80-NEXT:    .reg .b32 %r<12>;
+; SM80-NEXT:    .reg .b64 %rd<5>;
+; SM80-EMPTY:
+; SM80-NEXT:  // %bb.0:
+; SM80-NEXT:    mov.b64 %SPL, __local_depot9;
+; SM80-NEXT:    ld.param.b32 %r1, [local_atomicrmw_lsv_v4i32_param_0];
+; SM80-NEXT:    ld.param.b64 %rd1, [local_atomicrmw_lsv_v4i32_param_1];
+; SM80-NEXT:    shl.b32 %r2, %r1, 2;
+; SM80-NEXT:    mul.wide.s32 %rd2, %r2, 4;
+; SM80-NEXT:    add.u64 %rd3, %SPL, 0;
+; SM80-NEXT:    add.s64 %rd4, %rd3, %rd2;
+; SM80-NEXT:    ld.local.b32 %r3, [%rd4];
+; SM80-NEXT:    add.s32 %r4, %r3, 1;
+; SM80-NEXT:    st.local.v4.b32 [%rd4], {%r4, 2, 3, 4};
+; SM80-NEXT:    ld.local.v4.b32 {%r5, %r6, %r7, %r8}, [%rd4];
+; SM80-NEXT:    add.s32 %r9, %r5, %r6;
+; SM80-NEXT:    add.s32 %r10, %r7, %r9;
+; SM80-NEXT:    add.s32 %r11, %r10, 4;
+; SM80-NEXT:    st.global.b32 [%rd1], %r11;
+; SM80-NEXT:    ret;
+;
+; SM100-LABEL: local_atomicrmw_lsv_v4i32(
+; SM100:       {
+; SM100-NEXT:    .local .align 16 .b8 __local_depot9[256];
+; SM100-NEXT:    .reg .b64 %SP;
+; SM100-NEXT:    .reg .b64 %SPL;
+; SM100-NEXT:    .reg .b32 %r<12>;
+; SM100-NEXT:    .reg .b64 %rd<5>;
+; SM100-EMPTY:
+; SM100-NEXT:  // %bb.0:
+; SM100-NEXT:    mov.b64 %SPL, __local_depot9;
+; SM100-NEXT:    ld.param::entry.b32 %r1, [local_atomicrmw_lsv_v4i32_param_0];
+; SM100-NEXT:    ld.param::entry.b64 %rd1, [local_atomicrmw_lsv_v4i32_param_1];
+; SM100-NEXT:    shl.b32 %r2, %r1, 2;
+; SM100-NEXT:    mul.wide.s32 %rd2, %r2, 4;
+; SM100-NEXT:    add.u64 %rd3, %SPL, 0;
+; SM100-NEXT:    add.s64 %rd4, %rd3, %rd2;
+; SM100-NEXT:    ld.local.b32 %r3, [%rd4];
+; SM100-NEXT:    add.s32 %r4, %r3, 1;
+; SM100-NEXT:    st.local.v4.b32 [%rd4], {%r4, 2, 3, 4};
+; SM100-NEXT:    .pragma "used_bytes_mask 0xfff";
+; SM100-NEXT:    ld.local.v4.b32 {%r5, %r6, %r7, %r8}, [%rd4];
+; SM100-NEXT:    add.s32 %r9, %r5, %r6;
+; SM100-NEXT:    add.s32 %r10, %r7, %r9;
+; SM100-NEXT:    add.s32 %r11, %r10, 4;
+; SM100-NEXT:    st.global.b32 [%rd1], %r11;
+; SM100-NEXT:    ret;
+  %buf = alloca [64 x i32], align 16
+  %idx = shl nsw i32 %tid, 2
+  %idx64 = sext i32 %idx to i64
+  %p = getelementptr inbounds [4 x i8], ptr %buf, i64 %idx64
+  %old = atomicrmw add ptr %p, i32 1 monotonic, align 4
+  %p1 = getelementptr inbounds nuw i8, ptr %p, i64 4
+  %p2 = getelementptr inbounds nuw i8, ptr %p, i64 8
+  %p3 = getelementptr inbounds nuw i8, ptr %p, i64 12
+  store i32 2, ptr %p1, align 4
+  store i32 3, ptr %p2, align 4
+  store i32 4, ptr %p3, align 4
+  %v0 = load i32, ptr %p, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %v2 = load i32, ptr %p2, align 4
+  %v3 = load i32, ptr %p3, align 4
+  %s0 = add i32 %v0, %v1
+  %s1 = add i32 %v2, %v3
+  %s = add i32 %s0, %s1
+  store i32 %s, ptr addrspace(1) %out, align 4
   ret void
 }

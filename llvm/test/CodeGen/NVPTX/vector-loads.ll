@@ -325,7 +325,7 @@ define void @extv8f16_generic_a4(ptr noalias readonly align 16 %dst, ptr noalias
   ret void
 }
 
-define void @extv8f16_global_a4_src(ptr addrspace(1) noalias readonly align 16 %dst, ptr addrspace(1) noalias readonly align 4 %src) #0 {
+define void @extv8f16_global_a4_src(ptr addrspace(1) noalias align 16 %dst, ptr addrspace(1) noalias readonly align 4 %src) #0 {
 ; CHECK-LABEL: extv8f16_global_a4_src(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .b16 %rs<9>;
@@ -356,7 +356,7 @@ define void @extv8f16_global_a4_src(ptr addrspace(1) noalias readonly align 16 %
   ret void
 }
 
-define void @extv8f16_generic_a4_src(ptr noalias readonly align 16 %dst, ptr noalias readonly align 4 %src) #0 {
+define void @extv8f16_generic_a4_src(ptr noalias align 16 %dst, ptr noalias readonly align 4 %src) #0 {
 ; CHECK-LABEL: extv8f16_generic_a4_src(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .b16 %rs<9>;
