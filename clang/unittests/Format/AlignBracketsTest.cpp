@@ -382,6 +382,162 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndent) {
                Style);
 }
 
+TEST_F(AlignBracketsTest, BlockIndentShortPrefix) {
+  auto Style = getLLVMStyleWithColumns(60);
+  Style.IndentWidth = 4;
+  Style.ContinuationIndentWidth = 4;
+  Style.BreakAfterOpenBracketIf = true;
+  Style.BreakBeforeCloseBracketIf = true;
+  Style.BreakAfterOpenBracketLoop = true;
+  Style.BreakBeforeCloseBracketLoop = true;
+  Style.BreakAfterOpenBracketSwitch = true;
+  Style.BreakBeforeCloseBracketSwitch = true;
+  Style.BreakAfterOpenBracketFunction = true;
+  Style.BreakBeforeCloseBracketFunction = true;
+  Style.BreakAfterOpenBracketBracedList = true;
+  Style.BreakBeforeCloseBracketBracedList = true;
+  Style.BreakBeforeTemplateCloser = true;
+  Style.BreakAfterReturnType = FormatStyle::RTBS_TopLevelDefinitions;
+  Style.PackArguments.BinPack = FormatStyle::BPAS_OnePerLine;
+
+  verifyFormat("void\n"
+               "f() {\n"
+               "    if (\n"
+               "        first_very_long_condition &&\n"
+               "        second_very_long_condition\n"
+               "    ) {\n"
+               "        return;\n"
+               "    }\n"
+               "}",
+               Style);
+
+  verifyFormat("void\n"
+               "Log(\n"
+               "    std::string_view message,\n"
+               "    std::string_view location_details_very_long\n"
+               ") {\n"
+               "    foo(\n"
+               "        loooooooooooooong,\n"
+               "        loooooooooooooong,\n"
+               "        loooooooooooooong\n"
+               "    );\n"
+               "}",
+               Style);
+
+  Style.ContinuationIndentWidth = 8;
+  verifyFormat("void\n"
+               "f() {\n"
+               "    g<T>(\n"
+               "            loooooooooooooong,\n"
+               "            loooooooooooooong,\n"
+               "            loooooooooooooong\n"
+               "    );\n"
+               "    (*p)(\n"
+               "            loooooooooooooong,\n"
+               "            loooooooooooooong,\n"
+               "            loooooooooooooong\n"
+               "    );\n"
+               "    cb[i](\n"
+               "            loooooooooooooong,\n"
+               "            loooooooooooooong,\n"
+               "            loooooooooooooong\n"
+               "    );\n"
+               "}",
+               Style);
+
+  verifyFormat("S x{\n"
+               "        first_very_long_initializer_element,\n"
+               "        second_very_long_initializer_element\n"
+               "};",
+               Style);
+  verifyFormat("T<\n"
+               "        VeryLongFirstTemplateArgumentType,\n"
+               "        VeryLongSecondTemplateArgumentType\n"
+               ">\n"
+               "        v;",
+               Style);
+
+  verifyFormat("void\n"
+               "f() {\n"
+               "    for (\n"
+               "            int idx = 0;\n"
+               "            idx < very_long_loop_limit_expression;\n"
+               "            ++idx\n"
+               "    ) {\n"
+               "        continue;\n"
+               "    }\n"
+               "    while (\n"
+               "            first_very_long_condition &&\n"
+               "            second_very_long_condition\n"
+               "    ) {\n"
+               "        break;\n"
+               "    }\n"
+               "    switch (\n"
+               "            first_very_long_operand +\n"
+               "            second_very_long_operand\n"
+               "    ) {\n"
+               "    default:\n"
+               "        break;\n"
+               "    }\n"
+               "}",
+               Style);
+  Style.ContinuationIndentWidth = 16;
+  verifyFormat("if constexpr (\n"
+               "                first_very_long_condition &&\n"
+               "                second_very_long_condition\n"
+               ") {\n"
+               "}",
+               Style);
+
+  Style.ContinuationIndentWidth = 10;
+  verifyFormat("int x = (first_very_long_operand +\n"
+               "         second_very_long_operand);",
+               Style);
+  Style.ContinuationIndentWidth = 8;
+  verifyFormat("int y = (int)(first_very_long_operand +\n"
+               "              second_very_long_operand);",
+               Style);
+  Style.ContinuationIndentWidth = 12;
+  verifyFormat("auto l = [](int first_param_long_name,\n"
+               "            int second_param_long_name) { return 0; };",
+               Style);
+  Style.ContinuationIndentWidth = 4;
+
+  auto ChainedStyle = getLLVMStyleWithColumns(30);
+  ChainedStyle.ContinuationIndentWidth = 4;
+  ChainedStyle.BreakAfterOpenBracketFunction = true;
+  ChainedStyle.BreakBeforeCloseBracketFunction = true;
+  verifyFormat("void g() {\n"
+               "  f(first_argument, // keep\n"
+               "    second_argument)(x);\n"
+               "}",
+               ChainedStyle);
+
+  auto NoLimitStyle = Style;
+  NoLimitStyle.ColumnLimit = 0;
+  verifyNoChange("void\n"
+                 "g() {\n"
+                 "    f(first,\n"
+                 "      second);\n"
+                 "    if (first_condition &&\n"
+                 "        second_condition) {\n"
+                 "    }\n"
+                 "}",
+                 NoLimitStyle);
+
+  auto VerilogStyle = getLLVMStyle(FormatStyle::LK_Verilog);
+  VerilogStyle.ColumnLimit = 40;
+  VerilogStyle.ContinuationIndentWidth = 8;
+  VerilogStyle.BreakAfterOpenBracketIf = true;
+  VerilogStyle.BreakBeforeCloseBracketIf = true;
+  VerilogStyle.BreakAfterOpenBracketFunction = true;
+  VerilogStyle.BreakBeforeCloseBracketFunction = true;
+  verifyFormat("if (first_very_long_condition &&\n"
+               "    second_very_long_condition) begin\n"
+               "end",
+               VerilogStyle);
+}
+
 TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentIfStatement) {
   auto Style = getLLVMStyle();
 

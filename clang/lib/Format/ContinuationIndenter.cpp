@@ -1025,8 +1025,37 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
     return !Next || Next->isMemberAccess() ||
            Next->is(TT_FunctionDeclarationLParen) || IsFunctionCallParen(*Next);
   };
+  auto HasMatchingCloseBreak = [&](const FormatToken &Tok) {
+    if (Style.isVerilog() || !Tok.MatchingParen ||
+        !Tok.MatchingParen->CanBreakBefore) {
+      return false;
+    }
+    if (Tok.is(tok::l_brace) && Tok.isNot(BK_Block) &&
+        Style.Cpp11BracedListStyle != FormatStyle::BLS_Block) {
+      return Style.BreakBeforeCloseBracketBracedList;
+    }
+    if (Tok.is(TT_TemplateOpener))
+      return Style.BreakBeforeTemplateCloser;
+    if (Tok.isNot(tok::l_paren) || Tok.is(TT_LambdaDefinitionLParen))
+      return false;
+    if (Tok.Previous) {
+      if (Tok.Previous->isIf())
+        return Style.BreakBeforeCloseBracketIf;
+      if (Tok.Previous->isLoop(Style))
+        return Style.BreakBeforeCloseBracketLoop;
+      if (Tok.Previous->is(tok::kw_switch))
+        return Style.BreakBeforeCloseBracketSwitch;
+    }
+    return Style.BreakBeforeCloseBracketFunction &&
+           (Tok.is(TT_FunctionDeclarationLParen) ||
+            (Tok.ParameterCount > 0 && Tok.Previous &&
+             Tok.Previous->isOneOf(tok::identifier, TT_TemplateCloser,
+                                   tok::r_paren, tok::r_square)));
+  };
   if (IsOpeningBracket(Previous) &&
-      State.Column > getNewLineColumn(State).Total &&
+      (State.Column > getNewLineColumn(State).Total ||
+       (Style.ColumnLimit != 0 && HasMatchingCloseBreak(Previous) &&
+        canBreak(State))) &&
       // Don't do this for simple (no expressions) one-argument function calls
       // as that feels like needlessly wasting whitespace, e.g.:
       //
