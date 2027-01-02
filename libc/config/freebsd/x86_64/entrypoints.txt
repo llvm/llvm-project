@@ -525,6 +525,7 @@ if(LIBC_TYPES_HAS_FLOAT16)
     libc.src.math.remainderf16
     libc.src.math.remquof16
     libc.src.math.rintf16
+    libc.src.math.rootnf16
     libc.src.math.roundevenf16
     libc.src.math.roundf16
     libc.src.math.rsqrtf

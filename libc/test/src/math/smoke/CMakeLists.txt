@@ -855,6 +855,20 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  rootnf16_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    rootnf16_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.CPP.limits
+    libc.src.__support.FPUtil.cast
+    libc.src.math.rootnf16
+)
+
+add_fp_unittest(
   round_test
   SUITE
     libc-math-smoke-tests

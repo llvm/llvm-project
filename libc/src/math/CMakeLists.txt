@@ -547,6 +547,8 @@ add_math_entrypoint_object(rintf16)
 add_math_entrypoint_object(rintf128)
 add_math_entrypoint_object(rintbf16)
 
+add_math_entrypoint_object(rootnf16)
+
 add_math_entrypoint_object(round)
 add_math_entrypoint_object(roundf)
 add_math_entrypoint_object(roundl)

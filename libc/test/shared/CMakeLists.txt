@@ -470,6 +470,7 @@ else()
       libc.src.__support.math.rintf128
       libc.src.__support.math.rintf16
       libc.src.__support.math.rintl
+      libc.src.__support.math.rootnf16
       libc.src.__support.math.round
       libc.src.__support.math.roundbf16
       libc.src.__support.math.roundeven
