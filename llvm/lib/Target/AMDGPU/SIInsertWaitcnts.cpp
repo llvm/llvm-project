@@ -118,6 +118,42 @@ static bool isNonWaitcntMetaInst(const MachineInstr &MI) {
   }
 }
 
+// Returns true for a no-return f32 atomic fadd on global, flat or buffer
+// memory. See FeatureMemoryAtomicFaddF32Bug.
+static bool isNoRetFAddF32MemAtomic(const MachineInstr &MI) {
+  switch (MI.getOpcode()) {
+  case AMDGPU::GLOBAL_ATOMIC_ADD_F32:
+  case AMDGPU::GLOBAL_ATOMIC_ADD_F32_SADDR:
+  case AMDGPU::FLAT_ATOMIC_ADD_F32:
+  case AMDGPU::FLAT_ATOMIC_ADD_F32_SADDR:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_OFFSET:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_OFFEN:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_IDXEN:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_BOTHEN:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_ADDR64:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_VBUFFER_OFFSET:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_VBUFFER_OFFEN:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_VBUFFER_IDXEN:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_VBUFFER_BOTHEN:
+  case AMDGPU::BUFFER_ATOMIC_ADD_F32_VBUFFER_ADDR64:
+    return true;
+  default:
+    return false;
+  }
+}
+
+// Returns true if \p MI directly follows, in its block and ignoring meta
+// instructions, another no-return f32 memory atomic fadd.
+static bool followsNoRetFAddF32MemAtomic(const MachineInstr &MI) {
+  for (const MachineInstr *Prev = MI.getPrevNode(); Prev;
+       Prev = Prev->getPrevNode()) {
+    if (Prev->isMetaInstruction())
+      continue;
+    return isNoRetFAddF32MemAtomic(*Prev);
+  }
+  return false;
+}
+
 static bool updateVMCntOnly(const MachineInstr &Inst) {
   return (SIInstrInfo::isVMEM(Inst) && !SIInstrInfo::isFLAT(Inst)) ||
          SIInstrInfo::isFLATGlobal(Inst) || SIInstrInfo::isFLATScratch(Inst);
@@ -642,6 +678,20 @@ public:
 
   void setPendingGDS() { LastGDS = ScoreUBs[AMDGPU::DS_CNT]; }
 
+  bool hasPendingFAddF32Atomic() const {
+    return LastFAddF32Atomic > ScoreLBs[AMDGPU::STORE_CNT] &&
+           LastFAddF32Atomic <= ScoreUBs[AMDGPU::STORE_CNT];
+  }
+
+  // Adds the wait for the last no-return f32 memory atomic fadd to complete.
+  void determineWaitForFAddF32Atomic(AMDGPU::Waitcnt &Wait) const {
+    determineWaitForScore(AMDGPU::STORE_CNT, LastFAddF32Atomic, Wait);
+  }
+
+  void setPendingFAddF32Atomic() {
+    LastFAddF32Atomic = ScoreUBs[AMDGPU::STORE_CNT];
+  }
+
   // Return true if there might be pending writes to the vgpr-interval by VMEM
   // instructions where the HWEvents in VGPRContext are not contained in E.
   bool hasDifferentVGPRPendingEvents(MCRegister Reg, HWEvents E) const {
@@ -678,6 +728,8 @@ public:
     setScoreUB(AMDGPU::STORE_CNT,
                getScoreUB(AMDGPU::STORE_CNT) + getLimit(AMDGPU::STORE_CNT));
     PendingEvents |= Context->getWaitEvents(AMDGPU::STORE_CNT);
+    // The caller or callee may have left f32 memory atomic fadds outstanding.
+    LastFAddF32Atomic = getScoreUB(AMDGPU::STORE_CNT);
   }
 
   ArrayRef<const MachineInstr *> getLDSDMAStores() const {
@@ -784,6 +836,8 @@ private:
   unsigned LastXcntOnlyVmem = 0;
   // Remember the last GDS operation.
   unsigned LastGDS = 0;
+  // Remember the last no-return f32 memory atomic fadd (STORE_CNT score).
+  unsigned LastFAddF32Atomic = 0;
   // Number of VA_VDST ordered XDL writes issued so far. Only differences
   // between values are meaningful, so unsigned wraparound is harmless.
   unsigned OrderedXDLCount = 0;
@@ -2520,6 +2574,14 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
     if (TII.isAlwaysGDS(Opc) && ScoreBrackets.hasPendingGDS())
       Wait.add(AMDGPU::DS_CNT, ScoreBrackets.getPendingGDSWait());
 
+    // On subtargets with the f32 atomic fadd bug, a no-return f32 memory
+    // atomic fadd must not be issued while an earlier one is outstanding,
+    // except within a run of back-to-back atomics.
+    if (ST.hasMemoryAtomicFaddF32Bug() && isNoRetFAddF32MemAtomic(MI) &&
+        ScoreBrackets.hasPendingFAddF32Atomic() &&
+        !followsNoRetFAddF32MemAtomic(MI))
+      ScoreBrackets.determineWaitForFAddF32Atomic(Wait);
+
     if (MI.isCall()) {
       // The function is going to insert a wait on everything in its prolog.
       // This still needs to be careful if the call target is a load (e.g. a GOT
@@ -2854,6 +2916,9 @@ void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
   for (HWEvents E : InstEvents)
     ScoreBrackets->updateByEvent(E, Inst);
 
+  if (ST.hasMemoryAtomicFaddF32Bug() && isNoRetFAddF32MemAtomic(Inst))
+    ScoreBrackets->setPendingFAddF32Atomic();
+
   if (TII.isDS(Inst) && TII.usesLGKM_CNT(Inst)) {
     if (TII.isAlwaysGDS(Inst.getOpcode()) ||
         TII.hasModifiersSet(Inst, AMDGPU::OpName::gds)) {
@@ -3024,6 +3089,9 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
 
     if (T == AMDGPU::LOAD_CNT)
       StrictDom |= mergeScore(M, LastFlatLoadCnt, Other.LastFlatLoadCnt);
+
+    if (T == AMDGPU::STORE_CNT)
+      StrictDom |= mergeScore(M, LastFAddF32Atomic, Other.LastFAddF32Atomic);
 
     if (T == AMDGPU::X_CNT)
       StrictDom |= mergeScore(M, LastXcntOnlyVmem, Other.LastXcntOnlyVmem);
