@@ -16793,6 +16793,8 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
                             /*Index=*/0, /*SubTp=*/nullptr, VL, ContextHint);
     }
     InstructionCost createIdentity(Value *) const { return TTI::TCC_Free; }
+    /// No new uses are created during the analysis.
+    bool canUse(const Value *) const { return true; }
     InstructionCost createPoison(Type *Ty, unsigned VF) const {
       return TTI::TCC_Free;
     }
@@ -24952,14 +24954,25 @@ class BoUpSLP::ShuffleInstructionBuilder final : public BaseShuffleAnalysis {
     DenseSet<BasicBlock *> &CSEBlocks;
     /// Data layout.
     const DataLayout &DL;
+    const BoUpSLP &R;
 
   public:
     ShuffleIRBuilder(IRBuilderBase &Builder,
                      SetVector<Instruction *> &GatherShuffleExtractSeq,
-                     DenseSet<BasicBlock *> &CSEBlocks, const DataLayout &DL)
+                     DenseSet<BasicBlock *> &CSEBlocks, const DataLayout &DL,
+                     const BoUpSLP &R)
         : Builder(Builder), GatherShuffleExtractSeq(GatherShuffleExtractSeq),
-          CSEBlocks(CSEBlocks), DL(DL) {}
+          CSEBlocks(CSEBlocks), DL(DL), R(R) {}
     ~ShuffleIRBuilder() = default;
+    /// With REVEC the scalars are vectors too and may be found behind the
+    /// shuffles. Vectorized scalars are erased, their new uses are rewritten
+    /// only if there is a userless external use.
+    bool canUse(const Value *V) const {
+      return !R.isVectorized(V) ||
+             any_of(R.Shared.ExternalUses, [&](const ExternalUser &EU) {
+               return EU.Scalar == V && !EU.User;
+             });
+    }
     /// Creates shufflevector for the 2 operands with the given mask.
     Value *createShuffleVector(Value *V1, Value *V2, ArrayRef<int> Mask) {
       if (V1->getType() != V2->getType()) {
@@ -25037,7 +25050,7 @@ class BoUpSLP::ShuffleInstructionBuilder final : public BaseShuffleAnalysis {
   Value *createShuffle(Value *V1, Value *V2, ArrayRef<int> Mask) {
     assert(V1 && "Expected at least one vector value.");
     ShuffleIRBuilder ShuffleBuilder(Builder, R.GatherShuffleExtractSeq,
-                                    R.CSEBlocks, *R.DL);
+                                    R.CSEBlocks, *R.DL, R);
     return BaseShuffleAnalysis::createShuffle<Value *>(
         V1, V2, Mask, ShuffleBuilder, ScalarTy, R.Opts.slp_revec);
   }
