@@ -295,6 +295,10 @@
 #define _LIBCPP_AVAILABILITY_HAS_NEW_SYNC _LIBCPP_INTRODUCED_IN_LLVM_22
 #define _LIBCPP_AVAILABILITY_NEW_SYNC _LIBCPP_INTRODUCED_IN_LLVM_22_ATTRIBUTE
 
+// This controls availability of the library symbols used by <__atomic/asymmetric_thread_fence.h>.
+#define _LIBCPP_AVAILABILITY_HAS_ASYMMETRIC_THREAD_FENCE _LIBCPP_INTRODUCED_IN_LLVM_24
+#define _LIBCPP_AVAILABILITY_ASYMMETRIC_THREAD_FENCE _LIBCPP_INTRODUCED_IN_LLVM_24_ATTRIBUTE
+
 // This controls whether `std::__hash_memory` is available in the dylib, which
 // is used for some `std::hash` specializations.
 #define _LIBCPP_AVAILABILITY_HAS_HASH_MEMORY _LIBCPP_INTRODUCED_IN_LLVM_21
