@@ -649,7 +649,7 @@ def main() -> None:
         "c11": "C11",
         "c17": "C17",
         "c23": "C23",
-        "c27": "C2Y",
+        "c2y": "C2y",
     }
     parser = argparse.ArgumentParser()
     parser.add_argument(
