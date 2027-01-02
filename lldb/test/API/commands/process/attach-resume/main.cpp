@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cstdio>
 #include <fcntl.h>
+#include <fstream>
 #include <thread>
 
 volatile bool debugger_flag = true; // The debugger will flip this to false
@@ -22,6 +23,8 @@ void *start(void *data)
 int main(int argc, char const *argv[])
 {
     lldb_enable_attach();
+    if (argc > 1)
+      std::ofstream(argv[1]).close();
 
     static const size_t nthreads = 16;
     std::thread threads[nthreads];
