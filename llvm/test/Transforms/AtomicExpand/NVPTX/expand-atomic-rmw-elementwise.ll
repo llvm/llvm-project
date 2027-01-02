@@ -4,7 +4,7 @@
 
 target triple = "nvptx64-nvidia-cuda"
 
-; A <1 x T> elementwise atomicrmw collapses directly to a scalar RMW.
+; Native <1 x T> elementwise atomicrmw is preserved for backend legalization.
 ; Shared-memory f32 atom.add preserves denormals, matching the default mode.
 define <1 x float> @fadd_v1f32_elementwise(ptr addrspace(3) %addr, <1 x float> %val) {
 ; CHECK-LABEL: @fadd_v1f32_elementwise(
@@ -17,7 +17,7 @@ entry:
   ret <1 x float> %old
 }
 
-; A <2 x float> elementwise fadd in shared memory splits into native scalar atomics.
+; Shared-memory fadd splits into one-lane atomics for backend legalization.
 define <2 x float> @fadd_v2f32_elementwise(ptr addrspace(3) %addr, <2 x float> %val) {
 ; CHECK-LABEL: @fadd_v2f32_elementwise(
 ; CHECK-NEXT:  entry:
@@ -291,22 +291,7 @@ entry:
 define <4 x float> @fadd_ignore_denormal_mode_v4f32_elementwise(ptr addrspace(1) %addr, <4 x float> %val) {
 ; CHECK-LABEL: @fadd_ignore_denormal_mode_v4f32_elementwise(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[LO_VAL:%.*]] = shufflevector <4 x float> [[VAL:%.*]], <4 x float> poison, <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[HI_VAL:%.*]] = shufflevector <4 x float> [[VAL]], <4 x float> poison, <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[ADDR:%.*]], i64 8
-; CHECK-NEXT:    [[LO_VAL2:%.*]] = shufflevector <2 x float> [[LO_VAL]], <2 x float> poison, <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[HI_VAL3:%.*]] = shufflevector <2 x float> [[LO_VAL]], <2 x float> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR4:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[ADDR]], i64 4
-; CHECK-NEXT:    [[LANE_OLD:%.*]] = atomicrmw elementwise fadd ptr addrspace(1) [[ADDR]], <1 x float> [[LO_VAL2]] monotonic, align 16, !atomic.ignore.denormal.mode [[META3:![0-9]+]]
-; CHECK-NEXT:    [[LANE_OLD6:%.*]] = atomicrmw elementwise fadd ptr addrspace(1) [[HI_PTR4]], <1 x float> [[HI_VAL3]] monotonic, align 4, !atomic.ignore.denormal.mode [[META3]]
-; CHECK-NEXT:    [[OLD:%.*]] = shufflevector <1 x float> [[LANE_OLD]], <1 x float> [[LANE_OLD6]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[LO_VAL7:%.*]] = shufflevector <2 x float> [[HI_VAL]], <2 x float> poison, <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[HI_VAL8:%.*]] = shufflevector <2 x float> [[HI_VAL]], <2 x float> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR9:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[HI_PTR]], i64 4
-; CHECK-NEXT:    [[LANE_OLD12:%.*]] = atomicrmw elementwise fadd ptr addrspace(1) [[HI_PTR]], <1 x float> [[LO_VAL7]] monotonic, align 8, !atomic.ignore.denormal.mode [[META3]]
-; CHECK-NEXT:    [[LANE_OLD14:%.*]] = atomicrmw elementwise fadd ptr addrspace(1) [[HI_PTR9]], <1 x float> [[HI_VAL8]] monotonic, align 4, !atomic.ignore.denormal.mode [[META3]]
-; CHECK-NEXT:    [[OLD10:%.*]] = shufflevector <1 x float> [[LANE_OLD12]], <1 x float> [[LANE_OLD14]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[OLD1:%.*]] = shufflevector <2 x float> [[OLD]], <2 x float> [[OLD10]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[OLD1:%.*]] = atomicrmw elementwise fadd ptr addrspace(1) [[ADDR:%.*]], <4 x float> [[VAL:%.*]] monotonic, align 16, !atomic.ignore.denormal.mode [[META3:![0-9]+]]
 ; CHECK-NEXT:    ret <4 x float> [[OLD1]]
 ;
 entry:
