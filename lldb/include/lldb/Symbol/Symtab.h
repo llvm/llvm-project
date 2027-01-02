@@ -17,6 +17,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <thread>
 #include <vector>
 
 namespace lldb_private {
@@ -127,6 +128,7 @@ public:
   bool IsIncomplete() const { return m_incomplete; }
 
   void SectionFileAddressesChanged();
+
   void
   Dump(Stream *s, Target *target, SortOrder sort_type,
        Mangled::NamePreference name_preference = Mangled::ePreferDemangled);
@@ -138,6 +140,13 @@ public:
   /// Return the mutex that protects this symbol table.  Reserve(), Resize(),
   /// AddSymbol() and SymbolAtIndex() don't lock it, so that a caller that adds
   /// or looks at many symbols can lock it once around all of them.
+  ///
+  /// Lock the module's mutex before this one.  The first method that needs
+  /// deferred symbols loads them, locking the module's mutex and then this
+  /// one, so calling such a method with only this mutex locked can deadlock.
+  /// The exception is ObjectFile::GetSymtab() creating a symbol table whose
+  /// symbols aren't deferred: it holds this mutex while
+  /// ObjectFile::ParseSymtab() runs, which can lock the module's mutex.
   std::recursive_mutex &GetMutex() { return m_mutex; }
   Symbol *FindSymbolByID(lldb::user_id_t uid) const;
   Symbol *SymbolAtIndex(size_t idx);
@@ -302,21 +311,31 @@ public:
   /// - other sources.
   /// All of the above sources are combined and one symbol table results after
   /// all sources have been considered.
+  ///
+  /// LoadSymbols() calls this right after the object file parses the symbols.
+  /// Finalize() doesn't, as symbol files call it after adding symbols, which
+  /// don't belong in the object file's cache file.  This loads deferred
+  /// symbols first.
   void SaveToCache();
 
-  /// Load the symbol table from the index cache.
-  ///
-  /// Quickly load the finalized symbol table from the index cache. This saves
-  /// time when the debugger starts up. The index cache file for the symbol
-  /// table has the modification time set to the same time as the main module.
-  /// If the cache file exists and the modification times match, we will load
-  /// the symbol table from the serialized cache file.
-  ///
-  /// \return
-  ///   True if the symbol table was successfully loaded from the index cache,
-  ///   false if the symbol table wasn't cached or was out of date.
-  bool LoadFromCache();
+  /// Return false while a Bloom filter defers loading the symbols.
+  bool AreSymbolsLoaded() const { return m_symbols_loaded; }
 
+  /// Load the symbols now if loading them was deferred.
+  ///
+  /// Call this before changing anything that the object file plug-in reads
+  /// when it parses the symbols, like the file addresses of the module's
+  /// sections, so that a deferred load doesn't parse the changed state.  Call
+  /// it before walking the symbols by index too, so that GetNumSymbols() is
+  /// the number loaded, not the number that a Bloom filter's cache file
+  /// recorded.
+  ///
+  /// This locks the module's mutex, see GetMutex(): don't call it with only
+  /// this symbol table's mutex locked.  \a caller is the function that needs
+  /// the symbols, for the deferred load's log and statistics.
+  void LoadSymbolsIfDeferred(const char *caller = __builtin_FUNCTION()) {
+    EnsureSymbolsLoaded(caller);
+  }
 
   /// Accessors for the bool that indicates if the debug info index was loaded
   /// from, or saved to the module index cache.
@@ -383,6 +402,27 @@ protected:
   void InitAddressIndexes();
   void CalculateHasSourceFiles() const;
 
+  /// Load the symbols if loading them was deferred.  Every method that looks
+  /// at or changes the symbols must call this before it locks m_mutex, see
+  /// GetMutex().  On the loading thread this returns straight away, as
+  /// ObjectFile::ParseSymtab() calls those methods.
+  void EnsureSymbolsLoaded(const char *caller = __builtin_FUNCTION()) const {
+    if (!m_symbols_loaded && !IsLoadingSymbolsOnThisThread())
+      const_cast<Symtab *>(this)->LoadDeferredSymbols(caller);
+  }
+
+  /// Return true if this thread is in LoadDeferredSymbols().  This needs no
+  /// lock: only the loading thread can find its own ID in m_loading_thread.
+  ///
+  /// The loading thread holds the module's mutex for the whole load
+  /// (ObjectFile::ParseSymtab(), Finalize(), InitNameIndexes(),
+  /// SaveToCache(), building the Bloom filters), so it must not wait for
+  /// other threads that call this symbol table's methods: they would wait for
+  /// the module's mutex.
+  bool IsLoadingSymbolsOnThisThread() const {
+    return m_loading_thread.load() == std::this_thread::get_id();
+  }
+
   /// Provide thread safety for this symbol table.
   mutable std::recursive_mutex m_mutex;
 
@@ -411,8 +451,46 @@ protected:
   /// A bitmask of lldb::SymtabState flags.
   std::atomic<uint32_t> m_state = lldb::eSymtabStateNone;
 
+  /// Only LoadBloomFilterFromCache() sets this to false, before anything else
+  /// can use the symbol table. After that it only becomes true, with m_mutex
+  /// held, once all of the symbols are loaded.
+  std::atomic<bool> m_symbols_loaded{true};
+
+  /// The thread in LoadDeferredSymbols(), if any.  Set and cleared with
+  /// m_mutex held, and cleared only after m_symbols_loaded is set.  Atomic so
+  /// that IsLoadingSymbolsOnThisThread() needs no lock.
+  std::atomic<std::thread::id> m_loading_thread{std::thread::id()};
+
 private:
+  /// Load the symbol table from the index cache.
+  ///
+  /// The cache file's signature has the object file's UUID and modification
+  /// times, and the cache file is used only if they still match.  Only
+  /// LoadSymbols() may call this: it adds the symbols, and a deferred load
+  /// would add them again.
+  ///
+  /// \return
+  ///   True if the symbol table was successfully loaded from the index cache,
+  ///   false if the symbol table wasn't cached or was out of date.
+  bool LoadFromCache();
+
+  /// For ObjectFile::GetSymtab() to call LoadBloomFilterFromCache() and
+  /// LoadSymbols().
+  friend class ObjectFile;
+
   void SetStateFlags(lldb::SymtabState state) { m_state.fetch_or(state); }
+
+  /// Load the symbols, saving them and their Bloom filter to the index cache if
+  /// enabled. Call this only once per symbol table, before anything has added
+  /// symbols: it doesn't check whether they are already loaded.
+  void LoadSymbols();
+
+  /// Load the deferred symbols.  This locks the module's mutex before m_mutex,
+  /// see GetMutex().  \a caller is the function that needs the symbols, and
+  /// \a matched_name the name that a name lookup looked up, if one did; both
+  /// are for the log and statistics.
+  void LoadDeferredSymbols(const char *caller,
+                           llvm::StringRef matched_name = {});
 
   /// Discard all of the name indexes, so that the next lookup builds them
   /// again.  InitNameIndexes() appends to every map, so each one must be

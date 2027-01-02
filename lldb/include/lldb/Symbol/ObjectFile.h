@@ -335,6 +335,16 @@ public:
   /// populate is supplied as an argument and doesn't need to be created by
   /// each plug-in.
   ///
+  /// If a Bloom filter deferred loading the symbols, this runs later, on
+  /// whichever thread first needs them, with the module's mutex and \a symtab's
+  /// mutex locked.  Don't wait here for other threads (e.g. thread pool tasks)
+  /// that call \a symtab's methods: they would try to load the symbols too and
+  /// wait for the module's mutex, see Symtab::IsLoadingSymbolsOnThisThread().
+  ///
+  /// If a change to a plug-in gives a file's symbols other names, increment
+  /// kBloomFilterCacheVersion in Symtab.cpp, or Bloom filters cached before
+  /// the change will rule out the new names.
+  ///
   /// \param
   ///     The symbol table to populate.
   virtual void ParseSymtab(Symtab &symtab) = 0;

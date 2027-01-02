@@ -1429,8 +1429,9 @@ void Module::PreloadSymbols() {
   if (Symtab *symtab = sym_file->GetSymtab())
     symtab->PreloadSymbols();
 
-  // Now let the symbol file preload its data and the symbol table will be
-  // available without needing to take the module lock.
+  // Now let the symbol file preload its data.  It waits for its worker threads
+  // (e.g. DWARF indexing) with this module's mutex held, so they must not use
+  // a symbol table whose symbols are deferred, see GetMutex().
   sym_file->PreloadSymbols();
 }
 

@@ -878,8 +878,16 @@ public:
   // when the module first gets created.
   bool FileHasChanged() const;
 
-  // SymbolFile and ObjectFile member objects should lock the
-  // module mutex to avoid deadlocks.
+  /// SymbolFile and ObjectFile member objects should lock the module mutex to
+  /// avoid deadlocks.
+  ///
+  /// Don't hold this mutex while waiting for other threads (e.g. thread pool
+  /// tasks) that might use this module's symbol table: loading deferred
+  /// symbols locks it.  Module::PreloadSymbols() does hold it while DWARF
+  /// indexing tasks run.  That works because those tasks use the symbol table
+  /// only to relocate a relocatable file's sections (see
+  /// ObjectFileELF::RelocateSection()), and such a file's symbols are never
+  /// deferred.  Don't add tasks that use it otherwise.
   std::recursive_mutex &GetMutex() const { return m_mutex; }
 
   PathMappingList &GetSourceMappingList() { return m_source_mappings; }
