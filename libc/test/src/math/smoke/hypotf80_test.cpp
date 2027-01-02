@@ -22,6 +22,7 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/hypotf80_double_eval.h"
+#include "src/__support/math/hypotf80_float_eval.h"
 #include "src/__support/math/hypotf80_integer_eval.h"
 #include "src/math/hypotf80.h"
 
@@ -69,6 +70,10 @@ static_assert(LIBC_NAMESPACE::math::integer_eval::hypotf80(
 
 LIBC_NOINLINE float80 hypotf80_double_eval(float80 x, float80 y) {
   return LIBC_NAMESPACE::math::double_eval::hypotf80(x, y);
+}
+
+LIBC_NOINLINE float80 hypotf80_float_eval(float80 x, float80 y) {
+  return LIBC_NAMESPACE::math::float_eval::hypotf80(x, y);
 }
 
 LIBC_NOINLINE float80 hypotf80_integer_eval(float80 x, float80 y) {
@@ -296,6 +301,7 @@ public:
 
 LIST_HYPOTF80_SMOKE_TESTS(Default, LIBC_NAMESPACE::hypotf80)
 LIST_HYPOTF80_SMOKE_TESTS(DoubleEval, hypotf80_double_eval)
+LIST_HYPOTF80_SMOKE_TESTS(FloatEval, hypotf80_float_eval)
 LIST_HYPOTF80_SMOKE_TESTS(IntegerEval, hypotf80_integer_eval)
 
 #ifdef LIBC_TEST_FTZ_DAZ
@@ -304,6 +310,9 @@ TEST_F(LlvmLibcHypotf80TestDefault, FTZDAZNormal) {
 }
 TEST_F(LlvmLibcHypotf80TestDoubleEval, FTZDAZNormal) {
   test_ftz_daz_normal(&hypotf80_double_eval);
+}
+TEST_F(LlvmLibcHypotf80TestFloatEval, FTZDAZNormal) {
+  test_ftz_daz_normal(&hypotf80_float_eval);
 }
 TEST_F(LlvmLibcHypotf80TestIntegerEval, FTZDAZNormal) {
   test_ftz_daz_normal(&hypotf80_integer_eval);
