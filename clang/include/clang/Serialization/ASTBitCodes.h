@@ -760,6 +760,9 @@ enum ASTRecordTypes {
 
   /// Record code for mapped classes whose offload vtable marking was deferred.
   OMP_DEFERRED_OFFLOAD_VTABLES = 82,
+
+  /// Section flags and the declarations or pragmas that established them.
+  SECTION_INFOS = 83,
 };
 
 /// Record types used within a source manager block.

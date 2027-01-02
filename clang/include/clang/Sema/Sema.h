@@ -2308,6 +2308,9 @@ public:
   void ActOnPragmaMSVtorDisp(PragmaMsStackAction Action,
                              SourceLocation PragmaLoc, MSVtorDispMode Value);
 
+  /// Find the visible entry for a section. Prefers explicit entries, and then
+  /// writable ones in case the visible modules disagree.
+  const ASTContext::SectionInfo *lookupVisibleSection(StringRef SectionName);
   bool UnifySection(StringRef SectionName, int SectionFlags,
                     NamedDecl *TheDecl);
   bool UnifySection(StringRef SectionName, int SectionFlags,
