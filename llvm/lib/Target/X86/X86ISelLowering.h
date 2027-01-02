@@ -110,7 +110,13 @@ namespace llvm {
 
     unsigned getJumpTableEncoding() const override;
     bool useSoftFloat() const override;
-
+    /// Return true if X86 prefers to expand get_active_lane_mask into a scalar
+    /// bitmask sequence.
+    bool shouldExpandGetActiveLaneMaskUsingScalar(EVT VT) const;
+    bool shouldExpandGetActiveLaneMask(EVT ResVT, EVT IndexVT) const override;
+    SDValue expandGetActiveLaneMask(SelectionDAG &DAG, EVT VT, SDValue Index,
+                                    SDValue TripCount, const SDLoc &DL) const;
+    SDValue LowerGET_ACTIVE_LANE_MASK(SDValue Op, SelectionDAG &DAG) const;
     void markLibCallAttributes(MachineFunction *MF, unsigned CC,
                                ArgListTy &Args) const override;
 

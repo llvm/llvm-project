@@ -148,6 +148,12 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
 
   setTruncStoreAction(MVT::f64, MVT::f32, Expand);
 
+  // Custom-lower vector types eligible for scalar bitmask expansion.
+  for (MVT VT : MVT::fixedlen_vector_valuetypes()) {
+    if (shouldExpandGetActiveLaneMaskUsingScalar(VT))
+      setOperationAction(ISD::GET_ACTIVE_LANE_MASK, VT, Custom);
+  }
+
   // SETOEQ and SETUNE require checking two conditions.
   for (auto VT : {MVT::f32, MVT::f64, MVT::f80}) {
     setCondCodeAction(ISD::SETOEQ, VT, Expand);
@@ -19988,6 +19994,16 @@ X86TargetLowering::LowerBlockAddress(SDValue Op, SelectionDAG &DAG) const {
   return Result;
 }
 
+SDValue X86TargetLowering::LowerGET_ACTIVE_LANE_MASK(SDValue Op,
+                                                     SelectionDAG &DAG) const {
+  EVT VT = Op.getValueType();
+  if (!shouldExpandGetActiveLaneMaskUsingScalar(VT))
+    return SDValue();
+
+  return expandGetActiveLaneMask(DAG, VT, Op.getOperand(0), Op.getOperand(1),
+                                 SDLoc(Op));
+}
+
 /// Creates target global address or external symbol nodes for calls or
 /// other uses.
 SDValue X86TargetLowering::LowerGlobalOrExternal(SDValue Op, SelectionDAG &DAG,
@@ -33148,6 +33164,15 @@ bool X86TargetLowering::needsCmpXchgNb(unsigned OpWidth) const {
   return false;
 }
 
+bool X86TargetLowering::shouldExpandGetActiveLaneMask(EVT ResVT,
+                                                      EVT IndexVT) const {
+  // Keep ISD::GET_ACTIVE_LANE_MASK for X86 custom lowering.
+  if (shouldExpandGetActiveLaneMaskUsingScalar(ResVT))
+    return false;
+
+  return TargetLowering::shouldExpandGetActiveLaneMask(ResVT, IndexVT);
+}
+
 TargetLoweringBase::AtomicExpansionKind
 X86TargetLowering::shouldExpandAtomicStoreInIR(const StoreInst *SI) const {
   unsigned Size =
@@ -33188,6 +33213,65 @@ X86TargetLowering::shouldExpandAtomicLoadInIR(const LoadInst *LI) const {
 
   return needsCmpXchgNb(Size) ? AtomicExpansionKind::CmpXChg
                               : AtomicExpansionKind::None;
+}
+
+bool X86TargetLowering::shouldExpandGetActiveLaneMaskUsingScalar(EVT VT) const {
+  if (!VT.isFixedLengthVector())
+    return false;
+
+  unsigned NumElts = VT.getVectorNumElements();
+
+  // Only consider power-of-2 vector lengths up to 64.
+  if (NumElts > 64 || !isPowerOf2_32(NumElts))
+    return false;
+
+  // AVX-512 natively supports mask registers (kmov/bzhi) for >=16.
+  if (Subtarget.hasAVX512())
+    return NumElts >= 16;
+
+  // Without AVX-512, bitcasting to vXi1 requires costly unpacking (e.g. pinsrb)
+  // on smaller vectors. Only expand v64i1 to avoid its 80+ vector instructions.
+  return NumElts == 64;
+}
+
+SDValue X86TargetLowering::expandGetActiveLaneMask(SelectionDAG &DAG, EVT VT,
+                                                   SDValue Index,
+                                                   SDValue TripCount,
+                                                   const SDLoc &DL) const {
+
+  if (!VT.isFixedLengthVector())
+    return SDValue();
+
+  unsigned NumElts = VT.getVectorNumElements();
+
+  // Scalar integer type wide enough to hold all lane bits (at least i8).
+  unsigned MaskBits = llvm::PowerOf2Ceil(std::max(8u, NumElts));
+  EVT MaskVT = EVT::getIntegerVT(*DAG.getContext(), MaskBits);
+
+  if (!isTypeLegal(MaskVT))
+    return SDValue();
+
+  EVT IndexVT = Index.getValueType();
+
+  SDValue Diff = DAG.getNode(ISD::USUBSAT, DL, IndexVT, TripCount, Index);
+  // Clamp to vector length: k = umin(Diff, NumElts).
+  SDValue MaxLanes = DAG.getConstant(NumElts, DL, IndexVT);
+  SDValue Clamped = DAG.getNode(ISD::UMIN, DL, IndexVT, Diff, MaxLanes);
+  // Build the scalar bitmask: (1 << k) - 1.
+  EVT ShiftAmtVT = getShiftAmountTy(MaskVT, DAG.getDataLayout());
+  SDValue ShiftAmt = DAG.getZExtOrTrunc(Clamped, DL, ShiftAmtVT);
+  SDValue One = DAG.getConstant(1, DL, MaskVT);
+  SDValue Shl = DAG.getNode(ISD::SHL, DL, MaskVT, One, ShiftAmt);
+  SDValue ScalarMask = DAG.getNode(ISD::SUB, DL, MaskVT, Shl, One);
+  // Bitcast to a boolean vector matching the integer bit width.
+  EVT BoolVecVT =
+      EVT::getVectorVT(*DAG.getContext(), MVT::i1, MaskVT.getSizeInBits());
+  SDValue Bitcast = DAG.getNode(ISD::BITCAST, DL, BoolVecVT, ScalarMask);
+
+  if (BoolVecVT == VT)
+    return Bitcast;
+
+  return DAG.getExtractSubvector(DL, VT, Bitcast, 0);
 }
 
 enum BitTestKind : unsigned {
@@ -35326,6 +35410,7 @@ SDValue X86TargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   switch (Op.getOpcode()) {
   // clang-format off
   default: llvm_unreachable("Should not custom lower this!");
+  case ISD::GET_ACTIVE_LANE_MASK:    return LowerGET_ACTIVE_LANE_MASK(Op, DAG);
   case ISD::ATOMIC_FENCE:       return LowerATOMIC_FENCE(Op, Subtarget, DAG);
   case ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS:
     return LowerCMP_SWAP(Op, Subtarget, DAG);
@@ -35545,6 +35630,19 @@ void X86TargetLowering::ReplaceNodeResults(SDNode *N,
     SDValue Vec =
         DAG.getNode(N->getOpcode(), dl, MVT::v8bf16, VecOps, N->getFlags());
     Results.push_back(DAG.getExtractVectorElt(dl, MVT::bf16, Vec, 0));
+    return;
+  }
+  case ISD::GET_ACTIVE_LANE_MASK: {
+    EVT VT = N->getValueType(0);
+    if (!shouldExpandGetActiveLaneMaskUsingScalar(VT))
+      return;
+    SDValue Res = expandGetActiveLaneMask(DAG, VT, N->getOperand(0),
+                                          N->getOperand(1), SDLoc(N));
+
+    assert(Res && "Expected scalar expansion for GET_ACTIVE_LANE_MASK");
+    assert(Res.getValueType() == VT && "Unexpected result type");
+    Results.push_back(Res);
+
     return;
   }
   case X86ISD::CVTPH2PS: {
