@@ -255,6 +255,18 @@ spirv.func @sincos_vector(%x: vector<3xf16>, %p: !spirv.ptr<vector<3xf16>, Cross
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.prefetch
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @prefetch
+// CHECK-SAME: (%[[PTR:.*]]: !llvm.ptr, %{{.*}}: i64)
+spirv.func @prefetch(%ptr: !spirv.ptr<vector<4xf32>, CrossWorkgroup>, %num: i64) "None" {
+  // CHECK: "llvm.intr.prefetch"(%[[PTR]]) <{cache = 1 : i32, hint = 3 : i32, rw = 0 : i32}> : (!llvm.ptr) -> ()
+  spirv.CL.prefetch %ptr, %num : !spirv.ptr<vector<4xf32>, CrossWorkgroup>, i64
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.printf
 //===----------------------------------------------------------------------===//
 

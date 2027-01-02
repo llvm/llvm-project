@@ -2709,6 +2709,21 @@ public:
   }
 };
 
+/// Converts `spirv.CL.prefetch` to a read `llvm.intr.prefetch` with maximum
+/// locality. `num_elements` is dropped as LLVM has no counterpart for it.
+class CLPrefetchPattern : public SPIRVToLLVMConversion<spirv::CLPrefetchOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::CLPrefetchOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::CLPrefetchOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOpWithNewOp<LLVM::Prefetch>(op, adaptor.getPtr(), /*rw=*/0,
+                                                /*hint=*/3, /*cache=*/1);
+    return success();
+  }
+};
+
 /// Converts `spirv.CL.printf` to a call to the variadic OpenCL `printf`.
 class CLPrintfPattern : public SPIRVToLLVMConversion<spirv::CLPrintfOp> {
 public:
@@ -3279,8 +3294,8 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            DirectConversionPattern<spirv::CLUAddSatOp, LLVM::UAddSat>,
            DirectConversionPattern<spirv::CLSSubSatOp, LLVM::SSubSat>,
            DirectConversionPattern<spirv::CLUSubSatOp, LLVM::USubSat>,
-           CLMixPattern, CLSincosPattern, InverseSqrtPattern<spirv::CLRsqrtOp>,
-           SAbsPattern<spirv::CLSAbsOp>,
+           CLMixPattern, CLPrefetchPattern, CLSincosPattern,
+           InverseSqrtPattern<spirv::CLRsqrtOp>, SAbsPattern<spirv::CLSAbsOp>,
            ClampPattern<spirv::CLFClampOp, LLVM::MinNumOp, LLVM::MaxNumOp>,
            ClampPattern<spirv::CLSClampOp, LLVM::SMinOp, LLVM::SMaxOp>,
            ClampPattern<spirv::CLUClampOp, LLVM::UMinOp, LLVM::UMaxOp>,
