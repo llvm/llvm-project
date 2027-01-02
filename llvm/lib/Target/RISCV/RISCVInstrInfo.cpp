@@ -4065,6 +4065,18 @@ RISCVInstrInfo::getOutliningCandidateInfo(
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
 
+  // Count the number of CFI instructions in the candidate, if present.
+  unsigned CFICount = 0;
+  for (auto &I : RepeatedSequenceLocs.front()) {
+    if (I.isCFIInstruction())
+      CFICount++;
+  }
+
+  // If we have CFI instructions, we can only outline if the outlined section
+  // can be a tail call.
+  if (CFICount > 0 && !RepeatedSequenceLocs.front().back().isReturn())
+    return std::nullopt;
+
   // Analyze each candidate and erase the ones that are not viable.
   llvm::erase_if(RepeatedSequenceLocs, [this](const auto &Candidate) {
     return analyzeCandidate(Candidate);
@@ -4079,13 +4091,6 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   unsigned InstrSizeCExt =
       Candidate.getMF()->getSubtarget<RISCVSubtarget>().hasStdExtZca() ? 2 : 4;
   unsigned CallOverhead = 0, FrameOverhead = 0;
-
-  // Count the number of CFI instructions in the candidate, if present.
-  unsigned CFICount = 0;
-  for (auto &I : Candidate) {
-    if (I.isCFIInstruction())
-      CFICount++;
-  }
 
   // Ensure CFI coverage matches: comparing the number of CFIs in the candidate
   // with the total number of CFIs in the parent function for each candidate.
@@ -4115,11 +4120,6 @@ RISCVInstrInfo::getOutliningCandidateInfo(
     // jr t0 = 4 bytes, 2 bytes if compressed instructions are enabled.
     FrameOverhead = InstrSizeCExt;
   }
-
-  // If we have CFI instructions, we can only outline if the outlined section
-  // can be a tail call.
-  if (MOCI != MachineOutlinerTailCall && CFICount > 0)
-    return std::nullopt;
 
   if (MOCI == MachineOutlinerDefault) {
     // Set per-candidate overhead based on X5 availability
