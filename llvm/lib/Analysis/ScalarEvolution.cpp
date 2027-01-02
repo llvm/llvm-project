@@ -195,6 +195,13 @@ LLVM_DUMP_METHOD void SCEV::dump() const {
   print(dbgs());
   dbgs() << '\n';
 }
+
+namespace llvm {
+template <> LLVM_DUMP_METHOD void SCEVUseT<const SCEV *>::dump() const {
+  print(dbgs());
+  dbgs() << '\n';
+}
+} // namespace llvm
 #endif
 
 void SCEV::print(raw_ostream &OS) const {

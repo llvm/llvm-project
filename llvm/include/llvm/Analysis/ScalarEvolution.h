@@ -2858,8 +2858,13 @@ void SCEVUseT<SCEVPtrT>::print(raw_ostream &OS) const {
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+// Only `SCEVUse::dump` is LLVM_DUMP_METHOD, and it is defined out of line.
+// Marking the template would emit `dump` and `print` for every pointer type
+// in every translation unit that includes this header.
+template <> LLVM_ABI void SCEVUseT<const SCEV *>::dump() const;
+
 template <typename SCEVPtrT>
-LLVM_DUMP_METHOD void SCEVUseT<SCEVPtrT>::dump() const {
+LLVM_ATTRIBUTE_NOINLINE void SCEVUseT<SCEVPtrT>::dump() const {
   print(dbgs());
   dbgs() << '\n';
 }
