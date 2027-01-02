@@ -105,6 +105,7 @@
 #include "math/dsqrtl.h"
 #include "math/dsubf128.h"
 #include "math/dsubl.h"
+#include "math/erfbf16.h"
 #include "math/erfcf16.h"
 #include "math/erff.h"
 #include "math/erff16.h"
