@@ -368,10 +368,9 @@ entry:
 
 define <vscale x 4 x i32> @neg_forward_load_unstable(ptr %loc) {
 ; CHECK-LABEL: @neg_forward_load_unstable(
-; CHECK-NEXT:    [[PTR_BYTES:%.*]] = load <vscale x 2 x b64>, ptr [[LOC:%.*]], align 16
-; CHECK-NEXT:    [[PTR:%.*]] = bitcast <vscale x 2 x b64> [[PTR_BYTES]] to <vscale x 2 x ptr addrspace(4)>
+; CHECK-NEXT:    [[PTR:%.*]] = load <vscale x 2 x ptr addrspace(4)>, ptr [[LOC:%.*]], align 16
 ; CHECK-NEXT:    call void @use.nxv2(<vscale x 2 x ptr addrspace(4)> [[PTR]])
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <vscale x 2 x b64> [[PTR_BYTES]] to <vscale x 4 x i32>
+; CHECK-NEXT:    [[TMP1:%.*]] = load <vscale x 4 x i32>, ptr [[LOC]], align 16
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[TMP1]]
 ;
   %ptr = load <vscale x 2 x ptr addrspace(4)>, ptr %loc
@@ -382,10 +381,9 @@ define <vscale x 4 x i32> @neg_forward_load_unstable(ptr %loc) {
 
 define <vscale x 2 x i64> @neg_forward_load_external_state(ptr %loc) {
 ; CHECK-LABEL: @neg_forward_load_external_state(
-; CHECK-NEXT:    [[PTR_BYTES:%.*]] = load <vscale x 1 x b128>, ptr [[LOC:%.*]], align 16
-; CHECK-NEXT:    [[PTR:%.*]] = bitcast <vscale x 1 x b128> [[PTR_BYTES]] to <vscale x 1 x ptr addrspace(200)>
+; CHECK-NEXT:    [[PTR:%.*]] = load <vscale x 1 x ptr addrspace(200)>, ptr [[LOC:%.*]], align 16
 ; CHECK-NEXT:    call void @use.nxv1(<vscale x 1 x ptr addrspace(200)> [[PTR]])
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <vscale x 1 x b128> [[PTR_BYTES]] to <vscale x 2 x i64>
+; CHECK-NEXT:    [[TMP1:%.*]] = load <vscale x 2 x i64>, ptr [[LOC]], align 16
 ; CHECK-NEXT:    ret <vscale x 2 x i64> [[TMP1]]
 ;
   %ptr = load <vscale x 1 x ptr addrspace(200)>, ptr %loc

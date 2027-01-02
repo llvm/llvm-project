@@ -1724,6 +1724,10 @@ bool GVNPassImpl::canForwardLoad(LoadInst *DepLoad, unsigned Offset,
                                  LoadInst *Load) {
   if (!needsByteLoad(DepLoad, Offset, Load, AC, DT))
     return true;
+  // Pointers that are unstable or have external state must be loaded as
+  // pointers.
+  if (DepLoad->getDataLayout().mustNotIntroduceIntToPtr(DepLoad->getType()))
+    return false;
   // DepLoad must become a byte load. Bytes lower to integers, and a volatile
   // load can't change from floating-point to integer.
   if (DepLoad->isVolatile() && DepLoad->getType()->isFPOrFPVectorTy())
