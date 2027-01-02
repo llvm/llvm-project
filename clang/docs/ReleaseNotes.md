@@ -712,6 +712,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Improvements to Clang's diagnostics
 
+- Improved the diagnostic for C block-scope `_Thread_local` declarations
+  that omit `static` or `extern`.
 - The `translation unit is too large for Clang to process: ran out of source
   locations` error now reports a source location and the per-file
   source-location usage breakdown when the address space is exhausted by macro

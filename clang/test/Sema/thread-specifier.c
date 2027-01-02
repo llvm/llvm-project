@@ -38,7 +38,11 @@ int f(__thread int t7) { // expected-error {{' is only allowed on variable decla
 #if defined(GNU)
   // expected-error@-2 {{'__thread' variables must have global storage}}
 #elif defined(C11) || defined(C99)
-  // expected-error@-4 {{'_Thread_local' variables must have global storage}}
+#ifdef __cplusplus
+  // expected-error@-5 {{'_Thread_local' variables must have global storage}}
+#else
+  // expected-error@-7 {{'_Thread_local' at block scope must specify 'static' or 'extern'}}
+#endif
 #endif
   extern __thread int t9; // thread-local-warning {{'_Thread_local' is a C11 extension}}
   static __thread int t10; // thread-local-warning {{'_Thread_local' is a C11 extension}}
