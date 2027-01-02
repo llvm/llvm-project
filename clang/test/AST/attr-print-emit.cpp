@@ -25,6 +25,12 @@ char *fmta(int, const char *) __attribute__((format_arg(2)));
 // CHECK: void nn(int *, int *) __attribute__((nonnull(1, 2)));
 void nn(int *, int *) __attribute__((nonnull(1, 2)));
 
+// CHECK: void nninz(int *, int) __attribute__((nonnull_if_nonzero(1, 2)));
+void nninz(int *, int) __attribute__((nonnull_if_nonzero(1, 2)));
+
+// CHECK: void nninz3(int *, int, int) __attribute__((nonnull_if_nonzero(1, 2, 3)));
+void nninz3(int *, int, int) __attribute__((nonnull_if_nonzero(1, 2, 3)));
+
 // CHECK: int *aa(int i) __attribute__((alloc_align(1)));
 int *aa(int i) __attribute__((alloc_align(1)));
 
@@ -57,6 +63,12 @@ class C {
 
   // CHECK: void nn(int *, int *) __attribute__((nonnull(2, 3)));
   void nn(int *, int *) __attribute__((nonnull(2, 3)));
+
+  // CHECK: void nninz(int *, int) __attribute__((nonnull_if_nonzero(2, 3)));
+  void nninz(int *, int) __attribute__((nonnull_if_nonzero(2, 3)));
+
+  // CHECK: void nninz3(int *, int, int) __attribute__((nonnull_if_nonzero(2, 3, 4)));
+  void nninz3(int *, int, int) __attribute__((nonnull_if_nonzero(2, 3, 4)));
 
   // CHECK: int *aa(int i) __attribute__((alloc_align(2)));
   int *aa(int i) __attribute__((alloc_align(2)));
