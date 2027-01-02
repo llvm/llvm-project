@@ -1101,9 +1101,9 @@ define i64 @oneusei64_d(i64 %val, i64 %numhighbits, ptr %escape) nounwind {
 ; X86-BASELINE-NEXT:  # %bb.1:
 ; X86-BASELINE-NEXT:    movl %eax, %esi
 ; X86-BASELINE-NEXT:  .LBB21_2:
+; X86-BASELINE-NEXT:    xorl %ebx, %ebx
 ; X86-BASELINE-NEXT:    movl %esi, %eax
 ; X86-BASELINE-NEXT:    shrl %cl, %eax
-; X86-BASELINE-NEXT:    xorl %ebx, %ebx
 ; X86-BASELINE-NEXT:    testb $32, %cl
 ; X86-BASELINE-NEXT:    movl $0, %edx
 ; X86-BASELINE-NEXT:    jne .LBB21_4
@@ -1137,11 +1137,11 @@ define i64 @oneusei64_d(i64 %val, i64 %numhighbits, ptr %escape) nounwind {
 ; X86-BMI1-NEXT:    movl %edx, %eax
 ; X86-BMI1-NEXT:    shll %cl, %eax
 ; X86-BMI1-NEXT:    shldl %cl, %edx, %esi
+; X86-BMI1-NEXT:    xorl %edx, %edx
 ; X86-BMI1-NEXT:    testb $32, %cl
 ; X86-BMI1-NEXT:    cmovnel %eax, %esi
 ; X86-BMI1-NEXT:    movl %esi, %edi
 ; X86-BMI1-NEXT:    shrl %cl, %edi
-; X86-BMI1-NEXT:    xorl %edx, %edx
 ; X86-BMI1-NEXT:    testb $32, %cl
 ; X86-BMI1-NEXT:    cmovnel %edx, %eax
 ; X86-BMI1-NEXT:    cmovel %edi, %edx

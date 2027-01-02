@@ -214,15 +214,15 @@ define i32 @PR40483_sub3(ptr, i32) nounwind {
 ; X64-LABEL: PR40483_sub3:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movl (%rdi), %ecx
-; X64-NEXT:    movl %ecx, %eax
-; X64-NEXT:    subl %esi, %eax
-; X64-NEXT:    movl %eax, %edx
-; X64-NEXT:    negl %edx
-; X64-NEXT:    orl %eax, %edx
-; X64-NEXT:    xorl %eax, %eax
+; X64-NEXT:    xorl %edx, %edx
+; X64-NEXT:    movl %ecx, %r8d
+; X64-NEXT:    subl %esi, %r8d
+; X64-NEXT:    movl %r8d, %eax
+; X64-NEXT:    negl %eax
+; X64-NEXT:    orl %r8d, %eax
 ; X64-NEXT:    subl %esi, %ecx
 ; X64-NEXT:    movl %ecx, (%rdi)
-; X64-NEXT:    cmovael %edx, %eax
+; X64-NEXT:    cmovbl %edx, %eax
 ; X64-NEXT:    retq
   %3 = load i32, ptr %0, align 8
   %4 = tail call { i8, i32 } @llvm.x86.subborrow.32(i8 0, i32 %3, i32 %1)
