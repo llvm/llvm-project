@@ -7,6 +7,7 @@ target datalayout = "e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-f3
 
 @hello = constant [12 x i8] c"hello world\00"
 @w = constant [2 x i8] c"w\00"
+@redundant = constant [4 x i8] c"aba\00"
 @null = constant [1 x i8] zeroinitializer
 
 declare ptr @strpbrk(ptr, ptr)
@@ -53,6 +54,17 @@ define ptr @test_simplify4(ptr %str) {
 ;
 
   %ret = call ptr @strpbrk(ptr %str, ptr @w)
+  ret ptr %ret
+}
+
+; Check strpbrk(s, "aba") -> strpbrk(s, "ab").
+
+define ptr @test_simplify5(ptr %str) {
+; CHECK-LABEL: @test_simplify5(
+; CHECK-NEXT:    [[STRPBRK:%.*]] = call ptr @strpbrk(ptr [[STR:%.*]], ptr nonnull @str)
+; CHECK-NEXT:    ret ptr [[STRPBRK]]
+;
+  %ret = call ptr @strpbrk(ptr %str, ptr @redundant)
   ret ptr %ret
 }
 
