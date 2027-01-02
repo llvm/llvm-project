@@ -872,6 +872,8 @@ bool hasHighRegisterPressure(unsigned ScheduleBudget, const BasicBlock &BB,
     return false;
   const unsigned NumRegs = TTI.getNumberOfRegisters(
       TTI.getRegisterClassForType(/*Vector=*/false, Ty));
+  if (NumRegs == 0)
+    return false;
   auto IsLiveCandidate = [&](const Value *V) {
     return isa<Instruction, Argument>(V) && V->getType()->getScalarType() == Ty;
   };
