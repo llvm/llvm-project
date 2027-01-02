@@ -45,6 +45,18 @@ TEST_F(LlvmLibcVecSinfTest, SpecialNumbers) {
   EXPECT_SIMD_EQ(splat(0.0f), wrap_vector<SinfOp>(0.0f));
 }
 
+TEST_F(LlvmLibcVecSinfTest, TinyAndMixedLanes) {
+  constexpr uint32_t INPUTS[] = {
+      0,           1, 0x007f'ffffU, 0x0080'0000U, 0x39e8'9768U, 0x39e8'9769U,
+      0x39e8'976aU};
+  for (uint32_t bits : INPUTS) {
+    float x = FPBits(bits).get_val();
+    EXPECT_SIMD_EQ(wrap_ref<SinfOp>(x, -x), wrap_vector<SinfOp>(x, -x));
+    EXPECT_SIMD_EQ(wrap_ref<SinfOp>(-x, 1.0f), wrap_vector<SinfOp>(-x, 1.0f));
+  }
+  EXPECT_SIMD_EQ(wrap_ref<SinfOp>(aNaN, 1.0f), wrap_vector<SinfOp>(aNaN, 1.0f));
+}
+
 // SDCOMP-26094: check sinf in the cases for which the range reducer
 // returns values furthest beyond its nominal upper bound of pi/4.
 TEST_F(LlvmLibcVecSinfTest, SDCOMP_26094) {
