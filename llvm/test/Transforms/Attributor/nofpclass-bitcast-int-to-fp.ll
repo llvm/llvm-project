@@ -226,6 +226,44 @@ define float @bitcast_to_float_snan(i32 %x) {
   ret float %cast
 }
 
+define float @bitcast_to_float_payload_all_zeros(i32 %x) {
+; CHECK-LABEL: define nofpclass(snan) float @bitcast_to_float_payload_all_zeros(
+; CHECK-SAME: i32 [[X:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[MASKED:%.*]] = and i32 [[X]], -4194304
+; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[MASKED]] to float
+; CHECK-NEXT:    ret float [[CAST]]
+;
+  %masked = and i32 %x, u0xFFC00000
+  %cast = bitcast i32 %masked to float
+  ret float %cast
+}
+
+define float @bitcast_to_float_payload_msb_unknown(i32 %x) {
+; CHECK-LABEL: define float @bitcast_to_float_payload_msb_unknown(
+; CHECK-SAME: i32 [[X:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[MASKED:%.*]] = and i32 [[X]], -2097152
+; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[MASKED]] to float
+; CHECK-NEXT:    ret float [[CAST]]
+;
+  %masked = and i32 %x, u0xFFE00000
+  %cast = bitcast i32 %masked to float
+  ret float %cast
+}
+
+define float @bitcast_to_float_inf_or_qnan(i32 %x) {
+; CHECK-LABEL: define nofpclass(snan zero sub norm) float @bitcast_to_float_inf_or_qnan(
+; CHECK-SAME: i32 [[X:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[PAYLOAD_ZERO:%.*]] = and i32 [[X]], -4194304
+; CHECK-NEXT:    [[MASKED:%.*]] = or i32 [[PAYLOAD_ZERO]], 2139095040
+; CHECK-NEXT:    [[CAST:%.*]] = bitcast i32 [[MASKED]] to float
+; CHECK-NEXT:    ret float [[CAST]]
+;
+  %payload_zero = and i32 %x, u0xFFC00000
+  %masked = or i32 %payload_zero, u0x7F800000
+  %cast = bitcast i32 %masked to float
+  ret float %cast
+}
+
 define float @bitcast_to_float_lshr_1(i32 %arg) {
 ; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) float @bitcast_to_float_lshr_1(
 ; CHECK-SAME: i32 [[ARG:%.*]]) #[[ATTR0]] {

@@ -521,6 +521,68 @@ define x86_fp80 @bitcast_to_x87__frac_all_zeros__integer_bit_clear(i80 %arg) {
 
 
 
+; A canonical signaling NaN has a non-zero payload.
+
+define x86_fp80 @bitcast_to_x87__payload_all_zeros(i80 %arg) {
+; CHECK-LABEL: define x86_fp80 @bitcast_to_x87__payload_all_zeros(
+; CHECK-SAME: i80 [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[ARG]], -4611686018427387904
+; CHECK-NEXT:    [[ORR:%.*]] = or i80 [[AND]], 0
+; CHECK-NEXT:    [[BITCAST:%.*]] = bitcast i80 [[ORR]] to x86_fp80
+; CHECK-NEXT:    ret x86_fp80 [[BITCAST]]
+;
+  %and = and i80 %arg, u0xFFFFC000000000000000
+  %orr = or i80 %and, 0
+  %bitcast = bitcast i80 %orr to x86_fp80
+  ret x86_fp80 %bitcast
+}
+
+define x86_fp80 @bitcast_to_x87__payload_all_zeros__integer_bit_set(i80 %arg) {
+; CHECK-LABEL: define nofpclass(snan zero sub) x86_fp80 @bitcast_to_x87__payload_all_zeros__integer_bit_set(
+; CHECK-SAME: i80 [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[ARG]], -4611686018427387904
+; CHECK-NEXT:    [[ORR:%.*]] = or i80 [[AND]], 9223372036854775808
+; CHECK-NEXT:    [[BITCAST:%.*]] = bitcast i80 [[ORR]] to x86_fp80
+; CHECK-NEXT:    ret x86_fp80 [[BITCAST]]
+;
+  %and = and i80 %arg, u0xFFFFC000000000000000
+  %orr = or i80 %and, u0x00008000000000000000
+  %bitcast = bitcast i80 %orr to x86_fp80
+  ret x86_fp80 %bitcast
+}
+
+define x86_fp80 @bitcast_to_x87__payload_msb_set__integer_bit_set(i80 %arg) {
+; CHECK-LABEL: define nofpclass(inf zero sub) x86_fp80 @bitcast_to_x87__payload_msb_set__integer_bit_set(
+; CHECK-SAME: i80 [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[ARG]], -4611686018427387904
+; CHECK-NEXT:    [[ORR:%.*]] = or i80 [[AND]], 11529215046068469760
+; CHECK-NEXT:    [[BITCAST:%.*]] = bitcast i80 [[ORR]] to x86_fp80
+; CHECK-NEXT:    ret x86_fp80 [[BITCAST]]
+;
+  %and = and i80 %arg, u0xFFFFC000000000000000
+  %orr = or i80 %and, u0x0000A000000000000000
+  %bitcast = bitcast i80 %orr to x86_fp80
+  ret x86_fp80 %bitcast
+}
+
+; An all zero payload only rules out canonical sNaN. Non-canonical sNaN is still
+; possible.
+define x86_fp80 @bitcast_to_x87__payload_all_zeros__integer_bit_clear(i80 %arg) {
+; CHECK-LABEL: define nofpclass(inf norm) x86_fp80 @bitcast_to_x87__payload_all_zeros__integer_bit_clear(
+; CHECK-SAME: i80 [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[ARG]], -13835058055282163712
+; CHECK-NEXT:    [[ORR:%.*]] = or i80 [[AND]], 0
+; CHECK-NEXT:    [[BITCAST:%.*]] = bitcast i80 [[ORR]] to x86_fp80
+; CHECK-NEXT:    ret x86_fp80 [[BITCAST]]
+;
+  %and = and i80 %arg, u0xFFFF4000000000000000
+  %orr = or i80 %and, 0
+  %bitcast = bitcast i80 %orr to x86_fp80
+  ret x86_fp80 %bitcast
+}
+
+
+
 define x86_fp80 @bitcast_to_x87__frac_all_ones(i80 %arg) {
 ; CHECK-LABEL: define nofpclass(inf zero) x86_fp80 @bitcast_to_x87__frac_all_ones(
 ; CHECK-SAME: i80 [[ARG:%.*]]) #[[ATTR0]] {
