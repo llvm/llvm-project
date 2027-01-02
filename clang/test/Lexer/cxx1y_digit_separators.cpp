@@ -82,3 +82,14 @@ namespace UTF8 {
   static_assert(c == 1, "");
   static_assert(d == 0, "");
 }
+
+#define STR(X) #X
+namespace Dollars {
+  // Dollar signs can follow digit separators when allowed in identifiers.
+  int a = 0'$;  // expected-error {{digit separator cannot appear at end of digit sequence}} expected-error {{invalid suffix '$' on integer constant}}
+  int b = 0'$1; // expected-error {{digit separator cannot appear at end of digit sequence}} expected-error {{invalid suffix '$1' on integer constant}}
+  constexpr int c {M(0'$, 0'1)};
+  static_assert(c == 1, "");
+  constexpr const char *s = STR(0'$);
+  static_assert(s[0] == '0' && s[1] == '\'' && s[2] == '$' && s[3] == '\0', "");
+}

@@ -49,3 +49,9 @@ int b2 = 0'\u12345; // '; // expected-error {{expected ';'}}
 int a3 = 0ሴ'5; // expected-error {{invalid suffix 'ሴ'5' on integer constant}}
 int b3 = 0'ሴ5; // '; // expected-error {{expected ';'}}
 
+// Dollar signs can follow digit separators when allowed in identifiers.
+#define STR(X) #X
+_Static_assert(sizeof(STR(0'$)) == 4, "");
+int b4 = 0'$;  // expected-error {{digit separator cannot appear at end of digit sequence}} expected-error {{invalid suffix '$' on integer constant}}
+int b5 = 0'$1; // expected-error {{digit separator cannot appear at end of digit sequence}} expected-error {{invalid suffix '$1' on integer constant}}
+
