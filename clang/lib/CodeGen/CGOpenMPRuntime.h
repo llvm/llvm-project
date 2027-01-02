@@ -630,36 +630,48 @@ public:
   llvm::Value *emitUpdateLocation(CodeGenFunction &CGF, SourceLocation Loc,
                                   unsigned Flags = 0, bool EmitLoc = false);
 
-  /// Emit the number of teams for a target directive.  Inspect the num_teams
+  /// Get the number of teams for a target directive. Inspect the num_teams
   /// clause associated with a teams construct combined or closely nested
-  /// with the target directive.
+  /// with the target directive, and return its per-dimension expressions.
+  /// The constant values of the expressions are stored in \p MinTeamsValues
+  /// and \p MaxTeamsValues, which have one element per dimension.
   ///
-  /// Emit a team of size one for directives such as 'target parallel' that
-  /// have no associated teams construct.
-  ///
-  /// Otherwise, return nullptr.
-  const Expr *getNumTeamsExprForTargetDirective(CodeGenFunction &CGF,
-                                                const OMPExecutableDirective &D,
-                                                int32_t &MinTeamsVal,
-                                                int32_t &MaxTeamsVal);
-  llvm::Value *emitNumTeamsForTargetDirective(CodeGenFunction &CGF,
-                                              const OMPExecutableDirective &D);
-
-  /// Check for a number of threads upper bound constant value (stored in \p
-  /// UpperBound), or expression (returned). If the value is conditional (via an
-  /// if-clause), store the condition in \p CondExpr. Similarly, a potential
-  /// thread limit expression is stored in \p ThreadLimitExpr. If \p
-  /// UpperBoundOnly is true, no expression evaluation is perfomed.
-  const Expr *getNumThreadsExprForTargetDirective(
+  /// If there is no num_teams clause, return an empty vector and store a
+  /// single dimension in \p MinTeamsValues and \p MaxTeamsValues: 1 for
+  /// directives such as 'target parallel' that have no associated teams
+  /// construct, 0 for a teams construct without num_teams, and -1 if no teams
+  /// region needs to be emitted.
+  llvm::SmallVector<const Expr *> getNumTeamsExprForTargetDirective(
       CodeGenFunction &CGF, const OMPExecutableDirective &D,
-      int32_t &UpperBound, bool UpperBoundOnly,
-      llvm::Value **CondExpr = nullptr, const Expr **ThreadLimitExpr = nullptr);
+      llvm::SmallVectorImpl<int32_t> &MinTeamsValues,
+      llvm::SmallVectorImpl<int32_t> &MaxTeamsValues);
 
-  /// Emit an expression that denotes the number of threads a target region
-  /// shall use. Will generate "i32 0" to allow the runtime to choose.
-  llvm::Value *
-  emitNumThreadsForTargetDirective(CodeGenFunction &CGF,
-                                   const OMPExecutableDirective &D);
+  /// Emit the per-dimension number of teams for a target directive into
+  /// \p NumTeamsValues. See getNumTeamsExprForTargetDirective.
+  void emitNumTeamsForTargetDirective(
+      CodeGenFunction &CGF, const OMPExecutableDirective &D,
+      llvm::SmallVectorImpl<llvm::Value *> &NumTeamsValues);
+
+  /// Check for per-dimension number of threads upper bound constant values
+  /// (stored in \p UpperBounds), or expressions (returned). \p UpperBounds is
+  /// never left empty: an element is 0 if its bound is not known at compile
+  /// time, and a single -1 element means no thread limiting clause was found.
+  /// If the value is conditional (via an if-clause), store the condition in
+  /// \p CondExpr. Similarly, potential thread limit expressions are stored in
+  /// \p ThreadLimitExprs. If \p UpperBoundsOnly is true, no expression
+  /// evaluation is performed.
+  llvm::SmallVector<const Expr *> getNumThreadsExprForTargetDirective(
+      CodeGenFunction &CGF, const OMPExecutableDirective &D,
+      llvm::SmallVectorImpl<int32_t> &UpperBounds, bool UpperBoundsOnly,
+      llvm::Value **CondExpr = nullptr,
+      llvm::SmallVectorImpl<const Expr *> *ThreadLimitExprs = nullptr);
+
+  /// Emit the per-dimension number of threads a target region shall use into
+  /// \p NumThreadsValues. Will generate a single "i32 0" to allow the runtime
+  /// to choose.
+  void emitNumThreadsForTargetDirective(
+      CodeGenFunction &CGF, const OMPExecutableDirective &D,
+      llvm::SmallVectorImpl<llvm::Value *> &NumThreadsValues);
 
   /// Return the trip count of loops associated with constructs / 'target teams
   /// distribute' and 'teams distribute parallel for'. \param SizeEmitter Emits
