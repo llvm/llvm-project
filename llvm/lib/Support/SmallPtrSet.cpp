@@ -32,7 +32,7 @@ void SmallPtrSetImplBase::shrink_and_clear() {
   NumEntries = 0;
 
   // Install the new array.  Clear all the buckets to empty.
-  CurArray = (const void**)safe_malloc(sizeof(void*) * CurArraySize);
+  CurArray = (const void**)safe_malloc_array(CurArraySize, sizeof(void *));
 
   memset(CurArray, -1, CurArraySize*sizeof(void*));
 }
@@ -98,7 +98,8 @@ void SmallPtrSetImplBase::Grow(unsigned NewSize) {
   bool WasSmall = isSmall();
 
   // Install the new array.  Clear all the buckets to empty.
-  const void **NewBuckets = (const void**) safe_malloc(sizeof(void*) * NewSize);
+  const void **NewBuckets =
+      (const void **)safe_malloc_array(NewSize, sizeof(void *));
 
   // Reset member only if memory was allocated successfully
   CurArray = NewBuckets;
@@ -131,7 +132,8 @@ SmallPtrSetImplBase::SmallPtrSetImplBase(const void **SmallStorage,
     CurArray = SmallStorage;
   } else {
     // Otherwise, allocate new heap space (unless we were the same size)
-    CurArray = (const void**)safe_malloc(sizeof(void*) * that.CurArraySize);
+    CurArray = (const void **)safe_malloc_array(that.CurArraySize,
+                                                sizeof(void *));
   }
 
   // Copy over the that array.
@@ -162,10 +164,11 @@ void SmallPtrSetImplBase::copyFrom(const void **SmallStorage,
     // Otherwise, allocate new heap space (unless we were the same size)
   } else if (CurArraySize != RHS.CurArraySize) {
     if (isSmall())
-      CurArray = (const void**)safe_malloc(sizeof(void*) * RHS.CurArraySize);
+      CurArray = (const void **)safe_malloc_array(RHS.CurArraySize,
+                                                  sizeof(void *));
     else {
-      const void **T = (const void**)safe_realloc(CurArray,
-                                             sizeof(void*) * RHS.CurArraySize);
+      const void **T = (const void **)safe_realloc_array(
+          CurArray, RHS.CurArraySize, sizeof(void *));
       CurArray = T;
     }
     IsSmall = false;
