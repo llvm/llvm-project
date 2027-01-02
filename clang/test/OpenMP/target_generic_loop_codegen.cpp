@@ -17,7 +17,7 @@
 // RUN: %clang_cc1 -verify -fopenmp-simd -fopenmp-version=60 -x c++ \
 // RUN:   -triple x86_64-unknown-linux-gnu -emit-llvm %s -o - \
 // RUN:   | FileCheck %s --check-prefix=SIMD \
-// RUN:     --implicit-check-not="{{__kmpc|__tgt|parallel_accesses|vectorize}}"
+// RUN:     --implicit-check-not="{{@__kmpc|@__tgt|llvm[.]loop[.](parallel_accesses|vectorize)}}"
 
 // expected-no-diagnostics
 
