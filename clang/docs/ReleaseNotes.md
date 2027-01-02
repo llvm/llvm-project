@@ -1538,6 +1538,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed an assertion during template argument deduction where a function parameter pack is referenced by other types in the function type. (#GH28877), (#GH213760)
 
+- Fixed conversions from an enumeration without a fixed underlying type being
+  treated as narrowing when the target integer type can represent all the values
+  of the enumeration. This caused valid uses of `operator<=>` and
+  list-initialization to be rejected. (#GH258324)
+
 - Fixed a regression where deprecation warnings were omitted for synthesized
   deduction guide. (#GH160543)
 

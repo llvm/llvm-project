@@ -31,6 +31,11 @@ enum UnscopedEnum {
   EnumVal = 300
 };
 
+enum SmallEnum { SmallVal = 127 };
+enum BoolEnum { BoolVal = 1 };
+enum NegativeEnum { NegativeVal = -1 };
+enum FixedEnum : int { FixedVal = 1 };
+
 // Test each rule individually.
 
 template<typename T>
@@ -156,6 +161,19 @@ void shrink_int() {
   unsigned short us = 1;
   Agg<char> c1 = {s};  // expected-error {{ cannot be narrowed }} expected-note {{silence}}
   Agg<char> c2 = {e};  // expected-error {{ cannot be narrowed }} expected-note {{silence}}
+
+  SmallEnum small = SmallVal;
+  BoolEnum boolean = BoolVal;
+  NegativeEnum negative = NegativeVal;
+  FixedEnum fixed = FixedVal;
+  Agg<short> e1 = {e};  // OK
+  Agg<char> e2 = {small};  // OK
+  Agg<bool> e3 = {small};  // expected-error {{ cannot be narrowed }} expected-note {{silence}}
+  Agg<bool> e4 = {boolean};  // OK
+  Agg<signed char> e5 = {negative};  // OK
+  Agg<unsigned long long> e6 = {negative};  // expected-error {{ cannot be narrowed }} expected-note {{silence}}
+  Agg<short> e7 = {fixed};  // expected-error {{ cannot be narrowed }} expected-note {{silence}}
+
   Agg<unsigned short> s1 = {s};  // expected-error {{ cannot be narrowed }} expected-note {{silence}}
   Agg<short> s2 = {us};  // expected-error {{ cannot be narrowed }} expected-note {{silence}}
 

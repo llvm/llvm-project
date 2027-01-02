@@ -502,3 +502,34 @@ struct C {
 
 bool f(C c) { return c < c; }
 }
+
+namespace GH258324 {
+enum E { E0 };
+enum Signed { Neg = -1, Pos = 1 };
+enum Large { LargeMax = 0xffffffffu };
+enum FixedInt : int { FI };
+enum FixedUnsigned : unsigned { FU };
+
+template <class T> struct S { enum Member { M = 1 }; };
+
+void test(E e, Signed s, Large l, FixedInt fi, FixedUnsigned fu,
+          S<int>::Member m, int i, unsigned u, long long ll) {
+  ASSERT_EXPR_TYPE(e <=> i, std::strong_ordering);
+  (void)(i <=> e);
+  (void)(e <=> 0);
+  (void)(e <=> u);
+  (void)(e <=> ll);
+  (void)(m <=> i);
+
+  (void)(s <=> i);
+  (void)(s <=> u); // expected-error {{argument to 'operator<=>' cannot be narrowed from type 'Signed' to 'unsigned int'}}
+  (void)(l <=> u);
+  (void)(l <=> ll);
+  (void)(l <=> i); // expected-error {{argument to 'operator<=>' cannot be narrowed from type 'int' to 'unsigned int'}}
+
+  (void)(fi <=> i);
+  (void)(fi <=> u); // expected-error {{argument to 'operator<=>' cannot be narrowed from type 'FixedInt' to 'unsigned int'}}
+  (void)(fu <=> u);
+  (void)(fu <=> i); // expected-error {{argument to 'operator<=>' cannot be narrowed from type 'int' to 'unsigned int'}}
+}
+} // namespace GH258324

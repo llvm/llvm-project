@@ -555,6 +555,21 @@ NarrowingKind StandardConversionSequence::getNarrowingKind(
     if (CanRepresentAll(FromSigned, FromWidth, ToSigned, ToWidth))
       return NK_Not_Narrowing;
 
+    // C++ [dcl.enum]p8: Without a fixed underlying type, the values of an
+    // enumeration are limited by its enumerators.
+    if (const auto *ED = FromType->getAsEnumDecl();
+        ED && Ctx.getLangOpts().CPlusPlus && ED->isCompleteDefinition() &&
+        !ED->isFixed()) {
+      const unsigned NumPositiveBits = ED->getNumPositiveBits();
+      const unsigned NumNegativeBits = ED->getNumNegativeBits();
+      const bool HasNegative = NumNegativeBits > 0;
+      const unsigned EnumWidth =
+          HasNegative ? std::max(NumPositiveBits + 1, NumNegativeBits)
+                      : NumPositiveBits;
+      if (CanRepresentAll(HasNegative, EnumWidth, ToSigned, ToWidth))
+        return NK_Not_Narrowing;
+    }
+
     // Not all values of FromType can be represented in ToType.
     const Expr *Initializer = IgnoreNarrowingConversion(Ctx, Converted);
 
