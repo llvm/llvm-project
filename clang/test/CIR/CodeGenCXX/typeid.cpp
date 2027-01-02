@@ -83,7 +83,7 @@ const char *f(void *arg) {
     // CIR-NEXT: cir.call @_ZNKSt9type_info4nameEv(%[[TYPEINFO]])
 
     // LLVM: br i1
-    // LLVM: invoke void @__cxa_bad_typeid()
+    // LLVM: invoke void @__cxa_bad_typeid() [[NR:#[0-9]+]]
     return typeid(*static_cast<A *>(arg)).name();
   } catch (...) {
     // LLVM:      landingpad { ptr, i32 }
@@ -93,6 +93,10 @@ const char *f(void *arg) {
   return 0;
 }
 
-// CIR: cir.func private @__cxa_bad_typeid(){{.*}} attributes {noreturn, runtime_func}
+// The noreturn is only on the call/invoke, not on the declaration.
+// CIR: cir.func private @__cxa_bad_typeid(){{.*}} attributes {runtime_func}
+// LLVM: declare void @__cxa_bad_typeid()
 
 }
+
+// LLVM: attributes [[NR]] = { noreturn }
