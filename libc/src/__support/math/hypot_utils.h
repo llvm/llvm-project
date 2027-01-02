@@ -152,10 +152,30 @@ LIBC_INLINE constexpr uint32_t rsqrt_q31_step(uint32_t x32, uint32_t r32) {
   return static_cast<uint32_t>((static_cast<uint64_t>(r32) * corr) >> 31);
 }
 
+// Integer reciprocal square root for x32 = floor(x * 2^30) in [2^30, 2^32),
+// returning r32 ~ 2^31 / sqrt(x) without lookup tables.
+// Relative error bounds (verified over all 2^17 quadratic seed endpoints):
+//   - 2-interval quadratic seed on [1, 2) and [2, 4): |e0| < 2^-8.1
+//   - After 2 Q1.31 Newton steps:                     |e2| < 4 * 2^-31 = 2^-29.
+LIBC_INLINE constexpr uint32_t rsqrt_q31(uint32_t x32) {
+  // Piecewise-quadratic seed in Q1.31 using the top 16 fraction bits:
+  //   r ~ (c0 - c1 * t + c2 * t^2) * 2^16,  t = frac * 2^-16 in [0, 1).
+  bool ge2 = (x32 >> 31) != 0;
+  uint32_t frac = (x32 >> (ge2 ? 15U : 14U)) & 0xFFFFU;
+  uint32_t c0 = ge2 ? 23087U : 32650U;
+  uint32_t c1 = ge2 ? 10017U : 14166U;
+  uint32_t c2 = ge2 ? 3359U : 4750U;
+  uint32_t frac2 = (frac * frac) >> 16;
+  uint32_t r = (c0 - ((c1 * frac) >> 16) + ((c2 * frac2) >> 16)) << 16;
+  r = rsqrt_q31_step(x32, r);
+  r = rsqrt_q31_step(x32, r);
+  return r;
+}
+
 // Exact 108-bit integer square root for sum in
 // [2^(2*root_msb), 2^(2*root_msb + 2)), 1 <= root_msb <= 53, initialized from:
 //   x32 = extract_top32_u108(sum, root_msb)
-//   r32 = r * 2^31,  |r * sqrt(x32 * 2^-30) - 1| <= 3 * 2^-31.
+//   r32 = r * 2^31,  |r * sqrt(x32 * 2^-30) - 1| <= 4 * 2^-31.
 // Returns root = floor(sqrt(sum)) and rem = sum - root^2 using only
 // 32 x 32 -> 64-bit multiplies and a signed 64-bit residual check.
 //
@@ -167,10 +187,10 @@ LIBC_INLINE constexpr uint32_t rsqrt_q31_step(uint32_t x32, uint32_t r32) {
 //     0 <= s - x < 2^-30
 //     0 <= (sqrt(s) - sqrt(x)) / sqrt(s) < 2^-31
 //   With y1_hat = floor(x32 * r32 / 2^32):
-//     |y1_hat / (sqrt(s) * 2^29) - 1| < 3 * 2^-31 + 2^-31 + 2^-29 = 2^-28.
+//     |y1_hat / (sqrt(s) * 2^29) - 1| < 4 * 2^-31 + 2^-31 + 2^-29 = 9 * 2^-31.
 //   - For 1 <= root_msb <= 28:
 //       y = y1_hat >> (29 - root_msb)
-//       |y - floor(sqrt(sum))| <= 3
+//       |y - floor(sqrt(sum))| <= 4
 //       |sum - y^2| < 2^32 < 2^63.
 //   - For 29 <= root_msb <= 53:
 //       y1 = y1_hat * 2^(root_msb - 29)
@@ -178,7 +198,7 @@ LIBC_INLINE constexpr uint32_t rsqrt_q31_step(uint32_t x32, uint32_t r32) {
 //     Dividing both sum and y1^2 by 2^(root_msb - 2) gives:
 //       s_mid = floor(sum / 2^(root_msb - 2)) mod 2^32
 //       y_mid = floor(y1_sq / 2^(56 - root_msb)) mod 2^32
-//       |d1_top| = |s_mid - y_mid| <= 2^30 + 2 < 2^31  (fits in int32_t)
+//       |d1_top| = |s_mid - y_mid| < 0.57 * 2^31 < 2^31  (fits in int32_t)
 //       delta1 = (int64_t(d1_top) * r32) >> 34
 //       |y1 + delta1 - sqrt(sum)| < 3 / 2
 //       |y - floor(sqrt(sum))| <= 2

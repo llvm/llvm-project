@@ -6631,9 +6631,18 @@ libc_support_library(
     name = "hypot_integer_eval",
     hdrs = ["hypot_integer_eval.h"],
     deps = [
-        "//libc/src/__support/FPUtil:hypot",
+        ":hypot_utils",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support:uint128",
+        "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:rounding_mode",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
     ],
 )
 
@@ -6693,9 +6702,18 @@ libc_support_library(
     name = "hypotf_integer_eval",
     hdrs = ["hypotf_integer_eval.h"],
     deps = [
-        "//libc/src/__support/FPUtil:hypot",
+        ":hypot_utils",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:rounding_mode",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
     ],
 )
 

@@ -13,6 +13,8 @@
 
 #include "HypotTest.h"
 
+#include "src/__support/FPUtil/hypot.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/math/hypot_double_eval.h"
 #include "src/__support/math/hypot_float_eval.h"
 #include "src/__support/math/hypot_integer_eval.h"
@@ -44,7 +46,12 @@
         &func, static_cast<int>(sizeof(INPUTS) / sizeof(INPUTS[0])), INPUTS);  \
   }
 
+LIBC_NOINLINE double hypot_fputil(double x, double y) {
+  return LIBC_NAMESPACE::fputil::hypot<double>(x, y);
+}
+
 LIST_HYPOT_TESTS(Default, LIBC_NAMESPACE::hypot)
 LIST_HYPOT_TESTS(DoubleEval, LIBC_NAMESPACE::math::double_eval::hypot)
 LIST_HYPOT_TESTS(FloatEval, LIBC_NAMESPACE::math::float_eval::hypot)
 LIST_HYPOT_TESTS(IntegerEval, LIBC_NAMESPACE::math::integer_eval::hypot)
+LIST_HYPOT_TESTS(FPUtil, hypot_fputil)
