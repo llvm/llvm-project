@@ -227,10 +227,10 @@ public:
     return *this;
   }
   APSInt operator++(int) {
-    return APSInt(++static_cast<APInt &>(*this), IsUnsigned);
+    return APSInt(static_cast<APInt &>(*this)++, IsUnsigned);
   }
   APSInt operator--(int) {
-    return APSInt(--static_cast<APInt &>(*this), IsUnsigned);
+    return APSInt(static_cast<APInt &>(*this)--, IsUnsigned);
   }
   APSInt operator-() const {
     return APSInt(-static_cast<const APInt &>(*this), IsUnsigned);
