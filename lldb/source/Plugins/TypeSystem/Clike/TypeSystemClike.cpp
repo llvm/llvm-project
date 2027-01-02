@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "TypeSystemClike.h"
+#include "TypeName.h"
 
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Symbol/Type.h"
@@ -20,9 +21,23 @@ LLDB_PLUGIN_DEFINE(TypeSystemClike)
 
 char TypeSystemClike::ID;
 
-TypeSystemClike::TypeSystemClike() = default;
+TypeSystemClike::TypeSystemClike(clike::LanguageOpts opts)
+    : m_context(std::move(opts)) {}
 
 TypeSystemClike::~TypeSystemClike() = default;
+
+CompilerType TypeSystemClike::GetCompilerType(clike::Type *type) {
+  return CompilerType(weak_from_this(), type);
+}
+
+llvm::Expected<lldb::TypeSystemSP>
+TypeSystemClike::Create(llvm::Triple triple) {
+  llvm::Expected<clike::LanguageOpts> opts =
+      clike::LanguageOpts::Create(std::move(triple));
+  if (!opts)
+    return opts.takeError();
+  return std::make_shared<TypeSystemClike>(std::move(*opts));
+}
 
 lldb::TypeSystemSP TypeSystemClike::CreateInstance(lldb::LanguageType language,
                                                    Module *module,
@@ -79,9 +94,7 @@ TypeSystemClike::DeclContextGetLanguage(void *opaque_decl_ctx) {
 }
 
 #ifndef NDEBUG
-bool TypeSystemClike::Verify(lldb::opaque_compiler_type_t type) {
-  return false;
-}
+bool TypeSystemClike::Verify(lldb::opaque_compiler_type_t type) { return true; }
 #endif
 
 bool TypeSystemClike::IsArrayType(lldb::opaque_compiler_type_t type,
@@ -211,12 +224,16 @@ bool TypeSystemClike::GetPtrAuthAddressDiversity(
 
 std::string TypeSystemClike::GetTypeName(lldb::opaque_compiler_type_t type,
                                          bool BaseOnly) {
-  return {};
+  if (!type)
+    return {};
+  return GetClikeType(type)->GetName();
 }
 
 std::string
 TypeSystemClike::GetDisplayTypeName(lldb::opaque_compiler_type_t type) {
-  return {};
+  if (!type)
+    return {};
+  return clike::BuildDisplayName(*GetClikeType(type));
 }
 
 uint32_t
@@ -426,7 +443,11 @@ TypeSystemClike::GetTypeBitAlign(lldb::opaque_compiler_type_t type,
 }
 
 CompilerType TypeSystemClike::GetBasicTypeFromAST(lldb::BasicType basic_type) {
-  return CompilerType();
+  std::optional<clike::BuiltinKind> kind =
+      clike::KnownBuiltinTypes::KindForBasicType(basic_type);
+  if (!kind)
+    return CompilerType();
+  return GetCompilerType(m_context.GetBuiltinType(*kind));
 }
 
 CompilerType

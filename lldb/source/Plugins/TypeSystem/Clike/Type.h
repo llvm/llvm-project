@@ -16,12 +16,14 @@
 #include <cassert>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ExtensibleRTTI.h"
 
@@ -227,6 +229,9 @@ public:
   /// The name of this type without namespace qualifiers (e.g., `string` or
   /// `vector<int, std::allocator<int>>`).
   virtual Identifier GetUnqualifiedName() const { return Identifier(); }
+
+  /// The user-facing spelling of this type.
+  virtual std::string GetDisplayName() const;
 
   /// The size of this type in bytes, or std::nullopt if unknown (e.g., for an
   /// incomplete record or a function type).
