@@ -168,6 +168,7 @@
 ; AIX32-NEXT: declare ppc_fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare ppc_fp128 @__gcc_dtoq(double) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare ppc_fp128 @__gcc_itoq(i32) [[NOMEM_ATTRS]]
+; AIX32-NEXT: declare void @__gcc_personality_v0(...)
 ; AIX32-NEXT: declare ppc_fp128 @__gcc_qadd(ppc_fp128, ppc_fp128) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare ppc_fp128 @__gcc_qdiv(ppc_fp128, ppc_fp128) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__gcc_qeq(ppc_fp128, ppc_fp128) [[NOMEM_ATTRS]]
@@ -663,6 +664,7 @@
 ; AIX64-NEXT: declare ppc_fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare ppc_fp128 @__gcc_dtoq(double) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare ppc_fp128 @__gcc_itoq(i32 signext) [[NOMEM_ATTRS]]
+; AIX64-NEXT: declare void @__gcc_personality_v0(...)
 ; AIX64-NEXT: declare ppc_fp128 @__gcc_qadd(ppc_fp128, ppc_fp128) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare ppc_fp128 @__gcc_qdiv(ppc_fp128, ppc_fp128) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare signext i32 @__gcc_qeq(ppc_fp128, ppc_fp128) [[NOMEM_ATTRS]]
@@ -1174,6 +1176,7 @@
 ; LINUX-NEXT: declare ppc_fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare ppc_fp128 @__gcc_dtoq(double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare ppc_fp128 @__gcc_itoq(i32 signext) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @__gcc_personality_v0(...)
 ; LINUX-NEXT: declare ppc_fp128 @__gcc_qadd(ppc_fp128, ppc_fp128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare ppc_fp128 @__gcc_qdiv(ppc_fp128, ppc_fp128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare signext i32 @__gcc_qeq(ppc_fp128, ppc_fp128) [[NOMEM_ATTRS]]

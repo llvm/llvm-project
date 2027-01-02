@@ -924,6 +924,7 @@
 ; MINGW-NEXT: declare float @__floatuntisf(<2 x i64>) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare fp128 @__floatuntitf(<2 x i64>) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare x86_fp80 @__floatuntixf(<2 x i64>) [[NOMEM_ATTRS]]
+; MINGW-NEXT: declare void @__gcc_personality_seh0(...)
 ; MINGW-NEXT: declare i64 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare i64 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare i64 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
@@ -1382,6 +1383,7 @@
 ; CYGWIN-NEXT: declare float @__floatuntisf(<2 x i64>) [[NOMEM_ATTRS]]
 ; CYGWIN-NEXT: declare fp128 @__floatuntitf(<2 x i64>) [[NOMEM_ATTRS]]
 ; CYGWIN-NEXT: declare x86_fp80 @__floatuntixf(<2 x i64>) [[NOMEM_ATTRS]]
+; CYGWIN-NEXT: declare void @__gcc_personality_seh0(...)
 ; CYGWIN-NEXT: declare i64 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; CYGWIN-NEXT: declare i64 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; CYGWIN-NEXT: declare i64 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
@@ -1812,6 +1814,7 @@
 ; UEFI-NEXT: declare float @__floatuntisf(<2 x i64>) [[NOMEM_ATTRS]]
 ; UEFI-NEXT: declare fp128 @__floatuntitf(<2 x i64>) [[NOMEM_ATTRS]]
 ; UEFI-NEXT: declare x86_fp80 @__floatuntixf(<2 x i64>) [[NOMEM_ATTRS]]
+; UEFI-NEXT: declare void @__gcc_personality_seh0(...)
 ; UEFI-NEXT: declare i64 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; UEFI-NEXT: declare i64 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; UEFI-NEXT: declare i64 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]

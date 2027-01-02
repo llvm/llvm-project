@@ -172,6 +172,7 @@
 ; LINUX-NEXT: declare half @__floatuntihf(i128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @__gcc_personality_v0(...)
 ; LINUX-NEXT: declare i64 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i64 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i64 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
@@ -704,6 +705,7 @@
 ; ZOS-NEXT: declare half @__floatuntihf(i128) [[NOMEM_ATTRS]]
 ; ZOS-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; ZOS-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
+; ZOS-NEXT: declare void @__gcc_personality_v0(...)
 ; ZOS-NEXT: declare i64 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; ZOS-NEXT: declare i64 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; ZOS-NEXT: declare i64 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
