@@ -783,6 +783,69 @@ define <2 x i16> @test_build_vector_i16(i16 %a, i16 %b) {
   ret <2 x i16> %v1
 }
 
+; Test building a v2i16 from halfwords extracted from scalar GPRs.
+define i32 @test_build_vector_i16_eo(i32 %a, i32 %b) {
+; RV32-LABEL: test_build_vector_i16_eo:
+; RV32:       # %bb.0:
+; RV32-NEXT:    ppaireo.h a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_build_vector_i16_eo:
+; RV64:       # %bb.0:
+; RV64-NEXT:    srliw a1, a1, 16
+; RV64-NEXT:    ppaire.h a0, a0, a1
+; RV64-NEXT:    ret
+  %a.elt = trunc i32 %a to i16
+  %b.hi = lshr i32 %b, 16
+  %b.elt = trunc i32 %b.hi to i16
+  %v0 = insertelement <2 x i16> poison, i16 %a.elt, i32 0
+  %v1 = insertelement <2 x i16> %v0, i16 %b.elt, i32 1
+  %res = bitcast <2 x i16> %v1 to i32
+  ret i32 %res
+}
+
+define i32 @test_build_vector_i16_oe(i32 %a, i32 %b) {
+; RV32-LABEL: test_build_vector_i16_oe:
+; RV32:       # %bb.0:
+; RV32-NEXT:    ppairoe.h a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_build_vector_i16_oe:
+; RV64:       # %bb.0:
+; RV64-NEXT:    srliw a0, a0, 16
+; RV64-NEXT:    ppaire.h a0, a0, a1
+; RV64-NEXT:    ret
+  %a.hi = lshr i32 %a, 16
+  %a.elt = trunc i32 %a.hi to i16
+  %b.elt = trunc i32 %b to i16
+  %v0 = insertelement <2 x i16> poison, i16 %a.elt, i32 0
+  %v1 = insertelement <2 x i16> %v0, i16 %b.elt, i32 1
+  %res = bitcast <2 x i16> %v1 to i32
+  ret i32 %res
+}
+
+define i32 @test_build_vector_i16_oo(i32 %a, i32 %b) {
+; RV32-LABEL: test_build_vector_i16_oo:
+; RV32:       # %bb.0:
+; RV32-NEXT:    ppairo.h a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_build_vector_i16_oo:
+; RV64:       # %bb.0:
+; RV64-NEXT:    srliw a0, a0, 16
+; RV64-NEXT:    srliw a1, a1, 16
+; RV64-NEXT:    ppaire.h a0, a0, a1
+; RV64-NEXT:    ret
+  %a.hi = lshr i32 %a, 16
+  %a.elt = trunc i32 %a.hi to i16
+  %b.hi = lshr i32 %b, 16
+  %b.elt = trunc i32 %b.hi to i16
+  %v0 = insertelement <2 x i16> poison, i16 %a.elt, i32 0
+  %v1 = insertelement <2 x i16> %v0, i16 %b.elt, i32 1
+  %res = bitcast <2 x i16> %v1 to i32
+  ret i32 %res
+}
+
 ; Test logical shift left immediate for v2i16
 define <2 x i16> @test_pslli_h(<2 x i16> %a) {
 ; CHECK-LABEL: test_pslli_h:
@@ -2721,10 +2784,10 @@ define <2 x i16> @test_select_v2i16(i1 %cond, <2 x i16> %a, <2 x i16> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a3, a0, 1
 ; CHECK-NEXT:    mv a0, a1
-; CHECK-NEXT:    bnez a3, .LBB196_2
+; CHECK-NEXT:    bnez a3, .LBB199_2
 ; CHECK-NEXT:  # %bb.1:
 ; CHECK-NEXT:    mv a0, a2
-; CHECK-NEXT:  .LBB196_2:
+; CHECK-NEXT:  .LBB199_2:
 ; CHECK-NEXT:    ret
   %res = select i1 %cond, <2 x i16> %a, <2 x i16> %b
   ret <2 x i16> %res
@@ -2735,10 +2798,10 @@ define <4 x i8> @test_select_v4i8(i1 %cond, <4 x i8> %a, <4 x i8> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a3, a0, 1
 ; CHECK-NEXT:    mv a0, a1
-; CHECK-NEXT:    bnez a3, .LBB197_2
+; CHECK-NEXT:    bnez a3, .LBB200_2
 ; CHECK-NEXT:  # %bb.1:
 ; CHECK-NEXT:    mv a0, a2
-; CHECK-NEXT:  .LBB197_2:
+; CHECK-NEXT:  .LBB200_2:
 ; CHECK-NEXT:    ret
   %res = select i1 %cond, <4 x i8> %a, <4 x i8> %b
   ret <4 x i8> %res
