@@ -239,7 +239,7 @@ void IncludeCleanerCheck::check(const MatchFinder::MatchResult &Result) {
                                     tooling::IncludeDirective::Include)) {
         const DiagnosticBuilder DB =
             diag(SM->getSpellingLoc(Inc.SymRef.RefLocation),
-                 "no header providing \"%0\" is directly included")
+                 "no header providing '%0' is directly included")
             << Inc.SymRef.Target.name();
         if (areDiagsSelfContained() ||
             InsertedHeaders.insert(Replacement->getReplacementText()).second) {

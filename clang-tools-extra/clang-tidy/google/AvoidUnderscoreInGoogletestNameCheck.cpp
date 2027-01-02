@@ -57,7 +57,7 @@ public:
     TestSuiteName.consume_front(KDisabledTestPrefix);
     if (TestSuiteName.contains('_'))
       Check->diag(TestSuiteNameToken->getLocation(),
-                  "avoid using \"_\" in test suite name \"%0\" according to "
+                  "avoid using '_' in test suite name '%0' according to "
                   "Googletest FAQ")
           << TestSuiteName;
 
@@ -66,7 +66,7 @@ public:
     TestName.consume_front(KDisabledTestPrefix);
     if (TestName.contains('_'))
       Check->diag(TestNameToken->getLocation(),
-                  "avoid using \"_\" in test name \"%0\" according to "
+                  "avoid using '_' in test name '%0' according to "
                   "Googletest FAQ")
           << TestName;
   }

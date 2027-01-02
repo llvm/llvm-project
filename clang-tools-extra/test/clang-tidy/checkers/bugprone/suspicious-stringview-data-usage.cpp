@@ -22,19 +22,19 @@ void something_str(std::string, unsigned);
 
 void invalid(std::string_view sv, std::string_view sv2) {
   std::string s(sv.data());
-// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: result of a `data()` call may not be null terminated, provide size information to the callee to prevent potential issues
+// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: result of a 'data()' call may not be null terminated, provide size information to the callee to prevent potential issues
   std::string si{sv.data()};
-// CHECK-MESSAGES: :[[@LINE-1]]:21: warning: result of a `data()` call may not be null terminated, provide size information to the callee to prevent potential issues
+// CHECK-MESSAGES: :[[@LINE-1]]:21: warning: result of a 'data()' call may not be null terminated, provide size information to the callee to prevent potential issues
   std::string_view s2(sv.data());
-// CHECK-MESSAGES: :[[@LINE-1]]:26: warning: result of a `data()` call may not be null terminated, provide size information to the callee to prevent potential issues
+// CHECK-MESSAGES: :[[@LINE-1]]:26: warning: result of a 'data()' call may not be null terminated, provide size information to the callee to prevent potential issues
   something(sv.data());
-// CHECK-MESSAGES: :[[@LINE-1]]:16: warning: result of a `data()` call may not be null terminated, provide size information to the callee to prevent potential issues
+// CHECK-MESSAGES: :[[@LINE-1]]:16: warning: result of a 'data()' call may not be null terminated, provide size information to the callee to prevent potential issues
   something(sv.data(), sv.size(), sv2.data());
-// CHECK-MESSAGES: :[[@LINE-1]]:39: warning: result of a `data()` call may not be null terminated, provide size information to the callee to prevent potential issues
+// CHECK-MESSAGES: :[[@LINE-1]]:39: warning: result of a 'data()' call may not be null terminated, provide size information to the callee to prevent potential issues
   something_str(sv.data(), sv.size());
-// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: result of a `data()` call may not be null terminated, provide size information to the callee to prevent potential issues
+// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: result of a 'data()' call may not be null terminated, provide size information to the callee to prevent potential issues
   View view{sv.data()};
-// CHECK-MESSAGES: :[[@LINE-1]]:16: warning: result of a `data()` call may not be null terminated, provide size information to the callee to prevent potential issues
+// CHECK-MESSAGES: :[[@LINE-1]]:16: warning: result of a 'data()' call may not be null terminated, provide size information to the callee to prevent potential issues
 }
 
 void valid(std::string_view sv) {
