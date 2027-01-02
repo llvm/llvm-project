@@ -136,6 +136,7 @@ readability/*
 | {doc}`bugprone-nondeterministic-pointer-iteration-order <bugprone/nondeterministic-pointer-iteration-order>` |  |
 | {doc}`bugprone-not-null-terminated-result <bugprone/not-null-terminated-result>` | Yes |
 | {doc}`bugprone-optional-value-conversion <bugprone/optional-value-conversion>` | Yes |
+| {doc}`bugprone-overloaded-address-of-operator <bugprone/overloaded-address-of-operator>` |  |
 | {doc}`bugprone-parent-virtual-call <bugprone/parent-virtual-call>` | Yes |
 | {doc}`bugprone-pointer-arithmetic-on-polymorphic-object <bugprone/pointer-arithmetic-on-polymorphic-object>` |  |
 | {doc}`bugprone-posix-return <bugprone/posix-return>` | Yes |
@@ -245,7 +246,6 @@ readability/*
 | {doc}`google-readability-todo <google/readability-todo>` |  |
 | {doc}`google-runtime-float <google/runtime-float>` |  |
 | {doc}`google-runtime-int <google/runtime-int>` |  |
-| {doc}`google-runtime-operator <google/runtime-operator>` |  |
 | {doc}`google-upgrade-googletest-case <google/upgrade-googletest-case>` | Yes |
 | {doc}`linuxkernel-must-check-errs <linuxkernel/must-check-errs>` |  |
 | {doc}`llvm-formatv-string <llvm/formatv-string>` |  |
@@ -638,6 +638,7 @@ readability/*
 | {doc}`google-readability-casting <google/readability-casting>` | {doc}`modernize-avoid-c-style-cast <modernize/avoid-c-style-cast>` | Yes |
 | {doc}`google-readability-function-size <google/readability-function-size>` | {doc}`readability-function-size <readability/function-size>` |  |
 | {doc}`google-readability-namespace-comments <google/readability-namespace-comments>` | {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
+| {doc}`google-runtime-operator <google/runtime-operator>` | {doc}`bugprone-overloaded-address-of-operator <bugprone/overloaded-address-of-operator>` |  |
 | {doc}`llvm-else-after-return <llvm/else-after-return>` | {doc}`readability-else-after-return <readability/else-after-return>` | Yes |
 | {doc}`llvm-namespace-comment <llvm/namespace-comment>` | {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
 | {doc}`llvm-qualified-auto <llvm/qualified-auto>` | {doc}`readability-qualified-auto <readability/qualified-auto>` | Yes |
