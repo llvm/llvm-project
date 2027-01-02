@@ -22,6 +22,7 @@
 #include "llvm/Support/Format.h"
 #include "llvm/Support/FormatProviders.h"
 #include "llvm/Support/FormatVariadicDetails.h"
+#include <limits>
 #include <type_traits>
 
 using namespace lldb;
@@ -437,6 +438,10 @@ llvm::Error Interpret(ControlStack &control, DataStack &data, Signatures sig,
       continue;
     }
     case op_if: {
+      TYPE_CHECK(Any);
+      // The block to run, on top of the one that is running.
+      if (control.size() < 2)
+        return error("empty control stack");
       auto cond = data.PopAny();
       bool truthy;
       if (auto *ap = std::get_if<llvm::APSInt>(&cond))
@@ -446,16 +451,16 @@ llvm::Error Interpret(ControlStack &control, DataStack &data, Signatures sig,
         truthy = *u != 0;
       else
         return error("expected Integer or UInt");
-      if (truthy) {
-        if (!cur_block.size())
-          return error("empty control stack");
+      if (truthy)
         activate_block();
-      } else
+      else
         control.pop_back();
       continue;
     }
     case op_ifelse: {
-      if (cur_block.size() < 2)
+      TYPE_CHECK(Any);
+      // The two blocks to choose from, on top of the one that is running.
+      if (control.size() < 3)
         return error("empty control stack");
       auto cond = data.PopAny();
       bool truthy;
@@ -534,6 +539,10 @@ llvm::Error Interpret(ControlStack &control, DataStack &data, Signatures sig,
       if (CHECK_ZERO && !std::get<int64_t>(y))                                 \
         return error(#OP " by zero");                                          \
       TYPE_CHECK(Int);                                                         \
+      if (CHECK_ZERO && std::get<int64_t>(y) == -1 &&                          \
+          std::get<int64_t>(data.back()) ==                                    \
+              std::numeric_limits<int64_t>::min())                             \
+        return error(#OP " overflow");                                         \
       data.Push((int64_t)(data.Pop<int64_t>() OP std::get<int64_t>(y)));       \
     } else if (std::holds_alternative<llvm::APSInt>(y)) {                      \
       TYPE_CHECK(Integer);                                                     \
@@ -630,13 +639,15 @@ llvm::Error Interpret(ControlStack &control, DataStack &data, Signatures sig,
     if (y > 64)                                                                \
       return error("shift out of bounds");                                     \
     if (std::holds_alternative<uint64_t>(data.back())) {                       \
+      if (y >= 64)                                                             \
+        return error("shift out of bounds");                                   \
       uint64_t x = data.Pop<uint64_t>();                                       \
       data.Push(x OP y);                                                       \
     } else if (std::holds_alternative<int64_t>(data.back())) {                 \
       int64_t x = data.Pop<int64_t>();                                         \
       if (x < 0 && LEFT)                                                       \
         return error("left shift of negative value");                          \
-      if (y > 64)                                                              \
+      if (y >= 64)                                                             \
         return error("shift out of bounds");                                   \
       data.Push(x OP y);                                                       \
     } else if (std::holds_alternative<llvm::APSInt>(data.back())) {            \
@@ -815,7 +826,8 @@ llvm::Error Interpret(ControlStack &control, DataStack &data, Signatures sig,
       case sel_get_value: {
         TYPE_CHECK(Object);
         POP_VALOBJ(valobj);
-        data.Push(std::string(valobj->GetValueAsCString()));
+        const char *value = valobj->GetValueAsCString();
+        data.Push(value ? std::string(value) : std::string());
         break;
       }
       case sel_get_value_as_unsigned: {

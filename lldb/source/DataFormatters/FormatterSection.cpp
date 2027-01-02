@@ -238,6 +238,13 @@ void LoadFormattersForModule(ModuleSP module_sp) {
           return;
         }
 
+        if (type_name.empty()) {
+          LLDB_LOG(GetLog(LLDBLog::DataFormatters),
+                   "Missing type name in embedded formatter in {0}",
+                   module_sp->GetFileSpec());
+          return;
+        }
+
         FormatterMatchType match_type = eFormatterMatchExact;
         if (type_name.front() == '^')
           match_type = eFormatterMatchRegex;

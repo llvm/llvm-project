@@ -756,3 +756,61 @@ TEST_F(FormatterSectionTest, SummarySizeExceedsAvailableBytes) {
   ASSERT_TRUE(category != nullptr);
   EXPECT_EQ(category->GetCount(), 0u);
 }
+
+/// A summary method from a binary that uses ifelse without the two blocks it
+/// needs must fail to format, not index below the start of the control stack.
+TEST_F(FormatterSectionTest, SummaryIfElseWithoutBlocks) {
+  using namespace FormatterBytecode;
+  std::vector<uint8_t> entry;
+  AppendULEB(entry, /*flags=*/0);
+  AppendMethod(entry, sig_summary, {op_lit_uint, 0, op_ifelse});
+
+  std::vector<uint8_t> section;
+  AppendRecord(section, /*version=*/1, "Cond", entry);
+
+  auto ExpectedFile =
+      TestFile::fromYaml(BuildBinaryYaml(".lldbformatters", section));
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+
+  LoadFormattersForModule(module_sp);
+
+  TypeCategoryImplSP category;
+  DataVisualization::Categories::GetCategory("default", category);
+  ASSERT_TRUE(category != nullptr);
+  TypeSummaryImplSP summary_sp =
+      category->GetSummaryForType(std::make_shared<TypeNameSpecifierImpl>(
+          "Cond", lldb::eFormatterMatchExact));
+  ASSERT_TRUE(summary_sp != nullptr);
+
+  Scalar val;
+  ValueObjectSP valobj = ValueObjectConstResult::CreateValueObjectFromScalar(
+      ExecutionContext(m_target_sp.get(), false), val, CompilerType(), "mock");
+  std::string dest;
+  EXPECT_FALSE(
+      summary_sp->FormatObject(valobj.get(), dest, TypeSummaryOptions()));
+  EXPECT_EQ(dest, "empty control stack(opcode=ifelse)");
+}
+
+/// A formatter record with an empty type name is skipped.
+TEST_F(FormatterSectionTest, FormatterWithEmptyTypeName) {
+  using namespace FormatterBytecode;
+  std::vector<uint8_t> entry;
+  AppendULEB(entry, /*flags=*/0);
+  AppendMethod(entry, sig_summary, {op_lit_uint, 0});
+
+  std::vector<uint8_t> section;
+  AppendRecord(section, /*version=*/1, "", entry);
+
+  auto ExpectedFile =
+      TestFile::fromYaml(BuildBinaryYaml(".lldbformatters", section));
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+
+  LoadFormattersForModule(module_sp);
+
+  TypeCategoryImplSP category;
+  DataVisualization::Categories::GetCategory("default", category);
+  ASSERT_TRUE(category != nullptr);
+  EXPECT_EQ(category->GetCount(), 0u);
+}
