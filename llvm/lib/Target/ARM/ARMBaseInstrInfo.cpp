@@ -5890,7 +5890,12 @@ ARMBaseInstrInfo::getOutliningCandidateInfo(
         FrameID = MachineOutlinerRegSave;
         NumBytesNoStackCalls += Costs.CallRegSave;
         C.setCallInfo(MachineOutlinerRegSave, Costs.CallRegSave);
-        CandidatesWithoutStackFixups.push_back(C);
+
+        // The caller of an outlined function may already be using this
+        // register to save LR. Keep such candidates only for the alternative
+        // where all calls save LR on the stack.
+        if (!C.getMF()->isOutlined())
+          CandidatesWithoutStackFixups.push_back(C);
       }
 
       // Is SP used in the sequence at all? If not, we don't have to modify

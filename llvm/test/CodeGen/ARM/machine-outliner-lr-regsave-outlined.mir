@@ -1,0 +1,62 @@
+# RUN: llc -mtriple=armv7-- -run-pass=machine-outliner -verify-machineinstrs \
+# RUN:   -simplify-mir %s -o - | FileCheck %s
+# RUN: llc -mtriple=armv7-- -target-abi=apcs -run-pass=machine-outliner \
+# RUN:   -verify-machineinstrs -simplify-mir %s -o - | FileCheck %s
+
+# A caller of @outlined may already have saved LR in R0. Only @ordinary
+# can use R0 to save LR. In @dead_lr the call needs no save at all.
+
+---
+name: ordinary
+body: |
+  bb.0:
+    liveins: $lr, $r1
+    ; CHECK-LABEL: name: ordinary
+    ; CHECK:       $r0 = MOVr killed $lr
+    ; CHECK:       BL @[[FN:OUTLINED_FUNCTION_[0-9]+]]
+    ; CHECK-NEXT:  $lr = MOVr killed $r0
+    $r1 = ADDri $r1, 1, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 2, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 3, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 4, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 5, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 6, 14, $noreg, $noreg
+    $r0 = MOVr $r1, 14, $noreg, $noreg
+    BX_RET 14, $noreg, implicit $r0
+...
+---
+name: outlined
+isOutlined: true
+body: |
+  bb.0:
+    liveins: $lr, $r1
+    ; CHECK-LABEL: name: outlined
+    ; CHECK-NOT:   BL @
+    ; CHECK:       BX_RET
+    $r1 = ADDri $r1, 1, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 2, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 3, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 4, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 5, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 6, 14, $noreg, $noreg
+    BX_RET 14, $noreg
+...
+---
+name: dead_lr
+isOutlined: true
+body: |
+  bb.0:
+    liveins: $r1, $r2
+    ; CHECK-LABEL: name: dead_lr
+    ; CHECK-NOT:   MOVr killed $lr
+    ; CHECK:       BL @[[FN]]
+    ; CHECK-NEXT:  $lr = MOVr $r2
+    $r1 = ADDri $r1, 1, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 2, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 3, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 4, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 5, 14, $noreg, $noreg
+    $r1 = ADDri $r1, 6, 14, $noreg, $noreg
+    $lr = MOVr $r2, 14, $noreg, $noreg
+    BX_RET 14, $noreg, implicit $r1
+...
