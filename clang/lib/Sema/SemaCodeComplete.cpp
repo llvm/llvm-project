@@ -6577,6 +6577,53 @@ SemaCodeCompletion::ProduceCallSignatureHelp(Expr *Fn, ArrayRef<Expr *> Args,
   return !CandidateSet.empty() ? ParamType : QualType();
 }
 
+QualType SemaCodeCompletion::ProduceSubscriptSignatureHelp(
+    Expr *Base, ArrayRef<Expr *> Args, SourceLocation OpenBracketLoc) {
+  if (!CodeCompleter || !Base)
+    return QualType();
+
+  if (Base->isTypeDependent() || anyNullArguments(Args))
+    return QualType();
+
+  auto ArgsWithoutDependentTypes =
+      Args.take_while([](Expr *Arg) { return !Arg->isTypeDependent(); });
+
+  Expr *NakedBase = Base->IgnoreParenCasts();
+  QualType BaseTy = NakedBase->getType();
+  auto *DC = BaseTy->getAsCXXRecordDecl();
+  if (!DC)
+    return QualType();
+
+  SourceLocation Loc = NakedBase->getExprLoc();
+  if (!SemaRef.isCompleteType(Loc, BaseTy))
+    return QualType();
+
+  SmallVector<ResultCandidate, 8> Results;
+  OverloadCandidateSet CandidateSet(Loc,
+                                    OverloadCandidateSet::CSK_CodeCompletion);
+
+  DeclarationName OpName =
+      getASTContext().DeclarationNames.getCXXOperatorName(OO_Subscript);
+  LookupResult R(SemaRef, OpName, Loc, Sema::LookupOrdinaryName);
+  SemaRef.LookupQualifiedName(R, DC);
+  R.suppressDiagnostics();
+
+  SmallVector<Expr *, 12> ArgExprs(1, NakedBase);
+  ArgExprs.append(ArgsWithoutDependentTypes.begin(),
+                  ArgsWithoutDependentTypes.end());
+
+  SemaRef.AddFunctionCandidates(R.asUnresolvedSet(), ArgExprs, CandidateSet,
+                                /*ExplicitTemplateArgs=*/nullptr,
+                                /*SuppressUserConversions=*/false,
+                                /*PartialOverloading=*/true,
+                                /*FirstArgumentIsBase=*/true);
+
+  mergeCandidatesWithResults(SemaRef, Results, CandidateSet, Loc, Args.size());
+  QualType ParamType = ProduceSignatureHelp(SemaRef, Results, Args.size(),
+                                            OpenBracketLoc, /*Braced=*/false);
+  return !CandidateSet.empty() || !Results.empty() ? ParamType : QualType();
+}
+
 // Determine which param to continue aggregate initialization from after
 // a designated initializer.
 //
