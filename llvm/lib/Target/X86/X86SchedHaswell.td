@@ -71,6 +71,51 @@ def HWPortAny : ProcResGroup<[HWPort0, HWPort1, HWPort2, HWPort3, HWPort4,
   let BufferSize=60;
 }
 
+// Haswell has a 168-entry integer PRF and a 168-entry vector/FP PRF, and can
+// eliminate up to 4 register-to-register moves per cycle at rename.
+def HWIntegerPRF : RegisterFile<168, [GR64, CCR], [1, 1], [1, 0],
+                                4,  // Max moves that can be eliminated per cycle.
+                                0>; // Restrict move elimination to zero regs.
+
+def HWFpPRF : RegisterFile<168, [VR64, VR128, VR256], [1, 1, 1], [0, 1, 1],
+                           4,  // Max moves that can be eliminated per cycle.
+                           0>; // Restrict move elimination to zero regs.
+
+def : IsOptimizableRegisterMove<[
+  InstructionEquivalenceClass<[
+    // GPR variants.
+    MOV32rr, MOV32rr_REV,
+    MOV64rr, MOV64rr_REV,
+
+    // MMX variants.
+    // MMX moves are *NOT* eliminated.
+
+    // SSE variants.
+    MOVAPSrr, MOVAPSrr_REV,
+    MOVUPSrr, MOVUPSrr_REV,
+    MOVAPDrr, MOVAPDrr_REV,
+    MOVUPDrr, MOVUPDrr_REV,
+    MOVDQArr, MOVDQArr_REV,
+    MOVDQUrr, MOVDQUrr_REV,
+
+    // AVX variants.
+    VMOVAPSrr, VMOVAPSrr_REV,
+    VMOVUPSrr, VMOVUPSrr_REV,
+    VMOVAPDrr, VMOVAPDrr_REV,
+    VMOVUPDrr, VMOVUPDrr_REV,
+    VMOVDQArr, VMOVDQArr_REV,
+    VMOVDQUrr, VMOVDQUrr_REV,
+
+    // AVX YMM variants.
+    VMOVAPSYrr, VMOVAPSYrr_REV,
+    VMOVUPSYrr, VMOVUPSYrr_REV,
+    VMOVAPDYrr, VMOVAPDYrr_REV,
+    VMOVUPDYrr, VMOVUPDYrr_REV,
+    VMOVDQAYrr, VMOVDQAYrr_REV,
+    VMOVDQUYrr, VMOVDQUYrr_REV,
+  ], TruePred >
+]>;
+
 // Integer division issued on port 0.
 def HWDivider : ProcResource<1>;
 // FP division and sqrt on port 0.

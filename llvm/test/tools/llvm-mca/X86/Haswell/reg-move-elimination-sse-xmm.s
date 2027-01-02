@@ -119,12 +119,12 @@ movdqu %xmm15, %xmm0
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      4001
 # CHECK-NEXT: Total uOps:        16000
 
 # CHECK:      Dispatch Width:    4
-# CHECK-NEXT: uOps Per Cycle:    1.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: uOps Per Cycle:    4.00
+# CHECK-NEXT: IPC:               4.00
 # CHECK-NEXT: Block RThroughput: 16.0
 
 # CHECK:      Instruction Info:
@@ -154,8 +154,22 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT:  1      1     1.00                        movaps	%xmm15, %xmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         62
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
+
+# CHECK:      *  Register File #1 -- HWFpPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   4
+
+# CHECK:      *  Register File #2 -- HWIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - HWDivider
@@ -171,109 +185,191 @@ movdqu %xmm15, %xmm0
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]
-# CHECK-NEXT:  -      -      -      -      -      -      -     16.00   -      -
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    Instructions:
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm0, %xmm1
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm1, %xmm2
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm2, %xmm3
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm3, %xmm4
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm4, %xmm5
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm5, %xmm6
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm6, %xmm7
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm7, %xmm8
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm8, %xmm9
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm9, %xmm10
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm10, %xmm11
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm11, %xmm12
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm12, %xmm13
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm13, %xmm14
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm14, %xmm15
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movaps	%xmm15, %xmm0
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm0, %xmm1
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm1, %xmm2
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm2, %xmm3
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm3, %xmm4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm4, %xmm5
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm5, %xmm6
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm6, %xmm7
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm7, %xmm8
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm8, %xmm9
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm9, %xmm10
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm10, %xmm11
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm11, %xmm12
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm12, %xmm13
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm13, %xmm14
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm14, %xmm15
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movaps	%xmm15, %xmm0
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
-# CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
+# CHECK-NEXT:                     0123456789          0123456789
+# CHECK-NEXT: Index     0123456789          0123456789          0
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm0, %xmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm1, %xmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm2, %xmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm3, %xmm4
-# CHECK-NEXT: [0,4]     .D===eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm4, %xmm5
-# CHECK-NEXT: [0,5]     .D====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm5, %xmm6
-# CHECK-NEXT: [0,6]     .D=====eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm6, %xmm7
-# CHECK-NEXT: [0,7]     .D======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm7, %xmm8
-# CHECK-NEXT: [0,8]     . D======eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm8, %xmm9
-# CHECK-NEXT: [0,9]     . D=======eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm9, %xmm10
-# CHECK-NEXT: [0,10]    . D========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm10, %xmm11
-# CHECK-NEXT: [0,11]    . D=========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm11, %xmm12
-# CHECK-NEXT: [0,12]    .  D=========eER    .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm12, %xmm13
-# CHECK-NEXT: [0,13]    .  D==========eER   .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm13, %xmm14
-# CHECK-NEXT: [0,14]    .  D===========eER  .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm14, %xmm15
-# CHECK-NEXT: [0,15]    .  D============eER .    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm15, %xmm0
-# CHECK-NEXT: [1,0]     .   D============eER.    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm0, %xmm1
-# CHECK-NEXT: [1,1]     .   D=============eER    .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm1, %xmm2
-# CHECK-NEXT: [1,2]     .   D==============eER   .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm2, %xmm3
-# CHECK-NEXT: [1,3]     .   D===============eER  .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm3, %xmm4
-# CHECK-NEXT: [1,4]     .    D===============eER .    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm4, %xmm5
-# CHECK-NEXT: [1,5]     .    D================eER.    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm5, %xmm6
-# CHECK-NEXT: [1,6]     .    D=================eER    .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm6, %xmm7
-# CHECK-NEXT: [1,7]     .    D==================eER   .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm7, %xmm8
-# CHECK-NEXT: [1,8]     .    .D==================eER  .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm8, %xmm9
-# CHECK-NEXT: [1,9]     .    .D===================eER .    .    .    .    .    .    .    .    .    .   .   movaps	%xmm9, %xmm10
-# CHECK-NEXT: [1,10]    .    .D====================eER.    .    .    .    .    .    .    .    .    .   .   movaps	%xmm10, %xmm11
-# CHECK-NEXT: [1,11]    .    .D=====================eER    .    .    .    .    .    .    .    .    .   .   movaps	%xmm11, %xmm12
-# CHECK-NEXT: [1,12]    .    . D=====================eER   .    .    .    .    .    .    .    .    .   .   movaps	%xmm12, %xmm13
-# CHECK-NEXT: [1,13]    .    . D======================eER  .    .    .    .    .    .    .    .    .   .   movaps	%xmm13, %xmm14
-# CHECK-NEXT: [1,14]    .    . D=======================eER .    .    .    .    .    .    .    .    .   .   movaps	%xmm14, %xmm15
-# CHECK-NEXT: [1,15]    .    . D========================eER.    .    .    .    .    .    .    .    .   .   movaps	%xmm15, %xmm0
-# CHECK-NEXT: [2,0]     .    .  D========================eER    .    .    .    .    .    .    .    .   .   movaps	%xmm0, %xmm1
-# CHECK-NEXT: [2,1]     .    .  D=========================eER   .    .    .    .    .    .    .    .   .   movaps	%xmm1, %xmm2
-# CHECK-NEXT: [2,2]     .    .  D==========================eER  .    .    .    .    .    .    .    .   .   movaps	%xmm2, %xmm3
-# CHECK-NEXT: [2,3]     .    .  D===========================eER .    .    .    .    .    .    .    .   .   movaps	%xmm3, %xmm4
-# CHECK-NEXT: [2,4]     .    .   D===========================eER.    .    .    .    .    .    .    .   .   movaps	%xmm4, %xmm5
-# CHECK-NEXT: [2,5]     .    .   D============================eER    .    .    .    .    .    .    .   .   movaps	%xmm5, %xmm6
-# CHECK-NEXT: [2,6]     .    .   D=============================eER   .    .    .    .    .    .    .   .   movaps	%xmm6, %xmm7
-# CHECK-NEXT: [2,7]     .    .   D==============================eER  .    .    .    .    .    .    .   .   movaps	%xmm7, %xmm8
-# CHECK-NEXT: [2,8]     .    .    D==============================eER .    .    .    .    .    .    .   .   movaps	%xmm8, %xmm9
-# CHECK-NEXT: [2,9]     .    .    D===============================eER.    .    .    .    .    .    .   .   movaps	%xmm9, %xmm10
-# CHECK-NEXT: [2,10]    .    .    D================================eER    .    .    .    .    .    .   .   movaps	%xmm10, %xmm11
-# CHECK-NEXT: [2,11]    .    .    D=================================eER   .    .    .    .    .    .   .   movaps	%xmm11, %xmm12
-# CHECK-NEXT: [2,12]    .    .    .D=================================eER  .    .    .    .    .    .   .   movaps	%xmm12, %xmm13
-# CHECK-NEXT: [2,13]    .    .    .D==================================eER .    .    .    .    .    .   .   movaps	%xmm13, %xmm14
-# CHECK-NEXT: [2,14]    .    .    .D===================================eER.    .    .    .    .    .   .   movaps	%xmm14, %xmm15
-# CHECK-NEXT: [2,15]    .    .    .D====================================eER    .    .    .    .    .   .   movaps	%xmm15, %xmm0
-# CHECK-NEXT: [3,0]     .    .    . D====================================eER   .    .    .    .    .   .   movaps	%xmm0, %xmm1
-# CHECK-NEXT: [3,1]     .    .    . D=====================================eER  .    .    .    .    .   .   movaps	%xmm1, %xmm2
-# CHECK-NEXT: [3,2]     .    .    . D======================================eER .    .    .    .    .   .   movaps	%xmm2, %xmm3
-# CHECK-NEXT: [3,3]     .    .    . D=======================================eER.    .    .    .    .   .   movaps	%xmm3, %xmm4
-# CHECK-NEXT: [3,4]     .    .    .  D=======================================eER    .    .    .    .   .   movaps	%xmm4, %xmm5
-# CHECK-NEXT: [3,5]     .    .    .  D========================================eER   .    .    .    .   .   movaps	%xmm5, %xmm6
-# CHECK-NEXT: [3,6]     .    .    .  D=========================================eER  .    .    .    .   .   movaps	%xmm6, %xmm7
-# CHECK-NEXT: [3,7]     .    .    .  D==========================================eER .    .    .    .   .   movaps	%xmm7, %xmm8
-# CHECK-NEXT: [3,8]     .    .    .   D==========================================eER.    .    .    .   .   movaps	%xmm8, %xmm9
-# CHECK-NEXT: [3,9]     .    .    .   D===========================================eER    .    .    .   .   movaps	%xmm9, %xmm10
-# CHECK-NEXT: [3,10]    .    .    .   D============================================eER   .    .    .   .   movaps	%xmm10, %xmm11
-# CHECK-NEXT: [3,11]    .    .    .   D=============================================eER  .    .    .   .   movaps	%xmm11, %xmm12
-# CHECK-NEXT: [3,12]    .    .    .    D=============================================eER .    .    .   .   movaps	%xmm12, %xmm13
-# CHECK-NEXT: [3,13]    .    .    .    D==============================================eER.    .    .   .   movaps	%xmm13, %xmm14
-# CHECK-NEXT: [3,14]    .    .    .    D===============================================eER    .    .   .   movaps	%xmm14, %xmm15
-# CHECK-NEXT: [3,15]    .    .    .    D================================================eER   .    .   .   movaps	%xmm15, %xmm0
-# CHECK-NEXT: [4,0]     .    .    .    .D================================================eER  .    .   .   movaps	%xmm0, %xmm1
-# CHECK-NEXT: [4,1]     .    .    .    .D=================================================eER .    .   .   movaps	%xmm1, %xmm2
-# CHECK-NEXT: [4,2]     .    .    .    .D==================================================eER.    .   .   movaps	%xmm2, %xmm3
-# CHECK-NEXT: [4,3]     .    .    .    .D===================================================eER    .   .   movaps	%xmm3, %xmm4
-# CHECK-NEXT: [4,4]     .    .    .    . D===================================================eER   .   .   movaps	%xmm4, %xmm5
-# CHECK-NEXT: [4,5]     .    .    .    . D====================================================eER  .   .   movaps	%xmm5, %xmm6
-# CHECK-NEXT: [4,6]     .    .    .    . D=====================================================eER .   .   movaps	%xmm6, %xmm7
-# CHECK-NEXT: [4,7]     .    .    .    . D======================================================eER.   .   movaps	%xmm7, %xmm8
-# CHECK-NEXT: [4,8]     .    .    .    .  D======================================================eER   .   movaps	%xmm8, %xmm9
-# CHECK-NEXT: [4,9]     .    .    .    .  D=======================================================eER  .   movaps	%xmm9, %xmm10
-# CHECK-NEXT: [4,10]    .    .    .    .  D========================================================eER .   movaps	%xmm10, %xmm11
-# CHECK-NEXT: [4,11]    .    .    .    .  D=========================================================eER.   movaps	%xmm11, %xmm12
-# CHECK-NEXT: [4,12]    .    .    .    .   D=========================================================eER   movaps	%xmm12, %xmm13
-# CHECK-NEXT: Truncated display due to cycle limit
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [0,4]     .DR  .    .    .    .    .    .    .    .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [0,5]     .DR  .    .    .    .    .    .    .    .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [0,6]     .DR  .    .    .    .    .    .    .    .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [0,7]     .DR  .    .    .    .    .    .    .    .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [0,8]     . DR .    .    .    .    .    .    .    .   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [0,9]     . DR .    .    .    .    .    .    .    .   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [0,10]    . DR .    .    .    .    .    .    .    .   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [0,11]    . DR .    .    .    .    .    .    .    .   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [0,12]    .  DR.    .    .    .    .    .    .    .   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [0,13]    .  DR.    .    .    .    .    .    .    .   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [0,14]    .  DR.    .    .    .    .    .    .    .   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [0,15]    .  DR.    .    .    .    .    .    .    .   movaps	%xmm15, %xmm0
+# CHECK-NEXT: [1,0]     .   DR    .    .    .    .    .    .    .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [1,1]     .   DR    .    .    .    .    .    .    .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [1,2]     .   DR    .    .    .    .    .    .    .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [1,3]     .   DR    .    .    .    .    .    .    .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [1,4]     .    DR   .    .    .    .    .    .    .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [1,5]     .    DR   .    .    .    .    .    .    .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [1,6]     .    DR   .    .    .    .    .    .    .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [1,7]     .    DR   .    .    .    .    .    .    .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [1,8]     .    .DR  .    .    .    .    .    .    .   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [1,9]     .    .DR  .    .    .    .    .    .    .   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [1,10]    .    .DR  .    .    .    .    .    .    .   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [1,11]    .    .DR  .    .    .    .    .    .    .   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [1,12]    .    . DR .    .    .    .    .    .    .   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [1,13]    .    . DR .    .    .    .    .    .    .   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [1,14]    .    . DR .    .    .    .    .    .    .   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [1,15]    .    . DR .    .    .    .    .    .    .   movaps	%xmm15, %xmm0
+# CHECK-NEXT: [2,0]     .    .  DR.    .    .    .    .    .    .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [2,1]     .    .  DR.    .    .    .    .    .    .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [2,2]     .    .  DR.    .    .    .    .    .    .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [2,3]     .    .  DR.    .    .    .    .    .    .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [2,4]     .    .   DR    .    .    .    .    .    .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [2,5]     .    .   DR    .    .    .    .    .    .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [2,6]     .    .   DR    .    .    .    .    .    .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [2,7]     .    .   DR    .    .    .    .    .    .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [2,8]     .    .    DR   .    .    .    .    .    .   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [2,9]     .    .    DR   .    .    .    .    .    .   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [2,10]    .    .    DR   .    .    .    .    .    .   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [2,11]    .    .    DR   .    .    .    .    .    .   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [2,12]    .    .    .DR  .    .    .    .    .    .   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [2,13]    .    .    .DR  .    .    .    .    .    .   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [2,14]    .    .    .DR  .    .    .    .    .    .   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [2,15]    .    .    .DR  .    .    .    .    .    .   movaps	%xmm15, %xmm0
+# CHECK-NEXT: [3,0]     .    .    . DR .    .    .    .    .    .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [3,1]     .    .    . DR .    .    .    .    .    .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [3,2]     .    .    . DR .    .    .    .    .    .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [3,3]     .    .    . DR .    .    .    .    .    .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [3,4]     .    .    .  DR.    .    .    .    .    .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [3,5]     .    .    .  DR.    .    .    .    .    .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [3,6]     .    .    .  DR.    .    .    .    .    .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [3,7]     .    .    .  DR.    .    .    .    .    .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [3,8]     .    .    .   DR    .    .    .    .    .   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [3,9]     .    .    .   DR    .    .    .    .    .   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [3,10]    .    .    .   DR    .    .    .    .    .   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [3,11]    .    .    .   DR    .    .    .    .    .   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [3,12]    .    .    .    DR   .    .    .    .    .   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [3,13]    .    .    .    DR   .    .    .    .    .   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [3,14]    .    .    .    DR   .    .    .    .    .   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [3,15]    .    .    .    DR   .    .    .    .    .   movaps	%xmm15, %xmm0
+# CHECK-NEXT: [4,0]     .    .    .    .DR  .    .    .    .    .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [4,1]     .    .    .    .DR  .    .    .    .    .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [4,2]     .    .    .    .DR  .    .    .    .    .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [4,3]     .    .    .    .DR  .    .    .    .    .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [4,4]     .    .    .    . DR .    .    .    .    .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [4,5]     .    .    .    . DR .    .    .    .    .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [4,6]     .    .    .    . DR .    .    .    .    .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [4,7]     .    .    .    . DR .    .    .    .    .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [4,8]     .    .    .    .  DR.    .    .    .    .   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [4,9]     .    .    .    .  DR.    .    .    .    .   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [4,10]    .    .    .    .  DR.    .    .    .    .   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [4,11]    .    .    .    .  DR.    .    .    .    .   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [4,12]    .    .    .    .   DR    .    .    .    .   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [4,13]    .    .    .    .   DR    .    .    .    .   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [4,14]    .    .    .    .   DR    .    .    .    .   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [4,15]    .    .    .    .   DR    .    .    .    .   movaps	%xmm15, %xmm0
+# CHECK-NEXT: [5,0]     .    .    .    .    DR   .    .    .    .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [5,1]     .    .    .    .    DR   .    .    .    .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [5,2]     .    .    .    .    DR   .    .    .    .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [5,3]     .    .    .    .    DR   .    .    .    .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [5,4]     .    .    .    .    .DR  .    .    .    .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [5,5]     .    .    .    .    .DR  .    .    .    .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [5,6]     .    .    .    .    .DR  .    .    .    .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [5,7]     .    .    .    .    .DR  .    .    .    .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [5,8]     .    .    .    .    . DR .    .    .    .   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [5,9]     .    .    .    .    . DR .    .    .    .   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [5,10]    .    .    .    .    . DR .    .    .    .   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [5,11]    .    .    .    .    . DR .    .    .    .   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [5,12]    .    .    .    .    .  DR.    .    .    .   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [5,13]    .    .    .    .    .  DR.    .    .    .   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [5,14]    .    .    .    .    .  DR.    .    .    .   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [5,15]    .    .    .    .    .  DR.    .    .    .   movaps	%xmm15, %xmm0
+# CHECK-NEXT: [6,0]     .    .    .    .    .   DR    .    .    .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [6,1]     .    .    .    .    .   DR    .    .    .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [6,2]     .    .    .    .    .   DR    .    .    .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [6,3]     .    .    .    .    .   DR    .    .    .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [6,4]     .    .    .    .    .    DR   .    .    .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [6,5]     .    .    .    .    .    DR   .    .    .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [6,6]     .    .    .    .    .    DR   .    .    .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [6,7]     .    .    .    .    .    DR   .    .    .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [6,8]     .    .    .    .    .    .DR  .    .    .   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [6,9]     .    .    .    .    .    .DR  .    .    .   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [6,10]    .    .    .    .    .    .DR  .    .    .   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [6,11]    .    .    .    .    .    .DR  .    .    .   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [6,12]    .    .    .    .    .    . DR .    .    .   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [6,13]    .    .    .    .    .    . DR .    .    .   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [6,14]    .    .    .    .    .    . DR .    .    .   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [6,15]    .    .    .    .    .    . DR .    .    .   movaps	%xmm15, %xmm0
+# CHECK-NEXT: [7,0]     .    .    .    .    .    .  DR.    .    .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [7,1]     .    .    .    .    .    .  DR.    .    .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [7,2]     .    .    .    .    .    .  DR.    .    .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [7,3]     .    .    .    .    .    .  DR.    .    .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [7,4]     .    .    .    .    .    .   DR    .    .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [7,5]     .    .    .    .    .    .   DR    .    .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [7,6]     .    .    .    .    .    .   DR    .    .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [7,7]     .    .    .    .    .    .   DR    .    .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [7,8]     .    .    .    .    .    .    DR   .    .   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [7,9]     .    .    .    .    .    .    DR   .    .   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [7,10]    .    .    .    .    .    .    DR   .    .   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [7,11]    .    .    .    .    .    .    DR   .    .   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [7,12]    .    .    .    .    .    .    .DR  .    .   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [7,13]    .    .    .    .    .    .    .DR  .    .   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [7,14]    .    .    .    .    .    .    .DR  .    .   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [7,15]    .    .    .    .    .    .    .DR  .    .   movaps	%xmm15, %xmm0
+# CHECK-NEXT: [8,0]     .    .    .    .    .    .    . DR .    .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [8,1]     .    .    .    .    .    .    . DR .    .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [8,2]     .    .    .    .    .    .    . DR .    .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [8,3]     .    .    .    .    .    .    . DR .    .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [8,4]     .    .    .    .    .    .    .  DR.    .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [8,5]     .    .    .    .    .    .    .  DR.    .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [8,6]     .    .    .    .    .    .    .  DR.    .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [8,7]     .    .    .    .    .    .    .  DR.    .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [8,8]     .    .    .    .    .    .    .   DR    .   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [8,9]     .    .    .    .    .    .    .   DR    .   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [8,10]    .    .    .    .    .    .    .   DR    .   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [8,11]    .    .    .    .    .    .    .   DR    .   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [8,12]    .    .    .    .    .    .    .    DR   .   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [8,13]    .    .    .    .    .    .    .    DR   .   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [8,14]    .    .    .    .    .    .    .    DR   .   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [8,15]    .    .    .    .    .    .    .    DR   .   movaps	%xmm15, %xmm0
+# CHECK-NEXT: [9,0]     .    .    .    .    .    .    .    .DR  .   movaps	%xmm0, %xmm1
+# CHECK-NEXT: [9,1]     .    .    .    .    .    .    .    .DR  .   movaps	%xmm1, %xmm2
+# CHECK-NEXT: [9,2]     .    .    .    .    .    .    .    .DR  .   movaps	%xmm2, %xmm3
+# CHECK-NEXT: [9,3]     .    .    .    .    .    .    .    .DR  .   movaps	%xmm3, %xmm4
+# CHECK-NEXT: [9,4]     .    .    .    .    .    .    .    . DR .   movaps	%xmm4, %xmm5
+# CHECK-NEXT: [9,5]     .    .    .    .    .    .    .    . DR .   movaps	%xmm5, %xmm6
+# CHECK-NEXT: [9,6]     .    .    .    .    .    .    .    . DR .   movaps	%xmm6, %xmm7
+# CHECK-NEXT: [9,7]     .    .    .    .    .    .    .    . DR .   movaps	%xmm7, %xmm8
+# CHECK-NEXT: [9,8]     .    .    .    .    .    .    .    .  DR.   movaps	%xmm8, %xmm9
+# CHECK-NEXT: [9,9]     .    .    .    .    .    .    .    .  DR.   movaps	%xmm9, %xmm10
+# CHECK-NEXT: [9,10]    .    .    .    .    .    .    .    .  DR.   movaps	%xmm10, %xmm11
+# CHECK-NEXT: [9,11]    .    .    .    .    .    .    .    .  DR.   movaps	%xmm11, %xmm12
+# CHECK-NEXT: [9,12]    .    .    .    .    .    .    .    .   DR   movaps	%xmm12, %xmm13
+# CHECK-NEXT: [9,13]    .    .    .    .    .    .    .    .   DR   movaps	%xmm13, %xmm14
+# CHECK-NEXT: [9,14]    .    .    .    .    .    .    .    .   DR   movaps	%xmm14, %xmm15
+# CHECK-NEXT: [9,15]    .    .    .    .    .    .    .    .   DR   movaps	%xmm15, %xmm0
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -282,34 +378,34 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    42.5   0.1    0.0       movaps	%xmm0, %xmm1
-# CHECK-NEXT: 1.     10    43.0   0.0    0.0       movaps	%xmm1, %xmm2
-# CHECK-NEXT: 2.     10    43.5   0.0    0.0       movaps	%xmm2, %xmm3
-# CHECK-NEXT: 3.     10    44.0   0.0    0.0       movaps	%xmm3, %xmm4
-# CHECK-NEXT: 4.     10    44.0   0.0    0.0       movaps	%xmm4, %xmm5
-# CHECK-NEXT: 5.     10    44.5   0.0    0.0       movaps	%xmm5, %xmm6
-# CHECK-NEXT: 6.     10    45.0   0.0    0.0       movaps	%xmm6, %xmm7
-# CHECK-NEXT: 7.     10    45.5   0.0    0.0       movaps	%xmm7, %xmm8
-# CHECK-NEXT: 8.     10    45.5   0.0    0.0       movaps	%xmm8, %xmm9
-# CHECK-NEXT: 9.     10    46.0   0.0    0.0       movaps	%xmm9, %xmm10
-# CHECK-NEXT: 10.    10    46.5   0.0    0.0       movaps	%xmm10, %xmm11
-# CHECK-NEXT: 11.    10    47.0   0.0    0.0       movaps	%xmm11, %xmm12
-# CHECK-NEXT: 12.    10    47.0   0.0    0.0       movaps	%xmm12, %xmm13
-# CHECK-NEXT: 13.    10    47.5   0.0    0.0       movaps	%xmm13, %xmm14
-# CHECK-NEXT: 14.    10    48.0   0.0    0.0       movaps	%xmm14, %xmm15
-# CHECK-NEXT: 15.    10    48.4   0.0    0.0       movaps	%xmm15, %xmm0
-# CHECK-NEXT:        160   45.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    0.0    0.0    0.0       movaps	%xmm0, %xmm1
+# CHECK-NEXT: 1.     10    0.0    0.0    0.0       movaps	%xmm1, %xmm2
+# CHECK-NEXT: 2.     10    0.0    0.0    0.0       movaps	%xmm2, %xmm3
+# CHECK-NEXT: 3.     10    0.0    0.0    0.0       movaps	%xmm3, %xmm4
+# CHECK-NEXT: 4.     10    0.0    0.0    0.0       movaps	%xmm4, %xmm5
+# CHECK-NEXT: 5.     10    0.0    0.0    0.0       movaps	%xmm5, %xmm6
+# CHECK-NEXT: 6.     10    0.0    0.0    0.0       movaps	%xmm6, %xmm7
+# CHECK-NEXT: 7.     10    0.0    0.0    0.0       movaps	%xmm7, %xmm8
+# CHECK-NEXT: 8.     10    0.0    0.0    0.0       movaps	%xmm8, %xmm9
+# CHECK-NEXT: 9.     10    0.0    0.0    0.0       movaps	%xmm9, %xmm10
+# CHECK-NEXT: 10.    10    0.0    0.0    0.0       movaps	%xmm10, %xmm11
+# CHECK-NEXT: 11.    10    0.0    0.0    0.0       movaps	%xmm11, %xmm12
+# CHECK-NEXT: 12.    10    0.0    0.0    0.0       movaps	%xmm12, %xmm13
+# CHECK-NEXT: 13.    10    0.0    0.0    0.0       movaps	%xmm13, %xmm14
+# CHECK-NEXT: 14.    10    0.0    0.0    0.0       movaps	%xmm14, %xmm15
+# CHECK-NEXT: 15.    10    0.0    0.0    0.0       movaps	%xmm15, %xmm0
+# CHECK-NEXT:        160   0.0    0.0    0.0       <total>
 
 # CHECK:      [1] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      4001
 # CHECK-NEXT: Total uOps:        16000
 
 # CHECK:      Dispatch Width:    4
-# CHECK-NEXT: uOps Per Cycle:    1.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: uOps Per Cycle:    4.00
+# CHECK-NEXT: IPC:               4.00
 # CHECK-NEXT: Block RThroughput: 16.0
 
 # CHECK:      Instruction Info:
@@ -339,8 +435,22 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT:  1      1     1.00                        movups	%xmm15, %xmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         62
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
+
+# CHECK:      *  Register File #1 -- HWFpPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   4
+
+# CHECK:      *  Register File #2 -- HWIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - HWDivider
@@ -356,109 +466,191 @@ movdqu %xmm15, %xmm0
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]
-# CHECK-NEXT:  -      -      -      -      -      -      -     16.00   -      -
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    Instructions:
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm0, %xmm1
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm1, %xmm2
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm2, %xmm3
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm3, %xmm4
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm4, %xmm5
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm5, %xmm6
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm6, %xmm7
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm7, %xmm8
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm8, %xmm9
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm9, %xmm10
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm10, %xmm11
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm11, %xmm12
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm12, %xmm13
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm13, %xmm14
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm14, %xmm15
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movups	%xmm15, %xmm0
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm0, %xmm1
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm1, %xmm2
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm2, %xmm3
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm3, %xmm4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm4, %xmm5
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm5, %xmm6
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm6, %xmm7
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm7, %xmm8
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm8, %xmm9
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm9, %xmm10
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm10, %xmm11
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm11, %xmm12
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm12, %xmm13
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm13, %xmm14
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm14, %xmm15
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movups	%xmm15, %xmm0
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
-# CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
+# CHECK-NEXT:                     0123456789          0123456789
+# CHECK-NEXT: Index     0123456789          0123456789          0
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm0, %xmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm1, %xmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm2, %xmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm3, %xmm4
-# CHECK-NEXT: [0,4]     .D===eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm4, %xmm5
-# CHECK-NEXT: [0,5]     .D====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm5, %xmm6
-# CHECK-NEXT: [0,6]     .D=====eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm6, %xmm7
-# CHECK-NEXT: [0,7]     .D======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm7, %xmm8
-# CHECK-NEXT: [0,8]     . D======eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm8, %xmm9
-# CHECK-NEXT: [0,9]     . D=======eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm9, %xmm10
-# CHECK-NEXT: [0,10]    . D========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm10, %xmm11
-# CHECK-NEXT: [0,11]    . D=========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm11, %xmm12
-# CHECK-NEXT: [0,12]    .  D=========eER    .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm12, %xmm13
-# CHECK-NEXT: [0,13]    .  D==========eER   .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm13, %xmm14
-# CHECK-NEXT: [0,14]    .  D===========eER  .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm14, %xmm15
-# CHECK-NEXT: [0,15]    .  D============eER .    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm15, %xmm0
-# CHECK-NEXT: [1,0]     .   D============eER.    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm0, %xmm1
-# CHECK-NEXT: [1,1]     .   D=============eER    .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm1, %xmm2
-# CHECK-NEXT: [1,2]     .   D==============eER   .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm2, %xmm3
-# CHECK-NEXT: [1,3]     .   D===============eER  .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm3, %xmm4
-# CHECK-NEXT: [1,4]     .    D===============eER .    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm4, %xmm5
-# CHECK-NEXT: [1,5]     .    D================eER.    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm5, %xmm6
-# CHECK-NEXT: [1,6]     .    D=================eER    .    .    .    .    .    .    .    .    .    .   .   movups	%xmm6, %xmm7
-# CHECK-NEXT: [1,7]     .    D==================eER   .    .    .    .    .    .    .    .    .    .   .   movups	%xmm7, %xmm8
-# CHECK-NEXT: [1,8]     .    .D==================eER  .    .    .    .    .    .    .    .    .    .   .   movups	%xmm8, %xmm9
-# CHECK-NEXT: [1,9]     .    .D===================eER .    .    .    .    .    .    .    .    .    .   .   movups	%xmm9, %xmm10
-# CHECK-NEXT: [1,10]    .    .D====================eER.    .    .    .    .    .    .    .    .    .   .   movups	%xmm10, %xmm11
-# CHECK-NEXT: [1,11]    .    .D=====================eER    .    .    .    .    .    .    .    .    .   .   movups	%xmm11, %xmm12
-# CHECK-NEXT: [1,12]    .    . D=====================eER   .    .    .    .    .    .    .    .    .   .   movups	%xmm12, %xmm13
-# CHECK-NEXT: [1,13]    .    . D======================eER  .    .    .    .    .    .    .    .    .   .   movups	%xmm13, %xmm14
-# CHECK-NEXT: [1,14]    .    . D=======================eER .    .    .    .    .    .    .    .    .   .   movups	%xmm14, %xmm15
-# CHECK-NEXT: [1,15]    .    . D========================eER.    .    .    .    .    .    .    .    .   .   movups	%xmm15, %xmm0
-# CHECK-NEXT: [2,0]     .    .  D========================eER    .    .    .    .    .    .    .    .   .   movups	%xmm0, %xmm1
-# CHECK-NEXT: [2,1]     .    .  D=========================eER   .    .    .    .    .    .    .    .   .   movups	%xmm1, %xmm2
-# CHECK-NEXT: [2,2]     .    .  D==========================eER  .    .    .    .    .    .    .    .   .   movups	%xmm2, %xmm3
-# CHECK-NEXT: [2,3]     .    .  D===========================eER .    .    .    .    .    .    .    .   .   movups	%xmm3, %xmm4
-# CHECK-NEXT: [2,4]     .    .   D===========================eER.    .    .    .    .    .    .    .   .   movups	%xmm4, %xmm5
-# CHECK-NEXT: [2,5]     .    .   D============================eER    .    .    .    .    .    .    .   .   movups	%xmm5, %xmm6
-# CHECK-NEXT: [2,6]     .    .   D=============================eER   .    .    .    .    .    .    .   .   movups	%xmm6, %xmm7
-# CHECK-NEXT: [2,7]     .    .   D==============================eER  .    .    .    .    .    .    .   .   movups	%xmm7, %xmm8
-# CHECK-NEXT: [2,8]     .    .    D==============================eER .    .    .    .    .    .    .   .   movups	%xmm8, %xmm9
-# CHECK-NEXT: [2,9]     .    .    D===============================eER.    .    .    .    .    .    .   .   movups	%xmm9, %xmm10
-# CHECK-NEXT: [2,10]    .    .    D================================eER    .    .    .    .    .    .   .   movups	%xmm10, %xmm11
-# CHECK-NEXT: [2,11]    .    .    D=================================eER   .    .    .    .    .    .   .   movups	%xmm11, %xmm12
-# CHECK-NEXT: [2,12]    .    .    .D=================================eER  .    .    .    .    .    .   .   movups	%xmm12, %xmm13
-# CHECK-NEXT: [2,13]    .    .    .D==================================eER .    .    .    .    .    .   .   movups	%xmm13, %xmm14
-# CHECK-NEXT: [2,14]    .    .    .D===================================eER.    .    .    .    .    .   .   movups	%xmm14, %xmm15
-# CHECK-NEXT: [2,15]    .    .    .D====================================eER    .    .    .    .    .   .   movups	%xmm15, %xmm0
-# CHECK-NEXT: [3,0]     .    .    . D====================================eER   .    .    .    .    .   .   movups	%xmm0, %xmm1
-# CHECK-NEXT: [3,1]     .    .    . D=====================================eER  .    .    .    .    .   .   movups	%xmm1, %xmm2
-# CHECK-NEXT: [3,2]     .    .    . D======================================eER .    .    .    .    .   .   movups	%xmm2, %xmm3
-# CHECK-NEXT: [3,3]     .    .    . D=======================================eER.    .    .    .    .   .   movups	%xmm3, %xmm4
-# CHECK-NEXT: [3,4]     .    .    .  D=======================================eER    .    .    .    .   .   movups	%xmm4, %xmm5
-# CHECK-NEXT: [3,5]     .    .    .  D========================================eER   .    .    .    .   .   movups	%xmm5, %xmm6
-# CHECK-NEXT: [3,6]     .    .    .  D=========================================eER  .    .    .    .   .   movups	%xmm6, %xmm7
-# CHECK-NEXT: [3,7]     .    .    .  D==========================================eER .    .    .    .   .   movups	%xmm7, %xmm8
-# CHECK-NEXT: [3,8]     .    .    .   D==========================================eER.    .    .    .   .   movups	%xmm8, %xmm9
-# CHECK-NEXT: [3,9]     .    .    .   D===========================================eER    .    .    .   .   movups	%xmm9, %xmm10
-# CHECK-NEXT: [3,10]    .    .    .   D============================================eER   .    .    .   .   movups	%xmm10, %xmm11
-# CHECK-NEXT: [3,11]    .    .    .   D=============================================eER  .    .    .   .   movups	%xmm11, %xmm12
-# CHECK-NEXT: [3,12]    .    .    .    D=============================================eER .    .    .   .   movups	%xmm12, %xmm13
-# CHECK-NEXT: [3,13]    .    .    .    D==============================================eER.    .    .   .   movups	%xmm13, %xmm14
-# CHECK-NEXT: [3,14]    .    .    .    D===============================================eER    .    .   .   movups	%xmm14, %xmm15
-# CHECK-NEXT: [3,15]    .    .    .    D================================================eER   .    .   .   movups	%xmm15, %xmm0
-# CHECK-NEXT: [4,0]     .    .    .    .D================================================eER  .    .   .   movups	%xmm0, %xmm1
-# CHECK-NEXT: [4,1]     .    .    .    .D=================================================eER .    .   .   movups	%xmm1, %xmm2
-# CHECK-NEXT: [4,2]     .    .    .    .D==================================================eER.    .   .   movups	%xmm2, %xmm3
-# CHECK-NEXT: [4,3]     .    .    .    .D===================================================eER    .   .   movups	%xmm3, %xmm4
-# CHECK-NEXT: [4,4]     .    .    .    . D===================================================eER   .   .   movups	%xmm4, %xmm5
-# CHECK-NEXT: [4,5]     .    .    .    . D====================================================eER  .   .   movups	%xmm5, %xmm6
-# CHECK-NEXT: [4,6]     .    .    .    . D=====================================================eER .   .   movups	%xmm6, %xmm7
-# CHECK-NEXT: [4,7]     .    .    .    . D======================================================eER.   .   movups	%xmm7, %xmm8
-# CHECK-NEXT: [4,8]     .    .    .    .  D======================================================eER   .   movups	%xmm8, %xmm9
-# CHECK-NEXT: [4,9]     .    .    .    .  D=======================================================eER  .   movups	%xmm9, %xmm10
-# CHECK-NEXT: [4,10]    .    .    .    .  D========================================================eER .   movups	%xmm10, %xmm11
-# CHECK-NEXT: [4,11]    .    .    .    .  D=========================================================eER.   movups	%xmm11, %xmm12
-# CHECK-NEXT: [4,12]    .    .    .    .   D=========================================================eER   movups	%xmm12, %xmm13
-# CHECK-NEXT: Truncated display due to cycle limit
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [0,4]     .DR  .    .    .    .    .    .    .    .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [0,5]     .DR  .    .    .    .    .    .    .    .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [0,6]     .DR  .    .    .    .    .    .    .    .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [0,7]     .DR  .    .    .    .    .    .    .    .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [0,8]     . DR .    .    .    .    .    .    .    .   movups	%xmm8, %xmm9
+# CHECK-NEXT: [0,9]     . DR .    .    .    .    .    .    .    .   movups	%xmm9, %xmm10
+# CHECK-NEXT: [0,10]    . DR .    .    .    .    .    .    .    .   movups	%xmm10, %xmm11
+# CHECK-NEXT: [0,11]    . DR .    .    .    .    .    .    .    .   movups	%xmm11, %xmm12
+# CHECK-NEXT: [0,12]    .  DR.    .    .    .    .    .    .    .   movups	%xmm12, %xmm13
+# CHECK-NEXT: [0,13]    .  DR.    .    .    .    .    .    .    .   movups	%xmm13, %xmm14
+# CHECK-NEXT: [0,14]    .  DR.    .    .    .    .    .    .    .   movups	%xmm14, %xmm15
+# CHECK-NEXT: [0,15]    .  DR.    .    .    .    .    .    .    .   movups	%xmm15, %xmm0
+# CHECK-NEXT: [1,0]     .   DR    .    .    .    .    .    .    .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [1,1]     .   DR    .    .    .    .    .    .    .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [1,2]     .   DR    .    .    .    .    .    .    .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [1,3]     .   DR    .    .    .    .    .    .    .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [1,4]     .    DR   .    .    .    .    .    .    .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [1,5]     .    DR   .    .    .    .    .    .    .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [1,6]     .    DR   .    .    .    .    .    .    .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [1,7]     .    DR   .    .    .    .    .    .    .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [1,8]     .    .DR  .    .    .    .    .    .    .   movups	%xmm8, %xmm9
+# CHECK-NEXT: [1,9]     .    .DR  .    .    .    .    .    .    .   movups	%xmm9, %xmm10
+# CHECK-NEXT: [1,10]    .    .DR  .    .    .    .    .    .    .   movups	%xmm10, %xmm11
+# CHECK-NEXT: [1,11]    .    .DR  .    .    .    .    .    .    .   movups	%xmm11, %xmm12
+# CHECK-NEXT: [1,12]    .    . DR .    .    .    .    .    .    .   movups	%xmm12, %xmm13
+# CHECK-NEXT: [1,13]    .    . DR .    .    .    .    .    .    .   movups	%xmm13, %xmm14
+# CHECK-NEXT: [1,14]    .    . DR .    .    .    .    .    .    .   movups	%xmm14, %xmm15
+# CHECK-NEXT: [1,15]    .    . DR .    .    .    .    .    .    .   movups	%xmm15, %xmm0
+# CHECK-NEXT: [2,0]     .    .  DR.    .    .    .    .    .    .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [2,1]     .    .  DR.    .    .    .    .    .    .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [2,2]     .    .  DR.    .    .    .    .    .    .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [2,3]     .    .  DR.    .    .    .    .    .    .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [2,4]     .    .   DR    .    .    .    .    .    .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [2,5]     .    .   DR    .    .    .    .    .    .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [2,6]     .    .   DR    .    .    .    .    .    .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [2,7]     .    .   DR    .    .    .    .    .    .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [2,8]     .    .    DR   .    .    .    .    .    .   movups	%xmm8, %xmm9
+# CHECK-NEXT: [2,9]     .    .    DR   .    .    .    .    .    .   movups	%xmm9, %xmm10
+# CHECK-NEXT: [2,10]    .    .    DR   .    .    .    .    .    .   movups	%xmm10, %xmm11
+# CHECK-NEXT: [2,11]    .    .    DR   .    .    .    .    .    .   movups	%xmm11, %xmm12
+# CHECK-NEXT: [2,12]    .    .    .DR  .    .    .    .    .    .   movups	%xmm12, %xmm13
+# CHECK-NEXT: [2,13]    .    .    .DR  .    .    .    .    .    .   movups	%xmm13, %xmm14
+# CHECK-NEXT: [2,14]    .    .    .DR  .    .    .    .    .    .   movups	%xmm14, %xmm15
+# CHECK-NEXT: [2,15]    .    .    .DR  .    .    .    .    .    .   movups	%xmm15, %xmm0
+# CHECK-NEXT: [3,0]     .    .    . DR .    .    .    .    .    .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [3,1]     .    .    . DR .    .    .    .    .    .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [3,2]     .    .    . DR .    .    .    .    .    .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [3,3]     .    .    . DR .    .    .    .    .    .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [3,4]     .    .    .  DR.    .    .    .    .    .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [3,5]     .    .    .  DR.    .    .    .    .    .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [3,6]     .    .    .  DR.    .    .    .    .    .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [3,7]     .    .    .  DR.    .    .    .    .    .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [3,8]     .    .    .   DR    .    .    .    .    .   movups	%xmm8, %xmm9
+# CHECK-NEXT: [3,9]     .    .    .   DR    .    .    .    .    .   movups	%xmm9, %xmm10
+# CHECK-NEXT: [3,10]    .    .    .   DR    .    .    .    .    .   movups	%xmm10, %xmm11
+# CHECK-NEXT: [3,11]    .    .    .   DR    .    .    .    .    .   movups	%xmm11, %xmm12
+# CHECK-NEXT: [3,12]    .    .    .    DR   .    .    .    .    .   movups	%xmm12, %xmm13
+# CHECK-NEXT: [3,13]    .    .    .    DR   .    .    .    .    .   movups	%xmm13, %xmm14
+# CHECK-NEXT: [3,14]    .    .    .    DR   .    .    .    .    .   movups	%xmm14, %xmm15
+# CHECK-NEXT: [3,15]    .    .    .    DR   .    .    .    .    .   movups	%xmm15, %xmm0
+# CHECK-NEXT: [4,0]     .    .    .    .DR  .    .    .    .    .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [4,1]     .    .    .    .DR  .    .    .    .    .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [4,2]     .    .    .    .DR  .    .    .    .    .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [4,3]     .    .    .    .DR  .    .    .    .    .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [4,4]     .    .    .    . DR .    .    .    .    .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [4,5]     .    .    .    . DR .    .    .    .    .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [4,6]     .    .    .    . DR .    .    .    .    .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [4,7]     .    .    .    . DR .    .    .    .    .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [4,8]     .    .    .    .  DR.    .    .    .    .   movups	%xmm8, %xmm9
+# CHECK-NEXT: [4,9]     .    .    .    .  DR.    .    .    .    .   movups	%xmm9, %xmm10
+# CHECK-NEXT: [4,10]    .    .    .    .  DR.    .    .    .    .   movups	%xmm10, %xmm11
+# CHECK-NEXT: [4,11]    .    .    .    .  DR.    .    .    .    .   movups	%xmm11, %xmm12
+# CHECK-NEXT: [4,12]    .    .    .    .   DR    .    .    .    .   movups	%xmm12, %xmm13
+# CHECK-NEXT: [4,13]    .    .    .    .   DR    .    .    .    .   movups	%xmm13, %xmm14
+# CHECK-NEXT: [4,14]    .    .    .    .   DR    .    .    .    .   movups	%xmm14, %xmm15
+# CHECK-NEXT: [4,15]    .    .    .    .   DR    .    .    .    .   movups	%xmm15, %xmm0
+# CHECK-NEXT: [5,0]     .    .    .    .    DR   .    .    .    .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [5,1]     .    .    .    .    DR   .    .    .    .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [5,2]     .    .    .    .    DR   .    .    .    .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [5,3]     .    .    .    .    DR   .    .    .    .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [5,4]     .    .    .    .    .DR  .    .    .    .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [5,5]     .    .    .    .    .DR  .    .    .    .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [5,6]     .    .    .    .    .DR  .    .    .    .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [5,7]     .    .    .    .    .DR  .    .    .    .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [5,8]     .    .    .    .    . DR .    .    .    .   movups	%xmm8, %xmm9
+# CHECK-NEXT: [5,9]     .    .    .    .    . DR .    .    .    .   movups	%xmm9, %xmm10
+# CHECK-NEXT: [5,10]    .    .    .    .    . DR .    .    .    .   movups	%xmm10, %xmm11
+# CHECK-NEXT: [5,11]    .    .    .    .    . DR .    .    .    .   movups	%xmm11, %xmm12
+# CHECK-NEXT: [5,12]    .    .    .    .    .  DR.    .    .    .   movups	%xmm12, %xmm13
+# CHECK-NEXT: [5,13]    .    .    .    .    .  DR.    .    .    .   movups	%xmm13, %xmm14
+# CHECK-NEXT: [5,14]    .    .    .    .    .  DR.    .    .    .   movups	%xmm14, %xmm15
+# CHECK-NEXT: [5,15]    .    .    .    .    .  DR.    .    .    .   movups	%xmm15, %xmm0
+# CHECK-NEXT: [6,0]     .    .    .    .    .   DR    .    .    .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [6,1]     .    .    .    .    .   DR    .    .    .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [6,2]     .    .    .    .    .   DR    .    .    .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [6,3]     .    .    .    .    .   DR    .    .    .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [6,4]     .    .    .    .    .    DR   .    .    .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [6,5]     .    .    .    .    .    DR   .    .    .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [6,6]     .    .    .    .    .    DR   .    .    .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [6,7]     .    .    .    .    .    DR   .    .    .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [6,8]     .    .    .    .    .    .DR  .    .    .   movups	%xmm8, %xmm9
+# CHECK-NEXT: [6,9]     .    .    .    .    .    .DR  .    .    .   movups	%xmm9, %xmm10
+# CHECK-NEXT: [6,10]    .    .    .    .    .    .DR  .    .    .   movups	%xmm10, %xmm11
+# CHECK-NEXT: [6,11]    .    .    .    .    .    .DR  .    .    .   movups	%xmm11, %xmm12
+# CHECK-NEXT: [6,12]    .    .    .    .    .    . DR .    .    .   movups	%xmm12, %xmm13
+# CHECK-NEXT: [6,13]    .    .    .    .    .    . DR .    .    .   movups	%xmm13, %xmm14
+# CHECK-NEXT: [6,14]    .    .    .    .    .    . DR .    .    .   movups	%xmm14, %xmm15
+# CHECK-NEXT: [6,15]    .    .    .    .    .    . DR .    .    .   movups	%xmm15, %xmm0
+# CHECK-NEXT: [7,0]     .    .    .    .    .    .  DR.    .    .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [7,1]     .    .    .    .    .    .  DR.    .    .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [7,2]     .    .    .    .    .    .  DR.    .    .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [7,3]     .    .    .    .    .    .  DR.    .    .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [7,4]     .    .    .    .    .    .   DR    .    .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [7,5]     .    .    .    .    .    .   DR    .    .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [7,6]     .    .    .    .    .    .   DR    .    .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [7,7]     .    .    .    .    .    .   DR    .    .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [7,8]     .    .    .    .    .    .    DR   .    .   movups	%xmm8, %xmm9
+# CHECK-NEXT: [7,9]     .    .    .    .    .    .    DR   .    .   movups	%xmm9, %xmm10
+# CHECK-NEXT: [7,10]    .    .    .    .    .    .    DR   .    .   movups	%xmm10, %xmm11
+# CHECK-NEXT: [7,11]    .    .    .    .    .    .    DR   .    .   movups	%xmm11, %xmm12
+# CHECK-NEXT: [7,12]    .    .    .    .    .    .    .DR  .    .   movups	%xmm12, %xmm13
+# CHECK-NEXT: [7,13]    .    .    .    .    .    .    .DR  .    .   movups	%xmm13, %xmm14
+# CHECK-NEXT: [7,14]    .    .    .    .    .    .    .DR  .    .   movups	%xmm14, %xmm15
+# CHECK-NEXT: [7,15]    .    .    .    .    .    .    .DR  .    .   movups	%xmm15, %xmm0
+# CHECK-NEXT: [8,0]     .    .    .    .    .    .    . DR .    .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [8,1]     .    .    .    .    .    .    . DR .    .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [8,2]     .    .    .    .    .    .    . DR .    .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [8,3]     .    .    .    .    .    .    . DR .    .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [8,4]     .    .    .    .    .    .    .  DR.    .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [8,5]     .    .    .    .    .    .    .  DR.    .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [8,6]     .    .    .    .    .    .    .  DR.    .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [8,7]     .    .    .    .    .    .    .  DR.    .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [8,8]     .    .    .    .    .    .    .   DR    .   movups	%xmm8, %xmm9
+# CHECK-NEXT: [8,9]     .    .    .    .    .    .    .   DR    .   movups	%xmm9, %xmm10
+# CHECK-NEXT: [8,10]    .    .    .    .    .    .    .   DR    .   movups	%xmm10, %xmm11
+# CHECK-NEXT: [8,11]    .    .    .    .    .    .    .   DR    .   movups	%xmm11, %xmm12
+# CHECK-NEXT: [8,12]    .    .    .    .    .    .    .    DR   .   movups	%xmm12, %xmm13
+# CHECK-NEXT: [8,13]    .    .    .    .    .    .    .    DR   .   movups	%xmm13, %xmm14
+# CHECK-NEXT: [8,14]    .    .    .    .    .    .    .    DR   .   movups	%xmm14, %xmm15
+# CHECK-NEXT: [8,15]    .    .    .    .    .    .    .    DR   .   movups	%xmm15, %xmm0
+# CHECK-NEXT: [9,0]     .    .    .    .    .    .    .    .DR  .   movups	%xmm0, %xmm1
+# CHECK-NEXT: [9,1]     .    .    .    .    .    .    .    .DR  .   movups	%xmm1, %xmm2
+# CHECK-NEXT: [9,2]     .    .    .    .    .    .    .    .DR  .   movups	%xmm2, %xmm3
+# CHECK-NEXT: [9,3]     .    .    .    .    .    .    .    .DR  .   movups	%xmm3, %xmm4
+# CHECK-NEXT: [9,4]     .    .    .    .    .    .    .    . DR .   movups	%xmm4, %xmm5
+# CHECK-NEXT: [9,5]     .    .    .    .    .    .    .    . DR .   movups	%xmm5, %xmm6
+# CHECK-NEXT: [9,6]     .    .    .    .    .    .    .    . DR .   movups	%xmm6, %xmm7
+# CHECK-NEXT: [9,7]     .    .    .    .    .    .    .    . DR .   movups	%xmm7, %xmm8
+# CHECK-NEXT: [9,8]     .    .    .    .    .    .    .    .  DR.   movups	%xmm8, %xmm9
+# CHECK-NEXT: [9,9]     .    .    .    .    .    .    .    .  DR.   movups	%xmm9, %xmm10
+# CHECK-NEXT: [9,10]    .    .    .    .    .    .    .    .  DR.   movups	%xmm10, %xmm11
+# CHECK-NEXT: [9,11]    .    .    .    .    .    .    .    .  DR.   movups	%xmm11, %xmm12
+# CHECK-NEXT: [9,12]    .    .    .    .    .    .    .    .   DR   movups	%xmm12, %xmm13
+# CHECK-NEXT: [9,13]    .    .    .    .    .    .    .    .   DR   movups	%xmm13, %xmm14
+# CHECK-NEXT: [9,14]    .    .    .    .    .    .    .    .   DR   movups	%xmm14, %xmm15
+# CHECK-NEXT: [9,15]    .    .    .    .    .    .    .    .   DR   movups	%xmm15, %xmm0
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -467,34 +659,34 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    42.5   0.1    0.0       movups	%xmm0, %xmm1
-# CHECK-NEXT: 1.     10    43.0   0.0    0.0       movups	%xmm1, %xmm2
-# CHECK-NEXT: 2.     10    43.5   0.0    0.0       movups	%xmm2, %xmm3
-# CHECK-NEXT: 3.     10    44.0   0.0    0.0       movups	%xmm3, %xmm4
-# CHECK-NEXT: 4.     10    44.0   0.0    0.0       movups	%xmm4, %xmm5
-# CHECK-NEXT: 5.     10    44.5   0.0    0.0       movups	%xmm5, %xmm6
-# CHECK-NEXT: 6.     10    45.0   0.0    0.0       movups	%xmm6, %xmm7
-# CHECK-NEXT: 7.     10    45.5   0.0    0.0       movups	%xmm7, %xmm8
-# CHECK-NEXT: 8.     10    45.5   0.0    0.0       movups	%xmm8, %xmm9
-# CHECK-NEXT: 9.     10    46.0   0.0    0.0       movups	%xmm9, %xmm10
-# CHECK-NEXT: 10.    10    46.5   0.0    0.0       movups	%xmm10, %xmm11
-# CHECK-NEXT: 11.    10    47.0   0.0    0.0       movups	%xmm11, %xmm12
-# CHECK-NEXT: 12.    10    47.0   0.0    0.0       movups	%xmm12, %xmm13
-# CHECK-NEXT: 13.    10    47.5   0.0    0.0       movups	%xmm13, %xmm14
-# CHECK-NEXT: 14.    10    48.0   0.0    0.0       movups	%xmm14, %xmm15
-# CHECK-NEXT: 15.    10    48.4   0.0    0.0       movups	%xmm15, %xmm0
-# CHECK-NEXT:        160   45.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    0.0    0.0    0.0       movups	%xmm0, %xmm1
+# CHECK-NEXT: 1.     10    0.0    0.0    0.0       movups	%xmm1, %xmm2
+# CHECK-NEXT: 2.     10    0.0    0.0    0.0       movups	%xmm2, %xmm3
+# CHECK-NEXT: 3.     10    0.0    0.0    0.0       movups	%xmm3, %xmm4
+# CHECK-NEXT: 4.     10    0.0    0.0    0.0       movups	%xmm4, %xmm5
+# CHECK-NEXT: 5.     10    0.0    0.0    0.0       movups	%xmm5, %xmm6
+# CHECK-NEXT: 6.     10    0.0    0.0    0.0       movups	%xmm6, %xmm7
+# CHECK-NEXT: 7.     10    0.0    0.0    0.0       movups	%xmm7, %xmm8
+# CHECK-NEXT: 8.     10    0.0    0.0    0.0       movups	%xmm8, %xmm9
+# CHECK-NEXT: 9.     10    0.0    0.0    0.0       movups	%xmm9, %xmm10
+# CHECK-NEXT: 10.    10    0.0    0.0    0.0       movups	%xmm10, %xmm11
+# CHECK-NEXT: 11.    10    0.0    0.0    0.0       movups	%xmm11, %xmm12
+# CHECK-NEXT: 12.    10    0.0    0.0    0.0       movups	%xmm12, %xmm13
+# CHECK-NEXT: 13.    10    0.0    0.0    0.0       movups	%xmm13, %xmm14
+# CHECK-NEXT: 14.    10    0.0    0.0    0.0       movups	%xmm14, %xmm15
+# CHECK-NEXT: 15.    10    0.0    0.0    0.0       movups	%xmm15, %xmm0
+# CHECK-NEXT:        160   0.0    0.0    0.0       <total>
 
 # CHECK:      [2] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      4001
 # CHECK-NEXT: Total uOps:        16000
 
 # CHECK:      Dispatch Width:    4
-# CHECK-NEXT: uOps Per Cycle:    1.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: uOps Per Cycle:    4.00
+# CHECK-NEXT: IPC:               4.00
 # CHECK-NEXT: Block RThroughput: 16.0
 
 # CHECK:      Instruction Info:
@@ -524,8 +716,22 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT:  1      1     1.00                        movapd	%xmm15, %xmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         62
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
+
+# CHECK:      *  Register File #1 -- HWFpPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   4
+
+# CHECK:      *  Register File #2 -- HWIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - HWDivider
@@ -541,109 +747,191 @@ movdqu %xmm15, %xmm0
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]
-# CHECK-NEXT:  -      -      -      -      -      -      -     16.00   -      -
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    Instructions:
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm0, %xmm1
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm1, %xmm2
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm2, %xmm3
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm3, %xmm4
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm4, %xmm5
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm5, %xmm6
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm6, %xmm7
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm7, %xmm8
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm8, %xmm9
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm9, %xmm10
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm10, %xmm11
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm11, %xmm12
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm12, %xmm13
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm13, %xmm14
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm14, %xmm15
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movapd	%xmm15, %xmm0
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm0, %xmm1
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm1, %xmm2
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm2, %xmm3
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm3, %xmm4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm4, %xmm5
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm5, %xmm6
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm6, %xmm7
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm7, %xmm8
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm8, %xmm9
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm9, %xmm10
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm10, %xmm11
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm11, %xmm12
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm12, %xmm13
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm13, %xmm14
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm14, %xmm15
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movapd	%xmm15, %xmm0
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
-# CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
+# CHECK-NEXT:                     0123456789          0123456789
+# CHECK-NEXT: Index     0123456789          0123456789          0
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm0, %xmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm1, %xmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm2, %xmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm3, %xmm4
-# CHECK-NEXT: [0,4]     .D===eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm4, %xmm5
-# CHECK-NEXT: [0,5]     .D====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm5, %xmm6
-# CHECK-NEXT: [0,6]     .D=====eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm6, %xmm7
-# CHECK-NEXT: [0,7]     .D======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm7, %xmm8
-# CHECK-NEXT: [0,8]     . D======eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm8, %xmm9
-# CHECK-NEXT: [0,9]     . D=======eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm9, %xmm10
-# CHECK-NEXT: [0,10]    . D========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm10, %xmm11
-# CHECK-NEXT: [0,11]    . D=========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm11, %xmm12
-# CHECK-NEXT: [0,12]    .  D=========eER    .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm12, %xmm13
-# CHECK-NEXT: [0,13]    .  D==========eER   .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm13, %xmm14
-# CHECK-NEXT: [0,14]    .  D===========eER  .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm14, %xmm15
-# CHECK-NEXT: [0,15]    .  D============eER .    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm15, %xmm0
-# CHECK-NEXT: [1,0]     .   D============eER.    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm0, %xmm1
-# CHECK-NEXT: [1,1]     .   D=============eER    .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm1, %xmm2
-# CHECK-NEXT: [1,2]     .   D==============eER   .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm2, %xmm3
-# CHECK-NEXT: [1,3]     .   D===============eER  .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm3, %xmm4
-# CHECK-NEXT: [1,4]     .    D===============eER .    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm4, %xmm5
-# CHECK-NEXT: [1,5]     .    D================eER.    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm5, %xmm6
-# CHECK-NEXT: [1,6]     .    D=================eER    .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm6, %xmm7
-# CHECK-NEXT: [1,7]     .    D==================eER   .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm7, %xmm8
-# CHECK-NEXT: [1,8]     .    .D==================eER  .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm8, %xmm9
-# CHECK-NEXT: [1,9]     .    .D===================eER .    .    .    .    .    .    .    .    .    .   .   movapd	%xmm9, %xmm10
-# CHECK-NEXT: [1,10]    .    .D====================eER.    .    .    .    .    .    .    .    .    .   .   movapd	%xmm10, %xmm11
-# CHECK-NEXT: [1,11]    .    .D=====================eER    .    .    .    .    .    .    .    .    .   .   movapd	%xmm11, %xmm12
-# CHECK-NEXT: [1,12]    .    . D=====================eER   .    .    .    .    .    .    .    .    .   .   movapd	%xmm12, %xmm13
-# CHECK-NEXT: [1,13]    .    . D======================eER  .    .    .    .    .    .    .    .    .   .   movapd	%xmm13, %xmm14
-# CHECK-NEXT: [1,14]    .    . D=======================eER .    .    .    .    .    .    .    .    .   .   movapd	%xmm14, %xmm15
-# CHECK-NEXT: [1,15]    .    . D========================eER.    .    .    .    .    .    .    .    .   .   movapd	%xmm15, %xmm0
-# CHECK-NEXT: [2,0]     .    .  D========================eER    .    .    .    .    .    .    .    .   .   movapd	%xmm0, %xmm1
-# CHECK-NEXT: [2,1]     .    .  D=========================eER   .    .    .    .    .    .    .    .   .   movapd	%xmm1, %xmm2
-# CHECK-NEXT: [2,2]     .    .  D==========================eER  .    .    .    .    .    .    .    .   .   movapd	%xmm2, %xmm3
-# CHECK-NEXT: [2,3]     .    .  D===========================eER .    .    .    .    .    .    .    .   .   movapd	%xmm3, %xmm4
-# CHECK-NEXT: [2,4]     .    .   D===========================eER.    .    .    .    .    .    .    .   .   movapd	%xmm4, %xmm5
-# CHECK-NEXT: [2,5]     .    .   D============================eER    .    .    .    .    .    .    .   .   movapd	%xmm5, %xmm6
-# CHECK-NEXT: [2,6]     .    .   D=============================eER   .    .    .    .    .    .    .   .   movapd	%xmm6, %xmm7
-# CHECK-NEXT: [2,7]     .    .   D==============================eER  .    .    .    .    .    .    .   .   movapd	%xmm7, %xmm8
-# CHECK-NEXT: [2,8]     .    .    D==============================eER .    .    .    .    .    .    .   .   movapd	%xmm8, %xmm9
-# CHECK-NEXT: [2,9]     .    .    D===============================eER.    .    .    .    .    .    .   .   movapd	%xmm9, %xmm10
-# CHECK-NEXT: [2,10]    .    .    D================================eER    .    .    .    .    .    .   .   movapd	%xmm10, %xmm11
-# CHECK-NEXT: [2,11]    .    .    D=================================eER   .    .    .    .    .    .   .   movapd	%xmm11, %xmm12
-# CHECK-NEXT: [2,12]    .    .    .D=================================eER  .    .    .    .    .    .   .   movapd	%xmm12, %xmm13
-# CHECK-NEXT: [2,13]    .    .    .D==================================eER .    .    .    .    .    .   .   movapd	%xmm13, %xmm14
-# CHECK-NEXT: [2,14]    .    .    .D===================================eER.    .    .    .    .    .   .   movapd	%xmm14, %xmm15
-# CHECK-NEXT: [2,15]    .    .    .D====================================eER    .    .    .    .    .   .   movapd	%xmm15, %xmm0
-# CHECK-NEXT: [3,0]     .    .    . D====================================eER   .    .    .    .    .   .   movapd	%xmm0, %xmm1
-# CHECK-NEXT: [3,1]     .    .    . D=====================================eER  .    .    .    .    .   .   movapd	%xmm1, %xmm2
-# CHECK-NEXT: [3,2]     .    .    . D======================================eER .    .    .    .    .   .   movapd	%xmm2, %xmm3
-# CHECK-NEXT: [3,3]     .    .    . D=======================================eER.    .    .    .    .   .   movapd	%xmm3, %xmm4
-# CHECK-NEXT: [3,4]     .    .    .  D=======================================eER    .    .    .    .   .   movapd	%xmm4, %xmm5
-# CHECK-NEXT: [3,5]     .    .    .  D========================================eER   .    .    .    .   .   movapd	%xmm5, %xmm6
-# CHECK-NEXT: [3,6]     .    .    .  D=========================================eER  .    .    .    .   .   movapd	%xmm6, %xmm7
-# CHECK-NEXT: [3,7]     .    .    .  D==========================================eER .    .    .    .   .   movapd	%xmm7, %xmm8
-# CHECK-NEXT: [3,8]     .    .    .   D==========================================eER.    .    .    .   .   movapd	%xmm8, %xmm9
-# CHECK-NEXT: [3,9]     .    .    .   D===========================================eER    .    .    .   .   movapd	%xmm9, %xmm10
-# CHECK-NEXT: [3,10]    .    .    .   D============================================eER   .    .    .   .   movapd	%xmm10, %xmm11
-# CHECK-NEXT: [3,11]    .    .    .   D=============================================eER  .    .    .   .   movapd	%xmm11, %xmm12
-# CHECK-NEXT: [3,12]    .    .    .    D=============================================eER .    .    .   .   movapd	%xmm12, %xmm13
-# CHECK-NEXT: [3,13]    .    .    .    D==============================================eER.    .    .   .   movapd	%xmm13, %xmm14
-# CHECK-NEXT: [3,14]    .    .    .    D===============================================eER    .    .   .   movapd	%xmm14, %xmm15
-# CHECK-NEXT: [3,15]    .    .    .    D================================================eER   .    .   .   movapd	%xmm15, %xmm0
-# CHECK-NEXT: [4,0]     .    .    .    .D================================================eER  .    .   .   movapd	%xmm0, %xmm1
-# CHECK-NEXT: [4,1]     .    .    .    .D=================================================eER .    .   .   movapd	%xmm1, %xmm2
-# CHECK-NEXT: [4,2]     .    .    .    .D==================================================eER.    .   .   movapd	%xmm2, %xmm3
-# CHECK-NEXT: [4,3]     .    .    .    .D===================================================eER    .   .   movapd	%xmm3, %xmm4
-# CHECK-NEXT: [4,4]     .    .    .    . D===================================================eER   .   .   movapd	%xmm4, %xmm5
-# CHECK-NEXT: [4,5]     .    .    .    . D====================================================eER  .   .   movapd	%xmm5, %xmm6
-# CHECK-NEXT: [4,6]     .    .    .    . D=====================================================eER .   .   movapd	%xmm6, %xmm7
-# CHECK-NEXT: [4,7]     .    .    .    . D======================================================eER.   .   movapd	%xmm7, %xmm8
-# CHECK-NEXT: [4,8]     .    .    .    .  D======================================================eER   .   movapd	%xmm8, %xmm9
-# CHECK-NEXT: [4,9]     .    .    .    .  D=======================================================eER  .   movapd	%xmm9, %xmm10
-# CHECK-NEXT: [4,10]    .    .    .    .  D========================================================eER .   movapd	%xmm10, %xmm11
-# CHECK-NEXT: [4,11]    .    .    .    .  D=========================================================eER.   movapd	%xmm11, %xmm12
-# CHECK-NEXT: [4,12]    .    .    .    .   D=========================================================eER   movapd	%xmm12, %xmm13
-# CHECK-NEXT: Truncated display due to cycle limit
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [0,4]     .DR  .    .    .    .    .    .    .    .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [0,5]     .DR  .    .    .    .    .    .    .    .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [0,6]     .DR  .    .    .    .    .    .    .    .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [0,7]     .DR  .    .    .    .    .    .    .    .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [0,8]     . DR .    .    .    .    .    .    .    .   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [0,9]     . DR .    .    .    .    .    .    .    .   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [0,10]    . DR .    .    .    .    .    .    .    .   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [0,11]    . DR .    .    .    .    .    .    .    .   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [0,12]    .  DR.    .    .    .    .    .    .    .   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [0,13]    .  DR.    .    .    .    .    .    .    .   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [0,14]    .  DR.    .    .    .    .    .    .    .   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [0,15]    .  DR.    .    .    .    .    .    .    .   movapd	%xmm15, %xmm0
+# CHECK-NEXT: [1,0]     .   DR    .    .    .    .    .    .    .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [1,1]     .   DR    .    .    .    .    .    .    .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [1,2]     .   DR    .    .    .    .    .    .    .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [1,3]     .   DR    .    .    .    .    .    .    .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [1,4]     .    DR   .    .    .    .    .    .    .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [1,5]     .    DR   .    .    .    .    .    .    .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [1,6]     .    DR   .    .    .    .    .    .    .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [1,7]     .    DR   .    .    .    .    .    .    .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [1,8]     .    .DR  .    .    .    .    .    .    .   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [1,9]     .    .DR  .    .    .    .    .    .    .   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [1,10]    .    .DR  .    .    .    .    .    .    .   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [1,11]    .    .DR  .    .    .    .    .    .    .   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [1,12]    .    . DR .    .    .    .    .    .    .   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [1,13]    .    . DR .    .    .    .    .    .    .   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [1,14]    .    . DR .    .    .    .    .    .    .   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [1,15]    .    . DR .    .    .    .    .    .    .   movapd	%xmm15, %xmm0
+# CHECK-NEXT: [2,0]     .    .  DR.    .    .    .    .    .    .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [2,1]     .    .  DR.    .    .    .    .    .    .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [2,2]     .    .  DR.    .    .    .    .    .    .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [2,3]     .    .  DR.    .    .    .    .    .    .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [2,4]     .    .   DR    .    .    .    .    .    .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [2,5]     .    .   DR    .    .    .    .    .    .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [2,6]     .    .   DR    .    .    .    .    .    .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [2,7]     .    .   DR    .    .    .    .    .    .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [2,8]     .    .    DR   .    .    .    .    .    .   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [2,9]     .    .    DR   .    .    .    .    .    .   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [2,10]    .    .    DR   .    .    .    .    .    .   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [2,11]    .    .    DR   .    .    .    .    .    .   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [2,12]    .    .    .DR  .    .    .    .    .    .   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [2,13]    .    .    .DR  .    .    .    .    .    .   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [2,14]    .    .    .DR  .    .    .    .    .    .   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [2,15]    .    .    .DR  .    .    .    .    .    .   movapd	%xmm15, %xmm0
+# CHECK-NEXT: [3,0]     .    .    . DR .    .    .    .    .    .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [3,1]     .    .    . DR .    .    .    .    .    .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [3,2]     .    .    . DR .    .    .    .    .    .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [3,3]     .    .    . DR .    .    .    .    .    .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [3,4]     .    .    .  DR.    .    .    .    .    .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [3,5]     .    .    .  DR.    .    .    .    .    .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [3,6]     .    .    .  DR.    .    .    .    .    .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [3,7]     .    .    .  DR.    .    .    .    .    .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [3,8]     .    .    .   DR    .    .    .    .    .   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [3,9]     .    .    .   DR    .    .    .    .    .   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [3,10]    .    .    .   DR    .    .    .    .    .   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [3,11]    .    .    .   DR    .    .    .    .    .   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [3,12]    .    .    .    DR   .    .    .    .    .   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [3,13]    .    .    .    DR   .    .    .    .    .   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [3,14]    .    .    .    DR   .    .    .    .    .   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [3,15]    .    .    .    DR   .    .    .    .    .   movapd	%xmm15, %xmm0
+# CHECK-NEXT: [4,0]     .    .    .    .DR  .    .    .    .    .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [4,1]     .    .    .    .DR  .    .    .    .    .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [4,2]     .    .    .    .DR  .    .    .    .    .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [4,3]     .    .    .    .DR  .    .    .    .    .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [4,4]     .    .    .    . DR .    .    .    .    .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [4,5]     .    .    .    . DR .    .    .    .    .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [4,6]     .    .    .    . DR .    .    .    .    .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [4,7]     .    .    .    . DR .    .    .    .    .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [4,8]     .    .    .    .  DR.    .    .    .    .   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [4,9]     .    .    .    .  DR.    .    .    .    .   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [4,10]    .    .    .    .  DR.    .    .    .    .   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [4,11]    .    .    .    .  DR.    .    .    .    .   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [4,12]    .    .    .    .   DR    .    .    .    .   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [4,13]    .    .    .    .   DR    .    .    .    .   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [4,14]    .    .    .    .   DR    .    .    .    .   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [4,15]    .    .    .    .   DR    .    .    .    .   movapd	%xmm15, %xmm0
+# CHECK-NEXT: [5,0]     .    .    .    .    DR   .    .    .    .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [5,1]     .    .    .    .    DR   .    .    .    .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [5,2]     .    .    .    .    DR   .    .    .    .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [5,3]     .    .    .    .    DR   .    .    .    .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [5,4]     .    .    .    .    .DR  .    .    .    .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [5,5]     .    .    .    .    .DR  .    .    .    .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [5,6]     .    .    .    .    .DR  .    .    .    .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [5,7]     .    .    .    .    .DR  .    .    .    .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [5,8]     .    .    .    .    . DR .    .    .    .   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [5,9]     .    .    .    .    . DR .    .    .    .   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [5,10]    .    .    .    .    . DR .    .    .    .   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [5,11]    .    .    .    .    . DR .    .    .    .   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [5,12]    .    .    .    .    .  DR.    .    .    .   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [5,13]    .    .    .    .    .  DR.    .    .    .   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [5,14]    .    .    .    .    .  DR.    .    .    .   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [5,15]    .    .    .    .    .  DR.    .    .    .   movapd	%xmm15, %xmm0
+# CHECK-NEXT: [6,0]     .    .    .    .    .   DR    .    .    .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [6,1]     .    .    .    .    .   DR    .    .    .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [6,2]     .    .    .    .    .   DR    .    .    .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [6,3]     .    .    .    .    .   DR    .    .    .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [6,4]     .    .    .    .    .    DR   .    .    .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [6,5]     .    .    .    .    .    DR   .    .    .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [6,6]     .    .    .    .    .    DR   .    .    .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [6,7]     .    .    .    .    .    DR   .    .    .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [6,8]     .    .    .    .    .    .DR  .    .    .   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [6,9]     .    .    .    .    .    .DR  .    .    .   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [6,10]    .    .    .    .    .    .DR  .    .    .   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [6,11]    .    .    .    .    .    .DR  .    .    .   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [6,12]    .    .    .    .    .    . DR .    .    .   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [6,13]    .    .    .    .    .    . DR .    .    .   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [6,14]    .    .    .    .    .    . DR .    .    .   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [6,15]    .    .    .    .    .    . DR .    .    .   movapd	%xmm15, %xmm0
+# CHECK-NEXT: [7,0]     .    .    .    .    .    .  DR.    .    .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [7,1]     .    .    .    .    .    .  DR.    .    .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [7,2]     .    .    .    .    .    .  DR.    .    .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [7,3]     .    .    .    .    .    .  DR.    .    .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [7,4]     .    .    .    .    .    .   DR    .    .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [7,5]     .    .    .    .    .    .   DR    .    .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [7,6]     .    .    .    .    .    .   DR    .    .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [7,7]     .    .    .    .    .    .   DR    .    .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [7,8]     .    .    .    .    .    .    DR   .    .   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [7,9]     .    .    .    .    .    .    DR   .    .   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [7,10]    .    .    .    .    .    .    DR   .    .   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [7,11]    .    .    .    .    .    .    DR   .    .   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [7,12]    .    .    .    .    .    .    .DR  .    .   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [7,13]    .    .    .    .    .    .    .DR  .    .   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [7,14]    .    .    .    .    .    .    .DR  .    .   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [7,15]    .    .    .    .    .    .    .DR  .    .   movapd	%xmm15, %xmm0
+# CHECK-NEXT: [8,0]     .    .    .    .    .    .    . DR .    .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [8,1]     .    .    .    .    .    .    . DR .    .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [8,2]     .    .    .    .    .    .    . DR .    .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [8,3]     .    .    .    .    .    .    . DR .    .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [8,4]     .    .    .    .    .    .    .  DR.    .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [8,5]     .    .    .    .    .    .    .  DR.    .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [8,6]     .    .    .    .    .    .    .  DR.    .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [8,7]     .    .    .    .    .    .    .  DR.    .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [8,8]     .    .    .    .    .    .    .   DR    .   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [8,9]     .    .    .    .    .    .    .   DR    .   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [8,10]    .    .    .    .    .    .    .   DR    .   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [8,11]    .    .    .    .    .    .    .   DR    .   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [8,12]    .    .    .    .    .    .    .    DR   .   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [8,13]    .    .    .    .    .    .    .    DR   .   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [8,14]    .    .    .    .    .    .    .    DR   .   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [8,15]    .    .    .    .    .    .    .    DR   .   movapd	%xmm15, %xmm0
+# CHECK-NEXT: [9,0]     .    .    .    .    .    .    .    .DR  .   movapd	%xmm0, %xmm1
+# CHECK-NEXT: [9,1]     .    .    .    .    .    .    .    .DR  .   movapd	%xmm1, %xmm2
+# CHECK-NEXT: [9,2]     .    .    .    .    .    .    .    .DR  .   movapd	%xmm2, %xmm3
+# CHECK-NEXT: [9,3]     .    .    .    .    .    .    .    .DR  .   movapd	%xmm3, %xmm4
+# CHECK-NEXT: [9,4]     .    .    .    .    .    .    .    . DR .   movapd	%xmm4, %xmm5
+# CHECK-NEXT: [9,5]     .    .    .    .    .    .    .    . DR .   movapd	%xmm5, %xmm6
+# CHECK-NEXT: [9,6]     .    .    .    .    .    .    .    . DR .   movapd	%xmm6, %xmm7
+# CHECK-NEXT: [9,7]     .    .    .    .    .    .    .    . DR .   movapd	%xmm7, %xmm8
+# CHECK-NEXT: [9,8]     .    .    .    .    .    .    .    .  DR.   movapd	%xmm8, %xmm9
+# CHECK-NEXT: [9,9]     .    .    .    .    .    .    .    .  DR.   movapd	%xmm9, %xmm10
+# CHECK-NEXT: [9,10]    .    .    .    .    .    .    .    .  DR.   movapd	%xmm10, %xmm11
+# CHECK-NEXT: [9,11]    .    .    .    .    .    .    .    .  DR.   movapd	%xmm11, %xmm12
+# CHECK-NEXT: [9,12]    .    .    .    .    .    .    .    .   DR   movapd	%xmm12, %xmm13
+# CHECK-NEXT: [9,13]    .    .    .    .    .    .    .    .   DR   movapd	%xmm13, %xmm14
+# CHECK-NEXT: [9,14]    .    .    .    .    .    .    .    .   DR   movapd	%xmm14, %xmm15
+# CHECK-NEXT: [9,15]    .    .    .    .    .    .    .    .   DR   movapd	%xmm15, %xmm0
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -652,34 +940,34 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    42.5   0.1    0.0       movapd	%xmm0, %xmm1
-# CHECK-NEXT: 1.     10    43.0   0.0    0.0       movapd	%xmm1, %xmm2
-# CHECK-NEXT: 2.     10    43.5   0.0    0.0       movapd	%xmm2, %xmm3
-# CHECK-NEXT: 3.     10    44.0   0.0    0.0       movapd	%xmm3, %xmm4
-# CHECK-NEXT: 4.     10    44.0   0.0    0.0       movapd	%xmm4, %xmm5
-# CHECK-NEXT: 5.     10    44.5   0.0    0.0       movapd	%xmm5, %xmm6
-# CHECK-NEXT: 6.     10    45.0   0.0    0.0       movapd	%xmm6, %xmm7
-# CHECK-NEXT: 7.     10    45.5   0.0    0.0       movapd	%xmm7, %xmm8
-# CHECK-NEXT: 8.     10    45.5   0.0    0.0       movapd	%xmm8, %xmm9
-# CHECK-NEXT: 9.     10    46.0   0.0    0.0       movapd	%xmm9, %xmm10
-# CHECK-NEXT: 10.    10    46.5   0.0    0.0       movapd	%xmm10, %xmm11
-# CHECK-NEXT: 11.    10    47.0   0.0    0.0       movapd	%xmm11, %xmm12
-# CHECK-NEXT: 12.    10    47.0   0.0    0.0       movapd	%xmm12, %xmm13
-# CHECK-NEXT: 13.    10    47.5   0.0    0.0       movapd	%xmm13, %xmm14
-# CHECK-NEXT: 14.    10    48.0   0.0    0.0       movapd	%xmm14, %xmm15
-# CHECK-NEXT: 15.    10    48.4   0.0    0.0       movapd	%xmm15, %xmm0
-# CHECK-NEXT:        160   45.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    0.0    0.0    0.0       movapd	%xmm0, %xmm1
+# CHECK-NEXT: 1.     10    0.0    0.0    0.0       movapd	%xmm1, %xmm2
+# CHECK-NEXT: 2.     10    0.0    0.0    0.0       movapd	%xmm2, %xmm3
+# CHECK-NEXT: 3.     10    0.0    0.0    0.0       movapd	%xmm3, %xmm4
+# CHECK-NEXT: 4.     10    0.0    0.0    0.0       movapd	%xmm4, %xmm5
+# CHECK-NEXT: 5.     10    0.0    0.0    0.0       movapd	%xmm5, %xmm6
+# CHECK-NEXT: 6.     10    0.0    0.0    0.0       movapd	%xmm6, %xmm7
+# CHECK-NEXT: 7.     10    0.0    0.0    0.0       movapd	%xmm7, %xmm8
+# CHECK-NEXT: 8.     10    0.0    0.0    0.0       movapd	%xmm8, %xmm9
+# CHECK-NEXT: 9.     10    0.0    0.0    0.0       movapd	%xmm9, %xmm10
+# CHECK-NEXT: 10.    10    0.0    0.0    0.0       movapd	%xmm10, %xmm11
+# CHECK-NEXT: 11.    10    0.0    0.0    0.0       movapd	%xmm11, %xmm12
+# CHECK-NEXT: 12.    10    0.0    0.0    0.0       movapd	%xmm12, %xmm13
+# CHECK-NEXT: 13.    10    0.0    0.0    0.0       movapd	%xmm13, %xmm14
+# CHECK-NEXT: 14.    10    0.0    0.0    0.0       movapd	%xmm14, %xmm15
+# CHECK-NEXT: 15.    10    0.0    0.0    0.0       movapd	%xmm15, %xmm0
+# CHECK-NEXT:        160   0.0    0.0    0.0       <total>
 
 # CHECK:      [3] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      4001
 # CHECK-NEXT: Total uOps:        16000
 
 # CHECK:      Dispatch Width:    4
-# CHECK-NEXT: uOps Per Cycle:    1.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: uOps Per Cycle:    4.00
+# CHECK-NEXT: IPC:               4.00
 # CHECK-NEXT: Block RThroughput: 16.0
 
 # CHECK:      Instruction Info:
@@ -709,8 +997,22 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT:  1      1     1.00                        movupd	%xmm15, %xmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         62
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
+
+# CHECK:      *  Register File #1 -- HWFpPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   4
+
+# CHECK:      *  Register File #2 -- HWIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - HWDivider
@@ -726,109 +1028,191 @@ movdqu %xmm15, %xmm0
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]
-# CHECK-NEXT:  -      -      -      -      -      -      -     16.00   -      -
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    Instructions:
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm0, %xmm1
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm1, %xmm2
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm2, %xmm3
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm3, %xmm4
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm4, %xmm5
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm5, %xmm6
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm6, %xmm7
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm7, %xmm8
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm8, %xmm9
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm9, %xmm10
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm10, %xmm11
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm11, %xmm12
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm12, %xmm13
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm13, %xmm14
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm14, %xmm15
-# CHECK-NEXT:  -      -      -      -      -      -      -     1.00    -      -     movupd	%xmm15, %xmm0
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm0, %xmm1
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm1, %xmm2
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm2, %xmm3
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm3, %xmm4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm4, %xmm5
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm5, %xmm6
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm6, %xmm7
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm7, %xmm8
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm8, %xmm9
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm9, %xmm10
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm10, %xmm11
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm11, %xmm12
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm12, %xmm13
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm13, %xmm14
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm14, %xmm15
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movupd	%xmm15, %xmm0
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
-# CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
+# CHECK-NEXT:                     0123456789          0123456789
+# CHECK-NEXT: Index     0123456789          0123456789          0
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm0, %xmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm1, %xmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm2, %xmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm3, %xmm4
-# CHECK-NEXT: [0,4]     .D===eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm4, %xmm5
-# CHECK-NEXT: [0,5]     .D====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm5, %xmm6
-# CHECK-NEXT: [0,6]     .D=====eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm6, %xmm7
-# CHECK-NEXT: [0,7]     .D======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm7, %xmm8
-# CHECK-NEXT: [0,8]     . D======eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm8, %xmm9
-# CHECK-NEXT: [0,9]     . D=======eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm9, %xmm10
-# CHECK-NEXT: [0,10]    . D========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm10, %xmm11
-# CHECK-NEXT: [0,11]    . D=========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm11, %xmm12
-# CHECK-NEXT: [0,12]    .  D=========eER    .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm12, %xmm13
-# CHECK-NEXT: [0,13]    .  D==========eER   .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm13, %xmm14
-# CHECK-NEXT: [0,14]    .  D===========eER  .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm14, %xmm15
-# CHECK-NEXT: [0,15]    .  D============eER .    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm15, %xmm0
-# CHECK-NEXT: [1,0]     .   D============eER.    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm0, %xmm1
-# CHECK-NEXT: [1,1]     .   D=============eER    .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm1, %xmm2
-# CHECK-NEXT: [1,2]     .   D==============eER   .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm2, %xmm3
-# CHECK-NEXT: [1,3]     .   D===============eER  .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm3, %xmm4
-# CHECK-NEXT: [1,4]     .    D===============eER .    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm4, %xmm5
-# CHECK-NEXT: [1,5]     .    D================eER.    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm5, %xmm6
-# CHECK-NEXT: [1,6]     .    D=================eER    .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm6, %xmm7
-# CHECK-NEXT: [1,7]     .    D==================eER   .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm7, %xmm8
-# CHECK-NEXT: [1,8]     .    .D==================eER  .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm8, %xmm9
-# CHECK-NEXT: [1,9]     .    .D===================eER .    .    .    .    .    .    .    .    .    .   .   movupd	%xmm9, %xmm10
-# CHECK-NEXT: [1,10]    .    .D====================eER.    .    .    .    .    .    .    .    .    .   .   movupd	%xmm10, %xmm11
-# CHECK-NEXT: [1,11]    .    .D=====================eER    .    .    .    .    .    .    .    .    .   .   movupd	%xmm11, %xmm12
-# CHECK-NEXT: [1,12]    .    . D=====================eER   .    .    .    .    .    .    .    .    .   .   movupd	%xmm12, %xmm13
-# CHECK-NEXT: [1,13]    .    . D======================eER  .    .    .    .    .    .    .    .    .   .   movupd	%xmm13, %xmm14
-# CHECK-NEXT: [1,14]    .    . D=======================eER .    .    .    .    .    .    .    .    .   .   movupd	%xmm14, %xmm15
-# CHECK-NEXT: [1,15]    .    . D========================eER.    .    .    .    .    .    .    .    .   .   movupd	%xmm15, %xmm0
-# CHECK-NEXT: [2,0]     .    .  D========================eER    .    .    .    .    .    .    .    .   .   movupd	%xmm0, %xmm1
-# CHECK-NEXT: [2,1]     .    .  D=========================eER   .    .    .    .    .    .    .    .   .   movupd	%xmm1, %xmm2
-# CHECK-NEXT: [2,2]     .    .  D==========================eER  .    .    .    .    .    .    .    .   .   movupd	%xmm2, %xmm3
-# CHECK-NEXT: [2,3]     .    .  D===========================eER .    .    .    .    .    .    .    .   .   movupd	%xmm3, %xmm4
-# CHECK-NEXT: [2,4]     .    .   D===========================eER.    .    .    .    .    .    .    .   .   movupd	%xmm4, %xmm5
-# CHECK-NEXT: [2,5]     .    .   D============================eER    .    .    .    .    .    .    .   .   movupd	%xmm5, %xmm6
-# CHECK-NEXT: [2,6]     .    .   D=============================eER   .    .    .    .    .    .    .   .   movupd	%xmm6, %xmm7
-# CHECK-NEXT: [2,7]     .    .   D==============================eER  .    .    .    .    .    .    .   .   movupd	%xmm7, %xmm8
-# CHECK-NEXT: [2,8]     .    .    D==============================eER .    .    .    .    .    .    .   .   movupd	%xmm8, %xmm9
-# CHECK-NEXT: [2,9]     .    .    D===============================eER.    .    .    .    .    .    .   .   movupd	%xmm9, %xmm10
-# CHECK-NEXT: [2,10]    .    .    D================================eER    .    .    .    .    .    .   .   movupd	%xmm10, %xmm11
-# CHECK-NEXT: [2,11]    .    .    D=================================eER   .    .    .    .    .    .   .   movupd	%xmm11, %xmm12
-# CHECK-NEXT: [2,12]    .    .    .D=================================eER  .    .    .    .    .    .   .   movupd	%xmm12, %xmm13
-# CHECK-NEXT: [2,13]    .    .    .D==================================eER .    .    .    .    .    .   .   movupd	%xmm13, %xmm14
-# CHECK-NEXT: [2,14]    .    .    .D===================================eER.    .    .    .    .    .   .   movupd	%xmm14, %xmm15
-# CHECK-NEXT: [2,15]    .    .    .D====================================eER    .    .    .    .    .   .   movupd	%xmm15, %xmm0
-# CHECK-NEXT: [3,0]     .    .    . D====================================eER   .    .    .    .    .   .   movupd	%xmm0, %xmm1
-# CHECK-NEXT: [3,1]     .    .    . D=====================================eER  .    .    .    .    .   .   movupd	%xmm1, %xmm2
-# CHECK-NEXT: [3,2]     .    .    . D======================================eER .    .    .    .    .   .   movupd	%xmm2, %xmm3
-# CHECK-NEXT: [3,3]     .    .    . D=======================================eER.    .    .    .    .   .   movupd	%xmm3, %xmm4
-# CHECK-NEXT: [3,4]     .    .    .  D=======================================eER    .    .    .    .   .   movupd	%xmm4, %xmm5
-# CHECK-NEXT: [3,5]     .    .    .  D========================================eER   .    .    .    .   .   movupd	%xmm5, %xmm6
-# CHECK-NEXT: [3,6]     .    .    .  D=========================================eER  .    .    .    .   .   movupd	%xmm6, %xmm7
-# CHECK-NEXT: [3,7]     .    .    .  D==========================================eER .    .    .    .   .   movupd	%xmm7, %xmm8
-# CHECK-NEXT: [3,8]     .    .    .   D==========================================eER.    .    .    .   .   movupd	%xmm8, %xmm9
-# CHECK-NEXT: [3,9]     .    .    .   D===========================================eER    .    .    .   .   movupd	%xmm9, %xmm10
-# CHECK-NEXT: [3,10]    .    .    .   D============================================eER   .    .    .   .   movupd	%xmm10, %xmm11
-# CHECK-NEXT: [3,11]    .    .    .   D=============================================eER  .    .    .   .   movupd	%xmm11, %xmm12
-# CHECK-NEXT: [3,12]    .    .    .    D=============================================eER .    .    .   .   movupd	%xmm12, %xmm13
-# CHECK-NEXT: [3,13]    .    .    .    D==============================================eER.    .    .   .   movupd	%xmm13, %xmm14
-# CHECK-NEXT: [3,14]    .    .    .    D===============================================eER    .    .   .   movupd	%xmm14, %xmm15
-# CHECK-NEXT: [3,15]    .    .    .    D================================================eER   .    .   .   movupd	%xmm15, %xmm0
-# CHECK-NEXT: [4,0]     .    .    .    .D================================================eER  .    .   .   movupd	%xmm0, %xmm1
-# CHECK-NEXT: [4,1]     .    .    .    .D=================================================eER .    .   .   movupd	%xmm1, %xmm2
-# CHECK-NEXT: [4,2]     .    .    .    .D==================================================eER.    .   .   movupd	%xmm2, %xmm3
-# CHECK-NEXT: [4,3]     .    .    .    .D===================================================eER    .   .   movupd	%xmm3, %xmm4
-# CHECK-NEXT: [4,4]     .    .    .    . D===================================================eER   .   .   movupd	%xmm4, %xmm5
-# CHECK-NEXT: [4,5]     .    .    .    . D====================================================eER  .   .   movupd	%xmm5, %xmm6
-# CHECK-NEXT: [4,6]     .    .    .    . D=====================================================eER .   .   movupd	%xmm6, %xmm7
-# CHECK-NEXT: [4,7]     .    .    .    . D======================================================eER.   .   movupd	%xmm7, %xmm8
-# CHECK-NEXT: [4,8]     .    .    .    .  D======================================================eER   .   movupd	%xmm8, %xmm9
-# CHECK-NEXT: [4,9]     .    .    .    .  D=======================================================eER  .   movupd	%xmm9, %xmm10
-# CHECK-NEXT: [4,10]    .    .    .    .  D========================================================eER .   movupd	%xmm10, %xmm11
-# CHECK-NEXT: [4,11]    .    .    .    .  D=========================================================eER.   movupd	%xmm11, %xmm12
-# CHECK-NEXT: [4,12]    .    .    .    .   D=========================================================eER   movupd	%xmm12, %xmm13
-# CHECK-NEXT: Truncated display due to cycle limit
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [0,4]     .DR  .    .    .    .    .    .    .    .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [0,5]     .DR  .    .    .    .    .    .    .    .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [0,6]     .DR  .    .    .    .    .    .    .    .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [0,7]     .DR  .    .    .    .    .    .    .    .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [0,8]     . DR .    .    .    .    .    .    .    .   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [0,9]     . DR .    .    .    .    .    .    .    .   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [0,10]    . DR .    .    .    .    .    .    .    .   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [0,11]    . DR .    .    .    .    .    .    .    .   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [0,12]    .  DR.    .    .    .    .    .    .    .   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [0,13]    .  DR.    .    .    .    .    .    .    .   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [0,14]    .  DR.    .    .    .    .    .    .    .   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [0,15]    .  DR.    .    .    .    .    .    .    .   movupd	%xmm15, %xmm0
+# CHECK-NEXT: [1,0]     .   DR    .    .    .    .    .    .    .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [1,1]     .   DR    .    .    .    .    .    .    .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [1,2]     .   DR    .    .    .    .    .    .    .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [1,3]     .   DR    .    .    .    .    .    .    .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [1,4]     .    DR   .    .    .    .    .    .    .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [1,5]     .    DR   .    .    .    .    .    .    .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [1,6]     .    DR   .    .    .    .    .    .    .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [1,7]     .    DR   .    .    .    .    .    .    .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [1,8]     .    .DR  .    .    .    .    .    .    .   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [1,9]     .    .DR  .    .    .    .    .    .    .   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [1,10]    .    .DR  .    .    .    .    .    .    .   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [1,11]    .    .DR  .    .    .    .    .    .    .   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [1,12]    .    . DR .    .    .    .    .    .    .   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [1,13]    .    . DR .    .    .    .    .    .    .   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [1,14]    .    . DR .    .    .    .    .    .    .   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [1,15]    .    . DR .    .    .    .    .    .    .   movupd	%xmm15, %xmm0
+# CHECK-NEXT: [2,0]     .    .  DR.    .    .    .    .    .    .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [2,1]     .    .  DR.    .    .    .    .    .    .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [2,2]     .    .  DR.    .    .    .    .    .    .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [2,3]     .    .  DR.    .    .    .    .    .    .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [2,4]     .    .   DR    .    .    .    .    .    .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [2,5]     .    .   DR    .    .    .    .    .    .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [2,6]     .    .   DR    .    .    .    .    .    .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [2,7]     .    .   DR    .    .    .    .    .    .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [2,8]     .    .    DR   .    .    .    .    .    .   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [2,9]     .    .    DR   .    .    .    .    .    .   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [2,10]    .    .    DR   .    .    .    .    .    .   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [2,11]    .    .    DR   .    .    .    .    .    .   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [2,12]    .    .    .DR  .    .    .    .    .    .   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [2,13]    .    .    .DR  .    .    .    .    .    .   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [2,14]    .    .    .DR  .    .    .    .    .    .   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [2,15]    .    .    .DR  .    .    .    .    .    .   movupd	%xmm15, %xmm0
+# CHECK-NEXT: [3,0]     .    .    . DR .    .    .    .    .    .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [3,1]     .    .    . DR .    .    .    .    .    .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [3,2]     .    .    . DR .    .    .    .    .    .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [3,3]     .    .    . DR .    .    .    .    .    .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [3,4]     .    .    .  DR.    .    .    .    .    .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [3,5]     .    .    .  DR.    .    .    .    .    .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [3,6]     .    .    .  DR.    .    .    .    .    .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [3,7]     .    .    .  DR.    .    .    .    .    .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [3,8]     .    .    .   DR    .    .    .    .    .   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [3,9]     .    .    .   DR    .    .    .    .    .   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [3,10]    .    .    .   DR    .    .    .    .    .   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [3,11]    .    .    .   DR    .    .    .    .    .   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [3,12]    .    .    .    DR   .    .    .    .    .   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [3,13]    .    .    .    DR   .    .    .    .    .   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [3,14]    .    .    .    DR   .    .    .    .    .   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [3,15]    .    .    .    DR   .    .    .    .    .   movupd	%xmm15, %xmm0
+# CHECK-NEXT: [4,0]     .    .    .    .DR  .    .    .    .    .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [4,1]     .    .    .    .DR  .    .    .    .    .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [4,2]     .    .    .    .DR  .    .    .    .    .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [4,3]     .    .    .    .DR  .    .    .    .    .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [4,4]     .    .    .    . DR .    .    .    .    .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [4,5]     .    .    .    . DR .    .    .    .    .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [4,6]     .    .    .    . DR .    .    .    .    .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [4,7]     .    .    .    . DR .    .    .    .    .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [4,8]     .    .    .    .  DR.    .    .    .    .   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [4,9]     .    .    .    .  DR.    .    .    .    .   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [4,10]    .    .    .    .  DR.    .    .    .    .   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [4,11]    .    .    .    .  DR.    .    .    .    .   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [4,12]    .    .    .    .   DR    .    .    .    .   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [4,13]    .    .    .    .   DR    .    .    .    .   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [4,14]    .    .    .    .   DR    .    .    .    .   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [4,15]    .    .    .    .   DR    .    .    .    .   movupd	%xmm15, %xmm0
+# CHECK-NEXT: [5,0]     .    .    .    .    DR   .    .    .    .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [5,1]     .    .    .    .    DR   .    .    .    .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [5,2]     .    .    .    .    DR   .    .    .    .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [5,3]     .    .    .    .    DR   .    .    .    .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [5,4]     .    .    .    .    .DR  .    .    .    .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [5,5]     .    .    .    .    .DR  .    .    .    .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [5,6]     .    .    .    .    .DR  .    .    .    .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [5,7]     .    .    .    .    .DR  .    .    .    .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [5,8]     .    .    .    .    . DR .    .    .    .   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [5,9]     .    .    .    .    . DR .    .    .    .   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [5,10]    .    .    .    .    . DR .    .    .    .   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [5,11]    .    .    .    .    . DR .    .    .    .   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [5,12]    .    .    .    .    .  DR.    .    .    .   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [5,13]    .    .    .    .    .  DR.    .    .    .   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [5,14]    .    .    .    .    .  DR.    .    .    .   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [5,15]    .    .    .    .    .  DR.    .    .    .   movupd	%xmm15, %xmm0
+# CHECK-NEXT: [6,0]     .    .    .    .    .   DR    .    .    .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [6,1]     .    .    .    .    .   DR    .    .    .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [6,2]     .    .    .    .    .   DR    .    .    .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [6,3]     .    .    .    .    .   DR    .    .    .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [6,4]     .    .    .    .    .    DR   .    .    .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [6,5]     .    .    .    .    .    DR   .    .    .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [6,6]     .    .    .    .    .    DR   .    .    .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [6,7]     .    .    .    .    .    DR   .    .    .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [6,8]     .    .    .    .    .    .DR  .    .    .   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [6,9]     .    .    .    .    .    .DR  .    .    .   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [6,10]    .    .    .    .    .    .DR  .    .    .   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [6,11]    .    .    .    .    .    .DR  .    .    .   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [6,12]    .    .    .    .    .    . DR .    .    .   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [6,13]    .    .    .    .    .    . DR .    .    .   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [6,14]    .    .    .    .    .    . DR .    .    .   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [6,15]    .    .    .    .    .    . DR .    .    .   movupd	%xmm15, %xmm0
+# CHECK-NEXT: [7,0]     .    .    .    .    .    .  DR.    .    .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [7,1]     .    .    .    .    .    .  DR.    .    .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [7,2]     .    .    .    .    .    .  DR.    .    .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [7,3]     .    .    .    .    .    .  DR.    .    .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [7,4]     .    .    .    .    .    .   DR    .    .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [7,5]     .    .    .    .    .    .   DR    .    .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [7,6]     .    .    .    .    .    .   DR    .    .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [7,7]     .    .    .    .    .    .   DR    .    .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [7,8]     .    .    .    .    .    .    DR   .    .   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [7,9]     .    .    .    .    .    .    DR   .    .   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [7,10]    .    .    .    .    .    .    DR   .    .   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [7,11]    .    .    .    .    .    .    DR   .    .   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [7,12]    .    .    .    .    .    .    .DR  .    .   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [7,13]    .    .    .    .    .    .    .DR  .    .   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [7,14]    .    .    .    .    .    .    .DR  .    .   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [7,15]    .    .    .    .    .    .    .DR  .    .   movupd	%xmm15, %xmm0
+# CHECK-NEXT: [8,0]     .    .    .    .    .    .    . DR .    .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [8,1]     .    .    .    .    .    .    . DR .    .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [8,2]     .    .    .    .    .    .    . DR .    .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [8,3]     .    .    .    .    .    .    . DR .    .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [8,4]     .    .    .    .    .    .    .  DR.    .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [8,5]     .    .    .    .    .    .    .  DR.    .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [8,6]     .    .    .    .    .    .    .  DR.    .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [8,7]     .    .    .    .    .    .    .  DR.    .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [8,8]     .    .    .    .    .    .    .   DR    .   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [8,9]     .    .    .    .    .    .    .   DR    .   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [8,10]    .    .    .    .    .    .    .   DR    .   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [8,11]    .    .    .    .    .    .    .   DR    .   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [8,12]    .    .    .    .    .    .    .    DR   .   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [8,13]    .    .    .    .    .    .    .    DR   .   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [8,14]    .    .    .    .    .    .    .    DR   .   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [8,15]    .    .    .    .    .    .    .    DR   .   movupd	%xmm15, %xmm0
+# CHECK-NEXT: [9,0]     .    .    .    .    .    .    .    .DR  .   movupd	%xmm0, %xmm1
+# CHECK-NEXT: [9,1]     .    .    .    .    .    .    .    .DR  .   movupd	%xmm1, %xmm2
+# CHECK-NEXT: [9,2]     .    .    .    .    .    .    .    .DR  .   movupd	%xmm2, %xmm3
+# CHECK-NEXT: [9,3]     .    .    .    .    .    .    .    .DR  .   movupd	%xmm3, %xmm4
+# CHECK-NEXT: [9,4]     .    .    .    .    .    .    .    . DR .   movupd	%xmm4, %xmm5
+# CHECK-NEXT: [9,5]     .    .    .    .    .    .    .    . DR .   movupd	%xmm5, %xmm6
+# CHECK-NEXT: [9,6]     .    .    .    .    .    .    .    . DR .   movupd	%xmm6, %xmm7
+# CHECK-NEXT: [9,7]     .    .    .    .    .    .    .    . DR .   movupd	%xmm7, %xmm8
+# CHECK-NEXT: [9,8]     .    .    .    .    .    .    .    .  DR.   movupd	%xmm8, %xmm9
+# CHECK-NEXT: [9,9]     .    .    .    .    .    .    .    .  DR.   movupd	%xmm9, %xmm10
+# CHECK-NEXT: [9,10]    .    .    .    .    .    .    .    .  DR.   movupd	%xmm10, %xmm11
+# CHECK-NEXT: [9,11]    .    .    .    .    .    .    .    .  DR.   movupd	%xmm11, %xmm12
+# CHECK-NEXT: [9,12]    .    .    .    .    .    .    .    .   DR   movupd	%xmm12, %xmm13
+# CHECK-NEXT: [9,13]    .    .    .    .    .    .    .    .   DR   movupd	%xmm13, %xmm14
+# CHECK-NEXT: [9,14]    .    .    .    .    .    .    .    .   DR   movupd	%xmm14, %xmm15
+# CHECK-NEXT: [9,15]    .    .    .    .    .    .    .    .   DR   movupd	%xmm15, %xmm0
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -837,34 +1221,34 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    42.5   0.1    0.0       movupd	%xmm0, %xmm1
-# CHECK-NEXT: 1.     10    43.0   0.0    0.0       movupd	%xmm1, %xmm2
-# CHECK-NEXT: 2.     10    43.5   0.0    0.0       movupd	%xmm2, %xmm3
-# CHECK-NEXT: 3.     10    44.0   0.0    0.0       movupd	%xmm3, %xmm4
-# CHECK-NEXT: 4.     10    44.0   0.0    0.0       movupd	%xmm4, %xmm5
-# CHECK-NEXT: 5.     10    44.5   0.0    0.0       movupd	%xmm5, %xmm6
-# CHECK-NEXT: 6.     10    45.0   0.0    0.0       movupd	%xmm6, %xmm7
-# CHECK-NEXT: 7.     10    45.5   0.0    0.0       movupd	%xmm7, %xmm8
-# CHECK-NEXT: 8.     10    45.5   0.0    0.0       movupd	%xmm8, %xmm9
-# CHECK-NEXT: 9.     10    46.0   0.0    0.0       movupd	%xmm9, %xmm10
-# CHECK-NEXT: 10.    10    46.5   0.0    0.0       movupd	%xmm10, %xmm11
-# CHECK-NEXT: 11.    10    47.0   0.0    0.0       movupd	%xmm11, %xmm12
-# CHECK-NEXT: 12.    10    47.0   0.0    0.0       movupd	%xmm12, %xmm13
-# CHECK-NEXT: 13.    10    47.5   0.0    0.0       movupd	%xmm13, %xmm14
-# CHECK-NEXT: 14.    10    48.0   0.0    0.0       movupd	%xmm14, %xmm15
-# CHECK-NEXT: 15.    10    48.4   0.0    0.0       movupd	%xmm15, %xmm0
-# CHECK-NEXT:        160   45.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    0.0    0.0    0.0       movupd	%xmm0, %xmm1
+# CHECK-NEXT: 1.     10    0.0    0.0    0.0       movupd	%xmm1, %xmm2
+# CHECK-NEXT: 2.     10    0.0    0.0    0.0       movupd	%xmm2, %xmm3
+# CHECK-NEXT: 3.     10    0.0    0.0    0.0       movupd	%xmm3, %xmm4
+# CHECK-NEXT: 4.     10    0.0    0.0    0.0       movupd	%xmm4, %xmm5
+# CHECK-NEXT: 5.     10    0.0    0.0    0.0       movupd	%xmm5, %xmm6
+# CHECK-NEXT: 6.     10    0.0    0.0    0.0       movupd	%xmm6, %xmm7
+# CHECK-NEXT: 7.     10    0.0    0.0    0.0       movupd	%xmm7, %xmm8
+# CHECK-NEXT: 8.     10    0.0    0.0    0.0       movupd	%xmm8, %xmm9
+# CHECK-NEXT: 9.     10    0.0    0.0    0.0       movupd	%xmm9, %xmm10
+# CHECK-NEXT: 10.    10    0.0    0.0    0.0       movupd	%xmm10, %xmm11
+# CHECK-NEXT: 11.    10    0.0    0.0    0.0       movupd	%xmm11, %xmm12
+# CHECK-NEXT: 12.    10    0.0    0.0    0.0       movupd	%xmm12, %xmm13
+# CHECK-NEXT: 13.    10    0.0    0.0    0.0       movupd	%xmm13, %xmm14
+# CHECK-NEXT: 14.    10    0.0    0.0    0.0       movupd	%xmm14, %xmm15
+# CHECK-NEXT: 15.    10    0.0    0.0    0.0       movupd	%xmm15, %xmm0
+# CHECK-NEXT:        160   0.0    0.0    0.0       <total>
 
 # CHECK:      [4] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      4001
 # CHECK-NEXT: Total uOps:        16000
 
 # CHECK:      Dispatch Width:    4
-# CHECK-NEXT: uOps Per Cycle:    1.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: uOps Per Cycle:    4.00
+# CHECK-NEXT: IPC:               4.00
 # CHECK-NEXT: Block RThroughput: 5.3
 
 # CHECK:      Instruction Info:
@@ -894,8 +1278,22 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT:  1      1     0.33                        movdqa	%xmm15, %xmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         62
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
+
+# CHECK:      *  Register File #1 -- HWFpPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   4
+
+# CHECK:      *  Register File #2 -- HWIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - HWDivider
@@ -911,109 +1309,191 @@ movdqu %xmm15, %xmm0
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]
-# CHECK-NEXT:  -      -     5.33   5.33    -      -      -     5.33    -      -
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    Instructions:
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm0, %xmm1
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm1, %xmm2
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm2, %xmm3
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm3, %xmm4
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm4, %xmm5
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm5, %xmm6
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm6, %xmm7
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm7, %xmm8
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm8, %xmm9
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm9, %xmm10
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm10, %xmm11
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm11, %xmm12
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm12, %xmm13
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm13, %xmm14
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm14, %xmm15
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqa	%xmm15, %xmm0
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm0, %xmm1
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm1, %xmm2
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm2, %xmm3
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm3, %xmm4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm4, %xmm5
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm5, %xmm6
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm6, %xmm7
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm7, %xmm8
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm8, %xmm9
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm9, %xmm10
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm10, %xmm11
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm11, %xmm12
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm12, %xmm13
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm13, %xmm14
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm14, %xmm15
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqa	%xmm15, %xmm0
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
-# CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
+# CHECK-NEXT:                     0123456789          0123456789
+# CHECK-NEXT: Index     0123456789          0123456789          0
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm0, %xmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm1, %xmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm2, %xmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm3, %xmm4
-# CHECK-NEXT: [0,4]     .D===eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm4, %xmm5
-# CHECK-NEXT: [0,5]     .D====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm5, %xmm6
-# CHECK-NEXT: [0,6]     .D=====eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm6, %xmm7
-# CHECK-NEXT: [0,7]     .D======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm7, %xmm8
-# CHECK-NEXT: [0,8]     . D======eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm8, %xmm9
-# CHECK-NEXT: [0,9]     . D=======eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm9, %xmm10
-# CHECK-NEXT: [0,10]    . D========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm10, %xmm11
-# CHECK-NEXT: [0,11]    . D=========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm11, %xmm12
-# CHECK-NEXT: [0,12]    .  D=========eER    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm12, %xmm13
-# CHECK-NEXT: [0,13]    .  D==========eER   .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm13, %xmm14
-# CHECK-NEXT: [0,14]    .  D===========eER  .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm14, %xmm15
-# CHECK-NEXT: [0,15]    .  D============eER .    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm15, %xmm0
-# CHECK-NEXT: [1,0]     .   D============eER.    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm0, %xmm1
-# CHECK-NEXT: [1,1]     .   D=============eER    .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm1, %xmm2
-# CHECK-NEXT: [1,2]     .   D==============eER   .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm2, %xmm3
-# CHECK-NEXT: [1,3]     .   D===============eER  .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm3, %xmm4
-# CHECK-NEXT: [1,4]     .    D===============eER .    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm4, %xmm5
-# CHECK-NEXT: [1,5]     .    D================eER.    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm5, %xmm6
-# CHECK-NEXT: [1,6]     .    D=================eER    .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm6, %xmm7
-# CHECK-NEXT: [1,7]     .    D==================eER   .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm7, %xmm8
-# CHECK-NEXT: [1,8]     .    .D==================eER  .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm8, %xmm9
-# CHECK-NEXT: [1,9]     .    .D===================eER .    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm9, %xmm10
-# CHECK-NEXT: [1,10]    .    .D====================eER.    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm10, %xmm11
-# CHECK-NEXT: [1,11]    .    .D=====================eER    .    .    .    .    .    .    .    .    .   .   movdqa	%xmm11, %xmm12
-# CHECK-NEXT: [1,12]    .    . D=====================eER   .    .    .    .    .    .    .    .    .   .   movdqa	%xmm12, %xmm13
-# CHECK-NEXT: [1,13]    .    . D======================eER  .    .    .    .    .    .    .    .    .   .   movdqa	%xmm13, %xmm14
-# CHECK-NEXT: [1,14]    .    . D=======================eER .    .    .    .    .    .    .    .    .   .   movdqa	%xmm14, %xmm15
-# CHECK-NEXT: [1,15]    .    . D========================eER.    .    .    .    .    .    .    .    .   .   movdqa	%xmm15, %xmm0
-# CHECK-NEXT: [2,0]     .    .  D========================eER    .    .    .    .    .    .    .    .   .   movdqa	%xmm0, %xmm1
-# CHECK-NEXT: [2,1]     .    .  D=========================eER   .    .    .    .    .    .    .    .   .   movdqa	%xmm1, %xmm2
-# CHECK-NEXT: [2,2]     .    .  D==========================eER  .    .    .    .    .    .    .    .   .   movdqa	%xmm2, %xmm3
-# CHECK-NEXT: [2,3]     .    .  D===========================eER .    .    .    .    .    .    .    .   .   movdqa	%xmm3, %xmm4
-# CHECK-NEXT: [2,4]     .    .   D===========================eER.    .    .    .    .    .    .    .   .   movdqa	%xmm4, %xmm5
-# CHECK-NEXT: [2,5]     .    .   D============================eER    .    .    .    .    .    .    .   .   movdqa	%xmm5, %xmm6
-# CHECK-NEXT: [2,6]     .    .   D=============================eER   .    .    .    .    .    .    .   .   movdqa	%xmm6, %xmm7
-# CHECK-NEXT: [2,7]     .    .   D==============================eER  .    .    .    .    .    .    .   .   movdqa	%xmm7, %xmm8
-# CHECK-NEXT: [2,8]     .    .    D==============================eER .    .    .    .    .    .    .   .   movdqa	%xmm8, %xmm9
-# CHECK-NEXT: [2,9]     .    .    D===============================eER.    .    .    .    .    .    .   .   movdqa	%xmm9, %xmm10
-# CHECK-NEXT: [2,10]    .    .    D================================eER    .    .    .    .    .    .   .   movdqa	%xmm10, %xmm11
-# CHECK-NEXT: [2,11]    .    .    D=================================eER   .    .    .    .    .    .   .   movdqa	%xmm11, %xmm12
-# CHECK-NEXT: [2,12]    .    .    .D=================================eER  .    .    .    .    .    .   .   movdqa	%xmm12, %xmm13
-# CHECK-NEXT: [2,13]    .    .    .D==================================eER .    .    .    .    .    .   .   movdqa	%xmm13, %xmm14
-# CHECK-NEXT: [2,14]    .    .    .D===================================eER.    .    .    .    .    .   .   movdqa	%xmm14, %xmm15
-# CHECK-NEXT: [2,15]    .    .    .D====================================eER    .    .    .    .    .   .   movdqa	%xmm15, %xmm0
-# CHECK-NEXT: [3,0]     .    .    . D====================================eER   .    .    .    .    .   .   movdqa	%xmm0, %xmm1
-# CHECK-NEXT: [3,1]     .    .    . D=====================================eER  .    .    .    .    .   .   movdqa	%xmm1, %xmm2
-# CHECK-NEXT: [3,2]     .    .    . D======================================eER .    .    .    .    .   .   movdqa	%xmm2, %xmm3
-# CHECK-NEXT: [3,3]     .    .    . D=======================================eER.    .    .    .    .   .   movdqa	%xmm3, %xmm4
-# CHECK-NEXT: [3,4]     .    .    .  D=======================================eER    .    .    .    .   .   movdqa	%xmm4, %xmm5
-# CHECK-NEXT: [3,5]     .    .    .  D========================================eER   .    .    .    .   .   movdqa	%xmm5, %xmm6
-# CHECK-NEXT: [3,6]     .    .    .  D=========================================eER  .    .    .    .   .   movdqa	%xmm6, %xmm7
-# CHECK-NEXT: [3,7]     .    .    .  D==========================================eER .    .    .    .   .   movdqa	%xmm7, %xmm8
-# CHECK-NEXT: [3,8]     .    .    .   D==========================================eER.    .    .    .   .   movdqa	%xmm8, %xmm9
-# CHECK-NEXT: [3,9]     .    .    .   D===========================================eER    .    .    .   .   movdqa	%xmm9, %xmm10
-# CHECK-NEXT: [3,10]    .    .    .   D============================================eER   .    .    .   .   movdqa	%xmm10, %xmm11
-# CHECK-NEXT: [3,11]    .    .    .   D=============================================eER  .    .    .   .   movdqa	%xmm11, %xmm12
-# CHECK-NEXT: [3,12]    .    .    .    D=============================================eER .    .    .   .   movdqa	%xmm12, %xmm13
-# CHECK-NEXT: [3,13]    .    .    .    D==============================================eER.    .    .   .   movdqa	%xmm13, %xmm14
-# CHECK-NEXT: [3,14]    .    .    .    D===============================================eER    .    .   .   movdqa	%xmm14, %xmm15
-# CHECK-NEXT: [3,15]    .    .    .    D================================================eER   .    .   .   movdqa	%xmm15, %xmm0
-# CHECK-NEXT: [4,0]     .    .    .    .D================================================eER  .    .   .   movdqa	%xmm0, %xmm1
-# CHECK-NEXT: [4,1]     .    .    .    .D=================================================eER .    .   .   movdqa	%xmm1, %xmm2
-# CHECK-NEXT: [4,2]     .    .    .    .D==================================================eER.    .   .   movdqa	%xmm2, %xmm3
-# CHECK-NEXT: [4,3]     .    .    .    .D===================================================eER    .   .   movdqa	%xmm3, %xmm4
-# CHECK-NEXT: [4,4]     .    .    .    . D===================================================eER   .   .   movdqa	%xmm4, %xmm5
-# CHECK-NEXT: [4,5]     .    .    .    . D====================================================eER  .   .   movdqa	%xmm5, %xmm6
-# CHECK-NEXT: [4,6]     .    .    .    . D=====================================================eER .   .   movdqa	%xmm6, %xmm7
-# CHECK-NEXT: [4,7]     .    .    .    . D======================================================eER.   .   movdqa	%xmm7, %xmm8
-# CHECK-NEXT: [4,8]     .    .    .    .  D======================================================eER   .   movdqa	%xmm8, %xmm9
-# CHECK-NEXT: [4,9]     .    .    .    .  D=======================================================eER  .   movdqa	%xmm9, %xmm10
-# CHECK-NEXT: [4,10]    .    .    .    .  D========================================================eER .   movdqa	%xmm10, %xmm11
-# CHECK-NEXT: [4,11]    .    .    .    .  D=========================================================eER.   movdqa	%xmm11, %xmm12
-# CHECK-NEXT: [4,12]    .    .    .    .   D=========================================================eER   movdqa	%xmm12, %xmm13
-# CHECK-NEXT: Truncated display due to cycle limit
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [0,4]     .DR  .    .    .    .    .    .    .    .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [0,5]     .DR  .    .    .    .    .    .    .    .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [0,6]     .DR  .    .    .    .    .    .    .    .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [0,7]     .DR  .    .    .    .    .    .    .    .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [0,8]     . DR .    .    .    .    .    .    .    .   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [0,9]     . DR .    .    .    .    .    .    .    .   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [0,10]    . DR .    .    .    .    .    .    .    .   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [0,11]    . DR .    .    .    .    .    .    .    .   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [0,12]    .  DR.    .    .    .    .    .    .    .   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [0,13]    .  DR.    .    .    .    .    .    .    .   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [0,14]    .  DR.    .    .    .    .    .    .    .   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [0,15]    .  DR.    .    .    .    .    .    .    .   movdqa	%xmm15, %xmm0
+# CHECK-NEXT: [1,0]     .   DR    .    .    .    .    .    .    .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [1,1]     .   DR    .    .    .    .    .    .    .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [1,2]     .   DR    .    .    .    .    .    .    .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [1,3]     .   DR    .    .    .    .    .    .    .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [1,4]     .    DR   .    .    .    .    .    .    .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [1,5]     .    DR   .    .    .    .    .    .    .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [1,6]     .    DR   .    .    .    .    .    .    .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [1,7]     .    DR   .    .    .    .    .    .    .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [1,8]     .    .DR  .    .    .    .    .    .    .   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [1,9]     .    .DR  .    .    .    .    .    .    .   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [1,10]    .    .DR  .    .    .    .    .    .    .   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [1,11]    .    .DR  .    .    .    .    .    .    .   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [1,12]    .    . DR .    .    .    .    .    .    .   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [1,13]    .    . DR .    .    .    .    .    .    .   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [1,14]    .    . DR .    .    .    .    .    .    .   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [1,15]    .    . DR .    .    .    .    .    .    .   movdqa	%xmm15, %xmm0
+# CHECK-NEXT: [2,0]     .    .  DR.    .    .    .    .    .    .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [2,1]     .    .  DR.    .    .    .    .    .    .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [2,2]     .    .  DR.    .    .    .    .    .    .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [2,3]     .    .  DR.    .    .    .    .    .    .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [2,4]     .    .   DR    .    .    .    .    .    .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [2,5]     .    .   DR    .    .    .    .    .    .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [2,6]     .    .   DR    .    .    .    .    .    .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [2,7]     .    .   DR    .    .    .    .    .    .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [2,8]     .    .    DR   .    .    .    .    .    .   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [2,9]     .    .    DR   .    .    .    .    .    .   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [2,10]    .    .    DR   .    .    .    .    .    .   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [2,11]    .    .    DR   .    .    .    .    .    .   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [2,12]    .    .    .DR  .    .    .    .    .    .   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [2,13]    .    .    .DR  .    .    .    .    .    .   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [2,14]    .    .    .DR  .    .    .    .    .    .   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [2,15]    .    .    .DR  .    .    .    .    .    .   movdqa	%xmm15, %xmm0
+# CHECK-NEXT: [3,0]     .    .    . DR .    .    .    .    .    .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [3,1]     .    .    . DR .    .    .    .    .    .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [3,2]     .    .    . DR .    .    .    .    .    .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [3,3]     .    .    . DR .    .    .    .    .    .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [3,4]     .    .    .  DR.    .    .    .    .    .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [3,5]     .    .    .  DR.    .    .    .    .    .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [3,6]     .    .    .  DR.    .    .    .    .    .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [3,7]     .    .    .  DR.    .    .    .    .    .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [3,8]     .    .    .   DR    .    .    .    .    .   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [3,9]     .    .    .   DR    .    .    .    .    .   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [3,10]    .    .    .   DR    .    .    .    .    .   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [3,11]    .    .    .   DR    .    .    .    .    .   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [3,12]    .    .    .    DR   .    .    .    .    .   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [3,13]    .    .    .    DR   .    .    .    .    .   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [3,14]    .    .    .    DR   .    .    .    .    .   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [3,15]    .    .    .    DR   .    .    .    .    .   movdqa	%xmm15, %xmm0
+# CHECK-NEXT: [4,0]     .    .    .    .DR  .    .    .    .    .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [4,1]     .    .    .    .DR  .    .    .    .    .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [4,2]     .    .    .    .DR  .    .    .    .    .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [4,3]     .    .    .    .DR  .    .    .    .    .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [4,4]     .    .    .    . DR .    .    .    .    .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [4,5]     .    .    .    . DR .    .    .    .    .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [4,6]     .    .    .    . DR .    .    .    .    .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [4,7]     .    .    .    . DR .    .    .    .    .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [4,8]     .    .    .    .  DR.    .    .    .    .   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [4,9]     .    .    .    .  DR.    .    .    .    .   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [4,10]    .    .    .    .  DR.    .    .    .    .   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [4,11]    .    .    .    .  DR.    .    .    .    .   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [4,12]    .    .    .    .   DR    .    .    .    .   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [4,13]    .    .    .    .   DR    .    .    .    .   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [4,14]    .    .    .    .   DR    .    .    .    .   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [4,15]    .    .    .    .   DR    .    .    .    .   movdqa	%xmm15, %xmm0
+# CHECK-NEXT: [5,0]     .    .    .    .    DR   .    .    .    .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [5,1]     .    .    .    .    DR   .    .    .    .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [5,2]     .    .    .    .    DR   .    .    .    .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [5,3]     .    .    .    .    DR   .    .    .    .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [5,4]     .    .    .    .    .DR  .    .    .    .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [5,5]     .    .    .    .    .DR  .    .    .    .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [5,6]     .    .    .    .    .DR  .    .    .    .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [5,7]     .    .    .    .    .DR  .    .    .    .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [5,8]     .    .    .    .    . DR .    .    .    .   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [5,9]     .    .    .    .    . DR .    .    .    .   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [5,10]    .    .    .    .    . DR .    .    .    .   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [5,11]    .    .    .    .    . DR .    .    .    .   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [5,12]    .    .    .    .    .  DR.    .    .    .   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [5,13]    .    .    .    .    .  DR.    .    .    .   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [5,14]    .    .    .    .    .  DR.    .    .    .   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [5,15]    .    .    .    .    .  DR.    .    .    .   movdqa	%xmm15, %xmm0
+# CHECK-NEXT: [6,0]     .    .    .    .    .   DR    .    .    .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [6,1]     .    .    .    .    .   DR    .    .    .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [6,2]     .    .    .    .    .   DR    .    .    .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [6,3]     .    .    .    .    .   DR    .    .    .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [6,4]     .    .    .    .    .    DR   .    .    .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [6,5]     .    .    .    .    .    DR   .    .    .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [6,6]     .    .    .    .    .    DR   .    .    .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [6,7]     .    .    .    .    .    DR   .    .    .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [6,8]     .    .    .    .    .    .DR  .    .    .   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [6,9]     .    .    .    .    .    .DR  .    .    .   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [6,10]    .    .    .    .    .    .DR  .    .    .   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [6,11]    .    .    .    .    .    .DR  .    .    .   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [6,12]    .    .    .    .    .    . DR .    .    .   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [6,13]    .    .    .    .    .    . DR .    .    .   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [6,14]    .    .    .    .    .    . DR .    .    .   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [6,15]    .    .    .    .    .    . DR .    .    .   movdqa	%xmm15, %xmm0
+# CHECK-NEXT: [7,0]     .    .    .    .    .    .  DR.    .    .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [7,1]     .    .    .    .    .    .  DR.    .    .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [7,2]     .    .    .    .    .    .  DR.    .    .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [7,3]     .    .    .    .    .    .  DR.    .    .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [7,4]     .    .    .    .    .    .   DR    .    .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [7,5]     .    .    .    .    .    .   DR    .    .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [7,6]     .    .    .    .    .    .   DR    .    .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [7,7]     .    .    .    .    .    .   DR    .    .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [7,8]     .    .    .    .    .    .    DR   .    .   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [7,9]     .    .    .    .    .    .    DR   .    .   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [7,10]    .    .    .    .    .    .    DR   .    .   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [7,11]    .    .    .    .    .    .    DR   .    .   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [7,12]    .    .    .    .    .    .    .DR  .    .   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [7,13]    .    .    .    .    .    .    .DR  .    .   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [7,14]    .    .    .    .    .    .    .DR  .    .   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [7,15]    .    .    .    .    .    .    .DR  .    .   movdqa	%xmm15, %xmm0
+# CHECK-NEXT: [8,0]     .    .    .    .    .    .    . DR .    .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [8,1]     .    .    .    .    .    .    . DR .    .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [8,2]     .    .    .    .    .    .    . DR .    .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [8,3]     .    .    .    .    .    .    . DR .    .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [8,4]     .    .    .    .    .    .    .  DR.    .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [8,5]     .    .    .    .    .    .    .  DR.    .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [8,6]     .    .    .    .    .    .    .  DR.    .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [8,7]     .    .    .    .    .    .    .  DR.    .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [8,8]     .    .    .    .    .    .    .   DR    .   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [8,9]     .    .    .    .    .    .    .   DR    .   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [8,10]    .    .    .    .    .    .    .   DR    .   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [8,11]    .    .    .    .    .    .    .   DR    .   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [8,12]    .    .    .    .    .    .    .    DR   .   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [8,13]    .    .    .    .    .    .    .    DR   .   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [8,14]    .    .    .    .    .    .    .    DR   .   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [8,15]    .    .    .    .    .    .    .    DR   .   movdqa	%xmm15, %xmm0
+# CHECK-NEXT: [9,0]     .    .    .    .    .    .    .    .DR  .   movdqa	%xmm0, %xmm1
+# CHECK-NEXT: [9,1]     .    .    .    .    .    .    .    .DR  .   movdqa	%xmm1, %xmm2
+# CHECK-NEXT: [9,2]     .    .    .    .    .    .    .    .DR  .   movdqa	%xmm2, %xmm3
+# CHECK-NEXT: [9,3]     .    .    .    .    .    .    .    .DR  .   movdqa	%xmm3, %xmm4
+# CHECK-NEXT: [9,4]     .    .    .    .    .    .    .    . DR .   movdqa	%xmm4, %xmm5
+# CHECK-NEXT: [9,5]     .    .    .    .    .    .    .    . DR .   movdqa	%xmm5, %xmm6
+# CHECK-NEXT: [9,6]     .    .    .    .    .    .    .    . DR .   movdqa	%xmm6, %xmm7
+# CHECK-NEXT: [9,7]     .    .    .    .    .    .    .    . DR .   movdqa	%xmm7, %xmm8
+# CHECK-NEXT: [9,8]     .    .    .    .    .    .    .    .  DR.   movdqa	%xmm8, %xmm9
+# CHECK-NEXT: [9,9]     .    .    .    .    .    .    .    .  DR.   movdqa	%xmm9, %xmm10
+# CHECK-NEXT: [9,10]    .    .    .    .    .    .    .    .  DR.   movdqa	%xmm10, %xmm11
+# CHECK-NEXT: [9,11]    .    .    .    .    .    .    .    .  DR.   movdqa	%xmm11, %xmm12
+# CHECK-NEXT: [9,12]    .    .    .    .    .    .    .    .   DR   movdqa	%xmm12, %xmm13
+# CHECK-NEXT: [9,13]    .    .    .    .    .    .    .    .   DR   movdqa	%xmm13, %xmm14
+# CHECK-NEXT: [9,14]    .    .    .    .    .    .    .    .   DR   movdqa	%xmm14, %xmm15
+# CHECK-NEXT: [9,15]    .    .    .    .    .    .    .    .   DR   movdqa	%xmm15, %xmm0
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -1022,34 +1502,34 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    42.5   0.1    0.0       movdqa	%xmm0, %xmm1
-# CHECK-NEXT: 1.     10    43.0   0.0    0.0       movdqa	%xmm1, %xmm2
-# CHECK-NEXT: 2.     10    43.5   0.0    0.0       movdqa	%xmm2, %xmm3
-# CHECK-NEXT: 3.     10    44.0   0.0    0.0       movdqa	%xmm3, %xmm4
-# CHECK-NEXT: 4.     10    44.0   0.0    0.0       movdqa	%xmm4, %xmm5
-# CHECK-NEXT: 5.     10    44.5   0.0    0.0       movdqa	%xmm5, %xmm6
-# CHECK-NEXT: 6.     10    45.0   0.0    0.0       movdqa	%xmm6, %xmm7
-# CHECK-NEXT: 7.     10    45.5   0.0    0.0       movdqa	%xmm7, %xmm8
-# CHECK-NEXT: 8.     10    45.5   0.0    0.0       movdqa	%xmm8, %xmm9
-# CHECK-NEXT: 9.     10    46.0   0.0    0.0       movdqa	%xmm9, %xmm10
-# CHECK-NEXT: 10.    10    46.5   0.0    0.0       movdqa	%xmm10, %xmm11
-# CHECK-NEXT: 11.    10    47.0   0.0    0.0       movdqa	%xmm11, %xmm12
-# CHECK-NEXT: 12.    10    47.0   0.0    0.0       movdqa	%xmm12, %xmm13
-# CHECK-NEXT: 13.    10    47.5   0.0    0.0       movdqa	%xmm13, %xmm14
-# CHECK-NEXT: 14.    10    48.0   0.0    0.0       movdqa	%xmm14, %xmm15
-# CHECK-NEXT: 15.    10    48.4   0.0    0.0       movdqa	%xmm15, %xmm0
-# CHECK-NEXT:        160   45.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    0.0    0.0    0.0       movdqa	%xmm0, %xmm1
+# CHECK-NEXT: 1.     10    0.0    0.0    0.0       movdqa	%xmm1, %xmm2
+# CHECK-NEXT: 2.     10    0.0    0.0    0.0       movdqa	%xmm2, %xmm3
+# CHECK-NEXT: 3.     10    0.0    0.0    0.0       movdqa	%xmm3, %xmm4
+# CHECK-NEXT: 4.     10    0.0    0.0    0.0       movdqa	%xmm4, %xmm5
+# CHECK-NEXT: 5.     10    0.0    0.0    0.0       movdqa	%xmm5, %xmm6
+# CHECK-NEXT: 6.     10    0.0    0.0    0.0       movdqa	%xmm6, %xmm7
+# CHECK-NEXT: 7.     10    0.0    0.0    0.0       movdqa	%xmm7, %xmm8
+# CHECK-NEXT: 8.     10    0.0    0.0    0.0       movdqa	%xmm8, %xmm9
+# CHECK-NEXT: 9.     10    0.0    0.0    0.0       movdqa	%xmm9, %xmm10
+# CHECK-NEXT: 10.    10    0.0    0.0    0.0       movdqa	%xmm10, %xmm11
+# CHECK-NEXT: 11.    10    0.0    0.0    0.0       movdqa	%xmm11, %xmm12
+# CHECK-NEXT: 12.    10    0.0    0.0    0.0       movdqa	%xmm12, %xmm13
+# CHECK-NEXT: 13.    10    0.0    0.0    0.0       movdqa	%xmm13, %xmm14
+# CHECK-NEXT: 14.    10    0.0    0.0    0.0       movdqa	%xmm14, %xmm15
+# CHECK-NEXT: 15.    10    0.0    0.0    0.0       movdqa	%xmm15, %xmm0
+# CHECK-NEXT:        160   0.0    0.0    0.0       <total>
 
 # CHECK:      [5] Code Region
 
 # CHECK:      Iterations:        1000
 # CHECK-NEXT: Instructions:      16000
-# CHECK-NEXT: Total Cycles:      16003
+# CHECK-NEXT: Total Cycles:      4001
 # CHECK-NEXT: Total uOps:        16000
 
 # CHECK:      Dispatch Width:    4
-# CHECK-NEXT: uOps Per Cycle:    1.00
-# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: uOps Per Cycle:    4.00
+# CHECK-NEXT: IPC:               4.00
 # CHECK-NEXT: Block RThroughput: 5.3
 
 # CHECK:      Instruction Info:
@@ -1079,8 +1559,22 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT:  1      1     0.33                        movdqu	%xmm15, %xmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         62
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
+
+# CHECK:      *  Register File #1 -- HWFpPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   4
+
+# CHECK:      *  Register File #2 -- HWIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - HWDivider
@@ -1096,109 +1590,191 @@ movdqu %xmm15, %xmm0
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]
-# CHECK-NEXT:  -      -     5.33   5.33    -      -      -     5.33    -      -
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    Instructions:
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm0, %xmm1
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm1, %xmm2
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm2, %xmm3
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm3, %xmm4
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm4, %xmm5
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm5, %xmm6
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm6, %xmm7
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm7, %xmm8
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm8, %xmm9
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm9, %xmm10
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm10, %xmm11
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm11, %xmm12
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm12, %xmm13
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm13, %xmm14
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm14, %xmm15
-# CHECK-NEXT:  -      -     0.33   0.33    -      -      -     0.33    -      -     movdqu	%xmm15, %xmm0
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm0, %xmm1
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm1, %xmm2
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm2, %xmm3
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm3, %xmm4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm4, %xmm5
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm5, %xmm6
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm6, %xmm7
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm7, %xmm8
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm8, %xmm9
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm9, %xmm10
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm10, %xmm11
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm11, %xmm12
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm12, %xmm13
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm13, %xmm14
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm14, %xmm15
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     movdqu	%xmm15, %xmm0
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789          0123456789          0123456789          0123456789
-# CHECK-NEXT: Index     0123456789          0123456789          0123456789          0123456789
+# CHECK-NEXT:                     0123456789          0123456789
+# CHECK-NEXT: Index     0123456789          0123456789          0
 
-# CHECK:      [0,0]     DeER .    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm0, %xmm1
-# CHECK-NEXT: [0,1]     D=eER.    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm1, %xmm2
-# CHECK-NEXT: [0,2]     D==eER    .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm2, %xmm3
-# CHECK-NEXT: [0,3]     D===eER   .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm3, %xmm4
-# CHECK-NEXT: [0,4]     .D===eER  .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm4, %xmm5
-# CHECK-NEXT: [0,5]     .D====eER .    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm5, %xmm6
-# CHECK-NEXT: [0,6]     .D=====eER.    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm6, %xmm7
-# CHECK-NEXT: [0,7]     .D======eER    .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm7, %xmm8
-# CHECK-NEXT: [0,8]     . D======eER   .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm8, %xmm9
-# CHECK-NEXT: [0,9]     . D=======eER  .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm9, %xmm10
-# CHECK-NEXT: [0,10]    . D========eER .    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm10, %xmm11
-# CHECK-NEXT: [0,11]    . D=========eER.    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm11, %xmm12
-# CHECK-NEXT: [0,12]    .  D=========eER    .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm12, %xmm13
-# CHECK-NEXT: [0,13]    .  D==========eER   .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm13, %xmm14
-# CHECK-NEXT: [0,14]    .  D===========eER  .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm14, %xmm15
-# CHECK-NEXT: [0,15]    .  D============eER .    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm15, %xmm0
-# CHECK-NEXT: [1,0]     .   D============eER.    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm0, %xmm1
-# CHECK-NEXT: [1,1]     .   D=============eER    .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm1, %xmm2
-# CHECK-NEXT: [1,2]     .   D==============eER   .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm2, %xmm3
-# CHECK-NEXT: [1,3]     .   D===============eER  .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm3, %xmm4
-# CHECK-NEXT: [1,4]     .    D===============eER .    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm4, %xmm5
-# CHECK-NEXT: [1,5]     .    D================eER.    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm5, %xmm6
-# CHECK-NEXT: [1,6]     .    D=================eER    .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm6, %xmm7
-# CHECK-NEXT: [1,7]     .    D==================eER   .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm7, %xmm8
-# CHECK-NEXT: [1,8]     .    .D==================eER  .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm8, %xmm9
-# CHECK-NEXT: [1,9]     .    .D===================eER .    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm9, %xmm10
-# CHECK-NEXT: [1,10]    .    .D====================eER.    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm10, %xmm11
-# CHECK-NEXT: [1,11]    .    .D=====================eER    .    .    .    .    .    .    .    .    .   .   movdqu	%xmm11, %xmm12
-# CHECK-NEXT: [1,12]    .    . D=====================eER   .    .    .    .    .    .    .    .    .   .   movdqu	%xmm12, %xmm13
-# CHECK-NEXT: [1,13]    .    . D======================eER  .    .    .    .    .    .    .    .    .   .   movdqu	%xmm13, %xmm14
-# CHECK-NEXT: [1,14]    .    . D=======================eER .    .    .    .    .    .    .    .    .   .   movdqu	%xmm14, %xmm15
-# CHECK-NEXT: [1,15]    .    . D========================eER.    .    .    .    .    .    .    .    .   .   movdqu	%xmm15, %xmm0
-# CHECK-NEXT: [2,0]     .    .  D========================eER    .    .    .    .    .    .    .    .   .   movdqu	%xmm0, %xmm1
-# CHECK-NEXT: [2,1]     .    .  D=========================eER   .    .    .    .    .    .    .    .   .   movdqu	%xmm1, %xmm2
-# CHECK-NEXT: [2,2]     .    .  D==========================eER  .    .    .    .    .    .    .    .   .   movdqu	%xmm2, %xmm3
-# CHECK-NEXT: [2,3]     .    .  D===========================eER .    .    .    .    .    .    .    .   .   movdqu	%xmm3, %xmm4
-# CHECK-NEXT: [2,4]     .    .   D===========================eER.    .    .    .    .    .    .    .   .   movdqu	%xmm4, %xmm5
-# CHECK-NEXT: [2,5]     .    .   D============================eER    .    .    .    .    .    .    .   .   movdqu	%xmm5, %xmm6
-# CHECK-NEXT: [2,6]     .    .   D=============================eER   .    .    .    .    .    .    .   .   movdqu	%xmm6, %xmm7
-# CHECK-NEXT: [2,7]     .    .   D==============================eER  .    .    .    .    .    .    .   .   movdqu	%xmm7, %xmm8
-# CHECK-NEXT: [2,8]     .    .    D==============================eER .    .    .    .    .    .    .   .   movdqu	%xmm8, %xmm9
-# CHECK-NEXT: [2,9]     .    .    D===============================eER.    .    .    .    .    .    .   .   movdqu	%xmm9, %xmm10
-# CHECK-NEXT: [2,10]    .    .    D================================eER    .    .    .    .    .    .   .   movdqu	%xmm10, %xmm11
-# CHECK-NEXT: [2,11]    .    .    D=================================eER   .    .    .    .    .    .   .   movdqu	%xmm11, %xmm12
-# CHECK-NEXT: [2,12]    .    .    .D=================================eER  .    .    .    .    .    .   .   movdqu	%xmm12, %xmm13
-# CHECK-NEXT: [2,13]    .    .    .D==================================eER .    .    .    .    .    .   .   movdqu	%xmm13, %xmm14
-# CHECK-NEXT: [2,14]    .    .    .D===================================eER.    .    .    .    .    .   .   movdqu	%xmm14, %xmm15
-# CHECK-NEXT: [2,15]    .    .    .D====================================eER    .    .    .    .    .   .   movdqu	%xmm15, %xmm0
-# CHECK-NEXT: [3,0]     .    .    . D====================================eER   .    .    .    .    .   .   movdqu	%xmm0, %xmm1
-# CHECK-NEXT: [3,1]     .    .    . D=====================================eER  .    .    .    .    .   .   movdqu	%xmm1, %xmm2
-# CHECK-NEXT: [3,2]     .    .    . D======================================eER .    .    .    .    .   .   movdqu	%xmm2, %xmm3
-# CHECK-NEXT: [3,3]     .    .    . D=======================================eER.    .    .    .    .   .   movdqu	%xmm3, %xmm4
-# CHECK-NEXT: [3,4]     .    .    .  D=======================================eER    .    .    .    .   .   movdqu	%xmm4, %xmm5
-# CHECK-NEXT: [3,5]     .    .    .  D========================================eER   .    .    .    .   .   movdqu	%xmm5, %xmm6
-# CHECK-NEXT: [3,6]     .    .    .  D=========================================eER  .    .    .    .   .   movdqu	%xmm6, %xmm7
-# CHECK-NEXT: [3,7]     .    .    .  D==========================================eER .    .    .    .   .   movdqu	%xmm7, %xmm8
-# CHECK-NEXT: [3,8]     .    .    .   D==========================================eER.    .    .    .   .   movdqu	%xmm8, %xmm9
-# CHECK-NEXT: [3,9]     .    .    .   D===========================================eER    .    .    .   .   movdqu	%xmm9, %xmm10
-# CHECK-NEXT: [3,10]    .    .    .   D============================================eER   .    .    .   .   movdqu	%xmm10, %xmm11
-# CHECK-NEXT: [3,11]    .    .    .   D=============================================eER  .    .    .   .   movdqu	%xmm11, %xmm12
-# CHECK-NEXT: [3,12]    .    .    .    D=============================================eER .    .    .   .   movdqu	%xmm12, %xmm13
-# CHECK-NEXT: [3,13]    .    .    .    D==============================================eER.    .    .   .   movdqu	%xmm13, %xmm14
-# CHECK-NEXT: [3,14]    .    .    .    D===============================================eER    .    .   .   movdqu	%xmm14, %xmm15
-# CHECK-NEXT: [3,15]    .    .    .    D================================================eER   .    .   .   movdqu	%xmm15, %xmm0
-# CHECK-NEXT: [4,0]     .    .    .    .D================================================eER  .    .   .   movdqu	%xmm0, %xmm1
-# CHECK-NEXT: [4,1]     .    .    .    .D=================================================eER .    .   .   movdqu	%xmm1, %xmm2
-# CHECK-NEXT: [4,2]     .    .    .    .D==================================================eER.    .   .   movdqu	%xmm2, %xmm3
-# CHECK-NEXT: [4,3]     .    .    .    .D===================================================eER    .   .   movdqu	%xmm3, %xmm4
-# CHECK-NEXT: [4,4]     .    .    .    . D===================================================eER   .   .   movdqu	%xmm4, %xmm5
-# CHECK-NEXT: [4,5]     .    .    .    . D====================================================eER  .   .   movdqu	%xmm5, %xmm6
-# CHECK-NEXT: [4,6]     .    .    .    . D=====================================================eER .   .   movdqu	%xmm6, %xmm7
-# CHECK-NEXT: [4,7]     .    .    .    . D======================================================eER.   .   movdqu	%xmm7, %xmm8
-# CHECK-NEXT: [4,8]     .    .    .    .  D======================================================eER   .   movdqu	%xmm8, %xmm9
-# CHECK-NEXT: [4,9]     .    .    .    .  D=======================================================eER  .   movdqu	%xmm9, %xmm10
-# CHECK-NEXT: [4,10]    .    .    .    .  D========================================================eER .   movdqu	%xmm10, %xmm11
-# CHECK-NEXT: [4,11]    .    .    .    .  D=========================================================eER.   movdqu	%xmm11, %xmm12
-# CHECK-NEXT: [4,12]    .    .    .    .   D=========================================================eER   movdqu	%xmm12, %xmm13
-# CHECK-NEXT: Truncated display due to cycle limit
+# CHECK:      [0,0]     DR   .    .    .    .    .    .    .    .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [0,1]     DR   .    .    .    .    .    .    .    .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [0,2]     DR   .    .    .    .    .    .    .    .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [0,3]     DR   .    .    .    .    .    .    .    .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [0,4]     .DR  .    .    .    .    .    .    .    .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [0,5]     .DR  .    .    .    .    .    .    .    .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [0,6]     .DR  .    .    .    .    .    .    .    .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [0,7]     .DR  .    .    .    .    .    .    .    .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [0,8]     . DR .    .    .    .    .    .    .    .   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [0,9]     . DR .    .    .    .    .    .    .    .   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [0,10]    . DR .    .    .    .    .    .    .    .   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [0,11]    . DR .    .    .    .    .    .    .    .   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [0,12]    .  DR.    .    .    .    .    .    .    .   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [0,13]    .  DR.    .    .    .    .    .    .    .   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [0,14]    .  DR.    .    .    .    .    .    .    .   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [0,15]    .  DR.    .    .    .    .    .    .    .   movdqu	%xmm15, %xmm0
+# CHECK-NEXT: [1,0]     .   DR    .    .    .    .    .    .    .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [1,1]     .   DR    .    .    .    .    .    .    .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [1,2]     .   DR    .    .    .    .    .    .    .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [1,3]     .   DR    .    .    .    .    .    .    .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [1,4]     .    DR   .    .    .    .    .    .    .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [1,5]     .    DR   .    .    .    .    .    .    .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [1,6]     .    DR   .    .    .    .    .    .    .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [1,7]     .    DR   .    .    .    .    .    .    .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [1,8]     .    .DR  .    .    .    .    .    .    .   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [1,9]     .    .DR  .    .    .    .    .    .    .   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [1,10]    .    .DR  .    .    .    .    .    .    .   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [1,11]    .    .DR  .    .    .    .    .    .    .   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [1,12]    .    . DR .    .    .    .    .    .    .   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [1,13]    .    . DR .    .    .    .    .    .    .   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [1,14]    .    . DR .    .    .    .    .    .    .   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [1,15]    .    . DR .    .    .    .    .    .    .   movdqu	%xmm15, %xmm0
+# CHECK-NEXT: [2,0]     .    .  DR.    .    .    .    .    .    .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [2,1]     .    .  DR.    .    .    .    .    .    .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [2,2]     .    .  DR.    .    .    .    .    .    .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [2,3]     .    .  DR.    .    .    .    .    .    .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [2,4]     .    .   DR    .    .    .    .    .    .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [2,5]     .    .   DR    .    .    .    .    .    .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [2,6]     .    .   DR    .    .    .    .    .    .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [2,7]     .    .   DR    .    .    .    .    .    .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [2,8]     .    .    DR   .    .    .    .    .    .   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [2,9]     .    .    DR   .    .    .    .    .    .   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [2,10]    .    .    DR   .    .    .    .    .    .   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [2,11]    .    .    DR   .    .    .    .    .    .   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [2,12]    .    .    .DR  .    .    .    .    .    .   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [2,13]    .    .    .DR  .    .    .    .    .    .   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [2,14]    .    .    .DR  .    .    .    .    .    .   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [2,15]    .    .    .DR  .    .    .    .    .    .   movdqu	%xmm15, %xmm0
+# CHECK-NEXT: [3,0]     .    .    . DR .    .    .    .    .    .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [3,1]     .    .    . DR .    .    .    .    .    .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [3,2]     .    .    . DR .    .    .    .    .    .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [3,3]     .    .    . DR .    .    .    .    .    .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [3,4]     .    .    .  DR.    .    .    .    .    .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [3,5]     .    .    .  DR.    .    .    .    .    .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [3,6]     .    .    .  DR.    .    .    .    .    .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [3,7]     .    .    .  DR.    .    .    .    .    .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [3,8]     .    .    .   DR    .    .    .    .    .   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [3,9]     .    .    .   DR    .    .    .    .    .   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [3,10]    .    .    .   DR    .    .    .    .    .   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [3,11]    .    .    .   DR    .    .    .    .    .   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [3,12]    .    .    .    DR   .    .    .    .    .   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [3,13]    .    .    .    DR   .    .    .    .    .   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [3,14]    .    .    .    DR   .    .    .    .    .   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [3,15]    .    .    .    DR   .    .    .    .    .   movdqu	%xmm15, %xmm0
+# CHECK-NEXT: [4,0]     .    .    .    .DR  .    .    .    .    .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [4,1]     .    .    .    .DR  .    .    .    .    .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [4,2]     .    .    .    .DR  .    .    .    .    .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [4,3]     .    .    .    .DR  .    .    .    .    .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [4,4]     .    .    .    . DR .    .    .    .    .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [4,5]     .    .    .    . DR .    .    .    .    .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [4,6]     .    .    .    . DR .    .    .    .    .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [4,7]     .    .    .    . DR .    .    .    .    .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [4,8]     .    .    .    .  DR.    .    .    .    .   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [4,9]     .    .    .    .  DR.    .    .    .    .   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [4,10]    .    .    .    .  DR.    .    .    .    .   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [4,11]    .    .    .    .  DR.    .    .    .    .   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [4,12]    .    .    .    .   DR    .    .    .    .   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [4,13]    .    .    .    .   DR    .    .    .    .   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [4,14]    .    .    .    .   DR    .    .    .    .   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [4,15]    .    .    .    .   DR    .    .    .    .   movdqu	%xmm15, %xmm0
+# CHECK-NEXT: [5,0]     .    .    .    .    DR   .    .    .    .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [5,1]     .    .    .    .    DR   .    .    .    .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [5,2]     .    .    .    .    DR   .    .    .    .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [5,3]     .    .    .    .    DR   .    .    .    .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [5,4]     .    .    .    .    .DR  .    .    .    .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [5,5]     .    .    .    .    .DR  .    .    .    .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [5,6]     .    .    .    .    .DR  .    .    .    .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [5,7]     .    .    .    .    .DR  .    .    .    .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [5,8]     .    .    .    .    . DR .    .    .    .   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [5,9]     .    .    .    .    . DR .    .    .    .   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [5,10]    .    .    .    .    . DR .    .    .    .   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [5,11]    .    .    .    .    . DR .    .    .    .   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [5,12]    .    .    .    .    .  DR.    .    .    .   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [5,13]    .    .    .    .    .  DR.    .    .    .   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [5,14]    .    .    .    .    .  DR.    .    .    .   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [5,15]    .    .    .    .    .  DR.    .    .    .   movdqu	%xmm15, %xmm0
+# CHECK-NEXT: [6,0]     .    .    .    .    .   DR    .    .    .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [6,1]     .    .    .    .    .   DR    .    .    .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [6,2]     .    .    .    .    .   DR    .    .    .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [6,3]     .    .    .    .    .   DR    .    .    .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [6,4]     .    .    .    .    .    DR   .    .    .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [6,5]     .    .    .    .    .    DR   .    .    .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [6,6]     .    .    .    .    .    DR   .    .    .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [6,7]     .    .    .    .    .    DR   .    .    .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [6,8]     .    .    .    .    .    .DR  .    .    .   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [6,9]     .    .    .    .    .    .DR  .    .    .   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [6,10]    .    .    .    .    .    .DR  .    .    .   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [6,11]    .    .    .    .    .    .DR  .    .    .   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [6,12]    .    .    .    .    .    . DR .    .    .   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [6,13]    .    .    .    .    .    . DR .    .    .   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [6,14]    .    .    .    .    .    . DR .    .    .   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [6,15]    .    .    .    .    .    . DR .    .    .   movdqu	%xmm15, %xmm0
+# CHECK-NEXT: [7,0]     .    .    .    .    .    .  DR.    .    .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [7,1]     .    .    .    .    .    .  DR.    .    .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [7,2]     .    .    .    .    .    .  DR.    .    .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [7,3]     .    .    .    .    .    .  DR.    .    .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [7,4]     .    .    .    .    .    .   DR    .    .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [7,5]     .    .    .    .    .    .   DR    .    .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [7,6]     .    .    .    .    .    .   DR    .    .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [7,7]     .    .    .    .    .    .   DR    .    .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [7,8]     .    .    .    .    .    .    DR   .    .   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [7,9]     .    .    .    .    .    .    DR   .    .   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [7,10]    .    .    .    .    .    .    DR   .    .   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [7,11]    .    .    .    .    .    .    DR   .    .   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [7,12]    .    .    .    .    .    .    .DR  .    .   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [7,13]    .    .    .    .    .    .    .DR  .    .   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [7,14]    .    .    .    .    .    .    .DR  .    .   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [7,15]    .    .    .    .    .    .    .DR  .    .   movdqu	%xmm15, %xmm0
+# CHECK-NEXT: [8,0]     .    .    .    .    .    .    . DR .    .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [8,1]     .    .    .    .    .    .    . DR .    .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [8,2]     .    .    .    .    .    .    . DR .    .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [8,3]     .    .    .    .    .    .    . DR .    .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [8,4]     .    .    .    .    .    .    .  DR.    .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [8,5]     .    .    .    .    .    .    .  DR.    .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [8,6]     .    .    .    .    .    .    .  DR.    .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [8,7]     .    .    .    .    .    .    .  DR.    .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [8,8]     .    .    .    .    .    .    .   DR    .   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [8,9]     .    .    .    .    .    .    .   DR    .   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [8,10]    .    .    .    .    .    .    .   DR    .   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [8,11]    .    .    .    .    .    .    .   DR    .   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [8,12]    .    .    .    .    .    .    .    DR   .   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [8,13]    .    .    .    .    .    .    .    DR   .   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [8,14]    .    .    .    .    .    .    .    DR   .   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [8,15]    .    .    .    .    .    .    .    DR   .   movdqu	%xmm15, %xmm0
+# CHECK-NEXT: [9,0]     .    .    .    .    .    .    .    .DR  .   movdqu	%xmm0, %xmm1
+# CHECK-NEXT: [9,1]     .    .    .    .    .    .    .    .DR  .   movdqu	%xmm1, %xmm2
+# CHECK-NEXT: [9,2]     .    .    .    .    .    .    .    .DR  .   movdqu	%xmm2, %xmm3
+# CHECK-NEXT: [9,3]     .    .    .    .    .    .    .    .DR  .   movdqu	%xmm3, %xmm4
+# CHECK-NEXT: [9,4]     .    .    .    .    .    .    .    . DR .   movdqu	%xmm4, %xmm5
+# CHECK-NEXT: [9,5]     .    .    .    .    .    .    .    . DR .   movdqu	%xmm5, %xmm6
+# CHECK-NEXT: [9,6]     .    .    .    .    .    .    .    . DR .   movdqu	%xmm6, %xmm7
+# CHECK-NEXT: [9,7]     .    .    .    .    .    .    .    . DR .   movdqu	%xmm7, %xmm8
+# CHECK-NEXT: [9,8]     .    .    .    .    .    .    .    .  DR.   movdqu	%xmm8, %xmm9
+# CHECK-NEXT: [9,9]     .    .    .    .    .    .    .    .  DR.   movdqu	%xmm9, %xmm10
+# CHECK-NEXT: [9,10]    .    .    .    .    .    .    .    .  DR.   movdqu	%xmm10, %xmm11
+# CHECK-NEXT: [9,11]    .    .    .    .    .    .    .    .  DR.   movdqu	%xmm11, %xmm12
+# CHECK-NEXT: [9,12]    .    .    .    .    .    .    .    .   DR   movdqu	%xmm12, %xmm13
+# CHECK-NEXT: [9,13]    .    .    .    .    .    .    .    .   DR   movdqu	%xmm13, %xmm14
+# CHECK-NEXT: [9,14]    .    .    .    .    .    .    .    .   DR   movdqu	%xmm14, %xmm15
+# CHECK-NEXT: [9,15]    .    .    .    .    .    .    .    .   DR   movdqu	%xmm15, %xmm0
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -1207,20 +1783,20 @@ movdqu %xmm15, %xmm0
 # CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
 
 # CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     10    42.5   0.1    0.0       movdqu	%xmm0, %xmm1
-# CHECK-NEXT: 1.     10    43.0   0.0    0.0       movdqu	%xmm1, %xmm2
-# CHECK-NEXT: 2.     10    43.5   0.0    0.0       movdqu	%xmm2, %xmm3
-# CHECK-NEXT: 3.     10    44.0   0.0    0.0       movdqu	%xmm3, %xmm4
-# CHECK-NEXT: 4.     10    44.0   0.0    0.0       movdqu	%xmm4, %xmm5
-# CHECK-NEXT: 5.     10    44.5   0.0    0.0       movdqu	%xmm5, %xmm6
-# CHECK-NEXT: 6.     10    45.0   0.0    0.0       movdqu	%xmm6, %xmm7
-# CHECK-NEXT: 7.     10    45.5   0.0    0.0       movdqu	%xmm7, %xmm8
-# CHECK-NEXT: 8.     10    45.5   0.0    0.0       movdqu	%xmm8, %xmm9
-# CHECK-NEXT: 9.     10    46.0   0.0    0.0       movdqu	%xmm9, %xmm10
-# CHECK-NEXT: 10.    10    46.5   0.0    0.0       movdqu	%xmm10, %xmm11
-# CHECK-NEXT: 11.    10    47.0   0.0    0.0       movdqu	%xmm11, %xmm12
-# CHECK-NEXT: 12.    10    47.0   0.0    0.0       movdqu	%xmm12, %xmm13
-# CHECK-NEXT: 13.    10    47.5   0.0    0.0       movdqu	%xmm13, %xmm14
-# CHECK-NEXT: 14.    10    48.0   0.0    0.0       movdqu	%xmm14, %xmm15
-# CHECK-NEXT: 15.    10    48.4   0.0    0.0       movdqu	%xmm15, %xmm0
-# CHECK-NEXT:        160   45.5   0.0    0.0       <total>
+# CHECK-NEXT: 0.     10    0.0    0.0    0.0       movdqu	%xmm0, %xmm1
+# CHECK-NEXT: 1.     10    0.0    0.0    0.0       movdqu	%xmm1, %xmm2
+# CHECK-NEXT: 2.     10    0.0    0.0    0.0       movdqu	%xmm2, %xmm3
+# CHECK-NEXT: 3.     10    0.0    0.0    0.0       movdqu	%xmm3, %xmm4
+# CHECK-NEXT: 4.     10    0.0    0.0    0.0       movdqu	%xmm4, %xmm5
+# CHECK-NEXT: 5.     10    0.0    0.0    0.0       movdqu	%xmm5, %xmm6
+# CHECK-NEXT: 6.     10    0.0    0.0    0.0       movdqu	%xmm6, %xmm7
+# CHECK-NEXT: 7.     10    0.0    0.0    0.0       movdqu	%xmm7, %xmm8
+# CHECK-NEXT: 8.     10    0.0    0.0    0.0       movdqu	%xmm8, %xmm9
+# CHECK-NEXT: 9.     10    0.0    0.0    0.0       movdqu	%xmm9, %xmm10
+# CHECK-NEXT: 10.    10    0.0    0.0    0.0       movdqu	%xmm10, %xmm11
+# CHECK-NEXT: 11.    10    0.0    0.0    0.0       movdqu	%xmm11, %xmm12
+# CHECK-NEXT: 12.    10    0.0    0.0    0.0       movdqu	%xmm12, %xmm13
+# CHECK-NEXT: 13.    10    0.0    0.0    0.0       movdqu	%xmm13, %xmm14
+# CHECK-NEXT: 14.    10    0.0    0.0    0.0       movdqu	%xmm14, %xmm15
+# CHECK-NEXT: 15.    10    0.0    0.0    0.0       movdqu	%xmm15, %xmm0
+# CHECK-NEXT:        160   0.0    0.0    0.0       <total>
