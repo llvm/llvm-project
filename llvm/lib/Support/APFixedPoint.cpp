@@ -50,15 +50,13 @@ APFixedPoint APFixedPoint::convert(const FixedPointSemantics &DstSema,
     NewVal = NewVal.extend(NewVal.getBitWidth() + RelativeUpscale);
   NewVal = NewVal.relativeShl(RelativeUpscale);
 
+  unsigned DstValueBits = DstSema.getWidth() - DstSema.hasSignOrPaddingBit();
   auto Mask = APInt::getBitsSetFrom(
-      NewVal.getBitWidth(),
-      std::min(DstSema.getIntegralBits() - DstSema.getLsbWeight(),
-               NewVal.getBitWidth()));
+      NewVal.getBitWidth(), std::min(DstValueBits, NewVal.getBitWidth()));
   APInt Masked(NewVal & Mask);
 
-  // Change in the bits above the sign
-  if (!(Masked == Mask || Masked == 0)) {
-    // Found overflow in the bits above the sign
+  // The masked bits must be all ones for a negative value and zero otherwise.
+  if (NewVal.isNegative() ? Masked != Mask : !Masked.isZero()) {
     if (DstSema.isSaturated())
       NewVal = NewVal.isNegative() ? Mask : ~Mask;
     else if (Overflow)
