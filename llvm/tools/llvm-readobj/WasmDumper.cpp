@@ -50,6 +50,12 @@ constexpr EnumStringDef<unsigned> WasmSymbolFlagDefs[] = {
 };
 constexpr auto WasmSymbolFlags = BUILD_ENUM_STRINGS(WasmSymbolFlagDefs);
 
+constexpr EnumStringDef<unsigned> WasmCustomSectionFlagDefs[] = {
+    {{"EXCLUDE"}, wasm::WASM_SECTION_FLAG_EXCLUDE},
+};
+constexpr auto WasmCustomSectionFlags =
+    BUILD_ENUM_STRINGS(WasmCustomSectionFlagDefs);
+
 class WasmDumper : public ObjDumper {
 public:
   WasmDumper(const WasmObjectFile *Obj, ScopedPrinter &Writer)
@@ -158,6 +164,9 @@ void WasmDumper::printSectionHeaders() {
     switch (WasmSec.Type) {
     case wasm::WASM_SEC_CUSTOM:
       W.printString("Name", WasmSec.Name);
+      if (WasmSec.Flags)
+        W.printFlags("Flags", WasmSec.Flags,
+                     EnumStrings(WasmCustomSectionFlags));
       if (WasmSec.Name == "linking") {
         const wasm::WasmLinkingData &LinkingData = Obj->linkingData();
         if (!LinkingData.InitFunctions.empty()) {

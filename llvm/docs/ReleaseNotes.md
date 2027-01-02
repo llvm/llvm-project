@@ -513,6 +513,11 @@ Makes programs 10x faster by doing Special New Thing.
   flag (see https://github.com/WebAssembly/tool-conventions/pull/267)
 * Added `@llvm.wasm.memory.copy` and `@llvm.wasm.memory.fill` intrinsics for
   the WebAssembly `memory.copy` and `memory.fill` instructions.
+* Globals with an explicit section and `!exclude` metadata are now emitted as
+  custom sections with the `WASM_SECTION_FLAG_EXCLUDE` flag, which tells the
+  linker not to include them in its output. The assembler accepts the flag as
+  `e` in `.section` directives
+  (see https://github.com/WebAssembly/tool-conventions/pull/274)
 
 ### Changes to the Windows Target
 
