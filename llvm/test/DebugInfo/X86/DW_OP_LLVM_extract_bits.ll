@@ -48,12 +48,24 @@ entry:
 ; CHECK: DW_TAG_variable
 ; CHECK: DW_AT_location (DW_OP_breg0 {{R[^+]+}}+0, DW_OP_constu 0x3f, DW_OP_shra, DW_OP_stack_value)
 ; CHECK: DW_AT_name ("y")
+; CHECK: DW_TAG_variable
+; CHECK: DW_AT_location (DW_OP_breg0 {{R[^+]+}}+0, DW_OP_constu 0xffffffff, DW_OP_and, DW_OP_stack_value)
+; CHECK: DW_AT_name ("low32")
+; CHECK: DW_TAG_variable
+; CHECK: DW_AT_location (DW_OP_breg0 {{R[^+]+}}+0, DW_OP_constu 0xffffffffffff, DW_OP_and, DW_OP_stack_value)
+; CHECK: DW_AT_name ("low48")
+; CHECK: DW_TAG_variable
+; CHECK: DW_AT_location (DW_OP_breg0 {{R[^+]+}}+0, DW_OP_stack_value)
+; CHECK: DW_AT_name ("low64")
 
 define i64 @test3(ptr %p) !dbg !24 {
 entry:
   %0 = load i64, ptr %p, align 8
   tail call void @llvm.dbg.value(metadata i64 %0, metadata !25, metadata !DIExpression(DW_OP_LLVM_extract_bits_zext, 63, 1)), !dbg !26
   tail call void @llvm.dbg.value(metadata i64 %0, metadata !27, metadata !DIExpression(DW_OP_LLVM_extract_bits_sext, 63, 1)), !dbg !26
+  tail call void @llvm.dbg.value(metadata i64 %0, metadata !41, metadata !DIExpression(DW_OP_LLVM_extract_bits_zext, 0, 32)), !dbg !26
+  tail call void @llvm.dbg.value(metadata i64 %0, metadata !42, metadata !DIExpression(DW_OP_LLVM_extract_bits_zext, 0, 48)), !dbg !26
+  tail call void @llvm.dbg.value(metadata i64 %0, metadata !43, metadata !DIExpression(DW_OP_LLVM_extract_bits_zext, 0, 64)), !dbg !26
   ret i64 %0, !dbg !26
 }
 
@@ -148,3 +160,6 @@ declare void @llvm.dbg.value(metadata, metadata, metadata)
 !38 = !DIBasicType(name: "uint1024_t", size: 1024, encoding: DW_ATE_unsigned)
 !39 = !DILocalVariable(name: "y", scope: !35, file: !3, type: !40)
 !40 = !DIBasicType(name: "uint2040_t", size: 2040, encoding: DW_ATE_unsigned)
+!41 = !DILocalVariable(name: "low32", scope: !24, file: !3, type: !9)
+!42 = !DILocalVariable(name: "low48", scope: !24, file: !3, type: !34)
+!43 = !DILocalVariable(name: "low64", scope: !24, file: !3, type: !34)

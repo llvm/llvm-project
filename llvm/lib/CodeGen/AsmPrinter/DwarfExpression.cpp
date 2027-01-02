@@ -20,6 +20,7 @@
 #include "llvm/IR/DataLayout.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/MathExtras.h"
 #include <algorithm>
 
 using namespace llvm;
@@ -637,12 +638,11 @@ bool DwarfExpression::addExpression(
       // there's no bit offset, then a bit of optimization is
       // possible.
       if (!IsSigned && BitOffset == 0) {
-        if (8 * DerefSize == SizeInBits) {
-          // The correct value is already on the stack.
-        } else {
-          // No need to shift, we can just mask off the desired bits.
+        // A full-width value or an exact-size dereference already has
+        // no high bits to clear.
+        if (SizeInBits < PtrSizeInBytes * 8 && SizeInBits != DerefSize * 8) {
           emitOp(dwarf::DW_OP_constu);
-          emitUnsigned((1u << SizeInBits) - 1);
+          emitUnsigned(maskTrailingOnes<uint64_t>(SizeInBits));
           emitOp(dwarf::DW_OP_and);
         }
       } else {
