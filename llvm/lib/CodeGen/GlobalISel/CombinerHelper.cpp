@@ -2787,6 +2787,14 @@ bool CombinerHelper::matchEqualDefs(const MachineOperand &MOP1,
   if (I1 == I2)
     return MOP1.getReg() == MOP2.getReg();
 
+  // Identical instructions can still produce different values if they have side
+  // effects or depend on the threads that execute them (convergent), or if only
+  // one of them can be poison (flags).
+  if (I1->hasUnmodeledSideEffects() ||
+      (I1->isConvergent() && I1->getParent() != I2->getParent()) ||
+      I1->getFlags() != I2->getFlags())
+    return false;
+
   // If we have an instruction which loads or stores, we can't guarantee that
   // it is identical.
   //
@@ -2808,7 +2816,8 @@ bool CombinerHelper::matchEqualDefs(const MachineOperand &MOP1,
     return false;
 
   // If both instructions are loads or stores, they are equal only if both
-  // are dereferenceable invariant loads with the same number of bits.
+  // are dereferenceable invariant loads with the same number of bits and the
+  // same range.
   if (I1->mayLoadOrStore() && I2->mayLoadOrStore()) {
     GLoadStore *LS1 = dyn_cast<GLoadStore>(I1);
     GLoadStore *LS2 = dyn_cast<GLoadStore>(I2);
@@ -2816,7 +2825,8 @@ bool CombinerHelper::matchEqualDefs(const MachineOperand &MOP1,
       return false;
 
     if (!I2->isDereferenceableInvariantLoad() ||
-        (LS1->getMemSizeInBits() != LS2->getMemSizeInBits()))
+        LS1->getMemSizeInBits() != LS2->getMemSizeInBits() ||
+        LS1->getMMO().getRanges() != LS2->getMMO().getRanges())
       return false;
   }
 
