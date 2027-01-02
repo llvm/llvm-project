@@ -523,3 +523,14 @@ add_perf_binary(
     .perf_test
     libc.src.math.sqrtf128
 )
+
+add_perf_binary(
+  tgammaf_perf
+  SRCS
+    tgammaf_perf.cpp
+  DEPENDS
+    .perf_test
+    libc.src.math.tgammaf
+  COMPILE_OPTIONS
+    -fno-builtin
+)

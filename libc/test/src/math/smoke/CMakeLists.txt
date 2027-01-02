@@ -205,6 +205,19 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  tgammaf_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    tgammaf_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.math.tgammaf
+)
+
+add_fp_unittest(
   fabs_test
   SUITE
     libc-math-smoke-tests

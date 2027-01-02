@@ -511,6 +511,7 @@
 #include "math/tanhf16.h"
 #include "math/tanpif.h"
 #include "math/tanpif16.h"
+#include "math/tgammaf.h"
 #include "math/totalorder.h"
 #include "math/totalorderbf16.h"
 #include "math/totalorderf.h"

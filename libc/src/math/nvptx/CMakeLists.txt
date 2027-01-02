@@ -193,16 +193,6 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
-  tgammaf
-  SRCS
-    tgammaf.cpp
-  HDRS
-    ../tgammaf.h
-  COMPILE_OPTIONS
-    ${bitcode_link_flags}
-)
-
-add_entrypoint_object(
   lgamma
   SRCS
     lgamma.cpp

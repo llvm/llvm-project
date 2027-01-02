@@ -497,6 +497,18 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  tgammaf
+  SRCS
+    tgammaf.cpp
+  HDRS
+    ../tgammaf.h
+  DEPENDS
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.math.tgammaf
+)
+
+add_entrypoint_object(
   fabs
   SRCS
     fabs.cpp

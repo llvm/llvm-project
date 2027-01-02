@@ -996,6 +996,7 @@ alias(
         "tanhf16",
         "tanpif",
         "tanpif16",
+        "tgammaf",
         "totalorder",
         "totalorderbf16",
         "totalorderf",

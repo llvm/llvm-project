@@ -1522,4 +1522,9 @@ math_mpfr_test(name = "log10p1f16")
 
 math_mpfr_test(name = "lgammaf")
 
+math_mpfr_test(
+    name = "tgammaf",
+    deps = ["//libc/src/__support/FPUtil:is_integer"],
+)
+
 math_mpfr_test(name = "lgammaf16")

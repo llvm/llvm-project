@@ -3476,6 +3476,11 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "tgammaf",
+    additional_deps = ["//libc/src/__support/math:tgammaf"],
+)
+
+libc_math_function(
     name = "totalorder",
     additional_deps = [
         "//libc/src/__support/math:totalorder",

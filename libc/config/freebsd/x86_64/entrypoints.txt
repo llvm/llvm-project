@@ -416,6 +416,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
     libc.src.math.sincos
     libc.src.math.sinpif
     libc.src.math.tanpif
+    libc.src.math.tgammaf
     libc.src.math.totalorder
     libc.src.math.totalorderf
     libc.src.math.totalorderf128
