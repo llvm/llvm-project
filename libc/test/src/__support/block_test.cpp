@@ -534,3 +534,73 @@ TEST(LlvmLibcBlockTest, CanRemergeBlockAllocations) {
   EXPECT_EQ(prev.addr(), orig_block.addr());
   EXPECT_EQ(prev.outer_size(), orig_size);
 }
+
+TEST(LlvmLibcBlockTest, IsValidIn) {
+  constexpr size_t kN = 1024;
+  constexpr size_t kBlockSize = 512;
+
+  alignas(BlockRef::MIN_ALIGN) array<byte, kN> bytes;
+  span<byte> region(bytes);
+  auto result = BlockRef::init(region);
+  ASSERT_TRUE(result.has_value());
+  BlockRef block1 = *result;
+  EXPECT_TRUE(block1.is_valid_in(region));
+
+  auto split = block1.split(kBlockSize);
+  ASSERT_TRUE(split.has_value());
+  BlockRef block2 = *split;
+  EXPECT_TRUE(block1.is_valid_in(region));
+  EXPECT_TRUE(block2.is_valid_in(region));
+
+  // Whether the block is in use doesn't matter.
+  block1.mark_used();
+  EXPECT_TRUE(block1.is_valid_in(region));
+
+  // The last block can't be allocated.
+  BlockRef last = block2.next();
+  EXPECT_FALSE(last.is_valid_in(region));
+
+  // The header has to be inside of the region.
+  size_t offset2 = block2.addr() - reinterpret_cast<uintptr_t>(region.data());
+  EXPECT_FALSE(block2.is_valid_in(region.first(offset2)));
+  EXPECT_FALSE(
+      block2.is_valid_in(region.first(offset2 + BlockRef::HEADER_SIZE - 1)));
+  EXPECT_FALSE(block1.is_valid_in(region.subspan(offset2)));
+  EXPECT_TRUE(block2.is_valid_in(region.subspan(offset2)));
+  EXPECT_FALSE(BlockRef().is_valid_in(region));
+
+  // The next header has to be inside of the region as well.
+  size_t last_end = last.addr() + BlockRef::HEADER_SIZE -
+                    reinterpret_cast<uintptr_t>(region.data());
+  EXPECT_TRUE(block2.is_valid_in(region.first(last_end)));
+  EXPECT_FALSE(block2.is_valid_in(region.first(last_end - 1)));
+
+  // The usable space has to be aligned.
+  EXPECT_FALSE(BlockRef(block1.usable_space() - BlockRef::HEADER_SIZE + 1)
+                   .is_valid_in(region));
+}
+
+TEST(LlvmLibcBlockTest, IsValidInChecksSize) {
+  constexpr size_t kN = 1024;
+
+  alignas(BlockRef::MIN_ALIGN) array<byte, kN> bytes;
+  span<byte> region(bytes);
+  auto result = BlockRef::init(region);
+  ASSERT_TRUE(result.has_value());
+  BlockRef block = *result;
+  size_t size = block.outer_size();
+
+  // The size is stored directly before the usable space.
+  auto with_size = [&](size_t new_size) {
+    LIBC_NAMESPACE::memcpy(block.usable_space() - sizeof(size_t), &new_size,
+                           sizeof(size_t));
+    return block;
+  };
+
+  EXPECT_TRUE(with_size(size).is_valid_in(region));
+  EXPECT_TRUE(with_size(size - BlockRef::MIN_ALIGN).is_valid_in(region));
+  EXPECT_FALSE(with_size(size + BlockRef::MIN_ALIGN).is_valid_in(region));
+  EXPECT_FALSE(with_size(size - BlockRef::MIN_ALIGN / 2).is_valid_in(region));
+  EXPECT_FALSE(with_size(0).is_valid_in(region));
+  EXPECT_FALSE(with_size(size_t(0) - BlockRef::MIN_ALIGN).is_valid_in(region));
+}
