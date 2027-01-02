@@ -1957,10 +1957,11 @@ bool SIGfx12CacheControl::insertAcquire(MachineBasicBlock::iterator &MI,
         ST.hasNoMTypeNC() ? AMDGPU::CPol::SCOPE_SE : AMDGPU::CPol::SCOPE_SYS;
     break;
   case SIAtomicScope::AGENT:
-    // If MTYPE NC is not used, HW ensures coherence in L2, so we only need to
-    // invalidate up to SE scope.
-    ScopeImm =
-        ST.hasNoMTypeNC() ? AMDGPU::CPol::SCOPE_SE : AMDGPU::CPol::SCOPE_DEV;
+    // If the hardware keeps device-local memory coherent across L2 caches,
+    // agent-scope acquires only need to invalidate up to SE scope.
+    ScopeImm = (ST.hasNoMTypeNC() || ST.hasCoherentL2WithinDevice())
+                   ? AMDGPU::CPol::SCOPE_SE
+                   : AMDGPU::CPol::SCOPE_DEV;
     break;
   case SIAtomicScope::CLUSTER:
     ScopeImm = AMDGPU::CPol::SCOPE_SE;

@@ -1808,6 +1808,11 @@ defm NoMTypeNC : AMDGPUSubtargetFeature<"no-mtype-nc",
   /*GenPredicate=*/0
 >;
 
+defm CoherentL2WithinDevice : AMDGPUSubtargetFeature<"coherent-l2-within-device",
+  "L2 caches are coherent for device-local memory",
+  /*GenPredicate=*/0, /*GenAssemblerPredicate=*/0, [], InlineIgnore
+>;
+
 //===----------------------------------------------------------------------===//
 
 class GCNSubtargetFeatureGeneration <string Value,
@@ -2876,7 +2881,8 @@ def FeatureISAVersion12_5_Generic : FeatureSet<
 
 def FeatureISAVersion12_60 : FeatureSet<
   !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
-    [FeatureGFX1260Insts,
+    [FeatureCoherentL2WithinDevice,
+     FeatureGFX1260Insts,
      FeatureVMEMPrefetch512B,
      FeatureHalfPrecisionExpInsts])>;
 
