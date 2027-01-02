@@ -16,18 +16,17 @@ typedef union {
   uint64_t x;
 } doublebits;
 
-#define LOWORDER(xy, xHi, xLo, yHi, yLo)                                       \
-  (((((xHi) * (yHi) - (xy)) + (xHi) * (yLo)) + (xLo) * (yHi)) + (xLo) * (yLo))
+// Returns x * y - z, rounded once. __builtin_fma can become a call to fma, as
+// on AIX, where it may set errno.
+static __inline ALWAYS_INLINE double fmsub(double x, double y, double z) {
+  double result;
+  __asm__("fmsub %0, %1, %2, %3" : "=d"(result) : "d"(x), "d"(y), "d"(z));
+  return result;
+}
 
 static __inline ALWAYS_INLINE double local_fabs(double x) {
   doublebits result = {.d = x};
   result.x &= UINT64_C(0x7fffffffffffffff);
-  return result.d;
-}
-
-static __inline ALWAYS_INLINE double high26bits(double x) {
-  doublebits result = {.d = x};
-  result.x &= UINT64_C(0xfffffffff8000000);
   return result.d;
 }
 
