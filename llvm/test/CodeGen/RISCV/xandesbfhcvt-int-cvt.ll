@@ -13,21 +13,57 @@
 ; RUN:   -verify-machineinstrs < %s | FileCheck --check-prefixes=CHECK,RV64 %s
 
 define bfloat @fcvt_bf16_w(i32 %a) nounwind {
-; CHECK-LABEL: fcvt_bf16_w:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    fcvt.s.w fa5, a0
-; CHECK-NEXT:    nds.fcvt.bf16.s fa0, fa5
-; CHECK-NEXT:    ret
+; RV32-LABEL: fcvt_bf16_w:
+; RV32:       # %bb.0:
+; RV32-NEXT:    fcvt.s.w fa5, a0, rtz
+; RV32-NEXT:    fcvt.w.s a1, fa5, rtz
+; RV32-NEXT:    fmv.x.w a2, fa5
+; RV32-NEXT:    xor a0, a1, a0
+; RV32-NEXT:    snez a0, a0
+; RV32-NEXT:    or a0, a2, a0
+; RV32-NEXT:    fmv.w.x fa5, a0
+; RV32-NEXT:    nds.fcvt.bf16.s fa0, fa5
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: fcvt_bf16_w:
+; RV64:       # %bb.0:
+; RV64-NEXT:    fcvt.s.w fa5, a0, rtz
+; RV64-NEXT:    fcvt.w.s a1, fa5, rtz
+; RV64-NEXT:    fmv.x.w a2, fa5
+; RV64-NEXT:    subw a1, a1, a0
+; RV64-NEXT:    snez a0, a1
+; RV64-NEXT:    or a0, a2, a0
+; RV64-NEXT:    fmv.w.x fa5, a0
+; RV64-NEXT:    nds.fcvt.bf16.s fa0, fa5
+; RV64-NEXT:    ret
   %1 = sitofp i32 %a to bfloat
   ret bfloat %1
 }
 
 define bfloat @fcvt_bf16_wu(i32 %a) nounwind {
-; CHECK-LABEL: fcvt_bf16_wu:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    fcvt.s.wu fa5, a0
-; CHECK-NEXT:    nds.fcvt.bf16.s fa0, fa5
-; CHECK-NEXT:    ret
+; RV32-LABEL: fcvt_bf16_wu:
+; RV32:       # %bb.0:
+; RV32-NEXT:    fcvt.s.wu fa5, a0, rtz
+; RV32-NEXT:    fcvt.wu.s a1, fa5, rtz
+; RV32-NEXT:    fmv.x.w a2, fa5
+; RV32-NEXT:    xor a0, a1, a0
+; RV32-NEXT:    snez a0, a0
+; RV32-NEXT:    or a0, a2, a0
+; RV32-NEXT:    fmv.w.x fa5, a0
+; RV32-NEXT:    nds.fcvt.bf16.s fa0, fa5
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: fcvt_bf16_wu:
+; RV64:       # %bb.0:
+; RV64-NEXT:    fcvt.s.wu fa5, a0, rtz
+; RV64-NEXT:    fcvt.wu.s a1, fa5, rtz
+; RV64-NEXT:    fmv.x.w a2, fa5
+; RV64-NEXT:    subw a1, a1, a0
+; RV64-NEXT:    snez a0, a1
+; RV64-NEXT:    or a0, a2, a0
+; RV64-NEXT:    fmv.w.x fa5, a0
+; RV64-NEXT:    nds.fcvt.bf16.s fa0, fa5
+; RV64-NEXT:    ret
   %1 = uitofp i32 %a to bfloat
   ret bfloat %1
 }
@@ -45,7 +81,13 @@ define bfloat @fcvt_bf16_l(i64 %a) nounwind {
 ;
 ; RV64-LABEL: fcvt_bf16_l:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    fcvt.s.l fa5, a0
+; RV64-NEXT:    fcvt.s.l fa5, a0, rtz
+; RV64-NEXT:    fcvt.l.s a1, fa5, rtz
+; RV64-NEXT:    fmv.x.w a2, fa5
+; RV64-NEXT:    xor a0, a1, a0
+; RV64-NEXT:    snez a0, a0
+; RV64-NEXT:    or a0, a2, a0
+; RV64-NEXT:    fmv.w.x fa5, a0
 ; RV64-NEXT:    nds.fcvt.bf16.s fa0, fa5
 ; RV64-NEXT:    ret
   %1 = sitofp i64 %a to bfloat
@@ -65,7 +107,13 @@ define bfloat @fcvt_bf16_lu(i64 %a) nounwind {
 ;
 ; RV64-LABEL: fcvt_bf16_lu:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    fcvt.s.lu fa5, a0
+; RV64-NEXT:    fcvt.s.lu fa5, a0, rtz
+; RV64-NEXT:    fcvt.lu.s a1, fa5, rtz
+; RV64-NEXT:    fmv.x.w a2, fa5
+; RV64-NEXT:    xor a0, a1, a0
+; RV64-NEXT:    snez a0, a0
+; RV64-NEXT:    or a0, a2, a0
+; RV64-NEXT:    fmv.w.x fa5, a0
 ; RV64-NEXT:    nds.fcvt.bf16.s fa0, fa5
 ; RV64-NEXT:    ret
   %1 = uitofp i64 %a to bfloat
