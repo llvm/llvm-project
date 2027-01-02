@@ -364,9 +364,7 @@ def update_checks_list(clang_tidy_path: str) -> None:
         if subdir == "clang-analyzer":
             continue
         for file in os.listdir(os.path.join(docs_dir, subdir)):
-            # TODO: Stop discovering reST files once all clang-tidy check
-            # documentation has been migrated to MyST.
-            if os.path.splitext(file)[1] in (".md", ".rst"):
+            if os.path.splitext(file)[1] == ".md":
                 doc_files.append((subdir, file))
     doc_files.sort()
 
@@ -507,16 +505,8 @@ def update_checks_list(clang_tidy_path: str) -> None:
 
         for paragraph in paragraphs:
             if self_alias.search(paragraph) or named_alias.search(paragraph):
-                # Matches :doc:`label <target>` and {doc}`label <target>` roles.
-                # TODO: Remove the reST role handling once all clang-tidy check
-                # documentation has been migrated to MyST.
-                if match := re.search(
-                    r"(?:\{doc\}|:doc:)`[^`<]+?<([^>]+)>`", paragraph
-                ):
-                    return match.group(1)
-                # TODO: Remove the reST link handling once all clang-tidy check
-                # documentation has been migrated to MyST.
-                if match := re.search(r"`[^`<]+?<(.+?)\.html(?:#[^>]+)?>`_", paragraph):
+                # Matches a {doc}`label <target>` role.
+                if match := re.search(r"\{doc\}`[^`<]+?<([^>]+)>`", paragraph):
                     return match.group(1)
                 # Matches a Markdown link of the form [label](target).
                 if match := re.search(r"\[[^]]+\]\(([^)]+)\)", paragraph):
@@ -532,10 +522,8 @@ def update_checks_list(clang_tidy_path: str) -> None:
         with open(os.path.join(docs_dir, *doc_file), "r", encoding="utf8") as doc:
             content = doc.read()
 
-            # Matches `:orphan:` and `orphan: true`
-            # TODO: Remove the reST orphan handling once all clang-tidy check
-            # documentation has been migrated to MyST.
-            if re.search(r"^\s*(?::orphan:|orphan:\s*true)\s*$", content, re.MULTILINE):
+            # Matches `orphan: true`
+            if re.search(r"^\s*orphan:\s*true\s*$", content, re.MULTILINE):
                 # Orphan page, don't list it.
                 return "", None
 
