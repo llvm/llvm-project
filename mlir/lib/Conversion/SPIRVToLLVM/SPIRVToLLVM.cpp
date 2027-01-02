@@ -13,6 +13,7 @@
 #include "mlir/Conversion/SPIRVToLLVM/SPIRVToLLVM.h"
 #include "mlir/Conversion/LLVMCommon/TypeConverter.h"
 #include "mlir/Conversion/SPIRVCommon/AttrToLLVMConverter.h"
+#include "mlir/Dialect/DLTI/DLTI.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVEnums.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
@@ -20,10 +21,13 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "mlir/Target/LLVMIR/Import.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/TargetParser/Triple.h"
 
 #define DEBUG_TYPE "spirv-to-llvm-pattern"
 
@@ -2953,6 +2957,38 @@ public:
 // ModuleOp conversion
 //===----------------------------------------------------------------------===//
 
+/// The default layouts align i64 to 4 bytes and have 64-bit pointers.
+static void addTargetAttributes(spirv::AddressingModel addressingModel,
+                                OperationState &state) {
+  StringRef triple;
+  switch (addressingModel) {
+  case spirv::AddressingModel::Physical32:
+    triple = "spirv32-unknown-unknown";
+    break;
+  case spirv::AddressingModel::Physical64:
+    triple = "spirv64-unknown-unknown";
+    break;
+  default:
+    return;
+  }
+
+  MLIRContext *context = state.getContext();
+  std::string layout = llvm::Triple(triple).computeDataLayout();
+  state.addAttribute(LLVM::LLVMDialect::getTargetTripleAttrName(),
+                     StringAttr::get(context, triple));
+  state.addAttribute(LLVM::LLVMDialect::getDataLayoutAttrName(),
+                     StringAttr::get(context, layout));
+
+  // Non-type entries would have to match the enclosing module.
+  DataLayoutSpecInterface spec =
+      importDataLayout(llvm::DataLayout(layout), context);
+  auto typeEntries = llvm::to_vector(llvm::make_filter_range(
+      spec.getEntries(),
+      [](DataLayoutEntryInterface entry) { return entry.isTypeEntry(); }));
+  state.addAttribute(DLTIDialect::kDataLayoutAttrName,
+                     DataLayoutSpecAttr::get(context, typeEntries));
+}
+
 class ModuleConversionPattern : public SPIRVToLLVMConversion<spirv::ModuleOp> {
 public:
   using SPIRVToLLVMConversion<spirv::ModuleOp>::SPIRVToLLVMConversion;
@@ -2968,6 +3004,7 @@ public:
     if (std::optional<StringRef> name = spvModuleOp.getName())
       state.addAttribute(SymbolTable::getSymbolAttrName(),
                          rewriter.getStringAttr(*name));
+    addTargetAttributes(spvModuleOp.getAddressingModel(), state);
     state.addRegion();
     auto newModuleOp = cast<ModuleOp>(rewriter.create(state));
     rewriter.inlineRegionBefore(spvModuleOp.getRegion(),
