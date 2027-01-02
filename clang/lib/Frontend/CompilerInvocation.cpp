@@ -41,6 +41,7 @@
 #include "clang/Serialization/ASTBitCodes.h"
 #include "clang/Serialization/ModuleFileExtension.h"
 #include "clang/StaticAnalyzer/Core/AnalyzerOptions.h"
+#include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/CachedHashString.h"
@@ -2363,12 +2364,12 @@ bool CompilerInvocation::ParseCodeGenArgs(CodeGenOptions &Opts, ArgList &Args,
   if (StringRef V =
           Args.getLastArgValue(OPT_fallow_runtime_check_skip_hot_cutoff_EQ);
       !V.empty()) {
-    double A;
-    if (V.getAsDouble(A) || A < 0.0 || A > 1.0) {
+    std::optional<double> A = llvm::getAsDouble(V);
+    if (!A || *A < 0.0 || *A > 1.0) {
       Diags.Report(diag::err_drv_invalid_value)
           << "-fallow-runtime-check-skip-hot-cutoff=" << V;
     } else {
-      Opts.AllowRuntimeCheckSkipHotCutoff = A;
+      Opts.AllowRuntimeCheckSkipHotCutoff = *A;
     }
   }
 

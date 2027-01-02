@@ -112,7 +112,6 @@ public:
   typename std::enable_if<!std::numeric_limits<T>::is_signed, bool>::type
   consumeInteger(unsigned Radix, T &Result);
   bool getAsInteger(unsigned Radix, APInt &Result) const;
-  bool getAsDouble(double &Result, bool AllowInexact = true) const;
   std::string lower() const;
   std::string upper() const;
   StringRef substr(size_t Start, size_t N = npos) const;

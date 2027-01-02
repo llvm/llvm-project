@@ -1875,6 +1875,15 @@ LLVM_ABI std::optional<APFloat>
 exp(const APFloat &X, RoundingMode RM = APFloat::rmNearestTiesToEven,
     APFloat::opStatus *Status = nullptr);
 
+/// Parse \p Str as an IEEE double-precision floating point value. The string
+/// must be a well-formed double.
+///
+/// If \p AllowInexact is false, returns std::nullopt if the string cannot be
+/// represented exactly. Otherwise, only fails on overflow, underflow, or an
+/// invalid floating point representation.
+LLVM_ABI std::optional<double> getAsDouble(StringRef Str,
+                                           bool AllowInexact = true);
+
 inline raw_ostream &operator<<(raw_ostream &OS, const APFloat &V) {
   V.print(OS);
   return OS;
