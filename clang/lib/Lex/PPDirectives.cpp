@@ -583,6 +583,7 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
   // Enter raw mode to disable identifier lookup (and thus macro expansion),
   // disabling warnings, etc.
   CurLexer->LexingRawMode = true;
+  CurLexer->CheckUnicodeWS = true;
   Token Tok;
   SourceLocation endLoc;
 
@@ -673,6 +674,8 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
             // to save RawLexingMode
             llvm::SaveAndRestore RestoreLexingRawMode(CurLexer->LexingRawMode,
                                                       false);
+            llvm::SaveAndRestore RestoreUnicodeWS(CurLexer->CheckUnicodeWS,
+                                                  false);
             if (HandleModuleContextualKeyword(Tok)) {
               // We just parsed a # character at the start of a line, so we're
               // in directive mode.  Tell the lexer this so any newlines we see
@@ -800,8 +803,10 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
           // Restore the value of LexingRawMode so that trailing comments
           // are handled correctly, if we've reached the outermost block.
           CurLexer->LexingRawMode = false;
+          CurLexer->CheckUnicodeWS = false;
           endLoc = CheckEndOfDirective("endif");
           CurLexer->LexingRawMode = true;
+          CurLexer->CheckUnicodeWS = true;
           if (Callbacks)
             Callbacks->Endif(Tok.getLocation(), CondInfo.IfLoc);
           break;
@@ -831,8 +836,10 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
           // Restore the value of LexingRawMode so that trailing comments
           // are handled correctly.
           CurLexer->LexingRawMode = false;
+          CurLexer->CheckUnicodeWS = false;
           endLoc = CheckEndOfDirective("else");
           CurLexer->LexingRawMode = true;
+          CurLexer->CheckUnicodeWS = true;
           if (Callbacks)
             Callbacks->Else(Tok.getLocation(), CondInfo.IfLoc);
           break;
@@ -862,6 +869,7 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
           // looked up, etc, inside the #elif expression.
           assert(CurLexer->LexingRawMode && "We have to be skipping here!");
           CurLexer->LexingRawMode = false;
+          CurLexer->CheckUnicodeWS = false;
           IdentifierLoc IfNDefMacro;
           DirectiveEvalResult DER = EvaluateDirectiveExpression(IfNDefMacro);
           // Stop if Lexer became invalid after hitting code completion token.
@@ -869,6 +877,7 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
             return;
           const bool CondValue = DER.Conditional;
           CurLexer->LexingRawMode = true;
+          CurLexer->CheckUnicodeWS = true;
           if (Callbacks) {
             Callbacks->Elif(
                 Tok.getLocation(), DER.ExprRange,
@@ -914,9 +923,11 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
           // looked up, etc, inside the #elif[n]def expression.
           assert(CurLexer->LexingRawMode && "We have to be skipping here!");
           CurLexer->LexingRawMode = false;
+          CurLexer->CheckUnicodeWS = false;
           Token MacroNameTok;
           ReadMacroName(MacroNameTok);
           CurLexer->LexingRawMode = true;
+          CurLexer->CheckUnicodeWS = true;
 
           // If the macro name token is tok::eod, there was an error that was
           // already reported.
@@ -965,6 +976,7 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
   // of the file, just stop skipping and return to lexing whatever came after
   // the #if block.
   CurLexer->LexingRawMode = false;
+  CurLexer->CheckUnicodeWS = false;
 
   // The last skipped range isn't actually skipped yet if it's truncated
   // by the end of the preamble; we'll resume parsing after the preamble.

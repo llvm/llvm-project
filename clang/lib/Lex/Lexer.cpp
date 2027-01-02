@@ -3726,7 +3726,7 @@ uint32_t Lexer::tryReadUCN(const char *&StartPtr, const char *SlashLoc,
 
 bool Lexer::CheckUnicodeWhitespace(Token &Result, uint32_t C,
                                    const char *CurPtr) {
-  if (!isLexingRawMode() && !PP->isPreprocessedOutput() &&
+  if ((!isLexingRawMode() || CheckUnicodeWS) && !PP->isPreprocessedOutput() &&
       isUnicodeWhitespace(C)) {
     Diag(BufferPtr, diag::ext_unicode_whitespace)
         << EscapeSingleCodepointForDiagnostic(C)
