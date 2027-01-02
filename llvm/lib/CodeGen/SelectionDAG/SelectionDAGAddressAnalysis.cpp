@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/SelectionDAGAddressAnalysis.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/CodeGen/ISDOpcodes.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -39,8 +40,22 @@ bool BaseIndexOffset::equalBaseIndex(const BaseIndexOffset &Other,
     return false;
   if (!hasValidStackOffset() || !Other.hasValidStackOffset())
     return false;
+  // Offsets that wrap at different widths are not comparable.
+  if (OffsetBits != Other.OffsetBits)
+    return false;
+
+  APInt FixedDiff(OffsetBits, 0);
+  int64_t ScalableDiff = Other.Offset->getScalable() - Offset->getScalable();
+  auto AddDiff = [&](int64_t From, int64_t To) {
+    FixedDiff +=
+        APInt(OffsetBits, To, /*isSigned=*/true, /*implicitTrunc=*/true);
+    FixedDiff -=
+        APInt(OffsetBits, From, /*isSigned=*/true, /*implicitTrunc=*/true);
+    Off = StackOffset::get(FixedDiff.getSExtValue(), ScalableDiff);
+  };
+
   // Initial Offset difference.
-  Off = *Other.Offset - *Offset;
+  AddDiff(Offset->getFixed(), Other.Offset->getFixed());
 
   if ((Other.Index == Index) && (Other.IsIndexSignExt == IsIndexSignExt)) {
     // Trivial match.
@@ -51,7 +66,7 @@ bool BaseIndexOffset::equalBaseIndex(const BaseIndexOffset &Other,
     if (auto *A = dyn_cast<GlobalAddressSDNode>(Base)) {
       if (auto *B = dyn_cast<GlobalAddressSDNode>(Other.Base))
         if (A->getGlobal() == B->getGlobal()) {
-          Off += StackOffset::getFixed(B->getOffset() - A->getOffset());
+          AddDiff(A->getOffset(), B->getOffset());
           return true;
         }
 
@@ -70,7 +85,7 @@ bool BaseIndexOffset::equalBaseIndex(const BaseIndexOffset &Other,
             IsMatch = A->getConstVal() == B->getConstVal();
         }
         if (IsMatch) {
-          Off += StackOffset::getFixed(B->getOffset() - A->getOffset());
+          AddDiff(A->getOffset(), B->getOffset());
           return true;
         }
       }
@@ -90,8 +105,8 @@ bool BaseIndexOffset::equalBaseIndex(const BaseIndexOffset &Other,
         const MachineFrameInfo &MFI = DAG.getMachineFunction().getFrameInfo();
         if (MFI.isFixedObjectIndex(A->getIndex()) &&
             MFI.isFixedObjectIndex(B->getIndex())) {
-          Off += StackOffset::getFixed(MFI.getObjectOffset(B->getIndex()) -
-                                       MFI.getObjectOffset(A->getIndex()));
+          AddDiff(MFI.getObjectOffset(A->getIndex()),
+                  MFI.getObjectOffset(B->getIndex()));
           return true;
         }
       }
@@ -208,24 +223,34 @@ bool BaseIndexOffset::contains(const SelectionDAG &DAG, int64_t BitSize,
 static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
                                    const SelectionDAG &DAG) {
   SDValue Ptr = N->getBasePtr();
+  // Offsets wrap at the index width, which can be narrower than the pointer.
+  unsigned Bits = DAG.getDataLayout().getIndexSizeInBits(N->getAddressSpace());
 
   // (((B + I*M) + c)) + c ...
   SDValue Base = DAG.getTargetLoweringInfo().unwrapAddress(Ptr);
   SDValue Index = SDValue();
-  StackOffset Offset;
+  APInt FixedOffset(Bits, 0);
+  int64_t ScalableOffset = 0;
   bool IsIndexSignExt = false;
+
+  auto GetResult = [&](SDValue Base, SDValue Index) {
+    return BaseIndexOffset(
+        Base, Index,
+        StackOffset::get(FixedOffset.getSExtValue(), ScalableOffset),
+        IsIndexSignExt, Bits);
+  };
 
   // pre-inc/pre-dec ops are components of EA.
   if (N->getAddressingMode() == ISD::PRE_INC) {
     if (auto *C = dyn_cast<ConstantSDNode>(N->getOffset()))
-      Offset += StackOffset::getFixed(C->getSExtValue());
+      FixedOffset += C->getAPIntValue().sextOrTrunc(Bits);
     else // If unknown, give up now.
-      return BaseIndexOffset(SDValue(), SDValue(), 0, false);
+      return BaseIndexOffset();
   } else if (N->getAddressingMode() == ISD::PRE_DEC) {
     if (auto *C = dyn_cast<ConstantSDNode>(N->getOffset()))
-      Offset -= StackOffset::getFixed(C->getSExtValue());
+      FixedOffset -= C->getAPIntValue().sextOrTrunc(Bits);
     else // If unknown, give up now.
-      return BaseIndexOffset(SDValue(), SDValue(), 0, false);
+      return BaseIndexOffset();
   }
 
   // Consume fixed and scalable offsets, including ORs that act as adds.
@@ -235,7 +260,7 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
       // Only consider ORs which act as adds.
       if (auto *C = dyn_cast<ConstantSDNode>(Base->getOperand(1)))
         if (DAG.MaskedValueIsZero(Base->getOperand(0), C->getAPIntValue())) {
-          Offset += StackOffset::getFixed(C->getSExtValue());
+          FixedOffset += C->getAPIntValue().sextOrTrunc(Bits);
           Base = DAG.getTargetLoweringInfo().unwrapAddress(Base->getOperand(0));
           continue;
         }
@@ -243,10 +268,10 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
     case ISD::ADD:
     case ISD::PTRADD:
       if (auto *C = dyn_cast<ConstantSDNode>(Base->getOperand(1)))
-        Offset += StackOffset::getFixed(C->getSExtValue());
+        FixedOffset += C->getAPIntValue().sextOrTrunc(Bits);
       else if (Base->getOperand(1).getOpcode() == ISD::VSCALE)
-        Offset += StackOffset::getScalable(
-            Base->getOperand(1).getConstantOperandAPInt(0).getSExtValue());
+        ScalableOffset +=
+            Base->getOperand(1).getConstantOperandAPInt(0).getSExtValue();
       else
         break;
       Base = DAG.getTargetLoweringInfo().unwrapAddress(Base->getOperand(0));
@@ -257,13 +282,13 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
       unsigned int IndexResNo = (Base->getOpcode() == ISD::LOAD) ? 1 : 0;
       if (LSBase->isIndexed() && Base.getResNo() == IndexResNo)
         if (auto *C = dyn_cast<ConstantSDNode>(LSBase->getOffset())) {
-          auto Off = C->getSExtValue();
           if (LSBase->getAddressingMode() == ISD::PRE_DEC ||
               LSBase->getAddressingMode() == ISD::POST_DEC)
-            Offset -= StackOffset::getFixed(Off);
+            FixedOffset -= C->getAPIntValue().sextOrTrunc(Bits);
           else
-            Offset += StackOffset::getFixed(Off);
-          Base = DAG.getTargetLoweringInfo().unwrapAddress(LSBase->getBasePtr());
+            FixedOffset += C->getAPIntValue().sextOrTrunc(Bits);
+          Base =
+              DAG.getTargetLoweringInfo().unwrapAddress(LSBase->getBasePtr());
           continue;
         }
       break;
@@ -283,7 +308,7 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
     //          (i64 mul (i64 %induction_var)
     //                   (i64 %element_size)))
     if (Base->getOperand(1)->getOpcode() == ISD::MUL)
-      return BaseIndexOffset(Base, Index, Offset, IsIndexSignExt);
+      return GetResult(Base, Index);
 
     // Look at Base + Index + Offset cases.
     Index = Base->getOperand(1);
@@ -297,10 +322,9 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
 
     // Check if Index Offset pattern
     if (!Index->isAnyAdd() || !isa<ConstantSDNode>(Index->getOperand(1)))
-      return BaseIndexOffset(PotentialBase, Index, Offset, IsIndexSignExt);
+      return GetResult(PotentialBase, Index);
 
-    Offset += StackOffset::getFixed(
-        cast<ConstantSDNode>(Index->getOperand(1))->getSExtValue());
+    FixedOffset += Index->getConstantOperandAPInt(1).sextOrTrunc(Bits);
     Index = Index->getOperand(0);
     if (Index->getOpcode() == ISD::SIGN_EXTEND) {
       Index = Index->getOperand(0);
@@ -309,7 +333,7 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
       IsIndexSignExt = false;
     Base = PotentialBase;
   }
-  return BaseIndexOffset(Base, Index, Offset, IsIndexSignExt);
+  return GetResult(Base, Index);
 }
 
 BaseIndexOffset BaseIndexOffset::match(const SDNode *N,
@@ -317,7 +341,9 @@ BaseIndexOffset BaseIndexOffset::match(const SDNode *N,
   if (const auto *LS0 = dyn_cast<LSBaseSDNode>(N))
     return matchLSNode(LS0, DAG);
   if (const auto *LN = dyn_cast<LifetimeSDNode>(N)) {
-    return BaseIndexOffset(LN->getOperand(1), SDValue(), 0, false);
+    const DataLayout &DL = DAG.getDataLayout();
+    return BaseIndexOffset(LN->getOperand(1), SDValue(), 0, false,
+                           DL.getIndexSizeInBits(DL.getAllocaAddrSpace()));
   }
   return BaseIndexOffset();
 }

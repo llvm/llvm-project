@@ -38,19 +38,19 @@ private:
   SDValue Index;
   std::optional<StackOffset> Offset;
   bool IsIndexSignExt = false;
+  // Fixed offsets wrap at this width, the index width of the address space.
+  unsigned OffsetBits = 0;
 
 public:
   BaseIndexOffset() = default;
-  BaseIndexOffset(SDValue Base, SDValue Index, bool IsIndexSignExt)
-      : Base(Base), Index(Index), IsIndexSignExt(IsIndexSignExt) {}
   BaseIndexOffset(SDValue Base, SDValue Index, int64_t Offset,
-                  bool IsIndexSignExt)
+                  bool IsIndexSignExt, unsigned OffsetBits)
       : BaseIndexOffset(Base, Index, StackOffset::getFixed(Offset),
-                        IsIndexSignExt) {}
+                        IsIndexSignExt, OffsetBits) {}
   BaseIndexOffset(SDValue Base, SDValue Index, StackOffset Offset,
-                  bool IsIndexSignExt)
+                  bool IsIndexSignExt, unsigned OffsetBits)
       : Base(Base), Index(Index), Offset(Offset),
-        IsIndexSignExt(IsIndexSignExt) {}
+        IsIndexSignExt(IsIndexSignExt), OffsetBits(OffsetBits) {}
 
   SDValue getBase() { return Base; }
   SDValue getBase() const { return Base; }
