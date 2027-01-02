@@ -20,6 +20,7 @@
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIModeRegisterDefaults.h"
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -1973,6 +1974,76 @@ bool GCNTTIImpl::isProfitableToSinkOperands(Instruction *I,
   return !Ops.empty();
 }
 
+// Count non-volatile flat accesses that inlining can expose to address-space
+// inference. Bound the use walk, and leave PHIs, selects and forwarding calls
+// for subsequent simplification rather than guessing their address spaces.
+static unsigned getLDSArgInliningBonus(const CallBase *CB,
+                                       unsigned ArgLDSCost) {
+  const Function *Callee = CB->getCalledFunction();
+  if (!ArgLDSCost || !Callee || Callee->isDeclaration() ||
+      CB->getFunctionType() != Callee->getFunctionType() ||
+      CB->hasFnAttr(Attribute::Cold) || CB->hasFnAttr(Attribute::NoInline) ||
+      CB->hasFnAttr(Attribute::OptimizeNone) ||
+      CB->hasFnAttr(Attribute::MinSize) ||
+      CB->hasFnAttr(Attribute::OptimizeForSize) ||
+      CB->getFunction()->hasOptSize() || Callee->hasOptSize()) {
+    return 0;
+  }
+
+  SmallVector<const Value *, 8> Worklist;
+  for (const Argument &Arg : Callee->args()) {
+    auto *Ty = dyn_cast<PointerType>(Arg.getType());
+    unsigned ArgNo = Arg.getArgNo();
+    if (!Ty || Ty->getAddressSpace() != AMDGPUAS::FLAT_ADDRESS ||
+        Arg.hasPointeeInMemoryValueAttr() ||
+        CB->isPassPointeeByValueArgument(ArgNo) ||
+        CB->paramHasAttr(ArgNo, Attribute::StructRet) ||
+        CB->paramHasAttr(ArgNo, Attribute::ByRef)) {
+      continue;
+    }
+    const Value *Object = getUnderlyingObject(CB->getArgOperand(ArgNo));
+    if (Object->getType()->getPointerAddressSpace() == AMDGPUAS::LOCAL_ADDRESS)
+      Worklist.push_back(&Arg);
+  }
+
+  SmallPtrSet<const Value *, 32> Visited;
+  unsigned Budget = 512;
+  unsigned Bonus = 0;
+  while (!Worklist.empty()) {
+    const Value *V = Worklist.pop_back_val();
+    if (!Visited.insert(V).second)
+      continue;
+    for (const Use &U : V->uses()) {
+      if (Budget == 0)
+        return Bonus;
+      --Budget;
+      const User *User = U.getUser();
+      if (isa<GetElementPtrInst>(User)) {
+        Worklist.push_back(User);
+        continue;
+      }
+
+      bool IsMemoryAccess =
+          TypeSwitch<const Value *, bool>(User)
+              .Case<LoadInst, StoreInst, AtomicRMWInst, AtomicCmpXchgInst>(
+                  [&U](const auto *MemInst) {
+                    return U.getOperandNo() ==
+                               MemInst->getPointerOperandIndex() &&
+                           !MemInst->isVolatile();
+                  })
+              .Default(false);
+      if (IsMemoryAccess) {
+        Bonus +=
+            std::min(ArgLDSCost - Bonus,
+                     unsigned(InlineConstants::getInstrCost(CB->getContext())));
+        if (Bonus == ArgLDSCost)
+          return Bonus;
+      }
+    }
+  }
+  return Bonus;
+}
+
 bool GCNTTIImpl::areInlineCompatible(const Function *Caller,
                                      const Function *Callee) const {
   const TargetMachine &TM = getTLI()->getTargetMachine();
@@ -2104,6 +2175,7 @@ unsigned GCNTTIImpl::adjustInliningThreshold(const CallBase *CB) const {
   TypeSize AllocaSize = getCallArgsTotalAllocaSize(CB, DL);
   if (AllocaSize.getFixedValue() > 0)
     Threshold += CLOpts.inline_arg_alloca_cost;
+  Threshold += getLDSArgInliningBonus(CB, CLOpts.inline_arg_lds_cost);
   return Threshold;
 }
 
