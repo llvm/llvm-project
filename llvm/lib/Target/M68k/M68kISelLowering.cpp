@@ -114,7 +114,9 @@ M68kTargetLowering::M68kTargetLowering(const M68kTargetMachine &TM,
   for (auto OP : {ISD::SMULO, ISD::UMULO}) {
     setOperationAction(OP, MVT::i8, Custom);
     setOperationAction(OP, MVT::i16, Custom);
-    setOperationAction(OP, MVT::i32, Custom);
+    // MULS.L and MULU.L need an M68020.
+    setOperationAction(OP, MVT::i32,
+                       Subtarget.atLeastM68020() ? Custom : Expand);
   }
 
   for (auto OP : {ISD::SHL_PARTS, ISD::SRA_PARTS, ISD::SRL_PARTS})
@@ -1555,15 +1557,17 @@ static SDValue getSETCC(M68k::CondCode Cond, SDValue CCR, const SDLoc &dl,
                      DAG.getConstant(Cond, dl, MVT::i8), CCR);
 }
 
-static bool isOverflowArithmetic(unsigned Opcode) {
-  switch (Opcode) {
+/// Return true if Op is overflow arithmetic that lowerOverflowArithmetic can
+/// lower for this subtarget.
+static bool isOverflowArithmetic(SDValue Op, const TargetLowering &TLI) {
+  switch (Op.getOpcode()) {
   case ISD::UADDO:
   case ISD::SADDO:
   case ISD::USUBO:
   case ISD::SSUBO:
   case ISD::UMULO:
   case ISD::SMULO:
-    return true;
+    return TLI.isOperationCustom(Op.getOpcode(), Op->getValueType(0));
   default:
     return false;
   }
@@ -2257,8 +2261,7 @@ SDValue M68kTargetLowering::LowerSELECT(SDValue Op, SelectionDAG &DAG) const {
 
   // If condition flag is set by a M68kISD::CMP, then use it as the condition
   // setting operand in place of the M68kISD::SETCC.
-  unsigned CondOpcode = Cond.getOpcode();
-  if (CondOpcode == M68kISD::SETCC) {
+  if (Cond.getOpcode() == M68kISD::SETCC) {
     CC = Cond.getOperand(0);
 
     SDValue Cmp = Cond.getOperand(1);
@@ -2270,7 +2273,7 @@ SDValue M68kTargetLowering::LowerSELECT(SDValue Op, SelectionDAG &DAG) const {
       Cond = Cmp;
       addTest = false;
     }
-  } else if (isOverflowArithmetic(CondOpcode)) {
+  } else if (isOverflowArithmetic(Cond, *this)) {
     // Result is unused here.
     SDValue Result;
     M68k::CondCode CCode;
@@ -2384,8 +2387,7 @@ SDValue M68kTargetLowering::LowerBRCOND(SDValue Op, SelectionDAG &DAG) const {
 
   // If condition flag is set by a M68kISD::CMP, then use it as the condition
   // setting operand in place of the M68kISD::SETCC.
-  unsigned CondOpcode = Cond.getOpcode();
-  if (CondOpcode == M68kISD::SETCC) {
+  if (Cond.getOpcode() == M68kISD::SETCC) {
     CC = Cond.getOperand(0);
 
     SDValue Cmp = Cond.getOperand(1);
@@ -2408,8 +2410,7 @@ SDValue M68kTargetLowering::LowerBRCOND(SDValue Op, SelectionDAG &DAG) const {
       }
     }
   }
-  CondOpcode = Cond.getOpcode();
-  if (isOverflowArithmetic(CondOpcode)) {
+  if (isOverflowArithmetic(Cond, *this)) {
     SDValue Result;
     M68k::CondCode CCode;
     lowerOverflowArithmetic(Cond, DAG, Result, Cond, CCode);
