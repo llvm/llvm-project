@@ -9963,15 +9963,16 @@ getMemcpyLoadsAndStores(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
     }
 
     if (!Store.getNode()) {
-      // The type might not be legal for the target. If it is promoted to a
-      // wider type (as on PPC, or i8 on NVPTX), generate a LoadExt/StoreTrunc
-      // pair. If it would be split, scalarized, or expanded into narrower
-      // types (e.g. a vector type custom-lowered during legalization), keep
-      // NVT == VT so these simplify to a plain Load/Store of VT.
+      // The type might not be legal for the target. If it is an integer type
+      // promoted to a wider integer (as on PPC, or i8 on NVPTX), generate a
+      // LoadExt/StoreTrunc pair. For any other legalization action (such as
+      // vector types split/scalarized/widened for general values but
+      // custom-lowered for loads/stores), keep NVT == VT so these simplify to
+      // a plain Load/Store of VT.
       // FIXME does the case above also need this?
-      EVT NVT = TLI.getTypeToTransformTo(C, VT);
-      if (NVT.bitsLT(VT))
-        NVT = VT;
+      EVT NVT = TLI.getTypeAction(C, VT) == TargetLowering::TypePromoteInteger
+                    ? TLI.getTypeToTransformTo(C, VT)
+                    : VT;
 
       bool isDereferenceable =
           SrcPtrInfo.getWithOffset(SrcOff).isDereferenceable(VTSize, C, DL);

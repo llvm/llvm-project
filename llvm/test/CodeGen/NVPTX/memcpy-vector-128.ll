@@ -436,6 +436,103 @@ define void @memcpy_16b_alloca_align_promoted(ptr %src) {
   ret void
 }
 
+define void @memset_16b_alloca_align_promoted() {
+; SM70-LABEL: memset_16b_alloca_align_promoted(
+; SM70:       {
+; SM70-NEXT:    .local .align 16 .b8 __local_depot13[16];
+; SM70-NEXT:    .reg .b64 %SP;
+; SM70-NEXT:    .reg .b64 %SPL;
+; SM70-NEXT:    .reg .b64 %rd<3>;
+; SM70-EMPTY:
+; SM70-NEXT:  // %bb.0:
+; SM70-NEXT:    mov.b64 %SPL, __local_depot13;
+; SM70-NEXT:    add.u64 %rd1, %SPL, 0;
+; SM70-NEXT:    cvta.local.u64 %rd2, %rd1;
+; SM70-NEXT:    st.local.v4.b32 [%SPL], {0, 0, 0, 0};
+; SM70-NEXT:    { // callseq 1, 0
+; SM70-NEXT:    .param .b64 param0;
+; SM70-NEXT:    st.param.b64 [param0], %rd2;
+; SM70-NEXT:    call.uni use, (param0);
+; SM70-NEXT:    } // callseq 1
+; SM70-NEXT:    ret;
+;
+; SM100-LABEL: memset_16b_alloca_align_promoted(
+; SM100:       {
+; SM100-NEXT:    .local .align 16 .b8 __local_depot13[16];
+; SM100-NEXT:    .reg .b64 %SP;
+; SM100-NEXT:    .reg .b64 %SPL;
+; SM100-NEXT:    .reg .b64 %rd<4>;
+; SM100-EMPTY:
+; SM100-NEXT:  // %bb.0:
+; SM100-NEXT:    mov.b64 %SPL, __local_depot13;
+; SM100-NEXT:    add.u64 %rd1, %SPL, 0;
+; SM100-NEXT:    cvta.local.u64 %rd2, %rd1;
+; SM100-NEXT:    mov.b64 %rd3, {0, 0};
+; SM100-NEXT:    st.local.v2.b64 [%SPL], {%rd3, %rd3};
+; SM100-NEXT:    { // callseq 1, 0
+; SM100-NEXT:    .param .b64 param0;
+; SM100-NEXT:    st.param::func.b64 [param0], %rd2;
+; SM100-NEXT:    call.uni use, (param0);
+; SM100-NEXT:    } // callseq 1
+; SM100-NEXT:    ret;
+  %a = alloca [16 x i8], align 1
+  call void @llvm.memset.p0.i64(ptr align 1 %a, i8 0, i64 16, i1 false)
+  call void @use(ptr %a)
+  ret void
+}
+
+define void @memcpy_16b_alloca_from_align8_src(ptr align 8 %src) {
+; SM70-LABEL: memcpy_16b_alloca_from_align8_src(
+; SM70:       {
+; SM70-NEXT:    .local .align 8 .b8 __local_depot14[16];
+; SM70-NEXT:    .reg .b64 %SP;
+; SM70-NEXT:    .reg .b64 %SPL;
+; SM70-NEXT:    .reg .b64 %rd<6>;
+; SM70-EMPTY:
+; SM70-NEXT:  // %bb.0:
+; SM70-NEXT:    mov.b64 %SPL, __local_depot14;
+; SM70-NEXT:    ld.param.b64 %rd1, [memcpy_16b_alloca_from_align8_src_param_0];
+; SM70-NEXT:    add.u64 %rd2, %SPL, 0;
+; SM70-NEXT:    cvta.local.u64 %rd3, %rd2;
+; SM70-NEXT:    ld.b64 %rd4, [%rd1+8];
+; SM70-NEXT:    st.local.b64 [%SPL+8], %rd4;
+; SM70-NEXT:    ld.b64 %rd5, [%rd1];
+; SM70-NEXT:    st.local.b64 [%SPL], %rd5;
+; SM70-NEXT:    { // callseq 2, 0
+; SM70-NEXT:    .param .b64 param0;
+; SM70-NEXT:    st.param.b64 [param0], %rd3;
+; SM70-NEXT:    call.uni use, (param0);
+; SM70-NEXT:    } // callseq 2
+; SM70-NEXT:    ret;
+;
+; SM100-LABEL: memcpy_16b_alloca_from_align8_src(
+; SM100:       {
+; SM100-NEXT:    .local .align 8 .b8 __local_depot14[16];
+; SM100-NEXT:    .reg .b64 %SP;
+; SM100-NEXT:    .reg .b64 %SPL;
+; SM100-NEXT:    .reg .b64 %rd<6>;
+; SM100-EMPTY:
+; SM100-NEXT:  // %bb.0:
+; SM100-NEXT:    mov.b64 %SPL, __local_depot14;
+; SM100-NEXT:    ld.param::func.b64 %rd1, [memcpy_16b_alloca_from_align8_src_param_0];
+; SM100-NEXT:    add.u64 %rd2, %SPL, 0;
+; SM100-NEXT:    cvta.local.u64 %rd3, %rd2;
+; SM100-NEXT:    ld.b64 %rd4, [%rd1+8];
+; SM100-NEXT:    st.local.b64 [%SPL+8], %rd4;
+; SM100-NEXT:    ld.b64 %rd5, [%rd1];
+; SM100-NEXT:    st.local.b64 [%SPL], %rd5;
+; SM100-NEXT:    { // callseq 2, 0
+; SM100-NEXT:    .param .b64 param0;
+; SM100-NEXT:    st.param::func.b64 [param0], %rd3;
+; SM100-NEXT:    call.uni use, (param0);
+; SM100-NEXT:    } // callseq 2
+; SM100-NEXT:    ret;
+  %a = alloca [16 x i8], align 1
+  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %a, ptr align 8 %src, i64 16, i1 false)
+  call void @use(ptr %a)
+  ret void
+}
+
 ; -----------------------------------------------------------------------------
 ; Under-aligned and mixed-alignment memcpy (must NOT emit 128-bit vector ops)
 ; -----------------------------------------------------------------------------
@@ -831,6 +928,82 @@ define void @memset_16b_val_align16_global(ptr addrspace(1) %dst, i8 %val) {
 ; SM100-NEXT:    st.global.v2.b64 [%rd1], {%rd2, %rd2};
 ; SM100-NEXT:    ret;
   call void @llvm.memset.p1.i64(ptr addrspace(1) align 16 %dst, i8 %val, i64 16, i1 false)
+  ret void
+}
+
+define void @memset_16b_const_nonzero_align16(ptr addrspace(1) %dst) {
+; SM70-LABEL: memset_16b_const_nonzero_align16(
+; SM70:       {
+; SM70-NEXT:    .reg .b64 %rd<2>;
+; SM70-EMPTY:
+; SM70-NEXT:  // %bb.0:
+; SM70-NEXT:    ld.param.b64 %rd1, [memset_16b_const_nonzero_align16_param_0];
+; SM70-NEXT:    st.global.v4.b32 [%rd1], {707406378, 707406378, 707406378, 707406378};
+; SM70-NEXT:    ret;
+;
+; SM100-LABEL: memset_16b_const_nonzero_align16(
+; SM100:       {
+; SM100-NEXT:    .reg .b64 %rd<3>;
+; SM100-EMPTY:
+; SM100-NEXT:  // %bb.0:
+; SM100-NEXT:    ld.param::func.b64 %rd1, [memset_16b_const_nonzero_align16_param_0];
+; SM100-NEXT:    mov.b64 %rd2, {707406378, 707406378};
+; SM100-NEXT:    st.global.v2.b64 [%rd1], {%rd2, %rd2};
+; SM100-NEXT:    ret;
+  call void @llvm.memset.p1.i64(ptr addrspace(1) align 16 %dst, i8 42, i64 16, i1 false)
+  ret void
+}
+
+define void @memset_24b_const_nonzero_align16(ptr addrspace(1) %dst) {
+; SM70-LABEL: memset_24b_const_nonzero_align16(
+; SM70:       {
+; SM70-NEXT:    .reg .b64 %rd<2>;
+; SM70-EMPTY:
+; SM70-NEXT:  // %bb.0:
+; SM70-NEXT:    ld.param.b64 %rd1, [memset_24b_const_nonzero_align16_param_0];
+; SM70-NEXT:    st.global.b64 [%rd1+16], 3038287259199220266;
+; SM70-NEXT:    st.global.v4.b32 [%rd1], {707406378, 707406378, 707406378, 707406378};
+; SM70-NEXT:    ret;
+;
+; SM100-LABEL: memset_24b_const_nonzero_align16(
+; SM100:       {
+; SM100-NEXT:    .reg .b64 %rd<3>;
+; SM100-EMPTY:
+; SM100-NEXT:  // %bb.0:
+; SM100-NEXT:    ld.param::func.b64 %rd1, [memset_24b_const_nonzero_align16_param_0];
+; SM100-NEXT:    mov.b64 %rd2, {707406378, 707406378};
+; SM100-NEXT:    st.global.v2.b64 [%rd1], {%rd2, %rd2};
+; SM100-NEXT:    st.global.b64 [%rd1+16], 3038287259199220266;
+; SM100-NEXT:    ret;
+  call void @llvm.memset.p1.i64(ptr addrspace(1) align 16 %dst, i8 42, i64 24, i1 false)
+  ret void
+}
+
+define void @memset_16b_align8_global(ptr addrspace(1) %dst, i8 %val) {
+; SM70-LABEL: memset_16b_align8_global(
+; SM70:       {
+; SM70-NEXT:    .reg .b64 %rd<4>;
+; SM70-EMPTY:
+; SM70-NEXT:  // %bb.0:
+; SM70-NEXT:    ld.param.b64 %rd1, [memset_16b_align8_global_param_0];
+; SM70-NEXT:    ld.param.b8 %rd2, [memset_16b_align8_global_param_1];
+; SM70-NEXT:    mul.lo.s64 %rd3, %rd2, 72340172838076673;
+; SM70-NEXT:    st.global.b64 [%rd1+8], %rd3;
+; SM70-NEXT:    st.global.b64 [%rd1], %rd3;
+; SM70-NEXT:    ret;
+;
+; SM100-LABEL: memset_16b_align8_global(
+; SM100:       {
+; SM100-NEXT:    .reg .b64 %rd<4>;
+; SM100-EMPTY:
+; SM100-NEXT:  // %bb.0:
+; SM100-NEXT:    ld.param::func.b64 %rd1, [memset_16b_align8_global_param_0];
+; SM100-NEXT:    ld.param::func.b8 %rd2, [memset_16b_align8_global_param_1];
+; SM100-NEXT:    mul.lo.s64 %rd3, %rd2, 72340172838076673;
+; SM100-NEXT:    st.global.b64 [%rd1+8], %rd3;
+; SM100-NEXT:    st.global.b64 [%rd1], %rd3;
+; SM100-NEXT:    ret;
+  call void @llvm.memset.p1.i64(ptr addrspace(1) align 8 %dst, i8 %val, i64 16, i1 false)
   ret void
 }
 
