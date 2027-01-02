@@ -1,17 +1,20 @@
 // RUN: mlir-opt %s -convert-vector-to-llvm="enable-x86" | mlir-opt | FileCheck %s
 
-// CHECK-LABEL: func @avx512_mask_rndscale
+// CHECK-LABEL: func @avx512_mask_rndscale(
+// CHECK-SAME: %[[SRC:[^:]+]]: vector<16xf32>, %[[A:[^:]+]]: vector<16xf32>,
+// CHECK-SAME: %[[B:[^:]+]]: vector<8xf64>, %[[MASK16:[^:]+]]: i16, %[[MASK8:[^:]+]]: i8
 func.func @avx512_mask_rndscale(
     %src: vector<16xf32>, %a: vector<16xf32>, %b: vector<8xf64>,
     %imm_i16: i16, %imm_i8: i8)
   -> (vector<16xf32>, vector<8xf64>)
 {
-  %rnd_k = arith.constant 15 : i32
-  %rnd = arith.constant 42 : i32
-  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.rndscale.ps.512"
-  %0 = x86.avx512.mask.rndscale %src, %rnd_k, %a, %imm_i16, %rnd : vector<16xf32>
-  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.rndscale.pd.512"
-  %1 = x86.avx512.mask.rndscale %b, %rnd_k, %b, %imm_i8, %rnd : vector<8xf64>
+  // CHECK: %[[K:.+]] = llvm.mlir.constant(15 : i32) : i32
+  // CHECK: %[[RND:.+]] = llvm.mlir.constant(8 : i32) : i32
+  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.rndscale.ps.512"(%[[A]], %[[K]], %[[SRC]], %[[MASK16]], %[[RND]])
+  %0 = x86.avx512.mask.rndscale %src, 15, %a, %imm_i16, 8 : vector<16xf32>
+  // CHECK: %[[DEF:.+]] = llvm.mlir.constant(4 : i32) : i32
+  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.rndscale.pd.512"({{.*}}, %[[DEF]])
+  %1 = x86.avx512.mask.rndscale %b, 15, %b, %imm_i8 : vector<8xf64>
 
   return %0, %1 : vector<16xf32>, vector<8xf64>
 }
@@ -21,10 +24,9 @@ func.func @avx512_mask_rndscale(
 // CHECK-SAME: %[[B:[^:]+]]: vector<16xf32>, %[[K:[^:]+]]: i16
 func.func @avx512_mask_scalef_ps(%src: vector<16xf32>, %a: vector<16xf32>,
                                  %b: vector<16xf32>, %k: i16) -> vector<16xf32> {
-  // CHECK: %[[RND:[^ ]+]] = arith.constant 4 : i32
-  %rnd = arith.constant 4 : i32
+  // CHECK: %[[RND:.+]] = llvm.mlir.constant(4 : i32) : i32
   // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.scalef.ps.512"(%[[A]], %[[B]], %[[SRC]], %[[K]], %[[RND]])
-  %r = x86.avx512.mask.scalef %src, %a, %b, %k, %rnd : vector<16xf32>
+  %r = x86.avx512.mask.scalef %src, %a, %b, %k, 4 : vector<16xf32>
   return %r : vector<16xf32>
 }
 
@@ -33,10 +35,9 @@ func.func @avx512_mask_scalef_ps(%src: vector<16xf32>, %a: vector<16xf32>,
 // CHECK-SAME: %[[B:[^:]+]]: vector<8xf64>, %[[K:[^:]+]]: i8
 func.func @avx512_mask_scalef_pd(%src: vector<8xf64>, %a: vector<8xf64>,
                                  %b: vector<8xf64>, %k: i8) -> vector<8xf64> {
-  // CHECK: %[[RND:[^ ]+]] = arith.constant 4 : i32
-  %rnd = arith.constant 4 : i32
+  // CHECK: %[[RND:.+]] = llvm.mlir.constant(4 : i32) : i32
   // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.scalef.pd.512"(%[[A]], %[[B]], %[[SRC]], %[[K]], %[[RND]])
-  %r = x86.avx512.mask.scalef %src, %a, %b, %k, %rnd : vector<8xf64>
+  %r = x86.avx512.mask.scalef %src, %a, %b, %k, 4 : vector<8xf64>
   return %r : vector<8xf64>
 }
 

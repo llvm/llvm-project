@@ -8,12 +8,10 @@ func.func @LLVM_x86_avx512_mask_ps_512(
     %imm: i16, %scale_k: i16)
   -> (vector<16xf32>)
 {
-  %rnd_k = arith.constant 15 : i32
-  %rnd = arith.constant 42 : i32
-  // CHECK: call <16 x float> @llvm.x86.avx512.mask.rndscale.ps.512(<16 x float>
-  %0 = x86.avx512.mask.rndscale %src, %rnd_k, %a, %imm, %rnd : vector<16xf32>
-  // CHECK: call <16 x float> @llvm.x86.avx512.mask.scalef.ps.512(<16 x float>
-  %1 = x86.avx512.mask.scalef %0, %a, %b, %scale_k, %rnd : vector<16xf32>
+  // CHECK: call <16 x float> @llvm.x86.avx512.mask.rndscale.ps.512(<16 x float> %{{.*}}, i32 15, <16 x float> %{{.*}}, i16 %{{.*}}, i32 8)
+  %0 = x86.avx512.mask.rndscale %src, 15, %a, %imm, 8 : vector<16xf32>
+  // CHECK: call <16 x float> @llvm.x86.avx512.mask.scalef.ps.512(<16 x float> %{{.*}}, <16 x float> %{{.*}}, <16 x float> %{{.*}}, i16 %{{.*}}, i32 9)
+  %1 = x86.avx512.mask.scalef %0, %a, %b, %scale_k, 9 : vector<16xf32>
   return %1 : vector<16xf32>
 }
 
@@ -23,12 +21,10 @@ func.func @LLVM_x86_avx512_mask_pd_512(
     %imm: i8, %scale_k: i8)
   -> (vector<8xf64>)
 {
-  %rnd_k = arith.constant 15 : i32
-  %rnd = arith.constant 42 : i32
-  // CHECK: call <8 x double> @llvm.x86.avx512.mask.rndscale.pd.512(<8 x double>
-  %0 = x86.avx512.mask.rndscale %src, %rnd_k, %a, %imm, %rnd : vector<8xf64>
-  // CHECK: call <8 x double> @llvm.x86.avx512.mask.scalef.pd.512(<8 x double>
-  %1 = x86.avx512.mask.scalef %0, %a, %b, %scale_k, %rnd : vector<8xf64>
+  // CHECK: call <8 x double> @llvm.x86.avx512.mask.rndscale.pd.512(<8 x double> %{{.*}}, i32 15, <8 x double> %{{.*}}, i8 %{{.*}}, i32 4)
+  %0 = x86.avx512.mask.rndscale %src, 15, %a, %imm : vector<8xf64>
+  // CHECK: call <8 x double> @llvm.x86.avx512.mask.scalef.pd.512(<8 x double> %{{.*}}, <8 x double> %{{.*}}, <8 x double> %{{.*}}, i8 %{{.*}}, i32 11)
+  %1 = x86.avx512.mask.scalef %0, %a, %b, %scale_k, 11 : vector<8xf64>
   return %1 : vector<8xf64>
 }
 

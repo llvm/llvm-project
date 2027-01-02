@@ -42,6 +42,25 @@ class AVX512_Op<string mnemonic, list<Trait> traits = []>
   let cppNamespace = X86_Dialect.cppNamespace # "::avx512";
 }
 
+// A 512-bit vector of f32 or f64, i.e. vector<16xf32> or vector<8xf64>. The
+// lane count is tied to the element type so that only 512-bit intrinsics are
+// selected.
+def AVX512_FPVector512 : AnyTypeOf<[
+    FixedVectorOfRankAndLengthAndType<[1], [16], [F32]>,
+    FixedVectorOfRankAndLengthAndType<[1], [8], [F64]>],
+  "vector<16xf32> or vector<8xf64>", "::mlir::VectorType">;
+
+// Immediates accepted by the 512-bit rndscale and scalef intrinsics, matching
+// the checks Clang applies to the corresponding builtins. 4 is
+// _MM_FROUND_CUR_DIRECTION, 8 is _MM_FROUND_NO_EXC. rndscale only takes
+// exception suppression; scalef also takes a rounding mode (8 to 11).
+def AVX512_RndScaleImm :
+  ConfinedAttr<I32Attr, [IntNonNegative, IntMaxValue<255>]>;
+def AVX512_SAEAttr :
+  DefaultValuedAttr<ConfinedAttr<I32Attr, [IntIsOneOf<[4, 8, 12]>]>, "4">;
+def AVX512_RoundingAttr : DefaultValuedAttr<
+  ConfinedAttr<I32Attr, [IntIsOneOf<[4, 8, 9, 10, 11]>]>, "4">;
+
 //----------------------------------------------------------------------------//
 // MaskCompressOp
 //----------------------------------------------------------------------------//
@@ -122,22 +141,33 @@ def MaskRndScaleOp : AVX512_Op<"mask.rndscale", [Pure,
     Round packed floating-point elements in `a` to the number of fraction bits
     specified by `imm`, and store the results in `dst` using writemask `k`
     (elements are copied from src when the corresponding mask bit is not set).
+
+    `k` and `rounding` are immediates of the underlying instruction, so they
+    are attributes rather than operands. `k` is in [0, 255]. `rounding` is 4
+    (current direction, the default), 8 (suppress exceptions) or 12.
+
+    Example:
+
+    ```mlir
+    %0 = x86.avx512.mask.rndscale %src, 15, %a, %mask, 8 : vector<16xf32>
+    ```
   }];
-  // Supports vector<16xf32> and vector<8xf64>.
-  let arguments = (ins
-      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$src,
-      I32:$k,
-      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$a,
-      AnyTypeOf<[I16, I8]>:$imm,
-      // TODO: figure rounding out (optional operand?).
-      I32:$rounding
-  );
-  let results = (outs
-      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$dst);
+  let arguments = (ins AVX512_FPVector512:$src,
+                   AVX512_RndScaleImm:$k,
+                   AVX512_FPVector512:$a,
+                   AnyTypeOf<[I16, I8]>:$imm,
+                   AVX512_SAEAttr:$rounding
+            );
+  let results = (outs AVX512_FPVector512:$dst);
   let assemblyFormat =
-    "$src `,` $k `,` $a `,` $imm `,` $rounding attr-dict `:` type($dst)";
+    "$src `,` $k `,` $a `,` $imm (`,` $rounding^)? attr-dict `:` type($dst)";
 
   let extraClassDeclaration = [{
+    SmallVector<Value> getIntrinsicOperands(
+        ::mlir::ArrayRef<Value> operands,
+        const ::mlir::LLVMTypeConverter &typeConverter,
+        ::mlir::RewriterBase &rewriter);
+
     std::string getIntrinsicName() {
       std::string intr = "llvm.x86.avx512.mask.rndscale";
       VectorType vecType = getSrc().getType();
@@ -176,21 +206,28 @@ def MaskScaleFOp : AVX512_Op<"mask.scalef", [Pure,
     Scale the packed floating-point elements in `a` using values from `b`, and
     store the results in `dst` using writemask `k` (elements are copied from src
     when the corresponding mask bit is not set).
+
+    `rounding` is an immediate of the underlying instruction, so it is an
+    attribute rather than an operand. It is 4 (current direction, the
+    default), 8 (round to nearest), 9 (down), 10 (up) or 11 (toward zero);
+    8 to 11 also suppress exceptions.
+
+    Example:
+
+    ```mlir
+    %0 = x86.avx512.mask.scalef %src, %a, %b, %mask, 8 : vector<16xf32>
+    ```
   }];
-  // Supports vector<16xf32> and vector<8xf64>.
-  let arguments = (ins
-      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$src,
-      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$a,
-      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$b,
-      AnyTypeOf<[I16, I8]>:$k,
-      // TODO: figure rounding out (optional operand?).
-      I32:$rounding
-  );
-  let results = (outs
-      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$dst);
+  let arguments = (ins AVX512_FPVector512:$src,
+                   AVX512_FPVector512:$a,
+                   AVX512_FPVector512:$b,
+                   AnyTypeOf<[I16, I8]>:$k,
+                   AVX512_RoundingAttr:$rounding
+            );
+  let results = (outs AVX512_FPVector512:$dst);
   // Fully specified by traits.
   let assemblyFormat =
-    "$src `,` $a `,` $b `,` $k `,` $rounding attr-dict `:` type($dst)";
+    "$src `,` $a `,` $b `,` $k (`,` $rounding^)? attr-dict `:` type($dst)";
 
   let extraClassDeclaration = [{
     std::string getIntrinsicName() {
