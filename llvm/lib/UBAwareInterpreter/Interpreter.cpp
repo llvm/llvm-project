@@ -1768,6 +1768,7 @@ public:
     case Intrinsic::expect_with_probability:
       return Args[0];
     case Intrinsic::donothing:
+    case Intrinsic::prefetch:
       return AnyValue();
     case Intrinsic::vscale: {
       const unsigned BitWidth = RetTy->getScalarSizeInBits();
