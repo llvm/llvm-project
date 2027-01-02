@@ -286,3 +286,152 @@ loop:
 exit:
   ret void
 }
+
+; The accesses do not overlap when %n is in range.
+define void @no_overlap_in_range(ptr %p, i32 %n) {
+; CHECK-LABEL: 'no_overlap_in_range'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  %ok = icmp ult i32 %n, 8
+  br i1 %ok, label %loop, label %exit
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %off = sext i32 %n to i64
+  %scaled = mul nsw i64 %off, 3
+  %q = getelementptr inbounds double, ptr %p, i64 %scaled
+  %a = getelementptr inbounds double, ptr %p, i64 %iv
+  %b = getelementptr inbounds double, ptr %q, i64 %iv
+  store double 0.0, ptr %a, align 8
+  store double 1.0, ptr %b, align 8
+  %trip = zext i32 %n to i64
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %trip
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Same as above, but the strided store walks downwards from its highest address.
+define void @no_overlap_in_range_decrementing(ptr %p, i32 %off) {
+; CHECK-LABEL: 'no_overlap_in_range_decrementing'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  %gep.off = getelementptr i8, ptr %p, i32 %off
+  %ok = icmp sge i32 %off, 4
+  br i1 %ok, label %loop, label %exit
+
+loop:
+  %iv = phi i32 [ 99, %entry ], [ %iv.next, %loop ]
+  %gep = getelementptr i32, ptr %gep.off, i32 %iv
+  %l = load i32, ptr %p, align 4
+  store i32 %l, ptr %gep, align 4
+  %iv.next = add i32 %iv, -1
+  %ec = icmp eq i32 %iv.next, -1
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The loop has an early exit, so the extent of %src is unknown and
+; getStartAndEndForAccess saturates its start to null. That bound has the same
+; base as %sink, so it must not be used to prove the accesses disjoint.
+define void @null_start_saturated(i64 range(i64 -4, 0) %k) #0 {
+; CHECK-LABEL: 'null_start_saturated'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unknown data dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Unknown:
+; CHECK-NEXT:            %v = load i32, ptr %src, align 4 ->
+; CHECK-NEXT:            store i32 %v, ptr %sink, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  %sink = getelementptr i32, ptr null, i64 %k
+  br label %loop
+
+loop:
+  %i = phi i64 [ -2, %entry ], [ %i.next, %loop ]
+  %src = getelementptr i32, ptr null, i64 %i
+  %v = load i32, ptr %src, align 4
+  store i32 %v, ptr %sink, align 4
+  %i.next = add nsw i64 %i, -1
+  %c = icmp eq i32 %v, 0
+  %ec = icmp eq i64 %i.next, -100
+  %exit.cond = or i1 %c, %ec
+  br i1 %exit.cond, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Same as above, but the end of %src saturates to all-ones.
+define void @allones_end_saturated(i64 range(i64 1, 5) %k) {
+; CHECK-LABEL: 'allones_end_saturated'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unknown data dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Unknown:
+; CHECK-NEXT:            %v = load i32, ptr %src, align 4 ->
+; CHECK-NEXT:            store i32 %v, ptr %sink, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  %base = getelementptr i8, ptr inttoptr (i64 -1 to ptr), i64 5
+  %sink = getelementptr i32, ptr inttoptr (i64 -1 to ptr), i64 %k
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %src = getelementptr inbounds i32, ptr %base, i64 %i
+  %v = load i32, ptr %src, align 4
+  store i32 %v, ptr %sink, align 4
+  %i.next = add nuw nsw i64 %i, 1
+  %c = icmp eq i32 %v, 0
+  %ec = icmp eq i64 %i.next, 100
+  %exit.cond = or i1 %c, %ec
+  br i1 %exit.cond, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+attributes #0 = { null_pointer_is_valid }
