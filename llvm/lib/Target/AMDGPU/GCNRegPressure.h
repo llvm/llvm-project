@@ -258,6 +258,33 @@ inline GCNRegPressure operator-(const GCNRegPressure &P1,
   return Diff;
 }
 
+/// Peak ArchVGPR32 and AccVGPR32 pressure over a set of program points, after
+/// distributing the AVGPR pressure of each point with
+/// GCNRegPressure::getBankedVGPRNum() against the limits of the peaks.
+struct GCNBankedVGPRPeaks {
+  unsigned ArchVGPRLimit = 0;
+  unsigned AGPRLimit = 0;
+  unsigned ArchVGPRs = 0;
+  unsigned AGPRs = 0;
+  /// Peak combined-file pressure of a single point.
+  unsigned PointUnifiedVGPRs = 0;
+
+  GCNBankedVGPRPeaks() = default;
+  GCNBankedVGPRPeaks(unsigned ArchLimit, unsigned AccLimit)
+      : ArchVGPRLimit(ArchLimit), AGPRLimit(AccLimit) {}
+
+  void add(const GCNRegPressure &RP) {
+    auto [Arch, Acc] = RP.getBankedVGPRNum(ArchVGPRLimit, AGPRLimit);
+    ArchVGPRs = std::max(ArchVGPRs, Arch);
+    AGPRs = std::max(AGPRs, Acc);
+    PointUnifiedVGPRs = std::max(
+        PointUnifiedVGPRs, GCNRegPressure::getBankedUnifiedVGPRNum(Arch, Acc));
+  }
+
+  /// Clears the peaks, keeping the limits.
+  void clear() { ArchVGPRs = AGPRs = PointUnifiedVGPRs = 0; }
+};
+
 ////////////////////////////////////////////////////////////////////////////////
 // GCNRPTarget
 
@@ -367,15 +394,25 @@ protected:
   MachineBasicBlock::const_iterator LastTrackedMI;
   mutable const MachineRegisterInfo *MRI = nullptr;
   std::function<void(const GCNRegPressure &)> PressureCallback;
+  /// Banked VGPR peaks of the points folded into MaxPressure, one per set of
+  /// bank limits.
+  SmallVector<GCNBankedVGPRPeaks, 2> BankedPeaks;
 
   GCNRPTracker(LiveIntervals &LIS_) : LIS(LIS_) {}
 
-  /// Folds the pressure \p RP of one program point into MaxPressure and passes
-  /// it to the pressure callback.
+  /// Folds the pressure \p RP of one program point into MaxPressure and the
+  /// banked peaks, and passes it to the pressure callback.
   void updateMaxPressure(const GCNRegPressure &RP) {
     MaxPressure = maxPerRegFile(MaxPressure, RP);
+    for (GCNBankedVGPRPeaks &Peaks : BankedPeaks)
+      Peaks.add(RP);
     if (PressureCallback)
       PressureCallback(RP);
+  }
+
+  void clearBankedPeaks() {
+    for (GCNBankedVGPRPeaks &Peaks : BankedPeaks)
+      Peaks.clear();
   }
 
   /// Resets tracker before or \p After the provided \p MI, which can be a debug
@@ -400,11 +437,28 @@ public:
     return LastTrackedMI.isValid() ? &*LastTrackedMI : nullptr;
   }
 
-  void clearMaxPressure() { MaxPressure.clear(); }
+  void clearMaxPressure() {
+    MaxPressure.clear();
+    clearBankedPeaks();
+  }
 
   const GCNRegPressure &getMaxPressure() const { return MaxPressure; }
 
-  void resetMaxPressure() { MaxPressure = CurPressure; }
+  void resetMaxPressure() {
+    MaxPressure = CurPressure;
+    clearBankedPeaks();
+    for (GCNBankedVGPRPeaks &Peaks : BankedPeaks)
+      Peaks.add(CurPressure);
+  }
+
+  /// Makes the tracker also keep banked VGPR peaks, one for the bank limits of
+  /// each element of \p Peaks. Set this before resetting the tracker.
+  void trackBankedPeaks(ArrayRef<GCNBankedVGPRPeaks> Peaks) {
+    BankedPeaks.assign(Peaks.begin(), Peaks.end());
+    clearBankedPeaks();
+  }
+
+  ArrayRef<GCNBankedVGPRPeaks> getBankedPeaks() const { return BankedPeaks; }
 
   /// Sets a function that the tracker calls with the pressure of every program
   /// point that it folds into the maximum pressure. A user can compute there a
@@ -516,7 +570,7 @@ public:
   /// \p return MaxPressure and clear it.
   GCNRegPressure moveMaxPressure() {
     auto Res = MaxPressure;
-    MaxPressure.clear();
+    clearMaxPressure();
     return Res;
   }
 
