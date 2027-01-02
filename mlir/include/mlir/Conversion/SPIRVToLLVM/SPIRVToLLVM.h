@@ -47,10 +47,11 @@ void populateSPIRVToLLVMConversionPatterns(
     spirv::ClientAPI clientAPIForAddressSpaceMapping =
         spirv::ClientAPI::Unknown);
 
-/// Populates the given list with patterns for function conversion from SPIR-V
-/// to LLVM.
+/// Populates the given list with patterns for function and function call
+/// conversion from SPIR-V to LLVM.
 void populateSPIRVToLLVMFunctionConversionPatterns(
-    const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns);
+    const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns,
+    spirv::ClientAPI clientAPI = spirv::ClientAPI::Unknown);
 
 /// Populates the given patterns for module conversion from SPIR-V to LLVM.
 void populateSPIRVToLLVMModuleConversionPatterns(

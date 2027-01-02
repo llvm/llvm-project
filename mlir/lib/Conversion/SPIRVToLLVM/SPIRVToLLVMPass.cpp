@@ -17,6 +17,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVDialect.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVEnums.h"
+#include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
 #include "mlir/Pass/Pass.h"
 
 #define GEN_PASS_DEF_CONVERTSPIRVTOLLVMPASS
@@ -46,13 +47,19 @@ void ConvertSPIRVToLLVMPass::runOnOperation() {
   // Encode global variable's descriptor set and binding if they exist.
   encodeBindAttribute(moduleOp);
 
+  // EntryPointPattern needs its function converted first.
+  SmallVector<spirv::EntryPointOp> entryPoints;
+  moduleOp.walk([&](spirv::EntryPointOp op) { entryPoints.push_back(op); });
+  for (spirv::EntryPointOp op : entryPoints)
+    op->moveBefore(op->getBlock(), op->getBlock()->end());
+
   RewritePatternSet patterns(context);
 
   populateSPIRVToLLVMTypeConversion(converter, clientAPI);
 
   populateSPIRVToLLVMModuleConversionPatterns(converter, patterns);
   populateSPIRVToLLVMConversionPatterns(converter, patterns, clientAPI);
-  populateSPIRVToLLVMFunctionConversionPatterns(converter, patterns);
+  populateSPIRVToLLVMFunctionConversionPatterns(converter, patterns, clientAPI);
 
   ConversionTarget target(*context);
   target.addIllegalDialect<spirv::SPIRVDialect>();
