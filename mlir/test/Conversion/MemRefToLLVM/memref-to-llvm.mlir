@@ -687,6 +687,23 @@ func.func @memref_copy_noncontiguous(%in: memref<16x2xi32>, %offset: index) {
 
 // -----
 
+// Permuting contiguous unit dims of a dynamic identity memref keeps the
+// identity layout, so `memref.copy` lowers to `llvm.intr.memcpy`.
+// NEG-LABEL: func @memref_copy_identity_transpose
+// NEG-NOT: llvm.call @memrefCopy
+// CHECK-LABEL: func @memref_copy_identity_transpose
+func.func @memref_copy_identity_transpose(
+    %src: memref<?x?x1x1xf32>, %dst: memref<?x?x1x1xf32>) {
+  %t = memref.transpose %src (i, j, k, l) -> (i, j, l, k)
+      : memref<?x?x1x1xf32> to memref<?x?x1x1xf32>
+  memref.copy %t, %dst : memref<?x?x1x1xf32> to memref<?x?x1x1xf32>
+  // CHECK: llvm.intr.memcpy
+  return
+}
+// NEG: //{{ }}-----
+
+// -----
+
 // CHECK-LABEL: func @memref_copy_unranked
 func.func @memref_copy_unranked() {
   %0 = memref.alloc() : memref<2xi1>

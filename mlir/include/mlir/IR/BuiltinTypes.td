@@ -1050,10 +1050,10 @@ def Builtin_MemRef : Builtin_Type<"MemRef", "memref", [
     ///     trailing dimensions is 2 (stride 0 is dynamic)
     int64_t getNumContiguousTrailingDims();
 
-    /// Return a version of this type with identity layout if it can be
-    /// determined statically that the layout is the canonical contiguous
-    /// strided layout. Otherwise pass the layout into `simplifyAffineMap`
-    /// and return a copy of this type with simplified layout.
+    /// Return this type with the identity layout if the layout is statically
+    /// the canonical contiguous strided layout. Otherwise keep
+    /// `StridedLayoutAttr` unchanged, simplify single-result `AffineMapAttr`
+    /// layouts, and return custom layout attributes unchanged.
     MemRefType canonicalizeStridedLayout();
 
     /// [deprecated] Returns the memory space in old raw integer representation.
