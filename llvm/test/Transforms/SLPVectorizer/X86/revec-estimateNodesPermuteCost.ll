@@ -69,3 +69,64 @@ entry:
   store <4 x float> %27, ptr %9, align 16
   ret i32 0
 }
+
+define void @two_nodes_after_vector(i1 %d, ptr %in, ptr %out) {
+; CHECK-LABEL: @two_nodes_after_vector(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[IN:%.*]], i64 16
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[IN]], i64 48
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[IN]], i64 32
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[D:%.*]], <2 x i64> splat (i64 1), <2 x i64> zeroinitializer
+; CHECK-NEXT:    [[V2:%.*]] = load <2 x i64>, ptr [[P2]], align 16
+; CHECK-NEXT:    [[R2:%.*]] = xor <2 x i64> [[V2]], splat (i64 1)
+; CHECK-NEXT:    [[V0:%.*]] = load <2 x i64>, ptr [[IN]], align 16
+; CHECK-NEXT:    [[V6:%.*]] = load <2 x i64>, ptr [[P6]], align 16
+; CHECK-NEXT:    [[R6:%.*]] = xor <2 x i64> [[V0]], [[V6]]
+; CHECK-NEXT:    [[V4:%.*]] = load <2 x i64>, ptr [[P4]], align 16
+; CHECK-NEXT:    [[R7:%.*]] = xor <2 x i64> [[V4]], [[S]]
+; CHECK-NEXT:    [[R0:%.*]] = xor <2 x i64> [[S]], [[V0]]
+; CHECK-NEXT:    [[R4:%.*]] = xor <2 x i64> [[V4]], splat (i64 1)
+; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <2 x i64> [[R0]], <2 x i64> poison, <16 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <16 x i64> <i64 poison, i64 poison, i64 0, i64 0, i64 poison, i64 poison, i64 0, i64 0, i64 poison, i64 poison, i64 0, i64 0, i64 poison, i64 poison, i64 poison, i64 poison>, <16 x i64> [[TMP0]], <16 x i32> <i32 16, i32 17, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i64> [[R2]], <2 x i64> poison, <16 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <16 x i64> [[TMP1]], <16 x i64> [[TMP2]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 16, i32 17, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i64> [[R4]], <2 x i64> poison, <16 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <16 x i64> [[TMP3]], <16 x i64> [[TMP4]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 16, i32 17, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i64> [[R6]], <2 x i64> poison, <16 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <16 x i64> [[TMP5]], <16 x i64> [[TMP6]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 16, i32 17, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <2 x i64> [[R7]], <2 x i64> poison, <16 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <16 x i64> [[TMP7]], <16 x i64> [[TMP8]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 16, i32 17>
+; CHECK-NEXT:    store <16 x i64> [[TMP9]], ptr [[OUT:%.*]], align 16
+; CHECK-NEXT:    ret void
+;
+entry:
+  %p2 = getelementptr i8, ptr %in, i64 16
+  %v2 = load <2 x i64>, ptr %p2, align 16
+  %r2 = xor <2 x i64> %v2, splat (i64 1)
+  %v0 = load <2 x i64>, ptr %in, align 16
+  %p6 = getelementptr i8, ptr %in, i64 48
+  %v6 = load <2 x i64>, ptr %p6, align 16
+  %r6 = xor <2 x i64> %v0, %v6
+  %p4 = getelementptr i8, ptr %in, i64 32
+  %v4 = load <2 x i64>, ptr %p4, align 16
+  %s = select i1 %d, <2 x i64> splat (i64 1), <2 x i64> zeroinitializer
+  %r7 = xor <2 x i64> %v4, %s
+  %r0 = xor <2 x i64> %s, %v0
+  store <2 x i64> %r0, ptr %out, align 16
+  %g1 = getelementptr i8, ptr %out, i64 16
+  store <2 x i64> zeroinitializer, ptr %g1, align 16
+  %g2 = getelementptr i8, ptr %out, i64 32
+  store <2 x i64> %r2, ptr %g2, align 16
+  %g3 = getelementptr i8, ptr %out, i64 48
+  store <2 x i64> zeroinitializer, ptr %g3, align 16
+  %r4 = xor <2 x i64> %v4, splat (i64 1)
+  %g4 = getelementptr i8, ptr %out, i64 64
+  store <2 x i64> %r4, ptr %g4, align 16
+  %g5 = getelementptr i8, ptr %out, i64 80
+  store <2 x i64> zeroinitializer, ptr %g5, align 16
+  %g6 = getelementptr i8, ptr %out, i64 96
+  store <2 x i64> %r6, ptr %g6, align 16
+  %g7 = getelementptr i8, ptr %out, i64 112
+  store <2 x i64> %r7, ptr %g7, align 16
+  ret void
+}

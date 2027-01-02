@@ -16729,8 +16729,7 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
       Cost += createShuffle(&E1, E2, Mask, {}, TTI::VectorInstrContext::None);
       unsigned VF = Mask.size();
       if (Value *V1 = dyn_cast<Value *>(P.Vec)) {
-        VF = std::max(VF,
-                      getNumElements(V1->getType()));
+        VF = std::max(VF, getVF(V1));
       } else {
         const auto *E = cast<const TreeEntry *>(P.Vec);
         VF = std::max(VF, E->getVectorFactor());
@@ -17264,9 +17263,7 @@ public:
                    dyn_cast<const TreeEntry *>(InVectors.front().Vec)) {
       VF = std::max(VF, InTE->getVectorFactor());
     } else {
-      VF = std::max(VF, cast<FixedVectorType>(
-                            cast<Value *>(InVectors.front().Vec)->getType())
-                            ->getNumElements());
+      VF = std::max(VF, getVF(cast<Value *>(InVectors.front().Vec)));
     }
     InVectors.emplace_back(V1, ContextHint);
     for (unsigned Idx = 0, Sz = CommonMask.size(); Idx < Sz; ++Idx)
