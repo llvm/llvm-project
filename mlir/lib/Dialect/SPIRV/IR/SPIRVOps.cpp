@@ -674,10 +674,6 @@ static LogicalResult verifyConstantType(spirv::ConstantOp op, Attribute value,
   }
   if (auto arrayAttr = dyn_cast<ArrayAttr>(value)) {
     if (auto structType = dyn_cast<spirv::StructType>(opType)) {
-      // Identified (possibly recursive) structs are not supported as constants.
-      if (structType.isIdentified())
-        return op.emitOpError(
-            "cannot have an identified struct as a constant type");
       if (arrayAttr.size() != structType.getNumElements())
         return op.emitOpError("number of constituents (")
                << arrayAttr.size()
@@ -717,11 +713,8 @@ bool spirv::ConstantOp::isBuildableWith(Type type) {
   if (!isa<spirv::SPIRVType>(type))
     return false;
 
-  if (isa<SPIRVDialect>(type.getDialect())) {
-    if (auto structType = dyn_cast<spirv::StructType>(type))
-      return !structType.isIdentified();
-    return isa<spirv::ArrayType, ::mlir::MXI8Type>(type);
-  }
+  if (isa<SPIRVDialect>(type.getDialect()))
+    return isa<spirv::ArrayType, spirv::StructType, ::mlir::MXI8Type>(type);
 
   return true;
 }

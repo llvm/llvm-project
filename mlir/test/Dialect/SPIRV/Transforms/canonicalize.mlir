@@ -169,6 +169,16 @@ func.func @extract_array_interm() -> (vector<2xi32>) {
 
 // -----
 
+// CHECK-LABEL: extract_array_identified_struct
+func.func @extract_array_identified_struct() -> !spirv.struct<S, (i32)> {
+  // CHECK: spirv.Constant [5 : i32] : !spirv.struct<S, (i32)>
+  %0 = spirv.Constant [[5 : i32]] : !spirv.array<1 x !spirv.struct<S, (i32)>>
+  %1 = spirv.CompositeExtract %0[0 : i32] : !spirv.array<1 x !spirv.struct<S, (i32)>>
+  return %1 : !spirv.struct<S, (i32)>
+}
+
+// -----
+
 // CHECK-LABEL: extract_from_not_constant
 func.func @extract_from_not_constant() -> i32 {
   %0 = spirv.Variable : !spirv.ptr<vector<3xi32>, Function>

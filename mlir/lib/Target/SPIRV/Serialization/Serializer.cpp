@@ -613,8 +613,16 @@ Serializer::processTypeImpl(Location loc, Type type, uint32_t &typeID,
            prepareGraphType(loc, cast<GraphType>(type), typeEnum, operands))) ||
       succeeded(prepareBasicType(loc, type, typeID, typeEnum, operands,
                                  deferSerialization, serializationCtx))) {
-    if (deferSerialization)
+    if (deferSerialization) {
+      typeIDMap[type] = typeID;
       return success();
+    }
+
+    // A recursive reference in the pointee already emitted this pointer type.
+    if (uint32_t pointerTypeID = getTypeID(type)) {
+      typeID = pointerTypeID;
+      return success();
+    }
 
     typeIDMap[type] = typeID;
 
