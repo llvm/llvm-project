@@ -8,7 +8,8 @@
 # CHECK: bb.0:
 # CHECK: [[REG:%[0-9]+]]:intregs = A2_tfrsi 0
 # CHECK: bb.2:
-# CHECK: {{%[0-9]+}}:intregs = PHI {{%[0-9]+}}, %bb.0, [[REG]], %bb.2
+# CHECK: {{%[0-9]+}}:intregs = PHI {{%[0-9]+}}, %bb.0, [[COPY:%[0-9]+]], %bb.2
+# CHECK: [[COPY]]:intregs = COPY [[REG]]
 
 ---
 name:            poll_for_response

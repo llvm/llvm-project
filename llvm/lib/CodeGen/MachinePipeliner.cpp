@@ -637,7 +637,7 @@ bool MachinePipelinerImpl::canPipelineLoop(MachineLoop &L) {
     return false;
   }
 
-  // Remove any subregisters from inputs to phi nodes.
+  // Remove subregisters and loop-invariant backedge values from phi nodes.
   preprocessPhiNodes(*L.getHeader());
   return true;
 }
@@ -646,20 +646,24 @@ void MachinePipelinerImpl::preprocessPhiNodes(MachineBasicBlock &B) {
   MachineRegisterInfo &MRI = MF->getRegInfo();
   SlotIndexes &Slots = *LIS->getSlotIndexes();
 
-  for (MachineInstr &PI : B.phis()) {
+  // Don't use phis(): a copy inserted right after the phis is in its range.
+  for (MachineInstr &PI : B) {
+    if (!PI.isPHI())
+      break;
     MachineOperand &DefOp = PI.getOperand(0);
     assert(DefOp.getSubReg() == 0);
     auto *RC = MRI.getRegClass(DefOp.getReg());
 
     for (unsigned i = 1, n = PI.getNumOperands(); i != n; i += 2) {
       MachineOperand &RegOp = PI.getOperand(i);
-      if (RegOp.getSubReg() == 0)
+      MachineBasicBlock &PredB = *PI.getOperand(i + 1).getMBB();
+      // The expanders need the loop value of a phi to be defined in the loop.
+      bool IsInvariant = &PredB == &B && MRI.getDefBlock(RegOp.getReg()) != &B;
+      if (RegOp.getSubReg() == 0 && !IsInvariant)
         continue;
 
-      // If the operand uses a subregister, replace it with a new register
-      // without subregisters, and generate a copy to the new register.
+      // Replace the operand with a copy to a new register in the predecessor.
       Register NewReg = MRI.createVirtualRegister(RC);
-      MachineBasicBlock &PredB = *PI.getOperand(i+1).getMBB();
       MachineBasicBlock::iterator At = PredB.getFirstTerminator();
       const DebugLoc &DL = PredB.findDebugLoc(At);
       auto Copy = BuildMI(PredB, At, DL, TII->get(TargetOpcode::COPY), NewReg)
@@ -1024,6 +1028,18 @@ void SwingSchedulerDAG::schedule() {
   if (HasStaleEpilog && !NewInstrChanges.empty()) {
     LLVM_DEBUG(dbgs() << "Cannot safely expand chained loop-carried PHIs with "
                          "InstrChanges, abort pipelining\n");
+    return;
+  }
+  // The peeling expander miscompiles such a chain if it starts from a
+  // loop-invariant value.
+  if (HasStaleEpilog &&
+      any_of(Loop.getHeader()->phis(), [&](MachineInstr &Phi) {
+        MachineInstr *Def =
+            MF.getRegInfo().getVRegDef(getLoopPhiReg(Phi, Loop.getHeader()));
+        return Def->isCopy() && Loop.isLoopInvariant(*Def);
+      })) {
+    LLVM_DEBUG(dbgs() << "Cannot safely expand chained loop-carried PHIs of a "
+                         "loop-invariant value, abort pipelining\n");
     return;
   }
   bool PreferPeeling = HasStaleEpilog;
