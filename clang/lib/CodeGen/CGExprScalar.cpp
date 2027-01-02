@@ -3906,6 +3906,9 @@ Value *ScalarExprEmitter::VisitReal(const UnaryOperator *E,
                                     QualType PromotionType) {
   Expr *Op = E->getSubExpr();
   if (Op->getType()->isAnyComplexType()) {
+    if (!PromotionType.isNull() && !PromotionType->isAnyComplexType())
+      PromotionType = CGF.getContext().getComplexType(PromotionType);
+
     // If it's an l-value, load through the appropriate subobject l-value.
     // Note that we have to ask E because Op might be an l-value that
     // this won't work for, e.g. an Obj-C property.
@@ -3913,9 +3916,6 @@ Value *ScalarExprEmitter::VisitReal(const UnaryOperator *E,
       if (!PromotionType.isNull()) {
         CodeGenFunction::ComplexPairTy result = CGF.EmitComplexExpr(
             Op, /*IgnoreReal*/ IgnoreResultAssign, /*IgnoreImag*/ true);
-        PromotionType = PromotionType->isAnyComplexType()
-                            ? PromotionType
-                            : CGF.getContext().getComplexType(PromotionType);
         return result.first ? CGF.EmitPromotedValue(result, PromotionType).first
                             : result.first;
       }
@@ -3924,6 +3924,8 @@ Value *ScalarExprEmitter::VisitReal(const UnaryOperator *E,
           .getScalarVal();
     }
     // Otherwise, calculate and project.
+    if (!PromotionType.isNull())
+      return CGF.EmitPromotedComplexExpr(Op, PromotionType).first;
     return CGF.EmitComplexExpr(Op, false, true).first;
   }
 
@@ -3947,6 +3949,9 @@ Value *ScalarExprEmitter::VisitImag(const UnaryOperator *E,
                                     QualType PromotionType) {
   Expr *Op = E->getSubExpr();
   if (Op->getType()->isAnyComplexType()) {
+    if (!PromotionType.isNull() && !PromotionType->isAnyComplexType())
+      PromotionType = CGF.getContext().getComplexType(PromotionType);
+
     // If it's an l-value, load through the appropriate subobject l-value.
     // Note that we have to ask E because Op might be an l-value that
     // this won't work for, e.g. an Obj-C property.
@@ -3954,9 +3959,6 @@ Value *ScalarExprEmitter::VisitImag(const UnaryOperator *E,
       if (!PromotionType.isNull()) {
         CodeGenFunction::ComplexPairTy result = CGF.EmitComplexExpr(
             Op, /*IgnoreReal*/ true, /*IgnoreImag*/ IgnoreResultAssign);
-        PromotionType = PromotionType->isAnyComplexType()
-                            ? PromotionType
-                            : CGF.getContext().getComplexType(PromotionType);
         return result.second
                    ? CGF.EmitPromotedValue(result, PromotionType).second
                    : result.second;
@@ -3966,6 +3968,8 @@ Value *ScalarExprEmitter::VisitImag(const UnaryOperator *E,
           .getScalarVal();
     }
     // Otherwise, calculate and project.
+    if (!PromotionType.isNull())
+      return CGF.EmitPromotedComplexExpr(Op, PromotionType).second;
     return CGF.EmitComplexExpr(Op, true, false).second;
   }
 

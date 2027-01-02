@@ -1269,6 +1269,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   Previously the output could fail to compile.
 - Fixed `#pragma push_macro` and `#pragma pop_macro` losing macros imported from
   a module. (#GH255107)
+- Fixed an assertion failure, and a miscompile in builds without assertions, when
+  `__real__` or `__imag__` of a complex `_Float16` rvalue is used in arithmetic
+  that is evaluated with excess precision. (#GH257998)
 
 #### Bug Fixes to Compiler Builtins
 
