@@ -711,6 +711,17 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  floorf80
+  SRCS
+    floorf80.cpp
+  HDRS
+    ../floorf80.h
+  DEPENDS
+    libc.src.__support.CPP.bit
+    libc.src.__support.math.floorf80
+)
+
+add_entrypoint_object(
   floorbf16
   SRCS
     floorbf16.cpp

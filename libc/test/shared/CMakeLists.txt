@@ -205,6 +205,7 @@ else()
       libc.src.__support.math.floorf
       libc.src.__support.math.floorf128
       libc.src.__support.math.floorf16
+      libc.src.__support.math.floorf80
       libc.src.__support.math.floorl
       libc.src.__support.math.fma
       libc.src.__support.math.fmaf
@@ -633,6 +634,7 @@ else()
       libc.src.__support.math.floorf
       libc.src.__support.math.floorf128
       libc.src.__support.math.floorf16
+      libc.src.__support.math.floorf80
       libc.src.__support.math.floorl
       libc.src.__support.math.fabs
       libc.src.__support.math.fabsbf16

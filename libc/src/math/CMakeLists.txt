@@ -244,6 +244,7 @@ add_math_entrypoint_object(floorf)
 add_math_entrypoint_object(floorl)
 add_math_entrypoint_object(floorf16)
 add_math_entrypoint_object(floorf128)
+add_math_entrypoint_object(floorf80)
 add_math_entrypoint_object(floorbf16)
 
 add_math_entrypoint_object(fma)
