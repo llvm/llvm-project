@@ -33,3 +33,10 @@ void test_s_bitreplicate(global ulong* out, uint a)
 {
   *out = __builtin_amdgcn_s_bitreplicate(a);
 }
+
+// CHECK-LABEL: @test_s_wakeup()
+// CHECK: call{{.*}} void @llvm.amdgcn.s.wakeup()
+void test_s_wakeup() {
+  if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_s_wakeup))
+    __builtin_amdgcn_s_wakeup();
+}
