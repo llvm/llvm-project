@@ -249,6 +249,22 @@ struct AArch64ABIOptions {
 LLVM_ABI std::unique_ptr<TargetInfo>
 createAArch64TargetInfo(TypeBuilder &TB, const AArch64ABIOptions &Opts);
 
+/// Target flags that affect 64-bit PowerPC ELF ABI classification. Only the
+/// ELFv2 ABI is implemented.
+struct PPC64SVR4ABIOptions {
+  /// Floating-point values are passed in general-purpose registers, so no
+  /// aggregate is a homogeneous floating-point aggregate.
+  bool SoftFloat = false;
+  /// Compiling C++: zero-length bitfields do not affect whether an aggregate
+  /// is homogeneous, for compatibility with GCC.
+  bool IsCXX = false;
+  ABICompatInfo CompatInfo;
+};
+
+LLVM_ABI std::unique_ptr<TargetInfo>
+createPPC64SVR4TargetInfo(TypeBuilder &TB,
+                          const PPC64SVR4ABIOptions &Opts = {});
+
 } // namespace abi
 } // namespace llvm
 
