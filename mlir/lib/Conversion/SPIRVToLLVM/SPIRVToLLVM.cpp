@@ -309,6 +309,69 @@ static Type convertStructType(spirv::StructType type,
 //===----------------------------------------------------------------------===//
 
 namespace {
+/// Returns the attribute of `decoration` on `op`, or null if there is none.
+static Attribute getDecorationAttr(Operation *op,
+                                   spirv::Decoration decoration) {
+  // Do not build the attribute name for undecorated ops, the common case.
+  if (op->getRawDictionaryAttrs().empty())
+    return {};
+  return op->getDiscardableAttr(spirv::getDecorationString(decoration));
+}
+
+static LLVM::IntegerOverflowFlags getOverflowFlags(Operation *op) {
+  auto flags = LLVM::IntegerOverflowFlags::none;
+  flags = bitEnumSet(flags, LLVM::IntegerOverflowFlags::nsw,
+                     !!getDecorationAttr(op, spirv::Decoration::NoSignedWrap));
+  flags =
+      bitEnumSet(flags, LLVM::IntegerOverflowFlags::nuw,
+                 !!getDecorationAttr(op, spirv::Decoration::NoUnsignedWrap));
+  return flags;
+}
+
+static LLVM::FastmathFlags getFastmathFlags(Operation *op) {
+  using LLVM::FastmathFlags;
+  using spirv::FPFastMathMode;
+  auto fastMathMode = dyn_cast_or_null<spirv::FPFastMathModeAttr>(
+      getDecorationAttr(op, spirv::Decoration::FPFastMathMode));
+  if (!fastMathMode)
+    return FastmathFlags::none;
+
+  // LLVM reassoc allows any algebraic transformation, so it needs
+  // AllowTransform. AllowReassoc covers associativity only.
+  constexpr std::pair<FPFastMathMode, FastmathFlags> flagMap[] = {
+      {FPFastMathMode::Fast, FastmathFlags::fast},
+      {FPFastMathMode::NotNaN, FastmathFlags::nnan},
+      {FPFastMathMode::NotInf, FastmathFlags::ninf},
+      {FPFastMathMode::NSZ, FastmathFlags::nsz},
+      {FPFastMathMode::AllowRecip, FastmathFlags::arcp},
+      {FPFastMathMode::AllowContract, FastmathFlags::contract},
+      {FPFastMathMode::AllowTransform, FastmathFlags::reassoc}};
+  FastmathFlags flags = FastmathFlags::none;
+  for (auto [mode, flag] : flagMap)
+    if (spirv::bitEnumContainsAny(fastMathMode.getValue(), mode))
+      flags |= flag;
+  return flags;
+}
+
+/// Adds the overflow and fast-math flags that match the decorations of `op` to
+/// `properties`.
+template <typename LLVMOp>
+static typename LLVMOp::Properties
+getFlagProperties(Operation *op, typename LLVMOp::Properties properties = {}) {
+  if constexpr (LLVMOp::template hasTrait<
+                    LLVM::IntegerOverflowFlagsInterface::Trait>())
+    properties.overflowFlags |= getOverflowFlags(op);
+  if constexpr (LLVMOp::template hasTrait<
+                    LLVM::FastmathFlagsInterface::Trait>())
+    if (LLVM::FastmathFlags flags = getFastmathFlags(op);
+        flags != LLVM::FastmathFlags::none) {
+      if (properties.fastmathFlags)
+        flags |= properties.fastmathFlags.getValue();
+      properties.fastmathFlags =
+          LLVM::FastmathFlagsAttr::get(op->getContext(), flags);
+    }
+  return properties;
+}
 
 template <typename TargetOp, typename SourceOp>
 static LogicalResult
@@ -316,6 +379,12 @@ collectAttrsForConversion(SourceOp op,
                           typename TargetOp::Properties &properties,
                           SmallVectorImpl<NamedAttribute> &discardableAttrs) {
   NamedAttrList attrs(op->getDiscardableAttrDictionary());
+  // `getFlagProperties` handles these decorations.
+  if (!attrs.empty())
+    for (spirv::Decoration decoration :
+         {spirv::Decoration::NoSignedWrap, spirv::Decoration::NoUnsignedWrap,
+          spirv::Decoration::FPFastMathMode})
+      attrs.erase(spirv::getDecorationString(decoration));
   if (auto sourceProperties =
           dyn_cast_or_null<DictionaryAttr>(op->getPropertiesAsAttribute()))
     attrs.append(sourceProperties.getValue());
@@ -333,6 +402,7 @@ collectAttrsForConversion(SourceOp op,
           properties, attrs.getDictionary(op->getContext()),
           [&]() { return op.emitError("failed to convert properties"); })))
     return failure();
+  properties = getFlagProperties<TargetOp>(op, properties);
 
   auto convertedProperties = dyn_cast_or_null<DictionaryAttr>(
       TargetOp::getPropertiesAsAttr(op->getContext(), properties));
@@ -1336,13 +1406,14 @@ public:
       return rewriter.notifyMatchFailure(op, "type conversion failed");
 
     if (getBitWidth(fromType) < getBitWidth(toType)) {
-      rewriter.template replaceOpWithNewOp<LLVMExtOp>(op, dstType,
-                                                      adaptor.getOperands());
+      rewriter.template replaceOpWithNewOp<LLVMExtOp>(
+          op, dstType, adaptor.getOperands(), getFlagProperties<LLVMExtOp>(op));
       return success();
     }
     if (getBitWidth(fromType) > getBitWidth(toType)) {
-      rewriter.template replaceOpWithNewOp<LLVMTruncOp>(op, dstType,
-                                                        adaptor.getOperands());
+      rewriter.template replaceOpWithNewOp<LLVMTruncOp>(
+          op, dstType, adaptor.getOperands(),
+          getFlagProperties<LLVMTruncOp>(op));
       return success();
     }
     return failure();
@@ -1398,7 +1469,8 @@ public:
       return rewriter.notifyMatchFailure(op, "type conversion failed");
 
     rewriter.template replaceOpWithNewOp<LLVM::FCmpOp>(
-        op, dstType, predicate, op.getOperand1(), op.getOperand2());
+        op, dstType, predicate, op.getOperand1(), op.getOperand2(),
+        getFastmathFlags(op));
     return success();
   }
 };
@@ -1486,8 +1558,8 @@ public:
     unsigned numElements = op.getVector().getType().getNumElements();
     Value broadcasted = broadcast(op.getLoc(), adaptor.getScalar(), numElements,
                                   *getTypeConverter(), rewriter);
-    rewriter.replaceOpWithNewOp<LLVM::FMulOp>(op, dstType, adaptor.getVector(),
-                                              broadcasted);
+    rewriter.replaceOpWithNewOp<LLVM::FMulOp>(
+        op, dstType, adaptor.getVector(), broadcasted, getFastmathFlags(op));
     return success();
   }
 };
@@ -1534,8 +1606,8 @@ public:
         cast<IntegerType>(getElementTypeOrSelf(srcType)), 0);
     Value zero =
         createIntegerConstant(loc, srcType, dstType, rewriter, zeroAttr);
-    rewriter.replaceOpWithNewOp<LLVM::SubOp>(op, dstType, zero,
-                                             adaptor.getOperand());
+    rewriter.replaceOpWithNewOp<LLVM::SubOp>(
+        op, dstType, zero, adaptor.getOperand(), getOverflowFlags(op));
     return success();
   }
 };
@@ -2507,8 +2579,8 @@ public:
     Type op2Type = op.getOperand2().getType();
 
     if (op1Type == op2Type) {
-      rewriter.template replaceOpWithNewOp<LLVMOp>(op, dstType,
-                                                   adaptor.getOperands());
+      rewriter.template replaceOpWithNewOp<LLVMOp>(
+          op, dstType, adaptor.getOperands(), getFlagProperties<LLVMOp>(op));
       return success();
     }
 
@@ -2536,16 +2608,15 @@ public:
       return failure();
     }
 
-    Value result =
-        LLVMOp::create(rewriter, loc, dstType, adaptor.getOperand1(), extended);
-    rewriter.replaceOp(op, result);
+    rewriter.template replaceOpWithNewOp<LLVMOp>(
+        op, dstType, ValueRange{adaptor.getOperand1(), extended},
+        getFlagProperties<LLVMOp>(op));
     return success();
   }
 };
 
-// `llvm.intr.abs` requires an `is_int_min_poison` immarg that `spirv.GL.SAbs`
-// and `spirv.CL.s_abs` do not carry; default to `false` to preserve SPIR-V's
-// well-defined behavior on INT_MIN.
+// `spirv.GL.SAbs` and `spirv.CL.s_abs` are well-defined on INT_MIN unless
+// decorated with NoSignedWrap.
 template <typename SPIRVOp>
 class SAbsPattern : public SPIRVToLLVMConversion<SPIRVOp> {
 public:
@@ -2558,8 +2629,10 @@ public:
     if (!dstType)
       return rewriter.notifyMatchFailure(op, "type conversion failed");
 
+    bool isIntMinPoison =
+        !!getDecorationAttr(op, spirv::Decoration::NoSignedWrap);
     rewriter.template replaceOpWithNewOp<LLVM::AbsOp>(
-        op, dstType, adaptor.getOperand(), /*is_int_min_poison=*/false);
+        op, dstType, adaptor.getOperand(), isIntMinPoison);
     return success();
   }
 };
