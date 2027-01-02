@@ -1,5 +1,5 @@
 # RUN: llc %s -mtriple=x86_64-unknown -mattr=+avx512vl,+avx512dq \
-# RUN:   -run-pass=x86-compress-evex -o - | FileCheck %s
+# RUN:   -run-pass=x86-compress-evex -verify-machineinstrs -o - | FileCheck %s
 #
 # tryCompressMaskProducer folds VPMOV*2M + KMOV into VMOVMSK. The kill flag on
 # the XMM source must be derived from the VPMOV. Otherwise it inherits the kill
@@ -87,5 +87,33 @@ body:             |
     ; CHECK: $xmm1 = VBLENDVPSrrr killed $xmm2, killed $xmm1, killed $xmm0
     $k1 = VPMOVD2MZ128kr killed $xmm0
     $xmm1 = VPBLENDMDZ128rrk killed $k1, killed $xmm2, killed $xmm1
+    RET64 implicit killed $xmm1
+...
+
+---
+name:            movmsk_intervening_kill
+body:             |
+  bb.0:
+    liveins: $xmm0, $rsi
+    ; CHECK-LABEL: name: movmsk_intervening_kill
+    ; CHECK:      VMOVAPSmr killed $rsi, 1, $noreg, 0, $noreg, $xmm0
+    ; CHECK-NEXT: $eax = VMOVMSKPSrr {{(killed )?}}$xmm0
+    $k1 = VPMOVD2MZ128kr $xmm0
+    VMOVAPSmr killed $rsi, 1, $noreg, 0, $noreg, killed $xmm0
+    $eax = KMOVDrk killed $k1
+    RET64 $eax
+...
+
+---
+name:            blendv_intervening_alias_kill
+body:             |
+  bb.0:
+    liveins: $ymm0, $xmm1, $xmm2, $rsi
+    ; CHECK-LABEL: name: blendv_intervening_alias_kill
+    ; CHECK:      VMOVAPSYmr killed $rsi, 1, $noreg, 0, $noreg, $ymm0
+    ; CHECK-NEXT: $xmm1 = VBLENDVPSrrr killed $xmm1, killed $xmm2, {{(killed )?}}$xmm0
+    $k1 = VPMOVD2MZ128kr $xmm0
+    VMOVAPSYmr killed $rsi, 1, $noreg, 0, $noreg, killed $ymm0
+    $xmm1 = VMOVAPSZ128rrk killed $xmm1, killed $k1, killed $xmm2
     RET64 implicit killed $xmm1
 ...
