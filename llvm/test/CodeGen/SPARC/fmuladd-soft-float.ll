@@ -201,42 +201,45 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-64-NEXT:    .cfi_def_cfa_register %fp
 ; SOFT-FLOAT-64-NEXT:    .cfi_window_save
 ; SOFT-FLOAT-64-NEXT:    .cfi_register %o7, %i7
-; SOFT-FLOAT-64-NEXT:    ld [%fp+2267], %l0
-; SOFT-FLOAT-64-NEXT:    ld [%fp+2259], %l1
-; SOFT-FLOAT-64-NEXT:    ld [%fp+2251], %l2
-; SOFT-FLOAT-64-NEXT:    ld [%fp+2243], %l3
-; SOFT-FLOAT-64-NEXT:    ld [%fp+2227], %l4
-; SOFT-FLOAT-64-NEXT:    ld [%fp+2235], %o1
+; SOFT-FLOAT-64-NEXT:    srlx %i4, 32, %l0
+; SOFT-FLOAT-64-NEXT:    srlx %i5, 32, %l1
+; SOFT-FLOAT-64-NEXT:    srlx %i1, 32, %l2
+; SOFT-FLOAT-64-NEXT:    srlx %i3, 32, %l3
+; SOFT-FLOAT-64-NEXT:    srlx %i0, 32, %o0
 ; SOFT-FLOAT-64-NEXT:    call __mulsf3
-; SOFT-FLOAT-64-NEXT:    srl %i3, 0, %o0
-; SOFT-FLOAT-64-NEXT:    mov %o0, %i3
-; SOFT-FLOAT-64-NEXT:    srl %i2, 0, %o0
+; SOFT-FLOAT-64-NEXT:    srlx %i2, 32, %o1
+; SOFT-FLOAT-64-NEXT:    mov %o0, %l4
+; SOFT-FLOAT-64-NEXT:    srl %i0, 0, %o0
 ; SOFT-FLOAT-64-NEXT:    call __mulsf3
-; SOFT-FLOAT-64-NEXT:    mov %l4, %o1
+; SOFT-FLOAT-64-NEXT:    srl %i2, 0, %o1
+; SOFT-FLOAT-64-NEXT:    mov %o0, %i0
+; SOFT-FLOAT-64-NEXT:    mov %l2, %o0
+; SOFT-FLOAT-64-NEXT:    call __mulsf3
+; SOFT-FLOAT-64-NEXT:    mov %l3, %o1
 ; SOFT-FLOAT-64-NEXT:    mov %o0, %i2
 ; SOFT-FLOAT-64-NEXT:    srl %i1, 0, %o0
 ; SOFT-FLOAT-64-NEXT:    call __mulsf3
+; SOFT-FLOAT-64-NEXT:    srl %i3, 0, %o1
+; SOFT-FLOAT-64-NEXT:    call __addsf3
 ; SOFT-FLOAT-64-NEXT:    srl %i5, 0, %o1
-; SOFT-FLOAT-64-NEXT:    mov %o0, %i1
-; SOFT-FLOAT-64-NEXT:    srl %i0, 0, %o0
-; SOFT-FLOAT-64-NEXT:    call __mulsf3
-; SOFT-FLOAT-64-NEXT:    srl %i4, 0, %o1
-; SOFT-FLOAT-64-NEXT:    call __addsf3
-; SOFT-FLOAT-64-NEXT:    mov %l3, %o1
-; SOFT-FLOAT-64-NEXT:    mov %o0, %i0
-; SOFT-FLOAT-64-NEXT:    mov %i1, %o0
-; SOFT-FLOAT-64-NEXT:    call __addsf3
-; SOFT-FLOAT-64-NEXT:    mov %l2, %o1
 ; SOFT-FLOAT-64-NEXT:    mov %o0, %i1
 ; SOFT-FLOAT-64-NEXT:    mov %i2, %o0
 ; SOFT-FLOAT-64-NEXT:    call __addsf3
 ; SOFT-FLOAT-64-NEXT:    mov %l1, %o1
 ; SOFT-FLOAT-64-NEXT:    mov %o0, %i2
-; SOFT-FLOAT-64-NEXT:    mov %i3, %o0
+; SOFT-FLOAT-64-NEXT:    srl %i4, 0, %o1
+; SOFT-FLOAT-64-NEXT:    call __addsf3
+; SOFT-FLOAT-64-NEXT:    mov %i0, %o0
+; SOFT-FLOAT-64-NEXT:    mov %o0, %i0
+; SOFT-FLOAT-64-NEXT:    mov %l4, %o0
 ; SOFT-FLOAT-64-NEXT:    call __addsf3
 ; SOFT-FLOAT-64-NEXT:    mov %l0, %o1
+; SOFT-FLOAT-64-NEXT:    sllx %o0, 32, %i3
+; SOFT-FLOAT-64-NEXT:    or %i0, %i3, %i0
+; SOFT-FLOAT-64-NEXT:    sllx %i2, 32, %i2
+; SOFT-FLOAT-64-NEXT:    or %i1, %i2, %i1
 ; SOFT-FLOAT-64-NEXT:    ret
-; SOFT-FLOAT-64-NEXT:    restore %g0, %o0, %o3
+; SOFT-FLOAT-64-NEXT:    restore
   %product = fmul contract <4 x float> %a, %b
   %result = fadd contract <4 x float> %product, %c
   ret <4 x float> %result
