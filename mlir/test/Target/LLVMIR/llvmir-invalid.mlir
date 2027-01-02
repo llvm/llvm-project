@@ -249,6 +249,14 @@ llvm.func @active_lane_intr_wrong_type(%base : i64, %n : vector<7xi64>) -> vecto
 
 // -----
 
+llvm.func @active_lane_intr_mismatched_types(%base : i32, %n : i64) -> vector<2xi1> {
+  // expected-error @below{{'llvm.intr.get.active.lane.mask' op failed to verify that all of {base, n} have same type}}
+  %0 = llvm.intr.get.active.lane.mask %base, %n : i32, i64 to vector<2xi1>
+  llvm.return %0 : vector<2xi1>
+}
+
+// -----
+
 llvm.func @masked_load_intr_wrong_type(%ptr : i64, %mask : vector<7xi1>) -> vector<7xf32> {
   // expected-error @below{{op operand #0 must be LLVM pointer type, but got 'i64'}}
   %0 = llvm.intr.masked.load(%ptr, %mask), alignment(1) : (i64, vector<7xi1>) -> vector<7xf32>

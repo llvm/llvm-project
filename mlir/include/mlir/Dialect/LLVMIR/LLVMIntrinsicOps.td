@@ -1437,7 +1437,8 @@ def LLVM_MatrixTransposeOp
 
 /// Create a llvm.get.active.lane.mask to set a mask up to a given position.
 def LLVM_GetActiveLaneMaskOp
-    : LLVM_OneResultIntrOp<"get.active.lane.mask", [0], [0], [Pure]> {
+    : LLVM_OneResultIntrOp<"get.active.lane.mask", [0], [0],
+                           [Pure, AllTypesMatch<["base", "n"]>]> {
   let arguments = (ins AnySignlessInteger:$base, AnySignlessInteger:$n);
   let assemblyFormat = "$base `,` $n attr-dict `:` "
     "type($base) `,` type($n) `to` type($res)";
