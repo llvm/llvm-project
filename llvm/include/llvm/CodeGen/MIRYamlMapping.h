@@ -15,6 +15,7 @@
 #define LLVM_CODEGEN_MIRYAMLMAPPING_H
 
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
@@ -286,6 +287,7 @@ struct MachineStackObject {
   StringValue CalleeSavedRegister;
   bool CalleeSavedRestored = true;
   std::optional<int64_t> LocalOffset;
+  std::optional<MachineFrameInfo::SSPLayoutKind> SSPLayout;
   StringValue DebugVar;
   StringValue DebugExpr;
   StringValue DebugLoc;
@@ -293,12 +295,12 @@ struct MachineStackObject {
   bool operator==(const MachineStackObject &Other) const {
     return ID == Other.ID && Name == Other.Name && Type == Other.Type &&
            Offset == Other.Offset && Size == Other.Size &&
-           Alignment == Other.Alignment &&
-           StackID == Other.StackID &&
+           Alignment == Other.Alignment && StackID == Other.StackID &&
            CalleeSavedRegister == Other.CalleeSavedRegister &&
            CalleeSavedRestored == Other.CalleeSavedRestored &&
-           LocalOffset == Other.LocalOffset && DebugVar == Other.DebugVar &&
-           DebugExpr == Other.DebugExpr && DebugLoc == Other.DebugLoc;
+           LocalOffset == Other.LocalOffset && SSPLayout == Other.SSPLayout &&
+           DebugVar == Other.DebugVar && DebugExpr == Other.DebugExpr &&
+           DebugLoc == Other.DebugLoc;
   }
 };
 
@@ -307,6 +309,15 @@ template <> struct ScalarEnumerationTraits<MachineStackObject::ObjectType> {
     IO.enumCase(Type, "default", MachineStackObject::DefaultType);
     IO.enumCase(Type, "spill-slot", MachineStackObject::SpillSlot);
     IO.enumCase(Type, "variable-sized", MachineStackObject::VariableSized);
+  }
+};
+
+template <> struct ScalarEnumerationTraits<MachineFrameInfo::SSPLayoutKind> {
+  static void enumeration(yaml::IO &IO, MachineFrameInfo::SSPLayoutKind &Kind) {
+    IO.enumCase(Kind, "none", MachineFrameInfo::SSPLK_None);
+    IO.enumCase(Kind, "large-array", MachineFrameInfo::SSPLK_LargeArray);
+    IO.enumCase(Kind, "small-array", MachineFrameInfo::SSPLK_SmallArray);
+    IO.enumCase(Kind, "addr-of", MachineFrameInfo::SSPLK_AddrOf);
   }
 };
 
@@ -329,6 +340,8 @@ template <> struct MappingTraits<MachineStackObject> {
                        true);
     YamlIO.mapOptional("local-offset", Object.LocalOffset,
                        std::optional<int64_t>());
+    YamlIO.mapOptional("ssp-layout", Object.SSPLayout,
+                       std::optional<MachineFrameInfo::SSPLayoutKind>());
     YamlIO.mapOptional("debug-info-variable", Object.DebugVar,
                        StringValue()); // Don't print it out when it's empty.
     YamlIO.mapOptional("debug-info-expression", Object.DebugExpr,

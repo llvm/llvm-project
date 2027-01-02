@@ -1,0 +1,42 @@
+# RUN: llc -mtriple=x86_64 -run-pass=none -o - %s | FileCheck %s
+
+# Check that ssp-layout round trips and is not printed when it is none.
+
+--- |
+
+  define void @test() nounwind {
+    %large = alloca [32 x i8]
+    %small = alloca [4 x i8]
+    %addr = alloca i64
+    %none = alloca i64
+    ret void
+  }
+
+...
+---
+name:            test
+# CHECK: stack:
+# CHECK-NEXT: - { id: 0, name: large, type: default, offset: 0, size: 32, alignment: 1,
+# CHECK-NEXT: stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+# CHECK-NEXT: ssp-layout: large-array, debug-info-variable: '', debug-info-expression: '',
+# CHECK-NEXT: debug-info-location: '' }
+# CHECK-NEXT: - { id: 1, name: small, type: default, offset: 0, size: 4, alignment: 1,
+# CHECK-NEXT: stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+# CHECK-NEXT: ssp-layout: small-array, debug-info-variable: '', debug-info-expression: '',
+# CHECK-NEXT: debug-info-location: '' }
+# CHECK-NEXT: - { id: 2, name: addr, type: default, offset: 0, size: 8, alignment: 8,
+# CHECK-NEXT: stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+# CHECK-NEXT: ssp-layout: addr-of, debug-info-variable: '', debug-info-expression: '',
+# CHECK-NEXT: debug-info-location: '' }
+# CHECK-NEXT: - { id: 3, name: none, type: default, offset: 0, size: 8, alignment: 8,
+# CHECK-NEXT: stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+# CHECK-NEXT: debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
+stack:
+  - { id: 0, name: large, size: 32, alignment: 1, ssp-layout: large-array }
+  - { id: 1, name: small, size: 4, alignment: 1, ssp-layout: small-array }
+  - { id: 2, name: addr, size: 8, alignment: 8, ssp-layout: addr-of }
+  - { id: 3, name: none, size: 8, alignment: 8, ssp-layout: none }
+body: |
+  bb.0:
+    RET64
+...
