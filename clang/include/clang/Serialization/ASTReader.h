@@ -449,7 +449,8 @@ public:
     /// the AST file is safe to read into the current context.
     Success,
 
-    /// The AST file itself appears corrupted.
+    /// Reading the AST file failed, e.g. because it's corrupted or conflicts
+    /// with already loaded module files.
     Failure,
 
     /// The AST file was missing.
