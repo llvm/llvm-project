@@ -2363,6 +2363,12 @@ bool CombineRuleBuilder::emitCodeGenInstructionMatchPattern(
 
     // Handle immediates.
     if (RemappedO.hasImmValue()) {
+      // A tied operand takes no other checks, so the value would be dropped.
+      if (OM.isSameAsAnotherOperand()) {
+        PrintError("immediate operand '" + OpName +
+                   "' cannot share its name with another operand");
+        return false;
+      }
       if (isLiteralImm(P, Idx))
         OM.addPredicate<LiteralIntOperandMatcher>(RemappedO.getImmValue());
       else
