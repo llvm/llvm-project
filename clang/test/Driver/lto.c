@@ -139,3 +139,8 @@
 // RUN: FileCheck --check-prefix=CHECK-TIME-REPORT < %t %s
 //
 // CHECK-TIME-REPORT: "-plugin-opt=-time-passes"
+
+// RUN: %clang --target=x86_64-unknown-linux-gnu --sysroot=%S/Inputs/basic_cross_linux_tree %s \
+// RUN:   -fuse-ld=lld -flto -flto-linker-scripts -### 2>&1 | \
+// RUN:   FileCheck --check-prefix=LTO-LINKER-SCRIPTS %s
+// LTO-LINKER-SCRIPTS: "--lto-linker-scripts"
