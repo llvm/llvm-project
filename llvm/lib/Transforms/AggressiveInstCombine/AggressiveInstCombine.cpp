@@ -660,7 +660,9 @@ static bool tryToRecognizePopCount1(Instruction &I) {
     else if (match(Start,
                    m_c_Add(m_LShr(m_Value(ShiftOp), m_SpecificInt(I / 2)),
                            m_And(m_Deferred(ShiftOp), m_APInt(AndMask1))))) {
-      if (!isValidNarrowedMask(*AndMask1, Mask, ShiftOp))
+      APInt NeededZero = (~Mask).shl(I / 2);
+      if (!isValidNarrowedMask(*AndMask1, Mask, ShiftOp) ||
+          (!NeededZero.isZero() && !MaskedValueIsZero(ShiftOp, NeededZero, SQ)))
         return false;
     } else
       return false;
