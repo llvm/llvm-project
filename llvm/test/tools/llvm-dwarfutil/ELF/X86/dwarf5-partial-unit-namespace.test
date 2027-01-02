@@ -10,16 +10,16 @@
 ## ns::S foo1() { ... }
 
 # RUN: yaml2obj %s -DROOT=DW_TAG_compile_unit -DUNITTYPE=DW_UT_compile -o %t.cu.o
-# RUN: llvm-dwarfutil %t.cu.o %t.cu.classic
+# RUN: llvm-dwarfutil --verify %t.cu.o %t.cu.classic
 # RUN: llvm-dwarfdump --debug-info %t.cu.classic | FileCheck %s --check-prefixes=CLASSIC,CLASSIC-CU
-# RUN: llvm-dwarfutil --linker parallel %t.cu.o %t.cu.parallel
+# RUN: llvm-dwarfutil --verify --linker parallel %t.cu.o %t.cu.parallel
 # RUN: llvm-dwarfdump --debug-info %t.cu.parallel | FileCheck %s --check-prefixes=PARALLEL,PARALLEL-CU \
 # RUN:   --implicit-check-not='DW_AT_name ("U01")'
 
 # RUN: yaml2obj %s -DROOT=DW_TAG_partial_unit -DUNITTYPE=DW_UT_partial -o %t.pu.o
-# RUN: llvm-dwarfutil %t.pu.o %t.pu.classic
+# RUN: llvm-dwarfutil --verify %t.pu.o %t.pu.classic
 # RUN: llvm-dwarfdump --debug-info %t.pu.classic | FileCheck %s --check-prefixes=CLASSIC,CLASSIC-PU
-# RUN: llvm-dwarfutil --linker parallel %t.pu.o %t.pu.parallel
+# RUN: llvm-dwarfutil --verify --linker parallel %t.pu.o %t.pu.parallel
 # RUN: llvm-dwarfdump --debug-info %t.pu.parallel | FileCheck %s --check-prefixes=PARALLEL,PARALLEL-PU \
 # RUN:   --implicit-check-not=DW_TAG_partial_unit --implicit-check-not='DW_AT_name ("U01")'
 
@@ -53,8 +53,6 @@
 # PARALLEL-NEXT:   DW_AT_name ("foo1")
 # PARALLEL:        DW_AT_type (0x00000000[[S]] "ns::S")
 
-## The root carries DW_AT_str_offsets_base, which the linker adds only to a
-## DW_TAG_compile_unit root (#219365).
 --- !ELF
 FileHeader:
   Class:    ELFCLASS64
