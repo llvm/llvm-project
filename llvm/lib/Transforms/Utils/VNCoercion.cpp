@@ -62,6 +62,7 @@ bool VNCoercion::canCoerceMustAliasedValueToLoad(Value *StoredVal, Type *LoadTy,
     // As a special case, allow coercion of memset used to initialize
     // an array w/null.  Despite non-integral pointers not generally having a
     // specific bit pattern, we do assume null is zero.
+    // TODO: Use DataLayout::getNullPtrValue instead of assuming null is zero.
     if (auto *CI = dyn_cast<Constant>(StoredVal); CI && CI->isNullValue())
       return true;
     if (DL.mustNotIntroducePtrToInt(StoredTy) ||
