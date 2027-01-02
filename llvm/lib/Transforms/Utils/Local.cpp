@@ -3857,6 +3857,18 @@ Type *llvm::getLosslessMergedType(Type *A, Type *B, const DataLayout &DL) {
                                  Bits.getKnownMinValue() / EltBits);
 }
 
+Type *llvm::getLosslessLoadCSEType(const LoadInst &EarlierLI, Type *LaterTy,
+                                   const DataLayout &DL) {
+  Type *EarlierTy = EarlierLI.getType();
+  // Integers carry no provenance, so they can also be forwarded from a pointer.
+  if (EarlierTy->isPointerTy() && LaterTy->isIntegerTy())
+    return EarlierTy;
+  Type *MergedTy = getLosslessMergedType(EarlierTy, LaterTy, DL);
+  if (MergedTy != EarlierTy && !EarlierLI.isSimple())
+    return nullptr;
+  return MergedTy;
+}
+
 bool llvm::inferAttributesFromOthers(Function &F) {
   // Note: We explicitly check for attributes rather than using cover functions
   // because some of the cover functions include the logic being implemented.
