@@ -245,6 +245,9 @@ using StatementSemanticsPass2 = SemanticsVisitor<AllocateChecker,
 static bool PerformStatementSemantics(
     SemanticsContext &context, parser::Program &program) {
   ResolveNames(context, program, context.globalScope());
+  if (context.hasModuleCycle()) {
+    return false; // no scopes were created, so nothing can be checked
+  }
   RewriteParseTree(context, program);
   ComputeOffsets(context, context.globalScope());
   CheckDeclarations(context);
