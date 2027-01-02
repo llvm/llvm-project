@@ -33,6 +33,13 @@
 #include <__new/launder.h>
 #include <initializer_list>
 
+#if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
+#  pragma GCC system_header
+#endif
+
+_LIBCPP_PUSH_MACROS
+#include <__undef_macros>
+
 _LIBCPP_BEGIN_NAMESPACE_STD
 #if _LIBCPP_STD_VER >= 26
 
@@ -64,11 +71,11 @@ using __add_cv_ref_t _LIBCPP_NODEBUG = __add_cv_ref<_Tp, _Const, _Ref>::__type;
 template <class>
 struct __is_in_place: std::false_type {};
 
-template <class T>
-struct __is_in_place<std::in_place_type_t<T>>: std::true_type {};
+template <class _Tp>
+struct __is_in_place<std::in_place_type_t<_Tp>>: std::true_type {};
 
-template <class T>
-inline constexpr bool __is_in_place_v _LIBCPP_NODEBUG = __is_in_place<std::remove_cvref_t<T>>::value;
+template <class _Tp>
+inline constexpr bool __is_in_place_v _LIBCPP_NODEBUG = __is_in_place<std::remove_cvref_t<_Tp>>::value;
 
 template <class _Tp>
 inline constexpr bool __is_nullable_v _LIBCPP_NODEBUG =
@@ -1053,5 +1060,7 @@ public:
 #endif //_LIBCPP_STD_VER
 
 _LIBCPP_END_NAMESPACE_STD
+
+_LIBCPP_POP_MACROS
 
 #endif // _LIBCPP___FUNCTIONAL_COPYABLE_FUNCTION_H
