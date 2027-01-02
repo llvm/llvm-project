@@ -5,10 +5,6 @@
 
 Finds `@throw` statements in Objective-C files.
 
-For the same reason as in the Google C++ Style Guide section
-[Exceptions](https://google.github.io/styleguide/cppguide.html#Exceptions),
-we prefer not throwing exceptions from Objective-C code.
-
 Instead, prefer passing in `NSError **` and return `BOOL` to indicate
 success or failure.
 
