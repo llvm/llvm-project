@@ -1361,22 +1361,22 @@ define amdgpu_gfx void @func_stacksave_sgpr(ptr addrspace(5) inreg %stack) #0 {
 ; WAVE32-O0-LABEL: func_stacksave_sgpr:
 ; WAVE32-O0:       ; %bb.0:
 ; WAVE32-O0-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; WAVE32-O0-NEXT:    s_lshl_b32 s34, s4, 5
-; WAVE32-O0-NEXT:    s_mov_b32 s32, s34
+; WAVE32-O0-NEXT:    s_lshl_b32 s35, s4, 5
+; WAVE32-O0-NEXT:    s_mov_b32 s32, s35
 ; WAVE32-O0-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; WAVE64-O0-LABEL: func_stacksave_sgpr:
 ; WAVE64-O0:       ; %bb.0:
 ; WAVE64-O0-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; WAVE64-O0-NEXT:    s_lshl_b32 s34, s4, 6
-; WAVE64-O0-NEXT:    s_mov_b32 s32, s34
+; WAVE64-O0-NEXT:    s_lshl_b32 s35, s4, 6
+; WAVE64-O0-NEXT:    s_mov_b32 s32, s35
 ; WAVE64-O0-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; WAVE32-WWM-PREALLOC-LABEL: func_stacksave_sgpr:
 ; WAVE32-WWM-PREALLOC:       ; %bb.0:
 ; WAVE32-WWM-PREALLOC-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; WAVE32-WWM-PREALLOC-NEXT:    s_lshl_b32 s34, s4, 5
-; WAVE32-WWM-PREALLOC-NEXT:    s_mov_b32 s32, s34
+; WAVE32-WWM-PREALLOC-NEXT:    s_lshl_b32 s35, s4, 5
+; WAVE32-WWM-PREALLOC-NEXT:    s_mov_b32 s32, s35
 ; WAVE32-WWM-PREALLOC-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GISEL-WAVE32-OPT-LABEL: func_stacksave_sgpr:
@@ -1394,15 +1394,15 @@ define amdgpu_gfx void @func_stacksave_sgpr(ptr addrspace(5) inreg %stack) #0 {
 ; GISEL-WAVE32-O0-LABEL: func_stacksave_sgpr:
 ; GISEL-WAVE32-O0:       ; %bb.0:
 ; GISEL-WAVE32-O0-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-WAVE32-O0-NEXT:    s_lshl_b32 s34, s4, 5
-; GISEL-WAVE32-O0-NEXT:    s_mov_b32 s32, s34
+; GISEL-WAVE32-O0-NEXT:    s_lshl_b32 s35, s4, 5
+; GISEL-WAVE32-O0-NEXT:    s_mov_b32 s32, s35
 ; GISEL-WAVE32-O0-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GISEL-WAVE64-O0-LABEL: func_stacksave_sgpr:
 ; GISEL-WAVE64-O0:       ; %bb.0:
 ; GISEL-WAVE64-O0-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-WAVE64-O0-NEXT:    s_lshl_b32 s34, s4, 6
-; GISEL-WAVE64-O0-NEXT:    s_mov_b32 s32, s34
+; GISEL-WAVE64-O0-NEXT:    s_lshl_b32 s35, s4, 6
+; GISEL-WAVE64-O0-NEXT:    s_mov_b32 s32, s35
 ; GISEL-WAVE64-O0-NEXT:    s_setpc_b64 s[30:31]
   call void @llvm.stackrestore.p5(ptr addrspace(5) %stack)
   ret void

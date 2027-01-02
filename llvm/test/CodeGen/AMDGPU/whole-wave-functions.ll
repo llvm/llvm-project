@@ -1260,7 +1260,7 @@ define amdgpu_gfx_whole_wave void @inreg_args(i1 %active, i32 inreg %i32, <4 x i
 ; GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
-; GISEL-NEXT:    s_xor_saveexec_b32 s34, -1
+; GISEL-NEXT:    s_xor_saveexec_b32 s35, -1
 ; GISEL-NEXT:    s_clause 0x5 ; 24-byte Folded Spill
 ; GISEL-NEXT:    scratch_store_b32 off, v0, s32
 ; GISEL-NEXT:    scratch_store_b32 off, v1, s32 offset:4
@@ -1281,7 +1281,7 @@ define amdgpu_gfx_whole_wave void @inreg_args(i1 %active, i32 inreg %i32, <4 x i
 ; GISEL-NEXT:    s_clause 0x1
 ; GISEL-NEXT:    scratch_store_b128 off, v[0:3], s11
 ; GISEL-NEXT:    scratch_store_b32 off, v5, s11
-; GISEL-NEXT:    s_xor_b32 exec_lo, s34, -1
+; GISEL-NEXT:    s_xor_b32 exec_lo, s35, -1
 ; GISEL-NEXT:    s_clause 0x5 ; 24-byte Folded Reload
 ; GISEL-NEXT:    scratch_load_b32 v0, off, s32
 ; GISEL-NEXT:    scratch_load_b32 v1, off, s32 offset:4
@@ -1289,7 +1289,7 @@ define amdgpu_gfx_whole_wave void @inreg_args(i1 %active, i32 inreg %i32, <4 x i
 ; GISEL-NEXT:    scratch_load_b32 v3, off, s32 offset:12
 ; GISEL-NEXT:    scratch_load_b32 v4, off, s32 offset:16
 ; GISEL-NEXT:    scratch_load_b32 v5, off, s32 offset:20
-; GISEL-NEXT:    s_mov_b32 exec_lo, s34
+; GISEL-NEXT:    s_mov_b32 exec_lo, s35
 ; GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1339,7 +1339,7 @@ define amdgpu_gfx_whole_wave void @inreg_args(i1 %active, i32 inreg %i32, <4 x i
 ; GISEL64-NEXT:    s_wait_samplecnt 0x0
 ; GISEL64-NEXT:    s_wait_bvhcnt 0x0
 ; GISEL64-NEXT:    s_wait_kmcnt 0x0
-; GISEL64-NEXT:    s_xor_saveexec_b64 s[34:35], -1
+; GISEL64-NEXT:    s_xor_saveexec_b64 s[36:37], -1
 ; GISEL64-NEXT:    s_clause 0x5 ; 24-byte Folded Spill
 ; GISEL64-NEXT:    scratch_store_b32 off, v0, s32
 ; GISEL64-NEXT:    scratch_store_b32 off, v1, s32 offset:4
@@ -1363,7 +1363,7 @@ define amdgpu_gfx_whole_wave void @inreg_args(i1 %active, i32 inreg %i32, <4 x i
 ; GISEL64-NEXT:    s_clause 0x1
 ; GISEL64-NEXT:    scratch_store_b128 off, v[0:3], s11
 ; GISEL64-NEXT:    scratch_store_b32 off, v5, s11
-; GISEL64-NEXT:    s_xor_b64 exec, s[34:35], -1
+; GISEL64-NEXT:    s_xor_b64 exec, s[36:37], -1
 ; GISEL64-NEXT:    s_clause 0x5 ; 24-byte Folded Reload
 ; GISEL64-NEXT:    scratch_load_b32 v0, off, s32
 ; GISEL64-NEXT:    scratch_load_b32 v1, off, s32 offset:4
@@ -1371,7 +1371,7 @@ define amdgpu_gfx_whole_wave void @inreg_args(i1 %active, i32 inreg %i32, <4 x i
 ; GISEL64-NEXT:    scratch_load_b32 v3, off, s32 offset:12
 ; GISEL64-NEXT:    scratch_load_b32 v4, off, s32 offset:16
 ; GISEL64-NEXT:    scratch_load_b32 v5, off, s32 offset:20
-; GISEL64-NEXT:    s_mov_b64 exec, s[34:35]
+; GISEL64-NEXT:    s_mov_b64 exec, s[36:37]
 ; GISEL64-NEXT:    s_wait_loadcnt 0x0
 ; GISEL64-NEXT:    s_setpc_b64 s[30:31]
 ;
