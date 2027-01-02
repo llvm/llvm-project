@@ -2950,10 +2950,8 @@ public:
 
   void setPreviousDeclaration(FunctionDecl * PrevDecl);
 
-  FunctionDecl *getCanonicalDecl() override;
-  const FunctionDecl *getCanonicalDecl() const {
-    return const_cast<FunctionDecl*>(this)->getCanonicalDecl();
-  }
+  FunctionDecl *getCanonicalDecl() override { return getFirstDecl(); }
+  const FunctionDecl *getCanonicalDecl() const { return getFirstDecl(); }
 
   unsigned getBuiltinID(bool ConsiderWrapperFunctions = false) const;
 
@@ -3940,6 +3938,8 @@ private:
     return cast<ExtInfo *>(TypedefNameDeclOrQualifier);
   }
 
+  TagDecl *getDefinitionSlow() const;
+
 protected:
   TagDecl(Kind DK, TagKind TK, const ASTContext &C, DeclContext *DC,
           SourceLocation L, IdentifierInfo *Id, TagDecl *PrevDecl,
@@ -3999,10 +3999,8 @@ public:
   SourceLocation getOuterLocStart() const;
   SourceRange getSourceRange() const override LLVM_READONLY;
 
-  TagDecl *getCanonicalDecl() override;
-  const TagDecl *getCanonicalDecl() const {
-    return const_cast<TagDecl*>(this)->getCanonicalDecl();
-  }
+  TagDecl *getCanonicalDecl() override { return getFirstDecl(); }
+  const TagDecl *getCanonicalDecl() const { return getFirstDecl(); }
 
   /// Return true if this declaration is a completion definition of the type.
   /// Provided for consistency.
@@ -4091,7 +4089,11 @@ public:
   ///  whether or not the struct/union/class/enum type is defined.
   ///  This method returns NULL if there is no TagDecl that defines
   ///  the struct/union/class/enum.
-  TagDecl *getDefinition() const;
+  TagDecl *getDefinition() const {
+    if (LLVM_LIKELY(isCompleteDefinition() || isBeingDefined()))
+      return const_cast<TagDecl *>(this);
+    return getDefinitionSlow();
+  }
 
   TagDecl *getDefinitionOrSelf() const {
     if (TagDecl *Def = getDefinition())

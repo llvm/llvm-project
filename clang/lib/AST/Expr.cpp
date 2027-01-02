@@ -3131,12 +3131,12 @@ Expr *Expr::IgnoreParens() {
   return IgnoreExprNodes(this, IgnoreParensSingleStep);
 }
 
-Expr *Expr::IgnoreParenImpCasts() {
+Expr *Expr::IgnoreParenImpCastsSlow() {
   return IgnoreExprNodes(this, IgnoreParensSingleStep,
                          IgnoreImplicitCastsExtraSingleStep);
 }
 
-Expr *Expr::IgnoreParenCasts() {
+Expr *Expr::IgnoreParenCastsSlow() {
   return IgnoreExprNodes(this, IgnoreParensSingleStep, IgnoreCastsSingleStep);
 }
 

@@ -525,7 +525,7 @@ public:
   }
 
   const CXXRecordDecl *getCanonicalDecl() const {
-    return const_cast<CXXRecordDecl*>(this)->getCanonicalDecl();
+    return cast<CXXRecordDecl>(getFirstDecl());
   }
 
   CXXRecordDecl *getPreviousDecl() {
@@ -2267,7 +2267,7 @@ public:
     return cast<CXXMethodDecl>(FunctionDecl::getCanonicalDecl());
   }
   const CXXMethodDecl *getCanonicalDecl() const {
-    return const_cast<CXXMethodDecl*>(this)->getCanonicalDecl();
+    return cast<CXXMethodDecl>(getFirstDecl());
   }
 
   CXXMethodDecl *getMostRecentDecl() {

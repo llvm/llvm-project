@@ -973,7 +973,13 @@ public:
   /// * What IgnoreImpCasts() skips
   /// * MaterializeTemporaryExpr
   /// * SubstNonTypeTemplateParmExpr
-  Expr *IgnoreParenImpCasts() LLVM_READONLY;
+  Expr *IgnoreParenImpCasts() LLVM_READONLY {
+    StmtClass SC = getStmtClass();
+    if (LLVM_LIKELY(!mayBeSkippedAsParen(SC) && SC != ImplicitCastExprClass &&
+                    !mayBeSkippedWithCasts(SC)))
+      return this;
+    return IgnoreParenImpCastsSlow();
+  }
   const Expr *IgnoreParenImpCasts() const {
     return const_cast<Expr *>(this)->IgnoreParenImpCasts();
   }
@@ -982,11 +988,37 @@ public:
   /// until reaching a fixed point. Skips:
   /// * What IgnoreParens() skips
   /// * What IgnoreCasts() skips
-  Expr *IgnoreParenCasts() LLVM_READONLY;
+  Expr *IgnoreParenCasts() LLVM_READONLY {
+    StmtClass SC = getStmtClass();
+    bool IsCast = SC >= firstCastExprConstant && SC <= lastCastExprConstant;
+    if (LLVM_LIKELY(!mayBeSkippedAsParen(SC) && !IsCast &&
+                    !mayBeSkippedWithCasts(SC)))
+      return this;
+    return IgnoreParenCastsSlow();
+  }
   const Expr *IgnoreParenCasts() const {
     return const_cast<Expr *>(this)->IgnoreParenCasts();
   }
 
+private:
+  // These methods must track the skipping semantics of IgnoreParensSingleStep,
+  // IgnoreImplicitCastsExtraSingleStep and IgnoreCastsSingleStep.
+  // REVIEWER: This is so fragile :-/
+  static bool mayBeSkippedAsParen(StmtClass SC) {
+    return SC == ParenExprClass || SC == UnaryOperatorClass ||
+           SC == GenericSelectionExprClass || SC == ChooseExprClass ||
+           SC == PredefinedExprClass;
+  }
+  static bool mayBeSkippedWithCasts(StmtClass SC) {
+    return (SC >= firstFullExprConstant && SC <= lastFullExprConstant) ||
+           SC == MaterializeTemporaryExprClass ||
+           SC == SubstNonTypeTemplateParmExprClass;
+  }
+
+  Expr *IgnoreParenImpCastsSlow() LLVM_READONLY;
+  Expr *IgnoreParenCastsSlow() LLVM_READONLY;
+
+public:
   /// Skip conversion operators. If this Expr is a call to a conversion
   /// operator, return the argument.
   Expr *IgnoreConversionOperatorSingleStep() LLVM_READONLY;

@@ -420,6 +420,7 @@ private:
                                Sema::AcceptableKind Kind);
   static bool isReachableSlow(Sema &SemaRef, NamedDecl *D);
   NamedDecl *getAcceptableDeclSlow(NamedDecl *D) const;
+  void resolveKindSlow();
 
 public:
   /// Returns the identifier namespace mask for this lookup.
@@ -518,7 +519,25 @@ public:
   ///
   /// This should be called in any environment where lookup might
   /// generate multiple lookup results.
-  void resolveKind();
+  void resolveKind() {
+    unsigned N = Decls.size();
+    if (LLVM_UNLIKELY(N > 1)) {
+      resolveKindSlow();
+      return;
+    }
+
+    if (N == 0) {
+      assert(ResultKind == LookupResultKind::NotFound ||
+             ResultKind == LookupResultKind::NotFoundInCurrentInstantiation);
+      return;
+    }
+
+    Decl::Kind Kind = (*Decls.begin())->getUnderlyingDecl()->getKind();
+    if (Kind == Decl::FunctionTemplate)
+      ResultKind = LookupResultKind::FoundOverloaded;
+    else if (Kind == Decl::UnresolvedUsingValue)
+      ResultKind = LookupResultKind::FoundUnresolvedValue;
+  }
 
   /// Re-resolves the result kind of the lookup after a set of
   /// removals has been performed.

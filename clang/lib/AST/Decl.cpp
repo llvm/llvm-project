@@ -3862,8 +3862,6 @@ FunctionDecl::setPreviousDeclaration(FunctionDecl *PrevDecl) {
     setImplicitlyInline(true);
 }
 
-FunctionDecl *FunctionDecl::getCanonicalDecl() { return getFirstDecl(); }
-
 /// Returns a value indicating whether this function corresponds to a builtin
 /// function.
 ///
@@ -3942,7 +3940,7 @@ unsigned FunctionDecl::getBuiltinID(bool ConsiderWrapperFunctions) const {
 /// based on its FunctionType.  This is the length of the ParamInfo array
 /// after it has been created.
 unsigned FunctionDecl::getNumParams() const {
-  const auto *FPT = getType()->getAs<FunctionProtoType>();
+  const auto *FPT = getType()->getAsCanonical<FunctionProtoType>();
   return FPT ? FPT->getNumParams() : 0;
 }
 
@@ -5050,8 +5048,6 @@ SourceRange TagDecl::getSourceRange() const {
   return SourceRange(getOuterLocStart(), E);
 }
 
-TagDecl *TagDecl::getCanonicalDecl() { return getFirstDecl(); }
-
 void TagDecl::setTypedefNameForAnonDecl(TypedefNameDecl *TDD) {
   TypedefNameDeclOrQualifier = TDD;
   assert(isLinkageValid());
@@ -5080,10 +5076,7 @@ void TagDecl::completeDefinition() {
     L->CompletedTagDefinition(this);
 }
 
-TagDecl *TagDecl::getDefinition() const {
-  if (isCompleteDefinition() || isBeingDefined())
-    return const_cast<TagDecl *>(this);
-
+TagDecl *TagDecl::getDefinitionSlow() const {
   if (const auto *CXXRD = dyn_cast<CXXRecordDecl>(this))
     return CXXRD->getDefinition();
 

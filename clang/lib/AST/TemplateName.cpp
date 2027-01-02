@@ -18,6 +18,7 @@
 #include "clang/AST/DependenceFlags.h"
 #include "clang/AST/PrettyPrinter.h"
 #include "clang/AST/TemplateBase.h"
+#include "clang/AST/Type.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/LangOptions.h"
@@ -331,12 +332,8 @@ TemplateName::getTemplateDeclAndDefaultArgs() const {
   }
 }
 
-std::optional<TemplateName> TemplateName::desugar(bool IgnoreDeduced) const {
-  if (Decl *D = dyn_cast_if_present<Decl *>(Storage)) {
-    if (auto *USD = dyn_cast<UsingShadowDecl>(D))
-      return TemplateName(USD->getTargetDecl());
-    return std::nullopt;
-  }
+std::optional<TemplateName>
+TemplateName::desugarSlow(bool IgnoreDeduced) const {
   if (QualifiedTemplateName *QTN = getAsQualifiedTemplateName())
     return QTN->getUnderlyingTemplate();
   if (SubstTemplateTemplateParmStorage *S = getAsSubstTemplateTemplateParm())

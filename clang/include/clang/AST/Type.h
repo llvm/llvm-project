@@ -60,6 +60,26 @@ inline EnumDecl *Type::castAsEnumDecl() const {
   return cast<EnumType>(CanonicalType)->getDecl()->getDefinitionOrSelf();
 }
 
+inline bool Type::isIncompleteType(NamedDecl **Def) const {
+  if (const auto *Record = dyn_cast<RecordType>(CanonicalType);
+      LLVM_LIKELY(Record && Record->getDecl()->isCompleteDefinition())) {
+    if (Def)
+      *Def = Record->getDecl();
+    return false;
+  }
+  return isIncompleteTypeSlow(Def);
+}
+
+inline std::optional<TemplateName>
+TemplateName::desugar(bool IgnoreDeduced) const {
+  if (Decl *D = dyn_cast_if_present<Decl *>(Storage); LLVM_LIKELY(D)) {
+    if (auto *USD = dyn_cast<UsingShadowDecl>(D); LLVM_UNLIKELY(USD))
+      return TemplateName(USD->getTargetDecl());
+    return std::nullopt;
+  }
+  return desugarSlow(IgnoreDeduced);
+}
+
 inline TagDecl *Type::getAsTagDecl() const {
   if (const auto *TT = dyn_cast<TagType>(CanonicalType))
     return TT->getDecl()->getDefinitionOrSelf();
