@@ -5,6 +5,7 @@
 # RUN: not llc -mtriple=nvptx64 -run-pass=nvptx-forward-params -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=nvptx64 -passes=nvptx-forward-params -filetype=null %s 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=nvptx64 -run-pass=nvptx-replace-image-handles -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=nvptx64 -passes=nvptx-replace-image-handles -filetype=null %s 2>&1 | FileCheck %s
 
 # CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.

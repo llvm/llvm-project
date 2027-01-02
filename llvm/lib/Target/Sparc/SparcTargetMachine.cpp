@@ -38,6 +38,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeSparcTarget() {
   initializeSparcErrataWorkaroundLegacyPass(PR);
   initializeSparcFPWARRenameLegacyPass(PR);
   initializeSparcLeon5LoopAlignLegacyPass(PR);
+  initializeSparcDelaySlotFillerLegacyPass(PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,

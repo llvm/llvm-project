@@ -95,6 +95,9 @@ using DirtySuccessorsWorkList = SmallVector<MachineBasicBlock *, 8>;
 
 char X86InsertVZeroUpperLegacy::ID = 0;
 
+INITIALIZE_PASS(X86InsertVZeroUpperLegacy, DEBUG_TYPE,
+                "X86 vzeroupper inserter", false, false)
+
 FunctionPass *llvm::createX86InsertVZeroUpperLegacyPass() {
   return new X86InsertVZeroUpperLegacy();
 }

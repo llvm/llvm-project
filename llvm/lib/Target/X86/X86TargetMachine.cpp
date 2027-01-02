@@ -100,6 +100,8 @@ extern "C" LLVM_C_ABI void LLVMInitializeX86Target() {
   initializeX86PreLegalizerCombinerLegacyPass(PR);
   initializeX86PostLegalizerCombinerLegacyPass(PR);
   initializeX86WinEHUnwindV3LegacyPass(PR);
+  initializeX86InsertVZeroUpperLegacyPass(PR);
+  initializeX86PadShortFunctionsLegacyPass(PR);
 }
 
 static std::unique_ptr<TargetLoweringObjectFile> createTLOF(const Triple &TT) {
