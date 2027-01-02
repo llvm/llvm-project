@@ -3597,6 +3597,34 @@ func.func @dont_reduce_one_element_vector(%a : vector<4xf32>) -> f32 {
 
 // -----
 
+// A scalable vector<[1]xf32> has vscale elements, not one element.
+
+// CHECK-LABEL: func @dont_reduce_scalable_one_element_vector
+//  CHECK-SAME: (%[[V:.+]]: vector<[1]xf32>)
+//       CHECK:   %[[S:.+]] = vector.reduction <add>, %[[V]] : vector<[1]xf32> into f32
+//       CHECK:   return %[[S]] : f32
+func.func @dont_reduce_scalable_one_element_vector(%a : vector<[1]xf32>) -> f32 {
+  %s = vector.reduction <add>, %a : vector<[1]xf32> into f32
+  return %s : f32
+}
+
+// -----
+
+// CHECK-LABEL: func @dont_reduce_masked_scalable_one_element_vector
+//  CHECK-SAME: %[[V:.+]]: vector<[1]xf32>, %[[B:.+]]: f32,
+//  CHECK-SAME: %[[M:.+]]: vector<[1]xi1>)
+//       CHECK:   %[[S:.+]] = vector.mask %[[M]] { vector.reduction <add>, %[[V]], %[[B]] : vector<[1]xf32> into f32 } : vector<[1]xi1> -> f32
+//       CHECK:   return %[[S]] : f32
+func.func @dont_reduce_masked_scalable_one_element_vector(%a : vector<[1]xf32>,
+                                                          %b : f32,
+                                                          %mask : vector<[1]xi1>) -> f32 {
+  %s = vector.mask %mask { vector.reduction <add>, %a, %b : vector<[1]xf32> into f32 }
+         : vector<[1]xi1> -> f32
+  return %s : f32
+}
+
+// -----
+
 // CHECK-LABEL: func @reduce_one_element_vector_maximumf
 //  CHECK-SAME: (%[[V:.+]]: vector<1xf32>, %[[B:.+]]: f32)
 //       CHECK:   %[[A:.+]] = vector.extract %[[V]][0] : f32 from vector<1xf32>
