@@ -1272,6 +1272,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   Previously the output could fail to compile.
 - Fixed `#pragma push_macro` and `#pragma pop_macro` losing macros imported from
   a module. (#GH255107)
+- Clang no longer emits a spurious pedantic warning in C23 when a floating-point
+  `constexpr` variable or member is cast to an integer type in an integer constant
+  expression. (#GH254654)
 
 #### Bug Fixes to Compiler Builtins
 
