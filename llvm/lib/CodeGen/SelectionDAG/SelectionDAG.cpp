@@ -4217,8 +4217,8 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
     EVT SVT = Op.getValueType().getScalarType();
     if (SVT == MVT::ppcf128) {
       // The sign bit position depends on endianness: ppc_fp128 is two doubles
-      // in a trenchcoat, fabs only clears the sign bit of the high-order
-      // double.
+      // in a trenchcoat, and fabs flips the signs of both if the high-order one
+      // is negative.
       Known.resetAll();
       Known.Zero.setBit(getDataLayout().isBigEndian() ? 127 : 63);
     } else if (APFloat::hasSignBitInMSB(SVT.getFltSemantics())) {
