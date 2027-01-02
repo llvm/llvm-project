@@ -5171,8 +5171,39 @@ bool AArch64InstructionSelector::tryOptSelect(GSelect &I) {
   // Rather than emitting both of the rather long sequences in the standard
   // G_FCMP/G_SELECT select methods.
 
-  // First, check if the condition is defined by a compare.
   MachineInstr *CondDef = MRI.getVRegDef(I.getOperand(1).getReg());
+  unsigned CondOpc = CondDef->getOpcode();
+
+  // Fold an overflow operation into a select, so we can avoid the
+  // materialization and testing of the overflow bit.
+  if (isa<GAddCarryOut, GSubCarryOut>(CondDef)) {
+    auto &CarryMI = cast<GAddSubCarryOut>(*CondDef);
+
+    if (I.getCondReg() != CarryMI.getCarryOutReg() ||
+        !MRI.hasOneNonDBGUse(CarryMI.getCarryOutReg()))
+      return false;
+
+    // Only fold adjacent instructions.
+    MachineInstr *PrevMI = I.getPrevNode();
+    while (PrevMI && PrevMI->isDebugInstr())
+      PrevMI = PrevMI->getPrevNode();
+
+    if (PrevMI != CondDef)
+      return false;
+
+    MIB.setInstrAndDebugLoc(CarryMI);
+    // Emit the operation and get the correct condition code.
+    auto [_, CC] = emitOverflowOp(CondOpc, CarryMI.getDstReg(),
+                                  CarryMI.getLHS(), CarryMI.getRHS(), MIB);
+    MRI.markUsesInDebugValueAsUndef(CarryMI.getCarryOutReg());
+    CondDef->eraseFromParent();
+
+    // Emit the select.
+    MIB.setInstrAndDebugLoc(I);
+    emitSelect(I.getReg(0), I.getTrueReg(), I.getFalseReg(), CC, MIB);
+    I.eraseFromParent();
+    return true;
+  }
 
   // We can only fold if all of the defs have one use.
   Register CondDefReg = CondDef->getOperand(0).getReg();
@@ -5187,7 +5218,6 @@ bool AArch64InstructionSelector::tryOptSelect(GSelect &I) {
   }
 
   // Is the condition defined by a compare?
-  unsigned CondOpc = CondDef->getOpcode();
   if (CondOpc != TargetOpcode::G_ICMP && CondOpc != TargetOpcode::G_FCMP) {
     if (tryOptSelectConjunction(I, *CondDef))
       return true;
