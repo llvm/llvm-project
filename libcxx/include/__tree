@@ -72,7 +72,8 @@ _LIBCPP_GCC_DIAGNOSTIC_IGNORED("-Wcomment")
 //    ...  ... ...  ...
 //
 // All nodes except __end_node_ have a __left_ and __right_ pointer as well as a __parent_ pointer.
-// __end_node_ only contains a __left_ pointer, which points to the root of the tree.
+// __end_node_ contains a __left_ pointer to the root. With checked tree iterators it also
+// has a null parent. An attached node always has a parent, even if it is the root.
 // This layout allows for iteration through the tree without a need for special handling of the end node. See
 // __tree_next_iter and __tree_prev_iter for more details.
 _LIBCPP_DIAGNOSTIC_POP
@@ -559,6 +560,10 @@ class __tree_end_node {
 public:
   using pointer = _Pointer;
   pointer __left_;
+#ifdef _LIBCPP_ABI_CHECKED_TREE_ITERATORS
+  // Keep the discriminator in the common base. No downcast is needed for the end node.
+  __rebind_pointer_t<_Pointer, __tree_end_node> __parent_ = nullptr;
+#endif
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 __tree_end_node() _NOEXCEPT : __left_() {}
 };
@@ -570,15 +575,17 @@ public:
   using __end_node_pointer _LIBCPP_NODEBUG = __rebind_pointer_t<_VoidPtr, __tree_end_node<pointer> >;
 
   pointer __right_;
+#ifndef _LIBCPP_ABI_CHECKED_TREE_ITERATORS
   __end_node_pointer __parent_;
+#endif
   bool __is_black_;
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer __parent_unsafe() const {
-    return std::__static_fancy_pointer_cast<pointer>(__parent_);
+    return std::__static_fancy_pointer_cast<pointer>(this->__parent_);
   }
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 void __set_parent(pointer __p) {
-    __parent_ = std::__static_fancy_pointer_cast<__end_node_pointer>(__p);
+    this->__parent_ = std::__static_fancy_pointer_cast<__end_node_pointer>(__p);
   }
 
   __tree_node_base()                                   = default;
@@ -730,10 +737,14 @@ public:
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 __tree_iterator() _NOEXCEPT : __ptr_(nullptr) {}
 
-  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const { return __get_np()->__get_value(); }
-  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const {
-    return pointer_traits<pointer>::pointer_to(__get_np()->__get_value());
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const {
+#ifdef _LIBCPP_ABI_CHECKED_TREE_ITERATORS
+    _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(__ptr_ != nullptr && __ptr_->__parent_ != nullptr,
+                                        "Cannot dereference a non-dereferenceable ordered container iterator");
+#endif
+    return __get_np()->__get_value();
   }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const { return pointer_traits<pointer>::pointer_to(operator*()); }
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 __tree_iterator& operator++() {
     __ptr_ = std::__tree_next_iter<__end_node_pointer>(std::__static_fancy_pointer_cast<__node_base_pointer>(__ptr_));
@@ -818,10 +829,14 @@ public:
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 __tree_const_iterator(__non_const_iterator __p) _NOEXCEPT : __ptr_(__p.__ptr_) {}
 
-  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const { return __get_np()->__get_value(); }
-  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const {
-    return pointer_traits<pointer>::pointer_to(__get_np()->__get_value());
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const {
+#ifdef _LIBCPP_ABI_CHECKED_TREE_ITERATORS
+    _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(__ptr_ != nullptr && __ptr_->__parent_ != nullptr,
+                                        "Cannot dereference a non-dereferenceable ordered container iterator");
+#endif
+    return __get_np()->__get_value();
   }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const { return pointer_traits<pointer>::pointer_to(operator*()); }
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 __tree_const_iterator& operator++() {
     __ptr_ = std::__tree_next_iter<__end_node_pointer>(std::__static_fancy_pointer_cast<__node_base_pointer>(__ptr_));

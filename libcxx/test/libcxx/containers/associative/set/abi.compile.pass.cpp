@@ -87,26 +87,36 @@ struct user_struct {
   [[no_unique_address]] common_base_allocator<int> a;
 };
 
+// A checked end node stores one extra (possibly fancy) pointer. The
+// over-aligned comparator already provides enough padding for it.
+#ifdef _LIBCPP_ABI_CHECKED_TREE_ITERATORS
+static const unsigned parent_size       = sizeof(void*);
+static const unsigned small_parent_size = sizeof(std::uint16_t);
+#else
+static const unsigned parent_size       = 0;
+static const unsigned small_parent_size = 0;
+#endif
+
 #if __SIZE_WIDTH__ == 64
 // TODO: Fix the ABI for GCC as well once https://gcc.gnu.org/bugzilla/show_bug.cgi?id=121637 is fixed
 #  ifdef TEST_COMPILER_GCC
-static_assert(sizeof(user_struct) == 32, "");
+static_assert(sizeof(user_struct) == 32 + parent_size, "");
 #  else
-static_assert(sizeof(user_struct) == 24, "");
+static_assert(sizeof(user_struct) == 24 + parent_size, "");
 #  endif
 static_assert(TEST_ALIGNOF(user_struct) == 8, "");
 
-static_assert(sizeof(set_alloc<int, std::allocator<int> >) == 24, "");
-static_assert(sizeof(set_alloc<int, min_allocator<int> >) == 24, "");
-static_assert(sizeof(set_alloc<int, test_allocator<int> >) == 40, "");
-static_assert(sizeof(set_alloc<int, small_iter_allocator<int> >) == 6, "");
-static_assert(sizeof(set_alloc<int, final_small_iter_allocator<int> >) == 8, "");
+static_assert(sizeof(set_alloc<int, std::allocator<int> >) == 24 + parent_size, "");
+static_assert(sizeof(set_alloc<int, min_allocator<int> >) == 24 + parent_size, "");
+static_assert(sizeof(set_alloc<int, test_allocator<int> >) == 40 + parent_size, "");
+static_assert(sizeof(set_alloc<int, small_iter_allocator<int> >) == 6 + small_parent_size, "");
+static_assert(sizeof(set_alloc<int, final_small_iter_allocator<int> >) == 8 + small_parent_size, "");
 
-static_assert(sizeof(set_alloc<char, std::allocator<char> >) == 24, "");
-static_assert(sizeof(set_alloc<char, min_allocator<char> >) == 24, "");
-static_assert(sizeof(set_alloc<char, test_allocator<char> >) == 40, "");
-static_assert(sizeof(set_alloc<char, small_iter_allocator<char> >) == 6, "");
-static_assert(sizeof(set_alloc<char, final_small_iter_allocator<char> >) == 8, "");
+static_assert(sizeof(set_alloc<char, std::allocator<char> >) == 24 + parent_size, "");
+static_assert(sizeof(set_alloc<char, min_allocator<char> >) == 24 + parent_size, "");
+static_assert(sizeof(set_alloc<char, test_allocator<char> >) == 40 + parent_size, "");
+static_assert(sizeof(set_alloc<char, small_iter_allocator<char> >) == 6 + small_parent_size, "");
+static_assert(sizeof(set_alloc<char, final_small_iter_allocator<char> >) == 8 + small_parent_size, "");
 
 static_assert(TEST_ALIGNOF(set_alloc<int, std::allocator<int> >) == 8, "");
 static_assert(TEST_ALIGNOF(set_alloc<int, min_allocator<int> >) == 8, "");
@@ -128,23 +138,23 @@ static_assert(TEST_ALIGNOF(std::set<int, AlignedLess>) == 32, "");
 #elif __SIZE_WIDTH__ == 32
 // TODO: Fix the ABI for GCC as well once https://gcc.gnu.org/bugzilla/show_bug.cgi?id=121637 is fixed
 #  ifdef TEST_COMPILER_GCC
-static_assert(sizeof(user_struct) == 16, "");
+static_assert(sizeof(user_struct) == 16 + parent_size, "");
 #  else
-static_assert(sizeof(user_struct) == 12, "");
+static_assert(sizeof(user_struct) == 12 + parent_size, "");
 #  endif
 static_assert(TEST_ALIGNOF(user_struct) == 4, "");
 
-static_assert(sizeof(set_alloc<int, std::allocator<int> >) == 12, "");
-static_assert(sizeof(set_alloc<int, min_allocator<int> >) == 12, "");
-static_assert(sizeof(set_alloc<int, test_allocator<int> >) == 24, "");
-static_assert(sizeof(set_alloc<int, small_iter_allocator<int> >) == 6, "");
-static_assert(sizeof(set_alloc<int, final_small_iter_allocator<int> >) == 8, "");
+static_assert(sizeof(set_alloc<int, std::allocator<int> >) == 12 + parent_size, "");
+static_assert(sizeof(set_alloc<int, min_allocator<int> >) == 12 + parent_size, "");
+static_assert(sizeof(set_alloc<int, test_allocator<int> >) == 24 + parent_size, "");
+static_assert(sizeof(set_alloc<int, small_iter_allocator<int> >) == 6 + small_parent_size, "");
+static_assert(sizeof(set_alloc<int, final_small_iter_allocator<int> >) == 8 + small_parent_size, "");
 
-static_assert(sizeof(set_alloc<char, std::allocator<char> >) == 12, "");
-static_assert(sizeof(set_alloc<char, min_allocator<char> >) == 12, "");
-static_assert(sizeof(set_alloc<char, test_allocator<char> >) == 24, "");
-static_assert(sizeof(set_alloc<char, small_iter_allocator<char> >) == 6, "");
-static_assert(sizeof(set_alloc<char, final_small_iter_allocator<char> >) == 8, "");
+static_assert(sizeof(set_alloc<char, std::allocator<char> >) == 12 + parent_size, "");
+static_assert(sizeof(set_alloc<char, min_allocator<char> >) == 12 + parent_size, "");
+static_assert(sizeof(set_alloc<char, test_allocator<char> >) == 24 + parent_size, "");
+static_assert(sizeof(set_alloc<char, small_iter_allocator<char> >) == 6 + small_parent_size, "");
+static_assert(sizeof(set_alloc<char, final_small_iter_allocator<char> >) == 8 + small_parent_size, "");
 
 static_assert(TEST_ALIGNOF(set_alloc<int, std::allocator<int> >) == 4, "");
 static_assert(TEST_ALIGNOF(set_alloc<int, min_allocator<int> >) == 4, "");
