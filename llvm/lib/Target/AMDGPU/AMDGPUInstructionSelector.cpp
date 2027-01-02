@@ -2862,18 +2862,21 @@ bool AMDGPUInstructionSelector::selectG_SZA_EXT(MachineInstr &I) const {
     const unsigned BFE32 = Signed ? AMDGPU::S_BFE_I32 : AMDGPU::S_BFE_U32;
 
     // Scalar BFE is encoded as S1[5:0] = offset, S1[22:16]= width.
-    if (DstSize > 32 && (SrcSize <= 32 || InReg)) {
-      // We need a 64-bit register source, but the high bits don't matter.
-      Register ExtReg = MRI->createVirtualRegister(&AMDGPU::SReg_64RegClass);
-      Register UndefReg = MRI->createVirtualRegister(&AMDGPU::SReg_32RegClass);
-      unsigned SubReg = InReg ? AMDGPU::sub0 : AMDGPU::NoSubRegister;
+    if (DstSize > 32) {
+      Register ExtReg = SrcReg;
+      if (SrcSize <= 32) {
+        // We need a 64-bit register source, but the high bits don't matter.
+        ExtReg = MRI->createVirtualRegister(&AMDGPU::SReg_64RegClass);
+        Register UndefReg =
+            MRI->createVirtualRegister(&AMDGPU::SReg_32RegClass);
 
-      BuildMI(MBB, I, DL, TII.get(AMDGPU::IMPLICIT_DEF), UndefReg);
-      BuildMI(MBB, I, DL, TII.get(AMDGPU::REG_SEQUENCE), ExtReg)
-          .addReg(SrcReg, {}, SubReg)
-          .addImm(AMDGPU::sub0)
-          .addReg(UndefReg)
-          .addImm(AMDGPU::sub1);
+        BuildMI(MBB, I, DL, TII.get(AMDGPU::IMPLICIT_DEF), UndefReg);
+        BuildMI(MBB, I, DL, TII.get(AMDGPU::REG_SEQUENCE), ExtReg)
+            .addReg(SrcReg, {}, InReg ? AMDGPU::sub0 : AMDGPU::NoSubRegister)
+            .addImm(AMDGPU::sub0)
+            .addReg(UndefReg)
+            .addImm(AMDGPU::sub1);
+      }
 
       BuildMI(MBB, I, DL, TII.get(BFE64), DstReg)
         .addReg(ExtReg)
