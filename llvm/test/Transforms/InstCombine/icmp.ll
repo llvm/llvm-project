@@ -5019,6 +5019,44 @@ define i1 @signbit_bitcast_fpext_extra_use(float %x, ptr %p) {
   ret i1 %r
 }
 
+define i64 @signbit_bitcast_fpext_cast_extra_use(float %x) {
+; CHECK-LABEL: define i64 @signbit_bitcast_fpext_cast_extra_use(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = fpext float [[X]] to double
+; CHECK-NEXT:    [[B:%.*]] = bitcast double [[A]] to i64
+; CHECK-NEXT:    [[BITS_A:%.*]] = bitcast double [[A]] to i64
+; CHECK-NEXT:    [[B_LOBIT:%.*]] = lshr i64 [[B]], 63
+; CHECK-NEXT:    [[BOTH:%.*]] = xor i64 [[B_LOBIT]], [[BITS_A]]
+; CHECK-NEXT:    ret i64 [[BOTH]]
+;
+  %a = fpext float %x to double
+  %b = bitcast double %a to i64
+  %c = icmp slt i64 %b, 0
+  %bits.a = bitcast double %a to i64
+  %bits.r.w = zext i1 %c to i64
+  %both = xor i64 %bits.a, %bits.r.w
+  ret i64 %both
+}
+
+define i16 @signbit_bitcast_fptrunc_cast_extra_use(float %x) {
+; CHECK-LABEL: define i16 @signbit_bitcast_fptrunc_cast_extra_use(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = fptrunc float [[X]] to half
+; CHECK-NEXT:    [[B:%.*]] = bitcast half [[A]] to i16
+; CHECK-NEXT:    [[BITS_A:%.*]] = bitcast half [[A]] to i16
+; CHECK-NEXT:    [[B_LOBIT:%.*]] = lshr i16 [[B]], 15
+; CHECK-NEXT:    [[BOTH:%.*]] = xor i16 [[B_LOBIT]], [[BITS_A]]
+; CHECK-NEXT:    ret i16 [[BOTH]]
+;
+  %a = fptrunc float %x to half
+  %b = bitcast half %a to i16
+  %c = icmp slt i16 %b, 0
+  %bits.a = bitcast half %a to i16
+  %bits.r.w = zext i1 %c to i16
+  %both = xor i16 %bits.a, %bits.r.w
+  ret i16 %both
+}
+
 define i1 @signbit_bitcast_fpext_ppc_fp128(float %x) {
 ; CHECK-LABEL: define i1 @signbit_bitcast_fpext_ppc_fp128(
 ; CHECK-SAME: float [[X:%.*]]) {
