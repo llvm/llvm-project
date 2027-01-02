@@ -2800,6 +2800,7 @@ RValue CIRGenFunction::emitCall(clang::QualType calleeTy,
   cir::CIRCallOpInterface callOp;
   RValue callResult = emitCall(funcInfo, callee, returnValue, args, &callOp,
                                e == mustTailCall, e->getSourceRange());
+  cgm.attachSourceExpr(callOp.getOperation(), e);
 
   assert(!cir::MissingFeatures::generateDebugInfo());
 

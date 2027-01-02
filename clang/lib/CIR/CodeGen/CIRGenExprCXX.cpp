@@ -326,8 +326,11 @@ RValue CIRGenFunction::emitCXXMemberOrOperatorCall(
       args, fpt, callInfo.reqArgs, callInfo.prefixSize);
   assert((ce || currSrcLoc) && "expected source location");
   SourceRange loc = ce ? ce->getSourceRange() : *currSrcLoc;
-  return emitCall(fnInfo, callee, returnValue, args, nullptr,
-                  ce && ce == mustTailCall, loc);
+  cir::CIRCallOpInterface callOp;
+  RValue result = emitCall(fnInfo, callee, returnValue, args, &callOp,
+                           ce && ce == mustTailCall, loc);
+  cgm.attachSourceExpr(callOp.getOperation(), ce);
+  return result;
 }
 
 static void emitNullBaseClassInitialization(CIRGenFunction &cgf,

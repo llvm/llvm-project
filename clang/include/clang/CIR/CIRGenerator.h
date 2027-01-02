@@ -26,6 +26,7 @@ namespace clang {
 class Decl;
 class DeclGroupRef;
 class DiagnosticsEngine;
+class Expr;
 namespace CIRGen {
 class CIRGenModule;
 } // namespace CIRGen
@@ -34,6 +35,7 @@ class CIRGenModule;
 namespace mlir {
 class MLIRContext;
 class ModuleOp;
+class Operation;
 } // namespace mlir
 namespace cir {
 class CIRGenerator : public clang::ASTConsumer {
@@ -99,6 +101,17 @@ public:
   /// to recover a source location for backend diagnostics (e.g. frame-size
   /// or resource-limit warnings) that lack debug info.
   const clang::Decl *getDeclForMangledName(llvm::StringRef mangledName);
+
+  /// Record the source expressions of calls so an analysis in the same
+  /// process can map them back to the AST. Call this after Initialize and
+  /// before emitting any declarations.
+  /// Printed and serialized CIR still carries the ordinary source locations.
+  void enableSourceExprTracking();
+
+  /// Return the expression recorded for \p op by source expression tracking,
+  /// or null. The expression belongs to the ASTContext the generator was
+  /// initialized with and stays valid as long as that context.
+  const clang::Expr *getSourceExpr(mlir::Operation *op) const;
 
   void emitDeferredDecls();
 };

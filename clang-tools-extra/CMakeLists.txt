@@ -7,6 +7,11 @@ option(CLANG_TIDY_ENABLE_STATIC_ANALYZER
   "Include static analyzer checks in clang-tidy" ON)
 option(CLANG_TIDY_ENABLE_QUERY_BASED_CUSTOM_CHECKS
   "Enable query-based custom checks in clang-tidy" ON)
+# The checks that analyze ClangIR link CIRGen and MLIR statically, which
+# doesn't mix with tools linked against libclang-cpp.
+cmake_dependent_option(CLANG_TIDY_ENABLE_CIR
+  "Enable experimental ClangIR-based checks in clang-tidy" ON
+  "CLANG_ENABLE_CIR;NOT CLANG_LINK_CLANG_DYLIB" OFF)
 option(CLANG_TOOLS_EXTRA_INCLUDE_TESTS
   "Generate build targets for Clang Extra Tools tests." ON)
 

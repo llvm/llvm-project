@@ -91,6 +91,10 @@ private:
 
   const clang::CodeGenOptions &codeGenOpts;
 
+  /// Whether to record the source expression of calls in their locations.
+  /// Only in-process clients of CIRGenerator need it.
+  bool trackSourceExprs = false;
+
   /// A "module" matches a c/cpp source file: containing a list of functions.
   mlir::OwningOpRef<mlir::ModuleOp> theModule;
 
@@ -212,6 +216,15 @@ private:
 public:
   mlir::ModuleOp getModule() const { return *theModule; }
   CIRGenBuilderTy &getBuilder() { return builder; }
+
+  void enableSourceExprTracking() { trackSourceExprs = true; }
+
+  /// Wrap the location of \p op so that it also refers to \p expr, if source
+  /// expression tracking is enabled. See CIRGenerator::getSourceExpr.
+  void attachSourceExpr(mlir::Operation *op, const clang::Expr *expr) {
+    if (trackSourceExprs && op && expr)
+      op->setLoc(mlir::OpaqueLoc::get(expr, op->getLoc()));
+  }
 
   /// Queue a record layout entry for materialization in release().
   void addRecordLayout(mlir::StringAttr name, cir::RecordLayoutAttr attr) {
