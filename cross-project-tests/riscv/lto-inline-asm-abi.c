@@ -22,12 +22,12 @@
 // RUN: llvm-objdump -d --show-all-symbols --no-show-raw-insn %t.thin.so | FileCheck %s --check-prefix=DISASM
 // RUN: llvm-objdump -t %t.thin.so | FileCheck %s --check-prefix=SYMS --implicit-check-not='\$x'
 //
-// REGULAR-IR:      module asm(target_features: "+64bit,{{.*}}", target_cpu: "generic-rv64")
+// REGULAR-IR:      module asm(target_features: "+64bit,{{.*}}", target_cpu: "generic-rv64"{{(, include_path: "[^"]*")*}})
 // REGULAR-IR-NEXT:     ".lto_discard "
 // REGULAR-IR-NEXT:     "nop"
 // REGULAR-IR-NEXT:     ".symver symver_fn, symver_fn@VER_1.0"
 //
-// THIN-IR:      module asm(target_features: "+64bit,{{.*}}", target_cpu: "generic-rv64")
+// THIN-IR:      module asm(target_features: "+64bit,{{.*}}", target_cpu: "generic-rv64"{{(, include_path: "[^"]*")*}})
 // THIN-IR-NEXT:     ".symver symver_fn, symver_fn@VER_1.0"
 //
 // FLAGS:      Flags [ (0x5)

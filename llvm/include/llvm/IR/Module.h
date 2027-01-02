@@ -173,6 +173,7 @@ public:
   struct GlobalAsmProperties {
     std::string TargetFeatures;
     std::string TargetCPU;
+    std::vector<std::string> IncludePaths;
 
     /// Set a property using a string name.
     /// Returns whether the property name was valid.
@@ -182,8 +183,11 @@ public:
     LLVM_ABI SmallVector<std::pair<StringRef, StringRef>> getAsStrings() const;
 
     bool operator==(const GlobalAsmProperties &Other) const {
-      return TargetFeatures == Other.TargetFeatures &&
-             TargetCPU == Other.TargetCPU;
+      if (TargetFeatures != Other.TargetFeatures)
+        return false;
+      if (TargetCPU != Other.TargetCPU)
+        return false;
+      return IncludePaths == Other.IncludePaths;
     }
 
     bool operator!=(const GlobalAsmProperties &Other) const {

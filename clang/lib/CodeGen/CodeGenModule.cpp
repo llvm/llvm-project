@@ -51,6 +51,7 @@
 #include "clang/CodeGen/BackendUtil.h"
 #include "clang/CodeGen/ConstantInitBuilder.h"
 #include "clang/CodeGenUtils/ModuleUtils.h"
+#include "clang/Lex/HeaderSearchOptions.h"
 #include "clang/Lex/Preprocessor.h"
 #include "llvm/ABI/IRTypeMapper.h"
 #include "llvm/ABI/TargetInfo.h"
@@ -8335,6 +8336,14 @@ void CodeGenModule::EmitTopLevelDecl(Decl *D) {
     llvm::Module::GlobalAsmProperties Props;
     Props.TargetFeatures = llvm::join(TargetOpts.Features, ",");
     Props.TargetCPU = TargetOpts.CPU;
+    for (const auto &Entry : HeaderSearchOpts.UserEntries)
+      if (!Entry.IsFramework &&
+          (Entry.Group == frontend::IncludeDirGroup::Quoted ||
+           Entry.Group == frontend::IncludeDirGroup::Angled ||
+           Entry.Group == frontend::IncludeDirGroup::System))
+        Props.IncludePaths.push_back(
+            Entry.IgnoreSysRoot ? Entry.Path
+                                : HeaderSearchOpts.Sysroot + Entry.Path);
     getModule().appendModuleInlineAsm(
         llvm::Module::GlobalAsmFragment(AD->getAsmString(), Props));
     break;

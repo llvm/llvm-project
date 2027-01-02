@@ -3,8 +3,8 @@
 // RUN: %clang_cc1 %s -triple=riscv64 -target-feature +d -emit-llvm -o - | FileCheck %s --check-prefixes=CHECK,RISCV64-D
 // RUN: %clang_cc1 %s -emit-llvm -o - | FileCheck %s --check-prefixes=CHECK,DEFAULT
 
-// RISCV64: module asm(target_features: "+64bit,+i")
-// RISCV64-D: module asm(target_features: "+64bit,+d,+f,+i,+zicsr")
+// RISCV64: module asm(target_features: "+64bit,+i"{{(, include_path: "[^"]*")*}})
+// RISCV64-D: module asm(target_features: "+64bit,+d,+f,+i,+zicsr"{{(, include_path: "[^"]*")*}})
 // DEFAULT: module asm
 // CHECK-NEXT: "foo1"
 __asm__ ("foo1");
