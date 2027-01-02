@@ -151,7 +151,7 @@ std::string Hurd::getDynamicLinker(const ArgList &Args) const {
   case llvm::Triple::aarch64:
     return "/lib/ld-aarch64.so.1";
   case llvm::Triple::riscv64:
-    return "/lib/ld-riscv64-lp64.so.1";
+    return "/lib/ld-riscv64-lp64d.so.1";
   case llvm::Triple::x86:
     return "/lib/ld.so";
   case llvm::Triple::x86_64:
