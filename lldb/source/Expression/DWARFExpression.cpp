@@ -15,6 +15,7 @@
 
 #include "lldb/Expression/DWARFExpression.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <limits>
 
@@ -1192,10 +1193,14 @@ static llvm::Error AppendPieceToComposite(EvalContext &eval_ctx,
 
     scalar_data.resize(static_cast<size_t>(*scalar_byte_size));
     Status error;
+    // GetAsMemoryData() can only swap word sizes, but a piece can have any
+    // size. Swap the bytes here.
     if (piece.GetScalar().GetAsMemoryData(
-            scalar_data.data(), scalar_data.size(), eval_ctx.byte_order,
+            scalar_data.data(), scalar_data.size(), endian::InlHostByteOrder(),
             error) != scalar_data.size())
       return llvm::createStringError("failed to serialize scalar DWARF piece");
+    if (eval_ctx.byte_order != endian::InlHostByteOrder())
+      std::reverse(scalar_data.begin(), scalar_data.end());
 
     source_data = scalar_data.data();
     source_byte_size = scalar_data.size();
