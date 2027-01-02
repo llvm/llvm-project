@@ -254,3 +254,48 @@ define i1 @test71_as1(ptr addrspace(1) %x) {
   ret i1 %c
 }
 
+; The alignment does not fit in the 32 bit index type.
+define i1 @gep_align_wider_than_index(ptr align 4294967296 %p) {
+; CHECK-LABEL: @gep_align_wider_than_index(
+; CHECK-NEXT:    ret i1 true
+;
+  %l = getelementptr i8, ptr %p, i32 1
+  %r = getelementptr i8, ptr %p, i32 2
+  %c = icmp ult ptr %l, %r
+  ret i1 %c
+}
+
+define i1 @gep_align_wider_than_index_negative(ptr align 4294967296 %p) {
+; CHECK-LABEL: @gep_align_wider_than_index_negative(
+; CHECK-NEXT:    ret i1 true
+;
+  %l = getelementptr i8, ptr %p, i32 -2
+  %r = getelementptr i8, ptr %p, i32 -1
+  %c = icmp ult ptr %l, %r
+  ret i1 %c
+}
+
+; The alignment is the sign bit of the index type.
+define i1 @gep_align_is_index_sign_bit(ptr align 2147483648 %p) {
+; CHECK-LABEL: @gep_align_is_index_sign_bit(
+; CHECK-NEXT:    ret i1 true
+;
+  %l = getelementptr i8, ptr %p, i32 1
+  %r = getelementptr i8, ptr %p, i32 2
+  %c = icmp ult ptr %l, %r
+  ret i1 %c
+}
+
+; Negative test: the offsets are on different sides of the alignment.
+define i1 @gep_align_is_index_sign_bit_mixed_sign(ptr align 2147483648 %p) {
+; CHECK-LABEL: @gep_align_is_index_sign_bit_mixed_sign(
+; CHECK-NEXT:    [[L:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 -1
+; CHECK-NEXT:    [[R:%.*]] = getelementptr i8, ptr [[P]], i32 1
+; CHECK-NEXT:    [[C:%.*]] = icmp ult ptr [[L]], [[R]]
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %l = getelementptr i8, ptr %p, i32 -1
+  %r = getelementptr i8, ptr %p, i32 1
+  %c = icmp ult ptr %l, %r
+  ret i1 %c
+}

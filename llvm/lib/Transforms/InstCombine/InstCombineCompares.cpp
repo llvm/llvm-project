@@ -782,16 +782,19 @@ Instruction *InstCombinerImpl::foldGEPICmp(GEPOperator *GEPLHS, Value *RHS,
         // they cross the base's alignment boundary the same number of times, so
         // either both arguments will wrap, or none of them will.
         unsigned BW = DL.getIndexTypeSizeInBits(GEPLHS->getType());
-        APInt Alignment = APInt(BW, Base.Ptr->getPointerAlignment(DL).value());
         APInt LOff(BW, 0);
         APInt ROff(BW, 0);
         if (GEPLHS->stripAndAccumulateConstantOffsets(
                 DL, LOff, /*AllowNonInbounds=*/true) == Base.Ptr &&
             RHS->stripAndAccumulateConstantOffsets(
-                DL, ROff, /*AllowNonInbounds=*/true) == Base.Ptr)
-          DoFold =
-              APIntOps::RoundingSDiv(LOff, Alignment, APInt::Rounding::DOWN) ==
-              APIntOps::RoundingSDiv(ROff, Alignment, APInt::Rounding::DOWN);
+                DL, ROff, /*AllowNonInbounds=*/true) == Base.Ptr) {
+          // Compare the offsets divided by the alignment, rounding down. The
+          // alignment need not fit in the signed index type, and from
+          // 2^(BW - 1) up only the sign of the offset matters.
+          unsigned Shift = std::min<unsigned>(
+              Log2(Base.Ptr->getPointerAlignment(DL)), BW - 1);
+          DoFold = LOff.ashr(Shift) == ROff.ashr(Shift);
+        }
       }
 
       if (DoFold) {
