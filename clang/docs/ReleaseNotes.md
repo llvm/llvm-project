@@ -1324,6 +1324,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (adding padding bits) continue to report `false`. This also fixes a false
   positive in the `bugprone-suspicious-memory-comparison` clang-tidy check.
 - `__make_unsigned(unsigned _BitInt(1))` is now valid.
+- Fixed `__builtin_masked_scatter` storing values at the wrong addresses when
+  the index and value vectors have elements of different sizes. (#GH256873)
 
 #### Bug Fixes to Attribute Support
 

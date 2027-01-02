@@ -5141,7 +5141,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
         nullptr);
 
     llvm::Type *ElemTy = CGM.getTypes().ConvertType(
-        E->getArg(1)->getType()->getAs<VectorType>()->getElementType());
+        E->getArg(2)->getType()->getAs<VectorType>()->getElementType());
     llvm::Value *PtrVec = Builder.CreateGEP(ElemTy, Ptr, Idx);
 
     Builder.CreateMaskedScatter(Val, PtrVec, Align.getAsAlign(), Mask);
