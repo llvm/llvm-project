@@ -1224,6 +1224,14 @@ void DisassemblerTables::setTableFields(
         inheritsFrom((InstructionContext)index, IC_64BIT))
       continue;
 
+    // REX.W takes precedence over 0x66, but the 64-bit forms of these don't
+    // have REX_W, so they would be outranked by the 16-bit forms.
+    StringRef Name = InstructionSpecifiers[uid].name;
+    if (index == IC_64BIT_REXW_OPSIZE &&
+        (Name == "PUSHFS16" || Name == "PUSHGS16" || Name == "POPFS16" ||
+         Name == "POPGS16"))
+      continue;
+
     bool adSize64 = addressSize == 64;
     if (inheritsFrom((InstructionContext)index,
                      InstructionSpecifiers[uid].insnContext, noPrefix,
