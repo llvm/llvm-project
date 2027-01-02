@@ -2,7 +2,8 @@
 ; RUN: llc < %s -mtriple=riscv64 -mattr=+v -global-isel -stop-after=riscv-prelegalizer-combiner | FileCheck %s
 
 ; Make sure we don't crash in the prelegalizer combiner for scalable vector
-; insert and extracts.
+; insert and extracts, or when looking through an extend of a scalable vector
+; shifted/multiplied by a constant splat.
 
 define <vscale x 1 x i1> @insertelement_nxv1i1_0(<vscale x 1 x i1> %x) {
   ; CHECK-LABEL: name: insertelement_nxv1i1_0
@@ -32,4 +33,38 @@ define <vscale x 1 x i1> @shufflevector_nxv1i1_0(<vscale x 1 x i1> %x) {
   ; CHECK-NEXT:   PseudoRET implicit $v0
   %a = shufflevector <vscale x 1 x i1> %x, <vscale x 1 x i1> poison, <vscale x 1 x i32> poison
   ret <vscale x 1 x i1> %a
+}
+
+define <vscale x 2 x i64> @shl_sext(<vscale x 2 x i32> %x) {
+  ; CHECK-LABEL: name: shl_sext
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $v8
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(<vscale x 2 x i32>) = COPY $v8
+  ; CHECK-NEXT:   [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 3
+  ; CHECK-NEXT:   [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR [[C]](i64)
+  ; CHECK-NEXT:   [[SEXT:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SEXT [[COPY]](<vscale x 2 x i32>)
+  ; CHECK-NEXT:   [[SHL:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SHL [[SEXT]], [[SPLAT_VECTOR]](<vscale x 2 x i64>)
+  ; CHECK-NEXT:   $v8m2 = COPY [[SHL]](<vscale x 2 x i64>)
+  ; CHECK-NEXT:   PseudoRET implicit $v8m2
+  %e = sext <vscale x 2 x i32> %x to <vscale x 2 x i64>
+  %r = shl <vscale x 2 x i64> %e, splat (i64 3)
+  ret <vscale x 2 x i64> %r
+}
+
+define <vscale x 2 x i64> @mul_zext(<vscale x 2 x i32> %x) {
+  ; CHECK-LABEL: name: mul_zext
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $v8
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(<vscale x 2 x i32>) = COPY $v8
+  ; CHECK-NEXT:   [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 12
+  ; CHECK-NEXT:   [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR [[C]](i64)
+  ; CHECK-NEXT:   [[ZEXT:%[0-9]+]]:_(<vscale x 2 x i64>) = G_ZEXT [[COPY]](<vscale x 2 x i32>)
+  ; CHECK-NEXT:   [[MUL:%[0-9]+]]:_(<vscale x 2 x i64>) = G_MUL [[ZEXT]], [[SPLAT_VECTOR]]
+  ; CHECK-NEXT:   $v8m2 = COPY [[MUL]](<vscale x 2 x i64>)
+  ; CHECK-NEXT:   PseudoRET implicit $v8m2
+  %e = zext <vscale x 2 x i32> %x to <vscale x 2 x i64>
+  %r = mul <vscale x 2 x i64> %e, splat (i64 12)
+  ret <vscale x 2 x i64> %r
 }
