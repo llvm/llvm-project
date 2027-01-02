@@ -32,25 +32,17 @@ long double __gcc_qadd(long double x, long double y) {
     return dst.ld;
   }
 
-  // If the computation overflows:
-  // This may be playing things a little bit fast and loose, but it will do for
-  // a start.
-  const double testForOverflow = A + (B + (a + b));
-  const doublebits testbits = {.d = testForOverflow};
-  if (((uint32_t)(testbits.x >> 32) & infinityHi) == infinityHi) {
-    dst.s.hi = testForOverflow;
-    dst.s.lo = 0.0;
-    return dst.ld;
-  }
-
   double H, h;
   double T, t;
   double W, w;
   double Y;
 
-  H = B + (A - (A + B));
+  // The sum can be finite even if A + B or W overflows.
+  const double AB = saturate(A + B);
+
+  H = B + (A - AB);
   T = b + (a - (a + b));
-  h = A + (B - (A + B));
+  h = A + (B - AB);
   t = a + (b - (a + b));
 
   if (local_fabs(A) <= local_fabs(B))
@@ -58,8 +50,8 @@ long double __gcc_qadd(long double x, long double y) {
   else
     w = (a + b) + H;
 
-  W = (A + B) + w;
-  Y = (A + B) - W;
+  W = saturate(AB + w);
+  Y = AB - W;
   Y += w;
 
   if (local_fabs(a) <= local_fabs(b))
@@ -68,7 +60,7 @@ long double __gcc_qadd(long double x, long double y) {
     w = T + Y;
 
   dst.s.hi = Y = W + w;
-  dst.s.lo = (W - Y) + w;
+  dst.s.lo = crt_isfinite(Y) ? (W - Y) + w : 0.0;
 
   return dst.ld;
 }
