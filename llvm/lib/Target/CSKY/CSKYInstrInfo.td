@@ -682,7 +682,8 @@ def LD32B : I_LD<AddrMode32B, 0x0, "ld32.b", uimm12>;
 def LD32H : I_LD<AddrMode32H, 0x1, "ld32.h", uimm12_1>;
 def LD32W : I_LD<AddrMode32WD, 0x2, "ld32.w", uimm12_2>;
 
-let OutOperandList = (outs GPRPair:$rz) in
+// No pattern selects this, so nothing infers that it loads.
+let OutOperandList = (outs GPRPair:$rz), mayLoad = 1 in
 def LD32D : I_LD<AddrMode32WD, 0x3, "ld32.d", uimm12_2>;
 
 let Predicates = [iHasE2] in {
@@ -707,7 +708,9 @@ def ST32B : I_ST<AddrMode32B, 0x0, "st32.b", uimm12>;
 def ST32H : I_ST<AddrMode32H, 0x1, "st32.h", uimm12_1>;
 def ST32W : I_ST<AddrMode32WD, 0x2, "st32.w", uimm12_2>;
 
-let InOperandList = (ins GPRPair:$rz, GPR:$rx, uimm12_2:$imm12 ) in
+// No pattern selects this, so nothing infers that it stores.
+let InOperandList = (ins GPRPair:$rz, GPR:$rx, uimm12_2:$imm12 ),
+    mayStore = 1 in
 def ST32D : I_ST<AddrMode32WD, 0x3, "st32.d", uimm12_2>;
 
 let Predicates = [iHas2E3] in {
