@@ -1517,6 +1517,78 @@ define void @as6_i8_nuw_divergent(ptr addrspace(6) %p, ptr addrspace(1) %out) #0
   ret void
 }
 
+define void @as6_i8_nuw_large_divergent_offset(ptr addrspace(6) inreg %p, i32 %i, ptr addrspace(1) %out) #0 {
+; GFX6-LABEL: as6_i8_nuw_large_divergent_offset:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_mov_b32 s6, 0
+; GFX6-NEXT:    s_mov_b32 s7, 0x100f000
+; GFX6-NEXT:    s_mov_b32 s4, s6
+; GFX6-NEXT:    s_mov_b32 s5, s6
+; GFX6-NEXT:    v_add_i32_e32 v3, vcc, s16, v0
+; GFX6-NEXT:    v_mov_b32_e32 v4, 0x12345678
+; GFX6-NEXT:    s_mov_b32 s8, 0x1000000
+; GFX6-NEXT:    buffer_load_ubyte v0, v[3:4], s[4:7], s8 addr64
+; GFX6-NEXT:    s_waitcnt vmcnt(0)
+; GFX6-NEXT:    buffer_store_byte v0, v[1:2], s[4:7], 0 addr64
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0)
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: as6_i8_nuw_large_divergent_offset:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_add_u32_e32 v0, vcc, s16, v0
+; GFX8-NEXT:    v_add_u32_e32 v3, vcc, 0x1000000, v0
+; GFX8-NEXT:    v_mov_b32_e32 v4, 0x12345678
+; GFX8-NEXT:    flat_load_ubyte v0, v[3:4]
+; GFX8-NEXT:    s_waitcnt vmcnt(0)
+; GFX8-NEXT:    flat_store_byte v[1:2], v0
+; GFX8-NEXT:    s_waitcnt vmcnt(0)
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: as6_i8_nuw_large_divergent_offset:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_add_u32_e32 v0, s16, v0
+; GFX9-NEXT:    v_add_u32_e32 v3, 0x1000000, v0
+; GFX9-NEXT:    v_mov_b32_e32 v4, 0x12345678
+; GFX9-NEXT:    global_load_ubyte v0, v[3:4], off
+; GFX9-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-NEXT:    global_store_byte v[1:2], v0, off
+; GFX9-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; FLAT-LABEL: as6_i8_nuw_large_divergent_offset:
+; FLAT:       ; %bb.0:
+; FLAT-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; FLAT-NEXT:    v_add_u32_e32 v0, s16, v0
+; FLAT-NEXT:    v_add_u32_e32 v3, 0x1000000, v0
+; FLAT-NEXT:    v_mov_b32_e32 v4, 0x12345678
+; FLAT-NEXT:    flat_load_ubyte v0, v[3:4]
+; FLAT-NEXT:    s_waitcnt vmcnt(0)
+; FLAT-NEXT:    flat_store_byte v[1:2], v0
+; FLAT-NEXT:    s_waitcnt vmcnt(0)
+; FLAT-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: as6_i8_nuw_large_divergent_offset:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_dual_mov_b32 v3, v2 :: v_dual_add_nc_u32 v0, s0, v0
+; GFX1250-NEXT:    v_dual_mov_b32 v2, v1 :: v_dual_mov_b32 v1, 0x12345678
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX1250-NEXT:    v_add_nc_u32_e32 v0, 0x1000000, v0
+; GFX1250-NEXT:    global_load_u8 v0, v[0:1], off nv
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = getelementptr nuw i8, ptr addrspace(6) %p, i32 %i
+  %offset = getelementptr nuw i8, ptr addrspace(6) %base, i32 16777216
+  %v = load i8, ptr addrspace(6) %offset, align 1
+  store i8 %v, ptr addrspace(1) %out, align 1
+  ret void
+}
+
 define void @as6_i8_wrap_divergent(ptr addrspace(6) %p, ptr addrspace(1) %out) #0 {
 ; GFX6-LABEL: as6_i8_wrap_divergent:
 ; GFX6:       ; %bb.0:
