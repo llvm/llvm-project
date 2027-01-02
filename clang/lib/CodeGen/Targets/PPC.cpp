@@ -595,11 +595,6 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
   }
 
   const unsigned OverflowLimit = 8;
-  if (const ComplexType *CTy = Ty->getAs<ComplexType>()) {
-    // TODO: Implement this. For now ignore.
-    (void)CTy;
-    return RValue::getAggregate(Address::invalid()); // FIXME?
-  }
 
   // struct __va_list_tag {
   //   unsigned char gpr;
@@ -609,15 +604,21 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
   //   void *reg_save_area;
   // };
 
-  bool isI64 = Ty->isIntegerType() && getContext().getTypeSize(Ty) == 64;
-  bool isInt = !Ty->isFloatingType();
-  bool isF64 = Ty->isFloatingType() && getContext().getTypeSize(Ty) == 64;
+  uint64_t TypeSize = getContext().getTypeSize(Ty);
+  bool isComplex = Ty->isAnyComplexType();
+  // A GNU _Complex value is passed in GPRs, like an integer if it is no larger
+  // than two words.
+  bool isComplexInGPRs = isComplex && isComplexGnuABI();
+
+  bool isI64 = (Ty->isIntegerType() || isComplexInGPRs) && TypeSize == 64;
+  bool isInt = isComplex || !Ty->isFloatingType();
+  bool isF64 = !isInt && TypeSize == 64;
   bool isPPC_FP128InFPRs =
       !IsSoftFloatABI && CGF.ConvertType(Ty)->isPPC_FP128Ty();
 
   // All aggregates are passed indirectly?  That doesn't seem consistent
   // with the argument-lowering code.
-  bool isIndirect = isAggregateTypeForABI(Ty);
+  bool isIndirect = !isComplexInGPRs && isAggregateTypeForABI(Ty);
 
   CGBuilderTy &Builder = CGF.Builder;
 
@@ -637,11 +638,15 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
     NumRegs = Builder.CreateAnd(NumRegs, Builder.getInt8((uint8_t) ~1U));
   }
 
-  // A ppc_fp128 uses two registers, and won't be split between registers and
-  // the stack.
-  llvm::Value *CC = Builder.CreateICmpULT(
-      NumRegs, Builder.getInt8(OverflowLimit - (isPPC_FP128InFPRs ? 1 : 0)),
-      "cond");
+  // A ppc_fp128 uses two registers, and a _Complex value up to eight. Neither
+  // is split between registers and the stack.
+  unsigned RegLimit = OverflowLimit;
+  if (isPPC_FP128InFPRs)
+    RegLimit -= 1;
+  else if (isComplexInGPRs)
+    RegLimit -= llvm::divideCeil(TypeSize, GPRBits) - 1;
+  llvm::Value *CC =
+      Builder.CreateICmpULT(NumRegs, Builder.getInt8(RegLimit), "cond");
 
   llvm::BasicBlock *UsingRegs = CGF.createBasicBlock("using_regs");
   llvm::BasicBlock *UsingOverflow = CGF.createBasicBlock("using_overflow");
@@ -719,6 +724,9 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
     // Because ppc_fp128 is passed as 2 f64 values, the alignment is only 8.
     if (isPPC_FP128InFPRs)
       Align = CharUnits::fromQuantity(8);
+    // A two-word _Complex is aligned like an i64, any other like an i32.
+    if (isComplexInGPRs)
+      Align = CharUnits::fromQuantity(isI64 ? 8 : 4);
     if (isIndirect)
       Align = OverflowAreaAlign;
 
@@ -741,6 +749,15 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
   // Merge the cases with a phi.
   Address Result = emitMergePHI(CGF, RegAddr, UsingRegs, MemAddr, UsingOverflow,
                                 "vaarg.addr");
+
+  // A _Complex value smaller than a word is in the low-order bytes of its word.
+  if (isComplexInGPRs && TypeSize < GPRBits &&
+      CGF.CGM.getDataLayout().isBigEndian())
+    Result = Builder
+                 .CreateConstInBoundsByteGEP(
+                     Result.withElementType(CGF.Int8Ty),
+                     CharUnits::fromQuantity((GPRBits - TypeSize) / 8))
+                 .withElementType(DirectTy);
 
   // Load the pointer if the argument was passed indirectly.
   if (isIndirect) {
