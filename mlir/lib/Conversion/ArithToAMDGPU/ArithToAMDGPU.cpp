@@ -487,6 +487,28 @@ ScalingExtFRewritePattern::matchAndRewrite(arith::ScalingExtFOp op,
     return success();
   }
 
+  Value zero = arith::ConstantOp::create(rewriter, loc, outType,
+                                         rewriter.getFloatAttr(outType, 0.0));
+
+  // Recurse to send the 0-D vector case to the scalar case.
+  if (outVecType.getShape().empty()) {
+    Value zerodSplat =
+        rewriter.createOrFold<vector::BroadcastOp>(loc, outVecType, zero);
+    Value scalarIn =
+        vector::ExtractOp::create(rewriter, loc, in, ArrayRef<int64_t>{});
+    Value scalarScale = scale;
+    if (isa<VectorType>(scale.getType()))
+      scalarScale =
+          vector::ExtractOp::create(rewriter, loc, scale, ArrayRef<int64_t>{});
+    Value scalarExt =
+        arith::ScalingExtFOp::create(rewriter, loc, outType, scalarIn,
+                                     scalarScale, op.getFastMathFlagsAttr());
+    Value result = vector::InsertOp::create(rewriter, loc, scalarExt,
+                                            zerodSplat, ArrayRef<int64_t>{});
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+
   VectorType inVecType = cast<VectorType>(in.getType());
   Value origScale = getOriginalVectorValue(op.getScale());
   VectorType origScaleVecType = dyn_cast<VectorType>(origScale.getType());
@@ -508,8 +530,6 @@ ScalingExtFRewritePattern::matchAndRewrite(arith::ScalingExtFOp op,
 
   int64_t blockSize = computeProduct(ratio);
 
-  Value zero = arith::ConstantOp::create(rewriter, loc, outType,
-                                         rewriter.getFloatAttr(outType, 0.0));
   Value result =
       rewriter.createOrFold<vector::BroadcastOp>(loc, outVecType, zero);
 
@@ -609,6 +629,25 @@ ScalingTruncFRewritePattern::matchAndRewrite(arith::ScalingTruncFOp op,
         /*existing=*/nullptr);
     scaleTrunc =
         rewriter.replaceOpWithNewOp<vector::ExtractOp>(op, scaleTrunc, 0);
+    return success();
+  }
+
+  // Recurse to send the 0-D vector case to the scalar case.
+  if (outVecType.getShape().empty()) {
+    Value zerodSplat =
+        rewriter.createOrFold<vector::BroadcastOp>(loc, outVecType, zero);
+    Value scalarIn =
+        vector::ExtractOp::create(rewriter, loc, in, ArrayRef<int64_t>{});
+    Value scalarScale = scale;
+    if (isa<VectorType>(scale.getType()))
+      scalarScale =
+          vector::ExtractOp::create(rewriter, loc, scale, ArrayRef<int64_t>{});
+    Value scalarTrunc = arith::ScalingTruncFOp::create(
+        rewriter, loc, outType, scalarIn, scalarScale, op.getRoundingModeAttr(),
+        op.getFastMathFlagsAttr());
+    Value result = vector::InsertOp::create(rewriter, loc, scalarTrunc,
+                                            zerodSplat, ArrayRef<int64_t>{});
+    rewriter.replaceOp(op, result);
     return success();
   }
 
