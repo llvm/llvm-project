@@ -33,7 +33,7 @@ using int8_t = signed char;
 void origin_ostream(std::ostream &os) {
   uint8_t unsigned_value = 9;
   os << unsigned_value;
-  // CHECK-MESSAGES: [[@LINE-1]]:6: warning: 'uint8_t' (aka 'unsigned char') passed to 'operator<<' outputs as character instead of integer
+  // CHECK-MESSAGES: [[@LINE-1]]:6: warning: 'uint8_t' (aka 'unsigned char') passed to 'operator<<' outputs as character instead of integer; cast to 'unsigned int' to print numeric value or cast to 'char' to print as character [bugprone-unintended-char-ostream-output]
   // CHECK-FIXES: os << static_cast<unsigned int>(unsigned_value);
 
   int8_t signed_value = 9;

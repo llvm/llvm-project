@@ -68,8 +68,8 @@ void UndelegatedConstructorCheck::registerMatchers(MatchFinder *Finder) {
 void UndelegatedConstructorCheck::check(
     const MatchFinder::MatchResult &Result) {
   const auto *E = Result.Nodes.getNodeAs<CXXConstructExpr>("construct");
-  diag(E->getBeginLoc(), "did you intend to call a delegated constructor? "
-                         "A temporary object is created here instead");
+  diag(E->getBeginLoc(), "temporary object is created here; did you intend to "
+                         "call a delegated constructor?");
 }
 
 } // namespace clang::tidy::bugprone
