@@ -77,6 +77,18 @@ struct Status {
   bool isCombinable(Status &S) { return !(Mask & S.Mask & (Mode ^ S.Mode)); }
 };
 
+// A setreg Phase 1 needs past the block's FirstInsertionPoint.
+struct PendingSetreg {
+  MachineInstr *InsertionPoint;
+
+  // The block local mode where the setreg's group starts and ends.
+  Status Start;
+  Status End;
+
+  // The starting mode used by Phase 1 without predecessor information.
+  Status IPChange;
+};
+
 class BlockData {
 public:
   // The Status that represents the mode register settings required by the
@@ -102,6 +114,10 @@ public:
   // Call and return sites, each paired with the block local mode changes that
   // precede it. Phase 3 merges the pair with Pred to get the mode at the site.
   SmallVector<std::pair<MachineInstr *, Status>, 2> BoundarySites;
+
+  // Phase 3 inserts these once Pred is known, so a field Pred already holds
+  // is not set again.
+  SmallVector<PendingSetreg, 2> PendingSetregs;
 
   BlockData() = default;
 };
@@ -351,11 +367,9 @@ void SIModeRegister::insertSetreg(MachineBasicBlock &MBB,
 // - if it isn't compatible and an InsertionPoint isn't set, then we set the
 //   InsertionPoint to the current instruction, and we remember the current
 //   mode
-// - if it isn't compatible and InsertionPoint is set we insert a seteg before
-//   that instruction (unless this instruction forms part of the block's
-//   entry requirements in which case the insertion is deferred until Phase 3
-//   when predecessor exit values are known), and move the insertion point to
-//   this instruction
+// - if it isn't compatible and InsertionPoint is set we record a setreg before
+//   that instruction for Phase 3, when predecessor exit values are known, and
+//   move the insertion point to this instruction
 // - if this is a setreg instruction we treat it as an incompatible instruction.
 //   This is sub-optimal but avoids some nasty corner cases, and is expected to
 //   occur very rarely.
@@ -371,6 +385,15 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
   // initial requirements.
   bool RequirePending = true;
   Status IPChange;
+
+  // The block local mode where the current group starts. Unlike IPChange, it
+  // includes the changes of the group at FirstInsertionPoint.
+  Status GroupStart;
+  auto DeferSetreg = [&]() {
+    NewInfo->PendingSetregs.push_back(
+        {InsertionPoint, GroupStart, NewInfo->Change, IPChange});
+  };
+
   for (MachineInstr &MI : MBB) {
     // getInstructionMode rewrites the pseudos, so classify MI before the call.
     AnyNonDefaultMode |= mayNeedNonDefaultMode(MI);
@@ -385,7 +408,7 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
 
       // If an InsertionPoint is set we will insert a setreg there.
       if (InsertionPoint) {
-        insertSetreg(MBB, InsertionPoint, TII, IPChange.delta(NewInfo->Change));
+        DeferSetreg();
         InsertionPoint = nullptr;
       }
       // If this is an immediate then we know the value being set, but if it is
@@ -424,10 +447,10 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
             NewInfo->Require = NewInfo->Change;
             RequirePending = false;
           } else {
-            insertSetreg(MBB, InsertionPoint, TII,
-                         IPChange.delta(NewInfo->Change));
+            DeferSetreg();
             IPChange = NewInfo->Change;
           }
+          GroupStart = NewInfo->Change;
           // Set the new InsertionPoint
           InsertionPoint = &MI;
         }
@@ -437,6 +460,7 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
         // the block or we have previously seen an explicit setreg.
         InsertionPoint = &MI;
         IPChange = NewInfo->Change;
+        GroupStart = IPChange;
         NewInfo->Change = NewInfo->Change.merge(InstrMode);
       }
     }
@@ -448,7 +472,7 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
     NewInfo->Require = NewInfo->Change;
   } else if (InsertionPoint) {
     // We need to insert a setreg at the InsertionPoint
-    insertSetreg(MBB, InsertionPoint, TII, IPChange.delta(NewInfo->Change));
+    DeferSetreg();
   }
   BlockInfo[MBB.getNumber()] = std::move(NewInfo);
 }
@@ -497,6 +521,15 @@ void SIModeRegister::processBlockPhase3(MachineBasicBlock &MBB,
       insertSetreg(MBB, BlockInfo[ThisBlock]->FirstInsertionPoint, TII, Delta);
     else
       insertSetreg(MBB, &MBB.instr_front(), TII, Delta);
+  }
+
+  // Unknown writes can leave stale bits in Pred. As with boundary restores,
+  // conservatively treat immediate writes to tracked fields the same way.
+  for (const PendingSetreg &P : BlockInfo[ThisBlock]->PendingSetregs) {
+    Status Start = AnyWritesTrackedMode
+                       ? P.IPChange
+                       : BlockInfo[ThisBlock]->Pred.merge(P.Start);
+    insertSetreg(MBB, P.InsertionPoint, TII, Start.delta(P.End));
   }
 
   // Restore the default at the sites recorded in Phase 1.

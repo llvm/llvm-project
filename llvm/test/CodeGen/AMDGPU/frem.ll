@@ -1162,7 +1162,6 @@ define half @fast_frem_f16(half %in1, half %in2) #0 {
 ; SI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 4, 2), 0
 ; SI-NEXT:    v_div_fmas_f32 v0, v0, v3, v5
 ; SI-NEXT:    v_div_fixup_f32 v0, v0, v4, v2
-; SI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
 ; SI-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; SI-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
 ; SI-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
@@ -1235,7 +1234,6 @@ define half @fast_frem_f16(half %in1, half %in2) #0 {
 ; CI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 4, 2), 0
 ; CI-NEXT:    v_div_fmas_f32 v0, v0, v3, v5
 ; CI-NEXT:    v_div_fixup_f32 v0, v0, v4, v2
-; CI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
 ; CI-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
@@ -1519,7 +1517,6 @@ define half @unsafe_frem_f16(half %in1, half %in2) #0 {
 ; SI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 4, 2), 0
 ; SI-NEXT:    v_div_fmas_f32 v0, v0, v3, v5
 ; SI-NEXT:    v_div_fixup_f32 v0, v0, v4, v2
-; SI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
 ; SI-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; SI-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
 ; SI-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
@@ -1592,7 +1589,6 @@ define half @unsafe_frem_f16(half %in1, half %in2) #0 {
 ; CI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 4, 2), 0
 ; CI-NEXT:    v_div_fmas_f32 v0, v0, v3, v5
 ; CI-NEXT:    v_div_fixup_f32 v0, v0, v4, v2
-; CI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
 ; CI-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
@@ -18991,7 +18987,6 @@ define half @fast_frem_f16_uniform(half inreg %in1, half inreg %in2) #0 {
 ; SI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 4, 2), 0
 ; SI-NEXT:    v_div_fmas_f32 v0, v0, v3, v5
 ; SI-NEXT:    v_div_fixup_f32 v0, v0, v4, v2
-; SI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
 ; SI-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; SI-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
 ; SI-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
@@ -19063,7 +19058,6 @@ define half @fast_frem_f16_uniform(half inreg %in1, half inreg %in2) #0 {
 ; CI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 4, 2), 0
 ; CI-NEXT:    v_div_fmas_f32 v0, v0, v3, v5
 ; CI-NEXT:    v_div_fixup_f32 v0, v0, v4, v2
-; CI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
 ; CI-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
@@ -19352,7 +19346,6 @@ define half @unsafe_frem_f16_uniform(half inreg %in1, half inreg %in2) #0 {
 ; SI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 4, 2), 0
 ; SI-NEXT:    v_div_fmas_f32 v0, v0, v3, v5
 ; SI-NEXT:    v_div_fixup_f32 v0, v0, v4, v2
-; SI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
 ; SI-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; SI-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
 ; SI-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
@@ -19424,7 +19417,6 @@ define half @unsafe_frem_f16_uniform(half inreg %in1, half inreg %in2) #0 {
 ; CI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 4, 2), 0
 ; CI-NEXT:    v_div_fmas_f32 v0, v0, v3, v5
 ; CI-NEXT:    v_div_fixup_f32 v0, v0, v4, v2
-; CI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
 ; CI-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
