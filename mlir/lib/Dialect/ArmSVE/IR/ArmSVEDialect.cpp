@@ -31,6 +31,12 @@ static Type getI1SameShape(Type type) {
   return nullptr;
 }
 
+/// Return a literal LLVM struct type with `numFields` fields of type `type`.
+static Type getStructOfSameType(Type type, unsigned numFields) {
+  SmallVector<Type> fields(numFields, type);
+  return LLVM::LLVMStructType::getLiteral(type.getContext(), fields);
+}
+
 //===----------------------------------------------------------------------===//
 // Tablegen Definitions
 //===----------------------------------------------------------------------===//
