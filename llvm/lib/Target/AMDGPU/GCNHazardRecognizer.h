@@ -67,8 +67,8 @@ private:
   // from EmittedInstrs.
   std::list<MachineInstr *> EmittedVALUInstrs;
   // Lookahead bound for EmittedVALUInstrs. It must be at least as large as the
-  // largest WMMA co-execution wait-state requirement (the maximum value in
-  // WMMAWaitStates/VALUWaitStates in checkWMMACoexecutionHazards). Increase
+  // largest WMMA co-execution wait-state requirement (see
+  // AMDGPU::getWMMAHazardWaitStates). Increase
   // this if those wait-state limits grow.
   static constexpr unsigned MaxVALULookAhead = 18;
   // When true, an unresolved WMMA co-execution hazard is pending, so stall
