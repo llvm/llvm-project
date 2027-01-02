@@ -219,20 +219,30 @@ AffineMap mlir::vector::getTransferMinorIdentityMap(ShapedType shapedType,
       shapedType.getContext());
 }
 
+/// Returns the mask of `op`: the mask operand, or the mask of the vector.mask
+/// that masks `op`. Returns null if `op` is not masked.
+template <typename XferOp>
+static Value getTransferMask(XferOp op) {
+  if (op.getMask())
+    return op.getMask();
+  return op.isMasked() ? op.getMaskingOp().getMask() : Value();
+}
+
 /// Check if `write` is of a constant splat and the masked `read` is padded with
 /// the same splat value -- meaning it could be the same value as the initial
 /// constant splat.
 static bool isSplatWriteConsistentWithMaskedRead(vector::TransferWriteOp write,
                                                  vector::TransferReadOp read) {
-  auto readMask = read.getMask();
-  auto writeMask = write.getMask();
+  Value readMask = getTransferMask(read);
+  Value writeMask = getTransferMask(write);
   // Check if the masks are consistent. The splat value could be the same if the
   // read is masked (and padded with the splat value), and the write is unmasked
   // or has the same mask. Note this does not allow the case where the write is
   // masked and the read is unmasked, as then the read could be of more elements
   // than the write (which may not be the same value).
   bool couldBeSameSplat = readMask && (!writeMask || writeMask == readMask);
-  if (!couldBeSameSplat)
+  if (!couldBeSameSplat ||
+      (read.isMasked() && read.getMaskingOp().hasPassthru()))
     return false;
   // Check for constant splat (as the source of the write).
   DenseElementsAttr splatAttr;
@@ -250,35 +260,26 @@ static bool isSplatWriteConsistentWithMaskedRead(vector::TransferWriteOp write,
 
 bool mlir::vector::checkSameValueRAW(vector::TransferWriteOp defWrite,
                                      vector::TransferReadOp read) {
-  // An enclosing vector.mask may leave some lanes unwritten or padded, so the
-  // read may not see the written vector as a whole. This conservatively
-  // includes all-true masks. MaskOp::fold removes them during canonicalization,
-  // so this only matters when a caller such as transferOpflowOpt runs first.
-  // TODO: Account for compatible region masks instead of conservatively
-  // rejecting all region-masked operations.
-  if (defWrite.isMasked() || read.isMasked())
-    return false;
+  // A mask may leave some lanes unwritten or padded, so the read sees the
+  // written vector only if neither is masked, or if the padding matches a
+  // constant splat write. This conservatively includes all-true masks, which
+  // are removed during canonicalization.
   return !defWrite.hasOutOfBoundsDim() &&
          defWrite.getIndices() == read.getIndices() &&
          defWrite.getVectorType() == read.getVectorType() &&
          defWrite.getPermutationMap() == read.getPermutationMap() &&
-         ((!defWrite.getMask() && !read.getMask()) ||
+         ((!getTransferMask(defWrite) && !getTransferMask(read)) ||
           isSplatWriteConsistentWithMaskedRead(defWrite, read));
 }
 
 bool mlir::vector::checkSameValueWAW(vector::TransferWriteOp write,
                                      vector::TransferWriteOp priorWrite) {
-  // A write under an enclosing vector.mask may not overwrite all lanes of the
-  // prior write. This conservatively includes all-true masks, which
-  // MaskOp::fold removes during canonicalization. Only the later write needs
-  // checking: a region-masked prior write is still dead if the later write
-  // fully overwrites it.
-  // TODO: Handle a region-masked later write when it is known to fully
-  // overwrite the prior write.
-  if (write.isMasked())
-    return false;
+  // A masked write may not overwrite all lanes of the prior write, unless the
+  // prior write is masked by the same mask. An unmasked write overwrites any
+  // prior write.
+  Value mask = getTransferMask(write);
   return priorWrite.getIndices() == write.getIndices() &&
-         priorWrite.getMask() == write.getMask() &&
+         (!mask || mask == getTransferMask(priorWrite)) &&
          priorWrite.getVectorType() == write.getVectorType() &&
          priorWrite.getPermutationMap() == write.getPermutationMap();
 }

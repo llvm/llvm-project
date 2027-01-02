@@ -71,7 +71,7 @@ func.func @cast_away_contraction_leading_one_dim_under_const_mask(%arg0: vector<
 // CHECK-DAG: #[[$MAP1:.+]] = affine_map<(d0, d1, d2) -> (d2, d1)>
 // CHECK-DAG: #[[$MAP2:.+]] = affine_map<(d0, d1, d2) -> (d0, d1)>
 
-// CHECK-LABEL:   func.func @cast_away_contraction_leading_one_dim_under_mask
+// CHECK-LABEL:   func.func @cast_away_contraction_leading_one_dim_masked
 // CHECK:           %[[R0:.*]] = vector.shape_cast %{{.*}} : vector<1x16x8xf32> to vector<16x8xf32>
 // CHECK:           %[[R1:.*]] = vector.shape_cast %{{.*}} : vector<1x8x16xf32> to vector<8x16xf32>
 // CHECK:           %[[R2:.*]] = vector.shape_cast %{{.*}} : vector<1x16x16xf32> to vector<16x16xf32>
@@ -93,7 +93,7 @@ func.func @cast_away_contraction_leading_one_dim_under_const_mask(%arg0: vector<
   iterator_types = ["parallel", "parallel", "parallel", "reduction"]
 }
 
-func.func @cast_away_contraction_leading_one_dim_under_mask(
+func.func @cast_away_contraction_leading_one_dim_masked(
   %arg0: vector<1x16x8xf32>,
   %arg1: vector<1x8x16xf32>,
   %arg2: vector<1x16x16xf32>,
@@ -342,9 +342,9 @@ func.func @cast_away_masked_transfer_read_leading_one_dims(%arg0: memref<1x4x8x1
   // CHECK: %[[F0:.+]] = arith.constant 0.000000e+00 : f16
   %f0 = arith.constant 0. : f16
   // CHECK: %[[MASK_CAST:.+]] = vector.shape_cast %{{.*}} : vector<1x4xi1> to vector<4xi1>
-  // CHECK: %[[READ:.+]] = vector.transfer_read %{{.*}}[%[[C0]], %[[C0]], %[[C0]], %[[C0]]], %[[F0]], %[[MASK_CAST]] {in_bounds = [true]} : memref<1x4x8x16xf16>, vector<4xf16>
+  // CHECK: %[[READ:.+]] = vector.mask %[[MASK_CAST]] { vector.transfer_read %{{.*}}[%[[C0]], %[[C0]], %[[C0]], %[[C0]]], %[[F0]] {in_bounds = [true]} : memref<1x4x8x16xf16>, vector<4xf16>
   // CHECK: %[[CAST:.+]] = vector.broadcast %[[READ]] : vector<4xf16> to vector<1x4xf16>
-  %0 = vector.transfer_read %arg0[%c0, %c0, %c0, %c0], %f0, %arg1 {in_bounds = [true, true]} : memref<1x4x8x16xf16>, vector<1x4xf16>
+  %0 = vector.mask %arg1 { vector.transfer_read %arg0[%c0, %c0, %c0, %c0], %f0 {in_bounds = [true, true]} : memref<1x4x8x16xf16>, vector<1x4xf16> } : vector<1x4xi1> -> vector<1x4xf16>
   // CHECK: return %[[CAST]]
   return %0: vector<1x4xf16>
 }
@@ -381,24 +381,24 @@ func.func @cast_away_nontrivial_map_masked_transfer_read(%arg0: memref<1x4x8xf16
   // CHECK: %[[F0:.+]] = arith.constant 0.000000e+00 : f16
   %f0 = arith.constant 0. : f16
   // CHECK: %[[MASK_CAST:.+]] = vector.shape_cast %{{.*}} : vector<1x4x1xi1> to vector<4xi1>
-  // CHECK: %[[READ:.+]] = vector.transfer_read %{{.*}}[%[[C0]], %[[C0]], %[[C0]]], %[[F0]], %[[MASK_CAST]] {in_bounds = [true]
+  // CHECK: %[[READ:.+]] = vector.mask %[[MASK_CAST]] { vector.transfer_read %{{.*}}[%[[C0]], %[[C0]], %[[C0]]], %[[F0]] {in_bounds = [true]
   // CHECK-SAME: permutation_map = #[[$MAP]]} : memref<1x4x8xf16>, vector<4xf16>
   // CHECK: %[[CAST:.+]] = vector.broadcast %[[READ]] : vector<4xf16> to vector<1x1x4xf16>
-  %0 = vector.transfer_read %arg0[%c0, %c0, %c0], %f0, %arg1 {in_bounds = [true, true, true],
-                            permutation_map = affine_map<(d0, d1, d2) -> (d0, d2, d1)>} : memref<1x4x8xf16>, vector<1x1x4xf16>
+  %0 = vector.mask %arg1 { vector.transfer_read %arg0[%c0, %c0, %c0], %f0 {in_bounds = [true, true, true],
+                            permutation_map = affine_map<(d0, d1, d2) -> (d0, d2, d1)>} : memref<1x4x8xf16>, vector<1x1x4xf16> } : vector<1x4x1xi1> -> vector<1x1x4xf16>
   // CHECK: return %[[CAST]]
   return %0: vector<1x1x4xf16>
 }
 
 // -----
 
-// CHECK-LABEL: func @not_insert_cast_fo4_transfer_read_under_mask
-// CHECK:      %[[MASK:.+]] = vector.constant_mask
-// CHECK:      %[[CASTED_MASK:.+]] = vector.broadcast %[[MASK]]
-// CHECK:      %[[RET:.+]] = vector.mask %[[CASTED_MASK]] {
-// CHECK-SAME:   vector.transfer_read {{.*}} : memref<1x1x4xf16>, vector<1x4xf16> }
+// CHECK-LABEL: func @cast_away_transfer_read_leading_one_dims_masked
+// CHECK:      %[[MASK:.+]] = vector.constant_mask [3] : vector<4xi1>
+// CHECK:      %[[READ:.+]] = vector.mask %[[MASK]] {
+// CHECK-SAME:   vector.transfer_read {{.*}} {in_bounds = [true]} : memref<1x1x4xf16>, vector<4xf16> }
+// CHECK:      %[[RET:.+]] = vector.broadcast %[[READ]] : vector<4xf16> to vector<1x4xf16>
 // CHECK:      return %[[RET]] : vector<1x4xf16>
-func.func @not_insert_cast_fo4_transfer_read_under_mask(%arg0: memref<1x1x4xf16>) -> vector<1x4xf16> {
+func.func @cast_away_transfer_read_leading_one_dims_masked(%arg0: memref<1x1x4xf16>) -> vector<1x4xf16> {
   %c0 = arith.constant 0 : index
   %f0 = arith.constant 0. : f16
   %mask = vector.constant_mask [1, 3] : vector<1x4xi1>
@@ -427,9 +427,9 @@ func.func @cast_away_masked_transfer_write_leading_one_dims(%arg0: memref<1x4x8x
   %c0 = arith.constant 0 : index
   // CHECK: %[[CAST:.+]] = vector.shape_cast %{{.*}} : vector<1x4xf16> to vector<4xf16>
   // CHECK: %[[MASK_CAST:.+]] = vector.shape_cast %{{.*}} : vector<1x4xi1> to vector<4xi1>
-  // CHECK: vector.transfer_write %[[CAST]], %{{.*}}[%[[C0]], %[[C0]], %[[C0]], %[[C0]]], %[[MASK_CAST]] {in_bounds = [true]} : vector<4xf16>, memref<1x4x8x16xf16>
+  // CHECK: vector.mask %[[MASK_CAST]] { vector.transfer_write %[[CAST]], %{{.*}}[%[[C0]], %[[C0]], %[[C0]], %[[C0]]] {in_bounds = [true]} : vector<4xf16>, memref<1x4x8x16xf16>
 
-  vector.transfer_write %arg1, %arg0[%c0, %c0, %c0, %c0], %arg2 {in_bounds = [true, true]} : vector<1x4xf16>, memref<1x4x8x16xf16>
+  vector.mask %arg2 { vector.transfer_write %arg1, %arg0[%c0, %c0, %c0, %c0] {in_bounds = [true, true]} : vector<1x4xf16>, memref<1x4x8x16xf16> } : vector<1x4xi1>
   return
 }
 
@@ -454,13 +454,13 @@ func.func @negative_cast_away_transfer_write_leading_one_dims_out_of_bounds(%arg
 
 // -----
 
-// CHECK-LABEL: func @not_insert_cast_for_transfer_write_under_mask
-// CHECK:      %[[MASK:.+]] = vector.constant_mask
-// CHECK:      %[[CASTED_MASK:.+]] = vector.broadcast %[[MASK]]
-// CHECK:      vector.mask %[[CASTED_MASK]] {
-// CHECK-SAME:   vector.transfer_write {{.*}} : vector<1x4xf16>, memref<1x1x4xf16> }
+// CHECK-LABEL: func @cast_away_transfer_write_leading_one_dims_masked
+// CHECK:      %[[MASK:.+]] = vector.constant_mask [3] : vector<4xi1>
+// CHECK:      %[[CAST:.+]] = vector.shape_cast %{{.*}} : vector<1x4xf16> to vector<4xf16>
+// CHECK:      vector.mask %[[MASK]] {
+// CHECK-SAME:   vector.transfer_write %[[CAST]], {{.*}} {in_bounds = [true]} : vector<4xf16>, memref<1x1x4xf16> }
 // CHECK:      return
-func.func @not_insert_cast_for_transfer_write_under_mask(%arg0: memref<1x1x4xf16>, %arg1: vector<1x4xf16>) {
+func.func @cast_away_transfer_write_leading_one_dims_masked(%arg0: memref<1x1x4xf16>, %arg1: vector<1x4xf16>) {
   %c0 = arith.constant 0 : index
   %mask = vector.constant_mask [1, 3] : vector<1x4xi1>
   vector.mask %mask {
@@ -478,11 +478,11 @@ func.func @cast_away_nontrivial_map_masked_transfer_write(%arg0: memref<1x4x8xf1
   %c0 = arith.constant 0 : index
   // CHECK: %[[CAST:.+]] = vector.shape_cast %{{.*}} : vector<1x1x4xf16> to vector<4xf16>
   // CHECK: %[[MASK_CAST:.+]] = vector.shape_cast %{{.*}} : vector<1x4x1xi1> to vector<4xi1>
-  // CHECK: vector.transfer_write %[[CAST]], %{{.*}}[%[[C0]], %[[C0]], %[[C0]]], %[[MASK_CAST]] {in_bounds = [true]
+  // CHECK: vector.mask %[[MASK_CAST]] { vector.transfer_write %[[CAST]], %{{.*}}[%[[C0]], %[[C0]], %[[C0]]] {in_bounds = [true]
   // CHECK-SAME: permutation_map = #[[$MAP]]} : vector<4xf16>, memref<1x4x8xf16>
 
-  vector.transfer_write %arg1, %arg0[%c0, %c0, %c0], %arg2 {in_bounds = [true, true, true],
-                        permutation_map = affine_map<(d0, d1, d2) -> (d0, d2, d1)>} : vector<1x1x4xf16>, memref<1x4x8xf16>
+  vector.mask %arg2 { vector.transfer_write %arg1, %arg0[%c0, %c0, %c0] {in_bounds = [true, true, true],
+                        permutation_map = affine_map<(d0, d1, d2) -> (d0, d2, d1)>} : vector<1x1x4xf16>, memref<1x4x8xf16> } : vector<1x4x1xi1>
   return
 }
 

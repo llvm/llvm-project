@@ -161,7 +161,7 @@ func.func @transfer_read_i16_scalable_8x16_masked(%src: memref<?x?xi16>, %dim0: 
   %c0 = arith.constant 0 : index
   %pad = arith.constant 0 : i16
   %mask = vector.create_mask %dim0, %dim1 : vector<[8]x[16]xi1>
-  %0 = vector.transfer_read %src[%c0, %c0], %pad, %mask {in_bounds = [true, true]} : memref<?x?xi16>, vector<[8]x[16]xi16>
+  %0 = vector.mask %mask { vector.transfer_read %src[%c0, %c0], %pad {in_bounds = [true, true]} : memref<?x?xi16>, vector<[8]x[16]xi16> } : vector<[8]x[16]xi1> -> vector<[8]x[16]xi16>
   return %0 : vector<[8]x[16]xi16>
 }
 
@@ -488,7 +488,7 @@ func.func @lift_illegal_transpose_to_memory_with_mask(%dim0: index, %dim1: index
   // CHECK-NEXT: return %[[LEGAL_READ]]
   %pad = arith.constant 0.0 : f32
   %mask = vector.create_mask %dim0, %dim1 : vector<[8]x4xi1>
-  %illegalRead = vector.transfer_read %memref[%a, %b], %pad, %mask : memref<?x?xf32>, vector<[8]x4xf32>
+  %illegalRead = vector.mask %mask { vector.transfer_read %memref[%a, %b], %pad : memref<?x?xf32>, vector<[8]x4xf32> } : vector<[8]x4xi1> -> vector<[8]x4xf32>
   %legalType = vector.transpose %illegalRead, [1, 0] : vector<[8]x4xf32> to vector<4x[8]xf32>
   return %legalType : vector<4x[8]xf32>
 }

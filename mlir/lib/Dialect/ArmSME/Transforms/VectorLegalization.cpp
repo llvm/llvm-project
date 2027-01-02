@@ -119,14 +119,14 @@ bool isSupportedMaskOp(Value mask) {
   return !mask || mask.getDefiningOp<vector::CreateMaskOp>();
 }
 
-/// Returns the op that a rewrite of `writeOp` replaces and the mask of the
-/// write. For a write in `vector.mask`, these are the `vector.mask` and its
-/// mask, as the region can only hold one op.
-std::pair<Operation *, Value>
-getRootOpAndMask(vector::TransferWriteOp writeOp) {
-  if (!writeOp.isMasked())
-    return {writeOp, writeOp.getMask()};
-  auto maskOp = writeOp.getMaskingOp();
+/// Returns the op that a rewrite of `xferOp` replaces and the mask of the
+/// transfer. For a transfer in `vector.mask`, these are the `vector.mask` and
+/// its mask, as the region can only hold one op.
+template <typename XferOp>
+std::pair<Operation *, Value> getRootOpAndMask(XferOp xferOp) {
+  if (!xferOp.isMasked())
+    return {xferOp, xferOp.getMask()};
+  auto maskOp = xferOp.getMaskingOp();
   return {maskOp, maskOp.getMask()};
 }
 
@@ -277,29 +277,6 @@ struct LegalizeVectorOuterProductOpsByDecomposition
   }
 };
 
-// Workaround for `vector.mask`. We want to match on `vector.outerproduct` (to
-// get the help of the type conversion), but doing so results in the type
-// conversion adding target materializations in the `vector.mask` region
-// (invalid). This pattern matches on `vector.mask` then calls into the
-// `vector.outerproduct` pattern to work around this issue.
-struct LegalizeMaskedVectorOuterProductOpsByDecomposition
-    : public OpConversionPattern<vector::MaskOp> {
-  using Base::Base;
-
-  LogicalResult
-  matchAndRewrite(vector::MaskOp maskOp, OneToNOpAdaptor adaptor,
-                  ConversionPatternRewriter &rewriter) const override {
-    if (auto outerProductOp = llvm::dyn_cast_or_null<vector::OuterProductOp>(
-            maskOp.getMaskableOp())) {
-      LegalizeVectorOuterProductOpsByDecomposition pattern(*getTypeConverter(),
-                                                           getContext());
-      return static_cast<RewritePattern &>(pattern).matchAndRewrite(
-          outerProductOp, rewriter);
-    }
-    return failure();
-  }
-};
-
 /// Legalize `vector.transfer_read` operations to fit within SME tiles by
 /// decomposing them into tile-sized operations.
 struct LegalizeTransferReadOpsByDecomposition
@@ -314,10 +291,12 @@ struct LegalizeTransferReadOpsByDecomposition
       return rewriter.notifyMatchFailure(readOp,
                                          kMatchFailureNotSMETileTypeMultiple);
 
-    auto mask = readOp.getMask();
+    auto [rootOp, mask] = getRootOpAndMask(readOp);
     if (!isSupportedMaskOp(mask))
       return rewriter.notifyMatchFailure(readOp,
                                          kMatchFailureUnsupportedMaskOp);
+    if (readOp.isMasked() && readOp.getMaskingOp().hasPassthru())
+      return rewriter.notifyMatchFailure(readOp, "vector.mask with passthru");
 
     auto permutationMap = readOp.getPermutationMap();
     if (!permutationMap.isPermutation())
@@ -330,6 +309,7 @@ struct LegalizeTransferReadOpsByDecomposition
 
     auto loc = readOp.getLoc();
     auto smeTileType = getSMETileTypeForElement(vectorType.getElementType());
+    rewriter.setInsertionPoint(rootOp);
 
     SmallVector<Value> resultSMETiles;
     for (SMESubTile smeTile :
@@ -343,8 +323,44 @@ struct LegalizeTransferReadOpsByDecomposition
       resultSMETiles.push_back(smeRead);
     }
 
+    // `readOp` goes first, as the conversion driver expects the matched op
+    // itself to be replaced.
     rewriter.replaceOpWithMultiple(readOp, {resultSMETiles});
+    if (rootOp != readOp)
+      rewriter.replaceOpWithMultiple(rootOp, {resultSMETiles});
     return success();
+  }
+};
+
+// Workaround for `vector.mask`. We want to match on `vector.outerproduct` and
+// `vector.transfer_read` (to get the help of the type conversion), but the
+// conversion legalizes the `vector.mask` first, and matching on the masked op
+// results in the type conversion adding target materializations in the
+// `vector.mask` region (invalid). This pattern matches on `vector.mask` then
+// calls into the pattern of the masked op to work around this issue.
+struct LegalizeMaskedOpsByDecomposition
+    : public OpConversionPattern<vector::MaskOp> {
+  using Base::Base;
+
+  LogicalResult
+  matchAndRewrite(vector::MaskOp maskOp, OneToNOpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Operation *maskableOp = maskOp.getMaskableOp();
+    if (auto outerProductOp =
+            llvm::dyn_cast_or_null<vector::OuterProductOp>(maskableOp)) {
+      LegalizeVectorOuterProductOpsByDecomposition pattern(*getTypeConverter(),
+                                                           getContext());
+      return static_cast<RewritePattern &>(pattern).matchAndRewrite(
+          outerProductOp, rewriter);
+    }
+    if (auto readOp =
+            llvm::dyn_cast_or_null<vector::TransferReadOp>(maskableOp)) {
+      LegalizeTransferReadOpsByDecomposition pattern(*getTypeConverter(),
+                                                     getContext());
+      return static_cast<RewritePattern &>(pattern).matchAndRewrite(readOp,
+                                                                    rewriter);
+    }
+    return failure();
   }
 };
 
@@ -679,7 +695,19 @@ struct LiftIllegalVectorTransposeToMemory
       extendOp = transposeSourceOp;
     }
 
-    auto illegalRead = maybeRead.getDefiningOp<vector::TransferReadOp>();
+    // Look through vector.mask for a masked transfer_read.
+    vector::MaskOp maskOp = maybeRead.getDefiningOp<vector::MaskOp>();
+    if (maskOp) {
+      if (maskOp.hasPassthru())
+        return rewriter.notifyMatchFailure(maskOp, "vector.mask with passthru");
+      maybeRead =
+          maskOp.getMaskableOp() && maskOp.getMaskableOp()->getNumResults() == 1
+              ? maskOp.getMaskableOp()->getResult(0)
+              : Value();
+    }
+
+    auto illegalRead =
+        maybeRead ? maybeRead.getDefiningOp<vector::TransferReadOp>() : nullptr;
     if (!illegalRead)
       return rewriter.notifyMatchFailure(
           transposeOp,
@@ -712,7 +740,7 @@ struct LiftIllegalVectorTransposeToMemory
 
     // Apply the transpose to all values/attributes of the transfer_read:
     // - The mask
-    Value mask = illegalRead.getMask();
+    Value mask = maskOp ? maskOp.getMask() : illegalRead.getMask();
     if (mask) {
       // Note: The transpose for the mask should fold into the
       // vector.create_mask/constant_mask op, which will then become legal.
@@ -1050,7 +1078,7 @@ struct VectorLegalizationPass
     // Note: These two patterns are added with a high benefit to ensure:
     //  - Masked outer products are handled before unmasked ones
     //  - Multi-tile writes are lowered as a store loop (if possible)
-    patterns.add<LegalizeMaskedVectorOuterProductOpsByDecomposition,
+    patterns.add<LegalizeMaskedOpsByDecomposition,
                  LegalizeMultiTileTransferWriteAsStoreLoop>(converter, context,
                                                             /*benefit=*/1024);
     patterns.add<LegalizeArithConstantOpsByDecomposition,
