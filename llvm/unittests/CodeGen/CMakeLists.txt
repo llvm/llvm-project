@@ -34,6 +34,7 @@ add_llvm_unittest(CodeGenTests
   LiveRegUnitsTest.cpp
   LowLevelTypeTest.cpp
   LexicalScopesTest.cpp
+  LiveIntervalsTest.cpp
   MachineBasicBlockTest.cpp
   MachineDomTreeUpdaterTest.cpp
   MachineInstrBundleIteratorTest.cpp
