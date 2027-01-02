@@ -922,3 +922,106 @@ if.end:
   %res = phi %non_trivial_types [ %x, %entry ], [ %dead_insert_3, %if.then ]
   ret %non_trivial_types %res
 }
+
+define amdgpu_ps void @dead_phi_sgpr_clobber(i32 inreg %ra, i32 inreg %s, i32 %v, ptr addrspace(1) %out, ptr addrspace(1) %out2) {
+; ASM-SDAG-LABEL: dead_phi_sgpr_clobber:
+; ASM-SDAG:       ; %bb.0: ; %entry
+; ASM-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; ASM-SDAG-NEXT:    ; implicit-def: $sgpr3
+; ASM-SDAG-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-SDAG-NEXT:    s_xor_b32 s2, exec_lo, s2
+; ASM-SDAG-NEXT:  ; %bb.1: ; %b
+; ASM-SDAG-NEXT:    s_add_co_i32 s3, s0, 1
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr3
+; ASM-SDAG-NEXT:  ; %bb.2: ; %Flow
+; ASM-SDAG-NEXT:    s_or_saveexec_b32 s2, s2
+; ASM-SDAG-NEXT:    v_mov_b32_e32 v0, s3
+; ASM-SDAG-NEXT:    s_xor_b32 exec_lo, exec_lo, s2
+; ASM-SDAG-NEXT:    s_cbranch_execz .LBB4_4
+; ASM-SDAG-NEXT:  ; %bb.3: ; %a
+; ASM-SDAG-NEXT:    s_mul_i32 s3, s1, s0
+; ASM-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-NEXT:    v_mov_b32_e32 v0, s3
+; ASM-SDAG-NEXT:    global_store_b32 v[3:4], v0, off
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr0
+; ASM-SDAG-NEXT:  .LBB4_4: ; %join
+; ASM-SDAG-NEXT:    s_or_b32 exec_lo, exec_lo, s2
+; ASM-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-NEXT:    v_add3_u32 v0, s0, s1, v0
+; ASM-SDAG-NEXT:    global_store_b32 v[1:2], v0, off
+; ASM-SDAG-NEXT:    s_endpgm
+;
+; ASM-GISEL-TRUE16-LABEL: dead_phi_sgpr_clobber:
+; ASM-GISEL-TRUE16:       ; %bb.0: ; %entry
+; ASM-GISEL-TRUE16-NEXT:    s_mov_b32 s3, exec_lo
+; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $sgpr2
+; ASM-GISEL-TRUE16-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-GISEL-TRUE16-NEXT:    s_xor_b32 s3, exec_lo, s3
+; ASM-GISEL-TRUE16-NEXT:  ; %bb.1: ; %b
+; ASM-GISEL-TRUE16-NEXT:    s_add_co_i32 s2, s0, 1
+; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr3
+; ASM-GISEL-TRUE16-NEXT:  ; %bb.2: ; %Flow
+; ASM-GISEL-TRUE16-NEXT:    s_and_not1_saveexec_b32 s3, s3
+; ASM-GISEL-TRUE16-NEXT:    s_cbranch_execz .LBB4_4
+; ASM-GISEL-TRUE16-NEXT:  ; %bb.3: ; %a
+; ASM-GISEL-TRUE16-NEXT:    s_mul_i32 s2, s1, s0
+; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; ASM-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v0, s2
+; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $sgpr2
+; ASM-GISEL-TRUE16-NEXT:    global_store_b32 v[3:4], v0, off
+; ASM-GISEL-TRUE16-NEXT:  .LBB4_4: ; %join
+; ASM-GISEL-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s3
+; ASM-GISEL-TRUE16-NEXT:    s_add_co_i32 s1, s2, s1
+; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; ASM-GISEL-TRUE16-NEXT:    s_add_co_i32 s0, s1, s0
+; ASM-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v0, s0
+; ASM-GISEL-TRUE16-NEXT:    global_store_b32 v[1:2], v0, off
+; ASM-GISEL-TRUE16-NEXT:    s_endpgm
+;
+; ASM-GISEL-FAKE16-LABEL: dead_phi_sgpr_clobber:
+; ASM-GISEL-FAKE16:       ; %bb.0: ; %entry
+; ASM-GISEL-FAKE16-NEXT:    s_mov_b32 s3, exec_lo
+; ASM-GISEL-FAKE16-NEXT:    ; implicit-def: $sgpr2
+; ASM-GISEL-FAKE16-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-GISEL-FAKE16-NEXT:    s_xor_b32 s3, exec_lo, s3
+; ASM-GISEL-FAKE16-NEXT:  ; %bb.1: ; %b
+; ASM-GISEL-FAKE16-NEXT:    s_add_co_i32 s2, s0, 1
+; ASM-GISEL-FAKE16-NEXT:    ; implicit-def: $vgpr3
+; ASM-GISEL-FAKE16-NEXT:  ; %bb.2: ; %Flow
+; ASM-GISEL-FAKE16-NEXT:    s_and_not1_saveexec_b32 s3, s3
+; ASM-GISEL-FAKE16-NEXT:    s_cbranch_execz .LBB4_4
+; ASM-GISEL-FAKE16-NEXT:  ; %bb.3: ; %a
+; ASM-GISEL-FAKE16-NEXT:    s_mul_i32 s2, s1, s0
+; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; ASM-GISEL-FAKE16-NEXT:    v_mov_b32_e32 v0, s2
+; ASM-GISEL-FAKE16-NEXT:    ; implicit-def: $sgpr2
+; ASM-GISEL-FAKE16-NEXT:    global_store_b32 v[3:4], v0, off
+; ASM-GISEL-FAKE16-NEXT:  .LBB4_4: ; %join
+; ASM-GISEL-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s3
+; ASM-GISEL-FAKE16-NEXT:    s_add_co_i32 s1, s2, s1
+; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; ASM-GISEL-FAKE16-NEXT:    s_add_co_i32 s0, s1, s0
+; ASM-GISEL-FAKE16-NEXT:    v_mov_b32_e32 v0, s0
+; ASM-GISEL-FAKE16-NEXT:    global_store_b32 v[1:2], v0, off
+; ASM-GISEL-FAKE16-NEXT:    s_endpgm
+entry:
+  %c = icmp eq i32 %v, 0
+  br i1 %c, label %a, label %b
+
+a:
+  %d = call i32 @llvm.amdgcn.dead.i32()
+  %m = mul i32 %s, %ra
+  store i32 %m, ptr addrspace(1) %out2
+  br label %join
+
+b:
+  %ra.b = add i32 %ra, 1
+  br label %join
+
+join:
+  %p = phi i32 [ %d, %a ], [ %ra.b, %b ]
+  %q = add i32 %p, %s
+  %r = add i32 %q, %ra
+  store i32 %r, ptr addrspace(1) %out
+  ret void
+}
