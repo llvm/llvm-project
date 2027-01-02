@@ -22,4 +22,11 @@ type t
   !ERROR: Array 'bad3' has too many elements
   integer :: bad3(n, n) = 1
 end type
+
+!ERROR: The size of derived type 't2' exceeds the maximum supported size of 9223372036854775807 bytes
+type t2
+  !ERROR: Array 'c' has too many elements
+  real :: c(55555,55555,55555,55555)
+end type
+type(t2) :: y = t2(0.0)
 end
