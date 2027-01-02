@@ -230,6 +230,12 @@ class Capability<list<I32EnumAttrCase> capabilities> : Availability {
   let instance = "ref";
 }
 
+// An optional attribute whose presence adds availability requirements.
+class SPIRV_OptionalAttrWithAvailability<Attr attr, list<Availability> avail>
+    : OptionalAttr<attr> {
+  list<Availability> availability = avail;
+}
+
 class SPIRVOpInterface<string name> : OpInterface<name> {
   let cppNamespace = "::mlir::spirv";
 }

@@ -196,7 +196,9 @@ def SPIRV_CopyMemoryOp : SPIRV_Op<"CopyMemory", [DeclareOpInterfaceMethods<Align
     SPIRV_AnyPtr:$source,
     OptionalAttr<SPIRV_MemoryAccessAttr>:$memory_access,
     OptionalAttr<IntValidAlignment<I32Attr>>:$alignment,
-    OptionalAttr<SPIRV_MemoryAccessAttr>:$source_memory_access,
+    // A second memory operands mask requires version 1.4.
+    SPIRV_OptionalAttrWithAvailability<
+        SPIRV_MemoryAccessAttr, [MinVersion<SPIRV_V_1_4>]>:$source_memory_access,
     OptionalAttr<IntValidAlignment<I32Attr>>:$source_alignment
   );
 
