@@ -3254,6 +3254,9 @@ bool SIRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator MI,
       }
 
       bool NeedSaveSCC = isSCCLiveInto(*RS, *MI);
+      // The scavenger is positioned at the liveness state immediately after MI,
+      // so we need only check if SCC is used.
+      bool SCCLiveAfterMI = RS->isRegUsed(AMDGPU::SCC);
 
       Register TmpSReg =
           UseSGPR ? TmpReg
@@ -3356,8 +3359,7 @@ bool SIRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator MI,
 
       if (TmpSReg == FrameReg) {
         // Undo frame register modification.
-        if (NeedSaveSCC &&
-            !MI->registerDefIsDead(AMDGPU::SCC, /*TRI=*/nullptr)) {
+        if (SCCLiveAfterMI) {
           MachineBasicBlock::iterator I =
               BuildMI(*MBB, std::next(MI), DL, TII->get(AMDGPU::S_ADDC_U32),
                       TmpSReg)
