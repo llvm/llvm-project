@@ -22,7 +22,7 @@ void TrailingReturnCheck::registerMatchers(MatchFinder *Finder) {
       functionDecl(hasTrailingReturn(),
                    unless(anyOf(returns(decltypeType()),
                                 hasParent(cxxRecordDecl(isLambda())),
-                                cxxDeductionGuideDecl())))
+                                cxxDeductionGuideDecl(), isInstantiated())))
           .bind("decl"),
       this);
 }

@@ -45,3 +45,23 @@ void foo() {
   ImplicitDeductionGuides X(42);
   UserDefinedDeductionGuides s(1, "abc");
 }
+
+template <typename T>
+struct Box {
+  auto get() const -> T;
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: a trailing return type is disallowed for this function declaration
+  template <typename U>
+  auto combine(const U &Other) const -> int;
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: a trailing return type is disallowed for this function declaration
+};
+
+template <typename T>
+T Box<T>::get() const { return T(); }
+
+template <typename T>
+template <typename U>
+int Box<T>::combine(const U &Other) const { return sizeof(Other); }
+
+template struct Box<long>;
+
+int useBox() { return Box<int>{}.get() + Box<char>{}.combine(1); }
