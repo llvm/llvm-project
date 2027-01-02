@@ -57,7 +57,8 @@ class InMemoryModuleCache : public llvm::RefCountedBase<InMemoryModuleCache> {
 public:
   explicit InMemoryModuleCache(AtomicLineLogger &Logger) : Logger(Logger) {}
 
-  /// There are four states for a PCM.  It must monotonically increase.
+  /// There are four states for a PCM.  It must monotonically increase, except
+  /// that \c forgetDroppedPCMs() turns ToBuild back into Unknown.
   ///
   ///  1. Unknown: the PCM has neither been read from disk nor built.
   ///  2. Tentative: the PCM has been read from disk but not yet imported or
@@ -95,6 +96,12 @@ public:
   /// \post Tentative => ToBuild or Final => Final.
   /// \return false on success, i.e. if Tentative => ToBuild.
   bool tryToDropPCM(llvm::StringRef Filename);
+
+  /// Allow dropped PCMs to be read from disk again, because another process or
+  /// thread may have rebuilt them.
+  ///
+  /// \post ToBuild => Unknown; other states are unchanged.
+  void forgetDroppedPCMs();
 
   /// Mark a PCM as final.
   ///
