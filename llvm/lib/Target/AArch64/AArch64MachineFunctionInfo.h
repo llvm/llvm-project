@@ -88,6 +88,11 @@ class AArch64FunctionInfo final : public MachineFunctionInfo {
   bool HasCalleeSavedStackSize = false;
   bool HasSVECalleeSavedStackSize = false;
 
+  /// True if a callee-saved GPR that must be saved is paired with a
+  /// user-reserved register (e.g. -ffixed-x21), so the function cannot be
+  /// described with compact unwind. Set by determineCalleeSaves().
+  bool IsCSRPairingBlockedByReservedReg = false;
+
   /// Number of TLS accesses using the special (combinable)
   /// _TLS_MODULE_BASE_ symbol.
   unsigned NumLocalDynamicTLSAccesses = 0;
@@ -305,6 +310,13 @@ public:
     StackSizeZPR = ZPR;
     StackSizePPR = PPR;
     HasCalculatedStackSizeSVE = true;
+  }
+
+  void setCSRPairingBlockedByReservedReg(bool Value) {
+    IsCSRPairingBlockedByReservedReg = Value;
+  }
+  bool isCSRPairingBlockedByReservedReg() const {
+    return IsCSRPairingBlockedByReservedReg;
   }
 
   uint64_t getStackSizeZPR() const {
