@@ -182,6 +182,12 @@ Makes programs 10x faster by doing Special New Thing.
 * The verifier now rejects a `"wchar_size"` module flag whose value is not
   positive.
 
+* Added the `noclone` function attribute, which keeps interprocedural
+  optimizations from specializing a function for the arguments it is called
+  with: no specialized copies, no propagation of argument values from its call
+  sites, and no rewriting of its signature. This attribute does *not* control
+  inlining.
+
 ### Changes to LLVM infrastructure
 
 * `cl::ParseCommandLineOptions` no longer recognizes library options declared in TableGen, which include most CodeGen, MC, and target options.

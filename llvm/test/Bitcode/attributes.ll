@@ -622,6 +622,11 @@ define linkonce_odr void @likely_module_local() likely_module_local {
   ret void
 }
 
+; CHECK: define void @noclone() [[NOCLONE:#[0-9]+]]
+define void @noclone() noclone {
+  ret void
+}
+
 ; CHECK: attributes #0 = { noreturn }
 ; CHECK: attributes #1 = { nounwind }
 ; CHECK: attributes #2 = { memory(none) }
@@ -689,4 +694,5 @@ define linkonce_odr void @likely_module_local() likely_module_local {
 ; CHECK: attributes [[NOIPA]] = { noipa }
 ; CHECK: attributes [[SANITIZE_CONCURRENCY]] = { sanitize_concurrency }
 ; CHECK: attributes [[LIKELYMODULELOCAL]] = { likely_module_local }
+; CHECK: attributes [[NOCLONE]] = { noclone }
 ; CHECK: attributes #[[NOBUILTIN]] = { nobuiltin }
