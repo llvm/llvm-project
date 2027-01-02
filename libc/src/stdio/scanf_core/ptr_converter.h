@@ -26,6 +26,9 @@ int convert_pointer(Reader<T> *reader, const FormatSection &to_conv) {
 
   // Check if it's exactly the nullptr string, if so then it's a nullptr.
   char cur_char = reader->getc();
+  if (reader->reached_input_end())
+    return INPUT_FAILURE;
+
   size_t i = 0;
   for (; i < (sizeof(nullptr_string) - 1) &&
          internal::tolower(cur_char) == nullptr_string[i];

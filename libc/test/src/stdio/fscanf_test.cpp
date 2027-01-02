@@ -163,6 +163,53 @@ TEST(LlvmLibcFScanfTest, ProcNetIfInet6Sample) {
   ASSERT_EQ(scanf_test::fclose(file), 0);
 }
 
+TEST(LlvmLibcFScanfTest, EmptyFileReturnsEof) {
+  const char *FILENAME = "empty_file_eof.txt";
+  auto FILE_PATH = libc_make_test_file_path(FILENAME);
+  ::FILE *file = scanf_test::fopen(FILE_PATH, "w");
+  ASSERT_FALSE(file == nullptr);
+  ASSERT_EQ(0, scanf_test::fclose(file));
+
+  file = scanf_test::fopen(FILE_PATH, "r");
+  ASSERT_FALSE(file == nullptr);
+
+  int val = 0;
+  // An input failure before the first conversion is reported as EOF.
+  int ret = LIBC_NAMESPACE::fscanf(file, "%d", &val);
+  EXPECT_EQ(ret, EOF);
+  EXPECT_EQ(val, 0);
+  EXPECT_NE(scanf_test::feof(file), 0);
+  EXPECT_EQ(scanf_test::ferror(file), 0);
+
+  ASSERT_EQ(scanf_test::fclose(file), 0);
+}
+
+TEST(LlvmLibcFScanfTest, NullByteIsNotEof) {
+  auto FILE_PATH = libc_make_test_file_path("fscanf_null_byte.test");
+  ::FILE *file = scanf_test::fopen(FILE_PATH, "wb");
+  ASSERT_FALSE(file == nullptr);
+  constexpr char input[] = {'\0', '1'};
+  ASSERT_EQ(sizeof(input), scanf_test::fwrite(input, 1, sizeof(input), file));
+  ASSERT_EQ(0, scanf_test::fclose(file));
+
+  file = scanf_test::fopen(FILE_PATH, "rb");
+  ASSERT_FALSE(file == nullptr);
+  int value = -1;
+  EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%d", &value), 0);
+  EXPECT_EQ(value, -1);
+  EXPECT_EQ(scanf_test::feof(file), 0);
+  EXPECT_EQ(scanf_test::ferror(file), 0);
+
+  char c = 'X';
+  int count = -1;
+  EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%c%d %n", &c, &value, &count), 2);
+  EXPECT_EQ(c, '\0');
+  EXPECT_EQ(value, 1);
+  EXPECT_EQ(count, 2);
+  EXPECT_NE(scanf_test::feof(file), 0);
+  ASSERT_EQ(0, scanf_test::fclose(file));
+}
+
 TEST(LlvmLibcFScanfTest, EofPartialMatch) {
   const char *FILENAME = "eof_partial_match.txt";
   auto FILE_PATH = libc_make_test_file_path(FILENAME);

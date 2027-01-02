@@ -449,6 +449,7 @@ add_libc_test(
   SRCS
     sscanf_test.cpp
   DEPENDS
+    libc.hdr.stdio_macros
     libc.src.stdio.sscanf
     libc.test.UnitTest.FPTestHelpers
   COMPILE_OPTIONS
@@ -462,6 +463,7 @@ add_libc_test(
   SRCS
     vsscanf_test.cpp
   DEPENDS
+    libc.hdr.stdio_macros
     libc.src.stdio.vsscanf
     libc.test.UnitTest.FPTestHelpers
   COMPILE_OPTIONS

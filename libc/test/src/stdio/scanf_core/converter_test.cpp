@@ -42,9 +42,10 @@ TEST(LlvmLibcScanfConverterTest, RawMatchBasic) {
             static_cast<int>(LIBC_NAMESPACE::scanf_core::MATCHING_FAILURE));
   ASSERT_EQ(reader.chars_read(), size_t(4));
 
-  // Reading "efgh" should fail but advance to the end.
+  // Reading "efgh" should fail at the end of the input, which is an input
+  // failure, and advance to the end.
   ASSERT_EQ(LIBC_NAMESPACE::scanf_core::raw_match(&reader, "efgh"),
-            static_cast<int>(LIBC_NAMESPACE::scanf_core::MATCHING_FAILURE));
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::INPUT_FAILURE));
   ASSERT_EQ(reader.chars_read(), size_t(6));
 }
 

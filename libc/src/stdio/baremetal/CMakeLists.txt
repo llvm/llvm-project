@@ -96,7 +96,6 @@ add_header_library(
   DEPENDS
     .file_internal
     libc.hdr.types.FILE
-    libc.hdr.stdio_macros
     libc.src.__support.arg_list
     libc.src.__support.OSUtil.osutil
     libc.src.__support.CPP.limits
@@ -350,7 +349,6 @@ add_entrypoint_object(
     .stdin
     .vfscanf_internal
     libc.hdr.types.FILE
-    libc.hdr.stdio_macros
     libc.src.__support.arg_list
 )
 
@@ -406,7 +404,6 @@ add_entrypoint_object(
   DEPENDS
     .vfscanf_internal
     libc.hdr.types.FILE
-    libc.hdr.stdio_macros
     libc.src.__support.arg_list
 )
 
