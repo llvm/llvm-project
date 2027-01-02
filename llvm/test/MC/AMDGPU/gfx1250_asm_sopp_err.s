@@ -4,5 +4,11 @@
 s_monitor_sleep 32768
 // GFX1250-ERR: :[[@LINE-1]]:17: error: sleep forever is unsupported on the target
 
+s_sendmsg sendmsg(MSG_EARLY_EXIT_HINT)
+// GFX1250-ERR: :[[@LINE-1]]:19: error: specified message id is not supported on this GPU
+
 s_setkill 0
 // GFX1250-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1250): s_setkill
+
+s_wait_event { early_dispatch_released: 1 }
+// GFX1250-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1250): s_wait_event

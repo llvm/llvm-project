@@ -86,6 +86,9 @@ struct LLVM_EXTERNAL_VISIBILITY SIProgramInfo {
   // Number of named barriers used by the kernel.
   const MCExpr *NamedBarCnt = nullptr;
 
+  const MCExpr *EarlyExitHintDisable = nullptr;
+  const MCExpr *DispatchAhead = nullptr;
+
   // Final occupancy.
   const MCExpr *Occupancy = nullptr;
 

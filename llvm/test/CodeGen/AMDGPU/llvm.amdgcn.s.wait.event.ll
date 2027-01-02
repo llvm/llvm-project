@@ -1,7 +1,10 @@
 ; RUN: llc -global-isel=0 -mtriple=amdgpu11.00 < %s | FileCheck -check-prefixes=GCN,GFX11 %s
 ; RUN: llc -global-isel=1 -mtriple=amdgpu11.00 < %s | FileCheck -check-prefixes=GCN,GFX11 %s
-; RUN: llc -global-isel=0 -mtriple=amdgpu12.00 < %s | FileCheck -check-prefixes=GCN,GFX12 %s
-; RUN: llc -global-isel=1 -mtriple=amdgpu12.00 < %s | FileCheck -check-prefixes=GCN,GFX12 %s
+; RUN: llc -global-isel=0 -mtriple=amdgpu12.00 < %s | FileCheck -check-prefixes=GCN,GFX12,GFX1200 %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu12.00 < %s | FileCheck -check-prefixes=GCN,GFX12,GFX1200 %s
+
+; RUN: llc -global-isel=0 -mtriple=amdgpu12.60 < %s | FileCheck -check-prefixes=GCN,GFX12,GFX1260 %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu12.60 < %s | FileCheck -check-prefixes=GCN,GFX12,GFX1260 %s
 
 ; GCN-LABEL: {{^}}test_wait_event_export_ready:
 ; GFX11: s_wait_event 0x2
@@ -41,6 +44,25 @@ define amdgpu_ps void @test_wait_event_2() {
 ; GFX12: s_wait_event 0x3
 define amdgpu_ps void @test_wait_event_3() {
   call void @llvm.amdgcn.s.wait.event(i16 3)
+  ret void
+}
+
+; GCN-LABEL: {{^}}test_wait_event_4:
+; GFX11: s_wait_event 0x4
+; GFX1200: s_wait_event 0x4
+; GFX1260: s_wait_event { early_dispatch_released: 1 }
+define amdgpu_ps void @test_wait_event_4() {
+  call void @llvm.amdgcn.s.wait.event(i16 4)
+  ret void
+}
+
+; Not clear if this is valid, but SP3 does support printing it
+; GCN-LABEL: {{^}}test_wait_event_6:
+; GFX11: s_wait_event 0x6
+; GFX1200: s_wait_event 0x6
+; GFX1260: s_wait_event { export_ready: 1, early_dispatch_released: 1 }
+define amdgpu_ps void @test_wait_event_6() {
+  call void @llvm.amdgcn.s.wait.event(i16 6)
   ret void
 }
 

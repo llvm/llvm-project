@@ -763,6 +763,7 @@ enum Id { // Message ID, width(4) [3:0].
   ID_EARLY_PRIM_DEALLOC = 8, // added in GFX9, removed in GFX10
   ID_GS_ALLOC_REQ = 9,       // added in GFX9
   ID_GET_DOORBELL = 10,      // added in GFX9, removed in GFX11
+  ID_EARLY_EXIT_HINT = 10,   // Added in GFX1260.
   ID_GET_DDID = 11,          // added in GFX10, removed in GFX11
   ID_SYSMSG = 15,
 
@@ -818,6 +819,7 @@ namespace WaitEvent { // Encoding of SIMM16 used in s_wait_event
 enum Id {
   DONT_WAIT_EXPORT_READY = 1 << 0, // Only used in gfx11
   EXPORT_READY = 1 << 1,           // gfx12+
+  EARLY_DISPATCH_RELEASED = 1 << 2 // gfx1260
 };
 
 } // namespace WaitEvent

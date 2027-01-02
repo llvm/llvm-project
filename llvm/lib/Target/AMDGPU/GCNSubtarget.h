@@ -413,6 +413,10 @@ public:
            (EnableFlatScratch && hasFlatScratchInsts());
   }
 
+  bool hasWaitEvent() const {
+    return hasExportInsts() || hasEarlyDispatchRelease();
+  }
+
   bool hasVINTERPEncoding() const {
     return HasGFX11Insts && !hasGFX1250Insts();
   }

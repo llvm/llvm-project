@@ -77,6 +77,13 @@ MCKernelDescriptor::getDefaultAmdhsaKernelDescriptor(const MCSubtargetInfo *STI,
         amdhsa::COMPUTE_PGM_RSRC1_GFX10_PLUS_FWD_PROGRESS, Ctx);
   }
 
+  if (STI->getFeatureBits().test(FeatureEarlyDispatchRelease)) {
+    MCKernelDescriptor::bits_set(
+        KD.compute_pgm_rsrc3, OneMCExpr,
+        amdhsa::COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD_SHIFT,
+        amdhsa::COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD, Ctx);
+  }
+
   return KD;
 }
 
