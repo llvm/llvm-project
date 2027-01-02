@@ -11,6 +11,7 @@
 
 module attributes {
   test.a = #cir.cu.kernel_name<"_Z6kernelv">,
+  test.a2 = #cir.cu.kernel_name<"_Z7kernel2v", handle = @"?kernel2@@YAXXZ">,
   test.b = #cir.cu.externally_initialized,
   test.c = #cir.cu.var_registration<tex, Texture, extern, managed, texture_type = 3>,
   test.c2 = #cir.cu.var_registration<tex2, Texture, managed, texture_type = 1, normalized>,
@@ -34,6 +35,7 @@ module attributes {
 }
 
 // CHECK-DAG: test.a = #cir.cu.kernel_name<"_Z6kernelv">
+// CHECK-DAG: test.a2 = #cir.cu.kernel_name<"_Z7kernel2v", handle = @"?kernel2@@YAXXZ">
 // CHECK-DAG: test.b = #cir.cu.externally_initialized
 // CHECK-DAG: test.c = #cir.cu.var_registration<tex, Texture, extern, managed, texture_type = 3>
 // CHECK-DAG: test.c2 = #cir.cu.var_registration<tex2, Texture, managed, texture_type = 1, normalized>

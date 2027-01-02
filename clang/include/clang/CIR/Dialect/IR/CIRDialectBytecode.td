@@ -710,7 +710,8 @@ def StdString :
   WithType   <"std::string">>>;
 
 def CUDAKernelNameAttr : DialectAttribute<(attr
-  Attr<"mlir::StringAttr">:$kernel_name
+  Attr<"mlir::StringAttr">:$kernel_name,
+  OptionalAttribute<"mlir::FlatSymbolRefAttr">:$handle
 )>;
 
 def CUDAExternallyInitializedAttr : DialectAttribute<(attr)>;
