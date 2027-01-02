@@ -201,16 +201,14 @@ define signext i32 @fun9(i32 signext %x) nounwind {
 ;
 ; RV32IZbb-LABEL: fun9:
 ; RV32IZbb:       # %bb.0:
-; RV32IZbb-NEXT:    li a1, 1
-; RV32IZbb-NEXT:    maxu a0, a0, a1
-; RV32IZbb-NEXT:    addi a0, a0, -1
+; RV32IZbb-NEXT:    snez a1, a0
+; RV32IZbb-NEXT:    sub a0, a0, a1
 ; RV32IZbb-NEXT:    ret
 ;
 ; RV64IZbb-LABEL: fun9:
 ; RV64IZbb:       # %bb.0:
-; RV64IZbb-NEXT:    li a1, 1
-; RV64IZbb-NEXT:    maxu a0, a0, a1
-; RV64IZbb-NEXT:    addiw a0, a0, -1
+; RV64IZbb-NEXT:    snez a1, a0
+; RV64IZbb-NEXT:    subw a0, a0, a1
 ; RV64IZbb-NEXT:    ret
   %tmp = call i32 @llvm.usub.sat.i32(i32 %x, i32 1)
   ret i32 %tmp
@@ -348,4 +346,38 @@ define <4 x i32> @fun14(<4 x i32> %a0) nounwind {
 ; RV64IZbb-NEXT:    ret
   %1 = call <4 x i32> @llvm.usub.sat.v4i32(<4 x i32> %a0, <4 x i32> splat (i32 0))
   ret <4 x i32> %1
+}
+
+define i64 @usubsat_i64_1(i64 %x) nounwind {
+; RV32I-LABEL: usubsat_i64_1:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    or a2, a0, a1
+; RV32I-NEXT:    snez a2, a2
+; RV32I-NEXT:    sltu a3, a0, a2
+; RV32I-NEXT:    sub a0, a0, a2
+; RV32I-NEXT:    sub a1, a1, a3
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: usubsat_i64_1:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    snez a1, a0
+; RV64I-NEXT:    sub a0, a0, a1
+; RV64I-NEXT:    ret
+;
+; RV32IZbb-LABEL: usubsat_i64_1:
+; RV32IZbb:       # %bb.0:
+; RV32IZbb-NEXT:    or a2, a0, a1
+; RV32IZbb-NEXT:    snez a2, a2
+; RV32IZbb-NEXT:    sltu a3, a0, a2
+; RV32IZbb-NEXT:    sub a0, a0, a2
+; RV32IZbb-NEXT:    sub a1, a1, a3
+; RV32IZbb-NEXT:    ret
+;
+; RV64IZbb-LABEL: usubsat_i64_1:
+; RV64IZbb:       # %bb.0:
+; RV64IZbb-NEXT:    snez a1, a0
+; RV64IZbb-NEXT:    sub a0, a0, a1
+; RV64IZbb-NEXT:    ret
+  %tmp = call i64 @llvm.usub.sat.i64(i64 %x, i64 1)
+  ret i64 %tmp
 }

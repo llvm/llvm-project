@@ -204,3 +204,121 @@ define zeroext i4 @func3(i4 zeroext %x, i4 zeroext %y) nounwind {
   %tmp = call i4 @llvm.uadd.sat.i4(i4 %x, i4 %y);
   ret i4 %tmp;
 }
+
+define signext i32 @uaddsat_i32_1(i32 signext %x) nounwind {
+; RV32I-LABEL: uaddsat_i32_1:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    sltiu a1, a0, -1
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: uaddsat_i32_1:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    sltiu a1, a0, -1
+; RV64I-NEXT:    addw a0, a0, a1
+; RV64I-NEXT:    ret
+;
+; RV32IZbb-LABEL: uaddsat_i32_1:
+; RV32IZbb:       # %bb.0:
+; RV32IZbb-NEXT:    sltiu a1, a0, -1
+; RV32IZbb-NEXT:    add a0, a0, a1
+; RV32IZbb-NEXT:    ret
+;
+; RV64IZbb-LABEL: uaddsat_i32_1:
+; RV64IZbb:       # %bb.0:
+; RV64IZbb-NEXT:    sltiu a1, a0, -1
+; RV64IZbb-NEXT:    addw a0, a0, a1
+; RV64IZbb-NEXT:    ret
+  %tmp = call i32 @llvm.uadd.sat.i32(i32 %x, i32 1)
+  ret i32 %tmp
+}
+
+define signext i32 @uaddsat_i32_0(i32 signext %x) nounwind {
+; RV32I-LABEL: uaddsat_i32_0:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: uaddsat_i32_0:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    ret
+;
+; RV32IZbb-LABEL: uaddsat_i32_0:
+; RV32IZbb:       # %bb.0:
+; RV32IZbb-NEXT:    ret
+;
+; RV64IZbb-LABEL: uaddsat_i32_0:
+; RV64IZbb:       # %bb.0:
+; RV64IZbb-NEXT:    ret
+  %tmp = call i32 @llvm.uadd.sat.i32(i32 %x, i32 0)
+  ret i32 %tmp
+}
+
+define signext i32 @uaddsat_i32_m1(i32 signext %x) nounwind {
+; RV32I-LABEL: uaddsat_i32_m1:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    seqz a1, a0
+; RV32I-NEXT:    addi a0, a0, -1
+; RV32I-NEXT:    addi a1, a1, -1
+; RV32I-NEXT:    or a0, a1, a0
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: uaddsat_i32_m1:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    seqz a1, a0
+; RV64I-NEXT:    addiw a0, a0, -1
+; RV64I-NEXT:    addi a1, a1, -1
+; RV64I-NEXT:    or a0, a1, a0
+; RV64I-NEXT:    ret
+;
+; RV32IZbb-LABEL: uaddsat_i32_m1:
+; RV32IZbb:       # %bb.0:
+; RV32IZbb-NEXT:    li a0, -1
+; RV32IZbb-NEXT:    ret
+;
+; RV64IZbb-LABEL: uaddsat_i32_m1:
+; RV64IZbb:       # %bb.0:
+; RV64IZbb-NEXT:    li a0, -1
+; RV64IZbb-NEXT:    ret
+  %tmp = call i32 @llvm.uadd.sat.i32(i32 %x, i32 -1)
+  ret i32 %tmp
+}
+
+define i64 @uaddsat_i64_1(i64 %x) nounwind {
+; RV32I-LABEL: uaddsat_i64_1:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    addi a0, a0, 1
+; RV32I-NEXT:    seqz a2, a0
+; RV32I-NEXT:    add a1, a1, a2
+; RV32I-NEXT:    or a2, a0, a1
+; RV32I-NEXT:    snez a2, a2
+; RV32I-NEXT:    addi a2, a2, -1
+; RV32I-NEXT:    or a1, a2, a1
+; RV32I-NEXT:    or a0, a2, a0
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: uaddsat_i64_1:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    sltiu a1, a0, -1
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    ret
+;
+; RV32IZbb-LABEL: uaddsat_i64_1:
+; RV32IZbb:       # %bb.0:
+; RV32IZbb-NEXT:    addi a0, a0, 1
+; RV32IZbb-NEXT:    seqz a2, a0
+; RV32IZbb-NEXT:    add a1, a1, a2
+; RV32IZbb-NEXT:    or a2, a0, a1
+; RV32IZbb-NEXT:    snez a2, a2
+; RV32IZbb-NEXT:    addi a2, a2, -1
+; RV32IZbb-NEXT:    or a1, a2, a1
+; RV32IZbb-NEXT:    or a0, a2, a0
+; RV32IZbb-NEXT:    ret
+;
+; RV64IZbb-LABEL: uaddsat_i64_1:
+; RV64IZbb:       # %bb.0:
+; RV64IZbb-NEXT:    sltiu a1, a0, -1
+; RV64IZbb-NEXT:    add a0, a0, a1
+; RV64IZbb-NEXT:    ret
+  %tmp = call i64 @llvm.uadd.sat.i64(i64 %x, i64 1)
+  ret i64 %tmp
+}
