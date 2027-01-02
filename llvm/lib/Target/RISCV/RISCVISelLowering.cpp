@@ -21255,7 +21255,8 @@ static SDValue reduceANDOfAtomicLoad(SDNode *N,
       ALoad->getChain(), ALoad->getBasePtr(), ALoad->getMemOperand());
   DCI.CombineTo(N, ZextLoad);
   DAG.ReplaceAllUsesOfValueWith(SDValue(N0.getNode(), 1), ZextLoad.getValue(1));
-  DCI.recursivelyDeleteUnusedNodes(N0.getNode());
+  if (N0->use_empty())
+    DCI.recursivelyDeleteUnusedNodes(N0.getNode());
   return SDValue(N, 0);
 }
 

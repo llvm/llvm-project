@@ -273,7 +273,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     }
 
     void deleteAndRecombine(SDNode *N);
-    bool recursivelyDeleteUnusedNodes(SDNode *N);
+    void recursivelyDeleteUnusedNodes(SDNode *N);
 
     /// Replaces all uses of the results of one DAG node with new values.
     SDValue CombineTo(SDNode *N, const SDValue *To, unsigned NumTo,
@@ -926,9 +926,8 @@ CombineTo(SDNode *N, SDValue Res0, SDValue Res1, bool AddTo) {
   return ((DAGCombiner*)DC)->CombineTo(N, Res0, Res1, AddTo);
 }
 
-bool TargetLowering::DAGCombinerInfo::
-recursivelyDeleteUnusedNodes(SDNode *N) {
-  return ((DAGCombiner*)DC)->recursivelyDeleteUnusedNodes(N);
+void TargetLowering::DAGCombinerInfo::recursivelyDeleteUnusedNodes(SDNode *N) {
+  ((DAGCombiner *)DC)->recursivelyDeleteUnusedNodes(N);
 }
 
 void TargetLowering::DAGCombinerInfo::
@@ -1454,7 +1453,8 @@ CommitTargetLoweringOpt(const TargetLowering::TargetLoweringOpt &TLO) {
   AddToWorklistWithUsers(TLO.New.getNode());
 
   // Finally, if the node is now dead, remove it from the graph.
-  recursivelyDeleteUnusedNodes(TLO.Old.getNode());
+  if (TLO.Old->use_empty())
+    recursivelyDeleteUnusedNodes(TLO.Old.getNode());
 }
 
 /// Check the specified integer node value to see if it can be simplified or if
@@ -1789,9 +1789,8 @@ bool DAGCombiner::PromoteLoad(SDValue Op) {
 /// Note that this both deletes the nodes and removes them from the worklist.
 /// It also adds any nodes who have had a user deleted to the worklist as they
 /// may now have only one use and subject to other combines.
-bool DAGCombiner::recursivelyDeleteUnusedNodes(SDNode *N) {
-  if (!N->use_empty())
-    return false;
+void DAGCombiner::recursivelyDeleteUnusedNodes(SDNode *N) {
+  assert(N->use_empty() && "Node must have no uses");
 
   SmallSetVector<SDNode *, 16> Nodes;
   Nodes.insert(N);
@@ -1810,7 +1809,6 @@ bool DAGCombiner::recursivelyDeleteUnusedNodes(SDNode *N) {
       AddToWorklist(N);
     }
   } while (!Nodes.empty());
-  return true;
 }
 
 //===----------------------------------------------------------------------===//
@@ -1857,8 +1855,10 @@ void DAGCombiner::Run(CombineLevel AtLevel) {
     // If N has no uses, it is dead.  Make sure to revisit all N's operands once
     // N is deleted from the DAG, since they too may now be dead or may have a
     // reduced number of uses, allowing other xforms.
-    if (recursivelyDeleteUnusedNodes(N))
+    if (N->use_empty()) {
+      recursivelyDeleteUnusedNodes(N);
       continue;
+    }
 
     WorklistRemover DeadNodes(*this);
 
@@ -1928,7 +1928,8 @@ void DAGCombiner::Run(CombineLevel AtLevel) {
     // may not be dead if the replacement process recursively simplified to
     // something else needing this node. This will also take care of adding any
     // operands which have lost a user to the worklist.
-    recursivelyDeleteUnusedNodes(N);
+    if (N->use_empty())
+      recursivelyDeleteUnusedNodes(N);
   }
 
   assert(PruningList.empty() && "Nodes left marked as in the pruning list");
@@ -13941,8 +13942,7 @@ SDValue DAGCombiner::visitSELECT(SDNode *N) {
         return DAG.getNode(ISD::SELECT, DL, N1.getValueType(), Cond0,
                            InnerSelect, N2, Flags);
       // Cleanup on failure.
-      if (InnerSelect.use_empty())
-        recursivelyDeleteUnusedNodes(InnerSelect.getNode());
+      recursivelyDeleteUnusedNodes(InnerSelect.getNode());
     }
     // select (or Cond0, Cond1), X, Y -> select Cond0, X, (select Cond1, X, Y)
     if (N0->getOpcode() == ISD::OR && N0->hasOneUse()) {
@@ -13954,8 +13954,7 @@ SDValue DAGCombiner::visitSELECT(SDNode *N) {
         return DAG.getNode(ISD::SELECT, DL, N1.getValueType(), Cond0, N1,
                            InnerSelect, Flags);
       // Cleanup on failure.
-      if (InnerSelect.use_empty())
-        recursivelyDeleteUnusedNodes(InnerSelect.getNode());
+      recursivelyDeleteUnusedNodes(InnerSelect.getNode());
     }
 
     // select Cond0, (select Cond1, X, Y), Y -> select (and Cond0, Cond1), X, Y
@@ -16003,8 +16002,8 @@ SDValue DAGCombiner::CombineZExtLogicopShiftLoad(SDNode *N) {
     CombineTo(Load, Trunc, ExtLoad.getValue(1));
   }
 
-  // N0 is dead at this point.
-  recursivelyDeleteUnusedNodes(N0.getNode());
+  if (N0->use_empty())
+    recursivelyDeleteUnusedNodes(N0.getNode());
 
   return SDValue(N,0); // Return N so it doesn't get rechecked!
 }
@@ -20874,7 +20873,8 @@ SDValue DAGCombiner::visitFDIV(SDNode *N) {
               return DAG.getNode(ISD::FMUL, DL, VT, N0, Rsqrt);
 
             // Estimate creation failed. Clean up speculatively created nodes.
-            recursivelyDeleteUnusedNodes(AAZ.getNode());
+            if (AAZ->use_empty())
+              recursivelyDeleteUnusedNodes(AAZ.getNode());
           }
         }
 
