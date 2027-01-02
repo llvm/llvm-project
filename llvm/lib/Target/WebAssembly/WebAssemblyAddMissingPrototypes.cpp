@@ -19,6 +19,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "WebAssembly.h"
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Module.h"
@@ -57,6 +60,51 @@ INITIALIZE_PASS(WebAssemblyAddMissingPrototypesLegacy, DEBUG_TYPE,
 
 ModulePass *llvm::createWebAssemblyAddMissingPrototypesLegacyPass() {
   return new WebAssemblyAddMissingPrototypesLegacy();
+}
+
+// Replacing each function separately re-uniques the entire array each time.
+// Rebuild a global function table once when it is the only user of all its
+// entries. Leave shared constants and other use lists to the usual RAUW.
+static void replaceFunctionTableUses(
+    ArrayRef<std::pair<Function *, Function *>> Replacements) {
+  if (Replacements.size() < 2)
+    return;
+
+  SmallMapVector<ConstantArray *, SmallVector<size_t, 2>, 4> Tables;
+  for (auto [I, Pair] : enumerate(Replacements)) {
+    Function *OldF = Pair.first;
+    if (!OldF->hasOneUser())
+      continue;
+    auto *Table = dyn_cast<ConstantArray>(*OldF->user_begin());
+    if (!Table || Table->getNumOperands() < 2 || !Table->hasOneUse() ||
+        !isa<GlobalVariable>(*Table->user_begin()) || Table->hasValueHandle())
+      continue;
+    Tables[Table].push_back(I);
+  }
+
+  for (const auto &[Table, Indices] : Tables) {
+    if (Indices.size() < 2)
+      continue;
+
+    // Count repeated entries too. Don't allocate an array for a sparse match.
+    unsigned NumUses = 0;
+    for (size_t I : Indices)
+      NumUses += Replacements[I].first->getNumUses();
+    if (NumUses != Table->getNumOperands())
+      continue;
+
+    SmallVector<Constant *> Entries(NumUses);
+    for (size_t I : Indices) {
+      auto [OldF, NewF] = Replacements[I];
+      Constant *NewPtr =
+          ConstantExpr::getPointerBitCastOrAddrSpaceCast(NewF, OldF->getType());
+      for (Use &U : OldF->uses())
+        Entries[U.getOperandNo()] = NewPtr;
+    }
+    Table->replaceAllUsesWith(ConstantArray::get(Table->getType(), Entries));
+    // The old table would otherwise still be visited by the function RAUWs.
+    Table->destroyConstant();
+  }
 }
 
 static bool addMissingPrototypes(Module &M) {
@@ -139,6 +187,8 @@ static bool addMissingPrototypes(Module &M) {
     NewF->removeFnAttr("no-prototype");
     Replacements.emplace_back(&F, NewF);
   }
+
+  replaceFunctionTableUses(Replacements);
 
   for (auto &Pair : Replacements) {
     Function *OldF = Pair.first;

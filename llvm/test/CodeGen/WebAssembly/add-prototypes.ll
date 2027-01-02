@@ -10,6 +10,12 @@ target triple = "wasm32-unknown-unknown"
 ; CHECK: @foo_addr_i8 = global ptr @foo, align 8
 @foo_addr_i8 = global ptr @foo, align 8
 
+; CHECK: @table = constant [3 x ptr] [ptr @bar, ptr @func_not_called, ptr @bar]
+@table = constant [3 x ptr] [ptr @bar, ptr @func_not_called, ptr @bar]
+
+; CHECK: @partial = constant [3 x ptr] [ptr @baz, ptr null, ptr @qux]
+@partial = constant [3 x ptr] [ptr @baz, ptr null, ptr @qux]
+
 ; CHECK-LABEL: @call_foo
 ; CHECK: %call = call i64 @foo(i32 42)
 define void @call_foo(i32 %a) {
@@ -70,6 +76,15 @@ declare void @func_param(ptr)
 
 ; CHECK: declare void @func_not_called()
 declare void @func_not_called(...) #1
+
+; CHECK: declare i32 @bar()
+declare i32 @bar(...) #1
+
+; CHECK: declare void @baz()
+declare void @baz(...) #1
+
+; CHECK: declare void @qux()
+declare void @qux(...) #1
 
 ; CHECK: declare extern_weak i64 @foo(i32)
 declare extern_weak i64 @foo(...) #1
