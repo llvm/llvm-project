@@ -336,7 +336,6 @@ public:
 private:
   markup::Document &Out;
   const comments::CommandTraits &Traits;
-  StringRef CommentEscapeMarker;
 
   /// Emphasize the given command in a paragraph.
   /// Uses the command name with the first letter capitalized as the heading.

@@ -146,7 +146,6 @@ private:
                       std::pair<RelSet, /*InsertionOrder*/ size_t>>
       Decls;
   llvm::SmallDenseMap<const Decl *, RelSet> Seen;
-  RelSet Flags;
 
   template <typename T> void debug(T &Node, RelSet Flags) {
     dlog("visit [{0}] {1}", Flags, nodeToString(DynTypedNode::create(Node)));

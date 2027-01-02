@@ -315,8 +315,7 @@ private:
 class HighlightingsBuilder {
 public:
   HighlightingsBuilder(const ParsedAST &AST, const HighlightingFilter &Filter)
-      : TB(AST.getTokens()), SourceMgr(AST.getSourceManager()),
-        LangOpts(AST.getLangOpts()), Filter(Filter),
+      : TB(AST.getTokens()), SourceMgr(AST.getSourceManager()), Filter(Filter),
         Resolver(AST.getHeuristicResolver()) {}
 
   HighlightingToken &addToken(SourceLocation Loc, HighlightingKind Kind) {
@@ -483,7 +482,6 @@ private:
 
   const syntax::TokenBuffer &TB;
   const SourceManager &SourceMgr;
-  const LangOptions &LangOpts;
   HighlightingFilter Filter;
   std::vector<HighlightingToken> Tokens;
   std::map<Range, llvm::SmallVector<HighlightingModifier, 1>> ExtraModifiers;

@@ -89,11 +89,10 @@ bool compileCommandsAreEqual(const tooling::CompileCommand &LHS,
 class CppFilePreambleCallbacks : public PreambleCallbacks {
 public:
   CppFilePreambleCallbacks(
-      PathRef File, PreambleBuildStats *Stats, bool ParseForwardingFunctions,
+      PreambleBuildStats *Stats, bool ParseForwardingFunctions,
       std::function<void(CompilerInstance &)> BeforePPCallbacks,
       std::function<void(CompilerInstance &)> BeforeExecuteCallback)
-      : File(File), Stats(Stats),
-        ParseForwardingFunctions(ParseForwardingFunctions),
+      : Stats(Stats), ParseForwardingFunctions(ParseForwardingFunctions),
         BeforePPCallbacks(std::move(BeforePPCallbacks)),
         BeforeExecuteCallback(std::move(BeforeExecuteCallback)) {}
 
@@ -197,7 +196,6 @@ public:
   }
 
 private:
-  PathRef File;
   IncludeStructure Includes;
   include_cleaner::PragmaIncludes Pragmas;
   MainFileMacros Macros;
@@ -632,7 +630,7 @@ buildPreamble(PathRef FileName, CompilerInvocation CI,
   CI.getPreprocessorOpts().WriteCommentListToPCH = false;
 
   CppFilePreambleCallbacks CapturedInfo(
-      FileName, Stats, Inputs.Opts.PreambleParseForwardingFunctions,
+      Stats, Inputs.Opts.PreambleParseForwardingFunctions,
       [&ASTListeners](CompilerInstance &CI) {
         for (const auto &L : ASTListeners)
           L->beforePPCallbacks(CI);
