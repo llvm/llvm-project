@@ -22,6 +22,7 @@
 #include "mlir/IR/AffineExpr.h"
 #include "mlir/IR/AffineMap.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/CommandLine.h"
@@ -219,6 +220,54 @@ static void gatherEscapingMemrefs(unsigned id, const MemRefDependenceGraph &mdg,
     if (isEscapingMemref(memref, &mdg.block))
       escapingMemRefs.insert(memref);
   }
+}
+
+/// The affine slice does not model non-affine accesses, including opaque
+/// calls. Check only users in this nest, not other users in the fusion block.
+static bool
+hasNonAffineAccess(const MemRefDependenceGraph::Node &node,
+                   const llvm::SmallDenseSet<Value, 4> &dependentMemrefs) {
+  auto touchesDependentMemref = [&](Operation *op) {
+    if (auto effectOp = dyn_cast<MemoryEffectOpInterface>(op)) {
+      SmallVector<MemoryEffects::EffectInstance> effects;
+      effectOp.getEffects(effects);
+      return llvm::any_of(effects, [&](const auto &effect) {
+        if (!isa<MemoryEffects::Read, MemoryEffects::Write,
+                 MemoryEffects::Free>(effect.getEffect()))
+          return false;
+        // Value-less effects may access any memref, just as in the
+        // dependence analysis. They have no proven affine footprint.
+        return !effect.getValue() ||
+               dependentMemrefs.contains(effect.getValue());
+      });
+    }
+    // Ops without an effect model (e.g. func.call) were conservatively
+    // recorded because they take a memref operand.
+    if (op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
+      return false;
+    return llvm::any_of(op->getOperands(), [&](Value operand) {
+      return dependentMemrefs.contains(operand);
+    });
+  };
+
+  if (llvm::any_of(node.memrefLoads, touchesDependentMemref) ||
+      llvm::any_of(node.memrefStores, touchesDependentMemref) ||
+      llvm::any_of(node.memrefFrees, touchesDependentMemref))
+    return true;
+
+  // Also reject uses such as alias creation that need not report a memory
+  // effect but can expose the buffer to accesses outside the affine model.
+  for (Value memref : dependentMemrefs) {
+    bool hasNonAffineUser =
+        llvm::any_of(memref.getUsers(), [&](Operation *user) {
+          if (!node.op->isProperAncestor(user))
+            return false;
+          return !isa<AffineMapAccessInterface>(*user);
+        });
+    if (hasNonAffineUser)
+      return true;
+  }
+  return false;
 }
 
 // Sinks all sequential loops to the innermost levels (while preserving
@@ -940,6 +989,21 @@ public:
                      maxSrcUserCount;
             }))
           continue;
+
+        // The affine producer-consumer memrefs determine the fusion slice,
+        // but fusion must respect all dependences between the two nests.
+        // For example, a producer load and a consumer store may conflict on
+        // another buffer. Shared reads alone do not create an edge.
+        llvm::SmallDenseSet<Value, 4> dependentMemrefs;
+        mdg->forEachMemRefInputEdge(dstId, [&](const auto &edge) {
+          if (edge.id == srcId)
+            dependentMemrefs.insert(edge.value);
+        });
+        if (hasNonAffineAccess(*srcNode, dependentMemrefs) ||
+            hasNonAffineAccess(*dstNode, dependentMemrefs)) {
+          LDBG() << "Skipping fusion due to a non-affine dependence";
+          continue;
+        }
 
         // Gather memrefs in 'srcNode' that are written and escape out of the
         // block (e.g., memref block arguments, returned memrefs,
