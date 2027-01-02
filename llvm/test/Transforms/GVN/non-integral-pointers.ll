@@ -460,6 +460,33 @@ entry:
   ret b128 %ref
 }
 
+define ptr @forward_store_int_to_ptr(i64 %val, ptr %loc) {
+; CHECK-LABEL: @forward_store_int_to_ptr(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    store i64 [[VAL:%.*]], ptr [[LOC:%.*]], align 8
+; CHECK-NEXT:    [[TMP0:%.*]] = inttoptr i64 [[VAL]] to ptr
+; CHECK-NEXT:    ret ptr [[TMP0]]
+;
+entry:
+  store i64 %val, ptr %loc
+  %ref = load ptr, ptr %loc
+  ret ptr %ref
+}
+
+; Can't forward since inttoptr can't recreate the external state
+define ptr addrspace(200) @neg_forward_store_int_to_external_state_ptr(i128 %val, ptr %loc) {
+; CHECK-LABEL: @neg_forward_store_int_to_external_state_ptr(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    store i128 [[VAL:%.*]], ptr [[LOC:%.*]], align 8
+; CHECK-NEXT:    [[REF:%.*]] = load ptr addrspace(200), ptr [[LOC]], align 16
+; CHECK-NEXT:    ret ptr addrspace(200) [[REF]]
+;
+entry:
+  store i128 %val, ptr %loc
+  %ref = load ptr addrspace(200), ptr %loc
+  ret ptr addrspace(200) %ref
+}
+
 declare void @use.v2(<2 x ptr addrspace(4)>)
 declare void @use.v4(<4 x ptr addrspace(4)>)
 define ptr addrspace(5) @multini(i1 %alwaysFalse, ptr addrspace(4) %val, ptr %loc) {
