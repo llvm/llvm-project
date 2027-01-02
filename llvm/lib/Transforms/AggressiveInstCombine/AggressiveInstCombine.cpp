@@ -154,11 +154,14 @@ static bool foldSelectSplitCTLZ(Instruction &I, Value *HiPart, Value *LoResult,
   unsigned HalfWidth = HalfTy->getIntegerBitWidth();
   unsigned FullWidth = HalfWidth * 2;
 
-  // Extract SrcVal from HiPart: either trunc(lshr(SrcVal, N/2)) or
+  // Extract SrcVal from HiPart: either trunc(lshr(SrcVal, N/2)) to HalfTy or
   // lshr(SrcVal, N/2)
   Value *SrcVal;
-  if (match(HiPart, m_Trunc(m_Value(SrcVal))))
+  if (match(HiPart, m_Trunc(m_Value(SrcVal)))) {
+    if (HiPart->getType() != HalfTy)
+      return false;
     HiPart = SrcVal;
+  }
 
   if (!match(HiPart, m_LShr(m_Value(SrcVal), m_SpecificInt(HalfWidth))))
     return false;

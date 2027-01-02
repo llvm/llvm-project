@@ -269,5 +269,33 @@ entry:
   ret i32 %retval
 }
 
+; Negative test: compare tests only a narrower truncation of the high half.
+define i32 @split_ctlz_select_narrow_cmp(i64 %val) {
+; CHECK-LABEL: @split_ctlz_select_narrow_cmp(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[VAL:%.*]], 32
+; CHECK-NEXT:    [[B:%.*]] = trunc i64 [[SHR]] to i8
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[B]], 0
+; CHECK-NEXT:    [[CONV_HI:%.*]] = trunc i64 [[SHR]] to i32
+; CHECK-NEXT:    [[CONV_LO:%.*]] = trunc i64 [[VAL]] to i32
+; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.ctlz.i32(i32 [[CONV_LO]], i1 false)
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[TMP0]], 32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.ctlz.i32(i32 [[CONV_HI]], i1 false)
+; CHECK-NEXT:    [[RETVAL:%.*]] = select i1 [[CMP]], i32 [[ADD]], i32 [[TMP1]]
+; CHECK-NEXT:    ret i32 [[RETVAL]]
+;
+entry:
+  %shr = lshr i64 %val, 32
+  %b = trunc i64 %shr to i8
+  %cmp = icmp eq i8 %b, 0
+  %conv_hi = trunc i64 %shr to i32
+  %conv_lo = trunc i64 %val to i32
+  %0 = call i32 @llvm.ctlz.i32(i32 %conv_lo, i1 false)
+  %add = add i32 %0, 32
+  %1 = call i32 @llvm.ctlz.i32(i32 %conv_hi, i1 false)
+  %retval = select i1 %cmp, i32 %add, i32 %1
+  ret i32 %retval
+}
+
 declare void @use_i32(i32)
 
