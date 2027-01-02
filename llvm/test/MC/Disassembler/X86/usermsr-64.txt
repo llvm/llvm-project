@@ -9,6 +9,10 @@
 # INTEL: urdmsr r9, r9
 0xf2,0x45,0x0f,0x38,0xf8,0xc9
 
+# ATT:   urdmsr %rdx, %rcx
+# INTEL: urdmsr rcx, rdx
+0xf2,0x0f,0x38,0xf8,0xd1
+
 # Test if WIG is supported for this instruction/form.
 # ATT:   urdmsr %r9, %r9
 # INTEL: urdmsr r9, r9
@@ -21,6 +25,10 @@
 # ATT:   uwrmsr %r9, %r9
 # INTEL: uwrmsr r9, r9
 0xf3,0x45,0x0f,0x38,0xf8,0xc9
+
+# ATT:   uwrmsr %rcx, %rdx
+# INTEL: uwrmsr rdx, rcx
+0xf3,0x0f,0x38,0xf8,0xd1
 
 # Test if WIG is supported for this instruction/form.
 # ATT:   uwrmsr %r9, %r9
