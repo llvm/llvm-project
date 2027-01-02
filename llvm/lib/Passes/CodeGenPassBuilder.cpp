@@ -125,6 +125,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Target/CGPassBuilderOption.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/ObjCARC.h"
@@ -333,11 +334,16 @@ Error CodeGenPassBuilder::buildPipelineImpl(
   if (auto Err = addCoreISelPasses(PMW))
     return Err;
 
-  if (auto Err = addMachinePasses(PMW))
-    return Err;
+  {
+    SaveAndRestore SavedAddingMachinePasses(AddingMachinePasses, true);
+    if (auto Err = addMachinePasses(PMW))
+      return Err;
+  }
 
-  if (PrintAsm ? !Opt.DisableVerify && TM.Options.EnableDefaultMachineVerifier
-               : Opt.VerifyMachineCode == MachineVerifierMode::End)
+  if (PrintAsm
+          ? !Opt.DisableVerify && TM.Options.EnableDefaultMachineVerifier &&
+                Opt.VerifyMachineCode != MachineVerifierMode::Each
+          : Opt.VerifyMachineCode == MachineVerifierMode::End)
     addMachineFunctionPass(MachineVerifierPass(), PMW, /*Force=*/!PrintAsm);
 
   // We add AsmPrinter regardless if we are emitting MIR or Assembly as the
@@ -394,6 +400,18 @@ void CodeGenPassBuilder::setStartStopPasses(
       return !Stopped;
     });
   }
+}
+
+void CodeGenPassBuilder::addVerifyPass(const Twine &Banner,
+                                       MachineFunctionPassManager &MFPM) {
+  if (Opt.VerifyMachineCode == MachineVerifierMode::Each)
+    MFPM.addPass(MachineVerifierPass(Banner.str()));
+}
+
+void CodeGenPassBuilder::addMachinePostPasses(
+    StringRef Name, MachineFunctionPassManager &MFPM) {
+  if (AddingMachinePasses)
+    addVerifyPass("After " + Name, MFPM);
 }
 
 Error CodeGenPassBuilder::verifyStartStop(
@@ -637,6 +655,7 @@ Error CodeGenPassBuilder::addCoreISelPasses(PassManagerWrapper &PMW) {
 
   // Add instruction selector passes.
   if (Selector == SelectorType::GlobalISel) {
+    SaveAndRestore SavedAddingMachinePasses(AddingMachinePasses, true);
     if (auto Err = addIRTranslator(PMW))
       return Err;
 
@@ -656,8 +675,11 @@ Error CodeGenPassBuilder::addCoreISelPasses(PassManagerWrapper &PMW) {
 
     if (auto Err = addGlobalInstructionSelect(PMW))
       return Err;
+  }
 
-    // Pass to reset the MachineFunction if the ISel failed.
+  if (Selector == SelectorType::GlobalISel) {
+    // Pass to reset the MachineFunction if the ISel failed. Outside of the
+    // above if so that the verifier is not added to it.
     addMachineFunctionPass(
         ResetMachineFunctionPass(reportDiagnosticWhenGlobalISelFallback(),
                                  isGlobalISelAbortEnabled()),
@@ -680,6 +702,7 @@ Error CodeGenPassBuilder::addCoreISelPasses(PassManagerWrapper &PMW) {
   if (Opt.PrintAfterISel)
     addMachineFunctionPass(
         MachineFunctionPrinterPass(dbgs(), "After Instruction Selection"), PMW);
+  addVerifyPass("After Instruction Selection", PMW.MFPM);
   return Error::success();
 }
 
@@ -710,8 +733,12 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
 
   if (TM.Options.EnableIPRA) {
     flushFPMsToMPM(PMW);
-    addModulePass(RequireAnalysisPass<PhysicalRegisterUsageAnalysis, Module>(),
-                  PMW, /*Force=*/true);
+    {
+      SaveAndRestore SavedAddingMachinePasses(AddingMachinePasses, false);
+      addModulePass(
+          RequireAnalysisPass<PhysicalRegisterUsageAnalysis, Module>(), PMW,
+          /*Force=*/true);
+    }
     addMachineFunctionPass(RegUsageInfoPropagationPass(), PMW);
   }
 
@@ -798,6 +825,7 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
     // If -print-regusage is specified, print the collected register usage info.
     if (Opt.PrintRegUsage) {
       flushFPMsToMPM(PMW);
+      SaveAndRestore SavedAddingMachinePasses(AddingMachinePasses, false);
       addModulePass(PhysicalRegisterUsageInfoPrinterPass(errs()), PMW);
     }
   }
@@ -861,7 +889,10 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
   if (!Opt.DisableCFIFixup && TM.Options.EnableCFIFixup)
     addMachineFunctionPass(CFIFixupPass(), PMW);
 
-  addMachineFunctionPass(StackFrameLayoutAnalysisPass(), PMW);
+  {
+    SaveAndRestore SavedAddingMachinePasses(AddingMachinePasses, false);
+    addMachineFunctionPass(StackFrameLayoutAnalysisPass(), PMW);
+  }
 
   // Add passes that directly emit MI after all other MI passes.
   addPreEmitPass2(PMW);
