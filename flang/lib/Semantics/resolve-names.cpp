@@ -11930,6 +11930,7 @@ bool ResolveNamesVisitor::Pre(const parser::Program &x) {
               "Some modules in this compilation unit form one or more cycles of dependence"_err_en_US);
         }
       }
+      context().set_hasModuleCycle();
       return false;
     }
   }

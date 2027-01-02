@@ -209,6 +209,11 @@ public:
 
   bool AnyFatalError() const;
 
+  // True when name resolution was abandoned due to a cycle of module
+  // dependences, leaving program units without scopes.
+  bool hasModuleCycle() const { return hasModuleCycle_; }
+  void set_hasModuleCycle() { hasModuleCycle_ = true; }
+
   // Test or set the Error flag on a Symbol
   bool HasError(const Symbol &);
   bool HasError(const Symbol *);
@@ -517,6 +522,7 @@ private:
   std::map<std::pair<const Symbol *, SymbolDirective>, parser::CharBlock>
       symbolDirectiveSources_;
   bool anyOpenACCDataMapping_{false};
+  bool hasModuleCycle_{false};
   std::unique_ptr<omp::SemanticOverrides> ompOverrides_;
   std::list<ProgramTree> programTrees_;
 };
