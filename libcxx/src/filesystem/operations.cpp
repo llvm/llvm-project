@@ -991,7 +991,7 @@ space_info __space(const path& p, error_code* ec) {
   // Multiply with overflow checking.
   auto do_mult = [&](uintmax_t& out, uintmax_t other) {
     out = other * m_svfs.f_frsize;
-    if (other == 0 || out / other != m_svfs.f_frsize)
+    if (other != 0 && out / other != m_svfs.f_frsize)
       out = static_cast<uintmax_t>(-1);
   };
   do_mult(si.capacity, m_svfs.f_blocks);
