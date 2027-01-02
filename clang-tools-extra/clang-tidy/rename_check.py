@@ -87,11 +87,8 @@ def getListOfFiles(clang_tidy_path: str) -> List[str]:
         recursive=True,
     )
     docs_path = os.path.join(clang_tidy_path, "..", "docs", "clang-tidy", "checks")
-    # TODO: Stop discovering reST files once all clang-tidy check
-    # documentation has been migrated to MyST.
-    for extension in (".md", ".rst"):
-        files += glob.glob(os.path.join(docs_path, f"*{extension}"))
-        files += glob.glob(os.path.join(docs_path, "*", f"*{extension}"))
+    files += glob.glob(os.path.join(docs_path, "*.md"))
+    files += glob.glob(os.path.join(docs_path, "*", "*.md"))
     return [filename for filename in files if os.path.isfile(filename)]
 
 
@@ -310,15 +307,6 @@ def main() -> None:
         filename = fileRename(filename, check_name_camel, new_check_name_camel)
         for header_guard in header_guard_variants:
             replaceInFile(filename, header_guard, header_guard_new)
-
-        # TODO: Remove the reST heading handling once all clang-tidy check
-        # documentation has been migrated to MyST.
-        if new_module + "/" + new_name + ".rst" in filename:
-            replaceInFile(
-                filename,
-                args.old_check_name + "\n" + "=" * len(args.old_check_name) + "\n",
-                args.new_check_name + "\n" + "=" * len(args.new_check_name) + "\n",
-            )
 
         replaceInFile(filename, args.old_check_name, args.new_check_name)
         replaceInFile(
