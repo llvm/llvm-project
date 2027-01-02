@@ -2048,6 +2048,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### AST Matchers
 
+- Add `hasAnyDependentBases`, `hasExplicitTemplateArgs`,
+  `hasInheritedDefaultArg`, `hasTrivialBody`, `initCountIs`, `isDecltypeAuto`,
+  `isOrdinary`, `isUsed` and `refersToEnclosingVariableOrCapture` matchers.
+
 ### clang-format
 
 - Add `RegroupByDirectory` value to `IncludeBlocks` to group includes by

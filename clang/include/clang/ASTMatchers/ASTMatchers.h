@@ -801,6 +801,19 @@ AST_POLYMORPHIC_MATCHER(isImplicit,
     return Node.isImplicit();
 }
 
+/// Matches declarations that are used in a way that requires a definition,
+/// or that have the \c used attribute.
+///
+/// Given
+/// \code
+///   void f();
+///   void g();
+///   void h() { f(); }
+/// \endcode
+/// functionDecl(isUsed())
+///   matches the declaration of f, but not g or h.
+AST_MATCHER(Decl, isUsed) { return Node.isUsed(); }
+
 /// Matches templateSpecializationTypes, class template specializations,
 /// variable template specializations, and function template specializations
 /// that have at least one TemplateArgument matching the given InnerMatcher.
@@ -3616,6 +3629,20 @@ AST_MATCHER(CXXRecordDecl, isLambda) {
   return Node.isLambda();
 }
 
+/// Matches class declarations that have a base class of a dependent type.
+///
+/// Given
+/// \code
+///   struct B {};
+///   template <typename T> struct S1 : T {};
+///   template <typename T> struct S2 : B {};
+/// \endcode
+/// cxxRecordDecl(hasAnyDependentBases())
+///   matches S1, but not S2.
+AST_MATCHER(CXXRecordDecl, hasAnyDependentBases) {
+  return Node.hasDefinition() && Node.hasAnyDependentBases();
+}
+
 /// Matches AST nodes that have child AST nodes that match the
 /// provided matcher.
 ///
@@ -4451,6 +4478,23 @@ AST_POLYMORPHIC_MATCHER_P(throughUsingDecl,
   return false;
 }
 
+/// Matches a \c DeclRefExpr that refers to a variable of an enclosing
+/// function from a lambda, block or captured statement.
+///
+/// Given
+/// \code
+///   void f() {
+///     int x = 0;
+///     (void)x;
+///     [&] { return x; }();
+///   }
+/// \endcode
+/// declRefExpr(refersToEnclosingVariableOrCapture())
+///   matches the \c x in the lambda, but not the \c x in \c (void)x.
+AST_MATCHER(DeclRefExpr, refersToEnclosingVariableOrCapture) {
+  return Node.refersToEnclosingVariableOrCapture();
+}
+
 /// Matches an \c OverloadExpr if any of the declarations in the set of
 /// overloads matches the given matcher.
 ///
@@ -4851,6 +4895,22 @@ AST_MATCHER_P2(InitListExpr, hasInit, unsigned, N, internal::Matcher<Expr>,
                InnerMatcher) {
   return N < Node.getNumInits() &&
           InnerMatcher.matches(*Node.getInit(N), Finder, Builder);
+}
+
+/// Matches initializer list expressions that have exactly \p N initializers.
+///
+/// For a class, the list also has an implicit initializer for every member
+/// that is not initialized explicitly.
+///
+/// Given
+/// \code
+///   int a[] = {1, 2};
+///   int b[] = {1, 2, 3};
+/// \endcode
+/// initListExpr(initCountIs(2))
+///   matches "{1, 2}", but not "{1, 2, 3}".
+AST_MATCHER_P(InitListExpr, initCountIs, unsigned, N) {
+  return Node.getNumInits() == N;
 }
 
 /// Matches declaration statements that contain a specific number of
@@ -5560,6 +5620,20 @@ AST_MATCHER(FunctionDecl, isDeleted) {
 AST_MATCHER(FunctionDecl, isDefaulted) {
   return Node.isDefaulted();
 }
+
+/// Matches function declarations whose body is an empty compound statement.
+///
+/// The body may belong to another declaration of the same function.
+///
+/// Given:
+/// \code
+///   void f() {}
+///   void g() { int x = 0; }
+///   void h();
+/// \endcode
+/// functionDecl(hasTrivialBody())
+///   matches the declaration of f, but not g or h.
+AST_MATCHER(FunctionDecl, hasTrivialBody) { return Node.hasTrivialBody(); }
 
 /// Matches weak function declarations.
 ///
@@ -7139,6 +7213,25 @@ AST_POLYMORPHIC_MATCHER_P(
   return Count == MatchCount;
 }
 
+/// Matches declaration reference and member expressions that are written
+/// with an explicit template argument list.
+///
+/// Given
+/// \code
+///   template <typename T> void f(T);
+///   void g() {
+///     f<int>(1);
+///     f(2);
+///   }
+/// \endcode
+/// declRefExpr(hasExplicitTemplateArgs())
+///   matches \c f<int>, but not \c f.
+AST_POLYMORPHIC_MATCHER(hasExplicitTemplateArgs,
+                        AST_POLYMORPHIC_SUPPORTED_TYPES(DeclRefExpr,
+                                                        MemberExpr)) {
+  return Node.hasExplicitTemplateArgs();
+}
+
 /// Matches type \c bool.
 ///
 /// Given
@@ -7267,6 +7360,17 @@ AST_POLYMORPHIC_MATCHER_P(hasSize,
                           unsigned, N) {
   return internal::HasSizeMatcher<NodeType>::hasSize(Node, N);
 }
+
+/// Matches string literals that have no encoding prefix.
+///
+/// Given
+/// \code
+///   const char *s = "abc";
+///   const wchar_t *ws = L"abc";
+/// \endcode
+/// stringLiteral(isOrdinary())
+///   matches "abc", but not L"abc".
+AST_MATCHER(StringLiteral, isOrdinary) { return Node.isOrdinary(); }
 
 /// Matches C++ arrays whose size is a value-dependent expression.
 ///
@@ -7404,6 +7508,17 @@ extern const AstTypeMatcher<DecltypeType> decltypeType;
 /// Usable as: Matcher<AutoType>
 AST_TYPE_TRAVERSE_MATCHER(hasDeducedType, getDeducedType,
                           AST_POLYMORPHIC_SUPPORTED_TYPES(AutoType));
+
+/// Matches \c AutoType nodes that are spelled as \c decltype(auto).
+///
+/// Given
+/// \code
+///   auto a = 1;
+///   decltype(auto) b = a;
+/// \endcode
+/// autoType(isDecltypeAuto())
+///   matches "decltype(auto) b", but not "auto a".
+AST_MATCHER(AutoType, isDecltypeAuto) { return Node.isDecltypeAuto(); }
 
 /// Matches \c QualType nodes to find the underlying type.
 ///
@@ -8600,6 +8715,20 @@ AST_MATCHER(NamedDecl, hasExternalFormalLinkage) {
 /// is equivalent to parmVarDecl(hasDefaultArgument()).
 AST_MATCHER(ParmVarDecl, hasDefaultArgument) {
   return Node.hasDefaultArg();
+}
+
+/// Matches a declaration of a parameter that inherits its default argument
+/// from a previous declaration of the function.
+///
+/// Given
+/// \code
+///   void x(int val = 0);
+///   void x(int val);
+/// \endcode
+/// parmVarDecl(hasInheritedDefaultArg())
+///   matches the parameter of the second declaration of x, but not the first.
+AST_MATCHER(ParmVarDecl, hasInheritedDefaultArg) {
+  return Node.hasInheritedDefaultArg();
 }
 
 /// Matches array new expressions.
