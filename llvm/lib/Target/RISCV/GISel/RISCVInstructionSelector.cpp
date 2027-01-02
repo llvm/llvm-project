@@ -2123,8 +2123,8 @@ bool RISCVInstructionSelector::selectCopy(MachineInstr &MI) const {
   bool ToFPR = isRegInFprb(DstReg);
   if ((isRegInGprb(DstReg) && isRegInFprb(SrcReg)) ||
       (ToFPR && isRegInGprb(SrcReg))) {
-    Register VReg = DstReg.isVirtual() ? DstReg : SrcReg;
-    unsigned Size = MRI->getType(VReg).getSizeInBits();
+    // An inline asm GPR operand has a register class but no type.
+    unsigned Size = TRI.getRegSizeInBits(ToFPR ? DstReg : SrcReg, *MRI);
     unsigned Opcode = 0;
     if (Size == 16)
       Opcode = ToFPR ? RISCV::FMV_H_X : RISCV::FMV_X_H;
