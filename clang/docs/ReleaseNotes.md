@@ -1723,6 +1723,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `/permissive` options are also translated consistently for host and device
   compilation.
 
+- Fixed `-rewrite-macros` wrapping consecutive comments in `/* ... */`, which
+  could produce invalid nested block comments. (#GH36684)
+
 #### Miscellaneous Clang Crashes Fixed
 
 - Fixed a crash during code generation when builtin templates such as

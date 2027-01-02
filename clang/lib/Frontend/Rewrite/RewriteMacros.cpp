@@ -47,8 +47,8 @@ static const Token &GetNextRawTok(const std::vector<Token> &RawTokens,
                                   unsigned &CurTok, bool ReturnComment) {
   assert(CurTok < RawTokens.size() && "Overran eof!");
 
-  // If the client doesn't want comments and we have one, skip it.
-  if (!ReturnComment && RawTokens[CurTok].is(tok::comment))
+  // If the client doesn't want comments, skip any consecutive ones.
+  while (!ReturnComment && RawTokens[CurTok].is(tok::comment))
     ++CurTok;
 
   return RawTokens[CurTok++];
@@ -140,9 +140,13 @@ void clang::RewriteMacrosInInput(Preprocessor &PP, raw_ostream *OS) {
       }
 
       // Otherwise, if this is a #include or some other directive, just leave it
-      // in the file by skipping over the line.
-      RawTok = GetNextRawTok(RawTokens, CurRawTok, false);
+      // in the file by skipping over the line. Keep comments while scanning so
+      // a comment starting the next line ends the directive before consecutive
+      // comments are skipped.
+      RawTok = GetNextRawTok(RawTokens, CurRawTok, true);
       while (!RawTok.isAtStartOfLine() && RawTok.isNot(tok::eof))
+        RawTok = GetNextRawTok(RawTokens, CurRawTok, true);
+      if (RawTok.is(tok::comment))
         RawTok = GetNextRawTok(RawTokens, CurRawTok, false);
       continue;
     }
