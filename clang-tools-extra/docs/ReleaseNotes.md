@@ -235,6 +235,18 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/misc/virtual-inheritance>`
   keeping initial check as an alias to the new one.
 
+- Renamed {doc}`google-readability-namespace-comments
+  <clang-tidy/checks/google/readability-namespace-comments>` to
+  {doc}`readability-namespace-comment
+  <clang-tidy/checks/readability/namespace-comment>`
+  keeping initial check as an alias to the new one.
+
+- Renamed {doc}`llvm-namespace-comment
+  <clang-tidy/checks/llvm/namespace-comment>` to
+  {doc}`readability-namespace-comment
+  <clang-tidy/checks/readability/namespace-comment>`
+  keeping initial check as an alias to the new one.
+
 #### Changes in existing checks
 
 - Improved {doc}`bugprone-argument-comment

@@ -1,7 +1,7 @@
-// RUN: %check_clang_tidy %s google-readability-namespace-comments %t -std=c++20-or-later \
+// RUN: %check_clang_tidy %s readability-namespace-comment %t -std=c++20-or-later \
 // RUN:   '-config={CheckOptions: { \
-// RUN:     google-readability-namespace-comments.AllowOmittingNamespaceComments: true, \
-// RUN:     google-readability-namespace-comments.ShortNamespaceLines: 0, \
+// RUN:     readability-namespace-comment.AllowOmittingNamespaceComments: true, \
+// RUN:     readability-namespace-comment.ShortNamespaceLines: 0, \
 // RUN:   }}'
 
 // accept if namespace comments are fully omitted
@@ -29,4 +29,4 @@ void f();
 namespace n9::inline n10 {
 void f();
 } // namespace n9::n10
-// CHECK-MESSAGES: :[[@LINE-1]]:2: warning: namespace 'n9::inline n10' ends with a comment that refers to a wrong namespace 'n9::n10' [google-readability-namespace-comments]
+// CHECK-MESSAGES: :[[@LINE-1]]:2: warning: namespace 'n9::inline n10' ends with a comment that refers to a wrong namespace 'n9::n10' [readability-namespace-comment]
