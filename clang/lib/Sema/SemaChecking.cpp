@@ -16416,6 +16416,35 @@ void Sema::CheckArrayAccess(const Expr *BaseExpr, const Expr *IndexExpr,
 
   const Type *EffectiveType =
       BaseExpr->getType()->getPointeeOrArrayElementType();
+
+  // A pointer formed by directly taking an address has no array type, but the
+  // object it points into is still known in two cases: &array[0] has the
+  // bounds of array, and the address of a variable that is not an array can
+  // only be offset by zero or one. Remember that object here. It is checked
+  // below, once the offset is known to fit in the address space, so that the
+  // address space diagnostics are not affected.
+  const Expr *AddrOfArray = nullptr;
+  const VarDecl *AddrOfVar = nullptr;
+  if (const auto *Addr = dyn_cast<UnaryOperator>(BaseExpr->IgnoreParens());
+      !ASE && AllowOnePastEnd && Addr && Addr->getOpcode() == UO_AddrOf) {
+    const Expr *Object = Addr->getSubExpr()->IgnoreParens();
+    if (const auto *Sub = dyn_cast<ArraySubscriptExpr>(Object)) {
+      const Expr *Array = Sub->getBase()->IgnoreParenImpCasts();
+      const Expr *Idx = Sub->getIdx();
+      if (Array->getType()->isConstantArrayType() && !Idx->isValueDependent()) {
+        if (auto Offset = Idx->getIntegerConstantExpr(Context);
+            Offset && Offset->isZero())
+          AddrOfArray = Array;
+      }
+    } else if (const auto *Ref = dyn_cast<DeclRefExpr>(Object)) {
+      // A reference might name an element of a larger array.
+      const auto *VD = dyn_cast<VarDecl>(Ref->getDecl());
+      if (VD && !VD->getType()->isReferenceType() &&
+          !VD->getType()->isArrayType())
+        AddrOfVar = VD;
+    }
+  }
+
   BaseExpr = BaseExpr->IgnoreParenCasts();
   const ConstantArrayType *ArrayTy =
       Context.getAsConstantArrayType(BaseExpr->getType());
@@ -16443,6 +16472,22 @@ void Sema::CheckArrayAccess(const Expr *BaseExpr, const Expr *IndexExpr,
     index = -index;
   }
 
+  auto CheckAddrOfObjectBounds = [&] {
+    if (AddrOfArray) {
+      // Check the offset as if it were applied to the array itself. This
+      // keeps the usual handling of flexible array members.
+      CheckArrayAccess(AddrOfArray, IndexExpr, ASE, AllowOnePastEnd,
+                       IndexNegated);
+    } else if (AddrOfVar && (index.isNegative() || index.ugt(1))) {
+      DiagRuntimeBehavior(BaseExpr->getBeginLoc(), BaseExpr,
+                          PDiag(diag::warn_ptr_arith_outside_object)
+                              << index << AddrOfVar
+                              << IndexExpr->getSourceRange());
+      DiagRuntimeBehavior(AddrOfVar->getLocation(), BaseExpr,
+                          PDiag(diag::note_var_declared_here) << AddrOfVar);
+    }
+  };
+
   if (IsUnboundedArray) {
     if (EffectiveType->isFunctionType())
       return;
@@ -16468,8 +16513,10 @@ void Sema::CheckArrayAccess(const Expr *BaseExpr, const Expr *IndexExpr,
         llvm::APInt Product(index);
         Product += 1;
         Product = Product.umul_ov(ElemBytes, Overflow);
-        if (!Overflow && Product.getActiveBits() <= AddrBits)
+        if (!Overflow && Product.getActiveBits() <= AddrBits) {
+          CheckAddrOfObjectBounds();
           return;
+        }
       }
 
       // Need to compute max possible elements in address space, since that
@@ -16505,6 +16552,9 @@ void Sema::CheckArrayAccess(const Expr *BaseExpr, const Expr *IndexExpr,
       if (ND)
         DiagRuntimeBehavior(ND->getBeginLoc(), BaseExpr,
                             PDiag(diag::note_array_declared_here) << ND);
+    } else {
+      // A negative offset cannot exceed the address space.
+      CheckAddrOfObjectBounds();
     }
     return;
   }
