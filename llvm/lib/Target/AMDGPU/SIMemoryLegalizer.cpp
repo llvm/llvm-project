@@ -2288,10 +2288,10 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
     if (MOI.isCooperative())
       Changed |= CC->handleCooperativeAtomic(*MI);
 
-    if (MOI.isNonTemporal())
+    if (MOI.isNonTemporal() || MOI.isLastUse())
       Changed |= CC->enableVolatileAndOrNonTemporal(
           MI, MOI.getInstrAddrSpace(), SIMemOp::LOAD, /*IsVolatile=*/false,
-          /*IsNonTemporal=*/true);
+          MOI.isNonTemporal(), MOI.isLastUse());
 
     Changed |= CC->finalizeLoad(MI);
     Changed |= CC->setCFS(MI, MOI.getCFS());
