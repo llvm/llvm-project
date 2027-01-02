@@ -1487,7 +1487,7 @@ bool ClauseProcessor::processCopyprivate(
                   sym->detailsIf<semantics::CommonBlockDetails>()) {
             for (const auto &mem : commonDetails->objects())
               addCopyPrivateVar(&*mem);
-            break;
+            continue;
           }
           addCopyPrivateVar(sym);
         }
