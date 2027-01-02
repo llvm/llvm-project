@@ -258,6 +258,9 @@ int main() {
   TEST(Integer<128>{-123456789}.SignedDecimal() == "-123456789");
   std::uint64_t big{0x123456789abcdef};
   TEST(Integer<128>{big}.Hexadecimal() == "123456789abcdef");
+  auto wide{Integer<65>::MASKR(65).DivideUnsigned(2)};
+  TEST(wide.quotient == Integer<65>::MASKR(64));
+  TEST(wide.remainder == Integer<65>{1});
   exhaustiveTesting<1>();
   exhaustiveTesting<2>();
   exhaustiveTesting<7>();

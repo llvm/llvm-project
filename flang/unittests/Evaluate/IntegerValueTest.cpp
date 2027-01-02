@@ -1850,6 +1850,13 @@ TYPED_TEST(IntegerValueTypedKind, DivideUnsigned) {
       moneByAnswer.quotient.ToUInt<UnsignedT>());
   EXPECT_EQ(UnsignedT(allOnes % UnsignedT{42}),
       moneByAnswer.remainder.ToUInt<UnsignedT>());
+
+  // A divisor that needs all but one of the bits.
+  auto moneByHuge{negone.DivideUnsigned(IntegerValue::HUGE(kind))};
+  EXPECT_FALSE(moneByHuge.divisionByZero);
+  EXPECT_FALSE(moneByHuge.overflow);
+  EXPECT_EQ((IntegerValue{kind, 2}), moneByHuge.quotient);
+  EXPECT_EQ(one, moneByHuge.remainder);
 }
 
 TYPED_TEST(IntegerValueTypedKind, DivideSigned) {
