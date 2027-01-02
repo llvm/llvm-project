@@ -733,3 +733,193 @@ body:             |
     $xmm0 = COPY %3
     RET 0, $xmm0
 ...
+---
+name:            test_vpaddd_word_load_same_mask
+liveins:
+  - { reg: '$rdi' }
+  - { reg: '$k1' }
+body:             |
+  bb.0:
+    liveins: $rdi, $k1
+    ; CHECK-LABEL: name: test_vpaddd_word_load_same_mask
+    ; CHECK: liveins: $rdi, $k1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vk8wm = COPY $k1
+    ; CHECK-NEXT: [[AVX512_128_SET0_:%[0-9]+]]:vr128x = AVX512_128_SET0
+    ; CHECK-NEXT: [[VMOVDQU16Z128rmkz:%[0-9]+]]:vr128x = VMOVDQU16Z128rmkz [[COPY]], $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    ; CHECK-NEXT: [[VPADDDZ128rrkz:%[0-9]+]]:vr128x = VPADDDZ128rrkz [[COPY]], [[AVX512_128_SET0_]], [[VMOVDQU16Z128rmkz]]
+    ; CHECK-NEXT: $xmm0 = COPY [[VPADDDZ128rrkz]]
+    ; CHECK-NEXT: RET 0, $xmm0
+    %0:vk8wm = COPY $k1
+    %1:vr128x = AVX512_128_SET0
+    %2:vr128x = VMOVDQU16Z128rmkz %0, $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    %3:vr128x = VPADDDZ128rrkz %0, %1, %2
+    $xmm0 = COPY %3
+    RET 0, $xmm0
+...
+---
+name:            test_vpaddw_dword_load_same_mask
+liveins:
+  - { reg: '$rdi' }
+  - { reg: '$k1' }
+body:             |
+  bb.0:
+    liveins: $rdi, $k1
+    ; CHECK-LABEL: name: test_vpaddw_dword_load_same_mask
+    ; CHECK: liveins: $rdi, $k1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vk8wm = COPY $k1
+    ; CHECK-NEXT: [[AVX512_128_SET0_:%[0-9]+]]:vr128x = AVX512_128_SET0
+    ; CHECK-NEXT: [[VMOVDQA32Z128rmkz:%[0-9]+]]:vr128x = VMOVDQA32Z128rmkz [[COPY]], $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    ; CHECK-NEXT: [[VPADDWZ128rrkz:%[0-9]+]]:vr128x = VPADDWZ128rrkz [[COPY]], [[AVX512_128_SET0_]], [[VMOVDQA32Z128rmkz]]
+    ; CHECK-NEXT: $xmm0 = COPY [[VPADDWZ128rrkz]]
+    ; CHECK-NEXT: RET 0, $xmm0
+    %0:vk8wm = COPY $k1
+    %1:vr128x = AVX512_128_SET0
+    %2:vr128x = VMOVDQA32Z128rmkz %0, $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    %3:vr128x = VPADDWZ128rrkz %0, %1, %2
+    $xmm0 = COPY %3
+    RET 0, $xmm0
+...
+---
+name:            test_vpmovzxwd_dword_load_same_mask
+liveins:
+  - { reg: '$rdi' }
+  - { reg: '$k1' }
+body:             |
+  bb.0:
+    liveins: $rdi, $k1
+    ; CHECK-LABEL: name: test_vpmovzxwd_dword_load_same_mask
+    ; CHECK: liveins: $rdi, $k1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vk4wm = COPY $k1
+    ; CHECK-NEXT: [[AVX512_128_SET0_:%[0-9]+]]:vr128x = AVX512_128_SET0
+    ; CHECK-NEXT: [[VMOVDQA32Z128rmkz:%[0-9]+]]:vr128x = VMOVDQA32Z128rmkz [[COPY]], $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    ; CHECK-NEXT: [[VPMOVZXWDZ128rrkz:%[0-9]+]]:vr128x = VPMOVZXWDZ128rrkz [[COPY]], [[VMOVDQA32Z128rmkz]]
+    ; CHECK-NEXT: $xmm0 = COPY [[VPMOVZXWDZ128rrkz]]
+    ; CHECK-NEXT: RET 0, $xmm0
+    %0:vk4wm = COPY $k1
+    %1:vr128x = AVX512_128_SET0
+    %2:vr128x = VMOVDQA32Z128rmkz %0, $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    %3:vr128x = VPMOVZXWDZ128rrkz %0, %2
+    $xmm0 = COPY %3
+    RET 0, $xmm0
+...
+---
+name:            test_vcvtps2pd_pd_load_same_mask
+liveins:
+  - { reg: '$rdi' }
+  - { reg: '$k1' }
+body:             |
+  bb.0:
+    liveins: $rdi, $k1
+    ; CHECK-LABEL: name: test_vcvtps2pd_pd_load_same_mask
+    ; CHECK: liveins: $rdi, $k1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vk2wm = COPY $k1
+    ; CHECK-NEXT: [[AVX512_128_SET0_:%[0-9]+]]:vr128x = AVX512_128_SET0
+    ; CHECK-NEXT: [[VMOVAPDZ128rmkz:%[0-9]+]]:vr128x = VMOVAPDZ128rmkz [[COPY]], $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    ; CHECK-NEXT: [[VCVTPS2PDZ128rrkz:%[0-9]+]]:vr128x = VCVTPS2PDZ128rrkz [[COPY]], [[VMOVAPDZ128rmkz]], implicit $mxcsr
+    ; CHECK-NEXT: $xmm0 = COPY [[VCVTPS2PDZ128rrkz]]
+    ; CHECK-NEXT: RET 0, $xmm0
+    %0:vk2wm = COPY $k1
+    %1:vr128x = AVX512_128_SET0
+    %2:vr128x = VMOVAPDZ128rmkz %0, $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    %3:vr128x = VCVTPS2PDZ128rrkz %0, %2, implicit $mxcsr
+    $xmm0 = COPY %3
+    RET 0, $xmm0
+...
+---
+name:            test_vcvtne2ps2bf16_word_load_same_mask
+liveins:
+  - { reg: '$rdi' }
+  - { reg: '$k1' }
+body:             |
+  bb.0:
+    liveins: $rdi, $k1
+    ; CHECK-LABEL: name: test_vcvtne2ps2bf16_word_load_same_mask
+    ; CHECK: liveins: $rdi, $k1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vk8wm = COPY $k1
+    ; CHECK-NEXT: [[AVX512_128_SET0_:%[0-9]+]]:vr128x = AVX512_128_SET0
+    ; CHECK-NEXT: [[VMOVDQU16Z128rmkz:%[0-9]+]]:vr128x = VMOVDQU16Z128rmkz [[COPY]], $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    ; CHECK-NEXT: [[VCVTNE2PS2BF16Z128rrkz:%[0-9]+]]:vr128x = VCVTNE2PS2BF16Z128rrkz [[COPY]], [[AVX512_128_SET0_]], [[VMOVDQU16Z128rmkz]]
+    ; CHECK-NEXT: $xmm0 = COPY [[VCVTNE2PS2BF16Z128rrkz]]
+    ; CHECK-NEXT: RET 0, $xmm0
+    %0:vk8wm = COPY $k1
+    %1:vr128x = AVX512_128_SET0
+    %2:vr128x = VMOVDQU16Z128rmkz %0, $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    %3:vr128x = VCVTNE2PS2BF16Z128rrkz %0, %1, %2
+    $xmm0 = COPY %3
+    RET 0, $xmm0
+...
+---
+name:            test_vcvt2ps2phx_word_load_same_mask
+liveins:
+  - { reg: '$rdi' }
+  - { reg: '$k1' }
+body:             |
+  bb.0:
+    liveins: $rdi, $k1
+    ; CHECK-LABEL: name: test_vcvt2ps2phx_word_load_same_mask
+    ; CHECK: liveins: $rdi, $k1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vk8wm = COPY $k1
+    ; CHECK-NEXT: [[AVX512_128_SET0_:%[0-9]+]]:vr128x = AVX512_128_SET0
+    ; CHECK-NEXT: [[VMOVDQU16Z128rmkz:%[0-9]+]]:vr128x = VMOVDQU16Z128rmkz [[COPY]], $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    ; CHECK-NEXT: [[VCVT2PS2PHXZ128rrkz:%[0-9]+]]:vr128x = VCVT2PS2PHXZ128rrkz [[COPY]], [[AVX512_128_SET0_]], [[VMOVDQU16Z128rmkz]], implicit $mxcsr
+    ; CHECK-NEXT: $xmm0 = COPY [[VCVT2PS2PHXZ128rrkz]]
+    ; CHECK-NEXT: RET 0, $xmm0
+    %0:vk8wm = COPY $k1
+    %1:vr128x = AVX512_128_SET0
+    %2:vr128x = VMOVDQU16Z128rmkz %0, $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    %3:vr128x = VCVT2PS2PHXZ128rrkz %0, %1, %2, implicit $mxcsr
+    $xmm0 = COPY %3
+    RET 0, $xmm0
+...
+---
+name:            test_vpmovzxwd_word_load_same_mask
+liveins:
+  - { reg: '$rdi' }
+  - { reg: '$k1' }
+body:             |
+  bb.0:
+    liveins: $rdi, $k1
+    ; CHECK-LABEL: name: test_vpmovzxwd_word_load_same_mask
+    ; CHECK: liveins: $rdi, $k1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vk8wm = COPY $k1
+    ; CHECK-NEXT: [[AVX512_128_SET0_:%[0-9]+]]:vr128x = AVX512_128_SET0
+    ; CHECK-NEXT: [[VPMOVZXWDZ256rmkz:%[0-9]+]]:vr256x = VPMOVZXWDZ256rmkz [[COPY]], $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    ; CHECK-NEXT: $ymm0 = COPY [[VPMOVZXWDZ256rmkz]]
+    ; CHECK-NEXT: RET 0, $ymm0
+    %0:vk8wm = COPY $k1
+    %1:vr128x = AVX512_128_SET0
+    %2:vr128x = VMOVDQU16Z128rmkz %0, $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    %3:vr256x = VPMOVZXWDZ256rrkz %0, %2
+    $ymm0 = COPY %3
+    RET 0, $ymm0
+...
+---
+name:            test_vpaddd_dword_load_same_mask
+liveins:
+  - { reg: '$rdi' }
+  - { reg: '$k1' }
+body:             |
+  bb.0:
+    liveins: $rdi, $k1
+    ; CHECK-LABEL: name: test_vpaddd_dword_load_same_mask
+    ; CHECK: liveins: $rdi, $k1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vk4wm = COPY $k1
+    ; CHECK-NEXT: [[AVX512_128_SET0_:%[0-9]+]]:vr128x = AVX512_128_SET0
+    ; CHECK-NEXT: [[VPADDDZ128rmkz:%[0-9]+]]:vr128x = VPADDDZ128rmkz [[COPY]], [[AVX512_128_SET0_]], $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    ; CHECK-NEXT: $xmm0 = COPY [[VPADDDZ128rmkz]]
+    ; CHECK-NEXT: RET 0, $xmm0
+    %0:vk4wm = COPY $k1
+    %1:vr128x = AVX512_128_SET0
+    %2:vr128x = VMOVDQA32Z128rmkz %0, $rdi, 1, $noreg, 0, $noreg :: (load (s128))
+    %3:vr128x = VPADDDZ128rrkz %0, %1, %2
+    $xmm0 = COPY %3
+    RET 0, $xmm0
+...

@@ -244,7 +244,8 @@ class X86FoldTablesEmitter {
   FoldTable BroadcastTable3;
   FoldTable BroadcastTable4;
   FoldTable MemUnfoldTable;
-  std::vector<const CodeGenInstruction *> NonFoldableWithSameMaskTable;
+  std::set<const CodeGenInstruction *, CompareInstrsByEnum>
+      NonFoldableWithSameMaskTable;
 
 public:
   X86FoldTablesEmitter(const RecordKeeper &R) : Records(R), Target(R) {}
@@ -285,8 +286,10 @@ private:
     OS << "};\n\n";
   }
 
-  void printTable(const std::vector<const CodeGenInstruction *> &Instructions,
-                  StringRef TableName, raw_ostream &OS) {
+  void printTable(
+      const std::set<const CodeGenInstruction *, CompareInstrsByEnum>
+          &Instructions,
+      StringRef TableName, raw_ostream &OS) {
     OS << "static const unsigned " << TableName << "[] = {\n";
     for (auto Inst : Instructions)
       OS << "  X86::" << Inst->getName() << ",\n";
@@ -521,8 +524,14 @@ void X86FoldTablesEmitter::addEntryWithFlags(FoldTable &Table,
   // the unfolded load size will be based on the register size. If that’s bigger
   // than the memory operand size, the unfolded load will load more memory and
   // potentially cause a memory fault.
-  if (getRegOperandSize(RegOpRec) > getMemOperandSize(MemOpRec))
+  if (getRegOperandSize(RegOpRec) > getMemOperandSize(MemOpRec)) {
     Result.NoReverse = true;
+    // A masked instruction that reads only the low part of the register, e.g.
+    // VPMOVZXWDZ128rrkz, has source elements that are narrower than those of a
+    // full-width masked load with the same number of mask elements.
+    if (RegRec->getValueAsBit("hasEVEX_K"))
+      NonFoldableWithSameMaskTable.insert(RegInst);
+  }
 
   // Check no-kz version's isMoveReg
   StringRef RegInstName = RegRec->getName();
@@ -710,7 +719,7 @@ void X86FoldTablesEmitter::run(raw_ostream &OS) {
     // in NoFoldSameMaskSet (problematic for masked-load folding) and add to
     // NonFoldableWithSameMaskTable.
     if (isNoFoldMaskedInstruction(Inst)) {
-      NonFoldableWithSameMaskTable.push_back(Inst);
+      NonFoldableWithSameMaskTable.insert(Inst);
     }
 
     // Add all the memory form instructions to MemInsts, and all the register
