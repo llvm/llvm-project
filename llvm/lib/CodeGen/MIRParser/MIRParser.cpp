@@ -1076,6 +1076,8 @@ bool MIRParserImpl::initializeFrameInfo(PerFunctionMIParsingState &PFS,
       return true;
     if (Object.LocalOffset)
       MFI.mapLocalFrameObject(ObjectIdx, *Object.LocalOffset);
+    if (Object.SSPLayout)
+      MFI.setObjectSSPLayout(ObjectIdx, *Object.SSPLayout);
     if (parseStackObjectsDebugInfo(PFS, Object, ObjectIdx))
       return true;
   }

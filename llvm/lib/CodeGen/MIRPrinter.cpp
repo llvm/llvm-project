@@ -486,6 +486,8 @@ static void convertStackObjects(yaml::MachineFunction &YMF,
     YamlObject.Size = MFI.getObjectSize(I);
     YamlObject.Alignment = MFI.getObjectAlign(I);
     YamlObject.StackID = (TargetStackID::Value)MFI.getStackID(I);
+    if (MFI.getObjectSSPLayout(I) != MachineFrameInfo::SSPLK_None)
+      YamlObject.SSPLayout = MFI.getObjectSSPLayout(I);
 
     // Save the ID' position in StackObjects storage vector.
     StackObjectsIdx[ID] = YMF.StackObjects.size();
