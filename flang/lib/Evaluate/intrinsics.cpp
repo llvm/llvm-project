@@ -993,8 +993,10 @@ static const IntrinsicInterface genericIntrinsicFunction[]{
             OptionalDIM, // unless array is assumed-size
             SizeDefaultKIND},
         KINDInt, Rank::scalar, IntrinsicClass::inquiryFunction},
-    {"sizeof", {{"x", AnyData, Rank::anyOrAssumedRank}}, SubscriptInt,
-        Rank::scalar, IntrinsicClass::inquiryFunction},
+    {"sizeof",
+        {{"x", AnyData, Rank::anyOrAssumedRank, Optionality::required,
+            common::Intent::In, {ArgFlag::notAssumedSize}}},
+        SubscriptInt, Rank::scalar, IntrinsicClass::inquiryFunction},
     {"spacing", {{"x", SameReal}}, SameReal},
     {"spread",
         {{"source", SameType, Rank::known, Optionality::required,
@@ -2106,7 +2108,8 @@ std::optional<SpecificCall> IntrinsicInterface::Match(
     }
     if (d.flags.test(ArgFlag::notAssumedSize)) {
       if (auto named{ExtractNamedEntity(*arg)}) {
-        if (semantics::IsAssumedSizeArray(named->GetLastSymbol())) {
+        if (semantics::IsAssumedSizeArray(
+                ResolveAssociations(named->GetLastSymbol().GetUltimate()))) {
           messages.Say(arg->sourceLocation(),
               "The '%s=' argument to the intrinsic procedure '%s' may not be assumed-size"_err_en_US,
               d.keyword, name);
