@@ -82,6 +82,24 @@ visitInPrettyBlockOrder(Block *headerBlock,
   return success();
 }
 
+/// Replaces the results of a structured control flow op with the values yielded by its merge op.
+static void replaceStructuredOpResults(
+    Operation *op, spirv::MergeOp mergeOp,
+    DenseMap<Value, SmallVector<size_t, 1>> &deferredPhiValues) {
+  assert(op->getNumResults() == mergeOp.getNumOperands());
+  for (unsigned i = 0, e = op->getNumResults(); i != e; ++i) {
+    Value oldResult = op->getResult(i);
+    Value newValue = mergeOp.getOperand(i);
+    oldResult.replaceAllUsesWith(newValue);
+    if (auto it = deferredPhiValues.find(oldResult);
+        it != deferredPhiValues.end()) {
+      SmallVector<size_t, 1> offsets = std::move(it->second);
+      deferredPhiValues.erase(it);
+      deferredPhiValues[newValue].append(offsets.begin(), offsets.end());
+    }
+  }
+}
+
 namespace mlir {
 namespace spirv {
 LogicalResult Serializer::processConstantOp(spirv::ConstantOp op) {
@@ -816,9 +834,7 @@ LogicalResult Serializer::processSelectionOp(spirv::SelectionOp selectionOp) {
   // is being flattened so we do not have to worry about values being defined
   // inside a region and used outside it anymore.
   auto mergeOp = cast<spirv::MergeOp>(mergeBlock->back());
-  assert(selectionOp.getNumResults() == mergeOp.getNumOperands());
-  for (unsigned i = 0, e = selectionOp.getNumResults(); i != e; ++i)
-    selectionOp.getResult(i).replaceAllUsesWith(mergeOp.getOperand(i));
+  replaceStructuredOpResults(selectionOp, mergeOp, deferredPhiValues);
 
   // This SelectionOp is in some MLIR block with preceding and following ops. In
   // the binary format, it should reside in separate SPIR-V blocks from its
@@ -890,9 +906,7 @@ LogicalResult Serializer::processLoopOp(spirv::LoopOp loopOp) {
   // Before we do anything replace results of the selection operation with
   // values yielded (with `mlir.merge`) from inside the region.
   auto mergeOp = cast<spirv::MergeOp>(mergeBlock->back());
-  assert(loopOp.getNumResults() == mergeOp.getNumOperands());
-  for (unsigned i = 0, e = loopOp.getNumResults(); i != e; ++i)
-    loopOp.getResult(i).replaceAllUsesWith(mergeOp.getOperand(i));
+  replaceStructuredOpResults(loopOp, mergeOp, deferredPhiValues);
 
   // This LoopOp is in some MLIR block with preceding and following ops. In the
   // binary format, it should reside in separate SPIR-V blocks from its
