@@ -55,8 +55,6 @@ bool parseFileExtensions(StringRef AllFileExtensions,
 std::optional<StringRef>
 getFileExtension(StringRef FileName, const FileExtensionsSet &FileExtensions) {
   StringRef Extension = llvm::sys::path::extension(FileName);
-  if (Extension.empty())
-    return std::nullopt;
   // Skip "." prefix.
   if (!FileExtensions.contains(Extension.substr(1)))
     return std::nullopt;

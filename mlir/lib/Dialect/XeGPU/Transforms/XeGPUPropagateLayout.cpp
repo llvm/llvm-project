@@ -997,8 +997,8 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
     if (failed(numSgOrErr))
       return;
     loadLayout = xegpu::setupLoadNdAnchorLayout(
-        layoutKind, load.getType(), consumerLayoutAttr, numSgOrErr.value_or(0),
-        uArch, anchorLayout);
+        layoutKind, load.getType(), load.getTensorDescType().getBoundaryCheck(),
+        consumerLayoutAttr, numSgOrErr.value_or(0), uArch, anchorLayout);
     if (!loadLayout) {
       if (hasUserInstData(anchorLayout))
         markFailure(load, describeInstDataMismatch(

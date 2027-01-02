@@ -55,6 +55,9 @@ struct SparcDelaySlotFillerLegacy : public MachineFunctionPass {
 char SparcDelaySlotFillerLegacy::ID = 0;
 } // end of anonymous namespace
 
+INITIALIZE_PASS(SparcDelaySlotFillerLegacy, "sparc-delay-slot-filler",
+                "SPARC Delay Slot Filler", false, false)
+
 /// createSparcDelaySlotFillerPass - Returns a pass that fills in delay
 /// slots in Sparc MachineFunctions
 ///

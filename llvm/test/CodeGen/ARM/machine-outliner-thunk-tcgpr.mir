@@ -46,14 +46,14 @@ body:             |
     tBX_RET 14, $noreg
 ...
 
-# CHECK:       name: [[CALLER_SAVED_OUTLINED]]
-# CHECK:       $r1 = t2MOVi 13
-# CHECK-NEXT:  $r2 = t2MVNi 88
-# CHECK-NOT:   tBLXr
-# CHECK:       tTAILJMPr $r0
-
 # CHECK:       name: [[CALLEE_SAVED_OUTLINED]]
 # CHECK:       $r1 = t2MOVi 0
 # CHECK-NEXT:  $r2 = t2MVNi 99
 # CHECK-NOT:   tBLXr
 # CHECK:       tTAILJMPr $r4
+
+# CHECK:       name: [[CALLER_SAVED_OUTLINED]]
+# CHECK:       $r1 = t2MOVi 13
+# CHECK-NEXT:  $r2 = t2MVNi 88
+# CHECK-NOT:   tBLXr
+# CHECK:       tTAILJMPr $r0

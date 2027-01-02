@@ -2,8 +2,10 @@
 ; RUN:     --relocation-model=pic --code-model=medium %s -o %t.mir
 ; RUN: llc --mtriple=loongarch64 -mattr=+d,+relax --run-pass loongarch-pre-ra-expand-pseudo \
 ; RUN:     --code-model=medium %t.mir -o - | FileCheck %s --check-prefixes=CHECK,MEDCALL
+; RUN: llc --mtriple=loongarch64 -mattr=+d,+relax --stop-before loongarch-expand-pseudo \
+; RUN:     --relocation-model=pic --code-model=medium %s -o %t.postra.mir
 ; RUN: llc --mtriple=loongarch64 -mattr=+d,+relax --run-pass loongarch-expand-pseudo \
-; RUN:     --code-model=medium %t.mir -o - | FileCheck %s --check-prefixes=CHECK,CALL36
+; RUN:     --code-model=medium %t.postra.mir -o - | FileCheck %s --check-prefix=CALL36
 
 ; RUN: llc --mtriple=loongarch64 -mattr=+d,+relax --stop-after loongarch-pre-ra-expand-pseudo \
 ; RUN:     --relocation-model=pic --enable-tlsdesc --code-model=medium %s -o %t.desc.mir

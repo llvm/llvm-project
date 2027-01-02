@@ -35,6 +35,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
@@ -777,6 +778,7 @@ bool LoongArchAvoidSFBLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses LoongArchAvoidStoreForwardingBlocksPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   AliasAnalysis *AA =
       &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
            .getManager()

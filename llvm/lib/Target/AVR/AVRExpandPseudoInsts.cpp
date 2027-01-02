@@ -17,6 +17,7 @@
 #include "AVRMachineFunctionInfo.h"
 #include "AVRTargetMachine.h"
 #include "MCTargetDesc/AVRMCTargetDesc.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -47,6 +48,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -815,16 +820,16 @@ bool AVRExpandPseudoImpl::expand<AVR::LDDRdPtrQ>(Block &MBB, BlockIt MBBI) {
   MachineInstr &MI = *MBBI;
   const AVRSubtarget &STI = MBB.getParent()->getSubtarget<AVRSubtarget>();
 
-  // LDDRdPtrQ is a real instruction on ordinary AVR devices, but we treat it
-  // as a pseudo instruction on AVR tiny devices.
-  if (!STI.hasTinyEncoding())
-    return false;
-
   Register DstReg = MI.getOperand(0).getReg();
   bool DstIsDead = MI.getOperand(0).isDead();
   Register SrcReg = MI.getOperand(1).getReg();
   bool SrcIsKill = MI.getOperand(1).isKill();
   unsigned Imm = MI.getOperand(2).getImm();
+
+  // LDDRdPtrQ is a real instruction on ordinary AVR devices, but we treat it
+  // as a pseudo instruction on AVR tiny devices or the offset exceeds 63.
+  if (!STI.hasTinyEncoding() && Imm <= 63)
+    return false;
 
   assert((Imm == 0 || SrcIsKill || !TRI->regsOverlap(DstReg, SrcReg)) &&
          "Cannot restore a pointer that the load overwrites");
@@ -858,15 +863,13 @@ bool AVRExpandPseudoImpl::expand<AVR::LDDWRdPtrQ>(Block &MBB, BlockIt MBBI) {
   bool SrcIsKill = MI.getOperand(1).isKill();
   const AVRSubtarget &STI = MBB.getParent()->getSubtarget<AVRSubtarget>();
 
-  // Since we add 1 to the Imm value for the high byte below, and 63 is the
-  // highest Imm value allowed for the instruction, 62 is the limit here.
-  assert(Imm <= 62 && "Offset is out of range");
-
   // DstReg has an earlyclobber so the register allocator will allocate them in
   // separate registers.
   assert(DstReg != SrcReg && "Dst and Src registers are the same!");
 
-  if (STI.hasTinyEncoding()) {
+  // For `Imm >= 63`, it would be better to use the tiny cores expansion way,
+  // rather than use two pseudo `LDDRdPtrQ`.
+  if (STI.hasTinyEncoding() || Imm >= 63) {
     // Reduced tiny cores don't support load/store with displacement. However,
     // they do support postincrement. So we'll simply adjust the pointer before
     // and after and use postincrement to load multiple registers.
@@ -2875,6 +2878,8 @@ bool AVRExpandPseudoLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 AVRExpandPseudoPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   AVRExpandPseudoImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

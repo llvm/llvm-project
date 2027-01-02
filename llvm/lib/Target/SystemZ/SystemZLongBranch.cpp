@@ -58,6 +58,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -517,6 +518,7 @@ bool SystemZLongBranchLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 SystemZLongBranchPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   SystemZLongBranchImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

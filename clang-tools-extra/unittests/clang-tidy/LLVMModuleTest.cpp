@@ -299,6 +299,31 @@ TEST(LLVMHeaderGuardCheckTest, FixHeaderGuards) {
 #endif
 }
 
+TEST(LLVMHeaderGuardCheckTest, PrecompiledHeaders) {
+  EXPECT_EQ(
+      "", runHeaderGuardCheck("", "include/llvm/Support/pch.h", std::nullopt));
+  EXPECT_EQ("", runHeaderGuardCheck("", "tools/clang/lib/CodeGen/pch.h",
+                                    std::nullopt));
+
+  EXPECT_EQ("#ifndef LLVM_ADT_MYPCH_H\n"
+            "#define LLVM_ADT_MYPCH_H\n"
+            "\n"
+            "\n"
+            "#endif\n",
+            runHeaderGuardCheck("", "include/llvm/ADT/mypch.h",
+                                StringRef("header is missing header guard")));
+
+  EXPECT_EQ("#ifndef LLVM_SUPPORT_PCH_H\n"
+            "#define LLVM_SUPPORT_PCH_H\n"
+            "#endif\n",
+            runHeaderGuardCheck(
+                "#ifndef FOO\n"
+                "#define FOO\n"
+                "#endif\n",
+                "include/llvm/Support/pch.h",
+                StringRef("header guard does not follow preferred style")));
+}
+
 TEST(IncludeOrderCheck, GTestHeaders) {
   EXPECT_EQ(
       R"cpp(

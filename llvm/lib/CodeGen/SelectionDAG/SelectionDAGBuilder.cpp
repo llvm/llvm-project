@@ -4034,7 +4034,6 @@ void SelectionDAGBuilder::visitSelect(const User &I) {
         break;
       case SPNB_RETURNS_OTHER:
         Opc = ISD::FMINIMUMNUM;
-        Flags.setNoSignedZeros(true);
         break;
       }
       break;
@@ -4049,7 +4048,6 @@ void SelectionDAGBuilder::visitSelect(const User &I) {
         break;
       case SPNB_RETURNS_OTHER:
         Opc = ISD::FMAXIMUMNUM;
-        Flags.setNoSignedZeros(true);
         break;
       }
       break;
@@ -4075,6 +4073,12 @@ void SelectionDAGBuilder::visitSelect(const User &I) {
       LHSVal = getValue(LHS);
       RHSVal = getValue(RHS);
       BaseOps.clear();
+
+      // This only matches if the order of -0.0 and 0.0 doesn't matter, so a
+      // min/max can have nsz. A select that is kept can't: there nsz also
+      // allows flipping the sign of a zero operand.
+      if (Opc == ISD::FMINIMUMNUM || Opc == ISD::FMAXIMUMNUM)
+        Flags.setNoSignedZeros(true);
     }
 
     if (IsUnaryAbs) {
@@ -10786,10 +10790,19 @@ static bool prepareDAGLevelOperands(ConstraintDecisionInfo &Info,
         break;
       }
 
-      // Treat indirect 'X' constraint as memory.
+      // Treat indirect 'X' constraint as memory. Only a constraint the target
+      // has a memory constraint ID for can be one. '<' and '>' (memory with
+      // autodecrement or autoincrement), for example, have none on X86.
       if (OpInfo.ConstraintType == TargetLowering::C_Other &&
-          OpInfo.isIndirect)
+          OpInfo.isIndirect) {
+        if (TLI.getInlineAsmMemConstraint(OpInfo.ConstraintCode) ==
+            InlineAsm::ConstraintCode::Unknown) {
+          Info.ErrorMsg << "invalid operand for inline asm constraint '"
+                        << OpInfo.ConstraintCode << "'";
+          return true;
+        }
         OpInfo.ConstraintType = TargetLowering::C_Memory;
+      }
 
       if (OpInfo.ConstraintType == TargetLowering::C_Immediate ||
           OpInfo.ConstraintType == TargetLowering::C_Other) {

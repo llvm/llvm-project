@@ -1,9 +1,8 @@
 #include "ClangTidyTest.h"
-#include "google/GlobalNamesInHeadersCheck.h"
 #include "misc/ExplicitConstructorCheck.h"
+#include "misc/GlobalUsingInHeaderCheck.h"
 #include "gtest/gtest.h"
 
-using namespace clang::tidy::google;
 using namespace clang::tidy::misc;
 // TODO: Deprecate this test file in favor of typical lit-tests to avoid
 // cross-module dependencies.
@@ -58,7 +57,7 @@ TEST(ExplicitConstructorCheckTest, RemoveExplicitWithMacros) {
           "A(Foo);"));
 }
 
-class GlobalNamesInHeadersCheckTest : public ::testing::Test {
+class GlobalUsingInHeaderCheckTest : public ::testing::Test {
 protected:
   bool runCheckOnCode(const std::string &Code, const std::string &Filename) {
     static const char *const Header = "namespace std {\n"
@@ -71,8 +70,8 @@ protected:
     if (!StringRef(Filename).ends_with(".cpp")) {
       Args.emplace_back("-xc++-header");
     }
-    test::runCheckOnCode<readability::GlobalNamesInHeadersCheck>(
-        Header + Code, &Errors, Filename, Args);
+    test::runCheckOnCode<GlobalUsingInHeaderCheck>(Header + Code, &Errors,
+                                                   Filename, Args);
     if (Errors.empty())
       return false;
     assert(Errors.size() == 1);
@@ -83,7 +82,7 @@ protected:
   }
 };
 
-TEST_F(GlobalNamesInHeadersCheckTest, UsingDeclarations) {
+TEST_F(GlobalUsingInHeaderCheckTest, UsingDeclarations) {
   EXPECT_TRUE(runCheckOnCode("using std::string;", "foo.h"));
   EXPECT_FALSE(runCheckOnCode("using std::string;", "foo.cpp"));
   EXPECT_FALSE(runCheckOnCode("namespace my_namespace {\n"
@@ -93,7 +92,7 @@ TEST_F(GlobalNamesInHeadersCheckTest, UsingDeclarations) {
   EXPECT_FALSE(runCheckOnCode("SOME_MACRO(std::string);", "foo.h"));
 }
 
-TEST_F(GlobalNamesInHeadersCheckTest, UsingDirectives) {
+TEST_F(GlobalUsingInHeaderCheckTest, UsingDirectives) {
   EXPECT_TRUE(runCheckOnCode("using namespace std;", "foo.h"));
   EXPECT_FALSE(runCheckOnCode("using namespace std;", "foo.cpp"));
   EXPECT_FALSE(runCheckOnCode("namespace my_namespace {\n"
@@ -103,7 +102,7 @@ TEST_F(GlobalNamesInHeadersCheckTest, UsingDirectives) {
   EXPECT_FALSE(runCheckOnCode("SOME_MACRO(namespace std);", "foo.h"));
 }
 
-TEST_F(GlobalNamesInHeadersCheckTest, RegressionAnonymousNamespace) {
+TEST_F(GlobalUsingInHeaderCheckTest, RegressionAnonymousNamespace) {
   EXPECT_FALSE(runCheckOnCode("namespace {}", "foo.h"));
 }
 

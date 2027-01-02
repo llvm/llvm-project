@@ -28,6 +28,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -546,6 +547,7 @@ bool RISCVPreAllocZilsdOptLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVPreAllocZilsdOptPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   RISCVPreAllocZilsdOptImpl Impl;
   bool Changed = Impl.runOnMachineFunction(MF, [&]() {
     return &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)

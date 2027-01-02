@@ -1,4 +1,4 @@
-# RUN: llc -enable-global-sched=true -mtriple=hexagon -mattr=+hvx-length128b,+hvxv79,+v79 \
+# RUN: llc -hexagon-enable-global-sched=true -mtriple=hexagon -mattr=+hvx-length128b,+hvxv79,+v79 \
 # RUN:   -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
 #
 # The branch packet defines $p2 and reads $w0 ($v1:$v0); the fall-through

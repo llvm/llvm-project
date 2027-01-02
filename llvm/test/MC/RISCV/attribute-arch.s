@@ -579,11 +579,11 @@
 .attribute arch, "rv32i_sdtrig1p0"
 # CHECK: attribute      5, "rv32i2p1_sdtrig1p0"
 
-.attribute arch, "rv32i_p0p21"
-# CHECK: attribute      5, "rv32i2p1_p0p21_zicsr2p0_zmmul1p0_zba1p0_zbb1p0"
+.attribute arch, "rv32i_p0p61"
+# CHECK: attribute      5, "rv32i2p1_p0p61_zicsr2p0_zmmul1p0_zba1p0_zbb1p0"
 
-.attribute arch, "rv64i_p0p21"
-# CHECK: attribute      5, "rv64i2p1_p0p21_zicsr2p0_zmmul1p0_zba1p0_zbb1p0"
+.attribute arch, "rv64i_p0p61"
+# CHECK: attribute      5, "rv64i2p1_p0p61_zicsr2p0_zmmul1p0_zba1p0_zbb1p0"
 
 .attribute arch, "rv32i_zvabd0p9"
 # CHECK: attribute      5, "rv32i2p1_zicsr2p0_zvabd0p9_zve32x1p0_zvl32b1p0"

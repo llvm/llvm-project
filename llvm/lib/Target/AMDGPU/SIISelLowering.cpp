@@ -343,7 +343,7 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
   setOperationAction({ISD::SHL_PARTS, ISD::SRA_PARTS, ISD::SRL_PARTS}, MVT::i64,
                      Expand);
 
-  setOperationAction(ISD::INLINEASM, MVT::Other, Custom);
+  setOperationAction({ISD::INLINEASM, ISD::INLINEASM_BR}, MVT::Other, Custom);
 
   // We only support LOAD/STORE and vector manipulation ops for vectors
   // with > 4 elements.
@@ -2582,9 +2582,9 @@ bool SITargetLowering::isUniformLoad(const LoadSDNode *Load) const {
     return false;
 
   return MMO->getSize().hasValue() &&
-         Load->getAlign() >=
-             Align(std::min(MMO->getSize().getValue().getKnownMinValue(),
-                            uint64_t(4))) &&
+         Load->getAlign().value() >=
+             std::min(MMO->getSize().getValue().getKnownMinValue(),
+                      uint64_t(4)) &&
          (MMO->isInvariant() ||
           (Load->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS ||
            Load->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS_32BIT) ||
@@ -4782,6 +4782,11 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
   if (InGlue)
     Ops.push_back(InGlue);
 
+  // Keep the callees of an indirect call in its call site info.
+  MachineFunction::CallSiteInfo CSInfo;
+  if (CLI.CB)
+    CLI.CB->getCalleesMetadata(CSInfo.Callees);
+
   // If we're doing a tall call, use a TC_RETURN here rather than an
   // actual call instruction.
   if (IsTailCall) {
@@ -4805,12 +4810,14 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
 
     SDValue Ret = DAG.getNode(OPC, DL, MVT::Other, Ops);
     DAG.addNoMergeSiteInfo(Ret.getNode(), CLI.NoMerge);
+    DAG.addCallSiteInfo(Ret.getNode(), std::move(CSInfo));
     return Ret;
   }
 
   // Returns a chain and a flag for retval copy to use.
   SDValue Call = DAG.getNode(AMDGPUISD::CALL, DL, {MVT::Other, MVT::Glue}, Ops);
   DAG.addNoMergeSiteInfo(Call.getNode(), CLI.NoMerge);
+  DAG.addCallSiteInfo(Call.getNode(), std::move(CSInfo));
   Chain = Call.getValue(0);
   InGlue = Call.getValue(1);
 
@@ -7375,6 +7382,7 @@ SITargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
 
     MIB.cloneMemRefs(MI);
     MIB.setMIFlags(MI.getFlags());
+    MF->moveAdditionalCallInfo(&MI, MIB);
     MI.eraseFromParent();
     return BB;
   }
@@ -7970,6 +7978,7 @@ SDValue SITargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::ROTR:
     return lowerROTR(Op, DAG);
   case ISD::INLINEASM:
+  case ISD::INLINEASM_BR:
     return LowerINLINEASM(Op, DAG);
   }
   return SDValue();
@@ -8717,13 +8726,6 @@ unsigned SITargetLowering::isCFIntrinsic(const SDNode *Intr) const {
   return 0;
 }
 
-bool SITargetLowering::shouldEmitFixup(const GlobalValue *GV) const {
-  const Triple &TT = GV->getParent()->getTargetTriple();
-  return (GV->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS ||
-          GV->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS_32BIT) &&
-         AMDGPU::shouldEmitConstantsToTextSection(TT);
-}
-
 bool SITargetLowering::shouldEmitGOTReloc(const GlobalValue *GV) const {
   if (Subtarget->isAmdPalOS() || Subtarget->isMesa3DOS())
     return false;
@@ -8732,11 +8734,11 @@ bool SITargetLowering::shouldEmitGOTReloc(const GlobalValue *GV) const {
   // address space for functions to avoid the explicit check.
   return (GV->getValueType()->isFunctionTy() ||
           !isNonGlobalAddrSpace(GV->getAddressSpace())) &&
-         !shouldEmitFixup(GV) && !getTargetMachine().shouldAssumeDSOLocal(GV);
+         !getTargetMachine().shouldAssumeDSOLocal(GV);
 }
 
 bool SITargetLowering::shouldEmitPCReloc(const GlobalValue *GV) const {
-  return !shouldEmitFixup(GV) && !shouldEmitGOTReloc(GV);
+  return !shouldEmitGOTReloc(GV);
 }
 
 bool SITargetLowering::shouldUseLDSConstAddress(const GlobalValue *GV) const {
@@ -9410,7 +9412,7 @@ SDValue SITargetLowering::lowerDEBUGTRAP(SDValue Op, SelectionDAG &DAG) const {
 /// uniform value may be selected into a VGPR. Speculatively insert
 /// v_readfirstlane for every such input; it can be folded away later when the
 /// source is already scalar. This is done by modifying the CopyToReg nodes in
-/// the glue chain that feed into the INLINEASM node.
+/// the glue chain that feed into the INLINEASM or INLINEASM_BR node.
 SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
   unsigned NumOps = Op.getNumOperands();
 
@@ -10342,9 +10344,6 @@ SDValue SITargetLowering::LowerGlobalAddress(AMDGPUMachineFunctionInfo *MFI,
 
     return DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i64, AddrLo, AddrHi);
   }
-
-  if (shouldEmitFixup(GV))
-    return buildPCRelGlobalAddress(DAG, GV, DL, GSD->getOffset(), PtrVT);
 
   if (shouldEmitPCReloc(GV))
     return buildPCRelGlobalAddress(DAG, GV, DL, GSD->getOffset(), PtrVT,
@@ -14018,11 +14017,33 @@ SDValue SITargetLowering::LowerFDIV16(SDValue Op, SelectionDAG &DAG) const {
   TmpCast = DAG.getNode(ISD::AND, SL, MVT::i32, TmpCast,
                         DAG.getConstant(0xff800000, SL, MVT::i32));
   Tmp = DAG.getNode(ISD::BITCAST, SL, MVT::f32, TmpCast);
-  Quot = DAG.getNode(ISD::FADD, SL, MVT::f32, Tmp, Quot, Op->getFlags());
-  SDValue RDst = DAG.getNode(ISD::FP_ROUND, SL, MVT::f16, Quot,
-                             DAG.getTargetConstant(0, SL, MVT::i32));
+  // The final result is correctly rounded whether or not the addition is
+  // rounded to f32 before rounding to f16, so use a single rounding if that is
+  // cheaper.
+  SDValue RDst;
+  if (hasFAddMixF16(DAG.getMachineFunction())) {
+    RDst = DAG.getNode(AMDGPUISD::FADD_MIX_F16, SL, MVT::f16, Tmp, Quot,
+                       Op->getFlags());
+  } else {
+    Quot = DAG.getNode(ISD::FADD, SL, MVT::f32, Tmp, Quot, Op->getFlags());
+    RDst = DAG.getNode(ISD::FP_ROUND, SL, MVT::f16, Quot,
+                       DAG.getTargetConstant(0, SL, MVT::i32));
+  }
   return DAG.getNode(AMDGPUISD::DIV_FIXUP, SL, MVT::f16, RDst, RHS, LHS,
                      Op->getFlags());
+}
+
+bool SITargetLowering::hasFAddMixF16(const MachineFunction &MF) const {
+  if (Subtarget->hasFmaMixInsts())
+    return true;
+
+  // v_mad_mix{lo,hi}_f16 round the product to f32 before adding, but that is
+  // exact when one multiplicand is 1.0. They do not support denormals.
+  if (!Subtarget->hasMadMixInsts())
+    return false;
+  SIModeRegisterDefaults Mode = MF.getInfo<SIMachineFunctionInfo>()->getMode();
+  return Mode.FP32Denormals == DenormalMode::getPreserveSign() &&
+         Mode.FP64FP16Denormals == DenormalMode::getPreserveSign();
 }
 
 // Faster 2.5 ULP division that does not support denormals.
@@ -14892,6 +14913,11 @@ static unsigned getBasePtrIndex(const MemSDNode *N) {
 SDValue SITargetLowering::performMemSDNodeCombine(MemSDNode *N,
                                                   DAGCombinerInfo &DCI) const {
   SelectionDAG &DAG = DCI.DAG;
+
+  // The combine below needs a single address space, which nodes such as
+  // LDS DMA transfers don't have.
+  if (!N->hasUniqueMemOperand())
+    return SDValue();
 
   unsigned PtrIdx = getBasePtrIndex(N);
   SDValue Ptr = N->getOperand(PtrIdx);
@@ -16447,6 +16473,8 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
   case ISD::FLDEXP:
   case AMDGPUISD::FMUL_LEGACY:
   case AMDGPUISD::FMAD_FTZ:
+  case AMDGPUISD::FMUL_MIX_F16:
+  case AMDGPUISD::FADD_MIX_F16:
   case AMDGPUISD::RCP:
   case AMDGPUISD::RSQ:
   case AMDGPUISD::RSQ_CLAMP:
@@ -16701,6 +16729,8 @@ bool SITargetLowering::isCanonicalized(Register Reg, const MachineFunction &MF,
   case AMDGPU::G_FLOG10:
   case AMDGPU::G_FPTRUNC:
   case AMDGPU::G_AMDGPU_RCP_IFLAG:
+  case AMDGPU::G_AMDGPU_FMUL_MIX_F16:
+  case AMDGPU::G_AMDGPU_FADD_MIX_F16:
   case AMDGPU::G_AMDGPU_CVT_F32_UBYTE0:
   case AMDGPU::G_AMDGPU_CVT_F32_UBYTE1:
   case AMDGPU::G_AMDGPU_CVT_F32_UBYTE2:
@@ -21211,28 +21241,46 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
     // producing exactly 0 or 1.
     Known.Zero.setHighBits(Known.getBitWidth() - 1);
     break;
+  case AMDGPU::G_AMDGPU_SMIN3:
+  case AMDGPU::G_AMDGPU_SMAX3:
   case AMDGPU::G_AMDGPU_SMED3:
+  case AMDGPU::G_AMDGPU_UMIN3:
+  case AMDGPU::G_AMDGPU_UMAX3:
   case AMDGPU::G_AMDGPU_UMED3: {
     auto [Dst, Src0, Src1, Src2] = MI->getFirst4Regs();
 
-    KnownBits Known2;
-    VT.computeKnownBitsImpl(Src2, Known2, DemandedElts, Depth + 1);
-    if (Known2.isUnknown())
-      break;
-
-    KnownBits Known1;
-    VT.computeKnownBitsImpl(Src1, Known1, DemandedElts, Depth + 1);
-    if (Known1.isUnknown())
-      break;
-
-    KnownBits Known0;
+    KnownBits Known0, Known1, Known2;
     VT.computeKnownBitsImpl(Src0, Known0, DemandedElts, Depth + 1);
-    if (Known0.isUnknown())
-      break;
+    VT.computeKnownBitsImpl(Src1, Known1, DemandedElts, Depth + 1);
+    VT.computeKnownBitsImpl(Src2, Known2, DemandedElts, Depth + 1);
 
-    // TODO: Handle LeadZero/LeadOne from UMIN/UMAX handling.
-    Known.Zero = Known0.Zero & Known1.Zero & Known2.Zero;
-    Known.One = Known0.One & Known1.One & Known2.One;
+    switch (MI->getOpcode()) {
+    case AMDGPU::G_AMDGPU_SMIN3:
+      Known = KnownBits::smin(KnownBits::smin(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_SMAX3:
+      Known = KnownBits::smax(KnownBits::smax(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_UMIN3:
+      Known = KnownBits::umin(KnownBits::umin(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_UMAX3:
+      Known = KnownBits::umax(KnownBits::umax(Known0, Known1), Known2);
+      break;
+    // med3(a, b, c) = max(min(a, b), min(max(a, b), c))
+    case AMDGPU::G_AMDGPU_SMED3:
+      Known = KnownBits::smax(
+          KnownBits::smin(Known0, Known1),
+          KnownBits::smin(KnownBits::smax(Known0, Known1), Known2));
+      break;
+    case AMDGPU::G_AMDGPU_UMED3:
+      Known = KnownBits::umax(
+          KnownBits::umin(Known0, Known1),
+          KnownBits::umin(KnownBits::umax(Known0, Known1), Known2));
+      break;
+    default:
+      llvm_unreachable("unexpected opcode");
+    }
     break;
   }
   }
@@ -21386,6 +21434,15 @@ static bool isCopyFromRegOfInlineAsm(const SDNode *N) {
   return false;
 }
 
+/// Return true if \p Reg is a callbr output that the INLINEASM_BR in the
+/// callbr's block defines. The callbr's indirect destinations read the output
+/// from it at their tops, where the read isn't glued to the asm.
+[[maybe_unused]]
+static bool isCallBrOutputRead(Register Reg, const MachineRegisterInfo &MRI) {
+  const MachineInstr *Def = MRI.getVRegDef(Reg);
+  return Def && Def->getOpcode() == TargetOpcode::INLINEASM_BR;
+}
+
 bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
                                                   FunctionLoweringInfo *FLI,
                                                   UniformityInfo *UA) const {
@@ -21403,7 +21460,8 @@ bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
     if (const Value *V = FLI->getValueFromVirtualReg(R->getReg()))
       return UA->isDivergentAtDef(V);
 
-    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N));
+    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N) ||
+           isCallBrOutputRead(Reg, MRI));
     return !TRI->isSGPRReg(MRI, Reg);
   }
   case ISD::LOAD: {

@@ -11434,11 +11434,15 @@ cc_library(
     hdrs = glob(["include/mlir/Dialect/OpenACC/Analysis/*.h"]),
     includes = ["include"],
     deps = [
+        ":Analysis",
+        ":CallOpInterfaces",
         ":GPUDialect",
         ":IR",
+        ":MemRefDialect",
         ":OpenACCDialect",
         ":OpenACCUtils",
         ":Pass",
+        ":SideEffectInterfaces",
         "//llvm:Support",
     ],
 )
@@ -11450,6 +11454,7 @@ cc_library(
     features = ["-header_modules"],
     includes = ["include"],
     deps = [
+        ":Analysis",
         ":GPUDialect",
         ":IR",
         ":OpenACCDialect",
@@ -11497,9 +11502,10 @@ cc_library(
 
 cc_library(
     name = "OpenACCTransforms",
-    srcs = glob(
-        ["lib/Dialect/OpenACC/Transforms/*.cpp"],
-    ),
+    srcs = glob([
+        "lib/Dialect/OpenACC/Transforms/*.cpp",
+        "lib/Dialect/OpenACC/Transforms/*.h",
+    ]),
     hdrs = glob(["include/mlir/Dialect/OpenACC/Transforms/*.h"]),
     includes = ["include"],
     deps = [

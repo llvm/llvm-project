@@ -3,7 +3,8 @@
 // A parallel construct with a copy clause and a scalar that has no clause. The
 // data region of the construct is its implicit data region, so its entry and
 // exit calls carry that region flag. The entry call returns the device address,
-// which the kernel receives as a device pointer. The scalar is passed by value.
+// which the kernel receives as a device pointer, and no value, so the array of
+// value buffers that it takes last is null. The scalar is passed by value.
 // A kernel that the module does not define is declared, and the runtime
 // identifies it by the address of that declaration.
 // copy = to|from|return_param = 0x43 = 67.
@@ -15,7 +16,9 @@
 // CHECK: llvm.mlir.addressof @acc.ident
 // CHECK: %[[IMPLICIT:.*]] = llvm.mlir.constant(1 : i64) : i64
 // CHECK: llvm.mlir.constant(67 : i64) : i64
-// CHECK: llvm.call @__tgt_acc_data_begin(%{{[^,]+}}, %[[IMPLICIT]],
+// CHECK: llvm.alloca
+// CHECK: %[[NO_VALUES:.*]] = llvm.mlir.zero : !llvm.ptr
+// CHECK-NEXT: llvm.call @__tgt_acc_data_begin(%{{[^,]+}}, %[[IMPLICIT]], {{.*}}, %[[NO_VALUES]])
 // CHECK: %[[A_SLOT:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i32) -> !llvm.ptr, !llvm.ptr
 // CHECK: %[[A_DEVICE:.*]] = llvm.load %[[A_SLOT]] : !llvm.ptr -> !llvm.ptr
 // CHECK: %[[KERNEL:.*]] = llvm.mlir.addressof @loop_0 : !llvm.ptr
@@ -430,6 +433,215 @@ module attributes {gpu.container_module} {
         varType(f32) dataClause(acc_copy) name("a")
     acc.copyout accPtr(%copy_b : !llvm.ptr) to varPtr(%b : !llvm.ptr)
         varType(f32) dataClause(acc_copy) implicit(true) name("b")
+    return
+  }
+}
+
+// -----
+
+// A kernel receives the base address and the extent of an array through a
+// descriptor that a present clause maps. acc.mapped_value reads the value of
+// the descriptor that the runtime writes into a host buffer sized for one
+// descriptor, 48 bytes aligned to 8, which here is read twice. The last argument
+// of the entry call is then an array that holds the buffer in the slot of the
+// descriptor and null in the slot of the array b, whose value is not read. The
+// exit call is unchanged.
+
+// CHECK-LABEL: llvm.func @parallel_mapped_value
+// CHECK: %[[ONE:.*]] = llvm.mlir.constant(1 : i32) : i32
+// CHECK-NEXT: %[[BUFFER:.*]] = llvm.alloca %[[ONE]] x !llvm.array<48 x i8> {alignment = 8 : i64} : (i32) -> !llvm.ptr
+// CHECK-NOT: !llvm.array<48 x i8>
+// CHECK: llvm.store %[[BUFFER]], %{{.*}} : !llvm.ptr, !llvm.ptr
+// CHECK-NEXT: %{{.*}} = llvm.mlir.constant(1 : i32) : i32
+// CHECK-NEXT: %{{.*}} = llvm.getelementptr %[[VALUES:.*]][%{{.*}}] : (!llvm.ptr, i32) -> !llvm.ptr, !llvm.ptr
+// CHECK-NEXT: llvm.store %{{.*}}, %{{.*}} : !llvm.ptr, !llvm.ptr
+// CHECK-NEXT: llvm.call @__tgt_acc_data_begin({{.*}}, %[[VALUES]]) : (!llvm.ptr, i64, i64, i32, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, i64, !llvm.ptr) -> ()
+// CHECK: %[[VALUE:.*]] = llvm.load %[[BUFFER]] : !llvm.ptr -> !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+// CHECK-NEXT: %[[BASE:.*]] = llvm.extractvalue %[[VALUE]][0]
+// CHECK-NEXT: %[[EXTENT_ADDR:.*]] = llvm.getelementptr %[[BUFFER]][0, 7, 0, 1]
+// CHECK-NEXT: %[[EXTENT:.*]] = llvm.load %[[EXTENT_ADDR]] : !llvm.ptr -> i64
+// CHECK: llvm.store %[[EXTENT]], %{{.*}} : i64, !llvm.ptr
+// CHECK: llvm.store %[[BASE]], %{{.*}} : !llvm.ptr, !llvm.ptr
+// CHECK: llvm.call @__tgt_acc_kernel
+// CHECK: llvm.call @__tgt_acc_data_end(%{{.*}}) : (!llvm.ptr, i64, i64, i32, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, i64) -> ()
+
+
+module attributes {gpu.container_module} {
+  gpu.module @device_module {
+    gpu.func @region_0(%base: !llvm.ptr, %extent: i64, %b: !llvm.ptr) kernel {
+      gpu.return
+    }
+  }
+
+  func.func @parallel_mapped_value(%d: !llvm.ptr, %b: !llvm.ptr) {
+    %c1 = arith.constant 1 : index
+    %desc = acc.present varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                              array<1 x array<3 x i64>>)>)
+        name("d") -> !llvm.ptr
+    %present = acc.present varPtr(%b : !llvm.ptr) varType(f32) name("b")
+        -> !llvm.ptr
+    acc.kernel_environment dataOperands(%desc, %present
+        : !llvm.ptr, !llvm.ptr) {
+      %buffer = acc.mapped_value %desc : !llvm.ptr
+      %value = llvm.load %buffer : !llvm.ptr
+          -> !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                           array<1 x array<3 x i64>>)>
+      %base = llvm.extractvalue %value[0]
+          : !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                          array<1 x array<3 x i64>>)>
+      %again = acc.mapped_value %desc : !llvm.ptr
+      %extent_addr = llvm.getelementptr %again[0, 7, 0, 1]
+          : (!llvm.ptr) -> !llvm.ptr,
+            !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                          array<1 x array<3 x i64>>)>
+      %extent = llvm.load %extent_addr : !llvm.ptr -> i64
+      gpu.launch_func @device_module::@region_0
+          blocks in (%c1, %c1, %c1) threads in (%c1, %c1, %c1)
+          args(%base : !llvm.ptr, %extent : i64, %present : !llvm.ptr)
+    }
+    return
+  }
+}
+
+// -----
+
+// The same kernel arguments, but only an enclosing data construct maps the
+// descriptor, and the kernel takes the descriptor too. acc.mapped_value names
+// the data construct's clause, so the environment's calls map the descriptor as
+// well, with the map type of a kernel argument, 67 at the entry, which returns
+// the value. The kernel argument for the descriptor then passes the device
+// address that the entry returns, as for a clause of the environment. The data
+// construct's entry returns no value, so its last argument is null.
+
+// CHECK-LABEL: llvm.func @data_mapped_value
+// CHECK: %[[DATA_FLAGS:.*]] = llvm.mlir.constant(0 : i64) : i64
+// CHECK: llvm.mlir.constant(48 : i64) : i64
+// CHECK-NEXT: llvm.mlir.constant(3 : i64) : i64
+// CHECK: llvm.alloca
+// CHECK: %[[NO_VALUES:.*]] = llvm.mlir.zero : !llvm.ptr
+// CHECK-NEXT: llvm.call @__tgt_acc_data_begin(%{{[^,]+}}, %[[DATA_FLAGS]], {{.*}}, %[[NO_VALUES]])
+// CHECK: %[[BUFFER:.*]] = llvm.alloca %{{.*}} x !llvm.array<48 x i8> {alignment = 8 : i64} : (i32) -> !llvm.ptr
+// CHECK: %[[ENV_FLAGS:.*]] = llvm.mlir.constant(1 : i64) : i64
+// CHECK: llvm.mlir.constant(48 : i64) : i64
+// CHECK-NEXT: llvm.mlir.constant(67 : i64) : i64
+// CHECK: llvm.store %[[BUFFER]], %{{.*}} : !llvm.ptr, !llvm.ptr
+// CHECK-NEXT: llvm.call @__tgt_acc_data_begin(%{{[^,]+}}, %[[ENV_FLAGS]], %{{[^,]+}}, %{{[^,]+}}, %[[ARGS:[^,]+]],
+// CHECK-NEXT: %[[IDX:.*]] = llvm.mlir.constant(0 : i32) : i32
+// CHECK-NEXT: %[[SLOT:.*]] = llvm.getelementptr %[[ARGS]][%[[IDX]]] : (!llvm.ptr, i32) -> !llvm.ptr, !llvm.ptr
+// CHECK-NEXT: %[[DEVICE:.*]] = llvm.load %[[SLOT]] : !llvm.ptr -> !llvm.ptr
+// CHECK: llvm.load %[[BUFFER]] : !llvm.ptr -> !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+// CHECK: llvm.store %[[DEVICE]], %{{.*}} : !llvm.ptr, !llvm.ptr
+// CHECK-NEXT: llvm.mlir.constant(8 : i64) : i64
+// CHECK-NEXT: llvm.mlir.constant(1280 : i64) : i64
+// CHECK: llvm.call @__tgt_acc_kernel
+// CHECK: %[[ENV_END_FLAGS:.*]] = llvm.mlir.constant(1 : i64) : i64
+// CHECK: llvm.mlir.constant(48 : i64) : i64
+// CHECK-NEXT: llvm.mlir.constant(3 : i64) : i64
+// CHECK: llvm.call @__tgt_acc_data_end(%{{[^,]+}}, %[[ENV_END_FLAGS]],
+// CHECK: %[[DATA_END_FLAGS:.*]] = llvm.mlir.constant(0 : i64) : i64
+// CHECK: llvm.mlir.constant(48 : i64) : i64
+// CHECK-NEXT: llvm.mlir.constant(3 : i64) : i64
+// CHECK: llvm.call @__tgt_acc_data_end(%{{[^,]+}}, %[[DATA_END_FLAGS]],
+
+module attributes {gpu.container_module} {
+  gpu.module @device_module {
+    gpu.func @region_0(%base: !llvm.ptr, %extent: i64, %d: !llvm.ptr) kernel {
+      gpu.return
+    }
+  }
+
+  func.func @data_mapped_value(%d: !llvm.ptr) {
+    %c1 = arith.constant 1 : index
+    %copy = acc.copyin varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                              array<1 x array<3 x i64>>)>)
+        dataClause(acc_copy) name("d") -> !llvm.ptr
+    acc.data dataOperands(%copy : !llvm.ptr) {
+      acc.kernel_environment {
+        %buffer = acc.mapped_value %copy : !llvm.ptr
+        %value = llvm.load %buffer : !llvm.ptr
+            -> !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                             array<1 x array<3 x i64>>)>
+        %base = llvm.extractvalue %value[0]
+            : !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                            array<1 x array<3 x i64>>)>
+        %extent_addr = llvm.getelementptr %buffer[0, 7, 0, 1]
+            : (!llvm.ptr) -> !llvm.ptr,
+              !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                            array<1 x array<3 x i64>>)>
+        %extent = llvm.load %extent_addr : !llvm.ptr -> i64
+        gpu.launch_func @device_module::@region_0
+            blocks in (%c1, %c1, %c1) threads in (%c1, %c1, %c1)
+            args(%base : !llvm.ptr, %extent : i64, %copy : !llvm.ptr)
+      }
+      acc.terminator
+    }
+    acc.copyout accPtr(%copy : !llvm.ptr) to varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                              array<1 x array<3 x i64>>)>)
+        dataClause(acc_copy) name("d")
+    return
+  }
+}
+
+// -----
+
+// The descriptor of an enclosing data construct with an if clause, looked up
+// where that construct's clause acted. Both calls of the environment add the
+// lookup_only flag, 0x8000000, to the descriptor's map type when the condition
+// holds, and pass the map type of a kernel argument otherwise.
+
+// CHECK-LABEL: llvm.func @data_mapped_value_lookup_only
+// CHECK-SAME: %{{[^:]*}}: !llvm.ptr, %[[COND:[^:]*]]: i1)
+// CHECK: llvm.call @__tgt_acc_data_begin(
+// CHECK: %[[LOOKUP_ONLY:.*]] = llvm.mlir.constant(134217728 : i64) : i64
+// CHECK-NEXT: %[[NONE:.*]] = llvm.mlir.constant(0 : i64) : i64
+// CHECK-NEXT: %[[BITS:.*]] = llvm.select %[[COND]], %[[LOOKUP_ONLY]], %[[NONE]] : i1, i64
+// CHECK: %[[BEGIN_TYPE:.*]] = llvm.mlir.constant(67 : i64) : i64
+// CHECK-NEXT: %[[BEGIN_OR:.*]] = llvm.or %[[BEGIN_TYPE]], %[[BITS]] : i64
+// CHECK: llvm.store %[[BEGIN_OR]], %{{.*}} : i64, !llvm.ptr
+// CHECK: llvm.call @__tgt_acc_data_begin(
+// CHECK: llvm.call @__tgt_acc_kernel
+// CHECK: %[[END_TYPE:.*]] = llvm.mlir.constant(3 : i64) : i64
+// CHECK-NEXT: %[[END_OR:.*]] = llvm.or %[[END_TYPE]], %[[BITS]] : i64
+// CHECK: llvm.store %[[END_OR]], %{{.*}} : i64, !llvm.ptr
+// CHECK: llvm.call @__tgt_acc_data_end(
+// CHECK-NOT: llvm.or
+// CHECK: llvm.call @__tgt_acc_data_end(
+
+module attributes {gpu.container_module} {
+  gpu.module @device_module {
+    gpu.func @region_0(%base: !llvm.ptr) kernel {
+      gpu.return
+    }
+  }
+
+  func.func @data_mapped_value_lookup_only(%d: !llvm.ptr, %cond: i1) {
+    %c1 = arith.constant 1 : index
+    %copy = acc.copyin varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                              array<1 x array<3 x i64>>)>)
+        dataClause(acc_copy) name("d") -> !llvm.ptr
+    acc.data if(%cond) dataOperands(%copy : !llvm.ptr) {
+      acc.kernel_environment {
+        %buffer = acc.mapped_value %copy lookup_only(%cond) : !llvm.ptr
+        %value = llvm.load %buffer : !llvm.ptr
+            -> !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                             array<1 x array<3 x i64>>)>
+        %base = llvm.extractvalue %value[0]
+            : !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                            array<1 x array<3 x i64>>)>
+        gpu.launch_func @device_module::@region_0
+            blocks in (%c1, %c1, %c1) threads in (%c1, %c1, %c1)
+            args(%base : !llvm.ptr)
+      }
+      acc.terminator
+    }
+    acc.copyout accPtr(%copy : !llvm.ptr) to varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                              array<1 x array<3 x i64>>)>)
+        dataClause(acc_copy) name("d")
     return
   }
 }

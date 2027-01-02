@@ -547,6 +547,16 @@ TEST_F(SortIncludesTest, LeavesMainHeaderFirst) {
                     "a.cc"));
 }
 
+TEST_F(SortIncludesTest, RecognizesMainHeaderInCUDAFiles) {
+  verifyFormat("#include \"util.cuh\"\n"
+               "#include \"aaa.h\"\n"
+               "#include \"zzz.h\"",
+               sort("#include \"zzz.h\"\n"
+                    "#include \"aaa.h\"\n"
+                    "#include \"util.cuh\"",
+                    "util.cu"));
+}
+
 TEST_F(SortIncludesTest, LeavesMainHeaderFirstInAdditionalExtensions) {
   Style.IncludeIsMainRegex = "([-_](test|unittest))?|(Impl)?$";
   verifyFormat("#include \"b.h\"\n"

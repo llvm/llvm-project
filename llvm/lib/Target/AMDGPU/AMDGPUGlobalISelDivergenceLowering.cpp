@@ -20,6 +20,7 @@
 #include "SILowerI1Copies.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -52,6 +53,10 @@ public:
     AU.addRequired<MachinePostDominatorTreeWrapperPass>();
     AU.addRequired<MachineUniformityAnalysisPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -304,6 +309,7 @@ bool AMDGPUGlobalISelDivergenceLoweringLegacy::runOnMachineFunction(
 
 PreservedAnalyses AMDGPUGlobalISelDivergenceLoweringPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MachineDominatorTree &DT = MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   MachinePostDominatorTree &PDT =
       MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF);

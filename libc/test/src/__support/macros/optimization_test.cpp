@@ -11,6 +11,9 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/fenv_macros.h"
+#include "hdr/math_macros.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
@@ -43,10 +46,25 @@ constexpr double constexpr_do_not_optimize_rounding_multi_check(float x,
   LIBC_DO_NOT_OPTIMIZE_ROUNDING(x, y);
   return static_cast<double>(x) + y;
 }
+constexpr float constexpr_force_eval_float_check(float x) {
+  LIBC_FORCE_EVAL(x + 1.0f);
+  return x + 1.0f;
+}
+constexpr double constexpr_force_eval_double_check(double x) {
+  LIBC_FORCE_EVAL(x + 1.0);
+  return x + 1.0;
+}
+constexpr double constexpr_force_eval_multi_check(float x, double y) {
+  LIBC_FORCE_EVAL(x, y);
+  return static_cast<double>(x) + y;
+}
 static_assert(constexpr_do_not_optimize_check(2.5f) == 3.5f);
 static_assert(constexpr_do_not_optimize_rounding_check(2.5) == 3.5);
 static_assert(constexpr_do_not_optimize_multi_check(1.5f, 2.5) == 4.0);
 static_assert(constexpr_do_not_optimize_rounding_multi_check(1.5f, 2.5) == 4.0);
+static_assert(constexpr_force_eval_float_check(2.5f) == 3.5f);
+static_assert(constexpr_force_eval_double_check(2.5) == 3.5);
+static_assert(constexpr_force_eval_multi_check(1.5f, 2.5) == 4.0);
 #endif // LIBC_HAS_CONSTANT_EVALUATION
 
 struct TestConsts {
@@ -114,6 +132,46 @@ TEST_F(LlvmLibcOptimizationTest, DoNotOptimizeFloatAndDouble) {
   EXPECT_FP_EQ(mf2, 8.5f);
   EXPECT_FP_EQ(md2, -8.25);
 }
+
+TEST_F(LlvmLibcOptimizationTest, ForceEvalFloatAndDouble) {
+  // Single float argument:
+  float f1 = 1.5f;
+  LIBC_FORCE_EVAL(f1);
+  LIBC_FORCE_EVAL(f1 + 1.0f);
+
+  // Single double argument:
+  double d1 = 2.25;
+  LIBC_FORCE_EVAL(d1);
+  LIBC_FORCE_EVAL(d1 + 1.0);
+
+  // Two float arguments:
+  LIBC_FORCE_EVAL(f1, -f1);
+
+  // Two double arguments:
+  LIBC_FORCE_EVAL(d1, -d1);
+
+  // Mixed float and double arguments:
+  LIBC_FORCE_EVAL(f1, d1);
+}
+
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+TEST_F(LlvmLibcOptimizationTest, ForceEvalPreservesInexact) {
+  if (!(math_errhandling & MATH_ERREXCEPT))
+    return;
+
+  const volatile float vf_val = 0x1.001p+0f;
+  LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+  float vf = vf_val;
+  LIBC_FORCE_EVAL(vf * vf);
+  EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_INEXACT), FE_INEXACT);
+
+  const volatile double vd_val = 0x1.0000001p+0;
+  LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+  double vd = vd_val;
+  LIBC_FORCE_EVAL(vd * vd);
+  EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_INEXACT), FE_INEXACT);
+}
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
 
 TEST_F(LlvmLibcOptimizationTest, LoadConstantsFrom) {
   const TestConsts *p =

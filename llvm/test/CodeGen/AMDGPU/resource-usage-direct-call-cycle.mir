@@ -1,37 +1,37 @@
 # RUN: split-file %s %t
 # RUN: cat %t/header.mir %t/a.ir %t/b.ir %t/c.ir %t/functions.mir > %t/abc.mir
 # RUN: llc -mtriple=amdgpu9.08-amd-amdhsa \
-# RUN:   -start-before=amdgpu-resource-usage %t/abc.mir -o %t/abc.s
+# RUN:   -start-before=amdgpu-asm-printer %t/abc.mir -o %t/abc.s
 # RUN: cat %t/abc.s %t/check.s | llvm-mc -triple=amdgpu9.08-amd-amdhsa \
 # RUN:   -filetype=obj | llvm-readobj --hex-dump=.resource_check - | \
 # RUN:   FileCheck %s
 # RUN: cat %t/header.mir %t/a.ir %t/c.ir %t/b.ir %t/functions.mir > %t/acb.mir
 # RUN: llc -mtriple=amdgpu9.08-amd-amdhsa \
-# RUN:   -start-before=amdgpu-resource-usage %t/acb.mir -o %t/acb.s
+# RUN:   -start-before=amdgpu-asm-printer %t/acb.mir -o %t/acb.s
 # RUN: cat %t/acb.s %t/check.s | llvm-mc -triple=amdgpu9.08-amd-amdhsa \
 # RUN:   -filetype=obj | llvm-readobj --hex-dump=.resource_check - | \
 # RUN:   FileCheck %s
 # RUN: cat %t/header.mir %t/b.ir %t/a.ir %t/c.ir %t/functions.mir > %t/bac.mir
 # RUN: llc -mtriple=amdgpu9.08-amd-amdhsa \
-# RUN:   -start-before=amdgpu-resource-usage %t/bac.mir -o %t/bac.s
+# RUN:   -start-before=amdgpu-asm-printer %t/bac.mir -o %t/bac.s
 # RUN: cat %t/bac.s %t/check.s | llvm-mc -triple=amdgpu9.08-amd-amdhsa \
 # RUN:   -filetype=obj | llvm-readobj --hex-dump=.resource_check - | \
 # RUN:   FileCheck %s
 # RUN: cat %t/header.mir %t/b.ir %t/c.ir %t/a.ir %t/functions.mir > %t/bca.mir
 # RUN: llc -mtriple=amdgpu9.08-amd-amdhsa \
-# RUN:   -start-before=amdgpu-resource-usage %t/bca.mir -o %t/bca.s
+# RUN:   -start-before=amdgpu-asm-printer %t/bca.mir -o %t/bca.s
 # RUN: cat %t/bca.s %t/check.s | llvm-mc -triple=amdgpu9.08-amd-amdhsa \
 # RUN:   -filetype=obj | llvm-readobj --hex-dump=.resource_check - | \
 # RUN:   FileCheck %s
 # RUN: cat %t/header.mir %t/c.ir %t/a.ir %t/b.ir %t/functions.mir > %t/cab.mir
 # RUN: llc -mtriple=amdgpu9.08-amd-amdhsa \
-# RUN:   -start-before=amdgpu-resource-usage %t/cab.mir -o %t/cab.s
+# RUN:   -start-before=amdgpu-asm-printer %t/cab.mir -o %t/cab.s
 # RUN: cat %t/cab.s %t/check.s | llvm-mc -triple=amdgpu9.08-amd-amdhsa \
 # RUN:   -filetype=obj | llvm-readobj --hex-dump=.resource_check - | \
 # RUN:   FileCheck %s
 # RUN: cat %t/header.mir %t/c.ir %t/b.ir %t/a.ir %t/functions.mir > %t/cba.mir
 # RUN: llc -mtriple=amdgpu9.08-amd-amdhsa \
-# RUN:   -start-before=amdgpu-resource-usage %t/cba.mir -o %t/cba.s
+# RUN:   -start-before=amdgpu-asm-printer %t/cba.mir -o %t/cba.s
 # RUN: cat %t/cba.s %t/check.s | llvm-mc -triple=amdgpu9.08-amd-amdhsa \
 # RUN:   -filetype=obj | llvm-readobj --hex-dump=.resource_check - | \
 # RUN:   FileCheck %s

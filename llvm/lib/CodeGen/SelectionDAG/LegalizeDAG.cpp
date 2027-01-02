@@ -1554,21 +1554,30 @@ SDValue SelectionDAGLegalize::ExpandExtractFromVectorThroughStack(SDValue Op) {
   }
 
   SDValue NewLoad;
-  Align ElementAlignment =
-      std::min(cast<StoreSDNode>(Ch)->getAlign(),
-               DAG.getDataLayout().getPrefTypeAlign(
-                   Op.getValueType().getTypeForEVT(*DAG.getContext())));
+  Align StoreAlign = cast<StoreSDNode>(Ch)->getAlign();
+
+  // The load must use the address space of the store it reads from.
+  MachinePointerInfo PtrInfo(cast<StoreSDNode>(Ch)->getAddressSpace());
 
   if (Op.getValueType().isVector()) {
+    Align SubVecAlign = std::min(
+        StoreAlign, DAG.getDataLayout().getPrefTypeAlign(
+                        Op.getValueType().getTypeForEVT(*DAG.getContext())));
     StackPtr = TLI.getVectorSubVecPointer(DAG, StackPtr, VecVT,
                                           Op.getValueType(), Idx);
-    NewLoad = DAG.getLoad(Op.getValueType(), dl, Ch, StackPtr,
-                          MachinePointerInfo(), ElementAlignment);
+    NewLoad = DAG.getLoad(Op.getValueType(), dl, Ch, StackPtr, PtrInfo,
+                          SubVecAlign);
   } else {
+    // The element is at a multiple of its size from the start of the vector,
+    // so its address is only as aligned as the element is big. The result
+    // type can be wider than the element and says nothing about that.
+    EVT EltVT = VecVT.getVectorElementType();
+    assert((EltVT.getFixedSizeInBits() % 8) == 0 && "illegal element type");
+    Align EltAlign =
+        commonAlignment(StoreAlign, EltVT.getFixedSizeInBits() / 8);
     StackPtr = TLI.getVectorElementPointer(DAG, StackPtr, VecVT, Idx);
     NewLoad = DAG.getExtLoad(ISD::EXTLOAD, dl, Op.getValueType(), Ch, StackPtr,
-                             MachinePointerInfo(), VecVT.getVectorElementType(),
-                             ElementAlignment);
+                             PtrInfo, EltVT, EltAlign);
   }
 
   // Replace the chain going out of the store, by the one out of the load.
@@ -3749,16 +3758,6 @@ bool SelectionDAGLegalize::ExpandNode(SDNode *Node) {
   case ISD::FP_TO_UINT_SAT:
     Results.push_back(TLI.expandFP_TO_INT_SAT(Node, DAG));
     break;
-  case ISD::LROUND:
-  case ISD::LLROUND: {
-    SDValue Arg = Node->getOperand(0);
-    EVT ArgVT = Arg.getValueType();
-    EVT ResVT = Node->getValueType(0);
-    SDLoc dl(Node);
-    SDValue RoundNode = DAG.getNode(ISD::FROUND, dl, ArgVT, Arg);
-    Results.push_back(DAG.getNode(ISD::FP_TO_SINT, dl, ResVT, RoundNode));
-    break;
-  }
   case ISD::VAARG:
     Results.push_back(DAG.expandVAArg(Node));
     Results.push_back(Results[0].getValue(1));
@@ -4707,7 +4706,9 @@ bool SelectionDAGLegalize::ExpandNode(SDNode *Node) {
     break;
   case ISD::LRINT:
   case ISD::LLRINT:
-    Results.push_back(TLI.expandXRINT(Node, DAG));
+  case ISD::LROUND:
+  case ISD::LLROUND:
+    Results.push_back(TLI.expandXRINT_XROUND(Node, DAG));
     break;
   case ISD::ADDRSPACECAST:
     Results.push_back(DAG.UnrollVectorOp(Node));

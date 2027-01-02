@@ -23,6 +23,7 @@
 #include "X86Subtarget.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -120,6 +121,10 @@ public:
   X86LowerTileCopyLegacy() : MachineFunctionPass(ID) {}
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
 
@@ -329,6 +334,8 @@ bool X86LowerTileCopyLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86LowerTileCopyPass::run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   return lowerTileCopy(MF) ? getMachineFunctionPassPreservedAnalyses()
                                  .preserveSet<CFGAnalyses>()
                            : PreservedAnalyses::all();

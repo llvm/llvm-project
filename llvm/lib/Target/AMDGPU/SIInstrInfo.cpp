@@ -113,9 +113,9 @@ static bool canRemat(const MachineInstr &MI) {
     return true;
 
   if (SIInstrInfo::isSMRD(MI)) {
-    return !MI.memoperands_empty() && !MI.hasOrderedMemoryRef() &&
+    return !MI.memoperands_empty() &&
            llvm::all_of(MI.memoperands(), [](const MachineMemOperand *MMO) {
-             return MMO->isLoad() && MMO->isInvariant();
+             return MMO->isLoad() && MMO->isInvariant() && MMO->isUnordered();
            });
   }
 
@@ -2707,8 +2707,9 @@ bool SIInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
     // post-RA scheduler.
     MIBundleBuilder Bundler(MBB, MI);
     Bundler.append(BuildMI(MF, DL, get(AMDGPU::S_GETPC_B64), Reg));
-    if (Op.isGlobal())
-      Op.setOffset(Op.getOffset() + 4);
+    // See SI_PC_ADD_REL_OFFSET above for the 4-byte correction.
+    assert(Op.isGlobal() || Op.isBlockAddress());
+    Op.setOffset(Op.getOffset() + 4);
     Bundler.append(
         BuildMI(MF, DL, get(AMDGPU::S_ADD_U64), Reg).addReg(Reg).add(Op));
 
@@ -8964,6 +8965,24 @@ void SIInstrInfo::moveToVALUImpl(
     splitScalar64BitUnaryOp(Worklist, Inst, AMDGPU::S_NOT_B32);
     Inst.eraseFromParent();
     return;
+
+  case AMDGPU::S_BCNT0_I32_B32:
+  case AMDGPU::S_BCNT0_I32_B64: {
+    // There is no VALU bcnt0, use bitwidth - bcnt1.
+    bool Is64Bit = Opcode == AMDGPU::S_BCNT0_I32_B64;
+    Register Bcnt1 = MRI.createVirtualRegister(&AMDGPU::SReg_32RegClass);
+    Worklist.insert(BuildMI(*MBB, Inst, DL,
+                            get(Is64Bit ? AMDGPU::S_BCNT1_I32_B64
+                                        : AMDGPU::S_BCNT1_I32_B32),
+                            Bcnt1)
+                        .add(Inst.getOperand(1)));
+    Worklist.insert(BuildMI(*MBB, Inst, DL, get(AMDGPU::S_SUB_I32),
+                            Inst.getOperand(0).getReg())
+                        .addImm(Is64Bit ? 64 : 32)
+                        .addReg(Bcnt1));
+    Inst.eraseFromParent();
+    return;
+  }
 
   case AMDGPU::S_BCNT1_I32_B64:
     splitScalar64BitBCNT(Worklist, Inst);

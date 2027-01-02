@@ -353,9 +353,12 @@ def FeatureAVX10_1 : SubtargetFeature<"avx10.1", "HasAVX10_1", "true",
 def FeatureAVX10_1_512 : SubtargetFeature<"avx10.1-512", "HasAVX10_1_512", "true",
                                           "Support AVX10.1 instruction",
                                           [FeatureAVX10_1]>;
+def FeatureAVX10_V1_AUX : SubtargetFeature<"avx10v1aux", "HasAVX10_V1_AUX", "true",
+                                           "Support AVX10 V1 AUX instructions",
+                                           [FeatureAVX10_1]>;
 def FeatureAVX10_2 : SubtargetFeature<"avx10.2", "HasAVX10_2", "true",
                                       "Support AVX10.2 instruction",
-                                      [FeatureAVX10_1]>;
+                                      [FeatureAVX10_V1_AUX]>;
 // Deprecated feature. Keep it here to suppress warnings in old IRs.
 def FeatureAVX10_2_512 : SubtargetFeature<"avx10.2-512", "HasAVX10_2_512", "true",
                                           "Support AVX10.2 instruction",
@@ -375,7 +378,7 @@ def FeatureAVX10VPMLDSABFLYDQ
 // HasAMXTILE_Or_ACEV1. A target with both palettes needs -mamx-tile as well.
 def FeatureACEV1 : SubtargetFeature<"acev1", "HasACEV1", "true",
                                     "Support ACEV1 (AI Compute Extensions v1) instructions",
-                                    [FeatureAVX10_1]>;
+                                    [FeatureAVX10_V1_AUX, FeatureAVX10_V2_AUX]>;
 def FeatureACE_OP_FP16 : SubtargetFeature<"aceopfp16", "HasACE_OP_FP16", "true",
                                           "Support ACE FP16 rank-2 outer product instructions",
                                           [FeatureACEV1]>;
@@ -612,6 +615,10 @@ def TuningLEAUsesAG : SubtargetFeature<"lea-uses-ag", "LeaUsesAG", "true",
 
 def TuningSlowLEA : SubtargetFeature<"slow-lea", "SlowLEA", "true",
                                    "LEA instruction with certain arguments is slow",
+                                   [], InlineIgnore>;
+
+def TuningSlowSSE4A : SubtargetFeature<"slow-sse4a", "SlowSSE4A", "true",
+                                   "SSE EXTRQ/INSERTQ SSE4A instruction are slow on AVX targets",
                                    [], InlineIgnore>;
 
 // True if the LEA instruction has all three source operands: base, index,
@@ -1752,6 +1759,7 @@ def ProcessorFeatures {
                                      TuningSlowPDEP,
                                      TuningSlowPEXT,
                                      TuningSlowSHLD,
+                                     TuningSlowSSE4A,
                                      TuningSBBDepBreaking,
                                      TuningInsertVZEROUPPER,
                                      TuningAllowLight256Bit,
@@ -1781,9 +1789,10 @@ def ProcessorFeatures {
                                                 TuningSlowVecCompressStore,
                                                 TuningCOMPRESSFalseDeps,
                                                 TuningEXPANDFalseDeps];
+  list<SubtargetFeature> ZN4RemoveTuning = [TuningSlowSSE4A,
+                                            TuningSlowVecMaskStore];
   list<SubtargetFeature> ZN4Tuning =
-    !listremove(!listconcat(ZN3Tuning, ZN4AdditionalTuning),
-                [TuningSlowVecMaskStore]);
+    !listremove(!listconcat(ZN3Tuning, ZN4AdditionalTuning), ZN4RemoveTuning);
   list<SubtargetFeature> ZN4AdditionalFeatures = [FeatureAVX512,
                                                   FeatureCDI,
                                                   FeatureDQI,

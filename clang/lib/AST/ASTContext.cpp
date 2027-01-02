@@ -13,6 +13,7 @@
 #include "clang/AST/ASTContext.h"
 #include "ByteCode/Context.h"
 #include "CXXABI.h"
+#include "Linkage.h"
 #include "clang/AST/APValue.h"
 #include "clang/AST/ASTConcept.h"
 #include "clang/AST/ASTLambda.h"
@@ -924,6 +925,14 @@ interp::Context &ASTContext::getInterpContext() const {
   }
   return *InterpContext;
 }
+
+ASTContext::LinkageComputerRAII::LinkageComputerRAII(ASTContext &Ctx)
+    : Ctx(Ctx) {
+  assert(!Ctx.LC && "Nested LinkageComputerRAII");
+  Ctx.LC = std::make_unique<LinkageComputer>();
+}
+
+ASTContext::LinkageComputerRAII::~LinkageComputerRAII() { Ctx.LC.reset(); }
 
 static bool isAddrSpaceMapManglingEnabled(const TargetInfo &TI,
                                           const LangOptions &LangOpts) {

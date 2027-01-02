@@ -4001,11 +4001,15 @@ static void RenderSCPOptions(const ToolChain &TC, const ArgList &Args,
                              ArgStringList &CmdArgs) {
   const llvm::Triple &EffectiveTriple = TC.getEffectiveTriple();
 
-  if (!EffectiveTriple.isOSFreeBSD() && !EffectiveTriple.isOSLinux() &&
-      !EffectiveTriple.isOSFuchsia())
+  // Hexagon stack probes are pure codegen with no OS or runtime dependency, so
+  // allow them on baremetal targets as well.
+  bool IsHexagon = EffectiveTriple.getArch() == llvm::Triple::hexagon;
+
+  if (!IsHexagon && !EffectiveTriple.isOSFreeBSD() &&
+      !EffectiveTriple.isOSLinux() && !EffectiveTriple.isOSFuchsia())
     return;
 
-  if (!EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
+  if (!IsHexagon && !EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
       !EffectiveTriple.isPPC64() && !EffectiveTriple.isAArch64() &&
       !EffectiveTriple.isRISCV() && !EffectiveTriple.isLoongArch())
     return;
@@ -5747,7 +5751,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     } else if (JA.getType() == types::TY_LLVM_BC ||
                JA.getType() == types::TY_LTO_BC) {
       // Emit textual llvm IR for AMDGPU offloading for -emit-llvm -S
-      if (Triple.isAMDGCN() && IsOpenMPDevice && Args.hasArg(options::OPT_S) &&
+      if (Triple.isAMDGPU() && IsOpenMPDevice && Args.hasArg(options::OPT_S) &&
           Args.hasArg(options::OPT_emit_llvm)) {
         CmdArgs.push_back("-emit-llvm");
       } else {

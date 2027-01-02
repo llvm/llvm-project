@@ -76,6 +76,10 @@ def SaturationModeSatOrNone :
   ConfinedAttr<SaturationModeAttr, [EnumAttrIsOneOf<SaturationModeAttr,
                 [SaturationModeNone, SaturationModeSat]>]>;
 
+def SaturationModeSatfiniteOrNone :
+  ConfinedAttr<SaturationModeAttr, [EnumAttrIsOneOf<SaturationModeAttr,
+                [SaturationModeNone, SaturationModeFinite]>]>;
+
 def FPArithRoundingMode :
   ConfinedAttr<FPRoundingModeAttr, [EnumAttrIsOneOf<FPRoundingModeAttr,
                 [FPRoundingModeNone, FPRoundingModeRM, FPRoundingModeRN,

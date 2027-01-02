@@ -14,6 +14,7 @@
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/RegisterValue.h"
+#include "llvm/Support/Endian.h"
 
 #include "Plugins/Instruction/RISCV/EmulateInstructionRISCV.h"
 #include "Register/Arch/lldb-riscv-register-enums.h"
@@ -23,6 +24,7 @@
 using namespace llvm;
 using namespace lldb;
 using namespace lldb_private;
+using namespace llvm::support::endian;
 
 struct RISCVEmulatorTester : public EmulateInstructionRISCV, testing::Test {
   RegisterInfo_riscv64::GPR gpr;
@@ -269,11 +271,11 @@ static void TestAtomic(RISCVEmulatorTester *tester, uint64_t inst, T rs1_val,
 
 TEST_F(RISCVEmulatorTester, TestAtomicSequence) {
   this->WritePC(0x0);
-  *(uint32_t *)this->memory = 0x100427af;        // lr.w	a5,(s0)
-  *(uint32_t *)(this->memory + 4) = 0x00079663;  // bnez	a5,12
-  *(uint32_t *)(this->memory + 8) = 0x1ce426af;  // sc.w.aq	a3,a4,(s0)
-  *(uint32_t *)(this->memory + 12) = 0xfe069ae3; // bnez	a3,-12
-  ASSERT_TRUE(this->DecodeAndExecute(*(uint32_t *)this->memory, false));
+  write32le(this->memory, 0x100427af);      // lr.w	a5,(s0)
+  write32le(this->memory + 4, 0x00079663);  // bnez	a5,12
+  write32le(this->memory + 8, 0x1ce426af);  // sc.w.aq	a3,a4,(s0)
+  write32le(this->memory + 12, 0xfe069ae3); // bnez	a3,-12
+  ASSERT_TRUE(this->DecodeAndExecute(read32le(this->memory), false));
   ASSERT_EQ(this->gpr.gpr[0], uint64_t(16));
 }
 
@@ -718,7 +720,7 @@ TEST_F(RISCVEmulatorTester, TestFloatLSInst) {
   APFloat apf(12.0f);
   uint64_t bits = apf.bitcastToAPInt().getZExtValue();
 
-  *(uint64_t *)this->memory = bits;
+  write64le(this->memory, bits);
   auto decode = this->Decode(FLWInst);
   ASSERT_TRUE(decode.has_value());
   std::string name = decode->pattern.name;
@@ -732,7 +734,7 @@ TEST_F(RISCVEmulatorTester, TestFloatLSInst) {
   name = decode->pattern.name;
   ASSERT_EQ(name, "FSW");
   ASSERT_TRUE(this->Execute(*decode, false));
-  ASSERT_EQ(*(uint32_t *)(this->memory + 16), bits);
+  ASSERT_EQ(read32le(this->memory + 16), bits);
 }
 
 TEST_F(RISCVEmulatorTester, TestDoubleLSInst) {
@@ -742,7 +744,7 @@ TEST_F(RISCVEmulatorTester, TestDoubleLSInst) {
   APFloat apf(12.0);
   uint64_t bits = apf.bitcastToAPInt().getZExtValue();
 
-  *(uint64_t *)this->memory = bits;
+  write64le(this->memory, bits);
   auto decode = this->Decode(FLDInst);
   ASSERT_TRUE(decode.has_value());
   std::string name = decode->pattern.name;
@@ -756,7 +758,7 @@ TEST_F(RISCVEmulatorTester, TestDoubleLSInst) {
   name = decode->pattern.name;
   ASSERT_EQ(name, "FSD");
   ASSERT_TRUE(this->Execute(*decode, false));
-  ASSERT_EQ(*(uint64_t *)(this->memory + 16), bits);
+  ASSERT_EQ(read64le(this->memory + 16), bits);
 }
 
 TEST_F(RISCVEmulatorTester, TestFMV_X_WInst) {

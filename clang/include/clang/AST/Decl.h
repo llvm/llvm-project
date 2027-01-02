@@ -283,6 +283,7 @@ class NamedDecl : public Decl {
 
 private:
   NamedDecl *getUnderlyingDeclImpl() LLVM_READONLY;
+  Linkage getLinkageInternalImpl() const;
 
 protected:
   NamedDecl(Kind DK, DeclContext *DC, SourceLocation L, DeclarationName N)
@@ -425,7 +426,11 @@ public:
   /// This is not the linkage as defined by the standard or the codegen notion
   /// of linkage. It is just an implementation detail that is used to compute
   /// those.
-  Linkage getLinkageInternal() const;
+  Linkage getLinkageInternal() const {
+    if (!hasAttrs() && hasCachedLinkage())
+      return getCachedLinkage();
+    return getLinkageInternalImpl();
+  }
 
   /// Get the linkage from a semantic point of view. Entities in
   /// anonymous namespaces are external (in c++98).

@@ -140,4 +140,6 @@ mlir::Attribute getBitIntStorageAttr(mlir::ConversionPatternRewriter &rewriter,
                                      cir::IntAttr attr,
                                      const mlir::DataLayout &dataLayout);
 
+bool hasBooleanRepresentation(mlir::Type type);
+
 #endif

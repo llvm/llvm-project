@@ -37,6 +37,7 @@
 #include "AArch64RegisterInfo.h"
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -91,6 +92,10 @@ public:
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 char AArch64AdvSIMDScalarLegacy::ID = 0;
 } // end anonymous namespace
@@ -101,6 +106,7 @@ INITIALIZE_PASS(AArch64AdvSIMDScalarLegacy, "aarch64-simd-scalar",
 PreservedAnalyses
 AArch64AdvSIMDScalarPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const bool Changed = AArch64AdvSIMDScalarImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

@@ -1837,7 +1837,7 @@ InstructionCost VPCostContext::getScalarizationOverhead(
   for (auto *Op : Operands) {
     if (isa<VPIRValue>(Op) ||
         (!AlwaysIncludeReplicatingR &&
-         (isa<VPReplicateRecipe>(Op) ||
+         (isa<VPReplicateRecipe, VPScalarIVStepsRecipe>(Op) ||
           (isa<VPPredInstPHIRecipe>(Op) &&
            vputils::onlyScalarValuesOrLanesUsed(Op)))) ||
         (isa<VPReplicateRecipe>(Op) &&

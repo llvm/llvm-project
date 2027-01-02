@@ -9,6 +9,12 @@
 ; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/inline-cs-pseudoprobe.perfscript --binary=%t4 --debug-binary=%t5 --output=%t6 --profile-summary-hot-count=0 --csspgo-preinliner=0 --gen-cs-nested-profile=0
 ; RUN: FileCheck %s --input-file %t6 --check-prefix=CHECK-CS-PROBE
 
+; Verify that a non-ObjectFile binary accepted by createBinary() (an archive)
+; passed to --debug-binary reports an error instead of failing the cast.
+; RUN: rm -f %t.a
+; RUN: llvm-ar rcs %t.a %t2
+; RUN: not llvm-profgen --show-disassembly-only --binary=%t1 --debug-binary=%t.a --output=%t7 2>&1 | FileCheck %s --check-prefix=CHECK-INVALID-DEBUG
+
 ; CHECK: bar:0:0
 ; CHECK:  1: 0
 ; CHECK:  5: 0
@@ -52,3 +58,5 @@
 ; CHECK-CS-PROBE:   1: 14
 ; CHECK-CS-PROBE:   4: 14
 ; CHECK-CS-PROBE: !CFGChecksum: 72617220756
+
+; CHECK-INVALID-DEBUG: llvm-profgen: error: {{.*}}.a: not a valid object file

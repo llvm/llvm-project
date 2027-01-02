@@ -1047,6 +1047,7 @@ public:
 /// non-zero.
 struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   const InstrumentationOptions &Opts;
+  LLVMContext &C;
   Function &F;
   MemorySanitizer &MS;
   SmallVector<PHINode *, 16> ShadowPHINodes;
@@ -1081,8 +1082,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
 
   MemorySanitizerVisitor(Function &F, MemorySanitizer &MS,
                          const TargetLibraryInfo &TLI)
-      : Opts(MS.Opts), F(F), MS(MS), VAHelper(CreateVarArgHelper(F, MS, *this)),
-        TLI(&TLI) {
+      : Opts(MS.Opts), C(F.getContext()), F(F), MS(MS),
+        VAHelper(CreateVarArgHelper(F, MS, *this)), TLI(&TLI) {
     bool SanitizeFunction = F.hasFnAttribute(Attribute::SanitizeMemory) &&
                             !Opts.msan_disable_checks;
     InsertChecks = SanitizeFunction;
@@ -2121,7 +2122,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     if (!InsertChecks)
       return;
 
-    if (!DebugCounter::shouldExecute(DebugInsertCheck)) {
+    if (!C.getDebugCounters().shouldExecute(DebugInsertCheck)) {
       LLVM_DEBUG(dbgs() << "Skipping check of " << *Shadow << " before "
                         << *OrigIns << "\n");
       return;
@@ -2241,7 +2242,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     // Don't want to visit if we're in the prologue
     if (isInPrologue(I))
       return;
-    if (!DebugCounter::shouldExecute(DebugInstrumentInstruction)) {
+    if (!C.getDebugCounters().shouldExecute(DebugInstrumentInstruction)) {
       LLVM_DEBUG(dbgs() << "Skipping instruction: " << I << "\n");
       // We still need to set the shadow and origin to clean values.
       setShadow(&I, getCleanShadow(&I));

@@ -81,6 +81,8 @@ struct FEnv {
   }
 };
 
+namespace internal {
+
 // Since RISCV does not have exception enable bits, we will just return
 // the failure indicator.
 LIBC_INLINE int enable_except(int) { return -1; }
@@ -179,6 +181,7 @@ LIBC_INLINE int set_env(const fenv_t *envp) {
   return 0;
 }
 
+} // namespace internal
 } // namespace fputil
 } // namespace LIBC_NAMESPACE_DECL
 

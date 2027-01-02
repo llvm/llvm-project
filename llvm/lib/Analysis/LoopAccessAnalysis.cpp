@@ -328,13 +328,27 @@ static bool isKnownNonDecreasingInLoop(const SCEV *S, const Loop *L,
   }
 }
 
+/// Returns the values of \p S at the first and last iteration of \p Lp, if \p S
+/// is provably monotonically non-decreasing and both values are loop-invariant.
+/// Returns {nullptr, nullptr} otherwise.
+static std::pair<const SCEV *, const SCEV *>
+getMonotonicBounds(const Loop *Lp, const SCEV *S, ScalarEvolution *SE) {
+  if (!isKnownNonDecreasingInLoop(S, Lp, *SE))
+    return {nullptr, nullptr};
+  const SCEV *First = SE->SplitIntoInitAndPostInc(Lp, S).first;
+  const SCEV *Last = SE->getSCEVAtScope(S, Lp->getParentLoop());
+  if (isa<SCEVCouldNotCompute>(First) || isa<SCEVCouldNotCompute>(Last) ||
+      !SE->isLoopInvariant(First, Lp) || !SE->isLoopInvariant(Last, Lp))
+    return {nullptr, nullptr};
+  return {First, Last};
+}
+
 /// Try to bound a loop-variant pointer that is not an affine AddRec.
 ///
-/// If the offset is provably monotonically non-decreasing the accessed range is
-/// bounded by the offset's value at the first iteration (via
-/// SplitIntoInitAndPostInc) and last iteration (via getSCEVAtScope). The
-/// returned range is half-open: \p EltSizeSCEV is added to the address of the
-/// last accessed element to form the end.
+/// If the offset from the base is provably monotonically non-decreasing, it is
+/// bounded by its values at the first and last iteration (see
+/// getMonotonicBounds). The returned range is half-open: \p EltSizeSCEV is
+/// added to the address of the last accessed element to form the end.
 ///
 /// Returns {nullptr, nullptr} if no such bound can be formed.
 static std::pair<const SCEV *, const SCEV *>
@@ -351,14 +365,10 @@ getNonAffineMonotonicBounds(const Loop *Lp, const SCEV *PtrExpr,
     return {nullptr, nullptr};
 
   const SCEV *Offset = SE->getMinusSCEV(PtrExpr, Base);
-  if (isa<SCEVCouldNotCompute>(Offset) ||
-      !isKnownNonDecreasingInLoop(Offset, Lp, *SE))
+  if (isa<SCEVCouldNotCompute>(Offset))
     return {nullptr, nullptr};
-
-  const SCEV *OffStart = SE->SplitIntoInitAndPostInc(Lp, Offset).first;
-  const SCEV *OffEnd = SE->getSCEVAtScope(Offset, Lp->getParentLoop());
-  if (isa<SCEVCouldNotCompute>(OffStart) || isa<SCEVCouldNotCompute>(OffEnd) ||
-      !SE->isLoopInvariant(OffStart, Lp) || !SE->isLoopInvariant(OffEnd, Lp))
+  auto [OffStart, OffEnd] = getMonotonicBounds(Lp, Offset, SE);
+  if (!OffStart)
     return {nullptr, nullptr};
 
   return {SE->getAddExpr(Base, OffStart),
@@ -2099,10 +2109,10 @@ static void findForkedSCEVs(
   }
   case Instruction::PHI: {
     SmallVector<PointerIntPair<const SCEV *, 1, bool>, 2> ChildScevs;
-    // A phi means we've found a forked pointer, but we currently only
-    // support a single phi per pointer so if there's another behind this
+    // A non-header phi means we've found a forked pointer, but we currently
+    // only support a single phi per pointer so if there's another behind this
     // then we just bail out and return the generic SCEV.
-    if (I->getNumOperands() == 2) {
+    if (I->getNumOperands() == 2 && I->getParent() != L->getHeader()) {
       findForkedSCEVs(SE, L, I->getOperand(0), ChildScevs, Depth);
       findForkedSCEVs(SE, L, I->getOperand(1), ChildScevs, Depth);
     }
@@ -2666,20 +2676,6 @@ void AccessAnalysis::buildDependenceSets(const MemoryDepChecker &DepChecker) {
              << ")\n";
   });
 
-  // Multiple stores to the same loop-varying pointer need a dependence check if
-  // any of them is predicated, as vectorization may reorder them across
-  // iterations. Stores to invariant addresses are handled separately.
-  ScalarEvolution &SE = *PSE.getSE();
-  auto HasPredicatedStores = [&](Value *Ptr) {
-    auto Stores = DepChecker.getInstructionsForAccess(Ptr, /*IsWrite=*/true);
-    if (Stores.size() < 2 || SE.isLoopInvariant(SE.getSCEV(Ptr), TheLoop))
-      return false;
-    return any_of(Stores, [&](Instruction *I) {
-      return LoopAccessInfo::blockNeedsPredication(I->getParent(), TheLoop,
-                                                   &DT);
-    });
-  };
-
   // The AliasSetTracker has nicely partitioned our pointers by metadata
   // compatibility and potential for underlying-object overlap. As a result, we
   // only need to check for potential pointer dependencies within each alias
@@ -2744,8 +2740,13 @@ void AccessAnalysis::buildDependenceSets(const MemoryDepChecker &DepChecker) {
           // this is a read only check other writes for conflicts (but only if
           // there is no other write to the ptr - this is an optimization to
           // catch "a[i] = a[i] + " without having to do a dependence check).
+          // Multiple writes to the same pointer may also conflict. This also
+          // checks loads that only match one of multiple store types.
+          bool HasMultipleWrites =
+              IsWrite &&
+              DepChecker.getOrderForAccess(Ptr, /*IsWrite=*/true).size() > 1;
           if (((IsWrite || IsReadOnlyPtr) && AliasSetHasWrite) ||
-              (IsWrite && HasPredicatedStores(Ptr))) {
+              HasMultipleWrites) {
             CheckDeps.push_back(Access);
             IsRTCheckAnalysisNeeded = true;
           }
@@ -3354,10 +3355,49 @@ MemoryDepChecker::getDependenceDistanceStrideAndSize(
                                       TypeByteSize, AIsWrite, BIsWrite);
 }
 
+/// Return true if \p BStore unconditionally overwrites every byte written by
+/// \p AStore in each iteration where \p AStore executes.
+static bool isOverwrittenInEachIteration(const StoreInst *AStore,
+                                         const StoreInst *BStore, const Loop *L,
+                                         const DominatorTree *DT,
+                                         const DataLayout &DL) {
+  if (AStore == BStore ||
+      AStore->getPointerOperand() != BStore->getPointerOperand())
+    return false;
+  Type *ATy = AStore->getValueOperand()->getType();
+  Type *BTy = BStore->getValueOperand()->getType();
+  if (!BTy->isSingleValueType() || !DL.typeSizeEqualsStoreSize(BTy) ||
+      !TypeSize::isKnownLE(DL.getTypeStoreSize(ATy), DL.getTypeStoreSize(BTy)))
+    return false;
+  // BStore executes after AStore if no exit can be taken between them.
+  return AStore->getParent() == BStore->getParent() ||
+         (L->getExitingBlock() == L->getLoopLatch() &&
+          !LoopAccessInfo::blockNeedsPredication(BStore->getParent(), L, DT));
+}
+
 MemoryDepChecker::Dependence::DepType
 MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
                               const MemAccessInfo &B, unsigned BIdx) {
   assert(AIdx < BIdx && "Must pass arguments in program order");
+
+  Instruction *AInst = InstMap[AIdx];
+  Instruction *BInst = InstMap[BIdx];
+  auto &DL = InnermostLoop->getHeader()->getDataLayout();
+
+  // Compare pointer operands rather than A/B's pointers, which may only share
+  // an incoming value of a pointer phi.
+  if (A.getInt() && B.getInt() &&
+      isOverwrittenInEachIteration(cast<StoreInst>(AInst),
+                                   cast<StoreInst>(BInst), InnermostLoop, DT,
+                                   DL)) {
+    // Disjoint strided accesses are Forward; otherwise use BackwardVectorizable
+    // so LoopDistribute keeps intervening loads in order.
+    auto Stride =
+        getPtrStride(PSE, getLoadStoreType(BInst),
+                     getLoadStorePointerOperand(AInst), InnermostLoop, *DT);
+    return Stride.value_or(0) != 0 ? Dependence::Forward
+                                   : Dependence::BackwardVectorizable;
+  }
 
   // Check if we can prove that Sink only accesses memory after Src's end or
   // vice versa. The helper is used to perform the checks only on the exit paths
@@ -3365,8 +3405,8 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   auto CheckCompletelyBeforeOrAfter = [&]() {
     auto *APtr = A.getPointer();
     auto *BPtr = B.getPointer();
-    Type *ATy = getLoadStoreType(InstMap[AIdx]);
-    Type *BTy = getLoadStoreType(InstMap[BIdx]);
+    Type *ATy = getLoadStoreType(AInst);
+    Type *BTy = getLoadStoreType(BInst);
     const SCEV *Src = PSE.getSCEV(APtr);
     const SCEV *Sink = PSE.getSCEV(BPtr);
     return areAccessesCompletelyBeforeOrAfter(Src, ATy, Sink, BTy);
@@ -3374,8 +3414,7 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
 
   // Get the dependence distance, stride, type size and what access writes for
   // the dependence between A and B.
-  auto Res =
-      getDependenceDistanceStrideAndSize(A, InstMap[AIdx], B, InstMap[BIdx]);
+  auto Res = getDependenceDistanceStrideAndSize(A, AInst, B, BInst);
   if (std::holds_alternative<Dependence::DepType>(Res)) {
     if (std::get<Dependence::DepType>(Res) == Dependence::Unknown &&
         CheckCompletelyBeforeOrAfter())
@@ -3388,7 +3427,6 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   bool HasSameSize = TypeByteSize > 0;
 
   ScalarEvolution &SE = *PSE.getSE();
-  auto &DL = InnermostLoop->getHeader()->getDataLayout();
 
   // If the distance between the acecsses is larger than their maximum absolute
   // stride multiplied by the symbolic maximum backedge taken count (which is an
@@ -3436,9 +3474,9 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
         // computed in getDependenceDistanceStrideAndSize, so different
         // iterations cannot overlap.
         [[maybe_unused]] uint64_t ASz =
-            DL.getTypeAllocSize(getLoadStoreType(InstMap[AIdx]));
+            DL.getTypeAllocSize(getLoadStoreType(AInst));
         [[maybe_unused]] uint64_t BSz =
-            DL.getTypeAllocSize(getLoadStoreType(InstMap[BIdx]));
+            DL.getTypeAllocSize(getLoadStoreType(BInst));
         assert(*CommonStride >= std::max(ASz, BSz) &&
                "Invariant from getDependenceDistanceStrideAndSize broken!");
         return Dependence::Forward;

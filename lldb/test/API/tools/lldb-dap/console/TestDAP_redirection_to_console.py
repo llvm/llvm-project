@@ -8,8 +8,6 @@ from lldbsuite.test.tools.lldb_dap.utils import DebugAdapterOptions
 
 
 class TestDAP_redirection_to_console(DAPTestCaseBase):
-    USE_DEFAULT_DEBUG_ADAPTER = False
-
     def test(self):
         """
         Without proper stderr and stdout redirection, the following code would throw an

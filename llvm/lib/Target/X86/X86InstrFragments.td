@@ -574,6 +574,10 @@ def GetLo32XForm : SDNodeXForm<imm, [{
   return getI32Imm((uint32_t)N->getZExtValue(), SDLoc(N));
 }]>;
 
+def GetLo32SExtXForm : SDNodeXForm<imm, [{
+  return getI32Imm((uint32_t)N->getSExtValue(), SDLoc(N));
+}]>;
+
 def i16relocImmSExt8 : PatLeaf<(i16 relocImm), [{
   return isSExtAbsoluteSymbolRef(8, N);
 }]>;
@@ -796,6 +800,7 @@ class binop_oneuse<SDPatternOperator operator>
 
 def add_su : binop_oneuse<add>;
 def and_su : binop_oneuse<and>;
+def or_su  : binop_oneuse<or>;
 def srl_su : binop_oneuse<srl>;
 
 class binop_twouses<SDPatternOperator operator>

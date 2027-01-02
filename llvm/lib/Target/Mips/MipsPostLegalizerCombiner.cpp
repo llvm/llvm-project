@@ -21,6 +21,7 @@
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutorImpl.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -99,6 +100,10 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
+
 private:
   bool IsOptNone;
 };
@@ -130,11 +135,12 @@ runCombinerOnMachineFunction(MachineFunction &MF, bool IsOptNone,
   bool EnableOpt =
       MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !ShouldSkip();
 
-  MipsPostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-
   const MipsSubtarget &ST = MF.getSubtarget<MipsSubtarget>();
+  MipsPostLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().mipspostlegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
+
   const MipsLegalizerInfo *LI =
       static_cast<const MipsLegalizerInfo *>(ST.getLegalizerInfo());
 
@@ -175,6 +181,7 @@ bool MipsPostLegalizerCombinerLegacy::runOnMachineFunction(
 PreservedAnalyses
 MipsPostLegalizerCombinerPass::run(MachineFunction &MF,
                                    MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = runCombinerOnMachineFunction(
       MF, IsOptNone,
       [&]() {

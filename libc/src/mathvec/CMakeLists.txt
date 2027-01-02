@@ -7,6 +7,12 @@ add_header_library(
     libc.src.__support.macros.properties.cpu_features
 )
 
+add_compile_definitions(
+  LIBC_MATH_HAS_NO_ERRNO=
+  LIBC_MATH_HAS_NO_EXCEPT=
+  LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY=
+)
+
 add_subdirectory(generic)
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_ARCHITECTURE})
   add_subdirectory(${LIBC_TARGET_ARCHITECTURE})

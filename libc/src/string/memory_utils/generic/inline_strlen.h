@@ -29,7 +29,7 @@ shift_mask(cpp::simd_mask<char> mask, size_t shift) {
 LIBC_INLINE_NO_SANITIZE_OOB_ACCESS size_t string_length(const char *src) {
   constexpr cpp::simd<char> null_byte = cpp::splat('\0');
 
-  size_t alignment = alignof(cpp::simd<char>);
+  size_t alignment = sizeof(cpp::simd<char>);
   const cpp::simd<char> *aligned = reinterpret_cast<const cpp::simd<char> *>(
       __builtin_align_down(src, alignment));
 
@@ -182,7 +182,7 @@ find_first_character(const unsigned char *s, unsigned char c, size_t n) {
   }
 
   if (LIBC_UNLIKELY(aligned == nullptr)) {
-    size_t alignment = alignof(cpp::simd<char>);
+    size_t alignment = sizeof(cpp::simd<char>);
     if (page_offset <= min_page_size - VEC_SIZE) {
       // Near a page boundary: [s, s + VEC_SIZE) has no match, so aligning down
       // s + VEC_SIZE keeps [aligned, s + VEC_SIZE) match-free without shifting.

@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from mlir import ir, rewrite
 from mlir.dialects import transform, func, arith, ext
 from mlir.dialects.transform import AnyOpType, structured
+from mlir.passmanager import PassManager
 
 
 class MyPatternDescriptors(ext.Dialect, name="my_pattern_descriptors"):
@@ -110,3 +111,66 @@ def test_pattern_descriptor_add_pattern():
         named_seq.verify()
 
     return schedule
+
+
+class StatelessOp(MyPatternDescriptors.Operation, name="stateless"):
+    pass
+
+
+class StatefulOp(MyPatternDescriptors.Operation, name="stateful"):
+    pass
+
+
+# CHECK-LABEL: Test: test_pattern_descriptor_via_pass_manager
+def test_pattern_descriptor_via_pass_manager():
+    """Callbacks into Python have to acquire the GIL, which `PassManager.run`
+    releases."""
+    print("Test: test_pattern_descriptor_via_pass_manager")
+    with ir.Context(), ir.Location.unknown():
+        payload = emit_payload()
+        MyPatternDescriptors.load()
+
+        class StatelessModel(transform.PatternDescriptorOpInterface):
+            @staticmethod
+            def populate_patterns(_op, _patterns):
+                print("populate_patterns called")
+
+        class StatefulModel(transform.PatternDescriptorOpInterface):
+            @staticmethod
+            def populate_patterns(_op, _patterns):
+                raise AssertionError("expected the stateful variant to be used")
+
+            @staticmethod
+            def populate_patterns_with_state(_op, _patterns, _state):
+                print("populate_patterns_with_state called")
+
+        StatelessModel.attach(StatelessOp.OPERATION_NAME)
+        StatefulModel.attach(StatefulOp.OPERATION_NAME)
+
+        with schedule_boilerplate() as (schedule, named_seq):
+            func_handle = structured.MatchOp.match_op_names(
+                named_seq.bodyTarget, ["func.func"]
+            ).result
+            apply_patterns_op = transform.ApplyPatternsOp(func_handle)
+            with ir.InsertionPoint(apply_patterns_op.patterns):
+                StatelessOp()
+                StatefulOp()
+            transform.yield_([func_handle])
+        named_seq.attributes["sym_name"] = ir.StringAttr.get("__transform_main")
+
+        # The pass looks up the entry point inside of the payload root.
+        payload.operation.attributes["transform.with_named_sequence"] = (
+            ir.UnitAttr.get()
+        )
+        named_seq.operation.clone(ip=ir.InsertionPoint(payload.body))
+
+        # CHECK: populate_patterns called
+        # CHECK: populate_patterns_with_state called
+        # CHECK: pass pipeline succeeded
+        PassManager.parse("builtin.module(transform-interpreter)").run(
+            payload.operation
+        )
+        print("pass pipeline succeeded")
+
+
+test_pattern_descriptor_via_pass_manager()

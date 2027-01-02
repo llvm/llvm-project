@@ -69,9 +69,21 @@ func.func @test_store_dynamic_array_fails() {
 
 // -----
 
-func.func @test_store_box_fails() {
+func.func @test_store_box_descriptor() {
+  %val = fir.undefined !fir.box<!fir.ptr<f32>> {test.value}
   %ptr = fir.alloca !fir.box<!fir.ptr<f32>> {test.ptr}
-  // CHECK: Failed to generate store for operation: %{{.*}} = fir.alloca !fir.box<!fir.ptr<f32>>
+  // CHECK: Successfully generated store for operation: %{{.*}} = fir.alloca !fir.box<!fir.ptr<f32>> {test.ptr}
+  // CHECK: Generated: fir.store %{{.*}} to %{{.*}} : !fir.ref<!fir.box<!fir.ptr<f32>>>
+  return
+}
+
+// -----
+
+func.func @test_store_box_heap_descriptor() {
+  %val = fir.undefined !fir.box<!fir.heap<!fir.array<?xf32>>> {test.value}
+  %ptr = fir.alloca !fir.box<!fir.heap<!fir.array<?xf32>>> {test.ptr}
+  // CHECK: Successfully generated store for operation: %{{.*}} = fir.alloca !fir.box<!fir.heap<!fir.array<?xf32>>> {test.ptr}
+  // CHECK: Generated: fir.store %{{.*}} to %{{.*}} : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
   return
 }
 

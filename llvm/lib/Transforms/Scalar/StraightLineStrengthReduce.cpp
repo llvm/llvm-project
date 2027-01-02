@@ -1341,7 +1341,8 @@ Value *StraightLineStrengthReduce::emitBump(const Candidate &Basis,
 }
 
 void StraightLineStrengthReduce::rewriteCandidate(const Candidate &C) {
-  if (!DebugCounter::shouldExecute(StraightLineStrengthReduceCounter))
+  if (!C.Ins->getContext().getDebugCounters().shouldExecute(
+          StraightLineStrengthReduceCounter))
     return;
 
   const Candidate &Basis = *C.Basis;

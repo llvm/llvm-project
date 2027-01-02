@@ -285,8 +285,8 @@ public:
   /// which type it is.
   bool isNull() const {
     if constexpr (useFixedWidthTags()) {
-      return (static_cast<uintptr_t>(this->Val.asInt()) >>
-              minLowBitsAvailable()) == 0;
+      constexpr int Shift = minLowBitsAvailable();
+      return (static_cast<uintptr_t>(this->Val.asInt()) >> Shift) == 0;
     } else {
       return isNullVariableImpl(static_cast<uintptr_t>(this->Val.asInt()),
                                 std::index_sequence_for<PTs...>{});

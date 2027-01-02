@@ -14,6 +14,7 @@
 #include "LanaiTargetMachine.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -66,9 +67,9 @@ struct FillerImpl {
 };
 
 class LanaiDelaySlotFillerLegacy : public MachineFunctionPass {
+public:
   static char ID;
 
-public:
   explicit LanaiDelaySlotFillerLegacy() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override { return "Lanai Delay Slot Filler"; }
@@ -81,6 +82,9 @@ public:
 };
 char LanaiDelaySlotFillerLegacy::ID = 0;
 } // end of anonymous namespace
+
+INITIALIZE_PASS(LanaiDelaySlotFillerLegacy, "lanai-delay-slot-filler",
+                "Lanai Delay Slot Filler", false, false)
 
 // createLanaiDelaySlotFillerPass - Returns a pass that fills in delay
 // slots in Lanai MachineFunctions
@@ -285,6 +289,7 @@ bool LanaiDelaySlotFillerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 LanaiDelaySlotFillerPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   FillerImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

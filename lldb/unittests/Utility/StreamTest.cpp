@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "lldb/Utility/Endian.h"
 #include "lldb/Utility/StreamString.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "gtest/gtest.h"
@@ -451,9 +452,7 @@ TEST_F(StreamTest, PutPtr) {
   EXPECT_TRUE(!TakeValue().empty());
 }
 
-// Alias to make it more clear that 'invalid' means for the Stream interface
-// that it should use the host byte order.
-const static auto hostByteOrder = lldb::eByteOrderInvalid;
+const static auto hostByteOrder = endian::InlHostByteOrder();
 
 // PutRawBytes/PutBytesAsRawHex tests.
 
@@ -462,7 +461,7 @@ TEST_F(StreamTest, PutBytesAsRawHex8ToBigEndian) {
   s.PutBytesAsRawHex8(static_cast<void*>(&value), sizeof(value),
                       hostByteOrder, lldb::eByteOrderBig);
   EXPECT_EQ(8U, s.GetWrittenBytes());
-  EXPECT_EQ("78563412", TakeValue());
+  EXPECT_EQ("12345678", TakeValue());
 }
 
 TEST_F(StreamTest, PutRawBytesToBigEndian) {
@@ -470,7 +469,7 @@ TEST_F(StreamTest, PutRawBytesToBigEndian) {
   s.PutRawBytes(static_cast<void*>(&value), sizeof(value),
                       hostByteOrder, lldb::eByteOrderBig);
   EXPECT_EQ(4U, s.GetWrittenBytes());
-  EXPECT_EQ("\x78\x56\x34\x12", TakeValue());
+  EXPECT_EQ("\x12\x34\x56\x78", TakeValue());
 }
 
 TEST_F(StreamTest, PutBytesAsRawHex8ToLittleEndian) {
@@ -478,7 +477,7 @@ TEST_F(StreamTest, PutBytesAsRawHex8ToLittleEndian) {
   s.PutBytesAsRawHex8(static_cast<void*>(&value), sizeof(value),
                       hostByteOrder, lldb::eByteOrderLittle);
   EXPECT_EQ(8U, s.GetWrittenBytes());
-  EXPECT_EQ("12345678", TakeValue());
+  EXPECT_EQ("78563412", TakeValue());
 }
 
 TEST_F(StreamTest, PutRawBytesToLittleEndian) {
@@ -486,7 +485,7 @@ TEST_F(StreamTest, PutRawBytesToLittleEndian) {
   s.PutRawBytes(static_cast<void*>(&value), sizeof(value),
                       hostByteOrder, lldb::eByteOrderLittle);
   EXPECT_EQ(4U, s.GetWrittenBytes());
-  EXPECT_EQ("\x12\x34\x56\x78", TakeValue());
+  EXPECT_EQ("\x78\x56\x34\x12", TakeValue());
 }
 
 TEST_F(StreamTest, PutBytesAsRawHex8ToMixedEndian) {

@@ -4458,9 +4458,12 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
         return llvm::createStringError(
             std::errc::illegal_byte_sequence,
             "invalid DECL_UPDATE_OFFSETS block in AST file");
+      assert(F.DeclsBlockStartOffset &&
+             "Invalid DeclsBlockStartOffset for module file!");
       for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/) {
         GlobalDeclID ID = ReadDeclID(F, Record, I);
-        DeclUpdateOffsets[ID].push_back(std::make_pair(&F, Record[I++]));
+        DeclUpdateOffsets[ID].push_back(
+            std::make_pair(&F, F.DeclsBlockStartOffset + Record[I++]));
 
         // If we've already loaded the decl, perform the updates when we finish
         // loading this block.

@@ -4,6 +4,7 @@
 
 ---
 name: mul_s64
+legalized:       true
 body: |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -22,6 +23,7 @@ body: |
 
 ---
 name: mul_s64_zext
+legalized:       true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -42,6 +44,7 @@ body: |
 
 ---
 name: mul_s64_sext
+legalized:       true
 body: |
   bb.0:
     liveins: $vgpr0

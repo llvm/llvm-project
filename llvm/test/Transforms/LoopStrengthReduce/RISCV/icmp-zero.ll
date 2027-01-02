@@ -352,15 +352,17 @@ exit:
 ; Loop invariant does not neccessarily mean dominating the loop.  Forming
 ; an ICmpZero from this example would be illegal even though the operands
 ; to the compare are loop invariant.
-define void @loop_invariant_definition(i64 %arg) {
+define void @loop_invariant_definition(i64 %arg, ptr %out) {
 ; CHECK-LABEL: @loop_invariant_definition(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[T1:%.*]]
 ; CHECK:       t1:
-; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], [[T1]] ], [ -1, [[ENTRY:%.*]] ]
-; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV]], 1
+; CHECK-NEXT:    [[T2:%.*]] = phi i64 [ [[T3:%.*]], [[T1]] ], [ 0, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    store i64 [[T2]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[T3]] = add nuw i64 [[T2]], 1
 ; CHECK-NEXT:    br i1 true, label [[T4:%.*]], label [[T1]]
 ; CHECK:       t4:
+; CHECK-NEXT:    [[LSR_IV_NEXT:%.*]] = add i64 [[T3]], -1
 ; CHECK-NEXT:    [[T5:%.*]] = trunc i64 [[LSR_IV_NEXT]] to i32
 ; CHECK-NEXT:    [[T6:%.*]] = add i32 [[T5]], 1
 ; CHECK-NEXT:    [[T7:%.*]] = icmp eq i32 [[T5]], [[T6]]
@@ -371,6 +373,7 @@ entry:
 
 t1:                                                ; preds = %1, %0
   %t2 = phi i64 [ %t3, %t1 ], [ 0, %entry ]
+  store i64 %t2, ptr %out
   %t3 = add nuw i64 %t2, 1
   br i1 true, label %t4, label %t1
 

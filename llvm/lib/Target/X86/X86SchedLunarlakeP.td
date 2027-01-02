@@ -23,10 +23,10 @@ def LunarlakePModel : SchedMachineModel {
   let MispredictPenalty = 14;
   // Latency for microcoded instructions or instructions without latency info.
   int MaxLatency = 100;
-  // Based on the LSD (loop-stream detector) queue size (ST).
-  // LSD is 200 uops per logical processor in single threaded mode
-  // For SMT 100 uops/thread, LionCove removed SMT in HW.
-  let LoopMicroOpBufferSize = 200;
+  // The value is used as the partial and runtime unrolling threshold, so we
+  // use the fine-tuned value instead of the true LSD (loop-stream detector)
+  // queue size (ST).
+  let LoopMicroOpBufferSize = 128;
   // This flag is set to allow the scheduler to assign a default model to
   // unrecognized opcodes.
   let CompleteModel = 0;

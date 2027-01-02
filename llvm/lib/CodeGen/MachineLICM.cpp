@@ -23,6 +23,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineDomTreeUpdater.h"
@@ -296,6 +297,10 @@ namespace {
   public:
     static char ID;
     EarlyMachineLICM() : MachineLICMBase(ID, true) {}
+
+    MachineFunctionProperties getRequiredProperties() const override {
+      return MachineFunctionProperties().setIsSSA();
+    }
   };
 
 } // end anonymous namespace
@@ -1724,6 +1729,8 @@ bool MachineLICMImpl::isTgtHotterThanSrc(MachineBasicBlock *SrcBlock,
 template <typename DerivedT, bool PreRegAlloc>
 PreservedAnalyses MachineLICMBasePass<DerivedT, PreRegAlloc>::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(static_cast<DerivedT &>(*this), MF);
+
   bool Changed =
       MachineLICMImpl(getCodeGenOptions(MF), PreRegAlloc, nullptr, &MFAM)
           .run(MF);

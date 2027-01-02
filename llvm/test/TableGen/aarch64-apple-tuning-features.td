@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -print-records %p/../../lib/Target/AArch64/AArch64.td -I %p/../../lib/Target/AArch64 -I %p/../../include \
+// RUN: llvm-tblgen -print-records %p/../../lib/Target/AArch64/AArch64.td -I %p/../../lib/Target/AArch64 -I %llvm_include \
 // RUN:    | awk '{gsub(/\[/,"[\n"); gsub(/, /,",\n"); print}' \
 // RUN:    | FileCheck %s --implicit-check-not="def TuneApple"
 

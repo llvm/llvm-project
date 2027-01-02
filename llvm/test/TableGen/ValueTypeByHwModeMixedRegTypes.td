@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-dag-isel -I %p/../../include %s -o - | FileCheck %s
+// RUN: llvm-tblgen -gen-dag-isel -I %llvm_include %s -o - | FileCheck %s
 
 include "llvm/Target/Target.td"
 

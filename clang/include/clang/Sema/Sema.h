@@ -2468,6 +2468,10 @@ public:
   void ActOnPragmaFPExceptions(SourceLocation Loc,
                                LangOptions::FPExceptionModeKind);
 
+  /// Called on well formed '\#pragma clang fp' that has option 'accuracy'.
+  /// \p Accuracy is encoded as in FPOptions::encodeFPAccuracy.
+  void ActOnPragmaFPAccuracy(SourceLocation Loc, unsigned Accuracy);
+
   /// Called to set constant rounding mode for floating point operations.
   void ActOnPragmaFEnvRound(SourceLocation Loc, llvm::RoundingMode);
 
@@ -15295,12 +15299,8 @@ public:
                          const concepts::NestedRequirement *>;
 
   /// Check whether the given expression is a valid constraint expression.
-  /// A diagnostic is emitted if it is not, false is returned, and
-  /// PossibleNonPrimary will be set to true if the failure might be due to a
-  /// non-primary expression being used as an atomic constraint.
-  bool CheckConstraintExpression(const Expr *CE, Token NextToken = Token(),
-                                 bool *PossibleNonPrimary = nullptr,
-                                 bool IsTrailingRequiresClause = false);
+  /// A diagnostic is emitted if it is not.
+  bool CheckConstraintExpression(const Expr *CE);
 
   /// \brief Check whether the given list of constraint expressions are
   /// satisfied (as if in a 'conjunction') given template arguments.

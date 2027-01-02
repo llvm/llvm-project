@@ -13,6 +13,7 @@
 #include "XCore.h"
 #include "XCoreInstrInfo.h"
 #include "XCoreSubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -43,6 +44,10 @@ struct XCoreFrameToArgsOffsetEliminationLegacy : public MachineFunctionPass {
 };
 char XCoreFrameToArgsOffsetEliminationLegacy::ID = 0;
 }
+
+INITIALIZE_PASS(XCoreFrameToArgsOffsetEliminationLegacy,
+                "xcore-frame-to-args-offset-elimination",
+                "XCore FRAME_TO_ARGS_OFFSET Elimination", false, false)
 
 /// createXCoreFrameToArgsOffsetEliminationPass - returns an instance of the
 /// Frame to args offset elimination pass
@@ -75,6 +80,7 @@ bool XCoreFrameToArgsOffsetEliminationLegacy::runOnMachineFunction(
 
 PreservedAnalyses XCoreFrameToArgsOffsetEliminationPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return runFrameToArgOffsetElimination(MF)
              ? getMachineFunctionPassPreservedAnalyses()
                    .preserveSet<CFGAnalyses>()

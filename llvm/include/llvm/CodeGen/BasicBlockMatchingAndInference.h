@@ -13,25 +13,26 @@
 #ifndef LLVM_CODEGEN_BASIC_BLOCK_AND_INFERENCE_H
 #define LLVM_CODEGEN_BASIC_BLOCK_AND_INFERENCE_H
 
-#include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/StringMap.h"
+#include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
-#include "llvm/Transforms/Utils/SampleProfileInference.h"
-#include <memory>
+#include "llvm/IR/PassManager.h"
+#include "llvm/Support/Compiler.h"
+#include <optional>
+#include <utility>
 
 namespace llvm {
 
-class Module;
-namespace sampleprof {
-class SampleProfileReader;
-} // namespace sampleprof
+class MachineBasicBlock;
+class MachineFunction;
 
-class LLVM_ABI BasicBlockMatchingAndInference : public MachineFunctionPass {
-private:
+class BasicBlockMatchingAndInferenceResult {
+public:
   using Edge = std::pair<const MachineBasicBlock *, const MachineBasicBlock *>;
   using BlockWeightMap = DenseMap<const MachineBasicBlock *, uint64_t>;
   using EdgeWeightMap = DenseMap<Edge, uint64_t>;
-  using BlockEdgeMap = DenseMap<const MachineBasicBlock *,
-                                SmallVector<const MachineBasicBlock *, 8>>;
 
   struct WeightInfo {
     // Weight of basic blocks.
@@ -40,37 +41,49 @@ private:
     EdgeWeightMap EdgeWeights;
   };
 
+  BasicBlockMatchingAndInferenceResult() = default;
+  explicit BasicBlockMatchingAndInferenceResult(
+      std::optional<WeightInfo> Weights)
+      : Weights(std::move(Weights)) {}
+
+  const std::optional<WeightInfo> &getWeightInfo() const { return Weights; }
+
+private:
+  std::optional<WeightInfo> Weights;
+};
+
+class BasicBlockMatchingAndInferenceAnalysis
+    : public AnalysisInfoMixin<BasicBlockMatchingAndInferenceAnalysis> {
+  friend AnalysisInfoMixin<BasicBlockMatchingAndInferenceAnalysis>;
+  LLVM_ABI static AnalysisKey Key;
+
+public:
+  using Result = BasicBlockMatchingAndInferenceResult;
+
+  LLVM_ABI Result run(MachineFunction &MF,
+                      MachineFunctionAnalysisManager &MFAM);
+};
+
+class LLVM_ABI BasicBlockMatchingAndInferenceLegacy
+    : public MachineFunctionPass {
 public:
   static char ID;
-  BasicBlockMatchingAndInference();
-  ~BasicBlockMatchingAndInference() override;
+  BasicBlockMatchingAndInferenceLegacy();
 
   StringRef getPassName() const override {
     return "Basic Block Matching and Inference";
   }
 
+  const BasicBlockMatchingAndInferenceResult &
+  getResult(StringRef FuncName) const;
+
+protected:
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
-  bool doInitialization(Module &M) override;
   bool runOnMachineFunction(MachineFunction &F) override;
-  bool doFinalization(Module &M) override;
-
-  std::optional<WeightInfo> getWeightInfo(StringRef FuncName) const;
 
 private:
-  StringMap<WeightInfo> ProgramWeightInfo;
-  // The supplemental sample profile of the current module. Null if no
-  // supplemental sample profile is given or it fails to load.
-  std::unique_ptr<sampleprof::SampleProfileReader> SampleReader;
-
-  void supplementWithSampleProfile(MachineFunction &MF,
-                                   WeightInfo &MatchWeight);
-
-  WeightInfo initWeightInfoByMatching(MachineFunction &MF);
-  WeightInfo initWeightInfoByBBID(MachineFunction &MF, const CFGProfile &CFG);
-
-  void generateWeightInfoByInference(MachineFunction &MF,
-                                     WeightInfo &MatchWeight);
+  StringMap<BasicBlockMatchingAndInferenceResult> ProgramResults;
 };
 
 } // end namespace llvm

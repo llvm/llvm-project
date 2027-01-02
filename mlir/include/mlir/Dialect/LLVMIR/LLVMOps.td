@@ -2874,8 +2874,8 @@ def LLVM_ModuleFlagsOp
     Example:
     ```mlir
     llvm.module.flags [
-      #llvm.mlir.module_flag<error, "wchar_size", 4>,
-      #llvm.mlir.module_flag<max, "PIC Level", 2>
+      #llvm.mlir.module_flag<error, "wchar_size", 4 : i32>,
+      #llvm.mlir.module_flag<max, "PIC Level", 2 : i32>
     ]
     ```
   }];

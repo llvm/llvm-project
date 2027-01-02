@@ -855,7 +855,6 @@ Value *llvm::FindAvailableLoadedValue(LoadInst *Load, BatchAAResults &AA,
 
 bool llvm::isStorePreservingMemoryLocation(const StoreInst *SI,
                                            const MemoryLocation &MemLoc,
-                                           Align MemLocAlign,
                                            BatchAAResults &AA,
                                            unsigned ScanLimit) {
   // Ensure no partial overlap is possible, and that the stored value is the
@@ -864,12 +863,12 @@ bool llvm::isStorePreservingMemoryLocation(const StoreInst *SI,
     return false;
   if (MemoryLocation::get(SI).Size != MemLoc.Size)
     return false;
-  if (std::min(MemLocAlign, SI->getAlign()).value() <
-      MemLoc.Size.getValue().getFixedValue())
-    return false;
 
   auto *LI = dyn_cast<LoadInst>(SI->getValueOperand());
   if (!LI || LI->getParent() != SI->getParent())
+    return false;
+  if (std::min(LI->getAlign(), SI->getAlign()).value() <
+      MemLoc.Size.getValue().getFixedValue())
     return false;
   if (AA.alias(MemoryLocation::get(LI), MemLoc) != AliasResult::MustAlias)
     return false;

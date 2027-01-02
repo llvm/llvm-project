@@ -68,8 +68,16 @@ struct ACCDataRuntimeArgs {
   /// requested operand into, in the order the operands were requested.
   SmallVector<unsigned> returnAddressSlots;
 
+  /// Array of buffers the entry point writes the value of each mapped object
+  /// into, null for an object whose value is not requested. Only set when
+  /// values are requested. Only `__tgt_acc_data_begin` takes it, as its last
+  /// argument, after the arguments specific to that entry point; it gets a
+  /// null pointer there when no value is requested.
+  Value argValues;
+
   /// Returns the fields above in the order the entry points take them, so that
   /// a caller only appends the arguments specific to the one it calls.
+  /// `argValues` is not one of them.
   SmallVector<Value> getCallArgs() const;
 };
 
@@ -98,6 +106,22 @@ struct ACCDataCallOptions {
   int64_t flags = static_cast<int64_t>(ACCDataRegionFlags::None);
   /// Mapping operands whose device address the entry point returns.
   ValueRange returnAddressOperands;
+  /// Mapping operands whose value the entry point writes into the buffer at
+  /// the same position of `returnValueBuffers`.
+  ValueRange returnValueOperands;
+  /// Host buffers, one for each of `returnValueOperands`, each large enough
+  /// for the value of its operand.
+  ValueRange returnValueBuffers;
+  /// Mapping operands that are mapped with the flags at the same position of
+  /// `operandMapFlags` instead of the flags of their data clause operation.
+  /// Those flags are passed as they are, without post-processing.
+  ValueRange operandsWithMapFlags;
+  ArrayRef<acc::MapFlags> operandMapFlags;
+  /// Mapping operands whose map type is combined, when the call runs, with the
+  /// i64 at the same position of `operandRuntimeMapTypes`, in the runtime
+  /// encoding of `acc::MapFlags`, by a bitwise or.
+  ValueRange operandsWithRuntimeMapTypes;
+  ValueRange operandRuntimeMapTypes;
 };
 
 /// The values that describe one object to the runtime, one for each argument
@@ -192,7 +216,10 @@ Value createACCArgumentDescriptor(Operation *mapOp, Value convertedOperand,
 /// symbolTable as in acc::getOrCreateGlobalString. \p options gives the region
 /// flags and the kind of call. Each of `options.returnAddressOperands` has
 /// `acc::MapFlags::return_param` set, and its slot is recorded in
-/// `returnAddressSlots`.
+/// `returnAddressSlots`. When `options.returnValueOperands` is not empty,
+/// `argValues` holds the buffer of each of them in its slot. An aggregate that
+/// is passed as one object per field gets its address and its value in the
+/// slot of its first field.
 LogicalResult emitACCDataRuntimeArgs(
     Location loc, ValueRange mappingOperands, ValueRange convertedOperands,
     ConversionPatternRewriter &rewriter, Region &globalSymbolRegion,
@@ -201,8 +228,11 @@ LogicalResult emitACCDataRuntimeArgs(
     SymbolTable *symbolTable = nullptr);
 
 /// Emit the call to the mapping entry point \p fn for \p mappingOperands,
-/// followed by \p trailingArguments. Emits nothing when there is no operand.
-/// Returns the device address of each of `options.returnAddressOperands`.
+/// followed by \p trailingArguments and, when \p fn is `__tgt_acc_data_begin`,
+/// by the array of value buffers, or by a null pointer when
+/// `options.returnValueOperands` is empty. Only `__tgt_acc_data_begin` returns
+/// values. Emits nothing when there is no operand. Returns the device address
+/// of each of `options.returnAddressOperands`.
 FailureOr<SmallVector<Value>> emitACCDataRuntimeCall(
     Location loc, acc::RuntimeFunction fn, ValueRange mappingOperands,
     ValueRange convertedOperands, ConversionPatternRewriter &rewriter,

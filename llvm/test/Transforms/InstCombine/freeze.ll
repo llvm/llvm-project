@@ -867,6 +867,65 @@ define i32 @propagate_drop_lshr2(i32 %arg, i32 %unknown) {
   ret i32 %v1.fr
 }
 
+define i8 @propagate_bitextract(b32 %arg) {
+; CHECK-LABEL: define i8 @propagate_bitextract(
+; CHECK-SAME: b32 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[ARG_FR:%.*]] = freeze b32 [[ARG]]
+; CHECK-NEXT:    [[V1:%.*]] = bitextract i8, b32 [[ARG_FR]], i32 8
+; CHECK-NEXT:    ret i8 [[V1]]
+;
+  %v1 = bitextract i8, b32 %arg, i32 8
+  %v1.fr = freeze i8 %v1
+  ret i8 %v1.fr
+}
+
+define i8 @propagate_bitextract_noundef(b32 noundef %arg) {
+; CHECK-LABEL: define i8 @propagate_bitextract_noundef(
+; CHECK-SAME: b32 noundef [[ARG:%.*]]) {
+; CHECK-NEXT:    [[V2:%.*]] = bitextract i8, b32 [[ARG]], i32 8
+; CHECK-NEXT:    ret i8 [[V2]]
+;
+  %v1 = bitextract i8, b32 %arg, i32 8
+  %v1.fr = freeze i8 %v1
+  ret i8 %v1.fr
+}
+
+define i8 @neg_propagate_bitextract_unknown(b32 noundef %arg, i32 %unknown) {
+; CHECK-LABEL: define i8 @neg_propagate_bitextract_unknown(
+; CHECK-SAME: b32 noundef [[ARG:%.*]], i32 [[UNKNOWN:%.*]]) {
+; CHECK-NEXT:    [[V1:%.*]] = bitextract i8, b32 [[ARG]], i32 [[UNKNOWN]]
+; CHECK-NEXT:    [[V1_FR:%.*]] = freeze i8 [[V1]]
+; CHECK-NEXT:    ret i8 [[V1_FR]]
+;
+  %v1 = bitextract i8, b32 %arg, i32 %unknown
+  %v1.fr = freeze i8 %v1
+  ret i8 %v1.fr
+}
+
+define b32 @propagate_bitinsert(b32 %arg, i8 noundef %val) {
+; CHECK-LABEL: define b32 @propagate_bitinsert(
+; CHECK-SAME: b32 [[ARG:%.*]], i8 noundef [[VAL:%.*]]) {
+; CHECK-NEXT:    [[ARG_FR:%.*]] = freeze b32 [[ARG]]
+; CHECK-NEXT:    [[V1:%.*]] = bitinsert b32 [[ARG_FR]], i8 [[VAL]], i32 8
+; CHECK-NEXT:    ret b32 [[V1]]
+;
+  %v1 = bitinsert b32 %arg, i8 %val, i32 8
+  %v1.fr = freeze b32 %v1
+  ret b32 %v1.fr
+}
+
+define b32 @neg_propagate_bitinsert_unknown(b32 noundef %arg, i8 noundef %val, i32 %unknown) {
+; CHECK-LABEL: define b32 @neg_propagate_bitinsert_unknown(
+; CHECK-SAME: b32 noundef [[ARG:%.*]], i8 noundef [[VAL:%.*]], i32 [[UNKNOWN:%.*]]) {
+; CHECK-NEXT:    [[V1:%.*]] = bitinsert b32 [[ARG]], i8 [[VAL]], i32 [[UNKNOWN]]
+; CHECK-NEXT:    [[V1_FR:%.*]] = freeze b32 [[V1]]
+; CHECK-NEXT:    ret b32 [[V1_FR]]
+;
+  %v1 = bitinsert b32 %arg, i8 %val, i32 %unknown
+  %v1.fr = freeze b32 %v1
+  ret b32 %v1.fr
+}
+
 define ptr @propagate_drop_gep1(ptr %arg) {
 ; CHECK-LABEL: define ptr @propagate_drop_gep1(
 ; CHECK-SAME: ptr [[ARG:%.*]]) {

@@ -313,6 +313,7 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
   const CodeGenOptions &Opts = getOpts(TM);
   CGPassBuilderOption Opt;
   Opt.EnableGlobalISelAbort = Opts.global_isel_abort;
+  Opt.FunctionSplitting = Opts.function_splitting;
   if (Opts.enable_ipra != BoolOrDefault::Default)
     Opt.EnableIPRA = Opts.enable_ipra == BoolOrDefault::True;
   Opt.EnableFastISelOption = toBoolOrDefault(Opts.fast_isel);
@@ -344,6 +345,9 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
       toBoolOrDefault(Opts.debugify_check_and_strip_all_safe);
   Opt.DisableRAFSProfileLoader = Opts.disable_ra_fsprofile_loader;
   Opt.DisableCFIFixup = Opts.disable_cfi_fixup;
+  Opt.SplitStaticData = Opts.split_static_data;
+  Opt.BasicBlockSectionMatchInfer = Opts.basic_block_section_match_infer;
+  Opt.PropellerMatchBBID = Opts.propeller_match_bbid;
   return Opt;
 }
 
@@ -765,7 +769,7 @@ void TargetPassConfig::addIRPasses() {
     addPass(createGlobalMergeFuncPass());
 
   if (TM->getTargetTriple().isOSWindows())
-    addPass(createWindowsSecureHotPatchingPass());
+    addPass(createWindowsSecureHotPatchingLegacyPass());
 }
 
 /// Turn exception handling constructs into something the code generators can
@@ -1163,13 +1167,13 @@ void TargetPassConfig::addMachinePasses() {
       addPass(llvm::createBasicBlockSectionsProfileReaderWrapperPass(
           TM->getBBSectionsFuncListBuf()));
       if (!Opts.basic_block_section_match_infer || Opts.propeller_match_bbid)
-        addPass(llvm::createBasicBlockPathCloningPass());
+        addPass(llvm::createBasicBlockPathCloningLegacyPass());
       if (Opts.basic_block_section_match_infer)
-        addPass(llvm::createBasicBlockMatchingAndInferencePass());
+        addPass(llvm::createBasicBlockMatchingAndInferenceLegacyPass());
       else
-        addPass(llvm::createInsertCodePrefetchPass());
+        addPass(llvm::createInsertCodePrefetchLegacyPass());
     }
-    addPass(llvm::createBasicBlockSectionsPass(SplitFunctionsWithPGO));
+    addPass(llvm::createBBSectionsLegacyPass(SplitFunctionsWithPGO));
   }
 
   addPostBBSections();

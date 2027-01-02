@@ -467,7 +467,11 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
     acc::OpenACCSupport &accSupport, const acc::ACCRuntimeCallConfig &config,
     ACCDataRuntimeArgs &runtimeArgs, const ACCDataCallOptions &options,
     SymbolTable *symbolTable) {
-  if (mappingOperands.size() != convertedOperands.size())
+  if (mappingOperands.size() != convertedOperands.size() ||
+      options.returnValueOperands.size() != options.returnValueBuffers.size() ||
+      options.operandsWithMapFlags.size() != options.operandMapFlags.size() ||
+      options.operandsWithRuntimeMapTypes.size() !=
+          options.operandRuntimeMapTypes.size())
     return failure();
 
   runtimeArgs.ident =
@@ -513,16 +517,25 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
   constexpr unsigned noSlot = ~0u;
   runtimeArgs.returnAddressSlots.assign(options.returnAddressOperands.size(),
                                         noSlot);
+  SmallVector<unsigned> returnValueSlots(options.returnValueOperands.size(),
+                                         noSlot);
   SmallVector<ACCMappedObjectArgs> objects;
   for (auto [slot, object] : llvm::enumerate(mappedObjects)) {
     auto [operand, converted, firstField] = object;
     Operation *mapOp = operand.getDefiningOp();
     if (!isDataEntryOp(mapOp))
       return failure();
-    std::optional<MapFlags> mapFlags = computePackedMapFlags(mapOp);
-    if (!mapFlags)
-      return failure();
-    *mapFlags = config.postProcessMapFlags(mapOp, *mapFlags);
+    std::optional<MapFlags> mapFlags;
+    for (auto [withFlags, flags] :
+         llvm::zip_equal(options.operandsWithMapFlags, options.operandMapFlags))
+      if (withFlags == operand)
+        mapFlags = flags;
+    if (!mapFlags) {
+      mapFlags = computePackedMapFlags(mapOp);
+      if (!mapFlags)
+        return failure();
+      *mapFlags = config.postProcessMapFlags(mapOp, *mapFlags);
+    }
     LLVM_DEBUG(llvm::dbgs() << "mapping " << *mapOp << "\n  as "
                             << config.formatMapFlags(*mapFlags) << "\n");
 
@@ -556,6 +569,10 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
         *mapFlags = *mapFlags | MapFlags::return_param;
         runtimeArgs.returnAddressSlots[index] = slot;
       }
+      for (auto [index, returned] :
+           llvm::enumerate(options.returnValueOperands))
+        if (returned == operand)
+          returnValueSlots[index] = slot;
     }
     int64_t mapType = config.getMapFlagsRuntimeValue(*mapFlags);
 
@@ -565,16 +582,33 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
       return failure();
     args.size = *size;
     args.type = constantI64(mapLoc, mapType, rewriter);
+    for (auto [withMapType, runtimeMapType] :
+         llvm::zip_equal(options.operandsWithRuntimeMapTypes,
+                         options.operandRuntimeMapTypes))
+      if (withMapType == operand)
+        args.type =
+            LLVM::OrOp::create(rewriter, mapLoc, args.type, runtimeMapType);
     args.name = createACCMappedObjectName(
         mapLoc, operand, accSupport, globalSymbolRegion, symbolTable, rewriter);
     args.descriptor =
         createACCArgumentDescriptor(mapOp, converted, accSupport, rewriter);
     objects.push_back(args);
   }
-  if (llvm::is_contained(runtimeArgs.returnAddressSlots, noSlot))
+  if (llvm::is_contained(runtimeArgs.returnAddressSlots, noSlot) ||
+      llvm::is_contained(returnValueSlots, noSlot))
     return failure();
 
   createACCMappedObjectArrays(loc, objects, runtimeArgs, rewriter);
+  if (!returnValueSlots.empty()) {
+    Value null = LLVM::ZeroOp::create(
+        rewriter, loc, LLVM::LLVMPointerType::get(rewriter.getContext()));
+    SmallVector<Value> buffers(objects.size(), null);
+    for (auto [slot, buffer] :
+         llvm::zip_equal(returnValueSlots, options.returnValueBuffers))
+      buffers[slot] = buffer;
+    runtimeArgs.argValues =
+        createACCDataArray(loc, null.getType(), buffers, rewriter);
+  }
   return success();
 }
 
@@ -596,8 +630,18 @@ FailureOr<SmallVector<Value>> mlir::emitACCDataRuntimeCall(
         mappingOperands.front().getDefiningOp(),
         "unsupported OpenACC data-clause operand");
 
+  assert((!runtimeArgs.argValues ||
+          fn == RuntimeFunction::ACCRTL_tgt_acc_data_begin) &&
+         "only __tgt_acc_data_begin returns values");
   SmallVector<Value> arguments = runtimeArgs.getCallArgs();
   arguments.append(trailingArguments.begin(), trailingArguments.end());
+  if (fn == RuntimeFunction::ACCRTL_tgt_acc_data_begin) {
+    Value argValues = runtimeArgs.argValues;
+    if (!argValues)
+      argValues = LLVM::ZeroOp::create(
+          rewriter, loc, LLVM::LLVMPointerType::get(rewriter.getContext()));
+    arguments.push_back(argValues);
+  }
   if (failed(createRuntimeCall(loc, rewriter, globalSymbolRegion, symbolTable,
                                fn, config, arguments)))
     return failure();

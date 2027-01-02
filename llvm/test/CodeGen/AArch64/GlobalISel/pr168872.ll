@@ -16,8 +16,12 @@ define <4 x ptr> @pr168872(<4 x ptr> %ptrs) {
   ; CHECK-NEXT:   [[BITCAST1:%[0-9]+]]:_(<2 x p0>) = G_BITCAST [[COPY1]](<2 x i64>)
   ; CHECK-NEXT:   [[C:%[0-9]+]]:_(p0) = G_CONSTANT i64 0
   ; CHECK-NEXT:   [[BUILD_VECTOR:%[0-9]+]]:_(<2 x p0>) = G_BUILD_VECTOR [[C]](p0), [[C]](p0)
-  ; CHECK-NEXT:   [[ICMP:%[0-9]+]]:_(<2 x i64>) = G_ICMP intpred(ugt), [[BITCAST]](<2 x p0>), [[BUILD_VECTOR]]
-  ; CHECK-NEXT:   [[ICMP1:%[0-9]+]]:_(<2 x i64>) = G_ICMP intpred(ugt), [[BITCAST1]](<2 x p0>), [[BUILD_VECTOR]]
+  ; CHECK-NEXT:   [[PTRTOINT:%[0-9]+]]:_(<2 x i64>) = G_PTRTOINT [[BITCAST]](<2 x p0>)
+  ; CHECK-NEXT:   [[PTRTOINT1:%[0-9]+]]:_(<2 x i64>) = G_PTRTOINT [[BITCAST1]](<2 x p0>)
+  ; CHECK-NEXT:   [[PTRTOINT2:%[0-9]+]]:_(<2 x i64>) = G_PTRTOINT [[BUILD_VECTOR]](<2 x p0>)
+  ; CHECK-NEXT:   [[PTRTOINT3:%[0-9]+]]:_(<2 x i64>) = G_PTRTOINT [[BUILD_VECTOR]](<2 x p0>)
+  ; CHECK-NEXT:   [[ICMP:%[0-9]+]]:_(<2 x i64>) = G_ICMP intpred(ugt), [[PTRTOINT]](<2 x i64>), [[PTRTOINT2]]
+  ; CHECK-NEXT:   [[ICMP1:%[0-9]+]]:_(<2 x i64>) = G_ICMP intpred(ugt), [[PTRTOINT1]](<2 x i64>), [[PTRTOINT3]]
   ; CHECK-NEXT:   [[SELECT:%[0-9]+]]:_(<2 x p0>) = G_SELECT [[ICMP]](<2 x i64>), [[BITCAST]], [[BUILD_VECTOR]]
   ; CHECK-NEXT:   [[SELECT1:%[0-9]+]]:_(<2 x p0>) = G_SELECT [[ICMP1]](<2 x i64>), [[BITCAST1]], [[BUILD_VECTOR]]
   ; CHECK-NEXT:   [[BITCAST2:%[0-9]+]]:_(<2 x i64>) = G_BITCAST [[SELECT]](<2 x p0>)

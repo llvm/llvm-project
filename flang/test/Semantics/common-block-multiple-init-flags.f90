@@ -23,4 +23,4 @@ end subroutine
 ! DEFAULT: portability: Multiple initialization of COMMON block /cw/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
 ! SILENT-NOT: Multiple initialization
 ! WERROR: error: Semantic errors in {{.*}}common-block-multiple-init-flags.f90
-! WERROR: portability: Multiple initialization of COMMON block /cw/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
+! WERROR: {{[0-9]+}}: error: Multiple initialization of COMMON block /cw/ is not standard; this appearance duplicates the previous initialization [-Werror,-Wmultiple-common-block-init]

@@ -9,10 +9,10 @@
 /// \file
 /// Replaces repeated sequences of instructions with function calls.
 ///
-/// This works by placing every instruction from every basic block in a
-/// suffix tree, and repeatedly querying that tree for repeated sequences of
-/// instructions. If a sequence of instructions appears often, then it ought
-/// to be beneficial to pull out into a function.
+/// This works by mapping every instruction from every basic block to an
+/// integer, and searching the resulting string for repeated sequences of
+/// instructions with a suffix array. If a sequence of instructions appears
+/// often, then it ought to be beneficial to pull out into a function.
 ///
 /// The MachineOutliner communicates with a given target using hooks defined in
 /// TargetInstrInfo.h. The target supplies the outliner with information on how
@@ -41,17 +41,12 @@
 /// http://www.llvm.org/devmtg/2016-11/Slides/Paquette-Outliner.pdf
 ///
 /// The talk provides an overview of how the outliner finds candidates and
-/// ultimately outlines them. It describes how the main data structure for this
-/// pass, the suffix tree, is queried and purged for candidates. It also gives
-/// a simplified suffix tree construction algorithm for suffix trees based off
-/// of the algorithm actually used here, Ukkonen's algorithm.
+/// ultimately outlines them. It finds repeated sequences with a suffix tree
+/// instead of a suffix array.
 ///
 /// For the original RFC for this pass, please see
 ///
 /// http://lists.llvm.org/pipermail/llvm-dev/2016-August/104170.html
-///
-/// For more information on the suffix tree data structure, please see
-/// https://www.cs.helsinki.fi/u/ukkonen/SuffixT1withFigs.pdf
 ///
 //===----------------------------------------------------------------------===//
 #include "llvm/CodeGen/MachineOutliner.h"
@@ -84,7 +79,7 @@
 #include "llvm/IR/PassManager.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/Debug.h"
-#include "llvm/Support/SuffixTree.h"
+#include "llvm/Support/SuffixArray.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
@@ -252,8 +247,7 @@ struct InstructionMapper {
   ///
   /// Two instructions are assigned the same integer if they are identical.
   /// If an instruction is deemed unsafe to outline, then it will be assigned an
-  /// unique integer. The resulting mapping is placed into a suffix tree and
-  /// queried for candidates.
+  /// unique integer. The resulting mapping is searched for repeated sequences.
   ///
   /// \param MBB The \p MachineBasicBlock to be translated into integers.
   /// \param TII \p TargetInstrInfo for the function.
@@ -366,6 +360,8 @@ struct InstructionMapper {
 
     // Are there enough legal instructions in the block for outlining to be
     // possible?
+    // FIXME: A minimum of two may not be suitable for targets like X86 which
+    // support many instruction lengths.
     if (HaveLegalRange) {
       // After we're done every insertion, uniquely terminate this part of the
       // "string". This makes sure we won't match across basic block or function
@@ -384,11 +380,10 @@ struct InstructionMapper {
 /// instructions and replaces them with calls to functions.
 ///
 /// Each instruction is mapped to an unsigned integer and placed in a string.
-/// The resulting mapping is then placed in a \p SuffixTree. The \p SuffixTree
-/// is then repeatedly queried for repeated sequences of instructions. Each
-/// non-overlapping repeated sequence is then placed in its own
-/// \p MachineFunction and each instance is then replaced with a call to that
-/// function.
+/// A suffix array of the string is used to find repeated sequences of
+/// instructions. Each non-overlapping repeated sequence is then placed in its
+/// own \p MachineFunction and each instance is then replaced with a call to
+/// that function.
 struct MachineOutlinerImpl {
   const CodeGenOptions *Opts = nullptr;
 
@@ -425,8 +420,8 @@ struct MachineOutlinerImpl {
   std::unique_ptr<MutableOutlinedHashTree> LocalHashTree;
 
   /// The mode of the outliner.
-  /// When is's CGDataMode::None, candidates are populated with the suffix tree
-  /// within a module and outlined.
+  /// When is's CGDataMode::None, candidates are populated with repeated
+  /// sequences within a module and outlined.
   /// When it's CGDataMode::Write, in addition to CGDataMode::None, the hash
   /// sequences of outlined functions are published into LocalHashTree.
   /// When it's CGDataMode::Read, candidates are populated with the global
@@ -464,15 +459,7 @@ struct MachineOutlinerImpl {
   /// Remark output explaining that a function was outlined.
   void emitOutlinedFunctionRemark(OutlinedFunction &OF);
 
-  /// Find all repeated substrings that satisfy the outlining cost model by
-  /// constructing a suffix tree.
-  ///
-  /// If a substring appears at least twice, then it must be represented by
-  /// an internal node which appears in at least two suffixes. Each suffix
-  /// is represented by a leaf node. To do this, we visit each internal node
-  /// in the tree, using the leaf children of each internal node. If an
-  /// internal node represents a beneficial substring, then we use each of
-  /// its leaf children to find the locations of its substring.
+  /// Find all repeated substrings that satisfy the outlining cost model.
   ///
   /// \param Mapper Contains outlining mapping information.
   /// \param[out] FunctionList Filled with a list of \p OutlinedFunctions
@@ -528,8 +515,7 @@ struct MachineOutlinerImpl {
   /// Calls 'doOutline()' 1 + OutlinerReruns times.
   bool run(Module &M);
 
-  /// Construct a suffix tree on the instructions in \p M and outline repeated
-  /// strings from that tree.
+  /// Find repeated sequences of instructions in \p M and outline them.
   /// \p Mapper is reset with this iteration's instruction mapping.
   bool doOutline(Module &M, std::optional<InstructionMapper> &Mapper,
                  unsigned &OutlinedFunctionNum);
@@ -545,7 +531,7 @@ struct MachineOutlinerImpl {
   }
 
   /// Populate and \p InstructionMapper with instruction-to-integer mappings.
-  /// These are used to construct a suffix tree.
+  /// These are used to find repeated sequences.
   void populateMapper(InstructionMapper &Mapper, Module &M);
 
   /// Initialize information necessary to output a size remark.
@@ -824,29 +810,19 @@ void MachineOutlinerImpl::findCandidates(
     InstructionMapper &Mapper,
     std::vector<std::unique_ptr<OutlinedFunction>> &FunctionList) {
   FunctionList.clear();
-  // IllegalInstrNumber is decremented after assigning each unique separator.
-  SuffixTree ST(Mapper.UnsignedVec, Opts->outliner_leaf_descendants,
-                /*BoundaryStart=*/Mapper.IllegalInstrNumber + 1);
-
-  // First, find all of the repeated substrings in the tree of minimum length
-  // 2.
   std::vector<Candidate> CandidatesForRepeatedSeq;
   LLVM_DEBUG(dbgs() << "*** Discarding overlapping candidates *** \n");
   LLVM_DEBUG(
       dbgs() << "Searching for overlaps in all repeated sequences...\n");
-  for (SuffixTree::RepeatedSubstring &RS : ST) {
+  auto Visit = [&](unsigned StringLen, ArrayRef<unsigned> StartIndices) {
     CandidatesForRepeatedSeq.clear();
-    unsigned StringLen = RS.Length;
     LLVM_DEBUG(dbgs() << "  Sequence length: " << StringLen << "\n");
     // Debug code to keep track of how many candidates we removed.
 #ifndef NDEBUG
     unsigned NumDiscarded = 0;
     unsigned NumKept = 0;
 #endif
-    // Sort the start indices so that we can efficiently check if candidates
-    // overlap with the ones we've already found for this sequence.
-    llvm::sort(RS.StartIndices);
-    for (const unsigned &StartIdx : RS.StartIndices) {
+    for (unsigned StartIdx : StartIndices) {
       // Trick: Discard some candidates that would be incompatible with the
       // ones we've already found for this sequence. This will save us some
       // work in candidate selection.
@@ -904,7 +880,7 @@ void MachineOutlinerImpl::findCandidates(
     // Create an OutlinedFunction to store it and check if it'd be beneficial
     // to outline.
     if (CandidatesForRepeatedSeq.size() < MinRepeats)
-      continue;
+      return;
 
     // Arbitrarily choose a TII from the first candidate.
     // FIXME: Should getOutliningCandidateInfo move to TargetMachine?
@@ -917,7 +893,7 @@ void MachineOutlinerImpl::findCandidates(
     if (!TII->supportsSectionAwareOutlining()) {
       createOutlinedFunctionIfBeneficial(CandidatesForRepeatedSeq, StringLen,
                                          MinRepeats, *TII, FunctionList);
-      continue;
+      return;
     }
 
     LLVM_DEBUG(
@@ -939,7 +915,10 @@ void MachineOutlinerImpl::findCandidates(
       createOutlinedFunctionIfBeneficial(Partition, StringLen, MinRepeats, *TII,
                                          FunctionList);
     }
-  }
+  };
+  forEachRepeatedSubstring(Mapper.UnsignedVec,
+                           /*BoundaryStart=*/Mapper.LegalInstrNumber,
+                           Opts->outliner_leaf_descendants, Visit);
 }
 
 void MachineOutlinerImpl::computeAndPublishHashSequence(MachineFunction &MF,
@@ -1719,7 +1698,7 @@ bool MachineOutlinerImpl::run(Module &M) {
 
   OutlineRepeatedNum = 0;
   // Clear once per module so candidates discovered before a rerun are retained,
-  // even if too few sites survive for the suffix tree to rediscover them.
+  // even if too few sites survive for the suffix array to rediscover them.
   UnprofitableCandidates.clear();
   UnprofitableCandidateHashTree.clear();
   // Each doOutline replaces the mapping; publishing below uses the last one.
@@ -1787,7 +1766,7 @@ bool MachineOutlinerImpl::doOutline(Module &M,
   OutlineFromLinkOnceODRs = Opts->enable_linkonceodr_outlining;
   Mapper.emplace();
 
-  // Prepare instruction mappings for the suffix tree.
+  // Prepare instruction mappings for the suffix array.
   populateMapper(*Mapper, M);
   std::vector<std::unique_ptr<OutlinedFunction>> FunctionList;
 

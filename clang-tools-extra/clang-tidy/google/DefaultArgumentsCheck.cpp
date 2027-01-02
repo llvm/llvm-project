@@ -14,12 +14,19 @@ using namespace clang::ast_matchers;
 
 namespace clang::tidy::google {
 
+namespace {
+AST_MATCHER(ParmVarDecl, hasInheritedDefaultArg) {
+  return Node.hasInheritedDefaultArg();
+}
+} // namespace
+
 void DefaultArgumentsCheck::registerMatchers(MatchFinder *Finder) {
-  Finder->addMatcher(
-      cxxMethodDecl(anyOf(isOverride(), isVirtual()),
-                    hasAnyParameter(parmVarDecl(hasInitializer(expr()))))
-          .bind("Decl"),
-      this);
+  Finder->addMatcher(cxxMethodDecl(anyOf(isOverride(), isVirtual()),
+                                   hasAnyParameter(parmVarDecl(
+                                       hasInitializer(expr()),
+                                       unless(hasInheritedDefaultArg()))))
+                         .bind("Decl"),
+                     this);
 }
 
 void DefaultArgumentsCheck::check(const MatchFinder::MatchResult &Result) {

@@ -767,7 +767,14 @@ LogicalResult LLVM::detail::verifyModuleFlagValue(
     return success();
   }
 
-  if (isa<IntegerAttr, StringAttr, IntrinsicIntegerAttrInterface>(value))
+  if (auto intAttr = dyn_cast<IntegerAttr>(value)) {
+    if (!intAttr.getType().isSignlessInteger())
+      return emitError() << "integer module flag value for key '" << key
+                         << "' must have a signless integer type";
+    return success();
+  }
+
+  if (isa<StringAttr, IntrinsicIntegerAttrInterface>(value))
     return success();
 
   // Allow non-empty ArrayAttr of StringAttrs to represent MDTuples of

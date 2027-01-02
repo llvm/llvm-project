@@ -2,6 +2,8 @@
 // RUN: llvm-mc -filetype=obj -triple=x86_64-pc-linux %s -o %t.o
 // RUN: ld.lld %t.o -o %t -M | FileCheck %s --check-prefix=MAP
 // RUN: llvm-readobj -S %t | FileCheck %s
+// RUN: ld.lld -O0 %t.o -o %t.O0
+// RUN: llvm-readobj -S %t.O0 | FileCheck %s
 
 // MAP:      .rodata{{$}}
 // MAP-NEXT:         <internal>:(.rodata.1)

@@ -13,6 +13,7 @@
 
 #include "RISCV.h"
 #include "RISCVSubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -818,6 +819,7 @@ bool RISCVMergeBaseOffsetLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVMergeBaseOffsetPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return runMergeBaseOffset(MF) ? getMachineFunctionPassPreservedAnalyses()
                                       .preserveSet<CFGAnalyses>()
                                 : PreservedAnalyses::all();

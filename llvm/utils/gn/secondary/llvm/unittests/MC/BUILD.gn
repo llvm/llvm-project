@@ -14,6 +14,7 @@ unittest("MCTests") {
     "DwarfDebugFrameCIE.cpp",
     "DwarfLineTableHeaders.cpp",
     "DwarfLineTables.cpp",
+    "MCContextTest.cpp",
     "MCDisassemblerTest.cpp",
     "MCInstPrinter.cpp",
     "MCPseudoProbeTest.cpp",

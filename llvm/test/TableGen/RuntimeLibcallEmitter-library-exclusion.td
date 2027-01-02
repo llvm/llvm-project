@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 // Check that a LibraryExclusion emits the excluded impls as setUnavailable
 // inside the named library function, guarded on the exclusion's predicate, so

@@ -4095,7 +4095,7 @@ conservative assumptions. Here is an example set of rules that could be used
 to infer `captures`:
 
  * Volatile memory accesses capture the address of the pointer.
- * getelementptr, bitcast, addrspacecast, select, phi: Do not capture anything.
+ * getelementptr, bitcast to pointer types, addrspacecast, select, phi: Do not capture anything.
  * load, va_arg: Do not capture anything (unless volatile).
  * icmp, ptrtoaddr: Captures only address.
  * ptrtoint: Captures address and provenance.
@@ -4103,8 +4103,8 @@ to infer `captures`:
    captured.
  * store, atomicrmw, cmpxchg: Capture the address and provenance of the value
    operand. Do not capture the pointer operand (unless volatile).
- * Other (including insertvalue and insertelement): Conservatively assume
-   address and provenance are captured.
+ * Other (including insertvalue, insertelement, and bitcast to byte type):
+   Conservatively assume address and provenance are captured.
 
 (volatile)=
 
@@ -22478,7 +22478,10 @@ type and first argument.
 
 The intrinsic converts the native LLVM floating-point value to the arbitrary FP
 format specified by `interpretation`, applying the requested rounding mode and
-saturation behavior. The conversion is performed in two steps: first, the value is
+saturation behavior. This intrinsic does not depend on the
+{ref}`floating-point environment <floatenv>`. Subnormal inputs and results are not
+flushed to zero.
+The conversion is performed in two steps: first, the value is
 rounded according to the specified rounding mode to fit the target format's precision;
 then, if the rounded result exceeds the target format's representable range, saturation
 is applied according to the `saturation` parameter. The result is returned as an
@@ -22556,6 +22559,9 @@ overloaded on both its return type and first argument.
 
 The intrinsic interprets the integer value as arbitrary FP bits according to
 `interpretation`, then converts to the native LLVM floating-point result type.
+This intrinsic does not depend on the
+{ref}`floating-point environment <floatenv>`. Subnormal inputs and results are not
+flushed to zero.
 
 Conversions from arbitrary FP formats to native LLVM floating-point types are
 widening conversions (e.g., FP8 to FP16 or FP32), which are exact and require no rounding.

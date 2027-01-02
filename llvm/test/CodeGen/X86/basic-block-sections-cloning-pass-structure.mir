@@ -2,7 +2,7 @@
 ## Machine-CFG analyses (MBFI, MDT, MLI).
 # RUN: echo 'v1' > %t
 # RUN: llc -mtriple=x86_64-pc-linux -basic-block-sections=%t \
-# RUN:     -run-pass=machine-loops,machine-block-freq,machine-block-hash,bb-path-cloning,machine-block-match-infer,block-placement \
+# RUN:     -run-pass=machine-loops,machine-block-freq,machine-block-hash,bb-path-cloning,bb-matching-and-inference,block-placement \
 # RUN:     -verify-machineinstrs=0 -debug-pass=Structure %s -o /dev/null 2>&1 \
 # RUN:   | FileCheck %s
 

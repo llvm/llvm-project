@@ -9,6 +9,7 @@
 #include "llvm/CodeGen/ProcessImplicitDefs.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -186,6 +187,7 @@ bool ProcessImplicitDefsLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 ProcessImplicitDefsPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (!ProcessImplicitDefs().run(MF))
     return PreservedAnalyses::all();
 

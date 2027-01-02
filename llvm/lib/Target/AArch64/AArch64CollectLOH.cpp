@@ -101,6 +101,7 @@
 #include "AArch64MachineFunctionInfo.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -599,6 +600,7 @@ INITIALIZE_PASS(AArch64CollectLOHLegacy, "aarch64-collect-loh",
 PreservedAnalyses
 AArch64CollectLOHPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   runAArch64CollectLOH(MF);
 
   // This pass only collects information.

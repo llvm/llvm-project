@@ -387,8 +387,10 @@ def TuneMONAKA : SubtargetFeature<"fujitsu-monaka", "ARMProcFamily", "MONAKA",
                                  FeaturePredictableSelectIsExpensive,
                                  FeatureEnableSelectOptimize,
                                  FeaturePostRAScheduler,
+                                 FeatureAggressiveFMA,
                                  FeatureArithmeticBccFusion,
-                                 ]>;
+                                 FeatureDisableUnpredicatedLdStLower,
+                                 FeatureUseReciprocalFDivCombineThreshold2]>;
 
 def TuneCarmel : SubtargetFeature<"carmel", "ARMProcFamily", "Carmel",
                                   "Nvidia Carmel processors">;
@@ -1575,7 +1577,7 @@ def : ProcessorModel<"a64fx", A64FXModel, ProcessorFeatures.A64FX,
                      [TuneA64FX]>;
 
 // Fujitsu FUJITSU-MONAKA
-def : ProcessorModel<"fujitsu-monaka", A64FXModel, ProcessorFeatures.MONAKA,
+def : ProcessorModel<"fujitsu-monaka", MONAKAModel, ProcessorFeatures.MONAKA,
                      [TuneMONAKA]>;
 
 // Nvidia Carmel

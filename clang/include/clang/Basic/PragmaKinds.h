@@ -41,7 +41,8 @@ enum PragmaFPKind {
   PFK_Reassociate, // #pragma clang fp reassociate
   PFK_Reciprocal,  // #pragma clang fp reciprocal
   PFK_Exceptions,  // #pragma clang fp exceptions
-  PFK_EvalMethod   // #pragma clang fp eval_method
+  PFK_EvalMethod,  // #pragma clang fp eval_method
+  PFK_Accuracy     // #pragma clang fp accuracy
 };
 }
 

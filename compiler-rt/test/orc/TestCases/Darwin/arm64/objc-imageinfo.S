@@ -39,7 +39,9 @@
 
 // Check error conditions.
 
-// RUN: not %llvm_jitlink %t/main.o %t/swift_4.o %t/swift_5.o 2>&1 | FileCheck %s -check-prefix=SWIFT_ABI
+// RUN: not %llvm_jitlink -num-threads=0 %t/main.o %t/swift_4.o \
+// RUN:                   %t/swift_5.o 2>&1 \
+// RUN:                   | FileCheck %s -check-prefix=SWIFT_ABI
 // SWIFT_ABI: Swift ABI version in {{.*}} does not match first registered flags
 
 // Check merging.

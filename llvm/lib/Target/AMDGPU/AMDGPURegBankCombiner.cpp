@@ -22,6 +22,7 @@
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutorImpl.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -545,13 +546,12 @@ bool AMDGPURegBankCombinerImpl::matchCombine_mul24(MachineInstr &MI,
   Register Src1 = MI.getOperand(2).getReg();
   KnownBits Known0 = VT->getKnownBits(Src0);
   KnownBits Known1 = VT->getKnownBits(Src1);
-  if (STI.hasMulU24() && Known0.countMinLeadingZeros() >= 8 &&
+  if (Known0.countMinLeadingZeros() >= 8 &&
       Known1.countMinLeadingZeros() >= 8) {
     IsSigned = false;
     return true;
   }
-  if (STI.hasMulI24() &&
-      (Known0.countMinSignBits() >= 9 || VT->computeNumSignBits(Src0) >= 9) &&
+  if ((Known0.countMinSignBits() >= 9 || VT->computeNumSignBits(Src0) >= 9) &&
       (Known1.countMinSignBits() >= 9 || VT->computeNumSignBits(Src1) >= 9)) {
     IsSigned = true;
     return true;
@@ -700,15 +700,16 @@ static bool runCombiner(MachineFunction &MF,
                         function_ref<GISelValueTracking *()> GetVT,
                         function_ref<MachineDominatorTree *()> GetMDT,
                         bool EnableOpt) {
+  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   AMDGPURegBankCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().amdgpuregbankcombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
   if (MF.getProperties().hasFailedISel())
     return false;
 
   const Function &F = MF.getFunction();
-  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   CombinerInfo CInfo(/*AllowIllegalOps=*/false, /*ShouldLegalizeIllegal=*/true,
@@ -742,6 +743,13 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties()
+        .setIsSSA()
+        .setLegalized()
+        .setRegBankSelected();
+  }
 
 private:
   bool IsOptLevelNone;
@@ -796,6 +804,7 @@ AMDGPURegBankCombinerPass::AMDGPURegBankCombinerPass(bool IsOptLevelNone)
 PreservedAnalyses
 AMDGPURegBankCombinerPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const Function &F = MF.getFunction();
   bool EnableOpt = MF.getTarget().getOptLevel() != CodeGenOptLevel::None &&
                    !F.hasOptNone() && !shouldSkipOptimizationForOptBisect(F);

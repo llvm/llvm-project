@@ -880,6 +880,25 @@ define i8 @volatile_select(ptr %p, i1 %b) {
   ret i8 %v2
 }
 
+define void @neg_select_store_own_address(i1 %cond) {
+; CHECK-LABEL: @neg_select_store_own_address(
+; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca [2 x ptr], align 8
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND:%.*]], ptr [[A_SROA_0]], ptr null
+; CHECK-NEXT:    [[SEL_VAL:%.*]] = select i1 [[COND]], ptr [[SEL]], ptr null
+; CHECK-NEXT:    store ptr [[SEL_VAL]], ptr [[SEL]], align 8
+; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_0_LOAD:%.*]] = load ptr, ptr [[A_SROA_0]], align 8
+; CHECK-NEXT:    store [2 x ptr] zeroinitializer, ptr [[A_SROA_0_0_A_SROA_0_0_LOAD]], align 8
+; CHECK-NEXT:    ret void
+;
+  %a = alloca [2 x ptr], align 8
+  %sel = select i1 %cond, ptr %a, ptr null
+  %sel.val = select i1 %cond, ptr %sel, ptr null
+  store ptr %sel.val, ptr %sel, align 8
+  %load = load ptr, ptr %a, align 8
+  store [2 x ptr] zeroinitializer, ptr %load, align 8
+  ret void
+}
+
 !0 = !{!"function_entry_count", i32 10}
 !1 = !{!"branch_weights", i32 3, i32 5}
 ;.

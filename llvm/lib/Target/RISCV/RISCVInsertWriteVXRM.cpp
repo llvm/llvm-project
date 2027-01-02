@@ -328,6 +328,11 @@ void RISCVInsertWriteVXRMImpl::computeAnticipated(
   VXRMInfo Anticipated;
   if (MBB.succ_empty()) {
     Anticipated.setUnknown();
+  } else if (any_of(MBB.terminators(), mayChangeVXRM)) {
+    // A write for the successors would go in front of the terminators, where
+    // one that may change VXRM, such as an INLINEASM_BR, would undo it. So
+    // anticipate nothing here, and the successors write VXRM themselves.
+    Anticipated.setUnknown();
   } else {
     // If VXRM writes are expensive, speculate a write into successors that
     // don't need it, but only within a loop so that the write can be hoisted

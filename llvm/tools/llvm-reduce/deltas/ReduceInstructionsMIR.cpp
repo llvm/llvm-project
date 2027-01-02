@@ -144,8 +144,11 @@ static void extractInstrFromFunction(Oracle &O, MachineFunction &MF) {
   }
 
   // Finally delete the MIs.
-  for (auto *MI : ToDelete)
+  for (auto *MI : ToDelete) {
+    if (MI->shouldUpdateAdditionalCallInfo())
+      MF.eraseAdditionalCallInfo(MI);
     MI->eraseFromParent();
+  }
 }
 
 void llvm::reduceInstructionsMIRDeltaPass(Oracle &O,

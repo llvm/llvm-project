@@ -20,6 +20,7 @@
 #include "M68kMachineFunction.h"
 #include "M68kSubtarget.h"
 
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -311,6 +312,10 @@ protected:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+
   bool runOnMachineFunction(MachineFunction &MF) override {
     return M68kCollapseMOVEMImpl().run(MF);
   }
@@ -323,6 +328,8 @@ INITIALIZE_PASS(M68kCollapseMOVEMLegacy, DEBUG_TYPE, PASS_NAME, false, false)
 
 PreservedAnalyses M68kCollapseMOVEMPass::run(MachineFunction &MF,
                                              MachineFunctionAnalysisManager &) {
+  MFPropsModifier _(*this, MF);
+
   if (!M68kCollapseMOVEMImpl().run(MF))
     return PreservedAnalyses::all();
   PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();

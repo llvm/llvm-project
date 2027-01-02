@@ -15,6 +15,22 @@ struct C : public B {
   // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: default arguments on virtual or override methods are prohibited
 };
 
+struct OutOfLine {
+  virtual void f(int I, int J = 3);
+  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: default arguments on virtual or override methods are prohibited
+  virtual void g(int I);
+  virtual void h(int I, int J = 3);
+  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: default arguments on virtual or override methods are prohibited
+};
+
+void OutOfLine::f(int I, int J) {}
+
+void OutOfLine::g(int I = 3) {}
+// CHECK-MESSAGES: :[[@LINE-1]]:17: warning: default arguments on virtual or override methods are prohibited
+
+void OutOfLine::h(int I = 3, int J) {}
+// CHECK-MESSAGES: :[[@LINE-1]]:17: warning: default arguments on virtual or override methods are prohibited
+
 // Negatives.
 struct D : public B {
   void f(int I, int J) override;
