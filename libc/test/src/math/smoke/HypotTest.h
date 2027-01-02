@@ -29,8 +29,11 @@ struct HypotTestTemplate : public LIBC_NAMESPACE::testing::FEnvSafeTest {
                              {T(7), T(24), T(25)}};
 
 #ifndef LIBC_TARGET_ARCH_IS_NVPTX
-    // TODO: Investigate why sNaN tests are failing on nVidia.
-    // https://github.com/llvm/llvm-project/issues/99706.
+    // TODO: Re-enable once NVPTX lowering of llvm.fabs preserves signaling
+    // NaNs instead of canonicalizing them to quiet NaNs.
+    // https://github.com/llvm/llvm-project/issues/99706
+    // https://github.com/llvm/llvm-project/pull/219089
+    // https://github.com/llvm/llvm-project/pull/231595
     EXPECT_FP_EQ(func(inf, sNaN), aNaN);
     EXPECT_FP_EQ(func(sNaN, neg_inf), aNaN);
 #endif // !LIBC_TARGET_ARCH_IS_NVPTX

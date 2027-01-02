@@ -19,6 +19,7 @@
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
+#include "src/__support/macros/properties/architectures.h"
 #include "src/__support/math/pow_double_eval.h"
 #include "src/__support/math/pow_double_eval_fast.h"
 #include "src/math/pow.h"
@@ -70,10 +71,8 @@ public:
       // pow( +-sNaN, exponent )
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, sNaN), FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN, neg_sNaN), FE_INVALID);
-      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN, zero), FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN, POS_EVEN_INTEGER),
                                   FE_INVALID);
-      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(1.0, neg_sNaN), FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(2.0, neg_sNaN), FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, NEG_ODD_INTEGER),
                                   FE_INVALID);
@@ -84,11 +83,20 @@ public:
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, POS_EVEN_INTEGER),
                                   FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, ONE_HALF), FE_INVALID);
-      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, zero), FE_INVALID);
-      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, neg_zero), FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, inf), FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, neg_inf), FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, aNaN), FE_INVALID);
+#ifndef LIBC_TARGET_ARCH_IS_NVPTX
+      // TODO: Re-enable once NVPTX lowering of llvm.fabs preserves signaling
+      // NaNs instead of canonicalizing them to quiet NaNs.
+      // https://github.com/llvm/llvm-project/issues/99706
+      // https://github.com/llvm/llvm-project/pull/219089
+      // https://github.com/llvm/llvm-project/pull/231595
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN, zero), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(1.0, neg_sNaN), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, zero), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, neg_zero), FE_INVALID);
+#endif // !LIBC_TARGET_ARCH_IS_NVPTX
 
       // pow( 0.0, exponent )
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(zero, sNaN), FE_INVALID);
@@ -137,7 +145,11 @@ public:
       EXPECT_FP_IS_NAN(func(neg_zero, aNaN));
 
       // pow( 1.0, exponent )
+#ifndef LIBC_TARGET_ARCH_IS_NVPTX
+      // TODO: Re-enable once NVPTX lowering of llvm.fabs preserves signaling
+      // NaNs (see issues/99706, pull/219089, pull/231595).
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(1.0, sNaN), FE_INVALID);
+#endif // !LIBC_TARGET_ARCH_IS_NVPTX
       EXPECT_FP_EQ(1.0, func(1.0, zero));
       EXPECT_FP_EQ(1.0, func(1.0, neg_zero));
       EXPECT_FP_EQ(1.0, func(1.0, 1.0));
