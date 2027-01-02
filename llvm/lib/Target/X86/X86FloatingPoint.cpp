@@ -101,6 +101,10 @@ private:
   // with no live FP registers.
   SmallVector<LiveBundle, 8> LiveBundles;
 
+  // The FP registers live into each block, by block number, as a bitmask. A
+  // block's live-in list may name more; see setupBlockStack().
+  SmallVector<unsigned, 8> LiveInMasks;
+
   // The edge bundle analysis provides indices into the LiveBundles vector.
   EdgeBundles *Bundles = nullptr;
 
@@ -123,7 +127,8 @@ private:
     return Mask;
   }
 
-  // Partition all the CFG edges into LiveBundles.
+  // Partition all the CFG edges into LiveBundles, and find the FP registers
+  // live into each block.
   void bundleCFGRecomputeKillFlags(MachineFunction &MF);
 
   MachineBasicBlock *MBB = nullptr; // Current basic block
@@ -190,6 +195,7 @@ private:
   // pushReg - Push the specified FP<n> register onto the stack.
   void pushReg(unsigned Reg) {
     assert(Reg < NumFPRegs && "Register number out of range!");
+    assert(!isLive(Reg) && "Register is already on the stack!");
     if (StackTop >= 8)
       report_fatal_error("Stack overflow!");
     Stack[StackTop] = Reg;
@@ -279,7 +285,7 @@ private:
            X86::RFP80RegClass.contains(SrcReg);
   }
 
-  void setKillFlags(MachineBasicBlock &MBB) const;
+  void setKillFlags(MachineBasicBlock &MBB);
 };
 
 class X86FPStackifierLegacy : public MachineFunctionPass {
@@ -402,6 +408,7 @@ bool FPS::run(MachineFunction &MF, EdgeBundles *FunctionBundles) {
 void FPS::bundleCFGRecomputeKillFlags(MachineFunction &MF) {
   assert(LiveBundles.empty() && "Stale data in LiveBundles");
   LiveBundles.resize(Bundles->getNumBundles());
+  LiveInMasks.resize(MF.getNumBlockIDs());
 
   // Gather the actual live-in masks for all MBBs.
   for (MachineBasicBlock &MBB : MF) {
@@ -567,10 +574,16 @@ void FPS::setupBlockStack() {
     pushReg(Bundle.FixStack[i - 1]);
   }
 
-  // Kill off unwanted live-ins. This can happen with a critical edge.
+  // Kill off unwanted live-ins. This can happen with a critical edge, or with a
+  // register in MBB's live-in list that isn't live into MBB. Nothing takes a
+  // register out of the list when the instruction that read it is deleted, but
+  // its value is still on the stack, and has to be popped before an
+  // instruction that writes the register pushes the new value over it, or a
+  // call expects the stack to be empty.
   // FIXME: We could keep these live registers around as zombies. They may need
   // to be revived at the end of a short block. It might save a few instrs.
-  unsigned Mask = calcLiveInMask(MBB, /*RemoveFPs=*/true);
+  unsigned Mask =
+      calcLiveInMask(MBB, /*RemoveFPs=*/true) & LiveInMasks[MBB->getNumber()];
   adjustLiveRegs(Mask, MBB->begin());
   LLVM_DEBUG(MBB->dump());
 }
@@ -1828,7 +1841,11 @@ void FPS::handleSpecialFP(MachineBasicBlock::iterator &Inst) {
     --Inst;
 }
 
-void FPS::setKillFlags(MachineBasicBlock &MBB) const {
+/// Set the kill and dead flags of MBB's FP register operands from the live-in
+/// lists of its successors, and record the FP registers live into MBB in
+/// LiveInMasks. The walk back to the top of MBB finds those for free, and they
+/// may be fewer than MBB's own live-in list names; see setupBlockStack().
+void FPS::setKillFlags(MachineBasicBlock &MBB) {
   const TargetRegisterInfo &TRI =
       *MBB.getParent()->getSubtarget().getRegisterInfo();
   LiveRegUnits LPR(TRI);
@@ -1865,6 +1882,12 @@ void FPS::setKillFlags(MachineBasicBlock &MBB) const {
 
     LPR.stepBackward(MI);
   }
+
+  unsigned &LiveIns = LiveInMasks[MBB.getNumber()];
+  LiveIns = 0;
+  for (unsigned FPReg = 0; FPReg != NumFPRegs; ++FPReg)
+    if (!LPR.available(X86::FP0 + FPReg))
+      LiveIns |= 1u << FPReg;
 }
 
 bool X86FPStackifierLegacy::runOnMachineFunction(MachineFunction &MF) {
