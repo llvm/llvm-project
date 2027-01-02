@@ -1012,16 +1012,17 @@ const DILocalVariable *MachineInstr::getDebugVariable() const {
   return cast<DILocalVariable>(getDebugVariableOp().getMetadata());
 }
 
+static unsigned getDebugExpressionOpIdx(const MachineInstr &MI) {
+  assert(MI.isDebugValueLike() && "not a DBG_VALUE*");
+  return MI.isNonListDebugValue() ? 3 : 1;
+}
+
 const MachineOperand &MachineInstr::getDebugExpressionOp() const {
-  assert((isDebugValueLike()) && "not a DBG_VALUE*");
-  unsigned ExpressionOp = isNonListDebugValue() ? 3 : 1;
-  return getOperand(ExpressionOp);
+  return getOperand(getDebugExpressionOpIdx(*this));
 }
 
 MachineOperand &MachineInstr::getDebugExpressionOp() {
-  assert((isDebugValueLike()) && "not a DBG_VALUE*");
-  unsigned ExpressionOp = isNonListDebugValue() ? 3 : 1;
-  return getOperand(ExpressionOp);
+  return getOperand(getDebugExpressionOpIdx(*this));
 }
 
 const DIExpression *MachineInstr::getDebugExpression() const {
@@ -1029,7 +1030,13 @@ const DIExpression *MachineInstr::getDebugExpression() const {
 }
 
 bool MachineInstr::isDebugEntryValue() const {
-  return isDebugValue() && getDebugExpression()->isEntryValue();
+  if (!isDebugValue())
+    return false;
+  // Handle MIR tests that contain incomplete DBG_VALUEs.
+  unsigned ExprIdx = getDebugExpressionOpIdx(*this);
+  if (getNumOperands() <= ExprIdx || !getOperand(ExprIdx).isMetadata())
+    return false;
+  return getDebugExpression()->isEntryValue();
 }
 
 const TargetRegisterClass*
