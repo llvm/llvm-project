@@ -399,3 +399,34 @@ define i1 @neg_or_trunc_implied(i8 %x, i8 %y) {
 }
 
 declare i1 @llvm.is.constant.i1(i1)
+
+define i1 @and_icmp_ne_with_undef_phi(i32 %x, i32 %y) {
+; CHECK-LABEL: @and_icmp_ne_with_undef_phi(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C1:%.*]] = icmp ne i32 [[X:%.*]], 0
+; CHECK-NEXT:    br i1 [[C1]], label [[THEN:%.*]], label [[END:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[Y1:%.*]] = or i32 [[Y:%.*]], 8
+; CHECK-NEXT:    br label [[END]]
+; CHECK:       end:
+; CHECK-NEXT:    [[P:%.*]] = phi i32 [ undef, [[ENTRY:%.*]] ], [ [[Y1]], [[THEN]] ]
+; CHECK-NEXT:    [[V:%.*]] = or i32 [[X]], 8
+; CHECK-NEXT:    [[C2:%.*]] = icmp ult i32 [[P]], [[V]]
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[C1]], [[C2]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %c1 = icmp ne i32 %x, 0
+  br i1 %c1, label %then, label %end
+
+then:
+  %y1 = or i32 %y, 8
+  br label %end
+
+end:
+  %p = phi i32 [ undef, %entry ], [ %y1, %then ]
+  %v = or i32 %x, 8
+  %c2 = icmp ult i32 %p, %v
+  %r = and i1 %c1, %c2
+  ret i1 %r
+}
