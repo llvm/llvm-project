@@ -2328,6 +2328,15 @@ InstructionCost GCNTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
   }
 
   unsigned Bytes = DL.getTypeStoreSize(Src);
+  // A global load whose caller knows the pointer is uniform is assumed to be
+  // selected as scalar loads of at most 16 dwords. A tail of up to 8 dwords is
+  // widened to one load, and a tail of 9 to 15 dwords takes two.
+  if (Opcode == Instruction::Load && AddressSpace == AMDGPUAS::GLOBAL_ADDRESS &&
+      OpInfo.isUniform() && Alignment >= std::min(Bytes, 4u)) {
+    unsigned Dwords = divideCeil(Bytes, 4);
+    unsigned Tail = Dwords % 16;
+    return Dwords / 16 + (Tail > 8 ? 2 : Tail != 0);
+  }
   if (Opcode == Instruction::Load &&
       (AddressSpace == AMDGPUAS::CONSTANT_ADDRESS ||
        AddressSpace == AMDGPUAS::CONSTANT_ADDRESS_32BIT) &&
