@@ -19,6 +19,9 @@ add_clang_library(clangTidy STATIC
   GlobList.cpp
   NoLintDirectiveHandler.cpp
 
+  PRECOMPILE_HEADERS
+  "${CMAKE_CURRENT_SOURCE_DIR}/pch.h"
+
   DEPENDS
   ClangSACheckers
   omp_gen

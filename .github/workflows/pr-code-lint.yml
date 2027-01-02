@@ -69,6 +69,7 @@ jobs:
                 -DCMAKE_CXX_COMPILER=clang++ \
                 -DCMAKE_C_COMPILER=clang \
                 -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+                -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
                 -DLLVM_INCLUDE_TESTS=OFF \
                 -DCLANG_INCLUDE_TESTS=OFF \
                 -DCMAKE_BUILD_TYPE=Release
