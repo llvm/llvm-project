@@ -5443,6 +5443,106 @@ StmtResult SemaOpenMP::ActOnOpenMPRegionEnd(StmtResult S,
   return SR;
 }
 
+/// Get the thread_limit clause (stored in \p ThreadLimit) and the num_threads
+/// clause (returned) that codegen inspects to compute the number of threads of
+/// the target region \p D. At most one num_threads clause is inspected. This
+/// must be kept in sync with
+/// CGOpenMPRuntime::getNumThreadsExprForTargetDirective.
+static const OMPNumThreadsClause *
+getTargetThreadLimitAndNumThreads(const ASTContext &Ctx,
+                                  const OMPExecutableDirective &D,
+                                  const OMPThreadLimitClause *&ThreadLimit) {
+  // Returns the directive that is the single child of the captured statement.
+  auto GetSingleChildDirective = [&Ctx](const CapturedStmt *CS) {
+    return dyn_cast_or_null<OMPExecutableDirective>(
+        OMPExecutableDirective::getSingleCompoundChild(Ctx,
+                                                       CS->getCapturedStmt()));
+  };
+  // Returns the num_threads clause of the parallel directive that is the single
+  // child of the captured statement, if any.
+  auto GetChildNumThreads =
+      [&](const CapturedStmt *CS) -> const OMPNumThreadsClause * {
+    const OMPExecutableDirective *Dir = GetSingleChildDirective(CS);
+    if (Dir && isOpenMPParallelDirective(Dir->getDirectiveKind()))
+      return Dir->getSingleClause<OMPNumThreadsClause>();
+    return nullptr;
+  };
+
+  ThreadLimit = D.getSingleClause<OMPThreadLimitClause>();
+  switch (D.getDirectiveKind()) {
+  case OMPD_target: {
+    const CapturedStmt *CS = D.getInnermostCapturedStmt();
+    const OMPExecutableDirective *Dir = GetSingleChildDirective(CS);
+    if (!Dir)
+      return nullptr;
+    // The standard is not clear how to resolve two thread_limit clauses. This
+    // keeps the decision made by codegen: the thread_limit of the nested
+    // directive (e.g., teams) takes precedence over the one of the target
+    // directive.
+    if (const auto *TL = Dir->getSingleClause<OMPThreadLimitClause>())
+      ThreadLimit = TL;
+    if (isOpenMPParallelDirective(Dir->getDirectiveKind()))
+      return Dir->getSingleClause<OMPNumThreadsClause>();
+    // Inspect inside a nested teams unless it is combined with 'distribute'
+    // (its associated statement is a loop nest, whose body is not inspected).
+    // Teams combined with 'parallel' or 'loop' constructs were handled above.
+    if (isOpenMPTeamsDirective(Dir->getDirectiveKind()) &&
+        !isOpenMPDistributeDirective(Dir->getDirectiveKind()))
+      return GetChildNumThreads(Dir->getInnermostCapturedStmt());
+    return nullptr;
+  }
+  case OMPD_target_teams:
+    return GetChildNumThreads(D.getInnermostCapturedStmt());
+  case OMPD_target_teams_distribute:
+    // The distribute construct is associated with a loop nest, whose body is
+    // not inspected.
+    return nullptr;
+  case OMPD_target_teams_loop:
+  case OMPD_target_parallel_loop:
+  case OMPD_target_parallel:
+  case OMPD_target_parallel_for:
+  case OMPD_target_parallel_for_simd:
+  case OMPD_target_teams_distribute_parallel_for:
+  case OMPD_target_teams_distribute_parallel_for_simd:
+    return D.getSingleClause<OMPNumThreadsClause>();
+  default:
+    return nullptr;
+  }
+}
+
+/// OpenMP [num_threads Clause, Restrictions]
+/// If the dims-modifier is specified, its dimensionality argument must not
+/// exceed the number of dimensions specified by the thread-limit-var ICV.
+///
+/// Check the num_threads clause that codegen uses for the target region \p D
+/// against its thread_limit clause. If no thread_limit is specified, the ICV
+/// has one dimension. Returns true on error.
+static bool checkTargetNumThreadsDims(Sema &SemaRef,
+                                      const OMPExecutableDirective &D) {
+  const OMPThreadLimitClause *ThreadLimit = nullptr;
+  const OMPNumThreadsClause *NT = getTargetThreadLimitAndNumThreads(
+      SemaRef.getASTContext(), D, ThreadLimit);
+  // The number of expressions has already been checked against the
+  // dimensionality argument of the dims modifier.
+  if (!NT || !NT->getDimsModifierExpr())
+    return false;
+  unsigned LimitDims = ThreadLimit ? ThreadLimit->varlist_size() : 1;
+  if (NT->varlist_size() <= LimitDims)
+    return false;
+
+  SemaRef.Diag(NT->getBeginLoc(),
+               diag::err_omp_num_threads_dims_exceed_thread_limit)
+      << NT->varlist_size() << LimitDims;
+  if (ThreadLimit)
+    SemaRef.Diag(ThreadLimit->getBeginLoc(),
+                 diag::note_omp_thread_limit_icv_set_here);
+  else
+    SemaRef.Diag(D.getBeginLoc(), diag::note_omp_thread_limit_icv_default)
+        << getOpenMPDirectiveName(D.getDirectiveKind(),
+                                  SemaRef.getLangOpts().getOpenMPVersion());
+  return true;
+}
+
 static bool checkCancelRegion(Sema &SemaRef, OpenMPDirectiveKind CurrentRegion,
                               OpenMPDirectiveKind CancelRegion,
                               SourceLocation StartLoc) {
@@ -7460,6 +7560,17 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
                  ErrorFound;
 
   if (ErrorFound)
+    return StmtError();
+
+  // Check the num_threads clauses of the target region, including those of the
+  // nested directives, against its thread_limit clause. The check is deferred
+  // to template instantiation, where the region is no longer dependent. The
+  // dims modifier requires OpenMP 6.1, so skip the analysis for older versions.
+  if (getLangOpts().OpenMP >= 61 && Res.isUsable() &&
+      !SemaRef.CurContext->isDependentContext() &&
+      isOpenMPTargetExecutionDirective(Kind) &&
+      checkTargetNumThreadsDims(SemaRef,
+                                *cast<OMPExecutableDirective>(Res.get())))
     return StmtError();
 
   if (!SemaRef.CurContext->isDependentContext() &&

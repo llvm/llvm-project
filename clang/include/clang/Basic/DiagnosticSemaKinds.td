@@ -13068,6 +13068,13 @@ def err_omp_unexpected_num_exprs
     : Error<"unexpected number of expressions in '%0' clause (expected %1, have %2)">;
 def err_omp_num_threads_expr_list_not_supported_yet
     : Error<"list of expressions for nested parallel regions in 'num_threads' clause is not yet supported">;
+def err_omp_num_threads_dims_exceed_thread_limit : Error<
+  "'dims' modifier in 'num_threads' clause specifies %0 dimensions, but the "
+  "thread-limit-var ICV has %1 %plural{1:dimension|:dimensions}1">;
+def note_omp_thread_limit_icv_set_here : Note<
+  "thread-limit-var ICV is set by this 'thread_limit' clause">;
+def note_omp_thread_limit_icv_default : Note<
+  "thread-limit-var ICV defaults to 1 dimension for this '%0' construct">;
 def err_omp_malformed_complex_modifier : Error<"malformed '%0' complex modifier in '%1' clause">;
 } // end of OpenMP category
 

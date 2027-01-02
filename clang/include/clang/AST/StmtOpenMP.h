@@ -555,6 +555,13 @@ public:
         ->getInnermostCapturedStmt();
   }
 
+  /// Checks if the \p Body is the \a CompoundStmt and returns its child
+  /// statement iff there is only one that is not evaluatable at the compile
+  /// time. Returns \p Body itself (ignoring containers) if it is not a
+  /// compound statement, and null if there are multiple such children.
+  static const Stmt *getSingleCompoundChild(const ASTContext &Ctx,
+                                            const Stmt *Body);
+
   OpenMPDirectiveKind getDirectiveKind() const { return Kind; }
 
   static bool classof(const Stmt *S) {
