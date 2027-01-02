@@ -371,7 +371,7 @@ define <vscale x 2 x i64> @neg_forward_store_scalable(<vscale x 2 x ptr addrspac
 ; CHECK-LABEL: @neg_forward_store_scalable(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store <vscale x 2 x ptr addrspace(4)> [[VAL:%.*]], ptr [[LOC:%.*]], align 16
-; CHECK-NEXT:    [[TMP0:%.*]] = ptrtoint <vscale x 2 x ptr addrspace(4)> [[VAL]] to <vscale x 2 x i64>
+; CHECK-NEXT:    [[TMP0:%.*]] = load <vscale x 2 x i64>, ptr [[LOC]], align 16
 ; CHECK-NEXT:    ret <vscale x 2 x i64> [[TMP0]]
 ;
 entry:
@@ -380,11 +380,24 @@ entry:
   ret <vscale x 2 x i64> %ref
 }
 
+; Nulls have known bit patterns, so we can forward
+define <vscale x 2 x ptr> @forward_store_zero_scalable(ptr %loc) {
+; CHECK-LABEL: @forward_store_zero_scalable(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    store <vscale x 2 x ptr addrspace(4)> splat (ptr addrspace(4) null), ptr [[LOC:%.*]], align 16
+; CHECK-NEXT:    ret <vscale x 2 x ptr> splat (ptr null)
+;
+entry:
+  store <vscale x 2 x ptr addrspace(4)> zeroinitializer, ptr %loc
+  %ref = load <vscale x 2 x ptr>, ptr %loc
+  ret <vscale x 2 x ptr> %ref
+}
+
 define <2 x ptr addrspace(4)> @forward_store_scalable_fixed(<vscale x 2 x ptr addrspace(4)> %val, ptr %loc) vscale_range(2) {
 ; CHECK-LABEL: @forward_store_scalable_fixed(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store <vscale x 2 x ptr addrspace(4)> [[VAL:%.*]], ptr [[LOC:%.*]], align 16
-; CHECK-NEXT:    [[REF:%.*]] = load <2 x ptr addrspace(4)>, ptr [[LOC]], align 16
+; CHECK-NEXT:    [[REF:%.*]] = call <2 x ptr addrspace(4)> @llvm.vector.extract.v2p4.nxv2p4(<vscale x 2 x ptr addrspace(4)> [[VAL]], i64 0)
 ; CHECK-NEXT:    ret <2 x ptr addrspace(4)> [[REF]]
 ;
 entry:
@@ -398,8 +411,7 @@ define i128 @forward_store_external_state_constant(ptr %loc) {
 ; CHECK-LABEL: @forward_store_external_state_constant(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store ptr addrspace(200) @ExternalStateGlobal, ptr [[LOC:%.*]], align 16
-; CHECK-NEXT:    [[REF:%.*]] = load i128, ptr [[LOC]], align 8
-; CHECK-NEXT:    ret i128 [[REF]]
+; CHECK-NEXT:    ret i128 ptrtoint (ptr addrspace(200) @ExternalStateGlobal to i128)
 ;
 entry:
   store ptr addrspace(200) @ExternalStateGlobal, ptr %loc
@@ -420,6 +432,19 @@ entry:
   store <vscale x 1 x ptr addrspace(200)> %val, ptr %loc
   %ref = load <vscale x 2 x double>, ptr %loc
   ret <vscale x 2 x double> %ref
+}
+
+define <vscale x 2 x ptr> @neg_forward_store_external_state_ptr_scalable(<vscale x 1 x ptr addrspace(200)> %val, ptr %loc) {
+; CHECK-LABEL: @neg_forward_store_external_state_ptr_scalable(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    store <vscale x 1 x ptr addrspace(200)> [[VAL:%.*]], ptr [[LOC:%.*]], align 16
+; CHECK-NEXT:    [[REF:%.*]] = load <vscale x 2 x ptr>, ptr [[LOC]], align 16
+; CHECK-NEXT:    ret <vscale x 2 x ptr> [[REF]]
+;
+entry:
+  store <vscale x 1 x ptr addrspace(200)> %val, ptr %loc
+  %ref = load <vscale x 2 x ptr>, ptr %loc
+  ret <vscale x 2 x ptr> %ref
 }
 
 define b128 @neg_forward_store_external_state_byte(ptr addrspace(200) %val, ptr %loc) {
