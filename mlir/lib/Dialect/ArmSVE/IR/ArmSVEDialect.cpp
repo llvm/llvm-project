@@ -32,6 +32,31 @@ static Type getI1SameShape(Type type) {
 }
 
 //===----------------------------------------------------------------------===//
+// ScalableVector versions of general helpers for dot product ops
+//===----------------------------------------------------------------------===//
+
+/// Return the source vector type for the SDOT/UDOT accumulator type `type`,
+/// or null if `type` is not a supported accumulator type. The only supported
+/// pairings are vector<[4]xi32> with vector<[16]xi8> sources and
+/// vector<[2]xi64> with vector<[8]xi16> sources.
+static Type getDotProductSourceType(Type type) {
+  auto vectorType = llvm::dyn_cast<VectorType>(type);
+  if (!vectorType || vectorType.getRank() != 1 || !vectorType.isScalable())
+    return nullptr;
+  auto elementType = llvm::dyn_cast<IntegerType>(vectorType.getElementType());
+  if (!elementType)
+    return nullptr;
+  int64_t numElements = vectorType.getNumElements();
+  unsigned width = elementType.getWidth();
+  if (!((numElements == 4 && width == 32) ||
+        (numElements == 2 && width == 64)))
+    return nullptr;
+  return VectorType::get(4 * numElements,
+                         IntegerType::get(type.getContext(), width / 4),
+                         /*scalable=*/true);
+}
+
+//===----------------------------------------------------------------------===//
 // Tablegen Definitions
 //===----------------------------------------------------------------------===//
 
