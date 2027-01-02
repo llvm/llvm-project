@@ -362,7 +362,8 @@ define void @loop_invariant_definition(i64 %arg, ptr %out) {
 ; CHECK-NEXT:    [[T3]] = add nuw i64 [[T2]], 1
 ; CHECK-NEXT:    br i1 true, label [[T4:%.*]], label [[T1]]
 ; CHECK:       t4:
-; CHECK-NEXT:    [[LSR_IV_NEXT:%.*]] = add i64 [[T3]], -1
+; CHECK-NEXT:    [[T3_LCSSA:%.*]] = phi i64 [ [[T3]], [[T1]] ]
+; CHECK-NEXT:    [[LSR_IV_NEXT:%.*]] = add i64 [[T3_LCSSA]], -1
 ; CHECK-NEXT:    [[T5:%.*]] = trunc i64 [[LSR_IV_NEXT]] to i32
 ; CHECK-NEXT:    [[T6:%.*]] = add i32 [[T5]], 1
 ; CHECK-NEXT:    [[T7:%.*]] = icmp eq i32 [[T5]], [[T6]]

@@ -55,11 +55,11 @@ define fastcc ptr @wrongUseOfPostDominate(ptr readonly %s, i32 %off, ptr readnon
 ; ENABLE-NEXT:  .LBB0_9: @ %while.cond2
 ; ENABLE-NEXT:    @ Parent Loop BB0_8 Depth=1
 ; ENABLE-NEXT:    @ => This Inner Loop Header: Depth=2
-; ENABLE-NEXT:    add r1, r1, #1
-; ENABLE-NEXT:    cmp r1, #1
+; ENABLE-NEXT:    cmp r1, #0
 ; ENABLE-NEXT:    beq .LBB0_19
 ; ENABLE-NEXT:  @ %bb.10: @ %while.body4
 ; ENABLE-NEXT:    @ in Loop: Header=BB0_9 Depth=2
+; ENABLE-NEXT:    add r1, r1, #1
 ; ENABLE-NEXT:    cmp r3, r2
 ; ENABLE-NEXT:    bls .LBB0_9
 ; ENABLE-NEXT:  @ %bb.11: @ %if.then7
@@ -145,11 +145,11 @@ define fastcc ptr @wrongUseOfPostDominate(ptr readonly %s, i32 %off, ptr readnon
 ; DISABLE-NEXT:  .LBB0_8: @ %while.cond2
 ; DISABLE-NEXT:    @ Parent Loop BB0_7 Depth=1
 ; DISABLE-NEXT:    @ => This Inner Loop Header: Depth=2
-; DISABLE-NEXT:    add r1, r1, #1
-; DISABLE-NEXT:    cmp r1, #1
+; DISABLE-NEXT:    cmp r1, #0
 ; DISABLE-NEXT:    beq .LBB0_18
 ; DISABLE-NEXT:  @ %bb.9: @ %while.body4
 ; DISABLE-NEXT:    @ in Loop: Header=BB0_8 Depth=2
+; DISABLE-NEXT:    add r1, r1, #1
 ; DISABLE-NEXT:    cmp r3, r2
 ; DISABLE-NEXT:    bls .LBB0_8
 ; DISABLE-NEXT:  @ %bb.10: @ %if.then7

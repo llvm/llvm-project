@@ -183,12 +183,8 @@ for.cond.cleanup:                                 ; preds = %for.cond.cleanup3, 
 ; CHECK: @ %for.body
 
 ; CHECK-DEFAULT: str{{.*}}, #16]!
-; CHECK-DEFAULT: ldrb{{.*}}, #4]!
-; CHECK-DEFAULT: ldrb{{.*}}, #4]!
 
 ; CHECK-COMPLEX: str{{.*}}, #16]!
-; CHECK-COMPLEX: ldrb{{.*}}, #4]!
-; CHECK-COMPLEX: ldrb{{.*}}, #4]!
 
 ; DISABLED-NOT: ldr{{.*}}]!
 ; DISABLED-NOT: str{{.*}}]!
@@ -294,7 +290,6 @@ for.body:                                         ; preds = %for.body, %for.body
 
 ; CHECK-COMPLEX: ldrsh{{.*}}, #8]!
 ; CHECK-COMPLEX: str{{.*}}, #16]!
-; CHECK-COMPLEX: ldrb{{.*}}, #4]!
 
 ; DISABLED-NOT: ldr{{.*}}]!
 ; DISABLED-NOT: str{{.*}}]!
@@ -504,7 +499,6 @@ for.body:                                         ; preds = %for.body, %for.body
 ; CHECK: @ %for.body4.us
 
 ; CHECK-DEFAULT: ldr{{.*}}, #16]!
-; CHECK-DEFAULT: ldrb{{.*}}, #4]!
 
 ; DISABLED-NOT: ldr{{.*}}]!
 ; DISABLED-NOT: str{{.*}}]!
@@ -735,7 +729,6 @@ for.cond.cleanup:                                 ; preds = %for.cond1.for.cond.
 
 ; TODO: Both input arrays could use pre-indexed loads.
 ; TODO: pre-indexed stores.
-; CHECK-DEFAULT: ldrb{{.*}}, #4]!
 ; CHECK-DEFAULT-NOT: ldr{{.*}}]!
 ; CHECK-DEFAULT-NOT: str{{.*}}]!
 

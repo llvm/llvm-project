@@ -43,6 +43,7 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Transforms/Utils.h"
+#include "llvm/Transforms/Utils/LoopUtils.h"
 
 using namespace llvm;
 
@@ -218,14 +219,18 @@ CanonicalizeFreezeInLoops::CanonicalizeFreezeInLoops() : LoopPass(ID) {
 }
 
 void CanonicalizeFreezeInLoops::getAnalysisUsage(AnalysisUsage &AU) const {
-  AU.addPreservedID(LoopSimplifyID);
+  AU.addRequired<DominatorTreeWrapperPass>();
+  AU.addPreserved<DominatorTreeWrapperPass>();
   AU.addRequired<LoopInfoWrapperPass>();
   AU.addPreserved<LoopInfoWrapperPass>();
   AU.addRequiredID(LoopSimplifyID);
+  AU.addPreservedID(LoopSimplifyID);
+  AU.addRequiredID(LCSSAID);
+  AU.addPreservedID(LCSSAID);
+  AU.addRequired<LCSSAVerificationPass>();
+  AU.addPreserved<LCSSAVerificationPass>();
   AU.addRequired<ScalarEvolutionWrapperPass>();
   AU.addPreserved<ScalarEvolutionWrapperPass>();
-  AU.addRequired<DominatorTreeWrapperPass>();
-  AU.addPreserved<DominatorTreeWrapperPass>();
 }
 
 bool CanonicalizeFreezeInLoops::runOnLoop(Loop *L, LPPassManager &) {
@@ -249,9 +254,7 @@ CanonicalizeFreezeInLoopsPass::run(Loop &L, LoopAnalysisManager &AM,
 
 INITIALIZE_PASS_BEGIN(CanonicalizeFreezeInLoops, "canon-freeze",
                       "Canonicalize Freeze Instructions in Loops", false, false)
-INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(ScalarEvolutionWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(LoopSimplify)
+INITIALIZE_PASS_DEPENDENCY(LoopPass)
 INITIALIZE_PASS_END(CanonicalizeFreezeInLoops, "canon-freeze",
                     "Canonicalize Freeze Instructions in Loops", false, false)
 
