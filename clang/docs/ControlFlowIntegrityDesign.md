@@ -62,7 +62,7 @@ In this case, assuming A is laid out at offset 0 in bit 0, B at offset 0 in
 bit 1 and C at offset 0 in bit 2, the byte array would look like this:
 
 ```c++
-char bits[] = { 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 5, 0, 0 };
+char bits[] = { 0, 0, 1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 5, 0, 0 };
 ```
 
 To emit a virtual call, the compiler will assemble code that checks that
@@ -267,8 +267,7 @@ Dimitar et. al. proposed a novel approach that interleaves virtual tables in
 [^ivtbl].
 This approach is more efficient in terms of space because padding and bit vectors are no longer needed.
 At the same time, it is also more efficient in terms of performance because in the interleaved layout
-address points of the virtual tables are consecutive, thus the validity check of a virtual
-vtable pointer is always a range check.
+address points of the virtual tables are consecutive, thus the validity check of a vtable pointer is always a range check.
 
 At a high level, the interleaving scheme consists of three steps: 1) split virtual table groups into
 separate virtual tables, 2) order virtual tables by a pre-order traversal of the class hierarchy
