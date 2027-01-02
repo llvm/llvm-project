@@ -809,7 +809,11 @@ unsigned getShufflevectorNumGroups(ArrayRef<Value *> VL) {
           if (SV->getOperand(0) != Src)
             return false;
           int Index;
-          if (!SV->isExtractSubvectorMask(Index))
+          // The vectorized shuffle reads the first operands only.
+          if (!SV->isExtractSubvectorMask(Index) ||
+              any_of(SV->getShuffleMask(), [&](int M) {
+                return M >= static_cast<int>(SVNumElements);
+              }))
             return false;
           ExpectedIndex.set(Index / ShuffleMaskSize);
           return true;

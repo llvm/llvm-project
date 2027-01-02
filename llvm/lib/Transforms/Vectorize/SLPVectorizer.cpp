@@ -5467,15 +5467,18 @@ private:
               // A blended-load operand node is the synthetic blend mask, not an
               // IR operand of the load. Use the real pointer operand for
               // scheduling so the def-use counters stay balanced; the mask is
-              // available earlier through the pointer's select.
-              bool IsBlended = Bundle->getTreeEntry()->State ==
-                               TreeEntry::BlendedLoadVectorize;
+              // available earlier through the pointer's select. The shuffles
+              // have the unread second operands replaced by poisons.
+              bool UseInstOperands =
+                  Bundle->getTreeEntry()->State ==
+                      TreeEntry::BlendedLoadVectorize ||
+                  isa<ShuffleVectorInst>(Bundle->getTreeEntry()->getMainOp());
               for (unsigned OpIdx :
                    seq<unsigned>(Bundle->getTreeEntry()->getNumOperands()))
                 if (auto *I = dyn_cast<Instruction>(
-                        IsBlended ? In->getOperand(OpIdx)
-                                  : Bundle->getTreeEntry()->getOperand(
-                                        OpIdx)[Lane])) {
+                        UseInstOperands ? In->getOperand(OpIdx)
+                                        : Bundle->getTreeEntry()->getOperand(
+                                              OpIdx)[Lane])) {
                   FoundInOpColumns |= I == In;
                   LLVM_DEBUG(dbgs() << "SLP:   check for readiness (def): "
                                     << *I << "\n");
@@ -11502,6 +11505,11 @@ class InstructionsCompatibilityAnalysis {
         for (auto [OpIdx, Ops] : enumerate(Operands))
           Ops[Idx] = ConvertedOps[OpIdx];
       }
+      // The second operand of the vectorized shuffles is not read, do not
+      // build the graph for it.
+      if (isa<ShuffleVectorInst>(VL0))
+        Operands.back().assign(VL.size(),
+                               PoisonValue::get(VL0->getOperand(1)->getType()));
       return;
     case Instruction::Select:
       Operands.assign(VL0->getNumOperands(), {VL.size(), nullptr});
