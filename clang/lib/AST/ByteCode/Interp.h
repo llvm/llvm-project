@@ -33,6 +33,7 @@
 #include "State.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Expr.h"
+#include "clang/Basic/TargetInfo.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/Support/Compiler.h"
@@ -4132,7 +4133,9 @@ inline bool BitCastPrim(InterpState &S, CodePtr OpPC, bool TargetIsUCharOrByte,
     if constexpr (std::is_same_v<T, Floating>) {
       assert(Sem);
       Floating Result = S.allocFloat(*Sem);
-      Floating::bitcastFromMemory(Buff.data(), *Sem, &Result);
+      Floating::bitcastFromMemory(
+          Buff.data(), *Sem, S.getASTContext().getTargetInfo().isBigEndian(),
+          &Result);
       S.Stk.push<Floating>(Result);
     } else if constexpr (needsAlloc<T>()) {
       T Result = S.allocAP<T>(ResultBitWidth);

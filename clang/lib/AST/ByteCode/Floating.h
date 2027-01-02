@@ -13,6 +13,7 @@
 #ifndef LLVM_CLANG_AST_INTERP_FLOATING_H
 #define LLVM_CLANG_AST_INTERP_FLOATING_H
 
+#include "ExprConstShared.h"
 #include "Primitives.h"
 #include "clang/AST/APValue.h"
 #include "llvm/ADT/APFloat.h"
@@ -181,15 +182,17 @@ public:
 
   static void bitcastFromMemory(const std::byte *Buff,
                                 const llvm::fltSemantics &Sem,
-                                Floating *Result) {
+                                bool TargetIsBigEndian, Floating *Result) {
     size_t Size = APFloat::semanticsSizeInBits(Sem);
     llvm::APInt API(Size, true);
     llvm::LoadIntFromMemory(API, (const uint8_t *)Buff, Size / 8);
-    Result->copy(APFloat(Sem, API));
+    Result->copy(
+        APFloat(Sem, ConvertFloatBitsForTarget(API, Sem, TargetIsBigEndian)));
   }
 
-  void bitcastToMemory(std::byte *Buff) const {
-    llvm::APInt API = getValue().bitcastToAPInt();
+  void bitcastToMemory(std::byte *Buff, bool TargetIsBigEndian) const {
+    llvm::APInt API = ConvertFloatBitsForTarget(
+        getValue().bitcastToAPInt(), getSemantics(), TargetIsBigEndian);
     llvm::StoreIntToMemory(API, (uint8_t *)Buff, bitWidth() / 8);
   }
 
