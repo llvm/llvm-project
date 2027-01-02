@@ -184,7 +184,7 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/bugprone/unchecked-expected-access>` check.
 
   Identifies unsafe accesses to values and errors contained in
-  `std::expected<T, E>` or `tl::expected<T, E>` objects.
+  `std::expected<T, E>`, `tl::expected<T, E>` or `bsl::expected<T, E>` objects.
 
 - New {doc}`bugprone-unsafe-format-string
   <clang-tidy/checks/bugprone/unsafe-format-string>` check.

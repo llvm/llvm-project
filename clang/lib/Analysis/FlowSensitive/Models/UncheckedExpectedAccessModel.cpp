@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 //
 //  This file defines a dataflow analysis that detects unsafe accesses to the
-//  values of `std::expected` and `tl::expected` objects.
+//  values of `std::expected`, `tl::expected` and `bsl::expected` objects.
 //
 //===----------------------------------------------------------------------===//
 
@@ -24,14 +24,16 @@
 namespace clang {
 namespace dataflow {
 
-/// Returns true if `DC` is `std` or the top-level `tl` namespace, which holds
-/// `tl::expected` (https://github.com/TartanLlama/expected).
+/// Returns true if `DC` is `std` or one of the top-level namespaces `tl` and
+/// `bsl`, which hold `tl::expected` (https://github.com/TartanLlama/expected)
+/// and `bsl::expected` (https://github.com/bloomberg/bde).
 static bool isSupportedNamespace(const DeclContext &DC) {
   if (DC.isStdNamespace())
     return true;
   const auto *NS = dyn_cast<NamespaceDecl>(&DC);
   return NS != nullptr && NS->getDeclName().isIdentifier() &&
-         NS->getName() == "tl" && NS->getParent()->isTranslationUnit();
+         (NS->getName() == "tl" || NS->getName() == "bsl") &&
+         NS->getParent()->isTranslationUnit();
 }
 
 static bool isExpectedClass(const CXXRecordDecl &RD) {
@@ -41,8 +43,11 @@ static bool isExpectedClass(const CXXRecordDecl &RD) {
 
 /// Returns the name of the expected class `RD` to show in diagnostics.
 static llvm::StringRef getExpectedTypeName(const CXXRecordDecl &RD) {
-  return RD.getDeclContext()->isStdNamespace() ? "std::expected"
-                                               : "tl::expected";
+  if (RD.getDeclContext()->isStdNamespace())
+    return "std::expected";
+  return cast<NamespaceDecl>(RD.getDeclContext())->getName() == "bsl"
+             ? "bsl::expected"
+             : "tl::expected";
 }
 
 // Classes derived from the expected class are deliberately not
@@ -64,6 +69,29 @@ static bool isVoidExpectedType(QualType Ty) {
          ValueType.getAsType()->isVoidType();
 }
 
+/// Returns the expected class of the object that `Receiver`, the object
+/// argument of a member call, refers or points to. Returns null for other
+/// objects, including those of classes derived from an expected.
+static const CXXRecordDecl *getReceiverExpectedClass(const Expr *Receiver) {
+  if (Receiver == nullptr)
+    return nullptr;
+
+  // Skip the implicit conversion to the class that declares the method.
+  Receiver = Receiver->IgnoreParens();
+  while (const auto *Cast = dyn_cast<ImplicitCastExpr>(Receiver)) {
+    if (Cast->getCastKind() != CK_UncheckedDerivedToBase &&
+        Cast->getCastKind() != CK_DerivedToBase &&
+        Cast->getCastKind() != CK_NoOp)
+      break;
+    Receiver = Cast->getSubExpr()->IgnoreParens();
+  }
+
+  QualType Ty = Receiver->getType();
+  if (Ty->isPointerType())
+    Ty = Ty->getPointeeType();
+  return isExpectedType(Ty) ? Ty->getAsCXXRecordDecl() : nullptr;
+}
+
 namespace {
 
 using namespace ::clang::ast_matchers;
@@ -77,14 +105,22 @@ AST_MATCHER(CXXRecordDecl, unexpectedClass) {
          isSupportedNamespace(*Node.getDeclContext());
 }
 
+AST_MATCHER(CXXMemberCallExpr, hasExpectedReceiver) {
+  return getReceiverExpectedClass(Node.getImplicitObjectArgument()) != nullptr;
+}
+
+AST_MATCHER(CXXOperatorCallExpr, isMemberOfExpectedReceiver) {
+  return isa_and_nonnull<CXXMethodDecl>(Node.getCalleeDecl()) &&
+         getReceiverExpectedClass(Node.getArg(0)) != nullptr;
+}
+
 auto expectedMemberCall(ast_matchers::internal::Matcher<NamedDecl> Name) {
-  return cxxMemberCallExpr(
-      callee(cxxMethodDecl(Name, ofClass(expectedClass()))));
+  return cxxMemberCallExpr(callee(cxxMethodDecl(Name)), hasExpectedReceiver());
 }
 
 auto expectedOperatorCall(ArrayRef<StringRef> Names) {
   return cxxOperatorCallExpr(hasAnyOverloadedOperatorName(Names),
-                             callee(cxxMethodDecl(ofClass(expectedClass()))));
+                             isMemberOfExpectedReceiver());
 }
 
 auto hasExpectedType() {
@@ -127,26 +163,33 @@ auto expectedConstructor() {
       unless(anyOf(isCopyConstructor(), isMoveConstructor())))));
 }
 
+auto isErrorStateArgument() {
+  return expr(
+      anyOf(hasType(namedDecl(hasAnyName("std::unexpect_t", "tl::unexpect_t",
+                                         "bsl::unexpect_t"))),
+            hasUnexpectedType()));
+}
+
 // `expected(unexpect_t, ...)`, `expected(const unexpected<G> &)` and
 // `expected(unexpected<G> &&)`.
 auto expectedErrorConstructor() {
-  return cxxConstructExpr(
-      expectedConstructor(),
-      hasArgument(0, anyOf(hasType(namedDecl(hasAnyName("std::unexpect_t",
-                                                        "tl::unexpect_t"))),
-                           hasUnexpectedType())));
+  return cxxConstructExpr(expectedConstructor(),
+                          hasArgument(0, isErrorStateArgument()));
 }
 
-// `expected(const expected<U, G> &)` and `expected(expected<U, G> &&)`,
-// matched by declaration since `expected(U &&)` may also take an `expected`.
-AST_MATCHER(CXXConstructorDecl, expectedConvertingConstructorDecl) {
+// Matches constructor templates whose parameter `Index` is an `expected<U, G>`
+// and is the last one without a default argument. They are matched by
+// declaration since `expected(U &&)` may also take an `expected`.
+AST_MATCHER_P(CXXConstructorDecl, isConvertingFromExpectedParam, unsigned,
+              Index) {
   const FunctionTemplateDecl *Template = Node.getPrimaryTemplate();
   if (Template == nullptr)
     return false;
   const FunctionDecl *Pattern = Template->getTemplatedDecl();
-  if (Pattern->getNumParams() != 1)
+  // `bsl::expected` constrains its constructors with defaulted parameters.
+  if (Pattern->getMinRequiredArguments() != Index + 1)
     return false;
-  const auto *ParamType = Pattern->getParamDecl(0)
+  const auto *ParamType = Pattern->getParamDecl(Index)
                               ->getType()
                               .getNonReferenceType()
                               ->getAs<TemplateSpecializationType>();
@@ -158,10 +201,42 @@ AST_MATCHER(CXXConstructorDecl, expectedConvertingConstructorDecl) {
          isExpectedClass(*ParamTemplate->getTemplatedDecl());
 }
 
+// `expected(const expected<U, G> &)` and `expected(expected<U, G> &&)`.
 auto expectedConvertingConstructor() {
   return cxxConstructExpr(
       expectedConstructor(),
-      hasDeclaration(cxxConstructorDecl(expectedConvertingConstructorDecl())));
+      hasDeclaration(cxxConstructorDecl(isConvertingFromExpectedParam(0))));
+}
+
+// `expected(allocator_arg_t, allocator, ...)`. Only `bsl::expected` has these
+// constructors.
+auto expectedAllocatorExtendedConstructor() {
+  return cxxConstructExpr(
+      expectedConstructor(),
+      hasArgument(0, hasType(namedDecl(hasAnyName("std::allocator_arg_t",
+                                                  "bsl::allocator_arg_t")))));
+}
+
+// Allocator-extended versions of the constructors that are matched by
+// `expectedErrorConstructor`.
+auto expectedAllocatorExtendedErrorConstructor() {
+  return cxxConstructExpr(expectedAllocatorExtendedConstructor(),
+                          hasArgument(2, isErrorStateArgument()));
+}
+
+// `expected(allocator_arg_t, allocator, const expected &)` and
+// `expected(allocator_arg_t, allocator, expected &&)`.
+AST_MATCHER(CXXConstructorDecl, isAllocatorExtendedCopyOrMove) {
+  return Node.getPrimaryTemplate() == nullptr && Node.getNumParams() == 3 &&
+         isExpectedType(Node.getParamDecl(2)->getType().getNonReferenceType());
+}
+
+// Allocator-extended versions of the copy, move and converting constructors.
+auto expectedAllocatorExtendedConvertingConstructor() {
+  return cxxConstructExpr(
+      expectedAllocatorExtendedConstructor(),
+      hasDeclaration(cxxConstructorDecl(anyOf(
+          isConvertingFromExpectedParam(2), isAllocatorExtendedCopyOrMove()))));
 }
 
 // Copy and move assignments are handled by the framework.
@@ -177,6 +252,11 @@ auto expectedAssignment() {
 auto expectedErrorAssignment() {
   return cxxOperatorCallExpr(expectedAssignment(),
                              hasArgument(1, hasUnexpectedType()));
+}
+
+auto makeUnexpectedErrorCall() {
+  return callExpr(callee(functionDecl(hasName("::bsl::make_unexpected_error"))),
+                  hasExpectedType());
 }
 
 auto isCallReturningExpected() { return callExpr(hasExpectedType()); }
@@ -340,13 +420,24 @@ void transferErrorConstructor(const CXXConstructExpr *E,
   constructExpected(*E, State.Env.getBoolLiteralValue(false), State.Env);
 }
 
+/// The new expected holds a value if and only if `Source` does.
+void constructFromExpected(const CXXConstructExpr &E, const Expr &Source,
+                           Environment &Env) {
+  if (BoolValue *HasValueVal =
+          getHasValue(Env, Env.get<RecordStorageLocation>(Source)))
+    constructExpected(E, *HasValueVal, Env);
+}
+
 void transferConvertingConstructor(const CXXConstructExpr *E,
                                    const MatchFinder::MatchResult &,
                                    LatticeTransferState &State) {
-  // The new expected holds a value if and only if the source does.
-  if (BoolValue *HasValueVal = getHasValue(
-          State.Env, State.Env.get<RecordStorageLocation>(*E->getArg(0))))
-    constructExpected(*E, *HasValueVal, State.Env);
+  constructFromExpected(*E, *E->getArg(0), State.Env);
+}
+
+void transferAllocatorExtendedConvertingConstructor(
+    const CXXConstructExpr *E, const MatchFinder::MatchResult &,
+    LatticeTransferState &State) {
+  constructFromExpected(*E, *E->getArg(2), State.Env);
 }
 
 void assignExpected(const CXXOperatorCallExpr &E, BoolValue &HasValueVal,
@@ -369,6 +460,13 @@ void transferErrorAssignment(const CXXOperatorCallExpr *E,
                              const MatchFinder::MatchResult &,
                              LatticeTransferState &State) {
   assignExpected(*E, State.Env.getBoolLiteralValue(false), State.Env);
+}
+
+void transferMakeUnexpectedErrorCall(const CallExpr *E,
+                                     const MatchFinder::MatchResult &,
+                                     LatticeTransferState &State) {
+  setHasValue(&State.Env.getResultObjectLocation(*E),
+              State.Env.getBoolLiteralValue(false), State.Env);
 }
 
 void transferCallReturningExpected(const CallExpr *E,
@@ -422,6 +520,13 @@ auto buildTransferMatchSwitch() {
       // expected::expected (converting)
       .CaseOfCFGStmt<CXXConstructExpr>(expectedConvertingConstructor(),
                                        transferConvertingConstructor)
+      // bsl::expected::expected (allocator, then unexpect_t or unexpected)
+      .CaseOfCFGStmt<CXXConstructExpr>(
+          expectedAllocatorExtendedErrorConstructor(), transferErrorConstructor)
+      // bsl::expected::expected (allocator, then copy, move or converting)
+      .CaseOfCFGStmt<CXXConstructExpr>(
+          expectedAllocatorExtendedConvertingConstructor(),
+          transferAllocatorExtendedConvertingConstructor)
       // expected::expected (value, default, in place)
       .CaseOfCFGStmt<CXXConstructExpr>(expectedConstructor(),
                                        transferValueConstructor)
@@ -431,21 +536,23 @@ auto buildTransferMatchSwitch() {
       // expected::operator= (value)
       .CaseOfCFGStmt<CXXOperatorCallExpr>(expectedAssignment(),
                                           transferValueAssignment)
+      // bsl::make_unexpected_error
+      .CaseOfCFGStmt<CallExpr>(makeUnexpectedErrorCall(),
+                               transferMakeUnexpectedErrorCall)
       // other cases of returning expected
       .CaseOfCFGStmt<CallExpr>(isCallReturningExpected(),
                                transferCallReturningExpected)
       .Build();
 }
 
-/// `ExpectedClass` is the class of the called accessor.
+/// `Receiver` is the object argument of the called accessor.
 llvm::SmallVector<UncheckedExpectedAccessDiagnostic>
 diagnoseAccess(SourceLocation AccessLoc, UncheckedExpectedAccessKind Kind,
-               const CXXRecordDecl &ExpectedClass,
-               const RecordStorageLocation *ExpectedLoc,
+               const Expr *Receiver, const RecordStorageLocation *ExpectedLoc,
                const Environment &Env) {
   if (ExpectedLoc != nullptr) {
-    // The matchers only check the class of the called accessor, but the object
-    // may be of a derived class, whose location has no "has_value" field.
+    // The object may still be of a derived class, e.g. after an explicit cast,
+    // whose location has no "has_value" field.
     if (!isExpectedType(ExpectedLoc->getType()))
       return {};
     if (auto *HasValueVal = Env.get<BoolValue>(locForHasValue(*ExpectedLoc))) {
@@ -459,7 +566,8 @@ diagnoseAccess(SourceLocation AccessLoc, UncheckedExpectedAccessKind Kind,
     }
   }
 
-  return {{AccessLoc, Kind, getExpectedTypeName(ExpectedClass)}};
+  return {{AccessLoc, Kind,
+           getExpectedTypeName(*getReceiverExpectedClass(Receiver))}};
 }
 
 auto buildDiagnoseMatchSwitch(
@@ -477,8 +585,8 @@ auto buildDiagnoseMatchSwitch(
                 // expression, so point at the operator token instead.
                 return diagnoseAccess(
                     E->getOperatorLoc(), UncheckedExpectedAccessKind::Value,
-                    *cast<CXXMethodDecl>(E->getCalleeDecl())->getParent(),
-                    Env.get<RecordStorageLocation>(*E->getArg(0)), Env);
+                    E->getArg(0), Env.get<RecordStorageLocation>(*E->getArg(0)),
+                    Env);
               })
           // expected::error
           .CaseOfCFGStmt<CXXMemberCallExpr>(
@@ -487,7 +595,7 @@ auto buildDiagnoseMatchSwitch(
                  const Environment &Env) {
                 return diagnoseAccess(E->getExprLoc(),
                                       UncheckedExpectedAccessKind::Error,
-                                      *E->getMethodDecl()->getParent(),
+                                      E->getImplicitObjectArgument(),
                                       getImplicitObjectLocation(*E, Env), Env);
               });
 
@@ -503,7 +611,7 @@ auto buildDiagnoseMatchSwitch(
                        const Environment &Env) {
                       return diagnoseAccess(
                           E->getExprLoc(), UncheckedExpectedAccessKind::Value,
-                          *E->getMethodDecl()->getParent(),
+                          E->getImplicitObjectArgument(),
                           getImplicitObjectLocation(*E, Env), Env);
                     });
 
@@ -514,7 +622,8 @@ auto buildDiagnoseMatchSwitch(
 
 ast_matchers::StatementMatcher
 UncheckedExpectedAccessModel::callToExpectedClass() {
-  return callExpr(callee(cxxMethodDecl(ofClass(expectedClass()))));
+  return callExpr(anyOf(cxxMemberCallExpr(hasExpectedReceiver()),
+                        cxxOperatorCallExpr(isMemberOfExpectedReceiver())));
 }
 
 UncheckedExpectedAccessModel::UncheckedExpectedAccessModel(ASTContext &Ctx,

@@ -1385,6 +1385,470 @@ void swap(expected<T, E> &lhs, expected<T, E> &rhs);
 #endif // TL_EXPECTED_H
 )";
 
+static constexpr char BslExpectedHeader[] = R"(
+#ifndef BSL_EXPECTED_H
+#define BSL_EXPECTED_H
+
+// Mock of `bsl::expected` from https://github.com/bloomberg/bde.
+//
+// Unlike `std::expected`, it inherits most of its accessors from internal base
+// classes, and its constructors are constrained by defaulted parameters. If the
+// value or the error type is allocator-aware, so is the expected.
+
+#include "std_expected.h"
+#include "std_type_traits.h"
+
+namespace std {
+struct allocator_arg_t {
+  explicit allocator_arg_t() = default;
+};
+inline constexpr allocator_arg_t allocator_arg{};
+} // namespace std
+
+namespace BloombergLP {
+namespace bslma {
+template <class T> struct UsesBslmaAllocator : std::false_type {};
+} // namespace bslma
+
+namespace bslmf {
+template <class T> using MovableRef_Deduced = T &&;
+} // namespace bslmf
+
+namespace bslstl {
+struct Expected_ExpNoSuchType {
+  explicit constexpr Expected_ExpNoSuchType(int) noexcept {}
+};
+} // namespace bslstl
+} // namespace BloombergLP
+
+namespace bsl {
+
+template <class T = char> class allocator {};
+
+// An allocator-aware type.
+class string {
+public:
+  string();
+  string(const char *s, const allocator<> &a = allocator<>());
+  int size() const;
+};
+
+} // namespace bsl
+
+namespace BloombergLP {
+namespace bslma {
+template <> struct UsesBslmaAllocator<bsl::string> : std::true_type {};
+} // namespace bslma
+} // namespace BloombergLP
+
+namespace bsl {
+
+using std::allocator_arg;
+using std::allocator_arg_t;
+using std::in_place;
+using std::in_place_t;
+
+#if __cplusplus >= 202302L
+using std::unexpect;
+using std::unexpect_t;
+#else
+struct unexpect_t {
+  constexpr explicit unexpect_t() {}
+};
+inline constexpr unexpect_t unexpect = unexpect_t();
+#endif
+
+template <class T>
+using remove_cvref_t =
+    typename std::remove_cv<typename std::remove_reference<T>::type>::type;
+
+template <class E> class Unexpected_Base {
+public:
+  const E &error() const &;
+  E &error() &;
+  const E &&error() const &&;
+  E &&error() &&;
+};
+
+template <class E> class unexpected : public Unexpected_Base<E> {
+public:
+  unexpected(const unexpected &original);
+  unexpected(unexpected &&original);
+
+  template <class G = E>
+  explicit unexpected(
+      G &&error,
+      std::enable_if_t<__is_constructible(E, G) &&
+                       !std::is_same<remove_cvref_t<G>, unexpected>::value &&
+                       !std::is_same<remove_cvref_t<G>, in_place_t>::value> * =
+          0);
+};
+
+template <class E> unexpected(E) -> unexpected<E>;
+
+template <class T, class E> class expected;
+
+template <class> constexpr bool Expected_IsBslExpected_v = false;
+template <class T, class E>
+constexpr bool Expected_IsBslExpected_v<expected<T, E>> = true;
+
+template <class> constexpr bool Unexpected_IsBslUnexpected_v = false;
+template <class E>
+constexpr bool Unexpected_IsBslUnexpected_v<unexpected<E>> = true;
+
+// The type of the defaulted parameters that constrain the constructors.
+template <bool B>
+using Expected_EnableIf =
+    std::enable_if_t<B, BloombergLP::bslstl::Expected_ExpNoSuchType>;
+
+// Whether `expected<T, E>` has converting constructors from `expected<U, G>`,
+// where `UF` and `GF` are the types of the forwarded value and error.
+template <class T, class E, class U, class G, class UF, class GF>
+constexpr bool Expected_ConstructsFromExpected =
+    ((std::is_void<T>::value && std::is_void<U>::value) ||
+     __is_constructible(T, UF)) &&
+    __is_constructible(E, GF) &&
+    (std::is_same<typename std::remove_cv<T>::type, bool>::value ||
+     !(__is_constructible(T, expected<U, G> &) ||
+       __is_constructible(T, expected<U, G>) ||
+       __is_constructible(T, const expected<U, G> &) ||
+       __is_constructible(T, const expected<U, G>)));
+
+template <class T> struct Expected_ConstRef {
+  using type = const T &;
+};
+template <> struct Expected_ConstRef<void> {
+  using type = void;
+};
+
+template <class T, class E, class U>
+constexpr bool Expected_ConstructsFromValue =
+    !std::is_same<remove_cvref_t<U>, in_place_t>::value &&
+    !std::is_same<remove_cvref_t<U>, expected<T, E>>::value &&
+    !std::is_same<remove_cvref_t<U>, unexpect_t>::value &&
+    !Unexpected_IsBslUnexpected_v<remove_cvref_t<U>> &&
+    __is_constructible(T, U) &&
+    (!std::is_same<typename std::remove_cv<T>::type, bool>::value ||
+     !Expected_IsBslExpected_v<remove_cvref_t<U>>);
+
+template <class T, class E>
+constexpr bool Expected_UsesBslma_v =
+    BloombergLP::bslma::UsesBslmaAllocator<T>::value ||
+    BloombergLP::bslma::UsesBslmaAllocator<E>::value;
+
+// The type of the allocator parameter. If neither the value nor the error type
+// is allocator-aware, it cannot be constructed.
+template <bool UsesBslma> struct Expected_AllocType {
+  using type = allocator<>;
+};
+template <> struct Expected_AllocType<false> {
+  struct type {
+  private:
+    explicit type(int) = delete;
+  };
+};
+
+// The base class of `expected<T, E>` for a non-`void` value type.
+template <class T, class E, bool UsesBslma = Expected_UsesBslma_v<T, E>>
+class Expected_Base {
+public:
+  typedef typename Expected_AllocType<UsesBslma>::type AllocType;
+
+  template <class... Args>
+  std::enable_if_t<__is_constructible(T, Args...), T &>
+  emplace(Args &&...args) noexcept;
+
+  bool has_value() const noexcept;
+
+  E &error() &;
+  const E &error() const &;
+  E &&error() &&;
+  const E &&error() const &&;
+
+  template <class U> T value_or(U &&value) const &;
+  template <class U> T value_or(U &&value) &&;
+
+  template <class G> E error_or(G &&error) const &;
+  template <class G> E error_or(G &&error) &&;
+
+  T &value() &;
+  const T &value() const &;
+  T &&value() &&;
+  const T &&value() const &&;
+
+  const T *operator->() const;
+  T *operator->();
+
+  const T &operator*() const &;
+  T &operator*() &;
+  const T &&operator*() const &&;
+  T &&operator*() &&;
+};
+
+// The base class of `expected<void, E>`.
+template <class E, bool UsesBslma = Expected_UsesBslma_v<void, E>>
+class Expected_VoidBase {
+public:
+  typedef typename Expected_AllocType<UsesBslma>::type AllocType;
+
+  void emplace() noexcept;
+
+  bool has_value() const noexcept;
+
+  void operator*() const;
+
+  E &error() &;
+  const E &error() const &;
+  E &&error() &&;
+  const E &&error() const &&;
+
+  template <class G> E error_or(G &&error) const &;
+  template <class G> E error_or(G &&error) &&;
+
+  void value() const &;
+  void value() &&;
+};
+
+template <class T, class E> struct Expected_BaseType {
+  using type = Expected_Base<T, E>;
+};
+template <class E> struct Expected_BaseType<void, E> {
+  using type = Expected_VoidBase<E>;
+};
+
+// The result of `transform` called with `F` on an expected. `Self` is the type
+// of the expected, including its value category.
+template <class Self, class F, class T = typename remove_cvref_t<Self>::value_type>
+struct Expected_TransformResult {
+  using type = expected<
+      typename std::remove_cv<decltype(std::declval<F>()(
+          *std::declval<Self>()))>::type,
+      typename remove_cvref_t<Self>::error_type>;
+};
+template <class Self, class F> struct Expected_TransformResult<Self, F, void> {
+  using type =
+      expected<typename std::remove_cv<decltype(std::declval<F>()())>::type,
+               typename remove_cvref_t<Self>::error_type>;
+};
+
+// The result of `transform_error`.
+template <class Self, class F> struct Expected_TransformErrorResult {
+  using type = expected<typename remove_cvref_t<Self>::value_type,
+                        typename std::remove_cv<decltype(std::declval<F>()(
+                            std::declval<Self>().error()))>::type>;
+};
+
+template <class T, class E>
+class expected : public Expected_BaseType<T, E>::type {
+  using NoSuchType = BloombergLP::bslstl::Expected_ExpNoSuchType;
+  using Base = typename Expected_BaseType<T, E>::type;
+
+public:
+  typedef typename Base::AllocType AllocType;
+  typedef T value_type;
+  typedef E error_type;
+  typedef unexpected<E> unexpected_type;
+
+  expected();
+  expected(const expected &original);
+  expected(expected &&original);
+
+  template <class U, class G>
+  expected(const expected<U, G> &other,
+           Expected_EnableIf<Expected_ConstructsFromExpected<
+               T, E, U, G, typename Expected_ConstRef<U>::type, const G &>> =
+               NoSuchType(0));
+  template <class U, class G>
+  expected(BloombergLP::bslmf::MovableRef_Deduced<expected<U, G>> other,
+           Expected_EnableIf<
+               Expected_ConstructsFromExpected<T, E, U, G, U, G>> =
+               NoSuchType(0));
+
+  template <class U = typename std::remove_cv<T>::type>
+  expected(U &&value, Expected_EnableIf<Expected_ConstructsFromValue<T, E, U>> =
+                          NoSuchType(0));
+
+  template <class G>
+  expected(const unexpected<G> &error,
+           Expected_EnableIf<__is_constructible(E, const G &)> = NoSuchType(0));
+  template <class G>
+  expected(BloombergLP::bslmf::MovableRef_Deduced<unexpected<G>> error,
+           Expected_EnableIf<__is_constructible(E, G)> = NoSuchType(0));
+
+  template <class... Args> explicit expected(in_place_t, Args &&...args);
+  template <class... Args> explicit expected(unexpect_t, Args &&...args);
+
+  // Allocator-extended versions of the constructors above.
+  expected(allocator_arg_t, AllocType allocator);
+  expected(allocator_arg_t, AllocType allocator, const expected &original);
+  expected(allocator_arg_t, AllocType allocator, expected &&original);
+
+  template <class U, class G>
+  expected(allocator_arg_t, AllocType allocator, const expected<U, G> &other,
+           Expected_EnableIf<Expected_ConstructsFromExpected<
+               T, E, U, G, typename Expected_ConstRef<U>::type, const G &>> =
+               NoSuchType(0));
+  template <class U, class G>
+  expected(allocator_arg_t, AllocType allocator,
+           BloombergLP::bslmf::MovableRef_Deduced<expected<U, G>> other,
+           Expected_EnableIf<
+               Expected_ConstructsFromExpected<T, E, U, G, U, G>> =
+               NoSuchType(0));
+
+  template <class U>
+  expected(allocator_arg_t, AllocType allocator, U &&value,
+           Expected_EnableIf<Expected_ConstructsFromValue<T, E, U>> =
+               NoSuchType(0));
+
+  template <class G>
+  expected(allocator_arg_t, AllocType allocator, const unexpected<G> &error,
+           Expected_EnableIf<__is_constructible(E, const G &)> = NoSuchType(0));
+  template <class G>
+  expected(allocator_arg_t, AllocType allocator,
+           BloombergLP::bslmf::MovableRef_Deduced<unexpected<G>> error,
+           Expected_EnableIf<__is_constructible(E, G)> = NoSuchType(0));
+
+  template <class... Args>
+  explicit expected(allocator_arg_t, AllocType allocator, in_place_t,
+                    Args &&...args);
+  template <class... Args>
+  explicit expected(allocator_arg_t, AllocType allocator, unexpect_t,
+                    Args &&...args);
+
+  expected &operator=(const expected &rhs);
+  expected &operator=(expected &&rhs);
+
+  // `V` delays forming `T &`, which is ill-formed for `void`.
+  template <class U = T, class V = T>
+  std::enable_if_t<!std::is_void<V>::value &&
+                       !std::is_same<expected, remove_cvref_t<U>>::value &&
+                       !Unexpected_IsBslUnexpected_v<remove_cvref_t<U>> &&
+                       __is_constructible(V, U) && __is_assignable(V &, U),
+                   expected &>
+  operator=(U &&rhs);
+  template <class G>
+  std::enable_if_t<__is_constructible(E, const G &), expected &>
+  operator=(const unexpected<G> &rhs);
+  template <class G>
+  std::enable_if_t<__is_constructible(E, G), expected &>
+  operator=(BloombergLP::bslmf::MovableRef_Deduced<unexpected<G>> rhs);
+
+  void swap(expected &other);
+
+  explicit operator bool() const noexcept;
+
+  // These are defined, so that they can be called with lambdas, whose types
+  // have no linkage.
+  template <class F> auto transform(F &&) & {
+    return typename Expected_TransformResult<expected &, F>::type();
+  }
+  template <class F> auto transform(F &&) && {
+    return typename Expected_TransformResult<expected, F>::type();
+  }
+  template <class F> auto transform(F &&) const & {
+    return typename Expected_TransformResult<const expected &, F>::type();
+  }
+  template <class F> auto transform(F &&) const && {
+    return typename Expected_TransformResult<const expected, F>::type();
+  }
+
+  template <class F> auto transform_error(F &&) & {
+    return typename Expected_TransformErrorResult<expected &, F>::type();
+  }
+  template <class F> auto transform_error(F &&) && {
+    return typename Expected_TransformErrorResult<expected, F>::type();
+  }
+  template <class F> auto transform_error(F &&) const & {
+    return typename Expected_TransformErrorResult<const expected &, F>::type();
+  }
+  template <class F> auto transform_error(F &&) const && {
+    return typename Expected_TransformErrorResult<const expected, F>::type();
+  }
+
+  template <class T2 = T, class E2 = E>
+  friend std::enable_if_t<std::is_void<T>::value == std::is_void<T2>::value,
+                          bool>
+  operator==(const expected &x, const expected<T2, E2> &y) {
+    return false;
+  }
+  template <class T2 = T, class E2 = E>
+  friend std::enable_if_t<std::is_void<T>::value == std::is_void<T2>::value,
+                          bool>
+  operator!=(const expected &x, const expected<T2, E2> &y) {
+    return false;
+  }
+
+  template <class T2 = T>
+  friend std::enable_if_t<!std::is_void<T>::value &&
+                              !Expected_IsBslExpected_v<T2> &&
+                              !Unexpected_IsBslUnexpected_v<T2>,
+                          bool>
+  operator==(const expected &exp, const T2 &val) {
+    return false;
+  }
+  template <class T2 = T>
+  friend std::enable_if_t<!std::is_void<T>::value &&
+                              !Expected_IsBslExpected_v<T2> &&
+                              !Unexpected_IsBslUnexpected_v<T2>,
+                          bool>
+  operator==(const T2 &val, const expected &exp) {
+    return false;
+  }
+  template <class T2 = T>
+  friend std::enable_if_t<!std::is_void<T>::value &&
+                              !Expected_IsBslExpected_v<T2> &&
+                              !Unexpected_IsBslUnexpected_v<T2>,
+                          bool>
+  operator!=(const expected &exp, const T2 &val) {
+    return false;
+  }
+  template <class T2 = T>
+  friend std::enable_if_t<!std::is_void<T>::value &&
+                              !Expected_IsBslExpected_v<T2> &&
+                              !Unexpected_IsBslUnexpected_v<T2>,
+                          bool>
+  operator!=(const T2 &val, const expected &exp) {
+    return false;
+  }
+
+  template <class E2>
+  friend bool operator==(const expected &exp, const unexpected<E2> &err) {
+    return false;
+  }
+  template <class E2>
+  friend bool operator==(const unexpected<E2> &err, const expected &exp) {
+    return false;
+  }
+  template <class E2>
+  friend bool operator!=(const expected &exp, const unexpected<E2> &err) {
+    return false;
+  }
+  template <class E2>
+  friend bool operator!=(const unexpected<E2> &err, const expected &exp) {
+    return false;
+  }
+};
+
+template <class T, class E>
+expected<T, typename std::decay<E>::type> make_unexpected_error(E &&error);
+template <class T, class E>
+expected<T, typename std::decay<E>::type> make_unexpected_error(
+    allocator_arg_t,
+    typename expected<T, typename std::decay<E>::type>::AllocType allocator,
+    E &&error);
+template <class T, class E, class Arg>
+std::enable_if_t<!std::is_same<Arg, E>::value, expected<T, E>>
+make_unexpected_error(Arg &&arg);
+template <class T, class E, class Arg>
+std::enable_if_t<!std::is_same<Arg, E>::value, expected<T, E>>
+make_unexpected_error(allocator_arg_t,
+                      typename expected<T, E>::AllocType allocator, Arg &&arg);
+
+} // namespace bsl
+
+#endif // BSL_EXPECTED_H
+)";
+
 static constexpr char AbslOptionalHeader[] = R"(
 #include "absl_type_traits.h"
 #include "std_initializer_list.h"
@@ -3070,6 +3534,7 @@ std::vector<std::pair<std::string, std::string>> getMockHeaders() {
   Headers.emplace_back("std_optional.h", StdOptionalHeader);
   Headers.emplace_back("std_expected.h", StdExpectedHeader);
   Headers.emplace_back("tl_expected.h", TlExpectedHeader);
+  Headers.emplace_back("bsl_expected.h", BslExpectedHeader);
   Headers.emplace_back("std_coroutine.h", StdCoroutineHeader);
   Headers.emplace_back("absl_type_traits.h", AbslTypeTraitsHeader);
   Headers.emplace_back("absl_optional.h", AbslOptionalHeader);

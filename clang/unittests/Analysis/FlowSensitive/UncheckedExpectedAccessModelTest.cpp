@@ -61,8 +61,9 @@ protected:
   // - Given "// [[unsafe:error]]" annotations on a line, we expect a diagnostic
   //   for an unchecked error access on that line.
   void ExpectDiagnosticsFor(std::string SourceCode) {
-    // `tl::expected` is usable since C++17, and `std::expected` since C++23.
-    if (GetParam().NamespaceName == "tl")
+    // The mocks of `tl::expected` and `bsl::expected` are usable since C++17,
+    // and `std::expected` since C++23.
+    if (GetParam().NamespaceName != "std")
       ExpectDiagnosticsFor(SourceCode, "-std=c++17");
     ExpectDiagnosticsFor(SourceCode, "-std=c++23");
   }
@@ -72,6 +73,7 @@ protected:
 
     auto Headers = getMockHeaders();
     Headers.emplace_back("unchecked_expected_access_test.h", R"(
+      #include "bsl_expected.h"
       #include "std_expected.h"
       #include "std_utility.h"
       #include "tl_expected.h"
@@ -141,7 +143,8 @@ protected:
 INSTANTIATE_TEST_SUITE_P(
     UncheckedExpectedUseTestInst, UncheckedExpectedAccessTest,
     ::testing::Values(ExpectedTypeIdentifier{"std"},
-                      ExpectedTypeIdentifier{"tl"}),
+                      ExpectedTypeIdentifier{"tl"},
+                      ExpectedTypeIdentifier{"bsl"}),
     [](const ::testing::TestParamInfo<ExpectedTypeIdentifier> &Info) {
       return Info.param.NamespaceName;
     });
@@ -167,6 +170,41 @@ TEST_P(UncheckedExpectedAccessTest, NonTrackedExpectedType) {
   )");
 }
 
+// Verifies that internal base classes of `bsl::expected` and similarly-named
+// classes are ignored.
+TEST_P(UncheckedExpectedAccessTest, NonTrackedBslExpectedBase) {
+  if (GetParam().NamespaceName != "bsl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    namespace bsl {
+    struct Other : Expected_Base<int, int> {};
+    }
+
+    namespace other {
+    template <typename T, typename E>
+    struct Expected_Base {
+      T value();
+      E error();
+    };
+    template <typename T, typename E>
+    struct expected : Expected_Base<T, E> {};
+    }
+
+    void target(bsl::Expected_Base<int, int> &base, bsl::Other &o,
+                other::expected<int, int> &e) {
+      base.value();
+      *base;
+      base.error();
+      o.value();
+      e.value();
+      e.error();
+    }
+  )");
+}
+
 // Classes derived from an expected are deliberately not analyzed.
 TEST_P(UncheckedExpectedAccessTest, DerivedClassIsNotAnalyzed) {
   ExpectDiagnosticsFor(R"(
@@ -178,6 +216,29 @@ TEST_P(UncheckedExpectedAccessTest, DerivedClassIsNotAnalyzed) {
       d.value();
       *d;
       d.error();
+    }
+  )");
+
+  // The framework has no storage locations for these objects.
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    struct Foo {
+      void foo() const {}
+    };
+
+    struct Derived : $ns::expected<Foo, int> {};
+
+    void target(Derived (&arr)[2], int i) {
+      Make<Derived &>().value();
+      *Make<Derived &>();
+      Make<Derived &>()->foo();
+      Make<Derived &>().error();
+      Make<Derived *>()->value();
+      arr[i].value();
+      *arr[i];
+      arr[i]->foo();
+      arr[i].error();
     }
   )");
 }
@@ -288,7 +349,7 @@ TEST_P(UncheckedExpectedAccessTest, UnwrapFunctionCallResultNoCheck) {
 
 TEST_P(UncheckedExpectedAccessTest, UnwrapVoidUsingValueNoCheck) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -575,7 +636,7 @@ TEST_P(UncheckedExpectedAccessTest, ValueAndErrorChecked) {
 
 TEST_P(UncheckedExpectedAccessTest, ErrorOrIsNotAnAccess) {
   // `tl::expected` has no `error_or()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -938,7 +999,7 @@ TEST_P(UncheckedExpectedAccessTest, EqualToUnexpectedUnchecked) {
 
 TEST_P(UncheckedExpectedAccessTest, EqualToUnexpectedUncheckedVoidValue) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -997,7 +1058,7 @@ TEST_P(UncheckedExpectedAccessTest, Emplace) {
 
 TEST_P(UncheckedExpectedAccessTest, EmplaceVoid) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1189,7 +1250,7 @@ TEST_P(UncheckedExpectedAccessTest, Construct) {
 
 TEST_P(UncheckedExpectedAccessTest, ConstructVoid) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1389,7 +1450,7 @@ TEST_P(UncheckedExpectedAccessTest, ConstructNestedUnchecked) {
 // converting constructor, not from the value `bool(e)`.
 TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpected) {
   // `tl::expected<bool, E>` is built from `bool(e)`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1429,7 +1490,7 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpected) {
 
 TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpectedUnchecked) {
   // `tl::expected<bool, E>` is built from `bool(e)`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1464,7 +1525,7 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpectedUnchecked) {
 
 TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpected) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1492,7 +1553,7 @@ TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpected) {
 
 TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpectedUnchecked) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1511,6 +1572,250 @@ TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpectedUnchecked) {
       $ns::expected<void, int> src($ns::unexpect, 1);
       $ns::expected<void, long> dst(src);
       dst.value(); // [[unsafe]]
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, ConstructWithAllocator) {
+  // Only `bsl::expected` is allocator-aware.
+  if (GetParam().NamespaceName != "bsl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target() {
+      bsl::expected<bsl::string, int> e1("x");
+      e1.value();
+      e1->size();
+      e1.error(); // [[unsafe:error]]
+      bsl::expected<int, bsl::string> e2(bsl::unexpect, "x");
+      e2.error();
+      *e2; // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::allocator<> a) {
+      Expected e1(bsl::allocator_arg, a);
+      *e1;
+      e1.error(); // [[unsafe:error]]
+      Expected e2(bsl::allocator_arg, a, "x");
+      *e2;
+      e2.error(); // [[unsafe:error]]
+      Expected e3(bsl::allocator_arg, a, bsl::in_place, "x");
+      *e3;
+      e3.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::allocator<> a) {
+      Expected e1(bsl::allocator_arg, a, bsl::unexpect, "x");
+      e1.error();
+      *e1; // [[unsafe]]
+      const bsl::unexpected<bsl::string> u("x");
+      Expected e2(bsl::allocator_arg, a, u);
+      e2.error();
+      *e2; // [[unsafe]]
+      Expected e3(bsl::allocator_arg, a, bsl::unexpected<bsl::string>("x"));
+      e3.error();
+      *e3; // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::allocator<> a) {
+      bsl::expected<void, bsl::string> e1(bsl::allocator_arg, a);
+      e1.value();
+      bsl::expected<void, bsl::string> e2(bsl::allocator_arg, a, bsl::unexpect, "x");
+      e2.error();
+      e2.value(); // [[unsafe]]
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, ConstructWithAllocatorFromExpected) {
+  // Only `bsl::expected` is allocator-aware.
+  if (GetParam().NamespaceName != "bsl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(Expected src, bsl::allocator<> a) {
+      Expected dst(bsl::allocator_arg, a, src);
+      *dst; // [[unsafe]]
+      dst.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(Expected src, bsl::allocator<> a) {
+      if (src) {
+        Expected dst(bsl::allocator_arg, a, src);
+        *dst;
+      } else {
+        Expected dst(bsl::allocator_arg, a, src);
+        dst.error();
+      }
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(Expected src, bsl::allocator<> a) {
+      Expected dst(bsl::allocator_arg, a, std::move(src));
+      *dst; // [[unsafe]]
+      dst.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(Expected src, bsl::allocator<> a) {
+      if (src) {
+        Expected dst(bsl::allocator_arg, a, std::move(src));
+        *dst;
+      } else {
+        Expected dst(bsl::allocator_arg, a, std::move(src));
+        dst.error();
+      }
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::expected<const char *, const char *> src, bsl::allocator<> a) {
+      Expected dst(bsl::allocator_arg, a, src);
+      *dst; // [[unsafe]]
+      dst.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::expected<const char *, const char *> src, bsl::allocator<> a) {
+      if (src) {
+        Expected dst(bsl::allocator_arg, a, src);
+        *dst;
+      } else {
+        Expected dst(bsl::allocator_arg, a, src);
+        dst.error();
+      }
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::expected<const char *, const char *> src, bsl::allocator<> a) {
+      Expected dst(bsl::allocator_arg, a, std::move(src));
+      *dst; // [[unsafe]]
+      dst.error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using Expected = bsl::expected<bsl::string, bsl::string>;
+
+    void target(bsl::expected<const char *, const char *> src, bsl::allocator<> a) {
+      if (src) {
+        Expected dst(bsl::allocator_arg, a, std::move(src));
+        *dst;
+      } else {
+        Expected dst(bsl::allocator_arg, a, std::move(src));
+        dst.error();
+      }
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, MakeUnexpectedError) {
+  // `make_unexpected_error` is only provided by `bsl`.
+  if (GetParam().NamespaceName != "bsl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target() {
+      auto e1 = bsl::make_unexpected_error<int>(1);
+      e1.error();
+      e1.value(); // [[unsafe]]
+      bsl::make_unexpected_error<int>(1).error();
+
+      auto e2 = bsl::make_unexpected_error<int, bsl::string>("x");
+      e2.error();
+      e2.value(); // [[unsafe]]
+
+      bsl::expected<int, int> e3;
+      e3 = bsl::make_unexpected_error<int>(1);
+      e3.error();
+      e3.value(); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(bsl::allocator<> a, bsl::string s) {
+      auto e1 = bsl::make_unexpected_error<int>(bsl::allocator_arg, a, s);
+      e1.error();
+      e1.value(); // [[unsafe]]
+
+      auto e2 = bsl::make_unexpected_error<bsl::string, bsl::string>(
+          bsl::allocator_arg, a, "x");
+      e2.error();
+      e2.value(); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    namespace other {
+    bsl::expected<int, int> make_unexpected_error(int);
+    }
+
+    void target() {
+      other::make_unexpected_error(1).error(); // [[unsafe:error]]
     }
   )");
 }
@@ -1729,7 +2034,7 @@ TEST_P(UncheckedExpectedAccessTest, AssignUnchecked) {
 
 TEST_P(UncheckedExpectedAccessTest, AssignUncheckedVoid) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
@@ -1867,7 +2172,7 @@ TEST_P(UncheckedExpectedAccessTest, Transform) {
 
 TEST_P(UncheckedExpectedAccessTest, TransformToVoid) {
   // `tl::expected<void, E>` has no `value()`.
-  if (GetParam().NamespaceName != "std")
+  if (GetParam().NamespaceName == "tl")
     GTEST_SKIP();
 
   ExpectDiagnosticsFor(R"(
