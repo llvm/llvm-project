@@ -126,6 +126,8 @@ class SILoadStoreOptimizer {
     unsigned NumAddresses;
     unsigned Order;
 
+    bool isDSReadB64() const { return InstClass == DS_READ && EltSize == 8; }
+
     bool hasSameBaseAddress(const CombineInfo &CI) {
       if (NumAddresses != CI.NumAddresses)
         return false;
@@ -1273,6 +1275,9 @@ SILoadStoreOptimizer::checkAndPrepareMerge(CombineInfo &CI,
 
   if (getInstSubclass(CI.I->getOpcode(), *TII) !=
       getInstSubclass(Paired.I->getOpcode(), *TII))
+    return nullptr;
+
+  if (!STM->getCLOpts().combine_ds_read_b64 && CI.isDSReadB64())
     return nullptr;
 
   // Check both offsets (or masks for MIMG) can be combined and fit in the
