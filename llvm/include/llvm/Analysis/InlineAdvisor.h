@@ -192,6 +192,12 @@ public:
   /// to prepare for a partial update, based on the optional SCC.
   virtual void onPassExit(LazyCallGraph::SCC *SCC = nullptr) {}
 
+  /// This must be called after the Inliner changes \p Caller other than by
+  /// inlining a call site, e.g. after it replaces a load passed to a call with
+  /// the constant that a previously inlined callee stored. The CFG must be
+  /// unchanged and no InlineAdvice for \p Caller may be pending.
+  virtual void onCallerChanged(Function &Caller) {}
+
   /// Support for printer pass
   virtual void print(raw_ostream &OS) const {
     OS << "Unimplemented InlineAdvisor print\n";
