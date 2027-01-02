@@ -326,3 +326,19 @@ add_header_library(
     .utility
     .tuple
 )
+
+add_header_library(
+  scalable_simd
+  HDRS
+    scalable_simd.h
+    scalable_simd/generic.h
+  DEPENDS
+    .algorithm
+    .simd
+    .type_traits
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.properties.cpu_features
+)
