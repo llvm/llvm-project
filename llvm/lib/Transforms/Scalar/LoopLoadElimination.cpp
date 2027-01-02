@@ -165,6 +165,17 @@ public:
                          ProfileSummaryInfo* PSI)
       : L(L), LI(LI), LAI(LAI), DT(DT), BFI(BFI), PSI(PSI), PSE(LAI.getPSE()) {}
 
+  /// Return true unless \p Load and \p Store, which access the same number of
+  /// bytes, are known not to overlap within an iteration.
+  bool mayOverlap(Instruction *Load, Instruction *Store) {
+    auto *Dist = dyn_cast<SCEVConstant>(PSE.getSE()->getMinusSCEV(
+        PSE.getSCEV(getLoadStorePointerOperand(Store)),
+        PSE.getSCEV(getLoadStorePointerOperand(Load))));
+    uint64_t Size =
+        Load->getDataLayout().getTypeStoreSize(getLoadStoreType(Load));
+    return !Dist || Dist->getAPInt().abs().ult(Size);
+  }
+
   /// Look through the loop-carried and loop-independent dependences in
   /// this loop and find store->load dependences.
   ///
@@ -208,8 +219,14 @@ public:
         assert(Dep.isForward() && "Needs to be a forward dependence");
 
       auto *Store = dyn_cast<StoreInst>(Source);
-      if (!Store)
+      if (!Store) {
+        // In a backward dependence the store runs first and overwrites what an
+        // earlier iteration loaded. It may also overwrite part of what the load
+        // reads in the same iteration.
+        if (Dep.isBackward() && mayOverlap(Source, Destination))
+          LoadsWithUnsafeDependence.insert(Source);
         continue;
+      }
       auto *Load = dyn_cast<LoadInst>(Destination);
       if (!Load)
         continue;
