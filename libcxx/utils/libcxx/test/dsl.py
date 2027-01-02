@@ -340,11 +340,26 @@ def _macrosFromSource(config, source, flags=""):
     The keys are strings representing macros, and the values are strings
     representing what each macro is defined to.
     """
+    # Clang's `-dM -E` only prints local macro definitions and omits macros
+    # imported from Clang modules, so disable Clang modules when querying
+    # macros.
+    extraFlags = ""
+    if (
+        "-fmodules" in _getSubstitution("%{compile_flags}", config.substitutions)
+        or "-fmodules" in _getSubstitution("%{flags}", config.substitutions)
+    ) and hasCompileFlag(config, "-fno-modules -Wno-unused-command-line-argument"):
+        extraFlags = "-fno-modules -Wno-unused-command-line-argument"
+
     with _makeConfigTest(config) as test:
         with open(test.getSourcePath(), "w") as sourceFile:
             sourceFile.write(source)
         unparsedOutput, err, exitCode, _, cmd, _ = _executeWithFakeConfig(
-            test, ["%{{cxx}} %s -dM -E %{{flags}} %{{compile_flags}} {}".format(flags)]
+            test,
+            [
+                "%{{cxx}} %s -dM -E %{{flags}} %{{compile_flags}} {} {}".format(
+                    extraFlags, flags
+                )
+            ],
         )
         if exitCode != 0:
             raise ConfigurationCompilationError(

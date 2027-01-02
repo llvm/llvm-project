@@ -2376,11 +2376,26 @@ module std {
 
   // Experimental C++ Standard Library interfaces
   module experimental {
-    module iterator           { header "experimental/iterator" }
-    module memory             { header "experimental/memory" }
-    module propagate_const    { header "experimental/propagate_const" }
-    module type_traits        { header "experimental/type_traits" }
-    module utility            { header "experimental/utility" }
+    module iterator {
+      header "experimental/iterator"
+      export *
+    }
+    module memory {
+      header "experimental/memory"
+      export *
+    }
+    module propagate_const {
+      header "experimental/propagate_const"
+      export *
+    }
+    module type_traits {
+      header "experimental/type_traits"
+      export *
+    }
+    module utility {
+      header "experimental/utility"
+      export *
+    }
     module simd {
       private header "experimental/__simd/aligned_tag.h"
       private header "experimental/__simd/declaration.h"
