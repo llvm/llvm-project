@@ -27,6 +27,15 @@ Many configuration options are available, in order to be able to create
 different rules for different kinds of identifiers. In general, the rules are
 falling back to a more generic rule if the specific case is not configured.
 
+If the most specific naming option for an identifier is not configured, the
+check tries the applicable options in order and uses the first configured one.
+For example:
+
+- `TypeTemplateParameter` -> `TemplateParameter`
+- A public static `constexpr` method: `ConstexprMethod` ->
+  `ConstexprFunction` -> `ClassMethod` -> `PublicMethod` -> `Method` ->
+  `Function`
+
 The naming of virtual methods is reported where they occur in the base class,
 but not where they are overridden, as it can't be fixed locally there.
 This also applies for pseudo-override patterns like CRTP.
