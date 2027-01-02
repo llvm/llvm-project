@@ -384,9 +384,8 @@ DecodeIITType(unsigned &NextElt, ArrayRef<unsigned char> Infos,
   case IIT_ANY: {
     unsigned OverloadIndex = Infos[NextElt++];
     unsigned ArgKindEnums = Infos[NextElt++];
-    unsigned Packed = (ArgKindEnums << 8) | OverloadIndex;
     OutputTable.push_back(
-        IITDescriptor::get(IITDescriptor::Overloaded, Packed));
+        IITDescriptor::getOverloaded(OverloadIndex, ArgKindEnums));
     return;
   }
   case IIT_MATCH: {

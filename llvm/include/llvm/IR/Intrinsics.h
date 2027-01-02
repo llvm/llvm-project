@@ -195,9 +195,9 @@ struct IITDescriptor {
     WasmFuncref,
 
     // Overloaded type.
-    Overloaded, // AnyKind and overload index in OverloadInfo.
+    Overloaded, // AnyKind and overload index in AnyTy.
 
-    // Fully dependent types. Overload index in OverloadInfo.
+    // Fully dependent types. Overload index in DependentInfo.
     Match,
     Extend,
     Trunc,
@@ -209,16 +209,24 @@ struct IITDescriptor {
     VecOfBitcastsToInt,
 
     // Partially dependent types. Overload index (self and of the overload
-    // type it depends on) and any extra payload in OverloadInfo.
+    // type it depends on) and any extra payload in DependentInfo.
     AnySameVecWidth,
 
   } Kind;
+
+  // Payload of the Overloaded kind: one `llvm_any*` overload type.
+  struct AnyTypeInfo {
+    uint8_t OverloadIndex;
+    uint8_t ElemKind : 4; // AnyKindElementConstraint
+    uint8_t VecKind : 4;  // AnyKindVectorConstraint
+  };
 
   union {
     unsigned IntegerWidth;
     unsigned PointerAddressSpace;
     unsigned StructNumElements;
-    unsigned OverloadInfo;
+    unsigned DependentInfo;
+    AnyTypeInfo AnyTy;
     ElementCount VectorWidth;
   };
 
@@ -228,47 +236,53 @@ struct IITDescriptor {
 #include "llvm/IR/IntrinsicEnums.inc"
 
   unsigned getOverloadIndex() const {
-    assert(Kind == Overloaded || Kind == Match || Kind == Extend ||
-           Kind == Trunc || Kind == SameVecWidth || Kind == VecElement ||
-           Kind == Subdivide2 || Kind == Subdivide4 ||
-           Kind == VecOfBitcastsToInt || Kind == AnySameVecWidth ||
-           Kind == OneNthEltsVec);
-    // Overload index is packed into the low 4 bits of OverloadInfo.
-    return OverloadInfo & 0xf;
+    if (Kind == Overloaded)
+      return AnyTy.OverloadIndex;
+    assert(Kind == Match || Kind == Extend || Kind == Trunc ||
+           Kind == SameVecWidth || Kind == VecElement || Kind == Subdivide2 ||
+           Kind == Subdivide4 || Kind == VecOfBitcastsToInt ||
+           Kind == AnySameVecWidth || Kind == OneNthEltsVec);
+    // Overload index is packed into the low 4 bits of DependentInfo.
+    return DependentInfo & 0xf;
   }
 
   std::pair<AnyKindVectorConstraint, AnyKindElementConstraint>
   getOverloadConstraints() const {
-    // Overload constraints are packed into byte[1] of OverloadInfo.
     assert(Kind == Overloaded);
-    uint8_t AKEnumsPacked = OverloadInfo >> 8;
-    AnyKindVectorConstraint VC = (AnyKindVectorConstraint)(AKEnumsPacked >> 4);
-    AnyKindElementConstraint EC =
-        (AnyKindElementConstraint)(AKEnumsPacked & 0xf);
-    return {VC, EC};
+    return {(AnyKindVectorConstraint)AnyTy.VecKind,
+            (AnyKindElementConstraint)AnyTy.ElemKind};
   }
 
   // OneNthEltsVecArguments uses both a divisor N and a reference argument for
   // the full-width vector to match.
   unsigned getVectorDivisor() const {
     assert(Kind == OneNthEltsVec);
-    return OverloadInfo >> 16;
+    return DependentInfo >> 16;
   }
 
   unsigned getRefOverloadIndex() const {
     assert(Kind == AnySameVecWidth);
-    return OverloadInfo >> 16;
+    return DependentInfo >> 16;
   }
 
   // AnySameVecWidth uses the element constraint packed into bits [4:7] of
-  // OverloadInfo, leaving the low 4 bits for the overload index.
+  // DependentInfo, leaving the low 4 bits for the overload index.
   AnyKindElementConstraint getElementConstraint() const {
     assert(Kind == AnySameVecWidth);
-    return (AnyKindElementConstraint)((OverloadInfo >> 4) & 0xf);
+    return (AnyKindElementConstraint)((DependentInfo >> 4) & 0xf);
   }
 
   static IITDescriptor get(IITDescriptorKind K, unsigned Field) {
     IITDescriptor Result = {K, {Field}};
+    return Result;
+  }
+
+  static IITDescriptor getOverloaded(uint8_t OverloadIndex,
+                                     uint8_t Constraints) {
+    IITDescriptor Result = {Overloaded, {0}};
+    Result.AnyTy.OverloadIndex = OverloadIndex;
+    Result.AnyTy.ElemKind = Constraints & 0xf;
+    Result.AnyTy.VecKind = Constraints >> 4;
     return Result;
   }
 
