@@ -59,6 +59,32 @@ struct AMDGPUBlockingCyclesInfo {
 #include "AMDGPUGenSearchableTables.inc"
 } // namespace llvm::AMDGPU
 
+namespace {
+
+struct LDSContentionMultiplierParser : public cl::parser<unsigned> {
+  LDSContentionMultiplierParser(cl::Option &O) : cl::parser<unsigned>(O) {}
+
+  bool parse(cl::Option &O, StringRef ArgName, StringRef Arg, unsigned &Value) {
+    if (Arg.getAsInteger(0, Value))
+      return O.error("'" + Arg + "' value invalid for uint argument!");
+
+    if (Value == 0)
+      return O.error("'" + Arg + "' value must be greater than 0!");
+
+    return false;
+  }
+};
+
+} // end anonymous namespace
+
+static cl::opt<unsigned, false, LDSContentionMultiplierParser>
+    LDSContentionMultiplier("amdgpu-lds-contention-multiplier",
+                            cl::ReallyHidden, cl::init(300),
+                            cl::desc("How much to scale the latency of LDS "
+                                     "instructions in kernels with high LDS "
+                                     "contention. Specified as a percent "
+                                     "(e.g. 300 = 3x, 50 = 0.5x)"));
+
 SIInstrInfo::SIInstrInfo(const GCNSubtarget &ST)
     : AMDGPUGenInstrInfo(ST, RI, AMDGPU::ADJCALLSTACKUP,
                          AMDGPU::ADJCALLSTACKDOWN),
@@ -11809,12 +11835,26 @@ unsigned SIInstrInfo::getInstrLatency(const InstrItineraryData *ItinData,
       if (I->isMetaInstruction())
         continue;
       ++Count;
-      Lat = std::max(Lat, SchedModel.computeInstrLatency(&*I));
+      Lat = std::max(Lat, getInstrLatency(*I));
     }
     return Lat + Count - 1;
   }
 
-  return SchedModel.computeInstrLatency(&MI);
+  return getInstrLatency(MI);
+}
+
+unsigned SIInstrInfo::getInstrLatency(const MachineInstr &MI) const {
+  if (SchedModel.hasInstrSchedModel()) {
+    unsigned Latency = SchedModel.computeInstrLatency(&MI);
+    if (isDS(MI)) {
+      unsigned Multiplier = getDSLatencyMultiplier(*MI.getMF());
+      if (Multiplier != 100)
+        Latency = Latency * Multiplier / 100;
+    }
+    return Latency;
+  }
+
+  return 0;
 }
 
 unsigned SIInstrInfo::getBlockingCycles(const MachineInstr &MI) const {
@@ -12567,4 +12607,12 @@ bool SIInstrInfo::isVAVDSTOrderedXDL(const MachineInstr &MI) const {
       getRegClass(MI.getDesc(), Dst->getOperandNo());
   return DstRC && RI.isVGPRClass(DstRC) &&
          RI.getRegSizeInBits(*DstRC) >= MinOrderedXDLVAVDSTVGPRs * 32;
+}
+
+unsigned SIInstrInfo::getDSLatencyMultiplier(const MachineFunction &MF) {
+  // Check for LDS contention detected by AMDGPUPerfHintAnalysis
+  const AMDGPUMachineFunctionInfo *MFI =
+      MF.getInfo<AMDGPUMachineFunctionInfo>();
+
+  return MFI->hasLDSContention() ? LDSContentionMultiplier : 100;
 }
