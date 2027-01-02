@@ -14631,6 +14631,12 @@ public:
       VarDecl *Var, VarDecl *OldVar,
       const MultiLevelTemplateArgumentList &TemplateArgs);
 
+  enum class VariableInstantiationResult {
+    Instantiated,
+    DefinitionUnavailable,
+    NotInstantiated,
+  };
+
   /// Instantiate the definition of the given variable from its
   /// template.
   ///
@@ -14646,10 +14652,9 @@ public:
   /// \param DefinitionRequired if true, then we are performing an explicit
   /// instantiation where a definition of the variable is required. Complain
   /// if there is no such definition.
-  void InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
-                                     VarDecl *Var, bool Recursive = false,
-                                     bool DefinitionRequired = false,
-                                     bool AtEndOfTU = false);
+  VariableInstantiationResult InstantiateVariableDefinition(
+      SourceLocation PointOfInstantiation, VarDecl *Var, bool Recursive = false,
+      bool DefinitionRequired = false, bool AtEndOfTU = false);
 
   void InstantiateMemInitializers(
       CXXConstructorDecl *New, const CXXConstructorDecl *Tmpl,

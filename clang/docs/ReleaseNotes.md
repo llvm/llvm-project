@@ -1694,6 +1694,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a crash when `co_await` is used with an awaiter whose `await_ready` is consteval. (#GH255935)
 
+- Fixed static data members of class templates and variable template
+  specializations being left undefined when used before their definition. This
+  affected constant and reference variables, variables first used by a function
+  instantiated during constant evaluation, and variables used in a PCH built
+  with `-fpch-instantiate-templates` whose definition is in the translation
+  unit using the PCH. `-Wundefined-var-template` now also warns about a
+  constant variable without an initializer that is used but never defined.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
