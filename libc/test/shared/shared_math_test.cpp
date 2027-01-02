@@ -108,7 +108,7 @@ TEST(LlvmLibcSharedMathTest, AllFloat16) {
   EXPECT_FP_EQ(0.0f16, setpayloadsigf16_res);
   float16 neg_min_denormal = FPBits::min_subnormal(Sign::NEG).get_val();
   EXPECT_FP_EQ(neg_min_denormal, LIBC_NAMESPACE::shared::nextdownf16(0.0f16));
-  float16 min_denormal = FPBits::min_subnormal(Sign ::POS).get_val();
+  float16 min_denormal = FPBits::min_subnormal(Sign::POS).get_val();
   EXPECT_FP_EQ(min_denormal, LIBC_NAMESPACE::shared::nextupf16(0.0f16));
 
   EXPECT_FP_EQ(0.0f16, LIBC_NAMESPACE::shared::nextafterf16(0.0f16, 0.0f16));
@@ -264,7 +264,7 @@ TEST(LlvmLibcSharedMathTest, AllFloat) {
   EXPECT_FP_EQ(0.0f, setpayloadsigf_res);
   float neg_min_denormal = FPBits::min_subnormal(Sign::NEG).get_val();
   EXPECT_FP_EQ(neg_min_denormal, LIBC_NAMESPACE::shared::nextdownf(0.0f));
-  float min_denormal = FPBits::min_subnormal(Sign ::POS).get_val();
+  float min_denormal = FPBits::min_subnormal(Sign::POS).get_val();
   EXPECT_FP_EQ(min_denormal, LIBC_NAMESPACE::shared::nextupf(0.0f));
   EXPECT_FP_EQ(0.0f, LIBC_NAMESPACE::shared::nextafterf(0.0f, 0.0f));
 
@@ -402,7 +402,7 @@ TEST(LlvmLibcSharedMathTest, AllDouble) {
   EXPECT_FP_EQ(0.0, setpayloadsig_res);
   double neg_min_denormal = FPBits::min_subnormal(Sign::NEG).get_val();
   EXPECT_FP_EQ(neg_min_denormal, LIBC_NAMESPACE::shared::nextdown(0.0));
-  double min_denormal = FPBits::min_subnormal(Sign ::POS).get_val();
+  double min_denormal = FPBits::min_subnormal(Sign::POS).get_val();
   EXPECT_FP_EQ(min_denormal, LIBC_NAMESPACE::shared::nextup(0.0));
   EXPECT_FP_EQ(0.0, LIBC_NAMESPACE::shared::nextafter(0.0, 0.0));
 
@@ -523,7 +523,7 @@ TEST(LlvmLibcSharedMathTest, AllLongDouble) {
 
   long double neg_min_denormal = FPBits::min_subnormal(Sign::NEG).get_val();
   EXPECT_FP_EQ(neg_min_denormal, LIBC_NAMESPACE::shared::nextdownl(0.0L));
-  long double min_denormal = FPBits::min_subnormal(Sign ::POS).get_val();
+  long double min_denormal = FPBits::min_subnormal(Sign::POS).get_val();
   EXPECT_FP_EQ(min_denormal, LIBC_NAMESPACE::shared::nextupl(0.0L));
   EXPECT_FP_EQ(0.0L, LIBC_NAMESPACE::shared::nexttowardl(0.0L, 0.0L));
   EXPECT_FP_EQ(0.0L, LIBC_NAMESPACE::shared::nextafterl(0.0L, 0.0L));
@@ -775,7 +775,7 @@ TEST(LlvmLibcSharedMathTest, AllFloat128) {
   float128 neg_min_denormal = FPBits::min_subnormal(Sign::NEG).get_val();
   EXPECT_FP_EQ(neg_min_denormal,
                LIBC_NAMESPACE::shared::nextdownf128(float128(0.0)));
-  float128 min_denormal = FPBits::min_subnormal(Sign ::POS).get_val();
+  float128 min_denormal = FPBits::min_subnormal(Sign::POS).get_val();
   EXPECT_FP_EQ(min_denormal, LIBC_NAMESPACE::shared::nextupf128(float128(0.0)));
   EXPECT_FP_EQ(float128(0.0), LIBC_NAMESPACE::shared::nextafterf128(
                                   float128(0.0), float128(0.0)));
@@ -877,7 +877,7 @@ TEST(LlvmLibcSharedMathTest, AllBFloat16) {
   bfloat16 neg_min_denormal = FPBits::min_subnormal(Sign::NEG).get_val();
   EXPECT_FP_EQ(neg_min_denormal,
                LIBC_NAMESPACE::shared::nextdownbf16(bfloat16(0.0)));
-  bfloat16 min_denormal = FPBits::min_subnormal(Sign ::POS).get_val();
+  bfloat16 min_denormal = FPBits::min_subnormal(Sign::POS).get_val();
   EXPECT_FP_EQ(min_denormal, LIBC_NAMESPACE::shared::nextupbf16(bfloat16(0.0)));
 
   EXPECT_FP_EQ(bfloat16(0.0), LIBC_NAMESPACE::shared::nextafterbf16(
@@ -970,6 +970,7 @@ TEST(LlvmLibcSharedMathTest, AllBFloat16) {
 
 TEST(LlvmLibcSharedMathTest, StaticRounding) {
   using FPBits = LIBC_NAMESPACE::fputil::FPBits<float>;
+  using DoubleFPBits = LIBC_NAMESPACE::fputil::FPBits<double>;
 
   EXPECT_FP_EQ(
       1.0f, LIBC_NAMESPACE::shared::static_rounding::expf(0.0f, FE_TONEAREST));
@@ -1014,6 +1015,41 @@ TEST(LlvmLibcSharedMathTest, StaticRounding) {
   EXPECT_FP_EQ(0x1.94c582p+1f, LIBC_NAMESPACE::shared::static_rounding::exp10f(
                                    0.5f, FE_TOWARDZERO));
 
+  // Generated with Sollya:
+  // > prec = 200;
+  // > display = hexadecimal;
+  // > x = 0.5;
+  // print(round(2^x, D, RN), round(2^x, D, RU),
+  //       round(2^x, D, RD), round(2^x, D, RZ));
+  EXPECT_FP_EQ(
+      0x1.6a09e667f3bcdp+0,
+      LIBC_NAMESPACE::shared::static_rounding::exp2(0.5, FE_TONEAREST));
+  EXPECT_FP_EQ(0x1.6a09e667f3bcdp+0,
+               LIBC_NAMESPACE::shared::static_rounding::exp2(0.5, FE_UPWARD));
+  EXPECT_FP_EQ(0x1.6a09e667f3bccp+0,
+               LIBC_NAMESPACE::shared::static_rounding::exp2(0.5, FE_DOWNWARD));
+  EXPECT_FP_EQ(
+      0x1.6a09e667f3bccp+0,
+      LIBC_NAMESPACE::shared::static_rounding::exp2(0.5, FE_TOWARDZERO));
+
+  // Generated with Sollya:
+  // > prec = 200;
+  // > display = hexadecimal;
+  // > x = 0.5;
+  // print(round(10^x, D, RN), round(10^x, D, RU),
+  //       round(10^x, D, RD), round(10^x, D, RZ));
+  EXPECT_FP_EQ(
+      0x1.94c583ada5b53p+1,
+      LIBC_NAMESPACE::shared::static_rounding::exp10(0.5, FE_TONEAREST));
+  EXPECT_FP_EQ(0x1.94c583ada5b53p+1,
+               LIBC_NAMESPACE::shared::static_rounding::exp10(0.5, FE_UPWARD));
+  EXPECT_FP_EQ(
+      0x1.94c583ada5b52p+1,
+      LIBC_NAMESPACE::shared::static_rounding::exp10(0.5, FE_DOWNWARD));
+  EXPECT_FP_EQ(
+      0x1.94c583ada5b52p+1,
+      LIBC_NAMESPACE::shared::static_rounding::exp10(0.5, FE_TOWARDZERO));
+
   int rounding_modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
   for (int rm : rounding_modes) {
     EXPECT_FP_EQ(1.0f, LIBC_NAMESPACE::shared::static_rounding::expf(0.0f, rm));
@@ -1032,6 +1068,12 @@ TEST(LlvmLibcSharedMathTest, StaticRounding) {
     EXPECT_FP_EQ(1e10f,
                  LIBC_NAMESPACE::shared::static_rounding::exp10f(10.0f, rm));
 
+    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::shared::static_rounding::exp2(0.0, rm));
+    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::shared::static_rounding::exp2(-0.0, rm));
+    EXPECT_FP_EQ(10.0, LIBC_NAMESPACE::shared::static_rounding::exp10(1.0, rm));
+    EXPECT_FP_EQ(1e10,
+                 LIBC_NAMESPACE::shared::static_rounding::exp10(10.0, rm));
+
     EXPECT_TRUE(FPBits(LIBC_NAMESPACE::shared::static_rounding::expf(
                            FPBits::quiet_nan().get_val(), rm))
                     .is_nan());
@@ -1040,6 +1082,13 @@ TEST(LlvmLibcSharedMathTest, StaticRounding) {
                     .is_nan());
     EXPECT_TRUE(FPBits(LIBC_NAMESPACE::shared::static_rounding::exp10f(
                            FPBits::quiet_nan().get_val(), rm))
+                    .is_nan());
+
+    EXPECT_TRUE(DoubleFPBits(LIBC_NAMESPACE::shared::static_rounding::exp2(
+                                 DoubleFPBits::quiet_nan().get_val(), rm))
+                    .is_nan());
+    EXPECT_TRUE(DoubleFPBits(LIBC_NAMESPACE::shared::static_rounding::exp10(
+                                 DoubleFPBits::quiet_nan().get_val(), rm))
                     .is_nan());
 
     EXPECT_FP_EQ(FPBits::inf(Sign::POS).get_val(),
@@ -1052,11 +1101,23 @@ TEST(LlvmLibcSharedMathTest, StaticRounding) {
                  LIBC_NAMESPACE::shared::static_rounding::exp10f(
                      FPBits::inf(Sign::POS).get_val(), rm));
 
+    EXPECT_FP_EQ(DoubleFPBits::inf(Sign::POS).get_val(),
+                 LIBC_NAMESPACE::shared::static_rounding::exp2(
+                     DoubleFPBits::inf(Sign::POS).get_val(), rm));
+    EXPECT_FP_EQ(DoubleFPBits::inf(Sign::POS).get_val(),
+                 LIBC_NAMESPACE::shared::static_rounding::exp10(
+                     DoubleFPBits::inf(Sign::POS).get_val(), rm));
+
     EXPECT_FP_EQ(0.0f, LIBC_NAMESPACE::shared::static_rounding::expf(
                            FPBits::inf(Sign::NEG).get_val(), rm));
     EXPECT_FP_EQ(0.0f, LIBC_NAMESPACE::shared::static_rounding::exp2f(
                            FPBits::inf(Sign::NEG).get_val(), rm));
     EXPECT_FP_EQ(0.0f, LIBC_NAMESPACE::shared::static_rounding::exp10f(
                            FPBits::inf(Sign::NEG).get_val(), rm));
+
+    EXPECT_FP_EQ(0.0, LIBC_NAMESPACE::shared::static_rounding::exp2(
+                          DoubleFPBits::inf(Sign::NEG).get_val(), rm));
+    EXPECT_FP_EQ(0.0, LIBC_NAMESPACE::shared::static_rounding::exp10(
+                          DoubleFPBits::inf(Sign::NEG).get_val(), rm));
   }
 }
