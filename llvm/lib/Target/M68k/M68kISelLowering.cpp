@@ -2718,18 +2718,8 @@ unsigned M68kTargetLowering::getJumpTableEncoding() const {
   return Subtarget.getJumpTableEncoding();
 }
 
-const MCExpr *M68kTargetLowering::LowerCustomJumpTableEntry(
-    const MachineJumpTableInfo *MJTI, const MachineBasicBlock *MBB,
-    unsigned uid, MCContext &Ctx) const {
-  return MCSymbolRefExpr::create(MBB->getSymbol(), M68k::S_GOTOFF, Ctx);
-}
-
 SDValue M68kTargetLowering::getPICJumpTableRelocBase(SDValue Table,
                                                      SelectionDAG &DAG) const {
-  if (getJumpTableEncoding() == MachineJumpTableInfo::EK_Custom32)
-    return DAG.getNode(M68kISD::GLOBAL_BASE_REG, SDLoc(),
-                       getPointerTy(DAG.getDataLayout()));
-
   // MachineJumpTableInfo::EK_LabelDifference32 entry
   return Table;
 }
