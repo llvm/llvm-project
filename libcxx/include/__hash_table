@@ -13,6 +13,7 @@
 #include <__algorithm/fill_n.h>
 #include <__algorithm/max.h>
 #include <__algorithm/min.h>
+#include <__algorithm/next_prime.h>
 #include <__assert>
 #include <__bit/countl.h>
 #include <__config>
@@ -21,6 +22,7 @@
 #include <__functional/hash.h>
 #include <__iterator/iterator_traits.h>
 #include <__math/rounding_functions.h>
+#include <__math/traits.h>
 #include <__memory/addressof.h>
 #include <__memory/allocator_traits.h>
 #include <__memory/compressed_pair.h>
@@ -49,6 +51,7 @@
 #include <__utility/scope_guard.h>
 #include <__utility/swap.h>
 #include <__utility/try_key_extraction.h>
+#include <cstdint>
 #include <limits>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
@@ -75,10 +78,6 @@ struct __is_hash_value_type : false_type {};
 template <class _One>
 struct __is_hash_value_type<_One> : __is_hash_value_type_imp<__remove_cvref_t<_One> > {};
 
-_LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
-_LIBCPP_EXPORTED_FROM_ABI size_t __next_prime(size_t __n);
-_LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
-
 template <class _NodePtr>
 struct __hash_node_base {
   typedef typename pointer_traits<_NodePtr>::element_type __node_type;
@@ -89,18 +88,20 @@ struct __hash_node_base {
 
   __next_pointer __next_;
 
-  __next_pointer __ptr() _NOEXCEPT {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __next_pointer __ptr() _NOEXCEPT {
     return static_cast<__next_pointer>(pointer_traits<__node_base_pointer>::pointer_to(*this));
   }
 
-  __node_pointer __upcast() _NOEXCEPT {
-    return static_cast<__node_pointer>(pointer_traits<__node_base_pointer>::pointer_to(*this));
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __node_pointer __upcast() _NOEXCEPT {
+    return std::__static_fancy_pointer_cast<__node_pointer>(pointer_traits<__node_base_pointer>::pointer_to(*this));
   }
 
-  size_t __hash() const _NOEXCEPT { return static_cast<__node_type const&>(*this).__hash_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_t __hash() const _NOEXCEPT {
+    return static_cast<__node_type const&>(*this).__hash_;
+  }
 
-  __hash_node_base() _NOEXCEPT : __next_(nullptr) {}
-  explicit __hash_node_base(__next_pointer __next) _NOEXCEPT : __next_(__next) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_node_base() _NOEXCEPT : __next_(nullptr) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_node_base(__next_pointer __next) _NOEXCEPT : __next_(__next) {}
 };
 
 template <class _Tp>
@@ -147,7 +148,7 @@ private:
   };
 
 public:
-  __node_value_type& __get_value() { return __value_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __node_value_type& __get_value() { return __value_; }
 #else
 
 private:
@@ -158,16 +159,35 @@ public:
 #endif
 
   template <class _Alloc, class... _Args>
-  explicit __hash_node(size_t __hash, _Alloc& __na, _Args&&... __args) : _Base(nullptr), __hash_(__hash) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_node(size_t __hash, _Alloc& __na, _Args&&... __args)
+      : _Base(nullptr), __hash_(__hash) {
     allocator_traits<_Alloc>::construct(__na, std::addressof(__get_value()), std::forward<_Args>(__args)...);
   }
 
-  ~__hash_node() {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 ~__hash_node() {}
 };
 
-inline bool __is_hash_power2(size_t __bc) { return __bc > 2 && !(__bc & (__bc - 1)); }
+// https://llvm.org/PR105174
+// TODO: Use __math::ceil() instead once it becomes constexpr.
+inline _LIBCPP_CONSTEXPR_SINCE_CXX23 float __ceilf_helper(float __f) _NOEXCEPT {
+#if _LIBCPP_STD_VER >= 23
+  if consteval {
+    if (__f == 0.0f || !__math::isfinite(__f) || __builtin_fabsf(__f) >= 8388608.0f)
+      return __f;
 
-inline size_t __constrain_hash(size_t __h, size_t __bc) { return !(__bc & (__bc - 1)) ? __h & (__bc - 1) : __h % __bc; }
+    auto __truncated = static_cast<int32_t>(__f);
+    return static_cast<float>(__truncated + (__f < 0.0f || static_cast<float>(__truncated) == __f ? 0 : 1));
+  }
+#endif
+
+  return __math::ceil(__f);
+}
+
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline bool __is_hash_power2(size_t __bc) { return __bc > 2 && !(__bc & (__bc - 1)); }
+
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline size_t __constrain_hash(size_t __h, size_t __bc) {
+  return !(__bc & (__bc - 1)) ? __h & (__bc - 1) : __h % __bc;
+}
 
 inline size_t __next_hash_pow2(size_t __n) {
   return __n < 2 ? __n : (size_t(1) << (numeric_limits<size_t>::digits - std::__countl_zero(__n - 1)));
@@ -234,38 +254,42 @@ public:
   typedef value_type& reference;
   using pointer = __rebind_pointer_t<_NodePtr, value_type>;
 
-  __hash_iterator() _NOEXCEPT : __node_(nullptr) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_iterator() _NOEXCEPT : __node_(nullptr) {}
 
-  reference operator*() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container iterator");
     return __node_->__upcast()->__get_value();
   }
 
-  pointer operator->() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container iterator");
     return pointer_traits<pointer>::pointer_to(__node_->__upcast()->__get_value());
   }
 
-  __hash_iterator& operator++() {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_iterator& operator++() {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to increment a non-incrementable unordered container iterator");
     __node_ = __node_->__next_;
     return *this;
   }
 
-  __hash_iterator operator++(int) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_iterator operator++(int) {
     __hash_iterator __t(*this);
     ++(*this);
     return __t;
   }
 
-  friend bool operator==(const __hash_iterator& __x, const __hash_iterator& __y) { return __x.__node_ == __y.__node_; }
-  friend bool operator!=(const __hash_iterator& __x, const __hash_iterator& __y) { return !(__x == __y); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool operator==(const __hash_iterator& __x, const __hash_iterator& __y) {
+    return __x.__node_ == __y.__node_;
+  }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool operator!=(const __hash_iterator& __x, const __hash_iterator& __y) {
+    return !(__x == __y);
+  }
 
 private:
-  explicit __hash_iterator(__next_pointer __node) _NOEXCEPT : __node_(__node) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_iterator(__next_pointer __node) _NOEXCEPT : __node_(__node) {}
 
   template <class, class, class, class>
   friend class __hash_table;
@@ -297,41 +321,46 @@ public:
   typedef const value_type& reference;
   using pointer = __rebind_pointer_t<_NodePtr, const value_type>;
 
-  __hash_const_iterator() _NOEXCEPT : __node_(nullptr) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_iterator() _NOEXCEPT : __node_(nullptr) {}
 
-  __hash_const_iterator(const __non_const_iterator& __x) _NOEXCEPT : __node_(__x.__node_) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_iterator(const __non_const_iterator& __x) _NOEXCEPT
+      : __node_(__x.__node_) {}
 
-  reference operator*() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container const_iterator");
     return __node_->__upcast()->__get_value();
   }
-  pointer operator->() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container const_iterator");
     return pointer_traits<pointer>::pointer_to(__node_->__upcast()->__get_value());
   }
 
-  __hash_const_iterator& operator++() {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_iterator& operator++() {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to increment a non-incrementable unordered container const_iterator");
     __node_ = __node_->__next_;
     return *this;
   }
 
-  __hash_const_iterator operator++(int) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_iterator operator++(int) {
     __hash_const_iterator __t(*this);
     ++(*this);
     return __t;
   }
 
-  friend bool operator==(const __hash_const_iterator& __x, const __hash_const_iterator& __y) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator==(const __hash_const_iterator& __x, const __hash_const_iterator& __y) {
     return __x.__node_ == __y.__node_;
   }
-  friend bool operator!=(const __hash_const_iterator& __x, const __hash_const_iterator& __y) { return !(__x == __y); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator!=(const __hash_const_iterator& __x, const __hash_const_iterator& __y) {
+    return !(__x == __y);
+  }
 
 private:
-  explicit __hash_const_iterator(__next_pointer __node) _NOEXCEPT : __node_(__node) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_const_iterator(__next_pointer __node) _NOEXCEPT : __node_(__node) {}
 
   template <class, class, class, class>
   friend class __hash_table;
@@ -360,21 +389,21 @@ public:
   typedef value_type& reference;
   using pointer = __rebind_pointer_t<_NodePtr, value_type>;
 
-  __hash_local_iterator() _NOEXCEPT : __node_(nullptr) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_local_iterator() _NOEXCEPT : __node_(nullptr) {}
 
-  reference operator*() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container local_iterator");
     return __node_->__upcast()->__get_value();
   }
 
-  pointer operator->() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container local_iterator");
     return pointer_traits<pointer>::pointer_to(__node_->__upcast()->__get_value());
   }
 
-  __hash_local_iterator& operator++() {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_local_iterator& operator++() {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to increment a non-incrementable unordered container local_iterator");
     __node_ = __node_->__next_;
@@ -383,19 +412,24 @@ public:
     return *this;
   }
 
-  __hash_local_iterator operator++(int) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_local_iterator operator++(int) {
     __hash_local_iterator __t(*this);
     ++(*this);
     return __t;
   }
 
-  friend bool operator==(const __hash_local_iterator& __x, const __hash_local_iterator& __y) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator==(const __hash_local_iterator& __x, const __hash_local_iterator& __y) {
     return __x.__node_ == __y.__node_;
   }
-  friend bool operator!=(const __hash_local_iterator& __x, const __hash_local_iterator& __y) { return !(__x == __y); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator!=(const __hash_local_iterator& __x, const __hash_local_iterator& __y) {
+    return !(__x == __y);
+  }
 
 private:
-  explicit __hash_local_iterator(__next_pointer __node, size_t __bucket, size_t __bucket_count) _NOEXCEPT
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_local_iterator(
+      __next_pointer __node, size_t __bucket, size_t __bucket_count) _NOEXCEPT
       : __node_(__node),
         __bucket_(__bucket),
         __bucket_count_(__bucket_count) {
@@ -435,26 +469,26 @@ public:
   typedef const value_type& reference;
   using pointer = __rebind_pointer_t<_ConstNodePtr, const value_type>;
 
-  __hash_const_local_iterator() _NOEXCEPT : __node_(nullptr) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_local_iterator() _NOEXCEPT : __node_(nullptr) {}
 
-  __hash_const_local_iterator(const __non_const_iterator& __x) _NOEXCEPT
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_local_iterator(const __non_const_iterator& __x) _NOEXCEPT
       : __node_(__x.__node_),
         __bucket_(__x.__bucket_),
         __bucket_count_(__x.__bucket_count_) {}
 
-  reference operator*() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container const_local_iterator");
     return __node_->__upcast()->__get_value();
   }
 
-  pointer operator->() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container const_local_iterator");
     return pointer_traits<pointer>::pointer_to(__node_->__upcast()->__get_value());
   }
 
-  __hash_const_local_iterator& operator++() {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_local_iterator& operator++() {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to increment a non-incrementable unordered container const_local_iterator");
     __node_ = __node_->__next_;
@@ -463,21 +497,24 @@ public:
     return *this;
   }
 
-  __hash_const_local_iterator operator++(int) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_local_iterator operator++(int) {
     __hash_const_local_iterator __t(*this);
     ++(*this);
     return __t;
   }
 
-  friend bool operator==(const __hash_const_local_iterator& __x, const __hash_const_local_iterator& __y) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator==(const __hash_const_local_iterator& __x, const __hash_const_local_iterator& __y) {
     return __x.__node_ == __y.__node_;
   }
-  friend bool operator!=(const __hash_const_local_iterator& __x, const __hash_const_local_iterator& __y) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator!=(const __hash_const_local_iterator& __x, const __hash_const_local_iterator& __y) {
     return !(__x == __y);
   }
 
 private:
-  explicit __hash_const_local_iterator(__next_pointer __node_ptr, size_t __bucket, size_t __bucket_count) _NOEXCEPT
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_const_local_iterator(
+      __next_pointer __node_ptr, size_t __bucket, size_t __bucket_count) _NOEXCEPT
       : __node_(__node_ptr),
         __bucket_(__bucket),
         __bucket_count_(__bucket_count) {
@@ -502,23 +539,27 @@ class __bucket_list_deallocator {
 public:
   typedef typename __alloc_traits::pointer pointer;
 
-  __bucket_list_deallocator() _NOEXCEPT_(is_nothrow_default_constructible<allocator_type>::value) : __size_(0) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __bucket_list_deallocator()
+      _NOEXCEPT_(is_nothrow_default_constructible<allocator_type>::value)
+      : __size_(0) {}
 
-  __bucket_list_deallocator(const allocator_type& __a, size_type __size)
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __bucket_list_deallocator(const allocator_type& __a, size_type __size)
       _NOEXCEPT_(is_nothrow_copy_constructible<allocator_type>::value)
       : __size_(__size), __alloc_(__a) {}
 
-  __bucket_list_deallocator(__bucket_list_deallocator&& __x)
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __bucket_list_deallocator(__bucket_list_deallocator&& __x)
       _NOEXCEPT_(is_nothrow_move_constructible<allocator_type>::value)
       : __size_(std::__exchange(__x.__size_, 0)), __alloc_(std::move(__x.__alloc_)) {}
 
-  size_type& size() _NOEXCEPT { return __size_; }
-  size_type size() const _NOEXCEPT { return __size_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type& size() _NOEXCEPT { return __size_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type size() const _NOEXCEPT { return __size_; }
 
-  allocator_type& __alloc() _NOEXCEPT { return __alloc_; }
-  const allocator_type& __alloc() const _NOEXCEPT { return __alloc_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 allocator_type& __alloc() _NOEXCEPT { return __alloc_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const allocator_type& __alloc() const _NOEXCEPT { return __alloc_; }
 
-  void operator()(pointer __p) _NOEXCEPT { __alloc_traits::deallocate(__alloc(), __p, size()); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void operator()(pointer __p) _NOEXCEPT {
+    __alloc_traits::deallocate(__alloc(), __p, size());
+  }
 };
 
 template <class _Alloc>
@@ -541,11 +582,12 @@ public:
   __hash_node_destructor(__hash_node_destructor const&)            = default;
   __hash_node_destructor& operator=(const __hash_node_destructor&) = delete;
 
-  explicit __hash_node_destructor(allocator_type& __na, bool __constructed = false) _NOEXCEPT
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_node_destructor(
+      allocator_type& __na, bool __constructed = false) _NOEXCEPT
       : __na_(__na),
         __value_constructed(__constructed) {}
 
-  void operator()(pointer __p) _NOEXCEPT {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void operator()(pointer __p) _NOEXCEPT {
     if (__value_constructed) {
       __alloc_traits::destroy(__na_, std::addressof(__p->__get_value()));
       std::__destroy_at(std::addressof(*__p));
@@ -662,10 +704,10 @@ private:
   _LIBCPP_COMPRESSED_PAIR(float, __max_load_factor_, key_equal, __key_eq_);
   // --- Member data end ---
 
-  size_type& size() _NOEXCEPT { return __size_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type& size() _NOEXCEPT { return __size_; }
 
   template <class _NodeConstructor>
-  void __construct_from_hash_table(
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __construct_from_hash_table(
       __next_pointer __other_iter, __next_pointer __own_iter, size_t __current_chash, _NodeConstructor __construct) {
     auto __bucket_count = bucket_count();
 
@@ -678,13 +720,14 @@ private:
         __current_chash             = __new_chash;
       }
 
-      __own_iter->__next_ = static_cast<__next_pointer>(__new_node.release());
+      __own_iter->__next_ = std::__static_fancy_pointer_cast<__next_pointer>(__new_node.release());
       __own_iter          = __own_iter->__next_;
     }
   }
 
   template <class _NodeConstructor>
-  void __construct_from_hash_table(__next_pointer __other_iter, _NodeConstructor __construct) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void
+  __construct_from_hash_table(__next_pointer __other_iter, _NodeConstructor __construct) {
     __next_pointer __own_iter = __first_node_.__ptr();
     // If copying a node throws, the nodes that have already been constructed and linked into the
     // list have to be deallocated. When this is called from the copy constructor the enclosing
@@ -699,7 +742,7 @@ private:
     });
     {
       __node_holder __new_node = __construct(__other_iter);
-      __own_iter->__next_      = static_cast<__next_pointer>(__new_node.release());
+      __own_iter->__next_      = std::__static_fancy_pointer_cast<__next_pointer>(__new_node.release());
     }
 
     size_t __current_chash          = std::__constrain_hash(__own_iter->__next_->__hash(), bucket_count());
@@ -710,20 +753,21 @@ private:
     __guard.__complete();
   }
 
-  void __copy_construct(__next_pointer __other_iter, __next_pointer __own_iter, size_t __current_hash) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void
+  __copy_construct(__next_pointer __other_iter, __next_pointer __own_iter, size_t __current_hash) {
     __construct_from_hash_table(__other_iter, __own_iter, __current_hash, [this](__next_pointer __nd) {
       return __construct_node_hash(__nd->__hash(), __nd->__upcast()->__get_value());
     });
   }
 
-  void __copy_construct(__next_pointer __other_iter) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __copy_construct(__next_pointer __other_iter) {
     __construct_from_hash_table(__other_iter, [this](__next_pointer __nd) {
       return __construct_node_hash(__nd->__hash(), __nd->__upcast()->__get_value());
     });
   }
 
   template <class _ValueT = _Tp, __enable_if_t<__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __move_construct(__next_pointer __other_iter) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __move_construct(__next_pointer __other_iter) {
     __construct_from_hash_table(__other_iter, [this](__next_pointer __nd) {
       auto& __pair = __nd->__upcast()->__get_value();
       return __construct_node_hash(__nd->__hash(), const_cast<key_type&&>(__pair.first), std::move(__pair.second));
@@ -731,26 +775,26 @@ private:
   }
 
   template <class _ValueT = _Tp, __enable_if_t<!__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __move_construct(__next_pointer __other_iter) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __move_construct(__next_pointer __other_iter) {
     __construct_from_hash_table(__other_iter, [this](__next_pointer __nd) {
       return __construct_node_hash(__nd->__hash(), std::move(__nd->__upcast()->__get_value()));
     });
   }
 
 public:
-  size_type size() const _NOEXCEPT { return __size_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type size() const _NOEXCEPT { return __size_; }
 
-  hasher& hash_function() _NOEXCEPT { return __hasher_; }
-  const hasher& hash_function() const _NOEXCEPT { return __hasher_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 hasher& hash_function() _NOEXCEPT { return __hasher_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const hasher& hash_function() const _NOEXCEPT { return __hasher_; }
 
-  float& max_load_factor() _NOEXCEPT { return __max_load_factor_; }
-  float max_load_factor() const _NOEXCEPT { return __max_load_factor_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 float& max_load_factor() _NOEXCEPT { return __max_load_factor_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 float max_load_factor() const _NOEXCEPT { return __max_load_factor_; }
 
-  key_equal& key_eq() _NOEXCEPT { return __key_eq_; }
-  const key_equal& key_eq() const _NOEXCEPT { return __key_eq_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 key_equal& key_eq() _NOEXCEPT { return __key_eq_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const key_equal& key_eq() const _NOEXCEPT { return __key_eq_; }
 
-  __node_allocator& __node_alloc() _NOEXCEPT { return __node_alloc_; }
-  const __node_allocator& __node_alloc() const _NOEXCEPT { return __node_alloc_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __node_allocator& __node_alloc() _NOEXCEPT { return __node_alloc_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const __node_allocator& __node_alloc() const _NOEXCEPT { return __node_alloc_; }
 
 public:
   typedef __hash_iterator<__node_pointer> iterator;
@@ -758,51 +802,51 @@ public:
   typedef __hash_local_iterator<__node_pointer> local_iterator;
   typedef __hash_const_local_iterator<__node_pointer> const_local_iterator;
 
-  __hash_table() _NOEXCEPT_(
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table() _NOEXCEPT_(
       is_nothrow_default_constructible<__bucket_list>::value&& is_nothrow_default_constructible<__first_node>::value&&
           is_nothrow_default_constructible<__node_allocator>::value&& is_nothrow_default_constructible<hasher>::value&&
               is_nothrow_default_constructible<key_equal>::value);
-  __hash_table(const hasher& __hf, const key_equal& __eql);
-  __hash_table(const hasher& __hf, const key_equal& __eql, const allocator_type& __a);
-  explicit __hash_table(const allocator_type& __a);
-  __hash_table(const __hash_table& __u);
-  __hash_table(const __hash_table& __u, const allocator_type& __a);
-  __hash_table(__hash_table&& __u) _NOEXCEPT_(
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table(const hasher& __hf, const key_equal& __eql);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table(const hasher& __hf, const key_equal& __eql, const allocator_type& __a);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_table(const allocator_type& __a);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table(const __hash_table& __u);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table(const __hash_table& __u, const allocator_type& __a);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table(__hash_table&& __u) _NOEXCEPT_(
       is_nothrow_move_constructible<__bucket_list>::value&& is_nothrow_move_constructible<__first_node>::value&&
           is_nothrow_move_constructible<__node_allocator>::value&& is_nothrow_move_constructible<hasher>::value&&
               is_nothrow_move_constructible<key_equal>::value);
-  __hash_table(__hash_table&& __u, const allocator_type& __a);
-  ~__hash_table();
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table(__hash_table&& __u, const allocator_type& __a);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 ~__hash_table();
 
-  __hash_table& operator=(const __hash_table& __u);
-  __hash_table& operator=(__hash_table&& __u)
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table& operator=(const __hash_table& __u);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table& operator=(__hash_table&& __u)
       _NOEXCEPT_(is_nothrow_move_assignable<hasher>::value&& is_nothrow_move_assignable<key_equal>::value &&
                  ((__node_traits::propagate_on_container_move_assignment::value &&
                    is_nothrow_move_assignable<__node_allocator>::value) ||
                   allocator_traits<__node_allocator>::is_always_equal::value));
   template <class _InputIterator>
-  void __assign_unique(_InputIterator __first, _InputIterator __last);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __assign_unique(_InputIterator __first, _InputIterator __last);
   template <class _InputIterator>
-  void __assign_multi(_InputIterator __first, _InputIterator __last);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __assign_multi(_InputIterator __first, _InputIterator __last);
 
-  size_type max_size() const _NOEXCEPT {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type max_size() const _NOEXCEPT {
     return std::min<size_type>(__node_traits::max_size(__node_alloc()), numeric_limits<difference_type >::max());
   }
 
 private:
-  __next_pointer __node_insert_multi_prepare(size_t __cp_hash, value_type& __cp_val);
-  void __node_insert_multi_perform(__node_pointer __cp, __next_pointer __pn) _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __next_pointer __node_insert_multi_prepare(size_t __cp_hash, value_type& __cp_val);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __node_insert_multi_perform(__node_pointer __cp, __next_pointer __pn) _NOEXCEPT;
 
-  __next_pointer __node_insert_unique_prepare(size_t __nd_hash, value_type& __nd_val);
-  void __node_insert_unique_perform(__node_pointer __ptr) _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __next_pointer __node_insert_unique_prepare(size_t __nd_hash, value_type& __nd_val);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __node_insert_unique_perform(__node_pointer __ptr) _NOEXCEPT;
 
 public:
-  pair<iterator, bool> __node_insert_unique(__node_pointer __nd);
-  iterator __node_insert_multi(__node_pointer __nd);
-  iterator __node_insert_multi(const_iterator __p, __node_pointer __nd);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<iterator, bool> __node_insert_unique(__node_pointer __nd);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __node_insert_multi(__node_pointer __nd);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __node_insert_multi(const_iterator __p, __node_pointer __nd);
 
   template <class... _Args>
-  pair<iterator, bool> __emplace_unique(_Args&&... __args) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<iterator, bool> __emplace_unique(_Args&&... __args) {
     return std::__try_key_extraction<key_type, value_type>(
         [this](const key_type& __key, _Args&&... __args2) {
           size_t __hash  = hash_function()(__key);
@@ -817,13 +861,16 @@ public:
           {
             __node_holder __h = __construct_node_hash(__hash, std::forward<_Args>(__args2)...);
             if (size() + 1 > __bc * max_load_factor()) {
-              __rehash_unique(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
-                                                  size_type(__math::ceil(float(size() + 1) / max_load_factor()))));
+              __rehash_unique(std::max<size_type>(
+                  2 * __bc + !std::__is_hash_power2(__bc),
+                  size_type(std::__ceilf_helper(float(size() + 1) / max_load_factor()))));
+
               __bc    = bucket_count();
               __chash = std::__constrain_hash(__hash, __bc);
             }
             // insert_after __bucket_list_[__chash], or __first_node if bucket is null
             __next_pointer __pn = __bucket_list_[__chash];
+            // __next_pointer __pn = nullptr;
             if (__pn == nullptr) {
               __pn          = __first_node_.__ptr();
               __h->__next_  = __pn->__next_;
@@ -834,9 +881,9 @@ public:
                 __bucket_list_[std::__constrain_hash(__h->__next_->__hash(), __bc)] = __h.get()->__ptr();
             } else {
               __h->__next_  = __pn->__next_;
-              __pn->__next_ = static_cast<__next_pointer>(__h.get());
+              __pn->__next_ = std::__static_fancy_pointer_cast<__next_pointer>(__h.get());
             }
-            __nd = static_cast<__next_pointer>(__h.release());
+            __nd = std::__static_fancy_pointer_cast<__next_pointer>(__h.release());
             // increment size
             ++size();
           }
@@ -853,19 +900,19 @@ public:
   }
 
   template <class... _Args>
-  iterator __emplace_multi(_Args&&... __args);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __emplace_multi(_Args&&... __args);
   template <class... _Args>
-  iterator __emplace_hint_multi(const_iterator __p, _Args&&... __args);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __emplace_hint_multi(const_iterator __p, _Args&&... __args);
 
   template <class _ValueT = _Tp, __enable_if_t<__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __insert_multi_from_orphaned_node(value_type&& __value) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __insert_multi_from_orphaned_node(value_type&& __value) {
     __node_holder __h = __construct_node(const_cast<key_type&&>(__value.first), std::move(__value.second));
     __node_insert_multi(__h.get());
     __h.release();
   }
 
   template <class _ValueT = _Tp, __enable_if_t<!__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __insert_multi_from_orphaned_node(value_type&& __value) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __insert_multi_from_orphaned_node(value_type&& __value) {
     __node_holder __h = __construct_node(std::move(__value));
     __node_insert_multi(__h.get());
     __h.release();
@@ -873,49 +920,51 @@ public:
 
 #if _LIBCPP_STD_VER >= 17
   template <class _NodeHandle, class _InsertReturnType>
-  _InsertReturnType __node_handle_insert_unique(_NodeHandle&& __nh);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 _InsertReturnType __node_handle_insert_unique(_NodeHandle&& __nh);
   template <class _NodeHandle>
-  iterator __node_handle_insert_unique(const_iterator __hint, _NodeHandle&& __nh);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __node_handle_insert_unique(const_iterator __hint, _NodeHandle&& __nh);
   template <class _Table>
-  void __node_handle_merge_unique(_Table& __source);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __node_handle_merge_unique(_Table& __source);
 
   template <class _NodeHandle>
-  iterator __node_handle_insert_multi(_NodeHandle&& __nh);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __node_handle_insert_multi(_NodeHandle&& __nh);
   template <class _NodeHandle>
-  iterator __node_handle_insert_multi(const_iterator __hint, _NodeHandle&& __nh);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator __node_handle_insert_multi(const_iterator __hint, _NodeHandle&& __nh);
   template <class _Table>
-  void __node_handle_merge_multi(_Table& __source);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __node_handle_merge_multi(_Table& __source);
 
   template <class _NodeHandle>
-  _NodeHandle __node_handle_extract(key_type const& __key);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 _NodeHandle __node_handle_extract(key_type const& __key);
   template <class _NodeHandle>
-  _NodeHandle __node_handle_extract(const_iterator __it);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 _NodeHandle __node_handle_extract(const_iterator __it);
 #endif
 
-  void clear() _NOEXCEPT;
-  void __rehash_unique(size_type __n) { __rehash<true>(__n); }
-  void __rehash_multi(size_type __n) { __rehash<false>(__n); }
-  void __reserve_unique(size_type __n) {
-    __rehash_unique(static_cast<size_type>(__math::ceil(__n / max_load_factor())));
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void clear() _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __rehash_unique(size_type __n) { __rehash<true>(__n); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __rehash_multi(size_type __n) { __rehash<false>(__n); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __reserve_unique(size_type __n) {
+    __rehash_unique(static_cast<size_type>(std::__ceilf_helper(__n / max_load_factor())));
   }
-  void __reserve_multi(size_type __n) { __rehash_multi(static_cast<size_type>(__math::ceil(__n / max_load_factor()))); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __reserve_multi(size_type __n) {
+    __rehash_multi(static_cast<size_type>(std::__ceilf_helper(__n / max_load_factor())));
+  }
 
-  size_type bucket_count() const _NOEXCEPT { return __bucket_list_.get_deleter().size(); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type bucket_count() const _NOEXCEPT { return __bucket_list_.get_deleter().size(); }
 
-  iterator begin() _NOEXCEPT;
-  iterator end() _NOEXCEPT;
-  const_iterator begin() const _NOEXCEPT;
-  const_iterator end() const _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator begin() _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator end() _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator begin() const _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator end() const _NOEXCEPT;
 
   template <class _Key>
-  size_type bucket(const _Key& __k) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type bucket(const _Key& __k) const {
     _LIBCPP_ASSERT_ARGUMENT_WITHIN_DOMAIN(
         bucket_count() > 0, "unordered container::bucket(key) called when bucket_count() == 0");
     return std::__constrain_hash(hash_function()(__k), bucket_count());
   }
 
   template <class _Key>
-  __next_pointer __find_ptr(const _Key& __key, size_t __key_hash, size_t __chash) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __next_pointer __find_ptr(const _Key& __key, size_t __key_hash, size_t __chash) const {
     if (auto __nd = __bucket_list_[__chash]) {
       auto __bc = bucket_count();
       for (__nd = __nd->__next_;
@@ -929,7 +978,7 @@ public:
   }
 
   template <class _Key>
-  iterator find(const _Key& __key) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator find(const _Key& __key) {
     if (size() == 0)
       return end();
 
@@ -938,7 +987,7 @@ public:
   }
 
   template <class _Key>
-  const_iterator find(const _Key& __key) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator find(const _Key& __key) const {
     if (size() == 0)
       return end();
 
@@ -949,30 +998,30 @@ public:
   typedef __hash_node_destructor<__node_allocator> _Dp;
   typedef unique_ptr<__node, _Dp> __node_holder;
 
-  iterator erase(const_iterator __p);
-  iterator erase(const_iterator __first, const_iterator __last);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator erase(const_iterator __p);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator erase(const_iterator __first, const_iterator __last);
   template <class _Key>
-  size_type __erase_unique(const _Key& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type __erase_unique(const _Key& __k);
   template <class _Key>
-  size_type __erase_multi(const _Key& __k);
-  __node_holder remove(const_iterator __p) _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type __erase_multi(const _Key& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __node_holder remove(const_iterator __p) _NOEXCEPT;
 
   template <class _Key>
-  size_type __count_unique(const _Key& __k) const;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type __count_unique(const _Key& __k) const;
   template <class _Key>
-  size_type __count_multi(const _Key& __k) const;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type __count_multi(const _Key& __k) const;
 
   template <class _Key>
-  pair<iterator, iterator> __equal_range_unique(const _Key& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<iterator, iterator> __equal_range_unique(const _Key& __k);
   template <class _Key>
-  pair<const_iterator, const_iterator> __equal_range_unique(const _Key& __k) const;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<const_iterator, const_iterator> __equal_range_unique(const _Key& __k) const;
 
   template <class _Key>
-  pair<iterator, iterator> __equal_range_multi(const _Key& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<iterator, iterator> __equal_range_multi(const _Key& __k);
   template <class _Key>
-  pair<const_iterator, const_iterator> __equal_range_multi(const _Key& __k) const;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<const_iterator, const_iterator> __equal_range_multi(const _Key& __k) const;
 
-  void swap(__hash_table& __u)
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void swap(__hash_table& __u)
 #if _LIBCPP_STD_VER <= 11
       _NOEXCEPT_(__is_nothrow_swappable_v<hasher>&& __is_nothrow_swappable_v<key_equal> &&
                  (!allocator_traits<__pointer_allocator>::propagate_on_container_swap::value ||
@@ -982,13 +1031,13 @@ public:
       _NOEXCEPT_(__is_nothrow_swappable_v<hasher>&& __is_nothrow_swappable_v<key_equal>);
 #endif
 
-  size_type max_bucket_count() const _NOEXCEPT { return max_size(); }
-  size_type bucket_size(size_type __n) const;
-  float load_factor() const _NOEXCEPT {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type max_bucket_count() const _NOEXCEPT { return max_size(); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type bucket_size(size_type __n) const;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 float load_factor() const _NOEXCEPT {
     size_type __bc = bucket_count();
     return __bc != 0 ? (float)size() / __bc : 0.f;
   }
-  void max_load_factor(float __mlf) _NOEXCEPT {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void max_load_factor(float __mlf) _NOEXCEPT {
     // While passing a non-positive load factor is undefined behavior, in practice the result will be benign (the
     // call will be equivalent to `max_load_factor(load_factor())`, which is also the case for passing a valid value
     // less than the current `load_factor`).
@@ -996,25 +1045,25 @@ public:
     max_load_factor() = std::max(__mlf, load_factor());
   }
 
-  local_iterator begin(size_type __n) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 local_iterator begin(size_type __n) {
     _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
         __n < bucket_count(), "unordered container::begin(n) called with n >= bucket_count()");
     return local_iterator(__bucket_list_[__n], __n, bucket_count());
   }
 
-  local_iterator end(size_type __n) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 local_iterator end(size_type __n) {
     _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
         __n < bucket_count(), "unordered container::end(n) called with n >= bucket_count()");
     return local_iterator(nullptr, __n, bucket_count());
   }
 
-  const_local_iterator cbegin(size_type __n) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const_local_iterator cbegin(size_type __n) const {
     _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
         __n < bucket_count(), "unordered container::cbegin(n) called with n >= bucket_count()");
     return const_local_iterator(__bucket_list_[__n], __n, bucket_count());
   }
 
-  const_local_iterator cend(size_type __n) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const_local_iterator cend(size_type __n) const {
     _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
         __n < bucket_count(), "unordered container::cend(n) called with n >= bucket_count()");
     return const_local_iterator(nullptr, __n, bucket_count());
@@ -1022,46 +1071,46 @@ public:
 
 private:
   template <bool _UniqueKeys>
-  void __rehash(size_type __n);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __rehash(size_type __n);
   template <bool _UniqueKeys>
-  void __do_rehash(size_type __n);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __do_rehash(size_type __n);
 
   template <class... _Args>
-  __node_holder __construct_node(_Args&&... __args);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __node_holder __construct_node(_Args&&... __args);
 
   template <class... _Args>
-  __node_holder __construct_node_hash(size_t __hash, _Args&&... __args);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __node_holder __construct_node_hash(size_t __hash, _Args&&... __args);
 
-  void __copy_assign_alloc(const __hash_table& __u) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __copy_assign_alloc(const __hash_table& __u) {
     __copy_assign_alloc(__u, integral_constant<bool, __node_traits::propagate_on_container_copy_assignment::value>());
   }
-  void __copy_assign_alloc(const __hash_table& __u, true_type);
-  void __copy_assign_alloc(const __hash_table&, false_type) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __copy_assign_alloc(const __hash_table& __u, true_type);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __copy_assign_alloc(const __hash_table&, false_type) {}
 
-  void __move_assign(__hash_table& __u, false_type);
-  void __move_assign(__hash_table& __u, true_type)
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __move_assign(__hash_table& __u, false_type);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __move_assign(__hash_table& __u, true_type)
       _NOEXCEPT_(is_nothrow_move_assignable<__node_allocator>::value&& is_nothrow_move_assignable<hasher>::value&&
                      is_nothrow_move_assignable<key_equal>::value);
-  void __move_assign_alloc(__hash_table& __u) _NOEXCEPT_(
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __move_assign_alloc(__hash_table& __u) _NOEXCEPT_(
       !__node_traits::propagate_on_container_move_assignment::value ||
       (is_nothrow_move_assignable<__pointer_allocator>::value && is_nothrow_move_assignable<__node_allocator>::value)) {
     __move_assign_alloc(__u, integral_constant<bool, __node_traits::propagate_on_container_move_assignment::value>());
   }
-  void __move_assign_alloc(__hash_table& __u, true_type) _NOEXCEPT_(
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __move_assign_alloc(__hash_table& __u, true_type) _NOEXCEPT_(
       is_nothrow_move_assignable<__pointer_allocator>::value&& is_nothrow_move_assignable<__node_allocator>::value) {
     __bucket_list_.get_deleter().__alloc() = std::move(__u.__bucket_list_.get_deleter().__alloc());
     __node_alloc()                         = std::move(__u.__node_alloc());
   }
-  void __move_assign_alloc(__hash_table&, false_type) _NOEXCEPT {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __move_assign_alloc(__hash_table&, false_type) _NOEXCEPT {}
 
-  void __deallocate_node(__node_pointer __nd) _NOEXCEPT {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __deallocate_node(__node_pointer __nd) _NOEXCEPT {
     auto& __alloc = __node_alloc();
     __node_traits::destroy(__alloc, std::addressof(__nd->__get_value()));
     std::__destroy_at(std::__to_address(__nd));
     __node_traits::deallocate(__alloc, __nd, 1);
   }
 
-  void __deallocate_node_list(__next_pointer __np) _NOEXCEPT {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __deallocate_node_list(__next_pointer __np) _NOEXCEPT {
     while (__np != nullptr) {
       __next_pointer __next = __np->__next_;
       __deallocate_node(__np->__upcast());
@@ -1069,10 +1118,22 @@ private:
     }
   }
 
-  __next_pointer __detach() _NOEXCEPT;
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __next_pointer __detach() _NOEXCEPT;
 
   template <class _From, class _ValueT = _Tp, __enable_if_t<__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __assign_value(__get_hash_node_value_type_t<_Tp>& __lhs, _From&& __rhs) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __assign_value(__get_hash_node_value_type_t<_Tp>& __lhs, _From&& __rhs) {
+#if _LIBCPP_STD_VER >= 26
+    if constexpr (std::is_copy_constructible_v<decltype(__rhs.first)>) {
+      // We need to replace the `const key_type` subobject by reconstruction during constant evaluation to avoid
+      // undefined behavior. Currently, there is no constexpr-friend way to replacing a move-only key subobject.
+      if consteval {
+        std::destroy_at(std::addressof(__lhs));
+        std::construct_at(std::addressof(__lhs), __rhs.first, std::forward<_From>(__rhs).second);
+        return;
+      }
+    }
+#endif
+
     // This is technically UB, since the object was constructed as `const`.
     // Clang doesn't optimize on this currently though.
     const_cast<key_type&>(__lhs.first) = const_cast<__copy_cvref_t<_From, key_type>&&>(__rhs.first);
@@ -1080,7 +1141,7 @@ private:
   }
 
   template <class _From, class _ValueT = _Tp, __enable_if_t<!__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __assign_value(_Tp& __lhs, _From&& __rhs) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __assign_value(_Tp& __lhs, _From&& __rhs) {
     __lhs = std::forward<_From>(__rhs);
   }
 
@@ -1091,14 +1152,17 @@ private:
 };
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-inline __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table() _NOEXCEPT_(
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table() _NOEXCEPT_(
     is_nothrow_default_constructible<__bucket_list>::value&& is_nothrow_default_constructible<__first_node>::value&&
         is_nothrow_default_constructible<__node_allocator>::value&& is_nothrow_default_constructible<hasher>::value&&
             is_nothrow_default_constructible<key_equal>::value)
-    : __size_(0), __max_load_factor_(1.0f) {}
+    : // __bucket_list_(nullptr, __bucket_list_deleter()),
+      __size_(0),
+      __max_load_factor_(1.0f) {}
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-inline __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const hasher& __hf, const key_equal& __eql)
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(
+    const hasher& __hf, const key_equal& __eql)
     : __bucket_list_(nullptr, __bucket_list_deleter()),
       __first_node_(),
       __node_alloc_(),
@@ -1108,7 +1172,7 @@ inline __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const hasher& __hf
       __key_eq_(__eql) {}
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-__hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(
+_LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(
     const hasher& __hf, const key_equal& __eql, const allocator_type& __a)
     : __bucket_list_(nullptr, __bucket_list_deleter(__pointer_allocator(__a), 0)),
       __node_alloc_(__node_allocator(__a)),
@@ -1118,14 +1182,14 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(
       __key_eq_(__eql) {}
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-__hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const allocator_type& __a)
+_LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const allocator_type& __a)
     : __bucket_list_(nullptr, __bucket_list_deleter(__pointer_allocator(__a), 0)),
       __node_alloc_(__node_allocator(__a)),
       __size_(0),
       __max_load_factor_(1.0f) {}
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-__hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const __hash_table& __other)
+_LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const __hash_table& __other)
     : __bucket_list_(nullptr,
                      __bucket_list_deleter(__pointer_alloc_traits::select_on_container_copy_construction(
                                                __other.__bucket_list_.get_deleter().__alloc()),
@@ -1143,13 +1207,15 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const __hash_table& __oth
   __bucket_list_.reset(__pointer_alloc_traits::allocate(__bucket_list_del.__alloc(), __bucket_count));
   __bucket_list_del.size() = __bucket_count;
 
-  std::fill_n(__bucket_list_.get(), __bucket_count, nullptr);
+  for (size_type __i = 0; __i < __bucket_count; ++__i)
+    std::__construct_at(std::__static_fancy_pointer_cast<__next_pointer*>(__bucket_list_.get() + __i), nullptr);
 
   __copy_construct(__other.__first_node_.__next_);
   __size_ = __other.size();
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
+_LIBCPP_CONSTEXPR_SINCE_CXX26
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const __hash_table& __u, const allocator_type& __a)
     : __bucket_list_(nullptr, __bucket_list_deleter(__pointer_allocator(__a), 0)),
       __node_alloc_(__node_allocator(__a)),
@@ -1159,7 +1225,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const __hash_table& __u, 
       __key_eq_(__u.__key_eq_) {}
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-__hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(__hash_table&& __u) _NOEXCEPT_(
+_LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(__hash_table&& __u) _NOEXCEPT_(
     is_nothrow_move_constructible<__bucket_list>::value&& is_nothrow_move_constructible<__first_node>::value&&
         is_nothrow_move_constructible<__node_allocator>::value&& is_nothrow_move_constructible<hasher>::value&&
             is_nothrow_move_constructible<key_equal>::value)
@@ -1178,6 +1244,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(__hash_table&& __u) _NOEX
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
+_LIBCPP_CONSTEXPR_SINCE_CXX26
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(__hash_table&& __u, const allocator_type& __a)
     : __bucket_list_(nullptr, __bucket_list_deleter(__pointer_allocator(__a), 0)),
       __node_alloc_(__node_allocator(__a)),
@@ -1202,7 +1269,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(__hash_table&& __u, const
     __bucket_list_.reset(__pointer_alloc_traits::allocate(__bucket_list_del.__alloc(), __bucket_count));
     __bucket_list_del.size() = __bucket_count;
 
-    std::fill_n(__bucket_list_.get(), __bucket_count, nullptr);
+    for (size_type __i = 0; __i < __bucket_count; ++__i)
+      std::__construct_at(std::__static_fancy_pointer_cast<__next_pointer*>(__bucket_list_.get() + __i), nullptr);
 
     __move_construct(__u.__first_node_.__next_);
     __size_ = __u.size();
@@ -1211,7 +1279,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(__hash_table&& __u, const
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-__hash_table<_Tp, _Hash, _Equal, _Alloc>::~__hash_table() {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table<_Tp, _Hash, _Equal, _Alloc>::~__hash_table() {
 #if defined(_LIBCPP_CXX03_LANG)
   static_assert(is_copy_constructible<key_equal>::value, "Predicate must be copy-constructible.");
   static_assert(is_copy_constructible<hasher>::value, "Hasher must be copy-constructible.");
@@ -1221,7 +1289,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::~__hash_table() {
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__copy_assign_alloc(const __hash_table& __u, true_type) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__copy_assign_alloc(const __hash_table& __u, true_type) {
   if (__node_alloc() != __u.__node_alloc()) {
     clear();
     __bucket_list_.reset();
@@ -1232,7 +1301,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__copy_assign_alloc(const __hash_
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-__hash_table<_Tp, _Hash, _Equal, _Alloc>&
+_LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table<_Tp, _Hash, _Equal, _Alloc>&
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::operator=(const __hash_table& __other) {
   if (this == std::addressof(__other))
     return *this;
@@ -1253,7 +1322,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::operator=(const __hash_table& __other)
     __bucket_list_.reset(__pointer_alloc_traits::allocate(__bucket_list_del.__alloc(), __bucket_count));
     __bucket_list_del.size() = __bucket_count;
   }
-  std::fill_n(__bucket_list_.get(), __bucket_count, nullptr);
+  for (size_type __i = 0; __i < __bucket_count; ++__i)
+    std::__construct_at(std::__static_fancy_pointer_cast<__next_pointer*>(__bucket_list_.get() + __i), nullptr);
 
   if (!__first_node_.__next_) {
     __copy_construct(__other.__first_node_.__next_);
@@ -1305,7 +1375,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::operator=(const __hash_table& __other)
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__next_pointer
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__next_pointer
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__detach() _NOEXCEPT {
   size_type __bc = bucket_count();
   for (size_type __i = 0; __i < __bc; ++__i)
@@ -1317,7 +1387,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__detach() _NOEXCEPT {
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__move_assign(__hash_table& __u, true_type)
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__move_assign(__hash_table& __u, true_type)
     _NOEXCEPT_(is_nothrow_move_assignable<__node_allocator>::value&& is_nothrow_move_assignable<hasher>::value&&
                    is_nothrow_move_assignable<key_equal>::value) {
   clear();
@@ -1338,7 +1408,8 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__move_assign(__hash_table& __u, 
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__move_assign(__hash_table& __u, false_type) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__move_assign(__hash_table& __u, false_type) {
   if (__node_alloc() == __u.__node_alloc())
     __move_assign(__u, true_type());
   else {
@@ -1363,7 +1434,8 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__move_assign(__hash_table& __u, 
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-inline __hash_table<_Tp, _Hash, _Equal, _Alloc>& __hash_table<_Tp, _Hash, _Equal, _Alloc>::operator=(__hash_table&& __u)
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline __hash_table<_Tp, _Hash, _Equal, _Alloc>&
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::operator=(__hash_table&& __u)
     _NOEXCEPT_(is_nothrow_move_assignable<hasher>::value&& is_nothrow_move_assignable<key_equal>::value &&
                ((__node_traits::propagate_on_container_move_assignment::value &&
                  is_nothrow_move_assignable<__node_allocator>::value) ||
@@ -1374,7 +1446,8 @@ inline __hash_table<_Tp, _Hash, _Equal, _Alloc>& __hash_table<_Tp, _Hash, _Equal
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _InputIterator>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__assign_unique(_InputIterator __first, _InputIterator __last) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__assign_unique(_InputIterator __first, _InputIterator __last) {
   typedef iterator_traits<_InputIterator> _ITraits;
   typedef typename _ITraits::value_type _ItValueType;
   static_assert(
@@ -1396,7 +1469,8 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__assign_unique(_InputIterator __
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _InputIterator>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__assign_multi(_InputIterator __first, _InputIterator __last) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__assign_multi(_InputIterator __first, _InputIterator __last) {
   typedef iterator_traits<_InputIterator> _ITraits;
   typedef typename _ITraits::value_type _ItValueType;
   static_assert(is_same<_ItValueType, value_type>::value,
@@ -1416,31 +1490,31 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__assign_multi(_InputIterator __f
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-inline typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+inline _LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::begin() _NOEXCEPT {
   return iterator(__first_node_.__next_);
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-inline typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+inline _LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::end() _NOEXCEPT {
   return iterator(nullptr);
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-inline typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator
+inline _LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::begin() const _NOEXCEPT {
   return const_iterator(__first_node_.__next_);
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-inline typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator
+inline _LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::end() const _NOEXCEPT {
   return const_iterator(nullptr);
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::clear() _NOEXCEPT {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void __hash_table<_Tp, _Hash, _Equal, _Alloc>::clear() _NOEXCEPT {
   if (size() > 0) {
     __deallocate_node_list(__first_node_.__next_);
     __first_node_.__next_ = nullptr;
@@ -1459,7 +1533,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::clear() _NOEXCEPT {
 // Note that this function does forward exceptions if key_eq() throws, and never
 // mutates __value or actually inserts into the map.
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__next_pointer
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__next_pointer
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_unique_prepare(size_t __hash, value_type& __value) {
   size_type __bc = bucket_count();
 
@@ -1469,8 +1543,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_unique_prepare(size_t __
   }
 
   if (size() + 1 > __bc * max_load_factor() || __bc == 0) {
-    __rehash_unique(std::max<size_type>(
-        2 * __bc + !std::__is_hash_power2(__bc), size_type(__math::ceil(float(size() + 1) / max_load_factor()))));
+    __rehash_unique(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
+                                        size_type(std::__ceilf_helper(float(size() + 1) / max_load_factor()))));
   }
   return nullptr;
 }
@@ -1480,7 +1554,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_unique_prepare(size_t __
 // rehashing has already occurred and that no element with the same key exists
 // in the map.
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_unique_perform(__node_pointer __nd) _NOEXCEPT {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_unique_perform(__node_pointer __nd) _NOEXCEPT {
   size_type __bc = bucket_count();
   size_t __chash = std::__constrain_hash(__nd->__hash(), __bc);
   // insert_after __bucket_list_[__chash], or __first_node if bucket is null
@@ -1501,7 +1576,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_unique_perform(__no
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator, bool>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator, bool>
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_unique(__node_pointer __nd) {
   __nd->__hash_                  = hash_function()(__nd->__get_value());
   __next_pointer __existing_node = __node_insert_unique_prepare(__nd->__hash(), __nd->__get_value());
@@ -1524,12 +1599,12 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_unique(__node_pointer __
 // Note that this function does forward exceptions if key_eq() throws, and never
 // mutates __value or actually inserts into the map.
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__next_pointer
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__next_pointer
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi_prepare(size_t __cp_hash, value_type& __cp_val) {
   size_type __bc = bucket_count();
   if (size() + 1 > __bc * max_load_factor() || __bc == 0) {
-    __rehash_multi(std::max<size_type>(
-        2 * __bc + !std::__is_hash_power2(__bc), size_type(__math::ceil(float(size() + 1) / max_load_factor()))));
+    __rehash_multi(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
+                                       size_type(std::__ceilf_helper(float(size() + 1) / max_load_factor()))));
     __bc = bucket_count();
   }
   size_t __chash      = std::__constrain_hash(__cp_hash, __bc);
@@ -1561,7 +1636,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi_prepare(size_t __c
 // all we need to do is update the bucket and size(). Assumes that __cp->__hash
 // is up-to-date.
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi_perform(
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi_perform(
     __node_pointer __cp, __next_pointer __pn) _NOEXCEPT {
   size_type __bc = bucket_count();
   size_t __chash = std::__constrain_hash(__cp->__hash_, __bc);
@@ -1586,7 +1661,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi_perform(
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi(__node_pointer __cp) {
   __cp->__hash_       = hash_function()(__cp->__get_value());
   __next_pointer __pn = __node_insert_multi_prepare(__cp->__hash(), __cp->__get_value());
@@ -1596,15 +1671,15 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi(__node_pointer __c
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi(const_iterator __p, __node_pointer __cp) {
   if (__p != end() && key_eq()(*__p, __cp->__get_value())) {
     __next_pointer __np = __p.__node_;
     __cp->__hash_       = __np->__hash();
     size_type __bc      = bucket_count();
     if (size() + 1 > __bc * max_load_factor() || __bc == 0) {
-      __rehash_multi(std::max<size_type>(
-          2 * __bc + !std::__is_hash_power2(__bc), size_type(__math::ceil(float(size() + 1) / max_load_factor()))));
+      __rehash_multi(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
+                                         size_type(std::__ceilf_helper(float(size() + 1) / max_load_factor()))));
       __bc = bucket_count();
     }
     size_t __chash      = std::__constrain_hash(__cp->__hash_, __bc);
@@ -1621,7 +1696,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi(const_iterator __p
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class... _Args>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__emplace_multi(_Args&&... __args) {
   __node_holder __h = __construct_node(std::forward<_Args>(__args)...);
   iterator __r      = __node_insert_multi(__h.get());
@@ -1631,7 +1706,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__emplace_multi(_Args&&... __args) {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class... _Args>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__emplace_hint_multi(const_iterator __p, _Args&&... __args) {
   __node_holder __h = __construct_node(std::forward<_Args>(__args)...);
   iterator __r      = __node_insert_multi(__p, __h.get());
@@ -1642,7 +1717,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__emplace_hint_multi(const_iterator __
 #if _LIBCPP_STD_VER >= 17
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle, class _InsertReturnType>
-_InsertReturnType __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_unique(_NodeHandle&& __nh) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26
+    _InsertReturnType __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_unique(_NodeHandle&& __nh) {
   if (__nh.empty())
     return _InsertReturnType{end(), false, _NodeHandle()};
   pair<iterator, bool> __result = __node_insert_unique(__nh.__ptr_);
@@ -1653,7 +1729,7 @@ _InsertReturnType __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_unique(const_iterator, _NodeHandle&& __nh) {
   if (__nh.empty())
     return end();
@@ -1665,7 +1741,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_unique(const_iter
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-_NodeHandle __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(key_type const& __key) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 _NodeHandle
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(key_type const& __key) {
   iterator __i = find(__key);
   if (__i == end())
     return _NodeHandle();
@@ -1674,14 +1751,16 @@ _NodeHandle __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(key_
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-_NodeHandle __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(const_iterator __p) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 _NodeHandle
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_extract(const_iterator __p) {
   allocator_type __alloc(__node_alloc());
   return _NodeHandle(remove(__p).release(), __alloc);
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Table>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_unique(_Table& __source) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_unique(_Table& __source) {
   static_assert(is_same<__node, typename _Table::__node>::value, "");
 
   for (typename _Table::iterator __it = __source.begin(); __it != __source.end();) {
@@ -1699,7 +1778,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_unique(_Table
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_multi(_NodeHandle&& __nh) {
   if (__nh.empty())
     return end();
@@ -1710,7 +1789,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_multi(_NodeHandle
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _NodeHandle>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_multi(const_iterator __hint, _NodeHandle&& __nh) {
   if (__nh.empty())
     return end();
@@ -1721,7 +1800,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_insert_multi(const_itera
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Table>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_multi(_Table& __source) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_multi(_Table& __source) {
   static_assert(is_same<typename _Table::__node, __node>::value, "");
 
   for (typename _Table::iterator __it = __source.begin(); __it != __source.end();) {
@@ -1737,19 +1817,21 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_handle_merge_multi(_Table&
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <bool _UniqueKeys>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__rehash(size_type __n) _LIBCPP_DISABLE_UBSAN_UNSIGNED_INTEGER_CHECK {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void
+__hash_table<_Tp, _Hash, _Equal, _Alloc>::__rehash(size_type __n) _LIBCPP_DISABLE_UBSAN_UNSIGNED_INTEGER_CHECK {
   if (__n == 1)
     __n = 2;
   else if (__n & (__n - 1))
-    __n = std::__next_prime(__n);
+    __n = std::__constexpr_next_prime(__n);
   size_type __bc = bucket_count();
   if (__n > __bc)
     __do_rehash<_UniqueKeys>(__n);
   else if (__n < __bc) {
     __n = std::max<size_type>(
         __n,
-        std::__is_hash_power2(__bc) ? std::__next_hash_pow2(size_t(__math::ceil(float(size()) / max_load_factor())))
-                                    : std::__next_prime(size_t(__math::ceil(float(size()) / max_load_factor()))));
+        std::__is_hash_power2(__bc)
+            ? std::__next_hash_pow2(size_t(std::__ceilf_helper(float(size()) / max_load_factor())))
+            : std::__constexpr_next_prime(size_t(std::__ceilf_helper(float(size()) / max_load_factor()))));
     if (__n < __bc)
       __do_rehash<_UniqueKeys>(__n);
   }
@@ -1757,7 +1839,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__rehash(size_type __n) _LIBCPP_D
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <bool _UniqueKeys>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__do_rehash(size_type __bucket_count) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__do_rehash(size_type __bucket_count) {
   __pointer_allocator& __ptr_alloc = __bucket_list_.get_deleter().__alloc();
   __bucket_list_.reset(__bucket_count > 0 ? __pointer_alloc_traits::allocate(__ptr_alloc, __bucket_count) : nullptr);
   __bucket_list_.get_deleter().size() = __bucket_count;
@@ -1766,7 +1848,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__do_rehash(size_type __bucket_co
     return;
 
   for (size_type __i = 0; __i < __bucket_count; ++__i)
-    __bucket_list_[__i] = nullptr;
+    std::__construct_at(std::__static_fancy_pointer_cast<__next_pointer*>(__bucket_list_.get() + __i), nullptr);
   __next_pointer __pp = __first_node_.__ptr();
   __next_pointer __cp = __pp->__next_;
 
@@ -1801,7 +1883,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__do_rehash(size_type __bucket_co
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class... _Args>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_holder
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_holder
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__construct_node(_Args&&... __args) {
   static_assert(!__is_hash_value_type<_Args...>::value, "Construct cannot be called with a hash value type");
   __node_allocator& __na = __node_alloc();
@@ -1822,7 +1904,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__construct_node(_Args&&... __args) {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class... _Args>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_holder
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_holder
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__construct_node_hash(size_t __hash, _Args&&... __args) {
   static_assert(!__is_hash_value_type<_Args...>::value, "Construct cannot be called with a hash value type");
   __node_allocator& __na = __node_alloc();
@@ -1833,7 +1915,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__construct_node_hash(size_t __hash, _
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::erase(const_iterator __p) {
   __next_pointer __np = __p.__node_;
   _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
@@ -1845,7 +1927,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::erase(const_iterator __p) {
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::erase(const_iterator __first, const_iterator __last) {
   if (__first == __last)
     return iterator(__last.__node_);
@@ -1908,7 +1990,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::erase(const_iterator __first, const_it
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__erase_unique(const _Key& __k) {
   iterator __i = find(__k);
   if (__i == end())
@@ -1919,7 +2001,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__erase_unique(const _Key& __k) {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__erase_multi(const _Key& __k) {
   size_type __r = 0;
   iterator __i  = find(__k);
@@ -1934,7 +2016,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__erase_multi(const _Key& __k) {
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_holder
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_holder
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::remove(const_iterator __p) _NOEXCEPT {
   // current node
   __next_pointer __cn = __p.__node_;
@@ -1966,14 +2048,14 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::remove(const_iterator __p) _NOEXCEPT {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-inline typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__count_unique(const _Key& __k) const {
   return static_cast<size_type>(find(__k) != end());
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__count_multi(const _Key& __k) const {
   size_type __r      = 0;
   const_iterator __i = find(__k);
@@ -1989,8 +2071,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__count_multi(const _Key& __k) const {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator,
-     typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator,
+                                   typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator>
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_unique(const _Key& __k) {
   iterator __i = find(__k);
   iterator __j = __i;
@@ -2001,8 +2083,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_unique(const _Key& __k) 
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator,
-     typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator,
+                                   typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator>
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_unique(const _Key& __k) const {
   const_iterator __i = find(__k);
   const_iterator __j = __i;
@@ -2013,8 +2095,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_unique(const _Key& __k) 
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator,
-     typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator,
+                                   typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::iterator>
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_multi(const _Key& __k) {
   iterator __i = find(__k);
   iterator __j = __i;
@@ -2029,8 +2111,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_multi(const _Key& __k) {
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 template <class _Key>
-pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator,
-     typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 pair<typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator,
+                                   typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::const_iterator>
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_multi(const _Key& __k) const {
   const_iterator __i = find(__k);
   const_iterator __j = __i;
@@ -2044,7 +2126,7 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__equal_range_multi(const _Key& __k) c
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-void __hash_table<_Tp, _Hash, _Equal, _Alloc>::swap(__hash_table& __u)
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void __hash_table<_Tp, _Hash, _Equal, _Alloc>::swap(__hash_table& __u)
 #if _LIBCPP_STD_VER <= 11
     _NOEXCEPT_(__is_nothrow_swappable_v<hasher>&& __is_nothrow_swappable_v<key_equal> &&
                (!allocator_traits<__pointer_allocator>::propagate_on_container_swap::value ||
@@ -2080,7 +2162,7 @@ void __hash_table<_Tp, _Hash, _Equal, _Alloc>::swap(__hash_table& __u)
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
+_LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>::size_type
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::bucket_size(size_type __n) const {
   _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
       __n < bucket_count(), "unordered container::bucket_size(n) called with n >= bucket_count()");
@@ -2096,7 +2178,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::bucket_size(size_type __n) const {
 }
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
-inline void swap(__hash_table<_Tp, _Hash, _Equal, _Alloc>& __x, __hash_table<_Tp, _Hash, _Equal, _Alloc>& __y)
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline void
+swap(__hash_table<_Tp, _Hash, _Equal, _Alloc>& __x, __hash_table<_Tp, _Hash, _Equal, _Alloc>& __y)
     _NOEXCEPT_(_NOEXCEPT_(__x.swap(__y))) {
   __x.swap(__y);
 }

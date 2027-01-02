@@ -39,7 +39,7 @@ struct some_hash {
   std::size_t operator()(T const&) const;
 };
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
 #if defined(_LIBCPP_VERSION)
   {
     typedef std::unordered_map<MoveOnly, MoveOnly> C;
@@ -73,5 +73,12 @@ int main(int, char**) {
     static_assert(!std::is_nothrow_move_constructible<C>::value, "");
   }
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

@@ -336,7 +336,6 @@ int main(int, char**) {
     ASSERT_SAME_TYPE(decltype(um4), std::unordered_map<int, char>);
   }
 #endif
-
   // [unord.map.overview]/5: Use the container's size_type in deduction guides
   {
     using Iter      = const P*;

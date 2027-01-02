@@ -22,13 +22,22 @@
 #include <tuple>
 #include <unordered_map>
 
+#include "test_macros.h"
+
 struct my_hash {
-  std::size_t operator()(const std::tuple<int, int>&) const { return 0; }
+  TEST_CONSTEXPR_CXX26 std::size_t operator()(const std::tuple<int, int>&) const { return 0; }
 };
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   std::unordered_map<std::tuple<int, int>, std::size_t, my_hash> m;
   m[std::make_tuple(2, 3)] = 7;
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

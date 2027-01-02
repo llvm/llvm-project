@@ -18,15 +18,26 @@
 #include <string>
 #include <cassert>
 
-int main(int, char**) {
-  typedef std::unordered_map<int, std::string> map_type;
+#include "constexpr_hash.h"
+#include "test_macros.h"
+
+template <template <class Key> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
+  typedef std::unordered_map<int, std::string, Hash<int> > map_type;
   map_type m;
 
-  std::pair<map_type::iterator, bool> p = m.insert(map_type::value_type(1, "abc"));
+  std::pair<typename map_type::iterator, bool> p = m.insert(typename map_type::value_type(1, "abc"));
 
   const map_type& cm = m;
   assert(cm.hash_function()(p.first->first) == cm.hash_function()(1));
   assert(cm.hash_function()(1) == cm.hash_function()(p.first->first));
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test<support::constexpr_hash>());
+#endif
+  test();
   return 0;
 }

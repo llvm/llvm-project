@@ -20,6 +20,7 @@
 #include <cassert>
 #include <iterator>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "../../../NotConstructible.h"
 #include "../../../test_compare.h"
@@ -27,18 +28,18 @@
 #include "test_allocator.h"
 #include "min_allocator.h"
 
-template <class Allocator>
-void test(const Allocator& alloc) {
+template <template <class Key> class Hash, class Allocator>
+TEST_CONSTEXPR_CXX26 void test(const Allocator& alloc) {
   typedef std::unordered_map<NotConstructible,
                              NotConstructible,
-                             test_hash<NotConstructible>,
+                             test_hash<NotConstructible, Hash>,
                              test_equal_to<NotConstructible>,
                              Allocator >
       C;
 
   C c(7, alloc);
   LIBCPP_ASSERT(c.bucket_count() == 7);
-  assert(c.hash_function() == test_hash<NotConstructible>());
+  assert(c.hash_function() == (test_hash<NotConstructible, Hash>()));
   assert(c.key_eq() == test_equal_to<NotConstructible>());
   assert(c.get_allocator() == alloc);
   assert(c.size() == 0);
@@ -48,12 +49,20 @@ void test(const Allocator& alloc) {
   assert(c.max_load_factor() == 1);
 }
 
-int main(int, char**) {
+template <template <class Key> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
   typedef std::pair<const NotConstructible, NotConstructible> V;
 
-  test(test_allocator<V>(10));
-  test(min_allocator<V>());
-  test(explicit_allocator<V>());
+  test<Hash>(test_allocator<V>(10));
+  test<Hash>(min_allocator<V>());
+  test<Hash>(explicit_allocator<V>());
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test<support::constexpr_hash>());
+#endif
+  test();
   return 0;
 }

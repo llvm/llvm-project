@@ -19,6 +19,7 @@
 #include <string>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "MoveOnly.h"
 #include "min_allocator.h"
@@ -28,9 +29,10 @@
 #  include "container_test_types.h"
 #endif
 
-int main(int, char**) {
+template <template <class Key> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -50,7 +52,7 @@ int main(int, char**) {
   }
 #if TEST_STD_VER >= 11
   {
-    typedef std::unordered_map<MoveOnly, std::string> C;
+    typedef std::unordered_map<MoveOnly, std::string, Hash<MoveOnly>> C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -69,12 +71,9 @@ int main(int, char**) {
     assert(c.at(11) == "eleven");
   }
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -96,7 +95,7 @@ int main(int, char**) {
   {
     typedef std::unordered_map<MoveOnly,
                                std::string,
-                               std::hash<MoveOnly>,
+                               Hash<MoveOnly>,
                                std::equal_to<MoveOnly>,
                                min_allocator<std::pair<const MoveOnly, std::string>>>
         C;
@@ -117,6 +116,9 @@ int main(int, char**) {
     assert(c.size() == 5);
     assert(c.at(11) == "eleven");
   }
+
+#  ifndef TEST_IS_CONSTANT_EVALUATED
+  // static can't be constexpr
   {
     using Container         = TCT::unordered_map<>;
     using Key               = Container::key_type;
@@ -161,7 +163,15 @@ int main(int, char**) {
       }
     }
   }
+#  endif
 #endif
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test<support::constexpr_hash>());
+#endif
+  test();
   return 0;
 }

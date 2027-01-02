@@ -269,6 +269,17 @@ TEST_CONSTEXPR_CXX26 bool test_map_insert_range_move_only() {
   return true;
 }
 
+template <template <class...> class Container, template <class> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test_map_insert_range_move_only_with_hash() {
+  using Value = std::pair<const int, MoveOnly>;
+  Value input[5];
+  std::ranges::subrange in(std::move_iterator{input}, std::move_iterator{input + 5});
+
+  Container<int, MoveOnly, Hash<int> > c;
+  c.insert_range(in);
+  return true;
+}
+
 // Exception safety.
 
 template <template <class...> class Container>
@@ -334,7 +345,7 @@ TEST_CONSTEXPR_CXX26 void test_assoc_set_insert_range_exception_safety_throwing_
 
 template <template <class...> class Container, class T>
 void test_unord_set_insert_range_exception_safety_throwing_allocator() {
-#if !defined(TEST_HAS_NO_EXCEPTIONS)
+#if !defined(TEST_HAS_NO_EXCEPTIONS) && !defined(TEST_IS_CONSTANT_EVALUATED)
   T in[] = {1, 2};
 
   try {
@@ -372,8 +383,8 @@ TEST_CONSTEXPR_CXX26 void test_assoc_map_insert_range_exception_safety_throwing_
 }
 
 template <template <class...> class Container, class K, class V>
-void test_unord_map_insert_range_exception_safety_throwing_allocator() {
-#if !defined(TEST_HAS_NO_EXCEPTIONS)
+TEST_CONSTEXPR_CXX26 void test_unord_map_insert_range_exception_safety_throwing_allocator() {
+#if !defined(TEST_HAS_NO_EXCEPTIONS) && !defined(TEST_IS_CONSTANT_EVALUATED)
   using ValueType = std::pair<const K, V>;
   ValueType in[]  = {ValueType{K{1}, V{1}}};
 

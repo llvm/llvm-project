@@ -26,6 +26,7 @@
 #include <iterator>
 #include <tuple>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 
 class Moveable {
@@ -36,13 +37,13 @@ class Moveable {
   double double_;
 
 public:
-  Moveable() : int_(0), double_(0) {}
-  Moveable(int i, double d) : int_(i), double_(d) {}
-  Moveable(Moveable&& x) : int_(x.int_), double_(x.double_) {
+  TEST_CONSTEXPR_CXX26 Moveable() : int_(0), double_(0) {}
+  TEST_CONSTEXPR_CXX26 Moveable(int i, double d) : int_(i), double_(d) {}
+  TEST_CONSTEXPR_CXX26 Moveable(Moveable&& x) : int_(x.int_), double_(x.double_) {
     x.int_    = -1;
     x.double_ = -1;
   }
-  Moveable& operator=(Moveable&& x) {
+  TEST_CONSTEXPR_CXX26 Moveable& operator=(Moveable&& x) {
     int_      = x.int_;
     x.int_    = -1;
     double_   = x.double_;
@@ -50,12 +51,18 @@ public:
     return *this;
   }
 
-  bool operator==(const Moveable& x) const { return int_ == x.int_ && double_ == x.double_; }
-  bool operator<(const Moveable& x) const { return int_ < x.int_ || (int_ == x.int_ && double_ < x.double_); }
+  TEST_CONSTEXPR_CXX26 bool operator==(const Moveable& x) const { return int_ == x.int_ && double_ == x.double_; }
+  TEST_CONSTEXPR_CXX26 bool operator<(const Moveable& x) const {
+    return int_ < x.int_ || (int_ == x.int_ && double_ < x.double_);
+  }
   std::size_t hash() const { return std::hash<int>()(int_) + std::hash<double>()(double_); }
 
-  int get() const { return int_; }
-  bool moved() const { return int_ == -1; }
+  TEST_CONSTEXPR_CXX26 int get() const { return int_; }
+  TEST_CONSTEXPR_CXX26 bool moved() const { return int_ == -1; }
+
+#if TEST_STD_VER >= 26
+  friend ::support::constexpr_hash<Moveable>;
+#endif
 };
 
 template <>
@@ -63,10 +70,20 @@ struct std::hash<Moveable> {
   std::size_t operator()(const Moveable& m) const { return m.hash(); }
 };
 
-int main(int, char**) {
+#if TEST_STD_VER >= 26
+template <>
+struct ::support::constexpr_hash<Moveable> {
+  constexpr std::size_t operator()(const Moveable& m) const {
+    return ::support::constexpr_hash<int>()(m.int_) + ::support::constexpr_hash<double>()(m.double_);
+  }
+};
+#endif
+
+template <template <class Key> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
   { // pair<iterator, bool> insert_or_assign(const key_type& k, M&& obj);
-    typedef std::unordered_map<int, Moveable> M;
-    typedef std::pair<M::iterator, bool> R;
+    typedef std::unordered_map<int, Moveable, Hash<int>> M;
+    typedef std::pair<typename M::iterator, bool> R;
     M m;
     R r;
     for (int i = 0; i < 20; i += 2)
@@ -108,8 +125,8 @@ int main(int, char**) {
     assert(r.first->second.get() == -1); // value
   }
   { // pair<iterator, bool> insert_or_assign(key_type&& k, M&& obj);
-    typedef std::unordered_map<Moveable, Moveable> M;
-    typedef std::pair<M::iterator, bool> R;
+    typedef std::unordered_map<Moveable, Moveable, Hash<Moveable>> M;
+    typedef std::pair<typename M::iterator, bool> R;
     M m;
     R r;
     for (int i = 0; i < 20; i += 2)
@@ -137,13 +154,13 @@ int main(int, char**) {
     assert(r.first->second.get() == 5); // value
   }
   { // iterator insert_or_assign(const_iterator hint, const key_type& k, M&& obj);
-    typedef std::unordered_map<int, Moveable> M;
+    typedef std::unordered_map<int, Moveable, Hash<int>> M;
     M m;
-    M::iterator r;
+    typename M::iterator r;
     for (int i = 0; i < 20; i += 2)
       m.emplace(i, Moveable(i, (double)i));
     assert(m.size() == 10);
-    M::const_iterator it = m.find(2);
+    typename M::const_iterator it = m.find(2);
 
     Moveable mv1(3, 3.0);
     r = m.insert_or_assign(it, 2, std::move(mv1));
@@ -160,13 +177,13 @@ int main(int, char**) {
     assert(r->second.get() == 5); // value
   }
   { // iterator insert_or_assign(const_iterator hint, key_type&& k, M&& obj);
-    typedef std::unordered_map<Moveable, Moveable> M;
+    typedef std::unordered_map<Moveable, Moveable, Hash<Moveable>> M;
     M m;
-    M::iterator r;
+    typename M::iterator r;
     for (int i = 0; i < 20; i += 2)
       m.emplace(Moveable(i, (double)i), Moveable(i + 1, (double)i + 1));
     assert(m.size() == 10);
-    M::const_iterator it = std::next(m.cbegin());
+    typename M::const_iterator it = std::next(m.cbegin());
 
     Moveable mvkey1(2, 2.0);
     Moveable mv1(4, 4.0);
@@ -187,5 +204,12 @@ int main(int, char**) {
     assert(r->second.get() == 5); // value
   }
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test<support::constexpr_hash>());
+#endif
+  test();
   return 0;
 }

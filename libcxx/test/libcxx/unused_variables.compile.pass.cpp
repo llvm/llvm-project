@@ -49,11 +49,11 @@ void container_iterators() {
   std::multimap<int, int>::iterator e;
   std::set<int>::iterator f;
   std::multiset<int>::iterator g;
-#endif
   std::unordered_map<int, int>::iterator h;
   std::unordered_multimap<int, int>::iterator i;
   std::unordered_set<int>::iterator j;
   std::unordered_multiset<int>::iterator k;
+#endif
 #if TEST_STD_VER <= 11
   std::string::iterator l;
   std::vector<int>::iterator m;
@@ -72,11 +72,11 @@ void container_const_iterators() {
   std::multimap<int, int>::const_iterator e;
   std::set<int>::const_iterator f;
   std::multiset<int>::const_iterator g;
-#endif
   std::unordered_map<int, int>::const_iterator h;
   std::unordered_multimap<int, int>::const_iterator i;
   std::unordered_set<int>::const_iterator j;
   std::unordered_multiset<int>::const_iterator k;
+#endif
 #if TEST_STD_VER <= 11
   std::string::const_iterator l;
   std::vector<int>::const_iterator m;

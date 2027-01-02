@@ -20,56 +20,62 @@
 #include <unordered_map>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "../../../Emplaceable.h"
 #include "min_allocator.h"
 
+template <template <class Key> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
+  {
+    typedef std::unordered_map<int, Emplaceable, Hash<int>> C;
+    typedef typename C::iterator R;
+    C c;
+    typename C::const_iterator e = c.end();
+    R r = c.emplace_hint(e, std::piecewise_construct, std::forward_as_tuple(3), std::forward_as_tuple());
+    assert(c.size() == 1);
+    assert(r->first == 3);
+    assert(r->second == Emplaceable());
+
+    r = c.emplace_hint(c.end(), std::pair<const int, Emplaceable>(4, Emplaceable(5, 6)));
+    assert(c.size() == 2);
+    assert(r->first == 4);
+    assert(r->second == Emplaceable(5, 6));
+
+    r = c.emplace_hint(c.end(), std::piecewise_construct, std::forward_as_tuple(5), std::forward_as_tuple(6, 7));
+    assert(c.size() == 3);
+    assert(r->first == 5);
+    assert(r->second == Emplaceable(6, 7));
+  }
+  {
+    typedef std::
+        unordered_map<int, Emplaceable, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, Emplaceable>>>
+            C;
+    typedef typename C::iterator R;
+    C c;
+    typename C::const_iterator e = c.end();
+    R r = c.emplace_hint(e, std::piecewise_construct, std::forward_as_tuple(3), std::forward_as_tuple());
+    assert(c.size() == 1);
+    assert(r->first == 3);
+    assert(r->second == Emplaceable());
+
+    r = c.emplace_hint(c.end(), std::pair<const int, Emplaceable>(4, Emplaceable(5, 6)));
+    assert(c.size() == 2);
+    assert(r->first == 4);
+    assert(r->second == Emplaceable(5, 6));
+
+    r = c.emplace_hint(c.end(), std::piecewise_construct, std::forward_as_tuple(5), std::forward_as_tuple(6, 7));
+    assert(c.size() == 3);
+    assert(r->first == 5);
+    assert(r->second == Emplaceable(6, 7));
+  }
+
+  return true;
+}
 int main(int, char**) {
-  {
-    typedef std::unordered_map<int, Emplaceable> C;
-    typedef C::iterator R;
-    C c;
-    C::const_iterator e = c.end();
-    R r = c.emplace_hint(e, std::piecewise_construct, std::forward_as_tuple(3), std::forward_as_tuple());
-    assert(c.size() == 1);
-    assert(r->first == 3);
-    assert(r->second == Emplaceable());
-
-    r = c.emplace_hint(c.end(), std::pair<const int, Emplaceable>(4, Emplaceable(5, 6)));
-    assert(c.size() == 2);
-    assert(r->first == 4);
-    assert(r->second == Emplaceable(5, 6));
-
-    r = c.emplace_hint(c.end(), std::piecewise_construct, std::forward_as_tuple(5), std::forward_as_tuple(6, 7));
-    assert(c.size() == 3);
-    assert(r->first == 5);
-    assert(r->second == Emplaceable(6, 7));
-  }
-  {
-    typedef std::unordered_map<int,
-                               Emplaceable,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, Emplaceable>>>
-        C;
-    typedef C::iterator R;
-    C c;
-    C::const_iterator e = c.end();
-    R r = c.emplace_hint(e, std::piecewise_construct, std::forward_as_tuple(3), std::forward_as_tuple());
-    assert(c.size() == 1);
-    assert(r->first == 3);
-    assert(r->second == Emplaceable());
-
-    r = c.emplace_hint(c.end(), std::pair<const int, Emplaceable>(4, Emplaceable(5, 6)));
-    assert(c.size() == 2);
-    assert(r->first == 4);
-    assert(r->second == Emplaceable(5, 6));
-
-    r = c.emplace_hint(c.end(), std::piecewise_construct, std::forward_as_tuple(5), std::forward_as_tuple(6, 7));
-    assert(c.size() == 3);
-    assert(r->first == 5);
-    assert(r->second == Emplaceable(6, 7));
-  }
-
+#if TEST_STD_VER >= 26
+  static_assert(test<support::constexpr_hash>());
+#endif
+  test();
   return 0;
 }

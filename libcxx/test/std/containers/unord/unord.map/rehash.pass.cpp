@@ -18,16 +18,17 @@
 #include <string>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "min_allocator.h"
 
 template <class C>
-void rehash_postcondition(const C& c, std::size_t n) {
+TEST_CONSTEXPR_CXX26 void rehash_postcondition(const C& c, std::size_t n) {
   assert(c.bucket_count() >= c.size() / c.max_load_factor() && c.bucket_count() >= n);
 }
 
 template <class C>
-void test(const C& c) {
+TEST_CONSTEXPR_CXX26 void test(const C& c) {
   assert(c.size() == 4);
   assert(c.at(1) == "one");
   assert(c.at(2) == "two");
@@ -35,9 +36,10 @@ void test(const C& c) {
   assert(c.at(4) == "four");
 }
 
-int main(int, char**) {
+template <template <class Key> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -66,12 +68,9 @@ int main(int, char**) {
   }
 #if TEST_STD_VER >= 11
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -100,5 +99,12 @@ int main(int, char**) {
   }
 #endif
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test<support::constexpr_hash>());
+#endif
+  test();
   return 0;
 }

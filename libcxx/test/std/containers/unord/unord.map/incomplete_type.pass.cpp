@@ -19,8 +19,8 @@
 
 template <class Tp>
 struct MyHash {
-  MyHash() {}
-  std::size_t operator()(Tp const&) const { return 42; }
+  TEST_CONSTEXPR_CXX26 MyHash() {}
+  TEST_CONSTEXPR_CXX26 std::size_t operator()(Tp const&) const { return 42; }
 };
 
 struct A {
@@ -32,9 +32,9 @@ struct A {
   Map::const_local_iterator clit;
 };
 
-inline bool operator==(A const& L, A const& R) { return &L == &R; }
+TEST_CONSTEXPR_CXX26 inline bool operator==(A const& L, A const& R) { return &L == &R; }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   A a;
 
   // Make sure that the allocator isn't rebound to an incomplete type
@@ -42,5 +42,12 @@ int main(int, char**) {
       m;
   (void)m;
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

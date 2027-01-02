@@ -26,53 +26,55 @@
 #include <cassert>
 #include <functional>
 
+#include "test_macros.h"
+
 template <class T>
-std::size_t hash_identity(T val) {
+TEST_CONSTEXPR_CXX26 std::size_t hash_identity(T val) {
   return val;
 }
 template <class T>
-std::size_t hash_neg(T val) {
+TEST_CONSTEXPR_CXX26 std::size_t hash_neg(T val) {
   return std::numeric_limits<T>::max() - val;
 }
 template <class T>
-std::size_t hash_scale(T val) {
+TEST_CONSTEXPR_CXX26 std::size_t hash_scale(T val) {
   return static_cast<std::size_t>(val << 1);
 }
 template <class T>
-std::size_t hash_even(T val) {
+TEST_CONSTEXPR_CXX26 std::size_t hash_even(T val) {
   return val & 1 ? 1 : 0;
 }
 template <class T>
-std::size_t hash_same(T /*val*/) {
+TEST_CONSTEXPR_CXX26 std::size_t hash_same(T /*val*/) {
   return 1;
 }
 
 template <class T>
-std::size_t hash_identity(T* val) {
+TEST_CONSTEXPR_CXX26 std::size_t hash_identity(T* val) {
   return *val;
 }
 template <class T>
-std::size_t hash_neg(T* val) {
+TEST_CONSTEXPR_CXX26 std::size_t hash_neg(T* val) {
   return std::numeric_limits<T>::max() - *val;
 }
 template <class T>
-std::size_t hash_scale(T* val) {
+TEST_CONSTEXPR_CXX26 std::size_t hash_scale(T* val) {
   return static_cast<std::size_t>(*val << 1);
 }
 template <class T>
-std::size_t hash_even(T* val) {
+TEST_CONSTEXPR_CXX26 std::size_t hash_even(T* val) {
   return *val & 1 ? 1 : 0;
 }
 
 template <class Map, class Ittr>
-void populate(Map& m, Ittr start, Ittr end) {
-  for (auto *p1 = start, *p2 = end - 1; p1 != end; ++p1, --p2) {
-    m.insert(std::make_pair(*p1, *p2));
+TEST_CONSTEXPR_CXX26 void populate(Map& m, Ittr start, Ittr end) {
+  for (auto *p1 = start, *p2 = end; p1 != end; ++p1, --p2) {
+    m.insert(std::make_pair(*p1, *(p2 - 1)));
   }
 }
 
 template <class T, std::size_t N>
-void test(T (&vals)[N]) {
+TEST_CONSTEXPR_CXX26 void test(T (&vals)[N]) {
   using Hash = std::size_t (*)(T);
   using C    = std::unordered_map<T, T, Hash, std::equal_to<T> >;
 
@@ -119,7 +121,8 @@ void test(T (&vals)[N]) {
   assert(c5 == c5);
 }
 
-int main(int, char**) {
+template <template <class Key> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     std::size_t vals[] = {
         // clang-format off
@@ -143,10 +146,19 @@ int main(int, char**) {
     test(vals);
   }
 
+#ifndef TEST_IS_CONSTANT_EVALUATED
   {
     char* vals[] = {(char*)("a"), (char*)("b"), (char*)("cde")};
     test(vals);
   }
+#endif
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

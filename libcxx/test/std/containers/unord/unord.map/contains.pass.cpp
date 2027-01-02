@@ -11,12 +11,15 @@
 #include <cassert>
 #include <unordered_map>
 
+#include "constexpr_hash.h"
+#include "test_macros.h"
+
 // <unordered_map>
 
 // bool contains(const key_type& x) const;
 
 template <typename T, typename P, typename B, typename... Pairs>
-void test(B bad, Pairs... args) {
+TEST_CONSTEXPR_CXX26 void test(B bad, Pairs... args) {
   T map;
   P pairs[] = {args...};
 
@@ -34,27 +37,35 @@ struct E {
   char c   = 1;
 };
 
+template <template <class Key> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
+  {
+    test<std::unordered_map<char, int, Hash<char>>, std::pair<char, int> >(
+        'e', std::make_pair('a', 10), std::make_pair('b', 11), std::make_pair('c', 12), std::make_pair('d', 13));
+
+    test<std::unordered_map<char, char, Hash<char>>, std::pair<char, char> >(
+        'e', std::make_pair('a', 'a'), std::make_pair('b', 'a'), std::make_pair('c', 'a'), std::make_pair('d', 'b'));
+
+    test<std::unordered_map<int, E, Hash<int>>, std::pair<int, E> >(
+        -1, std::make_pair(1, E{}), std::make_pair(2, E{}), std::make_pair(3, E{}), std::make_pair(4, E{}));
+  }
+  if (!TEST_IS_CONSTANT_EVALUATED) {
+    test<std::unordered_multimap<char, int, Hash<char>>, std::pair<char, int> >(
+        'e', std::make_pair('a', 10), std::make_pair('b', 11), std::make_pair('c', 12), std::make_pair('d', 13));
+
+    test<std::unordered_multimap<char, char, Hash<char>>, std::pair<char, char> >(
+        'e', std::make_pair('a', 'a'), std::make_pair('b', 'a'), std::make_pair('c', 'a'), std::make_pair('d', 'b'));
+
+    test<std::unordered_multimap<int, E, Hash<int>>, std::pair<int, E> >(
+        -1, std::make_pair(1, E{}), std::make_pair(2, E{}), std::make_pair(3, E{}), std::make_pair(4, E{}));
+  }
+
+  return true;
+}
 int main(int, char**) {
-  {
-    test<std::unordered_map<char, int>, std::pair<char, int> >(
-        'e', std::make_pair('a', 10), std::make_pair('b', 11), std::make_pair('c', 12), std::make_pair('d', 13));
-
-    test<std::unordered_map<char, char>, std::pair<char, char> >(
-        'e', std::make_pair('a', 'a'), std::make_pair('b', 'a'), std::make_pair('c', 'a'), std::make_pair('d', 'b'));
-
-    test<std::unordered_map<int, E>, std::pair<int, E> >(
-        -1, std::make_pair(1, E{}), std::make_pair(2, E{}), std::make_pair(3, E{}), std::make_pair(4, E{}));
-  }
-  {
-    test<std::unordered_multimap<char, int>, std::pair<char, int> >(
-        'e', std::make_pair('a', 10), std::make_pair('b', 11), std::make_pair('c', 12), std::make_pair('d', 13));
-
-    test<std::unordered_multimap<char, char>, std::pair<char, char> >(
-        'e', std::make_pair('a', 'a'), std::make_pair('b', 'a'), std::make_pair('c', 'a'), std::make_pair('d', 'b'));
-
-    test<std::unordered_multimap<int, E>, std::pair<int, E> >(
-        -1, std::make_pair(1, E{}), std::make_pair(2, E{}), std::make_pair(3, E{}), std::make_pair(4, E{}));
-  }
-
+#if TEST_STD_VER >= 26
+  static_assert(test<support::constexpr_hash>());
+#endif
+  test();
   return 0;
 }

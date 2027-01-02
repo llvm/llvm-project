@@ -21,7 +21,7 @@
 
 #include "test_transparent_unordered.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   using key_type = StoredType<int>;
 
   {
@@ -59,5 +59,12 @@ int main(int, char**) {
     test_non_transparent_equal_range<const M>({{1, 2}, {2, 3}});
   }
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

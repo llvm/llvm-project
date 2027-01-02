@@ -46,18 +46,16 @@ struct transparent_equal_final final : std::equal_to<> {};
 
 template <typename T>
 struct SearchedType {
-  explicit SearchedType(T value, int *counter) : value_(value), conversions_(counter) { }
+  TEST_CONSTEXPR_CXX26 explicit SearchedType(T value, int* counter) : value_(value), conversions_(counter) {}
 
   // Whenever a conversion is performed, increment the counter to keep track
   // of conversions.
-  operator StoredType<T>() const {
+  TEST_CONSTEXPR_CXX26 operator StoredType<T>() const {
     ++*conversions_;
     return StoredType<T>{value_};
   }
 
-  int get_value() const {
-    return value_;
-  }
+  TEST_CONSTEXPR_CXX26 int get_value() const { return value_; }
 
 private:
   T value_;
@@ -67,9 +65,9 @@ private:
 template <typename T>
 struct StoredType {
   StoredType() = default;
-  StoredType(T value) : value_(value) { }
+  TEST_CONSTEXPR_CXX26 StoredType(T value) : value_(value) {}
 
-  friend bool operator==(StoredType const& lhs, StoredType const& rhs) {
+  TEST_CONSTEXPR_CXX26 friend bool operator==(StoredType const& lhs, StoredType const& rhs) {
     return lhs.value_ == rhs.value_;
   }
 
@@ -78,13 +76,11 @@ struct StoredType {
   // forwarding the SearchedType all the way to this comparison by checking
   // that we didn't have a conversion when we search for a SearchedType<T>
   // in a container full of StoredType<T>.
-  friend bool operator==(StoredType const& lhs, SearchedType<T> const& rhs) {
+  TEST_CONSTEXPR_CXX26 friend bool operator==(StoredType const& lhs, SearchedType<T> const& rhs) {
     return lhs.value_ == rhs.get_value();
   }
 
-  int get_value() const {
-    return value_;
-  }
+  TEST_CONSTEXPR_CXX26 int get_value() const { return value_; }
 
 private:
   T value_;
@@ -96,8 +92,8 @@ using unord_set_type = UnorderedSet<StoredType<int>, Hash, Equal>;
 template<template<class...> class UnorderedMap, class Hash, class Equal>
 using unord_map_type = UnorderedMap<StoredType<int>, int, Hash, Equal>;
 
-template<class Container>
-void test_transparent_find(Container c) {
+template <class Container>
+TEST_CONSTEXPR_CXX26 void test_transparent_find(Container c) {
   int conversions = 0;
   assert(c.find(SearchedType<int>(1, &conversions)) != c.end());
   assert(c.find(SearchedType<int>(2, &conversions)) != c.end());
@@ -105,8 +101,8 @@ void test_transparent_find(Container c) {
   assert(conversions == 0);
 }
 
-template<class Container>
-void test_non_transparent_find(Container c) {
+template <class Container>
+TEST_CONSTEXPR_CXX26 void test_non_transparent_find(Container c) {
   int conversions = 0;
   assert(c.find(SearchedType<int>(1, &conversions)) != c.end());
   assert(conversions == 1);
@@ -116,8 +112,8 @@ void test_non_transparent_find(Container c) {
   assert(conversions == 3);
 }
 
-template<class Container>
-void test_transparent_count(Container c) {
+template <class Container>
+TEST_CONSTEXPR_CXX26 void test_transparent_count(Container c) {
   int conversions = 0;
   assert(c.count(SearchedType<int>(1, &conversions)) > 0);
   assert(c.count(SearchedType<int>(2, &conversions)) > 0);
@@ -125,8 +121,8 @@ void test_transparent_count(Container c) {
   assert(conversions == 0);
 }
 
-template<class Container>
-void test_non_transparent_count(Container c) {
+template <class Container>
+TEST_CONSTEXPR_CXX26 void test_non_transparent_count(Container c) {
   int conversions = 0;
   assert(c.count(SearchedType<int>(1, &conversions)) > 0);
   assert(conversions == 1);
@@ -136,8 +132,8 @@ void test_non_transparent_count(Container c) {
   assert(conversions == 3);
 }
 
-template<class Container>
-void test_transparent_contains(Container c) {
+template <class Container>
+TEST_CONSTEXPR_CXX26 void test_transparent_contains(Container c) {
   int conversions = 0;
   assert(c.contains(SearchedType<int>(1, &conversions)));
   assert(c.contains(SearchedType<int>(2, &conversions)));
@@ -145,8 +141,8 @@ void test_transparent_contains(Container c) {
   assert(conversions == 0);
 }
 
-template<class Container>
-void test_non_transparent_contains(Container c) {
+template <class Container>
+TEST_CONSTEXPR_CXX26 void test_non_transparent_contains(Container c) {
   int conversions = 0;
   assert(c.contains(SearchedType<int>(1, &conversions)));
   assert(conversions == 1);
@@ -156,8 +152,8 @@ void test_non_transparent_contains(Container c) {
   assert(conversions == 3);
 }
 
-template<class Container>
-void test_transparent_equal_range(Container c) {
+template <class Container>
+TEST_CONSTEXPR_CXX26 void test_transparent_equal_range(Container c) {
   int conversions = 0;
   auto iters = c.equal_range(SearchedType<int>(1, &conversions));
   assert(std::distance(iters.first, iters.second) > 0);
@@ -168,8 +164,8 @@ void test_transparent_equal_range(Container c) {
   assert(conversions == 0);
 }
 
-template<class Container>
-void test_non_transparent_equal_range(Container c) {
+template <class Container>
+TEST_CONSTEXPR_CXX26 void test_non_transparent_equal_range(Container c) {
   int conversions = 0;
   auto iters = c.equal_range(SearchedType<int>(1, &conversions));
   assert(std::distance(iters.first, iters.second) > 0);

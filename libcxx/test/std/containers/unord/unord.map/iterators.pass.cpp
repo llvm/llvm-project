@@ -24,12 +24,14 @@
 #include <cassert>
 #include <cstddef>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "min_allocator.h"
 
-int main(int, char**) {
+template <template <class Key> class Hash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -44,11 +46,11 @@ int main(int, char**) {
     assert(c.size() == 4);
     assert(static_cast<std::size_t>(std::distance(c.begin(), c.end())) == c.size());
     assert(static_cast<std::size_t>(std::distance(c.cbegin(), c.cend())) == c.size());
-    C::iterator i;
+    typename C::iterator i;
     (void)i;
   }
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -63,17 +65,14 @@ int main(int, char**) {
     assert(c.size() == 4);
     assert(static_cast<std::size_t>(std::distance(c.begin(), c.end())) == c.size());
     assert(static_cast<std::size_t>(std::distance(c.cbegin(), c.cend())) == c.size());
-    C::const_iterator i;
+    typename C::const_iterator i;
     (void)i;
   }
 #if TEST_STD_VER >= 11
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -88,16 +87,13 @@ int main(int, char**) {
     assert(c.size() == 4);
     assert(static_cast<std::size_t>(std::distance(c.begin(), c.end())) == c.size());
     assert(static_cast<std::size_t>(std::distance(c.cbegin(), c.cend())) == c.size());
-    C::iterator i;
+    typename C::iterator i;
     (void)i;
   }
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
     P a[] = {
         P(1, "one"),
@@ -112,16 +108,16 @@ int main(int, char**) {
     assert(c.size() == 4);
     assert(static_cast<std::size_t>(std::distance(c.begin(), c.end())) == c.size());
     assert(static_cast<std::size_t>(std::distance(c.cbegin(), c.cend())) == c.size());
-    C::const_iterator i;
+    typename C::const_iterator i;
     (void)i;
   }
 #endif
 #if TEST_STD_VER > 11
   { // N3644 testing
-    typedef std::unordered_map<int, double> C;
-    C::iterator ii1{}, ii2{};
-    C::iterator ii4 = ii1;
-    C::const_iterator cii{};
+    typedef std::unordered_map<int, double, Hash<int> > C;
+    typename C::iterator ii1{}, ii2{};
+    typename C::iterator ii4 = ii1;
+    typename C::const_iterator cii{};
     assert(ii1 == ii2);
     assert(ii1 == ii4);
 
@@ -134,5 +130,12 @@ int main(int, char**) {
   }
 #endif
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test<support::constexpr_hash>());
+#endif
+  test();
   return 0;
 }

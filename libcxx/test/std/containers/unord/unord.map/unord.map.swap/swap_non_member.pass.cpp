@@ -19,15 +19,17 @@
 #include <cassert>
 #include <cstddef>
 
+#include "constexpr_hash.h"
 #include "../../../test_compare.h"
 #include "../../../test_hash.h"
 #include "test_macros.h"
 #include "test_allocator.h"
 #include "min_allocator.h"
 
-int main(int, char**) {
+template <template <class Key> class THash = std::hash >
+TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef test_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -55,7 +57,7 @@ int main(int, char**) {
     assert(c2.max_load_factor() == 1);
   }
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef test_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -73,7 +75,7 @@ int main(int, char**) {
     C c1(0, Hash(1), Compare(1), Alloc(1, 1));
     C c2(std::begin(a2), std::end(a2), 0, Hash(2), Compare(2), Alloc(1, 2));
     c2.max_load_factor(2);
-    C::iterator it2 = c2.begin();
+    typename C::iterator it2 = c2.begin();
     swap(c1, c2);
 
     assert(c1.bucket_count() >= 8);
@@ -104,7 +106,7 @@ int main(int, char**) {
     assert(c2.max_load_factor() == 1);
   }
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef test_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -120,7 +122,7 @@ int main(int, char**) {
     C c1(std::begin(a1), std::end(a1), 0, Hash(1), Compare(1), Alloc(1, 1));
     C c2(0, Hash(2), Compare(2), Alloc(1, 2));
     c2.max_load_factor(2);
-    C::iterator it1 = c1.begin();
+    typename C::iterator it1 = c1.begin();
     swap(c1, c2);
 
     LIBCPP_ASSERT(c1.bucket_count() == 0);
@@ -147,7 +149,7 @@ int main(int, char**) {
     assert(it1 == c2.begin()); // Iterators are not invalidated
   }
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef test_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -173,8 +175,8 @@ int main(int, char**) {
     C c1(std::begin(a1), std::end(a1), 0, Hash(1), Compare(1), Alloc(1, 1));
     C c2(std::begin(a2), std::end(a2), 0, Hash(2), Compare(2), Alloc(1, 2));
     c2.max_load_factor(2);
-    C::iterator it1 = c1.begin();
-    C::iterator it2 = c2.begin();
+    typename C::iterator it1 = c1.begin();
+    typename C::iterator it2 = c2.begin();
     swap(c1, c2);
 
     assert(c1.bucket_count() >= 8);
@@ -211,7 +213,7 @@ int main(int, char**) {
   }
 
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef other_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -239,7 +241,7 @@ int main(int, char**) {
     assert(c2.max_load_factor() == 1);
   }
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef other_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -286,7 +288,7 @@ int main(int, char**) {
     assert(c2.max_load_factor() == 1);
   }
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef other_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -327,7 +329,7 @@ int main(int, char**) {
     assert(c2.max_load_factor() == 1);
   }
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef other_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -387,7 +389,7 @@ int main(int, char**) {
   }
 #if TEST_STD_VER >= 11
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef min_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -415,7 +417,7 @@ int main(int, char**) {
     assert(c2.max_load_factor() == 1);
   }
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef min_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -462,7 +464,7 @@ int main(int, char**) {
     assert(c2.max_load_factor() == 1);
   }
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef min_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -503,7 +505,7 @@ int main(int, char**) {
     assert(c2.max_load_factor() == 1);
   }
   {
-    typedef test_hash<int> Hash;
+    typedef test_hash<int, THash> Hash;
     typedef test_equal_to<int> Compare;
     typedef min_allocator<std::pair<const int, std::string> > Alloc;
     typedef std::unordered_map<int, std::string, Hash, Compare, Alloc> C;
@@ -563,5 +565,12 @@ int main(int, char**) {
   }
 #endif
 
+  return true;
+}
+int main(int, char**) {
+#if TEST_STD_VER >= 26
+  static_assert(test<support::constexpr_hash>());
+#endif
+  test();
   return 0;
 }
