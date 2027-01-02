@@ -19,6 +19,7 @@
 #include "src/__support/integer_literals.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/properties/types.h"
+#include "src/__support/math/hypotf128_double_eval.h"
 #include "src/__support/math/hypotf128_integer_eval.h"
 #include "src/math/hypotf128.h"
 
@@ -27,6 +28,14 @@ using LIBC_NAMESPACE::operator""_u128;
 #ifndef LIBC_TYPES_HAS_NATIVE_FLOAT128
 using float128 = LIBC_NAMESPACE::fputil::Float128;
 #endif // LIBC_TYPES_HAS_NATIVE_FLOAT128
+
+LIBC_NOINLINE static float128 hypotf128_double_eval(float128 x, float128 y) {
+  using LIBC_NAMESPACE::fputil::Float128;
+  return LIBC_NAMESPACE::cpp::bit_cast<float128>(
+      LIBC_NAMESPACE::math::double_eval::hypotf128(
+          LIBC_NAMESPACE::cpp::bit_cast<Float128>(x),
+          LIBC_NAMESPACE::cpp::bit_cast<Float128>(y)));
+}
 
 LIBC_NOINLINE static float128 hypotf128_integer_eval(float128 x, float128 y) {
   using LIBC_NAMESPACE::fputil::Float128;
@@ -92,4 +101,5 @@ public:
   TEST_F(LlvmLibcHypotf128Test##suffix, EdgeCases) { test_edge_cases(&func); }
 
 LIST_HYPOTF128_TESTS(Default, LIBC_NAMESPACE::hypotf128)
+LIST_HYPOTF128_TESTS(DoubleEval, hypotf128_double_eval)
 LIST_HYPOTF128_TESTS(IntegerEval, hypotf128_integer_eval)
