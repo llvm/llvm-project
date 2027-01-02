@@ -338,12 +338,18 @@ bool TargetLowering::findOptimalMemOpLowering(
   while (Size) {
     unsigned VTSize = VT.getSizeInBits() / 8;
     while (VTSize > Size) {
-      // For now, only use non-vector load / store's for the left-over pieces.
       EVT NewVT = VT;
       unsigned NewVTSize;
 
+      // Try a half-width vector before scalars to reduce or avoid overlap.
+      // For example, copy 48 bytes with 32 + 16 instead of two 32-byte copies.
       bool Found = false;
-      if (VT.isVector() || VT.isFloatingPoint()) {
+      if (preferHalfWidthVectorMemOpTail() && VT.isVector()) {
+        NewVT = VT.getHalfNumVectorElementsVT(Context);
+        Found = isTypeLegal(NewVT);
+      }
+
+      if (!Found && (VT.isVector() || VT.isFloatingPoint())) {
         NewVT = (VT.getSizeInBits() > 64) ? MVT::i64 : MVT::i32;
         if (isOperationLegalOrCustom(ISD::STORE, NewVT) &&
             isSafeMemOpType(NewVT.getSimpleVT()))
