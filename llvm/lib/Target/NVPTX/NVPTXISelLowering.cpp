@@ -1251,6 +1251,19 @@ SDValue NVPTXTargetLowering::getSqrtEstimate(SDValue Operand, SelectionDAG &DAG,
 
   SDLoc DL(Operand);
   EVT VT = Operand.getValueType();
+  // Only f32 and f64 have estimates.
+  if (VT != MVT::f32 && VT != MVT::f64)
+    return SDValue();
+
+  // -nvptx-prec-sqrtf32 only covers f32. An f64 sqrt needs its own afn.
+  if (VT == MVT::f64 && Enabled != ReciprocalEstimate::Enabled &&
+      any_of(Operand->users(), [&](const SDNode *User) {
+        return User->getOpcode() == ISD::FSQRT &&
+               User->getOperand(0) == Operand &&
+               !User->getFlags().hasApproximateFuncs();
+      }))
+    return SDValue();
+
   bool Ftz = useF32FTZ(DAG.getMachineFunction());
 
   auto MakeIntrinsicCall = [&](Intrinsic::ID IID) {
