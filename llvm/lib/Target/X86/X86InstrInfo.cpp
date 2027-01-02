@@ -8449,11 +8449,13 @@ X86InstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
                                     LiveIntervals *LIS, VirtRegMap *VRM) const {
   MachineBasicBlock::iterator InsertPt = MI;
 
-  // If LoadMI is a masked load, check MI having the same mask.
+  // If LoadMI is a masked load, check MI having the same mask and the same
+  // number of mask elements.
   const MCInstrDesc &MCID = get(LoadMI.getOpcode());
   unsigned NumOps = MCID.getNumOperands();
   if (NumOps >= 3) {
     Register MaskReg;
+    const TargetRegisterClass *MaskRC = nullptr;
     const MachineOperand &Op1 = LoadMI.getOperand(1);
     const MachineOperand &Op2 = LoadMI.getOperand(2);
 
@@ -8463,10 +8465,13 @@ X86InstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
              RC == &X86::VK32WMRegClass || RC == &X86::VK64WMRegClass;
     };
 
-    if (Op1.isReg() && IsVKWMClass(getRegClass(MCID, 1)))
+    if (Op1.isReg() && IsVKWMClass(getRegClass(MCID, 1))) {
       MaskReg = Op1.getReg();
-    else if (Op2.isReg() && IsVKWMClass(getRegClass(MCID, 2)))
+      MaskRC = getRegClass(MCID, 1);
+    } else if (Op2.isReg() && IsVKWMClass(getRegClass(MCID, 2))) {
       MaskReg = Op2.getReg();
+      MaskRC = getRegClass(MCID, 2);
+    }
 
     if (MaskReg) {
       // Some instructions are invalid to fold into even with the same mask.
@@ -8474,10 +8479,14 @@ X86InstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
       // source element that is masked off.
       if (isNonFoldableWithSameMask(MI.getOpcode()))
         return nullptr;
+      // The mask register classes must match too. Otherwise a mask bit covers a
+      // different element size in LoadMI and in MI.
       bool HasSameMask = false;
-      for (unsigned I = 1, E = MI.getDesc().getNumOperands(); I < E; ++I) {
+      const MCInstrDesc &MIDesc = MI.getDesc();
+      for (unsigned I = 1, E = MIDesc.getNumOperands(); I < E; ++I) {
         const MachineOperand &Op = MI.getOperand(I);
-        if (Op.isReg() && Op.getReg() == MaskReg) {
+        if (Op.isReg() && Op.getReg() == MaskReg &&
+            getRegClass(MIDesc, I) == MaskRC) {
           HasSameMask = true;
           break;
         }
