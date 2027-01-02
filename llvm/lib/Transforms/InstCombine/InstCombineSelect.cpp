@@ -463,6 +463,56 @@ Instruction *InstCombinerImpl::foldSelectOpOp(SelectInst &SI, Instruction *TI,
 
   // Figure out if the operations have any operands in common.
   Value *MatchOp = getCommonOp(TI, FI, TI->isCommutative());
+  if (!MatchOp && isa<GetElementPtrInst>(TI) && CondTy->isIntegerTy(1) &&
+      SI.getType()->isPointerTy() &&
+      TI->getOperand(1)->getType()->isIntegerTy()) {
+    // A masked and unmasked index are equivalent on the unmasked arm if the
+    // condition implies that all the bits removed by the mask are zero:
+    // select C, (gep P, X), (gep Q, X & M) -> gep (select C, P, Q), X & M.
+    // Also look through a common zero extension of the indices.
+    auto FindCommonIndex = [&](Value *RawIndex, Value *MaskedIndex,
+                               bool Invert) -> Value * {
+      Value *Raw = RawIndex;
+      Value *Masked = MaskedIndex;
+      bool NeedsNonNeg = false;
+      if (auto *RawZExt = dyn_cast<ZExtInst>(RawIndex))
+        if (auto *MaskedZExt = dyn_cast<ZExtInst>(MaskedIndex)) {
+          Raw = RawZExt->getOperand(0);
+          Masked = MaskedZExt->getOperand(0);
+          if (Raw->getType() != Masked->getType())
+            return nullptr;
+          // The masked extension must not introduce poison on the raw arm.
+          NeedsNonNeg = MaskedZExt->hasNonNeg() && !RawZExt->hasNonNeg();
+        }
+
+      const APInt *Mask;
+      if (!match(Masked, m_And(m_Specific(Raw), m_APInt(Mask))))
+        return nullptr;
+
+      CondContext CC(Cond);
+      CC.Invert = Invert;
+      findValuesAffectedByCondition(Cond, /*IsAssume=*/false, [&](Value *V) {
+        CC.AffectedValues.insert(V);
+      });
+      KnownBits Known = llvm::computeKnownBits(
+          Raw, SQ.getWithInstruction(&SI).getWithCondContext(CC));
+      if (!(~*Mask).isSubsetOf(Known.Zero) ||
+          (NeedsNonNeg && !Known.isNonNegative()))
+        return nullptr;
+      return MaskedIndex;
+    };
+
+    MatchOp = FindCommonIndex(TI->getOperand(1), FI->getOperand(1),
+                              /*Invert=*/false);
+    if (!MatchOp)
+      MatchOp = FindCommonIndex(FI->getOperand(1), TI->getOperand(1),
+                                /*Invert=*/true);
+    if (MatchOp) {
+      OtherOpT = TI->getOperand(0);
+      OtherOpF = FI->getOperand(0);
+      MatchIsOpZero = false;
+    }
+  }
   if (!MatchOp)
     return nullptr;
 
