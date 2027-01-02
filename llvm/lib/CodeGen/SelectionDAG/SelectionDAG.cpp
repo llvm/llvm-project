@@ -70,6 +70,7 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/KnownFPClass.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Support/UndefPoison.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Target/TargetOptions.h"
@@ -5956,7 +5957,7 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
     auto *SVN = cast<ShuffleVectorSDNode>(Op);
     if (!getShuffleDemandedElts(NumElts, SVN->getMask(), DemandedElts,
                                 DemandedLHS, DemandedRHS,
-                                /*AllowUndefElts=*/false))
+                                /*AllowUndefElts=*/!includesUndef(Kind)))
       return false;
     if (!DemandedLHS.isZero() &&
         !isGuaranteedNotToBeUndefOrPoison(Op.getOperand(0), DemandedLHS, Kind,
@@ -6280,11 +6281,14 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
   }
 
   case ISD::VECTOR_SHUFFLE: {
-    // Check for any demanded shuffle element that is undef.
-    auto *SVN = cast<ShuffleVectorSDNode>(Op);
-    for (auto [Idx, Elt] : enumerate(SVN->getMask()))
-      if (Elt < 0 && DemandedElts[Idx])
-        return true;
+    // Negative mask indices are UNDEF (not POISON), so check for any demanded
+    // shuffle element that is undef only if we're testing for UNDEF.
+    if (includesUndef(Kind)) {
+      auto *SVN = cast<ShuffleVectorSDNode>(Op);
+      for (auto [Idx, Elt] : enumerate(SVN->getMask()))
+        if (Elt < 0 && DemandedElts[Idx])
+          return true;
+    }
     return false;
   }
 
