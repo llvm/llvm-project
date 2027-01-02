@@ -76,8 +76,11 @@ function(_get_common_test_compile_options_impl output_var c_test)
       # The GPU build requires overriding the default CMake triple and architecture.
       if(LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
         list(APPEND compile_options
-          -Wno-multi-gpu -nogpulib -mcpu=${LIBC_GPU_TARGET_ARCHITECTURE} -flto
+          -Wno-multi-gpu -nogpulib -mcpu=${LIBC_GPU_TARGET_ARCHITECTURE}
           -mcode-object-version=${LIBC_GPU_CODE_OBJECT_VERSION})
+        if(NOT LLVM_ENABLE_LTO)
+          list(APPEND compile_options -flto)
+        endif()
       elseif(LIBC_TARGET_ARCHITECTURE_IS_NVPTX)
         list(APPEND compile_options
           -Wno-multi-gpu --cuda-path=${LIBC_CUDA_ROOT}
@@ -173,11 +176,13 @@ function(_get_common_test_link_options_impl output_var)
         ${LIBC_TEST_LINK_OPTIONS_DEFAULT}
         -Wno-multi-gpu
         -mcpu=${LIBC_GPU_TARGET_ARCHITECTURE}
-        -flto
         -nostdlib
         -static
         "-Wl,-mllvm,-amdhsa-code-object-version=${LIBC_GPU_CODE_OBJECT_VERSION}"
       )
+      if(NOT LLVM_ENABLE_LTO)
+        list(APPEND link_options -flto)
+      endif()
     elseif(LIBC_TARGET_ARCHITECTURE_IS_NVPTX)
       set(link_options
         ${LIBC_COMPILE_OPTIONS_DEFAULT}

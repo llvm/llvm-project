@@ -25,7 +25,9 @@ set(src_files
   ${CMAKE_CURRENT_SOURCE_DIR}/src/Workshare.cpp
 )
 
-list(APPEND compile_options -flto)
+if(NOT LLVM_ENABLE_LTO)
+  list(APPEND compile_options -flto)
+endif()
 list(APPEND compile_options -fvisibility=hidden)
 list(APPEND compile_options -nogpulib)
 list(APPEND compile_options -nostdlibinc)
