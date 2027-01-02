@@ -23,6 +23,7 @@
 // CHECK-NEXT: core.StackAddressEscape
 // CHECK-NEXT: core.StackUseAfterScope
 // CHECK-NEXT: core.UndefinedBinaryOperatorResult
+// CHECK-NEXT: core.UnsequencedAccess
 // CHECK-NEXT: core.VLASize
 // CHECK-NEXT: core.builtin.AssumeModeling
 // CHECK-NEXT: core.builtin.BuiltinFunctions
