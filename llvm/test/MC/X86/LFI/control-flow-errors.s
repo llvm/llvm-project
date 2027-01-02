@@ -23,7 +23,16 @@ jmp *%eax
 // CHECK: error: instruction requires: Not 64-bit mode
 
 jmp *%ax
-// CHECK: error: instruction requires: Not 64-bit mode
+// CHECK: error: unsupported indirect branch
+
+callw *%ax
+// CHECK: error: unsupported indirect branch
+
+jmpw *(%rax)
+// CHECK: error: unsupported indirect branch
+
+callw *(%rax)
+// CHECK: error: unsupported indirect branch
 
 // Only 64-bit near returns are supported.
 

@@ -112,11 +112,10 @@ let isBranch = 1, isTerminator = 1, hasSideEffects = 0, SchedRW = [WriteJump] in
 // Indirect branches
 let isBranch = 1, isTerminator = 1, isBarrier = 1, isIndirectBranch = 1 in {
   def JMP16r     : I<0xFF, MRM4r, (outs), (ins GR16:$dst), "jmp{w}\t{*}$dst",
-                     [(brind GR16:$dst)]>, Requires<[Not64BitMode]>,
-                     OpSize16, Sched<[WriteJump]>;
+                     [(brind GR16:$dst)]>, OpSize16, Sched<[WriteJump]>;
   def JMP16m     : I<0xFF, MRM4m, (outs), (ins i16mem:$dst), "jmp{w}\t{*}$dst",
-                     [(brind (loadi16 addr:$dst))]>, Requires<[Not64BitMode]>,
-                     OpSize16, Sched<[WriteJumpLd]>;
+                     [(brind (loadi16 addr:$dst))]>, OpSize16,
+                     Sched<[WriteJumpLd]>;
 
   def JMP32r     : I<0xFF, MRM4r, (outs), (ins GR32:$dst), "jmp{l}\t{*}$dst",
                      [(brind GR32:$dst)]>, Requires<[Not64BitMode]>,
@@ -225,10 +224,10 @@ let isCall = 1 in
                         Requires<[Not64BitMode]>, Sched<[WriteJump]>;
     def CALL16r     : I<0xFF, MRM2r, (outs), (ins GR16:$dst),
                         "call{w}\t{*}$dst", [(X86call GR16:$dst)]>,
-                      OpSize16, Requires<[Not64BitMode]>, Sched<[WriteJump]>;
+                      OpSize16, Sched<[WriteJump]>;
     def CALL16m     : I<0xFF, MRM2m, (outs), (ins i16mem:$dst),
                         "call{w}\t{*}$dst", [(X86call (loadi16 addr:$dst))]>,
-                        OpSize16, Requires<[Not64BitMode,FavorMemIndirectCall]>,
+                        OpSize16, Requires<[FavorMemIndirectCall]>,
                         Sched<[WriteJumpLd]>;
     def CALL32r     : I<0xFF, MRM2r, (outs), (ins GR32:$dst),
                         "call{l}\t{*}$dst", [(X86call GR32:$dst)]>, OpSize32,
