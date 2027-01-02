@@ -104,7 +104,8 @@ class ChunkHeader {
   u8 user_requested_alignment_log : 3;
 
  private:
-  u16 user_requested_size_hi;
+  // Only read on 64-bit targets.
+  [[maybe_unused]] u16 user_requested_size_hi;
   u32 user_requested_size_lo;
   atomic_uint64_t alloc_context_id;
 

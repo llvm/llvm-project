@@ -34,7 +34,6 @@ class MmapWriteExecChecker
                    "Security"};
 
   // Default values are used if definition of the flags is not found.
-  mutable int ProtRead = 0x01;
   mutable int ProtWrite = 0x02;
   mutable int ProtExec = 0x04;
 
@@ -54,7 +53,6 @@ void MmapWriteExecChecker::checkASTDecl(const TranslationUnitDecl *TU,
       tryExpandAsInteger("PROT_WRITE", PP);
   const std::optional<int> FoundProtExec = tryExpandAsInteger("PROT_EXEC", PP);
   if (FoundProtRead && FoundProtWrite && FoundProtExec) {
-    ProtRead = *FoundProtRead;
     ProtWrite = *FoundProtWrite;
     ProtExec = *FoundProtExec;
   }

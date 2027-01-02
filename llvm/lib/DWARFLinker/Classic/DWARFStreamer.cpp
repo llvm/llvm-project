@@ -318,20 +318,15 @@ void DwarfStreamer::emitStringOffsets(
   // Length.
   Asm->emitLabelDifference(EndLabel, BeginLabel, sizeof(uint32_t));
   Asm->OutStreamer->emitLabel(BeginLabel);
-  StrOffsetSectionSize += sizeof(uint32_t);
 
   // Version.
   MS->emitInt16(5);
-  StrOffsetSectionSize += sizeof(uint16_t);
 
   // Padding.
   MS->emitInt16(0);
-  StrOffsetSectionSize += sizeof(uint16_t);
 
-  for (auto Off : StringOffsets) {
+  for (auto Off : StringOffsets)
     Asm->OutStreamer->emitInt32(Off);
-    StrOffsetSectionSize += sizeof(uint32_t);
-  }
   Asm->OutStreamer->emitLabel(EndLabel);
 }
 

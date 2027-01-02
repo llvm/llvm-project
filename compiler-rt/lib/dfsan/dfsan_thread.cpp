@@ -7,14 +7,12 @@
 
 using namespace __dfsan;
 
-DFsanThread *DFsanThread::Create(thread_callback_t start_routine, void *arg,
-                                 bool track_origins) {
+DFsanThread* DFsanThread::Create(thread_callback_t start_routine, void* arg) {
   uptr PageSize = GetPageSizeCached();
   uptr size = RoundUpTo(sizeof(DFsanThread), PageSize);
   DFsanThread *thread = (DFsanThread *)MmapOrDie(size, __func__);
   thread->start_routine_ = start_routine;
   thread->arg_ = arg;
-  thread->track_origins_ = track_origins;
   thread->destructor_iterations_ = GetPthreadDestructorIterations();
 
   return thread;

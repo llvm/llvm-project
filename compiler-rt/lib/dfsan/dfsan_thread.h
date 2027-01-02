@@ -24,8 +24,7 @@ class DFsanThread {
   // NOTE: There is no DFsanThread constructor. It is allocated
   // via mmap() and *must* be valid in zero-initialized state.
 
-  static DFsanThread *Create(thread_callback_t start_routine, void *arg,
-                             bool track_origins = false);
+  static DFsanThread* Create(thread_callback_t start_routine, void* arg);
   static void TSDDtor(void *tsd);
   void Destroy();
 
@@ -60,7 +59,6 @@ class DFsanThread {
 
   thread_callback_t start_routine_;
   void *arg_;
-  bool track_origins_;
 
   StackBounds stack_;
 

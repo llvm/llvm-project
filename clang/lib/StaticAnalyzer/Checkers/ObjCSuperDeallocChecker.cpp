@@ -27,7 +27,6 @@ class ObjCSuperDeallocChecker
     : public Checker<check::PostObjCMessage, check::PreObjCMessage,
                      check::PreCall, check::Location> {
   mutable const IdentifierInfo *IIdealloc = nullptr;
-  mutable const IdentifierInfo *IINSObject = nullptr;
   mutable Selector SELdealloc;
 
   const BugType DoubleSuperDeallocBugType{
@@ -219,7 +218,6 @@ void ObjCSuperDeallocChecker::initIdentifierInfoAndSelectors(
     return;
 
   IIdealloc = &Ctx.Idents.get("dealloc");
-  IINSObject = &Ctx.Idents.get("NSObject");
 
   SELdealloc = Ctx.Selectors.getSelector(0, &IIdealloc);
 }

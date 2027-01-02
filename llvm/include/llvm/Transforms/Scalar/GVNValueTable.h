@@ -69,7 +69,6 @@ private:
 
   AAResults *AA = nullptr;
   MemoryDependenceResults *MD = nullptr;
-  bool IsMDEnabled = false;
   MemorySSA *MSSA = nullptr;
   bool IsMSSAEnabled = false;
   DominatorTree *DT = nullptr;
@@ -118,10 +117,7 @@ public:
   LLVM_ABI void erase(Value *V);
   void setAliasAnalysis(AAResults *A) { AA = A; }
   AAResults *getAliasAnalysis() const { return AA; }
-  void setMemDep(MemoryDependenceResults *M, bool MDEnabled = true) {
-    MD = M;
-    IsMDEnabled = MDEnabled;
-  }
+  void setMemDep(MemoryDependenceResults *M) { MD = M; }
   void setMemorySSA(MemorySSA *M, bool MSSAEnabled = false) {
     MSSA = M;
     IsMSSAEnabled = MSSAEnabled;
