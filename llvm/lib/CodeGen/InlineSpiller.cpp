@@ -1682,6 +1682,27 @@ void InlineSpiller::postOptimization() {
   HSpiller.hoistAllSpills();
 }
 
+/// Return the union of lane masks live at \p Idx in \p LI.
+/// When \p UseValueIn is true, checks liveness entering instruction \p Idx
+/// (matching a read/use operand that may kill the register at \p Idx).
+static LaneBitmask getLiveLanesAt(const LiveInterval &LI, SlotIndex Idx,
+                                  const MachineRegisterInfo &MRI,
+                                  bool UseValueIn = false) {
+  auto IsLive = [&](const LiveRange &LR) {
+    return UseValueIn ? (LR.Query(Idx).valueIn() != nullptr)
+                      : (LR.getVNInfoAt(Idx) != nullptr);
+  };
+  if (!LI.hasSubRanges())
+    return IsLive(LI) ? MRI.getMaxLaneMaskForVReg(LI.reg())
+                      : LaneBitmask::getNone();
+
+  LaneBitmask Mask = LaneBitmask::getNone();
+  for (const LiveInterval::SubRange &SR : LI.subranges())
+    if (IsLive(SR))
+      Mask |= SR.LaneMask;
+  return Mask;
+}
+
 /// When a spill is inserted, add the spill to MergeableSpills map.
 void HoistSpillHelper::addToMergeableSpills(MachineInstr &Spill, int StackSlot,
                                             Register Original) {
@@ -1694,11 +1715,17 @@ void HoistSpillHelper::addToMergeableSpills(MachineInstr &Spill, int StackSlot,
   if (Inserted) {
     auto LI = std::make_unique<LiveInterval>(OrigLI.reg(), OrigLI.weight());
     LI->assign(OrigLI, Allocator);
+    for (const LiveInterval::SubRange &SR : OrigLI.subranges())
+      LI->createSubRangeFrom(Allocator, SR.LaneMask, SR);
     Place->second = std::move(LI);
   }
 
+  LiveInterval &SavedOrigLI = *Place->second;
   SlotIndex Idx = LIS.getInstructionIndex(Spill);
-  VNInfo *OrigVNI = Place->second->getVNInfoAt(Idx.getRegSlot());
+  VNInfo *OrigVNI = SavedOrigLI.getVNInfoAt(Idx.getRegSlot());
+  if (!OrigVNI)
+    return;
+
   std::pair<int, VNInfo *> MIdx = std::make_pair(StackSlot, OrigVNI);
   MergeableSpills[MIdx].insert(&Spill);
 }
@@ -1712,6 +1739,8 @@ bool HoistSpillHelper::rmFromMergeableSpills(MachineInstr &Spill,
     return false;
   SlotIndex Idx = LIS.getInstructionIndex(Spill);
   VNInfo *OrigVNI = It->second->getVNInfoAt(Idx.getRegSlot());
+  if (!OrigVNI)
+    return false;
   std::pair<int, VNInfo *> MIdx = std::make_pair(StackSlot, OrigVNI);
   return MergeableSpills[MIdx].erase(&Spill);
 }
@@ -1853,17 +1882,26 @@ bool HoistSpillHelper::isSpillCandBB(LiveInterval &OrigLI, VNInfo &OrigVNI,
   Register OrigReg = OrigLI.reg();
   SmallSetVector<Register, 16> &Siblings = Virt2SiblingsMap[OrigReg];
   assert(OrigLI.getVNInfoAt(Idx) == &OrigVNI && "Unexpected VNI");
+  LaneBitmask OrigLanes = OrigLI.hasSubRanges()
+                              ? getLiveLanesAt(OrigLI, Idx, MRI, false)
+                              : LaneBitmask::getNone();
 
   for (const Register &SibReg : Siblings) {
     LiveInterval &LI = LIS.getInterval(SibReg);
     if (!LI.getVNInfoAt(Idx))
       continue;
-    // All of the sub-ranges should be alive at the prospective slot index.
-    // Otherwise, we might risk storing unrelated / compromised values from some
-    // sub-registers to the spill slot.
+    // All of the sub-ranges should be alive at the prospective slot index, and
+    // if OrigLI tracks subranges the sibling must also cover every lane of
+    // OrigLI live at Idx (a partial-lane split sibling may lack subranges for
+    // the lanes it does not define).
     if (all_of(LI.subranges(), [&](const LiveInterval::SubRange &SR) {
           return SR.getVNInfoAt(Idx) != nullptr;
         })) {
+      if (OrigLI.hasSubRanges()) {
+        LaneBitmask SibLanes = getLiveLanesAt(LI, Idx, MRI, false);
+        if ((OrigLanes & ~SibLanes).any())
+          continue;
+      }
       LiveReg = SibReg;
       return true;
     }
@@ -2173,7 +2211,71 @@ void HoistSpillHelper::hoistAllSpills() {
       NumSpillsRemoved += SpillsToRm.size();
       SlotsWithRemovedSpills.insert(Slot);
     } else {
+      // A partial-subregister split sibling may only define a subset of the
+      // lanes of OrigLI that are live at its spill point. Partition partial
+      // spills out of EqValSpills so rmRedundantSpills and getVisitOrders
+      // never erase a complete spill in favor of a partial one; after
+      // runHoistSpills determines the final full-spill locations, eliminate
+      // any partial spill dominated by a kept or hoisted full spill. Fail
+      // closed if any spill's register cannot be verified.
+      SmallVector<MachineInstr *, 4> PartialSpills;
+      if (OrigLI.hasSubRanges()) {
+        bool HasUnverifiableSpill = false;
+        for (MachineInstr *Spill : EqValSpills) {
+          int FI = 0;
+          Register SpilledReg = TII.isStoreToStackSlot(*Spill, FI);
+          if (!SpilledReg.isVirtual() || !LIS.hasInterval(SpilledReg)) {
+            HasUnverifiableSpill = true;
+            break;
+          }
+          SlotIndex Idx = LIS.getInstructionIndex(*Spill);
+          LaneBitmask OrigLanes =
+              getLiveLanesAt(OrigLI, Idx.getRegSlot(), MRI, false);
+          LaneBitmask SpillLanes =
+              getLiveLanesAt(LIS.getInterval(SpilledReg), Idx, MRI, true);
+          if ((OrigLanes & ~SpillLanes).any())
+            PartialSpills.push_back(Spill);
+        }
+        if (HasUnverifiableSpill)
+          continue;
+        for (MachineInstr *Spill : PartialSpills)
+          EqValSpills.erase(Spill);
+        if (EqValSpills.empty())
+          continue;
+      }
+
       runHoistSpills(OrigLI, *OrigVNI, EqValSpills, SpillsToRm, SpillsToIns);
+
+      // Any partial spill dominated by a kept original full spill or a newly
+      // hoisted full spill is redundant and must be removed (for full-width
+      // stack stores, leaving it live after a hoisted full spill would also
+      // overwrite undefined lanes in the stack slot).
+      if (!PartialSpills.empty()) {
+        SmallPtrSet<MachineInstr *, 16> RemovedSet(SpillsToRm.begin(),
+                                                   SpillsToRm.end());
+        SmallVector<std::pair<MachineBasicBlock *, SlotIndex>, 8>
+            FinalFullSpills;
+        for (MachineInstr *FullSpill : EqValSpills) {
+          if (!RemovedSet.count(FullSpill))
+            FinalFullSpills.emplace_back(FullSpill->getParent(),
+                                         LIS.getInstructionIndex(*FullSpill));
+        }
+        for (const auto &Insert : SpillsToIns) {
+          MachineBasicBlock *BB = Insert.first;
+          FinalFullSpills.emplace_back(BB, IPA.getLastInsertPoint(OrigLI, *BB));
+        }
+        for (MachineInstr *PartSpill : PartialSpills) {
+          MachineBasicBlock *PartBB = PartSpill->getParent();
+          SlotIndex PartIdx = LIS.getInstructionIndex(*PartSpill);
+          for (const auto &[FullBB, FullIdx] : FinalFullSpills) {
+            if ((FullBB != PartBB && MDT.dominates(FullBB, PartBB)) ||
+                (FullBB == PartBB && FullIdx <= PartIdx)) {
+              SpillsToRm.push_back(PartSpill);
+              break;
+            }
+          }
+        }
+      }
     }
 
     LLVM_DEBUG({
