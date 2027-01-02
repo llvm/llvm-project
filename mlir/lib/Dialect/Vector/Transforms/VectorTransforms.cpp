@@ -1479,16 +1479,35 @@ public:
     //
     // TODO: when the leaf transfer rank is k > 1, we need the last `k`
     //       dimensions here.
-    unsigned lastIndex = llvm::size(xferOp.getIndices()) - 1;
-    Value off = xferOp.getIndices()[lastIndex];
-    Value dim =
-        vector::createOrFoldDimOp(rewriter, loc, xferOp.getBase(), lastIndex);
-    Value b = arith::SubIOp::create(rewriter, loc, dim.getType(), dim, off);
-    Value mask = vector::CreateMaskOp::create(
-        rewriter, loc,
-        VectorType::get(vtp.getShape(), rewriter.getI1Type(),
-                        vtp.getScalableDims()),
-        b);
+    Value mask;
+    if (xferOp.isBroadcastDim(0)) {
+      Value inBounds;
+      for (auto [i, idx] : llvm::enumerate(xferOp.getIndices())) {
+        Value dim =
+            vector::createOrFoldDimOp(rewriter, loc, xferOp.getBase(), i);
+        Value cmp = arith::CmpIOp::create(rewriter, loc,
+                                          arith::CmpIPredicate::slt, idx, dim);
+        inBounds = inBounds
+                       ? arith::AndIOp::create(rewriter, loc, inBounds, cmp)
+                       : cmp;
+      }
+      mask = vector::BroadcastOp::create(rewriter, loc,
+                                         VectorType::get(vtp.getShape(),
+                                                         rewriter.getI1Type(),
+                                                         vtp.getScalableDims()),
+                                         inBounds);
+    } else {
+      unsigned dimPos = xferOp.getPermutationMap().getDimPosition(0);
+      Value off = xferOp.getIndices()[dimPos];
+      Value dim =
+          vector::createOrFoldDimOp(rewriter, loc, xferOp.getBase(), dimPos);
+      Value b = arith::SubIOp::create(rewriter, loc, dim.getType(), dim, off);
+      mask = vector::CreateMaskOp::create(
+          rewriter, loc,
+          VectorType::get(vtp.getShape(), rewriter.getI1Type(),
+                          vtp.getScalableDims()),
+          b);
+    }
     if (xferOp.getMask()) {
       // Intersect the in-bounds with the mask specified as an op parameter.
       mask = arith::AndIOp::create(rewriter, loc, mask, xferOp.getMask());
