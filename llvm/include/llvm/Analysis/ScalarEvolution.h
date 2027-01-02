@@ -1784,6 +1784,14 @@ private:
   /// conditions dominating the backedge of a loop.
   bool WalkingBEDominatingConds = false;
 
+  /// Set to true while isBasicBlockEntryGuardedByCond or
+  /// isLoopBackedgeGuardedByCond is walking dominating conditions.
+  bool WalkingDominatingConds = false;
+
+  /// Number of dominating conditions tried by the outermost such walk on the
+  /// stack, including by the walks nested in it.
+  unsigned NumDomCondsChecked = 0;
+
   /// Set to true by isKnownPredicateViaSplitting when we're trying to prove a
   /// predicate by splitting it into a set of independent predicates.
   bool ProvingSplitPredicate = false;
