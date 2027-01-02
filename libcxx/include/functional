@@ -580,6 +580,7 @@ POLICY:  For non-variadic implementations, the number of arguments is limited
 #  endif
 
 #  if _LIBCPP_STD_VER >= 26
+#    include <__functional/copyable_function.h>
 #    include <__functional/function_ref.h>
 #  endif
 

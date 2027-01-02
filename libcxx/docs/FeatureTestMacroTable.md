@@ -251,7 +251,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_constexpr_unordered_set`                    | *unimplemented* |
 | `__cpp_lib_constrained_equality`                       | `202411L`       |
 | `__cpp_lib_contracts`                                  | *unimplemented* |
-| `__cpp_lib_copyable_function`                          | *unimplemented* |
+| `__cpp_lib_copyable_function`                          | `202306L`       |
 | `__cpp_lib_counting_scope`                             | *unimplemented* |
 | `__cpp_lib_debugging`                                  | `202403L`       |
 | `__cpp_lib_default_template_type_for_algorithm_values` | *unimplemented* |

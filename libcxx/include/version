@@ -680,7 +680,7 @@ __cpp_lib_void_t                                        201411L <type_traits>
 // # define __cpp_lib_constexpr_unordered_set              202502L
 # define __cpp_lib_constrained_equality                 202411L
 // # define __cpp_lib_contracts                            202502L
-// # define __cpp_lib_copyable_function                    202306L
+# define __cpp_lib_copyable_function                    202306L
 // # define __cpp_lib_counting_scope                       202506L
 # if _LIBCPP_AVAILABILITY_HAS_DEBUGGING
 #   define __cpp_lib_debugging                          202403L

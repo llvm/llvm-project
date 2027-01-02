@@ -445,6 +445,7 @@ set(files
   __functional/binder2nd.h
   __functional/boyer_moore_searcher.h
   __functional/compose.h
+  __functional/copyable_function.h
   __functional/default_searcher.h
   __functional/function.h
   __functional/function_ref.h

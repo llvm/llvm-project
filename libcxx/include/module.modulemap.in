@@ -1448,6 +1448,7 @@ module std {
       header "__functional/compose.h"
       export std.functional.perfect_forward // inherited from and using its operators
     }
+    module copyable_function            { header "__functional/copyable_function.h" }
     module default_searcher             { header "__functional/default_searcher.h" }
     module function                     { header "__functional/function.h" }
     module function_ref                 { header "__functional/function_ref.h" }
