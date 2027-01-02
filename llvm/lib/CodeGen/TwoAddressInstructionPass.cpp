@@ -351,9 +351,10 @@ bool TwoAddressInstructionImpl::noUseAfterLastDef(Register Reg, unsigned Dist,
   return !(LastUse > LastDef && LastUse < Dist);
 }
 
-/// Return true if the specified MI is a copy instruction or an extract_subreg
-/// instruction. It also returns the source and destination registers and
-/// whether they are physical registers by reference.
+/// Return true if the specified MI is a copy instruction, a subreg copy, or a
+/// REG_SEQUENCE with a single non-undef register source. It also returns the
+/// source and destination registers and whether they are physical registers by
+/// reference.
 bool TwoAddressInstructionImpl::isCopyToReg(MachineInstr &MI, Register &SrcReg,
                                             Register &DstReg, bool &IsSrcPhys,
                                             bool &IsDstPhys) const {
@@ -365,6 +366,19 @@ bool TwoAddressInstructionImpl::isCopyToReg(MachineInstr &MI, Register &SrcReg,
   } else if (MI.isInsertSubreg()) {
     DstReg = MI.getOperand(0).getReg();
     SrcReg = MI.getOperand(2).getReg();
+  } else if (MI.isRegSequence()) {
+    // Skip the def and visit only the source in each (src, subreg index) pair.
+    for (unsigned SrcIdx = 1; SrcIdx < MI.getNumOperands(); SrcIdx += 2) {
+      const MachineOperand &MO = MI.getOperand(SrcIdx);
+      if (MO.isUndef())
+        continue;
+      if (!MO.getReg() || SrcReg)
+        return false;
+      SrcReg = MO.getReg();
+    }
+    if (!SrcReg)
+      return false;
+    DstReg = MI.getOperand(0).getReg();
   } else {
     return false;
   }
@@ -851,7 +865,10 @@ void TwoAddressInstructionImpl::scanUses(Register DstReg) {
       VirtRegPairs.push_back(NewReg);
       break;
     }
-    SrcRegMap[NewReg] = Reg;
+    // A REG_SEQUENCE source only defines some lanes of its result, so do not
+    // propagate the source's physical register to the whole result.
+    if (!UseMI->isRegSequence())
+      SrcRegMap[NewReg] = Reg;
     VirtRegPairs.push_back(NewReg);
     Reg = NewReg;
   }
@@ -2086,6 +2103,8 @@ void TwoAddressInstructionImpl::eliminateRegSequence(
     }
 
     LLVM_DEBUG(dbgs() << "Eliminated: " << MI);
+    // A new instruction may reuse this address; don't let it look processed.
+    Processed.erase(&MI);
     MI.eraseFromParent();
   }
 

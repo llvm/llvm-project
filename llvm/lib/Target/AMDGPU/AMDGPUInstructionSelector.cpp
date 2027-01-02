@@ -2771,22 +2771,28 @@ bool AMDGPUInstructionSelector::selectG_SZA_EXT(MachineInstr &I) const {
 
   // FIXME: This should probably be illegal and split earlier.
   if (I.getOpcode() == AMDGPU::G_ANYEXT) {
-    if (DstSize <= 32)
+    const RegisterBank *DstBank = RBI.getRegBank(DstReg, *MRI, TRI);
+    const bool IsTrue16VGPRExt = Subtarget->useRealTrue16Insts() &&
+                                 SrcSize == 16 && DstSize == 32 &&
+                                 SrcBank->getID() == AMDGPU::VGPRRegBankID &&
+                                 DstBank->getID() == AMDGPU::VGPRRegBankID;
+    if (DstSize <= 32 && !IsTrue16VGPRExt)
       return selectCOPY(I);
 
     const TargetRegisterClass *SrcRC =
         TRI.getRegClassForTypeOnBank(SrcTy, *SrcBank);
-    const RegisterBank *DstBank = RBI.getRegBank(DstReg, *MRI, TRI);
     const TargetRegisterClass *DstRC =
         TRI.getRegClassForSizeOnBank(DstSize, *DstBank);
+    const unsigned LoSubReg = IsTrue16VGPRExt ? AMDGPU::lo16 : AMDGPU::sub0;
+    const unsigned HiSubReg = IsTrue16VGPRExt ? AMDGPU::hi16 : AMDGPU::sub1;
 
     Register UndefReg = MRI->createVirtualRegister(SrcRC);
     BuildMI(MBB, I, DL, TII.get(AMDGPU::IMPLICIT_DEF), UndefReg);
     BuildMI(MBB, I, DL, TII.get(AMDGPU::REG_SEQUENCE), DstReg)
-      .addReg(SrcReg)
-      .addImm(AMDGPU::sub0)
-      .addReg(UndefReg)
-      .addImm(AMDGPU::sub1);
+        .addReg(SrcReg)
+        .addImm(LoSubReg)
+        .addReg(UndefReg, getUndefRegState(IsTrue16VGPRExt))
+        .addImm(HiSubReg);
     I.eraseFromParent();
 
     return RBI.constrainGenericRegister(DstReg, *DstRC, *MRI) &&

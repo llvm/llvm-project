@@ -1189,9 +1189,6 @@ define half @test_fma_hi_src0_stored(<2 x half> %x, half %y, half %z, ptr %p) {
 ; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-GISEL-TRUE16-NEXT:    v_fma_f16 v0.l, v0.h, v1.l, v2.l
 ; GFX11-GISEL-TRUE16-NEXT:    flat_store_d16_hi_b16 v[3:4], v0
-; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v1.l, v0.l
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1238,9 +1235,6 @@ define half @test_fma_hi_src0_stored(<2 x half> %x, half %y, half %z, ptr %p) {
 ; GFX12-GISEL-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-GISEL-TRUE16-NEXT:    v_fma_f16 v0.l, v0.h, v1.l, v2.l
 ; GFX12-GISEL-TRUE16-NEXT:    flat_store_d16_hi_b16 v[3:4], v0
-; GFX12-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v1.l, v0.l
-; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX12-GISEL-TRUE16-NEXT:    s_wait_dscnt 0x0
 ; GFX12-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1453,7 +1447,7 @@ define half @test_fma_hi_src0_other_block(<2 x half> %x, half %y, half %z, i1 %c
 ; GFX11-GISEL-TRUE16-NEXT:  ; %bb.1: ; %fma
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-TRUE16-NEXT:    v_fmac_f16_e32 v2.l, v0.l, v1.l
-; GFX11-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v2.l
+; GFX11-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX11-GISEL-TRUE16-NEXT:  ; %bb.2: ; %UnifiedReturnBlock
 ; GFX11-GISEL-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
@@ -1534,7 +1528,7 @@ define half @test_fma_hi_src0_other_block(<2 x half> %x, half %y, half %z, i1 %c
 ; GFX12-GISEL-TRUE16-NEXT:  ; %bb.1: ; %fma
 ; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-TRUE16-NEXT:    v_fmac_f16_e32 v2.l, v0.l, v1.l
-; GFX12-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v2.l
+; GFX12-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX12-GISEL-TRUE16-NEXT:  ; %bb.2: ; %UnifiedReturnBlock
 ; GFX12-GISEL-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
