@@ -9356,24 +9356,9 @@ SDValue TargetLowering::expandCLMUL(SDNode *Node, SelectionDAG &DAG) const {
     // (e.g. i8 0xFF, i8 0x0F, ...) or equal to the operand width. In this
     // special case, clmul(X, Y) is equivalent to a "parallel prefix XOR" or
     // "bitwise parity" operation on X.
-    //
-    // Note: This special currently dose NOT apply when the mask is neither a
-    // power of two nor equal to the operand width because the loop inside
-    // behaves as if the mask was bit-ceiled, and "undoing" the XOR with parts
-    // of that CLMUL is a recursive problem (e.g. CLMUL with a 20-bit mask
-    // requires correction XOR with CLMUL with 12-bit mask).
     if (auto *C = isConstOrConstSplat(Y, /*AllowUndefs=*/true)) {
-      const APInt &YVal = C->getAPIntValue();
-      unsigned N = YVal.countr_one();
-      if (YVal.isAllOnes() || (YVal.isMask() && isPowerOf2_32(N))) {
-        SDValue R = X;
-        for (unsigned I = 1; I < N; I <<= 1) {
-          SDValue ShAmt = DAG.getShiftAmountConstant(I, VT, DL);
-          SDValue Shifted = DAG.getNode(ISD::SHL, DL, VT, R, ShAmt);
-          R = DAG.getNode(ISD::XOR, DL, VT, R, Shifted);
-        }
+      if (SDValue R = expandCLMULRunOfOnes(X, C->getAPIntValue(), DL, DAG))
         return R;
-      }
     }
 
     // NOTE: If you change this expansion, please update the cost model
@@ -9586,6 +9571,24 @@ SDValue TargetLowering::expandCLMUL(SDNode *Node, SelectionDAG &DAG) const {
   }
   }
   llvm_unreachable("Expected CLMUL, CLMULR, or CLMULH");
+}
+
+SDValue TargetLowering::expandCLMULRunOfOnes(SDValue X, const APInt &Mask,
+                                             const SDLoc &DL,
+                                             SelectionDAG &DAG) const {
+  EVT VT = X.getValueType();
+  unsigned N = Mask.countr_one();
+  // The doubling chain yields 2^ceil(log2(N)) ones, so it is exact only for
+  // power-of-two run lengths
+  if (!(Mask.isAllOnes() || (Mask.isMask() && isPowerOf2_32(N))))
+    return SDValue();
+  SDValue R = X;
+  for (unsigned I = 1; I < N; I <<= 1) {
+    SDValue ShAmt = DAG.getShiftAmountConstant(I, VT, DL);
+    SDValue Shifted = DAG.getNode(ISD::SHL, DL, VT, R, ShAmt);
+    R = DAG.getNode(ISD::XOR, DL, VT, R, Shifted);
+  }
+  return R;
 }
 
 bool TargetLowering::expandMODF(SDNode *Node, SelectionDAG &DAG,

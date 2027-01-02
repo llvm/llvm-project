@@ -469,11 +469,8 @@ define <4 x i64> @pext_v4i64(<4 x i64> %val, <4 x i64> %mask) nounwind {
 ; AVX2-SLOW-LABEL: pext_v4i64:
 ; AVX2-SLOW:       # %bb.0:
 ; AVX2-SLOW-NEXT:    vpcmpeqd %ymm2, %ymm2, %ymm2
-; AVX2-SLOW-NEXT:    vpxor %ymm2, %ymm1, %ymm2
-; AVX2-SLOW-NEXT:    vpaddq %ymm2, %ymm2, %ymm3
-; AVX2-SLOW-NEXT:    movq $-1, %rax
-; AVX2-SLOW-NEXT:    vmovq %rax, %xmm2
-; AVX2-SLOW-NEXT:    vpbroadcastq %xmm2, %ymm2
+; AVX2-SLOW-NEXT:    vpxor %ymm2, %ymm1, %ymm3
+; AVX2-SLOW-NEXT:    vpaddq %ymm3, %ymm3, %ymm3
 ; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm2, %ymm3, %ymm4
 ; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm2, %ymm3, %ymm5
 ; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm4 = ymm5[0],ymm4[0],ymm5[2],ymm4[2]

@@ -34390,6 +34390,58 @@ static SDValue LowerBITREVERSE(SDValue Op, const X86Subtarget &Subtarget,
   return DAG.getNode(ISD::OR, DL, VT, Lo, Hi);
 }
 
+/// Scalar ISD::CLMUL with a run-of-ones constant mask (the prefix-xor idiom):
+/// short chains become a GPR shift/xor sequence (no GPR<->XMM domain
+/// crossing); larger masks keep pclmulqdq but build the mask as a splat
+/// vector constant so it materializes in-register (e.g. pcmpeqd for -1).
+static SDValue combineScalarCLMUL(SDNode *N, SelectionDAG &DAG,
+                                  const X86Subtarget &Subtarget) {
+  if (!Subtarget.hasPCLMUL())
+    return SDValue();
+  if (!Subtarget.is64Bit())
+    return SDValue();
+  EVT VT = N->getValueType(0);
+  if (VT != MVT::i32 && VT != MVT::i64)
+    return SDValue();
+
+  SDLoc DL(N);
+  using namespace SDPatternMatch;
+  SDValue X;
+  APInt Mask;
+  if (!sd_match(N, m_c_BinOp(ISD::CLMUL, m_Value(X), m_ConstInt(Mask))))
+    return SDValue();
+
+  if (!Mask.isShiftedMask() || Mask.isZero())
+    return SDValue();
+  unsigned S = Mask.countr_zero();
+  unsigned K = Mask.popcount();
+
+  if (K <= 4) {
+    APInt Run = APInt::getLowBitsSet(Mask.getBitWidth(), K);
+    const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+    if (SDValue T = TLI.expandCLMULRunOfOnes(X, Run, DL, DAG)) {
+      if (S)
+        T = DAG.getNode(ISD::SHL, DL, VT, T,
+                        DAG.getShiftAmountConstant(S, VT, DL));
+      return T;
+    }
+  }
+
+  MVT VecVT = MVT::v2i64;
+  SDValue X64 =
+      VT == MVT::i64 ? X : DAG.getNode(ISD::ANY_EXTEND, DL, MVT::i64, X);
+  SmallVector<SDValue, 2> XOps = {X64, DAG.getUNDEF(MVT::i64)};
+  SDValue VecX = DAG.getBuildVector(VecVT, DL, XOps);
+  SDValue MaskElt = DAG.getConstant(Mask.zextOrTrunc(64), DL, MVT::i64);
+  SmallVector<SDValue, 2> MaskOps = {MaskElt, MaskElt};
+  SDValue VecMask = DAG.getBuildVector(VecVT, DL, MaskOps);
+  SDValue Mul = DAG.getNode(X86ISD::PCLMULQDQ, DL, VecVT, VecX, VecMask,
+                            DAG.getTargetConstant(0, DL, MVT::i8));
+  SDValue Res = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::i64, Mul,
+                            DAG.getVectorIdxConstant(0, DL));
+  return VT == MVT::i64 ? Res : DAG.getNode(ISD::TRUNCATE, DL, VT, Res);
+}
+
 static SDValue LowerCLMUL(SDValue Op, const X86Subtarget &Subtarget,
                           SelectionDAG &DAG) {
   assert(Subtarget.hasPCLMUL() && "PCLMUL required for CLMUL lowering");
@@ -34397,6 +34449,9 @@ static SDValue LowerCLMUL(SDValue Op, const X86Subtarget &Subtarget,
   if (DAG.getMachineFunction().getFunction().hasFnAttribute(
           Attribute::NoImplicitFloat))
     return SDValue();
+
+  if (SDValue Res = combineScalarCLMUL(Op.getNode(), DAG, Subtarget))
+    return Res;
 
   bool IsHigh = Op.getOpcode() == ISD::CLMULH;
   assert((!IsHigh || Subtarget.is64Bit()) && "CLMULH requires 64-bit");

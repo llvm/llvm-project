@@ -517,10 +517,8 @@ define <8 x i32> @pdep_v8i32(<8 x i32> %val, <8 x i32> %mask) nounwind {
 define <2 x i64> @pdep_v2i64(<2 x i64> %val, <2 x i64> %mask) nounwind {
 ; SLOW-ZNVER-LABEL: pdep_v2i64:
 ; SLOW-ZNVER:       # %bb.0:
-; SLOW-ZNVER-NEXT:    movq $-1, %rax
-; SLOW-ZNVER-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
-; SLOW-ZNVER-NEXT:    vmovq %rax, %xmm4
-; SLOW-ZNVER-NEXT:    vpxor %xmm2, %xmm1, %xmm2
+; SLOW-ZNVER-NEXT:    vpcmpeqd %xmm4, %xmm4, %xmm4
+; SLOW-ZNVER-NEXT:    vpxor %xmm4, %xmm1, %xmm2
 ; SLOW-ZNVER-NEXT:    vpaddq %xmm2, %xmm2, %xmm3
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm3, %xmm2
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm4, %xmm3, %xmm5
@@ -595,10 +593,8 @@ define <2 x i64> @pdep_v2i64(<2 x i64> %val, <2 x i64> %mask) nounwind {
 ;
 ; SLOW-BDVER4-LABEL: pdep_v2i64:
 ; SLOW-BDVER4:       # %bb.0:
-; SLOW-BDVER4-NEXT:    movq $-1, %rax
-; SLOW-BDVER4-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
-; SLOW-BDVER4-NEXT:    vmovq %rax, %xmm3
-; SLOW-BDVER4-NEXT:    vpxor %xmm2, %xmm1, %xmm2
+; SLOW-BDVER4-NEXT:    vpcmpeqd %xmm3, %xmm3, %xmm3
+; SLOW-BDVER4-NEXT:    vpxor %xmm3, %xmm1, %xmm2
 ; SLOW-BDVER4-NEXT:    vpaddq %xmm2, %xmm2, %xmm4
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm4, %xmm2
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm4, %xmm5
@@ -679,13 +675,12 @@ define <4 x i64> @pdep_v4i64(<4 x i64> %val, <4 x i64> %mask) nounwind {
 ; SLOW-ZNVER-LABEL: pdep_v4i64:
 ; SLOW-ZNVER:       # %bb.0:
 ; SLOW-ZNVER-NEXT:    vpcmpeqd %ymm2, %ymm2, %ymm2
-; SLOW-ZNVER-NEXT:    movq $-1, %rax
 ; SLOW-ZNVER-NEXT:    vpxor %ymm2, %ymm1, %ymm2
 ; SLOW-ZNVER-NEXT:    vpaddq %ymm2, %ymm2, %ymm4
-; SLOW-ZNVER-NEXT:    vmovq %rax, %xmm2
+; SLOW-ZNVER-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm4, %xmm3
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm3, %xmm5
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm4, %xmm6
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm3, %xmm5
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm3, %xmm3
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm5, %ymm6, %ymm5
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm4, %xmm6
@@ -787,13 +782,12 @@ define <4 x i64> @pdep_v4i64(<4 x i64> %val, <4 x i64> %mask) nounwind {
 ; SLOW-BDVER4-LABEL: pdep_v4i64:
 ; SLOW-BDVER4:       # %bb.0:
 ; SLOW-BDVER4-NEXT:    vpcmpeqd %ymm2, %ymm2, %ymm2
-; SLOW-BDVER4-NEXT:    movq $-1, %rax
 ; SLOW-BDVER4-NEXT:    vpxor %ymm2, %ymm1, %ymm2
 ; SLOW-BDVER4-NEXT:    vpaddq %ymm2, %ymm2, %ymm4
-; SLOW-BDVER4-NEXT:    vmovq %rax, %xmm2
+; SLOW-BDVER4-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm4, %xmm3
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm3, %xmm5
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm4, %xmm6
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm3, %xmm5
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm3, %xmm3
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm5, %ymm6, %ymm5
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm4, %xmm6

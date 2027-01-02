@@ -5851,6 +5851,13 @@ public:
   /// \returns The expansion if successful, SDValue() otherwise
   SDValue expandCLMUL(SDNode *N, SelectionDAG &DAG) const;
 
+  /// Expand clmul(X, Mask) into a logarithmic chain of shifts and XORs
+  /// (T ^= T << 1, 2, 4, ...). Exact only when Mask is all-ones, or a low
+  /// run of ones whose length is a power of two; returns SDValue()
+  /// otherwise.
+  SDValue expandCLMULRunOfOnes(SDValue X, const APInt &Mask, const SDLoc &DL,
+                               SelectionDAG &DAG) const;
+
   /// Expand MODF node into fractional and integer parts.
   /// \param N Node to expand
   /// \param Results Vector to store the resulting fractional and integer parts

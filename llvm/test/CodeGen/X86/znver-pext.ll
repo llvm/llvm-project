@@ -307,11 +307,9 @@ define <2 x i64> @pext_v2i64(<2 x i64> %val, <2 x i64> %mask) nounwind {
 ; SLOW-LABEL: pext_v2i64:
 ; SLOW:       # %bb.0:
 ; SLOW-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
-; SLOW-NEXT:    movq $-1, %rax
 ; SLOW-NEXT:    vpand %xmm1, %xmm0, %xmm0
-; SLOW-NEXT:    vpxor %xmm2, %xmm1, %xmm2
-; SLOW-NEXT:    vpaddq %xmm2, %xmm2, %xmm3
-; SLOW-NEXT:    vmovq %rax, %xmm2
+; SLOW-NEXT:    vpxor %xmm2, %xmm1, %xmm3
+; SLOW-NEXT:    vpaddq %xmm3, %xmm3, %xmm3
 ; SLOW-NEXT:    vpclmulqdq $1, %xmm2, %xmm3, %xmm4
 ; SLOW-NEXT:    vpclmulqdq $0, %xmm2, %xmm3, %xmm5
 ; SLOW-NEXT:    vpunpcklqdq {{.*#+}} xmm4 = xmm5[0],xmm4[0]
@@ -402,14 +400,13 @@ define <4 x i64> @pext_v4i64(<4 x i64> %val, <4 x i64> %mask) nounwind {
 ; SLOW-LABEL: pext_v4i64:
 ; SLOW:       # %bb.0:
 ; SLOW-NEXT:    vpcmpeqd %ymm2, %ymm2, %ymm2
-; SLOW-NEXT:    movq $-1, %rax
 ; SLOW-NEXT:    vpand %ymm1, %ymm0, %ymm0
 ; SLOW-NEXT:    vpxor %ymm2, %ymm1, %ymm2
 ; SLOW-NEXT:    vpaddq %ymm2, %ymm2, %ymm4
-; SLOW-NEXT:    vmovq %rax, %xmm2
+; SLOW-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
 ; SLOW-NEXT:    vextracti128 $1, %ymm4, %xmm3
-; SLOW-NEXT:    vpclmulqdq $1, %xmm2, %xmm3, %xmm5
 ; SLOW-NEXT:    vpclmulqdq $1, %xmm2, %xmm4, %xmm6
+; SLOW-NEXT:    vpclmulqdq $1, %xmm2, %xmm3, %xmm5
 ; SLOW-NEXT:    vpclmulqdq $0, %xmm2, %xmm3, %xmm3
 ; SLOW-NEXT:    vinserti128 $1, %xmm5, %ymm6, %ymm5
 ; SLOW-NEXT:    vpclmulqdq $0, %xmm2, %xmm4, %xmm6
