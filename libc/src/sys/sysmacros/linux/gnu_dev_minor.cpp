@@ -7,11 +7,11 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Linux implementation of minor.
+/// Linux implementation of gnu_dev_minor.
 ///
 //===----------------------------------------------------------------------===//
 
-#include "src/sys/sysmacros/minor.h"
+#include "src/sys/sysmacros/gnu_dev_minor.h"
 #include "hdr/types/dev_t.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
@@ -24,7 +24,7 @@ static_assert(sizeof(dev_t) == 8, "dev_t must be 64-bit");
 // of the major number and m represents 4 bytes of the minor number. We don't
 // support older systems with smaller dev_t types.
 
-LLVM_LIBC_FUNCTION(unsigned int, minor, (dev_t dev)) {
+LLVM_LIBC_FUNCTION(unsigned int, gnu_dev_minor, (dev_t dev)) {
   return static_cast<unsigned int>(((dev >> 0) & 0x000000ff) |
                                    ((dev >> 12) & 0xffffff00));
 }
