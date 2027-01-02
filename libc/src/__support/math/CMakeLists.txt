@@ -3567,12 +3567,29 @@ add_header_library(
 )
 
 add_header_library(
+  erf_double_eval_small
+  HDRS
+    erf_double_eval_small.h
+  DEPENDS
+    .erf_utils
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
   erf
   HDRS
     erf.h
   DEPENDS
     .erf_double_eval
     .erf_double_eval_fast
+    .erf_double_eval_small
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
 )

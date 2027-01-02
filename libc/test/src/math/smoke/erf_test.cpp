@@ -21,6 +21,7 @@
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/erf_double_eval.h"
 #include "src/__support/math/erf_double_eval_fast.h"
+#include "src/__support/math/erf_double_eval_small.h"
 #include "src/__support/sign.h"
 #include "src/math/erf.h"
 #include "test/UnitTest/FPMatcher.h"
@@ -32,6 +33,10 @@ LIBC_NOINLINE double erf_double_eval(double x) {
 
 LIBC_NOINLINE double erf_double_eval_fast(double x) {
   return LIBC_NAMESPACE::math::double_eval_fast::erf(x);
+}
+
+LIBC_NOINLINE double erf_double_eval_small(double x) {
+  return LIBC_NAMESPACE::math::double_eval_small::erf(x);
 }
 
 class ErfTest : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -249,3 +254,4 @@ public:
 LIST_ERF_TESTS(Default, LIBC_NAMESPACE::erf, /*check_cr=*/DEFAULT_IS_CR);
 LIST_ERF_TESTS(DoubleEval, erf_double_eval, /*check_cr=*/true);
 LIST_ERF_TESTS(DoubleEvalFast, erf_double_eval_fast, /*check_cr=*/false);
+LIST_ERF_TESTS(DoubleEvalSmall, erf_double_eval_small, /*check_cr=*/false);
