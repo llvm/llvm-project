@@ -770,7 +770,7 @@ operation.  The various operation node types are described at the top of the
 
 Although most operations define a single value, each node in the graph may
 define multiple values.  For example, a combined div/rem operation will define
-both the dividend and the remainder. Many other situations require multiple
+both the quotient and the remainder. Many other situations require multiple
 values as well.  Each node also has some number of operands, which are edges to
 the node defining the used value.  Because nodes may define multiple values,
 edges are represented by instances of the `SDValue` class, which is a
@@ -890,7 +890,6 @@ varargs, etc.  For these features, the  {ref}`TargetLowering <TargetLowering>`
 
 (legalize types)=
 (Legalize SelectionDAG Types)=
-(Legalize SelectionDAG Ops)=
 
 #### SelectionDAG LegalizeTypes Phase
 
@@ -919,15 +918,17 @@ its `TargetLowering` constructor.
 
 (legalize operations)=
 (Legalizer)=
+(Legalize SelectionDAG Ops)=
+(selectiondag-legalize-phase)=
 
-#### SelectionDAG Legalize Phase
+#### SelectionDAG LegalizeOps Phase
 
 The Legalize phase is in charge of converting a DAG to only use the operations
 that are natively supported by the target.
 
 Targets often have weird constraints, such as not supporting every operation on
 every supported data type (e.g., X86 does not support byte conditional moves and
-PowerPC does not support sign-extending loads from a 16-bit memory location).
+PowerPC does not support sign-extending loads from an 8-bit memory location).
 Legalize takes care of this by open-coding another sequence of operations to
 emulate the operation ("expansion"), by promoting one type to a larger type that
 supports the operation ("promotion"), or by using a target-specific hook to
@@ -946,7 +947,7 @@ handled include:
 * Vector select --- Each element of the vector is chosen from either of the
   corresponding elements of the 2 input vectors. This operation may also be
   known as a "blend" or "bitwise select" in target assembly. This type of shuffle
-  maps directly to the `shuffle_vector` SelectionDAG node.
+  maps directly to the `vector_shuffle` SelectionDAG node.
 
 * Insert subvector --- A vector is placed into a longer vector type starting
   at index 0. This type of shuffle maps directly to the `insert_subvector`
@@ -959,7 +960,7 @@ handled include:
 * Splat --- All elements of the vector have identical scalar elements. This
   operation may also be known as a "broadcast" or "duplicate" in target assembly.
   The shufflevector IR instruction may change the vector length, so this operation
-  may map to multiple SelectionDAG nodes including `shuffle_vector`,
+  may map to multiple SelectionDAG nodes including `vector_shuffle`,
   `concat_vectors`, `insert_subvector`, and `extract_subvector`.
 
 Prior to the existence of the Legalize passes, we required that every target
@@ -970,7 +971,6 @@ optimize the canonicalized code because it is still in the form of a DAG.
 
 (optimizations)=
 (Optimize SelectionDAG)=
-(selector)=
 
 #### SelectionDAG Optimization Phase: the DAG Combiner
 
@@ -987,7 +987,7 @@ zero extension instructions.  We currently use ad-hoc techniques, but could move
 to more rigorous techniques in the future.  Here are some good papers on the
 subject:
 
-"[Widening integer arithmetic](http://www.eecs.harvard.edu/~nr/pubs/widen-abstract.html)" \
+"[Widening integer arithmetic](https://www.cs.tufts.edu/~nr/pubs/widen-abstract.html)" \
 Kevin Redwine and Norman Ramsey \
 International Conference on Compiler Construction (CC) 2004
 
@@ -997,6 +997,7 @@ Proceedings of the ACM SIGPLAN 2002 Conference on Programming Language Design
 and Implementation.
 
 (Select instructions from DAG)=
+(selector)=
 
 #### SelectionDAG Select Phase
 
