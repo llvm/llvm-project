@@ -8169,6 +8169,54 @@ bool AMDGPULegalizerInfo::legalizeSBufferLoad(LegalizerHelper &Helper,
   return true;
 }
 
+// One result per intrinsic, result types legalized like G_IMPLICIT_DEF.
+bool AMDGPULegalizerInfo::legalizeDead(LegalizerHelper &Helper,
+                                       MachineInstr &MI) const {
+  MachineIRBuilder &B = Helper.MIRBuilder;
+  B.setInstr(MI);
+  if (MI.getNumExplicitDefs() > 1) {
+    for (const MachineOperand &Def : MI.defs())
+      B.buildIntrinsic(Intrinsic::amdgcn_dead,
+                       ArrayRef<Register>(Def.getReg()));
+    MI.eraseFromParent();
+    return true;
+  }
+
+  Register Dst = MI.getOperand(0).getReg();
+  LLT Ty = B.getMRI()->getType(Dst);
+  if (isRegisterClassType(ST, Ty) ||
+      (Ty.isScalar() && (Ty.getSizeInBits() == 1 || Ty.getSizeInBits() == 16)))
+    return true;
+
+  const LLT I32 = LLT::integer(32);
+  unsigned EltSize = Ty.getScalarSizeInBits();
+  // More than 16 x i32: build the result from <16 x i32> parts.
+  if (Ty.isVector() && EltSize == 32 && Ty.getNumElements() % 16 == 0) {
+    SmallVector<Register> Parts;
+    for (unsigned I = 0; I != Ty.getNumElements() / 16; ++I)
+      Parts.push_back(
+          B.buildIntrinsic(Intrinsic::amdgcn_dead, {LLT::fixed_vector(16, I32)})
+              .getReg(0));
+    B.buildMergeLikeInstr(Dst, Parts);
+    MI.eraseFromParent();
+    return true;
+  }
+
+  if (EltSize >= 32)
+    return false;
+
+  Helper.Observer.changingInstr(MI);
+  // Small odd vector: one more element. Otherwise widen elements to 32 bits.
+  if (Ty.isVector() && Ty.getNumElements() % 2 != 0 && EltSize > 1 &&
+      Ty.getSizeInBits() % 32 != 0)
+    Helper.moreElementsVectorDst(
+        MI, LLT::fixed_vector(Ty.getNumElements() + 1, Ty.getElementType()), 0);
+  else
+    Helper.widenScalarDst(MI, Ty.changeElementType(I32), 0);
+  Helper.Observer.changedInstr(MI);
+  return true;
+}
+
 bool AMDGPULegalizerInfo::legalizeSBufferPrefetch(LegalizerHelper &Helper,
                                                   MachineInstr &MI) const {
   MachineIRBuilder &B = Helper.MIRBuilder;
@@ -9060,13 +9108,9 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
   case Intrinsic::amdgcn_permlane_down:
   case Intrinsic::amdgcn_permlane_xor:
     return legalizeLaneOp(Helper, MI, IntrID);
-  case Intrinsic::amdgcn_dead: {
-    // TODO: Use poison instead of undef
-    for (const MachineOperand &Def : MI.defs())
-      B.buildUndef(Def);
-    MI.eraseFromParent();
-    return true;
-  }
+  case Intrinsic::amdgcn_dead:
+    // Keep it divergent for uniformity analysis, it is selected to VGPR undef.
+    return legalizeDead(Helper, MI);
   case Intrinsic::amdgcn_cooperative_atomic_load_32x4B:
   case Intrinsic::amdgcn_cooperative_atomic_load_16x8B:
   case Intrinsic::amdgcn_cooperative_atomic_load_8x16B:

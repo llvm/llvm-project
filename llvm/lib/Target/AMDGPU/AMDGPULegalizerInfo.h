@@ -252,6 +252,8 @@ public:
 
   bool legalizeSBufferPrefetch(LegalizerHelper &Helper, MachineInstr &MI) const;
 
+  bool legalizeDead(LegalizerHelper &Helper, MachineInstr &MI) const;
+
   bool legalizeTrap(LegalizerHelper &Helper, MachineInstr &MI) const;
   bool legalizeTrapEndpgm(LegalizerHelper &Helper, MachineInstr &MI) const;
   bool legalizeTrapHsaQueuePtr(MachineInstr &MI, MachineRegisterInfo &MRI,

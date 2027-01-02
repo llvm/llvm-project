@@ -1807,6 +1807,12 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
 
   addRulesForIOpcs({amdgcn_s_getpc}).Any({{UniS64, _}, {{Sgpr64}, {}}});
 
+  // Same as G_IMPLICIT_DEF, but amdgcn.dead is a source of divergence.
+  addRulesForIOpcs({amdgcn_dead})
+      .Any({{DivS1}, {{Vcc}, {IntrId}}})
+      .Any({{DivS16}, {{Vgpr16}, {IntrId}}})
+      .Any({{DivBRC}, {{VgprBRC}, {IntrId}}});
+
   addRulesForIOpcs({amdgcn_s_getreg}).Any({{}, {{Sgpr32}, {IntrId}}});
 
   addRulesForIOpcs({amdgcn_s_setreg})

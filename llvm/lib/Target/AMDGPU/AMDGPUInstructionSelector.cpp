@@ -1266,6 +1266,16 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC(MachineInstr &I) const {
 
     return true;
   }
+  case Intrinsic::amdgcn_dead: {
+    Register Dst = I.getOperand(0).getReg();
+    const TargetRegisterClass *RC = TRI.getConstrainedRegClassForReg(Dst, *MRI);
+    if (!RC || !RBI.constrainGenericRegister(Dst, *RC, *MRI))
+      return false;
+    BuildMI(*I.getParent(), &I, I.getDebugLoc(),
+            TII.get(TargetOpcode::IMPLICIT_DEF), Dst);
+    I.eraseFromParent();
+    return true;
+  }
   case Intrinsic::amdgcn_interp_p1_f16:
     return selectInterpP1F16(I);
   case Intrinsic::amdgcn_wqm:

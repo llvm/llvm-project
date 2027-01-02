@@ -951,59 +951,32 @@ define amdgpu_ps void @dead_phi_sgpr_clobber(i32 inreg %ra, i32 inreg %s, i32 %v
 ; ASM-SDAG-NEXT:    global_store_b32 v[1:2], v0, off
 ; ASM-SDAG-NEXT:    s_endpgm
 ;
-; ASM-GISEL-TRUE16-LABEL: dead_phi_sgpr_clobber:
-; ASM-GISEL-TRUE16:       ; %bb.0: ; %entry
-; ASM-GISEL-TRUE16-NEXT:    s_mov_b32 s3, exec_lo
-; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $sgpr2
-; ASM-GISEL-TRUE16-NEXT:    v_cmpx_ne_u32_e32 0, v0
-; ASM-GISEL-TRUE16-NEXT:    s_xor_b32 s3, exec_lo, s3
-; ASM-GISEL-TRUE16-NEXT:  ; %bb.1: ; %b
-; ASM-GISEL-TRUE16-NEXT:    s_add_co_i32 s2, s0, 1
-; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr3
-; ASM-GISEL-TRUE16-NEXT:  ; %bb.2: ; %Flow
-; ASM-GISEL-TRUE16-NEXT:    s_and_not1_saveexec_b32 s3, s3
-; ASM-GISEL-TRUE16-NEXT:    s_cbranch_execz .LBB4_4
-; ASM-GISEL-TRUE16-NEXT:  ; %bb.3: ; %a
-; ASM-GISEL-TRUE16-NEXT:    s_mul_i32 s2, s1, s0
-; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; ASM-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v0, s2
-; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $sgpr2
-; ASM-GISEL-TRUE16-NEXT:    global_store_b32 v[3:4], v0, off
-; ASM-GISEL-TRUE16-NEXT:  .LBB4_4: ; %join
-; ASM-GISEL-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s3
-; ASM-GISEL-TRUE16-NEXT:    s_add_co_i32 s1, s2, s1
-; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; ASM-GISEL-TRUE16-NEXT:    s_add_co_i32 s0, s1, s0
-; ASM-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v0, s0
-; ASM-GISEL-TRUE16-NEXT:    global_store_b32 v[1:2], v0, off
-; ASM-GISEL-TRUE16-NEXT:    s_endpgm
-;
-; ASM-GISEL-FAKE16-LABEL: dead_phi_sgpr_clobber:
-; ASM-GISEL-FAKE16:       ; %bb.0: ; %entry
-; ASM-GISEL-FAKE16-NEXT:    s_mov_b32 s3, exec_lo
-; ASM-GISEL-FAKE16-NEXT:    ; implicit-def: $sgpr2
-; ASM-GISEL-FAKE16-NEXT:    v_cmpx_ne_u32_e32 0, v0
-; ASM-GISEL-FAKE16-NEXT:    s_xor_b32 s3, exec_lo, s3
-; ASM-GISEL-FAKE16-NEXT:  ; %bb.1: ; %b
-; ASM-GISEL-FAKE16-NEXT:    s_add_co_i32 s2, s0, 1
-; ASM-GISEL-FAKE16-NEXT:    ; implicit-def: $vgpr3
-; ASM-GISEL-FAKE16-NEXT:  ; %bb.2: ; %Flow
-; ASM-GISEL-FAKE16-NEXT:    s_and_not1_saveexec_b32 s3, s3
-; ASM-GISEL-FAKE16-NEXT:    s_cbranch_execz .LBB4_4
-; ASM-GISEL-FAKE16-NEXT:  ; %bb.3: ; %a
-; ASM-GISEL-FAKE16-NEXT:    s_mul_i32 s2, s1, s0
-; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; ASM-GISEL-FAKE16-NEXT:    v_mov_b32_e32 v0, s2
-; ASM-GISEL-FAKE16-NEXT:    ; implicit-def: $sgpr2
-; ASM-GISEL-FAKE16-NEXT:    global_store_b32 v[3:4], v0, off
-; ASM-GISEL-FAKE16-NEXT:  .LBB4_4: ; %join
-; ASM-GISEL-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s3
-; ASM-GISEL-FAKE16-NEXT:    s_add_co_i32 s1, s2, s1
-; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; ASM-GISEL-FAKE16-NEXT:    s_add_co_i32 s0, s1, s0
-; ASM-GISEL-FAKE16-NEXT:    v_mov_b32_e32 v0, s0
-; ASM-GISEL-FAKE16-NEXT:    global_store_b32 v[1:2], v0, off
-; ASM-GISEL-FAKE16-NEXT:    s_endpgm
+; ASM-GISEL-LABEL: dead_phi_sgpr_clobber:
+; ASM-GISEL:       ; %bb.0: ; %entry
+; ASM-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; ASM-GISEL-NEXT:    ; implicit-def: $sgpr3
+; ASM-GISEL-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-GISEL-NEXT:    s_xor_b32 s2, exec_lo, s2
+; ASM-GISEL-NEXT:  ; %bb.1: ; %b
+; ASM-GISEL-NEXT:    s_add_co_i32 s3, s0, 1
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr3
+; ASM-GISEL-NEXT:  ; %bb.2: ; %Flow
+; ASM-GISEL-NEXT:    s_or_saveexec_b32 s2, s2
+; ASM-GISEL-NEXT:    v_mov_b32_e32 v0, s3
+; ASM-GISEL-NEXT:    s_xor_b32 exec_lo, exec_lo, s2
+; ASM-GISEL-NEXT:    s_cbranch_execz .LBB4_4
+; ASM-GISEL-NEXT:  ; %bb.3: ; %a
+; ASM-GISEL-NEXT:    s_mul_i32 s3, s1, s0
+; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-NEXT:    v_mov_b32_e32 v0, s3
+; ASM-GISEL-NEXT:    global_store_b32 v[3:4], v0, off
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr0
+; ASM-GISEL-NEXT:  .LBB4_4: ; %join
+; ASM-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s2
+; ASM-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-GISEL-NEXT:    v_add3_u32 v0, v0, s1, s0
+; ASM-GISEL-NEXT:    global_store_b32 v[1:2], v0, off
+; ASM-GISEL-NEXT:    s_endpgm
 entry:
   %c = icmp eq i32 %v, 0
   br i1 %c, label %a, label %b
@@ -1023,5 +996,744 @@ join:
   %q = add i32 %p, %s
   %r = add i32 %q, %ra
   store i32 %r, ptr addrspace(1) %out
+  ret void
+}
+
+define void @dead_i1(i1 %cond, i1 %x, ptr addrspace(1) %ptr1, ptr addrspace(1) %ptr2) #0 {
+; ASM-SDAG-LABEL: dead_i1:
+; ASM-SDAG:       ; %bb.0: ; %entry
+; ASM-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-NEXT:    v_and_b32_e32 v1, 1, v1
+; ASM-SDAG-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-SDAG-NEXT:    s_mov_b32 s1, exec_lo
+; ASM-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; ASM-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v1
+; ASM-SDAG-NEXT:    v_cmpx_eq_u32_e32 1, v0
+; ASM-SDAG-NEXT:    s_cbranch_execz .LBB5_2
+; ASM-SDAG-NEXT:  ; %bb.1: ; %if.then
+; ASM-SDAG-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-SDAG-NEXT:    global_store_b32 v[2:3], v0, off
+; ASM-SDAG-NEXT:  .LBB5_2: ; %if.end
+; ASM-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; ASM-SDAG-NEXT:    s_wait_alu depctr_va_vcc(0)
+; ASM-SDAG-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
+; ASM-SDAG-NEXT:    global_store_b8 v[4:5], v0, off
+; ASM-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-GISEL-LABEL: dead_i1:
+; ASM-GISEL:       ; %bb.0: ; %entry
+; ASM-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-GISEL-NEXT:    s_wait_expcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_samplecnt 0x0
+; ASM-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_kmcnt 0x0
+; ASM-GISEL-NEXT:    v_and_b32_e32 v1, 1, v1
+; ASM-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; ASM-GISEL-NEXT:    v_cmp_ne_u32_e64 s1, 0, v1
+; ASM-GISEL-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-GISEL-NEXT:    s_cbranch_execz .LBB5_2
+; ASM-GISEL-NEXT:  ; %bb.1: ; %if.then
+; ASM-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-GISEL-NEXT:    s_and_not1_b32 s1, s1, exec_lo
+; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-NEXT:    s_and_b32 s2, s0, exec_lo
+; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-NEXT:    s_or_b32 s1, s1, s2
+; ASM-GISEL-NEXT:    global_store_b32 v[2:3], v0, off
+; ASM-GISEL-NEXT:  .LBB5_2: ; %if.end
+; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, 1, s1
+; ASM-GISEL-NEXT:    global_store_b8 v[4:5], v0, off
+; ASM-GISEL-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %dead = call i1 @llvm.amdgcn.dead.i1()
+  br i1 %cond, label %if.then, label %if.end
+
+if.then:
+  store i32 1, ptr addrspace(1) %ptr1
+  br label %if.end
+
+if.end:
+  %res = phi i1 [ %x, %entry ], [ %dead, %if.then ]
+  store i1 %res, ptr addrspace(1) %ptr2
+  ret void
+}
+
+define void @dead_i1_select(i32 %a, i32 %b, ptr addrspace(1) %ptr) #0 {
+; ASM-SDAG-LABEL: dead_i1_select:
+; ASM-SDAG:       ; %bb.0: ; %entry
+; ASM-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-NEXT:    global_store_b32 v[2:3], v1, off
+; ASM-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-GISEL-LABEL: dead_i1_select:
+; ASM-GISEL:       ; %bb.0: ; %entry
+; ASM-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-GISEL-NEXT:    s_wait_expcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_samplecnt 0x0
+; ASM-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_kmcnt 0x0
+; ASM-GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc_lo
+; ASM-GISEL-NEXT:    global_store_b32 v[2:3], v0, off
+; ASM-GISEL-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %dead = call i1 @llvm.amdgcn.dead.i1()
+  %res = select i1 %dead, i32 %a, i32 %b
+  store i32 %res, ptr addrspace(1) %ptr
+  ret void
+}
+
+define void @dead_v2i1(i1 %cond, <2 x i1> %x, ptr addrspace(1) %ptr1, ptr addrspace(1) %ptr2) #0 {
+; ASM-SDAG-TRUE16-LABEL: dead_v2i1:
+; ASM-SDAG-TRUE16:       ; %bb.0: ; %entry
+; ASM-SDAG-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    v_and_b16 v1.h, 1, v2.l
+; ASM-SDAG-TRUE16-NEXT:    v_and_b16 v1.l, 1, v1.l
+; ASM-SDAG-TRUE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-SDAG-TRUE16-NEXT:    s_mov_b32 s2, exec_lo
+; ASM-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; ASM-SDAG-TRUE16-NEXT:    v_cmp_eq_u16_e64 s0, 1, v1.h
+; ASM-SDAG-TRUE16-NEXT:    v_cmp_eq_u16_e32 vcc_lo, 1, v1.l
+; ASM-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3)
+; ASM-SDAG-TRUE16-NEXT:    v_cmpx_eq_u32_e32 1, v0
+; ASM-SDAG-TRUE16-NEXT:    s_cbranch_execz .LBB7_2
+; ASM-SDAG-TRUE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-SDAG-TRUE16-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-SDAG-TRUE16-NEXT:    global_store_b32 v[3:4], v0, off
+; ASM-SDAG-TRUE16-NEXT:  .LBB7_2: ; %if.end
+; ASM-SDAG-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s2
+; ASM-SDAG-TRUE16-NEXT:    v_cndmask_b16 v0.l, 0, 1, s0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vcc(0)
+; ASM-SDAG-TRUE16-NEXT:    v_cndmask_b16 v0.h, 0, 1, vcc_lo
+; ASM-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; ASM-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v0.l, 1, v0.l
+; ASM-SDAG-TRUE16-NEXT:    v_or_b16 v0.l, v0.h, v0.l
+; ASM-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-TRUE16-NEXT:    v_and_b16 v0.l, v0.l, 3
+; ASM-SDAG-TRUE16-NEXT:    global_store_b8 v[5:6], v0, off
+; ASM-SDAG-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-SDAG-FAKE16-LABEL: dead_v2i1:
+; ASM-SDAG-FAKE16:       ; %bb.0: ; %entry
+; ASM-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    v_and_b32_e32 v2, 1, v2
+; ASM-SDAG-FAKE16-NEXT:    v_and_b32_e32 v1, 1, v1
+; ASM-SDAG-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-SDAG-FAKE16-NEXT:    s_mov_b32 s2, exec_lo
+; ASM-SDAG-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; ASM-SDAG-FAKE16-NEXT:    v_cmp_eq_u32_e64 s0, 1, v2
+; ASM-SDAG-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v1
+; ASM-SDAG-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3)
+; ASM-SDAG-FAKE16-NEXT:    v_cmpx_eq_u32_e32 1, v0
+; ASM-SDAG-FAKE16-NEXT:    s_cbranch_execz .LBB7_2
+; ASM-SDAG-FAKE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-SDAG-FAKE16-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-SDAG-FAKE16-NEXT:    global_store_b32 v[3:4], v0, off
+; ASM-SDAG-FAKE16-NEXT:  .LBB7_2: ; %if.end
+; ASM-SDAG-FAKE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s2
+; ASM-SDAG-FAKE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, s0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vcc(0)
+; ASM-SDAG-FAKE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
+; ASM-SDAG-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; ASM-SDAG-FAKE16-NEXT:    v_lshlrev_b16 v0, 1, v0
+; ASM-SDAG-FAKE16-NEXT:    v_or_b32_e32 v0, v1, v0
+; ASM-SDAG-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-FAKE16-NEXT:    v_and_b32_e32 v0, 3, v0
+; ASM-SDAG-FAKE16-NEXT:    global_store_b8 v[5:6], v0, off
+; ASM-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-GISEL-TRUE16-LABEL: dead_v2i1:
+; ASM-GISEL-TRUE16:       ; %bb.0: ; %entry
+; ASM-GISEL-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_expcnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    v_and_b32_e32 v1, 1, v1
+; ASM-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-TRUE16-NEXT:    v_and_b32_e32 v2, 1, v2
+; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; ASM-GISEL-TRUE16-NEXT:    v_cmp_ne_u32_e64 s0, 0, v1
+; ASM-GISEL-TRUE16-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_sdst(0)
+; ASM-GISEL-TRUE16-NEXT:    v_cndmask_b16 v0.l, 0, 1, s0
+; ASM-GISEL-TRUE16-NEXT:    v_cmp_ne_u32_e64 s0, 0, v2
+; ASM-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_sdst(0)
+; ASM-GISEL-TRUE16-NEXT:    v_cndmask_b16 v0.h, 0, 1, s0
+; ASM-GISEL-TRUE16-NEXT:    s_and_saveexec_b32 s0, vcc_lo
+; ASM-GISEL-TRUE16-NEXT:    s_cbranch_execz .LBB7_2
+; ASM-GISEL-TRUE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; ASM-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-TRUE16-NEXT:    v_dual_mov_b32 v2, 1 :: v_dual_and_b32 v1, 1, v1
+; ASM-GISEL-TRUE16-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
+; ASM-GISEL-TRUE16-NEXT:    global_store_b32 v[3:4], v2, off
+; ASM-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_vcc(0)
+; ASM-GISEL-TRUE16-NEXT:    v_cndmask_b16 v0.l, 0, 1, vcc_lo
+; ASM-GISEL-TRUE16-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v1
+; ASM-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_vcc(0)
+; ASM-GISEL-TRUE16-NEXT:    v_cndmask_b16 v0.h, 0, 1, vcc_lo
+; ASM-GISEL-TRUE16-NEXT:  .LBB7_2: ; %if.end
+; ASM-GISEL-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; ASM-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.h, 1, v0.h
+; ASM-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.l, v0.h
+; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 3, v0
+; ASM-GISEL-TRUE16-NEXT:    global_store_b8 v[5:6], v0, off
+; ASM-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-GISEL-FAKE16-LABEL: dead_v2i1:
+; ASM-GISEL-FAKE16:       ; %bb.0: ; %entry
+; ASM-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    s_wait_expcnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 1, v1
+; ASM-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-FAKE16-NEXT:    v_and_b32_e32 v2, 1, v2
+; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; ASM-GISEL-FAKE16-NEXT:    v_cmp_ne_u32_e64 s0, 0, v1
+; ASM-GISEL-FAKE16-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
+; ASM-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_sdst(0)
+; ASM-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, s0
+; ASM-GISEL-FAKE16-NEXT:    v_cmp_ne_u32_e64 s0, 0, v2
+; ASM-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_sdst(0)
+; ASM-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, s0
+; ASM-GISEL-FAKE16-NEXT:    s_and_saveexec_b32 s0, vcc_lo
+; ASM-GISEL-FAKE16-NEXT:    s_cbranch_execz .LBB7_2
+; ASM-GISEL-FAKE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; ASM-GISEL-FAKE16-NEXT:    v_dual_mov_b32 v2, 1 :: v_dual_and_b32 v1, 1, v1
+; ASM-GISEL-FAKE16-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
+; ASM-GISEL-FAKE16-NEXT:    global_store_b32 v[3:4], v2, off
+; ASM-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vcc(0)
+; ASM-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
+; ASM-GISEL-FAKE16-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v1
+; ASM-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vcc(0)
+; ASM-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
+; ASM-GISEL-FAKE16-NEXT:  .LBB7_2: ; %if.end
+; ASM-GISEL-FAKE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; ASM-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 1, v1
+; ASM-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v1
+; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 3, v0
+; ASM-GISEL-FAKE16-NEXT:    global_store_b8 v[5:6], v0, off
+; ASM-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %dead = call <2 x i1> @llvm.amdgcn.dead.v2i1()
+  br i1 %cond, label %if.then, label %if.end
+
+if.then:
+  store i32 1, ptr addrspace(1) %ptr1
+  br label %if.end
+
+if.end:
+  %res = phi <2 x i1> [ %x, %entry ], [ %dead, %if.then ]
+  store <2 x i1> %res, ptr addrspace(1) %ptr2
+  ret void
+}
+
+define void @dead_v3i8(i1 %cond, <3 x i8> %x, ptr addrspace(1) %ptr1, ptr addrspace(1) %ptr2) #0 {
+; ASM-SDAG-TRUE16-LABEL: dead_v3i8:
+; ASM-SDAG-TRUE16:       ; %bb.0: ; %entry
+; ASM-SDAG-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; ASM-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v1.l
+; ASM-SDAG-TRUE16-NEXT:    s_and_saveexec_b32 s0, vcc_lo
+; ASM-SDAG-TRUE16-NEXT:    s_cbranch_execz .LBB8_2
+; ASM-SDAG-TRUE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-SDAG-TRUE16-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-SDAG-TRUE16-NEXT:    ; implicit-def: $vgpr2_lo16
+; ASM-SDAG-TRUE16-NEXT:    ; implicit-def: $vgpr3_lo16
+; ASM-SDAG-TRUE16-NEXT:    global_store_b32 v[4:5], v0, off
+; ASM-SDAG-TRUE16-NEXT:    ; implicit-def: $vgpr0_lo16
+; ASM-SDAG-TRUE16-NEXT:  .LBB8_2: ; %if.end
+; ASM-SDAG-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-SDAG-TRUE16-NEXT:    v_perm_b32 v0, v0, v2, 0xc0c0004
+; ASM-SDAG-TRUE16-NEXT:    s_clause 0x1
+; ASM-SDAG-TRUE16-NEXT:    global_store_b8 v[6:7], v3, off offset:2
+; ASM-SDAG-TRUE16-NEXT:    global_store_b16 v[6:7], v0, off
+; ASM-SDAG-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-SDAG-FAKE16-LABEL: dead_v3i8:
+; ASM-SDAG-FAKE16:       ; %bb.0: ; %entry
+; ASM-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-SDAG-FAKE16-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-SDAG-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-FAKE16-NEXT:    v_cmpx_eq_u32_e32 1, v0
+; ASM-SDAG-FAKE16-NEXT:    s_cbranch_execz .LBB8_2
+; ASM-SDAG-FAKE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-SDAG-FAKE16-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-SDAG-FAKE16-NEXT:    ; implicit-def: $vgpr1
+; ASM-SDAG-FAKE16-NEXT:    ; implicit-def: $vgpr2
+; ASM-SDAG-FAKE16-NEXT:    ; implicit-def: $vgpr3
+; ASM-SDAG-FAKE16-NEXT:    global_store_b32 v[4:5], v0, off
+; ASM-SDAG-FAKE16-NEXT:  .LBB8_2: ; %if.end
+; ASM-SDAG-FAKE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-SDAG-FAKE16-NEXT:    v_perm_b32 v0, v1, v2, 0xc0c0004
+; ASM-SDAG-FAKE16-NEXT:    s_clause 0x1
+; ASM-SDAG-FAKE16-NEXT:    global_store_b8 v[6:7], v3, off offset:2
+; ASM-SDAG-FAKE16-NEXT:    global_store_b16 v[6:7], v0, off
+; ASM-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-GISEL-TRUE16-LABEL: dead_v3i8:
+; ASM-GISEL-TRUE16:       ; %bb.0: ; %entry
+; ASM-GISEL-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_expcnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-TRUE16-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-GISEL-TRUE16-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-GISEL-TRUE16-NEXT:    s_cbranch_execz .LBB8_2
+; ASM-GISEL-TRUE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr1_lo16
+; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr2_lo16
+; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr3_lo16
+; ASM-GISEL-TRUE16-NEXT:    global_store_b32 v[4:5], v0, off
+; ASM-GISEL-TRUE16-NEXT:  .LBB8_2: ; %if.end
+; ASM-GISEL-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-GISEL-TRUE16-NEXT:    v_and_b16 v0.l, v1.l, 0xff
+; ASM-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.h, 8, v2.l
+; ASM-GISEL-TRUE16-NEXT:    v_and_b16 v1.h, v3.l, 0xff
+; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; ASM-GISEL-TRUE16-NEXT:    v_or_b16 v1.l, v0.l, v0.h
+; ASM-GISEL-TRUE16-NEXT:    s_clause 0x1
+; ASM-GISEL-TRUE16-NEXT:    global_store_b16 v[6:7], v1, off
+; ASM-GISEL-TRUE16-NEXT:    global_store_d16_hi_b8 v[6:7], v1, off offset:2
+; ASM-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-GISEL-FAKE16-LABEL: dead_v3i8:
+; ASM-GISEL-FAKE16:       ; %bb.0: ; %entry
+; ASM-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    s_wait_expcnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-FAKE16-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-GISEL-FAKE16-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-GISEL-FAKE16-NEXT:    s_cbranch_execz .LBB8_2
+; ASM-GISEL-FAKE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-GISEL-FAKE16-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-GISEL-FAKE16-NEXT:    ; implicit-def: $vgpr1
+; ASM-GISEL-FAKE16-NEXT:    ; implicit-def: $vgpr2
+; ASM-GISEL-FAKE16-NEXT:    ; implicit-def: $vgpr3
+; ASM-GISEL-FAKE16-NEXT:    global_store_b32 v[4:5], v0, off
+; ASM-GISEL-FAKE16-NEXT:  .LBB8_2: ; %if.end
+; ASM-GISEL-FAKE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 0xff, v1
+; ASM-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 8, v2
+; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; ASM-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v1
+; ASM-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 0xff, v3
+; ASM-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; ASM-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-GISEL-FAKE16-NEXT:    v_lshl_or_b32 v0, v1, 16, v0
+; ASM-GISEL-FAKE16-NEXT:    s_clause 0x1
+; ASM-GISEL-FAKE16-NEXT:    global_store_b16 v[6:7], v0, off
+; ASM-GISEL-FAKE16-NEXT:    global_store_d16_hi_b8 v[6:7], v0, off offset:2
+; ASM-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %dead = call <3 x i8> @llvm.amdgcn.dead.v3i8()
+  br i1 %cond, label %if.then, label %if.end
+
+if.then:
+  store i32 1, ptr addrspace(1) %ptr1
+  br label %if.end
+
+if.end:
+  %res = phi <3 x i8> [ %x, %entry ], [ %dead, %if.then ]
+  store <3 x i8> %res, ptr addrspace(1) %ptr2
+  ret void
+}
+
+define void @dead_v4i8(i1 %cond, <4 x i8> %x, ptr addrspace(1) %ptr1, ptr addrspace(1) %ptr2) #0 {
+; ASM-SDAG-TRUE16-LABEL: dead_v4i8:
+; ASM-SDAG-TRUE16:       ; %bb.0: ; %entry
+; ASM-SDAG-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-TRUE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; ASM-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v3.l
+; ASM-SDAG-TRUE16-NEXT:    s_and_saveexec_b32 s0, vcc_lo
+; ASM-SDAG-TRUE16-NEXT:    s_cbranch_execz .LBB9_2
+; ASM-SDAG-TRUE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-SDAG-TRUE16-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-SDAG-TRUE16-NEXT:    ; implicit-def: $vgpr1_lo16
+; ASM-SDAG-TRUE16-NEXT:    ; implicit-def: $vgpr2_lo16
+; ASM-SDAG-TRUE16-NEXT:    ; implicit-def: $vgpr4_lo16
+; ASM-SDAG-TRUE16-NEXT:    global_store_b32 v[5:6], v0, off
+; ASM-SDAG-TRUE16-NEXT:    ; implicit-def: $vgpr0_lo16
+; ASM-SDAG-TRUE16-NEXT:  .LBB9_2: ; %if.end
+; ASM-SDAG-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-SDAG-TRUE16-NEXT:    v_perm_b32 v1, v1, v2, 0xc0c0004
+; ASM-SDAG-TRUE16-NEXT:    v_perm_b32 v0, v0, v4, 0xc0c0004
+; ASM-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-TRUE16-NEXT:    v_lshl_or_b32 v0, v0, 16, v1
+; ASM-SDAG-TRUE16-NEXT:    global_store_b32 v[7:8], v0, off
+; ASM-SDAG-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-SDAG-FAKE16-LABEL: dead_v4i8:
+; ASM-SDAG-FAKE16:       ; %bb.0: ; %entry
+; ASM-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-SDAG-FAKE16-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-SDAG-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-FAKE16-NEXT:    v_cmpx_eq_u32_e32 1, v0
+; ASM-SDAG-FAKE16-NEXT:    s_cbranch_execz .LBB9_2
+; ASM-SDAG-FAKE16-NEXT:  ; %bb.1: ; %if.then
+; ASM-SDAG-FAKE16-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-SDAG-FAKE16-NEXT:    ; implicit-def: $vgpr1
+; ASM-SDAG-FAKE16-NEXT:    ; implicit-def: $vgpr2
+; ASM-SDAG-FAKE16-NEXT:    ; implicit-def: $vgpr3
+; ASM-SDAG-FAKE16-NEXT:    ; implicit-def: $vgpr4
+; ASM-SDAG-FAKE16-NEXT:    global_store_b32 v[5:6], v0, off
+; ASM-SDAG-FAKE16-NEXT:  .LBB9_2: ; %if.end
+; ASM-SDAG-FAKE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-SDAG-FAKE16-NEXT:    v_perm_b32 v0, v1, v2, 0xc0c0004
+; ASM-SDAG-FAKE16-NEXT:    v_perm_b32 v1, v3, v4, 0xc0c0004
+; ASM-SDAG-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-FAKE16-NEXT:    v_lshl_or_b32 v0, v1, 16, v0
+; ASM-SDAG-FAKE16-NEXT:    global_store_b32 v[7:8], v0, off
+; ASM-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-GISEL-LABEL: dead_v4i8:
+; ASM-GISEL:       ; %bb.0: ; %entry
+; ASM-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-GISEL-NEXT:    s_wait_expcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_samplecnt 0x0
+; ASM-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_kmcnt 0x0
+; ASM-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-GISEL-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-GISEL-NEXT:    s_cbranch_execz .LBB9_2
+; ASM-GISEL-NEXT:  ; %bb.1: ; %if.then
+; ASM-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr1
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr2
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr3
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr4
+; ASM-GISEL-NEXT:    global_store_b32 v[5:6], v0, off
+; ASM-GISEL-NEXT:  .LBB9_2: ; %if.end
+; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-GISEL-NEXT:    v_and_b32_e32 v0, 0xff, v2
+; ASM-GISEL-NEXT:    v_and_b32_e32 v2, 0xff, v3
+; ASM-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; ASM-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 8, v0
+; ASM-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
+; ASM-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; ASM-GISEL-NEXT:    v_and_or_b32 v0, v1, 0xff, v0
+; ASM-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 24, v4
+; ASM-GISEL-NEXT:    v_or3_b32 v0, v0, v2, v1
+; ASM-GISEL-NEXT:    global_store_b32 v[7:8], v0, off
+; ASM-GISEL-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %dead = call <4 x i8> @llvm.amdgcn.dead.v4i8()
+  br i1 %cond, label %if.then, label %if.end
+
+if.then:
+  store i32 1, ptr addrspace(1) %ptr1
+  br label %if.end
+
+if.end:
+  %res = phi <4 x i8> [ %x, %entry ], [ %dead, %if.then ]
+  store <4 x i8> %res, ptr addrspace(1) %ptr2
+  ret void
+}
+
+define void @dead_v3i16(i1 %cond, <3 x i16> %x, ptr addrspace(1) %ptr1, ptr addrspace(1) %ptr2) #0 {
+; ASM-SDAG-LABEL: dead_v3i16:
+; ASM-SDAG:       ; %bb.0: ; %entry
+; ASM-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-NEXT:    v_cmpx_eq_u32_e32 1, v0
+; ASM-SDAG-NEXT:    s_cbranch_execz .LBB10_2
+; ASM-SDAG-NEXT:  ; %bb.1: ; %if.then
+; ASM-SDAG-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr1_vgpr2
+; ASM-SDAG-NEXT:    global_store_b32 v[3:4], v0, off
+; ASM-SDAG-NEXT:  .LBB10_2: ; %if.end
+; ASM-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-SDAG-NEXT:    s_clause 0x1
+; ASM-SDAG-NEXT:    global_store_b16 v[5:6], v2, off offset:4
+; ASM-SDAG-NEXT:    global_store_b32 v[5:6], v1, off
+; ASM-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-GISEL-LABEL: dead_v3i16:
+; ASM-GISEL:       ; %bb.0: ; %entry
+; ASM-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-GISEL-NEXT:    s_wait_expcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_samplecnt 0x0
+; ASM-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_kmcnt 0x0
+; ASM-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-GISEL-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-GISEL-NEXT:    s_cbranch_execz .LBB10_2
+; ASM-GISEL-NEXT:  ; %bb.1: ; %if.then
+; ASM-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr1_vgpr2
+; ASM-GISEL-NEXT:    global_store_b32 v[3:4], v0, off
+; ASM-GISEL-NEXT:  .LBB10_2: ; %if.end
+; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-GISEL-NEXT:    s_clause 0x2
+; ASM-GISEL-NEXT:    global_store_b16 v[5:6], v1, off
+; ASM-GISEL-NEXT:    global_store_d16_hi_b16 v[5:6], v1, off offset:2
+; ASM-GISEL-NEXT:    global_store_b16 v[5:6], v2, off offset:4
+; ASM-GISEL-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %dead = call <3 x i16> @llvm.amdgcn.dead.v3i16()
+  br i1 %cond, label %if.then, label %if.end
+
+if.then:
+  store i32 1, ptr addrspace(1) %ptr1
+  br label %if.end
+
+if.end:
+  %res = phi <3 x i16> [ %x, %entry ], [ %dead, %if.then ]
+  store <3 x i16> %res, ptr addrspace(1) %ptr2
+  ret void
+}
+
+define void @dead_v48i32(i1 %cond, <48 x i32> %x, ptr addrspace(1) %ptr1, ptr addrspace(1) %ptr2) #0 {
+; ASM-SDAG-LABEL: dead_v48i32:
+; ASM-SDAG:       ; %bb.0: ; %entry
+; ASM-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-SDAG-NEXT:    s_wait_expcnt 0x0
+; ASM-SDAG-NEXT:    s_wait_samplecnt 0x0
+; ASM-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; ASM-SDAG-NEXT:    s_wait_kmcnt 0x0
+; ASM-SDAG-NEXT:    s_clause 0x15
+; ASM-SDAG-NEXT:    scratch_load_b32 v38, off, s32 offset:84
+; ASM-SDAG-NEXT:    scratch_load_b32 v37, off, s32 offset:80
+; ASM-SDAG-NEXT:    scratch_load_b32 v69, off, s32 offset:76
+; ASM-SDAG-NEXT:    scratch_load_b32 v68, off, s32 offset:72
+; ASM-SDAG-NEXT:    scratch_load_b32 v36, off, s32 offset:68
+; ASM-SDAG-NEXT:    scratch_load_b32 v35, off, s32 offset:64
+; ASM-SDAG-NEXT:    scratch_load_b32 v34, off, s32 offset:60
+; ASM-SDAG-NEXT:    scratch_load_b32 v33, off, s32 offset:56
+; ASM-SDAG-NEXT:    scratch_load_b32 v51, off, s32 offset:52
+; ASM-SDAG-NEXT:    scratch_load_b32 v50, off, s32 offset:48
+; ASM-SDAG-NEXT:    scratch_load_b32 v49, off, s32 offset:44
+; ASM-SDAG-NEXT:    scratch_load_b32 v48, off, s32 offset:40
+; ASM-SDAG-NEXT:    scratch_load_b32 v55, off, s32 offset:36
+; ASM-SDAG-NEXT:    scratch_load_b32 v54, off, s32 offset:32
+; ASM-SDAG-NEXT:    scratch_load_b32 v53, off, s32 offset:28
+; ASM-SDAG-NEXT:    scratch_load_b32 v52, off, s32 offset:24
+; ASM-SDAG-NEXT:    scratch_load_b32 v67, off, s32 offset:20
+; ASM-SDAG-NEXT:    scratch_load_b32 v66, off, s32 offset:16
+; ASM-SDAG-NEXT:    scratch_load_b32 v65, off, s32 offset:12
+; ASM-SDAG-NEXT:    scratch_load_b32 v64, off, s32 offset:8
+; ASM-SDAG-NEXT:    scratch_load_b32 v32, off, s32 offset:4
+; ASM-SDAG-NEXT:    scratch_load_b32 v31, off, s32
+; ASM-SDAG-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-SDAG-NEXT:    v_cmpx_eq_u32_e32 1, v0
+; ASM-SDAG-NEXT:    s_cbranch_execz .LBB11_2
+; ASM-SDAG-NEXT:  ; %bb.1: ; %if.then
+; ASM-SDAG-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr1
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr5
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr9
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr13
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr17
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr21
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr25
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr29
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr64
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr52
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr48
+; ASM-SDAG-NEXT:    ; implicit-def: $vgpr33
+; ASM-SDAG-NEXT:    s_wait_loadcnt 0x12
+; ASM-SDAG-NEXT:    global_store_b32 v[68:69], v0, off
+; ASM-SDAG-NEXT:  .LBB11_2: ; %if.end
+; ASM-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-SDAG-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-SDAG-NEXT:    s_wait_loadcnt 0x14
+; ASM-SDAG-NEXT:    s_clause 0x6
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[1:4], off
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[5:8], off offset:16
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[9:12], off offset:32
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[13:16], off offset:48
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[17:20], off offset:64
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[21:24], off offset:80
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[25:28], off offset:96
+; ASM-SDAG-NEXT:    s_wait_loadcnt 0x0
+; ASM-SDAG-NEXT:    s_clause 0x4
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[29:32], off offset:112
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[64:67], off offset:128
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[52:55], off offset:144
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[48:51], off offset:160
+; ASM-SDAG-NEXT:    global_store_b128 v[37:38], v[33:36], off offset:176
+; ASM-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; ASM-GISEL-LABEL: dead_v48i32:
+; ASM-GISEL:       ; %bb.0: ; %entry
+; ASM-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ASM-GISEL-NEXT:    s_wait_expcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_samplecnt 0x0
+; ASM-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; ASM-GISEL-NEXT:    s_wait_kmcnt 0x0
+; ASM-GISEL-NEXT:    s_clause 0x7 ; 32-byte Folded Spill
+; ASM-GISEL-NEXT:    scratch_store_b32 off, v40, s32 offset:116
+; ASM-GISEL-NEXT:    ; meta instruction
+; ASM-GISEL-NEXT:    scratch_store_b32 off, v41, s32 offset:112
+; ASM-GISEL-NEXT:    ; meta instruction
+; ASM-GISEL-NEXT:    scratch_store_b32 off, v42, s32 offset:108
+; ASM-GISEL-NEXT:    ; meta instruction
+; ASM-GISEL-NEXT:    scratch_store_b32 off, v43, s32 offset:104
+; ASM-GISEL-NEXT:    ; meta instruction
+; ASM-GISEL-NEXT:    scratch_store_b32 off, v44, s32 offset:100
+; ASM-GISEL-NEXT:    ; meta instruction
+; ASM-GISEL-NEXT:    scratch_store_b32 off, v45, s32 offset:96
+; ASM-GISEL-NEXT:    ; meta instruction
+; ASM-GISEL-NEXT:    scratch_store_b32 off, v46, s32 offset:92
+; ASM-GISEL-NEXT:    ; meta instruction
+; ASM-GISEL-NEXT:    scratch_store_b32 off, v47, s32 offset:88
+; ASM-GISEL-NEXT:    s_clause 0x15
+; ASM-GISEL-NEXT:    scratch_load_b32 v31, off, s32
+; ASM-GISEL-NEXT:    scratch_load_b32 v32, off, s32 offset:4
+; ASM-GISEL-NEXT:    scratch_load_b32 v33, off, s32 offset:8
+; ASM-GISEL-NEXT:    scratch_load_b32 v34, off, s32 offset:12
+; ASM-GISEL-NEXT:    scratch_load_b32 v35, off, s32 offset:16
+; ASM-GISEL-NEXT:    scratch_load_b32 v36, off, s32 offset:20
+; ASM-GISEL-NEXT:    scratch_load_b32 v37, off, s32 offset:24
+; ASM-GISEL-NEXT:    scratch_load_b32 v38, off, s32 offset:28
+; ASM-GISEL-NEXT:    scratch_load_b32 v39, off, s32 offset:32
+; ASM-GISEL-NEXT:    scratch_load_b32 v40, off, s32 offset:36
+; ASM-GISEL-NEXT:    scratch_load_b32 v41, off, s32 offset:40
+; ASM-GISEL-NEXT:    scratch_load_b32 v42, off, s32 offset:44
+; ASM-GISEL-NEXT:    scratch_load_b32 v43, off, s32 offset:48
+; ASM-GISEL-NEXT:    scratch_load_b32 v44, off, s32 offset:52
+; ASM-GISEL-NEXT:    scratch_load_b32 v45, off, s32 offset:56
+; ASM-GISEL-NEXT:    scratch_load_b32 v46, off, s32 offset:60
+; ASM-GISEL-NEXT:    scratch_load_b32 v47, off, s32 offset:64
+; ASM-GISEL-NEXT:    scratch_load_b32 v48, off, s32 offset:68
+; ASM-GISEL-NEXT:    scratch_load_b32 v51, off, s32 offset:72
+; ASM-GISEL-NEXT:    scratch_load_b32 v52, off, s32 offset:76
+; ASM-GISEL-NEXT:    scratch_load_b32 v49, off, s32 offset:80
+; ASM-GISEL-NEXT:    scratch_load_b32 v50, off, s32 offset:84
+; ASM-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
+; ASM-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; ASM-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; ASM-GISEL-NEXT:    v_cmpx_ne_u32_e32 0, v0
+; ASM-GISEL-NEXT:    s_cbranch_execz .LBB11_2
+; ASM-GISEL-NEXT:  ; %bb.1: ; %if.then
+; ASM-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31_vgpr32
+; ASM-GISEL-NEXT:    ; implicit-def: $vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39_vgpr40_vgpr41_vgpr42_vgpr43_vgpr44_vgpr45_vgpr46_vgpr47_vgpr48
+; ASM-GISEL-NEXT:    s_wait_loadcnt 0x2
+; ASM-GISEL-NEXT:    global_store_b32 v[51:52], v0, off
+; ASM-GISEL-NEXT:  .LBB11_2: ; %if.end
+; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; ASM-GISEL-NEXT:    s_wait_loadcnt 0x0
+; ASM-GISEL-NEXT:    s_clause 0xb
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[1:4], off
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[5:8], off offset:16
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[9:12], off offset:32
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[13:16], off offset:48
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[17:20], off offset:64
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[21:24], off offset:80
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[25:28], off offset:96
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[29:32], off offset:112
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[33:36], off offset:128
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[37:40], off offset:144
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[41:44], off offset:160
+; ASM-GISEL-NEXT:    global_store_b128 v[49:50], v[45:48], off offset:176
+; ASM-GISEL-NEXT:    s_clause 0x7 ; 32-byte Folded Reload
+; ASM-GISEL-NEXT:    scratch_load_b32 v47, off, s32 offset:88
+; ASM-GISEL-NEXT:    scratch_load_b32 v46, off, s32 offset:92
+; ASM-GISEL-NEXT:    scratch_load_b32 v45, off, s32 offset:96
+; ASM-GISEL-NEXT:    scratch_load_b32 v44, off, s32 offset:100
+; ASM-GISEL-NEXT:    scratch_load_b32 v43, off, s32 offset:104
+; ASM-GISEL-NEXT:    scratch_load_b32 v42, off, s32 offset:108
+; ASM-GISEL-NEXT:    scratch_load_b32 v41, off, s32 offset:112
+; ASM-GISEL-NEXT:    scratch_load_b32 v40, off, s32 offset:116
+; ASM-GISEL-NEXT:    s_wait_loadcnt 0x0
+; ASM-GISEL-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %dead = call <48 x i32> @llvm.amdgcn.dead.v48i32()
+  br i1 %cond, label %if.then, label %if.end
+
+if.then:
+  store i32 1, ptr addrspace(1) %ptr1
+  br label %if.end
+
+if.end:
+  %res = phi <48 x i32> [ %x, %entry ], [ %dead, %if.then ]
+  store <48 x i32> %res, ptr addrspace(1) %ptr2
   ret void
 }
