@@ -476,6 +476,131 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentForStatement) {
                Style);
 }
 
+TEST_F(AlignBracketsTest, ControlStatementOpenBracketSplitPenalty) {
+  auto Style = getLLVMStyleWithColumns(60);
+  Style.IndentWidth = 4;
+  Style.ContinuationIndentWidth = 4;
+  Style.PenaltyExcessCharacter = 5;
+  Style.BreakAfterOpenBracketLoop = true;
+  Style.BreakBeforeCloseBracketLoop = true;
+  Style.BreakAfterOpenBracketIf = true;
+  Style.BreakBeforeCloseBracketIf = true;
+
+  // Low PenaltyExcessCharacter still wraps for/if when the matching
+  // BreakAfterOpenBracket* option is enabled instead of charging 1000.
+  verifyFormat("void f() {\n"
+               "    for (\n"
+               "        cur = sequence_tracks_mask;\n"
+               "        cur < sequence_tracks_mask_end; cur++\n"
+               "    ) {\n"
+               "        return;\n"
+               "    }\n"
+               "}",
+               Style);
+
+  verifyFormat(
+      "void f() {\n"
+      "    if (a) {\n"
+      "    } else if (\n"
+      "        first_very_long_condition && second_very_long_condition\n"
+      "    ) {\n"
+      "        return;\n"
+      "    }\n"
+      "}",
+      Style);
+
+  verifyFormat(
+      "void f() {\n"
+      "    if constexpr (\n"
+      "        first_very_long_condition && second_very_long_condition\n"
+      "    ) {\n"
+      "        return;\n"
+      "    }\n"
+      "}",
+      Style);
+
+  // Independent options: disabling BreakAfterOpenBracketLoop restores 1000 on
+  // `for (` while keeping `if (` cheap, and vice versa.
+  auto IfOnlyStyle = Style;
+  IfOnlyStyle.BreakAfterOpenBracketLoop = false;
+  IfOnlyStyle.BreakBeforeCloseBracketLoop = false;
+  verifyFormat(
+      "void f() {\n"
+      "    for (cur = sequence_tracks_mask;\n"
+      "         cur < sequence_tracks_mask_end; cur++) {\n"
+      "        return;\n"
+      "    }\n"
+      "    if constexpr (\n"
+      "        first_very_long_condition && second_very_long_condition\n"
+      "    ) {\n"
+      "        return;\n"
+      "    }\n"
+      "}",
+      IfOnlyStyle);
+
+  auto LoopOnlyStyle = Style;
+  LoopOnlyStyle.BreakAfterOpenBracketIf = false;
+  LoopOnlyStyle.BreakBeforeCloseBracketIf = false;
+  verifyFormat("void f() {\n"
+               "    for (\n"
+               "        cur = sequence_tracks_mask;\n"
+               "        cur < sequence_tracks_mask_end; cur++\n"
+               "    ) {\n"
+               "        return;\n"
+               "    }\n"
+               "    if (a) {\n"
+               "    } else if (first_very_long_condition &&\n"
+               "               second_very_long_condition) {\n"
+               "        return;\n"
+               "    }\n"
+               "}",
+               LoopOnlyStyle);
+
+  // _Generic keeps the 1000 penalty even when both options are enabled.
+  auto GenericStyle = Style;
+  GenericStyle.ColumnLimit = 30;
+  verifyFormat("int x =\n"
+               "    _Generic(very_long_expression_name,\n"
+               "    int: 1,\n"
+               "    default: 2);",
+               GenericStyle);
+
+  // Default penalties with BlockIndent prefer breaking after `if (` over
+  // breaking inside a nested call.
+  auto DefaultPenaltyStyle = getLLVMStyleWithColumns(51);
+  DefaultPenaltyStyle.BreakAfterOpenBracketIf = true;
+  DefaultPenaltyStyle.BreakBeforeCloseBracketIf = true;
+  DefaultPenaltyStyle.BreakAfterOpenBracketFunction = true;
+  DefaultPenaltyStyle.BreakBeforeCloseBracketFunction = true;
+  verifyFormat("void f() {\n"
+               "  if (\n"
+               "      tryMergeTokens(FirstLongArg, SecondLongArg)\n"
+               "  ) {\n"
+               "    return;\n"
+               "  }\n"
+               "}",
+               DefaultPenaltyStyle);
+
+  // Google JS (BreakAfterOpenBracketIf without close break) also drops 1000.
+  auto GoogleJSStyle = getGoogleStyle(FormatStyle::LK_JavaScript);
+  GoogleJSStyle.ColumnLimit = 52;
+  verifyFormat("if (a) {\n"
+               "} else if (\n"
+               "    !tryMergeTokens(FirstLongArg, SecondLongArg)) {\n"
+               "}",
+               GoogleJSStyle);
+
+  // An explicit PenaltyBreakOpenParenthesis still takes precedence.
+  Style.PenaltyBreakOpenParenthesis = 1000;
+  verifyFormat("void f() {\n"
+               "    for (cur = sequence_tracks_mask; cur < "
+               "sequence_tracks_mask_end; cur++) {\n"
+               "        return;\n"
+               "    }\n"
+               "}",
+               Style);
+}
+
 TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentInitializers) {
   auto Style = getLLVMStyleWithColumns(60);
   Style.BreakAfterOpenBracketBracedList = true;

@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-searchable-tables -I %p/../../include -DTEST_INTRINSICS_SUPPRESS_DEFS %s | FileCheck %s
+// RUN: llvm-tblgen -gen-searchable-tables -I %llvm_include -DTEST_INTRINSICS_SUPPRESS_DEFS %s | FileCheck %s
 
 include "llvm/TableGen/SearchableTable.td"
 include "llvm/Target/Target.td"

@@ -10,13 +10,13 @@
 #include "../ClangTidyModule.h"
 #include "../misc/AnonymousNamespaceInHeaderCheck.h"
 #include "../misc/MultipleInheritanceCheck.h"
+#include "../misc/VirtualInheritanceCheck.h"
 #include "DefaultArgumentsCallsCheck.h"
 #include "DefaultArgumentsDeclarationsCheck.h"
 #include "OverloadedOperatorCheck.h"
 #include "StaticallyConstructedObjectsCheck.h"
 #include "TemporaryObjectsCheck.h"
 #include "TrailingReturnCheck.h"
-#include "VirtualInheritanceCheck.h"
 
 using namespace clang::ast_matchers;
 
@@ -44,7 +44,7 @@ public:
         "fuchsia-temporary-objects");
     CheckFactories.registerCheck<TrailingReturnCheck>(
         "fuchsia-trailing-return");
-    CheckFactories.registerCheck<VirtualInheritanceCheck>(
+    CheckFactories.registerCheck<misc::VirtualInheritanceCheck>(
         "fuchsia-virtual-inheritance");
   }
 };

@@ -2241,7 +2241,6 @@ X86SpeculativeLoadHardeningPass::run(MachineFunction &MF,
   LLVM_DEBUG(dbgs() << "Final speculative load hardened function:\n"; MF.dump();
              dbgs() << "\n"; MF.verify(MFAM));
   return Changed ? getMachineFunctionPassPreservedAnalyses()
-                       .preserveSet<CFGAnalyses>()
                  : PreservedAnalyses::all();
 }
 

@@ -1,13 +1,13 @@
 // RUN: rm -rf %t && split-file %s %t
-// RUN: not llvm-tblgen --gen-asm-matcher -I %t -I %p/../../include -I %S \
+// RUN: not llvm-tblgen --gen-asm-matcher -I %t -I %llvm_include -I %S \
 // RUN:    %t/bad-regclass.td -o /dev/null 2>&1 | FileCheck %t/bad-regclass.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen --gen-asm-matcher -I %t -I %p/../../include -I %S \
+// RUN: not llvm-tblgen --gen-asm-matcher -I %t -I %llvm_include -I %S \
 // RUN:    %t/bad-regclass-by-mode.td -o /dev/null 2>&1 | FileCheck %t/bad-regclass-by-mode.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen --gen-asm-matcher -I %t -I %p/../../include -I %S \
+// RUN: not llvm-tblgen --gen-asm-matcher -I %t -I %llvm_include -I %S \
 // RUN:    %t/bad-not-regclass.td -o /dev/null 2>&1 | FileCheck %t/bad-not-regclass.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen --gen-asm-matcher -I %t -I %p/../../include -I %S \
+// RUN: not llvm-tblgen --gen-asm-matcher -I %t -I %llvm_include -I %S \
 // RUN:    %t/duplicate-entry.td -o /dev/null 2>&1 | FileCheck %t/duplicate-entry.td --implicit-check-not="error:"
-// RUN: not llvm-tblgen --gen-dag-isel -I %t -I %p/../../include -I %S \
+// RUN: not llvm-tblgen --gen-dag-isel -I %t -I %llvm_include -I %S \
 // RUN:    %t/isel-not-supported-yet.td -o /dev/null 2>&1 | FileCheck %t/isel-not-supported-yet.td --implicit-check-not="error:"
 
 //--- bad-regclass.td

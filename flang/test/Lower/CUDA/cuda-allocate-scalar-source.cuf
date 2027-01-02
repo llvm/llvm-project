@@ -1,0 +1,222 @@
+! RUN: bbc -emit-hlfir -fcuda %s -o - | FileCheck %s
+! RUN: bbc -emit-hlfir -fcuda -gpu=managed %s -o - | FileCheck %s --check-prefix=MANAGED
+
+! Test lowering of an ALLOCATE statement with a scalar source. For a device,
+! managed or unified array, the initialization is a data transfer that follows
+! the allocation.
+
+module scalar_source
+  real, managed, allocatable :: mod_managed(:)
+  real, device, allocatable :: mod_device(:)
+  real, managed, pointer :: mod_pointer(:)
+end module
+
+subroutine managed_constant()
+  real, managed, allocatable :: a(:)
+  allocate(a(10), source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_constant()
+! CHECK: %[[A:.*]]:2 = hlfir.declare %{{.*}} uniq_name("_QFmanaged_constantEa")
+! CHECK: fir.call @_FortranAAllocatableSetBounds
+! CHECK: cuf.allocate %[[A]]#0 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>> data_attr(managed) -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[A]]#0 transfer_kind(host_device) hasManagedOrUnifedSymbols : !fir.ref<f32>, !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+
+subroutine managed_variable(n, x)
+  integer :: n
+  real(8) :: x
+  real(8), managed, allocatable :: a(:,:)
+  allocate(a(n,n), source=x)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_variable(
+! CHECK: cuf.allocate %[[A:.*]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf64>>>> data_attr(managed) -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[A]] transfer_kind(host_device) hasManagedOrUnifedSymbols : !fir.ref<f64>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf64>>>>
+
+subroutine managed_logical()
+  logical, managed, allocatable :: a(:)
+  allocate(a(10), source=.true.)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_logical()
+! CHECK: cuf.allocate %[[A:.*]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.logical<4>>>>> data_attr(managed) -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[A]] transfer_kind(host_device) hasManagedOrUnifedSymbols : !fir.ref<!fir.logical<4>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.logical<4>>>>>
+
+! The transfer is done only if the allocation succeeded.
+subroutine managed_stat(istat)
+  integer :: istat
+  integer, managed, allocatable :: a(:), b(:)
+  allocate(a(10), b(20), source=1, stat=istat)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_stat(
+! CHECK: %[[STAT_A:.*]] = cuf.allocate %[[A:.*]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>> data_attr(managed) hasStat -> i32
+! CHECK: %[[OK_A:.*]] = arith.cmpi eq, %[[STAT_A]], %{{.*}} : i32
+! CHECK: fir.if %[[OK_A]] {
+! CHECK-NEXT: %[[SRC_A:.*]] = fir.box_addr
+! CHECK: cuf.data_transfer %{{.*}} to %[[A]] transfer_kind(host_device) hasManagedOrUnifedSymbols
+! CHECK-NEXT: }
+! CHECK: fir.store %[[STAT_A]] to %{{.*}} : !fir.ref<i32>
+! CHECK: %[[DO_B:.*]] = arith.cmpi eq, %[[STAT_A]], %{{.*}} : i32
+! CHECK: fir.if %[[DO_B]] {
+! CHECK: %[[STAT_B:.*]] = cuf.allocate %[[B:.*]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>> data_attr(managed) hasStat -> i32
+! CHECK: %[[OK_B:.*]] = arith.cmpi eq, %[[STAT_B]], %{{.*}} : i32
+! CHECK: fir.if %[[OK_B]] {
+! CHECK: cuf.data_transfer %{{.*}} to %[[B]] transfer_kind(host_device) hasManagedOrUnifedSymbols
+
+! The source is read before the status is stored in the same variable.
+subroutine source_is_stat(st)
+  integer :: st
+  integer, managed, allocatable :: a(:)
+  allocate(a(10), source=st, stat=st)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPsource_is_stat(
+! CHECK: %[[ST:.*]]:2 = hlfir.declare %{{.*}} uniq_name("_QFsource_is_statEst")
+! CHECK: %[[STAT:.*]] = cuf.allocate
+! CHECK-NOT: fir.store
+! CHECK: cuf.data_transfer
+! CHECK: fir.store %[[STAT]] to %[[ST]]#0 : !fir.ref<i32>
+
+subroutine managed_module()
+  use scalar_source
+  allocate(mod_managed(10), source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_module()
+! CHECK: cuf.allocate %[[A:.*]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>> data_attr(managed) hasDoubleDescriptor -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[A]] transfer_kind(host_device) hasManagedOrUnifedSymbols
+
+subroutine device_constant()
+  real, device, allocatable :: a(:)
+  allocate(a(10), source=1.0)
+end subroutine
+
+! The attribute makes the transfer synchronous, so that the array is initialized
+! when the statement completes.
+! CHECK-LABEL: func.func @_QPdevice_constant()
+! CHECK: cuf.allocate %[[A:.*]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>> data_attr(device) -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[A]] transfer_kind(host_device) hasManagedOrUnifedSymbols : !fir.ref<f32>, !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+
+subroutine device_module()
+  use scalar_source
+  allocate(mod_device(10), source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPdevice_module()
+! CHECK: cuf.allocate %[[A:.*]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>> data_attr(device) hasDoubleDescriptor -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[A]] transfer_kind(host_device) hasManagedOrUnifedSymbols : !fir.ref<f32>,
+
+subroutine unified_constant()
+  real, unified, allocatable :: a(:)
+  allocate(a(10), source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPunified_constant()
+! CHECK: cuf.allocate %[[A:.*]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>> data_attr(unified) -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[A]] transfer_kind(host_device) hasManagedOrUnifedSymbols : !fir.ref<f32>, !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+
+subroutine managed_pointer()
+  real, managed, pointer :: p(:)
+  allocate(p(10), source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_pointer()
+! CHECK: cuf.allocate %[[P:.*]] : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>> data_attr(managed) pointer -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[P]] transfer_kind(host_device) hasManagedOrUnifedSymbols : !fir.ref<f32>, !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>>
+
+subroutine device_pointer()
+  real, device, pointer :: p(:)
+  allocate(p(10), source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPdevice_pointer()
+! CHECK: cuf.allocate %[[P:.*]] : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>> data_attr(device) pointer -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[P]] transfer_kind(host_device) hasManagedOrUnifedSymbols : !fir.ref<f32>, !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>>
+
+subroutine unified_pointer()
+  real, unified, pointer :: p(:)
+  allocate(p(10), source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPunified_pointer()
+! CHECK: cuf.allocate %[[P:.*]] : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>> data_attr(unified) pointer -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[P]] transfer_kind(host_device) hasManagedOrUnifedSymbols
+
+subroutine module_pointer()
+  use scalar_source
+  allocate(mod_pointer(10), source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmodule_pointer()
+! CHECK: cuf.allocate %[[P:.*]] : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>> data_attr(managed) hasDoubleDescriptor pointer -> i32
+! CHECK: cuf.data_transfer %{{.*}} to %[[P]] transfer_kind(host_device) hasManagedOrUnifedSymbols
+
+! A pointer without a CUDA attribute is managed only with -gpu=managed.
+subroutine plain_pointer()
+  real(8), pointer, contiguous :: p(:,:)
+  allocate(p(10,20), source=0.0_8)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPplain_pointer()
+! CHECK-NOT: cuf.
+! CHECK: fir.call @_FortranAPointerAllocateSource
+! CHECK-NOT: cuf.
+
+! MANAGED-LABEL: func.func @_QPplain_pointer()
+! MANAGED: cuf.allocate %[[P:.*]] : !fir.ref<!fir.box<!fir.ptr<!fir.array<?x?xf64>>>> data_attr(managed) pointer -> i32
+! MANAGED: cuf.data_transfer %{{.*}} to %[[P]] transfer_kind(host_device) hasManagedOrUnifedSymbols : !fir.ref<f64>, !fir.ref<!fir.box<!fir.ptr<!fir.array<?x?xf64>>>>
+
+! The cases below keep the source on the allocation.
+
+subroutine pinned_constant()
+  real, pinned, allocatable :: a(:)
+  allocate(a(10), source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPpinned_constant()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: cuf.allocate %{{.*}} source(%{{.*}}) data_attr(pinned) -> i32
+! CHECK-NOT: cuf.data_transfer
+
+subroutine managed_array_source(b)
+  real :: b(10)
+  real, managed, allocatable :: a(:)
+  allocate(a, source=b)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_array_source(
+! CHECK-NOT: cuf.data_transfer
+! CHECK: cuf.allocate %{{.*}} source(%{{.*}}) data_attr(managed) -> i32
+! CHECK-NOT: cuf.data_transfer
+
+subroutine managed_scalar()
+  real, managed, allocatable :: a
+  allocate(a, source=1.0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_scalar()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: cuf.allocate %{{.*}} source(%{{.*}}) data_attr(managed) -> i32
+! CHECK-NOT: cuf.data_transfer
+
+subroutine managed_character()
+  character(4), managed, allocatable :: a(:)
+  allocate(a(10), source='ab  ')
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_character()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: cuf.allocate %{{.*}} source(%{{.*}}) data_attr(managed) -> i32
+! CHECK-NOT: cuf.data_transfer
+
+subroutine managed_device_source()
+  real, device :: x
+  real, managed, allocatable :: a(:)
+  allocate(a(10), source=x)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPmanaged_device_source()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: cuf.allocate %{{.*}} source(%{{.*}}) data_attr(managed) device_source -> i32
+! CHECK-NOT: cuf.data_transfer

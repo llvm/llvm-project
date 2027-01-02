@@ -5,7 +5,7 @@
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O0
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O3
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-LE
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC,O0-AIX
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O3 -print-pipeline-passes=tree < %s 2>&1 \
@@ -130,6 +130,7 @@
 ; O3-NEXT:     machine-sink
 ; O3-NEXT:     peephole-opt
 ; O3-NEXT:     dead-mi-elimination
+; O3-LE-NEXT:     ppc-vsx-swaps
 ; O3-NEXT:     dead-mi-elimination
 ; O3-PIC-NEXT:     ppc-tls-dynamic-call
 ; O3-NEXT:     ppc-toc-reg-deps

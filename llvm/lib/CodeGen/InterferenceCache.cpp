@@ -26,10 +26,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "regalloc"
 
-// Static member used for null interference cursors.
-constexpr InterferenceCache::BlockInterference
-    InterferenceCache::Cursor::NoInterference;
-
 // Initializes PhysRegEntries (instead of a SmallVector, PhysRegEntries is a
 // buffer of size NumPhysRegs to speed up alloc/clear for targets with large
 // reg files). Calloced memory is used for good form, and quites tools like

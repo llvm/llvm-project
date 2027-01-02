@@ -132,9 +132,13 @@ add_fp_unittest(
     double_double_test.cpp
   DEPENDS
     libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.fp_bits
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.number_pair
+    libc.src.__support.sign
 )
 
 add_fp_unittest(

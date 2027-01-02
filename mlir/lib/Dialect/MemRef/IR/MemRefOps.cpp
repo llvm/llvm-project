@@ -1774,7 +1774,7 @@ LogicalResult GlobalOp::verify() {
 ElementsAttr GlobalOp::getConstantInitValue() {
   auto initVal = getInitialValue();
   if (getConstant() && initVal.has_value())
-    return llvm::cast<ElementsAttr>(initVal.value());
+    return llvm::dyn_cast<ElementsAttr>(initVal.value());
   return {};
 }
 

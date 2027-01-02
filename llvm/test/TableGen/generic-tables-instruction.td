@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-searchable-tables -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-searchable-tables -I %llvm_include %s | FileCheck %s
 
 include "llvm/TableGen/SearchableTable.td"
 include "llvm/Target/Target.td"

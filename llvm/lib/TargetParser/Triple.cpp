@@ -2396,7 +2396,7 @@ std::string Triple::merge(const Triple &Other) const {
   if (getVendor() == Triple::Apple && Other.isOSVersionLT(*this))
     return str();
 
-  if (isAMDGCN() && Other.isAMDGCN() && getOS() == Other.getOS() &&
+  if (isAMDGPU() && Other.isAMDGPU() && getOS() == Other.getOS() &&
       getVendor() == Other.getVendor())
     return AMDGPU::mergeSubArch(*this, Other);
 

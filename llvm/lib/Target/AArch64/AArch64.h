@@ -20,6 +20,7 @@
 #include "llvm/Analysis/LoopAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Pass.h"
@@ -90,45 +91,38 @@ createAArch64InstructionSelector(const AArch64TargetMachine &,
                                  const AArch64RegisterBankInfo &);
 class AArch64O0PreLegalizerCombinerPass
     : public OptionalPassInfoMixin<AArch64O0PreLegalizerCombinerPass> {
-  std::unique_ptr<AArch64O0PreLegalizerCombinerImplRuleConfig> RuleConfig;
-
 public:
-  AArch64O0PreLegalizerCombinerPass();
-  AArch64O0PreLegalizerCombinerPass(AArch64O0PreLegalizerCombinerPass &&);
-  ~AArch64O0PreLegalizerCombinerPass();
-
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class AArch64PreLegalizerCombinerPass
     : public OptionalPassInfoMixin<AArch64PreLegalizerCombinerPass> {
-  std::unique_ptr<AArch64PreLegalizerCombinerImplRuleConfig> RuleConfig;
-
 public:
-  AArch64PreLegalizerCombinerPass();
-  AArch64PreLegalizerCombinerPass(AArch64PreLegalizerCombinerPass &&);
-  ~AArch64PreLegalizerCombinerPass();
-
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class AArch64PostLegalizerCombinerPass
     : public RequiredPassInfoMixin<AArch64PostLegalizerCombinerPass> {
-  std::unique_ptr<AArch64PostLegalizerCombinerImplRuleConfig> RuleConfig;
   const AArch64TargetMachine *TM;
 
 public:
-  AArch64PostLegalizerCombinerPass(const AArch64TargetMachine *TM);
-  AArch64PostLegalizerCombinerPass(AArch64PostLegalizerCombinerPass &&);
-  ~AArch64PostLegalizerCombinerPass();
+  AArch64PostLegalizerCombinerPass(const AArch64TargetMachine *TM) : TM(TM) {}
 
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
   MachineFunctionProperties getRequiredProperties() const {
-    return MachineFunctionProperties().set(
-        MachineFunctionProperties::Property::Legalized);
+    return MachineFunctionProperties().setIsSSA().setLegalized();
   }
 };
 
@@ -137,23 +131,20 @@ class AArch64PostSelectOptimizePass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setSelected();
+  }
 };
 
 class AArch64PostLegalizerLoweringPass
     : public OptionalPassInfoMixin<AArch64PostLegalizerLoweringPass> {
-  std::unique_ptr<AArch64PostLegalizerLoweringImplRuleConfig> RuleConfig;
-
 public:
-  AArch64PostLegalizerLoweringPass();
-  AArch64PostLegalizerLoweringPass(AArch64PostLegalizerLoweringPass &&);
-  ~AArch64PostLegalizerLoweringPass();
-
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getRequiredProperties() const {
-    return MachineFunctionProperties().set(
-        MachineFunctionProperties::Property::Legalized);
+    return MachineFunctionProperties().setIsSSA().setLegalized();
   }
 };
 
@@ -346,6 +337,10 @@ class AArch64ExpandPseudoPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 class AArch64MIPeepholeOptPass
@@ -400,6 +395,10 @@ class AArch64PointerAuthPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 class AArch64SLSHardeningPass
@@ -413,6 +412,10 @@ public:
 
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 class AArch64PostCoalescerPass
@@ -449,6 +452,10 @@ class AArch64SRLTDefineSuperRegsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 class AArch64LowerHomogeneousPrologEpilogPass

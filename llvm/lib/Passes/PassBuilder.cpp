@@ -1614,11 +1614,6 @@ Expected<bool> parseSeparateConstOffsetFromGEPPassOptions(StringRef Params) {
                                             "SeparateConstOffsetFromGEP");
 }
 
-Expected<bool> parseStructurizeCFGPassOptions(StringRef Params) {
-  return PassBuilder::parseSinglePassOption(Params, "skip-uniform-regions",
-                                            "StructurizeCFG");
-}
-
 Expected<bool> parseVectorCombinePassOptions(StringRef Params) {
   return PassBuilder::parseSinglePassOption(Params, "early-folds-only",
                                             "VectorCombine");

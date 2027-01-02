@@ -967,9 +967,10 @@ NVPTX::Scope NVPTXDAGToDAGISel::getOperationScope(MemSDNode *N,
 static bool canLowerToLDG(const MemSDNode &N, const NVPTXSubtarget &Subtarget,
                           NVPTX::AddressSpace CodeAddrSpace) {
   // We use ldg (i.e. ld.global.nc) for invariant loads from the global address
-  // space.
+  // space. ld.global.nc cannot express volatile or atomic semantics, so those
+  // loads are selected as ordinary loads.
   return Subtarget.hasLDG() && CodeAddrSpace == NVPTX::AddressSpace::Global &&
-         N.isInvariant();
+         N.isSimple() && N.isInvariant();
 }
 
 static unsigned int getFenceOp(NVPTX::Ordering O, NVPTX::Scope S,

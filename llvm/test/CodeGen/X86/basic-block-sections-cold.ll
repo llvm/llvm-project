@@ -42,6 +42,9 @@ declare i32 @_Z3foov() #1
 ; LINUX-SECTIONS: _Z3bazb.cold:
 ; LINUX-SECTIONS-NOT: .section        .text.hot._Z3bazb._Z3bazb.2,"ax",@progbits,unique
 ; LINUX-SECTIONS: .LBB0_2:
+; LINUX-SECTIONS: .LBB_END0_2:
+; LINUX-SECTIONS-NEXT: .type   _Z3bazb.cold,@function
+; LINUX-SECTIONS-NEXT: .size   _Z3bazb.cold, .LBB_END0_2-_Z3bazb.cold
 ; LINUX-SECTIONS: .size   _Z3bazb, .Lfunc_end{{[0-9]}}-_Z3bazb
 
 ; LINUX-SPLIT:      .section	.text.unlikely._Z3bazb,"ax",@progbits
@@ -49,3 +52,5 @@ declare i32 @_Z3foov() #1
 ; LINUX-SPLIT-NEXT:   callq _Z3barv
 ; LINUX-SPLIT:      .LBB0_2:
 ; LINUX-SPLIT:      .LBB_END0_2:
+; LINUX-SPLIT-NEXT: .type   _Z3bazb.cold,@function
+; LINUX-SPLIT-NEXT: .size   _Z3bazb.cold, .LBB_END0_2-_Z3bazb.cold

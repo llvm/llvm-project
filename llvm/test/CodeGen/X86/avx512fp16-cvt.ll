@@ -800,6 +800,117 @@ define i64 @half_to_s64(half %x) {
   ret i64 %a
 }
 
+define i16 @lrint_half_to_s16(half %x) nounwind {
+; X64-LABEL: lrint_half_to_s16:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %eax
+; X64-NEXT:    # kill: def $ax killed $ax killed $eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: lrint_half_to_s16:
+; X86:       # %bb.0:
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2si %xmm0, %eax
+; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    retl
+  %a = call i16 @llvm.lrint.i16.f16(half %x)
+  ret i16 %a
+}
+
+define i32 @lrint_half_to_s32(half %x) nounwind {
+; X64-LABEL: lrint_half_to_s32:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: lrint_half_to_s32:
+; X86:       # %bb.0:
+; X86-NEXT:    vcvtsh2si {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %a = call i32 @llvm.lrint.i32.f16(half %x)
+  ret i32 %a
+}
+
+define i64 @lrint_half_to_s64(half %x) nounwind {
+; X64-LABEL: lrint_half_to_s64:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: lrint_half_to_s64:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    calll lrintf
+; X86-NEXT:    popl %ecx
+; X86-NEXT:    retl
+  %a = call i64 @llvm.lrint.i64.f16(half %x)
+  ret i64 %a
+}
+
+define i64 @lrint_half_to_s64_load(ptr %p) nounwind {
+; X64-LABEL: lrint_half_to_s64_load:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si (%rdi), %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: lrint_half_to_s64_load:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    calll lrintf
+; X86-NEXT:    popl %ecx
+; X86-NEXT:    retl
+  %x = load half, ptr %p
+  %a = call i64 @llvm.lrint.i64.f16(half %x)
+  ret i64 %a
+}
+
+define i64 @llrint_half_to_s64(half %x) nounwind {
+; X64-LABEL: llrint_half_to_s64:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: llrint_half_to_s64:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    calll llrintf
+; X86-NEXT:    popl %ecx
+; X86-NEXT:    retl
+  %a = call i64 @llvm.llrint.i64.f16(half %x)
+  ret i64 %a
+}
+
+define i64 @llrint_half_to_s64_load(ptr %p) nounwind {
+; X64-LABEL: llrint_half_to_s64_load:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si (%rdi), %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: llrint_half_to_s64_load:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    calll llrintf
+; X86-NEXT:    popl %ecx
+; X86-NEXT:    retl
+  %x = load half, ptr %p
+  %a = call i64 @llvm.llrint.i64.f16(half %x)
+  ret i64 %a
+}
+
 define i128 @half_to_s128(half %x) {
 ; X64-LABEL: half_to_s128:
 ; X64:       # %bb.0:

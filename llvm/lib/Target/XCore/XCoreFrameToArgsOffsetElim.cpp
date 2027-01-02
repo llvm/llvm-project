@@ -45,6 +45,10 @@ struct XCoreFrameToArgsOffsetEliminationLegacy : public MachineFunctionPass {
 char XCoreFrameToArgsOffsetEliminationLegacy::ID = 0;
 }
 
+INITIALIZE_PASS(XCoreFrameToArgsOffsetEliminationLegacy,
+                "xcore-frame-to-args-offset-elimination",
+                "XCore FRAME_TO_ARGS_OFFSET Elimination", false, false)
+
 /// createXCoreFrameToArgsOffsetEliminationPass - returns an instance of the
 /// Frame to args offset elimination pass
 FunctionPass *llvm::createXCoreFrameToArgsOffsetEliminationLegacyPass() {

@@ -34,6 +34,10 @@ class AMDGPUPreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 void initializeAMDGPUPostLegalizerCombinerLegacyPass(PassRegistry &);
@@ -44,6 +48,10 @@ class AMDGPUPostLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 
 FunctionPass *createAMDGPURegBankCombinerLegacy(bool IsOptLevelNone);
@@ -58,6 +66,13 @@ public:
 
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties()
+        .setIsSSA()
+        .setLegalized()
+        .setRegBankSelected();
+  }
 };
 FunctionPass *createAMDGPUGlobalISelDivergenceLoweringPass();
 

@@ -100,6 +100,8 @@ struct FEnv {
   }
 };
 
+namespace internal {
+
 LIBC_INLINE int enable_except(int excepts) {
   uint32_t usr = FEnv::get_usr();
   uint32_t old_enabled = (usr >> FEnv::ENABLE_SHIFT) & FEnv::STATUS_MASK;
@@ -214,6 +216,7 @@ LIBC_INLINE int set_env(const fenv_t *envp) {
   return 0;
 }
 
+} // namespace internal
 } // namespace fputil
 } // namespace LIBC_NAMESPACE_DECL
 

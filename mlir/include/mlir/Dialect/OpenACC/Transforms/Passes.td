@@ -640,12 +640,24 @@ def ACCComputeLowering
     2. Compute construct conversion: `acc.parallel`, `acc.kernels`, and
        `acc.serial` are replaced by `acc.kernel_environment` containing
        `acc.compute_region`.
+
+    Each compute construct with a file location also gets the kernel name
+    `<function symbol><line><suffix>` in `kernel_func_name` of its
+    `acc.compute_region`. The suffix is set by `kernel-name-suffix`. For code
+    that was inlined into the function, the line is the one of the outermost
+    call site.
   }];
   let dependentDialects = [
     "mlir::arith::ArithDialect",
     "mlir::scf::SCFDialect"
   ];
-  let options = [ AccDeviceTypeOption ];
+  let options = [
+    AccDeviceTypeOption,
+    Option<"kernelNameSuffix", "kernel-name-suffix", "std::string",
+           /*default=*/"\"_gpu\"",
+           "Suffix added to the kernel names, which are made of the function "
+           "symbol and the line of the compute construct">
+  ];
 }
 
 def ACCRoutineLowering : OpenACCPass<"acc-routine-lowering", "mlir::ModuleOp"> {
@@ -708,6 +720,24 @@ def ACCBindRoutine
   let options = [ AccDeviceTypeOption ];
 }
 
+def ACCRoutineSlotAnalysis
+    : OpenACCPass<"acc-routine-slot-analysis", "mlir::ModuleOp"> {
+  let summary = "Analyze the routines of a module for acc-cg-to-gpu";
+  let description = [{
+    `acc-cg-to-gpu` lowers one function at a time and may not look into the
+    other functions of the module, which may be lowered at the same time. This
+    pass computes what it needs to know about them: the workgroup memory each
+    `acc routine` takes for its privates, and whether a routine may be called
+    back by the routines it calls.
+
+    Schedule it directly before the `acc-cg-to-gpu` pipelines: the analysis
+    describes the module as it is then, so no pass in between may change
+    calls, routines or their privates. Without it, `acc-cg-to-gpu` places no
+    private of a region that calls a function in shared memory, and keeps the
+    privates of a routine that calls a function on the heap.
+  }];
+}
+
 def ACCCGToGPU : OpenACCInterfacePass<"acc-cg-to-gpu", "mlir::FunctionOpInterface"> {
   let summary = "Lower acc.compute_region to gpu.launch";
   let description = [{
@@ -733,6 +763,33 @@ def ACCCGToGPU : OpenACCInterfacePass<"acc-cg-to-gpu", "mlir::FunctionOpInterfac
     "mlir::scf::SCFDialect",
     "mlir::NVVM::NVVMDialect",
     "mlir::memref::MemRefDialect"
+  ];
+}
+
+def ACCOffloadRegistration
+    : OpenACCPass<"acc-offload-registration", "mlir::ModuleOp"> {
+  let summary = "Register OpenACC GPU kernels with the offload runtime";
+  let description = [{
+    Prepares the GPU modules whose kernels are launched from an
+    `acc.kernel_environment` for registration with the OpenACC offload
+    runtime:
+
+    - The GPU module gets the `#acc.offload_packager` offloading handler, so
+      that the LLVM IR translation embeds its binary in the host object. Any
+      other offloading handler is replaced.
+    - Each kernel of the module gets a host function of the same name with
+      the `acc.offload_entry` attribute. The kernel launch passes the address
+      of that function to the runtime, and the LLVM IR translation registers
+      it as the offloading entry of the kernel.
+
+    The offload runtime is initialized from an embedded device image. If no
+    GPU module has the `#acc.offload_packager` handler, the default OpenACC GPU
+    module gets it, and is created empty if it does not exist.
+  }];
+  let dependentDialects = [
+    "mlir::acc::OpenACCDialect",
+    "mlir::gpu::GPUDialect",
+    "mlir::LLVM::LLVMDialect"
   ];
 }
 

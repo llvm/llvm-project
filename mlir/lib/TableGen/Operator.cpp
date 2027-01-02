@@ -713,13 +713,8 @@ void Operator::populateOpStructure() {
     }
   }
 
-  auto *resultsDag = def.getValueAsDag("results");
-  auto *outsOp = dyn_cast<DefInit>(resultsDag->getOperator());
-  if (!outsOp || outsOp->getDef()->getName() != "outs") {
-    PrintFatalError(def.getLoc(), "'results' must have 'outs' directive");
-  }
-
   // Handle results.
+  auto *resultsDag = def.getValueAsDag("results");
   for (unsigned i = 0, e = resultsDag->getNumArgs(); i < e; ++i) {
     auto name = resultsDag->getArgNameStr(i);
     auto *resultInit = dyn_cast<DefInit>(resultsDag->getArg(i));
@@ -744,12 +739,6 @@ void Operator::populateOpStructure() {
 
   // Handle successors
   auto *successorsDag = def.getValueAsDag("successors");
-  auto *successorsOp = dyn_cast<DefInit>(successorsDag->getOperator());
-  if (!successorsOp || successorsOp->getDef()->getName() != "successor") {
-    PrintFatalError(def.getLoc(),
-                    "'successors' must have 'successor' directive");
-  }
-
   for (unsigned i = 0, e = successorsDag->getNumArgs(); i < e; ++i) {
     auto name = successorsDag->getArgNameStr(i);
     auto *successorInit = dyn_cast<DefInit>(successorsDag->getArg(i));
@@ -820,11 +809,6 @@ void Operator::populateOpStructure() {
 
   // Handle regions
   auto *regionsDag = def.getValueAsDag("regions");
-  auto *regionsOp = dyn_cast<DefInit>(regionsDag->getOperator());
-  if (!regionsOp || regionsOp->getDef()->getName() != "region") {
-    PrintFatalError(def.getLoc(), "'regions' must have 'region' directive");
-  }
-
   for (unsigned i = 0, e = regionsDag->getNumArgs(); i < e; ++i) {
     auto name = regionsDag->getArgNameStr(i);
     auto *regionInit = dyn_cast<DefInit>(regionsDag->getArg(i));

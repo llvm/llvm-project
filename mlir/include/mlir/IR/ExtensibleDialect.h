@@ -523,9 +523,13 @@ public:
     return traits.insert(std::move(trait));
   }
 
-  LogicalResult foldHook(Operation *op, ArrayRef<Attribute> attrs,
-                         SmallVectorImpl<OpFoldResult> &results) final {
-    return foldHookFn(op, attrs, results);
+  OperationName::FoldHookFn getFoldHookFn() const final {
+    if (!foldHookFn)
+      return nullptr;
+    return [this](Operation *op, ArrayRef<Attribute> attrs,
+                  SmallVectorImpl<OpFoldResult> &results) {
+      return foldHookFn(op, attrs, results);
+    };
   }
   void getCanonicalizationPatterns(RewritePatternSet &set,
                                    MLIRContext *context) final {

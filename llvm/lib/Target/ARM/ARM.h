@@ -74,6 +74,7 @@ void initializeARMExpandPseudoPass(PassRegistry &);
 void initializeARMFixCortexA57AES1742098Pass(PassRegistry &);
 void initializeARMLoadStoreOptLegacyPass(PassRegistry &);
 void initializeARMLowOverheadLoopsPass(PassRegistry &);
+void initializeARMOptimizeBarriersPassPass(PassRegistry &);
 void initializeARMParallelDSPPass(PassRegistry &);
 void initializeARMPreAllocLoadStoreOptLegacyPass(PassRegistry &);
 void initializeARMSLSHardeningPass(PassRegistry &);

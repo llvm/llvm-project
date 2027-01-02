@@ -107,7 +107,7 @@ void test_array_destructor() {
 // LLVM:   %[[ARR:.*]] = alloca [5 x %struct.array_element]
 // LLVM:   %[[TMP:.*]] = alloca ptr
 // LLVM:   %[[ARR_CUR:.*]] = alloca ptr
-// LLVM:   %[[ARR_PTR:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
+// LLVM:   %[[ARR_PTR:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
 // LLVM:   store ptr %[[ARR_PTR]], ptr %[[TMP]]
 // LLVM:   %[[END_PTR:.*]] = getelementptr inbounds i8, ptr %[[ARR_PTR]], i64 5
 // LLVM:   br label %[[INIT_LOOP_BODY:.*]]
@@ -121,7 +121,7 @@ void test_array_destructor() {
 // LLVM:   store ptr %[[NEXT]], ptr %[[TMP]]
 // LLVM:   br label %[[INIT_LOOP_NEXT:.*]]
 // LLVM: [[INIT_LOOP_END]]:
-// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
+// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
 // LLVM:   %[[ARR_END:.*]] = getelementptr inbounds i8, ptr %[[ARR_BEGIN]], i64 5
 // LLVM:   store ptr %[[ARR_END]], ptr %[[ARR_CUR]]
 // LLVM:   br label %[[DESTROY_LOOP_BODY:.*]]

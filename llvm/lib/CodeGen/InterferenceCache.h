@@ -177,7 +177,6 @@ public:
   class Cursor {
     Entry *CacheEntry = nullptr;
     const BlockInterference *Current = nullptr;
-    static const BlockInterference NoInterference;
 
     void setEntry(Entry *E) {
       Current = nullptr;
@@ -215,9 +214,7 @@ public:
     }
 
     /// moveTo - Move cursor to basic block MBBNum.
-    void moveToBlock(unsigned MBBNum) {
-      Current = CacheEntry ? CacheEntry->get(MBBNum) : &NoInterference;
-    }
+    void moveToBlock(unsigned MBBNum);
 
     /// hasInterference - Return true if the current block has any interference.
     bool hasInterference() {
@@ -237,6 +234,13 @@ public:
     }
   };
 };
+
+// Out-of-line to avoid bug in GCC <9, which prevents out-of-line (in cpp file)
+// definitions of constexpr static members.
+inline void InterferenceCache::Cursor::moveToBlock(unsigned MBBNum) {
+  static constexpr BlockInterference NoInterference;
+  Current = CacheEntry ? CacheEntry->get(MBBNum) : &NoInterference;
+}
 
 } // end namespace llvm
 

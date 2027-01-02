@@ -3007,6 +3007,79 @@ llvm.func @tbaa_struct_decreasing_memcpy_inline(%arg0: !llvm.ptr, %arg1: !llvm.p
 
 // -----
 
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.tanh %x f32 -> f16
+  llvm.return
+}
+
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.sin %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.cos %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.rcp %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.exp %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.exp2 %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.log %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.sqrt %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.rsq %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
 llvm.func @matrix_multiply_invalid_lhs_shape(%lhs: vector<5xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
   // expected-error@+1 {{op expected LHS to have 6 elements to hold a 2x3 matrix, but got 5}}
   %0 = llvm.intr.matrix.multiply %lhs, %rhs,

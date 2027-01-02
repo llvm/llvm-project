@@ -78,21 +78,56 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "acos_double_eval",
+    hdrs = ["acos_double_eval.h"],
+    deps = [
+        ":asin_accurate_128",
+        ":asin_double_utils",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:fp_bitwise",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:sqrt",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "acos_double_eval_fast",
+    hdrs = ["acos_double_eval_fast.h"],
+    deps = [
+        ":asin_double_utils",
+        ":asin_utils",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:fp_bitwise",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:sqrt",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
     name = "acos",
     hdrs = ["acos.h"],
     deps = [
-        ":asin_utils",
-        "//libc/src/__support/FPUtil:double_double",
-        "//libc/src/__support/FPUtil:dyadic_float",
-        "//libc/src/__support/FPUtil:fenv_impl",
-        "//libc/src/__support/FPUtil:fp_bits",
-        "//libc/src/__support/FPUtil:multiply_add",
-        "//libc/src/__support/FPUtil:polyeval",
-        "//libc/src/__support/FPUtil:sqrt",
+        ":acos_double_eval",
+        ":acos_double_eval_fast",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
-        "//libc/src/__support/macros/properties:cpu_features",
-        "//libc/src/__support/macros/properties:types",
     ],
 )
 
@@ -416,6 +451,82 @@ libc_support_library(
         "//libc/src/__support/FPUtil:multiply_add",
         "//libc/src/__support/FPUtil:nearest_integer",
         "//libc/src/__support/FPUtil:polyeval",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "asin_double_utils",
+    hdrs = ["asin_double_utils.h"],
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:fp_bitwise",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
+    ],
+)
+
+libc_support_library(
+    name = "asin_accurate_128",
+    hdrs = ["asin_accurate_128.h"],
+    deps = [
+        ":atan_accurate_128",
+        "//libc/src/__support:big_int",
+        "//libc/src/__support:common",
+        "//libc/src/__support:frac128",
+        "//libc/src/__support:sign",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:sqrt",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
+    name = "asin_double_eval",
+    hdrs = ["asin_double_eval.h"],
+    deps = [
+        ":asin_accurate_128",
+        ":asin_double_utils",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:fp_bitwise",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:sqrt",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "asin_double_eval_fast",
+    hdrs = ["asin_double_eval_fast.h"],
+    deps = [
+        ":asin_double_utils",
+        ":asin_utils",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:fp_bitwise",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:sqrt",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
     ],
@@ -425,18 +536,10 @@ libc_support_library(
     name = "asin",
     hdrs = ["asin.h"],
     deps = [
-        ":asin_utils",
-        "//libc/src/__support/FPUtil:double_double",
-        "//libc/src/__support/FPUtil:dyadic_float",
-        "//libc/src/__support/FPUtil:except_value_utils",
-        "//libc/src/__support/FPUtil:fenv_impl",
-        "//libc/src/__support/FPUtil:fp_bits",
-        "//libc/src/__support/FPUtil:multiply_add",
-        "//libc/src/__support/FPUtil:polyeval",
-        "//libc/src/__support/FPUtil:sqrt",
+        ":asin_double_eval",
+        ":asin_double_eval_fast",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -525,6 +628,37 @@ libc_support_library(
         "//libc/src/__support/FPUtil:polyeval",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
+    name = "atan2_utils",
+    hdrs = ["atan2_utils.h"],
+    deps = [
+        ":atan_utils",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
+    ],
+)
+
+libc_support_library(
+    name = "atan_accurate_128",
+    hdrs = ["atan_accurate_128.h"],
+    deps = [
+        "//libc/src/__support:big_int",
+        "//libc/src/__support:common",
+        "//libc/src/__support:frac128",
+        "//libc/src/__support:frac64",
+        "//libc/src/__support:sign",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
     ],
 )
@@ -533,17 +667,41 @@ libc_support_library(
     name = "atan_double_eval",
     hdrs = ["atan_double_eval.h"],
     deps = [
-        ":atan_utils",
+        ":atan2_utils",
+        ":atan_accurate_128",
         "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/FPUtil:multiply_add",
-        "//libc/src/__support/FPUtil:nearest_integer",
+        "//libc/src/__support/FPUtil:polyeval",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "atan_double_eval_fast",
+    hdrs = ["atan_double_eval_fast.h"],
+    deps = [
+        ":atan2_utils",
+        ":atan_utils",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:fp_bitwise",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:polyeval",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -552,8 +710,73 @@ libc_support_library(
     hdrs = ["atan.h"],
     deps = [
         ":atan_double_eval",
+        ":atan_double_eval_fast",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "atan2_accurate_256",
+    hdrs = ["atan2_accurate_256.h"],
+    deps = [
+        ":atan_accurate_128",
+        "//libc/src/__support:common",
+        "//libc/src/__support:frac128",
+        "//libc/src/__support:frac256",
+        "//libc/src/__support:frac64",
+        "//libc/src/__support:sign",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "atan2_double_eval",
+    hdrs = ["atan2_double_eval.h"],
+    deps = [
+        ":atan2_accurate_256",
+        ":atan2_utils",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:big_int",
+        "//libc/src/__support:common",
+        "//libc/src/__support:sign",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:dyadic_float",
+        "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:polyeval",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "atan2_double_eval_fast",
+    hdrs = ["atan2_double_eval_fast.h"],
+    deps = [
+        ":atan2_utils",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support:sign",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:polyeval",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -561,12 +784,8 @@ libc_support_library(
     name = "atan2",
     hdrs = ["atan2.h"],
     deps = [
-        ":atan_utils",
-        "//libc/src/__support/FPUtil:double_double",
-        "//libc/src/__support/FPUtil:fenv_impl",
-        "//libc/src/__support/FPUtil:fp_bits",
-        "//libc/src/__support/FPUtil:multiply_add",
-        "//libc/src/__support/FPUtil:nearest_integer",
+        ":atan2_double_eval",
+        ":atan2_double_eval_fast",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
     ],

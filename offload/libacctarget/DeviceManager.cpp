@@ -303,6 +303,69 @@ void DeviceManagerTy::setDeviceType(acc_device_t DeviceType) {
   dumpICVs();
 }
 
+/// The rules for what device to use for the get_property functions differ from
+/// the other runtime functions. This implements that logic.
+static DeviceTy *getPropertyDevice(DeviceManagerTy &DM, int DeviceNum,
+                                   acc_device_t DeviceType) {
+  // OpenACC 3.4, sec. 3.2.6: If dev_type has the value acc_device_current,
+  // then dev_num is ignored and the value of the property for the current
+  // device is returned.
+  llvm::Expected<DeviceTy &> Device = DeviceType == acc_device_current
+                                          ? DM.getDevice(acc_device_current)
+                                          : DM.getDevice(DeviceType, DeviceNum);
+  if (!Device) {
+    llvm::consumeError(Device.takeError());
+    return nullptr;
+  }
+  return &*Device;
+}
+
+size_t DeviceManagerTy::getProperty(int DeviceNum, acc_device_t DeviceType,
+                                    acc_device_property_t Property) {
+  // OpenACC 3.4, sec. 3.2.6: acc_get_property will return 0 if there is no
+  // such device, or the property has no value for it.
+  DeviceTy *Device = getPropertyDevice(*this, DeviceNum, DeviceType);
+  if (!Device)
+    return 0;
+  switch (Property) {
+  case acc_property_memory:
+    return Device->getInfo<uint64_t>(OL_DEVICE_INFO_GLOBAL_MEM_SIZE);
+  case acc_property_shared_memory_support:
+    return sharesMemory(*Device);
+  case acc_property_free_memory:
+    // TODO: Implement once liboffload has a free memory device info query.
+    // https://github.com/llvm/llvm-project/pull/256650
+    return 0;
+  default:
+    return 0;
+  }
+}
+
+std::optional<DeviceManagerTy::PropertyStringTy>
+DeviceManagerTy::getPropertyString(int DeviceNum, acc_device_t DeviceType,
+                                   acc_device_property_t Property) {
+  DeviceTy *Device = getPropertyDevice(*this, DeviceNum, DeviceType);
+  if (!Device)
+    return std::nullopt;
+  ol_device_info_t Info;
+  switch (Property) {
+  case acc_property_name:
+    Info = OL_DEVICE_INFO_PRODUCT_NAME;
+    break;
+  case acc_property_vendor:
+    Info = OL_DEVICE_INFO_VENDOR;
+    break;
+  case acc_property_driver:
+    Info = OL_DEVICE_INFO_DRIVER_VERSION;
+    break;
+  default:
+    return std::nullopt;
+  }
+  PropertyStringTy Value;
+  Device->getInfoString(Info, Value);
+  return Value;
+}
+
 llvm::Expected<DeviceTy &> DeviceManagerTy::getDevice(acc_device_t DeviceType) {
   int PMDeviceId = getPMDeviceId(DeviceType);
   if (PMDeviceId < 0)

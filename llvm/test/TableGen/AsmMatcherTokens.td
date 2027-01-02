@@ -1,5 +1,5 @@
-// RUN: llvm-tblgen -gen-asm-matcher -I %p/../../include %s | FileCheck %s
-// RUN: llvm-tblgen -gen-asm-matcher -asmparsernum=1 -I %p/../../include %s | FileCheck %s --check-prefix CHECK-CLASS-NAME
+// RUN: llvm-tblgen -gen-asm-matcher -I %llvm_include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-asm-matcher -asmparsernum=1 -I %llvm_include %s | FileCheck %s --check-prefix CHECK-CLASS-NAME
 
 include "llvm/Target/Target.td"
 

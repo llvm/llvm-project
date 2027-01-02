@@ -22,6 +22,7 @@
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/LibcallLoweringInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -94,11 +95,13 @@ bool AArch64O0PreLegalizerCombinerImpl::tryCombineAll(MachineInstr &MI) const {
   return false;
 }
 
-bool runCombiner(
-    MachineFunction &MF, const LibcallLoweringInfo &Libcalls,
-    const AArch64O0PreLegalizerCombinerImplRuleConfig &RuleConfig) {
+bool runCombiner(MachineFunction &MF, const LibcallLoweringInfo &Libcalls) {
   const Function &F = MF.getFunction();
   const AArch64Subtarget &ST = MF.getSubtarget<AArch64Subtarget>();
+  AArch64O0PreLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().aarch64o0prelegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
 
   CombinerInfo CInfo(/*AllowIllegalOps=*/true, /*ShouldLegalizeIllegal=*/false,
                      /*LegalizerInfo=*/nullptr, /*EnableOpt=*/false,
@@ -130,8 +133,9 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
-private:
-  AArch64O0PreLegalizerCombinerImplRuleConfig RuleConfig;
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 } // end anonymous namespace
 
@@ -144,10 +148,7 @@ void AArch64O0PreLegalizerCombinerLegacy::getAnalysisUsage(
 }
 
 AArch64O0PreLegalizerCombinerLegacy::AArch64O0PreLegalizerCombinerLegacy()
-    : MachineFunctionPass(ID) {
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-}
+    : MachineFunctionPass(ID) {}
 
 bool AArch64O0PreLegalizerCombinerLegacy::runOnMachineFunction(
     MachineFunction &MF) {
@@ -157,11 +158,12 @@ bool AArch64O0PreLegalizerCombinerLegacy::runOnMachineFunction(
   const Function &F = MF.getFunction();
 
   const AArch64Subtarget &ST = MF.getSubtarget<AArch64Subtarget>();
+
   const LibcallLoweringInfo &Libcalls =
       getAnalysis<LibcallLoweringInfoWrapper>().getLibcallLowering(
           *F.getParent(), ST);
 
-  return runCombiner(MF, Libcalls, RuleConfig);
+  return runCombiner(MF, Libcalls);
 }
 
 char AArch64O0PreLegalizerCombinerLegacy::ID = 0;
@@ -174,22 +176,10 @@ INITIALIZE_PASS_END(AArch64O0PreLegalizerCombinerLegacy, DEBUG_TYPE,
                     "Combine AArch64 machine instrs before legalization", false,
                     false)
 
-AArch64O0PreLegalizerCombinerPass::AArch64O0PreLegalizerCombinerPass()
-    : RuleConfig(
-          std::make_unique<AArch64O0PreLegalizerCombinerImplRuleConfig>()) {
-  if (!RuleConfig->parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-}
-
-AArch64O0PreLegalizerCombinerPass::AArch64O0PreLegalizerCombinerPass(
-    AArch64O0PreLegalizerCombinerPass &&) = default;
-
-AArch64O0PreLegalizerCombinerPass::~AArch64O0PreLegalizerCombinerPass() =
-    default;
-
 PreservedAnalyses
 AArch64O0PreLegalizerCombinerPass::run(MachineFunction &MF,
                                        MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (MF.getProperties().hasFailedISel())
     return PreservedAnalyses::all();
 
@@ -204,7 +194,7 @@ AArch64O0PreLegalizerCombinerPass::run(MachineFunction &MF,
 
   const LibcallLoweringInfo &Libcalls = getLibcallLowering(*LibcallResult, ST);
 
-  if (!runCombiner(MF, Libcalls, *RuleConfig))
+  if (!runCombiner(MF, Libcalls))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();

@@ -130,6 +130,11 @@ template LLVM_EXPORT_TEMPLATE void SeedContainer::insert<StoreInst>(StoreInst *,
                                                                     bool);
 
 #ifndef NDEBUG
+LLVM_DUMP_METHOD void SeedBundle::dump() const {
+  dump(dbgs());
+  dbgs() << "\n";
+}
+
 void SeedContainer::print(raw_ostream &OS) const {
   for (const auto &Pair : Bundles) {
     auto [I, Ty, Opc] = Pair.first;

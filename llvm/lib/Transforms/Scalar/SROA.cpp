@@ -3509,20 +3509,31 @@ private:
 
     Load->copyMetadata(LI, {LLVMContext::MD_mem_parallel_loop_access,
                             LLVMContext::MD_access_group});
+    // If the new load reads the same bits as LI, all load metadata still
+    // applies.
+    if (NewBeginOffset == NewAllocaBeginOffset &&
+        NewEndOffset == NewAllocaEndOffset)
+      copyMetadataForLoad(*Load, LI);
     return extractVector(IRB, Load, BeginIndex, EndIndex, "vec");
   }
 
   Value *rewriteIntegerLoad(LoadInst &LI) {
     assert(IntTy && "We cannot insert an integer to the alloca");
     assert(!LI.isVolatile());
-    Value *V =
+    LoadInst *Load =
         IRB.CreateAlignedLoad(NewAllocaTy, &NewAI, NewAI.getAlign(), "load");
-    V = IRB.CreateBitPreservingCastChain(DL, V, IntTy);
+    Value *V = IRB.CreateBitPreservingCastChain(DL, Load, IntTy);
     assert(NewBeginOffset >= NewAllocaBeginOffset && "Out of bounds offset");
     uint64_t Offset = NewBeginOffset - NewAllocaBeginOffset;
     if (Offset > 0 || NewEndOffset < NewAllocaEndOffset) {
       IntegerType *ExtractTy = Type::getIntNTy(LI.getContext(), SliceSize * 8);
       V = extractInteger(DL, IRB, V, ExtractTy, Offset, "extract");
+    } else {
+      // The new load reads the same bits as LI, so all load metadata still
+      // applies.
+      assert(SliceSize == DL.getTypeStoreSize(NewAllocaTy).getFixedValue() &&
+             "New load must cover exactly the slice");
+      copyMetadataForLoad(*Load, LI);
     }
     // It is possible that the extracted type is not the load type. This
     // happens if there is a load past the end of the alloca, and as
@@ -6327,9 +6338,11 @@ public:
                             Type *ZeroType)
       : LoadAndStorePromoter(Insts, S), ZeroType(ZeroType) {}
   bool shouldDelete(Instruction *I) const override {
-    return !isa<StoreInst>(I) && !isa<AllocaInst>(I);
+    // Only the loads. The stores, the alloca and the lifetime markers stay.
+    return isa<LoadInst>(I);
   }
 
+  /// The value of the alloca at the alloca itself and at its lifetime markers.
   Value *getValueToUseForAlloca(Instruction *I) const override {
     return UndefValue::get(ZeroType);
   }
@@ -6349,11 +6362,21 @@ bool SROA::propagateStoredValuesToLoads(AllocaInst &AI, AllocaSlices &AS) {
   SmallVector<Instruction *> Insts;
   uint64_t BeginOffset = 0;
   uint64_t EndOffset = 0;
+  // The lifetime markers that cover the whole alloca. The memory of the alloca
+  // is undefined after llvm.lifetime.end and before llvm.lifetime.start, so
+  // the markers have to kill the propagated values, as they do in mem2reg (see
+  // removeIntrinsicUsers). Otherwise a value stored in one iteration of a loop
+  // is carried around the backedge, in a phi that is live across every call in
+  // the loop, even though no load can legally observe it.
+  SmallVector<IntrinsicInst *> LifetimeMarkers;
 
   auto Flush = [&]() {
     if (AllSameAndValid && !Insts.empty()) {
       LLVM_DEBUG(dbgs() << "Propagate values on slice [" << BeginOffset << ", "
                         << EndOffset << ")\n");
+      // The promoter treats the markers like the alloca itself: as a
+      // definition of undef.
+      append_range(Insts, LifetimeMarkers);
       SmallVector<PHINode *, 4> NewPHIs;
       SSAUpdater SSA(&NewPHIs);
       Insts.push_back(&AI);
@@ -6365,8 +6388,15 @@ bool SROA::propagateStoredValuesToLoads(AllocaInst &AI, AllocaSlices &AS) {
     Insts.clear();
   };
 
+  // Collect lifetime markers up front.
+  for (Instruction *U : AI.users())
+    if (auto *II = dyn_cast<IntrinsicInst>(U); II && II->isLifetimeStartOrEnd())
+      LifetimeMarkers.push_back(II);
+
   for (Slice &S : AS) {
     auto *User = cast<Instruction>(S.getUse()->getUser());
+    // Lifetime markers are assume-like and are skipped here. They are handled
+    // in Flush() above.
     if (isAssumeLikeIntrinsic(User)) {
       LLVM_DEBUG({
         dbgs() << "Ignoring slice: ";

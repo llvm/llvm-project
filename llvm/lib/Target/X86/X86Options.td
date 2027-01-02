@@ -10,6 +10,14 @@ include "llvm/Option/LibraryOptions.td"
 
 def X86Options : OptionsStruct<prefix = "x86-">;
 
+// GISel/X86PostLegalizerCombiner.cpp
+defm : OptionalValueField<"x86postlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in X86PostLegalizerCombiner pass">;
+
+// GISel/X86PreLegalizerCombiner.cpp
+defm : OptionalValueField<"x86prelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in X86PreLegalizerCombiner pass">;
+
 // X86AvoidStoreForwardingBlocks.cpp
 defm : BoolField<"x86-disable-avoid-SFB", "false",
   "X86: Disable Store Forwarding Blocks fixup">;

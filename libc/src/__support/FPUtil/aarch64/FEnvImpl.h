@@ -104,6 +104,8 @@ struct FEnv {
   }
 };
 
+namespace internal {
+
 LIBC_INLINE int enable_except(int excepts) {
   uint32_t newExcepts = FEnv::getStatusValueForExcept(excepts);
   uint32_t controlWord = FEnv::getControlWord();
@@ -284,6 +286,7 @@ LIBC_INLINE int set_env(const fenv_t *envp) {
   FEnv::writeStatusWord(state->StatusWord);
   return 0;
 }
+} // namespace internal
 } // namespace fputil
 } // namespace LIBC_NAMESPACE_DECL
 

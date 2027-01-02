@@ -163,9 +163,7 @@ define <4 x i8> @pnclipu_v4i8_16(<4 x i16> %x) {
 ;
 ; RV64-LABEL: pnclipu_v4i8_16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 16
-; RV64-NEXT:    psrl.hs a0, a0, a1
-; RV64-NEXT:    pnclipup.b a0, a0, zero
+; RV64-NEXT:    pnclipup.b a0, zero, zero
 ; RV64-NEXT:    ret
   %r = call <4 x i8> @llvm.riscv.pnclipu.v4i8.v4i16(<4 x i16> %x, i32 16)
   ret <4 x i8> %r

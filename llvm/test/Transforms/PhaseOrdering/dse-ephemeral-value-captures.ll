@@ -26,7 +26,7 @@ define i32 @test() {
 ; CHECK-LABEL: define i32 @test() {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[THEN_I:%.*]]
-; CHECK:       then.i:
+; CHECK:       then:
 ; CHECK-NEXT:    [[RES_I:%.*]] = call i1 @cond()
 ; CHECK-NEXT:    br label [[CHECK_COND_EXIT:%.*]]
 ; CHECK:       check_cond.exit:

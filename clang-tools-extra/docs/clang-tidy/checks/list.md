@@ -136,6 +136,7 @@ readability/*
 | {doc}`bugprone-nondeterministic-pointer-iteration-order <bugprone/nondeterministic-pointer-iteration-order>` |  |
 | {doc}`bugprone-not-null-terminated-result <bugprone/not-null-terminated-result>` | Yes |
 | {doc}`bugprone-optional-value-conversion <bugprone/optional-value-conversion>` | Yes |
+| {doc}`bugprone-overloaded-address-of-operator <bugprone/overloaded-address-of-operator>` |  |
 | {doc}`bugprone-parent-virtual-call <bugprone/parent-virtual-call>` | Yes |
 | {doc}`bugprone-pointer-arithmetic-on-polymorphic-object <bugprone/pointer-arithmetic-on-polymorphic-object>` |  |
 | {doc}`bugprone-posix-return <bugprone/posix-return>` | Yes |
@@ -233,11 +234,9 @@ readability/*
 | {doc}`fuchsia-statically-constructed-objects <fuchsia/statically-constructed-objects>` |  |
 | {doc}`fuchsia-temporary-objects <fuchsia/temporary-objects>` |  |
 | {doc}`fuchsia-trailing-return <fuchsia/trailing-return>` |  |
-| {doc}`fuchsia-virtual-inheritance <fuchsia/virtual-inheritance>` |  |
 | {doc}`google-build-explicit-make-pair <google/build-explicit-make-pair>` |  |
 | {doc}`google-build-using-namespace <google/build-using-namespace>` |  |
 | {doc}`google-default-arguments <google/default-arguments>` |  |
-| {doc}`google-global-names-in-headers <google/global-names-in-headers>` |  |
 | {doc}`google-objc-avoid-nsobject-new <google/objc-avoid-nsobject-new>` |  |
 | {doc}`google-objc-avoid-throwing-exception <google/objc-avoid-throwing-exception>` |  |
 | {doc}`google-objc-function-naming <google/objc-function-naming>` |  |
@@ -246,14 +245,12 @@ readability/*
 | {doc}`google-readability-todo <google/readability-todo>` |  |
 | {doc}`google-runtime-float <google/runtime-float>` |  |
 | {doc}`google-runtime-int <google/runtime-int>` |  |
-| {doc}`google-runtime-operator <google/runtime-operator>` |  |
 | {doc}`google-upgrade-googletest-case <google/upgrade-googletest-case>` | Yes |
 | {doc}`linuxkernel-must-check-errs <linuxkernel/must-check-errs>` |  |
 | {doc}`llvm-formatv-string <llvm/formatv-string>` |  |
 | {doc}`llvm-header-guard <llvm/header-guard>` |  |
 | {doc}`llvm-include-order <llvm/include-order>` | Yes |
 | {doc}`llvm-invalid-regex-pattern <llvm/invalid-regex-pattern>` |  |
-| {doc}`llvm-namespace-comment <llvm/namespace-comment>` |  |
 | {doc}`llvm-prefer-isa-or-dyn-cast-in-conditionals <llvm/prefer-isa-or-dyn-cast-in-conditionals>` | Yes |
 | {doc}`llvm-prefer-register-over-unsigned <llvm/prefer-register-over-unsigned>` | Yes |
 | {doc}`llvm-prefer-static-over-anonymous-namespace <llvm/prefer-static-over-anonymous-namespace>` |  |
@@ -273,6 +270,7 @@ readability/*
 | {doc}`misc-coroutine-hostile-raii <misc/coroutine-hostile-raii>` |  |
 | {doc}`misc-definitions-in-headers <misc/definitions-in-headers>` | Yes |
 | {doc}`misc-explicit-constructor <misc/explicit-constructor>` | Yes |
+| {doc}`misc-global-using-in-header <misc/global-using-in-header>` |  |
 | {doc}`misc-header-include-cycle <misc/header-include-cycle>` |  |
 | {doc}`misc-include-cleaner <misc/include-cleaner>` | Yes |
 | {doc}`misc-misleading-bidirectional <misc/misleading-bidirectional>` |  |
@@ -296,6 +294,7 @@ readability/*
 | {doc}`misc-unused-using-decls <misc/unused-using-decls>` | Yes |
 | {doc}`misc-use-anonymous-namespace <misc/use-anonymous-namespace>` |  |
 | {doc}`misc-use-internal-linkage <misc/use-internal-linkage>` | Yes |
+| {doc}`misc-virtual-inheritance <misc/virtual-inheritance>` |  |
 | {doc}`modernize-avoid-bind <modernize/avoid-bind>` | Yes |
 | {doc}`modernize-avoid-c-arrays <modernize/avoid-c-arrays>` |  |
 | {doc}`modernize-avoid-c-style-cast <modernize/avoid-c-style-cast>` | Yes |
@@ -418,6 +417,7 @@ readability/*
 | {doc}`readability-misleading-indentation <readability/misleading-indentation>` |  |
 | {doc}`readability-misplaced-array-index <readability/misplaced-array-index>` | Yes |
 | {doc}`readability-named-parameter <readability/named-parameter>` | Yes |
+| {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
 | {doc}`readability-non-const-parameter <readability/non-const-parameter>` | Yes |
 | {doc}`readability-operators-representation <readability/operators-representation>` | Yes |
 | {doc}`readability-qualified-auto <readability/qualified-auto>` | Yes |
@@ -631,13 +631,17 @@ readability/*
 | {doc}`cppcoreguidelines-use-default-member-init <cppcoreguidelines/use-default-member-init>` | {doc}`modernize-use-default-member-init <modernize/use-default-member-init>` | Yes |
 | {doc}`fuchsia-header-anon-namespaces <fuchsia/header-anon-namespaces>` | {doc}`misc-anonymous-namespace-in-header <misc/anonymous-namespace-in-header>` |  |
 | {doc}`fuchsia-multiple-inheritance <fuchsia/multiple-inheritance>` | {doc}`misc-multiple-inheritance <misc/multiple-inheritance>` |  |
+| {doc}`fuchsia-virtual-inheritance <fuchsia/virtual-inheritance>` | {doc}`misc-virtual-inheritance <misc/virtual-inheritance>` |  |
 | {doc}`google-build-namespaces <google/build-namespaces>` | {doc}`misc-anonymous-namespace-in-header <misc/anonymous-namespace-in-header>` |  |
 | {doc}`google-explicit-constructor <google/explicit-constructor>` | {doc}`misc-explicit-constructor <misc/explicit-constructor>` | Yes |
+| {doc}`google-global-names-in-headers <google/global-names-in-headers>` | {doc}`misc-global-using-in-header <misc/global-using-in-header>` |  |
 | {doc}`google-readability-braces-around-statements <google/readability-braces-around-statements>` | {doc}`readability-braces-around-statements <readability/braces-around-statements>` | Yes |
 | {doc}`google-readability-casting <google/readability-casting>` | {doc}`modernize-avoid-c-style-cast <modernize/avoid-c-style-cast>` | Yes |
 | {doc}`google-readability-function-size <google/readability-function-size>` | {doc}`readability-function-size <readability/function-size>` |  |
-| {doc}`google-readability-namespace-comments <google/readability-namespace-comments>` | {doc}`llvm-namespace-comment <llvm/namespace-comment>` |  |
+| {doc}`google-readability-namespace-comments <google/readability-namespace-comments>` | {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
+| {doc}`google-runtime-operator <google/runtime-operator>` | {doc}`bugprone-overloaded-address-of-operator <bugprone/overloaded-address-of-operator>` |  |
 | {doc}`llvm-else-after-return <llvm/else-after-return>` | {doc}`readability-else-after-return <readability/else-after-return>` | Yes |
+| {doc}`llvm-namespace-comment <llvm/namespace-comment>` | {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
 | {doc}`llvm-qualified-auto <llvm/qualified-auto>` | {doc}`readability-qualified-auto <readability/qualified-auto>` | Yes |
 | {doc}`performance-faster-string-find <performance/faster-string-find>` | {doc}`performance-prefer-single-char-overloads <performance/prefer-single-char-overloads>` | Yes |
 

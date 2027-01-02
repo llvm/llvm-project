@@ -1,3 +1,4 @@
+// REQUIRES: x86-registered-target
 // RUN: %clang_cc1 -ffreestanding -triple x86_64-- -target-feature +avx10v1aux -DAUX -emit-llvm -o - %s | FileCheck %s --check-prefix=AUX
 // RUN: %clang_cc1 -ffreestanding -triple x86_64-- -target-feature +avx10.2 -DAUX -DDPPH -emit-llvm -o - %s | FileCheck %s --check-prefixes=AUX,DPPH
 // RUN: %clang_cc1 -ffreestanding -triple x86_64-- -target-cpu diamondrapids -DAUX -DDPPH -emit-llvm -o - %s | FileCheck %s --check-prefixes=AUX,DPPH

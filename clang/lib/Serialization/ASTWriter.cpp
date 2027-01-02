@@ -3714,9 +3714,16 @@ void ASTWriter::WriteComments(ASTContext &Context) {
   if (!PP->getPreprocessorOpts().WriteCommentListToPCH)
     return;
 
+  // Visit the files in FileID order. The iteration order of OrderedComments
+  // depends on the numeric FileID values, which shift with the number of
+  // files (e.g. non-affecting module maps) the importer happened to load.
+  auto &OrderedComments = Context.Comments.OrderedComments;
+  SmallVector<FileID, 0> Files(llvm::make_first_range(OrderedComments));
+  llvm::sort(Files);
+
   RecordData Record;
-  for (const auto &FO : Context.Comments.OrderedComments) {
-    for (const auto &OC : FO.second) {
+  for (FileID File : Files) {
+    for (const auto &OC : OrderedComments.find(File)->second) {
       const RawComment *I = OC.second;
       Record.clear();
       AddSourceRange(I->getSourceRange(), Record);
@@ -7006,7 +7013,14 @@ void ASTWriter::WriteDeclUpdatesBlocks(ASTContext &Context,
     }
 
     AddDeclRef(D, OffsetsRecord);
-    OffsetsRecord.push_back(Record.Emit(DECL_UPDATES));
+    // Write the offset relative to the DECLTYPES block, so that the record
+    // (and with it the module signature) doesn't depend on the size of the
+    // unhashed control block that precedes it.
+    uint64_t UpdateOffset = Record.Emit(DECL_UPDATES);
+    assert(DeclTypesBlockStartOffset &&
+           UpdateOffset >= DeclTypesBlockStartOffset &&
+           "DECL_UPDATES emitted outside DECLTYPES block");
+    OffsetsRecord.push_back(UpdateOffset - DeclTypesBlockStartOffset);
   }
 }
 

@@ -18,7 +18,7 @@ define i32 @t(i32 %a, i32 %b) nounwind readonly ssp {
 ; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; CHECK-NEXT:    xorl %edx, %edx
 ; CHECK-NEXT:    testl %ecx, %ecx
-; CHECK-NEXT:    je .LBB0_8
+; CHECK-NEXT:    je .LBB0_7
 ; CHECK-NEXT:  # %bb.1: # %bb.nph12
 ; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; CHECK-NEXT:    testl %eax, %eax
@@ -51,13 +51,7 @@ define i32 @t(i32 %a, i32 %b) nounwind readonly ssp {
 ; CHECK-NEXT:  # %bb.6:
 ; CHECK-NEXT:    movl (%esp), %eax # 4-byte Reload
 ; CHECK-NEXT:    movl (%eax,%ebx,4), %edx
-; CHECK-NEXT:    jmp .LBB0_8
-; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  .LBB0_7: # %bb2.preheader
-; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    decl %ecx
-; CHECK-NEXT:    jne .LBB0_7
-; CHECK-NEXT:  .LBB0_8: # %bb5
+; CHECK-NEXT:  .LBB0_7: # %bb5
 ; CHECK-NEXT:    movl %edx, %eax
 ; CHECK-NEXT:    addl $4, %esp
 ; CHECK-NEXT:    popl %esi

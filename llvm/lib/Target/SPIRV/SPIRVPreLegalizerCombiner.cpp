@@ -130,11 +130,12 @@ runPreLegalizerCombiner(MachineFunction &MF, bool ShouldSkip,
   if (MF.getProperties().hasFailedISel())
     return false;
 
+  const SPIRVSubtarget &ST = MF.getSubtarget<SPIRVSubtarget>();
   SPIRVPreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().spirvprelegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
-  const SPIRVSubtarget &ST = MF.getSubtarget<SPIRVSubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   const Function &F = MF.getFunction();

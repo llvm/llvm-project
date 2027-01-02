@@ -355,6 +355,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   This is available in all C++ language modes as an extension, controlled
   by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
 
+- Clang now has partial support for [P0085R5](https://wg21.link/p0085r5) (`0o`
+  and `0O` prefixes for octal literals). Literals such as `0o17` are no longer
+  diagnosed as an extension in C++2d mode. They remain available in all earlier
+  C++ language modes as an extension, controlled by `-Wc++2d-extensions` and
+  `-Wpre-c++2d-compat-pedantic`. `-Woctal-prefix-extension` is still accepted,
+  but no longer has any effect. Octal literals (other than `0`) without a `0o`
+  or `0O` prefix, such as `007`, are not diagnosed as deprecated yet, but will
+  be in a future version of Clang.
+
 #### C++2c Feature Support
 
 - `#embed` ([P1967R14](https://wg21.link/P1967R14)) is no longer diagnosed as
@@ -497,6 +506,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   instantiate commonly used specializations for their importers; see
   {doc}`StandardCPlusPlusModules`. The previous behavior can be restored with
   `-Xclang -fno-modules-elide-unused-gmf-instantiations`.
+
+- Added `#pragma clang fp accuracy(N)` to allow floating-point division and
+  square root within a scope to be computed with up to `N` ULP of error. This
+  is emitted as `!fpmath` metadata. Support can be tested with
+  `__has_extension(pragma_clang_fp_accuracy)`.
 
 ### New Compiler Flags
 
@@ -1113,9 +1127,22 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `S::f(...)` naming static member functions, are now ordered by the quality of
   their argument conversions, as candidates for free functions already were.
 
+- Clang now diagnoses calls to the Microsoft SEH builtin
+  `__abnormal_termination` (and its `_abnormal_termination` spelling) outside
+  of a `__finally` block instead of crashing during code generation. The
+  builtin is now also available in Borland mode. (#GH213060)
+
 - Fixed false-positive `-Wfunction-effects` warnings for calls to `consteval`
   functions and for calls in constant expressions, `static_assert` conditions,
   and initializers of `constexpr` variables.
+
+- CFG-based warnings, such as `-Winfinite-recursion`, `-Wuninitialized` and
+  `-Wunreachable-code`, no longer treat the operand of `noexcept` as executed.
+
+- CFG-based warnings no longer destroy temporaries in unevaluated operands,
+  such as those of `sizeof`, `alignof`, `typeid`, `_Generic` and
+  `__builtin_choose_expr`. A `[[noreturn]]` destructor there hid
+  `-Wreturn-type` warnings.
 
 ### Improvements to Clang's time-trace
 
@@ -1284,6 +1311,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   integer constant expression. (#GH231108)
 - Fixed a crash on BPF targets when `__builtin_preserve_field_info` is
   applied to a field of a record marked `preserve_static_offset`.
+- `__reference_constructs_from_temporary` and `__reference_converts_from_temporary`
+  now no longer drop cv-qualification from array types when they are the second
+  arguments. (#GH198580)
 
 - `__has_unique_object_representations` now returns `true` for `_Atomic` types
   whose object representation is identical to that of their value type, such
@@ -1395,6 +1425,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   nearly exhausted. (#GH224114)
 
 - Fixed a CTAD bug when combining with concepts. (#GH124715)
+
+- Fixed some crashes where lambdas appear in expansion statements. (#GH211501), (#GH226738)
 
 - Fixed a regression where an internal-linkage function (e.g. a `static` or
   anonymous-namespace helper) declared in the global module fragment of the
@@ -1653,6 +1685,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   
 - Clang no longer rejects immediate-escalating expressions in constexpr member
   functions of class templates.
+
+- Fixed a crash when `__make_signed` or `__make_unsigned` is applied to an enumeration type 
+  that is still incomplete. (#GH255964)
+
+- Fixed a crash when `co_await` is used with an awaiter whose `await_ready` is consteval. (#GH255935)
 
 #### Bug Fixes to AST Handling
 
@@ -2033,11 +2070,21 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `.mjs` and `.cjs` files by default.
 - Add `NonAnonymous` option to `NamespaceIndentation` to indent declarations inside
   named namespaces while leaving anonymous namespaces unindented.
+- Recognize `.cu` files as source files by default when determining
+  the main header during include sorting.
 
 ### libclang
 
 - visit identifier initializers in lambda capture as VarDecl instead of VariableRef. Warning: this changes behaviour.
 - add unary operator handling to `clang_getCursorSpelling()`.
+- `clang_getCursorReferenced()` now resolves references to members of
+  dependent types, such as `this->size()` in a class template deriving from
+  `A<T>`, using the same heuristics as clangd. This also affects
+  `clang_getCursorDefinition()` and `clang_findReferencesInFile()`.
+- `clang_getCursorSpelling()` now returns the member's name for such a
+  reference, and `clang_getCursorLocation()` returns the location of the name
+  rather than the start of the expression, even when the reference can't be
+  resolved.
 
 ### Code Completion
 
@@ -2106,6 +2153,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed the prefix increment and decrement of iterators whose operators are free functions in the alpha iterator checkers. (#GH240764)
 - Fixed predefined library functions containing `_` (such as `objc_read_weak`) falsely matching unrelated C library functions (such as `read`). The C23 `memset_explicit` is now modeled explicitly by the `unix.cstring` checkers. (#GH244425)
 - Fixed the off-by-default {ref}`aggressive-binary-operation-simplification <analyzer-option-aggressive-binary-operation-simplification>` analyzer config option wrongly cancelling out symbols in additions (for example folding `x + x` to `0`), and made it respect the symbol complexity limit. (#GH237160, #GH227367)
+- The analyzer no longer evaluates the operand of `noexcept` and no longer drops paths through it. (#GH254770)
 
 #### Improvements
 
@@ -2125,6 +2173,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Checker callbacks now run in a more regular order, which may affect out-of-tree checkers: `check::EndFunction` callbacks are chained like other callbacks instead of each forking a path; `PostStmt<CXXDeleteExpr>` now runs after the delete is modeled; `PostStmt` of unary and binary operators now sees the effect of eager assumptions; and `PreStmt<DeclStmt>`/`PostStmt<DeclStmt>` are now invoked for more `DeclStmt`s. (#GH220970, #GH215828, #GH239123, #GH250134)
 - `CheckerContext::addTransition` and the node creation functions got more consistent in how they choose the predecessor state and how they report failures, returning null instead of a sink for infeasible states. (#GH218472, #GH218970, #GH234123, #GH241415)
 - About 100 NFC changes simplified and modernized the engine and the checkers. Most notably, the `NodeBuilder` machinery was removed in favor of creating exploded nodes directly, sink and error nodes are now created through `CheckerContext::addSink`, and the bounds checking logic of `security.ArrayBound` became a reusable library. Others reduced header dependencies and adopted the LLVM range helpers.
+- `cplusplus.NewDelete` and related checkers now model `__builtin_operator_new` and `__builtin_operator_delete`, through which libc++ and libstdc++ allocators allocate. This matters when standard containers are inlined, e.g. with `-analyzer-config c++-container-inlining=true`.
 
 #### Moved checkers
 

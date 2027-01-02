@@ -190,7 +190,7 @@
 ; CHECK-NEXT:      MachineDominator Tree Construction
 ; CHECK-NEXT:      Machine Natural Loop Construction
 ; CHECK-NEXT:      ARM block placement
-; CHECK-NEXT:      optimise barriers pass
+; CHECK-NEXT:      ARM optimize barriers
 ; CHECK-NEXT:      Contiguously Lay Out Funclets
 ; CHECK-NEXT:      Remove Loads Into Fake Uses
 ; CHECK-NEXT:      StackMap Liveness Analysis

@@ -611,10 +611,6 @@ defm : BoolField<"sroa-skip-mem2reg", "false", "">;
 defm : BoolField<"enable-poison-reuse-guard", "true",
   "Enable poison-reuse guard">;
 
-// StructurizeCFG.cpp
-defm : OptionalBoolField<"structurizecfg-skip-uniform-regions",
-  "Force whether the StructurizeCFG pass skips uniform regions">;
-
 // TailRecursionElimination.cpp
 defm : BoolField<"disable-tail-call-elim-for-cold-calls", "false",
   "Disable tail call elimination and optimization for cold calls or in cold functions">;

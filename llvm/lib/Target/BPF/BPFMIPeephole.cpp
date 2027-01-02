@@ -368,6 +368,10 @@ public:
   static char ID;
   BPFMIPreEmitPeepholeLegacy() : MachineFunctionPass(ID) {}
   bool runOnMachineFunction(MachineFunction &MF) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 // Initialize class variables.
@@ -783,6 +787,8 @@ bool BPFMIPreEmitPeepholeLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 BPFMIPreEmitPeepholePass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   BPFMIPreEmitPeepholeImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

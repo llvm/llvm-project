@@ -2004,7 +2004,8 @@ mlir::LogicalResult CIRToLLVMCastOpLowering::matchAndRewrite(
       return emitTypeConversionError(castOp, ptrTy.getPointee());
     llvm::SmallVector<mlir::LLVM::GEPArg> offset{0};
     rewriter.replaceOpWithNewOp<mlir::LLVM::GEPOp>(
-        castOp, targetType, elementTy, sourceValue, offset);
+        castOp, targetType, elementTy, sourceValue, offset,
+        mlir::LLVM::GEPNoWrapFlags::inbounds);
     break;
   }
   case cir::CastKind::int_to_bool: {

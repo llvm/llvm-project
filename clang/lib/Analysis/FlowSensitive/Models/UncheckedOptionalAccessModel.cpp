@@ -985,9 +985,8 @@ void transferAssertionResultConstructFromOptionalCall(
     LatticeTransferState &State) {
   assert(ConstructExpr->getNumArgs() > 0);
 
-  const Expr *Arg = ConstructExpr->getArg(0)->IgnoreImplicit();
   auto *OptionalLoc =
-      cast_or_null<RecordStorageLocation>(State.Env.getStorageLocation(*Arg));
+      State.Env.get<RecordStorageLocation>(*ConstructExpr->getArg(0));
   if (OptionalLoc == nullptr)
     return;
 

@@ -41,6 +41,7 @@
   read(10, nnn)
   read(internal_file, nnn)
   read(internal_file, nml=nnn)
+  !ERROR: I/O unit must be a character variable or a scalar integer expression, but is an expression of type CHARACTER(KIND=1,LEN=1_8)
   read(const_internal_file, *)
   read(fmt=*, unit=internal_file)
   read(nml=nnn, unit=internal_file)

@@ -15,6 +15,7 @@
 #include "AArch64RegisterInfo.h"
 #include "AArch64Subtarget.h"
 #include "llvm/CodeGen/CFIInstBuilder.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
@@ -53,6 +54,10 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   StringRef getPassName() const override { return AARCH64_POINTER_AUTH_NAME; }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 } // end anonymous namespace
@@ -652,6 +657,8 @@ bool AArch64PointerAuthLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 AArch64PointerAuthPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   const bool Changed = AArch64PointerAuthImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

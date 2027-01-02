@@ -7360,9 +7360,25 @@ bool CombinerHelper::matchFPSelectToMinMax(Register Dst, Register Cond,
   unsigned Opc = getFPMinMaxOpcForSelect(Pred, DstTy, ResWithKnownNaNInfo);
   if (!Opc || !isLegal({Opc, {DstTy}}))
     return false;
-  // Comparisons between signed zero and zero may have different results...
-  // unless we have fmaximum/fminimum. In that case, we know -0 < 0.
-  if (Opc != TargetOpcode::G_FMAXIMUM && Opc != TargetOpcode::G_FMINIMUM) {
+  if (Opc == TargetOpcode::G_FMAXIMUM || Opc == TargetOpcode::G_FMINIMUM) {
+    // -0.0 and +0.0 compare equal. For such a pair a strict predicate is
+    // false, so the select returns CmpRHS. A non-strict one is true, so it
+    // returns CmpLHS.
+    bool IsStrict = CmpInst::isStrictPredicate(Pred);
+    Register SelectResult = IsStrict ? CmpRHS : CmpLHS;
+    Register OtherOperand = IsStrict ? CmpLHS : CmpRHS;
+    // G_FMAXIMUM returns +0.0 for the pair and G_FMINIMUM returns -0.0.
+    // Without nsz, give up if the select may return the opposite zero.
+    bool IsMax = Opc == TargetOpcode::G_FMAXIMUM;
+    FPClassTest MinMaxZero = IsMax ? fcPosZero : fcNegZero;
+    FPClassTest OppositeZero = IsMax ? fcNegZero : fcPosZero;
+    if (!MRI.getVRegDef(Dst)->getFlag(MachineInstr::FmNsz) &&
+        !VT->computeKnownFPClass(SelectResult, OppositeZero)
+             .isKnownNever(OppositeZero) &&
+        !VT->computeKnownFPClass(OtherOperand, MinMaxZero)
+             .isKnownNever(MinMaxZero))
+      return false;
+  } else {
     // We don't know if a comparison between two 0s will give us a consistent
     // result. Be conservative and only proceed if at least one side is
     // non-zero.

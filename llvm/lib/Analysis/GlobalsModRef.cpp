@@ -191,10 +191,12 @@ private:
 
 void GlobalsAAResult::DeletionCallbackHandle::deleted() {
   Value *V = getValPtr();
-  if (auto *F = dyn_cast<Function>(V))
+  if (auto *F = dyn_cast<Function>(V)) {
     GAR->FunctionInfos.erase(F);
-
-  if (GlobalValue *GV = dyn_cast<GlobalValue>(V)) {
+    GAR->NonAddressTakenGlobals.erase(F);
+    // Functions never appear in IndirectGlobals or as keys of per-function
+    // mod/ref maps, so no scan of FunctionInfos is needed.
+  } else if (auto *GV = dyn_cast<GlobalVariable>(V)) {
     if (GAR->NonAddressTakenGlobals.erase(GV)) {
       // This global might be an indirect global.  If so, remove it and
       // remove any AllocRelatedValues for it.
@@ -209,10 +211,11 @@ void GlobalsAAResult::DeletionCallbackHandle::deleted() {
       for (auto &FIPair : GAR->FunctionInfos)
         FIPair.second.eraseModRefInfoForGlobal(*GV);
     }
+  } else {
+    assert(isa<CallBase>(V) &&
+           "Expected Function, GlobalVariable, or noalias allocation CallBase");
+    GAR->AllocsForIndirectGlobals.erase(V);
   }
-
-  // If this is an allocation related to an indirect global, remove it.
-  GAR->AllocsForIndirectGlobals.erase(V);
 
   // And clear out the handle.
   setValPtr(nullptr);

@@ -1255,11 +1255,8 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
       // pointer-typed min/max as cmp + select, matching SCEVExpander.
       VPValue *Cmp = Builder.createICmp(
           MinMaxIntrinsic::getPredicate(IntrinsicID), Result, Op, DL);
-      Result = Builder.createSelect(Cmp, Result, Op, DL);
-      Function &F = *Builder.getPlan().getIRFunction();
-      if (MDNode *MD =
-              getExplicitlyUnknownBranchWeightsIfProfiled(F, "scev-expander"))
-        cast<VPInstruction>(Result)->setMetadata(LLVMContext::MD_prof, MD);
+      Result = Builder.createSelectWithUnknownProfile(Cmp, Result, Op,
+                                                      "scev-expander", DL);
     }
     return Result;
   }

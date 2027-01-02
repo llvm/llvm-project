@@ -1140,7 +1140,7 @@ mlir::Value genComplexMathOp(fir::FirOpBuilder &builder, mlir::Location loc,
     // NOT use libm. Avoid libm when targeting AMDGPU as those symbols are not
     // available on the device and we rely on MLIR complex operations to
     // later map to OCML calls.
-    bool isAMDGPU = fir::getTargetTriple(builder.getModule()).isAMDGCN();
+    bool isAMDGPU = fir::getTargetTriple(builder.getModule()).isAMDGPU();
     if (!forceMlirComplex && !canUseApprox && !isAMDGPU) {
       result = genLibCall(builder, loc, mathOp, mathLibFuncType, args);
       LLVM_DEBUG(result.dump(); llvm::dbgs() << "\n");
@@ -3504,7 +3504,8 @@ IntrinsicLibrary::genChdir(std::optional<mlir::Type> resultType,
   assert((args.size() == 1 && resultType.has_value()) ||
          (args.size() >= 1 && !resultType.has_value()));
   mlir::Value name = fir::getBase(args[0]);
-  mlir::Value status = fir::runtime::genChdir(builder, loc, name);
+  mlir::Value nameLength = fir::getLen(args[0]);
+  mlir::Value status = fir::runtime::genChdir(builder, loc, name, nameLength);
 
   if (resultType.has_value()) {
     return status;

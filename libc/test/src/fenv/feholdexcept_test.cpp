@@ -6,12 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 
-#undef LIBC_MATH_USE_SYSTEM_FENV
-
 #include "hdr/types/fenv_t.h"
 #include "src/fenv/feholdexcept.h"
 
-#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FEnvInternalImpl.h"
 #include "src/__support/macros/properties/architectures.h"
 #include "test/UnitTest/FEnvSafeTest.h"
 #include "test/UnitTest/FPExceptMatcher.h"
@@ -27,13 +25,13 @@ TEST_F(LlvmLibcFEnvTest, RaiseAndCrash) {
 
   for (int e : excepts) {
     fenv_t env;
-    LIBC_NAMESPACE::fputil::disable_except(FE_ALL_EXCEPT);
-    LIBC_NAMESPACE::fputil::enable_except(e);
-    ASSERT_EQ(LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT), 0);
+    LIBC_NAMESPACE::fputil::internal::disable_except(FE_ALL_EXCEPT);
+    LIBC_NAMESPACE::fputil::internal::enable_except(e);
+    ASSERT_EQ(LIBC_NAMESPACE::fputil::internal::clear_except(FE_ALL_EXCEPT), 0);
     ASSERT_EQ(LIBC_NAMESPACE::feholdexcept(&env), 0);
     // feholdexcept should disable all excepts so raising an exception
     // should not crash/invoke the exception handler.
-    ASSERT_EQ(LIBC_NAMESPACE::fputil::raise_except(e), 0);
+    ASSERT_EQ(LIBC_NAMESPACE::fputil::internal::raise_except(e), 0);
 
 #if defined(LIBC_TRAP_ON_RAISE_FP_EXCEPT) && defined(__SSE__)
     ASSERT_RAISES_FP_EXCEPT([=] {
@@ -44,13 +42,13 @@ TEST_F(LlvmLibcFEnvTest, RaiseAndCrash) {
       // run in a different thread. So, we set the old environment inside
       // this closure so that the exception gets enabled for the thread running
       // this closure.
-      LIBC_NAMESPACE::fputil::set_env(&env);
-      LIBC_NAMESPACE::fputil::raise_except(e);
+      LIBC_NAMESPACE::fputil::internal::set_env(&env);
+      LIBC_NAMESPACE::fputil::internal::raise_except(e);
     });
 #endif // LIBC_TRAP_ON_RAISE_FP_EXCEPT
 
     // Cleanup
-    LIBC_NAMESPACE::fputil::disable_except(FE_ALL_EXCEPT);
-    ASSERT_EQ(LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT), 0);
+    LIBC_NAMESPACE::fputil::internal::disable_except(FE_ALL_EXCEPT);
+    ASSERT_EQ(LIBC_NAMESPACE::fputil::internal::clear_except(FE_ALL_EXCEPT), 0);
   }
 }

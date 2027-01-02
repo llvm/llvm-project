@@ -99,10 +99,11 @@
       : public ::clang::ast_matchers::internal::MatcherInterface<Type> {       \
   public:                                                                      \
     explicit matcher_##DefineMatcher##Matcher() = default;                     \
-    bool matches(const Type &Node,                                             \
-                 ::clang::ast_matchers::internal::ASTMatchFinder *Finder,      \
-                 ::clang::ast_matchers::internal::BoundNodesTreeBuilder        \
-                     *Builder) const override;                                 \
+    inline bool                                                                \
+    matches(const Type &Node,                                                  \
+            ::clang::ast_matchers::internal::ASTMatchFinder *Finder,           \
+            ::clang::ast_matchers::internal::BoundNodesTreeBuilder *Builder)   \
+        const override;                                                        \
   };                                                                           \
   }                                                                            \
   inline ::clang::ast_matchers::internal::Matcher<Type> DefineMatcher() {      \
@@ -139,10 +140,11 @@
     explicit matcher_##DefineMatcher##OverloadId##Matcher(                     \
         ParamType const &A##Param)                                             \
         : Param(A##Param) {}                                                   \
-    bool matches(const Type &Node,                                             \
-                 ::clang::ast_matchers::internal::ASTMatchFinder *Finder,      \
-                 ::clang::ast_matchers::internal::BoundNodesTreeBuilder        \
-                     *Builder) const override;                                 \
+    inline bool                                                                \
+    matches(const Type &Node,                                                  \
+            ::clang::ast_matchers::internal::ASTMatchFinder *Finder,           \
+            ::clang::ast_matchers::internal::BoundNodesTreeBuilder *Builder)   \
+        const override;                                                        \
                                                                                \
   private:                                                                     \
     ParamType Param;                                                           \
@@ -188,10 +190,11 @@
     matcher_##DefineMatcher##OverloadId##Matcher(ParamType1 const &A##Param1,  \
                                                  ParamType2 const &A##Param2)  \
         : Param1(A##Param1), Param2(A##Param2) {}                              \
-    bool matches(const Type &Node,                                             \
-                 ::clang::ast_matchers::internal::ASTMatchFinder *Finder,      \
-                 ::clang::ast_matchers::internal::BoundNodesTreeBuilder        \
-                     *Builder) const override;                                 \
+    inline bool                                                                \
+    matches(const Type &Node,                                                  \
+            ::clang::ast_matchers::internal::ASTMatchFinder *Finder,           \
+            ::clang::ast_matchers::internal::BoundNodesTreeBuilder *Builder)   \
+        const override;                                                        \
                                                                                \
   private:                                                                     \
     ParamType1 Param1;                                                         \
@@ -465,10 +468,11 @@
     explicit matcher_##DefineMatcher##OverloadId##Matcher(                     \
         std::shared_ptr<llvm::Regex> RE)                                       \
         : Param(std::move(RE)) {}                                              \
-    bool matches(const Type &Node,                                             \
-                 ::clang::ast_matchers::internal::ASTMatchFinder *Finder,      \
-                 ::clang::ast_matchers::internal::BoundNodesTreeBuilder        \
-                     *Builder) const override;                                 \
+    inline bool                                                                \
+    matches(const Type &Node,                                                  \
+            ::clang::ast_matchers::internal::ASTMatchFinder *Finder,           \
+            ::clang::ast_matchers::internal::BoundNodesTreeBuilder *Builder)   \
+        const override;                                                        \
                                                                                \
   private:                                                                     \
     std::shared_ptr<llvm::Regex> Param;                                        \
