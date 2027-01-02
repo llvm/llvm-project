@@ -12,6 +12,42 @@ define <2 x half> @vector_sint64ToHalf(<2 x i64> %int64) {
   ret <2 x half> %fp16
 }
 
+define <2 x half> @vector_sint64ToHalf_strict(<2 x i64> %int64) strictfp {
+; CHECK-LABEL: vector_sint64ToHalf_strict:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    # kill: def $xmm0 killed $xmm0 def $zmm0
+; CHECK-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,0,1,0,1,0,1]
+; CHECK-NEXT:    vcvtqq2ph %zmm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+  %fp16 = call <2 x half> @llvm.experimental.constrained.sitofp.v2f16.v2i64(<2 x i64> %int64, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret <2 x half> %fp16
+}
+
+define <2 x half> @vector_sint64ToHalf_strict_load(ptr %p) nounwind strictfp {
+; CHECK-LABEL: vector_sint64ToHalf_strict_load:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vbroadcasti32x4 {{.*#+}} zmm0 = mem[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]
+; CHECK-NEXT:    vcvtqq2ph %zmm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+  %int64 = load <2 x i64>, ptr %p, align 8
+  %fp16 = call <2 x half> @llvm.experimental.constrained.sitofp.v2f16.v2i64(<2 x i64> %int64, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret <2 x half> %fp16
+}
+
+define <4 x half> @vector_sint64x4ToHalf_strict(<4 x i64> %int64) strictfp {
+; CHECK-LABEL: vector_sint64x4ToHalf_strict:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    # kill: def $ymm0 killed $ymm0 def $zmm0
+; CHECK-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,2,3,0,1,2,3]
+; CHECK-NEXT:    vcvtqq2ph %zmm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+  %fp16 = call <4 x half> @llvm.experimental.constrained.sitofp.v4f16.v4i64(<4 x i64> %int64, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret <4 x half> %fp16
+}
+
 define <4 x half> @vector_sint32ToHalf(<4 x i32> %int32) {
 ; CHECK-LABEL: vector_sint32ToHalf:
 ; CHECK:       # %bb.0:
@@ -79,6 +115,42 @@ define <2 x half> @vector_uint64ToHalf(<2 x i64> %int64) {
 ; CHECK-NEXT:    retq
   %fp16 = uitofp <2 x i64> %int64 to <2 x half>
   ret <2 x half> %fp16
+}
+
+define <2 x half> @vector_uint64ToHalf_strict(<2 x i64> %int64) strictfp {
+; CHECK-LABEL: vector_uint64ToHalf_strict:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    # kill: def $xmm0 killed $xmm0 def $zmm0
+; CHECK-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,0,1,0,1,0,1]
+; CHECK-NEXT:    vcvtuqq2ph %zmm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+  %fp16 = call <2 x half> @llvm.experimental.constrained.uitofp.v2f16.v2i64(<2 x i64> %int64, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret <2 x half> %fp16
+}
+
+define <4 x half> @vector_uint64x4ToHalf_strict(<4 x i64> %int64) strictfp {
+; CHECK-LABEL: vector_uint64x4ToHalf_strict:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    # kill: def $ymm0 killed $ymm0 def $zmm0
+; CHECK-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,2,3,0,1,2,3]
+; CHECK-NEXT:    vcvtuqq2ph %zmm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+  %fp16 = call <4 x half> @llvm.experimental.constrained.uitofp.v4f16.v4i64(<4 x i64> %int64, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret <4 x half> %fp16
+}
+
+define <4 x half> @vector_uint64x4ToHalf_strict_load(ptr %p) nounwind strictfp {
+; CHECK-LABEL: vector_uint64x4ToHalf_strict_load:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vbroadcasti64x4 {{.*#+}} zmm0 = mem[0,1,2,3,0,1,2,3]
+; CHECK-NEXT:    vcvtuqq2ph %zmm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+  %int64 = load <4 x i64>, ptr %p, align 8
+  %fp16 = call <4 x half> @llvm.experimental.constrained.uitofp.v4f16.v4i64(<4 x i64> %int64, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret <4 x half> %fp16
 }
 
 define <4 x half> @vector_uint32ToHalf(<4 x i32> %int32) {

@@ -13831,6 +13831,31 @@ let Predicates = [HasFP16, HasVLX] in {
             (VCVTUQQ2PHZ128rmbkz VK2WM:$mask, addr:$src)>;
 }
 
+// Use the 512-bit instructions to implement v2i64/v4i64 without VLX. For strict
+// conversions, repeat the input elements so that they raise no extra
+// exceptions.
+multiclass avx512_cvtqq2ph_novl<Instruction Inst, list<SDNode> Ops> {
+  let Predicates = [HasFP16, NoVLX] in
+  foreach Src = [v2i64x_info, v4i64x_info] in {
+    defvar Is128 = !eq(Src.Size, 128);
+    defvar Wide = (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), Src.RC:$src,
+                                 Src.SubRegIdx);
+    defvar Repeat = (VSHUFI64X2Zrri Wide, Wide, !if(Is128, 0x00, 0x44));
+    foreach Op = Ops in {
+      def : Pat<(v8f16 (Op (Src.VT Src.RC:$src))),
+                (Inst !if(Op.IsStrictFP, Repeat, Wide))>;
+      if Op.IsStrictFP then {
+        defvar Broadcast = !if(Is128, VBROADCASTI32X4Zrm, VBROADCASTI64X4Zrm);
+        def : Pat<(v8f16 (Op (Src.LdFrag addr:$src))),
+                  (Inst (Broadcast addr:$src))>;
+      }
+    }
+  }
+}
+
+defm : avx512_cvtqq2ph_novl<VCVTQQ2PHZrr, [X86VSintToFP, X86strict_VSintToFP]>;
+defm : avx512_cvtqq2ph_novl<VCVTUQQ2PHZrr, [X86VUintToFP, X86strict_VUintToFP]>;
+
 let Constraints = "@earlyclobber $dst, $src1 = $dst" in {
   multiclass avx512_cfmaop_rm<bits<8> opc, string OpcodeStr, SDNode OpNode, X86VectorVTInfo _, bit IsCommutable> {
     defm r: AVX512_maskable_3src<opc, MRMSrcReg, _, (outs _.RC:$dst),
