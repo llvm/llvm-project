@@ -344,6 +344,11 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Improved {doc}`google-default-arguments
+  <clang-tidy/checks/google/default-arguments>` check by no longer warning on
+  out-of-line method definitions that only inherit default arguments from the
+  declaration in the class.
+
 - Improved {doc}`llvm-header-guard
   <clang-tidy/checks/llvm/header-guard>` check by no longer requiring a header
   guard in precompiled headers named `pch.h`.
