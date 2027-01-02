@@ -457,6 +457,7 @@
 #include "math/roundf.h"
 #include "math/roundf128.h"
 #include "math/roundf16.h"
+#include "math/roundf80.h"
 #include "math/roundl.h"
 #include "math/rsqrtf.h"
 #include "math/rsqrtf16.h"

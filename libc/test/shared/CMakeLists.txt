@@ -481,6 +481,7 @@ else()
       libc.src.__support.math.roundf
       libc.src.__support.math.roundf128
       libc.src.__support.math.roundf16
+      libc.src.__support.math.roundf80
       libc.src.__support.math.roundl
       libc.src.__support.math.rsqrtf
       libc.src.__support.math.rsqrtf16
