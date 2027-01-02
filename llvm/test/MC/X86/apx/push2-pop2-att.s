@@ -3,6 +3,10 @@
 # CHECK: push2	%rax, %rdi
 # CHECK: encoding: [0x62,0xf4,0x44,0x18,0xff,0xf0]
          push2	%rax, %rdi
+## Unlike pop2, push2 may name one register twice.
+# CHECK: push2	%rax, %rax
+# CHECK: encoding: [0x62,0xf4,0x7c,0x18,0xff,0xf0]
+         push2	%rax, %rax
 # CHECK: push2	%rdi, %r8
 # CHECK: encoding: [0x62,0xf4,0x3c,0x18,0xff,0xf7]
          push2	%rdi, %r8

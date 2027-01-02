@@ -483,6 +483,7 @@ enum OperandEncoding { ENCODINGS ENCODING_max };
   ENUM_ENTRY(TYPE_R16, "2-byte")                                               \
   ENUM_ENTRY(TYPE_R32, "4-byte")                                               \
   ENUM_ENTRY(TYPE_R64, "8-byte")                                               \
+  ENUM_ENTRY(TYPE_R64_NOSP, "8-byte, except RSP")                              \
   ENUM_ENTRY(TYPE_IMM, "immediate operand")                                    \
   ENUM_ENTRY(TYPE_UIMM8, "1-byte unsigned immediate operand")                  \
   ENUM_ENTRY(TYPE_M, "Memory operand")                                         \

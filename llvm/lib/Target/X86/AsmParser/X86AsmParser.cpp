@@ -4233,6 +4233,10 @@ bool X86AsmParser::validateInstruction(MCInst &Inst, const OperandVector &Ops) {
     MCRegister Src2 = Inst.getOperand(3).getReg();
     if (SrcDest == Src1 || SrcDest == Src2 || Src1 == Src2)
       return Error(Ops[0]->getStartLoc(), "all tmm registers must be distinct");
+  } else if (Opcode == X86::POP2 || Opcode == X86::POP2P) {
+    if (Inst.getOperand(0).getReg() == Inst.getOperand(1).getReg())
+      return Error(Ops[0]->getStartLoc(),
+                   "the two destination registers must be distinct");
   }
 
   // High 8-bit regs (AH/BH/CH/DH) are incompatible with encodings that imply

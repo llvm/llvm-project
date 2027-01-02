@@ -790,6 +790,10 @@ static int readModRM(struct InternalInstruction *insn) {
       return prefix##_AX + index;                                              \
     case TYPE_R32:                                                             \
       return prefix##_EAX + index;                                             \
+    case TYPE_R64_NOSP:                                                        \
+      if (index == 4)                                                          \
+        *valid = 0;                                                            \
+      [[fallthrough]];                                                         \
     case TYPE_R64:                                                             \
       return prefix##_RAX + index;                                             \
     case TYPE_ZMM:                                                             \
@@ -890,6 +894,7 @@ static int fixupReg(struct InternalInstruction *insn,
       case TYPE_R16:
       case TYPE_R32:
       case TYPE_R64:
+      case TYPE_R64_NOSP:
         break;
       default:
         insn->eaBase =
@@ -1762,6 +1767,11 @@ static int readOperands(struct InternalInstruction *insn) {
     }
   }
 
+  // POP2 cannot pop into the same register twice.
+  if ((insn->instructionID == X86::POP2 || insn->instructionID == X86::POP2P) &&
+      insn->eaBase - EA_REG_RAX == insn->vvvv - MODRM_REG_RAX)
+    return -1;
+
   // If we didn't find ENCODING_VVVV operand, but non-zero vvvv present, fail
   if (needVVVV)
     return -1;
@@ -2279,6 +2289,7 @@ static bool translateRM(MCInst &mcInst, const OperandSpecifier &operand,
   case TYPE_R16:
   case TYPE_R32:
   case TYPE_R64:
+  case TYPE_R64_NOSP:
   case TYPE_Rv:
   case TYPE_MM64:
   case TYPE_XMM:
