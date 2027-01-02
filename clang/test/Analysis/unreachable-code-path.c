@@ -224,3 +224,39 @@ void writeSomething(int *x);
 void macro2(void) {
   MACRO(1);
 }
+
+// Code after an 'analyzer_noreturn' call runs at runtime; see gh#257206.
+void analyzer_stop(const char *) __attribute__((analyzer_noreturn));
+void real_stop(void) __attribute__((noreturn));
+void use(int);
+
+void after_analyzer_noreturn(int x) {
+  if (x)
+    return;
+  analyzer_stop("bad");
+  use(1); // no-warning: analyzer_stop() may return at runtime
+  if (x)
+    use(2); // no-warning: only reachable via the code above
+  use(3); // no-warning: only reachable via the code above
+}
+
+void after_noreturn(int x) {
+  if (x)
+    return;
+  real_stop();
+  use(1); // expected-warning{{never executed}}
+}
+
+#define RETURN_VAL_IF_FAIL(expr, val) \
+  do {                                \
+    if (expr) {                       \
+    } else {                          \
+      analyzer_stop(#expr);           \
+      return (val);                   \
+    }                                 \
+  } while (0)
+
+int return_val_if_fail(int *p) {
+  RETURN_VAL_IF_FAIL(p != 0, -1); // no-warning: "return (val)" runs if analyzer_stop() returns
+  return *p;
+}
