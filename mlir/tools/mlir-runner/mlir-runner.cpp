@@ -20,6 +20,7 @@
 #include "mlir/Target/LLVMIR/Dialect/LLVMIR/LLVMToLLVMIRTranslation.h"
 #include "mlir/Target/LLVMIR/Export.h"
 
+#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Linker/Linker.h"
@@ -50,10 +51,19 @@ static llvm::cl::opt<bool> linkNestedModules(
 /// Each of these two modules is translated to LLVM IR module, then they are
 /// linked together and returned.
 static std::unique_ptr<llvm::Module>
-convertMLIRModule(Operation *op, llvm::LLVMContext &context) {
+convertMLIRModule(Operation *op, llvm::LLVMContext &context,
+                  const llvm::DataLayout &dataLayout,
+                  const llvm::Triple &targetTriple) {
   auto module = dyn_cast<ModuleOp>(op);
   if (!module)
     return op->emitError("op must be a 'builtin.module"), nullptr;
+
+  // Translate using the data layout and triple of the target machine.
+  auto translate = [&](Operation *op) {
+    return translateModuleToLLVMIR(op, context, "LLVMDialectModule",
+                                   /*disableVerification=*/false,
+                                   /*fs=*/nullptr, &dataLayout, &targetTriple);
+  };
 
   std::unique_ptr<llvm::Module> kernelModule;
   if (linkNestedModules) {
@@ -66,12 +76,11 @@ convertMLIRModule(Operation *op, llvm::LLVMContext &context) {
 
     // Translate nested module and erase it.
     ModuleOp nested = *modules.begin();
-    kernelModule = translateModuleToLLVMIR(nested, context);
+    kernelModule = translate(nested);
     nested.erase();
   }
 
-  std::unique_ptr<llvm::Module> mainModule =
-      translateModuleToLLVMIR(module, context);
+  std::unique_ptr<llvm::Module> mainModule = translate(module);
 
   if (linkNestedModules)
     llvm::Linker::linkModules(*mainModule, std::move(kernelModule));

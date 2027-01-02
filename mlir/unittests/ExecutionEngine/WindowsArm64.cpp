@@ -101,8 +101,12 @@ private:
 };
 
 static std::unique_ptr<llvm::Module>
-buildFarAddressModule(Operation *, llvm::LLVMContext &context) {
+buildFarAddressModule(Operation *, llvm::LLVMContext &context,
+                      const llvm::DataLayout &dataLayout,
+                      const llvm::Triple &targetTriple) {
   auto module = std::make_unique<llvm::Module>("windows-arm64-far", context);
+  module->setDataLayout(dataLayout);
+  module->setTargetTriple(targetTriple);
   llvm::IRBuilder<> builder(context);
   auto *voidFnTy = llvm::FunctionType::get(builder.getVoidTy(), false);
 
