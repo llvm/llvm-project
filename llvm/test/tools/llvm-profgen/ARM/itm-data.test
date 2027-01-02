@@ -21,3 +21,15 @@
 ; CHECK-NEXT:   - Symbol:          global_arr
 ; CHECK-NEXT:     AccessCount:     1
 ; CHECK-NEXT: ...
+
+; Verify records with the same canonical symbol name are aggregated.
+; RUN: llvm-objcopy --redefine-sym global_arr=global_var.llvm.1234 %t.bin %t.canonical.bin
+; RUN: llvm-profgen --etm=%t.trace --binary=%t.canonical.bin --output=%t.canonical.prof --format=text
+; RUN: llvm-profdata show --sample %t.canonical.prof | FileCheck %s --check-prefix=CANONICAL
+
+; CANONICAL: DataAccessProfiles:
+; CANONICAL-NEXT: ---
+; CANONICAL-NEXT: SampledRecords:
+; CANONICAL-NEXT:   - Symbol:          global_var
+; CANONICAL-NEXT:     AccessCount:     3
+; CANONICAL-NEXT: ...

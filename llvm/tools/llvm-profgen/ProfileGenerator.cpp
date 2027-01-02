@@ -11,6 +11,7 @@
 #include "PerfReader.h"
 #include "ProfiledBinary.h"
 #include "llvm/ProfileData/DataAccessProf.h"
+#include "llvm/ProfileData/InstrProf.h"
 #include "llvm/ProfileData/ProfileCommon.h"
 #include "llvm/Support/Timer.h"
 #include <algorithm>
@@ -823,7 +824,13 @@ Error ProfileGenerator::populateDataAccessSamples(
   if (DataAccessSamples.empty())
     return Error::success();
 
-  MapVector<std::string, memprof::DataAccessProfRecord, StringMap<unsigned>>
+  // Aggregate by canonical name since setDataAccessProfile() canonicalizes
+  // symbol names and rejects duplicates.
+  struct DataAccessRecord {
+    std::string Name;
+    memprof::DataAccessProfRecord Record;
+  };
+  MapVector<std::string, DataAccessRecord, StringMap<unsigned>>
       DataAccessRecords;
   for (const auto &[Address, Count] : DataAccessSamples) {
     if (Binary->addressIsCode(Address) || Binary->findFuncRange(Address))
@@ -843,7 +850,14 @@ Error ProfileGenerator::populateDataAccessSamples(
       Global = std::move(*StartGlobalOrErr);
     }
 
-    memprof::DataAccessProfRecord &Record = DataAccessRecords[Global.Name];
+    StringRef CanonicalName = InstrProfSymtab::getCanonicalName(Global.Name);
+    if (CanonicalName.empty())
+      continue;
+    auto [It, Inserted] = DataAccessRecords.try_emplace(CanonicalName.str());
+    // Keep the raw name since getCanonicalName() is not idempotent.
+    if (Inserted)
+      It->second.Name = Global.Name;
+    memprof::DataAccessProfRecord &Record = It->second.Record;
     Record.AccessCount += Count;
     if (Global.DeclFile.empty() || Global.DeclFile == DILineInfo::BadString)
       continue;
@@ -856,10 +870,12 @@ Error ProfileGenerator::populateDataAccessSamples(
   }
 
   DataAccessProfileData = std::make_unique<memprof::DataAccessProfData>();
-  for (const auto &[SymName, Record] : DataAccessRecords)
+  for (const auto &KV : DataAccessRecords) {
+    const DataAccessRecord &Entry = KV.second;
     if (Error E = DataAccessProfileData->setDataAccessProfile(
-            SymName, Record.AccessCount, Record.Locations))
-      consumeError(std::move(E));
+            Entry.Name, Entry.Record.AccessCount, Entry.Record.Locations))
+      return E;
+  }
   return Error::success();
 }
 
