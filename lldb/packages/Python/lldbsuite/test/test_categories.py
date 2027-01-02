@@ -67,7 +67,7 @@ def unique_string_match(yourentry, list):
 def is_supported_on_platform(category, platform, compiler_path):
     if category == "dwo":
         # -gsplit-dwarf is not implemented by clang on Windows.
-        return platform in ["linux", "freebsd"]
+        return platform in ["linux", "freebsd", "netbsd", "openbsd"]
     elif category == "dsym":
         return platform in ["darwin", "macosx", "ios", "watchos", "tvos", "bridgeos"]
     elif category == "gmodules":

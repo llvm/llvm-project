@@ -1,7 +1,6 @@
 // Test we load dwo information lazily.
 
-// -gsplit-dwarf is supported only on Linux.
-// REQUIRES: system-linux
+// REQUIRES: system-linux || system-netbsd || system-openbsd
 
 // RUN: %clang_host %s -fno-standalone-debug -g -std=c99 \
 // RUN:   -gdwarf-5 -gpubnames -gsplit-dwarf -c -o %t1.o -DONE
