@@ -14,7 +14,6 @@
 #define LLVM_LIB_TARGET_LOONGARCH_LOONGARCHINSTRINFO_H
 
 #include "LoongArchRegisterInfo.h"
-#include "llvm/CodeGen/MachineCombinerPattern.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include <optional>
 
@@ -24,11 +23,6 @@
 namespace llvm {
 
 class LoongArchSubtarget;
-
-// LoongArch MachineCombiner patterns
-enum LoongArchMachineCombinerPattern : unsigned {
-  ANDI_SHIFTREG_OP2 = MachineCombinerPattern::TARGET_PATTERN_START,
-};
 
 class LoongArchInstrInfo : public LoongArchGenInstrInfo {
   const LoongArchRegisterInfo RegInfo;
@@ -145,15 +139,6 @@ public:
                      MachineRegisterInfo *MRI) const override;
 
   bool optimizeCondBranch(MachineInstr &MI) const override;
-
-  bool getMachineCombinerPatterns(MachineInstr &Root,
-                                  SmallVectorImpl<unsigned> &Patterns,
-                                  bool DoRegPressureReduce) const override;
-  void genAlternativeCodeSequence(
-      MachineInstr &Root, unsigned Pattern,
-      SmallVectorImpl<MachineInstr *> &InsInstrs,
-      SmallVectorImpl<MachineInstr *> &DelInstrs,
-      DenseMap<Register, unsigned> &InstIdxForVirtReg) const override;
 
 protected:
   std::optional<DestSourcePair>
