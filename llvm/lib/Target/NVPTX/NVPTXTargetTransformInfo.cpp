@@ -536,6 +536,13 @@ InstructionCost NVPTXTTIImpl::getArithmeticInstrCost(
     // Delegate other cases to the basic TTI.
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info,
                                          Op2Info);
+  case ISD::FDIV:
+    // There is no f64 division instruction in SASS. ptxas expands it inline to
+    // a reciprocal estimate followed by 8 f64 multiply and FMA instructions.
+    if (CostKind == TTI::TCK_SizeAndLatency && Ty->isDoubleTy())
+      return 9;
+    return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info,
+                                         Op2Info);
   }
 }
 
