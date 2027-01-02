@@ -245,6 +245,14 @@ protected:
   /// \return The subdirectory path if it exists.
   std::optional<std::string> getTargetSubDirPath(StringRef BaseDir) const;
 
+  /// Runs the tool given by --offload-arch-tool=, or else \p DefaultTool, with
+  /// \p ToolArgs, and returns the GPU names it prints, one per line, e.g.
+  /// "gfx90a". Returns an error that names \p Vendor if it prints none.
+  Expected<SmallVector<std::string>>
+  runGPUArchTool(const llvm::opt::ArgList &Args, const char *DefaultTool,
+                 ArrayRef<StringRef> ToolArgs, StringRef Vendor) const;
+
+public:
   /// \name Utilities for implementing subclasses.
   ///@{
   static void addSystemFrameworkInclude(const llvm::opt::ArgList &DriverArgs,
@@ -262,23 +270,28 @@ protected:
                                          ArrayRef<StringRef> Paths);
   static void addSystemIncludes(const llvm::opt::ArgList &DriverArgs,
                                 llvm::opt::ArgStringList &CC1Args,
-                                ArrayRef<StringRef> Paths);
+                                ArrayRef<StringRef> Paths,
+                                bool Internal = true);
+  static bool addSystemIncludesFromEnv(const llvm::opt::ArgList &DriverArgs,
+                                       llvm::opt::ArgStringList &CC1Args,
+                                       StringRef Var, bool Internal = true);
+  static void addExternalSystemIncludes(const llvm::opt::ArgList &DriverArgs,
+                                        llvm::opt::ArgStringList &CC1Args,
+                                        ArrayRef<StringRef> Paths,
+                                        bool Internal = true);
+  static bool
+  addExternalSystemIncludesFromEnv(const llvm::opt::ArgList &DriverArgs,
+                                   llvm::opt::ArgStringList &CC1Args,
+                                   StringRef Var, bool Internal = true);
 
   static std::string concat(StringRef Path, const Twine &A, const Twine &B = "",
                             const Twine &C = "", const Twine &D = "");
   ///@}
 
-  /// Runs the tool given by --offload-arch-tool=, or else \p DefaultTool, with
-  /// \p ToolArgs, and returns the GPU names it prints, one per line, e.g.
-  /// "gfx90a". Returns an error that names \p Vendor if it prints none.
-  Expected<SmallVector<std::string>>
-  runGPUArchTool(const llvm::opt::ArgList &Args, const char *DefaultTool,
-                 ArrayRef<StringRef> ToolArgs, StringRef Vendor) const;
-
-public:
   static void addSystemInclude(const llvm::opt::ArgList &DriverArgs,
                                llvm::opt::ArgStringList &CC1Args,
-                               const Twine &Path);
+                               const Twine &Path, bool Internal = true);
+
   virtual ~ToolChain();
 
   // Accessors
