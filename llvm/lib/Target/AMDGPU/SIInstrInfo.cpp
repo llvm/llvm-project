@@ -21,12 +21,14 @@
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineCycleAnalysis.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/MachineScheduler.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/CodeGen/ScheduleDAG.h"
@@ -2244,6 +2246,99 @@ static void expandLoadStoreIdx(const SIInstrInfo &TII, MachineInstr &MI) {
   }
 
   MI.eraseFromParent();
+}
+
+void SIInstrInfo::updateGetPCBundle(MachineInstr &MI, bool Erasing) const {
+  if (!MI.isBundled())
+    return;
+
+  // getInstSizeInBytes() would assert on soft waitcnts.
+  assert(isFixedSize(MI) || MI.getDesc().getSize() == 0);
+  int64_t SizeDelta = MI.getDesc().getSize();
+  if (Erasing)
+    SizeDelta = -SizeDelta;
+  if (SizeDelta == 0)
+    return;
+
+  // A wait may precede a getpc, so scan the whole bundle. Register
+  // units keep a partial definition from dropping the other half of a
+  // PC, and the switch below carries a PC read before MI through copies
+  // and the sign-extension fixup.
+  SmallSet<MCRegUnit, 8> PCUnits;
+  auto HoldsPC = [&](Register Reg) {
+    return Reg.isPhysical() &&
+           any_of(RI.regunits(Reg.asMCReg()),
+                  [&](MCRegUnit Unit) { return PCUnits.contains(Unit); });
+  };
+
+  bool AfterMI = false;
+  for (MachineInstr &I : make_range(getBundleStart(MI.getIterator()),
+                                    getBundleEnd(MI.getIterator()))) {
+    if (&I == &MI) {
+      AfterMI = true;
+      continue;
+    }
+
+    // Find NewPCUnits before killing definitions, so an in-place fixup counts.
+    SmallVector<MCRegUnit, 4> NewPCUnits;
+    switch (I.getOpcode()) {
+    case AMDGPU::S_GETPC_B64:
+      // A later getpc moves with its uses, so don't track it.
+      if (!AfterMI && I.getOperand(0).getReg().isPhysical())
+        append_range(NewPCUnits,
+                     RI.regunits(I.getOperand(0).getReg().asMCReg()));
+      break;
+    case AMDGPU::COPY:
+    case AMDGPU::S_MOV_B32:
+    case AMDGPU::S_MOV_B64:
+    case AMDGPU::S_SEXT_I32_I16: {
+      if (I.getNumExplicitDefs() != 1 || !I.getOperand(1).isReg() ||
+          I.getOperand(1).isUndef())
+        break;
+      Register Dst = I.getOperand(0).getReg();
+      Register Src = I.getOperand(1).getReg();
+      if (!Dst.isPhysical() || !Src.isPhysical())
+        break;
+      // Lane matching carries only the halves that still held a PC.
+      for (MCRegUnitMaskIterator DstUnits(Dst.asMCReg(), &RI);
+           DstUnits.isValid(); ++DstUnits) {
+        auto [DstUnit, DstMask] = *DstUnits;
+        for (MCRegUnitMaskIterator SrcUnits(Src.asMCReg(), &RI);
+             SrcUnits.isValid(); ++SrcUnits) {
+          auto [SrcUnit, SrcMask] = *SrcUnits;
+          if (SrcMask == DstMask && PCUnits.contains(SrcUnit)) {
+            NewPCUnits.push_back(DstUnit);
+            break;
+          }
+        }
+      }
+      break;
+    }
+    default:
+      break;
+    }
+
+    // Any later read counts, not just adds. Implicit uses, such as the
+    // exec mask, don't anchor a literal to a PC.
+    if (AfterMI && any_of(I.explicit_uses(), [&](const MachineOperand &Op) {
+          return Op.isReg() && !Op.isUndef() && HoldsPC(Op.getReg());
+        })) {
+      // The PC-relative flags run through MO_REL64, and the far-branch
+      // and absolute flags follow it, so a comparison suffices. MO_NONE
+      // is not PC-relative, but an unflagged operand can still anchor
+      // to a PC read, so it is included too.
+      for (MachineOperand &Op : I.explicit_uses())
+        if ((Op.isGlobal() || Op.isBlockAddress()) &&
+            (Op.getTargetFlags() & MO_MASK) <= MO_REL64)
+          Op.setOffset(Op.getOffset() + SizeDelta);
+    }
+
+    for (const MachineOperand &Def : I.all_defs())
+      if (Register Reg = Def.getReg(); Reg.isPhysical())
+        for (MCRegUnit Unit : RI.regunits(Reg.asMCReg()))
+          PCUnits.erase(Unit);
+    PCUnits.insert_range(NewPCUnits);
+  }
 }
 
 bool SIInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {

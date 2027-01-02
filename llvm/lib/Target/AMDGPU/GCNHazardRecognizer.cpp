@@ -4097,38 +4097,6 @@ bool GCNHazardRecognizer::ShouldPreferAnother(SUnit *SU) const {
   return false;
 }
 
-// Adjust offsets for instructions bundled with S_GETPC_B64 after
-// insertion of a new instruction.
-static void updateGetPCBundle(MachineInstr *NewMI) {
-  if (!NewMI->isBundled())
-    return;
-
-  // Find start of bundle.
-  auto I = NewMI->getIterator();
-  while (I->isBundledWithPred())
-    I--;
-  if (I->isBundle())
-    I++;
-
-  // Bail if this is not an S_GETPC bundle.
-  if (I->getOpcode() != AMDGPU::S_GETPC_B64)
-    return;
-
-  // Update offsets of any references in the bundle.
-  const unsigned NewBytes = 4;
-  assert(NewMI->getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
-         "Unexpected instruction insertion in bundle");
-  auto NextMI = std::next(NewMI->getIterator());
-  auto End = NewMI->getParent()->end();
-  while (NextMI != End && NextMI->isBundledWithPred()) {
-    for (auto &Operand : NextMI->operands()) {
-      if (Operand.isGlobal() || Operand.isBlockAddress())
-        Operand.setOffset(Operand.getOffset() + NewBytes);
-    }
-    NextMI++;
-  }
-}
-
 bool GCNHazardRecognizer::fixVALUMaskWriteHazard(MachineInstr *MI) {
   if (!ST.hasVALUMaskWriteHazard())
     return false;
@@ -4304,7 +4272,7 @@ bool GCNHazardRecognizer::fixVALUMaskWriteHazard(MachineInstr *MI) {
                    .addImm(DepCtr);
 
   // SALU write may be s_getpc in a bundle.
-  updateGetPCBundle(NewMI);
+  TII.updateGetPCBundle(*NewMI);
 
   return true;
 }

@@ -390,6 +390,10 @@ public:
 
   bool expandPostRAPseudo(MachineInstr &MI) const override;
 
+  // Adjust an S_GETPC_B64 bundle's PC-relative offsets after inserting
+  // fixed- or zero-size \p MI into it, or before erasing it if \p Erasing.
+  void updateGetPCBundle(MachineInstr &MI, bool Erasing = false) const;
+
   void
   reMaterialize(MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
                 Register DestReg, unsigned SubIdx, const MachineInstr &Orig,
