@@ -1531,6 +1531,27 @@ bool LoopInterchangeLegality::currentLimitations() {
     }
   }
 
+  // Currently, we do not support loops where the outer loop header or the
+  // predecessor of the outer loop preheader ends with an indirectbr. The
+  // transform may make them branch to a different block. For an indirectbr
+  // that only changes the destination list, not the address it jumps to.
+  auto EndsWithIndirectBr = [](const BasicBlock *BB) {
+    return BB && isa<IndirectBrInst>(BB->getTerminator());
+  };
+  BasicBlock *OuterLoopPreHeader = OuterLoop->getLoopPreheader();
+  if (EndsWithIndirectBr(OuterLoop->getHeader()) ||
+      (OuterLoopPreHeader &&
+       EndsWithIndirectBr(OuterLoopPreHeader->getUniquePredecessor()))) {
+    LLVM_DEBUG(dbgs() << "Indirect branch would have to be redirected.\n");
+    ORE->emit([&]() {
+      return OptimizationRemarkMissed(DEBUG_TYPE, "IndirectBranchRedirect",
+                                      OuterLoop->getStartLoc(),
+                                      OuterLoop->getHeader())
+             << "Indirect branch would have to be redirected.";
+    });
+    return true;
+  }
+
   // Currently, we do not support loops where the inner loop header has
   // duplicate successors.
   SmallPtrSet<BasicBlock *, 2> InnerLoopHeaderSuccs;
@@ -2644,6 +2665,9 @@ void LoopInterchangeTransform::adjustLoopBranches() {
   Instruction *InnerLoopLatchPredecessorBI =
       InnerLoopLatchPredecessor->getTerminator();
   Instruction *OuterLoopPredecessorBI = OuterLoopPredecessor->getTerminator();
+  assert(!isa<IndirectBrInst>(OuterLoopPredecessorBI) &&
+         !isa<IndirectBrInst>(OuterLoopHeaderBI) &&
+         "Cannot redirect an indirectbr");
 
   BasicBlock *InnerLoopHeaderSuccessor = InnerLoopHeader->getUniqueSuccessor();
   assert(InnerLoopHeaderSuccessor &&
