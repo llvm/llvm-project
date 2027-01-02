@@ -460,11 +460,13 @@ resolveCalleeCUDATargetConflict(CUDAFunctionTarget Target1,
   return false;
 }
 
-bool SemaCUDA::inferTargetForImplicitSpecialMember(CXXRecordDecl *ClassDecl,
-                                                   CXXSpecialMemberKind CSM,
-                                                   CXXMethodDecl *MemberDecl,
-                                                   bool ConstRHS,
-                                                   bool Diagnose) {
+bool SemaCUDA::inferTargetForImplicitSpecialMember(
+    CXXRecordDecl *ClassDecl, CXXSpecialMemberKind CSM,
+    CXXMethodDecl *MemberDecl, bool ConstRHS, bool Diagnose,
+    llvm::function_ref<CXXMethodDecl *(CXXRecordDecl *)> LookupInheritedCtor) {
+  assert(!LookupInheritedCtor ||
+         (CSM == CXXSpecialMemberKind::DefaultConstructor && !ConstRHS));
+
   // If the defaulted special member is defined lexically outside of its
   // owning class, or the special member already has explicit device or host
   // attributes, do not infer.
@@ -503,18 +505,22 @@ bool SemaCUDA::inferTargetForImplicitSpecialMember(CXXRecordDecl *ClassDecl,
     if (!BaseClassDecl)
       continue;
 
-    Sema::SpecialMemberOverloadResult SMOR =
-        SemaRef.LookupSpecialMember(BaseClassDecl, CSM,
-                                    /* ConstArg */ ConstRHS,
-                                    /* VolatileArg */ false,
-                                    /* RValueThis */ false,
-                                    /* ConstThis */ false,
-                                    /* VolatileThis */ false);
+    CXXMethodDecl *BaseMethod =
+        LookupInheritedCtor ? LookupInheritedCtor(BaseClassDecl) : nullptr;
+    if (!BaseMethod)
+      BaseMethod =
+          SemaRef
+              .LookupSpecialMember(BaseClassDecl, CSM, /*ConstArg=*/ConstRHS,
+                                   /*VolatileArg=*/false,
+                                   /*RValueThis=*/false,
+                                   /*ConstThis=*/false,
+                                   /*VolatileThis=*/false)
+              .getMethod();
 
-    if (!SMOR.getMethod())
+    if (!BaseMethod)
       continue;
 
-    CUDAFunctionTarget BaseMethodTarget = IdentifyTarget(SMOR.getMethod());
+    CUDAFunctionTarget BaseMethodTarget = IdentifyTarget(BaseMethod);
 
     if (!InferredTarget) {
       InferredTarget = BaseMethodTarget;
@@ -525,7 +531,8 @@ bool SemaCUDA::inferTargetForImplicitSpecialMember(CXXRecordDecl *ClassDecl,
         if (Diagnose) {
           Diag(ClassDecl->getLocation(),
                diag::note_implicit_member_target_infer_collision)
-              << (unsigned)CSM << *InferredTarget << BaseMethodTarget;
+              << (unsigned)CSM << *InferredTarget << BaseMethodTarget
+              << static_cast<bool>(LookupInheritedCtor);
         }
         MemberDecl->addAttr(
             CUDAInvalidTargetAttr::CreateImplicit(getASTContext()));
@@ -534,11 +541,15 @@ bool SemaCUDA::inferTargetForImplicitSpecialMember(CXXRecordDecl *ClassDecl,
     }
   }
 
-  // Same as for bases, but now for special members of fields.
   for (const auto *F : ClassDecl->fields()) {
-    if (F->isInvalidDecl()) {
+    if (F->isInvalidDecl())
       continue;
-    }
+
+    // A default member initializer replaces the call to the default
+    // constructor.
+    if (CSM == CXXSpecialMemberKind::DefaultConstructor &&
+        F->hasInClassInitializer())
+      continue;
 
     auto *FieldRecDecl =
         getASTContext().getBaseElementType(F->getType())->getAsCXXRecordDecl();
@@ -567,7 +578,8 @@ bool SemaCUDA::inferTargetForImplicitSpecialMember(CXXRecordDecl *ClassDecl,
         if (Diagnose) {
           Diag(ClassDecl->getLocation(),
                diag::note_implicit_member_target_infer_collision)
-              << (unsigned)CSM << *InferredTarget << FieldMethodTarget;
+              << (unsigned)CSM << *InferredTarget << FieldMethodTarget
+              << static_cast<bool>(LookupInheritedCtor);
         }
         MemberDecl->addAttr(
             CUDAInvalidTargetAttr::CreateImplicit(getASTContext()));

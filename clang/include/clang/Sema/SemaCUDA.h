@@ -26,6 +26,7 @@
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/Hashing.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include <string>
 #include <utility>
@@ -225,21 +226,25 @@ public:
       llvm::SmallVectorImpl<std::pair<DeclAccessPair, FunctionDecl *>>
           &Matches);
 
-  /// Given a implicit special member, infer its CUDA target from the
-  /// calls it needs to make to underlying base/field special members.
+  /// Infer the CUDA target of an implicit special member or inherited
+  /// constructor from the calls it makes to bases and fields.
   /// \param ClassDecl the class for which the member is being created.
   /// \param CSM the kind of special member.
   /// \param MemberDecl the special member itself.
   /// \param ConstRHS true if this is a copy operation with a const object on
   ///        its RHS.
   /// \param Diagnose true if this call should emit diagnostics.
+  /// \param LookupInheritedCtor optionally finds the constructor selected by
+  ///        inheritance for a particular base. Other subobjects use their
+  ///        default constructors when inferring an inherited constructor.
   /// \return true if there was an error inferring.
   /// The result of this call is implicit CUDA target attribute(s) attached to
   /// the member declaration.
-  bool inferTargetForImplicitSpecialMember(CXXRecordDecl *ClassDecl,
-                                           CXXSpecialMemberKind CSM,
-                                           CXXMethodDecl *MemberDecl,
-                                           bool ConstRHS, bool Diagnose);
+  bool inferTargetForImplicitSpecialMember(
+      CXXRecordDecl *ClassDecl, CXXSpecialMemberKind CSM,
+      CXXMethodDecl *MemberDecl, bool ConstRHS, bool Diagnose,
+      llvm::function_ref<CXXMethodDecl *(CXXRecordDecl *)> LookupInheritedCtor =
+          nullptr);
 
   /// \return true if \p CD can be considered empty according to CUDA
   /// (E.2.3.1 in CUDA 7.5 Programming guide).
