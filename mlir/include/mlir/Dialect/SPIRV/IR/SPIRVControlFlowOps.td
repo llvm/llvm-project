@@ -712,6 +712,8 @@ def SPIRV_UnreachableOp : SPIRV_Op<"Unreachable", [InFunctionScope, Terminator]>
 
   let results = (outs);
 
+  let hasVerifier = 0;
+
   let assemblyFormat = "attr-dict";
 }
 

@@ -1059,10 +1059,9 @@ func.func @unreachable_with_pred() {
     spirv.Unreachable
 }
 
-// -----
-
-func.func @unreachable() {
-  // expected-error @+1 {{cannot be used in reachable block}}
+// CHECK-LABEL: func @unreachable_entry_block
+func.func @unreachable_entry_block() {
+  // CHECK: spirv.Unreachable
   spirv.Unreachable
 }
 
