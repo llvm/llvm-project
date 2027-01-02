@@ -37,6 +37,23 @@
 // CHECK-ERR: [[@LINE-2]]:8: error: barrier operand out of range
 // CHECK-ERR: [[@LINE-2]]:7: error: invalid barrier option name
 
+// The immediate can be an expression.
+  dsb 1<<4
+  dsb #1<<4
+  dsb #(4+1)*4
+  dsb 15+9
+// CHECK: dsb oshnxs                   // encoding: [0x3f,0x32,0x03,0xd5]
+// CHECK: dsb oshnxs                   // encoding: [0x3f,0x32,0x03,0xd5]
+// CHECK: dsb nshnxs                   // encoding: [0x3f,0x36,0x03,0xd5]
+// CHECK: dsb ishnxs                   // encoding: [0x3f,0x3a,0x03,0xd5]
+// CHECK_NO_XS_ERR: [[@LINE-8]]:3: error: instruction requires: xs
+// CHECK_NO_XS_ERR: [[@LINE-8]]:3: error: instruction requires: xs
+// CHECK_NO_XS_ERR: [[@LINE-8]]:3: error: instruction requires: xs
+// CHECK_NO_XS_ERR: [[@LINE-8]]:3: error: instruction requires: xs
+
+  dsb #1<<5
+// CHECK-ERR: [[@LINE-1]]:8: error: barrier operand out of range
+
   tlbi ipas2e1isnxs, x1
   tlbi ipas2le1isnxs, x1
   tlbi vmalle1isnxs
