@@ -419,3 +419,49 @@ spirv.func @ptr_not_equal(%arg0: !spirv.ptr<i32, Function>, %arg1: !spirv.ptr<i3
   %0 = spirv.PtrNotEqual %arg0, %arg1 : !spirv.ptr<i32, Function>
   spirv.Return
 }
+
+//===----------------------------------------------------------------------===//
+// spirv.PtrDiff
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @ptr_diff
+// CHECK-SAME: (%[[A:.*]]: !llvm.ptr, %[[B:.*]]: !llvm.ptr)
+spirv.func @ptr_diff(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) "None" {
+  // CHECK: %[[LHS:.*]] = llvm.ptrtoaddr %[[A]] : !llvm.ptr to i64
+  // CHECK: %[[RHS:.*]] = llvm.ptrtoaddr %[[B]] : !llvm.ptr to i64
+  // CHECK: %[[SUB:.*]] = llvm.sub %[[LHS]], %[[RHS]] : i64
+  // CHECK: %[[SIZE:.*]] = llvm.mlir.constant(4 : i64) : i64
+  // CHECK: llvm.sdiv exact %[[SUB]], %[[SIZE]] : i64
+  %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup> -> i64
+  spirv.Return
+}
+
+// CHECK-LABEL: @ptr_diff_byte
+spirv.func @ptr_diff_byte(%arg0: !spirv.ptr<i8, Function>, %arg1: !spirv.ptr<i8, Function>) "None" {
+  // CHECK: %[[SUB:.*]] = llvm.sub %{{.*}}, %{{.*}} : i64
+  // CHECK-NOT: llvm.sdiv
+  // CHECK: llvm.trunc %[[SUB]] : i64 to i32
+  %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<i8, Function> -> i32
+  spirv.Return
+}
+
+// CHECK-LABEL: @ptr_diff_struct
+spirv.func @ptr_diff_struct(%arg0: !spirv.ptr<!spirv.struct<(f32, !spirv.array<4xi32>)>, CrossWorkgroup>, %arg1: !spirv.ptr<!spirv.struct<(f32, !spirv.array<4xi32>)>, CrossWorkgroup>) "None" {
+  // CHECK: %[[SIZE:.*]] = llvm.mlir.constant(20 : i64) : i64
+  // CHECK: %[[DIV:.*]] = llvm.sdiv exact %{{.*}}, %[[SIZE]] : i64
+  // CHECK: llvm.trunc %[[DIV]] : i64 to i32
+  %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<!spirv.struct<(f32, !spirv.array<4xi32>)>, CrossWorkgroup> -> i32
+  spirv.Return
+}
+
+// The address width comes from the data layout.
+module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<32> : vector<4xi64>>} {
+  // CHECK-LABEL: @ptr_diff_addr32
+  spirv.func @ptr_diff_addr32(%arg0: !spirv.ptr<i32, CrossWorkgroup>, %arg1: !spirv.ptr<i32, CrossWorkgroup>) "None" {
+    // CHECK: llvm.ptrtoaddr %{{.*}} : !llvm.ptr to i32
+    // CHECK: %[[DIV:.*]] = llvm.sdiv exact %{{.*}}, %{{.*}} : i32
+    // CHECK: llvm.sext %[[DIV]] : i32 to i64
+    %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<i32, CrossWorkgroup> -> i64
+    spirv.Return
+  }
+}
