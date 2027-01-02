@@ -33,6 +33,7 @@
 #include "lldb/lldb-forward.h"
 #include "lldb/lldb-types.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -352,8 +353,22 @@ Status Value::GetValueAsData(ExecutionContext *exe_ctx, DataExtractor &data,
       return Status::FromErrorString("type does not have a size");
 
     uint32_t result_byte_size = *type_size;
-    if (m_value.GetData(data, result_byte_size))
+    if (m_value.GetData(data, result_byte_size)) {
+      // Children are found by their offset in the target's memory layout, so
+      // the bytes have to be in target byte order.
+      Target *target = exe_ctx ? exe_ctx->GetTargetPtr() : nullptr;
+      ByteOrder byte_order =
+          target ? target->GetArchitecture().GetByteOrder() : eByteOrderInvalid;
+      if (byte_order != eByteOrderInvalid &&
+          byte_order != data.GetByteOrder()) {
+        llvm::ArrayRef<uint8_t> bytes = data.GetData();
+        auto buffer_sp = std::make_shared<DataBufferHeap>(bytes.size(), 0);
+        std::reverse_copy(bytes.begin(), bytes.end(), buffer_sp->GetBytes());
+        data.SetData(buffer_sp);
+        data.SetByteOrder(byte_order);
+      }
       return error; // Success;
+    }
 
     error = Status::FromErrorString("extracting data from value failed");
     break;
