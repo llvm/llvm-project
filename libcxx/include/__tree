@@ -1169,7 +1169,7 @@ public:
                                __max_node->__right_,
                                std::__static_fancy_pointer_cast<__node_base_pointer>(__nd.get()));
               __max_node = __nd.release();
-            } else {
+            } else if (value_comp()(__key, __max_node->__get_value())) {
               auto [__parent, __child] = __find_equal(__key);
               if (__child == nullptr) {
                 __node_holder __nd = __construct_node(std::forward<__reference>(__val));
@@ -1185,7 +1185,7 @@ public:
                                __max_node->__right_,
                                std::__static_fancy_pointer_cast<__node_base_pointer>(__nd.get()));
               __max_node = __nd.release();
-            } else {
+            } else if (value_comp()(__nd->__get_value(), __max_node->__get_value())) {
               auto [__parent, __child] = __find_equal(__nd->__get_value());
               if (__child == nullptr) {
                 __insert_node_at(
