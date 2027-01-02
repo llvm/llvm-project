@@ -711,18 +711,17 @@ static RValue emitBuiltinAlloca(CIRGenFunction &cgf, const CallExpr *e,
 
   // Initialize the allocated buffer if required.
   if (builtinID != Builtin::BI__builtin_alloca_uninitialized) {
-    // Initialize the alloca with the given size and alignment according to
-    // the lang opts. Only the trivial non-initialization is supported for
-    // now.
-
-    switch (cgf.getLangOpts().getTrivialAutoVarInit()) {
-    case LangOptions::TrivialAutoVarInitKind::Uninitialized:
-      // Nothing to initialize.
-      break;
-    case LangOptions::TrivialAutoVarInitKind::Zero:
-    case LangOptions::TrivialAutoVarInitKind::Pattern:
-      cgf.cgm.errorNYI("trivial auto var init");
-      break;
+    auto autoInit = cgf.getLangOpts().getTrivialAutoVarInit();
+    if (autoInit != LangOptions::TrivialAutoVarInitKind::Uninitialized &&
+        !cgf.cgm.stopAutoInit()) {
+      uint8_t byteVal = (autoInit == LangOptions::TrivialAutoVarInitKind::Zero)
+                            ? 0x00
+                            : cgf.cgm.getPatternInitByte();
+      mlir::Location loc = cgf.getLoc(e->getSourceRange());
+      Address dst(builder.createPtrBitcast(allocaAddr, cgf.cgm.voidTy),
+                  suitableAlignmentInBytes);
+      builder.createMemSet(
+          loc, dst, builder.getConstInt(loc, cgf.cgm.uInt8Ty, byteVal), size);
     }
   }
 
