@@ -1393,6 +1393,13 @@ static std::int64_t ExpressionValue(const TokenSequence &token,
 bool Preprocessor::IsIfPredicateTrue(const TokenSequence &directive,
     std::size_t first, std::size_t exprTokens, Prescanner &prescanner) {
   TokenSequence expr{directive, first, exprTokens};
+  if (expr.empty()) {
+    std::size_t idx{directive.SkipBlanks(0)};
+    std::size_t dirOffset{directive.SkipBlanks(idx + 1)};
+    prescanner.Say(directive.GetTokenProvenanceRange(dirOffset),
+        "empty expression"_err_en_US);
+    return false;
+  }
   TokenSequence replaced{
       ReplaceMacros(expr, prescanner, nullptr, /*inIfExpression=*/true)};
   if (replaced.HasBlanks()) {
