@@ -1312,25 +1312,19 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
       (PreviousNonComment && PreviousNonComment->is(tok::question))) {
     CurrentState.BreakBeforeParameter = true;
   }
-  if (Current.is(TT_BinaryOperator) && Current.CanBreakBefore) {
+  const FormatToken *AlignedTo = CurrentState.AlignedTo;
+  if (Current.is(TT_BinaryOperator) && Current.CanBreakBefore)
     CurrentState.BreakBeforeParameter = false;
-    CurrentState.AlignedTo = &Current;
+  if (NextNonComment->is(tok::lessless) && CurrentState.FirstLessLessTok &&
+      State.Column == CurrentState.FirstLessLess) {
+    AlignedTo = CurrentState.FirstLessLessTok;
   }
-  if (Style.AlignOperands != FormatStyle::OAS_DontAlign &&
-      Current.is(TT_ConditionalExpr)) {
-    switch (Style.AlignOperands) {
-    case FormatStyle::OAS_Align:
-      CurrentState.AlignedTo = Current.is(tok::question)
-                                   ? Current.getPrevious(tok::equal)
-                                   : Current.getPrevious(tok::question);
-      break;
-    case FormatStyle::OAS_AlignAfterOperator:
-      if (Current.is(tok::colon))
-        CurrentState.AlignedTo = Current.getPrevious(tok::question);
-      break;
-    case FormatStyle::OAS_DontAlign:
-      break;
-    }
+  if (CurrentState.QuestionTok &&
+      ((NextNonComment->is(tok::colon) &&
+        NextNonComment->is(TT_ConditionalExpr)) ||
+       Previous.is(TT_ConditionalExpr)) &&
+      State.Column == CurrentState.QuestionColumn) {
+    AlignedTo = CurrentState.QuestionTok;
   }
 
   if (!DryRun) {
@@ -1352,7 +1346,7 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
                                      State.Line->Type != LT_ImportStatement &&
                                      Current.isNot(TT_LineComment);
     Whitespaces.replaceWhitespace(Current, Newlines, State.Column, State.Column,
-                                  CurrentState.AlignedTo, ContinuePPDirective,
+                                  AlignedTo, ContinuePPDirective,
                                   IndentedFromColumn);
   }
 
@@ -1882,10 +1876,12 @@ unsigned ContinuationIndenter::moveStateToNextToken(LineState &State,
   if (Current.isOneOf(TT_InheritanceColon, TT_CSharpGenericTypeConstraintColon))
     CurrentState.AvoidBinPacking = true;
   if (Current.is(tok::lessless) && Current.isNot(TT_OverloadedOperator)) {
-    if (CurrentState.FirstLessLess == 0)
+    if (CurrentState.FirstLessLess == 0) {
       CurrentState.FirstLessLess = State.Column;
-    else
+      CurrentState.FirstLessLessTok = &Current;
+    } else {
       CurrentState.LastOperatorWrapped = Newline;
+    }
   }
   if (Current.is(TT_BinaryOperator) && Current.isNot(tok::lessless))
     CurrentState.LastOperatorWrapped = Newline;
@@ -1909,14 +1905,18 @@ unsigned ContinuationIndenter::moveStateToNextToken(LineState &State,
   };
   if (IsWrappedConditional(Current))
     CurrentState.IsWrappedConditional = true;
-  if (Style.BreakBeforeTernaryOperators && Current.is(tok::question))
+  if (Style.BreakBeforeTernaryOperators && Current.is(tok::question)) {
     CurrentState.QuestionColumn = State.Column;
+    CurrentState.QuestionTok = &Current;
+  }
   if (!Style.BreakBeforeTernaryOperators && Current.isNot(tok::colon)) {
     const FormatToken *Previous = Current.Previous;
     while (Previous && Previous->isTrailingComment())
       Previous = Previous->Previous;
-    if (Previous && Previous->is(tok::question))
+    if (Previous && Previous->is(tok::question)) {
       CurrentState.QuestionColumn = State.Column;
+      CurrentState.QuestionTok = &Current;
+    }
   }
   if (!Current.opensScope() && !Current.closesScope() &&
       Current.isNot(TT_PointerOrReference)) {
@@ -2101,9 +2101,15 @@ void ContinuationIndenter::moveStatePastFakeLParens(LineState &State,
         (!Style.isTableGen() ||
          (Previous && Previous->isOneOf(TT_TableGenDAGArgListComma,
                                         TT_TableGenDAGArgListCommaToBreak)))) {
-      NewParenState.Indent =
+      const auto BestIndent =
           std::max({IndentationAndAlignment(State.Column), NewParenState.Indent,
                     IndentationAndAlignment(CurrentState.LastSpace)});
+      if (!Newline && BestIndent.Total > NewParenState.Indent.Total &&
+          BestIndent.Total == State.Column &&
+          PrecedenceLevel > prec::Assignment) {
+        NewParenState.AlignedTo = &Current;
+      }
+      NewParenState.Indent = BestIndent;
     }
 
     // Special case for generic selection expressions, its comma-separated
