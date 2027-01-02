@@ -10,6 +10,8 @@
   define amdgpu_kernel void @no_sgpr_pressure() { ret void }
   define amdgpu_kernel void @loaded_values_dead_at_sgpr_pressure() { ret void }
   define amdgpu_kernel void @one_loaded_sgpr_at_sgpr_pressure() { ret void }
+  define amdgpu_kernel void @loaded_sgprs_twice_the_pointer() { ret void }
+  define amdgpu_kernel void @loads_next_to_their_uses() { ret void }
   define amdgpu_kernel void @operands_need_reserved_sgprs() { ret void }
   define amdgpu_kernel void @operands_leave_no_long_branch_pair() { ret void }
   define amdgpu_kernel void @variant_kernarg_load() { ret void }
@@ -25,6 +27,7 @@
   define amdgpu_kernel void @call_clobbers_kernarg_segment_ptr() { ret void }
   define amdgpu_kernel void @reduced_sgpr_budget() #1 { ret void }
   define void @not_entry_function() { ret void }
+  define amdgpu_kernel void @already_reserved() { ret void }
 
   attributes #1 = { "amdgpu-num-sgpr"="48" }
   attributes #2 = { "amdgpu-num-vgpr"="8" }
@@ -44,7 +47,7 @@
   !11 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
 ...
 
-# Four 64-bit kernel arguments are live across 112 SGPRs of other values.
+# Three 64-bit kernel arguments are live across 128 SGPRs of other values.
 ---
 name: reserve_under_sgpr_pressure
 tracksRegLiveness: true
@@ -60,9 +63,9 @@ body: |
     ; CHECK-LABEL: name: reserve_under_sgpr_pressure
     ; CHECK: liveins: $sgpr4_sgpr5
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
-    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM [[COPY]], 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
-    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM1:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM [[COPY]], 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM $sgpr4_sgpr5, 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM1:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM $sgpr4_sgpr5, 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM2:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM $sgpr4_sgpr5, 16, 0 :: (dereferenceable invariant load (s64), addrspace 4)
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
     ; CHECK-NEXT: [[DEF1:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
     ; CHECK-NEXT: [[DEF2:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
@@ -73,10 +76,12 @@ body: |
     ; CHECK-NEXT: S_NOP 0, implicit [[DEF3]]
     ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM]]
     ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM1]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM2]]
     ; CHECK-NEXT: S_ENDPGM 0
     %0:sgpr_64 = COPY $sgpr4_sgpr5
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
     %2:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    %3:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 16, 0 :: (dereferenceable invariant load (s64), addrspace 4)
     %10:sgpr_1024 = IMPLICIT_DEF
     %11:sgpr_1024 = IMPLICIT_DEF
     %12:sgpr_1024 = IMPLICIT_DEF
@@ -87,6 +92,7 @@ body: |
     S_NOP 0, implicit %13
     S_NOP 0, implicit %1
     S_NOP 0, implicit %2
+    S_NOP 0, implicit %3
     S_ENDPGM 0
 ...
 
@@ -268,6 +274,107 @@ body: |
     S_ENDPGM 0
 ...
 
+# Where SGPRs run out, the loaded values take only twice the pointer's SGPRs.
+---
+name: loaded_sgprs_twice_the_pointer
+tracksRegLiveness: true
+machineFunctionInfo:
+  isEntryFunction: true
+  stackPtrOffsetReg: '$sgpr32'
+  argumentInfo:
+    kernargSegmentPtr: { reg: '$sgpr4_sgpr5' }
+body: |
+  bb.0:
+    liveins: $sgpr4_sgpr5
+
+    ; CHECK-LABEL: name: loaded_sgprs_twice_the_pointer
+    ; CHECK: liveins: $sgpr4_sgpr5
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM [[COPY]], 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM1:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM [[COPY]], 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF2:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF3:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF1]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF2]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF3]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM1]]
+    ; CHECK-NEXT: S_ENDPGM 0
+    %0:sgpr_64 = COPY $sgpr4_sgpr5
+    %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    %2:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    %10:sgpr_1024 = IMPLICIT_DEF
+    %11:sgpr_1024 = IMPLICIT_DEF
+    %12:sgpr_1024 = IMPLICIT_DEF
+    %13:sgpr_1024 = IMPLICIT_DEF
+    S_NOP 0, implicit %10
+    S_NOP 0, implicit %11
+    S_NOP 0, implicit %12
+    S_NOP 0, implicit %13
+    S_NOP 0, implicit %1
+    S_NOP 0, implicit %2
+    S_ENDPGM 0
+...
+
+# The copy is live across most of the pressure, and the loaded values die
+# right after the loads.
+---
+name: loads_next_to_their_uses
+tracksRegLiveness: true
+machineFunctionInfo:
+  isEntryFunction: true
+  stackPtrOffsetReg: '$sgpr32'
+  argumentInfo:
+    kernargSegmentPtr: { reg: '$sgpr4_sgpr5' }
+body: |
+  bb.0:
+    liveins: $sgpr4_sgpr5
+
+    ; CHECK-LABEL: name: loads_next_to_their_uses
+    ; CHECK: liveins: $sgpr4_sgpr5
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF2:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF3:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF1]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF2]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF3]]
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM [[COPY]], 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM1:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM [[COPY]], 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM1]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF1]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF2]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF3]]
+    ; CHECK-NEXT: S_ENDPGM 0
+    %0:sgpr_64 = COPY $sgpr4_sgpr5
+    %10:sgpr_1024 = IMPLICIT_DEF
+    %11:sgpr_1024 = IMPLICIT_DEF
+    %12:sgpr_1024 = IMPLICIT_DEF
+    %13:sgpr_1024 = IMPLICIT_DEF
+    S_NOP 0, implicit %10
+    S_NOP 0, implicit %11
+    S_NOP 0, implicit %12
+    S_NOP 0, implicit %13
+    %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    %2:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    S_NOP 0, implicit %1
+    S_NOP 0, implicit %2
+    S_NOP 0, implicit %10
+    S_NOP 0, implicit %11
+    S_NOP 0, implicit %12
+    S_NOP 0, implicit %13
+    S_ENDPGM 0
+...
+
 # One instruction needs the SGPRs that the pointer would take.
 ---
 name: operands_need_reserved_sgprs
@@ -294,13 +401,7 @@ body: |
     ; CHECK-NEXT: [[DEF4:%[0-9]+]]:sgpr_512 = IMPLICIT_DEF
     ; CHECK-NEXT: [[DEF5:%[0-9]+]]:sgpr_512 = IMPLICIT_DEF
     ; CHECK-NEXT: [[DEF6:%[0-9]+]]:sgpr_512 = IMPLICIT_DEF
-    ; CHECK-NEXT: [[DEF7:%[0-9]+]]:sgpr_128 = IMPLICIT_DEF
-    ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 0
-    ; CHECK-NEXT: [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 1
-    ; CHECK-NEXT: S_NOP 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF7]], implicit [[S_MOV_B32_]], implicit [[S_MOV_B32_1]]
-    ; CHECK-NEXT: S_NOP 0, implicit [[DEF3]]
-    ; CHECK-NEXT: S_NOP 0, implicit [[DEF4]]
-    ; CHECK-NEXT: S_NOP 0, implicit [[DEF5]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]], implicit [[DEF5]]
     ; CHECK-NEXT: S_NOP 0, implicit [[DEF6]]
     ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM]]
     ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM1]]
@@ -315,13 +416,7 @@ body: |
     %14:sgpr_512 = IMPLICIT_DEF
     %15:sgpr_512 = IMPLICIT_DEF
     %16:sgpr_512 = IMPLICIT_DEF
-    %20:sgpr_128 = IMPLICIT_DEF
-    %21:sreg_32 = S_MOV_B32 0
-    %22:sreg_32 = S_MOV_B32 1
-    S_NOP 0, implicit %10, implicit %11, implicit %12, implicit %20, implicit %21, implicit %22
-    S_NOP 0, implicit %13
-    S_NOP 0, implicit %14
-    S_NOP 0, implicit %15
+    S_NOP 0, implicit %10, implicit %11, implicit %12, implicit %13, implicit %14, implicit %15
     S_NOP 0, implicit %16
     S_NOP 0, implicit %1
     S_NOP 0, implicit %2
@@ -353,14 +448,14 @@ body: |
     ; CHECK-NEXT: [[DEF3:%[0-9]+]]:sgpr_512 = IMPLICIT_DEF
     ; CHECK-NEXT: [[DEF4:%[0-9]+]]:sgpr_512 = IMPLICIT_DEF
     ; CHECK-NEXT: [[DEF5:%[0-9]+]]:sgpr_512 = IMPLICIT_DEF
-    ; CHECK-NEXT: [[DEF6:%[0-9]+]]:sgpr_512 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF6:%[0-9]+]]:sgpr_128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF7:%[0-9]+]]:sgpr_128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF8:%[0-9]+]]:sgpr_128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF9:%[0-9]+]]:sgpr_128 = IMPLICIT_DEF
     ; CHECK-NEXT: [[S_MOV_B64_:%[0-9]+]]:sreg_64 = S_MOV_B64 0
-    ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 0
-    ; CHECK-NEXT: S_NOP 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[S_MOV_B64_]], implicit [[S_MOV_B32_]]
-    ; CHECK-NEXT: S_NOP 0, implicit [[DEF3]]
-    ; CHECK-NEXT: S_NOP 0, implicit [[DEF4]]
+    ; CHECK-NEXT: [[S_MOV_B64_1:%[0-9]+]]:sreg_64 = S_MOV_B64 1
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]], implicit [[DEF6]], implicit [[DEF7]], implicit [[DEF8]], implicit [[DEF9]], implicit [[S_MOV_B64_]], implicit [[S_MOV_B64_1]]
     ; CHECK-NEXT: S_NOP 0, implicit [[DEF5]]
-    ; CHECK-NEXT: S_NOP 0, implicit [[DEF6]]
     ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM]]
     ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM1]]
     ; CHECK-NEXT: S_ENDPGM 0
@@ -373,14 +468,14 @@ body: |
     %13:sgpr_512 = IMPLICIT_DEF
     %14:sgpr_512 = IMPLICIT_DEF
     %15:sgpr_512 = IMPLICIT_DEF
-    %16:sgpr_512 = IMPLICIT_DEF
-    %20:sreg_64 = S_MOV_B64 0
-    %21:sreg_32 = S_MOV_B32 0
-    S_NOP 0, implicit %10, implicit %11, implicit %12, implicit %20, implicit %21
-    S_NOP 0, implicit %13
-    S_NOP 0, implicit %14
+    %20:sgpr_128 = IMPLICIT_DEF
+    %21:sgpr_128 = IMPLICIT_DEF
+    %22:sgpr_128 = IMPLICIT_DEF
+    %23:sgpr_128 = IMPLICIT_DEF
+    %24:sreg_64 = S_MOV_B64 0
+    %25:sreg_64 = S_MOV_B64 1
+    S_NOP 0, implicit %10, implicit %11, implicit %12, implicit %13, implicit %14, implicit %20, implicit %21, implicit %22, implicit %23, implicit %24, implicit %25
     S_NOP 0, implicit %15
-    S_NOP 0, implicit %16
     S_NOP 0, implicit %1
     S_NOP 0, implicit %2
     S_ENDPGM 0
@@ -762,10 +857,10 @@ body: |
     ; CHECK-LABEL: name: debug_use_of_pointer_subregister
     ; CHECK: liveins: $sgpr4_sgpr5
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
-    ; CHECK-NEXT: DBG_VALUE [[COPY]].sub0, $noreg, !8, !DIExpression(), debug-location !10
-    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM [[COPY]], 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
-    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM1:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM [[COPY]], 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: DBG_VALUE $sgpr4, $noreg, !8, !DIExpression(), debug-location !10
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM $sgpr4_sgpr5, 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM1:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM $sgpr4_sgpr5, 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM2:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM $sgpr4_sgpr5, 16, 0 :: (dereferenceable invariant load (s64), addrspace 4)
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
     ; CHECK-NEXT: [[DEF1:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
     ; CHECK-NEXT: [[DEF2:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
@@ -776,11 +871,13 @@ body: |
     ; CHECK-NEXT: S_NOP 0, implicit [[DEF3]]
     ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM]]
     ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM1]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM2]]
     ; CHECK-NEXT: S_ENDPGM 0
     %0:sgpr_64 = COPY $sgpr4_sgpr5
     DBG_VALUE %0.sub0, $noreg, !9, !DIExpression(), debug-location !10
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
     %2:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 8, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    %3:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 16, 0 :: (dereferenceable invariant load (s64), addrspace 4)
     %10:sgpr_1024 = IMPLICIT_DEF
     %11:sgpr_1024 = IMPLICIT_DEF
     %12:sgpr_1024 = IMPLICIT_DEF
@@ -791,6 +888,7 @@ body: |
     S_NOP 0, implicit %13
     S_NOP 0, implicit %1
     S_NOP 0, implicit %2
+    S_NOP 0, implicit %3
     S_ENDPGM 0
 ...
 
@@ -1018,5 +1116,46 @@ body: |
     S_NOP 0, implicit %13
     S_NOP 0, implicit %1
     S_NOP 0, implicit %2
+    S_ENDPGM 0
+...
+
+# The pointer is already reserved.
+---
+name: already_reserved
+tracksRegLiveness: true
+machineFunctionInfo:
+  isEntryFunction: true
+  kernargSegmentPtrReserved: true
+  stackPtrOffsetReg: '$sgpr32'
+  argumentInfo:
+    kernargSegmentPtr: { reg: '$sgpr4_sgpr5' }
+body: |
+  bb.0:
+    liveins: $sgpr4_sgpr5
+
+    ; CHECK-LABEL: name: already_reserved
+    ; CHECK: liveins: $sgpr4_sgpr5
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM $sgpr4_sgpr5, 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF2:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF3:%[0-9]+]]:sgpr_1024 = IMPLICIT_DEF
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF1]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF2]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[DEF3]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[S_LOAD_DWORDX2_IMM]]
+    ; CHECK-NEXT: S_ENDPGM 0
+    %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM $sgpr4_sgpr5, 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    %10:sgpr_1024 = IMPLICIT_DEF
+    %11:sgpr_1024 = IMPLICIT_DEF
+    %12:sgpr_1024 = IMPLICIT_DEF
+    %13:sgpr_1024 = IMPLICIT_DEF
+    S_NOP 0, implicit %10
+    S_NOP 0, implicit %11
+    S_NOP 0, implicit %12
+    S_NOP 0, implicit %13
+    S_NOP 0, implicit %1
     S_ENDPGM 0
 ...
