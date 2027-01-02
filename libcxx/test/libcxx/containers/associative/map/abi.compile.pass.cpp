@@ -122,13 +122,16 @@ static_assert(sizeof(map_alloc<int, std::allocator<std::pair<const int, int> > >
 static_assert(sizeof(map_alloc<int, min_allocator<std::pair<const int, int> > >) == 24 + parent_size, "");
 static_assert(sizeof(map_alloc<int, test_allocator<std::pair<const int, int> > >) == 40 + parent_size, "");
 static_assert(sizeof(map_alloc<int, small_iter_allocator<std::pair<const int, int> > >) == 6 + small_parent_size, "");
-static_assert(sizeof(map_alloc<int, final_small_iter_allocator<std::pair<const int, int> > >) == 8 + small_parent_size, "");
+static_assert(sizeof(map_alloc<int, final_small_iter_allocator<std::pair<const int, int> > >) == 8 + small_parent_size,
+              "");
 
 static_assert(sizeof(map_alloc<char, std::allocator<std::pair<const char, char> > >) == 24 + parent_size, "");
 static_assert(sizeof(map_alloc<char, min_allocator<std::pair<const char, char> > >) == 24 + parent_size, "");
 static_assert(sizeof(map_alloc<char, test_allocator<std::pair<const char, char> > >) == 40 + parent_size, "");
-static_assert(sizeof(map_alloc<char, small_iter_allocator<std::pair<const char, char> > >) == 6 + small_parent_size, "");
-static_assert(sizeof(map_alloc<char, final_small_iter_allocator<std::pair<const char, char> > >) == 8 + small_parent_size, "");
+static_assert(sizeof(map_alloc<char, small_iter_allocator<std::pair<const char, char> > >) == 6 + small_parent_size,
+              "");
+static_assert(
+    sizeof(map_alloc<char, final_small_iter_allocator<std::pair<const char, char> > >) == 8 + small_parent_size, "");
 
 static_assert(TEST_ALIGNOF(map_alloc<int, std::allocator<std::pair<const int, int> > >) == 8, "");
 static_assert(TEST_ALIGNOF(map_alloc<int, min_allocator<std::pair<const int, int> > >) == 8, "");
@@ -163,13 +166,16 @@ static_assert(sizeof(map_alloc<int, std::allocator<std::pair<const int, int> > >
 static_assert(sizeof(map_alloc<int, min_allocator<std::pair<const int, int> > >) == 12 + parent_size, "");
 static_assert(sizeof(map_alloc<int, test_allocator<std::pair<const int, int> > >) == 24 + parent_size, "");
 static_assert(sizeof(map_alloc<int, small_iter_allocator<std::pair<const int, int> > >) == 6 + small_parent_size, "");
-static_assert(sizeof(map_alloc<int, final_small_iter_allocator<std::pair<const int, int> > >) == 8 + small_parent_size, "");
+static_assert(sizeof(map_alloc<int, final_small_iter_allocator<std::pair<const int, int> > >) == 8 + small_parent_size,
+              "");
 
 static_assert(sizeof(map_alloc<char, std::allocator<std::pair<const char, char> > >) == 12 + parent_size, "");
 static_assert(sizeof(map_alloc<char, min_allocator<std::pair<const char, char> > >) == 12 + parent_size, "");
 static_assert(sizeof(map_alloc<char, test_allocator<std::pair<const char, char> > >) == 24 + parent_size, "");
-static_assert(sizeof(map_alloc<char, small_iter_allocator<std::pair<const char, char> > >) == 6 + small_parent_size, "");
-static_assert(sizeof(map_alloc<char, final_small_iter_allocator<std::pair<const char, char> > >) == 8 + small_parent_size, "");
+static_assert(sizeof(map_alloc<char, small_iter_allocator<std::pair<const char, char> > >) == 6 + small_parent_size,
+              "");
+static_assert(
+    sizeof(map_alloc<char, final_small_iter_allocator<std::pair<const char, char> > >) == 8 + small_parent_size, "");
 
 static_assert(TEST_ALIGNOF(map_alloc<int, std::allocator<std::pair<const int, int> > >) == 4, "");
 static_assert(TEST_ALIGNOF(map_alloc<int, min_allocator<std::pair<const int, int> > >) == 4, "");
