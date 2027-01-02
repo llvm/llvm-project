@@ -254,6 +254,22 @@ uint64_t TextBaseAddress = 0;
 // instrumentation-file-append-pid.
 void *GlobalMetadataStorage;
 
+/// Process that watchProcess() watches, or its negated process group ID with
+/// -instrumentation-wait-forks. Zero in every process but the one that runs
+/// watchProcess().
+uint64_t WatchedPID = 0;
+
+/// Return true in the process that runs watchProcess() once the instrumented
+/// program has ended.
+bool isWatchedProcessGone() {
+#if defined(__APPLE__)
+  return false;
+#else
+  // Our parent is 1 if the program ended before we could look up its ID.
+  return WatchedPID == 1 || (WatchedPID != 0 && __kill(WatchedPID, 0) < 0);
+#endif
+}
+
 } // anonymous namespace
 
 // User-defined placement new operators. We only use those (as opposed to
@@ -391,7 +407,13 @@ public:
   /// Traverses all elements in the table
   template <typename... Args>
   void forEachElement(void (*Callback)(MapEntry &, Args...), Args... args) {
-    Lock L(M);
+    // If the program ended while one of its threads was in incrementVal(), the
+    // lock is never released. Traverse the table without it then. An insertion
+    // that was cut short leaves at most an entry with a zero count. A fork that
+    // outlives the program without -instrumentation-wait-forks may still
+    // insert, so a few of its counts can be lost or attributed to an unknown
+    // target.
+    Lock L(M, isWatchedProcessGone);
     if (!TableRoot)
       return;
     return forEachElement(Callback, InitialSize, TableRoot, args...);
@@ -1797,16 +1819,15 @@ void watchProcess() {
   int FD = openProfile();
   if (static_cast<int64_t>(FD) < 0)
     __exit(0); // forked watcher child: nothing to write to, so exit the child
-  uint64_t ppid;
   if (__bolt_instr_wait_forks) {
     // Store parent pgid
-    ppid = -__getpgid(0);
+    WatchedPID = -__getpgid(0);
     // And leave parent process group
     __setpgid(0, 0);
   } else {
     // Store parent pid
-    ppid = __getppid();
-    if (ppid == 1) {
+    WatchedPID = __getppid();
+    if (WatchedPID == 1) {
       // Parent already dead
       __bolt_instr_data_dump(FD);
       goto out;
@@ -1819,7 +1840,7 @@ void watchProcess() {
     __nanosleep(&ts, &rem);
     // This means our parent process or all its forks are dead,
     // so no need for us to keep dumping.
-    if (__kill(ppid, 0) < 0) {
+    if (isWatchedProcessGone()) {
       if (__bolt_instr_no_counters_clear)
         __bolt_instr_data_dump(FD);
       break;
