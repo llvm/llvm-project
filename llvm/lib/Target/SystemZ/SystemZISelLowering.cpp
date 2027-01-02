@@ -2678,7 +2678,8 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // Assign locations to each value returned by this call.
   SmallVector<CCValAssign, 16> RetLocs;
   CCState RetCCInfo(CallConv, IsVarArg, MF, RetLocs, Ctx);
-  RetCCInfo.AnalyzeCallResult(Ins, RetCC_SystemZ);
+  if (!RetCCInfo.AnalyzeCallResult(Ins, RetCC_SystemZ))
+    llvm_unreachable("Unable to assign call result");
 
   // Copy all of the result registers out of their specified physreg.
   for (CCValAssign &VA : RetLocs) {

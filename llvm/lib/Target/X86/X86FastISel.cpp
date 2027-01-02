@@ -3457,7 +3457,8 @@ bool X86FastISel::fastLowerCall(CallLoweringInfo &CLI) {
   SmallVector<CCValAssign, 16> RVLocs;
   CCState CCRetInfo(CC, IsVarArg, *FuncInfo.MF, RVLocs,
                     CLI.RetTy->getContext());
-  CCRetInfo.AnalyzeCallResult(Ins, RetCC_X86);
+  if (!CCRetInfo.AnalyzeCallResult(Ins, RetCC_X86))
+    return false;
   for (const CCValAssign &VA : RVLocs)
     if (VA.getLocInfo() != CCValAssign::Full)
       return false;

@@ -1723,7 +1723,8 @@ SDValue AVRTargetLowering::LowerCallResult(
 
   // Handle runtime calling convs.
   if (CallConv == CallingConv::AVR_BUILTIN) {
-    CCInfo.AnalyzeCallResult(Ins, RetCC_AVR_BUILTIN);
+    if (!CCInfo.AnalyzeCallResult(Ins, RetCC_AVR_BUILTIN))
+      llvm_unreachable("Unable to assign call result");
   } else {
     analyzeReturnValues(Ins, CCInfo, Subtarget.hasTinyEncoding());
   }

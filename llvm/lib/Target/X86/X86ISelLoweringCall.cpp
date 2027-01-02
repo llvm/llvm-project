@@ -1164,7 +1164,8 @@ SDValue X86TargetLowering::LowerCallResult(
   SmallVector<CCValAssign, 16> RVLocs;
   CCState CCInfo(CallConv, isVarArg, DAG.getMachineFunction(), RVLocs,
                  *DAG.getContext());
-  CCInfo.AnalyzeCallResult(Ins, RetCC_X86);
+  if (!CCInfo.AnalyzeCallResult(Ins, RetCC_X86))
+    llvm_unreachable("Unable to assign call result");
 
   // Copy all of the result registers out of their specified physreg.
   for (unsigned I = 0, E = RVLocs.size(); I != E; ++I) {
@@ -3090,7 +3091,8 @@ bool X86TargetLowering::isEligibleForSiblingCallOpt(
   if (Unused) {
     SmallVector<CCValAssign, 16> RVLocs;
     CCState RVCCInfo(CalleeCC, false, MF, RVLocs, C);
-    RVCCInfo.AnalyzeCallResult(Ins, RetCC_X86);
+    if (!RVCCInfo.AnalyzeCallResult(Ins, RetCC_X86))
+      return false;
     for (const auto &VA : RVLocs) {
       if (VA.getLocReg() == X86::FP0 || VA.getLocReg() == X86::FP1)
         return false;

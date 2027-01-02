@@ -10702,7 +10702,8 @@ AArch64TargetLowering::LowerCall(CallLoweringInfo &CLI,
   SmallVector<CCValAssign, 16> RVLocs;
   CCState RetCCInfo(CallConv, IsVarArg, DAG.getMachineFunction(), RVLocs,
                     *DAG.getContext());
-  RetCCInfo.AnalyzeCallResult(Ins, RetCC);
+  if (!RetCCInfo.AnalyzeCallResult(Ins, RetCC))
+    llvm_unreachable("Unable to assign call result");
 
   // Set type id for call site info.
   setTypeIdForCallsiteInfo(CB, MF, CSInfo);

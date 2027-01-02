@@ -270,7 +270,8 @@ SDValue ARCTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   CCState RetCCInfo(CallConv, IsVarArg, DAG.getMachineFunction(), RVLocs,
                     *DAG.getContext());
   RetCCInfo.AllocateStack(CCInfo.getStackSize(), Align(4));
-  RetCCInfo.AnalyzeCallResult(Ins, RetCC_ARC);
+  if (!RetCCInfo.AnalyzeCallResult(Ins, RetCC_ARC))
+    llvm_unreachable("Unable to assign call result");
 
   // Get a count of how many bytes are to be pushed on the stack.
   unsigned NumBytes = RetCCInfo.getStackSize();

@@ -5266,10 +5266,11 @@ SDValue PPCTargetLowering::LowerCallResult(
   CCState CCRetInfo(CallConv, isVarArg, DAG.getMachineFunction(), RVLocs,
                     *DAG.getContext());
 
-  CCRetInfo.AnalyzeCallResult(
-      Ins, (Subtarget.isSVR4ABI() && CallConv == CallingConv::Cold)
-               ? RetCC_PPC_Cold
-               : RetCC_PPC);
+  if (!CCRetInfo.AnalyzeCallResult(
+          Ins, (Subtarget.isSVR4ABI() && CallConv == CallingConv::Cold)
+                   ? RetCC_PPC_Cold
+                   : RetCC_PPC))
+    llvm_unreachable("Unable to assign call result");
 
   // Copy all of the result registers out of their specified physreg.
   for (unsigned i = 0, e = RVLocs.size(); i != e; ++i) {

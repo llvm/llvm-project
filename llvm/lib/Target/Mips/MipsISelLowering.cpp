@@ -4136,7 +4136,8 @@ SDValue MipsTargetLowering::LowerCallResult(
   MipsCCState CCInfo(CallConv, IsVarArg, DAG.getMachineFunction(), RVLocs,
                      *DAG.getContext());
 
-  CCInfo.AnalyzeCallResult(Ins, RetCC_Mips);
+  if (!CCInfo.AnalyzeCallResult(Ins, RetCC_Mips))
+    llvm_unreachable("Unable to assign call result");
 
   // Copy all of the result registers out of their specified physreg.
   for (unsigned i = 0; i != RVLocs.size(); ++i) {

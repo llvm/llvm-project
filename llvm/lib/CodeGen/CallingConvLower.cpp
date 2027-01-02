@@ -159,24 +159,15 @@ void CCState::AnalyzeCallOperands(SmallVectorImpl<MVT> &ArgVTs,
   }
 }
 
-/// Analyze the return values of a call, incorporating info about the passed
-/// values into this state.
-void CCState::AnalyzeCallResult(const SmallVectorImpl<ISD::InputArg> &Ins,
+bool CCState::AnalyzeCallResult(const SmallVectorImpl<ISD::InputArg> &Ins,
                                 CCAssignFn Fn) {
-  for (unsigned i = 0, e = Ins.size(); i != e; ++i) {
-    MVT VT = Ins[i].VT;
-    ISD::ArgFlagsTy Flags = Ins[i].Flags;
-    if (Fn(i, VT, VT, CCValAssign::Full, Flags, Ins[i].OrigTy, *this)) {
-#ifndef NDEBUG
-      dbgs() << "Call result #" << i << " has unhandled type "
-             << VT << '\n';
-#endif
-      llvm_unreachable(nullptr);
-    }
+  for (auto [I, In] : llvm::enumerate(Ins)) {
+    if (Fn(I, In.VT, In.VT, CCValAssign::Full, In.Flags, In.OrigTy, *this))
+      return false;
   }
+  return true;
 }
 
-/// Same as above except it's specialized for calls that produce a single value.
 void CCState::AnalyzeCallResult(MVT VT, Type *OrigTy, CCAssignFn Fn) {
   if (Fn(0, VT, VT, CCValAssign::Full, ISD::ArgFlagsTy(), OrigTy, *this)) {
 #ifndef NDEBUG
@@ -270,11 +261,13 @@ bool CCState::resultsCompatible(CallingConv::ID CalleeCC,
     return true;
   SmallVector<CCValAssign, 4> RVLocs1;
   CCState CCInfo1(CalleeCC, false, MF, RVLocs1, C);
-  CCInfo1.AnalyzeCallResult(Ins, CalleeFn);
+  if (!CCInfo1.AnalyzeCallResult(Ins, CalleeFn))
+    return false;
 
   SmallVector<CCValAssign, 4> RVLocs2;
   CCState CCInfo2(CallerCC, false, MF, RVLocs2, C);
-  CCInfo2.AnalyzeCallResult(Ins, CallerFn);
+  if (!CCInfo2.AnalyzeCallResult(Ins, CallerFn))
+    return false;
 
   auto AreCompatible = [](const CCValAssign &Loc1, const CCValAssign &Loc2) {
     assert(!Loc1.isPendingLoc() && !Loc2.isPendingLoc() &&

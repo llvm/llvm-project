@@ -376,7 +376,8 @@ static void AnalyzeArguments(CCState &State,
 
 static void AnalyzeRetResult(CCState &State,
                              const SmallVectorImpl<ISD::InputArg> &Ins) {
-  State.AnalyzeCallResult(Ins, RetCC_MSP430);
+  if (!State.AnalyzeCallResult(Ins, RetCC_MSP430))
+    llvm_unreachable("Unable to assign call result");
 }
 
 static void AnalyzeRetResult(CCState &State,
