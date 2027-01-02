@@ -137,6 +137,7 @@ void registerTestNVGPULowerings();
 void registerTestOpenACC();
 void registerTestOneShotModuleBufferizePass();
 void registerTestOpaqueLoc();
+void registerTestOpDeferredRulesPass();
 void registerTestOpLoweringPasses();
 void registerTestPadFusion();
 void registerTestParallelLoopUnrollingPass();
@@ -287,6 +288,7 @@ static void registerTestPasses() {
   mlir::test::registerTestOpenACC();
   mlir::test::registerTestOneShotModuleBufferizePass();
   mlir::test::registerTestOpaqueLoc();
+  mlir::test::registerTestOpDeferredRulesPass();
   mlir::test::registerTestOpLoweringPasses();
   mlir::test::registerTestPadFusion();
   mlir::test::registerTestParallelLoopUnrollingPass();

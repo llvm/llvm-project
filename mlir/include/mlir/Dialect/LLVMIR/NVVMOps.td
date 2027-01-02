@@ -22,6 +22,7 @@ include "mlir/Dialect/LLVMIR/NVVMEnums.td"
 include "mlir/Dialect/LLVMIR/NVVMRequiresSMTraits.td"
 include "mlir/IR/CommonAttrConstraints.td"
 include "mlir/IR/EnumAttr.td"
+include "mlir/IR/OpRules.td"
 include "mlir/Interfaces/InferIntRangeInterface.td"
 include "mlir/Interfaces/InferTypeOpInterface.td"
 include "mlir/Interfaces/SideEffectInterfaces.td"
@@ -441,7 +442,11 @@ def NVVM_Ex2Op
   let assemblyFormat = [{
     $src oilist(`ftz` `=` $ftz) attr-dict `:` type($src)
   }];
-  let hasVerifier = 1;
+  let rules = [
+    When<HasType<"src", [VectorOfLengthAndType<[2], [F16]>]>,
+         Neg<IsSet<"ftz">>>,
+    When<HasType<"src", [VectorOfLengthAndType<[2], [BF16]>]>, IsSet<"ftz">>,
+  ];
 }
 
 //===----------------------------------------------------------------------===//
@@ -2625,7 +2630,12 @@ class NVVM_ConvertF32x2ToFPx2OpBase<string dstFormat, string mnemonic, Type dstT
     attr-dict `:` type($dst)
   }];
 
-  let hasVerifier = 1;
+  let rules = [
+    Require<AttrOf<"rnd", ["rn", "rz", "rs"]>>,
+    When<AttrOf<"rnd", ["rs"]>, IsSet<"random_bits">>,
+    When<IsSet<"random_bits">, AttrOf<"rnd", ["rs"]>>,
+    When<AttrOf<"rnd", ["rs"]>, Neg<IsSet<"pzo">>>,
+  ];
 }
 
 // F32x2 -> F16x2
@@ -5475,7 +5485,11 @@ def NVVM_AsyncStoreGlobalOp: NVVM_VoidIntrinsicOp<"store.async.global",
     oilist(`multimem` `=` $multimem | `mmio` `=` $mmio)
     attr-dict `:` type($addr) `,` type($value)
   }];
-  let hasVerifier = 1;
+  let rules = [
+    Require<AttrOf<"scope", ["gpu", "sys"]>>,
+    When<IsSet<"mmio">, AttrOf<"scope", ["sys"]>>,
+    When<IsSet<"mmio">, Neg<IsSet<"multimem">>>,
+  ];
 }
 
 def NVVM_AsyncStoreSharedOp: 
@@ -7158,6 +7172,14 @@ def NVVM_SparseDecompressOp : NVVM_Op<"sparse.decompress",
 def SIMTFloatType : AnyTypeOf<[F16, BF16, F32, F64,
                       VectorOfLengthAndType<[2], [F16, BF16, F32, F64]>]>;
 
+def NVVM_F16OrBF16Type
+    : AnyTypeOf<[F16, BF16, VectorOfLengthAndType<[2], [F16, BF16]>],
+                "f16, bf16, vector<2xf16>, or vector<2xbf16>">;
+
+def NVVM_F64OrBF16Type
+    : AnyTypeOf<[F64, BF16, VectorOfLengthAndType<[2], [F64, BF16]>],
+                "f64, bf16, vector<2xf64>, or vector<2xbf16>">;
+
 class NVVM_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
     NVVM_Op<mnemonic, traits # [Pure, SameOperandsAndResultType]>,
     Arguments<(ins SIMTFloatType:$lhs, SIMTFloatType:$rhs,
@@ -7171,6 +7193,11 @@ class NVVM_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
     )
     attr-dict `:` type($res)
   }];
+  let rules = [
+    When<HasType<"res", [NVVM_F16OrBF16Type]>, AttrOf<"rnd", ["none", "rn"]>>,
+    When<HasType<"res", [NVVM_F64OrBF16Type]>,
+         And<[AttrOf<"sat", ["none"]>, Neg<IsSet<"ftz">>]>>,
+  ];
 }
 
 let partition = NVVM_ArithPartition in {
@@ -7189,7 +7216,6 @@ def NVVM_AddFOp : NVVM_FloatBinaryOp<"addf", [Commutative]> {
     - [floating point addition](https://docs.nvidia.com/cuda/parallel-thread-execution/#floating-point-instructions-add)
     - [half-precision floating point addition](https://docs.nvidia.com/cuda/parallel-thread-execution/#half-precision-floating-point-instructions-add)
   }];
-  let hasVerifier = 1;
   
   let extraClassDeclaration = [{
     // Shared lowering for nvvm.addf and nvvm.subf (via fneg+add)
@@ -7221,7 +7247,6 @@ def NVVM_SubFOp : NVVM_FloatBinaryOp<"subf"> {
  
   }];
   let hasCanonicalizer = 1;
-  let hasVerifier = 1;
 
   let llvmBuilder = [{
     // sub(a, b) = add(a, -b)
@@ -7246,7 +7271,6 @@ def NVVM_MulFOp : NVVM_FloatBinaryOp<"mulf", [Commutative]> {
     - [floating point multiplication](https://docs.nvidia.com/cuda/parallel-thread-execution/#floating-point-instructions-mul)
     - [half-precision floating point multiplication](https://docs.nvidia.com/cuda/parallel-thread-execution/#half-precision-floating-point-instructions-mul)
   }];
-  let hasVerifier = 1;
 
   let extraClassDeclaration = [{
     static void lowerMulFToLLVMIR(
@@ -7298,7 +7322,16 @@ def NVVM_FmaOp : NVVM_Op<"fma", [Pure, SameOperandsAndResultType]> {
     )
     attr-dict `:` type($a)
   }];
-  let hasVerifier = 1;
+  let rules = [
+    Require<Neg<AttrOf<"rnd", ["none"]>>>,
+    When<IsSet<"relu">, Neg<AttrOf<"sat", ["sat"]>>>,
+    When<IsSet<"oob">, Neg<Or<[AttrOf<"sat", ["sat"]>, IsSet<"ftz">]>>>,
+    When<Or<[IsSet<"relu">, IsSet<"oob">]>,
+         HasType<"res", [NVVM_F16OrBF16Type]>>,
+    When<HasType<"res", [NVVM_F16OrBF16Type]>, AttrOf<"rnd", ["rn"]>>,
+    When<HasType<"res", [NVVM_F64OrBF16Type]>,
+         And<[AttrOf<"sat", ["none"]>, Neg<IsSet<"ftz">>]>>,
+  ];
 
   let extraClassDeclaration = [{
     static void lowerFmaToLLVMIR(
@@ -7329,7 +7362,10 @@ def NVVM_SqrtOp
     $src `,` `rnd` `=` $rnd oilist(`ftz` `=` $ftz)
     attr-dict `:` type($src)
   }];
-  let hasVerifier = 1;
+  let rules = [
+    Require<Neg<AttrOf<"rnd", ["none"]>>>,
+    When<HasType<"res", [F64]>, Neg<IsSet<"ftz">>>,
+  ];
 }
 
 def NVVM_SqrtApproxOp : NVVM_F32UnaryApproxOp<"sqrt.approx"> {
@@ -7372,7 +7408,14 @@ def NVVM_DivFOp
     )
     attr-dict `:` type($res)
   }];
-  let hasVerifier = 1;
+  let rules = [
+    When<IsSet<"approx">, Neg<IsSet<"full">>>,
+    When<Or<[IsSet<"approx">, IsSet<"full">]>,
+         And<[HasType<"res", [F32]>, AttrOf<"rnd", ["none"]>]>>,
+    When<Neg<Or<[IsSet<"approx">, IsSet<"full">]>>,
+         Neg<AttrOf<"rnd", ["none"]>>>,
+    When<HasType<"res", [F64]>, Neg<IsSet<"ftz">>>,
+  ];
 }
 } // let partition = NVVM_ArithPartition
 
