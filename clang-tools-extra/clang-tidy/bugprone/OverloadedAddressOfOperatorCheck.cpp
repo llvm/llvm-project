@@ -6,15 +6,15 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "OverloadedUnaryAndCheck.h"
+#include "OverloadedAddressOfOperatorCheck.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
 
 using namespace clang::ast_matchers;
 
-namespace clang::tidy::google::runtime {
+namespace clang::tidy::bugprone {
 
-void OverloadedUnaryAndCheck::registerMatchers(
+void OverloadedAddressOfOperatorCheck::registerMatchers(
     ast_matchers::MatchFinder *Finder) {
   // Match unary methods that overload operator&.
   Finder->addMatcher(
@@ -29,10 +29,11 @@ void OverloadedUnaryAndCheck::registerMatchers(
                      this);
 }
 
-void OverloadedUnaryAndCheck::check(const MatchFinder::MatchResult &Result) {
+void OverloadedAddressOfOperatorCheck::check(
+    const MatchFinder::MatchResult &Result) {
   const auto *Decl = Result.Nodes.getNodeAs<FunctionDecl>("overload");
   diag(Decl->getBeginLoc(),
        "do not overload unary operator&, it is dangerous.");
 }
 
-} // namespace clang::tidy::google::runtime
+} // namespace clang::tidy::bugprone

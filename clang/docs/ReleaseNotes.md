@@ -2176,6 +2176,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Checker callbacks now run in a more regular order, which may affect out-of-tree checkers: `check::EndFunction` callbacks are chained like other callbacks instead of each forking a path; `PostStmt<CXXDeleteExpr>` now runs after the delete is modeled; `PostStmt` of unary and binary operators now sees the effect of eager assumptions; and `PreStmt<DeclStmt>`/`PostStmt<DeclStmt>` are now invoked for more `DeclStmt`s. (#GH220970, #GH215828, #GH239123, #GH250134)
 - `CheckerContext::addTransition` and the node creation functions got more consistent in how they choose the predecessor state and how they report failures, returning null instead of a sink for infeasible states. (#GH218472, #GH218970, #GH234123, #GH241415)
 - About 100 NFC changes simplified and modernized the engine and the checkers. Most notably, the `NodeBuilder` machinery was removed in favor of creating exploded nodes directly, sink and error nodes are now created through `CheckerContext::addSink`, and the bounds checking logic of `security.ArrayBound` became a reusable library. Others reduced header dependencies and adopted the LLVM range helpers.
+- `cplusplus.NewDelete` and related checkers now model `__builtin_operator_new` and `__builtin_operator_delete`, through which libc++ and libstdc++ allocators allocate. This matters when standard containers are inlined, e.g. with `-analyzer-config c++-container-inlining=true`.
 
 #### Moved checkers
 

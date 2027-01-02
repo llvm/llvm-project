@@ -11,7 +11,7 @@
 subroutine explicit_save_warn
   integer, save :: s
   !$omp declare target(s)
-!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
+!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
   !$omp target map(tofrom: s)
   s = s + 1
   !$omp end target
@@ -38,7 +38,7 @@ subroutine data_init_implicit_save
   integer :: s
   data s /0/
   !$omp declare target(s)
-!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
+!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
   !$omp target map(tofrom: s)
   s = s + 1
   !$omp end target
@@ -48,7 +48,7 @@ subroutine initializer_implicit_save
   ! A variable with a default initializer has an implicit SAVE attribute.
   integer :: s = 0
   !$omp declare target(s)
-!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
+!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
   !$omp target map(tofrom: s)
   s = s + 1
   !$omp end target
@@ -66,7 +66,7 @@ subroutine mixed_list
   integer, save :: s
   integer :: x
   !$omp declare target(s)
-!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
+!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
   !$omp target map(tofrom: s, x)
   s = s + x
   !$omp end target
@@ -79,8 +79,8 @@ module m
   !$omp declare target(mv, mve)
 contains
   subroutine use_module_var
-!WARNING: Variable 'mv' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
-!WARNING: Variable 'mve' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
+!WARNING: Variable 'mv' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
+!WARNING: Variable 'mve' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
     !$omp target map(tofrom: mv, mve)
     mv = mv + 1
     mve = mve + 1
@@ -109,7 +109,7 @@ subroutine explicit_save_allocatable_array
   integer, allocatable, save :: sa(:)
   !$omp declare target(sa)
   allocate(sa(10))
-!WARNING: Variable 'sa' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
+!WARNING: Variable 'sa' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
   !$omp target map(tofrom: sa)
   sa(1) = sa(1) + 1
   !$omp end target
@@ -131,7 +131,7 @@ module m_alloc
 contains
   subroutine use_module_allocatable
     allocate(ma(10))
-!WARNING: Variable 'ma' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
+!WARNING: Variable 'ma' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
     !$omp target map(tofrom: ma)
     ma(1) = ma(1) + 1
     !$omp end target
@@ -148,7 +148,7 @@ subroutine common_block_member
   integer :: cv
   common /cb/ cv
   !$omp declare target(/cb/)
-!WARNING: Variable 'cv' is a member of a COMMON block and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
+!WARNING: Variable 'cv' is a member of a COMMON block and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
   !$omp target map(tofrom: cv)
   cv = cv + 1
   !$omp end target
@@ -181,7 +181,7 @@ subroutine component_dedup
   !$omp declare target(s)
   ! The base variable is referenced twice (as `s` and as `s%a`), but only one
   ! warning about the base `s` should be emitted.
-!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Wopenmp-map-save-without-always]
+!WARNING: Variable 's' has the SAVE attribute and appears in a MAP clause without the ALWAYS modifier; the map operation may be skipped when the variable is already present on the device [-Werror,-Wopenmp-map-save-without-always]
   !$omp target map(tofrom: s, s%a)
   s%a = s%a + 1
   !$omp end target

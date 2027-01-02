@@ -199,6 +199,10 @@ public:
 
 char NVPTXReplaceImageHandlesLegacyPass::ID = 0;
 
+INITIALIZE_PASS(NVPTXReplaceImageHandlesLegacyPass,
+                "nvptx-replace-image-handles", "NVPTX Replace Image Handles",
+                false, false)
+
 MachineFunctionPass *llvm::createNVPTXReplaceImageHandlesLegacyPass() {
   return new NVPTXReplaceImageHandlesLegacyPass();
 }

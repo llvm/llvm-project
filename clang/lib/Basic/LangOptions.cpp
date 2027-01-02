@@ -15,6 +15,7 @@
 #include "clang/Config/config.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/SmallString.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
@@ -358,4 +359,10 @@ std::optional<uint32_t> LangOptions::getCLangStd() const {
     return std::nullopt;
 
   return LangStandard::getLangStandardForKind(Std).getVersion();
+}
+
+LLVM_DUMP_METHOD void AtomicOptions::dump() const {
+  llvm::errs() << "\n remote_memory: " << remote_memory
+               << "\n fine_grained_memory: " << fine_grained_memory
+               << "\n ignore_denormal_mode: " << ignore_denormal_mode << "\n";
 }

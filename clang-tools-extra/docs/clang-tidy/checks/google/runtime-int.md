@@ -6,8 +6,8 @@
 Finds uses of `short`, `long` and `long long` and suggest replacing them
 with `u?intXX(_t)?`.
 
-The corresponding style guide rule:
-<https://google.github.io/styleguide/cppguide.html#Integer_Types>.
+This check corresponds to the Google C++ Style Guide section
+[Integer Types](https://google.github.io/styleguide/cppguide.html#Integer_Types).
 
 Corresponding cpplint.py check: `runtime/int`.
 

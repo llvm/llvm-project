@@ -1264,6 +1264,16 @@ TEST(DenseMapCustomTest, EraseInvalidatesIterators) {
   EXPECT_DEATH((void)It->second, "invalid iterator access");
 }
 
+TEST(DenseMapCustomTest, EndIteratorAccess) {
+  DenseMap<int, int> M;
+  M.try_emplace(1, 10);
+  auto It = M.begin();
+  ++It;
+  EXPECT_EQ(It, M.end());
+  EXPECT_DEATH((void)It->second, "dereferencing end");
+  EXPECT_DEATH((void)++It, "incrementing end");
+}
+
 TEST(DenseMapCustomTest, IteratorComparability) {
   DenseMap<int, int>::iterator I1, I2;
   EXPECT_EQ(I1, I2);

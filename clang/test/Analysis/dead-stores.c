@@ -677,3 +677,10 @@ long long dead_store_to_parenthesized_variable(int input) {
   baz = 2;
   return bar + foo + baz;
 }
+
+void non_dead_store_in_sizeexpr_pointer_to_vla_GH202584() {
+  int x = 4;
+  int y = x;
+
+  int (*p)[y]; // non-nested-warning {{unused variable 'p'}}
+}

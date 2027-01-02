@@ -1225,11 +1225,7 @@ struct AtomicOptions {
     llvm_unreachable("Invalid AtomicOptionKind");
   }
 
-  LLVM_DUMP_METHOD void dump() const {
-    llvm::errs() << "\n remote_memory: " << remote_memory
-                 << "\n fine_grained_memory: " << fine_grained_memory
-                 << "\n ignore_denormal_mode: " << ignore_denormal_mode << "\n";
-  }
+  void dump() const;
 };
 
 /// Describes the kind of translation unit being processed.

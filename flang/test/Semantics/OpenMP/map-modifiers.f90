@@ -2,7 +2,7 @@
 
 subroutine f10(x)
   integer :: x
-!PORTABILITY: The specification of modifiers without comma separators for the 'MAP' clause has been deprecated in OpenMP 5.2
+!PORTABILITY: The specification of modifiers without comma separators for the 'MAP' clause has been deprecated in OpenMP 5.2 [-Werror]
   !$omp target map(always, present close, to: x)
   x = x + 1
   !$omp end target
@@ -10,7 +10,7 @@ end
 
 subroutine f11(x)
   integer :: x
-!PORTABILITY: The specification of modifiers without comma separators for the 'MAP' clause has been deprecated in OpenMP 5.2
+!PORTABILITY: The specification of modifiers without comma separators for the 'MAP' clause has been deprecated in OpenMP 5.2 [-Werror]
   !$omp target map(always, present, close to: x)
   x = x + 1
   !$omp end target
@@ -18,7 +18,7 @@ end
 
 subroutine f12(x)
   integer :: x
-!WARNING: Duplicate map-type-modifier entry 'PRESENT' will be ignored
+!WARNING: Duplicate map-type-modifier entry 'PRESENT' will be ignored [-Werror]
   !$omp target map(always, present, close, present, to: x)
   x = x + 1
   !$omp end target
@@ -59,7 +59,7 @@ end
 
 subroutine f17(x)
   integer :: x(10)
-!WARNING: The step value in the iterator range is 0
+!WARNING: The step value in the iterator range is 0 [-Werror]
   !$omp target map(present, iterator(integer :: i = 1:2:0), to: x(i))
   x = x + 1
   !$omp end target
@@ -67,7 +67,7 @@ end
 
 subroutine f18(x)
   integer :: x(10)
-!WARNING: The begin value is less than the end value in iterator range-specification with a negative step
+!WARNING: The begin value is less than the end value in iterator range-specification with a negative step [-Werror]
   !$omp target map(present, iterator(integer :: i = 1:10:-2), to: x(i))
   x = x + 1
   !$omp end target
@@ -75,7 +75,7 @@ end
 
 subroutine f19(x)
   integer :: x(10)
-!WARNING: The begin value is greater than the end value in iterator range-specification with a positive step
+!WARNING: The begin value is greater than the end value in iterator range-specification with a positive step [-Werror]
   !$omp target map(present, iterator(integer :: i = 12:1:2), to: x(i))
   x = x + 1
   !$omp end target
@@ -111,7 +111,7 @@ subroutine f25()
   end type
   type(t) :: s
 
-!WARNING: OpenMP CLOSE map modifier ignored for structure component; map the base object with CLOSE to apply the modifier
+!WARNING: OpenMP CLOSE map modifier ignored for structure component; map the base object with CLOSE to apply the modifier [-Werror]
   !$omp target map(close, tofrom: s%x, s%y)
   s%x = s%y
   !$omp end target
@@ -123,7 +123,7 @@ subroutine f26()
   end type
   type(t) :: s
 
-!WARNING: OpenMP CLOSE map modifier ignored for structure component; map the base object with CLOSE to apply the modifier
+!WARNING: OpenMP CLOSE map modifier ignored for structure component; map the base object with CLOSE to apply the modifier [-Werror]
   !$omp target map(tofrom: s) map(close, tofrom: s%x)
   s%x = s%y
   !$omp end target
@@ -139,7 +139,7 @@ subroutine f27()
   s%x = s%y
   !$omp end target
 
-!WARNING: OpenMP CLOSE map modifier ignored for structure component; map the base object with CLOSE to apply the modifier
+!WARNING: OpenMP CLOSE map modifier ignored for structure component; map the base object with CLOSE to apply the modifier [-Werror]
   !$omp target map(close, tofrom: s%x)
   s%x = s%y
   !$omp end target

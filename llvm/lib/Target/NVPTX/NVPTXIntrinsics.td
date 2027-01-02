@@ -7625,14 +7625,14 @@ class TensormapReplaceInst_2<string state_space, string field_name,
   RegTyInfo t, Intrinsic Intrin, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs),
     (ins ADDR:$addr, t.RegOrImm:$val),
-    "tensormap.replace.tile." # field_name # "." # state_space # ".b1024." # t.PtxType,
+    "tensormap.replace.tile." # field_name # state_space # ".b1024." # t.PtxType,
     [(IntrinsicInAS<Intrin, as> addr:$addr, t.Ty:$val)]>;
 
 class TensormapReplaceInst_3<string state_space, string field_name,
   RegTyInfo t, Intrinsic Intrin, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs),
     (ins ADDR:$addr, i32imm:$ord, t.RegOrImm:$val),
-    "tensormap.replace.tile." # field_name # "." # state_space # ".b1024." # t.PtxType,
+    "tensormap.replace.tile." # field_name # state_space # ".b1024." # t.PtxType,
     [(IntrinsicInAS<Intrin, as> addr:$addr, i32:$ord, t.Ty:$val)]>;
 
 defvar TensormapAllocClasses = ["alloc_small", "alloc_large", "alloc_same"];
@@ -7641,7 +7641,7 @@ class TensormapReplaceGlobalAddressInst<string state_space,
   string alloc_class_str, int alloc_class, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs),
     (ins ADDR:$addr, I64RT.RegOrImm:$val),
-    "tensormap.replace.tile.global_address" # alloc_class_str # "." # state_space
+    "tensormap.replace.tile.global_address" # alloc_class_str # state_space
       # ".b1024.b64",
     [(IntrinsicInAS<int_nvvm_tensormap_replace_global_address, as>
         addr:$addr, i64:$val, (i32 alloc_class))]>;
@@ -7649,13 +7649,14 @@ class TensormapReplaceGlobalAddressInst<string state_space,
 class TensormapReplaceAllocClassInst<string state_space, string qualifier,
   int alloc_class, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs), (ins ADDR:$addr),
-    "tensormap.replace.tile" # qualifier # "." # state_space # ".b1024",
+    "tensormap.replace.tile" # qualifier # state_space # ".b1024",
     [(IntrinsicInAS<int_nvvm_tensormap_replace_alloc_class, as>
         addr:$addr, (i32 alloc_class))]>;
 
-foreach ss = ["GLOBAL", "SHARED_CTA"] in {
-  defvar as = !if(!eq(ss, "GLOBAL"), AddrSpaceGlobal, AddrSpaceShared);
-  defvar ss_ptx = !tolower(!subst("_", "::", ss));
+// The state space is optional in PTX; without it, the address is generic.
+foreach as = [AddrSpaceGeneric, AddrSpaceGlobal, AddrSpaceShared] in {
+  defvar ss = !toupper(as.Name);
+  defvar ss_ptx = !if(!eq(as.Name, "shared"), ".shared::cta", as.Suffix);
   let Predicates = [hasTensormapReplaceSupport, PredNot<PTX95>] in
     def TENSORMAP_REPLACE_TILE_GLOBAL_ADDRESS_ # ss :
       TensormapReplaceGlobalAddressInst<ss_ptx, "", 0, as>;
