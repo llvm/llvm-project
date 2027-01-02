@@ -57,7 +57,7 @@ static InstSeq combineHalves(int64_t V) {
   return Seq;
 }
 
-static InstSeq generate(int64_t V, unsigned Depth) {
+static InstSeq generate(uint64_t V, unsigned Depth) {
   InstSeq Best;
   if (isLeaf(V)) {
     appendLeaf(Best, V);
@@ -77,28 +77,27 @@ static InstSeq generate(int64_t V, unsigned Depth) {
     append(Seq, {Opc, Imm, static_cast<int>(Seq.size()) - 1});
     Best = std::move(Seq);
   };
-  uint64_t U = V;
-  if (unsigned TZ = llvm::countr_zero(U)) {
-    Try(V >> TZ, SP::SLLXri, TZ);
+  if (unsigned TZ = llvm::countr_zero(V)) {
+    Try(int64_t(V) >> TZ, SP::SLLXri, TZ);
     // Leave ten zeros for a sethi.
     if (TZ > 10)
-      Try(V >> (TZ - 10), SP::SLLXri, TZ - 10);
+      Try(int64_t(V) >> (TZ - 10), SP::SLLXri, TZ - 10);
   }
   // srlx discards the bits shifted out, so shift in zeros or ones.
-  if (unsigned LZ = llvm::countl_zero(U)) {
-    Try(U << LZ, SP::SRLXri, LZ);
-    Try(U << LZ | maskTrailingOnes<uint64_t>(LZ), SP::SRLXri, LZ);
+  if (unsigned LZ = llvm::countl_zero(V)) {
+    Try(V << LZ, SP::SRLXri, LZ);
+    Try(V << LZ | maskTrailingOnes<uint64_t>(LZ), SP::SRLXri, LZ);
   }
-  if (int64_t Lo = SignExtend64<13>(U)) {
-    Try(U - Lo, SP::ADDri, Lo);
-    Try(U ^ Lo, SP::XORri, Lo);
+  if (int64_t Lo = SignExtend64<13>(V)) {
+    Try(V - Lo, SP::ADDri, Lo);
+    Try(V ^ Lo, SP::XORri, Lo);
     // add can't add 4096, but sub can subtract -4096.
     if (Lo == -4096)
-      Try(U - 4096, SP::SUBri, -4096);
+      Try(V - 4096, SP::SUBri, -4096);
   }
   // Invert the bits above the low ten, as sethi+xor does.
   int64_t Lox = V | ~0x3ff;
-  Try(U ^ Lox, SP::XORri, Lox);
+  Try(V ^ Lox, SP::XORri, Lox);
   return Best;
 }
 
