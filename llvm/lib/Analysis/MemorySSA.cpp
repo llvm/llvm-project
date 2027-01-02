@@ -1238,7 +1238,7 @@ void MemorySSA::placePHINodes(
   if (Scope) {
     // A natural loop has a single reachable entry at its header, so internal
     // phi placement needs only its in-loop CFG and dominator-tree edges.
-    IDFCalculatorDetail::calculate<BasicBlock, false>(
+    calculateIDF<BasicBlock, false>(
         *DT, DefiningBlocks, nullptr,
         static_cast<unsigned>(Scope->Order.size()), IDFBlocks,
         [&](BasicBlock *BB) {
