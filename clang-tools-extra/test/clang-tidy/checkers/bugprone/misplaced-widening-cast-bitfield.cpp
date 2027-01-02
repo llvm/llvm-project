@@ -108,19 +108,19 @@ void bitfield8_not(unsigned char size) {
 void bitfield40_shift(unsigned int size) {
   struct BitfieldHeader h = {};
   h.field40 = size << 1U;
-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: either cast from 'unsigned int' to 'unsigned long long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: result of operator '<<' is computed in type 'unsigned int' and may be truncated before conversion to 'unsigned long long'
 }
 
 void bitfield40_multiply(unsigned int size) {
   struct BitfieldHeader h = {};
   h.field40 = size * 2U;
-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: either cast from 'unsigned int' to 'unsigned long long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: result of operator '*' is computed in type 'unsigned int' and may be truncated before conversion to 'unsigned long long'
 }
 
 void bitfield40_add(unsigned int size) {
   struct BitfieldHeader h = {};
   h.field40 = size + 1U;
-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: either cast from 'unsigned int' to 'unsigned long long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: result of operator '+' is computed in type 'unsigned int' and may be truncated before conversion to 'unsigned long long'
 }
 
 void bitfield40_subtract(unsigned int size) {
@@ -134,7 +134,7 @@ void bitfield40_subtract(unsigned int size) {
 void bitfield40_not(unsigned int size) {
   struct BitfieldHeader h = {};
   h.field40 = ~size;
-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: either cast from 'unsigned int' to 'unsigned long long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: result of operator '~' is computed in type 'unsigned int' and may be truncated before conversion to 'unsigned long long'
 }
 
 // --- Implicit casts: truncation cases (no warning) ---
@@ -205,13 +205,13 @@ void explicit_cast_wider_to_narrower(unsigned int size) {
 void explicit_cast_widen_shift(unsigned int size) {
   struct BitfieldHeader h = {};
   h.field40 = (unsigned long long)(size << 1U);
-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: either cast from 'unsigned int' to 'unsigned long long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: result of operator '<<' is computed in type 'unsigned int' and may be truncated before conversion to 'unsigned long long'
 }
 
 void explicit_cast_widen_multiply(unsigned int size) {
   struct BitfieldHeader h = {};
   h.field40 = (unsigned long long)(size * 2U);
-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: either cast from 'unsigned int' to 'unsigned long long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: result of operator '*' is computed in type 'unsigned int' and may be truncated before conversion to 'unsigned long long'
 }
 
 // --- Cross-assignment cases ---
@@ -222,7 +222,7 @@ void explicit_cast_widen_multiply(unsigned int size) {
 void bitfield_to_normal_widen(struct BitfieldHeader h) {
   long l;
   l = h.field8 << 1;
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: either cast from 'int' to 'long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: result of operator '<<' is computed in type 'int' and may be truncated before conversion to 'long'
 }
 
 void bitfield_to_normal_no_warn(struct BitfieldHeader h) {
@@ -234,7 +234,7 @@ void bitfield_to_normal_no_warn(struct BitfieldHeader h) {
 void bitfield_small_to_large(struct BitfieldHeader h) {
   struct BitfieldHeader h2 = {};
   h2.field40 = h.field8 << 1;
-  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: either cast from 'int' to 'unsigned long long'
+  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: result of operator '<<' is computed in type 'int' and may be truncated before conversion to 'unsigned long long'
 }
 
 void bitfield_same_size(struct BitfieldHeader h) {

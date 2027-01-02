@@ -4,9 +4,9 @@
 # bugprone-misplaced-widening-cast
 
 This check will warn when there is a cast of a calculation result to a bigger
-type. If the intention of the cast is to avoid loss of precision then the cast
-is misplaced, and there can be loss of precision. Otherwise the cast is
-ineffective.
+type. The result is computed in the original type and may be truncated before
+the cast. If the intention of the cast is to avoid loss of precision then the
+cast is misplaced.
 
 Example code:
 
@@ -20,7 +20,8 @@ The result `x * 1000` is first calculated using `int` precision. If the
 result exceeds `int` precision there is loss of precision. Then the result is
 casted to `long`.
 
-If there is no loss of precision then the cast can be removed or you can
+If there is no loss of precision and the cast is not needed for another reason,
+such as selecting an overload, then the cast can be removed or you can
 explicitly cast to `int` instead.
 
 If you want to avoid loss of precision then put the cast in a proper location,

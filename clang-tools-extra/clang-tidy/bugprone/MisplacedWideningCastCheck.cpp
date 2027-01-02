@@ -238,9 +238,14 @@ void MisplacedWideningCastCheck::check(const MatchFinder::MatchResult &Result) {
   if (Context.getIntWidth(CalcType) >= getMaxCalculationWidth(Context, Calc))
     return;
 
-  diag(Cast->getBeginLoc(), "either cast from %0 to %1 is ineffective, or "
-                            "there is loss of precision before the conversion")
-      << CalcType << CastType;
+  // '~' is the only unary operator matched by this check.
+  const auto *Bop = dyn_cast<BinaryOperator>(Calc);
+  const StringRef OperatorName = Bop ? Bop->getOpcodeStr() : "~";
+
+  diag(Cast->getBeginLoc(),
+       "result of operator '%0' is computed in type %1 and may be truncated "
+       "before conversion to %2; cast an operand to %2 first")
+      << OperatorName << CalcType << CastType;
 }
 
 } // namespace clang::tidy::bugprone

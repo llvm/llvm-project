@@ -304,6 +304,11 @@ infrastructure are described first, followed by tool-specific sections.
   pointer arithmetic is applied to a non-array `new` expression whose
   constructor has no arguments.
 
+- Improved {doc}`bugprone-misplaced-widening-cast
+  <clang-tidy/checks/bugprone/misplaced-widening-cast>` check by clarifying the
+  diagnostic message to name the operator whose result may be truncated
+  and suggests casting an operand.
+
 - Fixed a crash in {doc}`bugprone-pointer-arithmetic-on-polymorphic-object
   <clang-tidy/checks/bugprone/pointer-arithmetic-on-polymorphic-object>` when
   the pointer points to an incomplete (forward-declared) type.
