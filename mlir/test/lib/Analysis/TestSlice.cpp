@@ -6,13 +6,16 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Analysis/SliceAnalysis.h"
 #include "mlir/Analysis/SliceWalk.h"
 #include "mlir/Analysis/TopologicalSortUtils.h"
 #include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Pass/Pass.h"
+#include "llvm/Support/raw_ostream.h"
 
 using namespace mlir;
 
@@ -92,6 +95,83 @@ struct TestControlFlowPredecessorsPass
   }
 };
 
+/// Pass to test forward, backward, and combined static slicing utilities.
+struct TestSlicingUtilsPass
+    : public PassWrapper<TestSlicingUtilsPass,
+                         InterfacePass<FunctionOpInterface>> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestSlicingUtilsPass)
+
+  TestSlicingUtilsPass() = default;
+  TestSlicingUtilsPass(const TestSlicingUtilsPass &pass) : PassWrapper(pass) {}
+
+  StringRef getArgument() const final { return "test-slicing-utils"; }
+  StringRef getDescription() const final {
+    return "Tests forward, backward, and combined static slicing utilities.";
+  }
+
+  Option<bool> forwardSlicing{
+      *this, "forward-slicing",
+      llvm::cl::desc("Enable testing forward static slicing")};
+  Option<bool> backwardSlicing{
+      *this, "backward-slicing",
+      llvm::cl::desc("Enable testing backward static slicing")};
+  Option<bool> combinedSlicing{
+      *this, "slicing",
+      llvm::cl::desc("Enable testing combined static slicing")};
+
+  void runOnOperation() override {
+    FunctionOpInterface func = getOperation();
+    if (!llvm::hasSingleElement(func.getFunctionBody()))
+      return;
+
+    std::string str;
+    llvm::raw_string_ostream outs(str);
+
+    SmallVector<Operation *> matchedOps;
+    func.walk([&](Operation *op) {
+      if (op->getName().getStringRef() == "slicing-test-op")
+        matchedOps.push_back(op);
+    });
+
+    if (forwardSlicing) {
+      outs << "\n" << func.getName();
+      for (Operation *op : matchedOps) {
+        SetVector<Operation *> forwardSlice;
+        getForwardSlice(op, &forwardSlice);
+        outs << "\nmatched: " << *op << " forward static slice: ";
+        for (Operation *sliceOp : forwardSlice)
+          outs << "\n" << *sliceOp;
+      }
+    }
+
+    if (backwardSlicing) {
+      outs << "\n" << func.getName();
+      for (Operation *op : matchedOps) {
+        SetVector<Operation *> backwardSlice;
+        [[maybe_unused]] LogicalResult result =
+            getBackwardSlice(op, &backwardSlice);
+        assert(succeeded(result) && "expected a backward slice");
+        outs << "\nmatched: " << *op << " backward static slice: ";
+        for (Operation *sliceOp : backwardSlice)
+          outs << "\n" << *sliceOp;
+      }
+    }
+
+    if (combinedSlicing) {
+      outs << "\n" << func.getName();
+      for (Operation *op : matchedOps) {
+        SetVector<Operation *> staticSlice = getSlice(op);
+        outs << "\nmatched: " << *op << " static slice: ";
+        for (Operation *sliceOp : staticSlice)
+          outs << "\n" << *sliceOp;
+      }
+    }
+
+    if (!outs.str().empty())
+      emitRemark(UnknownLoc::get(&getContext()), outs.str());
+  }
+};
+
 } // namespace
 
 namespace mlir {
@@ -99,6 +179,7 @@ namespace test {
 void registerTestSliceAnalysisPass() {
   PassRegistration<TestTopologicalSortPass>();
   PassRegistration<TestControlFlowPredecessorsPass>();
+  PassRegistration<TestSlicingUtilsPass>();
 }
 } // namespace test
 } // namespace mlir

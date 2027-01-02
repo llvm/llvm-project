@@ -69,3 +69,17 @@ TEST(StaticTileOffsetRange, checkIterator3DPermutation) {
     EXPECT_EQ(tileOffset, expected);
   }
 }
+
+TEST(IndexingUtils, computeShapeRatio) {
+  EXPECT_EQ(computeShapeRatio({8, 256}, {4, 8}),
+            (std::optional<SmallVector<int64_t>>{{2, 32}}));
+  EXPECT_EQ(computeShapeRatio({1, 3, 7, 8, 8}, {4, 8}),
+            (std::optional<SmallVector<int64_t>>{{1, 3, 7, 2, 1}}));
+  EXPECT_EQ(computeShapeRatio({1, 3, 7, 4, 4}, {4, 8}), std::nullopt);
+  EXPECT_EQ(computeShapeRatio({3, 4, 5, 8}, {2, 5, 2}),
+            (std::optional<SmallVector<int64_t>>{{3, 2, 1, 4}}));
+  EXPECT_EQ(computeShapeRatio({3, 4, 4, 8}, {2, 5, 2}), std::nullopt);
+  EXPECT_EQ(computeShapeRatio({1, 2, 10, 32}, {2, 5, 2}),
+            (std::optional<SmallVector<int64_t>>{{1, 1, 2, 16}}));
+  EXPECT_EQ(computeShapeRatio({128}, {4, 8}), std::nullopt);
+}

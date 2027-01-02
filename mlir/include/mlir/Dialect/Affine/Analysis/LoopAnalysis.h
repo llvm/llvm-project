@@ -27,7 +27,6 @@ class Value;
 
 namespace affine {
 class AffineForOp;
-class NestedPattern;
 
 /// Returns the trip count of the loop as an affine map with its corresponding
 /// operands if the latter is expressible as an affine expression, and nullptr
@@ -54,18 +53,6 @@ uint64_t getLargestDivisorOfTripCount(AffineForOp forOp);
 template <typename LoadOrStoreOp>
 bool isInvariantAccess(LoadOrStoreOp memOp, AffineForOp forOp);
 
-/// Given an induction variable `iv` of type AffineForOp and `indices` of type
-/// IndexType, returns the set of `indices` that are independent of `iv`.
-///
-/// Prerequisites (inherited from `isAccessInvariant` above):
-///   1. `iv` and `indices` of the proper type;
-///   2. at most one affine.apply is reachable from each index in `indices`;
-///
-/// Emits a note if it encounters a chain of affine.apply and conservatively
-///  those cases.
-DenseSet<Value, DenseMapInfo<Value>>
-getInvariantAccesses(Value iv, ArrayRef<Value> indices);
-
 /// Given:
 ///   1. an induction variable `iv` of type AffineForOp;
 ///   2. a `memoryOp` of type const LoadOp& or const StoreOp&;
@@ -85,23 +72,6 @@ getInvariantAccesses(Value iv, ArrayRef<Value> indices);
 /// conservative.
 template <typename LoadOrStoreOp>
 bool isContiguousAccess(Value iv, LoadOrStoreOp memoryOp, int *memRefDim);
-
-using VectorizableLoopFun = std::function<bool(AffineForOp)>;
-
-/// Checks whether the loop is structurally vectorizable; i.e.:
-///   1. no conditionals are nested under the loop;
-///   2. all nested load/stores are to scalar MemRefs.
-/// TODO: relax the no-conditionals restriction
-bool isVectorizableLoopBody(AffineForOp loop,
-                            NestedPattern &vectorTransferMatcher);
-
-/// Checks whether the loop is structurally vectorizable and that all the LoadOp
-/// and StoreOp matched have access indexing functions that are either:
-///   1. invariant along the loop induction variable created by 'loop';
-///   2. varying along at most one memory dimension. If such a unique dimension
-///      is found, it is written into `memRefDim`.
-bool isVectorizableLoopBody(AffineForOp loop, int *memRefDim,
-                            NestedPattern &vectorTransferMatcher);
 
 /// Checks where SSA dominance would be violated if a for op's body
 /// operations are shifted by the specified shifts. This method checks if a

@@ -833,7 +833,6 @@ cc_library(
         "//mlir:Transforms",
         "//mlir:ValueBoundsOpInterface",
         "//mlir:VectorDialect",
-        "//mlir:VectorUtils",
     ],
 )
 

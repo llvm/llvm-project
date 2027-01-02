@@ -126,7 +126,6 @@ inline void registerMLIRPassesForFortranTools() {
   mlir::registerLocationSnapshotPass();
   mlir::affine::registerAffinePipelineDataTransferPass();
 
-  mlir::affine::registerAffineVectorizePass();
   mlir::affine::registerAffineLoopUnrollPass();
   mlir::affine::registerAffineLoopUnrollAndJamPass();
   mlir::affine::registerSimplifyAffineStructuresPass();

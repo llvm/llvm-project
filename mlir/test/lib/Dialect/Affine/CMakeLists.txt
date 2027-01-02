@@ -9,7 +9,6 @@ add_mlir_library(MLIRAffineTransformsTestPasses
   TestLoopFusion.cpp
   TestLoopMapping.cpp
   TestLoopPermutation.cpp
-  TestVectorizationUtils.cpp
 
   EXCLUDE_FROM_LIBMLIR
 
@@ -34,7 +33,6 @@ mlir_target_link_libraries(MLIRAffineTransformsTestPasses PUBLIC
   MLIRSupport
   MLIRMemRefDialect
   MLIRTensorDialect
-  MLIRVectorUtils
   )
 
 target_include_directories(MLIRAffineTransformsTestPasses
