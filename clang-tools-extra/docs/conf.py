@@ -229,3 +229,23 @@ texinfo_documents = [
 
 # How to display URL addresses: 'footnote', 'no', or 'inline'.
 # texinfo_show_urls = 'footnote'
+
+
+def scope_options_to_check(app, docname, source):
+    """Tell Sphinx which check the options on a page belong to.
+
+    Several checks can have an option with the same name, such as StrictMode.
+    Without this, a link to it leads to a random one of these checks.
+
+    To link to an option from another page, name its check:
+    {option}`StrictMode <bugprone-argument-comment StrictMode>`.
+    """
+    prefix = "clang-tidy/checks/"
+    if docname.startswith(prefix):
+        check = docname[len(prefix) :].replace("/", "-")
+        # Sphinx calls the owner of an option a "program".
+        app.env.ref_context["std:program"] = check
+
+
+def setup(app):
+    app.connect("source-read", scope_options_to_check)

@@ -263,11 +263,12 @@ infrastructure are described first, followed by tool-specific sections.
 
 - Improved {doc}`bugprone-argument-comment
   <clang-tidy/checks/bugprone/argument-comment>` check by adding the
-  {option}`IgnoreMacros`, {option}`IgnoredParameterNames`,
-  {option}`NullPtrMacros` and {option}`BoolLiteralMacros` options.
-  The `ZeroOnly` value of {option}`CommentIntegerLiterals` adds comments only to
-  integer literals with the value zero. The option still accepts `true` and
-  `false`.
+  {option}`IgnoreMacros <bugprone-argument-comment IgnoreMacros>`,
+  {option}`IgnoredParameterNames <bugprone-argument-comment IgnoredParameterNames>`,
+  {option}`NullPtrMacros <bugprone-argument-comment NullPtrMacros>` and
+  {option}`BoolLiteralMacros <bugprone-argument-comment BoolLiteralMacros>` options.
+  The `ZeroOnly` value of {option}`CommentIntegerLiterals <bugprone-argument-comment CommentIntegerLiterals>`
+  adds comments only to integer literals with the value zero. The option still accepts `true` and `false`.
 
 - Improved {doc}`bugprone-assignment-in-if-condition
   <clang-tidy/checks/bugprone/assignment-in-if-condition>` check by ignoring
@@ -281,8 +282,8 @@ infrastructure are described first, followed by tool-specific sections.
 
 - Improved {doc}`bugprone-easily-swappable-parameters
   <clang-tidy/checks/bugprone/easily-swappable-parameters>` check by no longer
-  emitting empty notes for type aliases when {option}`ModelImplicitConversions`
-  is enabled.
+  emitting empty notes for type aliases when {option}`ModelImplicitConversions
+  <bugprone-easily-swappable-parameters ModelImplicitConversions>` is enabled.
 
 - Improved {doc}`bugprone-implicit-widening-of-multiplication-result
   <clang-tidy/checks/bugprone/implicit-widening-of-multiplication-result>` check
@@ -332,10 +333,12 @@ infrastructure are described first, followed by tool-specific sections.
   - Fixed false positives on `bsl::optional` and `bdlb::NullableValue`
     constructed from a value or returned by `bsl::make_optional`.
 
-  - Added the {option}`BoolSolverModel` option to allow use of a "Simple"
-    Boolean model that avoids relying on a SAT solver. Previously, only SAT was
-    available. This leads to faster analysis, but the trade-off is more false
-    positives (when has value checks involve correlated variables or ORs).
+  - Added the {option}`BoolSolverModel
+    <bugprone-unchecked-optional-access BoolSolverModel>` option to allow use of
+    a "Simple" Boolean model that avoids relying on a SAT solver. Previously,
+    only SAT was available. This leads to faster analysis, but the trade-off is
+    more false positives (when has value checks involve correlated variables or
+    ORs).
 
   - Fixed a crash and false positives when `ASSERT_TRUE` or `ASSERT_FALSE` is
     given a temporary optional, such as `ASSERT_TRUE(std::optional<int>(opt))`.
@@ -409,8 +412,8 @@ infrastructure are described first, followed by tool-specific sections.
 - Improved {doc}`misc-include-cleaner
   <clang-tidy/checks/misc/include-cleaner>` check:
 
-  - Match {option}`IgnoreHeaders` patterns containing `/` against header paths 
-    on Windows.
+  - Match {option}`IgnoreHeaders <misc-include-cleaner IgnoreHeaders>` patterns
+    containing `/` against header paths on Windows.
 
   - Fix a crash when a `.clang-format` file contains invalid configuration, such 
     as duplicate keys.
@@ -521,8 +524,8 @@ infrastructure are described first, followed by tool-specific sections.
 
 - Improved {doc}`performance-inefficient-vector-operation
   <clang-tidy/checks/performance/inefficient-vector-operation>` by adding the
-  {option}`ForRangeLoopClasses` to configure container classes that can be used
-  as sources in range-based `for` loops.
+  {option}`ForRangeLoopClasses <performance-inefficient-vector-operation ForRangeLoopClasses>`
+  to configure container classes that can be used as sources in range-based `for` loops.
 
 - Improved {doc}`performance-no-automatic-move
   <clang-tidy/checks/performance/no-automatic-move>` check by no longer
@@ -554,8 +557,8 @@ infrastructure are described first, followed by tool-specific sections.
 
 - Improved {doc}`readability-enum-initial-value
   <clang-tidy/checks/readability/enum-initial-value>` check by adding
-  the {option}`AllowReferencedInitialValues` to support the
-  `INT09-C-EX1` exception, allowing enumerators initialized by referencing
+  the {option}`AllowReferencedInitialValues <readability-enum-initial-value AllowReferencedInitialValues>`
+  to support the `INT09-C-EX1` exception, allowing enumerators initialized by referencing
   another enumerator in the same enum (e.g., `last = first`).
 
 - Improved {doc}`readability-function-cognitive-complexity
@@ -568,15 +571,16 @@ infrastructure are described first, followed by tool-specific sections.
   - Fixed a crash when a class inherits from a forward-declared base class.
 
   - Fixed a crash when checking forward-declared classes with
-    {option}`DefaultHungarianPrefix` enabled.
+    {option}`DefaultHungarianPrefix <readability-identifier-naming DefaultHungarianPrefix>` enabled.
 
-  - Fixed {option}`DefaultHungarianPrefix` being incorrectly diagnosed as an
-    invalid option.
+  - Fixed {option}`DefaultHungarianPrefix <readability-identifier-naming DefaultHungarianPrefix>`
+    being incorrectly diagnosed as an invalid option.
 
   - Fixed invalid fixes when renaming parameter packs used in `sizeof...`
     expressions.
 
-  - Added the {option}`TypedefInheritAnonTagConfig`, which checks a
+  - Added the {option}`TypedefInheritAnonTagConfig
+    <readability-identifier-naming TypedefInheritAnonTagConfig>`, which checks a
     typedef or type alias that provides the only name of an otherwise unnamed
     tag, such as `typedef enum {} MyEnum;`, against the style configured for
     that tag kind instead of the typedef or type alias style.
@@ -585,15 +589,17 @@ infrastructure are described first, followed by tool-specific sections.
     the new `LambdaCapture` options. Simple, non-init captures continue to follow
     the naming style of the variable they capture.
 
-  - Added the {option}`AllowTrailingUnderscore`, which permits a
+  - Added the {option}`AllowTrailingUnderscore
+    <readability-identifier-naming AllowTrailingUnderscore>`, which permits a
     single trailing underscore on any identifier.
 
 - Improved {doc}`readability-named-parameter
   <clang-tidy/checks/readability/named-parameter>` check by ignoring
   standard tag types (e.g. `std::in_place_t`, `std::allocator_arg_t`,
   `std::nothrow_t`, iterator tags, lock tags, etc.) that are used
-  exclusively for overload resolution. Added the {option}`IgnoredTypes`
-  option to allow customizing the set of ignored types.
+  exclusively for overload resolution. Added the {option}`IgnoredTypes
+  <readability-named-parameter IgnoredTypes>` option to allow customizing the
+  set of ignored types.
 
 - Improved {doc}`readability-non-const-parameter
   <clang-tidy/checks/readability/non-const-parameter>` check by fixing false
