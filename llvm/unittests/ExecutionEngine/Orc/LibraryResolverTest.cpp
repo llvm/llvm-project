@@ -623,6 +623,22 @@ TEST_F(LibraryResolverIT, LoaderPathSubstitutionAndResolve) {
   EXPECT_FALSE(EC) << "Expected no error resolving substituted dylib";
 }
 
+#if defined(__APPLE__)
+TEST_F(LibraryResolverIT, EmptyLoaderPathUsesExecutableDir) {
+  SmallString<512> ExecDir(sys::fs::getMainExecutable(nullptr, nullptr));
+  sys::path::remove_filename(ExecDir);
+  ASSERT_FALSE(ExecDir.empty());
+  std::string Expected = (ExecDir + "/libC.dylib").str();
+
+  // Without a loader path, both placeholders refer to the directory of the main
+  // executable.
+  DylibSubstitutor Substitutor;
+  Substitutor.configure("");
+  EXPECT_EQ(Substitutor.substitute("@loader_path/libC.dylib"), Expected);
+  EXPECT_EQ(Substitutor.substitute("@executable_path/libC.dylib"), Expected);
+}
+#endif
+
 TEST_F(LibraryResolverIT, ResolveFromUsrOrSystemPaths) {
   auto LibPathCache = std::make_shared<LibraryPathCache>();
   auto PResolver = std::make_shared<PathResolver>(LibPathCache);
