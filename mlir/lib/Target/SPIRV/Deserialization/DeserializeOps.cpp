@@ -112,16 +112,24 @@ Value spirv::Deserializer::getValue(uint32_t id) {
           opBuilder, unknownLoc, type, getFunctionSymbol(functionID));
     return value;
   }
-  if (auto undefComposite = getUndefComposite(id)) {
+  std::optional<std::pair<Type, SmallVector<uint32_t>>> composite =
+      getUndefComposite(id);
+  if (!composite)
+    composite = getDeferredSpecConstantComposite(id);
+  if (composite) {
     std::pair<Block *, uint32_t> key = {opBuilder.getInsertionBlock(), id};
     if (Value value = blockConstantMap.lookup(key))
       return value;
     // Recursion may rehash blockConstantMap, so insert last.
     SmallVector<Value> constituents;
-    for (uint32_t constituentID : undefComposite->second)
-      constituents.push_back(getValue(constituentID));
+    for (uint32_t constituentID : composite->second) {
+      Value constituent = getValue(constituentID);
+      if (!constituent)
+        return Value();
+      constituents.push_back(constituent);
+    }
     Value value = spirv::CompositeConstructOp::create(
-        opBuilder, unknownLoc, undefComposite->first, constituents);
+        opBuilder, unknownLoc, composite->first, constituents);
     blockConstantMap[key] = value;
     return value;
   }
@@ -240,6 +248,14 @@ LogicalResult spirv::Deserializer::processInstruction(
       return emitError(unknownLoc, "OpVariable initializer <id> ")
              << operands[3]
              << " has OpUndef constituents, which cannot be represented in "
+                "spirv.Variable";
+    }
+    if (operands.size() > 3 &&
+        deferredSpecConstCompositeMap.contains(operands[3])) {
+      return emitError(unknownLoc, "OpVariable initializer <id> ")
+             << operands[3]
+             << " is an OpSpecConstantComposite built as "
+                "spirv.CompositeConstruct, which cannot be represented in "
                 "spirv.Variable";
     }
     break;
