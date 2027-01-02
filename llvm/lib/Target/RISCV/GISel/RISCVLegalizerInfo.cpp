@@ -899,6 +899,14 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     return FPSize > 2 * IntSize;
   };
 
+  // Integers wider than 32 bits are converted to f16 through f32. Every integer
+  // in the f16 range fits exactly in f32, so only the second conversion rounds.
+  // bf16 would need round to odd, so it is not handled here.
+  LegalityPredicate IToFPNarrowVecPred = [=](const LegalityQuery &Query) {
+    unsigned IntSize = Query.Types[1].getScalarSizeInBits();
+    return Query.Types[0].getElementType() == f16 && IntSize > 32;
+  };
+
   getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
       .legalFor(ST.hasStdExtF(), {{f32, sXLen}})
       .legalFor(ST.hasStdExtD(), {{f64, sXLen}})
@@ -912,6 +920,10 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
             LLT IntTy = LLT::integer(Query.Types[0].getScalarSizeInBits() / 2);
             return std::make_pair(1u, Query.Types[1].changeElementType(IntTy));
           })
+      .widenScalarIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                         typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                         IToFPNarrowVecPred),
+                     changeElementTo(0, f32))
       .widenScalarToNextPow2(1)
       // Promote to XLen if the operation is legal.
       .widenScalarIf(
