@@ -99,3 +99,59 @@ entry:
   %cmp = icmp ne i128 %masked, 0
   ret i1 %cmp
 }
+
+; fabs must not compare the high-order double: that would raise an invalid
+; operation exception on a signaling NaN.
+define void @fabs_store(ppc_fp128 %x, ptr %p) nounwind {
+; LE-LABEL: fabs_store:
+; LE:       # %bb.0:
+; LE-NEXT:    mffprd 4, 1
+; LE-NEXT:    mffprd 3, 2
+; LE-NEXT:    rldicr 4, 4, 0, 0
+; LE-NEXT:    xsabsdp 0, 1
+; LE-NEXT:    stfd 0, 0(5)
+; LE-NEXT:    xor 3, 3, 4
+; LE-NEXT:    std 3, 8(5)
+; LE-NEXT:    blr
+;
+; BE-LABEL: fabs_store:
+; BE:       # %bb.0:
+; BE-NEXT:    stfd 2, -16(1)
+; BE-NEXT:    fabs 0, 1
+; BE-NEXT:    stfd 1, -24(1)
+; BE-NEXT:    ld 3, -16(1)
+; BE-NEXT:    ld 4, -24(1)
+; BE-NEXT:    stfd 0, -8(1)
+; BE-NEXT:    ld 6, -8(1)
+; BE-NEXT:    xor 4, 4, 6
+; BE-NEXT:    stfd 0, 0(5)
+; BE-NEXT:    rldicr 4, 4, 0, 0
+; BE-NEXT:    xor 3, 3, 4
+; BE-NEXT:    std 3, 8(5)
+; BE-NEXT:    blr
+;
+; BE32-LABEL: fabs_store:
+; BE32:       # %bb.0:
+; BE32-NEXT:    stwu 1, -48(1)
+; BE32-NEXT:    stfd 2, 24(1)
+; BE32-NEXT:    fabs 0, 1
+; BE32-NEXT:    lwz 6, 28(1)
+; BE32-NEXT:    stfd 1, 32(1)
+; BE32-NEXT:    lwz 4, 24(1)
+; BE32-NEXT:    lwz 5, 32(1)
+; BE32-NEXT:    stfd 0, 40(1)
+; BE32-NEXT:    stw 6, 20(1)
+; BE32-NEXT:    lwz 6, 40(1)
+; BE32-NEXT:    xor 5, 5, 6
+; BE32-NEXT:    rlwinm 5, 5, 0, 0, 0
+; BE32-NEXT:    xor 4, 4, 5
+; BE32-NEXT:    stw 4, 16(1)
+; BE32-NEXT:    lfd 1, 16(1)
+; BE32-NEXT:    stfd 0, 0(3)
+; BE32-NEXT:    stfd 1, 8(3)
+; BE32-NEXT:    addi 1, 1, 48
+; BE32-NEXT:    blr
+  %a = call ppc_fp128 @llvm.fabs.ppcf128(ppc_fp128 %x)
+  store ppc_fp128 %a, ptr %p
+  ret void
+}
