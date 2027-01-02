@@ -44,3 +44,16 @@ define i64 @insert_hi_v8i8(i64 %v, i32 %s) {
   %r = bitcast <8 x i8> %cat to i64
   ret i64 %r
 }
+
+define i64 @insert_lo_ashr(i64 %v, i32 %s) {
+; CHECK-LABEL: insert_lo_ashr:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sraiw a1, a1, 3
+; CHECK-NEXT:    ppaireo.w a0, a1, a0
+; CHECK-NEXT:    ret
+  %shift = ashr i32 %s, 3
+  %lo = zext i32 %shift to i64
+  %hi = and i64 %v, -4294967296
+  %r = or i64 %hi, %lo
+  ret i64 %r
+}

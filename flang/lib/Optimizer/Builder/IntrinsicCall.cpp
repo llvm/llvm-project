@@ -1140,7 +1140,7 @@ mlir::Value genComplexMathOp(fir::FirOpBuilder &builder, mlir::Location loc,
     // NOT use libm. Avoid libm when targeting AMDGPU as those symbols are not
     // available on the device and we rely on MLIR complex operations to
     // later map to OCML calls.
-    bool isAMDGPU = fir::getTargetTriple(builder.getModule()).isAMDGCN();
+    bool isAMDGPU = fir::getTargetTriple(builder.getModule()).isAMDGPU();
     if (!forceMlirComplex && !canUseApprox && !isAMDGPU) {
       result = genLibCall(builder, loc, mathOp, mathLibFuncType, args);
       LLVM_DEBUG(result.dump(); llvm::dbgs() << "\n");

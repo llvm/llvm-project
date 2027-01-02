@@ -253,9 +253,16 @@ template <class X> struct is_simple_type {
 template <typename To, typename From, typename Enable = void>
 struct CastIsPossible {
   static inline bool isPossible(const From &f) {
-    return isa_impl_wrap<
-        To, const From,
-        typename simplify_type<const From>::SimpleType>::doit(f);
+    // Fast path for plain pointers to avoid extra isa_impl_wrap instantiations.
+    if constexpr (std::is_pointer_v<From> && is_simple_type<From>::value) {
+      assert(f && "isa<> used on a null pointer");
+      return isa_impl<
+          To, std::remove_const_t<std::remove_pointer_t<From>>>::doit(*f);
+    } else {
+      return isa_impl_wrap<
+          To, const From,
+          typename simplify_type<const From>::SimpleType>::doit(f);
+    }
   }
 };
 

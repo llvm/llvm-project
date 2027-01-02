@@ -1218,7 +1218,11 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
           const LLT BigTy = Q.Types[BigTyIdx];
           const LLT LitTy = Q.Types[LitTyIdx];
           return BigTy.isScalar() && LitTy.isScalar() &&
-                 LitTy.getSizeInBits() * 2 < BigTy.getSizeInBits();
+                 LitTy.getSizeInBits() * 2 < BigTy.getSizeInBits() &&
+                 // Very large values cause exponentially many combines getting
+                 // through legalization. We currently rely on the merge /
+                 // unmerge being artifact combined.
+                 BigTy.getSizeInBits() <= 128;
         })
         .clampScalar(LitTyIdx, s8, s64)
         .clampScalar(BigTyIdx, s16, s128)

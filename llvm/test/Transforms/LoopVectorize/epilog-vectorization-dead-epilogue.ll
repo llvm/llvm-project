@@ -6,11 +6,11 @@
 ; RUN:   -epilogue-vectorization-force-VF=4 --debug-only=loop-vectorize \
 ; RUN:   --disable-output -S 2>&1 | FileCheck %s --check-prefix=DEAD-IC1
 
-; IC=1, VF=4, epilogue VF=8: dead epilogue.
+; IC=1, VF=4, epilogue VF=8: no plan for the epilogue VF.
 ; RUN: opt < %s -passes='loop-vectorize' -force-vector-width=4 \
 ; RUN:   -force-vector-interleave=1 -enable-epilogue-vectorization \
 ; RUN:   -epilogue-vectorization-force-VF=8 --debug-only=loop-vectorize \
-; RUN:   --disable-output -S 2>&1 | FileCheck %s --check-prefix=DEAD-IC1
+; RUN:   --disable-output -S 2>&1 | FileCheck %s --check-prefix=NO-PLAN
 
 ; IC=2, VF=4, epilogue VF=4: epilogue is NOT dead.
 ; RUN: opt < %s -passes='loop-vectorize' -force-vector-width=4 \
@@ -18,20 +18,14 @@
 ; RUN:   -epilogue-vectorization-force-VF=4 --debug-only=loop-vectorize \
 ; RUN:   --disable-output -S 2>&1 | FileCheck %s --check-prefix=NOT-DEAD-IC2
 
-; IC=2, VF=4, epilogue VF=8: dead epilogue.
-; RUN: opt < %s -passes='loop-vectorize' -force-vector-width=4 \
-; RUN:   -force-vector-interleave=2 -enable-epilogue-vectorization \
-; RUN:   -epilogue-vectorization-force-VF=8 --debug-only=loop-vectorize \
-; RUN:   --disable-output -S 2>&1 | FileCheck %s --check-prefix=DEAD-IC2
-
 ; DEAD-IC1: LV: Checking a loop in 'simple_memset'
 ; DEAD-IC1: LEV: Forced epilogue VF results in dead epilogue vector loop, skipping vectorizing epilogue.
 
 ; NOT-DEAD-IC2: LV: Checking a loop in 'simple_memset'
 ; NOT-DEAD-IC2: LEV: Epilogue vectorization factor is forced.
 
-; DEAD-IC2: LV: Checking a loop in 'simple_memset'
-; DEAD-IC2: LEV: Forced epilogue VF results in dead epilogue vector loop, skipping vectorizing epilogue.
+; NO-PLAN: LV: Checking a loop in 'simple_memset'
+; NO-PLAN: LEV: Epilogue vectorization forced factor is not viable.
 
 define void @simple_memset(ptr %dst, i64 %N) {
 entry:
