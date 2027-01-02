@@ -9,9 +9,12 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_X86_64_NEXTUPDOWNLONGDOUBLE_H
 #define LLVM_LIBC_SRC___SUPPORT_FPUTIL_X86_64_NEXTUPDOWNLONGDOUBLE_H
 
+#include "hdr/fenv_macros.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
 #include "src/__support/macros/properties/architectures.h"
 
 #if !defined(LIBC_TARGET_ARCH_IS_X86)
@@ -27,8 +30,13 @@ LIBC_INLINE LIBC_BIT_CAST_CONSTEXPR long double nextupdown(long double x) {
 
   using FPBits_t = FPBits<long double>;
   FPBits_t xbits(x);
-  if (xbits.is_nan() || xbits == FPBits_t::inf(sign))
+  if (LIBC_UNLIKELY(xbits.is_nan() || xbits == FPBits_t::inf(sign))) {
+    if (xbits.is_signaling_nan()) {
+      raise_except_if_required(FE_INVALID);
+      return FPBits_t::quiet_nan().get_val();
+    }
     return x;
+  }
 
   // Crossing the normal/subnormal boundary also changes the explicit
   // integer bit in the x86 extended precision encoding.

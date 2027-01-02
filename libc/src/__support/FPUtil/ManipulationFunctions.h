@@ -198,12 +198,16 @@ template <typename T, typename U,
                            int> = 0>
 LIBC_INLINE constexpr T nextafter(T from, U to) {
   FPBits<T> from_bits(from);
-  if (from_bits.is_nan())
-    return from;
-
   FPBits<U> to_bits(to);
-  if (to_bits.is_nan())
+  if (LIBC_UNLIKELY(from_bits.is_nan() || to_bits.is_nan())) {
+    if (from_bits.is_signaling_nan() || to_bits.is_signaling_nan()) {
+      raise_except_if_required(FE_INVALID);
+      return FPBits<T>::quiet_nan().get_val();
+    }
+    if (from_bits.is_nan())
+      return from;
     return cast<T>(to);
+  }
 
   // NOTE: This would work only if `U` has a greater or equal precision than
   // `T`. Otherwise `from` could loose its precision and the following statement
@@ -236,8 +240,13 @@ LIBC_INLINE constexpr T nextupdown(T x) {
   constexpr Sign sign = IsDown ? Sign::NEG : Sign::POS;
 
   FPBits<T> xbits(x);
-  if (xbits.is_nan() || xbits == FPBits<T>::inf(sign))
+  if (LIBC_UNLIKELY(xbits.is_nan() || xbits == FPBits<T>::inf(sign))) {
+    if (xbits.is_signaling_nan()) {
+      raise_except_if_required(FE_INVALID);
+      return FPBits<T>::quiet_nan().get_val();
+    }
     return x;
+  }
 
   using StorageType = typename FPBits<T>::StorageType;
   if (!xbits.is_zero()) {
