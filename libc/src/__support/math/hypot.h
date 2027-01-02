@@ -20,15 +20,19 @@
 #include "src/__support/macros/properties/cpu_features.h"
 
 #ifndef LIBC_MATH_HYPOT_IMPL
-#if defined(LIBC_TARGET_CPU_HAS_FPU_DOUBLE) && !defined(LIBC_USE_CONSTEXPR)
+#if defined(LIBC_TARGET_CPU_HAS_SQRT_DOUBLE) && !defined(LIBC_USE_CONSTEXPR)
 #define LIBC_MATH_HYPOT_IMPL double_eval
+#elif defined(LIBC_TARGET_CPU_HAS_SQRT_FLOAT) && !defined(LIBC_USE_CONSTEXPR)
+#define LIBC_MATH_HYPOT_IMPL float_eval
 #else
 #define LIBC_MATH_HYPOT_IMPL integer_eval
-#endif
+#endif // LIBC_TARGET_CPU_HAS_SQRT_* && !LIBC_USE_CONSTEXPR
 #endif // !LIBC_MATH_HYPOT_IMPL
 
 #if LIBC_MATH_IMPL_IS(LIBC_MATH_HYPOT_IMPL, integer_eval)
 #include "src/__support/math/hypot_integer_eval.h"
+#elif LIBC_MATH_IMPL_IS(LIBC_MATH_HYPOT_IMPL, float_eval)
+#include "src/__support/math/hypot_float_eval.h"
 #elif LIBC_MATH_IMPL_IS(LIBC_MATH_HYPOT_IMPL, double_eval)
 #include "src/__support/math/hypot_double_eval.h"
 #else

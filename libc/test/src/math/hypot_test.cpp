@@ -14,6 +14,7 @@
 #include "HypotTest.h"
 
 #include "src/__support/math/hypot_double_eval.h"
+#include "src/__support/math/hypot_float_eval.h"
 #include "src/__support/math/hypot_integer_eval.h"
 #include "src/math/hypot.h"
 
@@ -45,4 +46,5 @@
 
 LIST_HYPOT_TESTS(Default, LIBC_NAMESPACE::hypot)
 LIST_HYPOT_TESTS(DoubleEval, LIBC_NAMESPACE::math::double_eval::hypot)
+LIST_HYPOT_TESTS(FloatEval, LIBC_NAMESPACE::math::float_eval::hypot)
 LIST_HYPOT_TESTS(IntegerEval, LIBC_NAMESPACE::math::integer_eval::hypot)
