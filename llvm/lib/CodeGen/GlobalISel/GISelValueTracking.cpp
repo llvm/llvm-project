@@ -2038,6 +2038,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     const RoundingMode RM =
         IsStrict ? RoundingMode::Dynamic : RoundingMode::NearestTiesToEven;
 
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
     bool WantNegative =
         IsAdd &&
         (InterestedClasses & KnownFPClass::OrderedLessThanZeroMask) != fcNone;
@@ -2056,13 +2058,16 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask;
     if (InterestedClasses & fcNan)
       InterestedSrcs |= fcInf;
+    // nsz can flip the sign of an input zero, so either zero sign matters.
+    if (HasNSZ && (InterestedSrcs & fcZero))
+      InterestedSrcs |= fcZero;
 
     // Special case fadd x, x (canonical form of fmul x, 2).
     if (IsAdd && LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
       KnownFPClass KnownSelf;
       computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSelf,
                           Depth + 1);
-      Known = KnownFPClass::fadd_self(KnownSelf, RM, Mode);
+      Known = KnownFPClass::fadd_self(KnownSelf, RM, Mode, HasNSZ);
       break;
     }
 
@@ -2079,9 +2084,9 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     }
 
     if (IsAdd)
-      Known = KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode);
+      Known = KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode, HasNSZ);
     else
-      Known = KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode);
+      Known = KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FMUL: {

@@ -444,6 +444,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
   case Instruction::FAdd:
   case Instruction::FSub: {
     KnownFPClass KnownLHS, KnownRHS;
+    const bool HasNSZ = FMF.noSignedZeros();
 
     // fadd x, x can be handled more aggressively.
     if (I->getOperand(0) == I->getOperand(1) &&
@@ -487,7 +488,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         return I;
 
       Known = KnownFPClass::fadd_self(KnownLHS, RoundingMode::NearestTiesToEven,
-                                      Mode);
+                                      Mode, HasNSZ);
       KnownRHS = KnownLHS;
     } else {
       FPClassTest SrcDemandedMask = fcFinite;
@@ -510,9 +511,11 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       Known = I->getOpcode() == Instruction::FAdd
                   ? KnownFPClass::fadd(KnownLHS, KnownRHS,
-                                       RoundingMode::NearestTiesToEven, Mode)
+                                       RoundingMode::NearestTiesToEven, Mode,
+                                       HasNSZ)
                   : KnownFPClass::fsub(KnownLHS, KnownRHS,
-                                       RoundingMode::NearestTiesToEven, Mode);
+                                       RoundingMode::NearestTiesToEven, Mode,
+                                       HasNSZ);
     }
 
     Known.knownNot(~DemandedMask);
