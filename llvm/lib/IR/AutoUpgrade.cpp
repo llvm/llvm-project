@@ -8171,11 +8171,11 @@ std::string llvm::UpgradeDataLayoutString(StringRef DL, StringRef TT) {
     if (!DL.contains("-p9") && !DL.starts_with("p9"))
       Res.append("-p9:192:256:256:32");
 
-    // Add sizing for address space 10 through 15.
+    // Add sizing for address space 10 through 15 and 18.
     // AS 10, 11 and 14 are reserved and defaulted to 32:32
     // AS 12 is reserved for downstream and keeps the default (64-bit) size.
-    // AS 13 and 15 are in use and are 32:32.
-    for (StringRef AS : {"p10", "p11", "p13", "p14", "p15"}) {
+    // AS 13, 15 and 18 are in use and are 32:32.
+    for (StringRef AS : {"p10", "p11", "p13", "p14", "p15", "p18"}) {
       if (!DL.contains(("-" + AS).str()) && !DL.starts_with(AS))
         Res.append(("-" + AS + ":32:32").str());
     }
