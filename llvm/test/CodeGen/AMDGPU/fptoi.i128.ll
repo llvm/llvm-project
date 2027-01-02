@@ -80,10 +80,9 @@ define i128 @fptosi_f64_to_i128(double %x) {
 ; SDAG-NEXT:    v_add_co_u32_e32 v2, vcc, v8, v2
 ; SDAG-NEXT:    v_addc_co_u32_e64 v3, s[8:9], 0, 0, vcc
 ; SDAG-NEXT:    v_mad_u64_u32 v[2:3], s[8:9], v5, v6, v[2:3]
-; SDAG-NEXT:    v_mul_lo_u32 v5, v6, v5
 ; SDAG-NEXT:    v_mad_u64_u32 v[2:3], s[8:9], v6, v4, v[2:3]
-; SDAG-NEXT:    v_mul_lo_u32 v4, v6, v4
-; SDAG-NEXT:    v_add3_u32 v3, v4, v3, v5
+; SDAG-NEXT:    v_mad_u64_u32 v[3:4], s[8:9], v6, v4, v[3:4]
+; SDAG-NEXT:    v_mad_i32_i24 v3, v6, v5, v3
 ; SDAG-NEXT:  .LBB0_5: ; %Flow1
 ; SDAG-NEXT:    s_or_b64 exec, exec, s[4:5]
 ; SDAG-NEXT:  .LBB0_6: ; %fp-to-i-cleanup

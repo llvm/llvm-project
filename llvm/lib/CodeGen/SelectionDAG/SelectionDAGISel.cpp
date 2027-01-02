@@ -1110,6 +1110,12 @@ void SelectionDAGISel::CodeGenAndEmitDAG() {
   if (ViewDAGCombine2 && MatchFilterBB)
     CurDAG->viewGraph("dag-combine2 input for " + BlockName);
 
+  // Capture live-out KnownBits/NumSignBits before AfterLegalizeDAG combining,
+  // because promotions (e.g. narrow shl on targets where the type is
+  // undesirable) and demanded-bits simplifications can drop nuw/nsw flags.
+  if (OptLevel != CodeGenOptLevel::None)
+    ComputeLiveOutVRegInfo();
+
   // Run the DAG combiner in post-legalize mode.
   {
     NamedRegionTimer T("combine2", "DAG Combining 2", GroupName,

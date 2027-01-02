@@ -332,6 +332,19 @@ public:
 
     LiveOutRegInfo.grow(Reg);
     LiveOutInfo &LOI = LiveOutRegInfo[Reg];
+    // Preserve known bits and sign bits captured before later DAG combines
+    // when the bit width matches and there is no conflict.
+    if (LOI.IsValid && LOI.Known.getBitWidth() == Known.getBitWidth() &&
+        (LOI.NumSignBits > 1 || !LOI.Known.isUnknown())) {
+      KnownBits Combined;
+      Combined.Zero = LOI.Known.Zero | Known.Zero;
+      Combined.One = LOI.Known.One | Known.One;
+      if (!Combined.hasConflict()) {
+        LOI.NumSignBits = std::max(LOI.NumSignBits, NumSignBits);
+        LOI.Known = std::move(Combined);
+        return;
+      }
+    }
     LOI.NumSignBits = NumSignBits;
     LOI.Known.One = Known.One;
     LOI.Known.Zero = Known.Zero;
