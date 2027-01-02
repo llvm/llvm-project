@@ -3312,9 +3312,9 @@ void Generic_GCC::addGenericOffloadRTLibs(unsigned ActiveKinds,
     CmdArgs.push_back(
         Args.MakeArgString(StringRef("-L") + RocmInstallation->getLibPath()));
 
-  // For HIP device PGO, link clang_rt.profile_rocm when available. It is a
-  // self-contained superset of clang_rt.profile, emitted first so the base
-  // archive stays inert.
+  // For HIP profiling, link clang_rt.profile_rocm when available. It is a
+  // superset of clang_rt.profile, emitted first so the base archive stays
+  // inert.
   if ((ActiveKinds & Action::OFK_HIP) && needsProfileRT(Args) &&
       getVFS().exists(getCompilerRT(Args, "profile_rocm", FT_Static))) {
     CmdArgs.push_back(getCompilerRTArgString(Args, "profile_rocm"));
@@ -3322,6 +3322,11 @@ void Generic_GCC::addGenericOffloadRTLibs(unsigned ActiveKinds,
     // constructor self-skips when the program does not use hipModuleLoad.
     CmdArgs.push_back("-u");
     CmdArgs.push_back("__llvm_profile_offload_register_dynamic_module");
+
+    // Before glibc 2.34, the runtime's pthread and dl symbols are in separate
+    // libraries. Keep them after the static archive for --as-needed links.
+    if (getTriple().isOSGlibc() && !Args.hasArg(options::OPT_nodefaultlibs))
+      CmdArgs.append({"-lpthread", "-ldl"});
   }
 }
 
