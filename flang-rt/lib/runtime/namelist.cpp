@@ -112,10 +112,11 @@ static RT_API_ATTRS bool GetLowerCaseName(IoStatementState &io, char buffer[],
         io.HandleRelativePosition(byteLength);
         ch = io.GetCurrentChar(byteLength);
       } while (++j < maxLength && ch && IsLegalIdChar(*ch));
-      buffer[j++] = '\0';
-      if (j <= maxLength) {
+      if (j < maxLength) {
+        buffer[j] = '\0';
         return true;
       }
+      buffer[maxLength - 1] = '\0'; // too long; truncate for the message
       if (crashIfTooLong) {
         io.GetIoErrorHandler().SignalError(
             "Identifier '%s...' in NAMELIST input group is too long", buffer);
