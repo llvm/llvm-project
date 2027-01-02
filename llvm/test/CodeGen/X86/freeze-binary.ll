@@ -809,8 +809,7 @@ define i32 @freeze_saddo(i32 %a0, i32 %a1, i8 %a2, i8 %a3) nounwind {
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    addb {{[0-9]+}}(%esp), %cl
-; X86-NEXT:    adcl $0, %eax
-; X86-NEXT:    addl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    adcl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: freeze_saddo:
@@ -837,8 +836,7 @@ define i32 @freeze_uaddo(i32 %a0, i32 %a1, i8 %a2, i8 %a3) nounwind {
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    addb {{[0-9]+}}(%esp), %cl
-; X86-NEXT:    adcl $0, %eax
-; X86-NEXT:    addl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    adcl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: freeze_uaddo:
@@ -919,6 +917,124 @@ define i32 @freeze_usubo(i32 %a0, i32 %a1, i8 %a2, i8 %a3) nounwind {
   %v = extractvalue {i32, i1} %f, 0
   %r = sub i32 %v, %a1
   ret i32 %r
+}
+
+define i32 @freeze_saddo_overflow(ptr %p, i32 %b) nounwind {
+; X86-LABEL: freeze_saddo_overflow:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl (%eax), %eax
+; X86-NEXT:    incl %eax
+; X86-NEXT:    jno .LBB47_2
+; X86-NEXT:  # %bb.1:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:  .LBB47_2:
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_saddo_overflow:
+; X64:       # %bb.0:
+; X64-NEXT:    movl (%rdi), %eax
+; X64-NEXT:    incl %eax
+; X64-NEXT:    cmovol %esi, %eax
+; X64-NEXT:    retq
+  %x = load i32, ptr %p
+  %t = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %x, i32 1)
+  %sum = extractvalue { i32, i1 } %t, 0
+  %ov = extractvalue { i32, i1 } %t, 1
+  %f = freeze i1 %ov
+  %r = select i1 %f, i32 %b, i32 %sum
+  ret i32 %r
+}
+
+define <4 x i32> @freeze_usubo_overflow_v4i32(ptr %p, <4 x i32> %a, <4 x i32> %b) nounwind {
+; X86-LABEL: freeze_usubo_overflow_v4i32:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movdqa (%eax), %xmm2
+; X86-NEXT:    movdqa {{.*#+}} xmm3 = [2147483648,2147483648,2147483648,2147483648]
+; X86-NEXT:    movdqa %xmm2, %xmm4
+; X86-NEXT:    pxor %xmm3, %xmm4
+; X86-NEXT:    psubd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2 # [42,42,42,42]
+; X86-NEXT:    pxor %xmm3, %xmm2
+; X86-NEXT:    pcmpgtd %xmm4, %xmm2
+; X86-NEXT:    pand %xmm2, %xmm0
+; X86-NEXT:    pandn %xmm1, %xmm2
+; X86-NEXT:    por %xmm2, %xmm0
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_usubo_overflow_v4i32:
+; X64:       # %bb.0:
+; X64-NEXT:    vmovdqa (%rdi), %xmm2
+; X64-NEXT:    vpbroadcastd {{.*#+}} xmm3 = [42,42,42,42]
+; X64-NEXT:    vpsubd %xmm3, %xmm2, %xmm3
+; X64-NEXT:    vpminud %xmm2, %xmm3, %xmm2
+; X64-NEXT:    vpcmpeqd %xmm2, %xmm3, %xmm2
+; X64-NEXT:    vblendvps %xmm2, %xmm1, %xmm0, %xmm0
+; X64-NEXT:    retq
+  %x = load <4 x i32>, ptr %p
+  %t = call { <4 x i32>, <4 x i1> } @llvm.usub.with.overflow.v4i32(<4 x i32> %x, <4 x i32> splat (i32 42))
+  %ov = extractvalue { <4 x i32>, <4 x i1> } %t, 1
+  %f = freeze <4 x i1> %ov
+  %r = select <4 x i1> %f, <4 x i32> %a, <4 x i32> %b
+  ret <4 x i32> %r
+}
+
+define i32 @freeze_umulo_overflow(ptr %p, i32 %a, i32 %b) nounwind {
+; X86-LABEL: freeze_umulo_overflow:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl (%eax), %eax
+; X86-NEXT:    movl $3, %ecx
+; X86-NEXT:    mull %ecx
+; X86-NEXT:    leal {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    leal {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    cmovbl %eax, %ecx
+; X86-NEXT:    movl (%ecx), %eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_umulo_overflow:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %edx, %ecx
+; X64-NEXT:    movl (%rdi), %eax
+; X64-NEXT:    movl $3, %edx
+; X64-NEXT:    mull %edx
+; X64-NEXT:    cmovbl %esi, %ecx
+; X64-NEXT:    movl %ecx, %eax
+; X64-NEXT:    retq
+  %x = load i32, ptr %p
+  %t = call { i32, i1 } @llvm.umul.with.overflow.i32(i32 %x, i32 3)
+  %ov = extractvalue { i32, i1 } %t, 1
+  %f = freeze i1 %ov
+  %r = select i1 %f, i32 %a, i32 %b
+  ret i32 %r
+}
+
+define i8 @freeze_select_uaddo_overflow(ptr %p, ptr %q, i8 %y) nounwind {
+; X86-LABEL: freeze_select_uaddo_overflow:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movzbl (%eax), %eax
+; X86-NEXT:    addb {{[0-9]+}}(%esp), %al
+; X86-NEXT:    setb %al
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_select_uaddo_overflow:
+; X64:       # %bb.0:
+; X64-NEXT:    addb (%rdi), %dl
+; X64-NEXT:    setb %al
+; X64-NEXT:    retq
+  %x = load i8, ptr %p
+  %c = load i1, ptr %q
+  %fx = freeze i8 %x
+  %t1 = call {i8, i1} @llvm.uadd.with.overflow.i8(i8 %x, i8 %y)
+  %t2 = call {i8, i1} @llvm.uadd.with.overflow.i8(i8 %fx, i8 %y)
+  %o1 = extractvalue {i8, i1} %t1, 1
+  %o2 = extractvalue {i8, i1} %t2, 1
+  %z1 = zext i1 %o1 to i8
+  %z2 = zext i1 %o2 to i8
+  %s = select i1 %c, i8 %z1, i8 %z2
+  %f = freeze i8 %s
+  ret i8 %f
 }
 
 define i32 @freeze_scmp(i32 %a0) nounwind {

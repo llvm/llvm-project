@@ -19162,8 +19162,15 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   // the freeze through to the operands that are not guaranteed non-poison.
   // NOTE: we will strip poison-generating flags, so ignore them here.
   if (DAG.canCreateUndefOrPoison(N0, UndefPoisonKind::UndefOrPoison,
-                                 /*ConsiderFlags*/ false) ||
-      N0->getNumValues() != 1 || !N0->hasOneUse())
+                                 /*ConsiderFlags*/ false))
+    return SDValue();
+
+  // Only push through overflow nodes before type legalization to avoid
+  // interfering with expanded carry chains.
+  // TODO: Support other multi-result nodes (see #246053).
+  bool HasMultipleResults = N0->getNumValues() != 1;
+  if (HasMultipleResults &&
+      (LegalTypes || !ISD::isOverflowIntrOpRes(N0.getValue(1))))
     return SDValue();
 
   // TOOD: we should always allow multiple operands, however this increases the
@@ -19286,7 +19293,10 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   SafeFlags.setAllowReassociation(SrcFlags.hasAllowReassociation());
   SafeFlags.setApproximateFuncs(SrcFlags.hasApproximateFuncs());
   SafeFlags.setAllowReciprocal(SrcFlags.hasAllowReciprocal());
-  return DAG.getNode(N0.getOpcode(), DL, N0->getVTList(), Ops, SafeFlags);
+  SDValue Res =
+      DAG.getNode(N0.getOpcode(), DL, N0->getVTList(), Ops, SafeFlags);
+  // getNode() may fold a single-result node to a value with a non-zero ResNo.
+  return HasMultipleResults ? Res.getValue(N0.getResNo()) : Res;
 }
 
 // Returns true if N is an FMUL that may be contracted into a fused multiply
