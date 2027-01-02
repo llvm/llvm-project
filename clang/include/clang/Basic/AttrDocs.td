@@ -6686,7 +6686,7 @@ void f () {
   }];
 }
 
-def AnyX86NoCfCheckDocs : Documentation {
+def NoCfCheckDocs : Documentation {
   let Category = DocCatFunction;
   let Content = [{
 Jump Oriented Programming attacks rely on tampering with addresses used by
@@ -6695,11 +6695,16 @@ intended bytes in the binary.
 X86 Supports Indirect Branch Tracking (IBT) as part of Control-Flow
 Enforcement Technology (CET). IBT instruments ENDBR instructions used to
 specify valid targets of indirect call / jmp.
+RISC-V offers the Zicfilp extension, which specifies the LPAD instruction.
+It fulfills the same purpose as X86 ENDBR, marking valid targets of indirect
+call / jmp.
 The `nocf_check` attribute has two roles:
-1\. Appertains to a function - do not add ENDBR instruction at the beginning of
-the function.
-2\. Appertains to a function pointer - do not track the target function of this
-pointer (by adding nocf_check prefix to the indirect-call instruction).
+1\. Appertains to a function - do not add ENDBR/LPAD instruction at the
+beginning of the function.
+2\. Appertains to a function pointer - for X86, do not track the target
+function of this pointer (by adding nocf_check prefix to the indirect-call
+instruction). For RISC-V, use a software-guarded transfer, bypassing the LPAD
+requirement.
 }];
 }
 

@@ -1,4 +1,6 @@
 // RUN: %clang_cc1 -triple=i386-unknown-unknown -verify -fcf-protection=branch -std=c++11 -fsyntax-only %s
+// RUN: %clang_cc1 -triple=riscv32-unknown-linux-gnu -verify -fcf-protection=branch -mcf-branch-label-scheme=unlabeled -std=c++11 -fsyntax-only %s
+// RUN: %clang_cc1 -triple=riscv64-unknown-linux-gnu -verify -fcf-protection=branch -mcf-branch-label-scheme=unlabeled -std=c++11 -fsyntax-only %s
 
 // Function pointer definition.
 [[gnu::nocf_check]] typedef void (*FuncPointerWithNoCfCheck)(void); // no-warning
