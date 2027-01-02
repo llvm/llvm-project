@@ -303,12 +303,31 @@ bool SafeStack::IsSafeStackAlloca(const Value *AllocaPtr, uint64_t AllocaSize) {
           return false;
         break;
 
+      case Instruction::AtomicRMW:
+      case Instruction::AtomicCmpXchg: {
+        if (UI.getOperandNo() != 0) {
+          // The pointer is not the address of the access but may be stored.
+          LLVM_DEBUG(dbgs()
+                     << "[SafeStack] Unsafe alloca: " << *AllocaPtr
+                     << "\n            atomic use of address: " << *I << "\n");
+          return false;
+        }
+
+        // The last operand has the type of the accessed memory.
+        Type *AccessTy = I->getOperand(I->getNumOperands() - 1)->getType();
+        if (!IsAccessSafe(UI, DL.getTypeStoreSize(AccessTy), AllocaPtr,
+                          AllocaSize))
+          return false;
+        break;
+      }
+
       case Instruction::Ret:
         // Information leak.
         return false;
 
       case Instruction::Call:
-      case Instruction::Invoke: {
+      case Instruction::Invoke:
+      case Instruction::CallBr: {
         const CallBase &CS = *cast<CallBase>(I);
 
         if (I->isLifetimeStartOrEnd())
