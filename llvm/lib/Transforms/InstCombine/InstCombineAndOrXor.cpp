@@ -1342,6 +1342,111 @@ foldAndOrOfICmpsWithConstEq(CmpPredicate PredL, Value *LHS0, Value *LHS1,
                              SubstituteCmp);
 }
 
+/// Fold a range check on X combined with a power-of-two check on X
+/// (`ctpop(X) == 1` or `ctpop(X) u< 2`, and their De Morgan duals under `or`)
+/// when the range contains at most 2 matching values:
+///   (X in [Lo, Hi]) && isPow2(X) -> false / X == P / ((X - P) & ~P) == 0
+///   (X not in [Lo, Hi]) || !isPow2(X) -> true / X != P / ((X - P) & ~P) != 0
+/// Also used for logical and/or; must be poison-safe.
+static Value *foldAndOrOfICmpRangeAndCtpop(Value *V1, const ConstantRange &CR1,
+                                           bool LHSOneUse, Value *V2,
+                                           const ConstantRange &CR2,
+                                           bool RHSOneUse, bool IsAnd,
+                                           InstCombiner::BuilderTy &Builder) {
+  const ConstantRange *RangeCR = &CR1, *PopCR = &CR2;
+  Value *X = V1;
+  if (match(V1, m_Ctpop(m_Specific(V2)))) {
+    X = V2;
+    std::swap(RangeCR, PopCR);
+  } else if (!match(V2, m_Ctpop(m_Specific(V1)))) {
+    return nullptr;
+  }
+
+  // Normalize to AND form via De Morgan's Law:
+  //   (X in Range) && (ctpop(X) in PopRange)
+  // For OR, we compute !(X in !Range && ctpop(X) in !PopRange).
+  ConstantRange PopRange = IsAnd ? *PopCR : PopCR->inverse();
+  unsigned BitWidth = PopRange.getBitWidth();
+  bool IncludeZero;
+  if (const APInt *Single = PopRange.getSingleElement();
+      Single && Single->isOne()) {
+    IncludeZero = false;
+  } else if (BitWidth > 1 && PopRange.getLower().isZero() &&
+             PopRange.getUpper() == 2) {
+    IncludeZero = true;
+  } else {
+    return nullptr;
+  }
+
+  ConstantRange Range = IsAnd ? *RangeCR : RangeCR->inverse();
+  SmallVector<APInt, 2> Matches;
+  if (IncludeZero && Range.contains(APInt::getZero(BitWidth)))
+    Matches.push_back(APInt::getZero(BitWidth));
+
+  // Collect powers of two 1<<K in [KMin, KEnd) without exceeding 2 matches.
+  auto AddPow2Range = [&](unsigned KMin, unsigned KEnd) {
+    if (KEnd <= KMin)
+      return true;
+    if (KEnd - KMin > 2 - Matches.size())
+      return false;
+    for (unsigned K = KMin; K < KEnd; ++K)
+      Matches.push_back(APInt::getOneBitSet(BitWidth, K));
+    return true;
+  };
+
+  unsigned KMin = 0, KEnd = BitWidth;
+  if (Range.isEmptySet()) {
+    KEnd = 0;
+  } else if (Range.isWrappedSet()) {
+    if (!AddPow2Range(0, Range.getUpper().ceilLogBase2()))
+      return nullptr;
+    KMin = Range.getLower().ceilLogBase2();
+  } else if (!Range.isFullSet()) {
+    KMin = Range.getLower().isZero() ? 0 : Range.getLower().ceilLogBase2();
+    KEnd =
+        Range.getUpper().isZero() ? BitWidth : Range.getUpper().ceilLogBase2();
+  }
+  if (!AddPow2Range(KMin, KEnd))
+    return nullptr;
+
+  Type *Ty = X->getType();
+  if (Matches.empty())
+    return ConstantInt::getBool(CmpInst::makeCmpResultType(Ty), !IsAnd);
+
+  ICmpInst::Predicate EqPred = IsAnd ? ICmpInst::ICMP_EQ : ICmpInst::ICMP_NE;
+  if (Matches.size() == 1)
+    return Builder.CreateICmp(EqPred, X, ConstantInt::get(Ty, Matches[0]));
+
+  const APInt &VLo = Matches[0];
+  APInt Diff = Matches[1] - VLo;
+  if (!Diff.isPowerOf2())
+    return nullptr;
+
+  if (Diff.isOne()) {
+    ConstantRange AdjCR(VLo, VLo + 2);
+    if (!IsAnd)
+      AdjCR = AdjCR.inverse();
+    CmpInst::Predicate NewPred;
+    APInt NewC, Offset;
+    AdjCR.getEquivalentICmp(NewPred, NewC, Offset);
+    Value *NewV = X;
+    if (!Offset.isZero()) {
+      if (!LHSOneUse && !RHSOneUse)
+        return nullptr;
+      NewV = Builder.CreateAdd(X, ConstantInt::get(Ty, Offset));
+    }
+    return Builder.CreateICmp(NewPred, NewV, ConstantInt::get(Ty, NewC));
+  }
+
+  if (VLo.isZero() ? (!LHSOneUse && !RHSOneUse) : (!LHSOneUse || !RHSOneUse))
+    return nullptr;
+
+  Value *NewV =
+      VLo.isZero() ? X : Builder.CreateAdd(X, ConstantInt::get(Ty, -VLo));
+  Value *Masked = Builder.CreateAnd(NewV, ConstantInt::get(Ty, ~Diff));
+  return Builder.CreateICmp(EqPred, Masked, ConstantInt::getNullValue(Ty));
+}
+
 /// Fold (icmp Pred1 V1, C1) & (icmp Pred2 V2, C2)
 /// or   (icmp Pred1 V1, C1) | (icmp Pred2 V2, C2)
 /// into a single comparison using range-based reasoning.
@@ -1388,7 +1493,8 @@ Value *InstCombinerImpl::foldAndOrOfICmpsUsingRanges(
   auto &[V1, CR1] = *RC1;
   auto &[V2, CR2] = *RC2;
   if (V1 != V2)
-    return nullptr;
+    return foldAndOrOfICmpRangeAndCtpop(V1, CR1, LHSOneUse, V2, CR2, RHSOneUse,
+                                        IsAnd, Builder);
 
   // For 'and', we use the De Morgan's Laws to simplify the implementation.
   if (IsAnd) {
