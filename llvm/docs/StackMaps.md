@@ -191,7 +191,8 @@ address of a function (optionally null), and the fourth operand
 specifies how many of the following variable operands are considered
 function call arguments. The remaining variable number of operands are
 the `live values` for which locations will be recorded in the stack
-map.
+map. The target must be a constant: null, a global value, or an
+integer constant cast to a pointer.
 
 #### Semantics:
 

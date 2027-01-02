@@ -88,6 +88,9 @@ Makes programs 10x faster by doing Special New Thing.
   freeing the underlying object (as opposed to only frees through that specific
   pointer). Renamed `!nofree` metadata to `!nofreeobj`, as it has the same
   semantics.
+* The IR verifier now rejects `llvm.experimental.patchpoint` calls whose target
+  is not a constant address (null, a global value, or an integer constant cast
+  to a pointer); such targets previously crashed the backends.
 * The following VP intrinsics have been removed:
   * `llvm.vp.select.*`
   * `llvm.vp.add.*`
