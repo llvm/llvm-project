@@ -235,3 +235,20 @@ func.func @test_not_sunk_deeply(%arg0: i32) -> i32 {
   }) : () -> i32
   return %1 : i32
 }
+
+// -----
+
+// CHECK-LABEL: @no_sink_llvm_is_constant
+// CHECK-SAME: (%[[V0:.*]]: i32, %[[COND:.*]]: i1)
+func.func private @consume_i1(i1)
+func.func @no_sink_llvm_is_constant(%v0: i32, %cond: i1) {
+  // CHECK: %[[C:.*]] = "llvm.intr.is.constant"(%[[V0]]) : (i32) -> i1
+  // CHECK: scf.if %[[COND]] {
+  // CHECK-NEXT: func.call @consume_i1(%[[C]]) : (i1) -> ()
+  // CHECK-NEXT: }
+  %x = "llvm.intr.is.constant"(%v0) : (i32) -> i1
+  scf.if %cond {
+    func.call @consume_i1(%x) : (i1) -> ()
+  }
+  return
+}

@@ -50,5 +50,15 @@ void LLVM::AssumeOp::build(OpBuilder &builder, OperationState &state,
 
 LogicalResult LLVM::AssumeOp::verify() { return verifyOperandBundles(*this); }
 
+//===----------------------------------------------------------------------===//
+// IsConstantOp (intrinsic)
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability LLVM::IsConstantOp::getSpeculatability() {
+  // llvm.is.constant is convergent and must not be sunk into conditional
+  // branches or speculatively executed under a different control dependence.
+  return Speculation::NotSpeculatable;
+}
+
 #define GET_OP_CLASSES
 #include "mlir/Dialect/LLVMIR/LLVMGeneralIntrinsicOps.cpp.inc"

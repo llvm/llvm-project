@@ -900,7 +900,11 @@ def LLVM_SSACopyOp : LLVM_OneResultIntrOp<"ssa.copy", [], [0],
   let assemblyFormat = "$operand attr-dict `:` type($operand)";
 }
 
-def LLVM_IsConstantOp : LLVM_IntrOp<"is.constant", [], [0], [Pure], 1> {
+def LLVM_IsConstantOp
+    : LLVM_IntrOp<"is.constant", [], [0],
+                  [NoMemoryEffect,
+                   DeclareOpInterfaceMethods<ConditionallySpeculatable>],
+                  1> {
   let arguments = (ins LLVM_Type:$val);
   let results = (outs I1:$res);
 }
