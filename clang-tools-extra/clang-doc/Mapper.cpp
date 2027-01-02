@@ -90,9 +90,14 @@ bool MapASTVisitor::mapDecl(const T *D, bool IsDefinition) {
     bool IsFileInRootDir;
     llvm::SmallString<128> File =
         getFile(D, D->getASTContext(), CDCtx.SourceRoot, IsFileInRootDir);
+    // Namespaces aren't SymbolInfos, so they don't have a location. Clang may
+    // also have no end location for them, e.g. if the closing brace is missing.
+    Location Loc;
+    if (!isa<NamespaceDecl>(D))
+      Loc = getDeclLocation(D);
     serialize::Serializer Serializer;
-    CP = Serializer.emitInfo(D, getComment(D, D->getASTContext()),
-                             getDeclLocation(D), CDCtx.PublicOnly);
+    CP = Serializer.emitInfo(D, getComment(D, D->getASTContext()), Loc,
+                             CDCtx.PublicOnly);
   }
 
   auto &[Child, Parent] = CP;
