@@ -44,12 +44,14 @@ using ::clang::ast_matchers::StatementMatcher;
 
 static bool namespaceEquals(const NamespaceDecl *NS,
                             clang::ArrayRef<clang::StringRef> NamespaceNames) {
-  while (!NamespaceNames.empty() && NS) {
-    if (NS->getName() != NamespaceNames.consume_back())
+  while (NS) {
+    if (!NamespaceNames.empty() && NS->getName() == NamespaceNames.back())
+      NamespaceNames.consume_back();
+    else if (!NS->isInline())
       return false;
     NS = dyn_cast_or_null<NamespaceDecl>(NS->getParent());
   }
-  return NamespaceNames.empty() && !NS;
+  return NamespaceNames.empty();
 }
 
 // TODO: move this to a proper place to share with the rest of clang

@@ -47,6 +47,10 @@ void UncheckedStatusOrAccessCheck::check(
   if (FuncDecl->isTemplated())
     return;
 
+  // The model needs a Status object for each StatusOr synthetic field.
+  if (dataflow::statusor_model::findStatusType(*Result.Context).isNull())
+    return;
+
   UncheckedStatusOrAccessDiagnoser Diagnoser;
   if (llvm::Expected<SmallVector<SourceLocation>> Locs =
           dataflow::diagnoseFunction<UncheckedStatusOrAccessModel,

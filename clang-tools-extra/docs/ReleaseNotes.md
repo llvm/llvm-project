@@ -261,6 +261,10 @@ infrastructure are described first, followed by tool-specific sections.
 
 #### Changes in existing checks
 
+- Fixed crashes in {doc}`abseil-unchecked-statusor-access
+  <clang-tidy/checks/abseil/unchecked-statusor-access>` when Abseil is declared
+  in an inline namespace, and when `absl::Status` is not declared.
+
 - Improved {doc}`bugprone-argument-comment
   <clang-tidy/checks/bugprone/argument-comment>` check by adding the
   {option}`IgnoreMacros`, {option}`IgnoredParameterNames`,

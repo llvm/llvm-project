@@ -1,4 +1,61 @@
 // RUN: %check_clang_tidy %s abseil-unchecked-statusor-access %t -- -header-filter='' -- -I %S/Inputs
+// RUN: %check_clang_tidy -check-suffixes=INLINE %s abseil-unchecked-statusor-access %t -- -- -DINLINE_NAMESPACES
+// RUN: clang-tidy %s -checks='-*,abseil-unchecked-statusor-access' -- -DNO_STATUS | count 0
+
+#if defined(INLINE_NAMESPACES)
+
+namespace absl {
+inline namespace lts {
+class Status {
+public:
+  bool ok() const;
+};
+} // namespace lts
+
+inline namespace internal_statusor {
+template <typename T>
+struct OperatorBase {
+  T &operator*();
+};
+} // namespace internal_statusor
+
+inline namespace lts {
+template <typename T>
+class StatusOr : public internal_statusor::OperatorBase<T> {
+public:
+  bool ok() const;
+};
+} // namespace lts
+} // namespace absl
+
+int inline_namespace(absl::StatusOr<int> x) {
+  return *x;
+  // CHECK-MESSAGES-INLINE: :[[@LINE-1]]:10: warning: unchecked access to 'absl::StatusOr' value [abseil-unchecked-statusor-access]
+}
+
+int inline_namespace_checked(absl::StatusOr<int> x) {
+  return x.ok() ? *x : 0;
+}
+
+int inline_operator_base(absl::internal_statusor::OperatorBase<int> x) {
+  return *x;
+  // CHECK-MESSAGES-INLINE: :[[@LINE-1]]:10: warning: unchecked access to 'absl::StatusOr' value [abseil-unchecked-statusor-access]
+}
+
+#elif defined(NO_STATUS)
+
+namespace absl {
+template <typename T>
+class StatusOr {
+public:
+  T &operator*();
+};
+} // namespace absl
+
+// No crash if absl::Status is not declared.
+int no_status(absl::StatusOr<int> x) { return *x; }
+
+#else
 
 #include "absl/status/statusor.h"
 void unchecked_value_access(const absl::StatusOr<int>& sor) {
@@ -136,3 +193,5 @@ void lambda(const absl::StatusOr<int>& sor) {
     }();
   }
 }
+
+#endif
