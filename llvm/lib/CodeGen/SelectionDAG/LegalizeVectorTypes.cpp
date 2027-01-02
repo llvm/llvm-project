@@ -7072,7 +7072,14 @@ SDValue DAGTypeLegalizer::WidenVecRes_LOAD(SDNode *N) {
   // vector store followed by an integer load. A vector that does not have
   // elements that are byte-sized must therefore be stored as an integer
   // built out of the extracted vector elements.
-  if (!LD->getMemoryVT().isByteSized()) {
+  //
+  // Check the element size for fixed-length vectors, since the total vector
+  // size can be a multiple of 8 bits even when individual elements are not.
+  // Keep the whole-vector check for scalable loads because
+  // scalarizeVectorLoad does not support them.
+  EVT MemVT = LD->getMemoryVT();
+  EVT CheckVT = MemVT.isScalableVector() ? MemVT : MemVT.getScalarType();
+  if (!CheckVT.isByteSized()) {
     SDValue Value, NewChain;
     std::tie(Value, NewChain) = TLI.scalarizeVectorLoad(LD, DAG);
     ReplaceValueWith(SDValue(LD, 0), Value);
