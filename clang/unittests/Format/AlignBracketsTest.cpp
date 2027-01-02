@@ -445,6 +445,85 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentIfStatement) {
                Style);
 }
 
+TEST_F(AlignBracketsTest, UnaryAndNewControlStatementOpenBracket) {
+  auto Style = getLLVMStyleWithColumns(55);
+  Style.ContinuationIndentWidth = 2;
+  Style.BreakAfterOpenBracketIf = true;
+  verifyFormat("void f() {\n"
+               "  if (\n"
+               "    !long_check_call(argument_one, argument_two,\n"
+               "                     argument_three)) {\n"
+               "    return;\n"
+               "  }\n"
+               "  if (\n"
+               "    new Widget(argument_one, argument_two,\n"
+               "               argument_three)) {\n"
+               "    return;\n"
+               "  }\n"
+               "}",
+               Style);
+
+  Style.ContinuationIndentWidth = 4;
+  verifyFormat("void f() {\n"
+               "  if (a) {\n"
+               "  } else if (\n"
+               "      !validEndComment(argument_one, argument_two)) {\n"
+               "  }\n"
+               "}",
+               Style);
+
+  auto CommentStyle = getLLVMStyleWithColumns(55);
+  CommentStyle.ContinuationIndentWidth = 2;
+  CommentStyle.BreakAfterOpenBracketIf = true;
+  CommentStyle.BreakBeforeCloseBracketIf = true;
+  verifyFormat("void f() {\n"
+               "  if ( // explanation\n"
+               "    !check(a, b)\n"
+               "  ) {\n"
+               "  }\n"
+               "}",
+               CommentStyle);
+
+  auto BracedCommentStyle = getLLVMStyleWithColumns(45);
+  BracedCommentStyle.ContinuationIndentWidth = 2;
+  BracedCommentStyle.BreakAfterOpenBracketBracedList = true;
+  verifyFormat("void f() {\n"
+               "  int long_array_name[] = {\n"
+               "    // explanation\n"
+               "    first + second, third};\n"
+               "}",
+               "void f() {\n"
+               "  int long_array_name[] = { // explanation\n"
+               "      first + second, third};\n"
+               "}",
+               BracedCommentStyle);
+
+  auto NoLimitStyle = getLLVMStyleWithColumns(0);
+  NoLimitStyle.BreakAfterOpenBracketIf = true;
+  NoLimitStyle.ContinuationIndentWidth = 4;
+  verifyNoChange("void f() {\n"
+                 "  if constexpr (!validate(first,\n"
+                 "                          second)) {\n"
+                 "  }\n"
+                 "}",
+                 NoLimitStyle);
+  NoLimitStyle.BreakAfterOpenBracketFunction = true;
+  verifyNoChange("void f() {\n"
+                 "  foooooooo(aaaaaaaaaa,\n"
+                 "            bbbbbbbbbb);\n"
+                 "}",
+                 NoLimitStyle);
+
+  auto GoogleJSStyle = getGoogleStyle(FormatStyle::LK_JavaScript);
+  GoogleJSStyle.ColumnLimit = 55;
+  verifyFormat("if (a) {\n"
+               "} else if (\n"
+               "    await someAsyncFunctionWithLongName(\n"
+               "        argumentOne, argumentTwo)) {\n"
+               "}",
+               GoogleJSStyle);
+}
+
 TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndentForStatement) {
   auto Style = getLLVMStyle();
 

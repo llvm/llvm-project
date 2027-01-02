@@ -996,6 +996,13 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
         TokAfterLParen.is(tok::comment) ? *TokAfterLParen.Next : TokAfterLParen;
     if (!Tok.FakeLParens.empty() && Tok.FakeLParens.back() > prec::Unknown)
       return false;
+    const auto *Previous = TokAfterLParen.Previous;
+    assert(Previous); // IsOpeningBracket(Previous)
+    if (Previous->Previous &&
+        (Previous->Previous->isIf() || Previous->Previous->isLoop(Style) ||
+         Previous->Previous->is(tok::kw_switch))) {
+      return false;
+    }
     // Nested calls that involve `new` expressions also look like simple
     // function calls, eg:
     // - foo(new Bar())
@@ -1006,13 +1013,6 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
         (Style.isJavaScript() &&
          Tok.isOneOf(tok::ellipsis, Keywords.kw_await))) {
       return true;
-    }
-    const auto *Previous = TokAfterLParen.Previous;
-    assert(Previous); // IsOpeningBracket(Previous)
-    if (Previous->Previous &&
-        (Previous->Previous->isIf() || Previous->Previous->isLoop(Style) ||
-         Previous->Previous->is(tok::kw_switch))) {
-      return false;
     }
     if (Previous->isNoneOf(TT_FunctionDeclarationLParen,
                            TT_LambdaDefinitionLParen) &&
@@ -1026,7 +1026,8 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
            Next->is(TT_FunctionDeclarationLParen) || IsFunctionCallParen(*Next);
   };
   if (IsOpeningBracket(Previous) &&
-      State.Column > getNewLineColumn(State).Total &&
+      State.Column > getNewLineColumn(State).Total && Style.ColumnLimit != 0 &&
+      (!Current.isTrailingComment() || Previous.is(tok::l_brace)) &&
       // Don't do this for simple (no expressions) one-argument function calls
       // as that feels like needlessly wasting whitespace, e.g.:
       //
