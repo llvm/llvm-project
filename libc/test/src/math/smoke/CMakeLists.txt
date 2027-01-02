@@ -4134,6 +4134,7 @@ add_fp_unittest(
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.architectures
     libc.src.__support.math.hypotf_double_eval
+    libc.src.__support.math.hypotf_float_eval
     libc.src.__support.math.hypotf_integer_eval
 )
 

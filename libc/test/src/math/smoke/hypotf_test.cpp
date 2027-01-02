@@ -21,13 +21,38 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/hypotf_double_eval.h"
+#include "src/__support/math/hypotf_float_eval.h"
 #include "src/__support/math/hypotf_integer_eval.h"
 #include "src/math/hypotf.h"
 
+#if LIBC_HAS_CONSTANT_EVALUATION
 static_assert(LIBC_NAMESPACE::math::integer_eval::hypotf(3.0f, 4.0f) == 5.0f);
+static_assert(
+    LIBC_NAMESPACE::fputil::FPBits<float>(
+        LIBC_NAMESPACE::math::integer_eval::hypotf(
+            LIBC_NAMESPACE::fputil::FPBits<float>(uint32_t(3)).get_val(),
+            LIBC_NAMESPACE::fputil::FPBits<float>(uint32_t(4)).get_val()))
+        .uintval() == uint32_t(5));
+static_assert(
+    LIBC_NAMESPACE::fputil::FPBits<float>(
+        LIBC_NAMESPACE::math::integer_eval::hypotf(
+            LIBC_NAMESPACE::fputil::FPBits<float>(uint32_t(1)).get_val(),
+            LIBC_NAMESPACE::fputil::FPBits<float>(uint32_t(1)).get_val()))
+        .uintval() == uint32_t(1));
+static_assert(LIBC_NAMESPACE::math::integer_eval::hypotf(0x1.fffffep+127f,
+                                                         1.0f) ==
+              0x1.fffffep+127f);
+static_assert(LIBC_NAMESPACE::math::integer_eval::hypotf(0x1.6a09e6p+127f,
+                                                         0x1.6a09e4p+127f) ==
+              0x1.fffffep+127f);
+#endif // LIBC_HAS_CONSTANT_EVALUATION
 
 LIBC_NOINLINE float hypotf_double_eval(float x, float y) {
   return LIBC_NAMESPACE::math::double_eval::hypotf(x, y);
+}
+
+LIBC_NOINLINE float hypotf_float_eval(float x, float y) {
+  return LIBC_NAMESPACE::math::float_eval::hypotf(x, y);
 }
 
 LIBC_NOINLINE float hypotf_integer_eval(float x, float y) {
@@ -208,6 +233,18 @@ public:
     EXPECT_FP_EQ(0.0f, func(max_denormal, min_denormal));
     EXPECT_FP_EQ(0.0f, func(max_denormal, max_denormal));
   }
+
+  void test_ftz_daz_normal(Func func) {
+    const unsigned modes[] = {
+        LIBC_NAMESPACE::testing::FTZ, LIBC_NAMESPACE::testing::DAZ,
+        LIBC_NAMESPACE::testing::FTZ | LIBC_NAMESPACE::testing::DAZ};
+    for (unsigned mode : modes) {
+      LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(mode);
+      EXPECT_FP_EQ(0x1.6a09e6p-126f, func(0x1.0p-126f, 0x1.0p-126f));
+      EXPECT_FP_EQ(0x1.1e3778p-125f, func(0x1.fffffep-126f, 0x1.0p-126f));
+      EXPECT_FP_EQ(0x1.6a0a12p-120f, func(0x1.0p-120f, 0x1.00003ep-120f));
+    }
+  }
 #endif // LIBC_TEST_FTZ_DAZ
 };
 
@@ -221,6 +258,7 @@ public:
 
 LIST_HYPOTF_SMOKE_TESTS(Default, LIBC_NAMESPACE::hypotf)
 LIST_HYPOTF_SMOKE_TESTS(DoubleEval, hypotf_double_eval)
+LIST_HYPOTF_SMOKE_TESTS(FloatEval, hypotf_float_eval)
 LIST_HYPOTF_SMOKE_TESTS(IntegerEval, hypotf_integer_eval)
 
 #ifdef LIBC_TEST_FTZ_DAZ
@@ -231,4 +269,16 @@ LIST_HYPOTF_SMOKE_TESTS(IntegerEval, hypotf_integer_eval)
 
 LIST_HYPOTF_FTZ_DAZ_TESTS(Default, LIBC_NAMESPACE::hypotf)
 LIST_HYPOTF_FTZ_DAZ_TESTS(DoubleEval, hypotf_double_eval)
+TEST_F(LlvmLibcHypotfTestDefault, FTZDAZNormal) {
+  test_ftz_daz_normal(&LIBC_NAMESPACE::hypotf);
+}
+TEST_F(LlvmLibcHypotfTestDoubleEval, FTZDAZNormal) {
+  test_ftz_daz_normal(&hypotf_double_eval);
+}
+TEST_F(LlvmLibcHypotfTestFloatEval, FTZDAZNormal) {
+  test_ftz_daz_normal(&hypotf_float_eval);
+}
+TEST_F(LlvmLibcHypotfTestIntegerEval, FTZDAZNormal) {
+  test_ftz_daz_normal(&hypotf_integer_eval);
+}
 #endif // LIBC_TEST_FTZ_DAZ

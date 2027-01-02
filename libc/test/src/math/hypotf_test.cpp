@@ -15,6 +15,7 @@
 #include "hypotf_hard_to_round.h"
 
 #include "src/__support/math/hypotf_double_eval.h"
+#include "src/__support/math/hypotf_float_eval.h"
 #include "src/__support/math/hypotf_integer_eval.h"
 #include "src/math/hypotf.h"
 
@@ -35,4 +36,5 @@
 
 LIST_HYPOTF_TESTS(Default, LIBC_NAMESPACE::hypotf)
 LIST_HYPOTF_TESTS(DoubleEval, LIBC_NAMESPACE::math::double_eval::hypotf)
+LIST_HYPOTF_TESTS(FloatEval, LIBC_NAMESPACE::math::float_eval::hypotf)
 LIST_HYPOTF_TESTS(IntegerEval, LIBC_NAMESPACE::math::integer_eval::hypotf)
