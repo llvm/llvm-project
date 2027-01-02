@@ -1611,3 +1611,76 @@ define amdgpu_kernel void @loads_addrspace_4_illegal_types(ptr addrspace(4) %p) 
   load i416, ptr addrspace(4) %p, align 32
   ret void
 }
+
+define void @loads_lds_underaligned_dword(ptr addrspace(3) %p) {
+; GFX8-LABEL: 'loads_lds_underaligned_dword'
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i16 = load i16, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i32.a4 = load i32, ptr addrspace(3) %p, align 4
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %i32.a2 = load i32, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %i32.a1 = load i32, ptr addrspace(3) %p, align 1
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %v2f16.a4 = load <2 x half>, ptr addrspace(3) %p, align 4
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2f16.a2 = load <2 x half>, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2i16.a2 = load <2 x i16>, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %v4f16.a2 = load <4 x half>, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %global = load i32, ptr addrspace(1) poison, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX90A-UNALIGNED-LABEL: 'loads_lds_underaligned_dword'
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i16 = load i16, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i32.a4 = load i32, ptr addrspace(3) %p, align 4
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %i32.a2 = load i32, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %i32.a1 = load i32, ptr addrspace(3) %p, align 1
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %v2f16.a4 = load <2 x half>, ptr addrspace(3) %p, align 4
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2f16.a2 = load <2 x half>, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2i16.a2 = load <2 x i16>, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %v4f16.a2 = load <4 x half>, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %global = load i32, ptr addrspace(1) poison, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX90A-NOUNALIGNED-LABEL: 'loads_lds_underaligned_dword'
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i16 = load i16, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i32.a4 = load i32, ptr addrspace(3) %p, align 4
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %i32.a2 = load i32, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %i32.a1 = load i32, ptr addrspace(3) %p, align 1
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %v2f16.a4 = load <2 x half>, ptr addrspace(3) %p, align 4
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2f16.a2 = load <2 x half>, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2i16.a2 = load <2 x i16>, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %v4f16.a2 = load <4 x half>, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %global = load i32, ptr addrspace(1) poison, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX10-LABEL: 'loads_lds_underaligned_dword'
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i16 = load i16, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i32.a4 = load i32, ptr addrspace(3) %p, align 4
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %i32.a2 = load i32, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %i32.a1 = load i32, ptr addrspace(3) %p, align 1
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %v2f16.a4 = load <2 x half>, ptr addrspace(3) %p, align 4
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2f16.a2 = load <2 x half>, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2i16.a2 = load <2 x i16>, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %v4f16.a2 = load <4 x half>, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %global = load i32, ptr addrspace(1) poison, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX12-LABEL: 'loads_lds_underaligned_dword'
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i16 = load i16, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %i32.a4 = load i32, ptr addrspace(3) %p, align 4
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %i32.a2 = load i32, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %i32.a1 = load i32, ptr addrspace(3) %p, align 1
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %v2f16.a4 = load <2 x half>, ptr addrspace(3) %p, align 4
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2f16.a2 = load <2 x half>, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %v2i16.a2 = load <2 x i16>, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %v4f16.a2 = load <4 x half>, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %global = load i32, ptr addrspace(1) poison, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+  %i16 = load i16, ptr addrspace(3) %p, align 2
+  %i32.a4 = load i32, ptr addrspace(3) %p, align 4
+  %i32.a2 = load i32, ptr addrspace(3) %p, align 2
+  %i32.a1 = load i32, ptr addrspace(3) %p, align 1
+  %v2f16.a4 = load <2 x half>, ptr addrspace(3) %p, align 4
+  %v2f16.a2 = load <2 x half>, ptr addrspace(3) %p, align 2
+  %v2i16.a2 = load <2 x i16>, ptr addrspace(3) %p, align 2
+  %v4f16.a2 = load <4 x half>, ptr addrspace(3) %p, align 2
+  %global = load i32, ptr addrspace(1) poison, align 2
+  ret void
+}
