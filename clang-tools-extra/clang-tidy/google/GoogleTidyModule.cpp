@@ -11,6 +11,7 @@
 #include "../bugprone/OverloadedAddressOfOperatorCheck.h"
 #include "../misc/AnonymousNamespaceInHeaderCheck.h"
 #include "../misc/ExplicitConstructorCheck.h"
+#include "../misc/GlobalUsingInHeaderCheck.h"
 #include "../modernize/AvoidCStyleCastCheck.h"
 #include "../readability/BracesAroundStatementsCheck.h"
 #include "../readability/FunctionSizeCheck.h"
@@ -22,7 +23,6 @@
 #include "ExplicitMakePairCheck.h"
 #include "FloatTypesCheck.h"
 #include "FunctionNamingCheck.h"
-#include "GlobalNamesInHeadersCheck.h"
 #include "GlobalVariableDeclarationCheck.h"
 #include "IntegerTypesCheck.h"
 #include "TodoCommentCheck.h"
@@ -48,7 +48,7 @@ public:
         "google-default-arguments");
     CheckFactories.registerCheck<misc::ExplicitConstructorCheck>(
         "google-explicit-constructor");
-    CheckFactories.registerCheck<readability::GlobalNamesInHeadersCheck>(
+    CheckFactories.registerCheck<misc::GlobalUsingInHeaderCheck>(
         "google-global-names-in-headers");
     CheckFactories.registerCheck<objc::AvoidNSObjectNewCheck>(
         "google-objc-avoid-nsobject-new");

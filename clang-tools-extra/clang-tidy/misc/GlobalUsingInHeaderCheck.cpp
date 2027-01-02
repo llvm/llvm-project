@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "GlobalNamesInHeadersCheck.h"
+#include "GlobalUsingInHeaderCheck.h"
 #include "../utils/FileExtensionsUtils.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
@@ -14,13 +14,13 @@
 
 using namespace clang::ast_matchers;
 
-namespace clang::tidy::google::readability {
+namespace clang::tidy::misc {
 
-GlobalNamesInHeadersCheck::GlobalNamesInHeadersCheck(StringRef Name,
-                                                     ClangTidyContext *Context)
+GlobalUsingInHeaderCheck::GlobalUsingInHeaderCheck(StringRef Name,
+                                                   ClangTidyContext *Context)
     : ClangTidyCheck(Name, Context) {}
 
-void GlobalNamesInHeadersCheck::registerMatchers(
+void GlobalUsingInHeaderCheck::registerMatchers(
     ast_matchers::MatchFinder *Finder) {
   Finder->addMatcher(decl(anyOf(usingDecl(), usingDirectiveDecl()),
                           hasDeclContext(translationUnitDecl()))
@@ -28,7 +28,7 @@ void GlobalNamesInHeadersCheck::registerMatchers(
                      this);
 }
 
-void GlobalNamesInHeadersCheck::check(const MatchFinder::MatchResult &Result) {
+void GlobalUsingInHeaderCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *D = Result.Nodes.getNodeAs<Decl>("using_decl");
   // If it comes from a macro, we'll assume it is fine.
   if (D->getBeginLoc().isMacroID())
@@ -55,4 +55,4 @@ void GlobalNamesInHeadersCheck::check(const MatchFinder::MatchResult &Result) {
        "using declarations in the global namespace in headers are prohibited");
 }
 
-} // namespace clang::tidy::google::readability
+} // namespace clang::tidy::misc
