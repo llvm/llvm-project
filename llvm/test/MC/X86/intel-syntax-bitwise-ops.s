@@ -68,6 +68,14 @@
     mov eax, not(1 and 3)
 // CHECK: movl  $3, %eax
     mov eax, not(not 3)
+// CHECK: movl  $8, %eax
+    mov eax, 4 + ~~4
+// CHECK: movl  8(%rcx), %eax
+    mov eax, [rcx + 4 + ~~4]
+// CHECK: movl  $9, %eax
+    mov eax, 4 + -~4
+// CHECK: movl  $7, %eax
+    mov eax, 4 + ~-4
 // CHECK: movl  $-3, %eax
     mov eax, ~(5 mod 3)
 // CHECK: movl  $-2, %eax

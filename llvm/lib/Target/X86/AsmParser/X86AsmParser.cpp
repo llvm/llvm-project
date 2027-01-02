@@ -216,8 +216,8 @@ private:
 
     void popOperator() { InfixOperatorStack.pop_back(); }
     void pushOperator(InfixCalculatorTok Op) {
-      // Push the new operator if the stack is empty.
-      if (InfixOperatorStack.empty()) {
+      // Prefix operators must wait for their operand.
+      if (InfixOperatorStack.empty() || isUnaryOperator(Op)) {
         InfixOperatorStack.push_back(Op);
         return;
       }
