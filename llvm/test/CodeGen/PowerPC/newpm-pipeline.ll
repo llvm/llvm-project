@@ -1,15 +1,15 @@
 ; RUN: llc -enable-new-pm -mtriple=powerpc64 -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC
 ; RUN: llc -enable-new-pm -mtriple=powerpc64 -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC%if asserts %{,O3-ASSERTS%}
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O0
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefixes=O3,O3-LE
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-LE%if asserts %{,O3-ASSERTS%}
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC,O0-AIX
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC,O3-AIX
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC,O3-AIX%if asserts %{,O3-ASSERTS%}
 
 ; O0: require<MachineModuleAnalysis>
 ; O0-NEXT: require<profile-summary>
@@ -116,6 +116,7 @@
 ; O3-NEXT: function
 ; O3-NEXT:   machine-function
 ; O3-NEXT:     ppc-isel
+; O3-ASSERTS-NEXT:     ppc-ctr-loops-verify
 ; O3-NEXT:     ppc-vsx-wacc-copy
 ; O3-NEXT:     finalize-isel
 ; O3-NEXT:     early-tailduplication

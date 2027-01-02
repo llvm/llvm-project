@@ -143,9 +143,8 @@ Error PPCCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   addMachineFunctionPass(PPCISelDAGToDAGPass(getTM(), getOptLevel()), PMW);
 
 #ifndef NDEBUG
-  if (getTM().getCLOpts().ctr_loops && getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCCTRLoopsVerifyPass
-  }
+  if (getTM().getCLOpts().ctr_loops && getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(PPCCTRLoopsVerifyPass(), PMW);
 #endif
 
   addMachineFunctionPass(PPCVSXWACCCopyPass(), PMW);
