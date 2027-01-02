@@ -25,7 +25,6 @@
 #include "mlir/Interfaces/VectorInterfaces.h"
 
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/SmallVectorExtras.h"
 
 #define DEBUG_TYPE "vector-transfer-split"
 

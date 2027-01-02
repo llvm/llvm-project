@@ -18,7 +18,6 @@
 #include "mlir/IR/OpImplementation.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/SHA1.h"
-#include <numeric>
 #include <optional>
 
 using namespace mlir;
