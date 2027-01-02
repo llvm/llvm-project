@@ -252,7 +252,6 @@ readability/*
 | {doc}`llvm-header-guard <llvm/header-guard>` |  |
 | {doc}`llvm-include-order <llvm/include-order>` | Yes |
 | {doc}`llvm-invalid-regex-pattern <llvm/invalid-regex-pattern>` |  |
-| {doc}`llvm-namespace-comment <llvm/namespace-comment>` |  |
 | {doc}`llvm-prefer-isa-or-dyn-cast-in-conditionals <llvm/prefer-isa-or-dyn-cast-in-conditionals>` | Yes |
 | {doc}`llvm-prefer-register-over-unsigned <llvm/prefer-register-over-unsigned>` | Yes |
 | {doc}`llvm-prefer-static-over-anonymous-namespace <llvm/prefer-static-over-anonymous-namespace>` |  |
@@ -418,6 +417,7 @@ readability/*
 | {doc}`readability-misleading-indentation <readability/misleading-indentation>` |  |
 | {doc}`readability-misplaced-array-index <readability/misplaced-array-index>` | Yes |
 | {doc}`readability-named-parameter <readability/named-parameter>` | Yes |
+| {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
 | {doc}`readability-non-const-parameter <readability/non-const-parameter>` | Yes |
 | {doc}`readability-operators-representation <readability/operators-representation>` | Yes |
 | {doc}`readability-qualified-auto <readability/qualified-auto>` | Yes |
@@ -637,8 +637,9 @@ readability/*
 | {doc}`google-readability-braces-around-statements <google/readability-braces-around-statements>` | {doc}`readability-braces-around-statements <readability/braces-around-statements>` | Yes |
 | {doc}`google-readability-casting <google/readability-casting>` | {doc}`modernize-avoid-c-style-cast <modernize/avoid-c-style-cast>` | Yes |
 | {doc}`google-readability-function-size <google/readability-function-size>` | {doc}`readability-function-size <readability/function-size>` |  |
-| {doc}`google-readability-namespace-comments <google/readability-namespace-comments>` | {doc}`llvm-namespace-comment <llvm/namespace-comment>` |  |
+| {doc}`google-readability-namespace-comments <google/readability-namespace-comments>` | {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
 | {doc}`llvm-else-after-return <llvm/else-after-return>` | {doc}`readability-else-after-return <readability/else-after-return>` | Yes |
+| {doc}`llvm-namespace-comment <llvm/namespace-comment>` | {doc}`readability-namespace-comment <readability/namespace-comment>` | Yes |
 | {doc}`llvm-qualified-auto <llvm/qualified-auto>` | {doc}`readability-qualified-auto <readability/qualified-auto>` | Yes |
 | {doc}`performance-faster-string-find <performance/faster-string-find>` | {doc}`performance-prefer-single-char-overloads <performance/prefer-single-char-overloads>` | Yes |
 

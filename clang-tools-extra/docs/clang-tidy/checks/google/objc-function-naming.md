@@ -6,8 +6,8 @@
 Finds function declarations in Objective-C files that do not follow the pattern
 described in the Google Objective-C Style Guide.
 
-The corresponding style guide rule can be found here:
-<https://google.github.io/styleguide/objcguide.html#function-names>
+This check corresponds to the Google Objective-C Style Guide section
+[Function Names](https://google.github.io/styleguide/objcguide.html#function-names).
 
 All function names should be in Pascal case. Functions whose storage class is
 not static should have an appropriate prefix.
