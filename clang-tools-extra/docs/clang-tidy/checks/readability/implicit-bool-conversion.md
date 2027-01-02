@@ -140,9 +140,9 @@ Default is `false`.
 
 ```{option} AllowLogicalOperatorConversion
 When `true`, the check will suppress warnings for implicit conversions of
-logical operator results (`&&`, `||`, `!`) to `bool`. These
-operators always produce values equal to `0` or `1`, so the conversion
-is safe. Default is `false`.
+the **results** of logical operators (`&&`, `||`, `!`) to `bool` in C, where
+they always produce `int` values `0` or `1`. Such conversions therefore
+lose no information. In C++, this option has no effect. Default is `false`.
 ```
 
 (readability-implicit-bool-conversion-use-upper-case-literal-suffix)=

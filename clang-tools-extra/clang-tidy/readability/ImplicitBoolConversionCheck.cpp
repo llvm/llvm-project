@@ -27,7 +27,11 @@ AST_MATCHER(Stmt, isMacroExpansion) {
   return SM.isMacroBodyExpansion(Loc) || SM.isMacroArgExpansion(Loc);
 }
 
-AST_MATCHER(Stmt, isC) { return Finder->getASTContext().getLangOpts().C99; }
+// Preserve same name as AST_MATCHER(isC)
+// NOLINTNEXTLINE(llvm-prefer-static-over-anonymous-namespace)
+bool isC(const ASTContext &Context) { return Context.getLangOpts().C99; }
+
+AST_MATCHER(Stmt, isC) { return isC(Finder->getASTContext()); }
 
 // Preserve same name as AST_MATCHER(isNULLMacroExpansion)
 // NOLINTNEXTLINE(llvm-prefer-static-over-anonymous-namespace)
@@ -228,9 +232,8 @@ static bool isCastAllowedInCondition(const ImplicitCastExpr *Cast,
       const Stmt *S = N.get<Stmt>();
       if (!S)
         return false;
-      if (isa<IfStmt>(S) || isa<ConditionalOperator>(S) || isa<ForStmt>(S) ||
-          isa<WhileStmt>(S) || isa<DoStmt>(S) ||
-          isa<BinaryConditionalOperator>(S))
+      if (isa<IfStmt>(S) || isa<ForStmt>(S) || isa<WhileStmt>(S) ||
+          isa<DoStmt>(S) || isa<AbstractConditionalOperator>(S))
         return true;
       if (isa<ParenExpr>(S) || isa<ImplicitCastExpr>(S) ||
           isa<ExprWithCleanups>(S) || isUnaryLogicalNotOperator(S) ||
@@ -314,6 +317,7 @@ void ImplicitBoolConversionCheck::registerMatchers(MatchFinder *Finder) {
                    // Exclude case of using if or while statements with variable
                    // declaration, e.g.:
                    //   if (int var = functionCall()) {}
+                   // TODO: also with 'forStmt'?
                    unless(hasParent(
                        stmt(anyOf(ifStmt(), whileStmt()), has(declStmt())))),
                    // Exclude cases common to implicit cast to and from bool.
@@ -405,6 +409,8 @@ void ImplicitBoolConversionCheck::handleCastToBool(const ImplicitCastExpr *Cast,
   if (AllowLogicalOperatorConversion &&
       Cast->getCastKind() == CK_IntegralToBoolean &&
       isLogicalOperatorResult(Cast)) {
+    // Only in C can the *result* of a logical operator have type 'int'.
+    assert(isC(Context) && "Unexpected IntegralToBoolean cast with non-C");
     return;
   }
 
