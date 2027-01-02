@@ -26,6 +26,8 @@ macros:
     macro_header: stdio-macros.h
   - macro_name: _IOFBF
     macro_header: stdio-macros.h
+  - macro_name: L_ctermid
+    macro_header: stdio-macros.h
   - macro_name: L_tmpnam
     macro_header: stdio-macros.h
   - macro_name: TMP_MAX
@@ -89,6 +91,12 @@ functions:
     return_type: void
     arguments:
       - type: FILE *
+  - name: ctermid
+    standards:
+      - posix
+    return_type: char *
+    arguments:
+      - type: char *
   - name: fclose
     standards:
       - stdc
