@@ -279,8 +279,9 @@ def SPIRV_GroupNonUniformBroadcastOp : SPIRV_Op<"GroupNonUniformBroadcast", [
 
 // -----
 
+// Not Pure because the result depends on which invocations are active.
 def SPIRV_GroupNonUniformBroadcastFirstOp : SPIRV_Op<"GroupNonUniformBroadcastFirst", [
-  Pure, AllTypesMatch<["value", "result"]>,
+  AllTypesMatch<["value", "result"]>,
   SPIRV_ExecutionScopeAttrIs<"execution_scope", ["Subgroup"]>]> {
 
   let summary = [{
