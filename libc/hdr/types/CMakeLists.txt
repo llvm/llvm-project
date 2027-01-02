@@ -773,6 +773,22 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  struct_sockaddr_ll
+  HDRS
+    struct_sockaddr_ll.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_sockaddr_ll
+)
+
+add_proxy_header_library(
+  struct_packet_mreq
+  HDRS
+    struct_packet_mreq.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_packet_mreq
+)
+
+add_proxy_header_library(
   struct_iphdr
   HDRS
     struct_iphdr.h

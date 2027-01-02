@@ -136,6 +136,14 @@ add_proxy_header_library(
     libc.include.llvm-libc-macros.netinet_tcp_macros
 )
 
+add_proxy_header_library(
+  netpacket_packet_macros
+  HDRS
+    netpacket_packet_macros.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-macros.netpacket_packet_macros
+)
+
 add_header_library(poll_overlay HDRS poll_overlay.h)
 add_proxy_header_library(
   poll_macros

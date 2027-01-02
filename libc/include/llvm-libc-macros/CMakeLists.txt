@@ -223,6 +223,12 @@ add_macro_header(
 )
 
 add_macro_header(
+  netpacket_packet_macros
+  HDR
+    netpacket-packet-macros.h
+)
+
+add_macro_header(
   offsetof_macro
   HDR
     offsetof-macro.h

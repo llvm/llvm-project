@@ -313,6 +313,8 @@ add_header(
     libc.include.llvm-libc-macros.stdint_macros
 )
 add_header(struct_sockaddr_un HDR struct_sockaddr_un.h DEPENDS .sa_family_t)
+add_header(struct_sockaddr_ll HDR struct_sockaddr_ll.h DEPENDS .sa_family_t)
+add_header(struct_packet_mreq HDR struct_packet_mreq.h)
 add_type_header(
   struct_ifreq
   HDR

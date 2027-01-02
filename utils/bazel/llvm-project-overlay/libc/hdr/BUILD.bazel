@@ -80,6 +80,18 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "netpacket_packet_macros",
+    hdrs = ["netpacket_packet_macros.h"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = select({
+        "//libc:full_build": [
+            "//libc/include:llvm_libc_macros_netpacket_packet_macros",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+libc_support_library(
     name = "offsetof_macros",
     hdrs = ["offsetof_macros.h"],
     deps = select({
