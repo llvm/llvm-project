@@ -3198,3 +3198,19 @@ module {
   // expected-error@below {{integer module flag value for key '"index"' must have a signless integer type}}
   llvm.module_flags [#llvm.mlir.module_flag<error, "index", 4 : index>]
 }
+
+// -----
+
+llvm.func @vscale_invalid_float() -> f32 {
+  // expected-error@+1 {{'llvm.intr.vscale' op result #0 must be signless integer, but got 'f32'}}
+  %0 = "llvm.intr.vscale"() : () -> f32
+  llvm.return %0 : f32
+}
+
+// -----
+
+llvm.func @vscale_invalid_vector() -> vector<2xi32> {
+  // expected-error@+1 {{'llvm.intr.vscale' op result #0 must be signless integer, but got 'vector<2xi32>'}}
+  %0 = "llvm.intr.vscale"() : () -> vector<2xi32>
+  llvm.return %0 : vector<2xi32>
+}
