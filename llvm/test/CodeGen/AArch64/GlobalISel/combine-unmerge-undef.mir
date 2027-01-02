@@ -157,3 +157,38 @@ body:             |
     %5:_(<4 x i16>) = G_BUILD_VECTOR %30(i16), %41(i16), %52(i16), %41(i16)
     RET_ReallyLR implicit %5
 ...
+---
+name: bonkers_unmerge
+legalized: true
+body: |
+  bb.1:
+    liveins: $d0
+    ; CHECK-LABEL: name: bonkers_unmerge
+    ; CHECK: liveins: $d0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<8 x i8>) = COPY $d0
+    ; CHECK-NEXT: [[UV:%[0-9]+]]:_(i16), [[UV1:%[0-9]+]]:_(i16), [[UV2:%[0-9]+]]:_(i16), [[UV3:%[0-9]+]]:_(i16) = G_UNMERGE_VALUES [[COPY]](<8 x i8>)
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(i16) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:_(i16) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF2:%[0-9]+]]:_(i16) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF3:%[0-9]+]]:_(i16) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF4:%[0-9]+]]:_(i16) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF5:%[0-9]+]]:_(i16) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[DEF6:%[0-9]+]]:_(i16) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<8 x i16>) = G_BUILD_VECTOR [[UV]](i16), [[DEF]](i16), [[DEF1]](i16), [[DEF2]](i16), [[DEF3]](i16), [[DEF4]](i16), [[DEF5]](i16), [[DEF6]](i16)
+    ; CHECK-NEXT: $q0 = COPY [[BUILD_VECTOR]](<8 x i16>)
+    ; CHECK-NEXT: RET_ReallyLR implicit $q0
+    %1:_(<8 x i8>) = COPY $d0
+    %45:_(i8) = G_IMPLICIT_DEF
+    %41:_(i16), %42:_(i16), %43:_(i16), %44:_(i16) = G_UNMERGE_VALUES %1:_(<8 x i8>)
+    %29:_(i16) = G_MERGE_VALUES %45:_(i8), %45:_(i8)
+    %30:_(i16) = G_MERGE_VALUES %45:_(i8), %45:_(i8)
+    %31:_(i16) = G_MERGE_VALUES %45:_(i8), %45:_(i8)
+    %32:_(i16) = G_MERGE_VALUES %45:_(i8), %45:_(i8)
+    %33:_(i16) = G_MERGE_VALUES %45:_(i8), %45:_(i8)
+    %34:_(i16) = G_MERGE_VALUES %45:_(i8), %45:_(i8)
+    %35:_(i16) = G_MERGE_VALUES %45:_(i8), %45:_(i8)
+    %36:_(<8 x i16>) = G_BUILD_VECTOR %41:_(i16), %29:_(i16), %30:_(i16), %31:_(i16), %32:_(i16), %33:_(i16), %34:_(i16), %35:_(i16)
+    $q0 = COPY %36:_(<8 x i16>)
+    RET_ReallyLR implicit $q0
+...
