@@ -9,6 +9,6 @@
 #endif
 
 #if __IMPLEMENTATION_VERSION__ >= 1200
-// CHECK-MESSAGES-ENABLED: :[[@LINE-1]]:5: warning: Macro '__IMPLEMENTATION_VERSION__' checked here for value after being checked for definition
-// CHECK-MESSAGES-ENABLED: :[[@LINE-5]]:2: note: Macro '__IMPLEMENTATION_VERSION__' first checked here for definition
+// CHECK-MESSAGES-ENABLED: :[[@LINE-1]]:5: warning: macro '__IMPLEMENTATION_VERSION__' checked here for value after being checked for definition
+// CHECK-MESSAGES-ENABLED: :[[@LINE-5]]:2: note: macro '__IMPLEMENTATION_VERSION__' first checked here for definition
 #endif

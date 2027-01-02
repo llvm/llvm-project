@@ -555,11 +555,11 @@ void MacroConditionCallbacks::checkReference(const MacroReference &Reference) {
 
   const unsigned Kind = IsDefinition ? 0 : 1;
   Check->diag(Reference.Loc,
-              "Macro '%0' checked here for %select{definition|value}1 after "
+              "macro '%0' checked here for %select{definition|value}1 after "
               "being checked for %select{value|definition}1")
       << Reference.Name << Kind;
   Check->diag(OtherLoc,
-              "Macro '%0' first checked here for "
+              "macro '%0' first checked here for "
               "%select{value|definition}1",
               DiagnosticIDs::Note)
       << Reference.Name << Kind;

@@ -78,12 +78,12 @@ ConstCorrectnessCheck::ConstCorrectnessCheck(StringRef Name,
   if (AnalyzeValues == false && AnalyzeReferences == false &&
       AnalyzePointers == false)
     this->configurationDiag(
-        "The check 'misc-const-correctness' will not "
+        "the check 'misc-const-correctness' will not "
         "perform any analysis because 'AnalyzeValues', "
         "'AnalyzeReferences' and 'AnalyzePointers' are false.");
 
   if (AnalyzeLambdas && !AnalyzeAutoVariables)
-    this->configurationDiag("The check 'misc-const-correctness' will not "
+    this->configurationDiag("the check 'misc-const-correctness' will not "
                             "analyze lambdas because 'AnalyzeLambdas' has no "
                             "effect while 'AnalyzeAutoVariables' is false.");
 }

@@ -91,7 +91,7 @@ ArgumentCommentCheck::ArgumentCommentCheck(StringRef Name,
   for (const StringRef Name : IgnoredParameterNames) {
     llvm::Regex Regex(Name);
     if (!Regex.isValid()) {
-      configurationDiag("Invalid regular expression '%0' in "
+      configurationDiag("invalid regular expression '%0' in "
                         "IgnoredParameterNames")
           << Name;
       continue;

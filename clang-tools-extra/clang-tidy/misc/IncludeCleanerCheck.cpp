@@ -63,7 +63,7 @@ IncludeCleanerCheck::IncludeCleanerCheck(StringRef Name,
       MissingIncludes(Options.get("MissingIncludes", true)) {
   for (const auto &Header : IgnoreHeaders) {
     if (!llvm::Regex{Header}.isValid())
-      configurationDiag("Invalid ignore headers regex '%0'") << Header;
+      configurationDiag("invalid ignore headers regex '%0'") << Header;
     std::string HeaderSuffix{Header.str()};
     if (!Header.ends_with('$'))
       HeaderSuffix += '$';
@@ -71,7 +71,7 @@ IncludeCleanerCheck::IncludeCleanerCheck(StringRef Name,
   }
 
   if (UnusedIncludes == false && MissingIncludes == false)
-    this->configurationDiag("The check 'misc-include-cleaner' will not "
+    this->configurationDiag("the check 'misc-include-cleaner' will not "
                             "perform any analysis because 'UnusedIncludes' and "
                             "'MissingIncludes' are both false.");
 }

@@ -45,7 +45,7 @@ ReservedIdentifierCheck::parseAllowedIdentifiers() const {
   for (const auto &Identifier : AllowedIdentifiersRaw) {
     AllowedIdentifiers.emplace_back(Identifier.str());
     if (!AllowedIdentifiers.back().isValid()) {
-      configurationDiag("Invalid allowed identifier regex '%0'") << Identifier;
+      configurationDiag("invalid allowed identifier regex '%0'") << Identifier;
       AllowedIdentifiers.pop_back();
     }
   }

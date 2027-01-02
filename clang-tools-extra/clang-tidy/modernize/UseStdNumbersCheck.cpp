@@ -290,7 +290,7 @@ UseStdNumbersCheck::UseStdNumbersCheck(const StringRef Name,
       DiffThresholdString{Options.get("DiffThreshold", "0.001")} {
   if (DiffThresholdString.getAsDouble(DiffThreshold)) {
     configurationDiag(
-        "Invalid DiffThreshold config value: '%0', expected a double")
+        "invalid DiffThreshold config value: '%0', expected a double")
         << DiffThresholdString;
     DiffThreshold = 0.001;
   }
