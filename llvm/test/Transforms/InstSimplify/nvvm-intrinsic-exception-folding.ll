@@ -116,9 +116,9 @@ define void @invalid_nan(ptr %div_res, ptr %add_res, ptr %mul_res, ptr %fma_res)
 ; CHECK-SAME: ptr [[DIV_RES:%.*]], ptr [[ADD_RES:%.*]], ptr [[MUL_RES:%.*]], ptr [[FMA_RES:%.*]]) {
 ; CHECK-NEXT:    [[DIV:%.*]] = call float @llvm.nvvm.div.rn.f(float 0.000000e+00, float 0.000000e+00)
 ; CHECK-NEXT:    store float [[DIV]], ptr [[DIV_RES]], align 4
-; CHECK-NEXT:    [[ADD:%.*]] = call float @llvm.nvvm.fadd.f32(float +inf, float -inf, /* rnd=rn */ i32 1)
+; CHECK-NEXT:    [[ADD:%.*]] = call float @llvm.nvvm.fadd.f32(float +inf, float -inf, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
 ; CHECK-NEXT:    store float [[ADD]], ptr [[ADD_RES]], align 4
-; CHECK-NEXT:    [[MUL:%.*]] = call float @llvm.nvvm.fmul.f32(float 0.000000e+00, float +inf, /* rnd=rn */ i32 1)
+; CHECK-NEXT:    [[MUL:%.*]] = call float @llvm.nvvm.fmul.f32(float 0.000000e+00, float +inf, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
 ; CHECK-NEXT:    store float [[MUL]], ptr [[MUL_RES]], align 4
 ; CHECK-NEXT:    [[FMA:%.*]] = call float @llvm.nvvm.fma.f32(float 0.000000e+00, float +inf, float 1.000000e+00, /* rnd=rn */ i32 1)
 ; CHECK-NEXT:    store float [[FMA]], ptr [[FMA_RES]], align 4

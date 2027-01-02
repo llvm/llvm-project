@@ -810,6 +810,29 @@ inline bool FPArithIsSaturating(Intrinsic::ID IntrinsicID) {
       "Checking sat flag for invalid NVVM fadd/fmul/fma intrinsic");
 }
 
+inline bool FPArithIsFMA(Intrinsic::ID IntrinsicID) {
+  switch (IntrinsicID) {
+  case Intrinsic::nvvm_fma:
+  case Intrinsic::nvvm_fma_ftz:
+  case Intrinsic::nvvm_fma_sat:
+  case Intrinsic::nvvm_fma_ftz_sat:
+  case Intrinsic::nvvm_fma_relu:
+  case Intrinsic::nvvm_fma_ftz_relu:
+    return true;
+
+  case Intrinsic::nvvm_fadd:
+  case Intrinsic::nvvm_fadd_ftz:
+  case Intrinsic::nvvm_fadd_sat:
+  case Intrinsic::nvvm_fadd_ftz_sat:
+  case Intrinsic::nvvm_fmul:
+  case Intrinsic::nvvm_fmul_ftz:
+  case Intrinsic::nvvm_fmul_sat:
+  case Intrinsic::nvvm_fmul_ftz_sat:
+    return false;
+  }
+  llvm_unreachable("Checking fma for invalid NVVM fadd/fmul/fma intrinsic");
+}
+
 inline bool FPArithIsRelu(Intrinsic::ID IntrinsicID) {
   switch (IntrinsicID) {
   case Intrinsic::nvvm_fma_relu:

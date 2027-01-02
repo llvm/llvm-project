@@ -73,7 +73,7 @@ static mlir::Value emitUnaryNVVMIntrinsic(CIRGenFunction &cgf,
 }
 
 /// Emit a CIR LLVMIntrinsicCallOp for an NVVM fadd/fmul intrinsic, which takes
-/// the rounding mode as a trailing operand.
+/// the rounding mode and a contractable flag as trailing operands.
 static mlir::Value emitNVVMFPArith(CIRGenFunction &cgf, const CallExpr *expr,
                                    llvm::StringRef intrinsicName,
                                    llvm::APFloat::roundingMode rm) {
@@ -83,9 +83,10 @@ static mlir::Value emitNVVMFPArith(CIRGenFunction &cgf, const CallExpr *expr,
   mlir::Value rhs = cgf.emitScalarExpr(expr->getArg(1));
   mlir::Value rnd =
       builder.getConstInt(loc, builder.getSInt32Ty(), static_cast<int>(rm));
-  return cir::LLVMIntrinsicCallOp::create(builder, loc,
-                                          builder.getStringAttr(intrinsicName),
-                                          lhs.getType(), {lhs, rhs, rnd})
+  mlir::Value contractable = builder.getFalse(loc);
+  return cir::LLVMIntrinsicCallOp::create(
+             builder, loc, builder.getStringAttr(intrinsicName), lhs.getType(),
+             {lhs, rhs, rnd, contractable})
       .getResult();
 }
 
