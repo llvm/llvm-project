@@ -252,6 +252,13 @@ add_type_header(
   HDR
     struct_sysinfo.h
 )
+add_type_header(
+  struct_tms
+  HDR
+    struct_tms.h
+  DEPENDS
+    .clock_t
+)
 add_header(struct_utsname HDR struct_utsname.h)
 add_header(thrd_start_t HDR thrd_start_t.h)
 add_header(thrd_t HDR thrd_t.h DEPENDS .__thread_type)

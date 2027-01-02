@@ -111,6 +111,13 @@ set(TARGET_PUBLIC_HEADERS
     libc.include.wctype
 )
 
+# sys/times.h only provides times, which is not supported on 32-bit systems yet.
+if(NOT LIBC_TARGET_ARCHITECTURE_IS_RISCV32)
+  list(APPEND TARGET_PUBLIC_HEADERS
+    libc.include.sys_times
+  )
+endif()
+
 if(LLVM_LIBC_FULL_BUILD AND LLVM_LIBC_ENABLE_EXPERIMENTAL_ENTRYPOINTS)
   list(APPEND TARGET_PUBLIC_HEADERS
     libc.include.glob
