@@ -273,6 +273,12 @@ public:
     }
   }
 
+  std::optional<unsigned> getTableJumpIndex(const MCInst &Inst) const override {
+    if (Inst.getOpcode() == RISCV::CM_JT || Inst.getOpcode() == RISCV::CM_JALT)
+      return Inst.getOperand(0).getImm();
+    return std::nullopt;
+  }
+
   bool evaluateBranch(const MCInst &Inst, uint64_t Addr, uint64_t Size,
                       uint64_t &Target) const override {
     if (isConditionalBranch(Inst)) {

@@ -65,6 +65,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Driver.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Format.h"
@@ -1594,6 +1595,139 @@ static void dumpELFData(uint64_t SectionAddr, uint64_t Index, uint64_t End,
   }
 }
 
+namespace {
+// The RISC-V jump vector table has SHF_EXECINSTR, but contains XLEN-wide
+// target addresses in the ELF data byte order.
+struct RISCVJVT {
+  // Zcmt uses a single 8-bit index space. Indices 0-31 select cm.jt and
+  // indices 32-255 select cm.jalt.
+  static constexpr unsigned NumEntries = 256;
+  static constexpr unsigned FirstJalt = 32;
+
+  SectionRef Section;
+  ArrayRef<uint8_t> Contents;
+  unsigned EntrySize;
+  endianness Endian;
+  bool HasValidBase = false;
+  DenseMap<uint64_t, StringRef> TargetNames{};
+
+  static uint64_t getTargetAddress(uint64_t Entry) {
+    // Both Zcmt instructions clear bit 0 before writing the PC. Keep the
+    // original entry for the raw contents column.
+    return Entry & ~1ULL;
+  }
+
+  std::optional<uint64_t> getEntry(uint64_t Index) const {
+    if (Index >= NumEntries || Index >= Contents.size() / EntrySize)
+      return std::nullopt;
+    const uint8_t *P = Contents.data() + Index * EntrySize;
+    return EntrySize == 8 ? support::endian::read64(P, Endian)
+                          : support::endian::read32(P, Endian);
+  }
+
+  std::optional<uint64_t> evaluateJump(const MCInst &Inst,
+                                       const MCInstrAnalysis &MIA) const {
+    if (!HasValidBase)
+      return std::nullopt;
+    auto Index = MIA.getTableJumpIndex(Inst);
+    if (!Index)
+      return std::nullopt;
+    if (auto Entry = getEntry(*Index))
+      return getTargetAddress(*Entry);
+    return std::nullopt;
+  }
+
+  void dump(uint64_t Address, uint64_t Offset, uint64_t End,
+            const MCSubtargetInfo &STI, raw_ostream &OS) const {
+    // A symbol or --start-address can split a table entry.
+    uint64_t Start = std::min(alignTo(Offset, EntrySize), End);
+    dumpELFData(Address, Offset, Start, Contents, OS);
+    Offset = Start;
+    while (End - Offset >= EntrySize) {
+      uint64_t Index = Offset / EntrySize;
+      auto Entry = getEntry(Index);
+      if (!Entry)
+        break;
+      StringRef Name = TargetNames.lookup(getTargetAddress(*Entry));
+      // Fold padding in whole entries only. A function can live at address 0.
+      if (!DisassembleZeroes && !*Entry && Name.empty()) {
+        uint64_t TableEnd = std::min<uint64_t>(End, NumEntries * EntrySize);
+        if (size_t N = countSkippableZeroBytes(
+                Contents.slice(Offset, TableEnd - Offset), EntrySize)) {
+          OS << "\t\t...\n";
+          Offset += N;
+          continue;
+        }
+      }
+
+      size_t Pos = OS.tell();
+      if (LeadingAddr)
+        OS << format("%8" PRIx64 ":", Address + Offset);
+      if (ShowRawInsn)
+        OS << ' ' << format_hex_no_prefix(*Entry, 2 * EntrySize);
+      AlignToInstStartColumn(Pos, STI, OS);
+      OS << (Index < FirstJalt ? "\tjvt.jt[" : "\tjvt.jalt[") << Index
+         << "]:\t";
+      if (Name.empty())
+        OS << "<unknown>";
+      else if (Demangle)
+        OS << demangle(Name);
+      else
+        OS << Name;
+      OS << '\n';
+      Offset += EntrySize;
+    }
+    // Dump a truncated entry or bytes beyond the 256-entry limit as data.
+    dumpELFData(Address, Offset, End, Contents, OS);
+  }
+};
+} // namespace
+
+static std::optional<RISCVJVT>
+getRISCVJVT(const ObjectFile &Obj,
+            const DenseMap<StringRef, SectionRef> &SectionNames,
+            const std::map<SectionRef, SectionSymbolsTy> &AllSymbols) {
+  // In ET_REL, table entries can still have relocations. Leave them to the
+  // regular disassembly path so -dr can show those relocations.
+  if (Obj.isRelocatableObject())
+    return std::nullopt;
+  auto It = SectionNames.find(".riscv.jvt");
+  if (It == SectionNames.end() || It->second.isVirtual())
+    return std::nullopt;
+  SectionRef Sec = It->second;
+  Expected<StringRef> Contents = Sec.getContents();
+  if (!Contents) {
+    reportWarning(toString(Contents.takeError()), Obj.getFileName());
+    return std::nullopt;
+  }
+  RISCVJVT JVT{Sec, arrayRefFromStringRef(*Contents), Obj.getBytesInAddress(),
+               Obj.isLittleEndian() ? endianness::little : endianness::big};
+
+  // The section name suffices to display a stripped table. To annotate
+  // instructions, require __jvt_base$ at the 64-byte-aligned section start.
+  auto Syms = AllSymbols.find(Sec);
+  if (Sec.getAddress() % 64 == 0 && Syms != AllSymbols.end())
+    JVT.HasValidBase = llvm::any_of(Syms->second, [&](const SymbolInfoTy &S) {
+      return S.Name == "__jvt_base$" && S.Addr == Sec.getAddress();
+    });
+
+  // Only keep names for exact matches, before dummy section labels are added.
+  for (unsigned I = 0; auto Entry = JVT.getEntry(I); ++I)
+    JVT.TargetNames.try_emplace(RISCVJVT::getTargetAddress(*Entry));
+  for (const auto &[Section, Symbols] : AllSymbols) {
+    // In particular, a JVT at address 0 must not label padding as __jvt_base$.
+    if (Section == Sec || !Section.isText())
+      continue;
+    for (const SymbolInfoTy &Sym : Symbols) {
+      if (Sym.IsMappingSymbol)
+        continue;
+      if (auto I = JVT.TargetNames.find(Sym.Addr); I != JVT.TargetNames.end())
+        I->second = Sym.Name;
+    }
+  }
+  return JVT;
+}
+
 SymbolInfoTy objdump::createSymbolInfo(const ObjectFile &Obj,
                                        const SymbolRef &Symbol,
                                        bool IsMappingSymbol) {
@@ -2046,6 +2180,11 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
     llvm::stable_sort(SecSyms.second);
   llvm::stable_sort(AbsoluteSymbols);
 
+  // A request to disassemble only .text still needs the JVT for table jumps.
+  std::optional<RISCVJVT> JVT;
+  if (isRISCVElf(Obj))
+    JVT = getRISCVJVT(Obj, SectionNames, AllSymbols);
+
   std::unique_ptr<DWARFContext> DICtx;
   LiveElementPrinter LEP(*DT->Context->getRegisterInfo(), *DT->SubtargetInfo);
 
@@ -2386,6 +2525,12 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
       if (SectionAddr < StartAddress)
         Index = std::max<uint64_t>(Index, StartAddress - SectionAddr);
 
+      if (JVT && Section == JVT->Section) {
+        JVT->dump(SectionAddr + VMAAdjustment, Index, End, *DT->SubtargetInfo,
+                  FOS);
+        continue;
+      }
+
       if (DisassembleAsELFData) {
         dumpELFData(SectionAddr, Index, End, Bytes, FOS);
         Index = End;
@@ -2571,6 +2716,17 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
             uint64_t Target;
             bool PrintTarget = DT->InstrAnalysis->evaluateBranch(
                 Inst, SectionAddr + Index, Size, Target);
+
+            // The operand is a JVT index. Keep it in the instruction and
+            // print the resolved address separately as a comment.
+            if (!PrintTarget && JVT) {
+              if (auto Addr = JVT->evaluateJump(Inst, *DT->InstrAnalysis)) {
+                Target = *Addr;
+                PrintTarget = true;
+                TargetOS = &CommentStream;
+                *TargetOS << "0x" << Twine::utohexstr(Target + VMAAdjustment);
+              }
+            }
 
             if (!PrintTarget) {
               if (std::optional<uint64_t> MaybeTarget =
