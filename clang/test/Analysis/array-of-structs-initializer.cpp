@@ -204,3 +204,36 @@ void test_struct_union_array(void) {
   clang_analyzer_value(tagged_arr[1].payload.cval); // expected-warning {{90}}
   clang_analyzer_value(tagged_arr[1].payload.ival); // expected-warning {{32s:{ [-2147483648, 2147483647] }}}
 }
+
+#ifdef CPP
+struct Big {
+  int a, b, c, d, e, f, g, h;
+};
+
+// The default argument is not the value of the parameter.
+void test_param_default_arg_field(const Big s = {1, 2, 3, 4, 5, 6, 7, 8}) {
+  clang_analyzer_value(s.b); // cpp-warning {{32s:{ [-2147483648, 2147483647] }}}
+}
+#endif
+
+void test_field_of_out_of_bounds_element(void) {
+  // Must not resolve to the array filler of `partial_arr`.
+  int nine = 9;
+  clang_analyzer_value(partial_arr[nine].x); // expected-warning {{32s:{ [-2147483648, 2147483647] }}}
+}
+
+struct Pair {
+  int a, b;
+};
+
+struct ShortPair {
+  short p, q;
+  int r;
+};
+
+const struct Pair pairs[2] = {{1, 2}, {3, 4}};
+
+void test_field_of_reinterpreted_element(void) {
+  // Field index 1 is `q`, which overlaps `pairs[0].a`, not `pairs[0].b`.
+  clang_analyzer_value(((const struct ShortPair *)pairs)[0].q); // expected-warning {{16s:{ [-32768, 32767] }}}
+}
