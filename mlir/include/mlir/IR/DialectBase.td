@@ -38,6 +38,9 @@ class Dialect {
   // This will generate helper classes on the dialect to be able to
   // manage discardable attributes on operations in a type safe way.
   dag discardableAttrs = (ins);
+  assert !foldl(true, !range(!size(discardableAttrs)), named, i,
+                !and(named, !initialized(!getdagname(discardableAttrs, i)))),
+         "discardable attributes must be named";
 
   // The C++ namespace that ops of this dialect should be placed into.
   //

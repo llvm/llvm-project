@@ -56,9 +56,6 @@ public:
   explicit AttrOrTypeParameter(const llvm::DagInit *def, unsigned index)
       : def(def), index(index) {}
 
-  /// Returns true if the parameter is anonymous (has no name).
-  bool isAnonymous() const;
-
   /// Get the parameter name.
   StringRef getName() const;
 
