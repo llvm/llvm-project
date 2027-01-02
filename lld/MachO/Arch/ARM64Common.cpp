@@ -72,6 +72,13 @@ void ARM64Common::relocateOne(uint8_t *loc, const Relocation &r, uint64_t value,
   case ARM64_RELOC_UNSIGNED:
     writeValue(loc, r, value);
     break;
+  case ARM64_RELOC_AUTHENTICATED_POINTER:
+    // Write the plain target address; -threaded_starts_section encoding
+    // (Writer::buildThreadedStartsChains) later replaces the slot with the
+    // authenticated chain entry holding the target's offset from the mach
+    // header plus the key / diversity bits.
+    writeValue(loc, r, value);
+    break;
   case ARM64_RELOC_POINTER_TO_GOT:
     if (r.pcrel)
       value -= pc;

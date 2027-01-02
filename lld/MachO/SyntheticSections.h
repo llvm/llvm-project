@@ -181,6 +181,45 @@ private:
   SmallVector<char, 128> contents;
 };
 
+// The __TEXT,__thread_starts section of a static arm64 kernel
+// (-threaded_starts_section): a 4-byte header word followed by uint32
+// offsets (relative to the start of the mach header) of the first entry of
+// each chain of arm64e "threaded rebase" fixups. The pointers themselves are
+// re-encoded in place: unauthenticated pointers keep their low 43 bits plus
+// top byte and link to the next fixup via an 11-bit delta (in 4-byte units);
+// authenticated pointers (ARM64_RELOC_AUTHENTICATED_POINTER) hold a 32-bit
+// offset from the mach header plus their diversity / address-diversity / key
+// bits. This is the format XNU's rebase_threaded_starts() walks at boot.
+//
+// The section contents are finalized by Writer::buildThreadedStartsChains()
+// after the rest of the image has been written: writeTo() only reserves and
+// 0xFF-fills the space (an upper bound of one chain per collected pointer),
+// and the chain pass then encodes the fixups and overwrites this section's
+// bytes with the actual chain-start offsets.
+class ThreadStartsSection final : public SyntheticSection {
+public:
+  ThreadStartsSection();
+
+  // Metadata carried by an authenticated-pointer relocation, packed into the
+  // relocation's embedded addend by the assembler.
+  struct AuthData {
+    uint16_t diversity;
+    bool addrDiv;
+    uint8_t key;
+  };
+
+  uint64_t getSize() const override;
+  bool isNeeded() const override { return !locations.empty(); }
+  void writeTo(uint8_t *buf) const override;
+
+  void addEntry(const InputSection *isec, uint64_t offset) {
+    locations.emplace_back(isec, offset);
+  }
+
+  std::vector<Location> locations;
+  llvm::DenseMap<std::pair<const InputSection *, uint64_t>, AuthData> auth;
+};
+
 struct BindingEntry {
   int64_t addend;
   Location target;
@@ -902,6 +941,7 @@ struct InStruct {
   InitOffsetsSection *initOffsets = nullptr;
   ObjCMethListSection *objcMethList = nullptr;
   ChainedFixupsSection *chainedFixups = nullptr;
+  ThreadStartsSection *threadStarts = nullptr;
 
   CStringSection *getOrCreateCStringSection(StringRef name,
                                             bool forceDedupStrings = false) {

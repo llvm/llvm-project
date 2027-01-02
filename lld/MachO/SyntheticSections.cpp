@@ -310,6 +310,27 @@ void RebaseSection::writeTo(uint8_t *buf) const {
   memcpy(buf, contents.data(), contents.size());
 }
 
+ThreadStartsSection::ThreadStartsSection()
+    : SyntheticSection(segment_names::text, section_names::threadStarts) {
+  align = 4;
+  flags = S_REGULAR;
+}
+
+// Reserve an upper bound of one chain per collected pointer, plus a
+// terminator word: Writer::buildThreadedStartsChains() fills in the real
+// chain starts (there can never be more of those than pointers) and the
+// remaining space stays 0xFFFFFFFF, which terminates XNU's walk.
+uint64_t ThreadStartsSection::getSize() const {
+  return 4 + 4 * (locations.size() + 1);
+}
+
+void ThreadStartsSection::writeTo(uint8_t *buf) const {
+  // header: bit 0 selects the 8-byte stride; we always emit the 4-byte
+  // stride (fixups are at least 4-byte aligned).
+  write32le(buf, 0);
+  memset(buf + 4, 0xff, getSize() - 4);
+}
+
 GotSection::GotSection()
     : SyntheticSection(segment_names::data, section_names::got) {
   align = target->wordSize;
@@ -324,6 +345,16 @@ void macho::addNonLazyBindingEntries(const Symbol *sym,
       in.chainedFixups->addBinding(sym, isec, offset, addend, forceOutlineAuth);
     else if (isa<Defined>(sym))
       in.chainedFixups->addRebase(isec, offset);
+    else
+      llvm_unreachable("cannot bind to an undefined symbol");
+    return;
+  }
+
+  if (config->threadedStartsSection) {
+    // The kernel's threaded-rebase chains replace dyld's rebase opcodes; a
+    // static kernel has no dylib imports to bind.
+    if (isa<Defined>(sym))
+      in.threadStarts->addEntry(isec, offset);
     else
       llvm_unreachable("cannot bind to an undefined symbol");
     return;

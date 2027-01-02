@@ -301,8 +301,11 @@ void ConcatInputSection::writeTo(uint8_t *buf) {
         continue;
       }
     }
-    // Only a chained fixup can encode an authenticated pointer.
-    if (target->hasAttr(r.type, RelocAttrBits::AUTH)) {
+    // Only a chained fixup -- or a -threaded_starts_section chain entry
+    // (Writer::buildThreadedStartsChains re-encodes the slot in place) --
+    // can encode an authenticated pointer.
+    if (target->hasAttr(r.type, RelocAttrBits::AUTH) &&
+        !config->threadedStartsSection) {
       error(getLocation(r.offset) +
             ": authenticated pointer requires chained fixups");
       continue;
