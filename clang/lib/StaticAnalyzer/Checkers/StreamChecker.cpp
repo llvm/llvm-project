@@ -1311,10 +1311,20 @@ void StreamChecker::evalFgetx(const FnDescription *Desc, const CallEvent &Call,
 
   // Add transition for the failed state.
   ProgramStateRef StateFailed;
-  if (SingleChar)
+  if (SingleChar) {
     StateFailed = E.bindReturnValue(State, C, *EofVal);
-  else
+  } else {
     StateFailed = E.bindNullReturnValue(State, C);
+    // Content of the buffer becomes undefined.
+    if (!E.isStreamEof()) {
+      std::optional<Loc> GetBuf = Call.getArgSVal(0).getAs<Loc>();
+      if (GetBuf) {
+        StateFailed = StateFailed->killBinding(*GetBuf);
+        StateFailed = StateFailed->bindDefaultInitial(*GetBuf, UndefinedVal{},
+                                                      C.getStackFrame());
+      }
+    }
+  }
 
   // If a (non-EOF) error occurs, the resulting value of the file position
   // indicator for the stream is indeterminate.
