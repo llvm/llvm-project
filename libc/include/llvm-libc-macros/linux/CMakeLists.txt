@@ -89,6 +89,12 @@ add_header(
 )
 
 add_header(
+  sys_quota_macros
+  HDR
+    sys-quota-macros.h
+)
+
+add_header(
   sys_random_macros
   HDR
     sys-random-macros.h
