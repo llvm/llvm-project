@@ -65590,6 +65590,14 @@ bool X86TargetLowering::IsDesirableToPromoteOp(SDValue Op, EVT &PVT) const {
             (VT == MVT::i32 || VT == MVT::i64));
   };
 
+  auto IsClearHighBits = [](SDValue Shl, SDNode *Srl) {
+    if (Shl.getOpcode() != ISD::SHL || Srl->getOpcode() != ISD::SRL ||
+        !Shl.hasOneUse() || Srl->getOperand(0) != Shl)
+      return false;
+    SDValue Amt = Shl.getOperand(1);
+    return Srl->getOperand(1) == Amt && Amt->hasNUsesOfValue(2, Amt.getResNo());
+  };
+
   bool Commute = false;
   switch (Op.getOpcode()) {
   default: return false;
@@ -65603,6 +65611,12 @@ bool X86TargetLowering::IsDesirableToPromoteOp(SDValue Op, EVT &PVT) const {
     SDValue N0 = Op.getOperand(0);
     // Look out for (store (shl (load), x)).
     if (X86::mayFoldLoad(N0, Subtarget) && IsFoldableRMW(N0, Op))
+      return false;
+    // Keep ((X << Y) >> Y) narrow so that isel can match it as BZHI. Once it's
+    // promoted, it is no longer known that Y is less than the bitwidth.
+    if (Subtarget.hasBMI2() &&
+        (IsClearHighBits(N0, Op.getNode()) ||
+         (Op.hasOneUse() && IsClearHighBits(Op, *Op->user_begin()))))
       return false;
     break;
   }
