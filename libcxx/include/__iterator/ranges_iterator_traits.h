@@ -13,7 +13,8 @@
 #include <__config>
 #include <__fwd/pair.h>
 #include <__ranges/concepts.h>
-#include <__type_traits/remove_const.h>
+#include <__tuple/tuple_element.h>
+#include <__type_traits/remove_cvref.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -24,14 +25,14 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <ranges::input_range _Range>
-using __range_key_type _LIBCPP_NODEBUG = __remove_const_t<typename ranges::range_value_t<_Range>::first_type>;
+using __range_key_type _LIBCPP_NODEBUG = remove_cvref_t<tuple_element_t<0, ranges::range_value_t<_Range>>>;
 
 template <ranges::input_range _Range>
-using __range_mapped_type _LIBCPP_NODEBUG = typename ranges::range_value_t<_Range>::second_type;
+using __range_mapped_type _LIBCPP_NODEBUG = remove_cvref_t<tuple_element_t<1, ranges::range_value_t<_Range>>>;
 
 template <ranges::input_range _Range>
 using __range_to_alloc_type _LIBCPP_NODEBUG =
-    pair<const typename ranges::range_value_t<_Range>::first_type, typename ranges::range_value_t<_Range>::second_type>;
+    pair<const __range_key_type<_Range>, __range_mapped_type<_Range>>;
 
 _LIBCPP_END_NAMESPACE_STD
 

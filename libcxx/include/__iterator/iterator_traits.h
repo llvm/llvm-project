@@ -424,26 +424,24 @@ using __iterator_value_type _LIBCPP_NODEBUG = typename iterator_traits<_InputIte
 
 #if _LIBCPP_STD_VER >= 23
 template <class _InputIterator>
-using __iter_key_type _LIBCPP_NODEBUG = remove_const_t<tuple_element_t<0, __iterator_value_type<_InputIterator>>>;
+using __iter_key_type _LIBCPP_NODEBUG = remove_cvref_t<tuple_element_t<0, __iterator_value_type<_InputIterator>>>;
 
 template <class _InputIterator>
-using __iter_mapped_type _LIBCPP_NODEBUG = tuple_element_t<1, __iterator_value_type<_InputIterator>>;
+using __iter_mapped_type _LIBCPP_NODEBUG = remove_cvref_t<tuple_element_t<1, __iterator_value_type<_InputIterator>>>;
 
 template <class _InputIterator>
 using __iter_to_alloc_type _LIBCPP_NODEBUG =
-    pair<const tuple_element_t<0, __iterator_value_type<_InputIterator>>,
-         tuple_element_t<1, __iterator_value_type<_InputIterator>>>;
+    pair<const __iter_key_type<_InputIterator>, __iter_mapped_type<_InputIterator>>;
 #else
 template <class _InputIterator>
-using __iter_key_type _LIBCPP_NODEBUG = __remove_const_t<typename __iterator_value_type<_InputIterator>::first_type>;
+using __iter_key_type _LIBCPP_NODEBUG = __remove_cvref_t<typename __iterator_value_type<_InputIterator>::first_type>;
 
 template <class _InputIterator>
-using __iter_mapped_type _LIBCPP_NODEBUG = typename __iterator_value_type<_InputIterator>::second_type;
+using __iter_mapped_type _LIBCPP_NODEBUG = __remove_cvref_t<typename __iterator_value_type<_InputIterator>::second_type>;
 
 template <class _InputIterator>
 using __iter_to_alloc_type _LIBCPP_NODEBUG =
-    pair<const typename __iterator_value_type<_InputIterator>::first_type,
-         typename __iterator_value_type<_InputIterator>::second_type>;
+    pair<const __iter_key_type<_InputIterator>, __iter_mapped_type<_InputIterator>>;
 #endif // _LIBCPP_STD_VER >= 23
 
 template <class _Iter>
