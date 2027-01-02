@@ -333,7 +333,7 @@ s_get_waveid_in_workgroup s0
 // GFX1036: :[[@LINE-7]]:1: error: instruction not supported on this GPU (gfx1036): s_get_waveid_in_workgroup
 
 s_getreg_b32 s2, hwreg(HW_REG_XNACK_MASK)
-// GFX10: :[[@LINE-1]]:24: error: invalid hardware register: not supported on this GPU
+// GFX10: :[[@LINE-1]]:24: error: expected a register name or an absolute expression
 
 s_waitcnt_depctr depctr_hold_cnt(-1)
 // GFX10: :[[@LINE-1]]:18: error: invalid value for depctr_hold_cnt

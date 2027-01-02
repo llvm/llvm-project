@@ -90,7 +90,7 @@ StringRef getWaitEventMaskName(uint64_t Encoding, const MCSubtargetInfo &STI);
 
 namespace Hwreg { // Symbolic names for the hwreg(...) syntax.
 
-int64_t getHwregId(StringRef Name, const MCSubtargetInfo &STI);
+ArrayRef<CustomOperand> getHwregIds();
 StringRef getHwreg(uint64_t Encoding, const MCSubtargetInfo &STI);
 
 } // namespace Hwreg
