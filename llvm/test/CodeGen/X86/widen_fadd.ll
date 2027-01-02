@@ -15,8 +15,8 @@ define void @widen_fadd_v2f32_v4f32(ptr %a0, ptr %b0, ptr %c0) {
 ; SSE-NEXT:    addps %xmm0, %xmm2
 ; SSE-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
 ; SSE-NEXT:    addps %xmm1, %xmm0
-; SSE-NEXT:    movlps %xmm2, (%rdx)
-; SSE-NEXT:    movlps %xmm0, 8(%rdx)
+; SSE-NEXT:    movlhps {{.*#+}} xmm2 = xmm2[0],xmm0[0]
+; SSE-NEXT:    movups %xmm2, (%rdx)
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: widen_fadd_v2f32_v4f32:
@@ -55,14 +55,14 @@ define void @widen_fadd_v2f32_v8f32(ptr %a0, ptr %b0, ptr %c0) {
 ; SSE-NEXT:    addps %xmm0, %xmm4
 ; SSE-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
 ; SSE-NEXT:    addps %xmm1, %xmm0
+; SSE-NEXT:    movlhps {{.*#+}} xmm4 = xmm4[0],xmm0[0]
+; SSE-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
+; SSE-NEXT:    addps %xmm2, %xmm0
 ; SSE-NEXT:    movsd {{.*#+}} xmm1 = mem[0],zero
-; SSE-NEXT:    addps %xmm2, %xmm1
-; SSE-NEXT:    movsd {{.*#+}} xmm2 = mem[0],zero
-; SSE-NEXT:    addps %xmm3, %xmm2
-; SSE-NEXT:    movlps %xmm4, (%rdx)
-; SSE-NEXT:    movlps %xmm0, 8(%rdx)
-; SSE-NEXT:    movlps %xmm1, 16(%rdx)
-; SSE-NEXT:    movlps %xmm2, 24(%rdx)
+; SSE-NEXT:    addps %xmm3, %xmm1
+; SSE-NEXT:    movlhps {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; SSE-NEXT:    movups %xmm4, (%rdx)
+; SSE-NEXT:    movups %xmm0, 16(%rdx)
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: widen_fadd_v2f32_v8f32:
@@ -124,30 +124,30 @@ define void @widen_fadd_v2f32_v16f32(ptr %a0, ptr %b0, ptr %c0) {
 ; SSE-NEXT:    addps %xmm0, %xmm4
 ; SSE-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
 ; SSE-NEXT:    addps %xmm1, %xmm0
+; SSE-NEXT:    movlhps {{.*#+}} xmm4 = xmm4[0],xmm0[0]
+; SSE-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
+; SSE-NEXT:    addps %xmm2, %xmm0
 ; SSE-NEXT:    movsd {{.*#+}} xmm1 = mem[0],zero
-; SSE-NEXT:    addps %xmm2, %xmm1
+; SSE-NEXT:    addps %xmm3, %xmm1
+; SSE-NEXT:    movlhps {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; SSE-NEXT:    movsd {{.*#+}} xmm1 = mem[0],zero
 ; SSE-NEXT:    movsd {{.*#+}} xmm2 = mem[0],zero
-; SSE-NEXT:    addps %xmm3, %xmm2
+; SSE-NEXT:    addps %xmm1, %xmm2
+; SSE-NEXT:    movsd {{.*#+}} xmm1 = mem[0],zero
 ; SSE-NEXT:    movsd {{.*#+}} xmm3 = mem[0],zero
+; SSE-NEXT:    addps %xmm1, %xmm3
+; SSE-NEXT:    movlhps {{.*#+}} xmm2 = xmm2[0],xmm3[0]
+; SSE-NEXT:    movsd {{.*#+}} xmm1 = mem[0],zero
+; SSE-NEXT:    movsd {{.*#+}} xmm3 = mem[0],zero
+; SSE-NEXT:    addps %xmm1, %xmm3
+; SSE-NEXT:    movsd {{.*#+}} xmm1 = mem[0],zero
 ; SSE-NEXT:    movsd {{.*#+}} xmm5 = mem[0],zero
-; SSE-NEXT:    addps %xmm3, %xmm5
-; SSE-NEXT:    movsd {{.*#+}} xmm3 = mem[0],zero
-; SSE-NEXT:    movsd {{.*#+}} xmm6 = mem[0],zero
-; SSE-NEXT:    addps %xmm3, %xmm6
-; SSE-NEXT:    movsd {{.*#+}} xmm3 = mem[0],zero
-; SSE-NEXT:    movsd {{.*#+}} xmm7 = mem[0],zero
-; SSE-NEXT:    addps %xmm3, %xmm7
-; SSE-NEXT:    movsd {{.*#+}} xmm3 = mem[0],zero
-; SSE-NEXT:    movsd {{.*#+}} xmm8 = mem[0],zero
-; SSE-NEXT:    addps %xmm3, %xmm8
-; SSE-NEXT:    movlps %xmm4, (%rdx)
-; SSE-NEXT:    movlps %xmm0, 8(%rdx)
-; SSE-NEXT:    movlps %xmm1, 16(%rdx)
-; SSE-NEXT:    movlps %xmm2, 24(%rdx)
-; SSE-NEXT:    movlps %xmm5, 32(%rdx)
-; SSE-NEXT:    movlps %xmm6, 40(%rdx)
-; SSE-NEXT:    movlps %xmm7, 48(%rdx)
-; SSE-NEXT:    movlps %xmm8, 56(%rdx)
+; SSE-NEXT:    addps %xmm1, %xmm5
+; SSE-NEXT:    movlhps {{.*#+}} xmm3 = xmm3[0],xmm5[0]
+; SSE-NEXT:    movups %xmm4, (%rdx)
+; SSE-NEXT:    movups %xmm0, 16(%rdx)
+; SSE-NEXT:    movups %xmm2, 32(%rdx)
+; SSE-NEXT:    movups %xmm3, 48(%rdx)
 ; SSE-NEXT:    retq
 ;
 ; AVX1OR2-LABEL: widen_fadd_v2f32_v16f32:

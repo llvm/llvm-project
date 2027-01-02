@@ -14,7 +14,7 @@ define i256 @test1(i256 %a) nounwind {
 ; ILP:       # %bb.0:
 ; ILP-NEXT:    movq %rdi, %rax
 ; ILP-NEXT:    xorps %xmm0, %xmm0
-; ILP-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; ILP-NEXT:    movups %xmm0, -{{[0-9]+}}(%rsp)
 ; ILP-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; ILP-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; ILP-NEXT:    leal (%rsi,%rsi), %ecx
@@ -51,7 +51,7 @@ define i256 @test1(i256 %a) nounwind {
 ; HYBRID:       # %bb.0:
 ; HYBRID-NEXT:    movq %rdi, %rax
 ; HYBRID-NEXT:    xorps %xmm0, %xmm0
-; HYBRID-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; HYBRID-NEXT:    movups %xmm0, -{{[0-9]+}}(%rsp)
 ; HYBRID-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; HYBRID-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; HYBRID-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
@@ -87,7 +87,7 @@ define i256 @test1(i256 %a) nounwind {
 ; BURR:       # %bb.0:
 ; BURR-NEXT:    movq %rdi, %rax
 ; BURR-NEXT:    xorps %xmm0, %xmm0
-; BURR-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; BURR-NEXT:    movups %xmm0, -{{[0-9]+}}(%rsp)
 ; BURR-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; BURR-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; BURR-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
@@ -125,7 +125,7 @@ define i256 @test1(i256 %a) nounwind {
 ; SRC-NEXT:    leal (%rsi,%rsi), %edx
 ; SRC-NEXT:    addb $3, %dl
 ; SRC-NEXT:    xorps %xmm0, %xmm0
-; SRC-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; SRC-NEXT:    movups %xmm0, -{{[0-9]+}}(%rsp)
 ; SRC-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SRC-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SRC-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
@@ -172,8 +172,8 @@ define i256 @test1(i256 %a) nounwind {
 ; LIN-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; LIN-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; LIN-NEXT:    movq $1, -{{[0-9]+}}(%rsp)
+; LIN-NEXT:    movups %xmm0, -{{[0-9]+}}(%rsp)
 ; LIN-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
-; LIN-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; LIN-NEXT:    movq -40(%rsp,%rsi), %rdi
 ; LIN-NEXT:    movq %rdi, %r8
 ; LIN-NEXT:    movl %edx, %ecx
@@ -211,7 +211,7 @@ define i256 @test2(i256 %a) nounwind {
 ; ILP:       # %bb.0:
 ; ILP-NEXT:    movq %rdi, %rax
 ; ILP-NEXT:    xorps %xmm0, %xmm0
-; ILP-NEXT:    movaps %xmm0, 16(%rdi)
+; ILP-NEXT:    movups %xmm0, 8(%rdi)
 ; ILP-NEXT:    xorl %edi, %edi
 ; ILP-NEXT:    movq %rsi, %r9
 ; ILP-NEXT:    negq %r9
@@ -243,14 +243,14 @@ define i256 @test2(i256 %a) nounwind {
 ; ILP-NEXT:    orq %rdi, %r11
 ; ILP-NEXT:    cmovneq %rcx, %rsi
 ; ILP-NEXT:    movq %rsi, (%rax)
-; ILP-NEXT:    movq $0, 8(%rax)
+; ILP-NEXT:    movq $0, 24(%rax)
 ; ILP-NEXT:    retq
 ;
 ; HYBRID-LABEL: test2:
 ; HYBRID:       # %bb.0:
 ; HYBRID-NEXT:    movq %rdi, %rax
 ; HYBRID-NEXT:    xorps %xmm0, %xmm0
-; HYBRID-NEXT:    movaps %xmm0, 16(%rdi)
+; HYBRID-NEXT:    movups %xmm0, 8(%rdi)
 ; HYBRID-NEXT:    xorl %edi, %edi
 ; HYBRID-NEXT:    movq %rsi, %r9
 ; HYBRID-NEXT:    negq %r9
@@ -282,14 +282,14 @@ define i256 @test2(i256 %a) nounwind {
 ; HYBRID-NEXT:    orq %rdi, %r11
 ; HYBRID-NEXT:    cmovneq %rcx, %rsi
 ; HYBRID-NEXT:    movq %rsi, (%rax)
-; HYBRID-NEXT:    movq $0, 8(%rax)
+; HYBRID-NEXT:    movq $0, 24(%rax)
 ; HYBRID-NEXT:    retq
 ;
 ; BURR-LABEL: test2:
 ; BURR:       # %bb.0:
 ; BURR-NEXT:    movq %rdi, %rax
 ; BURR-NEXT:    xorps %xmm0, %xmm0
-; BURR-NEXT:    movaps %xmm0, 16(%rdi)
+; BURR-NEXT:    movups %xmm0, 8(%rdi)
 ; BURR-NEXT:    xorl %edi, %edi
 ; BURR-NEXT:    movq %rsi, %r9
 ; BURR-NEXT:    negq %r9
@@ -321,7 +321,7 @@ define i256 @test2(i256 %a) nounwind {
 ; BURR-NEXT:    orq %rdi, %r11
 ; BURR-NEXT:    cmovneq %rcx, %rsi
 ; BURR-NEXT:    movq %rsi, (%rax)
-; BURR-NEXT:    movq $0, 8(%rax)
+; BURR-NEXT:    movq $0, 24(%rax)
 ; BURR-NEXT:    retq
 ;
 ; SRC-LABEL: test2:
@@ -358,16 +358,14 @@ define i256 @test2(i256 %a) nounwind {
 ; SRC-NEXT:    orq %r11, %rdi
 ; SRC-NEXT:    cmovneq %rdx, %rsi
 ; SRC-NEXT:    xorps %xmm0, %xmm0
-; SRC-NEXT:    movaps %xmm0, 16(%rax)
+; SRC-NEXT:    movups %xmm0, 8(%rax)
 ; SRC-NEXT:    movq %rsi, (%rax)
-; SRC-NEXT:    movq $0, 8(%rax)
+; SRC-NEXT:    movq $0, 24(%rax)
 ; SRC-NEXT:    retq
 ;
 ; LIN-LABEL: test2:
 ; LIN:       # %bb.0:
 ; LIN-NEXT:    movq %rdi, %rax
-; LIN-NEXT:    xorps %xmm0, %xmm0
-; LIN-NEXT:    movaps %xmm0, 16(%rdi)
 ; LIN-NEXT:    movl $127, %edi
 ; LIN-NEXT:    movq %rsi, %r9
 ; LIN-NEXT:    negq %r9
@@ -399,7 +397,9 @@ define i256 @test2(i256 %a) nounwind {
 ; LIN-NEXT:    orq %rdi, %rsi
 ; LIN-NEXT:    cmoveq %rdx, %r8
 ; LIN-NEXT:    movq %r8, (%rax)
-; LIN-NEXT:    movq $0, 8(%rax)
+; LIN-NEXT:    xorps %xmm0, %xmm0
+; LIN-NEXT:    movups %xmm0, 8(%rax)
+; LIN-NEXT:    movq $0, 24(%rax)
 ; LIN-NEXT:    retq
   %b = sub i256 0, %a
   %c = and i256 %b, %a
@@ -412,7 +412,7 @@ define i256 @test3(i256 %n) nounwind {
 ; ILP:       # %bb.0:
 ; ILP-NEXT:    movq %rdi, %rax
 ; ILP-NEXT:    xorps %xmm0, %xmm0
-; ILP-NEXT:    movaps %xmm0, 16(%rdi)
+; ILP-NEXT:    movups %xmm0, 8(%rdi)
 ; ILP-NEXT:    xorl %edi, %edi
 ; ILP-NEXT:    movq %rsi, %r9
 ; ILP-NEXT:    negq %r9
@@ -448,14 +448,14 @@ define i256 @test3(i256 %n) nounwind {
 ; ILP-NEXT:    orq %r8, %rcx
 ; ILP-NEXT:    cmovneq %r11, %rdi
 ; ILP-NEXT:    movq %rdi, (%rax)
-; ILP-NEXT:    movq $0, 8(%rax)
+; ILP-NEXT:    movq $0, 24(%rax)
 ; ILP-NEXT:    retq
 ;
 ; HYBRID-LABEL: test3:
 ; HYBRID:       # %bb.0:
 ; HYBRID-NEXT:    movq %rdi, %rax
 ; HYBRID-NEXT:    xorps %xmm0, %xmm0
-; HYBRID-NEXT:    movaps %xmm0, 16(%rdi)
+; HYBRID-NEXT:    movups %xmm0, 8(%rdi)
 ; HYBRID-NEXT:    xorl %edi, %edi
 ; HYBRID-NEXT:    movq %rsi, %r9
 ; HYBRID-NEXT:    negq %r9
@@ -491,14 +491,14 @@ define i256 @test3(i256 %n) nounwind {
 ; HYBRID-NEXT:    orq %r8, %rcx
 ; HYBRID-NEXT:    cmovneq %r11, %r9
 ; HYBRID-NEXT:    movq %r9, (%rax)
-; HYBRID-NEXT:    movq $0, 8(%rax)
+; HYBRID-NEXT:    movq $0, 24(%rax)
 ; HYBRID-NEXT:    retq
 ;
 ; BURR-LABEL: test3:
 ; BURR:       # %bb.0:
 ; BURR-NEXT:    movq %rdi, %rax
 ; BURR-NEXT:    xorps %xmm0, %xmm0
-; BURR-NEXT:    movaps %xmm0, 16(%rdi)
+; BURR-NEXT:    movups %xmm0, 8(%rdi)
 ; BURR-NEXT:    xorl %edi, %edi
 ; BURR-NEXT:    movq %rsi, %r9
 ; BURR-NEXT:    negq %r9
@@ -534,7 +534,7 @@ define i256 @test3(i256 %n) nounwind {
 ; BURR-NEXT:    orq %r8, %rcx
 ; BURR-NEXT:    cmovneq %r11, %r9
 ; BURR-NEXT:    movq %r9, (%rax)
-; BURR-NEXT:    movq $0, 8(%rax)
+; BURR-NEXT:    movq $0, 24(%rax)
 ; BURR-NEXT:    retq
 ;
 ; SRC-LABEL: test3:
@@ -575,16 +575,14 @@ define i256 @test3(i256 %n) nounwind {
 ; SRC-NEXT:    orq %rcx, %r8
 ; SRC-NEXT:    cmovneq %r9, %r10
 ; SRC-NEXT:    xorps %xmm0, %xmm0
-; SRC-NEXT:    movaps %xmm0, 16(%rax)
+; SRC-NEXT:    movups %xmm0, 8(%rax)
 ; SRC-NEXT:    movq %r10, (%rax)
-; SRC-NEXT:    movq $0, 8(%rax)
+; SRC-NEXT:    movq $0, 24(%rax)
 ; SRC-NEXT:    retq
 ;
 ; LIN-LABEL: test3:
 ; LIN:       # %bb.0:
 ; LIN-NEXT:    movq %rdi, %rax
-; LIN-NEXT:    xorps %xmm0, %xmm0
-; LIN-NEXT:    movaps %xmm0, 16(%rdi)
 ; LIN-NEXT:    movl $127, %edi
 ; LIN-NEXT:    movq %rsi, %r9
 ; LIN-NEXT:    negq %r9
@@ -620,7 +618,9 @@ define i256 @test3(i256 %n) nounwind {
 ; LIN-NEXT:    orq %rcx, %r8
 ; LIN-NEXT:    cmoveq %r9, %rsi
 ; LIN-NEXT:    movq %rsi, (%rax)
-; LIN-NEXT:    movq $0, 8(%rax)
+; LIN-NEXT:    xorps %xmm0, %xmm0
+; LIN-NEXT:    movups %xmm0, 8(%rax)
+; LIN-NEXT:    movq $0, 24(%rax)
 ; LIN-NEXT:    retq
   %m = sub i256 -1, %n
   %x = sub i256 0, %n
@@ -755,9 +755,9 @@ define i256 @PR25498(i256 %a) nounwind {
 ; ILP-NEXT:    movl $256, %ecx # imm = 0x100
 ; ILP-NEXT:  .LBB4_3: # %cond.end
 ; ILP-NEXT:    xorps %xmm0, %xmm0
-; ILP-NEXT:    movaps %xmm0, 16(%rax)
+; ILP-NEXT:    movups %xmm0, 8(%rax)
 ; ILP-NEXT:    movq %rcx, (%rax)
-; ILP-NEXT:    movq $0, 8(%rax)
+; ILP-NEXT:    movq $0, 24(%rax)
 ; ILP-NEXT:    retq
 ;
 ; HYBRID-LABEL: PR25498:
@@ -798,9 +798,9 @@ define i256 @PR25498(i256 %a) nounwind {
 ; HYBRID-NEXT:    movl $256, %ecx # imm = 0x100
 ; HYBRID-NEXT:  .LBB4_3: # %cond.end
 ; HYBRID-NEXT:    xorps %xmm0, %xmm0
-; HYBRID-NEXT:    movaps %xmm0, 16(%rax)
+; HYBRID-NEXT:    movups %xmm0, 8(%rax)
 ; HYBRID-NEXT:    movq %rcx, (%rax)
-; HYBRID-NEXT:    movq $0, 8(%rax)
+; HYBRID-NEXT:    movq $0, 24(%rax)
 ; HYBRID-NEXT:    retq
 ;
 ; BURR-LABEL: PR25498:
@@ -840,10 +840,10 @@ define i256 @PR25498(i256 %a) nounwind {
 ; BURR-NEXT:  .LBB4_1:
 ; BURR-NEXT:    movl $256, %ecx # imm = 0x100
 ; BURR-NEXT:  .LBB4_3: # %cond.end
-; BURR-NEXT:    movq %rcx, (%rax)
 ; BURR-NEXT:    xorps %xmm0, %xmm0
-; BURR-NEXT:    movaps %xmm0, 16(%rax)
-; BURR-NEXT:    movq $0, 8(%rax)
+; BURR-NEXT:    movups %xmm0, 8(%rax)
+; BURR-NEXT:    movq %rcx, (%rax)
+; BURR-NEXT:    movq $0, 24(%rax)
 ; BURR-NEXT:    retq
 ;
 ; SRC-LABEL: PR25498:
@@ -883,10 +883,10 @@ define i256 @PR25498(i256 %a) nounwind {
 ; SRC-NEXT:  .LBB4_1:
 ; SRC-NEXT:    movl $256, %ecx # imm = 0x100
 ; SRC-NEXT:  .LBB4_3: # %cond.end
-; SRC-NEXT:    movq %rcx, (%rax)
 ; SRC-NEXT:    xorps %xmm0, %xmm0
-; SRC-NEXT:    movaps %xmm0, 16(%rax)
-; SRC-NEXT:    movq $0, 8(%rax)
+; SRC-NEXT:    movups %xmm0, 8(%rax)
+; SRC-NEXT:    movq %rcx, (%rax)
+; SRC-NEXT:    movq $0, 24(%rax)
 ; SRC-NEXT:    retq
 ;
 ; LIN-LABEL: PR25498:
@@ -925,10 +925,10 @@ define i256 @PR25498(i256 %a) nounwind {
 ; LIN-NEXT:  .LBB4_1:
 ; LIN-NEXT:    movl $256, %ecx # imm = 0x100
 ; LIN-NEXT:  .LBB4_3: # %cond.end
-; LIN-NEXT:    xorps %xmm0, %xmm0
-; LIN-NEXT:    movaps %xmm0, 16(%rax)
 ; LIN-NEXT:    movq %rcx, (%rax)
-; LIN-NEXT:    movq $0, 8(%rax)
+; LIN-NEXT:    xorps %xmm0, %xmm0
+; LIN-NEXT:    movups %xmm0, 8(%rax)
+; LIN-NEXT:    movq $0, 24(%rax)
 ; LIN-NEXT:    retq
   %b = sub i256 0, %a
   %cmpz = icmp eq i256 %b, 0

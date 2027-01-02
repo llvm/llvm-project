@@ -19,8 +19,8 @@ define void @call_i128() nounwind {
 ; CHECK-LABEL: call_i128:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    subq $24, %rsp
-; CHECK-NEXT:    movq $0, 16(%rsp)
-; CHECK-NEXT:    movq $0, 8(%rsp)
+; CHECK-NEXT:    xorps %xmm0, %xmm0
+; CHECK-NEXT:    movups %xmm0, 8(%rsp)
 ; CHECK-NEXT:    movq $6, (%rsp)
 ; CHECK-NEXT:    movl $1, %esi
 ; CHECK-NEXT:    movl $2, %edx
@@ -99,8 +99,8 @@ define tailcc ptr @musttail_i256(ptr %p) nounwind {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    subq $48, %rsp
 ; CHECK-NEXT:    xorps %xmm0, %xmm0
-; CHECK-NEXT:    movaps %xmm0, 8(%rsp)
 ; CHECK-NEXT:    movaps %xmm0, 24(%rsp)
+; CHECK-NEXT:    movaps %xmm0, 8(%rsp)
 ; CHECK-NEXT:    movq %rdi, 56(%rsp)
 ; CHECK-NEXT:    movq 48(%rsp), %rax
 ; CHECK-NEXT:    movaps %xmm0, 40(%rsp)
@@ -140,8 +140,8 @@ define void @call_i128_realigned_dynalloca(i64 %n) nounwind {
 ; CHECK-NEXT:    movq %r14, %rdi
 ; CHECK-NEXT:    callq use@PLT
 ; CHECK-NEXT:    subq $32, %rsp
-; CHECK-NEXT:    movq $0, 16(%rsp)
-; CHECK-NEXT:    movq $0, 8(%rsp)
+; CHECK-NEXT:    xorps %xmm0, %xmm0
+; CHECK-NEXT:    movups %xmm0, 8(%rsp)
 ; CHECK-NEXT:    movq $6, (%rsp)
 ; CHECK-NEXT:    movl $1, %esi
 ; CHECK-NEXT:    movl $2, %edx

@@ -327,23 +327,23 @@ define i32 @eq_i512(<8 x i64> %x, <8 x i64> %y) {
 define i1 @ne_v4i256(<4 x i256> %a0) {
 ; SSE2-LABEL: ne_v4i256:
 ; SSE2:       # %bb.0:
-; SSE2-NEXT:    movq %r9, %xmm0
-; SSE2-NEXT:    movq %r8, %xmm1
-; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm0[0]
-; SSE2-NEXT:    por {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    movq %rsi, %xmm0
-; SSE2-NEXT:    movq %rdi, %xmm2
-; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm0[0]
-; SSE2-NEXT:    por {{[0-9]+}}(%rsp), %xmm2
-; SSE2-NEXT:    por %xmm1, %xmm2
-; SSE2-NEXT:    movq %rcx, %xmm0
-; SSE2-NEXT:    movq %rdx, %xmm1
-; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm0[0]
-; SSE2-NEXT:    por {{[0-9]+}}(%rsp), %xmm1
 ; SSE2-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm0
+; SSE2-NEXT:    movq %r9, %xmm1
+; SSE2-NEXT:    movq %r8, %xmm2
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm1[0]
+; SSE2-NEXT:    por {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    movq %rsi, %xmm1
+; SSE2-NEXT:    movq %rdi, %xmm3
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm3 = xmm3[0],xmm1[0]
+; SSE2-NEXT:    por {{[0-9]+}}(%rsp), %xmm3
+; SSE2-NEXT:    por %xmm2, %xmm3
+; SSE2-NEXT:    movq %rcx, %xmm1
+; SSE2-NEXT:    movq %rdx, %xmm2
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm1[0]
+; SSE2-NEXT:    por {{[0-9]+}}(%rsp), %xmm2
 ; SSE2-NEXT:    por {{[0-9]+}}(%rsp), %xmm0
-; SSE2-NEXT:    por %xmm1, %xmm0
 ; SSE2-NEXT:    por %xmm2, %xmm0
+; SSE2-NEXT:    por %xmm3, %xmm0
 ; SSE2-NEXT:    pxor %xmm1, %xmm1
 ; SSE2-NEXT:    pcmpeqd %xmm0, %xmm1
 ; SSE2-NEXT:    movmskps %xmm1, %eax
@@ -353,23 +353,23 @@ define i1 @ne_v4i256(<4 x i256> %a0) {
 ;
 ; SSE41-LABEL: ne_v4i256:
 ; SSE41:       # %bb.0:
-; SSE41-NEXT:    movq %r9, %xmm0
-; SSE41-NEXT:    movq %r8, %xmm1
-; SSE41-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm0[0]
-; SSE41-NEXT:    por {{[0-9]+}}(%rsp), %xmm1
-; SSE41-NEXT:    movq %rsi, %xmm0
-; SSE41-NEXT:    movq %rdi, %xmm2
-; SSE41-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm0[0]
-; SSE41-NEXT:    por {{[0-9]+}}(%rsp), %xmm2
-; SSE41-NEXT:    por %xmm1, %xmm2
-; SSE41-NEXT:    movq %rcx, %xmm0
-; SSE41-NEXT:    movq %rdx, %xmm1
-; SSE41-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm0[0]
-; SSE41-NEXT:    por {{[0-9]+}}(%rsp), %xmm1
 ; SSE41-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm0
+; SSE41-NEXT:    movq %r9, %xmm1
+; SSE41-NEXT:    movq %r8, %xmm2
+; SSE41-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm1[0]
+; SSE41-NEXT:    por {{[0-9]+}}(%rsp), %xmm2
+; SSE41-NEXT:    movq %rsi, %xmm1
+; SSE41-NEXT:    movq %rdi, %xmm3
+; SSE41-NEXT:    punpcklqdq {{.*#+}} xmm3 = xmm3[0],xmm1[0]
+; SSE41-NEXT:    por {{[0-9]+}}(%rsp), %xmm3
+; SSE41-NEXT:    por %xmm2, %xmm3
+; SSE41-NEXT:    movq %rcx, %xmm1
+; SSE41-NEXT:    movq %rdx, %xmm2
+; SSE41-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm1[0]
+; SSE41-NEXT:    por {{[0-9]+}}(%rsp), %xmm2
 ; SSE41-NEXT:    por {{[0-9]+}}(%rsp), %xmm0
-; SSE41-NEXT:    por %xmm1, %xmm0
 ; SSE41-NEXT:    por %xmm2, %xmm0
+; SSE41-NEXT:    por %xmm3, %xmm0
 ; SSE41-NEXT:    ptest %xmm0, %xmm0
 ; SSE41-NEXT:    sete %al
 ; SSE41-NEXT:    retq
@@ -1068,27 +1068,50 @@ define i1 @eq_i256_args(i256 %a, i256 %b) {
 }
 
 define i1 @eq_i512_args(i512 %a, i512 %b) {
-; SSE-LABEL: eq_i512_args:
-; SSE:       # %bb.0:
-; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %rax
-; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %r10
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %r10
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rcx
-; SSE-NEXT:    orq %r10, %rcx
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %r9
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rsi
-; SSE-NEXT:    orq %r9, %rsi
-; SSE-NEXT:    orq %rcx, %rsi
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rax
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rdx
-; SSE-NEXT:    orq %rax, %rdx
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %r8
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rdi
-; SSE-NEXT:    orq %r8, %rdi
-; SSE-NEXT:    orq %rdx, %rdi
-; SSE-NEXT:    orq %rsi, %rdi
-; SSE-NEXT:    sete %al
-; SSE-NEXT:    retq
+; SSE2-LABEL: eq_i512_args:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm0
+; SSE2-NEXT:    xorq {{[0-9]+}}(%rsp), %r8
+; SSE2-NEXT:    xorq {{[0-9]+}}(%rsp), %rdi
+; SSE2-NEXT:    orq %r8, %rdi
+; SSE2-NEXT:    xorq {{[0-9]+}}(%rsp), %rdx
+; SSE2-NEXT:    pxor {{[0-9]+}}(%rsp), %xmm0
+; SSE2-NEXT:    movq %xmm0, %rax
+; SSE2-NEXT:    orq %rdx, %rax
+; SSE2-NEXT:    orq %rdi, %rax
+; SSE2-NEXT:    xorq {{[0-9]+}}(%rsp), %r9
+; SSE2-NEXT:    xorq {{[0-9]+}}(%rsp), %rsi
+; SSE2-NEXT:    orq %r9, %rsi
+; SSE2-NEXT:    xorq {{[0-9]+}}(%rsp), %rcx
+; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; SSE2-NEXT:    movq %xmm0, %rdx
+; SSE2-NEXT:    orq %rcx, %rdx
+; SSE2-NEXT:    orq %rsi, %rdx
+; SSE2-NEXT:    orq %rax, %rdx
+; SSE2-NEXT:    sete %al
+; SSE2-NEXT:    retq
+;
+; SSE41-LABEL: eq_i512_args:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm0
+; SSE41-NEXT:    xorq {{[0-9]+}}(%rsp), %r9
+; SSE41-NEXT:    xorq {{[0-9]+}}(%rsp), %rsi
+; SSE41-NEXT:    orq %r9, %rsi
+; SSE41-NEXT:    xorq {{[0-9]+}}(%rsp), %rcx
+; SSE41-NEXT:    pxor {{[0-9]+}}(%rsp), %xmm0
+; SSE41-NEXT:    pextrq $1, %xmm0, %rax
+; SSE41-NEXT:    orq %rcx, %rax
+; SSE41-NEXT:    orq %rsi, %rax
+; SSE41-NEXT:    xorq {{[0-9]+}}(%rsp), %r8
+; SSE41-NEXT:    xorq {{[0-9]+}}(%rsp), %rdi
+; SSE41-NEXT:    orq %r8, %rdi
+; SSE41-NEXT:    xorq {{[0-9]+}}(%rsp), %rdx
+; SSE41-NEXT:    movq %xmm0, %rcx
+; SSE41-NEXT:    orq %rdx, %rcx
+; SSE41-NEXT:    orq %rdi, %rcx
+; SSE41-NEXT:    orq %rax, %rcx
+; SSE41-NEXT:    sete %al
+; SSE41-NEXT:    retq
 ;
 ; AVX-LABEL: eq_i512_args:
 ; AVX:       # %bb.0:
@@ -1152,65 +1175,35 @@ define i1 @eq_i256_op(i256 %a, i256 %b) {
 }
 
 define i1 @eq_i512_op(i512 %a, i512 %b) {
-; SSE-LABEL: eq_i512_op:
-; SSE:       # %bb.0:
-; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %rax
-; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %r10
-; SSE-NEXT:    addq $1, %rdi
-; SSE-NEXT:    adcq $0, %rsi
-; SSE-NEXT:    adcq $0, %rdx
-; SSE-NEXT:    adcq $0, %rcx
-; SSE-NEXT:    adcq $0, %r8
-; SSE-NEXT:    adcq $0, %r9
-; SSE-NEXT:    adcq $0, %r10
-; SSE-NEXT:    adcq $0, %rax
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rsi
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %r9
-; SSE-NEXT:    orq %rsi, %r9
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rcx
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rax
-; SSE-NEXT:    orq %rcx, %rax
-; SSE-NEXT:    orq %r9, %rax
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rdx
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %r10
-; SSE-NEXT:    orq %rdx, %r10
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %r8
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rdi
-; SSE-NEXT:    orq %r8, %rdi
-; SSE-NEXT:    orq %r10, %rdi
-; SSE-NEXT:    orq %rax, %rdi
-; SSE-NEXT:    sete %al
-; SSE-NEXT:    retq
-;
-; AVX-LABEL: eq_i512_op:
-; AVX:       # %bb.0:
-; AVX-NEXT:    movq {{[0-9]+}}(%rsp), %rax
-; AVX-NEXT:    movq {{[0-9]+}}(%rsp), %r10
-; AVX-NEXT:    addq $1, %rdi
-; AVX-NEXT:    adcq $0, %rsi
-; AVX-NEXT:    adcq $0, %rdx
-; AVX-NEXT:    adcq $0, %rcx
-; AVX-NEXT:    adcq $0, %r8
-; AVX-NEXT:    adcq $0, %r9
-; AVX-NEXT:    adcq $0, %rax
-; AVX-NEXT:    adcq $0, %r10
-; AVX-NEXT:    xorq {{[0-9]+}}(%rsp), %rsi
-; AVX-NEXT:    xorq {{[0-9]+}}(%rsp), %r9
-; AVX-NEXT:    orq %rsi, %r9
-; AVX-NEXT:    xorq {{[0-9]+}}(%rsp), %rcx
-; AVX-NEXT:    xorq {{[0-9]+}}(%rsp), %r10
-; AVX-NEXT:    orq %rcx, %r10
-; AVX-NEXT:    orq %r9, %r10
-; AVX-NEXT:    xorq {{[0-9]+}}(%rsp), %rdx
-; AVX-NEXT:    xorq {{[0-9]+}}(%rsp), %rax
-; AVX-NEXT:    orq %rdx, %rax
-; AVX-NEXT:    xorq {{[0-9]+}}(%rsp), %r8
-; AVX-NEXT:    xorq {{[0-9]+}}(%rsp), %rdi
-; AVX-NEXT:    orq %r8, %rdi
-; AVX-NEXT:    orq %rax, %rdi
-; AVX-NEXT:    orq %r10, %rdi
-; AVX-NEXT:    sete %al
-; AVX-NEXT:    retq
+; CHECK-LABEL: eq_i512_op:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movq {{[0-9]+}}(%rsp), %rax
+; CHECK-NEXT:    movq {{[0-9]+}}(%rsp), %r10
+; CHECK-NEXT:    addq $1, %rdi
+; CHECK-NEXT:    adcq $0, %rsi
+; CHECK-NEXT:    adcq $0, %rdx
+; CHECK-NEXT:    adcq $0, %rcx
+; CHECK-NEXT:    adcq $0, %r8
+; CHECK-NEXT:    adcq $0, %r9
+; CHECK-NEXT:    adcq $0, %rax
+; CHECK-NEXT:    adcq $0, %r10
+; CHECK-NEXT:    xorq {{[0-9]+}}(%rsp), %rsi
+; CHECK-NEXT:    xorq {{[0-9]+}}(%rsp), %r9
+; CHECK-NEXT:    orq %rsi, %r9
+; CHECK-NEXT:    xorq {{[0-9]+}}(%rsp), %rcx
+; CHECK-NEXT:    xorq {{[0-9]+}}(%rsp), %r10
+; CHECK-NEXT:    orq %rcx, %r10
+; CHECK-NEXT:    orq %r9, %r10
+; CHECK-NEXT:    xorq {{[0-9]+}}(%rsp), %rdx
+; CHECK-NEXT:    xorq {{[0-9]+}}(%rsp), %rax
+; CHECK-NEXT:    orq %rdx, %rax
+; CHECK-NEXT:    xorq {{[0-9]+}}(%rsp), %r8
+; CHECK-NEXT:    xorq {{[0-9]+}}(%rsp), %rdi
+; CHECK-NEXT:    orq %r8, %rdi
+; CHECK-NEXT:    orq %rax, %rdi
+; CHECK-NEXT:    orq %r10, %rdi
+; CHECK-NEXT:    sete %al
+; CHECK-NEXT:    retq
   %a2 = add i512 %a, 1
   %r = icmp eq i512 %a2, %b
   ret i1 %r
@@ -1247,28 +1240,52 @@ define i1 @eq_i256_load_arg(ptr%p, i256 %b) {
 }
 
 define i1 @eq_i512_load_arg(ptr%p, i512 %b) {
-; SSE-LABEL: eq_i512_load_arg:
-; SSE:       # %bb.0:
-; SSE-NEXT:    movq 40(%rdi), %rax
-; SSE-NEXT:    movq 48(%rdi), %r10
-; SSE-NEXT:    movq 56(%rdi), %r11
-; SSE-NEXT:    xorq 24(%rdi), %r8
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %r11
-; SSE-NEXT:    orq %r8, %r11
-; SSE-NEXT:    xorq 8(%rdi), %rdx
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %rax
-; SSE-NEXT:    orq %rdx, %rax
-; SSE-NEXT:    orq %r11, %rax
-; SSE-NEXT:    xorq 32(%rdi), %r9
-; SSE-NEXT:    xorq (%rdi), %rsi
-; SSE-NEXT:    orq %r9, %rsi
-; SSE-NEXT:    xorq 16(%rdi), %rcx
-; SSE-NEXT:    xorq {{[0-9]+}}(%rsp), %r10
-; SSE-NEXT:    orq %rcx, %r10
-; SSE-NEXT:    orq %rsi, %r10
-; SSE-NEXT:    orq %rax, %r10
-; SSE-NEXT:    sete %al
-; SSE-NEXT:    retq
+; SSE2-LABEL: eq_i512_load_arg:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm0
+; SSE2-NEXT:    movq 40(%rdi), %rax
+; SSE2-NEXT:    xorq 32(%rdi), %r9
+; SSE2-NEXT:    xorq (%rdi), %rsi
+; SSE2-NEXT:    orq %r9, %rsi
+; SSE2-NEXT:    xorq 16(%rdi), %rcx
+; SSE2-NEXT:    pxor 48(%rdi), %xmm0
+; SSE2-NEXT:    movq %xmm0, %r9
+; SSE2-NEXT:    orq %rcx, %r9
+; SSE2-NEXT:    orq %rsi, %r9
+; SSE2-NEXT:    xorq 24(%rdi), %r8
+; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; SSE2-NEXT:    movq %xmm0, %rcx
+; SSE2-NEXT:    orq %r8, %rcx
+; SSE2-NEXT:    xorq 8(%rdi), %rdx
+; SSE2-NEXT:    xorq {{[0-9]+}}(%rsp), %rax
+; SSE2-NEXT:    orq %rdx, %rax
+; SSE2-NEXT:    orq %rcx, %rax
+; SSE2-NEXT:    orq %r9, %rax
+; SSE2-NEXT:    sete %al
+; SSE2-NEXT:    retq
+;
+; SSE41-LABEL: eq_i512_load_arg:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm0
+; SSE41-NEXT:    movq 40(%rdi), %rax
+; SSE41-NEXT:    xorq 32(%rdi), %r9
+; SSE41-NEXT:    xorq (%rdi), %rsi
+; SSE41-NEXT:    orq %r9, %rsi
+; SSE41-NEXT:    xorq 16(%rdi), %rcx
+; SSE41-NEXT:    pxor 48(%rdi), %xmm0
+; SSE41-NEXT:    movq %xmm0, %r9
+; SSE41-NEXT:    orq %rcx, %r9
+; SSE41-NEXT:    orq %rsi, %r9
+; SSE41-NEXT:    xorq 24(%rdi), %r8
+; SSE41-NEXT:    pextrq $1, %xmm0, %rcx
+; SSE41-NEXT:    orq %r8, %rcx
+; SSE41-NEXT:    xorq 8(%rdi), %rdx
+; SSE41-NEXT:    xorq {{[0-9]+}}(%rsp), %rax
+; SSE41-NEXT:    orq %rdx, %rax
+; SSE41-NEXT:    orq %rcx, %rax
+; SSE41-NEXT:    orq %r9, %rax
+; SSE41-NEXT:    sete %al
+; SSE41-NEXT:    retq
 ;
 ; AVX-LABEL: eq_i512_load_arg:
 ; AVX:       # %bb.0:
@@ -1543,3 +1560,5 @@ define i1 @allbits_i512_load_arg(ptr %w) {
   %cmp = icmp eq i512 %ld, -1
   ret i1 %cmp
 }
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; SSE: {{.*}}

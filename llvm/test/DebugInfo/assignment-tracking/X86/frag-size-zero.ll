@@ -6,7 +6,7 @@
 ;; AssignmentTrackingAnalysis.
 
 ; CHECK: stack:
-; CHECK-NEXT: - { id: 0, name: m4, type: default, offset: 0, size: 32, alignment: 8,
+; CHECK-NEXT: - { id: 0, name: m4, type: default, offset: 0, size: 32, alignment: 16,
 ; CHECK-NEXT:     stack-id: default, callee-saved-register: '', callee-saved-restored: true,
 ; CHECK-NEXT:     debug-info-variable: '![[#]]', debug-info-expression: '!DIExpression()',
 ; CHECK-NEXT:     debug-info-location: '![[#]]' }
