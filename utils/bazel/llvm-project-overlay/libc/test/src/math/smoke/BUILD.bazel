@@ -1629,6 +1629,7 @@ math_test(
     deps = [
         "//libc/src/__support/FPUtil:float80",
         "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:hypotf80_double_eval",
         "//libc/src/__support/math:hypotf80_integer_eval",
     ],
 )

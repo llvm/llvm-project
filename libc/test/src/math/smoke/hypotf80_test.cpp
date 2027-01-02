@@ -21,6 +21,7 @@
 #include "src/__support/FPUtil/float80.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
+#include "src/__support/math/hypotf80_double_eval.h"
 #include "src/__support/math/hypotf80_integer_eval.h"
 #include "src/math/hypotf80.h"
 
@@ -65,6 +66,10 @@ static_assert(LIBC_NAMESPACE::math::integer_eval::hypotf80(
                   make_f80(0x401eU, 0xc000'0000'8000'0000ULL)) ==
               make_f80(0x403eU, 0x9000'0000'c000'0000ULL));
 #endif // LIBC_HAS_CONSTANT_EVALUATION
+
+LIBC_NOINLINE float80 hypotf80_double_eval(float80 x, float80 y) {
+  return LIBC_NAMESPACE::math::double_eval::hypotf80(x, y);
+}
 
 LIBC_NOINLINE float80 hypotf80_integer_eval(float80 x, float80 y) {
   return LIBC_NAMESPACE::math::integer_eval::hypotf80(x, y);
@@ -115,6 +120,20 @@ public:
 
     float80 near_ovf_b = make_f80(0x7fdfU, 0xb504'f333'f9de'6484ULL);
     EXPECT_FP_EQ_ALL_ROUNDING(inf, inf, max_n, max_n, func(max_n, near_ovf_b));
+
+    // Near 2^16384 where double sqrt(s_hi) rounds up to 2.0 (exp_inc = 1),
+    // while exact sqrt(a^2 + b^2) remains strictly below max_normal:
+    // must fall back instead of overflowing.
+    float80 max_n_m1 = make_f80(0x7ffeU, 0xffff'ffff'ffff'fffeULL);
+    float80 near_max_a1 = make_f80(0x7ffeU, 0xaffe'8892'a77b'21daULL);
+    float80 near_max_b1 = make_f80(0x7ffeU, 0xb9e8'9b92'94b4'7317ULL);
+    EXPECT_FP_EQ_ALL_ROUNDING(max_n, max_n, max_n_m1, max_n_m1,
+                              func(near_max_a1, near_max_b1));
+
+    float80 near_max_a2 = make_f80(0x7ffeU, 0xb896'31a0'c877'316cULL);
+    float80 near_max_b2 = make_f80(0x7ffeU, 0xb161'57e2'5285'8815ULL);
+    EXPECT_FP_EQ_ALL_ROUNDING(max_n_m1, max_n, max_n_m1, max_n_m1,
+                              func(near_max_a2, near_max_b2));
 
     // Overflow must set errno = ERANGE and raise FE_OVERFLOW | FE_INEXACT.
     EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(max_n, max_n),
@@ -276,11 +295,15 @@ public:
   }
 
 LIST_HYPOTF80_SMOKE_TESTS(Default, LIBC_NAMESPACE::hypotf80)
+LIST_HYPOTF80_SMOKE_TESTS(DoubleEval, hypotf80_double_eval)
 LIST_HYPOTF80_SMOKE_TESTS(IntegerEval, hypotf80_integer_eval)
 
 #ifdef LIBC_TEST_FTZ_DAZ
 TEST_F(LlvmLibcHypotf80TestDefault, FTZDAZNormal) {
   test_ftz_daz_normal(&LIBC_NAMESPACE::hypotf80);
+}
+TEST_F(LlvmLibcHypotf80TestDoubleEval, FTZDAZNormal) {
+  test_ftz_daz_normal(&hypotf80_double_eval);
 }
 TEST_F(LlvmLibcHypotf80TestIntegerEval, FTZDAZNormal) {
   test_ftz_daz_normal(&hypotf80_integer_eval);

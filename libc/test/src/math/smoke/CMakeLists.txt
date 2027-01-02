@@ -4168,6 +4168,7 @@ add_fp_unittest(
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.macros.attributes
     libc.src.__support.macros.optimization
+    libc.src.__support.math.hypotf80_double_eval
     libc.src.__support.math.hypotf80_integer_eval
 )
 
