@@ -20,6 +20,11 @@
 ; RUN: llvm-profgen --format=text --unsymbolized-profile=%t.prof --dwp=%t/split-dwarf-split.dwp --binary=%t/split-dwarf-split.exe --output=%t3 --fill-zero-for-all-funcs
 ; RUN: FileCheck %s --input-file %t3 --check-prefix=CHECK-SPLIT-DWARF
 
+; Test a .dwo whose header matches the DWO ID but whose DIEs fail to extract,
+; leaving getNonSkeletonUnitDIE() with a null DWARFDie.
+; RUN: llvm-objcopy --remove-section=.debug_abbrev.dwo %t/split-dwarf-split.dwo
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t.prof --binary=%t/split-dwarf-split.exe --output=%t4 --show-detailed-warning 2>&1 | FileCheck %s --check-prefix=CHECK-BAD-DWO
+
 ; Make sure that all function ranges are well retrieved and have been populated with zero.
 
 ; CHECK-SPLIT-DWARF:       foo:0:0
@@ -29,6 +34,10 @@
 ; CHECK-SPLIT-DWARF-NEXT:   0: 0
 ; CHECK-SPLIT-DWARF-NEXT:   1: 0
 ; CHECK-SPLIT-DWARF-NEXT:   2: 0
+
+; CHECK-BAD-DWO: warning: DWARF unit at offset 0x00000000 contains invalid abbreviation set offset 0x0
+; CHECK-BAD-DWO: warning: DWO debug information for split-dwarf-split.dwo was not loaded.
+; CHECK-BAD-DWO: warning: DWO debug information was not loaded for 1 modules.
 
 
 ; Build instructions:

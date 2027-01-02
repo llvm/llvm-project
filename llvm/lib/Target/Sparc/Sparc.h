@@ -80,10 +80,15 @@ class SparcErrataWorkaroundPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 void initializeSparcAsmPrinterPass(PassRegistry &);
 void initializeSparcDAGToDAGISelLegacyPass(PassRegistry &);
+void initializeSparcDelaySlotFillerLegacyPass(PassRegistry &);
 void initializeSparcErrataWorkaroundLegacyPass(PassRegistry &);
 void initializeSparcFPWARRenameLegacyPass(PassRegistry &);
 void initializeSparcLeon5LoopAlignLegacyPass(PassRegistry &);

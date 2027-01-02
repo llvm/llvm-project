@@ -5,9 +5,9 @@
 
 !--- err01.f90
 i&
-! ERROR: nonstandard usage: C-style comment [-Wclassic-c-comments]
+! ERROR: nonstandard usage: C-style comment [-Werror,-Wclassic-c-comments]
 /* c */ = &
-! ERROR: nonstandard usage: C-style comment [-Wclassic-c-comments]
+! ERROR: nonstandard usage: C-style comment [-Werror,-Wclassic-c-comments]
 /* d */ 1
 end
 

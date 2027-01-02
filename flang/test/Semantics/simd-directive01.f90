@@ -4,6 +4,6 @@
 ! RUN: %python %S/test_errors.py %s %flang -Werror
 
 subroutine test()
-!WARNING: A DO loop must follow the SIMD directive
+!WARNING: A DO loop must follow the SIMD directive [-Werror]
   !DIR$ SIMD
 end subroutine

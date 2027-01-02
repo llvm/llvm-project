@@ -387,6 +387,9 @@ namespace {
 
 char MipsConstantIslandLegacy::ID = 0;
 
+INITIALIZE_PASS(MipsConstantIslandLegacy, DEBUG_TYPE, "Mips Constant Islands",
+                false, false)
+
 bool MipsConstantIslandImpl::isOffsetInRange(unsigned UserOffset,
                                              unsigned TrialOffset,
                                              const CPUser &U) {

@@ -240,6 +240,12 @@ Makes programs 10x faster by doing Special New Thing.
   only to allow incremental migration of LLVM IR tests, and will be removed in
   the near future.
 
+* The `StructurizeCFG` pass now always leaves regions that only contain uniform
+  branches unstructurized, so it has no effect on targets without branch
+  divergence. The `SkipUniformRegions` argument of `createStructurizeCFGPass()`
+  and `StructurizeCFGPass`, the `skip-uniform-regions` pass parameter and the
+  `-structurizecfg-skip-uniform-regions` option are removed.
+
 ### Changes to building LLVM
 
 * The minimum required CMake version to build LLVM has been raised from 3.20.0
@@ -445,6 +451,15 @@ Makes programs 10x faster by doing Special New Thing.
   value.
 
 ### Changes to the MIPS Backend
+
+### Changes to the NVPTX Backend
+
+* NVPTX now generates loads and stores for Boolean vectors (`<N x i1>`) that
+  preserve their packed memory layout, previously treating each Boolean lane
+  as a separate byte. This changes the ABI for device-function arguments and
+  return values. Separately compiled objects built with different LLVM versions
+  may disagree on the layout of these vectors. Recompile the caller and callee
+  with the same LLVM version.
 
 ### Changes to the PowerPC Backend
 

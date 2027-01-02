@@ -38,7 +38,7 @@ subroutine subr(da)
   print *, da(3,1)
   !ERROR: subscript 0 is less than lower bound 1 for dimension 2 of array
   print *, da(1,0)
-  !WARNING: subscript 2 is greater than upper bound 1 for dimension 2 of array
+  !WARNING: subscript 2 is greater than upper bound 1 for dimension 2 of array [-Werror]
   print *, da(1,2)
   print *, empty([(j,j=1,0)],1) ! ok
   print *, empty(1:0,1) ! ok

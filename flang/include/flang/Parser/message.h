@@ -305,9 +305,14 @@ public:
   std::string ToString() const;
   std::optional<ProvenanceRange> GetProvenanceRange(
       const AllCookedSources &) const;
+  // If warningsAreErrors is true, a warning or portability message is labeled
+  // "error:" rather than "warning:" or "portability:". This is how a message
+  // promoted by -Werror is shown, since the severity recorded in the message
+  // does not change.
   void Emit(llvm::raw_ostream &, const AllCookedSources &,
       bool echoSourceLine = true,
-      const common::LanguageFeatureControl *hintFlags = nullptr) const;
+      const common::LanguageFeatureControl *hintFlags = nullptr,
+      bool warningsAreErrors = false) const;
 
   // If this Message or any of its attachments locates itself via a CharBlock,
   // replace its location with the corresponding ProvenanceRange.

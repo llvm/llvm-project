@@ -11,7 +11,6 @@ add_clang_library(clangTidyFuchsiaModule STATIC
   StaticallyConstructedObjectsCheck.cpp
   TemporaryObjectsCheck.cpp
   TrailingReturnCheck.cpp
-  VirtualInheritanceCheck.cpp
 
   LINK_LIBS
   clangTidy

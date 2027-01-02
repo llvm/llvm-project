@@ -6368,6 +6368,114 @@ define <2 x i32> @test_pzext_h_v2i32(<2 x i32> %a) {
   ret <2 x i32> %res
 }
 
+; Clear one 32-bit half.
+define <8 x i8> @test_clear_hi_v8i8(<8 x i8> %a) {
+; RV32-LABEL: test_clear_hi_v8i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a1, 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_clear_hi_v8i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pack a0, a0, zero
+; RV64-NEXT:    ret
+  %res = and <8 x i8> %a, <i8 -1, i8 -1, i8 -1, i8 -1, i8 0, i8 0, i8 0, i8 0>
+  ret <8 x i8> %res
+}
+
+define <8 x i8> @test_clear_lo_v8i8(<8 x i8> %a) {
+; RV32-LABEL: test_clear_lo_v8i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a0, 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_clear_lo_v8i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    ppaireo.w a0, zero, a0
+; RV64-NEXT:    ret
+  %res = and <8 x i8> %a, <i8 0, i8 0, i8 0, i8 0, i8 -1, i8 -1, i8 -1, i8 -1>
+  ret <8 x i8> %res
+}
+
+define <4 x i16> @test_clear_hi_v4i16(<4 x i16> %a) {
+; RV32-LABEL: test_clear_hi_v4i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a1, 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_clear_hi_v4i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pack a0, a0, zero
+; RV64-NEXT:    ret
+  %res = and <4 x i16> %a, <i16 -1, i16 -1, i16 0, i16 0>
+  ret <4 x i16> %res
+}
+
+define <4 x i16> @test_clear_lo_v4i16(<4 x i16> %a) {
+; RV32-LABEL: test_clear_lo_v4i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a0, 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_clear_lo_v4i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    ppaireo.w a0, zero, a0
+; RV64-NEXT:    ret
+  %res = and <4 x i16> %a, <i16 0, i16 0, i16 -1, i16 -1>
+  ret <4 x i16> %res
+}
+
+define <2 x i32> @test_clear_hi_v2i32(<2 x i32> %a) {
+; RV32-LABEL: test_clear_hi_v2i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a1, 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_clear_hi_v2i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pack a0, a0, zero
+; RV64-NEXT:    ret
+  %res = and <2 x i32> %a, <i32 -1, i32 0>
+  ret <2 x i32> %res
+}
+
+define <2 x i32> @test_clear_lo_v2i32(<2 x i32> %a) {
+; RV32-LABEL: test_clear_lo_v2i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a0, 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_clear_lo_v2i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    ppaireo.w a0, zero, a0
+; RV64-NEXT:    ret
+  %res = and <2 x i32> %a, <i32 0, i32 -1>
+  ret <2 x i32> %res
+}
+
+; Negative test: the mask doesn't clear a whole 32-bit half.
+define <4 x i16> @test_clear_outer_v4i16(<4 x i16> %a) {
+; RV32-LABEL: test_clear_outer_v4i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a2, -1
+; RV32-NEXT:    pack a3, a2, zero
+; RV32-NEXT:    pack a2, zero, a2
+; RV32-NEXT:    and a1, a1, a3
+; RV32-NEXT:    and a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_clear_outer_v4i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    li a1, -1
+; RV64-NEXT:    pzext.w.h a2, a1
+; RV64-NEXT:    ppaire.h a1, zero, a1
+; RV64-NEXT:    pack a1, a1, a2
+; RV64-NEXT:    and a0, a0, a1
+; RV64-NEXT:    ret
+  %res = and <4 x i16> %a, <i16 0, i16 -1, i16 -1, i16 0>
+  ret <4 x i16> %res
+}
+
 define <4 x i16> @test_riscv_psext_b_v4i16(<4 x i16> %a) {
 ; RV32-LABEL: test_riscv_psext_b_v4i16:
 ; RV32:       # %bb.0:

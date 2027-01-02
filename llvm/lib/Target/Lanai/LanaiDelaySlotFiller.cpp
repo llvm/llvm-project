@@ -67,9 +67,9 @@ struct FillerImpl {
 };
 
 class LanaiDelaySlotFillerLegacy : public MachineFunctionPass {
+public:
   static char ID;
 
-public:
   explicit LanaiDelaySlotFillerLegacy() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override { return "Lanai Delay Slot Filler"; }
@@ -82,6 +82,9 @@ public:
 };
 char LanaiDelaySlotFillerLegacy::ID = 0;
 } // end of anonymous namespace
+
+INITIALIZE_PASS(LanaiDelaySlotFillerLegacy, "lanai-delay-slot-filler",
+                "Lanai Delay Slot Filler", false, false)
 
 // createLanaiDelaySlotFillerPass - Returns a pass that fills in delay
 // slots in Lanai MachineFunctions

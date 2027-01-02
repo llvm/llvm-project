@@ -124,10 +124,7 @@ public:
       OS << "\n";
     }
   }
-  LLVM_DUMP_METHOD void dump() const {
-    dump(dbgs());
-    dbgs() << "\n";
-  }
+  LLVM_ABI void dump() const;
 #endif // NDEBUG
 };
 

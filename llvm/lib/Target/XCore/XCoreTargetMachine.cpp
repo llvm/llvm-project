@@ -111,6 +111,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeXCoreTarget() {
   initializeXCoreAsmPrinterPass(PR);
   initializeXCoreDAGToDAGISelLegacyPass(PR);
   initializeXCoreLowerThreadLocalLegacyPass(PR);
+  initializeXCoreFrameToArgsOffsetEliminationLegacyPass(PR);
 }
 
 TargetTransformInfo
