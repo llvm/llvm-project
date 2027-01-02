@@ -12,24 +12,24 @@
 # RUN: yaml2obj %s -DROOT=DW_TAG_partial_unit -DUNITTYPE=DW_UT_partial -o %t.pu.o
 
 ## Collection enabled: ns, S and m1 go, Outer stays.
-# RUN: llvm-dwarfutil %t.cu.o %t.cu.gc.classic
+# RUN: llvm-dwarfutil --verify %t.cu.o %t.cu.gc.classic
 # RUN: llvm-dwarfdump --debug-info %t.cu.gc.classic | FileCheck %s --check-prefixes=CHECK,CU --implicit-check-not='DW_AT_name ("{{(ns|S|m1)}}")'
-# RUN: llvm-dwarfutil %t.pu.o %t.pu.gc.classic
+# RUN: llvm-dwarfutil --verify %t.pu.o %t.pu.gc.classic
 # RUN: llvm-dwarfdump --debug-info %t.pu.gc.classic | FileCheck %s --check-prefixes=CHECK,PU --implicit-check-not='DW_AT_name ("{{(ns|S|m1)}}")'
-# RUN: llvm-dwarfutil --linker parallel %t.cu.o %t.cu.gc.parallel
+# RUN: llvm-dwarfutil --verify --linker parallel %t.cu.o %t.cu.gc.parallel
 # RUN: llvm-dwarfdump --debug-info %t.cu.gc.parallel | FileCheck %s --check-prefixes=CHECK,CU --implicit-check-not='DW_AT_name ("{{(ns|S|m1)}}")'
-# RUN: llvm-dwarfutil --linker parallel %t.pu.o %t.pu.gc.parallel
+# RUN: llvm-dwarfutil --verify --linker parallel %t.pu.o %t.pu.gc.parallel
 # RUN: llvm-dwarfdump --debug-info %t.pu.gc.parallel | FileCheck %s --check-prefixes=CHECK,PU --implicit-check-not='DW_AT_name ("{{(ns|S|m1)}}")'
 
 ## Collection disabled: every input DIE is kept.
 ## Without --build-accelerator, --no-garbage-collection does not run the linker.
-# RUN: llvm-dwarfutil --no-garbage-collection --build-accelerator=DWARF %t.cu.o %t.cu.nogc.classic
+# RUN: llvm-dwarfutil --verify --no-garbage-collection --build-accelerator=DWARF %t.cu.o %t.cu.nogc.classic
 # RUN: llvm-dwarfdump --debug-info %t.cu.nogc.classic | FileCheck %s --check-prefixes=CHECK,NOGC,CU
-# RUN: llvm-dwarfutil --no-garbage-collection --build-accelerator=DWARF %t.pu.o %t.pu.nogc.classic
+# RUN: llvm-dwarfutil --verify --no-garbage-collection --build-accelerator=DWARF %t.pu.o %t.pu.nogc.classic
 # RUN: llvm-dwarfdump --debug-info %t.pu.nogc.classic | FileCheck %s --check-prefixes=CHECK,NOGC,PU
-# RUN: llvm-dwarfutil --linker parallel --no-garbage-collection --build-accelerator=DWARF %t.cu.o %t.cu.nogc.parallel
+# RUN: llvm-dwarfutil --verify --linker parallel --no-garbage-collection --build-accelerator=DWARF %t.cu.o %t.cu.nogc.parallel
 # RUN: llvm-dwarfdump --debug-info %t.cu.nogc.parallel | FileCheck %s --check-prefixes=CHECK,NOGC,CU
-# RUN: llvm-dwarfutil --linker parallel --no-garbage-collection --build-accelerator=DWARF %t.pu.o %t.pu.nogc.parallel
+# RUN: llvm-dwarfutil --verify --linker parallel --no-garbage-collection --build-accelerator=DWARF %t.pu.o %t.pu.nogc.parallel
 # RUN: llvm-dwarfdump --debug-info %t.pu.nogc.parallel | FileCheck %s --check-prefixes=CHECK,NOGC,PU
 
 ## NOGC adds the DIEs kept only with collection disabled.
@@ -54,8 +54,7 @@
 # CHECK:           DW_TAG_base_type
 # CHECK-NEXT:        DW_AT_name ("int")
 
-## Only U02's root tag varies. The roots carry DW_AT_str_offsets_base, which
-## the linker adds only to a DW_TAG_compile_unit root (#219365).
+## Only U02's root tag varies.
 --- !ELF
 FileHeader:
   Class:    ELFCLASS64
