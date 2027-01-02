@@ -49,6 +49,7 @@
 #include <cstddef>
 #include <iterator>
 #include <memory>
+#include <tuple>
 #include <vector>
 
 namespace clang {
@@ -4502,13 +4503,10 @@ public:
   /// shape.
   APValue &getAsAPValue() const;
 
-  static void Profile(llvm::FoldingSetNodeID &ID, Parts P) {
-    ID.AddInteger(P.Part1);
-    ID.AddInteger(P.Part2);
-    ID.AddInteger(P.Part3);
-    ID.AddInteger(P.getPart4And5AsUint64());
+  static std::tuple<uint32_t, uint16_t, uint16_t, uint64_t> makeKey(Parts P) {
+    return {P.Part1, P.Part2, P.Part3, P.getPart4And5AsUint64()};
   }
-  void Profile(llvm::FoldingSetNodeID &ID) { Profile(ID, PartVal); }
+  auto getKey() const { return makeKey(PartVal); }
 
   static bool classof(const Decl *D) { return classofKind(D->getKind()); }
   static bool classofKind(Kind K) { return K == Decl::MSGuid; }

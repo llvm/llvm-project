@@ -576,19 +576,6 @@ bool BoundsAttributedType::referencesFieldDecls() const {
                       });
 }
 
-void CountAttributedType::Profile(llvm::FoldingSetNodeID &ID,
-                                  QualType WrappedTy, Expr *CountExpr,
-                                  bool CountInBytes, bool OrNull) {
-  ID.AddPointer(WrappedTy.getAsOpaquePtr());
-  ID.AddBoolean(CountInBytes);
-  ID.AddBoolean(OrNull);
-  // We profile it as a pointer as the StmtProfiler considers parameter
-  // expressions on function declaration and function definition as the
-  // same, resulting in count expression being evaluated with ParamDecl
-  // not in the function scope.
-  ID.AddPointer(CountExpr);
-}
-
 /// getArrayElementTypeNoTypeQual - If this is an array type, return the
 /// element type of the array, potentially with type qualifiers missing.
 /// This method should never be used when type qualifiers are meaningful.
@@ -5026,26 +5013,6 @@ QualType QualifierCollector::apply(const ASTContext &Context,
   return Context.getQualifiedType(T, *this);
 }
 
-void ObjCObjectTypeImpl::Profile(llvm::FoldingSetNodeID &ID, QualType BaseType,
-                                 ArrayRef<QualType> typeArgs,
-                                 ArrayRef<ObjCProtocolDecl *> protocols,
-                                 bool isKindOf) {
-  ID.AddPointer(BaseType.getAsOpaquePtr());
-  ID.AddInteger(typeArgs.size());
-  for (auto typeArg : typeArgs)
-    ID.AddPointer(typeArg.getAsOpaquePtr());
-  ID.AddInteger(protocols.size());
-  for (auto *proto : protocols)
-    ID.AddPointer(proto);
-  ID.AddBoolean(isKindOf);
-}
-
-void ObjCObjectTypeImpl::Profile(llvm::FoldingSetNodeID &ID) {
-  Profile(ID, getBaseType(), getTypeArgsAsWritten(),
-          llvm::ArrayRef(qual_begin(), getNumProtocols()),
-          isKindOfTypeAsWritten());
-}
-
 namespace {
 
 /// The cached properties of a type.
@@ -5864,13 +5831,14 @@ bool MemberPointerType::isSugared() const {
   return D1 != D2 && D1->getCanonicalDecl() != D2->getCanonicalDecl();
 }
 
-void MemberPointerType::Profile(llvm::FoldingSetNodeID &ID, QualType Pointee,
-                                const NestedNameSpecifier Qualifier,
-                                const CXXRecordDecl *Cls) {
-  ID.AddPointer(Pointee.getAsOpaquePtr());
-  Qualifier.Profile(ID);
-  if (Cls)
-    ID.AddPointer(Cls->getCanonicalDecl());
+std::tuple<QualType, NestedNameSpecifier, const CXXRecordDecl *>
+MemberPointerType::getKey() const {
+  // FIXME: `getMostRecentCXXRecordDecl()` should be possible to use here,
+  // however when external AST sources are used it causes nondeterminism
+  // issues (see https://github.com/llvm/llvm-project/pull/137910).
+  const CXXRecordDecl *Cls = getCXXRecordDecl();
+  return {getPointeeType(), getQualifier(),
+          Cls ? Cls->getCanonicalDecl() : nullptr};
 }
 
 CXXRecordDecl *MemberPointerType::getCXXRecordDecl() const {

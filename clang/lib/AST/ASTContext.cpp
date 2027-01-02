@@ -3333,10 +3333,9 @@ ASTContext::getExtQualType(const Type *baseType, Qualifiers quals) const {
   quals.removeFastQualifiers();
 
   // Check if we've already instantiated this type.
-  llvm::FoldingSetNodeID ID;
-  ExtQuals::Profile(ID, baseType, quals);
+  auto Key = std::make_pair(baseType, quals.getAsOpaqueValue());
   llvm::FoldingSetInsertToken Token;
-  if (ExtQuals *eq = ExtQualNodes.lookup(ID, Token)) {
+  if (ExtQuals *eq = ExtQualNodes.lookup(Key, Token)) {
     assert(eq->getQualifiers() == quals);
     return QualType(eq, fastQuals);
   }
@@ -3349,7 +3348,7 @@ ASTContext::getExtQualType(const Type *baseType, Qualifiers quals) const {
     canon = getExtQualType(canonSplit.Ty, canonSplit.Quals);
 
     // Re-find the insert position.
-    (void)ExtQualNodes.lookup(ID, Token);
+    (void)ExtQualNodes.lookup(Key, Token);
   }
 
   auto *eq = new (*this, alignof(ExtQuals)) ExtQuals(baseType, canon, quals);
@@ -3811,16 +3810,9 @@ QualType ASTContext::getCountAttributedType(
   assert(WrappedTy->isPointerType() || WrappedTy->isArrayType());
   assert(CountExpr && "use getIncompleteCountAttributedType for a null count");
 
-  // Complete (non-late-parsed) path: the count expression is known up front.
-  // This deliberately preserves the pre-existing uniquing behavior -- the
-  // FoldingSet lookup/insert below is unchanged by late-parse support. Only
-  // getIncompleteCountAttributedType (count filled in later) opts out of
-  // uniquing.
-  llvm::FoldingSetNodeID ID;
-  CountAttributedType::Profile(ID, WrappedTy, CountExpr, CountInBytes, OrNull);
-
+  auto Kind = CountAttributedType::getKindForFlags(CountInBytes, OrNull);
   llvm::FoldingSetInsertToken Token;
-  CountAttributedType *CATy = CountAttributedTypes.lookup(ID, Token);
+  auto *CATy = CountAttributedTypes.lookup({WrappedTy, CountExpr, Kind}, Token);
   if (CATy)
     return QualType(CATy, 0);
 
@@ -3837,12 +3829,8 @@ CountAttributedType *ASTContext::getIncompleteCountAttributedType(
     QualType WrappedTy, bool CountInBytes, bool OrNull) const {
   assert(WrappedTy->isPointerType() || WrappedTy->isArrayType());
 
-  // Deliberately opts out of the uniquing that `getCountAttributedType` does:
-  // `CountAttributedType::Profile` keys on the `CountExpr` pointer, which is
-  // null here, so every incomplete node would profile identically as
-  // `(WrappedTy, flags, nullptr)` and two fields with different counts would
-  // collide. The node stays un-uniqued even after completion; see
-  // `completeCountAttributedType`.
+  // Don't unique incomplete nodes. Their null CountExpr would give fields
+  // with different counts the same key. See completeCountAttributedType.
   //
   // Also deliberately not in `Types` yet. An incomplete node can be abandoned
   // without ever being completed (a nested counted_by, or an argument that
@@ -3862,7 +3850,7 @@ void ASTContext::completeCountAttributedType(
   // Safe for `Types` scanners now that the count is in place; see
   // `getIncompleteCountAttributedType` for why it was held back.
   //
-  // It stays out of the `CountAttributedTypes` FoldingSet permanently, unlike
+  // It stays out of `CountAttributedTypes` permanently, unlike
   // an eagerly built node: this pointer is already embedded in the enclosing
   // types and handed out, so an equal node that happens to exist cannot be
   // merged into. The only cost is that a completed node is never
@@ -4293,11 +4281,11 @@ QualType ASTContext::getMemberPointerType(QualType T,
   }
   // Unique pointers, to guarantee there is only one pointer of a particular
   // structure.
-  llvm::FoldingSetNodeID ID;
-  MemberPointerType::Profile(ID, T, Qualifier, Cls);
+  auto Key =
+      std::make_tuple(T, Qualifier, Cls ? Cls->getCanonicalDecl() : nullptr);
 
   llvm::FoldingSetInsertToken Token;
-  if (MemberPointerType *PT = MemberPointerTypes.lookup(ID, Token))
+  if (MemberPointerType *PT = MemberPointerTypes.lookup(Key, Token))
     return QualType(PT, 0);
 
   NestedNameSpecifier CanonicalQualifier = [&] {
@@ -4316,7 +4304,7 @@ QualType ASTContext::getMemberPointerType(QualType T,
     assert(!cast<MemberPointerType>(Canonical)->isSugared());
     // Get the new insert position for the node we care about.
     [[maybe_unused]] MemberPointerType *NewIP =
-        MemberPointerTypes.lookup(ID, Token);
+        MemberPointerTypes.lookup(Key, Token);
     assert(!NewIP && "Shouldn't be in the map!");
   }
   auto *New = new (*this, alignof(MemberPointerType))
@@ -4611,11 +4599,10 @@ ASTContext::getDependentSizedArrayType(QualType elementType, Expr *numElements,
 QualType ASTContext::getIncompleteArrayType(QualType elementType,
                                             ArraySizeModifier ASM,
                                             unsigned elementTypeQuals) const {
-  llvm::FoldingSetNodeID ID;
-  IncompleteArrayType::Profile(ID, elementType, ASM, elementTypeQuals);
+  auto Key = std::make_tuple(elementType, ASM, elementTypeQuals);
 
   llvm::FoldingSetInsertToken Token;
-  if (IncompleteArrayType *iat = IncompleteArrayTypes.lookup(ID, Token))
+  if (IncompleteArrayType *iat = IncompleteArrayTypes.lookup(Key, Token))
     return QualType(iat, 0);
 
   // If the element type isn't canonical, this won't be a canonical type
@@ -4631,7 +4618,7 @@ QualType ASTContext::getIncompleteArrayType(QualType elementType,
     canon = getQualifiedType(canon, canonSplit.Quals);
 
     // Get the new insert position for the node we care about.
-    IncompleteArrayType *existing = IncompleteArrayTypes.lookup(ID, Token);
+    IncompleteArrayType *existing = IncompleteArrayTypes.lookup(Key, Token);
     assert(!existing && "Shouldn't be in the map!"); (void) existing;
   }
 
@@ -4783,11 +4770,10 @@ QualType ASTContext::getVectorType(QualType vecType, unsigned NumElts,
           llvm::isPowerOf2_32(vecType->castAs<BitIntType>()->getNumBits())));
 
   // Check if we've already instantiated a vector of this type.
-  llvm::FoldingSetNodeID ID;
-  VectorType::Profile(ID, vecType, NumElts, Type::Vector, VecKind);
+  auto Key = std::make_tuple(vecType, NumElts, Type::Vector, VecKind);
 
   llvm::FoldingSetInsertToken Token;
-  if (VectorType *VTP = VectorTypes.lookup(ID, Token))
+  if (VectorType *VTP = VectorTypes.lookup(Key, Token))
     return QualType(VTP, 0);
 
   // If the element type isn't canonical, this won't be a canonical type either,
@@ -4797,7 +4783,7 @@ QualType ASTContext::getVectorType(QualType vecType, unsigned NumElts,
     Canonical = getVectorType(getCanonicalType(vecType), NumElts, VecKind);
 
     // Get the new insert position for the node we care about.
-    VectorType *NewIP = VectorTypes.lookup(ID, Token);
+    VectorType *NewIP = VectorTypes.lookup(Key, Token);
     assert(!NewIP && "Shouldn't be in the map!"); (void)NewIP;
   }
   auto *New = new (*this, alignof(VectorType))
@@ -4853,11 +4839,10 @@ QualType ASTContext::getExtVectorType(QualType vecType,
           llvm::isPowerOf2_32(vecType->castAs<BitIntType>()->getNumBits())));
 
   // Check if we've already instantiated a vector of this type.
-  llvm::FoldingSetNodeID ID;
-  VectorType::Profile(ID, vecType, NumElts, Type::ExtVector,
-                      VectorKind::Generic);
+  auto Key =
+      std::make_tuple(vecType, NumElts, Type::ExtVector, VectorKind::Generic);
   llvm::FoldingSetInsertToken Token;
-  if (VectorType *VTP = VectorTypes.lookup(ID, Token))
+  if (VectorType *VTP = VectorTypes.lookup(Key, Token))
     return QualType(VTP, 0);
 
   // If the element type isn't canonical, this won't be a canonical type either,
@@ -4867,7 +4852,7 @@ QualType ASTContext::getExtVectorType(QualType vecType,
     Canonical = getExtVectorType(getCanonicalType(vecType), NumElts);
 
     // Get the new insert position for the node we care about.
-    VectorType *NewIP = VectorTypes.lookup(ID, Token);
+    VectorType *NewIP = VectorTypes.lookup(Key, Token);
     assert(!NewIP && "Shouldn't be in the map!"); (void)NewIP;
   }
   auto *New = new (*this, alignof(ExtVectorType))
@@ -4921,9 +4906,7 @@ ASTContext::getDependentSizedExtVectorType(QualType vecType,
 QualType ASTContext::getConstantMatrixType(
     QualType ElementTy, unsigned NumRows, unsigned NumColumns,
     std::optional<MatrixType::LayoutKind> Layout) const {
-  llvm::FoldingSetNodeID ID;
-  ConstantMatrixType::Profile(ID, ElementTy, NumRows, NumColumns, Layout,
-                              Type::ConstantMatrix);
+  auto Key = std::make_tuple(ElementTy, NumRows, NumColumns, Layout);
 
   assert(MatrixType::isValidElementType(ElementTy, getLangOpts()) &&
          "need a valid element type");
@@ -4931,7 +4914,7 @@ QualType ASTContext::getConstantMatrixType(
          NumColumns > 0 && NumColumns <= LangOpts.MaxMatrixDimension &&
          "need valid matrix dimensions");
   llvm::FoldingSetInsertToken Token;
-  if (ConstantMatrixType *MTP = MatrixTypes.lookup(ID, Token))
+  if (ConstantMatrixType *MTP = MatrixTypes.lookup(Key, Token))
     return QualType(MTP, 0);
 
   QualType Canonical;
@@ -4939,7 +4922,7 @@ QualType ASTContext::getConstantMatrixType(
     Canonical = getConstantMatrixType(getCanonicalType(ElementTy), NumRows,
                                       NumColumns, std::nullopt);
 
-    ConstantMatrixType *NewIP = MatrixTypes.lookup(ID, Token);
+    ConstantMatrixType *NewIP = MatrixTypes.lookup(Key, Token);
     assert(!NewIP && "Matrix type shouldn't already exist in the map");
     (void)NewIP;
   }
@@ -4955,9 +4938,7 @@ QualType ASTContext::getCooperativeMatrixType(QualType ElementTy,
                                               unsigned Scope, unsigned NumRows,
                                               unsigned NumColumns,
                                               unsigned Use) const {
-  llvm::FoldingSetNodeID ID;
-  CooperativeMatrixType::Profile(ID, ElementTy, Scope, NumRows, NumColumns, Use,
-                                 Type::CooperativeMatrix);
+  auto Key = std::make_tuple(ElementTy, Scope, NumRows, NumColumns, Use);
 
   assert(MatrixType::isValidElementType(ElementTy, getLangOpts()) &&
          "need a valid element type");
@@ -4965,7 +4946,7 @@ QualType ASTContext::getCooperativeMatrixType(QualType ElementTy,
          "need valid matrix scope");
   assert(CooperativeMatrixType::isUseValid(Use) && "need valid matrix use");
   llvm::FoldingSetInsertToken Token;
-  if (CooperativeMatrixType *MTP = CooperativeMatrixTypes.lookup(ID, Token))
+  if (CooperativeMatrixType *MTP = CooperativeMatrixTypes.lookup(Key, Token))
     return QualType(MTP, 0);
 
   QualType Canonical;
@@ -4973,7 +4954,7 @@ QualType ASTContext::getCooperativeMatrixType(QualType ElementTy,
     Canonical = getCooperativeMatrixType(getCanonicalType(ElementTy), Scope,
                                          NumRows, NumColumns, Use);
 
-    CooperativeMatrixType *NewIP = CooperativeMatrixTypes.lookup(ID, Token);
+    CooperativeMatrixType *NewIP = CooperativeMatrixTypes.lookup(Key, Token);
     assert(!NewIP && "Matrix type shouldn't already exist in the map");
     (void)NewIP;
   }
@@ -5105,11 +5086,10 @@ ASTContext::getFunctionNoProtoType(QualType ResultTy,
 
   // Unique functions, to guarantee there is only one function of a particular
   // structure.
-  llvm::FoldingSetNodeID ID;
-  FunctionNoProtoType::Profile(ID, ResultTy, Info);
+  auto Key = std::make_pair(ResultTy, Info.getOpaqueValue());
 
   llvm::FoldingSetInsertToken Token;
-  if (FunctionNoProtoType *FT = FunctionNoProtoTypes.lookup(ID, Token))
+  if (FunctionNoProtoType *FT = FunctionNoProtoTypes.lookup(Key, Token))
     return QualType(FT, 0);
 
   QualType Canonical;
@@ -5118,7 +5098,7 @@ ASTContext::getFunctionNoProtoType(QualType ResultTy,
       getFunctionNoProtoType(getCanonicalFunctionResultType(ResultTy), Info);
 
     // Get the new insert position for the node we care about.
-    FunctionNoProtoType *NewIP = FunctionNoProtoTypes.lookup(ID, Token);
+    FunctionNoProtoType *NewIP = FunctionNoProtoTypes.lookup(Key, Token);
     assert(!NewIP && "Shouldn't be in the map!"); (void)NewIP;
   }
 
@@ -5496,13 +5476,13 @@ ASTContext::getTypedefType(ElaboratedTypeKeyword Keyword,
     return QualType(NewType, 0);
   }
 
-  llvm::FoldingSetNodeID ID;
-  TypedefType::Profile(ID, Keyword, Qualifier, Decl,
-                       *TypeMatchesDeclOrNone ? QualType() : UnderlyingType);
+  auto Key =
+      std::make_tuple(Keyword, Qualifier, Decl,
+                      *TypeMatchesDeclOrNone ? QualType() : UnderlyingType);
 
   llvm::FoldingSetInsertToken Token;
   if (FoldingSetPlaceholder<TypedefType> *Placeholder =
-          TypedefTypes.lookup(ID, Token))
+          TypedefTypes.lookup(Key, Token))
     return QualType(Placeholder->getType(), 0);
 
   void *Mem =
@@ -5533,11 +5513,9 @@ QualType ASTContext::getUsingType(ElaboratedTypeKeyword Keyword,
                         UD->getQualifier(), cast<TypeDecl>(D->getTargetDecl()));
   }
 
-  llvm::FoldingSetNodeID ID;
-  UsingType::Profile(ID, Keyword, Qualifier, D, UnderlyingType);
-
   llvm::FoldingSetInsertToken Token;
-  if (const UsingType *T = UsingTypes.lookup(ID, Token))
+  if (const auto *T =
+          UsingTypes.lookup({Keyword, Qualifier, D, UnderlyingType}, Token))
     return QualType(T, 0);
 
   assert(!UnderlyingType.hasLocalQualifiers());
@@ -5696,12 +5674,12 @@ QualType ASTContext::getTagType(ElaboratedTypeKeyword Keyword,
     return QualType(T, 0);
   }
 
-  llvm::FoldingSetNodeID ID;
-  TagTypeFoldingSetPlaceholder::Profile(ID, Keyword, Qualifier, NonInjectedTD,
-                                        OwnsTag, IsInjected);
+  auto Key = std::make_tuple(
+      NonInjectedTD, Qualifier,
+      TagTypeFoldingSetPlaceholder::packFlags(Keyword, OwnsTag, IsInjected));
 
   llvm::FoldingSetInsertToken Token;
-  if (TagTypeFoldingSetPlaceholder *T = TagTypes.lookup(ID, Token))
+  if (TagTypeFoldingSetPlaceholder *T = TagTypes.lookup(Key, Token))
     return QualType(T->getTagType(), 0);
 
   const Type *CanonicalType = getCanonicalTagType(NonInjectedTD).getTypePtr();
@@ -5854,12 +5832,9 @@ ASTContext::getUnresolvedUsingType(ElaboratedTypeKeyword Keyword,
     return QualType(T, 0);
   }
 
-  llvm::FoldingSetNodeID ID;
-  UnresolvedUsingType::Profile(ID, Keyword, Qualifier, D);
-
   llvm::FoldingSetInsertToken Token;
-  if (FoldingSetPlaceholder<UnresolvedUsingType> *Placeholder =
-          UnresolvedUsingTypes.lookup(ID, Token))
+  if (auto *Placeholder =
+          UnresolvedUsingTypes.lookup({Keyword, Qualifier, D}, Token))
     return QualType(Placeholder->getType(), 0);
   assert(Token);
 
@@ -5922,11 +5897,8 @@ QualType ASTContext::getAttributedType(NullabilityKind nullability,
 
 QualType ASTContext::getBTFTagAttributedType(const BTFTypeTagAttr *BTFAttr,
                                              QualType Wrapped) const {
-  llvm::FoldingSetNodeID ID;
-  BTFTagAttributedType::Profile(ID, Wrapped, BTFAttr);
-
   llvm::FoldingSetInsertToken Token;
-  BTFTagAttributedType *Ty = BTFTagAttributedTypes.lookup(ID, Token);
+  auto *Ty = BTFTagAttributedTypes.lookup({Wrapped, BTFAttr}, Token);
   if (Ty)
     return QualType(Ty, 0);
 
@@ -6337,11 +6309,10 @@ ASTContext::getMacroQualifiedType(QualType UnderlyingTy,
 QualType ASTContext::getDependentNameType(ElaboratedTypeKeyword Keyword,
                                           NestedNameSpecifier NNS,
                                           const IdentifierInfo *Name) const {
-  llvm::FoldingSetNodeID ID;
-  DependentNameType::Profile(ID, Keyword, NNS, Name);
+  auto Key = std::make_tuple(Keyword, NNS, Name);
 
   llvm::FoldingSetInsertToken Token;
-  if (DependentNameType *T = DependentNameTypes.lookup(ID, Token))
+  if (DependentNameType *T = DependentNameTypes.lookup(Key, Token))
     return QualType(T, 0);
 
   ElaboratedTypeKeyword CanonKeyword =
@@ -6352,7 +6323,7 @@ QualType ASTContext::getDependentNameType(ElaboratedTypeKeyword Keyword,
   if (CanonKeyword != Keyword || CanonNNS != NNS) {
     Canon = getDependentNameType(CanonKeyword, CanonNNS, Name);
     [[maybe_unused]] DependentNameType *T =
-        DependentNameTypes.lookup(ID, Token);
+        DependentNameTypes.lookup(Key, Token);
     assert(!T && "broken canonicalization");
     assert(Canon.isCanonical());
   }
@@ -6498,11 +6469,10 @@ QualType ASTContext::getObjCObjectType(
       isa<ObjCInterfaceType>(baseType))
     return baseType;
 
-  // Look in the folding set for an existing type.
-  llvm::FoldingSetNodeID ID;
-  ObjCObjectTypeImpl::Profile(ID, baseType, typeArgs, protocols, isKindOf);
+  // Look in the uniquing set for an existing type.
+  auto Key = std::make_tuple(baseType, typeArgs, protocols, unsigned(isKindOf));
   llvm::FoldingSetInsertToken Token;
-  if (ObjCObjectType *QT = ObjCObjectTypes.lookup(ID, Token))
+  if (ObjCObjectType *QT = ObjCObjectTypes.lookup(Key, Token))
     return QualType(QT, 0);
 
   // Determine the type arguments to be used for canonicalization,
@@ -6548,7 +6518,7 @@ QualType ASTContext::getObjCObjectType(
                                   canonProtocols, isKindOf);
 
     // Regenerate Token.
-    ObjCObjectTypes.lookup(ID, Token);
+    ObjCObjectTypes.lookup(Key, Token);
   }
 
   unsigned size = sizeof(ObjCObjectTypeImpl);
@@ -7050,13 +7020,11 @@ QualType ASTContext::getUnconstrainedType(QualType T) const {
 QualType ASTContext::getDeducedTemplateSpecializationType(
     DeducedKind DK, QualType DeducedAsType, ElaboratedTypeKeyword Keyword,
     TemplateName Template) const {
-  // Look in the folding set for an existing type.
+  // Look in the uniquing set for an existing type.
+  auto Key = std::make_tuple(DK, DeducedAsType, Keyword, Template);
   llvm::FoldingSetInsertToken Token;
-  llvm::FoldingSetNodeID ID;
-  DeducedTemplateSpecializationType::Profile(ID, DK, DeducedAsType, Keyword,
-                                             Template);
   if (DeducedTemplateSpecializationType *DTST =
-          DeducedTemplateSpecializationTypes.lookup(ID, Token))
+          DeducedTemplateSpecializationTypes.lookup(Key, Token))
     return QualType(DTST, 0);
 
   if (DK == DeducedKind::Deduced) {
@@ -7072,7 +7040,7 @@ QualType ASTContext::getDeducedTemplateSpecializationType(
           DK, QualType(), ElaboratedTypeKeyword::None, CanonTemplateName);
       // Find the insertion position again.
       [[maybe_unused]] DeducedTemplateSpecializationType *DTST =
-          DeducedTemplateSpecializationTypes.lookup(ID, Token);
+          DeducedTemplateSpecializationTypes.lookup(Key, Token);
       assert(!DTST && "broken canonicalization");
     }
   }
@@ -7080,11 +7048,7 @@ QualType ASTContext::getDeducedTemplateSpecializationType(
   auto *DTST = new (*this, alignof(DeducedTemplateSpecializationType))
       DeducedTemplateSpecializationType(DK, DeducedAsType, Keyword, Template);
 
-#ifndef NDEBUG
-  llvm::FoldingSetNodeID TempID;
-  DTST->Profile(TempID);
-  assert(ID == TempID && "ID does not match");
-#endif
+  assert(DTST->getKey() == Key && "Key does not match");
   addType(DTST);
   DeducedTemplateSpecializationTypes.insert(DTST, Token);
   return QualType(DTST, 0);
@@ -10967,11 +10931,9 @@ TemplateName ASTContext::getQualifiedTemplateName(NestedNameSpecifier Qualifier,
   }
 
   // FIXME: Canonicalization?
-  llvm::FoldingSetNodeID ID;
-  QualifiedTemplateName::Profile(ID, Qualifier, TemplateKeyword, Template);
-
   llvm::FoldingSetInsertToken Token;
-  QualifiedTemplateName *QTN = QualifiedTemplateNames.lookup(ID, Token);
+  auto *QTN = QualifiedTemplateNames.lookup(
+      {{Qualifier, TemplateKeyword}, Template}, Token);
   if (!QTN) {
     QTN = new (*this, alignof(QualifiedTemplateName))
         QualifiedTemplateName(Qualifier, TemplateKeyword, Template);
@@ -10985,11 +10947,9 @@ TemplateName ASTContext::getQualifiedTemplateName(NestedNameSpecifier Qualifier,
 /// template name such as \c MetaFun::template operator+.
 TemplateName
 ASTContext::getDependentTemplateName(const DependentTemplateStorage &S) const {
-  llvm::FoldingSetNodeID ID;
-  S.Profile(ID);
-
   llvm::FoldingSetInsertToken Token;
-  if (DependentTemplateName *QTN = DependentTemplateNames.lookup(ID, Token))
+  if (DependentTemplateName *QTN =
+          DependentTemplateNames.lookup(S.getKey(), Token))
     return TemplateName(QTN);
 
   DependentTemplateName *QTN =
@@ -11003,13 +10963,11 @@ TemplateName ASTContext::getSubstTemplateTemplateParm(TemplateName Replacement,
                                                       unsigned Index,
                                                       UnsignedOrNone PackIndex,
                                                       bool Final) const {
-  llvm::FoldingSetNodeID ID;
-  SubstTemplateTemplateParmStorage::Profile(ID, Replacement, AssociatedDecl,
-                                            Index, PackIndex, Final);
-
   llvm::FoldingSetInsertToken Token;
-  SubstTemplateTemplateParmStorage *subst =
-      SubstTemplateTemplateParms.lookup(ID, Token);
+  auto *subst = SubstTemplateTemplateParms.lookup(
+      {Replacement, AssociatedDecl, Index, PackIndex.toInternalRepresentation(),
+       Final},
+      Token);
 
   if (!subst) {
     subst = new (*this) SubstTemplateTemplateParmStorage(
@@ -14407,11 +14365,9 @@ MSGuidDecl *
 ASTContext::getMSGuidDecl(MSGuidDecl::Parts Parts) const {
   assert(MSGuidTagDecl && "building MS GUID without MS extensions?");
 
-  llvm::FoldingSetNodeID ID;
-  MSGuidDecl::Profile(ID, Parts);
-
   llvm::FoldingSetInsertToken Token;
-  if (MSGuidDecl *Existing = MSGuidDecls.lookup(ID, Token))
+  if (MSGuidDecl *Existing =
+          MSGuidDecls.lookup(MSGuidDecl::makeKey(Parts), Token))
     return Existing;
 
   QualType GUIDType = getMSGuidType().withConst();

@@ -47,7 +47,7 @@ namespace detail {
 /// kinds of declaration names in C++, e.g., constructors, destructors, and
 /// conversion functions. Note that CXXSpecialName is used for C++ constructor,
 /// destructor and conversion functions, but the actual kind is not stored in
-/// CXXSpecialName. Instead we use three different FoldingSet<CXXSpecialName>
+/// CXXSpecialName. Instead we use three different UniquingSet<CXXSpecialName>
 /// in DeclarationNameTable.
 class alignas(IdentifierInfoAlignment) CXXSpecialNameExtra
     : public llvm::FoldingSetNode {
@@ -65,9 +65,7 @@ class alignas(IdentifierInfoAlignment) CXXSpecialNameExtra
   CXXSpecialNameExtra(QualType QT) : Type(QT), FETokenInfo(nullptr) {}
 
 public:
-  void Profile(llvm::FoldingSetNodeID &ID) {
-    ID.AddPointer(Type.getAsOpaquePtr());
-  }
+  QualType getKey() const { return Type; }
 };
 
 /// Contains extra information for the name of a C++ deduction guide.
@@ -90,7 +88,7 @@ class alignas(IdentifierInfoAlignment) CXXDeductionGuideNameExtra
         FETokenInfo(nullptr) {}
 
 public:
-  void Profile(llvm::FoldingSetNodeID &ID) { ID.AddPointer(Template); }
+  TemplateDecl *getKey() const { return Template; }
 };
 
 /// Contains extra information for the name of an overloaded operator
@@ -130,7 +128,7 @@ class alignas(IdentifierInfoAlignment) CXXLiteralOperatorIdName
         FETokenInfo(nullptr) {}
 
 public:
-  void Profile(llvm::FoldingSetNodeID &FSID) { FSID.AddPointer(ID); }
+  const IdentifierInfo *getKey() const { return ID; }
 };
 
 } // namespace detail
@@ -591,24 +589,24 @@ inline bool operator>=(DeclarationName LHS, DeclarationName RHS) {
 /// uniqued versions of each of the C++ special names, which can be
 /// retrieved using its member functions (e.g., getCXXConstructorName).
 class DeclarationNameTable {
-  /// Used to allocate elements in the FoldingSets below.
+  /// Used to allocate elements in the UniquingSets below.
   const ASTContext &Ctx;
 
   /// Manage the uniqued CXXSpecialNameExtra representing C++ constructors.
   /// getCXXConstructorName and getCXXSpecialName can be used to obtain
   /// a DeclarationName from the corresponding type of the constructor.
-  llvm::FoldingSet<detail::CXXSpecialNameExtra> CXXConstructorNames;
+  llvm::UniquingSet<detail::CXXSpecialNameExtra> CXXConstructorNames;
 
   /// Manage the uniqued CXXSpecialNameExtra representing C++ destructors.
   /// getCXXDestructorName and getCXXSpecialName can be used to obtain
   /// a DeclarationName from the corresponding type of the destructor.
-  llvm::FoldingSet<detail::CXXSpecialNameExtra> CXXDestructorNames;
+  llvm::UniquingSet<detail::CXXSpecialNameExtra> CXXDestructorNames;
 
   /// Manage the uniqued CXXSpecialNameExtra representing C++ conversion
   /// functions. getCXXConversionFunctionName and getCXXSpecialName can be
   /// used to obtain a DeclarationName from the corresponding type of the
   /// conversion function.
-  llvm::FoldingSet<detail::CXXSpecialNameExtra> CXXConversionFunctionNames;
+  llvm::UniquingSet<detail::CXXSpecialNameExtra> CXXConversionFunctionNames;
 
   /// Manage the uniqued CXXOperatorIdName, which contain extra information
   /// for the name of overloaded C++ operators. getCXXOperatorName
@@ -619,13 +617,13 @@ class DeclarationNameTable {
   /// information for the name of C++ literal operators.
   /// getCXXLiteralOperatorName can be used to obtain a DeclarationName
   /// from the corresponding IdentifierInfo.
-  llvm::FoldingSet<detail::CXXLiteralOperatorIdName> CXXLiteralOperatorNames;
+  llvm::UniquingSet<detail::CXXLiteralOperatorIdName> CXXLiteralOperatorNames;
 
   /// Manage the uniqued CXXDeductionGuideNameExtra, which contain
   /// extra information for the name of a C++ deduction guide.
   /// getCXXDeductionGuideName can be used to obtain a DeclarationName
   /// from the corresponding template declaration.
-  llvm::FoldingSet<detail::CXXDeductionGuideNameExtra> CXXDeductionGuideNames;
+  llvm::UniquingSet<detail::CXXDeductionGuideNameExtra> CXXDeductionGuideNames;
 
 public:
   DeclarationNameTable(const ASTContext &C);

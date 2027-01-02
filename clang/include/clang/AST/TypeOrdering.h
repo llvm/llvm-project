@@ -20,6 +20,7 @@
 
 #include "clang/AST/CanonicalType.h"
 #include "clang/AST/Type.h"
+#include "llvm/ADT/Hashing.h"
 #include <functional>
 
 namespace clang {
@@ -31,6 +32,9 @@ struct QualTypeOrdering {
   }
 };
 
+inline llvm::hash_code hash_value(QualType T) {
+  return llvm::hash_value(T.getAsOpaquePtr());
+}
 }
 
 namespace llvm {

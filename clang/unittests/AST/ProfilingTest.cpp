@@ -17,6 +17,22 @@ namespace clang {
 namespace {
 using namespace ast_matchers;
 
+TEST(Profiling, ExtQualsPointerAuth) {
+  auto AST = tooling::buildASTFromCode("");
+  ASTContext &Ctx = AST->getASTContext();
+  auto GetType = [&](unsigned Key) {
+    auto Auth = PointerAuthQualifier::Create(
+        Key, /*IsAddressDiscriminated=*/false, /*ExtraDiscriminator=*/0,
+        PointerAuthenticationMode::SignAndAuth, /*IsIsaPointer=*/false,
+        /*AuthenticatesNullValues=*/false);
+    return Ctx.getPointerAuthType(Ctx.VoidPtrTy, Auth);
+  };
+
+  QualType T = GetType(0);
+  EXPECT_NE(T, GetType(1));
+  EXPECT_EQ(T, GetType(0));
+}
+
 static auto getClassTemplateRedecls() {
   std::string Code = R"cpp(
     template <class> struct A;
@@ -42,20 +58,10 @@ static auto getClassTemplateRedecls() {
 }
 
 template <class T> static void testTypeNode(const T *T1, const T *T2) {
-  {
-    llvm::FoldingSetNodeID ID1, ID2;
-    T1->Profile(ID1);
-    T2->Profile(ID2);
-    ASSERT_NE(ID1, ID2);
-  }
+  ASSERT_NE(T1->getKey(), T2->getKey());
   auto *CT1 = cast<T>(T1->getCanonicalTypeInternal());
   auto *CT2 = cast<T>(T2->getCanonicalTypeInternal());
-  {
-    llvm::FoldingSetNodeID ID1, ID2;
-    CT1->Profile(ID1);
-    CT2->Profile(ID2);
-    ASSERT_EQ(ID1, ID2);
-  }
+  ASSERT_EQ(CT1->getKey(), CT2->getKey());
 }
 
 TEST(Profiling, DeducedTemplateSpecializationType_Name) {

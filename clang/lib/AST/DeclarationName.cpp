@@ -288,11 +288,8 @@ DeclarationName
 DeclarationNameTable::getCXXDeductionGuideName(TemplateDecl *Template) {
   Template = cast<TemplateDecl>(Template->getCanonicalDecl());
 
-  llvm::FoldingSetNodeID ID;
-  ID.AddPointer(Template);
-
   llvm::FoldingSetInsertToken Token;
-  if (auto *Name = CXXDeductionGuideNames.lookup(ID, Token))
+  if (auto *Name = CXXDeductionGuideNames.lookup(Template, Token))
     return DeclarationName(Name);
 
   auto *Name = new (Ctx) detail::CXXDeductionGuideNameExtra(Template);
@@ -303,14 +300,10 @@ DeclarationNameTable::getCXXDeductionGuideName(TemplateDecl *Template) {
 DeclarationName DeclarationNameTable::getCXXConstructorName(CanQualType Ty) {
   // The type of constructors is unqualified.
   Ty = Ty.getUnqualifiedType();
-  // Do we already have this C++ constructor name ?
-  llvm::FoldingSetNodeID ID;
-  ID.AddPointer(Ty.getAsOpaquePtr());
   llvm::FoldingSetInsertToken Token;
-  if (auto *Name = CXXConstructorNames.lookup(ID, Token))
+  if (auto *Name = CXXConstructorNames.lookup(Ty, Token))
     return {Name, DeclarationName::StoredCXXConstructorName};
 
-  // We have to create it.
   auto *SpecialName = new (Ctx) detail::CXXSpecialNameExtra(Ty);
   CXXConstructorNames.insert(SpecialName, Token);
   return {SpecialName, DeclarationName::StoredCXXConstructorName};
@@ -319,14 +312,10 @@ DeclarationName DeclarationNameTable::getCXXConstructorName(CanQualType Ty) {
 DeclarationName DeclarationNameTable::getCXXDestructorName(CanQualType Ty) {
   // The type of destructors is unqualified.
   Ty = Ty.getUnqualifiedType();
-  // Do we already have this C++ destructor name ?
-  llvm::FoldingSetNodeID ID;
-  ID.AddPointer(Ty.getAsOpaquePtr());
   llvm::FoldingSetInsertToken Token;
-  if (auto *Name = CXXDestructorNames.lookup(ID, Token))
+  if (auto *Name = CXXDestructorNames.lookup(Ty, Token))
     return {Name, DeclarationName::StoredCXXDestructorName};
 
-  // We have to create it.
   auto *SpecialName = new (Ctx) detail::CXXSpecialNameExtra(Ty);
   CXXDestructorNames.insert(SpecialName, Token);
   return {SpecialName, DeclarationName::StoredCXXDestructorName};
@@ -334,14 +323,10 @@ DeclarationName DeclarationNameTable::getCXXDestructorName(CanQualType Ty) {
 
 DeclarationName
 DeclarationNameTable::getCXXConversionFunctionName(CanQualType Ty) {
-  // Do we already have this C++ conversion function name ?
-  llvm::FoldingSetNodeID ID;
-  ID.AddPointer(Ty.getAsOpaquePtr());
   llvm::FoldingSetInsertToken Token;
-  if (auto *Name = CXXConversionFunctionNames.lookup(ID, Token))
+  if (auto *Name = CXXConversionFunctionNames.lookup(Ty, Token))
     return {Name, DeclarationName::StoredCXXConversionFunctionName};
 
-  // We have to create it.
   auto *SpecialName = new (Ctx) detail::CXXSpecialNameExtra(Ty);
   CXXConversionFunctionNames.insert(SpecialName, Token);
   return {SpecialName, DeclarationName::StoredCXXConversionFunctionName};
@@ -364,11 +349,8 @@ DeclarationNameTable::getCXXSpecialName(DeclarationName::NameKind Kind,
 
 DeclarationName
 DeclarationNameTable::getCXXLiteralOperatorName(const IdentifierInfo *II) {
-  llvm::FoldingSetNodeID ID;
-  ID.AddPointer(II);
-
   llvm::FoldingSetInsertToken Token;
-  if (auto *Name = CXXLiteralOperatorNames.lookup(ID, Token))
+  if (auto *Name = CXXLiteralOperatorNames.lookup(II, Token))
     return DeclarationName(Name);
 
   auto *LiteralName = new (Ctx) detail::CXXLiteralOperatorIdName(II);
