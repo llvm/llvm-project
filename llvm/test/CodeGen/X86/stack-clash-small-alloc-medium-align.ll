@@ -102,6 +102,7 @@ define i32 @foo4(i64 %i) local_unnamed_addr #0 {
 ; CHECK-NEXT:    leaq 15(,%rcx,4), %rcx
 ; CHECK-NEXT:    andq $-16, %rcx
 ; CHECK-NEXT:    subq %rcx, %rax
+; CHECK-NEXT:    andq $-64, %rax
 ; CHECK-NEXT:    cmpq %rsp, %rax
 ; CHECK-NEXT:    jae .LBB3_3
 ; CHECK-NEXT:  .LBB3_2: # =>This Inner Loop Header: Depth=1
@@ -110,7 +111,6 @@ define i32 @foo4(i64 %i) local_unnamed_addr #0 {
 ; CHECK-NEXT:    cmpq %rsp, %rax
 ; CHECK-NEXT:    jb .LBB3_2
 ; CHECK-NEXT:  .LBB3_3:
-; CHECK-NEXT:    andq $-64, %rax
 ; CHECK-NEXT:    movq %rax, %rsp
 ; CHECK-NEXT:    movl (%rax), %eax
 ; CHECK-NEXT:    leaq -8(%rbp), %rsp

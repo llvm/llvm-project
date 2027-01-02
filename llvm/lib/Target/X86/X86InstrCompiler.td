@@ -108,20 +108,20 @@ def SEG_ALLOCA_64 : I<0, Pseudo, (outs GR64:$dst), (ins GR64:$size),
                     Requires<[In64BitMode]>;
 
 // To protect against stack clash, dynamic allocation should perform a memory
-// probe at each page.
+// probe at each page. The operand is the new value of the stack pointer.
 
 let Defs = [EAX, ESP, EFLAGS], Uses = [ESP] in
-def PROBED_ALLOCA_32 : I<0, Pseudo, (outs GR32:$dst), (ins GR32:$size),
+def PROBED_ALLOCA_32 : I<0, Pseudo, (outs GR32:$dst), (ins GR32:$new_sp),
                       "# variable sized alloca with probing",
                       [(set GR32:$dst,
-                         (X86ProbedAlloca GR32:$size))]>,
+                         (X86ProbedAlloca GR32:$new_sp))]>,
                     Requires<[NotLP64]>;
 
 let Defs = [RAX, RSP, EFLAGS], Uses = [RSP] in
-def PROBED_ALLOCA_64 : I<0, Pseudo, (outs GR64:$dst), (ins GR64:$size),
+def PROBED_ALLOCA_64 : I<0, Pseudo, (outs GR64:$dst), (ins GR64:$new_sp),
                       "# variable sized alloca with probing",
                       [(set GR64:$dst,
-                         (X86ProbedAlloca GR64:$size))]>,
+                         (X86ProbedAlloca GR64:$new_sp))]>,
                     Requires<[In64BitMode]>;
 }
 
