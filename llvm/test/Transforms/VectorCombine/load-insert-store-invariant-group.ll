@@ -42,7 +42,7 @@ define i16 @insert_store_invariant_group_argument(ptr %p) {
 ;
 ; GVN-LABEL: define i16 @insert_store_invariant_group_argument(
 ; GVN-SAME: ptr [[P:%.*]]) {
-; GVN-NEXT:    [[ELT:%.*]] = getelementptr inbounds <8 x i16>, ptr [[P]], i32 0, i32 1
+; GVN-NEXT:    [[ELT:%.*]] = getelementptr <8 x i16>, ptr [[P]], i32 0, i32 1
 ; GVN-NEXT:    store i16 1, ptr [[ELT]], align 2
 ; GVN-NEXT:    store i16 2, ptr [[ELT]], align 2
 ; GVN-NEXT:    ret i16 2
