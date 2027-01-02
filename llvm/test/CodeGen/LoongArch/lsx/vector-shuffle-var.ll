@@ -612,6 +612,17 @@ define <16 x i8> @shuffle_v16i8_splat_mask(<16 x i8> %v, i8 %idx) {
   ret <16 x i8> %res
 }
 
+define <16 x i8> @shuffle_v16i8_splat_mask_from_vec(<16 x i8> %v, <16 x i8> %m) {
+; CHECK-LABEL: shuffle_v16i8_splat_mask_from_vec:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vreplvei.b $vr1, $vr1, 0
+; CHECK-NEXT:    vshuf.b $vr0, $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+  %mask = shufflevector <16 x i8> %m, <16 x i8> poison, <16 x i32> zeroinitializer
+  %res = call <16 x i8> @llvm.vector.shuffle.v16i8.v16i8(<16 x i8> %v, <16 x i8> %mask)
+  ret <16 x i8> %res
+}
+
 define <2 x i64> @shuffle_v2i64_splat_mask(<2 x i64> %v, i64 %idx) {
 ; LA32-LABEL: shuffle_v2i64_splat_mask:
 ; LA32:       # %bb.0:

@@ -3846,11 +3846,13 @@ LoongArchTargetLowering::lowerVECTOR_SHUFFLE_VAR(SDValue Op,
 
   // Use VREPLVE when the mask is a splat (i.e. mask indices are the same).
   // The bitcasts are to handle vectors of floats.
-  if (SDValue Idx = DAG.getSplatValue(Mask, /*LegalTypes=*/true)) {
-    Idx = DAG.getAnyExtOrTrunc(Idx, DL, Subtarget.getGRLenVT());
-    SDValue Res = DAG.getNode(LoongArchISD::VREPLVE, DL, IdxVT,
-                              DAG.getBitcast(IdxVT, V), Idx);
-    return DAG.getBitcast(VT, Res);
+  if (Mask.getOpcode() == ISD::BUILD_VECTOR) {
+    if (SDValue Idx = DAG.getSplatValue(Mask, /*LegalTypes=*/true)) {
+      Idx = DAG.getAnyExtOrTrunc(Idx, DL, Subtarget.getGRLenVT());
+      SDValue Res = DAG.getNode(LoongArchISD::VREPLVE, DL, IdxVT,
+                                DAG.getBitcast(IdxVT, V), Idx);
+      return DAG.getBitcast(VT, Res);
+    }
   }
 
   SDValue Idx = DAG.getZExtOrTrunc(Mask, DL, IdxVT);
