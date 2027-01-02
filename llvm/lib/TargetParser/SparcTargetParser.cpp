@@ -48,5 +48,11 @@ bool isValidFeatureName(StringRef Name) {
                                 ArrayRef(BasicSparcFeatureKV));
 }
 
+void updateImpliedFeatures(StringRef Feature, bool Enabled,
+                           StringMap<bool> &Features) {
+  updateBasicImpliedFeatures(Feature, Enabled, Features, BasicFeatureStrTab,
+                             BasicSparcFeatureKV);
+}
+
 } // namespace Sparc
 } // namespace llvm

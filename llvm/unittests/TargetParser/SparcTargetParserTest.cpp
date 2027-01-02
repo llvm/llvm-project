@@ -77,6 +77,33 @@ TEST(SparcTargetParser, DefaultFeatures) {
   EXPECT_FALSE(UT699->lookup("hasleoncasa"));
 }
 
+TEST(SparcTargetParser, UpdateImpliedFeatures) {
+  // Enabling a feature also enables the features it implies.
+  StringMap<bool> Features;
+  Sparc::updateImpliedFeatures("vis3", true, Features);
+  EXPECT_TRUE(Features.lookup("vis3"));
+  EXPECT_TRUE(Features.lookup("vis2"));
+  EXPECT_TRUE(Features.lookup("vis"));
+  EXPECT_TRUE(Features.lookup("v9"));
+  EXPECT_FALSE(Features.lookup("osa2011"));
+
+  // Disabling a feature also disables the features that imply it.
+  std::optional<StringMap<bool>> Niagara4 =
+      Sparc::getSparcDefaultTargetFeatures("niagara4");
+  ASSERT_TRUE(Niagara4.has_value());
+  Sparc::updateImpliedFeatures("vis2", false, *Niagara4);
+  EXPECT_TRUE(Niagara4->lookup("vis"));
+  EXPECT_FALSE(Niagara4->lookup("vis2"));
+  EXPECT_FALSE(Niagara4->lookup("vis3"));
+  EXPECT_FALSE(Niagara4->lookup("osa2011"));
+  EXPECT_FALSE(Niagara4->lookup("crypto"));
+  EXPECT_TRUE(Niagara4->lookup("v9"));
+
+  // A name that is not a SPARC feature is only set itself.
+  Sparc::updateImpliedFeatures("foo", true, Features);
+  EXPECT_TRUE(Features.lookup("foo"));
+}
+
 TEST(SparcTargetParser, ValidFeatureName) {
   EXPECT_TRUE(Sparc::isValidFeatureName("v9"));
   EXPECT_TRUE(Sparc::isValidFeatureName("v8plus"));
