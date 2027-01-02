@@ -4552,17 +4552,17 @@ void X86FrameLowering::adjustFrameForMsvcCxxEh(MachineFunction &MF) const {
     for (WinEHHandlerType &H : TBME.HandlerArray) {
       int FrameIndex = H.CatchObj.FrameIndex;
       if ((FrameIndex != INT_MAX) && MFI.getObjectOffset(FrameIndex) == 0) {
-        // Ensure alignment.
-        unsigned Align = MFI.getObjectAlign(FrameIndex).value();
-        MinFixedObjOffset -= std::abs(MinFixedObjOffset) % Align;
+        // Allocate the object, then round its offset down to ensure alignment.
         MinFixedObjOffset -= MFI.getObjectSize(FrameIndex);
+        MinFixedObjOffset =
+            -alignTo(-MinFixedObjOffset, MFI.getObjectAlign(FrameIndex));
         MFI.setObjectOffset(FrameIndex, MinFixedObjOffset);
       }
     }
   }
 
   // Ensure alignment.
-  MinFixedObjOffset -= std::abs(MinFixedObjOffset) % 8;
+  MinFixedObjOffset = -alignTo(-MinFixedObjOffset, 8);
   int64_t UnwindHelpOffset = MinFixedObjOffset - SlotSize;
   int UnwindHelpFI =
       MFI.CreateFixedObject(SlotSize, UnwindHelpOffset, /*IsImmutable=*/false);
