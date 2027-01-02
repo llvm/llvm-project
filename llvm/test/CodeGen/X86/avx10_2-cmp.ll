@@ -297,3 +297,84 @@ entry:
 }
 
 declare i1 @llvm.experimental.constrained.fcmps.f64(double, double, metadata, metadata)
+
+; There is no scalar bf16 compare into a mask register, so a packed compare must
+; not be scalarized when only element 0 is demanded.
+define void @PR258226_v8bf16(<8 x bfloat> %x, ptr %p) {
+; X64-LABEL: PR258226_v8bf16:
+; X64:       # %bb.0:
+; X64-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X64-NEXT:    vcmpltbf16 %xmm0, %xmm1, %k1
+; X64-NEXT:    vpbroadcastw {{.*#+}} xmm0 = [1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0]
+; X64-NEXT:    vmovdqu16 %xmm0, %xmm0 {%k1} {z}
+; X64-NEXT:    vpextrw $0, %xmm0, (%rdi)
+; X64-NEXT:    retq
+;
+; X86-LABEL: PR258226_v8bf16:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X86-NEXT:    vcmpltbf16 %xmm0, %xmm1, %k1
+; X86-NEXT:    vpbroadcastw {{.*#+}} xmm0 = [1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0]
+; X86-NEXT:    vmovdqu16 %xmm0, %xmm0 {%k1} {z}
+; X86-NEXT:    vpextrw $0, %xmm0, (%eax)
+; X86-NEXT:    retl
+  %cmp = fcmp ogt <8 x bfloat> %x, zeroinitializer
+  %sel = select <8 x i1> %cmp, <8 x bfloat> splat (bfloat 1.000000e+00), <8 x bfloat> zeroinitializer
+  tail call void @llvm.masked.store.v8bf16.p0(<8 x bfloat> %sel, ptr %p, <8 x i1> <i1 true, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false>)
+  ret void
+}
+
+define void @PR258226_v16bf16(<16 x bfloat> %x, ptr %p) {
+; X64-LABEL: PR258226_v16bf16:
+; X64:       # %bb.0:
+; X64-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X64-NEXT:    vcmpltbf16 %ymm0, %ymm1, %k1
+; X64-NEXT:    vpbroadcastw {{.*#+}} xmm0 = [1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0]
+; X64-NEXT:    vmovdqu16 %ymm0, %ymm0 {%k1} {z}
+; X64-NEXT:    vpextrw $0, %xmm0, (%rdi)
+; X64-NEXT:    vzeroupper
+; X64-NEXT:    retq
+;
+; X86-LABEL: PR258226_v16bf16:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X86-NEXT:    vcmpltbf16 %ymm0, %ymm1, %k1
+; X86-NEXT:    vpbroadcastw {{.*#+}} xmm0 = [1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0]
+; X86-NEXT:    vmovdqu16 %ymm0, %ymm0 {%k1} {z}
+; X86-NEXT:    vpextrw $0, %xmm0, (%eax)
+; X86-NEXT:    vzeroupper
+; X86-NEXT:    retl
+  %cmp = fcmp ogt <16 x bfloat> %x, zeroinitializer
+  %sel = select <16 x i1> %cmp, <16 x bfloat> splat (bfloat 1.000000e+00), <16 x bfloat> zeroinitializer
+  tail call void @llvm.masked.store.v16bf16.p0(<16 x bfloat> %sel, ptr %p, <16 x i1> <i1 true, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false>)
+  ret void
+}
+
+define void @PR258226_v32bf16(<32 x bfloat> %x, ptr %p) {
+; X64-LABEL: PR258226_v32bf16:
+; X64:       # %bb.0:
+; X64-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X64-NEXT:    vcmpltbf16 %zmm0, %zmm1, %k1
+; X64-NEXT:    vpbroadcastw {{.*#+}} xmm0 = [1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0]
+; X64-NEXT:    vmovdqu16 %zmm0, %zmm0 {%k1} {z}
+; X64-NEXT:    vpextrw $0, %xmm0, (%rdi)
+; X64-NEXT:    vzeroupper
+; X64-NEXT:    retq
+;
+; X86-LABEL: PR258226_v32bf16:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X86-NEXT:    vcmpltbf16 %zmm0, %zmm1, %k1
+; X86-NEXT:    vpbroadcastw {{.*#+}} xmm0 = [1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0,1.875E+0]
+; X86-NEXT:    vmovdqu16 %zmm0, %zmm0 {%k1} {z}
+; X86-NEXT:    vpextrw $0, %xmm0, (%eax)
+; X86-NEXT:    vzeroupper
+; X86-NEXT:    retl
+  %cmp = fcmp ogt <32 x bfloat> %x, zeroinitializer
+  %sel = select <32 x i1> %cmp, <32 x bfloat> splat (bfloat 1.000000e+00), <32 x bfloat> zeroinitializer
+  tail call void @llvm.masked.store.v32bf16.p0(<32 x bfloat> %sel, ptr %p, <32 x i1> <i1 true, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false>)
+  ret void
+}

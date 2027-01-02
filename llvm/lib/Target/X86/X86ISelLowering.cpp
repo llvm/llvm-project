@@ -45720,10 +45720,11 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
   case X86ISD::CMPM:
   case X86ISD::CMPP: {
     // Scalarize packed fp comparison if we only require element 0.
-    if (DemandedElts == 1) {
+    // NOTE: There is no scalar bf16 equivalent of VCMPBF16.
+    MVT OpSVT = Op.getOperand(0).getSimpleValueType().getScalarType();
+    if (DemandedElts == 1 && OpSVT != MVT::bf16) {
       SDLoc dl(Op);
       MVT VT = Op.getSimpleValueType();
-      MVT OpSVT = Op.getOperand(0).getSimpleValueType().getScalarType();
       SDValue LHS = TLO.DAG.getExtractVectorElt(dl, OpSVT, Op.getOperand(0), 0);
       SDValue RHS = TLO.DAG.getExtractVectorElt(dl, OpSVT, Op.getOperand(1), 0);
       SDValue CC = Op.getOperand(2);
