@@ -3453,7 +3453,8 @@ bool CombinerHelper::matchCombineBuildUnmerge(MachineInstr &MI,
   LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
   LLT UnmergeSrcTy = MRI.getType(UnmergeSrc);
 
-  if (!UnmergeSrcTy.isVector())
+  if (!UnmergeSrcTy.isVector() ||
+      UnmergeSrcTy.getScalarType() != DstTy.getScalarType())
     return false;
 
   // Ensure we only generate legal instructions post-legalizer
