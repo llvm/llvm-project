@@ -129,10 +129,14 @@ llvm::DWARFContext &DWARFContext::GetAsLLVM() {
   if (!m_llvm_context) {
     llvm::StringMap<std::unique_ptr<llvm::MemoryBuffer>> section_map;
     uint8_t addr_size = 0;
+    bool is_little_endian = llvm::sys::IsLittleEndianHost;
     auto AddSection = [&](llvm::StringRef name, DWARFDataExtractor data) {
       // Set the address size the first time we see it.
       if (addr_size == 0)
         addr_size = data.GetAddressByteSize();
+      // A section that does not exist has no byte order of its own.
+      if (data.GetByteSize() > 0)
+        is_little_endian = data.GetByteOrder() == eByteOrderLittle;
 
       section_map.try_emplace(
           name, llvm::MemoryBuffer::getMemBuffer(toStringRef(data.GetData()),
@@ -146,7 +150,8 @@ llvm::DWARFContext &DWARFContext::GetAsLLVM() {
       AddSection("debug_info.dwo", getOrLoadDebugInfoData());
       AddSection("debug_types.dwo", getOrLoadDebugTypesData());
     }
-    m_llvm_context = llvm::DWARFContext::create(section_map, addr_size);
+    m_llvm_context =
+        llvm::DWARFContext::create(section_map, addr_size, is_little_endian);
   }
   return *m_llvm_context;
 }
