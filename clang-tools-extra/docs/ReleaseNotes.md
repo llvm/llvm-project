@@ -326,6 +326,15 @@ infrastructure are described first, followed by tool-specific sections.
   `std::basic_string_view` construction and `std::basic_string` construction
   with an explicit allocator.
 
+- Improved {doc}`bugprone-tagged-union-member-count
+  <clang-tidy/checks/bugprone/tagged-union-member-count>` check:
+
+  - Fixed false positives when the tag enum is defined inside a template or has
+    no visible definition.
+
+  - Fixed false negatives in {option}`StrictMode` when the tag enum is defined
+    inside a template.
+
 - Improved {doc}`bugprone-unchecked-optional-access
   <clang-tidy/checks/bugprone/unchecked-optional-access>` check:
 

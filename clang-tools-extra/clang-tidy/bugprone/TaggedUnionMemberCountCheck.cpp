@@ -9,6 +9,7 @@
 #include "TaggedUnionMemberCountCheck.h"
 #include "../utils/OptionsUtils.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 
@@ -134,24 +135,53 @@ bool TaggedUnionMemberCountCheck::isCountingEnumLikeName(StringRef Name) const {
   return false;
 }
 
-std::pair<const std::size_t, const EnumConstantDecl *>
+TaggedUnionMemberCountCheck::EnumValueCount
 TaggedUnionMemberCountCheck::getNumberOfEnumValues(const EnumDecl *ED) {
   llvm::SmallSet<llvm::APSInt, 16> EnumValues;
+  // The values found so far, so that 'Last = B' can look up B.
+  llvm::SmallDenseMap<const ValueDecl *, llvm::APSInt> KnownValues;
 
   const EnumConstantDecl *LastEnumConstant = nullptr;
+  llvm::APSInt LastValue;
+  llvm::APSInt NextValue = llvm::APSInt::get(0);
   for (const EnumConstantDecl *Enumerator : ED->enumerators()) {
-    EnumValues.insert(Enumerator->getInitVal());
+    LastValue = Enumerator->getInitVal();
+
+    // Inside a template, getInitVal() is 0 for every enumerator
+    // so figure out the value from the initializer, or from the
+    // previous enumerator.
+    if (ED->isDependentType()) {
+      if (const Expr *Init = Enumerator->getInitExpr()) {
+        std::optional<llvm::APSInt> InitValue;
+        if (!Init->isValueDependent()) {
+          InitValue = Init->getIntegerConstantExpr(ED->getASTContext());
+        } else if (const auto *Ref =
+                       dyn_cast<DeclRefExpr>(Init->IgnoreParenImpCasts())) {
+          const auto Known = KnownValues.find(Ref->getDecl());
+          if (Known != KnownValues.end())
+            InitValue = Known->second;
+        }
+        // The value isn't known until instantiation so count the names.
+        if (!InitValue)
+          return {llvm::range_size(ED->enumerators()), nullptr, false};
+        NextValue = llvm::APSInt(InitValue->extOrTrunc(64), false);
+      }
+      LastValue = NextValue;
+      KnownValues[Enumerator] = LastValue;
+      ++NextValue;
+    }
+    EnumValues.insert(LastValue);
     LastEnumConstant = Enumerator;
   }
 
   if (EnableCountingEnumHeuristic && LastEnumConstant &&
       isCountingEnumLikeName(LastEnumConstant->getName()) &&
-      llvm::APSInt::isSameValue(LastEnumConstant->getInitVal(),
+      llvm::APSInt::isSameValue(LastValue,
                                 llvm::APSInt::get(EnumValues.size() - 1))) {
-    return {EnumValues.size() - 1, LastEnumConstant};
+    return {EnumValues.size() - 1, LastEnumConstant, true};
   }
 
-  return {EnumValues.size(), nullptr};
+  return {EnumValues.size(), nullptr, true};
 }
 
 void TaggedUnionMemberCountCheck::check(
@@ -169,15 +199,25 @@ void TaggedUnionMemberCountCheck::check(
 
   const auto *UnionDef = UnionField->getType()->castAsRecordDecl();
   const auto *EnumDef = TagField->getType()->castAsEnumDecl();
+  // An instantiated 'enum class' may not have its enumerators yet, so use the
+  // enum from the template instead.
+  if (!EnumDef->isCompleteDefinition())
+    if (const EnumDecl *Pattern = EnumDef->getTemplateInstantiationPattern())
+      EnumDef = Pattern->getDefinitionOrSelf();
+  // The enumerators aren't known without a definition.
+  if (!EnumDef->isCompleteDefinition())
+    return;
 
   const std::size_t UnionMemberCount = llvm::range_size(UnionDef->fields());
-  auto [TagCount, CountingEnumConstantDecl] = getNumberOfEnumValues(EnumDef);
+  auto [TagCount, CountingEnumConstantDecl, IsExactCount] =
+      getNumberOfEnumValues(EnumDef);
 
+  // Counting names can give too many tags, so strict mode needs an exact count.
   if (UnionMemberCount > TagCount) {
     diag(Root->getLocation(),
          "tagged union has more data members (%0) than tags (%1)!")
         << UnionMemberCount << TagCount;
-  } else if (StrictMode && UnionMemberCount < TagCount) {
+  } else if (StrictMode && IsExactCount && UnionMemberCount < TagCount) {
     diag(Root->getLocation(),
          "tagged union has fewer data members (%0) than tags (%1)!")
         << UnionMemberCount << TagCount;

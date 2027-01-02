@@ -280,6 +280,97 @@ class TemplatedClassButTaggedUnionPartIsNotTemplated {
   T SomethingElse;
 };
 
+template <typename T>
+struct DependentEnumWithMatchingCounts { // No warnings expected
+  enum { A = 1, B = 2 } Kind;
+  union { int I; T Other; } Data;
+};
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (2)
+template <typename T>
+struct DependentEnumWithTooFewTags {
+  enum { A, B } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
+template <typename T>
+struct ScopedDependentEnum { // No warnings expected
+  enum class Tag { A, B } Kind;
+  union { int I; T Other; } Data;
+};
+ScopedDependentEnum<int> InstantiatedScopedEnum;
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (1)
+template <typename T>
+struct InstantiatedEnumWithDuplicateValues {
+  enum { A = 1, B = 1 } Kind;
+  union { int I; float F; T Other; } Data;
+};
+InstantiatedEnumWithDuplicateValues<int> InstantiatedDuplicateValues;
+
+template <typename T>
+struct DependentEnumWithUnknownValue { // No warnings expected
+  enum { A = sizeof(T), B = 0 } Kind;
+  union { int I; T Other; } Data;
+};
+
+template <typename T>
+struct TemplateWithScopedEnum {
+  enum class Tag { A, B };
+};
+
+// CHECK-MESSAGES: :[[@LINE+1]]:8: warning: tagged union has more data members (3) than tags (2)
+struct ScopedEnumFromTemplateWithTooFewTags {
+  TemplateWithScopedEnum<int>::Tag Kind;
+  union { int I; float F; char C; } Data;
+};
+
+struct ScopedEnumFromTemplateWithMatchingCounts { // No warnings expected
+  TemplateWithScopedEnum<int>::Tag Kind;
+  union { int I; float F; } Data;
+};
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (2)
+template <typename T>
+struct DependentEnumWithAliasedValue {
+  enum { A, B, Last = B } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (2)
+template <typename T>
+struct DependentEnumWithExplicitThenImplicitValues {
+  enum { A = 5, B, C = 6 } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
+template <typename T>
+struct DependentEnumWithLargeValues { // No warnings expected
+  enum { A = 0, B = 256 } Kind;
+  union { int I; T Other; } Data;
+};
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (2)
+template <typename T>
+struct DependentEnumWithUnknownValueAndTooFewTags {
+  enum { A = sizeof(T), B = 0 } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
+// FIXME: There are only 2 distinct values, so this should warn.
+template <typename T>
+struct DependentEnumWithArithmeticValue {
+  enum { A = 0, B = A + 1, Last = B } Kind;
+  union { int I; float F; T Other; } Data;
+};
+
+enum ForwardDeclaredTag : int;
+
+struct ForwardDeclaredEnum { // No warnings expected
+  ForwardDeclaredTag Kind;
+  union { int I; float F; } Data;
+};
+
 #define DECLARE_TAGGED_UNION_STRUCT(Tag, Union, Name)\
 struct Name {\
   Tag Kind;\
