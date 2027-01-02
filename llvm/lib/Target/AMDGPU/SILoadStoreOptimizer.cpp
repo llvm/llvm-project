@@ -969,6 +969,7 @@ bool SILoadStoreOptimizer::canSwapInstructions(
 MachineMemOperand *
 SILoadStoreOptimizer::combineKnownAdjacentMMOs(const CombineInfo &CI,
                                                const CombineInfo &Paired) {
+  assert(CI.I->hasOneMemOperand() && Paired.I->hasOneMemOperand());
   const MachineMemOperand *MMOa = *CI.I->memoperands_begin();
   const MachineMemOperand *MMOb = *Paired.I->memoperands_begin();
 
@@ -1600,11 +1601,6 @@ SILoadStoreOptimizer::mergeImagePair(CombineInfo &CI, CombineInfo &Paired,
       MIB.add((*CI.I).getOperand(I));
   }
 
-  // It shouldn't be possible to get this far if the two instructions
-  // don't have a single memoperand, because MachineInstr::mayAlias()
-  // will return true if this is the case.
-  assert(CI.I->hasOneMemOperand() && Paired.I->hasOneMemOperand());
-
   MachineInstr *New = MIB.addMemOperand(combineKnownAdjacentMMOs(CI, Paired));
 
   copyToDestRegs(CI, Paired, InsertBefore, DL, AMDGPU::OpName::vdata, DestReg);
@@ -1627,11 +1623,6 @@ MachineBasicBlock::iterator SILoadStoreOptimizer::mergeSMemLoadImmPair(
 
   Register DestReg = MRI->createVirtualRegister(SuperRC);
   unsigned MergedOffset = std::min(CI.Offset, Paired.Offset);
-
-  // It shouldn't be possible to get this far if the two instructions
-  // don't have a single memoperand, because MachineInstr::mayAlias()
-  // will return true if this is the case.
-  assert(CI.I->hasOneMemOperand() && Paired.I->hasOneMemOperand());
 
   MachineInstrBuilder New =
       BuildMI(*MBB, InsertBefore, DL, TII->get(Opcode), DestReg)
@@ -1670,11 +1661,6 @@ MachineBasicBlock::iterator SILoadStoreOptimizer::mergeBufferLoadPair(
 
   if (Regs.VAddr)
     MIB.add(*TII->getNamedOperand(*CI.I, AMDGPU::OpName::vaddr));
-
-  // It shouldn't be possible to get this far if the two instructions
-  // don't have a single memoperand, because MachineInstr::mayAlias()
-  // will return true if this is the case.
-  assert(CI.I->hasOneMemOperand() && Paired.I->hasOneMemOperand());
 
   MachineInstr *New =
     MIB.add(*TII->getNamedOperand(*CI.I, AMDGPU::OpName::srsrc))
@@ -1723,11 +1709,6 @@ MachineBasicBlock::iterator SILoadStoreOptimizer::mergeTBufferLoadPair(
   unsigned JoinedFormat =
       getBufferFormatWithCompCount(CI.Format, NumCombinedComponents, *STM);
 
-  // It shouldn't be possible to get this far if the two instructions
-  // don't have a single memoperand, because MachineInstr::mayAlias()
-  // will return true if this is the case.
-  assert(CI.I->hasOneMemOperand() && Paired.I->hasOneMemOperand());
-
   MachineInstr *New =
       MIB.add(*TII->getNamedOperand(*CI.I, AMDGPU::OpName::srsrc))
           .add(*TII->getNamedOperand(*CI.I, AMDGPU::OpName::soffset))
@@ -1771,11 +1752,6 @@ MachineBasicBlock::iterator SILoadStoreOptimizer::mergeTBufferStorePair(
     NumCombinedComponents = 4;
   unsigned JoinedFormat =
       getBufferFormatWithCompCount(CI.Format, NumCombinedComponents, *STM);
-
-  // It shouldn't be possible to get this far if the two instructions
-  // don't have a single memoperand, because MachineInstr::mayAlias()
-  // will return true if this is the case.
-  assert(CI.I->hasOneMemOperand() && Paired.I->hasOneMemOperand());
 
   MachineInstr *New =
       MIB.add(*TII->getNamedOperand(*CI.I, AMDGPU::OpName::srsrc))
@@ -2111,12 +2087,6 @@ MachineBasicBlock::iterator SILoadStoreOptimizer::mergeBufferStorePair(
 
   if (Regs.VAddr)
     MIB.add(*TII->getNamedOperand(*CI.I, AMDGPU::OpName::vaddr));
-
-
-  // It shouldn't be possible to get this far if the two instructions
-  // don't have a single memoperand, because MachineInstr::mayAlias()
-  // will return true if this is the case.
-  assert(CI.I->hasOneMemOperand() && Paired.I->hasOneMemOperand());
 
   MachineInstr *New =
     MIB.add(*TII->getNamedOperand(*CI.I, AMDGPU::OpName::srsrc))
@@ -2715,6 +2685,9 @@ SILoadStoreOptimizer::collectMergeableInsts(
 
     const InstClassEnum InstClass = getInstClass(MI.getOpcode(), *TII);
     if (InstClass == UNKNOWN)
+      continue;
+
+    if (InstClass != DS_READ && InstClass != DS_WRITE && !MI.hasOneMemOperand())
       continue;
 
     // Do not merge VMEM buffer instructions with "swizzled" bit set.
