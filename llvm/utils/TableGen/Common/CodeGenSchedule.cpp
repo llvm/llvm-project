@@ -1853,6 +1853,19 @@ void CodeGenSchedModels::collectRegisterFiles() {
     std::vector<int64_t> RegisterCosts = RF->getValueAsListOfInts("RegCosts");
     const ListInit *MoveElimInfo =
         RF->getValueAsListInit("AllowMoveElimination");
+    if (!RegisterCosts.empty() &&
+        RegisterCosts.size() != RegisterClasses.size()) {
+      PrintWarning(RF->getLoc(),
+                   "RegisterFile RegCosts and RegClasses lists have "
+                   "different sizes");
+    }
+
+    if (!MoveElimInfo->empty() &&
+        MoveElimInfo->size() != RegisterClasses.size()) {
+      PrintWarning(RF->getLoc(),
+                   "RegisterFile AllowMoveElimination and RegClasses lists "
+                   "have different sizes");
+    }
     for (unsigned I = 0, E = RegisterClasses.size(); I < E; ++I) {
       int Cost = RegisterCosts.size() > I ? RegisterCosts[I] : 1;
 
