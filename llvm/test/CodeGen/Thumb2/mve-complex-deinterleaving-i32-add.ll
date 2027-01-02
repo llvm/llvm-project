@@ -8,13 +8,15 @@ target triple = "thumbv8.1m.main-none-none-eabi"
 define arm_aapcs_vfpcc <2 x i32> @complex_add_v2i32(<2 x i32> %a, <2 x i32> %b) {
 ; CHECK-LABEL: complex_add_v2i32:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov r0, s0
-; CHECK-NEXT:    vmov r1, s6
-; CHECK-NEXT:    vmov r2, s4
-; CHECK-NEXT:    add r0, r1
-; CHECK-NEXT:    vmov r1, s2
-; CHECK-NEXT:    subs r1, r2, r1
-; CHECK-NEXT:    vmov q0[2], q0[0], r1, r0
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vmov r0, r1, d0
+; CHECK-NEXT:    vmov r2, r3, d1
+; CHECK-NEXT:    add r0, r3
+; CHECK-NEXT:    str r0, [sp, #4]
+; CHECK-NEXT:    subs r0, r2, r1
+; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 entry:
   %a.real = shufflevector <2 x i32> %a, <2 x i32> zeroinitializer, <1 x i32> <i32 0>
