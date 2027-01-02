@@ -8716,6 +8716,86 @@ static bool mergeNestedCondBranch(CondBrInst *BI) {
   return true;
 }
 
+/// Fold "br C, BB, Succ", where BB only forwards to Succ, into "br Succ" when
+/// every PHI in Succ can take its value from C or !C without new instructions.
+static bool foldCondBranchIntoSuccPHIs(CondBrInst *BI,
+                                       ArrayRef<WeakVH> LoopHeaders) {
+  BasicBlock *Pred = BI->getParent();
+  BasicBlock *BB = BI->getSuccessor(0), *Succ = BI->getSuccessor(1);
+
+  auto ForwardsTo = [](BasicBlock *From, BasicBlock *To) {
+    auto *Br = dyn_cast<UncondBrInst>(From->getTerminator());
+    return Br && Br->getSuccessor(0) == To && &*From->getFirstNonPHIIt() == Br;
+  };
+  bool BBOnTrue = ForwardsTo(BB, Succ);
+  if (!BBOnTrue)
+    std::swap(BB, Succ);
+  if (!ForwardsTo(BB, Succ) || Succ == Pred)
+    return false;
+
+  // Keep canonical loop structure for passes that still need it.
+  if (is_contained(LoopHeaders, BB) || is_contained(LoopHeaders, Succ))
+    return false;
+
+  if (BI->getMetadata(LLVMContext::MD_loop) ||
+      BB->getTerminator()->getMetadata(LLVMContext::MD_loop))
+    return false;
+
+  // BB's PHIs may only feed Succ's PHIs along the BB edge.
+  for (PHINode &PN : BB->phis())
+    for (Use &U : PN.uses()) {
+      auto *User = dyn_cast<PHINode>(U.getUser());
+      if (!User || User->getParent() != Succ || User->getIncomingBlock(U) != BB)
+        return false;
+    }
+
+  Value *Cond = BI->getCondition();
+  bool NeedCond = false, NeedInverse = false;
+  SmallVector<std::pair<PHINode *, Value *>, 4> NewValues;
+  for (PHINode &PN : Succ->phis()) {
+    Value *Direct = PN.getIncomingValueForBlock(Pred);
+    Value *Via = PN.getIncomingValueForBlock(BB)->DoPHITranslation(BB, Pred);
+    Value *OnTrue = BBOnTrue ? Via : Direct;
+    Value *OnFalse = BBOnTrue ? Direct : Via;
+
+    if (OnTrue == OnFalse) {
+      NewValues.emplace_back(&PN, OnTrue);
+      continue;
+    }
+    if (!PN.getType()->isIntegerTy(1))
+      return false;
+    if (match(OnTrue, m_One()) && match(OnFalse, m_Zero()))
+      NeedCond = true;
+    else if (match(OnTrue, m_Zero()) && match(OnFalse, m_One()))
+      NeedInverse = true;
+    else
+      return false;
+    NewValues.emplace_back(&PN, Cond);
+  }
+
+  if (!NeedCond && !NeedInverse)
+    return false;
+
+  auto *Cmp = dyn_cast<CmpInst>(Cond);
+  if (NeedInverse && (NeedCond || !Cmp || !Cmp->hasOneUse()))
+    return false;
+
+  if (NeedInverse) {
+    SmallVector<DbgVariableRecord *, 1> DbgUsers;
+    findDbgUsers(Cmp, DbgUsers);
+    for (DbgVariableRecord *DVR : DbgUsers)
+      DVR->setKillLocation();
+    Cmp->setPredicate(Cmp->getInversePredicate());
+  }
+  for (auto [PN, V] : NewValues)
+    PN->setIncomingValueForBlock(Pred, V);
+  BB->removePredecessor(Pred);
+  IRBuilder<> Builder(BI);
+  Builder.CreateBr(Succ);
+  BI->eraseFromParent();
+  return true;
+}
+
 bool SimplifyCFGOpt::simplifyCondBranch(CondBrInst *BI, IRBuilder<> &Builder) {
   assert(
       !isa<ConstantInt>(BI->getCondition()) &&
@@ -8853,6 +8933,10 @@ bool SimplifyCFGOpt::simplifyCondBranch(CondBrInst *BI, IRBuilder<> &Builder) {
 
   // Look for nested conditional branches.
   if (mergeNestedCondBranch(BI))
+    return requestResimplify();
+
+  if (foldCondBranchIntoSuccPHIs(
+          BI, Options.NeedCanonicalLoop ? LoopHeaders : ArrayRef<WeakVH>()))
     return requestResimplify();
 
   return false;
