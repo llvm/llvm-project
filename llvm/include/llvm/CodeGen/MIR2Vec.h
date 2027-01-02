@@ -190,7 +190,8 @@ class MIRVocabulary {
   /// Get index for a register machine operand. Registers without a register
   /// class map to the NoRegClass entry.
   LLVM_ABI unsigned
-  getRegisterOperandIndex(Register Reg, const MachineRegisterInfo &MRI) const;
+  getRegisterOperandIndex(Register Reg, unsigned SubReg,
+                          const MachineRegisterInfo &MRI) const;
 
   // Accessors for operand types
   const Embedding &
@@ -201,7 +202,7 @@ class MIRVocabulary {
     return Storage[static_cast<unsigned>(Section::CommonOperands)][*LocalIndex];
   }
 
-  const Embedding &getRegisterEmbedding(Register Reg,
+  const Embedding &getRegisterEmbedding(Register Reg, unsigned SubReg,
                                         const MachineRegisterInfo &MRI) const {
     // Reg is sometimes NoRegister (0) for optional operands. We return a zero
     // vector in this case.
@@ -219,7 +220,7 @@ class MIRVocabulary {
     auto SectionID =
         Reg.isPhysical() ? Section::PhyRegisters : Section::VirtRegisters;
     return Storage[static_cast<unsigned>(SectionID)]
-                  [getRegisterOperandIndex(Reg, MRI)];
+                  [getRegisterOperandIndex(Reg, SubReg, MRI)];
   }
 
   /// Get entity ID (flat index) for a common operand type
@@ -234,11 +235,11 @@ class MIRVocabulary {
   /// Get entity ID (flat index) for a register
   /// This is used for triplet generation. Reg must be a physical or virtual
   /// register.
-  unsigned getEntityIDForRegister(Register Reg,
+  unsigned getEntityIDForRegister(Register Reg, unsigned SubReg,
                                   const MachineRegisterInfo &MRI) const {
     size_t BaseOffset =
         Reg.isPhysical() ? Layout.PhyRegBase : Layout.VirtRegBase;
-    return BaseOffset + getRegisterOperandIndex(Reg, MRI);
+    return BaseOffset + getRegisterOperandIndex(Reg, SubReg, MRI);
   }
 
 public:
@@ -270,7 +271,7 @@ public:
   unsigned getEntityIDForMachineOperand(const MachineOperand &MO,
                                         const MachineRegisterInfo &MRI) const {
     if (MO.getType() == MachineOperand::MO_Register)
-      return getEntityIDForRegister(MO.getReg(), MRI);
+      return getEntityIDForRegister(MO.getReg(), MO.getSubReg(), MRI);
     return getEntityIDForCommonOperand(MO.getType());
   }
 
@@ -284,7 +285,7 @@ public:
                                        const MachineRegisterInfo &MRI) const {
     auto OperandType = Operand.getType();
     if (OperandType == MachineOperand::MO_Register)
-      return getRegisterEmbedding(Operand.getReg(), MRI);
+      return getRegisterEmbedding(Operand.getReg(), Operand.getSubReg(), MRI);
     else
       return operator[](OperandType);
   }

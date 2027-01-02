@@ -1,0 +1,32 @@
+# REQUIRES: amdgpu-registered-target
+# RUN: llvm-ir2vec entities --mode=mir -mtriple=amdgpu9 %s -o %t.entities
+# RUN: llvm-ir2vec triplets --mode=mir -mtriple=amdgpu9 %s -o %t.triplets
+# RUN: cat %t.entities %t.triplets | FileCheck %s
+
+# Subregister accesses map to the subregister class, not the full vreg class.
+
+---
+name:            subreg
+body:             |
+  bb.0:
+    %0:vreg_1024 = IMPLICIT_DEF
+    %1:vgpr_32 = COPY %0.sub3
+    %2:vreg_64 = COPY %0.sub2_sub3
+    undef %3.sub1:vreg_64 = COPY %1
+    S_ENDPGM 0
+...
+
+# CHECK-DAG: {{^}}VirtReg_VGPR_32 [[V32:[0-9]+]]{{$}}
+# CHECK-DAG: {{^}}VirtReg_VReg_64 [[V64:[0-9]+]]{{$}}
+# CHECK-DAG: {{^}}VirtReg_VReg_1024 [[V1024:[0-9]+]]{{$}}
+# CHECK:      MAX_RELATION=
+# CHECK-NEXT: [[DEF:[0-9]+]] [[V1024]] 1
+# CHECK-NEXT: [[DEF]] [[COPY:[0-9]+]] 0
+# CHECK-NEXT: [[COPY]] [[V32]] 1
+# CHECK-NEXT: [[COPY]] [[V32]] 2
+# CHECK-NEXT: [[COPY]] [[COPY]] 0
+# CHECK-NEXT: [[COPY]] [[V64]] 1
+# CHECK-NEXT: [[COPY]] [[V64]] 2
+# CHECK-NEXT: [[COPY]] [[COPY]] 0
+# CHECK-NEXT: [[COPY]] [[V32]] 1
+# CHECK-NEXT: [[COPY]] [[V32]] 2
